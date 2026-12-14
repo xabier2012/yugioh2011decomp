@@ -1,0 +1,91 @@
+# ARM9 main layout
+
+What is where in the ARM9 static module (`arm9.bin`, 0x02000000-0x0209b288 for `.text`).
+Function counts and modes come from `config/eur/arm9/symbols.txt`; calls from `relocs.txt`.
+Certainty: **verified** (checked against the code), **likely** (strong evidence, not proven),
+**open**.
+
+## Game code and libraries
+
+The linker puts the game's own objects first and the libraries after them. Library code never
+calls game code directly, so the end of the game code shows up in the call graph:
+
+- Nothing above 0x020310e4 calls a function in 0x02000c5c-0x020310e4, apart from four calls:
+  - the C++ runtime (0x0209af60, 0x0209b104) calls `operator new`/`delete`, which the game
+    defines (0x02011ea4, 0x02011ebc);
+  - `func_02050930` (ARM, a variadic wrapper called from the game, like `snprintf`) calls
+    `func_02007690` (Thumb, 0x692 bytes, a `vsnprintf`-like formatter). Open: either
+    0x02007690 is library code placed among the game objects, or 0x02050930 is game code
+    placed among the libraries.
+- Code just below 0x020310e4 is still called from all over the game area; 0x020310e4 is the
+  first ARM function after 1675 Thumb functions in a row.
+
+**Game code: 0x02000c5c-0x020310e4** (verified as above). It is almost all Thumb, except
+0x02007d24-0x020096b8 (39 ARM functions, open).
+
+## Regions
+
+| Range | Mode | Contents | Evidence | Certainty |
+| --- | --- | --- | --- | --- |
+| 0x02000000-0x02000c5c | ARM, Thumb | Startup (`Entry` at 0x02000800) and the `[SDK+...]` library tags (0x02000bab-0x02000c50) | ROM header entry point; strings | verified |
+| 0x02000c5c-0x02009cc4 | Thumb, some ARM | Game code (fonts: `font/%s.bin` at 0x02002328) | strings | likely |
+| about 0x02009cc4-0x0200ca40 | Thumb | `kt_net_adhoc.c`, `kt_net_adhoc_call.c`, `kt_net_adhoc_wmapi.c`: an ad-hoc wireless module that keeps its source file names for error reports | 52 of the 101 functions from 0x02009cc4 to 0x0200c9cc load one of the three names; the exact ends are open | likely |
+| 0x0200ca40-0x020310e4 | Thumb | Game code: GameSpy keys and ranking queries (0x020106a0, 0x02014990), deck and enemy files (0x02018108, 0x0201ae84), 2D duel graphics (0x02017bf8-0x02021e04), card data loaders for `bin2/CARD_*.bin` (0x020297c4-0x0202bb2c) | strings | verified for the functions named |
+| 0x020310e4-0x0203c324 | ARM | First library; refers to the sound archive `ds_data_hed.sdat` (0x020316e4) | strings | open |
+| 0x0203cab0-0x0205334c | ARM | Mostly 3D and fixed-point math (`div/sqrt` and 3D registers), probably NitroSystem G3D and FX | IO register constants | likely |
+| 0x0205334c-0x0206fac0 | Thumb | Nintendo Wi-Fi Connection: DWC (`nas.nintendowifi.net`, `dwc_*` match keys, `gamestats`), GameSpy SDK, HTTP client | strings | verified for the functions named |
+| 0x0206fac0-0x02091b98 | Thumb, some ARM | TwlSDK and remaining libraries: card/PXI registers around 0x0207c000, 3D/display registers around 0x02080000, DMA and PXI around 0x02088000, power around 0x0208c000 | IO register constants | likely |
+| 0x02091e68-0x02097634 | Thumb | C library (MSL): number formatting (`152587890625` at 0x02095db4, `1797693134...` at 0x020963f4) | strings | likely |
+| 0x02097634-0x0209a080 | ARM | Runtime helpers: `_s32_div_f` at 0x020989a4 | called by name from compiled game code | verified for `_s32_div_f` |
+| 0x0209a080-0x0209b288 | Thumb | C++ runtime: exception handling (`.exception`/`.exceptix` follow at 0x0209b288), calls into the game's `operator new`/`delete` | call graph | likely |
+| 0x0209b45c-0x0209b47c | Thumb | `.init`: two `__sinit` functions (the second sets up font names such as `LC_KOR14`, `fw_r1010a`) | strings | verified |
+
+The library ranges after 0x020310e4 are rough. They come from strings and from the hardware
+register addresses in each function's literal pool. Splitting them into real units
+(`delinks.txt`) needs the SDK functions named first.
+
+## Functions identified so far
+
+### SDK
+
+Named in `symbols.txt` from what the code does; the names are the public TwlSDK API names.
+
+| Address | Name | Evidence | Certainty |
+| --- | --- | --- | --- |
+| 0x02050868 | `OS_GetLockID` | takes the first free bit of the lock-ID masks at 0x02FFFFB0/0x02FFFFB4 and returns 0x40-0x7F, or -3 when none is left | verified |
+| 0x020508c0 | `OS_ReleaseLockID` | sets the bit of an ID 0x40-0x7F back in the same masks | verified |
+| 0x020895fc | `MI_CpuFill8` | `(dest, value, size)`, byte fill that handles odd addresses with halfword writes | verified |
+| 0x0207f42c | `CARD_LockRom` | `(lockId)`; waits until the card resource is free (owner -3), takes it with target 1 | likely |
+| 0x0207f474 | `CARD_UnlockRom` | `(lockId)`; releases the same resource with target 1 | likely |
+| 0x02080198 | `CARDi_ReadRom` | `(dma, romOffset, dest, size, callback, arg, async)`; called between the two above | likely |
+
+The three `CARD_` names rest on the calling pattern in `RomFile_Read` (get a lock ID, lock,
+read, unlock, release), which is how a ROM read is done with the SDK; the library code itself
+is not decompiled.
+
+### Game code
+
+| Range | Unit | What it is | Certainty |
+| --- | --- | --- | --- |
+| 0x02018230-0x020185dc | `src/main/func_02018230.c` | Decks: load a `.ydc` file (counts at +8, then main, extra and side lists), enforce the per-card limit, store and restore deck slots with their names | verified (code); side/extra naming likely |
+| 0x020240f0-0x020246c8 | `src/main/pac_block.c`, `pac_path.c`, `pac_init.c` | `Pac_*`: the cache of `.pac` indexes (see [formats/pac.md](formats/pac.md#how-the-game-reads-them)). Not matched yet: `Pac_TakeBlock` (0x020241e4), `Pac_GetIndex` (0x02024354) and `RomFile_Lookup` (0x02024598), which normalizes a path, hashes its directory, finds the name in the cached index and fills in ROM offset and size | verified (code) |
+| 0x020246c8-0x02024778 | `src/main/rom_file.c` | `RomFile_*`: open, seek (set/current/end), size, and read straight from the cartridge | verified |
+| 0x02016848 | `RomFile_Exists` (not decompiled) | Init, open, close; returns whether the open worked | verified |
+| 0x02024778-0x02024e34 | `src/main/func_02024778.c` | Script contexts (`data_0211a79c`): up to 8, each a script with up to 162 objects; start, stop, pause, resume, update and draw | verified (code); purpose open |
+| 0x02024e34-0x020259b4 | `src/main/func_02024e34.c` | Script interpreter (`data_0211e564`, types in `include/script.h`): 32 global and 32 per-object 16-bit variables, a 4-deep call stack, 13 arithmetic ops (including sine and cosine), conditions, 4 triggers per object, 256 data slots, a random number generator (`seed * 0x343FD + 0x269EC3`), and move commands that ease a 3-component value towards a target (linear, or a shake that dies down; table `data_020ab39c`). Ends with `func_0202582c`, which queues a load request | verified (code); what the scripts drive is open |
+| 0x020259b4 | `func_020259b4` (not matched) | Cancels queued requests by callback or callback argument | verified (code) |
+| 0x02025ab4-0x02025dd4 | `src/main/func_02025ab4.c` | Queue of 144 load requests inside the interpreter state (+0x12B4): pictures picked by path (`/card16/`, `/card128/`, `/card64/`, `/card24/` + a 4-digit number, `/monmini/`), plain files, and VRAM uploads; run, count, flush | verified (code) |
+
+`func_0201686c` builds a path with a language letter taken from bits 8-10 of the word at
+`data_0212646c + 0x38` (falling back to a default letter when that file is missing), so those
+bits are probably the game language (likely).
+
+## Return sequences that look unusual (resolved)
+
+526 Thumb functions in main end in `ldr r3, =target; bx r3`, and 39 end in
+`pop {r3}; add sp, #0x10; bx r3`. Both come from `dsi/1.2p1` itself (checked by compiling
+both cases): the first is a tail call to an ARM function, the second the epilogue of a
+variadic function. They do not mean another compiler.
+
+`dsd sig apply --all` (the two bundled signatures, `FS_LoadOverlay` and `FS_UnloadOverlay`)
+finds no match in this ROM, which uses a newer SDK than the signatures were made from.

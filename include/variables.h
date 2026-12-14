@@ -1,0 +1,58 @@
+#ifndef VARIABLES_H
+#define VARIABLES_H
+
+// Data that no decompiled file defines yet and that more than one source file uses, with its
+// type. One definition of the struct, here, instead of a partial copy in each file.
+// A declaration moves to its own file's header when that file is decompiled.
+// Sorted by address.
+
+#include "deck.h"
+#include "types.h"
+
+// One global struct. dsd gave many of its fields a `data_` symbol of their own, because the
+// code reaches them through literal pool constants that point inside it (docs/dsd_fixes.md,
+// fix 6): the fields used from C are folded back; the others still have their symbol, so a
+// `data_` symbol a little after 0x020b878c is probably a field of this struct.
+// The per-slot tables have 4 entries: inferred from the layout (with 4, each table ends exactly
+// where the next field begins); the functions decompiled so far do not check the slot.
+typedef struct {
+    /* 0x000 */ u8 unk_000[0x7C];
+    /* 0x07C */ s32 unk_07C;
+    /* 0x080 */ s32 unk_080; // mode, set by the functions of src/main/func_02018dfc.c
+    /* 0x084 */ s32 unk_084;
+    /* 0x088 */ s32 unk_088;
+    /* 0x08C */ s32 unk_08C;
+    /* 0x090 */ u8 unk_090[0xA8 - 0x90];
+    /* 0x0A8 */ s32 unk_0A8;
+    /* 0x0AC */ s32 unk_0AC;
+    /* 0x0B0 */ u8 unk_0B0[0xB4 - 0xB0];
+    /* 0x0B4 */ s32 unk_0B4;
+    /* 0x0B8 */ s32 unk_0B8;
+    /* 0x0BC */ s32 unk_0BC;
+    /* 0x0C0 */ s32 unk_0C0;
+    /* 0x0C4 */ u8 unk_0C4[0xF8 - 0xC4];
+    /* 0x0F8 */ u8 unk_0F8[4];
+    /* 0x0FC */ char unk_0FC[4][0x3A];
+    /* 0x1E4 */ s8 unk_1E4[4];
+    /* 0x1E8 */ char unk_1E8[4][0x3A];
+    /* 0x2D0 */ u8 unk_2D0[4];
+    /* 0x2D4 */ u16 unk_2D4[4];
+    /* 0x2DC */ u8 unk_2DC[0x454 - 0x2DC];
+    /* 0x454 */ s32 unk_454;
+    /* 0x458 */ u8 unk_458;
+    /* 0x459 */ u8 unk_459[0x460 - 0x459];
+    /* 0x460 */ s32 unk_460;
+    /* 0x464 */ s32 unk_464;
+    /* 0x468 */ s32 unk_468;
+    /* 0x46C */ s32 unk_46C;
+    /* 0x470 */ u8 unk_470[0x488 - 0x470];
+    /* 0x488 */ s32 unk_488;
+    /* 0x48C */ Deck decks[4];
+    /* 0x78C */ s32 unk_78C;
+    /* 0x790 */ u8 unk_790[0x7AA - 0x790];
+    /* 0x7AA */ u16 unk_7AA;
+} UnkStruct_020b878c; // at least 0x7AC bytes; more fields follow
+
+extern UnkStruct_020b878c data_020b878c;
+
+#endif // VARIABLES_H

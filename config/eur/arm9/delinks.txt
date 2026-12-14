@@ -1,0 +1,65 @@
+    .text       start:0x02000000 end:0x0209b288 kind:code align:32
+    .exception  start:0x0209b288 end:0x0209b330 kind:rodata align:1
+    .exceptix   start:0x0209b330 end:0x0209b45c kind:rodata align:4
+    .init       start:0x0209b45c end:0x0209b47c kind:code align:4
+    .rodata     start:0x0209b47c end:0x020a2688 kind:rodata align:4
+    .ctor       start:0x020a2688 end:0x020a2690 kind:rodata align:4
+    .data       start:0x020a26a0 end:0x020af120 kind:data align:32
+    .bss        start:0x020af120 end:0x02141700 kind:bss align:32
+
+src/main/func_020180d0.c:
+    complete
+    .text       start:0x020180d0 end:0x02018230
+    .bss        start:0x021110f4 end:0x02111154
+
+src/main/func_02018230.c:
+    complete
+    .text       start:0x02018230 end:0x020185dc
+
+src/main/func_02018bd8.c:
+    complete
+    .text       start:0x02018bd8 end:0x02018bf8
+
+src/main/func_02018dfc.c:
+    complete
+    .text       start:0x02018dfc end:0x02018f90
+
+src/main/func_0201d974.c:
+    complete
+    .text       start:0x0201d974 end:0x0201d9b4
+
+src/main/func_02022e98.c:
+    complete
+    .text       start:0x02022e98 end:0x02022edc
+
+src/main/func_02023708.c:
+    complete
+    .text       start:0x02023708 end:0x02023750
+
+src/main/pac_block.c:
+    complete
+    .text       start:0x020240f0 end:0x020241e4
+
+src/main/pac_path.c:
+    complete
+    .text       start:0x020242b4 end:0x02024354
+
+src/main/pac_init.c:
+    complete
+    .text       start:0x02024558 end:0x02024598
+
+src/main/rom_file.c:
+    complete
+    .text       start:0x020246c8 end:0x02024778
+
+src/main/func_02024778.c:
+    complete
+    .text       start:0x02024778 end:0x02024e34
+
+src/main/func_02024e34.c:
+    complete
+    .text       start:0x02024e34 end:0x020259b4
+
+src/main/func_02025ab4.c:
+    complete
+    .text       start:0x02025ab4 end:0x02025dd4

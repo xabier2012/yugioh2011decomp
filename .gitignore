@@ -1,0 +1,43 @@
+# ROMs, BIOS dumps and anything extracted from them: never committed
+*.nds
+*.srl
+*bios*.bin
+/orig/*
+!/orig/README.md
+/extract/*
+!/extract/.gitkeep
+
+# Build output
+/build/
+build.ninja
+.ninja_*
+compile_commands.json
+objdiff.json
+*.xMAP
+*.o
+*.ctx.c
+ctx.c
+
+# Downloaded tools (fetched by tools/configure.py)
+/dsd
+/dsd.exe
+/dsd.pdb
+/objdiff-cli
+/objdiff-cli.exe
+/wibo
+/sjiswrap.exe
+/tools/mwccarm/
+/tools/bin/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Editors and OS
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

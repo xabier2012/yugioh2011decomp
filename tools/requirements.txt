@@ -1,0 +1,6 @@
+requests
+pyelftools
+pyperclip
+pytest
+ruff
+capstone

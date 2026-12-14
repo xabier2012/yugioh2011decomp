@@ -1,0 +1,7 @@
+#pragma thumb on
+
+#include "functions.h"
+
+void func_02018bd8(s32 arg0, s32 arg1) {
+    func_020189b8(arg0, arg1, func_0201a428(arg1 & 0x7FFFFFFF));
+}

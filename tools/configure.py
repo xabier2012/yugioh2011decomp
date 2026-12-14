@@ -1,0 +1,434 @@
+#!/usr/bin/env python3
+# Structure adapted from zeldaret/ph tools/configure.py (CC0-1.0).
+"""Generate build.ninja for one game version.
+
+Usage:
+    python tools/configure.py eur            # then: ninja
+    python tools/configure.py eur --no-extract
+
+Ninja targets:
+    (default)     objdiff.json, dsd checks and the SHA-1 comparison
+    sha1          build the ROM and compare it with yugioh2011_<version>.sha1
+    rom           build the ROM only
+    arm9          link build/<version>/arm9.o only
+    check         dsd check modules + dsd check symbols
+    objdiff       objdiff.json for the objdiff GUI / CLI
+    report        build/<version>/report.json (progress)
+    dis           disassembly in build/<version>/asm (read-only reference)
+    download_tools
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import ninja_syntax
+from get_platform import get_platform
+
+# ---------------------------------------------------------------------------
+# Pinned configuration
+# ---------------------------------------------------------------------------
+
+GAME = "yugioh2011"
+VERSIONS = {
+    "eur": {"baserom_sha1": "7617788d197ffd45d2ab2bb6deadbf0f9874e2fa", "define": "VERSION_EUR"},
+}
+
+DSD_VERSION = "v0.12.1"
+OBJDIFF_VERSION = "v3.8.3"
+SJISWRAP_VERSION = "v1.2.2"
+WIBO_VERSION = "1.1.0"
+
+# CodeWarrior for DSi. Game code matches every dsi/1.x version and no 1.2 or 2.0 version; no
+# test has told dsi/1.1 to 1.3p1 apart yet (see docs/toolchain.md). Thumb files start with
+# `#pragma thumb on`.
+MWCC_VERSION = "dsi/1.2p1"
+DECOMP_ME_COMPILER = "mwcc_40_1027"
+
+CC_FLAGS = " ".join([  # noqa: FLY002 (one commented flag per line)
+    "-O4,s",                # optimize for size (verified: -O4,p changes loop shapes)
+    "-enum int",            # int-sized enums
+    "-char signed",         # plain char is signed
+    "-str noreuse",         # identical strings are separate objects
+    "-proc arm946e",        # ARM9 CPU
+    "-gccext,on",           # GCC extensions
+    "-fp soft",             # software floating point
+    "-inline noauto",       # inline only functions marked inline
+    "-Cpp_exceptions off",  # no C++ exceptions
+    "-RTTI off",            # no C++ RTTI
+    "-interworking",        # ARM/Thumb interworking
+    "-w off",               # no warnings
+    "-sym on",              # debug info
+    "-gccinc",              # treat #include "" and <> alike
+    "-nolink",              # compile only
+    "-msgstyle gcc",        # gcc-style messages
+])
+LD_FLAGS = " ".join([  # noqa: FLY002
+    "-proc arm946e",
+    "-nodead",              # keep every delinked object: some have no references (e.g. overlay 16)
+    "-nostdlib",
+    "-interworking",
+    "-map closure,unused",
+    "-msgstyle gcc",
+])
+ARM9_LD_FLAGS = "-m Entry"
+DSD_BASE_FLAGS = "--force-color"
+
+# ---------------------------------------------------------------------------
+# Paths (all relative to the repository root, which is the working directory)
+# ---------------------------------------------------------------------------
+
+ROOT = Path(__file__).resolve().parent.parent
+os.chdir(ROOT)
+
+root_path = Path(".")
+config_path = root_path / "config"
+build_path = root_path / "build"
+src_path = root_path / "src"
+libs_path = root_path / "libs"
+orig_path = root_path / "orig"
+extract_path = root_path / "extract"
+tools_path = root_path / "tools"
+arm7_bios_path = root_path / "arm7_bios.bin"
+
+parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+parser.add_argument("version", choices=VERSIONS, help="game version")
+parser.add_argument("--no-extract", action="store_true", help="do not (re)extract the base ROM")
+parser.add_argument("--compiler", type=Path, help="pre-installed mwccarm root (contains <version>/mwccarm.exe)")
+parser.add_argument("--dsd", type=Path, help="pre-installed dsd executable")
+parser.add_argument("-w", dest="wine", default="./wibo", help="wibo/wine path (Linux/macOS only)")
+args = parser.parse_args()
+
+platform = get_platform()
+if platform is None:
+    sys.exit(1)
+IS_WINDOWS = platform.system == "windows"
+EXE = platform.exe
+PYTHON = Path(sys.executable).as_posix()
+
+# Tool paths as ninja targets (DSD, OBJDIFF, SJISWRAP) and as commands (*_CMD): commands need an
+# explicit "./" or ".\\" because Windows does not search the current directory.
+DSD = args.dsd.as_posix() if args.dsd else f"dsd{EXE}"
+OBJDIFF = f"objdiff-cli{EXE}"
+SJISWRAP = "sjiswrap.exe"
+WINE = "" if IS_WINDOWS else args.wine
+mwcc_root = args.compiler or tools_path / "mwccarm"
+CC = mwcc_root / MWCC_VERSION / "mwccarm.exe"
+LD = mwcc_root / MWCC_VERSION / "mwldarm.exe"
+LICENSE = mwcc_root / "license.dat"
+
+
+def native(path: Path | str) -> str:
+    """Path in the host's native form (cmd.exe needs backslashes for executables)."""
+    return os.path.normpath(str(path))
+
+
+def command_path(path: str) -> str:
+    """Form of a repo-relative executable path that both ninja and cmd.exe can run."""
+    if os.path.isabs(path):
+        return native(path)
+    return (".\\" if IS_WINDOWS else "./") + native(path)
+
+
+DSD_CMD = command_path(DSD)
+OBJDIFF_CMD = command_path(OBJDIFF)
+SJISWRAP_CMD = command_path(SJISWRAP)
+
+
+def with_license(command: str) -> str:
+    """CodeWarrior needs LM_LICENSE_FILE; without it, it pops up a FLEXlm dialog on Windows."""
+    if IS_WINDOWS:
+        return f"cmd /c set LM_LICENSE_FILE={native(LICENSE)}&& {command}"
+    return f"LM_LICENSE_FILE={LICENSE} {command}"
+
+
+# ---------------------------------------------------------------------------
+# Project model
+# ---------------------------------------------------------------------------
+
+
+def get_config_files(game_config: Path, name: str) -> list[str]:
+    return sorted(
+        (Path(root) / file).as_posix()
+        for root, _, files in os.walk(game_config)
+        for file in files
+        if file == name
+    )
+
+
+def source_files() -> list[Path]:
+    files = []
+    for top in (src_path, libs_path):
+        for root, _, names in os.walk(top):
+            files.extend(Path(root) / n for n in names if Path(n).suffix in (".c", ".cpp"))
+    return sorted(files)
+
+
+class Project:
+    def __init__(self, version: str, delinks_json: dict[str, Any] | None):
+        self.version = version
+        self.game_config = config_path / version
+        self.build = build_path / version
+        self.extract = extract_path / version
+        self.delinks_json = delinks_json
+        self.delinks_files = get_config_files(self.game_config, "delinks.txt")
+        self.relocs_files = get_config_files(self.game_config, "relocs.txt")
+        self.symbols_files = get_config_files(self.game_config, "symbols.txt")
+
+    def dsd_configs(self) -> list[str]:
+        return self.delinks_files + self.relocs_files + self.symbols_files
+
+    @property
+    def arm9_config(self) -> str:
+        return (self.game_config / "arm9" / "config.yaml").as_posix()
+
+    @property
+    def baserom(self) -> Path:
+        return orig_path / f"baserom_{self.version}.nds"
+
+    @property
+    def extract_config(self) -> str:
+        return (self.extract / "config.yaml").as_posix()
+
+    @property
+    def arm9_o(self) -> str:
+        return (self.build / "arm9.o").as_posix()
+
+    @property
+    def rom_config(self) -> str:
+        return (self.build / "build" / "rom_config.yaml").as_posix()
+
+    @property
+    def rom_raw(self) -> str:
+        return (self.build / f"{GAME}_{self.version}_raw.nds").as_posix()
+
+    @property
+    def rom(self) -> str:
+        return (self.build / f"{GAME}_{self.version}.nds").as_posix()
+
+    @property
+    def sha1_file(self) -> str:
+        return f"{GAME}_{self.version}.sha1"
+
+    def files(self) -> list[dict[str, str]]:
+        return self.delinks_json["files"] if self.delinks_json else []
+
+    def delink_outputs(self) -> list[str]:
+        return sorted({Path(f["delink_file"]).as_posix() for f in self.files()})
+
+    def objects_to_link(self) -> list[str]:
+        return [Path(f["object_to_link"]).as_posix() for f in self.files()]
+
+
+# ---------------------------------------------------------------------------
+# Checks run at configure time
+# ---------------------------------------------------------------------------
+
+
+def check_baserom(project: Project) -> None:
+    expected = VERSIONS[project.version]["baserom_sha1"]
+    if not project.baserom.is_file():
+        sys.exit(f"Missing base ROM: put your dump at {project.baserom} (see orig/README.md)")
+    actual = hashlib.sha1(project.baserom.read_bytes()).hexdigest()
+    if actual != expected:
+        sys.exit(
+            f"{project.baserom} has SHA-1 {actual}, expected {expected}.\n"
+            "Use a clean dump of the right version; do not change this check."
+        )
+
+
+def dsd_is_ready() -> bool:
+    try:
+        out = subprocess.run([DSD_CMD, "--version"], capture_output=True, text=True, check=True)
+    except (OSError, subprocess.CalledProcessError):
+        return False
+    version = out.stdout.strip().split(" ")[-1]
+    return args.dsd is not None or f"v{version.lstrip('v')}" == DSD_VERSION
+
+
+def load_delinks_json(project: Project) -> dict[str, Any] | None:
+    if not Path(project.arm9_config).is_file():
+        sys.exit(f"Missing {project.arm9_config}: run dsd init first (see docs/toolchain.md)")
+    out = subprocess.run(
+        [DSD_CMD, "json", "delinks", "--config-path", project.arm9_config],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if out.returncode != 0:
+        sys.exit(f"dsd json delinks failed:\n{out.stderr.strip()}")
+    return json.loads(out.stdout)
+
+
+# ---------------------------------------------------------------------------
+# build.ninja
+# ---------------------------------------------------------------------------
+
+
+def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
+    includes = [root_path / "include"] + [
+        Path(root) / d for root, dirs, _ in os.walk(libs_path) for d in dirs if d == "include"
+    ]
+    cc_includes = " ".join(f"-i {native(p)}" for p in includes)
+    bios_flag = f"--arm7-bios {arm7_bios_path.as_posix()}" if arm7_bios_path.is_file() else ""
+    define = VERSIONS[project.version]["define"]
+
+    n.variable("python", PYTHON)
+    n.newline()
+    n.rule("download_tool", "$python tools/download_tool.py $tool $tag --path $path", description="DOWNLOAD $tool $tag")
+    n.rule("extract", f"{DSD_CMD} {DSD_BASE_FLAGS} rom extract --rom $in --output-path $output_path {bios_flag}", description="EXTRACT $in")
+    n.rule("delink", f"{DSD_CMD} {DSD_BASE_FLAGS} delink --config-path $config_path", description="DELINK")
+    n.rule("disassemble", f"{DSD_CMD} {DSD_BASE_FLAGS} dis --config-path $config_path --asm-path $output_path --ual", description="DIS")
+    n.rule("lcf", f"{DSD_CMD} {DSD_BASE_FLAGS} lcf --config-path $config_path", description="LCF")
+
+    mwcc = f'{WINE} {SJISWRAP_CMD} {native(CC)} {CC_FLAGS} {cc_includes} -d {define} $cc_flags -MD -c $in -o $basedir'.strip()
+    if not IS_WINDOWS:
+        mwcc += " && $python tools/transform_dep.py $basefile.d $basefile.d"
+    n.rule("mwcc", with_license(mwcc), depfile="$basefile.d", description="MWCC $in")
+    n.rule("mwld", with_license(f"{WINE} {native(LD)} {LD_FLAGS} $extra_ld_flags @$objects_file $lcf_file -o $out".strip()), description="MWLD $out")
+
+    n.rule("rom_config", f"{DSD_CMD} {DSD_BASE_FLAGS} rom config --elf $in --config $config_path", description="ROM CONFIG")
+    n.rule("rom_build", f"{DSD_CMD} {DSD_BASE_FLAGS} rom build --config $in --rom $out {bios_flag}", description="ROM BUILD $out")
+    n.rule("header_crc", "$python tools/fix_header_crc.py $in --baserom $baserom -o $out", description="HEADER CRC $out")
+    n.rule("sha1", "$python tools/sha1.py $in -c $sha1_file", description="SHA1 $in")
+    n.rule("check_modules", f"{DSD_CMD} {DSD_BASE_FLAGS} check modules --config-path $config_path --fail", description="CHECK modules")
+    n.rule("check_symbols", f"{DSD_CMD} {DSD_BASE_FLAGS} check symbols --config-path $config_path --elf-path $elf_path --fail --max-lines 20", description="CHECK symbols")
+    objdiff_args = f'--scratch --compiler {DECOMP_ME_COMPILER} --c-flags "{CC_FLAGS}" --custom-make ninja'
+    n.rule("objdiff", f"{DSD_CMD} {DSD_BASE_FLAGS} objdiff --config-path $config_path {objdiff_args}", description="OBJDIFF")
+    n.rule("objdiff_report", f"{OBJDIFF_CMD} report generate -o $out", description="REPORT $out")
+    configure_args = subprocess.list2cmdline(sys.argv[1:])
+    n.rule("configure", f"$python tools/configure.py {configure_args}", generator=True, description="CONFIGURE")
+    n.newline()
+
+
+def write_downloads(n: ninja_syntax.Writer) -> None:
+    downloads = []
+    if args.dsd is None:
+        n.build(DSD, "download_tool", variables={"tool": "dsd", "tag": DSD_VERSION, "path": DSD})
+        downloads.append(DSD)
+    n.build(OBJDIFF, "download_tool", variables={"tool": "objdiff", "tag": OBJDIFF_VERSION, "path": OBJDIFF})
+    downloads.append(OBJDIFF)
+    n.build(SJISWRAP, "download_tool", variables={"tool": "sjiswrap", "tag": SJISWRAP_VERSION, "path": SJISWRAP})
+    downloads.append(SJISWRAP)
+    if args.compiler is None:
+        outputs = [CC.as_posix(), LD.as_posix(), LICENSE.as_posix()]
+        n.build(outputs, "download_tool", variables={"tool": "mwccarm", "tag": "latest", "path": tools_path.as_posix()})
+        downloads.extend(outputs)
+    if not IS_WINDOWS and WINE == "./wibo":
+        n.build("wibo", "download_tool", variables={"tool": "wibo", "tag": WIBO_VERSION, "path": "wibo"})
+        downloads.append("wibo")
+    n.build("download_tools", "phony", downloads)
+    n.newline()
+
+
+def write_builds(n: ninja_syntax.Writer, project: Project) -> None:
+    tools_implicit = [CC.as_posix(), SJISWRAP, LICENSE.as_posix()]
+
+    if not args.no_extract:
+        n.build(project.extract_config, "extract", project.baserom.as_posix(), implicit=[DSD],
+                variables={"output_path": project.extract.as_posix()})
+        n.newline()
+
+    delink_outputs = project.delink_outputs()
+    n.build(delink_outputs, "delink", project.dsd_configs() + [project.extract_config], implicit=[DSD],
+            variables={"config_path": project.arm9_config})
+    n.build("delink", "phony", delink_outputs)
+    n.newline()
+
+    lcf = Path(project.delinks_json["arm9_lcf_file"]).as_posix()
+    objects_txt = Path(project.delinks_json["arm9_objects_file"]).as_posix()
+    n.build([lcf, objects_txt], "lcf", project.delinks_files + [project.extract_config], implicit=[DSD],
+            variables={"config_path": project.arm9_config})
+    n.newline()
+
+    source_objects = []
+    for source in source_files():
+        obj = (project.build / source).with_suffix(".o")
+        source_objects.append(obj.as_posix())
+        lang = "-lang=c++" if source.suffix == ".cpp" else "-lang=c"
+        n.build(obj.as_posix(), "mwcc", source.as_posix(), implicit=tools_implicit,
+                variables={"cc_flags": lang, "basedir": native(obj.parent), "basefile": obj.with_suffix("").as_posix()})
+    n.newline()
+
+    n.build(project.arm9_o, "mwld", project.objects_to_link() + [lcf, objects_txt],
+            implicit=[LD.as_posix(), LICENSE.as_posix()],
+            variables={"extra_ld_flags": ARM9_LD_FLAGS, "lcf_file": lcf, "objects_file": objects_txt})
+    n.build("arm9", "phony", project.arm9_o)
+    n.newline()
+
+    n.build(project.rom_config, "rom_config", project.arm9_o, implicit=[DSD], variables={"config_path": project.arm9_config})
+    n.build(project.rom_raw, "rom_build", project.rom_config, implicit=[DSD])
+    n.build(project.rom, "header_crc", project.rom_raw, implicit=[project.baserom.as_posix(), "tools/fix_header_crc.py"],
+            variables={"baserom": project.baserom.as_posix()})
+    n.build("rom", "phony", project.rom)
+    n.build("sha1", "sha1", project.rom, implicit=[project.sha1_file], variables={"sha1_file": project.sha1_file})
+    n.newline()
+
+    n.build("check_modules", "check_modules", project.arm9_o, implicit=[DSD], variables={"config_path": project.arm9_config})
+    n.build("check_symbols", "check_symbols", project.arm9_o, implicit=[DSD],
+            variables={"config_path": project.arm9_config, "elf_path": project.arm9_o})
+    n.build("check", "phony", ["check_modules", "check_symbols"])
+    n.newline()
+
+    n.build("objdiff.json", "objdiff", project.dsd_configs(), implicit=[DSD], variables={"config_path": project.arm9_config})
+    n.build("objdiff", "phony", "objdiff.json")
+    report = (project.build / "report.json").as_posix()
+    n.build(report, "objdiff_report", "objdiff.json", implicit=[OBJDIFF] + delink_outputs + source_objects)
+    n.build("report", "phony", report)
+    n.newline()
+
+    n.build("dis", "disassemble", project.dsd_configs(), implicit=[DSD],
+            variables={"config_path": project.arm9_config, "output_path": (project.build / "asm").as_posix()})
+    n.newline()
+
+
+def write_compile_commands(project: Project) -> None:
+    includes = ["include"] + [
+        (Path(root) / d).as_posix() for root, dirs, _ in os.walk(libs_path) for d in dirs if d == "include"
+    ]
+    entries = []
+    for source in source_files():
+        lang = ["-x", "c++", "-std=c++98"] if source.suffix == ".cpp" else ["-x", "c", "-std=c99"]
+        entries.append({
+            "directory": str(ROOT),
+            "file": source.as_posix(),
+            "arguments": ["clang", *lang, "--target=armv5te-none-eabi", "-nostdinc",
+                          f"-D{VERSIONS[project.version]['define']}", *[f"-I{i}" for i in includes],
+                          "-c", source.as_posix()],
+        })
+    Path("compile_commands.json").write_text(json.dumps(entries, indent=1))
+
+
+def main() -> int:
+    project = Project(args.version, None)
+    check_baserom(project)
+    ready = dsd_is_ready()
+    if ready:
+        project.delinks_json = load_delinks_json(project)
+
+    with open("build.ninja", "w", encoding="utf-8") as f:
+        n = ninja_syntax.Writer(f, width=120)
+        n.comment(f"Generated by tools/configure.py {args.version}. Do not edit.")
+        n.newline()
+        write_rules(n, project)
+        write_downloads(n)
+        n.build("build.ninja", "configure", implicit=["tools/configure.py", DSD, *project.dsd_configs()])
+        n.newline()
+        if ready:
+            write_builds(n, project)
+            n.default(["objdiff", "check", "sha1"])
+        else:
+            n.default(["download_tools"])
+
+    write_compile_commands(project)
+    print(f"Wrote build.ninja for {args.version}" + ("" if ready else " (tools missing: run ninja to download them)"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

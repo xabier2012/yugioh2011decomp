@@ -1,0 +1,207 @@
+# Fixes to the dsd analysis
+
+`config/eur/` was generated once by `dsd init` (v0.12.1) and is edited by hand from then on.
+This file records every change that was needed to get a byte-identical rebuild, and why, so
+that it can be redone if the configuration is ever regenerated.
+
+## Generation
+
+```sh
+dsd rom extract --rom orig/baserom_eur.nds --output-path extract/eur
+dsd init --rom-config extract/eur/config.yaml --output-path config/eur --build-path build/eur \
+    --allow-unknown-function-calls
+```
+
+Without `--allow-unknown-function-calls`, init stops at the first call to an address that its
+function analysis did not find:
+
+```text
+Local function call from 0x020128ec in ARM9 main to 0x02012a04 leads to no function
+```
+
+With the flag it inserts a placeholder symbol (`func_XXXXXXXX_unk`, size 0) for each such
+target instead. There are 9; all were checked by hand:
+
+| Module | Placeholder | Called from | Status |
+| --- | --- | --- | --- |
+| main | `func_02012a05_unk` (Thumb) | 0x020128ec | fixed (3) |
+| main | `func_0206b015_unk` (Thumb) | 0x0206b4aa | fixed (3) |
+| main | `func_0207b745_unk` (Thumb) | 0x0207b7ac | fixed (3) |
+| main | `func_020321d8_unk` (ARM) | 0x020330c0 | cannot be fixed with dsd 0.12.1 (5) |
+| main | `func_02035d38_unk` (ARM) | 0x02031f94 | cannot be fixed with dsd 0.12.1 (5) |
+| main | `func_0209b251_unk` (Thumb) | 0x0209afdc | cannot be fixed with dsd 0.12.1 (5) |
+| ov003 | `func_ov003_021b44c1_unk` (Thumb) | 0x02196b4e | open (5) |
+| ov005 | `func_ov005_022e1de1_unk` (Thumb) | 0x022eec10 | open (5) |
+| ov005 | `func_ov005_0236c609_unk` (Thumb) | 0x022daea4 | open (5) |
+
+A placeholder only affects names: its bytes are still delinked with the rest of the section,
+and the SHA-1 passes with them in place.
+
+## Manual fixes
+
+### 1. Overlay 5: one function split in two (verified)
+
+`func_ov005_022f47c0` (0x115c bytes) and `func_ov005_022f591c` (0x37c bytes) are one function.
+dsd split it at a `bl` that the compiler uses as a long jump inside a big Thumb function (a
+Thumb `b` only reaches ±2 KB), and then could not delink it:
+
+```text
+Imported symbol .L_022f55e4 at 0x022f55e4 in overlay 5 is local, it cannot be used in
+relocation from 0x022f5b82 in overlay 5
+```
+
+0x022f5b82 is a plain `b 0x022f55e4` from the second part back into the first, which a real
+function boundary would not allow. Fix:
+
+```sh
+python tools/dsd_fix.py merge-function ov005 0x022f47c0 0x022f5c98
+```
+
+This makes `func_ov005_022f47c0` 0x14d8 bytes long, removes the second symbol and drops the 45
+relocations that became internal to the merged function.
+
+### 2. Overlays 5 and 41: shared label made local (verified)
+
+Overlays 5 and 41 both load at 0x022c5900. Each has a label `.L_022c735c` that dsd exported as
+a global symbol, so the link failed with `Multiply-defined: ".L_022c735c"`. In both overlays
+the only reference is a `bl` long jump from inside the same function
+(`func_ov005_022c66d8` and `func_ov041_022c69e0`), so the label is marked `local` in both
+`symbols.txt` files.
+
+### 3. ARM9 main: three Thumb entry points (verified)
+
+0x02012a04, 0x0206b014 and 0x0207b744 are each the start of a Thumb function whose first
+instructions end in a `b` forward to a loop (0x02012a04 is a leaf: `movs r3, #0; b ...`). dsd
+decoded the entry as ARM, found a function only at the loop 4 bytes in, and left the real entry
+as a placeholder:
+
+```sh
+python tools/dsd_fix.py merge-function main 0x02012a04 0x02012a50   # absorbs func_02012a08
+python tools/dsd_fix.py merge-function main 0x0206b014 0x0206b086   # absorbs func_0206b018
+python tools/dsd_fix.py merge-function main 0x0207b744 0x0207b760   # absorbs func_0207b748
+```
+
+(`merge-function` takes the end address, exclusive, including the literal pool.)
+
+### 4. Symbols that compiled code needs (verified)
+
+The compiler calls its signed division helper by name (`_s32_div_f`, quotient in r0,
+remainder in r1). `Pac_HashDir` (0x02024318) uses `%`, so once it was built from C the link
+needed the symbol: `func_020989a4` (ARM, 0x20c bytes) was renamed to `_s32_div_f` in
+`symbols.txt`.
+Other runtime helpers get the same treatment when a source first needs them.
+
+The two function-local buffers of `src/main/func_020180d0.c` were renamed from
+`data_021110f4` and `data_02111114` to the compiler's names (`_ZZ13func_02018108iE4path`,
+`_ZZ13func_020181f8iE4name`) and marked `local`; see CONTRIBUTING.md, "Data owned by a
+unit".
+
+### 5. Analysis problems left in place
+
+`dsd delink` re-analyses every function and rejects two kinds of code, so these stay as dsd
+generated them:
+
+- **Inline jump tables (ARM).** `func_020321d8_unk` really runs from 0x020321d8 to 0x02032720;
+  dsd split it into `func_020321f4`, `func_0203220c`, `func_020322c4` (4 bytes each) and
+  `func_02032358`. `func_02035d38_unk` runs to 0x02035fc0 and swallowed `func_02035d7c`. Both
+  dispatch a `switch` with `add r0, pc, r0, lsl #2; ldr r0, [r0, #4]; add pc, pc, r0`
+  followed by a table of relative offsets. Merged, delink fails with
+  `function func_020321d8 could not be analyzed: IllegalIns 0x0203233c`.
+- **No epilogue (Thumb).** `func_0209b251_unk` is 0x36 bytes, calls 0x0209acdc and never
+  returns (likely part of the C++ exception runtime). Merged, delink fails on the padding
+  after it (`Thumb no-op 0000 at 0x0209b286`).
+- **Large gaps in overlays 3 and 5 (open).** Merging fails each time:
+  - `func_ov003_021b44c1_unk`: one function up to 0x021b7a1c (0x355c bytes)?
+    Error: `0000 at 0x021b5e16`.
+  - `func_ov005_022e1de1_unk`: up to 0x022e355c.
+    Error: `BL/BLX not combined at 0x022e30ce`.
+  - `func_ov005_0236c609_unk`: the region 0x0236c590-0x0236d038 holds two functions.
+    Error: `0000 at 0x0236cf5e`.
+
+  These need a closer look (or a newer dsd) before their code can be decompiled.
+- **Possible mis-splits in overlay 6 (open).** Three `arm_branch` relocations (from 0x02195954,
+  0x02199d6c and 0x021a3ab4) are plain `b` instructions that cross a function boundary. They
+  may be tail calls or functions split in two like fix 1.
+
+### 6. Struct fields with their own symbol, folded back into the struct (verified)
+
+When code loads the address of a field of a global struct from a literal pool, dsd sees a
+pointer into the middle of the struct and gives that address its own `data_` symbol. CodeWarrior
+does this in two cases:
+
+- a field reached with an index (`gState.vars[i]`): `&gState.vars` becomes one pool constant;
+- an offset too large for the instruction: it splits `base + off` into a pool constant
+  `base + (off & ~0x7F)` and an immediate. `data_0211f5e4` is `data_0211e564 + 0x1080`, used
+  for `objCount` at +0x10B0 as `ldr rX, =0x0211f5e4` followed by `[rX, #0x30]`. Likewise
+  `data_021219a4` is `data_0211e564 + 0x3440`, used for the request queue's tail and head
+  (+0x3474, +0x3476) as `[rX, #0x34]` and `[rX, #0x36]`.
+
+Kept as symbols, these force the C to name a "variable" that does not exist. Each one was
+removed from `symbols.txt` and its relocations rewritten as `to:<struct> add:<offset>`, which
+dsd supports:
+
+```sh
+python tools/dsd_fix.py fold-symbol main data_0211e56c data_0211e564   # vars, +0x8, 4 relocs
+python tools/dsd_fix.py fold-symbol main data_0211e5ac data_0211e564   # slots, +0x48, 3 relocs
+python tools/dsd_fix.py fold-symbol main data_0211f618 data_0211e564   # +0x10B4, 2 relocs
+python tools/dsd_fix.py fold-symbol main data_0211a7a8 data_0211a79c   # unk_0C, +0xC, 2 relocs
+python tools/dsd_fix.py fold-symbol main data_0211a7b4 data_0211a79c   # unk_18, +0x18, 1 reloc
+python tools/dsd_fix.py fold-symbol main data_0211a7d0 data_0211a79c   # elems, +0x34, 2 relocs
+python tools/dsd_fix.py fold-symbol main data_021219a4 data_0211e564   # +0x3440, 3 relocs
+python tools/dsd_fix.py fold-symbol main data_021219dc data_0211e564   # unk_3478, +0x3478, 2 relocs
+python tools/dsd_fix.py fold-symbol main data_020b88be data_020b8888   # row + 0x36, 1 reloc
+python tools/dsd_fix.py fold-symbol main data_020b88bf data_020b8888   # row + 0x37, 1 reloc
+python tools/dsd_fix.py fold-symbol main data_020b88c0 data_020b8888   # row + 0x38, 1 reloc
+python tools/dsd_fix.py fold-symbol main data_020b8988 data_020b8974   # row + 0x14, 1 reloc
+python tools/dsd_fix.py fold-symbol main data_020b880c data_020b878c   # +0x80, 21 relocs
+python tools/dsd_fix.py fold-symbol main data_020b8884 data_020b878c   # unk_0F8, +0xF8, 15 relocs
+python tools/dsd_fix.py fold-symbol main data_020b8888 data_020b878c   # unk_0FC, +0xFC, 19 relocs
+python tools/dsd_fix.py fold-symbol main data_020b8970 data_020b878c   # unk_1E4, +0x1E4, 7 relocs
+python tools/dsd_fix.py fold-symbol main data_020b8974 data_020b878c   # unk_1E8, +0x1E8, 14 relocs
+python tools/dsd_fix.py fold-symbol main data_020b8a5c data_020b878c   # unk_2D0, +0x2D0, 4 relocs
+python tools/dsd_fix.py fold-symbol main data_020b8a60 data_020b878c   # unk_2D4, +0x2D4, 5 relocs
+python tools/dsd_fix.py fold-symbol main data_020b8b8c data_020b878c   # +0x400, 8 relocs
+python tools/dsd_fix.py fold-symbol main data_020b8bcc data_020b878c   # +0x440, 4 relocs
+python tools/dsd_fix.py fold-symbol main data_020b8c0c data_020b878c   # +0x480, 10 relocs
+python tools/dsd_fix.py fold-symbol main data_020b8c18 data_020b878c   # decks, +0x48C, 12 relocs
+python tools/dsd_fix.py fold-symbol main data_020b8f0c data_020b878c   # +0x780, 14 relocs
+```
+
+The four `row +` folds are the same case with an array of rows: `data_020b8888` and
+`data_020b8974` are tables of 0x3A-byte rows, and a byte at a fixed offset of row `i`
+(`table[i][0x36]`) is reached as `(table + 0x36) + i * 0x3A`, with `table + 0x36` in the
+literal pool.
+
+The last twelve are one struct at `data_020b878c` (`UnkStruct_020b878c`,
+`include/variables.h`, at least 0x7AC bytes) that dsd had cut into pieces; the two tables
+above are fields of it, so their relocations end as `to:0x020b878c add:0x132` and so on. Both
+cases appear: the per-slot deck tables are fields reached with an index, and the rest are
+split offsets, +0x80, +0x400, +0x480 and +0x780 for words (an immediate reaches 0x7C) and
++0x440 for a byte at +0x458 (an immediate reaches 0x1F). That it is one struct is verified:
+
+- compiled from the single struct definition, the 15 functions of `src/main/func_02018230.c`
+  and `src/main/func_02018dfc.c` match, and each of their 34 pool constants for it (the
+  address of `data_020b878c` plus the addend the compiler chose) equals the word in the ROM;
+- no relocation points to the 0x8C bytes before `data_020b878c`, so it does not start earlier.
+
+The twelve commands rewrite 133 relocations, in main and in overlays 3, 6, 7, 8, 23 and 42.
+Other addresses inside the struct still have a symbol (`data_020b87cc`, `data_020b881c`, ...)
+because only code that is not decompiled yet uses them; fold each one when the C that uses it
+is written.
+
+`data_0211f5e4` (+0x1080, 2 relocations from 0x02024e74 and 0x02024f10) was folded by hand
+before the subcommand existed, with the same result. Removing a symbol without rewriting its
+relocations makes `dsd delink` fail with `No symbol found for relocation from ... Perhaps you
+want ... to:X add:Y`. `fold-symbol` checks that both names are data symbols of the module
+and that the field lies after the struct; `python tools/dsd_fix.py -n fold-symbol ...` shows
+the changes without writing them.
+
+## Build settings that differ from zeldaret/ph
+
+- **`mwldarm -nodead`** instead of `-dead`. With dead-stripping, the linker dropped code that
+  nothing references (all of overlay 16's code; parts of overlays 17, 29, 35, 47 and 49, ARM9
+  main and ITCM), and the SHA-1 failed.
+- **Header checksums**: `dsd rom build` cannot compute the secure area CRC (0x06C) without the
+  ARM7 BIOS, which changes the header CRC (0x15E) too. `tools/fix_header_crc.py` copies the
+  first from the base ROM and recomputes the second. If `arm7_bios.bin` is present at the
+  repository root, `configure.py` passes it to dsd as well; the result is the same.

@@ -5,6 +5,7 @@
 #pragma thumb on
 
 #include "functions.h"
+#include "gx.h"
 #include "script.h"
 
 typedef struct {
@@ -26,9 +27,6 @@ void *func_0202b420(s32 id);
 void *func_0202b82c(const char *path, u32 unk);
 void func_0201c03c(ScriptLoadTarget *target);
 void func_0201c0b4(void *handle, s32 unk1, s32 unk2);
-void func_02083a80(void);
-void func_02083a90(void *data, s32 dest, u32 size);
-void func_02083ad4(void);
 
 // The four decimal digits at s.
 #define DIGITS4(s) \
@@ -98,10 +96,10 @@ BOOL ScriptLoad_RunNext(s32 mode) {
         }
         break;
     case 4:
-        func_02083a80();
-        func_02083a90(((ScriptVramUpload *)entry->callbackArg)->data, entry->unk_28,
+        GXS_BeginLoadOBJExtPltt();
+        GXS_LoadOBJExtPltt(((ScriptVramUpload *)entry->callbackArg)->data, entry->unk_28,
                       ((ScriptVramUpload *)entry->callbackArg)->size);
-        func_02083ad4();
+        GXS_EndLoadOBJExtPltt();
         break;
     }
     File_Free(entry->handle);
@@ -158,12 +156,12 @@ BOOL ScriptLoad_Flush(void) {
     return TRUE;
 }
 
-BOOL ScriptState_SetCameraRotation(Mtx43 *src) {
+BOOL ScriptState_SetCameraRotation(MtxFx43 *src) {
     sScriptState.cameraRotation = *src;
     return TRUE;
 }
 
-BOOL ScriptState_GetCameraRotation(Mtx43 *dest) {
+BOOL ScriptState_GetCameraRotation(MtxFx43 *dest) {
     *dest = sScriptState.cameraRotation;
     return TRUE;
 }

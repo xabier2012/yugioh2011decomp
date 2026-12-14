@@ -1,0 +1,46 @@
+#ifndef TWL_GX_H
+#define TWL_GX_H
+
+// TwlSDK graphics functions (GX, G2, G3, G3X), declared from what the binary shows
+// (docs/arm9_main.md). Only the ones that decompiled code calls.
+
+#include "fx.h"
+#include "types.h"
+
+// DISPCNT: display mode (bits 16-17), BG mode (bits 0-2) and whether BG0 is the 3D engine
+// (bit 3). The sub screen only has a BG mode.
+void GX_SetGraphicsMode(s32 dispMode, s32 bgMode, s32 bg0Is3d);
+void GXS_SetGraphicsMode(s32 bgMode);
+
+// The functions behind the per-screen calls of the SDK: the register of the screen comes
+// first (MASTER_BRIGHT or BLDCNT, or their sub screen copies).
+// brightness: -16 (black) to 16 (white), 0 for none.
+void GXx_SetMasterBrightness_(vu16 *reg, s32 brightness);
+// Alpha blending of the first target layers over the second ones (BLDCNT and BLDALPHA).
+void G2x_SetBlendAlpha_(vu16 *reg, s32 targets1, s32 targets2, s32 coef1, s32 coef2);
+// Brightness change of the first target layers, with the blend settings kept (BLDCNT,
+// BLDALPHA and BLDY).
+void G2x_SetBlendBrightnessExt_(vu16 *reg, s32 targets1, s32 targets2, s32 coef1, s32 coef2, s32 brightness);
+
+// Geometry commands: multiply the current matrix by `mtx` (MTX_MULT_4x3, MTX_MULT_3x3).
+void G3_MultMtx43(const MtxFx43 *mtx);
+void G3_MultMtx33(const MtxFx33 *mtx);
+
+// The 3D engine: full initialization, reset at the start of a frame, and the matrix stacks.
+void G3X_Init(void);
+void G3X_Reset(void);
+void G3X_InitMtxStack(void);
+// DISP3DCNT fog bits and FOG_OFFSET.
+void G3X_SetFog(BOOL enable, s32 mode, s32 shift, s32 offset);
+// CLEAR_COLOR and CLEAR_DEPTH.
+void G3X_SetClearColor(u16 color, s32 alpha, s32 depth, s32 polygonId, BOOL fog);
+// DISP_1DOT_DEPTH.
+void G3X_SetDisp1DotDepth(fx32 w);
+
+// Upload to the extended OBJ palettes of the sub screen (VRAM I, mapped at 0x068A0000 while
+// loading): `destOffset` is a byte offset into them.
+void GXS_BeginLoadOBJExtPltt(void);
+void GXS_LoadOBJExtPltt(const void *src, u32 destOffset, u32 size);
+void GXS_EndLoadOBJExtPltt(void);
+
+#endif // TWL_GX_H

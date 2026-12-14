@@ -5,6 +5,8 @@
 #pragma thumb on
 
 #include "functions.h"
+#include "gx.h"
+#include "mi.h"
 #include "script.h"
 
 enum {
@@ -26,7 +28,6 @@ typedef struct {
 extern ScriptSystem sScriptSystem;
 extern s32 sScriptDefaultInitArgs[SCRIPT_OBJECT_TYPE_COUNT];
 
-void func_02082b38(void);
 void func_0201e08c(s32 arg0);
 void func_0201e0d0(void);
 void *func_0201e11c(u32 arg);
@@ -52,7 +53,7 @@ BOOL Script_Init(void) {
     ScriptSystem *work = &sScriptSystem;
     s32 i;
 
-    func_020894c8(0, work, sizeof(ScriptSystem));
+    MIi_CpuClear32(0, work, sizeof(ScriptSystem));
     for (i = 0; i < SCRIPT_OBJECT_TYPE_COUNT; i++) {
         work->initArgs[i] = sScriptDefaultInitArgs[i];
     }
@@ -73,7 +74,7 @@ BOOL Script_Exit(void) {
     }
     ScriptLoad_Flush();
     ScriptObject_DeleteAll();
-    func_020894c8(0, work, sizeof(ScriptSystem));
+    MIi_CpuClear32(0, work, sizeof(ScriptSystem));
     return TRUE;
 }
 
@@ -132,7 +133,7 @@ ScriptContext *Script_Start(u32 *script) {
         }
     }
     elem = &work->elems[i];
-    func_020894c8(0, elem, sizeof(ScriptContext));
+    MIi_CpuClear32(0, elem, sizeof(ScriptContext));
     elem->script = script;
     if (work->activeCount == 0) {
         ScriptState_Init(work->initArgs[SCRIPT_OBJECT_BASE]);
@@ -203,7 +204,7 @@ BOOL Script_Stop(ScriptContext *elem) {
     if (elem->callback != NULL) {
         elem->callback(elem->callbackArg);
     }
-    func_020894c8(0, elem, sizeof(ScriptContext));
+    MIi_CpuClear32(0, elem, sizeof(ScriptContext));
     if (--work->activeCount == 0) {
         work->state = SCRIPT_SYSTEM_IDLE;
         ScriptObject_DeleteAll();
@@ -281,7 +282,7 @@ BOOL Script_Replace(ScriptContext *elem, u32 *script) {
             break;
         }
     }
-    func_020894c8(0, elem, sizeof(ScriptContext));
+    MIi_CpuClear32(0, elem, sizeof(ScriptContext));
     elem->script = script;
     while (TRUE) {
         u32 op = SCRIPT_OPCODE(*script);
@@ -344,12 +345,12 @@ void *Script_GetObject(ScriptContext *elem, s32 type, s32 nth) {
     return NULL;
 }
 
-BOOL Script_SetObjectVar(void *arg0, s32 arg1, s16 arg2) {
-    return ScriptObject_SetVar(arg0, arg1, arg2);
+BOOL Script_SetObjectVar(void *obj, s32 index, s16 value) {
+    return ScriptObject_SetVar(obj, index, value);
 }
 
-s16 Script_GetObjectVar(void *arg0, s32 arg1) {
-    return ScriptObject_GetVar(arg0, arg1);
+s16 Script_GetObjectVar(void *obj, s32 index) {
+    return ScriptObject_GetVar(obj, index);
 }
 
 BOOL Script_UpdateContexts(ScriptSystem *work) {
@@ -439,7 +440,7 @@ BOOL Script_UpdateContexts(ScriptSystem *work) {
 BOOL Script_DrawContexts(ScriptSystem *work) {
     s32 i;
 
-    func_02082b38();
+    G3X_Reset();
     ScriptObj3d_BeginDraw();
     for (work->current = 0; work->current < SCRIPT_MAX_CONTEXTS; work->current++) {
         ScriptContext *elem = &work->elems[work->current];

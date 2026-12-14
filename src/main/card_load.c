@@ -8,6 +8,7 @@
 
 #include "card.h"
 #include "functions.h"
+#include "mi.h"
 
 extern const char data_020ab6c4[]; // "bin2/DLG_Indx_#.bin"
 extern const char data_020ab6d8[]; // "bin2/DLG_Text_#.bin"
@@ -20,7 +21,7 @@ void File_ReadPart(const char *path, void *dest, s32 offset, s32 size);
 // Takes over `files` (cleared) as the block that holds the loaded files.
 void Card_InitFiles(CardFiles *files) {
     sCardDb.files = files;
-    func_020894c8(0, files, sizeof(CardFiles));
+    MIi_CpuClear32(0, files, sizeof(CardFiles));
 }
 
 void Card_SetFiles(CardFiles *files) {

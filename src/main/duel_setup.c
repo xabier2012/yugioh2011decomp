@@ -41,11 +41,11 @@ void func_02018e90(void) {
 void func_02018e94(void) {
 }
 
-void DuelSetup_InitMode7(s32 arg0) {
+void DuelSetup_InitMode7(s32 id) {
     DuelSetup_Reset();
     gDuelSetup.unk_08C = 0;
     func_020185dc(0);
-    func_020189b8(1, arg0, func_0201a428(arg0 & 0x7FFFFFFF));
+    func_020189b8(1, id, func_0201a428(id & 0x7FFFFFFF));
     gDuelSetup.mode = 7;
     gDuelSetup.unk_07C = 0;
     gDuelSetup.unk_0AC = 0;

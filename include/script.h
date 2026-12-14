@@ -6,6 +6,7 @@
 // resource loads it feeds (src/main/script_load.c) and the camera objects
 // (src/main/script_camera_pool.c).
 
+#include "fx.h"
 #include "types.h"
 
 // A script is a list of u32 words. The top byte of a command word is its opcode; the rest of the
@@ -137,29 +138,10 @@ enum {
     SCRIPT_SCREEN_FX_MODE_BLEND
 };
 
-// Three fixed-point components (1.19.12: 0x1000 = 1.0).
-typedef struct {
-    /* 0x0 */ s32 x;
-    /* 0x4 */ s32 y;
-    /* 0x8 */ s32 z;
-} Vec32;
-
-// Three fixed-point components (1.3.12).
-typedef struct {
-    /* 0x0 */ s16 x;
-    /* 0x2 */ s16 y;
-    /* 0x4 */ s16 z;
-} Vec16;
-
-// A 4x3 fixed-point matrix: rows 0-2 rotate and scale, row 3 translates.
-typedef struct {
-    /* 0x00 */ s32 m[4][3];
-} Mtx43; // size 0x30
-
 // A value moved by script commands: three components eased towards a target over some
 // frames. While a move runs, it holds a data slot with the start frame as its id.
 typedef struct {
-    /* 0x0 */ Vec32 value;
+    /* 0x0 */ VecFx32 value;
     /* 0xC */ s16 slot;  // -1: none
     /* 0xE */ s8 interp; // index into sScriptInterpFuncs; 1 also ends the move at 0
     /* 0xF */ u8 active : 1;
@@ -198,7 +180,8 @@ typedef struct {
 
 // A queued load. type 0: a card or monster picture picked by the path ("/card16/1234...");
 // 1, 2: a file whose handle goes to target->handle; 3: like 2, with the callback on cancel;
-// 4: callbackArg is a {size at +8, data at +0xC} block uploaded to VRAM.
+// 4: callbackArg is a {size at +8, data at +0xC} block uploaded to the extended OBJ palettes of
+//    the sub screen (GXS_LoadOBJExtPltt).
 typedef struct {
     /* 0x00 */ s32 type;
     /* 0x04 */ char path[0x20];
@@ -221,7 +204,7 @@ typedef struct {
     /* 0x12B4 */ ScriptLoadRequest requests[0x90]; // ring buffer
     /* 0x3474 */ s16 requestTail; // next entry to fill
     /* 0x3476 */ s16 requestHead; // next entry to run
-    /* 0x3478 */ Mtx43 cameraRotation; // saved by ScriptCamera_Draw
+    /* 0x3478 */ MtxFx43 cameraRotation; // saved by ScriptCamera_Draw
 } ScriptState; // size 0x34A8
 
 extern ScriptState sScriptState;
@@ -231,10 +214,10 @@ extern ScriptState sScriptState;
 // at 0. The 3D engine draws on BG0 of the main screen.
 typedef struct {
     /* 0x00 */ ScriptObject base;
-    /* 0x68 */ Vec32 pos;
-    /* 0x74 */ Vec32 target;
-    /* 0x80 */ Vec32 up;
-    /* 0x8C */ Vec32 offset;
+    /* 0x68 */ VecFx32 pos;
+    /* 0x74 */ VecFx32 target;
+    /* 0x80 */ VecFx32 up;
+    /* 0x8C */ VecFx32 offset;
     /* 0x98 */ ScriptTrack tracks[3]; // moves of pos, target and offset
     /* 0xC8 */ s16 bg0Priority;
     /* 0xCA */ s16 clearAlpha;
@@ -244,7 +227,7 @@ typedef struct {
 } ScriptCamera; // size 0xD0
 
 typedef struct {
-    /* 0x0 */ Vec16 dir; // normalized
+    /* 0x0 */ VecFx16 dir; // normalized
     /* 0x6 */ u16 color; // BGR555
 } ScriptLight;
 
@@ -260,7 +243,7 @@ typedef struct {
 typedef struct {
     /* 0x00 */ s16 primType;  // 0: triangles, 1: quads
     /* 0x02 */ s16 primCount;
-    /* 0x04 */ Vec16 *vertices; // 3 or 4 per primitive
+    /* 0x04 */ VecFx16 *vertices; // 3 or 4 per primitive
     /* 0x08 */ s16 (*texCoords)[2];
     /* 0x0C */ char *texName;    // NULL: no texture
     /* 0x10 */ u8 texFormat;
@@ -269,7 +252,7 @@ typedef struct {
     /* 0x13 */ u8 texFlags; // bit 0: color 0 is transparent
     /* 0x14 */ s32 texAddr; // in texture VRAM
     /* 0x18 */ s32 palAddr; // in palette VRAM
-    /* 0x1C */ Vec32 pos;
+    /* 0x1C */ VecFx32 pos;
     /* 0x28 */ u32 unk_28;
 } ScriptPolygonDesc; // size 0x2C
 
@@ -277,17 +260,17 @@ typedef struct {
 typedef struct {
     /* 0x00 */ char *dir;  // "/monmodel/..." for the monster models
     /* 0x04 */ char *name; // of the files inside the archive: "<name>_mdlanm.bin", ...
-    /* 0x08 */ Vec32 pos;
+    /* 0x08 */ VecFx32 pos;
     /* 0x14 */ u32 flags;
 } ScriptModelDesc; // size 0x18
 
 // The loaded model of a 3D object (see ScriptObj3d_SetModel). Only the fields the script objects use.
 typedef struct {
     /* 0x000 */ u8 unk_000[0x34];
-    /* 0x034 */ Vec32 pos;
+    /* 0x034 */ VecFx32 pos;
     /* 0x040 */ u16 rot[3];
     /* 0x046 */ u8 unk_046[2];
-    /* 0x048 */ Vec32 scale;
+    /* 0x048 */ VecFx32 scale;
     /* 0x054 */ u8 unk_054[0xC];
     /* 0x060 */ u32 unk_060_0 : 1;
     /* 0x060 */ u32 busy : 1;
@@ -355,12 +338,12 @@ typedef struct {
             /* 0x080 */ ScriptModelRes res;
         } model;
     } u;
-    /* 0x09C */ Vec32 pos;
-    /* 0x0A8 */ Vec32 rot;
-    /* 0x0B4 */ Vec32 scale;
-    /* 0x0C0 */ Vec32 alpha; // x only, 1.27.4
-    /* 0x0CC */ Vec32 offset;
-    /* 0x0D8 */ Vec32 frame; // x only, 1.27.4
+    /* 0x09C */ VecFx32 pos;
+    /* 0x0A8 */ VecFx32 rot;
+    /* 0x0B4 */ VecFx32 scale;
+    /* 0x0C0 */ VecFx32 alpha; // x only, 1.27.4
+    /* 0x0CC */ VecFx32 offset;
+    /* 0x0D8 */ VecFx32 frame; // x only, 1.27.4
     /* 0x0E4 */ ScriptTrack tracks[6]; // moves of pos, rot, scale, alpha, offset, frame
     /* 0x144 */ u32 unk_144;
     /* 0x148 */ u32 unk_148;
@@ -390,10 +373,10 @@ typedef struct {
 // window of one screen, or the color blending of one screen. Values are 1.27.4 fixed point.
 typedef struct {
     /* 0x00 */ ScriptObject base;
-    /* 0x68 */ Vec32 brightness; // x: main screen, y: sub screen
-    /* 0x74 */ Vec32 winStart;   // x, y: left and top of the window
-    /* 0x80 */ Vec32 winEnd;     // x, y: right and bottom
-    /* 0x8C */ Vec32 blend;      // x, y: blend coefficients of the two targets; z: brightness
+    /* 0x68 */ VecFx32 brightness; // x: main screen, y: sub screen
+    /* 0x74 */ VecFx32 winStart;   // x, y: left and top of the window
+    /* 0x80 */ VecFx32 winEnd;     // x, y: right and bottom
+    /* 0x8C */ VecFx32 blend;      // x, y: blend coefficients of the two targets; z: brightness
     /* 0x98 */ ScriptTrack tracks[4]; // moves of brightness, winStart, winEnd and blend
     /* 0xD8 */ s32 mode;          // SCRIPT_SCREEN_FX_MODE_*
     /* 0xDC */ s16 window;        // 0, 1: window 0 or 1 of the main screen; 2, 3: of the sub screen
@@ -447,8 +430,8 @@ BOOL ScriptObject_TestCondition(ScriptObject *obj, u8 cond, u8 index, s16 value)
 s32 ScriptObject_GetOperand(ScriptObject *obj, s32 kind, s32 value);
 u32 ScriptState_Random(void);
 BOOL ScriptSlot_Free(s32 slot);
-BOOL ScriptTrack_RunCommand(ScriptObject *obj, ScriptTrack *track, Vec32 *out);
-BOOL ScriptTrack_Update(ScriptObject *obj, ScriptTrack *track, Vec32 *out);
+BOOL ScriptTrack_RunCommand(ScriptObject *obj, ScriptTrack *track, VecFx32 *out);
+BOOL ScriptTrack_Update(ScriptObject *obj, ScriptTrack *track, VecFx32 *out);
 s32 ScriptState_GetFrame(void);
 BOOL ScriptState_SetVar(s32 index, s16 value);
 u32 func_02025278(s32 index);
@@ -456,7 +439,7 @@ BOOL ScriptLoad_Queue(ScriptLoadRequest *request);
 
 // script_load.c
 BOOL ScriptLoad_Flush(void);
-BOOL ScriptState_SetCameraRotation(Mtx43 *src);
+BOOL ScriptState_SetCameraRotation(MtxFx43 *src);
 
 // script_camera_pool.c
 BOOL ScriptCamera_InitPool(s32 count);
@@ -465,7 +448,7 @@ ScriptCamera *ScriptCamera_Create(u32 arg);
 BOOL ScriptCamera_Delete(ScriptCamera *cam);
 BOOL ScriptCamera_Run(ScriptCamera *cam);
 BOOL ScriptCamera_Draw(ScriptCamera *cam);
-BOOL ScriptCamera_GetVectors(ScriptCamera *cam, Vec32 *pos, Vec32 *target, Vec32 *up);
+BOOL ScriptCamera_GetVectors(ScriptCamera *cam, VecFx32 *pos, VecFx32 *target, VecFx32 *up);
 BOOL ScriptCamera_Reset(ScriptCamera *cam);
 BOOL ScriptCamera_Stop(ScriptCamera *cam);
 BOOL ScriptCamera_UpdateBg0Visibility(ScriptCamera *cam);

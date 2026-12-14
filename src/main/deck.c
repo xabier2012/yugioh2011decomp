@@ -3,6 +3,8 @@
 #pragma thumb on
 
 #include "functions.h"
+#include "mi.h"
+#include "string.h"
 #include "variables.h"
 
 typedef struct {
@@ -24,17 +26,13 @@ extern UnkStruct_0212646c data_0212646c;
 const char *func_02019ad0(s32 id);
 s32 func_0202af48(s32 card);
 void func_0202f6a4(void);
-void func_02089494(u32 value, void *dest, u32 size);
-void func_02089774(const void *src, void *dest, u32 size);
-u32 func_02094b00(const char *str);
-char *func_02094b8c(char *dest, const char *src, u32 n);
 
 BOOL Deck_Load(Deck *deck, const char *path) {
     u32 i = 0;
     u8 *file = File_Load(path, 4, 0);
     u16 *p;
 
-    func_02089494(0, deck, sizeof(Deck));
+    MIi_CpuClear16(0, deck, sizeof(Deck));
     p = (u16 *)(file + 10);
     deck->mainCount = *(u16 *)(file + 8);
     for (; i < deck->mainCount; i++) {
@@ -157,9 +155,9 @@ void DuelSetup_SetDeck(s32 slot, NamedDeck *src) {
     if (src != NULL) {
         gDuelSetup.unk_1E4[slot] = src->unk_00;
         gDuelSetup.unk_2D0[slot] = src->unk_18;
-        func_02094b8c(gDuelSetup.deckNames[slot], src->name, 0x14);
+        strncpy(gDuelSetup.deckNames[slot], src->name, 0x14);
         gDuelSetup.deckNames[slot][0x14] = '\0';
-        func_02089774(&src->deck, &gDuelSetup.decks[slot], sizeof(Deck));
+        MI_CpuCopy8(&src->deck, &gDuelSetup.decks[slot], sizeof(Deck));
         gDuelSetup.unk_2D4[slot] = src->unk_16;
     }
 }
@@ -167,9 +165,9 @@ void DuelSetup_SetDeck(s32 slot, NamedDeck *src) {
 void DuelSetup_GetDeck(s32 slot, NamedDeck *dst) {
     dst->unk_00 = gDuelSetup.unk_1E4[slot];
     dst->unk_18 = gDuelSetup.unk_2D0[slot];
-    func_02094b8c(dst->name, gDuelSetup.deckNames[slot], 0x14);
+    strncpy(dst->name, gDuelSetup.deckNames[slot], 0x14);
     dst->name[0x14] = '\0';
-    func_02089774(&gDuelSetup.decks[slot], &dst->deck, sizeof(Deck));
+    MI_CpuCopy8(&gDuelSetup.decks[slot], &dst->deck, sizeof(Deck));
     dst->unk_16 = gDuelSetup.unk_2D4[slot];
 }
 
@@ -190,8 +188,8 @@ void DuelSetup_SetName(s32 slot, s32 id) {
     } else {
         name = func_02019ad0(id & 0x7FFFFFFF);
     }
-    func_02094b8c(gDuelSetup.names[slot], name, 0x38);
-    if (func_02094b00(name) > 0x38) {
+    strncpy(gDuelSetup.names[slot], name, 0x38);
+    if (strlen(name) > 0x38) {
         gDuelSetup.names[slot][0x36] = '.';
         gDuelSetup.names[slot][0x37] = '.';
         gDuelSetup.names[slot][0x38] = '\0';

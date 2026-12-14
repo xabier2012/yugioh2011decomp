@@ -2,7 +2,9 @@
 #pragma thumb on
 
 #include "functions.h"
+#include "os.h"
 #include "rom_file.h"
+#include "string.h"
 
 extern const char *data_020a9f7c[];
 extern const char *data_020a9fdc[];
@@ -54,14 +56,14 @@ const char *DeckList_GetFilePath(s32 index) {
     u16 offset;
 
     if (index >= 286) {
-        func_020508f0(path, data_020aab84, data_020a9fdc[index - 286]);
+        OS_SPrintf(path, data_020aab84, data_020a9fdc[index - 286]);
     } else {
         path[0] = 0;
         offsets = File_Load(data_020aab90, 4, 0);
         offset = offsets[index];
         File_Free(offsets);
         names = File_Load(data_020aaba8, 4, 0);
-        func_020508f0(path, data_020aab84, names + offset);
+        OS_SPrintf(path, data_020aab84, names + offset);
         File_Free(names);
     }
     if (path[0] != 0 && RomFile_Exists(path)) {
@@ -94,7 +96,7 @@ s32 func_020181f4(void) {
 char *func_020181f8(s32 index) {
     static char name[64];
 
-    func_02094b14(name, data_020a9f7c[index]);
+    strcpy(name, data_020a9f7c[index]);
     return name;
 }
 

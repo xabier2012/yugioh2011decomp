@@ -7,6 +7,8 @@
 #pragma thumb on
 
 #include "functions.h"
+#include "fx.h"
+#include "mi.h"
 #include "registers.h"
 #include "script.h"
 
@@ -15,7 +17,6 @@ typedef struct {
     /* 0x4 */ s32 count;
 } ScriptLightsPool;
 
-void func_0203ddc8(Vec16 *src, Vec16 *dest);
 
 // The pool: a static local reached through an inline getter, as for the cameras
 // (script_camera_pool.c).
@@ -29,13 +30,13 @@ static inline ScriptLightsPool *GetLightPool(void) {
 BOOL ScriptLights_InitPool(s32 count) {
     ScriptLightsPool *pool = GetLightPool();
 
-    func_020894c8(0, pool, sizeof(ScriptLightsPool));
+    MIi_CpuClear32(0, pool, sizeof(ScriptLightsPool));
     GetLightPool()->count = count;
     if (GetLightPool()->lights == NULL) {
         u32 size = count * sizeof(ScriptLights);
 
         pool->lights = Heap_Alloc(size, 4, 5);
-        func_020894c8(0, pool->lights, size);
+        MIi_CpuClear32(0, pool->lights, size);
     }
     return TRUE;
 }
@@ -65,7 +66,7 @@ ScriptLights *ScriptLights_Create(u32 arg) {
         return NULL;
     }
     lights = &pool->lights[i];
-    func_020894c8(0, lights, sizeof(ScriptLights));
+    MIi_CpuClear32(0, lights, sizeof(ScriptLights));
     lights->base.pc = (u32 *)arg;
     ScriptLights_Reset(lights);
     return lights;
@@ -86,7 +87,7 @@ BOOL ScriptLights_Delete(ScriptLights *lights) {
 
 // Runs the commands for this frame: the common ones (ScriptObject_Run) and SCRIPT_LIGHTS_CMD_*.
 BOOL ScriptLights_Run(ScriptLights *lights) {
-    Vec16 dir;
+    VecFx16 dir;
     u32 *start = lights->base.pc;
 
     while (!ScriptObject_Run(&lights->base)) {
@@ -101,7 +102,7 @@ BOOL ScriptLights_Run(ScriptLights *lights) {
             dir.x = ARG(lights, lights->base.pc[1] & 0xFFFF);
             dir.y = ARG(lights, (lights->base.pc[1] >> 16) & 0xFFFF);
             dir.z = ARG(lights, lights->base.pc[2] & 0xFFFF);
-            func_0203ddc8(&dir, &dir);
+            VEC_Fx16Normalize(&dir, &dir);
             lights->lights[index].dir = dir;
             lights->base.pc += 3;
             break;
@@ -143,7 +144,7 @@ BOOL ScriptLights_Draw(ScriptLights *lights) {
 
 // Four white lights from the corners of a cube.
 BOOL ScriptLights_Reset(ScriptLights *lights) {
-    Vec16 dirs[4] = {
+    VecFx16 dirs[4] = {
         {0x800, -0x800, 0x800},
         {-0x800, -0x800, -0x800},
         {0x800, 0x800, -0x800},
@@ -155,7 +156,7 @@ BOOL ScriptLights_Reset(ScriptLights *lights) {
 
     for (i = 0; i < 4; i++) {
         light = &lights->lights[i];
-        func_0203ddc8(&dirs[i], &dirs[i]);
+        VEC_Fx16Normalize(&dirs[i], &dirs[i]);
         light->dir = dirs[i];
         light->color = colors[i];
     }

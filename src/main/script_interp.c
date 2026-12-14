@@ -4,10 +4,11 @@
 #pragma thumb on
 
 #include "functions.h"
+#include "mi.h"
 #include "script.h"
 #include "variables.h"
 
-typedef BOOL (*ScriptInterpFunc)(s32 elapsed, s32 duration, Vec32 *from, Vec32 *to, Vec32 *out);
+typedef BOOL (*ScriptInterpFunc)(s32 elapsed, s32 duration, VecFx32 *from, VecFx32 *to, VecFx32 *out);
 
 typedef struct {
     /* 0x00 */ u8 unk_00[0x38];
@@ -21,7 +22,7 @@ BOOL ScriptState_Init(s32 objCount) {
     ScriptState *state = &sScriptState;
     s32 i = 0;
 
-    func_020894c8(0, state, sizeof(ScriptState));
+    MIi_CpuClear32(0, state, sizeof(ScriptState));
     sScriptState.objCount = objCount;
     state->seed = (u16)data_020b7c8c.unk_38;
     for (; i < 0x100; i++) {
@@ -67,7 +68,7 @@ ScriptObject *ScriptObject_Create(u32 *pc) {
         return NULL;
     }
     obj = &state->objs[i];
-    func_020894c8(0, obj, sizeof(ScriptObject));
+    MIi_CpuClear32(0, obj, sizeof(ScriptObject));
     obj->pc = pc;
     obj->idleFrames = 0;
     return obj;
@@ -478,9 +479,9 @@ u32 *ScriptSlot_GetData(s32 slot, s32 *id) {
 // Runs a move command: word 0 = duration (s16), mode (bits 16-19), operand kind (bits 20-23);
 // words 1-2 = target x, y, z (s16 each, scaled by 16). Mode 0 eases towards the target, mode 1
 // starts a move that ScriptTrack_Update carries on, mode 2 stops it. TRUE while the move goes on.
-BOOL ScriptTrack_RunCommand(ScriptObject *obj, ScriptTrack *track, Vec32 *out) {
-    Vec32 target;
-    Vec32 current;
+BOOL ScriptTrack_RunCommand(ScriptObject *obj, ScriptTrack *track, VecFx32 *out) {
+    VecFx32 target;
+    VecFx32 current;
     s32 start;
     s32 duration;
     s32 frame = sScriptState.frame;
@@ -557,9 +558,9 @@ BOOL ScriptTrack_RunCommand(ScriptObject *obj, ScriptTrack *track, Vec32 *out) {
 }
 
 // Carries on a move started with mode 1, from the command saved in its slot.
-BOOL ScriptTrack_Update(ScriptObject *obj, ScriptTrack *track, Vec32 *out) {
-    Vec32 target;
-    Vec32 current;
+BOOL ScriptTrack_Update(ScriptObject *obj, ScriptTrack *track, VecFx32 *out) {
+    VecFx32 target;
+    VecFx32 current;
     s32 start;
     s32 frame = sScriptState.frame;
     u32 **data;
@@ -596,7 +597,7 @@ BOOL ScriptTrack_Update(ScriptObject *obj, ScriptTrack *track, Vec32 *out) {
 }
 
 // Linear interpolation from `from` to `to`.
-BOOL ScriptTrack_Lerp(s32 elapsed, s32 duration, Vec32 *from, Vec32 *to, Vec32 *out) {
+BOOL ScriptTrack_Lerp(s32 elapsed, s32 duration, VecFx32 *from, VecFx32 *to, VecFx32 *out) {
     s32 remaining = duration - elapsed;
 
     out->x = (from->x * remaining + to->x * elapsed) / duration;
@@ -606,7 +607,7 @@ BOOL ScriptTrack_Lerp(s32 elapsed, s32 duration, Vec32 *from, Vec32 *to, Vec32 *
 }
 
 // Shake: `to` scaled down to 0 over the duration, the sign flipping every 2 frames.
-BOOL ScriptTrack_Shake(s32 elapsed, s32 duration, Vec32 *from, Vec32 *to, Vec32 *out) {
+BOOL ScriptTrack_Shake(s32 elapsed, s32 duration, VecFx32 *from, VecFx32 *to, VecFx32 *out) {
     s32 remaining = duration - elapsed;
 
     out->x = to->x * remaining / duration;

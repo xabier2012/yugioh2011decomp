@@ -3,11 +3,13 @@
 #pragma thumb on
 
 #include "functions.h"
+#include "gx.h"
+#include "mi.h"
 #include "registers.h"
 #include "script.h"
 
 // Copies out the camera's position, target and up vector (any of them can be NULL).
-BOOL ScriptCamera_GetVectors(ScriptCamera *cam, Vec32 *pos, Vec32 *target, Vec32 *up) {
+BOOL ScriptCamera_GetVectors(ScriptCamera *cam, VecFx32 *pos, VecFx32 *target, VecFx32 *up) {
     if (pos != NULL) {
         *pos = cam->pos;
     }
@@ -25,13 +27,13 @@ BOOL ScriptCamera_Reset(ScriptCamera *cam) {
     ScriptObject base = cam->base;
     s32 i;
 
-    func_020894c8(0, cam, sizeof(ScriptCamera));
+    MIi_CpuClear32(0, cam, sizeof(ScriptCamera));
     cam->base = base;
     cam->active = TRUE;
     cam->bg0Visible = TRUE;
     ScriptCamera_UpdateBg0Visibility(cam);
     ScriptCamera_UpdateBg0Priority(cam);
-    func_02082cf8(cam->clearColor, cam->clearAlpha, 0x7FFF, 0x3F, FALSE);
+    G3X_SetClearColor(cam->clearColor, cam->clearAlpha, 0x7FFF, 0x3F, FALSE);
     for (i = 0; i < 3; i++) {
         cam->tracks[i].slot = -1;
         cam->tracks[i].active = FALSE;

@@ -4,6 +4,8 @@
 #pragma thumb on
 
 #include "functions.h"
+#include "gx.h"
+#include "mi.h"
 #include "registers.h"
 #include "script.h"
 
@@ -20,11 +22,6 @@ typedef struct {
 } UnkStruct_020b910c;
 
 extern UnkStruct_020b910c data_020b910c;
-
-// Library code (not identified yet), called with the register as first argument.
-void func_0208278c(vu16 *reg, s32 brightness);
-void func_02082888(vu16 *reg, s32 targets1, s32 targets2, s32 coef1, s32 coef2);
-void func_020828c0(vu16 *reg, s32 targets1, s32 targets2, s32 coef1, s32 coef2, s32 brightness);
 
 BOOL ScriptScreenFx_ResetWindows(void);
 void ScriptScreenFx_SetWin0Inside(s32 layers, BOOL effects);
@@ -67,13 +64,13 @@ static inline void SetSubWindows(u32 windows) {
 BOOL ScriptScreenFx_InitPool(s32 count) {
     ScriptScreenFxPool *pool = GetScreenFxPool();
 
-    func_020894c8(0, pool, sizeof(ScriptScreenFxPool));
+    MIi_CpuClear32(0, pool, sizeof(ScriptScreenFxPool));
     GetScreenFxPool()->count = count;
     if (GetScreenFxPool()->objs == NULL) {
         u32 size = count * sizeof(ScriptScreenFx);
 
         pool->objs = Heap_Alloc(size, 4, 5);
-        func_020894c8(0, pool->objs, size);
+        MIi_CpuClear32(0, pool->objs, size);
     }
     ScriptScreenFx_ResetWindows();
     return TRUE;
@@ -105,7 +102,7 @@ ScriptScreenFx *ScriptScreenFx_Create(u32 arg) {
         return NULL;
     }
     obj = &pool->objs[i];
-    func_020894c8(0, obj, sizeof(ScriptScreenFx));
+    MIi_CpuClear32(0, obj, sizeof(ScriptScreenFx));
     obj->base.pc = (u32 *)arg;
     ScriptScreenFx_Reset(obj);
     return obj;
@@ -128,7 +125,7 @@ BOOL ScriptScreenFx_Delete(ScriptScreenFx *obj) {
 BOOL ScriptScreenFx_Run(ScriptScreenFx *obj) {
     BOOL yield = FALSE;
     u32 *start = obj->base.pc;
-    Vec32 *vec;
+    VecFx32 *vec;
 
     while (!yield && !ScriptObject_Run(&obj->base)) {
         switch (SCRIPT_OPCODE(obj->base.pc[0])) {
@@ -228,9 +225,9 @@ BOOL ScriptScreenFx_Draw(ScriptScreenFx *obj) {
         switch (obj->mode) {
         case SCRIPT_SCREEN_FX_MODE_BRIGHTNESS:
             data_020b910c.brightness = obj->brightness.x >> 4;
-            func_0208278c(&REG_MASTER_BRIGHT, data_020b910c.brightness);
+            GXx_SetMasterBrightness_(&REG_MASTER_BRIGHT, data_020b910c.brightness);
             data_020b910c.subBrightness = obj->brightness.y >> 4;
-            func_0208278c(&REG_DB_MASTER_BRIGHT, data_020b910c.subBrightness);
+            GXx_SetMasterBrightness_(&REG_DB_MASTER_BRIGHT, data_020b910c.subBrightness);
             break;
         case SCRIPT_SCREEN_FX_MODE_WINDOW: {
             s32 left = obj->winStart.x >> 4;
@@ -275,20 +272,20 @@ BOOL ScriptScreenFx_Draw(ScriptScreenFx *obj) {
             case 0:
                 switch (obj->blendMode) {
                 case 0:
-                    func_02082888(&REG_BLDCNT, targets1, targets2, coef1, coef2);
+                    G2x_SetBlendAlpha_(&REG_BLDCNT, targets1, targets2, coef1, coef2);
                     break;
                 case 1:
-                    func_020828c0(&REG_BLDCNT, targets1, targets2, coef1, coef2, brightness);
+                    G2x_SetBlendBrightnessExt_(&REG_BLDCNT, targets1, targets2, coef1, coef2, brightness);
                     break;
                 }
                 break;
             case 1:
                 switch (obj->blendMode) {
                 case 0:
-                    func_02082888(&REG_DB_BLDCNT, targets1, targets2, coef1, coef2);
+                    G2x_SetBlendAlpha_(&REG_DB_BLDCNT, targets1, targets2, coef1, coef2);
                     break;
                 case 1:
-                    func_020828c0(&REG_DB_BLDCNT, targets1, targets2, coef1, coef2, brightness);
+                    G2x_SetBlendBrightnessExt_(&REG_DB_BLDCNT, targets1, targets2, coef1, coef2, brightness);
                     break;
                 }
                 break;
@@ -350,7 +347,7 @@ BOOL ScriptScreenFx_Reset(ScriptScreenFx *obj) {
     ScriptObject base = obj->base;
     s32 i;
 
-    func_020894c8(0, obj, sizeof(ScriptScreenFx));
+    MIi_CpuClear32(0, obj, sizeof(ScriptScreenFx));
     obj->base = base;
     obj->active = TRUE;
     for (i = 0; i < 4; i++) {

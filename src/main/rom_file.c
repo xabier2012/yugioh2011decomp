@@ -4,12 +4,12 @@
 #pragma thumb on
 
 #include "mi.h"
+#include "os.h"
 #include "rom_file.h"
 
-// SDK (identified from the binary, see docs/arm9_main.md).
+// SDK (identified from the binary, see docs/arm9_main.md). The CARD functions have no header
+// yet.
 #define OS_LOCK_ID_ERROR (-3)
-s32 OS_GetLockID(void);
-void OS_ReleaseLockID(u16 lockId);
 void CARD_LockRom(u16 lockId);
 void CARD_UnlockRom(u16 lockId);
 void CARDi_ReadRom(u32 dma, u32 src, void *dest, u32 size, void *callback, void *arg, BOOL async);

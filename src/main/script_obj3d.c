@@ -7,9 +7,16 @@
 // units around them, as the cameras are.
 #pragma thumb on
 
+#include "fnd.h"
 #include "functions.h"
+#include "fx.h"
+#include "gx.h"
+#include "mi.h"
+#include "os.h"
 #include "registers.h"
 #include "script.h"
+#include "std.h"
+#include "string.h"
 #include "variables.h"
 
 typedef struct {
@@ -41,10 +48,6 @@ typedef struct {
     /* 0x8 */ s32 what;
 } ScriptLoadCancel;
 
-typedef struct {
-    /* 0x00 */ s32 m[3][3];
-} Mtx33; // size 0x24
-
 extern const char *data_020ab3e0[4]; // "/effect/m4766eff.narc.LZ" and three more
 extern const char *data_020ab3f0[8]; // "/effect/Stage_01_01.narc.LZ" ... "Stage_08_01"
 extern s32 data_020ab410[]; // texture sizes: 8 << n
@@ -68,7 +71,7 @@ extern s16 data_020b69e8;
 extern s16 data_020b69ec;
 extern u32 data_020b69f0;
 extern u32 data_020b69f4;
-extern u32 data_0211e550;
+extern char data_0211e550[]; // name of the last texture loaded by name
 
 void *func_01ffa4c0(const char *path);
 void *func_01ffa4e4(const char *path);
@@ -117,17 +120,7 @@ void Heap_SetCurrent(s32 heap);
 s32 Heap_GetCurrent(void);
 BOOL func_0201757c(void);
 BOOL ScriptLoad_Cancel(ScriptLoadCancel *cancel);
-void ScriptState_GetCameraRotation(Mtx43 *dest);
-void func_0203c558(Mtx33 *mtx, s16 sin, s16 cos);
-void func_0203c574(Mtx33 *mtx, s16 sin, s16 cos);
-void func_0203c590(Mtx33 *mtx, s16 sin, s16 cos);
-BOOL func_0207c714(void *arc, const char *name, void *file);
-void func_0207c7e0(void *arc);
-void *func_0207c7fc(const char *path);
-void func_02082a58(Mtx43 *mtx);
-void func_02082a6c(Mtx33 *mtx);
-void func_0208c988(void *heap, void *ptr);
-s32 func_0208cbbc(const char *a, const char *b); // strcmp-like
+void ScriptState_GetCameraRotation(MtxFx43 *dest);
 BOOL ScriptObj3d_StopPolygon(ScriptObj3d *obj);
 void ScriptObj3d_DrawPolygon(ScriptObj3d *obj);
 void ScriptObj3d_SetTexImageParam(s32 format, s32 texGen, s32 sizeS, s32 sizeT, s32 repeat, s32 flip, s32 color0,
@@ -138,10 +131,10 @@ BOOL ScriptObj3d_LoadNamedTexture(ScriptObj3d *obj);
 void ScriptObj3d_OnTextureLoaded(ScriptObj3d *obj);
 void ScriptObj3d_OnNamedTextureLoaded(ScriptObj3d *obj);
 BOOL ScriptObj3d_IsCursorEffect(const char *name);
-BOOL ScriptObj3d_SetModel(ScriptObj3d *obj, ScriptModelDesc *desc, s32 sharedIndex, s32 arg3);
+BOOL ScriptObj3d_SetModel(ScriptObj3d *obj, ScriptModelDesc *desc, s32 sharedIndex, s32 otherIndex);
 BOOL ScriptObj3d_FreeModel(ScriptObj3d *obj);
 BOOL ScriptObj3d_UpdateModel(ScriptObj3d *obj);
-BOOL ScriptObj3d_SetAnimFrame(ScriptObj3d *obj, u32 mode, u32 arg2, s32 frame);
+BOOL ScriptObj3d_SetAnimFrame(ScriptObj3d *obj, u32 mode, u32 flags, s32 frame);
 BOOL ScriptObj3d_LoadAnims(ScriptObj3d *obj, s32 index, s32 flags, ScriptModelDesc *desc);
 BOOL ScriptObj3d_FreeAnims(ScriptObj3d *obj, s32 index, s32 flags);
 BOOL ScriptObj3d_SetLight(ScriptObj3d *obj, s32 light, BOOL on);
@@ -163,13 +156,13 @@ BOOL ScriptObj3d_InitPool(s32 count) {
     s32 counts[3] = {0x40, 0, 0};
     ScriptModelTexture *tex = &GetObj3dPool()->tex;
 
-    func_020894c8(0, pool, sizeof(ScriptObj3dPool));
+    MIi_CpuClear32(0, pool, sizeof(ScriptObj3dPool));
     GetObj3dPool()->count = count;
     if (GetObj3dPool()->objs == NULL) {
         u32 size = count * sizeof(ScriptObj3d);
 
         pool->objs = Heap_Alloc(size, 4, 5);
-        func_020894c8(0, pool->objs, size);
+        MIi_CpuClear32(0, pool->objs, size);
     }
     tex->format = 5;
     tex->width = 0x80;
@@ -216,7 +209,7 @@ ScriptObj3d *ScriptObj3d_Create(u32 arg) {
         return NULL;
     }
     obj = &pool->objs[i];
-    func_020894c8(0, obj, sizeof(ScriptObj3d));
+    MIi_CpuClear32(0, obj, sizeof(ScriptObj3d));
     obj->base.pc = (u32 *)arg;
     return obj;
 }
@@ -343,7 +336,7 @@ BOOL ScriptObj3d_Run(ScriptObj3d *obj) {
             obj->base.pc++;
             break;
         case SCRIPT_OBJ3D_CMD_SET_POS: {
-            Vec32 *vec = &obj->pos;
+            VecFx32 *vec = &obj->pos;
 
             vec->x = (s16)ARG(obj, obj->base.pc[1] & 0xFFFF) << 4;
             vec->y = (s16)ARG(obj, (obj->base.pc[1] >> 16) & 0xFFFF) << 4;
@@ -767,7 +760,7 @@ BOOL ScriptObj3d_SetPolygon(ScriptObj3d *obj, ScriptPolygonDesc *desc) {
     ScriptObject base = obj->base;
     s32 i;
 
-    func_020894c8(0, obj, sizeof(ScriptObj3d));
+    MIi_CpuClear32(0, obj, sizeof(ScriptObj3d));
     obj->base = base;
     obj->u.poly.desc = *desc;
     obj->pos = desc->pos;
@@ -838,7 +831,7 @@ static inline void MtxScale(s32 x, s32 y, s32 z) {
 void ScriptObj3d_DrawPolygon(ScriptObj3d *obj) {
     ScriptPolygonDesc *desc = &obj->u.poly.desc;
     s32 polygonId = 0;
-    Vec16 *vertices = desc->vertices;
+    VecFx16 *vertices = desc->vertices;
     s16 (*texCoords)[2] = desc->texCoords;
     BOOL override;
     s32 lightMode;
@@ -854,33 +847,33 @@ void ScriptObj3d_DrawPolygon(ScriptObj3d *obj) {
     REG_MTX_PUSH = 0;
     MtxTranslate(obj->pos.x + obj->offset.x, obj->pos.y + obj->offset.y, obj->pos.z + obj->offset.z);
     if (obj->rot.x != 0 || obj->rot.y != 0 || obj->rot.z != 0) {
-        Mtx33 rot;
+        MtxFx33 rot;
         u16 angle;
 
         angle = obj->rot.z << 4;
         if (angle != 0) {
-            func_0203c590(&rot, SIN(angle), COS(angle));
-            func_02082a6c(&rot);
+            MTX_RotZ33_(&rot, SIN(angle), COS(angle));
+            G3_MultMtx33(&rot);
         }
         angle = obj->rot.y << 4;
         if (angle != 0) {
-            func_0203c574(&rot, SIN(angle), COS(angle));
-            func_02082a6c(&rot);
+            MTX_RotY33_(&rot, SIN(angle), COS(angle));
+            G3_MultMtx33(&rot);
         }
         angle = obj->rot.x << 4;
         if (angle != 0) {
-            func_0203c558(&rot, SIN(angle), COS(angle));
-            func_02082a6c(&rot);
+            MTX_RotX33_(&rot, SIN(angle), COS(angle));
+            G3_MultMtx33(&rot);
         }
     }
     if (obj->scale.x != 0x1000 || obj->scale.y != 0x1000 || obj->scale.z != 0x1000) {
         MtxScale(obj->scale.x, obj->scale.y, obj->scale.z);
     }
     if (obj->unk_158_3) {
-        Mtx43 camera;
+        MtxFx43 camera;
 
         ScriptState_GetCameraRotation(&camera);
-        func_02082a58(&camera);
+        G3_MultMtx43(&camera);
     }
     diffuse = obj->u.poly.diffuse;
     override = FALSE;
@@ -972,7 +965,7 @@ void ScriptObj3d_DrawPolygon(ScriptObj3d *obj) {
     case 0:
         for (i = 0; i < desc->primCount; i++) {
             for (j = 0; j < 3; j++) {
-                Vec16 *v = &vertices[i * 3 + j];
+                VecFx16 *v = &vertices[i * 3 + j];
 
                 ScriptObj3d_SetVertex(v->x, v->y, v->z);
             }
@@ -1023,9 +1016,9 @@ BOOL ScriptObj3d_LoadTexture(ScriptObj3d *obj) {
         ScriptLoadRequest request;
         BOOL skip;
 
-        func_020894c8(0, &request, sizeof(request));
+        MIi_CpuClear32(0, &request, sizeof(request));
         request.type = 0;
-        func_02094b14(request.path, desc->texName);
+        strcpy(request.path, desc->texName);
         skip = TRUE;
         if (desc->texAddr >= 0 && !(desc->unk_28 & 1)) {
             skip = FALSE;
@@ -1055,9 +1048,9 @@ BOOL ScriptObj3d_LoadNamedTexture(ScriptObj3d *obj) {
         ScriptLoadRequest request;
         BOOL skip;
 
-        func_020894c8(0, &request, sizeof(request));
+        MIi_CpuClear32(0, &request, sizeof(request));
         request.type = 0;
-        func_02094b14(request.path, desc->texName);
+        strcpy(request.path, desc->texName);
         skip = TRUE;
         if (desc->texAddr >= 0 && !(desc->unk_28 & 1)) {
             skip = FALSE;
@@ -1084,7 +1077,7 @@ void ScriptObj3d_OnTextureLoaded(ScriptObj3d *obj) {
 
 void ScriptObj3d_OnNamedTextureLoaded(ScriptObj3d *obj) {
     obj->texLoading = FALSE;
-    func_0208c988(&data_0211e550, obj->u.poly.desc.texName);
+    STD_CopyString(data_0211e550, obj->u.poly.desc.texName);
 }
 
 // Whether `name` is one of the cursor effects.
@@ -1103,12 +1096,13 @@ BOOL ScriptObj3d_IsCursorEffect(const char *name) {
 // Makes the object a model built from `desc`. With sharedIndex >= 0 it uses the model file of
 // that ScriptObj3d; otherwise it loads "<dir><name>.narc.LZ" (from heap 1 for monster models
 // and some effects). The file is mounted as "ARC:" to read the model and the animations that
-// desc->flags asks for. With arg3 >= 0 the render object is built together with that object's.
-BOOL ScriptObj3d_SetModel(ScriptObj3d *obj, ScriptModelDesc *desc, s32 sharedIndex, s32 arg3) {
+// desc->flags asks for. With otherIndex >= 0 the render object is built together with that
+// ScriptObj3d's (what the model library does with the two is not known yet).
+BOOL ScriptObj3d_SetModel(ScriptObj3d *obj, ScriptModelDesc *desc, s32 sharedIndex, s32 otherIndex) {
     ScriptObject base;
     ScriptModelRes *res;
     char path[64];
-    u8 arc[0x68];
+    NNSFndArchive arc;
     void *mdl;
     s32 i;
     // One variable per value, in this order: the first one declared gets the highest stack slot.
@@ -1127,7 +1121,7 @@ BOOL ScriptObj3d_SetModel(ScriptObj3d *obj, ScriptModelDesc *desc, s32 sharedInd
     base = obj->base;
     unk_144 = obj->unk_144;
     unk_148 = obj->unk_148;
-    func_020894c8(0, obj, sizeof(ScriptObj3d));
+    MIi_CpuClear32(0, obj, sizeof(ScriptObj3d));
     obj->base = base;
     obj->unk_144 = unk_144;
     obj->unk_148 = unk_148;
@@ -1162,10 +1156,10 @@ BOOL ScriptObj3d_SetModel(ScriptObj3d *obj, ScriptModelDesc *desc, s32 sharedInd
         res->shared = TRUE;
     } else {
         monster = Str_Find(desc->dir, data_020ab5a8) >= 0;
-        func_020508f0(path, data_020ab5b4, desc->dir, desc->name);
+        OS_SPrintf(path, data_020ab5b4, desc->dir, desc->name);
         effect = FALSE;
         for (j1 = 0; j1 < 4; j1++) {
-            if (func_0208cbbc(data_020ab3e0[j1], path) == 0) {
+            if (STD_CompareString(data_020ab3e0[j1], path) == 0) {
                 effect = TRUE;
                 break;
             }
@@ -1174,7 +1168,7 @@ BOOL ScriptObj3d_SetModel(ScriptObj3d *obj, ScriptModelDesc *desc, s32 sharedInd
         effect |= Str_Find(path, data_020ab5d0) >= 0;
         effect |= Str_Find(path, data_020ab5e4) >= 0;
         effect |= Str_Find(path, data_020ab5f8) >= 0;
-        if (func_0208cbbc(path, data_020ab60c) == 0) {
+        if (STD_CompareString(path, data_020ab60c) == 0) {
             effect = FALSE;
         }
         if (Str_Find(path, data_020ab580) >= 0) {
@@ -1194,7 +1188,7 @@ BOOL ScriptObj3d_SetModel(ScriptObj3d *obj, ScriptModelDesc *desc, s32 sharedInd
         if (func_01ffa508(path)) {
             stage = FALSE;
             for (j2 = 0; j2 < 8; j2++) {
-                if (func_0208cbbc(data_020ab3f0[j2], path) == 0) {
+                if (STD_CompareString(data_020ab3f0[j2], path) == 0) {
                     stage = TRUE;
                     break;
                 }
@@ -1223,7 +1217,7 @@ BOOL ScriptObj3d_SetModel(ScriptObj3d *obj, ScriptModelDesc *desc, s32 sharedInd
     if (switched2) {
         Heap_SetCurrent(0);
     }
-    if (!func_0207c714(arc, data_020ab628, res->modelFile)) {
+    if (!NNS_FndMountArchive(&arc, data_020ab628, res->modelFile)) {
         return FALSE;
     }
     if (func_0201757c()) {
@@ -1231,18 +1225,18 @@ BOOL ScriptObj3d_SetModel(ScriptObj3d *obj, ScriptModelDesc *desc, s32 sharedInd
         data_020b69f4 = obj->unk_148;
     }
     if (desc->flags & 2) {
-        func_020508f0(path, data_020ab62c, desc->name);
-        res->mdlFile = func_0207c7fc(path);
+        OS_SPrintf(path, data_020ab62c, desc->name);
+        res->mdlFile = NNS_FndGetArchiveFileByName(path);
     }
     mdl = func_01ffaaa8(res->mdlFile);
     if (desc->flags & 0x20) {
         void **texPtn;
 
-        func_020508f0(path, data_020ab63c, desc->name);
-        texPtn = func_01ffb164(func_0207c7fc(path));
+        OS_SPrintf(path, data_020ab63c, desc->name);
+        texPtn = func_01ffb164(NNS_FndGetArchiveFileByName(path));
         res->anims |= 8;
-        if (arg3 >= 0) {
-            ScriptObj3d *other = Script_GetObject(Script_GetCurrent(), SCRIPT_OBJECT_OBJ3D, arg3);
+        if (otherIndex >= 0) {
+            ScriptObj3d *other = Script_GetObject(Script_GetCurrent(), SCRIPT_OBJECT_OBJ3D, otherIndex);
 
             res->renderObj = func_01ffebf8(mdl, other->u.model.res.renderObj, texPtn, 1);
         } else {
@@ -1252,8 +1246,8 @@ BOOL ScriptObj3d_SetModel(ScriptObj3d *obj, ScriptModelDesc *desc, s32 sharedInd
         func_01fff0c0(res->renderObj, 0, 0, 1);
         func_01fff0c0(res->renderObj, 1, 0, 1);
         Heap_SetCurrent(heap2);
-    } else if (arg3 >= 0) {
-        ScriptObj3d *other = Script_GetObject(Script_GetCurrent(), SCRIPT_OBJECT_OBJ3D, arg3);
+    } else if (otherIndex >= 0) {
+        ScriptObj3d *other = Script_GetObject(Script_GetCurrent(), SCRIPT_OBJECT_OBJ3D, otherIndex);
 
         res->renderObj = func_01ffeb70(mdl, other->u.model.res.renderObj);
     } else {
@@ -1261,8 +1255,8 @@ BOOL ScriptObj3d_SetModel(ScriptObj3d *obj, ScriptModelDesc *desc, s32 sharedInd
     }
     Heap_Free(mdl);
     if (desc->flags & 4) {
-        func_020508f0(path, data_020ab650, desc->name);
-        res->renderObj->unk_080 = func_01ffacdc(func_0207c7fc(path));
+        OS_SPrintf(path, data_020ab650, desc->name);
+        res->renderObj->unk_080 = func_01ffacdc(NNS_FndGetArchiveFileByName(path));
         res->anims |= 1;
         func_01ffecc4(res->renderObj, 0, 0, 1);
         func_01ffecc4(res->renderObj, 1, 0, 1);
@@ -1270,8 +1264,8 @@ BOOL ScriptObj3d_SetModel(ScriptObj3d *obj, ScriptModelDesc *desc, s32 sharedInd
     if (desc->flags & 8) {
         void **anim;
 
-        func_020508f0(path, data_020ab664, desc->name);
-        anim = func_01ffaf54(func_0207c7fc(path));
+        OS_SPrintf(path, data_020ab664, desc->name);
+        anim = func_01ffaf54(NNS_FndGetArchiveFileByName(path));
         res->renderObj->unk_090 = anim;
         res->renderObj->unk_094 = func_01ffb418(*anim);
         res->anims |= 2;
@@ -1281,8 +1275,8 @@ BOOL ScriptObj3d_SetModel(ScriptObj3d *obj, ScriptModelDesc *desc, s32 sharedInd
     if (desc->flags & 0x10) {
         void **anim;
 
-        func_020508f0(path, data_020ab678, desc->name);
-        anim = func_01ffad58(func_0207c7fc(path));
+        OS_SPrintf(path, data_020ab678, desc->name);
+        anim = func_01ffad58(NNS_FndGetArchiveFileByName(path));
         res->renderObj->unk_088 = anim;
         res->renderObj->unk_08C = func_01ffb454(*anim);
         res->anims |= 4;
@@ -1292,15 +1286,15 @@ BOOL ScriptObj3d_SetModel(ScriptObj3d *obj, ScriptModelDesc *desc, s32 sharedInd
     if (desc->flags & 0x40) {
         void **anim;
 
-        func_020508f0(path, data_020ab68c, desc->name);
-        anim = func_01ffb2cc(func_0207c7fc(path));
+        OS_SPrintf(path, data_020ab68c, desc->name);
+        anim = func_01ffb2cc(NNS_FndGetArchiveFileByName(path));
         res->renderObj->unk_0A4 = anim;
         res->renderObj->unk_0A8 = func_01ffb4c8(*anim);
         res->anims |= 0x10;
         func_01fff26c(res->renderObj, 0, 0, 1);
         func_01fff26c(res->renderObj, 1, 0, 1);
     }
-    func_0207c7e0(arc);
+    NNS_FndUnmountArchive(&arc);
     if (switched2) {
         Heap_SetCurrent(heap2);
     }
@@ -1435,11 +1429,12 @@ BOOL ScriptObj3d_UpdateModel(ScriptObj3d *obj) {
 }
 
 // Sets the frame of every animation the model has (res->anims, one bit per kind). Mode 0
-// sets kinds 6 and 1, modes 1 and 2 set kind 5.
-BOOL ScriptObj3d_SetAnimFrame(ScriptObj3d *obj, u32 mode, u32 arg2, s32 frame) {
+// sets kinds 6 and 1, modes 1 and 2 set kind 5. Bit 0 of `flags` is passed on to the model
+// library with each frame.
+BOOL ScriptObj3d_SetAnimFrame(ScriptObj3d *obj, u32 mode, u32 flags, s32 frame) {
     ScriptModelRes *res = &obj->u.model.res;
     Model *model = res->renderObj;
-    s32 flag = arg2 & 1;
+    s32 flag = flags & 1;
 
     switch (mode) {
     case 0:
@@ -1492,7 +1487,7 @@ BOOL ScriptObj3d_SetAnimFrame(ScriptObj3d *obj, u32 mode, u32 arg2, s32 frame) {
 BOOL ScriptObj3d_LoadAnims(ScriptObj3d *obj, s32 index, s32 flags, ScriptModelDesc *desc) {
     ScriptModelRes *res = &obj->u.model.res;
     char path[64];
-    u8 arc[0x68];
+    NNSFndArchive arc;
     void *file;
 
     index = (s8)index; // both the caller and this function narrow it
@@ -1506,13 +1501,13 @@ BOOL ScriptObj3d_LoadAnims(ScriptObj3d *obj, s32 index, s32 flags, ScriptModelDe
         file = owner->u.model.res.texFiles[index];
         res->texFiles[index] = file;
     } else if (index >= 0) {
-        func_020508f0(path, data_020ab5b4, desc->dir, desc->name);
+        OS_SPrintf(path, data_020ab5b4, desc->dir, desc->name);
         file = func_01ffa4c0(path);
         res->texFiles[index] = file;
     } else {
         file = res->modelFile;
     }
-    if (!func_0207c714(arc, data_020ab628, file)) {
+    if (!NNS_FndMountArchive(&arc, data_020ab628, file)) {
         return FALSE;
     }
     if (flags & 1) {
@@ -1525,8 +1520,8 @@ BOOL ScriptObj3d_LoadAnims(ScriptObj3d *obj, s32 index, s32 flags, ScriptModelDe
                 res->anims &= ~1;
             }
             if (desc->flags & 4) {
-                func_020508f0(path, data_020ab650, desc->name);
-                res->renderObj->unk_080 = func_01ffacdc(func_0207c7fc(path));
+                OS_SPrintf(path, data_020ab650, desc->name);
+                res->renderObj->unk_080 = func_01ffacdc(NNS_FndGetArchiveFileByName(path));
                 res->anims |= 1;
                 func_01ffecc4(res->renderObj, 0, 0, 1);
                 func_01ffecc4(res->renderObj, 1, 0, 1);
@@ -1545,10 +1540,10 @@ BOOL ScriptObj3d_LoadAnims(ScriptObj3d *obj, s32 index, s32 flags, ScriptModelDe
             if (desc->flags & 0x10) {
                 void *data;
 
-                func_020508f0(path, data_020ab678, desc->name);
-                data = func_0207c7fc(path);
+                OS_SPrintf(path, data_020ab678, desc->name);
+                data = NNS_FndGetArchiveFileByName(path);
                 if (data == NULL) {
-                    func_0207c7e0(arc);
+                    NNS_FndUnmountArchive(&arc);
                     return FALSE;
                 }
                 res->renderObj->unk_088 = func_01ffad58(data);
@@ -1558,7 +1553,7 @@ BOOL ScriptObj3d_LoadAnims(ScriptObj3d *obj, s32 index, s32 flags, ScriptModelDe
             }
         }
     }
-    func_0207c7e0(arc);
+    NNS_FndUnmountArchive(&arc);
     return TRUE;
 }
 

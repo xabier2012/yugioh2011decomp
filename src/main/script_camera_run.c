@@ -4,6 +4,7 @@
 #pragma thumb on
 
 #include "functions.h"
+#include "gx.h"
 #include "script.h"
 
 void func_01fff418(u16 arg0);
@@ -29,7 +30,7 @@ BOOL ScriptCamera_Delete(ScriptCamera *cam) {
 BOOL ScriptCamera_Run(ScriptCamera *cam) {
     BOOL yield = FALSE;
     u32 *start = cam->base.pc;
-    Vec32 *vec;
+    VecFx32 *vec;
 
     while (!yield && !ScriptObject_Run(&cam->base)) {
         switch (SCRIPT_OPCODE(cam->base.pc[0])) {
@@ -103,7 +104,7 @@ BOOL ScriptCamera_Run(ScriptCamera *cam) {
 
             cam->clearAlpha = alpha;
             cam->clearColor = r | (g << 5) | (b << 10);
-            func_02082cf8(cam->clearColor, cam->clearAlpha, 0x7FFF, 0x3F, FALSE);
+            G3X_SetClearColor(cam->clearColor, cam->clearAlpha, 0x7FFF, 0x3F, FALSE);
             cam->base.pc += 3;
             break;
         }

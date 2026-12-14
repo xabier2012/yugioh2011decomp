@@ -13,15 +13,21 @@ calls game code directly, so the end of the game code shows up in the call graph
 - Nothing above 0x020310e4 calls a function in 0x02000c5c-0x020310e4, apart from four calls:
   - the C++ runtime (0x0209af60, 0x0209b104) calls `operator new`/`delete`, which the game
     defines (0x02011ea4, 0x02011ebc);
-  - `func_02050930` (ARM, a variadic wrapper called from the game, like `snprintf`) calls
-    `func_02007690` (Thumb, 0x692 bytes, a `vsnprintf`-like formatter). Open: either
-    0x02007690 is library code placed among the game objects, or 0x02050930 is game code
-    placed among the libraries.
+  - `OS_VSPrintf` and `OS_SNPrintf` (0x02050918 and 0x02050930, ARM, in the SDK's OS code)
+    both end in `OS_VSNPrintf` at 0x02007690 (Thumb, 0x692 bytes), and that one is game code:
+    it reads a game variable (the word at 0x020b2470, which game code at 0x02022164 and
+    0x020222e4 and overlay 3 also refer to) that switches off its handling of Shift-JIS lead
+    bytes, and its three helpers (0x02007618-0x02007690) sit right before it among the game's
+    Thumb functions. So the game defines the formatter itself and the SDK's `OS_SPrintf`
+    family uses it instead of the SDK's own (likely; see the SDK table).
 - Code just below 0x020310e4 is still called from all over the game area; 0x020310e4 is the
   first ARM function after 1675 Thumb functions in a row.
 
 **Game code: 0x02000c5c-0x020310e4** (verified as above). It is almost all Thumb, except
-0x02007d24-0x020096b8 (39 ARM functions, open).
+0x02007d24-0x020096b8 (39 ARM functions, open). The first seven of them (up to 0x02007f24)
+talk to a device in the GBA slot: they lock the cartridge bus, switch its access timing in
+`EXMEMCNT`, read and write bytes at 0x0A000001-0x0A000002 and install a cartridge interrupt
+handler; what the device is, and whether the block is a library, is open.
 
 ## Regions
 
@@ -32,10 +38,10 @@ calls game code directly, so the end of the game code shows up in the call graph
 | about 0x02009cc4-0x0200ca40 | Thumb | `kt_net_adhoc.c`, `kt_net_adhoc_call.c`, `kt_net_adhoc_wmapi.c`: an ad-hoc wireless module that keeps its source file names for error reports | 52 of the 101 functions from 0x02009cc4 to 0x0200c9cc load one of the three names; the exact ends are open | likely |
 | 0x0200ca40-0x020310e4 | Thumb | Game code: GameSpy keys and ranking queries (0x020106a0, 0x02014990), deck and enemy files (0x02018108, 0x0201ae84), 2D duel graphics (0x02017bf8-0x02021e04), card data loaders for `bin2/CARD_*.bin` (0x020297c4-0x0202bb2c) | strings | verified for the functions named |
 | 0x020310e4-0x0203c324 | ARM | First library; refers to the sound archive `ds_data_hed.sdat` (0x020316e4) | strings | open |
-| 0x0203cab0-0x0205334c | ARM | Mostly 3D and fixed-point math (`div/sqrt` and 3D registers), probably NitroSystem G3D and FX | IO register constants | likely |
+| 0x0203c324-0x0205334c | ARM, some Thumb | TwlSDK FX math (`MTX_*`, `VEC_*`, 0x0203c558-0x0203ddc8 at least), NitroSystem G3D and its VRAM managers (`NNS_G3dInit` at 0x0204abe8, `NNS_Gfd*` at 0x0204f308-0x0204f6e8), and at the end TwlSDK OS (lock IDs and the `OS_SPrintf` family at 0x02050868-0x02050958) | the functions named below; IO register constants for the rest | verified for the functions named; the limits between the libraries are open |
 | 0x0205334c-0x0206fac0 | Thumb | Nintendo Wi-Fi Connection: DWC (`nas.nintendowifi.net`, `dwc_*` match keys, `gamestats`), GameSpy SDK, HTTP client | strings | verified for the functions named |
-| 0x0206fac0-0x02091b98 | Thumb, some ARM | TwlSDK and remaining libraries: card/PXI registers around 0x0207c000, 3D/display registers around 0x02080000, DMA and PXI around 0x02088000, power around 0x0208c000 | IO register constants | likely |
-| 0x02091e68-0x02097634 | Thumb | C library (MSL): number formatting (`152587890625` at 0x02095db4, `1797693134...` at 0x020963f4) | strings | likely |
+| 0x0206fac0-0x02091b98 | Thumb, some ARM | TwlSDK and remaining libraries: NitroSystem foundation (`NNS_Fnd*` heaps, allocators and archives, about 0x0207c0bc-0x0207c8b8), card/PXI registers around 0x0207c000, FS (0x02080970-0x02082340 at least), GX, G2, G3 and G3X (0x0208272c-0x02083bfc at least), DMA and PXI around 0x02088000, MI memory functions (0x02089494-0x02089bc4, ARM), power around 0x0208c000, STD strings (0x0208c988-0x0208cd20) | the functions named below; IO register constants for the rest | verified for the functions named |
+| 0x02091e68-0x02097634 | Thumb | C library (MSL): `rand` and `srand` (0x020949c4), the string functions (0x02094b00-0x02094de0), number formatting (`152587890625` at 0x02095db4, `1797693134...` at 0x020963f4) | the functions named below; strings | verified for the functions named |
 | 0x02097634-0x0209a080 | ARM | Runtime helpers: `_s32_div_f` at 0x020989a4 | called by name from compiled game code | verified for `_s32_div_f` |
 | 0x0209a080-0x0209b288 | Thumb | C++ runtime: exception handling (`.exception`/`.exceptix` follow at 0x0209b288), calls into the game's `operator new`/`delete` | call graph | likely |
 | 0x0209b45c-0x0209b47c | Thumb | `.init`: two `__sinit` functions (the second sets up font names such as `LC_KOR14`, `fw_r1010a`) | strings | verified |
@@ -48,20 +54,85 @@ register addresses in each function's literal pool. Splitting them into real uni
 
 ### SDK
 
-Named in `symbols.txt` from what the code does; the names are the public TwlSDK API names.
+Library functions named in `symbols.txt` from what their code does. They are not decompiled.
+The names are the public API names of each library (TwlSDK, NitroSystem, the C library); a
+name ending in `_`, or starting with `MIi_`, `GXx_`, `G2x_` or `G3i_`, is the symbol behind a
+public inline call of the SDK, as public decompilations of other SDK games have it.
+**verified**: what the code does identifies the function. **likely**: the code fits, and the
+name also rests on its neighbours or on how it is called. Sorted by address.
 
-| Address | Name | Evidence | Certainty |
-| --- | --- | --- | --- |
-| 0x02050868 | `OS_GetLockID` | takes the first free bit of the lock-ID masks at 0x02FFFFB0/0x02FFFFB4 and returns 0x40-0x7F, or -3 when none is left | verified |
-| 0x020508c0 | `OS_ReleaseLockID` | sets the bit of an ID 0x40-0x7F back in the same masks | verified |
-| 0x020895fc | `MI_CpuFill8` | `(dest, value, size)`, byte fill that handles odd addresses with halfword writes | verified |
-| 0x0207f42c | `CARD_LockRom` | `(lockId)`; waits until the card resource is free (owner -3), takes it with target 1 | likely |
-| 0x0207f474 | `CARD_UnlockRom` | `(lockId)`; releases the same resource with target 1 | likely |
-| 0x02080198 | `CARDi_ReadRom` | `(dma, romOffset, dest, size, callback, arg, async)`; called between the two above | likely |
+| Address | Name | Library | Evidence | Certainty |
+| --- | --- | --- | --- | --- |
+| 0x02007690 | `OS_VSNPrintf` | game code, in place of the SDK's | `(dest, size, format, args)`: the formatter that `OS_VSPrintf` and `OS_SNPrintf` end in. The name is the symbol those SDK functions must be linked against; the function itself is the game's (see "Game code and libraries") | likely |
+| 0x0203c558, 0x0203c574, 0x0203c590 | `MTX_RotX33_`, `MTX_RotY33_`, `MTX_RotZ33_` | TwlSDK FX | `(mtx, sin, cos)`: write the 3x3 rotation matrix around X, Y or Z (1.0 on the axis, the sine, its negative and the cosine twice elsewhere) | verified |
+| 0x0203c968 | `MTX_Transpose43` | TwlSDK FX | `(src, dest)`: writes the transposed 3x3 part and zeroes the fourth row of a 12-word destination | likely |
+| 0x0203d0d4 | `MTX_LookAt` | TwlSDK FX | `(camPos, camUp, target, mtx)`: normalizes `camPos - target`, gets the other two axes with cross products, and stores the three as columns with minus their dot products with `camPos` in the fourth row | verified |
+| 0x0203d604 | `MTX_PerspectiveW` | TwlSDK FX | `(fovySin, fovyCos, aspect, near, far, scaleW, mtx)`: fills a 4x4 projection matrix through the hardware divider, with `-scaleW` at [2][3]. Called by `G3i_PerspectiveW_` | likely |
+| 0x0203ddc8 | `VEC_Fx16Normalize` | TwlSDK FX | `(src, dest)`: squares and adds three 16-bit components, and scales them by the inverse square root (hardware divider and square root) | verified |
+| 0x0204abe8 | `NNS_G3dInit` | NitroSystem G3D | Calls `G3X_Init` and an init function of its own, then sets the geometry FIFO interrupt condition (GXSTAT bits 30-31 = 2) | likely |
+| 0x0204f308 | `NNS_GfdInitFrmTexVramManager` | NitroSystem GFD | `(slotCount, useAsDefault)`: resets a table of texture VRAM regions of 0x20000 and 0x10000 bytes; with the flag it installs its allocate function (0x0204f408, which returns a key: address >> 3, size >> 4 from bit 16, bit 31 for 4x4-compressed textures) and a free function that does nothing | likely |
+| 0x0204f578 | `NNS_GfdInitFrmPlttVramManager` | NitroSystem GFD | `(size, useAsDefault)`: resets a head and a tail over `size` bytes of palette VRAM; with the flag it installs its allocate function (0x0204f5c4: 8- or 16-byte alignment, 4-color palettes below 0x10000) and a free function that does nothing | likely |
+| 0x02050868 | `OS_GetLockID` | TwlSDK OS | Takes the first free bit of the lock-ID masks at 0x02FFFFB0/0x02FFFFB4 and returns 0x40-0x7F, or -3 when none is left | verified |
+| 0x020508c0 | `OS_ReleaseLockID` | TwlSDK OS | Sets the bit of an ID 0x40-0x7F back in the same masks | verified |
+| 0x020508f0 | `OS_SPrintf` | TwlSDK OS | `(dest, format, ...)`: variadic wrapper of `OS_VSPrintf`. Right after `OS_ReleaseLockID`; code that keeps a list sorted by a priority field follows the three (0x02050970) | likely |
+| 0x02050918 | `OS_VSPrintf` | TwlSDK OS | `(dest, format, args)`: jumps to `OS_VSNPrintf` with a size of 0x7FFFFFFF | likely |
+| 0x02050930 | `OS_SNPrintf` | TwlSDK OS | `(dest, size, format, ...)`: variadic wrapper of `OS_VSNPrintf` | likely |
+| 0x0207c714 | `NNS_FndMountArchive` | NitroSystem FND | `(archive, name, narc)`: checks the `NARC` header (0x0207c6e0), finds the `BTAF`, `BTNF` and `GMIF` blocks, and registers and loads an FS archive under `name` (0x02080d28, 0x02080d3c, 0x02082154) | verified |
+| 0x0207c7e0 | `NNS_FndUnmountArchive` | NitroSystem FND | `(archive)`: unloads the FS archive (0x0208219c) and releases its name (0x02080dd4); returns whether it worked | verified |
+| 0x0207c7fc | `NNS_FndGetArchiveFileByName` | NitroSystem FND | `(path)`: `FS_InitFile`, `FS_OpenFile`, then the file image address of the file's archive (+0x64) plus the offset of the file, and `FS_CloseFile`; NULL when the file does not open | verified |
+| 0x0207c8b8 | `NNS_FndInitAllocatorForExpHeap` | NitroSystem FND | `(allocator, heap, alignment)`: stores the heap, the alignment and the function table at 0x020a1d80. Its allocate function takes the alignment (negative: from the end of the heap) and its free function returns a block with a 0x10-byte header to a free list. The tables of the other heap kinds are next to it (0x020a1d70-0x020a1d90): one whose free does nothing (frame heap), one that checks the size against a fixed block size (unit heap) and one that hands its two parameters to OS functions (0x02052008, 0x02052110) | likely |
+| 0x0207f42c | `CARD_LockRom` | TwlSDK CARD | `(lockId)`; waits until the card resource is free (owner -3), takes it with target 1 | likely |
+| 0x0207f474 | `CARD_UnlockRom` | TwlSDK CARD | `(lockId)`; releases the same resource with target 1 | likely |
+| 0x02080198 | `CARDi_ReadRom` | TwlSDK CARD | `(dma, romOffset, dest, size, callback, arg, async)`; called between the two above | likely |
+| 0x02081098 | `FS_InitFile` | TwlSDK FS | `(file)`: clears the links, the archive and the status of a file object. Every user of the file functions calls it first | likely |
+| 0x02081154 | `FS_OpenFileEx` | TwlSDK FS | `(file, path, mode)`: finds the archive of the path (0x02080b50), calls `FS_InitFile` and runs a command on the archive; returns whether it worked | likely |
+| 0x020811a0 | `FS_CloseFile` | TwlSDK FS | `(file)`: the last call on an open file in `NNS_FndGetArchiveFileByName` and in the SDK's own loaders | likely |
+| 0x0208122c | `FS_ReadFile` | TwlSDK FS | `(file, dest, size)`: returns the number of bytes, or -1. The overlay loader (0x020864fe-0x02086852) calls it after each call of 0x02081214, which would be the seek | likely |
+| 0x020812a8 | `FS_OpenFile` | TwlSDK FS | `(file, path)`: `FS_OpenFileEx` with mode 1 | likely |
+| 0x0208272c | `GX_SetGraphicsMode` | TwlSDK GX | `(dispMode, bgMode, bg0Is3d)`: DISPCNT bits 16-17, 0-2 and 3; the display mode is written as 0 while a flag of the library is clear, and kept in a variable | verified |
+| 0x02082778 | `GXS_SetGraphicsMode` | TwlSDK GX | `(bgMode)`: bits 0-2 of the sub screen's DISPCNT | verified |
+| 0x0208278c | `GXx_SetMasterBrightness_` | TwlSDK GX | `(reg, brightness)`: writes 0, `0x4000 \| n` or `0x8000 \| -n` to a `MASTER_BRIGHT` register | verified (code); likely (name) |
+| 0x02082888 | `G2x_SetBlendAlpha_` | TwlSDK GX | `(reg, plane1, plane2, ev1, ev2)`: one 32-bit write of `BLDCNT` (alpha blending, 0x40) and `BLDALPHA` | verified (code); likely (name) |
+| 0x020828c0 | `G2x_SetBlendBrightnessExt_` | TwlSDK GX | `(reg, plane1, plane2, ev1, ev2, brightness)`: `BLDALPHA`, `BLDCNT` with brightness up (0x80) or down (0xC0) by the sign, and `BLDY` | verified (code); likely (name) |
+| 0x02082930 | `G3i_PerspectiveW_` | TwlSDK GX | `(fovySin, fovyCos, aspect, near, far, scaleW, load, mtx)`: `MTX_PerspectiveW` into `mtx` (or a local when NULL) and, with `load`, `MTX_MODE` 0 and `G3_LoadMtx44` | verified (code); likely (name) |
+| 0x0208299c | `G3i_LookAt_` | TwlSDK GX | `(camPos, camUp, target, load, mtx)`: `MTX_LookAt` and, with `load`, `MTX_MODE` 2 and `G3_LoadMtx43` | verified (code); likely (name) |
+| 0x02082a30, 0x02082a44, 0x02082a58, 0x02082a6c | `G3_LoadMtx44`, `G3_LoadMtx43`, `G3_MultMtx43`, `G3_MultMtx33` | TwlSDK GX | `(mtx)`: write geometry command 0x16, 0x17, 0x19 or 0x1A to `GXFIFO` and send the 16, 12, 12 or 9 words of the matrix | verified |
+| 0x02082a80 | `G3X_Init` | TwlSDK GX | Clears the geometry FIFO and sets `DISP3DCNT`, `GXSTAT`, the matrix stacks, the clear color and depth, the fog, the priority of BG0, the edge, fog and shininess tables and the default polygon and texture attributes | verified |
+| 0x02082b38 | `G3X_Reset` | TwlSDK GX | Waits for the geometry engine, acknowledges the error bits of `GXSTAT` and `DISP3DCNT`, resets the matrix stacks and the default polygon and texture attributes | verified |
+| 0x02082ba4 | `G3X_InitMtxStack` | TwlSDK GX | Reads the levels of the projection and position stacks, pops them and loads the identity. `G3X_Init` calls it; `G3X_Reset` calls its twin at 0x02082c08 | likely |
+| 0x02082c5c | `G3X_SetFog` | TwlSDK GX | `(enable, mode, shift, offset)`: `DISP3DCNT` bits 7, 6 and 8-11, and `FOG_OFFSET` | verified |
+| 0x02082cf8 | `G3X_SetClearColor` | TwlSDK GX | `(color, alpha, depth, polygonId, fog)`: `CLEAR_COLOR` and `CLEAR_DEPTH` | verified |
+| 0x02082dd0 | `G3X_SetDisp1DotDepth` | TwlSDK GX | `(w)`: `DISP_1DOT_DEPTH` = `(w >> 9) & 0x7FFF` | verified |
+| 0x02083a80, 0x02083a90, 0x02083ad4 | `GXS_BeginLoadOBJExtPltt`, `GXS_LoadOBJExtPltt`, `GXS_EndLoadOBJExtPltt` | TwlSDK GX | Begin takes VRAM I away from the extended OBJ palettes of the sub screen (clears bit 31 of its DISPCNT and remembers the bank); Load `(src, destOffset, size)` copies to 0x068A0000 + offset, by DMA or with `MIi_CpuCopy32`; End gives the bank back (`VRAMCNT_I` = 0x83). The three before them (0x02083a04) do the same with VRAM H at 0x06898000 (extended BG palettes of the sub screen); the three after them (0x02083afc) are the texture ones | verified |
+| 0x02089494 | `MIi_CpuClear16` | TwlSDK MI | `(data, dest, size)`: stores a 16-bit value every two bytes | verified |
+| 0x020894ac | `MIi_CpuCopy16` | TwlSDK MI | `(src, dest, size)`: 16-bit copy loop | verified |
+| 0x020894c8 | `MIi_CpuClear32` | TwlSDK MI | `(data, dest, size)`: 32-bit fill loop | verified |
+| 0x020894dc | `MIi_CpuCopy32` | TwlSDK MI | `(src, dest, size)`: 32-bit copy loop | verified |
+| 0x020894f4 | `MIi_CpuSend32` | TwlSDK MI | `(src, dest, size)`: writes every source word to the same destination address | verified |
+| 0x0208950c | `MIi_CpuClearFast` | TwlSDK MI | `(data, dest, size)`: fills 32 bytes per step from eight registers, then word by word | verified |
+| 0x02089558 | `MIi_CpuCopyFast` | TwlSDK MI | `(src, dest, size)`: copies 32 bytes per step, then word by word | verified |
+| 0x02089590, 0x020895ac, 0x020895d0 | `MI_Copy36B`, `MI_Copy48B`, `MI_Copy64B` | TwlSDK MI | `(src, dest)`: copy exactly 36, 48 or 64 bytes | verified |
+| 0x020895fc | `MI_CpuFill8` | TwlSDK MI | `(dest, value, size)`, byte fill that handles odd addresses with halfword writes | verified |
+| 0x02089774 | `MI_CpuCopy8` | TwlSDK MI | `(src, dest, size)`: byte copy for any alignment that merges an odd first or last byte into a 16-bit write, like `MI_CpuFill8` | verified |
+| 0x0208c988 | `STD_CopyString` | TwlSDK STD | `(dest, src)`: copies up to the terminator and returns `dest`. The first of a block of string functions (up to 0x0208cd20) that has size-limited copies and concatenations returning the length of the source; the SDK's FS code uses them for its paths | likely |
+| 0x0208cbbc | `STD_CompareString` | TwlSDK STD | `(a, b)`: compares a word at a time once aligned and returns the difference of the first two bytes that differ. Same block | likely |
+| 0x020949c4, 0x020949ec | `rand`, `srand` | MSL | `seed = seed * 1103515245 + 12345`, returning `(seed >> 16) & 0x7FFF`; and the store of the seed | verified |
+| 0x02094b00 | `strlen` | MSL | Counts the bytes before the terminator | verified |
+| 0x02094b14 | `strcpy` | MSL | `(dest, src)`: copies a word at a time once aligned (terminator test with 0x01010101 and 0x80808080) and returns `dest` | verified |
+| 0x02094b8c | `strncpy` | MSL | `(dest, src, n)`: copies at most `n` bytes and fills the rest with zeros | verified |
+| 0x02094bc0 | `strcat` | MSL | Finds the end of `dest` and copies `src` there | verified |
+| 0x02094be4 | `strcmp` | MSL | Difference of the first two bytes that differ, a word at a time once aligned | verified |
+| 0x02094ca0 | `strncmp` | MSL | The same over at most `n` bytes | verified |
+| 0x02094cc8, 0x02094cf0 | `strchr`, `strrchr` | MSL | First and last occurrence of a byte; looking for 0 finds the terminator | verified |
+| 0x02094d20 | `strcspn` | MSL | Builds a 256-bit set from the second string and counts the leading bytes of the first that are not in it | verified |
+| 0x02094d9c | `strstr` | MSL | First occurrence of the second string in the first; NULL when there is none | verified |
 
 The three `CARD_` names rest on the calling pattern in `RomFile_Read` (get a lock ID, lock,
-read, unlock, release), which is how a ROM read is done with the SDK; the library code itself
-is not decompiled.
+read, unlock, release), which is how a ROM read is done with the SDK, and the `FS_` names on
+calling sequences too (init, open, read, close). The game calls both the C library's string
+functions and the SDK's (`strcmp` in `pac_path.c`, `STD_CompareString` in `script_obj3d.c`).
+Prototypes, written by hand from the above, are in `libs/twl/include/`, `libs/nnsys/include/`
+and `libs/msl/include/`.
 
 ### Game code
 
@@ -74,11 +145,11 @@ is not decompiled.
 | 0x02024778-0x02024e34 | `src/main/script.c` | Script contexts (`sScriptSystem`): up to 8, each a script with up to 162 objects; start, stop, pause, resume, update and draw | verified (code); purpose open |
 | 0x02024e34-0x020259b4 | `src/main/script_interp.c` | Script interpreter (`sScriptState`, types in `include/script.h`): 32 global and 32 per-object 16-bit variables, a 4-deep call stack, 13 arithmetic ops (including sine and cosine), conditions, 4 triggers per object, 256 data slots, a random number generator (`seed * 0x343FD + 0x269EC3`), and move commands that ease a 3-component value towards a target (linear, or a shake that dies down; table `sScriptInterpFuncs`). Ends with `ScriptLoad_Queue`, which queues a load request | verified (code); what the scripts drive is open |
 | 0x020259b4 | `ScriptLoad_Cancel` (not matched) | Cancels queued requests by callback or callback argument | verified (code) |
-| 0x02025ab4-0x02025dd4 | `src/main/script_load.c` | Queue of 144 load requests inside the interpreter state (+0x12B4): pictures picked by path (`/card16/`, `/card128/`, `/card64/`, `/card24/` + a 4-digit number, `/monmini/`), plain files, and VRAM uploads; run, count, flush | verified (code) |
+| 0x02025ab4-0x02025dd4 | `src/main/script_load.c` | Queue of 144 load requests inside the interpreter state (+0x12B4): pictures picked by path (`/card16/`, `/card128/`, `/card64/`, `/card24/` + a 4-digit number, `/monmini/`), plain files, and uploads to the extended OBJ palettes of the sub screen (`GXS_LoadOBJExtPltt`); run, count, flush | verified (code) |
 | 0x02025dd4-0x02026720 | `src/main/script_camera_pool.c`, `script_camera_run.c`, `script_camera_state.c` | Script cameras (object type 1; pool `data_02121a0c` of 0xD0-byte objects, `include/script.h`): init puts the 3D engine on BG0 of the main screen (DISP3DCNT, fog, clear color, viewport), create, delete, a command runner (0x20-0x2C: position, target, up vector, offset, their eased moves, BG0 priority and visibility, clear color), reset, stop, read the vectors. Not matched yet, so the file is split: `ScriptCamera_InitPool` (init) and `ScriptCamera_Draw` (loads the look-at and perspective matrices; draft in the notes) | verified (code) |
 | 0x02026720-0x02026a0c | `src/main/script_lights.c` | Script lights (object type 2; pool at 0x02121a14): four lights per object with a direction and a BGR555 color, set by commands 0x30-0x32, loaded into `LIGHT_VECTOR`/`LIGHT_COLOR`; the default is four white lights from the corners of a cube. Owns `.rodata` 0x0209d298-0x0209d2c8 | verified (code) |
 | 0x02026a0c-0x02028f0c | `src/main/script_obj3d.c` (not `complete`) | Script 3D objects (object type 3; pool `data_02121a1c` of 0x15C-byte objects, `include/script.h`): each is a polygon list (triangles or quads with an optional texture loaded by path into texture/palette VRAM) or a model. Command runner 0x40-0x76 (create, delete, position/rotation/scale/alpha/offset/frame and their eased moves, texture, colors, light mask, polygon ids, model animations); the polygon drawer writes the 3D registers itself (`MTX_*`, `DIF_AMB`/`SPE_EMI`, `TEXIMAGE_PARAM`, `POLYGON_ATTR`, `VTX_16`); polygon ids come from three ranges of the 64 ids (0x6C). A model (`ScriptObj3d_SetModel`) loads `<dir><name>.narc.LZ` (from heap 1 for `/monmodel/` and some `/effect/` files, among them `m4766eff`-`m5000eff` and `duel_win`/`lose`/`draw`; the eight `/effect/Stage_*` files are read with another loader, `func_01ffa4e4`), mounts it as `ARC:` and reads `<name>_mdl.bin` plus, by flag, `_texptn`, `_mdlanm`, `_matanm`, `_texanm` and `_visanm`; up to two more archives replace its animations (`ScriptObj3d_LoadAnims`). The render object it creates (0x01ff.... functions in ITCM, probably a 3D model library) gets the object's state every frame (`ScriptObj3d_UpdateModel`). Not matched yet: init (`ScriptObj3d_InitPool`), the polygon drawer (`ScriptObj3d_DrawPolygon`) and `ScriptObj3d_SetPolygonIdRanges` | verified (code) |
-| 0x02028f0c-0x02029744 | `src/main/script_screen_fx.c` | Script 2D screen effects (object type 6; pool at 0x02121a54 of 0xEC-byte objects, `include/script.h`): command runner 0xB0-0xBA sets, by mode, the master brightness of both screens (`MASTER_BRIGHT`, mirrored in `data_020b910c` +0x24/+0x26), one of the four windows (`WIN0H`/`WIN0V`..., `WININ`/`WINOUT`, DISPCNT bits 13-14; a window with no area, or one covering the full width, is hidden) or the color blending of one screen (`BLDCNT`, through library functions `func_02082888` and `func_020828c0`), with eased moves for the brightness, the window corners and the blend coefficients. Types 4 and 5 are elsewhere (0x0201e08c, 0x0201ef98) | verified (code) |
+| 0x02028f0c-0x02029744 | `src/main/script_screen_fx.c` | Script 2D screen effects (object type 6; pool at 0x02121a54 of 0xEC-byte objects, `include/script.h`): command runner 0xB0-0xBA sets, by mode, the master brightness of both screens (`MASTER_BRIGHT`, mirrored in `data_020b910c` +0x24/+0x26), one of the four windows (`WIN0H`/`WIN0V`..., `WININ`/`WINOUT`, DISPCNT bits 13-14; a window with no area, or one covering the full width, is hidden) or the color blending of one screen (`BLDCNT`, through library functions `G2x_SetBlendAlpha_` and `G2x_SetBlendBrightnessExt_`), with eased moves for the brightness, the window corners and the blend coefficients. Types 4 and 5 are elsewhere (0x0201e08c, 0x0201ef98) | verified (code) |
 | 0x02029744-0x02029ec4 | `src/main/card_load.c`, `card_cache.c`, `card.c` (one original file that goes on past 0x02029ec4, split around 0x02029930-0x02029984 and 0x02029b90-0x02029ce0, which are not matched yet) | Card database (`include/card.h`; state `sCardDb`, 0x30 bytes): the caller hands over a 0x44-byte block that receives the loaded files (`Card_InitFiles`). Either loads `bin2/CARD_Prop.bin`, `CARD_IntID.bin` and `card/CARD_5bg24x32_idx.bin` whole and, with a language, `CARD_Indx_#`, `CARD_Name_#`, `CARD_Sort_#` and entries 500-579 of `DLG_Indx_#`/`DLG_Text_#` (`Card_LoadAll`, `Card_LoadDialogTexts`), or loads only `CARD_IntID.bin` and reads `CARD_Prop.bin` records on demand into a cache of 301 records, found through a binary search tree (`CardCache_Get`) and filled first with the cards of the four decks of `gDuelSetup` (`Card_LoadWithCache`). `Card_GetInternalId`/`Card_GetPropIndex` turn a cid into an internal id, `Card_GetCid` an internal id into a cid (`docs/formats/cards.md`, "Internal ids") | verified (code) |
 
 `func_0201686c` builds a path with a language letter taken from bits 8-10 of the word at
@@ -115,9 +186,11 @@ beyond what the code proves.
 
 Still `func_`, on purpose: the pair that sets and reads `sScriptSystem.unk_0C` (0x02024834,
 0x02024844), the pair that sets and clears bits in two masks of a 3D object (0x02028e34,
-0x02028e78), the two empty functions of `duel_setup.c`, and every library function the game
-code calls (`func_020894c8`, `func_02089774`, `func_02094b8c`, ...), which get their SDK names
-when they are identified from the library side, not from how the game uses them.
+0x02028e78), the two empty functions of `duel_setup.c`, and the library functions that are not
+identified yet: the model library in ITCM (`func_01ff....`, called from `script_obj3d.c`) and
+`func_0203e328` and `func_02040350` (called from `func_0201d974.c`). Library functions get
+their names when they are identified from the library side (the SDK table above), not from how
+the game uses them.
 
 ## Return sequences that look unusual (resolved)
 

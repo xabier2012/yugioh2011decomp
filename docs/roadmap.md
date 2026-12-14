@@ -1,5 +1,19 @@
 # Roadmap
 
+The end goal is a fully editable project in the style of pokeemerald, where anything in the
+game can be changed. It stands on three parts, and phases 3 to 5 work on them side by side:
+
+- **Game code in C**: every function of the game, in ARM9 main and in the game's overlays,
+  rebuilt as readable, named C/C++. Library code (TwlSDK, NitroSystem, DWC, MSL) stays as named
+  delinked objects.
+- **Shiftable build**: every reference is a symbol, so code and data can grow anywhere. This
+  does not need the decompilation to be finished.
+- **Editable data**: the contents of the `.pac` archives live in the repository as readable
+  files (images, tables, text) and the build packs them back; unchanged, the ROM is identical.
+
+The progress figures of `ninja report` only measure the first part, and they include library
+code.
+
 ## Phase 0 — Groundwork (done)
 
 - Base ROM identified (`BYYP`) and verified against No-Intro.
@@ -34,17 +48,29 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 4. Split ARM9 main into translation units (`delinks.txt`): SDK, MSL runtime, game. The game
    code ends at 0x020310e4 ([arm9_main.md](arm9_main.md)); the library ranges are still rough.
 
-## Phase 3 — Decompile the core
+## Phase 3 — Game code
 
-1. `include/global.h` and SDK headers written by hand (`include/types.h` exists).
-2. Card data access (`card_prop`, cid lookup) and the `.pac` loader in ARM9 main.
-3. Overlay 3 (reported to be the card effect engine, cid-keyed handler tables): dispatch,
-   effect context, chain.
-4. Name and document as we go; every claim in `docs/` cites how it was checked.
+1. SDK headers written by hand from what the binary shows (`libs/*/include/`).
+2. All game code of ARM9 main (0x02000c5c-0x020310e4), in contiguous stretches, one source file
+   at a time. Started: archives, decks, scripts, cards and saves ([arm9_main.md](arm9_main.md)).
+3. Map the 50 overlays: what each one does and which ranges are library code. Report progress
+   for game code apart from library code.
+4. Decompile the game overlays, among them the duel logic (overlays 3 and 5 so far).
+5. Name and document as we go; every claim in `docs/` cites how it was checked.
 
-## Phase 4 — Shiftable build and modding
+## Phase 4 — Shiftable build
 
-1. Make the build link-time relocatable: no hard-coded addresses left in the matched parts, so
-   code and data can grow.
-2. A `.pac` writer and card table editors in `tools/`.
-3. First mods: new card data with existing effects, then new effects in C.
+1. Shift test: insert padding into a C unit, rebuild and boot the ROM; whatever breaks is a
+   missing or wrong relocation, or a hard-coded address (also in delinked data such as pointer
+   tables). First in main, then in the overlays.
+2. Fix those until code and data can grow anywhere in main and in every overlay.
+
+## Phase 5 — Editable data
+
+1. A `.pac` writer with a round-trip test, and a build step that packs the archives from the
+   extracted files and keeps the ROM identical.
+2. Converters from each format to readable files and back, starting with the documented ones
+   ([formats/](formats/)): card tables, then texts, decks, limit lists and graphics.
+
+Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
+is in C.

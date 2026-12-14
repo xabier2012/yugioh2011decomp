@@ -30,8 +30,9 @@ that this project identifies and leaves as delinked objects.
 
 The [ARM9 code map](docs/arm9_main.md) covers cartridge and archive reads, decks, the
 script interpreter, [card data and archetypes](docs/formats/cards.md) and
-[cartridge saves](docs/formats/save.md). The long-term goal is a *shiftable* build
-that can be modified freely (new cards, new systems); the phases are in
+[cartridge saves](docs/formats/save.md). The long-term goal is a fully editable project in
+the style of pokeemerald: all game code in readable C, a *shiftable* build, and the game data
+as editable files that the build packs back into the ROM. The phases are in
 [docs/roadmap.md](docs/roadmap.md).
 
 ## Build

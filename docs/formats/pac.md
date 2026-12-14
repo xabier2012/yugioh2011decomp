@@ -1,11 +1,27 @@
 # `.pac` archives
 
 Konami's container format for everything under `Data_arc_pac/` (73 archives, 15,491 members in
-`BYYP`). Implemented by [`tools/pac.py`](../../tools/pac.py), which parses every archive in the
-ROM without errors.
+`BYYP`). [`tools/pac.py`](../../tools/pac.py) rebuilds every archive byte for byte.
 
-Status: **verified** on all 73 archives of `BYYP` (2026-12-13). The single-chunk layout and the
+Status: **verified** on all 73 archives of `BYYP` (2026-12-15). The single-chunk layout and the
 table block head were not in the earlier community write-ups.
+
+## Rebuild an archive
+
+Run `python tools/pac.py verify orig/baserom_eur.nds` to parse, repack and
+compare all archives in memory. To edit an existing member, extract into a
+fresh directory, edit the file there and pack its directory into a new PAC.
+For example, the following commands use the original order of `bin2.pac`.
+
+```sh
+python tools/pac.py extract orig/baserom_eur.nds extract/eur_pac
+python tools/pac.py pack extract/eur/files/Data_arc_pac/bin2.pac extract/eur_pac/Data_arc_pac/bin2 build/bin2.pac
+```
+
+The template supplies names and order. The writer reads all member bytes
+from the directory, including any compression headers. Missing files fail
+the build. Extra files are ignored. Running `extract` again overwrites edits.
+The directory workflow also reproduced all 73 original archives exactly.
 
 ## Layout
 
@@ -17,10 +33,13 @@ Starts at offset 0. Every name block begins with a 3-byte header:
 
 | Case | Header | Meaning |
 | --- | --- | --- |
-| Names fit in one block | `{u16 used_bytes, u8 0}` | `used_bytes` = header + entries + terminating zero |
-| Names need N blocks | `{u16 0, u8 N}`, repeated at the start of each of the N blocks | |
+| Names and table share one block | `{u16 used_bytes, u8 0}` | `used_bytes` = header + entries + terminating zero |
+| Separate table | `{u16 0, u8 N}`, repeated at the start of each name block | N counts only name blocks and can be 1 |
 
-After the header come entries until a zero length byte or the end of the block:
+Five archives, including `CharaMake.pac`, have a single separate name block.
+The name entries fit but the table would overflow. Each block reserves a
+zero length byte after the last entry. In 14 places the next name would
+fit exactly without that byte and starts a new block instead.
 
 ```c
 struct PacName {
@@ -38,18 +57,22 @@ of blocks, each ending on a 0x200 boundary:
 ```c
 struct PacTableBlock {
     u16 zero;
-    u16 count;   // 0xFFFF: full block of 63 entries; otherwise the number of entries
+    u16 count;   // 0xFFFF when another block follows, otherwise the final count
     u32 zero2;
     struct { u32 offset; u32 size; } entries[count];
 };
 ```
 
-Entries are in the same order as the names.
+Entries are in the same order as the names. Each nonfinal block holds 63
+entries. `Pac_GetIndex` checks the continuation marker at 0x020244b6 and
+substitutes 63 at 0x020244e2. The writer uses a literal 63 for a full
+final block, a boundary case that does not occur in BYYP.
 
 ### Data
 
 Starts at the first 0x200 boundary after the last table block. Offsets are relative to that
-point, and each member is 0x200-aligned. Many members are LZ10-compressed (first byte `0x10`,
+point. Members appear in table order, zero-padded to the next 0x200 boundary,
+including the last member. Many members are LZ10-compressed (first byte `0x10`,
 then a 24-bit decompressed size), often recognizable by an `lz` in the name
 (`*.lzncgr`, `*.lz5bg`, ...).
 
@@ -79,5 +102,5 @@ Verified from the code in `src/main/pac_*.c` and the not-yet-matched functions n
 
 - Member names may contain characters that Windows forbids (`wifi_record_obj_?.lzncgr` in
   `WiFiRanking.pac`); `tools/pac.py` writes them as `%3F`.
-- Writing archives back (for mods) is not implemented yet. The XOR check byte and the 0x200
-  alignment are the only derived values.
+- The writer rejects indexes larger than the game's 64-block pool. The
+  original reader allocates separate cache blocks even for a shared on-disk block.

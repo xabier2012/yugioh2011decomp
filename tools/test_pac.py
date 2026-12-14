@@ -1,0 +1,67 @@
+"""PAC layout and editing tests. Run with python -m pytest tools/test_pac.py."""
+
+import struct
+
+import pytest
+from pac import CHUNK, pack_directory, pack_pac, parse_pac
+
+
+def test_compact_index_and_payload_alignment():
+    files = [("ab", b"x" * 513), ("y", b"z")]
+    data = pack_pac(files)
+    assert data[:11] == b"\x0b\0\0\x02\x03ab\x01yy\0"
+    assert struct.unpack_from("<HHIIIII", data, 11) == (0, 2, 0, 0, 513, 1024, 1)
+    assert data[CHUNK + 513:3 * CHUNK] == bytes(511)
+    assert data[3 * CHUNK:] == b"z" + bytes(511)
+    assert parse_pac(data) == files
+
+
+@pytest.mark.parametrize("extra, header", [(0, (488, 0)), (1, (0, 1))])
+def test_table_fits_exactly_or_needs_its_own_block(extra, header):
+    files = [("a" * 240, b"x"), ("b" * (240 + extra), b"y")]
+    data = pack_pac(files)
+    assert struct.unpack_from("<HB", data) == header
+    assert parse_pac(data) == files
+
+
+def test_name_block_reserves_space_for_a_terminator():
+    files = [("a" * 252, b"x"), ("b" * 253, b"y")]
+    data = pack_pac(files)
+    assert data[:3] == data[CHUNK:CHUNK + 3] == b"\0\0\x02"
+    assert parse_pac(data) == files
+
+
+@pytest.mark.parametrize("count, marker", [(63, 63), (64, 0xFFFF)])
+def test_only_nonfinal_tables_use_continuation_marker(count, marker):
+    files = [(str(i), bytes([i])) for i in range(count)]
+    data = pack_pac(files)
+    assert struct.unpack_from("<H", data, CHUNK + 2)[0] == marker
+    assert parse_pac(data) == files
+
+
+def test_pack_directory_preserves_names_and_order_after_growth(tmp_path):
+    template = tmp_path / "source.pac"
+    output = tmp_path / "edited.pac"
+    original = pack_pac([("z?", b"x"), ("a", b"y")])
+    template.write_bytes(original)
+    member = tmp_path / "z%3F"
+    member.write_bytes(b"x" * 1025)
+    (tmp_path / "a").write_bytes(b"y")
+    pack_directory(template, tmp_path, output)
+    assert parse_pac(output.read_bytes()) == [("z?", b"x" * 1025), ("a", b"y")]
+    for path in (template, member):
+        with pytest.raises(ValueError):
+            pack_directory(template, tmp_path, path)
+    assert template.read_bytes() == original
+    assert member.read_bytes() == b"x" * 1025
+
+
+def test_reject_oversized_index():
+    with pytest.raises(ValueError, match="cache"):
+        pack_pac([(str(i).zfill(255), b"x") for i in range(64)])
+
+
+def test_reject_truncated_table():
+    data = pack_pac([(str(i), b"a") for i in range(64)])
+    with pytest.raises(ValueError, match="truncated table"):
+        parse_pac(data[:2 * CHUNK])

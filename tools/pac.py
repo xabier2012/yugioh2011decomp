@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""List or extract Konami `.pac` archives (Data_arc_pac/*.pac) from the base ROM.
+"""Read, rebuild and verify Konami PAC archives (Data_arc_pac/*.pac).
 
 Format (verified on BYYP, see docs/formats/pac.md):
   * Name area: chunks of 0x200 bytes, each starting with a 3-byte header:
-      - `{u16 used_bytes, u8 0}` when the names fit in a single chunk
+      - `{u16 used_bytes, u8 0}` when names and table fit in a single chunk
         (used_bytes counts the header, the entries and the terminating zero);
-      - `{u16 0, u8 chunk_count}` in every chunk when the names need several chunks.
+      - `{u16 0, u8 chunk_count}` in every name chunk otherwise.
     Entries are `{u8 len, u8 xor_of_name_bytes, char name[len]}` until a zero length byte.
   * Table: right after the names (offset used_bytes) in single-chunk archives, otherwise at
     the next 0x200 boundary. Blocks of an 8-byte head `{u16 0, u16 count, u32 0}`
-    (count 0xFFFF = full block of 63) followed by `count` pairs `{u32 offset, u32 size}`;
+    (count 0xFFFF = 63 entries and another block follows) followed by offset/size pairs;
     each block ends on a 0x200 boundary.
   * Data starts at the first 0x200 boundary after the table; offsets are relative to it.
     Many members are LZ10-compressed (first byte 0x10).
@@ -17,15 +17,28 @@ Format (verified on BYYP, see docs/formats/pac.md):
 Usage:
     python tools/pac.py list    orig/baserom_eur.nds [--pac bin2.pac]
     python tools/pac.py extract orig/baserom_eur.nds extract/eur_pac
+    python tools/pac.py verify  orig/baserom_eur.nds
+    python tools/pac.py pack extract/eur/files/Data_arc_pac/bin2.pac extract/eur_pac/Data_arc_pac/bin2 build/bin2.pac
 """
 
 import argparse
+import operator
 import struct
 import sys
+from functools import reduce
 from pathlib import Path
 
 CHUNK = 0x200
 PAIRS_PER_CHUNK = 63
+MORE_PAIRS = 0xFFFF
+INDEX_BLOCKS = 64
+NAME_HEADER = struct.Struct("<HB")
+TABLE_HEADER = struct.Struct("<HHI")
+ENTRY = struct.Struct("<II")
+
+
+def name_check(raw: bytes) -> int:
+    return reduce(operator.xor, raw, 0)
 
 
 def u16(b: bytes, o: int) -> int:
@@ -67,37 +80,46 @@ def parse_pac(data: bytes) -> list[tuple[str, bytes]]:
     """Return [(name, bytes)] in archive order. Raises ValueError on malformed input."""
     if len(data) < CHUNK:
         raise ValueError("not a .pac archive (too small)")
-    name_chunks = data[2] if data[2] else 1
+    used, separate_chunks = NAME_HEADER.unpack_from(data)
+    name_chunks = separate_chunks or 1
+    if bool(used) == bool(separate_chunks) or used > CHUNK or name_chunks * CHUNK > len(data):
+        raise ValueError("invalid name area")
     names: list[str] = []
     for c in range(name_chunks):
-        if data[c * CHUNK : c * CHUNK + 3] != data[0:3]:
+        if NAME_HEADER.unpack_from(data, c * CHUNK) != (used, separate_chunks):
             raise ValueError(f"name chunk {c}: header mismatch")
-        p = c * CHUNK + 3
-        end = (c + 1) * CHUNK
+        p = c * CHUNK + NAME_HEADER.size
+        end = used or (c + 1) * CHUNK
         while p < end and (length := data[p]) != 0:
+            if p + 2 + length >= end:
+                raise ValueError(f"name chunk {c}: missing terminator")
             raw = data[p + 2 : p + 2 + length]
-            check = 0
-            for b in raw:
-                check ^= b
-            if check != data[p + 1]:
+            if name_check(raw) != data[p + 1]:
                 raise ValueError(f"bad name checksum for {raw!r}")
             names.append(raw.decode("latin-1"))
             p += 2 + length
 
-    # The table follows the names directly when they fit in one chunk (used_bytes != 0),
-    # otherwise it starts at the next chunk. Each table block: 8-byte head whose u16 at +2 is
-    # the pair count (0xFFFF = full block of 63), then the pairs; blocks end on 0x200 boundaries.
-    used = u16(data, 0)
+    if not names:
+        raise ValueError("empty archive")
+
+    # A separate table starts on a block boundary even for a single name block.
     pos = used if used else name_chunks * CHUNK
     pairs: list[tuple[int, int]] = []
-    while len(pairs) < len(names):
-        count = u16(data, pos + 2)
-        count = PAIRS_PER_CHUNK if count == 0xFFFF else count
-        if count == 0:
-            raise ValueError("empty table block")
-        for k in range(count):
-            pairs.append(struct.unpack_from("<II", data, pos + 8 + k * 8))
-        pos = (pos + 8 + count * 8 + CHUNK - 1) // CHUNK * CHUNK
+    while True:
+        end = (pos // CHUNK + 1) * CHUNK
+        if end > len(data) or pos + TABLE_HEADER.size > end:
+            raise ValueError("truncated table block")
+        _, marker, _ = TABLE_HEADER.unpack_from(data, pos)
+        count = PAIRS_PER_CHUNK if marker == MORE_PAIRS else marker
+        pos += TABLE_HEADER.size
+        if not count or pos + count * ENTRY.size > end:
+            raise ValueError("invalid table count")
+        pairs.extend(ENTRY.iter_unpack(data[pos:pos + count * ENTRY.size]))
+        pos = end
+        if marker != MORE_PAIRS:
+            break
+        if used or len(pairs) >= len(names):
+            raise ValueError("unexpected table continuation")
     if len(pairs) != len(names):
         raise ValueError(f"{len(names)} names but {len(pairs)} table entries")
     data_start = pos
@@ -111,9 +133,66 @@ def parse_pac(data: bytes) -> list[tuple[str, bytes]]:
     return files
 
 
+def pack_pac(files: list[tuple[str, bytes]]) -> bytes:
+    """Rebuild the index and aligned payloads in the supplied member order."""
+    if not files:
+        raise ValueError("empty archive")
+    blocks = [bytearray(NAME_HEADER.size)]
+    for name, _ in files:
+        raw = name.encode("latin-1")
+        if not 1 <= len(raw) <= 255 or b"\0" in raw:
+            raise ValueError(f"invalid member name: {name!r}")
+        # RomFile_Lookup advances to the next block at a zero length byte.
+        if len(blocks[-1]) + 2 + len(raw) >= CHUNK:
+            blocks.append(bytearray(NAME_HEADER.size))
+        blocks[-1].extend((len(raw), name_check(raw)))
+        blocks[-1].extend(raw)
+
+    table_blocks = (len(files) + PAIRS_PER_CHUNK - 1) // PAIRS_PER_CHUNK
+    if len(blocks) + table_blocks > INDEX_BLOCKS:
+        raise ValueError("index exceeds the game's 64-block cache")
+    index = bytearray()
+    used = len(blocks[0]) + 1
+    if len(blocks) == 1 and used + TABLE_HEADER.size + ENTRY.size * len(files) <= CHUNK:
+        index = blocks[0]
+        index.append(0)
+        NAME_HEADER.pack_into(index, 0, used, 0)
+    else:
+        for block in blocks:
+            NAME_HEADER.pack_into(block, 0, 0, len(blocks))
+            index.extend(block.ljust(CHUNK, b"\0"))
+
+    payload = bytearray()
+    for first in range(0, len(files), PAIRS_PER_CHUNK):
+        group = files[first:first + PAIRS_PER_CHUNK]
+        count = MORE_PAIRS if first + len(group) < len(files) else len(group)
+        index.extend(TABLE_HEADER.pack(0, count, 0))
+        for _, blob in group:
+            index.extend(ENTRY.pack(len(payload), len(blob)))
+            payload.extend(blob)
+            payload.extend(bytes(-len(blob) % CHUNK))
+        index.extend(bytes(-len(index) % CHUNK))
+    return bytes(index + payload)
+
+
 def safe_name(name: str) -> str:
     """Escape characters that Windows does not allow in file names (e.g. `?` -> `%3F`)."""
+    if name in (".", ".."):
+        return "%2E" * len(name)
     return "".join(f"%{ord(ch):02X}" if ch in '<>:"/\\|?*%' or ord(ch) < 0x20 else ch for ch in name)
+
+
+def pack_directory(template: Path, directory: Path, output: Path) -> None:
+    """Use only the original names and ordering from the template."""
+    if output.exists() and output.samefile(template):
+        raise ValueError("choose a separate output archive")
+    members = parse_pac(template.read_bytes())
+    paths = [(name, directory / safe_name(name)) for name, _ in members]
+    if output.exists() and any(output.samefile(path) for _, path in paths):
+        raise ValueError("output would overwrite an input member")
+    data = pack_pac([(name, path.read_bytes()) for name, path in paths])
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_bytes(data)
 
 
 def main() -> int:
@@ -125,18 +204,33 @@ def main() -> int:
     ex = sub.add_parser("extract", help="extract every archive")
     ex.add_argument("rom", type=Path)
     ex.add_argument("out", type=Path)
+    verify = sub.add_parser("verify", help="rebuild and compare every archive byte for byte")
+    verify.add_argument("rom", type=Path)
+    pack = sub.add_parser("pack", help="pack extracted files in the original order")
+    pack.add_argument("template", type=Path, help="original .pac for names and ordering")
+    pack.add_argument("directory", type=Path)
+    pack.add_argument("output", type=Path)
     args = ap.parse_args()
+
+    if args.cmd == "pack":
+        pack_directory(args.template, args.directory, args.output)
+        return 0
 
     rom = args.rom.read_bytes()
     archives = {path: data for path, data in nitrofs_files(rom).items() if path.endswith(".pac")}
+    if args.cmd == "list" and args.pac:
+        archives = {path: data for path, data in archives.items() if Path(path).name == args.pac}
+    if not archives:
+        raise ValueError("no matching PAC archives found")
     total = 0
     for path, data in archives.items():
-        if args.cmd == "list" and args.pac and Path(path).name != args.pac:
-            continue
         files = parse_pac(data)
         total += len(files)
-        if args.cmd == "list":
-            print(f"{path}: {len(files)} files")
+        if args.cmd == "verify":
+            if pack_pac(files) != data:
+                raise ValueError(f"{path}: rebuilt archive differs")
+        elif args.cmd == "list":
+            print(f"{path} (files: {len(files)})")
             for name, blob in files:
                 print(f"  {len(blob):9d}  {name}")
         else:
@@ -144,9 +238,12 @@ def main() -> int:
             dest.mkdir(parents=True, exist_ok=True)
             for name, blob in files:
                 (dest / safe_name(name)).write_bytes(blob)
-    print(f"{len(archives)} archives, {total} files", file=sys.stderr)
+    print(f"Archives: {len(archives)}, files: {total}", file=sys.stderr)
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, struct.error) as error:
+        sys.exit(f"pac: {error}")

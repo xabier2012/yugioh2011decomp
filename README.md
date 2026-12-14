@@ -4,6 +4,7 @@
   <img src="https://img.shields.io/badge/ninja%20sha1-PASS-brightgreen" alt="ninja sha1 passes for the European ROM">
   <img src="https://img.shields.io/badge/region-EUR%20%C2%B7%20BYYP-blue" alt="Region: Europe, game code BYYP">
   <img src="https://img.shields.io/badge/platform-Nintendo%20DS-lightgrey" alt="Platform: Nintendo DS">
+  <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License">
 </p>
 
 <p align="center">
@@ -95,3 +96,6 @@ AI-assisted contributions (see [docs/references.md](docs/references.md)).
   ([docs/references.md](docs/references.md))
 - Konami for the game. Yu-Gi-Oh! is a trademark of Konami; this project is not affiliated with
   or endorsed by Konami or Nintendo. For educational and research purposes.
+
+Licensed under [MIT](LICENSE). The license covers what this project wrote; the game itself
+belongs to its owners. `tools/ninja_syntax.py` keeps its own Apache 2.0 notice.

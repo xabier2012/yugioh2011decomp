@@ -19,6 +19,7 @@
 .gitignore text eol=lf
 .editorconfig text eol=lf
 .clang-format text eol=lf
+LICENSE text eol=lf
 
 # Binary data
 *.bin binary

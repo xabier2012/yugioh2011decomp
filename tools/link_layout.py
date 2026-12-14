@@ -17,7 +17,21 @@ def replace_once(text: str, marker: str, replacement: str) -> str:
     return text.replace(marker, replacement)
 
 
-def link_layout(script: str, shift: bool) -> str:
+# Each probe preserves 32-byte alignment. Use section symbols in overlays
+# without compiled units so the probes survive changes to dsd gap numbering.
+PROBES = {
+    "shift": [
+        ("deck_list.o(.text)", 64),
+        ("card_lists.o(.rodata)", 32),
+        ("deck_list.o(.bss)", 32),
+        ("func_ov001_02141708.o(.text)", 64),
+    ],
+    "shift-ov003": [("OV003_RODATA_START = .;", 64)],
+    "shift-ov005": [("OV005_TEXT_START = .;", 64)],
+}
+
+
+def link_layout(script: str, shift: str | None) -> str:
     # mwldarm evaluates ADDR(SPACE) as zero before allocating the AFTER region.
     # Take the location counter in that region once all overlays have been laid out.
     script = replace_once(script, "    __CODE_HI = ADDR(SPACE);\n", "")
@@ -33,13 +47,7 @@ def link_layout(script: str, shift: bool) -> str:
 """
 
     if shift:
-        # Keep the probes at unit boundaries. Each increment preserves 32-byte alignment.
-        for marker, size in [
-            ("deck_list.o(.text)", 64),
-            ("card_lists.o(.rodata)", 32),
-            ("deck_list.o(.bss)", 32),
-            ("func_ov001_02141708.o(.text)", 64),
-        ]:
+        for marker, size in PROBES[shift]:
             line = f"        {marker}\n"
             script = replace_once(script, line, f"{line}        . = . + {size};\n")
     return script
@@ -102,7 +110,7 @@ def main() -> None:
     parser.add_argument("lcf", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--config", type=Path, help="generate an isolated variant from this config")
-    parser.add_argument("--shift", action="store_true")
+    parser.add_argument("--shift", choices=PROBES, nargs="?", const="shift")
     parser.add_argument("--objects", type=Path, help="include new data sections in a mod link")
     args = parser.parse_args()
     script = link_layout(args.lcf.read_text(encoding="utf-8"), args.shift)

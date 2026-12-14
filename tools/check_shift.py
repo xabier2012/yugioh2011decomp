@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
-"""Check the BYYP shift fixture against the matching link. Usage: ninja shift."""
+"""Check BYYP shift fixtures against the matching link. Usage: ninja shift shift-duel."""
 
+import argparse
 import re
 import struct
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 from fix_header_crc import HEADER_CRC, SECURE_AREA_CRC, crc16, secure_crc
 
-# These are original addresses, independent of the output map. The fixture
-# grows .text, .rodata and .bss in main and .text in overlay 1.
+# Original addresses, independent of the generated layouts and output maps.
 INSERTIONS = {
-    "main": [(0x02018230, 64), (0x0209C56C, 32), (0x02111154, 32)],
-    "ov001": [(0x02141728, 64)],
+    "shift": {
+        "main": [(0x02018230, 64), (0x0209C56C, 32), (0x02111154, 32)],
+        "ov001": [(0x02141728, 64)],
+    },
+    "shift-ov003": {"ov003": [(0x0226C210, 64)]},
+    "shift-ov005": {"ov005": [(0x022C5900, 64)]},
 }
 OVERLAY = struct.Struct("<8I")
 OVERLAY_COUNT = 50
@@ -35,8 +40,31 @@ def overlays(rom: bytes) -> dict[str, tuple[int, ...]]:
     return entries
 
 
-def displacement(module: str, address: int, bases: dict[str, int]) -> int:
-    return bases.get(module, 0) + sum(size for start, size in INSERTIONS.get(module, ()) if address >= start)
+@dataclass
+class Layout:
+    variant: str
+    bases: dict[str, int]
+
+    def offset(self, module: str, address: int) -> int:
+        """Bytes inserted before this address inside its own module."""
+        changes = INSERTIONS[self.variant].get(module, ())
+        return sum(size for start, size in changes if address >= start)
+
+    def displacement(self, module: str, address: int) -> int:
+        return self.bases.get(module, 0) + self.offset(module, address)
+
+
+def expected_layout(variant: str, original: dict[str, tuple[int, ...]]) -> Layout:
+    # Only the branches whose largest parent grows move to a new base.
+    bases = {}
+    for module, row in original.items():
+        if variant == "shift":
+            bases[module] = 192 if row[1] in (0x0214C840, 0x0215CA40) else 128
+        elif variant == "shift-ov003" and module in {"ov005", "ov041", "ov047", "ov048", "ov049"}:
+            bases[module] = 64
+        else:
+            bases[module] = 0
+    return Layout(variant, bases)
 
 
 def destination(kind: str, address: int, value: int) -> int:
@@ -57,7 +85,7 @@ def destination(kind: str, address: int, value: int) -> int:
     raise ValueError(f"Unknown relocation kind {kind}")
 
 
-def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, bases: dict[str, int]) -> None:
+def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, layout: Layout) -> None:
     """Also check known pointers independently of relocs.txt, so omissions fail."""
     # Each tuple is (literal address, target overlay), including the New Game
     # callback and an indirect call in the country selection screen.
@@ -68,8 +96,9 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, ba
     }
     for address, owner in sites.get(module, []):
         target = word(original, address - start)
-        check(f"{module} callback/data {address:#010x}", word(shifted, address - start),
-              target + displacement(owner, target, bases))
+        offset = address - start + layout.offset(module, address)
+        check(f"{module} callback/data {address:#010x}", word(shifted, offset),
+              target + layout.displacement(owner, target))
 
     # These .rodata ranges contain word-aligned Thumb entry points with bit 0 set.
     tables = {"ov003": (0x0226C210, 0x0228F884), "ov005": (0x023914B8, 0x0239A114)}
@@ -84,21 +113,23 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, ba
                 owner = "ov005"
             else:
                 continue
-            check(f"{module} table {address:#010x}", word(shifted, address - start), target + bases[owner])
+            offset = address - start + layout.offset(module, address)
+            check(f"{module} table {address:#010x}", word(shifted, offset),
+                  target + layout.displacement(owner, target))
 
 
-def check_module(folder: Path, build: Path, bases: dict[str, int], arena: int) -> int:
+def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
     module = "main" if folder.name == "arm9" else folder.name
     stem = "arm9" if module == "main" else module
     if module.startswith("ov"):
         stem = f"arm9_{module}"
     path = Path("build") / f"{stem}.bin"
     original = (build / path).read_bytes()
-    shifted = (build / "shift" / path).read_bytes()
+    shifted = (build / layout.variant / path).read_bytes()
     sections = (folder / "delinks.txt").read_text()
     start = int(re.search(r"start:(\w+)", sections)[1], 0)
-    base = start + bases.get(module, 0)
-    check_callbacks(module, start, original, shifted, bases)
+    base = start + layout.bases.get(module, 0)
+    check_callbacks(module, start, original, shifted, layout)
     count = 0
     for line in (folder / "relocs.txt").read_text().splitlines():
         if not line.startswith("from:"):
@@ -106,7 +137,7 @@ def check_module(folder: Path, build: Path, bases: dict[str, int], arena: int) -
         fields = dict(item.split(":", 1) for item in line.split())
         address = int(fields["from"], 0)
         kind = fields["kind"]
-        moved = address + displacement(module, address, bases)
+        moved = address + layout.displacement(module, address)
         before = word(original, address - start)
         after = word(shifted, moved - base)
         label = f"{module} {address:#010x} {kind}"
@@ -126,7 +157,7 @@ def check_module(folder: Path, build: Path, bases: dict[str, int], arena: int) -
             owners = [owner]
             if owner.startswith("overlay"):
                 owners = [f"ov{int(number):03}" for number in re.findall(r"\d+", owner)]
-            deltas = {displacement(name, symbol, bases) for name in owners}
+            deltas = {layout.displacement(name, symbol) for name in owners}
             if len(deltas) != 1:
                 sys.exit(f"{label}: {owner} targets move by different amounts")
             expected = target + deltas.pop()
@@ -135,36 +166,39 @@ def check_module(folder: Path, build: Path, bases: dict[str, int], arena: int) -
     return count
 
 
-def main(version: str) -> None:
+def main(version: str, variant: str) -> None:
     build = Path("build") / version
     name = f"yugioh2011_{version}.nds"
     original = (build / name).read_bytes()
-    shifted = (build / "shift" / name).read_bytes()
+    shifted = (build / variant / name).read_bytes()
     check("header CRC", struct.unpack_from("<H", shifted, HEADER_CRC)[0], crc16(shifted[:HEADER_CRC]))
     check("secure CRC", struct.unpack_from("<H", shifted, SECURE_AREA_CRC)[0], secure_crc(original, shifted))
 
     old = overlays(original)
     new = overlays(shifted)
-    bases = {}
+    layout = expected_layout(variant, old)
     for module, row in old.items():
-        # Only the two groups downstream of ov001 move by an extra 64 bytes.
-        delta = 192 if row[1] in (0x0214C840, 0x0215CA40) else 128
-        growth = 64 if module == "ov001" else 0
-        bases[module] = delta
+        delta = layout.bases[module]
+        growth = layout.offset(module, row[1] + row[2])
         for index, field in enumerate(("base", "size", "bss", "ctor start", "ctor end", "file ID"), 1):
             change = (delta, growth, 0, delta + growth, delta + growth, 0)[index - 1]
             check(f"{module} {field}", new[module][index], row[index] + change)
     arena = max(row[1] + row[2] + row[3] for row in new.values())
     info = word(shifted, 0x20) + 0xB88
-    check("BSS start", word(shifted, info + 12), 0x020AF180)
+    bss = 0x020AF120
+    check("BSS start", word(shifted, info + 12), bss + layout.offset("main", bss))
     check("BSS end", word(shifted, info + 16), new["ov001"][1])
-    arm9 = (build / "shift/build/arm9.bin").read_bytes()
-    check("main arena low", word(arm9, 0x51ED8 + 64), arena)
+    arm9 = (build / variant / "build/arm9.bin").read_bytes()
+    check("main arena low", word(arm9, 0x51ED8 + layout.offset("main", 0x02051ED8)), arena)
     files = sorted((Path("config") / version / "arm9").rglob("relocs.txt"))
     check("ARM9 modules", len(files), OVERLAY_COUNT + 3)
-    count = sum(check_module(path.parent, build, bases, arena) for path in files)
-    print(f"Shift OK: {len(files)} modules, {count} relocations, main arena at {arena:#010x}")
+    count = sum(check_module(path.parent, build, layout, arena) for path in files)
+    print(f"{variant} OK: {len(files)} modules, {count} relocations, main arena at {arena:#010x}")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("version")
+    parser.add_argument("variant", choices=INSERTIONS, nargs="?", default="shift")
+    args = parser.parse_args()
+    main(args.version, args.variant)

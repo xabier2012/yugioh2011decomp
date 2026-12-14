@@ -12,6 +12,7 @@ Ninja targets:
     rom           build the ROM only
     mod           link edited units and package a separate ROM in build/<version>/mod
     shift         build and check a deliberately shifted ROM in build/<version>/shift
+    shift-duel    test growth of overlays 3 and 5 in separate links
     arm9          link build/<version>/arm9.o only
     check         dsd check modules + dsd check symbols
     objdiff       objdiff.json for the objdiff GUI / CLI
@@ -285,7 +286,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("disassemble", f"{DSD_CMD} {DSD_BASE_FLAGS} dis --config-path $config_path --asm-path $output_path --ual", description="DIS")
     n.rule("lcf", f"{DSD_CMD} {DSD_BASE_FLAGS} lcf --config-path $config_path", description="LCF")
     n.rule("layout", "$python tools/link_layout.py $in $layout $options", description="LAYOUT $layout")
-    n.rule("check_shift", "$python tools/check_shift.py $version", description="CHECK shifted layout")
+    n.rule("check_shift", "$python tools/check_shift.py $version $out", description="CHECK $out")
 
     mwcc = f'{WINE} {SJISWRAP_CMD} {native(CC)} {CC_FLAGS} {cc_includes} -d {define} $cc_flags -MD -c $in -o $basedir'.strip()
     if not IS_WINDOWS:
@@ -338,8 +339,8 @@ def write_link(n: ninja_syntax.Writer, project: Project, lcf: str, objects: str,
         config = (directory / "config.yaml").as_posix()
         outputs.append(config)
         options = f"--config {project.arm9_config}"
-        if variant == "shift":
-            options += " --shift"
+        if variant.startswith("shift"):
+            options += f" --shift {variant}"
         elif variant == "mod":
             options += f" --objects {objects}"
             dependencies.extend([objects, *project.objects_to_link()])
@@ -368,8 +369,8 @@ def write_link(n: ninja_syntax.Writer, project: Project, lcf: str, objects: str,
     n.build(raw, "rom_build", rom_config, implicit=[DSD])
     n.build(rom, "header_crc", raw, implicit=[project.baserom.as_posix(), "tools/fix_header_crc.py"],
             variables={"baserom": project.baserom.as_posix()})
-    if variant == "shift":
-        n.build("shift", "check_shift", [rom, "sha1"], implicit=["tools/check_shift.py"],
+    if variant.startswith("shift"):
+        n.build(variant, "check_shift", [rom, "sha1"], implicit=["tools/check_shift.py"],
                 variables={"version": project.version})
     else:
         n.build(variant or "rom", "phony", rom)
@@ -405,8 +406,10 @@ def write_builds(n: ninja_syntax.Writer, project: Project) -> None:
                 variables={"cc_flags": lang, "basedir": native(obj.parent), "basefile": obj.with_suffix("").as_posix()})
     n.newline()
 
-    for variant in ("", "mod", "shift"):
+    duel_tests = ["shift-ov003", "shift-ov005"]
+    for variant in ("", "mod", "shift", *duel_tests):
         write_link(n, project, lcf, objects_txt, variant)
+    n.build("shift-duel", "phony", duel_tests)
     n.build("arm9", "phony", project.arm9_o)
     n.build("sha1", "sha1", project.rom, implicit=[project.sha1_file], variables={"sha1_file": project.sha1_file})
     n.newline()

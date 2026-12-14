@@ -59,6 +59,24 @@ tables of overlays 3 and 5 independently of the relocation list.
 [Analysis fixes](dsd_fixes.md#9-references-exposed-by-the-shift-test) explain
 how those references were recovered.
 
+## Grow each duel overlay separately
+
+Run `ninja shift-duel` to build and check two more ROMs. Each target can
+also run on its own. Its output directory is `build/eur/<target>/`.
+
+| Target | 64-byte insertion | Expected effect |
+| --- | --- | --- |
+| `shift-ov003` | Before the first read-only table at 0x0226c210 | Overlay 3 code stays put. Its tables, initializers, data and BSS move together with overlays 5, 41, 47, 48 and 49. |
+| `shift-ov005` | Before the first instruction at 0x022c5900 | Overlay 5 keeps its load address. Its code and tables move within the module. All other overlays stay put. |
+
+Both links move the arena boundary to 0x0239a160. A table in overlay 5
+changes its absolute address in both tests, but its offset in the module
+changes only in the second. Pointers back to code in overlay 3 must keep
+their original values. Each test checks the table slots and destinations
+separately, along with the same relocation, header and module checks as
+`ninja shift`. These are static checks. A duel in the emulator still needs
+to exercise the calls in both directions.
+
 ## Runtime checks and limits
 
 Open `build/eur/shift/yugioh2011_eur.nds` in melonDS with a fresh test save.

@@ -3,7 +3,7 @@
 import struct
 
 import pytest
-from check_shift import check_callbacks, destination
+from check_shift import Layout, check_callbacks, destination, expected_layout
 from fix_header_crc import SECURE_AREA_CRC, crc16, secure_crc
 
 
@@ -38,7 +38,29 @@ def test_new_game_rejects_an_alias_that_moves_with_the_wrong_overlay():
     # address in the base ROM but move only with main.
     address = 0x021522C8
     original = struct.pack("<I", 0x0217D094)
-    bases = {"ov031": 192}
-    check_callbacks("ov002", address, original, struct.pack("<I", 0x0217D094 + 192), bases)
+    layout = Layout("shift", {"ov031": 192})
+    check_callbacks("ov002", address, original, struct.pack("<I", 0x0217D094 + 192), layout)
     with pytest.raises(SystemExit, match="ov002"):
-        check_callbacks("ov002", address, original, struct.pack("<I", 0x0217D094 + 128), bases)
+        check_callbacks("ov002", address, original, struct.pack("<I", 0x0217D094 + 128), layout)
+
+
+def test_overlay_three_growth_moves_data_and_descendants_only():
+    modules = ["ov001", "ov003", "ov005", "ov041", "ov047", "ov048", "ov049"]
+    layout = expected_layout("shift-ov003", dict.fromkeys(modules, ()))
+    assert layout.displacement("ov003", 0x0226C20F) == 0
+    assert layout.displacement("ov003", 0x0226C210) == 64
+    assert layout.displacement("ov003", 0x0229AC94) == 64
+    assert [layout.bases[m] for m in modules] == [0, 0, 64, 64, 64, 64, 64]
+
+
+@pytest.mark.parametrize("variant, table_delta", [("shift-ov003", 0), ("shift-ov005", 64)])
+def test_duel_table_checks_site_and_target_independently(variant, table_delta):
+    layout = expected_layout(variant, {"ov003": (), "ov005": ()})
+    address = 0x023914B8
+    original = bytearray(0x0239A114 - address)
+    struct.pack_into("<II", original, 0, 0x0224A115, 0x022C5901)
+    shifted = bytearray(table_delta) + original
+    with pytest.raises(SystemExit, match="ov005 table 0x023914bc"):
+        check_callbacks("ov005", address, original, shifted, layout)
+    struct.pack_into("<I", shifted, table_delta + 4, 0x022C5941)
+    check_callbacks("ov005", address, original, shifted, layout)

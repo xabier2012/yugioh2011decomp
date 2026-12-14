@@ -1,0 +1,250 @@
+#ifndef CARD_ARCHETYPE_H
+#define CARD_ARCHETYPE_H
+
+#include "types.h"
+
+// The archetypes of Card_IsInArchetype. Each name comes from the cards of its list, read with the
+// English card names. The numbers without a name have lists of cids that have no card in this
+// game, or lists that we could not tell apart (90, 91 and 109 all hold the three Meklord Emperors
+// next to cids without a card).
+enum {
+    ARCHETYPE_TOON = 0,
+    ARCHETYPE_ARCHFIEND = 1,
+    ARCHETYPE_GRAVEKEEPERS = 2,
+    ARCHETYPE_GUARDIAN = 3,
+    ARCHETYPE_DARK_SCORPION = 4,
+    ARCHETYPE_AMAZONESS = 5,
+    ARCHETYPE_NINJA = 6,
+    ARCHETYPE_LV = 7,
+    ARCHETYPE_ELEMENTAL_HERO = 8,
+    ARCHETYPE_DESTINY_HERO = 9,
+    ARCHETYPE_ELEMENTAL_HERO_NEOS = 10,
+    ARCHETYPE_NEOS_FUSION = 11,
+    ARCHETYPE_NEOS = 12,
+    ARCHETYPE_OJAMA = 13,
+    ARCHETYPE_BATTERYMAN = 14,
+    ARCHETYPE_DARK_WORLD = 15,
+    ARCHETYPE_BES = 16,
+    ARCHETYPE_ANCIENT_GEAR = 17,
+    ARCHETYPE_SPHINX = 18,
+    ARCHETYPE_MACHINA = 19,
+    ARCHETYPE_HARPIE = 20,
+    ARCHETYPE_ROID = 21,
+    ARCHETYPE_VEHICROID = 22,
+    ARCHETYPE_NEO_SPACIAN = 23,
+    ARCHETYPE_CHRYSALIS = 24,
+    ARCHETYPE_ALIEN = 25,
+    ARCHETYPE_PHANTOM_BEAST = 26,
+    ARCHETYPE_HERO = 27,
+    ARCHETYPE_ALLURE_QUEEN = 28,
+    ARCHETYPE_GADGET = 29,
+    ARCHETYPE_SIX_SAMURAI = 30,
+    ARCHETYPE_CRYSTAL_BEAST = 31,
+    ARCHETYPE_VOLCANIC = 32,
+    ARCHETYPE_BLAZE_ACCELERATOR = 33,
+    ARCHETYPE_VENOM = 34,
+    ARCHETYPE_CLOUDIAN = 35,
+    ARCHETYPE_GLADIATOR_BEAST = 36,
+    ARCHETYPE_GLADIATOR_BEASTS_BATTLE = 37,
+    ARCHETYPE_BROKEN_BAMBOO_SWORD = 38,
+    ARCHETYPE_EVIL_HERO = 39,
+    ARCHETYPE_ARCANA_FORCE = 41,
+    ARCHETYPE_SKYBLASTER = 43,
+    ARCHETYPE_FORBIDDEN_ONE = 44,
+    ARCHETYPE_RAINBOW_DRAGON = 45,
+    ARCHETYPE_CYBER_DRAGON_FUSION = 46,
+    ARCHETYPE_ICE_BARRIER = 47,
+    ARCHETYPE_ALLY_OF_JUSTICE = 48,
+    ARCHETYPE_SABER = 49,
+    ARCHETYPE_WORM = 50,
+    ARCHETYPE_LIGHTSWORN = 51,
+    ARCHETYPE_FROG = 52,
+    ARCHETYPE_NITRO_WARRIOR = 53,
+    ARCHETYPE_GENEX = 54,
+    ARCHETYPE_MIST_VALLEY = 55,
+    ARCHETYPE_FLAMVELL = 56,
+    ARCHETYPE_HERO_NEOS_OR_NEO_SPACIAN = 57,
+    ARCHETYPE_MORPHTRONIC = 58,
+    ARCHETYPE_IRON_CHAIN = 59,
+    ARCHETYPE_NATURIA = 60,
+    ARCHETYPE_CLEAR = 61,
+    ARCHETYPE_RED_EYES = 62,
+    ARCHETYPE_BLACKWING = 63,
+    ARCHETYPE_ASSAULT_MODE = 64,
+    ARCHETYPE_FABLED = 65,
+    ARCHETYPE_JURRAC = 66,
+    ARCHETYPE_SPEED_SPELL = 67,
+    ARCHETYPE_R_GENEX = 68,
+    ARCHETYPE_EARTHBOUND = 69,
+    ARCHETYPE_KOAKI_MEIRU = 70,
+    ARCHETYPE_INFERNITY = 71,
+    ARCHETYPE_X_SABER = 72,
+    ARCHETYPE_FORTUNE_LADY = 73,
+    ARCHETYPE_DRAGUNITY = 74,
+    ARCHETYPE_SYNCHRON = 76,
+    ARCHETYPE_MAJESTIC = 77,
+    ARCHETYPE_REPTILIANNE = 78,
+    ARCHETYPE_SHIEN = 79,
+    ARCHETYPE_JUNK = 80,
+    ARCHETYPE_INMATO = 81,
+    ARCHETYPE_MALEFIC = 82,
+    ARCHETYPE_GEM = 83,
+    ARCHETYPE_GEM_KNIGHT = 84,
+    ARCHETYPE_LAVAL = 85,
+    ARCHETYPE_VYLON = 86,
+    ARCHETYPE_SCRAP = 87,
+    ARCHETYPE_WATT = 88,
+    ARCHETYPE_FUSION = 89,
+    ARCHETYPE_KARAKURI = 93,
+    ARCHETYPE_GISHKI = 94,
+    ARCHETYPE_GUSTO = 95,
+    ARCHETYPE_STEELSWARM = 96,
+    ARCHETYPE_REACTOR = 97,
+    ARCHETYPE_AGENT = 98,
+    ARCHETYPE_NORDIC = 99,
+    ARCHETYPE_NORDIC_BEAST = 100,
+    ARCHETYPE_NORDIC_ALFAR = 101,
+    ARCHETYPE_NORDIC_ASCENDANT = 102,
+    ARCHETYPE_NORDIC_RELIC = 103,
+    ARCHETYPE_AESIR = 104,
+    ARCHETYPE_SYMPHONIC_WARRIOR = 105,
+    ARCHETYPE_RESONATOR = 106,
+    ARCHETYPE_MASKED_HERO = 107,
+    ARCHETYPE_VISION_HERO = 108,
+    ARCHETYPE_COUNT = 0x70
+};
+
+// What Card_GetNordicKind returns. Kind 6 is one cid without a card in this game.
+enum {
+    NORDIC_KIND_BEAST = 1,
+    NORDIC_KIND_ALFAR,
+    NORDIC_KIND_ASCENDANT,
+    NORDIC_KIND_CHAMPION,
+    NORDIC_KIND_RELIC
+};
+
+typedef BOOL (*ArchetypeCheck)(s32 cid);
+
+BOOL Archetype_IsToon(s32 cid);
+BOOL Archetype_IsArchfiend(s32 cid);
+BOOL Archetype_IsGravekeepers(s32 cid);
+BOOL Archetype_IsGravekeepersWithIdBit15(s32 cid);
+BOOL Archetype_IsGuardian(s32 cid);
+BOOL Archetype_IsDarkScorpion(s32 cid);
+BOOL Archetype_IsAmazoness(s32 cid);
+BOOL Archetype_IsNinja(s32 cid);
+s32 Card_GetLvSeries(s32 cid);
+BOOL Archetype_IsLv(s32 cid);
+BOOL Archetype_IsElementalHero(s32 cid);
+BOOL Archetype_IsElementalHeroNeos(s32 cid);
+BOOL Archetype_IsNeosFusion(s32 cid);
+BOOL Archetype_IsNeos(s32 cid);
+BOOL Archetype_IsDestinyHero(s32 cid);
+BOOL Archetype_IsOjama(s32 cid);
+BOOL Archetype_IsBatteryman(s32 cid);
+BOOL Archetype_IsDarkWorld(s32 cid);
+BOOL Archetype_IsBes(s32 cid);
+BOOL Archetype_IsAncientGear(s32 cid);
+BOOL Archetype_IsSphinx(s32 cid);
+BOOL Archetype_IsMachina(s32 cid);
+BOOL Archetype_IsHarpie(s32 cid);
+BOOL Archetype_IsRoid(s32 cid);
+BOOL Archetype_IsVehicroid(s32 cid);
+BOOL Archetype_IsChrysalis(s32 cid);
+BOOL Archetype_IsNeoSpacian(s32 cid);
+BOOL Archetype_IsAlien(s32 cid);
+BOOL Archetype_IsPhantomBeast(s32 cid);
+BOOL Archetype_IsHero(s32 cid);
+BOOL Archetype_IsAllureQueen(s32 cid);
+BOOL Archetype_IsGadget(s32 cid);
+BOOL Archetype_IsSixSamurai(s32 cid);
+BOOL Archetype_IsSixSamuraiMonster(s32 cid);
+BOOL func_02023a50(s32 cid);
+BOOL Archetype_IsCrystalBeast(s32 cid);
+BOOL Archetype_IsVolcanic(s32 cid);
+BOOL Archetype_IsBlazeAccelerator(s32 cid);
+BOOL Archetype_IsVenom(s32 cid);
+BOOL Archetype_IsCloudian(s32 cid);
+BOOL Archetype_IsGladiatorBeast(s32 cid);
+BOOL Archetype_IsGladiatorBeastsBattle(s32 cid);
+BOOL Archetype_IsBrokenBambooSword(s32 cid);
+BOOL Archetype_IsEvilHero(s32 cid);
+BOOL func_02023af0(s32 cid);
+BOOL Archetype_IsArcanaForce(s32 cid);
+BOOL func_02023b10(s32 cid);
+BOOL Archetype_IsSkyblaster(s32 cid);
+BOOL Archetype_IsForbiddenOne(s32 cid);
+BOOL Archetype_IsRainbowDragon(s32 cid);
+BOOL Archetype_IsCyberDragonFusion(s32 cid);
+BOOL Archetype_IsIceBarrier(s32 cid);
+BOOL Archetype_IsAllyOfJustice(s32 cid);
+BOOL Archetype_IsSaber(s32 cid);
+BOOL Archetype_IsWorm(s32 cid);
+BOOL Archetype_IsLightsworn(s32 cid);
+BOOL Archetype_IsFrog(s32 cid);
+BOOL Archetype_IsNitroWarrior(s32 cid);
+BOOL Archetype_IsGenex(s32 cid);
+BOOL Archetype_IsMistValley(s32 cid);
+BOOL Archetype_IsFlamvell(s32 cid);
+BOOL Archetype_IsFlamvellWithIdBit15(s32 cid);
+BOOL Archetype_IsHeroNeosOrNeoSpacian(s32 cid);
+BOOL Archetype_IsMorphtronic(s32 cid);
+BOOL Archetype_IsMorphtronicMonster(s32 cid);
+BOOL Archetype_IsIronChain(s32 cid);
+BOOL Archetype_IsNaturia(s32 cid);
+BOOL Archetype_IsClear(s32 cid);
+BOOL Archetype_IsRedEyes(s32 cid);
+BOOL Archetype_IsBlackwing(s32 cid);
+BOOL Archetype_IsAssaultMode(s32 cid);
+BOOL Archetype_IsFabled(s32 cid);
+BOOL Archetype_IsJurrac(s32 cid);
+BOOL Archetype_IsSpeedSpell(s32 cid);
+BOOL Archetype_IsRGenex(s32 cid);
+BOOL Archetype_IsEarthbound(s32 cid);
+BOOL Archetype_IsKoakiMeiru(s32 cid);
+BOOL Archetype_IsInfernity(s32 cid);
+BOOL Archetype_IsInfernityWithIdBit15(s32 cid);
+BOOL Archetype_IsXSaber(s32 cid);
+BOOL Archetype_IsFortuneLady(s32 cid);
+BOOL Archetype_IsDragunity(s32 cid);
+BOOL func_02023e0c(s32 cid);
+BOOL Archetype_IsSynchron(s32 cid);
+BOOL Archetype_IsMajestic(s32 cid);
+BOOL Archetype_IsReptilianne(s32 cid);
+BOOL Archetype_IsShien(s32 cid);
+BOOL Archetype_IsJunk(s32 cid);
+BOOL Archetype_IsInmato(s32 cid);
+BOOL Archetype_IsMalefic(s32 cid);
+BOOL Archetype_IsGem(s32 cid);
+BOOL Archetype_IsGemKnight(s32 cid);
+BOOL Archetype_IsLaval(s32 cid);
+BOOL Archetype_IsVylon(s32 cid);
+BOOL Archetype_IsScrap(s32 cid);
+BOOL Archetype_IsWatt(s32 cid);
+BOOL Archetype_IsFusion(s32 cid);
+BOOL func_02023f14(s32 cid);
+BOOL func_02023f24(s32 cid);
+BOOL func_02023f34(s32 cid);
+BOOL Archetype_IsKarakuri(s32 cid);
+BOOL Archetype_IsGishki(s32 cid);
+BOOL Archetype_IsGusto(s32 cid);
+BOOL Archetype_IsSteelswarm(s32 cid);
+BOOL Archetype_IsReactor(s32 cid);
+BOOL Archetype_IsAgent(s32 cid);
+s32 Card_GetNordicKind(s32 cid);
+BOOL Archetype_IsNordic(s32 cid);
+BOOL Archetype_IsNordicBeast(s32 cid);
+BOOL Archetype_IsNordicAlfar(s32 cid);
+BOOL Archetype_IsNordicAscendant(s32 cid);
+BOOL Archetype_IsNordicRelic(s32 cid);
+BOOL Archetype_IsAesir(s32 cid);
+BOOL Archetype_IsSymphonicWarrior(s32 cid);
+BOOL Archetype_IsResonator(s32 cid);
+BOOL Archetype_IsMaskedHero(s32 cid);
+BOOL Archetype_IsVisionHero(s32 cid);
+BOOL func_02024078(s32 cid);
+BOOL func_02024088(s32 cid);
+BOOL func_02024098(s32 cid);
+BOOL Card_IsInArchetype(s32 cid, s32 archetype);
+
+#endif // CARD_ARCHETYPE_H

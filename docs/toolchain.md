@@ -46,7 +46,7 @@ functions of ARM9 main, now in `src/main/`, gave:
 | `1.2/base` to `1.2/sp4` | 0 |
 
 `2.0/*` differs in `func_020181f8`, `DuelSetup_InitMode0`, `DuelSetup_InitMode8`, `func_0201d974`,
-`func_02022e98` and `Script_Init` (register allocation and scheduling); `1.2/*` uses another
+`Card_IsInSameNameRing` and `Script_Init` (register allocation and scheduling); `1.2/*` uses another
 prologue and epilogue.
 
 - **Optimization `-O4,s`** (size). With `-O4,p` the loop of `func_0201d974` is laid out
@@ -135,7 +135,7 @@ on,noauto -enum int -lang c99`, and most game files with `-thumb`.
 ### `-ipa file` (verified)
 
 The game's `.rodata` is sorted by size inside each source file: in the block used by
-`func_02023188`-`func_02023708`, the objects grow from 2 to 0x278 bytes while the functions
+`func_02023188`-`Card_GetSpeedSpellCid`, the objects grow from 2 to 0x278 bytes while the functions
 that use them come in any order, and the same holds for the blocks after it. The lights file
 (`src/main/script_lights.c`) has three local array initializers: by function, `ids` (0x10
 bytes) then `dirs` (0x18) and `colors` (8); in the ROM, `colors`, `ids`, `dirs`.
@@ -282,6 +282,19 @@ Found with `mwcc_scan.py --asm` probes while matching the text getters of `src/m
   With the one-argument call the 0 is made in r0 after the `strh` and the argument last
   (`ScriptObj3d_InitPool`, 51/56 → 56/56). A prototype in scope rejects the extra argument, so
   the declaration has to be the old-style one.
+- Tests of one value against two or three neighbouring constants keep their shape only as a
+  `switch`. `x == 10 || x == 11` becomes one range test (`subs r0, #10; cmp r0, #1; bls`), and
+  so does `x == 0 || t == 13 || t == 14` for its last two terms; a `switch` with those cases
+  gives one compare and branch per value (`cmp r0, #10; beq; cmp r0, #11; bne`), which is what
+  the type and frame tests of `src/main/card_lists.c` have. The negated form of an `&&` chain,
+  `if (!(x != 0 && t != 13 && t != 14))`, also keeps one compare per term
+  (`Card_CanBeNormalSummoned`, where the chain comes from a macro).
+- `return f(x) && g(x);` and `BOOL result = FALSE; if (f(x) && g(x)) { result = TRUE; } return
+  result;` compile differently: the second sets the result register to 0 before the first call
+  (`movs r4, #0`), as the three `Archetype_Is...WithIdBit15` functions of
+  `src/main/card_archetype.c` do.
+- `sizeof` makes a comparison unsigned: `cid < FIRST + ARRAY_COUNT(table)` ends in `bhs` where
+  the same test against a plain constant ends in `bge` (`Card_GetArtwork`).
 
 ### Order of the back end (from the compiler binary)
 

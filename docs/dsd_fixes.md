@@ -170,12 +170,16 @@ python tools/dsd_fix.py fold-symbol main data_020b8c0c data_020b878c   # +0x480,
 python tools/dsd_fix.py fold-symbol main data_020b8c18 data_020b878c   # decks, +0x48C, 12 relocs
 python tools/dsd_fix.py fold-symbol main data_020b8f0c data_020b878c   # +0x780, 14 relocs
 python tools/dsd_fix.py fold-symbol main data_02121a24 data_02121a1c   # tex, +0x8, 1 reloc
+python tools/dsd_fix.py fold-symbol main data_0209c206 sArtworks       # record + 2, 1 reloc
 ```
 
 The four `row +` folds are the same case with an array of rows: `data_020b8888` and
 `data_020b8974` are tables of 0x3A-byte rows, and a byte at a fixed offset of row `i`
 (`table[i][0x36]`) is reached as `(table + 0x36) + i * 0x3A`, with `table + 0x36` in the
 literal pool.
+
+`sArtworks` (0x0209c204, `src/main/card_lists.c`) is that case too, in `.rodata`: an array of
+4-byte records whose second field `Card_GetArtwork` reads as `(sArtworks + 2) + i * 4`.
 
 The last twelve are one struct, `gDuelSetup` at 0x020b878c (`DuelSetup`,
 `include/variables.h`, at least 0x7AC bytes) that dsd had cut into pieces; the two tables

@@ -60,6 +60,18 @@
 #define CID_SLIFER_THE_SKY_DRAGON 0x1387
 #define CID_THE_WINGED_DRAGON_OF_RA 0x1388
 #define CID_SHIBA_WARRIOR_TARO 0x204B
+// The two alternate artworks with a cid outside the artwork table (card_lists.c).
+#define CID_POLYMERIZATION_ART1 0x1303
+#define CID_DARK_MAGICIAN_ART2 0x142D
+// Cards that the tests of card_lists.c single out.
+#define CID_RARE_METAL_DRAGON 0x17C4
+#define CID_TRAP_OF_DARKNESS 0x1935
+#define CID_WULF_LIGHTSWORN_BEAST 0x1DAC
+#define CID_FAKE_FEATHER 0x201E
+#define CID_JUNK_COLLECTOR 0x219E
+#define CID_DRAGON_KNIGHT_DRACO_EQUISTE 0x2309
+#define CID_ULTIMATE_AXON_KICKER 0x230A
+#define CID_SUPREME_ARCANITE_MAGICIAN 0x239B
 
 // Card_FindByPassword ignores the cids below this one.
 #define CID_PASSWORD_FIRST 0xFA0
@@ -166,7 +178,8 @@ enum CardIcon {
     CARD_ICON_NORMAL, // in no record
 };
 
-// Card_GetFrame (not decompiled) groups the types by frame; Card_ListPackCards uses these.
+// Card_GetFrame (card_lists.c) groups the types by frame. Frames 4 to 6 are not named: only a
+// type that no record has would give them.
 #define CARD_FRAME_NORMAL 0
 #define CARD_FRAME_EFFECT 1
 #define CARD_FRAME_RITUAL 2
@@ -175,6 +188,7 @@ enum CardIcon {
 #define CARD_FRAME_TRAP 8
 #define CARD_FRAME_TOKEN 9
 #define CARD_FRAME_SYNCHRO 10
+#define CARD_FRAME_DARK_SYNCHRO 11
 
 // Entries CARD_DLG_FIRST to CARD_DLG_FIRST + CARD_DLG_COUNT - 1 of DLG_Indx_#.bin, loaded by
 // Card_LoadDialogTexts: the names of the races, attributes, types and icons, each from its

@@ -23,4 +23,7 @@ typedef s32 BOOL;
 #define NULL 0
 #endif
 
+// The number of elements of an array. It is unsigned, like sizeof.
+#define ARRAY_COUNT(array) (sizeof(array) / sizeof((array)[0]))
+
 #endif // TYPES_H

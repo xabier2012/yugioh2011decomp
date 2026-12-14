@@ -5853,7 +5853,7 @@ from:0x02022eac kind:thumb_call to:0x02022e44 module:main
 from:0x02022ec4 kind:thumb_call to:0x02022e44 module:main
 from:0x02022ed8 kind:load to:0x0209bf8c module:main
 from:0x02022f10 kind:load to:0x0209c204 module:main
-from:0x02022f58 kind:load to:0x0209c206 module:main
+from:0x02022f58 kind:load to:0x0209c204 add:0x2 module:main
 from:0x02022f9c kind:load to:0x0209c204 module:main
 from:0x02022fb0 kind:thumb_call to:0x02022edc module:main
 from:0x02022fb8 kind:thumb_call to:0x02022edc module:main

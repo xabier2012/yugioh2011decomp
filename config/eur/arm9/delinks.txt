@@ -28,13 +28,13 @@ src/main/func_0201d974.c:
     complete
     .text       start:0x0201d974 end:0x0201d9b4
 
-src/main/func_02022e98.c:
+src/main/card_lists.c:
     complete
-    .text       start:0x02022e98 end:0x02022edc
+    .text       start:0x02022d70 end:0x02023750
 
-src/main/func_02023708.c:
+src/main/card_archetype.c:
     complete
-    .text       start:0x02023708 end:0x02023750
+    .text       start:0x02023750 end:0x020240f0
 
 src/main/pac_block.c:
     complete

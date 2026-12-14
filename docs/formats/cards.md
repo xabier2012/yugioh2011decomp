@@ -99,7 +99,7 @@ what is pointed to (constants in `include/card.h`):
 | Target | Meaning | Records |
 | --- | --- | --- |
 | 0-12 | a name check: every card for which `sNameChecks[target]` is true (Blue-Eyes White Dragon, Skull Servant, Dark Magician, Harpie Lady, Umi, Polymerization, Cyber Dragon, Elemental HERO Bubbleman, Des Frog, Elemental HERO Neos, Neo-Spacian Aqua Dolphin, Neo-Spacian Glow Moss, Genex Controller; some also accept cards whose text treats them as that name, such as The Lady in Wight for Skull Servant or Proto-Cyber Dragon for Cyber Dragon) | 107 |
-| 13-124 | an archetype: every card in archetype `target - 13` (`Card_IsInArchetype`, a table of 112 functions) | 803 |
+| 13-124 | an archetype: every card in archetype `target - 13` (`Card_IsInArchetype`, a table of 112 functions; the numbers are the `ARCHETYPE_*` of `include/card_archetype.h`) | 803 |
 | 125-158 | a group: the other records with the same target | 268 |
 | 0xD48 and up | that cid | 725 |
 

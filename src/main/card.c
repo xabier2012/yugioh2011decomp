@@ -12,6 +12,8 @@
 #pragma thumb on
 
 #include "card.h"
+#include "card_archetype.h"
+#include "card_lists.h"
 #include "functions.h"
 #include "mi.h"
 #include "os.h"
@@ -36,15 +38,6 @@ extern const char data_020ab804[]; // "bin2/CARD_Link.bin"
 extern const char data_020ab818[]; // "bin2/CARD_Pack.bin"
 extern const char data_020ab82c[]; // "bin2/CARD_Pass.bin"
 
-// The alternate artworks and the names that count as others (0x02022e14-0x02023xxx, not
-// decompiled). An artwork is a cid of its own, 0xED8-0xF13 and two more, standing for a base
-// card and an artwork number.
-BOOL Card_IsSameName(s32 cidA, s32 cidB);
-s32 Card_GetBaseCid(s32 cid);
-s32 Card_GetArtworkCid(s32 cid, s32 artwork);
-// The archetype lists (0x02023750-0x020240f0, not decompiled).
-BOOL Card_IsInArchetype(s32 cid, s32 archetype);
-
 // An entry of a table of overlay 3 (0x0229c33c) that starts with a cid and an artwork number.
 typedef struct {
     /* 0x0 */ u32 cid : 14;
@@ -53,10 +46,6 @@ typedef struct {
 } UnkStruct_ov003_0229c33c; // size 0x8
 
 extern UnkStruct_ov003_0229c33c data_ov003_0229c33c[];
-
-// The frame (CARD_FRAME_*) and token test of a card (0x02022d70, 0x020230ac; not decompiled).
-s32 Card_GetFrame(s32 cid);
-BOOL Card_IsToken(s32 cid);
 
 extern const char data_020ab840[]; // "\n"
 extern const char data_020ab844[]; // ""

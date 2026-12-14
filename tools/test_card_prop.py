@@ -1,4 +1,4 @@
-"""Synthetic property records. Run with python -m pytest tools/test_card_prop.py."""
+"""Synthetic card table records. Run with python -m pytest tools/test_card_prop.py."""
 
 import csv
 import re
@@ -10,8 +10,10 @@ import pytest
 from card_prop import (
     CID_END,
     CID_FIRST,
-    COLUMNS,
     LABELS,
+    PACKS,
+    PASSWORDS,
+    PROPERTIES,
     RECORD_COUNT,
     build_table,
     export_csv,
@@ -67,7 +69,7 @@ def test_sorted_csv_round_trip_and_one_stat_change(table):
 def test_invalid_edit_reports_line_and_column(table, field, value):
     _, ids, lines = table
     row = next(csv.reader([lines[1]]))
-    row[COLUMNS.index(field)] = value
+    row[PROPERTIES.columns.index(field)] = value
     with pytest.raises(ValueError, match=f"line 2, {field}:"):
         build_table(StringIO(lines[0] + "\n" + ",".join(row)), ids)
 
@@ -89,3 +91,47 @@ def test_labels_match_card_header():
             re.findall(rf"^\s*CARD_{field.upper()}_(\w+),", header, re.MULTILINE)
             == names
         )
+
+
+@pytest.mark.parametrize(
+    "layout,record,fields",
+    [
+        (PACKS, bytes([2, 4, 17, 81, 32, 1, 2, 3]), "2,4,17,81,32,197121"),
+        (PASSWORDS, struct.pack("<I", 1234), "00001234"),
+        (PASSWORDS, bytes(4), "00000000"),
+    ],
+)
+def test_tables_without_embedded_cids(table, layout, record, fields):
+    ids = table[1].copy()
+    # The first CID now names the second record and vice versa.
+    struct.pack_into("<HH", ids, 0, 0x4002, 0x8001)
+    data = bytes(len(record)) + record * (RECORD_COUNT - 1)
+    out = StringIO()
+    export_csv(data, out, layout, ids)
+    lines = out.getvalue().splitlines()
+    assert lines[1] == f"1,0x0D49,{fields}"
+    assert lines[2] == f"2,0x0D48,{fields}"
+    lines[1], lines[2] = lines[2], lines[1]
+    assert build_table(StringIO("\n".join(lines)), ids, layout) == data
+
+
+@pytest.mark.parametrize("value", ["-1", "123456789", "12.5", "0x12", ""])
+def test_invalid_password(table, value):
+    rows = StringIO(f"internal_id,cid,password\n1,0x0D48,{value}\n")
+    with pytest.raises(ValueError, match="line 2, password"):
+        build_table(rows, table[1], PASSWORDS)
+
+
+def test_oversized_pack_id(table):
+    header = ",".join(PACKS.columns)
+    rows = StringIO(f"{header}\n1,0x0D48,0,0,0,256,32,0\n")
+    with pytest.raises(ValueError, match="line 2, pack_0"):
+        build_table(rows, table[1], PACKS)
+
+
+@pytest.mark.parametrize("bad_index", [0, 2, RECORD_COUNT])
+def test_ambiguous_or_incomplete_cid_map(table, bad_index):
+    ids = table[1].copy()
+    struct.pack_into("<H", ids, 0, bad_index)
+    with pytest.raises(ValueError, match="card_intid.bin"):
+        export_csv(bytes(RECORD_COUNT * 4), StringIO(), PASSWORDS, ids)

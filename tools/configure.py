@@ -108,6 +108,8 @@ parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.R
 parser.add_argument("version", choices=VERSIONS, help="game version")
 parser.add_argument("--no-extract", action="store_true", help="do not (re)extract the base ROM")
 parser.add_argument("--card-props", type=Path, help="read card properties from this CSV for the PAC build")
+parser.add_argument("--card-packs", type=Path, help="read pack slots and rarities from this CSV for the PAC build")
+parser.add_argument("--card-passwords", type=Path, help="read card passwords from this CSV for the PAC build")
 parser.add_argument("--compiler", type=Path, help="pre-installed mwccarm root (contains <version>/mwccarm.exe)")
 parser.add_argument("--dsd", type=Path, help="pre-installed dsd executable")
 parser.add_argument("-w", dest="wine", default="./wibo", help="wibo/wine path (Linux/macOS only)")
@@ -291,7 +293,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("disassemble", f"{DSD_CMD} {DSD_BASE_FLAGS} dis --config-path $config_path --asm-path $output_path --ual", description="DIS")
     n.rule("lcf", f"{DSD_CMD} {DSD_BASE_FLAGS} lcf --config-path $config_path", description="LCF")
     n.rule("layout", "$python tools/link_layout.py $in $layout $options", description="LAYOUT $layout")
-    n.rule("card_props", "$python tools/card_prop.py build $in $out", description="CARD PROPS $out")
+    n.rule("card_table", "$python tools/card_prop.py build --table $table $in $out", description="CARD TABLE $out")
     n.rule("pack_pac", "$python tools/pac.py pack $in $directory $out $options", description="PACK $out")
     n.rule("pac_config", "$python tools/pac.py rom-config $in $files $out", description="PAC CONFIG")
     n.rule("copy_file", '$python -c "import shutil, sys; shutil.copyfile(*sys.argv[1:])" $in $out',
@@ -398,15 +400,20 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
         if path.endswith(".pac"):
             source = extract_path / f"{project.version}_pac" / Path(path).with_suffix("")
             members = {name: (source / pac.safe_name(name)).as_posix() for name, _ in pac.parse_pac(data)}
-            options = ""
-            if args.card_props and path == "Data_arc_pac/bin2.pac":
-                props = (directory / "generated/card_prop.bin").as_posix()
-                n.build(props, "card_props", [args.card_props.as_posix(), members["card_intid.bin"]],
-                        implicit=["tools/card_prop.py"])
-                members["card_prop.bin"] = props
-                options = f"--replace {props}"
+            options = []
+            if path == "Data_arc_pac/bin2.pac":
+                tables = {"prop": args.card_props, "pack": args.card_packs, "pass": args.card_passwords}
+                for table, csv_path in tables.items():
+                    if csv_path is None:
+                        continue
+                    name = f"card_{table}.bin"
+                    generated = (directory / "generated" / name).as_posix()
+                    n.build(generated, "card_table", [csv_path.as_posix(), members["card_intid.bin"]],
+                            implicit=["tools/card_prop.py"], variables={"table": table})
+                    members[name] = generated
+                    options.append(f"--replace {generated}")
             n.build(output, "pack_pac", template, implicit=["tools/pac.py", *members.values()],
-                    variables={"directory": source.as_posix(), "options": options})
+                    variables={"directory": source.as_posix(), "options": " ".join(options)})
         else:
             n.build(output, "copy_file", template)
 

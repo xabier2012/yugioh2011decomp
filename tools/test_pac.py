@@ -75,6 +75,12 @@ def test_generated_member_changes_only_the_matching_entry(tmp_path):
         pack_directory(template, tmp_path, output, tmp_path / "missing")
     with pytest.raises(ValueError, match="overwrite"):
         pack_directory(template, tmp_path, generated, generated)
+    second = generated.with_name("second")
+    second.write_bytes(b"also built")
+    pack_directory(template, tmp_path, output, second, generated)
+    assert parse_pac(output.read_bytes()) == [("first", b"built"), ("second", b"also built")]
+    with pytest.raises(ValueError, match="duplicate replacement"):
+        pack_directory(template, tmp_path, output, generated, generated)
 
 
 def test_reject_truncated_table():

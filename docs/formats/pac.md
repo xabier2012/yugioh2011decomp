@@ -48,7 +48,8 @@ SHA-1 check as the regular ROM.
 To supply a generated member from an editable table, see
 [card properties in CSV](cards.md#edit-card-properties-in-csv). For a single
 archive, `pack --replace path/to/card_prop.bin` substitutes that file for
-the member with the same name.
+the member with the same name. Repeat `--replace` for additional members.
+Each name must occur in the template and may be replaced only once.
 
 ## Layout
 

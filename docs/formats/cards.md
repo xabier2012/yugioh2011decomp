@@ -58,6 +58,39 @@ Edit the UTF-8 CSV and run `ninja pac`. The output ROM is
 **Verified on BYYP.** Exporting and rebuilding the complete table produced
 the original 34,448 bytes, and the repacked ROM passed SHA-1.
 
+## Edit pack slots and card passwords
+
+The same converter reads `card_intid.bin` next to the input table to supply
+the CID for each row. Neither of these two tables stores CIDs. Keep both
+ID columns intact when editing or sorting.
+
+```sh
+python tools/card_prop.py export --table pack extract/eur_pac/Data_arc_pac/bin2/card_pack.bin extract/eur_pac/card_pack.csv
+python tools/card_prop.py export --table pass extract/eur_pac/Data_arc_pac/bin2/card_pass.bin extract/eur_pac/card_pass.csv
+python tools/configure.py eur --card-packs extract/eur_pac/card_pack.csv --card-passwords extract/eur_pac/card_pass.csv
+ninja pac-sha1
+```
+
+You can select either table alone or combine both with `--card-props` in
+one configure command. Use `ninja pac` after editing. Omitted options use
+the corresponding binary members. The editable CSV files stay local.
+
+- **Packs.** The suffixes in `rarity_0`, `pack_0`, `rarity_1` and `pack_1`
+  identify the two [slots](#card_packbin-record). Keep `unk_2` and `unk_5`
+  unchanged. The latter preserves bytes 5–7 as one little-endian integer.
+  The converter checks byte widths. Pack selection also depends on the
+  slot and the lookup rules below.
+- **Passwords.** Use up to eight decimal digits. The exporter pads with
+  leading zeros. In BYYP, 405 nonzero values need this padding.
+  `00000000` disables the lookup. `Card_FindByPassword` returns the first
+  match in internal ID order with a CID of at least `0xFA0`. The original
+  table has 4,071 nonzero entries and 4,058 distinct values. Filtering by
+  that CID threshold leaves one eligible entry per distinct value.
+
+**Verified on BYYP.** Rebuilding the three CSV files together reproduced
+every byte of `card_prop.bin`, `card_pack.bin` and `card_pass.bin` and passed
+the full ROM SHA-1 check.
+
 ## `card_prop.bin` record
 
 Two little-endian `u32` words (`CardProp` and the enums in `include/card.h`). Verified: the
@@ -115,12 +148,17 @@ is what `Card_GetRarity`/`Card_GetPack` return, slot 1 is reached with `Card_Get
 | --- | --- | --- |
 | 0, 1 | rarity of slot 0 and slot 1 | 0, 2, 3, 4 |
 | 2 | (unused) | always 0 |
-| 3, 4 | pack of slot 0 and slot 1 | slot 0: 0 or 1-81; slot 1: 0 or 32-42 |
+| 3, 4 | pack of slot 0 and slot 1 | slot 0 uses 0–81 except 60. Slot 1 uses 0 or 32–42 |
 | 5-7 | (unused) | always 0 |
 
 `Card_GetRarity` returns 2 when slot 0 has no pack (0). Layout verified (code and data: 4233 of
 the 4306 records are not all zero, record 0 is); that the values are rarities and pack numbers
 comes from the community write-up and from the function names, and what each value is, is open.
+
+`Card_ListPackCards` looks up packs 32–42 in slot 1. Pack 60 is the special
+`CARD_PACK_ALL` query. Across all BYYP records, 578 cards have a nonzero
+second slot. All 369 cards with a first slot in the 32–42 range repeat
+that pack in the second slot.
 
 ## `card_link.bin`
 

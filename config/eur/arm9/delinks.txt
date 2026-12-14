@@ -102,3 +102,8 @@ src/main/card_cache.c:
 src/main/card.c:
     complete
     .text       start:0x02029ce0 end:0x02029ec4
+
+src/main/card_info.c:
+    complete
+    .text       start:0x0202a084 end:0x0202a608
+    .rodata     start:0x0209d318 end:0x0209d34c

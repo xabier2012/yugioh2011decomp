@@ -81,12 +81,12 @@ const char *DeckList_GetName(s32 index) {
         return func_0202f99c() + 1;
     }
     if (index >= 286) {
-        return func_0202b64c(data_0209b724[index - 286]);
+        return GameText_Get(data_0209b724[index - 286]);
     }
     if (index >= 286 - 7 && index <= 286 - 4) {
-        return func_0202b64c(0x9C6);
+        return GameText_Get(0x9C6);
     }
-    return func_0202b64c(data_020aa5d8[index - 1]);
+    return GameText_Get(data_020aa5d8[index - 1]);
 }
 
 s32 func_020181f4(void) {
@@ -101,5 +101,5 @@ char *func_020181f8(s32 index) {
 }
 
 const char *func_02018218(s32 index) {
-    return func_0202b64c(data_0209b6a0[index] + 0x7E4);
+    return GameText_Get(data_0209b6a0[index] + 0x7E4);
 }

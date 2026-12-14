@@ -9,12 +9,17 @@ a third-party write-up and not yet checked; **open** = unknown.
 | File | Layout | Grade |
 | --- | --- | --- |
 | `card_prop.bin` | 4306 records of 8 bytes, indexed by internal id; record 0 is empty (all zero) | verified: the code reads record *i* at offset `8 * i` (`CardCache_ReadRecord`) or indexes the whole file (`Card_GetCid`), see "Internal ids" |
-| `card_indx_<L>.bin` | `{u32 name_offset, u32 desc_offset}` per entry, indexed by internal id; entry 0 is an empty name | verified (offsets resolve to names; entry *i* names the card of `card_prop.bin` record *i*, see "Internal ids") |
+| `card_indx_<L>.bin` | `{u32 name_offset, u32 desc_offset}` per entry, indexed by internal id; entry 0 is an empty name. A text ends where the next entry's text starts | verified: the text getters read words `2 * id` and `2 * id + 2` for a name, `2 * id + 1` and `2 * id + 3` for a description (`Card_GetName`, `Card_GetDesc`; not matched yet, see [arm9_main.md](../arm9_main.md)), and the offsets resolve to names (entry *i* names the card of `card_prop.bin` record *i*, see "Internal ids") |
 | `card_name_<L>.bin`, `card_desc_<L>.bin` | NUL-terminated strings | verified for `s` (Spanish) |
+| `card_indx_r.bin`, `card_name_r.bin`, `card_desc_r.bin` | The same for Japanese with furigana; read instead of `_j` by `Card_GetRubyName` (when the names' language is Japanese) and `Card_GetRubyDesc` (Japanese and bit 14 of the language settings, see "Language suffixes") | verified (code) |
 | `card_intid.bin` | `u16` per cid, indexed by `cid - 0xD48`: bits 0–13 internal id (0: no card with that cid), bits 14 and 15 flags | verified: `Card_GetInternalId`, `Card_GetPropIndex`, `Card_GetInternalIdBit15` and `Card_GetInternalIdBit14` (`src/main/card.c`), and the data (see "Internal ids"). What the flags mean is open |
 | `card_pass.bin` | `u32` passcode per card | community |
-| `card_pack.bin` | 8-byte records from offset `0x7A8`: rarity, bonus rarity, pack, bonus pack; 56 packs | community |
-| `card_genre.bin`, `card_link.bin`, `card_sort*_<L>.bin`, `card_kana*`, `card_pwcost.bin` | | open |
+| `card_sort_<L>.bin` | `u16` per internal id: the card's place in name order | verified: `Card_GetSortIndex` (`src/main/card_info.c`), and the data: in all seven languages it is a permutation of 0-4305 |
+| `card_sort2_<L>.bin` | `u16` per place in name order: the internal id at that place, so the inverse of `card_sort_<L>.bin` | verified: `Card_GetSortedCid`, and the data: `sort2[sort[i]] == i` for every *i* in all seven languages |
+| `card_genre.bin` | 8 bytes per internal id: 64 genre bits (two `u32`, bit *n* of the pair is genre *n*) | verified: `Card_GetGenres` reads `8 * id`, `Card_HasGenre` tests bit *n*; the file has 4306 records. What each genre is, is open |
+| `card_pack.bin` | 8 bytes per internal id, from offset 0 (see "`card_pack.bin` record") | verified: `Card_GetRarity`, `Card_GetSlotRarity`, `Card_GetPack`, `Card_GetSlotPack` read record `8 * id`; the file has 4306 records. A third-party write-up has the records start at `0x7A8`, which the code does not do |
+| `card_link.bin` | 1903 records `{u16 cid, u16 target}` (see "`card_link.bin`") | verified: `Card_FindLinkedCards` and the data |
+| `card_kana*`, `card_pwcost.bin` | | open |
 | `bin.pac`: `limitYYYYMM.bin` | 8-byte header (`u16` count at +0) + `u16` entries: cid in bits 0–13, status in bits 14–15 (0 forbidden, 1 limited, 2 semi-limited) | count verified (`limit201009.bin`: 132); rest community |
 | `deck.pac`: `*.ydc` | 8-byte header, then three lists, each a `u16` count followed by that many `u16` cids | verified: the loader `Deck_Load` (`src/main/deck.c`) reads them from offset 8 and does not read the header. That the lists are main, extra and side deck in that order is community (the code only shows that the first is checked together with the third) |
 | `bin.pac`: `pack_indx<lang>.bin`, `pack_name<lang>.bin`, `pack_desc<lang>.bin` | same index pattern as cards | community |
@@ -61,7 +66,48 @@ than `card_prop.bin`; the last is open).
 Flags of `card_intid.bin`: bit 14 is set on 65 cards and bit 15 on 2550 (`Card_GetInternalIdBit14` and
 `Card_GetInternalIdBit15` test them); their meaning is open.
 
+## `card_pack.bin` record
+
+Read by `src/main/card_info.c` (`CardPack` in `include/card.h`). A card has two slots: slot 0
+is what `Card_GetRarity`/`Card_GetPack` return, slot 1 is reached with `Card_GetSlotRarity`/
+`Card_GetSlotPack`.
+
+| Byte | Field | Values in `BYYP` |
+| --- | --- | --- |
+| 0, 1 | rarity of slot 0 and slot 1 | 0, 2, 3, 4 |
+| 2 | (unused) | always 0 |
+| 3, 4 | pack of slot 0 and slot 1 | slot 0: 0 or 1-81; slot 1: 0 or 32-42 |
+| 5-7 | (unused) | always 0 |
+
+`Card_GetRarity` returns 2 when slot 0 has no pack (0). Layout verified (code and data: 4233 of
+the 4306 records are not all zero, record 0 is); that the values are rarities and pack numbers
+comes from the community write-up and from the function names, and what each value is, is open.
+
+## `card_link.bin`
+
+1903 records of two `u16`: a cid and a target. `Card_FindLinkedCards` (`src/main/card_info.c`)
+lists, for a card (taken through `Card_GetBaseCid`, so alternate artworks count as the card),
+the cards its own records point to and the cards whose records point to it. The target says
+what is pointed to (constants in `include/card.h`):
+
+| Target | Meaning | Records |
+| --- | --- | --- |
+| 0-12 | a name check: every card for which `sNameChecks[target]` is true (Blue-Eyes White Dragon, Skull Servant, Dark Magician, Harpie Lady, Umi, Polymerization, Cyber Dragon, Elemental HERO Bubbleman, Des Frog, Elemental HERO Neos, Neo-Spacian Aqua Dolphin, Neo-Spacian Glow Moss, Genex Controller; some also accept cards whose text treats them as that name, such as The Lady in Wight for Skull Servant or Proto-Cyber Dragon for Cyber Dragon) | 107 |
+| 13-124 | an archetype: every card in archetype `target - 13` (`Card_IsInArchetype`, a table of 112 functions) | 803 |
+| 125-158 | a group: the other records with the same target | 268 |
+| 0xD48 and up | that cid | 725 |
+
+Only cards with bit 0 of `Card_TestFlag` set are listed. Verified: code and data (the counts are
+from `BYYP`). The lists look like the cards that mention another card in their text, for a
+search or a "related cards" screen; that use is open.
+
 ## Language suffixes
+
+The game picks the letter from bits 8-10 of the language word in its settings (0x0212406c +
+0x2438): 0 `j`, 1 `e`, 2 `g`, 3 `f`, 4 `i`, 5 `s`, 6 `k`, 7 `r`, from the table at 0x020a9cd8
+that `func_0201686c` puts in place of the `#` of a path such as `bin2/CARD_Name_#.bin`
+(verified, code). The table of language names in the card file (0x0209d2f8: `JPN`, `ENG`,
+`GER`, `FRA`, `ITA`, `SPA`, `KOR`, `RUBI`) has the same order.
 
 `e` English, `f` French, `g` German, `i` Italian, `s` Spanish (all Latin-1), `j` Japanese
 (CP932), `k` Korean (CP949), `r` Japanese with ruby (furigana) markup (CP932).

@@ -1,6 +1,6 @@
-// The card database (include/card.h), part 3 of 3: sets up the record cache, and turns card ids
-// into internal ids and back. See card_load.c for why the file is split; the original file
-// goes on after 0x02029ec4.
+// The card database (include/card.h), part 3 of 4: sets up the record cache, and turns card ids
+// into internal ids and back. See card_load.c for why the file is split; part 4 is
+// card_info.c.
 #pragma thumb on
 
 #include "card.h"

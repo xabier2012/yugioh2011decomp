@@ -3,7 +3,7 @@
 
 // The card database: the card tables of bin2.pac (docs/formats/cards.md) and the texts and
 // pictures that go with them. One original file, split for now into src/main/card_load.c,
-// card_cache.c and card.c (see the first).
+// card_cache.c, card.c and card_info.c (see the first).
 
 #include "types.h"
 
@@ -18,6 +18,36 @@
 #define INTERNAL_ID_FLAG_14 0x4000 // meaning not known yet
 #define INTERNAL_ID_FLAG_15 0x8000 // meaning not known yet
 
+// Cards the code names by cid.
+#define CID_BLUE_EYES_WHITE_DRAGON 0xFA7
+#define CID_SKULL_SERVANT 0xFBE
+#define CID_DARK_MAGICIAN 0xFC9
+#define CID_HARPIE_LADY 0xFE4
+#define CID_UMI 0x10F4
+#define CID_POLYMERIZATION 0x12E5
+#define CID_D_D_TRAINER 0x1680 // no record (internal id 0)
+#define CID_TERRORKING_SALMON 0x16F3 // no record (internal id 0)
+#define CID_ABARE_USHIONI 0x186F // no record (internal id 0)
+#define CID_CYBER_DRAGON 0x18F6
+#define CID_ELEMENTAL_HERO_BUBBLEMAN 0x18F9
+#define CID_DES_FROG 0x1918
+#define CID_ELEMENTAL_HERO_NEO_BUBBLEMAN 0x19A6
+#define CID_PROTO_CYBER_DRAGON 0x19BC
+#define CID_ELEMENTAL_HERO_NEOS 0x19FD
+#define CID_NEO_SPACIAN_AQUA_DOLPHIN 0x1A70
+#define CID_NEO_SPACIAN_GLOW_MOSS 0x1A73
+#define CID_HARPIE_QUEEN 0x1BC7
+#define CID_NEO_SPACIAN_MARINE_DOLPHIN 0x1C06
+#define CID_ELEMENTAL_HERO_NEOS_ALIUS 0x1C1B
+#define CID_NEO_SPACIAN_TWINKLE_MOSS 0x1D11
+#define CID_THE_LADY_IN_WIGHT 0x1DBB
+#define CID_DUPE_FROG 0x1E6C
+#define CID_GENEX_CONTROLLER 0x1E7F
+#define CID_GENEX_SPARE 0x1F0E
+#define CID_GENEX_ALLY_REMOTE 0x2165
+#define CID_CYBER_DRAGON_ZWEI 0x21C6
+#define CID_FORGOTTEN_TEMPLE_OF_THE_DEEP 0x21EF
+
 // A record of CARD_Prop.bin (indexed by internal id; record 0 is empty).
 typedef struct {
     /* 0x0 */ u32 cid : 14;
@@ -26,21 +56,51 @@ typedef struct {
     /* 0x4 */ u32 unk_04;
 } CardProp; // size 0x8
 
-// The loaded files. The caller owns this block and hands it over with Card_InitFiles.
+// A record of CARD_Pack.bin (indexed by internal id): a card can be in two packs, each with its
+// rarity. A card in no pack has pack[0] == 0.
 typedef struct {
-    /* 0x00 */ s32 language; // replaces the '#' of the file names
+    /* 0x0 */ u8 rarity[2];
+    /* 0x2 */ u8 unk_2; // 0 in every record
+    /* 0x3 */ u8 pack[2];
+    /* 0x5 */ u8 unk_5[3]; // 0 in every record
+} CardPack; // size 0x8
+
+// CARD_Link.bin: CARD_LINK_COUNT pairs that tie a card to a target, which is, by range:
+// a name check (sNameChecks, card_info.c), an archetype (Card_IsInArchetype), a group (every
+// card paired with the same group is linked to the others) or a cid. Card_FindLinkedCards.
+#define CARD_LINK_COUNT 0x76F
+#define CARD_NAME_CHECK_COUNT 13
+#define CARD_ARCHETYPE_COUNT 0x70 // 0: the Toon cards
+#define CARD_LINK_ARCHETYPE_FIRST CARD_NAME_CHECK_COUNT
+#define CARD_LINK_GROUP_FIRST (CARD_LINK_ARCHETYPE_FIRST + CARD_ARCHETYPE_COUNT)
+#define CARD_LINK_CID_FIRST 0x9F
+
+typedef struct {
+    /* 0x0 */ u16 cid;
+    /* 0x2 */ u16 target;
+} CardLink; // size 0x4
+
+typedef BOOL (*CardNameCheck)(s32 cid);
+
+// The loaded files. The caller owns this block and hands it over with Card_InitFiles.
+// CARD_Indx_#.bin holds two offsets per internal id, the name's (in CARD_Name_#.bin) and the
+// description's (in CARD_Desc_#.bin); the next entry's offsets say where they end.
+typedef struct {
+    /* 0x00 */ s32 language; // the names' language; with 0, Japanese, Card_GetRubyName reads _R
     /* 0x04 */ char *names;  // CARD_Name_#.bin
     /* 0x08 */ u32 *index;   // CARD_Indx_#.bin
-    /* 0x0C */ void *sort;   // CARD_Sort_#.bin
-    /* 0x10 */ void *unk_10;
+    /* 0x0C */ u16 *sort;    // CARD_Sort_#.bin: each card's place in name order
+    /* 0x10 */ CardPack *packs; // CARD_Pack.bin
     /* 0x14 */ u32 *dlgIndex; // entries 500-579 of DLG_Indx_#.bin
     /* 0x18 */ char *dlgText; // the texts of those entries
-    /* 0x1C */ u8 unk_1C[0x30 - 0x1C];
+    /* 0x1C */ u32 *gameIndex; // GAME_Indx_#.bin (GameText_Get)
+    /* 0x20 */ char *gameText; // GAME_Text_#.bin
+    /* 0x24 */ u8 unk_24[0x30 - 0x24];
     /* 0x30 */ void *unk_30; // card/CARD_5bg24x32_idx.bin
     /* 0x34 */ u8 unk_34[4];
     /* 0x38 */ CardProp *props; // CARD_Prop.bin, whole; NULL: read records into the cache
     /* 0x3C */ u16 *intIds;     // CARD_IntID.bin
-    /* 0x40 */ void *unk_40;
+    /* 0x40 */ CardLink *links; // CARD_Link.bin
 } CardFiles; // size 0x44
 
 // When CARD_Prop.bin is not loaded whole, its records are read one at a time into a cache of
@@ -61,7 +121,7 @@ typedef struct {
     /* 0x02 */ s16 cacheTail; // next slot to fill
     /* 0x04 */ s16 root;
     /* 0x06 */ u8 unk_06[2];
-    /* 0x08 */ s32 unk_08;
+    /* 0x08 */ s32 packRefs; // Card_LoadPacks loads CARD_Pack.bin only when this was 0
     /* 0x0C */ CardCacheNode *nodes;
     /* 0x10 */ CardFiles *files;
     /* 0x14 */ u8 unk_14[8];
@@ -71,12 +131,32 @@ typedef struct {
 
 extern CardDb sCardDb;
 
+// The buffers the getters read into when a table is not loaded, and return texts in.
+typedef union {
+    u32 index[3]; // entries of CARD_Indx_#.bin
+    u16 sort;     // a value of CARD_Sort_#.bin or CARD_Sort2_#.bin
+    char text[0x50];
+} CardNameBuffer;
+
+typedef union {
+    u32 index[3];
+    CardPack pack;
+    char text[0x800];
+} CardTextBuffer;
+
+extern CardNameBuffer sCardNameBuffer;
+extern CardTextBuffer sCardTextBuffer;
+
+// Internal ids run from 0 to gCardCount - 1 (4306 records in CARD_Prop.bin).
+extern const s32 gCardCount;
+
 // Strings of the card file that more than one of its parts uses (not claimed yet).
 extern const char data_020ab700[]; // "bin2/CARD_IntID.bin"
 extern const char data_020ab730[]; // "bin2/CARD_Indx_#.bin"
 extern const char data_020ab748[]; // "bin2/CARD_Name_#.bin"
+extern const char data_020ab760[]; // "bin2/CARD_Sort_#.bin"
 
-// card_load.c, card_cache.c and card.c; the ones in between do not match yet.
+// card_load.c, card_cache.c, card.c and card_info.c; the ones in between do not match yet.
 void Card_InitFiles(CardFiles *files);
 void Card_SetFiles(CardFiles *files);
 void Card_LoadDialogTexts(void);
@@ -93,5 +173,38 @@ s32 Card_GetPropIndex(s32 cid);
 BOOL Card_GetInternalIdBit15(s32 cid);
 BOOL Card_GetInternalIdBit14(s32 cid);
 s32 Card_GetCid(s32 id);
+const char *Card_GetName(s32 cid);
+const char *Card_GetRubyName(s32 cid);
+const char *Card_GetDesc(s32 cid);
+const char *Card_GetRubyDesc(s32 cid);
+CardProp *Card_GetProp(s32 cid);
+u16 Card_GetSortIndex(s32 cid);
+s32 Card_GetSortedCid(s32 index);
+void Card_GetGenres(s32 cid, u32 *genres);
+BOOL Card_HasGenre(s32 cid, s32 genre);
+s32 Card_GetOv3EntryArtworkCid(s32 index);
+void Card_LoadLinks(void);
+BOOL Card_IsNamedBlueEyesWhiteDragon(s32 cid);
+BOOL Card_IsNamedSkullServant(s32 cid);
+BOOL Card_IsNamedDarkMagician(s32 cid);
+BOOL Card_IsNamedHarpieLady(s32 cid);
+BOOL Card_IsNamedUmi(s32 cid);
+BOOL Card_IsNamedPolymerization(s32 cid);
+BOOL Card_IsNamedCyberDragon(s32 cid);
+BOOL Card_IsNamedBubbleman(s32 cid);
+BOOL Card_IsNamedDesFrog(s32 cid);
+BOOL Card_IsNamedNeos(s32 cid);
+BOOL Card_IsNamedAquaDolphin(s32 cid);
+BOOL Card_IsNamedGlowMoss(s32 cid);
+BOOL Card_IsNamedGenexController(s32 cid);
+s32 Card_FindLinkedCards(s32 cid, u16 *out);
+void Card_LoadPacks(void);
+s32 Card_GetRarity(s32 cid);
+u8 Card_GetSlotRarity(s32 cid, s32 slot);
+u8 Card_GetPack(s32 cid);
+u8 Card_GetSlotPack(s32 cid, s32 slot);
+
+// Further down the card file, not decompiled yet.
+BOOL Card_TestFlag(s32 cid, s32 bit);
 
 #endif // CARD_H

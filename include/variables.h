@@ -31,7 +31,7 @@ typedef struct {
     /* 0x0BC */ s32 unk_0BC;
     /* 0x0C0 */ s32 unk_0C0;
     /* 0x0C4 */ u8 unk_0C4[0xF8 - 0xC4];
-    /* 0x0F8 */ u8 unk_0F8[4];
+    /* 0x0F8 */ u8 nameLanguages[4]; // the game language when each name was set
     /* 0x0FC */ char names[4][0x3A]; // set by DuelSetup_SetName
     /* 0x1E4 */ s8 unk_1E4[4];
     /* 0x1E8 */ char deckNames[4][0x3A];

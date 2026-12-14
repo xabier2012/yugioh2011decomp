@@ -1,4 +1,4 @@
-// The card database (include/card.h), part 2 of 3: removing a record from the cache. See
+// The card database (include/card.h), part 2 of 4: removing a record from the cache. See
 // card_load.c for why the file is split.
 #pragma thumb on
 

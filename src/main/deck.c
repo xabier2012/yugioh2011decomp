@@ -15,10 +15,11 @@ typedef struct {
     /* 0x1C */ Deck deck;
 } NamedDeck; // size 0xDC
 
+// Part of a larger struct (0x0212406c + 0x2400; docs/arm9_main.md, "Game code").
 typedef struct {
     /* 0x00 */ u8 unk_00[0x38];
     /* 0x38 */ u32 unk_38_0 : 8;
-    /* 0x38 */ u32 unk_38_8 : 3;
+    /* 0x38 */ u32 language : 3; // the game language: picks the letter of '#' in file names
 } UnkStruct_0212646c;
 
 extern UnkStruct_0212646c data_0212646c;
@@ -177,13 +178,13 @@ void DuelSetup_SetName(s32 slot, s32 id) {
 
     if (gDuelSetup.unk_7AA == 0 && func_0201a428(id & 0x7FFFFFFF) >= 286) {
         if (func_0201b36c(0x2733)) {
-            name = func_0202b64c(0x5BC);
+            name = GameText_Get(0x5BC);
         } else if (func_0201b36c(0x2734)) {
-            name = func_0202b64c(0x5BB);
+            name = GameText_Get(0x5BB);
         } else if (func_0201b36c(0x2735)) {
-            name = func_0202b64c(0x599);
+            name = GameText_Get(0x599);
         } else if (func_0201b36c(0x2736)) {
-            name = func_0202b64c(0x5A1);
+            name = GameText_Get(0x5A1);
         }
     } else {
         name = func_02019ad0(id & 0x7FFFFFFF);
@@ -194,5 +195,5 @@ void DuelSetup_SetName(s32 slot, s32 id) {
         gDuelSetup.names[slot][0x37] = '.';
         gDuelSetup.names[slot][0x38] = '\0';
     }
-    gDuelSetup.unk_0F8[slot] = data_0212646c.unk_38_8;
+    gDuelSetup.nameLanguages[slot] = data_0212646c.language;
 }

@@ -1,9 +1,11 @@
-// The card database (include/card.h), part 1 of 3: takes over the block of loaded files, and
+// The card database (include/card.h), part 1 of 4: takes over the block of loaded files, and
 // loads and frees the card tables of bin2.pac and the texts that go with them.
-// The original file starts at 0x02029744 and goes on past 0x02029ec4. It is split because
-// CardCache_FindNode and CardCache_Get do not match yet; CardCache_ReadRecord, between
-// them, matches but inlines Card_GetPropIndex, defined further down, so it stays out too. The rest
-// is in card_cache.c and card.c.
+// The original file starts at 0x02029744 and goes on past 0x0202a608. It is split because
+// some functions do not match yet: CardCache_FindNode and CardCache_Get (CardCache_ReadRecord,
+// between them, matches but inlines Card_GetPropIndex, defined further down, so it stays out
+// too), and the four text getters Card_GetName, Card_GetRubyName, Card_GetDesc and
+// Card_GetRubyDesc (0x02029ec4-0x0202a084). The rest is in card_cache.c, card.c and
+// card_info.c.
 #pragma thumb on
 
 #include "card.h"
@@ -14,9 +16,6 @@ extern const char data_020ab6c4[]; // "bin2/DLG_Indx_#.bin"
 extern const char data_020ab6d8[]; // "bin2/DLG_Text_#.bin"
 extern const char data_020ab6ec[]; // "bin2/CARD_Prop.bin"
 extern const char data_020ab714[]; // "card/CARD_5bg24x32_idx.bin"
-extern const char data_020ab760[]; // "bin2/CARD_Sort_#.bin"
-
-void File_ReadPart(const char *path, void *dest, s32 offset, s32 size);
 
 // Takes over `files` (cleared) as the block that holds the loaded files.
 void Card_InitFiles(CardFiles *files) {
@@ -70,9 +69,9 @@ void Card_FreeAll(void) {
         Heap_Free(sCardDb.files->unk_30);
         sCardDb.files->unk_30 = NULL;
     }
-    if (sCardDb.files->unk_40 != NULL) {
-        Heap_Free(sCardDb.files->unk_40);
-        sCardDb.files->unk_40 = NULL;
+    if (sCardDb.files->links != NULL) {
+        Heap_Free(sCardDb.files->links);
+        sCardDb.files->links = NULL;
     }
     if (sCardDb.files->index != NULL) {
         Heap_Free(sCardDb.files->index);
@@ -86,9 +85,9 @@ void Card_FreeAll(void) {
         Heap_Free(sCardDb.files->sort);
         sCardDb.files->sort = NULL;
     }
-    if (sCardDb.files->unk_10 != NULL) {
-        Heap_Free(sCardDb.files->unk_10);
-        sCardDb.files->unk_10 = NULL;
+    if (sCardDb.files->packs != NULL) {
+        Heap_Free(sCardDb.files->packs);
+        sCardDb.files->packs = NULL;
     }
     if (sCardDb.files->dlgIndex != NULL) {
         Heap_Free(sCardDb.files->dlgIndex);
@@ -106,5 +105,5 @@ void Card_FreeAll(void) {
         Heap_Free(sCardDb.nodes);
         sCardDb.nodes = NULL;
     }
-    sCardDb.unk_08 = 0;
+    sCardDb.packRefs = 0;
 }

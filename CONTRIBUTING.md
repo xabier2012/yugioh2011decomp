@@ -50,7 +50,7 @@ means "nobody knows yet what this is"; it never means "nobody got round to namin
 | Struct, union, function type | `PascalCase` (`CardProp`, `ScriptCamera`) | `UnkStruct_02012345` |
 | Field, parameter, local variable | `camelCase` (`mainCount`, `idleFrames`) | `unk_2C` (the offset), `arg0` |
 | Constant, enum value, macro | `UPPER_SNAKE_CASE`, subsystem first (`SCRIPT_CMD_JUMP`, `CID_FIRST`) | the number |
-| File | `snake_case.c`, after what it holds (`card_cache.c`, `script_camera_run.c`) | `func_02012345.c`, after its first function |
+| File | `snake_case.c`, after what it holds (`deck_list.c`, `script_camera_run.c`) | `func_02012345.c`, after its first function |
 
 - **One prefix per subsystem**, shared by its functions, types, constants and files: `Pac_`,
   `Card_` / `CardCache_`, `Script_` / `ScriptCamera_` / `SCRIPT_CAMERA_CMD_`. A file that was
@@ -76,7 +76,7 @@ means "nobody knows yet what this is"; it never means "nobody got round to namin
 
   ```sh
   python tools/rename_symbol.py -n func_02029e9c Card_GetCid       # -n: only show what would change
-  python tools/rename_symbol.py src/main/func_02029744.c src/main/card_load.c
+  python tools/rename_symbol.py src/main/func_020180d0.c src/main/deck_list.c
   python tools/rename_symbol.py --map renames.txt                  # many at once, one "OLD NEW" per line
   ```
 
@@ -138,6 +138,8 @@ name: @NNN"). The compiler sorts a file's `.rodata` by size (`-ipa file`, see
    (`dsd dis`, the objdiff GUI, or Ghidra synced with dsd-ghidra).
 2. Write the C/C++ in `src/<module>/`. `python tools/mwcc_scan.py <file> <function>` compiles
    it and compares it with the ROM without touching the build, which is the quickest loop.
+   `--show` prints the two listings aligned, `--variants` scores several attempts kept in one
+   file, and `--asm` prints what a small test file compiles to (see `docs/toolchain.md`).
    Then give it its own unit in that module's `delinks.txt`:
 
    ```text

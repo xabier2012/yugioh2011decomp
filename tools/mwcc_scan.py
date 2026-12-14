@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile one C function with every mwccarm version and compare it with the original.
+"""Compile C with mwccarm and compare a function with the original, or just show what mwcc emits.
 
 The target function is looked up by name in config/<version>/arm9/**/symbols.txt and read from
 the extracted (decompressed) module in extract/<version>/. Bytes covered by a relocation, in the
@@ -9,17 +9,34 @@ they hold addresses that only the linker fills in.
 Usage:
     python tools/mwcc_scan.py func.c func_ov005_022c66d8
     python tools/mwcc_scan.py func.c func_02012a04 --compilers dsi/1.2p1 2.0/sp2p3 --flags "-O4,s"
-    python tools/mwcc_scan.py func.c func_02012a04 --show dsi/1.2p1     # side-by-side listing
+    python tools/mwcc_scan.py func.c func_02012a04 --show dsi/1.2p1     # aligned listing
     python tools/mwcc_scan.py ctor.cpp func_ov003_0214d51c --symbol _ZN3ObjC1Ev   # C++ name
+    python tools/mwcc_scan.py tries.c Text_ReadDialog --variants [--only v2 v5]   # several forms
+    python tools/mwcc_scan.py test.c --asm [--flags "-O1"]              # no target: the listing
 
 The C file must define a function with the target's name, or pass --symbol with the object's
-(mangled) name. `.cpp` files are compiled as C++. Thumb targets are compiled with
-`-thumb` unless --flags or a `#pragma thumb on` in the file already says how. Default flags are the project's (tools/configure.py).
-Output: one line per compiler with the matching instruction count; `MATCH` means every
-non-relocated byte is identical and the size is the same.
+(mangled) name. `.cpp` files are compiled as C++. Thumb targets are compiled with `-thumb`
+unless --flags or a `#pragma thumb on` in the file already says how. Default flags are the
+project's (tools/configure.py).
+
+Output: one line per compiler with two counts. `same/total` counts instructions that are
+identical at the same offset; `MATCH` means every non-relocated byte is identical and the size
+is the same. `shape a/b` counts instructions whose mnemonic lines up once insertions are
+allowed for. A low `same` with a high `shape` means the structure is already right and the
+registers differ (one extra instruction shifts every offset after it); a low `shape` means the
+statements or the blocks themselves differ. --show prints the listing aligned the same way.
+
+--variants: the source holds several attempts. Each starts at a line `//--- name`; the text
+before the first one (includes, declarations) is common to all. Every attempt is compiled and
+scored on its own, with the project's compiler unless --compilers says otherwise.
+
+--asm: no comparison. Prints every function of the file (or only the one named) on one line,
+calls and literal pool loads by name. It is for small experiments that isolate one behaviour
+of the compiler, away from the function that does not match.
 """
 
 import argparse
+import difflib
 import os
 import re
 import subprocess
@@ -33,6 +50,7 @@ from elftools.elf.relocation import RelocationSection
 
 ROOT = Path(__file__).resolve().parent.parent
 MWCC_ROOT = ROOT / "tools" / "mwccarm"
+PROJECT_COMPILER = "dsi/1.2p1"  # the one tools/configure.py builds with
 DEFAULT_FLAGS = (
     "-O4,s -enum int -char signed -str noreuse -proc arm946e -gccext,on -fp soft -inline noauto "
     "-ipa file -Cpp_exceptions off -RTTI off -interworking -w off -gccinc -nolink -msgstyle gcc "
@@ -41,6 +59,11 @@ DEFAULT_FLAGS = (
 SYMBOL_RE = re.compile(r"^(?P<name>\S+) kind:function\((?P<mode>arm|thumb),size=(?P<size>0x[0-9a-fA-F]+)[^)]*\) "
                        r"addr:(?P<addr>0x[0-9a-fA-F]+)")
 RELOC_RE = re.compile(r"^from:(?P<from>0x[0-9a-fA-F]+) kind:(?P<kind>\S+)")
+VARIANT_RE = re.compile(r"^//--- *(\S+).*\n", re.M)
+POOL_LOAD_RE = re.compile(r"^(?P<reg>\w+), \[pc(?:, #(?P<imm>0x[0-9a-f]+|\d+))?\]$")
+MAPPING_SYMBOLS = ("$a", "$t", "$d")  # ARM code, Thumb code and data, as mwcc marks them
+
+Instruction = tuple[str, str]  # mnemonic, operands
 
 
 class Target:
@@ -50,6 +73,19 @@ class Target:
     @property
     def thumb(self) -> bool:
         return self.mode == "thumb"
+
+
+class Function:
+    """A function of a compiled object. `code` includes its literal pool, which starts at
+    `code_size`; `relocs` gives the symbol each relocated offset refers to, as `name` or
+    `name+0x10`."""
+
+    def __init__(self, name: str, thumb: bool, code: bytes, code_size: int, relocs: dict[int, str]):
+        self.name, self.thumb, self.code, self.code_size, self.relocs = name, thumb, code, code_size, relocs
+
+    @property
+    def masked(self) -> set[int]:
+        return {k for offset in self.relocs for k in range(offset, offset + 4)}
 
 
 def module_image(version: str, module_dir: Path) -> tuple[bytes, int]:
@@ -102,7 +138,10 @@ def compilers(selected: list[str] | None) -> list[str]:
     return selected
 
 
-def compile_function(compiler: str, source: Path, flags: str, out_dir: Path) -> tuple[Path | None, str]:
+def compile_function(compiler: str, source: Path, flags: str, out_dir: Path,
+                     include_dir: Path | None = None) -> tuple[Path | None, str]:
+    """Compiles `source`. `include_dir` is where its own includes are looked up, when that is
+    not the directory it is in (a variant written to a temporary file)."""
     obj = out_dir / (compiler.replace("/", "_") + ".o")
     env = dict(os.environ, LM_LICENSE_FILE=str(MWCC_ROOT / "license.dat"))
     includes = [ROOT / "include"] + [
@@ -110,31 +149,50 @@ def compile_function(compiler: str, source: Path, flags: str, out_dir: Path) -> 
     ]  # the same search path as tools/configure.py
     cmd = [str(MWCC_ROOT / compiler / "mwccarm.exe"), *flags.split(),
            *[arg for inc in includes for arg in ("-i", str(inc))],
-           "-i", str(source.parent), "-c", str(source), "-o", str(obj)]
+           "-i", str(include_dir or source.parent), "-c", str(source), "-o", str(obj)]
     proc = subprocess.run(cmd, capture_output=True, text=True, env=env, check=False)
     if proc.returncode != 0 or not obj.is_file():
         return None, (proc.stdout + proc.stderr).strip()
     return obj, ""
 
 
-def object_function(obj: Path, name: str) -> tuple[bytes, set[int]] | None:
+def object_functions(obj: Path) -> list[Function]:
+    """Every function defined in the object, in address order."""
+    functions = []
     with obj.open("rb") as f:
         elf = ELFFile(f)
-        symtab = elf.get_section_by_name(".symtab")
-        for sym in symtab.iter_symbols():
-            if sym.name != name or sym["st_info"]["type"] != "STT_FUNC":
+        symbols = list(elf.get_section_by_name(".symtab").iter_symbols())
+        relocs: dict[int, dict[int, str]] = {}  # section index -> offset -> symbol name
+        for section in elf.iter_sections():
+            if isinstance(section, RelocationSection):
+                names = relocs.setdefault(section["sh_info"], {})
+                symtab = elf.get_section(section["sh_link"])
+                for rel in section.iter_relocations():
+                    addend = rel["r_addend"] if rel.is_RELA() else 0
+                    names[rel["r_offset"]] = symtab.get_symbol(rel["r_info_sym"]).name + (
+                        f"+{addend:#x}" if addend > 0 else "")
+        for sym in symbols:
+            index = sym["st_shndx"]
+            if sym["st_info"]["type"] != "STT_FUNC" or not isinstance(index, int) or sym.name in MAPPING_SYMBOLS:
                 continue
-            section = elf.get_section(sym["st_shndx"])
-            start = sym["st_value"] & ~1
-            code = section.data()[start : start + sym["st_size"]]
-            masked = set()
-            for rel_section in elf.iter_sections():
-                if isinstance(rel_section, RelocationSection) and rel_section["sh_info"] == sym["st_shndx"]:
-                    for rel in rel_section.iter_relocations():
-                        offset = rel["r_offset"] - start
-                        if 0 <= offset < len(code):
-                            masked.update(range(offset, offset + 4))
-            return code, masked
+            start, size = sym["st_value"] & ~1, sym["st_size"]
+            marks = sorted((s["st_value"] & ~1, s.name) for s in symbols
+                           if s["st_shndx"] == index and s.name in MAPPING_SYMBOLS)
+            before = [name for value, name in marks if value <= start and name != "$d"]
+            thumb = bool(sym["st_value"] & 1) or (bool(before) and before[-1] == "$t")
+            pool = [value for value, name in marks if name == "$d" and start < value < start + size]
+            functions.append((index, start, Function(
+                sym.name, thumb, elf.get_section(index).data()[start : start + size],
+                (pool[0] - start) if pool else size,
+                {offset - start: name for offset, name in relocs.get(index, {}).items()
+                 if start <= offset < start + size})))
+    return [function for _, _, function in sorted(functions, key=lambda item: item[:2])]
+
+
+def object_function(obj: Path, name: str) -> tuple[bytes, set[int]] | None:
+    for function in object_functions(obj):
+        if function.name == name:
+            return function.code, function.masked
     return None
 
 
@@ -150,62 +208,166 @@ def compare(target: Target, code: bytes, masked: set[int]) -> tuple[int, int, bo
     return same, total, exact
 
 
-def listing(target: Target, code: bytes) -> None:
-    mode = capstone.CS_MODE_THUMB if target.thumb else capstone.CS_MODE_ARM
-    md = capstone.Cs(capstone.CS_ARCH_ARM, mode)
+def disassembler(thumb: bool) -> capstone.Cs:
+    md = capstone.Cs(capstone.CS_ARCH_ARM, capstone.CS_MODE_THUMB if thumb else capstone.CS_MODE_ARM)
     md.skipdata = True
-    left = [f"{i.mnemonic} {i.op_str}" for i in md.disasm(target.code, target.address)]
-    right = [f"{i.mnemonic} {i.op_str}" for i in md.disasm(code, target.address)]
-    print(f"{'original':40s} | compiled")
-    for k in range(max(len(left), len(right))):
-        a = left[k] if k < len(left) else ""
-        b = right[k] if k < len(right) else ""
-        print(f"{a:40s} {'|' if a == b else '*'} {b}")
+    return md
+
+
+def instructions(code: bytes, address: int, thumb: bool, masked: set[int]) -> list[Instruction]:
+    """The instructions of a function. One that a relocation covers keeps only what the linker
+    does not fill in: a call is ("bl", ""), whether it ends up as bl or blx, and a literal pool
+    word is (".word", "")."""
+    result = []
+    for ins in disassembler(thumb).disasm(code, address):
+        offset = ins.address - address
+        if any(k in masked for k in range(offset, offset + ins.size)):
+            branch = ins.mnemonic.startswith("b") and not ins.mnemonic.startswith("bic")
+            result.append((("bl" if ins.mnemonic == "blx" else ins.mnemonic) if branch else ".word", ""))
+        else:
+            result.append((ins.mnemonic, ins.op_str))
+    return result
+
+
+def align(left: list[Instruction], right: list[Instruction]) -> tuple[int, int, list]:
+    """Lines the two listings up by mnemonic. Returns how many line up, out of how many, and
+    the difflib opcodes of the alignment."""
+    matcher = difflib.SequenceMatcher(None, [m for m, _ in left], [m for m, _ in right], autojunk=False)
+    lined_up = sum(block.size for block in matcher.get_matching_blocks())
+    return lined_up, max(len(left), len(right)), matcher.get_opcodes()
+
+
+def listing(left: list[Instruction], right: list[Instruction], opcodes: list) -> None:
+    print(f"{'original':40s}   compiled")
+    for tag, a0, a1, b0, b1 in opcodes:
+        for k in range(max(a1 - a0, b1 - b0)):
+            a = " ".join(left[a0 + k]).strip() if a0 + k < a1 else ""
+            b = " ".join(right[b0 + k]).strip() if b0 + k < b1 else ""
+            if tag == "equal":
+                mark = "|" if a == b else "~"
+            elif not a:
+                mark = ">"
+            elif not b:
+                mark = "<"
+            else:
+                mark = "*"
+            print(f"{a:40s} {mark} {b}")
+    print("| same   ~ same instruction, other operands   * other instruction   < > only on one side")
+
+
+def one_line(function: Function) -> str:
+    """The function's code on one line, with calls and literal pool loads by name."""
+    parts = []
+    for ins in disassembler(function.thumb).disasm(function.code[: function.code_size], 0):
+        text = f"{ins.mnemonic} {ins.op_str}".strip()
+        load = POOL_LOAD_RE.match(ins.op_str) if ins.mnemonic == "ldr" else None
+        if ins.address in function.relocs:
+            text = f"{ins.mnemonic} {function.relocs[ins.address]}"
+        elif load:
+            base = ((ins.address + 4) & ~3) if function.thumb else ins.address + 8
+            word = base + int(load.group("imm") or "0", 0)
+            value = int.from_bytes(function.code[word : word + 4], "little") if word + 4 <= len(function.code) else 0
+            if word in function.relocs:  # without an addend of its own, the word holds the offset
+                text = f"ldr {load.group('reg')}, ={function.relocs[word]}" + (f"+{value:#x}" if value else "")
+            elif word + 4 <= len(function.code):
+                text = f"ldr {load.group('reg')}, ={value:#x}"
+        parts.append(text)
+    mode = "thumb" if function.thumb else "arm"
+    return f"{function.name} ({mode}, {len(function.code):#x}): " + "; ".join(parts)
+
+
+def variant_sources(source: Path, only: list[str] | None, out_dir: Path) -> list[tuple[str, Path]]:
+    """Writes each `//--- name` block of `source`, after the common head, to a file of its own."""
+    parts = VARIANT_RE.split(source.read_text())
+    names, bodies = parts[1::2], parts[2::2]
+    if not names:
+        sys.exit(f"{source}: no `//--- name` lines; see --help")
+    unknown = [name for name in only or [] if name not in names]
+    if unknown:
+        sys.exit(f"{source}: no variant named {unknown}; it has {names}")
+    sources = []
+    for name, body in zip(names, bodies):
+        if only and name not in only:
+            continue
+        path = out_dir / f"{name}{source.suffix}"
+        path.write_text(parts[0] + body)
+        sources.append((name, path))
+    return sources
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("source", type=Path)
-    ap.add_argument("function")
+    ap.add_argument("function", nargs="?", help="the target; with --asm, the only function to print")
     ap.add_argument("--version", default="eur")
-    ap.add_argument("--compilers", nargs="+", help="subset such as dsi/1.2p1 2.0/sp2p3 (default: all)")
+    ap.add_argument("--compilers", nargs="+", help="subset such as dsi/1.2p1 2.0/sp2p3 (default: all; "
+                    f"with --variants or --asm, {PROJECT_COMPILER})")
     ap.add_argument("--flags", default="", help="extra flags, appended after the defaults")
     ap.add_argument("--base-flags", default=DEFAULT_FLAGS, help="replace the default flags")
-    ap.add_argument("--show", metavar="COMPILER", help="print an instruction listing for this compiler")
+    ap.add_argument("--show", metavar="COMPILER", help="print an aligned instruction listing for this compiler")
     ap.add_argument("--symbol", help="symbol to read from the compiled object (default: the target name)")
+    ap.add_argument("--variants", action="store_true", help="the source holds `//--- name` blocks; try each")
+    ap.add_argument("--only", nargs="+", metavar="NAME", help="with --variants, only these")
+    ap.add_argument("--asm", action="store_true", help="no comparison: print what each function compiles to")
     args = ap.parse_args()
+    if not args.asm and args.function is None:
+        ap.error("give the target function, or --asm")
+    if args.only and not args.variants:
+        ap.error("--only goes with --variants")
 
-    target = find_target(args.version, args.function)
+    target = None if args.asm else find_target(args.version, args.function)
     flags = f"{args.base_flags} {args.flags}".strip()
     if args.source.suffix in (".cpp", ".cp", ".cc"):
         flags = re.sub(r"-lang=\S+", "-lang=c++", flags)
-    symbol = args.symbol or target.name
-    if target.thumb and "-thumb" not in flags and "#pragma thumb" not in args.source.read_text():
+    symbol = args.symbol or args.function
+    if target and target.thumb and "-thumb" not in flags and "#pragma thumb" not in args.source.read_text():
         flags += " -thumb"
-    print(f"{target.name}: {target.mode}, {len(target.code):#x} bytes at {target.address:#010x}")
+    if target:
+        print(f"{target.name}: {target.mode}, {len(target.code):#x} bytes at {target.address:#010x}")
     print(f"flags: {flags}")
+    selected = [args.show] if args.show else args.compilers
+    if not selected and (args.variants or args.asm):
+        selected = [PROJECT_COMPILER]
 
     errors = set()
     with tempfile.TemporaryDirectory() as tmp:
-        for compiler in compilers([args.show] if args.show else args.compilers):
-            obj, error = compile_function(compiler, args.source.resolve(), flags, Path(tmp))
-            if obj is None:
-                if error not in errors:
-                    print(f"  {compiler:14s} compile error:\n{error or '?'}")
-                else:
-                    print(f"  {compiler:14s} compile error (same as above)")
-                errors.add(error)
-                continue
-            found = object_function(obj, symbol)
-            if found is None:
-                print(f"  {compiler:14s} no function named {symbol} in the object")
-                continue
-            code, masked = found
-            same, total, exact = compare(target, code, masked)
-            size_note = "" if len(code) == len(target.code) else f" (size {len(code):#x})"
-            print(f"  {compiler:14s} {same:4d}/{total:<4d} {'MATCH' if exact else ''}{size_note}")
-            if args.show:
-                listing(target, code)
+        include_dir = args.source.resolve().parent
+        if args.variants:
+            sources = variant_sources(args.source, args.only, Path(tmp))
+        else:
+            sources = [("", args.source.resolve())]
+        width = max(len(name) for name, _ in sources)
+        for name, source in sources:
+            for compiler in compilers(selected):
+                label = f"  {name:{width}s} {compiler:14s}" if name else f"  {compiler:14s}"
+                obj, error = compile_function(compiler, source, flags, Path(tmp), include_dir)
+                if obj is None:
+                    if error not in errors:
+                        print(f"{label} compile error:\n{error or '?'}")
+                    else:
+                        print(f"{label} compile error (same as above)")
+                    errors.add(error)
+                    continue
+                functions = object_functions(obj)
+                if args.asm:
+                    print(label.rstrip())
+                    for function in functions:
+                        if symbol is None or function.name == symbol:
+                            print(one_line(function))
+                    continue
+                found = next((function for function in functions if function.name == symbol), None)
+                if found is None:
+                    print(f"{label} no function named {symbol} in the object")
+                    continue
+                same, total, exact = compare(target, found.code, found.masked)
+                left = instructions(target.code, target.address, target.thumb, target.masked)
+                right = instructions(found.code, target.address, target.thumb, found.masked)
+                lined_up, longest, opcodes = align(left, right)
+                size_note = "" if len(found.code) == len(target.code) else f" (size {len(found.code):#x})"
+                result = "MATCH" if exact else f"shape {lined_up}/{longest}"
+                print(f"{label} {same:4d}/{total:<4d} {result}{size_note}")
+                if args.show:
+                    listing(left, right, opcodes)
     return 0
 
 

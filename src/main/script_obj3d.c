@@ -1,7 +1,7 @@
 // 3D objects of the scripts (SCRIPT_OBJECT_OBJ3D, see script.c): a pool of
 // ScriptObj3d, each a polygon list or a model, run by its own commands and drawn by the
 // 3D engine.
-// The whole original file, 0x02026a0c-0x02028f0c. This unit is not `complete`: ScriptObj3d_InitPool,
+// The whole original file, 0x02026a0c-0x02028f0c. This unit is not `complete`:
 // ScriptObj3d_DrawPolygon and ScriptObj3d_SetPolygonIdRanges do not match yet. The pool is a static
 // local used from the start to the end of the file, so the file cannot be split into complete
 // units around them, as the cameras are.
@@ -140,7 +140,10 @@ BOOL ScriptObj3d_FreeAnims(ScriptObj3d *obj, s32 index, s32 flags);
 BOOL ScriptObj3d_SetLight(ScriptObj3d *obj, s32 light, BOOL on);
 BOOL func_02028e34(ScriptObj3d *obj, s32 bit, BOOL on);
 BOOL func_02028e78(ScriptObj3d *obj, s32 bit, BOOL on);
-BOOL ScriptObj3d_SetPolygonIdRanges(s32 *counts);
+// Declared without a parameter list, as the original must have had it (or not at all, the
+// function being defined at the end of the file): ScriptObj3d_InitPool passes it a second
+// argument that it does not take, which a prototype would reject.
+BOOL ScriptObj3d_SetPolygonIdRanges();
 
 // The pool: a static local reached through an inline getter, as for the cameras
 // (script_camera_pool.c).
@@ -168,7 +171,9 @@ BOOL ScriptObj3d_InitPool(s32 count) {
     tex->width = 0x80;
     tex->height = 0x80;
     tex->color0Opaque = FALSE;
-    ScriptObj3d_SetPolygonIdRanges(counts);
+    // The 0 is a second argument the function does not have: the original loads it into r1
+    // before the stores and reuses it for the one above.
+    ScriptObj3d_SetPolygonIdRanges(counts, 0);
     return TRUE;
 }
 

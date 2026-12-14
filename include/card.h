@@ -2,8 +2,7 @@
 #define CARD_H
 
 // The card database: the card tables of bin2.pac (docs/formats/cards.md) and the texts and
-// pictures that go with them. One original file, split for now into src/main/card_load.c,
-// card_cache.c, card.c, card_info.c and card_text.c (see the first).
+// pictures that go with them. One original file, decompiled as far as src/main/card.c goes.
 
 #include "types.h"
 
@@ -216,7 +215,7 @@ typedef struct {
 #define CARD_PACK_ALL 60
 
 // CARD_Link.bin: CARD_LINK_COUNT pairs that tie a card to a target, which is, by range:
-// a name check (sNameChecks, card_info.c), an archetype (Card_IsInArchetype), a group (every
+// a name check (sNameChecks, card.c), an archetype (Card_IsInArchetype), a group (every
 // card paired with the same group is linked to the others) or a cid. Card_FindLinkedCards.
 #define CARD_LINK_COUNT 0x76F
 #define CARD_NAME_CHECK_COUNT 13
@@ -300,16 +299,7 @@ extern CardTextBuffer sCardTextBuffer;
 // Internal ids run from 0 to gCardCount - 1 (4306 records in CARD_Prop.bin).
 extern const s32 gCardCount;
 
-// Strings of the card file that more than one of its parts uses (not claimed yet).
-extern const char data_020ab700[]; // "bin2/CARD_IntID.bin"
-extern const char data_020ab730[]; // "bin2/CARD_Indx_#.bin"
-extern const char data_020ab748[]; // "bin2/CARD_Name_#.bin"
-extern const char data_020ab760[]; // "bin2/CARD_Sort_#.bin"
-extern const char data_020ab6c4[]; // "bin2/DLG_Indx_#.bin"
-extern const char data_020ab6d8[]; // "bin2/DLG_Text_#.bin"
-
-// card_load.c, card_cache.c, card.c, card_info.c and card_text.c; the ones in between do not
-// match yet.
+// card.c
 void Card_InitFiles(CardFiles *files);
 void Card_SetFiles(CardFiles *files);
 void Card_LoadDialogTexts(void);
@@ -317,7 +307,7 @@ void Card_LoadAll(s32 language);
 void Card_FreeAll(void);
 CardCacheNode *CardCache_FindNode(s16 *index, s32 id);
 void CardCache_Remove(s16 id);
-s32 CardCache_ReadRecord(s32 id);
+s16 CardCache_ReadRecord(s32 id);
 CardProp *CardCache_Get(s16 id);
 void Card_LoadWithCache(s32 language);
 void Card_LoadNames(void);

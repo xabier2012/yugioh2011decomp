@@ -91,23 +91,7 @@ src/main/script_screen_fx.c:
     .text       start:0x02028f0c end:0x02029744
     .bss        start:0x02121a54 end:0x02121a5c
 
-src/main/card_load.c:
-    complete
-    .text       start:0x02029744 end:0x02029930
-
-src/main/card_cache.c:
-    complete
-    .text       start:0x02029984 end:0x02029b90
-
 src/main/card.c:
     complete
-    .text       start:0x02029ce0 end:0x02029ec4
-
-src/main/card_info.c:
-    complete
-    .text       start:0x0202a084 end:0x0202a7c4
+    .text       start:0x02029744 end:0x0202ac90
     .rodata     start:0x0209d318 end:0x0209d34c
-
-src/main/card_text.c:
-    complete
-    .text       start:0x0202a7f4 end:0x0202ac90

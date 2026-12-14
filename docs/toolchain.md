@@ -94,8 +94,24 @@ License Finder" window and waits, and `dsi/*` fails with "License check failed".
 ```sh
 python tools/mwcc_scan.py src/main/func_0201d974.c func_0201d974            # every version
 python tools/mwcc_scan.py f.c func_0201d974 --compilers dsi/1.2p1 --flags "-O4,p"
-python tools/mwcc_scan.py f.c func_0201d974 --show dsi/1.2p1                  # side by side
+python tools/mwcc_scan.py f.c func_0201d974 --show dsi/1.2p1                  # aligned listing
+python tools/mwcc_scan.py tries.c func_0201d974 --variants                    # several forms at once
+python tools/mwcc_scan.py test.c --asm --flags "-O1"                          # what mwcc emits, no target
 ```
+
+Each result line has two counts. `same/total` is instructions identical at the same offset;
+`shape a/b` is instructions whose mnemonic lines up when insertions are allowed. One extra
+instruction shifts every offset after it, so a function can score 4/42 with a shape of 40/42:
+the statements and blocks are right and only registers differ. A low shape says the opposite.
+`--show` prints the listing aligned that way and marks each line as identical, same instruction
+with other operands, another instruction, or present on one side only.
+
+`--variants` reads a file with several attempts at the function, each after a line
+`//--- name`, with the common includes and declarations in front of the first; it replaces
+one-off scripts that generate and score spellings. `--asm` compares nothing: it prints each
+function of a file on one line, with calls and literal pool loads by name. It is for small
+experiments, in a file without the project's headers, that isolate one behaviour of the
+compiler; the entries under "Statements, arguments and addresses" below were found that way.
 
 ## Flags
 
@@ -183,6 +199,106 @@ matched functions were unaffected.
 - With `-inline off` (or `none`), 85 of the 86 functions matched at the time still matched;
   `func_0201d974` (then written with `for`) changed its loop shape (test at the top instead of
   a jump to the test). The project keeps `noauto`.
+
+### Statements, arguments and addresses (verified with dsi/1.2p1 and the flags above)
+
+Found with `mwcc_scan.py --asm` probes while matching the text getters of `src/main/card.c`.
+
+- **A local assigned once is forwarded into its use; one that is assigned again is not.**
+  With `offset = id * 4; Read(path, &buf, offset, 8);` and nothing else assigned to `offset`,
+  the product is computed where the argument is set up, after the other arguments have started
+  to take their registers: `adds r2, r0, #0; ldr r0, =path; ...; lsls r2, r2, #2`. When the
+  same variable is assigned again further down (`offset = buf.index[0];`) the first assignment
+  stays a statement of its own and comes out first, straight from the incoming register:
+  `lsls r2, r0, #2; ldr r0, =path`. The second value has to be a different one for the
+  compiler: with `u32 offset` reading a `u32` it is a plain copy, the variable goes back to
+  one definition, and the first form returns; with `s32 offset` it does not. No optimization
+  level, `-opt` switch or compiler version changes this; only the source does.
+- **An argument's operands are evaluated before the call's arguments are set up, its outermost
+  operation at the argument's own place.** That is why the forwarded product above ends up
+  after the load of the path.
+- **Code that ends both branches of an `if`/`else` is emitted once, after the join.**
+  `size = end - offset;` written in each branch of `Card_GetDesc` gives the single
+  `subs r3, r0, r2` of the original; written once after the `if`, with the end in a variable of
+  its own, it does not (35/46).
+- **That merge comes after the registers are allocated**, so the two spellings give the same
+  instructions with different registers. `CardCache_FindNode` walks a tree with
+  `if (...) { *index = node->left; } else if (...) { *index = node->right; } else { break; }`
+  and then steps to the next node, `node = &sCardDb.nodes[*index];`. With the step written once
+  after the `if`, the parameter `id` is copied to r6 and every other value sits one register
+  lower (4/42 exact, shape 40/42). With the step written at the end of each of the two
+  branches, the final code is the same single tail, but `id` stays in r1 as in the ROM
+  (42/42): each branch had temporaries of its own while the registers were being chosen. So
+  when only registers differ around a join, look for a statement that both branches could
+  have ended with. `CardCache_Get` is the same on a larger scale: the five stores that fill in
+  the new node are written in both branches (left child, right child), and the ROM has them
+  once.
+- **A narrow value stored twice in one block gets a register of its own.** With `s32 slot`,
+  `node->left = slot; ...; child->slot = slot;` (both fields `s16`) in the same block computes
+  the truncation once into a new register (`lsls r3, r0, #16; asrs r4, r3, #16`) and both
+  `strh` use it, which also pushes other values out of their registers. With `s16 slot` there
+  is no conversion and both store the variable's register. A function that returns `s16` is
+  not extended again by its caller (assigning an `s32` result to an `s16` variable is), and it
+  does not truncate at its `return` when the value comes from an `ldrsh`
+  (`CardCache_ReadRecord`, `CardCache_Get`: 67/106 → 106/106).
+- **`*(p + i * 2 + 1)` and `p[i * 2 + 1]` differ.** The first scales `i` once and puts the
+  constant in the load (`lsls r1, r1, #3; adds r0, r0, r1; ldr r0, [r0, #4]`); the second
+  computes the whole index (`lsls r1, r1, #1; adds r1, r1, #1; lsls r1, r1, #2;
+  ldr r0, [r0, r1]`).
+- **A field far into a big global** (offset 0x2438), tested twice in one condition. As a field
+  of the struct object, the offset goes into the literal: `ldr r0, =sym+0x2438; ldr r0, [r0]`.
+  Through a pointer that was cast (`(Big *)bytes`, where `bytes` is declared as an array of
+  `u8`, or `(Big *)(u8 *)&object`), the address and the offset are two literals:
+  `ldr r1, =sym; ldr r0, =0x2438; ldr r0, [r1, r0]`. Through a pointer to the object without a
+  cast, two addresses are loaded (`=sym+0x2400` and `=sym`). A single access gives
+  `ldr r0, =sym+0x2400; ldr r0, [r0, #0x38]` in every form. The game has the second form in
+  `Card_GetRubyDesc` and the single-access form where dsd cut `data_0212646c` out of the same
+  struct ([arm9_main.md](arm9_main.md)).
+- **A load is not followed by its use when something else can go in between.** After
+  `ldrh r1, [r2]` mwcc moves up the first later instruction of the same block that is free to
+  move, even an argument of the next call: `REG &= ~0x3020; f(0, 0, 0, 0);` gives
+  `ldrh r1, [r2]; movs r3, #0; ands r0, r1; strh r0, [r2]; movs r0, #0; ...`. A join of two
+  branches between the load and the call stops it. `ScriptCamera_InitPool` (not matched) has
+  the arguments in plain order after such a load, so its original has a block boundary there
+  whose source form is not known. The move is made late, on instructions that already have
+  their registers, and it crosses statements: the same function, in the ROM, has the three
+  arguments of the next call between a `ldr r7, =0x4000540` and the `str r4, [r7]` that uses
+  it. Forms that still let the gap be filled, because they are folded away before that point:
+  the same code in both branches of an `if` (the test goes too), a zero argument written as an
+  expression (`p - p`, `p & 0`, `(p, 0)`, `sizeof(x) == 3`...), an `inline` with a constant
+  `if (enable)` under every `-inline` mode, a call to an empty `static` function,
+  `goto next; next:`, an empty `asm {}`, `switch (1)`, `while (1) { ...; break; }`, a 64-bit
+  third argument, and an unprototyped call with four or five arguments. No setting changes it
+  either: `-O2,s`, `-O3,s`, `-O4,p`, another `-proc`, any single `-opt no...` switch
+  (`noschedule` and `nopeephole` among them) and `#pragma optimize_for_size off` or
+  `optimization_level 2` around the function give the same code. Only `-O0` and `-O1` leave
+  the arguments in order, and there the gap holds the load of the mask instead
+  (`ldrh r1, [r2]; ldr r0, =0xcfdf; ands r0, r1`).
+- **A call can pass more arguments than the function takes.** With a declaration that has no
+  parameter list (`BOOL f();`), or with none at all, `f(counts, 0)` loads the 0 into r1 even
+  though `f` reads only r0. Because that 0 is needed until the call, the compiler creates it
+  early and reuses it for a store of the same constant just before:
+  `movs r1, #0; strh r0, [r4, #4]; strh r0, [r4, #6]; add r0, sp, #0; str r1, [r4, #0x1c]; bl`.
+  With the one-argument call the 0 is made in r0 after the `strh` and the argument last
+  (`ScriptObj3d_InitPool`, 51/56 → 56/56). A prototype in scope rejects the extra argument, so
+  the declaration has to be the old-style one.
+
+### Order of the back end (from the compiler binary)
+
+`mwccarm.exe` of dsi/1.2p1 holds the labels of a listing of its back end, one per phase, in
+this order: `AFTER INSTRUCTION SELECTION`, `AFTER REGISTER COALESCING`,
+`AFTER LOAD/STORE EXPANSION`, `AFTER PCODE EXPANSION`, `AFTER REAPPLY LOCAL OPTIMIZATIONS`,
+`AFTER REGISTER COLORING`, `FINAL CODE`; and the names of other passes (`BRANCH TAIL MERGE`,
+`PEEPHOLE FORWARD`, `MOVE CONSTANT LOADS`, `LOCAL COMMON SUBEXPRESSION ELIMINATION`,
+`MEMORY STORE-LOAD OPTIMIZATION`) and of source files (`Coloring.c`, `InterferenceGraph.c`,
+`SchedulerARM9.c`). The order of the first list is the order of the strings in the file, not
+something seen running; the two facts above that depend on it (tail merge and the filling of
+load-use gaps both act on code that already has registers) were checked with probes.
+
+That listing cannot be had from this build: `#pragma debuglisting`, `debug_listing`, `dumpir`
+and `dump_file` are accepted and write nothing, and `#pragma debugmode on` is rejected. Only
+`#pragma codegen_statistics on` and `instruction_statistics on` write a file
+(`CodeGenStats.txt`, counts of instructions).
 
 ### Functions optimized for speed (verified)
 

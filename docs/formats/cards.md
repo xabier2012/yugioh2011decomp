@@ -9,13 +9,13 @@ a third-party write-up and not yet checked; **open** = unknown.
 | File | Layout | Grade |
 | --- | --- | --- |
 | `card_prop.bin` | 4306 records of 8 bytes, indexed by internal id; record 0 is empty (all zero) | verified: the code reads record *i* at offset `8 * i` (`CardCache_ReadRecord`) or indexes the whole file (`Card_GetCid`), see "Internal ids" |
-| `card_indx_<L>.bin` | `{u32 name_offset, u32 desc_offset}` per entry, indexed by internal id; entry 0 is an empty name. A text ends where the next entry's text starts | verified: the text getters read words `2 * id` and `2 * id + 2` for a name, `2 * id + 1` and `2 * id + 3` for a description (`Card_GetName`, `Card_GetDesc`; not matched yet, see [arm9_main.md](../arm9_main.md)), and the offsets resolve to names (entry *i* names the card of `card_prop.bin` record *i*, see "Internal ids") |
+| `card_indx_<L>.bin` | `{u32 name_offset, u32 desc_offset}` per entry, indexed by internal id; entry 0 is an empty name. A text ends where the next entry's text starts | verified: the text getters read words `2 * id` and `2 * id + 2` for a name, `2 * id + 1` and `2 * id + 3` for a description (`Card_GetName`, `Card_GetDesc`, `src/main/card.c`), and the offsets resolve to names (entry *i* names the card of `card_prop.bin` record *i*, see "Internal ids") |
 | `card_name_<L>.bin`, `card_desc_<L>.bin` | NUL-terminated strings | verified for `s` (Spanish) |
 | `card_indx_r.bin`, `card_name_r.bin`, `card_desc_r.bin` | The same for Japanese with furigana; read instead of `_j` by `Card_GetRubyName` (when the names' language is Japanese) and `Card_GetRubyDesc` (Japanese and bit 14 of the language settings, see "Language suffixes") | verified (code) |
 | `card_intid.bin` | `u16` per cid, indexed by `cid - 0xD48`: bits 0–13 internal id (0: no card with that cid), bits 14 and 15 flags | verified: `Card_GetInternalId`, `Card_GetPropIndex`, `Card_GetInternalIdBit15` and `Card_GetInternalIdBit14` (`src/main/card.c`), and the data (see "Internal ids"). What the flags mean is open |
-| `card_pass.bin` | `u32` password per internal id; 0 for record 0 and 234 cards (Speed Spells, tokens, the Egyptian Gods) | verified: `Card_FindByPassword` (`src/main/card_info.c`) looks a password up there and skips cids below 0xFA0, the alternate artworks that share their base card's password; the data (Blue-Eyes White Dragon 89631139, Kuriboh 40640057) |
-| `dlg_indx_<L>.bin`, `dlg_text_<L>.bin` | `u32` offset per text, then the NUL-terminated texts; a text ends where the next starts. Texts 500-579 are the names of races (500 + race), attributes (530 + attribute), types (550 + type, see below) and spell/trap icons (570 + icon) | verified: `Text_ReadDialog`, `Card_LoadDialogTexts` and the name getters (`src/main/card_text.c`), and the English texts |
-| `card_sort_<L>.bin` | `u16` per internal id: the card's place in name order | verified: `Card_GetSortIndex` (`src/main/card_info.c`), and the data: in all seven languages it is a permutation of 0-4305 |
+| `card_pass.bin` | `u32` password per internal id; 0 for record 0 and 234 cards (Speed Spells, tokens, the Egyptian Gods) | verified: `Card_FindByPassword` (`src/main/card.c`) looks a password up there and skips cids below 0xFA0, the alternate artworks that share their base card's password; the data (Blue-Eyes White Dragon 89631139, Kuriboh 40640057) |
+| `dlg_indx_<L>.bin`, `dlg_text_<L>.bin` | `u32` offset per text, then the NUL-terminated texts; a text ends where the next starts. Texts 500-579 are the names of races (500 + race), attributes (530 + attribute), types (550 + type, see below) and spell/trap icons (570 + icon) | verified: `Text_ReadDialog`, `Card_LoadDialogTexts` and the name getters (`src/main/card.c`), and the English texts |
+| `card_sort_<L>.bin` | `u16` per internal id: the card's place in name order | verified: `Card_GetSortIndex` (`src/main/card.c`), and the data: in all seven languages it is a permutation of 0-4305 |
 | `card_sort2_<L>.bin` | `u16` per place in name order: the internal id at that place, so the inverse of `card_sort_<L>.bin` | verified: `Card_GetSortedCid`, and the data: `sort2[sort[i]] == i` for every *i* in all seven languages |
 | `card_genre.bin` | 8 bytes per internal id: 64 genre bits (two `u32`, bit *n* of the pair is genre *n*) | verified: `Card_GetGenres` reads `8 * id`, `Card_HasGenre` tests bit *n*; the file has 4306 records. What each genre is, is open |
 | `card_pack.bin` | 8 bytes per internal id, from offset 0 (see "`card_pack.bin` record") | verified: `Card_GetRarity`, `Card_GetSlotRarity`, `Card_GetPack`, `Card_GetSlotPack` read record `8 * id`; the file has 4306 records. A third-party write-up has the records start at `0x7A8`, which the code does not do |
@@ -28,7 +28,7 @@ a third-party write-up and not yet checked; **open** = unknown.
 ## `card_prop.bin` record
 
 Two little-endian `u32` words (`CardProp` and the enums in `include/card.h`). Verified: the
-getters of `src/main/card_text.c` (`Card_GetAtk`, `Card_GetRace`, ...) read each field with
+getters of `src/main/card.c` (`Card_GetAtk`, `Card_GetRace`, ...) read each field with
 these bits, the values fit every record, and the dialog texts give each value its name.
 
 | Word | Bits | Field |
@@ -56,7 +56,7 @@ A card id (cid, `0xD48`–`0x24E8`) is what decks, banlists and packs store. The
 into an **internal id** through `card_intid.bin`, and the internal id indexes the per-card
 tables. Verified two ways:
 
-- **Code** (`src/main/card_load.c`, `card.c`; card database in `include/card.h`):
+- **Code** (`src/main/card.c`; card database in `include/card.h`):
   `Card_GetInternalId` returns `intid[cid - 0xD48]` (0 for a cid out of range), `Card_GetPropIndex`
   keeps bits 0–13 of it, and that value is the record number in `card_prop.bin`, read at
   offset `8 * id` (`CardCache_ReadRecord`) or indexed in the whole file (`Card_GetCid`).
@@ -74,7 +74,7 @@ Flags of `card_intid.bin`: bit 14 is set on 65 cards and bit 15 on 2550 (`Card_G
 
 ## `card_pack.bin` record
 
-Read by `src/main/card_info.c` (`CardPack` in `include/card.h`). A card has two slots: slot 0
+Read by `src/main/card.c` (`CardPack` in `include/card.h`). A card has two slots: slot 0
 is what `Card_GetRarity`/`Card_GetPack` return, slot 1 is reached with `Card_GetSlotRarity`/
 `Card_GetSlotPack`.
 
@@ -91,7 +91,7 @@ comes from the community write-up and from the function names, and what each val
 
 ## `card_link.bin`
 
-1903 records of two `u16`: a cid and a target. `Card_FindLinkedCards` (`src/main/card_info.c`)
+1903 records of two `u16`: a cid and a target. `Card_FindLinkedCards` (`src/main/card.c`)
 lists, for a card (taken through `Card_GetBaseCid`, so alternate artworks count as the card),
 the cards its own records point to and the cards whose records point to it. The target says
 what is pointed to (constants in `include/card.h`):

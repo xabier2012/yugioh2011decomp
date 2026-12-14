@@ -105,7 +105,11 @@ def compilers(selected: list[str] | None) -> list[str]:
 def compile_function(compiler: str, source: Path, flags: str, out_dir: Path) -> tuple[Path | None, str]:
     obj = out_dir / (compiler.replace("/", "_") + ".o")
     env = dict(os.environ, LM_LICENSE_FILE=str(MWCC_ROOT / "license.dat"))
-    cmd = [str(MWCC_ROOT / compiler / "mwccarm.exe"), *flags.split(), "-i", str(ROOT / "include"),
+    includes = [ROOT / "include"] + [
+        Path(root) / d for root, dirs, _ in os.walk(ROOT / "libs") for d in dirs if d == "include"
+    ]  # the same search path as tools/configure.py
+    cmd = [str(MWCC_ROOT / compiler / "mwccarm.exe"), *flags.split(),
+           *[arg for inc in includes for arg in ("-i", str(inc))],
            "-i", str(source.parent), "-c", str(source), "-o", str(obj)]
     proc = subprocess.run(cmd, capture_output=True, text=True, env=env, check=False)
     if proc.returncode != 0 or not obj.is_file():

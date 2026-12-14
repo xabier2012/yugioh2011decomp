@@ -3,11 +3,11 @@
 // table, using the path.
 #pragma thumb on
 
+#include "mi.h"
 #include "rom_file.h"
 
 // SDK (identified from the binary, see docs/arm9_main.md).
 #define OS_LOCK_ID_ERROR (-3)
-void MI_CpuFill8(void *dest, u8 data, u32 size);
 s32 OS_GetLockID(void);
 void OS_ReleaseLockID(u16 lockId);
 void CARD_LockRom(u16 lockId);

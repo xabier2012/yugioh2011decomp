@@ -8,10 +8,10 @@ a third-party write-up and not yet checked; **open** = unknown.
 
 | File | Layout | Grade |
 | --- | --- | --- |
-| `card_prop.bin` | 8-byte header + 4305 records of 8 bytes | verified (size; first cid `0xD48`, last `0x24E8`) |
-| `card_indx_<L>.bin` | `{u32 name_offset, u32 desc_offset}` per entry | verified (offsets resolve to names) |
+| `card_prop.bin` | 4306 records of 8 bytes, indexed by internal id; record 0 is empty (all zero) | verified: the code reads record *i* at offset `8 * i` (`func_02029b90`) or indexes the whole file (`func_02029e9c`), see "Internal ids" |
+| `card_indx_<L>.bin` | `{u32 name_offset, u32 desc_offset}` per entry, indexed by internal id; entry 0 is an empty name | verified (offsets resolve to names; entry *i* names the card of `card_prop.bin` record *i*, see "Internal ids") |
 | `card_name_<L>.bin`, `card_desc_<L>.bin` | NUL-terminated strings | verified for `s` (Spanish) |
-| `card_intid.bin` | `u16` per cid, indexed by `cid - 0xD48` | community |
+| `card_intid.bin` | `u16` per cid, indexed by `cid - 0xD48`: bits 0–13 internal id (0: no card with that cid), bits 14 and 15 flags | verified: `func_02029e1c`, `func_02029e4c`, `func_02029e60` and `func_02029e80` (`src/main/func_02029ce0.c`), and the data (see "Internal ids"). What the flags mean is open |
 | `card_pass.bin` | `u32` passcode per card | community |
 | `card_pack.bin` | 8-byte records from offset `0x7A8`: rarity, bonus rarity, pack, bonus pack; 56 packs | community |
 | `card_genre.bin`, `card_link.bin`, `card_sort*_<L>.bin`, `card_kana*`, `card_pwcost.bin` | | open |
@@ -21,7 +21,8 @@ a third-party write-up and not yet checked; **open** = unknown.
 
 ## `card_prop.bin` record
 
-Two little-endian `u32` words (community layout; word 1 checked on sample records):
+Two little-endian `u32` words (community layout; word 1 checked on sample records, and its
+cid field by the code: `CardProp` in `include/card.h`):
 
 | Word | Bits | Field |
 | --- | --- | --- |
@@ -38,10 +39,27 @@ Two little-endian `u32` words (community layout; word 1 checked on sample record
 Yu-Gi-Oh! Legacy of the Duelist (PC) uses the same word 1 but a different word 2, and Tag Force
 uses a 13-bit cid. Do not reuse decoders from those games for word 2.
 
-**Open question:** record *i* of `card_prop.bin` and entry *i* of `card_indx_s.bin` do not
-describe the same card (record 2000 has cid `0x19FE` with 300/300, while name entry 2000 is
-"Héroe Elemental Neos"). The mapping between the two tables (probably through `card_intid.bin`
-or a sort table) still has to be worked out.
+## Internal ids
+
+A card id (cid, `0xD48`–`0x24E8`) is what decks, banlists and packs store. The game turns it
+into an **internal id** through `card_intid.bin`, and the internal id indexes the per-card
+tables. Verified two ways:
+
+- **Code** (`src/main/func_02029744.c`, `func_02029ce0.c`; card database in `include/card.h`):
+  `func_02029e1c` returns `intid[cid - 0xD48]` (0 for a cid out of range), `func_02029e4c`
+  keeps bits 0–13 of it, and that value is the record number in `card_prop.bin`, read at
+  offset `8 * id` (`func_02029b90`) or indexed in the whole file (`func_02029e9c`).
+- **Data** (`BYYP`): of the 6049 cids, 4305 have a non-zero internal id; those ids are all
+  different, run from 1 to 4305, and record *i* of `card_prop.bin` holds the same cid. The
+  other 1744 cids have internal id 0 and no card. Entry *i* of `card_indx_s.bin` names the
+  same card as record *i* (2000: "Héroe Elemental Neos", 2500/2000; 300: "Kuriboh", 300/200).
+
+So the first 8 bytes of `card_prop.bin` are not a header but the empty record 0, and
+`card_indx_<L>.bin` starts with an empty entry 0 the same way (it has 4307 entries, one more
+than `card_prop.bin`; the last is open).
+
+Flags of `card_intid.bin`: bit 14 is set on 65 cards and bit 15 on 2550 (`func_02029e80` and
+`func_02029e60` test them); their meaning is open.
 
 ## Language suffixes
 

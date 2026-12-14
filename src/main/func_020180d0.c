@@ -19,7 +19,6 @@ extern const char data_020aabc0[]; // "Deck/RPG001_0_Syoki.ydc"
 s32 func_02019ca4(void);
 const char *func_0202f99c(void);
 s32 func_020508f0(char *dst, const char *fmt, ...);
-void func_02094b14(char *dst, const char *src);
 
 s32 func_020180d0(void) {
     return 21;

@@ -163,10 +163,39 @@ matched functions were unaffected.
   `level=N`), not in C++, not with the loop written with `goto`. At `-O4,p` it is. The game
   has code that looks like an inlined search loop (`Pac_GetIndex` searches the index cache
   twice, once for a hash and once for a free slot), so how that was produced is still open.
+- A `static inline` function that divides (`/ 31`, a call to `_s32_div_f`) is not inlined
+  either: it is emitted on its own and called. The same function with `>> 5` instead is
+  inlined. The polygon drawer of `func_02026a0c.c` has the color product inlined four times,
+  so it is written as a macro there.
 - `-inline deferred` emits a file's functions in reverse order.
 - With `-inline off` (or `none`), 85 of the 86 functions matched at the time still matched;
   `func_0201d974` (then written with `for`) changed its loop shape (test at the top instead of
   a jump to the test). The project keeps `noauto`.
+
+### Functions optimized for speed (verified)
+
+Some leaf Thumb functions save registers without `lr` and return with `bx lr`
+(`push {r4-r7}` ... `pop {r4-r7}; bx lr`), where the same C at `-O4,s` gives
+`push {r3-r7, lr}` ... `pop {r3-r7, pc}`. No compiler version (`1.2/*`, `2.0/*`, `dsi/*`) and
+no `-proc` gives that at `-O4,s`; `-O4,p` does, and so does `#pragma optimize_for_size off` in
+front of the function, with the rest of the file still at `-O4,s`:
+
+```c
+#pragma optimize_for_size off
+void func_02027fa8(...) { ... }   // TEXIMAGE_PARAM
+void func_02027fe4(...) { ... }   // VTX_16
+#pragma optimize_for_size reset
+```
+
+So the game has functions optimized for speed inside files optimized for size. In main's game
+code there are 27 such leaf functions (a leaf that pushes registers without `lr`) against 52
+that push `lr`; many write one hardware register with a mask (`0x02020bb0`: BG control,
+`0x020294a8`: window, `0x02027fa8`: texture parameters), like inline register helpers. Whether
+the pragma is how the original did it is open (they could come from a header); it is the only
+setting found that reproduces them. Without the pragma, `-ipa file` also inlined the call
+`func_02027fa8(0, 0, 0, 0, 0, 0, 0, 0)` into the function before it, which the ROM does not.
+`-O4,p` also inlines functions with loops (above); the pragma around the helper does not
+(tried for `Pac_GetIndex`, see the notes). Around the caller: untested.
 
 ## Build flow (dsd)
 

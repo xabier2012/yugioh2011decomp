@@ -19,7 +19,6 @@ extern const char data_020ab3bc[]; // "/card64/"
 extern const char data_020ab3c8[]; // "/monmini/"
 extern const char data_020ab3d4[]; // "/card24/"
 
-s32 func_02016c98(const char *str, const char *sub);
 void *func_0202b2bc(s32 id);
 void *func_0202b368(s32 id);
 void *func_0202b3c0(s32 id);

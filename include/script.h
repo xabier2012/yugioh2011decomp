@@ -125,6 +125,109 @@ typedef struct {
     /* 0x68 */ UnkStruct_02026788_Light lights[4];
 } UnkStruct_02026788; // size 0x88
 
+// How a polygon object (see UnkStruct_02026ac8) is built: a list of triangles or quads with an
+// optional texture, loaded by name. The scripts keep tables of these (0x2C bytes each).
+typedef struct {
+    /* 0x00 */ s16 primType;  // 0: triangles, 1: quads
+    /* 0x02 */ s16 primCount;
+    /* 0x04 */ Vec16 *vertices; // 3 or 4 per primitive
+    /* 0x08 */ s16 (*texCoords)[2];
+    /* 0x0C */ char *texName;    // NULL: no texture
+    /* 0x10 */ u8 texFormat;
+    /* 0x11 */ u8 texSizeS;
+    /* 0x12 */ u8 texSizeT;
+    /* 0x13 */ u8 texFlags; // bit 0: color 0 is transparent
+    /* 0x14 */ s32 texAddr; // in texture VRAM
+    /* 0x18 */ s32 palAddr; // in palette VRAM
+    /* 0x1C */ Vec32 pos;
+    /* 0x28 */ u32 unk_28;
+} UnkStruct_020278d4_Desc; // size 0x2C
+
+// How a model object is built: a model file and its animations, loaded by name.
+typedef struct {
+    /* 0x00 */ char *name;
+    /* 0x04 */ char *dir;
+    /* 0x08 */ Vec32 pos;
+    /* 0x14 */ u32 flags;
+} UnkStruct_0202817c_Desc; // size 0x18
+
+// The loaded model of a 3D object (see func_0202817c). Only the fields the script objects use.
+typedef struct {
+    /* 0x000 */ u8 unk_000[0x34];
+    /* 0x034 */ Vec32 pos;
+    /* 0x040 */ s16 rot[3];
+    /* 0x046 */ u8 unk_046[2];
+    /* 0x048 */ Vec32 scale;
+    /* 0x054 */ u8 unk_054[0xC];
+    /* 0x060 */ u32 unk_060_0 : 1;
+    /* 0x060 */ u32 busy : 1;
+    /* 0x064 */ u8 unk_064[0x1C];
+    /* 0x080 */ void *unk_080; // freed with func_01ffa630
+    /* 0x084 */ u8 unk_084[4];
+    /* 0x088 */ void *unk_088; // freed with func_01ffa6f0
+    /* 0x08C */ u8 unk_08C[0x1F8];
+    /* 0x284 */ s16 unk_284;
+} UnkStruct_02026ac8_Model;
+
+// The loaded files and the render object of a model object (func_0202817c, freed by
+// func_02028708).
+typedef struct {
+    /* 0x00 */ void *modelFile;
+    /* 0x04 */ void *texFiles[2];
+    /* 0x0C */ void *unk_0C;
+    /* 0x10 */ UnkStruct_02026ac8_Model *renderObj;
+    /* 0x14 */ s16 sharedIndex; // of the type-3 object whose files it uses
+    /* 0x16 */ u8 shared : 1;
+    /* 0x17 */ u8 anims;
+} UnkStruct_02026ac8_ModelRes; // size 0x18
+
+// A 3D object (script object type 3): a type-0 object with its own commands (0x40-0x76, see
+// func_02026b40). It is either a polygon list (isPolygon) or a model.
+typedef struct {
+    /* 0x000 */ UnkStruct_02024e34_Obj base;
+    union {
+        struct {
+            /* 0x068 */ UnkStruct_020278d4_Desc desc;
+            /* 0x094 */ u16 diffuse; // BGR555
+            /* 0x096 */ u16 ambient;
+            /* 0x098 */ u16 specular;
+            /* 0x09A */ u16 emission;
+        } poly;
+        struct {
+            /* 0x068 */ UnkStruct_0202817c_Desc desc;
+            /* 0x080 */ UnkStruct_02026ac8_ModelRes res;
+        } model;
+    } u;
+    /* 0x09C */ Vec32 pos;
+    /* 0x0A8 */ Vec32 rot;
+    /* 0x0B4 */ Vec32 scale;
+    /* 0x0C0 */ Vec32 alpha; // x only, 1.27.4
+    /* 0x0CC */ Vec32 offset;
+    /* 0x0D8 */ Vec32 frame; // x only, 1.27.4
+    /* 0x0E4 */ UnkStruct_020254d0 tracks[6]; // moves of pos, rot, scale, alpha, offset, frame
+    /* 0x144 */ u32 unk_144;
+    /* 0x148 */ u32 unk_148;
+    /* 0x14C */ u32 unk_14C;
+    /* 0x150 */ s16 lastFrame;
+    /* 0x152 */ s16 polygonIdMode; // 0: id 0; 1: next of range 1; 2: range 2 + polygonId
+    /* 0x154 */ s16 polygonId;
+    /* 0x156 */ s16 unk_156;
+    /* 0x158 */ u16 active : 1;
+    /* 0x158 */ u16 unk_158_1 : 1;
+    /* 0x158 */ u16 isPolygon : 1;
+    /* 0x158 */ u16 unk_158_3 : 1;
+    /* 0x158 */ u16 unk_158_4 : 1;
+    /* 0x158 */ u16 unk_158_5 : 1;
+    /* 0x158 */ u16 unk_158_6 : 1;
+    /* 0x158 */ u16 unk_158_7 : 1;
+    /* 0x158 */ u16 unk_158_8 : 1;
+    /* 0x158 */ u16 unk_158_9 : 1;
+    /* 0x158 */ u16 useLightMask : 1;
+    /* 0x158 */ u16 unk_158_11 : 1;
+    /* 0x158 */ u16 texLoading : 1;
+    /* 0x15A */ u16 lightMask : 4;
+} UnkStruct_02026ac8; // size 0x15C
+
 // One object of a script context: its type (0-6), the object and the word it was created from.
 typedef struct {
     /* 0x00 */ s32 type;
@@ -147,6 +250,8 @@ typedef struct {
 // func_02024778.c
 BOOL func_02024a2c(UnkStruct_0211a79c_Elem *elem, u32 *script);
 BOOL func_02024afc(u32 requests);
+UnkStruct_0211a79c_Elem *func_02024b28(void);
+void *func_02024b48(UnkStruct_0211a79c_Elem *elem, s32 type, s32 nth);
 
 // func_02024e34.c
 BOOL func_02024e34(s32 objCount);
@@ -165,6 +270,10 @@ u32 func_020253f0(void);
 BOOL func_02025450(s32 slot);
 BOOL func_020254d0(UnkStruct_02024e34_Obj *obj, UnkStruct_020254d0 *track, Vec32 *out);
 BOOL func_02025688(UnkStruct_02024e34_Obj *obj, UnkStruct_020254d0 *track, Vec32 *out);
+s32 func_02025228(void);
+BOOL func_02025234(s32 index, s16 value);
+u32 func_02025278(s32 index);
+BOOL func_0202582c(UnkStruct_0211e564_Request *request);
 
 // func_02025ab4.c
 BOOL func_02025d4c(void);
@@ -191,5 +300,16 @@ BOOL func_020267d8(UnkStruct_02026788 *lights);
 BOOL func_020267ec(UnkStruct_02026788 *lights);
 BOOL func_0202692c(UnkStruct_02026788 *lights);
 BOOL func_02026998(UnkStruct_02026788 *lights);
+
+// func_02026a0c.c
+BOOL func_02026a0c(s32 count);
+BOOL func_02026a7c(void);
+BOOL func_02026ab8(void);
+UnkStruct_02026ac8 *func_02026ac8(u32 arg);
+BOOL func_02026b14(UnkStruct_02026ac8 *obj);
+BOOL func_02026b40(UnkStruct_02026ac8 *obj);
+BOOL func_0202771c(UnkStruct_02026ac8 *obj);
+BOOL func_020278ac(UnkStruct_02026ac8 *obj);
+BOOL func_020278d4(UnkStruct_02026ac8 *obj, UnkStruct_020278d4_Desc *desc);
 
 #endif // SCRIPT_H

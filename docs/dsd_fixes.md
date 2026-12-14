@@ -165,6 +165,7 @@ python tools/dsd_fix.py fold-symbol main data_020b8bcc data_020b878c   # +0x440,
 python tools/dsd_fix.py fold-symbol main data_020b8c0c data_020b878c   # +0x480, 10 relocs
 python tools/dsd_fix.py fold-symbol main data_020b8c18 data_020b878c   # decks, +0x48C, 12 relocs
 python tools/dsd_fix.py fold-symbol main data_020b8f0c data_020b878c   # +0x780, 14 relocs
+python tools/dsd_fix.py fold-symbol main data_02121a24 data_02121a1c   # tex, +0x8, 1 reloc
 ```
 
 The four `row +` folds are the same case with an array of rows: `data_020b8888` and
@@ -195,6 +196,25 @@ relocations makes `dsd delink` fail with `No symbol found for relocation from ..
 want ... to:X add:Y`. `fold-symbol` checks that both names are data symbols of the module
 and that the field lies after the struct; `python tools/dsd_fix.py -n fold-symbol ...` shows
 the changes without writing them.
+
+### 7. Long-jump `bl` relocations inside one function (verified)
+
+A Thumb `bl` that the compiler uses as a long jump inside a big function (fix 1) gets a
+`kind:thumb_call` relocation from dsd even when dsd did not split the function. The original
+object then calls a local label where the compiled object has a plain branch, and objdiff
+counts each one as a mismatch (`func_02026b40` stayed at 99.9 % with identical code).
+`merge-function` over the function's own range keeps the symbol as it is and drops those
+internal relocations:
+
+```sh
+python tools/dsd_fix.py merge-function main 0x02026b40 0x0202771c   # 20 relocs dropped
+```
+
+Other functions in main with such relocations (from `relocs.txt`, a call whose target is
+inside the calling function): `func_02002478` (1), `func_02003fc0` (3), `func_0200496c` (3),
+`func_02005318` (3), `func_02006274` (9), `func_0201a428` (2), `func_02022380` (1),
+`func_020614bc` (3), `func_02063714` (18). Apply the same command when one of them is
+decompiled.
 
 ## Build settings that differ from zeldaret/ph
 

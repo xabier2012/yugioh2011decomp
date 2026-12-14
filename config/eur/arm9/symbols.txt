@@ -7535,7 +7535,6 @@ data_0211e564 kind:bss addr:0x0211e564
 data_02121a0c kind:bss addr:0x02121a0c
 _ZZ12GetLightPoolvE4pool kind:bss addr:0x02121a14 local
 data_02121a1c kind:bss addr:0x02121a1c
-data_02121a24 kind:bss addr:0x02121a24
 data_02121a54 kind:bss addr:0x02121a54
 data_02121a5c kind:bss addr:0x02121a5c
 data_02121a8c kind:bss addr:0x02121a8c

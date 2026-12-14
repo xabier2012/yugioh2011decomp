@@ -5,6 +5,7 @@
 
 #include "functions.h"
 #include "script.h"
+#include "variables.h"
 
 typedef BOOL (*UnkFunc_020ab39c)(s32 elapsed, s32 duration, Vec32 *from, Vec32 *to, Vec32 *out);
 
@@ -15,7 +16,6 @@ typedef struct {
 
 extern UnkFunc_020ab39c data_020ab39c[]; // {func_02025780, func_020257dc}
 extern UnkStruct_020b7c8c data_020b7c8c;
-extern const s16 data_0209d568[]; // 4096 {sin, cos} pairs, 1.3.12 fixed point (0x1000 = 1.0)
 
 BOOL func_02024e34(s32 objCount) {
     UnkStruct_0211e564 *state = &data_0211e564;

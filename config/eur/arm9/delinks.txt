@@ -81,3 +81,7 @@ src/main/func_02026720.c:
     .text       start:0x02026720 end:0x02026a0c
     .rodata     start:0x0209d298 end:0x0209d2c8
     .bss        start:0x02121a14 end:0x02121a1c
+
+src/main/func_02026a0c.c:
+    .text       start:0x02026a0c end:0x02028f0c
+    .bss        start:0x02121a1c end:0x02121a54

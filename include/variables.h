@@ -53,6 +53,7 @@ typedef struct {
     /* 0x7AA */ u16 unk_7AA;
 } UnkStruct_020b878c; // at least 0x7AC bytes; more fields follow
 
+extern const s16 data_0209d568[]; // 4096 {sin, cos} pairs, 1.3.12 fixed point (0x1000 = 1.0)
 extern UnkStruct_020b878c data_020b878c;
 
 #endif // VARIABLES_H

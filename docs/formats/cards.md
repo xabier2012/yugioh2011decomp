@@ -13,7 +13,8 @@ a third-party write-up and not yet checked; **open** = unknown.
 | `card_name_<L>.bin`, `card_desc_<L>.bin` | NUL-terminated strings | verified for `s` (Spanish) |
 | `card_indx_r.bin`, `card_name_r.bin`, `card_desc_r.bin` | The same for Japanese with furigana; read instead of `_j` by `Card_GetRubyName` (when the names' language is Japanese) and `Card_GetRubyDesc` (Japanese and bit 14 of the language settings, see "Language suffixes") | verified (code) |
 | `card_intid.bin` | `u16` per cid, indexed by `cid - 0xD48`: bits 0–13 internal id (0: no card with that cid), bits 14 and 15 flags | verified: `Card_GetInternalId`, `Card_GetPropIndex`, `Card_GetInternalIdBit15` and `Card_GetInternalIdBit14` (`src/main/card.c`), and the data (see "Internal ids"). What the flags mean is open |
-| `card_pass.bin` | `u32` passcode per card | community |
+| `card_pass.bin` | `u32` password per internal id; 0 for record 0 and 234 cards (Speed Spells, tokens, the Egyptian Gods) | verified: `Card_FindByPassword` (`src/main/card_info.c`) looks a password up there and skips cids below 0xFA0, the alternate artworks that share their base card's password; the data (Blue-Eyes White Dragon 89631139, Kuriboh 40640057) |
+| `dlg_indx_<L>.bin`, `dlg_text_<L>.bin` | `u32` offset per text, then the NUL-terminated texts; a text ends where the next starts. Texts 500-579 are the names of races (500 + race), attributes (530 + attribute), types (550 + type, see below) and spell/trap icons (570 + icon) | verified: `Text_ReadDialog`, `Card_LoadDialogTexts` and the name getters (`src/main/card_text.c`), and the English texts |
 | `card_sort_<L>.bin` | `u16` per internal id: the card's place in name order | verified: `Card_GetSortIndex` (`src/main/card_info.c`), and the data: in all seven languages it is a permutation of 0-4305 |
 | `card_sort2_<L>.bin` | `u16` per place in name order: the internal id at that place, so the inverse of `card_sort_<L>.bin` | verified: `Card_GetSortedCid`, and the data: `sort2[sort[i]] == i` for every *i* in all seven languages |
 | `card_genre.bin` | 8 bytes per internal id: 64 genre bits (two `u32`, bit *n* of the pair is genre *n*) | verified: `Card_GetGenres` reads `8 * id`, `Card_HasGenre` tests bit *n*; the file has 4306 records. What each genre is, is open |
@@ -26,20 +27,25 @@ a third-party write-up and not yet checked; **open** = unknown.
 
 ## `card_prop.bin` record
 
-Two little-endian `u32` words (community layout; word 1 checked on sample records, and its
-cid field by the code: `CardProp` in `include/card.h`):
+Two little-endian `u32` words (`CardProp` and the enums in `include/card.h`). Verified: the
+getters of `src/main/card_text.c` (`Card_GetAtk`, `Card_GetRace`, ...) read each field with
+these bits, the values fit every record, and the dialog texts give each value its name.
 
 | Word | Bits | Field |
 | --- | --- | --- |
 | 1 | 0–13 | cid |
-| 1 | 14–22 | ATK / 10 |
-| 1 | 23–31 | DEF / 10 |
-| 2 | 0–5 | card type |
-| 2 | 6–8 | attribute |
-| 2 | 9 | monster / spell-trap flag |
+| 1 | 14–22 | ATK / 10; 0x1FF is "?" (`Card_GetAtk` returns 0 for it, `Card_GetShownAtk` 0xFFFF) |
+| 1 | 23–31 | DEF / 10, the same way |
+| 2 | 0 | 1 in every record; open |
+| 2 | 1–5 | type: 0 normal, 1 effect, 2 fusion, 3 fusion effect, 4 ritual, 5 ritual effect, 6 toon, 7 spirit, 8 union, 9 gemini, 10 token, 13 spell, 14 trap, 15 and 16 tuner, 17 synchro, 18 synchro effect, 19 synchro tuner, 20 dark tuner, 21 dark synchro (11 and 12 in no record) |
+| 2 | 6–9 | attribute: 1 LIGHT, 2 DARK, 3 WATER, 4 FIRE, 5 EARTH, 6 WIND, 7 DIVINE, 8 spell, 9 trap |
 | 2 | 10–13 | level |
-| 2 | 14–16 | spell/trap subtype |
-| 2 | 17–21 | race |
+| 2 | 14–16 | spell/trap icon: 0 none, 1 counter, 2 field, 3 equip, 4 continuous, 5 quick-play, 6 ritual |
+| 2 | 17–21 | race: 1 Dragon, 2 Zombie, 3 Fiend, 4 Pyro, 5 Sea Serpent, 6 Rock, 7 Machine, 8 Fish, 9 Dinosaur, 10 Insect, 11 Beast, 12 Beast-Warrior, 13 Plant, 14 Aqua, 15 Warrior, 16 Winged Beast, 17 Fairy, 18 Spellcaster, 19 Thunder, 20 Reptile, 21 Psychic, 22 Divine-Beast, 23 spell, 24 trap |
+| 2 | 22–31 | 0, 2, 3 or 4; open |
+
+The type texts are not in type order: types 15-21 use texts 61-66 (both tuners share
+"/Tuner"), and 11-14 show as "/Effect" (`Card_GetTypeText`).
 
 Yu-Gi-Oh! Legacy of the Duelist (PC) uses the same word 1 but a different word 2, and Tag Force
 uses a 13-bit cid. Do not reuse decoders from those games for word 2.

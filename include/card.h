@@ -3,7 +3,7 @@
 
 // The card database: the card tables of bin2.pac (docs/formats/cards.md) and the texts and
 // pictures that go with them. One original file, split for now into src/main/card_load.c,
-// card_cache.c, card.c and card_info.c (see the first).
+// card_cache.c, card.c, card_info.c and card_text.c (see the first).
 
 #include "types.h"
 
@@ -47,23 +47,173 @@
 #define CID_GENEX_ALLY_REMOTE 0x2165
 #define CID_CYBER_DRAGON_ZWEI 0x21C6
 #define CID_FORGOTTEN_TEMPLE_OF_THE_DEEP 0x21EF
+// Left out of the list of every card (Card_ListPackCards with CARD_PACK_ALL).
+#define CID_SPEED_WORLD_2 0xD48
+#define CID_SPEED_WORLD 0xDAC
+#define CID_BLUE_EYES_WHITE_DRAGON_ART4 0xF09 // alternate artworks (Card_GetBaseCid)
+#define CID_SUMMONED_SKULL_ART3 0xF0A
+#define CID_DARK_MAGICIAN_ART4 0xF0B
+#define CID_RED_EYES_B_DRAGON_ART4 0xF0D
+#define CID_BUSTER_BLADER_ART1 0xF11
+#define CID_OBELISK_THE_TORMENTOR_ART1 0xF12
+#define CID_THE_WINGED_DRAGON_OF_RA_ART1 0xF13
+#define CID_OBELISK_THE_TORMENTOR 0x1386
+#define CID_SLIFER_THE_SKY_DRAGON 0x1387
+#define CID_THE_WINGED_DRAGON_OF_RA 0x1388
+#define CID_SHIBA_WARRIOR_TARO 0x204B
 
-// A record of CARD_Prop.bin (indexed by internal id; record 0 is empty).
+// Card_FindByPassword ignores the cids below this one.
+#define CID_PASSWORD_FIRST 0xFA0
+
+// Internal ids run from 0 to CARD_RECORD_COUNT - 1; gCardCount holds the same number.
+#define CARD_RECORD_COUNT 0x10D2
+
+// A record of CARD_Prop.bin (indexed by internal id; record 0 is empty). The values of type,
+// attribute, race and icon are the ones whose names are in the dialog texts (CARD_DLG_*).
 typedef struct {
     /* 0x0 */ u32 cid : 14;
-    /* 0x0 */ u32 atk : 9; // / 10
-    /* 0x0 */ u32 def : 9; // / 10
-    /* 0x4 */ u32 unk_04;
+    /* 0x0 */ u32 atk : 9; // / 10; CARD_STAT_UNKNOWN: "?"
+    /* 0x0 */ u32 def : 9; // / 10; CARD_STAT_UNKNOWN: "?"
+    /* 0x4 */ u32 unk_04_0 : 1; // 1 in every record
+    /* 0x4 */ u32 type : 5;      // CardType
+    /* 0x4 */ u32 attribute : 4; // CardAttribute
+    /* 0x4 */ u32 level : 4;
+    /* 0x4 */ u32 icon : 3;      // CardIcon: the kind of a spell or trap
+    /* 0x4 */ u32 race : 5;      // CardRace
+    /* 0x4 */ u32 unk_04_22 : 10;
 } CardProp; // size 0x8
 
+#define CARD_STAT_UNKNOWN 0x1FF // the ATK or DEF of a record is "?"
+#define CARD_STAT_UNKNOWN_SHOWN 0xFFFF
+
+// CardProp.type (the suffixes after the race in a card's text, "/Effect", ...).
+enum CardType {
+    CARD_TYPE_NORMAL,
+    CARD_TYPE_EFFECT,
+    CARD_TYPE_FUSION,
+    CARD_TYPE_FUSION_EFFECT,
+    CARD_TYPE_RITUAL,
+    CARD_TYPE_RITUAL_EFFECT,
+    CARD_TYPE_TOON,
+    CARD_TYPE_SPIRIT,
+    CARD_TYPE_UNION,
+    CARD_TYPE_GEMINI,
+    CARD_TYPE_TOKEN,
+    CARD_TYPE_11, // in no record
+    CARD_TYPE_12, // in no record
+    CARD_TYPE_SPELL,
+    CARD_TYPE_TRAP,
+    CARD_TYPE_TUNER,
+    CARD_TYPE_TUNER_EFFECT, // the text of both tuners is "/Tuner"
+    CARD_TYPE_SYNCHRO,
+    CARD_TYPE_SYNCHRO_EFFECT,
+    CARD_TYPE_SYNCHRO_TUNER,
+    CARD_TYPE_DARK_TUNER,
+    CARD_TYPE_DARK_SYNCHRO,
+};
+
+// CardProp.attribute.
+enum CardAttribute {
+    CARD_ATTRIBUTE_NONE,
+    CARD_ATTRIBUTE_LIGHT,
+    CARD_ATTRIBUTE_DARK,
+    CARD_ATTRIBUTE_WATER,
+    CARD_ATTRIBUTE_FIRE,
+    CARD_ATTRIBUTE_EARTH,
+    CARD_ATTRIBUTE_WIND,
+    CARD_ATTRIBUTE_DIVINE,
+    CARD_ATTRIBUTE_SPELL,
+    CARD_ATTRIBUTE_TRAP,
+};
+
+// CardProp.race.
+enum CardRace {
+    CARD_RACE_NONE,
+    CARD_RACE_DRAGON,
+    CARD_RACE_ZOMBIE,
+    CARD_RACE_FIEND,
+    CARD_RACE_PYRO,
+    CARD_RACE_SEA_SERPENT,
+    CARD_RACE_ROCK,
+    CARD_RACE_MACHINE,
+    CARD_RACE_FISH,
+    CARD_RACE_DINOSAUR,
+    CARD_RACE_INSECT,
+    CARD_RACE_BEAST,
+    CARD_RACE_BEAST_WARRIOR,
+    CARD_RACE_PLANT,
+    CARD_RACE_AQUA,
+    CARD_RACE_WARRIOR,
+    CARD_RACE_WINGED_BEAST,
+    CARD_RACE_FAIRY,
+    CARD_RACE_SPELLCASTER,
+    CARD_RACE_THUNDER,
+    CARD_RACE_REPTILE,
+    CARD_RACE_PSYCHIC,
+    CARD_RACE_DIVINE_BEAST,
+    CARD_RACE_SPELL,
+    CARD_RACE_TRAP,
+};
+
+// CardProp.icon.
+enum CardIcon {
+    CARD_ICON_NONE, // monsters, and normal spells and traps
+    CARD_ICON_COUNTER,
+    CARD_ICON_FIELD,
+    CARD_ICON_EQUIP,
+    CARD_ICON_CONTINUOUS,
+    CARD_ICON_QUICK_PLAY,
+    CARD_ICON_RITUAL,
+    CARD_ICON_NORMAL, // in no record
+};
+
+// Card_GetFrame (not decompiled) groups the types by frame; Card_ListPackCards uses these.
+#define CARD_FRAME_NORMAL 0
+#define CARD_FRAME_EFFECT 1
+#define CARD_FRAME_RITUAL 2
+#define CARD_FRAME_FUSION 3
+#define CARD_FRAME_SPELL 7
+#define CARD_FRAME_TRAP 8
+#define CARD_FRAME_TOKEN 9
+#define CARD_FRAME_SYNCHRO 10
+
+// Entries CARD_DLG_FIRST to CARD_DLG_FIRST + CARD_DLG_COUNT - 1 of DLG_Indx_#.bin, loaded by
+// Card_LoadDialogTexts: the names of the races, attributes, types and icons, each from its
+// own base (an empty text for the value 0).
+#define CARD_DLG_FIRST 500
+#define CARD_DLG_COUNT 80
+#define CARD_DLG_RACE 0
+#define CARD_DLG_ATTRIBUTE 30
+#define CARD_DLG_TYPE 50
+#define CARD_DLG_ICON 70
+
+// The type texts of the tuners and synchros come after the token's, so their numbers there are
+// not their CardType values.
+#define CARD_TYPE_TEXT_TUNER 11
+#define CARD_TYPE_TEXT_SYNCHRO 12
+#define CARD_TYPE_TEXT_SYNCHRO_EFFECT 13
+#define CARD_TYPE_TEXT_SYNCHRO_TUNER 14
+#define CARD_TYPE_TEXT_DARK_TUNER 15
+#define CARD_TYPE_TEXT_DARK_SYNCHRO 16
+
+// The text functions take a text or the id of one: a value below 0x20000 cannot be an address.
+#define TEXT_IS_ID(text) (((u32)(text) & 0xFFFE0000) == 0)
+#define TEXT_ID_COMPOSED 1 // the text overlay 3 composes from tokens (Text_Get)
+#define TEXT_BUFFER_SIZE 0x200
+
 // A record of CARD_Pack.bin (indexed by internal id): a card can be in two packs, each with its
-// rarity. A card in no pack has pack[0] == 0.
+// rarity. A card in no pack has pack[0] == 0. The packs of slot 1 are numbered
+// CARD_PACK_SLOT1_FIRST to CARD_PACK_SLOT1_LAST; CARD_PACK_ALL stands for every card.
 typedef struct {
     /* 0x0 */ u8 rarity[2];
     /* 0x2 */ u8 unk_2; // 0 in every record
     /* 0x3 */ u8 pack[2];
     /* 0x5 */ u8 unk_5[3]; // 0 in every record
 } CardPack; // size 0x8
+
+#define CARD_PACK_SLOT1_FIRST 32
+#define CARD_PACK_SLOT1_LAST 42
+#define CARD_PACK_ALL 60
 
 // CARD_Link.bin: CARD_LINK_COUNT pairs that tie a card to a target, which is, by range:
 // a name check (sNameChecks, card_info.c), an archetype (Card_IsInArchetype), a group (every
@@ -155,8 +305,11 @@ extern const char data_020ab700[]; // "bin2/CARD_IntID.bin"
 extern const char data_020ab730[]; // "bin2/CARD_Indx_#.bin"
 extern const char data_020ab748[]; // "bin2/CARD_Name_#.bin"
 extern const char data_020ab760[]; // "bin2/CARD_Sort_#.bin"
+extern const char data_020ab6c4[]; // "bin2/DLG_Indx_#.bin"
+extern const char data_020ab6d8[]; // "bin2/DLG_Text_#.bin"
 
-// card_load.c, card_cache.c, card.c and card_info.c; the ones in between do not match yet.
+// card_load.c, card_cache.c, card.c, card_info.c and card_text.c; the ones in between do not
+// match yet.
 void Card_InitFiles(CardFiles *files);
 void Card_SetFiles(CardFiles *files);
 void Card_LoadDialogTexts(void);
@@ -203,6 +356,30 @@ s32 Card_GetRarity(s32 cid);
 u8 Card_GetSlotRarity(s32 cid, s32 slot);
 u8 Card_GetPack(s32 cid);
 u8 Card_GetSlotPack(s32 cid, s32 slot);
+s32 Card_ListPackCards(s32 pack, s32 *cids, s32 max);
+s32 Card_FindByPassword(u32 password);
+char *Text_ReadDialog(s32 id);
+void Text_Copy(char *dest, const char *src);
+void Text_Append(char *dest, const char *src);
+void Text_FormatString(char *dest, const char *format, const char *arg);
+void Text_FormatNumber(char *dest, const char *format, s32 value);
+void Text_StripCodes(char *dest, const char *src);
+const char *Text_Get(s32 id);
+char *Text_GetBuffer(void);
+s32 Text_GetBufferSize(void);
+const char *Card_GetRaceText(s32 race);
+const char *Card_GetTypeText(s32 type);
+const char *Card_GetAttributeText(s32 attribute);
+const char *Card_GetIconText(s32 icon);
+s32 Card_GetRace(s32 cid);
+s32 Card_GetAttribute(s32 cid);
+s32 Card_GetLevel(s32 cid);
+s32 Card_GetIcon(s32 cid);
+s32 Card_GetType(s32 cid);
+s32 Card_GetAtk(s32 cid);
+s32 Card_GetDef(s32 cid);
+s32 Card_GetShownAtk(s32 cid);
+s32 Card_GetShownDef(s32 cid);
 
 // Further down the card file, not decompiled yet.
 BOOL Card_TestFlag(s32 cid, s32 bit);

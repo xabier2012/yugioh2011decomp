@@ -105,5 +105,9 @@ src/main/card.c:
 
 src/main/card_info.c:
     complete
-    .text       start:0x0202a084 end:0x0202a608
+    .text       start:0x0202a084 end:0x0202a7c4
     .rodata     start:0x0209d318 end:0x0209d34c
+
+src/main/card_text.c:
+    complete
+    .text       start:0x0202a7f4 end:0x0202ac90

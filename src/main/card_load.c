@@ -1,19 +1,17 @@
-// The card database (include/card.h), part 1 of 4: takes over the block of loaded files, and
+// The card database (include/card.h), part 1 of 5: takes over the block of loaded files, and
 // loads and frees the card tables of bin2.pac and the texts that go with them.
-// The original file starts at 0x02029744 and goes on past 0x0202a608. It is split because
+// The original file starts at 0x02029744 and goes on past 0x0202ac90. It is split because
 // some functions do not match yet: CardCache_FindNode and CardCache_Get (CardCache_ReadRecord,
 // between them, matches but inlines Card_GetPropIndex, defined further down, so it stays out
-// too), and the four text getters Card_GetName, Card_GetRubyName, Card_GetDesc and
-// Card_GetRubyDesc (0x02029ec4-0x0202a084). The rest is in card_cache.c, card.c and
-// card_info.c.
+// too), the four text getters Card_GetName, Card_GetRubyName, Card_GetDesc and
+// Card_GetRubyDesc (0x02029ec4-0x0202a084), and the dialog text reader at 0x0202a7c4. The rest
+// is in card_cache.c, card.c, card_info.c and card_text.c.
 #pragma thumb on
 
 #include "card.h"
 #include "functions.h"
 #include "mi.h"
 
-extern const char data_020ab6c4[]; // "bin2/DLG_Indx_#.bin"
-extern const char data_020ab6d8[]; // "bin2/DLG_Text_#.bin"
 extern const char data_020ab6ec[]; // "bin2/CARD_Prop.bin"
 extern const char data_020ab714[]; // "card/CARD_5bg24x32_idx.bin"
 
@@ -27,15 +25,17 @@ void Card_SetFiles(CardFiles *files) {
     sCardDb.files = files;
 }
 
-// Loads entries 500-579 of the dialog index and their texts.
+// Loads entries 500-579 of the dialog index and the texts of the first 79 (the last entry only
+// says where the one before ends).
 void Card_LoadDialogTexts(void) {
     s32 start;
     s32 size;
 
-    sCardDb.files->dlgIndex = Heap_Alloc(80 * sizeof(u32), 4, 0);
-    File_ReadPart(data_020ab6c4, sCardDb.files->dlgIndex, 500 * sizeof(u32), 80 * sizeof(u32));
+    sCardDb.files->dlgIndex = Heap_Alloc(CARD_DLG_COUNT * sizeof(u32), 4, 0);
+    File_ReadPart(data_020ab6c4, sCardDb.files->dlgIndex, CARD_DLG_FIRST * sizeof(u32),
+                  CARD_DLG_COUNT * sizeof(u32));
     start = sCardDb.files->dlgIndex[0];
-    size = sCardDb.files->dlgIndex[79] - start;
+    size = sCardDb.files->dlgIndex[CARD_DLG_COUNT - 1] - start;
     sCardDb.files->dlgText = Heap_Alloc(size, 4, 0);
     File_ReadPart(data_020ab6d8, sCardDb.files->dlgText, start, size);
 }

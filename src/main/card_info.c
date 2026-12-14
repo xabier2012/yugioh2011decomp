@@ -1,7 +1,7 @@
-// The card database (include/card.h), part 4 of 4: a card's record, its place in name order,
-// its genres, the cards linked to it (CARD_Link.bin), whose name it counts as, and the packs it
-// comes in (CARD_Pack.bin). See card_load.c for why the file is split; the original file goes
-// on after 0x0202a608.
+// The card database (include/card.h), part 4 of 5: a card's record, its place in name order,
+// its genres, the cards linked to it (CARD_Link.bin), whose name it counts as, the packs it
+// comes in and the cards of a pack (CARD_Pack.bin), and the card with a password
+// (CARD_Pass.bin). See card_load.c for why the file is split; part 5 is card_text.c.
 #pragma thumb on
 
 #include "card.h"
@@ -12,6 +12,7 @@ extern const char data_020ab7d8[]; // "bin2/CARD_Sort2_#.bin"
 extern const char data_020ab7f0[]; // "bin2/CARD_Genre.bin"
 extern const char data_020ab804[]; // "bin2/CARD_Link.bin"
 extern const char data_020ab818[]; // "bin2/CARD_Pack.bin"
+extern const char data_020ab82c[]; // "bin2/CARD_Pass.bin"
 
 // The alternate artworks and the names that count as others (0x02022e14-0x02023xxx, not
 // decompiled). An artwork is a cid of its own, 0xED8-0xF13 and two more, standing for a base
@@ -30,6 +31,10 @@ typedef struct {
 } UnkStruct_ov003_0229c33c; // size 0x8
 
 extern UnkStruct_ov003_0229c33c data_ov003_0229c33c[];
+
+// The frame (CARD_FRAME_*) and token test of a card (0x02022d70, 0x020230ac; not decompiled).
+s32 Card_GetFrame(s32 cid);
+BOOL Card_IsToken(s32 cid);
 
 // Card_GetPropIndex (card.c). The original file defines it before these functions, which inline
 // it; this part cannot see that definition, so it carries a copy until the parts are joined.
@@ -354,4 +359,85 @@ u8 Card_GetSlotPack(s32 cid, s32 slot) {
         pack = &packs[id];
     }
     return pack->pack[slot];
+}
+
+// Lists in `cids` the cards of a pack (CARD_Pack.bin), followed by a 0 if there is room; the
+// packs of slot 1 are looked up in slot 1. CARD_PACK_ALL lists every card that is in a pack,
+// apart from tokens, some frames and a few cards. Returns how many, or -1 when they do not fit.
+s32 Card_ListPackCards(s32 pack, s32 *cids, s32 max) {
+    s32 id;
+    s32 slot;
+    s32 count;
+    s32 cid;
+
+    slot = 0;
+    if (pack >= CARD_PACK_SLOT1_FIRST && pack <= CARD_PACK_SLOT1_LAST) {
+        slot = 1;
+    }
+    id = 1;
+    count = 0;
+    if (max == 0) {
+        return -1;
+    }
+    for (; id < CARD_RECORD_COUNT; id++) {
+        cid = Card_GetCid(id);
+        if (pack == CARD_PACK_ALL) {
+            switch (Card_GetFrame(cid)) {
+            case CARD_FRAME_NORMAL:
+            case CARD_FRAME_EFFECT:
+            case CARD_FRAME_RITUAL:
+            case CARD_FRAME_FUSION:
+            case CARD_FRAME_SPELL:
+            case CARD_FRAME_TRAP:
+            case CARD_FRAME_SYNCHRO:
+                if (!Card_IsToken(cid) && cid != CID_OBELISK_THE_TORMENTOR
+                    && cid != CID_SLIFER_THE_SKY_DRAGON && cid != CID_THE_WINGED_DRAGON_OF_RA
+                    && cid != CID_SPEED_WORLD_2 && cid != CID_SPEED_WORLD
+                    && cid != CID_BLUE_EYES_WHITE_DRAGON_ART4 && cid != CID_SUMMONED_SKULL_ART3
+                    && cid != CID_DARK_MAGICIAN_ART4 && cid != CID_RED_EYES_B_DRAGON_ART4
+                    && cid != CID_BUSTER_BLADER_ART1 && cid != CID_OBELISK_THE_TORMENTOR_ART1
+                    && cid != CID_THE_WINGED_DRAGON_OF_RA_ART1 && cid != CID_SHIBA_WARRIOR_TARO
+                    && Card_GetPack(cid) != 0) {
+                    if (count >= max) {
+                        return -1;
+                    }
+                    cids[count++] = cid;
+                }
+                break;
+            }
+        } else if (pack == Card_GetSlotPack(cid, slot)) {
+            if (count >= max) {
+                return -1;
+            }
+            cids[count++] = cid;
+        }
+    }
+    if (count < max) {
+        cids[count] = 0;
+    }
+    return count;
+}
+
+// The cid of the card with a password (CARD_Pass.bin), or -1.
+s32 Card_FindByPassword(u32 password) {
+    s32 found = -1;
+    s32 id;
+    u32 *passwords;
+    s32 cardCount;
+
+    if (password == 0) {
+        return found;
+    }
+    passwords = File_Load(data_020ab82c, 4, 0);
+    cardCount = gCardCount;
+    for (id = 1; id < cardCount; id++) {
+        if (password == passwords[id] && Card_GetCid(id) >= CID_PASSWORD_FIRST) {
+            found = Card_GetCid(id);
+            break;
+        }
+    }
+    if (passwords != NULL) {
+        Heap_Free(passwords);
+    }
+    return found;
 }

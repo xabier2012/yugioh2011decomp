@@ -10,11 +10,11 @@
 #include "types.h"
 
 // Game code
-void *func_02016468(s32 size, s32 align, s32 arg2);
-void func_020164dc(void *ptr);
-void *func_020168e8(const char *path, s32 arg1, s32 arg2);
-void func_02016aa8(void *ptr);
-s32 func_02016c98(const char *str, const char *sub);
+void *Heap_Alloc(s32 size, s32 align, s32 arg2);
+void Heap_Free(void *ptr);
+void *File_Load(const char *path, s32 arg1, s32 arg2);
+void File_Free(void *ptr);
+s32 Str_Find(const char *str, const char *sub);
 void func_020189b8(s32 arg0, s32 arg1, s32 arg2);
 s32 func_0201a428(s32 arg0);
 BOOL func_0201b36c(s32 flag);

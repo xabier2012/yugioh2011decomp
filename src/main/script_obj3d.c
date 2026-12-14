@@ -1,8 +1,8 @@
-// 3D objects of the scripts (script object type 3, see func_02024778.c): a pool of
-// UnkStruct_02026ac8, each a polygon list or a model, run by its own commands and drawn by the
+// 3D objects of the scripts (SCRIPT_OBJECT_OBJ3D, see script.c): a pool of
+// ScriptObj3d, each a polygon list or a model, run by its own commands and drawn by the
 // 3D engine.
-// The whole original file, 0x02026a0c-0x02028f0c. This unit is not `complete`: func_02026a0c,
-// func_02027a6c and func_02028ebc do not match yet (notas: intentos.md). The pool is a static
+// The whole original file, 0x02026a0c-0x02028f0c. This unit is not `complete`: ScriptObj3d_InitPool,
+// ScriptObj3d_DrawPolygon and ScriptObj3d_SetPolygonIdRanges do not match yet. The pool is a static
 // local used from the start to the end of the file, so the file cannot be split into complete
 // units around them, as the cameras are.
 #pragma thumb on
@@ -15,9 +15,9 @@
 typedef struct {
     /* 0x0 */ s16 start;
     /* 0x2 */ s16 count;
-} UnkStruct_02121a1c_Range;
+} PolygonIdRange;
 
-// The texture of the models, set by command 0x65 from a polygon description.
+// The texture of the models, set by SCRIPT_OBJ3D_CMD_SET_TEXTURE_DESC from a polygon description.
 typedef struct {
     /* 0x00 */ u8 format;
     /* 0x01 */ u8 unk_01[3];
@@ -25,21 +25,21 @@ typedef struct {
     /* 0x06 */ s16 height;
     /* 0x08 */ u8 unk_08[0x14];
     /* 0x1C */ BOOL color0Opaque;
-} UnkStruct_02121a1c_Tex; // size 0x20
+} ScriptModelTexture; // size 0x20
 
 typedef struct {
-    /* 0x00 */ UnkStruct_02026ac8 *objs;
+    /* 0x00 */ ScriptObj3d *objs;
     /* 0x04 */ s32 count;
-    /* 0x08 */ UnkStruct_02121a1c_Tex tex;
-    /* 0x28 */ UnkStruct_02121a1c_Range polygonIds[3]; // consecutive ranges of polygon ids
-    /* 0x34 */ s16 nextPolygonId;                      // in range 1, see func_02027a6c
-} UnkStruct_02121a1c; // size 0x38
+    /* 0x08 */ ScriptModelTexture tex;
+    /* 0x28 */ PolygonIdRange polygonIds[3]; // consecutive ranges of polygon ids
+    /* 0x34 */ s16 nextPolygonId;                      // in range 1, see ScriptObj3d_DrawPolygon
+} ScriptObj3dPool; // size 0x38
 
 typedef struct {
     /* 0x0 */ s32 by;
     /* 0x4 */ void *key;
     /* 0x8 */ s32 what;
-} UnkStruct_020259b4;
+} ScriptLoadCancel;
 
 typedef struct {
     /* 0x00 */ s32 m[3][3];
@@ -85,39 +85,39 @@ void *func_01ffb418(void *arg0);
 void *func_01ffb454(void *arg0);
 void *func_01ffb490(void *arg0);
 void *func_01ffb4c8(void *arg0);
-void func_01ffb764(UnkStruct_02026ac8_Model *model, s32 arg1, u32 arg2, UnkStruct_02121a1c_Tex *tex);
-void func_01ffb7e8(UnkStruct_02026ac8_Model *model, s32 arg1, u32 arg2, u32 arg3);
-void func_01ffb9b0(UnkStruct_02026ac8_Model *model, s32 arg1, u32 arg2);
-void func_01ffb9f4(UnkStruct_02026ac8_Model *model, s32 arg1, u32 arg2, u32 arg3);
-void func_01ffbb9c(UnkStruct_02026ac8_Model *model, s32 arg1, s32 frame);
-void func_01ffbcc4(UnkStruct_02026ac8_Model *model);
-void func_01ffbdcc(UnkStruct_02026ac8_Model *model, s32 arg1, s32 arg2);
-void func_01ffbe14(UnkStruct_02026ac8_Model *model, s32 arg1, s32 arg2);
-void func_01ffbe5c(UnkStruct_02026ac8_Model *model, s32 arg1, s32 arg2);
-void func_01ffbea4(UnkStruct_02026ac8_Model *model, s32 arg1, s32 arg2);
-void func_01ffbeec(UnkStruct_02026ac8_Model *model, s32 arg1, s32 arg2);
-void func_01ffbf70(UnkStruct_02026ac8_Model *model, s32 arg1, u32 arg2);
-UnkStruct_02026ac8_Model *func_01ffeab0(void *mdl);
-UnkStruct_02026ac8_Model *func_01ffeaf4(void *mdl, void **texPtn, s32 arg2);
-UnkStruct_02026ac8_Model *func_01ffeb70(void *mdl, UnkStruct_02026ac8_Model *other);
-UnkStruct_02026ac8_Model *func_01ffebf8(void *mdl, UnkStruct_02026ac8_Model *other, void **texPtn,
+void func_01ffb764(Model *model, s32 arg1, u32 arg2, ScriptModelTexture *tex);
+void func_01ffb7e8(Model *model, s32 arg1, u32 arg2, u32 arg3);
+void func_01ffb9b0(Model *model, s32 arg1, u32 arg2);
+void func_01ffb9f4(Model *model, s32 arg1, u32 arg2, u32 arg3);
+void func_01ffbb9c(Model *model, s32 arg1, s32 frame);
+void func_01ffbcc4(Model *model);
+void func_01ffbdcc(Model *model, s32 arg1, s32 arg2);
+void func_01ffbe14(Model *model, s32 arg1, s32 arg2);
+void func_01ffbe5c(Model *model, s32 arg1, s32 arg2);
+void func_01ffbea4(Model *model, s32 arg1, s32 arg2);
+void func_01ffbeec(Model *model, s32 arg1, s32 arg2);
+void func_01ffbf70(Model *model, s32 arg1, u32 arg2);
+Model *func_01ffeab0(void *mdl);
+Model *func_01ffeaf4(void *mdl, void **texPtn, s32 arg2);
+Model *func_01ffeb70(void *mdl, Model *other);
+Model *func_01ffebf8(void *mdl, Model *other, void **texPtn,
                                         s32 arg3);
-void func_01ffec34(UnkStruct_02026ac8_Model *model);
-void func_01ffecc4(UnkStruct_02026ac8_Model *model, s32 arg1, s32 frame, s32 arg3);
-void func_01ffed94(UnkStruct_02026ac8_Model *model, s32 arg1, s32 frame, s32 arg3);
-void func_01ffeee8(UnkStruct_02026ac8_Model *model, s32 arg1, s32 frame, s32 arg3);
-void func_01fff0c0(UnkStruct_02026ac8_Model *model, s32 arg1, s32 frame, s32 arg3);
-void func_01fff26c(UnkStruct_02026ac8_Model *model, s32 arg1, s32 frame, s32 arg3);
+void func_01ffec34(Model *model);
+void func_01ffecc4(Model *model, s32 arg1, s32 frame, s32 arg3);
+void func_01ffed94(Model *model, s32 arg1, s32 frame, s32 arg3);
+void func_01ffeee8(Model *model, s32 arg1, s32 frame, s32 arg3);
+void func_01fff0c0(Model *model, s32 arg1, s32 frame, s32 arg3);
+void func_01fff26c(Model *model, s32 arg1, s32 frame, s32 arg3);
 s32 func_01fff42c(void);
 void func_01fff454(s32 *mode, u16 *color);
 void func_01fff48c(s32 *mode, u16 *color);
 void func_01fff4c4(s32 *mode, u16 *color);
 void func_01fff4fc(s32 *mode, u16 *color);
-void func_02016450(s32 heap);
-s32 func_0201645c(void);
+void Heap_SetCurrent(s32 heap);
+s32 Heap_GetCurrent(void);
 BOOL func_0201757c(void);
-BOOL func_020259b4(UnkStruct_020259b4 *cancel);
-void func_02025dbc(Mtx43 *dest);
+BOOL ScriptLoad_Cancel(ScriptLoadCancel *cancel);
+void ScriptState_GetCameraRotation(Mtx43 *dest);
 void func_0203c558(Mtx33 *mtx, s16 sin, s16 cos);
 void func_0203c574(Mtx33 *mtx, s16 sin, s16 cos);
 void func_0203c590(Mtx33 *mtx, s16 sin, s16 cos);
@@ -128,83 +128,83 @@ void func_02082a58(Mtx43 *mtx);
 void func_02082a6c(Mtx33 *mtx);
 void func_0208c988(void *heap, void *ptr);
 s32 func_0208cbbc(const char *a, const char *b); // strcmp-like
-BOOL func_02027a24(UnkStruct_02026ac8 *obj);
-void func_02027a6c(UnkStruct_02026ac8 *obj);
-void func_02027fa8(s32 format, s32 texGen, s32 sizeS, s32 sizeT, s32 repeat, s32 flip, s32 color0,
+BOOL ScriptObj3d_StopPolygon(ScriptObj3d *obj);
+void ScriptObj3d_DrawPolygon(ScriptObj3d *obj);
+void ScriptObj3d_SetTexImageParam(s32 format, s32 texGen, s32 sizeS, s32 sizeT, s32 repeat, s32 flip, s32 color0,
                    u32 addr);
-void func_02027fe4(s16 x, s16 y, s16 z);
-BOOL func_02028000(UnkStruct_02026ac8 *obj);
-BOOL func_0202808c(UnkStruct_02026ac8 *obj);
-void func_02028118(UnkStruct_02026ac8 *obj);
-void func_0202812c(UnkStruct_02026ac8 *obj);
-BOOL func_02028150(const char *name);
-BOOL func_0202817c(UnkStruct_02026ac8 *obj, UnkStruct_0202817c_Desc *desc, s32 sharedIndex, s32 arg3);
-BOOL func_02028708(UnkStruct_02026ac8 *obj);
-BOOL func_02028798(UnkStruct_02026ac8 *obj);
-BOOL func_02028a70(UnkStruct_02026ac8 *obj, u32 mode, u32 arg2, s32 frame);
-BOOL func_02028b94(UnkStruct_02026ac8 *obj, s32 index, s32 flags, UnkStruct_0202817c_Desc *desc);
-BOOL func_02028d24(UnkStruct_02026ac8 *obj, s32 index, s32 flags);
-BOOL func_02028dc4(UnkStruct_02026ac8 *obj, s32 light, BOOL on);
-BOOL func_02028e34(UnkStruct_02026ac8 *obj, s32 bit, BOOL on);
-BOOL func_02028e78(UnkStruct_02026ac8 *obj, s32 bit, BOOL on);
-BOOL func_02028ebc(s32 *counts);
+void ScriptObj3d_SetVertex(s16 x, s16 y, s16 z);
+BOOL ScriptObj3d_LoadTexture(ScriptObj3d *obj);
+BOOL ScriptObj3d_LoadNamedTexture(ScriptObj3d *obj);
+void ScriptObj3d_OnTextureLoaded(ScriptObj3d *obj);
+void ScriptObj3d_OnNamedTextureLoaded(ScriptObj3d *obj);
+BOOL ScriptObj3d_IsCursorEffect(const char *name);
+BOOL ScriptObj3d_SetModel(ScriptObj3d *obj, ScriptModelDesc *desc, s32 sharedIndex, s32 arg3);
+BOOL ScriptObj3d_FreeModel(ScriptObj3d *obj);
+BOOL ScriptObj3d_UpdateModel(ScriptObj3d *obj);
+BOOL ScriptObj3d_SetAnimFrame(ScriptObj3d *obj, u32 mode, u32 arg2, s32 frame);
+BOOL ScriptObj3d_LoadAnims(ScriptObj3d *obj, s32 index, s32 flags, ScriptModelDesc *desc);
+BOOL ScriptObj3d_FreeAnims(ScriptObj3d *obj, s32 index, s32 flags);
+BOOL ScriptObj3d_SetLight(ScriptObj3d *obj, s32 light, BOOL on);
+BOOL func_02028e34(ScriptObj3d *obj, s32 bit, BOOL on);
+BOOL func_02028e78(ScriptObj3d *obj, s32 bit, BOOL on);
+BOOL ScriptObj3d_SetPolygonIdRanges(s32 *counts);
 
 // The pool: a static local reached through an inline getter, as for the cameras
-// (func_02025dd4.c).
-static inline UnkStruct_02121a1c *GetObj3dPool(void) {
-    static UnkStruct_02121a1c pool;
+// (script_camera_pool.c).
+static inline ScriptObj3dPool *GetObj3dPool(void) {
+    static ScriptObj3dPool pool;
 
     return &pool;
 }
 
 // Allocates `count` 3D objects. All 64 polygon ids go to range 0.
-BOOL func_02026a0c(s32 count) {
-    UnkStruct_02121a1c *pool = GetObj3dPool();
+BOOL ScriptObj3d_InitPool(s32 count) {
+    ScriptObj3dPool *pool = GetObj3dPool();
     s32 counts[3] = {0x40, 0, 0};
-    UnkStruct_02121a1c_Tex *tex = &GetObj3dPool()->tex;
+    ScriptModelTexture *tex = &GetObj3dPool()->tex;
 
-    func_020894c8(0, pool, sizeof(UnkStruct_02121a1c));
+    func_020894c8(0, pool, sizeof(ScriptObj3dPool));
     GetObj3dPool()->count = count;
     if (GetObj3dPool()->objs == NULL) {
-        u32 size = count * sizeof(UnkStruct_02026ac8);
+        u32 size = count * sizeof(ScriptObj3d);
 
-        pool->objs = func_02016468(size, 4, 5);
+        pool->objs = Heap_Alloc(size, 4, 5);
         func_020894c8(0, pool->objs, size);
     }
     tex->format = 5;
     tex->width = 0x80;
     tex->height = 0x80;
     tex->color0Opaque = FALSE;
-    func_02028ebc(counts);
+    ScriptObj3d_SetPolygonIdRanges(counts);
     return TRUE;
 }
 
-BOOL func_02026a7c(void) {
-    UnkStruct_02121a1c *pool = GetObj3dPool();
+BOOL ScriptObj3d_FreePool(void) {
+    ScriptObj3dPool *pool = GetObj3dPool();
     s32 i;
 
     for (i = 0; i < pool->count; i++) {
         if (pool->objs[i].base.pc != NULL) {
-            func_02026b14(&pool->objs[i]);
+            ScriptObj3d_Delete(&pool->objs[i]);
         }
     }
     if (pool->objs != NULL) {
-        func_020164dc(pool->objs);
+        Heap_Free(pool->objs);
         pool->objs = NULL;
     }
     return TRUE;
 }
 
 // Called once per frame before the objects are drawn.
-BOOL func_02026ab8(void) {
+BOOL ScriptObj3d_BeginDraw(void) {
     GetObj3dPool()->nextPolygonId = 0;
     return TRUE;
 }
 
 // Takes a free 3D object and points it at the commands at `arg`.
-UnkStruct_02026ac8 *func_02026ac8(u32 arg) {
-    UnkStruct_02121a1c *pool = GetObj3dPool();
-    UnkStruct_02026ac8 *obj;
+ScriptObj3d *ScriptObj3d_Create(u32 arg) {
+    ScriptObj3dPool *pool = GetObj3dPool();
+    ScriptObj3d *obj;
     s32 i;
 
     for (i = 0; i < GetObj3dPool()->count; i++) {
@@ -216,50 +216,51 @@ UnkStruct_02026ac8 *func_02026ac8(u32 arg) {
         return NULL;
     }
     obj = &pool->objs[i];
-    func_020894c8(0, obj, sizeof(UnkStruct_02026ac8));
+    func_020894c8(0, obj, sizeof(ScriptObj3d));
     obj->base.pc = (u32 *)arg;
     return obj;
 }
 
-BOOL func_02026b14(UnkStruct_02026ac8 *obj) {
+BOOL ScriptObj3d_Delete(ScriptObj3d *obj) {
     if (obj->base.pc == NULL) {
         return FALSE;
     }
     if (obj->isPolygon) {
-        func_02027a24(obj);
+        ScriptObj3d_StopPolygon(obj);
     } else {
-        func_02028708(obj);
+        ScriptObj3d_FreeModel(obj);
     }
     obj->base.pc = NULL;
     return TRUE;
 }
 
-// Command operands (see func_020253c4): most have their kind in bits 16-23 of the command word;
+// Command operands (see ScriptObject_GetOperand): most have their kind in bits 16-23 of the command word;
 // the commands with two operands have one kind in bits 20-23 and the other in bits 16-19.
-#define ARG(obj, value) func_020253c4(&(obj)->base, ((obj)->base.pc[0] >> 16) & 0xFF, (value))
-#define ARG_HI(obj, value) func_020253c4(&(obj)->base, ((obj)->base.pc[0] >> 20) & 0xF, (value))
-#define ARG_LO(obj, value) func_020253c4(&(obj)->base, ((obj)->base.pc[0] >> 16) & 0xF, (value))
+#define ARG(obj, value) ScriptObject_GetOperand(&(obj)->base, ((obj)->base.pc[0] >> 16) & 0xFF, (value))
+#define ARG_HI(obj, value) ScriptObject_GetOperand(&(obj)->base, ((obj)->base.pc[0] >> 20) & 0xF, (value))
+#define ARG_LO(obj, value) ScriptObject_GetOperand(&(obj)->base, ((obj)->base.pc[0] >> 16) & 0xF, (value))
 
-// Runs the object's commands for this frame: the common ones (func_02024f30) and 0x40-0x76.
-BOOL func_02026b40(UnkStruct_02026ac8 *obj) {
-    UnkStruct_02121a1c *pool = GetObj3dPool();
+// Runs the object's commands for this frame: the common ones (ScriptObject_Run) and
+// SCRIPT_OBJ3D_CMD_* (the commands still written as numbers set state that is not understood yet).
+BOOL ScriptObj3d_Run(ScriptObj3d *obj) {
+    ScriptObj3dPool *pool = GetObj3dPool();
     BOOL yield = FALSE;
     u32 *start = obj->base.pc;
 
-    while (!yield && !func_02024f30(&obj->base)) {
-        switch (obj->base.pc[0] >> 24) {
-        case 0x40: {
+    while (!yield && !ScriptObject_Run(&obj->base)) {
+        switch (SCRIPT_OPCODE(obj->base.pc[0])) {
+        case SCRIPT_OBJ3D_CMD_SET_POLYGON: {
             s32 index = ARG(obj, obj->base.pc[0] & 0xFFFF);
 
-            func_020278d4(obj, &((UnkStruct_020278d4_Desc *)obj->base.pc[1])[index]);
+            ScriptObj3d_SetPolygon(obj, &((ScriptPolygonDesc *)obj->base.pc[1])[index]);
             obj->base.pc += 2;
             break;
         }
-        case 0x41: {
+        case SCRIPT_OBJ3D_CMD_SET_POLYGON_OFFSET: {
             s32 index = ARG(obj, obj->base.pc[0] & 0xFFFF);
             s32 texOffset = obj->base.pc[2];
             s32 palOffset = obj->base.pc[3];
-            UnkStruct_020278d4_Desc desc = ((UnkStruct_020278d4_Desc *)obj->base.pc[1])[index];
+            ScriptPolygonDesc desc = ((ScriptPolygonDesc *)obj->base.pc[1])[index];
 
             if (texOffset != 0x80000000) {
                 desc.texAddr += texOffset;
@@ -267,18 +268,18 @@ BOOL func_02026b40(UnkStruct_02026ac8 *obj) {
             if (palOffset != 0x80000000) {
                 desc.palAddr += palOffset;
             }
-            func_020278d4(obj, &desc);
+            ScriptObj3d_SetPolygon(obj, &desc);
             obj->base.pc += 4;
             break;
         }
-        case 0x73: {
+        case SCRIPT_OBJ3D_CMD_SET_POLYGON_VARS: {
             s32 index = ARG(obj, obj->base.pc[0] & 0xFFFF);
-            s32 texAddr = func_0202525c(&obj->base, obj->base.pc[2] - 0x20) << 16;
+            s32 texAddr = ScriptObject_GetVar(&obj->base, obj->base.pc[2] - 0x20) << 16;
             s32 palAddr;
 
-            texAddr |= func_0202525c(&obj->base, obj->base.pc[2] - 0x1F);
-            palAddr = func_0202525c(&obj->base, obj->base.pc[3] - 0x20);
-            UnkStruct_020278d4_Desc desc = ((UnkStruct_020278d4_Desc *)obj->base.pc[1])[index];
+            texAddr |= ScriptObject_GetVar(&obj->base, obj->base.pc[2] - 0x1F);
+            palAddr = ScriptObject_GetVar(&obj->base, obj->base.pc[3] - 0x20);
+            ScriptPolygonDesc desc = ((ScriptPolygonDesc *)obj->base.pc[1])[index];
 
             if (texAddr != 0x80000000) {
                 desc.texAddr = texAddr;
@@ -286,47 +287,47 @@ BOOL func_02026b40(UnkStruct_02026ac8 *obj) {
             if (palAddr != 0x80000000) {
                 desc.palAddr = palAddr;
             }
-            func_020278d4(obj, &desc);
+            ScriptObj3d_SetPolygon(obj, &desc);
             obj->base.pc += 4;
             break;
         }
         case 0x74:
             obj->base.pc += 3;
             break;
-        case 0x75:
-            func_02016450(ARG(obj, obj->base.pc[0] & 0xFFFF));
+        case SCRIPT_OBJ3D_CMD_SET_HEAP:
+            Heap_SetCurrent(ARG(obj, obj->base.pc[0] & 0xFFFF));
             obj->base.pc++;
             break;
-        case 0x76:
+        case SCRIPT_OBJ3D_CMD_SET_TEX_FORMAT:
             obj->u.poly.desc.texFormat = obj->base.pc[0];
             obj->base.pc++;
             break;
-        case 0x42: {
+        case SCRIPT_OBJ3D_CMD_SET_MODEL: {
             s32 index = ARG(obj, obj->base.pc[0] & 0xFFFF);
 
-            func_0202817c(obj, &((UnkStruct_0202817c_Desc *)obj->base.pc[1])[index], -1, -1);
+            ScriptObj3d_SetModel(obj, &((ScriptModelDesc *)obj->base.pc[1])[index], -1, -1);
             obj->base.pc += 2;
             break;
         }
-        case 0x43: {
+        case SCRIPT_OBJ3D_CMD_SET_MODEL_SHARED: {
             s32 index = ARG(obj, obj->base.pc[0] & 0xFFFF);
 
-            func_0202817c(obj, &((UnkStruct_0202817c_Desc *)obj->base.pc[1])[index],
+            ScriptObj3d_SetModel(obj, &((ScriptModelDesc *)obj->base.pc[1])[index],
                           (s16)obj->base.pc[2], (s16)(obj->base.pc[2] >> 16));
             obj->base.pc += 3;
             break;
         }
-        case 0x44:
+        case SCRIPT_OBJ3D_CMD_FREE:
             if (obj->isPolygon) {
                 if (obj->texLoading) {
-                    UnkStruct_020259b4 cancel;
+                    ScriptLoadCancel cancel;
 
                     cancel.by = 0;
                     cancel.key = obj;
                     cancel.what = 3;
-                    func_020259b4(&cancel);
+                    ScriptLoad_Cancel(&cancel);
                 }
-                func_02027a24(obj);
+                ScriptObj3d_StopPolygon(obj);
                 obj->base.pc++;
                 break;
             }
@@ -334,14 +335,14 @@ BOOL func_02026b40(UnkStruct_02026ac8 *obj) {
                 yield = TRUE;
                 break;
             }
-            func_02028708(obj);
+            ScriptObj3d_FreeModel(obj);
             obj->base.pc++;
             break;
         case 0x45:
             obj->unk_158_1 = ARG(obj, obj->base.pc[0] & 0xFFFF);
             obj->base.pc++;
             break;
-        case 0x46: {
+        case SCRIPT_OBJ3D_CMD_SET_POS: {
             Vec32 *vec = &obj->pos;
 
             vec->x = (s16)ARG(obj, obj->base.pc[1] & 0xFFFF) << 4;
@@ -351,34 +352,34 @@ BOOL func_02026b40(UnkStruct_02026ac8 *obj) {
             obj->base.pc += 3;
             break;
         }
-        case 0x47:
-            if (func_020254d0(&obj->base, &obj->tracks[0], &obj->pos)) {
+        case SCRIPT_OBJ3D_CMD_MOVE_POS:
+            if (ScriptTrack_RunCommand(&obj->base, &obj->tracks[0], &obj->pos)) {
                 yield = TRUE;
             }
             break;
-        case 0x48:
-            if (func_020254d0(&obj->base, &obj->tracks[1], &obj->rot)) {
+        case SCRIPT_OBJ3D_CMD_MOVE_ROT:
+            if (ScriptTrack_RunCommand(&obj->base, &obj->tracks[1], &obj->rot)) {
                 yield = TRUE;
             }
             break;
-        case 0x49:
-            if (func_020254d0(&obj->base, &obj->tracks[2], &obj->scale)) {
+        case SCRIPT_OBJ3D_CMD_MOVE_SCALE:
+            if (ScriptTrack_RunCommand(&obj->base, &obj->tracks[2], &obj->scale)) {
                 yield = TRUE;
             }
             break;
-        case 0x4A:
-            if (func_020254d0(&obj->base, &obj->tracks[3], &obj->alpha)) {
+        case SCRIPT_OBJ3D_CMD_MOVE_ALPHA:
+            if (ScriptTrack_RunCommand(&obj->base, &obj->tracks[3], &obj->alpha)) {
                 yield = TRUE;
             }
             break;
-        case 0x4B:
+        case SCRIPT_OBJ3D_CMD_SHAKE:
             obj->tracks[4].interp = 1;
-            if (func_020254d0(&obj->base, &obj->tracks[4], &obj->offset)) {
+            if (ScriptTrack_RunCommand(&obj->base, &obj->tracks[4], &obj->offset)) {
                 yield = TRUE;
             }
             break;
-        case 0x4C:
-            if (func_020254d0(&obj->base, &obj->tracks[5], &obj->frame)) {
+        case SCRIPT_OBJ3D_CMD_MOVE_FRAME:
+            if (ScriptTrack_RunCommand(&obj->base, &obj->tracks[5], &obj->frame)) {
                 yield = TRUE;
             }
             break;
@@ -395,7 +396,7 @@ BOOL func_02026b40(UnkStruct_02026ac8 *obj) {
             obj->base.pc += 2;
             break;
         }
-        case 0x4E: {
+        case SCRIPT_OBJ3D_CMD_SET_TEXTURE: {
             BOOL fromVar = FALSE;
 
             switch ((obj->base.pc[0] >> 16) & 0xF) {
@@ -422,27 +423,27 @@ BOOL func_02026b40(UnkStruct_02026ac8 *obj) {
             }
             }
             if (fromVar) {
-                func_0202808c(obj);
+                ScriptObj3d_LoadNamedTexture(obj);
             } else {
-                func_02028000(obj);
+                ScriptObj3d_LoadTexture(obj);
             }
             break;
         }
-        case 0x4F: {
+        case SCRIPT_OBJ3D_CMD_SET_VERTICES: {
             s32 index = ARG(obj, obj->base.pc[0] & 0xFFFF);
 
-            obj->u.poly.desc.vertices = ((UnkStruct_020278d4_Desc *)obj->base.pc[1])[index].vertices;
+            obj->u.poly.desc.vertices = ((ScriptPolygonDesc *)obj->base.pc[1])[index].vertices;
             obj->base.pc += 2;
             break;
         }
-        case 0x50: {
+        case SCRIPT_OBJ3D_CMD_SET_TEX_COORDS: {
             s32 index = ARG(obj, obj->base.pc[0] & 0xFFFF);
 
-            obj->u.poly.desc.texCoords = ((UnkStruct_020278d4_Desc *)obj->base.pc[1])[index].texCoords;
+            obj->u.poly.desc.texCoords = ((ScriptPolygonDesc *)obj->base.pc[1])[index].texCoords;
             obj->base.pc += 2;
             break;
         }
-        case 0x51: {
+        case SCRIPT_OBJ3D_CMD_SET_COLOR: {
             u32 arg = obj->base.pc[1];
             s32 r = ARG(obj, (arg >> 16) & 0xFFFF);
             s32 g = ARG(obj, obj->base.pc[2] & 0xFFFF);
@@ -494,14 +495,14 @@ BOOL func_02026b40(UnkStruct_02026ac8 *obj) {
             obj->unk_156 = obj->base.pc[1];
             obj->base.pc += 2;
             break;
-        case 0x59:
+        case SCRIPT_OBJ3D_CMD_SET_USE_LIGHT_MASK:
             obj->useLightMask = ARG(obj, obj->base.pc[0] & 0xFFFF);
             obj->base.pc++;
             break;
-        case 0x5A: {
+        case SCRIPT_OBJ3D_CMD_SET_LIGHT: {
             s16 light = ARG_HI(obj, obj->base.pc[0] & 0xFFFF);
 
-            func_02028dc4(obj, light, ARG_LO(obj, obj->base.pc[1] & 0xFFFF));
+            ScriptObj3d_SetLight(obj, light, ARG_LO(obj, obj->base.pc[1] & 0xFFFF));
             obj->base.pc += 2;
             break;
         }
@@ -553,29 +554,29 @@ BOOL func_02026b40(UnkStruct_02026ac8 *obj) {
             obj->base.pc += 2;
             break;
         }
-        case 0x62: {
+        case SCRIPT_OBJ3D_CMD_SET_ANIM_FRAME: {
             s32 frame = ARG_LO(obj, obj->base.pc[1] & 0xFFFF);
 
-            func_02028a70(obj, obj->base.pc[0] & 0xFFFF, (obj->base.pc[1] >> 16) & 0xFFFF, frame);
+            ScriptObj3d_SetAnimFrame(obj, obj->base.pc[0] & 0xFFFF, (obj->base.pc[1] >> 16) & 0xFFFF, frame);
             obj->base.pc += 2;
             break;
         }
-        case 0x63: {
+        case SCRIPT_OBJ3D_CMD_LOAD_ANIMS: {
             s32 index = ARG(obj, obj->base.pc[1] & 0xFFFF);
 
-            func_02028b94(obj, (s8)(obj->base.pc[1] >> 24), (u8)(obj->base.pc[1] >> 16),
-                          &((UnkStruct_0202817c_Desc *)obj->base.pc[2])[index]);
+            ScriptObj3d_LoadAnims(obj, (s8)(obj->base.pc[1] >> 24), (u8)(obj->base.pc[1] >> 16),
+                          &((ScriptModelDesc *)obj->base.pc[2])[index]);
             obj->base.pc += 3;
             break;
         }
-        case 0x64:
-            func_02028d24(obj, (s8)(obj->base.pc[0] >> 8), (u8)obj->base.pc[0]);
+        case SCRIPT_OBJ3D_CMD_FREE_ANIMS:
+            ScriptObj3d_FreeAnims(obj, (s8)(obj->base.pc[0] >> 8), (u8)obj->base.pc[0]);
             obj->base.pc++;
             break;
-        case 0x65: {
-            UnkStruct_02121a1c_Tex *tex = &pool->tex;
+        case SCRIPT_OBJ3D_CMD_SET_TEXTURE_DESC: {
+            ScriptModelTexture *tex = &pool->tex;
             s32 index = ARG(obj, obj->base.pc[0] & 0xFFFF);
-            UnkStruct_020278d4_Desc *desc = &((UnkStruct_020278d4_Desc *)obj->base.pc[1])[index];
+            ScriptPolygonDesc *desc = &((ScriptPolygonDesc *)obj->base.pc[1])[index];
 
             if (obj->isPolygon) {
                 obj->u.poly.desc = *desc;
@@ -588,7 +589,7 @@ BOOL func_02026b40(UnkStruct_02026ac8 *obj) {
             obj->base.pc += 2;
             break;
         }
-        case 0x66: {
+        case SCRIPT_OBJ3D_CMD_SET_TEX_ADDR: {
             s32 value = ARG(obj, obj->base.pc[0] & 0xFFFF);
 
             if (obj->isPolygon) {
@@ -599,7 +600,7 @@ BOOL func_02026b40(UnkStruct_02026ac8 *obj) {
             obj->base.pc += 2;
             break;
         }
-        case 0x67: {
+        case SCRIPT_OBJ3D_CMD_SET_PAL_ADDR: {
             s32 value = ARG(obj, obj->base.pc[0] & 0xFFFF);
 
             if (obj->isPolygon) {
@@ -642,23 +643,23 @@ BOOL func_02026b40(UnkStruct_02026ac8 *obj) {
             obj->base.pc += 3;
             break;
         }
-        case 0x6C: {
+        case SCRIPT_OBJ3D_CMD_SET_POLYGON_ID_RANGES: {
             s32 counts[3];
 
             counts[0] = ARG(obj, obj->base.pc[1] & 0xFFFF);
             counts[1] = ARG(obj, (obj->base.pc[1] >> 16) & 0xFFFF);
             counts[2] = ARG(obj, obj->base.pc[2] & 0xFFFF);
-            func_02028ebc(counts);
+            ScriptObj3d_SetPolygonIdRanges(counts);
             obj->base.pc += 3;
             break;
         }
-        case 0x6D:
+        case SCRIPT_OBJ3D_CMD_SET_POLYGON_ID:
             obj->polygonIdMode = ARG(obj, obj->base.pc[1] & 0xFFFF);
             obj->polygonId = ARG(obj, (obj->base.pc[1] >> 16) & 0xFFFF);
             obj->base.pc += 2;
             break;
-        case 0x71:
-            if (func_020278ac(obj)) {
+        case SCRIPT_OBJ3D_CMD_WAIT_LOADED:
+            if (ScriptObj3d_IsLoading(obj)) {
                 yield = TRUE;
                 break;
             }
@@ -675,22 +676,22 @@ BOOL func_02026b40(UnkStruct_02026ac8 *obj) {
     }
     if (obj->active) {
         if (obj->tracks[0].active) {
-            func_02025688(&obj->base, &obj->tracks[0], &obj->pos);
+            ScriptTrack_Update(&obj->base, &obj->tracks[0], &obj->pos);
         }
         if (obj->tracks[1].active) {
-            func_02025688(&obj->base, &obj->tracks[1], &obj->rot);
+            ScriptTrack_Update(&obj->base, &obj->tracks[1], &obj->rot);
         }
         if (obj->tracks[2].active) {
-            func_02025688(&obj->base, &obj->tracks[2], &obj->scale);
+            ScriptTrack_Update(&obj->base, &obj->tracks[2], &obj->scale);
         }
         if (obj->tracks[3].active) {
-            func_02025688(&obj->base, &obj->tracks[3], &obj->alpha);
+            ScriptTrack_Update(&obj->base, &obj->tracks[3], &obj->alpha);
         }
         if (obj->tracks[4].active) {
-            func_02025688(&obj->base, &obj->tracks[4], &obj->offset);
+            ScriptTrack_Update(&obj->base, &obj->tracks[4], &obj->offset);
         }
         if (obj->tracks[5].active) {
-            func_02025688(&obj->base, &obj->tracks[5], &obj->frame);
+            ScriptTrack_Update(&obj->base, &obj->tracks[5], &obj->frame);
         }
     }
     obj->base.idleFrames++;
@@ -699,7 +700,7 @@ BOOL func_02026b40(UnkStruct_02026ac8 *obj) {
 
 // Draws the object. Positions, offsets and scales are kept in 1.27.4 by the commands unless
 // unk_158_4 is set; the 3D engine wants 1.19.12.
-BOOL func_0202771c(UnkStruct_02026ac8 *obj) {
+BOOL ScriptObj3d_Draw(ScriptObj3d *obj) {
     if (obj->active) {
         REG_MTX_MODE = 2;
         if (!obj->unk_158_4) {
@@ -721,19 +722,19 @@ BOOL func_0202771c(UnkStruct_02026ac8 *obj) {
                     s16 other = obj->unk_156;
 
                     if (other < 0) {
-                        if (func_020278ac(obj)) {
+                        if (ScriptObj3d_IsLoading(obj)) {
                             draw = FALSE;
                         }
-                    } else if (func_020278ac(func_02024b48(func_02024b28(), 3, other))) {
+                    } else if (ScriptObj3d_IsLoading(Script_GetObject(Script_GetCurrent(), SCRIPT_OBJECT_OBJ3D, other))) {
                         draw = FALSE;
                     }
                 }
                 if (draw) {
-                    func_02027a6c(obj);
+                    ScriptObj3d_DrawPolygon(obj);
                 }
             }
         } else {
-            func_02028798(obj);
+            ScriptObj3d_UpdateModel(obj);
         }
         if (!obj->unk_158_4) {
             obj->pos.x >>= 4;
@@ -751,7 +752,7 @@ BOOL func_0202771c(UnkStruct_02026ac8 *obj) {
 }
 
 // Whether the object's texture or model is still being loaded.
-BOOL func_020278ac(UnkStruct_02026ac8 *obj) {
+BOOL ScriptObj3d_IsLoading(ScriptObj3d *obj) {
     if (obj->isPolygon) {
         return obj->texLoading;
     }
@@ -762,11 +763,11 @@ BOOL func_020278ac(UnkStruct_02026ac8 *obj) {
 }
 
 // Makes the object a polygon list built from `desc`, and starts loading its texture.
-BOOL func_020278d4(UnkStruct_02026ac8 *obj, UnkStruct_020278d4_Desc *desc) {
-    UnkStruct_02024e34_Obj base = obj->base;
+BOOL ScriptObj3d_SetPolygon(ScriptObj3d *obj, ScriptPolygonDesc *desc) {
+    ScriptObject base = obj->base;
     s32 i;
 
-    func_020894c8(0, obj, sizeof(UnkStruct_02026ac8));
+    func_020894c8(0, obj, sizeof(ScriptObj3d));
     obj->base = base;
     obj->u.poly.desc = *desc;
     obj->pos = desc->pos;
@@ -795,16 +796,16 @@ BOOL func_020278d4(UnkStruct_02026ac8 *obj, UnkStruct_020278d4_Desc *desc) {
     obj->u.poly.ambient = 0;
     obj->u.poly.specular = 0;
     obj->u.poly.emission = 0x7FFF;
-    func_02028000(obj);
+    ScriptObj3d_LoadTexture(obj);
     return TRUE;
 }
 
-BOOL func_02027a24(UnkStruct_02026ac8 *obj) {
+BOOL ScriptObj3d_StopPolygon(ScriptObj3d *obj) {
     s32 i;
 
     for (i = 0; i < 6; i++) {
         if (obj->tracks[i].slot >= 0) {
-            func_02025450(obj->tracks[i].slot);
+            ScriptSlot_Free(obj->tracks[i].slot);
             obj->tracks[i].slot = -1;
             obj->tracks[i].active = FALSE;
         }
@@ -834,8 +835,8 @@ static inline void MtxScale(s32 x, s32 y, s32 z) {
 #define COS(angle) data_0209d568[((angle) >> 4) * 2 + 1]
 
 // Draws a polygon object.
-void func_02027a6c(UnkStruct_02026ac8 *obj) {
-    UnkStruct_020278d4_Desc *desc = &obj->u.poly.desc;
+void ScriptObj3d_DrawPolygon(ScriptObj3d *obj) {
+    ScriptPolygonDesc *desc = &obj->u.poly.desc;
     s32 polygonId = 0;
     Vec16 *vertices = desc->vertices;
     s16 (*texCoords)[2] = desc->texCoords;
@@ -878,7 +879,7 @@ void func_02027a6c(UnkStruct_02026ac8 *obj) {
     if (obj->unk_158_3) {
         Mtx43 camera;
 
-        func_02025dbc(&camera);
+        ScriptState_GetCameraRotation(&camera);
         func_02082a58(&camera);
     }
     diffuse = obj->u.poly.diffuse;
@@ -930,7 +931,7 @@ void func_02027a6c(UnkStruct_02026ac8 *obj) {
     if (desc->texName != NULL && desc->texCoords != NULL) {
         s32 palAddr;
 
-        func_02027fa8(desc->texFormat, 1, desc->texSizeS, desc->texSizeT, 0, 0,
+        ScriptObj3d_SetTexImageParam(desc->texFormat, 1, desc->texSizeS, desc->texSizeT, 0, 0,
                       (desc->texFlags & 1) != 0, desc->texAddr);
         palAddr = desc->palAddr;
         if (palAddr < 0) {
@@ -938,7 +939,7 @@ void func_02027a6c(UnkStruct_02026ac8 *obj) {
         }
         REG_PLTT_BASE = (u32)palAddr >> (4 - (desc->texFormat == 2));
     } else {
-        func_02027fa8(0, 0, 0, 0, 0, 0, 0, 0);
+        ScriptObj3d_SetTexImageParam(0, 0, 0, 0, 0, 0, 0, 0);
     }
     switch (obj->polygonIdMode) {
     case 0:
@@ -973,7 +974,7 @@ void func_02027a6c(UnkStruct_02026ac8 *obj) {
             for (j = 0; j < 3; j++) {
                 Vec16 *v = &vertices[i * 3 + j];
 
-                func_02027fe4(v->x, v->y, v->z);
+                ScriptObj3d_SetVertex(v->x, v->y, v->z);
             }
         }
         break;
@@ -986,7 +987,7 @@ void func_02027a6c(UnkStruct_02026ac8 *obj) {
                     REG_TEXCOORD = ((u16)(((texCoords[k][1] * data_020ab410[desc->texSizeT]) << 8) >> 16) << 16) |
                                    (u16)(((texCoords[k][0] * data_020ab410[desc->texSizeS]) << 8) >> 16);
                 }
-                func_02027fe4(vertices[k].x, vertices[k].y, vertices[k].z);
+                ScriptObj3d_SetVertex(vertices[k].x, vertices[k].y, vertices[k].z);
             }
         }
         break;
@@ -999,13 +1000,13 @@ void func_02027a6c(UnkStruct_02026ac8 *obj) {
 // registers without lr and return with `bx lr` (see docs/toolchain.md).
 #pragma optimize_for_size off
 
-void func_02027fa8(s32 format, s32 texGen, s32 sizeS, s32 sizeT, s32 repeat, s32 flip, s32 color0,
+void ScriptObj3d_SetTexImageParam(s32 format, s32 texGen, s32 sizeS, s32 sizeT, s32 repeat, s32 flip, s32 color0,
                    u32 addr) {
     REG_TEXIMAGE_PARAM = (addr >> 3) | (format << 26) | (texGen << 30) | (sizeS << 20) | (sizeT << 23) |
                          (repeat << 16) | (flip << 18) | (color0 << 29);
 }
 
-void func_02027fe4(s16 x, s16 y, s16 z) {
+void ScriptObj3d_SetVertex(s16 x, s16 y, s16 z) {
     REG_VTX_16 = (u16)x | ((u16)y << 16);
     REG_VTX_16 = (u16)z;
 }
@@ -1014,12 +1015,12 @@ void func_02027fe4(s16 x, s16 y, s16 z) {
 
 // Starts loading the polygon object's texture (desc->texName) to desc->texAddr and its palette
 // to desc->palAddr; an address below 0 or flagged in desc->unk_28 (bit 0: texture, bit 1:
-// palette) is skipped. The object waits in texLoading until func_02028118 runs.
-BOOL func_02028000(UnkStruct_02026ac8 *obj) {
-    UnkStruct_020278d4_Desc *desc = &obj->u.poly.desc;
+// palette) is skipped. The object waits in texLoading until ScriptObj3d_OnTextureLoaded runs.
+BOOL ScriptObj3d_LoadTexture(ScriptObj3d *obj) {
+    ScriptPolygonDesc *desc = &obj->u.poly.desc;
 
     if (desc->texName != NULL) {
-        UnkStruct_0211e564_Request request;
+        ScriptLoadRequest request;
         BOOL skip;
 
         func_020894c8(0, &request, sizeof(request));
@@ -1035,23 +1036,23 @@ BOOL func_02028000(UnkStruct_02026ac8 *obj) {
             skip = FALSE;
         }
         request.unk_28 = skip ? -1 : desc->palAddr;
-        request.callback = (void (*)(void *))func_02028118;
+        request.callback = (void (*)(void *))ScriptObj3d_OnTextureLoaded;
         request.callbackArg = obj;
         if (request.unk_24 >= 0 || request.unk_28 >= 0) {
-            func_0202582c(&request);
+            ScriptLoad_Queue(&request);
             obj->texLoading = TRUE;
         }
     }
     return TRUE;
 }
 
-// The same for a texture name built at run time (script variable 0x40, see command 0x4E): the
-// name is freed when the load ends (func_0202812c).
-BOOL func_0202808c(UnkStruct_02026ac8 *obj) {
-    UnkStruct_020278d4_Desc *desc = &obj->u.poly.desc;
+// The same for a texture name built at run time (script variable 0x40, see SCRIPT_OBJ3D_CMD_SET_TEXTURE): the
+// name is freed when the load ends (ScriptObj3d_OnNamedTextureLoaded).
+BOOL ScriptObj3d_LoadNamedTexture(ScriptObj3d *obj) {
+    ScriptPolygonDesc *desc = &obj->u.poly.desc;
 
     if (desc->texName != NULL) {
-        UnkStruct_0211e564_Request request;
+        ScriptLoadRequest request;
         BOOL skip;
 
         func_020894c8(0, &request, sizeof(request));
@@ -1067,45 +1068,45 @@ BOOL func_0202808c(UnkStruct_02026ac8 *obj) {
             skip = FALSE;
         }
         request.unk_28 = skip ? -1 : desc->palAddr;
-        request.callback = (void (*)(void *))func_0202812c;
+        request.callback = (void (*)(void *))ScriptObj3d_OnNamedTextureLoaded;
         request.callbackArg = obj;
         if (request.unk_24 >= 0 || request.unk_28 >= 0) {
-            func_0202582c(&request);
+            ScriptLoad_Queue(&request);
             obj->texLoading = TRUE;
         }
     }
     return TRUE;
 }
 
-void func_02028118(UnkStruct_02026ac8 *obj) {
+void ScriptObj3d_OnTextureLoaded(ScriptObj3d *obj) {
     obj->texLoading = FALSE;
 }
 
-void func_0202812c(UnkStruct_02026ac8 *obj) {
+void ScriptObj3d_OnNamedTextureLoaded(ScriptObj3d *obj) {
     obj->texLoading = FALSE;
     func_0208c988(&data_0211e550, obj->u.poly.desc.texName);
 }
 
 // Whether `name` is one of the cursor effects.
-BOOL func_02028150(const char *name) {
+BOOL ScriptObj3d_IsCursorEffect(const char *name) {
     BOOL found = FALSE;
 
-    if (func_02016c98(name, data_020ab580) >= 0) {
+    if (Str_Find(name, data_020ab580) >= 0) {
         found = TRUE;
     }
-    if (func_02016c98(name, data_020ab594) >= 0) {
+    if (Str_Find(name, data_020ab594) >= 0) {
         found = TRUE;
     }
     return found;
 }
 
 // Makes the object a model built from `desc`. With sharedIndex >= 0 it uses the model file of
-// that type-3 object; otherwise it loads "<dir><name>.narc.LZ" (from heap 1 for monster models
+// that ScriptObj3d; otherwise it loads "<dir><name>.narc.LZ" (from heap 1 for monster models
 // and some effects). The file is mounted as "ARC:" to read the model and the animations that
 // desc->flags asks for. With arg3 >= 0 the render object is built together with that object's.
-BOOL func_0202817c(UnkStruct_02026ac8 *obj, UnkStruct_0202817c_Desc *desc, s32 sharedIndex, s32 arg3) {
-    UnkStruct_02024e34_Obj base;
-    UnkStruct_02026ac8_ModelRes *res;
+BOOL ScriptObj3d_SetModel(ScriptObj3d *obj, ScriptModelDesc *desc, s32 sharedIndex, s32 arg3) {
+    ScriptObject base;
+    ScriptModelRes *res;
     char path[64];
     u8 arc[0x68];
     void *mdl;
@@ -1122,11 +1123,11 @@ BOOL func_0202817c(UnkStruct_02026ac8 *obj, UnkStruct_0202817c_Desc *desc, s32 s
     s32 heap2;
     BOOL monster;
     BOOL effect;
-    func_0201645c();
+    Heap_GetCurrent();
     base = obj->base;
     unk_144 = obj->unk_144;
     unk_148 = obj->unk_148;
-    func_020894c8(0, obj, sizeof(UnkStruct_02026ac8));
+    func_020894c8(0, obj, sizeof(ScriptObj3d));
     obj->base = base;
     obj->unk_144 = unk_144;
     obj->unk_148 = unk_148;
@@ -1154,13 +1155,13 @@ BOOL func_0202817c(UnkStruct_02026ac8 *obj, UnkStruct_0202817c_Desc *desc, s32 s
     }
     res = &obj->u.model.res;
     if (sharedIndex >= 0) {
-        UnkStruct_02026ac8 *owner = func_02024b48(func_02024b28(), 3, sharedIndex);
+        ScriptObj3d *owner = Script_GetObject(Script_GetCurrent(), SCRIPT_OBJECT_OBJ3D, sharedIndex);
 
         res->modelFile = owner->u.model.res.modelFile;
         res->sharedIndex = sharedIndex;
         res->shared = TRUE;
     } else {
-        monster = func_02016c98(desc->dir, data_020ab5a8) >= 0;
+        monster = Str_Find(desc->dir, data_020ab5a8) >= 0;
         func_020508f0(path, data_020ab5b4, desc->dir, desc->name);
         effect = FALSE;
         for (j1 = 0; j1 < 4; j1++) {
@@ -1169,26 +1170,26 @@ BOOL func_0202817c(UnkStruct_02026ac8 *obj, UnkStruct_0202817c_Desc *desc, s32 s
                 break;
             }
         }
-        effect |= func_02016c98(path, data_020ab5c4) >= 0;
-        effect |= func_02016c98(path, data_020ab5d0) >= 0;
-        effect |= func_02016c98(path, data_020ab5e4) >= 0;
-        effect |= func_02016c98(path, data_020ab5f8) >= 0;
+        effect |= Str_Find(path, data_020ab5c4) >= 0;
+        effect |= Str_Find(path, data_020ab5d0) >= 0;
+        effect |= Str_Find(path, data_020ab5e4) >= 0;
+        effect |= Str_Find(path, data_020ab5f8) >= 0;
         if (func_0208cbbc(path, data_020ab60c) == 0) {
             effect = FALSE;
         }
-        if (func_02016c98(path, data_020ab580) >= 0) {
+        if (Str_Find(path, data_020ab580) >= 0) {
             effect = FALSE;
         }
-        if (func_02016c98(path, data_020ab594) >= 0) {
+        if (Str_Find(path, data_020ab594) >= 0) {
             effect = FALSE;
         }
         if (monster || effect) {
-            func_02016450(1);
+            Heap_SetCurrent(1);
         }
-        heap1 = func_0201645c();
-        switched1 = func_02028150(path);
+        heap1 = Heap_GetCurrent();
+        switched1 = ScriptObj3d_IsCursorEffect(path);
         if (switched1) {
-            func_02016450(0);
+            Heap_SetCurrent(0);
         }
         if (func_01ffa508(path)) {
             stage = FALSE;
@@ -1204,23 +1205,23 @@ BOOL func_0202817c(UnkStruct_02026ac8 *obj, UnkStruct_0202817c_Desc *desc, s32 s
                 res->modelFile = func_01ffa4c0(path);
             }
             res->shared = FALSE;
-            func_02025234(0x1C, 0);
+            ScriptState_SetVar(0x1C, 0);
         } else {
             obj->active = FALSE;
-            func_02025234(0x1C, 1);
+            ScriptState_SetVar(0x1C, 1);
             return FALSE;
         }
         if (switched1) {
-            func_02016450(heap1);
+            Heap_SetCurrent(heap1);
         }
         if (monster || effect) {
-            func_02016450(0);
+            Heap_SetCurrent(0);
         }
     }
-    heap2 = func_0201645c();
-    switched2 = func_02028150(path); // path is not set when the files are shared (as in the ROM)
+    heap2 = Heap_GetCurrent();
+    switched2 = ScriptObj3d_IsCursorEffect(path); // path is not set when the files are shared (as in the ROM)
     if (switched2) {
-        func_02016450(0);
+        Heap_SetCurrent(0);
     }
     if (!func_0207c714(arc, data_020ab628, res->modelFile)) {
         return FALSE;
@@ -1241,7 +1242,7 @@ BOOL func_0202817c(UnkStruct_02026ac8 *obj, UnkStruct_0202817c_Desc *desc, s32 s
         texPtn = func_01ffb164(func_0207c7fc(path));
         res->anims |= 8;
         if (arg3 >= 0) {
-            UnkStruct_02026ac8 *other = func_02024b48(func_02024b28(), 3, arg3);
+            ScriptObj3d *other = Script_GetObject(Script_GetCurrent(), SCRIPT_OBJECT_OBJ3D, arg3);
 
             res->renderObj = func_01ffebf8(mdl, other->u.model.res.renderObj, texPtn, 1);
         } else {
@@ -1250,15 +1251,15 @@ BOOL func_0202817c(UnkStruct_02026ac8 *obj, UnkStruct_0202817c_Desc *desc, s32 s
         res->renderObj->unk_0A0 = func_01ffb490(*texPtn);
         func_01fff0c0(res->renderObj, 0, 0, 1);
         func_01fff0c0(res->renderObj, 1, 0, 1);
-        func_02016450(heap2);
+        Heap_SetCurrent(heap2);
     } else if (arg3 >= 0) {
-        UnkStruct_02026ac8 *other = func_02024b48(func_02024b28(), 3, arg3);
+        ScriptObj3d *other = Script_GetObject(Script_GetCurrent(), SCRIPT_OBJECT_OBJ3D, arg3);
 
         res->renderObj = func_01ffeb70(mdl, other->u.model.res.renderObj);
     } else {
         res->renderObj = func_01ffeab0(mdl);
     }
-    func_020164dc(mdl);
+    Heap_Free(mdl);
     if (desc->flags & 4) {
         func_020508f0(path, data_020ab650, desc->name);
         res->renderObj->unk_080 = func_01ffacdc(func_0207c7fc(path));
@@ -1301,15 +1302,15 @@ BOOL func_0202817c(UnkStruct_02026ac8 *obj, UnkStruct_0202817c_Desc *desc, s32 s
     }
     func_0207c7e0(arc);
     if (switched2) {
-        func_02016450(heap2);
+        Heap_SetCurrent(heap2);
     }
     return TRUE;
 }
 
 // Frees the model object's model, its files (unless they belong to another object) and its
 // tracks.
-BOOL func_02028708(UnkStruct_02026ac8 *obj) {
-    UnkStruct_02026ac8_ModelRes *res = &obj->u.model.res;
+BOOL ScriptObj3d_FreeModel(ScriptObj3d *obj) {
+    ScriptModelRes *res = &obj->u.model.res;
     s32 i;
 
     if (res->renderObj != NULL) {
@@ -1317,18 +1318,18 @@ BOOL func_02028708(UnkStruct_02026ac8 *obj) {
         res->renderObj = NULL;
     }
     if (res->modelFile != NULL && !res->shared) {
-        func_02016aa8(res->modelFile);
+        File_Free(res->modelFile);
         res->modelFile = NULL;
     }
     for (i = 0; i < 2; i++) {
         if (res->texFiles[i] != NULL && !res->shared) {
-            func_02016aa8(res->texFiles[i]);
+            File_Free(res->texFiles[i]);
             res->texFiles[i] = NULL;
         }
     }
     for (i = 0; i < 6; i++) {
         if (obj->tracks[i].slot >= 0) {
-            func_02025450(obj->tracks[i].slot);
+            ScriptSlot_Free(obj->tracks[i].slot);
             obj->tracks[i].slot = -1;
             obj->tracks[i].active = FALSE;
         }
@@ -1337,7 +1338,7 @@ BOOL func_02028708(UnkStruct_02026ac8 *obj) {
     return TRUE;
 }
 
-static inline void Model_SetPos(UnkStruct_02026ac8_Model *model, s32 x, s32 y, s32 z) {
+static inline void Model_SetPos(Model *model, s32 x, s32 y, s32 z) {
     model->pos.x = x;
     model->pos.y = y;
     model->pos.z = z;
@@ -1345,7 +1346,7 @@ static inline void Model_SetPos(UnkStruct_02026ac8_Model *model, s32 x, s32 y, s
 
 // The ROM computes the angles in the order y, z, x, and arguments are evaluated from the last
 // one: so the parameters go x, z, y.
-static inline void Model_SetRot(UnkStruct_02026ac8_Model *model, u16 x, u16 z, u16 y) {
+static inline void Model_SetRot(Model *model, u16 x, u16 z, u16 y) {
     model->rot[0] = x;
     model->rot[1] = y;
     model->rot[2] = z;
@@ -1353,9 +1354,9 @@ static inline void Model_SetRot(UnkStruct_02026ac8_Model *model, u16 x, u16 z, u
 
 // Copies the object's state to its render object: position plus offset, rotation, scale,
 // polygon id, alpha, animation frame and the drawing flags.
-BOOL func_02028798(UnkStruct_02026ac8 *obj) {
-    UnkStruct_02026ac8_ModelRes *res = &obj->u.model.res;
-    UnkStruct_02121a1c *pool = GetObj3dPool();
+BOOL ScriptObj3d_UpdateModel(ScriptObj3d *obj) {
+    ScriptModelRes *res = &obj->u.model.res;
+    ScriptObj3dPool *pool = GetObj3dPool();
     s32 polygonId = 0;
     s32 alpha;
     s32 now;
@@ -1393,10 +1394,10 @@ BOOL func_02028798(UnkStruct_02026ac8 *obj) {
         s16 other = obj->unk_156;
 
         if (other < 0) {
-            if (func_020278ac(obj)) {
+            if (ScriptObj3d_IsLoading(obj)) {
                 alpha = 0;
             }
-        } else if (func_020278ac(func_02024b48(func_02024b28(), 3, other))) {
+        } else if (ScriptObj3d_IsLoading(Script_GetObject(Script_GetCurrent(), SCRIPT_OBJECT_OBJ3D, other))) {
             alpha = 0;
         }
     }
@@ -1406,7 +1407,7 @@ BOOL func_02028798(UnkStruct_02026ac8 *obj) {
     } else {
         res->renderObj->translucent = FALSE;
     }
-    now = func_02025228();
+    now = ScriptState_GetFrame();
     frame = obj->frame.x >> 4;
     if (frame != obj->lastFrame) {
         func_01ffbb9c(res->renderObj, 0, frame);
@@ -1435,9 +1436,9 @@ BOOL func_02028798(UnkStruct_02026ac8 *obj) {
 
 // Sets the frame of every animation the model has (res->anims, one bit per kind). Mode 0
 // sets kinds 6 and 1, modes 1 and 2 set kind 5.
-BOOL func_02028a70(UnkStruct_02026ac8 *obj, u32 mode, u32 arg2, s32 frame) {
-    UnkStruct_02026ac8_ModelRes *res = &obj->u.model.res;
-    UnkStruct_02026ac8_Model *model = res->renderObj;
+BOOL ScriptObj3d_SetAnimFrame(ScriptObj3d *obj, u32 mode, u32 arg2, s32 frame) {
+    ScriptModelRes *res = &obj->u.model.res;
+    Model *model = res->renderObj;
     s32 flag = arg2 & 1;
 
     switch (mode) {
@@ -1488,19 +1489,19 @@ BOOL func_02028a70(UnkStruct_02026ac8 *obj, u32 mode, u32 arg2, s32 frame) {
 // Loads file `index` of the model from "<dir><name>.narc.LZ" (index < 0: the model file) and
 // replaces its model animation (flags bit 0) and texture animation (bit 2) with the ones in
 // it. Flags bit 7 keeps an animation that is already loaded.
-BOOL func_02028b94(UnkStruct_02026ac8 *obj, s32 index, s32 flags, UnkStruct_0202817c_Desc *desc) {
-    UnkStruct_02026ac8_ModelRes *res = &obj->u.model.res;
+BOOL ScriptObj3d_LoadAnims(ScriptObj3d *obj, s32 index, s32 flags, ScriptModelDesc *desc) {
+    ScriptModelRes *res = &obj->u.model.res;
     char path[64];
     u8 arc[0x68];
     void *file;
 
     index = (s8)index; // both the caller and this function narrow it
     if (index >= 0 && res->texFiles[index] != NULL) {
-        func_02016aa8(res->texFiles[index]);
+        File_Free(res->texFiles[index]);
         res->texFiles[index] = NULL;
     }
     if (res->shared) {
-        UnkStruct_02026ac8 *owner = func_02024b48(func_02024b28(), 3, res->sharedIndex);
+        ScriptObj3d *owner = Script_GetObject(Script_GetCurrent(), SCRIPT_OBJECT_OBJ3D, res->sharedIndex);
 
         file = owner->u.model.res.texFiles[index];
         res->texFiles[index] = file;
@@ -1563,14 +1564,14 @@ BOOL func_02028b94(UnkStruct_02026ac8 *obj, s32 index, s32 flags, UnkStruct_0202
 
 // Releases what the model uses from file `index` (index < 0: the model file): with flags bit 0,
 // renderObj->unk_080; with bit 2, renderObj->unk_088. A texture file of its own is freed too.
-BOOL func_02028d24(UnkStruct_02026ac8 *obj, s32 index, s32 flags) {
-    UnkStruct_02026ac8_ModelRes *res = &obj->u.model.res;
+BOOL ScriptObj3d_FreeAnims(ScriptObj3d *obj, s32 index, s32 flags) {
+    ScriptModelRes *res = &obj->u.model.res;
     void *file;
 
     index = (s8)index; // both the caller and this function narrow it
 
     if (res->shared) {
-        UnkStruct_02026ac8 *owner = func_02024b48(func_02024b28(), 3, res->sharedIndex);
+        ScriptObj3d *owner = Script_GetObject(Script_GetCurrent(), SCRIPT_OBJECT_OBJ3D, res->sharedIndex);
 
         file = owner->u.model.res.texFiles[index];
     } else if (index >= 0) {
@@ -1590,14 +1591,14 @@ BOOL func_02028d24(UnkStruct_02026ac8 *obj, s32 index, s32 flags) {
         res->renderObj->unk_088 = NULL;
     }
     if (!res->shared && index >= 0 && res->texFiles[index] != NULL) {
-        func_02016aa8(res->texFiles[index]);
+        File_Free(res->texFiles[index]);
         res->texFiles[index] = NULL;
     }
     return TRUE;
 }
 
 // Turns light `light` (0-3) of the object on or off; light < 0: all of them.
-BOOL func_02028dc4(UnkStruct_02026ac8 *obj, s32 light, BOOL on) {
+BOOL ScriptObj3d_SetLight(ScriptObj3d *obj, s32 light, BOOL on) {
     if (light < 0) {
         obj->lightMask = on ? 0xF : 0;
     } else if (on) {
@@ -1608,7 +1609,7 @@ BOOL func_02028dc4(UnkStruct_02026ac8 *obj, s32 light, BOOL on) {
     return TRUE;
 }
 
-BOOL func_02028e34(UnkStruct_02026ac8 *obj, s32 bit, BOOL on) {
+BOOL func_02028e34(ScriptObj3d *obj, s32 bit, BOOL on) {
     if (bit < 0) {
         u32 all;
 
@@ -1626,7 +1627,7 @@ BOOL func_02028e34(UnkStruct_02026ac8 *obj, s32 bit, BOOL on) {
     return TRUE;
 }
 
-BOOL func_02028e78(UnkStruct_02026ac8 *obj, s32 bit, BOOL on) {
+BOOL func_02028e78(ScriptObj3d *obj, s32 bit, BOOL on) {
     if (bit < 0) {
         u32 all;
 
@@ -1646,8 +1647,8 @@ BOOL func_02028e78(UnkStruct_02026ac8 *obj, s32 bit, BOOL on) {
 
 // Splits the 64 polygon ids into three consecutive ranges of counts[0], counts[1] and
 // counts[2] ids.
-BOOL func_02028ebc(s32 *counts) {
-    UnkStruct_02121a1c *pool = GetObj3dPool();
+BOOL ScriptObj3d_SetPolygonIdRanges(s32 *counts) {
+    ScriptObj3dPool *pool = GetObj3dPool();
     s32 start = 0;
     s32 i;
 

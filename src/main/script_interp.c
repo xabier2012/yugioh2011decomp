@@ -1,5 +1,5 @@
-// Script interpreter. The state (data_0211e564) holds the pool of type-0 script objects (see
-// func_02024778.c), 32 global variables, 256 data slots and the random seed. func_02024f30 runs
+// Script interpreter. The state (sScriptState) holds the pool of base script objects (see
+// script.c), 32 global variables, 256 data slots and the random seed. ScriptObject_Run runs
 // an object's commands; the rest are its helpers: variables, arithmetic, conditions, slots.
 #pragma thumb on
 
@@ -7,22 +7,22 @@
 #include "script.h"
 #include "variables.h"
 
-typedef BOOL (*UnkFunc_020ab39c)(s32 elapsed, s32 duration, Vec32 *from, Vec32 *to, Vec32 *out);
+typedef BOOL (*ScriptInterpFunc)(s32 elapsed, s32 duration, Vec32 *from, Vec32 *to, Vec32 *out);
 
 typedef struct {
     /* 0x00 */ u8 unk_00[0x38];
     /* 0x38 */ u32 unk_38;
 } UnkStruct_020b7c8c;
 
-extern UnkFunc_020ab39c data_020ab39c[]; // {func_02025780, func_020257dc}
+extern ScriptInterpFunc sScriptInterpFuncs[]; // {ScriptTrack_Lerp, ScriptTrack_Shake}
 extern UnkStruct_020b7c8c data_020b7c8c;
 
-BOOL func_02024e34(s32 objCount) {
-    UnkStruct_0211e564 *state = &data_0211e564;
+BOOL ScriptState_Init(s32 objCount) {
+    ScriptState *state = &sScriptState;
     s32 i = 0;
 
-    func_020894c8(0, state, sizeof(UnkStruct_0211e564));
-    data_0211e564.objCount = objCount;
+    func_020894c8(0, state, sizeof(ScriptState));
+    sScriptState.objCount = objCount;
     state->seed = (u16)data_020b7c8c.unk_38;
     for (; i < 0x100; i++) {
         state->slots[i].id = -1;
@@ -30,22 +30,22 @@ BOOL func_02024e34(s32 objCount) {
     return TRUE;
 }
 
-BOOL func_02024e7c(void) {
-    UnkStruct_0211e564 *state = &data_0211e564;
+BOOL ScriptObject_DeleteAll(void) {
+    ScriptState *state = &sScriptState;
     s32 i;
 
     for (i = 0; i < state->objCount; i++) {
-        UnkStruct_02024e34_Obj *obj = &state->objs[i];
+        ScriptObject *obj = &state->objs[i];
 
         if (obj->pc != NULL) {
-            func_02024f1c(obj);
+            ScriptObject_Delete(obj);
         }
     }
     return TRUE;
 }
 
-BOOL func_02024eb0(void) {
-    data_0211e564.frame++;
+BOOL ScriptState_AdvanceFrame(void) {
+    sScriptState.frame++;
     return TRUE;
 }
 
@@ -53,27 +53,27 @@ BOOL func_02024ec0(void) {
     return TRUE;
 }
 
-UnkStruct_02024e34_Obj *func_02024ec4(u32 *pc) {
-    UnkStruct_0211e564 *state = &data_0211e564;
-    UnkStruct_02024e34_Obj *obj;
+ScriptObject *ScriptObject_Create(u32 *pc) {
+    ScriptState *state = &sScriptState;
+    ScriptObject *obj;
     s32 i;
 
-    for (i = 0; i < data_0211e564.objCount; i++) {
+    for (i = 0; i < sScriptState.objCount; i++) {
         if (state->objs[i].pc == NULL) {
             break;
         }
     }
-    if (i >= data_0211e564.objCount) {
+    if (i >= sScriptState.objCount) {
         return NULL;
     }
     obj = &state->objs[i];
-    func_020894c8(0, obj, sizeof(UnkStruct_02024e34_Obj));
+    func_020894c8(0, obj, sizeof(ScriptObject));
     obj->pc = pc;
     obj->idleFrames = 0;
     return obj;
 }
 
-BOOL func_02024f1c(UnkStruct_02024e34_Obj *obj) {
+BOOL ScriptObject_Delete(ScriptObject *obj) {
     if (obj->pc == NULL) {
         return FALSE;
     }
@@ -82,7 +82,7 @@ BOOL func_02024f1c(UnkStruct_02024e34_Obj *obj) {
 }
 
 // Runs commands until one yields (TRUE: wait for the next frame) or an unknown one is found.
-BOOL func_02024f30(UnkStruct_02024e34_Obj *obj) {
+BOOL ScriptObject_Run(ScriptObject *obj) {
     BOOL done = FALSE;
     u32 *start = obj->pc;
     BOOL yield = FALSE;
@@ -91,15 +91,15 @@ BOOL func_02024f30(UnkStruct_02024e34_Obj *obj) {
         u32 *pc = obj->pc;
         u32 cmd = *pc;
 
-        switch (cmd >> 24) {
-        case 0x12:
-            func_020253c4(obj, (*obj->pc >> 16) & 0xFF, *obj->pc & 0xFFFF);
+        switch (SCRIPT_OPCODE(cmd)) {
+        case SCRIPT_CMD_NOP:
+            ScriptObject_GetOperand(obj, (*obj->pc >> 16) & 0xFF, *obj->pc & 0xFFFF);
             obj->pc++;
             break;
-        case 0xF0:
+        case SCRIPT_CMD_END:
             yield = TRUE;
             break;
-        case 0x10: {
+        case SCRIPT_CMD_CALL: {
             s32 i;
 
             for (i = 0; i < 4; i++) {
@@ -111,7 +111,7 @@ BOOL func_02024f30(UnkStruct_02024e34_Obj *obj) {
             obj->pc = (u32 *)obj->pc[1];
             break;
         }
-        case 0x11: {
+        case SCRIPT_CMD_RETURN: {
             s32 i;
 
             for (i = 3; i >= 0; i--) {
@@ -123,50 +123,50 @@ BOOL func_02024f30(UnkStruct_02024e34_Obj *obj) {
             obj->returnStack[i] = NULL;
             break;
         }
-        case 0xF2:
-            if (obj->idleFrames < func_020253c4(obj, (cmd >> 16) & 0xFF, cmd & 0xFFFF)) {
+        case SCRIPT_CMD_WAIT:
+            if (obj->idleFrames < ScriptObject_GetOperand(obj, (cmd >> 16) & 0xFF, cmd & 0xFFFF)) {
                 yield = TRUE;
             } else {
                 obj->pc++;
             }
             break;
-        case 0xF5: {
+        case SCRIPT_CMD_SET_VAR: {
             s32 index = (cmd >> 16) & 0xFF;
 
             if (index >= 0x20) {
                 (obj->vars - 0x20)[index] = cmd;
             } else if (index < 0x1C) {
-                data_0211e564.vars[index] = cmd;
+                sScriptState.vars[index] = cmd;
             }
             obj->pc++;
             break;
         }
-        case 0xF6: {
+        case SCRIPT_CMD_COPY_VAR: {
             s32 index = (cmd >> 16) & 0xFF;
             s32 src = cmd & 0xFF;
 
             if (index >= 0x20) {
-                (obj->vars - 0x20)[index] = func_020253c4(obj, 1, src);
+                (obj->vars - 0x20)[index] = ScriptObject_GetOperand(obj, 1, src);
             } else if (index < 0x1C) {
-                data_0211e564.vars[index] = func_020253c4(obj, 1, src);
+                sScriptState.vars[index] = ScriptObject_GetOperand(obj, 1, src);
             }
             obj->pc++;
             break;
         }
-        case 0xF7: {
-            s16 value = func_020253c4(obj, (cmd >> 16) & 0xFF, pc[1] & 0xFFFF);
+        case SCRIPT_CMD_CALC: {
+            s16 value = ScriptObject_GetOperand(obj, (cmd >> 16) & 0xFF, pc[1] & 0xFFFF);
 
-            func_02025284(obj, (cmd >> 8) & 0xFF, cmd & 0xFF, value);
+            ScriptObject_Calculate(obj, (cmd >> 8) & 0xFF, cmd & 0xFF, value);
             obj->pc += 2;
             break;
         }
-        case 0xF8:
+        case SCRIPT_CMD_JUMP:
             obj->pc = (u32 *)pc[1];
             break;
-        case 0xF9: {
+        case SCRIPT_CMD_SWITCH: {
             s32 mode = (cmd >> 16) & 0xFF;
             s32 count = cmd & 0xFF;
-            s16 index = func_020253c4(obj, 1, (cmd >> 8) & 0xFF);
+            s16 index = ScriptObject_GetOperand(obj, 1, (cmd >> 8) & 0xFF);
 
             if (index < 0) {
                 yield = TRUE;
@@ -190,29 +190,29 @@ BOOL func_02024f30(UnkStruct_02024e34_Obj *obj) {
                     break;
                 }
                 case 2:
-                    func_02024a2c(NULL, (u32 *)obj->pc[index + 1]);
-                    func_02024afc(8);
+                    Script_Replace(NULL, (u32 *)obj->pc[index + 1]);
+                    Script_Request(SCRIPT_REQUEST_RESTARTED);
                     yield = TRUE;
                     break;
                 }
             }
             break;
         }
-        case 0xFA: {
-            s16 value = func_020253c4(obj, (cmd >> 16) & 0xFF, pc[1] & 0xFFFF);
+        case SCRIPT_CMD_WAIT_UNTIL: {
+            s16 value = ScriptObject_GetOperand(obj, (cmd >> 16) & 0xFF, pc[1] & 0xFFFF);
 
-            if (!func_0202535c(obj, (cmd >> 8) & 0xFF, cmd & 0xFF, value)) {
+            if (!ScriptObject_TestCondition(obj, (cmd >> 8) & 0xFF, cmd & 0xFF, value)) {
                 yield = TRUE;
             } else {
                 obj->pc += 2;
             }
             break;
         }
-        case 0xFB: {
-            s16 value = func_020253c4(obj, (cmd >> 16) & 0xFF, pc[1] & 0xFFFF);
+        case SCRIPT_CMD_JUMP_IF: {
+            s16 value = ScriptObject_GetOperand(obj, (cmd >> 16) & 0xFF, pc[1] & 0xFFFF);
             u16 timeout = obj->pc[1] >> 16;
 
-            if (func_0202535c(obj, (cmd >> 8) & 0xFF, cmd & 0xFF, value)) {
+            if (ScriptObject_TestCondition(obj, (cmd >> 8) & 0xFF, cmd & 0xFF, value)) {
                 obj->pc = (u32 *)obj->pc[2];
             } else if (obj->idleFrames < timeout) {
                 yield = TRUE;
@@ -221,22 +221,22 @@ BOOL func_02024f30(UnkStruct_02024e34_Obj *obj) {
             }
             break;
         }
-        case 0xFC: {
+        case SCRIPT_CMD_TRIGGER: {
             s32 i;
 
             for (i = 0; i < 4; i++) {
-                if ((UnkStruct_02024e34_Trigger *)pc == obj->triggers[i] ||
+                if ((ScriptTrigger *)pc == obj->triggers[i] ||
                     obj->triggers[i] == NULL) {
                     break;
                 }
             }
             if (i < 4) {
-                obj->triggers[i] = (UnkStruct_02024e34_Trigger *)pc;
+                obj->triggers[i] = (ScriptTrigger *)pc;
             }
             obj->pc += 3;
             break;
         }
-        case 0xFD: {
+        case SCRIPT_CMD_CLEAR_TRIGGERS: {
             s32 i;
 
             for (i = 0; i < 4; i++) {
@@ -245,22 +245,22 @@ BOOL func_02024f30(UnkStruct_02024e34_Obj *obj) {
             obj->pc++;
             break;
         }
-        case 0xFE:
+        case SCRIPT_CMD_REPLACE:
             obj->pc = pc + 1;
-            func_02024a2c(NULL, (u32 *)pc[1]);
-            func_02024afc(8);
+            Script_Replace(NULL, (u32 *)pc[1]);
+            Script_Request(SCRIPT_REQUEST_RESTARTED);
             yield = TRUE;
             break;
-        case 0xFF:
-            switch (func_020253c4(obj, (cmd >> 16) & 0xFF, cmd & 0xFFFF)) {
+        case SCRIPT_CMD_REQUEST:
+            switch (ScriptObject_GetOperand(obj, (cmd >> 16) & 0xFF, cmd & 0xFFFF)) {
             case 0:
-                func_02024afc(1);
+                Script_Request(SCRIPT_REQUEST_STOP);
                 break;
             case 1:
-                func_02024afc(2);
+                Script_Request(SCRIPT_REQUEST_PAUSE);
                 break;
             case 2:
-                func_02024afc(4);
+                Script_Request(SCRIPT_REQUEST_RESUME);
                 break;
             }
             yield = TRUE;
@@ -278,41 +278,41 @@ BOOL func_02024f30(UnkStruct_02024e34_Obj *obj) {
     return yield;
 }
 
-s32 func_02025228(void) {
-    return data_0211e564.frame;
+s32 ScriptState_GetFrame(void) {
+    return sScriptState.frame;
 }
 
-BOOL func_02025234(s32 index, s16 value) {
-    data_0211e564.vars[index] = value;
+BOOL ScriptState_SetVar(s32 index, s16 value) {
+    sScriptState.vars[index] = value;
     return TRUE;
 }
 
-s16 func_02025244(s32 index) {
-    return data_0211e564.vars[index];
+s16 ScriptState_GetVar(s32 index) {
+    return sScriptState.vars[index];
 }
 
-BOOL func_02025250(UnkStruct_02024e34_Obj *obj, s32 index, s16 value) {
+BOOL ScriptObject_SetVar(ScriptObject *obj, s32 index, s16 value) {
     obj->vars[index] = value;
     return TRUE;
 }
 
-s16 func_0202525c(UnkStruct_02024e34_Obj *obj, s32 index) {
+s16 ScriptObject_GetVar(ScriptObject *obj, s32 index) {
     return obj->vars[index];
 }
 
 BOOL func_02025268(s32 index, u32 value) {
-    data_0211e564.unk_10B4[index] = value;
+    sScriptState.unk_10B4[index] = value;
     return TRUE;
 }
 
 u32 func_02025278(s32 index) {
-    return data_0211e564.unk_10B4[index];
+    return sScriptState.unk_10B4[index];
 }
 
 // dest = current op value; ops 0-7 arithmetic, 8 random, 9 abs, 10 digit count, 11/12 cos/sin.
-BOOL func_02025284(UnkStruct_02024e34_Obj *obj, s32 op, s32 dest, s32 value) {
+BOOL ScriptObject_Calculate(ScriptObject *obj, s32 op, s32 dest, s32 value) {
     s32 digits = 1;
-    s32 current = func_020253c4(obj, 1, dest);
+    s32 current = ScriptObject_GetOperand(obj, 1, dest);
     s32 result;
 
     switch (op) {
@@ -341,7 +341,7 @@ BOOL func_02025284(UnkStruct_02024e34_Obj *obj, s32 op, s32 dest, s32 value) {
         result = current ^ value;
         break;
     case 8:
-        current = func_020253f0();
+        current = ScriptState_Random();
         result = current % value;
         break;
     case 9:
@@ -372,13 +372,13 @@ BOOL func_02025284(UnkStruct_02024e34_Obj *obj, s32 op, s32 dest, s32 value) {
     if (dest >= 0x20) {
         (obj->vars - 0x20)[dest] = result;
     } else {
-        data_0211e564.vars[dest] = result;
+        sScriptState.vars[dest] = result;
     }
     return TRUE;
 }
 
-BOOL func_0202535c(UnkStruct_02024e34_Obj *obj, u8 cond, u8 index, s16 value) {
-    s32 current = func_020253c4(obj, 1, index);
+BOOL ScriptObject_TestCondition(ScriptObject *obj, u8 cond, u8 index, s16 value) {
+    s32 current = ScriptObject_GetOperand(obj, 1, index);
 
     if ((cond & 1) && current == value) {
         return TRUE;
@@ -402,7 +402,7 @@ BOOL func_0202535c(UnkStruct_02024e34_Obj *obj, u8 cond, u8 index, s16 value) {
 }
 
 // kind 0: the value itself; kind 1: variable `value` (0x00-0x1F global, 0x20-0x3F the object's).
-s32 func_020253c4(UnkStruct_02024e34_Obj *obj, s32 kind, s32 value) {
+s32 ScriptObject_GetOperand(ScriptObject *obj, s32 kind, s32 value) {
     s32 result = 0;
 
     if (kind != 0) {
@@ -410,7 +410,7 @@ s32 func_020253c4(UnkStruct_02024e34_Obj *obj, s32 kind, s32 value) {
             if (value >= 0x20) {
                 result = (obj->vars - 0x20)[value];
             } else {
-                result = data_0211e564.vars[value];
+                result = sScriptState.vars[value];
             }
         }
     } else {
@@ -419,13 +419,13 @@ s32 func_020253c4(UnkStruct_02024e34_Obj *obj, s32 kind, s32 value) {
     return result;
 }
 
-u32 func_020253f0(void) {
-    data_0211e564.seed = data_0211e564.seed * 0x343FD + 0x269EC3;
-    return (data_0211e564.seed >> 16) & 0x7FFF;
+u32 ScriptState_Random(void) {
+    sScriptState.seed = sScriptState.seed * 0x343FD + 0x269EC3;
+    return (sScriptState.seed >> 16) & 0x7FFF;
 }
 
-s32 func_02025418(s32 id) {
-    UnkStruct_0211e564 *state = &data_0211e564;
+s32 ScriptSlot_Alloc(s32 id) {
+    ScriptState *state = &sScriptState;
     s32 i;
 
     for (i = 1; i < 0x100; i++) {
@@ -440,21 +440,21 @@ s32 func_02025418(s32 id) {
     return i;
 }
 
-BOOL func_02025450(s32 slot) {
-    UnkStruct_0211e564 *state = &data_0211e564;
+BOOL ScriptSlot_Free(s32 slot) {
+    ScriptState *state = &sScriptState;
 
-    if (data_0211e564.slots[slot].id < 0) {
+    if (sScriptState.slots[slot].id < 0) {
         return FALSE;
     }
     state->slots[slot].id = -1;
     return TRUE;
 }
 
-BOOL func_02025474(s32 slot, const u32 *src, s32 count) {
-    UnkStruct_0211e564 *state = &data_0211e564;
+BOOL ScriptSlot_SetData(s32 slot, const u32 *src, s32 count) {
+    ScriptState *state = &sScriptState;
     s32 i;
 
-    if (data_0211e564.slots[slot].id < 0) {
+    if (sScriptState.slots[slot].id < 0) {
         return FALSE;
     }
     for (i = 0; i < count; i++) {
@@ -463,10 +463,10 @@ BOOL func_02025474(s32 slot, const u32 *src, s32 count) {
     return TRUE;
 }
 
-u32 *func_020254a8(s32 slot, s32 *id) {
-    UnkStruct_0211e564 *state = &data_0211e564;
+u32 *ScriptSlot_GetData(s32 slot, s32 *id) {
+    ScriptState *state = &sScriptState;
 
-    if (data_0211e564.slots[slot].id < 0) {
+    if (sScriptState.slots[slot].id < 0) {
         return NULL;
     }
     if (id != NULL) {
@@ -477,22 +477,22 @@ u32 *func_020254a8(s32 slot, s32 *id) {
 
 // Runs a move command: word 0 = duration (s16), mode (bits 16-19), operand kind (bits 20-23);
 // words 1-2 = target x, y, z (s16 each, scaled by 16). Mode 0 eases towards the target, mode 1
-// starts a move that func_02025688 carries on, mode 2 stops it. TRUE while the move goes on.
-BOOL func_020254d0(UnkStruct_02024e34_Obj *obj, UnkStruct_020254d0 *track, Vec32 *out) {
+// starts a move that ScriptTrack_Update carries on, mode 2 stops it. TRUE while the move goes on.
+BOOL ScriptTrack_RunCommand(ScriptObject *obj, ScriptTrack *track, Vec32 *out) {
     Vec32 target;
     Vec32 current;
     s32 start;
     s32 duration;
-    s32 frame = data_0211e564.frame;
+    s32 frame = sScriptState.frame;
     BOOL result = FALSE;
 
-    target.x = (s16)func_020253c4(obj, (obj->pc[0] >> 20) & 0xF, obj->pc[1] & 0xFFFF) << 4;
-    target.y = (s16)func_020253c4(obj, (obj->pc[0] >> 20) & 0xF, (obj->pc[1] >> 16) & 0xFFFF) << 4;
-    target.z = (s16)func_020253c4(obj, (obj->pc[0] >> 20) & 0xF, obj->pc[2] & 0xFFFF) << 4;
+    target.x = (s16)ScriptObject_GetOperand(obj, (obj->pc[0] >> 20) & 0xF, obj->pc[1] & 0xFFFF) << 4;
+    target.y = (s16)ScriptObject_GetOperand(obj, (obj->pc[0] >> 20) & 0xF, (obj->pc[1] >> 16) & 0xFFFF) << 4;
+    target.z = (s16)ScriptObject_GetOperand(obj, (obj->pc[0] >> 20) & 0xF, obj->pc[2] & 0xFFFF) << 4;
     duration = (s16)obj->pc[0];
     if (duration == 0) {
         if (track->active) {
-            func_02025450(track->slot);
+            ScriptSlot_Free(track->slot);
             track->slot = -1;
             track->active = FALSE;
         }
@@ -509,7 +509,7 @@ BOOL func_020254d0(UnkStruct_02024e34_Obj *obj, UnkStruct_020254d0 *track, Vec32
     switch ((obj->pc[0] >> 16) & 0xF) {
     case 2:
         if (track->active) {
-            func_02025450(track->slot);
+            ScriptSlot_Free(track->slot);
             track->slot = -1;
             track->active = FALSE;
         }
@@ -521,9 +521,9 @@ BOOL func_020254d0(UnkStruct_02024e34_Obj *obj, UnkStruct_020254d0 *track, Vec32
             break;
         }
         if (track->slot < 0) {
-            track->slot = func_02025418(frame);
+            track->slot = ScriptSlot_Alloc(frame);
         }
-        func_020254a8(track->slot, &start);
+        ScriptSlot_GetData(track->slot, &start);
         if (frame - start >= duration) {
             if (track->interp == 1) {
                 target.x = 0;
@@ -532,13 +532,13 @@ BOOL func_020254d0(UnkStruct_02024e34_Obj *obj, UnkStruct_020254d0 *track, Vec32
             }
             track->value = target;
             *out = target;
-            func_02025450(track->slot);
+            ScriptSlot_Free(track->slot);
             track->slot = -1;
             track->active = FALSE;
             obj->pc += 3;
             break;
         }
-        data_020ab39c[track->interp](frame - start, duration, &track->value, &target, &current);
+        sScriptInterpFuncs[track->interp](frame - start, duration, &track->value, &target, &current);
         *out = current;
         result = TRUE;
         break;
@@ -547,8 +547,8 @@ BOOL func_020254d0(UnkStruct_02024e34_Obj *obj, UnkStruct_020254d0 *track, Vec32
             result = TRUE;
             break;
         }
-        track->slot = func_02025418(data_0211e564.frame);
-        func_02025474(track->slot, (u32 *)obj, 1);
+        track->slot = ScriptSlot_Alloc(sScriptState.frame);
+        ScriptSlot_SetData(track->slot, (u32 *)obj, 1);
         track->active = TRUE;
         obj->pc += 3;
         break;
@@ -557,24 +557,24 @@ BOOL func_020254d0(UnkStruct_02024e34_Obj *obj, UnkStruct_020254d0 *track, Vec32
 }
 
 // Carries on a move started with mode 1, from the command saved in its slot.
-BOOL func_02025688(UnkStruct_02024e34_Obj *obj, UnkStruct_020254d0 *track, Vec32 *out) {
+BOOL ScriptTrack_Update(ScriptObject *obj, ScriptTrack *track, Vec32 *out) {
     Vec32 target;
     Vec32 current;
     s32 start;
-    s32 frame = data_0211e564.frame;
+    s32 frame = sScriptState.frame;
     u32 **data;
     u32 *pc;
     s32 duration;
 
-    data = (u32 **)func_020254a8(track->slot, &start);
+    data = (u32 **)ScriptSlot_GetData(track->slot, &start);
     if (data == NULL) {
         return FALSE;
     }
     pc = *data;
     duration = (s16)pc[0];
-    target.x = (s16)func_020253c4(obj, (pc[0] >> 20) & 0xF, pc[1] & 0xFFFF) << 4;
-    target.y = (s16)func_020253c4(obj, (pc[0] >> 20) & 0xF, (pc[1] >> 16) & 0xFFFF) << 4;
-    target.z = (s16)func_020253c4(obj, (pc[0] >> 20) & 0xF, pc[2] & 0xFFFF) << 4;
+    target.x = (s16)ScriptObject_GetOperand(obj, (pc[0] >> 20) & 0xF, pc[1] & 0xFFFF) << 4;
+    target.y = (s16)ScriptObject_GetOperand(obj, (pc[0] >> 20) & 0xF, (pc[1] >> 16) & 0xFFFF) << 4;
+    target.z = (s16)ScriptObject_GetOperand(obj, (pc[0] >> 20) & 0xF, pc[2] & 0xFFFF) << 4;
     if (duration >= 0) {
         if (frame - start >= duration) {
             if (track->interp == 1) {
@@ -584,11 +584,11 @@ BOOL func_02025688(UnkStruct_02024e34_Obj *obj, UnkStruct_020254d0 *track, Vec32
             }
             track->value = target;
             *out = target;
-            func_02025450(track->slot);
+            ScriptSlot_Free(track->slot);
             track->slot = -1;
             track->active = FALSE;
         } else {
-            data_020ab39c[track->interp](frame - start, duration, &track->value, &target, &current);
+            sScriptInterpFuncs[track->interp](frame - start, duration, &track->value, &target, &current);
             *out = current;
         }
     }
@@ -596,7 +596,7 @@ BOOL func_02025688(UnkStruct_02024e34_Obj *obj, UnkStruct_020254d0 *track, Vec32
 }
 
 // Linear interpolation from `from` to `to`.
-BOOL func_02025780(s32 elapsed, s32 duration, Vec32 *from, Vec32 *to, Vec32 *out) {
+BOOL ScriptTrack_Lerp(s32 elapsed, s32 duration, Vec32 *from, Vec32 *to, Vec32 *out) {
     s32 remaining = duration - elapsed;
 
     out->x = (from->x * remaining + to->x * elapsed) / duration;
@@ -606,7 +606,7 @@ BOOL func_02025780(s32 elapsed, s32 duration, Vec32 *from, Vec32 *to, Vec32 *out
 }
 
 // Shake: `to` scaled down to 0 over the duration, the sign flipping every 2 frames.
-BOOL func_020257dc(s32 elapsed, s32 duration, Vec32 *from, Vec32 *to, Vec32 *out) {
+BOOL ScriptTrack_Shake(s32 elapsed, s32 duration, Vec32 *from, Vec32 *to, Vec32 *out) {
     s32 remaining = duration - elapsed;
 
     out->x = to->x * remaining / duration;
@@ -622,11 +622,11 @@ BOOL func_020257dc(s32 elapsed, s32 duration, Vec32 *from, Vec32 *to, Vec32 *out
 
 // Queues a copy of request. A queued request for the same thing (see the cases) is replaced
 // instead, releasing what it had loaded. FALSE if the path is empty or the queue is full.
-BOOL func_0202582c(UnkStruct_0211e564_Request *request) {
+BOOL ScriptLoad_Queue(ScriptLoadRequest *request) {
     s16 head;
     s32 first = request->path[0];
     s16 tail;
-    UnkStruct_0211e564 *state = &data_0211e564;
+    ScriptState *state = &sScriptState;
 
     if (first == 0) {
         return FALSE;
@@ -638,7 +638,7 @@ BOOL func_0202582c(UnkStruct_0211e564_Request *request) {
         BOOL same = FALSE;
 
         while (i != tail) {
-            UnkStruct_0211e564_Request *entry = &state->requests[i];
+            ScriptLoadRequest *entry = &state->requests[i];
 
             switch (entry->type) {
             case 0:
@@ -664,7 +664,7 @@ BOOL func_0202582c(UnkStruct_0211e564_Request *request) {
             }
             if (same) {
                 if (entry->handle != NULL) {
-                    func_02016aa8(entry->handle);
+                    File_Free(entry->handle);
                 }
                 if (entry->type == 3 && entry->callback != NULL) {
                     entry->callback(entry->callbackArg);

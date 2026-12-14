@@ -91,8 +91,8 @@ needed the symbol: `func_020989a4` (ARM, 0x20c bytes) was renamed to `_s32_div_f
 `symbols.txt`.
 Other runtime helpers get the same treatment when a source first needs them.
 
-The two function-local buffers of `src/main/func_020180d0.c` were renamed from
-`data_021110f4` and `data_02111114` to the compiler's names (`_ZZ13func_02018108iE4path`,
+The two function-local buffers of `src/main/deck_list.c` were renamed from
+`data_021110f4` and `data_02111114` to the compiler's names (`_ZZ20DeckList_GetFilePathiE4path`,
 `_ZZ13func_020181f8iE4name`) and marked `local`; see CONTRIBUTING.md, "Data owned by a
 unit".
 
@@ -131,14 +131,18 @@ does this in two cases:
 
 - a field reached with an index (`gState.vars[i]`): `&gState.vars` becomes one pool constant;
 - an offset too large for the instruction: it splits `base + off` into a pool constant
-  `base + (off & ~0x7F)` and an immediate. `data_0211f5e4` is `data_0211e564 + 0x1080`, used
+  `base + (off & ~0x7F)` and an immediate. `data_0211f5e4` is `sScriptState + 0x1080`, used
   for `objCount` at +0x10B0 as `ldr rX, =0x0211f5e4` followed by `[rX, #0x30]`. Likewise
-  `data_021219a4` is `data_0211e564 + 0x3440`, used for the request queue's tail and head
+  `data_021219a4` is `sScriptState + 0x3440`, used for the request queue's tail and head
   (+0x3474, +0x3476) as `[rX, #0x34]` and `[rX, #0x36]`.
 
 Kept as symbols, these force the C to name a "variable" that does not exist. Each one was
 removed from `symbols.txt` and its relocations rewritten as `to:<struct> add:<offset>`, which
-dsd supports:
+dsd supports. The commands are recorded with the names the symbols had when they were run,
+which are the ones a fresh `dsd init` gives them. Three of the structs have a name now:
+`data_0211e564` is `sScriptState`, `data_0211a79c` is `sScriptSystem` and `data_020b878c` is
+`gDuelSetup`; of the fields in the comments, `unk_18` is now `initArgs`, `unk_3478` is
+`cameraRotation`, `unk_0FC` is `names` and `unk_1E8` is `deckNames`.
 
 ```sh
 python tools/dsd_fix.py fold-symbol main data_0211e56c data_0211e564   # vars, +0x8, 4 relocs
@@ -173,17 +177,17 @@ The four `row +` folds are the same case with an array of rows: `data_020b8888` 
 (`table[i][0x36]`) is reached as `(table + 0x36) + i * 0x3A`, with `table + 0x36` in the
 literal pool.
 
-The last twelve are one struct at `data_020b878c` (`UnkStruct_020b878c`,
+The last twelve are one struct, `gDuelSetup` at 0x020b878c (`DuelSetup`,
 `include/variables.h`, at least 0x7AC bytes) that dsd had cut into pieces; the two tables
 above are fields of it, so their relocations end as `to:0x020b878c add:0x132` and so on. Both
 cases appear: the per-slot deck tables are fields reached with an index, and the rest are
 split offsets, +0x80, +0x400, +0x480 and +0x780 for words (an immediate reaches 0x7C) and
 +0x440 for a byte at +0x458 (an immediate reaches 0x1F). That it is one struct is verified:
 
-- compiled from the single struct definition, the 15 functions of `src/main/func_02018230.c`
-  and `src/main/func_02018dfc.c` match, and each of their 34 pool constants for it (the
-  address of `data_020b878c` plus the addend the compiler chose) equals the word in the ROM;
-- no relocation points to the 0x8C bytes before `data_020b878c`, so it does not start earlier.
+- compiled from the single struct definition, the 15 functions of `src/main/deck.c`
+  and `src/main/duel_setup.c` match, and each of their 34 pool constants for it (the
+  address of `gDuelSetup` plus the addend the compiler chose) equals the word in the ROM;
+- no relocation points to the 0x8C bytes before `gDuelSetup`, so it does not start earlier.
 
 The twelve commands rewrite 133 relocations, in main and in overlays 3, 6, 7, 8, 23 and 42.
 Other addresses inside the struct still have a symbol (`data_020b87cc`, `data_020b881c`, ...)
@@ -202,7 +206,7 @@ the changes without writing them.
 A Thumb `bl` that the compiler uses as a long jump inside a big function (fix 1) gets a
 `kind:thumb_call` relocation from dsd even when dsd did not split the function. The original
 object then calls a local label where the compiled object has a plain branch, and objdiff
-counts each one as a mismatch (`func_02026b40` stayed at 99.9 % with identical code).
+counts each one as a mismatch (`ScriptObj3d_Run` stayed at 99.9 % with identical code).
 `merge-function` over the function's own range keeps the symbol as it is and drops those
 internal relocations:
 

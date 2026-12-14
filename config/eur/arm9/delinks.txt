@@ -7,12 +7,12 @@
     .data       start:0x020a26a0 end:0x020af120 kind:data align:32
     .bss        start:0x020af120 end:0x02141700 kind:bss align:32
 
-src/main/func_020180d0.c:
+src/main/deck_list.c:
     complete
     .text       start:0x020180d0 end:0x02018230
     .bss        start:0x021110f4 end:0x02111154
 
-src/main/func_02018230.c:
+src/main/deck.c:
     complete
     .text       start:0x02018230 end:0x020185dc
 
@@ -20,7 +20,7 @@ src/main/func_02018bd8.c:
     complete
     .text       start:0x02018bd8 end:0x02018bf8
 
-src/main/func_02018dfc.c:
+src/main/duel_setup.c:
     complete
     .text       start:0x02018dfc end:0x02018f90
 
@@ -52,53 +52,53 @@ src/main/rom_file.c:
     complete
     .text       start:0x020246c8 end:0x02024778
 
-src/main/func_02024778.c:
+src/main/script.c:
     complete
     .text       start:0x02024778 end:0x02024e34
 
-src/main/func_02024e34.c:
+src/main/script_interp.c:
     complete
     .text       start:0x02024e34 end:0x020259b4
 
-src/main/func_02025ab4.c:
+src/main/script_load.c:
     complete
     .text       start:0x02025ab4 end:0x02025dd4
 
-src/main/func_02025dd4.c:
+src/main/script_camera_pool.c:
     .text       start:0x02025dd4 end:0x02025fc0
     .bss        start:0x02121a0c end:0x02121a14
 
-src/main/func_02025fc0.c:
+src/main/script_camera_run.c:
     complete
     .text       start:0x02025fc0 end:0x020263c8
 
-src/main/func_020265a0.c:
+src/main/script_camera_state.c:
     complete
     .text       start:0x020265a0 end:0x02026720
 
-src/main/func_02026720.c:
+src/main/script_lights.c:
     complete
     .text       start:0x02026720 end:0x02026a0c
     .rodata     start:0x0209d298 end:0x0209d2c8
     .bss        start:0x02121a14 end:0x02121a1c
 
-src/main/func_02026a0c.c:
+src/main/script_obj3d.c:
     .text       start:0x02026a0c end:0x02028f0c
     .bss        start:0x02121a1c end:0x02121a54
 
-src/main/func_02028f0c.c:
+src/main/script_screen_fx.c:
     complete
     .text       start:0x02028f0c end:0x02029744
     .bss        start:0x02121a54 end:0x02121a5c
 
-src/main/func_02029744.c:
+src/main/card_load.c:
     complete
     .text       start:0x02029744 end:0x02029930
 
-src/main/func_02029984.c:
+src/main/card_cache.c:
     complete
     .text       start:0x02029984 end:0x02029b90
 
-src/main/func_02029ce0.c:
+src/main/card.c:
     complete
     .text       start:0x02029ce0 end:0x02029ec4

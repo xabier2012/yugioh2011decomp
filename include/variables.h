@@ -18,7 +18,7 @@
 typedef struct {
     /* 0x000 */ u8 unk_000[0x7C];
     /* 0x07C */ s32 unk_07C;
-    /* 0x080 */ s32 unk_080; // mode, set by the functions of src/main/func_02018dfc.c
+    /* 0x080 */ s32 mode; // set by the functions of src/main/duel_setup.c; meanings not known yet
     /* 0x084 */ s32 unk_084;
     /* 0x088 */ s32 unk_088;
     /* 0x08C */ s32 unk_08C;
@@ -32,9 +32,9 @@ typedef struct {
     /* 0x0C0 */ s32 unk_0C0;
     /* 0x0C4 */ u8 unk_0C4[0xF8 - 0xC4];
     /* 0x0F8 */ u8 unk_0F8[4];
-    /* 0x0FC */ char unk_0FC[4][0x3A];
+    /* 0x0FC */ char names[4][0x3A]; // set by DuelSetup_SetName
     /* 0x1E4 */ s8 unk_1E4[4];
-    /* 0x1E8 */ char unk_1E8[4][0x3A];
+    /* 0x1E8 */ char deckNames[4][0x3A];
     /* 0x2D0 */ u8 unk_2D0[4];
     /* 0x2D4 */ u16 unk_2D4[4];
     /* 0x2DC */ u8 unk_2DC[0x454 - 0x2DC];
@@ -51,9 +51,9 @@ typedef struct {
     /* 0x78C */ s32 unk_78C;
     /* 0x790 */ u8 unk_790[0x7AA - 0x790];
     /* 0x7AA */ u16 unk_7AA;
-} UnkStruct_020b878c; // at least 0x7AC bytes; more fields follow
+} DuelSetup; // at least 0x7AC bytes; more fields follow
 
 extern const s16 data_0209d568[]; // 4096 {sin, cos} pairs, 1.3.12 fixed point (0x1000 = 1.0)
-extern UnkStruct_020b878c data_020b878c;
+extern DuelSetup gDuelSetup;
 
 #endif // VARIABLES_H

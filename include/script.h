@@ -2,11 +2,140 @@
 #define SCRIPT_H
 
 // Types and functions shared by the script files: the script contexts
-// (src/main/func_02024778.c), the interpreter (src/main/func_02024e34.c), the queue of
-// resource loads it feeds (src/main/func_02025ab4.c) and the camera objects
-// (src/main/func_02025dd4.c).
+// (src/main/script.c), the interpreter (src/main/script_interp.c), the queue of
+// resource loads it feeds (src/main/script_load.c) and the camera objects
+// (src/main/script_camera_pool.c).
 
 #include "types.h"
+
+// A script is a list of u32 words. The top byte of a command word is its opcode; the rest of the
+// word and the words after it are its operands. The opcodes below are the ones whose effect is
+// known from the code that runs them; the others are still written as numbers in the `switch`
+// that handles them.
+#define SCRIPT_OPCODE(word) ((word) >> 24)
+
+#define SCRIPT_MAX_CONTEXTS 8  // scripts running at once
+#define SCRIPT_MAX_OBJECTS 162 // objects of one script
+
+// The kinds of object a script creates (the second word of each pair of its object list). Every
+// kind starts with a ScriptObject and adds its own commands to the common ones.
+enum {
+    SCRIPT_OBJECT_BASE,      // ScriptObject: only the common commands
+    SCRIPT_OBJECT_CAMERA,    // ScriptCamera
+    SCRIPT_OBJECT_LIGHTS,    // ScriptLights
+    SCRIPT_OBJECT_OBJ3D,     // ScriptObj3d
+    SCRIPT_OBJECT_TYPE4,     // not decompiled yet (0x0201e08c)
+    SCRIPT_OBJECT_TYPE5,     // not decompiled yet (0x0201ef98)
+    SCRIPT_OBJECT_SCREEN_FX, // ScriptScreenFx
+    SCRIPT_OBJECT_TYPE_COUNT
+};
+
+// Commands of every object (ScriptObject_Run).
+enum {
+    SCRIPT_CMD_EOF = 0x00,            // end of the script data
+    SCRIPT_CMD_CALL = 0x10,           // jumps to word 1, keeping the next command on the return stack
+    SCRIPT_CMD_RETURN = 0x11,         // goes back to the last command kept by SCRIPT_CMD_CALL
+    SCRIPT_CMD_NOP = 0x12,            // evaluates its operand and goes on
+    SCRIPT_CMD_END = 0xF0,            // the object stays here; also ends the object list
+    SCRIPT_CMD_OBJECTS = 0xF1,        // starts the object list: pairs of {argument, type} words
+    SCRIPT_CMD_WAIT = 0xF2,           // waits until the object has stood still for N frames
+    SCRIPT_CMD_SET_VAR = 0xF5,        // variable = the low 16 bits of the command
+    SCRIPT_CMD_COPY_VAR = 0xF6,       // variable = variable
+    SCRIPT_CMD_CALC = 0xF7,           // variable = variable <op> operand (ScriptObject_Calculate)
+    SCRIPT_CMD_JUMP = 0xF8,           // jumps to word 1
+    SCRIPT_CMD_SWITCH = 0xF9,         // jumps, calls or replaces the script through a table
+    SCRIPT_CMD_WAIT_UNTIL = 0xFA,     // waits until a condition holds (ScriptObject_TestCondition)
+    SCRIPT_CMD_JUMP_IF = 0xFB,        // jumps to word 2 if a condition holds; else waits, up to a timeout
+    SCRIPT_CMD_TRIGGER = 0xFC,        // registers itself as a trigger: {condition, value, target}
+    SCRIPT_CMD_CLEAR_TRIGGERS = 0xFD, // forgets the object's triggers
+    SCRIPT_CMD_REPLACE = 0xFE,        // replaces the context's script with the one at word 1
+    SCRIPT_CMD_REQUEST = 0xFF         // asks the context to stop (0), pause (1) or resume (2)
+};
+
+// Commands of a ScriptCamera (ScriptCamera_Run).
+enum {
+    SCRIPT_CAMERA_CMD_RESET = 0x20,
+    SCRIPT_CAMERA_CMD_STOP = 0x21,
+    SCRIPT_CAMERA_CMD_DEFAULT_VIEW = 0x22, // from (0, 1, 1) at the origin, +y up
+    SCRIPT_CAMERA_CMD_SET_POS = 0x23,
+    SCRIPT_CAMERA_CMD_MOVE_POS = 0x24,
+    SCRIPT_CAMERA_CMD_SET_TARGET = 0x25,
+    SCRIPT_CAMERA_CMD_MOVE_TARGET = 0x26,
+    SCRIPT_CAMERA_CMD_SHAKE = 0x27, // moves the offset, which ends back at 0
+    SCRIPT_CAMERA_CMD_SET_BG0_VISIBLE = 0x28,
+    SCRIPT_CAMERA_CMD_SET_BG0_PRIORITY = 0x29,
+    SCRIPT_CAMERA_CMD_SET_CLEAR_COLOR = 0x2A
+};
+
+// Commands of a ScriptLights (ScriptLights_Run).
+enum {
+    SCRIPT_LIGHTS_CMD_RESET = 0x30,
+    SCRIPT_LIGHTS_CMD_SET_DIR = 0x31,
+    SCRIPT_LIGHTS_CMD_SET_COLOR = 0x32
+};
+
+// Commands of a ScriptObj3d (ScriptObj3d_Run).
+enum {
+    SCRIPT_OBJ3D_CMD_SET_POLYGON = 0x40,        // becomes a polygon list, from a table of descriptions
+    SCRIPT_OBJ3D_CMD_SET_POLYGON_OFFSET = 0x41, // the same, moving its texture and palette addresses
+    SCRIPT_OBJ3D_CMD_SET_MODEL = 0x42,          // becomes a model, from a table of descriptions
+    SCRIPT_OBJ3D_CMD_SET_MODEL_SHARED = 0x43,   // the same, using the files of another object
+    SCRIPT_OBJ3D_CMD_FREE = 0x44,               // drops the polygon list or the model
+    SCRIPT_OBJ3D_CMD_SET_POS = 0x46,
+    SCRIPT_OBJ3D_CMD_MOVE_POS = 0x47,
+    SCRIPT_OBJ3D_CMD_MOVE_ROT = 0x48,
+    SCRIPT_OBJ3D_CMD_MOVE_SCALE = 0x49,
+    SCRIPT_OBJ3D_CMD_MOVE_ALPHA = 0x4A,
+    SCRIPT_OBJ3D_CMD_SHAKE = 0x4B, // moves the offset, which ends back at 0
+    SCRIPT_OBJ3D_CMD_MOVE_FRAME = 0x4C,
+    SCRIPT_OBJ3D_CMD_SET_TEXTURE = 0x4E, // by name, and starts loading it
+    SCRIPT_OBJ3D_CMD_SET_VERTICES = 0x4F,
+    SCRIPT_OBJ3D_CMD_SET_TEX_COORDS = 0x50,
+    SCRIPT_OBJ3D_CMD_SET_COLOR = 0x51, // diffuse, ambient, specular or emission
+    SCRIPT_OBJ3D_CMD_SET_USE_LIGHT_MASK = 0x59,
+    SCRIPT_OBJ3D_CMD_SET_LIGHT = 0x5A,
+    SCRIPT_OBJ3D_CMD_SET_ANIM_FRAME = 0x62,
+    SCRIPT_OBJ3D_CMD_LOAD_ANIMS = 0x63,
+    SCRIPT_OBJ3D_CMD_FREE_ANIMS = 0x64,
+    SCRIPT_OBJ3D_CMD_SET_TEXTURE_DESC = 0x65, // texture format and size, from a polygon description
+    SCRIPT_OBJ3D_CMD_SET_TEX_ADDR = 0x66,
+    SCRIPT_OBJ3D_CMD_SET_PAL_ADDR = 0x67,
+    SCRIPT_OBJ3D_CMD_SET_POLYGON_ID_RANGES = 0x6C,
+    SCRIPT_OBJ3D_CMD_SET_POLYGON_ID = 0x6D,
+    SCRIPT_OBJ3D_CMD_WAIT_LOADED = 0x71,
+    SCRIPT_OBJ3D_CMD_SET_POLYGON_VARS = 0x73, // like SET_POLYGON, with the addresses in variables
+    SCRIPT_OBJ3D_CMD_SET_HEAP = 0x75,
+    SCRIPT_OBJ3D_CMD_SET_TEX_FORMAT = 0x76
+};
+
+// Commands of a ScriptScreenFx (ScriptScreenFx_Run).
+enum {
+    SCRIPT_SCREEN_FX_CMD_MOVE_BRIGHTNESS = 0xB0,
+    SCRIPT_SCREEN_FX_CMD_OPEN_WINDOW = 0xB1,
+    SCRIPT_SCREEN_FX_CMD_CLOSE_WINDOW = 0xB2,
+    SCRIPT_SCREEN_FX_CMD_SET_WINDOW_RECT = 0xB3,
+    SCRIPT_SCREEN_FX_CMD_MOVE_WINDOW_START = 0xB4,
+    SCRIPT_SCREEN_FX_CMD_MOVE_WINDOW_END = 0xB5,
+    SCRIPT_SCREEN_FX_CMD_SET_WINDOW_INSIDE = 0xB6,
+    SCRIPT_SCREEN_FX_CMD_SET_WINDOW_OUTSIDE = 0xB7,
+    SCRIPT_SCREEN_FX_CMD_MOVE_BLEND = 0xB8,
+    SCRIPT_SCREEN_FX_CMD_SET_BLEND_TARGETS = 0xB9,
+    SCRIPT_SCREEN_FX_CMD_SET_BLEND_MODE = 0xBA
+};
+
+// What a script can ask of its context (ScriptContext.requests, Script_Request).
+#define SCRIPT_REQUEST_STOP 1
+#define SCRIPT_REQUEST_PAUSE 2
+#define SCRIPT_REQUEST_RESUME 4
+#define SCRIPT_REQUEST_RESTARTED 8 // the script was replaced: its objects are new
+
+// ScriptScreenFx.mode
+enum {
+    SCRIPT_SCREEN_FX_MODE_NONE,
+    SCRIPT_SCREEN_FX_MODE_BRIGHTNESS,
+    SCRIPT_SCREEN_FX_MODE_WINDOW,
+    SCRIPT_SCREEN_FX_MODE_BLEND
+};
 
 // Three fixed-point components (1.19.12: 0x1000 = 1.0).
 typedef struct {
@@ -32,29 +161,30 @@ typedef struct {
 typedef struct {
     /* 0x0 */ Vec32 value;
     /* 0xC */ s16 slot;  // -1: none
-    /* 0xE */ s8 interp; // index into data_020ab39c; 1 also ends the move at 0
+    /* 0xE */ s8 interp; // index into sScriptInterpFuncs; 1 also ends the move at 0
     /* 0xF */ u8 active : 1;
-} UnkStruct_020254d0;
+} ScriptTrack;
 
 typedef struct {
     /* 0x00 */ u32 unk_00;
     /* 0x04 */ u32 unk_04;
     /* 0x08 */ u32 *target;
-} UnkStruct_02024e34_Trigger;
+} ScriptTrigger;
 
-// Object of type 0 (created by func_02024ec4, run by func_02024f30).
+// The base object (SCRIPT_OBJECT_BASE; created by ScriptObject_Create, run by ScriptObject_Run)
+// and the first part of every other kind of object.
 typedef struct {
     /* 0x00 */ u32 *pc;
     /* 0x04 */ s32 idleFrames;
     /* 0x08 */ s16 vars[0x20]; // variables 0x20-0x3F
-    /* 0x48 */ UnkStruct_02024e34_Trigger *triggers[4];
+    /* 0x48 */ ScriptTrigger *triggers[4];
     /* 0x58 */ u32 *returnStack[4];
-} UnkStruct_02024e34_Obj; // size 0x68
+} ScriptObject; // size 0x68
 
 typedef struct {
     /* 0x00 */ s32 id; // -1 when free
     /* 0x04 */ u32 data[3];
-} UnkStruct_02024e34_Slot;
+} ScriptSlot;
 
 typedef struct {
     /* 0x00 */ void *handle;
@@ -64,7 +194,7 @@ typedef struct {
     /* 0x12 */ u16 unk_12;
     /* 0x14 */ u16 unk_14_0 : 4;
     /* 0x14 */ u16 unk_14_4 : 1;
-} UnkStruct_0211e564_RequestTarget;
+} ScriptLoadTarget;
 
 // A queued load. type 0: a card or monster picture picked by the path ("/card16/1234...");
 // 1, 2: a file whose handle goes to target->handle; 3: like 2, with the callback on cancel;
@@ -74,58 +204,58 @@ typedef struct {
     /* 0x04 */ char path[0x20];
     /* 0x24 */ s32 unk_24;
     /* 0x28 */ s32 unk_28;
-    /* 0x2C */ UnkStruct_0211e564_RequestTarget *target;
+    /* 0x2C */ ScriptLoadTarget *target;
     /* 0x30 */ void (*callback)(void *arg);
     /* 0x34 */ void *callbackArg;
     /* 0x38 */ void *handle;
-} UnkStruct_0211e564_Request; // size 0x3C
+} ScriptLoadRequest; // size 0x3C
 
 typedef struct {
     /* 0x0000 */ s32 frame;
     /* 0x0004 */ u32 seed;
     /* 0x0008 */ s16 vars[0x20]; // variables 0x00-0x1F
-    /* 0x0048 */ UnkStruct_02024e34_Slot slots[0x100];
-    /* 0x1048 */ UnkStruct_02024e34_Obj objs[1]; // data_020ab380[0] objects (1)
+    /* 0x0048 */ ScriptSlot slots[0x100];
+    /* 0x1048 */ ScriptObject objs[1]; // sScriptDefaultInitArgs[0] objects (1)
     /* 0x10B0 */ s32 objCount;
     /* 0x10B4 */ u32 unk_10B4[0x80];
-    /* 0x12B4 */ UnkStruct_0211e564_Request requests[0x90]; // ring buffer
+    /* 0x12B4 */ ScriptLoadRequest requests[0x90]; // ring buffer
     /* 0x3474 */ s16 requestTail; // next entry to fill
     /* 0x3476 */ s16 requestHead; // next entry to run
-    /* 0x3478 */ Mtx43 unk_3478; // camera rotation, saved by func_020263c8
-} UnkStruct_0211e564; // size 0x34A8
+    /* 0x3478 */ Mtx43 cameraRotation; // saved by ScriptCamera_Draw
+} ScriptState; // size 0x34A8
 
-extern UnkStruct_0211e564 data_0211e564;
+extern ScriptState sScriptState;
 
-// A camera (script object type 1): a type-0 object with its own commands (0x20-0x2C, see
-// func_02025fdc). It looks from pos + offset at target + offset; moves of the offset end back
+// A camera (SCRIPT_OBJECT_CAMERA): a ScriptObject with its own commands (0x20-0x2C,
+// SCRIPT_CAMERA_CMD_*). It looks from pos + offset at target + offset; moves of the offset end back
 // at 0. The 3D engine draws on BG0 of the main screen.
 typedef struct {
-    /* 0x00 */ UnkStruct_02024e34_Obj base;
+    /* 0x00 */ ScriptObject base;
     /* 0x68 */ Vec32 pos;
     /* 0x74 */ Vec32 target;
     /* 0x80 */ Vec32 up;
     /* 0x8C */ Vec32 offset;
-    /* 0x98 */ UnkStruct_020254d0 tracks[3]; // moves of pos, target and offset
+    /* 0x98 */ ScriptTrack tracks[3]; // moves of pos, target and offset
     /* 0xC8 */ s16 bg0Priority;
     /* 0xCA */ s16 clearAlpha;
     /* 0xCC */ u16 clearColor; // BGR555
     /* 0xCE */ u16 active : 1;
     /* 0xCE */ u16 bg0Visible : 1;
-} UnkStruct_02025f78; // size 0xD0
+} ScriptCamera; // size 0xD0
 
 typedef struct {
     /* 0x0 */ Vec16 dir; // normalized
     /* 0x6 */ u16 color; // BGR555
-} UnkStruct_02026788_Light;
+} ScriptLight;
 
-// The four 3D lights (script object type 2): a type-0 object with its own commands (0x30-0x32,
-// see func_020267ec).
+// The four 3D lights (SCRIPT_OBJECT_LIGHTS): a ScriptObject with its own commands (0x30-0x32,
+// SCRIPT_LIGHTS_CMD_*).
 typedef struct {
-    /* 0x00 */ UnkStruct_02024e34_Obj base;
-    /* 0x68 */ UnkStruct_02026788_Light lights[4];
-} UnkStruct_02026788; // size 0x88
+    /* 0x00 */ ScriptObject base;
+    /* 0x68 */ ScriptLight lights[4];
+} ScriptLights; // size 0x88
 
-// How a polygon object (see UnkStruct_02026ac8) is built: a list of triangles or quads with an
+// How a polygon object (see ScriptObj3d) is built: a list of triangles or quads with an
 // optional texture, loaded by name. The scripts keep tables of these (0x2C bytes each).
 typedef struct {
     /* 0x00 */ s16 primType;  // 0: triangles, 1: quads
@@ -141,7 +271,7 @@ typedef struct {
     /* 0x18 */ s32 palAddr; // in palette VRAM
     /* 0x1C */ Vec32 pos;
     /* 0x28 */ u32 unk_28;
-} UnkStruct_020278d4_Desc; // size 0x2C
+} ScriptPolygonDesc; // size 0x2C
 
 // How a model object is built: a model file and its animations, loaded by name.
 typedef struct {
@@ -149,9 +279,9 @@ typedef struct {
     /* 0x04 */ char *name; // of the files inside the archive: "<name>_mdlanm.bin", ...
     /* 0x08 */ Vec32 pos;
     /* 0x14 */ u32 flags;
-} UnkStruct_0202817c_Desc; // size 0x18
+} ScriptModelDesc; // size 0x18
 
-// The loaded model of a 3D object (see func_0202817c). Only the fields the script objects use.
+// The loaded model of a 3D object (see ScriptObj3d_SetModel). Only the fields the script objects use.
 typedef struct {
     /* 0x000 */ u8 unk_000[0x34];
     /* 0x034 */ Vec32 pos;
@@ -194,35 +324,35 @@ typedef struct {
     /* 0x0A8 */ void *unk_0A8;
     /* 0x0AC */ u8 unk_0AC[0x1D8];
     /* 0x284 */ s16 unk_284;
-} UnkStruct_02026ac8_Model;
+} Model;
 
-// The loaded files and the render object of a model object (func_0202817c, freed by
-// func_02028708).
+// The loaded files and the render object of a model object (ScriptObj3d_SetModel, freed by
+// ScriptObj3d_FreeModel).
 typedef struct {
     /* 0x00 */ void *modelFile;
     /* 0x04 */ void *texFiles[2];
     /* 0x0C */ void *mdlFile; // "<name>_mdl.bin" inside the model file
-    /* 0x10 */ UnkStruct_02026ac8_Model *renderObj;
-    /* 0x14 */ s16 sharedIndex; // of the type-3 object whose files it uses
+    /* 0x10 */ Model *renderObj;
+    /* 0x14 */ s16 sharedIndex; // of the ScriptObj3d whose files it uses
     /* 0x16 */ u8 shared : 1;
     /* 0x17 */ u8 anims;
-} UnkStruct_02026ac8_ModelRes; // size 0x18
+} ScriptModelRes; // size 0x18
 
-// A 3D object (script object type 3): a type-0 object with its own commands (0x40-0x76, see
-// func_02026b40). It is either a polygon list (isPolygon) or a model.
+// A 3D object (SCRIPT_OBJECT_OBJ3D): a ScriptObject with its own commands (0x40-0x76,
+// SCRIPT_OBJ3D_CMD_*). It is either a polygon list (isPolygon) or a model.
 typedef struct {
-    /* 0x000 */ UnkStruct_02024e34_Obj base;
+    /* 0x000 */ ScriptObject base;
     union {
         struct {
-            /* 0x068 */ UnkStruct_020278d4_Desc desc;
+            /* 0x068 */ ScriptPolygonDesc desc;
             /* 0x094 */ u16 diffuse; // BGR555
             /* 0x096 */ u16 ambient;
             /* 0x098 */ u16 specular;
             /* 0x09A */ u16 emission;
         } poly;
         struct {
-            /* 0x068 */ UnkStruct_0202817c_Desc desc;
-            /* 0x080 */ UnkStruct_02026ac8_ModelRes res;
+            /* 0x068 */ ScriptModelDesc desc;
+            /* 0x080 */ ScriptModelRes res;
         } model;
     } u;
     /* 0x09C */ Vec32 pos;
@@ -231,7 +361,7 @@ typedef struct {
     /* 0x0C0 */ Vec32 alpha; // x only, 1.27.4
     /* 0x0CC */ Vec32 offset;
     /* 0x0D8 */ Vec32 frame; // x only, 1.27.4
-    /* 0x0E4 */ UnkStruct_020254d0 tracks[6]; // moves of pos, rot, scale, alpha, offset, frame
+    /* 0x0E4 */ ScriptTrack tracks[6]; // moves of pos, rot, scale, alpha, offset, frame
     /* 0x144 */ u32 unk_144;
     /* 0x148 */ u32 unk_148;
     /* 0x14C */ u32 unk_14C;
@@ -253,19 +383,19 @@ typedef struct {
     /* 0x158 */ u16 unk_158_11 : 1;
     /* 0x158 */ u16 texLoading : 1;
     /* 0x15A */ u16 lightMask : 4;
-} UnkStruct_02026ac8; // size 0x15C
+} ScriptObj3d; // size 0x15C
 
-// A 2D screen effect (script object type 6): a type-0 object with its own commands (0xB0-0xBA,
-// see func_02028fe4) that sets, depending on `mode`, the master brightness of both screens, a
+// A 2D screen effect (SCRIPT_OBJECT_SCREEN_FX): a ScriptObject with its own commands (0xB0-0xBA,
+// SCRIPT_SCREEN_FX_CMD_*) that sets, depending on `mode`, the master brightness of both screens, a
 // window of one screen, or the color blending of one screen. Values are 1.27.4 fixed point.
 typedef struct {
-    /* 0x00 */ UnkStruct_02024e34_Obj base;
+    /* 0x00 */ ScriptObject base;
     /* 0x68 */ Vec32 brightness; // x: main screen, y: sub screen
     /* 0x74 */ Vec32 winStart;   // x, y: left and top of the window
     /* 0x80 */ Vec32 winEnd;     // x, y: right and bottom
     /* 0x8C */ Vec32 blend;      // x, y: blend coefficients of the two targets; z: brightness
-    /* 0x98 */ UnkStruct_020254d0 tracks[4]; // moves of brightness, winStart, winEnd and blend
-    /* 0xD8 */ s32 mode;          // 0: none, 1: brightness, 2: window, 3: blending
+    /* 0x98 */ ScriptTrack tracks[4]; // moves of brightness, winStart, winEnd and blend
+    /* 0xD8 */ s32 mode;          // SCRIPT_SCREEN_FX_MODE_*
     /* 0xDC */ s16 window;        // 0, 1: window 0 or 1 of the main screen; 2, 3: of the sub screen
     /* 0xDE */ u16 winInside;     // layers shown inside the window (bits 0-5)
     /* 0xE0 */ u16 winOutside;    // layers shown outside it
@@ -275,98 +405,98 @@ typedef struct {
     /* 0xE8 */ s16 blendMode;     // 0: alpha blending; 1: alpha blending with brightness
     /* 0xEA */ u16 active : 1;
     /* 0xEA */ u16 winEnabled : 1; // the window has an area
-} UnkStruct_02028f7c; // size 0xEC
+} ScriptScreenFx; // size 0xEC
 
 // One object of a script context: its type (0-6), the object and the word it was created from.
 typedef struct {
     /* 0x00 */ s32 type;
     /* 0x04 */ void *obj;
     /* 0x08 */ u32 arg;
-} UnkStruct_0211a79c_Entry;
+} ScriptEntry;
 
 // A script context: one running script and its objects.
 typedef struct {
     /* 0x000 */ u32 paused : 1;
     /* 0x000 */ u32 unk_000_1 : 1;
     /* 0x004 */ u32 *script;
-    /* 0x008 */ u32 requests; // 1: stop, 2: pause, 4: resume, 8: restarted
+    /* 0x008 */ u32 requests; // SCRIPT_REQUEST_*
     /* 0x00C */ void (*callback)(void *arg);
     /* 0x010 */ void *callbackArg;
     /* 0x014 */ s32 entryCount;
-    /* 0x018 */ UnkStruct_0211a79c_Entry entries[162];
-} UnkStruct_0211a79c_Elem; // size 0x7B0
+    /* 0x018 */ ScriptEntry entries[SCRIPT_MAX_OBJECTS];
+} ScriptContext; // size 0x7B0
 
-// func_02024778.c
-BOOL func_02024a2c(UnkStruct_0211a79c_Elem *elem, u32 *script);
-BOOL func_02024afc(u32 requests);
-UnkStruct_0211a79c_Elem *func_02024b28(void);
-void *func_02024b48(UnkStruct_0211a79c_Elem *elem, s32 type, s32 nth);
+// script.c
+BOOL Script_Replace(ScriptContext *elem, u32 *script);
+BOOL Script_Request(u32 requests);
+ScriptContext *Script_GetCurrent(void);
+void *Script_GetObject(ScriptContext *elem, s32 type, s32 nth);
 
-// func_02024e34.c
-BOOL func_02024e34(s32 objCount);
-BOOL func_02024e7c(void);
-BOOL func_02024eb0(void);
+// script_interp.c
+BOOL ScriptState_Init(s32 objCount);
+BOOL ScriptObject_DeleteAll(void);
+BOOL ScriptState_AdvanceFrame(void);
 BOOL func_02024ec0(void);
-UnkStruct_02024e34_Obj *func_02024ec4(u32 *pc);
-BOOL func_02024f1c(UnkStruct_02024e34_Obj *obj);
-BOOL func_02024f30(UnkStruct_02024e34_Obj *obj);
-BOOL func_02025250(UnkStruct_02024e34_Obj *obj, s32 index, s16 value);
-s16 func_0202525c(UnkStruct_02024e34_Obj *obj, s32 index);
-BOOL func_02025284(UnkStruct_02024e34_Obj *obj, s32 op, s32 dest, s32 value);
-BOOL func_0202535c(UnkStruct_02024e34_Obj *obj, u8 cond, u8 index, s16 value);
-s32 func_020253c4(UnkStruct_02024e34_Obj *obj, s32 kind, s32 value);
-u32 func_020253f0(void);
-BOOL func_02025450(s32 slot);
-BOOL func_020254d0(UnkStruct_02024e34_Obj *obj, UnkStruct_020254d0 *track, Vec32 *out);
-BOOL func_02025688(UnkStruct_02024e34_Obj *obj, UnkStruct_020254d0 *track, Vec32 *out);
-s32 func_02025228(void);
-BOOL func_02025234(s32 index, s16 value);
+ScriptObject *ScriptObject_Create(u32 *pc);
+BOOL ScriptObject_Delete(ScriptObject *obj);
+BOOL ScriptObject_Run(ScriptObject *obj);
+BOOL ScriptObject_SetVar(ScriptObject *obj, s32 index, s16 value);
+s16 ScriptObject_GetVar(ScriptObject *obj, s32 index);
+BOOL ScriptObject_Calculate(ScriptObject *obj, s32 op, s32 dest, s32 value);
+BOOL ScriptObject_TestCondition(ScriptObject *obj, u8 cond, u8 index, s16 value);
+s32 ScriptObject_GetOperand(ScriptObject *obj, s32 kind, s32 value);
+u32 ScriptState_Random(void);
+BOOL ScriptSlot_Free(s32 slot);
+BOOL ScriptTrack_RunCommand(ScriptObject *obj, ScriptTrack *track, Vec32 *out);
+BOOL ScriptTrack_Update(ScriptObject *obj, ScriptTrack *track, Vec32 *out);
+s32 ScriptState_GetFrame(void);
+BOOL ScriptState_SetVar(s32 index, s16 value);
 u32 func_02025278(s32 index);
-BOOL func_0202582c(UnkStruct_0211e564_Request *request);
+BOOL ScriptLoad_Queue(ScriptLoadRequest *request);
 
-// func_02025ab4.c
-BOOL func_02025d4c(void);
-BOOL func_02025da4(Mtx43 *src);
+// script_load.c
+BOOL ScriptLoad_Flush(void);
+BOOL ScriptState_SetCameraRotation(Mtx43 *src);
 
-// func_02025dd4.c
-BOOL func_02025dd4(s32 count);
-BOOL func_02025f24(void);
-UnkStruct_02025f78 *func_02025f78(u32 arg);
-BOOL func_02025fc0(UnkStruct_02025f78 *cam);
-BOOL func_02025fdc(UnkStruct_02025f78 *cam);
-BOOL func_020263c8(UnkStruct_02025f78 *cam);
-BOOL func_020265a0(UnkStruct_02025f78 *cam, Vec32 *pos, Vec32 *target, Vec32 *up);
-BOOL func_020265d8(UnkStruct_02025f78 *cam);
-BOOL func_02026670(UnkStruct_02025f78 *cam);
-BOOL func_020266b8(UnkStruct_02025f78 *cam);
-BOOL func_02026708(UnkStruct_02025f78 *cam);
+// script_camera_pool.c
+BOOL ScriptCamera_InitPool(s32 count);
+BOOL ScriptCamera_FreePool(void);
+ScriptCamera *ScriptCamera_Create(u32 arg);
+BOOL ScriptCamera_Delete(ScriptCamera *cam);
+BOOL ScriptCamera_Run(ScriptCamera *cam);
+BOOL ScriptCamera_Draw(ScriptCamera *cam);
+BOOL ScriptCamera_GetVectors(ScriptCamera *cam, Vec32 *pos, Vec32 *target, Vec32 *up);
+BOOL ScriptCamera_Reset(ScriptCamera *cam);
+BOOL ScriptCamera_Stop(ScriptCamera *cam);
+BOOL ScriptCamera_UpdateBg0Visibility(ScriptCamera *cam);
+BOOL ScriptCamera_UpdateBg0Priority(ScriptCamera *cam);
 
-// func_02026720.c
-BOOL func_02026720(s32 count);
-BOOL func_02026764(void);
-UnkStruct_02026788 *func_02026788(u32 arg);
-BOOL func_020267d8(UnkStruct_02026788 *lights);
-BOOL func_020267ec(UnkStruct_02026788 *lights);
-BOOL func_0202692c(UnkStruct_02026788 *lights);
-BOOL func_02026998(UnkStruct_02026788 *lights);
+// script_lights.c
+BOOL ScriptLights_InitPool(s32 count);
+BOOL ScriptLights_FreePool(void);
+ScriptLights *ScriptLights_Create(u32 arg);
+BOOL ScriptLights_Delete(ScriptLights *lights);
+BOOL ScriptLights_Run(ScriptLights *lights);
+BOOL ScriptLights_Draw(ScriptLights *lights);
+BOOL ScriptLights_Reset(ScriptLights *lights);
 
-// func_02026a0c.c
-BOOL func_02026a0c(s32 count);
-BOOL func_02026a7c(void);
-BOOL func_02026ab8(void);
-UnkStruct_02026ac8 *func_02026ac8(u32 arg);
-BOOL func_02026b14(UnkStruct_02026ac8 *obj);
-BOOL func_02026b40(UnkStruct_02026ac8 *obj);
-BOOL func_0202771c(UnkStruct_02026ac8 *obj);
-BOOL func_020278ac(UnkStruct_02026ac8 *obj);
-BOOL func_020278d4(UnkStruct_02026ac8 *obj, UnkStruct_020278d4_Desc *desc);
+// script_obj3d.c
+BOOL ScriptObj3d_InitPool(s32 count);
+BOOL ScriptObj3d_FreePool(void);
+BOOL ScriptObj3d_BeginDraw(void);
+ScriptObj3d *ScriptObj3d_Create(u32 arg);
+BOOL ScriptObj3d_Delete(ScriptObj3d *obj);
+BOOL ScriptObj3d_Run(ScriptObj3d *obj);
+BOOL ScriptObj3d_Draw(ScriptObj3d *obj);
+BOOL ScriptObj3d_IsLoading(ScriptObj3d *obj);
+BOOL ScriptObj3d_SetPolygon(ScriptObj3d *obj, ScriptPolygonDesc *desc);
 
-// func_02028f0c.c
-BOOL func_02028f0c(s32 count);
-BOOL func_02028f54(void);
-UnkStruct_02028f7c *func_02028f7c(u32 arg);
-BOOL func_02028fcc(UnkStruct_02028f7c *obj);
-BOOL func_02028fe4(UnkStruct_02028f7c *obj);
-BOOL func_020292b4(UnkStruct_02028f7c *obj);
+// script_screen_fx.c
+BOOL ScriptScreenFx_InitPool(s32 count);
+BOOL ScriptScreenFx_FreePool(void);
+ScriptScreenFx *ScriptScreenFx_Create(u32 arg);
+BOOL ScriptScreenFx_Delete(ScriptScreenFx *obj);
+BOOL ScriptScreenFx_Run(ScriptScreenFx *obj);
+BOOL ScriptScreenFx_Draw(ScriptScreenFx *obj);
 
 #endif // SCRIPT_H

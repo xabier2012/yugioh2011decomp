@@ -1,5 +1,5 @@
 // Decks: loading a .ydc file, checking card limits, and the per-slot deck and name tables
-// (fields of data_020b878c, include/variables.h).
+// (fields of gDuelSetup, include/variables.h).
 #pragma thumb on
 
 #include "functions.h"
@@ -11,7 +11,7 @@ typedef struct {
     /* 0x16 */ u16 unk_16;
     /* 0x18 */ u8 unk_18;
     /* 0x1C */ Deck deck;
-} UnkStruct_02018448; // size 0xDC
+} NamedDeck; // size 0xDC
 
 typedef struct {
     /* 0x00 */ u8 unk_00[0x38];
@@ -29,9 +29,9 @@ void func_02089774(const void *src, void *dest, u32 size);
 u32 func_02094b00(const char *str);
 char *func_02094b8c(char *dest, const char *src, u32 n);
 
-BOOL func_02018230(Deck *deck, const char *path) {
+BOOL Deck_Load(Deck *deck, const char *path) {
     u32 i = 0;
-    u8 *file = func_020168e8(path, 4, 0);
+    u8 *file = File_Load(path, 4, 0);
     u16 *p;
 
     func_02089494(0, deck, sizeof(Deck));
@@ -48,13 +48,13 @@ BOOL func_02018230(Deck *deck, const char *path) {
     for (i = 0; i < deck->sideCount; i++) {
         deck->side[i] = *p++;
     }
-    func_02016aa8(file);
+    File_Free(file);
     return TRUE;
 }
 
 // Clears every card beyond the limit that func_0202af48 returns for it (the main deck shares
 // the count with the side deck). Returns the percentage of cards kept, at least 1 if any is.
-s32 func_020182b0(Deck *deck) {
+s32 Deck_ApplyLimits(Deck *deck) {
     u32 i, j;
     u32 side = deck->sideCount;
     u32 rest = deck->mainCount + deck->extraCount;
@@ -148,36 +148,36 @@ s32 func_020182b0(Deck *deck) {
     return total * 100 / (s32)(side + rest);
 }
 
-s32 func_0201842c(Deck *deck) {
+s32 Deck_GetLegalPercent(Deck *deck) {
     Deck copy = *deck;
-    return func_020182b0(&copy);
+    return Deck_ApplyLimits(&copy);
 }
 
-void func_02018448(s32 slot, UnkStruct_02018448 *src) {
+void DuelSetup_SetDeck(s32 slot, NamedDeck *src) {
     if (src != NULL) {
-        data_020b878c.unk_1E4[slot] = src->unk_00;
-        data_020b878c.unk_2D0[slot] = src->unk_18;
-        func_02094b8c(data_020b878c.unk_1E8[slot], src->name, 0x14);
-        data_020b878c.unk_1E8[slot][0x14] = '\0';
-        func_02089774(&src->deck, &data_020b878c.decks[slot], sizeof(Deck));
-        data_020b878c.unk_2D4[slot] = src->unk_16;
+        gDuelSetup.unk_1E4[slot] = src->unk_00;
+        gDuelSetup.unk_2D0[slot] = src->unk_18;
+        func_02094b8c(gDuelSetup.deckNames[slot], src->name, 0x14);
+        gDuelSetup.deckNames[slot][0x14] = '\0';
+        func_02089774(&src->deck, &gDuelSetup.decks[slot], sizeof(Deck));
+        gDuelSetup.unk_2D4[slot] = src->unk_16;
     }
 }
 
-void func_020184a8(s32 slot, UnkStruct_02018448 *dst) {
-    dst->unk_00 = data_020b878c.unk_1E4[slot];
-    dst->unk_18 = data_020b878c.unk_2D0[slot];
-    func_02094b8c(dst->name, data_020b878c.unk_1E8[slot], 0x14);
+void DuelSetup_GetDeck(s32 slot, NamedDeck *dst) {
+    dst->unk_00 = gDuelSetup.unk_1E4[slot];
+    dst->unk_18 = gDuelSetup.unk_2D0[slot];
+    func_02094b8c(dst->name, gDuelSetup.deckNames[slot], 0x14);
     dst->name[0x14] = '\0';
-    func_02089774(&data_020b878c.decks[slot], &dst->deck, sizeof(Deck));
-    dst->unk_16 = data_020b878c.unk_2D4[slot];
+    func_02089774(&gDuelSetup.decks[slot], &dst->deck, sizeof(Deck));
+    dst->unk_16 = gDuelSetup.unk_2D4[slot];
 }
 
 // Names that do not fit in 0x38 characters end in "..".
-void func_02018500(s32 slot, s32 id) {
+void DuelSetup_SetName(s32 slot, s32 id) {
     const char *name;
 
-    if (data_020b878c.unk_7AA == 0 && func_0201a428(id & 0x7FFFFFFF) >= 286) {
+    if (gDuelSetup.unk_7AA == 0 && func_0201a428(id & 0x7FFFFFFF) >= 286) {
         if (func_0201b36c(0x2733)) {
             name = func_0202b64c(0x5BC);
         } else if (func_0201b36c(0x2734)) {
@@ -190,11 +190,11 @@ void func_02018500(s32 slot, s32 id) {
     } else {
         name = func_02019ad0(id & 0x7FFFFFFF);
     }
-    func_02094b8c(data_020b878c.unk_0FC[slot], name, 0x38);
+    func_02094b8c(gDuelSetup.names[slot], name, 0x38);
     if (func_02094b00(name) > 0x38) {
-        data_020b878c.unk_0FC[slot][0x36] = '.';
-        data_020b878c.unk_0FC[slot][0x37] = '.';
-        data_020b878c.unk_0FC[slot][0x38] = '\0';
+        gDuelSetup.names[slot][0x36] = '.';
+        gDuelSetup.names[slot][0x37] = '.';
+        gDuelSetup.names[slot][0x38] = '\0';
     }
-    data_020b878c.unk_0F8[slot] = data_0212646c.unk_38_8;
+    gDuelSetup.unk_0F8[slot] = data_0212646c.unk_38_8;
 }

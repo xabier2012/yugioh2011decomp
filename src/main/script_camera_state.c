@@ -1,5 +1,5 @@
 // Script cameras, part 3 of 3: reading the vectors, reset, stop, and BG0 visibility and
-// priority. See func_02025dd4.c for why the original file is split.
+// priority. See script_camera_pool.c for why the original file is split.
 #pragma thumb on
 
 #include "functions.h"
@@ -7,7 +7,7 @@
 #include "script.h"
 
 // Copies out the camera's position, target and up vector (any of them can be NULL).
-BOOL func_020265a0(UnkStruct_02025f78 *cam, Vec32 *pos, Vec32 *target, Vec32 *up) {
+BOOL ScriptCamera_GetVectors(ScriptCamera *cam, Vec32 *pos, Vec32 *target, Vec32 *up) {
     if (pos != NULL) {
         *pos = cam->pos;
     }
@@ -20,17 +20,17 @@ BOOL func_020265a0(UnkStruct_02025f78 *cam, Vec32 *pos, Vec32 *target, Vec32 *up
     return TRUE;
 }
 
-// Resets everything but the type-0 object part: shown on BG0 with priority 0, black.
-BOOL func_020265d8(UnkStruct_02025f78 *cam) {
-    UnkStruct_02024e34_Obj base = cam->base;
+// Resets everything but the ScriptObject part: shown on BG0 with priority 0, black.
+BOOL ScriptCamera_Reset(ScriptCamera *cam) {
+    ScriptObject base = cam->base;
     s32 i;
 
-    func_020894c8(0, cam, sizeof(UnkStruct_02025f78));
+    func_020894c8(0, cam, sizeof(ScriptCamera));
     cam->base = base;
     cam->active = TRUE;
     cam->bg0Visible = TRUE;
-    func_020266b8(cam);
-    func_02026708(cam);
+    ScriptCamera_UpdateBg0Visibility(cam);
+    ScriptCamera_UpdateBg0Priority(cam);
     func_02082cf8(cam->clearColor, cam->clearAlpha, 0x7FFF, 0x3F, FALSE);
     for (i = 0; i < 3; i++) {
         cam->tracks[i].slot = -1;
@@ -40,12 +40,12 @@ BOOL func_020265d8(UnkStruct_02025f78 *cam) {
 }
 
 // Stops the camera's moves and deactivates it.
-BOOL func_02026670(UnkStruct_02025f78 *cam) {
+BOOL ScriptCamera_Stop(ScriptCamera *cam) {
     s32 i;
 
     for (i = 0; i < 3; i++) {
         if (cam->tracks[i].slot >= 0) {
-            func_02025450(cam->tracks[i].slot);
+            ScriptSlot_Free(cam->tracks[i].slot);
             cam->tracks[i].slot = -1;
             cam->tracks[i].active = FALSE;
         }
@@ -56,7 +56,7 @@ BOOL func_02026670(UnkStruct_02025f78 *cam) {
 
 // Shows BG0 if the camera is active and visible; otherwise leaves only BG0's bit as it was
 // and clears the other planes (as written: `& 1`, not `& ~1`).
-BOOL func_020266b8(UnkStruct_02025f78 *cam) {
+BOOL ScriptCamera_UpdateBg0Visibility(ScriptCamera *cam) {
     u32 planes;
 
     if (cam->active && cam->bg0Visible) {
@@ -70,7 +70,7 @@ BOOL func_020266b8(UnkStruct_02025f78 *cam) {
     return TRUE;
 }
 
-BOOL func_02026708(UnkStruct_02025f78 *cam) {
+BOOL ScriptCamera_UpdateBg0Priority(ScriptCamera *cam) {
     REG_BG0CNT = (REG_BG0CNT & ~3) | cam->bg0Priority;
     return TRUE;
 }

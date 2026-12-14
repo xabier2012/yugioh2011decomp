@@ -1,8 +1,8 @@
-// Script cameras (script object type 1, see func_02024778.c), part 1 of 3: the pool of
-// UnkStruct_02025f78. func_02025dd4 also sets up the 3D engine on BG0 of the main screen.
-// The original file ran from 0x02025dd4 to 0x02026720; it is split because func_02025dd4 and
-// func_020263c8 do not match yet (notas: intentos.md). The rest is in func_02025fc0.c and
-// func_020265a0.c. This unit is not `complete`: it holds func_02025dd4 and the pool, a static
+// Script cameras (SCRIPT_OBJECT_CAMERA, see script.c), part 1 of 3: the pool of
+// ScriptCamera. ScriptCamera_InitPool also sets up the 3D engine on BG0 of the main screen.
+// The original file ran from 0x02025dd4 to 0x02026720; it is split because ScriptCamera_InitPool and
+// ScriptCamera_Draw do not match yet. The rest is in script_camera_run.c and
+// script_camera_state.c. This unit is not `complete`: it holds ScriptCamera_InitPool and the pool, a static
 // local that the matched functions after it cannot share across objects.
 #pragma thumb on
 
@@ -11,9 +11,9 @@
 #include "script.h"
 
 typedef struct {
-    /* 0x0 */ UnkStruct_02025f78 *cameras;
+    /* 0x0 */ ScriptCamera *cameras;
     /* 0x4 */ s32 count;
-} UnkStruct_02121a0c;
+} ScriptCameraPool;
 
 typedef struct {
     /* 0x00 */ u32 unk_00[4];
@@ -42,24 +42,24 @@ void func_02082dd0(s32 arg0);
 // address from two literal pool entries, one for the address and one for direct accesses: mwcc
 // does that for a function-local static, not for a file-level one. `inline` keeps the getter
 // itself out of the object. The pools of the other script object types (2-6) look the same.
-static inline UnkStruct_02121a0c *GetCameraPool(void) {
-    static UnkStruct_02121a0c pool;
+static inline ScriptCameraPool *GetCameraPool(void) {
+    static ScriptCameraPool pool;
 
     return &pool;
 }
 
 // Allocates `count` cameras and sets up the 3D engine.
-BOOL func_02025dd4(s32 count) {
+BOOL ScriptCamera_InitPool(s32 count) {
     UnkStruct_0207c8b8 unused;
-    UnkStruct_02121a0c *pool = GetCameraPool();
+    ScriptCameraPool *pool = GetCameraPool();
     u32 planes;
 
-    func_020894c8(0, pool, sizeof(UnkStruct_02121a0c));
+    func_020894c8(0, pool, sizeof(ScriptCameraPool));
     GetCameraPool()->count = count;
     if (GetCameraPool()->cameras == NULL) {
-        u32 size = count * sizeof(UnkStruct_02025f78);
+        u32 size = count * sizeof(ScriptCamera);
 
-        pool->cameras = func_02016468(size, 4, 5);
+        pool->cameras = Heap_Alloc(size, 4, 5);
         func_020894c8(0, pool->cameras, size);
     }
     func_02001cb8(0, 0);
@@ -93,12 +93,12 @@ BOOL func_02025dd4(s32 count) {
 }
 
 // Frees the cameras and hides BG0.
-BOOL func_02025f24(void) {
-    UnkStruct_02121a0c *pool = GetCameraPool();
+BOOL ScriptCamera_FreePool(void) {
+    ScriptCameraPool *pool = GetCameraPool();
     u32 planes;
 
     if (GetCameraPool()->cameras != NULL) {
-        func_020164dc(pool->cameras);
+        Heap_Free(pool->cameras);
         pool->cameras = NULL;
     }
     planes = (REG_DISPCNT & 0x1F00) >> 8;
@@ -108,9 +108,9 @@ BOOL func_02025f24(void) {
 }
 
 // Takes a free camera and points it at the commands at `arg`. NULL if none is free.
-UnkStruct_02025f78 *func_02025f78(u32 arg) {
-    UnkStruct_02121a0c *pool = GetCameraPool();
-    UnkStruct_02025f78 *cam;
+ScriptCamera *ScriptCamera_Create(u32 arg) {
+    ScriptCameraPool *pool = GetCameraPool();
+    ScriptCamera *cam;
     s32 i;
 
     for (i = 0; i < GetCameraPool()->count; i++) {
@@ -122,7 +122,7 @@ UnkStruct_02025f78 *func_02025f78(u32 arg) {
         return NULL;
     }
     cam = &pool->cameras[i];
-    func_020894c8(0, cam, sizeof(UnkStruct_02025f78));
+    func_020894c8(0, cam, sizeof(ScriptCamera));
     cam->base.pc = (u32 *)arg;
     return cam;
 }

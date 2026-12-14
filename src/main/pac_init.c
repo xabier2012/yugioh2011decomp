@@ -6,12 +6,12 @@
 void Pac_Init(void) {
     s32 i;
 
-    data_02112488.blocks = data_0211279c;
+    sPacCache.blocks = sPacBlocks;
     for (i = 0; i < PAC_BLOCK_COUNT; i++) {
-        data_0211249c[i] = FALSE;
+        sPacBlockUsed[i] = FALSE;
     }
     for (i = 0; i < PAC_INDEX_COUNT; i++) {
-        data_0211259c[i].hash = -1;
+        sPacIndexes[i].hash = -1;
     }
-    data_02112488.useCounter = 0;
+    sPacCache.useCounter = 0;
 }

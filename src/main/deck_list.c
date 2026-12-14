@@ -43,11 +43,11 @@ const char *func_020180f4(s32 index) {
     return data_020aa018[index];
 }
 
-s32 func_02018100(void) {
+s32 DeckList_GetCount(void) {
     return 301;
 }
 
-const char *func_02018108(s32 index) {
+const char *DeckList_GetFilePath(s32 index) {
     static char path[32];
     u16 *offsets;
     char *names;
@@ -57,12 +57,12 @@ const char *func_02018108(s32 index) {
         func_020508f0(path, data_020aab84, data_020a9fdc[index - 286]);
     } else {
         path[0] = 0;
-        offsets = func_020168e8(data_020aab90, 4, 0);
+        offsets = File_Load(data_020aab90, 4, 0);
         offset = offsets[index];
-        func_02016aa8(offsets);
-        names = func_020168e8(data_020aaba8, 4, 0);
+        File_Free(offsets);
+        names = File_Load(data_020aaba8, 4, 0);
         func_020508f0(path, data_020aab84, names + offset);
-        func_02016aa8(names);
+        File_Free(names);
     }
     if (path[0] != 0 && RomFile_Exists(path)) {
         return path;
@@ -74,7 +74,7 @@ s32 func_02018198(void) {
     return func_02019ca4();
 }
 
-const char *func_020181a0(s32 index) {
+const char *DeckList_GetName(s32 index) {
     if (index <= 1) {
         return func_0202f99c() + 1;
     }

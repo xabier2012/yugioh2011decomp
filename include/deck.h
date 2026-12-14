@@ -3,7 +3,7 @@
 
 #include "types.h"
 
-// A deck in memory (loaded from a .ydc file by func_02018230, src/main/func_02018230.c).
+// A deck in memory (loaded from a .ydc file by Deck_Load, src/main/deck.c).
 // The section sizes follow from the array lengths. Which of the 0x84/0xA2 arrays is the side
 // deck and which the extra deck is inferred, not verified: the main deck is checked together
 // with the 0x84 array, and a .ydc file stores the 0xA2 array before the 0x84 one.

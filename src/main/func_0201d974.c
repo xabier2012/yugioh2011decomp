@@ -17,7 +17,7 @@ void func_0201d974(UnkStruct_0201d974 *arg0, s32 arg1, UnkStruct_0201d974_Elem *
     UnkStruct_0201d974_Elem *elem;
     s32 i;
 
-    elem = func_02016468(arg0->count * sizeof(UnkStruct_0201d974_Elem), 4, 0);
+    elem = Heap_Alloc(arg0->count * sizeof(UnkStruct_0201d974_Elem), 4, 0);
     *out = elem;
     i = 0;
     // A for loop matches too unless the file is built with -ipa file, which adds a count > 0

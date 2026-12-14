@@ -43,13 +43,13 @@ typedef struct {
 typedef struct {
     /* 0x0 */ u32 useCounter; // bumped on every use of an index, for the LRU
     /* 0x4 */ u32 unk_04;
-    /* 0x8 */ u8 *blocks; // data_0211279c
+    /* 0x8 */ u8 *blocks; // sPacBlocks
 } PacCache;
 
-extern PacCache data_02112488;
-extern BOOL data_0211249c[PAC_BLOCK_COUNT]; // block in use
-extern PacIndex data_0211259c[PAC_INDEX_COUNT];
-extern u8 data_0211279c[PAC_BLOCK_COUNT * PAC_BLOCK_SIZE];
+extern PacCache sPacCache;
+extern BOOL sPacBlockUsed[PAC_BLOCK_COUNT]; // block in use
+extern PacIndex sPacIndexes[PAC_INDEX_COUNT];
+extern u8 sPacBlocks[PAC_BLOCK_COUNT * PAC_BLOCK_SIZE];
 
 s32 Pac_StrCopy(char *dest, s32 size, const char *src);
 s32 Pac_StrAppend(char *dest, s32 size, const char *src);

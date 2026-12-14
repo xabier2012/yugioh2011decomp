@@ -45,12 +45,12 @@ functions of ARM9 main, now in `src/main/`, gave:
 | `2.0/base` to `2.0/sp2p4` | 5 |
 | `1.2/base` to `1.2/sp4` | 0 |
 
-`2.0/*` differs in `func_020181f8`, `func_02018e6c`, `func_02018edc`, `func_0201d974`,
-`func_02022e98` and `func_02024778` (register allocation and scheduling); `1.2/*` uses another
+`2.0/*` differs in `func_020181f8`, `DuelSetup_InitMode0`, `DuelSetup_InitMode8`, `func_0201d974`,
+`func_02022e98` and `Script_Init` (register allocation and scheduling); `1.2/*` uses another
 prologue and epilogue.
 
 - **Optimization `-O4,s`** (size). With `-O4,p` the loop of `func_0201d974` is laid out
-  differently, and `func_02018edc` and `func_020181f8` stop matching. `-O2,s`, `-O3,s` and
+  differently, and `DuelSetup_InitMode8` and `func_020181f8` stop matching. `-O2,s`, `-O3,s` and
   `-O4,s` gave the same code for every function tried, so the level itself is not proven.
 - **ARM overlays:** three ARM functions of overlay 1 (`src/ov001/`) and the C++ constructor
   `func_ov003_0214d51c` match every `dsi/*` and `2.0/*` version and no `1.2/*` one. That fits
@@ -121,7 +121,7 @@ on,noauto -enum int -lang c99`, and most game files with `-thumb`.
 The game's `.rodata` is sorted by size inside each source file: in the block used by
 `func_02023188`-`func_02023708`, the objects grow from 2 to 0x278 bytes while the functions
 that use them come in any order, and the same holds for the blocks after it. The lights file
-(`src/main/func_02026720.c`) has three local array initializers: by function, `ids` (0x10
+(`src/main/script_lights.c`) has three local array initializers: by function, `ids` (0x10
 bytes) then `dirs` (0x18) and `colors` (8); in the ROM, `colors`, `ids`, `dirs`.
 
 Every `dsi/*` version emits one `.rodata` section per object, in source order, and the linker
@@ -149,7 +149,7 @@ matched functions were unaffected.
   such a change `ninja check` reports the new name ("Possible name: @NNN") and `symbols.txt`
   has to follow.
 - Scalar locals spilled to the stack got their slots in declaration order from the top down
-  (the first declared at the highest address) in `func_0202817c`, the one function checked so
+  (the first declared at the highest address) in `ScriptObj3d_SetModel`, the one function checked so
   far; its three arrays did not follow that order. A variable assigned in two separate places
   can get two slots, so a function that reuses one variable may need one variable per use.
 - String literals go to `.data`, not `.rodata`, one section each and in source order, also with
@@ -169,16 +169,16 @@ matched functions were unaffected.
   twice, once for a hash and once for a free slot), so how that was produced is still open.
 - A `static inline` function that divides (`/ 31`, a call to `_s32_div_f`) is not inlined
   either: it is emitted on its own and called. The same function with `>> 5` instead is
-  inlined. The polygon drawer of `func_02026a0c.c` has the color product inlined four times,
+  inlined. The polygon drawer of `script_obj3d.c` has the color product inlined four times,
   so it is written as a macro there.
 - A `static inline` function with an `if`/`else` (no loop) called from two places is not
   inlined: it is emitted on its own (a local symbol) and called, with the default flags and with
   `-inline on`, `auto`, `all`, `smart`, `deferred` or `level=8`, and also as a plain `static`
   function. Called from one place, it is inlined and its constant arguments are folded into the
   body. `#pragma always_inline on` inlines every call, also folding the constants. Seen in
-  `func_0202960c`, whose cases load a different constant into a register and jump to one shared
+  `ScriptScreenFx_UpdateWindowVisibility`, whose cases load a different constant into a register and jump to one shared
   body: neither form gives that; a variable assigned on two paths that meet does (the comment
-  in `src/main/func_02028f0c.c`).
+  in `src/main/script_screen_fx.c`).
 - `-inline deferred` emits a file's functions in reverse order.
 - With `-inline off` (or `none`), 85 of the 86 functions matched at the time still matched;
   `func_0201d974` (then written with `for`) changed its loop shape (test at the top instead of
@@ -194,8 +194,8 @@ front of the function, with the rest of the file still at `-O4,s`:
 
 ```c
 #pragma optimize_for_size off
-void func_02027fa8(...) { ... }   // TEXIMAGE_PARAM
-void func_02027fe4(...) { ... }   // VTX_16
+void ScriptObj3d_SetTexImageParam(...) { ... }   // TEXIMAGE_PARAM
+void ScriptObj3d_SetVertex(...) { ... }   // VTX_16
 #pragma optimize_for_size reset
 ```
 
@@ -205,12 +205,12 @@ that push `lr`; many write one hardware register with a mask (`0x02020bb0`: BG c
 `0x020294a8`: window, `0x02027fa8`: texture parameters), like inline register helpers. Whether
 the pragma is how the original did it is open (they could come from a header); it is the only
 setting found that reproduces them. One hint for the header theory, not tested: in
-`src/main/func_02028f0c.c` the four window-layer setters of this kind (`func_02029488`,
-`func_020294a8`, `func_020294d0`, `func_02029724`) each sit right after the first function
+`src/main/script_screen_fx.c` the four window-layer setters of this kind (`ScriptScreenFx_SetWin0Inside`,
+`ScriptScreenFx_SetWin1Inside`, `ScriptScreenFx_SetWinOutside`, `ScriptScreenFx_SetSubWinOutside`) each sit right after the first function
 that calls them, in the order of its calls, which is where an out-of-line copy of an inline
 function would go; and the same setter for the sub screen's `WININ` is inlined in
-`func_0202969c`, written out in the ROM. Without the pragma, `-ipa file` also inlined the call
-`func_02027fa8(0, 0, 0, 0, 0, 0, 0, 0)` into the function before it, which the ROM does not.
+`ScriptScreenFx_UpdateWindowLayers`, written out in the ROM. Without the pragma, `-ipa file` also inlined the call
+`ScriptObj3d_SetTexImageParam(0, 0, 0, 0, 0, 0, 0, 0)` into the function before it, which the ROM does not.
 `-O4,p` also inlines functions with loops (above); the pragma does not, neither around the
 helper nor around the caller (tried for `Pac_GetIndex`).
 

@@ -2,8 +2,8 @@
 #define CARD_H
 
 // The card database: the card tables of bin2.pac (docs/formats/cards.md) and the texts and
-// pictures that go with them. One original file, split for now into src/main/func_02029744.c,
-// func_02029984.c and func_02029ce0.c (see the first).
+// pictures that go with them. One original file, split for now into src/main/card_load.c,
+// card_cache.c and card.c (see the first).
 
 #include "types.h"
 
@@ -12,6 +12,11 @@
 // (0: no card), bits 14 and 15 are flags (docs/formats/cards.md, "Internal ids").
 #define CID_FIRST 0xD48
 #define CID_END 0x24E9
+#define CID_MASK 0x3FFF // a cid takes 14 bits
+
+#define INTERNAL_ID_INDEX_MASK 0x3FFF
+#define INTERNAL_ID_FLAG_14 0x4000 // meaning not known yet
+#define INTERNAL_ID_FLAG_15 0x8000 // meaning not known yet
 
 // A record of CARD_Prop.bin (indexed by internal id; record 0 is empty).
 typedef struct {
@@ -21,7 +26,7 @@ typedef struct {
     /* 0x4 */ u32 unk_04;
 } CardProp; // size 0x8
 
-// The loaded files. The caller owns this block and hands it over with func_02029744.
+// The loaded files. The caller owns this block and hands it over with Card_InitFiles.
 typedef struct {
     /* 0x00 */ s32 language; // replaces the '#' of the file names
     /* 0x04 */ char *names;  // CARD_Name_#.bin
@@ -62,31 +67,31 @@ typedef struct {
     /* 0x14 */ u8 unk_14[8];
     /* 0x1C */ CardProp *cache;
     /* 0x20 */ u8 unk_20[0x10];
-} UnkStruct_02121a5c; // size 0x30
+} CardDb; // size 0x30
 
-extern UnkStruct_02121a5c data_02121a5c;
+extern CardDb sCardDb;
 
 // Strings of the card file that more than one of its parts uses (not claimed yet).
 extern const char data_020ab700[]; // "bin2/CARD_IntID.bin"
 extern const char data_020ab730[]; // "bin2/CARD_Indx_#.bin"
 extern const char data_020ab748[]; // "bin2/CARD_Name_#.bin"
 
-// func_02029744.c, func_02029984.c and func_02029ce0.c; the ones in between do not match yet.
-void func_02029744(CardFiles *files);
-void func_0202975c(CardFiles *files);
-void func_02029768(void);
-void func_020297c4(s32 language);
-void func_02029850(void);
-CardCacheNode *func_02029930(s16 *index, s32 id);
-void func_02029984(s16 id);
-s32 func_02029b90(s32 id);
-CardProp *func_02029c0c(s16 id);
-void func_02029ce0(s32 language);
-void func_02029ddc(void);
-u16 func_02029e1c(s32 cid);
-s32 func_02029e4c(s32 cid);
-BOOL func_02029e60(s32 cid);
-BOOL func_02029e80(s32 cid);
-s32 func_02029e9c(s32 id);
+// card_load.c, card_cache.c and card.c; the ones in between do not match yet.
+void Card_InitFiles(CardFiles *files);
+void Card_SetFiles(CardFiles *files);
+void Card_LoadDialogTexts(void);
+void Card_LoadAll(s32 language);
+void Card_FreeAll(void);
+CardCacheNode *CardCache_FindNode(s16 *index, s32 id);
+void CardCache_Remove(s16 id);
+s32 CardCache_ReadRecord(s32 id);
+CardProp *CardCache_Get(s16 id);
+void Card_LoadWithCache(s32 language);
+void Card_LoadNames(void);
+u16 Card_GetInternalId(s32 cid);
+s32 Card_GetPropIndex(s32 cid);
+BOOL Card_GetInternalIdBit15(s32 cid);
+BOOL Card_GetInternalIdBit14(s32 cid);
+s32 Card_GetCid(s32 id);
 
 #endif // CARD_H

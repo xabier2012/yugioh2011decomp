@@ -51,27 +51,27 @@ s32 Pac_StrAppend(char *dest, s32 size, const char *src) {
 void *Pac_AllocBlock(void) {
     u8 index = Pac_TakeBlock();
 
-    return data_02112488.blocks + index * PAC_BLOCK_SIZE;
+    return sPacCache.blocks + index * PAC_BLOCK_SIZE;
 }
 
 void Pac_FreeNameBlock(PacNameBlock *block) {
-    data_0211249c[((u8 *)block - data_02112488.blocks) / PAC_BLOCK_SIZE] = FALSE;
+    sPacBlockUsed[((u8 *)block - sPacCache.blocks) / PAC_BLOCK_SIZE] = FALSE;
 }
 
 void Pac_FreeTableBlock(PacTableBlock *block) {
-    data_0211249c[((u8 *)block - data_02112488.blocks) / PAC_BLOCK_SIZE] = FALSE;
+    sPacBlockUsed[((u8 *)block - sPacCache.blocks) / PAC_BLOCK_SIZE] = FALSE;
 }
 
 PacNameBlock *Pac_NextNameBlock(PacNameBlock *block) {
     if (block->next == PAC_BLOCK_NONE) {
         return NULL;
     }
-    return (PacNameBlock *)(data_02112488.blocks + block->next * PAC_BLOCK_SIZE);
+    return (PacNameBlock *)(sPacCache.blocks + block->next * PAC_BLOCK_SIZE);
 }
 
 PacTableBlock *Pac_NextTableBlock(PacTableBlock *block) {
     if (block->next == PAC_BLOCK_NONE) {
         return NULL;
     }
-    return (PacTableBlock *)(data_02112488.blocks + block->next * PAC_BLOCK_SIZE);
+    return (PacTableBlock *)(sPacCache.blocks + block->next * PAC_BLOCK_SIZE);
 }

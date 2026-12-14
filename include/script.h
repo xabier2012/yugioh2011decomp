@@ -145,8 +145,8 @@ typedef struct {
 
 // How a model object is built: a model file and its animations, loaded by name.
 typedef struct {
-    /* 0x00 */ char *name;
-    /* 0x04 */ char *dir;
+    /* 0x00 */ char *dir;  // "/monmodel/..." for the monster models
+    /* 0x04 */ char *name; // of the files inside the archive: "<name>_mdlanm.bin", ...
     /* 0x08 */ Vec32 pos;
     /* 0x14 */ u32 flags;
 } UnkStruct_0202817c_Desc; // size 0x18
@@ -155,17 +155,44 @@ typedef struct {
 typedef struct {
     /* 0x000 */ u8 unk_000[0x34];
     /* 0x034 */ Vec32 pos;
-    /* 0x040 */ s16 rot[3];
+    /* 0x040 */ u16 rot[3];
     /* 0x046 */ u8 unk_046[2];
     /* 0x048 */ Vec32 scale;
     /* 0x054 */ u8 unk_054[0xC];
     /* 0x060 */ u32 unk_060_0 : 1;
     /* 0x060 */ u32 busy : 1;
-    /* 0x064 */ u8 unk_064[0x1C];
-    /* 0x080 */ void *unk_080; // freed with func_01ffa630
+    /* 0x060 */ u32 unk_060_2 : 2;
+    /* 0x060 */ u32 unk_060_4 : 1;
+    /* 0x060 */ u32 unk_060_5 : 1;
+    /* 0x060 */ u32 translucent : 1; // alpha below 31
+    /* 0x060 */ u32 useLightMask : 1;
+    /* 0x060 */ u32 farPlane : 1;
+    /* 0x060 */ u32 unk_060_9 : 4;
+    /* 0x060 */ u32 unk_060_13 : 1;
+    /* 0x060 */ u32 unk_060_14 : 3;
+    /* 0x060 */ u32 unk_060_17 : 1;
+    /* 0x060 */ u32 lightMask : 4;
+    /* 0x064 */ u16 unk_064;
+    /* 0x066 */ u8 unk_066[0x16];
+    /* 0x07C */ u32 alpha : 5;
+    /* 0x07C */ u32 polygonId : 6;
+    /* 0x07C */ u32 unk_07C_11 : 10;
+    /* 0x07C */ u32 unk_07C_21 : 4;
+    /* 0x07C */ u32 unk_07C_25 : 1;
+    /* 0x07C */ u32 unk_07C_26 : 3;
+    /* 0x07C */ u32 unk_07C_29 : 1;
+    /* 0x07C */ u32 unk_07C_30 : 1;
+    /* 0x080 */ void *unk_080; // from "<name>_mdlanm.bin", freed with func_01ffa630
     /* 0x084 */ u8 unk_084[4];
-    /* 0x088 */ void *unk_088; // freed with func_01ffa6f0
-    /* 0x08C */ u8 unk_08C[0x1F8];
+    /* 0x088 */ void *unk_088; // from "<name>_texanm.bin", freed with func_01ffa6f0
+    /* 0x08C */ void *unk_08C;
+    /* 0x090 */ void *unk_090; // from "<name>_matanm.bin"
+    /* 0x094 */ void *unk_094;
+    /* 0x098 */ u8 unk_098[8];
+    /* 0x0A0 */ void *unk_0A0; // from "<name>_texptn.bin"
+    /* 0x0A4 */ void *unk_0A4; // from "<name>_visanm.bin"
+    /* 0x0A8 */ void *unk_0A8;
+    /* 0x0AC */ u8 unk_0AC[0x1D8];
     /* 0x284 */ s16 unk_284;
 } UnkStruct_02026ac8_Model;
 
@@ -174,7 +201,7 @@ typedef struct {
 typedef struct {
     /* 0x00 */ void *modelFile;
     /* 0x04 */ void *texFiles[2];
-    /* 0x0C */ void *unk_0C;
+    /* 0x0C */ void *mdlFile; // "<name>_mdl.bin" inside the model file
     /* 0x10 */ UnkStruct_02026ac8_Model *renderObj;
     /* 0x14 */ s16 sharedIndex; // of the type-3 object whose files it uses
     /* 0x16 */ u8 shared : 1;

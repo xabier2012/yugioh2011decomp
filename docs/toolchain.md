@@ -148,6 +148,10 @@ matched functions were unaffected.
   function and an `enum` put in front of the lights file shifted its three names by 4. After
   such a change `ninja check` reports the new name ("Possible name: @NNN") and `symbols.txt`
   has to follow.
+- Scalar locals spilled to the stack got their slots in declaration order from the top down
+  (the first declared at the highest address) in `func_0202817c`, the one function checked so
+  far; its three arrays did not follow that order. A variable assigned in two separate places
+  can get two slots, so a function that reuses one variable may need one variable per use.
 - String literals go to `.data`, not `.rodata`, one section each and in source order, also with
   `-ipa file` (a three-string probe; not checked against the ROM yet).
 
@@ -194,8 +198,8 @@ that push `lr`; many write one hardware register with a mask (`0x02020bb0`: BG c
 the pragma is how the original did it is open (they could come from a header); it is the only
 setting found that reproduces them. Without the pragma, `-ipa file` also inlined the call
 `func_02027fa8(0, 0, 0, 0, 0, 0, 0, 0)` into the function before it, which the ROM does not.
-`-O4,p` also inlines functions with loops (above); the pragma around the helper does not
-(tried for `Pac_GetIndex`, see the notes). Around the caller: untested.
+`-O4,p` also inlines functions with loops (above); the pragma does not, neither around the
+helper nor around the caller (tried for `Pac_GetIndex`).
 
 ## Build flow (dsd)
 

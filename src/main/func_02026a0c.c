@@ -2,10 +2,9 @@
 // UnkStruct_02026ac8, each a polygon list or a model, run by its own commands and drawn by the
 // 3D engine.
 // The whole original file, 0x02026a0c-0x02028f0c. This unit is not `complete`: func_02026a0c,
-// func_02027a6c and func_02028ebc do not match yet (notas: intentos.md), and func_0202817c,
-// func_02028798, func_02028a70 and func_02028b94 (the model functions) are not
-// written yet. The pool is a static local used from the start to the end of the file, so the
-// file cannot be split into complete units around them, as the cameras are.
+// func_02027a6c and func_02028ebc do not match yet (notas: intentos.md). The pool is a static
+// local used from the start to the end of the file, so the file cannot be split into complete
+// units around them, as the cameras are.
 #pragma thumb on
 
 #include "functions.h"
@@ -46,18 +45,51 @@ typedef struct {
     /* 0x00 */ s32 m[3][3];
 } Mtx33; // size 0x24
 
+extern const char *data_020ab3e0[4]; // "/effect/m4766eff.narc.LZ" and three more
+extern const char *data_020ab3f0[8]; // "/effect/Stage_01_01.narc.LZ" ... "Stage_08_01"
 extern s32 data_020ab410[]; // texture sizes: 8 << n
 extern const char data_020ab580[]; // "/effect/d_cursor"
 extern const char data_020ab594[]; // "/effect/s_cursor"
+extern const char data_020ab5a8[]; // "/monmodel/"
+extern const char data_020ab5b4[]; // "%s%s.narc.LZ"
+extern const char data_020ab5c4[]; // "/effect/e"
+extern const char data_020ab5d0[]; // "/effect/duel_lose"
+extern const char data_020ab5e4[]; // "/effect/duel_win"
+extern const char data_020ab5f8[]; // "/effect/duel_draw"
+extern const char data_020ab60c[]; // "/effect/e0001_card.narc.LZ"
+extern const char data_020ab628[]; // "ARC"
+extern const char data_020ab62c[]; // "ARC:/%s_mdl.bin"
+extern const char data_020ab63c[]; // "ARC:/%s_texptn.bin"
+extern const char data_020ab650[]; // "ARC:/%s_mdlanm.bin"
+extern const char data_020ab664[]; // "ARC:/%s_matanm.bin"
+extern const char data_020ab678[]; // "ARC:/%s_texanm.bin"
+extern const char data_020ab68c[]; // "ARC:/%s_visanm.bin"
 extern s16 data_020b69e8;
 extern s16 data_020b69ec;
+extern u32 data_020b69f0;
+extern u32 data_020b69f4;
 extern u32 data_0211e550;
 
+void *func_01ffa4c0(const char *path);
+void *func_01ffa4e4(const char *path);
+BOOL func_01ffa508(const char *path);
+void func_01ffa630(void *arg0);
+void func_01ffa6f0(void *arg0);
+void *func_01ffaaa8(void *data);
+void *func_01ffacdc(void *data);
+void **func_01ffad58(void *data);
+void **func_01ffaf54(void *data);
+void **func_01ffb164(void *data);
+void **func_01ffb2cc(void *data);
+void *func_01ffb418(void *arg0);
+void *func_01ffb454(void *arg0);
+void *func_01ffb490(void *arg0);
+void *func_01ffb4c8(void *arg0);
 void func_01ffb764(UnkStruct_02026ac8_Model *model, s32 arg1, u32 arg2, UnkStruct_02121a1c_Tex *tex);
 void func_01ffb7e8(UnkStruct_02026ac8_Model *model, s32 arg1, u32 arg2, u32 arg3);
 void func_01ffb9b0(UnkStruct_02026ac8_Model *model, s32 arg1, u32 arg2);
 void func_01ffb9f4(UnkStruct_02026ac8_Model *model, s32 arg1, u32 arg2, u32 arg3);
-void func_01ffbb9c(UnkStruct_02026ac8_Model *model, s32 arg1, s16 arg2);
+void func_01ffbb9c(UnkStruct_02026ac8_Model *model, s32 arg1, s32 frame);
 void func_01ffbcc4(UnkStruct_02026ac8_Model *model);
 void func_01ffbdcc(UnkStruct_02026ac8_Model *model, s32 arg1, s32 arg2);
 void func_01ffbe14(UnkStruct_02026ac8_Model *model, s32 arg1, s32 arg2);
@@ -65,24 +97,37 @@ void func_01ffbe5c(UnkStruct_02026ac8_Model *model, s32 arg1, s32 arg2);
 void func_01ffbea4(UnkStruct_02026ac8_Model *model, s32 arg1, s32 arg2);
 void func_01ffbeec(UnkStruct_02026ac8_Model *model, s32 arg1, s32 arg2);
 void func_01ffbf70(UnkStruct_02026ac8_Model *model, s32 arg1, u32 arg2);
-void func_01ffa630(void *arg0);
-void func_01ffa6f0(void *arg0);
+UnkStruct_02026ac8_Model *func_01ffeab0(void *mdl);
+UnkStruct_02026ac8_Model *func_01ffeaf4(void *mdl, void **texPtn, s32 arg2);
+UnkStruct_02026ac8_Model *func_01ffeb70(void *mdl, UnkStruct_02026ac8_Model *other);
+UnkStruct_02026ac8_Model *func_01ffebf8(void *mdl, UnkStruct_02026ac8_Model *other, void **texPtn,
+                                        s32 arg3);
 void func_01ffec34(UnkStruct_02026ac8_Model *model);
+void func_01ffecc4(UnkStruct_02026ac8_Model *model, s32 arg1, s32 frame, s32 arg3);
+void func_01ffed94(UnkStruct_02026ac8_Model *model, s32 arg1, s32 frame, s32 arg3);
+void func_01ffeee8(UnkStruct_02026ac8_Model *model, s32 arg1, s32 frame, s32 arg3);
+void func_01fff0c0(UnkStruct_02026ac8_Model *model, s32 arg1, s32 frame, s32 arg3);
+void func_01fff26c(UnkStruct_02026ac8_Model *model, s32 arg1, s32 frame, s32 arg3);
 s32 func_01fff42c(void);
 void func_01fff454(s32 *mode, u16 *color);
 void func_01fff48c(s32 *mode, u16 *color);
 void func_01fff4c4(s32 *mode, u16 *color);
 void func_01fff4fc(s32 *mode, u16 *color);
+void func_02016450(s32 heap);
+s32 func_0201645c(void);
+BOOL func_0201757c(void);
+BOOL func_020259b4(UnkStruct_020259b4 *cancel);
+void func_02025dbc(Mtx43 *dest);
 void func_0203c558(Mtx33 *mtx, s16 sin, s16 cos);
 void func_0203c574(Mtx33 *mtx, s16 sin, s16 cos);
 void func_0203c590(Mtx33 *mtx, s16 sin, s16 cos);
-void func_02025dbc(Mtx43 *dest);
+BOOL func_0207c714(void *arc, const char *name, void *file);
+void func_0207c7e0(void *arc);
+void *func_0207c7fc(const char *path);
 void func_02082a58(Mtx43 *mtx);
 void func_02082a6c(Mtx33 *mtx);
-void func_02016450(s32 arg0);
-BOOL func_0201757c(void);
 void func_0208c988(void *heap, void *ptr);
-BOOL func_020259b4(UnkStruct_020259b4 *cancel);
+s32 func_0208cbbc(const char *a, const char *b); // strcmp-like
 BOOL func_02027a24(UnkStruct_02026ac8 *obj);
 void func_02027a6c(UnkStruct_02026ac8 *obj);
 void func_02027fa8(s32 format, s32 texGen, s32 sizeS, s32 sizeT, s32 repeat, s32 flip, s32 color0,
@@ -93,11 +138,11 @@ BOOL func_0202808c(UnkStruct_02026ac8 *obj);
 void func_02028118(UnkStruct_02026ac8 *obj);
 void func_0202812c(UnkStruct_02026ac8 *obj);
 BOOL func_02028150(const char *name);
-BOOL func_0202817c(UnkStruct_02026ac8 *obj, UnkStruct_0202817c_Desc *desc, s32 arg2, s32 arg3);
+BOOL func_0202817c(UnkStruct_02026ac8 *obj, UnkStruct_0202817c_Desc *desc, s32 sharedIndex, s32 arg3);
 BOOL func_02028708(UnkStruct_02026ac8 *obj);
 BOOL func_02028798(UnkStruct_02026ac8 *obj);
-BOOL func_02028a70(UnkStruct_02026ac8 *obj, u32 arg1, u32 arg2, s32 arg3);
-BOOL func_02028b94(UnkStruct_02026ac8 *obj, s8 arg1, u8 arg2, UnkStruct_0202817c_Desc *desc);
+BOOL func_02028a70(UnkStruct_02026ac8 *obj, u32 mode, u32 arg2, s32 frame);
+BOOL func_02028b94(UnkStruct_02026ac8 *obj, s32 index, s32 flags, UnkStruct_0202817c_Desc *desc);
 BOOL func_02028d24(UnkStruct_02026ac8 *obj, s32 index, s32 flags);
 BOOL func_02028dc4(UnkStruct_02026ac8 *obj, s32 light, BOOL on);
 BOOL func_02028e34(UnkStruct_02026ac8 *obj, s32 bit, BOOL on);
@@ -342,7 +387,7 @@ BOOL func_02026b40(UnkStruct_02026ac8 *obj) {
 
             if (!obj->isPolygon) {
                 if (index >= 0) {
-                    func_01ffbb9c(obj->u.model.res.renderObj, index, ARG_LO(obj, obj->base.pc[1] & 0xFFFF));
+                    func_01ffbb9c(obj->u.model.res.renderObj, index, (s16)ARG_LO(obj, obj->base.pc[1] & 0xFFFF));
                 } else {
                     func_01ffbcc4(obj->u.model.res.renderObj);
                 }
@@ -518,7 +563,7 @@ BOOL func_02026b40(UnkStruct_02026ac8 *obj) {
         case 0x63: {
             s32 index = ARG(obj, obj->base.pc[1] & 0xFFFF);
 
-            func_02028b94(obj, obj->base.pc[1] >> 24, obj->base.pc[1] >> 16,
+            func_02028b94(obj, (s8)(obj->base.pc[1] >> 24), (u8)(obj->base.pc[1] >> 16),
                           &((UnkStruct_0202817c_Desc *)obj->base.pc[2])[index]);
             obj->base.pc += 3;
             break;
@@ -1054,6 +1099,213 @@ BOOL func_02028150(const char *name) {
     return found;
 }
 
+// Makes the object a model built from `desc`. With sharedIndex >= 0 it uses the model file of
+// that type-3 object; otherwise it loads "<dir><name>.narc.LZ" (from heap 1 for monster models
+// and some effects). The file is mounted as "ARC:" to read the model and the animations that
+// desc->flags asks for. With arg3 >= 0 the render object is built together with that object's.
+BOOL func_0202817c(UnkStruct_02026ac8 *obj, UnkStruct_0202817c_Desc *desc, s32 sharedIndex, s32 arg3) {
+    UnkStruct_02024e34_Obj base;
+    UnkStruct_02026ac8_ModelRes *res;
+    char path[64];
+    u8 arc[0x68];
+    void *mdl;
+    s32 i;
+    // One variable per value, in this order: the first one declared gets the highest stack slot.
+    u32 unk_144;
+    u32 unk_148;
+    BOOL switched1;
+    s32 heap1;
+    u32 j1;
+    u32 j2;
+    BOOL stage;
+    BOOL switched2;
+    s32 heap2;
+    BOOL monster;
+    BOOL effect;
+    func_0201645c();
+    base = obj->base;
+    unk_144 = obj->unk_144;
+    unk_148 = obj->unk_148;
+    func_020894c8(0, obj, sizeof(UnkStruct_02026ac8));
+    obj->base = base;
+    obj->unk_144 = unk_144;
+    obj->unk_148 = unk_148;
+    obj->u.model.desc = *desc;
+    obj->pos = desc->pos;
+    obj->rot.x = 0;
+    obj->rot.y = 0;
+    obj->rot.z = 0;
+    obj->scale.x = 0x1000;
+    obj->scale.y = 0x1000;
+    obj->scale.z = 0x1000;
+    obj->alpha.x = 0x1F0;
+    obj->alpha.y = 0;
+    obj->alpha.z = 0;
+    obj->polygonIdMode = 0;
+    obj->isPolygon = FALSE;
+    obj->unk_158_1 = TRUE;
+    obj->active = TRUE;
+    obj->unk_158_5 = TRUE;
+    obj->useLightMask = TRUE;
+    obj->lightMask = 0xF;
+    for (i = 0; i < 6; i++) {
+        obj->tracks[i].slot = -1;
+        obj->tracks[i].active = FALSE;
+    }
+    res = &obj->u.model.res;
+    if (sharedIndex >= 0) {
+        UnkStruct_02026ac8 *owner = func_02024b48(func_02024b28(), 3, sharedIndex);
+
+        res->modelFile = owner->u.model.res.modelFile;
+        res->sharedIndex = sharedIndex;
+        res->shared = TRUE;
+    } else {
+        monster = func_02016c98(desc->dir, data_020ab5a8) >= 0;
+        func_020508f0(path, data_020ab5b4, desc->dir, desc->name);
+        effect = FALSE;
+        for (j1 = 0; j1 < 4; j1++) {
+            if (func_0208cbbc(data_020ab3e0[j1], path) == 0) {
+                effect = TRUE;
+                break;
+            }
+        }
+        effect |= func_02016c98(path, data_020ab5c4) >= 0;
+        effect |= func_02016c98(path, data_020ab5d0) >= 0;
+        effect |= func_02016c98(path, data_020ab5e4) >= 0;
+        effect |= func_02016c98(path, data_020ab5f8) >= 0;
+        if (func_0208cbbc(path, data_020ab60c) == 0) {
+            effect = FALSE;
+        }
+        if (func_02016c98(path, data_020ab580) >= 0) {
+            effect = FALSE;
+        }
+        if (func_02016c98(path, data_020ab594) >= 0) {
+            effect = FALSE;
+        }
+        if (monster || effect) {
+            func_02016450(1);
+        }
+        heap1 = func_0201645c();
+        switched1 = func_02028150(path);
+        if (switched1) {
+            func_02016450(0);
+        }
+        if (func_01ffa508(path)) {
+            stage = FALSE;
+            for (j2 = 0; j2 < 8; j2++) {
+                if (func_0208cbbc(data_020ab3f0[j2], path) == 0) {
+                    stage = TRUE;
+                    break;
+                }
+            }
+            if (stage) {
+                res->modelFile = func_01ffa4e4(path);
+            } else {
+                res->modelFile = func_01ffa4c0(path);
+            }
+            res->shared = FALSE;
+            func_02025234(0x1C, 0);
+        } else {
+            obj->active = FALSE;
+            func_02025234(0x1C, 1);
+            return FALSE;
+        }
+        if (switched1) {
+            func_02016450(heap1);
+        }
+        if (monster || effect) {
+            func_02016450(0);
+        }
+    }
+    heap2 = func_0201645c();
+    switched2 = func_02028150(path); // path is not set when the files are shared (as in the ROM)
+    if (switched2) {
+        func_02016450(0);
+    }
+    if (!func_0207c714(arc, data_020ab628, res->modelFile)) {
+        return FALSE;
+    }
+    if (func_0201757c()) {
+        data_020b69f0 = obj->unk_144;
+        data_020b69f4 = obj->unk_148;
+    }
+    if (desc->flags & 2) {
+        func_020508f0(path, data_020ab62c, desc->name);
+        res->mdlFile = func_0207c7fc(path);
+    }
+    mdl = func_01ffaaa8(res->mdlFile);
+    if (desc->flags & 0x20) {
+        void **texPtn;
+
+        func_020508f0(path, data_020ab63c, desc->name);
+        texPtn = func_01ffb164(func_0207c7fc(path));
+        res->anims |= 8;
+        if (arg3 >= 0) {
+            UnkStruct_02026ac8 *other = func_02024b48(func_02024b28(), 3, arg3);
+
+            res->renderObj = func_01ffebf8(mdl, other->u.model.res.renderObj, texPtn, 1);
+        } else {
+            res->renderObj = func_01ffeaf4(mdl, texPtn, 1);
+        }
+        res->renderObj->unk_0A0 = func_01ffb490(*texPtn);
+        func_01fff0c0(res->renderObj, 0, 0, 1);
+        func_01fff0c0(res->renderObj, 1, 0, 1);
+        func_02016450(heap2);
+    } else if (arg3 >= 0) {
+        UnkStruct_02026ac8 *other = func_02024b48(func_02024b28(), 3, arg3);
+
+        res->renderObj = func_01ffeb70(mdl, other->u.model.res.renderObj);
+    } else {
+        res->renderObj = func_01ffeab0(mdl);
+    }
+    func_020164dc(mdl);
+    if (desc->flags & 4) {
+        func_020508f0(path, data_020ab650, desc->name);
+        res->renderObj->unk_080 = func_01ffacdc(func_0207c7fc(path));
+        res->anims |= 1;
+        func_01ffecc4(res->renderObj, 0, 0, 1);
+        func_01ffecc4(res->renderObj, 1, 0, 1);
+    }
+    if (desc->flags & 8) {
+        void **anim;
+
+        func_020508f0(path, data_020ab664, desc->name);
+        anim = func_01ffaf54(func_0207c7fc(path));
+        res->renderObj->unk_090 = anim;
+        res->renderObj->unk_094 = func_01ffb418(*anim);
+        res->anims |= 2;
+        func_01ffeee8(res->renderObj, 0, 0, 1);
+        func_01ffeee8(res->renderObj, 1, 0, 1);
+    }
+    if (desc->flags & 0x10) {
+        void **anim;
+
+        func_020508f0(path, data_020ab678, desc->name);
+        anim = func_01ffad58(func_0207c7fc(path));
+        res->renderObj->unk_088 = anim;
+        res->renderObj->unk_08C = func_01ffb454(*anim);
+        res->anims |= 4;
+        func_01ffed94(res->renderObj, 0, 0, 1);
+        func_01ffed94(res->renderObj, 1, 0, 1);
+    }
+    if (desc->flags & 0x40) {
+        void **anim;
+
+        func_020508f0(path, data_020ab68c, desc->name);
+        anim = func_01ffb2cc(func_0207c7fc(path));
+        res->renderObj->unk_0A4 = anim;
+        res->renderObj->unk_0A8 = func_01ffb4c8(*anim);
+        res->anims |= 0x10;
+        func_01fff26c(res->renderObj, 0, 0, 1);
+        func_01fff26c(res->renderObj, 1, 0, 1);
+    }
+    func_0207c7e0(arc);
+    if (switched2) {
+        func_02016450(heap2);
+    }
+    return TRUE;
+}
+
 // Frees the model object's model, its files (unless they belong to another object) and its
 // tracks.
 BOOL func_02028708(UnkStruct_02026ac8 *obj) {
@@ -1082,6 +1334,230 @@ BOOL func_02028708(UnkStruct_02026ac8 *obj) {
         }
     }
     obj->active = FALSE;
+    return TRUE;
+}
+
+static inline void Model_SetPos(UnkStruct_02026ac8_Model *model, s32 x, s32 y, s32 z) {
+    model->pos.x = x;
+    model->pos.y = y;
+    model->pos.z = z;
+}
+
+// The ROM computes the angles in the order y, z, x, and arguments are evaluated from the last
+// one: so the parameters go x, z, y.
+static inline void Model_SetRot(UnkStruct_02026ac8_Model *model, u16 x, u16 z, u16 y) {
+    model->rot[0] = x;
+    model->rot[1] = y;
+    model->rot[2] = z;
+}
+
+// Copies the object's state to its render object: position plus offset, rotation, scale,
+// polygon id, alpha, animation frame and the drawing flags.
+BOOL func_02028798(UnkStruct_02026ac8 *obj) {
+    UnkStruct_02026ac8_ModelRes *res = &obj->u.model.res;
+    UnkStruct_02121a1c *pool = GetObj3dPool();
+    s32 polygonId = 0;
+    s32 alpha;
+    s32 now;
+    s32 frame;
+
+    Model_SetPos(res->renderObj, obj->pos.x + obj->offset.x, obj->pos.y + obj->offset.y,
+                 obj->pos.z + obj->offset.z);
+    Model_SetRot(res->renderObj, (obj->rot.x & 0xFFF) << 4, (obj->rot.z & 0xFFF) << 4,
+                 (obj->rot.y & 0xFFF) << 4);
+    res->renderObj->scale.x = obj->scale.x;
+    res->renderObj->scale.y = obj->scale.y;
+    res->renderObj->scale.z = obj->scale.z;
+    res->renderObj->unk_07C_25 = obj->unk_158_3;
+    switch (obj->polygonIdMode) {
+    case 0:
+        break;
+    case 1:
+        polygonId = pool->polygonIds[1].start + pool->nextPolygonId;
+        pool->nextPolygonId++;
+        if (pool->nextPolygonId >= pool->polygonIds[1].count) {
+            pool->nextPolygonId = 0;
+        }
+        break;
+    case 2:
+        polygonId = pool->polygonIds[2].start + obj->polygonId;
+        break;
+    }
+    res->renderObj->polygonId = polygonId;
+    res->renderObj->unk_07C_29 = obj->polygonIdMode == 0;
+    alpha = obj->alpha.x >> 4;
+    if (!obj->unk_158_1) {
+        alpha = 0;
+    }
+    if (obj->unk_158_9) {
+        s16 other = obj->unk_156;
+
+        if (other < 0) {
+            if (func_020278ac(obj)) {
+                alpha = 0;
+            }
+        } else if (func_020278ac(func_02024b48(func_02024b28(), 3, other))) {
+            alpha = 0;
+        }
+    }
+    if (alpha != 31) {
+        res->renderObj->alpha = alpha;
+        res->renderObj->translucent = TRUE;
+    } else {
+        res->renderObj->translucent = FALSE;
+    }
+    now = func_02025228();
+    frame = obj->frame.x >> 4;
+    if (frame != obj->lastFrame) {
+        func_01ffbb9c(res->renderObj, 0, frame);
+        obj->lastFrame = frame;
+    }
+    obj->unk_14C = now;
+    if (obj->unk_158_5) {
+        res->renderObj->unk_064 = 0x7FFF;
+        res->renderObj->unk_060_13 = TRUE;
+    } else {
+        res->renderObj->unk_060_13 = FALSE;
+    }
+    res->renderObj->unk_07C_30 = obj->unk_158_6;
+    res->renderObj->unk_060_17 = obj->unk_158_7;
+    res->renderObj->farPlane = obj->unk_158_8 || obj->unk_158_4;
+    res->renderObj->unk_060_4 = obj->unk_158_11;
+    if (obj->useLightMask) {
+        res->renderObj->lightMask = obj->lightMask;
+        res->renderObj->useLightMask = TRUE;
+    } else {
+        res->renderObj->useLightMask = FALSE;
+    }
+    res->renderObj->unk_07C_21 = obj->unk_158_4 ? 1 : 0;
+    return TRUE;
+}
+
+// Sets the frame of every animation the model has (res->anims, one bit per kind). Mode 0
+// sets kinds 6 and 1, modes 1 and 2 set kind 5.
+BOOL func_02028a70(UnkStruct_02026ac8 *obj, u32 mode, u32 arg2, s32 frame) {
+    UnkStruct_02026ac8_ModelRes *res = &obj->u.model.res;
+    UnkStruct_02026ac8_Model *model = res->renderObj;
+    s32 flag = arg2 & 1;
+
+    switch (mode) {
+    case 0:
+        if (res->anims & 1) {
+            func_01ffecc4(model, 6, frame, flag);
+            func_01ffecc4(model, 1, frame, flag);
+        }
+        if (res->anims & 2) {
+            func_01ffeee8(model, 6, frame, flag);
+            func_01ffeee8(model, 1, frame, flag);
+        }
+        if (res->anims & 4) {
+            func_01ffed94(model, 6, frame, flag);
+            func_01ffed94(model, 1, frame, flag);
+        }
+        if (res->anims & 8) {
+            func_01fff0c0(model, 6, frame, flag);
+            func_01fff0c0(model, 1, frame, flag);
+        }
+        if (res->anims & 0x10) {
+            func_01fff26c(model, 6, frame, flag);
+            func_01fff26c(model, 1, frame, flag);
+        }
+        break;
+    case 1:
+    case 2:
+        if (res->anims & 1) {
+            func_01ffecc4(model, 5, frame, flag);
+        }
+        if (res->anims & 2) {
+            func_01ffeee8(model, 5, frame, flag);
+        }
+        if (res->anims & 4) {
+            func_01ffed94(model, 5, frame, flag);
+        }
+        if (res->anims & 8) {
+            func_01fff0c0(model, 5, frame, flag);
+        }
+        if (res->anims & 0x10) {
+            func_01fff26c(model, 5, frame, flag);
+        }
+        break;
+    }
+    return TRUE;
+}
+
+// Loads file `index` of the model from "<dir><name>.narc.LZ" (index < 0: the model file) and
+// replaces its model animation (flags bit 0) and texture animation (bit 2) with the ones in
+// it. Flags bit 7 keeps an animation that is already loaded.
+BOOL func_02028b94(UnkStruct_02026ac8 *obj, s32 index, s32 flags, UnkStruct_0202817c_Desc *desc) {
+    UnkStruct_02026ac8_ModelRes *res = &obj->u.model.res;
+    char path[64];
+    u8 arc[0x68];
+    void *file;
+
+    index = (s8)index; // both the caller and this function narrow it
+    if (index >= 0 && res->texFiles[index] != NULL) {
+        func_02016aa8(res->texFiles[index]);
+        res->texFiles[index] = NULL;
+    }
+    if (res->shared) {
+        UnkStruct_02026ac8 *owner = func_02024b48(func_02024b28(), 3, res->sharedIndex);
+
+        file = owner->u.model.res.texFiles[index];
+        res->texFiles[index] = file;
+    } else if (index >= 0) {
+        func_020508f0(path, data_020ab5b4, desc->dir, desc->name);
+        file = func_01ffa4c0(path);
+        res->texFiles[index] = file;
+    } else {
+        file = res->modelFile;
+    }
+    if (!func_0207c714(arc, data_020ab628, file)) {
+        return FALSE;
+    }
+    if (flags & 1) {
+        void *anim = res->renderObj->unk_080;
+
+        if (anim == NULL || !(flags & 0x80)) {
+            if (anim != NULL) {
+                func_01ffa630(anim);
+                res->renderObj->unk_080 = NULL;
+                res->anims &= ~1;
+            }
+            if (desc->flags & 4) {
+                func_020508f0(path, data_020ab650, desc->name);
+                res->renderObj->unk_080 = func_01ffacdc(func_0207c7fc(path));
+                res->anims |= 1;
+                func_01ffecc4(res->renderObj, 0, 0, 1);
+                func_01ffecc4(res->renderObj, 1, 0, 1);
+            }
+        }
+    }
+    if (flags & 4) {
+        void *anim = res->renderObj->unk_088;
+
+        if (anim == NULL || !(flags & 0x80)) {
+            if (anim != NULL) {
+                func_01ffa6f0(anim);
+                res->renderObj->unk_088 = NULL;
+                res->anims &= ~4;
+            }
+            if (desc->flags & 0x10) {
+                void *data;
+
+                func_020508f0(path, data_020ab678, desc->name);
+                data = func_0207c7fc(path);
+                if (data == NULL) {
+                    func_0207c7e0(arc);
+                    return FALSE;
+                }
+                res->renderObj->unk_088 = func_01ffad58(data);
+                res->anims |= 4;
+                func_01ffed94(res->renderObj, 0, 0, 1);
+                func_01ffed94(res->renderObj, 1, 0, 1);
+            }
+        }
+    }
+    func_0207c7e0(arc);
     return TRUE;
 }
 

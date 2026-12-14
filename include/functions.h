@@ -21,6 +21,7 @@ BOOL func_0201b36c(s32 flag);
 const char *func_0202b64c(s32 id);
 
 // Library code, not identified yet
+s32 func_020508f0(char *dst, const char *fmt, ...); // sprintf-like
 void func_02082cf8(u16 color, s32 alpha, s32 depth, s32 polygonId, BOOL fog);
 void func_020894c8(u32 value, void *dest, u32 size);
 void func_02094b14(char *dst, const char *src);

@@ -23,6 +23,28 @@ from the directory, including any compression headers. Missing files fail
 the build. Extra files are ignored. Running `extract` again overwrites edits.
 The directory workflow also reproduced all 73 original archives exactly.
 
+## Build a ROM from the extracted members
+
+After [setup](../../INSTALL.md), run the extraction command above once
+if you do not already have `extract/eur_pac/`. Keep a backup of edits.
+
+```sh
+ninja pac-sha1   # check the full ROM before editing
+ninja pac        # package intentional edits after changing a member
+```
+
+The output is `build/eur/pac/yugioh2011_eur.nds`. This target uses the
+[mod link](../shift.md) so you can combine code and data edits. It builds
+the 73 archives under `build/eur/pac/files/Data_arc_pac/`, copies the
+other four NitroFS files unchanged and points a separate ROM configuration
+at that tree. It never writes to the member directories. The regular
+`ninja sha1` and `ninja mod` targets still use the original archives.
+
+Ninja tracks the original member list. Changing a member rebuilds its
+archive and repackages the ROM. If a member is missing, restore the file
+from a separate extraction. The full unedited build passes the same BYYP
+SHA-1 check as the regular ROM.
+
 ## Layout
 
 All integers are little-endian. The archive is made of 0x200-byte blocks.

@@ -11,6 +11,8 @@ Ninja targets:
     sha1          build the ROM and compare it with yugioh2011_<version>.sha1
     rom           build the ROM only
     mod           link edited units and package a separate ROM in build/<version>/mod
+    pac           package the mod link with rebuilt archives in build/<version>/pac
+    pac-sha1      compare the repacked ROM with the original SHA-1
     shift         build and check a deliberately shifted ROM in build/<version>/shift
     shift-duel    test growth of overlays 3 and 5 in separate links
     arm9          link build/<version>/arm9.o only
@@ -31,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 import ninja_syntax
+import pac
 from get_platform import get_platform
 
 # ---------------------------------------------------------------------------
@@ -286,6 +289,10 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("disassemble", f"{DSD_CMD} {DSD_BASE_FLAGS} dis --config-path $config_path --asm-path $output_path --ual", description="DIS")
     n.rule("lcf", f"{DSD_CMD} {DSD_BASE_FLAGS} lcf --config-path $config_path", description="LCF")
     n.rule("layout", "$python tools/link_layout.py $in $layout $options", description="LAYOUT $layout")
+    n.rule("pack_pac", "$python tools/pac.py pack $in $directory $out", description="PACK $out")
+    n.rule("pac_config", "$python tools/pac.py rom-config $in $files $out", description="PAC CONFIG")
+    n.rule("copy_file", '$python -c "import shutil, sys; shutil.copyfile(*sys.argv[1:])" $in $out',
+           description="COPY $out")
     n.rule("check_shift", "$python tools/check_shift.py $version $out", description="CHECK $out")
 
     mwcc = f'{WINE} {SJISWRAP_CMD} {native(CC)} {CC_FLAGS} {cc_includes} -d {define} $cc_flags -MD -c $in -o $basedir'.strip()
@@ -377,11 +384,44 @@ def write_link(n: ninja_syntax.Writer, project: Project, lcf: str, objects: str,
     n.newline()
 
 
+def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, bytes]) -> None:
+    """Track editable members as inputs only. Ninja must never re-extract over edits."""
+    directory = project.build / "pac"
+    outputs = []
+    for path, data in files.items():
+        template = (project.extract / "files" / path).as_posix()
+        output = (directory / "files" / path).as_posix()
+        outputs.append(output)
+        if path.endswith(".pac"):
+            source = extract_path / f"{project.version}_pac" / Path(path).with_suffix("")
+            members = [(source / pac.safe_name(name)).as_posix() for name, _ in pac.parse_pac(data)]
+            n.build(output, "pack_pac", template, implicit=["tools/pac.py", *members],
+                    variables={"directory": source.as_posix()})
+        else:
+            n.build(output, "copy_file", template)
+
+    # A sibling configuration keeps every relative path except files_dir valid.
+    metadata = project.build / "mod" / "build"
+    config = (metadata / "rom_pac.yaml").as_posix()
+    n.build(config, "pac_config", (metadata / "rom_config.yaml").as_posix(),
+            implicit=["tools/pac.py"], variables={"files": (directory / "files").as_posix()})
+    raw = (directory / Path(project.rom_raw).name).as_posix()
+    rom = (directory / Path(project.rom).name).as_posix()
+    n.build(raw, "rom_build", config, implicit=[DSD, *outputs])
+    n.build(rom, "header_crc", raw, implicit=[project.baserom.as_posix(), "tools/fix_header_crc.py"],
+            variables={"baserom": project.baserom.as_posix()})
+    n.build("pac", "phony", rom)
+    n.build("pac-sha1", "sha1", rom, implicit=[project.sha1_file], variables={"sha1_file": project.sha1_file})
+    n.newline()
+
+
 def write_builds(n: ninja_syntax.Writer, project: Project) -> None:
     tools_implicit = [CC.as_posix(), SJISWRAP, LICENSE.as_posix()]
 
+    files = pac.nitrofs_files(project.baserom.read_bytes())
     if not args.no_extract:
         n.build(project.extract_config, "extract", project.baserom.as_posix(), implicit=[DSD],
+                implicit_outputs=[(project.extract / "files" / path).as_posix() for path in files],
                 variables={"output_path": project.extract.as_posix()})
         n.newline()
 
@@ -410,6 +450,7 @@ def write_builds(n: ninja_syntax.Writer, project: Project) -> None:
     for variant in ("", "mod", "shift", *duel_tests):
         write_link(n, project, lcf, objects_txt, variant)
     n.build("shift-duel", "phony", duel_tests)
+    write_pac_build(n, project, files)
     n.build("arm9", "phony", project.arm9_o)
     n.build("sha1", "sha1", project.rom, implicit=[project.sha1_file], variables={"sha1_file": project.sha1_file})
     n.newline()
@@ -462,7 +503,7 @@ def main() -> int:
         n.newline()
         write_rules(n, project)
         write_downloads(n)
-        n.build("build.ninja", "configure", implicit=["tools/configure.py", DSD, *project.dsd_configs()])
+        n.build("build.ninja", "configure", implicit=["tools/configure.py", "tools/pac.py", DSD, *project.dsd_configs()])
         n.newline()
         if ready:
             write_builds(n, project)

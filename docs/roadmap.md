@@ -63,14 +63,15 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 1. Done for main and overlay 1. [The shift test](shift.md) grows four sections, checks
    the linked references and packages a ROM. A separate mod link accepts new data sections
    in compiled units. Both paths reached the country selector in melonDS.
-2. Exercise more transitions, especially duels, and test independent growth inside the
-   other overlays. Resolve the shared addresses of overlays 47 and 49 before moving their
+2. Static tests now cover independent growth of overlays 3 and 5. Exercise the
+   transitions in a duel and test growth inside the other overlays.
+   Resolve the shared addresses of overlays 47 and 49 before moving their
    entry points independently.
 
-## Phase 5 — Editable data
+## Phase 5 — Editable data (in progress)
 
-1. A `.pac` writer with a round-trip test, and a build step that packs the archives from the
-   extracted files and keeps the ROM identical.
+1. Done for binary members. [The PAC writer](formats/pac.md) rebuilds each archive
+   from the extracted files. `ninja pac-sha1` verifies the resulting ROM.
 2. Converters from each format to readable files and back, starting with the documented ones
    ([formats/](formats/)): card tables, then texts, decks, limit lists and graphics.
 

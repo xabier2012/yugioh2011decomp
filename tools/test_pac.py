@@ -3,7 +3,7 @@
 import struct
 
 import pytest
-from pac import CHUNK, pack_directory, pack_pac, parse_pac
+from pac import CHUNK, pack_directory, pack_pac, parse_pac, rom_config
 
 
 def test_compact_index_and_payload_alignment():
@@ -65,3 +65,18 @@ def test_reject_truncated_table():
     data = pack_pac([(str(i), b"a") for i in range(64)])
     with pytest.raises(ValueError, match="truncated table"):
         parse_pac(data[:2 * CHUNK])
+
+
+def test_pac_config_keeps_other_relative_paths(tmp_path):
+    source = tmp_path / "rom_config.yaml"
+    output = tmp_path / "rom_pac.yaml"
+    original = "files_dir: ../extract/files\narm9_bin: arm9.bin\n"
+    source.write_text(original)
+    rom_config(source, tmp_path / "pac/files", output)
+    assert output.read_text() == "files_dir: pac/files\narm9_bin: arm9.bin\n"
+    assert source.read_text() == original
+    with pytest.raises(ValueError, match="separate file"):
+        rom_config(source, tmp_path, source)
+    source.write_text("arm9_bin: arm9.bin\n")
+    with pytest.raises(ValueError, match="files_dir"):
+        rom_config(source, tmp_path, output)

@@ -23,6 +23,8 @@ Usage:
 
 import argparse
 import operator
+import os
+import re
 import struct
 import sys
 from functools import reduce
@@ -195,6 +197,18 @@ def pack_directory(template: Path, directory: Path, output: Path) -> None:
     output.write_bytes(data)
 
 
+def rom_config(source: Path, files: Path, output: Path) -> None:
+    """Point a copy of the generated dsd config at the rebuilt NitroFS tree."""
+    if source.resolve().parent != output.resolve().parent or source.resolve() == output.resolve():
+        raise ValueError("the PAC configuration must be a separate file beside the original")
+    relative = Path(os.path.relpath(files, output.parent)).as_posix()
+    text = source.read_text(encoding="utf-8")
+    text, count = re.subn(r"^files_dir: .+$", f"files_dir: {relative}", text, flags=re.MULTILINE)
+    if count != 1:
+        raise ValueError("expected one files_dir in the generated ROM configuration")
+    output.write_text(text, encoding="utf-8", newline="\n")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -210,8 +224,15 @@ def main() -> int:
     pack.add_argument("template", type=Path, help="original .pac for names and ordering")
     pack.add_argument("directory", type=Path)
     pack.add_argument("output", type=Path)
+    config = sub.add_parser("rom-config", help="prepare a dsd configuration for ninja pac")
+    config.add_argument("source", type=Path)
+    config.add_argument("files", type=Path)
+    config.add_argument("output", type=Path)
     args = ap.parse_args()
 
+    if args.cmd == "rom-config":
+        rom_config(args.source, args.files, args.output)
+        return 0
     if args.cmd == "pack":
         pack_directory(args.template, args.directory, args.output)
         return 0

@@ -24,6 +24,7 @@
 | **Matching C functions** | 660 of 21,855 functions cover 56,486 of 4,516,578 code bytes (1.25 %) |
 | **Linked from C** | 632 functions in 24 complete units cover 48,288 code bytes (1.07 %) |
 | **Shift test** | Main and overlay 1 grow together. The test reaches country selection in melonDS. |
+| **Editable archives** | [Repacking all 73 PACs](docs/formats/pac.md) from their extracted members produces a byte-identical ROM. |
 
 The match count includes individual functions in partially reconstructed files. The linker
 switches to the compiled object once the whole unit matches. The totals include libraries
@@ -43,6 +44,7 @@ as editable files that the build packs back into the ROM. The phases are in
 python tools/configure.py eur     # verifies orig/baserom_eur.nds, writes build.ninja
 ninja sha1                        # round-trip build, then compares the SHA-1 of the ROM
 ninja shift                       # test relocation on an unchanged checkout
+ninja shift-duel                  # test independent growth of overlays 3 and 5
 ninja mod                         # build local edits in build/eur/mod/
 ```
 

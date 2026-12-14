@@ -49,6 +49,8 @@ Useful targets: `ninja sha1` (ROM and SHA-1 only), `ninja check`, `ninja report`
 The output ROM is `build/eur/yugioh2011_eur.nds`. Success prints `SHA1 OK`.
 Use `ninja mod` for intentional edits and `ninja shift` for the
 [relocation test](docs/shift.md) on the matching sources.
+To edit files inside the archives, follow the [PAC build instructions](docs/formats/pac.md#build-a-rom-from-the-extracted-members).
+The one-time extraction supplies the inputs to `ninja pac` and `ninja pac-sha1`.
 
 Optional: put your ARM7 BIOS at `arm7_bios.bin` (git-ignored) and dsd will compute the secure
 area CRC itself. With the original encrypted prefix unchanged, `tools/fix_header_crc.py`

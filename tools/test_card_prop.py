@@ -10,6 +10,7 @@ import pytest
 from card_prop import (
     CID_END,
     CID_FIRST,
+    GENRES,
     LABELS,
     PACKS,
     PASSWORDS,
@@ -99,6 +100,8 @@ def test_labels_match_card_header():
         (PACKS, bytes([2, 4, 17, 81, 32, 1, 2, 3]), "2,4,17,81,32,197121"),
         (PASSWORDS, struct.pack("<I", 1234), "00001234"),
         (PASSWORDS, bytes(4), "00000000"),
+        (GENRES, bytes(8), ""),
+        (GENRES, struct.pack("<II", 0x80000001, 0x80000001), "0 31 32 63"),
     ],
 )
 def test_tables_without_embedded_cids(table, layout, record, fields):
@@ -127,6 +130,13 @@ def test_oversized_pack_id(table):
     rows = StringIO(f"{header}\n1,0x0D48,0,0,0,256,32,0\n")
     with pytest.raises(ValueError, match="line 2, pack_0"):
         build_table(rows, table[1], PACKS)
+
+
+@pytest.mark.parametrize("value", ["-1", "64", "1 5 1", "0x0F"])
+def test_invalid_genre(table, value):
+    rows = StringIO(f"internal_id,cid,genres\n1,0x0D48,{value}\n")
+    with pytest.raises(ValueError, match="line 2, genres"):
+        build_table(rows, table[1], GENRES)
 
 
 @pytest.mark.parametrize("bad_index", [0, 2, RECORD_COUNT])

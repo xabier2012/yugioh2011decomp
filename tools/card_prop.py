@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Convert the BYYP card property, pack and password tables to CSV and back.
+"""Convert the BYYP property, pack, password, genre and link tables to CSV and back.
 
 Usage:
     python tools/card_prop.py export card_prop.bin card_prop.csv
     python tools/card_prop.py build card_prop.csv card_intid.bin build/card_prop.bin
     python tools/card_prop.py export --table pack card_pack.bin card_pack.csv
     python tools/card_prop.py build --table pass card_pass.csv card_intid.bin build/card_pass.bin
+    python tools/card_prop.py export --table genre card_genre.bin card_genre.csv
+    python tools/card_prop.py export --table link card_link.bin card_link.csv
 
-Pack and password exports read card_intid.bin beside the input file to label
-each row by CID. See docs/formats/cards.md for the layouts and ID mapping.
+Exports other than properties read card_intid.bin beside the input file.
+See docs/formats/cards.md for the layouts and ID mapping.
 """
 
 import argparse
@@ -67,7 +69,8 @@ PACKS = Table(
     },
 )
 PASSWORDS = Table(struct.Struct("<I"), {"password": (0, 32)})
-TABLES = {"prop": PROPERTIES, "pack": PACKS, "pass": PASSWORDS}
+GENRES = Table(struct.Struct("<Q"), {"genres": (0, 64)})
+TABLES = {"prop": PROPERTIES, "pack": PACKS, "pass": PASSWORDS, "genre": GENRES}
 
 # Enum suffixes from include/card.h. Keep unassigned codes numeric.
 LABELS = {
@@ -148,6 +151,8 @@ LABELS = {
 
 
 def display(field: str, value: int) -> str:
+    if field == "genres":
+        return " ".join(str(bit) for bit in range(64) if value & (1 << bit))
     if field in ("atk", "def"):
         return "?" if value == STAT_UNKNOWN else str(value * 10)
     if field == "password":
@@ -160,6 +165,14 @@ def display(field: str, value: int) -> str:
 
 def parse_value(field: str, text: str) -> int:
     text = text.strip().upper()
+    if field == "genres":
+        mask = 0
+        for token in text.split():
+            bit = int(token)
+            if not 0 <= bit < 64 or mask & (1 << bit):
+                raise ValueError(f"invalid or duplicate genre {bit}")
+            mask |= 1 << bit
+        return mask
     if field == "password":
         if not text.isascii() or not text.isdecimal() or len(text) > 8:
             raise ValueError("expected one to eight decimal digits")
@@ -270,17 +283,22 @@ def main() -> None:
     build.add_argument("ids", type=Path)
     build.add_argument("output", type=Path)
     for command in (export, build):
-        command.add_argument("--table", choices=TABLES, default="prop")
+        command.add_argument("--table", choices=[*TABLES, "link"], default="prop")
     args = parser.parse_args()
-    table = TABLES[args.table]
     if args.command == "export":
         buffer = StringIO()
+        data = args.source.read_bytes()
         ids = (
             None
-            if table.stores_cid
+            if args.table == "prop"
             else args.source.with_name("card_intid.bin").read_bytes()
         )
-        export_csv(args.source.read_bytes(), buffer, table, ids)
+        if args.table == "link":
+            from card_link import export_links
+
+            export_links(data, buffer, set(cids_by_index(ids)[1:]))
+        else:
+            export_csv(data, buffer, TABLES[args.table], ids)
         with args.output.open("x", encoding="utf-8", newline="") as out:
             out.write(buffer.getvalue())
     else:
@@ -289,7 +307,13 @@ def main() -> None:
         ):
             raise ValueError("output must be separate from both inputs")
         with args.source.open(encoding="utf-8-sig", newline="") as stream:
-            data = build_table(stream, args.ids.read_bytes(), table)
+            ids = args.ids.read_bytes()
+            if args.table == "link":
+                from card_link import build_links
+
+                data = build_links(stream, set(cids_by_index(ids)[1:]))
+            else:
+                data = build_table(stream, ids, TABLES[args.table])
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_bytes(data)
 

@@ -110,6 +110,8 @@ parser.add_argument("--no-extract", action="store_true", help="do not (re)extrac
 parser.add_argument("--card-props", type=Path, help="read card properties from this CSV for the PAC build")
 parser.add_argument("--card-packs", type=Path, help="read pack slots and rarities from this CSV for the PAC build")
 parser.add_argument("--card-passwords", type=Path, help="read card passwords from this CSV for the PAC build")
+parser.add_argument("--card-genres", type=Path, help="read card genre flags from this CSV for the PAC build")
+parser.add_argument("--card-links", type=Path, help="read card links from this CSV for the PAC build")
 parser.add_argument("--compiler", type=Path, help="pre-installed mwccarm root (contains <version>/mwccarm.exe)")
 parser.add_argument("--dsd", type=Path, help="pre-installed dsd executable")
 parser.add_argument("-w", dest="wine", default="./wibo", help="wibo/wine path (Linux/macOS only)")
@@ -402,14 +404,20 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
             members = {name: (source / pac.safe_name(name)).as_posix() for name, _ in pac.parse_pac(data)}
             options = []
             if path == "Data_arc_pac/bin2.pac":
-                tables = {"prop": args.card_props, "pack": args.card_packs, "pass": args.card_passwords}
+                tables = {
+                    "prop": args.card_props, "pack": args.card_packs, "pass": args.card_passwords,
+                    "genre": args.card_genres, "link": args.card_links,
+                }
                 for table, csv_path in tables.items():
                     if csv_path is None:
                         continue
                     name = f"card_{table}.bin"
                     generated = (directory / "generated" / name).as_posix()
+                    dependencies = ["tools/card_prop.py"]
+                    if table == "link":
+                        dependencies.extend(["tools/card_link.py", "src/main/card.c", "include/card_archetype.h"])
                     n.build(generated, "card_table", [csv_path.as_posix(), members["card_intid.bin"]],
-                            implicit=["tools/card_prop.py"], variables={"table": table})
+                            implicit=dependencies, variables={"table": table})
                     members[name] = generated
                     options.append(f"--replace {generated}")
             n.build(output, "pack_pac", template, implicit=["tools/pac.py", *members.values()],

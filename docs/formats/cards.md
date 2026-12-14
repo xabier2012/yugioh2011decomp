@@ -91,6 +91,53 @@ the corresponding binary members. The editable CSV files stay local.
 every byte of `card_prop.bin`, `card_pack.bin` and `card_pass.bin` and passed
 the full ROM SHA-1 check.
 
+## Edit genres and links
+
+Export both tables from the [extracted PAC members](pac.md#build-a-rom-from-the-extracted-members).
+The converter reads `card_intid.bin` from the same directory.
+
+```sh
+python tools/card_prop.py export --table genre extract/eur_pac/Data_arc_pac/bin2/card_genre.bin extract/eur_pac/card_genre.csv
+python tools/card_prop.py export --table link extract/eur_pac/Data_arc_pac/bin2/card_link.bin extract/eur_pac/card_link.csv
+python tools/configure.py eur --card-genres extract/eur_pac/card_genre.csv --card-links extract/eur_pac/card_link.csv
+ninja pac-sha1
+```
+
+These options work independently and alongside the other three card CSVs.
+After editing, run `ninja pac`. Run `python tools/configure.py eur` to
+switch back to the extracted binaries.
+
+**Genres.** Keep `internal_id` and `cid` intact. The `genres` column lists
+distinct bit numbers separated by spaces. Leave it empty for no flags.
+For example, `0 31 32 63` sets the lowest and highest bits of each of the
+two words read by `Card_GetGenres`. `Card_HasGenre` selects the word with
+integer division by 32 and the bit with the low five bits of the number.
+In BYYP, 3,910 cards have at least one flag. Only bits 0–44 occur.
+The meanings of the individual flags are open.
+
+**Links.** Keep one row per `index` from 0 to 1902. The game scans a fixed
+number of records. Sorting the CSV preserves the original lookup order.
+The source `cid` and any direct target CID must exist in the ID table.
+Set `kind` and `target` together according to the [lookup ranges](#card_linkbin).
+
+| Kind | CSV target | Example |
+| --- | --- | --- |
+| `name` | Suffix of a `Card_IsNamed` function in `sNameChecks`, or its index 0–12 | `BlueEyesWhiteDragon` |
+| `archetype` | Suffix of an `ARCHETYPE_` constant, or its index 0–111. The writer adds 13. | `TOON` |
+| `group` | Shared group number 125–158 | `139` |
+| `cid` | Card ID in decimal or hexadecimal | `0x0FA7` |
+
+Names come from [card.c](../../src/main/card.c) and
+[card_archetype.h](../../include/card_archetype.h). A numeric index
+also works for unnamed archetypes. The converter validates the layout
+and IDs. The effect of edited links on the game's result lists still
+needs runtime testing.
+
+**Verified on BYYP.** The 1,903 links have 1,523 distinct source CIDs.
+Rebuilding all five CSVs together reproduced the original binaries,
+including the 34,448 genre bytes and 7,612 link bytes. The ROM passed
+SHA-1.
+
 ## `card_prop.bin` record
 
 Two little-endian `u32` words (`CardProp` and the enums in `include/card.h`). Verified: the

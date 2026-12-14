@@ -73,7 +73,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 1. Done for binary members. [The PAC writer](formats/pac.md) rebuilds each archive
    from the extracted files. `ninja pac-sha1` verifies the resulting ROM.
 2. [Card properties](formats/cards.md#edit-card-properties-in-csv),
-   [pack slots and passwords](formats/cards.md#edit-pack-slots-and-card-passwords) can be edited in CSV.
+   [pack slots and passwords](formats/cards.md#edit-pack-slots-and-card-passwords),
+   [genres and links](formats/cards.md#edit-genres-and-links) can be edited in CSV.
    Extend this to the other card tables, then texts, decks, limit lists and graphics.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code

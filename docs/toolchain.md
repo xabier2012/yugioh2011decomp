@@ -171,6 +171,14 @@ matched functions were unaffected.
   either: it is emitted on its own and called. The same function with `>> 5` instead is
   inlined. The polygon drawer of `func_02026a0c.c` has the color product inlined four times,
   so it is written as a macro there.
+- A `static inline` function with an `if`/`else` (no loop) called from two places is not
+  inlined: it is emitted on its own (a local symbol) and called, with the default flags and with
+  `-inline on`, `auto`, `all`, `smart`, `deferred` or `level=8`, and also as a plain `static`
+  function. Called from one place, it is inlined and its constant arguments are folded into the
+  body. `#pragma always_inline on` inlines every call, also folding the constants. Seen in
+  `func_0202960c`, whose cases load a different constant into a register and jump to one shared
+  body: neither form gives that; a variable assigned on two paths that meet does (the comment
+  in `src/main/func_02028f0c.c`).
 - `-inline deferred` emits a file's functions in reverse order.
 - With `-inline off` (or `none`), 85 of the 86 functions matched at the time still matched;
   `func_0201d974` (then written with `for`) changed its loop shape (test at the top instead of
@@ -196,7 +204,12 @@ code there are 27 such leaf functions (a leaf that pushes registers without `lr`
 that push `lr`; many write one hardware register with a mask (`0x02020bb0`: BG control,
 `0x020294a8`: window, `0x02027fa8`: texture parameters), like inline register helpers. Whether
 the pragma is how the original did it is open (they could come from a header); it is the only
-setting found that reproduces them. Without the pragma, `-ipa file` also inlined the call
+setting found that reproduces them. One hint for the header theory, not tested: in
+`src/main/func_02028f0c.c` the four window-layer setters of this kind (`func_02029488`,
+`func_020294a8`, `func_020294d0`, `func_02029724`) each sit right after the first function
+that calls them, in the order of its calls, which is where an out-of-line copy of an inline
+function would go; and the same setter for the sub screen's `WININ` is inlined in
+`func_0202969c`, written out in the ROM. Without the pragma, `-ipa file` also inlined the call
 `func_02027fa8(0, 0, 0, 0, 0, 0, 0, 0)` into the function before it, which the ROM does not.
 `-O4,p` also inlines functions with loops (above); the pragma does not, neither around the
 helper nor around the caller (tried for `Pac_GetIndex`).

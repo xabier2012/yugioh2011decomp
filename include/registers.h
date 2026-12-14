@@ -9,6 +9,14 @@
 // 2D engine A
 #define REG_DISPCNT (*(vu32 *)0x04000000)
 #define REG_BG0CNT (*(vu16 *)0x04000008)
+#define REG_WIN0H (*(vu16 *)0x04000040)
+#define REG_WIN1H (*(vu16 *)0x04000042)
+#define REG_WIN0V (*(vu16 *)0x04000044)
+#define REG_WIN1V (*(vu16 *)0x04000046)
+#define REG_WININ (*(vu16 *)0x04000048)
+#define REG_WINOUT (*(vu16 *)0x0400004A)
+#define REG_BLDCNT (*(vu16 *)0x04000050)
+#define REG_MASTER_BRIGHT (*(vu16 *)0x0400006C)
 
 // 3D engine
 #define REG_DISP3DCNT (*(vu16 *)0x04000060)
@@ -35,5 +43,13 @@
 
 // 2D engine B
 #define REG_DB_DISPCNT (*(vu32 *)0x04001000)
+#define REG_DB_WIN0H (*(vu16 *)0x04001040)
+#define REG_DB_WIN1H (*(vu16 *)0x04001042)
+#define REG_DB_WIN0V (*(vu16 *)0x04001044)
+#define REG_DB_WIN1V (*(vu16 *)0x04001046)
+#define REG_DB_WININ (*(vu16 *)0x04001048)
+#define REG_DB_WINOUT (*(vu16 *)0x0400104A)
+#define REG_DB_BLDCNT (*(vu16 *)0x04001050)
+#define REG_DB_MASTER_BRIGHT (*(vu16 *)0x0400106C)
 
 #endif // REGISTERS_H

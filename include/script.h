@@ -255,6 +255,28 @@ typedef struct {
     /* 0x15A */ u16 lightMask : 4;
 } UnkStruct_02026ac8; // size 0x15C
 
+// A 2D screen effect (script object type 6): a type-0 object with its own commands (0xB0-0xBA,
+// see func_02028fe4) that sets, depending on `mode`, the master brightness of both screens, a
+// window of one screen, or the color blending of one screen. Values are 1.27.4 fixed point.
+typedef struct {
+    /* 0x00 */ UnkStruct_02024e34_Obj base;
+    /* 0x68 */ Vec32 brightness; // x: main screen, y: sub screen
+    /* 0x74 */ Vec32 winStart;   // x, y: left and top of the window
+    /* 0x80 */ Vec32 winEnd;     // x, y: right and bottom
+    /* 0x8C */ Vec32 blend;      // x, y: blend coefficients of the two targets; z: brightness
+    /* 0x98 */ UnkStruct_020254d0 tracks[4]; // moves of brightness, winStart, winEnd and blend
+    /* 0xD8 */ s32 mode;          // 0: none, 1: brightness, 2: window, 3: blending
+    /* 0xDC */ s16 window;        // 0, 1: window 0 or 1 of the main screen; 2, 3: of the sub screen
+    /* 0xDE */ u16 winInside;     // layers shown inside the window (bits 0-5)
+    /* 0xE0 */ u16 winOutside;    // layers shown outside it
+    /* 0xE2 */ s16 blendScreen;   // 0: main, 1: sub
+    /* 0xE4 */ u16 blendTargets1; // first target layers
+    /* 0xE6 */ u16 blendTargets2; // second target layers
+    /* 0xE8 */ s16 blendMode;     // 0: alpha blending; 1: alpha blending with brightness
+    /* 0xEA */ u16 active : 1;
+    /* 0xEA */ u16 winEnabled : 1; // the window has an area
+} UnkStruct_02028f7c; // size 0xEC
+
 // One object of a script context: its type (0-6), the object and the word it was created from.
 typedef struct {
     /* 0x00 */ s32 type;
@@ -338,5 +360,13 @@ BOOL func_02026b40(UnkStruct_02026ac8 *obj);
 BOOL func_0202771c(UnkStruct_02026ac8 *obj);
 BOOL func_020278ac(UnkStruct_02026ac8 *obj);
 BOOL func_020278d4(UnkStruct_02026ac8 *obj, UnkStruct_020278d4_Desc *desc);
+
+// func_02028f0c.c
+BOOL func_02028f0c(s32 count);
+BOOL func_02028f54(void);
+UnkStruct_02028f7c *func_02028f7c(u32 arg);
+BOOL func_02028fcc(UnkStruct_02028f7c *obj);
+BOOL func_02028fe4(UnkStruct_02028f7c *obj);
+BOOL func_020292b4(UnkStruct_02028f7c *obj);
 
 #endif // SCRIPT_H

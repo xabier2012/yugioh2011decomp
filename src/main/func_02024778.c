@@ -33,12 +33,6 @@ void *func_0201f0c4(u32 arg);
 void func_0201f110(void *obj);
 void func_0201f140(void *obj);
 void func_0201f71c(void *obj);
-void func_02028f0c(s32 arg0);
-void func_02028f54(void);
-void *func_02028f7c(u32 arg);
-void func_02028fcc(void *obj);
-void func_02028fe4(void *obj);
-void func_020292b4(void *obj);
 
 BOOL func_02024904(UnkStruct_0211a79c_Elem *elem);
 BOOL func_020249dc(UnkStruct_0211a79c_Elem *elem);

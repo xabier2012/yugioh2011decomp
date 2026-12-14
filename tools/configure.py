@@ -6,6 +6,7 @@ Usage:
     python tools/configure.py eur            # then: ninja
     python tools/configure.py eur --no-extract
     python tools/configure.py eur --card-props extract/eur_pac/card_prop.csv
+    python tools/configure.py eur --card-text extract/eur_pac/text
 
 Ninja targets:
     (default)     objdiff.json, dsd checks and the SHA-1 comparison
@@ -33,6 +34,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import card_text
 import ninja_syntax
 import pac
 from get_platform import get_platform
@@ -112,10 +114,19 @@ parser.add_argument("--card-packs", type=Path, help="read pack slots and raritie
 parser.add_argument("--card-passwords", type=Path, help="read card passwords from this CSV for the PAC build")
 parser.add_argument("--card-genres", type=Path, help="read card genre flags from this CSV for the PAC build")
 parser.add_argument("--card-links", type=Path, help="read card links from this CSV for the PAC build")
+parser.add_argument("--card-text", type=Path, help="read card_text_<language>.jsonl files from this directory")
 parser.add_argument("--compiler", type=Path, help="pre-installed mwccarm root (contains <version>/mwccarm.exe)")
 parser.add_argument("--dsd", type=Path, help="pre-installed dsd executable")
 parser.add_argument("-w", dest="wine", default="./wibo", help="wibo/wine path (Linux/macOS only)")
 args = parser.parse_args()
+text_sources = {}
+if args.card_text:
+    for language in card_text.LANGUAGES:
+        path = args.card_text / f"card_text_{language}.jsonl"
+        if path.is_file():
+            text_sources[language] = path.as_posix()
+    if not text_sources:
+        parser.error(f"no supported card_text_<language>.jsonl files in {args.card_text}")
 
 platform = get_platform()
 if platform is None:
@@ -296,6 +307,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("lcf", f"{DSD_CMD} {DSD_BASE_FLAGS} lcf --config-path $config_path", description="LCF")
     n.rule("layout", "$python tools/link_layout.py $in $layout $options", description="LAYOUT $layout")
     n.rule("card_table", "$python tools/card_prop.py build --table $table $in $out", description="CARD TABLE $out")
+    n.rule("card_text", "$python tools/card_text.py build $language $in $directory", description="CARD TEXT $language")
     n.rule("pack_pac", "$python tools/pac.py pack $in $directory $out $options", description="PACK $out")
     n.rule("pac_config", "$python tools/pac.py rom-config $in $files $out", description="PAC CONFIG")
     n.rule("copy_file", '$python -c "import shutil, sys; shutil.copyfile(*sys.argv[1:])" $in $out',
@@ -420,6 +432,16 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                             implicit=dependencies, variables={"table": table})
                     members[name] = generated
                     options.append(f"--replace {generated}")
+                for language, text_path in text_sources.items():
+                    folder = directory / "generated"
+                    generated_files = []
+                    for name in card_text.filenames(language):
+                        members[name] = (folder / name).as_posix()
+                        generated_files.append(members[name])
+                        options.append(f"--replace {members[name]}")
+                    n.build(generated_files, "card_text", [text_path, members["card_intid.bin"]],
+                            implicit=["tools/card_text.py", "tools/card_prop.py"],
+                            variables={"directory": folder.as_posix(), "language": language})
             n.build(output, "pack_pac", template, implicit=["tools/pac.py", *members.values()],
                     variables={"directory": source.as_posix(), "options": " ".join(options)})
         else:
@@ -528,7 +550,9 @@ def main() -> int:
         n.newline()
         write_rules(n, project)
         write_downloads(n)
-        n.build("build.ninja", "configure", implicit=["tools/configure.py", "tools/pac.py", DSD, *project.dsd_configs()])
+        n.build("build.ninja", "configure", implicit=[
+            "tools/configure.py", "tools/pac.py", "tools/card_text.py", DSD, *project.dsd_configs()
+        ])
         n.newline()
         if ready:
             write_builds(n, project)

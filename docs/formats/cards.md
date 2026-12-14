@@ -10,7 +10,7 @@ a third-party write-up and not yet checked; **open** = unknown.
 | --- | --- | --- |
 | `card_prop.bin` | 4306 records of 8 bytes, indexed by internal id; record 0 is empty (all zero) | verified: the code reads record *i* at offset `8 * i` (`CardCache_ReadRecord`) or indexes the whole file (`Card_GetCid`), see "Internal ids" |
 | `card_indx_<L>.bin` | `{u32 name_offset, u32 desc_offset}` per entry, indexed by internal id; entry 0 is an empty name. A text ends where the next entry's text starts | verified: the text getters read words `2 * id` and `2 * id + 2` for a name, `2 * id + 1` and `2 * id + 3` for a description (`Card_GetName`, `Card_GetDesc`, `src/main/card.c`), and the offsets resolve to names (entry *i* names the card of `card_prop.bin` record *i*, see "Internal ids") |
-| `card_name_<L>.bin`, `card_desc_<L>.bin` | NUL-terminated strings | verified for `s` (Spanish) |
+| `card_name_<L>.bin`, `card_desc_<L>.bin` | NUL-terminated strings padded to four bytes | verified for all eight suffixes, including ruby text |
 | `card_indx_r.bin`, `card_name_r.bin`, `card_desc_r.bin` | The same for Japanese with furigana; read instead of `_j` by `Card_GetRubyName` (when the names' language is Japanese) and `Card_GetRubyDesc` (Japanese and bit 14 of the language settings, see "Language suffixes") | verified (code) |
 | `card_intid.bin` | `u16` per cid, indexed by `cid - 0xD48`: bits 0–13 internal id (0: no card with that cid), bits 14 and 15 flags | verified: `Card_GetInternalId`, `Card_GetPropIndex`, `Card_GetInternalIdBit15` and `Card_GetInternalIdBit14` (`src/main/card.c`), and the data (see "Internal ids"). What the flags mean is open |
 | `card_pass.bin` | `u32` password per internal id; 0 for record 0 and 234 cards (Speed Spells, tokens, the Egyptian Gods) | verified: `Card_FindByPassword` (`src/main/card.c`) looks a password up there and skips cids below 0xFA0, the alternate artworks that share their base card's password; the data (Blue-Eyes White Dragon 89631139, Kuriboh 40640057) |
@@ -138,6 +138,52 @@ Rebuilding all five CSVs together reproduced the original binaries,
 including the 34,448 genre bytes and 7,612 link bytes. The ROM passed
 SHA-1.
 
+## Edit card names and descriptions
+
+Start from the [extracted PAC members](pac.md#build-a-rom-from-the-extracted-members).
+Export into a fresh directory. This writes one UTF-8 JSON Lines file per
+language and refuses to overwrite an existing export.
+
+```sh
+python tools/card_text.py export extract/eur_pac/Data_arc_pac/bin2 extract/eur_pac/text
+python tools/configure.py eur --card-text extract/eur_pac/text
+ninja pac-sha1
+```
+
+For just Spanish, add `--language s` to the export command. Configure
+uses the `card_text_<L>.jsonl` files present in that directory. Run it
+again when adding or removing languages. You can combine `--card-text`
+with the CSV options above. Use `ninja pac` after editing and
+`python tools/configure.py eur` to return to the binary inputs.
+
+Each file has 4,305 lines. Edit `name` and `description` inside each JSON
+object. Keep `internal_id` and `cid` unchanged. The writer builds the index
+in internal ID order even if you sort the lines. Preserve escaped line
+breaks (`\r\n` and occasional `\r`), special bytes and Japanese ruby markup.
+Changing a name does not rebuild the separate alphabetical sort tables.
+`Card_GetName` takes the names of Terrorking Salmon, D.D. Trainer and Abare
+Ushioni from game text IDs 0xC58–0xC5A instead of this table.
+
+**Verified layout.** Each text file starts with four zero bytes. Entry 0
+starts at offset 4 and contains another four zero bytes. Card 1 starts at
+offset 8. Every string has a terminator and zero padding up to the next
+four-byte boundary. The last index pair holds the lengths of both files.
+`Card_GetName`, `Card_GetDesc`, `Card_GetRubyName` and `Card_GetRubyDesc`
+subtract adjacent offsets to get the padded read size. The converter
+checks those sizes against the corresponding buffers in `include/card.h`.
+
+| Field | Buffer | Largest padded read in BYYP |
+| --- | ---: | ---: |
+| Name except ruby | 80 bytes | 68 bytes |
+| Ruby name | 2,048 bytes | 112 bytes |
+| Description except ruby | 2,048 bytes | 832 bytes |
+| Ruby description | 2,048 bytes | 1,200 bytes |
+
+The eight sets of names, descriptions and indexes reproduced all 24
+files byte for byte. The full ROM passed SHA-1 with all five card CSVs
+enabled at the same time. Buffer checks do not test how edited text
+wraps or which characters the game can display.
+
 ## `card_prop.bin` record
 
 Two little-endian `u32` words (`CardProp` and the enums in `include/card.h`). Verified: the
@@ -180,7 +226,7 @@ tables. Verified two ways:
 
 So the first 8 bytes of `card_prop.bin` are not a header but the empty record 0, and
 `card_indx_<L>.bin` starts with an empty entry 0 the same way (it has 4307 entries, one more
-than `card_prop.bin`; the last is open).
+than `card_prop.bin`). Entry 4306 gives the end offsets for card 4305.
 
 Flags of `card_intid.bin`: bit 14 is set on 65 cards and bit 15 on 2550 (`Card_GetInternalIdBit14` and
 `Card_GetInternalIdBit15` test them); their meaning is open.
@@ -233,8 +279,13 @@ that `func_0201686c` puts in place of the `#` of a path such as `bin2/CARD_Name_
 (verified, code). The table of language names in the card file (0x0209d2f8: `JPN`, `ENG`,
 `GER`, `FRA`, `ITA`, `SPA`, `KOR`, `RUBI`) has the same order.
 
-`e` English, `f` French, `g` German, `i` Italian, `s` Spanish (all Latin-1), `j` Japanese
-(CP932), `k` Korean (CP949), `r` Japanese with ruby (furigana) markup (CP932).
+The converter uses CP932 for Japanese (`j`) and its ruby variant
+(`r`), and CP949 for Korean (`k`). English, French, German, Italian
+and Spanish (`e`, `f`, `g`, `i`, `s`) use a Latin-1 byte mapping with
+CP1252 punctuation and ligatures at 0x84, 0x8C, 0x92, 0x93, 0x95 and
+0x9C. These are reversible editing conventions. The exact glyph mapping
+is open. The converter preserves 0x8F, 0x90 and 0x9D as JSON escapes
+`\u008f`, `\u0090` and `\u009d`.
 
 ## Card tables in ARM9
 

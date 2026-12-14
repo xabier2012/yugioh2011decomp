@@ -23,7 +23,7 @@ Two metrics, because they differ a lot:
 | Metric | Now |
 | --- | --- |
 | **Byte-matched.** The ROM rebuilt from this tree; code that is not decompiled yet is linked from objects that `dsd` cuts out of your own ROM | The whole ROM: `ninja sha1` passes |
-| **Decompiled to C.** Code compiled from `src/` and linked into that ROM | 105 of 16,867 functions; 8,120 of 3,752,312 bytes of code (0.22 %) |
+| **Decompiled to C.** Code compiled from `src/` and linked into that ROM | 121 of 16,867 functions; 10,434 of 3,752,312 bytes of code (0.28 %) |
 
 The second row is the work ahead. It counts every function in the ROM, and many of them
 belong to libraries (the Nintendo SDK and the middleware linked with it), which this project

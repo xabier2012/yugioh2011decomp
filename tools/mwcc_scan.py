@@ -35,7 +35,8 @@ ROOT = Path(__file__).resolve().parent.parent
 MWCC_ROOT = ROOT / "tools" / "mwccarm"
 DEFAULT_FLAGS = (
     "-O4,s -enum int -char signed -str noreuse -proc arm946e -gccext,on -fp soft -inline noauto "
-    "-Cpp_exceptions off -RTTI off -interworking -w off -gccinc -nolink -msgstyle gcc -lang=c"
+    "-ipa file -Cpp_exceptions off -RTTI off -interworking -w off -gccinc -nolink -msgstyle gcc "
+    "-lang=c"
 )
 SYMBOL_RE = re.compile(r"^(?P<name>\S+) kind:function\((?P<mode>arm|thumb),size=(?P<size>0x[0-9a-fA-F]+)[^)]*\) "
                        r"addr:(?P<addr>0x[0-9a-fA-F]+)")

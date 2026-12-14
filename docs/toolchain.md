@@ -101,20 +101,55 @@ python tools/mwcc_scan.py f.c func_0201d974 --show dsi/1.2p1                  # 
 
 ```text
 mwccarm: -O4,s -enum int -char signed -str noreuse -proc arm946e -gccext,on -fp soft
-         -inline noauto -Cpp_exceptions off -RTTI off -interworking -w off -sym on -gccinc
-         -nolink -msgstyle gcc  (+ -lang=c or -lang=c++)
+         -inline noauto -ipa file -Cpp_exceptions off -RTTI off -interworking -w off -sym on
+         -gccinc -nolink -msgstyle gcc  (+ -lang=c or -lang=c++)
 mwldarm: -proc arm946e -nodead -nostdlib -interworking -map closure,unused -msgstyle gcc
          (final link adds -m Entry)
 ```
 
-Only the compiler version and `-O4,s` have been checked against the game. The other compiler
-flags come from zeldaret/ph and nothing has contradicted them yet; most (`-enum int`,
-`-char signed`, `-str noreuse`, `-inline`) only show up in functions that depend on them. The
-linker uses `-nodead` instead of ph's `-dead`: with dead-stripping, unreferenced delinked code
-disappears and the SHA-1 fails (see [dsd_fixes.md](dsd_fixes.md)).
+The compiler version, `-O4,s` and `-ipa file` have been checked against the game (below). The
+other compiler flags come from zeldaret/ph and nothing has contradicted them yet; most
+(`-enum int`, `-char signed`, `-str noreuse`, `-inline`) only show up in functions that depend
+on them. The linker uses `-nodead` instead of ph's `-dead`: with dead-stripping, unreferenced
+delinked code disappears and the SHA-1 fails (see [dsd_fixes.md](dsd_fixes.md)).
 
-pret/pokeplatinum (CodeWarrior 2.0/sp2p2) additionally uses `-ipa file -inline on,noauto
--enum int -lang c99` for C game code and `-thumb` for most game files.
+pret/pokeplatinum (CodeWarrior 2.0/sp2p2) builds C game code with `-ipa file -inline
+on,noauto -enum int -lang c99`, and most game files with `-thumb`.
+
+### `-ipa file` (verified)
+
+The game's `.rodata` is sorted by size inside each source file: in the block used by
+`func_02023188`-`func_02023708`, the objects grow from 2 to 0x278 bytes while the functions
+that use them come in any order, and the same holds for the blocks after it. The lights file
+(`src/main/func_02026720.c`) has three local array initializers: by function, `ids` (0x10
+bytes) then `dirs` (0x18) and `colors` (8); in the ROM, `colors`, `ids`, `dirs`.
+
+Every `dsi/*` version emits one `.rodata` section per object, in source order, and the linker
+keeps that order. With `-ipa file` (file-level interprocedural analysis) the compiler emits
+them sorted by size, as in the ROM, and keeps the functions in source order. `-inline
+deferred` also sorts them, but reverses the functions. (`1.2/sp3` and `1.2/sp4` sort them
+without any flag.)
+
+`-ipa file` changed one function that matched before: the `for` loop of `func_0201d974`
+gained a `count > 0` guard in front of it (`-inline off` does the same). Written as a `while`
+loop, it matches with `-ipa file`. With that change the ROM rebuilt identical and all the other
+matched functions were unaffected.
+
+### Data (verified with dsi/1.2p1 and the flags above)
+
+- A function-local `static` gets a mangled local name, `_ZZ<len><function>vE<len><name>`
+  (`_ZZ12GetLightPoolvE4pool`), and every function that uses it loads its address from two
+  literal pool entries (one for the address, one for direct accesses). A file-level `static`
+  or `extern` gets a single entry. The game does the former for all the script object pools,
+  so they are written as a static local of a `static inline` getter. Without `inline`, the
+  getter is also emitted as an 8-byte function of its own, even though every call is inlined.
+- Anonymous objects (local aggregate initializers, string literals) are named `@NNN`. The
+  number depends on everything the compiler has read before, headers included: an `inline`
+  function and an `enum` put in front of the lights file shifted its three names by 4. After
+  such a change `ninja check` reports the new name ("Possible name: @NNN") and `symbols.txt`
+  has to follow.
+- String literals go to `.data`, not `.rodata`, one section each and in source order, also with
+  `-ipa file` (a three-string probe; not checked against the ROM yet).
 
 ### Inlining (verified with dsi/1.2p1 and the flags above)
 
@@ -130,8 +165,8 @@ pret/pokeplatinum (CodeWarrior 2.0/sp2p2) additionally uses `-ipa file -inline o
   twice, once for a hash and once for a free slot), so how that was produced is still open.
 - `-inline deferred` emits a file's functions in reverse order.
 - With `-inline off` (or `none`), 85 of the 86 functions matched at the time still matched;
-  `func_0201d974` changed its loop shape (test at the top instead of a jump to the test). The
-  project keeps `noauto`.
+  `func_0201d974` (then written with `for`) changed its loop shape (test at the top instead of
+  a jump to the test). The project keeps `noauto`.
 
 ## Build flow (dsd)
 

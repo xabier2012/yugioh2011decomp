@@ -79,7 +79,14 @@ common case. Two pool entries for the same address, one used for loads and store
 the address itself, are the sign of one: CodeWarrior refers to the variable once by name and
 once through its section. Its name in the object is mangled (`_ZZ13func_02018108iE4path` for
 `path` in `func_02018108`); rename the symbol in `symbols.txt` to that name and mark it
-`local`, or `dsd check symbols` fails. See `src/main/func_020180d0.c`.
+`local`, or `dsd check symbols` fails. See `src/main/func_020180d0.c`. When several functions
+share the variable, it is the static local of a `static inline` getter (`src/main/func_02026720.c`).
+
+The initializers of local arrays (`u16 colors[4] = {...};`) are anonymous `.rodata` objects
+named `@NNN`. They keep that name in `symbols.txt`, marked `local`. The number shifts when a
+header the file includes gains declarations; `ninja check` then prints the new one ("Possible
+name: @NNN"). The compiler sorts a file's `.rodata` by size (`-ipa file`, see
+[docs/toolchain.md](docs/toolchain.md)).
 
 ## Matching workflow
 

@@ -59,6 +59,7 @@ CC_FLAGS = " ".join([  # noqa: FLY002 (one commented flag per line)
     "-gccext,on",           # GCC extensions
     "-fp soft",             # software floating point
     "-inline noauto",       # inline only functions marked inline
+    "-ipa file",            # file-level IPA: sorts each file's .rodata by size, as in the ROM
     "-Cpp_exceptions off",  # no C++ exceptions
     "-RTTI off",            # no C++ RTTI
     "-interworking",        # ARM/Thumb interworking

@@ -6,21 +6,6 @@
 #include "functions.h"
 #include "script.h"
 
-// A value moved by script commands: three components eased towards a target over some
-// frames. While a move runs, it holds a data slot with the start frame as its id.
-typedef struct {
-    /* 0x0 */ s32 x;
-    /* 0x4 */ s32 y;
-    /* 0x8 */ s32 z;
-} Vec32;
-
-typedef struct {
-    /* 0x0 */ Vec32 value;
-    /* 0xC */ s16 slot;  // -1: none
-    /* 0xE */ s8 interp; // index into data_020ab39c; 1 also ends the move at 0
-    /* 0xF */ u8 active : 1;
-} UnkStruct_020254d0;
-
 typedef BOOL (*UnkFunc_020ab39c)(s32 elapsed, s32 duration, Vec32 *from, Vec32 *to, Vec32 *out);
 
 typedef struct {

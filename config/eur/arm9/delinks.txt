@@ -63,3 +63,21 @@ src/main/func_02024e34.c:
 src/main/func_02025ab4.c:
     complete
     .text       start:0x02025ab4 end:0x02025dd4
+
+src/main/func_02025dd4.c:
+    .text       start:0x02025dd4 end:0x02025fc0
+    .bss        start:0x02121a0c end:0x02121a14
+
+src/main/func_02025fc0.c:
+    complete
+    .text       start:0x02025fc0 end:0x020263c8
+
+src/main/func_020265a0.c:
+    complete
+    .text       start:0x020265a0 end:0x02026720
+
+src/main/func_02026720.c:
+    complete
+    .text       start:0x02026720 end:0x02026a0c
+    .rodata     start:0x0209d298 end:0x0209d2c8
+    .bss        start:0x02121a14 end:0x02121a1c

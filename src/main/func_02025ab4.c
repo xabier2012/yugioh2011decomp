@@ -159,12 +159,12 @@ BOOL func_02025d4c(void) {
     return TRUE;
 }
 
-BOOL func_02025da4(UnkStruct_0211e564_3478 *src) {
+BOOL func_02025da4(Mtx43 *src) {
     data_0211e564.unk_3478 = *src;
     return TRUE;
 }
 
-BOOL func_02025dbc(UnkStruct_0211e564_3478 *dest) {
+BOOL func_02025dbc(Mtx43 *dest) {
     *dest = data_0211e564.unk_3478;
     return TRUE;
 }

@@ -5576,9 +5576,9 @@ data_0209cf90 kind:data(any) addr:0x0209cf90
 data_0209cfe4 kind:data(any) addr:0x0209cfe4
 data_0209d058 kind:data(any) addr:0x0209d058
 data_0209d0d8 kind:data(any) addr:0x0209d0d8
-data_0209d298 kind:data(any) addr:0x0209d298
-data_0209d2a0 kind:data(any) addr:0x0209d2a0
-data_0209d2b0 kind:data(any) addr:0x0209d2b0
+@182 kind:data(any) addr:0x0209d298 local
+@167 kind:data(any) addr:0x0209d2a0 local
+@180 kind:data(any) addr:0x0209d2b0 local
 data_0209d2c8 kind:data(any) addr:0x0209d2c8
 data_0209d2f8 kind:data(any) addr:0x0209d2f8
 data_0209d318 kind:data(any) addr:0x0209d318
@@ -7533,7 +7533,7 @@ data_0211a79c kind:bss addr:0x0211a79c
 data_0211e550 kind:bss addr:0x0211e550
 data_0211e564 kind:bss addr:0x0211e564
 data_02121a0c kind:bss addr:0x02121a0c
-data_02121a14 kind:bss addr:0x02121a14
+_ZZ12GetLightPoolvE4pool kind:bss addr:0x02121a14 local
 data_02121a1c kind:bss addr:0x02121a1c
 data_02121a24 kind:bss addr:0x02121a24
 data_02121a54 kind:bss addr:0x02121a54

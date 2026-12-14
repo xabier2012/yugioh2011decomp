@@ -1,9 +1,11 @@
 // Deck lists: counts, name tables and the path of a deck file (Deck/<name>.ydc).
 #pragma thumb on
 
+#include "card.h"
 #include "functions.h"
 #include "os.h"
 #include "rom_file.h"
+#include "save_stats.h"
 #include "string.h"
 
 extern const char *data_020a9f7c[];
@@ -19,7 +21,6 @@ extern const char data_020aaba8[]; // "/Bin/DECK_FileName.bin"
 extern const char data_020aabc0[]; // "Deck/RPG001_0_Syoki.ydc"
 
 s32 func_02019ca4(void);
-const char *func_0202f99c(void);
 
 s32 func_020180d0(void) {
     return 21;
@@ -78,7 +79,7 @@ s32 func_02018198(void) {
 
 const char *DeckList_GetName(s32 index) {
     if (index <= 1) {
-        return func_0202f99c() + 1;
+        return Save_GetModeDeck()->name;
     }
     if (index >= 286) {
         return GameText_Get(data_0209b724[index - 286]);

@@ -31,10 +31,12 @@ src/main/func_0201d974.c:
 src/main/card_lists.c:
     complete
     .text       start:0x02022d70 end:0x02023750
+    .rodata     start:0x0209ba10 end:0x0209c56c
 
 src/main/card_archetype.c:
     complete
     .text       start:0x02023750 end:0x020240f0
+    .rodata     start:0x0209c56c end:0x0209d298
 
 src/main/pac_block.c:
     complete
@@ -93,5 +95,18 @@ src/main/script_screen_fx.c:
 
 src/main/card.c:
     complete
-    .text       start:0x02029744 end:0x0202ac90
-    .rodata     start:0x0209d318 end:0x0209d34c
+    .text       start:0x02029744 end:0x0202bb90
+    .rodata     start:0x0209d2f8 end:0x0209d474
+    .bss        start:0x02121a5c end:0x02122918
+
+src/main/save.c:
+    complete
+    .text       start:0x0202bb90 end:0x02030e44
+    .rodata     start:0x0209d478 end:0x0209d4b8
+    .data       start:0x020abcb8 end:0x020abde0
+    .bss        start:0x02122920 end:0x02122984
+
+src/main/overlay_session.c:
+    complete
+    .text       start:0x02030e44 end:0x020310e4
+    .bss        start:0x021273a4 end:0x021273e8

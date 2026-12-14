@@ -8598,7 +8598,7 @@ from:0x0219b834 kind:load to:0x02258f6c module:overlay(6)
 from:0x0219b838 kind:load to:0x0212406c module:main
 from:0x0219b83c kind:load to:0x0212706c module:main
 from:0x0219b844 kind:load to:0x0212726c module:main
-from:0x0219b848 kind:load to:0x0212736c module:main
+from:0x0219b848 kind:load to:0x0212406c add:0x3300 module:main
 from:0x0219b88c kind:arm_call to:0x02191fa4 module:overlay(6)
 from:0x0219b894 kind:arm_call_thumb to:0x02014ec8 module:main
 from:0x0219b8b0 kind:arm_call to:0x020508f0 module:main

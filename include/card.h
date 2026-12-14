@@ -2,7 +2,7 @@
 #define CARD_H
 
 // The card database: the card tables of bin2.pac (docs/formats/cards.md) and the texts and
-// pictures that go with them. One original file, decompiled as far as src/main/card.c goes.
+// pictures that go with them. See src/main/card.c for the tables and the collection state.
 
 #include "types.h"
 
@@ -19,6 +19,7 @@
 
 // Cards the code names by cid.
 #define CID_BLUE_EYES_WHITE_DRAGON 0xFA7
+#define CID_SUMMONED_SKULL 0xFBC
 #define CID_SKULL_SERVANT 0xFBE
 #define CID_DARK_MAGICIAN 0xFC9
 #define CID_HARPIE_LADY 0xFE4
@@ -46,6 +47,38 @@
 #define CID_GENEX_ALLY_REMOTE 0x2165
 #define CID_CYBER_DRAGON_ZWEI 0x21C6
 #define CID_FORGOTTEN_TEMPLE_OF_THE_DEEP 0x21EF
+// Related cards sharing a lookup key in overlay 3 (Card_GetOv3LookupCid).
+#define CID_KURIBOH_TOKEN 0xF3D
+#define CID_SHEEP_TOKEN 0xF41
+#define CID_OJAMA_TOKEN_GREEN 0xF4B
+#define CID_OJAMA_TOKEN_YELLOW 0xF4C
+#define CID_OJAMA_TOKEN_BLACK 0xF4D
+#define CID_LAMB_TOKEN 0xF4E
+#define CID_TRICKY_TOKEN 0xF50
+#define CID_FLUFF_TOKEN_1 0xF55
+#define CID_FLUFF_TOKEN_2 0xF56
+#define CID_OPTION_TOKEN 0xF57
+#define CID_BATTLE_OX 0xFC0
+#define CID_GAIA_THE_FIERCE_KNIGHT 0xFCC
+#define CID_CELTIC_GUARDIAN 0xFCF
+#define CID_KURIBOH 0xFE0
+#define CID_BLACK_LUSTER_SOLDIER 0x1112
+#define CID_THE_STATUE_OF_EASTER_ISLAND 0x11A9
+#define CID_MAGICIAN_OF_BLACK_CHAOS 0x1278
+#define CID_THE_UNHAPPY_MAIDEN 0x130B
+#define CID_SWIFT_GAIA_THE_FIERCE_KNIGHT 0x147B
+#define CID_OBNOXIOUS_CELTIC_GUARD 0x147C
+#define CID_GRADIUS_OPTION 0x14FC
+#define CID_OJAMA_GREEN 0x1681
+#define CID_SKULL_ARCHFIEND_OF_LIGHTNING 0x1692
+#define CID_OJAMA_YELLOW 0x16B3
+#define CID_OJAMA_BLACK 0x16B4
+#define CID_BLACK_LUSTER_SOLDIER_ENVOY_OF_THE_BEGINNING 0x16CB
+#define CID_DARK_MAGICIAN_OF_CHAOS 0x16F8
+#define CID_ENRAGED_BATTLE_OX 0x16FC
+#define CID_THE_UNHAPPY_GIRL 0x1743
+#define CID_THE_TRICKY 0x1806
+#define CID_MOAI_INTERCEPTOR_CANNONS 0x18B3
 // Left out of the list of every card (Card_ListPackCards with CARD_PACK_ALL).
 #define CID_SPEED_WORLD_2 0xD48
 #define CID_SPEED_WORLD 0xDAC
@@ -184,6 +217,9 @@ enum CardIcon {
 #define CARD_FRAME_EFFECT 1
 #define CARD_FRAME_RITUAL 2
 #define CARD_FRAME_FUSION 3
+#define CARD_FRAME_4 4
+#define CARD_FRAME_5 5
+#define CARD_FRAME_6 6
 #define CARD_FRAME_SPELL 7
 #define CARD_FRAME_TRAP 8
 #define CARD_FRAME_TOKEN 9
@@ -245,6 +281,56 @@ typedef struct {
 
 typedef BOOL (*CardNameCheck)(s32 cid);
 
+// PACK_Indx records point into the two pack text files for one language.
+typedef struct {
+    /* 0x00 */ u32 nameOffset;
+    /* 0x04 */ u32 descOffset;
+} PackIndexEntry;
+
+typedef struct {
+    /* 0x00 */ PackIndexEntry *packIndex;
+    /* 0x04 */ char *packNames;
+    /* 0x08 */ char *packDescs;
+} PackFiles; // size 0xC
+
+// A forbidden/limited list. The ROM file has only count entries. The in-memory
+// buffer is the size of the saved list, which is also the cache allocation.
+typedef struct {
+    /* 0x0 */ u16 cid : 14;
+    /* 0x0 */ u16 limit : 2;
+} CardLimitEntry;
+
+#define CARD_LIMIT_BUFFER_SIZE 0x280
+#define CARD_LIMIT_MAX_ENTRIES 248
+#define CARD_LIMIT_TEXT_BASE 1300
+#define CARD_LIMIT_SAVED 1
+#define CARD_LIMIT_FORBID_LISTED 1
+#define CARD_LIMIT_ALLOW_ONE 2
+#define CARD_LIMIT_FORBID_TEXT 83
+#define CARD_LIMIT_ALLOW_ONE_TEXT 84
+#define CARD_LIMIT_DEFAULT 3
+
+typedef struct {
+    /* 0x0 */ u16 count;
+    /* 0x2 */ u16 textIndex;
+    /* 0x4 */ u16 code;
+    /* 0x6 */ u16 flags;
+    /* 0x8 */ CardLimitEntry entries[CARD_LIMIT_MAX_ENTRIES];
+    /* 0x1F8 */ u8 unk_1F8[CARD_LIMIT_BUFFER_SIZE - 0x1F8];
+} CardLimitList;
+
+#define CARD_OWNED_MAX 9
+#define CARD_COUNT_OFFSET 0x906
+#define CARD_FLAGS_OFFSET 0x116F
+enum CardFlag {
+    CARD_FLAG_ACQUIRED,
+    CARD_FLAG_PICTURE,
+    CARD_FLAG_2,
+    CARD_FLAG_NEW,
+    CARD_FLAG_4,
+    CARD_FLAG_5,
+};
+
 // The loaded files. The caller owns this block and hands it over with Card_InitFiles.
 // CARD_Indx_#.bin holds two offsets per internal id, the name's (in CARD_Name_#.bin) and the
 // description's (in CARD_Desc_#.bin); the next entry's offsets say where they end.
@@ -259,7 +345,7 @@ typedef struct {
     /* 0x1C */ u32 *gameIndex; // GAME_Indx_#.bin (GameText_Get)
     /* 0x20 */ char *gameText; // GAME_Text_#.bin
     /* 0x24 */ u8 unk_24[0x30 - 0x24];
-    /* 0x30 */ void *unk_30; // card/CARD_5bg24x32_idx.bin
+    /* 0x30 */ u32 *pictureIndex; // card/CARD_5bg24x32_idx.bin
     /* 0x34 */ u8 unk_34[4];
     /* 0x38 */ CardProp *props; // CARD_Prop.bin, whole; NULL: read records into the cache
     /* 0x3C */ u16 *intIds;     // CARD_IntID.bin
@@ -287,12 +373,14 @@ typedef struct {
     /* 0x08 */ s32 packRefs; // Card_LoadPacks loads CARD_Pack.bin only when this was 0
     /* 0x0C */ CardCacheNode *nodes;
     /* 0x10 */ CardFiles *files;
-    /* 0x14 */ u8 unk_14[8];
+    /* 0x14 */ PackFiles *packFiles;
+    /* 0x18 */ u8 unk_18[4];
     /* 0x1C */ CardProp *cache;
-    /* 0x20 */ u8 unk_20[0x10];
+    /* 0x20 */ void *talkSame;
+    /* 0x24 */ u16 *talkCat;
+    /* 0x28 */ u32 *talkIndex;
+    /* 0x2C */ char *talkMsg;
 } CardDb; // size 0x30
-
-extern CardDb sCardDb;
 
 // The buffers the getters read into when a table is not loaded, and return texts in.
 typedef union {
@@ -306,9 +394,6 @@ typedef union {
     CardPack pack;
     char text[0x800];
 } CardTextBuffer;
-
-extern CardNameBuffer sCardNameBuffer;
-extern CardTextBuffer sCardTextBuffer;
 
 // Internal ids run from 0 to gCardCount - 1 (4306 records in CARD_Prop.bin).
 extern const s32 gCardCount;
@@ -385,7 +470,72 @@ s32 Card_GetDef(s32 cid);
 s32 Card_GetShownAtk(s32 cid);
 s32 Card_GetShownDef(s32 cid);
 
-// Further down the card file, not decompiled yet.
+// Limits, collection and images
+CardLimitList *LimitList_Load(s32 kind, s32 index, u8 *tag);
+CardLimitList *LimitList_Get(s32 kind, s32 index, u8 *tag);
+s32 Card_GetLimit(s32 cid);
+s32 Card_GetLimitBySelection(s32 cid, s32 selection);
+s32 Card_GetLimitInList(s32 cid, s32 kind, s32 index);
+s32 LimitList_GetCurrentTextId(void);
+s32 LimitList_GetTextId(s32 kind, s32 index);
+u16 LimitList_GetCode(s32 kind, s32 index);
+u16 LimitList_GetCurrentFlags(void);
+u16 LimitList_GetFlags(s32 kind, s32 index);
+void LimitList_Select(s32 kind, s32 index);
+BOOL LimitList_IsSaved(void);
+u8 LimitList_GetIndex(void);
+void LimitList_ResetCache(void);
+u8 Card_GetOwnedCountById(s32 id);
+s32 Card_GetOwnedCount(s32 cid);
+void Card_SetOwnedCount(s32 cid, s32 count);
+void Card_AddCopies(s32 cid, s32 count);
+void Card_RemoveCopies(s32 cid, s32 count);
+BOOL Card_WasAcquired(s32 cid);
+void Card_SetPictureFlag(s32 cid, s32 value);
+BOOL Card_TestPictureFlag(s32 cid);
+void Card_SetFlag2(s32 cid, s32 value);
+BOOL Card_TestFlag2(s32 cid);
+BOOL Card_IsNew(s32 cid);
+void Card_ClearNewFlags(void);
+void Card_SetFlag4(s32 cid, BOOL on);
+BOOL Card_TestFlag4(s32 cid);
+void Card_SetFlag5(s32 cid, BOOL on);
+void Card_SetFlag(s32 cid, s32 bit, BOOL on);
 BOOL Card_TestFlag(s32 cid, s32 bit);
+s32 Card_GetOv3LookupCid(s32 cid);
+void *Card_LoadPicture24(s32 cid);
+void *Card_LoadTexture64(s32 cid);
+void *Card_LoadTexture32(s32 cid);
+void *Card_LoadPicture128(s32 cid);
+void *Card_LoadPicture64(s32 cid);
+void *Card_LoadFrame48(s32 frame);
+void *Card_LoadFrame128(s32 frame);
+u16 Card_GetPasswordCost(s32 cid);
+
+// Game, pack and dialogue texts
+void GameText_Load(void);
+const char *GameText_Get(s32 id);
+void GameText_Free(void);
+void PackText_Init(PackFiles *files);
+void PackText_Load(s32 index);
+void PackText_LoadNames(s32 index);
+void PackText_Free(void);
+const char *PackText_GetName(s32 index);
+char *PackText_GetDesc(s32 index);
+void MonsterImage_Stub(void);
+void *MonsterImage_Load(const char *path, s32 slot);
+void Talk_Free(void);
+void Talk_Load(void);
+char *Talk_GetMessage(s32 index);
+char *Talk_GetGroupMessage(s32 group, s32 entry);
+char *Talk_GetText(s32 index);
+char *Talk_GetCategoryMessage(s32 index);
+u16 Talk_GetCategoryOffset(void);
+void Card_ReloadProps(void);
+void Card_FreeProps(void);
+BOOL Card_ArePropsLoaded(void);
+void Card_ReloadInternalIds(void);
+void Card_FreeInternalIds(void);
+BOOL Card_AreInternalIdsLoaded(void);
 
 #endif // CARD_H

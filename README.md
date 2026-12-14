@@ -18,20 +18,19 @@
 
 ## Progress
 
-Two metrics, because they differ a lot:
-
 | Metric | Now |
 | --- | --- |
-| **Byte-matched.** The ROM rebuilt from this tree; code that is not decompiled yet is linked from objects that `dsd` cuts out of your own ROM | The whole ROM: `ninja sha1` passes |
-| **Decompiled to C.** Code compiled from `src/` and linked into that ROM | 416 of 16,867 functions; 30,812 of 3,752,312 bytes of code (0.82 %) |
+| **Rebuilt ROM** | `ninja sha1` passes. The linker uses objects from the original ROM for unfinished units. |
+| **Matching C functions** | 660 of 16,867 functions cover 56,486 of 3,752,312 code bytes (1.51 %) |
+| **Linked from C** | 632 functions in 24 complete units cover 48,288 code bytes (1.29 %) |
 
-The second row is the work ahead. It counts every function in the ROM, and many of them
-belong to libraries (the Nintendo SDK and the middleware linked with it), which this project
-names but leaves as delinked objects.
+The match count includes individual functions in partially reconstructed files. The linker
+switches to the compiled object once the whole unit matches. The totals include libraries
+that this project identifies and leaves as delinked objects.
 
-In C so far: reading files from the cartridge, part of the `.pac` archive cache, deck files and
-deck slots, and the game's small script interpreter with its load queue, cameras, lights and
-3D objects ([docs/arm9_main.md](docs/arm9_main.md)). The long-term goal is a *shiftable* build
+The [ARM9 code map](docs/arm9_main.md) covers cartridge and archive reads, decks, the
+script interpreter, [card data and archetypes](docs/formats/cards.md) and
+[cartridge saves](docs/formats/save.md). The long-term goal is a *shiftable* build
 that can be modified freely (new cards, new systems); the phases are in
 [docs/roadmap.md](docs/roadmap.md).
 

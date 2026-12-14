@@ -135,7 +135,7 @@ on,noauto -enum int -lang c99`, and most game files with `-thumb`.
 ### `-ipa file` (verified)
 
 The game's `.rodata` is sorted by size inside each source file: in the block used by
-`func_02023188`-`Card_GetSpeedSpellCid`, the objects grow from 2 to 0x278 bytes while the functions
+`Card_GetFlipEffectKind`-`Card_GetSpeedSpellCid`, the objects grow from 2 to 0x278 bytes while the functions
 that use them come in any order, and the same holds for the blocks after it. The lights file
 (`src/main/script_lights.c`) has three local array initializers: by function, `ids` (0x10
 bytes) then `dirs` (0x18) and `colors` (8); in the ROM, `colors`, `ids`, `dirs`.
@@ -170,6 +170,22 @@ matched functions were unaffected.
   can get two slots, so a function that reuses one variable may need one variable per use.
 - String literals go to `.data`, not `.rodata`, one section each and in source order, also with
   `-ipa file` (a three-string probe; not checked against the ROM yet).
+
+The card units show how section alignment interacts with size ordering. With the project
+flags, mwcc packs the small file-local constant tables below 64 bytes into one section per
+unit (0x27A and 0x8FE bytes). Each larger table gets a section of its own. The linker's
+`ALIGNALL(4)` aligns each *section*, even when the elements are halfwords. This accounts
+for six two-byte gaps at 0x0209bc8a, 0x0209be9a, 0x0209bf0e, 0x0209c116, 0x0209ce6a
+and 0x0209ceae. No explicit padding is needed in the arrays. Keep declaration order for
+equal-sized tables. The otherwise unreferenced table at 0x0209bacc is retained with a
+discarded expression in `card_lists.c`. It emits no instructions or relocations.
+
+The save unit pools initialized and uninitialized scalars separately. The five
+pointers to `sSaveStrings` include two write cursors, two read cursors and an
+otherwise unused genre path, retained like the unreferenced card table.
+Combining these globals into a single struct changes how the compiler hoists
+addresses in `Save_ReadRecords3` (0x0202ef50). Keep `sSaveGeneration` as a
+separate scalar and check all the data sections when changing declaration order.
 
 ### Inlining (verified with dsi/1.2p1 and the flags above)
 

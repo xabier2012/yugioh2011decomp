@@ -11,10 +11,14 @@
 void MIi_CpuClear16(u16 data, void *dest, u32 size);
 void MIi_CpuClear32(u32 data, void *dest, u32 size);
 void MIi_CpuClearFast(u32 data, void *dest, u32 size);
+void MIi_CpuCopyFast(const void *src, void *dest, u32 size);
 
 // Byte fill and byte copy for any alignment. They never write a single byte: an odd first or
 // last byte is merged into a 16-bit write.
 void MI_CpuFill8(void *dest, u8 data, u32 size);
 void MI_CpuCopy8(const void *src, void *dest, u32 size);
+
+// Expand an LZ stream with byte writes.
+void MI_UncompressLZ8(const void *src, void *dest);
 
 #endif // TWL_MI_H

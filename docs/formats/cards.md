@@ -21,8 +21,8 @@ a third-party write-up and not yet checked; **open** = unknown.
 | `card_pack.bin` | 8 bytes per internal id, from offset 0 (see "`card_pack.bin` record") | verified: `Card_GetRarity`, `Card_GetSlotRarity`, `Card_GetPack`, `Card_GetSlotPack` read record `8 * id`; the file has 4306 records. A third-party write-up has the records start at `0x7A8`, which the code does not do |
 | `card_link.bin` | 1903 records `{u16 cid, u16 target}` (see "`card_link.bin`") | verified: `Card_FindLinkedCards` and the data |
 | `card_kana*`, `card_pwcost.bin` | | open |
-| `bin.pac`: `limitYYYYMM.bin` | 8-byte header (`u16` count at +0) + `u16` entries: cid in bits 0–13, status in bits 14–15 (0 forbidden, 1 limited, 2 semi-limited) | count verified (`limit201009.bin`: 132); rest community |
-| `deck.pac`: `*.ydc` | 8-byte header, then three lists, each a `u16` count followed by that many `u16` cids | verified: the loader `Deck_Load` (`src/main/deck.c`) reads them from offset 8 and does not read the header. That the lists are main, extra and side deck in that order is community (the code only shows that the first is checked together with the third) |
+| `bin.pac`: `limitYYYYMM.bin` | 8-byte header (`u16` count at +0) + `u16` entries: cid in bits 0–13, status in bits 14–15 (0 forbidden, 1 limited, 2 semi-limited) | verified against all six files and `Card_GetLimitInList` (see below) |
+| `deck.pac`: `*.ydc` | 8-byte header, then three lists, each a `u16` count followed by that many `u16` cids | verified: the loader `Deck_Load` (`src/main/deck.c`) reads them from offset 8 and does not read the header. The three lists are main, extra and side in that order. The save decoder at 0x0202e968 sends marked side cards to +0x84 and other Fusion and Synchro Monsters to +0xA2 |
 | `bin.pac`: `pack_indx<lang>.bin`, `pack_name<lang>.bin`, `pack_desc<lang>.bin` | same index pattern as cards | community |
 
 ## `card_prop.bin` record
@@ -117,3 +117,74 @@ that `func_0201686c` puts in place of the `#` of a path such as `bin2/CARD_Name_
 
 `e` English, `f` French, `g` German, `i` Italian, `s` Spanish (all Latin-1), `j` Japanese
 (CP932), `k` Korean (CP949), `r` Japanese with ruby (furigana) markup (CP932).
+
+## Card tables in ARM9
+
+`src/main/card_lists.c` defines 39 tables and `src/main/card_archetype.c` defines 109,
+including the 112 function pointers of `sArchetypeChecks`. Together they occupy
+0x0209ba10-0x0209d298. The tables account for 6,268 bytes, plus 12 bytes of
+[section alignment](../toolchain.md#data-verified-with-dsi12p1-and-the-flags-above).
+The twelve sorted cids at 0x0209bacc have no known reference. The preceding table has
+exactly six Guardian/Equip pairs as shown by `Card_GetGuardianEquipCid`.
+
+To change membership of a list-based archetype, follow its slot in `sArchetypeChecks`
+to the predicate. Insert the **cid** in the corresponding array in increasing order.
+The predicate uses `ARRAY_COUNT` so its search length follows the initializer.
+For example, the Toon predicate searches `sToonCids`. Some other predicates combine
+groups or test a range instead. An intentional change to membership changes the ROM
+hash. Keep the reference hash for the unmodified game.
+
+The four bytes of each `SpeedSpellRecord` are a signed minimum counter balance,
+a signed counter cost and the underlying Spell's 16-bit cid. Overlay 3 tests both
+thresholds and debits only the cost (see [ARM9 names](../arm9_main.md#names)).
+Shift Down has 0/6, Final Attack 5/2, Accelerator Draw 12/0 and Raigeki 0/12.
+The text of The Shallow Grave mentions removing three counters but its entry is 2/0.
+The 158 slots run from 0xDAD through 0xE10, then 0xD49 through 0xD82. The forward
+lookup checks the type and cid range first, excluding Traps, Speed World and gaps.
+
+## Forbidden and Limited Lists
+
+`LimitList_Load` reads `Bin/limit201009.bin` for the built-in choices. The first
+four little-endian halfwords hold the entry count, game text offset (add 1300),
+code and flags. The six files in `bin.pac` have zero code and flags and end exactly
+after the last two-byte entry.
+
+| Date | Entries | Text offset |
+| --- | ---: | ---: |
+| 2006-09 | 95 | 12 |
+| 2007-03 | 100 | 13 |
+| 2007-09 | 110 | 14 |
+| 2008-09 | 113 | 16 |
+| 2009-09 | 125 | 18 |
+| 2010-09 | 132 | 20 |
+
+`Card_GetLimitInList` converts artwork variants to their base cid and searches the
+low 14 bits of each entry. A miss allows three copies. A hit returns bits 14-15
+unless flag bit 0 forces zero. Built-in choice 1 sets that bit and selects text
+1383 ("Treat Ltd as Forb"). Choice 2 sets bit 1 and selects text 1384 ("Up to 1
+Forb Card"). This getter does not implement a separate exception for bit 1.
+The code becomes `0x100 + 0x10 * index`. A saved list instead uses the cartridge
+record and its tag. The cache key is the source and index pair.
+
+The copy size in the original loader is `0x280 - (248 - count) * 2`, which exceeds
+the file size by 0x88 bytes. That discrepancy is preserved. The extra bytes are
+not part of the verified file layout.
+
+## Collection and text lookups
+
+The [save profile](save.md#profile) at 0x0212406c stores two counts per byte from +0x906, even internal
+indices in the low nibble. Adding copies caps the count at nine and skips both
+Speed Worlds and 72 tokens. Removing copies stops at zero. From +0x116F there is
+one flag byte per record. First acquisition sets bits 0 and 3. Clearing all new
+markers clears only bit 3, so a card can still count towards collection progress
+after the last copy is removed. Picture loaders set bit 1. `Deck_ApplyLimits`
+checks the count of owned copies. Password cost comes from the internal index's
+halfword in `bin2/CARD_PwCost.bin`.
+
+`GameText_Get` uses consecutive 32-bit offsets in `GAME_Indx_#` for a string in
+`GAME_Text_#`. Pack indexes (`bin/PACK_IndxENG.bin` and six other languages) have
+97 pairs of name and description offsets. `Talk_GetMessage` indexes `TalkMsg_#`
+with the 32-bit offsets in `TalkOst_#`. Group entries start at
+`(group + 2) * 28`, while the category getter adds the second halfword in
+`TalkCat_#`. The game and talk getters can read a single string when the full
+tables are absent.

@@ -10,13 +10,7 @@
 
 typedef BOOL (*ScriptInterpFunc)(s32 elapsed, s32 duration, VecFx32 *from, VecFx32 *to, VecFx32 *out);
 
-typedef struct {
-    /* 0x00 */ u8 unk_00[0x38];
-    /* 0x38 */ u32 unk_38;
-} UnkStruct_020b7c8c;
-
 extern ScriptInterpFunc sScriptInterpFuncs[]; // {ScriptTrack_Lerp, ScriptTrack_Shake}
-extern UnkStruct_020b7c8c data_020b7c8c;
 
 BOOL ScriptState_Init(s32 objCount) {
     ScriptState *state = &sScriptState;

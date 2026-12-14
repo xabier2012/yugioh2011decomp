@@ -4,6 +4,7 @@
 // match yet.
 #pragma thumb on
 
+#include "card.h"
 #include "functions.h"
 #include "gx.h"
 #include "script.h"
@@ -20,11 +21,6 @@ extern const char data_020ab3bc[]; // "/card64/"
 extern const char data_020ab3c8[]; // "/monmini/"
 extern const char data_020ab3d4[]; // "/card24/"
 
-void *func_0202b2bc(s32 id);
-void *func_0202b368(s32 id);
-void *func_0202b3c0(s32 id);
-void *func_0202b420(s32 id);
-void *func_0202b82c(const char *path, u32 unk);
 void func_0201c03c(ScriptLoadTarget *target);
 void func_0201c0b4(void *handle, s32 unk1, s32 unk2);
 
@@ -49,13 +45,13 @@ BOOL ScriptLoad_RunNext(s32 mode) {
         switch (entry->type) {
         case 0:
             if (Str_Find(entry->path, data_020ab3a4) >= 0) {
-                entry->handle = func_0202b3c0(DIGITS4(&entry->path[8]));
+                entry->handle = Card_LoadTexture32(DIGITS4(&entry->path[8]));
             } else if (Str_Find(entry->path, data_020ab3b0) >= 0) {
-                entry->handle = func_0202b420(DIGITS4(&entry->path[9]));
+                entry->handle = Card_LoadPicture128(DIGITS4(&entry->path[9]));
             } else if (Str_Find(entry->path, data_020ab3bc) >= 0) {
-                entry->handle = func_0202b368(DIGITS4(&entry->path[8]));
+                entry->handle = Card_LoadTexture64(DIGITS4(&entry->path[8]));
             } else if (Str_Find(entry->path, data_020ab3c8) >= 0) {
-                entry->handle = func_0202b82c(entry->path, (u32)(entry->unk_24 - 0x36000) >> 12);
+                entry->handle = MonsterImage_Load(entry->path, (u32)(entry->unk_24 - 0x36000) >> 12);
             } else {
                 entry->handle = File_Load(entry->path, 4, 0);
             }
@@ -66,7 +62,7 @@ BOOL ScriptLoad_RunNext(s32 mode) {
             break;
         case 2:
             if (Str_Find(entry->path, data_020ab3d4) >= 0) {
-                entry->handle = func_0202b2bc(DIGITS4(&entry->path[8]));
+                entry->handle = Card_LoadPicture24(DIGITS4(&entry->path[8]));
             } else {
                 entry->handle = File_Load(entry->path, 4, 0);
             }

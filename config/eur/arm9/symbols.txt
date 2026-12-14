@@ -1260,41 +1260,41 @@ Card_IsGeminiMonster kind:function(thumb,size=0x12) addr:0x020230fc
 Card_IsTuner kind:function(thumb,size=0x26) addr:0x02023110
 Card_IsDarkTuner kind:function(thumb,size=0x12) addr:0x02023138
 Card_GetLevelUpCids kind:function(thumb,size=0x3c) addr:0x0202314c
-func_02023188 kind:function(thumb,size=0x40) addr:0x02023188
+Card_GetFlipEffectKind kind:function(thumb,size=0x40) addr:0x02023188
 Card_GetSpecialSummonKind kind:function(thumb,size=0x60) addr:0x020231c8
 Card_GetExtraDeckSummonKind kind:function(thumb,size=0x84) addr:0x02023228
 Card_IsSpecialSummonOnly kind:function(thumb,size=0x3e) addr:0x020232ac
 Card_CanBeNormalSummoned kind:function(thumb,size=0x44) addr:0x020232ec
 Card_IsSynchroOrExtraDeckKind4 kind:function(thumb,size=0x22) addr:0x02023330
-func_02023354 kind:function(thumb,size=0x22) addr:0x02023354
+Card_IsExtraDeckKind0To3 kind:function(thumb,size=0x22) addr:0x02023354
 Card_IsTrapMonster kind:function(thumb,size=0x10) addr:0x02023378
-func_02023388 kind:function(thumb,size=0x10) addr:0x02023388
+Card_RequiresThreeSameRaceTributes kind:function(thumb,size=0x10) addr:0x02023388
 Card_CanBeSpecialSummoned kind:function(thumb,size=0x78) addr:0x02023398
 func_02023410 kind:function(thumb,size=0x4c) addr:0x02023410
 Card_GetSpellSpeed kind:function(thumb,size=0x4c) addr:0x0202345c
 Card_GetTurnCount kind:function(thumb,size=0x54) addr:0x020234a8
 Card_GetSpellCounterLimit kind:function(thumb,size=0x20) addr:0x020234fc
-func_0202351c kind:function(thumb,size=0x10) addr:0x0202351c
-func_0202352c kind:function(thumb,size=0x10) addr:0x0202352c
-func_0202353c kind:function(thumb,size=0x10) addr:0x0202353c
-func_0202354c kind:function(thumb,size=0x28) addr:0x0202354c
-func_02023574 kind:function(thumb,size=0x10) addr:0x02023574
+Card_GainsSpellCountersOnSpellActivation kind:function(thumb,size=0x10) addr:0x0202351c
+Card_HoldsGenericCounters kind:function(thumb,size=0x10) addr:0x0202352c
+Card_HasSelfDiscardEffect kind:function(thumb,size=0x10) addr:0x0202353c
+Card_HasHandEffect kind:function(thumb,size=0x28) addr:0x0202354c
+Card_HasHandSummonTrigger kind:function(thumb,size=0x10) addr:0x02023574
 func_02023584 kind:function(thumb,size=0x10) addr:0x02023584
 Card_IsFusionSubstitute kind:function(thumb,size=0x10) addr:0x02023594
-func_020235a4 kind:function(thumb,size=0x1c) addr:0x020235a4
-func_020235c0 kind:function(thumb,size=0x10) addr:0x020235c0
-func_020235d0 kind:function(thumb,size=0x10) addr:0x020235d0
+Card_AllowsFusionSubstitute kind:function(thumb,size=0x1c) addr:0x020235a4
+Card_CannotSwitchControl kind:function(thumb,size=0x10) addr:0x020235c0
+Card_CannotBeNegated kind:function(thumb,size=0x10) addr:0x020235d0
 func_020235e0 kind:function(thumb,size=0x10) addr:0x020235e0
-func_020235f0 kind:function(thumb,size=0x10) addr:0x020235f0
-func_02023600 kind:function(thumb,size=0x20) addr:0x02023600
+Card_IsPlacedOnlyByEffect kind:function(thumb,size=0x10) addr:0x020235f0
+Card_GetGuardianEquipCid kind:function(thumb,size=0x20) addr:0x02023600
 Card_GetAssaultModeCounterpart kind:function(thumb,size=0x20) addr:0x02023620
-func_02023640 kind:function(thumb,size=0x10) addr:0x02023640
-func_02023650 kind:function(thumb,size=0x10) addr:0x02023650
-func_02023660 kind:function(thumb,size=0x28) addr:0x02023660
+Card_CopiesEffect kind:function(thumb,size=0x10) addr:0x02023640
+Card_IsEquipTrap kind:function(thumb,size=0x10) addr:0x02023650
+Card_CopiesNormalTrapEffect kind:function(thumb,size=0x28) addr:0x02023660
 Card_IsRitualDjinn kind:function(thumb,size=0x10) addr:0x02023688
 Card_GetSpeedSpellRecord kind:function(thumb,size=0x34) addr:0x02023698
-Card_GetSpeedSpellUnk0 kind:function(thumb,size=0x14) addr:0x020236cc
-Card_GetSpeedSpellUnk1 kind:function(thumb,size=0x14) addr:0x020236e0
+Card_GetSpeedSpellMinimumCounters kind:function(thumb,size=0x14) addr:0x020236cc
+Card_GetSpeedSpellCounterCost kind:function(thumb,size=0x14) addr:0x020236e0
 Card_GetSpeedSpellSourceCid kind:function(thumb,size=0x14) addr:0x020236f4
 Card_GetSpeedSpellCid kind:function(thumb,size=0x48) addr:0x02023708
 Archetype_IsToon kind:function(thumb,size=0x10) addr:0x02023750
@@ -1331,7 +1331,7 @@ Archetype_IsAllureQueen kind:function(thumb,size=0x10) addr:0x020239f8
 Archetype_IsGadget kind:function(thumb,size=0x10) addr:0x02023a08
 Archetype_IsSixSamurai kind:function(thumb,size=0x28) addr:0x02023a18
 Archetype_IsSixSamuraiMonster kind:function(thumb,size=0x10) addr:0x02023a40
-func_02023a50 kind:function(thumb,size=0x10) addr:0x02023a50
+Card_CanReplaceDestructionWithSixSamurai kind:function(thumb,size=0x10) addr:0x02023a50
 Archetype_IsCrystalBeast kind:function(thumb,size=0x10) addr:0x02023a60
 Archetype_IsVolcanic kind:function(thumb,size=0x10) addr:0x02023a70
 Archetype_IsBlazeAccelerator kind:function(thumb,size=0x10) addr:0x02023a80
@@ -1343,7 +1343,7 @@ Archetype_IsBrokenBambooSword kind:function(thumb,size=0x10) addr:0x02023ad0
 Archetype_IsEvilHero kind:function(thumb,size=0x10) addr:0x02023ae0
 func_02023af0 kind:function(thumb,size=0x10) addr:0x02023af0
 Archetype_IsArcanaForce kind:function(thumb,size=0x10) addr:0x02023b00
-func_02023b10 kind:function(thumb,size=0x10) addr:0x02023b10
+Archetype_IsExtraDeckKind3 kind:function(thumb,size=0x10) addr:0x02023b10
 Archetype_IsSkyblaster kind:function(thumb,size=0x10) addr:0x02023b20
 Archetype_IsForbiddenOne kind:function(thumb,size=0x10) addr:0x02023b30
 Archetype_IsRainbowDragon kind:function(thumb,size=0x10) addr:0x02023b40
@@ -1414,7 +1414,7 @@ Archetype_IsSymphonicWarrior kind:function(thumb,size=0x10) addr:0x02024038
 Archetype_IsResonator kind:function(thumb,size=0x10) addr:0x02024048
 Archetype_IsMaskedHero kind:function(thumb,size=0x10) addr:0x02024058
 Archetype_IsVisionHero kind:function(thumb,size=0x10) addr:0x02024068
-func_02024078 kind:function(thumb,size=0x10) addr:0x02024078
+Archetype_IsMeklordEmperor kind:function(thumb,size=0x10) addr:0x02024078
 func_02024088 kind:function(thumb,size=0x10) addr:0x02024088
 func_02024098 kind:function(thumb,size=0x40) addr:0x02024098
 Card_IsInArchetype kind:function(thumb,size=0x18) addr:0x020240d8
@@ -1633,250 +1633,250 @@ Card_GetAtk kind:function(thumb,size=0x20) addr:0x0202ac08
 Card_GetDef kind:function(thumb,size=0x20) addr:0x0202ac28
 Card_GetShownAtk kind:function(thumb,size=0x24) addr:0x0202ac48
 Card_GetShownDef kind:function(thumb,size=0x24) addr:0x0202ac6c
-func_0202ac90 kind:function(thumb,size=0xc8) addr:0x0202ac90
-func_0202ad58 kind:function(thumb,size=0x8) addr:0x0202ad58
-func_0202ad60 kind:function(thumb,size=0x1c) addr:0x0202ad60
-func_0202ad7c kind:function(thumb,size=0x1e) addr:0x0202ad7c
-func_0202ad9c kind:function(thumb,size=0x48) addr:0x0202ad9c
-func_0202ade4 kind:function(thumb,size=0x28) addr:0x0202ade4
-func_0202ae0c kind:function(thumb,size=0x14) addr:0x0202ae0c
-func_0202ae20 kind:function(thumb,size=0xc) addr:0x0202ae20
-func_0202ae2c kind:function(thumb,size=0x20) addr:0x0202ae2c
-func_0202ae4c kind:function(thumb,size=0xc) addr:0x0202ae4c
-func_0202ae58 kind:function(thumb,size=0x60) addr:0x0202ae58
-func_0202aeb8 kind:function(thumb,size=0x10) addr:0x0202aeb8
-func_0202aec8 kind:function(thumb,size=0xc) addr:0x0202aec8
-func_0202aed4 kind:function(thumb,size=0x24) addr:0x0202aed4
-func_0202aef8 kind:function(thumb,size=0x50) addr:0x0202aef8
-func_0202af48 kind:function(thumb,size=0x18) addr:0x0202af48
-func_0202af60 kind:function(thumb,size=0x6c) addr:0x0202af60
-func_0202afcc kind:function(thumb,size=0x64) addr:0x0202afcc
-func_0202b030 kind:function(thumb,size=0x28) addr:0x0202b030
-func_0202b058 kind:function(thumb,size=0xc) addr:0x0202b058
-func_0202b064 kind:function(thumb,size=0xc) addr:0x0202b064
-func_0202b070 kind:function(thumb,size=0xc) addr:0x0202b070
-func_0202b07c kind:function(thumb,size=0xc) addr:0x0202b07c
-func_0202b088 kind:function(thumb,size=0xc) addr:0x0202b088
-func_0202b094 kind:function(thumb,size=0xc) addr:0x0202b094
-func_0202b0a0 kind:function(thumb,size=0x34) addr:0x0202b0a0
-func_0202b0d4 kind:function(thumb,size=0xc) addr:0x0202b0d4
-func_0202b0e0 kind:function(thumb,size=0xc) addr:0x0202b0e0
-func_0202b0ec kind:function(thumb,size=0xc) addr:0x0202b0ec
-func_0202b0f8 kind:function(thumb,size=0x5c) addr:0x0202b0f8
+LimitList_Load kind:function(thumb,size=0xc8) addr:0x0202ac90
+LimitList_Get kind:function(thumb,size=0x8) addr:0x0202ad58
+Card_GetLimit kind:function(thumb,size=0x1c) addr:0x0202ad60
+Card_GetLimitBySelection kind:function(thumb,size=0x1e) addr:0x0202ad7c
+Card_GetLimitInList kind:function(thumb,size=0x48) addr:0x0202ad9c
+LimitList_GetCurrentTextId kind:function(thumb,size=0x28) addr:0x0202ade4
+LimitList_GetTextId kind:function(thumb,size=0x14) addr:0x0202ae0c
+LimitList_GetCode kind:function(thumb,size=0xc) addr:0x0202ae20
+LimitList_GetCurrentFlags kind:function(thumb,size=0x20) addr:0x0202ae2c
+LimitList_GetFlags kind:function(thumb,size=0xc) addr:0x0202ae4c
+LimitList_Select kind:function(thumb,size=0x60) addr:0x0202ae58
+LimitList_IsSaved kind:function(thumb,size=0x10) addr:0x0202aeb8
+LimitList_GetIndex kind:function(thumb,size=0xc) addr:0x0202aec8
+LimitList_ResetCache kind:function(thumb,size=0x24) addr:0x0202aed4
+Card_GetOwnedCountById kind:function(thumb,size=0x50) addr:0x0202aef8
+Card_GetOwnedCount kind:function(thumb,size=0x18) addr:0x0202af48
+Card_SetOwnedCount kind:function(thumb,size=0x6c) addr:0x0202af60
+Card_AddCopies kind:function(thumb,size=0x64) addr:0x0202afcc
+Card_RemoveCopies kind:function(thumb,size=0x28) addr:0x0202b030
+Card_WasAcquired kind:function(thumb,size=0xc) addr:0x0202b058
+Card_SetPictureFlag kind:function(thumb,size=0xc) addr:0x0202b064
+Card_TestPictureFlag kind:function(thumb,size=0xc) addr:0x0202b070
+Card_SetFlag2 kind:function(thumb,size=0xc) addr:0x0202b07c
+Card_TestFlag2 kind:function(thumb,size=0xc) addr:0x0202b088
+Card_IsNew kind:function(thumb,size=0xc) addr:0x0202b094
+Card_ClearNewFlags kind:function(thumb,size=0x34) addr:0x0202b0a0
+Card_SetFlag4 kind:function(thumb,size=0xc) addr:0x0202b0d4
+Card_TestFlag4 kind:function(thumb,size=0xc) addr:0x0202b0e0
+Card_SetFlag5 kind:function(thumb,size=0xc) addr:0x0202b0ec
+Card_SetFlag kind:function(thumb,size=0x5c) addr:0x0202b0f8
 Card_TestFlag kind:function(thumb,size=0x3c) addr:0x0202b154
-func_0202b190 kind:function(thumb,size=0x12c) addr:0x0202b190
-func_0202b2bc kind:function(thumb,size=0xac) addr:0x0202b2bc
-func_0202b368 kind:function(thumb,size=0x58) addr:0x0202b368
-func_0202b3c0 kind:function(thumb,size=0x60) addr:0x0202b3c0
-func_0202b420 kind:function(thumb,size=0x4) addr:0x0202b420
-func_0202b424 kind:function(thumb,size=0x80) addr:0x0202b424
-func_0202b4a4 kind:function(thumb,size=0x8c) addr:0x0202b4a4
-func_0202b530 kind:function(thumb,size=0xb4) addr:0x0202b530
-func_0202b5e4 kind:function(thumb,size=0x34) addr:0x0202b5e4
-func_0202b618 kind:function(thumb,size=0x34) addr:0x0202b618
+Card_GetOv3LookupCid kind:function(thumb,size=0x12c) addr:0x0202b190
+Card_LoadPicture24 kind:function(thumb,size=0xac) addr:0x0202b2bc
+Card_LoadTexture64 kind:function(thumb,size=0x58) addr:0x0202b368
+Card_LoadTexture32 kind:function(thumb,size=0x60) addr:0x0202b3c0
+Card_LoadPicture128 kind:function(thumb,size=0x4) addr:0x0202b420
+Card_LoadPicture64 kind:function(thumb,size=0x80) addr:0x0202b424
+Card_LoadFrame48 kind:function(thumb,size=0x8c) addr:0x0202b4a4
+Card_LoadFrame128 kind:function(thumb,size=0xb4) addr:0x0202b530
+Card_GetPasswordCost kind:function(thumb,size=0x34) addr:0x0202b5e4
+GameText_Load kind:function(thumb,size=0x34) addr:0x0202b618
 GameText_Get kind:function(thumb,size=0x48) addr:0x0202b64c
-func_0202b694 kind:function(thumb,size=0x30) addr:0x0202b694
-func_0202b6c4 kind:function(thumb,size=0x18) addr:0x0202b6c4
-func_0202b6dc kind:function(thumb,size=0x7c) addr:0x0202b6dc
-func_0202b758 kind:function(thumb,size=0x60) addr:0x0202b758
-func_0202b7b8 kind:function(thumb,size=0x44) addr:0x0202b7b8
-func_0202b7fc kind:function(thumb,size=0x14) addr:0x0202b7fc
-func_0202b810 kind:function(thumb,size=0x18) addr:0x0202b810
-func_0202b828 kind:function(thumb,size=0x2) addr:0x0202b828
-func_0202b82c kind:function(thumb,size=0x184) addr:0x0202b82c
-func_0202b9b0 kind:function(thumb,size=0x48) addr:0x0202b9b0
-func_0202b9f8 kind:function(thumb,size=0x54) addr:0x0202b9f8
-func_0202ba4c kind:function(thumb,size=0x44) addr:0x0202ba4c
-func_0202ba90 kind:function(thumb,size=0x10) addr:0x0202ba90
-func_0202baa0 kind:function(thumb,size=0x8) addr:0x0202baa0
-func_0202baa8 kind:function(thumb,size=0x14) addr:0x0202baa8
-func_0202babc kind:function(thumb,size=0xc) addr:0x0202babc
-func_0202bac8 kind:function(thumb,size=0x30) addr:0x0202bac8
-func_0202baf8 kind:function(thumb,size=0x1c) addr:0x0202baf8
-func_0202bb14 kind:function(thumb,size=0x18) addr:0x0202bb14
-func_0202bb2c kind:function(thumb,size=0x30) addr:0x0202bb2c
-func_0202bb5c kind:function(thumb,size=0x1c) addr:0x0202bb5c
-func_0202bb78 kind:function(thumb,size=0x18) addr:0x0202bb78
-func_0202bb90 kind:function(thumb,size=0x40) addr:0x0202bb90
-func_0202bbd0 kind:function(thumb,size=0x2c) addr:0x0202bbd0
-func_0202bbfc kind:function(thumb,size=0x38) addr:0x0202bbfc
-func_0202bc34 kind:function(thumb,size=0x20) addr:0x0202bc34
-func_0202bc54 kind:function(thumb,size=0x20) addr:0x0202bc54
-func_0202bc74 kind:function(thumb,size=0x1d8) addr:0x0202bc74
-func_0202be4c kind:function(thumb,size=0x4c) addr:0x0202be4c
-func_0202be98 kind:function(thumb,size=0x8c) addr:0x0202be98
-func_0202bf24 kind:function(thumb,size=0x54) addr:0x0202bf24
-func_0202bf78 kind:function(thumb,size=0x158) addr:0x0202bf78
-func_0202c0d0 kind:function(thumb,size=0xfc) addr:0x0202c0d0
-func_0202c1cc kind:function(thumb,size=0xc) addr:0x0202c1cc
-func_0202c1d8 kind:function(thumb,size=0xcc) addr:0x0202c1d8
-func_0202c2a4 kind:function(thumb,size=0x68) addr:0x0202c2a4
-func_0202c30c kind:function(thumb,size=0x58) addr:0x0202c30c
-func_0202c364 kind:function(thumb,size=0x20) addr:0x0202c364
-func_0202c384 kind:function(thumb,size=0xcc) addr:0x0202c384
-func_0202c450 kind:function(thumb,size=0x74) addr:0x0202c450
-func_0202c4c4 kind:function(thumb,size=0x9c) addr:0x0202c4c4
-func_0202c560 kind:function(thumb,size=0x34) addr:0x0202c560
-func_0202c594 kind:function(thumb,size=0x54) addr:0x0202c594
-func_0202c5e8 kind:function(thumb,size=0x20) addr:0x0202c5e8
-func_0202c608 kind:function(thumb,size=0x5c) addr:0x0202c608
-func_0202c664 kind:function(thumb,size=0x8c) addr:0x0202c664
-func_0202c6f0 kind:function(thumb,size=0x60) addr:0x0202c6f0
-func_0202c750 kind:function(thumb,size=0x4c) addr:0x0202c750
-func_0202c79c kind:function(thumb,size=0x34) addr:0x0202c79c
-func_0202c7d0 kind:function(thumb,size=0x1c) addr:0x0202c7d0
-func_0202c7ec kind:function(thumb,size=0x34) addr:0x0202c7ec
-func_0202c820 kind:function(thumb,size=0x1f0) addr:0x0202c820
-func_0202ca10 kind:function(thumb,size=0x114) addr:0x0202ca10
-func_0202cb24 kind:function(thumb,size=0x2c) addr:0x0202cb24
-func_0202cb50 kind:function(thumb,size=0x44) addr:0x0202cb50
-func_0202cb94 kind:function(thumb,size=0x24) addr:0x0202cb94
-func_0202cbb8 kind:function(thumb,size=0x30) addr:0x0202cbb8
-func_0202cbe8 kind:function(thumb,size=0x24) addr:0x0202cbe8
-func_0202cc0c kind:function(thumb,size=0x18) addr:0x0202cc0c
-func_0202cc24 kind:function(thumb,size=0x38) addr:0x0202cc24
-func_0202cc5c kind:function(thumb,size=0x3c) addr:0x0202cc5c
-func_0202cc98 kind:function(thumb,size=0x3c) addr:0x0202cc98
-func_0202ccd4 kind:function(thumb,size=0x44) addr:0x0202ccd4
-func_0202cd18 kind:function(thumb,size=0xa8) addr:0x0202cd18
-func_0202cdc0 kind:function(thumb,size=0xac) addr:0x0202cdc0
-func_0202ce6c kind:function(thumb,size=0x30) addr:0x0202ce6c
-func_0202ce9c kind:function(thumb,size=0x2c) addr:0x0202ce9c
-func_0202cec8 kind:function(thumb,size=0x44) addr:0x0202cec8
-func_0202cf0c kind:function(thumb,size=0x94) addr:0x0202cf0c
-func_0202cfa0 kind:function(thumb,size=0x10) addr:0x0202cfa0
-func_0202cfb0 kind:function(thumb,size=0x10) addr:0x0202cfb0
-func_0202cfc0 kind:function(thumb,size=0x10) addr:0x0202cfc0
-func_0202cfd0 kind:function(thumb,size=0x10) addr:0x0202cfd0
-func_0202cfe0 kind:function(thumb,size=0x10) addr:0x0202cfe0
-func_0202cff0 kind:function(thumb,size=0x10) addr:0x0202cff0
-func_0202d000 kind:function(thumb,size=0x10) addr:0x0202d000
-func_0202d010 kind:function(thumb,size=0x10) addr:0x0202d010
-func_0202d020 kind:function(thumb,size=0x10) addr:0x0202d020
-func_0202d030 kind:function(thumb,size=0x10) addr:0x0202d030
-func_0202d040 kind:function(thumb,size=0x12c) addr:0x0202d040
-func_0202d16c kind:function(thumb,size=0xbc) addr:0x0202d16c
-func_0202d228 kind:function(thumb,size=0x18c) addr:0x0202d228
-func_0202d3b4 kind:function(thumb,size=0x2c) addr:0x0202d3b4
-func_0202d3e0 kind:function(thumb,size=0xf4) addr:0x0202d3e0
-func_0202d4d4 kind:function(thumb,size=0x344) addr:0x0202d4d4
-func_0202d818 kind:function(thumb,size=0x2dc) addr:0x0202d818
-func_0202daf4 kind:function(thumb,size=0x34) addr:0x0202daf4
-func_0202db28 kind:function(thumb,size=0x364) addr:0x0202db28
-func_0202de8c kind:function(thumb,size=0x28) addr:0x0202de8c
-func_0202deb4 kind:function(thumb,size=0x74) addr:0x0202deb4
-func_0202df28 kind:function(thumb,size=0x28) addr:0x0202df28
-func_0202df50 kind:function(thumb,size=0x38) addr:0x0202df50
-func_0202df88 kind:function(thumb,size=0x10) addr:0x0202df88
+GameText_Free kind:function(thumb,size=0x30) addr:0x0202b694
+PackText_Init kind:function(thumb,size=0x18) addr:0x0202b6c4
+PackText_Load kind:function(thumb,size=0x7c) addr:0x0202b6dc
+PackText_LoadNames kind:function(thumb,size=0x60) addr:0x0202b758
+PackText_Free kind:function(thumb,size=0x44) addr:0x0202b7b8
+PackText_GetName kind:function(thumb,size=0x14) addr:0x0202b7fc
+PackText_GetDesc kind:function(thumb,size=0x18) addr:0x0202b810
+MonsterImage_Stub kind:function(thumb,size=0x2) addr:0x0202b828
+MonsterImage_Load kind:function(thumb,size=0x184) addr:0x0202b82c
+Talk_Free kind:function(thumb,size=0x48) addr:0x0202b9b0
+Talk_Load kind:function(thumb,size=0x54) addr:0x0202b9f8
+Talk_GetMessage kind:function(thumb,size=0x44) addr:0x0202ba4c
+Talk_GetGroupMessage kind:function(thumb,size=0x10) addr:0x0202ba90
+Talk_GetText kind:function(thumb,size=0x8) addr:0x0202baa0
+Talk_GetCategoryMessage kind:function(thumb,size=0x14) addr:0x0202baa8
+Talk_GetCategoryOffset kind:function(thumb,size=0xc) addr:0x0202babc
+Card_ReloadProps kind:function(thumb,size=0x30) addr:0x0202bac8
+Card_FreeProps kind:function(thumb,size=0x1c) addr:0x0202baf8
+Card_ArePropsLoaded kind:function(thumb,size=0x18) addr:0x0202bb14
+Card_ReloadInternalIds kind:function(thumb,size=0x30) addr:0x0202bb2c
+Card_FreeInternalIds kind:function(thumb,size=0x1c) addr:0x0202bb5c
+Card_AreInternalIdsLoaded kind:function(thumb,size=0x18) addr:0x0202bb78
+Save_WriteBackup kind:function(thumb,size=0x40) addr:0x0202bb90
+Save_ReadBackup kind:function(thumb,size=0x2c) addr:0x0202bbd0
+Save_SetDirectoryDirty kind:function(thumb,size=0x38) addr:0x0202bbfc
+Save_MarkBlockDirty kind:function(thumb,size=0x20) addr:0x0202bc34
+Save_ClearBlockDirty kind:function(thumb,size=0x20) addr:0x0202bc54
+Save_WriteDirectory kind:function(thumb,size=0x1d8) addr:0x0202bc74
+Save_FindEntry kind:function(thumb,size=0x4c) addr:0x0202be4c
+Save_FreeEntry kind:function(thumb,size=0x8c) addr:0x0202be98
+Save_GetEntrySize kind:function(thumb,size=0x54) addr:0x0202bf24
+Save_ReadEntryData kind:function(thumb,size=0x158) addr:0x0202bf78
+Save_WriteSection kind:function(thumb,size=0xfc) addr:0x0202c0d0
+Save_StoreChecksum kind:function(thumb,size=0xc) addr:0x0202c1cc
+Save_CheckSection kind:function(thumb,size=0xcc) addr:0x0202c1d8
+Save_WriteProfile kind:function(thumb,size=0x68) addr:0x0202c2a4
+Save_ReadSection kind:function(thumb,size=0x58) addr:0x0202c30c
+Save_CheckProfile kind:function(thumb,size=0x20) addr:0x0202c364
+Save_WriteSignature kind:function(thumb,size=0xcc) addr:0x0202c384
+Save_ReadDirectory kind:function(thumb,size=0x74) addr:0x0202c450
+Save_CheckDirectory kind:function(thumb,size=0x9c) addr:0x0202c4c4
+Save_ResetList kind:function(thumb,size=0x34) addr:0x0202c560
+Save_ResetDirectory kind:function(thumb,size=0x54) addr:0x0202c594
+Save_ReportIoError kind:function(thumb,size=0x20) addr:0x0202c5e8
+Save_LockForWrite kind:function(thumb,size=0x5c) addr:0x0202c608
+Save_BeginWrite kind:function(thumb,size=0x8c) addr:0x0202c664
+Save_EndWrite kind:function(thumb,size=0x60) addr:0x0202c6f0
+Save_BeginRead kind:function(thumb,size=0x4c) addr:0x0202c750
+Save_EndRead kind:function(thumb,size=0x34) addr:0x0202c79c
+Save_FlushProfile kind:function(thumb,size=0x1c) addr:0x0202c7d0
+Save_ReadProfile kind:function(thumb,size=0x34) addr:0x0202c7ec
+Save_AllocateEntry kind:function(thumb,size=0x1f0) addr:0x0202c820
+Save_WriteFile kind:function(thumb,size=0x114) addr:0x0202ca10
+Save_ReadEntry kind:function(thumb,size=0x2c) addr:0x0202cb24
+Save_ReadFile kind:function(thumb,size=0x44) addr:0x0202cb50
+Save_DeleteEntry kind:function(thumb,size=0x24) addr:0x0202cb94
+Save_DeleteFile kind:function(thumb,size=0x30) addr:0x0202cbb8
+Save_HasIoError kind:function(thumb,size=0x24) addr:0x0202cbe8
+Save_GetEntryIndex kind:function(thumb,size=0x18) addr:0x0202cc0c
+Save_FindListPosition kind:function(thumb,size=0x38) addr:0x0202cc24
+Save_RemoveListIndex kind:function(thumb,size=0x3c) addr:0x0202cc5c
+Save_RemoveListEntry kind:function(thumb,size=0x3c) addr:0x0202cc98
+Save_DeleteListEntry kind:function(thumb,size=0x44) addr:0x0202ccd4
+Save_AppendListEntry kind:function(thumb,size=0xa8) addr:0x0202cd18
+Save_ReplaceListEntry kind:function(thumb,size=0xac) addr:0x0202cdc0
+Save_GetListEntrySize kind:function(thumb,size=0x30) addr:0x0202ce6c
+Save_CountFreeBlocks kind:function(thumb,size=0x2c) addr:0x0202ce9c
+Save_CountAvailableBlocks kind:function(thumb,size=0x44) addr:0x0202cec8
+Save_CountEntries kind:function(thumb,size=0x94) addr:0x0202cf0c
+Save_CountType3 kind:function(thumb,size=0x10) addr:0x0202cfa0
+Save_CountDownloadEntries kind:function(thumb,size=0x10) addr:0x0202cfb0
+Save_CountType4 kind:function(thumb,size=0x10) addr:0x0202cfc0
+Save_CountType5 kind:function(thumb,size=0x10) addr:0x0202cfd0
+Save_GetDeckUsage kind:function(thumb,size=0x10) addr:0x0202cfe0
+Save_GetType3Usage kind:function(thumb,size=0x10) addr:0x0202cff0
+Save_GetLimitListUsage kind:function(thumb,size=0x10) addr:0x0202d000
+Save_GetDownloadUsage kind:function(thumb,size=0x10) addr:0x0202d010
+Save_GetType4Usage kind:function(thumb,size=0x10) addr:0x0202d020
+Save_GetType5Usage kind:function(thumb,size=0x10) addr:0x0202d030
+Save_InitBackup kind:function(thumb,size=0x12c) addr:0x0202d040
+Save_IsProfileCorrupt kind:function(thumb,size=0xbc) addr:0x0202d16c
+Save_InvalidateBackup kind:function(thumb,size=0x18c) addr:0x0202d228
+Save_ProbeBackup kind:function(thumb,size=0x2c) addr:0x0202d3b4
+Save_InitLanguage kind:function(thumb,size=0xf4) addr:0x0202d3e0
+Save_RepairDirectory kind:function(thumb,size=0x344) addr:0x0202d4d4
+Save_Load kind:function(thumb,size=0x2dc) addr:0x0202d818
+Save_Reload kind:function(thumb,size=0x34) addr:0x0202daf4
+Save_UpdateMilestones kind:function(thumb,size=0x364) addr:0x0202db28
+Save_CommitProfile kind:function(thumb,size=0x28) addr:0x0202de8c
+Save_CommitStory kind:function(thumb,size=0x74) addr:0x0202deb4
+Save_Reset kind:function(thumb,size=0x28) addr:0x0202df28
+Save_ResetLists kind:function(thumb,size=0x38) addr:0x0202df50
+Save_NextGeneration kind:function(thumb,size=0x10) addr:0x0202df88
 func_0202df98 kind:function(thumb,size=0x44) addr:0x0202df98
-func_0202dfdc kind:function(thumb,size=0xa4) addr:0x0202dfdc
-func_0202e080 kind:function(thumb,size=0x460) addr:0x0202e080
-func_0202e4e0 kind:function(thumb,size=0xc) addr:0x0202e4e0
-func_0202e4ec kind:function(thumb,size=0x14) addr:0x0202e4ec
-func_0202e500 kind:function(thumb,size=0xc) addr:0x0202e500
+Save_InitAppearance kind:function(thumb,size=0xa4) addr:0x0202dfdc
+Save_InitProfile kind:function(thumb,size=0x460) addr:0x0202e080
+Save_GetStoryData kind:function(thumb,size=0xc) addr:0x0202e4e0
+Save_HasProfile kind:function(thumb,size=0x14) addr:0x0202e4ec
+Save_HasSignatureError kind:function(thumb,size=0xc) addr:0x0202e500
 func_0202e50c kind:function(thumb,size=0xc) addr:0x0202e50c
-func_0202e518 kind:function(thumb,size=0x6c) addr:0x0202e518
-func_0202e584 kind:function(thumb,size=0x30) addr:0x0202e584
-func_0202e5b4 kind:function(thumb,size=0x58) addr:0x0202e5b4
-func_0202e60c kind:function(thumb,size=0x28) addr:0x0202e60c
-func_0202e634 kind:function(thumb,size=0x38) addr:0x0202e634
-func_0202e66c kind:function(thumb,size=0x2fc) addr:0x0202e66c
-func_0202e968 kind:function(thumb,size=0x208) addr:0x0202e968
-func_0202eb70 kind:function(thumb,size=0x44) addr:0x0202eb70
-func_0202ebb4 kind:function(thumb,size=0x5c) addr:0x0202ebb4
-func_0202ec10 kind:function(thumb,size=0x34) addr:0x0202ec10
-func_0202ec44 kind:function(thumb,size=0x14) addr:0x0202ec44
-func_0202ec58 kind:function(thumb,size=0x26) addr:0x0202ec58
-func_0202ec80 kind:function(thumb,size=0x24) addr:0x0202ec80
-func_0202eca4 kind:function(thumb,size=0x5c) addr:0x0202eca4
-func_0202ed00 kind:function(thumb,size=0x3c) addr:0x0202ed00
-func_0202ed3c kind:function(thumb,size=0x5c) addr:0x0202ed3c
-func_0202ed98 kind:function(thumb,size=0x80) addr:0x0202ed98
-func_0202ee18 kind:function(thumb,size=0xa4) addr:0x0202ee18
-func_0202eebc kind:function(thumb,size=0xc) addr:0x0202eebc
-func_0202eec8 kind:function(thumb,size=0x88) addr:0x0202eec8
-func_0202ef50 kind:function(thumb,size=0xb8) addr:0x0202ef50
-func_0202f008 kind:function(thumb,size=0x114) addr:0x0202f008
-func_0202f11c kind:function(thumb,size=0x10) addr:0x0202f11c
-func_0202f12c kind:function(thumb,size=0xac) addr:0x0202f12c
-func_0202f1d8 kind:function(thumb,size=0x84) addr:0x0202f1d8
-func_0202f25c kind:function(thumb,size=0x74) addr:0x0202f25c
-func_0202f2d0 kind:function(thumb,size=0x84) addr:0x0202f2d0
-func_0202f354 kind:function(thumb,size=0x74) addr:0x0202f354
-func_0202f3c8 kind:function(thumb,size=0x70) addr:0x0202f3c8
-func_0202f438 kind:function(thumb,size=0x8c) addr:0x0202f438
-func_0202f4c4 kind:function(thumb,size=0x44) addr:0x0202f4c4
-func_0202f508 kind:function(thumb,size=0x24) addr:0x0202f508
-func_0202f52c kind:function(thumb,size=0x12) addr:0x0202f52c
-func_0202f540 kind:function(thumb,size=0x70) addr:0x0202f540
-func_0202f5b0 kind:function(thumb,size=0x8c) addr:0x0202f5b0
-func_0202f63c kind:function(thumb,size=0x44) addr:0x0202f63c
-func_0202f680 kind:function(thumb,size=0x24) addr:0x0202f680
+Save_SetEventFlag kind:function(thumb,size=0x6c) addr:0x0202e518
+Save_TestEventFlag kind:function(thumb,size=0x30) addr:0x0202e584
+Save_RefreshDeckBits kind:function(thumb,size=0x58) addr:0x0202e5b4
+Save_HasDeck kind:function(thumb,size=0x28) addr:0x0202e60c
+Save_SetDeckFlag kind:function(thumb,size=0x38) addr:0x0202e634
+Save_PackDeck kind:function(thumb,size=0x2fc) addr:0x0202e66c
+Save_UnpackDeck kind:function(thumb,size=0x208) addr:0x0202e968
+Save_ReadDeck kind:function(thumb,size=0x44) addr:0x0202eb70
+Save_WriteDeck kind:function(thumb,size=0x5c) addr:0x0202ebb4
+Save_DeleteDeck kind:function(thumb,size=0x34) addr:0x0202ec10
+Save_ReadDeckByMode kind:function(thumb,size=0x14) addr:0x0202ec44
+Save_WriteDeckByMode kind:function(thumb,size=0x26) addr:0x0202ec58
+Save_DeleteDeckByMode kind:function(thumb,size=0x24) addr:0x0202ec80
+Save_SetListFlag kind:function(thumb,size=0x5c) addr:0x0202eca4
+Save_GetListFlag kind:function(thumb,size=0x3c) addr:0x0202ed00
+Save_CheckLimitLists kind:function(thumb,size=0x5c) addr:0x0202ed3c
+Save_ReadLimitList kind:function(thumb,size=0x80) addr:0x0202ed98
+Save_WriteLimitListBytes kind:function(thumb,size=0xa4) addr:0x0202ee18
+Save_WriteLimitList kind:function(thumb,size=0xc) addr:0x0202eebc
+Save_DeleteLimitList kind:function(thumb,size=0x88) addr:0x0202eec8
+Save_ReadRecords3 kind:function(thumb,size=0xb8) addr:0x0202ef50
+Save_WriteRecords3 kind:function(thumb,size=0x114) addr:0x0202f008
+Save_StoreDownload kind:function(thumb,size=0x10) addr:0x0202f11c
+Save_GetDownloadPosition kind:function(thumb,size=0xac) addr:0x0202f12c
+Save_ReadHistoryA kind:function(thumb,size=0x84) addr:0x0202f1d8
+Save_WriteHistoryA kind:function(thumb,size=0x74) addr:0x0202f25c
+Save_ReadHistoryB kind:function(thumb,size=0x84) addr:0x0202f2d0
+Save_WriteHistoryB kind:function(thumb,size=0x74) addr:0x0202f354
+Save_ReadList4 kind:function(thumb,size=0x70) addr:0x0202f3c8
+Save_WriteList4 kind:function(thumb,size=0x8c) addr:0x0202f438
+Save_DeleteList4 kind:function(thumb,size=0x44) addr:0x0202f4c4
+Save_GetList4Id kind:function(thumb,size=0x24) addr:0x0202f508
+Save_GetList4Count kind:function(thumb,size=0x12) addr:0x0202f52c
+Save_ReadList5 kind:function(thumb,size=0x70) addr:0x0202f540
+Save_WriteList5 kind:function(thumb,size=0x8c) addr:0x0202f5b0
+Save_DeleteList5 kind:function(thumb,size=0x44) addr:0x0202f63c
+Save_GetList5Id kind:function(thumb,size=0x24) addr:0x0202f680
 func_0202f6a4 kind:function(thumb,size=0x4) addr:0x0202f6a4
-func_0202f6a8 kind:function(thumb,size=0xc) addr:0x0202f6a8
-func_0202f6b4 kind:function(thumb,size=0xc) addr:0x0202f6b4
-func_0202f6c0 kind:function(thumb,size=0x2c) addr:0x0202f6c0
-func_0202f6ec kind:function(thumb,size=0x180) addr:0x0202f6ec
-func_0202f86c kind:function(thumb,size=0x78) addr:0x0202f86c
-func_0202f8e4 kind:function(thumb,size=0x16) addr:0x0202f8e4
-func_0202f8fc kind:function(thumb,size=0x68) addr:0x0202f8fc
-func_0202f964 kind:function(thumb,size=0x18) addr:0x0202f964
-func_0202f97c kind:function(thumb,size=0xc) addr:0x0202f97c
-func_0202f988 kind:function(thumb,size=0x14) addr:0x0202f988
-func_0202f99c kind:function(thumb,size=0x30) addr:0x0202f99c
-func_0202f9cc kind:function(thumb,size=0xc) addr:0x0202f9cc
-func_0202f9d8 kind:function(thumb,size=0x10) addr:0x0202f9d8
-func_0202f9e8 kind:function(thumb,size=0x18) addr:0x0202f9e8
-func_0202fa00 kind:function(thumb,size=0x6c) addr:0x0202fa00
-func_0202fa6c kind:function(thumb,size=0x38) addr:0x0202fa6c
-func_0202faa4 kind:function(thumb,size=0x54) addr:0x0202faa4
-func_0202faf8 kind:function(thumb,size=0x98) addr:0x0202faf8
-func_0202fb90 kind:function(thumb,size=0x58) addr:0x0202fb90
-func_0202fbe8 kind:function(thumb,size=0x28) addr:0x0202fbe8
-func_0202fc10 kind:function(thumb,size=0x28) addr:0x0202fc10
-func_0202fc38 kind:function(thumb,size=0x104) addr:0x0202fc38
-func_0202fd3c kind:function(thumb,size=0x12c) addr:0x0202fd3c
-func_0202fe68 kind:function(thumb,size=0x44) addr:0x0202fe68
-func_0202feac kind:function(thumb,size=0x64) addr:0x0202feac
-func_0202ff10 kind:function(thumb,size=0x188) addr:0x0202ff10
-func_02030098 kind:function(thumb,size=0x24c) addr:0x02030098
-func_020302e4 kind:function(thumb,size=0x248) addr:0x020302e4
-func_0203052c kind:function(thumb,size=0x1ec) addr:0x0203052c
-func_02030718 kind:function(thumb,size=0x4c) addr:0x02030718
-func_02030764 kind:function(thumb,size=0x44) addr:0x02030764
-func_020307a8 kind:function(thumb,size=0x270) addr:0x020307a8
-func_02030a18 kind:function(thumb,size=0xb4) addr:0x02030a18
-func_02030acc kind:function(thumb,size=0xbc) addr:0x02030acc
-func_02030b88 kind:function(thumb,size=0xf0) addr:0x02030b88
-func_02030c78 kind:function(thumb,size=0x94) addr:0x02030c78
-func_02030d0c kind:function(thumb,size=0xac) addr:0x02030d0c
-func_02030db8 kind:function(thumb,size=0x70) addr:0x02030db8
-func_02030e28 kind:function(thumb,size=0x1c) addr:0x02030e28
-func_02030e44 kind:function(thumb,size=0x34) addr:0x02030e44
-func_02030e78 kind:function(thumb,size=0x30) addr:0x02030e78
-func_02030ea8 kind:function(thumb,size=0xc) addr:0x02030ea8
-func_02030eb4 kind:function(thumb,size=0xc) addr:0x02030eb4
-func_02030ec0 kind:function(thumb,size=0xc) addr:0x02030ec0
-func_02030ecc kind:function(thumb,size=0xc) addr:0x02030ecc
-func_02030ed8 kind:function(thumb,size=0xc) addr:0x02030ed8
-func_02030ee4 kind:function(thumb,size=0xc) addr:0x02030ee4
-func_02030ef0 kind:function(thumb,size=0xc) addr:0x02030ef0
-func_02030efc kind:function(thumb,size=0xc) addr:0x02030efc
-func_02030f08 kind:function(thumb,size=0x10) addr:0x02030f08
-func_02030f18 kind:function(thumb,size=0xc) addr:0x02030f18
-func_02030f24 kind:function(thumb,size=0xc) addr:0x02030f24
-func_02030f30 kind:function(thumb,size=0xc) addr:0x02030f30
-func_02030f3c kind:function(thumb,size=0xc) addr:0x02030f3c
-func_02030f48 kind:function(thumb,size=0xc) addr:0x02030f48
-func_02030f54 kind:function(thumb,size=0xc) addr:0x02030f54
-func_02030f60 kind:function(thumb,size=0xc) addr:0x02030f60
-func_02030f6c kind:function(thumb,size=0xc) addr:0x02030f6c
-func_02030f78 kind:function(thumb,size=0xc) addr:0x02030f78
-func_02030f84 kind:function(thumb,size=0xc) addr:0x02030f84
-func_02030f90 kind:function(thumb,size=0x90) addr:0x02030f90
-func_02031020 kind:function(thumb,size=0xac) addr:0x02031020
-func_020310cc kind:function(thumb,size=0xc) addr:0x020310cc
-func_020310d8 kind:function(thumb,size=0xc) addr:0x020310d8
+Save_SetProfileByte kind:function(thumb,size=0xc) addr:0x0202f6a8
+Save_GetProfileByte kind:function(thumb,size=0xc) addr:0x0202f6b4
+Save_InitProfileBytes kind:function(thumb,size=0x2c) addr:0x0202f6c0
+Save_GetStat kind:function(thumb,size=0x180) addr:0x0202f6ec
+Save_SetStat kind:function(thumb,size=0x78) addr:0x0202f86c
+Save_AddStat kind:function(thumb,size=0x16) addr:0x0202f8e4
+Save_SetBestStat kind:function(thumb,size=0x68) addr:0x0202f8fc
+Save_MarkStat kind:function(thumb,size=0x18) addr:0x0202f964
+Save_SetProfileMode kind:function(thumb,size=0xc) addr:0x0202f97c
+Save_GetProfileMode kind:function(thumb,size=0x14) addr:0x0202f988
+Save_GetModeDeck kind:function(thumb,size=0x30) addr:0x0202f99c
+Save_GetMode0Deck kind:function(thumb,size=0xc) addr:0x0202f9cc
+Save_GetMode1Deck kind:function(thumb,size=0x10) addr:0x0202f9d8
+Save_HasModeFlag kind:function(thumb,size=0x18) addr:0x0202f9e8
+Save_GetGroupPosition kind:function(thumb,size=0x6c) addr:0x0202fa00
+Save_IsMaxTimestamp kind:function(thumb,size=0x38) addr:0x0202fa6c
+SaveEvent_Today kind:function(thumb,size=0x54) addr:0x0202faa4
+SaveEvent_AtPlayHour kind:function(thumb,size=0x98) addr:0x0202faf8
+SaveEvent_OnDay kind:function(thumb,size=0x58) addr:0x0202fb90
+SaveEvent_GetOrder kind:function(thumb,size=0x28) addr:0x0202fbe8
+SaveEvent_GetDay kind:function(thumb,size=0x28) addr:0x0202fc10
+SaveEvent_GetCategory kind:function(thumb,size=0x104) addr:0x0202fc38
+SaveEvent_Append kind:function(thumb,size=0x12c) addr:0x0202fd3c
+SaveEvent_AppendOnce kind:function(thumb,size=0x44) addr:0x0202fe68
+SaveEvent_TryAppend kind:function(thumb,size=0x64) addr:0x0202feac
+SaveEvent_Update kind:function(thumb,size=0x188) addr:0x0202ff10
+SaveEvent_PushHistoryA kind:function(thumb,size=0x24c) addr:0x02030098
+SaveEvent_PushHistoryB kind:function(thumb,size=0x248) addr:0x020302e4
+SaveEvent_PushHistoryC kind:function(thumb,size=0x1ec) addr:0x0203052c
+SaveEvent_SetFlagA kind:function(thumb,size=0x4c) addr:0x02030718
+SaveEvent_SetFlagB kind:function(thumb,size=0x44) addr:0x02030764
+Save_WriteDownload kind:function(thumb,size=0x270) addr:0x020307a8
+Save_FindDownloadByCode kind:function(thumb,size=0xb4) addr:0x02030a18
+Save_FindDownloadByIdentity kind:function(thumb,size=0xbc) addr:0x02030acc
+Save_ListDownloads kind:function(thumb,size=0xf0) addr:0x02030b88
+Save_CountDownloads kind:function(thumb,size=0x94) addr:0x02030c78
+Save_GetDownloadId kind:function(thumb,size=0xac) addr:0x02030d0c
+Save_ReadDownload kind:function(thumb,size=0x70) addr:0x02030db8
+Save_DeleteDownload kind:function(thumb,size=0x1c) addr:0x02030e28
+OverlaySession_ClearOptions kind:function(thumb,size=0x34) addr:0x02030e44
+OverlaySession_Init kind:function(thumb,size=0x30) addr:0x02030e78
+OverlaySession_GetField00 kind:function(thumb,size=0xc) addr:0x02030ea8
+OverlaySession_SetField00 kind:function(thumb,size=0xc) addr:0x02030eb4
+OverlaySession_SetSlot kind:function(thumb,size=0xc) addr:0x02030ec0
+OverlaySession_GetSlot kind:function(thumb,size=0xc) addr:0x02030ecc
+OverlaySession_SetField14 kind:function(thumb,size=0xc) addr:0x02030ed8
+OverlaySession_GetField14 kind:function(thumb,size=0xc) addr:0x02030ee4
+OverlaySession_SetField18 kind:function(thumb,size=0xc) addr:0x02030ef0
+OverlaySession_GetField18 kind:function(thumb,size=0xc) addr:0x02030efc
+OverlaySession_SetTimer kind:function(thumb,size=0x10) addr:0x02030f08
+OverlaySession_GetTimerMode kind:function(thumb,size=0xc) addr:0x02030f18
+OverlaySession_GetStartSeconds kind:function(thumb,size=0xc) addr:0x02030f24
+OverlaySession_SetField2C kind:function(thumb,size=0xc) addr:0x02030f30
+OverlaySession_GetField2C kind:function(thumb,size=0xc) addr:0x02030f3c
+OverlaySession_SetField30 kind:function(thumb,size=0xc) addr:0x02030f48
+OverlaySession_GetField30 kind:function(thumb,size=0xc) addr:0x02030f54
+OverlaySession_SetField34 kind:function(thumb,size=0xc) addr:0x02030f60
+OverlaySession_GetField34 kind:function(thumb,size=0xc) addr:0x02030f6c
+OverlaySession_SetField38 kind:function(thumb,size=0xc) addr:0x02030f78
+OverlaySession_GetField38 kind:function(thumb,size=0xc) addr:0x02030f84
+OverlaySession_SetOptions kind:function(thumb,size=0x90) addr:0x02030f90
+OverlaySession_GetOptions kind:function(thumb,size=0xac) addr:0x02031020
+OverlaySession_SetField40 kind:function(thumb,size=0xc) addr:0x020310cc
+OverlaySession_GetField40 kind:function(thumb,size=0xc) addr:0x020310d8
 func_020310e4 kind:function(arm,size=0x5c) addr:0x020310e4
 func_02031140 kind:function(arm,size=0x44) addr:0x02031140
 func_02031184 kind:function(arm,size=0xc0) addr:0x02031184
@@ -2555,7 +2555,7 @@ func_02051428 kind:function(arm,size=0x8) addr:0x02051428
 func_02051430 kind:function(arm,size=0x6c) addr:0x02051430
 func_0205149c kind:function(arm,size=0x4c) addr:0x0205149c
 func_020514e8 kind:function(arm,size=0x44) addr:0x020514e8
-func_0205152c kind:function(arm,size=0x34) addr:0x0205152c
+OS_GetConsoleType kind:function(arm,size=0x34) addr:0x0205152c
 func_02051560 kind:function(arm,size=0x18) addr:0x02051560
 func_02051578 kind:function(arm,size=0x18) addr:0x02051578
 func_02051590 kind:function(arm,size=0x28) addr:0x02051590
@@ -2633,7 +2633,7 @@ func_020524f4 kind:function(arm,size=0x24) addr:0x020524f4
 func_02052518 kind:function(arm,size=0x70) addr:0x02052518
 func_02052588 kind:function(arm,size=0x10) addr:0x02052588
 func_02052598 kind:function(arm,size=0x68) addr:0x02052598
-func_02052600 kind:function(arm,size=0xa0) addr:0x02052600
+OS_GetTick kind:function(arm,size=0xa0) addr:0x02052600
 func_020526a0 kind:function(arm,size=0x10) addr:0x020526a0
 func_020526b0 kind:function(arm,size=0x88) addr:0x020526b0
 func_02052738 kind:function(arm,size=0x3c) addr:0x02052738
@@ -2668,12 +2668,12 @@ func_02052f70 kind:function(arm,size=0x10) addr:0x02052f70
 func_02052f80 kind:function(arm,size=0xc) addr:0x02052f80
 func_02052f8c kind:function(arm,size=0x54) addr:0x02052f8c
 func_02052fe0 kind:function(arm,size=0x1c) addr:0x02052fe0
-func_02052ffc kind:function(arm,size=0x80) addr:0x02052ffc
+OS_GetOwnerInfo kind:function(arm,size=0x80) addr:0x02052ffc
 func_0205307c kind:function(arm,size=0x8) addr:0x0205307c
 func_02053084 kind:function(arm,size=0x34) addr:0x02053084
 func_020530b8 kind:function(arm,size=0x84) addr:0x020530b8
 func_0205313c kind:function(arm,size=0xcc) addr:0x0205313c
-func_02053208 kind:function(arm,size=0x30) addr:0x02053208
+OS_Terminate kind:function(arm,size=0x30) addr:0x02053208
 func_02053238 kind:function(arm,size=0x10) addr:0x02053238
 func_02053248 kind:function(arm,size=0xc) addr:0x02053248
 func_02053254 kind:function(arm,size=0x14) addr:0x02053254
@@ -4379,8 +4379,8 @@ func_0207f41c kind:function(thumb,size=0x8) addr:0x0207f41c
 func_0207f424 kind:function(thumb,size=0x8) addr:0x0207f424
 CARD_LockRom kind:function(thumb,size=0x48) addr:0x0207f42c
 CARD_UnlockRom kind:function(thumb,size=0x12) addr:0x0207f474
-func_0207f488 kind:function(thumb,size=0xc) addr:0x0207f488
-func_0207f494 kind:function(thumb,size=0x1a) addr:0x0207f494
+CARD_LockBackup kind:function(thumb,size=0xc) addr:0x0207f488
+CARD_UnlockBackup kind:function(thumb,size=0x1a) addr:0x0207f494
 func_0207f4b0 kind:function(thumb,size=0x54) addr:0x0207f4b0
 func_0207f504 kind:function(thumb,size=0x50) addr:0x0207f504
 func_0207f554 kind:function(thumb,size=0x12) addr:0x0207f554
@@ -4705,12 +4705,12 @@ func_0208507c kind:function(thumb,size=0x22) addr:0x0208507c
 func_020850a0 kind:function(thumb,size=0x30) addr:0x020850a0
 func_020850d0 kind:function(thumb,size=0x28) addr:0x020850d0
 func_020850f8 kind:function(thumb,size=0x30) addr:0x020850f8
-func_02085128 kind:function(thumb,size=0x30) addr:0x02085128
+MATH_InitCRC32TableRev kind:function(thumb,size=0x30) addr:0x02085128
 func_02085158 kind:function(thumb,size=0x28) addr:0x02085158
 func_02085180 kind:function(thumb,size=0x28) addr:0x02085180
 func_020851a8 kind:function(thumb,size=0x18) addr:0x020851a8
 func_020851c0 kind:function(thumb,size=0x18) addr:0x020851c0
-func_020851d8 kind:function(thumb,size=0x1e) addr:0x020851d8
+MATH_CalcCRC32 kind:function(thumb,size=0x1e) addr:0x020851d8
 func_020851f8 kind:function(thumb,size=0x1c) addr:0x020851f8
 func_02085214 kind:function(arm,size=0x288) addr:0x02085214
 func_020854ac kind:function(arm,size=0x31c) addr:0x020854ac
@@ -4836,7 +4836,7 @@ func_020898d4 kind:function(arm,size=0xa4) addr:0x020898d4
 func_02089bc4 kind:function(arm,size=0xbc) addr:0x02089bc4
 func_02089ed8 kind:function(thumb,size=0xe) addr:0x02089ed8
 func_02089ee8 kind:function(arm,size=0x8) addr:0x02089ee8
-func_02089ef0 kind:function(arm,size=0xe0) addr:0x02089ef0
+MI_UncompressLZ8 kind:function(arm,size=0xe0) addr:0x02089ef0
 func_02089fd0 kind:function(thumb,size=0x54) addr:0x02089fd0
 func_0208a024 kind:function(thumb,size=0x24) addr:0x0208a024
 func_0208a048 kind:function(arm,size=0x184) addr:0x0208a048
@@ -4849,11 +4849,11 @@ func_0208a2fc kind:function(thumb,size=0x68) addr:0x0208a2fc
 func_0208a364 kind:function(thumb,size=0xb4) addr:0x0208a364
 func_0208a418 kind:function(thumb,size=0x40) addr:0x0208a418
 func_0208a458 kind:function(thumb,size=0x48) addr:0x0208a458
-func_0208a4a0 kind:function(thumb,size=0x24) addr:0x0208a4a0
+RTC_GetDate kind:function(thumb,size=0x24) addr:0x0208a4a0
 func_0208a4c4 kind:function(thumb,size=0x4c) addr:0x0208a4c4
 func_0208a510 kind:function(thumb,size=0x24) addr:0x0208a510
 func_0208a534 kind:function(thumb,size=0x50) addr:0x0208a534
-func_0208a584 kind:function(thumb,size=0x24) addr:0x0208a584
+RTC_GetDateTime kind:function(thumb,size=0x24) addr:0x0208a584
 func_0208a5a8 kind:function(thumb,size=0x2c0) addr:0x0208a5a8
 func_0208a868 kind:function(thumb,size=0x46) addr:0x0208a868
 func_0208a8b0 kind:function(thumb,size=0xc) addr:0x0208a8b0
@@ -4863,12 +4863,12 @@ func_0208a8e0 kind:function(thumb,size=0xc) addr:0x0208a8e0
 func_0208a8ec kind:function(thumb,size=0xc) addr:0x0208a8ec
 func_0208a8f8 kind:function(thumb,size=0xc) addr:0x0208a8f8
 func_0208a904 kind:function(thumb,size=0x20) addr:0x0208a904
-func_0208a924 kind:function(thumb,size=0x60) addr:0x0208a924
+RTC_ConvertDateToDay kind:function(thumb,size=0x60) addr:0x0208a924
 func_0208a984 kind:function(thumb,size=0x18) addr:0x0208a984
-func_0208a99c kind:function(thumb,size=0x44) addr:0x0208a99c
-func_0208a9e0 kind:function(thumb,size=0x94) addr:0x0208a9e0
+RTC_ConvertDateTimeToSecond kind:function(thumb,size=0x44) addr:0x0208a99c
+RTC_ConvertDayToDate kind:function(thumb,size=0x94) addr:0x0208a9e0
 func_0208aa74 kind:function(thumb,size=0x40) addr:0x0208aa74
-func_0208aab4 kind:function(thumb,size=0x5c) addr:0x0208aab4
+RTC_ConvertSecondToDateTime kind:function(thumb,size=0x5c) addr:0x0208aab4
 func_0208ab10 kind:function(thumb,size=0x60) addr:0x0208ab10
 func_0208ab70 kind:function(thumb,size=0x12) addr:0x0208ab70
 func_0208ab84 kind:function(thumb,size=0x1c) addr:0x0208ab84
@@ -5214,9 +5214,9 @@ func_0209308c kind:function(thumb,size=0x28) addr:0x0209308c
 func_020930b4 kind:function(thumb,size=0xe) addr:0x020930b4
 func_020930c4 kind:function(thumb,size=0x10) addr:0x020930c4
 func_020930d4 kind:function(thumb,size=0x50) addr:0x020930d4
-func_02093124 kind:function(thumb,size=0x18) addr:0x02093124
+memcpy kind:function(thumb,size=0x18) addr:0x02093124
 func_0209313c kind:function(thumb,size=0x34) addr:0x0209313c
-func_02093170 kind:function(thumb,size=0xc) addr:0x02093170
+memset kind:function(thumb,size=0xc) addr:0x02093170
 func_0209317c kind:function(thumb,size=0x1c) addr:0x0209317c
 func_02093198 kind:function(thumb,size=0x1a) addr:0x02093198
 func_020931b4 kind:function(thumb,size=0x36) addr:0x020931b4
@@ -5309,7 +5309,7 @@ func_0209893c kind:function(arm,size=0x48) addr:0x0209893c
 .L_02098948 kind:label(arm) addr:0x02098948
 func_02098984 kind:function(arm,size=0x20) addr:0x02098984
 _s32_div_f kind:function(arm,size=0x20c) addr:0x020989a4
-func_02098bb0 kind:function(arm,size=0x1e4) addr:0x02098bb0
+_u32_div_f kind:function(arm,size=0x1e4) addr:0x02098bb0
 .L_02098bb8 kind:label(arm) addr:0x02098bb8
 func_02098d94 kind:function(arm,size=0x34) addr:0x02098d94
 func_02098dc8 kind:function(arm,size=0x40) addr:0x02098dc8
@@ -5324,7 +5324,7 @@ func_020994e4 kind:function(arm,size=0x278) addr:0x020994e4
 func_02099768 kind:function(arm,size=0x3b8) addr:0x02099768
 func_02099b38 kind:function(arm,size=0x544) addr:0x02099b38
 func_0209a07c kind:function(arm,size=0x4) addr:0x0209a07c
-func_0209a080 kind:function(thumb,size=0x18) addr:0x0209a080
+__clear kind:function(thumb,size=0x18) addr:0x0209a080
 func_0209a098 kind:function(thumb,size=0x8) addr:0x0209a098
 func_0209a0a0 kind:function(thumb,size=0x2) addr:0x0209a0a0
 func_0209a0a4 kind:function(thumb,size=0x2) addr:0x0209a0a4
@@ -5428,163 +5428,164 @@ data_0209b8d0 kind:data(any) addr:0x0209b8d0
 data_0209b8dc kind:data(any) addr:0x0209b8dc
 data_0209b92c kind:data(any) addr:0x0209b92c
 data_0209b984 kind:data(any) addr:0x0209b984
-data_0209ba10 kind:data(any) addr:0x0209ba10
-sSpecialSummonKind3Cids kind:data(any) addr:0x0209ba12
-sExtraDeckKind3Cids kind:data(any) addr:0x0209ba18
-data_0209ba20 kind:data(any) addr:0x0209ba20
-sExtraDeckKind5Cids kind:data(any) addr:0x0209ba28
-sRitualDjinnCids kind:data(any) addr:0x0209ba30
-data_0209ba3a kind:data(any) addr:0x0209ba3a
-data_0209ba44 kind:data(any) addr:0x0209ba44
-sExtraDeckKind2Cids kind:data(any) addr:0x0209ba50
-data_0209ba5c kind:data(any) addr:0x0209ba5c
-sFusionSubstituteCids kind:data(any) addr:0x0209ba6a
-sTrapMonsterCids kind:data(any) addr:0x0209ba7a
-data_0209ba8c kind:data(any) addr:0x0209ba8c
-data_0209ba9e kind:data(any) addr:0x0209ba9e
-data_0209bab4 kind:data(any) addr:0x0209bab4
-data_0209bae4 kind:data(any) addr:0x0209bae4
-data_0209bafc kind:data(any) addr:0x0209bafc
-data_0209bb1a kind:data(any) addr:0x0209bb1a
-data_0209bb38 kind:data(any) addr:0x0209bb38
-data_0209bb5c kind:data(any) addr:0x0209bb5c
-sExtraDeckKind4Cids kind:data(any) addr:0x0209bb82
-sAssaultModeCounterparts kind:data(any) addr:0x0209bbac
-sTurnCounts kind:data(any) addr:0x0209bbdc
-sSpecialSummonKind4Cids kind:data(any) addr:0x0209bc14
-data_0209bc4e kind:data(any) addr:0x0209bc4e
-data_0209bc8c kind:data(any) addr:0x0209bc8c
-sExtraDeckKind1Cids kind:data(any) addr:0x0209bcd4
-data_0209bd20 kind:data(any) addr:0x0209bd20
-sNoSpecialSummonCids kind:data(any) addr:0x0209bd6c
-sSpellCounterLimits kind:data(any) addr:0x0209bdcc
-sSpecialSummonKind1Cids kind:data(any) addr:0x0209be2c
-sSpecialSummonKind2Cids kind:data(any) addr:0x0209be9c
-sTurnCounts2 kind:data(any) addr:0x0209bf10
-sSameNameRing kind:data(any) addr:0x0209bf8c
-sLevelUpCids kind:data(any) addr:0x0209c044
-sQuickEffectMonsterCids kind:data(any) addr:0x0209c118
-sArtworks kind:data(any) addr:0x0209c204
-sSpeedSpells kind:data(any) addr:0x0209c2f4
-sHeroOtherCids kind:data(any) addr:0x0209c56c
-sBrokenBambooSwordCids kind:data(any) addr:0x0209c56e
-sNitroWarriorCids kind:data(any) addr:0x0209c570
-sMaskedHeroCids kind:data(any) addr:0x0209c572
-sRainbowDragonCids kind:data(any) addr:0x0209c576
-sBlazeAcceleratorCids kind:data(any) addr:0x0209c57a
-sSkyblasterCids kind:data(any) addr:0x0209c57e
-data_0209c582 kind:data(any) addr:0x0209c582
-sVisionHeroCids kind:data(any) addr:0x0209c586
-sInmatoCids kind:data(any) addr:0x0209c58a
-sVehicroidCids kind:data(any) addr:0x0209c58e
-sMajesticCids kind:data(any) addr:0x0209c594
-sAesirCids kind:data(any) addr:0x0209c59a
-data_0209c5a0 kind:data(any) addr:0x0209c5a0
-sAllureQueenCids kind:data(any) addr:0x0209c5a6
-sSymphonicWarriorCids kind:data(any) addr:0x0209c5ac
-sGladiatorBeastsBattleCids kind:data(any) addr:0x0209c5b2
-sCyberDragonFusionCids kind:data(any) addr:0x0209c5ba
-sSixSamuraiSpellTrapCids kind:data(any) addr:0x0209c5c2
-data_0209c5ca kind:data(any) addr:0x0209c5ca
-data_0209c5d2 kind:data(any) addr:0x0209c5d2
-sIronChainCids kind:data(any) addr:0x0209c5da
-sReactorCids kind:data(any) addr:0x0209c5e4
-sForbiddenOneCids kind:data(any) addr:0x0209c5ee
-sChrysalisCids kind:data(any) addr:0x0209c5f8
-sAssaultModeCids kind:data(any) addr:0x0209c604
-sSaberOtherCids kind:data(any) addr:0x0209c610
-sSphinxCids kind:data(any) addr:0x0209c61c
-sAgentCids kind:data(any) addr:0x0209c628
-sFortuneLadyCids kind:data(any) addr:0x0209c634
-data_0209c640 kind:data(any) addr:0x0209c640
-sBesCids kind:data(any) addr:0x0209c64c
-sGemOtherCids kind:data(any) addr:0x0209c658
-sShienCids kind:data(any) addr:0x0209c664
-sRedEyesCids kind:data(any) addr:0x0209c672
-sCrystalBeastCids kind:data(any) addr:0x0209c680
-data_0209c68e kind:data(any) addr:0x0209c68e
-sClearCids kind:data(any) addr:0x0209c69c
-sGadgetCids kind:data(any) addr:0x0209c6aa
-sVenomCids kind:data(any) addr:0x0209c6b8
-data_0209c6c6 kind:data(any) addr:0x0209c6c6
-sPhantomBeastCids kind:data(any) addr:0x0209c6d4
-sResonatorCids kind:data(any) addr:0x0209c6e2
-sBatterymanCids kind:data(any) addr:0x0209c6f2
-sNeoSpacianCids kind:data(any) addr:0x0209c702
-data_0209c712 kind:data(any) addr:0x0209c712
-sNinjaCids kind:data(any) addr:0x0209c722
-sMachinaCids kind:data(any) addr:0x0209c734
-sDarkScorpionCids kind:data(any) addr:0x0209c746
-sRGenexCids kind:data(any) addr:0x0209c758
-sEarthboundCids kind:data(any) addr:0x0209c76a
-sEvilHeroCids kind:data(any) addr:0x0209c77c
-sNeosOtherCids kind:data(any) addr:0x0209c78e
-sMaleficCids kind:data(any) addr:0x0209c7a2
-sFrogCids kind:data(any) addr:0x0209c7b6
-sMistValleyCids kind:data(any) addr:0x0209c7cc
-sMorphtronicSpellTrapCids kind:data(any) addr:0x0209c7e2
-sGemKnightCids kind:data(any) addr:0x0209c7f8
-sVolcanicCids kind:data(any) addr:0x0209c810
-sReptilianneCids kind:data(any) addr:0x0209c828
-sJunkCids kind:data(any) addr:0x0209c842
-sGustoCids kind:data(any) addr:0x0209c85c
-sSteelswarmCids kind:data(any) addr:0x0209c876
-sElementalHeroNeosCids kind:data(any) addr:0x0209c890
-sLavalCids kind:data(any) addr:0x0209c8aa
-sHarpieCids kind:data(any) addr:0x0209c8c4
-sCloudianCids kind:data(any) addr:0x0209c8de
-sArcanaForceCids kind:data(any) addr:0x0209c8f8
-sGishkiCids kind:data(any) addr:0x0209c912
-sToonCids kind:data(any) addr:0x0209c92e
-sLightswornCids kind:data(any) addr:0x0209c94a
-sSynchronCids kind:data(any) addr:0x0209c968
-sGravekeepersCids kind:data(any) addr:0x0209c986
-sMorphtronicMonsterCids kind:data(any) addr:0x0209c9a6
-sDestinyHeroCids kind:data(any) addr:0x0209c9c6
-sOjamaCids kind:data(any) addr:0x0209c9e6
-sDarkWorldCids kind:data(any) addr:0x0209ca06
-sAlienCids kind:data(any) addr:0x0209ca26
-sAncientGearCids kind:data(any) addr:0x0209ca46
-sFlamvellCids kind:data(any) addr:0x0209ca68
-sSixSamuraiMonsterCids kind:data(any) addr:0x0209ca8c
-sAmazonessCids kind:data(any) addr:0x0209cab0
-sVylonCids kind:data(any) addr:0x0209cad6
-sJurracCids kind:data(any) addr:0x0209cafc
-sInfernityCids kind:data(any) addr:0x0209cb22
-data_0209cb48 kind:data(any) addr:0x0209cb48
-sXSaberCids kind:data(any) addr:0x0209cb6e
-sAllyOfJusticeCids kind:data(any) addr:0x0209cb96
-sDragunityCids kind:data(any) addr:0x0209cbc0
-sWattCids kind:data(any) addr:0x0209cbea
-sKarakuriCids kind:data(any) addr:0x0209cc16
-sGuardianCids kind:data(any) addr:0x0209cc42
-sScrapCids kind:data(any) addr:0x0209cc70
-sFabledCids kind:data(any) addr:0x0209cca2
-sKoakiMeiruCids kind:data(any) addr:0x0209ccd8
-sRoidCids kind:data(any) addr:0x0209cd0e
-data_0209cd46 kind:data(any) addr:0x0209cd46
-sIceBarrierCids kind:data(any) addr:0x0209cd7e
-sFusionCids kind:data(any) addr:0x0209cdb8
-sGladiatorBeastCids kind:data(any) addr:0x0209cdf2
-sBlackwingCids kind:data(any) addr:0x0209ce2c
-sGenexOtherCids kind:data(any) addr:0x0209ce6c
-sNaturiaCids kind:data(any) addr:0x0209ceb0
-sNordicKinds kind:data(any) addr:0x0209cef8
-sWormCids kind:data(any) addr:0x0209cf40
-sArchfiendCids kind:data(any) addr:0x0209cf90
-sElementalHeroCids kind:data(any) addr:0x0209cfe4
-sLvSeries kind:data(any) addr:0x0209d058
-sArchetypeChecks kind:data(any) addr:0x0209d0d8
+data_0209ba10 kind:data(any) addr:0x0209ba10 local
+sSpecialSummonKind3Cids kind:data(any) addr:0x0209ba12 local
+sExtraDeckKind3Cids kind:data(any) addr:0x0209ba18 local
+sFixedControlCids kind:data(any) addr:0x0209ba20 local
+sExtraDeckKind5Cids kind:data(any) addr:0x0209ba28 local
+sRitualDjinnCids kind:data(any) addr:0x0209ba30 local
+sCannotBeNegatedCids kind:data(any) addr:0x0209ba3a local
+sPlacedOnlyByEffectCids kind:data(any) addr:0x0209ba44 local
+sExtraDeckKind2Cids kind:data(any) addr:0x0209ba50 local
+data_0209ba5c kind:data(any) addr:0x0209ba5c local
+sFusionSubstituteCids kind:data(any) addr:0x0209ba6a local
+sTrapMonsterCids kind:data(any) addr:0x0209ba7a local
+sEffectCopyCids kind:data(any) addr:0x0209ba8c local
+sSpellCounterOnActivationCids kind:data(any) addr:0x0209ba9e local
+sGuardianEquips kind:data(any) addr:0x0209bab4 local
+sUnusedCids kind:data(any) addr:0x0209bacc local
+sGenericCounterCids kind:data(any) addr:0x0209bae4 local
+sEquipTrapCids kind:data(any) addr:0x0209bafc local
+sThreeSameRaceTributeCids kind:data(any) addr:0x0209bb1a local
+sNoFusionSubstituteCids kind:data(any) addr:0x0209bb38 local
+sFlipTriggerCids kind:data(any) addr:0x0209bb5c local
+sExtraDeckKind4Cids kind:data(any) addr:0x0209bb82 local
+sAssaultModeCounterparts kind:data(any) addr:0x0209bbac local
+sTurnCounts kind:data(any) addr:0x0209bbdc local
+sSpecialSummonKind4Cids kind:data(any) addr:0x0209bc14 local
+sSelfDiscardEffectCids kind:data(any) addr:0x0209bc4e local
+sOtherHandEffectCids kind:data(any) addr:0x0209bc8c local
+sExtraDeckKind1Cids kind:data(any) addr:0x0209bcd4 local
+sHandSummonTriggerCids kind:data(any) addr:0x0209bd20 local
+sNoSpecialSummonCids kind:data(any) addr:0x0209bd6c local
+sSpellCounterLimits kind:data(any) addr:0x0209bdcc local
+sSpecialSummonKind1Cids kind:data(any) addr:0x0209be2c local
+sSpecialSummonKind2Cids kind:data(any) addr:0x0209be9c local
+sTurnCounts2 kind:data(any) addr:0x0209bf10 local
+sSameNameRing kind:data(any) addr:0x0209bf8c local
+sLevelUpCids kind:data(any) addr:0x0209c044 local
+sQuickEffectMonsterCids kind:data(any) addr:0x0209c118 local
+sArtworks kind:data(any) addr:0x0209c204 local
+sSpeedSpells kind:data(any) addr:0x0209c2f4 local
+sHeroOtherCids kind:data(any) addr:0x0209c56c local
+sBrokenBambooSwordCids kind:data(any) addr:0x0209c56e local
+sNitroWarriorCids kind:data(any) addr:0x0209c570 local
+sMaskedHeroCids kind:data(any) addr:0x0209c572 local
+sRainbowDragonCids kind:data(any) addr:0x0209c576 local
+sBlazeAcceleratorCids kind:data(any) addr:0x0209c57a local
+sSkyblasterCids kind:data(any) addr:0x0209c57e local
+data_0209c582 kind:data(any) addr:0x0209c582 local
+sVisionHeroCids kind:data(any) addr:0x0209c586 local
+sInmatoCids kind:data(any) addr:0x0209c58a local
+sVehicroidCids kind:data(any) addr:0x0209c58e local
+sMajesticCids kind:data(any) addr:0x0209c594 local
+sAesirCids kind:data(any) addr:0x0209c59a local
+data_0209c5a0 kind:data(any) addr:0x0209c5a0 local
+sAllureQueenCids kind:data(any) addr:0x0209c5a6 local
+sSymphonicWarriorCids kind:data(any) addr:0x0209c5ac local
+sGladiatorBeastsBattleCids kind:data(any) addr:0x0209c5b2 local
+sCyberDragonFusionCids kind:data(any) addr:0x0209c5ba local
+sSixSamuraiSpellTrapCids kind:data(any) addr:0x0209c5c2 local
+data_0209c5ca kind:data(any) addr:0x0209c5ca local
+sExtraDeckKind3ArchetypeCids kind:data(any) addr:0x0209c5d2 local
+sIronChainCids kind:data(any) addr:0x0209c5da local
+sReactorCids kind:data(any) addr:0x0209c5e4 local
+sForbiddenOneCids kind:data(any) addr:0x0209c5ee local
+sChrysalisCids kind:data(any) addr:0x0209c5f8 local
+sAssaultModeCids kind:data(any) addr:0x0209c604 local
+sSaberOtherCids kind:data(any) addr:0x0209c610 local
+sSphinxCids kind:data(any) addr:0x0209c61c local
+sAgentCids kind:data(any) addr:0x0209c628 local
+sFortuneLadyCids kind:data(any) addr:0x0209c634 local
+data_0209c640 kind:data(any) addr:0x0209c640 local
+sBesCids kind:data(any) addr:0x0209c64c local
+sGemOtherCids kind:data(any) addr:0x0209c658 local
+sShienCids kind:data(any) addr:0x0209c664 local
+sRedEyesCids kind:data(any) addr:0x0209c672 local
+sCrystalBeastCids kind:data(any) addr:0x0209c680 local
+data_0209c68e kind:data(any) addr:0x0209c68e local
+sClearCids kind:data(any) addr:0x0209c69c local
+sGadgetCids kind:data(any) addr:0x0209c6aa local
+sVenomCids kind:data(any) addr:0x0209c6b8 local
+sMeklordEmperorCids kind:data(any) addr:0x0209c6c6 local
+sPhantomBeastCids kind:data(any) addr:0x0209c6d4 local
+sResonatorCids kind:data(any) addr:0x0209c6e2 local
+sBatterymanCids kind:data(any) addr:0x0209c6f2 local
+sNeoSpacianCids kind:data(any) addr:0x0209c702 local
+sSixSamuraiReplacementCids kind:data(any) addr:0x0209c712 local
+sNinjaCids kind:data(any) addr:0x0209c722 local
+sMachinaCids kind:data(any) addr:0x0209c734 local
+sDarkScorpionCids kind:data(any) addr:0x0209c746 local
+sRGenexCids kind:data(any) addr:0x0209c758 local
+sEarthboundCids kind:data(any) addr:0x0209c76a local
+sEvilHeroCids kind:data(any) addr:0x0209c77c local
+sNeosOtherCids kind:data(any) addr:0x0209c78e local
+sMaleficCids kind:data(any) addr:0x0209c7a2 local
+sFrogCids kind:data(any) addr:0x0209c7b6 local
+sMistValleyCids kind:data(any) addr:0x0209c7cc local
+sMorphtronicSpellTrapCids kind:data(any) addr:0x0209c7e2 local
+sGemKnightCids kind:data(any) addr:0x0209c7f8 local
+sVolcanicCids kind:data(any) addr:0x0209c810 local
+sReptilianneCids kind:data(any) addr:0x0209c828 local
+sJunkCids kind:data(any) addr:0x0209c842 local
+sGustoCids kind:data(any) addr:0x0209c85c local
+sSteelswarmCids kind:data(any) addr:0x0209c876 local
+sElementalHeroNeosCids kind:data(any) addr:0x0209c890 local
+sLavalCids kind:data(any) addr:0x0209c8aa local
+sHarpieCids kind:data(any) addr:0x0209c8c4 local
+sCloudianCids kind:data(any) addr:0x0209c8de local
+sArcanaForceCids kind:data(any) addr:0x0209c8f8 local
+sGishkiCids kind:data(any) addr:0x0209c912 local
+sToonCids kind:data(any) addr:0x0209c92e local
+sLightswornCids kind:data(any) addr:0x0209c94a local
+sSynchronCids kind:data(any) addr:0x0209c968 local
+sGravekeepersCids kind:data(any) addr:0x0209c986 local
+sMorphtronicMonsterCids kind:data(any) addr:0x0209c9a6 local
+sDestinyHeroCids kind:data(any) addr:0x0209c9c6 local
+sOjamaCids kind:data(any) addr:0x0209c9e6 local
+sDarkWorldCids kind:data(any) addr:0x0209ca06 local
+sAlienCids kind:data(any) addr:0x0209ca26 local
+sAncientGearCids kind:data(any) addr:0x0209ca46 local
+sFlamvellCids kind:data(any) addr:0x0209ca68 local
+sSixSamuraiMonsterCids kind:data(any) addr:0x0209ca8c local
+sAmazonessCids kind:data(any) addr:0x0209cab0 local
+sVylonCids kind:data(any) addr:0x0209cad6 local
+sJurracCids kind:data(any) addr:0x0209cafc local
+sInfernityCids kind:data(any) addr:0x0209cb22 local
+data_0209cb48 kind:data(any) addr:0x0209cb48 local
+sXSaberCids kind:data(any) addr:0x0209cb6e local
+sAllyOfJusticeCids kind:data(any) addr:0x0209cb96 local
+sDragunityCids kind:data(any) addr:0x0209cbc0 local
+sWattCids kind:data(any) addr:0x0209cbea local
+sKarakuriCids kind:data(any) addr:0x0209cc16 local
+sGuardianCids kind:data(any) addr:0x0209cc42 local
+sScrapCids kind:data(any) addr:0x0209cc70 local
+sFabledCids kind:data(any) addr:0x0209cca2 local
+sKoakiMeiruCids kind:data(any) addr:0x0209ccd8 local
+sRoidCids kind:data(any) addr:0x0209cd0e local
+data_0209cd46 kind:data(any) addr:0x0209cd46 local
+sIceBarrierCids kind:data(any) addr:0x0209cd7e local
+sFusionCids kind:data(any) addr:0x0209cdb8 local
+sGladiatorBeastCids kind:data(any) addr:0x0209cdf2 local
+sBlackwingCids kind:data(any) addr:0x0209ce2c local
+sGenexOtherCids kind:data(any) addr:0x0209ce6c local
+sNaturiaCids kind:data(any) addr:0x0209ceb0 local
+sNordicKinds kind:data(any) addr:0x0209cef8 local
+sWormCids kind:data(any) addr:0x0209cf40 local
+sArchfiendCids kind:data(any) addr:0x0209cf90 local
+sElementalHeroCids kind:data(any) addr:0x0209cfe4 local
+sLvSeries kind:data(any) addr:0x0209d058 local
+sArchetypeChecks kind:data(any) addr:0x0209d0d8 local
 @182 kind:data(any) addr:0x0209d298 local
 @167 kind:data(any) addr:0x0209d2a0 local
 @180 kind:data(any) addr:0x0209d2b0 local
 data_0209d2c8 kind:data(any) addr:0x0209d2c8
-data_0209d2f8 kind:data(any) addr:0x0209d2f8
+sPackLanguageSuffixes kind:data(any) addr:0x0209d2f8 local
 sNameChecks kind:data(any) addr:0x0209d318 local
-data_0209d34c kind:data(any) addr:0x0209d34c
+sUncollectibleCids kind:data(any) addr:0x0209d34c local
 gCardCount kind:data(any) addr:0x0209d474
-data_0209d478 kind:data(any) addr:0x0209d478
-data_0209d498 kind:data(any) addr:0x0209d498
+sPositionGroups kind:data(any) addr:0x0209d478 local
+sPositionCounts kind:data(any) addr:0x0209d498 local
 data_0209d4b8 kind:data(any) addr:0x0209d4b8
 data_0209d4e8 kind:data(any) addr:0x0209d4e8
 data_0209d518 kind:data(any) addr:0x0209d518
@@ -6672,94 +6673,92 @@ data_020ab650 kind:data(any) addr:0x020ab650
 data_020ab664 kind:data(any) addr:0x020ab664
 data_020ab678 kind:data(any) addr:0x020ab678
 data_020ab68c kind:data(any) addr:0x020ab68c
-data_020ab6a0 kind:data(any) addr:0x020ab6a0
-data_020ab6a4 kind:data(any) addr:0x020ab6a4
-data_020ab6a8 kind:data(any) addr:0x020ab6a8
-data_020ab6ac kind:data(any) addr:0x020ab6ac
-data_020ab6b0 kind:data(any) addr:0x020ab6b0
-data_020ab6b4 kind:data(any) addr:0x020ab6b4
-data_020ab6b8 kind:data(any) addr:0x020ab6b8
-data_020ab6bc kind:data(any) addr:0x020ab6bc
-data_020ab6c4 kind:data(any) addr:0x020ab6c4
-data_020ab6d8 kind:data(any) addr:0x020ab6d8
-data_020ab6ec kind:data(any) addr:0x020ab6ec
-data_020ab700 kind:data(any) addr:0x020ab700
-data_020ab714 kind:data(any) addr:0x020ab714
-data_020ab730 kind:data(any) addr:0x020ab730
-data_020ab748 kind:data(any) addr:0x020ab748
-data_020ab760 kind:data(any) addr:0x020ab760
-data_020ab778 kind:data(any) addr:0x020ab778
-data_020ab790 kind:data(any) addr:0x020ab790
-data_020ab7a8 kind:data(any) addr:0x020ab7a8
-data_020ab7c0 kind:data(any) addr:0x020ab7c0
-data_020ab7d8 kind:data(any) addr:0x020ab7d8
-data_020ab7f0 kind:data(any) addr:0x020ab7f0
-data_020ab804 kind:data(any) addr:0x020ab804
-data_020ab818 kind:data(any) addr:0x020ab818
-data_020ab82c kind:data(any) addr:0x020ab82c
-data_020ab840 kind:data(any) addr:0x020ab840
-data_020ab844 kind:data(any) addr:0x020ab844
-data_020ab848 kind:data(any) addr:0x020ab848
-data_020ab85c kind:data(any) addr:0x020ab85c
-data_020ab874 kind:data(any) addr:0x020ab874
-data_020ab888 kind:data(any) addr:0x020ab888
-data_020ab89c kind:data(any) addr:0x020ab89c
-data_020ab8b4 kind:data(any) addr:0x020ab8b4
-data_020ab8d8 kind:data(any) addr:0x020ab8d8
-data_020ab8fc kind:data(any) addr:0x020ab8fc
-data_020ab920 kind:data(any) addr:0x020ab920
-data_020ab940 kind:data(any) addr:0x020ab940
-data_020ab964 kind:data(any) addr:0x020ab964
-data_020ab984 kind:data(any) addr:0x020ab984
-data_020ab9a8 kind:data(any) addr:0x020ab9a8
-data_020ab9c8 kind:data(any) addr:0x020ab9c8
-data_020ab9e8 kind:data(any) addr:0x020ab9e8
-data_020aba0c kind:data(any) addr:0x020aba0c
-data_020aba30 kind:data(any) addr:0x020aba30
-data_020aba54 kind:data(any) addr:0x020aba54
-data_020aba78 kind:data(any) addr:0x020aba78
-data_020aba9c kind:data(any) addr:0x020aba9c
-data_020abac0 kind:data(any) addr:0x020abac0
-data_020abae4 kind:data(any) addr:0x020abae4
-data_020abb08 kind:data(any) addr:0x020abb08
-data_020abb2c kind:data(any) addr:0x020abb2c
-data_020abb50 kind:data(any) addr:0x020abb50
-data_020abb74 kind:data(any) addr:0x020abb74
-data_020abb8c kind:data(any) addr:0x020abb8c
-data_020abba4 kind:data(any) addr:0x020abba4
-data_020abbbc kind:data(any) addr:0x020abbbc
-data_020abbd0 kind:data(any) addr:0x020abbd0
-data_020abbe4 kind:data(any) addr:0x020abbe4
-data_020abbf8 kind:data(any) addr:0x020abbf8
-data_020abc14 kind:data(any) addr:0x020abc14
-data_020abc30 kind:data(any) addr:0x020abc30
-data_020abc4c kind:data(any) addr:0x020abc4c
-data_020abc68 kind:data(any) addr:0x020abc68
-data_020abc7c kind:data(any) addr:0x020abc7c
-data_020abc90 kind:data(any) addr:0x020abc90
-data_020abca4 kind:data(any) addr:0x020abca4
-data_020abcb8 kind:data(any) addr:0x020abcb8
-data_020abcd8 kind:data(any) addr:0x020abcd8
-data_020abce0 kind:data(any) addr:0x020abce0
-data_020abcf0 kind:data(any) addr:0x020abcf0
-data_020abd04 kind:data(any) addr:0x020abd04
-data_020abd1c kind:data(any) addr:0x020abd1c
-data_020abd24 kind:data(any) addr:0x020abd24
-data_020abd28 kind:data(any) addr:0x020abd28
-data_020abd2c kind:data(any) addr:0x020abd2c
-data_020abd30 kind:data(any) addr:0x020abd30
-data_020abd4c kind:data(any) addr:0x020abd4c
-data_020abd54 kind:data(any) addr:0x020abd54
-data_020abd5c kind:data(any) addr:0x020abd5c
-data_020abd80 kind:data(any) addr:0x020abd80
-data_020abd84 kind:data(any) addr:0x020abd84
-data_020abd88 kind:data(any) addr:0x020abd88
-data_020abd8c kind:data(any) addr:0x020abd8c
-data_020abde0 kind:data(any) addr:0x020abde0
-data_020abde8 kind:data(any) addr:0x020abde8
-data_020abdf0 kind:data(any) addr:0x020abdf0
-data_020abdf8 kind:data(any) addr:0x020abdf8
-data_020abe08 kind:data(any) addr:0x020abe08
+sPackSuffixSpa kind:data(any) addr:0x020ab6a0
+sPackSuffixEng kind:data(any) addr:0x020ab6a4
+sPackSuffixIta kind:data(any) addr:0x020ab6a8
+sPackSuffixFra kind:data(any) addr:0x020ab6ac
+sPackSuffixJpn kind:data(any) addr:0x020ab6b0
+sPackSuffixGer kind:data(any) addr:0x020ab6b4
+sPackSuffixKor kind:data(any) addr:0x020ab6b8
+sPackSuffixRubi kind:data(any) addr:0x020ab6bc
+sDlgIndexPath kind:data(any) addr:0x020ab6c4
+sDlgTextPath kind:data(any) addr:0x020ab6d8
+sCardPropPath kind:data(any) addr:0x020ab6ec
+sCardIntIDPath kind:data(any) addr:0x020ab700
+sCard5bg24x32IdxPath kind:data(any) addr:0x020ab714
+sCardIndexPath kind:data(any) addr:0x020ab730
+sCardNamePath kind:data(any) addr:0x020ab748
+sCardSortPath kind:data(any) addr:0x020ab760
+sCardIndexRPath kind:data(any) addr:0x020ab778
+sCardNameRPath kind:data(any) addr:0x020ab790
+sCardDescPath kind:data(any) addr:0x020ab7a8
+sCardDescRPath kind:data(any) addr:0x020ab7c0
+sCardSort2Path kind:data(any) addr:0x020ab7d8
+sCardGenrePath kind:data(any) addr:0x020ab7f0
+sCardLinkPath kind:data(any) addr:0x020ab804
+sCardPackPath kind:data(any) addr:0x020ab818
+sCardPassPath kind:data(any) addr:0x020ab82c
+sTextNewline kind:data(any) addr:0x020ab840
+gEmptyString kind:data(any) addr:0x020ab844
+sLimit201009Path kind:data(any) addr:0x020ab848
+sCard5bg24x32Path kind:data(any) addr:0x020ab85c
+sCard5tx64Path kind:data(any) addr:0x020ab874
+sCard5tx32Path kind:data(any) addr:0x020ab888
+sCard5bg64x64Path kind:data(any) addr:0x020ab89c
+sCardFrame48NormalPath kind:data(any) addr:0x020ab8b4
+sCardFrame48EffectPath kind:data(any) addr:0x020ab8d8
+sCardFrame48RitualPath kind:data(any) addr:0x020ab8fc
+sCardFrame48FusionPath kind:data(any) addr:0x020ab920
+sCardFrame48SpellPath kind:data(any) addr:0x020ab940
+sCardFrame48TrapPath kind:data(any) addr:0x020ab964
+sCardFrame48TokenPath kind:data(any) addr:0x020ab984
+sCardFrame48SynchroPath kind:data(any) addr:0x020ab9a8
+sCardFrame48BackPath kind:data(any) addr:0x020ab9c8
+sCardFrame128NormalPath kind:data(any) addr:0x020ab9e8
+sCardFrame128EffectPath kind:data(any) addr:0x020aba0c
+sCardFrame128RitualPath kind:data(any) addr:0x020aba30
+sCardFrame128FusionPath kind:data(any) addr:0x020aba54
+sCardFrame128SpellPath kind:data(any) addr:0x020aba78
+sCardFrame128TrapPath kind:data(any) addr:0x020aba9c
+sCardFrame128TokenPath kind:data(any) addr:0x020abac0
+sCardFrame128SynchroPath kind:data(any) addr:0x020abae4
+sCardFrame128BackJPath kind:data(any) addr:0x020abb08
+sCardFrame128BackKPath kind:data(any) addr:0x020abb2c
+sCardFrame128BackPath kind:data(any) addr:0x020abb50
+sCardPwCostPath kind:data(any) addr:0x020abb74
+sGameIndexPath kind:data(any) addr:0x020abb8c
+sGameTextPath kind:data(any) addr:0x020abba4
+sPackIndexPath kind:data(any) addr:0x020abbbc
+sPackNamePath kind:data(any) addr:0x020abbd0
+sPackDescPath kind:data(any) addr:0x020abbe4
+sMonminiImagePath kind:data(any) addr:0x020abbf8
+sMonminiIndex2Path kind:data(any) addr:0x020abc14
+sMonminiIndexPath kind:data(any) addr:0x020abc30
+sMonminiSizePath kind:data(any) addr:0x020abc4c
+sTalkOstPath kind:data(any) addr:0x020abc68
+sTalkMsgPath kind:data(any) addr:0x020abc7c
+sTalkCatPath kind:data(any) addr:0x020abc90
+sTalkSamePath kind:data(any) addr:0x020abca4
+sSaveActiveLock kind:data(any) addr:0x020abcb8 local
+sSaveGeneration kind:data(any) addr:0x020abcbc local
+sSaveGameId kind:data(any) addr:0x020abcc0 local
+sSaveExpectedGameId kind:data(any) addr:0x020abcc4 local
+sSaveGenrePath kind:data(any) addr:0x020abcc8 local
+sSaveExpectedVersion kind:data(any) addr:0x020abccc local
+sSaveVersion kind:data(any) addr:0x020abcd0 local
+sSaveCrc32Mask kind:data(any) addr:0x020abcd4 local
+sSaveRecoverKinds kind:data(any) addr:0x020abcd8 local
+sSaveDiscardKinds kind:data(any) addr:0x020abce0 local
+sSaveListKinds kind:data(any) addr:0x020abcf0 local
+sSaveListBlockCounts kind:data(any) addr:0x020abd04 local
+sSaveCopies kind:data(any) addr:0x020abd1c local
+sSaveStrings kind:data(any) addr:0x020abd4c local
+sSaveLists kind:data(any) addr:0x020abd80 local
+sSaveDirectoryTag kind:data(any) addr:0x020abde0
+sSaveProfileTag kind:data(any) addr:0x020abde8
+sSaveStoryTag kind:data(any) addr:0x020abdf0
+sSaveInitialStoryPath kind:data(any) addr:0x020abdf8
+sHistoryTag kind:data(any) addr:0x020abe08
 data_020abe10 kind:data(any) addr:0x020abe10
 data_020abe1c kind:data(any) addr:0x020abe1c
 data_020abe2c kind:data(any) addr:0x020abe2c
@@ -7535,89 +7534,85 @@ data_02121a0c kind:bss addr:0x02121a0c
 _ZZ12GetLightPoolvE4pool kind:bss addr:0x02121a14 local
 data_02121a1c kind:bss addr:0x02121a1c
 _ZZ15GetScreenFxPoolvE4pool kind:bss addr:0x02121a54 local
-sCardDb kind:bss addr:0x02121a5c
-sCardNameBuffer kind:bss addr:0x02121a8c
-data_02121adc kind:bss addr:0x02121adc
-sComposedText kind:bss addr:0x02121c94
-data_02121e94 kind:bss addr:0x02121e94
-data_02122114 kind:bss addr:0x02122114
-sCardTextBuffer kind:bss addr:0x02122118
+sCardDb kind:bss addr:0x02121a5c local
+sCardNameBuffer kind:bss addr:0x02121a8c local
+sMonsterImageCache kind:bss addr:0x02121adc local
+sComposedText kind:bss addr:0x02121c94 local
+sLimitCache kind:bss addr:0x02121e94 local
+sCardTextBuffer kind:bss addr:0x02122118 local
 data_02122918 kind:bss addr:0x02122918
 data_0212291c kind:bss addr:0x0212291c
-data_02122920 kind:bss addr:0x02122920
-data_0212292a kind:bss addr:0x0212292a
-data_0212292c kind:bss addr:0x0212292c
-data_0212292e kind:bss addr:0x0212292e
-data_02122930 kind:bss addr:0x02122930
-data_02122936 kind:bss addr:0x02122936
-data_0212293a kind:bss addr:0x0212293a
-data_0212293c kind:bss addr:0x0212293c
-data_02122950 kind:bss addr:0x02122950
-data_02122968 kind:bss addr:0x02122968
-data_0212297c kind:bss addr:0x0212297c
+gSaveCount3 kind:bss addr:0x02122920
+gSaveBlockCount kind:bss addr:0x02122922
+gSaveLastSlot kind:bss addr:0x02122924
+gSaveLastBlock kind:bss addr:0x02122926
+gSaveRecordBCopy kind:bss addr:0x02122928
+gSaveList5 kind:bss addr:0x0212292a
+gSaveList4 kind:bss addr:0x0212292c
+gSaveCount1 kind:bss addr:0x0212292e
+gSaveCount4 kind:bss addr:0x02122930
+gSaveHasProfile kind:bss addr:0x02122932
+gSaveStoryCopy kind:bss addr:0x02122934
+gSaveList1 kind:bss addr:0x02122936
+gSaveRecordACopy kind:bss addr:0x02122938
+gSaveList3 kind:bss addr:0x0212293a
+gSaveCount5 kind:bss addr:0x0212293c
+gSaveProfileCopy kind:bss addr:0x0212293e
+gSaveDirectoryGeneration kind:bss(size=0x2) addr:0x02122940
+gSaveBusy kind:bss addr:0x02122944
+gSaveChecksumError kind:bss addr:0x02122948
+gSaveLockError kind:bss addr:0x0212294c
+gSaveLockId kind:bss addr:0x02122950
+gSaveRetry kind:bss addr:0x02122954
+gSaveReadError kind:bss addr:0x02122958
+gSaveIoError kind:bss addr:0x0212295c
+gSavePendingCount kind:bss addr:0x02122960
+gSaveSignatureError kind:bss addr:0x02122964
+gSaveDirtyBlocks kind:bss addr:0x02122968
+gSaveLoadState kind:bss addr:0x0212296c
+gSaveProfileMode kind:bss addr:0x02122970
+gSaveLastEntry kind:bss addr:0x02122974
+gSaveWriting kind:bss addr:0x02122978
+gSaveMode kind:bss addr:0x0212297c
+data_02122980 kind:bss addr:0x02122980
 data_02122984 kind:bss addr:0x02122984
 data_02122988 kind:bss addr:0x02122988
 data_0212298c kind:bss addr:0x0212298c
 data_02122990 kind:bss addr:0x02122990
 data_02122994 kind:bss addr:0x02122994
-data_02122998 kind:bss addr:0x02122998
-data_02122a98 kind:bss addr:0x02122a98
-data_02122c18 kind:bss addr:0x02122c18
-data_02122dfc kind:bss addr:0x02122dfc
-data_02122ffc kind:bss addr:0x02122ffc
-data_021231fc kind:bss addr:0x021231fc
-data_021235c0 kind:bss addr:0x021235c0
-data_02123a6c kind:bss addr:0x02123a6c
-data_0212406c kind:bss addr:0x0212406c
-data_0212408c kind:bss addr:0x0212408c
+sRecord3Slots kind:bss addr:0x02122998
+sLimitListSlots kind:bss addr:0x02122a98
+sSaveBlockChain kind:bss addr:0x02122c18
+sRecord4Slots kind:bss addr:0x02122dfc
+sRecord5Slots kind:bss addr:0x02122ffc
+sSavePendingEntries kind:bss addr:0x021231fc
+gStorySave kind:bss addr:0x021235c0
+gSaveDirectory kind:bss addr:0x02123a6c
+gSaveProfile kind:bss addr:0x0212406c
 data_0212409a kind:bss addr:0x0212409a
-data_021240ac kind:bss addr:0x021240ac
-data_021240c8 kind:bss addr:0x021240c8
-data_021240cc kind:bss addr:0x021240cc
-data_021240ec kind:bss addr:0x021240ec
-data_0212412c kind:bss addr:0x0212412c
 data_02124149 kind:bss addr:0x02124149
 data_0212414c kind:bss addr:0x0212414c
 data_0212416c kind:bss addr:0x0212416c
 data_0212422c kind:bss addr:0x0212422c
 data_0212424c kind:bss addr:0x0212424c
 data_0212426c kind:bss addr:0x0212426c
-data_021242ec kind:bss addr:0x021242ec
-data_0212432c kind:bss addr:0x0212432c
 data_0212486c kind:bss addr:0x0212486c
-data_0212488c kind:bss addr:0x0212488c
 data_0212496c kind:bss addr:0x0212496c
 data_0212606c kind:bss addr:0x0212606c
-data_021263ec kind:bss addr:0x021263ec
-data_0212646c kind:bss addr:0x0212646c
 data_021264c9 kind:bss addr:0x021264c9
 data_0212666c kind:bss addr:0x0212666c
-data_0212676c kind:bss addr:0x0212676c
 data_02126788 kind:bss addr:0x02126788
 data_0212686c kind:bss addr:0x0212686c
 data_021268ec kind:bss addr:0x021268ec
 data_0212696c kind:bss addr:0x0212696c
-data_02126a0c kind:bss addr:0x02126a0c
-data_02126a2c kind:bss addr:0x02126a2c
 data_02126a6c kind:bss addr:0x02126a6c
-data_02126b2c kind:bss addr:0x02126b2c
-data_02126b4c kind:bss addr:0x02126b4c
-data_02126b8c kind:bss addr:0x02126b8c
-data_02126c6c kind:bss addr:0x02126c6c
-data_02126c8c kind:bss addr:0x02126c8c
 data_0212706c kind:bss addr:0x0212706c
-data_021271ec kind:bss addr:0x021271ec
-data_0212720c kind:bss addr:0x0212720c
-data_0212724c kind:bss addr:0x0212724c
 data_0212726c kind:bss addr:0x0212726c
-data_021272ec kind:bss addr:0x021272ec
+gLimitSelection kind:bss addr:0x021272ec
 data_02127320 kind:bss addr:0x02127320
 data_0212732c kind:bss addr:0x0212732c
 data_0212734c kind:bss addr:0x0212734c
-data_0212736c kind:bss addr:0x0212736c
-data_0212738c kind:bss addr:0x0212738c
-data_021273a4 kind:bss addr:0x021273a4
-data_021273a8 kind:bss addr:0x021273a8
+sOverlaySession kind:bss addr:0x021273a4
 data_021273e8 kind:bss addr:0x021273e8
 data_021273f0 kind:bss addr:0x021273f0
 data_02127402 kind:bss addr:0x02127402

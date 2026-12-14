@@ -89,7 +89,11 @@ The compiler calls its signed division helper by name (`_s32_div_f`, quotient in
 remainder in r1). `Pac_HashDir` (0x02024318) uses `%`, so once it was built from C the link
 needed the symbol: `func_020989a4` (ARM, 0x20c bytes) was renamed to `_s32_div_f` in
 `symbols.txt`.
-Other runtime helpers get the same treatment when a source first needs them.
+The unsigned divisions by 60 in the profile and event code likewise call `_u32_div_f`.
+Its ARM entry was `func_02098bb0` in the initial symbol map. Both helpers stay delinked.
+The compiler also calls `__clear` (formerly `func_0209a080`) to initialize the two
+`BOOL` values in `Save_Load` at 0x0202d84a. This Thumb helper checks the destination
+and length and clears one byte per iteration.
 
 The two function-local buffers of `src/main/deck_list.c` were renamed from
 `data_021110f4` and `data_02111114` to the compiler's names (`_ZZ20DeckList_GetFilePathiE4path`,
@@ -205,6 +209,53 @@ want ... to:X add:Y`. `fold-symbol` checks that both names are data symbols of t
 and that the field lies after the struct; `python tools/dsd_fix.py -n fold-symbol ...` shows
 the changes without writing them.
 
+The limit list cache is cleared as one 0x284-byte block. Its final four bytes hold two
+halfword keys. The save system indexes two 0x18-byte sets of backup addresses and six
+0x10-byte list descriptors. The overlay session is cleared as one 0x44-byte object.
+The profile has a known base at 0x0212406c and spans 0x3338 bytes. The event history,
+stamp and flag accesses use interior pointers to that buffer. One reference to
++0x3300 comes from overlay 6. The version, game id and genre path at 0x020abd4c,
+0x020abd54 and 0x020abd5c form `sSaveStrings`. Five pointers in the save unit
+address these strings, two of which advance as the signature is written.
+
+```sh
+python tools/dsd_fix.py fold-symbol main data_02122114 data_02121e94
+python tools/dsd_fix.py fold-symbol main data_020abd24 data_020abd1c
+python tools/dsd_fix.py fold-symbol main data_020abd28 data_020abd1c
+python tools/dsd_fix.py fold-symbol main data_020abd2c data_020abd1c
+python tools/dsd_fix.py fold-symbol main data_020abd30 data_020abd1c
+python tools/dsd_fix.py fold-symbol main data_020abd84 data_020abd80
+python tools/dsd_fix.py fold-symbol main data_020abd88 data_020abd80
+python tools/dsd_fix.py fold-symbol main data_020abd8c data_020abd80
+python tools/dsd_fix.py fold-symbol main data_021273a8 data_021273a4
+python tools/dsd_fix.py fold-symbol main data_02126a0c data_0212406c
+python tools/dsd_fix.py fold-symbol main data_02126a2c data_0212406c
+python tools/dsd_fix.py fold-symbol main data_02126b2c data_0212406c
+python tools/dsd_fix.py fold-symbol main data_02126b4c data_0212406c
+python tools/dsd_fix.py fold-symbol main data_02126b8c data_0212406c
+python tools/dsd_fix.py fold-symbol main data_021271ec data_0212406c
+python tools/dsd_fix.py fold-symbol main data_0212720c data_0212406c
+python tools/dsd_fix.py fold-symbol main data_0212724c data_0212406c
+python tools/dsd_fix.py fold-symbol main data_020abd54 data_020abd4c
+python tools/dsd_fix.py fold-symbol main data_020abd5c data_020abd4c
+python tools/dsd_fix.py fold-symbol main data_0212408c data_0212406c
+python tools/dsd_fix.py fold-symbol main data_021240ac data_0212406c
+python tools/dsd_fix.py fold-symbol main data_021240c8 data_0212406c
+python tools/dsd_fix.py fold-symbol main data_021240cc data_0212406c
+python tools/dsd_fix.py fold-symbol main data_021240ec data_0212406c
+python tools/dsd_fix.py fold-symbol main data_0212412c data_0212406c
+python tools/dsd_fix.py fold-symbol main data_021242ec data_0212406c
+python tools/dsd_fix.py fold-symbol main data_0212432c data_0212406c
+python tools/dsd_fix.py fold-symbol main data_0212488c data_0212406c
+python tools/dsd_fix.py fold-symbol main data_0212676c data_0212406c
+python tools/dsd_fix.py fold-symbol main data_02126c6c data_0212406c
+python tools/dsd_fix.py fold-symbol main data_02126c8c data_0212406c
+python tools/dsd_fix.py fold-symbol main data_0212736c data_0212406c
+python tools/dsd_fix.py fold-symbol main data_0212738c data_0212406c
+python tools/dsd_fix.py fold-symbol main data_021263ec data_0212406c
+python tools/dsd_fix.py fold-symbol main data_0212646c data_0212406c
+```
+
 ### 7. Long-jump `bl` relocations inside one function (verified)
 
 A Thumb `bl` that the compiler uses as a long jump inside a big function (fix 1) gets a
@@ -223,6 +274,23 @@ inside the calling function): `func_02002478` (1), `func_02003fc0` (3), `func_02
 `func_02005318` (3), `func_02006274` (9), `func_0201a428` (2), `func_02022380` (1),
 `func_020614bc` (3), `func_02063714` (18). Apply the same command when one of them is
 decompiled.
+
+### 8. Local tables and pooled save variables (verified)
+
+The 148 tables at 0x0209ba10-0x0209d298 belong to `card_lists.c` and
+`card_archetype.c`. Mark their symbols `local`. The twelve halfwords starting at
+0x0209bacc have no relocation to their start. Give them a separate local symbol
+`sUnusedCids` after the six Guardian pairs. The two-byte gaps between some tables
+are [section alignment](toolchain.md#data-verified-with-dsi12p1-and-the-flags-above).
+The card database buffers, including `sLimitCache` at 0x02121e94, are local too.
+
+The save unit pools 33 globals in `.bss` from 0x02122920 to 0x02122984 and eight
+initialized scalars in `.data` from 0x020abcb8 to 0x020abcd8. Use the individual
+symbols and offsets of the compiled object. `gSaveDirectoryGeneration` at
+0x02122940 needs `kind:bss(size=0x2)`. The halfword loads and stores in
+`Save_WriteDirectory` (0x0202bc74) agree with that size. The next word starts
+at 0x02122944, so inferring the size from the next symbol incorrectly counts
+two alignment bytes as part of the variable.
 
 ## Build settings that differ from zeldaret/ph
 

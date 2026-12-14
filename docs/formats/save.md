@@ -1,0 +1,113 @@
+# Cartridge saves
+
+The offsets below are byte addresses in the European game's cartridge backup.
+They come from `sSaveCopies` at 0x020abd1c and the readers and writers in
+[`src/main/save.c`](../../src/main/save.c). All multibyte values are little-endian.
+The layout was checked against the code, without writing to a cartridge.
+
+## Signature and fixed sections
+
+At offset 0, `Save_WriteSignature` writes seven bytes of `wcs2011`, five bytes of
+`00002` and a CRC32 over those twelve bytes. The fixed sections have two copies each.
+
+| Section | Copy 0 | Copy 1 | Bytes per copy |
+| --- | ---: | ---: | ---: |
+| `FAT_` directory | 0x0080 | 0x0680 | 0x600 |
+| Block links inside the directory | 0x0480 | 0x0A80 | 0x1E4 plus CRC32 |
+| `SYS_` profile | 0x8500 | 0xB838 | 0x3338 |
+| `HIST` A | 0xEB70 | 0xEF60 | 0x3F0 |
+| `HIST` B | 0xF350 | 0xF4E8 | 0x198 |
+| `RPG_` story | 0xF680 | 0xFB2C | 0x4AC |
+
+The profile and story start with the tag and end with the CRC32 over the preceding
+bytes. Each history has an eight-byte trailer with the payload CRC32 followed by
+the tag. `Save_WriteDirectory` increments the generation and uses its low bit to
+select the directory copy. The directory selects each of the four other copies
+independently. `Save_Load` at 0x0202d818 checks both directories. If both are
+valid, it tries copy 1 first only when its generation is exactly one greater
+than that of copy 0. This test does not wrap at 15. A bad profile can trigger
+a retry with the other valid directory.
+
+## Directory and files
+
+| Offset | Contents |
+| ---: | --- |
+| 0x000 | `FAT_` |
+| 0x004 | Last block (bits 0-9), last slot (10-19), generation (20-23), copy selectors for profile, histories A and B and story (24-27), profile present (28) |
+| 0x008 | 241 four-byte `SaveEntry` records |
+| 0x3CC | CRC32 over [0, 0x3CC) |
+| 0x400 | One 16-bit link per block, followed by two more bytes included in the checksum |
+| 0x5E4 | CRC32 over [0x400, 0x5E4) |
+
+A free entry reads as 0xFFFFFFFF. The other entries have the following fields.
+
+| Bits | Meaning |
+| --- | --- |
+| 0-5 | File kind |
+| 6 | Checksum width, 1 for CRC32 and 0 for CRC16 |
+| 7-14 | File id |
+| 15-23 | First block |
+| 24-31 | Number of payload bytes in the last payload block |
+
+Both directories refer to the same 241 blocks of 128 bytes at 0x0C80-0x84FF.
+Block `i` starts at `0xC80 + i * 0x80`. A link with bit 15 clear gives the
+next block. 0xFFFF means free. A final link of 0xFFFE leaves the checksum at
+the end of the last payload block. A link of `0x8000 + i` puts the checksum
+at the end of a separate block `i`. `Save_ReadEntryData` checks only the payload
+bytes. The reflected CRC32 uses polynomial 0xEDB88320, an initial value of all
+ones and a final complement. The CRC16 call passes 0x01020304 to `GetCRC16`.
+
+Kinds 0, 1 and 2 hold decks, [limit lists](cards.md#forbidden-and-limited-lists)
+and downloads. Kinds 1, 3, 4 and 5 also have ordered lists of directory indices.
+`Save_RepairDirectory` (0x0202d4d4) removes invalid entries, unreferenced links
+and duplicate or missing indices. It recovers orphaned records of kind 3 and
+discards orphans of kinds 1, 4 and 5. The meaning of kinds 3-5 is still open.
+
+## Profile
+
+The in-memory `SYS_` copy starts at 0x0212406c. See
+[`SaveProfile`](../../include/save.h) for the known fields.
+
+| Offset | Use |
+| ---: | --- |
+| 0x00EC, 0x01C8 | Two `NamedDeck` records selected by mode |
+| 0x0906, 0x116F | [Collection counts and per-card flags](cards.md#collection-and-text-lookups) |
+| 0x23F4 | Bit 0 selects a saved limit list |
+| 0x2438 | Language in bits 8-10 and Japanese furigana in bit 14 |
+| 0x29B4, 0x29CC | Two 20-entry histories, each followed by a word of base-three results |
+| 0x2AC2 | Ten-entry history |
+| 0x2ACC | 665 three-byte `EventStamp` values |
+| 0x3299, 0x329A | Limit list index and tag |
+| 0x3334 | CRC32 |
+
+`SaveEvent_GetDay` and `SaveEvent_GetOrder` read a stamp as a 14-bit day number
+from 2000 and a 10-bit order in bits 14-23. `Save_InitProfile` sets the order
+to 0x3FF for unused entries. These short histories are separate from the two
+`HIST` sections on the cartridge.
+
+## Packed decks
+
+`Save_PackDeck` (0x0202e66c) sorts the main, extra and side cards together by
+property index. The first word contains a type bit, a flag bit, a seven-bit
+marker, a seven-bit count, the first 14-bit index and two special bits, in
+that order from the low bit. Twenty bytes of name follow.
+
+Each subsequent index is a delta. Bytes 250-255 add 250, 500, 750, 1000, 1250
+or 1500 and continue the delta. A byte below 250 adds its value and finishes it.
+For example, `FA 03` advances by 253. A trailing bitmap marks side cards, low
+bit first, with trailing zero bytes omitted. The writer rounds lengths 125-127
+up to 128. `Save_UnpackDeck` (0x0202e968) puts non-side Fusion and Synchro
+cards in the extra deck.
+
+The original writes a zero-based marker but subtracts one from a nonzero marker
+when reading it. It also reads the first index when packing an empty deck. Both
+behaviors are preserved in the reconstruction.
+
+## Downloads
+
+`Save_WriteDownload` (0x020307a8) searches up to 190 slots by code (payload
++0x33) or by a 12-byte identity when the code is zero. Each 0x154-byte record
+stores an id at +0, an eight-byte expiry at +4, the 0x140-byte payload at +0xC
+and a tag at +0x14C. Modes 0 and 1 add 86,400 seconds to the current RTC time.
+Mode 2 leaves the expiry unchanged and mode 3 sets it to the last second of
+2099. Bit 31 of the word at payload +0x34 hides a record from normal listings.

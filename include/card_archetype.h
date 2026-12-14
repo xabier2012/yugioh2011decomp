@@ -3,10 +3,9 @@
 
 #include "types.h"
 
-// The archetypes of Card_IsInArchetype. Each name comes from the cards of its list, read with the
-// English card names. The numbers without a name have lists of cids that have no card in this
-// game, or lists that we could not tell apart (90, 91 and 109 all hold the three Meklord Emperors
-// next to cids without a card).
+// Indices into sArchetypeChecks. The unnamed groups lack records or have the same cards
+// in this game. Groups 90, 91 and 109 all include the three Meklord Emperors. Meklord
+// Fortress refers specifically to group 109 in CARD_Link.bin.
 enum {
     ARCHETYPE_TOON = 0,
     ARCHETYPE_ARCHFIEND = 1,
@@ -49,6 +48,7 @@ enum {
     ARCHETYPE_BROKEN_BAMBOO_SWORD = 38,
     ARCHETYPE_EVIL_HERO = 39,
     ARCHETYPE_ARCANA_FORCE = 41,
+    ARCHETYPE_EXTRA_DECK_KIND3 = 42,
     ARCHETYPE_SKYBLASTER = 43,
     ARCHETYPE_FORBIDDEN_ONE = 44,
     ARCHETYPE_RAINBOW_DRAGON = 45,
@@ -111,6 +111,7 @@ enum {
     ARCHETYPE_RESONATOR = 106,
     ARCHETYPE_MASKED_HERO = 107,
     ARCHETYPE_VISION_HERO = 108,
+    ARCHETYPE_MEKLORD_EMPEROR = 109,
     ARCHETYPE_COUNT = 0x70
 };
 
@@ -159,7 +160,7 @@ BOOL Archetype_IsAllureQueen(s32 cid);
 BOOL Archetype_IsGadget(s32 cid);
 BOOL Archetype_IsSixSamurai(s32 cid);
 BOOL Archetype_IsSixSamuraiMonster(s32 cid);
-BOOL func_02023a50(s32 cid);
+BOOL Card_CanReplaceDestructionWithSixSamurai(s32 cid);
 BOOL Archetype_IsCrystalBeast(s32 cid);
 BOOL Archetype_IsVolcanic(s32 cid);
 BOOL Archetype_IsBlazeAccelerator(s32 cid);
@@ -171,7 +172,7 @@ BOOL Archetype_IsBrokenBambooSword(s32 cid);
 BOOL Archetype_IsEvilHero(s32 cid);
 BOOL func_02023af0(s32 cid);
 BOOL Archetype_IsArcanaForce(s32 cid);
-BOOL func_02023b10(s32 cid);
+BOOL Archetype_IsExtraDeckKind3(s32 cid);
 BOOL Archetype_IsSkyblaster(s32 cid);
 BOOL Archetype_IsForbiddenOne(s32 cid);
 BOOL Archetype_IsRainbowDragon(s32 cid);
@@ -242,7 +243,7 @@ BOOL Archetype_IsSymphonicWarrior(s32 cid);
 BOOL Archetype_IsResonator(s32 cid);
 BOOL Archetype_IsMaskedHero(s32 cid);
 BOOL Archetype_IsVisionHero(s32 cid);
-BOOL func_02024078(s32 cid);
+BOOL Archetype_IsMeklordEmperor(s32 cid);
 BOOL func_02024088(s32 cid);
 BOOL func_02024098(s32 cid);
 BOOL Card_IsInArchetype(s32 cid, s32 archetype);

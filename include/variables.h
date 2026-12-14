@@ -9,6 +9,15 @@
 #include "deck.h"
 #include "types.h"
 
+typedef struct {
+    /* 0x00 */ u8 unk_00[0x30];
+    /* 0x30 */ s32 region; // chooses the console language mapping and card back
+    /* 0x34 */ u8 unk_34[4];
+    /* 0x38 */ u32 unk_38;
+} UnkStruct_020b7c8c;
+
+extern UnkStruct_020b7c8c data_020b7c8c;
+
 // One global struct. dsd gave many of its fields a `data_` symbol of their own, because the
 // code reaches them through literal pool constants that point inside it (docs/dsd_fixes.md,
 // fix 6): the fields used from C are folded back; the others still have their symbol, so a

@@ -17,4 +17,23 @@ s32 OS_SPrintf(char *dest, const char *format, ...);
 // Data cache: writes back the lines that cover `size` bytes from `addr` (ARM code).
 void DC_StoreRange(const void *addr, u32 size);
 
+// Timer 0 extended by the overflow counter.
+u64 OS_GetTick(void);
+
+// The first byte is the owner's language. The two strings have room for a terminator.
+typedef struct {
+    /* 0x00 */ u8 language;
+    /* 0x01 */ u8 favoriteColor;
+    /* 0x02 */ u8 birthdayMonth;
+    /* 0x03 */ u8 birthdayDay;
+    /* 0x04 */ u16 nickname[11];
+    /* 0x1A */ u16 nicknameLength;
+    /* 0x1C */ u16 comment[27];
+    /* 0x52 */ u16 commentLength;
+} OSOwnerInfo; // size 0x54
+
+void OS_GetOwnerInfo(OSOwnerInfo *info);
+u32 OS_GetConsoleType(void);
+void OS_Terminate(void);
+
 #endif // TWL_OS_H

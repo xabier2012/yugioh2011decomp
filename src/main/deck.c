@@ -1,32 +1,25 @@
-// Decks: loading a .ydc file, checking card limits, and the per-slot deck and name tables
+// Decks: loading a .ydc file, checking owned copies, and the per-slot deck and name tables
 // (fields of gDuelSetup, include/variables.h).
 #pragma thumb on
 
+#include "card.h"
 #include "functions.h"
 #include "mi.h"
+#include "save.h"
+#include "save_lists.h"
 #include "string.h"
 #include "variables.h"
 
-typedef struct {
-    /* 0x00 */ u8 unk_00;
-    /* 0x01 */ char name[0x15];
-    /* 0x16 */ u16 unk_16;
-    /* 0x18 */ u8 unk_18;
-    /* 0x1C */ Deck deck;
-} NamedDeck; // size 0xDC
-
-// Part of a larger struct (0x0212406c + 0x2400; docs/arm9_main.md, "Game code").
+// Profile settings accessed through a literal at +0x2400.
 typedef struct {
     /* 0x00 */ u8 unk_00[0x38];
     /* 0x38 */ u32 unk_38_0 : 8;
     /* 0x38 */ u32 language : 3; // the game language: picks the letter of '#' in file names
-} UnkStruct_0212646c;
+} DeckProfileOptions;
 
-extern UnkStruct_0212646c data_0212646c;
+#define PROFILE_OPTIONS ((DeckProfileOptions *)(gSaveProfile + 0x2400))
 
 const char *func_02019ad0(s32 id);
-s32 func_0202af48(s32 card);
-void func_0202f6a4(void);
 
 BOOL Deck_Load(Deck *deck, const char *path) {
     u32 i = 0;
@@ -51,7 +44,7 @@ BOOL Deck_Load(Deck *deck, const char *path) {
     return TRUE;
 }
 
-// Clears every card beyond the limit that func_0202af48 returns for it (the main deck shares
+// Clears every card beyond the limit that Card_GetOwnedCount returns for it (the main deck shares
 // the count with the side deck). Returns the percentage of cards kept, at least 1 if any is.
 s32 Deck_ApplyLimits(Deck *deck) {
     u32 i, j;
@@ -67,7 +60,7 @@ s32 Deck_ApplyLimits(Deck *deck) {
 
         card = deck->main[i];
         if (card != 0) {
-            limit = func_0202af48(card);
+            limit = Card_GetOwnedCount(card);
             n = 1;
             if (limit < 1) {
                 deck->main[i] = 0;
@@ -100,7 +93,7 @@ s32 Deck_ApplyLimits(Deck *deck) {
 
         card = deck->side[i];
         if (card != 0) {
-            limit = func_0202af48(card);
+            limit = Card_GetOwnedCount(card);
             n = 1;
             if (limit < 1) {
                 deck->side[i] = 0;
@@ -124,7 +117,7 @@ s32 Deck_ApplyLimits(Deck *deck) {
 
         card = deck->extra[i];
         if (card != 0) {
-            limit = func_0202af48(card);
+            limit = Card_GetOwnedCount(card);
             n = 1;
             if (limit < 1) {
                 deck->extra[i] = 0;
@@ -195,5 +188,5 @@ void DuelSetup_SetName(s32 slot, s32 id) {
         gDuelSetup.names[slot][0x37] = '.';
         gDuelSetup.names[slot][0x38] = '\0';
     }
-    gDuelSetup.nameLanguages[slot] = data_0212646c.language;
+    gDuelSetup.nameLanguages[slot] = PROFILE_OPTIONS->language;
 }

@@ -190,14 +190,14 @@ from:0x0214db4c kind:arm_call to:0x020894ac module:main
 from:0x0214db94 kind:arm_call_thumb to:0x02015984 module:main
 from:0x0214dba4 kind:arm_call to:0x020894ac module:main
 from:0x0214dbb0 kind:load to:0x0212606c module:main
-from:0x0214dc04 kind:arm_call to:0x02141708 module:overlays(1,11)
-from:0x0214dc6c kind:load to:0x0214c22c module:overlays(0,1,11)
+from:0x0214dc04 kind:arm_call to:0x02141708 module:overlay(1)
+from:0x0214dc6c kind:load to:0x0214c22c module:overlay(1)
 from:0x0214dc70 kind:load to:0x02150320 module:overlay(23)
 from:0x0214dca8 kind:arm_call to:0x0214dd14 module:overlay(23)
 from:0x0214dcd0 kind:arm_call to:0x0214dd14 module:overlay(23)
 from:0x0214dce8 kind:arm_call to:0x02142038 module:overlay(1)
 from:0x0214dd04 kind:arm_call to:0x0214dd14 module:overlay(23)
-from:0x0214dd10 kind:load to:0x0214c22c module:overlays(0,1,11)
+from:0x0214dd10 kind:load to:0x0214c22c module:overlay(1)
 from:0x0214dd6c kind:arm_call_thumb to:0x0201d0cc module:main
 from:0x0214ddb4 kind:arm_call to:0x020403a4 module:main
 from:0x0214dde8 kind:arm_call_thumb to:0x0201d1b4 module:main
@@ -323,7 +323,7 @@ from:0x0214eb58 kind:arm_call to:0x0214ffe8 module:overlay(23)
 from:0x0214eb68 kind:arm_call_thumb to:0x0200ff44 module:main
 from:0x0214eb90 kind:arm_call to:0x0215003c module:overlay(23)
 from:0x0214eba4 kind:arm_call to:0x0214ef58 module:overlay(23)
-from:0x0214ebb4 kind:load to:0x0214c22c module:overlays(0,1,11)
+from:0x0214ebb4 kind:load to:0x0214c22c module:overlay(1)
 from:0x0214ebb8 kind:load to:0x020b7c8c module:main
 from:0x0214ebc0 kind:load to:0x020b878c module:main
 from:0x0214ebc8 kind:load to:0x020b8f36 module:main
@@ -460,7 +460,7 @@ from:0x0214fe38 kind:arm_call_thumb to:0x020034e0 module:main
 from:0x0214fe48 kind:arm_call_thumb to:0x02007418 module:main
 from:0x0214fe70 kind:arm_call_thumb to:0x02006e44 module:main
 from:0x0214fe7c kind:load to:0x020b2534 module:main
-from:0x0214fef0 kind:load to:0x0214c22c module:overlays(0,1,11)
+from:0x0214fef0 kind:load to:0x0214c22c module:overlay(1)
 from:0x0214ff04 kind:arm_call_thumb to:0x02084514 module:main
 from:0x0214ff4c kind:arm_call_thumb to:0x020843d0 module:main
 from:0x0214ff68 kind:arm_call to:0x021502ac module:overlay(23)

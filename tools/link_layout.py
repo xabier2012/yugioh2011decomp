@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Prepare the CodeWarrior layout for the regular link, a mod or a shift test.
+
+Run by tools/configure.py through Ninja. The original dsd LCF and configuration
+are inputs only. All variant paths are relative to the generated configuration.
+"""
+
+import argparse
+import os
+import re
+from pathlib import Path
+
+
+def replace_once(text: str, marker: str, replacement: str) -> str:
+    if text.count(marker) != 1:
+        raise ValueError(f"Expected one {marker!r} in the dsd layout")
+    return text.replace(marker, replacement)
+
+
+def link_layout(script: str, shift: bool) -> str:
+    # mwldarm evaluates ADDR(SPACE) as zero before allocating the AFTER region.
+    # Take the location counter in that region once all overlays have been laid out.
+    script = replace_once(script, "    __CODE_HI = ADDR(SPACE);\n", "")
+    body, end, trailing = script.rpartition("}")
+    if not end or trailing.strip() or "SPACE : ORIGIN = AFTER(" not in body:
+        raise ValueError("Missing final SPACE region in dsd layout")
+    script = body.rstrip() + """
+
+    .space : {
+        __CODE_HI = .;
+    } > SPACE
+}
+"""
+
+    if shift:
+        # Keep the probes at unit boundaries. Each increment preserves 32-byte alignment.
+        for marker, size in [
+            ("deck_list.o(.text)", 64),
+            ("card_lists.o(.rodata)", 32),
+            ("deck_list.o(.bss)", 32),
+            ("func_ov001_02141708.o(.text)", 64),
+        ]:
+            line = f"        {marker}\n"
+            script = replace_once(script, line, f"{line}        . = . + {size};\n")
+    return script
+
+
+def include_new_sections(script: str, objects: Path) -> str:
+    """Keep new globals in the same module as the compiled code that owns them."""
+    from elftools.elf.elffile import ELFFile
+
+    additions = {}
+    selectors = {line.strip() for line in script.splitlines()}
+    for line in objects.read_text(encoding="utf-8").splitlines():
+        path = Path(line.strip('"').replace("\\", "/"))
+        if "delinks" in path.parts:
+            continue
+        with path.open("rb") as stream:
+            for section in ELFFile(stream).iter_sections():
+                if section.name not in (".rodata", ".data", ".bss") or not section.data_size:
+                    continue
+                selector = f"{path.name}({section.name})"
+                if selector in selectors:
+                    continue
+                # The LCF is authoritative even when a module directory is renamed.
+                offset = script.index(f"        {path.name}(.text)\n")
+                module = re.findall(r"(\w+)_TEXT_START = \.;", script[:offset])[-1]
+                key = f"{module}_{section.name[1:].upper()}_END"
+                additions.setdefault(key, []).append(selector)
+    for key, entries in additions.items():
+        # Insert before the final alignment, preserving all original object order.
+        end = script.index(f"{key} = .;")
+        offset = script.rindex("        . = ALIGN(", 0, end)
+        script = script[:offset] + "".join(f"        {s}\n" for s in entries) + script[offset:]
+    return script
+
+
+def variant_config(source: Path, output: Path) -> None:
+    """Share the extraction and the checked-in module descriptions, isolate all outputs."""
+    def rebase(match: re.Match) -> str:
+        prefix, key, value = match.groups()
+        if key == "build_path":
+            value = "."
+        elif key == "delinks_path":
+            value = "delinks"
+        elif key == "object":
+            value = f"build/{Path(value).name}"
+        else:
+            value = Path(os.path.relpath(source.parent / value, output.parent)).as_posix()
+        return prefix + value
+
+    keys = "build_path|delinks_path|object|rom_config|delinks|symbols|relocations"
+    pattern = rf"^([ ]*({keys}): )(.+)$"
+    config = re.sub(pattern, rebase, source.read_text(encoding="utf-8"), flags=re.MULTILINE)
+    if "build_path: .\n" not in config or "object: build/arm9.bin\n" not in config:
+        raise ValueError("Unexpected dsd configuration layout")
+    output.write_text(config, encoding="utf-8", newline="\n")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("lcf", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--config", type=Path, help="generate an isolated variant from this config")
+    parser.add_argument("--shift", action="store_true")
+    parser.add_argument("--objects", type=Path, help="include new data sections in a mod link")
+    args = parser.parse_args()
+    script = link_layout(args.lcf.read_text(encoding="utf-8"), args.shift)
+    if args.objects:
+        script = include_new_sections(script, args.objects)
+    if args.config:
+        variant_config(args.config, args.output.with_name("config.yaml"))
+    args.output.write_text(script, encoding="utf-8", newline="\n")
+
+
+if __name__ == "__main__":
+    main()

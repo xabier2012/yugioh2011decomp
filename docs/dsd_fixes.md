@@ -292,12 +292,76 @@ symbols and offsets of the compiled object. `gSaveDirectoryGeneration` at
 at 0x02122944, so inferring the size from the next symbol incorrectly counts
 two alignment bytes as part of the variable.
 
+### 9. References exposed by the shift test
+
+The BYYP relocation audit added 24,645 entries, changed 783 and removed 19.
+The per-module files in `config/eur/arm9/` contain the exact sites. To verify
+the corrections, run `ninja sha1 check dis report` and then
+[`ninja shift`](shift.md). A matching link alone cannot distinguish owners
+that originally shared an address.
+
+**Arena boundary (verified).** Case 0 of 0x02051e50 returns the literal at
+0x02051ed8. Its value, 0x0239a120, is the maximum of the overlay ends
+(base + code + BSS). Use `kind:link_time_const(__CODE_HI)`. The dsd 0.12.1
+LCF defines that name using `ADDR(SPACE)` before section placement. With this
+linker the map and the literal both read zero. `tools/link_layout.py` instead
+defines the symbol at the location counter of an empty final section in the
+existing `SPACE` region. The shifted map and literal agree with the maximum
+computed independently from the packaged overlay table.
+
+**Duel code and tables (verified addresses, partial function boundaries).**
+The gaps between functions in overlays 3 and 5 include live Thumb code.
+For example, the word at 0x0224a114 disassembles as `movs r0, #2` and
+`bx lr`. Tables repeatedly store 0x0224a115. Look for word-aligned Thumb
+entry points with bit 0 set in the two read-only ranges and in literal
+pools reached by Thumb PC-relative loads. Use the actual target symbol,
+preserving bit 0. For cross-module calls, decode both halfwords of BL or
+BLX and check the destination against the other module's instruction mode.
+Overlay 5 also loads the BSS of overlay 3, including 0x0229ac94. Calls
+between these overlays previously included 91 entries marked `module:none`.
+
+The new entries in overlay 3 include 15,914 loads and 1,170 calls. Overlay 5
+gained 4,775 loads and 2,725 calls. Most new Thumb symbols use dsd's
+`size=0x0,unknown` convention until their ends are known. This changes
+objdiff's inferred totals. At 0x0233bf90 and 0x023832b4 the full functions
+include their trailing ARM pointer literals. Marking those boundaries and
+the Thumb starts at 0x0233bb24, 0x02343690, 0x023580f8, 0x0235f430 and
+0x023609cc preserved the BLX encodings and eliminated a 12-byte linker
+veneer at the end of overlay 5.
+
+**Overlapping overlays (inferred from callers, startup tested).** The
+transition routine at 0x02016cf4 stores two IDs and a callback. Check the
+IDs loaded into r0 and r1 alongside the pointer in r2, or the three-word
+records at 0x021506ac in overlay 43. For example, the new-game path in
+overlay 2 passes 28 and 31 with 0x0217d094. The callback belongs to overlay
+31. The indirect branch through the pool at 0x0216d988 in that overlay
+targets 0x02151434 in overlay 28. Other calls to the same entry agree.
+The globals at 0x0214c22c, 0x0214c29c and 0x0214c2c8 belong to overlay 1,
+as shown by its clearing functions and static initializer. The first
+two have matching C callers in that module. For the SDK calls to 0x022d5b88,
+the string argument, default value and adjacent calls into overlay 41
+identify its string lookup routine. The function at that address in
+overlay 5 takes different arguments. The remaining 37 multi-owner
+references list overlays 47 and 49.
+
+**Numeric data mistaken for pointers.** Drop the five relocations at
+0x0209e408–0x0209e418 and the six at 0x020a06b8–0x020a06cc. The surrounding
+pairs of signed halfwords form continuous trigonometric tables. At
+0x020a3a10 the same field of successive 0x24-byte records holds values
+such as 0x00800000, 0x01200000 and 0x02200000. At 0x0206a1a4 the caller
+subtracts a hash constant. At 0x027e0068 the two consecutive halfwords
+0x01ee and 0x0220 lie between 0x01c1 and 0x0256. In overlay 3, 0x0226c410
+and 0x0226c620 are byte sequences, 0x0226edac is a packed record and
+0x02273124 and 0x022736dc are flags next to handler pointers.
+
 ## Build settings that differ from zeldaret/ph
 
 - **`mwldarm -nodead`** instead of `-dead`. With dead-stripping, the linker dropped code that
   nothing references (all of overlay 16's code; parts of overlays 17, 29, 35, 47 and 49, ARM9
   main and ITCM), and the SHA-1 failed.
-- **Header checksums**: `dsd rom build` cannot compute the secure area CRC (0x06C) without the
-  ARM7 BIOS, which changes the header CRC (0x15E) too. `tools/fix_header_crc.py` copies the
-  first from the base ROM and recomputes the second. If `arm7_bios.bin` is present at the
-  repository root, `configure.py` passes it to dsd as well; the result is the same.
+- **Header checksums**. For BYYP the [secure area](https://doc.kodewerx.org/documents/gbatek.html)
+  covers ROM offsets 0x4000–0x7fff. Only its first 0x800 bytes have extra encryption.
+  `tools/fix_header_crc.py` requires the same prefix, then XORs the original CRC
+  with the zero-seeded CRCs of the old and new tails. The unknown encrypted
+  prefix cancels. This accounts for changes to startup calls and the compressed
+  ARM9 size without a BIOS. The script then recomputes the header CRC at 0x15e.

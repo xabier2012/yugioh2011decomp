@@ -10,6 +10,8 @@ Ninja targets:
     (default)     objdiff.json, dsd checks and the SHA-1 comparison
     sha1          build the ROM and compare it with yugioh2011_<version>.sha1
     rom           build the ROM only
+    mod           link edited units and package a separate ROM in build/<version>/mod
+    shift         build and check a deliberately shifted ROM in build/<version>/shift
     arm9          link build/<version>/arm9.o only
     check         dsd check modules + dsd check symbols
     objdiff       objdiff.json for the objdiff GUI / CLI
@@ -201,10 +203,6 @@ class Project:
         return (self.build / "arm9.o").as_posix()
 
     @property
-    def rom_config(self) -> str:
-        return (self.build / "build" / "rom_config.yaml").as_posix()
-
-    @property
     def rom_raw(self) -> str:
         return (self.build / f"{GAME}_{self.version}_raw.nds").as_posix()
 
@@ -286,6 +284,8 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("delink", f"{DSD_CMD} {DSD_BASE_FLAGS} delink --config-path $config_path", description="DELINK")
     n.rule("disassemble", f"{DSD_CMD} {DSD_BASE_FLAGS} dis --config-path $config_path --asm-path $output_path --ual", description="DIS")
     n.rule("lcf", f"{DSD_CMD} {DSD_BASE_FLAGS} lcf --config-path $config_path", description="LCF")
+    n.rule("layout", "$python tools/link_layout.py $in $layout $options", description="LAYOUT $layout")
+    n.rule("check_shift", "$python tools/check_shift.py $version", description="CHECK shifted layout")
 
     mwcc = f'{WINE} {SJISWRAP_CMD} {native(CC)} {CC_FLAGS} {cc_includes} -d {define} $cc_flags -MD -c $in -o $basedir'.strip()
     if not IS_WINDOWS:
@@ -327,6 +327,55 @@ def write_downloads(n: ninja_syntax.Writer) -> None:
     n.newline()
 
 
+def write_link(n: ninja_syntax.Writer, project: Project, lcf: str, objects: str, variant: str = "") -> None:
+    directory = project.build / variant
+    layout = (directory / "link.lcf").as_posix()
+    config = project.arm9_config
+    outputs = [layout]
+    dependencies = ["tools/link_layout.py", project.arm9_config]
+    options = ""
+    if variant:
+        config = (directory / "config.yaml").as_posix()
+        outputs.append(config)
+        options = f"--config {project.arm9_config}"
+        if variant == "shift":
+            options += " --shift"
+        elif variant == "mod":
+            options += f" --objects {objects}"
+            dependencies.extend([objects, *project.objects_to_link()])
+
+    n.build(outputs, "layout", lcf, implicit=dependencies,
+            variables={"layout": layout, "options": options})
+    elf = (directory / "arm9.o").as_posix()
+    # mwldarm needs the output directory to exist. Track its side outputs so
+    # Ninja creates the directory and relinks if any module goes missing.
+    module_names = ["arm9", "itcm", "dtcm"] + [
+        f"arm9_{Path(path).parent.name}" for path in project.delinks_files if "/overlays/" in path
+    ]
+    modules = [(directory / "build" / f"{name}.bin").as_posix() for name in module_names]
+    n.build(elf, "mwld", project.objects_to_link() + [layout, objects],
+            implicit=[LD.as_posix(), LICENSE.as_posix()],
+            implicit_outputs=modules,
+            variables={"extra_ld_flags": ARM9_LD_FLAGS, "lcf_file": layout, "objects_file": objects})
+
+    rom_config = (directory / "build" / "rom_config.yaml").as_posix()
+    raw = (directory / Path(project.rom_raw).name).as_posix()
+    rom = (directory / Path(project.rom).name).as_posix()
+    metadata = [(directory / "build" / f"{name}.yaml").as_posix()
+                for name in ("arm9", "itcm", "dtcm", "arm9_overlays")]
+    n.build(rom_config, "rom_config", elf, implicit=[DSD, config], implicit_outputs=metadata,
+            variables={"config_path": config})
+    n.build(raw, "rom_build", rom_config, implicit=[DSD])
+    n.build(rom, "header_crc", raw, implicit=[project.baserom.as_posix(), "tools/fix_header_crc.py"],
+            variables={"baserom": project.baserom.as_posix()})
+    if variant == "shift":
+        n.build("shift", "check_shift", [rom, "sha1"], implicit=["tools/check_shift.py"],
+                variables={"version": project.version})
+    else:
+        n.build(variant or "rom", "phony", rom)
+    n.newline()
+
+
 def write_builds(n: ninja_syntax.Writer, project: Project) -> None:
     tools_implicit = [CC.as_posix(), SJISWRAP, LICENSE.as_posix()]
 
@@ -336,14 +385,14 @@ def write_builds(n: ninja_syntax.Writer, project: Project) -> None:
         n.newline()
 
     delink_outputs = project.delink_outputs()
-    n.build(delink_outputs, "delink", project.dsd_configs() + [project.extract_config], implicit=[DSD],
+    n.build(delink_outputs, "delink", project.dsd_configs() + [project.extract_config, project.arm9_config], implicit=[DSD],
             variables={"config_path": project.arm9_config})
     n.build("delink", "phony", delink_outputs)
     n.newline()
 
     lcf = Path(project.delinks_json["arm9_lcf_file"]).as_posix()
     objects_txt = Path(project.delinks_json["arm9_objects_file"]).as_posix()
-    n.build([lcf, objects_txt], "lcf", project.delinks_files + [project.extract_config], implicit=[DSD],
+    n.build([lcf, objects_txt], "lcf", project.delinks_files + [project.extract_config, project.arm9_config], implicit=[DSD],
             variables={"config_path": project.arm9_config})
     n.newline()
 
@@ -356,17 +405,9 @@ def write_builds(n: ninja_syntax.Writer, project: Project) -> None:
                 variables={"cc_flags": lang, "basedir": native(obj.parent), "basefile": obj.with_suffix("").as_posix()})
     n.newline()
 
-    n.build(project.arm9_o, "mwld", project.objects_to_link() + [lcf, objects_txt],
-            implicit=[LD.as_posix(), LICENSE.as_posix()],
-            variables={"extra_ld_flags": ARM9_LD_FLAGS, "lcf_file": lcf, "objects_file": objects_txt})
+    for variant in ("", "mod", "shift"):
+        write_link(n, project, lcf, objects_txt, variant)
     n.build("arm9", "phony", project.arm9_o)
-    n.newline()
-
-    n.build(project.rom_config, "rom_config", project.arm9_o, implicit=[DSD], variables={"config_path": project.arm9_config})
-    n.build(project.rom_raw, "rom_build", project.rom_config, implicit=[DSD])
-    n.build(project.rom, "header_crc", project.rom_raw, implicit=[project.baserom.as_posix(), "tools/fix_header_crc.py"],
-            variables={"baserom": project.baserom.as_posix()})
-    n.build("rom", "phony", project.rom)
     n.build("sha1", "sha1", project.rom, implicit=[project.sha1_file], variables={"sha1_file": project.sha1_file})
     n.newline()
 

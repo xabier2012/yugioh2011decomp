@@ -58,12 +58,14 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 4. Decompile the game overlays, among them the duel logic (overlays 3 and 5 so far).
 5. Name and document as we go; every claim in `docs/` cites how it was checked.
 
-## Phase 4 — Shiftable build
+## Phase 4 — Shiftable build (in progress)
 
-1. Shift test: insert padding into a C unit, rebuild and boot the ROM; whatever breaks is a
-   missing or wrong relocation, or a hard-coded address (also in delinked data such as pointer
-   tables). First in main, then in the overlays.
-2. Fix those until code and data can grow anywhere in main and in every overlay.
+1. Done for main and overlay 1. [The shift test](shift.md) grows four sections, checks
+   the linked references and packages a ROM. A separate mod link accepts new data sections
+   in compiled units. Both paths reached the country selector in melonDS.
+2. Exercise more transitions, especially duels, and test independent growth inside the
+   other overlays. Resolve the shared addresses of overlays 47 and 49 before moving their
+   entry points independently.
 
 ## Phase 5 — Editable data
 

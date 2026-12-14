@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Fill the two ROM header checksums that `dsd rom build` cannot compute without a BIOS.
 
-* 0x06C Secure area CRC16: it is computed over the *encrypted* secure area, which needs the
-  ARM7 BIOS key. The secure area bytes are identical to the base ROM, so its CRC is copied
-  from there. (With `--arm7-bios`, dsd writes the same value itself.)
+* 0x06C Secure area CRC16: keep the encrypted prefix and account for changes to the
+  unencrypted tail, including the ARM9 module parameters and relocated calls.
 * 0x15E Header CRC16: CRC16 of header bytes 0x000-0x15D, recomputed after the copy.
 
 Usage:
@@ -16,8 +15,11 @@ import struct
 import sys
 from pathlib import Path
 
+ARM9_OFFSET = 0x020
 SECURE_AREA_CRC = 0x06C
 HEADER_CRC = 0x15E
+ENCRYPTED_SIZE = 0x800
+SECURE_SIZE = 0x4000
 
 
 def crc16(data: bytes, crc: int = 0xFFFF) -> int:
@@ -29,6 +31,20 @@ def crc16(data: bytes, crc: int = 0xFFFF) -> int:
     return crc
 
 
+def secure_crc(base: bytes, rom: bytes) -> int:
+    """Apply the CRC difference without needing the BIOS key for the unchanged prefix."""
+    start = struct.unpack_from("<I", base, ARM9_OFFSET)[0]
+    if start != 0x4000 or struct.unpack_from("<I", rom, ARM9_OFFSET)[0] != start:
+        raise ValueError("Expected the BYYP ARM9 at ROM offset 0x4000")
+    tail = start + ENCRYPTED_SIZE
+    end = start + SECURE_SIZE
+    if min(len(base), len(rom)) < end or base[start:tail] != rom[start:tail]:
+        raise ValueError("Missing secure area or changed encrypted ARM9 prefix")
+    original = struct.unpack_from("<H", base, SECURE_AREA_CRC)[0]
+    # CRC is linear with seed zero. The common prefix and initial seed cancel.
+    return original ^ crc16(base[tail:end], 0) ^ crc16(rom[tail:end], 0)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("rom", type=Path)
@@ -38,10 +54,10 @@ def main() -> int:
     output = args.output or args.rom
 
     with args.baserom.open("rb") as f:
-        base_header = f.read(0x200)
+        base = f.read(0x4000 + SECURE_SIZE)
     rom = bytearray(args.rom.read_bytes())
 
-    rom[SECURE_AREA_CRC : SECURE_AREA_CRC + 2] = base_header[SECURE_AREA_CRC : SECURE_AREA_CRC + 2]
+    struct.pack_into("<H", rom, SECURE_AREA_CRC, secure_crc(base, rom))
     struct.pack_into("<H", rom, HEADER_CRC, crc16(rom[:HEADER_CRC]))
     output.write_bytes(rom)
     return 0

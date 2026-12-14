@@ -199,7 +199,7 @@ from:0x021531d8 kind:load to:0x021551c0 module:overlay(20)
 from:0x02153258 kind:arm_call to:0x02153304 module:overlay(20)
 from:0x021532e0 kind:arm_call to:0x02153574 module:overlay(20)
 from:0x021532f0 kind:arm_call to:0x02153768 module:overlay(20)
-from:0x021532fc kind:load to:0x0214c22c module:overlays(0,1,11)
+from:0x021532fc kind:load to:0x0214c22c module:overlay(1)
 from:0x02153300 kind:load to:0x020b878c module:main
 from:0x02153334 kind:arm_call to:0x02034b80 module:main
 from:0x02153348 kind:arm_call to:0x021540b0 module:overlay(20)
@@ -210,9 +210,9 @@ from:0x021533cc kind:arm_call_thumb to:0x0202f6ec module:main
 from:0x021533dc kind:arm_call_thumb to:0x0202f6ec module:main
 from:0x021533ec kind:arm_call to:0x0215445c module:overlay(20)
 from:0x021533f4 kind:arm_call_thumb to:0x02007418 module:main
-from:0x02153418 kind:arm_call to:0x02141708 module:overlays(1,11)
+from:0x02153418 kind:arm_call to:0x02141708 module:overlay(1)
 from:0x02153484 kind:load to:0x021544dc module:overlay(20)
-from:0x02153488 kind:load to:0x0214c22c module:overlays(0,1,11)
+from:0x02153488 kind:load to:0x0214c22c module:overlay(1)
 from:0x021534ac kind:arm_call to:0x02152afc module:overlay(20)
 from:0x021534b8 kind:arm_call to:0x02152b14 module:overlay(20)
 from:0x021534c0 kind:arm_call to:0x021528a0 module:overlay(20)
@@ -227,10 +227,10 @@ from:0x02153550 kind:arm_call to:0x02152afc module:overlay(20)
 from:0x0215355c kind:arm_call to:0x02152b14 module:overlay(20)
 from:0x02153564 kind:arm_call to:0x021528a0 module:overlay(20)
 from:0x0215356c kind:load to:0x02155200 module:overlay(20)
-from:0x02153570 kind:load to:0x0214c22c module:overlays(0,1,11)
+from:0x02153570 kind:load to:0x0214c22c module:overlay(1)
 from:0x02153584 kind:arm_call to:0x02141730 module:overlay(1)
 from:0x021535ec kind:arm_call to:0x02153304 module:overlay(20)
-from:0x0215364c kind:load to:0x0214c22c module:overlays(0,1,11)
+from:0x0215364c kind:load to:0x0214c22c module:overlay(1)
 from:0x02153670 kind:arm_call_thumb to:0x02015b80 module:main
 from:0x02153674 kind:arm_call_thumb to:0x02015bd4 module:main
 from:0x021536a8 kind:arm_call to:0x02153718 module:overlay(20)

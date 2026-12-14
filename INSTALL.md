@@ -46,10 +46,13 @@ ninja                           # downloads missing tools, then objdiff.json, ds
 Useful targets: `ninja sha1` (ROM and SHA-1 only), `ninja check`, `ninja report`
 (`build/eur/report.json`), `ninja dis` (disassembly in `build/eur/asm/`).
 
-The output ROM is `build/eur/yugioh2011_eur.nds`; success prints `SHA1 OK`.
+The output ROM is `build/eur/yugioh2011_eur.nds`. Success prints `SHA1 OK`.
+Use `ninja mod` for intentional edits and `ninja shift` for the
+[relocation test](docs/shift.md) on the matching sources.
 
 Optional: put your ARM7 BIOS at `arm7_bios.bin` (git-ignored) and dsd will compute the secure
-area CRC itself. It is not needed: `tools/fix_header_crc.py` takes that value from the base ROM.
+area CRC itself. With the original encrypted prefix unchanged, `tools/fix_header_crc.py`
+can update the checksum from the base ROM and the changed bytes without a BIOS.
 
 ## 5. Optional tools for reverse engineering
 

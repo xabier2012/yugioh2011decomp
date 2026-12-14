@@ -21,12 +21,14 @@
 | Metric | Now |
 | --- | --- |
 | **Rebuilt ROM** | `ninja sha1` passes. The linker uses objects from the original ROM for unfinished units. |
-| **Matching C functions** | 660 of 16,867 functions cover 56,486 of 3,752,312 code bytes (1.51 %) |
-| **Linked from C** | 632 functions in 24 complete units cover 48,288 code bytes (1.29 %) |
+| **Matching C functions** | 660 of 21,855 functions cover 56,486 of 4,516,578 code bytes (1.25 %) |
+| **Linked from C** | 632 functions in 24 complete units cover 48,288 code bytes (1.07 %) |
+| **Shift test** | Main and overlay 1 grow together. The test reaches country selection in melonDS. |
 
 The match count includes individual functions in partially reconstructed files. The linker
 switches to the compiled object once the whole unit matches. The totals include libraries
-that this project identifies and leaves as delinked objects.
+that this project identifies and leaves as delinked objects. The totals are estimates. In
+particular, objdiff infers sizes for newly identified Thumb entry points in overlays 3 and 5.
 
 The [ARM9 code map](docs/arm9_main.md) covers cartridge and archive reads, decks, the
 script interpreter, [card data and archetypes](docs/formats/cards.md) and
@@ -40,6 +42,8 @@ as editable files that the build packs back into the ROM. The phases are in
 ```sh
 python tools/configure.py eur     # verifies orig/baserom_eur.nds, writes build.ninja
 ninja sha1                        # round-trip build, then compares the SHA-1 of the ROM
+ninja shift                       # test relocation on an unchanged checkout
+ninja mod                         # build local edits in build/eur/mod/
 ```
 
 You supply your own clean dump. This repository never ships ROMs, assets extracted from the
@@ -68,6 +72,7 @@ stays delinked.
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Layout, naming, code style, matching rules |
 | [docs/rom.md](docs/rom.md) | Facts about the target ROM: modules, overlays, file system |
 | [docs/toolchain.md](docs/toolchain.md) | Compilers, SDK versions, flags, tool versions |
+| [docs/shift.md](docs/shift.md) | Editing linked units, testing relocation and current limits |
 | [docs/arm9_main.md](docs/arm9_main.md) | What is where in ARM9 main: game code and libraries |
 | [docs/dsd_fixes.md](docs/dsd_fixes.md) | Manual corrections to the `dsd` analysis in `config/` |
 | [docs/formats/](docs/formats/) | Data file formats |

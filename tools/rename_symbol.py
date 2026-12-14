@@ -24,9 +24,13 @@ Text files: everything under `src/`, `include/`, `libs/` and `docs/`, plus the M
 the root. `--also PATH` adds a file or a directory (for example private notes kept outside the
 repository). Names are matched as whole identifiers.
 
-A line that records a `tools/dsd_fix.py` command in `docs/dsd_fixes.md` is never rewritten: it
-has to keep the names the symbols had when the command was run, which are the ones a fresh
-`dsd init` gives them.
+Two kinds of line are never rewritten, because the old name is there on purpose:
+
+  * a line that records a `tools/dsd_fix.py` command in `docs/dsd_fixes.md`: it has to keep the
+    names the symbols had when the command was run, which are the ones a fresh `dsd init` gives
+    them;
+  * a line of a Markdown file that shows a `tools/rename_symbol.py` command: an example such as
+    `rename_symbol.py func_02029e9c Card_GetCid` would otherwise end up renaming a name to itself.
 
 Renaming a function also renames the function-local statics that carry its name in their
 mangled symbol (`_ZZ13func_02018108iE4path` became `_ZZ20DeckList_GetFilePathiE4path`); the compiled
@@ -54,9 +58,15 @@ IDENT = r"[A-Za-z0-9_]"
 IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 # A name followed by a source extension is a file name, not a use of the symbol.
 NOT_A_FILE_NAME = r"(?!\.(?:c|cpp|h|hpp|inc|s)(?!" + IDENT + "))"
-# Recorded commands keep the names they were run with (see the docstring).
-FROZEN_FILE = "docs/dsd_fixes.md"
-FROZEN_LINE = "tools/dsd_fix.py"
+# Lines that keep an old name on purpose (see the docstring).
+RECORDED_FIXES = "docs/dsd_fixes.md"
+
+
+def is_frozen(path, line):
+    """Whether `line` of the text file `path` must be left as it is."""
+    if path.suffix == ".md" and "tools/rename_symbol.py" in line:
+        return True
+    return path == ROOT / RECORDED_FIXES and "tools/dsd_fix.py" in line
 
 
 def fail(message):
@@ -247,11 +257,11 @@ def main():
     # Text files.
     changed = []
     for path, text in contents.items():
-        if path == ROOT / FROZEN_FILE:
+        if path.suffix == ".md":
             lines = text.split("\n")
             count = 0
             for i, line in enumerate(lines):
-                if FROZEN_LINE not in line:
+                if not is_frozen(path, line):
                     lines[i], n = pattern.subn(substitute, line)
                     count += n
             new_text = "\n".join(lines)

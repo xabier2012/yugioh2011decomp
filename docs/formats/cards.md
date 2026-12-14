@@ -25,6 +25,39 @@ a third-party write-up and not yet checked; **open** = unknown.
 | `deck.pac`: `*.ydc` | 8-byte header, then three lists, each a `u16` count followed by that many `u16` cids | verified: the loader `Deck_Load` (`src/main/deck.c`) reads them from offset 8 and does not read the header. The three lists are main, extra and side in that order. The save decoder at 0x0202e968 sends marked side cards to +0x84 and other Fusion and Synchro Monsters to +0xA2 |
 | `bin.pac`: `pack_indx<lang>.bin`, `pack_name<lang>.bin`, `pack_desc<lang>.bin` | same index pattern as cards | community |
 
+## Edit card properties in CSV
+
+Start with the [extracted PAC members](pac.md#build-a-rom-from-the-extracted-members).
+Export once, then enable the CSV for the PAC build. The exporter refuses to
+overwrite an existing CSV.
+
+```sh
+python tools/card_prop.py export extract/eur_pac/Data_arc_pac/bin2/card_prop.bin extract/eur_pac/card_prop.csv
+python tools/configure.py eur --card-props extract/eur_pac/card_prop.csv
+ninja pac-sha1
+```
+
+Edit the UTF-8 CSV and run `ninja pac`. The output ROM is
+`build/eur/pac/yugioh2011_eur.nds`. Ninja generates
+`build/eur/pac/generated/card_prop.bin` and uses it for this member of
+`bin2.pac`. The extracted binary stays untouched. Run
+`python tools/configure.py eur` to return to the binary inputs.
+
+- Keep the header and all 4,305 rows. You may sort the rows. The writer
+  places each record by `internal_id`, checks its `cid` against
+  `card_intid.bin` and supplies the empty record 0.
+- Enter ATK and DEF as displayed values in steps of 10 from 0 to 5100,
+  or use `?`. The CSV keeps 46 unknown ATK and 35 unknown DEF values
+  separate from zero in the original table.
+- Type, attribute, icon and race use the enum suffixes in
+  [card.h](../../include/card.h), such as `TUNER_EFFECT` and `QUICK_PLAY`.
+  Numeric codes also work. Width checks cannot establish whether a
+  particular combination is supported by the game.
+- Leave `unk_04_0` and `unk_04_22` unchanged to preserve the unknown bits.
+
+**Verified on BYYP.** Exporting and rebuilding the complete table produced
+the original 34,448 bytes, and the repacked ROM passed SHA-1.
+
 ## `card_prop.bin` record
 
 Two little-endian `u32` words (`CardProp` and the enums in `include/card.h`). Verified: the
@@ -36,7 +69,7 @@ these bits, the values fit every record, and the dialog texts give each value it
 | 1 | 0–13 | cid |
 | 1 | 14–22 | ATK / 10; 0x1FF is "?" (`Card_GetAtk` returns 0 for it, `Card_GetShownAtk` 0xFFFF) |
 | 1 | 23–31 | DEF / 10, the same way |
-| 2 | 0 | 1 in every record; open |
+| 2 | 0 | 1 in every nonempty record, 0 in record 0. Meaning open |
 | 2 | 1–5 | type: 0 normal, 1 effect, 2 fusion, 3 fusion effect, 4 ritual, 5 ritual effect, 6 toon, 7 spirit, 8 union, 9 gemini, 10 token, 13 spell, 14 trap, 15 and 16 tuner, 17 synchro, 18 synchro effect, 19 synchro tuner, 20 dark tuner, 21 dark synchro (11 and 12 in no record) |
 | 2 | 6–9 | attribute: 1 LIGHT, 2 DARK, 3 WATER, 4 FIRE, 5 EARTH, 6 WIND, 7 DIVINE, 8 spell, 9 trap |
 | 2 | 10–13 | level |

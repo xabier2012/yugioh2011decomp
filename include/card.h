@@ -118,7 +118,7 @@ typedef struct {
     /* 0x0 */ u32 cid : 14;
     /* 0x0 */ u32 atk : 9; // / 10; CARD_STAT_UNKNOWN: "?"
     /* 0x0 */ u32 def : 9; // / 10; CARD_STAT_UNKNOWN: "?"
-    /* 0x4 */ u32 unk_04_0 : 1; // 1 in every record
+    /* 0x4 */ u32 unk_04_0 : 1; // 1 except in the empty record 0
     /* 0x4 */ u32 type : 5;      // CardType
     /* 0x4 */ u32 attribute : 4; // CardAttribute
     /* 0x4 */ u32 level : 4;

@@ -184,15 +184,23 @@ def safe_name(name: str) -> str:
     return "".join(f"%{ord(ch):02X}" if ch in '<>:"/\\|?*%' or ord(ch) < 0x20 else ch for ch in name)
 
 
-def pack_directory(template: Path, directory: Path, output: Path) -> None:
+def pack_directory(template: Path, directory: Path, output: Path, replacement: Path | None = None) -> None:
     """Use only the original names and ordering from the template."""
     if output.exists() and output.samefile(template):
         raise ValueError("choose a separate output archive")
     members = parse_pac(template.read_bytes())
-    paths = [(name, directory / safe_name(name)) for name, _ in members]
-    if output.exists() and any(output.samefile(path) for _, path in paths):
+    paths = {name: directory / safe_name(name) for name, _ in members}
+    if len(paths) != len(members):
+        raise ValueError("duplicate member name")
+    if output.exists() and any(output.samefile(path) for path in paths.values() if path.exists()):
         raise ValueError("output would overwrite an input member")
-    data = pack_pac([(name, path.read_bytes()) for name, path in paths])
+    if replacement is not None:
+        if replacement.name not in paths:
+            raise ValueError(f"{replacement.name} is absent from {template}")
+        if output.exists() and output.samefile(replacement):
+            raise ValueError("output would overwrite the replacement")
+        paths[replacement.name] = replacement
+    data = pack_pac([(name, path.read_bytes()) for name, path in paths.items()])
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(data)
 
@@ -224,6 +232,7 @@ def main() -> int:
     pack.add_argument("template", type=Path, help="original .pac for names and ordering")
     pack.add_argument("directory", type=Path)
     pack.add_argument("output", type=Path)
+    pack.add_argument("--replace", type=Path, help="use a generated file for the member of the same name")
     config = sub.add_parser("rom-config", help="prepare a dsd configuration for ninja pac")
     config.add_argument("source", type=Path)
     config.add_argument("files", type=Path)
@@ -234,7 +243,7 @@ def main() -> int:
         rom_config(args.source, args.files, args.output)
         return 0
     if args.cmd == "pack":
-        pack_directory(args.template, args.directory, args.output)
+        pack_directory(args.template, args.directory, args.output, args.replace)
         return 0
 
     rom = args.rom.read_bytes()

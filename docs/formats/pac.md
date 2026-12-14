@@ -45,6 +45,11 @@ archive and repackages the ROM. If a member is missing, restore the file
 from a separate extraction. The full unedited build passes the same BYYP
 SHA-1 check as the regular ROM.
 
+To supply a generated member from an editable table, see
+[card properties in CSV](cards.md#edit-card-properties-in-csv). For a single
+archive, `pack --replace path/to/card_prop.bin` substitutes that file for
+the member with the same name.
+
 ## Layout
 
 All integers are little-endian. The archive is made of 0x200-byte blocks.

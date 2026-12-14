@@ -61,6 +61,22 @@ def test_reject_oversized_index():
         pack_pac([(str(i).zfill(255), b"x") for i in range(64)])
 
 
+def test_generated_member_changes_only_the_matching_entry(tmp_path):
+    template = tmp_path / "source.pac"
+    template.write_bytes(pack_pac([("first", b"one"), ("second", b"two")]))
+    (tmp_path / "second").write_bytes(b"edited")
+    generated = tmp_path / "generated/first"
+    generated.parent.mkdir()
+    generated.write_bytes(b"built")
+    output = tmp_path / "new.pac"
+    pack_directory(template, tmp_path, output, generated)
+    assert parse_pac(output.read_bytes()) == [("first", b"built"), ("second", b"edited")]
+    with pytest.raises(ValueError, match="absent"):
+        pack_directory(template, tmp_path, output, tmp_path / "missing")
+    with pytest.raises(ValueError, match="overwrite"):
+        pack_directory(template, tmp_path, generated, generated)
+
+
 def test_reject_truncated_table():
     data = pack_pac([(str(i), b"a") for i in range(64)])
     with pytest.raises(ValueError, match="truncated table"):

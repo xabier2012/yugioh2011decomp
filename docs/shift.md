@@ -257,7 +257,11 @@ The literal at 0x0214CF54 in the original overlay 13 must also point to
 the new entry in 18. The fifth stage at 0x02153690 still points into
 overlay 1 at 0x021469DC. The static check covers both stage tables,
 three nested tables in overlay 13, the name table in overlay 1, their
-terminators and the dispatchers' state pointers.
+terminators and the dispatchers' state pointers. The appearance screen
+adds 21 literal checks. For example, 0x02151890 points to the VBlank
+callback at 0x02151674 in overlay 13. Both move by 64 bytes in this layout.
+Inside that callback the words at 0x02151680 and 0x02151684 refer to
+0x0214C2C8 and 0x02143EE0 in overlay 1, which stay put.
 
 Without a profile, the CPU test selects New Game with A or a touch
 released at (48, 64). It rejects (47, 64), checks cue 0x55 and intercepts
@@ -370,6 +374,37 @@ The keyboard setup at 0x02147764, drawing at 0x02146D54 and 0x02148850,
 glyph widths, file I/O, sprite submission and audio use test doubles.
 These checks do not verify the on-screen keyboard, synthetic gestures on
 hardware or persistence of the choices in a cartridge save.
+
+#### Appearance and confirmation
+
+The CPU test runs stages 5 through 7 on each of the ten routes above.
+Each starts from a copy of main RAM so a previous name or pending overlay
+request cannot affect the next run. The separate dispatcher test still
+substitutes stage results to exercise other return values.
+
+Stage 5 at 0x0214CC30 clears the country, gender and region workspaces
+(40, 40 and 168 bytes) while preserving the selections and edited name.
+At 0x0214FAD0 the first 16 sub-screen colors at 0x05000400 run from
+white to black. Before the frame ends, 0x02150620 replaces them with
+black to white and adds a second gradient from 0x2CC0 to 0x7AE8.
+The test checks all three palettes. For internal entries 1–14 the game
+interpolates each five-bit channel in sixteenths, rounding to nearest.
+Entries 0 and 15 hold the exact endpoints.
+
+Stage 6 at 0x0214CD20 fades in over 16 frames. After eight more frames
+the opening dialog accepts A. The test changes and restores three
+appearance options with Down, Right and A. Start selects the confirmation
+row. The test opens the dialog, cancels with B, reopens it and confirms
+with A. It checks the Spanish button resource, the final fade and the
+[in-memory profile](formats/save.md#new-game-profile-fields).
+
+Stage 7 at 0x0214CE60 starts a countdown of 30. The test calls
+0x020176F0 once per frame to advance it. Cleanup clears the VBlank
+callback, releases display buffers 2 and 1 and requests text, card and
+heap cleanup. The terminator then requests (7, 18) with the relocated
+overlay 18 entry point. The test substitutes graphics transfers, avatar
+drawing, audio and resource releases. It neither renders the character
+nor writes a save. Overlay 18 still runs with simulated stage results.
 
 ## Runtime checks and limits
 

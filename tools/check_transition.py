@@ -1022,7 +1022,7 @@ def run(root: Path) -> None:
         f"{root} OK: frame poll, texture loads, bank reset, arrays, displays, windows, fades, Flash paths, "
         f"2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
-        "gender and name selection, 24 returns via (6, 0) -> (28, 31), 50 indices"
+        "gender, name and appearance through stage 7, 24 returns via (6, 0) -> (28, 31), 50 indices"
     )
 
 

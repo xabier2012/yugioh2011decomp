@@ -1,4 +1,4 @@
-"""Run New Game setup through gender selection and name entry."""
+"""Run all eight New Game stages through the request for overlay 18."""
 
 import struct
 
@@ -53,7 +53,14 @@ STUBS = (
     "func_ov001_02148850",
     "func_0201d0cc",
     "func_0201d8ac",
-    "func_02017708",
+    "func_02032894",
+    "func_020358b8",
+    "func_0203641c",
+    "func_02033b5c",
+    "GameText_Free",
+    "Card_FreeAll",
+    "Heap_FreeTransitionGroups",
+    "Save_CommitProfile",
     "func_02034df4",
     "Card_InitFiles",
     "Card_LoadAll",
@@ -63,7 +70,12 @@ STUBS = (
     "func_02003344",
     "func_020031ac",
     "func_02003468",
-    "func_02003368",
+    "func_02003414",
+    "func_ov001_02143f78",
+    "func_ov001_02144218",
+    "func_ov001_021436d4",
+    "func_ov001_02143234",
+    "func_ov013_0214fbc4",
     "File_Load",
     "Display_LoadGraphics",
     "File_Free",
@@ -87,6 +99,18 @@ STUBS = (
     "func_0204038c",
     "Display_FreeBuffer",
 )
+
+
+def gradient(start, end):
+    """Interpolate RGB555 channels in sixteenths, with explicit endpoints."""
+    colors = [start]
+    for i in range(1, 15):
+        color = 0
+        for shift in (0, 5, 10):
+            a, b = (start >> shift) & 31, (end >> shift) & 31
+            color |= ((a * (16 - i) + b * i + 8) // 16) << shift
+        colors.append(color)
+    return struct.pack("<16H", *colors, end)
 
 
 def check_country(
@@ -117,6 +141,10 @@ def check_country(
     name_buffer = addresses["data_ov013_02154110"]
     keys = addresses["gDuelSetup"]
     touch = addresses["data_020b6a30"]
+    buffers = ((selector, 40), (gender, 40), (region_state, 168))
+    dialog = addresses["data_ov013_021d41dc"]
+    menu = addresses["data_ov013_021d4224"]
+    parts_state = addresses["data_ov013_021d42b0"]
 
     def word(address):
         return struct.unpack("<I", cpu.mem_read(address, 4))[0]
@@ -126,11 +154,13 @@ def check_country(
 
     def path(ptr):
         value = bytes(cpu.mem_read(ptr, 64)).split(b"\0", 1)[0].decode("ascii").lower()
+        if "#" in value:
+            value = value.replace("#", LANGUAGES[(word(profile + 0x2438) >> 8) & 7])
         if value not in members and value not in name_files:
             raise SystemExit(f"missing setup resource {value}")
         return value
 
-    def invoke(entry, expected):
+    def invoke(entry, expected=None):
         cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
         cpu.reg_write(UC_ARM_REG_LR, 0x023F8001)
         try:
@@ -140,7 +170,8 @@ def check_country(
                 f"New Game at {cpu.reg_read(UC_ARM_REG_PC):#x}, LR {cpu.reg_read(UC_ARM_REG_LR):#x}: {error}"
             ) from error
         check("setup return", cpu.reg_read(UC_ARM_REG_PC), 0x023F8000)
-        check("setup result", cpu.reg_read(UC_ARM_REG_R0), expected)
+        if expected is not None:
+            check("setup result", cpu.reg_read(UC_ARM_REG_R0), expected)
 
     def frame():
         invoke(word(current), 0)
@@ -158,6 +189,8 @@ def check_country(
     languages = []
     prompts = []
     rows = []
+    cleanup = []
+    palettes = []
     game_index = 0x02320000
     game_text = 0x02330000
 
@@ -169,7 +202,7 @@ def check_country(
             return  # Let Card_InitFiles register and clear the table.
         elif name == "Card_LoadAll":
             cards.append(arg)
-            if word(setup) == 2:
+            if word(setup) in (2, 5):
                 # Supply the in-memory path of GameText_Get from this build's PAC.
                 suffix = LANGUAGES[arg]
                 index = messages[f"game_indx_{suffix}.bin"]
@@ -182,7 +215,9 @@ def check_country(
                 store(card_files + 0x20, game_text)
         elif name == "func_02015984":
             # Display buffers are stubbed. Supply one reusable sprite slot.
-            if word(setup) != 3:
+            if word(setup) == 6:
+                check("dialog sprite display", arg, 2)
+            elif word(setup) != 3:
                 check("region sprite display", arg, 1)
             result = 0x02311000
         elif name == "func_02003468":
@@ -225,6 +260,10 @@ def check_country(
             cues.append(arg)
         elif name == "Display_FreeBuffer":
             freed.append(arg)
+        elif name == "Save_CommitProfile":
+            raise SystemExit("unexpected backup write in the New Game route")
+        elif name in ("GameText_Free", "Card_FreeAll", "Heap_FreeTransitionGroups"):
+            cleanup.append(name)
         uc.reg_write(UC_ARM_REG_R0, result)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
@@ -233,16 +272,18 @@ def check_country(
             UC_HOOK_CODE, hook, name, begin=addresses[name], end=addresses[name]
         )
 
+    def before_menu(uc, pc, size, data):
+        # The menu replaces this palette in the same frame.
+        palettes.append(bytes(uc.mem_read(0x05000400, 32)))
+
+    entry = addresses["func_ov013_0214fad0"]
+    cpu.hook_add(UC_HOOK_CODE, before_menu, begin=entry, end=entry)
+
     def start(language, text):
         store(setup, 0)
         store(profile + 0x2438, 0xFFFFF8FF | language << 8)
         cpu.mem_write(profile + 12, bytes([0xF8 | text]) + b"Test\0")
         cpu.mem_write(name_buffer, b"\xa5" * 32)
-        buffers = [
-            (selector, 40),
-            (gender, 40),
-            (region_state, 168),
-        ]
         for ptr, length in buffers:
             cpu.mem_write(ptr, b"\xa5" * length)
         cards.clear()
@@ -627,7 +668,142 @@ def check_country(
         for offset in (0, 8, 12):
             check("name workspace reset", word(scratch + offset), 0)
 
+    def initialize_appearance(parts):
+        for log in (cards, languages, graphics, released, labels, cursors, palettes):
+            log.clear()
+        for ptr, length in buffers:
+            cpu.mem_write(ptr, b"\xa5" * length)
+        store(setup + 8, 0xA5A5A5A5)
+        frame()
+        check("appearance entry", word(setup), 6)
+        check("appearance return stage", word(setup + 8), 0)
+        for ptr, length in buffers:
+            if any(cpu.mem_read(ptr, length)):
+                raise SystemExit(f"stale selector state at {ptr:#x}")
+        if palettes != [gradient(0x7FFF, 0)]:
+            raise SystemExit("incorrect palette before appearance setup")
+        expected = gradient(0, 0x7FFF) + gradient(0x2CC0, 0x7AE8)
+        if cpu.mem_read(0x05000400, 64) != expected:
+            raise SystemExit("incorrect appearance palettes")
+        if cards != [5] or languages != [5] or len(labels) != 8 or labels[1] != b"Tes\0":
+            raise SystemExit(f"appearance labels: {cards}, {languages}, {labels}")
+        labels.clear()
+        panel = "/common/mojiwaku.lz5bg"
+        expected = [
+            (panel, 6), (panel, 9), ("/common/dialog_cursor.lz5bg", 9),
+            GRAPHICS[0], ("/charamake/cmakesitabg.lz5bg", 8),
+            ("/common/okbutton_obj.lz5bg", 9), *[(panel, 6)] * 6,
+        ]
+        # The panel loads twice. Each load feeds several targets before release.
+        if graphics != expected or released != [path for path, _ in expected[1:7]]:
+            raise SystemExit(f"appearance graphics: {graphics}, {released}")
+        if cursors != [
+            base + ext
+            for base in ("/charamake/cmakebutton.lz", "/menucommon/select_cursor08.lz",
+                         "/menucommon/select_cursor07.lz", "/menucommon/select_cursor09.lz")
+            for ext in ("ncer", "nanr", "ncgr", "nclr")
+        ]:
+            raise SystemExit(f"appearance cursors: {cursors}")
+        check("appearance VBlank", word(current + 4), addresses["func_ov013_02151674"])
+        fields = bytes([parts[0] or 1, 1, parts[1] or 1, 1, 1])
+        if cpu.mem_read(parts_state, 5) != fields:
+            raise SystemExit("appearance did not normalize zero parts")
+        return fields
+
+    def customize(index, parts):
+        region = word(profile + 0x2C)
+        choice = 1 - (index & 1)
+        fields = initialize_appearance(parts)
+        check("appearance gender", word(setup + 0x2C), 0xCAFE0000 | choice)
+        check("appearance country", word(setup + 0x30), 0x10000 | index)
+        store(keys + 0x50, 1 << 16)
+        cues.clear()
+
+        def advance(frames, key=0):
+            store(keys + 0x54, key)
+            for _ in range(frames):
+                frame()
+            store(keys + 0x54, 0)
+
+        advance(16)
+        check("appearance fade complete", word(menu), 1)
+        check("intro dialog", word(menu + 4), 3)
+        advance(8)
+        check("intro open", word(dialog), 1)
+        advance(1, 1)
+        advance(40)
+        check("appearance ready", word(menu + 4), 0)
+        if cues != [0x5C, 0x4A]:
+            raise SystemExit(f"intro cues: {cues}")
+
+        # Down moves between rows without resetting the arrow column.
+        for row, field in enumerate((1, 4, 0), 1):
+            advance(1, 128)
+            check("appearance row", word(menu + 0x14), row)
+            advance(1, 1)
+            if cpu.mem_read(parts_state + field, 1)[0] == fields[field]:
+                raise SystemExit(f"appearance row {row} had no effect")
+            advance(1, 16)
+            advance(1, 1)
+            if cpu.mem_read(parts_state, 5) != fields:
+                raise SystemExit(f"appearance row {row} did not reverse")
+        labels.clear()
+        advance(1, 8)
+        check("confirmation row", word(menu + 0x14), 4)
+        for key in (2, 1):
+            released.clear()
+            advance(1, 1)
+            if "/common/yesnobutton_obj_s.lz5bg" not in released:
+                raise SystemExit(f"missing localized confirmation buttons: {released}")
+            advance(8)
+            check("confirmation open", word(dialog), 1)
+            advance(1, key)
+            if key == 2:
+                advance(9)
+                check("confirmation canceled", word(menu + 4), 0)
+                check("cancel cue", cues[-1], 0x4E)
+            else:
+                advance(41)
+                check("confirmation accepted", word(menu), 2)
+        advance(15)
+        check("appearance before final fade", word(setup), 6)
+        if cpu.mem_read(profile + 13, 5) != b"Test\0":
+            raise SystemExit("profile name changed before final fade")
+        advance(1)
+        check("appearance exit", word(setup), 7)
+        if cpu.mem_read(profile + 13, 4) != b"Tes\0":
+            raise SystemExit("profile name was not updated")
+        packed = sum(value << shift for value, shift in zip(fields, (0, 5, 10, 15, 28)))
+        check("profile appearance", word(profile + 0x54), packed | choice << 20 | index << 21)
+        check("profile region", word(profile + 0x2C), region)
+        check("profile language", word(profile + 0x243C) >> 27 & 7, 5)
+
+    def finish_setup():
+        timer = addresses["data_020a9e90"] + 4
+        freed.clear()
+        cleanup.clear()
+        frame()
+        for remaining in range(30, 0, -1):
+            check("setup countdown", word(timer), remaining)
+            check("waiting for cleanup", word(setup), 7)
+            invoke(addresses["func_020176f0"] | 1)
+            frame()
+        check("setup terminator", word(setup), 8)
+        check("cleared VBlank", word(current + 4), 0)
+        expected = ["GameText_Free", "Card_FreeAll", "Heap_FreeTransitionGroups"]
+        if freed != [2, 1] or cleanup != expected:
+            raise SystemExit(f"setup cleanup: {freed}, {cleanup}")
+        invoke(word(current), 0)
+        request = addresses["gOverlayState"]
+        check("setup first request", word(request), 7)
+        check("setup second request", word(request + 4), 18)
+        check("setup pending", word(request + 32), 1)
+        check("setup callback", word(request + 36), addresses["func_ov018_0214e104"])
+
+    # Each complete run changes the profile and requests the next overlay.
+    snapshot = bytes(cpu.mem_read(0x02000000, 0x400000))
     for route in ("buttons", "drag", *REGIONS):
+        cpu.mem_write(0x02000000, snapshot)
         start(5, 5)
         initialize(1, 41)
         cpu.mem_write(touch, bytes(0x34))
@@ -714,7 +890,13 @@ def check_country(
         select_gender(route != "buttons", index & 1, parts)
         edit_name(probe_filter=route == "buttons")
         check("country after name dispatch", word(setup + 0x30), 0x10000 | index)
-        # Re-enter the selector with a different default and the previous choice.
+        after_name = bytes(cpu.mem_read(0x02000000, 0x400000))
+        customize(index, parts)
+        appearance = word(profile + 0x54)
+        finish_setup()
+        check("appearance after cleanup", word(profile + 0x54), appearance)
+        # Replay from before the overlay request to test selector re-entry.
+        cpu.mem_write(0x02000000, after_name)
         store(setup, 1)
         store(selector, 0)
         initialize(2, index)

@@ -47,6 +47,23 @@ indices 0, 1 and 13. [Save_InitProfileBytes](../../src/main/save.c)
 fills offsets 0x5C through 0x78 inclusive with 6 for choice 0 or 0x44
 for choice 1.
 
+At [appearance confirmation](../shift.md#appearance-and-confirmation)
+the New Game route copies the edited name to +0x0D and writes the packed
+appearance at +0x54. Overlay 13 expands the following fields at 0x02151A3C
+and packs them again at 0x021519B8. The four five-bit parts and the
+two-bit part default to 1 when read as zero. Gender and country come
+from the setup buffer instead.
+
+| Bits at +0x54 | Source when packing |
+| --- | --- |
+| 0–4, 5–9, 10–14, 15–19 | First four bytes at 0x021D42B0, in order |
+| 20 | Gender at 0x02154130 |
+| 21–26 | Country index at 0x02154134 |
+| 28–29 | Fifth byte at 0x021D42B0 |
+
+The packer leaves bits 27 and 30–31 clear. The CPU test compares the
+whole word after the fade and again after cleanup. It checks RAM only.
+
 ## Directory and files
 
 | Offset | Contents |

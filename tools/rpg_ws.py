@@ -22,6 +22,8 @@ SIGNATURE = b"(C)2005 WILL CO.LTD. SCRIPT DATA"
 HEADER = struct.Struct("<32s6I456s")
 ALIGNMENT = 64
 FIELDS = ["offset", "instruction", "value"]
+PATH_FIELDS = ["offset", "capacity", "original", "replacement"]
+RESOURCE = re.compile(rb"(data/[A-Za-z0-9_]+(?:\.[a-z0-9]+)?)\x00")
 
 
 @dataclass(frozen=True)
@@ -162,39 +164,111 @@ def build_code(code: bytes, stream: TextIO) -> bytes:
     return bytes(result)
 
 
-def export(source: Path, output: Path) -> None:
+def resource_paths(data: bytes) -> dict[int, bytes]:
+    # Some strings immediately follow binary tables without a preceding NUL.
+    return {match.start(): match[1] for match in RESOURCE.finditer(data)}
+
+
+def export_paths(data: bytes, stream: TextIO) -> None:
+    writer = csv.writer(stream, lineterminator="\n")
+    writer.writerow(PATH_FIELDS)
+    for offset, path in resource_paths(data).items():
+        writer.writerow([f"0x{offset:04x}", len(path), path.decode("ascii"), ""])
+
+
+def build_paths(template: bytes, data: bytes, stream: TextIO) -> bytes:
+    """Apply explicit path edits without displacing references or hiding binary edits."""
+    if len(data) != len(template):
+        raise ValueError(f"expected {len(template)} bytes of script data")
+    reader = csv.reader(stream, strict=True)
+    if next(reader, None) != PATH_FIELDS:
+        raise ValueError(f"expected CSV header {','.join(PATH_FIELDS)}")
+    remaining = resource_paths(template)
+    result = bytearray(data)
+    for line, row in enumerate(reader, 2):
+        try:
+            if len(row) != len(PATH_FIELDS):
+                raise ValueError("expected four columns")
+            offset, capacity, original, replacement = row
+            pos = int(offset, 0)
+            if pos not in remaining:
+                raise ValueError(f"unknown or duplicate path offset {offset}")
+            path = remaining.pop(pos)
+            if int(capacity) != len(path) or original != path.decode("ascii"):
+                raise ValueError(f"capacity or original path differs at {offset}")
+            if not replacement:
+                continue
+            raw = replacement.encode("ascii")
+            if (
+                not RESOURCE.fullmatch(raw + b"\0")
+                or raw.partition(b".")[2] != path.partition(b".")[2]
+            ):
+                raise ValueError("expected a data/ path with the original extension")
+            if len(raw) > len(path):
+                raise ValueError(f"path exceeds {len(path)} bytes at {offset}")
+            end = pos + len(path) + 1
+            updated = raw.ljust(end - pos, b"\0")
+            if data[pos:end] not in (path + b"\0", updated):
+                raise ValueError(f"conflicting data.bin edit at {offset}")
+            result[pos:end] = updated
+        except ValueError as error:
+            raise ValueError(f"paths.csv line {line}: {error}") from error
+    if remaining:
+        raise ValueError(f"missing path at {min(remaining):#x}")
+    return bytes(result)
+
+
+def export(source: Path, output: Path, *, paths_only: bool = False) -> None:
     tree = source.is_dir()
+    files = ("paths.csv",) if paths_only else ("code.csv", "data.bin", "paths.csv")
     tables = {}
     for path in sorted(source.rglob("*.lzws")) if tree else [source]:
         if not path.is_file():
             continue
         folder = output / path.relative_to(source) if tree else output
-        for name in ("code.csv", "data.bin"):
+        if paths_only and not folder.is_dir():
+            continue
+        if paths_only and not all(
+            (folder / name).is_file() for name in ("code.csv", "data.bin")
+        ):
+            raise ValueError(f"missing code.csv or data.bin in {folder}")
+        for name in files:
             if (folder / name).exists():
                 raise ValueError(f"refusing to overwrite {folder / name}")
         tables[folder] = parse(path.read_bytes())
     if not tables:
-        raise ValueError(f"no scripts in {source}")
+        raise ValueError(f"no matching scripts in {source} for {output}")
     for folder, script in tables.items():
-        listing = instructions(script.code)
         folder.mkdir(parents=True, exist_ok=True)
-        with (folder / "code.csv").open("x", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream, lineterminator="\n")
-            writer.writerow(FIELDS)
-            writer.writerows(ins.row() for ins in listing.values())
-        with (folder / "data.bin").open("xb") as stream:
-            stream.write(script.data)
+        if not paths_only:
+            listing = instructions(script.code)
+            with (folder / "code.csv").open(
+                "x", encoding="utf-8", newline=""
+            ) as stream:
+                writer = csv.writer(stream, lineterminator="\n")
+                writer.writerow(FIELDS)
+                writer.writerows(ins.row() for ins in listing.values())
+            with (folder / "data.bin").open("xb") as stream:
+                stream.write(script.data)
+        with (folder / "paths.csv").open("x", encoding="utf-8", newline="") as stream:
+            export_paths(script.data, stream)
 
 
 def build(template: Path, folder: Path, output: Path) -> None:
     listing = folder / "code.csv"
     binary = folder / "data.bin"
-    if output.exists() and any(output.samefile(p) for p in (template, listing, binary)):
+    paths = folder / "paths.csv"
+    if output.exists() and any(
+        output.samefile(p) for p in (template, listing, binary, paths) if p.exists()
+    ):
         raise ValueError("output would overwrite an input")
     script = parse(template.read_bytes())
     data = binary.read_bytes()
     if len(data) != len(script.data):
         raise ValueError(f"expected {len(script.data)} bytes in {binary}")
+    if paths.exists():
+        with paths.open(encoding="utf-8-sig", newline="") as stream:
+            data = build_paths(script.data, data, stream)
     with listing.open(encoding="utf-8-sig", newline="") as stream:
         code = build_code(script.code, stream)
     blob = Script(script.source, script.unk_34, code, data).pack()
@@ -210,13 +284,18 @@ def main() -> None:
     dump = commands.add_parser("export", help="split one script or a directory tree")
     dump.add_argument("source", type=Path)
     dump.add_argument("output", type=Path)
+    dump.add_argument(
+        "--paths-only",
+        action="store_true",
+        help="add paths.csv to existing script directories",
+    )
     writer = commands.add_parser("build", help="rebuild one compressed script")
     writer.add_argument("template", type=Path)
     writer.add_argument("folder", type=Path)
     writer.add_argument("output", type=Path)
     args = parser.parse_args()
     if args.command == "export":
-        export(args.source, args.output)
+        export(args.source, args.output, paths_only=args.paths_only)
     else:
         build(args.template, args.folder, args.output)
 

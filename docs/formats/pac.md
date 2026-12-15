@@ -63,7 +63,8 @@ index and text archives from one directory of JSON Lines files.
 For [Japanese RPG script message lists](rpg_mes.md), use `--rpg-mes`
 with `RPG_SCRIPT_J/*.lzmes.jsonl` files.
 For [RPG script operands and data](rpg_ws.md), use `--rpg-ws` with
-directories containing `code.csv` and `data.bin`.
+directories containing `code.csv`, `data.bin` and an optional
+[`paths.csv`](rpg_ws.md#edit-resource-paths).
 For [game messages and duel dialogue](game_text.md) in `bin2.pac`,
 use `--game-text` with a separate directory of JSON Lines files.
 For the six lists in `bin.pac`, use

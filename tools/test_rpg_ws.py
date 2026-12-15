@@ -167,3 +167,138 @@ def test_directory_and_pac_rebuild(tmp_path):
     with pytest.raises(ValueError, match="expected 3 bytes"):
         ws.build(source, folder, output)
     assert output.read_bytes() == blob
+
+
+PATH_DATA = b"\xffdata/Foo_1.ws\0data/Foo_1.ws\0\x01data/UI\0\xfe"
+PATH_ROWS = [
+    ["0x0001", "13", "data/Foo_1.ws", ""],
+    ["0x000f", "13", "data/Foo_1.ws", ""],
+    ["0x001e", "7", "data/UI", ""],
+]
+
+
+def path_table(rows):
+    stream = io.StringIO()
+    csv.writer(stream).writerows(
+        [["offset", "capacity", "original", "replacement"], *rows]
+    )
+    stream.seek(0)
+    return stream
+
+
+def test_resource_paths_include_duplicates_and_binary_neighbors():
+    stream = io.StringIO()
+    ws.export_paths(PATH_DATA, stream)
+    assert stream.getvalue() == path_table(PATH_ROWS).getvalue().replace("\r\n", "\n")
+    assert ws.resource_paths(b"data/A\0data/a.nsbmd\0data/no_nul") == {
+        0: b"data/A",
+        7: b"data/a.nsbmd",
+    }
+    assert (
+        ws.build_paths(PATH_DATA, PATH_DATA, path_table(reversed(PATH_ROWS)))
+        == PATH_DATA
+    )
+
+
+def test_shorter_path_preserves_offsets_and_unrelated_binary_edits():
+    rows = [r.copy() for r in PATH_ROWS]
+    rows[1][3] = "data/B.ws"
+    rows[2][3] = "data/XY"
+    binary = b"\x99" + PATH_DATA[1:]
+    expected = b"\x99data/Foo_1.ws\0data/B.ws" + bytes(5) + b"\x01data/XY\0\xfe"
+    assert ws.build_paths(PATH_DATA, binary, path_table(reversed(rows))) == expected
+    assert ws.build_paths(PATH_DATA, expected, path_table(rows)) == expected
+    assert ws.build_paths(PATH_DATA, expected, path_table(PATH_ROWS)) == expected
+
+
+@pytest.mark.parametrize(
+    "column,value",
+    [
+        (0, "0x2"),
+        (0, "0xf"),
+        (0, "-1"),
+        (1, "14"),
+        (2, "data/foo_1.ws"),
+        (3, "data/longer.ws"),
+        (3, "data/a"),
+        (3, "data/a.WS"),
+        (3, "data/a.txt"),
+        (3, "data/.ws"),
+        (3, "data/../a.ws"),
+        (3, "data/a/b.ws"),
+        (3, "Data/a.ws"),
+        (3, "data/ä.ws"),
+        (3, "data/a\0.ws"),
+        (3, "data/a\n.ws"),
+    ],
+)
+def test_bad_path_edits(column, value):
+    rows = [r.copy() for r in PATH_ROWS]
+    rows[0][column] = value
+    with pytest.raises(ValueError, match="paths.csv line"):
+        ws.build_paths(PATH_DATA, PATH_DATA, path_table(rows))
+
+
+def test_check_paths_csv_structure():
+    with pytest.raises(ValueError, match="CSV header"):
+        ws.build_paths(PATH_DATA, PATH_DATA, io.StringIO("invalid\n"))
+    with pytest.raises(ValueError, match="four columns"):
+        ws.build_paths(PATH_DATA, PATH_DATA, path_table([["0"]]))
+    with pytest.raises(ValueError, match="missing path"):
+        ws.build_paths(PATH_DATA, PATH_DATA, path_table(PATH_ROWS[1:]))
+    with pytest.raises(ValueError, match="expected .* bytes"):
+        ws.build_paths(PATH_DATA, b"", path_table(PATH_ROWS))
+    assert ws.build_paths(b"abc", b"xyz", path_table([])) == b"xyz"
+
+
+@pytest.mark.parametrize("offset", [1, 14])
+def test_conflicting_binary_change_including_terminator(offset):
+    data = bytearray(PATH_DATA)
+    data[offset] ^= 1
+    rows = [r.copy() for r in PATH_ROWS]
+    rows[0][3] = "data/ABC.ws"
+    with pytest.raises(ValueError, match="conflicting data.bin"):
+        ws.build_paths(PATH_DATA, bytes(data), path_table(rows))
+
+
+def test_add_paths_to_existing_subset_and_rebuild(tmp_path):
+    root = tmp_path / "original"
+    root.mkdir()
+    source = root / "test.lzws"
+    script = ws.Script(SCRIPT.source, 0, CODE, PATH_DATA)
+    source.write_bytes(script.pack())
+    (root / "other.lzws").write_bytes(script.pack())
+    edits = tmp_path / "edits"
+    folder = edits / source.name
+    folder.mkdir(parents=True)
+    with pytest.raises(ValueError, match="missing code.csv or data.bin"):
+        ws.export(root, edits, paths_only=True)
+    code_path = folder / "code.csv"
+    data = folder / "data.bin"
+    paths = folder / "paths.csv"
+    rows = [r.copy() for r in ROWS]
+    rows[0][2] = "0x7777"
+    listing_text = listing(rows).getvalue()
+    code_path.write_text(listing_text, encoding="utf-8", newline="")
+    binary = b"\x99" + PATH_DATA[1:]
+    data.write_bytes(binary)
+    output = tmp_path / "result.lzws"
+    ws.build(source, folder, output)
+    assert ws.parse(output.read_bytes()).data == binary
+    ws.export(root, edits, paths_only=True)
+    assert not (edits / "other.lzws").exists()
+    assert paths.is_file()
+    changes = [r.copy() for r in PATH_ROWS]
+    changes[2][3] = "data/B"
+    paths.write_text(path_table(changes).getvalue(), encoding="utf-8-sig", newline="")
+    with pytest.raises(ValueError, match="overwrite"):
+        ws.export(root, edits, paths_only=True)
+    with pytest.raises(ValueError, match="overwrite"):
+        ws.build(source, folder, paths)
+    ws.build(source, folder, output)
+    result = ws.parse(output.read_bytes())
+    assert result.code[1:3] == b"\x77\x77"
+    assert result.data == binary.replace(b"data/UI", b"data/B\0")
+    assert (
+        data.read_bytes() == binary and code_path.read_bytes() == listing_text.encode()
+    )

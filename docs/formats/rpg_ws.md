@@ -16,7 +16,7 @@ ninja pac-sha1
 ```
 
 Open a directory such as `extract/eur_pac/rpg_ws/RPG_SCRIPT_J/bad01.lzws/`.
-Each script has two editable files.
+Each new export has three editable files per script.
 
 * `code.csv` lists instructions at byte offsets from the start of the
   code. Edit the **value** column. Keep every offset exactly once with its
@@ -25,6 +25,8 @@ Each script has two editable files.
 * `data.bin` contains the separate data section, with no header or
   alignment bytes. Keep its size unchanged. The tool preserves offsets
   but cannot check the meaning of individual data references.
+* [`paths.csv`](#edit-resource-paths) lets you redirect individual resource
+  paths while keeping the binary data file intact.
 
 Here is a synthetic listing.
 
@@ -59,6 +61,78 @@ modes and the unknown word at 0x34 fixed. The disassembly uses
 Capstone's 16-bit x86 notation. The build checks instruction boundaries
 and operand ranges. It cannot establish whether a change is valid for
 the game interpreter. Test edited scripts in the game.
+
+## Edit resource paths
+
+Each `paths.csv` lists the original `data/` strings in one script.
+For directories exported before path editing was available, add the
+tables to the existing export with the commands below. This leaves
+`code.csv` and `data.bin` alone and refuses to overwrite an existing
+`paths.csv`. Rerun configure when adding or removing a table.
+
+```sh
+python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac extract/eur_pac/rpg_ws --paths-only
+python tools/configure.py eur --rpg-ws extract/eur_pac/rpg_ws
+```
+
+Edit only **replacement** and run `ninja pac`. For example, these
+synthetic rows redirect the second occurrence of a script path.
+
+```csv
+offset,capacity,original,replacement
+0x0001,13,data/scene.ws,
+0x000f,13,data/scene.ws,data/map.ws
+```
+
+* Offsets are relative to the **data section**. Preserve all rows,
+  including repeated names. Order is free. Capacity counts ASCII bytes
+  before the NUL. The writer checks all three original fields against
+  the extracted script.
+* Keep the lowercase `data/` prefix and the exact extension, if present.
+  Use letters, digits and underscores for the stem. Shorter paths are
+  zero-filled to the end of the original slot, preserving all later offsets.
+* A blank replacement keeps the bytes in `data.bin`. The table is optional.
+  When both inputs change the same slot, the build rejects conflicting
+  bytes, including changes to the terminator. It never writes the result
+  back to `data.bin`.
+* Check the destination resource yourself. Paths found in script data
+  can refer to absent files, and a name match alone does not establish
+  that a script uses the resource.
+
+### Path evidence
+
+Across the 97 BYYP data sections there are 31,378 NUL-terminated
+`data/` strings. Of these, 26 have a nonzero byte immediately before
+the prefix. The scanner starts at the prefix even in these cases.
+One occurrence follows a slash, which stays outside the editable slot.
+
+| Suffix | Occurrences |
+| --- | ---: |
+| `.nsbca` | 19,963 |
+| `.nsbmd` | 7,012 |
+| None | 3,143 |
+| `.ws` | 1,218 |
+| `.nsbta` | 28 |
+| `.nsbma` | 13 |
+| `.nsbtp` | 1 |
+
+In overlay 31, `0x02166858` skips an optional leading slash. The
+`strncmp` call at `0x02166894` tests the five bytes of `data/` at
+`0x021866A4`. On a match the routine copies a caller-supplied prefix
+and appends the remaining text. When the flag at `0x0215C64C` is zero,
+the loop at `0x021669B4` inserts `LZ` after the first dot if present.
+
+The wrapper at `0x02166A60` supplies the two script directory prefixes
+`/RPG_SCRIPT_J/` and `/Data/RPG_SCRIPT_J/`. Comparing the 125 distinct
+`.ws` names with lowercase `.lzws` members in that archive gives 89
+matches. The other 36 names account for 110 occurrences.
+
+For paths without an extension, the routine at `0x02167008` shows how
+the caller can append suffixes such as `.LZNCER` and `.LZNANR` after
+path conversion. Comparing lowercase stems with the extracted 2D
+archives finds sets of NCGR, NCLR, NCER and NANR for 2,763 occurrences
+in `RPG2D_BU.pac` and 355 in `RPG2D.pac`. Four more match NCGR, NCLR
+and NSCR in `RPG2D.pac`. The remaining 21 have no such match.
 
 ## Observed layout
 

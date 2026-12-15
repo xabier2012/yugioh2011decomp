@@ -138,6 +138,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     all 97 compressed lists, including 325 records across four scripts.
 32. [RPG script containers](formats/rpg_ws.md) rebuild all 97 scripts
     with editable immediate operands, branch targets and binary data.
+33. [RPG resource paths](formats/rpg_ws.md#edit-resource-paths) expose
+    31,378 path occurrences for editing at their original data offsets.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

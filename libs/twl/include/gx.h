@@ -33,6 +33,8 @@ void GX_SetBankForSubOBJ(u32 banks);
 void GXx_SetMasterBrightness_(vu16 *reg, s32 brightness);
 // Alpha blending of the first target layers over the second ones (BLDCNT and BLDALPHA).
 void G2x_SetBlendAlpha_(vu16 *reg, s32 targets1, s32 targets2, s32 coef1, s32 coef2);
+// Set BLDCNT and BLDY without changing the alpha coefficients.
+void G2x_SetBlendBrightness_(vu16 *reg, s32 planes, s32 brightness);
 // Brightness change of the first target layers, with the blend settings kept (BLDCNT,
 // BLDALPHA and BLDY).
 void G2x_SetBlendBrightnessExt_(vu16 *reg, s32 targets1, s32 targets2, s32 coef1, s32 coef2, s32 brightness);

@@ -21,9 +21,9 @@
 | Metric | Now |
 | --- | --- |
 | **Rebuilt ROM** | `ninja sha1` passes. The linker uses objects from the original ROM for unfinished units. |
-| **Matching C functions** | 690 of 21,855 functions (3.16 %) cover 60,518 of 4,516,578 code bytes (1.34 %) |
-| **Linked from C** | 662 functions in 30 complete units cover 52,320 code bytes (1.16 %). These include ten [display functions in overlay 0](docs/code_progress.md#overlay-0-display-effects) and all six functions in [overlay 2](docs/code_progress.md#overlay-2-startup-logos). |
-| **Code ownership** | [`ninja code-progress`](docs/code_progress.md) separates 217,896 bytes of mapped game code from libraries, metadata and 3,866,506 unclassified bytes. |
+| **Matching C functions** | 692 of 21,855 functions (3.17 %) cover 60,698 of 4,516,578 code bytes (1.34 %) |
+| **Linked from C** | 664 functions in 31 complete units cover 52,500 code bytes (1.16 %). Overlay 0 includes ten [display functions](docs/code_progress.md#overlay-0-display-effects) and two [Flash file callbacks](docs/code_progress.md#overlay-0-flash-file-callbacks). All six functions in [overlay 2](docs/code_progress.md#overlay-2-startup-logos) link from C. |
+| **Code ownership** | [`ninja code-progress`](docs/code_progress.md) separates 218,076 bytes of mapped game code from libraries, metadata and 3,866,326 unclassified bytes. |
 | **Shift tests** | 15 layouts pass static checks. Main and overlay 1 grow together and reach country selection in melonDS. Three combined layouts [match the first save](docs/shift.md#runtime-checks-and-limits). Unicorn covers [overlays 3 and 5](docs/shift.md#grow-each-duel-overlay-separately), [47 and 49](docs/shift.md#separate-overlays-47-and-49), [startup and title input](docs/shift.md#follow-the-transition-from-overlay-2-to-16), [all 42 country choices and the New Game dispatchers](docs/shift.md#new-game) and the return from overlay 6. |
 | **Archive rebuild** | [Repacking all 73 PACs](docs/formats/pac.md) from 15,491 extracted members produces a byte-identical ROM. |
 | **Archive editors** | [`ninja pac-inventory`](docs/formats/pac.md#inventory-editor-coverage) finds editor support for at least part of 15,197 members. Another 211 split into binary files and 83 have no dedicated converter. |

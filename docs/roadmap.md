@@ -65,6 +65,7 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    The [startup sequence](code_progress.md#overlay-2-startup-logos) in
    overlay 2 includes setup for both displays, the logo loader and all
    stage transitions. The first ten [display functions](code_progress.md#overlay-0-display-effects)
+   and the two [Flash file callbacks](code_progress.md#overlay-0-flash-file-callbacks)
    in overlay 0 link from C. Finish the update loop at 0x02141BE4.
 5. Name and document as we go; every claim in `docs/` cites how it was checked.
 

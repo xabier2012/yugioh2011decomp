@@ -11,6 +11,8 @@ void *memset(void *dest, s32 value, u32 size);
 u32 strlen(const char *str);
 char *strcpy(char *dest, const char *src);
 char *strncpy(char *dest, const char *src, u32 n);
+char *strcat(char *dest, const char *src);
 s32 strcmp(const char *a, const char *b);
+u32 strcspn(const char *str, const char *reject);
 
 #endif // MSL_STRING_H

@@ -99,6 +99,60 @@ STUBS = (
 )
 
 
+def check_flash_files(cpu, addresses):
+    """Run the overlay 0 file callbacks with the game's string routines."""
+    events = []
+    path = WORK_BUFFER + 0x100
+
+    def hook(uc, pc, size, name):
+        arg = uc.reg_read(UC_ARM_REG_R0)
+        result = 0
+        if name == "Heap_Free":
+            events.append((name, arg))
+        else:
+            text = bytes(uc.mem_read(arg, 64)).split(b"\0", 1)[0]
+            events.append((name, text))
+            if name == "RomFile_Exists":
+                result = int(exists)
+            else:
+                check("Flash alignment", uc.reg_read(UC_ARM_REG_R1), 0xFFFFFFFC)
+                check("Flash group", uc.reg_read(UC_ARM_REG_R2), 0)
+                result = WORK_BUFFER
+        uc.reg_write(UC_ARM_REG_R0, result)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    for name in ("Heap_Free", "File_Load", "RomFile_Exists"):
+        addr = addresses[name]
+        cpu.hook_add(UC_HOOK_CODE, hook, name, begin=addr, end=addr)
+
+    def call(name, arg):
+        cpu.reg_write(UC_ARM_REG_R0, arg)
+        cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
+        cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
+        cpu.emu_start(addresses[name], RETURN, count=10000)
+        check(name, cpu.reg_read(UC_ARM_REG_PC), RETURN)
+        return cpu.reg_read(UC_ARM_REG_R0)
+
+    for exists, source, expected in (
+        (True, b"/Flash/title.ntf", b"/Flash/title.ntf"),
+        (False, b"/Flash/title.ntf", b"/Flash/title.LZntf"),
+        (False, b"a.b.ntf", b"a.LZb.ntf"),
+        (False, b".ntf", b".ntf"),
+        (False, b"x" * 57 + b".ntf", b"x" * 57 + b".LZntf"),
+    ):
+        events.clear()
+        cpu.mem_write(path, source + b"\0")
+        data = call("Flash_LoadFile", path)
+        check("Flash result", data, WORK_BUFFER)
+        call("Flash_FreeFile", data)
+        if events != [
+            ("RomFile_Exists", source),
+            ("File_Load", expected),
+            ("Heap_Free", data),
+        ]:
+            raise SystemExit(f"Flash path {source!r}: {events}")
+
+
 def check_effects(cpu, addresses, word):
     """Check both window slots and the shared fade independently of startup."""
     state = addresses["gDisplayEffects"]
@@ -143,6 +197,17 @@ def check_effects(cpu, addresses, word):
                 word(base + 0x50) & 0xFFFF,
                 value if mode < 2 else 0x3F3F,
             )
+
+    for engine, base in enumerate(engines):
+        for level in (-16, -1, 0, 1, 16):
+            call("Display_ResetEffects")
+            cpu.mem_write(base + 0x50, b"\xa5" * 8)
+            call("Display_SelectBrightnessPlanes", engine, 5)
+            call("Display_SetPlaneBrightness", engine, level)
+            call("Display_ApplyEffects")
+            control = 5 | (0xC0 if level < 0 else 0x80)
+            check("plane brightness mode", word(base + 0x50), 0xA5A50000 | control)
+            check("plane brightness level", word(base + 0x54), 0xA5A50000 | abs(level))
 
     for mode in (0, 1):
         call("Display_ResetEffects")
@@ -267,6 +332,7 @@ def check_displays(root, table, addresses):
         ):
             raise SystemExit("OAM clear differs")
     check_effects(cpu, addresses, word)
+    check_flash_files(cpu, addresses)
 
 
 def run(root: Path) -> None:
@@ -800,7 +866,7 @@ def run(root: Path) -> None:
         check("consumed request", word(state + 32), 0)
         check("preserved callback", word(current), installed)
     print(
-        f"{root} OK: displays, windows, fades, 2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
+        f"{root} OK: displays, windows, fades, Flash paths, 2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 24 returns via (6, 0) -> (28, 31), 50 indices"
     )
 

@@ -102,6 +102,7 @@ name also rests on its neighbours or on how it is called. Sorted by address.
 | 0x02082778 | `GXS_SetGraphicsMode` | TwlSDK GX | `(bgMode)`: bits 0-2 of the sub screen's DISPCNT | verified |
 | 0x0208278c | `GXx_SetMasterBrightness_` | TwlSDK GX | `(reg, brightness)`: writes 0, `0x4000 \| n` or `0x8000 \| -n` to a `MASTER_BRIGHT` register | verified (code); likely (name) |
 | 0x02082888 | `G2x_SetBlendAlpha_` | TwlSDK GX | `(reg, plane1, plane2, ev1, ev2)`: one 32-bit write of `BLDCNT` (alpha blending, 0x40) and `BLDALPHA` | verified (code); likely (name) |
+| 0x020828a4 | `G2x_SetBlendBrightness_` | TwlSDK GX | 152 calls. Writes the plane mask with 0x80 for nonnegative levels or 0xC0 for negative levels to BLDCNT and the magnitude to BLDY. Leaves BLDALPHA intact. | verified behavior, likely name |
 | 0x020828c0 | `G2x_SetBlendBrightnessExt_` | TwlSDK GX | `(reg, plane1, plane2, ev1, ev2, brightness)`: `BLDALPHA`, `BLDCNT` with brightness up (0x80) or down (0xC0) by the sign, and `BLDY` | verified (code); likely (name) |
 | 0x02082930 | `G3i_PerspectiveW_` | TwlSDK GX | `(fovySin, fovyCos, aspect, near, far, scaleW, load, mtx)`: `MTX_PerspectiveW` into `mtx` (or a local when NULL) and, with `load`, `MTX_MODE` 0 and `G3_LoadMtx44` | verified (code); likely (name) |
 | 0x0208299c | `G3i_LookAt_` | TwlSDK GX | `(camPos, camUp, target, load, mtx)`: `MTX_LookAt` and, with `load`, `MTX_MODE` 2 and `G3_LoadMtx43` | verified (code); likely (name) |

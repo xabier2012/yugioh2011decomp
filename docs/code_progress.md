@@ -47,6 +47,7 @@ These are working boundaries, subject to revision as units are identified.
 | Main | 0x02000C5C–0x02007D24, 0x020096B8–0x02009CC4, 0x0200CA40–0x020310E4 | Game | Game entry point, file paths, callers and matched units. Excludes the ARM cartridge block and the approximate ad-hoc wireless range. |
 | Main | 0x020310E4–0x0209B288 | Library | Change of instruction mode and calling pattern, SDK and runtime functions. Internal library boundaries remain open. |
 | Overlay 0 | 0x02141700–0x02142034 | Game | [Display effects](#overlay-0-display-effects) used by startup and tied to the game's brightness state in main. |
+| Overlay 0 | 0x02145F58–0x0214600C | Game | [Flash file callbacks](#overlay-0-flash-file-callbacks) that connect the player to the game's heap and file loader. |
 | Overlay 2 | 0x02151B00–0x02152358 | Game | All six functions belong to the [startup logo sequence](#overlay-2-startup-logos). |
 | Overlay 16 | 0x02151B00–0x02151B20 | Game | The [transition entry point](../src/ov016/transition.c) passes game-specific overlay IDs and an overlay 31 callback to main. |
 | Overlay 31 | 0x0217957C–0x0217D1B8 | Game | [Title menu](#overlay-31-title-menu), intro, profile checks and outgoing transitions. |
@@ -95,6 +96,31 @@ preservation of alpha blending and both directions of a 16-frame fade.
 The first update runs inside `Display_StartFade`. Each update uses the
 remaining amount before subtracting the rounded step. These tests inspect
 memory and registers without rendering frames.
+
+## Overlay 0 Flash file callbacks
+
+The [two callbacks](../src/ov000/flash_file.c) at the end of the text
+section link from C. Both functions match across 180 bytes and all 11
+relocations. The two string literals start at 0x0214636C and 0x02146370.
+The linker aligns each input to four bytes and the section end to 32.
+The resulting 20 bytes match the ROM, including 12 trailing alignment
+bytes. Objdiff compares the unpadded data separately.
+
+The texture path at 0x02144D78 replaces hyphens with underscores and
+appends `.ntf`. It calls 0x02144D48, which can delegate to
+`Flash_LoadFile`. If the name exists, the callback loads it unchanged.
+Otherwise it inserts `LZ` after the first dot, unless the dot is the
+first character. Both calls pass alignment −4 and group 0. Keep paths
+short enough for the 64-byte buffer after expansion, including the
+terminator. Missing files need an extension because the original code
+uses the byte after the separator without checking for a missing dot.
+
+The [CPU test](../tools/check_transition.py) substitutes the existence
+check, loader and heap release. It runs the linked string functions on
+five synthetic paths, including a leading dot, multiple dots and a
+63-byte result. This checks callback behavior without playing a movie.
+Assertions in the intervening code name `ds_flash.cpp` and
+`ds_flash_texture.cpp`. Its ownership remains open.
 
 ## Overlay 2 startup logos
 

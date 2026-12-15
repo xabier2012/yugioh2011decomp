@@ -20,7 +20,8 @@ a third-party write-up and not yet checked; **open** = unknown.
 | `card_genre.bin` | 8 bytes per internal id: 64 genre bits (two `u32`, bit *n* of the pair is genre *n*) | verified: `Card_GetGenres` reads `8 * id`, `Card_HasGenre` tests bit *n*; the file has 4306 records. What each genre is, is open |
 | `card_pack.bin` | 8 bytes per internal id, from offset 0 (see "`card_pack.bin` record") | verified: `Card_GetRarity`, `Card_GetSlotRarity`, `Card_GetPack`, `Card_GetSlotPack` read record `8 * id`; the file has 4306 records. A third-party write-up has the records start at `0x7A8`, which the code does not do |
 | `card_link.bin` | 1903 records `{u16 cid, u16 target}` (see "`card_link.bin`") | verified: `Card_FindLinkedCards` and the data |
-| `card_kana*`, `card_pwcost.bin` | | open |
+| `card_pwcost.bin` | One little-endian `u16` cost per internal ID | verified by [Card_GetPasswordCost](#edit-password-costs) at 0x0202B5E4 |
+| `card_kana*` | | open |
 | `bin.pac`: `limitYYYYMM.bin` | 8-byte header (`u16` count at +0) + `u16` entries: cid in bits 0–13, status in bits 14–15 (0 forbidden, 1 limited, 2 semi-limited) | verified against all six files and `Card_GetLimitInList` (see below) |
 | `deck.pac`: `*.ydc` | 8-byte header, then three lists, each a `u16` count followed by that many `u16` cids | verified: the loader `Deck_Load` (`src/main/deck.c`) reads them from offset 8 and does not read the header. The three lists are main, extra and side in that order. The save decoder at 0x0202e968 sends marked side cards to +0x84 and other Fusion and Synchro Monsters to +0xA2 |
 | `bin.pac`: `pack_indx<lang>.bin`, `pack_name<lang>.bin`, `pack_desc<lang>.bin` | 97 pairs of name and description offsets per language | verified in [the pack text reader and all seven languages](#edit-pack-names-and-descriptions) |
@@ -329,6 +330,26 @@ the corresponding binary members. The editable CSV files stay local.
 every byte of `card_prop.bin`, `card_pack.bin` and `card_pass.bin` and passed
 the full ROM SHA-1 check.
 
+### Edit password costs
+
+The cost table is independent of the password digits. Export its 4,305
+nonzero internal IDs, change the `cost` column and keep both ID columns
+intact. Record zero is implicit. The writer accepts unsigned 16-bit
+values. BYYP uses 0, 150, 300, 600 and 1,000.
+
+```sh
+python tools/card_prop.py export --table pwcost extract/eur_pac/Data_arc_pac/bin2/card_pwcost.bin extract/eur_pac/card_pwcost.csv
+python tools/configure.py eur --card-password-costs extract/eur_pac/card_pwcost.csv
+ninja pac-sha1
+```
+
+After an edit, run `ninja pac`. The [ARM9 check](#check-card-table-lookups)
+calls `Card_GetPasswordCost`, which loads the table, masks the high bits
+of the internal ID, reads one halfword and frees the buffer.
+Changing internal ID 245 (CID `0x0FA7`) from 1,000 to 1,234 changed one
+halfword. The shifted ARM9 reader returned 1,234 and then 1,000 after
+restoring the CSV. The full check covered all 4,306 records including zero.
+
 ## Edit pack names and descriptions
 
 Start with the [extracted PAC members](pac.md#build-a-rom-from-the-extracted-members).
@@ -469,7 +490,7 @@ Each file has 4,305 lines. Edit `name` and `description` inside each JSON
 object. Keep `internal_id` and `cid` unchanged. The writer builds the index
 in internal ID order even if you sort the lines. Preserve escaped line
 breaks (`\r\n` and occasional `\r`), special bytes and Japanese ruby markup.
-Changing a name does not rebuild the separate alphabetical sort tables.
+To change the order after renaming a card, edit the [sort CSV](#edit-card-name-order) too.
 `Card_GetName` takes the names of Terrorking Salmon, D.D. Trainer and Abare
 Ushioni from [game text IDs 0xC58–0xC5A](game_text.md#which-file-to-edit).
 
@@ -492,6 +513,62 @@ The eight sets of names, descriptions and indexes reproduced all 24
 files byte for byte. The full ROM passed SHA-1 with all five card CSVs
 enabled at the same time. Buffer checks do not test how edited text
 wraps or which characters the game can display.
+
+## Edit card name order
+
+The CSV row order sets the order displayed by the two name lookups.
+Export from the [extracted members](pac.md#build-a-rom-from-the-extracted-members)
+into a fresh directory. Check an untouched export first.
+
+```sh
+python tools/card_sort.py export extract/eur_pac/Data_arc_pac/bin2 extract/eur_pac/sort
+python tools/configure.py eur --card-sort extract/eur_pac/sort
+ninja pac-sha1
+```
+
+Move whole rows in `card_sort_s.csv` for Spanish. Each row contains
+the decimal `internal_id` and `cid` from the corresponding
+[card text record](#edit-card-names-and-descriptions). The first row
+after the header is position 1. Keep each of the 4,305 pairs exactly
+once. Position 0 stays reserved. Run `ninja pac` after edits.
+
+The exporter checks that both tables are exact inverses before writing.
+The build checks the pairs against `card_intid.bin` and emits
+`card_sort_<L>.bin` (ID to position) and `card_sort2_<L>.bin` (position
+to ID). Neither binary sort table is needed as a template. The game has
+eight [suffixes](#language-suffixes). Japanese and ruby start identical
+but can be edited independently. No collation rules are inferred.
+
+Use `--language s` on export to select Spanish alone. Configure picks
+up supported CSV files in the chosen directory. Run it again after
+adding or removing a language. Omitted languages use the original
+extracted tables. Combine `--card-sort` with `--card-text` to edit the
+names and their order together. Run `python tools/configure.py eur`
+to restore the default binary inputs.
+
+### Check card table lookups
+
+With Unicorn 2.1.4 installed, use the rebuilt ROM for data and one or
+more linked ARM9 images for code. Without `--rom`, each link supplies
+its own data. The default samples five positions per suffix and five
+costs. Add `--all` for every record including zero.
+
+```sh
+python tools/check_card_tables.py build/eur build/eur/shift --rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_card_tables.py build/eur/shift --all --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+The test executes the language substitution at 0x0201686C, PAC index
+loader and lookup, seeks, `Card_GetSortIndex` with and without cached
+ranks, and `Card_GetSortedCid`. It substitutes filesystem and cartridge
+reads, cache maintenance and heap allocation. It does not render a list.
+
+**Verified on BYYP.** Rebuilding all 16 tables reproduced the ROM.
+Swapping the first two Spanish rows changed only the two Spanish sort
+members of `bin2.pac`. Positions 1 and 2 changed from CIDs 8315 and
+5839 to 5839 and 8315. The shifted ARM9 completed all 68,896 uncached
+sort reads across the eight suffixes. Restoring the rows recovered
+the original first CID and ROM SHA-1.
 
 ## `card_prop.bin` record
 

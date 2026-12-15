@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Convert the BYYP property, pack, password, genre and link tables to CSV and back.
+"""Convert BYYP properties, packs, passwords, costs, genres and links to CSV and back.
 
 Usage:
     python tools/card_prop.py export card_prop.bin card_prop.csv
     python tools/card_prop.py build card_prop.csv card_intid.bin build/card_prop.bin
     python tools/card_prop.py export --table pack card_pack.bin card_pack.csv
     python tools/card_prop.py build --table pass card_pass.csv card_intid.bin build/card_pass.bin
+    python tools/card_prop.py export --table pwcost card_pwcost.bin card_pwcost.csv
     python tools/card_prop.py export --table genre card_genre.bin card_genre.csv
     python tools/card_prop.py export --table link card_link.bin card_link.csv
 
@@ -69,8 +70,11 @@ PACKS = Table(
     },
 )
 PASSWORDS = Table(struct.Struct("<I"), {"password": (0, 32)})
+PASSWORD_COSTS = Table(struct.Struct("<H"), {"cost": (0, 16)})
 GENRES = Table(struct.Struct("<Q"), {"genres": (0, 64)})
-TABLES = {"prop": PROPERTIES, "pack": PACKS, "pass": PASSWORDS, "genre": GENRES}
+TABLES = {
+    "prop": PROPERTIES, "pack": PACKS, "pass": PASSWORDS, "pwcost": PASSWORD_COSTS, "genre": GENRES,
+}
 
 # Enum suffixes from include/card.h. Keep unassigned codes numeric.
 LABELS = {

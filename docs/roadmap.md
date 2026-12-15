@@ -259,6 +259,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     two text tables and both 16-bit indexes from 2,001 JSON entries.
     The ARM validator responds to edits in both tables. Trace its character
     normalization and verify keyboard behavior in game.
+71. [Card name order](formats/cards.md#edit-card-name-order) is editable
+    in eight CSV files that rebuild 16 lookups. A separate [cost CSV](formats/cards.md#edit-password-costs)
+    controls password costs. Test the sorted list and password screen
+    in game and trace the remaining `card_kana*` tables.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

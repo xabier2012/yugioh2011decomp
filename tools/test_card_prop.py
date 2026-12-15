@@ -14,6 +14,7 @@ from card_prop import (
     LABELS,
     PACKS,
     PASSWORDS,
+    PASSWORD_COSTS,
     PROPERTIES,
     RECORD_COUNT,
     build_table,
@@ -100,6 +101,8 @@ def test_labels_match_card_header():
         (PACKS, bytes([2, 4, 17, 81, 32, 1, 2, 3]), "2,4,17,81,32,197121"),
         (PASSWORDS, struct.pack("<I", 1234), "00001234"),
         (PASSWORDS, bytes(4), "00000000"),
+        (PASSWORD_COSTS, struct.pack("<H", 150), "150"),
+        (PASSWORD_COSTS, struct.pack("<H", 65535), "65535"),
         (GENRES, bytes(8), ""),
         (GENRES, struct.pack("<II", 0x80000001, 0x80000001), "0 31 32 63"),
     ],
@@ -116,6 +119,13 @@ def test_tables_without_embedded_cids(table, layout, record, fields):
     assert lines[2] == f"2,0x0D48,{fields}"
     lines[1], lines[2] = lines[2], lines[1]
     assert build_table(StringIO("\n".join(lines)), ids, layout) == data
+
+
+@pytest.mark.parametrize("value", ["-1", "65536", "1.5", ""])
+def test_invalid_cost(table, value):
+    rows = StringIO(f"internal_id,cid,cost\n1,0x0D48,{value}\n")
+    with pytest.raises(ValueError, match="line 2, cost"):
+        build_table(rows, table[1], PASSWORD_COSTS)
 
 
 @pytest.mark.parametrize("value", ["-1", "123456789", "12.5", "0x12", ""])

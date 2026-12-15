@@ -11,6 +11,7 @@ import bgmap
 import card_limit
 import card_picture
 import card_picture64
+import card_sort
 import card_text
 import deck_index
 import game_text
@@ -53,6 +54,7 @@ def named_sources() -> dict[tuple[str, str], str]:
         ("bin2", "card_genre.bin"): "card-genres",
         ("bin2", "card_pack.bin"): "card-packs",
         ("bin2", "card_pass.bin"): "card-passwords",
+        ("bin2", "card_pwcost.bin"): "card-password-costs",
         ("bin2", "card_link.bin"): "card-links",
         ("card", card_picture.DATA): "card-pictures",
         ("card", card_picture.INDEX): "card-pictures",
@@ -69,6 +71,8 @@ def named_sources() -> dict[tuple[str, str], str]:
         for name in talk.filenames(lang):
             names["bin", name] = "talk"
     for lang in card_text.LANGUAGES:
+        for name in card_sort.filenames(lang):
+            names["bin2", name] = "card-sort"
         for name in card_text.filenames(lang):
             names["bin2", name] = "card-text"
         for table in game_text.TABLES:

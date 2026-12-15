@@ -249,8 +249,8 @@ They change from 0x0214CEF4 and 0x0214E104 to 0x0214CF34 and 0x0214E1A4.
 The literal at 0x0214CF54 in the original overlay 13 must also point to
 the new entry in 18. The fifth stage at 0x02153690 still points into
 overlay 1 at 0x021469DC. The static check covers both stage tables,
-two nested tables in overlay 13, their terminators and the dispatchers'
-state pointers.
+three nested tables in overlay 13, the name table in overlay 1, their
+terminators and the dispatchers' state pointers.
 
 Without a profile, the CPU test selects New Game with A or a touch
 released at (48, 64). It rejects (47, 64), checks cue 0x55 and intercepts
@@ -333,9 +333,36 @@ halfword at `gSaveProfile + 0x2C`. After 32 blink frames and 16 fade
 frames, cleanup restores the original language and frees both display
 buffers. The next call advances to stage 3.
 
-File loading, text drawing, sprite submission and audio use test doubles.
-These checks do not verify rendering, reproduction of the synthetic gesture
-on hardware or persistence of the chosen region in a cartridge save.
+#### Gender selection and name entry
+
+The test continues through stages 3 and 4 after all ten country routes,
+including SWE without a region list. In stage 3, 0x0214EB28 reads two
+halfwords at 0x021D41A8 for the handler index and substate. The table at
+0x021539A4 runs initialization, input and cleanup. The first handler asks
+for GAME prompt 0x6AA and `GenderButton.LZ5bg`. The two touch targets
+span x = 56–95 and 158–197, both at y = 76–115 inclusive. The test
+checks the opposite corners and rejects coordinates just outside each
+edge. Either horizontal direction toggles the choice. A or a release
+inside a button starts 32 blink frames followed by a 16-frame fade.
+
+Cleanup at 0x0214EA58 stores the choice at 0x02154130 and sets the
+[profile colors and defaults](formats/save.md#new-game-profile-fields).
+The test seeds both initial choices and checks that the country, region
+and neighboring halfwords survive. The next frame advances to stage 4.
+
+In overlay 1 the dispatcher at 0x021469DC uses the table at 0x0214BA88.
+The three handlers at 0x02146458, 0x02146950 and 0x021469A0 run on ARM.
+With profile language 5 and a synthetic initial name of `Test`, B deletes
+the last character. Start selects button 3 and A confirms. The game checks
+`Tes` with the [name filter](formats/pac.md#name-filter-tables) from the
+linked ROM. Only cleanup copies the edited string from 0x0214C470 to
+0x02154110. The terminator clears the scratch pointer and size at
+0x0214C3BC and 0x0214C3C0. Overlay 13 then advances to stage 5.
+
+The keyboard setup at 0x02147764, drawing at 0x02146D54 and 0x02148850,
+glyph widths, file I/O, sprite submission and audio use test doubles.
+These checks do not verify the on-screen keyboard, synthetic gestures on
+hardware or persistence of the choices in a cartridge save.
 
 ## Runtime checks and limits
 

@@ -1,4 +1,4 @@
-"""Run New Game setup, country and home region selection after the title handoff."""
+"""Run New Game setup through gender selection and name entry."""
 
 import struct
 
@@ -47,6 +47,12 @@ REGIONS = {
     "USA": (1, 51),
 }
 STUBS = (
+    "func_020032a8",
+    "func_ov001_02147764",
+    "func_ov001_02146d54",
+    "func_ov001_02148850",
+    "func_0201d0cc",
+    "func_0201d8ac",
     "func_02017708",
     "func_02034df4",
     "Card_InitFiles",
@@ -84,7 +90,11 @@ STUBS = (
 
 
 def check_country(
-    title: Uc, addresses: dict[str, int], members: set[str], messages: dict[str, bytes]
+    title: Uc,
+    addresses: dict[str, int],
+    members: set[str],
+    messages: dict[str, bytes],
+    name_files: dict[str, bytes],
 ) -> None:
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     cpu.mem_map(0x02000000, 0x400000)
@@ -98,6 +108,7 @@ def check_country(
     current = addresses["gGameState"]
     setup = addresses["data_ov013_02154104"]
     selector = addresses["data_ov013_021d4180"]
+    gender = addresses["data_ov013_021d41a8"]
     region_list = addresses["data_ov013_021d42c0"]
     region_state = addresses["data_ov013_021d42e4"]
     scroll = addresses["data_ov001_0214c22c"]
@@ -115,8 +126,8 @@ def check_country(
 
     def path(ptr):
         value = bytes(cpu.mem_read(ptr, 64)).split(b"\0", 1)[0].decode("ascii").lower()
-        if value not in members:
-            raise SystemExit(f"missing country resource {value}")
+        if value not in members and value not in name_files:
+            raise SystemExit(f"missing setup resource {value}")
         return value
 
     def invoke(entry, expected):
@@ -126,9 +137,9 @@ def check_country(
             cpu.emu_start(entry, 0x023F8000, count=350000)
         except UcError as error:
             raise SystemExit(
-                f"country selector at {cpu.reg_read(UC_ARM_REG_PC):#x}, LR {cpu.reg_read(UC_ARM_REG_LR):#x}: {error}"
+                f"New Game at {cpu.reg_read(UC_ARM_REG_PC):#x}, LR {cpu.reg_read(UC_ARM_REG_LR):#x}: {error}"
             ) from error
-        check("country return", cpu.reg_read(UC_ARM_REG_PC), 0x023F8000)
+        check("setup return", cpu.reg_read(UC_ARM_REG_PC), 0x023F8000)
         check("setup result", cpu.reg_read(UC_ARM_REG_R0), expected)
 
     def frame():
@@ -140,6 +151,7 @@ def check_country(
     released = []
     cursors = []
     labels = []
+    name_glyphs = []
     cues = []
     freed = []
     cards = []
@@ -170,7 +182,8 @@ def check_country(
                 store(card_files + 0x20, game_text)
         elif name == "func_02015984":
             # Display buffers are stubbed. Supply one reusable sprite slot.
-            check("region sprite display", arg, 1)
+            if word(setup) != 3:
+                check("region sprite display", arg, 1)
             result = 0x02311000
         elif name == "func_02003468":
             languages.append(arg)
@@ -178,18 +191,33 @@ def check_country(
             prompts.append((arg, word(uc.reg_read(UC_ARM_REG_SP) + 4)))
         elif name == "File_Load":
             check("file alignment", uc.reg_read(UC_ARM_REG_R1), 4)
+            resource = path(arg)
             result = 0x02310000 + 4 * len(files)
-            files[result] = path(arg)
+            if resource in name_files:
+                data = name_files[resource]
+                if len(data) > 0x4000:
+                    raise SystemExit(f"{resource} exceeds test workspace")
+                result = 0x02312000 if "_text_" in resource else 0x02316000
+                uc.mem_write(result, data)
+            files[result] = resource
         elif name == "Display_LoadGraphics":
             graphics.append((files[word(arg)], word(arg + 0x14) & 15))
         elif name == "File_Free":
             released.append(files[arg])
         elif name == "func_0201d8cc":
+            if word(setup) == 3:
+                # The draw routine reads a cursor descriptor through this slot.
+                store(gender + 0x1C, 0x02311800)
+                store(0x02311830, 0x02311900)
+                store(gender + 0x20, 1)
             paths = word(uc.reg_read(UC_ARM_REG_SP) + 8)
             cursors.extend(path(word(paths + i * 4)) for i in range(4))
         elif name == "func_02007418":
-            check("country text size", uc.reg_read(UC_ARM_REG_R1), 12)
-            if word(setup) == 2:
+            check("setup text size", uc.reg_read(UC_ARM_REG_R1), 12)
+            if word(setup) == 4:
+                name_glyphs.append(uc.mem_read(arg, 1)[0])
+                result = 6  # Synthetic width for the name editor.
+            elif word(setup) == 2:
                 rows.append(arg)
             else:
                 labels.append(bytes(uc.mem_read(arg, 4)))
@@ -212,7 +240,7 @@ def check_country(
         cpu.mem_write(name_buffer, b"\xa5" * 32)
         buffers = [
             (selector, 40),
-            (addresses["data_ov013_021d41a8"], 40),
+            (gender, 40),
             (region_state, 168),
         ]
         for ptr, length in buffers:
@@ -431,6 +459,174 @@ def check_country(
         if freed != [2, 1] or cards != [original, language, original]:
             raise SystemExit(f"{code} region cleanup: {freed}, {cards}")
 
+    def select_gender(stylus, initial, parts):
+        # The two +0x2C halfwords belong to separate structures.
+        region = word(profile + 0x2C)
+        store(setup + 0x2C, 0xCAFE0000 | initial)
+        store(profile + 0x54, parts[0] | parts[1] << 10)
+        cpu.mem_write(profile + 0x58, b"\xa5" * 36)
+        cpu.mem_write(touch, bytes(0x34))
+        store(keys + 0x54, 0)
+        for log in (cards, languages, prompts, graphics, released, cursors, freed, cues):
+            log.clear()
+        frame()
+        check("gender update", word(gender), 1)
+        check("initial gender", word(gender + 8), initial)
+        if cards != [5] or languages != [5] or prompts != [(0x6AA, 2)]:
+            raise SystemExit(f"gender setup: {cards}, {languages}, {prompts}")
+        expected = [
+            *GRAPHICS[:2], GRAPHICS[3], ("/charamake/genderbutton.lz5bg", 9), GRAPHICS[4]
+        ]
+        if graphics != expected or released != [p for p, target in expected if target != 2]:
+            raise SystemExit(f"gender graphics: {graphics}, {released}")
+        if cursors != [
+            "/menucommon/select_cursor03.lz" + ext
+            for ext in ("ncer", "nanr", "ncgr", "nclr")
+        ]:
+            raise SystemExit(f"gender cursor: {cursors}")
+        check("gender main planes", word(0x04000000) & 0x1F00, 0x1D00)
+        check("gender sub planes", word(0x04001000) & 0x1F00, 0x1800)
+        for _ in range(16):
+            frame()
+        check("gender ready", word(gender), 0x10001)
+        choice = 1 - initial
+        if stylus:
+            for x in (56, 158):
+                for px, py in ((x - 1, 76), (x + 40, 76), (x, 75), (x, 116)):
+                    point(px, py)
+                    point(px, py, True)
+                    check("outside gender buttons", word(gender), 0x10001)
+                    check("unchanged gender", word(gender + 8), initial)
+            x = (56, 158)[choice]
+            point(x, 76)
+            check("gender highlight", word(gender + 8), choice)
+            point(x + 39, 115, True)
+            moves = 1
+        else:
+            store(keys + 0x50, 1 << 16)
+            for key, selected in ((16, choice), (32, initial), (32, choice)):
+                store(keys + 0x54, key << 16)
+                frame()
+                check("gender toggle", word(gender + 8), selected)
+            store(keys + 0x54, 1)
+            frame()
+            moves = 3
+        check("gender confirmed", word(gender), 0x20001)
+        if cues != [0x49] * moves + [0x4A]:
+            raise SystemExit(f"gender cues: {cues}")
+        cpu.mem_write(touch, bytes(0x34))
+        store(keys + 0x54, 0)
+        for i in range(1, 33):
+            frame()
+            check("gender blink", word(gender + 16), (i >> 2) & 1)
+        check("gender fading out", word(gender), 0x30001)
+        for _ in range(16):
+            frame()
+        check("gender cleanup", word(gender), 2)
+        check("uncommitted choice", word(setup + 0x2C), 0xCAFE0000 | initial)
+        check("uncommitted colors", word(profile + 0x58), 0xA5A5A5A5)
+        frame()
+        check("gender terminator", word(gender), 3)
+        check("gender saved", word(setup + 0x2C), 0xCAFE0000 | choice)
+        check("region retained", word(profile + 0x2C), region)
+        if freed != [2, 1]:
+            raise SystemExit(f"gender buffer release: {freed}")
+        for display in (0x04000000, 0x04001000):
+            check("gender planes hidden", word(display) & 0x1F00, 0)
+        for offset, table, part in (
+            (0x58, "data_0209b6ba", parts[0]),
+            (0x5A, "data_0209b6ee", parts[1]),
+        ):
+            color = 0x4210
+            if part:
+                color = word(addresses[table] + 2 * (13 * choice + part - 1)) & 0xFFFF
+            check("profile color", word(profile + offset) & 0xFFFF, color)
+        value = 0x44 if choice else 6
+        if cpu.mem_read(profile + 0x5C, 29) != bytes([value]) * 29:
+            raise SystemExit("gender profile defaults mismatch")
+        if cpu.mem_read(profile + 0x79, 3) != b"\xa5" * 3:
+            raise SystemExit("gender defaults crossed their boundary")
+        frame()
+        check("gender exit", word(setup), 4)
+
+    def check_filter(editor):
+        # The Japanese table has a final entry where the E table has an end offset.
+        settings = word(profile + 0x2438)
+        for suffix, language, count in (("e", 5, 1446), ("j", 0, 555)):
+            text = f"/bin/bw_text_{suffix}.bin"
+            index = f"/bin/bw_indx_{suffix}.bin"
+            offsets = [offset for offset, in struct.iter_unpack("<H", name_files[index])]
+            if suffix == "e":
+                check("filter end offset", offsets.pop(), len(name_files[text]))
+            check(f"filter {suffix} count", len(offsets), count)
+            store(profile + 0x2438, settings & ~0x700 | language << 8)
+            for entry in (0, count - 1):
+                sample = name_files[text][offsets[entry]:].split(b"\0", 1)[0]
+                if suffix == "e":
+                    sample = sample.upper()
+                if not 0 < len(sample) < 32:
+                    raise SystemExit(f"invalid {suffix} filter entry {entry}")
+                released.clear()
+                cpu.mem_write(0x0231A000, sample + b"\0")
+                cpu.reg_write(UC_ARM_REG_R0, editor)
+                cpu.reg_write(UC_ARM_REG_R1, 0x0231A000)
+                invoke(addresses["func_ov001_0214919c"], 0)
+                if released != [text, index]:
+                    raise SystemExit(f"filter {suffix} entry {entry}: {released}")
+        store(profile + 0x2438, settings)
+
+    def edit_name(probe_filter):
+        scratch = addresses["data_ov001_0214c3b4"]
+        editor = addresses["data_ov001_0214c3d4"]
+        name_glyphs.clear()
+        freed.clear()
+        released.clear()
+        graphics.clear()
+        files.clear()
+        frame()
+        check("name update", word(scratch), 1)
+        check("name pointer", word(editor + 0x98), name_buffer)
+        check("initial name length", word(editor + 0x28) & 0xFFFF, 4)
+        if cpu.mem_read(editor + 0x9C, 5) != b"Test\0" or bytes(name_glyphs) != b"Test":
+            raise SystemExit("name initialization lost the profile text")
+        if probe_filter:
+            check_filter(editor)
+        released.clear()
+        for _ in range(16):
+            frame()
+        check("name ready", word(editor), 1)
+        store(keys + 0x50, 1 << 16)
+        store(keys + 0x54, 2)  # B deletes the last character.
+        frame()
+        if cpu.mem_read(editor + 0x9C, 4) != b"Tes\0":
+            raise SystemExit("name deletion failed")
+        store(keys + 0x54, 8)  # Start selects the confirmation button.
+        frame()
+        check("name button row", word(editor + 0x18), 1)
+        check("name confirm button", word(editor + 0x1C), 3)
+        store(keys + 0x54, 1)
+        frame()
+        store(keys + 0x54, 0)
+        check("name accepted", word(editor + 0xDC), 1)
+        if released != ["/bin/bw_text_e.bin", "/bin/bw_indx_e.bin"]:
+            raise SystemExit(f"name filter resources: {released}")
+        check("name fading out", word(editor), 2)
+        for _ in range(16):
+            frame()
+        check("name cleanup", word(scratch), 2)
+        if cpu.mem_read(name_buffer, 5) != b"Test\0":
+            raise SystemExit("name committed before cleanup")
+        frame()
+        check("name terminator", word(scratch), 3)
+        check("name result", word(scratch + 16), 1)
+        if freed != [1, 2] or cpu.mem_read(name_buffer, 4) != b"Tes\0":
+            raise SystemExit(f"name cleanup failed: {freed}")
+        check("outer stage", word(setup), 4)
+        frame()
+        check("name exit", word(setup), 5)
+        for offset in (0, 8, 12):
+            check("name workspace reset", word(scratch + offset), 0)
+
     for route in ("buttons", "drag", *REGIONS):
         start(5, 5)
         initialize(1, 41)
@@ -514,6 +710,10 @@ def check_country(
         frame()
         check("region exit", word(setup), 3)
         check("country preserved", word(setup + 0x30), 0x10000 | index)
+        parts = ((0, 13), (1, 0), (13, 1))[index % 3]
+        select_gender(route != "buttons", index & 1, parts)
+        edit_name(probe_filter=route == "buttons")
+        check("country after name dispatch", word(setup + 0x30), 0x10000 | index)
         # Re-enter the selector with a different default and the previous choice.
         store(setup, 1)
         store(selector, 0)

@@ -174,7 +174,7 @@ def test_new_game_layout():
         (
             "ov013",
             64,
-            (0x021536A0, 0x02153784, 0x02153F50),
+            (0x021536A0, 0x02153784, 0x021539B0, 0x02153F50),
             [
                 (0x0214CF4C, 0x02154104, 64),
                 (0x0214CF50, 0x02153680, 64),
@@ -182,6 +182,10 @@ def test_new_game_layout():
                 (0x0214D064, 0x02153828, 64),
                 (0x0214DF50, 0x021D4180, 64),
                 (0x0214DF54, 0x02153778, 64),
+                (0x0214E190, 0x021534E4, 64),
+                (0x0214EA54, 0x021534E4, 64),
+                (0x0214EB70, 0x021D41A8, 64),
+                (0x0214EB74, 0x021539A4, 64),
                 (0x02151BFC, 0x021D42C0, 64),
                 (0x0215298C, 0x0214C22C, 0),
                 (0x02152AC0, 0x021D42E4, 64),
@@ -201,6 +205,9 @@ def test_new_game_layout():
                 (0x02153778, 0x0214D340, 64),
                 (0x0215377C, 0x0214DAD4, 64),
                 (0x02153780, 0x0214DEA8, 64),
+                (0x021539A4, 0x0214E194, 64),
+                (0x021539A8, 0x0214E754, 64),
+                (0x021539AC, 0x0214EA58, 64),
                 (0x02153F44, 0x02151CF8, 64),
                 (0x02153F48, 0x02152448, 64),
                 (0x02153F4C, 0x021529A8, 64),
@@ -247,3 +254,29 @@ def test_new_game_checks_local_and_shared_pointers(module, padding, ends, sites)
         broken[end - start + padding] = 1
         with pytest.raises(SystemExit, match="terminator"):
             check_callbacks(module, start, original, broken, layout)
+
+
+def test_name_dispatch_moves_with_overlay_1_and_main():
+    start = 0x02141700
+    layout = expected_layout("shift", {"ov001": (1, start)})
+    original = bytearray(0x0214BA98 - start)
+    shifted = bytearray(len(original) + 64)
+    sites = {
+        0x02146A34: 0x0214C3B4,
+        0x02146A38: 0x0214BA88,
+        0x0214BA88: 0x02146458,
+        0x0214BA8C: 0x02146950,
+        0x0214BA90: 0x021469A0,
+    }
+    for site, target in sites.items():
+        struct.pack_into("<I", original, site - start, target)
+        struct.pack_into("<I", shifted, site - start + 64, target + 192)
+    check_callbacks("ov001", start, original, shifted, layout)
+    for site, target in sites.items():
+        broken = shifted.copy()
+        struct.pack_into("<I", broken, site - start + 64, target + 128)
+        with pytest.raises(SystemExit, match=f"ov001 callback/data {site:#010x}"):
+            check_callbacks("ov001", start, original, broken, layout)
+    shifted[-4] = 1
+    with pytest.raises(SystemExit, match="terminator"):
+        check_callbacks("ov001", start, original, shifted, layout)

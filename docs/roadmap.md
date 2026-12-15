@@ -87,11 +87,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    exits. Buttons and touch select Wi-Fi or [New Game](shift.md#new-game).
    Wi-Fi leads to 6 and 0, then back to 28 and 31. New Game runs profile
    setup, the 42-country selector and all eight [home region lists](shift.md#home-region)
-   in 13. The test checks scrolling, the profile write and language
-   restoration. Stages 3–7 in 13 and all three stages in 18 still use
-   simulated results.
+   in 13. It continues through [gender selection and name entry](shift.md#gender-selection-and-name-entry)
+   into stage 5, with keyboard drawing stubbed. Stages 5–7 in 13 and
+   all three stages in 18 still use simulated results.
    Three combined layouts [match the first save in melonDS](shift.md#runtime-checks-and-limits).
-   Exercise the stage 3 table at 0x021539A4 and verify the load order in game.
+   Exercise stage 5 at 0x0214CC30 and verify the load order in game.
 
 ## Phase 5 — Editable data (in progress)
 

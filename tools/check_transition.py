@@ -448,12 +448,17 @@ def run(root: Path) -> None:
         for group in ("CharaMake", "Common", "MenuCommon")
         for name, _ in pac.parse_pac(archives[f"Data_arc_pac/{group}.pac"])
     }
+    name_files = {
+        "/bin/" + name: data
+        for name, data in pac.parse_pac(archives["Data_arc_pac/bin.pac"])
+        if name in ("bw_text_e.bin", "bw_indx_e.bin", "bw_text_j.bin", "bw_indx_j.bin")
+    }
     del rom, archives
     symbols = (root / "arm9.o.xMAP").read_text(encoding="utf-8", errors="replace")
     addresses = {
         name: int(address, 16)
         for address, name in re.findall(
-            r"^\s*([0-9A-F]{8}) [0-9A-F]{8} \.(?:text|bss|data)\s+(\w+)\s",
+            r"^\s*([0-9A-F]{8}) [0-9A-F]{8} \.(?:text|bss|data|rodata)\s+(\w+)\s",
             symbols,
             re.MULTILINE,
         )
@@ -782,7 +787,7 @@ def run(root: Path) -> None:
         check("initial setup stage", word(setup), 0)
         check("initial setup substage", word(setup + 4), 0)
         if not stylus:
-            check_country(cpu, addresses, members, messages)
+            check_country(cpu, addresses, members, messages, name_files)
         for i, name in enumerate(STAGES_13):
             stubs[addresses[name]] = name
             store(setup + 4, 123)
@@ -972,7 +977,7 @@ def run(root: Path) -> None:
         f"{root} OK: frame poll, bank reset, arrays, displays, windows, fades, Flash paths, "
         f"2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
-        "24 returns via (6, 0) -> (28, 31), 50 indices"
+        "gender and name selection, 24 returns via (6, 0) -> (28, 31), 50 indices"
     )
 
 

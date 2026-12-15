@@ -119,6 +119,11 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
     # callback and an indirect call in the country selection screen.
     sites = {
         "main": [(0x02015FC8, "ov002")],
+        "ov001": [
+            (0x02146A34, "ov001"),
+            (0x02146A38, "ov001"),
+            *[(site, "ov001") for site in range(0x0214BA88, 0x0214BA94, 4)],
+        ],
         "ov002": [
             (0x021522C8, "ov031"),
             (0x02152350, "ov002"),
@@ -148,6 +153,10 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0214D064, "ov013"),
             (0x0214DF50, "ov013"),
             (0x0214DF54, "ov013"),
+            (0x0214E190, "ov013"),
+            (0x0214EA54, "ov013"),
+            (0x0214EB70, "ov013"),
+            (0x0214EB74, "ov013"),
             (0x02151BFC, "ov013"),
             (0x0215298C, "ov001"),
             (0x02152AC0, "ov013"),
@@ -160,6 +169,7 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             *[(site, "ov001" if site == 0x02153690 else "ov013")
               for site in range(0x02153680, 0x021536A0, 4)],
             *[(site, "ov013") for site in range(0x02153778, 0x02153784, 4)],
+            *[(site, "ov013") for site in range(0x021539A4, 0x021539B0, 4)],
             *[(site, "ov013") for site in range(0x02153F44, 0x02153F50, 4)],
         ],
         "ov016": [(0x02151B1C, "ov031")],
@@ -194,8 +204,9 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
               target + layout.displacement(owner, target))
 
     terminators = {
+        "ov001": (0x0214BA94,),
         "ov002": (0x02152374,),
-        "ov013": (0x021536A0, 0x02153784, 0x02153F50),
+        "ov013": (0x021536A0, 0x02153784, 0x021539B0, 0x02153F50),
         "ov018": (0x0215C0BC,),
     }
     for end in terminators.get(module, ()):

@@ -6,6 +6,30 @@ Konami's container format for everything under `Data_arc_pac/` (73 archives, 15,
 Status: **verified** on all 73 archives of `BYYP` (2026-12-15). The single-chunk layout and the
 table block head were not in the earlier community write-ups.
 
+## Name filter tables
+
+The [New Game name editor](../shift.md#gender-selection-and-name-entry)
+calls 0x0214919C in overlay 1. Its binary searches use little-endian
+16-bit byte offsets into the corresponding text member of `bin.pac`.
+The original files have different end conventions.
+
+| Index member | Offsets | Text member | Bytes | Records |
+| --- | ---: | --- | ---: | ---: |
+| `bw_indx_e.bin` | 1,447 | `bw_text_e.bin` | 12,437 | 1,446 |
+| `bw_indx_j.bin` | 555 | `bw_text_j.bin` | 4,380 | 555 |
+
+Both tables start at zero and follow bytewise sort order. E has one
+trailing zero byte per record and ends with the text size as a sentinel
+offset. Keep the duplicate at zero-based indices 862 and 863. J has two
+trailing zero bytes per record. Its last offset is 4,374, the start of
+a six-byte record. All 555 payloads round-trip through Shift JIS.
+
+The upper search indices at 0x02149774 and 0x021497A4 are 554 for J
+and 1,445 for E. The CPU test passes the first and last entries from
+each build to the validator, uppercasing the E samples. Each returns
+zero and releases both files. This checks the search boundaries. The
+full normalization rules and an editor for these binary members remain open.
+
 ## Inventory editor coverage
 
 Run `ninja pac-inventory` to generate `build/eur/pac-inventory.csv` from the

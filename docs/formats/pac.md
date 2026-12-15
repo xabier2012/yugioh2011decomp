@@ -58,6 +58,9 @@ For the six lists in `bin.pac`, use
 
 ## Edit compressed members
 
+For palette colors, use the [NCLR CSV workflow](nclr.md#edit-colors).
+For other changes, edit the decompressed binary as described below.
+
 Run `python tools/lz.py verify orig/baserom_eur.nds` to decompress and recompress
 every member with a `.lz*` extension, comparing the compressed bytes with the ROM.
 For a single member, start with the extracted files above. For example, to work

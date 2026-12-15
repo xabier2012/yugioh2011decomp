@@ -10,6 +10,7 @@ Usage:
     python tools/configure.py eur --decks extract/eur_pac/decks.jsonl
     python tools/configure.py eur --limits extract/eur_pac/limits
     python tools/configure.py eur --lz extract/eur_pac/raw
+    python tools/configure.py eur --palettes extract/eur_pac/palettes
 
 Ninja targets:
     (default)     objdiff.json, dsd checks and the SHA-1 comparison
@@ -122,6 +123,7 @@ parser.add_argument("--card-text", type=Path, help="read card_text_<language>.js
 parser.add_argument("--decks", type=Path, help="read decks from this JSON Lines file for the PAC build")
 parser.add_argument("--limits", type=Path, help="read limitYYYYMM.json files from this directory")
 parser.add_argument("--lz", type=Path, help="recompress <archive>/<member>.lz*.raw files from this directory")
+parser.add_argument("--palettes", type=Path, help="read <archive>/<member>.lznclr.csv files from this directory")
 parser.add_argument("--compiler", type=Path, help="pre-installed mwccarm root (contains <version>/mwccarm.exe)")
 parser.add_argument("--dsd", type=Path, help="pre-installed dsd executable")
 parser.add_argument("-w", dest="wine", default="./wibo", help="wibo/wine path (Linux/macOS only)")
@@ -423,22 +425,29 @@ def write_link(n: ninja_syntax.Writer, project: Project, lcf: str, objects: str,
 
 
 def raw_sources(files: dict[str, bytes]) -> dict[str, dict[str, str]]:
-    """Resolve uncompressed inputs against the original archive names before writing Ninja."""
-    if not args.lz:
-        return {}
+    """Resolve editable compressed members against archive names before writing Ninja."""
     sources = {}
-    for raw in args.lz.rglob("*.raw"):
-        if raw.is_file():
-            archive = raw.parent.relative_to(args.lz).as_posix()
+    for root, pattern in ((args.lz, "*.raw"), (args.palettes, "*.lznclr.csv")):
+        if not root:
+            continue
+        found = False
+        for raw in root.rglob(pattern):
+            if not raw.is_file():
+                continue
+            found = True
+            archive = raw.parent.relative_to(root).as_posix()
             path = f"Data_arc_pac/{archive}.pac"
-            sources.setdefault(path, {})[raw.name] = raw.as_posix()
-    if not sources:
-        parser.error(f"no <archive>/<member>.lz*.raw files in {args.lz}")
+            inputs = sources.setdefault(path, {})
+            if raw.stem in inputs:
+                parser.error(f"conflicting inputs for {raw.stem}: {inputs[raw.stem]} and {raw}")
+            inputs[raw.stem] = raw.as_posix()
+        if not found:
+            parser.error(f"no <archive>/{pattern} files in {root}")
     result = {}
     for path, inputs in sources.items():
         if path not in files:
-            parser.error(f"unknown archive for --lz: {path}")
-        names = {pac.safe_name(name) + ".raw": name for name, _ in pac.parse_pac(files[path])
+            parser.error(f"unknown archive: {path}")
+        names = {pac.safe_name(name): name for name, _ in pac.parse_pac(files[path])
                  if Path(name).suffix.lower().startswith(".lz")}
         for filename, source in inputs.items():
             if filename not in names:
@@ -505,6 +514,8 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
             if path in raw:
                 members.update(raw[path])
                 scripts.append("tools/lz.py")
+                if any(source.endswith(".lznclr.csv") for source in raw[path].values()):
+                    scripts.append("tools/nclr.py")
                 variables["raw"] = json.dumps(list(raw[path].values())).replace("$", "$$")
             n.build(output, "pack_lz" if path in raw else "pack_pac", template,
                     implicit=[*scripts, *members.values()], variables=variables)

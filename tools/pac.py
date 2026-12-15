@@ -210,19 +210,24 @@ def pack_directory(template: Path, directory: Path, output: Path, *replacements:
     if raw_members:
         from lz import compress
 
-        originals = {safe_name(name) + ".raw": (name, blob) for name, blob in members
+        originals = {safe_name(name): (name, blob) for name, blob in members
                      if Path(name).suffix.lower().startswith(".lz")}
         for raw in raw_members:
-            if raw.name not in originals:
+            if not raw.name.endswith((".raw", ".lznclr.csv")) or raw.stem not in originals:
                 raise ValueError(f"{raw.name}: no matching compressed member in {template}")
-            name, blob = originals[raw.name]
+            name, blob = originals[raw.stem]
             if name in replaced or name in compressed:
                 raise ValueError(f"duplicate replacement for {name}")
             if output.exists() and output.samefile(raw):
                 raise ValueError("output would overwrite an uncompressed input")
             if not blob:
                 raise ValueError(f"{name}: missing compression header")
-            compressed[name] = compress(raw.read_bytes(), blob[0])
+            if raw.name.endswith(".lznclr.csv"):
+                from nclr import rebuild
+
+                compressed[name] = rebuild(blob, raw)
+            else:
+                compressed[name] = compress(raw.read_bytes(), blob[0])
     data = pack_pac([(name, compressed[name] if name in compressed else path.read_bytes())
                      for name, path in paths.items()])
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -258,7 +263,7 @@ def main() -> int:
     pack.add_argument("output", type=Path)
     pack.add_argument("--replace", type=Path, action="append", default=[],
                       help="use a generated file for the member of the same name (repeatable)")
-    pack.add_argument("--raw-list", type=Path, help="JSON array of uncompressed .lz*.raw input paths")
+    pack.add_argument("--raw-list", type=Path, help="JSON array of .lz*.raw and .lznclr.csv input paths")
     config = sub.add_parser("rom-config", help="prepare a dsd configuration for ninja pac")
     config.add_argument("source", type=Path)
     config.add_argument("files", type=Path)

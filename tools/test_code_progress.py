@@ -1,0 +1,129 @@
+"""Synthetic code totals for the ARM9 ownership report."""
+
+import code_progress as cp
+import pytest
+
+
+def unit(name, complete=False, match=True):
+    return {
+        "name": name,
+        "metadata": {"complete": complete},
+        "functions": [
+            {
+                "name": "Entry",
+                "size": "32",
+                "address": "0",
+                "fuzzy_match_percent": 100 if match else 99,
+            }
+        ],
+        "measures": {
+            "total_functions": 1,
+            "matched_functions": int(match),
+            "total_code": "32",
+            "matched_code": "32" if match else "0",
+            "complete_code": "32" if complete else "0",
+        },
+    }
+
+
+def test_overlapping_addresses_and_incomplete_units(capsys):
+    units = [
+        unit("src/ov016/transition", complete=True),
+        unit("_dsd_gap@ov002_1", match=False),
+        unit("src/main/test"),
+    ]
+    report = {
+        "units": units,
+        "measures": {
+            "total_code": "96",
+            "matched_code": "64",
+            "complete_code": "32",
+            "total_functions": 3,
+            "matched_functions": 2,
+        },
+    }
+    summary = cp.summarize(
+        report,
+        {
+            ("ov016", "Entry"): cp.Symbol(0x02151B00),
+            ("ov002", "Entry"): cp.Symbol(0x02151B00, unknown_size=True),
+            ("main", "Entry"): cp.Symbol(0x020180D0),
+        },
+    )
+    assert len(summary) == 54
+    assert summary["all"]["game"]["matched_functions"] == 2
+    assert summary["all"]["game"]["complete_functions"] == 1
+    assert summary["all"]["unclassified"]["unknown_size"] == 1
+    assert summary["main"]["game"]["complete_code"] == 0
+    cp.display(summary, modules=True)
+    text = capsys.readouterr().out
+    assert "ov049   No reported code" in text
+    assert "100.00% matched, 50.00% linked" in text
+
+
+@pytest.mark.parametrize(
+    "address,group",
+    [
+        (0x02000800, "unclassified"),
+        (0x02000C5C, "game"),
+        (0x02007D24, "unclassified"),
+        (0x020096B8, "game"),
+        (0x02009CC4, "unclassified"),
+        (0x0200CA40, "game"),
+        (0x020310E0, "game"),
+        (0x020310E4, "library"),
+        (0x0209B45C, "unclassified"),
+    ],
+)
+def test_main_boundaries(address, group):
+    assert cp.ownership("main", cp.Symbol(address), 4) == group
+
+
+def test_crossing_boundary():
+    with pytest.raises(ValueError, match="crosses"):
+        cp.ownership("main", cp.Symbol(0x020310E0), 8)
+
+
+def test_symbol_kinds_and_ambiguity(tmp_path, monkeypatch):
+    monkeypatch.setattr(cp, "MODULES", ("main",))
+    path = tmp_path / "symbols.txt"
+    path.write_text(
+        "BuildInfo kind:data(any) addr:0x02000b88\n"
+        "Table kind:data(any) addr:0x02000b90\n"
+        "Start kind:function(thumb,size=0x0,unknown) addr:0x02000c5c\n"
+    )
+    symbols = cp.read_symbols(tmp_path)
+    assert ("main", "Table") not in symbols
+    assert cp.ownership("main", symbols["main", "BuildInfo"], 212) == "metadata"
+    assert symbols["main", "Start"].unknown_size
+    path.write_text(path.read_text() * 2)
+    with pytest.raises(ValueError, match="ambiguous"):
+        cp.read_symbols(tmp_path)
+    path.write_text("Body kind:function(arm,size=0x4) bad\n")
+    with pytest.raises(ValueError, match="malformed"):
+        cp.read_symbols(tmp_path)
+
+
+@pytest.mark.parametrize("scope", ["unit", "report"])
+def test_stale_counts(scope):
+    entry = unit("src/main/test")
+    report = {"units": [entry], "measures": entry["measures"].copy()}
+    (entry if scope == "unit" else report)["measures"]["matched_code"] = "33"
+    with pytest.raises(ValueError, match="matched_code"):
+        cp.summarize(report, {("main", "Entry"): cp.Symbol(0x020180D0)})
+
+
+def test_unmapped_and_missing_entries():
+    assert cp.module_name("src/ov016_transition/test") == "ov016"
+    with pytest.raises(ValueError, match="identify module"):
+        cp.module_name("other/test")
+    entry = unit("src/main/test")
+    report = {"units": [entry], "measures": entry["measures"]}
+    symbols = {("main", "Entry"): cp.Symbol(0x020180D0)}
+    with pytest.raises(ValueError, match="absent"):
+        cp.summarize({"units": []}, symbols)
+    with pytest.raises(ValueError, match="missing or duplicate"):
+        cp.summarize(report, {})
+    report["units"].append(entry)
+    with pytest.raises(ValueError, match="missing or duplicate"):
+        cp.summarize(report, symbols)

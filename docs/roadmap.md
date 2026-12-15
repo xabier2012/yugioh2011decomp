@@ -37,14 +37,13 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 ## Phase 2 — Identify compilers and libraries (in progress)
 
 1. Find which compiler version builds the game code, and which builds each SDK library.
-   Game code: done, `dsi/1.x` at `-O4,s` ([toolchain.md](toolchain.md)); 105 functions (ARM9
-   main and overlay 1) are built from C. Still open: which `dsi/1.x` release, and the
-   libraries.
+   The game uses `dsi/1.x` at `-O4,s` ([toolchain.md](toolchain.md)).
+   The exact release and the library compilers remain open.
 2. Set up Ghidra 11.2.1 + dsd-ghidra and sync it with `config/`. Done (the workspace drives
    it without the GUI).
 3. Label SDK functions: `dsd sig` signatures, the two bundled FS signatures, and manual work
-   guided by NitroSDK names. Started: six `OS_`/`MI_`/`CARD` functions
-   ([arm9_main.md](arm9_main.md)).
+   guided by NitroSDK names. The [SDK table](arm9_main.md#sdk) records
+   the evidence and confidence for each name.
 4. Split ARM9 main into translation units (`delinks.txt`): SDK, MSL runtime, game. The game
    code ends at 0x020310e4 ([arm9_main.md](arm9_main.md)); the library ranges are still rough.
 
@@ -53,9 +52,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 1. SDK headers written by hand from what the binary shows (`libs/*/include/`).
 2. All game code of ARM9 main (0x02000c5c-0x020310e4), in contiguous stretches, one source file
    at a time. Started: archives, decks, scripts, cards and saves ([arm9_main.md](arm9_main.md)).
-3. Map the 50 overlays: what each one does and which ranges are library code. Report progress
-   for game code apart from library code.
-4. Decompile the game overlays, among them the duel logic (overlays 3 and 5 so far).
+3. [Code ownership](code_progress.md) covers the main game and library
+   ranges and the overlay 16 transition. `ninja code-progress` reports
+   the remaining unclassified code separately. Map the other overlays
+   and ITCM before computing a game-wide percentage.
+4. Decompile the game overlays, including duel logic in overlays 3 and 5.
+   Overlay 16 now links entirely from C. Overlay 1 has three complete units.
 5. Name and document as we go; every claim in `docs/` cites how it was checked.
 
 ## Phase 4 — Shiftable build (in progress)

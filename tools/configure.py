@@ -44,6 +44,7 @@ Ninja targets:
     check         dsd check modules + dsd check symbols
     objdiff       objdiff.json for the objdiff GUI / CLI
     report        build/<version>/report.json (progress)
+    code-progress split reported code into game, library and unclassified ranges
     dis           disassembly in build/<version>/asm (read-only reference)
     download_tools
 """
@@ -490,6 +491,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     objdiff_args = f'--scratch --compiler {DECOMP_ME_COMPILER} --c-flags "{CC_FLAGS}" --custom-make ninja'
     n.rule("objdiff", f"{DSD_CMD} {DSD_BASE_FLAGS} objdiff --config-path $config_path {objdiff_args}", description="OBJDIFF")
     n.rule("objdiff_report", f"{OBJDIFF_CMD} report generate -o $out", description="REPORT $out")
+    n.rule("code_progress", "$python tools/code_progress.py", description="CODE PROGRESS")
     configure_args = subprocess.list2cmdline(sys.argv[1:])
     n.rule("configure", f"$python tools/configure.py {configure_args}", generator=True, description="CONFIGURE")
     n.newline()
@@ -930,6 +932,7 @@ def write_builds(n: ninja_syntax.Writer, project: Project, files: dict[str, byte
     report = (project.build / "report.json").as_posix()
     n.build(report, "objdiff_report", "objdiff.json", implicit=[OBJDIFF] + delink_outputs + source_objects)
     n.build("report", "phony", report)
+    n.build("code-progress", "code_progress", report, implicit=["tools/code_progress.py"] + project.symbols_files)
     n.newline()
 
     n.build("dis", "disassemble", project.dsd_configs(), implicit=[DSD],

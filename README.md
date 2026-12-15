@@ -21,8 +21,9 @@
 | Metric | Now |
 | --- | --- |
 | **Rebuilt ROM** | `ninja sha1` passes. The linker uses objects from the original ROM for unfinished units. |
-| **Matching C functions** | 660 of 21,855 functions (3.02 %) cover 56,486 of 4,516,578 code bytes (1.25 %) |
-| **Linked from C** | 632 functions in 24 complete units cover 48,288 code bytes (1.07 %) |
+| **Matching C functions** | 661 of 21,855 functions (3.02 %) cover 56,518 of 4,516,578 code bytes (1.25 %) |
+| **Linked from C** | 633 functions in 25 complete units cover 48,320 code bytes (1.07 %) |
+| **Code ownership** | [`ninja code-progress`](docs/code_progress.md) separates 179,016 bytes of mapped game code from libraries, metadata and 3,905,386 unclassified bytes. |
 | **Shift tests** | Main and overlay 1 grow together and reach country selection in melonDS. Overlays 3 and 5 pass [static relocation checks](docs/shift.md). |
 | **Archive rebuild** | [Repacking all 73 PACs](docs/formats/pac.md) from 15,491 extracted members produces a byte-identical ROM. |
 | **Cards and scripts** | Edit [card data, pictures and decks](docs/formats/cards.md), [puzzles](docs/formats/ydq.md), [tutorials](docs/formats/tutorial.md) and [RPG scripts](docs/formats/rpg_ws.md). |
@@ -30,7 +31,9 @@
 | **3D animations** | Edit [visibility](docs/formats/nsb.md#edit-visibility-animations), [texture patterns](docs/formats/nsb.md#edit-texture-patterns), [material colors and alpha](docs/formats/nsb.md#edit-material-animations) and [animated texture transforms](docs/formats/nsb.md#edit-animated-texture-transforms). [Preview a frame](docs/formats/nsb.md#preview-a-texture-transform-frame) with multiple animations applied together. |
 | **Joint animations** | Edit [translations](docs/formats/nsb.md#edit-joint-translations) in 986 animations, [scales and inverses](docs/formats/nsb.md#edit-joint-scales) in 58 and [rotation references](docs/formats/nsb.md#edit-joint-rotation-keys) in 819. The packed rotation matrices remain binary. |
 
-The percentages above measure code matching and linking. They include libraries.
+The percentages above use objdiff totals including libraries and one
+metadata entry. The game-only map is partial. Overlay 16 is the first
+overlay whose entire code section [links from C](docs/code_progress.md#overlay-16-transition).
 For editable data, the [roadmap](docs/roadmap.md#phase-5--editable-data-in-progress)
 tracks which fields can be changed and rebuilt. Some archive members still require
 binary editing.

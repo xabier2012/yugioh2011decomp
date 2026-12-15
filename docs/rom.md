@@ -51,8 +51,8 @@ that starts right after the end (code + BSS) of its parent.
 | --- | --- | --- |
 | `0x02141700` | 0, 1, 3, 11, 27 | end of ARM9 static BSS |
 | `0x0214C840` | 4, 7, 8, 9, 10, 12, 13, 14, 15, 17, 18, 23, 25, 28, 36, 37, 38, 40, 43, 44, 45, 46 | end of overlay 1 |
-| `0x02151B00` | 2, 6, 16, 19, 20, 21, 22, 24, 26, 33, 39 | to be determined |
-| `0x0215CA40` | 29, 30, 31, 32, 34, 35, 42 | to be determined |
+| `0x02151B00` | 2, 6, 16, 19, 20, 21, 22, 24, 26, 33, 39 | end of overlay 0 |
+| `0x0215CA40` | 29, 30, 31, 32, 34, 35, 42 | end of overlay 28 |
 | `0x022C5900` | 5, 41 | end of overlay 3 |
 | `0x022DC640` | 47, 49 | end of overlay 41 |
 | `0x022DE640` | 48 | end of overlay 47 |
@@ -63,8 +63,17 @@ Largest overlays: 3 (`0x152CE0` code+data, `0x31520` BSS), 5 (`0xD4820`), 6 (`0x
 Community notes (unverified, see [references.md](references.md)) describe overlay 3 as the card
 effect engine, with cid-keyed tables of per-card handlers.
 
-Every overlay has a non-empty `.sinit` range (static initializers), a strong hint that the game
-is at least partly C++.
+The parent column compares load addresses with the sum of base, loaded
+size and BSS size in the ROM's ARM9 overlay table. It describes memory
+layout. Actual load sequences need separate evidence.
+
+All 50 initializer ranges end in a zero word. In 18 overlays that is
+the only word. Comparing the ranges with the decompressed binaries
+shows that overlays 9, 12, 22, 24, 26, 27 and 48 consist of 32 zero
+bytes each with no BSS. Overlay 49 contains 0x100 bytes of read-only
+data followed by the terminator and padding, with 0x60C0 bytes of BSS.
+Overlay 16 also has a zero-only initializer range but contains a
+[32-byte transition function](code_progress.md#overlay-16-transition).
 
 ## File system (NitroFS)
 

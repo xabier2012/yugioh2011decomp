@@ -1,0 +1,101 @@
+# NSCR screen maps
+
+## Edit a screen
+
+The [screen tool](../../tools/nscr.py) exports 271 maps from five BYYP
+archives. Start with the [PAC extraction](pac.md#build-a-rom-from-the-extracted-members).
+Every `.lznscr` has a matching [NCGR](ncgr.md) tile sheet and
+[NCLR](nclr.md) palette in the same archive. Keep the three extracted
+files together. The exporter protects existing CSVs and can share a
+directory with the [NTBG maps and NTTX block tables](ntbg.md).
+
+```sh
+python tools/nscr.py export extract/eur_pac/Data_arc_pac extract/eur_pac/maps
+python tools/configure.py eur --maps extract/eur_pac/maps
+ninja pac-sha1
+```
+
+Open a `.lznscr.map.csv` in a text or spreadsheet editor. Keep the
+header and every coordinate exactly once. Rows can be reordered.
+Coordinates start at (0, 0) in the top left. Run `ninja pac` after
+saving. To edit a subset, mirror the paths under `Data_arc_pac/`
+and append `.map.csv` to each selected member. Rerun configure when
+adding or removing inputs.
+
+| Column | Meaning |
+| --- | --- |
+| `x`, `y` | Column and row in 8×8 cells |
+| `tile` | Zero-based NCGR tile index, at most 1,023 |
+| `hflip`, `vflip` | Horizontal and vertical flip flags, each 0 or 1 |
+| `bank` | Palette bank ID from NCLR, always zero for color mode 1 |
+
+Use `--tiles` and `--palettes` alongside `--maps` to change the companion
+files. The PAC writer checks tile and bank references against the versions
+being packed, including companion replacements. A raw override and a CSV
+cannot supply the same screen. For a single member use fresh output paths.
+
+```sh
+python tools/nscr.py export menu.lznscr menu.lznscr.map.csv
+python tools/nscr.py build menu.lznscr menu.lznscr.map.csv build/edited.lznscr
+```
+
+## Verified BYYP layout
+
+After [LZ decompression](pac.md#lz10-and-lz11) every file has the
+following little-endian fields. The ARM9 routine at 0x0203E6A8 looks up
+the `NRCS` block through 0x0203E6D8 and returns its payload address at
+block +8. Calls include 0x0215D50C in overlay 29 and 0x02167E68 in
+overlay 31.
+
+| Offset | Type | Field |
+| --- | --- | --- |
+| 0 | 4 bytes | `RCSN` |
+| 4, 6 | u16 each | Byte order 0xFEFF, version 0x0100 |
+| 8 | u32 | File size |
+| 12, 14 | u16 each | First block offset 16, block count 1 |
+| 16 | 4 bytes | `NRCS` |
+| 20 | u32 | Block size including its header |
+| 24, 26 | u16 each | Width and height in pixels |
+| 28, 30 | u16 each | Color mode and map format, the latter always zero |
+| 32 | u32 | Byte count of the cell array |
+| 36 | u16 array | One word per 8×8 cell |
+
+The 209,920 words use bits 0–9 for the tile, 10 and 11 for the two
+flip flags and 12–15 for the bank. Every tile index fits the companion
+sheet. The writer preserves the original 36-byte header.
+
+| Color mode | Maps | NCGR depth | Observed palette use |
+| --- | ---: | --- | --- |
+| 0 | 22 | 4 bits | Bank numbers can be sparse |
+| 1 | 248 | 8 bits | Bank 0 |
+| 2 | 1 | 8 bits | `RACE/r01_radar` has 16 banks and uses bank 0 |
+
+In `RPG2D/mess_w`, twelve cells select bank 3 although the matching
+NCLR contains only banks 0 and 1. The writer lets a cell retain its
+original bank when the local palette lacks it. It rejects assigning
+a missing bank to another cell. In `RPG2D_TI/title_reset` the NCGR uses
+4-bit tiles and the NCLR holds one 256-color bank. All cells select
+bank 0. Runtime palette selection in these two cases remains open.
+
+## Panel order
+
+The 266 screens of 256×192 pixels and four of 256×256 use row order.
+The 512×192 `RPG2D_TI/title_bg01` stores the left 32×24 cells followed
+by the right 32×24 cells. In the CSV, (32, 0) refers to stored word 768
+and (0, 1) to word 32.
+
+This layout is inferred from color continuity. For the wide screen,
+decode the companion tiles and palette, then sum the absolute differences
+in the three 5-bit channels between adjacent pixels across tile boundaries.
+The two-panel interpretation gives 16,673 horizontally and 21,006
+vertically. Using 64 consecutive cells per row gives 17,335 and 79,377.
+In-game placement and flip behavior still need verification.
+
+## Rebuild checks
+
+All 271 CSVs reproduced the compressed members byte for byte. The 73
+archives and the ROM also matched with the other editable data enabled.
+In copies of `mess_w` and `title_bg01`, reversing the CSV rows and
+editing cells (0, 0) and (32, 0) respectively changed only the intended
+words. Restoring the second CSV rebuilt just its archive and kept the
+first edit.

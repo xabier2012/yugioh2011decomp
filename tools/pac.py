@@ -37,6 +37,7 @@ MAP_SUFFIX = ".lz5bg.map.csv"
 BG_TILE_SUFFIX = ".lz5bg.png"
 TEXTURE_SUFFIX = ".lz5tx.png"
 BLOCK_SUFFIX = ".lz5tx.map.csv"
+SCREEN_SUFFIX = ".lznscr.map.csv"
 PAIRS_PER_CHUNK = 63
 MORE_PAIRS = 0xFFFF
 INDEX_BLOCKS = 64
@@ -195,7 +196,10 @@ def group_sources(sources: list[Path] | tuple[Path, ...]) -> dict[str, dict[str,
     groups = {}
     for path in sources:
         name = path.stem
-        if path.name.endswith((MAP_SUFFIX, BLOCK_SUFFIX)):
+        if path.name.endswith(SCREEN_SUFFIX):
+            name = name.removesuffix(".map")
+            kind = "screen"
+        elif path.name.endswith((MAP_SUFFIX, BLOCK_SUFFIX)):
             name = name.removesuffix(".map")
             kind = "blocks" if path.name.endswith(BLOCK_SUFFIX) else "map"
         elif path.name.endswith(PALETTE_SUFFIXES):
@@ -240,6 +244,7 @@ def pack_directory(template: Path, directory: Path, output: Path, *replacements:
             raise ValueError("output would overwrite the replacement")
         paths[replacement.name] = replacement
     compressed = {}
+    screens = {}
     if raw_members:
         from lz import compress
 
@@ -255,7 +260,9 @@ def pack_directory(template: Path, directory: Path, output: Path, *replacements:
                 raise ValueError("output would overwrite an uncompressed input")
             if not blob:
                 raise ValueError(f"{name}: missing compression header")
-            if "texture" in inputs or "blocks" in inputs:
+            if "screen" in inputs:
+                screens[name] = (blob, inputs["screen"])
+            elif "texture" in inputs or "blocks" in inputs:
                 from nttx import rebuild
 
                 compressed[name] = rebuild(blob, inputs.get("texture"), inputs.get("palette"), inputs.get("blocks"))
@@ -277,8 +284,18 @@ def pack_directory(template: Path, directory: Path, output: Path, *replacements:
                 compressed[name] = rebuild(blob, inputs["tiles"])
             else:
                 compressed[name] = compress(inputs["raw"].read_bytes(), blob[0])
-    data = pack_pac([(name, compressed[name] if name in compressed else path.read_bytes())
-                     for name, path in paths.items()])
+    def member_data(name: str) -> bytes:
+        if name not in paths:
+            raise ValueError(f"missing companion {name} in {template}")
+        return compressed[name] if name in compressed else paths[name].read_bytes()
+
+    # Validate maps against the actual graphics and palette packed with them.
+    for name, (blob, source) in screens.items():
+        from nscr import rebuild
+
+        stem = name.removesuffix(".lznscr")
+        compressed[name] = rebuild(blob, source, member_data(stem + ".lzncgr"), member_data(stem + ".lznclr"))
+    data = pack_pac([(name, member_data(name)) for name in paths])
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(data)
 

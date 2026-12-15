@@ -107,6 +107,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 17. [64×64 card pictures](formats/cards.md#edit-64x64-card-pictures)
     are editable as 4,306 indexed PNGs with individual palette CSVs.
     Changing a tile's palette bank updates its map entry and DFPL byte.
+18. [NSCR screen maps](formats/nscr.md) expose 209,920 cells in 271
+    CSVs and check their companion NCGR and NCLR files.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

@@ -28,12 +28,22 @@ COLUMNS = ["x", "y", "tile", "hflip", "vflip", "bank"]
 
 
 @dataclass(frozen=True)
-class TileMap:
+class CellGrid:
     start: int
     width: int
     height: int
     tiles: int
-    banks: int
+    banks: frozenset[int]
+
+    def offset(self, index: int) -> int:
+        return self.start + index * ENTRY.size
+
+    def accepts_bank(self, index: int, bank: int) -> bool:
+        return bank in self.banks and 0 <= bank < 16
+
+
+@dataclass(frozen=True)
+class TileMap(CellGrid):
     tile_start: int
     tile_columns: int
     tile_rows: int
@@ -71,7 +81,7 @@ def layout(data: bytes) -> TileMap | None:
         width,
         height,
         tiles,
-        banks,
+        frozenset(range(banks)),
         start + ((size + 3) & ~3),
         columns,
         rows,
@@ -83,13 +93,17 @@ def export_csv(data: bytes) -> str | None:
     grid = layout(data)
     if grid is None:
         return None
+    return export_cells(data, grid)
+
+
+def export_cells(data: bytes, grid: CellGrid) -> str:
     out = StringIO()
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(COLUMNS)
     for i in range(grid.width * grid.height):
-        word = ENTRY.unpack_from(data, grid.start + i * ENTRY.size)[0]
+        word = ENTRY.unpack_from(data, grid.offset(i))[0]
         tile, bank = word & 0x3FF, word >> 12
-        if tile >= grid.tiles or bank >= grid.banks:
+        if tile >= grid.tiles or not grid.accepts_bank(i, bank):
             raise ValueError(f"entry {i} references a missing tile or bank")
         writer.writerow(
             [
@@ -108,6 +122,10 @@ def build_map(template: bytes, stream: TextIO) -> bytes:
     grid = layout(template)
     if grid is None:
         raise ValueError("member has no background map")
+    return build_cells(template, stream, grid)
+
+
+def build_cells(template: bytes, stream: TextIO, grid: CellGrid) -> bytes:
     rows = csv.reader(stream, strict=True)
     if next(rows, None) != COLUMNS:
         raise ValueError(f"expected CSV header {','.join(COLUMNS)}")
@@ -126,12 +144,12 @@ def build_map(template: bytes, stream: TextIO) -> bytes:
             seen[index] = 1
             if not 0 <= tile < min(grid.tiles, 1024):
                 raise ValueError(f"invalid tile {tile}")
-            if not 0 <= bank < min(grid.banks, 16):
+            if not grid.accepts_bank(index, bank):
                 raise ValueError(f"invalid bank {bank}")
             if hflip not in (0, 1) or vflip not in (0, 1):
                 raise ValueError("flip flags must be 0 or 1")
             word = tile | (hflip << 10) | (vflip << 11) | (bank << 12)
-            ENTRY.pack_into(output, grid.start + index * ENTRY.size, word)
+            ENTRY.pack_into(output, grid.offset(index), word)
         except ValueError as error:
             raise ValueError(f"line {rows.line_num}: {error}") from error
     if 0 in seen:

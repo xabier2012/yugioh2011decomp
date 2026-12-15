@@ -71,7 +71,8 @@ the [mapless bitmap](ntbg.md#edit-the-mapless-background),
 CSV editing covers [NCLR palettes](nclr.md#edit-colors) and
 [embedded palettes in NTBG and NTTX](ntbg.md#edit-colors).
 The [NTBG map CSVs](ntbg.md#edit-background-maps) can be combined with
-palette edits in the same member.
+palette edits in the same member. The same `--maps` option accepts
+[NSCR screen maps](nscr.md) alongside NCGR and NCLR edits.
 For other changes, edit the decompressed binary as described below.
 
 Run `python tools/lz.py verify orig/baserom_eur.nds` to decompress and recompress

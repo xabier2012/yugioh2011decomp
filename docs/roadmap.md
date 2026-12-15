@@ -197,6 +197,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     cover 12,650 frames in the 46 SRT0 files with compatible models.
 60. [Joint translations](formats/nsb.md#edit-joint-translations) expose
     48,536 constants and 297,554 stored samples in 986 JNT0 files.
+61. [Joint scales](formats/nsb.md#edit-joint-scales) expose 17,467 scale
+    and inverse pairs in all 58 JNT0 files that store them.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

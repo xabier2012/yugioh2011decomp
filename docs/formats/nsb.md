@@ -28,7 +28,8 @@ and [preview the result](#preview-a-material-frame).
 You can [edit animated texture transforms](#edit-animated-texture-transforms)
 and [preview the resulting UVs](#preview-a-texture-transform-frame).
 [Joint translations](#edit-joint-translations) are editable in 986
-animations. Joint rotations and scales remain binary.
+animations and [joint scales](#edit-joint-scales) in 58. Joint rotations
+remain binary.
 
 ## Edit a resource
 
@@ -67,6 +68,7 @@ keeps the original member name, including the compression suffix.
 * Optional `material_keys.csv` in a `.lznsbma` directory supplies animated colors and alpha.
 * Optional `transform_keys.csv` in a `.lznsbta` directory supplies animated texture transforms.
 * Optional `joint_translations.csv` in a `.lznsbca` directory supplies joint translations.
+* Optional `joint_scales.csv` in a `.lznsbca` directory supplies scales and inverses.
 * Optional `vertex_colors.csv` and `texcoords.csv` supply shape display list parameters.
 * Optional `vertices.csv` supplies the stored components of each vertex.
 * Optional `normals.csv` supplies the normal vectors used for lighting.
@@ -545,6 +547,32 @@ For example, set the constant `0.x` in
 edits. To use the binary again, move the CSV aside and rerun configure.
 The [static scene preview](#preview-the-static-scene) uses the model's
 own node transforms. It does not evaluate joint animations.
+
+## Edit joint scales
+
+Export the 58 animations with stored scale pairs. Existing CSV files
+are protected against overwrites. Run configure again after adding or
+removing a table so Ninja tracks the correct inputs.
+
+```sh
+python tools/nsb.py joint-scales extract/eur_pac/nsb
+python tools/configure.py eur --nsb extract/eur_pac/nsb
+ninja pac-sha1
+```
+
+In `joint_scales.csv`, edit `scale` and `inverse` independently. The
+game stores both numbers. Of the 17,467 pairs, 3,105 are zero in both
+columns. Another 452 have a nonzero scale whose reciprocal rounded to
+the nearest 1/4096 differs from the stored inverse. The builder keeps
+each value as supplied, using the same signed ranges, rounding and row
+identifiers as [joint translations](#edit-joint-translations).
+
+For example, open `RACE/race_ef01.lznsbca/joint_scales.csv`. The two
+rows target `1.x|1.y|1.z|2.x|2.y|2.z`. Set the frame 4 pair to `2`
+and `0.5` to double the scale on all three axes of both nodes at that
+frame. Leave frame 0 at `1` and `1`. Run `ninja pac` to build the edit.
+You can edit both CSVs in the 55 animations that also store translations.
+Both tables must refer to the same unchanged `JNT0.bin`.
 
 ## Edit vertex colors and texture coordinates
 
@@ -1635,6 +1663,32 @@ In Unicorn, execution from `0x0204BBA4` up to the rotation branch at
 editing every row. The check covered every integer frame of each
 varying track and frame zero for constant tracks. In-game placement
 remains unverified.
+
+### JNT0 joint scale layout
+
+The ARM9 code at `0x0204BDB4` reads scale entries after translation
+and rotation. Track bit 9 omits scale. Bits 11, 12 and 13 select inline
+pairs of signed 32-bit values for X, Y and Z respectively. A clear bit
+selects a descriptor with the same step, width and offset encoding as
+[translation](#jnt0-joint-translation-layout). Each sample stores the
+scale followed immediately by its inverse, both with 12 fractional bits.
+The stride is four bytes for halfwords and eight bytes for words.
+
+The 181 tracks with scales use 259 inline pairs and 118 distinct arrays
+containing 17,208 pairs. The arrays use steps of one or four frames.
+Shared arrays appear once in the CSV. At integer frames the reader at
+`0x0204C19C` interpolates each component separately. It adds endpoints
+before shifting right by one for the midpoint, even for word samples.
+At quarter points it gives the closer endpoint three times the weight
+of the other and shifts the sum right by two.
+
+In Unicorn, execution from `0x0204BDB4` to `0x0204BEBC` produced the
+expected six values for all 44,534 node and frame combinations, both
+before and after changing every pair. A separate build test edited all
+58 animations, including their translation tables where present. Only
+the expected members of four PACs changed. Restoring the tables restored
+the original ROM hash. Fractional time and in-game appearance remain
+untested.
 
 ### Static scene matrices
 

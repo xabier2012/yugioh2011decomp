@@ -818,7 +818,8 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                                      "materials.csv", "transforms.csv", "vertex_colors.csv", "texcoords.csv",
                                      "vertices.csv", "normals.csv", "translations.csv", "rotations.csv",
                                      "scales.csv", "visibility.csv", "visibility_frames.csv", "patterns.csv",
-                                     "material_keys.csv", "transform_keys.csv", "joint_translations.csv"):
+                                     "material_keys.csv", "transform_keys.csv", "joint_translations.csv",
+                                     "joint_scales.csv"):
                             if (folder / name).is_file():
                                 scripts.append((folder / name).as_posix())
                         for pattern in ("texture_*.png", "block_*.png", "block_*.csv", "direct_*.png"):

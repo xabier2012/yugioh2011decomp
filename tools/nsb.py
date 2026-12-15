@@ -14,6 +14,7 @@ Usage:
     python tools/nsb.py material-keys extract/eur_pac/nsb
     python tools/nsb.py transform-keys extract/eur_pac/nsb
     python tools/nsb.py joint-translations extract/eur_pac/nsb
+    python tools/nsb.py joint-scales extract/eur_pac/nsb
     python tools/nsb.py geometry extract/eur_pac/nsb
     python tools/nsb.py vertices extract/eur_pac/nsb
     python tools/nsb.py normals extract/eur_pac/nsb
@@ -238,11 +239,15 @@ def edited_blocks(
         if filename != "SRT0.bin":
             raise ValueError(f"{table}: transform keys require an SRT0 animation")
         payload = srt0.apply(payload, table)
-    table = folder / jnt0.TABLE
-    if table.exists():
-        if filename != "JNT0.bin":
-            raise ValueError(f"{table}: joint translations require a JNT0 animation")
-        payload = jnt0.apply(payload, table)
+    joint_tables = {}
+    for kind, name in jnt0.TABLES.items():
+        table = folder / name
+        if table.exists():
+            if filename != "JNT0.bin":
+                raise ValueError(f"{table}: joint {kind}s require a JNT0 animation")
+            joint_tables[kind] = table
+    if joint_tables:
+        payload = jnt0.apply_tables(payload, joint_tables)
     if filename == "MDL0.bin":
         payload = geometry.apply(payload, folder)
     elif any((folder / name).exists() for name in geometry.TABLES.values()):
@@ -331,6 +336,10 @@ def main() -> None:
         "joint-translations", help="export translation keys from split JNT0 animations"
     )
     joints.add_argument("folder", type=Path)
+    joint_scales = commands.add_parser(
+        "joint-scales", help="export scales and inverses from split JNT0 animations"
+    )
+    joint_scales.add_argument("folder", type=Path)
     shapes = commands.add_parser(
         "geometry",
         help="export vertex colors and texture coordinates from split models",
@@ -445,6 +454,8 @@ def main() -> None:
         srt0.export(args.folder)
     elif args.command == "joint-translations":
         jnt0.export(args.folder)
+    elif args.command == "joint-scales":
+        jnt0.export(args.folder, "scale")
     elif args.command in geometry.EXPORTS:
         geometry.export(args.folder, kind=args.command)
     elif args.command == "palettes":

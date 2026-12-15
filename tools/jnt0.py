@@ -1,4 +1,4 @@
-"""Read BYYP joint animation tracks and edit their stored translation keys."""
+"""Read BYYP joint animation tracks and edit translation and scale keys."""
 
 import csv
 import hashlib
@@ -16,7 +16,10 @@ HEADER = struct.Struct("<4sHHIII")
 WORD = struct.Struct("<I")
 DESCRIPTOR = struct.Struct("<II")
 TABLE = "joint_translations.csv"
-FIELDS = ["targets", "frame", "bits", "source_sha256", "value"]
+SCALE_TABLE = "joint_scales.csv"
+TABLES = {"translation": TABLE, "scale": SCALE_TABLE}
+KEY = ["targets", "frame", "bits", "source_sha256"]
+FIELDS = {"translation": [*KEY, "value"], "scale": [*KEY, "scale", "inverse"]}
 
 
 @dataclass(frozen=True)
@@ -119,7 +122,7 @@ def tracks(data: bytes) -> dict[Curve, list[str]]:
             raise ValueError(f"unexpected JNT0 track size for node {node}")
 
     # Rotation indices address two tables before the sample arrays. Both
-    # table boundaries matter even when editing only translation channels.
+    # table boundaries matter even when editing other channels.
     counts = [0, 0]
     pos = min(arrays, default=len(data))
     if pos < matrix or pos % 4:
@@ -151,80 +154,104 @@ def translations(data: bytes) -> dict[Curve, list[str]]:
     return {c: names for c, names in tracks(data).items() if c.kind == "translation"}
 
 
-def export_csv(data: bytes) -> str:
-    items = translations(data)
+def export_csv(data: bytes, kind: str = "translation") -> str:
+    fields = FIELDS[kind]
+    items = {c: names for c, names in tracks(data).items() if c.kind == kind}
     if not items:
         return ""
     digest = hashlib.sha256(data).hexdigest()
     out = StringIO()
     writer = csv.writer(out, lineterminator="\n")
-    writer.writerow(FIELDS)
+    writer.writerow(fields)
     for item, names in items.items():
         targets = "|".join(names)
         for frame, pos in item.positions():
-            raw = int.from_bytes(data[pos : pos + item.width], "little", signed=True)
-            value = format(Decimal(raw) / materials.UNIT, "f")
-            writer.writerow([targets, frame, item.width * 8, digest, value])
+            values = []
+            for offset in range(pos, pos + item.stride, item.width):
+                raw = int.from_bytes(
+                    data[offset : offset + item.width], "little", signed=True
+                )
+                values.append(format(Decimal(raw) / materials.UNIT, "f"))
+            writer.writerow([targets, frame, item.width * 8, digest, *values])
     return out.getvalue()
 
 
-def build(data: bytes, stream: TextIO) -> bytes:
+def write_keys(
+    output: bytearray,
+    stream: TextIO,
+    kind: str,
+    items: dict[Curve, list[str]],
+    digest: str,
+) -> None:
+    fields = FIELDS[kind]
     remaining = {
         ("|".join(names), frame): (item.width, pos)
-        for item, names in translations(data).items()
+        for item, names in items.items()
+        if item.kind == kind
         for frame, pos in item.positions()
     }
     if not remaining:
-        raise ValueError("no stored JNT0 translations")
-    digest = hashlib.sha256(data).hexdigest()
-    output = bytearray(data)
+        raise ValueError(f"no stored JNT0 {kind}s")
     rows = csv.reader(stream, strict=True)
-    if next(rows, None) != FIELDS:
-        raise ValueError("invalid joint translation CSV header")
+    if next(rows, None) != fields:
+        raise ValueError(f"invalid joint {kind} CSV header")
     for row in rows:
         try:
-            if len(row) != len(FIELDS):
-                raise ValueError(f"expected {len(FIELDS)} columns")
-            targets, frame, bits, source, value = row
+            if len(row) != len(fields):
+                raise ValueError(f"expected {len(fields)} columns")
+            targets, frame, bits, source, *values = row
             if source != digest:
                 raise ValueError("stale JNT0 source")
             key = remaining.pop((targets, frame), None)
             if key is None:
-                raise ValueError(f"unknown or duplicate translation {targets}/{frame}")
+                raise ValueError(f"unknown or duplicate {kind} {targets}/{frame}")
             width, pos = key
             if bits != str(width * 8):
-                raise ValueError("changed joint translation width")
-            raw = materials.fixed(value, width * 8)
-            output[pos : pos + width] = raw.to_bytes(width, "little", signed=True)
+                raise ValueError(f"changed joint {kind} width")
+            for value in values:
+                raw = materials.fixed(value, width * 8)
+                output[pos : pos + width] = raw.to_bytes(width, "little", signed=True)
+                pos += width
         except ValueError as error:
             raise ValueError(f"line {rows.line_num}: {error}") from error
     if remaining:
-        raise ValueError(f"missing joint translation {'/'.join(next(iter(remaining)))}")
+        raise ValueError(f"missing joint {kind} {'/'.join(next(iter(remaining)))}")
+
+
+def build(data: bytes, stream: TextIO, kind: str = "translation") -> bytes:
+    output = bytearray(data)
+    write_keys(output, stream, kind, tracks(data), hashlib.sha256(data).hexdigest())
     return bytes(output)
 
 
-def export(root: Path) -> None:
+def export(root: Path, kind: str = "translation") -> None:
     tables = {}
     for path in sorted(root.rglob("JNT0.bin")):
-        dest = path.with_name(TABLE)
+        dest = path.with_name(TABLES[kind])
         if dest.exists():
             raise ValueError(f"refusing to overwrite {dest}")
         try:
-            text = export_csv(path.read_bytes())
+            text = export_csv(path.read_bytes(), kind)
         except ValueError as error:
             raise ValueError(f"{path}: {error}") from error
         if text:
             tables[dest] = text
     if not tables:
-        raise ValueError(f"no stored joint translations in {root}")
+        raise ValueError(f"no stored joint {kind}s in {root}")
     for path, text in tables.items():
         with path.open("x", encoding="utf-8", newline="") as stream:
             stream.write(text)
 
 
-def apply(data: bytes, path: Path) -> bytes:
-    try:
-        with path.open(encoding="utf-8-sig", newline="") as stream:
-            return build(data, stream)
-    except (ValueError, csv.Error) as error:
-        raise ValueError(f"{path}: {error}") from error
+def apply_tables(data: bytes, tables: dict[str, Path]) -> bytes:
+    """Validate all tables against the same source before returning any edits."""
+    digest = hashlib.sha256(data).hexdigest()
+    items = tracks(data)
+    output = bytearray(data)
+    for kind, path in tables.items():
+        try:
+            with path.open(encoding="utf-8-sig", newline="") as stream:
+                write_keys(output, stream, kind, items, digest)
+        except (ValueError, csv.Error) as error:
+            raise ValueError(f"{path}: {error}") from error
+    return bytes(output)

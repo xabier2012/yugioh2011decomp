@@ -3,9 +3,12 @@
 import argparse
 import json
 import re
+import struct
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
+
+from check_shift import destination
 
 MODULES = ("main", "itcm", "dtcm", *(f"ov{i:03}" for i in range(50)))
 GROUPS = ("game", "library", "unclassified", "metadata")
@@ -28,6 +31,9 @@ class Symbol:
     address: int
     unknown_size: bool = False
     metadata: bool = False
+    mode: str = ""
+    size: int = 0
+    transition: bool = False
 
 
 def read_symbols(root: Path) -> dict[tuple[str, str], Symbol]:
@@ -53,8 +59,122 @@ def read_symbols(root: Path) -> dict[tuple[str, str], Symbol]:
                 continue
             if key in symbols:
                 raise ValueError(f"{path}: ambiguous symbol {name}")
-            symbols[key] = Symbol(int(address, 16), ",unknown" in kind, metadata)
+            definition = re.match(r"function\((arm|thumb),size=(\w+)", kind)
+            symbols[key] = Symbol(
+                int(address, 16),
+                ",unknown" in kind,
+                metadata,
+                definition[1] if definition else "",
+                int(definition[2], 0) if definition else 0,
+            )
     return symbols
+
+
+def transition_sites(data: bytes, base: int, target: int, relocs: str) -> set[int]:
+    """Cross-check direct ARM BLX instructions against the module's relocations."""
+    if len(data) % 4 or base % 4:
+        raise ValueError("unaligned overlay image")
+    decoded = set()
+    for offset in range(0, len(data), 4):
+        value = struct.unpack_from("<I", data, offset)[0]
+        if value & 0xFE000000 == 0xFA000000:
+            address = base + offset
+            if destination("arm_call_thumb", address, value) == target:
+                decoded.add(address)
+    declared = set()
+    for line in relocs.splitlines():
+        if not line.startswith("from:"):
+            continue
+        fields = dict(item.split(":", 1) for item in line.split())
+        if fields.get("module") != "main" or fields["kind"] != "arm_call_thumb":
+            continue
+        if int(fields["to"], 0) != target or int(fields.get("add", "0"), 0):
+            continue
+        site = int(fields["from"], 0)
+        if site in declared:
+            raise ValueError(f"duplicate transition at {site:#x}")
+        declared.add(site)
+    if decoded != declared:
+        raise ValueError(
+            f"transition relocation mismatch at {min(decoded ^ declared):#x}"
+        )
+    return decoded
+
+
+def transition_callers(
+    symbols: dict[str, Symbol], sites: set[int]
+) -> dict[str, list[int]]:
+    callers = {}
+    for site in sorted(sites):
+        owners = [
+            name
+            for name, sym in symbols.items()
+            if sym.address <= site and site + 4 <= sym.address + sym.size
+        ]
+        if len(owners) != 1:
+            raise ValueError(f"expected one transition caller at {site:#x}")
+        name = owners[0]
+        sym = symbols[name]
+        if sym.mode != "arm" or sym.unknown_size:
+            raise ValueError(f"unverified ARM caller {name}")
+        callers.setdefault(name, []).append(site)
+    return callers
+
+
+def map_transitions(
+    root: Path, extract: Path, symbols: dict[tuple[str, str], Symbol], details: bool
+) -> None:
+    entry = symbols["main", "Overlay_RequestTransition"]
+    if entry.mode != "thumb" or entry.address != 0x02016CF4:
+        raise ValueError("unexpected BYYP transition target")
+    target = entry.address
+    arm = (extract / "arm9" / "arm9.bin").read_bytes()
+    ids = overlay_ids(arm[0xA9CF8:0xA9E88])
+    calls = functions = modules = size = 0
+    for module in MODULES:
+        if not module.startswith("ov"):
+            continue
+        folder = root / "overlays" / module
+        layout = (folder / "delinks.txt").read_text()
+        match = re.search(r"start:(0x[0-9a-fA-F]+)", layout)
+        if not match:
+            raise ValueError(f"{module}: missing base")
+        data = (extract / "arm9_overlays" / f"{module}.bin").read_bytes()
+        local = {name: sym for (owner, name), sym in symbols.items() if owner == module}
+        try:
+            sites = transition_sites(
+                data, int(match[1], 0), target, (folder / "relocs.txt").read_text()
+            )
+            callers = transition_callers(local, sites)
+        except ValueError as error:
+            raise ValueError(f"{module}: {error}") from error
+        calls += len(sites)
+        functions += len(callers)
+        modules += bool(callers)
+        for name, addresses in callers.items():
+            sym = local[name]
+            symbols[module, name] = replace(sym, transition=True)
+            size += sym.size
+            if details:
+                locations = " ".join(f"{site:#010x}" for site in addresses)
+                print(f"{module} {sym.address:#010x} {sym.size:5} {name}  {locations}")
+    print(
+        f"Transition calls: {calls} sites in {functions} functions, {size} bytes across {modules} overlays"
+    )
+    if details:
+        print("Request index -> ROM overlay ID (other entries are identical)")
+        for index, value in enumerate(ids):
+            if index != value:
+                print(f"{index} -> {value}")
+
+
+def overlay_ids(table: bytes) -> list[int]:
+    if len(table) != 50 * 8:
+        raise ValueError("expected 50 overlay load records")
+    ids = [idx for idx, _ in struct.iter_unpack("<II", table)]
+    if sorted(ids) != list(range(50)):
+        raise ValueError("overlay load records do not cover IDs 0 through 49")
+    return ids
 
 
 def module_name(unit: str) -> str:
@@ -71,16 +191,22 @@ def module_name(unit: str) -> str:
 def ownership(module: str, symbol: Symbol, size: int) -> str:
     if symbol.metadata:
         return "metadata"
+    if symbol.transition and size != symbol.size:
+        raise ValueError(
+            f"{module}: transition caller size differs at {symbol.address:#x}"
+        )
     start = symbol.address
     end = start + size
     for low, high, group in RANGES.get(module, ()):
         if low <= start < high and end <= high:
+            if symbol.transition and group != "game":
+                raise ValueError(f"{module}: transition caller in {group} range")
             return group
         if start < high and end > low:
             raise ValueError(
                 f"{module}: entry at {start:#x} crosses ownership boundary"
             )
-    return "unclassified"
+    return "game" if symbol.transition else "unclassified"
 
 
 def check_counts(name: str, counts: Counter, measures: dict) -> None:
@@ -168,10 +294,18 @@ def display(summary: dict, modules: bool) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--modules", action="store_true", help="include all 53 modules")
+    parser.add_argument(
+        "--transitions",
+        action="store_true",
+        help="list direct overlay callers and nonidentity load indices",
+    )
     args = parser.parse_args()
     try:
         report = json.loads(Path("build/eur/report.json").read_text(encoding="utf-8"))
         symbols = read_symbols(Path("config/eur/arm9"))
+        map_transitions(
+            Path("config/eur/arm9"), Path("extract/eur"), symbols, args.transitions
+        )
         display(summarize(report, symbols), args.modules)
     except (OSError, ValueError, KeyError) as error:
         parser.error(f"{error}. Check the symbol map and run ninja report.")

@@ -888,11 +888,11 @@ func_02014eac kind:function(thumb,size=0x1c) addr:0x02014eac
 func_02014ec8 kind:function(thumb,size=0x34) addr:0x02014ec8
 func_02014efc kind:function(thumb,size=0xe8) addr:0x02014efc
 func_02014fe4 kind:function(thumb,size=0xc) addr:0x02014fe4
-func_02014ff0 kind:function(thumb,size=0x1c) addr:0x02014ff0
+Overlay_SetCallback kind:function(thumb,size=0x1c) addr:0x02014ff0
 func_0201500c kind:function(thumb,size=0x28) addr:0x0201500c
 func_02015034 kind:function(thumb,size=0x28) addr:0x02015034
 func_0201505c kind:function(thumb,size=0x28) addr:0x0201505c
-func_02015084 kind:function(thumb,size=0x28) addr:0x02015084
+Overlay_ClearVBlankCallback kind:function(thumb,size=0x28) addr:0x02015084
 func_020150ac kind:function(thumb,size=0x28) addr:0x020150ac
 func_020150d4 kind:function(thumb,size=0x60) addr:0x020150d4
 func_02015134 kind:function(thumb,size=0x80) addr:0x02015134
@@ -951,11 +951,11 @@ Heap_Alloc kind:function(thumb,size=0x74) addr:0x02016468
 Heap_Free kind:function(thumb,size=0x50) addr:0x020164dc
 func_0201652c kind:function(thumb,size=0x28) addr:0x0201652c
 func_02016554 kind:function(thumb,size=0x28) addr:0x02016554
-func_0201657c kind:function(thumb,size=0x30) addr:0x0201657c
+Heap_FreeTransitionGroups kind:function(thumb,size=0x30) addr:0x0201657c
 func_020165ac kind:function(thumb,size=0x130) addr:0x020165ac
 func_020166dc kind:function(thumb,size=0x40) addr:0x020166dc
 func_0201671c kind:function(thumb,size=0x2c) addr:0x0201671c
-func_02016748 kind:function(thumb,size=0x9c) addr:0x02016748
+Overlay_LoadRequested kind:function(thumb,size=0x9c) addr:0x02016748
 func_020167e4 kind:function(thumb,size=0x24) addr:0x020167e4
 func_02016808 kind:function(thumb,size=0x40) addr:0x02016808
 RomFile_Exists kind:function(thumb,size=0x22) addr:0x02016848
@@ -970,7 +970,7 @@ func_02016c30 kind:function(thumb,size=0x54) addr:0x02016c30
 func_02016c84 kind:function(thumb,size=0x14) addr:0x02016c84
 Str_Find kind:function(thumb,size=0x5c) addr:0x02016c98
 Overlay_RequestTransition kind:function(thumb,size=0x20) addr:0x02016cf4
-func_02016d14 kind:function(thumb,size=0x2c) addr:0x02016d14
+Overlay_ApplyTransition kind:function(thumb,size=0x2c) addr:0x02016d14
 func_02016d40 kind:function(thumb,size=0x16) addr:0x02016d40
 func_02016d58 kind:function(thumb,size=0x10) addr:0x02016d58
 func_02016d68 kind:function(thumb,size=0x580) addr:0x02016d68
@@ -7483,7 +7483,7 @@ data_020b9918 kind:bss addr:0x020b9918
 data_020b991c kind:bss addr:0x020b991c
 data_020b9924 kind:bss addr:0x020b9924
 data_020b992c kind:bss addr:0x020b992c
-data_020b9970 kind:bss addr:0x020b9970
+gOverlayState kind:bss addr:0x020b9970
 data_020b999c kind:bss addr:0x020b999c
 data_020b99c0 kind:bss addr:0x020b99c0
 data_020b99c4 kind:bss addr:0x020b99c4

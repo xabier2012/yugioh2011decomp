@@ -330,8 +330,8 @@ the Thumb starts at 0x0233bb24, 0x02343690, 0x023580f8, 0x0235f430 and
 veneer at the end of overlay 5.
 
 **Overlapping overlays (inferred from callers, startup tested).** The
-transition routine at 0x02016cf4 stores two IDs and a callback. Check the
-IDs loaded into r0 and r1 alongside the pointer in r2, or the three-word
+transition routine at 0x02016cf4 stores two [load indices](code_progress.md#transition-callers)
+and a callback. Check r0 and r1 alongside the pointer in r2, or the three-word
 records at 0x021506ac in overlay 43. For example, the new-game path in
 overlay 2 passes 28 and 31 with 0x0217d094. The callback belongs to overlay
 31. The indirect branch through the pool at 0x0216d988 in that overlay
@@ -395,10 +395,19 @@ list the exact sites in `SHARED_SITES`. No multi-owner relocation
 remains in the ARM9 configuration. This checks recorded references.
 The runtime load sequence remains to be verified in the game.
 
+## 11. Overlay 2 terminal callback
+
+In `overlays/ov002/relocs.txt` change the owner at 0x02152354 from
+`module:overlay(2)` to `module:overlay(16)`. Keep the target 0x02151B00.
+The null stage at 0x02152334 requests index 16 with no second overlay.
+The same word at 0x02152364 starts the local stage table and still
+belongs to overlay 2. Check both relocations in the delinked object.
+`tools/test_shift.py` assigns different synthetic bases to catch swaps.
+
 ## Build settings that differ from zeldaret/ph
 
 - **`mwldarm -nodead`** instead of `-dead`. With dead-stripping, the linker dropped code that
-  nothing references (all of overlay 16's code; parts of overlays 17, 29, 35, 47 and 49, ARM9
+  nothing referenced in the initial configuration (overlay 16 before fix 11, parts of overlays 17, 29, 35, 47 and 49, ARM9
   main and ITCM), and the SHA-1 failed.
 - **Header checksums**. For BYYP the [secure area](https://doc.kodewerx.org/documents/gbatek.html)
   covers ROM offsets 0x4000–0x7fff. Only its first 0x800 bytes have extra encryption.

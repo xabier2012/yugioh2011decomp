@@ -21,9 +21,9 @@
 | Metric | Now |
 | --- | --- |
 | **Rebuilt ROM** | `ninja sha1` passes. The linker uses objects from the original ROM for unfinished units. |
-| **Matching C functions** | 668 of 21,855 functions (3.06 %) cover 56,898 of 4,516,578 code bytes (1.26 %) |
-| **Linked from C** | 640 functions in 26 complete units cover 48,700 code bytes (1.08 %) |
-| **Code ownership** | [`ninja code-progress`](docs/code_progress.md) separates 179,016 bytes of mapped game code from libraries, metadata and 3,905,386 unclassified bytes. |
+| **Matching C functions** | 669 of 21,855 functions (3.06 %) cover 56,942 of 4,516,578 code bytes (1.26 %) |
+| **Linked from C** | 641 functions in 27 complete units cover 48,744 code bytes (1.08 %) |
+| **Code ownership** | [`ninja code-progress`](docs/code_progress.md) separates 199,268 bytes of mapped game code from libraries, metadata and 3,885,134 unclassified bytes. |
 | **Shift tests** | Main and overlay 1 grow together and reach country selection in melonDS. Static checks cover [overlays 3 and 5](docs/shift.md#grow-each-duel-overlay-separately) and [overlays 47 and 49](docs/shift.md#separate-overlays-47-and-49). |
 | **Archive rebuild** | [Repacking all 73 PACs](docs/formats/pac.md) from 15,491 extracted members produces a byte-identical ROM. |
 | **Archive editors** | [`ninja pac-inventory`](docs/formats/pac.md#inventory-editor-coverage) finds editor support for at least part of 15,132 members. Another 211 split into binary files, 63 have only raw LZ support and 85 have no dedicated converter. |

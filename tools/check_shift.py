@@ -96,7 +96,7 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
     # Each tuple is (literal address, target overlay), including the New Game
     # callback and an indirect call in the country selection screen.
     sites = {
-        "ov002": [(0x021522C8, "ov031")],
+        "ov002": [(0x021522C8, "ov031"), (0x02152354, "ov016"), (0x02152364, "ov002")],
         "ov018": [(0x0214E090, "ov006"), (0x0214E0BC, "ov043"), (0x0214EAB4, "ov001")],
         "ov031": [(0x0216D988, "ov028"), (0x0217D1B0, "ov018")],
     }

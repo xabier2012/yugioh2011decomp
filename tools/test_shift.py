@@ -37,11 +37,22 @@ def test_new_game_rejects_an_alias_that_moves_with_the_wrong_overlay():
     # The callback lives downstream of ov001. Other overlays alias the same
     # address in the base ROM but move only with main.
     address = 0x021522C8
-    original = struct.pack("<I", 0x0217D094)
-    layout = Layout("shift", {"ov031": 192})
-    check_callbacks("ov002", address, original, struct.pack("<I", 0x0217D094 + 192), layout)
-    with pytest.raises(SystemExit, match="ov002"):
-        check_callbacks("ov002", address, original, struct.pack("<I", 0x0217D094 + 128), layout)
+    original = bytearray(0x02152368 - address)
+    struct.pack_into("<I", original, 0, 0x0217D094)
+    # The stage table starts with a local callback. The terminal request
+    # uses the same address in overlay 16. Give them different test bases.
+    for site in (0x02152354, 0x02152364):
+        struct.pack_into("<I", original, site - address, 0x02151B00)
+    layout = Layout("shift", {"ov031": 192, "ov016": 64})
+    shifted = original.copy()
+    struct.pack_into("<I", shifted, 0, 0x0217D094 + 192)
+    struct.pack_into("<I", shifted, 0x02152354 - address, 0x02151B00 + 64)
+    check_callbacks("ov002", address, original, shifted, layout)
+    for site in (address, 0x02152354, 0x02152364):
+        wrong = shifted.copy()
+        wrong[site - address] ^= 0x40
+        with pytest.raises(SystemExit, match="ov002"):
+            check_callbacks("ov002", address, original, wrong, layout)
 
 
 def test_overlay_three_growth_moves_data_and_descendants_only():

@@ -1,5 +1,7 @@
 """Synthetic code totals for the ARM9 ownership report."""
 
+import struct
+
 import code_progress as cp
 import pytest
 
@@ -127,3 +129,59 @@ def test_unmapped_and_missing_entries():
     report["units"].append(entry)
     with pytest.raises(ValueError, match="missing or duplicate"):
         cp.summarize(report, symbols)
+
+
+SITE = "from:0x1000 kind:arm_call_thumb to:0x1012 module:main"
+BLX = struct.pack("<I", 0xFB000002)
+
+
+def test_transition_call_sites():
+    assert cp.transition_sites(BLX, 0x1000, 0x1012, SITE) == {0x1000}
+    assert not cp.transition_sites(BLX, 0x2000, 0x1012, "")
+    with pytest.raises(ValueError, match="duplicate transition"):
+        cp.transition_sites(BLX, 0x1000, 0x1012, SITE + "\n" + SITE)
+
+
+@pytest.mark.parametrize(
+    "image,relocs",
+    [
+        (BLX, ""),
+        (BLX, SITE.replace("main", "ov016")),
+        (BLX, SITE + " add:0x2"),
+        (struct.pack("<I", 0xEB000002), SITE),
+        (bytes(4), SITE),
+    ],
+)
+def test_unconfirmed_transition(image, relocs):
+    with pytest.raises(ValueError, match="mismatch at 0x1000"):
+        cp.transition_sites(image, 0x1000, 0x1012, relocs)
+
+
+def test_transition_ranges():
+    sym = cp.Symbol(0x1000, mode="arm", size=12, transition=True)
+    assert cp.transition_callers({"A": sym}, {0x1008, 0x1000}) == {
+        "A": [0x1000, 0x1008]
+    }
+    assert cp.ownership("ov018", sym, 12) == "game"
+    with pytest.raises(ValueError, match="size differs"):
+        cp.ownership("ov018", sym, 16)
+    with pytest.raises(ValueError, match="one transition caller"):
+        cp.transition_callers({"A": sym}, {0x100C})
+    with pytest.raises(ValueError, match="one transition caller"):
+        cp.transition_callers({"A": sym, "B": sym}, {0x1004})
+
+
+@pytest.mark.parametrize("mode,unknown", [("thumb", False), ("arm", True)])
+def test_transition_requires_known_arm_function(mode, unknown):
+    sym = cp.Symbol(0x1000, mode=mode, size=8, unknown_size=unknown)
+    with pytest.raises(ValueError, match="unverified"):
+        cp.transition_callers({"A": sym}, {0x1000})
+
+
+def test_overlay_table_order():
+    table = b"".join(struct.pack("<II", i, 0) for i in reversed(range(50)))
+    assert cp.overlay_ids(table) == list(reversed(range(50)))
+    with pytest.raises(ValueError, match="50 overlay"):
+        cp.overlay_ids(table[:-8])
+    with pytest.raises(ValueError, match="cover IDs"):
+        cp.overlay_ids(table[:8] + table[:-8])

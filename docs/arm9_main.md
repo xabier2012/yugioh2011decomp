@@ -150,6 +150,7 @@ and `libs/msl/include/`.
 
 | Range | Unit | What it is | Certainty |
 | --- | --- | --- | --- |
+| 0x02016d14-0x02016d40 | [`src/main/overlay.c`](../src/main/overlay.c) | [Apply deferred overlay changes](code_progress.md#overlay-16-transition). The request writer immediately before it is still delinked. | verified code and five relocations |
 | 0x02018230-0x020185dc | `src/main/deck.c` | Decks: load a `.ydc` file (counts at +8, then main, extra and side lists), enforce the per-card limit, store and restore deck slots with their names | verified (code); side/extra naming likely |
 | 0x02022bf4-0x02022d70 | [`src/main/card_info.c`](../src/main/card_info.c) | [Card information panel](#card-information-panel), including the link icon, animation cleanup, description mask and nine shared slots at 0x021115b8 | verified code and slot storage, original file start open |
 | 0x02022d70-0x02023750 | `src/main/card_lists.c` | Frames, types, artworks, names, summoning conditions, Spell Speeds, turn counts, level-up lines and Speed Spells. The 39 tables occupy 0x0209ba10-0x0209c56c. No caller for the 12 cids at 0x0209bacc has been found. The preceding function at 0x02022d08 shares globals with 0x02022cec and 0x02022cb8, and the preceding table at 0x0209b984 is used at 0x02022180 | verified code and data, original file boundary likely |
@@ -215,6 +216,8 @@ beyond what the code proves.
 
 | Name | Address | Evidence | Certainty |
 | --- | --- | --- | --- |
+| `Overlay_SetCallback`, `Overlay_ClearVBlankCallback` | 0x02014ff0, 0x02015084 | Write the function pointer at 0x020b7c8c and clear the next word while masking interrupt bit 0, respectively. | verified writes, likely VBlank role |
+| `Heap_FreeTransitionGroups`, `Overlay_LoadRequested` | 0x0201657c, 0x02016748 | The first visits heap groups 0 through 2 using the release callback at 0x0201652c. The second processes both request indices through 0x0201671c. | verified control flow |
 | `Link_GetMode`, `Link_GetLevel`, `CardInfo_LoadLinkIcons` | 0x0200ff44, 0x0201000c, 0x02020bf8 | The loader skips mode 0, chooses `wf_icons` in mode 2 and `wl_icons` otherwise. Each has a background and a sprite version. The draw routine indexes these images by level. | verified selection, likely link strength |
 | `Display_GetScreenBase`, `Display_GetCharBase` | 0x0201b42c, 0x0201b47c | Dispatch by layer to screen map and character memory helpers. The character lookup also returns OBJ bases for layers 4 and 9. | verified |
 | `CardInfo_FreeAnimation`, `CardInfo_InitObj` | 0x020206fc, 0x0202189c | The first frees two files per slot and clears the active word. The second packs position, shape, mode, tile and palette into the first six bytes of an OAM entry. | verified behavior |

@@ -91,7 +91,7 @@ from:0x021522e8 kind:arm_call_thumb to:0x0201657c module:main
 from:0x02152340 kind:arm_call_thumb to:0x02016cf4 module:main
 from:0x0215234c kind:load to:0x020b7c8c module:main
 from:0x02152350 kind:load to:0x02152364 module:overlay(2)
-from:0x02152354 kind:load to:0x02151b00 module:overlay(2)
+from:0x02152354 kind:load to:0x02151b00 module:overlay(16)
 from:0x02152364 kind:load to:0x02151b00 module:overlay(2)
 from:0x02152368 kind:load to:0x02151e84 module:overlay(2)
 from:0x0215236c kind:load to:0x02151f54 module:overlay(2)

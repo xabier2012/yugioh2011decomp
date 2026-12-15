@@ -66,6 +66,8 @@ effect engine, with cid-keyed tables of per-card handlers.
 The parent column compares load addresses with the sum of base, loaded
 size and BSS size in the ROM's ARM9 overlay table. It describes memory
 layout. Actual load sequences need separate evidence.
+The [transition dispatcher](code_progress.md#transition-callers) translates
+request indices into these ROM IDs. Nine indices differ from their IDs.
 
 All 50 initializer ranges end in a zero word. In 18 overlays that is
 the only word. Comparing the ranges with the decompressed binaries

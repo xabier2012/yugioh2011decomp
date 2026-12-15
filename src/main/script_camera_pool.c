@@ -14,18 +14,12 @@
 #include "mi.h"
 #include "registers.h"
 #include "script.h"
+#include "variables.h"
 
 typedef struct {
     /* 0x0 */ ScriptCamera *cameras;
     /* 0x4 */ s32 count;
 } ScriptCameraPool;
-
-typedef struct {
-    /* 0x00 */ u8 unk_00[0x2C];
-    /* 0x2C */ void *unk_2C; // an expanded heap of NNS_Fnd
-} UnkStruct_020b9970;
-
-extern UnkStruct_020b9970 data_020b9970;
 
 void func_02001cb8(s32 view, s32 arg1);
 
@@ -57,7 +51,7 @@ BOOL ScriptCamera_InitPool(s32 count) {
     func_02001cb8(1, 1);
     REG_DB_DISPCNT = (REG_DB_DISPCNT & 0xFFCFFFEF) | 0x200010;
     NNS_G3dInit();
-    NNS_FndInitAllocatorForExpHeap(&unused, data_020b9970.unk_2C, 4);
+    NNS_FndInitAllocatorForExpHeap(&unused, gOverlayState.heap, 4);
     NNS_GfdInitFrmTexVramManager(2, 1);
     NNS_GfdInitFrmPlttVramManager(0x8000, 1);
     G3X_Init();

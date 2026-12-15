@@ -55,7 +55,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    ([arm9_main.md](arm9_main.md)). Seven [card information panel functions](arm9_main.md#card-information-panel)
    now link from C. The preceding draw loop remains delinked.
 3. [Code ownership](code_progress.md) covers the main game and library
-   ranges and the overlay 16 transition. `ninja code-progress` reports
+   ranges and [43 transition callers](code_progress.md#transition-callers) across 23 overlays.
+   The transition consumer in main links from C. `ninja code-progress` reports
    the remaining unclassified code separately. Map the other overlays
    and ITCM before computing a game-wide percentage.
 4. Decompile the game overlays, including duel logic in overlays 3 and 5.

@@ -936,7 +936,8 @@ def write_builds(n: ninja_syntax.Writer, project: Project, files: dict[str, byte
     report = (project.build / "report.json").as_posix()
     n.build(report, "objdiff_report", "objdiff.json", implicit=[OBJDIFF] + delink_outputs + source_objects)
     n.build("report", "phony", report)
-    n.build("code-progress", "code_progress", report, implicit=["tools/code_progress.py"] + project.symbols_files)
+    n.build("code-progress", "code_progress", report,
+            implicit=["tools/code_progress.py", "tools/check_shift.py"] + project.dsd_configs())
     inventory = (project.build / "pac-inventory.csv").as_posix()
     inventory_tools = (
         "pac_inventory pac lz narc nsb bgmap nttx ntbg card_picture card_picture64 bgtiles ncgr nclr "

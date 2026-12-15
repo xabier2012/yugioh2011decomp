@@ -5,6 +5,7 @@ Run the following from the repository root after configuring BYYP.
 ```sh
 ninja code-progress
 python tools/code_progress.py --modules
+python tools/code_progress.py --transitions
 ```
 
 The Ninja target refreshes the objdiff report. The second command reads
@@ -47,10 +48,28 @@ These are working boundaries, subject to revision as units are identified.
 | Main | 0x020310E4–0x0209B288 | Library | Change of instruction mode and calling pattern, SDK and runtime functions. Internal library boundaries remain open. |
 | Overlay 16 | 0x02151B00–0x02151B20 | Game | The [transition entry point](../src/ov016/transition.c) passes game-specific overlay IDs and an overlay 31 callback to main. |
 
-All other function ranges default to unclassified. DTCM and overlays
+Outside the ranges and direct callers below, functions default to unclassified. DTCM and overlays
 9, 12, 22, 24, 26, 27, 48 and 49 have no reported functions.
 See the [overlay table](rom.md#arm9-overlays) for the distinction between
 empty overlays and data-only overlay 49.
+
+## Transition callers
+
+`--transitions` lists each caller's module, address, byte count, symbol
+and call sites. The tool scans word-aligned ARM BLX instructions in all
+50 extracted overlays for calls to the game-specific transition entry.
+It requires the same sites in the relocation tables and a unique ARM
+function of known size at each site. A function with several calls counts
+once. The 95 sites cover 43 functions in 23 overlays and 20,284 bytes,
+including the 32 bytes already identified in overlay 16. This evidence
+does not classify adjacent functions or indirect calls.
+
+The loader at 0x0201671C indexes 50 eight-byte records at 0x020A9CF8.
+The first word gives the ROM overlay ID. Request indices 0, 1, 2, 3,
+4, 5, 7, 21 and 22 map to 2, 0, 3, 4, 5, 7, 1, 22 and 21 respectively.
+The others map to themselves. A second index of -1 skips the second load.
+For example, the request at 0x02015E0A passes 7 and 42, selecting
+overlays 1 and 42. The callback at 0x02015E3C points into overlay 42.
 
 ## Overlay 16 transition
 
@@ -60,16 +79,16 @@ Its call relocation at +0x10 targets `Overlay_RequestTransition`
 `Overlay31_RunThreeStages` (ARM, 0x0217D094). Both relocation types,
 offsets and targets agree in the original and compiled objects.
 
-Main stores IDs 31 and 28 at 0x020B9970 and +4, sets the pending flag at
-+0x20, saves the previous first ID at 0x020B9928 and stores the callback
-at +0x24. The consumer at 0x02016D14 checks the flag and calls
-0x02016748, which processes both IDs. The callback dispatches stages
+Main stores indices 31 and 28 at 0x020B9970 and +4, sets the pending flag at
++0x20, saves the previous first index at 0x020B9928 and stores the callback
+at +0x24. [Overlay_ApplyTransition](../src/main/overlay.c) at 0x02016D14
+checks the flag, frees heap groups 0 through 2, clears the VBlank callback,
+calls the loader at 0x02016748 and installs a non-null callback before
+clearing the request. The callback dispatches stages
 0, 1 and 2, advances on a return value of one and queues another
 transition after stage 2. The screen that triggers this path is open.
 
-In Unicorn, the linked entry point returned zero and produced the
-expected state for three previous IDs in the matching, mod, shift,
-shift-ov003 and shift-ov005 links. In the combined shift fixture the
-entry moved to 0x02151B80 and the callback to 0x0217D154. This test
-stopped on return to the caller. It did not load the requested overlays,
-run the callback or exercise the transition in melonDS.
+Unicorn checks on the matching, mod and six shifted links covered three
+previous indices, consumption of the request, an idle second call and
+all 50 index lookups. The test intercepted heap, interrupt, cache and
+physical overlay operations. Actual loading and screen output remain open.

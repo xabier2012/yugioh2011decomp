@@ -7,6 +7,7 @@
 // Sorted by address.
 
 #include "deck.h"
+#include "overlay.h"
 #include "types.h"
 
 typedef struct {
@@ -64,5 +65,22 @@ typedef struct {
 
 extern const s16 data_0209d568[]; // 4096 {sin, cos} pairs, 1.3.12 fixed point (0x1000 = 1.0)
 extern DuelSetup gDuelSetup;
+
+// The loader and heap manager also address some of these fields separately.
+typedef struct {
+    /* 0x00 */ s32 firstIndex;
+    /* 0x04 */ s32 secondIndex;
+    /* 0x08 */ u8 unk_08[8];
+    /* 0x10 */ s32 firstId;
+    /* 0x14 */ s32 secondId;
+    /* 0x18 */ s32 unk_18;
+    /* 0x1C */ BOOL loaded;
+    /* 0x20 */ BOOL pending;
+    /* 0x24 */ OverlayCallback callback;
+    /* 0x28 */ s32 allocationCount;
+    /* 0x2C */ void *heap;
+} OverlayState;
+
+extern OverlayState gOverlayState;
 
 #endif // VARIABLES_H

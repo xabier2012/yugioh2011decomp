@@ -316,9 +316,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     or establish when it can be omitted.
 81. The [YIVA editor](formats/narc.md#edit-visibility-keys) rebuilds
     the 31 visibility tracks in m6639. The inventory checks the headers
-    of all 560 NARC members. The remaining 559 need editors. Next,
-    trace how playback uses the [five texture animation channels](formats/narc.md#texture-animation-leads)
-    and check the proposed key durations.
+    of all 560 NARC members.
+82. The [YITA editor](formats/narc.md#edit-texture-animation-keys) rebuilds
+    36 texture animations from CSV. Linked playback verifies the durations
+    and sampled values over a full loop. Of the 523 remaining binary NARC
+    members, start with the 25 texture patterns. Their YIMA signature
+    overlaps with material animations, so check the word at +4 as well.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

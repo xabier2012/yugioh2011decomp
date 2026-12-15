@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Extract and rebuild the flat NARC archives in BYYP effect and monmodel PACs.
 
-    python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs --visibility
+    python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs --visibility --textures
     python tools/narc.py export model.narc.lz members
     python tools/narc.py build model.narc.lz members build/model.narc.lz
 
@@ -14,6 +14,7 @@ import struct
 import sys
 from pathlib import Path
 
+import yita
 import yiva
 from lz import compress, decompress
 
@@ -29,7 +30,7 @@ RESOURCE_TYPES = {
     "_mdlanm.bin": (b"YICA", 0x9F660000),
     "_matanm.bin": (b"YIMA", 0x9F670000),
     "_texptn.bin": (b"YIMA", 0x9F680000),
-    "_texanm.bin": (b"YITA", 0x9F670000),
+    yita.SUFFIX: (b"YITA", 0x9F670000),
     yiva.SUFFIX: (b"YIVA", 0x60CC0000),
 }
 
@@ -44,8 +45,9 @@ def check_resource(name: str, data: bytes) -> None:
         struct.pack("<4sIII4sI", *RESOURCE_TYPES[suffix], *words, b"2211", 0)
     ):
         raise ValueError(f"{name}: unexpected BYYP resource header")
-    if suffix == yiva.SUFFIX and yiva.from_csv(yiva.to_csv(data)) != data:
-        raise ValueError(f"{name}: visibility CSV round trip differs")
+    for codec in (yiva, yita):
+        if suffix == codec.SUFFIX and codec.from_csv(codec.to_csv(data)) != data:
+            raise ValueError(f"{name}: animation CSV round trip differs")
 
 
 def check_name(name: str, seen: set[str]) -> None:
@@ -143,7 +145,7 @@ def pack(files: list[tuple[str, bytes]]) -> bytes:
     )
 
 
-def export(source: Path, output: Path, *, visibility: bool = False) -> None:
+def export(source: Path, output: Path, *, visibility: bool = False, textures: bool = False) -> None:
     tree = source.is_dir()
     files = {}
     for path in source.rglob("*.narc.lz") if tree else [source]:
@@ -156,14 +158,14 @@ def export(source: Path, output: Path, *, visibility: bool = False) -> None:
             raise ValueError(f"{path}: {error}") from error
         for name, blob in entries:
             dest = folder / name
-            if name.endswith(yiva.SUFFIX):
+            for codec, enabled in ((yiva, visibility), (yita, textures)):
+                if not name.endswith(codec.SUFFIX):
+                    continue
                 if dest.with_suffix(".csv").exists() or dest.exists():
-                    raise ValueError(
-                        f"refusing to overwrite visibility source for {dest}"
-                    )
-                if visibility:
+                    raise ValueError(f"refusing to overwrite animation source for {dest}")
+                if enabled:
                     dest = dest.with_suffix(".csv")
-                    blob = yiva.to_csv(blob)
+                    blob = codec.to_csv(blob)
             if dest.exists():
                 raise ValueError(f"refusing to overwrite {dest}")
             files[dest] = blob
@@ -177,15 +179,16 @@ def export(source: Path, output: Path, *, visibility: bool = False) -> None:
 
 def build(template: Path, directory: Path, output: Path) -> None:
     original = template.read_bytes()
-    names = [name for name, _ in parse(decompress(original))]
+    members = dict(parse(decompress(original)))
     paths = {path.name: path for path in directory.glob("*.bin") if path.is_file()}
-    for path in directory.glob("*" + yiva.CSV_SUFFIX):
-        name = path.with_suffix(".bin").name
-        if name in paths:
-            raise ValueError(f"{directory}: conflicting sources for {name}")
-        paths[name] = path
-    if paths.keys() != set(names):
-        diff = sorted(paths.keys() ^ set(names))
+    for codec in (yiva, yita):
+        for path in directory.glob("*" + codec.CSV_SUFFIX):
+            name = path.with_suffix(".bin").name
+            if name in paths:
+                raise ValueError(f"{directory}: conflicting sources for {name}")
+            paths[name] = path
+    if paths.keys() != members.keys():
+        diff = sorted(paths.keys() ^ members.keys())
         raise ValueError(
             f"{directory}: unexpected or missing members: {', '.join(diff)}"
         )
@@ -194,11 +197,16 @@ def build(template: Path, directory: Path, output: Path) -> None:
     ):
         raise ValueError("output would overwrite an input")
     files = []
-    for name in names:
+    for name in members:
         path = paths[name]
         blob = path.read_bytes()
         if path.suffix.lower() == ".csv":
-            blob = yiva.from_csv(blob)
+            if name.endswith(yita.SUFFIX):
+                blob = yita.from_csv(blob)
+                if len(yita.decode(blob)) != len(yita.decode(members[name])):
+                    raise ValueError(f"{name}: texture track count changed")
+            else:
+                blob = yiva.from_csv(blob)
         files.append((name, blob))
     raw = pack(files)
     data = compress(raw, original[0])
@@ -221,13 +229,16 @@ def main() -> None:
         action="store_true",
         help="export YIVA tracks as CSV instead of binary",
     )
+    dump.add_argument(
+        "--textures", action="store_true", help="export YITA texture animation keys as CSV"
+    )
     rebuild = commands.add_parser("build", help="rebuild one compressed NARC")
     rebuild.add_argument("template", type=Path)
     rebuild.add_argument("directory", type=Path)
     rebuild.add_argument("output", type=Path)
     args = parser.parse_args()
     if args.command == "export":
-        export(args.source, args.output, visibility=args.visibility)
+        export(args.source, args.output, visibility=args.visibility, textures=args.textures)
     else:
         build(args.template, args.directory, args.output)
 

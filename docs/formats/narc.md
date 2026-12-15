@@ -23,7 +23,8 @@ Run `ninja pac` after editing. Ninja rebuilds the affected NARC under
 `build/eur/pac/narcs/`, then the enclosing PAC and ROM. The original
 compressed file in the PAC extraction supplies member names, their order
 and the compression mode. Binary inputs are copied as supplied. The
-[visibility editor](#edit-visibility-keys) validates CSV inputs.
+[visibility](#edit-visibility-keys) and [texture animation](#edit-texture-animation-keys)
+editors validate CSV inputs.
 
 To rebuild a subset, give `--narcs` a directory containing only the
 selected `<pac>/<name>.narc.lz/` directories. Rerun configure when you
@@ -63,6 +64,43 @@ keys. The [writer](../../tools/yiva.py) rebuilds the size and offsets.
 Keep only one source per resource. The build rejects a CSV alongside
 the corresponding binary. Rerun configure when switching sources.
 Restore the exported rows and run `ninja pac-sha1` to check the original.
+
+## Edit texture animation keys
+
+Export to a new directory. The two switches work independently. Together
+they produce 36 texture animation CSVs, one visibility CSV and 523 binary
+files. Keep only one source for each member.
+
+```sh
+python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs_anim --visibility --textures
+python tools/configure.py eur --narcs extract/eur_pac/narcs_anim
+ninja pac-sha1
+```
+
+In each `*_texanm.csv` keep the track groups in export order. Track IDs
+are zero-based and can appear out of order. Keep the track count and
+leave empty tracks such as `1,0,0,,,,` intact. Repeat the same `frames`
+and `flag4` on each row of a track. The [writer](../../tools/yita.py)
+accepts 1–32,767 frames on active tracks and 0 or 1 for `flag4`.
+Keep channels 0 through 4 in order. Number keys from zero within each
+channel. Values are finite single-precision numbers. Durations are
+positive integer frame counts. They must sum to `frames` for each
+multi-key channel. A constant channel has one key with duration 1.
+
+For example, open `monmodel/m8129.narc.lz/m8129_texanm.csv` under the
+export root. Replace the two rows for track 0, channel 1 with these three.
+
+```csv
+0,181,1,1,0,0.12695300579071045,90
+0,181,1,1,1,0.5,60
+0,181,1,1,2,0.0,31
+```
+
+Run `ninja pac`. The [playback test](#texture-animation-playback) reads
+0.5 for frames 90 through 149, then zero until the loop restarts at 181.
+The file grows from 444 to 452 bytes. Only this member changes inside
+m8129, only m8129 changes inside monmodel.pac and only that PAC changes
+in NitroFS. Restore the original two rows and run `ninja pac-sha1`.
 
 ## Verified BYYP layout
 
@@ -165,22 +203,54 @@ to 784 bytes and reduced the count to 5,427. In each build only
 and only the visibility animation changed inside the archive.
 Restoring the CSV reproduced the original ROM byte for byte.
 
-### Texture animation leads
+### Texture animation playback
 
-The 36 YITA files need a separate time decoder. Calls at 0x02028664
-and 0x02028CDC lead to the ITCM reader at 0x01FFAD58. It reads a count
-and offset at +24 and +28, then walks 12-byte entries. Each entry's
-last word points to five 16-byte channel records. The reader resolves
-the offsets at +8 and +12 in each channel relative to the file.
+Calls at 0x02028664 and 0x02028CDC lead to the ITCM reader at
+0x01FFAD58. The following layout is verified across all 36 files.
+Offsets are relative to the file start. The word at +24 counts tracks
+and +28 points to their table at 32.
 
-Across 169 entries, 83 have zero in their first word and five empty
-channels. The other 86 have five populated channels each. For each
-populated channel the first word gives a count. The second array
-starts exactly four bytes per element after the first. Reading that
-second array as u16 values yields a single 1 in 317 channels. In all
-113 multi-key channels the values are positive and sum to the parent
-entry's first word. These look like durations. Their playback semantics
-and the units of the first array remain open.
+| Structure | Fields in order |
+| --- | --- |
+| Track, 12 bytes | u32 frames, u16 flag4, u16 active, u32 channel table offset |
+| Channel, 16 bytes | u32 key count, zero word, u32 values offset, u32 durations offset |
+| Key arrays | One binary32 per key, then one u16 duration per key, then zero padding to four bytes |
+
+Five channel records per track follow the complete track table. Of
+169 tracks, 83 have zero frames, both flags clear and five zeroed
+records. All four tracks in m8018 are empty. The other 86 tracks have
+the active field set to 1. Their arrays follow all the channel tables
+in groups of five. For example, e6009 stores track 4 before track 3.
+Across the 430 channels, 317 are constant and 113 have multiple keys.
+
+[ScriptObj3d_SetModel](../../src/main/script_obj3d.c) stores the
+animation at model offset +0x88 and allocates 24 bytes per track at
++0x8C. The linked test uses control operations 0 and 1 at 0x01FFED94
+with looping enabled. For a unit step, 0x01FFD780 increments the
+elapsed halfword in each channel. At 0x01FFDCF8 it reads the duration
+of the current key. Reaching the duration resets elapsed time and
+advances the key. After the last key it returns to key zero.
+
+With Unicorn installed, run the base test and repeat after the edit.
+
+```sh
+python tools/check_yita.py build/eur
+python tools/check_yita.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+The test checks every resolved pointer, then runs the linked update
+on a single synthetic model per file. For each active track it compares
+elapsed times, key indices and the five values sampled at 0x01FFCE50
+through 0x01FFCF04 on every frame including the first frame of the
+next loop. The original 9,659 keys and the edited 9,660 keys both
+produce 81,710 checked samples. The original also passed in `shift`
+and `shift-ov049`. Two independent changes in emulated RAM failed
+on the original m8129. Advancing one tick late failed at frame 1.
+Reading the value array with a byte stride failed at frame 150.
+
+The test stops before matrix setup.
+The meaning of `flag4`, exact channel units, reverse playback and
+the visible result in game remain open.
 
 ## Verification
 

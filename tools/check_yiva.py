@@ -6,7 +6,6 @@ python tools/check_yiva.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
 """
 
 import argparse
-import re
 import struct
 from pathlib import Path
 
@@ -14,24 +13,12 @@ import lz
 import narc
 import pac
 import yiva
+from check_animation import FILE, MODEL, STACK, setup
 from check_shift import check
-from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
-from unicorn.arm_const import (
-    UC_ARM_REG_LR,
-    UC_ARM_REG_PC,
-    UC_ARM_REG_R0,
-    UC_ARM_REG_R1,
-    UC_ARM_REG_R2,
-    UC_ARM_REG_R3,
-    UC_ARM_REG_SP,
-)
+from unicorn import UC_HOOK_CODE
+from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_SP
 
-FILE = 0x02300000
-MODEL = 0x02310000
 NODES = 0x02311000
-HEAP = 0x02320000
-STACK = 0x023F0000
-RETURN = 0x023F8000
 
 
 def read_member(rom: bytes) -> bytes:
@@ -42,45 +29,8 @@ def read_member(rom: bytes) -> bytes:
 
 def run(root: Path, data: bytes) -> None:
     tracks = yiva.decode(data)
-    symbols = (root / "arm9.o.xMAP").read_text(encoding="utf-8", errors="replace")
-    addresses = {
-        name: int(address, 16)
-        for address, name in re.findall(
-            r"^\s*([0-9A-F]{8}) [0-9A-F]{8} \.text\s+(\w+)\s", symbols, re.MULTILINE
-        )
-    }
-    cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
-    cpu.mem_map(0x01FF8000, 0x408000)
-    cpu.mem_write(0x01FF8000, (root / "build/itcm.bin").read_bytes())
-    cpu.mem_write(0x02000000, (root / "build/arm9.bin").read_bytes())
-    cpu.mem_write(FILE, data)
-    cpu.mem_write(HEAP, b"\xcc" * 0x1000)
-    sizes = iter([8, len(tracks) * 4, *([16] * len(tracks)), len(tracks) * 8])
-    next_ptr = HEAP
-
-    def allocate(uc, pc, size, unused):
-        nonlocal next_ptr
-        amount = uc.reg_read(UC_ARM_REG_R0)
-        check("allocation size", amount, next(sizes, -1))
-        check("alignment", uc.reg_read(UC_ARM_REG_R1), 4)
-        check("heap", uc.reg_read(UC_ARM_REG_R2), 5)
-        uc.reg_write(UC_ARM_REG_R0, next_ptr)
-        next_ptr += amount
-        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
-
-    def call(name, *args):
-        cpu.reg_write(UC_ARM_REG_SP, STACK)
-        cpu.reg_write(UC_ARM_REG_LR, RETURN)
-        for reg, value in zip(
-            (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3), args
-        ):
-            cpu.reg_write(reg, value)
-        cpu.emu_start(addresses[name], RETURN, count=10000)
-        check(name + " return", cpu.reg_read(UC_ARM_REG_PC), RETURN)
-        return cpu.reg_read(UC_ARM_REG_R0)
-
-    alloc = addresses["Heap_Alloc"]
-    cpu.hook_add(UC_HOOK_CODE, allocate, begin=alloc, end=alloc)
+    allocations = [8, len(tracks) * 4, *([16] * len(tracks)), len(tracks) * 8]
+    cpu, addresses, call, sizes = setup(root, data, allocations)
     animation = call("func_01ffb2cc", FILE)
     count, pointers = struct.unpack("<II", cpu.mem_read(animation, 8))
     check("track count", count, len(tracks))

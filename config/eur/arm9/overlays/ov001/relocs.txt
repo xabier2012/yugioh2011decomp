@@ -172,7 +172,7 @@ from:0x02143b90 kind:load to:0x0214b4d0 module:overlay(1)
 from:0x02143b94 kind:load to:0x0214b4cc module:overlay(1)
 from:0x02143b98 kind:load to:0x0214b448 module:overlay(1)
 from:0x02143b9c kind:load to:0x0214b468 module:overlay(1)
-from:0x02143ecc kind:load to:0x020b8e8c module:main
+from:0x02143ecc kind:load to:0x020b7c8c add:0x1200 module:main
 from:0x02143ed0 kind:load to:0x020b7c8c module:main
 from:0x02143f10 kind:arm_call_thumb to:0x02083960 module:main
 from:0x02143f2c kind:arm_call_thumb to:0x02083990 module:main

@@ -914,10 +914,10 @@ func_02015864 kind:function(thumb,size=0x20) addr:0x02015864
 func_02015884 kind:function(thumb,size=0x48) addr:0x02015884
 func_020158cc kind:function(thumb,size=0x44) addr:0x020158cc
 Display_FreeBuffer kind:function(thumb,size=0xc) addr:0x02015910
-func_0201591c kind:function(thumb,size=0x3c) addr:0x0201591c
+Display_ClearSprites kind:function(thumb,size=0x3c) addr:0x0201591c
 func_02015958 kind:function(thumb,size=0x2c) addr:0x02015958
 func_02015984 kind:function(thumb,size=0x36) addr:0x02015984
-func_020159bc kind:function(thumb,size=0x6c) addr:0x020159bc
+Display_FlushSprites kind:function(thumb,size=0x6c) addr:0x020159bc
 func_02015a28 kind:function(thumb,size=0x30) addr:0x02015a28
 func_02015a58 kind:function(thumb,size=0x128) addr:0x02015a58
 func_02015b80 kind:function(thumb,size=0x10) addr:0x02015b80
@@ -1091,7 +1091,7 @@ func_0201b36c kind:function(thumb,size=0x94) addr:0x0201b36c
 func_0201b400 kind:function(thumb,size=0x2c) addr:0x0201b400
 Display_GetScreenBase kind:function(thumb,size=0x50) addr:0x0201b42c
 Display_GetCharBase kind:function(thumb,size=0x5c) addr:0x0201b47c
-func_0201b4d8 kind:function(thumb,size=0x1c) addr:0x0201b4d8
+Display_SetTargetValue kind:function(thumb,size=0x1c) addr:0x0201b4d8
 func_0201b4f4 kind:function(thumb,size=0x20) addr:0x0201b4f4
 func_0201b514 kind:function(thumb,size=0x56) addr:0x0201b514
 func_0201b56c kind:function(thumb,size=0x1c) addr:0x0201b56c
@@ -4549,7 +4549,7 @@ func_02082660 kind:function(thumb,size=0x28) addr:0x02082660
 func_02082688 kind:function(thumb,size=0x28) addr:0x02082688
 func_020826b0 kind:function(thumb,size=0xc) addr:0x020826b0
 func_020826bc kind:function(thumb,size=0x34) addr:0x020826bc
-func_020826f0 kind:function(thumb,size=0x3c) addr:0x020826f0
+GX_DispOn kind:function(thumb,size=0x3c) addr:0x020826f0
 GX_SetGraphicsMode kind:function(thumb,size=0x4c) addr:0x0208272c
 GXS_SetGraphicsMode kind:function(thumb,size=0x14) addr:0x02082778
 GXx_SetMasterBrightness_ kind:function(thumb,size=0x22) addr:0x0208278c
@@ -7406,10 +7406,8 @@ data_020b8bc1 kind:bss addr:0x020b8bc1
 data_020b8bec kind:bss addr:0x020b8bec
 data_020b8bf4 kind:bss addr:0x020b8bf4
 data_020b8c04 kind:bss addr:0x020b8c04
-data_020b8c8c kind:bss addr:0x020b8c8c
 data_020b8cd8 kind:bss addr:0x020b8cd8
 data_020b8ce4 kind:bss addr:0x020b8ce4
-data_020b8e8c kind:bss addr:0x020b8e8c
 data_020b8f1c kind:bss addr:0x020b8f1c
 data_020b8f24 kind:bss addr:0x020b8f24
 data_020b8f36 kind:bss addr:0x020b8f36

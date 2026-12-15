@@ -20,5 +20,6 @@ s32 Str_Find(const char *str, const char *sub);
 void func_020189b8(s32 arg0, s32 arg1, s32 arg2);
 s32 func_0201a428(s32 arg0);
 BOOL func_0201b36c(s32 flag);
+s32 Overlay31_RunThreeStages(void);
 
 #endif // FUNCTIONS_H

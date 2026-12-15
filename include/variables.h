@@ -17,7 +17,9 @@
 // The per-slot tables have 4 entries: inferred from the layout (with 4, each table ends exactly
 // where the next field begins); the functions decompiled so far do not check the slot.
 typedef struct {
-    /* 0x000 */ u8 unk_000[0x64];
+    /* 0x000 */ u8 unk_000[0x54];
+    /* 0x054 */ u16 unk_054;
+    /* 0x056 */ u8 unk_056[0x64 - 0x56];
     /* 0x064 */ s32 overlayStage;
     /* 0x068 */ u32 unk_068;
     /* 0x06C */ u32 unk_06C;
@@ -57,7 +59,9 @@ typedef struct {
     /* 0x78C */ s32 unk_78C;
     /* 0x790 */ u8 unk_790[0x7AA - 0x790];
     /* 0x7AA */ u16 unk_7AA;
-} DuelSetup; // at least 0x7AC bytes; more fields follow
+    /* 0x7AC */ u8 unk_7AC[4];
+    /* 0x7B0 */ u32 unk_7B0;
+} DuelSetup; // at least 0x7B4 bytes; more fields follow
 
 // Overlay 2 indexes the stage through the game state. Main also addresses
 // the same storage through the separate gDuelSetup symbol at +0xB00.

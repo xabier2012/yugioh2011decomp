@@ -9,6 +9,7 @@
 
 // DISPCNT: display mode (bits 16-17), BG mode (bits 0-2) and whether BG0 is the 3D engine
 // (bit 3). The sub screen only has a BG mode.
+void GX_DispOn(void);
 void GX_SetGraphicsMode(s32 dispMode, s32 bgMode, s32 bg0Is3d);
 void GXS_SetGraphicsMode(s32 bgMode);
 

@@ -45,6 +45,7 @@
 
 // 2D engine B
 #define REG_DB_DISPCNT (*(vu32 *)0x04001000)
+#define REG_DB_BG0CNT (*(vu16 *)0x04001008)
 #define REG_DB_WIN0H (*(vu16 *)0x04001040)
 #define REG_DB_WIN1H (*(vu16 *)0x04001042)
 #define REG_DB_WIN0V (*(vu16 *)0x04001044)

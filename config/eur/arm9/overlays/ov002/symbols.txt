@@ -13,5 +13,4 @@ data_ov002_021523c8 kind:data(any) addr:0x021523c8
 data_ov002_021523e4 kind:data(any) addr:0x021523e4
 data_ov002_02152400 kind:data(any) addr:0x02152400
 data_ov002_02152460 kind:data(any) addr:0x02152460
-data_ov002_02152480 kind:bss addr:0x02152480
-data_ov002_02152484 kind:bss addr:0x02152484
+gStartupLogos kind:bss addr:0x02152480

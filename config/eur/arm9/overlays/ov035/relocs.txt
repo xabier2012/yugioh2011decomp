@@ -791,7 +791,7 @@ from:0x0216516c kind:arm_call_thumb to:0x02016cf4 module:main
 from:0x02165178 kind:load to:0x020b7c8c module:main
 from:0x0216517c kind:load to:0x0215c64c module:overlay(28)
 from:0x02165180 kind:load to:0x02167b0c module:overlay(35)
-from:0x02165184 kind:load to:0x020b8c8c module:main
+from:0x02165184 kind:load to:0x020b7c8c add:0x1000 module:main
 from:0x02165188 kind:load to:0x0214e104 module:overlay(18)
 from:0x021651a4 kind:load to:0x02166134 module:overlay(35)
 from:0x021651c8 kind:arm_call to:0x0216617c module:overlay(35)

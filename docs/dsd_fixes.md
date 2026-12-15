@@ -186,7 +186,7 @@ literal pool.
 4-byte records whose second field `Card_GetArtwork` reads as `(sArtworks + 2) + i * 4`.
 
 The last twelve are one struct, `gDuelSetup` at 0x020b878c (`DuelSetup`,
-`include/variables.h`, at least 0x7AC bytes) that dsd had cut into pieces; the two tables
+`include/variables.h`, at least 0x7B4 bytes) that dsd had cut into pieces; the two tables
 above are fields of it, so their relocations end as `to:0x020b878c add:0x132` and so on. Both
 cases appear: the per-slot deck tables are fields reached with an index, and the rest are
 split offsets, +0x80, +0x400, +0x480 and +0x780 for words (an immediate reaches 0x7C) and
@@ -208,6 +208,20 @@ relocations makes `dsd delink` fail with `No symbol found for relocation from ..
 want ... to:X add:Y`. `fold-symbol` checks that both names are data symbols of the module
 and that the field lies after the struct; `python tools/dsd_fix.py -n fold-symbol ...` shows
 the changes without writing them.
+
+Overlay 2 accesses the profile flags through `gGameState.duelSetup`.
+The ARM compiler splits the word offset +0x12B0 as +0x1000 and +0x2B0,
+and the halfword offset +0x12AA as +0x1200 and +0xAA. The startup object
+also addresses the logo sequence as `gStartupLogos + 4`. Its three
+corresponding ELF addends match after these folds.
+
+```sh
+python tools/dsd_fix.py fold-symbol main data_020b8c8c gGameState
+python tools/dsd_fix.py fold-symbol main data_020b8e8c gGameState
+python tools/dsd_fix.py fold-symbol ov002 data_ov002_02152484 data_ov002_02152480
+```
+
+The last command precedes renaming the base to `gStartupLogos`.
 
 The limit list cache is cleared as one 0x284-byte block. Its final four bytes hold two
 halfword keys. The save system indexes two 0x18-byte sets of backup addresses and six

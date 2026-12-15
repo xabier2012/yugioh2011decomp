@@ -97,6 +97,7 @@ name also rests on its neighbours or on how it is called. Sorted by address.
 | 0x020811a0 | `FS_CloseFile` | TwlSDK FS | `(file)`: the last call on an open file in `NNS_FndGetArchiveFileByName` and in the SDK's own loaders | likely |
 | 0x0208122c | `FS_ReadFile` | TwlSDK FS | `(file, dest, size)`: returns the number of bytes, or -1. The overlay loader (0x020864fe-0x02086852) calls it after each call of 0x02081214, which would be the seek | likely |
 | 0x020812a8 | `FS_OpenFile` | TwlSDK FS | `(file, path)`: `FS_OpenFileEx` with mode 1 | likely |
+| 0x020826f0 | `GX_DispOn` | TwlSDK GX | Sets the flag at 0x020AEA34 and restores DISPCNT bits 16–17 from 0x0213E224, selecting mode 1 when the saved mode is zero. Overlay 2 then enables the sub display separately. | verified |
 | 0x0208272c | `GX_SetGraphicsMode` | TwlSDK GX | `(dispMode, bgMode, bg0Is3d)`: DISPCNT bits 16-17, 0-2 and 3; the display mode is written as 0 while a flag of the library is clear, and kept in a variable | verified |
 | 0x02082778 | `GXS_SetGraphicsMode` | TwlSDK GX | `(bgMode)`: bits 0-2 of the sub screen's DISPCNT | verified |
 | 0x0208278c | `GXx_SetMasterBrightness_` | TwlSDK GX | `(reg, brightness)`: writes 0, `0x4000 \| n` or `0x8000 \| -n` to a `MASTER_BRIGHT` register | verified (code); likely (name) |

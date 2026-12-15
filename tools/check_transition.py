@@ -19,6 +19,27 @@ from unicorn.arm_const import (
 
 RETURN = 0x023F8000
 STAGES = ("Startup_InitDisplays", "Startup_ShowLogos", "Startup_UpdateLogos")
+LOGO_STUBS = (
+    "Startup_LoadLogoPair",
+    "Display_EnablePlanes",
+    "Display_SetTargetValue",
+    "GX_DispOn",
+    "Display_SelectBrightnessPlanes",
+    "Display_SetPlaneBrightness",
+    "Display_IsFadeIdle",
+    "Display_StartFade",
+    "Display_ApplyEffects",
+    "Display_FlushSprites",
+    "Display_ClearSprites",
+    "func_02015bbc",
+    "func_02011b84",
+    "Card_InitFiles",
+    "Card_LoadAll",
+    "Save_Load",
+    "Card_SetFiles",
+    "Card_FreeAll",
+    "Save_HasProfile",
+)
 STAGES_31 = ("func_ov031_02179db4", "func_ov031_0217cb64", "func_ov031_0217cf40")
 BEFORE_UPDATE = "func_ov028_0214ca5c"
 AFTER_UPDATE = "func_ov031_02178f88"
@@ -53,7 +74,7 @@ def run(root: Path) -> None:
     events = []
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     cpu.mem_map(0x02000000, 0x400000)
-    cpu.mem_map(0x04000000, 0x1000)
+    cpu.mem_map(0x04000000, 0x2000)
     cpu.mem_write(0x02000000, (root / "build/arm9.bin").read_bytes())
 
     def load(module: str) -> None:
@@ -78,6 +99,16 @@ def run(root: Path) -> None:
         if name in STAGES:
             events.append((name,))
             result = stage_result
+        elif name in LOGO_STUBS:
+            result = results.get(name, 0)
+            if name == "Display_SetPlaneBrightness":
+                events.append(
+                    (name, uc.reg_read(UC_ARM_REG_R0), uc.reg_read(UC_ARM_REG_R1))
+                )
+            elif name == "Startup_LoadLogoPair":
+                events.append((name, uc.reg_read(UC_ARM_REG_R0)))
+            elif name.startswith(("Card_", "Save_")):
+                events.append((name,))
         elif name in STAGES_31 or name == AFTER_UPDATE:
             events.append((name, uc.reg_read(UC_ARM_REG_R0)))
             result = stage_result if name in STAGES_31 else int(stage_result != 1)
@@ -150,6 +181,78 @@ def run(root: Path) -> None:
             if events != [(name,)]:
                 raise SystemExit(f"stage {i} called {events}")
             events.clear()
+        del stubs[addresses[name]]
+
+    # Exercise the actual stage bodies separately, keeping file and display I/O isolated.
+    for name in LOGO_STUBS:
+        stubs[addresses[name]] = name
+    results = {}
+    logos = addresses["gStartupLogos"]
+    update = addresses["Startup_UpdateLogos"]
+    store(logos + 12, 0)
+    call(addresses["Startup_ShowLogos"])
+    check("show logos", cpu.reg_read(UC_ARM_REG_R0), 1)
+    if events != [("Startup_LoadLogoPair", 0)]:
+        raise SystemExit(f"initial pair {events}")
+    events.clear()
+    for region, delay in ((0, 300), (1, 0)):
+        store(current + 0x30, region)
+        for frame, level in (
+            (0, -16),
+            (15, -8),
+            (30, 0),
+            (90 + delay, 0),
+            (105 + delay, -8),
+            (120 + delay, -16),
+        ):
+            store(logos + 8, frame)
+            call(update)
+            check("logo frame", word(logos + 8), frame + 1)
+            if events != [
+                ("Display_SetPlaneBrightness", i, level & 0xFFFFFFFF) for i in (0, 1)
+            ]:
+                raise SystemExit(f"frame {frame} brightness {events}")
+            events.clear()
+        call(update)
+        check("next pair", word(logos + 12), 1)
+        check("new pair frame", word(logos + 8), 1)
+        if events != [("Startup_LoadLogoPair", 1)]:
+            raise SystemExit(f"next pair {events}")
+        events.clear()
+        store(logos + 12, 0)
+
+    snapshot = bytes(cpu.mem_read(0x02000000, table["ov001"][1] - 0x02000000))
+    for profile, first, second, callback in (
+        (0, 28, 31, "Overlay31_RunThreeStages"),
+        (1, 7, 18, "func_ov018_0214e104"),
+    ):
+        results.update(func_02011b84=1, Save_HasProfile=profile)
+        store(logos + 8, 121)
+        store(logos + 12, 0)
+        call(update)
+        check("early return", cpu.reg_read(UC_ARM_REG_R0), 0)
+        check("profile mode", word(current + 0x12B0), 0x3004 if profile else 0)
+        check("profile flag", word(current + 0x12A8) >> 16, profile)
+        expected = [
+            ("Startup_LoadLogoPair", 1),
+            ("Card_InitFiles",),
+            ("Card_LoadAll",),
+            ("Save_Load",),
+            ("Card_SetFiles",),
+            ("Card_FreeAll",),
+            ("Save_HasProfile",),
+        ]
+        if events != expected:
+            raise SystemExit(f"save path {events}")
+        events.clear()
+        consume(
+            first,
+            second,
+            callback,
+            [("free",), ("load", 1 if profile else 28), ("load", second)],
+        )
+        cpu.mem_write(0x02000000, snapshot)
+    for name in LOGO_STUBS:
         del stubs[addresses[name]]
 
     # Stage 3 releases both display buffers before the null entry at index 4.

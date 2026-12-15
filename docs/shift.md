@@ -158,7 +158,10 @@ The CPU test reads the callback at 0x02015FC8 in main and checks
 the [startup dispatcher](code_progress.md#overlay-2-startup-logos).
 It supplies zero and one to test each of the first three stages,
 executes stage 3 and checks that both display buffers are freed
-before the transition groups. Stage 4 is the null entry.
+before the transition groups. Stage 4 is the null entry. Separate calls
+execute stages 1 and 2, sample brightness at both ends and the midpoint
+of each fade in regions 0 and 1, and exercise both profile outcomes.
+The test substitutes file, card, save, input and display operations.
 After main consumes the request, the test replaces overlay 2
 with 16 in memory and calls the installed function. It then loads 31
 and 28 and executes the dispatcher in 31. Only a stage result of one

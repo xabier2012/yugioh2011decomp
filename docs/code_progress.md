@@ -92,9 +92,24 @@ The sixth function, `Startup_LoadLogoPair` at 0x02151D10, is called by
 stages 1 and 2. It selects a row of four path pairs at 0x02152400 by
 region, skips an empty second path and reads the first path unconditionally.
 The strings include `/logo/nintendo.LZ5bg` and `/logo/konamilogo256.LZ5bg`.
-The final stage, dispatcher and table account for 136 code bytes and
-20 data bytes with eleven matching relocations. The other four functions
-still use original objects.
+Stages 1–3, the dispatcher and the table account for 1,236 code bytes and
+20 data bytes with 57 matching relocations. Stage 0 and the loader still
+use original objects.
+
+The logo state at 0x02152480 holds the skip flag followed by a 12-byte
+sequence. Stage 0 clears only the sequence. Its three words hold the
+phase (low byte), frame and pair index (low byte). Stage 2 fades both
+screens from −16 to 0 over frames 0–30, then back to −16 over 90–120.
+Region zero uses four pairs and delays the first fade-out by 300 frames.
+Other regions use two pairs. A skip on pair 3 can enter phase 10, which
+waits for the fade to finish.
+
+When 0x02011B84 returns true after a pair change, stage 2 takes an
+early exit. It loads the card files and save, releases the card files
+and checks for a profile. With a profile it writes 0x3004 at 0x020B8F3C
+and a halfword of one at 0x020B8F36, then requests indices 7 and 18.
+Without a profile it requests 28 and 31, reversing overlay 16's order.
+The condition that selects this path in play is still open.
 
 The [callback setter](../src/main/overlay_callbacks.c) resets four words
 starting at `gDuelSetup + 0x64`. The first is the stage index that overlay 2

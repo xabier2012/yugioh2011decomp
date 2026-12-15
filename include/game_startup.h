@@ -13,5 +13,6 @@ void Game_RequestPostDuelTransition(void);
 void Game_Init(void);
 void Game_HandleVBlank(void);
 void Game_UpdateLid(void);
+void Game_ProcessFrameQueues(void);
 
 #endif // GAME_STARTUP_H

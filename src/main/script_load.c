@@ -36,7 +36,7 @@ BOOL ScriptLoad_RunNext(s32 mode) {
     }
     entry = &state->requests[state->requestHead];
     if (entry->handle == NULL) {
-        if (mode == 2) {
+        if (mode == SCRIPT_APPLY_ONLY) {
             return FALSE;
         }
         switch (entry->type) {
@@ -69,10 +69,10 @@ BOOL ScriptLoad_RunNext(s32 mode) {
         case 4:
             break;
         }
-        if (mode == 1) {
+        if (mode == SCRIPT_LOAD_ONLY) {
             return TRUE;
         }
-    } else if (mode == 1) {
+    } else if (mode == SCRIPT_LOAD_ONLY) {
         return TRUE;
     }
     switch (entry->type) {

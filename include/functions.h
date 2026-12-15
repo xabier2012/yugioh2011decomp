@@ -21,6 +21,8 @@ void *File_Load(const char *path, s32 align, s32 group);
 void File_ReadPart(const char *path, void *dest, s32 offset, s32 size);
 void File_Free(void *ptr);
 s32 Str_Find(const char *str, const char *sub);
+BOOL func_0201757c(void);
+void func_020176f0(void);
 void func_020189b8(s32 arg0, s32 arg1, s32 arg2);
 s32 func_0201a428(s32 arg0);
 void func_0201b2ac(s32 id, s32 value);

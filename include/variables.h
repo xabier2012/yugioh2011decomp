@@ -92,7 +92,9 @@ typedef struct {
     /* 0x010 */ OverlayCallback scanlineCallback;
     /* 0x014 */ u32 frameFlags;
     /* 0x018 */ u32 unk_18;
-    /* 0x01C */ u8 unk_01C[0x28 - 0x1C];
+    /* 0x01C */ BOOL drainQueues;
+    /* 0x020 */ BOOL waitForIdle;
+    /* 0x024 */ u32 lastSearchMidpoint;
     /* 0x028 */ u32 pendingFrames;
     /* 0x02C */ u32 unk_2C;
     /* 0x030 */ s32 region; // chooses the console language mapping and card back

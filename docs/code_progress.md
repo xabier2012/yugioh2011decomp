@@ -231,8 +231,9 @@ The other three words have no established meaning yet.
 
 The [setter at 0x020150AC](../src/main/overlay_callbacks.c) masks VBlank,
 writes `gGameState + 0x10` and enables VBlank even if it was initially off.
-With the word at +0x1C clear, the frame loop at 0x020161A8 polls VCOUNT
-at 0x04000006. On lines 191 through 199 it calls this slot if present.
+With `drainQueues` at +0x1C clear, [`Game_ProcessFrameQueues`](shift.md#frame-queue-processing)
+at 0x020161A8 polls VCOUNT at 0x04000006. On lines 191 through 199
+it calls this slot if present.
 A nonzero return sets `gFrameState.transferIndex` to 51 and ends the loop.
 A zero return allows queued work to run. The call at 0x020162B4 passes
 the addresses of the transfer index and texture count at offsets 0 and 4.
@@ -326,12 +327,13 @@ regardless of the distance between presses. See the [CPU checks](shift.md#follow
 
 ## Interrupt setup and duel records
 
-The ten functions in [game_startup.c](../src/main/game_startup.c) span
-0x02015C64–0x020161A8. Concatenating the compiler's ten text sections
-in order gives 1,348 bytes. The two objects agree on the non-relocated
-bytes and all 100 relocation sites, types, targets and addends. The 120
-bytes of palette data at 0x020A9C30 also match in order. Both references
+The eleven functions in [game_startup.c](../src/main/game_startup.c) span
+0x02015C64–0x020162E4. Concatenating the compiler's eleven text sections
+in order gives 1,664 bytes. The two objects agree on the non-relocated
+bytes and all 125 relocation sites, types, targets and addends. The 120
+bytes of palette data at 0x020A9C30 also match in order. Four references
 to `gFrameState` resolve to the start of the unit's 20-byte BSS section.
+The fifth points four bytes into that section, at the texture count.
 
 The call at 0x02000C5E enters `Game_Init` at 0x02015E44. It clears
 0x1C98 bytes starting at `gGameState`, ending just before 0x020B9924.

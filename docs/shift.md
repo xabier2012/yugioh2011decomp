@@ -355,6 +355,34 @@ for 28 and 31, reversing the earlier order from overlay 16. After the
 last case, the test loads the two binaries and runs stage 0 of the
 dispatcher again.
 
+### Frame queue processing
+
+The [frame test](../tools/check_transition.py) runs the linked
+`Game_ProcessFrameQueues` with two script requests in slots 143 and 0,
+one file transfer in slot 3 and a simulated scanline counter. The real
+[script ring](../src/main/script_load.c) wraps at 144. The real
+[transfer consumer](../src/main/display_transfer.c) scans 51 slots.
+The test substitutes file loading, graphics application, release,
+synchronization and the busy responses at 0x020019EC and in ITCM.
+
+Each call tries to load the oldest request in mode 1 before accounting
+for pending frames. With `waitForIdle` set and a nonzero overlay mode,
+the busy checks at 0x01FFB854 and 0x01FFBA68 must both return zero in
+one pass. A busy first check skips the second. The caller clears the
+flag even when mode zero bypasses both checks.
+
+| Case | Expected work after frame accounting |
+| --- | --- |
+| Forced drain on line 100 | Finish display transfers, then try mode 2 (apply) before mode 1 (load). Release both requests and leave the head and tail at 1. |
+| Normal poll on line 191 | Apply slot 143, leave slot 0 unloaded and process the display transfer. |
+| Line changes from 191 to 200 during a busy check | Keep the loaded handle in slot 143 and the display transfer pending. Both cursors stay at their initial positions. |
+
+The two queue paths also run with and without the extra busy check
+at 0x01FFBD00. In separate trials in `shift` RAM, changing mode 2 to
+1 in either path exceeded the instruction limit. Redirecting the
+wait-flag clear or admitting line 200 also failed the test. Actual
+interrupt timing and ITCM completion on hardware remain unverified.
+
 ### Lid handling
 
 The [frame test](../tools/check_transition.py) runs `Game_UpdateLid` at

@@ -62,8 +62,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    in main link from C through the [palette gradients](formats/ntbg.md#edit-colors),
    [sprite buffers](code_progress.md#sprite-buffers), [touch input](code_progress.md#touch-input)
    and [startup through lid handling](code_progress.md#interrupt-setup-and-duel-records),
-   including all six BG3 palette steps. Continue with the frame loop at
-   0x020161A8 and close the 128-byte search gap at 0x02015134.
+   including all six BG3 palette steps. The [frame queues](shift.md#frame-queue-processing)
+   now link from C. Continue with their caller at 0x020162E4 and close
+   the 128-byte search gap at 0x02015134.
    `ninja code-progress` reports
    the remaining unclassified code separately. Map the other overlays
    and ITCM before computing a game-wide percentage.

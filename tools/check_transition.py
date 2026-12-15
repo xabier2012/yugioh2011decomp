@@ -1064,8 +1064,135 @@ def check_lid(cpu, addresses, call, store, word):
         cpu.hook_del(handle)
 
 
+def check_frame_queues(cpu, addresses, call, store, word, buffer):
+    """Run the real script ring and display queue, controlling only their external work."""
+    state = addresses["gGameState"]
+    frame = addresses["gFrameState"]
+    script = addresses["sScriptState"]
+    slots = addresses["gDisplayTransfers"]
+    profile = addresses["gSaveProfile"]
+    mode = addresses["gOverlayState"] + 0x4C
+    first = script + 0x12B4 + 143 * 0x3C
+    second = script + 0x12B4
+    transfer = slots + 3 * 0x24
+    waits = ("func_01ffb854", "func_01ffba68", "func_01ffbd00")
+    cpu.mem_map(0x01FF8000, 0x8000)
+
+    def hook(uc, pc, size, name):
+        arg = uc.reg_read(UC_ARM_REG_R0)
+        result = 0
+        if name == "ScriptLoad_RunNext":
+            events.append(arg)
+            return
+        if name == "Display_RunNextTransfer":
+            check("frame transfer cursor", arg, frame)
+            check("frame texture count", uc.reg_read(UC_ARM_REG_R1), frame + 4)
+            events.append("transfer")
+            return
+        if name == "File_Load":
+            check("load alignment", uc.reg_read(UC_ARM_REG_R1), 4)
+            check("load group", uc.reg_read(UC_ARM_REG_R2), 0)
+            events.append(("load", arg))
+            result = buffer + (0x80 if arg == first + 4 else 0x90)
+        elif name == "Display_LoadGraphics":
+            events.append(("apply", arg, word(arg)))
+        elif name == "File_Free":
+            events.append(("free", arg))
+        elif name == "func_0201c0b4":
+            events.append(("display", arg))
+        else:
+            events.append(name)
+            result = next(replies[name], 0)
+            if expire and name == "func_020019ec":
+                store(0x04000004, 200 << 16)
+        uc.reg_write(UC_ARM_REG_R0, result)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    hooks = []
+    for name in (*waits, "func_020019ec", "ScriptLoad_RunNext", "Display_RunNextTransfer",
+                 "File_Load", "File_Free", "Display_LoadGraphics", "func_0201c0b4"):
+        address = addresses[name]
+        hooks.append(cpu.hook_add(UC_HOOK_CODE, hook, name, begin=address, end=address))
+
+    for drain, enabled, wait, expire in (
+        (True, True, True, False), (True, False, True, False),
+        (False, True, False, False), (False, False, False, False),
+        (False, True, True, True),
+    ):
+        events = []
+        replies = {
+            waits[0]: iter((1, 0, 0)), waits[1]: iter((1, 0)), waits[2]: iter((1,)),
+            "func_020019ec": iter((1,)),
+        }
+        store(mode, 2 if enabled else 0)
+        store(state + 0x10, 0)
+        store(state + 0x14, 7)
+        store(state + 0x1C, drain)
+        store(state + 0x20, wait)
+        pending = 3 if drain else 0
+        store(state + 0x28, pending)
+        store(state + 0x38, 9)
+        store(profile + 4, 90)
+        store(frame, 51)
+        store(frame + 4, 17)
+        store(0x04000004, (100 if drain else 191) << 16)
+        # Start at the final ring slot so the first completion wraps the head.
+        store(script + 0x3474, (143 << 16) | 1)
+        for request, target in ((first, buffer), (second, buffer + 0x40)):
+            cpu.mem_write(request, bytes(0x3C))
+            store(request, 1)
+            store(request + 0x2C, target)
+            store(target, 0)
+        store(transfer, 0)
+        store(transfer + 4, buffer + 0xA0)
+        call("Game_ProcessFrameQueues")
+
+        expected = [1, ("load", first + 4)]
+        if enabled and wait:
+            expected.extend((waits[0], waits[0], waits[1], waits[0], waits[1]))
+        display = ["transfer", ("display", buffer + 0xA0), ("free", buffer + 0xA0), "transfer"]
+        if drain:
+            expected.extend(display)
+        work = "func_020019ec"
+        expected.append(work)
+        if not expire:
+            if enabled:
+                expected.extend((work, waits[2]))
+            poll = [work, waits[2]] if enabled else [work]
+            expected.extend([*poll, 2, ("apply", buffer, buffer + 0x80), ("free", buffer + 0x80)])
+            if drain:
+                expected.extend([*poll, 2, 1, ("load", second + 4), *poll, 2,
+                                 ("apply", buffer + 0x40, buffer + 0x90), ("free", buffer + 0x90),
+                                 *poll, 2, 1])
+            else:
+                expected.extend([*poll, 2, *display[:-1], *poll, 2, "transfer"])
+        if events != expected:
+            raise SystemExit(f"frame queues {drain=} {enabled=} {wait=} {expire=}: {events}, expected {expected}")
+        head = 143 if expire else int(drain)
+        check("script ring indices", word(script + 0x3474), (head << 16) | 1)
+        check("first handle", word(first + 0x38), buffer + 0x80 if expire else 0)
+        check("display source", word(transfer + 4), buffer + 0xA0 if expire else 0)
+        check("transfer index", word(frame), 0 if expire else 51)
+        check("reset texture count", word(frame + 4), 0)
+        check("drain flag", word(state + 0x1C), 0)
+        check("wait flag", word(state + 0x20), 0)
+        check("frame flags", word(state + 0x14), 0)
+        check("profile frames", word(profile + 4), 90 + pending)
+        check("frame delta", word(state + 0x2C), (pending - 1) & 0xFFFFFFFF)
+        check("pending frames", word(state + 0x28), 0)
+        check("frame count", word(state + 0x38), 10)
+
+    for handle in hooks:
+        cpu.hook_del(handle)
+    store(mode, 0)
+    store(script + 0x3474, 0)
+    store(transfer + 4, 0)
+    for request in (first, second):
+        cpu.mem_write(request, bytes(0x3C))
+
+
 def check_frame_helpers(root, addresses, ntbg):
-    """Run the main frame poll with fixed VCOUNT and idle work queues."""
+    """Run the frame poll with idle and populated queues, then exercise the individual helpers."""
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     cpu.mem_map(0x02000000, 0x400000)
     cpu.mem_map(0x027E0000, 0x4000)
@@ -1113,12 +1240,13 @@ def check_frame_helpers(root, addresses, ntbg):
         uc.reg_write(UC_ARM_REG_R0, result)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
+    idle_hooks = []
     for name in ("func_020176f0", "ScriptLoad_RunNext", "func_02052f50",
                  "func_020019ec", "func_0201757c", "Display_RunNextTransfer"):
         address = addresses[name]
         hook = cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address)
-        if name == "Display_RunNextTransfer":
-            transfer_hook = hook
+        if name not in ("func_020176f0", "func_02052f50"):
+            idle_hooks.append(hook)
     for address in (callback, compare):
         cpu.hook_add(UC_HOOK_CODE, stub, begin=address, end=address)
 
@@ -1134,7 +1262,7 @@ def check_frame_helpers(root, addresses, ntbg):
         check("IME preserved", word(0x04000208), 1)
         store(0x04000004, line << 16)
         store(state + 0x28, 2)
-        call("func_020161a8")
+        call("Game_ProcessFrameQueues")
         active = 191 <= line <= 199
         check("poll count", calls.count(callback), int(active and slot != 0))
         check("work count", calls.count(addresses["Display_RunNextTransfer"]), int(active and not response))
@@ -1214,7 +1342,9 @@ def check_frame_helpers(root, addresses, ntbg):
     for value in (0, 1, 0x80000000, 0x12345678, 0xFFFFFFFF):
         check("set bits", call("Bits_CountSet", value), value.bit_count())
 
-    cpu.hook_del(transfer_hook)
+    for hook in idle_hooks:
+        cpu.hook_del(hook)
+    check_frame_queues(cpu, addresses, call, store, word, buffer)
     check_display_transfers(cpu, addresses, call, store, word, buffer)
     check_gradients(cpu, call, store, word, buffer, masks, ntbg)
     check_touch(cpu, addresses, call, store, word, buffer)
@@ -2193,7 +2323,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         f"{root} OK: IRQ setup, VBlank dispatch, lid handling, heap callbacks, duel records, 10 post-duel cases, "
         "frame poll, transfer queue, GX copies, gradients, bank reset, arrays, "
         "displays, sprite order and affine slots, touch sampling and tap history, windows, fades, Flash paths, "
-        f"2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
+        f"frame queue drain and expiry, 2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
         "gender, name, appearance, menu dialogs, collection threshold, 34 submenu actions, "
         "25 tutorial fields and queues, 29 temporary graphics per lesson, 18 opening dialogues, duel cleanup, "

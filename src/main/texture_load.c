@@ -6,8 +6,6 @@
 #include "save.h"
 #include "variables.h"
 
-extern void func_020176f0(void);
-
 // Both callers account for elapsed frames outside the transfer window.
 #define SYNC_TRANSFER()                                                    \
     do {                                                                   \

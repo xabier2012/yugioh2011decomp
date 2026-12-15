@@ -449,6 +449,13 @@ u32 func_02025278(s32 index);
 BOOL ScriptLoad_Queue(ScriptLoadRequest *request);
 
 // script_load.c
+enum {
+    SCRIPT_LOAD_AND_APPLY,
+    SCRIPT_LOAD_ONLY,
+    SCRIPT_APPLY_ONLY,
+};
+
+BOOL ScriptLoad_RunNext(s32 mode);
 BOOL ScriptLoad_Flush(void);
 BOOL ScriptState_SetCameraRotation(MtxFx43 *src);
 

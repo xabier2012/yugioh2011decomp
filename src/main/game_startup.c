@@ -1,9 +1,10 @@
-// Game initialization, interrupt and heap callbacks, post-duel routing and lid handling.
+// Game initialization, callbacks, post-duel routing, lid handling and frame queues.
 #pragma thumb on
 
 #include "game_startup.h"
 
 #include "card.h"
+#include "display_transfer.h"
 #include "functions.h"
 #include "gx.h"
 #include "mi.h"
@@ -14,6 +15,7 @@
 #include "registers.h"
 #include "save.h"
 #include "save_events.h"
+#include "script.h"
 #include "touch.h"
 #include "variables.h"
 
@@ -359,5 +361,71 @@ void Game_UpdateLid(void) {
             GXx_SetMasterBrightness_(&REG_DB_MASTER_BRIGHT, data_020b910c.subBrightness);
         }
         gFrameState.lidOpenFrames++;
+    }
+}
+
+BOOL func_020019ec(void);
+BOOL func_01ffb854(void);
+BOOL func_01ffba68(void);
+BOOL func_01ffbd00(void);
+
+void Game_ProcessFrameQueues(void) {
+    func_020176f0();
+    ScriptLoad_RunNext(SCRIPT_LOAD_ONLY);
+    func_02052f50();
+    SAVE_PROFILE->frames += gGameState.pendingFrames;
+    gGameState.frameFlags = 0;
+    gGameState.unk_2C = gGameState.pendingFrames - 1;
+    gGameState.pendingFrames = 0;
+    gGameState.unk_38++;
+
+    if (gGameState.waitForIdle) {
+        if (func_0201757c()) {
+            while (func_01ffb854() || func_01ffba68()) {
+            }
+        }
+        gGameState.waitForIdle = FALSE;
+    }
+
+    gFrameState.transferIndex = 0;
+    gFrameState.textureCount = 0;
+    // A forced drain ignores VCOUNT and finishes display transfers first.
+    if (gGameState.drainQueues) {
+        while (Display_RunNextTransfer(&gFrameState.transferIndex, &gFrameState.textureCount)) {
+        }
+        // Apply the oldest loaded request before trying to load another.
+        for (;;) {
+            if (func_0201757c()) {
+                if (!func_020019ec() && !func_01ffbd00() &&
+                    !ScriptLoad_RunNext(SCRIPT_APPLY_ONLY) && !ScriptLoad_RunNext(SCRIPT_LOAD_ONLY)) {
+                    break;
+                }
+            } else {
+                if (!func_020019ec() && !ScriptLoad_RunNext(SCRIPT_APPLY_ONLY) && !ScriptLoad_RunNext(SCRIPT_LOAD_ONLY)) {
+                    break;
+                }
+            }
+        }
+        gGameState.drainQueues = FALSE;
+    } else {
+        // Each read samples the live scanline again.
+        while ((s32)REG_VCOUNT >= 191 && (s32)REG_VCOUNT < 200) {
+            if (gGameState.scanlineCallback != NULL && gGameState.scanlineCallback()) {
+                gFrameState.transferIndex = DISPLAY_TRANSFER_COUNT;
+                break;
+            }
+            if (func_020019ec()) {
+                continue;
+            }
+            if (func_0201757c() && func_01ffbd00()) {
+                continue;
+            }
+            if (ScriptLoad_RunNext(SCRIPT_APPLY_ONLY)) {
+                continue;
+            }
+            if (!Display_RunNextTransfer(&gFrameState.transferIndex, &gFrameState.textureCount)) {
+                break;
+            }
+        }
     }
 }

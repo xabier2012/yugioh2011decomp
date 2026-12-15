@@ -305,3 +305,108 @@ def test_rotation_source_and_omissions():
         rotation_build(model(VECTOR), rows)
     with pytest.raises(ValueError, match="invalid rotation pivot"):
         rotation_table(model(compact(0x90)))
+
+
+# The stored inverse of 82 differs from the rounded reciprocal (204600).
+SCALES = struct.pack("<6i", 82, 0, 2048, 204595, 0, 8192)
+
+
+def scale_rows(data):
+    return list(csv.reader(StringIO(nodes.export_csv(data, "scales"))))
+
+
+def scale_build(data, rows):
+    stream = StringIO()
+    csv.writer(stream).writerows(rows)
+    stream.seek(0)
+    return nodes.build(data, stream, "scales")
+
+
+@pytest.mark.parametrize(
+    "flags,prefix_size", [(0, 32), (2, 16), (3, 4), (8, 20), (9, 8)]
+)
+def test_scale_offset_and_auto_inverse(flags, prefix_size):
+    prefix = struct.pack("<HH", 0xF800 | flags, 0xABCD) + bytes(range(prefix_size - 4))
+    data = model(EMPTY, prefix + SCALES, VECTOR)
+    header, row = scale_rows(data)
+    assert row[:3] == ["1", "Part,1", SCALES.hex().upper()]
+    assert row[3:] == ["0.02001953125", "0", "0.5", "49.949951171875", "0", "2"]
+    assert scale_build(data, [header, row]) == data
+    row[6] = "auto"
+    recalculated = struct.pack("<6i", 82, 0, 2048, 204600, 0, 8192)
+    assert scale_build(data, [header, row]) == model(
+        EMPTY, prefix + recalculated, VECTOR
+    )
+    row[3:] = ["-3", "0.0001220703125", "0.0003662109375", "auto", "auto", "auto"]
+    expected = struct.pack("<6i", -12288, 0, 2, -1365, 0, 8388608)
+    assert scale_build(data, [header, row]) == model(EMPTY, prefix + expected, VECTOR)
+
+
+def test_scale_and_inverse_limits():
+    data = model(FULL)
+    header, row = scale_rows(data)
+    row[3:] = [
+        "-524288",
+        "524287.999755859375",
+        "-0.000244140625",
+        "524287.999755859375",
+        "-524288",
+        "auto",
+    ]
+    low, high = -(1 << 31), (1 << 31) - 1
+    expected = struct.pack("<6i", low, high, -1, high, low, -(1 << 24))
+    assert scale_build(data, [header, row]) == model(FULL[:-24] + expected)
+
+
+def test_scale_table_in_combined_build(tmp_path):
+    data = model(FULL, EMPTY, struct.pack("<HH", 3, 0) + SCALES)
+    source = tmp_path / "scales.lznsbmd"
+    template = lz.compress(nsb.Resource(".lznsbmd", "Test", data).encode(), lz.LZ11)
+    source.write_bytes(template)
+    folder = tmp_path / "split"
+    nsb.export(source, folder)
+    for kind in ("scales", "rotations", "translations"):
+        nodes.export(folder, kind)
+    assert nsb.rebuild(template, folder) == template
+    header, first, last = scale_rows(data)
+    last[5] = "4"
+    last[8] = "auto"
+    with (folder / "scales.csv").open("w", encoding="utf-8-sig", newline="") as stream:
+        csv.writer(stream).writerows([header, last, first])
+    tail = struct.pack("<6i", 82, 0, 16384, 204595, 0, 1024)
+    expected = model(FULL, EMPTY, struct.pack("<HH", 3, 0) + tail)
+    assert nsb.parse(nsb.rebuild(template, folder)).payload == expected
+    assert (folder / "MDL0.bin").read_bytes() == data
+
+
+@pytest.mark.parametrize(
+    "index,value,message",
+    [
+        (3, "auto", "decimal"),
+        (5, "-524289", "range"),
+        (6, "524288", "range"),
+        (7, "", "decimal"),
+        (8, "NaN", "decimal"),
+    ],
+)
+def test_invalid_scale_fields(index, value, message):
+    data = model(FULL)
+    rows = scale_rows(data)
+    rows[1][index] = value
+    with pytest.raises(ValueError, match=f"line 2: .*{message}"):
+        scale_build(data, rows)
+
+
+def test_scale_source_and_omissions():
+    data = model(FULL)
+    rows = scale_rows(data)
+    assert not nodes.export_csv(model(EMPTY, VECTOR), "scales")
+    with pytest.raises(ValueError, match="no stored scales"):
+        scale_build(model(EMPTY), rows)
+    for index in (-24, -1):
+        changed = bytearray(FULL)
+        changed[index] ^= 1
+        with pytest.raises(ValueError, match="stale"):
+            scale_build(model(bytes(changed)), rows)
+    other = model(FULL[:4] + bytes(12) + FULL[16:])
+    assert scale_build(other, rows) == other

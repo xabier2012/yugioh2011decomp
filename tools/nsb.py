@@ -7,6 +7,7 @@ Usage:
     python tools/nsb.py transforms extract/eur_pac/nsb
     python tools/nsb.py translations extract/eur_pac/nsb
     python tools/nsb.py rotations extract/eur_pac/nsb
+    python tools/nsb.py scales extract/eur_pac/nsb
     python tools/nsb.py geometry extract/eur_pac/nsb
     python tools/nsb.py vertices extract/eur_pac/nsb
     python tools/nsb.py normals extract/eur_pac/nsb

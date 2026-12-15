@@ -26,7 +26,7 @@
 | **Shift tests** | Main and overlay 1 grow together and reach country selection in melonDS. Overlays 3 and 5 pass [static relocation checks](docs/shift.md). |
 | **Archive rebuild** | [Repacking all 73 PACs](docs/formats/pac.md) from 15,491 extracted members produces a byte-identical ROM. |
 | **Cards and scripts** | Edit [card data, pictures and decks](docs/formats/cards.md), [puzzles](docs/formats/ydq.md), [tutorials](docs/formats/tutorial.md) and [RPG scripts](docs/formats/rpg_ws.md). |
-| **Graphics** | Edit [sprite animations](docs/formats/nanr.md) and [3D models](docs/formats/nsb.md), including geometry, textures, materials, node positions and rotations. Preview shapes as OBJ files. |
+| **Graphics** | Edit [sprite animations](docs/formats/nanr.md) and [3D models](docs/formats/nsb.md), including geometry, textures, materials and node transforms. Preview shapes as OBJ files in local coordinates. |
 
 The percentages above measure code matching and linking. They include libraries.
 For editable data, the [roadmap](docs/roadmap.md#phase-5--editable-data-in-progress)

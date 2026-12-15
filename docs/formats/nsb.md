@@ -13,8 +13,9 @@ The [geometry editor](#edit-vertex-colors-and-texture-coordinates) covers
 vertex colors and texture coordinates in 728 models. All 1,009 models
 support [vertex position edits](#edit-vertex-positions), and 762 have
 [editable normals](#edit-normals). You can also [edit the local translations
-of scene nodes](#edit-node-translations) in 622 models and
-[node rotations](#edit-node-rotations) in 191 models.
+of scene nodes](#edit-node-translations) in 622 models,
+[node rotations](#edit-node-rotations) in 191 models and
+[node scales](#edit-node-scales) in 58 models.
 You can [preview the edited shapes
 in OBJ format](#preview-a-mesh) or [include materials and textures](#preview-materials-and-textures).
 Animation keyframes remain binary.
@@ -49,6 +50,7 @@ keeps the original member name, including the compression suffix.
 * Optional `transforms.csv` supplies stored texture scales, rotations and translations.
 * Optional `translations.csv` supplies local positions of scene nodes.
 * Optional `rotations.csv` supplies local rotation matrices of scene nodes.
+* Optional `scales.csv` supplies local scale factors and their stored inverses.
 * Optional `vertex_colors.csv` and `texcoords.csv` supply shape display list parameters.
 * Optional `vertices.csv` supplies the stored components of each vertex.
 * Optional `normals.csv` supplies the normal vectors used for lighting.
@@ -190,6 +192,38 @@ even, and must fit −8 through 7.999755859375. Derived cells can reach
 It preserves the layout and does not normalize the matrix. Use
 `ninja pac` after edits. As with translations, the OBJ previews omit
 node transforms. In-game rendering remains unverified.
+
+## Edit node scales
+
+Export the stored scale factors from one split model or the whole tree.
+This skips nodes with implicit unit scale and refuses to replace an
+existing table.
+
+```sh
+python tools/nsb.py scales extract/eur_pac/nsb
+python tools/configure.py eur --nsb extract/eur_pac/nsb
+ninja pac-sha1
+```
+
+In `scales.csv`, keep each row once, in any order. Keep `index`, `name`
+and `source` unchanged. The source contains the original 24 bytes in
+hex. You can edit translations and rotations independently.
+
+* `x`, `y` and `z` multiply the corresponding local axes. Use 1 for
+  unit scale.
+* `inverse_x`, `inverse_y` and `inverse_z` are independent stored values.
+  Leave the exported numbers intact to preserve them exactly. To recalculate
+  an inverse from its scale on every build, enter `auto` in that cell.
+  For example, set `x` to 2 and `inverse_x` to `auto` to store 2 and 0.5.
+
+Decimals round to the nearest multiple of 1/4096, with ties to even.
+The rounded range is −524288 through 524287.999755859375. The `auto`
+option takes the reciprocal after rounding the scale and rounds the
+result again. A scale that rounds to zero gets a zero inverse. Using
+`auto` on unedited data can change [the original inverse](#node-scale-encoding).
+
+Run `ninja pac` after edits. The OBJ previews omit node transforms.
+In-game rendering remains unverified.
 
 ## Edit vertex colors and texture coordinates
 
@@ -800,6 +834,33 @@ The expanded coefficients matched the ARM9 instructions from
 `0x02048E34` up to `0x02048F90` in Unicorn for every stored rotation
 before and after edits and for all 72 synthetic pivot and sign combinations.
 The byte comparison also checked the surrounding translations and scales.
+
+### Node scale encoding
+
+When node flag bit 2 is clear, the last 24 bytes of the record contain
+two triples of signed 32-bit words with 12 fractional bits. Among the
+951 axis pairs, 264 contain two zeros. Of the 687 nonzero scales, 657
+have the nearest representable reciprocal. The other 30 differ by one
+or five raw units. For instance, a raw scale of 82 has a stored inverse
+of 204595, while rounding 4096² / 82 gives 204600.
+
+At `0x02048F90`, ARM9 passes the tail pointer and flags to the reader
+selected by model byte 0x15 through the table at `0x020ABF20`.
+
+* Mode 0 at `0x0204D988` copies the first triple to result offset 4.
+  This covers 311 nodes with stored scales.
+* Mode 1 at `0x0204DA80` copies the same triple. Bit 1 of scene command
+  byte 3 requests caching the second triple at `0x0212C81C + 24 * node`.
+  Bit 0 requests the parent's inverse at result offset 0x10 unless the
+  parent has implicit unit scale. All six nodes with stored scales in
+  this mode have command byte 3 equal to zero.
+
+The ARM9 path from `0x02048E34` up to `0x02048FA8` reproduced the
+first triple for all 317 records before and after edits in Unicorn.
+Synthetic parent and child commands exercised the inverse cache for
+the six mode 1 records with both original and edited values. The test
+also compared each edited model byte for byte against direct updates
+at the ends of the dictionary records.
 
 ## Shape display lists
 

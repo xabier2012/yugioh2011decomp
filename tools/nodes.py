@@ -1,9 +1,10 @@
-"""Read BYYP MDL0 scene nodes and edit local translations and rotations."""
+"""Read BYYP MDL0 scene nodes and edit local translations, rotations and scales."""
 
 import csv
 import struct
 from dataclasses import dataclass
 from decimal import Decimal
+from fractions import Fraction
 from io import StringIO
 from pathlib import Path
 from typing import TextIO
@@ -14,10 +15,22 @@ import teximage
 NODE_COUNT = 0x17
 SECTION = 0x40
 TRANSLATION = struct.Struct("<3i")
+SCALE = struct.Struct("<6i")
 MATRIX = [f"m{r}{c}" for r in range(3) for c in range(3)]
 FIELDS = {
     "translations": ["index", "name", "source", "x", "y", "z"],
     "rotations": ["index", "name", "source", "layout", *MATRIX],
+    "scales": [
+        "index",
+        "name",
+        "source",
+        "x",
+        "y",
+        "z",
+        "inverse_x",
+        "inverse_y",
+        "inverse_z",
+    ],
 }
 
 
@@ -36,7 +49,7 @@ class Node:
         if not self.flags & 2:
             size += 4 if self.flags & 8 else 16
         if not self.flags & 4:
-            size += 24
+            size += SCALE.size
         return size
 
 
@@ -106,6 +119,26 @@ class Translation:
 
 
 @dataclass(frozen=True)
+class Scale:
+    offset: int
+    source: str
+    values: tuple[int, ...]
+
+    def write(self, output: bytearray, cells: list[str]) -> None:
+        axes = [materials.fixed(v, 32) for v in cells[:3]]
+        inverses = []
+        for value, text in zip(axes, cells[3:]):
+            if text == "auto":
+                # Match BYYP's zero pairs. A nonzero axis is already quantized.
+                inverses.append(
+                    round(Fraction(materials.UNIT**2, value)) if value else 0
+                )
+            else:
+                inverses.append(materials.fixed(text, 32))
+        SCALE.pack_into(output, self.offset, *axes, *inverses)
+
+
+@dataclass(frozen=True)
 class Rotation:
     node: Node
     offset: int
@@ -154,7 +187,9 @@ def rotation(model: bytes, node: Node) -> Rotation:
     return Rotation(node, offset, source, values)
 
 
-def entries(model: bytes, kind: str) -> dict[int, tuple[str, Translation | Rotation]]:
+def entries(
+    model: bytes, kind: str
+) -> dict[int, tuple[str, Translation | Rotation | Scale]]:
     result = {}
     for index, node in records(model).items():
         if kind == "translations" and not node.flags & 1:
@@ -166,6 +201,13 @@ def entries(model: bytes, kind: str) -> dict[int, tuple[str, Translation | Rotat
             )
         elif kind == "rotations" and not node.flags & 2:
             result[index] = node.name, rotation(model, node)
+        elif kind == "scales" and not node.flags & 4:
+            offset = node.offset + node.size - SCALE.size
+            raw = model[offset : offset + SCALE.size]
+            result[index] = (
+                node.name,
+                Scale(offset, raw.hex().upper(), SCALE.unpack(raw)),
+            )
     return result
 
 

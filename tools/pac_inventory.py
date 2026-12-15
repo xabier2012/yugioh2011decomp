@@ -51,6 +51,7 @@ def named_sources() -> dict[tuple[str, str], str]:
     names = {
         ("bin", deck_index.INDEX): "deck-index",
         ("bin", deck_index.NAMES): "deck-index",
+        ("bin2", "card_intid.bin"): "card-ids",
         ("bin2", "card_prop.bin"): "card-props",
         ("bin2", "card_genre.bin"): "card-genres",
         ("bin2", "card_pack.bin"): "card-packs",

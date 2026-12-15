@@ -14,8 +14,8 @@
 #define CID_MASK 0x3FFF // a cid takes 14 bits
 
 #define INTERNAL_ID_INDEX_MASK 0x3FFF
-#define INTERNAL_ID_FLAG_14 0x4000 // meaning not known yet
-#define INTERNAL_ID_FLAG_15 0x8000 // meaning not known yet
+#define INTERNAL_ID_FLAG_14 0x4000 // field spells in BYYP
+#define INTERNAL_ID_FLAG_15 0x8000 // monsters, including tokens, in BYYP
 
 // Cards the code names by cid.
 #define CID_BLUE_EYES_WHITE_DRAGON 0xFA7

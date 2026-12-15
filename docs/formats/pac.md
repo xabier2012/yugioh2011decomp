@@ -98,10 +98,10 @@ with `palettes tiles maps` in `options`, corresponding to `--palettes`,
 
 | Access | Members | What the build accepts |
 | --- | ---: | --- |
-| `editor` | 15,254 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
+| `editor` | 15,255 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
 | `container` | 211 | `--narcs` rebuilds a directory of binary files. |
 | `raw` | 0 | Members with only a decoded byte stream as input. The `--lz` option remains available for compressed members. |
-| `binary` | 26 | Direct replacement of the extracted member. |
+| `binary` | 25 | Direct replacement of the extracted member. |
 
 The [RPG font](rpg_font.md) and [LCFont](lcfont.md) editors accept
 monochrome PNG sheets. The binary group includes files
@@ -170,6 +170,10 @@ Each name must occur in the template and may be replaced only once.
 
 To rebuild all 305 members of `deck.pac` together, use
 [`--decks` with a JSON Lines file](cards.md#edit-decks).
+[`--card-ids`](cards.md#edit-internal-ids-and-flags) rebuilds the CID
+mapping in `bin2.pac`. Enabled card tables, decks, lists, tutorial commands
+and puzzles use the generated mapping for validation.
+
 For `bin2.pac`, [`--card-sort`](cards.md#edit-card-name-order) rebuilds
 both directions of each selected language's name order.
 [`--card-kana`](cards.md#edit-card-name-search-keys) builds the two

@@ -272,8 +272,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     in game.
 72. [Card name search keys](formats/cards.md#edit-card-name-search-keys)
     rebuild all 18 tables. Overlay 3 reads both edited keys for Spanish.
-    Verify the search screen, trace any users of the unsuffixed pair and
-    check how changes to `card_intid.bin` affect the dependent tables.
+    Verify the search screen and trace any users of the unsuffixed pair.
+73. [Internal IDs and flags](formats/cards.md#edit-internal-ids-and-flags)
+    are editable for all 6,049 CIDs. The ARM readers distinguish field
+    spells and monsters. The Gravekeeper filter responds to a monster
+    flag edit. Test the resulting behavior in a duel and trace the
+    consumers of the field spell flag.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

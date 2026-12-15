@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise ARM9 card order, password costs and search keys from a built ROM."""
+"""Exercise ARM9 card IDs, order, password costs and search keys from a built ROM."""
 
 import argparse
 import re
@@ -7,10 +7,11 @@ import struct
 from bisect import bisect_right
 from pathlib import Path
 
+import card_ids
 import card_kana
 import card_sort
 import pac
-from card_prop import cids_by_index
+from card_prop import CID_END, CID_FIRST, INDEX_MASK, cids_by_index
 from check_shift import check, overlays
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
@@ -30,6 +31,34 @@ BASE = 0x1000000
 FILES, IDS, PROPS, RANKS = 0x02300000, 0x02310000, 0x02320000, 0x02330000
 KEY_BUFFERS = (0x02350000, 0x02360000)
 RETURN = 0x023F8000
+
+
+def check_ids(root, call, members, exhaustive):
+    """Check raw and masked CIDs, then compare flags with the property records."""
+    data = members["card_intid.bin"]
+    props = members["card_prop.bin"]
+    differences = card_ids.flag_differences(data, props)
+    words = card_ids.TABLE.unpack(data)
+    samples = range(CID_FIRST, CID_END) if exhaustive else (CID_FIRST, 0xD83, 0x131D, 0x1585, CID_END - 1)
+    for cid in (CID_FIRST - 1, *samples, CID_END):
+        word = words[cid - CID_FIRST] if CID_FIRST <= cid < CID_END else 0
+        index = word & INDEX_MASK
+        check(f"raw ID {cid:#x}", call("Card_GetInternalId", cid), word)
+        check("raw tagged CID", call("Card_GetInternalId", cid | 0xC000), 0)
+        check("masked property index", call("Card_GetPropIndex", cid | 0xC000), index)
+        check("field spell flag", call("Card_GetInternalIdBit14", cid | 0xC000), word >> 14 & 1)
+        check("monster flag", call("Card_GetInternalIdBit15", cid | 0xC000), word >> 15)
+        check("reverse CID", call("Card_GetCid", index), cid if index else 0)
+
+    # These two list entries have opposite monster flags in the original game.
+    results = []
+    for cid in (0x131D, 0x1585):
+        check("Gravekeeper list", call("Archetype_IsGravekeepers", cid), 1)
+        actual = call("Archetype_IsGravekeepersWithIdBit15", cid)
+        check("Gravekeeper monster", actual, words[cid - CID_FIRST] >> 15)
+        results.append(actual)
+    print(f"{root} OK: {len(samples)} CIDs plus bounds, Gravekeeper monsters {results}, "
+          f"{len(differences)} flag differences from properties: {differences[:5]}")
 
 
 def check_search_keys(root, cpu, addresses, members, cids, allocations, exhaustive):
@@ -166,6 +195,7 @@ def run(root: Path, archive: bytes, exhaustive: bool = False) -> None:
     cpu.mem_write(PROPS, members["card_prop.bin"])
     store(FILES + 0x38, PROPS)
     store(FILES + 0x3C, IDS)
+    check_ids(root, call, members, exhaustive)
     first = {}
     for language, suffix in enumerate(card_sort.LANGUAGES):
         ranks, inverse = (members[name] for name in card_sort.filenames(suffix))
@@ -203,7 +233,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("roots", type=Path, nargs="+")
     parser.add_argument("--rom", type=Path, help="use this ROM's bin2.pac for every link")
-    parser.add_argument("--all", action="store_true", help="check every position in all eight languages")
+    parser.add_argument("--all", action="store_true", help="check every CID and every position in all eight languages")
     args = parser.parse_args()
     for root in args.roots:
         rom = args.rom or root / "yugioh2011_eur.nds"

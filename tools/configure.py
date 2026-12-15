@@ -5,6 +5,7 @@
 Usage:
     python tools/configure.py eur            # then: ninja
     python tools/configure.py eur --no-extract
+    python tools/configure.py eur --card-ids extract/eur_pac/card_ids.csv
     python tools/configure.py eur --card-props extract/eur_pac/card_prop.csv
     python tools/configure.py eur --card-text extract/eur_pac/text
     python tools/configure.py eur --card-sort extract/eur_pac/sort
@@ -154,6 +155,7 @@ arm7_bios_path = root_path / "arm7_bios.bin"
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument("version", choices=VERSIONS, help="game version")
 parser.add_argument("--no-extract", action="store_true", help="do not (re)extract the base ROM")
+parser.add_argument("--card-ids", type=Path, help="read the CID mapping and flags from a CSV")
 parser.add_argument("--card-props", type=Path, help="read card properties from this CSV for the PAC build")
 parser.add_argument("--card-packs", type=Path, help="read pack slots and rarities from this CSV for the PAC build")
 parser.add_argument("--card-passwords", type=Path, help="read card passwords from this CSV for the PAC build")
@@ -541,6 +543,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("disassemble", f"{DSD_CMD} {DSD_BASE_FLAGS} dis --config-path $config_path --asm-path $output_path --ual", description="DIS")
     n.rule("lcf", f"{DSD_CMD} {DSD_BASE_FLAGS} lcf --config-path $config_path", description="LCF")
     n.rule("layout", "$python tools/link_layout.py $in $layout $options", description="LAYOUT $layout")
+    n.rule("card_ids", "$python tools/card_ids.py build $in $out $check_props", description="CARD IDS $out")
     n.rule("card_table", "$python tools/card_prop.py build --table $table $in $out", description="CARD TABLE $out")
     n.rule("card_text", "$python tools/card_text.py build $language $in $directory", description="CARD TEXT $language")
     n.rule("card_sort", "$python tools/card_sort.py build $language $in $directory", description="CARD SORT $language")
@@ -755,6 +758,19 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                     raw: MemberSources) -> None:
     """Track editable members as inputs only. Ninja must never re-extract over edits."""
     directory = project.build / "pac"
+    bin2 = extract_path / f"{project.version}_pac" / "Data_arc_pac" / "bin2"
+    ids = bin2 / "card_intid.bin"
+    if args.card_ids:
+        ids = directory / "generated" / "card_intid.bin"
+        dependencies = ["tools/card_ids.py", "tools/card_prop.py"]
+        # A rebuilt property table checks its own rows against the generated IDs.
+        check_props = ""
+        if not args.card_props:
+            props = (bin2 / "card_prop.bin").as_posix()
+            dependencies.append(props)
+            check_props = f'--properties "{props}"'
+        n.build(ids.as_posix(), "card_ids", args.card_ids.as_posix(),
+                implicit=dependencies, variables={"check_props": check_props})
     outputs = []
     rpg_files = {}
     if rpg_sources:
@@ -777,7 +793,6 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
         if path.endswith(".pac"):
             source = extract_path / f"{project.version}_pac" / Path(path).with_suffix("")
             if path == "Data_arc_pac/deck.pac" and args.decks:
-                ids = source.parent / "bin2" / "card_intid.bin"
                 n.build(output, "decks", [template, ids.as_posix(), args.decks.as_posix()],
                         implicit=["tools/deck.py", "tools/card_prop.py", "tools/pac.py"])
                 continue
@@ -801,7 +816,6 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                     members[name] = generated
                     options.append(f"--replace {generated}")
             if path in question_sources:
-                ids = source.parent / "bin2" / "card_intid.bin"
                 for name, text_path in question_sources[path].items():
                     generated = (directory / "questions" / Path(path).stem / name).as_posix()
                     n.build(generated, "question", [members[name], text_path, ids.as_posix()],
@@ -809,7 +823,6 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                     members[name] = generated
                     options.append(f"--replace {generated}")
             if path == "Data_arc_pac/tutorial.pac":
-                ids = source.parent / "bin2" / "card_intid.bin"
                 for name, csv_path in command_sources.items():
                     generated = (directory / "generated" / name).as_posix()
                     n.build(generated, "tutorial_cmd", [csv_path, ids.as_posix()],
@@ -880,7 +893,6 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                     n.build(generated_files, "pack_text", [text_path],
                             implicit=["tools/pack_text.py", "tools/message_text.py", "tools/card_text.py", "tools/card_prop.py"],
                             variables={"directory": folder.as_posix(), "language": language})
-                ids = source.parent / "bin2" / "card_intid.bin"
                 for name, json_path in limit_sources.items():
                     generated = (directory / "generated" / name).as_posix()
                     n.build(generated, "card_limit", [json_path, ids.as_posix()],
@@ -888,6 +900,9 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                     members[name] = generated
                     options.append(f"--replace {generated}")
             if path == "Data_arc_pac/bin2.pac":
+                if args.card_ids:
+                    members["card_intid.bin"] = ids.as_posix()
+                    options.append(f"--replace {ids.as_posix()}")
                 for names, text_path in game_sources.items():
                     folder = directory / "generated"
                     generated_files = [(folder / name).as_posix() for name in names]

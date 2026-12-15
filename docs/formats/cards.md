@@ -12,7 +12,7 @@ a third-party write-up and not yet checked; **open** = unknown.
 | `card_indx_<L>.bin` | `{u32 name_offset, u32 desc_offset}` per entry, indexed by internal id; entry 0 is an empty name. A text ends where the next entry's text starts | verified: the text getters read words `2 * id` and `2 * id + 2` for a name, `2 * id + 1` and `2 * id + 3` for a description (`Card_GetName`, `Card_GetDesc`, `src/main/card.c`), and the offsets resolve to names (entry *i* names the card of `card_prop.bin` record *i*, see "Internal ids") |
 | `card_name_<L>.bin`, `card_desc_<L>.bin` | NUL-terminated strings padded to four bytes | verified for all eight suffixes, including ruby text |
 | `card_indx_r.bin`, `card_name_r.bin`, `card_desc_r.bin` | The same for Japanese with furigana; read instead of `_j` by `Card_GetRubyName` (when the names' language is Japanese) and `Card_GetRubyDesc` (Japanese and bit 14 of the language settings, see "Language suffixes") | verified (code) |
-| `card_intid.bin` | `u16` per cid, indexed by `cid - 0xD48`: bits 0–13 internal id (0: no card with that cid), bits 14 and 15 flags | verified: `Card_GetInternalId`, `Card_GetPropIndex`, `Card_GetInternalIdBit15` and `Card_GetInternalIdBit14` (`src/main/card.c`), and the data (see "Internal ids"). What the flags mean is open |
+| `card_intid.bin` | `u16` per CID at index `cid - 0xD48`. Bits 0–13 hold the internal ID (zero for a gap), bit 14 marks a field spell and bit 15 a monster | [verified against the readers and all BYYP properties](#internal-ids). [Edit as CSV](#edit-internal-ids-and-flags) |
 | `card_pass.bin` | `u32` password per internal id; 0 for record 0 and 234 cards (Speed Spells, tokens, the Egyptian Gods) | verified: `Card_FindByPassword` (`src/main/card.c`) looks a password up there and skips cids below 0xFA0, the alternate artworks that share their base card's password; the data (Blue-Eyes White Dragon 89631139, Kuriboh 40640057) |
 | `dlg_indx_<L>.bin`, `dlg_text_<L>.bin` | `u32` offset per text, then the NUL-terminated texts; a text ends where the next starts. Texts 500-579 are the names of races (500 + race), attributes (530 + attribute), types (550 + type, see below) and spell/trap icons (570 + icon) | verified: `Text_ReadDialog`, `Card_LoadDialogTexts` and the name getters (`src/main/card.c`), and the English texts |
 | `card_sort_<L>.bin` | `u16` per internal id: the card's place in name order | verified: `Card_GetSortIndex` (`src/main/card.c`), and the data: all eight suffixes give permutations of 0–4305 with 0 in the first position |
@@ -613,9 +613,10 @@ to restore the default binary inputs.
 With Unicorn 2.1.4 installed, use the rebuilt ROM for data and one or
 more linked ARM9 images for code. Without `--rom`, each link supplies
 its own data. The default samples five positions per suffix and five
-costs, plus both search keys for five cards per suffix. Add `--all`
-for all positions and costs including zero and all 68,880 localized
-search keys for nonzero IDs.
+costs, five CIDs plus both out-of-range boundaries and both search
+keys for five cards per suffix. Add `--all` for all 6,049 CIDs, all
+positions and costs including zero and all 68,880 localized search
+keys for nonzero IDs.
 
 ```sh
 python tools/check_card_tables.py build/eur build/eur/shift --rom build/eur/pac/yugioh2011_eur.nds
@@ -680,8 +681,65 @@ So the first 8 bytes of `card_prop.bin` are not a header but the empty record 0,
 `card_indx_<L>.bin` starts with an empty entry 0 the same way (it has 4307 entries, one more
 than `card_prop.bin`). Entry 4306 gives the end offsets for card 4305.
 
-Flags of `card_intid.bin`: bit 14 is set on 65 cards and bit 15 on 2550 (`Card_GetInternalIdBit14` and
-`Card_GetInternalIdBit15` test them); their meaning is open.
+**Verified flags in BYYP.** Join each nonzero internal ID to its
+[`card_prop.bin` record](#card_propbin-record). The two flags agree
+with the following classification for every card.
+
+| Bit 14 | Bit 15 | Cards | Property fields |
+| --- | --- | --- | --- |
+| 1 | 0 | 65 | `SPELL` with icon `FIELD` |
+| 0 | 1 | 2,550 | All types other than `SPELL` and `TRAP`, including 72 tokens |
+| 0 | 0 | 1,690 | 959 other spells and 731 traps |
+
+The raw lookup at 0x02029E1C checks the full argument against the CID
+bounds. The index and flag readers at 0x02029E4C, 0x02029E80 and
+0x02029E60 first mask it with 0x3FFF. The [ARM check](#check-card-table-lookups)
+tests both forms with the upper bits set and checks the reverse mapping
+through `Card_GetCid`. It reports differences from the flag convention
+even when sampling the ARM readers.
+
+## Edit internal IDs and flags
+
+Export the [extracted table](pac.md#build-a-rom-from-the-extracted-members)
+once and check the untouched CSV.
+
+```sh
+python tools/card_ids.py export extract/eur_pac/Data_arc_pac/bin2/card_intid.bin extract/eur_pac/card_ids.csv
+python tools/configure.py eur --card-ids extract/eur_pac/card_ids.csv
+ninja pac-sha1
+```
+
+Keep all CIDs from 0x0D48 through 0x24E8 exactly once, in any order.
+Each internal ID from 1 through 4,305 must occur once. Leave the 1,744
+unused rows at ID zero with both flags clear. The editor writes
+`field_spell` and `monster` independently as 0 or 1. It never infers
+them from edited properties.
+
+Ninja checks the mapping against the extracted property records. With
+[`--card-props`](#edit-card-properties-in-csv), the property builder
+checks each CSV row against the generated IDs instead. This allows a
+coordinated change without a circular dependency. Enabled editors for
+card tables, text, sort order, search keys, decks, limits, tutorial
+commands and puzzles also read the generated IDs. Changing an ID does
+not reorder other tables or migrate a save. Update dependent records
+together and use a separate test save.
+
+**Reproduce the flag test.** In a copy of the original CSV, change
+`0x0D48,1,1,0` to `0x0D48,1,0,0` and `0x131D,696,0,0` to
+`0x131D,696,0,1`. Configure with the copy and run the following
+with Unicorn installed.
+
+```sh
+ninja pac shift-menu
+python tools/check_card_tables.py build/eur/shift-menu --all --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+Only those two words changed in the archive. The ARM readers returned
+the original indices for all 6,049 CIDs. The Gravekeeper monster
+predicate now accepted Gravekeeper's Servant alongside Gravekeeper's
+Spy (`[1, 1]` instead of `[0, 1]`). Restoring the original CSV and
+running `ninja pac-sha1` restored the exact ROM and cleared both
+flag differences. This test exercises the predicate outside a duel.
 
 ## `card_pack.bin` record
 

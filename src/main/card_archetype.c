@@ -1876,8 +1876,8 @@ BOOL Archetype_IsGravekeepers(s32 cid) {
 }
 
 // The three tests of this kind set a result instead of returning it, and call the archetype
-// test that comes before them, which the compiler puts inline. What bit 15 of an entry of
-// CARD_IntID.bin means is not known.
+// test that comes before them, which the compiler puts inline. Bit 15 of CARD_IntID.bin
+// selects the monster cards in each list, excluding spells like Gravekeeper's Servant.
 BOOL Archetype_IsGravekeepersWithIdBit15(s32 cid) {
     BOOL result = FALSE;
 

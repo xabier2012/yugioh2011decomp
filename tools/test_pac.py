@@ -83,6 +83,31 @@ def test_generated_member_changes_only_the_matching_entry(tmp_path):
         pack_directory(template, tmp_path, output, generated, generated)
 
 
+def test_recompress_raw_inputs_with_template_modes(tmp_path):
+    template = tmp_path / "source.pac"
+    original = pack_pac([("a?.lznclr", bytes.fromhex("10000000")),
+                         ("b.lz", bytes.fromhex("11000000")), ("c.bin", b"c")])
+    template.write_bytes(original)
+    (tmp_path / "c.bin").write_bytes(b"edited")
+    first = tmp_path / "a%3F.lznclr.raw"
+    second = tmp_path / "b.lz.raw"
+    first.write_bytes(b"aaaaa")
+    second.write_bytes(b"aaaaa")
+    output = tmp_path / "new.pac"
+    pack_directory(template, tmp_path, output, raw_members=(second, first))
+    assert parse_pac(output.read_bytes()) == [
+        ("a?.lznclr", bytes.fromhex("10050000 20 6161 0001")),
+        ("b.lz", bytes.fromhex("11050000 20 6161 2001")),
+        ("c.bin", b"edited"),
+    ]
+    with pytest.raises(ValueError, match="overwrite"):
+        pack_directory(template, tmp_path, first, raw_members=(first,))
+    with pytest.raises(ValueError, match="duplicate"):
+        pack_directory(template, tmp_path, output, raw_members=(second, second))
+    with pytest.raises(ValueError, match="no matching"):
+        pack_directory(template, tmp_path, output, raw_members=(tmp_path / "c.bin.raw",))
+
+
 def test_reject_truncated_table():
     data = pack_pac([(str(i), b"a") for i in range(64)])
     with pytest.raises(ValueError, match="truncated table"):

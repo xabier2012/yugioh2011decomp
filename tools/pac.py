@@ -12,7 +12,7 @@ Format (verified on BYYP, see docs/formats/pac.md):
     (count 0xFFFF = 63 entries and another block follows) followed by offset/size pairs;
     each block ends on a 0x200 boundary.
   * Data starts at the first 0x200 boundary after the table; offsets are relative to it.
-    Many members are LZ10-compressed (first byte 0x10).
+    Members with .lz* extensions use LZ10 (0x10) or LZ11 (0x11).
 
 Usage:
     python tools/pac.py list    orig/baserom_eur.nds [--pac bin2.pac]
@@ -22,6 +22,7 @@ Usage:
 """
 
 import argparse
+import json
 import operator
 import os
 import re
@@ -184,7 +185,8 @@ def safe_name(name: str) -> str:
     return "".join(f"%{ord(ch):02X}" if ch in '<>:"/\\|?*%' or ord(ch) < 0x20 else ch for ch in name)
 
 
-def pack_directory(template: Path, directory: Path, output: Path, *replacements: Path) -> None:
+def pack_directory(template: Path, directory: Path, output: Path, *replacements: Path,
+                   raw_members: tuple[Path, ...] = ()) -> None:
     """Use only the original names and ordering from the template."""
     if output.exists() and output.samefile(template):
         raise ValueError("choose a separate output archive")
@@ -204,7 +206,25 @@ def pack_directory(template: Path, directory: Path, output: Path, *replacements:
         if output.exists() and output.samefile(replacement):
             raise ValueError("output would overwrite the replacement")
         paths[replacement.name] = replacement
-    data = pack_pac([(name, path.read_bytes()) for name, path in paths.items()])
+    compressed = {}
+    if raw_members:
+        from lz import compress
+
+        originals = {safe_name(name) + ".raw": (name, blob) for name, blob in members
+                     if Path(name).suffix.lower().startswith(".lz")}
+        for raw in raw_members:
+            if raw.name not in originals:
+                raise ValueError(f"{raw.name}: no matching compressed member in {template}")
+            name, blob = originals[raw.name]
+            if name in replaced or name in compressed:
+                raise ValueError(f"duplicate replacement for {name}")
+            if output.exists() and output.samefile(raw):
+                raise ValueError("output would overwrite an uncompressed input")
+            if not blob:
+                raise ValueError(f"{name}: missing compression header")
+            compressed[name] = compress(raw.read_bytes(), blob[0])
+    data = pack_pac([(name, compressed[name] if name in compressed else path.read_bytes())
+                     for name, path in paths.items()])
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(data)
 
@@ -238,6 +258,7 @@ def main() -> int:
     pack.add_argument("output", type=Path)
     pack.add_argument("--replace", type=Path, action="append", default=[],
                       help="use a generated file for the member of the same name (repeatable)")
+    pack.add_argument("--raw-list", type=Path, help="JSON array of uncompressed .lz*.raw input paths")
     config = sub.add_parser("rom-config", help="prepare a dsd configuration for ninja pac")
     config.add_argument("source", type=Path)
     config.add_argument("files", type=Path)
@@ -248,7 +269,13 @@ def main() -> int:
         rom_config(args.source, args.files, args.output)
         return 0
     if args.cmd == "pack":
-        pack_directory(args.template, args.directory, args.output, *args.replace)
+        if args.raw_list and args.output.exists() and args.output.samefile(args.raw_list):
+            raise ValueError("output would overwrite the raw member list")
+        raw = json.loads(args.raw_list.read_text(encoding="utf-8")) if args.raw_list else []
+        if not isinstance(raw, list) or not all(isinstance(item, str) for item in raw):
+            raise ValueError("expected an array of uncompressed member paths")
+        pack_directory(args.template, args.directory, args.output, *args.replace,
+                       raw_members=tuple(map(Path, raw)))
         return 0
 
     rom = args.rom.read_bytes()

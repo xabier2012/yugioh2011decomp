@@ -9,6 +9,7 @@ Usage:
     python tools/configure.py eur --card-text extract/eur_pac/text
     python tools/configure.py eur --decks extract/eur_pac/decks.jsonl
     python tools/configure.py eur --limits extract/eur_pac/limits
+    python tools/configure.py eur --lz extract/eur_pac/raw
 
 Ninja targets:
     (default)     objdiff.json, dsd checks and the SHA-1 comparison
@@ -120,6 +121,7 @@ parser.add_argument("--card-links", type=Path, help="read card links from this C
 parser.add_argument("--card-text", type=Path, help="read card_text_<language>.jsonl files from this directory")
 parser.add_argument("--decks", type=Path, help="read decks from this JSON Lines file for the PAC build")
 parser.add_argument("--limits", type=Path, help="read limitYYYYMM.json files from this directory")
+parser.add_argument("--lz", type=Path, help="recompress <archive>/<member>.lz*.raw files from this directory")
 parser.add_argument("--compiler", type=Path, help="pre-installed mwccarm root (contains <version>/mwccarm.exe)")
 parser.add_argument("--dsd", type=Path, help="pre-installed dsd executable")
 parser.add_argument("-w", dest="wine", default="./wibo", help="wibo/wine path (Linux/macOS only)")
@@ -324,6 +326,8 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("decks", "$python tools/deck.py build $in $out", description="DECKS $out")
     n.rule("card_limit", "$python tools/card_limit.py build $in $out", description="LIMIT $out")
     n.rule("pack_pac", "$python tools/pac.py pack $in $directory $out $options", description="PACK $out")
+    n.rule("pack_lz", "$python tools/pac.py pack $in $directory $out $options --raw-list $out.rsp",
+           rspfile="$out.rsp", rspfile_content="$raw", description="PACK LZ $out")
     n.rule("pac_config", "$python tools/pac.py rom-config $in $files $out", description="PAC CONFIG")
     n.rule("copy_file", '$python -c "import shutil, sys; shutil.copyfile(*sys.argv[1:])" $in $out',
            description="COPY $out")
@@ -418,7 +422,33 @@ def write_link(n: ninja_syntax.Writer, project: Project, lcf: str, objects: str,
     n.newline()
 
 
-def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, bytes]) -> None:
+def raw_sources(files: dict[str, bytes]) -> dict[str, dict[str, str]]:
+    """Resolve uncompressed inputs against the original archive names before writing Ninja."""
+    if not args.lz:
+        return {}
+    sources = {}
+    for raw in args.lz.rglob("*.raw"):
+        if raw.is_file():
+            archive = raw.parent.relative_to(args.lz).as_posix()
+            path = f"Data_arc_pac/{archive}.pac"
+            sources.setdefault(path, {})[raw.name] = raw.as_posix()
+    if not sources:
+        parser.error(f"no <archive>/<member>.lz*.raw files in {args.lz}")
+    result = {}
+    for path, inputs in sources.items():
+        if path not in files:
+            parser.error(f"unknown archive for --lz: {path}")
+        names = {pac.safe_name(name) + ".raw": name for name, _ in pac.parse_pac(files[path])
+                 if Path(name).suffix.lower().startswith(".lz")}
+        for filename, source in inputs.items():
+            if filename not in names:
+                parser.error(f"no compressed member for {source}")
+            result.setdefault(path, {})[names[filename]] = source
+    return result
+
+
+def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, bytes],
+                    raw: dict[str, dict[str, str]]) -> None:
     """Track editable members as inputs only. Ninja must never re-extract over edits."""
     directory = project.build / "pac"
     outputs = []
@@ -470,8 +500,14 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                     n.build(generated_files, "card_text", [text_path, members["card_intid.bin"]],
                             implicit=["tools/card_text.py", "tools/card_prop.py"],
                             variables={"directory": folder.as_posix(), "language": language})
-            n.build(output, "pack_pac", template, implicit=["tools/pac.py", *members.values()],
-                    variables={"directory": source.as_posix(), "options": " ".join(options)})
+            variables = {"directory": source.as_posix(), "options": " ".join(options)}
+            scripts = ["tools/pac.py"]
+            if path in raw:
+                members.update(raw[path])
+                scripts.append("tools/lz.py")
+                variables["raw"] = json.dumps(list(raw[path].values())).replace("$", "$$")
+            n.build(output, "pack_lz" if path in raw else "pack_pac", template,
+                    implicit=[*scripts, *members.values()], variables=variables)
         else:
             n.build(output, "copy_file", template)
 
@@ -490,10 +526,10 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
     n.newline()
 
 
-def write_builds(n: ninja_syntax.Writer, project: Project) -> None:
+def write_builds(n: ninja_syntax.Writer, project: Project, files: dict[str, bytes],
+                 raw: dict[str, dict[str, str]]) -> None:
     tools_implicit = [CC.as_posix(), SJISWRAP, LICENSE.as_posix()]
 
-    files = pac.nitrofs_files(project.baserom.read_bytes())
     if not args.no_extract:
         n.build(project.extract_config, "extract", project.baserom.as_posix(), implicit=[DSD],
                 implicit_outputs=[(project.extract / "files" / path).as_posix() for path in files],
@@ -525,7 +561,7 @@ def write_builds(n: ninja_syntax.Writer, project: Project) -> None:
     for variant in ("", "mod", "shift", *duel_tests):
         write_link(n, project, lcf, objects_txt, variant)
     n.build("shift-duel", "phony", duel_tests)
-    write_pac_build(n, project, files)
+    write_pac_build(n, project, files, raw)
     n.build("arm9", "phony", project.arm9_o)
     n.build("sha1", "sha1", project.rom, implicit=[project.sha1_file], variables={"sha1_file": project.sha1_file})
     n.newline()
@@ -571,6 +607,8 @@ def main() -> int:
     ready = dsd_is_ready()
     if ready:
         project.delinks_json = load_delinks_json(project)
+        files = pac.nitrofs_files(project.baserom.read_bytes())
+        raw = raw_sources(files)
 
     with open("build.ninja", "w", encoding="utf-8") as f:
         n = ninja_syntax.Writer(f, width=120)
@@ -584,7 +622,7 @@ def main() -> int:
         ])
         n.newline()
         if ready:
-            write_builds(n, project)
+            write_builds(n, project, files, raw)
             n.default(["objdiff", "check", "sha1"])
         else:
             n.default(["download_tools"])

@@ -56,6 +56,32 @@ To rebuild all 305 members of `deck.pac` together, use
 For the six lists in `bin.pac`, use
 [`--limits` with a directory of JSON files](cards.md#edit-a-list).
 
+## Edit compressed members
+
+Run `python tools/lz.py verify orig/baserom_eur.nds` to decompress and recompress
+every member with a `.lz*` extension, comparing the compressed bytes with the ROM.
+For a single member, start with the extracted files above. For example, to work
+on the normal monster frame, run these commands before editing.
+
+```sh
+python tools/lz.py decompress extract/eur_pac/Data_arc_pac/duel2d/card_frame48_nomal.lz5bg extract/eur_pac/raw/duel2d/card_frame48_nomal.lz5bg.raw
+python tools/configure.py eur --lz extract/eur_pac/raw
+ninja pac-sha1
+```
+
+Edit the uncompressed binary and run `ninja pac`. Under the `--lz` directory,
+mirror the path below `Data_arc_pac/`, including nested directories such as
+`duel2d/field/`. Use the extracted spelling of the filename (including escapes
+such as `%3F`) and append `.raw`. Rerun configure when you add or remove
+files. Ninja tracks these inputs and recompresses them in the mode of the
+original member when it rebuilds their archive. All other members use the
+usual PAC inputs. Omit `--lz` to disable these overrides.
+
+For standalone compression, run
+`python tools/lz.py compress --format lz11 input.raw build/output.lz`.
+Use `lz10` for streams starting with `0x10`. Both file conversion commands
+refuse to overwrite an existing output.
+
 ## Layout
 
 All integers are little-endian. The archive is made of 0x200-byte blocks.
@@ -105,9 +131,36 @@ final block, a boundary case that does not occur in BYYP.
 
 Starts at the first 0x200 boundary after the last table block. Offsets are relative to that
 point. Members appear in table order, zero-padded to the next 0x200 boundary,
-including the last member. Many members are LZ10-compressed (first byte `0x10`,
-then a 24-bit decompressed size), often recognizable by an `lz` in the name
-(`*.lzncgr`, `*.lz5bg`, ...).
+including the last member. This padding is outside each member's stored size.
+
+### LZ10 and LZ11
+
+**Verified on BYYP.** [The codec](../../tools/lz.py) reproduces all 13,796
+`.lz*` members byte for byte. Of these, 619 use LZ10 and 13,177 use LZ11.
+The same extension can use either mode. The check excludes streams embedded
+inside other formats. Changing one byte in a decompressed frame and rebuilding
+the ROM changed only that PAC member. Rendering edited graphics is untested.
+
+`File_Load` calls `MI_UncompressLZ8` at 0x02016990. The ARM decoder at
+0x02089EF0 reads a mode byte and a little-endian 24-bit output length.
+Zero means empty, as seen in 93 four-byte LZ10 members. Each flag byte
+describes up to eight tokens, most significant bit first. A clear bit
+copies one literal. A set bit copies from the output, allowing overlap.
+Read the reference as a **big-endian** integer. The low 12 bits give
+the backward distance minus one. The other bits encode the copy length.
+
+| Mode | First nibble | Reference bytes | Length |
+| --- | --- | ---: | --- |
+| LZ10 (`0x10`) | any | 2 | nibble + 3 |
+| LZ11 (`0x11`) | 2–15 | 2 | nibble + 1 |
+| LZ11 | 0 | 3 | next 8 bits + 17 |
+| LZ11 | 1 | 4 | next 16 bits + 273 |
+
+The stream ends as soon as the declared byte count is reached. None of the
+members has trailing bytes. A greedy search reproduces the original streams
+using distances 2 through 4,096 inclusive. Choose the longest match of at least
+three bytes, breaking ties in favor of the largest distance. The decoder also
+accepts distance one. The writer emits zeroes in unused flag bits.
 
 ## How the game reads them
 

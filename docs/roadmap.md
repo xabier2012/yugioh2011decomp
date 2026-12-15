@@ -79,7 +79,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    can be edited in JSON Lines for all eight language suffixes.
 4. [All 305 decks](formats/cards.md#edit-decks) can be edited in JSON Lines.
 5. [All six Forbidden and Limited Lists](formats/cards.md#edit-a-list)
-   can be edited in JSON. Other tables and graphics remain to be converted.
+   can be edited in JSON.
+6. [LZ10 and LZ11 members](formats/pac.md#edit-compressed-members) can be
+   edited as uncompressed binaries. Image conversion and other tables remain open.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

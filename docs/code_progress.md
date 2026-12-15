@@ -206,6 +206,23 @@ reads through `gGameState + 0xB64`. Both address 0x020B87F0 in BYYP.
 Keep the two symbols 0xB00 bytes apart when changing the BSS layout.
 The other three words have no established meaning yet.
 
+## Main frame helpers
+
+The [setter at 0x020150AC](../src/main/overlay_callbacks.c) masks VBlank,
+writes `gGameState + 0x10` and enables VBlank even if it was initially off.
+With the word at +0x1C clear, the frame loop at 0x020161A8 polls VCOUNT
+at 0x04000006. On lines 191 through 199 it calls this slot if present.
+A nonzero return stores 51 at 0x020B6A74 and ends the loop. A zero return
+allows queued work to run. Overlay 21 installs 0x02151BAC at 0x0215224C
+for texture and palette transfers and clears the slot at 0x02152654.
+
+The [display reset](../src/main/display_reset.c) returns eleven VRAM bank
+assignments to LCDC, leaving ARM7's mask intact. The SDK wrappers remain
+delinked. The [array helpers](../src/main/array.c) start at 0x020151B4.
+The intervening 128-byte search at 0x02015134 still uses its original object.
+Across the three units, all 31 relocations agree on offset, type, target
+and addend. These boundaries describe the reconstruction.
+
 ## Overlay 16 transition
 
 The entire text section is one ARM function, `Overlay16_RequestOverlay31`.

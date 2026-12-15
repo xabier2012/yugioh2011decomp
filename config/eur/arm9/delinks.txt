@@ -9,7 +9,15 @@
 
 src/main/overlay_callbacks.c:
     complete
-    .text       start:0x02014ff0 end:0x020150ac
+    .text       start:0x02014ff0 end:0x020150d4
+
+src/main/display_reset.c:
+    complete
+    .text       start:0x020150d4 end:0x02015134
+
+src/main/array.c:
+    complete
+    .text       start:0x020151b4 end:0x0201526c
 
 src/main/overlay.c:
     complete

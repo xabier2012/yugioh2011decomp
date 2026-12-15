@@ -1,4 +1,4 @@
-// Overlay entry point and the three callbacks run during VBlank.
+// Overlay entry point, VBlank handlers and the scanline polling callback.
 #pragma thumb on
 
 #include "overlay.h"
@@ -37,5 +37,12 @@ void Overlay_SetThirdVBlankCallback(VBlankCallback callback) {
 void Overlay_ClearVBlankCallback(void) {
     OS_SetIrqMask(REG_IE & ~OS_IE_V_BLANK);
     gGameState.vblankCallbacks[0] = NULL;
+    OS_SetIrqMask(REG_IE | OS_IE_V_BLANK);
+}
+
+// The frame loop polls this slot on lines 191 through 199, outside the IRQ handler.
+void Overlay_SetScanlineCallback(OverlayCallback callback) {
+    OS_SetIrqMask(REG_IE & ~OS_IE_V_BLANK);
+    gGameState.scanlineCallback = callback;
     OS_SetIrqMask(REG_IE | OS_IE_V_BLANK);
 }

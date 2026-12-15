@@ -22,6 +22,7 @@
 // 2D engine A
 #define REG_DISPCNT (*(vu32 *)0x04000000)
 #define REG_BG0CNT (*(vu16 *)0x04000008)
+#define REG_BG_SCROLL ((vu32 *)0x04000010) // paired horizontal and vertical offsets per BG
 #define REG_WIN0H (*(vu16 *)0x04000040)
 #define REG_WIN1H (*(vu16 *)0x04000042)
 #define REG_WIN0V (*(vu16 *)0x04000044)
@@ -57,6 +58,7 @@
 // 2D engine B
 #define REG_DB_DISPCNT (*(vu32 *)0x04001000)
 #define REG_DB_BG0CNT (*(vu16 *)0x04001008)
+#define REG_DB_BG_SCROLL ((vu32 *)0x04001010)
 #define REG_DB_WIN0H (*(vu16 *)0x04001040)
 #define REG_DB_WIN1H (*(vu16 *)0x04001042)
 #define REG_DB_WIN0V (*(vu16 *)0x04001044)

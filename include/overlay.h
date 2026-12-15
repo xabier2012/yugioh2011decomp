@@ -14,6 +14,7 @@ void Overlay_SetVBlankCallback(VBlankCallback callback);
 void Overlay_SetSecondVBlankCallback(VBlankCallback callback);
 void Overlay_SetThirdVBlankCallback(VBlankCallback callback);
 void Overlay_ClearVBlankCallback(void);
+void Overlay_SetScanlineCallback(OverlayCallback callback);
 void Overlay_RequestTransition(s32 firstIndex, s32 secondIndex, OverlayCallback callback);
 void Overlay_ApplyTransition(void);
 

@@ -335,6 +335,103 @@ def check_displays(root, table, addresses):
     check_flash_files(cpu, addresses)
 
 
+def check_frame_helpers(root, addresses):
+    """Run the main frame poll with fixed VCOUNT and idle work queues."""
+    cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+    cpu.mem_map(0x02000000, 0x400000)
+    cpu.mem_map(0x04000000, 0x2000)
+    cpu.mem_write(0x02000000, (root / "build/arm9.bin").read_bytes())
+    callback = 0x02310000
+    compare = callback + 4
+    buffer = callback + 0x100
+
+    def store(address, value):
+        cpu.mem_write(address, struct.pack("<I", value))
+
+    def word(address):
+        return struct.unpack("<I", cpu.mem_read(address, 4))[0]
+
+    def call(name, *args):
+        regs = (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)
+        for reg, value in zip(regs, args):
+            cpu.reg_write(reg, value)
+        cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
+        cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
+        cpu.emu_start(addresses[name] | 1, RETURN, count=20000)
+        check(name, cpu.reg_read(UC_ARM_REG_PC), RETURN)
+        return cpu.reg_read(UC_ARM_REG_R0)
+
+    def stub(uc, pc, size, name):
+        result = 0
+        if pc == compare:
+            left = uc.mem_read(uc.reg_read(UC_ARM_REG_R0), 3)
+            right = uc.mem_read(uc.reg_read(UC_ARM_REG_R1), 3)
+            result = int(left != right)
+        elif pc == callback:
+            calls.append(pc)
+            result = response
+        elif name == "func_020154b4":
+            calls.append(pc)
+        uc.reg_write(UC_ARM_REG_R0, result)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    for name in ("func_020176f0", "ScriptLoad_RunNext", "func_02052f50",
+                 "func_020019ec", "func_0201757c", "func_020154b4"):
+        address = addresses[name]
+        cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address)
+    for address in (callback, compare):
+        cpu.hook_add(UC_HOOK_CODE, stub, begin=address, end=address)
+
+    state = addresses["gGameState"]
+    store(0x04000208, 1)
+    for line, response in ((190, 1), (191, 1), (199, 2), (200, 1), (192, 0), (192, None)):
+        calls = []
+        store(0x04000210, 0xA0)
+        slot = 0 if response is None else callback | 1
+        call("Overlay_SetScanlineCallback", slot)
+        check("poll slot", word(state + 0x10), slot)
+        check("VBlank enabled", word(0x04000210), 0xA1)
+        check("IME preserved", word(0x04000208), 1)
+        store(0x04000004, line << 16)
+        store(state + 0x28, 2)
+        call("func_020161a8")
+        active = 191 <= line <= 199
+        check("poll count", calls.count(callback), int(active and slot != 0))
+        check("work count", calls.count(addresses["func_020154b4"]), int(active and not response))
+        check("frame status", word(addresses["data_020b6a74"]), 51 if active and response else 0)
+
+    masks = addresses["data_0213e264"]
+    # Verify each slot independently. Preserve LCDC bank B and ARM7 bank C.
+    for index, bank in enumerate((0, 1, 1, 0, 1, 16, 1, 16, 32, 128, 8, 128, 256)):
+        if not bank:
+            continue
+        initial = [2, 0, 0, 4] + [0] * 9
+        initial[index] = bank
+        cpu.mem_write(masks, struct.pack("<13H", *initial))
+        call("Display_ResetBanksAndScroll")
+        for i, mask in enumerate(struct.unpack("<13H", cpu.mem_read(masks, 26))):
+            check(f"reset slot {index}, mask {i}", mask, {0: 2 | bank, 3: 4}.get(i, 0))
+    for base in (0x04000000, 0x04001000):
+        store(base, 0xC0000000)
+        cpu.mem_write(base + 0x10, b"\xff" * 16)
+    call("Display_ResetBanksAndScroll")
+    for base in (0x04000000, 0x04001000):
+        check("extended palettes", word(base) >> 30, 0)
+        for i in range(4):
+            check("scroll pair", word(base + 0x10 + 4 * i), 0)
+
+    for data, expected in ((b"", b""), (b"abc", b"abc"), (b"abcabcabcxyzabc", b"abcxyzabc")):
+        cpu.mem_write(buffer - 1, b"!" + data + b"!")
+        count = call("Array_RemoveAdjacentDuplicates", buffer, len(data) // 3, 3, compare | 1)
+        check("unique runs", count, len(expected) // 3)
+        if expected and cpu.mem_read(buffer, len(expected)) != expected:
+            raise ValueError("adjacent duplicate removal changed record order")
+        for guard in (buffer - 1, buffer + len(data)):
+            check("record guard", cpu.mem_read(guard, 1)[0], ord("!"))
+    for value in (0, 1, 0x80000000, 0x12345678, 0xFFFFFFFF):
+        check("set bits", call("Bits_CountSet", value), value.bit_count())
+
+
 def run(root: Path) -> None:
     rom = (root / "yugioh2011_eur.nds").read_bytes()
     table = overlays(rom)
@@ -362,6 +459,7 @@ def run(root: Path) -> None:
         )
     }
     check_displays(root, table, addresses)
+    check_frame_helpers(root, addresses)
     state = addresses["gOverlayState"]
     current = addresses["gGameState"]
     check("duel setup offset", addresses["gDuelSetup"] - current, 0xB00)
@@ -871,7 +969,8 @@ def run(root: Path) -> None:
         check("consumed request", word(state + 32), 0)
         check("preserved callback", word(current), installed)
     print(
-        f"{root} OK: displays, windows, fades, Flash paths, 2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
+        f"{root} OK: frame poll, bank reset, arrays, displays, windows, fades, Flash paths, "
+        f"2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"
     )

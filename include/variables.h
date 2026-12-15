@@ -68,7 +68,8 @@ typedef struct {
 typedef struct {
     /* 0x000 */ OverlayCallback callback;
     /* 0x004 */ VBlankCallback vblankCallbacks[3];
-    /* 0x010 */ u8 unk_010[0x18 - 0x10];
+    /* 0x010 */ OverlayCallback scanlineCallback;
+    /* 0x014 */ u32 unk_14;
     /* 0x018 */ u32 unk_18;
     /* 0x01C */ u8 unk_01C[0x30 - 0x1C];
     /* 0x030 */ s32 region; // chooses the console language mapping and card back

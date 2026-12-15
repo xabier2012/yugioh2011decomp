@@ -117,6 +117,7 @@ name also rests on its neighbours or on how it is called. Sorted by address.
 | 0x02083d54, 0x02083ea4 | `GX_SetBankForBG`, `GX_SetBankForOBJ` | TwlSDK GX | Store the main BG and OBJ masks at 0x0213E266 and 0x0213E268. Startup selects A and B, writing 0x81 and 0x82 to VRAMCNT_A and VRAMCNT_B. | verified |
 | 0x020842c8, 0x02084680 | `GX_SetBankForLCDC`, `GX_DisableBankForLCDC` | TwlSDK GX | The setter adds banks to the mask at 0x0213E264 and calls 0x02083CC0 to write 0x80 to the selected VRAMCNT registers. The disable path passes the mask address to 0x02084534, which clears the mask and selected registers and returns the previous mask. | verified |
 | 0x020842e0, 0x0208433c | `GX_SetBankForSubBG`, `GX_SetBankForSubOBJ` | TwlSDK GX | Store the sub BG and OBJ masks at 0x0213E276 and 0x0213E278. Startup selects banks C and D, writing 0x84 to both VRAMCNT_C and VRAMCNT_D. | verified |
+| 0x02084444–0x02084534 | `GX_ResetBankFor*` | TwlSDK GX | Eleven wrappers pass a halfword address to 0x02084424. It clears that slot, adds its previous mask to LCDC, calls 0x02083CC0 and returns the mask. Relative to 0x0213E264, main BG and OBJ are at +2 and +4, texture, texture palette and clear image at +8 through +12, main extended palettes at +14 and +16, and sub BG, OBJ and extended palettes at +18 through +24. The four extended palette wrappers also clear DISPCNT bit 30 (BG) or 31 (OBJ) on the corresponding engine. | verified |
 | 0x02085128, 0x020851d8 | `MATH_InitCRC32TableRev`, `MATH_CalcCRC32` | TwlSDK MATH | Builds 256 words by eight right shifts and conditional polynomial XORs per entry. The calculator starts with all bits set, calls 0x02085180 and complements the result | verified |
 | 0x02089494 | `MIi_CpuClear16` | TwlSDK MI | `(data, dest, size)`: stores a 16-bit value every two bytes | verified |
 | 0x020894ac | `MIi_CpuCopy16` | TwlSDK MI | `(src, dest, size)`: 16-bit copy loop | verified |
@@ -156,7 +157,9 @@ and `libs/msl/include/`.
 
 | Range | Unit | What it is | Certainty |
 | --- | --- | --- | --- |
-| 0x02014ff0-0x020150ac | [`src/main/overlay_callbacks.c`](../src/main/overlay_callbacks.c) | Install the overlay entry point, reset [stage state](code_progress.md#overlay-2-startup-logos) and update VBlank callbacks. | verified code and fourteen relocations |
+| 0x02014ff0-0x020150d4 | [`src/main/overlay_callbacks.c`](../src/main/overlay_callbacks.c) | Install the overlay entry point, reset [stage state](code_progress.md#overlay-2-startup-logos) and update the VBlank and [scanline callbacks](code_progress.md#main-frame-helpers). | verified code and 17 relocations |
+| 0x020150d4-0x02015134 | [`src/main/display_reset.c`](../src/main/display_reset.c) | Reset eleven bank assignments, graphics modes and both engines' scroll offsets. | verified code and 13 relocations |
+| 0x020151b4-0x0201526c | [`src/main/array.c`](../src/main/array.c) | Compact adjacent equal records using `MI_CpuCopy8`, then a separate 32-bit population count at 0x02015210. | verified code and one relocation |
 | 0x02016d14-0x02016d40 | [`src/main/overlay.c`](../src/main/overlay.c) | [Apply deferred overlay changes](code_progress.md#overlay-16-transition). The request writer immediately before it is still delinked. | verified code and five relocations |
 | 0x02018230-0x020185dc | `src/main/deck.c` | Decks: load a `.ydc` file (counts at +8, then main, extra and side lists), enforce the per-card limit, store and restore deck slots with their names | verified (code); side/extra naming likely |
 | 0x02022bf4-0x02022d70 | [`src/main/card_info.c`](../src/main/card_info.c) | [Card information panel](#card-information-panel), including the link icon, animation cleanup, description mask and nine shared slots at 0x021115b8 | verified code and slot storage, original file start open |
@@ -223,7 +226,7 @@ beyond what the code proves.
 
 | Name | Address | Evidence | Certainty |
 | --- | --- | --- | --- |
-| [Overlay callbacks](../src/main/overlay_callbacks.c) | 0x02014ff0–0x020150ac | Five Thumb functions store the overlay callback and reset stage state, set three VBlank slots or clear the first one. The handler at 0x02015fcc, registered for bit 0 at 0x02015c64, calls non-null slots at +12, +8 and +4 in that order. | verified |
+| [Overlay callbacks](../src/main/overlay_callbacks.c) | 0x02014ff0–0x020150d4 | The handler at 0x02015fcc, registered for bit 0 at 0x02015c64, calls non-null slots at +12, +8 and +4 in that order. A separate polling loop at 0x0201627a uses +16. | verified |
 | `Display_ResetBanksAndScroll` | 0x020150d4 | Resets VRAM assignments and graphics modes, then zeros four words of BG scroll registers at 0x04000010 and again at 0x04001010. | verified |
 | `Display_AllocBuffers` | 0x020158cc | Each selected bit (1 for main, 2 for sub) allocates 0xA4C bytes aligned to four in group 1 and calls 0x02015884. [Overlay 2](code_progress.md#overlay-2-startup-logos) requests both buffers separately. | verified |
 | `Display_FreeBuffer` | 0x02015910 | Passes the pointer selected by 0x02015864 to `Heap_Free`. Selectors 1 and 2 use the two pointers at 0x020b6a28. Initialization at 0x02015884 sets up transfers to the main and sub OAM regions at 0x07000000 and 0x07000400. | verified |

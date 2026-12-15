@@ -27,6 +27,19 @@ void GX_SetBankForOBJ(u32 banks);
 void GX_SetBankForSubBG(u32 banks);
 void GX_SetBankForSubOBJ(u32 banks);
 
+// Reset maps the selected banks back to LCDC and returns the previous mask.
+u32 GX_ResetBankForBG(void);
+u32 GX_ResetBankForSubBG(void);
+u32 GX_ResetBankForOBJ(void);
+u32 GX_ResetBankForSubOBJ(void);
+u32 GX_ResetBankForBGExtPltt(void);
+u32 GX_ResetBankForOBJExtPltt(void);
+u32 GX_ResetBankForSubBGExtPltt(void);
+u32 GX_ResetBankForSubOBJExtPltt(void);
+u32 GX_ResetBankForTex(void);
+u32 GX_ResetBankForTexPltt(void);
+u32 GX_ResetBankForClearImage(void);
+
 // The functions behind the per-screen calls of the SDK: the register of the screen comes
 // first (MASTER_BRIGHT or BLDCNT, or their sub screen copies).
 // brightness: -16 (black) to 16 (white), 0 for none.

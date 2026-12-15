@@ -165,6 +165,13 @@ two transfer callbacks, display flags, brightness and initial logo pair
 in regions 0–3. RAM stands in for video memory and registers. This
 does not simulate display timing or the hardware effects of bank mapping.
 
+The [frame test](code_progress.md#main-frame-helpers) fixes VCOUNT at
+190, 191, 192, 199 and 200 with idle queue stubs. It checks the callback
+slot, interrupt mask and early exit. It resets each bank assignment in
+isolation, checks both engines' scroll words and exercises the adjacent
+duplicate remover with three-byte records and guard bytes. It compares
+the population count with Python's `int.bit_count()`.
+
 The dispatcher test reads the callback at 0x02015FC8 in main and checks
 the [startup dispatcher](code_progress.md#overlay-2-startup-logos).
 It supplies zero and one to test each of the first three stages,

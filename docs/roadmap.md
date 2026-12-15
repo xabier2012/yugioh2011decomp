@@ -185,6 +185,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     support editing and previewing all 902 frames across five VIS0 files.
 54. [Texture patterns](formats/nsb.md#edit-texture-patterns) expose the
     timing, texture and palette of all 148 keys in nine PAT0 animations.
+55. [Texture pattern previews](formats/nsb.md#preview-a-texture-pattern-frame)
+    cover 131 frames across the eight animations with known model bindings.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

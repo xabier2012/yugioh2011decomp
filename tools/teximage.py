@@ -254,29 +254,46 @@ class Indexed:
         )
 
 
+@dataclass(frozen=True)
+class Palette:
+    first: int
+    count: int
+    small: bool
+
+    def bind(self, tex: Texture, name: bytes, binding: str) -> Indexed:
+        colors = self.count
+        if tex.table is None:
+            colors = min(colors, 1 << INDEX_BITS[tex.mode])
+        return Indexed(tex, name, self.first, colors, binding)
+
+
+def palette_ranges(data: bytes) -> dict[bytes, Palette]:
+    """Resolve named palettes in a validated TEX0, including shared offsets."""
+    header = tex0.HEADER.unpack_from(data)
+    entries = dictionary(data, header[-2], tex0.PALETTE.size)
+    offsets = {name: tex0.PALETTE.unpack(rec) for name, rec in entries.items()}
+    starts = sorted({offset for offset, _ in offsets.values()})
+    stops = dict(zip(starts, starts[1:] + [header[-4]]))
+    return {
+        name: Palette(4 * offset, 4 * (stops[offset] - offset), bool(kind))
+        for name, (offset, kind) in offsets.items()
+    }
+
+
 def indexed(data: bytes, model: bytes, *, blocks: bool = False) -> list[Indexed]:
     modes = {5} if blocks else INDEX_BITS
     textures = [t for t in layout(data) if t.mode in modes]
     if not textures:
         return []
     pairs = bindings(model)
-    header = tex0.HEADER.unpack_from(data)
-    entries = dictionary(data, header[-2], tex0.PALETTE.size)
-    offsets = {name: 4 * tex0.PALETTE.unpack(rec)[0] for name, rec in entries.items()}
-    stops = sorted(set(offsets.values())) + [header[-4] * 4]
+    palettes = palette_ranges(data)
     result = []
     for tex in textures:
         name = pairs.get(tex.name, (tex.name + b"_pl")[:16])
-        if name not in offsets:
+        if name not in palettes:
             raise ValueError(f"unknown palette for {tex.name!r}")
-        first = offsets[name]
-        count = next(stop for stop in stops if stop > first) - first
-        colors = count if blocks else min(count, 1 << INDEX_BITS[tex.mode])
-        result.append(
-            Indexed(
-                tex, name, first, colors, "material" if tex.name in pairs else "name"
-            )
-        )
+        binding = "material" if tex.name in pairs else "name"
+        result.append(palettes[name].bind(tex, name, binding))
     return result
 
 

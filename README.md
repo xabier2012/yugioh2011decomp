@@ -26,7 +26,7 @@
 | **Shift tests** | Main and overlay 1 grow together and reach country selection in melonDS. Overlays 3 and 5 pass [static relocation checks](docs/shift.md). |
 | **Archive rebuild** | [Repacking all 73 PACs](docs/formats/pac.md) from 15,491 extracted members produces a byte-identical ROM. |
 | **Cards and scripts** | Edit [card data, pictures and decks](docs/formats/cards.md), [puzzles](docs/formats/ydq.md), [tutorials](docs/formats/tutorial.md) and [RPG scripts](docs/formats/rpg_ws.md). |
-| **Graphics** | Edit [sprite animations](docs/formats/nanr.md), [3D models](docs/formats/nsb.md), [visibility animations](docs/formats/nsb.md#edit-visibility-animations) and [texture patterns](docs/formats/nsb.md#edit-texture-patterns). Preview individual shapes, [assembled scenes](docs/formats/nsb.md#preview-the-static-scene) or a [visibility frame](docs/formats/nsb.md#preview-a-visibility-frame) as OBJ files. |
+| **Graphics** | Edit [sprite animations](docs/formats/nanr.md), [3D models](docs/formats/nsb.md), [visibility animations](docs/formats/nsb.md#edit-visibility-animations) and [texture patterns](docs/formats/nsb.md#edit-texture-patterns). Export [assembled scenes](docs/formats/nsb.md#preview-the-static-scene) to OBJ with a selected [visibility frame](docs/formats/nsb.md#preview-a-visibility-frame) or [texture pattern frame](docs/formats/nsb.md#preview-a-texture-pattern-frame). |
 
 The percentages above measure code matching and linking. They include libraries.
 For editable data, the [roadmap](docs/roadmap.md#phase-5--editable-data-in-progress)

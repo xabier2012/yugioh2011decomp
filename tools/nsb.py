@@ -364,7 +364,15 @@ def main() -> None:
         help="use a split VIS0 animation instead of static visibility",
     )
     textured.add_argument(
-        "--frame", type=int, help="zero-based visibility frame (default 0)"
+        "--pattern-animation",
+        type=Path,
+        metavar="FOLDER",
+        help="use texture and palette keys from a split PAT0 animation",
+    )
+    textured.add_argument(
+        "--frame",
+        type=int,
+        help="zero-based frame for all selected animations (default 0)",
     )
     writer = commands.add_parser(
         "build", help="rebuild one compressed model or animation"
@@ -400,12 +408,18 @@ def main() -> None:
     elif args.command == "preview-textured":
         from mesh import preview_textured
 
-        frame = None
+        index = args.frame if args.frame is not None else 0
+        frame = pattern = None
         if args.visibility_animation is not None:
             data, _ = edited_blocks(args.visibility_animation, "VIS0.bin", False)
-            frame = vis0.frame(data, args.frame if args.frame is not None else 0)
-        elif args.frame is not None:
-            parser.error("--frame requires --visibility-animation")
+            frame = vis0.frame(data, index)
+        if args.pattern_animation is not None:
+            data, _ = edited_blocks(args.pattern_animation, "PAT0.bin", False)
+            pattern = pat0.frame(data, index)
+        if args.frame is not None and frame is None and pattern is None:
+            parser.error(
+                "--frame requires --visibility-animation or --pattern-animation"
+            )
         model, texture = edited_blocks(
             args.folder, "MDL0.bin", (args.folder / "TEX0.bin").is_file()
         )
@@ -417,6 +431,7 @@ def main() -> None:
             apply_scene=args.apply_scene,
             visible_only=args.visible_only,
             visibility_frame=frame,
+            pattern_frame=pattern,
         )
     else:
         build(args.template, args.folder, args.output)

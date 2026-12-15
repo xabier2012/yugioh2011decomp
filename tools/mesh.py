@@ -9,6 +9,7 @@ from pathlib import Path
 
 import geometry
 import materials
+import pat0
 import scene
 import teximage
 import vis0
@@ -90,7 +91,10 @@ class TextureMatrix:
 
 
 def texture_matrix(
-    model: bytes, record: materials.Material, transform: materials.Transform | None
+    model: bytes,
+    record: materials.Material,
+    transform: materials.Transform | None,
+    pattern_size: tuple[int, int] | None = None,
 ) -> TextureMatrix | None:
     """Combine the mode-zero matrix cases dispatched by ARM9 at 0x0204E074."""
     mode = geometry.WORD.unpack_from(model, record.offset + 0x14)[0] >> 30
@@ -101,6 +105,10 @@ def texture_matrix(
     width, height, mag_s, mag_t = struct.unpack_from(
         "<HHii", model, record.offset + 0x20
     )
+    if pattern_size is not None:
+        # 0x0204D6B0 replaces both dimensions and resets magnification.
+        width, height = pattern_size
+        mag_s = mag_t = 4096
     if not width or not height:
         raise ValueError("missing texture dimensions")
     pairs = [(4096, 4096), (0, 4096), (0, 0)]
@@ -138,8 +146,39 @@ class Surface:
     transform: TextureMatrix | None = None
 
 
+def pattern_images(
+    frame: pat0.Frame,
+    records: dict[int, materials.Material],
+    texture: bytes | None,
+    images: dict[bytes, teximage.Indexed | teximage.Direct],
+) -> dict[int, teximage.Indexed]:
+    indices = {record.name: i for i, record in records.items()}
+    if texture is None:
+        raise ValueError("pattern animation requires model textures")
+    palettes = teximage.palette_ranges(texture)
+    selected = {}
+    for material, key in frame.keys.items():
+        if material not in indices:
+            raise ValueError(f"unknown pattern material {material!r}")
+        item = images.get(key.texture.encode("ascii"))
+        if item is None or item.texture.mode == 7:
+            raise ValueError(f"missing or unsupported pattern texture {key.texture!r}")
+        name = key.palette.encode("ascii")
+        palette = palettes.get(name)
+        if palette is None:
+            raise ValueError(f"missing pattern palette {key.palette!r}")
+        if palette.small != (item.texture.mode == 2):
+            raise ValueError(f"incompatible palette addressing for {material!r}")
+        selected[indices[material]] = palette.bind(item.texture, name, "pattern")
+    return selected
+
+
 def material_library(
-    model: bytes, texture: bytes | None, *, apply_transforms: bool = False
+    model: bytes,
+    texture: bytes | None,
+    *,
+    apply_transforms: bool = False,
+    pattern_frame: pat0.Frame | None = None,
 ) -> tuple[dict[int, Surface], str, dict[str, Image.Image]]:
     """Build the material library and render only images used by the model."""
     assignments = shape_materials(model)
@@ -151,6 +190,11 @@ def material_library(
         for kind in teximage.PATTERNS:
             for item in teximage.images(texture, model, kind):
                 images[item.texture.name] = item
+    selected = (
+        pattern_images(pattern_frame, records, texture, images)
+        if pattern_frame is not None
+        else {}
+    )
     lines = []
     files = {}
     surfaces = {}
@@ -165,16 +209,28 @@ def material_library(
             )
         lines.append(f"d {record.alpha / 31:.8g}")
         size = struct.unpack_from("<HH", model, record.offset + 0x20)
-        if index in users:
-            item = images.get(users[index])
+        if index in users or index in selected:
+            pattern = selected.get(index)
+            if pattern is not None:
+                item = pattern
+                size = pattern.texture.size
+            else:
+                item = images.get(users[index])
             if item is None or texture is None or size != item.texture.size:
                 raise ValueError(f"missing texture or wrong dimensions for {name}")
-            filename = f"texture_{item.texture.slot:03d}.png"
+            # Two tracks can select the same texture with different palettes.
+            suffix = f"_palette_{pattern.first}" if pattern is not None else ""
+            filename = f"texture_{item.texture.slot:03d}{suffix}.png"
             if filename not in files:
                 files[filename] = teximage.render_rgba(item, texture)
             lines.append(f"map_Kd {filename}")
             matrix = (
-                texture_matrix(model, record, transforms.get(index))
+                texture_matrix(
+                    model,
+                    record,
+                    transforms.get(index),
+                    size if pattern is not None else None,
+                )
                 if apply_transforms
                 else None
             )
@@ -200,9 +256,10 @@ def preview_textured(
     apply_scene: bool = False,
     visible_only: bool = False,
     visibility_frame: vis0.Frame | None = None,
+    pattern_frame: pat0.Frame | None = None,
 ) -> None:
     surfaces, library, images = material_library(
-        model, texture, apply_transforms=apply_transforms
+        model, texture, apply_transforms=apply_transforms, pattern_frame=pattern_frame
     )
     text = wavefront(
         model,
@@ -210,6 +267,7 @@ def preview_textured(
         apply_scene=apply_scene,
         visible_only=visible_only,
         visibility_frame=visibility_frame,
+        pattern_frame=pattern_frame,
     )
     output.mkdir(parents=True, exist_ok=False)
     for name, image in images.items():
@@ -229,6 +287,7 @@ def wavefront(
     apply_scene: bool = False,
     visible_only: bool = False,
     visibility_frame: vis0.Frame | None = None,
+    pattern_frame: pat0.Frame | None = None,
 ) -> str:
     """Keep dictionary order and emit one OBJ object per selected shape."""
     if len(model) < 44 or geometry.WORD.unpack_from(model, 4)[0] < 44:
@@ -247,7 +306,7 @@ def wavefront(
             if not visible:
                 hidden.update(group.shapes)
     current = None
-    if visibility_frame is not None:
+    if visibility_frame is not None or pattern_frame is not None:
         lines = [
             "# Static scene matrices." if apply_scene else "# Local coordinates only."
         ]
@@ -257,6 +316,8 @@ def wavefront(
         lines = ["# Static scene. No animation."]
     if placement is not None and placement.billboards:
         lines.append("# Billboards use a fixed axis-aligned camera.")
+    if pattern_frame is not None:
+        lines.append(f"# Texture pattern frame {pattern_frame.index}.")
     if visibility_frame is not None:
         lines.append(
             f"# Visibility frame {visibility_frame.index}. Hidden shapes omitted: {len(hidden)}."

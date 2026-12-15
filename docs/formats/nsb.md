@@ -21,7 +21,8 @@ You can [preview the edited shapes
 in OBJ format](#preview-a-mesh), [include materials and textures](#preview-materials-and-textures)
 or [assemble the static scene](#preview-the-static-scene).
 You can [edit and preview visibility frames](#edit-visibility-animations)
-and [edit texture and palette keys](#edit-texture-patterns).
+and [edit texture and palette keys](#edit-texture-patterns) for
+[single-frame previews](#preview-a-texture-pattern-frame).
 Other animation tracks remain binary.
 
 ## Edit a resource
@@ -299,7 +300,7 @@ The five original animations each have a model with the same filename
 stem and matching node count. The selected frame overrides static
 visibility, including when `--visible-only` is present. Every shape group
 for a given node uses the same bit. The OBJ shows a single snapshot
-with static geometry and materials. It does not play other animations.
+with static geometry. You can also select a [texture pattern](#preview-a-texture-pattern-frame).
 
 ## Edit texture patterns
 
@@ -339,7 +340,37 @@ Rows can appear in any order.
 For example, in `RACE/race_ef07.lznsbtp/patterns.csv`, change the
 frame of key 1 from 2 to 3 to hold the first image for one more frame.
 Run `ninja pac` to rebuild. To revert to binary keys, move the CSV aside
-and rerun configure. OBJ previews currently use static textures.
+and rerun configure.
+
+### Preview a texture pattern frame
+
+Use the model directory as the first argument and pass the animation
+directory to `--pattern-animation`. To inspect the timing change above,
+compare frame 2 before and after the edit, using a fresh output directory
+for each preview.
+
+```sh
+python tools/nsb.py preview-textured extract/eur_pac/nsb/RACE/race_ef07.lznsbmd build/ef07-frame2 --apply-scene --pattern-animation extract/eur_pac/nsb/RACE/race_ef07.lznsbtp --frame 2
+```
+
+Open `model.obj` with its MTL and PNG files. The preview reads the
+current `patterns.csv` if present and applies the last key at or before
+the selected frame to each animated material. Other materials keep
+their static bindings. The default frame is zero. If you also supply
+`--visibility-animation`, the frame must be valid for both animations.
+
+* For RACE, choose the model with the same stem. All three
+  `race_gim23_*` animations use `race_gim23.lznsbmd`.
+* For `dm_lan03_i8_ef`, choose the model from `RPG3D_MAP` and the
+  animation from `RPG3D_MAP_ANIM`.
+* `title_main01` remains editable. Its material and four texture names
+  are absent from the split models, so the preview cannot bind it.
+
+The preview resolves texture and palette names independently. It
+rejects missing bindings and incompatible palette addressing, including
+switching between four-color palettes and larger palettes without
+changing the texture format. If the image size changes, the new size
+also applies to UV normalization and `--apply-transforms`.
 
 ## Edit vertex colors and texture coordinates
 
@@ -476,9 +507,11 @@ python tools/nsb.py preview-textured edits/model.lznsbmd build/preview
 
 Open `build/preview/model.obj` with material loading enabled. Keep
 `model.mtl` and the numbered RGBA PNGs in the same directory as the OBJ.
-Each shape selects its material by index. Materials that use the same
-texture share one PNG. The preview writes only the textures referenced
-by the model's material table. It leaves the split files untouched.
+Each shape selects its material by index. Static materials that use
+the same texture share one PNG. Animated bindings add the palette's
+first color index to the filename so one texture can appear in multiple
+colors. The preview writes only the selected images and leaves the
+split files untouched.
 
 The MTL maps diffuse, ambient, specular and emission colors to `Kd`, `Ka`,
 `Ks` and `Ke`. Polygon alpha becomes `d` and the diffuse image becomes
@@ -1265,6 +1298,19 @@ In Unicorn, the names passed to `0x0204D6B0` and `0x0204D784` matched
 all 443 frame selections across 21 tracks, both before and after edits
 to all 148 keys. The unedited tables reproduced the original ROM SHA-1.
 In-game rendering remains unverified.
+
+For the eight animations with known models, the test also ran both
+binding functions against the models' TEX0 blocks. `0x0204D6B0` writes
+the texture parameters at result offset 0x10, dimensions at 0x2C and
+0x2E, and unit magnification at 0x30 and 0x34. In `race_gim24` and
+`race_gim25` the image can change from 32×64 to 8×8. `0x0204D784`
+writes the palette base at 0x14 in units of eight bytes for four-color
+palettes or sixteen bytes otherwise.
+
+The preview matched these selections across all 131 frames (435
+material lookups), then again after rotating the texture and palette
+pairs within each track. A separate edit to `dm_lan03_i8_ef` produced
+two distinct PNGs for one texture using different palettes in one frame.
 
 ### Static scene matrices
 

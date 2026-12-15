@@ -33,6 +33,26 @@ class Pattern:
     tracks: dict[str, list[Key]]
 
 
+@dataclass(frozen=True)
+class Frame:
+    index: int
+    keys: dict[str, Key]
+
+
+def frame(data: bytes, index: int) -> Frame:
+    """Select the most recent key on each material track at this frame."""
+    pattern = parse(data)
+    if not 0 <= index < pattern.frames:
+        raise ValueError(f"pattern frame must be in 0..{pattern.frames - 1}")
+    return Frame(
+        index,
+        {
+            material: next(k for k in reversed(keys) if k.frame <= index)
+            for material, keys in pattern.tracks.items()
+        },
+    )
+
+
 def name(raw: bytes) -> str:
     text = raw.rstrip(b"\0").decode("ascii")
     if not text or not text.isprintable():

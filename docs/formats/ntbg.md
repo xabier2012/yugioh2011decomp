@@ -73,9 +73,10 @@ python tools/bgmap.py build source.lz5bg source.lz5bg.map.csv build/edited.lz5bg
 ## Edit background tiles
 
 Install the [Python requirements](../../INSTALL.md) including Pillow.
-Export the mapped backgrounds from a PAC extraction into indexed PNGs.
-These can share a directory with [NCGR sheets](ncgr.md). The exporter
-skips object blocks and the mapless background.
+Export all 3,889 backgrounds from a PAC extraction into indexed PNGs.
+These can share a directory with [NCGR sheets](ncgr.md). Object blocks
+have a [separate export](#edit-object-tiles). The one background without
+a map is a [bitmap](#edit-the-mapless-background).
 
 ```sh
 python tools/bgtiles.py export extract/eur_pac/Data_arc_pac extract/eur_pac/tiles
@@ -83,9 +84,10 @@ python tools/configure.py eur --tiles extract/eur_pac/tiles
 ninja pac-sha1
 ```
 
-Open a `.lz5bg.png` in an indexed image editor. The PNG shows the stored
-8×8 tiles in order. The map can reuse, flip and recolor a tile at different
-locations. Changing a tile affects every cell that references it.
+Open a `.lz5bg.png` in an indexed image editor. For mapped backgrounds the
+PNG shows the stored 8×8 tiles in order. The map can reuse, flip and recolor
+a tile at different locations. Changing a tile affects every cell that
+references it.
 
 - Keep indexed mode, the original dimensions and the palette order. Disable
   palette optimization. The writer reads indices only. Edit the PALT CSV to
@@ -117,6 +119,21 @@ arguments are optional.
 python tools/bgtiles.py export source.lz5bg source.lz5bg.png
 python tools/bgtiles.py build source.lz5bg source.lz5bg.png build/edited.lz5bg --map source.lz5bg.map.csv --palette source.lz5bg.csv
 ```
+
+## Edit the mapless background
+
+The background export includes `duel2d/battlebgext.lz5bg.png`. If you already
+exported the other backgrounds, add this file on its own and rerun configure.
+
+```sh
+python tools/bgtiles.py export extract/eur_pac/Data_arc_pac/duel2d/battlebgext.lz5bg extract/eur_pac/tiles/duel2d/battlebgext.lz5bg.png
+python tools/configure.py eur --tiles extract/eur_pac/tiles
+ninja pac-sha1
+```
+
+Edit the 256×256 image directly in indexed mode. Keep the palette order
+and use indices 0–232. Each pixel has its own byte. There is no map CSV.
+Use `--palettes` alongside `--tiles` to change the colors in the same build.
 
 ## Edit object tiles
 
@@ -245,6 +262,25 @@ with a single map bank matching DFPL. Nine use a different bank, two
 use multiple banks and 143 are unreferenced. DFPL is therefore useful
 for a preview. Its runtime role remains open.
 
+### Mapless BGDT bitmap
+
+In `duel2d/battlebgext.lz5bg`, bytes +8 and +9 are 0x10 and 1.
+The stride and map length are zero. Both dimension pairs are 32×32.
+The 65,536 bytes at block +0x1C hold indices 2–232 into the 233-color
+palette. The map helper skips the empty map at 0x0201B7B0. The reader
+at 0x0201BD94 selects a separate transfer path for modes at least 0x0A.
+For example, the call at 0x0201BDC8 passes the original data address
+and byte count to 0x02083558.
+
+The tool interprets the bytes as a 256×256 bitmap in row order. This
+layout is inferred from color continuity. For each adjacent pixel pair
+crossing an eight-pixel boundary, sum the absolute differences in the
+three 5-bit channels. There are 7,936 such pairs along each axis.
+The mean horizontal and vertical differences are 1.65 and 2.82 in row
+order. Interpreting the same bytes as 8×8 tiles gives 12.41 and 4.64.
+The editor maps pixel (x, y) to offset `524 + 256*y + x` in the
+decompressed member. In-game placement still needs confirmation.
+
 ### OBJD tiles
 
 The NTBG reader calls 0x0201BF58 at 0x0201C08A. It takes the table pointer
@@ -307,6 +343,12 @@ All 3,888 background PNGs rebuilt byte for byte with the map and color
 CSVs enabled. A combined edit to a copy of the same member changed only
 the intended palette bit, map entry and pixel index in tile 4. Restoring
 the PNG alone rebuilt just that archive and kept both CSV edits.
+
+All 4,444 NTBG members rebuilt byte for byte from PNGs with the other
+editable inputs enabled. In a copy of the mapless background, changing
+pixels (8, 0), (0, 1) and (255, 255) and the last color's blue channel
+affected only those four bytes. Restoring the PNG kept the palette edit
+and the two alignment bytes after the palette.
 
 All 555 object PNGs rebuilt byte for byte alongside the other editable
 inputs. Editing a pixel and a palette channel in copies of

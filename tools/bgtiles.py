@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Edit NTBG background and object tiles as indexed PNG sheets.
+"""Edit NTBG backgrounds and objects as indexed PNGs.
 
     python tools/bgtiles.py export extract/eur_pac/Data_arc_pac extract/eur_pac/tiles
     python tools/bgtiles.py export --objects extract/eur_pac/Data_arc_pac extract/eur_pac/tiles
@@ -84,18 +84,36 @@ class TileData:
     start: int
     banks: bytes
     colors: int
+    linear: bool = False
+
+
+def bitmap_layout(data: bytes, pos: int) -> tuple[ncgr.Sheet, int]:
+    # battlebgext is the only mapless BGDT in BYYP. Its two size pairs
+    # measure the bitmap in 8-pixel units even though it uses scanlines.
+    sheet = ncgr.Sheet(32, 32, 32 * 32, 8)
+    header = bgmap.HEADER.unpack_from(data, pos)
+    if header != (0x10, 1, 0, 0, 32, 32, 32, 32, sheet.byte_count):
+        raise ValueError("unsupported mapless BGDT format or dimensions")
+    return sheet, pos + bgmap.HEADER.size
 
 
 def layout(data: bytes) -> TileData | None:
     parts = ntbg.blocks(data)
+    linear = False
     if b"OBJD" in parts:
         sheet, start = object_layout(data, *parts[b"OBJD"])
-    else:
+    elif b"BGDT" in parts:
         grid = bgmap.layout(data)
         if grid is None:
-            return None
-        sheet = ncgr.Sheet(grid.tile_columns, grid.tile_rows, grid.tiles, grid.depth)
-        start = grid.tile_start
+            sheet, start = bitmap_layout(data, parts[b"BGDT"][0])
+            linear = True
+        else:
+            sheet = ncgr.Sheet(
+                grid.tile_columns, grid.tile_rows, grid.tiles, grid.depth
+            )
+            start = grid.tile_start
+    else:
+        return None
     slots = sheet.columns * sheet.rows
     if slots < sheet.count or (
         Image.MAX_IMAGE_PIXELS is not None and slots * PIXELS > Image.MAX_IMAGE_PIXELS
@@ -116,7 +134,7 @@ def layout(data: bytes) -> TileData | None:
         banks = data[pos + 4 : pos + 4 + sheet.count]
         if max(banks) * 16 >= colors:
             raise ValueError("DFPL references a missing palette bank")
-    return TileData(sheet, start, banks, colors)
+    return TileData(sheet, start, banks, colors, linear)
 
 
 def to_image(data: bytes) -> Image.Image | None:
@@ -136,7 +154,8 @@ def to_image(data: bytes) -> Image.Image | None:
         indices = expanded
     if max(indices) >= bg.colors:
         raise ValueError("pixel references a missing PALT color")
-    image = Image.frombytes("P", sheet.size, ncgr.rasterize(indices, sheet))
+    pixels = indices if bg.linear else ncgr.rasterize(indices, sheet)
+    image = Image.frombytes("P", sheet.size, pixels)
     rgb = bytearray(256 * 3)
     for (index,), offset in ntbg.color_offsets(data).items():
         color = struct.unpack_from("<H", data, offset)[0]
@@ -150,7 +169,11 @@ def build_tiles(data: bytes, image: Image.Image) -> bytes:
     bg = layout(data)
     if bg is None:
         raise ValueError("member has no supported NTBG tiles")
-    indices = ncgr.tile_indices(image, bg.sheet)
+    indices = (
+        ncgr.indexed_pixels(image, bg.sheet.size)
+        if bg.linear
+        else ncgr.tile_indices(image, bg.sheet)
+    )
     if max(indices) >= bg.colors:
         raise ValueError("pixel references a missing PALT color")
     if bg.sheet.depth == 4:

@@ -116,11 +116,15 @@ def rasterize(indices: bytes | bytearray, sheet: Sheet) -> bytes:
     return bytes(pixels)
 
 
+def indexed_pixels(image: Image.Image, size: tuple[int, int]) -> bytes:
+    if image.mode != "P" or image.size != size:
+        raise ValueError(f"expected an indexed PNG of size {size}")
+    return image.tobytes()
+
+
 def tile_indices(image: Image.Image, sheet: Sheet) -> bytearray:
     """Read an indexed sheet in tile order and discard unused slots."""
-    if image.mode != "P" or image.size != sheet.size:
-        raise ValueError(f"expected an indexed PNG of size {sheet.size}")
-    pixels = image.tobytes()
+    pixels = indexed_pixels(image, sheet.size)
     indices = bytearray()
     for start in row_offsets(sheet):
         indices.extend(pixels[start : start + TILE])

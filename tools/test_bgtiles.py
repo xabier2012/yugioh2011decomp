@@ -100,6 +100,64 @@ def test_require_matching_dimensions_and_indexed_mode():
         bgtiles.to_image(graphic().replace(b"BGDT", b"OBJD"))
 
 
+def bitmap(mode=0x10, columns=32, size=65536):
+    # Odd color count followed by two bytes of alignment.
+    palette = block(b"PALT", struct.pack("<I", 233) + bytes(466) + b"\xab\xcd")
+    header = struct.pack("<BBHIHHHHI", mode, 1, 0, 0, 32, 32, columns, 32, size)
+    pixels = bytes(i % 233 for i in range(size))
+    payload = palette + block(b"BGDT", header + pixels)
+    return (
+        struct.pack("<4sHHIHH", b"NTBG", 0xFEFF, 256, len(payload) + 16, 16, 2)
+        + payload
+    )
+
+
+def test_bitmap_scanlines_and_palette_bounds():
+    data = bitmap()
+    image = bgtiles.to_image(data)
+    assert image.mode == "P" and image.size == (256, 256)
+    assert image.tobytes() == data[524:]
+    assert bgmap.export_csv(data) is None
+    assert bgtiles.build_tiles(data, image) == data
+    expected = bytearray(data)
+    for x, y in ((8, 0), (0, 1), (255, 255)):
+        image.putpixel((x, y), 232)
+        expected[524 + y * 256 + x] = 232
+    assert bgtiles.build_tiles(data, image) == expected
+    image.putpixel((255, 255), 233)
+    with pytest.raises(ValueError, match="PALT"):
+        bgtiles.build_tiles(data, image)
+    with pytest.raises(ValueError, match="indexed"):
+        bgtiles.build_tiles(data, Image.new("P", (128, 512)))
+    with pytest.raises(ValueError, match="indexed"):
+        bgtiles.build_tiles(data, image.convert("RGB"))
+
+
+@pytest.mark.parametrize("fields", [{"mode": 1}, {"columns": 16}, {"size": 32768}])
+def test_reject_unknown_mapless_formats(fields):
+    with pytest.raises(ValueError, match="mapless"):
+        bgtiles.to_image(bitmap(**fields))
+
+
+def test_bitmap_directory_export_and_palette_edit(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    data = bitmap()
+    member = compress(data, LZ10)
+    (source / "screen.lz5bg").write_bytes(member)
+    dest = tmp_path / "png"
+    bgtiles.export(source, dest)
+    png = dest / "screen.lz5bg.png"
+    assert bgtiles.rebuild(member, png) == member
+    palette = dest / "screen.lz5bg.csv"
+    palette.write_text(nclr.export_csv(data).replace("\n232,0,0,0\n", "\n232,0,0,1\n"))
+    expected = bytearray(data)
+    expected[28 + 232 * 2 + 1] = 4
+    assert decompress(bgtiles.rebuild(member, png, palette=palette)) == expected
+    with pytest.raises(ValueError, match="no background map"):
+        bgtiles.rebuild(member, png, tile_map=palette)
+
+
 def objects(depth=4):
     # Three references to two stored 16x16 objects. Keep the repeated offset.
     table = struct.pack("<III", 0, 0, depth)

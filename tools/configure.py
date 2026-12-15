@@ -141,7 +141,7 @@ parser.add_argument("--maps", type=Path, help="read NTBG and NSCR maps and NTTX 
 parser.add_argument("--cells", type=Path, help="read NCER sprite object CSVs from this directory")
 parser.add_argument("--animations", type=Path, help="read NANR sprite animation CSVs from this directory")
 parser.add_argument("--multicells", type=Path, help="read NMCR group and NMAR animation CSVs from this directory")
-parser.add_argument("--questions", type=Path, help="read UTF-8 duel question files from this directory")
+parser.add_argument("--questions", type=Path, help="read text and JSON duel questions from this directory")
 parser.add_argument("--compiler", type=Path, help="pre-installed mwccarm root (contains <version>/mwccarm.exe)")
 parser.add_argument("--dsd", type=Path, help="pre-installed dsd executable")
 parser.add_argument("-w", dest="wine", default="./wibo", help="wibo/wine path (Linux/macOS only)")
@@ -160,11 +160,14 @@ for size, folder in ((24, args.card_pictures), (64, args.card_pictures64)):
 
 question_sources = {}
 if args.questions:
-    for path in args.questions.rglob("*ydq.txt"):
-        if not path.is_file() or not path.name.endswith((".lzydq.txt", ".ydq.txt")):
+    for path in args.questions.rglob("*ydq.*"):
+        if not path.is_file() or not path.name.endswith((".lzydq.txt", ".ydq.txt", ".ydq.json")):
             continue
         archive = path.parent.relative_to(args.questions).as_posix()
-        question_sources.setdefault(f"Data_arc_pac/{archive}.pac", {})[path.stem] = path.as_posix()
+        questions = question_sources.setdefault(f"Data_arc_pac/{archive}.pac", {})
+        if path.stem in questions:
+            parser.error(f"conflicting inputs for {path.stem} in {archive}")
+        questions[path.stem] = path.as_posix()
     if not question_sources:
         parser.error(f"no duel question files in {args.questions}")
 
@@ -515,9 +518,11 @@ def raw_sources(files: dict[str, bytes]) -> MemberSources:
         if path not in files:
             parser.error(f"unknown archive: {path}")
         members = dict(pac.parse_pac(files[path]))
-        for name in questions:
-            if name not in members or members[name].startswith(b"YQ"):
-                parser.error(f"no text duel question {name} in {path}")
+        for name, source in questions.items():
+            if name not in members:
+                parser.error(f"no duel question {name} in {path}")
+            if members[name].startswith(b"YQ") != source.endswith(".json"):
+                parser.error(f"wrong duel question format for {source}")
             if name in result.get(path, {}):
                 parser.error(f"conflicting inputs for {name} in {path}")
     return result
@@ -546,7 +551,7 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                 for name, text_path in question_sources[path].items():
                     generated = (directory / "questions" / Path(path).stem / name).as_posix()
                     n.build(generated, "question", [members[name], text_path, ids.as_posix()],
-                            implicit=["tools/ydq.py", "tools/card_prop.py", "tools/lz.py"])
+                            implicit=["tools/ydq.py", "tools/yq.py", "tools/card_prop.py", "tools/lz.py"])
                     members[name] = generated
                     options.append(f"--replace {generated}")
             if path == "Data_arc_pac/card.pac" and picture_sources:

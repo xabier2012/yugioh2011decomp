@@ -53,8 +53,8 @@ Each name must occur in the template and may be replaced only once.
 
 To rebuild all 305 members of `deck.pac` together, use
 [`--decks` with a JSON Lines file](cards.md#edit-decks).
-For tutorial and puzzle text scenarios, use
-[`--questions` with UTF-8 files](ydq.md).
+For tutorial and puzzle scenarios, use `--questions` with
+[UTF-8 text](ydq.md) and [binary puzzle JSON](ydq.md#edit-a-binary-puzzle).
 For the six lists in `bin.pac`, use
 [`--limits` with a directory of JSON files](cards.md#edit-a-list).
 For the small pictures and their offset table in `card.pac`, use

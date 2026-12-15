@@ -5,7 +5,7 @@
 The [question tool](../../tools/ydq.py) exports 54 tutorial scenarios
 from `tutorial.pac` and `ghost_rd.ydq` from `puzzle.pac`. These files
 set up a duel. They are separate from tutorial commands and dialogue.
-The other 16 puzzles have a binary `YQ` header and are skipped.
+For the other 16 puzzles, use [binary puzzle JSON](#edit-a-binary-puzzle).
 
 Start with the [PAC extraction](pac.md#build-a-rom-from-the-extracted-members).
 Export once to a fresh directory, then check the unedited files.
@@ -100,3 +100,129 @@ question and one PAC and recovered the original ROM hash.
 **Open.** The effect of changes on scripted tutorial steps, equipment
 semantics and the behavior of edited scenarios in a duel still need
 runtime verification.
+
+## Edit a binary puzzle
+
+The 16 binary records in `puzzle.pac` comprise ten `2011_tume` puzzles,
+five `wrgp` setups and `null.ydq`. Export them from the
+[extracted members](pac.md#build-a-rom-from-the-extracted-members).
+This command adds JSON files beside any existing text exports. It
+refuses to overwrite a previously exported puzzle.
+
+```sh
+python tools/ydq.py export --binary extract/eur_pac/Data_arc_pac extract/eur_pac/questions
+python tools/configure.py eur --questions extract/eur_pac/questions
+ninja pac-sha1
+```
+
+Open `extract/eur_pac/questions/puzzle/2011_tume03.ydq.json`. To start
+the first player at 650 LP, change the first `lp` from 100 to 650.
+To move a card between lists, cut its decimal CID from one array and
+insert it into the other. Run `ninja pac` after saving. The
+[binary writer](../../tools/yq.py) rebuilds the masks and counts from
+the arrays. It checks every CID against `bin2/card_intid.bin`.
+
+For standalone use, the template selects the binary format. Choose
+a separate output file. The build command replaces an existing output.
+
+```sh
+python tools/ydq.py export --binary puzzle.ydq puzzle.ydq.json
+python tools/ydq.py build puzzle.ydq puzzle.ydq.json extract/eur_pac/Data_arc_pac/bin2/card_intid.bin build/puzzle.ydq
+```
+
+### Puzzle JSON
+
+Keep both entries in `players`, in player order. Use integer values,
+including 0 and 1 for the field bits. Each player has these fields.
+
+| Field | Accepted edits |
+| --- | --- |
+| `lp` | 1–65535 |
+| `field` | One record per occupied slot. Add or remove records to place or clear cards. |
+| `hand`, `deck` | Ordered CID arrays, up to 60 cards combined |
+| `extra` | Up to 15 CIDs |
+| `graveyard`, `banished` | Up to 75 CIDs each |
+
+A field record has a unique `slot` from 0 to 10, a `cid`, the `face`
+and `turn` bits, an `owner` player number, an array of `flags` and
+a `param` field. Use `null` for no parameter. Zero writes an explicit
+four-byte parameter. The writer sorts field records by slot and
+preserves the order of every CID list, including duplicate cards.
+
+The `actions` array uses the three types found in BYYP. Each action
+has `type`, `dst_player`, `dst_location` and a 16-bit `param`.
+`ONLYFACE` takes `src_cid`. `EQUIPMENT` and `CAPTURED` take `src_player`
+and `src_location`. Players are 0 or 1 and locations are 0–11.
+
+The list limits and the maximum of three actions are writer limits.
+The game may impose other constraints on edited setups. The tool does
+not check duel legality, card effects or whether a solution still exists.
+
+## Verified binary layout
+
+All integers are little-endian. Overlay 3's reader at 0x0219B580
+checks the two bytes `YQ`. At 0x0219B598 it selects phase 2 and reads
+the two 16-bit LP values from offsets 2 and 4. Player 0's record starts
+at offset 6. Player 1's record follows immediately.
+
+Each player record starts with a 16-bit mask. The loop at 0x0219B632
+visits the set bits from low to high. Bits 0–10 each contribute one
+field card. The other bits each contribute a byte count and that many
+16-bit CIDs. Empty lists have no mask bit or count byte. The dispatch
+table at 0x0219B74E selects the following destinations, which agree
+with the counters updated by the text reader.
+
+| Bit | JSON array | Binary branch | Player counter | Original cards |
+| --- | --- | --- | --- | ---: |
+| 11 | `hand` | 0x0219B758 | +0x0C and +0x10 | 48 |
+| 12 | `extra` | 0x0219B778 | +0x18 | 36 |
+| 13 | `deck` | 0x0219B78C | +0x10 | 141 |
+| 14 | `graveyard` | 0x0219B7A2 | +0x14 | 60 |
+| 15 | `banished` | 0x0219B7BE | +0x1C | 4 |
+
+### Field attributes
+
+Each field card stores a 16-bit CID and one attribute byte. The reader
+at 0x0219B646 selects a 20-byte runtime record by slot. Comparing its
+writes with the text branches at 0x0219BC1C–0x0219BDCE gives the
+following mapping.
+
+| Bit | Meaning |
+| --- | --- |
+| 0 | `face` at record +8 |
+| 1 | `turn` at record +6 |
+| 2 | Owner differs from the current player. Also sets bit 0 at +16 for slots 0–4. |
+| 3 | `PARTICULAR`, mask 0x20 at +16 |
+| 4 | `SPECIALSUMMONED`, mask 0x10 at +16 |
+| 5 | `TRAPMONSTER` for slots 0–4, `CAPTURED` for slots 5–10 |
+| 6 | A 32-bit parameter follows the attribute byte. The reader copies it to +12. |
+| 7 | Absent in BYYP and rejected by the converter |
+
+The 74 original field cards use attribute bytes 0, 1, 2, 3, 5 and 17.
+Bits 3, 5 and 6 are supported from the reader and synthetic tests.
+
+### Actions
+
+At 0x0219B7F6 the reader consumes a byte count and seven bytes per
+action. It copies the low nibble of the first byte to the type field,
+then reads three 16-bit words for source, destination and parameter.
+The destination packs player in the low byte and location in the
+high byte. The source can hold a CID or the same pair of bytes.
+The text branches beginning at 0x0219BE08 write those same fields.
+The type comparisons at 0x0219BF98, 0x0219C002 and 0x0219C038
+identify codes 3, 10 and 12 respectively. The 14 original actions
+contain ten `ONLYFACE`, three `EQUIPMENT` and one `CAPTURED`.
+
+### Binary verification
+
+All 16 JSON files reproduced their original members. With all 71
+questions and the other PAC converters enabled, all 73 archives
+matched byte for byte and the ROM passed SHA-1. In a separate test,
+changing LP, moving a deck card to the hand, adding a graveyard card
+and flipping one field bit grew a puzzle by three bytes. Reversing
+the field array left slot order intact. Only the selected puzzle
+changed. Restoring it rebuilt one question and one PAC and recovered
+the original ROM hash.
+
+**Open.** Runtime behavior of modified puzzles and the meaning of
+individual action parameters still need in-game testing.

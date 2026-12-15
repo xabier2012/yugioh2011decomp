@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Edit BYYP text duel questions as UTF-8 while retaining the original key order.
+"""Edit BYYP text duel questions as UTF-8 and binary puzzles as JSON.
 
     python tools/ydq.py export extract/eur_pac/Data_arc_pac extract/eur_pac/questions
+    python tools/ydq.py export --binary extract/eur_pac/Data_arc_pac extract/eur_pac/questions
     python tools/ydq.py export field.lzydq field.lzydq.txt
     python tools/ydq.py build field.lzydq field.lzydq.txt card_intid.bin build/field.lzydq
 
@@ -13,6 +14,7 @@ import re
 import sys
 from pathlib import Path
 
+import yq
 from card_prop import cids_by_index
 from lz import compress, decompress
 
@@ -112,28 +114,33 @@ def build_text(original: str, edited: str, cids: set[int]) -> bytes:
     return bytes(data)
 
 
-def export(source: Path, output: Path) -> None:
+def export(source: Path, output: Path, *, binary: bool = False) -> None:
     tree = source.is_dir()
     tables = {}
     for path in source.rglob("*ydq") if tree else [source]:
         if tree and (not path.is_file() or path.suffix not in SUFFIXES):
             continue
         template = path.read_bytes()
-        if tree and template.startswith(b"YQ"):
+        if tree and template.startswith(b"YQ") != binary:
             continue
+        suffix = ".json" if binary else ".txt"
         dest = (
-            output / path.relative_to(source).with_suffix(path.suffix + ".txt")
+            output / path.relative_to(source).with_suffix(path.suffix + suffix)
             if tree
             else output
         )
         if dest.exists():
             raise ValueError(f"refusing to overwrite {dest}")
         try:
-            tables[dest] = decode(template, path.suffix == ".lzydq")
+            tables[dest] = (
+                yq.export_json(template)
+                if binary
+                else decode(template, path.suffix == ".lzydq")
+            )
         except ValueError as error:
             raise ValueError(f"{path}: {error}") from error
     if not tables:
-        raise ValueError(f"no text duel questions in {source}")
+        raise ValueError(f"no matching duel questions in {source}")
     for dest, text in tables.items():
         dest.parent.mkdir(parents=True, exist_ok=True)
         with dest.open("x", encoding="utf-8", newline="\n") as stream:
@@ -148,10 +155,12 @@ def build(template: Path, source: Path, ids: Path, output: Path) -> None:
     cids = set(cids_by_index(ids.read_bytes())) - {0}
     blob = template.read_bytes()
     compressed = template.suffix == ".lzydq"
-    original = decode(blob, compressed)
     try:
         edited = source.read_bytes().decode("utf-8-sig")
-        data = build_text(original, edited, cids)
+        if blob.startswith(b"YQ"):
+            data = yq.build_json(edited, cids)
+        else:
+            data = build_text(decode(blob, compressed), edited, cids)
     except ValueError as error:
         raise ValueError(f"{source}: {error}") from error
     if compressed:
@@ -166,6 +175,9 @@ def main() -> None:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     dump = commands.add_parser("export", help="export one question or a directory tree")
+    dump.add_argument(
+        "--binary", action="store_true", help="select binary YQ puzzles and write JSON"
+    )
     dump.add_argument("source", type=Path)
     dump.add_argument("output", type=Path)
     writer = commands.add_parser(
@@ -177,7 +189,7 @@ def main() -> None:
     writer.add_argument("output", type=Path)
     args = parser.parse_args()
     if args.command == "export":
-        export(args.source, args.output)
+        export(args.source, args.output, binary=args.binary)
     else:
         build(args.template, args.source, args.ids, args.output)
 

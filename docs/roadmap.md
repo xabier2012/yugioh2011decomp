@@ -287,6 +287,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     1,024 Latin advances in `font.pac`. The linked ARM9 readers agree
     on every pointer and advance. Identify a screen using each series
     and check the edited glyphs and spacing in game.
+75. [RPG minimaps](formats/rader_map.md) rebuild from 60 CSV rows.
+    Overlay 31 reads the table and projects a marker for every key and
+    the fallback. Check an edited origin on screen in the corresponding area.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

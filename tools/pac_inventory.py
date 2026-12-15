@@ -17,6 +17,7 @@ import card_text
 import deck_index
 import game_text
 import fw_font
+import rader_map
 import lcfont
 import lz
 import name_filter
@@ -102,6 +103,9 @@ GRAPHICS = {
 
 
 def editor(archive: str, name: str, suffix: str, raw: bytes) -> str:
+    if archive == "bin" and name == rader_map.MEMBER:
+        rader_map.decode(raw)
+        return "rader-map"
     if archive == "RPG" and name == rpg_font.MEMBER:
         rpg_font.validate(raw)
         return "rpg-font"

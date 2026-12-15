@@ -336,6 +336,12 @@ and `dump_file` are accepted and write nothing, and `#pragma debugmode on` is re
 
 ### Functions optimized for speed (verified)
 
+In [overlay 0](../src/ov000/effects.c), `Display_WriteWindow` copies
+four signed halfwords to the stack. With `-O4,s` the compiler emits
+a loop. With `#pragma optimize_for_size off` it emits the original four
+loads and four stores. The same setting gives the signed multiply and
+shift for division by 255 in `Display_UpdateFade`.
+
 Some leaf Thumb functions save registers without `lr` and return with `bx lr`
 (`push {r4-r7}` ... `pop {r4-r7}; bx lr`), where the same C at `-O4,s` gives
 `push {r3-r7, lr}` ... `pop {r3-r7, pc}`. No compiler version (`1.2/*`, `2.0/*`, `dsi/*`) and

@@ -421,6 +421,23 @@ In `shift-ov016` only the terminal pointer moves, to 0x02151B80.
 In `shift-ov002` the local pointer moves to 0x02151B40 and both sites
 move by 64 bytes in the file.
 
+## 12. Overlay 0 display state
+
+The reset at 0x02141700 clears 0x5C bytes at 0x02146380. The window
+writer indexes two 12-byte windows per 44-byte engine record starting
+at offset 0x10. The idle check reads offset 0x58, the word used by the
+fade start and update functions. Before naming the base `gDisplayEffects`,
+fold both interior symbols with [dsd_fix.py](../tools/dsd_fix.py).
+
+```sh
+python tools/dsd_fix.py fold-symbol ov000 data_ov000_02146390 data_ov000_02146380
+python tools/dsd_fix.py fold-symbol ov000 data_ov000_021463d8 data_ov000_02146380
+```
+
+In the original overlay 0, the literal at 0x02141944 takes addend 0x10
+and those at 0x02141AAC and 0x02141B6C take 0x58. The next BSS object
+starts at 0x021463DC. These fixes are already in the checked-in config.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

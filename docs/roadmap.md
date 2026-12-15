@@ -64,7 +64,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    Overlays 2 and 16 now link entirely from C. Overlay 1 has three complete units.
    The [startup sequence](code_progress.md#overlay-2-startup-logos) in
    overlay 2 includes setup for both displays, the logo loader and all
-   stage transitions. Follow the display effects into overlay 0.
+   stage transitions. The first ten [display functions](code_progress.md#overlay-0-display-effects)
+   in overlay 0 link from C. Finish the update loop at 0x02141BE4.
 5. Name and document as we go; every claim in `docs/` cites how it was checked.
 
 ## Phase 4 — Shiftable build (in progress)

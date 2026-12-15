@@ -7,6 +7,7 @@
 #include "functions.h"
 #include "gx.h"
 #include "mi.h"
+#include "ov000/effects.h"
 #include "ov016/transition.h"
 #include "overlay.h"
 #include "registers.h"
@@ -83,17 +84,10 @@ static LogoPaths sLogoPaths = {{
 
 void Display_ResetBanksAndScroll(void);
 void Display_AllocBuffers(s32 displays);
-void Display_ResetEffects(void);
 void Display_FreeBuffer(s32 display);
 void Display_FlushSprites(s32 display);
 void Display_ClearSprites(s32 display);
 void Display_SetTargetValue(s32 target, s32 value);
-void Display_EnablePlanes(s32 engine, s32 planes);
-void Display_SelectBrightnessPlanes(s32 engine, s32 planes);
-void Display_SetPlaneBrightness(s32 engine, s32 level);
-BOOL Display_IsFadeIdle(void);
-void Display_StartFade(s32 mode, s32 duration);
-void Display_ApplyEffects(void);
 BOOL func_02011b84(void); // also tested before choosing the initial pair
 s32 func_02015bbc(void); // reads the word at data_020b6a30 + 0x30
 s32 func_ov018_0214e104(void); // callback for the profile path

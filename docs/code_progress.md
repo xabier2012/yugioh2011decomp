@@ -46,6 +46,7 @@ These are working boundaries, subject to revision as units are identified.
 | --- | --- | --- | --- |
 | Main | 0x02000C5C–0x02007D24, 0x020096B8–0x02009CC4, 0x0200CA40–0x020310E4 | Game | Game entry point, file paths, callers and matched units. Excludes the ARM cartridge block and the approximate ad-hoc wireless range. |
 | Main | 0x020310E4–0x0209B288 | Library | Change of instruction mode and calling pattern, SDK and runtime functions. Internal library boundaries remain open. |
+| Overlay 0 | 0x02141700–0x02142034 | Game | [Display effects](#overlay-0-display-effects) used by startup and tied to the game's brightness state in main. |
 | Overlay 2 | 0x02151B00–0x02152358 | Game | All six functions belong to the [startup logo sequence](#overlay-2-startup-logos). |
 | Overlay 16 | 0x02151B00–0x02151B20 | Game | The [transition entry point](../src/ov016/transition.c) passes game-specific overlay IDs and an overlay 31 callback to main. |
 | Overlay 31 | 0x0217957C–0x0217D1B8 | Game | [Title menu](#overlay-31-title-menu), intro, profile checks and outgoing transitions. |
@@ -73,6 +74,27 @@ The first word gives the ROM overlay ID. Request indices 0, 1, 2, 3,
 The others map to themselves. A second index of -1 skips the second load.
 For example, the request at 0x02015E0A passes 7 and 42, selecting
 overlays 1 and 42. The callback at 0x02015E3C points into overlay 42.
+
+## Overlay 0 display effects
+
+The [first ten functions](../src/ov000/effects.c) link from C and cover
+1,252 code bytes and 92 bytes of BSS. All 15 relocations match by site,
+type, destination and addend. The state contains two 44-byte engine
+records and [one shared fade word](dsd_fixes.md#12-overlay-0-display-state).
+Startup calls the reset at 0x02151BC0 and starts a fade at 0x02152250.
+
+The next function, `Display_ApplyEffects` at 0x02141BE4, remains delinked.
+It calls the fade update, walks both records and writes the game's
+brightness fields at 0x020B9130 and 0x020B9132 before calling the SDK
+master brightness routine. It passes each dirty window to the writer
+at 0x0214173C. The range ends before the separate code at 0x02142034.
+
+The [CPU test](../tools/check_transition.py) checks the reset boundary,
+both window slots on each engine, truncation of signed coordinates,
+preservation of alpha blending and both directions of a 16-frame fade.
+The first update runs inside `Display_StartFade`. Each update uses the
+remaining amount before subtracting the rounded step. These tests inspect
+memory and registers without rendering frames.
 
 ## Overlay 2 startup logos
 

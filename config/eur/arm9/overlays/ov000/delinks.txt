@@ -4,3 +4,8 @@
     .ctor       start:0x02146064 end:0x02146068 kind:rodata align:4
     .data       start:0x02146080 end:0x02146380 kind:data align:32
     .bss        start:0x02146380 end:0x02151b00 kind:bss align:32
+
+src/ov000/effects.c:
+    complete
+    .text       start:0x02141700 end:0x02141be4
+    .bss        start:0x02146380 end:0x021463dc

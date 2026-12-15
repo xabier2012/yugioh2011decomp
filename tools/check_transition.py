@@ -17,6 +17,7 @@ from unicorn.arm_const import (
     UC_ARM_REG_R0,
     UC_ARM_REG_R1,
     UC_ARM_REG_R2,
+    UC_ARM_REG_R3,
     UC_ARM_REG_SP,
 )
 
@@ -95,6 +96,68 @@ STUBS = (
     "func_02051a80",
     "Heap_FreeTransitionGroups",
 )
+
+
+def check_effects(cpu, addresses, word):
+    """Check both window slots and the shared fade independently of startup."""
+    state = addresses["gDisplayEffects"]
+    engines = (0x04000000, 0x04001000)
+
+    def call(name, *args):
+        regs = (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)
+        for reg, value in zip(regs, args):
+            cpu.reg_write(reg, value)
+        cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
+        cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
+        cpu.emu_start(addresses[name], RETURN, count=10000)
+        check(name, cpu.reg_read(UC_ARM_REG_PC), RETURN)
+        return cpu.reg_read(UC_ARM_REG_R0)
+
+    cpu.mem_write(state, b"\xa5" * 0x60)
+    for base in engines:
+        cpu.mem_write(base, b"\xff" * 4)
+    call("Display_ResetEffects")
+    if cpu.mem_read(state, 0x60) != bytes(0x5C) + b"\xa5" * 4:
+        raise SystemExit("display reset crossed its state boundary")
+    cpu.mem_write(state + 0x5C, bytes(4))
+    for engine, base in enumerate(engines):
+        check("window reset", word(base), 0xFFFF1FFF)
+        call("Display_SetWindowMask", engine, 5)
+        check("window mask", word(base), 0xFFFFBFFF)
+        for slot in (0, 1):
+            rect = state + 0x2C * engine + 0x10 + 12 * slot
+            cpu.mem_write(rect, struct.pack("<4h", -2, 0x108, 200, 150))
+            cpu.mem_write(base + 0x40, b"\xff" * 12)
+            call("Display_WriteWindow", engine, slot, 5, 10)
+            # Only the low byte of each coordinate reaches the selected window.
+            check("horizontal", word(base + 0x40), (0xFFFFFEC8, 0xFEC8FFFF)[slot])
+            check("vertical", word(base + 0x44), (0xFFFF0896, 0x0896FFFF)[slot])
+            check("inside/outside", word(base + 0x48), (0xFFEAFFE5, 0xFFEAE5FF)[slot])
+        for mode in range(4):
+            value = 0x3F3F | mode << 6
+            cpu.mem_write(base + 0x50, struct.pack("<H", value))
+            call("Display_ClearBrightnessMode", engine)
+            check(
+                "blend control",
+                word(base + 0x50) & 0xFFFF,
+                value if mode < 2 else 0x3F3F,
+            )
+
+    for mode in (0, 1):
+        call("Display_ResetEffects")
+        check("idle", call("Display_IsFadeIdle"), 1)
+        call("Display_StartFade", mode, 16)
+        for frame in range(16):
+            if frame:
+                call("Display_ApplyEffects")
+            remaining = max(255 - (frame + 1) * 16, 0)
+            check("fade remaining", word(state + 0x58) & 0xFF, remaining)
+            check("fade complete", call("Display_IsFadeIdle"), int(not remaining))
+            level = frame if mode else -frame
+            for engine in range(2):
+                value = word(state + engine * 0x2C + 8)
+                check("all planes", value & 0x3FF, 0x23F)
+                check("signed brightness", (value >> 10) & 63, level & 63)
 
 
 def check_displays(root, table, addresses):
@@ -202,6 +265,7 @@ def check_displays(root, table, addresses):
             != struct.pack("<I", 192) * 512 + b"\xa5" * 0x800
         ):
             raise SystemExit("OAM clear differs")
+    check_effects(cpu, addresses, word)
 
 
 def run(root: Path) -> None:
@@ -727,7 +791,7 @@ def run(root: Path) -> None:
         check("consumed request", word(state + 32), 0)
         check("preserved callback", word(current), installed)
     print(
-        f"{root} OK: displays, 2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
+        f"{root} OK: displays, windows, fades, 2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 24 returns via (6, 0) -> (28, 31), 50 indices"
     )
 

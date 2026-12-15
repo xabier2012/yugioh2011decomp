@@ -6,6 +6,46 @@ Konami's container format for everything under `Data_arc_pac/` (73 archives, 15,
 Status: **verified** on all 73 archives of `BYYP` (2026-12-15). The single-chunk layout and the
 table block head were not in the earlier community write-ups.
 
+## Inventory editor coverage
+
+Run `ninja pac-inventory` to generate `build/eur/pac-inventory.csv` from the
+base ROM. This works before extraction. It describes the available build
+options even when no editors are enabled in the current build.
+
+Filter for an empty `child` to count members. Use the full `archive` path
+and `member` name together as the key. A mapped background has one row
+with `palettes tiles maps` in `options`, corresponding to `--palettes`,
+`--tiles` and `--maps` in `tools/configure.py`. Counts by option overlap.
+
+| Access | Members | What the build accepts |
+| --- | ---: | --- |
+| `editor` | 15,132 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
+| `container` | 211 | `--narcs` rebuilds a directory of binary files. |
+| `raw` | 63 | `--lz` recompresses a decoded byte stream. |
+| `binary` | 85 | Direct replacement of the extracted member. |
+
+The 63 raw members are 49 road tables in `RACE.pac`, 12 files in
+`LCFont.pac`, `RPG.pac/font12.lzchar` and `trunk.pac/activateicon.lzncbr`.
+The last file has an RGCN signature but uses bitmap layout. The tiled
+`.lzncgr` import path does not accept it. The binary group includes files
+such as makefiles that can already be opened in an external editor.
+
+Rows with a `child` describe a second level of storage. Keep them separate
+when summing sizes. The inventory covers these nested resources so far.
+
+| Parent | Children | Meaning of `child` and `format` |
+| --- | ---: | --- |
+| [NARC](narc.md) | 560 | Original name and four-byte signature. The files remain binary. |
+| [Nitro 3D](nsb.md) | 2,801 | Exported payload name and block type, including 726 TEX0 blocks. See the format guide for editable fields within each payload. |
+| [Card pictures](cards.md) | 8,612 | Zero-based record number and NTBG signature for each of the two sizes. |
+
+`size` and `decoded_size` are byte counts before and after the indicated
+compression layer. For small pictures the decoded size excludes the shared
+palette where it is absent on disk. The inventory checks NARC repacking
+and parses the 3D containers and picture records. The remaining editor
+assignments use names, signatures and layout checks. Use `ninja pac-sha1`
+with the relevant sources enabled to test the actual conversions.
+
 ## Rebuild an archive
 
 Run `python tools/pac.py verify orig/baserom_eur.nds` to parse, repack and

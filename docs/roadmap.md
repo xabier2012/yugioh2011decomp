@@ -205,6 +205,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 62. [Joint rotation keys](formats/nsb.md#edit-joint-rotation-keys) expose
     728,419 references in 847 JNT0 files. Of these files, 819 offer a
     choice of rotations.
+63. The [PAC inventory](formats/pac.md#inventory-editor-coverage) lists
+    the build options for each of the 15,491 members. It tracks 11,973
+    nested entries separately, including 560 binary files inside NARCs.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

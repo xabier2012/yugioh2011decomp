@@ -493,6 +493,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("objdiff", f"{DSD_CMD} {DSD_BASE_FLAGS} objdiff --config-path $config_path {objdiff_args}", description="OBJDIFF")
     n.rule("objdiff_report", f"{OBJDIFF_CMD} report generate -o $out", description="REPORT $out")
     n.rule("code_progress", "$python tools/code_progress.py", description="CODE PROGRESS")
+    n.rule("pac_inventory", "$python tools/pac_inventory.py $in $out", description="PAC INVENTORY $out")
     configure_args = subprocess.list2cmdline(sys.argv[1:])
     n.rule("configure", f"$python tools/configure.py {configure_args}", generator=True, description="CONFIGURE")
     n.newline()
@@ -936,6 +937,15 @@ def write_builds(n: ninja_syntax.Writer, project: Project, files: dict[str, byte
     n.build(report, "objdiff_report", "objdiff.json", implicit=[OBJDIFF] + delink_outputs + source_objects)
     n.build("report", "phony", report)
     n.build("code-progress", "code_progress", report, implicit=["tools/code_progress.py"] + project.symbols_files)
+    inventory = (project.build / "pac-inventory.csv").as_posix()
+    inventory_tools = (
+        "pac_inventory pac lz narc nsb bgmap nttx ntbg card_picture card_picture64 bgtiles ncgr nclr "
+        "card_prop card_limit card_text game_text pack_text rpg_text talk tutorial_text message_text "
+        "geometry jnt0 mat0 materials nodes pat0 srt0 tex0 teximage txblocks vis0 visibility"
+    )
+    n.build(inventory, "pac_inventory", project.baserom.as_posix(),
+            implicit=[f"tools/{name}.py" for name in inventory_tools.split()])
+    n.build("pac-inventory", "phony", inventory)
     n.newline()
 
     n.build("dis", "disassemble", project.dsd_configs(), implicit=[DSD],

@@ -100,6 +100,11 @@ def to_pixels(data: bytes, sheet: Sheet) -> bytes:
         expanded[::2] = indices.translate(bytes(i & 15 for i in range(256)))
         expanded[1::2] = indices.translate(bytes(i >> 4 for i in range(256)))
         indices = expanded
+    return rasterize(indices, sheet)
+
+
+def rasterize(indices: bytes | bytearray, sheet: Sheet) -> bytes:
+    """Convert one byte per pixel in tile order to a padded sheet."""
     width, height = sheet.size
     pixels = bytearray(width * height)
     for pos, start in zip(range(0, len(indices), TILE), row_offsets(sheet)):
@@ -107,8 +112,8 @@ def to_pixels(data: bytes, sheet: Sheet) -> bytes:
     return bytes(pixels)
 
 
-def build_tiles(template: bytes, image: Image.Image) -> bytes:
-    sheet = layout(template)
+def tile_indices(image: Image.Image, sheet: Sheet) -> bytearray:
+    """Read an indexed sheet in tile order and discard unused slots."""
     if image.mode != "P" or image.size != sheet.size:
         raise ValueError(f"expected an indexed PNG of size {sheet.size}")
     pixels = image.tobytes()
@@ -119,6 +124,12 @@ def build_tiles(template: bytes, image: Image.Image) -> bytes:
     if any(indices[used:]):
         raise ValueError("unused tiles must keep palette index zero")
     del indices[used:]
+    return indices
+
+
+def build_tiles(template: bytes, image: Image.Image) -> bytes:
+    sheet = layout(template)
+    indices = tile_indices(image, sheet)
     if sheet.depth == 4:
         if max(indices) > 15:
             raise ValueError("4-bit tiles require palette indices 0 to 15")

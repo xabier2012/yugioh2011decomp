@@ -89,8 +89,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 9. [Embedded palettes](formats/ntbg.md) can be edited in CSV for 4,444
    NTBG members and 49 NTTX textures.
 10. [NTBG background maps](formats/ntbg.md#edit-background-maps) can be
-    edited in CSV for 3,888 members. Tile and object graphics in these
-    containers remain to be converted.
+    edited in CSV for 3,888 members.
+11. [Background tile sheets](formats/ntbg.md#edit-background-tiles) expose
+    the 681,497 tiles of those maps as indexed PNGs. Object graphics and
+    the mapless background remain to be converted.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

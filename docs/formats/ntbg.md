@@ -1,4 +1,4 @@
-# NTBG background maps and embedded NTBG and NTTX palettes
+# NTBG backgrounds and embedded NTBG and NTTX palettes
 
 ## Edit colors
 
@@ -70,6 +70,54 @@ python tools/bgmap.py export source.lz5bg source.lz5bg.map.csv
 python tools/bgmap.py build source.lz5bg source.lz5bg.map.csv build/edited.lz5bg --palette source.lz5bg.csv
 ```
 
+## Edit background tiles
+
+Install the [Python requirements](../../INSTALL.md) including Pillow.
+Export the mapped backgrounds from a PAC extraction into indexed PNGs.
+These can share a directory with [NCGR sheets](ncgr.md). The exporter
+skips object blocks and the mapless background.
+
+```sh
+python tools/bgtiles.py export extract/eur_pac/Data_arc_pac extract/eur_pac/tiles
+python tools/configure.py eur --tiles extract/eur_pac/tiles
+ninja pac-sha1
+```
+
+Open a `.lz5bg.png` in an indexed image editor. The PNG shows the stored
+8×8 tiles in order. The map can reuse, flip and recolor a tile at different
+locations. Changing a tile affects every cell that references it.
+
+- Keep indexed mode, the original dimensions and the palette order. Disable
+  palette optimization. The writer reads indices only. Edit the PALT CSV to
+  change colors.
+- In a 4-bit background, each stored tile uses a group of 16 PNG indices.
+  For example, a tile in bank 2 accepts indices 32–47. Stay within that
+  group even when other banks contain the same color. To switch the bank
+  used by a particular cell, edit its map CSV.
+- In an 8-bit background, indices refer directly to the stored palette.
+  Indices beyond its last color are rejected.
+- Unused slots at the end of the sheet must stay at index zero. Some
+  sheets have whole unused rows. The number of stored tiles is fixed.
+
+Run `ninja pac` after saving. To combine tile, map and palette edits in
+one build, enable all three directories together. The build recompresses
+the member once. A raw override cannot also supply that member.
+
+```sh
+python tools/configure.py eur --tiles extract/eur_pac/tiles --maps extract/eur_pac/maps --palettes extract/eur_pac/palettes
+ninja pac
+```
+
+To edit a subset, mirror the paths under `Data_arc_pac/` and append `.png`
+to each selected member name. Rerun configure when adding or removing
+files. For a standalone conversion choose fresh output paths. Both CSV
+arguments are optional.
+
+```sh
+python tools/bgtiles.py export source.lz5bg source.lz5bg.png
+python tools/bgtiles.py build source.lz5bg source.lz5bg.png build/edited.lz5bg --map source.lz5bg.map.csv --palette source.lz5bg.csv
+```
+
 ## Verified layout
 
 All 4,493 members in 39 BYYP archives start with a 16-byte header after
@@ -131,7 +179,7 @@ before adding the column.
 | +0x0A | u16 | Always 2 for these maps |
 | +0x0C | u32 | Map size in bytes, twice the product of width and height |
 | +0x10, +0x12 | u16 each | Map width and height in cells |
-| +0x14, +0x16 | u16 each | Additional dimensions, preserved |
+| +0x14, +0x16 | u16 each | Tile sheet columns and rows used for export |
 | +0x18 | u32 | Tile data size in bytes |
 | +0x1C | u16 array | Map entries in row-major order |
 
@@ -146,6 +194,33 @@ reads a halfword, adds the tile base and adds the palette base shifted
 left by 12. All original tile indices fit the corresponding tile data.
 The bank field is zero throughout the 8-bit maps. The flip names follow
 the DS text background convention. Their visual effects remain untested.
+
+### BGDT tiles and DFPL
+
+The 3,888 mapped backgrounds store 681,497 tiles. The loader reads
+the byte count at block +0x18 at 0x0201BD82. At 0x0201BD8E it adds
+the aligned map length to the address of the first map cell to locate
+the tiles. For 4-bit tiles the left pixel of each pair uses the low
+nibble. An 8-bit tile uses one byte per pixel.
+
+The two dimensions at +0x14 and +0x16 provide a sheet with enough
+slots for the tile data in every mapped background. They yield 788,101
+slots in total. The exporter fills the unused slots with index zero.
+In 147 sheets the difference includes at least one full row.
+
+All 2,782 mapped 4-bit backgrounds have a `DFPL` block. Its 32-bit count
+at block +8 equals the number of sheet slots. Starting at +12, one byte
+per slot ranges from 0 to 15. Unused slots contain zero. The block is
+padded to a multiple of four bytes. None of the 1,106 mapped 8-bit
+backgrounds has this block.
+
+**Preview convention.** The [tile tool](../../tools/bgtiles.py) uses the
+DFPL byte as the upper four bits of each 4-bit tile's PNG indices. The
+writer checks that bank and stores only the low four bits. This keeps
+the DFPL block intact. Of 446,546 stored 4-bit tiles, 446,392 are used
+with a single map bank matching DFPL. Nine use a different bank, two
+use multiple banks and 143 are unreferenced. DFPL is therefore useful
+for a preview. Its runtime role remains open.
 
 ## Verification and limits
 
@@ -165,6 +240,11 @@ The [map tool](../../tools/bgmap.py) reproduced all 3,888 maps across
 the tile and both flags at (2, 2) affected only the final map entry.
 The two alignment bytes stayed intact. An incremental palette edit
 retained the new map entry and changed only the selected color bit.
+
+All 3,888 background PNGs rebuilt byte for byte with the map and color
+CSVs enabled. A combined edit to a copy of the same member changed only
+the intended palette bit, map entry and pixel index in tile 4. Restoring
+the PNG alone rebuilt just that archive and kept both CSV edits.
 
 Runtime palette selection, object layout and the display of edited
 graphics in-game remain open.

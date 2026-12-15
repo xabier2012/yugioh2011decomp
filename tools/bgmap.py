@@ -34,6 +34,10 @@ class TileMap:
     height: int
     tiles: int
     banks: int
+    tile_start: int
+    tile_columns: int
+    tile_rows: int
+    depth: int
 
 
 def layout(data: bytes) -> TileMap | None:
@@ -43,8 +47,8 @@ def layout(data: bytes) -> TileMap | None:
     pos, length = parts[b"BGDT"]
     if length < HEADER.size:
         raise ValueError("truncated BGDT header")
-    mode, _, stride, size, width, height, _, _, tile_bytes = HEADER.unpack_from(
-        data, pos
+    mode, _, stride, size, width, height, columns, rows, tile_bytes = (
+        HEADER.unpack_from(data, pos)
     )
     if HEADER.size + ((size + 3) & ~3) + tile_bytes != length:
         raise ValueError("invalid BGDT map or tile data size")
@@ -61,7 +65,18 @@ def layout(data: bytes) -> TileMap | None:
         raise ValueError("invalid BGDT tile count")
     colors = len(color_offsets(data))
     banks = (colors + 15) // 16 if mode == 0 else 1
-    return TileMap(pos + HEADER.size, width, height, tiles, banks)
+    start = pos + HEADER.size
+    return TileMap(
+        start,
+        width,
+        height,
+        tiles,
+        banks,
+        start + ((size + 3) & ~3),
+        columns,
+        rows,
+        4 if mode == 0 else 8,
+    )
 
 
 def export_csv(data: bytes) -> str | None:
@@ -125,20 +140,21 @@ def build_map(template: bytes, stream: TextIO) -> bytes:
     return bytes(output)
 
 
-def rebuild(template: bytes, source: Path, palette: Path | None = None) -> bytes:
-    """Apply both tables before recompressing the member once."""
-    data = decompress(template)
-    if palette is not None:
+def apply_tables(data: bytes, source: Path | None, palette: Path | None) -> bytes:
+    """Apply optional tables to an uncompressed NTBG member."""
+    for path, writer in ((palette, build_palette), (source, build_map)):
+        if path is None:
+            continue
         try:
-            with palette.open(encoding="utf-8-sig", newline="") as stream:
-                data = build_palette(data, stream)
+            with path.open(encoding="utf-8-sig", newline="") as stream:
+                data = writer(data, stream)
         except (ValueError, csv.Error) as error:
-            raise ValueError(f"{palette}: {error}") from error
-    try:
-        with source.open(encoding="utf-8-sig", newline="") as stream:
-            data = build_map(data, stream)
-    except (ValueError, csv.Error) as error:
-        raise ValueError(f"{source}: {error}") from error
+            raise ValueError(f"{path}: {error}") from error
+    return data
+
+
+def rebuild(template: bytes, source: Path, palette: Path | None = None) -> bytes:
+    data = apply_tables(decompress(template), source, palette)
     return compress(data, template[0])
 
 

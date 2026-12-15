@@ -2,6 +2,8 @@
 
 ## Edit a tile sheet
 
+For tiles embedded in `.lz5bg` files, see [NTBG backgrounds](ntbg.md#edit-background-tiles).
+
 Start with the [extracted PAC members](pac.md#build-a-rom-from-the-extracted-members).
 If your Python environment predates the tile tool, install the updated requirements
 to add Pillow. Export once into a fresh directory.

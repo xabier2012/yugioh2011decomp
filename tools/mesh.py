@@ -11,6 +11,7 @@ import geometry
 import materials
 import scene
 import teximage
+import vis0
 import visibility
 from PIL import Image
 
@@ -198,12 +199,17 @@ def preview_textured(
     apply_transforms: bool = False,
     apply_scene: bool = False,
     visible_only: bool = False,
+    visibility_frame: vis0.Frame | None = None,
 ) -> None:
     surfaces, library, images = material_library(
         model, texture, apply_transforms=apply_transforms
     )
     text = wavefront(
-        model, surfaces, apply_scene=apply_scene, visible_only=visible_only
+        model,
+        surfaces,
+        apply_scene=apply_scene,
+        visible_only=visible_only,
+        visibility_frame=visibility_frame,
     )
     output.mkdir(parents=True, exist_ok=False)
     for name, image in images.items():
@@ -222,24 +228,40 @@ def wavefront(
     *,
     apply_scene: bool = False,
     visible_only: bool = False,
+    visibility_frame: vis0.Frame | None = None,
 ) -> str:
     """Keep dictionary order and emit one OBJ object per selected shape."""
     if len(model) < 44 or geometry.WORD.unpack_from(model, 4)[0] < 44:
         raise ValueError("missing model face counts")
     placement = scene.placements(model) if apply_scene else None
     hidden = set()
-    if visible_only:
+    if visibility_frame is not None and len(visibility_frame.values) != model[0x17]:
+        raise ValueError("visibility animation and model node counts differ")
+    if visible_only or visibility_frame is not None:
         for group in visibility.groups(model).values():
-            if not group.visible:
+            visible = (
+                group.visible
+                if visibility_frame is None
+                else visibility_frame.values[group.node]
+            )
+            if not visible:
                 hidden.update(group.shapes)
     current = None
-    if placement is None:
+    if visibility_frame is not None:
+        lines = [
+            "# Static scene matrices." if apply_scene else "# Local coordinates only."
+        ]
+    elif placement is None:
         lines = ["# Local coordinates only. No scene transforms or animation."]
     else:
         lines = ["# Static scene. No animation."]
-        if placement.billboards:
-            lines.append("# Billboards use a fixed axis-aligned camera.")
-    if visible_only:
+    if placement is not None and placement.billboards:
+        lines.append("# Billboards use a fixed axis-aligned camera.")
+    if visibility_frame is not None:
+        lines.append(
+            f"# Visibility frame {visibility_frame.index}. Hidden shapes omitted: {len(hidden)}."
+        )
+    elif visible_only:
         lines.append(
             f"# Static visibility applied. Hidden shapes omitted: {len(hidden)}."
         )

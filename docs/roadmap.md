@@ -181,6 +181,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     assemble all 5,160 shapes using node and display list matrices.
 52. [Static visibility](formats/nsb.md#edit-static-visibility) exposes
     3,784 flags in all 1,009 models and optionally filters OBJ previews.
+53. [Visibility animations](formats/nsb.md#edit-visibility-animations)
+    support editing and previewing all 902 frames across five VIS0 files.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

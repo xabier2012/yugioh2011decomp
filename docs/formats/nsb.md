@@ -20,7 +20,8 @@ of scene nodes](#edit-node-translations) in 622 models,
 You can [preview the edited shapes
 in OBJ format](#preview-a-mesh), [include materials and textures](#preview-materials-and-textures)
 or [assemble the static scene](#preview-the-static-scene).
-Animation keyframes remain binary.
+You can [edit visibility animation frames](#edit-visibility-animations)
+and preview individual frames. Other animation tracks remain binary.
 
 ## Edit a resource
 
@@ -54,6 +55,7 @@ keeps the original member name, including the compression suffix.
 * Optional `rotations.csv` supplies local rotation matrices of scene nodes.
 * Optional `scales.csv` supplies local scale factors and their stored inverses.
 * Optional `visibility.csv` selects which groups of shapes are visible by default.
+* Optional `visibility_frames.csv` in a `.lznsbva` directory supplies animated visibility.
 * Optional `vertex_colors.csv` and `texcoords.csv` supply shape display list parameters.
 * Optional `vertices.csv` supplies the stored components of each vertex.
 * Optional `normals.csv` supplies the normal vectors used for lighting.
@@ -257,6 +259,46 @@ CSV aside and rerun configure. Use [the scene preview](#preview-the-static-scene
 with `--visible-only` to inspect the result. Animation or game code can
 override these defaults at runtime.
 
+## Edit visibility animations
+
+Export the visibility frames from a split `.lznsbva` animation or the
+entire tree. The command reads `VIS0.bin` and refuses to replace existing
+tables. The five BYYP animations are in `RPG3D_TI`.
+
+```sh
+python tools/nsb.py visibility-frames extract/eur_pac/nsb
+python tools/configure.py eur --nsb extract/eur_pac/nsb
+ninja pac-sha1
+```
+
+In `visibility_frames.csv`, set a node column to 1 to show its shapes
+or 0 to hide them for that frame. For example, `node_3` controls every
+group with `node` equal to 3 in the model's [static visibility table](#edit-static-visibility).
+Keep one row per frame in any order. Keep the zero-based `frame` and
+the original hexadecimal mask in `source` unchanged. The build checks
+each mask against the binary and preserves the padding bits.
+
+Run `ninja pac` after edits. To use the binary frames again, move the
+CSV aside and rerun configure.
+
+### Preview a visibility frame
+
+Pass the split model directory first and its companion animation
+directory after `--visibility-animation`. For example, to inspect
+frame 30 of the title logo, run
+
+```sh
+python tools/nsb.py preview-textured extract/eur_pac/nsb/RPG3D_TI/title_logo01.lznsbmd build/logo30 --apply-scene --visibility-animation extract/eur_pac/nsb/RPG3D_TI/title_logo01.lznsbva --frame 30
+```
+
+The preview uses frame 0 by default. It checks the frame range and
+requires equal node counts. Choose a pair with the same node order.
+The five original animations each have a model with the same filename
+stem and matching node count. The selected frame overrides static
+visibility, including when `--visible-only` is present. Every shape group
+for a given node uses the same bit. The OBJ shows a single snapshot
+with static geometry and materials. It does not play other animations.
+
 ## Edit vertex colors and texture coordinates
 
 After splitting the models, export the two tables once. The command also
@@ -442,7 +484,8 @@ python tools/nsb.py preview-textured edits/model.lznsbmd build/visible --apply-s
 
 The filter keeps the placements computed for the complete scene and
 leaves the MTL and textures intact. If every group is hidden the OBJ
-contains no geometry. The preview omits animation, vertex colors and
+contains no geometry. To override the static flags, [select a visibility
+frame](#preview-a-visibility-frame). The preview omits vertex colors and
 game-specific placement. It uses floating-point coordinates and does
 not reproduce hardware rounding at every matrix operation. Use the game
 to check the final appearance.
@@ -1076,7 +1119,7 @@ shape index when writing the OBJ.
 | 0B, 2B | 1 | Apply position scale or its stored inverse in scene mode |
 | 03 | 2 | Restore a matrix slot in scene mode |
 | 07 | 2 | Face the fixed camera in scene mode |
-| 02 | 3 | Select a visibility group for `--visible-only` |
+| 02 | 3 | Select a group for static or animated visibility |
 | 06 | 4 | Apply a node in scene mode |
 | 26, 46 | 5 | Store after or restore before applying a node |
 | 66 | 6 | Restore, apply a node and store |
@@ -1116,6 +1159,34 @@ Across all 1,009 original models the filtered OBJ files contained
 509,177 positions and 197,960 faces. In the 206 models with both
 visible and hidden groups, resolving face indices back to positions,
 UVs and normals reproduced the corresponding unfiltered objects.
+
+### VIS0 frame layout
+
+The [visibility animation reader](../../tools/vis0.py) uses these
+offsets from the start of the split payload.
+
+| Offset | Type | Meaning |
+| --- | --- | --- |
+| 0x00 | 4 bytes | Signature `56 00 41 56` |
+| 0x04 | u16 | Frame count, 180 or 181 |
+| 0x06 | u16 | Node count, 18 |
+| 0x08 | u32 | Payload size, 420 bytes in all five files |
+| 0x0C | u32 array | Visibility bits, padded to a whole word at the end |
+
+The initializer at `0x0204D878` maps each model node to its own index
+and installs the reader at `0x0204D8C0` through the pointer at
+`0x020ABEA4`. The reader clamps the signed time to the animation range
+and shifts right by 12 to obtain a frame. At `0x0204D8F4` it computes
+`bit = frame * node_count + node_index`. It loads word `bit >> 5`
+and tests the mask `1 << (bit & 31)`. Frames share words with their
+neighbors. Only the end of the stream has padding.
+
+The initializer and reader ran in Unicorn against all five animations.
+The returned masks matched all 16,236 node values across 902 frames
+before and after inverting every flag. Only the intended bits changed.
+Each file had four distinct masks. The OBJ checks covered all 20 cases
+and a final-frame edit for each pair. The unedited tables reproduced
+the original ROM SHA-1. In-game rendering remains unverified.
 
 ### Static scene matrices
 

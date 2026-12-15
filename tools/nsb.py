@@ -9,6 +9,7 @@ Usage:
     python tools/nsb.py rotations extract/eur_pac/nsb
     python tools/nsb.py scales extract/eur_pac/nsb
     python tools/nsb.py visibility extract/eur_pac/nsb
+    python tools/nsb.py visibility-frames extract/eur_pac/nsb
     python tools/nsb.py geometry extract/eur_pac/nsb
     python tools/nsb.py vertices extract/eur_pac/nsb
     python tools/nsb.py normals extract/eur_pac/nsb
@@ -36,6 +37,7 @@ import materials
 import nodes
 import tex0
 import teximage
+import vis0
 import visibility
 from lz import LZ11, compress, decompress
 
@@ -208,6 +210,11 @@ def edited_blocks(
         if filename != "MDL0.bin":
             raise ValueError(f"{table}: visibility requires a model")
         payload = visibility.apply(payload, table)
+    table = folder / vis0.TABLE
+    if table.exists():
+        if filename != "VIS0.bin":
+            raise ValueError(f"{table}: visibility frames require a VIS0 animation")
+        payload = vis0.apply(payload, table)
     if filename == "MDL0.bin":
         payload = geometry.apply(payload, folder)
     elif any((folder / name).exists() for name in geometry.TABLES.values()):
@@ -274,6 +281,11 @@ def main() -> None:
         "visibility", help="export static scene visibility from split models"
     )
     visible.add_argument("folder", type=Path)
+    frames = commands.add_parser(
+        "visibility-frames",
+        help="export per-node visibility from split VIS0 animations",
+    )
+    frames.add_argument("folder", type=Path)
     shapes = commands.add_parser(
         "geometry",
         help="export vertex colors and texture coordinates from split models",
@@ -334,6 +346,15 @@ def main() -> None:
         action="store_true",
         help="omit shapes hidden by static scene commands",
     )
+    textured.add_argument(
+        "--visibility-animation",
+        type=Path,
+        metavar="FOLDER",
+        help="use a split VIS0 animation instead of static visibility",
+    )
+    textured.add_argument(
+        "--frame", type=int, help="zero-based visibility frame (default 0)"
+    )
     writer = commands.add_parser(
         "build", help="rebuild one compressed model or animation"
     )
@@ -349,6 +370,8 @@ def main() -> None:
         nodes.export(args.folder, args.command)
     elif args.command == "visibility":
         visibility.export(args.folder)
+    elif args.command == "visibility-frames":
+        vis0.export(args.folder)
     elif args.command in geometry.EXPORTS:
         geometry.export(args.folder, kind=args.command)
     elif args.command == "palettes":
@@ -364,6 +387,12 @@ def main() -> None:
     elif args.command == "preview-textured":
         from mesh import preview_textured
 
+        frame = None
+        if args.visibility_animation is not None:
+            data, _ = edited_blocks(args.visibility_animation, "VIS0.bin", False)
+            frame = vis0.frame(data, args.frame if args.frame is not None else 0)
+        elif args.frame is not None:
+            parser.error("--frame requires --visibility-animation")
         model, texture = edited_blocks(
             args.folder, "MDL0.bin", (args.folder / "TEX0.bin").is_file()
         )
@@ -374,6 +403,7 @@ def main() -> None:
             apply_transforms=args.apply_transforms,
             apply_scene=args.apply_scene,
             visible_only=args.visible_only,
+            visibility_frame=frame,
         )
     else:
         build(args.template, args.folder, args.output)

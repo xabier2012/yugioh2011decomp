@@ -25,7 +25,8 @@ and [edit texture and palette keys](#edit-texture-patterns) for
 [single-frame previews](#preview-a-texture-pattern-frame).
 You can also [edit animated material colors and alpha](#edit-material-animations)
 and [preview the result](#preview-a-material-frame).
-Joint and texture transform animations remain binary.
+[Animated texture transforms](#edit-animated-texture-transforms) are
+editable in CSV. Joint animations remain binary.
 
 ## Edit a resource
 
@@ -62,6 +63,7 @@ keeps the original member name, including the compression suffix.
 * Optional `visibility_frames.csv` in a `.lznsbva` directory supplies animated visibility.
 * Optional `patterns.csv` in a `.lznsbtp` directory supplies texture and palette keys.
 * Optional `material_keys.csv` in a `.lznsbma` directory supplies animated colors and alpha.
+* Optional `transform_keys.csv` in a `.lznsbta` directory supplies animated texture transforms.
 * Optional `vertex_colors.csv` and `texcoords.csv` supply shape display list parameters.
 * Optional `vertices.csv` supplies the stored components of each vertex.
 * Optional `normals.csv` supplies the normal vectors used for lighting.
@@ -439,6 +441,45 @@ You can omit `--pattern-animation` or add
 [`--visibility-animation`](#preview-a-visibility-frame). The same
 zero-based `--frame` applies to every selected animation and defaults
 to 0. The frame must be in range for each one.
+
+## Edit animated texture transforms
+
+Export one split `.lznsbta` directory or the entire tree. The command
+reads `SRT0.bin` and refuses to overwrite existing tables. Check the
+unedited build before changing any values.
+
+```sh
+python tools/nsb.py transform-keys extract/eur_pac/nsb
+python tools/configure.py eur --nsb extract/eur_pac/nsb
+ninja pac-sha1
+```
+
+In `transform_keys.csv`, keep the first five columns unchanged. They
+identify the material, channel, frame, component width and source
+binary. Keep each row once, in any order. Leave unused cells blank.
+
+| Channel | Editable cells | Meaning |
+| --- | --- | --- |
+| `scale_s`, `scale_t` | `value` | Scale along one texture axis, with 1 for unit scale |
+| `rotation` | `sin`, `cos` | Rotation coefficients, with 0 and 1 for no rotation |
+| `translate_s`, `translate_t` | `value` | Translation in fractions of the texture width or height |
+
+Use plain decimals with a period. Values round to multiples of 1/4096,
+with ties to even. Rounded 16-bit components must be at least −8 and
+below 8. The 32-bit range starts at −524288 and ends just below 524288.
+The writer stores the two rotation coefficients as supplied.
+
+A `constant` applies to the whole track. Numbered frames start at zero.
+Some translation curves store a sample every two or four frames.
+The game interpolates between those samples and reads the remaining
+frames after the last interval individually. Edit the existing samples
+to change the motion. The writer preserves the timing and storage width.
+
+For example, in `RACE/dwp_fa02.lznsbta/transform_keys.csv`, change
+the `scale_s` value for `lambert43` from 1 to 2 to double the S scale
+throughout the animation. Run `ninja pac` after edits. To use the binary
+again, move the CSV aside and rerun configure.
+The OBJ preview currently applies only [static texture transforms](#edit-texture-transforms).
 
 ## Edit vertex colors and texture coordinates
 
@@ -1426,6 +1467,48 @@ The preview's channel values matched the ARM9 reader on every frame
 before and after edits. CLI checks with one model per animation covered
 32 animated and 27 static materials, including a combined MAT0 and
 PAT0 snapshot of `race_ef10`.
+
+### SRT0 texture transform layout
+
+The [transform animation editor](../../tools/srt0.py) reads the split
+payload starting with `4D 00 41 54`, a u16 frame count and a u16 field
+observed as 0 or 1. Its meaning remains open. A dictionary at offset 8
+indexes 40-byte records by material name. Each has five pairs of u32
+words in S scale, T scale, rotation, S translation and T translation
+order. The first word describes the channel.
+
+| Bits | Meaning in BYYP |
+| --- | --- |
+| 30–31 | 0, 1 or 2 for steps of one, two or four frames |
+| 29 | Set for an inline constant |
+| 28 | Sampled scalar width, set for signed 16-bit and clear for signed 32-bit |
+| 16–27 | Zero |
+| 0–15 | Frame count at step one, otherwise the final aligned frame index |
+
+For a constant, the second word holds a signed 32-bit scalar or two
+signed 16-bit rotation coefficients, sine first. The reader uses the
+full constant word regardless of bit 28. Each constant also has an
+identical copy after the dictionary. The writer checks and updates both.
+For a sampled channel the second word is a byte offset from the payload
+start. Constant copies and sample arrays follow in track and channel
+order, each aligned to four bytes. All components have 12 fractional bits.
+
+Across 94 tracks, all scales and rotations are constant. The 122
+translation arrays hold 37,531 halfwords and 3,978 words. Of these
+arrays, 114 use step one, one uses step two and seven use step four.
+`0x0204D580` clamps time and calls `0x0204D3B8` to resolve the track.
+`0x0204D1B8` reads scalars and `0x0204D2AC` reads rotation. At a
+midpoint, the scalar reader adds the two samples and shifts right by
+one. At quarter points it adds three times the nearer sample to the
+farther sample and shifts right by two. The additions wrap at 32 bits
+before the arithmetic shift. Large edits can therefore overflow even
+when both endpoints fit.
+
+In Unicorn, all 34,998 track evaluations across 13,830 frames matched
+the CSV values and interpolation rules before and after changing every
+stored key. Each pass included 4,489 interpolated scalar values.
+The unedited tables reproduced all 73 PACs and the original ROM SHA-1.
+In-game rendering remains unverified.
 
 ### Static scene matrices
 

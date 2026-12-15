@@ -809,7 +809,7 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                     scripts.extend(["tools/nsb.py", "tools/tex0.py", "tools/teximage.py",
                                     "tools/materials.py", "tools/geometry.py", "tools/nodes.py",
                                     "tools/scene.py", "tools/visibility.py", "tools/vis0.py",
-                                    "tools/pat0.py", "tools/mat0.py"])
+                                    "tools/pat0.py", "tools/mat0.py", "tools/srt0.py"])
                     for folder in resources:
                         scripts.append((folder / "name.txt").as_posix())
                         scripts.extend(sorted(p.as_posix() for p in folder.glob("*.bin") if p.is_file()))
@@ -817,7 +817,7 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                                      "materials.csv", "transforms.csv", "vertex_colors.csv", "texcoords.csv",
                                      "vertices.csv", "normals.csv", "translations.csv", "rotations.csv",
                                      "scales.csv", "visibility.csv", "visibility_frames.csv", "patterns.csv",
-                                     "material_keys.csv"):
+                                     "material_keys.csv", "transform_keys.csv"):
                             if (folder / name).is_file():
                                 scripts.append((folder / name).as_posix())
                         for pattern in ("texture_*.png", "block_*.png", "block_*.csv", "direct_*.png"):

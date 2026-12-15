@@ -27,7 +27,7 @@
 | **Archive rebuild** | [Repacking all 73 PACs](docs/formats/pac.md) from 15,491 extracted members produces a byte-identical ROM. |
 | **Cards and scripts** | Edit [card data, pictures and decks](docs/formats/cards.md), [puzzles](docs/formats/ydq.md), [tutorials](docs/formats/tutorial.md) and [RPG scripts](docs/formats/rpg_ws.md). |
 | **Graphics** | Edit [sprite animations](docs/formats/nanr.md) and [3D models](docs/formats/nsb.md). Export [assembled scenes](docs/formats/nsb.md#preview-the-static-scene) to OBJ with materials and textures. |
-| **3D animations** | Edit [visibility](docs/formats/nsb.md#edit-visibility-animations), [texture patterns](docs/formats/nsb.md#edit-texture-patterns) and [material colors and alpha](docs/formats/nsb.md#edit-material-animations). [Preview a frame](docs/formats/nsb.md#preview-a-material-frame) with multiple animations applied together. |
+| **3D animations** | Edit [visibility](docs/formats/nsb.md#edit-visibility-animations), [texture patterns](docs/formats/nsb.md#edit-texture-patterns), [material colors and alpha](docs/formats/nsb.md#edit-material-animations) and [animated texture transforms](docs/formats/nsb.md#edit-animated-texture-transforms). [Preview a frame](docs/formats/nsb.md#preview-a-material-frame) with visibility, texture patterns and material colors applied together. |
 
 The percentages above measure code matching and linking. They include libraries.
 For editable data, the [roadmap](docs/roadmap.md#phase-5--editable-data-in-progress)

@@ -19,6 +19,7 @@ Usage:
     python tools/nsb.py preview-obj edits/model.lznsbmd build/preview.obj
     python tools/nsb.py preview-textured edits/model.lznsbmd build/preview
     python tools/nsb.py preview-textured edits/model.lznsbmd build/transformed --apply-transforms
+    python tools/nsb.py preview-textured edits/model.lznsbmd build/scene --apply-scene
     python tools/nsb.py build model.lznsbmd edits/model.lznsbmd build/model.lznsbmd
 """
 
@@ -311,6 +312,11 @@ def main() -> None:
         action="store_true",
         help="apply static material texture matrices to OBJ UVs",
     )
+    textured.add_argument(
+        "--apply-scene",
+        action="store_true",
+        help="assemble shapes with static node and display list matrices",
+    )
     writer = commands.add_parser(
         "build", help="rebuild one compressed model or animation"
     )
@@ -343,7 +349,11 @@ def main() -> None:
             args.folder, "MDL0.bin", (args.folder / "TEX0.bin").is_file()
         )
         preview_textured(
-            model, texture, args.output, apply_transforms=args.apply_transforms
+            model,
+            texture,
+            args.output,
+            apply_transforms=args.apply_transforms,
+            apply_scene=args.apply_scene,
         )
     else:
         build(args.template, args.folder, args.output)

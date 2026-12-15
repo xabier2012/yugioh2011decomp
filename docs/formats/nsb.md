@@ -17,7 +17,8 @@ of scene nodes](#edit-node-translations) in 622 models,
 [node rotations](#edit-node-rotations) in 191 models and
 [node scales](#edit-node-scales) in 58 models.
 You can [preview the edited shapes
-in OBJ format](#preview-a-mesh) or [include materials and textures](#preview-materials-and-textures).
+in OBJ format](#preview-a-mesh), [include materials and textures](#preview-materials-and-textures)
+or [assemble the static scene](#preview-the-static-scene).
 Animation keyframes remain binary.
 
 ## Edit a resource
@@ -150,8 +151,8 @@ translation have no row. The source is the original 12 bytes in hex.
 The build detects conflicting edits to these bytes in `MDL0.bin`.
 
 Run `ninja pac` after edits. To use the binary values again, move the
-CSV aside and rerun configure. Both OBJ previews show shape coordinates
-before node transforms. Check placement in the game, where animation
+CSV aside and rerun configure. Use [the scene preview](#preview-the-static-scene)
+to inspect placement. Check it in the game too, where animation
 can also override the stored values.
 
 ## Edit node rotations
@@ -190,8 +191,8 @@ Stored values round to the nearest multiple of 1/4096, with ties to
 even, and must fit −8 through 7.999755859375. Derived cells can reach
 +8 by negation. The writer checks compact constraints after rounding.
 It preserves the layout and does not normalize the matrix. Use
-`ninja pac` after edits. As with translations, the OBJ previews omit
-node transforms. In-game rendering remains unverified.
+`ninja pac` after edits. The [scene preview](#preview-the-static-scene)
+includes the edited rotations. In-game rendering remains unverified.
 
 ## Edit node scales
 
@@ -222,7 +223,8 @@ option takes the reciprocal after rounding the scale and rounds the
 result again. A scale that rounds to zero gets a zero inverse. Using
 `auto` on unedited data can change [the original inverse](#node-scale-encoding).
 
-Run `ninja pac` after edits. The OBJ previews omit node transforms.
+Run `ninja pac` after edits. Use [the scene preview](#preview-the-static-scene)
+to inspect the effect of the scale factors on the model.
 In-game rendering remains unverified.
 
 ## Edit vertex colors and texture coordinates
@@ -380,9 +382,30 @@ python tools/nsb.py preview-textured edits/model.lznsbmd build/transformed --app
 For example, setting a stored S scale to 2 with no rotation or translation
 doubles U. The option changes the UVs in the OBJ and leaves the MTL and
 PNGs alone. Materials without a texture matrix keep their original UVs.
-Both previews use local coordinates and omit vertex colors, scene matrices
-and animation. Lighting, texture wrapping and transparency depend on the
-viewer. Use the game to check the final appearance.
+Lighting, texture wrapping and transparency depend on the viewer.
+
+## Preview the static scene
+
+The default previews show each shape in local coordinates. To see the
+parts in place, run `preview-textured` with `--apply-scene`. This applies
+the current node translations, rotations and scales, including any edits
+in the CSV files. The option works independently of `--apply-transforms`,
+which affects texture coordinates. To apply both, run
+
+```sh
+python tools/nsb.py preview-textured edits/model.lznsbmd build/scene --apply-scene --apply-transforms
+```
+
+Open `build/scene/model.obj` with its MTL and textures alongside it.
+The exporter keeps each shape as a separate object, including hidden
+parts and alternate poses. These may overlap. The 17 models with
+camera-facing parts use a fixed, axis-aligned camera for those parts.
+The OBJ header identifies this approximation.
+
+The preview omits animation, visibility filtering, vertex colors and
+game-specific placement. It uses floating-point coordinates and does
+not reproduce hardware rounding at every matrix operation. Use the game
+to check the final appearance.
 
 ## Edit model colors
 
@@ -1010,12 +1033,13 @@ shape index when writing the OBJ.
 | 01 | 1 | End, followed by up to three zero padding bytes |
 | 04, 24, 44 | 2 | Select material |
 | 05 | 2 | Assign active material to shape |
-| 0B, 2B | 1 | Skip |
-| 03, 07 | 2 | Skip |
-| 02 | 3 | Skip |
-| 06 | 4 | Skip |
-| 26, 46 | 5 | Skip |
-| 66 | 6 | Skip |
+| 0B, 2B | 1 | Apply position scale or its stored inverse in scene mode |
+| 03 | 2 | Restore a matrix slot in scene mode |
+| 07 | 2 | Face the fixed camera in scene mode |
+| 02 | 3 | Ignore visibility and export all shapes |
+| 06 | 4 | Apply a node in scene mode |
+| 26, 46 | 5 | Store after or restore before applying a node |
+| 66 | 6 | Restore, apply a node and store |
 
 All 5,160 shapes appear exactly once. The 3,394 shapes with texture
 coordinates have a matching embedded texture. Its dimensions agree
@@ -1030,6 +1054,40 @@ walk of the display lists. PNG encoding and decoding preserved every
 rendered RGBA pixel. The command-line checks covered all seven texture
 formats, edits to UVs and material colors, and a model without textures.
 Rendering in a third-party viewer and in the game remains unverified.
+
+### Static scene matrices
+
+The [scene reader](../../tools/scene.py) walks the scene commands in
+draw order. Each node translates, rotates and scales the current frame.
+In row-vector notation a point first receives the local scale, then the
+local rotation, then the translation, then the parent transform. A mode 1
+parent inverse, when requested, acts between rotation and translation.
+The preview keeps a separate rotation basis for normals.
+
+* At `0x02048CE8` ARM9 restores the slot in the last byte for commands
+  46 and 66. At `0x02049064` it stores the result in the slot in byte 4
+  for commands 26 and 66. The standalone restore at `0x02048558` uses
+  byte 1. In every model node zero starts the hierarchy. For all 6,407
+  other nodes the active slot or current frame agrees with the parent.
+* At `0x02048108` ARM9 reads the two position factors at model offsets
+  0x1C and 0x20. The handler at `0x02049F00` sends the selected factor
+  on all three axes as geometry command 0x1B. In Unicorn, the submitted
+  commands and parameters matched the expected sequences for all 7,416
+  node records and all 4,630 position scale commands.
+* At `0x02049210` the billboard handler retains the translation and
+  measures three basis lengths. The preview places those lengths on
+  the coordinate axes for all 86 occurrences. It has no live camera.
+* Inside display lists, 25,625 restores (0x14) and 1,319 scales (0x1B)
+  change the current frame. The reader records each change by parameter
+  offset and carries the final frame into the next scene command. This
+  lets OBJ output retain dictionary order even when draw order differs.
+
+An independent check applied the individual operations in reverse order
+to each local point and direction. It reproduced 513,823 OBJ positions
+and 157,714 nonzero normals across all 1,009 models within floating-point
+tolerance. The CLI comparison on six models preserved faces, UVs, MTL
+files and texture images. Rendering in a viewer or the game remains
+unverified.
 
 ### Static UV transforms
 

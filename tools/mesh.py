@@ -1,4 +1,4 @@
-"""Preview edited BYYP display lists as local-space Wavefront OBJ."""
+"""Preview edited BYYP display lists as local or assembled Wavefront OBJ."""
 
 import re
 import struct
@@ -9,6 +9,7 @@ from pathlib import Path
 
 import geometry
 import materials
+import scene
 import teximage
 from PIL import Image
 
@@ -45,57 +46,23 @@ def faces(mode: int, count: int) -> Iterator[tuple[int, ...]]:
         raise ValueError("unsupported primitive mode")
 
 
-# Command sizes include the opcode. Only forms found in the BYYP models.
-SBC_SIZES = {
-    0x02: 3,
-    0x03: 2,
-    0x04: 2,
-    0x24: 2,
-    0x44: 2,
-    0x05: 2,
-    0x06: 4,
-    0x26: 5,
-    0x46: 5,
-    0x66: 6,
-    0x07: 2,
-    0x0B: 1,
-    0x2B: 1,
-}
-
-
 def shape_materials(model: bytes) -> dict[int, int]:
     """Resolve each shape's material in scene command order."""
-    if len(model) < 44:
-        raise ValueError("truncated model")
-    start, end = struct.unpack_from("<II", model, 4)
-    if not 44 <= start < end <= len(model) or (start | end) % 4:
-        raise ValueError("invalid scene command range")
-    scene = model[start:end]
     result = {}
     material = None
-    pos = 0
-    while pos < len(scene):
-        op = scene[pos]
-        if op == 1:
-            padding = scene[pos + 1 :]
-            if len(padding) > 3 or any(padding):
-                raise ValueError("invalid scene padding")
-            if len(result) != model[0x19]:
-                raise ValueError("incomplete shape assignments")
-            return result
-        if op not in SBC_SIZES or pos + SBC_SIZES[op] > len(scene):
-            raise ValueError(f"unknown or truncated scene command at {pos}")
-        if op in (4, 0x24, 0x44):
-            material = scene[pos + 1]
+    for cmd in scene.commands(model):
+        if cmd[0] in (4, 0x24, 0x44):
+            material = cmd[1]
             if material >= model[0x18]:
                 raise ValueError("invalid scene material index")
-        elif op == 5:
-            shape = scene[pos + 1]
+        elif cmd[0] == 5:
+            shape = cmd[1]
             if material is None or shape >= model[0x19] or shape in result:
                 raise ValueError("invalid or duplicate shape assignment")
             result[shape] = material
-        pos += SBC_SIZES[op]
-    raise ValueError("missing scene terminator")
+    if len(result) != model[0x19]:
+        raise ValueError("incomplete shape assignments")
+    return result
 
 
 def signed_word(value: int) -> int:
@@ -223,12 +190,17 @@ def material_library(
 
 
 def preview_textured(
-    model: bytes, texture: bytes | None, output: Path, *, apply_transforms: bool = False
+    model: bytes,
+    texture: bytes | None,
+    output: Path,
+    *,
+    apply_transforms: bool = False,
+    apply_scene: bool = False,
 ) -> None:
     surfaces, library, images = material_library(
         model, texture, apply_transforms=apply_transforms
     )
-    text = wavefront(model, surfaces)
+    text = wavefront(model, surfaces, apply_scene=apply_scene)
     output.mkdir(parents=True, exist_ok=False)
     for name, image in images.items():
         with (output / name).open("xb") as stream:
@@ -240,11 +212,25 @@ def preview_textured(
         print(f"nsb: {MATRIX_WARNING}", file=sys.stderr)
 
 
-def wavefront(model: bytes, surfaces: dict[int, Surface] | None = None) -> str:
+def wavefront(
+    model: bytes,
+    surfaces: dict[int, Surface] | None = None,
+    *,
+    apply_scene: bool = False,
+) -> str:
     """Keep the original vertex stream, with one OBJ object per shape."""
     if len(model) < 44 or geometry.WORD.unpack_from(model, 4)[0] < 44:
         raise ValueError("missing model face counts")
-    lines = ["# Local coordinates only. No scene transforms or animation."]
+    placement = scene.placements(model) if apply_scene else None
+    current = None
+    if placement is None:
+        lines = ["# Local coordinates only. No scene transforms or animation."]
+    else:
+        lines = [
+            "# Static scene. All shapes included regardless of visibility. No animation."
+        ]
+        if placement.billboards:
+            lines.append("# Billboards use a fixed axis-aligned camera.")
     codes = CODES
     if surfaces is not None:
         if any(s.transform is not None for s in surfaces.values()):
@@ -266,6 +252,8 @@ def wavefront(model: bytes, surfaces: dict[int, Surface] | None = None) -> str:
     for op, index, name, _, at in geometry.parameters(model, codes):
         if index != shape:
             shape = index
+            if placement is not None:
+                current = placement.starts[index]
             current_normal = 0
             safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", name)
             lines.append(f"o shape_{index:03d}_{safe_name}")
@@ -309,6 +297,8 @@ def wavefront(model: bytes, surfaces: dict[int, Surface] | None = None) -> str:
             current_uv = coords
         elif op == geometry.NORMAL:
             vector = geometry.packed_components(model, at)
+            if current is not None:
+                vector = scene.multiply(vector, current.directions)
             if any(vector):
                 lines.append("vn " + " ".join(f"{v / 512:.13g}" for v in vector))
                 normals += 1
@@ -324,13 +314,17 @@ def wavefront(model: bytes, surfaces: dict[int, Surface] | None = None) -> str:
                 raise ValueError(
                     f"vertex position overflow at shape {index}, offset {at}"
                 )
-            lines.append("v " + " ".join(f"{v / 4096:.13g}" for v in position))
+            point = current.point(position) if current is not None else position
+            lines.append("v " + " ".join(f"{v / 4096:.13g}" for v in point))
             vertices += 1
             if size is not None and not current_uv:
                 raise ValueError(f"missing texture coordinates at shape {index}")
             corners.append((vertices, current_uv, current_normal))
         elif op in (0x14, 0x1B):
-            matrix = True
+            if placement is None:
+                matrix = True
+            else:
+                current = placement.changes[at]
     if (triangles + quads, triangles, quads) != struct.unpack_from("<3H", model, 0x26):
         raise ValueError("model face counts disagree with display lists")
     if matrix:

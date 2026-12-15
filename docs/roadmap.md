@@ -237,6 +237,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 67. [Race gimmick tables](formats/race.md#edit-gimmick-tables) expose
     all seven files, including the three empty tables and the nested
     polygons in course 1. Test placements and road edits during a race.
+68. The [RPG font editor](formats/rpg_font.md) maps all 3,563 codes
+    in overlay 31 to a PNG sheet. The ARM loader accepts a changed glyph.
+    Trace the drawing routine and verify the result on screen.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

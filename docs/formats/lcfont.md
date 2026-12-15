@@ -83,4 +83,4 @@ All 39,124 slots round-trip through PNG. Changing one pixel in each of
 exactly those three decoded bits and left all other members and other
 NitroFS files unchanged. Restoring the sheets reproduced the original
 ROM. The edited glyphs still need an in-game check.
-`RPG.pac/font12.lzchar` is a separate format.
+For `RPG.pac/font12.lzchar`, use the [RPG font editor](rpg_font.md).

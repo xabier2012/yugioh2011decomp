@@ -23,6 +23,7 @@ import pac
 import pack_text
 import race_gimmick
 import race_road
+import rpg_font
 import rpg_text
 import talk
 import tutorial_text
@@ -84,6 +85,9 @@ GRAPHICS = {
 
 
 def editor(archive: str, name: str, suffix: str, raw: bytes) -> str:
+    if archive == "RPG" and name == rpg_font.MEMBER:
+        rpg_font.validate(raw)
+        return "rpg-font"
     if archive == "RACE" and race_gimmick.MEMBER.fullmatch(name):
         race_gimmick.decode(raw)
         return "race-gimmicks"
@@ -196,6 +200,8 @@ def member_rows(archive: str, name: str, members: dict[str, bytes]):
         return
 
     options = editor(stem, name, suffix, raw)
+    if options == "rpg-font" and data[0] != lz.LZ11:
+        raise ValueError("expected an LZ11 RPG font")
     access = "editor" if options else "raw" if compressed else "binary"
     yield Row(
         archive,

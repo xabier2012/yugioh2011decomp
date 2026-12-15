@@ -17,6 +17,7 @@ Usage:
     python tools/configure.py eur --palettes extract/eur_pac/palettes
     python tools/configure.py eur --tiles extract/eur_pac/tiles
     python tools/configure.py eur --fonts extract/eur_pac/fonts
+    python tools/configure.py eur --rpg-font extract/eur_pac/font12.png
     python tools/configure.py eur --race-roads extract/eur_pac/roads
     python tools/configure.py eur --race-gimmicks extract/eur_pac/gimmicks
     python tools/configure.py eur --maps extract/eur_pac/maps
@@ -160,6 +161,7 @@ parser.add_argument("--nsb", type=Path, help="read split Nitro 3D models and ani
 parser.add_argument("--palettes", type=Path, help="read NCLR and embedded PALT color CSVs from this directory")
 parser.add_argument("--tiles", type=Path, help="read NCGR, NCBR, NTBG and NTTX PNGs from this directory")
 parser.add_argument("--fonts", type=Path, help="read LCFont monochrome PNG sheets from this directory")
+parser.add_argument("--rpg-font", type=Path, help="read the RPG font12 PNG sheet")
 parser.add_argument("--race-roads", type=Path, help="read RACE road table CSVs from this directory")
 parser.add_argument("--race-gimmicks", type=Path, help="read RACE gimmick JSON files from this directory")
 parser.add_argument("--maps", type=Path, help="read NTBG and NSCR maps and NTTX block CSVs from this directory")
@@ -283,6 +285,14 @@ if args.race_gimmicks:
     if not gimmick_sources:
         parser.error(f"no gimmick JSON files in {args.race_gimmicks}")
     member_editors.append((race_gimmick.ARCHIVE, "gimmicks", "race_gimmick", gimmick_sources))
+
+if args.rpg_font:
+    import rpg_font
+
+    if not args.rpg_font.is_file():
+        parser.error(f"missing RPG font sheet: {args.rpg_font}")
+    member_editors.append((rpg_font.ARCHIVE, "rpg_font", "rpg_font",
+                           {rpg_font.MEMBER: args.rpg_font.as_posix()}))
 
 if args.fonts:
     import lcfont
@@ -517,6 +527,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
            rspfile="$out.rsp", rspfile_content="$replacements", description="PACK $out")
     n.rule("card_limit", "$python tools/card_limit.py build $in $out", description="LIMIT $out")
     n.rule("lcfont", "$python tools/lcfont.py build $in $out", description="FONT $out")
+    n.rule("rpg_font", "$python tools/rpg_font.py build $in $out", description="RPG FONT $out")
     n.rule("race_road", "$python tools/race_road.py build $in $out", description="ROAD $out")
     n.rule("race_gimmick", "$python tools/race_gimmick.py build $in $out", description="GIMMICK $out")
     n.rule("pack_pac", "$python tools/pac.py pack $in $directory $out $options", description="PACK $out")
@@ -746,8 +757,10 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                     continue
                 for name, edit in sources_by_name.items():
                     generated = (directory / subdir / name).as_posix()
-                    n.build(generated, rule, [members[name], edit],
-                            implicit=[f"tools/{rule}.py", "tools/lz.py"])
+                    dependencies = [f"tools/{rule}.py", "tools/lz.py"]
+                    if rule == "rpg_font":
+                        dependencies.append("tools/lcfont.py")
+                    n.build(generated, rule, [members[name], edit], implicit=dependencies)
                     members[name] = generated
                     options.append(f"--replace {generated}")
             if path in question_sources:
@@ -1023,7 +1036,7 @@ def write_builds(n: ninja_syntax.Writer, project: Project, files: dict[str, byte
     inventory = (project.build / "pac-inventory.csv").as_posix()
     inventory_tools = (
         "pac_inventory pac lz lcfont race_road race_gimmick narc nsb bgmap nttx ntbg card_picture card_picture64 bgtiles ncgr nclr "
-        "card_prop card_limit card_text game_text pack_text rpg_text talk tutorial_text message_text "
+        "card_prop card_limit card_text game_text pack_text rpg_text rpg_font talk tutorial_text message_text "
         "geometry jnt0 mat0 materials nodes pat0 srt0 tex0 teximage txblocks vis0 visibility"
     )
     n.build(inventory, "pac_inventory", project.baserom.as_posix(),
@@ -1071,7 +1084,7 @@ def main() -> int:
         n.build("build.ninja", "configure", implicit=[
             "tools/configure.py", "tools/pac.py", "tools/card_text.py", "tools/card_limit.py", "tools/lcfont.py",
             "tools/card_picture.py", "tools/card_picture64.py", "tools/tutorial_text.py", "tools/race_road.py",
-            "tools/race_gimmick.py",
+            "tools/race_gimmick.py", "tools/rpg_font.py",
             "tools/message_text.py", "tools/rpg_text.py", "tools/game_text.py", "tools/pack_text.py", "tools/talk.py",
             DSD, *project.dsd_configs()
         ])

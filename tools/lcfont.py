@@ -114,14 +114,18 @@ def sheet(font: Font, raw: bytes) -> Image.Image:
     return Image.frombytes("1", font.size, bytes(pixels))
 
 
-def glyphs(font: Font, image: Image.Image) -> bytes:
-    if image.size != font.size:
-        raise ValueError(f"expected a {font.size[0]} x {font.size[1]} sheet")
+def monochrome(image: Image.Image, size: tuple[int, int]) -> Image.Image:
+    if image.size != size:
+        raise ValueError(f"expected a {size[0]} x {size[1]} sheet")
     if image.mode not in ("1", "L") or "transparency" in image.info:
         raise ValueError("expected an opaque monochrome or grayscale PNG")
     if image.mode == "L" and any(image.histogram()[1:255]):
         raise ValueError("only pure black and white pixels are allowed")
-    pixels = image.convert("1", dither=Image.Dither.NONE).tobytes()
+    return image.convert("1", dither=Image.Dither.NONE)
+
+
+def glyphs(font: Font, image: Image.Image) -> bytes:
+    pixels = monochrome(image, font.size).tobytes()
     raw = bytearray(len(pixels))
     for src, dst in offsets(font):
         raw[src] = pixels[dst]

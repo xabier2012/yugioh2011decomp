@@ -33,6 +33,7 @@ from pathlib import Path
 
 CHUNK = 0x200
 PALETTE_SUFFIXES = (".lznclr.csv", ".lz5bg.csv", ".lz5tx.csv")
+MAP_SUFFIX = ".lz5bg.map.csv"
 PAIRS_PER_CHUNK = 63
 MORE_PAIRS = 0xFFFF
 INDEX_BLOCKS = 64
@@ -186,6 +187,29 @@ def safe_name(name: str) -> str:
     return "".join(f"%{ord(ch):02X}" if ch in '<>:"/\\|?*%' or ord(ch) < 0x20 else ch for ch in name)
 
 
+def group_sources(sources: list[Path] | tuple[Path, ...]) -> dict[str, dict[str, Path]]:
+    """Group edits by extracted name, allowing a map and palette in the same NTBG."""
+    groups = {}
+    for path in sources:
+        name = path.stem
+        if path.name.endswith(MAP_SUFFIX):
+            name = name.removesuffix(".map")
+            kind = "map"
+        elif path.name.endswith(PALETTE_SUFFIXES):
+            kind = "palette"
+        elif path.name.endswith(".lzncgr.png"):
+            kind = "tiles"
+        elif path.name.endswith(".raw"):
+            kind = "raw"
+        else:
+            raise ValueError(f"{path}: unsupported compressed member source")
+        inputs = groups.setdefault(name, {})
+        if kind in inputs or (inputs and {kind, *inputs} != {"map", "palette"}):
+            raise ValueError(f"duplicate replacement or conflicting inputs for {name}: {path}")
+        inputs[kind] = path
+    return groups
+
+
 def pack_directory(template: Path, directory: Path, output: Path, *replacements: Path,
                    raw_members: tuple[Path, ...] = ()) -> None:
     """Use only the original names and ordering from the template."""
@@ -213,26 +237,30 @@ def pack_directory(template: Path, directory: Path, output: Path, *replacements:
 
         originals = {safe_name(name): (name, blob) for name, blob in members
                      if Path(name).suffix.lower().startswith(".lz")}
-        for raw in raw_members:
-            if not raw.name.endswith((".raw", ".lzncgr.png", *PALETTE_SUFFIXES)) or raw.stem not in originals:
-                raise ValueError(f"{raw.name}: no matching compressed member in {template}")
-            name, blob = originals[raw.stem]
-            if name in replaced or name in compressed:
+        for filename, inputs in group_sources(raw_members).items():
+            if filename not in originals:
+                raise ValueError(f"{filename}: no matching compressed member in {template}")
+            name, blob = originals[filename]
+            if name in replaced:
                 raise ValueError(f"duplicate replacement for {name}")
-            if output.exists() and output.samefile(raw):
+            if output.exists() and any(output.samefile(path) for path in inputs.values()):
                 raise ValueError("output would overwrite an uncompressed input")
             if not blob:
                 raise ValueError(f"{name}: missing compression header")
-            if raw.name.endswith(PALETTE_SUFFIXES):
+            if "map" in inputs:
+                from bgmap import rebuild
+
+                compressed[name] = rebuild(blob, inputs["map"], inputs.get("palette"))
+            elif "palette" in inputs:
                 from nclr import rebuild
 
-                compressed[name] = rebuild(blob, raw)
-            elif raw.name.endswith(".lzncgr.png"):
+                compressed[name] = rebuild(blob, inputs["palette"])
+            elif "tiles" in inputs:
                 from ncgr import rebuild
 
-                compressed[name] = rebuild(blob, raw)
+                compressed[name] = rebuild(blob, inputs["tiles"])
             else:
-                compressed[name] = compress(raw.read_bytes(), blob[0])
+                compressed[name] = compress(inputs["raw"].read_bytes(), blob[0])
     data = pack_pac([(name, compressed[name] if name in compressed else path.read_bytes())
                      for name, path in paths.items()])
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -268,7 +296,7 @@ def main() -> int:
     pack.add_argument("output", type=Path)
     pack.add_argument("--replace", type=Path, action="append", default=[],
                       help="use a generated file for the member of the same name (repeatable)")
-    pack.add_argument("--raw-list", type=Path, help="JSON array of raw, palette CSV and tile PNG input paths")
+    pack.add_argument("--raw-list", type=Path, help="JSON array of raw, palette, map and tile input paths")
     config = sub.add_parser("rom-config", help="prepare a dsd configuration for ninja pac")
     config.add_argument("source", type=Path)
     config.add_argument("files", type=Path)

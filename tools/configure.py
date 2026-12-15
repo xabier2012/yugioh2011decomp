@@ -12,6 +12,7 @@ Usage:
     python tools/configure.py eur --lz extract/eur_pac/raw
     python tools/configure.py eur --palettes extract/eur_pac/palettes
     python tools/configure.py eur --tiles extract/eur_pac/tiles
+    python tools/configure.py eur --maps extract/eur_pac/maps
 
 Ninja targets:
     (default)     objdiff.json, dsd checks and the SHA-1 comparison
@@ -126,6 +127,7 @@ parser.add_argument("--limits", type=Path, help="read limitYYYYMM.json files fro
 parser.add_argument("--lz", type=Path, help="recompress <archive>/<member>.lz*.raw files from this directory")
 parser.add_argument("--palettes", type=Path, help="read NCLR and embedded PALT color CSVs from this directory")
 parser.add_argument("--tiles", type=Path, help="read <archive>/<member>.lzncgr.png files from this directory")
+parser.add_argument("--maps", type=Path, help="read <archive>/<member>.lz5bg.map.csv files from this directory")
 parser.add_argument("--compiler", type=Path, help="pre-installed mwccarm root (contains <version>/mwccarm.exe)")
 parser.add_argument("--dsd", type=Path, help="pre-installed dsd executable")
 parser.add_argument("-w", dest="wine", default="./wibo", help="wibo/wine path (Linux/macOS only)")
@@ -426,25 +428,26 @@ def write_link(n: ninja_syntax.Writer, project: Project, lcf: str, objects: str,
     n.newline()
 
 
-def raw_sources(files: dict[str, bytes]) -> dict[str, dict[str, str]]:
+MemberSources = dict[str, dict[str, list[str]]]
+
+
+def raw_sources(files: dict[str, bytes]) -> MemberSources:
     """Resolve editable compressed members against archive names before writing Ninja."""
     sources = {}
-    for root, pattern in ((args.lz, "*.raw"), (args.palettes, "*.lz*.csv"), (args.tiles, "*.lzncgr.png")):
+    for root, pattern in ((args.lz, "*.raw"), (args.palettes, "*.lz*.csv"),
+                          (args.tiles, "*.lzncgr.png"), (args.maps, "*" + pac.MAP_SUFFIX)):
         if not root:
             continue
         found = False
         for raw in root.rglob(pattern):
             if not raw.is_file():
                 continue
-            if raw.suffix == ".csv" and not raw.name.endswith(pac.PALETTE_SUFFIXES):
-                parser.error(f"unsupported palette source: {raw}")
+            if pattern == "*.lz*.csv" and raw.name.endswith(pac.MAP_SUFFIX):
+                continue
             found = True
             archive = raw.parent.relative_to(root).as_posix()
             path = f"Data_arc_pac/{archive}.pac"
-            inputs = sources.setdefault(path, {})
-            if raw.stem in inputs:
-                parser.error(f"conflicting inputs for {raw.stem}: {inputs[raw.stem]} and {raw}")
-            inputs[raw.stem] = raw.as_posix()
+            sources.setdefault(path, []).append(raw)
         if not found:
             parser.error(f"no <archive>/{pattern} files in {root}")
     result = {}
@@ -453,15 +456,19 @@ def raw_sources(files: dict[str, bytes]) -> dict[str, dict[str, str]]:
             parser.error(f"unknown archive: {path}")
         names = {pac.safe_name(name): name for name, _ in pac.parse_pac(files[path])
                  if Path(name).suffix.lower().startswith(".lz")}
-        for filename, source in inputs.items():
+        try:
+            groups = pac.group_sources(inputs)
+        except ValueError as error:
+            parser.error(str(error))
+        for filename, edits in groups.items():
             if filename not in names:
-                parser.error(f"no compressed member for {source}")
-            result.setdefault(path, {})[names[filename]] = source
+                parser.error(f"no compressed member {filename} in {path}")
+            result.setdefault(path, {})[names[filename]] = [src.as_posix() for src in edits.values()]
     return result
 
 
 def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, bytes],
-                    raw: dict[str, dict[str, str]]) -> None:
+                    raw: MemberSources) -> None:
     """Track editable members as inputs only. Ninja must never re-extract over edits."""
     directory = project.build / "pac"
     outputs = []
@@ -516,13 +523,18 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
             variables = {"directory": source.as_posix(), "options": " ".join(options)}
             scripts = ["tools/pac.py"]
             if path in raw:
-                members.update(raw[path])
+                inputs = [src for paths in raw[path].values() for src in paths]
+                for name in raw[path]:
+                    del members[name]
+                scripts.extend(inputs)
                 scripts.append("tools/lz.py")
-                if any(source.endswith(pac.PALETTE_SUFFIXES) for source in raw[path].values()):
+                if any(src.endswith(pac.MAP_SUFFIX) for src in inputs):
+                    scripts.append("tools/bgmap.py")
+                if any(src.endswith((*pac.PALETTE_SUFFIXES, pac.MAP_SUFFIX)) for src in inputs):
                     scripts.extend(["tools/nclr.py", "tools/ntbg.py"])
-                if any(source.endswith(".lzncgr.png") for source in raw[path].values()):
+                if any(src.endswith(".lzncgr.png") for src in inputs):
                     scripts.append("tools/ncgr.py")
-                variables["raw"] = json.dumps(list(raw[path].values())).replace("$", "$$")
+                variables["raw"] = json.dumps(inputs).replace("$", "$$")
             n.build(output, "pack_lz" if path in raw else "pack_pac", template,
                     implicit=[*scripts, *members.values()], variables=variables)
         else:
@@ -544,7 +556,7 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
 
 
 def write_builds(n: ninja_syntax.Writer, project: Project, files: dict[str, bytes],
-                 raw: dict[str, dict[str, str]]) -> None:
+                 raw: MemberSources) -> None:
     tools_implicit = [CC.as_posix(), SJISWRAP, LICENSE.as_posix()]
 
     if not args.no_extract:

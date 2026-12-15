@@ -61,6 +61,8 @@ For the six lists in `bin.pac`, use
 Use [indexed PNG sheets](ncgr.md#edit-a-tile-sheet) for tile graphics.
 CSV editing covers [NCLR palettes](nclr.md#edit-colors) and
 [embedded palettes in NTBG and NTTX](ntbg.md#edit-colors).
+The [NTBG map CSVs](ntbg.md#edit-background-maps) can be combined with
+palette edits in the same member.
 For other changes, edit the decompressed binary as described below.
 
 Run `python tools/lz.py verify orig/baserom_eur.nds` to decompress and recompress

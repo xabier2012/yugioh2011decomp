@@ -1,4 +1,4 @@
-# Embedded palettes in NTBG and NTTX files
+# NTBG background maps and embedded NTBG and NTTX palettes
 
 ## Edit colors
 
@@ -29,6 +29,45 @@ header. The template supplies the original layout and compression mode.
 ```sh
 python tools/nclr.py export source.lz5bg source.lz5bg.csv
 python tools/nclr.py build source.lz5bg source.lz5bg.csv build/edited.lz5bg
+```
+
+## Edit background maps
+
+Start with the same extracted PAC tree. The map exporter creates one CSV for
+each NTBG member containing a nonempty BGDT map. It skips object graphics and
+the mapless `duel2d/battlebgext.lz5bg`. Existing tables are protected.
+
+```sh
+python tools/bgmap.py export extract/eur_pac/Data_arc_pac extract/eur_pac/maps
+python tools/configure.py eur --maps extract/eur_pac/maps
+ninja pac-sha1
+```
+
+Open a `.lz5bg.map.csv` file and edit the tile references. Run `ninja pac`
+after saving. Every coordinate must occur exactly once. Rows can be reordered.
+
+| Column | Meaning |
+| --- | --- |
+| `x`, `y` | Zero-based column and row of the cell |
+| `tile` | Zero-based index in this member's tile data |
+| `hflip`, `vflip` | Horizontal and vertical flip flags, each 0 or 1 |
+| `bank` | Palette bank for 4-bit tiles, always 0 for 8-bit tiles |
+
+To edit both the map and its colors, supply both directories when configuring.
+The build applies both CSVs to one decompressed template before recompressing.
+A raw override for the same member conflicts with either CSV.
+
+```sh
+python tools/configure.py eur --maps extract/eur_pac/maps --palettes extract/eur_pac/palettes
+ninja pac
+```
+
+For a single member use the following commands. Omit the optional
+`--palette` argument to keep the original colors.
+
+```sh
+python tools/bgmap.py export source.lz5bg source.lz5bg.map.csv
+python tools/bgmap.py build source.lz5bg source.lz5bg.map.csv build/edited.lz5bg --palette source.lz5bg.csv
 ```
 
 ## Verified layout
@@ -76,6 +115,38 @@ and `Password/bg_background.lz5bg` (35 colors), two zero bytes follow
 the last color to align the next block. Neither padding halfword
 appears in the CSV.
 
+### BGDT maps
+
+Of the 3,889 BGDT blocks, 3,888 contain maps with 1,490,885 entries
+in total. The reader at 0x0201BA04 rounds the byte count at block +0x0C
+up to a multiple of four. It reads dimensions at +0x10 and +0x12.
+The helper at 0x0201B7A0 starts at block +0x1C and skips a zero-length
+map. Its row copy at 0x0201B93A multiplies the row by the stored width
+before adding the column.
+
+| Block offset | Type | Use in mapped members |
+| --- | --- | --- |
+| +0x08 | u8 | 0 for 4-bit tiles (2,782 maps), 1 for 8-bit tiles (1,106 maps) |
+| +0x09 | u8 | 0xFF except for one zero, meaning open |
+| +0x0A | u16 | Always 2 for these maps |
+| +0x0C | u32 | Map size in bytes, twice the product of width and height |
+| +0x10, +0x12 | u16 each | Map width and height in cells |
+| +0x14, +0x16 | u16 each | Additional dimensions, preserved |
+| +0x18 | u32 | Tile data size in bytes |
+| +0x1C | u16 array | Map entries in row-major order |
+
+The tile data starts immediately after the aligned map. In 19 files
+two zero bytes follow the last cell. The tool uses the tile byte count
+divided by 32 or 64 to check references. Multiplying the two additional
+dimensions does not reliably give the number of stored tiles.
+
+Each entry uses bits 0–9 for the tile index, bits 10 and 11 for the two
+flip flags and bits 12–15 for the palette bank. The loader at 0x0201B88C
+reads a halfword, adds the tile base and adds the palette base shifted
+left by 12. All original tile indices fit the corresponding tile data.
+The bank field is zero throughout the 8-bit maps. The flip names follow
+the DS text background convention. Their visual effects remain untested.
+
 ## Verification and limits
 
 The [block parser](../../tools/ntbg.py) and [color writer](../../tools/nclr.py)
@@ -88,6 +159,12 @@ the last color in each table changed exactly those three bits after
 decompression. The padding, graphics blocks and all other members stayed
 intact.
 
-The CSV addresses stored colors directly. Runtime palette selection,
-the interpretation of the graphics blocks and the display of edited
-colors in-game remain open.
+The [map tool](../../tools/bgmap.py) reproduced all 3,888 maps across
+36 archives alongside the color tables. In a copy of
+`Common/mojiwaku_small.lz5bg`, reversing the CSV rows and changing
+the tile and both flags at (2, 2) affected only the final map entry.
+The two alignment bytes stayed intact. An incremental palette edit
+retained the new map entry and changed only the selected color bit.
+
+Runtime palette selection, object layout and the display of edited
+graphics in-game remain open.

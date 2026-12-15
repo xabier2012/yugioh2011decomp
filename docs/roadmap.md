@@ -183,6 +183,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     3,784 flags in all 1,009 models and optionally filters OBJ previews.
 53. [Visibility animations](formats/nsb.md#edit-visibility-animations)
     support editing and previewing all 902 frames across five VIS0 files.
+54. [Texture patterns](formats/nsb.md#edit-texture-patterns) expose the
+    timing, texture and palette of all 148 keys in nine PAT0 animations.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

@@ -20,8 +20,9 @@ of scene nodes](#edit-node-translations) in 622 models,
 You can [preview the edited shapes
 in OBJ format](#preview-a-mesh), [include materials and textures](#preview-materials-and-textures)
 or [assemble the static scene](#preview-the-static-scene).
-You can [edit visibility animation frames](#edit-visibility-animations)
-and preview individual frames. Other animation tracks remain binary.
+You can [edit and preview visibility frames](#edit-visibility-animations)
+and [edit texture and palette keys](#edit-texture-patterns).
+Other animation tracks remain binary.
 
 ## Edit a resource
 
@@ -56,6 +57,7 @@ keeps the original member name, including the compression suffix.
 * Optional `scales.csv` supplies local scale factors and their stored inverses.
 * Optional `visibility.csv` selects which groups of shapes are visible by default.
 * Optional `visibility_frames.csv` in a `.lznsbva` directory supplies animated visibility.
+* Optional `patterns.csv` in a `.lznsbtp` directory supplies texture and palette keys.
 * Optional `vertex_colors.csv` and `texcoords.csv` supply shape display list parameters.
 * Optional `vertices.csv` supplies the stored components of each vertex.
 * Optional `normals.csv` supplies the normal vectors used for lighting.
@@ -298,6 +300,46 @@ stem and matching node count. The selected frame overrides static
 visibility, including when `--visible-only` is present. Every shape group
 for a given node uses the same bit. The OBJ shows a single snapshot
 with static geometry and materials. It does not play other animations.
+
+## Edit texture patterns
+
+Each track switches a material's texture and palette at specific frames.
+Export one split `.lznsbtp` directory or the entire tree. The exporter
+reads `PAT0.bin` and refuses to overwrite existing tables.
+
+```sh
+python tools/nsb.py patterns extract/eur_pac/nsb
+python tools/configure.py eur --nsb extract/eur_pac/nsb
+ninja pac-sha1
+```
+
+In `patterns.csv`, keep one row per key. Leave `track`, `material`, `key`
+and `source_sha256` unchanged. The digest identifies the original binary.
+Rows can appear in any order.
+
+* Set `frame` to the first frame that uses this pair. In key order, each
+  track must start at zero and advance strictly within the range below.
+  The last key stays active through the end of the animation.
+* Choose `texture` and `palette` by their exact names in the original
+  table for this animation. Copying both values from the same row
+  keeps the original color mapping. The tool checks the names but
+  cannot guarantee that a new combination will display correctly.
+
+| Archive | Animation stem | Frame range |
+| --- | --- | --- |
+| RACE | `race_ef07` | 0–16 |
+| RACE | `race_ef10` | 0–29 |
+| RACE | `race_gim23_1` | 0–15 |
+| RACE | `race_gim23_2` | 0–25 |
+| RACE | `race_gim23_3` | 0–5 |
+| RACE | `race_gim24`, `race_gim25` | 0–6 |
+| RPG3D_MAP_ANIM | `dm_lan03_i8_ef` | 0–21 |
+| RPG3D_TI | `title_main01` | 0–7 |
+
+For example, in `RACE/race_ef07.lznsbtp/patterns.csv`, change the
+frame of key 1 from 2 to 3 to hold the first image for one more frame.
+Run `ninja pac` to rebuild. To revert to binary keys, move the CSV aside
+and rerun configure. OBJ previews currently use static textures.
 
 ## Edit vertex colors and texture coordinates
 
@@ -1187,6 +1229,42 @@ before and after inverting every flag. Only the intended bits changed.
 Each file had four distinct masks. The OBJ checks covered all 20 cases
 and a final-frame edit for each pair. The unedited tables reproduced
 the original ROM SHA-1. In-game rendering remains unverified.
+
+### PAT0 texture pattern layout
+
+The [pattern editor](../../tools/pat0.py) reads offsets relative to the
+start of the split payload.
+
+| Offset | Type | Meaning |
+| --- | --- | --- |
+| 0x00 | 4 bytes | Signature `4D 00 50 54` |
+| 0x04 | u16 | Frame count |
+| 0x06 | u8, u8 | Texture count and palette count |
+| 0x08 | u16, u16 | Texture and palette name table offsets |
+| 0x0C | dictionary | One eight-byte entry per animated material |
+
+Each entry holds a u16 key count, a zero halfword, a signed halfword
+equal to `floor(4096 * key_count / frame_count)` and a u16 key offset.
+The tracks run consecutively up to the two arrays of 16-byte names.
+Each key stores a u16 frame, a u8 texture index and a u8 palette index.
+The editor rewrites only those four bytes per key.
+
+The initializer at `0x0204D5E0` looks up materials by name. Eight
+animations have a unique model with all the required material names
+and matching texture and palette names. The three `race_gim23` tracks
+in separate files share a model. The `lambert38` binding for
+`title_main01` remains unresolved across the 1,009 split models.
+
+The reader at `0x0204D7E8` clamps the fixed-point time and calls
+`0x0204B7A0`. The latter estimates a key index using the signed ratio
+and searches for the last key at or before the requested frame.
+`0x0204B750` and `0x0204B778` resolve the names. The reader can skip
+the palette for index 0xFF. All nine BYYP files use named palettes.
+
+In Unicorn, the names passed to `0x0204D6B0` and `0x0204D784` matched
+all 443 frame selections across 21 tracks, both before and after edits
+to all 148 keys. The unedited tables reproduced the original ROM SHA-1.
+In-game rendering remains unverified.
 
 ### Static scene matrices
 

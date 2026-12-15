@@ -10,6 +10,7 @@ Usage:
     python tools/nsb.py scales extract/eur_pac/nsb
     python tools/nsb.py visibility extract/eur_pac/nsb
     python tools/nsb.py visibility-frames extract/eur_pac/nsb
+    python tools/nsb.py patterns extract/eur_pac/nsb
     python tools/nsb.py geometry extract/eur_pac/nsb
     python tools/nsb.py vertices extract/eur_pac/nsb
     python tools/nsb.py normals extract/eur_pac/nsb
@@ -35,6 +36,7 @@ from pathlib import Path
 import geometry
 import materials
 import nodes
+import pat0
 import tex0
 import teximage
 import vis0
@@ -215,6 +217,11 @@ def edited_blocks(
         if filename != "VIS0.bin":
             raise ValueError(f"{table}: visibility frames require a VIS0 animation")
         payload = vis0.apply(payload, table)
+    table = folder / pat0.TABLE
+    if table.exists():
+        if filename != "PAT0.bin":
+            raise ValueError(f"{table}: texture patterns require a PAT0 animation")
+        payload = pat0.apply(payload, table)
     if filename == "MDL0.bin":
         payload = geometry.apply(payload, folder)
     elif any((folder / name).exists() for name in geometry.TABLES.values()):
@@ -286,6 +293,10 @@ def main() -> None:
         help="export per-node visibility from split VIS0 animations",
     )
     frames.add_argument("folder", type=Path)
+    patterns = commands.add_parser(
+        "patterns", help="export texture and palette keys from split PAT0 animations"
+    )
+    patterns.add_argument("folder", type=Path)
     shapes = commands.add_parser(
         "geometry",
         help="export vertex colors and texture coordinates from split models",
@@ -372,6 +383,8 @@ def main() -> None:
         visibility.export(args.folder)
     elif args.command == "visibility-frames":
         vis0.export(args.folder)
+    elif args.command == "patterns":
+        pat0.export(args.folder)
     elif args.command in geometry.EXPORTS:
         geometry.export(args.folder, kind=args.command)
     elif args.command == "palettes":

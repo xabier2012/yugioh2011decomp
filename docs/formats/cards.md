@@ -335,7 +335,7 @@ in internal ID order even if you sort the lines. Preserve escaped line
 breaks (`\r\n` and occasional `\r`), special bytes and Japanese ruby markup.
 Changing a name does not rebuild the separate alphabetical sort tables.
 `Card_GetName` takes the names of Terrorking Salmon, D.D. Trainer and Abare
-Ushioni from game text IDs 0xC58–0xC5A instead of this table.
+Ushioni from [game text IDs 0xC58–0xC5A](game_text.md#which-file-to-edit).
 
 **Verified layout.** Each text file starts with four zero bytes. Entry 0
 starts at offset 4 and contains another four zero bytes. Card 1 starts at

@@ -128,6 +128,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     All 79 members of `tutorial.pac` now have editable sources.
 27. [RPG messages](formats/rpg_text.md) rebuild 581 pairs of indexes
     and text files from 90,671 editable entries in seven languages.
+28. [Game messages and duel dialogue](formats/game_text.md) rebuild
+    69,034 slots across 16 tables, including three special card names.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

@@ -1,12 +1,19 @@
 """Shared UTF-8 JSON Lines and padded string codec for BYYP dialogue."""
 
 import json
+import struct
 from collections.abc import Iterable, Sequence
+from itertools import pairwise
 
 from card_text import unique_fields
 
 LANGUAGES = tuple("jegfisk")
-CODECS = {lang: "cp1252" for lang in "egfis"} | {"j": "cp932", "k": "cp949"}
+CODECS = {lang: "cp1252" for lang in "egfis"} | {
+    "j": "cp932",
+    "r": "cp932",
+    "k": "cp949",
+}
+WORD = struct.Struct("<I")
 
 
 def encode_block(language: str, text: str, limit: int) -> bytes:
@@ -50,3 +57,31 @@ def read_blocks(
     if len(records) != len(limits):
         raise ValueError(f"expected {len(limits)} texts, found {len(records)}")
     return [records[i] for i in range(len(limits))]
+
+
+def offsets(index: bytes) -> list[int]:
+    if len(index) < 8 or len(index) % WORD.size:
+        raise ValueError("invalid message index size")
+    values = [value for (value,) in WORD.iter_unpack(index)]
+    if values[0] or any(a >= b or b % 4 for a, b in pairwise(values)):
+        raise ValueError("expected increasing word-aligned offsets starting at zero")
+    return values
+
+
+def export_lines(language: str, index: bytes, data: bytes) -> list[str]:
+    starts = offsets(index)
+    if starts[-1] != len(data):
+        raise ValueError("final offset does not match the text file size")
+    return [
+        export_line(language, i, data[a:b], b - a)
+        for i, (a, b) in enumerate(pairwise(starts))
+    ]
+
+
+def pack_blocks(blocks: Iterable[bytes]) -> tuple[bytes, bytes]:
+    data = bytearray()
+    index = bytearray(WORD.size)
+    for block in blocks:
+        data.extend(block)
+        index.extend(WORD.pack(len(data)))
+    return bytes(index), bytes(data)

@@ -8,17 +8,15 @@ Usage:
 
 import argparse
 import re
-import struct
 import sys
 from collections.abc import Iterable
 from itertools import pairwise
 from pathlib import Path
 
-from message_text import LANGUAGES, export_line, read_blocks
+from message_text import LANGUAGES, export_lines, offsets, pack_blocks, read_blocks
 
 INDEX = "RPG_SCRIPT_MES_IDX"
 TEXT = "RPG_SCRIPT_MES_TXT"
-WORD = struct.Struct("<I")
 BUFFER_SIZE = 0x100
 # System IDs read into 64-byte slots at 0x0214ECB0 in overlay 37.
 SYSTEM_LABELS = (
@@ -51,25 +49,6 @@ def filenames(source: Path) -> tuple[str, str, str]:
     return f"{group}_idx_{lang}.bin", f"{group}_txt_{lang}.bin", lang
 
 
-def offsets(index: bytes) -> list[int]:
-    if len(index) < 8 or len(index) % WORD.size:
-        raise ValueError("invalid RPG index size")
-    values = [value for (value,) in WORD.iter_unpack(index)]
-    if values[0] or any(a >= b or b % 4 for a, b in pairwise(values)):
-        raise ValueError("expected increasing word-aligned offsets starting at zero")
-    return values
-
-
-def export_lines(language: str, index: bytes, data: bytes) -> list[str]:
-    starts = offsets(index)
-    if starts[-1] != len(data):
-        raise ValueError("final offset does not match the text file size")
-    return [
-        export_line(language, i, data[a:b], b - a)
-        for i, (a, b) in enumerate(pairwise(starts))
-    ]
-
-
 def build_files(
     language: str, template: bytes, lines: Iterable[str], *, system: bool = False
 ) -> tuple[bytes, bytes]:
@@ -80,13 +59,7 @@ def build_files(
         for i in SYSTEM_LABELS:
             if i < len(limits):
                 limits[i] = 64
-    blocks = read_blocks(language, lines, limits, "RPG")
-    data = bytearray()
-    index = bytearray(WORD.size)
-    for block in blocks:
-        data.extend(block)
-        index.extend(WORD.pack(len(data)))
-    return bytes(index), bytes(data)
+    return pack_blocks(read_blocks(language, lines, limits, "RPG"))
 
 
 def export(source: Path, output: Path, language: str | None = None) -> None:

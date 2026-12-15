@@ -187,6 +187,11 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0218BFC4, "ov003"),
             (0x0218C034, "ov003"),
             *[(site, "ov003") for site in range(0x0218C438, 0x0218C444, 4)],
+            # Battle monster suffixes, path formats and game state.
+            (0x0218C564, "ov003"),
+            (0x0218C568, "ov003"),
+            (0x0218C56C, "main"),
+            *[(site, "ov003") for site in range(0x0218C570, 0x0218C580, 4)],
             # Graphics list, tutorial paths, field state and four command halfwords.
             (0x02145780, "ov003"),
             (0x02145784, "ov003"),

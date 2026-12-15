@@ -98,23 +98,16 @@ with `palettes tiles maps` in `options`, corresponding to `--palettes`,
 
 | Access | Members | What the build accepts |
 | --- | ---: | --- |
-| `editor` | 15,269 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
+| `editor` | 15,270 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
 | `container` | 211 | `--narcs` rebuilds a directory of binary files. |
 | `raw` | 0 | Members with only a decoded byte stream as input. The `--lz` option remains available for compressed members. |
-| `binary` | 11 | Direct replacement of the extracted member. |
+| `binary` | 10 | Direct replacement of the extracted member. |
 
 The [RPG font](rpg_font.md) and [LCFont](lcfont.md) editors accept
 monochrome PNG sheets. The [FW editor](fw_font.md) rebuilds all eight
 members of `font.pac` from grayscale PNGs and Latin advance CSVs.
-Of the 11 members in the binary group, one is a table in `bin.pac`.
-The other ten comprise three makefiles, three INC files, two INI files,
+The ten binary members comprise three makefiles, three INC files, two INI files,
 a PSD and a thumbnail database. Some can already be edited directly.
-
-Interpreted as little-endian halfwords, `monbattle_index.bin` begins
-with 2,560 and zero. The remaining 2,559 values are sorted and all
-occur in the CID list, with 2,556 distinct values. Preserve duplicates
-when investigating the consumer. The meaning of the first two words
-remains open.
 
 Rows with a `child` describe a second level of storage. Keep them separate
 when summing sizes. The inventory covers these nested resources so far.
@@ -194,6 +187,7 @@ The same archive accepts [`--name-filter` with a JSON file](#edit-the-name-filte
 [`--rader-map` with a minimap CSV](rader_map.md),
 [`--evalplayer` with a profile adjustment CSV](evalplayer.md),
 [`--deck-diagnosis` with a CSV of counter indices and scores](deck_diagnosis.md),
+[`--monbattle-index` with a CSV of battle monster slots](monbattle_index.md),
 [`--battle-effects` with a CID and effect CSV](battle_effect.md) and
 [`--opponents` with a CSV for both character offsets and enemy status](opponents.md).
 For tutorial and puzzle scenarios, use `--questions` with

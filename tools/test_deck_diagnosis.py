@@ -28,7 +28,7 @@ def test_round_trip_holes_repeats_and_tail():
     assert text.splitlines()[1] == "3400,1,255,95,1,255,4,111,4,65"
     assert text.splitlines()[-1].startswith("9448,")
     assert dd.build(io.StringIO(text), CIDS) == RAW
-    assert pac_inventory.editor("bin", dd.MEMBER, ".bin", RAW) == "deck_diagnosis"
+    assert pac_inventory.editor("bin", dd.MEMBER, ".bin", RAW) == "deck-diagnosis"
 
 
 def test_changes_only_requested_slots():

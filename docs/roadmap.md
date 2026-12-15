@@ -305,8 +305,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     Test an edited effect in a duel and check the timing of the animation.
 79. [Deck diagnosis](formats/deck_diagnosis.md) rebuilds 4,305 rows from CSV.
     Both readers stop searching after CID 9401. Trace the counter labels
-    and final recommendations in game. Investigate `monbattle_index.bin`
-    next, including its duplicate entries.
+    and final recommendations in game.
+80. The [battle monster index](formats/monbattle_index.md) rebuilds from
+    2,560 CSV slots. The three graphics archives independently reproduce
+    the sequence, including all duplicates. Find a reader of the index
+    or establish when it can be omitted. For the 560 nested binaries,
+    start with the [NARC model and animation headers](formats/narc.md).
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

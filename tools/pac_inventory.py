@@ -9,6 +9,7 @@ from typing import NamedTuple
 
 import battle_effect
 import deck_diagnosis
+import monbattle_index
 import bgmap
 import card_kana
 import card_limit
@@ -107,12 +108,15 @@ GRAPHICS = {
 
 
 def editor(archive: str, name: str, suffix: str, raw: bytes) -> str:
+    if archive == "bin" and name == monbattle_index.MEMBER:
+        monbattle_index.decode(raw)
+        return "monbattle-index"
     if archive == "bin" and name == deck_diagnosis.MEMBER:
         deck_diagnosis.decode(raw)
-        return "deck_diagnosis"
+        return "deck-diagnosis"
     if archive == "bin" and name == battle_effect.MEMBER:
         battle_effect.decode(raw)
-        return "battle_effect"
+        return "battle-effects"
     if archive == "bin" and name in opponents.MEMBERS:
         opponents.decode(name, raw)
         return "opponents"

@@ -73,14 +73,21 @@ mount the archive as `ARC` and look up files by name. The resource suffixes
 below match those lookups. The four-byte signature alone cannot distinguish
 a material animation from a texture pattern.
 
-| Filename suffix | First four bytes | Count |
-| --- | --- | ---: |
-| `_mdl.bin` | `YIMD` | 211 |
-| `_mdlanm.bin` | `YICA` | 197 |
-| `_matanm.bin` | `YIMA` | 90 |
-| `_texptn.bin` | `YIMA` | 25 |
-| `_texanm.bin` | `YITA` | 36 |
-| `_visanm.bin` | `YIVA` | 1 |
+| Filename suffix | First four bytes | Little-endian word at +4 | Count |
+| --- | --- | --- | ---: |
+| `_mdl.bin` | `YIMD` | 0x610B0000 | 211 |
+| `_mdlanm.bin` | `YICA` | 0x9F660000 | 197 |
+| `_matanm.bin` | `YIMA` | 0x9F670000 | 90 |
+| `_texptn.bin` | `YIMA` | 0x9F680000 | 25 |
+| `_texanm.bin` | `YITA` | 0x9F670000 | 36 |
+| `_visanm.bin` | `YIVA` | 0x60CC0000 | 1 |
+
+Across all 560 BYYP members the first eight bytes distinguish the six
+suffixes. In particular, the word at +4 separates the two `YIMA` groups.
+All 349 animation members store their full byte length at +8 followed
+by 0x00010010 at +12. The 211 models instead contain 0x98765432
+and 0x56781234 there. All six groups have the bytes `2211` in ASCII
+at +16 and a zero word at +20. The meanings of these constants remain open.
 
 ## Verification
 

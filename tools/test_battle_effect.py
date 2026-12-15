@@ -22,7 +22,7 @@ def test_round_trip_and_inventory():
     assert stream.getvalue().splitlines()[-1].startswith("9448,")
     stream.seek(0)
     assert be.build(stream) == raw
-    assert pac_inventory.editor("bin", be.MEMBER, ".bin", raw) == "battle_effect"
+    assert pac_inventory.editor("bin", be.MEMBER, ".bin", raw) == "battle-effects"
 
 
 def test_first_and_last_effects():

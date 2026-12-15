@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check BYYP's battle effect lookup, selection and asset paths in linked ARM9 code."""
+"""Check BYYP's battle effect and monster graphics paths in linked ARM9 code."""
 
 import argparse
 import re
@@ -8,6 +8,7 @@ from pathlib import Path
 
 import battle_effect as effects
 import card_prop
+import monbattle_index
 import pac
 from check_shift import check, overlays
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
@@ -32,6 +33,11 @@ def verify(root, image):
     raw = effects.decode(dict(pac.parse_pac(archives[effects.ARCHIVE]))[effects.MEMBER])
     ids = dict(pac.parse_pac(archives["Data_arc_pac/bin2.pac"]))["card_intid.bin"]
     graphics = dict(pac.parse_pac(archives[GRAPHICS]))
+    monsters = {
+        f"Duel2D/BattleMonster{group}/{name}".lower(): len(data)
+        for group in range(1, 4)
+        for name, data in pac.parse_pac(archives[monbattle_index.GRAPHICS.format(group)])
+    }
     del rom, archives
     symbols = (root / "arm9.o.xMAP").read_text(encoding="utf-8", errors="replace")
     address = {
@@ -61,12 +67,20 @@ def verify(root, image):
         return cpu.reg_read(UC_ARM_REG_R0)
 
     events = []
+    probing = False
 
     def hook(uc, pc, size, name):
         first = uc.reg_read(UC_ARM_REG_R0)
         second = uc.reg_read(UC_ARM_REG_R1)
         result = 1
-        if name == "RomFile_Lookup":
+        if name == "RomFile_Lookup" and probing:
+            path = bytes(uc.mem_read(first, 80)).split(b"\0", 1)[0].decode("ascii")
+            events.append(path)
+            length = monsters.get(path.lower(), 0)
+            result = int(length > 0)
+            if result:
+                uc.mem_write(second, struct.pack("<III", 0, length, 0))
+        elif name == "RomFile_Lookup":
             if uc.mem_read(first, len(PATH)) != PATH:
                 raise SystemExit("unexpected battle effect path")
             uc.mem_write(second, struct.pack("<III", 0, len(raw), 0))
@@ -160,7 +174,36 @@ def verify(root, image):
             ptr = cpu.reg_read(UC_ARM_REG_SP) + 0x4C
             if cpu.mem_read(ptr, len(path)) != path or filename.lower() not in graphics:
                 raise SystemExit(f"battle graphics path mismatch for {filename}")
-    print(f"{root} OK: {len(raw)} effects, both sides, 19 graphics groups, "
+    # The caller supplies the CID. This exercises the path selector independently
+    # of whether any code reads monbattle_index.bin.
+    probing = True
+    target = STATE + 0x800
+    cids = card_prop.cids_by_index(ids)[1:]
+    for cid in cids:
+        # These tokens resolve through the field slot prepared above.
+        token = cid in (3911, 3913, 3970)
+        store(STACK, 0 if token else -1)
+        store(STACK + 4, 2 if token else -1)
+        resolved = effects.FIRST_CID if token else cid
+        group = 1 if resolved < 6400 else 2 if resolved < 8000 else 3
+        prefix = f"Duel2D/BattleMonster{group}/{resolved}"
+        for side, suffix in enumerate(("L", "R")):
+            events.clear()
+            result = call(address["func_ov003_0218c448"], STATE, target, cid, side)
+            path = f"{prefix}_{suffix}.LZ5bg"
+            expected = [path]
+            single = False
+            if path.lower() not in monsters:
+                path = f"{prefix}.LZ5bg"
+                expected.append(path)
+                single = path.lower() in monsters
+                if not single:
+                    path = f"Duel2D/BattleMonster1/0000_{suffix}.LZ5bg"
+            actual = cpu.mem_read(target, len(path) + 1)
+            if events != expected or path.lower() not in monsters or actual != path.encode() + b"\0":
+                raise SystemExit(f"battle monster {cid} side {side}: probes {events}, expected {expected} -> {path}")
+            check("single monster image", result, int(single and side == 0))
+    print(f"{root} OK: {len(raw)} effects, {len(cids)} battle monster CIDs, both sides, 19 graphics groups, "
           f"CID {effects.FIRST_CID} selects se{1000 + raw[0]}")
 
 

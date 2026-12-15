@@ -741,9 +741,10 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-106 pointer sites and the terminator, including the graphics list,
+113 pointer sites and the terminator, including the graphics list,
 the [character offset path and participant slots](formats/opponents.md),
 12 [battle effect pointers](formats/battle_effect.md#evidence-from-overlay-3),
+seven [battle monster path references](formats/monbattle_index.md#graphics-selection),
 the field and command path templates, the field state, all four command
 halfwords, the queue, the interpreter cursor, dialogue lookup,
 the effect target and three references used on message dismissal.

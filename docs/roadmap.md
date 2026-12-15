@@ -76,10 +76,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    independently and together in three static tests. The 37 ambiguous
    loads have individual owners. Test both load paths in melonDS.
 4. [The overlay 2 transition](shift.md#follow-the-transition-from-overlay-2-to-16)
-   passes five layouts with independent and combined growth in overlays
-   0, 2, 16 and 28. An isolated ARM test follows the request through
-   installation of the overlay 31 callback. Locate the transition in
-   melonDS and verify that the game loads both 31 and 28.
+   passes eight layouts with independent and combined growth in overlays
+   0, 2, 6, 16, 28 and 31. An isolated ARM test executes the overlay 31
+   dispatcher and checks all four exits. Follow the return from overlay 6
+   and verify the loading order in melonDS with an isolated save.
 
 ## Phase 5 — Editable data (in progress)
 

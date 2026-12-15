@@ -24,7 +24,7 @@
 | **Matching C functions** | 676 of 21,855 functions (3.09 %) cover 57,266 of 4,516,578 code bytes (1.27 %) |
 | **Linked from C** | 648 functions in 29 complete units cover 49,068 code bytes (1.09 %) |
 | **Code ownership** | [`ninja code-progress`](docs/code_progress.md) separates 200,412 bytes of mapped game code from libraries, metadata and 3,883,990 unclassified bytes. |
-| **Shift tests** | 11 layouts pass static checks. Main and overlay 1 grow together and reach country selection in melonDS. Further tests cover [overlays 3 and 5](docs/shift.md#grow-each-duel-overlay-separately), [47 and 49](docs/shift.md#separate-overlays-47-and-49) and the [transition from 2 to 16](docs/shift.md#follow-the-transition-from-overlay-2-to-16). |
+| **Shift tests** | 14 layouts pass static checks. Main and overlay 1 grow together and reach country selection in melonDS. Further tests cover [overlays 3 and 5](docs/shift.md#grow-each-duel-overlay-separately), [47 and 49](docs/shift.md#separate-overlays-47-and-49) and [startup through the four exits of overlay 31](docs/shift.md#follow-the-transition-from-overlay-2-to-16) in Unicorn. |
 | **Archive rebuild** | [Repacking all 73 PACs](docs/formats/pac.md) from 15,491 extracted members produces a byte-identical ROM. |
 | **Archive editors** | [`ninja pac-inventory`](docs/formats/pac.md#inventory-editor-coverage) finds editor support for at least part of 15,133 members. Another 211 split into binary files, 62 have only raw LZ support and 85 have no dedicated converter. |
 | **Cards and scripts** | Edit [card data, pictures and decks](docs/formats/cards.md), [puzzles](docs/formats/ydq.md), [tutorials](docs/formats/tutorial.md) and [RPG scripts](docs/formats/rpg_ws.md). |
@@ -59,7 +59,7 @@ ninja sha1                        # round-trip build, then compares the SHA-1 of
 ninja shift                       # test relocation on an unchanged checkout
 ninja shift-duel                  # test independent growth of overlays 3 and 5
 ninja shift-aliases               # separate code in overlay 47 from data in 49
-ninja shift-transitions           # grow overlays 0, 2, 16 and 28 separately and together
+ninja shift-transitions           # grow overlays 0, 2, 6, 16, 28 and 31 separately and together
 ninja mod                         # build local edits in build/eur/mod/
 ```
 

@@ -1,4 +1,4 @@
-"""Independent expectations for BYYP's overlay 2 -> 16 -> 31 transition."""
+"""Independent expectations for BYYP's overlay 2 -> 16 -> 31 transitions."""
 
 import struct
 
@@ -10,6 +10,7 @@ BASE = 0x02151B00
 MODULES = {
     "ov000": (0, 0x02141700),
     "ov002": (2, BASE),
+    "ov006": (6, BASE),
     "ov016": (16, BASE),
     "ov028": (28, 0x0214C840),
     "ov031": (31, 0x0215CA40),
@@ -17,22 +18,27 @@ MODULES = {
 
 
 @pytest.mark.parametrize(
-    "variant,parent,local,terminal,downstream",
+    "variant,parent,local,six,terminal,downstream,dispatcher",
     [
-        ("shift-ov000", 32, 0, 0, 0),
-        ("shift-ov002", 0, 64, 0, 0),
-        ("shift-ov016", 0, 0, 128, 0),
-        ("shift-ov028", 0, 0, 0, 192),
-        ("shift-transition", 32, 64, 128, 192),
+        ("shift-ov000", 32, 0, 0, 0, 0, 0),
+        ("shift-ov002", 0, 64, 0, 0, 0, 0),
+        ("shift-ov006", 0, 0, 96, 0, 0, 0),
+        ("shift-ov016", 0, 0, 0, 128, 0, 0),
+        ("shift-ov028", 0, 0, 0, 0, 192, 0),
+        ("shift-ov031", 0, 0, 0, 0, 0, 224),
+        ("shift-transition", 32, 64, 0, 128, 192, 0),
+        ("shift-handoff", 32, 64, 96, 128, 192, 224),
     ],
 )
-def test_transition_growth(variant, parent, local, terminal, downstream):
+def test_transition_growth(
+    variant, parent, local, six, terminal, downstream, dispatcher
+):
     markers = [f"        {name.upper()}_TEXT_START = .;\n" for name in MODULES]
     script = "    __CODE_HI = ADDR(SPACE);\n    SPACE : ORIGIN = AFTER(OV031)\n{\n"
     linked = link_layout(script + "".join(markers) + "}\n", variant)
     layout = expected_layout(variant, MODULES)
     for marker, module, size in zip(
-        markers, MODULES, (parent, local, terminal, downstream, 0)
+        markers, MODULES, (parent, local, six, terminal, downstream, dispatcher)
     ):
         tail = linked.split(marker)[1].lstrip()
         if size:
@@ -40,9 +46,11 @@ def test_transition_growth(variant, parent, local, terminal, downstream):
         else:
             assert not tail.startswith(". = . +")
         assert layout.offset(module, MODULES[module][1]) == size
-    assert list(layout.bases.values()) == [0, parent, parent, 0, downstream]
+    assert list(layout.bases.values()) == [0, parent, parent, parent, 0, downstream]
     assert layout.displacement("ov002", BASE) == parent + local
+    assert layout.displacement("ov006", BASE) == parent + six
     assert layout.displacement("ov016", BASE) == parent + terminal
+    assert layout.displacement("ov031", 0x0217D094) == downstream + dispatcher
 
 
 def test_combined_transition_rejects_misplaced_callbacks():
@@ -88,3 +96,48 @@ def test_stale_dispatch_pointer(module, site, target, padding, delta):
     check_callbacks(module, site, original, shifted, layout)
     with pytest.raises(SystemExit, match=module):
         check_callbacks(module, site, original, bytes(padding) + original, layout)
+
+
+@pytest.mark.parametrize(
+    "module,start,padding,sites",
+    [
+        (
+            "ov006",
+            BASE,
+            96,
+            [
+                (0x02191798, 0x0217D094, 416, 192),
+                (0x021CF230, 0x021522F4, 128, 96),
+                (0x021CF240, 0x02152364, 128, 96),
+            ],
+        ),
+        (
+            "ov031",
+            0x0215CA40,
+            224,
+            [
+                (0x0215F734, 0x0217D094, 416, 192),
+                (0x0216D988, 0x02151434, 192, 0),
+                (0x0217D19C, 0x0215C64C, 192, 0),
+                (0x0217D1AC, 0x0214CEF4, 0, 128),
+                (0x0217D1B0, 0x0214E104, 0, 128),
+                (0x0217D1B4, 0x0219155C, 128, 96),
+                (0x0217E530, 0x0217D094, 416, 192),
+                (0x0217F8F4, 0x0217D094, 416, 192),
+            ],
+        ),
+    ],
+)
+def test_handoff_rejects_wrong_owner_or_missing_growth(module, start, padding, sites):
+    layout = expected_layout("shift-handoff", MODULES)
+    original = bytearray(sites[-1][0] - start + 4)
+    shifted = bytearray(len(original) + padding)
+    for site, target, delta, _ in sites:
+        struct.pack_into("<I", original, site - start, target)
+        struct.pack_into("<I", shifted, site - start + padding, target + delta)
+    check_callbacks(module, start, original, shifted, layout)
+    for site, target, _, wrong in sites:
+        broken = shifted.copy()
+        struct.pack_into("<I", broken, site - start + padding, target + wrong)
+        with pytest.raises(SystemExit, match=f"{module} callback/data {site:#010x}"):
+            check_callbacks(module, start, original, broken, layout)

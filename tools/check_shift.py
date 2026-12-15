@@ -23,14 +23,21 @@ INSERTIONS = {
     "shift-shared": {"ov047": [(0x022DC640, 64)], "ov049": [(0x022DC640, 128)]},
     "shift-ov000": {"ov000": [(0x02141700, 32)]},
     "shift-ov002": {"ov002": [(0x02151B00, 64)]},
+    "shift-ov006": {"ov006": [(0x02151B00, 96)]},
     "shift-ov016": {"ov016": [(0x02151B00, 128)]},
     "shift-ov028": {"ov028": [(0x0214C840, 192)]},
+    "shift-ov031": {"ov031": [(0x0215CA40, 224)]},
     "shift-transition": {
         "ov000": [(0x02141700, 32)],
         "ov002": [(0x02151B00, 64)],
         "ov016": [(0x02151B00, 128)],
         "ov028": [(0x0214C840, 192)],
     },
+}
+INSERTIONS["shift-handoff"] = {
+    **INSERTIONS["shift-transition"],
+    **INSERTIONS["shift-ov006"],
+    **INSERTIONS["shift-ov031"],
 }
 OVERLAY = struct.Struct("<8I")
 OVERLAY_COUNT = 50
@@ -73,9 +80,9 @@ def expected_layout(variant: str, original: dict[str, tuple[int, ...]]) -> Layou
     for module, row in original.items():
         if variant == "shift":
             bases[module] = 192 if row[1] in (0x0214C840, 0x0215CA40) else 128
-        elif variant in ("shift-ov000", "shift-transition") and row[1] == 0x02151B00:
+        elif "ov000" in INSERTIONS[variant] and row[1] == 0x02151B00:
             bases[module] = 32
-        elif variant in ("shift-ov028", "shift-transition") and row[1] == 0x0215CA40:
+        elif "ov028" in INSERTIONS[variant] and row[1] == 0x0215CA40:
             bases[module] = 192
         elif (
             (variant == "shift-ov003" and module in {"ov005", "ov041", "ov047", "ov048", "ov049"})
@@ -120,9 +127,24 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0215236C, "ov002"),
             (0x02152370, "ov002"),
         ],
+        "ov006": [
+            (0x02191798, "ov031"),
+            # These local functions share addresses with overlay 2's dispatcher and table.
+            (0x021CF230, "ov006"),
+            (0x021CF240, "ov006"),
+        ],
         "ov016": [(0x02151B1C, "ov031")],
         "ov018": [(0x0214E090, "ov006"), (0x0214E0BC, "ov043"), (0x0214EAB4, "ov001")],
-        "ov031": [(0x0216D988, "ov028"), (0x0217D1B0, "ov018")],
+        "ov031": [
+            (0x0215F734, "ov031"),
+            (0x0216D988, "ov028"),
+            (0x0217D19C, "ov028"),
+            (0x0217D1AC, "ov013"),
+            (0x0217D1B0, "ov018"),
+            (0x0217D1B4, "ov006"),
+            (0x0217E530, "ov031"),
+            (0x0217F8F4, "ov031"),
+        ],
     }
     for address, owner in sites.get(module, []):
         target = word(original, address - start)

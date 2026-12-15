@@ -33,8 +33,10 @@ PROBES = {
     "shift-shared": [("OV047_TEXT_START = .;", 64), ("OV049_RODATA_START = .;", 128)],
     "shift-ov000": [("OV000_TEXT_START = .;", 32)],
     "shift-ov002": [("OV002_TEXT_START = .;", 64)],
+    "shift-ov006": [("OV006_TEXT_START = .;", 96)],
     "shift-ov016": [("OV016_TEXT_START = .;", 128)],
     "shift-ov028": [("OV028_TEXT_START = .;", 192)],
+    "shift-ov031": [("OV031_TEXT_START = .;", 224)],
     "shift-transition": [
         ("OV000_TEXT_START = .;", 32),
         ("OV002_TEXT_START = .;", 64),
@@ -42,6 +44,7 @@ PROBES = {
         ("OV028_TEXT_START = .;", 192),
     ],
 }
+PROBES["shift-handoff"] = PROBES["shift-transition"] + PROBES["shift-ov006"] + PROBES["shift-ov031"]
 
 
 def link_layout(script: str, shift: str | None) -> str:

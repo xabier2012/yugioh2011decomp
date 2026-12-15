@@ -116,13 +116,14 @@ at +0x24. [Overlay_ApplyTransition](../src/main/overlay.c) at 0x02016D14
 checks the flag, frees heap groups 0 through 2, clears the VBlank callback,
 calls the loader at 0x02016748 and installs a non-null callback before
 clearing the request. The callback dispatches stages
-0, 1 and 2, advances on a return value of one and queues another
-transition after stage 2. The screen that triggers this path is open.
+0, 1 and 2 and advances on a return value of one. After stage 2 the
+word at 0x021CAB5C selects one of four transitions. The screen that
+triggers this path remains unknown.
 
-Unicorn checks on the matching, mod and eleven shifted links covered three
+Unicorn checks on the matching, mod and fourteen shifted links covered three
 previous indices, consumption of the request, an idle second call and
 all 50 index lookups. The [transition test](shift.md#follow-the-transition-from-overlay-2-to-16)
-replays the path from stage 0 in overlay 2 through the
-installation of `Overlay31_RunThreeStages` on all thirteen links.
-The dispatcher test supplies results for the first three stages and
-executes the final stage. Actual loading and screen output remain open.
+replays the path from stage 0 in overlay 2 through all four exits of
+`Overlay31_RunThreeStages` on all sixteen links. It supplies results
+for the first three startup stages and the overlay 31 stage handlers.
+Actual loading and screen output remain open.

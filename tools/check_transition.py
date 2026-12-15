@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the startup dispatcher, callback setters and overlay 16 in Unicorn."""
+"""Exercise the startup dispatchers and their overlay transitions in Unicorn."""
 
 import argparse
 import re
@@ -13,11 +13,16 @@ from unicorn.arm_const import (
     UC_ARM_REG_PC,
     UC_ARM_REG_R0,
     UC_ARM_REG_R1,
+    UC_ARM_REG_R2,
     UC_ARM_REG_SP,
 )
 
 RETURN = 0x023F8000
 STAGES = ("Startup_InitDisplays", "Startup_ShowLogos", "Startup_UpdateLogos")
+STAGES_31 = ("func_ov031_02179db4", "func_ov031_0217cb64", "func_ov031_0217cf40")
+BEFORE_UPDATE = "func_ov028_0214ca5c"
+AFTER_UPDATE = "func_ov031_02178f88"
+ON_EXIT_ONE = "func_ov031_0217cfb4"
 STUBS = (
     "Heap_Free",
     "func_020165ac",
@@ -56,7 +61,7 @@ def run(root: Path) -> None:
         data = (root / f"build/arm9_{module}.bin").read_bytes()
         check(module + " size", len(data), table[module][2])
         cpu.mem_write(start, data)
-        # Both modules occupy the same memory. Discard translated blocks too.
+        # Successive modules can occupy the same memory. Discard translated blocks too.
         cpu.ctl_remove_cache(start, start + len(data))
 
     def word(address: int) -> int:
@@ -72,7 +77,12 @@ def run(root: Path) -> None:
         result = 1
         if name in STAGES:
             events.append((name,))
-            result = advance
+            result = stage_result
+        elif name in STAGES_31 or name == AFTER_UPDATE:
+            events.append((name, uc.reg_read(UC_ARM_REG_R0)))
+            result = stage_result if name in STAGES_31 else int(stage_result != 1)
+        elif name in (BEFORE_UPDATE, ON_EXIT_ONE):
+            events.append((name,))
         elif name == "Heap_Free":
             events.append(("buffer", uc.reg_read(UC_ARM_REG_R0)))
         elif name == "func_02036d28":
@@ -131,12 +141,12 @@ def run(root: Path) -> None:
     # Supply stage results without running graphics, file or save operations.
     for i, name in enumerate(STAGES):
         stubs[addresses[name]] = name
-        for advance in (0, 1):
+        for stage_result in (0, 1):
             store(current + 0x18, 123)
             call(entry)
             check("dispatcher result", cpu.reg_read(UC_ARM_REG_R0), 0)
             check("startup clear", word(current + 0x18), 0)
-            check("stage index", word(stage), i + advance)
+            check("stage index", word(stage), i + stage_result)
             if events != [(name,)]:
                 raise SystemExit(f"stage {i} called {events}")
             events.clear()
@@ -164,7 +174,100 @@ def run(root: Path) -> None:
         "Overlay31_RunThreeStages",
         [("free",), ("unload", 16), ("load", 31), ("load", 28)],
     )
-    print(f"{root} OK: 2 -> 16 -> (31, 28), final callback {word(current):#010x}")
+    load("ov031")
+    load("ov028")
+    dispatcher = word(current)
+    for name in (*STAGES_31, BEFORE_UPDATE, AFTER_UPDATE, ON_EXIT_ONE):
+        stubs[addresses[name]] = name
+    flag = addresses["data_ov028_0215c64c"]
+    context = addresses["data_ov031_021caf8c"]
+    route = addresses["data_ov031_021cab4c"] + 0x10
+    cleared = addresses["data_020b8f3c"]
+
+    def dispatch(index, expected):
+        store(flag, 123)
+        call(word(current))
+        check("overlay 31 return", cpu.reg_read(UC_ARM_REG_R0), 0)
+        check("overlay 28 flag", word(flag), 0)
+        check("overlay 31 stage", word(stage), index + int(stage_result == 1))
+        if events != expected:
+            raise SystemExit(
+                f"overlay 31 stage {index} called {events}, expected {expected}"
+            )
+        events.clear()
+
+    # Stage 1 must use the middle call's result even when the last call disagrees.
+    for i, name in enumerate(STAGES_31):
+        expected = [(name, context)]
+        if i == 1:
+            expected = [(BEFORE_UPDATE,), *expected, (AFTER_UPDATE, context)]
+        results = (0, 2, 1) if i < 2 else (0, 2)
+        for stage_result in results:
+            dispatch(i, expected)
+            check("premature request", word(state + 32), 0)
+
+    # Replay the last step from the same main RAM for each jump table entry.
+    # Request indices 7, 6 and 1 map to physical overlays 1, 6 and 0.
+    snapshot = bytes(cpu.mem_read(0x02000000, table["ov001"][1] - 0x02000000))
+    exits = (
+        (7, 13, "func_ov013_0214cef4", 1, 13),
+        (7, 18, "func_ov018_0214e104", 1, 18),
+        (7, 18, "func_ov018_0214e104", 1, 18),
+        (6, 1, "func_ov006_0219155c", 6, 0),
+    )
+    stage_result = 1
+    store(route, len(exits))
+    store(cleared, 123)
+    dispatch(2, [(STAGES_31[2], context)])
+    check("unknown route pending", word(state + 32), 0)
+    check("unknown route preserves field", word(cleared), 123)
+    for value, (first, second, callback, load_a, load_b) in enumerate(exits):
+        cpu.mem_write(0x02000000, snapshot)
+        store(route, value)
+        store(cleared, 123)
+        expected = [(STAGES_31[2], context)]
+        if value == 1:
+            expected.append((ON_EXIT_ONE,))
+        dispatch(2, expected)
+        check("exit clear", word(cleared), 0)
+        consume(
+            first,
+            second,
+            callback,
+            [
+                ("free",),
+                ("unload", 31),
+                ("unload", 28),
+                ("load", load_a),
+                ("load", load_b),
+            ],
+        )
+
+    # A null callback must leave the current one installed. Check the physical
+    # IDs passed to the loader independently of the request indices.
+    physical = [2, 0, 3, 4, 5, 7, 6, 1, *range(8, 50)]
+    physical[21], physical[22] = 22, 21
+    installed = word(current)
+    for index, module in enumerate(physical):
+        previous = [word(state + 16), word(state + 20)]
+        cpu.reg_write(UC_ARM_REG_R0, index)
+        cpu.reg_write(UC_ARM_REG_R1, 0xFFFFFFFF)
+        cpu.reg_write(UC_ARM_REG_R2, 0)
+        call(addresses["Overlay_RequestTransition"] | 1)
+        call(addresses["Overlay_ApplyTransition"] | 1)
+        expected = [("free",)]
+        expected.extend(("unload", old) for old in previous if old != 0xFFFFFFFF)
+        expected.append(("load", module))
+        if events != expected:
+            raise SystemExit(f"index {index} triggered {events}, expected {expected}")
+        events.clear()
+        check("loaded module", word(state + 16), module)
+        check("no second module", word(state + 20), 0xFFFFFFFF)
+        check("consumed request", word(state + 32), 0)
+        check("preserved callback", word(current), installed)
+    print(
+        f"{root} OK: 2 -> 16 -> (31, 28) at {dispatcher:#010x}, four exits, 50 indices"
+    )
 
 
 if __name__ == "__main__":

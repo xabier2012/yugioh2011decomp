@@ -302,6 +302,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 78. [Battle effects](formats/battle_effect.md) rebuild all 5,648 CID slots.
     The linked reader and resource paths agree for all 19 graphics groups.
     Test an edited effect in a duel and check the timing of the animation.
+79. [Deck diagnosis](formats/deck_diagnosis.md) rebuilds 4,305 rows from CSV.
+    Both readers stop searching after CID 9401. Trace the counter labels
+    and final recommendations in game. Investigate `monbattle_index.bin`
+    next, including its duplicate entries.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

@@ -21,6 +21,7 @@ a third-party write-up and not yet checked; **open** = unknown.
 | `card_pack.bin` | 8 bytes per internal id, from offset 0 (see "`card_pack.bin` record") | verified: `Card_GetRarity`, `Card_GetSlotRarity`, `Card_GetPack`, `Card_GetSlotPack` read record `8 * id`; the file has 4306 records. A third-party write-up has the records start at `0x7A8`, which the code does not do |
 | `card_link.bin` | 1903 records `{u16 cid, u16 target}` (see "`card_link.bin`") | verified: `Card_FindLinkedCards` and the data |
 | `bin.pac/battleeffect.bin` | One byte per CID from 0x0ED9 through 0x24E8 | [Verified against the battle effect reader and graphics paths](battle_effect.md) |
+| `bin.pac/deckdiagnosis.bin` | 4,305 records with a CID, eight counter indices and a score | [CSV editor and search limit in overlays 44 and 45](deck_diagnosis.md) |
 | `card_pwcost.bin` | One little-endian `u16` cost per internal ID | verified by [Card_GetPasswordCost](#edit-password-costs) at 0x0202B5E4 |
 | `card_kana*` | two parallel `u16` arrays indexed by internal ID | [search groups in overlay 3](#edit-card-name-search-keys) for eight suffixes. No confirmed reader for the unsuffixed pair |
 | `bin.pac`: `limitYYYYMM.bin` | 8-byte header (`u16` count at +0) + `u16` entries: cid in bits 0–13, status in bits 14–15 (0 forbidden, 1 limited, 2 semi-limited) | verified against all six files and `Card_GetLimitInList` (see below) |

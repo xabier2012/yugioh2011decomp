@@ -78,6 +78,8 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 31 | 0x0215F3CC–0x0215F744 | Game | [Menu destination](shift.md#main-menu-destinations) with 14 routes and three direct stage handlers. |
 | Overlay 31 | 0x0217957C–0x0217D1B8 | Game | [Title menu](#overlay-31-title-menu), intro, profile checks and outgoing transitions. |
 | Overlay 35 | 0x0215DD60–0x0215E4B4, 0x0215E6F0–0x0215E770, 0x02164184–0x0216421C, 0x021650C8–0x0216518C | Game | [Menu destination](shift.md#main-menu-destinations) that returns to overlay 18 and its four local stage calls. |
+| Overlay 44 | 0x0214EE3C–0x0214FB0C | Game | [Deck diagnosis](formats/deck_diagnosis.md#linked-readers) opens the score table, searches by CID and updates two groups of weighted counters. |
+| Overlay 45 | 0x0214EE14–0x0214FAA0 | Game | [Deck diagnosis](formats/deck_diagnosis.md#linked-readers) uses the same records and maintains a second copy of the first group's counters during accumulation. |
 
 Outside the ranges and direct callers below, functions default to unclassified. DTCM and overlays
 9, 12, 22, 24, 26, 27, 48 and 49 have no reported functions.

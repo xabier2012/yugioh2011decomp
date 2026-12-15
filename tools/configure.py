@@ -27,6 +27,7 @@ Usage:
     python tools/configure.py eur --evalplayer extract/eur_pac/evalplayer.csv
     python tools/configure.py eur --opponents extract/eur_pac/opponents.csv
     python tools/configure.py eur --battle-effects extract/eur_pac/battle_effects.csv
+    python tools/configure.py eur --deck-diagnosis extract/eur_pac/deck_diagnosis.csv
     python tools/configure.py eur --rpg-font extract/eur_pac/font12.png
     python tools/configure.py eur --race-roads extract/eur_pac/roads
     python tools/configure.py eur --race-gimmicks extract/eur_pac/gimmicks
@@ -187,6 +188,7 @@ parser.add_argument("--rader-map", type=Path, help="read the RPG minimap project
 parser.add_argument("--evalplayer", type=Path, help="read the EvalPlayer profile adjustments CSV")
 parser.add_argument("--opponents", type=Path, help="read the character offsets and enemy status CSV")
 parser.add_argument("--battle-effects", type=Path, help="read the per-card battle effect CSV")
+parser.add_argument("--deck-diagnosis", type=Path, help="read the per-card deck diagnosis CSV")
 parser.add_argument("--rpg-font", type=Path, help="read the RPG font12 PNG sheet")
 parser.add_argument("--race-roads", type=Path, help="read RACE road table CSVs from this directory")
 parser.add_argument("--race-gimmicks", type=Path, help="read RACE gimmick JSON files from this directory")
@@ -319,6 +321,14 @@ if args.battle_effects:
         parser.error(f"missing battle effects CSV: {args.battle_effects}")
     member_editors.append((battle_effect.ARCHIVE, "battle_effect", "battle_effect",
                            {battle_effect.MEMBER: args.battle_effects.as_posix()}))
+
+if args.deck_diagnosis:
+    import deck_diagnosis
+
+    if not args.deck_diagnosis.is_file():
+        parser.error(f"missing deck diagnosis CSV: {args.deck_diagnosis}")
+    member_editors.append((deck_diagnosis.ARCHIVE, "deck_diagnosis", "deck_diagnosis",
+                           {deck_diagnosis.MEMBER: args.deck_diagnosis.as_posix()}))
 
 if args.opponents:
     import opponents
@@ -620,6 +630,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("evalplayer", "$python tools/evalplayer.py build $in $out", description="EVALPLAYER $out")
     n.rule("opponents", "$python tools/opponents.py build $in $out", description="OPPONENTS $out")
     n.rule("battle_effect", "$python tools/battle_effect.py build $in $out", description="BATTLE EFFECTS $out")
+    n.rule("deck_diagnosis", "$python tools/deck_diagnosis.py build $in $out", description="DECK DIAGNOSIS $out")
     n.rule("rpg_font", "$python tools/rpg_font.py build $in $out", description="RPG FONT $out")
     n.rule("race_road", "$python tools/race_road.py build $in $out", description="ROAD $out")
     n.rule("race_gimmick", "$python tools/race_gimmick.py build $in $out", description="GIMMICK $out")
@@ -866,7 +877,7 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                 for name, edit in sources_by_name.items():
                     generated = (directory / subdir / name).as_posix()
                     dependencies = [f"tools/{rule}.py"]
-                    if rule == "opponents":
+                    if rule in ("opponents", "deck_diagnosis"):
                         inputs = [edit, ids.as_posix()]
                         dependencies.append("tools/card_prop.py")
                     elif rule in ("fw_font", "rader_map", "evalplayer", "battle_effect"):
@@ -1180,7 +1191,8 @@ def write_builds(n: ninja_syntax.Writer, project: Project, files: dict[str, byte
             implicit=["tools/code_progress.py", "tools/check_shift.py"] + project.dsd_configs())
     inventory = (project.build / "pac-inventory.csv").as_posix()
     inventory_tools = (
-        "pac_inventory pac lz lcfont fw_font rader_map evalplayer opponents battle_effect race_road race_gimmick narc nsb bgmap nttx ntbg card_picture card_picture64 bgtiles ncgr nclr "
+        "pac_inventory pac lz lcfont fw_font rader_map evalplayer opponents battle_effect deck_diagnosis "
+        "race_road race_gimmick narc nsb bgmap nttx ntbg card_picture card_picture64 bgtiles ncgr nclr "
         "card_prop card_limit card_text card_sort card_kana deck_index game_text name_filter pack_text rpg_text rpg_font talk tutorial_text message_text "
         "geometry jnt0 mat0 materials nodes pat0 srt0 tex0 teximage txblocks vis0 visibility"
     )
@@ -1232,7 +1244,7 @@ def main() -> int:
         n.build("build.ninja", "configure", implicit=[
             "tools/configure.py", "tools/pac.py", "tools/card_text.py", "tools/card_sort.py", "tools/card_kana.py",
             "tools/card_limit.py", "tools/lcfont.py", "tools/fw_font.py", "tools/rader_map.py", "tools/evalplayer.py",
-            "tools/opponents.py", "tools/battle_effect.py",
+            "tools/opponents.py", "tools/battle_effect.py", "tools/deck_diagnosis.py",
             "tools/card_picture.py", "tools/card_picture64.py", "tools/tutorial_text.py", "tools/race_road.py",
             "tools/race_gimmick.py", "tools/rpg_font.py", "tools/deck_index.py", "tools/name_filter.py",
             "tools/message_text.py", "tools/rpg_text.py", "tools/game_text.py", "tools/pack_text.py", "tools/talk.py",

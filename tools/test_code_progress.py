@@ -177,6 +177,8 @@ def test_title_menu_range():
     ("ov035", 0x0215E6F0, 0x0215E770),
     ("ov035", 0x02164184, 0x0216421C),
     ("ov035", 0x021650C8, 0x0216518C),
+    ("ov044", 0x0214EE3C, 0x0214FB0C),
+    ("ov045", 0x0214EE14, 0x0214FAA0),
 ])
 def test_menu_destinations(module, first, end):
     assert cp.ownership(module, cp.Symbol(first - 4), 4) == "unclassified"

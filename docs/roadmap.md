@@ -100,8 +100,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    dispatchers with controlled stage results, covering 14 routes in 31
    and the return from 35. Four combined layouts
    [match the first save in melonDS](shift.md#runtime-checks-and-limits).
-   Exercise the six submenus, trace real stage results and verify the
-   load order in game.
+   The [six submenus](shift.md#main-menu-submenus) expose 25 actions
+   after setup. A synthetic profile exercises all 34 through 33 requests
+   and one local handler. Trace that handler, run the destination stages
+   and verify load order in game.
 
 ## Phase 5 — Editable data (in progress)
 

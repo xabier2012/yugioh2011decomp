@@ -485,11 +485,11 @@ Four synthetic profiles exercise the following paths in each link.
 
 #### Main menu input and exits
 
-The test replays the profile from setup twice. Stage 1 at 0x0214D8C0
+The test replays the profile from setup. Stage 1 at 0x0214D8C0
 runs the input handler at 0x02153E44 with the menu at 0x02236450.
 The first update consumes the mode. Zero opens the eight-item grid,
 0x7003 selects state 4 and the tested modes 0x5003 and 0x3004 select
-state 2. Only the grid is exercised through confirmation.
+state 2. Separate replays confirm the grid and [submenu](#main-menu-submenus) actions.
 
 Queued notifications take priority over navigation. The setup route
 opens notice 26. The synthetic profile at the collection threshold opens
@@ -530,6 +530,51 @@ The test substitutes file access,
 graphics and text drawing, audio, some menu helpers, unrelated reward
 checks, resource releases and cartridge writes. It checks neither the
 displayed image nor save persistence.
+
+#### Main menu submenus
+
+The eight grid rows at 0x0215C5B0 have a 20-byte stride. Rows 1–6
+give a child count at +12 and a pointer at +16. The child records use
+the same stride. Their first three words hold the action and signed
+offsets from GAME message 3000 for the label and description.
+
+| Grid row | Child table | Actions after setup | Extra actions with test flags |
+| --- | --- | --- | --- |
+| 1 | 0x0215C3A8 | 2001, 2006 | 2002–2005 |
+| 2 | 0x0215C498 | 3001, 3002, 3005, 3006 | 3003, 3004, 3007 |
+| 3 | 0x0215C420 | 4001, 4004–4006 | 4002, 4003 |
+| 4 | 0x0215C524 | 5001–5006, 5008 | None |
+| 5 | 0x0215C344 | 6001–6005 | None |
+| 6 | 0x0215C308 | 7001–7003 | None |
+
+Action IDs are hexadecimal. The builder at 0x021550A4 compacts visible
+row pointers at menu +0x38 and stores the count at +0x18. It loads
+`sita_subtitle.lz5bg`, then 0x021552E8 uses `sita_bar.lz5bg` once per
+visible row from a single load. The CPU test checks the Spanish text
+pointers, wrapping in both directions and the inclusive hit boxes from
+X = 6 to 222 and Y = 8 + 24 × row through Y + 20. Dragging to X = 223
+cancels a touch. B enters state 8, then 12 updates in state 9 precede
+the return to the same grid item.
+
+For a second replay, set profile +0x2444 to 0x11F, profile +0x854 to
+one and the words at 0x0215E68C + 0x1C and +0x20 to one in test RAM.
+The filter at 0x0215555C now admits all 34 actions. For 0x2003 and
+0x2004 a zero selection at profile +0x2440 still queues notice 2.
+Selection 64 passes both checks against the table at 0x0215B8B4.
+
+The [replay](../tools/check_overlay18.py) restores each open page before
+confirming a row. A selects ordinary rows and touch release selects each
+last row. It checks all 33 requests against `SUBMENU_EXITS` through the
+saved action, requested indices and callback. Action 0x7003 enters state
+4 locally. Its initialization is stubbed. Actions 0x3001–0x3004 arm a
+30-frame delay before requesting indices (6, 1). The test observes the
+wait and supplies timer expiry. Only 0x3003 keeps the display planes
+enabled during cleanup. No destination is loaded in these replays.
+
+The static checks cover ten more submenu references and all four delayed
+callbacks. In separate RAM copies, changing 0x5008 to 0x5007 at 0x0215C59C,
+removing the branch at 0x0214D99C, adding four to the callback at 0x0214E08C
+and changing the row type at 0x0215C418 each failed its corresponding check.
 
 #### Main menu destinations
 
@@ -602,7 +647,9 @@ with an empty portable configuration. It runs offscreen for 14 seconds
 by default (use `--seconds` to adjust), then stops the process. All four
 combined layouts logged a boot and wrote the same nonblank 65,536-byte
 save as the matching ROM. The separate `shift-ov002` and `shift-ov035`
-layouts also passed. After linking touch input from C, the base,
+layouts also passed. The delayed submenu targets in `shift-ov006`
+and `shift-handoff` were tested in Unicorn. Both builds also matched
+the initial save in melonDS. After linking touch input from C, the base,
 `shift` and `shift-menu` builds again produced identical first saves.
 This checks initial save creation only.
 It cannot detect a later black screen or establish which overlays ran.

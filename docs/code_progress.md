@@ -62,6 +62,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 2 | 0x02151B00–0x02152358 | Game | All six functions belong to the [startup logo sequence](#overlay-2-startup-logos). |
 | Overlay 16 | 0x02151B00–0x02151B20 | Game | The [transition entry point](../src/ov016/transition.c) passes game-specific overlay IDs and an overlay 31 callback to main. |
 | Overlay 18 | 0x0214CD94–0x0214E1F4, 0x0214EE78–0x0214F03C, 0x021514DC–0x021515EC, 0x0215173C–0x02151EA0 | Game | [Main menu](shift.md#main-menu-initialization) work list, dispatcher, stages, notification queue, fade controls and graphics setup. |
+| Overlay 18 | 0x021550A4–0x02155774 | Game | Four [submenu functions](shift.md#main-menu-submenus) build the list, load row graphics, filter actions by profile and prepare option text. The linked handler at 0x02154D40 calls the builder when the selected page has a child table. |
 | Overlay 18 | 0x02153E44–0x02154F04, 0x02155DB8–0x02155E38, 0x02156730–0x021572CC | Game | [Menu input and exits](shift.md#main-menu-input-and-exits), option checks, cursor position, dialog setup and update. The helper at 0x0215482C checks a local table or calls `Save_ReadDownload` for actions 0x2003 and 0x2004. |
 | Overlay 31 | 0x0215F3CC–0x0215F744 | Game | [Menu destination](shift.md#main-menu-destinations) with 14 routes and three direct stage handlers. |
 | Overlay 31 | 0x0217957C–0x0217D1B8 | Game | [Title menu](#overlay-31-title-menu), intro, profile checks and outgoing transitions. |

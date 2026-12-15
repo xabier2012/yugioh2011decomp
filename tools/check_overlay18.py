@@ -41,7 +41,7 @@ STUBS = (
     "func_02051a80", "func_ov018_02151ea0", "func_ov018_02152d34",
     "func_ov018_02155774", "func_ov018_021514d4", "func_ov018_02150ed8",
     "func_ov018_021512fc", "func_ov018_02151350", "func_ov018_02154f04",
-    "func_ov018_021550a4", "func_ov018_02158eb8", "func_02034df4",
+    "func_02006e44", "func_ov018_0214e590", "func_ov018_02158eb8", "func_02034df4",
     "Display_FlushSprites", "Display_ClearSprites", "func_02033b5c",
 )
 
@@ -77,6 +77,56 @@ GRAPHICS = {
     "/mainmenu/sita_bottan_off_l.lz5bg": ("PALT", "OBJD"),
     "/mainmenu/sita_bottan_on_l.lz5bg": ("OBJD",),
 }
+
+
+# Rows of 20 bytes, in grid order. The second tuple in each row lists
+# the action IDs visible immediately after the new profile is created.
+SUBMENUS = (
+    ("data_ov018_0215c3a8", (0x2001, 0x2006)),
+    ("data_ov018_0215c498", (0x3001, 0x3002, 0x3005, 0x3006)),
+    ("data_ov018_0215c420", (0x4001, 0x4004, 0x4005, 0x4006)),
+    ("data_ov018_0215c524", (0x5001, 0x5002, 0x5003, 0x5004, 0x5005, 0x5006, 0x5008)),
+    ("data_ov018_0215c344", (0x6001, 0x6002, 0x6003, 0x6004, 0x6005)),
+    ("data_ov018_0215c308", (0x7001, 0x7002, 0x7003)),
+)
+
+# Request indices from the exit dispatcher, not the physical overlay IDs.
+# Action 0x7003 opens a local handler instead of leaving the menu.
+SUBMENU_EXITS = {
+    **{action: (7, 5, "func_ov007_02157000") for action in range(0x2001, 0x2005)},
+    0x2005: (7, 8, "func_ov008_0214e5d4"),
+    0x2006: (3, 7, "func_ov004_0214cd40"),
+    0x3001: (6, 1, "func_ov006_02151fb8"),
+    0x3002: (6, 1, "func_ov006_021a369c"),
+    0x3003: (6, 1, "func_ov006_0219155c"),
+    0x3004: (6, 1, "func_ov006_02152150"),
+    0x3005: (7, 14, "func_ov014_0214d97c"),
+    0x3006: (7, 14, "func_ov014_0214d5ec"),
+    0x3007: (7, 39, "func_ov039_0215230c"),
+    0x4001: (7, 15, "func_ov015_0214d490"),
+    0x4002: (7, 30, "func_ov030_0215d730"),
+    0x4003: (7, 25, "func_ov025_0214d250"),
+    0x4004: (19, 7, "func_ov019_02152348"),
+    0x4005: (7, 43, "func_ov043_0214d814"),
+    0x4006: (37, 7, "func_ov037_0214d09c"),
+    0x5001: (7, 8, "func_ov008_0214c8a8"),
+    0x5002: (7, 8, "func_ov008_0214c94c"),
+    0x5003: (7, 10, "func_ov010_0214d6f4"),
+    0x5004: (7, 8, "func_ov008_02150174"),
+    0x5005: (11, 0xFFFFFFFF, "func_ov011_021454a0"),
+    0x5006: (7, 40, "func_ov040_0214dc9c"),
+    0x5008: (7, 8, "func_ov008_0214f214"),
+    0x6001: (36, 7, "func_ov036_0214d360"),
+    0x6002: (39, 7, "func_ov039_0215230c"),
+    0x6003: (20, 7, "func_ov020_021522e8"),
+    0x6004: (33, 7, "func_ov033_02152320"),
+    0x6005: (46, 7, "func_ov046_0214d0e4"),
+    0x7001: (44, 7, "func_ov044_0214d6b0"),
+    0x7002: (45, 7, "func_ov045_0214d698"),
+    0x7003: None,
+}
+
+SUBMENU_GRAPHICS = ["/mainmenu/sita_subtitle.lz5bg", "/mainmenu/sita_bar.lz5bg"]
 
 
 def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
@@ -146,6 +196,10 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
         elif name == "File_Free":
             check("menu release", arg, graphic_at)
             expected = GRAPHICS.get(paths[-1])
+            if paths[-1] == SUBMENU_GRAPHICS[0]:
+                expected = ("PALT", "BGDT")
+            elif paths[-2:] == SUBMENU_GRAPHICS:
+                expected = ("PALT", "BGDT") * (word(menu + 0x18) & 0xFFFF)
             if word(state) == 1:
                 if paths[-1] == "/common/okbutton_obj.lz5bg":
                     expected = ("OBJD",)
@@ -173,6 +227,10 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
             cpu.mem_write(text_at, text)
             store(state + 0x70 + 0x1C, index_at)
             store(state + 0x70 + 0x20, text_at)
+        elif name == "func_ov018_0214e590":
+            labels.append((arg, uc.reg_read(UC_ARM_REG_R2)))
+        elif name == "func_02006e44":
+            descriptions.append(uc.reg_read(UC_ARM_REG_R1))
         elif name == "func_02006fac":
             texts.append(uc.reg_read(UC_ARM_REG_R1))
         elif name == "func_02034b80":
@@ -203,6 +261,8 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
         cpu.hook_add(UC_HOOK_CODE, hook, name, begin=addresses[name], end=addresses[name])
 
     def reset():
+        labels.clear()
+        descriptions.clear()
         for events in (texts, sounds, commits, freed, cleanup, seen, cues, paths, blocks, releases):
             events.clear()
         cpu.mem_write(0x02000000, ram)
@@ -224,7 +284,8 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
         check("menu row", word(menu + 0x34), addresses["data_ov018_0215c5b0"] + page * 20)
         check("main planes", word(0x04000000) & 0x1F00, 0x1F00)
         check("sub planes", word(0x04001000) & 0x1F00, 0x1C00)
-        if paths != list(GRAPHICS) or releases != paths:
+        expected = list(GRAPHICS) + (SUBMENU_GRAPHICS if mode else [])
+        if paths != expected or releases != paths:
             raise SystemExit(f"menu graphic order: {paths}, released {releases}")
         palette = bytearray(0x800)
         colors = cpu.mem_read(addresses["data_0209b4b4"], 32)
@@ -291,17 +352,16 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
         check("menu selection", word(menu + 0x10), page)
         check("selected row", word(menu + 0x34), addresses["data_ov018_0215c5b0"] + page * 20)
 
-    def exit_menu(page, action, first, callback):
-        initial_delay = word(timer + 4)
-        select_page(page)
+    def countdown():
         check("menu confirmation", word(menu + 12) & 0xFFFF, 32)
-        check("fade target", word(work + 0x78), 0xFFFFFFF0 if page == 0 else 16)
         for _ in range(11):
             tick()
             check("countdown during fade", word(menu + 12) & 0xFFFF, 32)
         for remaining in reversed(range(32)):
             tick()
             check("exit countdown", word(menu + 12) & 0xFFFF, remaining)
+
+    def finish_exit(action, first, second, callback):
         check("menu action", word(state + 8), action)
         check("menu exit", word(menu), 7)
         tick()
@@ -309,15 +369,32 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
         request = addresses["gOverlayState"]
         check("premature menu transition", word(request + 32), 0)
         tick()
+        if 0x3001 <= action <= 0x3004:
+            check("menu delay armed", word(timer + 4), 30)
+            check("waiting for timer", word(pointer + 8), 1)
+            check("early transition", word(request + 32), 0)
+            if freed or cleanup:
+                raise SystemExit("menu cleanup before timer expired")
+            # The menu polls the timer. Its external clock is not running here.
+            store(timer + 4, 0)
+            tick()
         if freed != [1, 2] or cleanup != ["GameText_Free", "Card_FreeAll", "Heap_FreeTransitionGroups"]:
             raise SystemExit(f"menu cleanup: {freed}, {cleanup}")
-        check("main planes off", word(0x04000000) & 0x1F00, 0)
-        check("sub planes off", word(0x04001000) & 0x1F00, 0)
+        # The comparison at 0x0214D998 exempts just this action.
+        check("main exit planes", word(0x04000000) & 0x1F00, 0x1F00 if action == 0x3003 else 0)
+        check("sub exit planes", word(0x04001000) & 0x1F00, 0x1C00 if action == 0x3003 else 0)
         check("saved menu selection", word(game + 0x12B0), action)
         check("menu request", word(request), first)
-        check("menu companion", word(request + 4), 28)
+        check("menu companion", word(request + 4), second)
         check("pending menu transition", word(request + 32), 1)
         check("next callback", word(request + 36), addresses[callback])
+
+    def exit_menu(page, action, first, callback):
+        initial_delay = word(timer + 4)
+        select_page(page)
+        check("fade target", word(work + 0x78), 0xFFFFFFF0 if page == 0 else 16)
+        countdown()
+        finish_exit(action, first, 28, callback)
         check("exit delay", word(timer + 4), 30 if page == 0 else initial_delay)
 
     def buttons():
@@ -354,8 +431,131 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
         check("touch confirmation", word(menu + 0xB0), 1)
         exit_menu(7, 0x8000, 35, "func_ov035_021650c8")
 
+    def menu_text(row, offset):
+        # The table stores signed offsets relative to message 3000.
+        message = (3000 + word(row + offset)) & 0xFFFFFFFF
+        return text_at + word(index_at + 4 * message)
+
+    def open_submenu(page, table, visible):
+        tick(16)
+        select_page(page)
+        labels.clear()
+        descriptions.clear()
+        before = len(paths)
+        tick(1)
+        countdown()
+        check("submenu state", word(menu), 2)
+        check("submenu cursor", word(menu + 0x14), 0)
+        check("visible options", word(menu + 0x18) & 0xFFFF, len(visible))
+        if paths[before:] != SUBMENU_GRAPHICS or paths != releases:
+            raise SystemExit(f"submenu graphics for page {page}: {paths[before:]}")
+        row = word(menu + 0x34)
+        base = addresses[table]
+        actions = [a for a in SUBMENU_EXITS if a >> 12 == page + 1]
+        check("submenu table", word(row + 16), base)
+        check("submenu rows", word(row + 12), len(actions))
+        for index, action in enumerate(actions):
+            check("submenu action ID", word(base + 20 * index), action)
+        check("submenu labels", len(labels), len(visible))
+        for index, action in enumerate(visible):
+            option = base + 20 * actions.index(action)
+            check("filtered option", word(menu + 0x38 + 4 * index), option)
+            slot, text = labels[index]
+            check("label slot", slot, 0x4088 + 13 * index)
+            check("label text", text, menu_text(option, 4))
+        check("opening description", descriptions[-1], menu_text(word(menu + 0x38), 8))
+
+    def cancel_submenu(page):
+        tick(2)
+        check("submenu cancel", word(menu), 8)
+        check("previous mode", word(menu + 4), 2)
+        for _ in range(12):
+            tick()
+            check("closing submenu", word(menu), 9)
+        tick()
+        check("returned to grid", word(menu), 1)
+        select_page(page)
+        check("cancelled action", word(state + 8), 0)
+        for _ in range(11):
+            tick()
+
+    def submenus(expanded):
+        reset()
+        enter_menu(0)
+        notifications(0, [26])
+        if expanded:
+            # Exercise the actual visibility predicate with a synthetic profile.
+            store(profile + 0x2444, 0x11F)
+            store(profile + 0x854, 1)
+            store(state + 0x1C, 1)
+            store(state + 0x20, 1)
+        for page, (table, fresh) in enumerate(SUBMENUS, 1):
+            if not expanded:
+                open_submenu(page, table, fresh)
+                tick(64)
+                check("wrap up", word(menu + 0x14), len(fresh) - 1)
+                tick(128)
+                check("wrap down", word(menu + 0x14), 0)
+                for i in range(len(fresh)):
+                    y = 8 + 24 * i
+                    for point in ((6, y), (222, y + 20)):
+                        tick(point=point)
+                        check("submenu touch", word(menu + 0xCC), i + 1)
+                        check("touch selection", word(menu + 0x14), i)
+                tick(point=(223, y))
+                tick()
+                check("drag outside", word(menu + 12) & 0xFFFF, 0)
+                cancel_submenu(page)
+                continue
+
+            actions = [a for a in SUBMENU_EXITS if a >> 12 == page + 1]
+            open_submenu(page, table, actions)
+            snapshot = bytes(cpu.mem_read(0x02000000, len(ram)))
+            registers = bytes(cpu.mem_read(0x04000000, 0x2000))
+
+            def restore_page(index=0):
+                cpu.mem_write(0x02000000, snapshot)
+                cpu.mem_write(0x04000000, registers)
+                freed.clear()
+                cleanup.clear()
+                descriptions.clear()
+                for _ in range(index):
+                    tick(128)
+
+            for index, action in enumerate(actions):
+                restore_page(index)
+                check("option index", word(menu + 0x14), index)
+                if index:
+                    option = word(menu + 0x38 + 4 * index)
+                    check("option description", descriptions[-1], menu_text(option, 8))
+                if action in (0x2003, 0x2004):
+                    # An empty selection queues notice 2 even if the row is visible.
+                    store(profile + 0x2440, 0)
+                    tick(1)
+                    check("missing selection", word(state + 0x24) & 0xFFFF, 2)
+                    check("rejected action", word(menu + 12) & 0xFFFF, 0)
+                    restore_page(index)
+                    store(profile + 0x2440, 64)
+                if index == len(actions) - 1:
+                    tick(point=(6, 8 + 24 * index))
+                    tick()
+                else:
+                    tick(1)
+                countdown()
+                route = SUBMENU_EXITS[action]
+                if route is None:
+                    check("local menu", word(menu), 4)
+                    check("local transition", word(addresses["gOverlayState"] + 32), 0)
+                else:
+                    finish_exit(action, *route)
+            restore_page()
+            cancel_submenu(page)
+        if cpu.mem_read(profile + 12, len(identity)) != identity:
+            raise SystemExit("submenu replay changed the setup profile identity")
+
     # Replay the setup handoff before each input route, without replacing profile fields.
     texts, sounds, commits, freed, cleanup = [], [], [], [], []
+    labels, descriptions = [], []
     seen, cues, paths, blocks, releases = [], [], [], [], []
     language = 5
     identity = parent.mem_read(profile + 12, 0x70)
@@ -370,6 +570,9 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
         if cpu.mem_read(profile + 12, len(identity)) != identity:
             raise SystemExit("overlay 18 changed the setup name, region or appearance")
         exits.append(bytes(cpu.mem_read(0x02000000, main_size)))
+
+    submenus(False)
+    submenus(True)
 
     # Exercise remaining cases on independent synthetic profiles.
     for mode, acquired, already, language in (

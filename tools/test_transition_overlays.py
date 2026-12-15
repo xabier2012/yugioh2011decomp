@@ -306,7 +306,10 @@ def test_new_game_layout():
                 (0x0214D8A8, 0x02236450, 160),
                 (0x0214D8AC, 0x020B8E8C, 0),
                 (0x0214D8BC, 0x0214CF98, 160),
+                (0x0214E08C, 0x02151FB8, 0),
                 (0x0214E090, 0x021A369C, 0),
+                (0x0214E094, 0x0219155C, 0),
+                (0x0214E098, 0x02152150, 0),
                 (0x0214E0BC, 0x0214D814, 0),
                 (0x0214E1E4, 0x0215E68C, 160),
                 (0x0214E1E8, 0x0215C0B0, 160),
@@ -381,6 +384,16 @@ def test_new_game_layout():
                 (0x02154EF8, 0x022370B0, 160),
                 (0x02154EFC, 0x0215C5C0, 160),
                 (0x02154F00, 0x0215C5B0, 160),
+                (0x021552D8, 0x0215E68C, 160),
+                (0x021552DC, 0x0215CD00, 160),
+                (0x021552E0, 0x020B2534, 0),
+                (0x0215554C, 0x0215E680, 160),
+                (0x02155550, 0x0215CD20, 160),
+                (0x02155554, 0x0215CA04, 160),
+                (0x02155558, 0x020B2534, 0),
+                (0x021556D4, 0x0212606C, 0),
+                (0x021556E4, 0x0215E68C, 160),
+                (0x021556E8, 0x0212406C, 0),
                 (0x02155E34, 0x02236D40, 160),
                 (0x02156D54, 0x0215CD6C, 160),
                 (0x02156D58, 0x0215CD38, 160),
@@ -424,6 +437,36 @@ def test_new_game_checks_local_and_shared_pointers(module, padding, ends, sites)
         broken[end - start + padding] = 1
         with pytest.raises(SystemExit, match="terminator"):
             check_callbacks(module, start, original, broken, layout)
+
+
+@pytest.mark.parametrize("variant,delta", [
+    ("shift-ov000", 32), ("shift-ov006", 96), ("shift-handoff", 128),
+])
+def test_delayed_menu_exits_follow_overlay_six(variant, delta):
+    start = 0x0214C840
+    layout = expected_layout(variant, MODULES | {"ov018": (18, start), "ov035": (35, 0x0215CA40)})
+    original = bytearray(0x0215C650 - start)
+    shifted = original.copy()
+    targets = (0x02151FB8, 0x021A369C, 0x0219155C, 0x02152150)
+    for i, target in enumerate(targets):
+        offset = 0x0214E08C - start + 4 * i
+        struct.pack_into("<I", original, offset, target)
+        struct.pack_into("<I", shifted, offset, target + delta)
+    # Growing overlay 28 in shift-handoff moves both destination bases.
+    for site, target, movement in (
+        (0x0214E070, 0x0215F568, 416),
+        (0x02154804, 0x0217F7A4, 416),
+        (0x0214E100, 0x021650C8, 192),
+    ):
+        struct.pack_into("<I", original, site - start, target)
+        struct.pack_into("<I", shifted, site - start, target + (movement if variant == "shift-handoff" else 0))
+    check_callbacks("ov018", start, original, shifted, layout)
+    for i, target in enumerate(targets):
+        site = 0x0214E08C + 4 * i
+        broken = shifted.copy()
+        struct.pack_into("<I", broken, site - start, target)
+        with pytest.raises(SystemExit, match=f"ov018 callback/data {site:#010x}"):
+            check_callbacks("ov018", start, original, broken, layout)
 
 
 def test_name_dispatch_moves_with_overlay_1_and_main():

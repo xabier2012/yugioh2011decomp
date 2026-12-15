@@ -7,6 +7,7 @@ from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
 
+import battle_effect
 import bgmap
 import card_kana
 import card_limit
@@ -105,6 +106,9 @@ GRAPHICS = {
 
 
 def editor(archive: str, name: str, suffix: str, raw: bytes) -> str:
+    if archive == "bin" and name == battle_effect.MEMBER:
+        battle_effect.decode(raw)
+        return "battle_effect"
     if archive == "bin" and name in opponents.MEMBERS:
         opponents.decode(name, raw)
         return "opponents"

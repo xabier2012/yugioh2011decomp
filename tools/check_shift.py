@@ -164,6 +164,12 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             # Character offset path and participant slots in main.
             (0x0218A87C, "ov003"),
             (0x0218A8B0, "main"),
+            # Battle effect path templates, CID lookup and field substitutions.
+            (0x0218BD10, "ov003"),
+            *[(site, "ov003") for site in range(0x0218BD18, 0x0218BD30, 4)],
+            (0x0218BFC4, "ov003"),
+            (0x0218C034, "ov003"),
+            *[(site, "ov003") for site in range(0x0218C438, 0x0218C444, 4)],
             # Graphics list, tutorial paths, field state and four command halfwords.
             (0x02145780, "ov003"),
             (0x02145784, "ov003"),

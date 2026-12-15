@@ -298,6 +298,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 77. [Opponent tables](formats/opponents.md) rebuild character offsets
     and enemy status together from 301 CSV rows. Verify the effect on
     screen and trace the five middle bytes and final halfword to their consumers.
+78. [Battle effects](formats/battle_effect.md) rebuild all 5,648 CID slots.
+    The linked reader and resource paths agree for all 19 graphics groups.
+    Test an edited effect in a duel and check the timing of the animation.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

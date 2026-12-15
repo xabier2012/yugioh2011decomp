@@ -60,6 +60,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 0 | 0x02141700–0x02142034 | Game | [Display effects](#overlay-0-display-effects) used by startup and tied to the game's brightness state in main. |
 | Overlay 0 | 0x02145F58–0x0214600C | Game | [Flash file callbacks](#overlay-0-flash-file-callbacks) that connect the player to the game's heap and file loader. |
 | Overlay 2 | 0x02151B00–0x02152358 | Game | All six functions belong to the [startup logo sequence](#overlay-2-startup-logos). |
+| Overlay 3 | 0x02142AC4–0x02143194, 0x02144D40–0x021457F4, 0x02145EFC–0x0214656C, 0x02195228–0x02195254 | Game | [Duel dispatcher](shift.md#tutorial-duel-dispatch), its four stage targets and three exit helpers. The last stage calls 0x02145EFC and 0x02146240 to handle duel state and 0x02195228 to release the tutorial buffer in mode 9. |
 | Overlay 16 | 0x02151B00–0x02151B20 | Game | The [transition entry point](../src/ov016/transition.c) passes game-specific overlay IDs and an overlay 31 callback to main. |
 | Overlay 18 | 0x0214CD94–0x0214E1F4, 0x0214EE78–0x0214F03C, 0x021514DC–0x021515EC, 0x0215173C–0x02151EA0 | Game | [Main menu](shift.md#main-menu-initialization) work list, dispatcher, stages, notification queue, fade controls and graphics setup. |
 | Overlay 18 | 0x021550A4–0x02155774 | Game | Four [submenu functions](shift.md#main-menu-submenus) build the list, load row graphics, filter actions by profile and prepare option text. The linked handler at 0x02154D40 calls the builder when the selected page has a child table. |

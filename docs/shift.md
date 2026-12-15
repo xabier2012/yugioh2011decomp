@@ -633,7 +633,7 @@ is ID minus 1 for IDs below 100 and ID minus 97 for the higher IDs.
 Indices 15 and 26 also set the pair flag and initialize slots 2 and 3.
 State 7 leads to a direct Thumb callback at 0x02019358. Its next update
 requests indices (2, 4) and the overlay 3 callback at 0x0214651C.
-The request is pending when the test stops. No duel is loaded.
+The test saves main RAM here and replays each request separately.
 
 All 19 links passed. The static check also follows 37 literals in
 overlay 18 and the overlay 3 pointer at 0x02019624 in main. The harness
@@ -641,6 +641,48 @@ supplies the touch work pointer at menu +0xBC normally installed by
 0x02152D34, intercepts sprite loading and participant setup, and
 substitutes the language suffix in the file hook. Rendering and actual
 tutorial gameplay remain untested.
+
+#### Tutorial duel dispatch
+
+The [transition test](../tools/check_transition.py) consumes all 25
+requests. It checks that overlays 1 and 18 unload in order and that
+indices 2 and 4 select physical overlays 3 and 5. It copies in the linked
+images, clears BSS and checks the player identity, lesson ID, index,
+mode and pair flag. The callback at 0x0214651C uses a private stage
+counter at 0x022943F8, separate from the main overlay counter.
+
+| Table slot at 0x0228FAA8 | ARM target | Role |
+| ---: | --- | --- |
+| 0 | 0x02142AC4 | Initialize the displays and duel resources |
+| 1 | 0x02144D40 | Prepare duel state and load graphics |
+| 2 | 0x02145FC0 | Update the duel |
+| 3 | 0x021462A0 | Fade out, release resources and install the return callback |
+| 4 | 0 | Return 1 without a call |
+
+With controlled stage returns, zero preserves the stage and timer.
+Either 1 or 2 advances the stage and clears the timer. The dispatcher
+returns zero whenever it called a stage. The static check also tests
+13 pointer sites and the terminator. In `shift-ov003` the table and
+counter move by 64 bytes while all four targets retain their addresses.
+The combined main and overlay 1 growth moves these ARM targets by 128
+bytes and the Thumb return pointer 0x02019359 by 64.
+
+For lesson 1 and the two pair lessons 16 and 123, the test then runs
+the first stage. It checks VRAM bank assignments, palette and OAM
+clears, display planes, four 512-byte allocations and the VBlank
+callback at 0x021425D8. The next stage requests five members of
+`duel2d.pac` in order. The harness supplies decompressed `mini_num_bg`,
+`mini_num_bg02`, `icon_pal256`, `mini_num_obj` and `icon_pal16` LZ5BG
+members from the linked ROM. It checks their pointers before 0x02141818.
+
+The replay skips to the exit stage, preserving these buffers and adding
+a synthetic tutorial buffer. Both screens dim for 15 updates. Update
+16 releases all ten buffers, clears the VBlank callback and restores
+brightness. The Thumb callback at 0x02019358 then returns 1 without
+another load request. The test substitutes allocation, file access,
+card and script initialization and several resource calls. This covers
+the handoff and cleanup on 19 links. Drawing, the rest of stage 1 and
+actual duel play remain open.
 
 #### Main menu destinations
 
@@ -719,6 +761,9 @@ the initial save in melonDS. After linking touch input from C, the base,
 `shift` and `shift-menu` builds again produced identical first saves.
 After linking the interrupt wrappers, the base, `shift`, `shift-ov006`
 and `shift-handoff` builds produced the same first save as each other.
+The [tutorial dispatch](#tutorial-duel-dispatch) checks also included
+isolated boots of the base, `shift-ov003` and `shift-ov005` builds.
+All three produced identical saves.
 This checks initial save creation only.
 It cannot detect a later black screen or establish which overlays ran.
 

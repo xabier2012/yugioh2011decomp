@@ -140,6 +140,20 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0215236C, "ov002"),
             (0x02152370, "ov002"),
         ],
+        "ov003": [
+            # VBlank, duel state, buffers, Thumb return to main and tutorial cleanup.
+            (0x0214317C, "ov003"),
+            (0x0214318C, "ov003"),
+            (0x02146298, "ov003"),
+            (0x021464F0, "ov003"),
+            (0x02146500, "ov003"),
+            (0x02146518, "main"),
+            (0x02195250, "ov003"),
+            # Dispatcher state, stage table and four ARM targets in writable data.
+            (0x02146564, "ov003"),
+            (0x02146568, "ov003"),
+            *[(site, "ov003") for site in range(0x0228FAA8, 0x0228FAB8, 4)],
+        ],
         "ov006": [
             (0x02191794, "main"),
             (0x02191798, "ov031"),
@@ -370,6 +384,7 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
     terminators = {
         "ov001": (0x0214BA94,),
         "ov002": (0x02152374,),
+        "ov003": (0x0228FAB8,),
         "ov013": (0x021536A0, 0x02153784, 0x021539B0, 0x02153F50),
         "ov018": (0x0215C0BC,),
     }

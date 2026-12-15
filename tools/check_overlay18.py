@@ -575,10 +575,12 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
         check("tutorial second index", word(request + 4), 4)
         check("tutorial callback", word(request + 36), addresses["func_ov003_0214651c"])
 
-    def replay_lesson(index):
+    def replay_lesson(index, *, capture=False):
         snapshot = bytes(cpu.mem_read(0x02000000, len(ram)))
         registers = bytes(cpu.mem_read(0x04000000, 0x2000))
         launch_tutorial(index)
+        if capture:
+            lessons[TUTORIAL_IDS[index]] = bytes(cpu.mem_read(0x02000000, main_size))
         cpu.mem_write(0x02000000, snapshot)
         cpu.mem_write(0x04000000, registers)
         participants.clear()
@@ -642,7 +644,7 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
             check("tutorial visible row", word(tutorial + 8), min(i, 5))
             check("tutorial scroll offset", word(tutorial + 12), max(0, i - 5))
             check("tutorial description", descriptions[-1], tutorial_text(i))
-            replay_lesson(i)
+            replay_lesson(i, capture=True)
         tick(128)
         check("last tutorial page", word(tutorial + 12), count - 6)
         tick(32)
@@ -738,6 +740,7 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
     if identity[1:5] != b"Tes\0":
         raise SystemExit("missing setup name entering overlay 18")
     exits = []
+    lessons = {}
     for route in (buttons, stylus):
         reset()
         enter_menu(0)
@@ -824,7 +827,9 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
             check("restored tutorial text", descriptions[-1], tutorial_text(22))
         if mode == 0:
             stylus()
-    return exits
+    if tuple(lessons) != TUTORIAL_IDS:
+        raise SystemExit("missing tutorial handoff")
+    return exits, lessons
 
 
 # Requests made by the dispatcher at 0x0215F568, indexed by the halfword

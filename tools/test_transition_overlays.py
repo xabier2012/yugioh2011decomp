@@ -99,6 +99,47 @@ def test_stale_dispatch_pointer(module, site, target, padding, delta):
         check_callbacks(module, site, original, bytes(padding) + original, layout)
 
 
+@pytest.mark.parametrize("variant,base,data,main", [
+    ("shift", 128, 0, 64),
+    ("shift-ov003", 0, 64, 0),
+    ("shift-ov005", 0, 0, 0),
+])
+def test_duel_dispatcher_and_cleanup(variant, base, data, main):
+    start = 0x02141700
+    layout = expected_layout(variant, MODULES | {"ov003": (3, start)})
+    original = bytearray(0x0228FABC - start)
+    shifted = bytearray(len(original) + data)
+    sites = {
+        0x0214317C: (0x021425D8, base),
+        0x0214318C: (0x022943F8, base + data),
+        0x02146298: (0x02299114, base + data),
+        0x021464F0: (0x022943F8, base + data),
+        0x02146500: (0x022943E0, base + data),
+        0x02146518: (0x02019359, main),
+        0x02195250: (0x022985F4, base + data),
+        0x02146564: (0x022943F8, base + data),
+        0x02146568: (0x0228FAA8, base + data),
+        0x0228FAA8: (0x02142AC4, base),
+        0x0228FAAC: (0x02144D40, base),
+        0x0228FAB0: (0x02145FC0, base),
+        0x0228FAB4: (0x021462A0, base),
+    }
+    for site, (target, delta) in sites.items():
+        struct.pack_into("<I", original, site - start, target)
+        offset = site - start + (data if site >= 0x0228FAA8 else 0)
+        struct.pack_into("<I", shifted, offset, target + delta)
+    check_callbacks("ov003", start, original, shifted, layout)
+    for site in sites:
+        offset = site - start + (data if site >= 0x0228FAA8 else 0)
+        shifted[offset] ^= 1
+        with pytest.raises(SystemExit, match=f"ov003 callback/data {site:#010x}"):
+            check_callbacks("ov003", start, original, shifted, layout)
+        shifted[offset] ^= 1
+    shifted[-4] = 1
+    with pytest.raises(SystemExit, match="ov003 stage terminator"):
+        check_callbacks("ov003", start, original, shifted, layout)
+
+
 def test_tutorial_dispatch_after_main_growth():
     layout = expected_layout("shift", MODULES | {"ov003": (3, 0x02141700)})
     start = 0x02015FC8

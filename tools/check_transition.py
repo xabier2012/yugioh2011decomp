@@ -1006,6 +1006,168 @@ def check_frame_helpers(root, addresses, ntbg):
     check_post_duel(cpu, addresses, call, store, word)
 
 
+def check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, files):
+    """Follow a menu selection through the duel dispatcher, with controlled stage results."""
+    game = addresses["gGameState"]
+    setup = addresses["gDuelSetup"]
+    state = addresses["data_ov003_022943f8"]
+    table = addresses["data_ov003_0228faa8"]
+    entry = addresses["func_ov003_0214651c"]
+    stages = ("func_ov003_02142ac4", "func_ov003_02144d40", "func_ov003_02145fc0", "func_ov003_021462a0")
+    check("tutorial ID", word(game + 0x12B4), lesson << 16)
+    check("tutorial mode", word(setup + 0x80), 9)
+    check("tutorial index", word(setup + 0x88), lesson - (97 if lesson > 100 else 1))
+    check("paired tutorial", word(setup + 0xBC), int(lesson in (16, 123)))
+    check("duel return stage", word(setup + 0xA8), 3)
+    check("initial duel stage", word(state), 0)
+    check("initial duel timer", word(state + 4), 0)
+    check("duel stage terminator", word(table + 16), 0)
+    calls = []
+
+    def stub(uc, pc, size, name):
+        calls.append(name)
+        uc.reg_write(UC_ARM_REG_R0, result)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    def intercept(name):
+        address = addresses[name]
+        return cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address)
+
+    for i, name in enumerate(stages):
+        check(name, word(table + i * 4), addresses[name])
+        hook = intercept(name)
+        for result in (0, 2 if i % 2 == 0 else 1):
+            calls.clear()
+            store(state + 4, 17)
+            call(word(game))
+            if calls != [name]:
+                raise SystemExit(f"tutorial {lesson} stage {i} called {calls}")
+            check("duel dispatcher", cpu.reg_read(UC_ARM_REG_R0), 0)
+            check("next duel stage", word(state), i + int(result != 0))
+            check("duel timer", word(state + 4), 0 if result else 17)
+        cpu.hook_del(hook)
+    call(word(game))
+    check("null duel stage", cpu.reg_read(UC_ARM_REG_R0), 1)
+    check("terminal duel index", word(state), 4)
+    if lesson not in (1, 16, 123):
+        return
+
+    # Replay initialization without running the duel itself.
+    store(state, 0)
+    heap = 0x023A0000  # Above both resident overlays, below the test stack.
+    allocations = []
+
+    def allocate(uc, pc, size, data):
+        check("duel buffer size", uc.reg_read(UC_ARM_REG_R0), 0x200)
+        check("duel buffer alignment", uc.reg_read(UC_ARM_REG_R1), 4)
+        check("duel buffer group", uc.reg_read(UC_ARM_REG_R2), 0)
+        allocations.append(heap + len(allocations) * 0x200)
+        uc.reg_write(UC_ARM_REG_R0, allocations[-1])
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    calls.clear()
+    result = 0
+    init_calls = (
+        "func_0203f000", "func_0203f0d4", "func_0203f0d4", "func_02003264", "func_02003468",
+        "Card_InitFiles", "Card_LoadWithCache", "Script_Init", "func_02024834",
+        "Script_SetInitArg", "Script_SetInitArg", "Card_ClearNewFlags", "func_ov003_0214cbbc", "func_ov003_0214656c",
+    )
+    hooks = [intercept(name) for name in dict.fromkeys(init_calls)]
+    alloc = addresses["Heap_Alloc"]
+    hooks.append(cpu.hook_add(UC_HOOK_CODE, allocate, begin=alloc, end=alloc))
+    cpu.mem_write(0x06800000, b"\xa5" * 0xA4000)
+    cpu.mem_write(0x07000000, b"\xa5" * 0x800)
+    cpu.mem_write(0x05000000, b"\xa5" * 0x800)
+    call(entry, limit=500000)
+    for hook in hooks:
+        cpu.hook_del(hook)
+    if tuple(calls) != init_calls:
+        raise SystemExit(f"tutorial {lesson} initialization calls: {calls}")
+    check("duel initialization", word(state), 1)
+    check("duel active", word(game + 0x12A0), 1)
+    check("duel VBlank", word(game + 4), addresses["func_ov003_021425d8"])
+    check("duel allocations", len(allocations), 4)
+    check("main duel planes", word(0x04000000) & 0xFF00, 0x1300)
+    check("sub duel planes", word(0x04001000) & 0xFF00, 0x1000)
+    masks = struct.unpack("<13H", cpu.mem_read(addresses["data_0213e264"], 26))
+    if masks != (0, 1, 2, 0, 0, 0, 0, 16, 32, 4, 8, 128, 256):
+        raise SystemExit(f"tutorial {lesson} VRAM banks: {masks}")
+    if any(cpu.mem_read(0x06800000, 0xA4000)) or any(cpu.mem_read(0x05000000, 0x800)):
+        raise SystemExit("duel VRAM or palettes not cleared")
+    if cpu.mem_read(0x07000000, 0x800) != struct.pack("<I", 192) * 512:
+        raise SystemExit("duel OAM reset")
+
+    # Follow the mode 9 branch in stage 1 up to the first graphics consumer.
+    # Resume at the caller after supplying each decompressed archive member.
+    start = word(game)
+    cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
+    cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
+    backgrounds = ("mini_num_bg", "mini_num_bg02", "icon_pal256", "mini_num_obj", "icon_pal16")
+    # File_Load was translated during startup with a different stop address.
+    loader = addresses["File_Load"]
+    cpu.ctl_remove_cache(loader, loader + 4)
+    for i, name in enumerate(backgrounds):
+        cpu.emu_start(start, loader, count=20000)
+        check("tutorial graphics loader", cpu.reg_read(UC_ARM_REG_PC), loader)
+        path = bytes(cpu.mem_read(cpu.reg_read(UC_ARM_REG_R0), 40)).split(b"\0", 1)[0].decode("ascii")
+        if path != f"/Duel2D/{name}.LZ5bg":
+            raise SystemExit(f"unexpected tutorial graphic {i}: {path}")
+        check("graphics alignment", cpu.reg_read(UC_ARM_REG_R1), 4)
+        check("graphics group", cpu.reg_read(UC_ARM_REG_R2), 0)
+        raw = lz.decompress(files[path.lower()])
+        if len(raw) > 0x4000:
+            raise SystemExit(f"tutorial graphic too large for test buffer: {path}")
+        ptr = heap + 0x1000 + i * 0x4000
+        allocations.append(ptr)
+        cpu.mem_write(ptr, raw)
+        cpu.reg_write(UC_ARM_REG_R0, ptr)
+        start = cpu.reg_read(UC_ARM_REG_LR)
+    consumer = addresses["func_ov003_02141818"]
+    cpu.emu_start(start, consumer, count=20000)
+    check("tutorial graphics consumer", cpu.reg_read(UC_ARM_REG_PC), consumer)
+    cpu.ctl_remove_cache(loader, loader + 4)
+    cpu.ctl_remove_cache(consumer, consumer + 4)
+    for i, ptr in enumerate(allocations[4:]):
+        check("loaded tutorial graphic", word(state + 0x1A4 + 4 * i), ptr)
+
+    # Skip gameplay and enter the final stage with the same allocations.
+    store(state, 3)
+    store(state + 4, 0)
+    for frame in range(1, 16):
+        call(word(game))
+        check("fade stage", word(state), 3)
+        check("fade timer", word(state + 4), frame)
+        for engine in (0x04000000, 0x04001000):
+            check("duel fade", word(engine + 0x6C) & 0xFFFF, 0x8000 | frame)
+    result = 0
+    calls.clear()
+    exit_calls = ("Script_Exit", "Card_FreeAll", "func_02003344", "func_02033b5c", "func_02033b5c", "func_ov003_02143a34")
+    hooks = [intercept(name) for name in dict.fromkeys(exit_calls)]
+    tutorial = addresses["data_ov003_022985f4"] + 4
+    store(tutorial, heap + 0x800)
+    call(word(game))
+    for hook in hooks:
+        cpu.hook_del(hook)
+    if tuple(calls) != exit_calls:
+        raise SystemExit(f"tutorial {lesson} cleanup calls: {calls}")
+    if events != [("buffer", ptr) for ptr in allocations] + [("buffer", heap + 0x800), ("free",)]:
+        raise SystemExit(f"tutorial {lesson} release sequence: {events}")
+    events.clear()
+    check("tutorial buffer released", word(tutorial), 0)
+    for i in range(5):
+        check("released tutorial graphic", word(state + 0x1A4 + 4 * i), 0)
+    check("duel inactive", word(game + 0x12A0), 0)
+    check("duel VBlank cleared", word(game + 4), 0)
+    check("duel cleanup timer", word(state + 4), 16)
+    check("duel cleanup return", cpu.reg_read(UC_ARM_REG_R0), 0)
+    check("duel return callback", word(game), addresses["func_02019358"] | 1)
+    for engine in (0x04000000, 0x04001000):
+        check("duel brightness reset", word(engine + 0x6C) & 0xFFFF, 0)
+    call(word(game))
+    check("tutorial return", cpu.reg_read(UC_ARM_REG_R0), 1)
+    check("tutorial return pending", word(addresses["gOverlayState"] + 32), 0)
+
+
 def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) -> None:
     rom = (root / "yugioh2011_eur.nds").read_bytes()
     table = overlays(rom)
@@ -1071,6 +1233,8 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     cpu.mem_map(0x02000000, 0x400000)
     cpu.mem_map(0x04000000, 0x2000)
     cpu.mem_map(0x05000000, 0x1000)
+    cpu.mem_map(0x06800000, 0xA4000)
+    cpu.mem_map(0x07000000, 0x1000)
     cpu.mem_write(0x02000000, (root / "build/arm9.bin").read_bytes())
 
     def load(module: str) -> None:
@@ -1155,10 +1319,10 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         uc.reg_write(UC_ARM_REG_R0, result)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
-    def call(entry: int) -> None:
+    def call(entry: int, *, limit=20000) -> None:
         cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
         cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
-        cpu.emu_start(entry, RETURN, count=20000)
+        cpu.emu_start(entry, RETURN, count=limit)
         check(f"return from {entry:#x}", cpu.reg_read(UC_ARM_REG_PC), RETURN)
 
     def consume(first, second, callback, expected_events):
@@ -1421,7 +1585,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
             cpu.mem_write(0x02000000, handoff)
             consume_setup()
             load("ov018")
-            exits = check_overlay18_menu(cpu, addresses, bin2, graphics, len(snapshot))
+            exits, lessons = check_overlay18_menu(cpu, addresses, bin2, graphics, len(snapshot))
             destinations = ((31, "func_ov031_0215f568", 0x1000), (35, "func_ov035_021650c8", 0x8000))
             profile_start = addresses["gSaveProfile"] + 12
             identity = cpu.mem_read(profile_start, 0x70)
@@ -1439,6 +1603,19 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
                 if cpu.mem_read(profile_start, 0x70) != identity:
                     raise SystemExit(f"overlay {module} lost the setup profile")
                 check_menu_destination(cpu, addresses, module, call, consume, word, store)
+            for lesson, ram in lessons.items():
+                cpu.mem_write(0x02000000, ram)
+                consume(
+                    2, 4, "func_ov003_0214651c",
+                    [("free",), ("unload", 1), ("unload", 18), ("load", 3), ("load", 5)],
+                )
+                check("resident duel", word(state + 16), 3)
+                check("resident duel companion", word(state + 20), 5)
+                load("ov003")
+                load("ov005")
+                if cpu.mem_read(profile_start, 0x70) != identity:
+                    raise SystemExit(f"tutorial {lesson} lost the setup profile")
+                check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, duel_files)
         cpu.mem_write(0x02000000, snapshot)
         load("ov031")
         load("ov028")
@@ -1611,7 +1788,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "displays, sprite order and affine slots, touch sampling and tap history, windows, fades, Flash paths, "
         f"2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
-        "gender, name, appearance, menu dialogs, collection threshold, 34 submenu actions, 25 tutorials, "
+        "gender, name, appearance, menu dialogs, collection threshold, 34 submenu actions, 25 tutorial handoffs, "
         "14 routes in 31, 35 -> 18, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"
     )

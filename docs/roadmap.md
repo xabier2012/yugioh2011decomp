@@ -104,6 +104,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 16. [Small card pictures](formats/cards.md#edit-small-card-pictures)
     are editable as 4,306 indexed PNGs and one palette CSV. The build
     generates a new offset table when compressed sizes change.
+17. [64×64 card pictures](formats/cards.md#edit-64x64-card-pictures)
+    are editable as 4,306 indexed PNGs with individual palette CSVs.
+    Changing a tile's palette bank updates its map entry and DFPL byte.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

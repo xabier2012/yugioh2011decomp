@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Edit card.pac's small card pictures by internal ID.
+"""Edit card.pac's 24x32 and 64x64 pictures by internal ID.
 
     python tools/card_picture.py export extract/eur_pac/Data_arc_pac/card extract/eur_pac/pictures
     python tools/card_picture.py build extract/eur_pac/Data_arc_pac/card build/card --pictures extract/eur_pac/pictures
+    python tools/card_picture.py export --large extract/eur_pac/Data_arc_pac/card extract/eur_pac/pictures64
+    python tools/card_picture.py build --large extract/eur_pac/Data_arc_pac/card build/card --pictures extract/eur_pac/pictures64
 
 See docs/formats/cards.md for the shared preview palette and cropped margins.
 """
@@ -16,6 +18,7 @@ import sys
 from pathlib import Path
 
 import bgtiles
+import card_picture64
 import lz
 import nclr
 import ntbg
@@ -37,20 +40,25 @@ def filename(internal_id: int) -> str:
     return f"{internal_id:04d}.png"
 
 
-def sources(folder: Path) -> list[Path]:
+def sources(folder: Path, *, large: bool = False) -> list[Path]:
     paths = sorted(
         p
         for p in folder.iterdir()
         if p.is_file() and p.suffix.lower() in (".png", ".csv")
     )
     if not paths:
-        raise ValueError(f"no picture PNGs or palette.csv in {folder}")
-    inputs(paths)
+        raise ValueError(f"no picture PNGs or palette CSVs in {folder}")
+    inputs(paths, large=large)
     return paths
 
 
-def inputs(paths: list[Path]) -> dict[str, Path]:
-    valid = {filename(i) for i in range(RECORD_COUNT)} | {PALETTE}
+def input_names(large: bool) -> set[str]:
+    palettes = {f"{i:04d}.csv" for i in range(RECORD_COUNT)} if large else {PALETTE}
+    return {filename(i) for i in range(RECORD_COUNT)} | palettes
+
+
+def inputs(paths: list[Path], *, large: bool = False) -> dict[str, Path]:
+    valid = input_names(large)
     result = {}
     for path in paths:
         if path.name not in valid:
@@ -156,36 +164,59 @@ def rebuild(data: bytes, index: bytes, paths: list[Path]) -> tuple[bytes, bytes]
     return bytes(output), bytes(table)
 
 
-def export(source: Path, output: Path) -> None:
-    for name in [PALETTE, *(filename(i) for i in range(RECORD_COUNT))]:
+def export(source: Path, output: Path, *, large: bool = False) -> None:
+    for name in input_names(large):
         if (output / name).exists():
             raise ValueError(f"refusing to overwrite {output / name}")
-    pictures = list(
-        records((source / DATA).read_bytes(), (source / INDEX).read_bytes())
-    )
+    if large:
+        pictures = list(
+            card_picture64.records(
+                (source / card_picture64.DATA).read_bytes(), RECORD_COUNT
+            )
+        )
+    else:
+        pictures = [
+            (i, raw)
+            for i, _, raw in records(
+                (source / DATA).read_bytes(), (source / INDEX).read_bytes()
+            )
+        ]
     output.mkdir(parents=True, exist_ok=True)
-    for i, _, raw in pictures:
-        if i == 0:
-            with (output / PALETTE).open("x", encoding="utf-8", newline="") as stream:
+    for i, raw in pictures:
+        if large or i == 0:
+            palette = f"{i:04d}.csv" if large else PALETTE
+            with (output / palette).open("x", encoding="utf-8", newline="") as stream:
                 stream.write(nclr.export_csv(raw))
-        image = to_image(raw)
+        image = bgtiles.to_image(raw) if large else to_image(raw)
         with (output / filename(i)).open("xb") as stream:
             image.save(stream, format="PNG", bits=8)
 
 
-def build(source: Path, output: Path, paths: list[Path]) -> None:
-    for name in (DATA, INDEX):
+def build(
+    source: Path, output: Path, paths: list[Path], *, large: bool = False
+) -> None:
+    names = (card_picture64.DATA,) if large else (DATA, INDEX)
+    for name in names:
         dest = output / name
         if dest.exists() and any(
-            dest.samefile(path) for path in [source / DATA, source / INDEX, *paths]
+            dest.samefile(path) for path in [*(source / item for item in names), *paths]
         ):
             raise ValueError(f"output would overwrite an input: {dest}")
-    data, index = rebuild(
-        (source / DATA).read_bytes(), (source / INDEX).read_bytes(), paths
-    )
+    if large:
+        files = (
+            card_picture64.rebuild(
+                (source / card_picture64.DATA).read_bytes(),
+                inputs(paths, large=True),
+                RECORD_COUNT,
+            ),
+        )
+    else:
+        files = rebuild(
+            (source / DATA).read_bytes(), (source / INDEX).read_bytes(), paths
+        )
     output.mkdir(parents=True, exist_ok=True)
-    (output / DATA).write_bytes(data)
-    (output / INDEX).write_bytes(index)
+    for name, data in zip(names, files, strict=True):
+        (output / name).write_bytes(data)
 
 
 def main() -> None:
@@ -193,31 +224,33 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    dump = commands.add_parser(
-        "export", help="export the picture pair to indexed PNGs and a palette CSV"
-    )
+    dump = commands.add_parser("export", help="export indexed PNGs and palette CSVs")
     dump.add_argument("source", type=Path)
     dump.add_argument("output", type=Path)
     pack = commands.add_parser(
-        "build", help="rebuild both picture files using the extracted originals"
+        "build", help="rebuild the picture data using the extracted originals"
     )
     pack.add_argument("source", type=Path)
     pack.add_argument("output", type=Path)
     group = pack.add_mutually_exclusive_group(required=True)
     group.add_argument(
-        "--pictures", type=Path, help="directory of numbered PNGs or palette.csv"
+        "--pictures", type=Path, help="directory of numbered PNGs or palette CSVs"
     )
     group.add_argument("--list", type=Path, help=argparse.SUPPRESS)
+    for command in (dump, pack):
+        command.add_argument(
+            "--large", action="store_true", help="select the 64x64 pictures"
+        )
     args = parser.parse_args()
     if args.command == "export":
-        export(args.source, args.output)
+        export(args.source, args.output, large=args.large)
     else:
         paths = (
-            sources(args.pictures)
+            sources(args.pictures, large=args.large)
             if args.pictures
             else [Path(p) for p in json.loads(args.list.read_text(encoding="utf-8"))]
         )
-        build(args.source, args.output, paths)
+        build(args.source, args.output, paths, large=args.large)
 
 
 if __name__ == "__main__":

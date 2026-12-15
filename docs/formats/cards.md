@@ -91,6 +91,75 @@ offset moved by six, including the end position. The remaining records
 stayed byte-identical. Restoring a simultaneous palette edit kept the
 pixel changes and restoring the PNG recovered the original ROM.
 
+## Edit 64x64 card pictures
+
+These are separate from the [small pictures](#edit-small-card-pictures).
+Start with the same extracted `card.pac` members and a separate output
+directory. Both sizes use the [picture tool](../../tools/card_picture.py)
+and four-digit decimal internal IDs.
+
+```sh
+python tools/card_picture.py export --large extract/eur_pac/Data_arc_pac/card extract/eur_pac/pictures64
+python tools/configure.py eur --card-pictures64 extract/eur_pac/pictures64
+ninja pac-sha1
+```
+
+Each picture has its own indexed PNG and [palette CSV](ntbg.md#edit-colors).
+For example, `0001.png` selects pixels and `0001.csv` supplies the 256 colors
+for internal ID 1. Keep the 64×64 dimensions and the palette order. Disable
+palette optimization. Color edits in the PNG palette are ignored.
+
+Each 8×8 tile uses one bank of 16 consecutive indices. For example, an
+entire tile can use indices 16–31 or 32–47. Mixing both ranges in one
+tile fails the build. To switch banks, move **every pixel** of the tile
+into the new range. The tool updates both the map and the DFPL byte.
+BYYP uses banks 0–14. Bank 15 contains only zeros in the originals and
+its use in-game is untested.
+
+Run `ninja pac` after saving. For a subset, supply only the numbered
+PNGs or CSVs you want to change. Rerun configure when adding or removing
+files. To use both sizes together or build only the 64×64 binary, use
+the following commands.
+
+```sh
+python tools/configure.py eur --card-pictures extract/eur_pac/pictures --card-pictures64 extract/eur_pac/pictures64
+ninja pac
+python tools/card_picture.py build --large extract/eur_pac/Data_arc_pac/card build/card --pictures extract/eur_pac/pictures64
+```
+
+### Fixed-size picture records
+
+`Card_LoadPicture64` in [card.c](../../src/main/card.c) seeks to the
+internal ID multiplied by 0xB04 and reads one record of that size.
+`card_5bg64x64.bin` contains 4,306 uncompressed [NTBG](ntbg.md) records
+totaling 12,142,920 bytes. All offsets below are relative to the record.
+
+| Byte offset | Contents |
+| ---: | --- |
+| 28 | 256 little-endian BGR555 words in PALT |
+| 568 | 64 little-endian map entries in BGDT |
+| 696 | 64 tiles of 32 bytes each, with the left pixel in the low nibble |
+| 2,756 | One DFPL bank byte per tile |
+
+Across all 275,584 cells, map entry `i` equals `i | (bank << 12)` and
+the bank matches DFPL. Every tile is used once without flips. The
+[64×64 writer](../../tools/card_picture64.py) checks this before applying
+bank changes. The same assumption would fail for general NTBG backgrounds.
+
+The two picture sizes and their palettes reproduced all three members
+of `card.pac`, the archive and the ROM byte for byte with the other
+editable inputs enabled. In a copy of record 1, moving tile (1, 1)
+to a different bank, changing pixel (11, 10) and editing one color
+affected only the expected map entry, DFPL byte, pixel nibble and color
+word. Restoring the CSV kept the bank and pixel edits. In-game display
+of the modified picture remains untested.
+
+**Other card texture paths.** The strings at 0x020AB874 and 0x020AB888
+name `card/CARD_5tx64.bin` and `card/CARD_5tx32.bin`. They are referenced
+by `Card_LoadTexture64` and `Card_LoadTexture32`. Neither filename occurs
+in the BYYP NitroFS or in the 73 PAC member lists, including a case-insensitive
+search. Whether those script paths are used remains open.
+
 ## Edit decks
 
 After [extracting the PAC members](pac.md#build-a-rom-from-the-extracted-members),

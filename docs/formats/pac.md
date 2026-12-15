@@ -57,6 +57,8 @@ For the six lists in `bin.pac`, use
 [`--limits` with a directory of JSON files](cards.md#edit-a-list).
 For the small pictures and their offset table in `card.pac`, use
 [`--card-pictures` with numbered PNGs and a palette CSV](cards.md#edit-small-card-pictures).
+For the 64×64 pictures in the same archive, use
+[`--card-pictures64` with numbered PNGs and CSVs](cards.md#edit-64x64-card-pictures).
 
 ## Edit compressed members
 

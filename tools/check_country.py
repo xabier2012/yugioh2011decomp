@@ -1,7 +1,8 @@
-"""Run New Game setup and the country selector on a copy of the title handoff."""
+"""Run New Game setup, country and home region selection after the title handoff."""
 
 import struct
 
+from card_text import LANGUAGES
 from check_shift import check
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc, UcError
 from unicorn.arm_const import (
@@ -34,14 +35,24 @@ GRAPHICS = [
     ("/charamake/flag_obj.lz5bg", 9),
     ("/charamake/kuniname_obj.lz5bg", 9),
 ]
-FOLLOW_UP = ("func_ov013_02151cf8", "func_ov013_02152448", "func_ov013_021529a8")
+# Temporary language and row count including the unspecified choice.
+REGIONS = {
+    "FRA": (3, 27),
+    "DEU": (2, 17),
+    "ITA": (4, 21),
+    "JPN": (0, 48),
+    "KOR": (6, 17),
+    "ESP": (5, 19),
+    "GBR": (1, 11),
+    "USA": (1, 51),
+}
 STUBS = (
-    *FOLLOW_UP,
     "func_02017708",
     "func_02034df4",
     "Card_InitFiles",
     "Card_LoadAll",
     "Display_AllocBuffers",
+    "func_02015984",
     "func_02015a28",
     "func_02003344",
     "func_020031ac",
@@ -55,6 +66,11 @@ STUBS = (
     "func_0201d09c",
     "func_ov013_021531bc",
     "func_02003438",
+    "func_020034e0",
+    "func_0200351c",
+    "func_02006fac",
+    "func_020403a4",
+    "func_0201d1b4",
     "func_02007418",
     "func_02006e44",
     "func_ov013_0214d0e4",
@@ -67,18 +83,25 @@ STUBS = (
 )
 
 
-def check_country(title: Uc, addresses: dict[str, int], members: set[str]) -> None:
+def check_country(
+    title: Uc, addresses: dict[str, int], members: set[str], messages: dict[str, bytes]
+) -> None:
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     cpu.mem_map(0x02000000, 0x400000)
     cpu.mem_write(0x02000000, bytes(title.mem_read(0x02000000, 0x400000)))
     cpu.mem_map(0x04000000, 0x2000)
     cpu.mem_map(0x05000000, 0x1000)
+    cpu.mem_map(0x06200000, 0x20000)
     cpu.mem_map(0x06600000, 0x10000)
     cpu.mem_map(0x06800000, 0xA4000)
     cpu.mem_map(0x07000000, 0x1000)
     current = addresses["gGameState"]
     setup = addresses["data_ov013_02154104"]
     selector = addresses["data_ov013_021d4180"]
+    region_list = addresses["data_ov013_021d42c0"]
+    region_state = addresses["data_ov013_021d42e4"]
+    scroll = addresses["data_ov001_0214c22c"]
+    card_files = addresses["data_ov013_0215413c"]
     profile = addresses["gSaveProfile"]
     name_buffer = addresses["data_ov013_02154110"]
     keys = addresses["gDuelSetup"]
@@ -122,18 +145,33 @@ def check_country(title: Uc, addresses: dict[str, int], members: set[str]) -> No
     cards = []
     languages = []
     prompts = []
-    stages = []
+    rows = []
+    game_index = 0x02320000
+    game_text = 0x02330000
 
     def hook(uc, pc, size, name):
         arg = uc.reg_read(UC_ARM_REG_R0)
         result = 0
-        if name in FOLLOW_UP:
-            stages.append(name)
-            result = 1
-        elif name == "Card_InitFiles":
-            check("card file state", arg, addresses["data_ov013_0215413c"])
+        if name == "Card_InitFiles":
+            check("card file state", arg, card_files)
+            return  # Let Card_InitFiles register and clear the table.
         elif name == "Card_LoadAll":
             cards.append(arg)
+            if word(setup) == 2:
+                # Supply the in-memory path of GameText_Get from this build's PAC.
+                suffix = LANGUAGES[arg]
+                index = messages[f"game_indx_{suffix}.bin"]
+                text = messages[f"game_text_{suffix}.bin"]
+                if len(index) > game_text - game_index or len(text) > 0x80000:
+                    raise SystemExit("GAME tables exceed test workspace")
+                uc.mem_write(game_index, index)
+                uc.mem_write(game_text, text)
+                store(card_files + 0x1C, game_index)
+                store(card_files + 0x20, game_text)
+        elif name == "func_02015984":
+            # Display buffers are stubbed. Supply one reusable sprite slot.
+            check("region sprite display", arg, 1)
+            result = 0x02311000
         elif name == "func_02003468":
             languages.append(arg)
         elif name == "func_ov013_021531bc":
@@ -151,7 +189,10 @@ def check_country(title: Uc, addresses: dict[str, int], members: set[str]) -> No
             cursors.extend(path(word(paths + i * 4)) for i in range(4))
         elif name == "func_02007418":
             check("country text size", uc.reg_read(UC_ARM_REG_R1), 12)
-            labels.append(bytes(uc.mem_read(arg, 4)))
+            if word(setup) == 2:
+                rows.append(arg)
+            else:
+                labels.append(bytes(uc.mem_read(arg, 4)))
         elif name == "func_02034b80":
             cues.append(arg)
         elif name == "Display_FreeBuffer":
@@ -172,7 +213,7 @@ def check_country(title: Uc, addresses: dict[str, int], members: set[str]) -> No
         buffers = [
             (selector, 40),
             (addresses["data_ov013_021d41a8"], 40),
-            (addresses["data_ov013_021d42e4"], 168),
+            (region_state, 168),
         ]
         for ptr, length in buffers:
             cpu.mem_write(ptr, b"\xa5" * length)
@@ -201,22 +242,11 @@ def check_country(title: Uc, addresses: dict[str, int], members: set[str]) -> No
 
     def cursor(index):
         check("country index", word(selector + 8), index)
-        check(
-            "country display index", word(addresses["data_ov013_021d42c0"] + 12), index
-        )
+        check("country display index", word(region_list + 12), index)
         if labels != [COUNTRIES[index].encode() + b"\0"]:
             raise SystemExit(f"country {index} requested {labels}")
         labels.clear()
-        eligible = COUNTRIES[index] in {
-            "FRA",
-            "DEU",
-            "ITA",
-            "JPN",
-            "KOR",
-            "ESP",
-            "GBR",
-            "USA",
-        }
+        eligible = COUNTRIES[index] in REGIONS
         invoke(addresses["func_ov013_02151b64"], int(eligible))
 
     def initialize(region, expected):
@@ -269,7 +299,139 @@ def check_country(title: Uc, addresses: dict[str, int], members: set[str]) -> No
         store(ptr + 4, y)
         frame()
 
-    for stylus in (False, True):
+    def select_region(code, stylus):
+        language, count = REGIONS[code]
+        settings = word(profile + 0x2438)
+        original = (settings >> 8) & 7
+        store(profile + 0x2C, 0xA5A5FFFF)
+        cpu.mem_write(touch, bytes(0x34))
+        store(keys + 0x54, 0)
+        cards.clear()
+        languages.clear()
+        prompts.clear()
+        graphics.clear()
+        released.clear()
+        cursors.clear()
+        freed.clear()
+        cues.clear()
+        frame()
+        check("region update", word(region_state + 0x58), 1)
+        check("region count", word(region_list + 4), count)
+        check("last page", word(region_list + 8), count - 6)
+        check("scroll limit", word(scroll + 12), count - 6)
+        check("page size", word(scroll + 16), 6)
+        check(
+            "temporary language",
+            word(profile + 0x2438),
+            settings & ~0x700 | language << 8,
+        )
+        if (
+            cards != [original, language]
+            or languages != [language]
+            or prompts != [(0x6D6, 2)]
+        ):
+            raise SystemExit(f"{code} region setup: {cards}, {languages}, {prompts}")
+        expected = [GRAPHICS[0], ("/charamake/chiikibg_under.lz5bg", 8), *GRAPHICS[3:5]]
+        if graphics != expected or released != [
+            p for p, target in expected if target != 2
+        ]:
+            raise SystemExit(f"{code} region graphics: {graphics}, {released}")
+        if cursors != [
+            base + ext
+            for base in ("/charamake/chiikiobj.lz", "/menucommon/select_cursor02.lz")
+            for ext in ("ncer", "nanr", "ncgr", "nclr")
+        ]:
+            raise SystemExit(f"{code} region cursor: {cursors}")
+        for display in (0x04000000, 0x04001000):
+            check("region planes", word(display) & 0x1F00, 0x1D00)
+
+        def page(top):
+            check("region page", word(region_list + 0x1C), top)
+            check("scroll position", word(scroll + 8), top)
+            # GBR follows the 50 US states in the English table.
+            base = 0x173E if code == "GBR" else 0x170C
+            ids = [base + i if i else 0x1749 for i in range(top, top + 6)]
+            expected = [game_text + word(game_index + 4 * i) for i in ids]
+            if rows != expected:
+                raise SystemExit(f"{code} page {top}: {rows}, expected {expected}")
+            rows.clear()
+
+        page(0)
+        for _ in range(16):
+            frame()
+        check("region ready", word(region_state + 0x58), 0x10001)
+        if stylus:
+            for x, y in ((11, 28), (224, 28), (12, 27), (12, 42)):
+                point(x, y)
+                point(x, y, True)
+                check("outside region", word(region_state + 0x58), 0x10001)
+            for i in range(6):
+                point(12, 28 + i * 24)
+                check("region row", word(region_list + 0x18), i)
+            point(223, 161, True)
+            cpu.mem_write(touch, bytes(0x34))
+            choice = 5
+            moves = 5
+        else:
+            store(keys + 0x50, 1 << 16)
+            moves = 0
+            top = 0
+            for key, delta in ((16, 6), (32, -6)):
+                while True:
+                    store(keys + 0x54, key << 16)
+                    frame()
+                    new_top = min(count - 6, max(0, top + delta))
+                    if new_top == top:
+                        break
+                    top = new_top
+                    page(top)
+                    moves += 1
+            for i in range(count):
+                store(keys + 0x54, 128 << 16)
+                frame()
+                check("region row", word(region_list + 0x18), min(i + 1, 5))
+                if 5 <= i < count - 1:
+                    page(i - 4)
+            choice = count - 1
+            moves += choice
+            for i in range(6):
+                store(keys + 0x54, 64 << 16)
+                frame()
+                check("region row up", word(region_list + 0x18), max(4 - i, 0))
+            page(count - 7)
+            for _ in range(6):
+                store(keys + 0x54, 128 << 16)
+                frame()
+            page(count - 6)
+            moves += 12
+            store(keys + 0x54, 1)
+            frame()
+            store(keys + 0x54, 0)
+            # A delays the blink. A valid touch release enters it immediately.
+            for _ in range(29):
+                frame()
+        check("region confirmed", word(region_state + 0x58), 0x20001)
+        check("region before blink", word(profile + 0x2C), 0xA5A5FFFF)
+        if rows or cues != [0x49] * moves + [0x4A]:
+            raise SystemExit(f"{code} unexpected redraws or cues: {rows}, {cues}")
+        for i in range(1, 33):
+            frame()
+            check("region choice", word(profile + 0x2C), 0xA5A50000 | choice)
+            check("region blink", word(region_state + 0x68), (i >> 2) & 1)
+        check("region fading out", word(region_state + 0x58), 0x30001)
+        for _ in range(16):
+            frame()
+        check("region cleanup", word(region_state + 0x58), 2)
+        frame()
+        check("region terminator", word(region_state + 0x58), 3)
+        check("language restored", word(profile + 0x2438), settings)
+        check("setup still active", word(setup), 2)
+        for display in (0x04000000, 0x04001000):
+            check("region hidden", word(display) & 0x1F00, 0)
+        if freed != [2, 1] or cards != [original, language, original]:
+            raise SystemExit(f"{code} region cleanup: {freed}, {cards}")
+
+    for route in ("buttons", "drag", *REGIONS):
         start(5, 5)
         initialize(1, 41)
         cpu.mem_write(touch, bytes(0x34))
@@ -281,7 +443,15 @@ def check_country(title: Uc, addresses: dict[str, int], members: set[str]) -> No
         check("selector ready", word(selector), 0x10001)
         for display in (0x0400006C, 0x0400106C):
             check("fade in", word(display) & 0xFFFF, 0)
-        if stylus:
+        if route in REGIONS:
+            index = COUNTRIES.index(route)
+            x, y = 4 + 36 * (index % 7), 4 + 28 * (index // 7)
+            point(x, y)
+            if index != 41:
+                cursor(index)
+            point(x, y, True)
+            moves = int(index != 41)
+        elif route == "drag":
             for x, y in ((3, 4), (36, 4), (4, 3), (4, 28)):
                 point(x, y)
                 point(x, y, True)
@@ -314,6 +484,8 @@ def check_country(title: Uc, addresses: dict[str, int], members: set[str]) -> No
             store(keys + 0x54, 1)
             frame()
         check("confirmed", word(selector), 0x20001)
+        cpu.mem_write(touch, bytes(0x34))
+        store(keys + 0x54, 0)
         check("confirmed country", word(selector + 8), index)
         if cues != [0x49] * moves + [0x4A]:
             raise SystemExit(f"country cues: {cues}")
@@ -337,20 +509,11 @@ def check_country(title: Uc, addresses: dict[str, int], members: set[str]) -> No
         check("next setup stage", word(setup), 2)
         # Stage 2 tests the displayed code. The synthetic release on ARG
         # leaves USA displayed, while the D-pad route finishes on SWE.
-        stages.clear()
-        if stylus:
-            for step in range(1, 4):
-                frame()
-                check(
-                    "follow-up step",
-                    word(addresses["data_ov013_021d42e4"] + 0x58),
-                    step,
-                )
-                check("follow-up stage", word(setup), 2)
+        if route != "buttons":
+            select_region("USA" if route == "drag" else route, route == "drag")
         frame()
-        check("follow-up exit", word(setup), 3)
-        if stages != (list(FOLLOW_UP) if stylus else []):
-            raise SystemExit(f"country follow-up calls: {stages}")
+        check("region exit", word(setup), 3)
+        check("country preserved", word(setup + 0x30), 0x10000 | index)
         # Re-enter the selector with a different default and the previous choice.
         store(setup, 1)
         store(selector, 0)

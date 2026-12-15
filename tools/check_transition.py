@@ -341,6 +341,11 @@ def run(root: Path) -> None:
     archives = pac.nitrofs_files(rom)
     archive = archives["Data_arc_pac/logo.pac"]
     logo_files = {"/logo/" + name: data for name, data in pac.parse_pac(archive)}
+    messages = {
+        name: data
+        for name, data in pac.parse_pac(archives["Data_arc_pac/bin2.pac"])
+        if name.startswith(("game_indx_", "game_text_"))
+    }
     members = {
         f"/{group.lower()}/{name}"
         for group in ("CharaMake", "Common", "MenuCommon")
@@ -679,7 +684,7 @@ def run(root: Path) -> None:
         check("initial setup stage", word(setup), 0)
         check("initial setup substage", word(setup + 4), 0)
         if not stylus:
-            check_country(cpu, addresses, members)
+            check_country(cpu, addresses, members, messages)
         for i, name in enumerate(STAGES_13):
             stubs[addresses[name]] = name
             store(setup + 4, 123)
@@ -867,7 +872,8 @@ def run(root: Path) -> None:
         check("preserved callback", word(current), installed)
     print(
         f"{root} OK: displays, windows, fades, Flash paths, 2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
-        "New Game via (1, 13) -> (1, 18), 42 countries, 24 returns via (6, 0) -> (28, 31), 50 indices"
+        "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
+        "24 returns via (6, 0) -> (28, 31), 50 indices"
     )
 
 

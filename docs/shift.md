@@ -287,13 +287,48 @@ repeat every 36 pixels across and 28 down. Gaps reject input. After confirmation
 32 blink frames and 16 fade frames precede cleanup. The halfword at
 0x02154134 holds the choice and overrides the default on re-entry.
 
-Stage 2 uses the last highlighted index at 0x021D42CC. Only FRA, DEU,
-ITA, JPN, KOR, ESP, GBR and USA enter the table at 0x02153F44. A synthetic
-press on USA followed by release on ARG stores ARG but still enters that
-table. Confirming SWE with A skips it. The three follow-up handlers return
-simulated success. File I/O, rendering and audio are intercepted. The test
-does not establish whether the same input sequence occurs on hardware
-or whether the flags render correctly.
+#### Home region
+
+Stage 2 uses the last highlighted index at 0x021D42CC. Only the eight
+countries below enter the table at 0x02153F44. Confirming SWE with A
+skips it. A synthetic press on USA followed by release on ARG stores ARG
+but opens the US list. The test also presses and releases each eligible
+flag without changing targets.
+
+The three handlers at 0x02151CF8, 0x02152448 and 0x021529A8 run on ARM.
+The first requests prompt 0x6D6 before switching the profile language.
+Each list starts with [GAME message](formats/game_text.md) 0x1749 for
+an unspecified region. The counts include that row.
+
+| Country | Temporary language | Rows | Remaining message IDs |
+| --- | --- | ---: | --- |
+| FRA | 3 French | 27 | 0x170D–0x1726 |
+| DEU | 2 German | 17 | 0x170D–0x171C |
+| ITA | 4 Italian | 21 | 0x170D–0x1720 |
+| JPN | 0 Japanese | 48 | 0x170D–0x173B |
+| KOR | 6 Korean | 17 | 0x170D–0x171C |
+| ESP | 5 Spanish | 19 | 0x170D–0x171E |
+| GBR | 1 English | 11 | 0x173F–0x1748 |
+| USA | 1 English | 51 | 0x170D–0x173E |
+
+The test supplies the GAME tables from each build's `bin2.pac` and checks
+the addresses returned by `GameText_Get` for all six visible rows on each
+redraw. Left and Right scroll six rows at a time, clamped to the first
+and last full pages. Up and Down move one row. Overlay 1 owns the scroll
+state at 0x0214C22C and the update at 0x02141730. Five literal sites in
+overlay 13 check these references when the overlays move independently.
+
+A waits another 29 frames before the blink phase. Touch release inside
+a row enters it immediately. The first target spans x = 12–223 and
+y = 28–41 inclusive, repeating every 24 pixels down. On the first blink
+frame the game writes the zero-based row plus the scroll offset to the
+halfword at `gSaveProfile + 0x2C`. After 32 blink frames and 16 fade
+frames, cleanup restores the original language and frees both display
+buffers. The next call advances to stage 3.
+
+File loading, text drawing, sprite submission and audio use test doubles.
+These checks do not verify rendering, reproduction of the synthetic gesture
+on hardware or persistence of the chosen region in a cartridge save.
 
 ## Runtime checks and limits
 

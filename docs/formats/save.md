@@ -28,6 +28,11 @@ valid, it tries copy 1 first only when its generation is exactly one greater
 than that of copy 0. This test does not wrap at 15. A bad profile can trigger
 a retry with the other valid directory.
 
+During [New Game](../shift.md#home-region), overlay 13 writes the home
+region index to the 16-bit field at offset 0x2C in the in-memory profile.
+Index zero denotes an unspecified region. The other indices depend on
+the country. The ARM test stops before writing this choice to backup memory.
+
 ## Directory and files
 
 | Offset | Contents |

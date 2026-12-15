@@ -149,8 +149,14 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0214DF50, "ov013"),
             (0x0214DF54, "ov013"),
             (0x02151BFC, "ov013"),
+            (0x0215298C, "ov001"),
             (0x02152AC0, "ov013"),
             (0x02152AC4, "ov013"),
+            # The region selector uses overlay 1's scroll state and update.
+            (0x02152D80, "ov001"),
+            (0x02152E40, "ov001"),
+            (0x02152E54, "ov001"),
+            (0x02152E58, "ov001"),
             *[(site, "ov001" if site == 0x02153690 else "ov013")
               for site in range(0x02153680, 0x021536A0, 4)],
             *[(site, "ov013") for site in range(0x02153778, 0x02153784, 4)],

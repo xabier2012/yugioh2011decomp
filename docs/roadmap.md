@@ -83,7 +83,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 6. [LZ10 and LZ11 members](formats/pac.md#edit-compressed-members) can be
    edited as uncompressed binaries.
 7. [NCLR palette colors](formats/nclr.md) can be edited in CSV for all
-   1,661 palettes. Tile graphics, backgrounds and other tables remain open.
+   1,661 palettes.
+8. [NCGR tiles](formats/ncgr.md) can be edited in indexed PNG sheets for all
+   1,660 members. Backgrounds and other tables remain open.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

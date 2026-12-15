@@ -58,7 +58,8 @@ For the six lists in `bin.pac`, use
 
 ## Edit compressed members
 
-For palette colors, use the [NCLR CSV workflow](nclr.md#edit-colors).
+Use [indexed PNG sheets](ncgr.md#edit-a-tile-sheet) for tile graphics
+and [NCLR CSVs](nclr.md#edit-colors) for palette colors.
 For other changes, edit the decompressed binary as described below.
 
 Run `python tools/lz.py verify orig/baserom_eur.nds` to decompress and recompress

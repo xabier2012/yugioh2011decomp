@@ -24,7 +24,8 @@ number 8. Use the existing bank numbers even when there are gaps.
 Rows may be reordered. Each original pair of bank and index must appear
 exactly once. The writer changes only the low 15 bits of each color word.
 The original PAC member supplies the headers, bank layout and compression
-mode. Color edits apply to all graphics sharing the palette.
+mode. Color edits apply to all graphics sharing the palette. To change
+which colors individual pixels use, edit the [NCGR tile indices](ncgr.md).
 
 To work on a subset, mirror the extracted paths under `--palettes` and append
 `.csv` to each selected filename. Rerun configure when adding or removing

@@ -213,7 +213,7 @@ def pack_directory(template: Path, directory: Path, output: Path, *replacements:
         originals = {safe_name(name): (name, blob) for name, blob in members
                      if Path(name).suffix.lower().startswith(".lz")}
         for raw in raw_members:
-            if not raw.name.endswith((".raw", ".lznclr.csv")) or raw.stem not in originals:
+            if not raw.name.endswith((".raw", ".lznclr.csv", ".lzncgr.png")) or raw.stem not in originals:
                 raise ValueError(f"{raw.name}: no matching compressed member in {template}")
             name, blob = originals[raw.stem]
             if name in replaced or name in compressed:
@@ -224,6 +224,10 @@ def pack_directory(template: Path, directory: Path, output: Path, *replacements:
                 raise ValueError(f"{name}: missing compression header")
             if raw.name.endswith(".lznclr.csv"):
                 from nclr import rebuild
+
+                compressed[name] = rebuild(blob, raw)
+            elif raw.name.endswith(".lzncgr.png"):
+                from ncgr import rebuild
 
                 compressed[name] = rebuild(blob, raw)
             else:
@@ -263,7 +267,7 @@ def main() -> int:
     pack.add_argument("output", type=Path)
     pack.add_argument("--replace", type=Path, action="append", default=[],
                       help="use a generated file for the member of the same name (repeatable)")
-    pack.add_argument("--raw-list", type=Path, help="JSON array of .lz*.raw and .lznclr.csv input paths")
+    pack.add_argument("--raw-list", type=Path, help="JSON array of raw, palette CSV and tile PNG input paths")
     config = sub.add_parser("rom-config", help="prepare a dsd configuration for ninja pac")
     config.add_argument("source", type=Path)
     config.add_argument("files", type=Path)

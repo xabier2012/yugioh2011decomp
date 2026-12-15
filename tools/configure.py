@@ -11,6 +11,7 @@ Usage:
     python tools/configure.py eur --limits extract/eur_pac/limits
     python tools/configure.py eur --lz extract/eur_pac/raw
     python tools/configure.py eur --palettes extract/eur_pac/palettes
+    python tools/configure.py eur --tiles extract/eur_pac/tiles
 
 Ninja targets:
     (default)     objdiff.json, dsd checks and the SHA-1 comparison
@@ -124,6 +125,7 @@ parser.add_argument("--decks", type=Path, help="read decks from this JSON Lines 
 parser.add_argument("--limits", type=Path, help="read limitYYYYMM.json files from this directory")
 parser.add_argument("--lz", type=Path, help="recompress <archive>/<member>.lz*.raw files from this directory")
 parser.add_argument("--palettes", type=Path, help="read <archive>/<member>.lznclr.csv files from this directory")
+parser.add_argument("--tiles", type=Path, help="read <archive>/<member>.lzncgr.png files from this directory")
 parser.add_argument("--compiler", type=Path, help="pre-installed mwccarm root (contains <version>/mwccarm.exe)")
 parser.add_argument("--dsd", type=Path, help="pre-installed dsd executable")
 parser.add_argument("-w", dest="wine", default="./wibo", help="wibo/wine path (Linux/macOS only)")
@@ -427,7 +429,7 @@ def write_link(n: ninja_syntax.Writer, project: Project, lcf: str, objects: str,
 def raw_sources(files: dict[str, bytes]) -> dict[str, dict[str, str]]:
     """Resolve editable compressed members against archive names before writing Ninja."""
     sources = {}
-    for root, pattern in ((args.lz, "*.raw"), (args.palettes, "*.lznclr.csv")):
+    for root, pattern in ((args.lz, "*.raw"), (args.palettes, "*.lznclr.csv"), (args.tiles, "*.lzncgr.png")):
         if not root:
             continue
         found = False
@@ -516,6 +518,8 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                 scripts.append("tools/lz.py")
                 if any(source.endswith(".lznclr.csv") for source in raw[path].values()):
                     scripts.append("tools/nclr.py")
+                if any(source.endswith(".lzncgr.png") for source in raw[path].values()):
+                    scripts.append("tools/ncgr.py")
                 variables["raw"] = json.dumps(list(raw[path].values())).replace("$", "$$")
             n.build(output, "pack_lz" if path in raw else "pack_pac", template,
                     implicit=[*scripts, *members.values()], variables=variables)

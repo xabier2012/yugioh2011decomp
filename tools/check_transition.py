@@ -8,6 +8,7 @@ from pathlib import Path
 
 import lz
 import pac
+from check_country import check_country
 from check_shift import check, overlays
 from check_title import check_labels, check_overlay18, check_title
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
@@ -271,9 +272,15 @@ def check_displays(root, table, addresses):
 def run(root: Path) -> None:
     rom = (root / "yugioh2011_eur.nds").read_bytes()
     table = overlays(rom)
-    archive = pac.nitrofs_files(rom)["Data_arc_pac/logo.pac"]
+    archives = pac.nitrofs_files(rom)
+    archive = archives["Data_arc_pac/logo.pac"]
     logo_files = {"/logo/" + name: data for name, data in pac.parse_pac(archive)}
-    del rom
+    members = {
+        f"/{group.lower()}/{name}"
+        for group in ("CharaMake", "Common", "MenuCommon")
+        for name, _ in pac.parse_pac(archives[f"Data_arc_pac/{group}.pac"])
+    }
+    del rom, archives
     symbols = (root / "arm9.o.xMAP").read_text(encoding="utf-8", errors="replace")
     addresses = {
         name: int(address, 16)
@@ -605,6 +612,8 @@ def run(root: Path) -> None:
         setup = addresses["data_ov013_02154104"]
         check("initial setup stage", word(setup), 0)
         check("initial setup substage", word(setup + 4), 0)
+        if not stylus:
+            check_country(cpu, addresses, members)
         for i, name in enumerate(STAGES_13):
             stubs[addresses[name]] = name
             store(setup + 4, 123)
@@ -792,7 +801,7 @@ def run(root: Path) -> None:
         check("preserved callback", word(current), installed)
     print(
         f"{root} OK: displays, windows, fades, 2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
-        "New Game via (1, 13) -> (1, 18), 24 returns via (6, 0) -> (28, 31), 50 indices"
+        "New Game via (1, 13) -> (1, 18), 42 countries, 24 returns via (6, 0) -> (28, 31), 50 indices"
     )
 
 

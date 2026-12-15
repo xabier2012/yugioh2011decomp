@@ -81,10 +81,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 4. [The overlay 2 transition](shift.md#follow-the-transition-from-overlay-2-to-16)
    has nine test layouts. An isolated ARM test checks all four title
    exits. Buttons and touch select Wi-Fi or [New Game](shift.md#new-game).
-   Wi-Fi leads to 6 and 0, then back to 28 and 31. New Game reaches the
-   dispatchers in 13 and 18 with simulated stage results.
+   Wi-Fi leads to 6 and 0, then back to 28 and 31. New Game runs profile
+   setup and the 42-country selector in 13. The test checks the next
+   branch for every flag and uses simulated results for the remaining
+   handlers in 13 and 18.
    Three combined layouts [match the first save in melonDS](shift.md#runtime-checks-and-limits).
-   Exercise the stage handlers and verify the load order in game.
+   Exercise the three handlers at 0x02153F44 and verify the load order in game.
 
 ## Phase 5 — Editable data (in progress)
 

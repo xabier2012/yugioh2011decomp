@@ -169,16 +169,22 @@ def test_new_game_layout():
 
 
 @pytest.mark.parametrize(
-    "module,padding,end,sites",
+    "module,padding,ends,sites",
     [
         (
             "ov013",
             64,
-            0x021536A0,
+            (0x021536A0, 0x02153784, 0x02153F50),
             [
                 (0x0214CF4C, 0x02154104, 64),
                 (0x0214CF50, 0x02153680, 64),
                 (0x0214CF54, 0x0214E104, 160),
+                (0x0214D064, 0x02153828, 64),
+                (0x0214DF50, 0x021D4180, 64),
+                (0x0214DF54, 0x02153778, 64),
+                (0x02151BFC, 0x021D42C0, 64),
+                (0x02152AC0, 0x021D42E4, 64),
+                (0x02152AC4, 0x02153F44, 64),
                 (0x02153680, 0x0214CADC, 64),
                 (0x02153684, 0x0214DF08, 64),
                 (0x02153688, 0x02152A70, 64),
@@ -187,12 +193,18 @@ def test_new_game_layout():
                 (0x02153694, 0x0214CC30, 64),
                 (0x02153698, 0x0214CD20, 64),
                 (0x0215369C, 0x0214CE60, 64),
+                (0x02153778, 0x0214D340, 64),
+                (0x0215377C, 0x0214DAD4, 64),
+                (0x02153780, 0x0214DEA8, 64),
+                (0x02153F44, 0x02151CF8, 64),
+                (0x02153F48, 0x02152448, 64),
+                (0x02153F4C, 0x021529A8, 64),
             ],
         ),
         (
             "ov018",
             160,
-            0x0215C0BC,
+            (0x0215C0BC,),
             [
                 (0x0214E090, 0x021A369C, 0),
                 (0x0214E0BC, 0x0214D814, 0),
@@ -208,12 +220,12 @@ def test_new_game_layout():
         ),
     ],
 )
-def test_new_game_checks_local_and_shared_pointers(module, padding, end, sites):
+def test_new_game_checks_local_and_shared_pointers(module, padding, ends, sites):
     start = 0x0214C840
     layout = expected_layout(
         "shift-setup", {"ov013": (13, start), "ov018": (18, start)}
     )
-    original = bytearray(end - start + 4)
+    original = bytearray(max(ends) - start + 4)
     shifted = bytearray(len(original) + padding)
     for site, target, delta in sites:
         struct.pack_into("<I", original, site - start, target)
@@ -225,6 +237,8 @@ def test_new_game_checks_local_and_shared_pointers(module, padding, end, sites):
         struct.pack_into("<I", broken, site - start + padding, target + wrong)
         with pytest.raises(SystemExit, match=f"{module} callback/data {site:#010x}"):
             check_callbacks(module, start, original, broken, layout)
-    shifted[-4] = 1
-    with pytest.raises(SystemExit, match="terminator"):
-        check_callbacks(module, start, original, shifted, layout)
+    for end in ends:
+        broken = shifted.copy()
+        broken[end - start + padding] = 1
+        with pytest.raises(SystemExit, match="terminator"):
+            check_callbacks(module, start, original, broken, layout)

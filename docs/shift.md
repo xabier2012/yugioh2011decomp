@@ -242,7 +242,8 @@ They change from 0x0214CEF4 and 0x0214E104 to 0x0214CF34 and 0x0214E1A4.
 The literal at 0x0214CF54 in the original overlay 13 must also point to
 the new entry in 18. The fifth stage at 0x02153690 still points into
 overlay 1 at 0x021469DC. The static check covers both stage tables,
-their terminators and the dispatchers' state pointers.
+two nested tables in overlay 13, their terminators and the dispatchers'
+state pointers.
 
 Without a profile, the CPU test selects New Game with A or a touch
 released at (48, 64). It rejects (47, 64), checks cue 0x55 and intercepts
@@ -257,8 +258,42 @@ initialization, the update and sprite calls for both displays, and a
 call to 0x02033B5C with 0x08F00000 when entering stage 2 with the word
 at 0x0215E694 clear. Setting it to 1 suppresses that call. The final
 stage skips the display calls on completion. The next invocation returns
-1. Both dispatchers run linked ARM instructions with stubbed stage
-handlers. This does not verify the country selection screen.
+1. These dispatcher tests substitute stage results to exercise each path.
+
+#### Country selection
+
+The transition test runs [check_country.py](../tools/check_country.py) on a
+copy of RAM after the title hands control to overlay 13. To compare the
+original link with both ways of moving overlay 13, run
+
+```sh
+ninja sha1 shift shift-setup
+python tools/check_transition.py build/eur build/eur/shift build/eur/shift-setup
+```
+
+Stage 0 reads bits 8–10 of the word at `gSaveProfile + 0x2438` and bits
+0–2 of the byte at +0x0C. The test tries all 64 pairs. If both fields
+are zero or both are nonzero, the game copies the string at +0x0D to
+0x02154110. Otherwise it clears 32 bytes. Overlay 1 receives this buffer
+and a separate 512 KiB workspace.
+
+Stage 1 runs the three handlers at 0x02153778. With no previous choice,
+region 2 selects JPN, GBR, DEU, FRA, ITA, ESP, JPN or JPN for language
+values 0 through 7. Regions 0, 1 and 3 select JPN, USA and KOR. The test
+checks seven graphics requests and four cursor paths against the ROM's
+PAC directories. Both the D-pad and touch traverse the 42 codes at
+0x02153828. The first 32 × 24 touch target begins at (4, 4). Targets
+repeat every 36 pixels across and 28 down. Gaps reject input. After confirmation,
+32 blink frames and 16 fade frames precede cleanup. The halfword at
+0x02154134 holds the choice and overrides the default on re-entry.
+
+Stage 2 uses the last highlighted index at 0x021D42CC. Only FRA, DEU,
+ITA, JPN, KOR, ESP, GBR and USA enter the table at 0x02153F44. A synthetic
+press on USA followed by release on ARG stores ARG but still enters that
+table. Confirming SWE with A skips it. The three follow-up handlers return
+simulated success. File I/O, rendering and audio are intercepted. The test
+does not establish whether the same input sequence occurs on hardware
+or whether the flags render correctly.
 
 ## Runtime checks and limits
 

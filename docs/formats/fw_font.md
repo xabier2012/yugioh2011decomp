@@ -1,0 +1,92 @@
+# FW glyphs and Latin spacing
+
+[fw_font.py](../../tools/fw_font.py) rebuilds the eight uncompressed
+members of `Data_arc_pac/font.pac`. Start with [extracted PACs](pac.md).
+Keep these sheets separate from the [monochrome LCFont sheets](lcfont.md).
+
+```sh
+python tools/fw_font.py export extract/eur_pac/Data_arc_pac/font extract/eur_pac/fw_fonts
+python tools/configure.py eur --fw-fonts extract/eur_pac/fw_fonts
+ninja pac-sha1
+```
+
+Export accepts a single member or a directory and refuses to replace
+existing files. A subset of the eight sheets is enough. Keep each
+`.bin.png` filename and the matching `.bin.csv` for every Latin sheet.
+Rerun configure when adding or removing inputs. Use `ninja pac` after
+edits and `ninja pac-sha1` after restoring the originals.
+
+## Editing
+
+The PNG has 16 cells per row in slot order. Preserve the dimensions,
+opaque 8-bit grayscale mode and exact levels 0, 17, 34, …, 255. Each
+level represents a four-bit value multiplied by 17. Leave unused cells
+in the last row black. The CSV has one row per byte code and an integer
+advance from 0 to 15. Row order is immaterial.
+
+```sh
+python tools/fw_font.py locate fw_r1212l.bin 0x46
+python tools/fw_font.py locate fw_r1212a.bin 0x82A0
+python tools/fw_font.py build extract/eur_pac/fw_fonts/fw_r1212l.bin.png build/eur/fw-test.bin
+```
+
+These lookups return slot 70 at (72, 48) and slot 283 at (132, 204).
+Coordinates mark the upper left pixel. The build command reads the
+sibling CSV automatically. No original member is needed to encode it.
+
+## Storage and lookup
+
+Both series store consecutive square glyphs of side 8, 10, 12 or 14.
+Rows run left to right with the even pixel in the low nibble. A glyph
+occupies half the square of the side length in bytes. The drawing path
+at 0x02005EA4 passes a half-side byte stride to 0x01FF8244.
+
+* Each Latin (`l`) file starts with 128 bytes of advances. Even byte
+  codes use the low nibble. The 256 glyphs follow in byte code order.
+  The size-specific cache at 0x020B266C holds the prefix for the reader
+  at 0x02002328. The Latin pointer calculation at 0x02002384 skips it.
+* Wide (`a`) files start directly with glyphs. The non-Korean path at
+  0x02002DC4 accounts for the discontinuities below. The 8-pixel file
+  ends at slot 690 (0x897C). The other three end at 6,933.
+
+| Representative game codes | Slots |
+| --- | ---: |
+| 0x8140–0x83D6 | 0–525 |
+| 0x8754–0x875D | 526–535 |
+| 0x889F–0x9FFC | 536–4,953 |
+| 0xE040–0xEAA4 | 4,954–6,933 |
+
+Use trailing bytes 0x40 through 0xFC except 0x7F. The editor accepts
+one code per stored slot, including blanks. Some other inputs alias
+these slots through the game's arithmetic. Which codes actually reach
+these readers depends on the text mode and the caller.
+
+## Verification
+
+With Unicorn installed, run [check_fw_font.py](../../tools/check_fw_font.py)
+against a link directory and a ROM containing the desired archive.
+
+```sh
+python tools/check_fw_font.py build/eur --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+The check preloads the font pointers and cache, selects Latin or
+non-Korean wide mode and calls the linked Thumb routines for all
+22,517 slots and 1,024 advances. The base, mod and 17 shift links
+agreed. This bypasses file loading and screen rendering.
+
+A separate base-link experiment called 0x02005EA4 with 0x46 for Latin
+and 0x82A0 for wide sheets. Start with a cleared four-tile-wide buffer,
+draw at (0, 7) and (7, 7), and sweep the pixel at relative (1, 1) from
+0 through 15 in each of the eight members. Across all 256 draws, each
+source value below 4 yielded pixel value 0 and each value from 4 through
+15 yielded 1 in the destination pixel. This threshold applies to this
+drawing path. The PNG preserves all 16 levels.
+
+Changing the 12-pixel Latin advance for 0x46 from 7 to 6 alone rebuilt
+byte 35 and the cached reader returned 6. Inverting the pixel one
+column right and one row down from each example origin changed only
+the high nibble at offset 0x1436 in the Latin file and 0x4F9E in
+the wide file. The combined edit changed just those three bytes across
+the unpacked members. Restoring the inputs recovered the original ROM
+SHA-1. Visual spacing and glyph selection in game remain unverified.

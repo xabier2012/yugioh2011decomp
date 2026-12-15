@@ -98,13 +98,15 @@ with `palettes tiles maps` in `options`, corresponding to `--palettes`,
 
 | Access | Members | What the build accepts |
 | --- | ---: | --- |
-| `editor` | 15,255 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
+| `editor` | 15,263 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
 | `container` | 211 | `--narcs` rebuilds a directory of binary files. |
 | `raw` | 0 | Members with only a decoded byte stream as input. The `--lz` option remains available for compressed members. |
-| `binary` | 25 | Direct replacement of the extracted member. |
+| `binary` | 17 | Direct replacement of the extracted member. |
 
 The [RPG font](rpg_font.md) and [LCFont](lcfont.md) editors accept
-monochrome PNG sheets. The binary group includes files
+monochrome PNG sheets. The [FW editor](fw_font.md) rebuilds all eight
+members of `font.pac` from grayscale PNGs and Latin advance CSVs.
+The binary group includes files
 such as makefiles that can already be opened in an external editor.
 
 Rows with a `child` describe a second level of storage. Keep them separate

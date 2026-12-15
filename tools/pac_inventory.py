@@ -16,6 +16,7 @@ import card_sort
 import card_text
 import deck_index
 import game_text
+import fw_font
 import lcfont
 import lz
 import name_filter
@@ -110,6 +111,9 @@ def editor(archive: str, name: str, suffix: str, raw: bytes) -> str:
     if archive == "RACE" and race_road.MEMBER.fullmatch(name):
         race_road.row_count(raw)
         return "race-roads"
+    if archive == "font" and name in fw_font.FONTS:
+        fw_font.layout(name, raw)
+        return "fw-fonts"
     if archive == "LCFont" and name in lcfont.FONTS:
         lcfont.layout(name, raw)
         return "fonts"

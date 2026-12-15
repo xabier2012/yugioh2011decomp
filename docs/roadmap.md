@@ -280,6 +280,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     spells and monsters. The Gravekeeper filter responds to a monster
     flag edit. Test the resulting behavior in a duel and trace the
     consumers of the field spell flag.
+74. [FW fonts](formats/fw_font.md) expose all 22,517 glyph slots and
+    1,024 Latin advances in `font.pac`. The linked ARM9 readers agree
+    on every pointer and advance. Identify a screen using each series
+    and check the edited glyphs and spacing in game.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

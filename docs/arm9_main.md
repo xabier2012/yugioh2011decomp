@@ -34,7 +34,7 @@ handler; what the device is, and whether the block is a library, is open.
 | Range | Mode | Contents | Evidence | Certainty |
 | --- | --- | --- | --- | --- |
 | 0x02000000-0x02000c5c | ARM, Thumb | Startup (`Entry` at 0x02000800) and the `[SDK+...]` library tags (0x02000bab-0x02000c50) | ROM header entry point; strings | verified |
-| 0x02000c5c-0x02009cc4 | Thumb, some ARM | Game code (fonts: `font/%s.bin` at 0x02002328) | strings | likely |
+| 0x02000c5c-0x02009cc4 | Thumb, some ARM | Game code including [FW advances and glyph lookup](formats/fw_font.md) at 0x02002328 and 0x02002478 | strings and ARM9 reader checks | likely |
 | about 0x02009cc4-0x0200ca40 | Thumb | `kt_net_adhoc.c`, `kt_net_adhoc_call.c`, `kt_net_adhoc_wmapi.c`: an ad-hoc wireless module that keeps its source file names for error reports | 52 of the 101 functions from 0x02009cc4 to 0x0200c9cc load one of the three names; the exact ends are open | likely |
 | 0x0200ca40-0x020310e4 | Thumb | Game code: GameSpy keys and ranking queries (0x020106a0, 0x02014990), deck and enemy files (0x02018108, 0x0201ae84), 2D duel graphics (0x02017bf8-0x02021e04), card data loaders for `bin2/CARD_*.bin` (0x020297c4-0x0202bb2c), cartridge saves and shared overlay state (0x0202bb90-0x020310e4) | strings, callers and matched code | verified for the functions named |
 | 0x020310e4-0x0203c324 | ARM | First library; refers to the sound archive `ds_data_hed.sdat` (0x020316e4) | strings | open |

@@ -263,10 +263,20 @@ The MTL maps diffuse, ambient, specular and emission colors to `Kd`, `Ka`,
 `map_Kd`. The texture coordinates use U = S / width and V = 1 − T / height,
 where S and T are in texels. Coordinates outside 0–1 are preserved.
 
-This is a local-space preview with UVs **before** texture transforms.
-It omits vertex colors, scene matrices and animation. Lighting, texture
-wrapping and transparency depend on the viewer. Use the game to check
-the final appearance.
+By default the OBJ uses UVs **before** texture transforms. To see the
+effect of [`transforms.csv`](#edit-texture-transforms), export a second
+preview with the static material matrices applied.
+
+```sh
+python tools/nsb.py preview-textured edits/model.lznsbmd build/transformed --apply-transforms
+```
+
+For example, setting a stored S scale to 2 with no rotation or translation
+doubles U. The option changes the UVs in the OBJ and leaves the MTL and
+PNGs alone. Materials without a texture matrix keep their original UVs.
+Both previews use local coordinates and omit vertex colors, scene matrices
+and animation. Lighting, texture wrapping and transparency depend on the
+viewer. Use the game to check the final appearance.
 
 ## Edit model colors
 
@@ -835,3 +845,41 @@ walk of the display lists. PNG encoding and decoding preserved every
 rendered RGBA pixel. The command-line checks covered all seven texture
 formats, edits to UVs and material colors, and a model without textures.
 Rendering in a third-party viewer and in the game remains unverified.
+
+### Static UV transforms
+
+The top two bits of the word at material offset 0x14 select texture
+coordinate generation. All 350 materials with stored transforms use
+mode 1 and draw 354 shapes in 122 models. The other materials use mode
+0. This field is separate from the model's [matrix convention](#texture-matrix-layout)
+at offset 0x16, which is zero throughout BYYP.
+
+The [preview](../../tools/mesh.py) combines the eight ARM9 matrix cases
+using unit scale, sine zero, cosine one and zero translation for omitted
+pairs. Scale and rotation products use signed long multiplies shifted
+right by 12. Aspect correction uses the low 32 bits of the product
+before the arithmetic shift. Rotation alone pivots about the center.
+Scale alone keeps S = 0 and T = height fixed. A positive S translation
+subtracts from S and a positive T translation adds to T before the OBJ
+vertical flip. At `0x0204E0C4` the routine applies the magnification
+factors from material offsets 0x24 and 0x28. Both equal 4096 in the
+original textured materials.
+
+For raw signed S and T in sixteenths of a texel, the preview computes
+the following coordinates from the submitted 4×4 matrix words. It keeps
+fractional precision through OBJ conversion and does not simulate
+rasterization.
+
+```text
+U =     (S * m[0] + T * m[4] + m[12]) / (65536 * width)
+V = 1 - (S * m[1] + T * m[5] + m[13]) / (65536 * height)
+```
+
+The six coefficients matched the ARM9 routine from `0x0204E044` to
+`0x0204E164` for all 350 original transforms and 800 synthetic inputs
+covering all eight omission masks. The check ran the routine in Unicorn
+with the divider result supplied separately. Of the 48,683 UV commands
+on these shapes, 47,110 changed. Replacing the stored pairs with identity
+values in one model per observed layout reproduced the default UVs and
+left geometry, materials and images unchanged. In-game rendering remains
+unverified.

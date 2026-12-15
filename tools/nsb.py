@@ -15,6 +15,7 @@ Usage:
     python tools/nsb.py preview-blocks edits/model.lznsbmd 0 build/preview.png
     python tools/nsb.py preview-obj edits/model.lznsbmd build/preview.obj
     python tools/nsb.py preview-textured edits/model.lznsbmd build/preview
+    python tools/nsb.py preview-textured edits/model.lznsbmd build/transformed --apply-transforms
     python tools/nsb.py build model.lznsbmd edits/model.lznsbmd build/model.lznsbmd
 """
 
@@ -290,6 +291,11 @@ def main() -> None:
     )
     textured.add_argument("folder", type=Path)
     textured.add_argument("output", type=Path)
+    textured.add_argument(
+        "--apply-transforms",
+        action="store_true",
+        help="apply static material texture matrices to OBJ UVs",
+    )
     writer = commands.add_parser(
         "build", help="rebuild one compressed model or animation"
     )
@@ -319,7 +325,9 @@ def main() -> None:
         model, texture = edited_blocks(
             args.folder, "MDL0.bin", (args.folder / "TEX0.bin").is_file()
         )
-        preview_textured(model, texture, args.output)
+        preview_textured(
+            model, texture, args.output, apply_transforms=args.apply_transforms
+        )
     else:
         build(args.template, args.folder, args.output)
 

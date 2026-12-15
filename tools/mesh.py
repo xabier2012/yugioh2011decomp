@@ -98,18 +98,84 @@ def shape_materials(model: bytes) -> dict[int, int]:
     raise ValueError("missing scene terminator")
 
 
+def signed_word(value: int) -> int:
+    """Keep the low 32 bits of an ARM9 arithmetic result."""
+    return ((value + 0x80000000) & 0xFFFFFFFF) - 0x80000000
+
+
+@dataclass(frozen=True)
+class TextureMatrix:
+    ss: int
+    st: int
+    ts: int
+    tt: int
+    offset_s: int
+    offset_t: int
+
+    def apply(self, s: int, t: int) -> tuple[float, float]:
+        """Transform signed 1/16-texel coordinates, retaining subpixel precision."""
+        return (
+            (s * self.ss + t * self.ts + self.offset_s) / 4096,
+            (s * self.st + t * self.tt + self.offset_t) / 4096,
+        )
+
+
+def texture_matrix(
+    model: bytes, record: materials.Material, transform: materials.Transform | None
+) -> TextureMatrix | None:
+    """Combine the mode-zero matrix cases dispatched by ARM9 at 0x0204E074."""
+    mode = geometry.WORD.unpack_from(model, record.offset + 0x14)[0] >> 30
+    if mode == 0:
+        return None
+    if mode != 1 or transform is None:
+        raise ValueError(f"unsupported texture generation for {record.name}")
+    width, height, mag_s, mag_t = struct.unpack_from(
+        "<HHii", model, record.offset + 0x20
+    )
+    if not width or not height:
+        raise ValueError("missing texture dimensions")
+    pairs = [(4096, 4096), (0, 4096), (0, 0)]
+    pos = 0
+    for i, (flag, pair) in enumerate(materials.PAIRS):
+        if not transform.flags & flag:
+            pairs[i] = pair.unpack_from(transform.tail, pos)
+            pos += pair.size
+    (sx, sy), (sin, cos), (tx, ty) = pairs
+    # The long multiplies shift before truncation. Aspect correction uses
+    # a single-word multiply instead. BYYP texture sizes are powers of two.
+    ss = signed_word(sx * cos >> 12)
+    tt = signed_word(sy * cos >> 12)
+    xs = signed_word(sx * sin >> 12)
+    ys = signed_word(sy * sin >> 12)
+    st = signed_word(-ys * (height * 4096 // width)) >> 12
+    ts = signed_word(xs * (width * 4096 // height)) >> 12
+    # Rotation pivots about the center. T scale is anchored at the bottom.
+    os = signed_word(width * (8 * (sx - xs - ss) - (sx * tx >> 8)))
+    ot = signed_word(height * (8 * (ys - tt - sy + 8192) + (sy * ty >> 8)))
+    return TextureMatrix(
+        signed_word(ss * mag_s >> 12),
+        signed_word(st * mag_s >> 12),
+        signed_word(ts * mag_t >> 12),
+        signed_word(tt * mag_t >> 12),
+        signed_word(os * mag_s >> 12),
+        signed_word(ot * mag_t >> 12),
+    )
+
+
 @dataclass(frozen=True)
 class Surface:
     name: str
     size: tuple[int, int] | None
+    transform: TextureMatrix | None = None
 
 
 def material_library(
-    model: bytes, texture: bytes | None
+    model: bytes, texture: bytes | None, *, apply_transforms: bool = False
 ) -> tuple[dict[int, Surface], str, dict[str, Image.Image]]:
     """Build the material library and render only images used by the model."""
     assignments = shape_materials(model)
     records = materials.records(model)
+    transforms = materials.transforms(model) if apply_transforms else {}
     users, _ = teximage.material_users(model)
     images = {}
     if texture is not None:
@@ -138,7 +204,12 @@ def material_library(
             if filename not in files:
                 files[filename] = teximage.render_rgba(item, texture)
             lines.append(f"map_Kd {filename}")
-            surfaces[index] = Surface(name, size)
+            matrix = (
+                texture_matrix(model, record, transforms.get(index))
+                if apply_transforms
+                else None
+            )
+            surfaces[index] = Surface(name, size, matrix)
         else:
             if size != (0, 0):
                 raise ValueError(f"dimensions without texture for {name}")
@@ -151,8 +222,12 @@ def material_library(
     )
 
 
-def preview_textured(model: bytes, texture: bytes | None, output: Path) -> None:
-    surfaces, library, images = material_library(model, texture)
+def preview_textured(
+    model: bytes, texture: bytes | None, output: Path, *, apply_transforms: bool = False
+) -> None:
+    surfaces, library, images = material_library(
+        model, texture, apply_transforms=apply_transforms
+    )
     text = wavefront(model, surfaces)
     output.mkdir(parents=True, exist_ok=False)
     for name, image in images.items():
@@ -172,9 +247,14 @@ def wavefront(model: bytes, surfaces: dict[int, Surface] | None = None) -> str:
     lines = ["# Local coordinates only. No scene transforms or animation."]
     codes = CODES
     if surfaces is not None:
-        lines.extend(["# UVs before texture matrix transforms.", "mtllib model.mtl"])
+        if any(s.transform is not None for s in surfaces.values()):
+            lines.append("# Static texture matrices applied to UVs.")
+        else:
+            lines.append("# UVs before texture matrix transforms.")
+        lines.append("mtllib model.mtl")
         codes += (geometry.TEXCOORD,)
     size = None
+    transform = None
     coords = current_uv = 0
     shape = None
     vertices = normals = triangles = quads = 0
@@ -192,6 +272,7 @@ def wavefront(model: bytes, surfaces: dict[int, Surface] | None = None) -> str:
             if surfaces is not None:
                 surface = surfaces[index]
                 size = surface.size
+                transform = surface.transform
                 current_uv = 0
                 lines.append(f"usemtl {surface.name}")
         if op == geometry.BEGIN:
@@ -221,6 +302,8 @@ def wavefront(model: bytes, surfaces: dict[int, Surface] | None = None) -> str:
                     f"texture coordinates without texture at shape {index}"
                 )
             s, t = geometry.UV.unpack_from(model, at)
+            if transform is not None:
+                s, t = transform.apply(s, t)
             lines.append(f"vt {s / (16 * size[0]):.16g} {1 - t / (16 * size[1]):.16g}")
             coords += 1
             current_uv = coords

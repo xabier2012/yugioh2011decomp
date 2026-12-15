@@ -169,6 +169,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 46. [Textured previews](formats/nsb.md#preview-materials-and-textures)
     map the 5,160 shapes to their materials and export UVs, an MTL file
     and the referenced textures as RGBA PNGs.
+47. [Static UV transforms](formats/nsb.md#static-uv-transforms) optionally
+    apply the stored material matrices to 354 shapes during OBJ export.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

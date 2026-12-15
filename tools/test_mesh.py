@@ -295,3 +295,117 @@ def test_missing_or_unexpected_uvs():
         mesh.wavefront(model(), surfaces)
     with pytest.raises(ValueError, match="coordinates without texture"):
         mesh.wavefront(textured_model(), {0: mesh.Surface("Test", None)})
+
+
+def transformed_model(flags, tail, mode=1):
+    data = bytearray(textured_model())
+    at = 52 + 128
+    struct.pack_into("<H", data, at + 2, 44 + len(tail))
+    struct.pack_into("<I", data, at + 20, mode << 30)
+    struct.pack_into("<H", data, at + 30, 0x1FC0 | flags)
+    struct.pack_into("<ii", data, at + 36, 4096, 4096)
+    data[at + 44 : at + 44] = tail
+    for pos in (0, 12, 16):
+        value = struct.unpack_from("<I", data, pos)[0]
+        struct.pack_into("<I", data, pos, value + len(tail))
+    return bytes(data)
+
+
+@pytest.mark.parametrize(
+    "flags,tail,expected",
+    [
+        (13, struct.pack("<ii", 8192, 12288), ["vt -1 2.25", "vt 3 0"]),
+        (7, struct.pack("<ii", 1024, 512), ["vt -0.75 0.625", "vt 1.25 -0.125"]),
+        (
+            5,
+            struct.pack("<4i", 8192, 12288, 1024, 512),
+            ["vt -1.5 1.875", "vt 2.5 -0.375"],
+        ),
+        (11, struct.pack("<hh", 4096, 0), ["vt 0.25 -0.5", "vt 1 1.5"]),
+        (
+            1,
+            struct.pack("<iihhii", 8192, 8192, 4096, 0, 2048, 0),
+            ["vt -0.5 -1", "vt 1 3"],
+        ),
+    ],
+)
+def test_static_transform_cases(flags, tail, expected):
+    model = transformed_model(flags, tail)
+    raw, library, images = mesh.material_library(model, texture_block())
+    surfaces, newlib, newimages = mesh.material_library(
+        model, texture_block(), apply_transforms=True
+    )
+    assert library == newlib
+    assert newimages["texture_001.png"].tobytes() == images["texture_001.png"].tobytes()
+    before = mesh.wavefront(model, raw)
+    after = mesh.wavefront(model, surfaces)
+    assert [s for s in before.splitlines() if s.startswith("vt ")] == [
+        "vt -0.5 0.75",
+        "vt 1.5 0",
+    ]
+    assert [s for s in after.splitlines() if s.startswith("vt ")] == expected
+    assert [s for s in before.splitlines() if not s.startswith(("vt ", "#"))] == [
+        s for s in after.splitlines() if not s.startswith(("vt ", "#"))
+    ]
+
+
+def test_nonsquare_rotation_and_magnification():
+    data = bytearray(transformed_model(11, struct.pack("<hh", 4096, 0)))
+    record = materials.records(bytes(data))[0]
+    struct.pack_into("<HH", data, record.offset + 32, 64, 16)
+    transform = materials.transforms(bytes(data))[0]
+    matrix = mesh.texture_matrix(bytes(data), record, transform)
+    assert matrix == mesh.TextureMatrix(0, -1024, 16384, 0, 0, 1048576)
+    assert matrix.apply(512, 128) == (512, 128)
+    struct.pack_into("<ii", data, record.offset + 36, 8192, 2048)
+    assert mesh.texture_matrix(bytes(data), record, transform) == mesh.TextureMatrix(
+        0, -2048, 8192, 0, 0, 524288
+    )
+
+
+def test_matrix_signed_truncation():
+    data = transformed_model(1, struct.pack("<iihhii", 4097, 4095, -1, 4095, -1, 1))
+    matrix = mesh.texture_matrix(
+        data, materials.records(data)[0], materials.transforms(data)[0]
+    )
+    assert matrix.ss == 4095 and matrix.tt == 4094
+    assert matrix.ts == -2 and matrix.st == 1
+    assert matrix.offset_s == 392 and matrix.offset_t == 248
+    assert mesh.signed_word(0xFFFFFFFF) == -1
+    assert mesh.signed_word(-0x80000001) == 0x7FFFFFFF
+
+
+def test_generation_modes():
+    model = transformed_model(13, struct.pack("<ii", 8192, 8192), 0)
+    surfaces, _, _ = mesh.material_library(
+        model, texture_block(), apply_transforms=True
+    )
+    assert surfaces[0].transform is None
+    for mode in (2, 3):
+        model = transformed_model(13, struct.pack("<ii", 8192, 8192), mode)
+        with pytest.raises(ValueError, match="unsupported texture generation"):
+            mesh.material_library(model, texture_block(), apply_transforms=True)
+
+
+def test_cli_applies_current_transform_table(tmp_path, monkeypatch):
+    folder = tmp_path / "model"
+    folder.mkdir()
+    model = transformed_model(13, struct.pack("<ii", 4096, 4096))
+    (folder / "MDL0.bin").write_bytes(model)
+    (folder / "TEX0.bin").write_bytes(texture_block())
+    materials.export(folder, transform=True)
+    table = folder / "transforms.csv"
+    rows = list(csv.reader(table.read_text().splitlines()))
+    rows[1][3:5] = ["2", "3"]
+    with table.open("w", newline="") as stream:
+        csv.writer(stream).writerows(rows)
+    for apply in (False, True):
+        output = tmp_path / str(apply)
+        args = ["nsb.py", "preview-textured", str(folder), str(output)]
+        if apply:
+            args.append("--apply-transforms")
+        monkeypatch.setattr(sys, "argv", args)
+        nsb.main()
+        text = (output / "model.obj").read_text()
+        assert ("vt -1 2.25\n" if apply else "vt -0.5 0.75\n") in text
+    assert (folder / "MDL0.bin").read_bytes() == model

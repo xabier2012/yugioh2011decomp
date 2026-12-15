@@ -356,6 +356,8 @@ def check_frame_helpers(root, addresses):
         for reg, value in zip(regs, args):
             cpu.reg_write(reg, value)
         cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
+        if len(args) == 5:
+            store(0x023F0000, args[4])
         cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
         cpu.emu_start(addresses[name] | 1, RETURN, count=20000)
         check(name, cpu.reg_read(UC_ARM_REG_PC), RETURN)
@@ -366,11 +368,11 @@ def check_frame_helpers(root, addresses):
         if pc == compare:
             left = uc.mem_read(uc.reg_read(UC_ARM_REG_R0), 3)
             right = uc.mem_read(uc.reg_read(UC_ARM_REG_R1), 3)
-            result = int(left != right)
+            result = ((left > right) - (left < right)) & 0xFFFFFFFF
         elif pc == callback:
             calls.append(pc)
             result = response
-        elif name == "func_020154b4":
+        elif name in ("func_020154b4", "func_020176f0", "func_02052f50"):
             calls.append(pc)
         uc.reg_write(UC_ARM_REG_R0, result)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
@@ -401,6 +403,37 @@ def check_frame_helpers(root, addresses):
         check("frame status", word(addresses["data_020b6a74"]), 51 if active and response else 0)
 
     masks = addresses["data_0213e264"]
+    profile = addresses["gSaveProfile"]
+    transfer = addresses["data_0213e244"]
+    for name, slot, bank, saved in (
+        ("Display_BeginTextureLoad", 4, 1, 0x14),
+        ("Display_BeginTexturePaletteLoad", 5, 16, 0x0C),
+    ):
+        for line, pending in ((191, 3), (192, 3), (204, 3), (205, 0), (205, 3)):
+            calls = []
+            initial = [0] * 13
+            initial[slot] = bank
+            cpu.mem_write(masks, struct.pack("<13H", *initial))
+            store(transfer + saved, 0)
+            store(0x04000004, line << 16)
+            store(profile + 4, 90)
+            store(state + 0x14, 7)
+            store(state + 0x28, pending)
+            store(state + 0x2C, 8)
+            store(state + 0x38, 9)
+            call(name)
+            sync = line < 192 or line > 204
+            expected = [addresses["func_020176f0"], addresses["func_02052f50"]] if sync else []
+            if calls != expected:
+                raise ValueError(f"{name} sync order at line {line}: {calls}")
+            check("profile frames", word(profile + 4), 90 + pending if sync else 90)
+            check("reset flag", word(state + 0x14), 0 if sync else 7)
+            check("pending frames", word(state + 0x28), 0 if sync else pending)
+            check("frame delta", word(state + 0x2C), (pending - 1) & 0xFFFFFFFF if sync else 8)
+            check("update count", word(state + 0x38), 9 + sync)
+            check("saved transfer bank", word(transfer + saved), bank)
+            check("bank returned to LCDC", word(masks) & 0xFFFF, bank)
+
     # Verify each slot independently. Preserve LCDC bank B and ARM7 bank C.
     for index, bank in enumerate((0, 1, 1, 0, 1, 16, 1, 16, 32, 128, 8, 128, 256)):
         if not bank:
@@ -419,6 +452,18 @@ def check_frame_helpers(root, addresses):
         check("extended palettes", word(base) >> 30, 0)
         for i in range(4):
             check("scroll pair", word(base + 0x10 + 4 * i), 0)
+
+    # On a miss the search returns count but records the last midpoint.
+    key = buffer + 32
+    cpu.mem_write(buffer, b"aaa" * 3 + b"ccc" + b"eee" * 2 + b"ggg")
+    for value, result, index in (
+        (b"aaa", 0, 0), (b"ccc", 3, 3), (b"eee", 4, 4), (b"ggg", 6, 6),
+        (b"000", 7, 0), (b"bbb", 7, 2), (b"ddd", 7, 4), (b"zzz", 7, 6),
+    ):
+        cpu.mem_write(key, value)
+        store(state + 0x24, 0xFFFFFFFF)
+        check("sorted search", call("func_02015134", key, buffer, 7, 3, compare | 1), result)
+        check("search index", word(state + 0x24), index)
 
     for data, expected in ((b"", b""), (b"abc", b"abc"), (b"abcabcabcxyzabc", b"abcxyzabc")):
         cpu.mem_write(buffer - 1, b"!" + data + b"!")
@@ -974,7 +1019,7 @@ def run(root: Path) -> None:
         check("consumed request", word(state + 32), 0)
         check("preserved callback", word(current), installed)
     print(
-        f"{root} OK: frame poll, bank reset, arrays, displays, windows, fades, Flash paths, "
+        f"{root} OK: frame poll, texture loads, bank reset, arrays, displays, windows, fades, Flash paths, "
         f"2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
         "gender and name selection, 24 returns via (6, 0) -> (28, 31), 50 indices"

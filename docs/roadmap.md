@@ -59,8 +59,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    ranges and [43 transition callers](code_progress.md#transition-callers) across 23 overlays.
    The map includes [55 title functions in overlay 31](code_progress.md#overlay-31-title-menu).
    The transition consumer and [frame helpers](code_progress.md#main-frame-helpers)
-   in main link from C. Close the search gap at 0x02015134 and continue
-   at 0x0201526C. `ninja code-progress` reports
+   in main link from C through the texture load wrappers, with a 128-byte
+   search gap at 0x02015134. Close that gap and continue at 0x020152F4.
+   `ninja code-progress` reports
    the remaining unclassified code separately. Map the other overlays
    and ITCM before computing a game-wide percentage.
 4. Decompile the game overlays, including duel logic in overlays 3 and 5.

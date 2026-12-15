@@ -170,7 +170,14 @@ The [frame test](code_progress.md#main-frame-helpers) fixes VCOUNT at
 slot, interrupt mask and early exit. It resets each bank assignment in
 isolation, checks both engines' scroll words and exercises the adjacent
 duplicate remover with three-byte records and guard bytes. It compares
-the population count with Python's `int.bit_count()`.
+the population count with Python's `int.bit_count()`. Eight sorted searches
+check the first equal record and the final midpoint on misses.
+
+For both texture load wrappers, the test fixes VCOUNT at 191, 192, 204 and
+205. It stubs the two synchronization calls and checks their order and the
+frame counters, including the unsigned decrement from zero. The actual GX
+code saves the bank mask and returns the bank to LCDC on both paths.
+This tests preparation for a transfer, without copying or rendering a texture.
 
 The dispatcher test reads the callback at 0x02015FC8 in main and checks
 the [startup dispatcher](code_progress.md#overlay-2-startup-logos).

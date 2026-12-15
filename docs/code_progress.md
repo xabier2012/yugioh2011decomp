@@ -223,7 +223,17 @@ The [display reset](../src/main/display_reset.c) returns eleven VRAM bank
 assignments to LCDC, leaving ARM7's mask intact. The SDK wrappers remain
 delinked. The [array helpers](../src/main/array.c) start at 0x020151B4.
 The intervening 128-byte search at 0x02015134 still uses its original object.
-Across the three units, all 31 relocations agree on offset, type, target
+It returns the first matching index in a sorted array. On a miss it
+returns the record count and stores the last midpoint at `gGameState + 0x24`.
+The first comparison precedes the bounds check, so callers need a nonempty array.
+
+The [texture load wrappers](../src/main/texture_load.c) at 0x0201526C
+and 0x020152B0 sample VCOUNT once. On lines 192 through 204 inclusive
+they go straight to the corresponding GX routine. Otherwise they call
+0x020176F0 and 0x02052F50, add the pending frames at +0x28 to the save
+profile's frame count and clear +0x14 and +0x28. They also store the
+previous pending count minus one at +0x2C and increment +0x38.
+Across the four units, all 41 relocations agree on offset, type, target
 and addend. These boundaries describe the reconstruction.
 
 ## Overlay 16 transition

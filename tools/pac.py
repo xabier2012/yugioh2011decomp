@@ -36,6 +36,7 @@ PALETTE_SUFFIXES = (".lznclr.csv", ".lz5bg.csv", ".lz5tx.csv")
 MAP_SUFFIX = ".lz5bg.map.csv"
 BG_TILE_SUFFIX = ".lz5bg.png"
 TEXTURE_SUFFIX = ".lz5tx.png"
+BLOCK_SUFFIX = ".lz5tx.map.csv"
 PAIRS_PER_CHUNK = 63
 MORE_PAIRS = 0xFFFF
 INDEX_BLOCKS = 64
@@ -194,9 +195,9 @@ def group_sources(sources: list[Path] | tuple[Path, ...]) -> dict[str, dict[str,
     groups = {}
     for path in sources:
         name = path.stem
-        if path.name.endswith(MAP_SUFFIX):
+        if path.name.endswith((MAP_SUFFIX, BLOCK_SUFFIX)):
             name = name.removesuffix(".map")
-            kind = "map"
+            kind = "blocks" if path.name.endswith(BLOCK_SUFFIX) else "map"
         elif path.name.endswith(PALETTE_SUFFIXES):
             kind = "palette"
         elif path.name.endswith(BG_TILE_SUFFIX):
@@ -210,7 +211,7 @@ def group_sources(sources: list[Path] | tuple[Path, ...]) -> dict[str, dict[str,
         else:
             raise ValueError(f"{path}: unsupported compressed member source")
         inputs = groups.setdefault(name, {})
-        allowed = {"texture", "palette"} if name.endswith(".lz5tx") else {"map", "palette", "bgtiles"}
+        allowed = {"texture", "palette", "blocks"} if name.endswith(".lz5tx") else {"map", "palette", "bgtiles"}
         if kind in inputs or (inputs and not {kind, *inputs} <= allowed):
             raise ValueError(f"duplicate replacement or conflicting inputs for {name}: {path}")
         inputs[kind] = path
@@ -254,10 +255,10 @@ def pack_directory(template: Path, directory: Path, output: Path, *replacements:
                 raise ValueError("output would overwrite an uncompressed input")
             if not blob:
                 raise ValueError(f"{name}: missing compression header")
-            if "texture" in inputs:
+            if "texture" in inputs or "blocks" in inputs:
                 from nttx import rebuild
 
-                compressed[name] = rebuild(blob, inputs["texture"], inputs.get("palette"))
+                compressed[name] = rebuild(blob, inputs.get("texture"), inputs.get("palette"), inputs.get("blocks"))
             elif "bgtiles" in inputs:
                 from bgtiles import rebuild
 

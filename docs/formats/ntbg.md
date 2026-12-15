@@ -191,6 +191,54 @@ python tools/nttx.py export source.lz5tx source.lz5tx.png
 python tools/nttx.py build source.lz5tx source.lz5tx.png build/edited.lz5tx --palette source.lz5tx.csv
 ```
 
+## Edit 4x4 textures
+
+The 23 format 5 textures have a separate set of four choices for every
+4×4 block. Export the local indices as a grayscale **indexed PNG** and
+the palette assignments as a **block CSV**. The exporter selects only
+these textures when scanning a directory with `--blocks`. Existing
+background maps and other texture PNGs can stay in the same directories.
+
+```sh
+python tools/nttx.py export --blocks extract/eur_pac/maps extract/eur_pac/Data_arc_pac extract/eur_pac/tiles
+python tools/configure.py eur --tiles extract/eur_pac/tiles --maps extract/eur_pac/maps --palettes extract/eur_pac/palettes
+ninja pac-sha1
+```
+
+For each texture, the build accepts any combination of these inputs.
+Omit a file to keep that part of the original member. Rerun configure
+when adding or removing inputs and run `ninja pac` after edits.
+
+| File | Edit |
+| --- | --- |
+| `.lz5tx.png` | Select local indices 0–3. Keep the 128×128 dimensions, indexed mode and palette order. |
+| `.lz5tx.map.csv` | Set the mode and first palette index for each block. Include every coordinate exactly once in any order. |
+| `.lz5tx.csv` | Change the colors in [PALT](#edit-colors). Multiple blocks can use the same colors. |
+
+In the block CSV, `x` and `y` run from 0 to 31. The `base` column is
+an even color index. Let A, B, C and D be consecutive colors starting
+at that index. The editor checks that the colors required by `mode`
+exist. This table describes the [preview](../../tools/txblocks.py).
+
+| Mode | Index 0 | Index 1 | Index 2 | Index 3 | Colors required |
+| --- | --- | --- | --- | --- | ---: |
+| 0 | A | B | C | Transparent | 3 |
+| 1 | A | B | (A+B)/2 | Transparent | 2 |
+| 2 | A | B | C | D | 4 |
+| 3 | A | B | (5A+3B)/8 | (3A+5B)/8 | 2 |
+
+For one member the following commands export both planes, apply edits
+and render a color preview. Supply fresh output paths. The RGBA preview
+is for inspection only. Keep it outside the build inputs. The preview
+rounds down each mixed 5-bit channel before scaling to 8 bits. Exact
+hardware color and transparency behavior still need an in-game check.
+
+```sh
+python tools/nttx.py export source.lz5tx indices.png --blocks blocks.csv
+python tools/nttx.py build source.lz5tx indices.png build/edited.lz5tx --blocks blocks.csv
+python tools/nttx.py preview build/edited.lz5tx build/preview.png
+```
+
 ## Verified layout
 
 All 4,493 members in 39 BYYP archives start with a 16-byte header after
@@ -276,9 +324,22 @@ Rearranging each image as consecutive 8×8 tiles gives 16,109, 3,288 and
 
 For format 5 the loader computes the pixel count from the exponents
 at 0x0201C12C. It transfers one quarter of that count in bytes at
-0x0201C158 and half as many bytes again at 0x0201C192. The 15 files
-in `duel3d.pac` and eight in `RPG2D_BU.pac` support PALT CSV edits only
-through this workflow.
+0x0201C158 and half as many bytes again at 0x0201C192. This gives
+4,096 bytes of local indices followed by 2,048 bytes of block descriptors
+in each of the 15 files in `duel3d.pac` and eight in `RPG2D_BU.pac`.
+
+Both planes store 1,024 blocks in row order. Each block has four bytes
+of indices, one per row, with the leftmost pixel in bits 0–1. Its
+little-endian descriptor uses bits 14–15 for the mode and bits 0–13
+for half the palette base. The 23,552 descriptors split into 263,
+9,625, 10,105 and 3,559 blocks in modes 0 through 3 respectively.
+The [preview rules](#edit-4x4-textures) stay within PALT in every case.
+
+The pixel order is inferred from continuity across block boundaries.
+Summing absolute differences over all four RGBA preview channels for
+neighboring pixels across those boundaries gives 10,020,088. Reversing
+the four pixels in each row gives 14,872,790. Reversing the four rows
+of each block gives 14,709,247.
 
 ### BGDT maps
 
@@ -439,6 +500,14 @@ and the other editable data enabled. An edit at (9, 2) in copies of
 high nibble, one byte index and one alpha bit respectively. Each file
 also had one color bit changed. Restoring the last PNG kept all three
 palette edits and both cursor edits.
+
+Each of the 23 format 5 files rebuilt byte for byte from the index PNG
+alone, the block CSV alone and both together. The complete ROM matched
+with all 49 texture PNGs, the 23 block tables and the other editable
+inputs enabled. In copies of `duel3d/4025e.lz5tx` and
+`RPG2D_BU/rpgcard_frame128_gisiki.lz5tx`, editing pixel (9, 6), the
+descriptor at (31, 31) and a palette channel changed only those fields.
+Restoring one block CSV rebuilt only its archive and kept its other edits.
 
 Runtime palette selection, object placement and the display of edited
 graphics in-game remain open.

@@ -1,10 +1,13 @@
 """Synthetic NTTX textures and combined PAC replacements."""
 
+import itertools
 import struct
+from io import StringIO
 
 import nclr
 import nttx
 import pytest
+import txblocks
 from lz import LZ10, LZ11, compress, decompress
 from pac import group_sources, pack_directory, pack_pac
 from PIL import Image
@@ -104,7 +107,7 @@ def test_png_alpha_palette_and_pac(tmp_path, compression):
     with pytest.raises(ValueError, match="overwrite"):
         nttx.export(source, dest)
     with pytest.raises(ValueError, match="4x4"):
-        nttx.export(other, dest / "block.png")
+        nttx.export(source / "digit.lz5tx", dest / "digit.png", dest / "digit.csv")
     assert nttx.rebuild(member, png) == member
     with Image.open(png) as picture:
         assert picture.info["transparency"] == nttx.to_image(data).info["transparency"]
@@ -128,3 +131,98 @@ def test_png_alpha_palette_and_pac(tmp_path, compression):
     for conflict in (png, dest / "digit.lz5tx.raw"):
         with pytest.raises(ValueError, match="conflicting"):
             group_sources([png, conflict])
+
+
+def block_texture():
+    data = bytearray(texture(5))
+    data[32:36] = struct.pack("<HH", 31 << 5, 31 << 10)
+    # First row of every block has local indices 0, 1, 2, 3.
+    data[-96:-32] = b"\xe4\x00\x55\xaa" * 16
+    data[-32:] = struct.pack("<4H", 0, 0x4000, 0x8000, 0xC000) * 4
+    return bytes(data)
+
+
+def test_block_order_and_preview():
+    data = block_texture()
+    image = nttx.to_image(data)
+    assert image.mode == "P"
+    assert image.tobytes()[:16] == bytes(range(4)) * 4
+    assert nttx.build_pixels(data, image) == data
+    image.putpixel((9, 6), 3)
+    expected = bytearray(data)
+    expected[-96 + 6 * 4 + 2] = 0x5D
+    assert nttx.build_pixels(data, image) == expected
+    image.putpixel((0, 0), 4)
+    with pytest.raises(ValueError, match="0 to 3"):
+        nttx.build_pixels(data, image)
+    preview = txblocks.preview(data, nttx.block_layout(data))
+    assert preview.mode == "RGBA"
+    assert preview.getpixel((2, 0)) == (0, 255, 0, 255)
+    assert preview.getpixel((3, 0)) == preview.getpixel((7, 0)) == (0, 0, 0, 0)
+    assert preview.getpixel((6, 0)) == (123, 0, 0, 255)
+    assert preview.getpixel((11, 0)) == (0, 0, 255, 255)
+    assert preview.getpixel((14, 0)) == (90, 0, 0, 255)
+    assert preview.getpixel((15, 0)) == (156, 0, 0, 255)
+
+
+@pytest.mark.parametrize(
+    "row,reason",
+    [
+        ("", "missing"),
+        ("1,0,1,0", "duplicate"),
+        ("4,0,1,0", "coordinates"),
+        ("0,0,4,0", "mode"),
+        ("0,0,1,3", "even"),
+        ("0,0,2,14", "PALT"),
+        ("0,0,2,32768", "even"),
+        ("0,0,1", "four"),
+    ],
+)
+def test_bad_block_rows(row, reason):
+    data = block_texture()
+    layout = nttx.block_layout(data)
+    text = txblocks.export_csv(data, layout)
+    text = text.replace("\n0,0,0,0\n", "\n" + row + "\n" if row else "\n")
+    with pytest.raises(ValueError, match=reason):
+        txblocks.build_table(data, layout, StringIO(text))
+
+
+@pytest.mark.parametrize("compression", [LZ10, LZ11])
+def test_block_pac_edits(tmp_path, compression):
+    source, dest = tmp_path / "source", tmp_path / "tiles"
+    source.mkdir()
+    data = block_texture()
+    member = compress(data, compression)
+    (source / "block.lz5tx").write_bytes(member)
+    (source / "digit.lz5tx").write_bytes(compress(texture(1), compression))
+    nttx.export(source, dest, dest)
+    table = dest / "block.lz5tx.map.csv"
+    png = dest / "block.lz5tx.png"
+    assert set(dest.iterdir()) == {table, png}
+    with pytest.raises(ValueError, match="overwrite"):
+        nttx.export(source, tmp_path / "more", dest)
+    assert nttx.rebuild(member, png, blocks=table) == member
+    rows = table.read_text().splitlines()
+    rows[-1] = "3,3,2,6"
+    table.write_text("\n".join([rows[0], *rows[:0:-1]]))
+    expected = bytearray(data)
+    expected[-2:] = b"\x03\x80"
+    assert decompress(nttx.rebuild(member, None, blocks=table)) == expected
+    with Image.open(png) as picture:
+        image = picture.copy()
+    image.putpixel((1, 1), 2)
+    image.save(png, bits=8)
+    expected[-95] = 8
+    palette = dest / "block.lz5tx.csv"
+    palette.write_text(nclr.export_csv(data).replace("\n1,31,0,0\n", "\n1,0,0,0\n"))
+    expected[30] = 0
+    template = tmp_path / "template.pac"
+    template.write_bytes(pack_pac([("block.lz5tx", member)]))
+    output = tmp_path / "out.pac"
+    for paths in itertools.permutations((png, table, palette)):
+        pack_directory(template, source, output, raw_members=paths)
+        assert output.read_bytes() == pack_pac(
+            [("block.lz5tx", compress(bytes(expected), compression))]
+        )
+    with pytest.raises(ValueError, match="conflicting"):
+        group_sources([table, dest / "block.lz5tx.raw"])

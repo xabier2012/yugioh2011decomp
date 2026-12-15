@@ -127,7 +127,7 @@ parser.add_argument("--limits", type=Path, help="read limitYYYYMM.json files fro
 parser.add_argument("--lz", type=Path, help="recompress <archive>/<member>.lz*.raw files from this directory")
 parser.add_argument("--palettes", type=Path, help="read NCLR and embedded PALT color CSVs from this directory")
 parser.add_argument("--tiles", type=Path, help="read NCGR, NTBG and NTTX PNGs from this directory")
-parser.add_argument("--maps", type=Path, help="read <archive>/<member>.lz5bg.map.csv files from this directory")
+parser.add_argument("--maps", type=Path, help="read NTBG map and NTTX block CSVs from this directory")
 parser.add_argument("--compiler", type=Path, help="pre-installed mwccarm root (contains <version>/mwccarm.exe)")
 parser.add_argument("--dsd", type=Path, help="pre-installed dsd executable")
 parser.add_argument("-w", dest="wine", default="./wibo", help="wibo/wine path (Linux/macOS only)")
@@ -435,14 +435,14 @@ def raw_sources(files: dict[str, bytes]) -> MemberSources:
     """Resolve editable compressed members against archive names before writing Ninja."""
     sources = {}
     for root, pattern in ((args.lz, "*.raw"), (args.palettes, "*.lz*.csv"),
-                          (args.tiles, "*.lz*.png"), (args.maps, "*" + pac.MAP_SUFFIX)):
+                          (args.tiles, "*.lz*.png"), (args.maps, "*.lz*.map.csv")):
         if not root:
             continue
         found = False
         for raw in root.rglob(pattern):
             if not raw.is_file():
                 continue
-            if pattern == "*.lz*.csv" and raw.name.endswith(pac.MAP_SUFFIX):
+            if pattern == "*.lz*.csv" and raw.name.endswith((pac.MAP_SUFFIX, pac.BLOCK_SUFFIX)):
                 continue
             found = True
             archive = raw.parent.relative_to(root).as_posix()
@@ -529,9 +529,9 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                 scripts.extend(inputs)
                 scripts.append("tools/lz.py")
                 bg_tiles = any(src.endswith(pac.BG_TILE_SUFFIX) for src in inputs)
-                textures = any(src.endswith(pac.TEXTURE_SUFFIX) for src in inputs)
+                textures = any(src.endswith((pac.TEXTURE_SUFFIX, pac.BLOCK_SUFFIX)) for src in inputs)
                 if textures:
-                    scripts.append("tools/nttx.py")
+                    scripts.extend(["tools/nttx.py", "tools/txblocks.py"])
                 if bg_tiles:
                     scripts.append("tools/bgtiles.py")
                 if bg_tiles or any(src.endswith(pac.MAP_SUFFIX) for src in inputs):

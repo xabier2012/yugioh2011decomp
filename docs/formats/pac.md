@@ -61,8 +61,9 @@ For the six lists in `bin.pac`, use
 Use indexed PNG sheets for [NCGR tiles](ncgr.md#edit-a-tile-sheet),
 [NTBG background tiles](ntbg.md#edit-background-tiles),
 the [mapless bitmap](ntbg.md#edit-the-mapless-background),
-[NTBG object tiles](ntbg.md#edit-object-tiles) and
-[indexed NTTX textures](ntbg.md#edit-indexed-textures).
+[NTBG object tiles](ntbg.md#edit-object-tiles),
+[indexed NTTX textures](ntbg.md#edit-indexed-textures) and
+[4×4 NTTX textures](ntbg.md#edit-4x4-textures).
 CSV editing covers [NCLR palettes](nclr.md#edit-colors) and
 [embedded palettes in NTBG and NTTX](ntbg.md#edit-colors).
 The [NTBG map CSVs](ntbg.md#edit-background-maps) can be combined with

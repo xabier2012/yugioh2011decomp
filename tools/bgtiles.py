@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Edit NTBG background tiles as indexed PNG sheets.
+"""Edit NTBG background and object tiles as indexed PNG sheets.
 
     python tools/bgtiles.py export extract/eur_pac/Data_arc_pac extract/eur_pac/tiles
+    python tools/bgtiles.py export --objects extract/eur_pac/Data_arc_pac extract/eur_pac/tiles
     python tools/bgtiles.py export source.lz5bg source.lz5bg.png
     python tools/bgtiles.py build source.lz5bg source.lz5bg.png build/edited.lz5bg
 
@@ -21,21 +22,80 @@ from lz import compress, decompress
 from PIL import Image
 
 PIXELS = ncgr.TILE * ncgr.TILE
+OBJECT_HEADER = struct.Struct("<BBHIHHIHHI")
+# Width and height in tiles, indexed by the low nibble at OBJD +9.
+OBJECT_SIZES = (
+    (1, 1),
+    (2, 2),
+    (4, 4),
+    (8, 8),
+    (2, 1),
+    (4, 1),
+    (4, 2),
+    (8, 4),
+    (1, 2),
+    (1, 4),
+    (2, 4),
+    (4, 8),
+)
 
 
 @dataclass(frozen=True)
-class Background:
+class ObjectSheet(ncgr.Sheet):
+    object_width: int
+    object_height: int
+
+    def tile_position(self, tile: int) -> tuple[int, int]:
+        # Each object occupies a contiguous run of tiles in the file.
+        w, h = self.object_width, self.object_height
+        obj, local = divmod(tile, w * h)
+        row, column = divmod(obj, self.columns // w)
+        y, x = divmod(local, w)
+        return row * h + y, column * w + x
+
+
+def object_layout(data: bytes, pos: int, length: int) -> tuple[ObjectSheet, int]:
+    if length < OBJECT_HEADER.size:
+        raise ValueError("truncated OBJD header")
+    mode, shape, stride, size, w, h, _, columns, rows, tile_bytes = (
+        OBJECT_HEADER.unpack_from(data, pos)
+    )
+    if mode not in (0x20, 0x21) or not 0x80 <= shape < 0x80 + len(OBJECT_SIZES):
+        raise ValueError("unsupported OBJD mode or shape")
+    if stride != 4 or not size or size != w * h * stride:
+        raise ValueError("invalid OBJD table size")
+    width, height = OBJECT_SIZES[shape & 15]
+    cols, lines = columns * width, rows * height
+    depth = 4 if mode == 0x20 else 8
+    sheet = ObjectSheet(cols, lines, cols * lines, depth, width, height)
+    offset = OBJECT_HEADER.size + size
+    if (
+        not tile_bytes
+        or tile_bytes != sheet.byte_count
+        or offset + tile_bytes != length
+    ):
+        raise ValueError("invalid OBJD tile data size")
+    return sheet, pos + offset
+
+
+@dataclass(frozen=True)
+class TileData:
     sheet: ncgr.Sheet
     start: int
     banks: bytes
     colors: int
 
 
-def layout(data: bytes) -> Background | None:
-    grid = bgmap.layout(data)
-    if grid is None:
-        return None
-    sheet = ncgr.Sheet(grid.tile_columns, grid.tile_rows, grid.tiles, grid.depth)
+def layout(data: bytes) -> TileData | None:
+    parts = ntbg.blocks(data)
+    if b"OBJD" in parts:
+        sheet, start = object_layout(data, *parts[b"OBJD"])
+    else:
+        grid = bgmap.layout(data)
+        if grid is None:
+            return None
+        sheet = ncgr.Sheet(grid.tile_columns, grid.tile_rows, grid.tiles, grid.depth)
+        start = grid.tile_start
     slots = sheet.columns * sheet.rows
     if slots < sheet.count or (
         Image.MAX_IMAGE_PIXELS is not None and slots * PIXELS > Image.MAX_IMAGE_PIXELS
@@ -43,10 +103,10 @@ def layout(data: bytes) -> Background | None:
         raise ValueError("invalid BYYP tile sheet dimensions")
     colors = len(ntbg.color_offsets(data))
     if colors > 256:
-        raise ValueError("more than 256 background colors")
+        raise ValueError("more than 256 NTBG colors")
     banks = b""
     if sheet.depth == 4:
-        mapping = ntbg.blocks(data).get(b"DFPL")
+        mapping = parts.get(b"DFPL")
         if mapping is None:
             raise ValueError("missing DFPL block")
         pos, size = mapping
@@ -56,7 +116,7 @@ def layout(data: bytes) -> Background | None:
         banks = data[pos + 4 : pos + 4 + sheet.count]
         if max(banks) * 16 >= colors:
             raise ValueError("DFPL references a missing palette bank")
-    return Background(sheet, grid.tile_start, banks, colors)
+    return TileData(sheet, start, banks, colors)
 
 
 def to_image(data: bytes) -> Image.Image | None:
@@ -89,7 +149,7 @@ def to_image(data: bytes) -> Image.Image | None:
 def build_tiles(data: bytes, image: Image.Image) -> bytes:
     bg = layout(data)
     if bg is None:
-        raise ValueError("member has no mapped background")
+        raise ValueError("member has no supported NTBG tiles")
     indices = ncgr.tile_indices(image, bg.sheet)
     if max(indices) >= bg.colors:
         raise ValueError("pixel references a missing PALT color")
@@ -122,12 +182,18 @@ def rebuild(
     return compress(data, template[0])
 
 
-def export(source: Path, output: Path) -> None:
+def export(source: Path, output: Path, *, objects: bool = False) -> None:
     tree = source.is_dir()
     files = {}
     for path in source.rglob("*.lz5bg") if tree else [source]:
         if tree and not path.is_file():
             continue
+        try:
+            data = decompress(path.read_bytes())
+            if tree and (b"OBJD" in ntbg.blocks(data)) != objects:
+                continue
+        except ValueError as error:
+            raise ValueError(f"{path}: {error}") from error
         dest = (
             output / path.relative_to(source).with_suffix(".lz5bg.png")
             if tree
@@ -135,11 +201,11 @@ def export(source: Path, output: Path) -> None:
         )
         if dest.exists():
             raise ValueError(f"refusing to overwrite {dest}")
-        files[dest] = path
+        files[dest] = path, data
     written = 0
-    for dest, path in files.items():
+    for dest, (path, data) in files.items():
         try:
-            image = to_image(decompress(path.read_bytes()))
+            image = to_image(data)
         except ValueError as error:
             raise ValueError(f"{path}: {error}") from error
         if image is None:
@@ -149,7 +215,7 @@ def export(source: Path, output: Path) -> None:
             image.save(stream, format="PNG", bits=8)
         written += 1
     if not written:
-        raise ValueError(f"no mapped backgrounds in {source}")
+        raise ValueError(f"no matching NTBG tiles in {source}")
 
 
 def main() -> None:
@@ -158,11 +224,16 @@ def main() -> None:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     dump = commands.add_parser(
-        "export", help="convert one background or a directory tree to PNG"
+        "export", help="convert one NTBG member or a directory tree to PNG"
     )
     dump.add_argument("source", type=Path)
     dump.add_argument("output", type=Path)
-    build = commands.add_parser("build", help="recompress an edited background")
+    dump.add_argument(
+        "--objects",
+        action="store_true",
+        help="select objects instead of backgrounds in directory mode",
+    )
+    build = commands.add_parser("build", help="recompress an edited NTBG member")
     build.add_argument("template", type=Path)
     build.add_argument("source", type=Path)
     build.add_argument("output", type=Path)
@@ -170,7 +241,7 @@ def main() -> None:
     build.add_argument("--palette", type=Path, help="also apply this PALT color CSV")
     args = parser.parse_args()
     if args.command == "export":
-        export(args.source, args.output)
+        export(args.source, args.output, objects=args.objects)
     else:
         data = rebuild(args.template.read_bytes(), args.source, args.map, args.palette)
         args.output.parent.mkdir(parents=True, exist_ok=True)

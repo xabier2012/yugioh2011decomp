@@ -96,7 +96,107 @@ def test_require_matching_dimensions_and_indexed_mode():
         bgtiles.to_image(graphic(columns=1))
     with pytest.raises(ValueError, match="indexed"):
         bgtiles.build_tiles(graphic(), Image.new("RGB", (16, 16)))
-    assert bgtiles.to_image(graphic().replace(b"BGDT", b"OBJD")) is None
+    with pytest.raises(ValueError, match="OBJD"):
+        bgtiles.to_image(graphic().replace(b"BGDT", b"OBJD"))
+
+
+def objects(depth=4):
+    # Three references to two stored 16x16 objects. Keep the repeated offset.
+    table = struct.pack("<III", 0, 0, depth)
+    colors = block(b"PALT", struct.pack("<I", 32) + bytes(64))
+    tiles = b"".join(
+        bytes([i * 17 if depth == 4 else i]) * (8 * depth) for i in range(8)
+    )
+    header = struct.pack(
+        "<BBHIHHIHHI",
+        0x20 + (depth == 8),
+        0x81,
+        4,
+        len(table),
+        1,
+        3,
+        0,
+        2,
+        1,
+        len(tiles),
+    )
+    payload = colors + block(b"OBJD", header + table + tiles)
+    if depth == 4:
+        payload += block(b"DFPL", struct.pack("<I", 8) + bytes(8))
+    return (
+        struct.pack(
+            "<4sHHIHH", b"NTBG", 0xFEFF, 256, len(payload) + 16, 16, 2 + (depth == 4)
+        )
+        + payload
+    )
+
+
+@pytest.mark.parametrize("depth", [4, 8])
+def test_object_tile_order_and_exact_pixel_edit(depth):
+    data = objects(depth)
+    image = bgtiles.to_image(data)
+    assert image.size == (32, 16)
+    assert [image.getpixel((x, y)) for y in (0, 8) for x in range(0, 32, 8)] == [
+        0,
+        1,
+        4,
+        5,
+        2,
+        3,
+        6,
+        7,
+    ]
+    assert bgtiles.build_tiles(data, image) == data
+    image.putpixel((17, 9), 13)
+    expected = bytearray(data)
+    start = 16 + 76 + 32 + 12
+    if depth == 4:
+        expected[start + 6 * 32 + 4] = 0xD6
+    else:
+        expected[start + 6 * 64 + 9] = 13
+    assert bgtiles.build_tiles(data, image) == expected
+
+
+@pytest.mark.parametrize(
+    "offset,value,reason",
+    [
+        (8, 0x22, "mode"),
+        (9, 0x8C, "shape"),
+        (10, 2, "table"),
+        (12, 4, "table"),
+        (24, 1, "tile"),
+        (28, 1, "tile"),
+    ],
+)
+def test_reject_bad_object_headers(offset, value, reason):
+    data = bytearray(objects())
+    data[16 + 76 + offset] = value
+    with pytest.raises(ValueError, match=reason):
+        bgtiles.to_image(bytes(data))
+
+
+def test_export_objects_alongside_backgrounds(tmp_path):
+    source, dest = tmp_path / "source", tmp_path / "tiles"
+    source.mkdir()
+    (source / "bg.lz5bg").write_bytes(compress(graphic(), LZ10))
+    member = compress(objects(), LZ11)
+    (source / "obj.lz5bg").write_bytes(member)
+    bgtiles.export(source, dest)
+    png = dest / "obj.lz5bg.png"
+    assert (dest / "bg.lz5bg.png").exists() and not png.exists()
+    bgtiles.export(source, dest, objects=True)
+    assert bgtiles.rebuild(member, png) == member
+    with pytest.raises(ValueError, match="overwrite"):
+        bgtiles.export(source, dest, objects=True)
+    palette = dest / "obj.lz5bg.csv"
+    palette.write_text(
+        nclr.export_csv(objects()).replace("\n0,0,0,0\n", "\n0,31,0,0\n")
+    )
+    expected = bytearray(objects())
+    expected[28] = 31
+    assert decompress(bgtiles.rebuild(member, png, palette=palette)) == expected
+    with pytest.raises(ValueError, match="no background map"):
+        bgtiles.rebuild(member, png, tile_map=palette)
 
 
 @pytest.mark.parametrize("mode", [LZ10, LZ11])

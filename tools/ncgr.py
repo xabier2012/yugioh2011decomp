@@ -41,6 +41,10 @@ class Sheet:
     def byte_count(self) -> int:
         return self.count * TILE * TILE * self.depth // 8
 
+    def tile_position(self, tile: int) -> tuple[int, int]:
+        """Return the sheet row and column of a tile in storage order."""
+        return divmod(tile, self.columns)
+
 
 def layout(data: bytes) -> Sheet:
     if len(data) < DATA_START:
@@ -88,7 +92,7 @@ def row_offsets(sheet: Sheet):
     """Yield the position of each eight-pixel tile row in the PNG raster."""
     stride = sheet.columns * TILE
     for tile in range(sheet.columns * sheet.rows):
-        y, x = divmod(tile, sheet.columns)
+        y, x = sheet.tile_position(tile)
         start = y * TILE * stride + x * TILE
         yield from range(start, start + TILE * stride, stride)
 

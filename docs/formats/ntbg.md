@@ -1,4 +1,4 @@
-# NTBG backgrounds and embedded NTBG and NTTX palettes
+# NTBG backgrounds, objects and embedded NTBG and NTTX palettes
 
 ## Edit colors
 
@@ -118,6 +118,29 @@ python tools/bgtiles.py export source.lz5bg source.lz5bg.png
 python tools/bgtiles.py build source.lz5bg source.lz5bg.png build/edited.lz5bg --map source.lz5bg.map.csv --palette source.lz5bg.csv
 ```
 
+## Edit object tiles
+
+Run a separate export for objects. This can add the object PNGs to a
+directory that already contains background and NCGR sheets. Existing object
+PNGs are protected. For a single input file the exporter detects the block
+type automatically.
+
+```sh
+python tools/bgtiles.py export --objects extract/eur_pac/Data_arc_pac extract/eur_pac/tiles
+python tools/configure.py eur --tiles extract/eur_pac/tiles --palettes extract/eur_pac/palettes
+ninja pac-sha1
+```
+
+The PNG groups adjacent 8×8 tiles into objects. Each stored object appears
+once, including objects with multiple references. Keep the dimensions and
+index order. All 4-bit objects use indices 0–15 in the preview. For 8-bit
+objects use indices below the PALT color count. The game may choose a
+different palette bank at runtime.
+
+Edit the palette CSV separately for color changes. Omit `--palettes` if
+you only need to edit pixels. Run `ninja pac` after saving. Object sheets
+do not accept a background map CSV.
+
 ## Verified layout
 
 All 4,493 members in 39 BYYP archives start with a 16-byte header after
@@ -222,6 +245,45 @@ with a single map bank matching DFPL. Nine use a different bank, two
 use multiple banks and 143 are unreferenced. DFPL is therefore useful
 for a preview. Its runtime role remains open.
 
+### OBJD tiles
+
+The NTBG reader calls 0x0201BF58 at 0x0201C08A. It takes the table pointer
+from block +0x20, divides the table byte count by the stride and saves
+the low nibble of the shape byte. The transfer at 0x0201BFB4 uses the size
+at +0x1C and starts after the table rounded up to four bytes.
+
+| Block offset | Type | Observed value or use |
+| --- | --- | --- |
+| +0x08 | u8 | 0x20 for 4-bit tiles (238 files), 0x21 for 8-bit tiles (317 files) |
+| +0x09 | u8 | 0x80 plus a shape and size code |
+| +0x0A | u16 | Table stride, always 4 |
+| +0x0C | u32 | Table length in bytes |
+| +0x10, +0x12 | u16 each | Table columns and rows |
+| +0x14 | u32 | Zero |
+| +0x18, +0x1A | u16 each | Stored object columns and rows |
+| +0x1C | u32 | Tile data size in bytes |
+| +0x20 | u32 array | Table followed by the tile data |
+
+The exporter uses the following dimensions in 8×8 tiles. Code 5 and code
+9 do not occur in BYYP. The shape and size convention yields the exact
+tile byte count for every file when multiplied by the stored object
+dimensions and 32 or 64 bytes per tile. The 238 DFPL blocks contain a
+zero byte for each of the 18,235 stored 4-bit tiles. The other 12,616
+tiles use direct 8-bit indices.
+
+| Shape | Size 0 | Size 1 | Size 2 | Size 3 |
+| --- | --- | --- | --- | --- |
+| Square, codes 0–3 | 1×1 | 2×2 | 4×4 | 8×8 |
+| Wide, codes 4–7 | 2×1 | 4×1 | 4×2 | 8×4 |
+| Tall, codes 8–11 | 1×2 | 1×4 | 2×4 | 4×8 |
+
+In 551 files the table lists one offset per stored object in order,
+measured in 32-byte units.
+`obj_num_dp.lz5bg` and `arrowkey_obj_2011.lz5bg` have different table
+and storage dimensions. The tables of `duel_obj16_up.lz5bg` and
+`duel_obj01_up.lz5bg` contain repeated offsets. The exporter uses
+storage order for all 555 files and preserves the entire table.
+
 ## Verification and limits
 
 The [block parser](../../tools/ntbg.py) and [color writer](../../tools/nclr.py)
@@ -246,5 +308,11 @@ CSVs enabled. A combined edit to a copy of the same member changed only
 the intended palette bit, map entry and pixel index in tile 4. Restoring
 the PNG alone rebuilt just that archive and kept both CSV edits.
 
-Runtime palette selection, object layout and the display of edited
+All 555 object PNGs rebuilt byte for byte alongside the other editable
+inputs. Editing a pixel and a palette channel in copies of
+`Common/touch_obj.lz5bg` and `CharaMake/flag_obj.lz5bg` changed only
+the expected bits after decompression. Restoring the second PNG kept
+both palette edits and the first pixel edit.
+
+Runtime palette selection, object placement and the display of edited
 graphics in-game remain open.

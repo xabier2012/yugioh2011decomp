@@ -91,6 +91,89 @@ def check_background(cpu, addresses, files, events, word, store, run_frame):
     check("BG3 control", word(0x0400000C) >> 16, 0x300)
 
 
+def check_window(cpu, addresses, word, store, events, style, more, run_frame):
+    """Run the type 0x23 constructor with a controlled text layout."""
+    owner = addresses["data_ov003_022952e4"]
+    state = addresses["data_ov003_022943f8"]
+    scratch, buffer, graphic = 0x023B0000, 0x023B1000, 0x023C0000
+    saved = b"original\0"
+    cpu.mem_write(buffer, saved)
+    graphics = [("dlg_btn_ok", 0xBA40, 3), ("dlg_btn_right", 0xC040, 2)]
+    if style:
+        graphics.append(("card_state", 0x16D80, 4))
+    calls = []
+    loaded = []
+    layout, border, notify = map(overlay, (0x02156B90, 0x02155CE0, 0x0217A148))
+
+    def stub(uc, pc, size, name):
+        calls.append(name)
+        arg, second, third = (uc.reg_read(r) for r in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
+        result = 0
+        if name == "Text_GetBufferSize":
+            result = len(saved)
+        elif name == "Heap_Alloc":
+            check("text backup length", arg, len(saved))
+            result = scratch
+        elif name == "Text_GetBuffer":
+            result = buffer
+        elif name == "Text_Get":
+            check("window comparison text", arg, 0x3A)
+            uc.mem_write(buffer, b"other\0")
+            result = buffer
+        elif name == layout:
+            check("layout owner", arg, owner)
+            check("layout message", second, addresses["data_ov003_02298628"])
+            store(owner + 0x38, 6)
+            store(owner + 0x88, int(more))
+        elif name == border:
+            check("border owner", arg, owner)
+            check("border row", second, 10)
+        elif name == "File_Load":
+            if len(loaded) >= len(graphics) or (second, third) != (4, 0):
+                raise SystemExit("unexpected dialogue graphic request")
+            asset, offset, layer = graphics[len(loaded)]
+            path = f"/duel2d/{asset}_2011.LZ5bg".encode() + b"\0"
+            if uc.mem_read(arg, len(path)) != path:
+                raise SystemExit(f"expected dialogue graphic {asset}")
+            loaded.append((offset, layer))
+            result = graphic
+        elif name == "Display_LoadGraphics":
+            offset, layer = loaded[-1]
+            check("dialogue graphic", word(arg), graphic)
+            check("dialogue offset", word(arg + 12), offset)
+            check("dialogue layer", word(arg + 20) & 15, layer)
+        elif name == notify:
+            check("dialogue notification", second, 1)
+        uc.reg_write(UC_ARM_REG_R0, result)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    expected = ["Text_GetBufferSize", "Heap_Alloc", "Text_GetBuffer", "Text_Get", "Text_GetBuffer",
+                layout, border, *(["File_Load", "Display_LoadGraphics"] * len(graphics)), notify]
+    hooks = []
+    for name in set(expected):
+        address = addresses[name]
+        hooks.append(cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address))
+    run_frame()
+    for hook in hooks:
+        cpu.hook_del(hook)
+    if calls != expected or events != [("buffer", scratch)] + [("buffer", graphic)] * len(graphics):
+        raise SystemExit(f"dialogue constructor calls {calls}, releases {events}")
+    events.clear()
+    if cpu.mem_read(buffer, len(saved)) != saved:
+        raise SystemExit("dialogue did not restore the text buffer")
+    check("dialogue status", word(owner), 1)
+    check("dialogue type", word(owner + 4), 0x23)
+    check("dialogue style", word(owner + 8), style)
+    check("dialogue index", word(owner + 0x14), 0xFFFFFFFF if more else 0)
+    check("dialogue slots", word(owner + 0x26C), 2)
+    for i, (button, offset) in enumerate(((1, 0xBA40), (21, 0xC040))):
+        slot = owner + 0x270 + i * 0x2C
+        fields = struct.unpack("<8I", cpu.mem_read(slot, 32))
+        if fields != (int(i == more), 0, button, 14, 6, offset, 0, 0):
+            raise SystemExit(f"dialogue button {i} fields {fields}")
+    check("opening delay", word(state + 0x124), 8)
+
+
 def check_lesson_frames(cpu, addresses, index, call, word, store, files, events):
     """Continue from stage 1, exercise dialogue dismissal and take the short exit."""
     game = addresses["gGameState"]
@@ -119,6 +202,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events)
     position = None
     busy = True
     exit_frame = False
+    opening = False
 
     def stub(uc, pc, size, name):
         nonlocal position
@@ -157,7 +241,9 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events)
             check("message type", second, 0x23)
             check("message pointer", third, text)
             messages.append(uc.reg_read(UC_ARM_REG_R3))
-            # Supply window state for the linked status query at 0x02158904.
+            if opening:
+                return
+            # Only the first window runs the complete constructor.
             store(owner, 1)
             store(owner + 4, second)
         elif name == overlay(0x02158904):
@@ -202,16 +288,16 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events)
         saved_keys = word(keys), word(keys + 4)
         window_calls = (overlay(0x02159F1C), overlay(0x0215DA58))
         linked.update(window_calls)
-        store(owner + 0x26C, 1)
-        store(owner + 0x270, 1)
+        # Vary the result independently of the constructor's zero default.
         store(owner + 0x28C, value)
         store(counter, 0xABCDEF)
         check("initial window opacity", word(owner + 0x40), 0)
         check("initial window tick", word(owner + 0x288), 0)
-        check("initial delay", word(state + 0x124), 0)
-        update = (0x02153390, 0x02158770, 0x02158904)
+        check("initial delay", word(state + 0x124), 7)
+        slots = (0x02153390, 0x02153390)
+        update = (*slots, 0x02158770, 0x02158904)
         poll = (*update, 0x021585D0, 0x02158904, 0x02159398)
-        draw = (0x0215D098, 0x02153420)
+        draw = (0x0215D098, 0x02153420, 0x02153420)
         previous = 0
 
         def step(held, calls, opacity, tick, delay, closing=False):
@@ -231,15 +317,19 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events)
             check("pending cursor", word(tutorial + 8), cursor)
             check("pending counter", word(tutorial + 0x2C), 0xDEADBEEF)
 
+        # Isolate the opacity guard from the opening delay in three lessons.
+        early = index in (3, 4, 5)
+        if early:
+            store(state + 0x124, 0)
         # Press A at opacity 9, hold it across 12, then release and press again.
-        for held, opacity in zip((0, 0, 0, 1, 1, 0), (3, 6, 9, 12, 15, 16)):
-            step(held, poll, opacity, 0, 0)
+        for delay, held, opacity in zip(range(6, 0, -1), (0, 0, 0, 1, 1, 0), (3, 6, 9, 12, 15, 16)):
+            step(held, poll if early else update, opacity, 0, 0 if early else delay)
         step(1, (*poll, 0x0215309C, "func_02034b80"), 16, 1, 16)
         for tick in range(2, 16):
             step(0, update, 16, tick, 17 - tick)
-        step(0, (*update, 0x02153A6C, 0x02158904, 0x0215359C), 14, 16, 8, True)
+        step(0, (*update, 0x02153A6C, 0x02158904, 0x0215359C, 0x0215359C), 14, 16, 8, True)
         for delay in range(7, 0, -1):
-            step(0, (0x02153390,), 2 * (delay - 1), 0, delay, True)
+            step(0, slots, 2 * (delay - 1), 0, delay, True)
         check_background(cpu, addresses, files, events, word, store,
                          lambda: frame(lesson="waiting", window=(0x021467F0,)))
         linked.difference_update(window_calls)
@@ -249,7 +339,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events)
     def frame(*, ready=False, lesson=None, window=(), draw=()):
         calls.clear()
         polls.clear()
-        call(word(game), limit=100000)
+        call(word(game), limit=300000 if opening else 100000)
         expected = [overlay(0x0214586C)]
         if not exit_frame:
             for address in UPDATES:
@@ -263,6 +353,8 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events)
                 expected.append(overlay(0x0218C758))
             if lesson == "waiting":
                 expected.append("func_02022380")
+            if opening:
+                expected.append(overlay(0x02158904))
             expected.append(overlay(0x0219D470))
             if ready or lesson:
                 expected.append(overlay(0x021958EC))
@@ -332,7 +424,10 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events)
                 check("lesson mode", word(game + 0xB8C), 2)
                 check_phase()
             check("first message cursor", word(tutorial + 8), commands + record * 8)
-        read_message(record)
+        opening = True
+        style = word(commands + record * 8 + 4) & 0xFFFF
+        check_window(cpu, addresses, word, store, events, style, index < 3, lambda: read_message(record))
+        opening = False
         if index == 2:
             check("lesson setting", word(addresses["data_ov003_0229dc94"] + 0xC0), 2)
         record += 1

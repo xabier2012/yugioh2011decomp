@@ -170,6 +170,13 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02153418, "ov003"),
             (0x02153AE0, "ov003"),
             (0x02153AE4, "ov003"),
+            # Dialogue button names, path template, state and optional graphic.
+            (0x02152FF8, "ov003"),
+            (0x02152FFC, "ov003"),
+            (0x02154D74, "main"),
+            (0x02154D7C, "ov003"),
+            (0x02154D8C, "ov003"),
+            (0x02154DC8, "ov003"),
             (0x02153254, "ov003"),
             (0x02153258, "ov003"),
             (0x0215325C, "ov003"),

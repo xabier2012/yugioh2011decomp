@@ -170,9 +170,11 @@ An interpreter call can consume several records before it returns.
 | Other scripted lessons | None | 0 | 1 |
 
 After dismissal the interpreter resumes at the next eight-byte record.
-The test uses the original commands. Indices 0–2 exercise special window
-types. For indices 3–17 it supplies one active slot and injects A into
-the duel input buffer. It checks [the fade and background reload](../shift.md#tutorial-frames-and-first-dialogue)
+The test passes the first message from each script to the window constructor.
+With controlled text layout, indices 0–2 start with the right arrow active
+and then exercise special window types. Indices 3–17 start with OK active.
+For those 15 scripts the test injects A into the duel input buffer and
+checks [the fade and background reload](../shift.md#tutorial-frames-and-first-dialogue)
 before resuming. It checks the second dialogue's file reads and style in
 all 13 cases that reach one on this frame.
 

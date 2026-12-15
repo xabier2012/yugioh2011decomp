@@ -793,7 +793,8 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-144 pointer sites and the terminator, including the graphics list,
+150 pointer sites and the terminator, including six references in the
+window and button constructors, the graphics list,
 the [character offset path and participant slots](formats/opponents.md),
 12 [battle effect pointers](formats/battle_effect.md#evidence-from-overlay-3),
 seven [battle monster path references](formats/monbattle_index.md#graphics-selection),
@@ -866,7 +867,28 @@ language setting across the seven tables by file index. It supplies
 the original PAC bytes at the file API, checks both seeks and reads,
 and compares the message bytes, pointer and style passed to 0x02153E70.
 
-The test supplies two words of window state at 0x022952E4. The linked
+For each first message, 0x02153E70 initializes the window at 0x022952E4.
+The type 0x23 branch at 0x02154DCC calls 0x02152F2C twice. The replay
+checks the first eight words of each slot and the count of two at +0x26C.
+It also checks the file requests, transfer targets and buffer releases.
+
+| Slot | ID | Graphic under `/duel2d/` | Offset | Layer |
+| --- | --- | --- | --- | --- |
+| +0x270 | 1 | `dlg_btn_ok_2011.LZ5bg` | 0xBA40 | 3 |
+| +0x29C | 21 | `dlg_btn_right_2011.LZ5bg` | 0xC040 | 2 |
+
+The test substitutes the shared text lookup for ID 0x3A and checks that
+the constructor restores the previous buffer. The layout hook at 0x02156B90
+supplies row 6 and a flag at +0x88. For indices 0–2 the flag is one and
+only the arrow is active. For indices 3–17 it is zero and only OK is active.
+These cases exercise both branches independently of the actual line breaks.
+The replay intercepts 0x02155CE0, graphics loading and 0x0217A148.
+Three independent changes in `shift-ov003` RAM failed the replay.
+Setting the count to one failed the slot count check. Replacing ID 21
+with 1 changed the second filename. Comparing +0x88 with one instead
+of zero changed the index at +0x14 from zero to 0xFFFFFFFF.
+
+For subsequent messages the test supplies status and type. The linked
 query at 0x02158904 returns the first word for type 0x23 in the second
 word. A nonzero status keeps state 3, the next record pointer and the
 word at lesson offset +0x2C unchanged for another frame. Clearing the
@@ -883,13 +905,16 @@ step, skipped slot 78 or halved the index read. The other three changed
 the increment to two, resumed in state 2 or replaced the type 0x0D
 comparison with 0x0E.
 
-For indices 3–17 the test supplies one active slot (+0x26C and +0x270
-both set to one) and a value at +0x28C. Stage 2 runs the window update
+For indices 3–17 the test varies the OK result at +0x28C to cover
+counter wraparound. Stage 2 runs the window update
 at 0x02159F1C and the draw routine at 0x0215DA58. The test supplies
 previous, held and newly pressed buttons at `gDuelSetup` offsets
 +0x50, +0x52 and +0x54. It checks the following 30 frames.
 
 1. The first six draws raise +0x40 through 3, 6, 9, 12, 15 and 16.
+   The constructor sets the delay to eight. One waiting frame leaves
+   seven, then the six draws leave one. For indices 3–5 the test clears
+   the delay after the waiting frame to isolate the opacity check.
    At opacity 9, 0x02159398 ignores A. Holding it across the threshold
    of 12 produces no new press. The test releases A on frame 6.
 2. Pressing A again calls 0x0215309C. The slot tick at +0x288 starts
@@ -902,12 +927,6 @@ previous, held and newly pressed buttons at `gDuelSetup` offsets
 4. The next update clears the status and type before the lesson query.
    At 0x021467F0 it requests `/duel2d/thinking_bg.LZ5bg`, resets BG3
    scroll and clears blend control.
-
-The single slot is a test fixture. In the linked image the type 0x23
-branch at 0x02154420 jumps to 0x02154DCC. It calls 0x02152F2C twice,
-for slots at +0x270 and +0x29C, then writes a count of two at +0x26C.
-If +0x88 is zero it disables the second slot, otherwise it disables
-the first. The replay has yet to exercise this setup or the second slot.
 
 Each fade step writes the opacity and 16 minus the opacity to the
 two bytes at 0x04000052. Three independent changes in `shift-ov003`
@@ -934,7 +953,7 @@ card and script initialization, and engine notifications at 0x0219C99C.
 Card queries, the effect call at 0x0218C758 and the update at
 0x02022380 are controlled. The test also substitutes 0x02034B80,
 0x0215359C and drawing helpers 0x0215D098 and 0x02153420. Hardware
-input, slot construction, visible rendering and duel play remain open.
+input, text layout, advancing with the arrow, visible rendering and duel play remain open.
 
 #### Main menu destinations
 

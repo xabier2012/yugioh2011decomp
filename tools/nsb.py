@@ -14,6 +14,7 @@ Usage:
     python tools/nsb.py direct extract/eur_pac/nsb
     python tools/nsb.py preview-blocks edits/model.lznsbmd 0 build/preview.png
     python tools/nsb.py preview-obj edits/model.lznsbmd build/preview.obj
+    python tools/nsb.py preview-textured edits/model.lznsbmd build/preview
     python tools/nsb.py build model.lznsbmd edits/model.lznsbmd build/model.lznsbmd
 """
 
@@ -168,31 +169,30 @@ def export(source: Path, output: Path) -> None:
             stream.write(data)
 
 
-def rebuild(template: bytes, folder: Path) -> bytes:
-    original = parse(template)
-    expected = {original.filename}
-    if original.texture is not None:
+def edited_blocks(
+    folder: Path, filename: str, has_texture: bool
+) -> tuple[bytes, bytes | None]:
+    """Apply the same split files for the ROM build and the textured preview."""
+    expected = {filename}
+    if has_texture:
         expected.add("TEX0.bin")
     actual = {p.name for p in folder.glob("*.bin") if p.is_file()}
     if expected != actual:
         raise ValueError(
             f"{folder}: missing or unexpected blocks: {sorted(expected ^ actual)}"
         )
-    name = (folder / "name.txt").read_text(encoding="utf-8-sig").removesuffix("\n")
-    payload = (folder / original.filename).read_bytes()
+    payload = (folder / filename).read_bytes()
     for kind in ("materials", "transforms"):
         table = folder / f"{kind}.csv"
         if table.exists():
-            if original.filename != "MDL0.bin":
+            if filename != "MDL0.bin":
                 raise ValueError(f"{table}: {kind} require a model")
             payload = materials.apply(payload, table, transform=kind == "transforms")
-    if original.filename == "MDL0.bin":
+    if filename == "MDL0.bin":
         payload = geometry.apply(payload, folder)
     elif any((folder / name).exists() for name in geometry.TABLES.values()):
         raise ValueError(f"{folder}: geometry tables require a model")
-    texture = (
-        (folder / "TEX0.bin").read_bytes() if original.texture is not None else None
-    )
+    texture = (folder / "TEX0.bin").read_bytes() if has_texture else None
     palette = folder / "palette.csv"
     if palette.exists():
         if texture is None:
@@ -203,6 +203,15 @@ def rebuild(template: bytes, folder: Path) -> bytes:
             if texture is None:
                 raise ValueError(f"{folder}: {kind} files require a TEX0 block")
             texture = teximage.apply(texture, payload, folder, kind=kind)
+    return payload, texture
+
+
+def rebuild(template: bytes, folder: Path) -> bytes:
+    original = parse(template)
+    payload, texture = edited_blocks(
+        folder, original.filename, original.texture is not None
+    )
+    name = (folder / "name.txt").read_text(encoding="utf-8-sig").removesuffix("\n")
     item = Resource(original.suffix, name, payload, texture)
     try:
         return compress(item.encode(), LZ11)
@@ -276,6 +285,11 @@ def main() -> None:
     )
     obj.add_argument("folder", type=Path)
     obj.add_argument("output", type=Path)
+    textured = commands.add_parser(
+        "preview-textured", help="write OBJ, MTL and RGBA textures to a new directory"
+    )
+    textured.add_argument("folder", type=Path)
+    textured.add_argument("output", type=Path)
     writer = commands.add_parser(
         "build", help="rebuild one compressed model or animation"
     )
@@ -299,6 +313,13 @@ def main() -> None:
         from mesh import preview_obj
 
         preview_obj(args.folder, args.output)
+    elif args.command == "preview-textured":
+        from mesh import preview_textured
+
+        model, texture = edited_blocks(
+            args.folder, "MDL0.bin", (args.folder / "TEX0.bin").is_file()
+        )
+        preview_textured(model, texture, args.output)
     else:
         build(args.template, args.folder, args.output)
 

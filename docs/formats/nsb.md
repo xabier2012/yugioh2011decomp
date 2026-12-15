@@ -13,7 +13,8 @@ The [geometry editor](#edit-vertex-colors-and-texture-coordinates) covers
 vertex colors and texture coordinates in 728 models. All 1,009 models
 support [vertex position edits](#edit-vertex-positions), and 762 have
 [editable normals](#edit-normals). You can [preview the edited shapes
-in OBJ format](#preview-a-mesh). Animation keyframes remain binary.
+in OBJ format](#preview-a-mesh) or [include materials and textures](#preview-materials-and-textures).
+Animation keyframes remain binary.
 
 ## Edit a resource
 
@@ -240,6 +241,32 @@ or appear displaced. For the 144 models with additional matrix commands
 inside their display lists, the tool also warns in the terminal and
 the OBJ header. If any corner of a face lacks a nonzero normal, the
 preview leaves that face's normals to the viewer.
+
+## Preview materials and textures
+
+Choose a split model directory and a new output directory. The preview
+uses the same model, material, geometry, palette and texture edits as
+the ROM build. It works with models that have no texture block too.
+
+```sh
+python tools/nsb.py preview-textured edits/model.lznsbmd build/preview
+```
+
+Open `build/preview/model.obj` with material loading enabled. Keep
+`model.mtl` and the numbered RGBA PNGs in the same directory as the OBJ.
+Each shape selects its material by index. Materials that use the same
+texture share one PNG. The preview writes only the textures referenced
+by the model's material table. It leaves the split files untouched.
+
+The MTL maps diffuse, ambient, specular and emission colors to `Kd`, `Ka`,
+`Ks` and `Ke`. Polygon alpha becomes `d` and the diffuse image becomes
+`map_Kd`. The texture coordinates use U = S / width and V = 1 − T / height,
+where S and T are in texels. Coordinates outside 0–1 are preserved.
+
+This is a local-space preview with UVs **before** texture transforms.
+It omits vertex colors, scene matrices and animation. Lighting, texture
+wrapping and transparency depend on the viewer. Use the game to check
+the final appearance.
 
 ## Edit model colors
 
@@ -772,3 +799,39 @@ Reading the generated OBJ text back across all models reproduced the
 expected 5,160 objects, 513,823 positions, 89,965 triangles and 109,239
 quads. The position values, face indices and normal references matched
 an independent walk of the packed command streams.
+
+### Scene commands and material assignment
+
+In `MDL0.bin`, the u32 offsets at 4 and 8 delimit the scene command
+stream. ARM9 main at `0x0204801C` uses the low five bits of each opcode
+to index the table at `0x020AC03C` and passes the upper bits as options.
+The handler at `0x02048A24` reads a material index from the second byte.
+The handler at `0x02048BA8` reads a shape index in the same way. The
+preview tracks the active material in draw order and looks it up by
+shape index when writing the OBJ.
+
+| Observed opcodes in hex | Bytes including opcode | Preview use |
+| --- | ---: | --- |
+| 01 | 1 | End, followed by up to three zero padding bytes |
+| 04, 24, 44 | 2 | Select material |
+| 05 | 2 | Assign active material to shape |
+| 0B, 2B | 1 | Skip |
+| 03, 07 | 2 | Skip |
+| 02 | 3 | Skip |
+| 06 | 4 | Skip |
+| 26, 46 | 5 | Skip |
+| 66 | 6 | Skip |
+
+All 5,160 shapes appear exactly once. The 3,394 shapes with texture
+coordinates have a matching embedded texture. Its dimensions agree
+with the u16 pair at material offsets 0x20 and 0x22, which ARM9 reads
+at `0x020488D8`. The other 1,766 shapes use materials with zero dimensions
+and no texture binding. Across all models, 2,503 of the 2,532 embedded
+textures are referenced by these bindings.
+
+The previews of all 1,009 split models accounted for 3,240 materials.
+All 454,914 UV pairs and their face references matched an independent
+walk of the display lists. PNG encoding and decoding preserved every
+rendered RGBA pixel. The command-line checks covered all seven texture
+formats, edits to UVs and material colors, and a model without textures.
+Rendering in a third-party viewer and in the game remains unverified.

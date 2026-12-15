@@ -5,9 +5,14 @@ import struct
 import sys
 
 import geometry
+import materials
 import mesh
 import nsb
 import pytest
+import teximage
+from PIL import Image
+from test_materials import material
+from test_teximage import block, dictionary, mixed_model
 
 
 @pytest.mark.parametrize(
@@ -148,3 +153,145 @@ def test_preview_cli_uses_current_tables(tmp_path, monkeypatch, capsys):
     with pytest.raises(ValueError, match="vertices.csv"):
         mesh.preview_obj(folder, tmp_path / "invalid.obj")
     assert not (tmp_path / "invalid.obj").exists()
+
+
+def scene(data):
+    data += bytes(-len(data) % 4)
+    return struct.pack("<4xII12xBB18x", 44, 44 + len(data), 2, 2) + data
+
+
+@pytest.mark.parametrize("op", [4, 0x24, 0x44])
+def test_scene_assignments_in_draw_order(op):
+    commands = bytes(
+        [0x66, 0, 0, 0, 0, 0, 2, 0, 1, 0x0B, op, 0, 5, 1, 4, 1, 5, 0, 0x2B, 1]
+    )
+    assert mesh.shape_materials(scene(commands)) == {1: 0, 0: 1}
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        [5, 0, 1],
+        [4, 2, 5, 0, 1],
+        [4, 0, 5, 2, 1],
+        [4, 0, 5, 0, 5, 0, 1],
+        [4, 0, 5, 0, 1],
+        [4, 0, 5, 0, 5, 1, 1, 1],
+        [4, 0, 5, 0, 5, 1, 1, 0, 0, 0, 0],
+        [0x66],
+        [0xFF],
+        [4, 0, 5, 1],
+    ],
+)
+def test_invalid_scene_commands(data):
+    with pytest.raises(ValueError):
+        mesh.shape_materials(scene(bytes(data)))
+
+
+def textured_model():
+    drawing = bytes([4, 0, 5, 0, 1, 0, 0, 0])
+    section = struct.pack("<HH", 44, 84)
+    section += dictionary({b"Face #1": struct.pack("<I", 128)}, 4)
+    section += dictionary({b"Tile": struct.pack("<HBB", 124, 1, 0)}, 4)
+    section += dictionary({b"Red": struct.pack("<HBB", 125, 1, 0)}, 4)
+    record = bytearray(material(0x1FCE, 44))
+    struct.pack_into("<HH", record, 32, 8, 8)
+    section += bytes(4) + record
+    stream = bytes([0x40, 0x21, 0x22, 0x24])
+    stream += struct.pack("<IIhhI", 0, 512, -64, 32, 0)
+    stream += bytes([0x22, 0x24, 0x24, 0x41])
+    stream += struct.pack("<hhII", 192, 128, 64, 64 << 10)
+    shape = dictionary({b"Triangle": struct.pack("<I", 40)}, 4)
+    shape += struct.pack("<HHIII", 0, 16, 5, 16, len(stream)) + stream
+    start = 44 + len(drawing) + len(section)
+    total = start + len(shape)
+    return (
+        struct.pack("<5I4xBB10x4H", total, 44, 52, start, total, 1, 1, 3, 1, 1, 0)
+        + drawing
+        + section
+        + shape
+    )
+
+
+def texture_block(mode=2):
+    return block(mode).replace(b"Unused" + bytes(10), b"Other_pl" + bytes(8))
+
+
+@pytest.mark.parametrize("mode", [1, 2, 3, 4, 6, 7])
+def test_material_and_uv_references(mode):
+    data = textured_model()
+    surfaces, library, images = mesh.material_library(data, texture_block(mode))
+    text = mesh.wavefront(data, surfaces)
+    assert "mtllib model.mtl\n" in text
+    assert "usemtl material_000_Face__1\n" in text
+    assert "vt -0.5 0.75\n" in text
+    assert "vt 1.5 0\n" in text
+    assert "f 1/1/1 2/2/1 3/2/1\n" in text
+    assert (
+        "newmtl material_000_Face__1\nKd 1 0 0\nKa 0 1 0\nKs 0 0 1\nKe 1 1 1\n"
+        in library
+    )
+    assert "map_Kd texture_001.png" in library
+    assert set(images) == {"texture_001.png"}
+    assert images["texture_001.png"].mode == "RGBA"
+
+
+def test_textured_preview_cli(tmp_path, monkeypatch):
+    folder = tmp_path / "model"
+    folder.mkdir()
+    (folder / "MDL0.bin").write_bytes(textured_model())
+    (folder / "TEX0.bin").write_bytes(texture_block())
+    geometry.export(folder)
+    materials.export(folder)
+    teximage.export(folder)
+    coords = folder / "texcoords.csv"
+    coords.write_text(coords.read_text().replace(",-4,2\n", ",2,4\n"))
+    colors = folder / "materials.csv"
+    colors.write_text(colors.read_text().replace(",31,0,0,0,31,0,", ",0,31,0,0,31,0,"))
+    with Image.open(folder / "texture_001.png") as original:
+        edited = original.copy()
+    edited.putpixel((0, 0), 1)
+    edited.save(folder / "texture_001.png", bits=8)
+    output = tmp_path / "new folder"
+    monkeypatch.setattr(
+        sys, "argv", ["nsb.py", "preview-textured", str(folder), str(output)]
+    )
+    nsb.main()
+    assert "vt 0.25 0.5\n" in (output / "model.obj").read_text()
+    assert "Kd 0 1 0\n" in (output / "model.mtl").read_text()
+    with Image.open(output / "texture_001.png") as preview:
+        assert preview.getpixel((0, 0)) == (255, 0, 0, 255)
+    with pytest.raises(FileExistsError):
+        nsb.main()
+    assert (folder / "MDL0.bin").read_bytes() == textured_model()
+
+
+def test_missing_texture_and_bad_dimensions(tmp_path):
+    with pytest.raises(ValueError, match="missing texture"):
+        mesh.preview_textured(textured_model(), None, tmp_path / "bad")
+    data = bytearray(textured_model())
+    data[52 + 128 + 32] = 16
+    with pytest.raises(ValueError, match="wrong dimensions"):
+        mesh.preview_textured(bytes(data), texture_block(), tmp_path / "bad")
+    assert not (tmp_path / "bad").exists()
+
+
+def test_compressed_preview_and_unused_texture(tmp_path):
+    _, _, data, _, _ = mixed_model(tmp_path)
+    model = textured_model().replace(b"Tile" + bytes(12), b"Other" + bytes(11))
+    model = model.replace(b"Red" + bytes(13), b"Other_pl" + bytes(8))
+    data = bytes(data).replace(b"Red" + bytes(13), b"Tile_pl" + bytes(9))
+    _, library, images = mesh.material_library(model, data)
+    assert set(images) == {"texture_000.png"}
+    assert "map_Kd texture_000.png" in library
+    image = images["texture_000.png"]
+    assert image.getpixel((0, 0)) == (255, 0, 0, 255)
+    assert image.getpixel((3, 0)) == (0, 0, 0, 0)
+
+
+def test_missing_or_unexpected_uvs():
+    surfaces = {0: mesh.Surface("Test", (8, 8))}
+    with pytest.raises(ValueError, match="missing texture coordinates"):
+        mesh.wavefront(model(), surfaces)
+    with pytest.raises(ValueError, match="coordinates without texture"):
+        mesh.wavefront(textured_model(), {0: mesh.Surface("Test", None)})

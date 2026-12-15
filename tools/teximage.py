@@ -51,8 +51,8 @@ def dictionary(data: bytes, start: int, stride: int) -> dict[bytes, bytes]:
     return result
 
 
-def bindings(model: bytes) -> dict[bytes, bytes]:
-    """Pair texture and palette names through their shared material indices."""
+def material_users(model: bytes) -> tuple[dict[int, bytes], dict[int, bytes]]:
+    """Look up texture and palette names by material index."""
     if len(model) < 16:
         raise ValueError("truncated model")
     start, end = struct.unpack_from("<II", model, 8)
@@ -72,7 +72,13 @@ def bindings(model: bytes) -> dict[bytes, bytes]:
                 result[index] = name
         return result
 
-    textures, palettes = map(by_material, struct.unpack_from("<HH", data))
+    textures, palettes = struct.unpack_from("<HH", data)
+    return by_material(textures), by_material(palettes)
+
+
+def bindings(model: bytes) -> dict[bytes, bytes]:
+    """Pair texture and palette names through their shared material indices."""
+    textures, palettes = material_users(model)
     pairs = {}
     for index, name in textures.items():
         if index in palettes:
@@ -386,6 +392,19 @@ def apply(data: bytes, model: bytes, folder: Path, *, kind: str = "textures") ->
     return bytes(output)
 
 
+def render_rgba(item: Indexed | Direct, data: bytes) -> Image.Image:
+    """Resolve indexed, compressed and direct-color textures to RGBA."""
+    colors = tex0.palette_start(data)
+    if isinstance(item, Direct) or item.texture.table is None:
+        return item.image(data, colors).convert("RGBA")
+    start = colors + 2 * item.first
+    palette = [
+        tuple((color >> bit) & 31 for bit in (0, 5, 10))
+        for (color,) in struct.iter_unpack("<H", data[start : start + 2 * item.colors])
+    ]
+    return txblocks.render(item.texture.source(data), item.block_info(), palette)
+
+
 def preview_blocks(folder: Path, slot: int, output: Path) -> None:
     """Render a model slot after applying the current palette and 4x4 edits."""
     data = (folder / "TEX0.bin").read_bytes()
@@ -396,14 +415,7 @@ def preview_blocks(folder: Path, slot: int, output: Path) -> None:
     for item in indexed(data, model, blocks=True):
         if item.texture.slot != slot:
             continue
-        start = tex0.palette_start(data) + 2 * item.first
-        palette = [
-            tuple((color >> bit) & 31 for bit in (0, 5, 10))
-            for (color,) in struct.iter_unpack(
-                "<H", data[start : start + 2 * item.colors]
-            )
-        ]
-        image = txblocks.render(item.texture.source(data), item.block_info(), palette)
+        image = render_rgba(item, data)
         output.parent.mkdir(parents=True, exist_ok=True)
         with output.open("xb") as stream:
             image.save(stream, format="PNG")

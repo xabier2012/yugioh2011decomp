@@ -166,6 +166,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     component edits in 157,719 commands across 762 models.
 45. [OBJ previews](formats/nsb.md#preview-a-mesh) expose edited positions,
     normals and face topology in local coordinates for all 1,009 models.
+46. [Textured previews](formats/nsb.md#preview-materials-and-textures)
+    map the 5,160 shapes to their materials and export UVs, an MTL file
+    and the referenced textures as RGBA PNGs.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

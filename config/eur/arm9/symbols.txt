@@ -909,14 +909,14 @@ Display_QueueOwnedBgExtPalette kind:function(thumb,size=0x58) addr:0x0201545c
 Display_RunNextTransfer kind:function(thumb,size=0x1c0) addr:0x020154b4
 Display_BuildPaletteGradient kind:function(thumb,size=0xe8) addr:0x02015674
 Display_BuildNtbgGradient kind:function(thumb,size=0xf8) addr:0x0201575c
-func_02015854 kind:function(thumb,size=0xe) addr:0x02015854
-func_02015864 kind:function(thumb,size=0x20) addr:0x02015864
-func_02015884 kind:function(thumb,size=0x48) addr:0x02015884
+Display_GetAffineSlot kind:function(thumb,size=0xe) addr:0x02015854
+Display_GetBuffer kind:function(thumb,size=0x20) addr:0x02015864
+Display_InitBuffer kind:function(thumb,size=0x48) addr:0x02015884
 Display_AllocBuffers kind:function(thumb,size=0x44) addr:0x020158cc
 Display_FreeBuffer kind:function(thumb,size=0xc) addr:0x02015910
 Display_ClearSprites kind:function(thumb,size=0x3c) addr:0x0201591c
-func_02015958 kind:function(thumb,size=0x2c) addr:0x02015958
-func_02015984 kind:function(thumb,size=0x36) addr:0x02015984
+Display_LinkSprite kind:function(thumb,size=0x2c) addr:0x02015958
+Display_AllocSprite kind:function(thumb,size=0x36) addr:0x02015984
 Display_FlushSprites kind:function(thumb,size=0x6c) addr:0x020159bc
 func_02015a28 kind:function(thumb,size=0x30) addr:0x02015a28
 func_02015a58 kind:function(thumb,size=0x128) addr:0x02015a58
@@ -2575,7 +2575,7 @@ func_02051a80 kind:function(arm,size=0x2c) addr:0x02051a80
 func_02051aac kind:function(arm,size=0x34) addr:0x02051aac
 func_02051ae0 kind:function(arm,size=0x1c) addr:0x02051ae0
 DC_StoreRange kind:function(arm,size=0x1c) addr:0x02051afc
-func_02051b18 kind:function(arm,size=0x24) addr:0x02051b18
+DC_FlushRange kind:function(arm,size=0x24) addr:0x02051b18
 func_02051b3c kind:function(arm,size=0xc) addr:0x02051b3c
 func_02051b48 kind:function(arm,size=0xc) addr:0x02051b48
 func_02051b54 kind:function(arm,size=0x1c) addr:0x02051b54
@@ -4603,8 +4603,8 @@ func_02083250 kind:function(thumb,size=0x40) addr:0x02083250
 func_02083290 kind:function(thumb,size=0x40) addr:0x02083290
 func_020832d0 kind:function(thumb,size=0x40) addr:0x020832d0
 func_02083310 kind:function(thumb,size=0x40) addr:0x02083310
-func_02083350 kind:function(thumb,size=0x40) addr:0x02083350
-func_02083390 kind:function(thumb,size=0x40) addr:0x02083390
+GX_LoadOAM kind:function(thumb,size=0x40) addr:0x02083350
+GXS_LoadOAM kind:function(thumb,size=0x40) addr:0x02083390
 func_020833d0 kind:function(thumb,size=0x3c) addr:0x020833d0
 func_0208340c kind:function(thumb,size=0x3c) addr:0x0208340c
 func_02083448 kind:function(thumb,size=0x44) addr:0x02083448
@@ -7358,7 +7358,7 @@ data_020b69ec kind:bss addr:0x020b69ec
 data_020b69f0 kind:bss addr:0x020b69f0
 data_020b69f4 kind:bss addr:0x020b69f4
 data_020b69f8 kind:bss addr:0x020b69f8
-data_020b6a28 kind:bss addr:0x020b6a28
+sDisplayBuffers kind:bss addr:0x020b6a28 local
 data_020b6a30 kind:bss addr:0x020b6a30
 data_020b6a6c kind:bss addr:0x020b6a6c
 data_020b6a70 kind:bss addr:0x020b6a70

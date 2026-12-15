@@ -99,7 +99,7 @@ def run(root: Path, image: Path) -> None:
         "Heap_Free",
         "func_0207c444",
         "DC_StoreRange",
-        "func_02051b18",
+        "DC_FlushRange",
     ):
         addr = addresses[name]
         cpu.hook_add(UC_HOOK_CODE, hook, name, begin=addr, end=addr)

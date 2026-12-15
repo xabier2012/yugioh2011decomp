@@ -69,6 +69,8 @@ void G3X_SetClearColor(u16 color, s32 alpha, s32 depth, s32 polygonId, BOOL fog)
 // DISP_1DOT_DEPTH.
 void G3X_SetDisp1DotDepth(fx32 w);
 
+void GX_LoadOAM(const void *src, u32 destOffset, u32 size);
+void GXS_LoadOAM(const void *src, u32 destOffset, u32 size);
 void GX_BeginLoadBGExtPltt(void);
 void GX_LoadBGExtPltt(const void *src, u32 destOffset, u32 size);
 void GX_EndLoadBGExtPltt(void);

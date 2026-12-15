@@ -148,7 +148,7 @@ def run(root: Path, archive: bytes, exhaustive: bool = False) -> None:
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
     for name in ("FS_InitFile", "FS_OpenFile", "FS_ReadFile", "FS_CloseFile",
-                 "RomFile_Read", "func_02051b18", "Heap_Alloc", "Heap_Free"):
+                 "RomFile_Read", "DC_FlushRange", "Heap_Alloc", "Heap_Free"):
         cpu.hook_add(UC_HOOK_CODE, hook, name, begin=addresses[name], end=addresses[name])
 
     def call(name, arg=0):

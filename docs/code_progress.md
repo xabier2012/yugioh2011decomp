@@ -257,8 +257,31 @@ The first writer takes a palette pointer. The second skips the NTBG header
 and 12-byte PALT header, resets the sub OBJ extended palette bank before
 writing and assigns bank I afterwards. See the [duel file selection](formats/ntbg.md#edit-colors).
 
-Across the six units, all 108 relocations agree on offset, type, target
-and addend. These boundaries describe the reconstruction.
+Across these six units, all 108 relocations agree on offset, type, target
+and addend.
+
+## Sprite buffers
+
+The nine [sprite functions](../src/main/display_sprites.c) run from
+0x02015854 to 0x02015A28. Their 464 code bytes and four alignment bytes
+reproduce the original text section. All 23 relocations agree, including
+two references to the start of the eight-byte BSS (`sDisplayBuffers`
+at 0x020B6A28). The SDK transfer and cache routines remain delinked.
+
+Each screen has a 0xA4C-byte buffer. The first 0x400 bytes mirror OAM.
+The next 128 records have a 12-byte stride. A count at +0xA00 and
+32 signed list heads at +0xA02 track the queue. Allocation prepends
+the new record to its bucket. A full queue returns a null pointer.
+The flush walks buckets 0 through 31 and emits the most recent record
+first within each bucket. Clearing resets the heads to −1 and repeats
+the 32-bit word 192 throughout the OAM mirror to hide unused sprites.
+
+Only the first six bytes of a record reach each eight-byte OAM entry.
+The calls at 0x0201D248 and 0x0201D2AE pass a 32-byte slot to
+0x0201D3F4, which shifts four signed matrix elements right by four
+and writes them at offsets 6, 14, 22 and 30. These coefficients survive
+the six-byte copies. The [CPU test](shift.md#follow-the-transition-from-overlay-2-to-16)
+checks both displays.
 
 ## Overlay 16 transition
 

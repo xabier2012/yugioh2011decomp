@@ -165,6 +165,19 @@ two transfer callbacks, display flags, brightness and initial logo pair
 in regions 0–3. RAM stands in for video memory and registers. This
 does not simulate display timing or the hardware effects of bank mapping.
 
+The [sprite test](code_progress.md#sprite-buffers) also allocates both
+screens with a single mask, fills 32 affine slots and queues 128 sprites
+per screen. It checks rejection of sprite 129, bucket order, intact
+coefficients, the other screen's OAM and the reset state. It records
+`DC_FlushRange` and disables DMA so both GX callbacks execute the real
+CPU copy path. Cache effects, DMA timing and rendered pixels remain untested.
+
+Two negative checks used independent copies of the reference link in
+emulated RAM. Changing the copy length at 0x020159EA from six to eight
+overwrote the affine coefficients and failed the OAM comparison. Lowering
+the allocation limit at 0x02015996 from 128 to 127 failed the final
+record address check.
+
 The [frame test](code_progress.md#main-frame-helpers) fixes VCOUNT at
 190, 191, 192, 199 and 200 with idle queue stubs. It checks the callback
 slot, interrupt mask and early exit. It resets each bank assignment in
@@ -515,7 +528,8 @@ Each run copies the emulator and ROM to a separate temporary directory
 with an empty portable configuration. It runs offscreen for 14 seconds
 by default (use `--seconds` to adjust), then stops the process. All three
 combined layouts logged a boot and wrote the same nonblank 65,536-byte
-save as the matching ROM. This checks initial save creation only.
+save as the matching ROM. The separate `shift-ov002` layout also passed
+after linking the sprite buffers from C. This checks initial save creation only.
 It cannot detect a later black screen or establish which overlays ran.
 
 Open `build/eur/shift/yugioh2011_eur.nds` in melonDS with a fresh test save.

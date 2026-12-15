@@ -230,6 +230,74 @@ def check_effects(cpu, addresses, word):
                 check("signed brightness", (value >> 10) & 63, level & 63)
 
 
+def check_sprite_buffers(cpu, addresses, allocated):
+    """Fill both engines, including all 32 affine matrices and sprite buckets."""
+    def call(name, *args):
+        for reg, value in zip((UC_ARM_REG_R0, UC_ARM_REG_R1), args):
+            cpu.reg_write(reg, value)
+        cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
+        cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
+        cpu.emu_start(addresses[name] | 1, RETURN, count=20000)
+        check(name, cpu.reg_read(UC_ARM_REG_PC), RETURN)
+        return cpu.reg_read(UC_ARM_REG_R0)
+
+    flushes = []
+
+    def flush(uc, pc, size, data):
+        flushes.append((uc.reg_read(UC_ARM_REG_R0), uc.reg_read(UC_ARM_REG_R1)))
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    address = addresses["DC_FlushRange"]
+    hook = cpu.hook_add(UC_HOOK_CODE, flush, begin=address, end=address)
+    cpu.mem_write(addresses["data_020aea38"], b"\xff" * 4)  # GX CPU copy path.
+    for display in (0, 3):
+        check("invalid selector", call("Display_GetBuffer", display), 0)
+    allocated.clear()
+    call("Display_AllocBuffers", 0)
+    check("empty display mask", len(allocated), 0)
+    call("Display_AllocBuffers", 3)
+    check("combined display mask", len(allocated), 2)
+    hidden = struct.pack("<I", 192) * 256
+    matrix = WORK_BUFFER + 0x2000
+    expected = bytearray(hidden * 2)
+    for display, base in enumerate(allocated, 1):
+        check("display selector", call("Display_GetBuffer", display), base)
+        start = (display - 1) * 0x400
+        for slot in range(32):
+            dest = call("Display_GetAffineSlot", display, slot)
+            check("affine slot", dest, base + 32 * slot)
+            values = (4096 + slot * 16, -slot * 16, display * 256, -4096)
+            cpu.mem_write(matrix, struct.pack("<4i", *values))
+            call("func_0201d3f4", dest, matrix)
+            for i, value in enumerate(values):
+                struct.pack_into("<h", expected, start + slot * 32 + 8 * i + 6, value >> 4)
+
+        entries = []
+        for i in range(128):
+            bucket = (7 * i + display) % 32
+            record = call("Display_AllocSprite", display, bucket)
+            check("sprite record", record, base + 0x400 + 12 * i)
+            attrs = struct.pack("<3H", i, 0x100 + bucket, 0x200 + display)
+            cpu.mem_write(record, attrs + b"\xaa\xaa")
+            entries.append((bucket, -i, attrs))
+        before = cpu.mem_read(base, 0xA4C)
+        check("full sprite queue", call("Display_AllocSprite", display, 0), 0)
+        if cpu.mem_read(base, 0xA4C) != before:
+            raise SystemExit("rejected sprite changed the queue")
+        for i, (_, _, attrs) in enumerate(sorted(entries)):
+            dest = start + i * 8
+            expected[dest:dest + 6] = attrs
+        call("Display_FlushSprites", display)
+        if cpu.mem_read(0x07000000, 0x800) != expected:
+            raise SystemExit(f"display {display} sprite order or affine matrix differs")
+        call("Display_ClearSprites", display)
+        if cpu.mem_read(base, 0x400) != hidden or cpu.mem_read(base + 0xA00, 66) != bytes(2) + b"\xff" * 64:
+            raise SystemExit(f"display {display} sprite reset differs")
+    if flushes != [(base, 0x400) for base in allocated]:
+        raise SystemExit(f"unexpected OAM cache flushes {flushes}")
+    cpu.hook_del(hook)
+
+
 def check_displays(root, table, addresses):
     """Run stage 0 with memory-backed display registers and a two-buffer heap."""
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
@@ -321,10 +389,10 @@ def check_displays(root, table, addresses):
             check("hidden planes and windows", word(base) & 0xFF00, 0)
             check("master brightness", word(base + 0x6C) & 0xFFFF, 0)
             check(
-                "sprite pointer", word(addresses["data_020b6a28"] + 4 * i), allocated[i]
+                "sprite pointer", word(addresses["sDisplayBuffers"] + 4 * i), allocated[i]
             )
             check("sprite selector", word(allocated[i] + 0xA44), i + 1)
-            transfer = ("func_02083350", "func_02083390")[i]
+            transfer = ("GX_LoadOAM", "GXS_LoadOAM")[i]
             check("OAM transfer", word(allocated[i] + 0xA48), addresses[transfer] | 1)
         if cpu.mem_read(0x06800000, 0xA4000) != bytes(0xA4000):
             raise SystemExit("VRAM clear differs")
@@ -335,6 +403,7 @@ def check_displays(root, table, addresses):
             != struct.pack("<I", 192) * 512 + b"\xa5" * 0x800
         ):
             raise SystemExit("OAM clear differs")
+    check_sprite_buffers(cpu, addresses, allocated)
     check_effects(cpu, addresses, word)
     check_flash_files(cpu, addresses)
 
@@ -965,7 +1034,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         del stubs[addresses[name]]
 
     # Stage 3 releases both display buffers before the null entry at index 4.
-    buffers = addresses["data_020b6a28"]
+    buffers = addresses["sDisplayBuffers"]
     store(buffers, 0x02380000)
     store(buffers + 4, 0x02381000)
     call(entry)
@@ -1223,7 +1292,8 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         check("consumed request", word(state + 32), 0)
         check("preserved callback", word(current), installed)
     print(
-        f"{root} OK: frame poll, transfer queue, GX copies, gradients, bank reset, arrays, displays, windows, fades, Flash paths, "
+        f"{root} OK: frame poll, transfer queue, GX copies, gradients, bank reset, arrays, "
+        "displays, sprite order and affine slots, windows, fades, Flash paths, "
         f"2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
         "gender, name, appearance, menu dialogs, collection threshold, button and touch exits, "

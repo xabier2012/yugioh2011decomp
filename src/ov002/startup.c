@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "card.h"
+#include "display_sprites.h"
 #include "functions.h"
 #include "gx.h"
 #include "mi.h"
@@ -16,8 +17,6 @@
 #include "variables.h"
 
 enum {
-    DISPLAY_MAIN = 1,
-    DISPLAY_SUB = 2,
     OVERLAY_16 = 16
 };
 
@@ -83,10 +82,6 @@ static LogoPaths sLogoPaths = {{
 }};
 
 void Display_ResetBanksAndScroll(void);
-void Display_AllocBuffers(s32 displays);
-void Display_FreeBuffer(s32 display);
-void Display_FlushSprites(s32 display);
-void Display_ClearSprites(s32 display);
 void Display_SetTargetValue(s32 target, s32 value);
 BOOL func_02011b84(void); // also tested before choosing the initial pair
 s32 func_02015bbc(void); // reads the word at data_020b6a30 + 0x30

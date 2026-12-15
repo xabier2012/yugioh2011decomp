@@ -54,7 +54,7 @@ def run(root: Path, image: Path) -> None:
         elif name == "Heap_Free":
             check("map scratch release", first, SCRATCH)
             heap.append("free")
-        elif name != "func_02051b18":  # Cache maintenance.
+        elif name != "DC_FlushRange":  # Cache maintenance.
             check("transfer offset", second, 0)
             transfers.append((name, first - MEMBER, third))
         uc.reg_write(UC_ARM_REG_R0, result)
@@ -63,7 +63,7 @@ def run(root: Path, image: Path) -> None:
     for name in (
         "Heap_Alloc",
         "Heap_Free",
-        "func_02051b18",
+        "DC_FlushRange",
         "func_02083250",
         "func_02083668",
     ):

@@ -19,6 +19,8 @@ s32 OS_SPrintf(char *dest, const char *format, ...);
 
 // Data cache: writes back the lines that cover `size` bytes from `addr` (ARM code).
 void DC_StoreRange(const void *addr, u32 size);
+// Drain the write buffer, clean and invalidate each covered cache line.
+void DC_FlushRange(const void *addr, u32 size);
 
 // Timer 0 extended by the overflow counter.
 u64 OS_GetTick(void);

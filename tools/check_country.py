@@ -65,7 +65,7 @@ STUBS = (
     "Card_InitFiles",
     "Card_LoadAll",
     "Display_AllocBuffers",
-    "func_02015984",
+    "Display_AllocSprite",
     "func_02015a28",
     "func_02003344",
     "func_020031ac",
@@ -215,7 +215,7 @@ def check_country(
                 uc.mem_write(game_text, text)
                 store(card_files + 0x1C, game_index)
                 store(card_files + 0x20, game_text)
-        elif name == "func_02015984":
+        elif name == "Display_AllocSprite":
             # Display buffers are stubbed. Supply one reusable sprite slot.
             if word(setup) == 6:
                 check("dialog sprite display", arg, 2)

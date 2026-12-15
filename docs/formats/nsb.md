@@ -11,8 +11,8 @@ support [material color and alpha edits](#edit-materials). In 122 models
 you can also [edit texture transforms](#edit-texture-transforms).
 The [geometry editor](#edit-vertex-colors-and-texture-coordinates) covers
 vertex colors and texture coordinates in 728 models. All 1,009 models
-support [vertex position edits](#edit-vertex-positions). Animation
-keyframes remain binary.
+support [vertex position edits](#edit-vertex-positions), and 762 have
+[editable normals](#edit-normals). Animation keyframes remain binary.
 
 ## Edit a resource
 
@@ -44,6 +44,7 @@ keeps the original member name, including the compression suffix.
 * Optional `transforms.csv` supplies stored texture scales, rotations and translations.
 * Optional `vertex_colors.csv` and `texcoords.csv` supply shape display list parameters.
 * Optional `vertices.csv` supplies the stored components of each vertex.
+* Optional `normals.csv` supplies the normal vectors used for lighting.
 
 Run `ninja pac` after editing. Ninja tracks the files inside each directory
 and rebuilds the affected archives. To work on a subset, pass a directory
@@ -184,6 +185,34 @@ stored components only. It does not recompute bounds, normals or
 accumulated positions.
 
 Run `ninja pac` after edits. To use the binary positions again, move
+the table aside and rerun configure.
+
+## Edit normals
+
+Export the normal vectors from one split model or the whole tree.
+This skips models without normal commands and refuses to overwrite
+an existing `normals.csv`. The other geometry tables are independent.
+
+```sh
+python tools/nsb.py normals extract/eur_pac/nsb
+python tools/configure.py eur --nsb extract/eur_pac/nsb
+ninja pac-sha1
+```
+
+In `normals.csv`, edit `x`, `y` and `z` to change the direction used
+for lighting. One command can affect several vertices. Keep each row
+once, in any order. Preserve `shape`, `name`, `offset` and `source`.
+The offset identifies the parameter within the shape's display list.
+The source is its original 32-bit value in hex.
+
+Enter plain decimal components. They round to the nearest 1/512 with
+ties to even. Rounded components must be between −1 and 0.998046875
+inclusive. For example, use 0, 0, −1 for a normal pointing along
+negative Z. The writer preserves the supplied magnitude, including
+zero, subject to component rounding. Moving a vertex does not update
+the normal automatically.
+
+Run `ninja pac` after edits. To use the binary normals again, move
 the table aside and rerun configure.
 
 ## Edit model colors
@@ -668,3 +697,27 @@ fields. Editing a model with all six encodings rebuilt only
 `RPG3D_MAP.pac`. Restoring its table recovered the original ROM SHA-1.
 With all 1,009 position tables enabled and unedited, the 73 PACs matched
 byte for byte. The rendered result remains unverified.
+
+### Normal vectors
+
+Opcode 0x21 maps to [`REG_NORMAL`](../../include/registers.h) at
+`0x04000484`. There are 157,719 such commands in 3,129 shapes. Shape
+flag bit 0 tracks their presence. Each word stores signed 10-bit X,
+Y and Z components at bit offsets 0, 10 and 20. The writer preserves
+bits 30 and 31, both clear in the original data.
+
+The lengths of the raw integer vectors round to 511, 512 or 513 except
+for five zero vectors. This supports a scale of 512 and explains why
+the writer accepts zero. To check axis order, compare the cross product
+of the first two edges from the first vertex of each primitive with the
+sum of the first three vertex normals. Use the most recent normal in
+the same list at each vertex. Skip lists with flag bit 3, primitives
+preceded by matrix commands in that list, missing normals and zero-length
+results. Across 15,865 comparisons, the mean cosine was 0.8963 for XYZ.
+The best of the other five axis permutations reached 0.3357.
+
+Inverting the 30 component bits of every normal through CSV edits
+changed only the expected fields. Editing two models rebuilt only
+`RPG3D.pac`. Restoring their tables recovered the original ROM SHA-1.
+With all 762 original tables enabled, the build reproduced the 73 PACs
+byte for byte. In-game lighting after edits remains unverified.

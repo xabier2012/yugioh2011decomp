@@ -209,7 +209,7 @@ def vertex_model():
 
 
 def vertex_rows():
-    text = geometry.export_csv(vertex_model(), vertices=True)["vertices.csv"]
+    text = geometry.export_csv(vertex_model(), kind="vertices")["vertices.csv"]
     return list(csv.reader(StringIO(text)))
 
 
@@ -292,7 +292,7 @@ def test_bad_vertex_sequence(offset, value):
     data = bytearray(vertex_model())
     data[offset] = value
     with pytest.raises(ValueError, match="vertex"):
-        geometry.export_csv(bytes(data), vertices=True)
+        geometry.export_csv(bytes(data), kind="vertices")
 
 
 def test_split_vertex_edits(tmp_path):
@@ -302,11 +302,11 @@ def test_split_vertex_edits(tmp_path):
     )
     folder = tmp_path / "mesh"
     nsb.export(source, folder)
-    geometry.export(folder, vertices=True)
+    geometry.export(folder, kind="vertices")
     table = folder / "vertices.csv"
     assert nsb.rebuild(source.read_bytes(), folder) == source.read_bytes()
     with pytest.raises(ValueError, match="overwrite"):
-        geometry.export(folder, vertices=True)
+        geometry.export(folder, kind="vertices")
     rows = vertex_rows()
     rows[3][7] = "2"
     with table.open("w", encoding="utf-8-sig", newline="") as out:
@@ -318,3 +318,97 @@ def test_split_vertex_edits(tmp_path):
     (folder / "MDL0.bin").write_bytes(expected)
     with pytest.raises(ValueError, match="vertices.csv.*stale"):
         nsb.rebuild(source.read_bytes(), folder)
+
+
+def normal_model():
+    data = bytearray(model())
+    data[116] = 1
+    data[177] = 0x21
+    struct.pack_into("<I", data, 184, 0xC0000000 | 512 | (511 << 10) | (1023 << 20))
+    return bytes(data)
+
+
+def test_normal_vectors():
+    tables = geometry.export_csv(normal_model(), kind="normals")
+    assert set(tables) == {"normals.csv"}
+    text = tables["normals.csv"]
+    header, zero, packed = csv.reader(StringIO(text))
+    assert header == ["shape", "name", "offset", "source", "x", "y", "z"]
+    assert zero == ["0", "A,B", "44", "00000000", "0", "0", "0"]
+    assert packed == ["1", "C", "8", "FFF7FE00", "-1", "0.998046875", "-0.001953125"]
+    assert (
+        geometry.build(normal_model(), StringIO(text), geometry.NORMAL)
+        == normal_model()
+    )
+    assert "normals.csv" not in geometry.export_csv(normal_model())
+
+
+def test_split_normals(tmp_path):
+    source = tmp_path / "test.lznsbmd"
+    source.write_bytes(
+        lz.compress(nsb.Resource(".lznsbmd", "Mesh", normal_model()).encode(), lz.LZ11)
+    )
+    folder = tmp_path / "mesh"
+    nsb.export(source, folder)
+    geometry.export(folder)
+    geometry.export(folder, kind="normals")
+    assert nsb.rebuild(source.read_bytes(), folder) == source.read_bytes()
+    with pytest.raises(ValueError, match="overwrite"):
+        geometry.export(folder, kind="normals")
+    table = folder / "normals.csv"
+    header, a, b = csv.reader(StringIO(table.read_text()))
+    a[4:] = ["-.5", "0.25", "0.125"]
+    b[4:] = ["0.0009765625", "-0.0029296875", "0.1"]
+    with table.open("w", encoding="utf-8-sig", newline="") as out:
+        csv.writer(out).writerows([header, b, a])
+    colors = folder / "vertex_colors.csv"
+    colors.write_text(colors.read_text().replace(",31,0,0", ",0,31,0"))
+    binary = folder / "MDL0.bin"
+    data = bytearray(normal_model())
+    data[144] ^= 1
+    binary.write_bytes(data)
+    expected = data.copy()
+    struct.pack_into("<I", expected, 136, 0xABCD83E0)
+    struct.pack_into("<I", expected, 172, 768 | (128 << 10) | (64 << 20))
+    struct.pack_into("<I", expected, 184, 0xC0000000 | (1022 << 10) | (51 << 20))
+    assert nsb.parse(nsb.rebuild(source.read_bytes(), folder)).payload == expected
+    assert binary.read_bytes() == data
+    data[184] ^= 1
+    binary.write_bytes(data)
+    with pytest.raises(ValueError, match="normals.csv.*stale"):
+        nsb.rebuild(source.read_bytes(), folder)
+
+
+@pytest.mark.parametrize(
+    "column,value",
+    [
+        (0, "4"),
+        (1, "wrong"),
+        (2, "12"),
+        (3, "00000001"),
+        (4, "1"),
+        (5, "-1.002"),
+        (6, "0.9990234375"),
+        (4, "NaN"),
+        (5, ""),
+        (6, "1/2"),
+    ],
+)
+def test_invalid_normal_cells(column, value):
+    text = geometry.export_csv(normal_model(), kind="normals")["normals.csv"]
+    rows = list(csv.reader(StringIO(text)))
+    rows[1][column] = value
+    stream = StringIO()
+    csv.writer(stream).writerows(rows)
+    stream.seek(0)
+    with pytest.raises(ValueError, match="line 2"):
+        geometry.build(normal_model(), stream, geometry.NORMAL)
+
+
+def test_normal_free_model(tmp_path):
+    (tmp_path / "MDL0.bin").write_bytes(vertex_model())
+    assert geometry.export_csv(vertex_model(), kind="normals") == {}
+    with pytest.raises(ValueError, match="no editable"):
+        geometry.export(tmp_path, kind="normals")
+    with pytest.raises(ValueError, match="no commands for normals.csv"):
+        geometry.build(vertex_model(), StringIO(), geometry.NORMAL)

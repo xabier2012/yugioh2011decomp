@@ -7,6 +7,7 @@ Usage:
     python tools/nsb.py transforms extract/eur_pac/nsb
     python tools/nsb.py geometry extract/eur_pac/nsb
     python tools/nsb.py vertices extract/eur_pac/nsb
+    python tools/nsb.py normals extract/eur_pac/nsb
     python tools/nsb.py palettes extract/eur_pac/nsb
     python tools/nsb.py textures extract/eur_pac/nsb
     python tools/nsb.py blocks extract/eur_pac/nsb
@@ -243,6 +244,10 @@ def main() -> None:
         "vertices", help="export stored vertex coordinates from split models"
     )
     vertices.add_argument("folder", type=Path)
+    normals = commands.add_parser(
+        "normals", help="export stored normal vectors from split models"
+    )
+    normals.add_argument("folder", type=Path)
     palettes = commands.add_parser(
         "palettes", help="add palette CSVs to one split model or a directory tree"
     )
@@ -276,8 +281,8 @@ def main() -> None:
         export(args.source, args.output)
     elif args.command in ("materials", "transforms"):
         materials.export(args.folder, transform=args.command == "transforms")
-    elif args.command in ("geometry", "vertices"):
-        geometry.export(args.folder, vertices=args.command == "vertices")
+    elif args.command in geometry.EXPORTS:
+        geometry.export(args.folder, kind=args.command)
     elif args.command == "palettes":
         tex0.export_palettes(args.folder)
     elif args.command in teximage.PATTERNS:

@@ -355,6 +355,40 @@ for 28 and 31, reversing the earlier order from overlay 16. After the
 last case, the test loads the two binaries and runs stage 0 of the
 dispatcher again.
 
+### Main loop
+
+`Game_MainLoop` at 0x02016394 checks the function pointer at
+0x020B910C + 0x28 on every iteration. When it is null, `Game_RunFrame`
+at 0x020162E4 updates input, applies the pending transition, checks
+the lid and dispatches the current overlay callback once. After
+[queue processing](#frame-queue-processing), a signed transfer cursor
+below 51 repeats the updates and queue processing without dispatching
+the overlay callback again.
+
+With the alternate handler installed, the loop calls overlay 28 at
+0x0214CA5C before applying the transition and checking the lid. After
+the overlay callback, it reads the handler again. If the pointer has
+been cleared, the loop synchronizes and accounts for pending frames
+instead of invoking the handler.
+
+Both paths use the first nonzero request word in the following order
+after a nonzero callback return. The loader translates request indices
+to ROM overlay IDs.
+
+| Offset from `gDuelSetup` | Request indices | ROM IDs | Callback |
+| --- | --- | --- | --- |
+| +0x7E4 | 22, 1 | 21, 0 | 0x02152804 |
+| +0x7AC | 7, 18 | 1, 18 | 0x0214E104, or 0x0214E1F4 when the halfword at 0x020B910C + 0x2E is nonzero |
+| +0x7C4 | 31, 28 | 31, 28 | 0x0217F7A4 |
+
+The [loop test](../tools/check_transition.py) stops at the next
+iteration in 20 cases per link. It runs the linked request writer,
+substitutes updates and callbacks, and supplies transfer cursors
+−1, 50 and 51. Separate changes in `shift` RAM that changed request
+22 to 21, lowered the threshold to 50, used an unsigned comparison
+or subtracted two pending frames each failed a check. This tests
+dispatch order and accounting with controlled timing.
+
 ### Frame queue processing
 
 The [frame test](../tools/check_transition.py) runs the linked

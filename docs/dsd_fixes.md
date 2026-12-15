@@ -186,7 +186,7 @@ literal pool.
 4-byte records whose second field `Card_GetArtwork` reads as `(sArtworks + 2) + i * 4`.
 
 The last twelve are one struct, `gDuelSetup` at 0x020b878c (`DuelSetup`,
-`include/variables.h`, at least 0x7B4 bytes) that dsd had cut into pieces; the two tables
+`include/variables.h`, at least 0x7E8 bytes) that dsd had cut into pieces; the two tables
 above are fields of it, so their relocations end as `to:0x020b878c add:0x132` and so on. Both
 cases appear: the per-slot deck tables are fields reached with an index, and the rest are
 split offsets, +0x80, +0x400, +0x480 and +0x780 for words (an immediate reaches 0x7C) and
@@ -309,6 +309,16 @@ separate word at 0x020B6A88 has callers in overlays 3 and 7.
 ```sh
 python tools/dsd_fix.py fold-symbol main data_020b6a78 data_020b6a74
 python tools/rename_symbol.py data_020b6a74 gFrameState
+```
+
+The [frame loop](shift.md#main-loop) extends the same unit through
+0x02016444. Both references at 0x02016378 and 0x0201642C already
+target `gDuelSetup + 0x780`. Keep that addend when extending the C
+structure to cover the request word at +0x7E4.
+
+```sh
+python tools/rename_symbol.py func_020162e4 Game_RunFrame
+python tools/rename_symbol.py func_02016394 Game_MainLoop
 ```
 
 ### 7. Long-jump `bl` relocations inside one function (verified)

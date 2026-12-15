@@ -1,4 +1,4 @@
-// Game initialization, callbacks, post-duel routing, lid handling and frame queues.
+// Game initialization, callbacks, post-duel routing, lid handling and the main loop.
 #pragma thumb on
 
 #include "game_startup.h"
@@ -19,7 +19,15 @@
 #include "touch.h"
 #include "variables.h"
 
+void func_02009954(void);
+void func_020104ec(void);
+void func_02014efc(void);
+s32 func_ov018_0214e104(void);
+s32 func_ov018_0214e1f4(void);
+s32 func_ov021_02152804(void);
+void func_ov028_0214ca5c(void);
 s32 func_ov031_0215f568(void);
+s32 func_ov031_0217f7a4(void);
 s32 func_ov042_0215cfbc(void);
 
 void Game_EnableInterrupts(void) {
@@ -117,7 +125,7 @@ void Game_RequestPostDuelTransition(void) {
         break;
     }
 
-    data_020b910c.unk_2E = 0;
+    data_020b910c.alternateOverlay18 = 0;
     if (!data_020b910c.requestOverlay42 || data_020b910c.unk_48 == 0xFFFF) {
         won = FALSE;
     }
@@ -223,7 +231,7 @@ void Game_Init(void) {
     if (Save_HasSignatureError() || Save_IsProfileCorrupt()) {
         func_0201dce4();
     }
-    gDuelSetup.unk_7AC = 1;
+    gDuelSetup.requestOverlay18 = 1;
     if (gGameState.region == 0) {
         func_02011b84();
         Overlay_RequestTransition(0, 1, Startup_RunStages);
@@ -369,15 +377,20 @@ BOOL func_01ffb854(void);
 BOOL func_01ffba68(void);
 BOOL func_01ffbd00(void);
 
+#define GAME_UPDATE_FRAME_COUNTERS()                     \
+    do {                                                 \
+        SAVE_PROFILE->frames += gGameState.pendingFrames; \
+        gGameState.frameFlags = 0;                       \
+        gGameState.unk_2C = gGameState.pendingFrames - 1; \
+        gGameState.pendingFrames = 0;                    \
+        gGameState.unk_38++;                             \
+    } while (0)
+
 void Game_ProcessFrameQueues(void) {
     func_020176f0();
     ScriptLoad_RunNext(SCRIPT_LOAD_ONLY);
     func_02052f50();
-    SAVE_PROFILE->frames += gGameState.pendingFrames;
-    gGameState.frameFlags = 0;
-    gGameState.unk_2C = gGameState.pendingFrames - 1;
-    gGameState.pendingFrames = 0;
-    gGameState.unk_38++;
+    GAME_UPDATE_FRAME_COUNTERS();
 
     if (gGameState.waitForIdle) {
         if (func_0201757c()) {
@@ -425,6 +438,63 @@ void Game_ProcessFrameQueues(void) {
             }
             if (!Display_RunNextTransfer(&gFrameState.transferIndex, &gFrameState.textureCount)) {
                 break;
+            }
+        }
+    }
+}
+
+static inline void Game_BeginFrame(void) {
+    func_02014efc();
+    Touch_Update();
+    func_020104ec();
+    func_02009954();
+    Overlay_ApplyTransition();
+    Game_UpdateLid();
+}
+
+// Both frame paths dispatch once. A completed callback can request only one destination.
+#define GAME_RUN_CALLBACK()                                                                             \
+    do {                                                                                                \
+        if (gGameState.callback != NULL && gGameState.callback()) {                                     \
+            if (gDuelSetup.requestOverlay21) {                                                          \
+                Overlay_RequestTransition(22, 1, func_ov021_02152804);                                  \
+            } else if (gDuelSetup.requestOverlay18) {                                                   \
+                Overlay_RequestTransition(7, 18, data_020b910c.alternateOverlay18 ? func_ov018_0214e1f4 \
+                                                                              : func_ov018_0214e104);   \
+            } else if (gDuelSetup.requestOverlay31) {                                                   \
+                Overlay_RequestTransition(31, 28, func_ov031_0217f7a4);                                 \
+            }                                                                                           \
+        }                                                                                               \
+    } while (0)
+
+BOOL Game_RunFrame(void) {
+    Game_BeginFrame();
+    GAME_RUN_CALLBACK();
+    Game_ProcessFrameQueues();
+    // A missed transfer window repeats the updates without rerunning the callback.
+    while (gFrameState.transferIndex < DISPLAY_TRANSFER_COUNT) {
+        Game_BeginFrame();
+        Game_ProcessFrameQueues();
+    }
+    return TRUE;
+}
+
+void Game_MainLoop(void) {
+    for (;;) {
+        if (data_020b910c.frameCallback == NULL) {
+            Game_RunFrame();
+        } else {
+            func_ov028_0214ca5c();
+            Overlay_ApplyTransition();
+            Game_UpdateLid();
+            GAME_RUN_CALLBACK();
+            // The overlay callback may have cleared the alternate frame handler.
+            if (data_020b910c.frameCallback != NULL) {
+                data_020b910c.frameCallback();
+            } else {
+                func_020176f0();
+                func_02052f50();
+                GAME_UPDATE_FRAME_COUNTERS();
             }
         }
     }

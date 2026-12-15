@@ -66,9 +66,13 @@ typedef struct {
     /* 0x7A4 */ u32 bg3Frame;
     /* 0x7A8 */ u8 unk_7A8[2];
     /* 0x7AA */ u16 unk_7AA;
-    /* 0x7AC */ s32 unk_7AC;
+    /* 0x7AC */ s32 requestOverlay18;
     /* 0x7B0 */ u32 unk_7B0;
-} DuelSetup; // at least 0x7B4 bytes; more fields follow
+    /* 0x7B4 */ u8 unk_7B4[0x7C4 - 0x7B4];
+    /* 0x7C4 */ s32 requestOverlay31;
+    /* 0x7C8 */ u8 unk_7C8[0x7E4 - 0x7C8];
+    /* 0x7E4 */ s32 requestOverlay21;
+} DuelSetup; // at least 0x7E8 bytes
 
 #define DISPLAY_TRANSFER_COUNT 51
 
@@ -102,7 +106,7 @@ typedef struct {
     /* 0x038 */ u32 unk_38;
     /* 0x03C */ u8 unk_03C[0xB00 - 0x3C];
     /* 0xB00 */ DuelSetup duelSetup;
-    /* 0x12B4 */ u8 unk_12B4[0x14E0 - 0x12B4];
+    /* 0x12E8 */ u8 unk_12E8[0x14E0 - 0x12E8];
     /* 0x14E0 */ DisplayTransfer transfers[DISPLAY_TRANSFER_COUNT];
     /* 0x1C0C */ u8 unk_1C0C[0x1C98 - 0x1C0C];
 } GameState;
@@ -127,9 +131,9 @@ typedef struct {
     /* 0x00 */ u8 unk_00[0x24];
     /* 0x24 */ s16 brightness;    // last value written to REG_MASTER_BRIGHT
     /* 0x26 */ s16 subBrightness; // to REG_DB_MASTER_BRIGHT
-    /* 0x28 */ u8 unk_28[4];
+    /* 0x28 */ void (*frameCallback)(void);
     /* 0x2C */ u16 postDuelMode;
-    /* 0x2E */ u16 unk_2E;
+    /* 0x2E */ u16 alternateOverlay18;
     /* 0x30 */ u32 unk_30;
     /* 0x34 */ u32 unk_34 : 1;
     /* 0x34 */ u32 alternateResult : 1;

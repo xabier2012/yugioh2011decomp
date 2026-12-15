@@ -1191,6 +1191,113 @@ def check_frame_queues(cpu, addresses, call, store, word, buffer):
         cpu.mem_write(request, bytes(0x3C))
 
 
+def check_frame_loop(root, addresses):
+    """Run one iteration of either frame path with controlled updates and queue progress."""
+    cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+    cpu.mem_map(0x02000000, 0x400000)
+    cpu.mem_write(0x02000000, (root / "build/arm9.bin").read_bytes())
+    state = addresses["gGameState"]
+    setup = addresses["gDuelSetup"]
+    effects = addresses["data_020b910c"]
+    frame = addresses["gFrameState"]
+    request = addresses["gOverlayState"]
+    profile = addresses["gSaveProfile"]
+    loop = addresses["Game_MainLoop"]
+    callback, handler = 0x02310000, 0x02310004
+    updates = ["func_02014efc", "Touch_Update", "func_020104ec", "func_02009954"]
+    common = ["Overlay_ApplyTransition", "Game_UpdateLid"]
+    alternate = "func_ov028_0214ca5c"
+    counters = ["func_020176f0", "func_02052f50"]
+    queues = "Game_ProcessFrameQueues"
+
+    def store(ptr, value):
+        cpu.mem_write(ptr, struct.pack("<I", value))
+
+    def word(ptr):
+        return struct.unpack("<I", cpu.mem_read(ptr, 4))[0]
+
+    def hook(uc, pc, size, name):
+        if name == "iteration":
+            if events:
+                uc.emu_stop()
+            return
+        events.append(name)
+        if name in ("Game_RunFrame", "Overlay_RequestTransition"):
+            return
+        result = 0
+        if name == "callback":
+            result = response
+            if clear:
+                store(effects + 0x28, 0)
+        elif name == queues:
+            store(frame, next(progress, 51))
+        uc.reg_write(UC_ARM_REG_R0, result)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    for name in (*updates, *common, alternate, *counters, queues, "Game_RunFrame", "Overlay_RequestTransition"):
+        address = addresses[name]
+        cpu.hook_add(UC_HOOK_CODE, hook, name, begin=address, end=address)
+    for address, name in ((callback, "callback"), (handler, "handler"), (loop + 10, "iteration")):
+        cpu.hook_add(UC_HOOK_CODE, hook, name, begin=address, end=address)
+
+    # Flags in priority order at +7E4, +7AC and +7C4. The selector at +2E
+    # chooses between the two callbacks in overlay 18.
+    cases = (
+        (None, 7, 0, None),
+        (0, 7, 0, None),
+        (1, 0, 0, None),
+        (1, 7, 1, (22, 1, "func_ov021_02152804")),
+        (2, 6, 0, (7, 18, "func_ov018_0214e104")),
+        (1, 6, 1, (7, 18, "func_ov018_0214e1f4")),
+        (1, 4, 1, (31, 28, "func_ov031_0217f7a4")),
+    )
+    for use_handler, clear in ((False, False), (True, False), (True, True)):
+        for response, flags, selector, route in cases:
+            if clear and response is None:
+                continue
+            events = []
+            progress = iter((0xFFFFFFFF, 50, 51))
+            store(state, 0 if response is None else callback | 1)
+            store(effects + 0x28, handler | 1 if use_handler else 0)
+            store(effects + 0x2C, selector << 16)
+            for bit, offset in enumerate((0x7E4, 0x7AC, 0x7C4)):
+                store(setup + offset, flags & (1 << bit))
+            store(state + 0x14, 7)
+            store(state + 0x28, 3)
+            store(state + 0x38, 9)
+            store(profile + 4, 90)
+            store(request + 32, 0)
+            store(request + 36, 0)
+            cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
+            cpu.emu_start(loop | 1, RETURN, count=2000)
+            check("next frame", cpu.reg_read(UC_ARM_REG_PC), loop + 10)
+            expected = [alternate] if use_handler else ["Game_RunFrame", *updates]
+            expected.extend(common)
+            if response is not None:
+                expected.append("callback")
+            if route:
+                expected.append("Overlay_RequestTransition")
+                first, second, target = route
+                check("frame first index", word(request), first)
+                check("frame second index", word(request + 4), second)
+                check("frame target", word(request + 36), addresses[target])
+            check("frame pending", word(request + 32), int(route is not None))
+            if use_handler:
+                expected.extend(counters if clear else ["handler"])
+            else:
+                expected.append(queues)
+                expected.extend([*updates, *common, queues] * 2)
+                check("frame return", cpu.reg_read(UC_ARM_REG_R0), 1)
+            if events != expected:
+                raise SystemExit(f"frame calls {events}, expected {expected}")
+            check("profile frames", word(profile + 4), 93 if clear else 90)
+            check("frame flags", word(state + 0x14), 0 if clear else 7)
+            check("pending frames", word(state + 0x28), 0 if clear else 3)
+            check("frame count", word(state + 0x38), 10 if clear else 9)
+            if clear:
+                check("extra frames", word(state + 0x2C), 2)
+
+
 def check_frame_helpers(root, addresses, ntbg):
     """Run the frame poll with idle and populated queues, then exercise the individual helpers."""
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
@@ -1753,6 +1860,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         )
     }
     check_displays(root, table, addresses)
+    check_frame_loop(root, addresses)
     # Overlay 29 reads contact and both coordinates directly from gTouch.
     menu = (root / "build/arm9_ov029.bin").read_bytes()
     literal = addresses["func_ov029_021688fc"] + 0x22C - table["ov029"][1]
@@ -2326,7 +2434,8 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         f"frame queue drain and expiry, 2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
         "gender, name, appearance, menu dialogs, collection threshold, 34 submenu actions, "
-        "25 tutorial fields and queues, 29 temporary graphics per lesson, 18 dialogue exits and follow-ups, duel cleanup, "
+        "20 frame loop cases, 25 tutorial fields and queues, 29 temporary graphics per lesson, "
+        "18 dialogue exits and follow-ups, duel cleanup, "
         "14 routes in 31, 35 -> 18, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"
     )

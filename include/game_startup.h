@@ -14,5 +14,7 @@ void Game_Init(void);
 void Game_HandleVBlank(void);
 void Game_UpdateLid(void);
 void Game_ProcessFrameQueues(void);
+BOOL Game_RunFrame(void);
+void Game_MainLoop(void);
 
 #endif // GAME_STARTUP_H

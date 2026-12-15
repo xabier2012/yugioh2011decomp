@@ -64,6 +64,8 @@ For [game messages and duel dialogue](game_text.md) in `bin2.pac`,
 use `--game-text` with a separate directory of JSON Lines files.
 For the six lists in `bin.pac`, use
 [`--limits` with a directory of JSON files](cards.md#edit-a-list).
+For [pack names and descriptions](cards.md#edit-pack-names-and-descriptions)
+in the same archive, use `--pack-text` with one JSON Lines file per language.
 For the small pictures and their offset table in `card.pac`, use
 [`--card-pictures` with numbered PNGs and a palette CSV](cards.md#edit-small-card-pictures).
 For the 64×64 pictures in the same archive, use

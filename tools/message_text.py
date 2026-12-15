@@ -16,7 +16,7 @@ CODECS = {lang: "cp1252" for lang in "egfis"} | {
 WORD = struct.Struct("<I")
 
 
-def encode_block(language: str, text: str, limit: int) -> bytes:
+def encode_block(language: str, text: str, limit: int | None = None) -> bytes:
     if not isinstance(text, str) or "\0" in text:
         raise ValueError("expected text without embedded NULs")
     codec = CODECS[language]
@@ -24,16 +24,21 @@ def encode_block(language: str, text: str, limit: int) -> bytes:
     if raw.decode(codec) != text:
         raise ValueError(f"text does not round-trip in {codec}")
     block = raw + bytes(4 - len(raw) % 4)
-    if len(block) > limit:
+    if limit is not None and len(block) > limit:
         raise ValueError(f"padded text exceeds {limit} bytes")
     return block
 
 
+def decode_block(language: str, block: bytes, limit: int | None = None) -> str:
+    text = block.rstrip(b"\0").decode(CODECS[language])
+    if encode_block(language, text, limit) != block:
+        raise ValueError("invalid termination, padding or encoding")
+    return text
+
+
 def export_line(language: str, i: int, block: bytes, limit: int) -> str:
     try:
-        text = block.rstrip(b"\0").decode(CODECS[language])
-        if encode_block(language, text, limit) != block:
-            raise ValueError("invalid termination, padding or encoding")
+        text = decode_block(language, block, limit)
     except ValueError as error:
         raise ValueError(f"{language}, ID {i}: {error}") from error
     return json.dumps({"id": i, "text": text}, ensure_ascii=False)

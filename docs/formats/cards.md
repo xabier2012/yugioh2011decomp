@@ -23,7 +23,7 @@ a third-party write-up and not yet checked; **open** = unknown.
 | `card_kana*`, `card_pwcost.bin` | | open |
 | `bin.pac`: `limitYYYYMM.bin` | 8-byte header (`u16` count at +0) + `u16` entries: cid in bits 0–13, status in bits 14–15 (0 forbidden, 1 limited, 2 semi-limited) | verified against all six files and `Card_GetLimitInList` (see below) |
 | `deck.pac`: `*.ydc` | 8-byte header, then three lists, each a `u16` count followed by that many `u16` cids | verified: the loader `Deck_Load` (`src/main/deck.c`) reads them from offset 8 and does not read the header. The three lists are main, extra and side in that order. The save decoder at 0x0202e968 sends marked side cards to +0x84 and other Fusion and Synchro Monsters to +0xA2 |
-| `bin.pac`: `pack_indx<lang>.bin`, `pack_name<lang>.bin`, `pack_desc<lang>.bin` | same index pattern as cards | community |
+| `bin.pac`: `pack_indx<lang>.bin`, `pack_name<lang>.bin`, `pack_desc<lang>.bin` | 97 pairs of name and description offsets per language | verified in [the pack text reader and all seven languages](#edit-pack-names-and-descriptions) |
 
 ## Edit small card pictures
 
@@ -263,6 +263,77 @@ the corresponding binary members. The editable CSV files stay local.
 **Verified on BYYP.** Rebuilding the three CSV files together reproduced
 every byte of `card_prop.bin`, `card_pack.bin` and `card_pass.bin` and passed
 the full ROM SHA-1 check.
+
+## Edit pack names and descriptions
+
+Start with the [extracted PAC members](pac.md#build-a-rom-from-the-extracted-members).
+Export the seven languages from `bin.pac` into a fresh directory, then
+check the unmodified ROM.
+
+```sh
+python tools/pack_text.py export extract/eur_pac/Data_arc_pac/bin extract/eur_pac/pack_text
+python tools/configure.py eur --pack-text extract/eur_pac/pack_text
+ninja pac-sha1
+```
+
+Append `--language s` to the export command for Spanish alone. Open
+`pack_text_s.jsonl` as UTF-8. Edit the `name` and `description` fields of
+an existing row. For example, a synthetic row could read
+
+```json
+{"id": 1, "name": "Pack A", "description": "First line\nSecond line"}
+```
+
+Run `ninja pac`. For this edit Ninja rebuilds `pack_indxspa.bin`,
+`pack_namespa.bin` and `pack_descspa.bin` under `build/eur/pac/generated/`,
+then repacks `bin.pac` and the ROM. Keep all 97 IDs (0–96) exactly once,
+including empty slots. The tool sorts by ID. Configure accepts a subset
+of languages. Run it again when adding or removing files. Include
+[`--card-packs`](#edit-pack-slots-and-card-passwords) in the same command
+to edit which cards appear in each pack.
+
+**Verified layout.** Each `pack_indx<suffix>.bin` is 776 bytes. The 97
+pairs of little-endian 32-bit offsets start at (0, 0). The first word
+indexes `pack_name<suffix>.bin`, the second `pack_desc<suffix>.bin`.
+ID 96 has its own pair. The two file lengths give the ends of its
+strings. Each string has a NUL terminator and zero padding to a multiple
+of four bytes. Empty strings occupy four bytes.
+
+[PackText_Load](../../src/main/card.c) loads all three files.
+`PackText_LoadNames` loads just the first two. `PackText_GetName` and
+`PackText_GetDesc` add the corresponding [PackIndexEntry](../../include/card.h)
+offset to the loaded base. In order, the suffix table at `0x0209D2F8`
+maps `j e g f i s k` to `jpn eng ger fra ita spa kor`. It also lists
+`RUBI`, for which BYYP has no pack files. The [tutorial codecs](tutorial.md#binary-layout)
+reproduce all 21 original members.
+
+### Names shared with the deck list
+
+ID 0 has empty strings. IDs 82–96 have empty descriptions in every
+language. Their names match 15 [GAME strings](game_text.md) in all
+seven languages, including empty Korean entries. To rename one in
+both places, edit the corresponding IDs below and configure with both
+`--pack-text` and `--game-text`. The two sources remain independent.
+
+| Pack ID | Deck list index | GAME ID | Pack ID | Deck list index | GAME ID | Pack ID | Deck list index | GAME ID |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 82 | 286 | 2466 | 87 | 291 | 2474 | 92 | 296 | 2468 |
+| 83 | 287 | 2473 | 88 | 292 | 2467 | 93 | 297 | 2479 |
+| 84 | 288 | 2469 | 89 | 293 | 2471 | 94 | 298 | 2478 |
+| 85 | 289 | 2472 | 90 | 294 | 2470 | 95 | 299 | 2476 |
+| 86 | 290 | 2465 | 91 | 295 | 2475 | 96 | 300 | 2477 |
+
+**Verified on BYYP.** In overlay 23, the code at `0x0214E870` obtains
+a deck filename using `func_020180e8(i)`, calls `Deck_Load` and requests
+pack name `82 + i` at `0x0214E89C`. [DeckList_GetFilePath](../../src/main/deck_list.c)
+uses the same file table at `0x020A9FDC` for indices 286–300.
+`DeckList_GetName` uses the 15 GAME IDs at `0x0209B724`. Comparing the
+strings at these offsets verified the mapping.
+
+The overlay checks the name length against 56 bytes at `0x0214E8A8`
+and shortens longer names with two periods. Keep names within that
+budget for this screen, especially in multibyte encodings. Other
+screen limits remain open. Check wrapping and truncation in-game.
 
 ## Edit genres and links
 

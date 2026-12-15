@@ -105,9 +105,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    after setup. A synthetic profile exercises all 34 through 33 requests
    and a [tutorial selector](shift.md#tutorial-selection). All 25 lessons
    reach the [duel dispatcher](shift.md#tutorial-duel-dispatch) in overlay 3,
-   load their field, queue initial commands and release their buffers on exit.
-   Next, run the graphics loader at 0x02141818, follow stage 2 from
-   0x02145FC0 into the lesson interpreter and check load order in game.
+   dispatch 29 temporary graphics files to 33 targets, load their field,
+   queue initial commands and release their remaining buffers on exit.
+   Next, follow stage 2 from 0x02145FC0 into the lesson interpreter and
+   check load order and drawing in game.
 
 ## Phase 5 — Editable data (in progress)
 

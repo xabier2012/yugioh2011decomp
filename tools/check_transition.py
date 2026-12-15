@@ -8,6 +8,7 @@ from pathlib import Path
 
 import lz
 import name_filter
+import ntbg
 import pac
 from check_country import check_country
 from check_overlay18 import check_menu_destination, check_overlay18_menu
@@ -1130,6 +1131,58 @@ def check_frame_helpers(root, addresses, ntbg):
     check_game_init(cpu, addresses, call, store, word)
 
 
+# Each file has one or two (graphics offset, palette offset, layer and mode) targets.
+# Only bits 0..4 of the layer word are initialized for all five nouse files.
+LESSON_GRAPHICS = (
+    ("cursor_2011", (0x10680, 0, 4)),
+    ("hand_icon", (0x1EC00, 0x20, 4)),
+    ("chain_circle_pal16", (0x14C00, 0x80, 4)),
+    ("chain_number_pal16", (0x14E00, -1, 4)),
+    ("atk_icon_pal16", (0x14600, 0xA0, 4)),
+    ("affect_icon_2011", (0x15680, 0x800, 0x14), (-1, 0x1000, 0x10)),
+    *((f"nouse{i + 1}", (0x3640 + i * 0x400, -1, 0x10)) for i in range(5)),
+    ("duel_stage_part1_P", (0x6E80, 0xE00, 0x11)),
+    ("duel_stage_part2_P", (0x8F80, 0x1000, 0x11)),
+    ("duel_stage_phase1_P", (0xF2C0, 0x1200, 0x11)),
+    ("phase_cursor", (0x11680, 0, 4)),
+    ("btn_act_2011", (-1, 0, 0x14)),
+    ("2011_btn_cancel", (0x1C00, 0xE00, 0x10)),
+    ("2011_btn_chain", (0x2080, -1, 0x10)),
+    ("2011_btn_select", (0x2A40, -1, 0x10)),
+    ("shuffle_btn", (0x5240, 0x1200, 0x10)),
+    ("next_btn", (0x5B40, 0, 0)),
+    ("scroll_btn", (0x6440, 0, 0)),
+    ("mini_num_obj", (-1, 0x160, 4)),
+    ("Deck", (0xD800, 0xC0, 4)),
+    ("card_frame48_back", (0x1A800, -1, 0x14)),
+    ("card_frame128_nomal", (-1, 0xC00, 0x12)),
+    ("pazzle_edit_result_wnd", (-1, 0x1600, 0x12), (-1, 0x1400, 0x12)),
+    ("pazzle_edit_result_pal_def.5pl", (-1, 0x1800, 0x12), (-1, 0x1600, 0x12)),
+    ("pazzle_edit_result_pal_on.5pl", (-1, 0x1A00, 0x12), (-1, 0x1800, 0x12)),
+)
+LESSON_BLOCKS = {**GRAPHICS_BLOCKS, "func_0201bf58": b"OBJD"}
+
+
+def lesson_graphics(files, buffer):
+    """Predict dispatcher calls from the linked PAC and the stage 1 load targets."""
+    for name, *targets in LESSON_GRAPHICS:
+        path = "/Duel2D/" + (name if name.endswith(".5pl") else name + ".LZ5bg")
+        raw = ntbg.decode(files[path.lower()])
+        blocks = ntbg.blocks(raw)
+        if buffer + len(raw) > 0x023E0000:
+            raise ValueError(f"tutorial graphics would reach the test stack at {path}")
+        yield "File_Load", path, buffer, raw
+        for offset, palette, layer in targets:
+            yield "Display_LoadGraphics", buffer, offset, palette, layer
+            for tag, (payload, _) in blocks.items():
+                if tag == b"DFPL" or (tag == b"PALT" and palette == -1):
+                    continue
+                yield tag, buffer + payload - ntbg.BLOCK.size
+        yield "File_Free", buffer
+        # Keep addresses distinct so a stale handle cannot pass the next check.
+        buffer += (len(raw) + 3) & ~3
+
+
 def check_lesson_setup(cpu, addresses, index, call, word, events, files, heap):
     """Run stage 1 through the mode 9 loader and inspect its initial command queue."""
     game = addresses["gGameState"]
@@ -1142,37 +1195,91 @@ def check_lesson_setup(cpu, addresses, index, call, word, events, files, heap):
         paths.append(f"tutorial/tuto_cmd_{index:02}.LZbin")
 
     # Keep the stage's branches, path formatting, YDQ reader and command queue.
-    # Skip display setup and the engine notifications during field parsing.
+    # Run the first graphics loader. Stub the later display and engine calls.
+    loader = "func_ov003_02141818"
     graphics = (
-        "02141818", "02194658", "0218c670", "0218cfc8", "0218347c", "0214ee48",
+        "02194658", "0218c670", "0218cfc8", "0218347c", "0214ee48",
         "0215f9f0", "02169fd8", "0217eb80", "02171454", "02179e8c", "021536a8", "02143194",
     )
     graphics_calls = [f"func_ov003_{addr}" for addr in graphics]
     parser = "func_ov003_0219b550"
     stubs = [
-        *graphics_calls, parser, "func_ov003_0219d964", "func_ov003_02170f24",
+        loader, *graphics_calls, parser, "func_ov003_0219d964", "func_ov003_02170f24",
         "func_ov003_02168644", "func_ov003_02142444", "func_02034df4", "func_02035474",
     ]
     loaded = []
     calls = []
+    transfers = lesson_graphics(files, heap + 0x20000)
+    released = []
+    target = None
+    loading = False
+    screen = 0x06000000
+    guard = b"\xA5" * 0x40
+
+    def transfer(kind):
+        expected = next(transfers, None)
+        if not expected or expected[0] != kind:
+            raise SystemExit(f"tutorial {index} graphics: got {kind}, expected {expected and expected[0]}")
+        return expected[1:]
 
     def stub(uc, pc, size, name):
+        nonlocal loading, target
         arg = uc.reg_read(UC_ARM_REG_R0)
         result = 0
-        if name == "File_Load":
+        if name == loader:
+            check("persistent graphics", len(loaded), 5)
+            loading = True
+            cpu.mem_write(screen, guard + bytes(0x7C0) + guard)
+            calls.append(name)
+            return
+        if name == "Display_LoadGraphics":
+            handle, offset, palette, layer = transfer(name)
+            target = arg
+            check("graphics handle", word(arg), handle)
+            check("graphics offset", word(arg + 12), offset & 0xFFFFFFFF)
+            check("palette offset", word(arg + 16) & 0xFFFF, palette & 0xFFFF)
+            check("layer and mode", word(arg + 20) & 0x1F, layer)
+            return
+        if name in LESSON_BLOCKS:
+            tag = LESSON_BLOCKS[name]
+            (block,) = transfer(tag)
+            check("graphics target", arg, target)
+            check(f"{tag} block", uc.reg_read(UC_ARM_REG_R1), block)
+        elif name == "File_Free":
+            if loading:
+                (handle,) = transfer(name)
+                check("released graphic", arg, handle)
+                released.append(("buffer", handle))
+            return
+        elif name == "File_Load":
             path = bytes(uc.mem_read(arg, 40)).split(b"\0", 1)[0].decode("ascii")
-            i = len(loaded)
-            if i >= len(paths) or path != paths[i]:
-                raise SystemExit(f"unexpected tutorial {index} file {i}: {path}")
             check("tutorial alignment", uc.reg_read(UC_ARM_REG_R1), 4)
             check("tutorial group", uc.reg_read(UC_ARM_REG_R2), 0)
-            raw = lz.decompress(files[path.lower()])
-            if len(raw) > 0x4000:
-                raise SystemExit(f"tutorial file too large for test buffer: {path}")
-            result = heap + 0x1000 + i * 0x4000
-            uc.mem_write(result, raw)
-            loaded.append(result)
+            if loading:
+                expected, result, raw = transfer(name)
+                if path != expected:
+                    raise SystemExit(f"tutorial {index} graphic {path}, expected {expected}")
+                uc.mem_write(result, raw)
+            else:
+                i = len(loaded)
+                if i >= len(paths) or path != paths[i]:
+                    raise SystemExit(f"unexpected tutorial {index} file {i}: {path}")
+                raw = lz.decompress(files[path.lower()])
+                if len(raw) > 0x4000:
+                    raise SystemExit(f"tutorial file too large for test buffer: {path}")
+                result = heap + 0x1000 + i * 0x4000
+                uc.mem_write(result, raw)
+                loaded.append(result)
         elif name != "func_ov003_0219c99c":
+            if name == graphics_calls[0]:
+                loading = False
+                if next(transfers, None) or events != released:
+                    raise SystemExit(f"tutorial {index} incomplete graphics loads or releases")
+                events.clear()
+                check("tutorial BG0 control", word(0x04000008) & 0xFFFF, 0x2091)
+                check("tutorial BG0 scroll", word(0x04000010), 0x80000)
+                if cpu.mem_read(screen, 0x840) != guard + struct.pack("<H", 0x706F) * 992 + guard:
+                    raise SystemExit(f"tutorial {index} BG0 map fill or bounds")
             calls.append(name)
             if name == parser:
                 check("field pointer", arg, loaded[5])
@@ -1182,7 +1289,10 @@ def check_lesson_setup(cpu, addresses, index, call, word, events, files, heap):
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
     hooks = []
-    for name in ["File_Load", "func_ov003_0219c99c", *stubs]:
+    for name in (
+        "File_Load", "File_Free", "Display_LoadGraphics", *LESSON_BLOCKS,
+        "func_ov003_0219c99c", *stubs,
+    ):
         address = addresses[name]
         hooks.append(cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address))
     call(word(game), limit=3000000)
@@ -1392,7 +1502,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     duel_files = {
         "/duel2d/" + name: data
         for name, data in pac.parse_pac(archives["Data_arc_pac/duel2d.pac"])
-        if name.endswith(".lz5bg")
+        if name.endswith((".lz5bg", ".5pl"))
     }
     duel_files.update({
         "tutorial/" + name: data
@@ -1436,6 +1546,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     cpu.mem_map(0x02000000, 0x400000)
     cpu.mem_map(0x04000000, 0x2000)
     cpu.mem_map(0x05000000, 0x1000)
+    cpu.mem_map(0x06000000, 0x80000)
     cpu.mem_map(0x06800000, 0xA4000)
     cpu.mem_map(0x07000000, 0x1000)
     cpu.mem_write(0x02000000, (root / "build/arm9.bin").read_bytes())
@@ -1992,7 +2103,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         f"2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
         "gender, name, appearance, menu dialogs, collection threshold, 34 submenu actions, "
-        "25 tutorial fields and queues, 18 command buffers, duel cleanup, "
+        "25 tutorial fields and queues, 29 temporary graphics per lesson, 18 command buffers, duel cleanup, "
         "14 routes in 31, 35 -> 18, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"
     )

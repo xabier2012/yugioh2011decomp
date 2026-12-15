@@ -138,7 +138,9 @@ states or bad arguments to opaque commands. Test edited lessons in-game.
 ### Evidence from overlay 3
 
 The [transition test](../shift.md#tutorial-duel-dispatch) follows all
-25 menu entries to the mode 9 call at `0x02145460`. The loader starts
+25 menu entries to the mode 9 call at `0x02145460`. By then the graphics
+loader at `0x02141818` has released all 29 temporary files from
+`duel2d.pac`. The five earlier graphics remain live. The field loader starts
 at `0x02194F38` and requests `tutorial/tuto_field_%02d.LZydq` for every
 selection. The field buffer is released after parsing. The loader
 clears 0x434 bytes at 0x022985F4 and stores the index at +0x0C.

@@ -141,6 +141,18 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02152370, "ov002"),
         ],
         "ov003": [
+            # Stage 1 graphics, including the start, LP select and phase 2 paths.
+            *[(site, "ov003") for site in range(0x021421C0, 0x021421D4, 4)],
+            *[(site, "ov003") for site in range(0x021421DC, 0x021421F8, 4)],
+            (0x021421F8, "main"),
+            *[(site, "ov003") for site in range(0x021421FC, 0x02142238, 4)],
+            (0x02169DA4, "ov003"),
+            (0x02169DAC, "ov003"),
+            (0x02169F4C, "ov003"),
+            (0x02169F54, "ov003"),
+            (0x02169F58, "ov003"),
+            (0x0217F3A8, "main"),
+            *[(site, "ov003") for site in range(0x0217F3AC, 0x0217F3B8, 4)],
             # VBlank, duel state, buffers, Thumb return to main and tutorial cleanup.
             (0x0214317C, "ov003"),
             (0x0214318C, "ov003"),

@@ -689,13 +689,15 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-30 pointer sites and the terminator, including the graphics list,
+67 pointer sites and the terminator, including the graphics list,
 the [character offset path and participant slots](formats/opponents.md),
 both tutorial path templates, the field state and all four command
 halfwords. In `shift-ov003` the table and
 counter move by 64 bytes while all four targets retain their addresses.
 The combined main and overlay 1 growth moves these ARM targets by 128
-bytes and the Thumb return pointer 0x02019359 by 64.
+bytes and the Thumb return pointer 0x02019359 by 64. The 37 graphics
+sites include the start button, LP selection and second phase paths
+that these lessons skip.
 
 For all 25 selections, the test then runs the first two stages.
 It checks VRAM bank assignments, palette and OAM
@@ -703,9 +705,26 @@ clears, display planes, four 512-byte allocations and the VBlank
 callback at 0x021425D8. The next stage requests five members of
 `duel2d.pac` in order. The harness supplies decompressed `mini_num_bg`,
 `mini_num_bg02`, `icon_pal256`, `mini_num_obj` and `icon_pal16` LZ5BG
-members from the linked ROM. The test checks the order of 13 calls
-starting at 0x02145114 and supplies their return values. This bypasses
-drawing and resource initialization while preserving the mode 9 branch.
+members from the linked ROM. They stay allocated until exit.
+
+The call at 0x02145114 runs the graphics loader at 0x02141818.
+Each lesson loads 27 more LZ5BG files and two uncompressed NTPL palettes.
+The [test](../tools/check_transition.py) assigns each temporary load
+a distinct address and checks the exact path, graphics and palette
+offsets, layer and mode. The effect icon, result window and both
+`.5pl` files each use two targets. The 33 calls to `Display_LoadGraphics`
+dispatch 24 PALT, 17 BGDT and 12 OBJD blocks. The test checks each
+block pointer against the [member layout](formats/ntbg.md#verified-layout)
+and intercepts the transfer routines. A palette offset of −1 skips PALT.
+Each `File_Free` must pass the same handle to the heap before the next load.
+
+The loader also sets BG0 control to 0x2091 and vertical scroll to 8.
+It fills 992 map entries at 0x06000040 with 0x706F, leaving the first
+row and the guard after the map intact. Separate changes in emulated
+`shift-ov003` RAM redirected the circle path to the number graphic,
+moved the cursor target by four bytes, cleared the release argument
+and changed the fill value. Each failed its corresponding check.
+The test substitutes the next 12 setup calls and checks their order.
 
 The [lesson loader](formats/tutorial.md#evidence-from-overlay-3) formats
 the field path, reads a [YDQ scenario](formats/ydq.md#verification-and-limits)

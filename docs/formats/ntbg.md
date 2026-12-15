@@ -18,6 +18,13 @@ and integer `red`, `green` and `blue` channels in the range 0–31. Supply
 every original index exactly once, in any order. Keep the original number
 of colors. Run `ninja pac` after editing.
 
+**Duel palettes.** Overlay 3 can overwrite the last 32 colors at runtime.
+In the 16-way selector at 0x02183D1C, cases 0–9, 14 and 15 load 256-color
+`duel2d_pc_dw*.lz5bg` files from `duel2d.pac`. At 0x02183E2C the game
+applies a [gradient](../code_progress.md#main-frame-helpers) to indices
+224–255. Cases 10–13 load `duel2d_npc_dw01`, `02`, `07` and `23`
+respectively, each with 224 colors, and skip the call.
+
 To work on a subset, mirror the extracted paths below `Data_arc_pac/`
 and append `.csv` to each selected filename. Rerun configure when adding
 or removing tables. A [raw override](pac.md#edit-compressed-members) and

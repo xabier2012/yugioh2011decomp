@@ -18,6 +18,7 @@ void GXS_SetGraphicsMode(s32 bgMode);
 #define VRAM_BANK_B (1 << 1)
 #define VRAM_BANK_C (1 << 2)
 #define VRAM_BANK_D (1 << 3)
+#define VRAM_BANK_I (1 << 8)
 #define VRAM_BANK_ALL 0x1FF
 
 void GX_SetBankForLCDC(u32 banks);
@@ -26,6 +27,7 @@ void GX_SetBankForBG(u32 banks);
 void GX_SetBankForOBJ(u32 banks);
 void GX_SetBankForSubBG(u32 banks);
 void GX_SetBankForSubOBJ(u32 banks);
+void GX_SetBankForSubOBJExtPltt(u32 banks);
 
 // Reset maps the selected banks back to LCDC and returns the previous mask.
 u32 GX_ResetBankForBG(void);

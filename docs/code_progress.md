@@ -248,7 +248,15 @@ call. Cancellation releases the same resources but never sets the completion fla
 | 2 | Texture | `File_Free(allocation)` if a completion flag is present | Next slot, increment texture count |
 | 3, 4 | Extended OBJ, BG palette respectively | `Heap_Free(allocation)` if present | Same slot, now empty |
 
-Across the five units, all 100 relocations agree on offset, type, target
+The two [gradient writers](../src/main/display_gradient.c) at 0x02015674
+and 0x0201575C replace colors 224–255. For each five-bit channel `c`,
+positions 0–26 use `floor(c * i / 26)`. The five highlights add
+`floor(floor((31 - c) / 2) * j / 4)` for `j` from 1 through 5.
+The first writer takes a palette pointer. The second skips the NTBG header
+and 12-byte PALT header, resets the sub OBJ extended palette bank before
+writing and assigns bank I afterwards. See the [duel file selection](formats/ntbg.md#edit-colors).
+
+Across the six units, all 108 relocations agree on offset, type, target
 and addend. These boundaries describe the reconstruction.
 
 ## Overlay 16 transition

@@ -13,7 +13,7 @@ from check_country import check_country
 from check_overlay18 import check_overlay18_init
 from check_shift import check, overlays
 from check_title import check_labels, check_overlay18, check_title
-from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
     UC_ARM_REG_PC,
@@ -21,6 +21,8 @@ from unicorn.arm_const import (
     UC_ARM_REG_R1,
     UC_ARM_REG_R2,
     UC_ARM_REG_R3,
+    UC_ARM_REG_R4,
+    UC_ARM_REG_R5,
     UC_ARM_REG_SP,
 )
 
@@ -71,7 +73,7 @@ STUBS_6 = (
     "GX_SetBankForSubBG",
     "GX_SetBankForSubOBJ",
     "func_02084380",
-    "func_020843d0",
+    "GX_SetBankForSubOBJExtPltt",
     "func_0208c7b4",
     "func_020176e0",
     "func_02015c98",
@@ -432,7 +434,79 @@ def check_display_transfers(cpu, addresses, call, store, word, buffer):
                 raise ValueError(f"transfer kind {kind}, cancel={cancel}: {events} != {expected}")
 
 
-def check_frame_helpers(root, addresses):
+def check_duel_gradients(root, table, addresses, files):
+    """Run the overlay 3 file selector through the conditional gradient call."""
+    cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+    cpu.mem_map(0x02000000, 0x400000)
+    cpu.mem_map(0x04000000, 0x2000)
+    cpu.mem_write(0x02000000, (root / "build/arm9.bin").read_bytes())
+    cpu.mem_write(table["ov003"][1], (root / "build/arm9_ov003.bin").read_bytes())
+    entry = addresses["func_ov003_02183a08"]
+    buffer = 0x02320000
+    for name in ("data_020b8bac", "data_020b8bb0", "data_020b8bb4"):
+        cpu.mem_write(addresses[name], b"\x1f")
+    for case in range(16):
+        cpu.reg_write(UC_ARM_REG_R4, 0)
+        cpu.reg_write(UC_ARM_REG_R5, case)
+        cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
+        cpu.emu_start(entry + 0x308, addresses["File_Load"], count=100)
+        check("duel file load", cpu.reg_read(UC_ARM_REG_PC), addresses["File_Load"])
+        path = cpu.mem_read(cpu.reg_read(UC_ARM_REG_R0), 64).split(b"\0")[0].decode().lower()
+        source = lz.decompress(files[path])
+        skip = 10 <= case <= 13
+        check(path, struct.unpack_from("<H", source, 24)[0], 224 if skip else 256)
+        cpu.mem_write(buffer, source)
+        cpu.reg_write(UC_ARM_REG_R0, buffer)
+        cpu.emu_start(cpu.reg_read(UC_ARM_REG_LR), entry + 0x428, count=20000)
+        check("duel palette return", cpu.reg_read(UC_ARM_REG_PC), entry + 0x428)
+        expected = bytearray(source)
+        if not skip:
+            shades = [0x421 * (31 * i // 26) for i in range(27)] + [0x7FFF] * 5
+            struct.pack_into("<32H", expected, 28 + 448, *shades)
+        if cpu.mem_read(buffer, len(source)) != expected:
+            raise ValueError(f"unexpected palette change in {path}, case {case}")
+
+
+def check_gradients(cpu, call, store, word, buffer, masks, ntbg):
+    """Run both writers and check the bank assignment during each color store."""
+    if ntbg[:4] != b"NTBG" or ntbg[16:20] != b"PALT" or struct.unpack_from("<H", ntbg, 24)[0] != 256:
+        raise ValueError("expected a 256-color NTBG palette")
+
+    def ramp(channel):
+        shades = [channel * i // 26 for i in range(27)]
+        half = (31 - channel) // 2
+        return shades + [channel + half * i // 4 for i in range(1, 6)]
+
+    def record_bank(uc, access, address, size, value, data):
+        writes.append((address - buffer, size, word(0x04001000) >> 31, word(masks) & 0x100))
+
+    hook = cpu.hook_add(UC_HOOK_MEM_WRITE, record_bank, begin=buffer, end=buffer + len(ntbg))
+    for color in (0, 0x7FFF, 0x801F, 0x03E0, 0x7C00, 0x42B7, 0x77BE):
+        channels = [ramp((color >> shift) & 31) for shift in (0, 5, 10)]
+        colors = struct.pack("<32H", *(r | g << 5 | b << 10 for r, g, b in zip(*channels)))
+        for raw in (True, False):
+            name = "Display_BuildPaletteGradient" if raw else "Display_BuildNtbgGradient"
+            offset = 448 if raw else 28 + 448
+            source = bytes(512) if raw else ntbg
+            cpu.mem_write(buffer - 1, b"!" + source + b"!")
+            cpu.mem_write(masks, struct.pack("<13H", 2, *([0] * 11), 0x100))
+            store(0x04001000, 0x80000100)
+            cpu.mem_write(0x04000249, b"\x83")
+            writes = []
+            call(name, buffer, color)
+            expected = source[:offset] + colors + source[offset + 64:]
+            if cpu.mem_read(buffer - 1, len(source) + 2) != b"!" + expected + b"!":
+                raise ValueError(f"{name} changed unexpected bytes for {color:#06x}")
+            if writes != [(offset + 2 * i, 2, int(raw), 0 if raw else 0x100) for i in range(32)]:
+                raise ValueError(f"{name} palette writes with bank I: {writes}")
+            check("sub DISPCNT", word(0x04001000), 0x80000100)
+            check("LCDC mask", word(masks) & 0xFFFF, 2)
+            check("sub OBJ extended palette", word(masks + 24) & 0xFFFF, 0x100)
+            check("VRAMCNT_I", cpu.mem_read(0x04000249, 1)[0], 0x83)
+    cpu.hook_del(hook)
+
+
+def check_frame_helpers(root, addresses, ntbg):
     """Run the main frame poll with fixed VCOUNT and idle work queues."""
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     cpu.mem_map(0x02000000, 0x400000)
@@ -577,6 +651,7 @@ def check_frame_helpers(root, addresses):
 
     cpu.hook_del(transfer_hook)
     check_display_transfers(cpu, addresses, call, store, word, buffer)
+    check_gradients(cpu, call, store, word, buffer, masks, ntbg)
 
 
 def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) -> None:
@@ -602,6 +677,11 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         if name.endswith(".lz5bg")
     }
     filter_archive = archives["Data_arc_pac/bin.pac"]
+    duel_files = {
+        "/duel2d/" + name: data
+        for name, data in pac.parse_pac(archives["Data_arc_pac/duel2d.pac"])
+        if name.endswith(".lz5bg")
+    }
     del rom, archives
     if filter_rom is not None:
         filter_archive = pac.nitrofs_files(filter_rom.read_bytes())["Data_arc_pac/bin.pac"]
@@ -623,7 +703,8 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         )
     }
     check_displays(root, table, addresses)
-    check_frame_helpers(root, addresses)
+    check_frame_helpers(root, addresses, lz.decompress(duel_files["/duel2d/duel2d_pc_dwa.lz5bg"]))
+    check_duel_gradients(root, table, addresses, duel_files)
     state = addresses["gOverlayState"]
     current = addresses["gGameState"]
     check("duel setup offset", addresses["gDuelSetup"] - current, 0xB00)
@@ -1142,7 +1223,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         check("consumed request", word(state + 32), 0)
         check("preserved callback", word(current), installed)
     print(
-        f"{root} OK: frame poll, transfer queue, GX copies, bank reset, arrays, displays, windows, fades, Flash paths, "
+        f"{root} OK: frame poll, transfer queue, GX copies, gradients, bank reset, arrays, displays, windows, fades, Flash paths, "
         f"2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
         "gender, name, appearance, menu initialization and collection threshold, "

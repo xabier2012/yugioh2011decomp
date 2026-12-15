@@ -186,6 +186,15 @@ routines copy a word through `MIi_CpuCopy32` into simulated LCDC memory.
 The test checks the destination offset and restored bank mask for texture,
 texture palette and both extended palette paths. DMA and rendering are untested.
 
+The [gradient test](code_progress.md#main-frame-helpers) compares every
+color and both guards for seven inputs. A write hook checks bank I during
+each store. A separate run starts at 0x02183D10 in overlay 3 and stops at
+0x02183E30. It substitutes `File_Load` with decompressed members of the
+linked ROM's `duel2d.pac` and supplies white as the input color. All 16
+[file choices](formats/ntbg.md#edit-colors) are checked byte for byte,
+including the four files that must remain unchanged. This covers the
+selection and palette update before rendering.
+
 The dispatcher test reads the callback at 0x02015FC8 in main and checks
 the [startup dispatcher](code_progress.md#overlay-2-startup-logos).
 It supplies zero and one to test each of the first three stages,

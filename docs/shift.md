@@ -508,8 +508,8 @@ Four synthetic profiles exercise the following paths in each link.
 
 The test replays the profile from setup. Stage 1 at 0x0214D8C0
 runs the input handler at 0x02153E44 with the menu at 0x02236450.
-The first update consumes the mode. Zero opens the eight-item grid,
-0x7003 selects state 4 and the tested modes 0x5003 and 0x3004 select
+The first update after the fade consumes the mode. Zero opens the eight-item grid,
+0x7003 selects state 4 after 11 waiting updates and the tested modes 0x5003 and 0x3004 select
 state 2. Separate replays confirm the grid and [submenu](#main-menu-submenus) actions.
 
 Queued notifications take priority over navigation. The setup route
@@ -587,7 +587,7 @@ The [replay](../tools/check_overlay18.py) restores each open page before
 confirming a row. A selects ordinary rows and touch release selects each
 last row. It checks all 33 requests against `SUBMENU_EXITS` through the
 saved action, requested indices and callback. Action 0x7003 enters state
-4 locally. Its initialization is stubbed. Actions 0x3001–0x3004 arm a
+4 locally for [tutorial selection](#tutorial-selection). Actions 0x3001–0x3004 arm a
 30-frame delay before requesting indices (6, 1). The test observes the
 wait and supplies timer expiry. Only 0x3003 keeps the display planes
 enabled during cleanup. No destination is loaded in these replays.
@@ -596,6 +596,38 @@ The static checks cover ten more submenu references and all four delayed
 callbacks. In separate RAM copies, changing 0x5008 to 0x5007 at 0x0215C59C,
 removing the branch at 0x0214D99C, adding four to the callback at 0x0214E08C
 and changing the row type at 0x0215C418 each failed its corresponding check.
+
+#### Tutorial selection
+
+The [overlay 18 replay](../tools/check_overlay18.py) runs the initializer
+at 0x02158EB8, input at 0x0215962C and cleanup at 0x021593B8. The list
+at 0x0215CE08 has 23 visible entries after setup. Setting profile bit
+0x04 at +0x2444 exposes two more, IDs 16 and 123. A separate resume
+case starts with ID 18 at `gGameState + 0x12B6`. The selection returns
+to visible row 5 with scroll offset 17. Both are zero-based.
+
+The fresh profile tests the edges of all six touch rectangles, dragging
+outside, declining the prompt, replaying the same selection and backing
+out to submenu row 2. B at the prompt leaves the list open. B in the
+list returns to the submenu without a request. The expanded profile
+checks each description and replays all 25 confirmations independently.
+The confirmation text is 0xC95. The test checks the Spanish yes/no
+graphic, eight opening updates, a 32-update wait after A and eight
+closing updates.
+
+Confirmation stores the lesson ID and sets duel mode 9. The setup index
+is ID minus 1 for IDs below 100 and ID minus 97 for the higher IDs.
+Indices 15 and 26 also set the pair flag and initialize slots 2 and 3.
+State 7 leads to a direct Thumb callback at 0x02019358. Its next update
+requests indices (2, 4) and the overlay 3 callback at 0x0214651C.
+The request is pending when the test stops. No duel is loaded.
+
+All 19 links passed. The static check also follows 37 literals in
+overlay 18 and the overlay 3 pointer at 0x02019624 in main. The harness
+supplies the touch work pointer at menu +0xBC normally installed by
+0x02152D34, intercepts sprite loading and participant setup, and
+substitutes the language suffix in the file hook. Rendering and actual
+tutorial gameplay remain untested.
 
 #### Main menu destinations
 

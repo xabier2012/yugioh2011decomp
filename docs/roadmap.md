@@ -104,8 +104,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [match the first save in melonDS](shift.md#runtime-checks-and-limits).
    The [six submenus](shift.md#main-menu-submenus) expose 25 actions
    after setup. A synthetic profile exercises all 34 through 33 requests
-   and one local handler. Trace that handler, run the destination stages
-   and verify load order in game.
+   and a [tutorial selector](shift.md#tutorial-selection). All 25 lessons
+   reach the request for a duel. Follow the overlay 3 callback, run the
+   destination stages and verify load order in game.
 
 ## Phase 5 — Editable data (in progress)
 

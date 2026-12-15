@@ -125,7 +125,7 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
     # Each tuple is (literal address, target module), including the New Game
     # callback and an indirect call in the country selection screen.
     sites = {
-        "main": [(0x02015FC8, "ov002")],
+        "main": [(0x02015FC8, "ov002"), (0x02019624, "ov003")],
         "ov001": [
             (0x02146A34, "ov001"),
             (0x02146A38, "ov001"),
@@ -295,6 +295,28 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x021572C0, "ov018"),
             (0x021572C4, "main"),
             (0x021572C8, "main"),
+            # Tutorial selector, yes/no prompt, saved lesson and direct main callback.
+            (0x0214E0FC, "main"),
+            (0x0215345C, "ov018"),
+            (0x02153E38, "ov018"),
+            *[(site, "main" if site in (0x02159390, 0x0215939C) else "ov018")
+              for site in range(0x02159384, 0x021593B4, 4)],
+            *[(site, "ov018") for site in range(0x02159494, 0x021594A4, 4)],
+            (0x021594A4, "main"),
+            (0x02159618, "main"),
+            *[(site, "ov018") for site in range(0x0215961C, 0x0215962C, 4)],
+            (0x02159D38, "ov018"),
+            (0x02159D3C, "ov018"),
+            (0x02159D40, "ov001"),
+            (0x02159D44, "ov018"),
+            (0x02159D48, "main"),
+            (0x02159D4C, "ov018"),
+            (0x02159D50, "ov018"),
+            (0x02159E18, "ov018"),
+            (0x02159E20, "ov018"),
+            (0x02159EC8, "ov018"),
+            (0x02159ECC, "main"),
+            (0x02159F44, "main"),
             *[(site, "ov018") for site in range(0x0215C5D4, 0x0215C64C, 20)],
         ],
         "ov031": [

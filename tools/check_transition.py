@@ -1548,7 +1548,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "displays, sprite order and affine slots, touch sampling and tap history, windows, fades, Flash paths, "
         f"2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
-        "gender, name, appearance, menu dialogs, collection threshold, 34 submenu actions, "
+        "gender, name, appearance, menu dialogs, collection threshold, 34 submenu actions, 25 tutorials, "
         "14 routes in 31, 35 -> 18, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"
     )

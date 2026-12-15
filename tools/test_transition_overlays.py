@@ -91,11 +91,28 @@ def test_combined_transition_rejects_misplaced_callbacks():
 )
 def test_stale_dispatch_pointer(module, site, target, padding, delta):
     layout = expected_layout("shift-transition", MODULES)
-    original = struct.pack("<I", target)
-    shifted = bytes(padding) + struct.pack("<I", target + delta)
+    tail = bytes(0x02019624 - site) if module == "main" else b""
+    original = struct.pack("<I", target) + tail
+    shifted = bytes(padding) + struct.pack("<I", target + delta) + tail
     check_callbacks(module, site, original, shifted, layout)
     with pytest.raises(SystemExit, match=module):
         check_callbacks(module, site, original, bytes(padding) + original, layout)
+
+
+def test_tutorial_dispatch_after_main_growth():
+    layout = expected_layout("shift", MODULES | {"ov003": (3, 0x02141700)})
+    start = 0x02015FC8
+    original = bytearray(0x02019628 - start)
+    shifted = bytearray(len(original) + 64)
+    # The startup literal precedes the insertion. The duel pointer follows it.
+    struct.pack_into("<I", original, 0, 0x021522F4)
+    struct.pack_into("<I", shifted, 0, 0x021522F4 + 128)
+    struct.pack_into("<I", original, len(original) - 4, 0x0214651C)
+    struct.pack_into("<I", shifted, len(shifted) - 4, 0x0214651C + 128)
+    check_callbacks("main", start, original, shifted, layout)
+    shifted[-4] ^= 0x80
+    with pytest.raises(SystemExit, match="main callback/data 0x02019624"):
+        check_callbacks("main", start, original, shifted, layout)
 
 
 @pytest.mark.parametrize(
@@ -404,6 +421,43 @@ def test_new_game_layout():
                 (0x021572C0, 0x02156DB4, 160),
                 (0x021572C4, 0x020B8F6C, 0),
                 (0x021572C8, 0x020B8F1C, 0),
+                (0x0214E0FC, 0x02019359, 0),
+                (0x0215345C, 0x02236348, 160),
+                (0x02153E38, 0x022370B0, 160),
+                (0x02159384, 0x022370B0, 160),
+                (0x02159388, 0x02236450, 160),
+                (0x0215938C, 0x02236348, 160),
+                (0x02159390, 0x020B8E8C, 0),
+                (0x02159394, 0x0215E680, 160),
+                (0x02159398, 0x0215CE6C, 160),
+                (0x0215939C, 0x0212606C, 0),
+                (0x021593A0, 0x0215CE8C, 160),
+                (0x021593A4, 0x02158E68, 160),
+                (0x021593A8, 0x0215CE08, 160),
+                (0x021593AC, 0x0215CEAC, 160),
+                (0x021593B0, 0x0215CEC8, 160),
+                (0x02159494, 0x02236348, 160),
+                (0x02159498, 0x0215E68C, 160),
+                (0x0215949C, 0x0215E680, 160),
+                (0x021594A0, 0x0215CE08, 160),
+                (0x021594A4, 0x020B8E8C, 0),
+                (0x02159618, 0x0212406C, 0),
+                (0x0215961C, 0x0215E680, 160),
+                (0x02159620, 0x02236348, 160),
+                (0x02159624, 0x0215CE08, 160),
+                (0x02159628, 0x02236450, 160),
+                (0x02159D38, 0x02236348, 160),
+                (0x02159D3C, 0x0215CE08, 160),
+                (0x02159D40, 0x0214C22C, 0),
+                (0x02159D44, 0x0215E680, 160),
+                (0x02159D48, 0x020B878C, 0),
+                (0x02159D4C, 0x0215C178, 160),
+                (0x02159D50, 0x02236D40, 160),
+                (0x02159E18, 0x02236D40, 160),
+                (0x02159E20, 0x0215E680, 160),
+                (0x02159EC8, 0x0215CE08, 160),
+                (0x02159ECC, 0x020B2534, 0),
+                (0x02159F44, 0x0212606C, 0),
                 (0x0215C5D4, 0x0215C3A8, 160),
                 (0x0215C5E8, 0x0215C498, 160),
                 (0x0215C5FC, 0x0215C420, 160),

@@ -41,7 +41,8 @@ STUBS = (
     "func_02051a80", "func_ov018_02151ea0", "func_ov018_02152d34",
     "func_ov018_02155774", "func_ov018_021514d4", "func_ov018_02150ed8",
     "func_ov018_021512fc", "func_ov018_02151350", "func_ov018_02154f04",
-    "func_02006e44", "func_ov018_0214e590", "func_ov018_02158eb8", "func_02034df4",
+    "func_02006e44", "func_ov018_0214e590", "func_ov018_02158878", "func_02034df4",
+    "func_020189b8",
     "Display_FlushSprites", "Display_ClearSprites", "func_02033b5c",
 )
 
@@ -127,6 +128,11 @@ SUBMENU_EXITS = {
 }
 
 SUBMENU_GRAPHICS = ["/mainmenu/sita_subtitle.lz5bg", "/mainmenu/sita_bar.lz5bg"]
+TUTORIAL_GRAPHICS = [SUBMENU_GRAPHICS[1], "/mainmenu/scroll.lz5bg"]
+TUTORIAL_IDS = (
+    1, 2, 3, 4, 117, 5, 118, 6, 119, 7, 120, 8, 9, 121, 10, 11,
+    122, 12, 13, 14, 15, 17, 18, 16, 123,
+)
 
 
 def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
@@ -145,6 +151,7 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
     keys = addresses["gDuelSetup"]
     touch = addresses["gTouch"]
     dialog = addresses["data_ov018_02236d40"]
+    tutorial = addresses["data_ov018_022370b0"]
     index_at, text_at = 0x02320000, 0x02380000
     state = addresses["data_ov018_0215e68c"]
     work = addresses["data_ov018_0215e740"]
@@ -183,6 +190,8 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
         result = 0
         if name == "File_Load":
             path = bytes(uc.mem_read(arg, 64)).split(b"\0", 1)[0].decode("ascii").lower()
+            if path == "/common/yesnobutton_obj_#.lz5bg":
+                path = path.replace("#", LANGUAGES[language])
             if path not in graphics:
                 raise SystemExit(f"missing overlay 18 graphic {path}")
             check("menu file alignment", uc.reg_read(UC_ARM_REG_R1), 4)
@@ -198,14 +207,20 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
             expected = GRAPHICS.get(paths[-1])
             if paths[-1] == SUBMENU_GRAPHICS[0]:
                 expected = ("PALT", "BGDT")
-            elif paths[-2:] == SUBMENU_GRAPHICS:
-                expected = ("PALT", "BGDT") * (word(menu + 0x18) & 0xFFFF)
+            elif paths[-1] == SUBMENU_GRAPHICS[1] and len(paths) > len(GRAPHICS):
+                rows = word(menu + 0x18) & 0xFFFF
+                if paths[-2:] != SUBMENU_GRAPHICS and (word(menu) == 4 or word(state + 8) == 0x7003):
+                    rows = 6
+                expected = ("PALT", "BGDT") * rows
             if word(state) == 1:
-                if paths[-1] == "/common/okbutton_obj.lz5bg":
+                if paths[-1] in ("/common/okbutton_obj.lz5bg", f"/common/yesnobutton_obj_{LANGUAGES[language]}.lz5bg"):
                     expected = ("OBJD",)
                 elif paths[-1] == "/common/mojiwaku.lz5bg":
-                    saving = word(dialog + 0x20) >> 16 == 3
-                    expected = ("PALT", "BGDT") * (4 if saving else 6)
+                    kind = word(dialog + 0x20) >> 16
+                    if kind == 2 and not paths[-2].startswith("/common/yesnobutton_obj_"):
+                        expected = ("PALT", "BGDT") * 2
+                    else:
+                        expected = ("PALT", "BGDT") * (4 if kind == 3 else 6)
             if tuple(blocks) != expected:
                 raise SystemExit(f"overlay 18 {paths[-1]} handlers: {blocks}")
             blocks.clear()
@@ -227,6 +242,15 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
             cpu.mem_write(text_at, text)
             store(state + 0x70 + 0x1C, index_at)
             store(state + 0x70 + 0x20, text_at)
+        elif name == "func_ov018_02152d34":
+            # The suppressed graphics setup also installs the touch work pointer.
+            check("menu touch owner", arg, menu)
+            store(addresses["data_ov018_02236348"], menu + 0xBC)
+        elif name == "func_ov018_02158878":
+            path = bytes(uc.mem_read(uc.reg_read(UC_ARM_REG_R2), 32)).split(b"\0", 1)[0]
+            sprites.append((arg - work, path))
+        elif name == "func_020189b8":
+            participants.append(arg)
         elif name == "func_ov018_0214e590":
             labels.append((arg, uc.reg_read(UC_ARM_REG_R2)))
         elif name == "func_02006e44":
@@ -261,6 +285,8 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
         cpu.hook_add(UC_HOOK_CODE, hook, name, begin=addresses[name], end=addresses[name])
 
     def reset():
+        sprites.clear()
+        participants.clear()
         labels.clear()
         descriptions.clear()
         for events in (texts, sounds, commits, freed, cleanup, seen, cues, paths, blocks, releases):
@@ -285,6 +311,8 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
         check("main planes", word(0x04000000) & 0x1F00, 0x1F00)
         check("sub planes", word(0x04001000) & 0x1F00, 0x1C00)
         expected = list(GRAPHICS) + (SUBMENU_GRAPHICS if mode else [])
+        if mode == 0x7003:
+            expected += TUTORIAL_GRAPHICS
         if paths != expected or releases != paths:
             raise SystemExit(f"menu graphic order: {paths}, released {releases}")
         palette = bytearray(0x800)
@@ -303,6 +331,10 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
         frame()
 
     def notifications(mode, queue):
+        if mode == 0x7003:
+            for _ in range(11):
+                tick()
+                check("tutorial fade", word(menu), 0)
         tick()
         expected = 4 if mode == 0x7003 else 2 if mode else 1
         check("menu input state", word(menu), expected)
@@ -479,6 +511,145 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
         for _ in range(11):
             tick()
 
+    def tutorial_text(index):
+        lesson = TUTORIAL_IDS[index]
+        # Labels 17 and 18 use distinct text from 117 and 118.
+        number = {17: 25, 18: 26}.get(lesson, lesson % 100)
+        return text_at + word(index_at + 4 * (0xC26 + number))
+
+    def tutorial_prompt(accept):
+        check("tutorial confirmation", word(tutorial), 2)
+        check("confirm dialog kind", word(dialog + 0x20) >> 16, 2)
+        check("tutorial prompt", texts[-1], text_at + word(index_at + 4 * 0xC95))
+        frame_path = "/common/mojiwaku.lz5bg"
+        buttons_path = f"/common/yesnobutton_obj_{LANGUAGES[language]}.lz5bg"
+        if paths[-3:] != [frame_path, buttons_path, frame_path] or paths != releases:
+            raise SystemExit(f"tutorial dialog graphics: {paths[-3:]}")
+        for _ in range(8):
+            tick()
+        check("tutorial dialog ready", word(dialog), 1)
+        tick(1 if accept else 2)
+        check("tutorial dialog choice", word(dialog + 12), int(not accept))
+        if accept:
+            check("tutorial dialog timer", word(dialog + 24), 40)
+            for _ in range(32):
+                tick()
+        check("tutorial dialog closing", word(dialog), 2)
+        for _ in range(8):
+            tick()
+        check("tutorial dialog closed", word(dialog + 4), 0)
+        tick()
+        check("tutorial selection state", word(tutorial), 3 if accept else 1)
+        check("tutorial accepted", word(tutorial + 0x28), int(accept))
+
+    def launch_tutorial(index):
+        lesson = TUTORIAL_IDS[index]
+        number = lesson - (97 if lesson > 100 else 1)
+        tick(1)
+        tutorial_prompt(True)
+        tick()
+        check("tutorial exit", word(menu), 7)
+        check("tutorial action", word(state + 8), 0x7003)
+        check("selected tutorial", word(game + 0x12B4), lesson << 16)
+        check("tutorial duel mode", word(keys + 0x80), 9)
+        check("tutorial duel index", word(keys + 0x88), number)
+        paired = number in (15, 26)
+        check("tutorial pair flag", word(keys + 0xBC), int(paired))
+        if participants != ([1, 2, 3] if paired else [1]):
+            raise SystemExit(f"tutorial {lesson} participants: {participants}")
+        for _ in range(11):
+            tick()
+            check("tutorial exit fade", word(state), 1)
+        tick()
+        check("tutorial cleanup", word(state), 2)
+        tick()
+        request = addresses["gOverlayState"]
+        check("tutorial saved action", word(game + 0x12B0), 0x7003)
+        check("tutorial direct callback", word(game), addresses["func_02019358"] | 1)
+        check("early tutorial transition", word(request + 32), 0)
+        if freed != [1, 2] or cleanup != ["GameText_Free", "Card_FreeAll", "Heap_FreeTransitionGroups"]:
+            raise SystemExit(f"tutorial cleanup: {freed}, {cleanup}")
+        tick()
+        check("tutorial transition", word(request + 32), 1)
+        check("tutorial first index", word(request), 2)
+        check("tutorial second index", word(request + 4), 4)
+        check("tutorial callback", word(request + 36), addresses["func_ov003_0214651c"])
+
+    def replay_lesson(index):
+        snapshot = bytes(cpu.mem_read(0x02000000, len(ram)))
+        registers = bytes(cpu.mem_read(0x04000000, 0x2000))
+        launch_tutorial(index)
+        cpu.mem_write(0x02000000, snapshot)
+        cpu.mem_write(0x04000000, registers)
+        participants.clear()
+        freed.clear()
+        cleanup.clear()
+
+    def tutorial_list(expanded):
+        count = 25 if expanded else 23
+        check("tutorial menu", word(menu), 4)
+        check("tutorial page", word(tutorial + 0x24), 6)
+        check("tutorial row count", word(tutorial + 0x10), count)
+        table = addresses["data_ov018_0215ce08"]
+        if struct.unpack("<25H", cpu.mem_read(table, 50)) != TUTORIAL_IDS:
+            raise SystemExit("unexpected tutorial ordering")
+        if sprites != [(0x898, b"/TutorialMenu/duelrole_title"), (0x974, b"/TutorialMenu/tutorial_256OBJ")]:
+            raise SystemExit(f"tutorial sprite requests: {sprites}")
+        if paths[-2:] != TUTORIAL_GRAPHICS or paths != releases:
+            raise SystemExit(f"tutorial backgrounds: {paths[-2:]}")
+        check("tutorial labels", len(labels[-7:]), 7)
+        for i, (slot, text) in enumerate(labels[-7:]):
+            check("tutorial label slot", slot, 0x4088 + 12 * i)
+            check("tutorial label text", text, tutorial_text(i))
+        for _ in range(11):
+            tick()
+            check("tutorial entry fade", word(tutorial), 0)
+        tick()
+        check("tutorial ready", word(tutorial), 1)
+        if not expanded:
+            # Exercise both ends of each hit box and cancel a drag outside.
+            for row in range(6):
+                for point in ((6, 24 * (row + 1)), (222, 24 * (row + 1) + 20)):
+                    tick(point=point)
+                    check("tutorial touch", word(menu + 0xCC), row + 1)
+                    check("tutorial cursor", word(tutorial + 8), row)
+            tick(point=(223, 164))
+            tick()
+            check("tutorial drag outside", word(tutorial), 1)
+            tick(point=(6, 48))
+            tick()
+            tutorial_prompt(False)
+            check("declined lesson", word(tutorial + 8), 1)
+            replay_lesson(1)
+            tick(2)
+            for _ in range(11):
+                tick()
+                check("leaving tutorial list", word(menu), 4)
+            tick()
+            check("tutorial back to submenu", word(menu), 2)
+            check("tutorial submenu row", word(menu + 0x14), 2)
+            check("cancelled lesson", word(state + 8), 0)
+            check("no tutorial request", word(addresses["gOverlayState"] + 32), 0)
+            for _ in range(12):
+                tick()
+            return
+
+        # Replay every selection from the same scrolling list without loading a duel.
+        tick(64)
+        for i in range(count):
+            if i:
+                tick(128)
+            check("tutorial visible row", word(tutorial + 8), min(i, 5))
+            check("tutorial scroll offset", word(tutorial + 12), max(0, i - 5))
+            check("tutorial description", descriptions[-1], tutorial_text(i))
+            replay_lesson(i)
+        tick(128)
+        check("last tutorial page", word(tutorial + 12), count - 6)
+        tick(32)
+        check("previous tutorial page", word(tutorial + 12), count - 12)
+        tick(16)
+        check("next tutorial page", word(tutorial + 12), count - 6)
+
     def submenus(expanded):
         reset()
         enter_menu(0)
@@ -505,6 +676,10 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
                 tick(point=(223, y))
                 tick()
                 check("drag outside", word(menu + 12) & 0xFFFF, 0)
+                if page == 6:
+                    tick(1)
+                    countdown()
+                    tutorial_list(False)
                 cancel_submenu(page)
                 continue
 
@@ -544,8 +719,8 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
                 countdown()
                 route = SUBMENU_EXITS[action]
                 if route is None:
-                    check("local menu", word(menu), 4)
                     check("local transition", word(addresses["gOverlayState"] + 32), 0)
+                    tutorial_list(True)
                 else:
                     finish_exit(action, *route)
             restore_page()
@@ -555,6 +730,7 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
 
     # Replay the setup handoff before each input route, without replacing profile fields.
     texts, sounds, commits, freed, cleanup = [], [], [], [], []
+    sprites, participants = [], []
     labels, descriptions = [], []
     seen, cues, paths, blocks, releases = [], [], [], [], []
     language = 5
@@ -587,6 +763,8 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
         store(profile + 0x2438, language << 8)
         store(profile + 0x2444, int(already))
         store(game + 0x12B0, mode)
+        if mode == 0x7003:
+            store(game + 0x12B4, 18 << 16)
         store(game + 0x34, 0)
         store(addresses["gSaveProfileMode"], 3)
         store(0x0400006C, 0x4003)
@@ -640,6 +818,10 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
         if struct.unpack("<4H", cpu.mem_read(state + 0x24, 8)) != expected:
             raise SystemExit("unexpected overlay 18 collection notifications")
         notifications(mode, [7, 15, 26] if unlocked else [])
+        if mode == 0x7003:
+            check("restored tutorial cursor", word(tutorial + 8), 5)
+            check("restored tutorial offset", word(tutorial + 12), 17)
+            check("restored tutorial text", descriptions[-1], tutorial_text(22))
         if mode == 0:
             stylus()
     return exits

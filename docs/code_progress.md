@@ -48,6 +48,7 @@ These are working boundaries, subject to revision as units are identified.
 | Main | 0x020310E4–0x0209B288 | Library | Change of instruction mode and calling pattern, SDK and runtime functions. Internal library boundaries remain open. |
 | Overlay 2 | 0x02151B00–0x02152358 | Game | All six functions belong to the [startup logo sequence](#overlay-2-startup-logos). |
 | Overlay 16 | 0x02151B00–0x02151B20 | Game | The [transition entry point](../src/ov016/transition.c) passes game-specific overlay IDs and an overlay 31 callback to main. |
+| Overlay 31 | 0x0217957C–0x0217D1B8 | Game | [Title menu](#overlay-31-title-menu), intro, profile checks and outgoing transitions. |
 
 Outside the ranges and direct callers below, functions default to unclassified. DTCM and overlays
 9, 12, 22, 24, 26, 27, 48 and 49 have no reported functions.
@@ -146,15 +147,28 @@ checks the flag, frees heap groups 0 through 2, clears the VBlank callback,
 calls the loader at 0x02016748 and installs a non-null callback before
 clearing the request. The callback dispatches stages
 0, 1 and 2 and advances on a return value of one. After stage 2 the
-word at 0x021CAB5C selects one of four transitions. The screen that
-triggers this path remains unknown.
+word at 0x021CAB5C selects one of four transitions.
+
+## Overlay 31 title menu
+
+Starting at `Overlay31_RunThreeStages` (0x0217D094), following direct
+ARM calls within 0x0217957C–0x0217D1B8 reaches all 55 functions there.
+The first counts available choices by calling 0x021795C4 on indices
+0–3. Initialization reads the profile and a story flag. The scene builder
+at 0x0217AA28 calls 0x0217A4E0, which assembles localized title sprite
+paths. The update at 0x0217CB64 calls 0x0217BCDC to change the selection
+used by the dispatcher's jump table. These functions cover 15,420 bytes.
+The 292-byte dispatcher was already counted as a transition caller,
+so this adds 15,128 bytes to the game map. All remain delinked.
 
 Unicorn checks on the matching, mod and fourteen shifted links covered three
 previous indices, consumption of the request, an idle second call and
 all 50 index lookups. The [transition test](shift.md#follow-the-transition-from-overlay-2-to-16)
 replays the path from stage 0 in overlay 2 through all four exits of
 `Overlay31_RunThreeStages` on all sixteen links. It supplies results
-for the first three startup stages and the overlay 31 stage handlers.
+for the first three startup stages and the overlay 31 stage handlers
+in the dispatcher tests. A separate pass executes all three title stages
+and reaches exit 3 with simulated buttons or touch.
 Exit 3 runs the ARM callback in overlay 6 and the Thumb argument
 validator at 0x021B18FC. After one simulated frame the callback requests
 28 then 31 and the dispatcher resumes at stage 0. Physical loading and

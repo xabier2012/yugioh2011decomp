@@ -1,0 +1,222 @@
+"""Exercise overlay 31 from the intro through the Wi-Fi menu choice."""
+
+from check_shift import check
+from unicorn import UC_HOOK_CODE
+from unicorn.arm_const import (
+    UC_ARM_REG_LR,
+    UC_ARM_REG_PC,
+    UC_ARM_REG_R0,
+    UC_ARM_REG_R1,
+    UC_ARM_REG_R2,
+    UC_ARM_REG_SP,
+)
+
+# Leave the dispatcher, three stages, save predicates, input and fades intact.
+STUBS = (
+    "func_ov028_0214ca5c",
+    "func_ov031_02178f88",
+    "Card_InitFiles",
+    "Card_LoadAll",
+    "Save_Load",
+    "Card_SetFiles",
+    "Card_FreeAll",
+    "func_ov031_021672a4",
+    "func_ov031_02179440",
+    "func_ov031_02179484",
+    "func_020150d4",
+    "func_ov028_0214c8bc",
+    "func_ov028_0214c840",
+    "NNS_G3dInit",
+    "func_ov031_0216baf8",
+    "func_ov031_0215ec6c",
+    "func_ov031_0215f3b8",
+    "func_ov031_0215f320",
+    "Heap_Alloc",
+    "func_ov028_0214fcac",
+    "GameText_Load",
+    "func_02003264",
+    "func_02003468",
+    "func_ov028_0214c8e4",
+    "func_ov031_0217b54c",
+    "func_ov031_02168434",
+    "func_02034df4",
+    "func_ov031_0217c1ac",
+    "func_ov031_0217c228",
+    "func_02033b5c",
+    "func_ov031_0217aa28",
+    "func_ov031_0217bfbc",
+    "func_ov031_02179768",
+    "func_ov031_0217b840",
+    "func_ov031_0217b7f0",
+    "func_ov031_0217b570",
+    "func_ov031_0217b5f0",
+    "Save_ProbeBackup",
+    "func_ov028_0214fb30",
+    "func_ov028_0214fa80",
+    "func_02034b80",
+    "func_ov031_0215f398",
+    "Display_FreeBuffer",
+    "func_ov031_02179288",
+    "func_ov031_0216bb04",
+    "GameText_Free",
+    "func_02003344",
+)
+
+
+def check_labels(cpu, addresses, call, word, store):
+    """Run the title sprite setup separately from scene construction."""
+    context = addresses["data_ov031_021caf8c"]
+    stubs = {
+        addresses[name]
+        for name in (
+            "func_ov031_021672c8",
+            "func_ov031_021672d8",
+            "func_ov031_02167644",
+            "func_02040fa8",
+            "func_ov031_02166fb0",
+        )
+    }
+    names = ("newgame", "newgame_ex", "continue", "wifi")
+
+    def hook(uc, pc, size, user_data):
+        if pc not in stubs:
+            return
+        if pc == addresses["func_ov031_02167644"]:
+            slot = word(uc.reg_read(UC_ARM_REG_SP) + 0x1C)
+            if slot < len(names):
+                check(
+                    "title sprite",
+                    uc.reg_read(UC_ARM_REG_R2),
+                    context + 0x30 + 0x64 * slot,
+                )
+                ptr = uc.reg_read(UC_ARM_REG_R1)
+                labels.append((slot, bytes(uc.mem_read(ptr, 64)).split(b"\0", 1)[0]))
+        uc.reg_write(UC_ARM_REG_R0, 0)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    handle = cpu.hook_add(UC_HOOK_CODE, hook)
+    for language, suffix in enumerate(("j", "EN", "GE", "FR", "IT", "SP", "KR")):
+        labels = []
+        store(addresses["gSaveProfile"] + 0x2438, language << 8)
+        cpu.reg_write(UC_ARM_REG_R0, context)
+        call(addresses["func_ov031_0217a4e0"])
+        expected = [
+            (i, f"/data/title_{name}_{suffix}".encode()) for i, name in enumerate(names)
+        ]
+        if sorted(labels) != expected:
+            raise SystemExit(f"title labels {labels}, expected {expected}")
+    cpu.hook_del(handle)
+
+
+def check_title(cpu, addresses, call, word, store, profile, extra, stylus):
+    current = addresses["gGameState"]
+    stage = addresses["gDuelSetup"] + 0x64
+    buttons = addresses["gDuelSetup"] + 0x54
+    touch = addresses["data_020b6a30"]
+    context = addresses["data_ov031_021caf8c"]
+    menu = addresses["data_ov031_021cab4c"]
+    route = menu + 0x10
+    pending = addresses["gOverlayState"] + 32
+    stubs = {addresses[name]: name for name in STUBS}
+    cues, probes, releases = [], [], []
+
+    def hook(uc, pc, size, user_data):
+        name = stubs.get(pc)
+        if name is None:
+            return
+        arg = uc.reg_read(UC_ARM_REG_R0)
+        result = 0
+        if name == "Heap_Alloc":
+            check("title allocation", arg, 0x1A4)
+            result = 0x02300000
+        elif name == "func_ov028_0214c8e4":
+            check("title state allocation", arg, 16)
+            result = 0x02301000
+        elif name == "func_02034b80":
+            cues.append(arg)
+        elif name == "Save_ProbeBackup":
+            probes.append(word(route))
+        elif name == "Display_FreeBuffer":
+            releases.append(arg)
+        uc.reg_write(UC_ARM_REG_R0, result)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    def frame(keys=0):
+        check("premature title request", word(pending), 0)
+        store(buttons, keys)
+        call(word(current))
+
+    # Save_Load is stubbed. The real flag reader checks story bit 0x2C0F.
+    store(addresses["gSaveLoadState"], profile)
+    cpu.mem_write(addresses["gStorySave"] + 0x163, bytes([extra << 7]))
+    handle = cpu.hook_add(UC_HOOK_CODE, hook)
+    frame()
+    phase = word(menu + 0x1C) + 8
+    check("title update", word(stage), 1)
+    check("intro", word(phase), 2)
+    check("title profile", word(context + 0x14), profile)
+    check("extra menu item", word(context + 0x18), profile and extra)
+    initial = 2 if profile else 0
+    check("initial menu selection", word(route), initial)
+
+    frame(8)  # Start
+    for _ in range(14):
+        frame()
+    check("intro skipped", word(phase), 3)
+    frame()
+    check("title fade in", word(phase), 4)
+    for _ in range(16):
+        frame()
+    check("title ready", word(phase), 5)
+    check("initial backup probes", len(probes), 1)
+
+    if stylus:
+        for x in (47, 48):
+            store(touch, x)
+            store(touch + 4, 128)
+            store(touch + 0x24, 1)
+            frame()
+            check("press alone", word(context + 12), 0)
+            store(touch + 0x24, 0)
+            store(touch + 0x30, 1)
+            frame()
+            store(touch + 0x30, 0)
+            check("touch confirmation", word(context + 12), int(x == 48))
+    else:
+        visible = [0]
+        if profile:
+            if extra:
+                visible.append(1)
+            visible.append(2)
+        visible.append(3)
+        for index in reversed(visible[:-2]):
+            frame(0x40)
+            check("up", word(route), index)
+        frame(0x40)
+        check("top boundary", word(route), 0)
+        for index in visible[1:]:
+            frame(0x80)
+            check("down", word(route), index)
+        frame(0x80)
+        check("bottom boundary", word(route), 3)
+        frame(1)  # A
+    check("Wi-Fi selected", word(route), 3)
+    check("confirmed", word(context + 12), 1)
+    check("backup probes", len(probes), 2)
+    if not cues or cues[-1] != 0x4A:
+        raise SystemExit(f"missing title confirmation sound in {cues}")
+    for _ in range(19):
+        frame()
+    check("confirmation timer", word(context + 0x10), 20)
+    for _ in range(15):
+        frame()
+    check("fade complete", word(phase), 8)
+    for register in (0x0400006C, 0x0400106C):
+        check("title brightness", word(register) & 0xFFFF, 0x8010)
+    frame()
+    check("title cleanup", word(stage), 2)
+    frame()
+    check("title exit", word(stage), 3)
+    if releases != [1, 2]:
+        raise SystemExit(f"title buffer releases {releases}")
+    cpu.hook_del(handle)

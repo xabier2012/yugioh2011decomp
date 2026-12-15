@@ -175,21 +175,35 @@ advances the index. In stage 1 the middle of three calls supplies that
 result. The test makes the final call return a conflicting value.
 
 The jump table at 0x0217D134 selects the next request using the word at
-0x021CAB5C. Addresses in this table refer to the unshifted link.
+0x021CAB5C. The [title test](../tools/check_title.py) runs 0x0217A4E0
+separately and records the sprite slot and path passed to 0x02167644.
+For language IDs 0–6 the suffixes are `j`, `EN`, `GE`, `FR`, `IT`, `SP`
+and `KR`. Addresses in this table refer to the unshifted link.
 
-| Value | Requested indices | Loaded IDs | Next callback |
-| --- | --- | --- | --- |
-| 0 | 7, 13 | 1, 13 | 0x0214CEF4 in overlay 13 |
-| 1 | 7, 18 | 1, 18 | 0x0214E104 in overlay 18 after a call to 0x0217CFB4 |
-| 2 | 7, 18 | 1, 18 | 0x0214E104 in overlay 18 |
-| 3 | 6, 1 | 6, 0 | 0x0219155C in overlay 6 |
+| Value | Sprite prefix after `/data/title_` | Requested indices | Loaded IDs | Next callback |
+| --- | --- | --- | --- | --- |
+| 0 | `newgame_` | 7, 13 | 1, 13 | 0x0214CEF4 in overlay 13 |
+| 1 | `newgame_ex_` | 7, 18 | 1, 18 | 0x0214E104 in overlay 18 after a call to 0x0217CFB4 |
+| 2 | `continue_` | 7, 18 | 1, 18 | 0x0214E104 in overlay 18 |
+| 3 | `wifi_` | 6, 1 | 6, 0 | 0x0219155C in overlay 6 |
 
 Value 4 queues no request. Each valid exit unloads 31 then 28 and
 installs the next callback. A second consumer call stays idle. A separate
 loop checks all 50 index mappings with a null callback. The callback
-setters run against memory-backed interrupt registers. The test stubs
-the overlay 31 stage handlers, heap, cache and physical overlay operations.
-The callbacks in 13 and 18 remain untested.
+setters run against memory-backed interrupt registers. This pass stubs
+the overlay 31 stage handlers and sets the selection directly.
+
+A second test runs the three title stages with synthetic save data.
+Without a profile the menu starts at 0 and skips 1 and 2. A profile
+starts at 2 and enables 1 only when story flag 0x2C0F is set. For all
+four combinations, Start skips the intro. Up and Down stop at the ends
+of the list and A confirms Wi-Fi. A separate touch run rejects (47, 128)
+and accepts (48, 128) on release. Both paths check the confirmation
+timer, brightness on both screens, buffer releases and request (6, 1).
+The static checker tracks the four sprite prefix pointers and the
+menu and button state pointers at 0x0217BFA0 and 0x0217BFA4.
+Scene construction, audio, save I/O, allocation, cache and physical
+overlay operations are stubbed. The callbacks in 13 and 18 remain untested.
 
 On exit 3, the test replaces the modules in RAM, clears their BSS and
 runs 0x0219155C in overlay 6. Bits 8–10 of the word at

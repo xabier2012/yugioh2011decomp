@@ -87,6 +87,15 @@ def test_startup_logo_range():
     assert cp.ownership("ov002", cp.Symbol(0x02152358), 4) == "unclassified"
 
 
+def test_title_menu_range():
+    assert cp.ownership("ov031", cp.Symbol(0x02179578), 4) == "unclassified"
+    assert cp.ownership("ov031", cp.Symbol(0x0217957C), 0x38) == "game"
+    dispatcher = cp.Symbol(0x0217D094, size=0x124, transition=True)
+    assert cp.ownership("ov031", dispatcher, dispatcher.size) == "game"
+    assert cp.ownership("ov031", cp.Symbol(0x0217D1B8), 4) == "unclassified"
+    assert cp.ownership("ov006", cp.Symbol(0x0217957C), 4) == "unclassified"
+
+
 def test_crossing_boundary():
     with pytest.raises(ValueError, match="crosses"):
         cp.ownership("main", cp.Symbol(0x020310E0), 8)

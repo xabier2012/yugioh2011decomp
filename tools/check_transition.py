@@ -9,6 +9,7 @@ from pathlib import Path
 import lz
 import pac
 from check_shift import check, overlays
+from check_title import check_labels, check_title
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -385,6 +386,30 @@ def run(root: Path) -> None:
     load("ov031")
     load("ov028")
     dispatcher = word(current)
+    snapshot = bytes(cpu.mem_read(0x02000000, table["ov001"][1] - 0x02000000))
+    check_labels(cpu, addresses, call, word, store)
+    cpu.mem_write(0x02000000, snapshot)
+    load("ov031")
+    for profile in (0, 1):
+        for extra in (0, 1):
+            for stylus in (False, True):
+                check_title(cpu, addresses, call, word, store, profile, extra, stylus)
+                consume(
+                    6,
+                    1,
+                    "func_ov006_0219155c",
+                    [
+                        ("free",),
+                        ("unload", 31),
+                        ("unload", 28),
+                        ("load", 6),
+                        ("load", 0),
+                    ],
+                )
+                cpu.mem_write(0x02000000, snapshot)
+                load("ov031")
+                load("ov028")
+
     for name in STUBS_31:
         stubs[addresses[name]] = name
     flag = addresses["data_ov028_0215c64c"]
@@ -540,7 +565,7 @@ def run(root: Path) -> None:
         check("consumed request", word(state + 32), 0)
         check("preserved callback", word(current), installed)
     print(
-        f"{root} OK: 2 -> 16 -> (31, 28) at {dispatcher:#010x}, four exits, "
+        f"{root} OK: 2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"
     )
 

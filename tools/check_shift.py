@@ -145,6 +145,12 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
         "ov031": [
             (0x0215F734, "ov031"),
             (0x0216D988, "ov028"),
+            (0x0217A9B0, "ov031"),
+            (0x0217A9C4, "ov031"),
+            (0x0217A9D8, "ov031"),
+            (0x0217A9EC, "ov031"),
+            (0x0217BFA0, "ov031"),
+            (0x0217BFA4, "main"),
             (0x0217D19C, "ov028"),
             (0x0217D1AC, "ov013"),
             (0x0217D1B0, "ov018"),

@@ -56,6 +56,7 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    now link from C. The preceding draw loop remains delinked.
 3. [Code ownership](code_progress.md) covers the main game and library
    ranges and [43 transition callers](code_progress.md#transition-callers) across 23 overlays.
+   The map includes [55 title functions in overlay 31](code_progress.md#overlay-31-title-menu).
    The transition consumer in main links from C. `ninja code-progress` reports
    the remaining unclassified code separately. Map the other overlays
    and ITCM before computing a game-wide percentage.
@@ -79,9 +80,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 4. [The overlay 2 transition](shift.md#follow-the-transition-from-overlay-2-to-16)
    passes eight layouts with independent and combined growth in overlays
    0, 2, 6, 16, 28 and 31. An isolated ARM test executes the overlay 31
-   dispatcher, checks all four exits and follows the return from 6 to
-   28 then 31. Both combined layouts [match the first save in melonDS](shift.md#runtime-checks-and-limits).
-   Identify which screen triggers exit 3 and verify the load order in game.
+   dispatcher, checks all four exits and selects Wi-Fi on the title screen
+   with buttons and touch. Exit 3 leads to 6 and 0, then back to 28 and 31.
+   Both combined layouts [match the first save in melonDS](shift.md#runtime-checks-and-limits).
+   Verify that load order in game and follow New Game into overlay 13.
 
 ## Phase 5 — Editable data (in progress)
 

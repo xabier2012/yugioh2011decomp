@@ -55,6 +55,37 @@ class Curve:
         indices = [*range(0, self.last, self.step), *range(self.last, self.frames)]
         return {str(f): self.start + i * self.fmt.size for i, f in enumerate(indices)}
 
+    def scalar(self, data: bytes, index: int) -> int:
+        """Evaluate a scale or translation as in ARM9 0x0204D1B8."""
+        if self.inline is not None:
+            return self.fmt.unpack_from(data, self.inline)[0]
+        if index >= self.last:
+            slot = self.last // self.step + index - self.last
+            return self.fmt.unpack_from(data, self.start + self.fmt.size * slot)[0]
+        slot, k = divmod(index, self.step)
+        pos = self.start + self.fmt.size * slot
+        a = self.fmt.unpack_from(data, pos)[0]
+        if not k:
+            return a
+        b = self.fmt.unpack_from(data, pos + self.fmt.size)[0]
+        # A midpoint uses a single addition even on step-four curves.
+        if k * 2 == self.step:
+            return materials.signed_word(a + b) >> 1
+        return materials.signed_word((4 - k) * a + k * b) >> 2
+
+
+@dataclass(frozen=True)
+class Transform:
+    scale: tuple[int, int]
+    rotation: tuple[int, int]
+    translation: tuple[int, int]
+
+
+@dataclass(frozen=True)
+class Frame:
+    index: int
+    transforms: dict[str, Transform]
+
 
 def curves(data: bytes) -> dict[tuple[str, str], Curve]:
     if len(data) < HEADER.size:
@@ -100,6 +131,22 @@ def curves(data: bytes) -> dict[tuple[str, str], Curve]:
     if not result or pos != len(data):
         raise ValueError("invalid SRT0 payload size")
     return result
+
+
+def frame(data: bytes, index: int) -> Frame:
+    tracks = curves(data)
+    _, count, _ = HEADER.unpack_from(data)
+    if not 0 <= index < count:
+        raise ValueError(f"transform frame must be in 0..{count - 1}")
+    values = {}
+    for name in dict.fromkeys(name for name, _ in tracks):
+        sx, sy, rotation, tx, ty = (tracks[name, key] for key in CHANNELS)
+        values[name] = Transform(
+            (sx.scalar(data, index), sy.scalar(data, index)),
+            ROTATION.unpack_from(data, rotation.start),
+            (tx.scalar(data, index), ty.scalar(data, index)),
+        )
+    return Frame(index, values)
 
 
 def export_csv(data: bytes) -> str:

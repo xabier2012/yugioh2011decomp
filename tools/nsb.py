@@ -399,6 +399,12 @@ def main() -> None:
         help="use colors and alpha from a split MAT0 animation",
     )
     textured.add_argument(
+        "--transform-animation",
+        type=Path,
+        metavar="FOLDER",
+        help="apply a split SRT0 animation to UVs (implies --apply-transforms)",
+    )
+    textured.add_argument(
         "--frame",
         type=int,
         help="zero-based frame for all selected animations (default 0)",
@@ -442,7 +448,7 @@ def main() -> None:
         from mesh import preview_textured
 
         index = args.frame if args.frame is not None else 0
-        frame = pattern = material = None
+        frame = pattern = material = transform = None
         if args.visibility_animation is not None:
             data, _ = edited_blocks(args.visibility_animation, "VIS0.bin", False)
             frame = vis0.frame(data, index)
@@ -452,7 +458,10 @@ def main() -> None:
         if args.material_animation is not None:
             data, _ = edited_blocks(args.material_animation, "MAT0.bin", False)
             material = mat0.frame(data, index)
-        if args.frame is not None and not any((frame, pattern, material)):
+        if args.transform_animation is not None:
+            data, _ = edited_blocks(args.transform_animation, "SRT0.bin", False)
+            transform = srt0.frame(data, index)
+        if args.frame is not None and not any((frame, pattern, material, transform)):
             parser.error("--frame requires an animation option")
         model, texture = edited_blocks(
             args.folder, "MDL0.bin", (args.folder / "TEX0.bin").is_file()
@@ -467,6 +476,7 @@ def main() -> None:
             visibility_frame=frame,
             pattern_frame=pattern,
             material_frame=material,
+            transform_frame=transform,
         )
     else:
         build(args.template, args.folder, args.output)

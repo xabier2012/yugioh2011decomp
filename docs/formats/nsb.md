@@ -25,8 +25,9 @@ and [edit texture and palette keys](#edit-texture-patterns) for
 [single-frame previews](#preview-a-texture-pattern-frame).
 You can also [edit animated material colors and alpha](#edit-material-animations)
 and [preview the result](#preview-a-material-frame).
-[Animated texture transforms](#edit-animated-texture-transforms) are
-editable in CSV. Joint animations remain binary.
+You can [edit animated texture transforms](#edit-animated-texture-transforms)
+and [preview the resulting UVs](#preview-a-texture-transform-frame).
+Joint animations remain binary.
 
 ## Edit a resource
 
@@ -479,7 +480,33 @@ For example, in `RACE/dwp_fa02.lznsbta/transform_keys.csv`, change
 the `scale_s` value for `lambert43` from 1 to 2 to double the S scale
 throughout the animation. Run `ninja pac` after edits. To use the binary
 again, move the CSV aside and rerun configure.
-The OBJ preview currently applies only [static texture transforms](#edit-texture-transforms).
+
+### Preview a texture transform frame
+
+Pass the split model first and its `.lznsbta` directory after
+`--transform-animation`. For example, export frame 1 before and after
+the scale edit above, choosing a new output directory each time.
+
+```sh
+python tools/nsb.py preview-textured extract/eur_pac/nsb/RACE/dwp_fa02.lznsbmd build/fa02-frame1 --apply-scene --transform-animation extract/eur_pac/nsb/RACE/dwp_fa02.lznsbta --frame 1
+```
+
+The preview reads `transform_keys.csv` if present and writes the
+transformed UVs to the `vt` lines in `model.obj`. Open the OBJ with
+its MTL and PNG files. Texture wrapping depends on the viewer.
+
+* Each track replaces the named material's scale, rotation and translation.
+  The option implies `--apply-transforms`, so other materials retain
+  their [static transforms](#edit-texture-transforms).
+* You can also pass `--pattern-animation`, `--material-animation` and
+  `--visibility-animation`. All selected animations use the same
+  zero-based frame, which defaults to 0 and must be valid for each one.
+  A texture switch also updates the dimensions used by the UV matrix.
+* Choose a model with a textured material for every track. Of the 49
+  animations, 46 have at least one match among the split models.
+  `dwp_fs01`, `race_gim09` and `duel_bg01` remain editable, but their
+  material names are absent from those models. The preview rejects
+  missing bindings.
 
 ## Edit vertex colors and texture coordinates
 
@@ -1509,6 +1536,19 @@ the CSV values and interpolation rules before and after changing every
 stored key. Each pass included 4,489 interpolated scalar values.
 The unedited tables reproduced all 73 PACs and the original ROM SHA-1.
 In-game rendering remains unverified.
+
+The SRT0 initializer at `0x0204D4B4` matched 451 material bindings
+across 148 compatible model and animation pairs in Unicorn. Matching
+names alone cannot establish which pairs the game loads. At
+`0x0204D5C8` the reader selects texture coordinate generation mode 1,
+including on materials that normally use mode 0.
+
+For one model per compatible animation, all 32,817 sets of six UV
+coefficients matched the [ARM9 matrix routine](#static-uv-transforms)
+before and after editing the keys. This check supplied the divider
+result separately. CLI previews of one edited frame per animation
+covered 3,685 UVs on animated materials and 24,861 on other materials.
+The geometry and MTL files matched the corresponding static exports.
 
 ### Static scene matrices
 

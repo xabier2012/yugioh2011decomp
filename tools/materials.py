@@ -85,6 +85,11 @@ class Material:
         WORD.pack_into(output, self.offset + POLYGON, polygon)
 
 
+def signed_word(value: int) -> int:
+    """Keep the low 32 bits of an ARM9 arithmetic result."""
+    return ((value + 0x80000000) & 0xFFFFFFFF) - 0x80000000
+
+
 def fixed(text: str, bits: int, *, unit: int = UNIT) -> int:
     """Round a decimal to the closest signed fixed-point value, ties to even."""
     if not re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", text):

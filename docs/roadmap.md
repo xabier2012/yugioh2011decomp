@@ -193,6 +193,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     resolve colors and alpha for all 3,338 frames, including interpolated fades.
 58. [Animated texture transforms](formats/nsb.md#edit-animated-texture-transforms)
     expose 348 constants and 41,509 samples in all 49 SRT0 files.
+59. [Texture transform previews](formats/nsb.md#preview-a-texture-transform-frame)
+    cover 12,650 frames in the 46 SRT0 files with compatible models.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

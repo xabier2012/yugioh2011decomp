@@ -12,9 +12,11 @@ import mat0
 import materials
 import pat0
 import scene
+import srt0
 import teximage
 import vis0
 import visibility
+from materials import signed_word
 from PIL import Image
 
 CODES = (
@@ -69,11 +71,6 @@ def shape_materials(model: bytes) -> dict[int, int]:
     return result
 
 
-def signed_word(value: int) -> int:
-    """Keep the low 32 bits of an ARM9 arithmetic result."""
-    return ((value + 0x80000000) & 0xFFFFFFFF) - 0x80000000
-
-
 @dataclass(frozen=True)
 class TextureMatrix:
     ss: int
@@ -94,15 +91,28 @@ class TextureMatrix:
 def texture_matrix(
     model: bytes,
     record: materials.Material,
-    transform: materials.Transform | None,
+    transform: materials.Transform | srt0.Transform | None,
     pattern_size: tuple[int, int] | None = None,
 ) -> TextureMatrix | None:
     """Combine the mode-zero matrix cases dispatched by ARM9 at 0x0204E074."""
-    mode = geometry.WORD.unpack_from(model, record.offset + 0x14)[0] >> 30
-    if mode == 0:
-        return None
-    if mode != 1 or transform is None:
-        raise ValueError(f"unsupported texture generation for {record.name}")
+    if isinstance(transform, srt0.Transform):
+        # The animation reader selects mode 1 even on a static mode-0 material.
+        sx, sy = transform.scale
+        sin, cos = transform.rotation
+        tx, ty = transform.translation
+    else:
+        mode = geometry.WORD.unpack_from(model, record.offset + 0x14)[0] >> 30
+        if mode == 0:
+            return None
+        if mode != 1 or transform is None:
+            raise ValueError(f"unsupported texture generation for {record.name}")
+        pairs = [(4096, 4096), (0, 4096), (0, 0)]
+        pos = 0
+        for i, (flag, pair) in enumerate(materials.PAIRS):
+            if not transform.flags & flag:
+                pairs[i] = pair.unpack_from(transform.tail, pos)
+                pos += pair.size
+        (sx, sy), (sin, cos), (tx, ty) = pairs
     width, height, mag_s, mag_t = struct.unpack_from(
         "<HHii", model, record.offset + 0x20
     )
@@ -112,13 +122,6 @@ def texture_matrix(
         mag_s = mag_t = 4096
     if not width or not height:
         raise ValueError("missing texture dimensions")
-    pairs = [(4096, 4096), (0, 4096), (0, 0)]
-    pos = 0
-    for i, (flag, pair) in enumerate(materials.PAIRS):
-        if not transform.flags & flag:
-            pairs[i] = pair.unpack_from(transform.tail, pos)
-            pos += pair.size
-    (sx, sy), (sin, cos), (tx, ty) = pairs
     # The long multiplies shift before truncation. Aspect correction uses
     # a single-word multiply instead. BYYP texture sizes are powers of two.
     ss = signed_word(sx * cos >> 12)
@@ -181,14 +184,21 @@ def material_library(
     apply_transforms: bool = False,
     pattern_frame: pat0.Frame | None = None,
     material_frame: mat0.Frame | None = None,
+    transform_frame: srt0.Frame | None = None,
 ) -> tuple[dict[int, Surface], str, dict[str, Image.Image]]:
     """Build the material library and render only images used by the model."""
     assignments = shape_materials(model)
     records = materials.records(model)
+    names = {record.name for record in records.values()}
     animated = material_frame.values if material_frame is not None else {}
-    missing = animated.keys() - {record.name for record in records.values()}
+    missing = animated.keys() - names
     if missing:
         raise ValueError(f"unknown animated material {min(missing)!r}")
+    overrides = transform_frame.transforms if transform_frame is not None else {}
+    missing = overrides.keys() - names
+    if missing:
+        raise ValueError(f"unknown transform material {min(missing)!r}")
+    apply_transforms = apply_transforms or transform_frame is not None
     transforms = materials.transforms(model) if apply_transforms else {}
     users, _ = teximage.material_users(model)
     images = {}
@@ -235,7 +245,7 @@ def material_library(
                 texture_matrix(
                     model,
                     record,
-                    transforms.get(index),
+                    overrides.get(record.name, transforms.get(index)),
                     size if pattern is not None else None,
                 )
                 if apply_transforms
@@ -243,6 +253,8 @@ def material_library(
             )
             surfaces[index] = Surface(name, size, matrix)
         else:
+            if record.name in overrides:
+                raise ValueError(f"transform requires a texture for {name}")
             if size != (0, 0):
                 raise ValueError(f"dimensions without texture for {name}")
             surfaces[index] = Surface(name, None)
@@ -265,6 +277,7 @@ def preview_textured(
     visibility_frame: vis0.Frame | None = None,
     pattern_frame: pat0.Frame | None = None,
     material_frame: mat0.Frame | None = None,
+    transform_frame: srt0.Frame | None = None,
 ) -> None:
     surfaces, library, images = material_library(
         model,
@@ -272,6 +285,7 @@ def preview_textured(
         apply_transforms=apply_transforms,
         pattern_frame=pattern_frame,
         material_frame=material_frame,
+        transform_frame=transform_frame,
     )
     text = wavefront(
         model,
@@ -281,6 +295,7 @@ def preview_textured(
         visibility_frame=visibility_frame,
         pattern_frame=pattern_frame,
         material_frame=material_frame,
+        transform_frame=transform_frame,
     )
     output.mkdir(parents=True, exist_ok=False)
     for name, image in images.items():
@@ -302,6 +317,7 @@ def wavefront(
     visibility_frame: vis0.Frame | None = None,
     pattern_frame: pat0.Frame | None = None,
     material_frame: mat0.Frame | None = None,
+    transform_frame: srt0.Frame | None = None,
 ) -> str:
     """Keep dictionary order and emit one OBJ object per selected shape."""
     if len(model) < 44 or geometry.WORD.unpack_from(model, 4)[0] < 44:
@@ -320,7 +336,7 @@ def wavefront(
             if not visible:
                 hidden.update(group.shapes)
     current = None
-    if any((visibility_frame, pattern_frame, material_frame)):
+    if any((visibility_frame, pattern_frame, material_frame, transform_frame)):
         lines = [
             "# Static scene matrices." if apply_scene else "# Local coordinates only."
         ]
@@ -344,7 +360,11 @@ def wavefront(
         )
     codes = CODES
     if surfaces is not None:
-        if any(s.transform is not None for s in surfaces.values()):
+        if transform_frame is not None:
+            lines.append(
+                f"# Texture transform frame {transform_frame.index} applied to UVs."
+            )
+        elif any(s.transform is not None for s in surfaces.values()):
             lines.append("# Static texture matrices applied to UVs.")
         else:
             lines.append("# UVs before texture matrix transforms.")

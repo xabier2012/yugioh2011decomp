@@ -18,6 +18,7 @@ Usage:
     python tools/configure.py eur --tiles extract/eur_pac/tiles
     python tools/configure.py eur --fonts extract/eur_pac/fonts
     python tools/configure.py eur --race-roads extract/eur_pac/roads
+    python tools/configure.py eur --race-gimmicks extract/eur_pac/gimmicks
     python tools/configure.py eur --maps extract/eur_pac/maps
     python tools/configure.py eur --cells extract/eur_pac/cells
     python tools/configure.py eur --animations extract/eur_pac/animations
@@ -160,6 +161,7 @@ parser.add_argument("--palettes", type=Path, help="read NCLR and embedded PALT c
 parser.add_argument("--tiles", type=Path, help="read NCGR, NCBR, NTBG and NTTX PNGs from this directory")
 parser.add_argument("--fonts", type=Path, help="read LCFont monochrome PNG sheets from this directory")
 parser.add_argument("--race-roads", type=Path, help="read RACE road table CSVs from this directory")
+parser.add_argument("--race-gimmicks", type=Path, help="read RACE gimmick JSON files from this directory")
 parser.add_argument("--maps", type=Path, help="read NTBG and NSCR maps and NTTX block CSVs from this directory")
 parser.add_argument("--cells", type=Path, help="read NCER sprite object CSVs from this directory")
 parser.add_argument("--animations", type=Path, help="read NANR sprite animation CSVs from this directory")
@@ -253,7 +255,7 @@ if args.rpg_text:
         parser.error(f"no RPG message files in {args.rpg_text}")
 
 # Single-member editors with a template and one input per output.
-member_editors = {}
+member_editors = []
 if args.race_roads:
     import race_road
 
@@ -266,7 +268,21 @@ if args.race_roads:
         road_sources[path.stem] = path.as_posix()
     if not road_sources:
         parser.error(f"no road CSV files in {args.race_roads}")
-    member_editors[race_road.ARCHIVE] = ("roads", "race_road", road_sources)
+    member_editors.append((race_road.ARCHIVE, "roads", "race_road", road_sources))
+
+if args.race_gimmicks:
+    import race_gimmick
+
+    gimmick_sources = {}
+    for path in sorted(args.race_gimmicks.glob("*.json")):
+        if not path.is_file():
+            continue
+        if not race_gimmick.MEMBER.fullmatch(path.stem):
+            parser.error(f"unknown gimmick table: {path}")
+        gimmick_sources[path.stem] = path.as_posix()
+    if not gimmick_sources:
+        parser.error(f"no gimmick JSON files in {args.race_gimmicks}")
+    member_editors.append((race_gimmick.ARCHIVE, "gimmicks", "race_gimmick", gimmick_sources))
 
 if args.fonts:
     import lcfont
@@ -280,7 +296,7 @@ if args.fonts:
         font_sources[path.stem] = path.as_posix()
     if not font_sources:
         parser.error(f"no LCFont PNG files in {args.fonts}")
-    member_editors[lcfont.ARCHIVE] = ("fonts", "lcfont", font_sources)
+    member_editors.append((lcfont.ARCHIVE, "fonts", "lcfont", font_sources))
 
 command_sources = {}
 if args.tutorial_commands:
@@ -502,6 +518,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("card_limit", "$python tools/card_limit.py build $in $out", description="LIMIT $out")
     n.rule("lcfont", "$python tools/lcfont.py build $in $out", description="FONT $out")
     n.rule("race_road", "$python tools/race_road.py build $in $out", description="ROAD $out")
+    n.rule("race_gimmick", "$python tools/race_gimmick.py build $in $out", description="GIMMICK $out")
     n.rule("pack_pac", "$python tools/pac.py pack $in $directory $out $options", description="PACK $out")
     n.rule("narc", "$python tools/narc.py build $in $out", description="NARC $out")
     n.rule("rpg_ws", "$python tools/rpg_ws.py build $in $out", description="RPG SCRIPT $out")
@@ -655,13 +672,15 @@ def raw_sources(files: dict[str, bytes]) -> MemberSources:
         for idx, (txt, source) in rpg_sources.items():
             if idx not in indexes or txt not in texts:
                 parser.error(f"no RPG message pair for {source}")
-    for archive, (_, _, sources_by_name) in member_editors.items():
+    edited = set()
+    for archive, _, _, sources_by_name in member_editors:
         members = dict(pac.parse_pac(files[archive]))
         for name in sources_by_name:
             if name not in members:
                 parser.error(f"no member {name} in {archive}")
-            if name in result.get(archive, {}):
+            if name in result.get(archive, {}) or (archive, name) in edited:
                 parser.error(f"conflicting inputs for {name} in {archive}")
+            edited.add((archive, name))
     if command_sources:
         path = "Data_arc_pac/tutorial.pac"
         members = dict(pac.parse_pac(files[path]))
@@ -722,8 +741,9 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                         variables={"directory": source.as_posix(), "replacements": replacements})
                 continue
             options = []
-            if path in member_editors:
-                subdir, rule, sources_by_name = member_editors[path]
+            for archive, subdir, rule, sources_by_name in member_editors:
+                if path != archive:
+                    continue
                 for name, edit in sources_by_name.items():
                     generated = (directory / subdir / name).as_posix()
                     n.build(generated, rule, [members[name], edit],
@@ -1002,7 +1022,7 @@ def write_builds(n: ninja_syntax.Writer, project: Project, files: dict[str, byte
             implicit=["tools/code_progress.py", "tools/check_shift.py"] + project.dsd_configs())
     inventory = (project.build / "pac-inventory.csv").as_posix()
     inventory_tools = (
-        "pac_inventory pac lz lcfont race_road narc nsb bgmap nttx ntbg card_picture card_picture64 bgtiles ncgr nclr "
+        "pac_inventory pac lz lcfont race_road race_gimmick narc nsb bgmap nttx ntbg card_picture card_picture64 bgtiles ncgr nclr "
         "card_prop card_limit card_text game_text pack_text rpg_text talk tutorial_text message_text "
         "geometry jnt0 mat0 materials nodes pat0 srt0 tex0 teximage txblocks vis0 visibility"
     )
@@ -1051,6 +1071,7 @@ def main() -> int:
         n.build("build.ninja", "configure", implicit=[
             "tools/configure.py", "tools/pac.py", "tools/card_text.py", "tools/card_limit.py", "tools/lcfont.py",
             "tools/card_picture.py", "tools/card_picture64.py", "tools/tutorial_text.py", "tools/race_road.py",
+            "tools/race_gimmick.py",
             "tools/message_text.py", "tools/rpg_text.py", "tools/game_text.py", "tools/pack_text.py", "tools/talk.py",
             DSD, *project.dsd_configs()
         ])

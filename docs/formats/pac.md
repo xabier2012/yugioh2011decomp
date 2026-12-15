@@ -19,13 +19,13 @@ with `palettes tiles maps` in `options`, corresponding to `--palettes`,
 
 | Access | Members | What the build accepts |
 | --- | ---: | --- |
-| `editor` | 15,189 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
+| `editor` | 15,196 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
 | `container` | 211 | `--narcs` rebuilds a directory of binary files. |
-| `raw` | 8 | `--lz` recompresses a decoded byte stream. |
+| `raw` | 1 | `--lz` recompresses a decoded byte stream. |
 | `binary` | 83 | Direct replacement of the extracted member. |
 
-The eight raw members are seven `racegimmickdata*.lzbin` files in `RACE.pac` and
-`RPG.pac/font12.lzchar`. [LCFont](lcfont.md) has its own PNG editor for
+The only raw member is `RPG.pac/font12.lzchar`.
+[LCFont](lcfont.md) has its own PNG editor for
 both compressed and uncompressed fonts. The binary group includes files
 such as makefiles that can already be opened in an external editor.
 
@@ -126,6 +126,8 @@ To edit files inside model and effect archives, see
 For [Nitro 3D models and animations](nsb.md) stored directly in PACs,
 use `--nsb` with the split resource directories.
 For [race road tables](race.md), use `--race-roads` with a directory of CSV files.
+For [race gimmick tables](race.md#edit-gimmick-tables), use `--race-gimmicks`
+with a directory of JSON files. Both options can target the same archive.
 
 Use indexed PNG sheets for [NCGR tiles](ncgr.md#edit-a-tile-sheet),
 the [NCBR activation icon](ncgr.md#edit-the-activation-icon),

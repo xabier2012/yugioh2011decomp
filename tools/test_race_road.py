@@ -94,12 +94,14 @@ def test_inventory_uses_archive_and_member_name():
     blob = lz.compress(RAW, lz.LZ11)
     rows = pac_inventory.inventory(
         {
-            road.ARCHIVE: pac.pack_pac([(NAME, blob), (OTHER, blob)]),
+            road.ARCHIVE: pac.pack_pac(
+                [(NAME, blob), (OTHER, lz.compress(bytes(76), lz.LZ11))]
+            ),
             "Data_arc_pac/Other.pac": pac.pack_pac([(NAME, blob)]),
         }
     )
     assert {(r.archive, r.member, r.access, r.options) for r in rows} == {
         (road.ARCHIVE, NAME, "editor", "race-roads"),
-        (road.ARCHIVE, OTHER, "raw", "lz"),
+        (road.ARCHIVE, OTHER, "editor", "race-gimmicks"),
         ("Data_arc_pac/Other.pac", NAME, "raw", "lz"),
     }

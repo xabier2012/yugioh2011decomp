@@ -230,7 +230,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     Verify interpolation and normalization before previewing joint motion.
 66. [Race road tables](formats/race.md) expose 9,691 records across
     42 files. The ARM loader checks cover the six courses and their
-    successor links. Test edits in a race and map the seven gimmick files.
+    successor links.
+67. [Race gimmick tables](formats/race.md#edit-gimmick-tables) expose
+    all seven files, including the three empty tables and the nested
+    polygons in course 1. Test placements and road edits during a race.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

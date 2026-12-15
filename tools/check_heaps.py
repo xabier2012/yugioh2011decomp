@@ -3,7 +3,7 @@
 import struct
 
 from check_shift import check
-from unicorn import UC_ARCH_ARM, UC_MODE_ARM, Uc
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
     UC_ARM_REG_CPSR,
     UC_ARM_REG_LR,
@@ -43,7 +43,7 @@ def check_heaps(root, addresses):
         return cpu.reg_read(UC_ARM_REG_R0)
 
     for base in (primary, secondary):
-        check("heap handle", call("func_0207c3fc", base, size, 0), base)
+        check("heap handle", call("NNS_FndCreateExpHeapEx", base, size, 0), base)
         check("heap end", word(base + 0x1C), base + size)
     store(state + 0x2C, primary)
     store(state + 0x50, secondary)
@@ -107,3 +107,91 @@ def check_heaps(root, addresses):
     check("oversized allocation", call("Heap_Alloc", size * 2, 4, 5), 0)
     check("failed allocation count", word(state + 0x28), 1)
     check("failed allocation selector", call("Heap_GetCurrent"), 0)
+
+    check_overlay_loader(cpu, addresses, word, store, call)
+
+
+def check_overlay_loader(cpu, addresses, word, store, call):
+    """Run the loader and heap policy with synthetic overlay extents and file I/O."""
+    state = addresses["gOverlayState"]
+    entries = addresses["gOverlayEntries"]
+    none = 0xFFFFFFFF
+    low, high = 0x02320000, 0x02380000
+    cpu.mem_map(0x02FFF000, 0x1000)
+    store(0x02FFFDA0, low)
+    store(0x02FFFDC4, high)
+    events = []
+    reject = None
+
+    def stub(uc, pc, size, name):
+        a, b, c = (uc.reg_read(reg) for reg in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
+        result = 1
+        if name == "FS_LoadOverlayInfo":
+            check("info processor", b, 0)
+            events.append(("info", c))
+            uc.mem_write(a, struct.pack("<4I", c, low, c * 0x1000, 0x80))
+        elif name == "func_02036d28":
+            events.append(("load", a))
+            result = int(a != reject)
+        elif name == "FS_UnloadOverlay":
+            check("unload processor", a, 0)
+            events.append(("unload", b))
+        elif name == "FS_SetDefaultDMA":
+            events.append(("dma", a))
+        elif name == "OS_EnableIrqMask":
+            events.append(("irq", a))
+        elif name == "FS_LoadTable":
+            events.append(("table", a, b))
+            result = 0x1800
+        elif name == "DC_StoreAll":
+            events.append(("store",))
+        uc.reg_write(UC_ARM_REG_R0, result)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    for name in ("FS_LoadOverlayInfo", "FS_UnloadOverlay", "func_02036d28", "func_02011c9c",
+                 "func_02011cf0", "FS_SetDefaultDMA", "DC_StoreAll", "OS_EnableIrqMask", "FS_LoadTable"):
+        address = addresses[name]
+        cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address)
+
+    def expect(*expected):
+        if events != list(expected):
+            raise SystemExit(f"overlay calls {events}, expected {expected}")
+        events.clear()
+
+    def heap(base):
+        check("overlay heap", word(state + 0x2C), base)
+        check("overlay heap end", word(base + 0x1C), high)
+
+    call("Overlay_Init")
+    expect(("info", 49), ("load", 41), ("irq", 1 << 18), ("table", 0, 0),
+           ("table", addresses["sFileTableBuffer"], 0x1800))
+    heap(low + 0x31080)
+    check("initial first ID", word(state + 16), none)
+    check("initial second ID", word(state + 20), none)
+    store(state, 2)
+    store(state + 4, 4)
+    call("Overlay_LoadRequested")
+    expect(("unload", 41), ("info", 49), ("dma", 2), ("load", 3), ("dma", 2),
+           ("load", 5), ("store",))
+    heap(low)
+    check("duel loaded", word(state + 28), 1)
+
+    store(state, 31)
+    store(state + 4, 7)
+    reject = 31
+    call("Overlay_LoadRequested")
+    expect(("unload", 41), ("info", 31), ("info", 47), ("unload", 3), ("unload", 5),
+           ("dma", 2), ("load", 31), ("dma", 2), ("load", 1), ("store",))
+    heap(low + 0x1F080)
+    check("failed pair", word(state + 28), 0)
+    check("previous first ID", word(state + 16), 3)
+    check("previous second ID", word(state + 20), 5)
+
+    # All retail entries select DMA 2. Exercise the other branch on a copy.
+    store(entries + 4, 1)
+    call("Overlay_LoadExtra", 0, 21)
+    expect(("dma", none), ("load", 2), ("dma", 2), ("load", 22), ("store",))
+    call("Overlay_LoadExtra", 1, none)
+    expect(("dma", 2), ("load", 0), ("store",))
+    call("Overlay_UnloadExtra")
+    expect(("unload", 0), ("unload", 22))

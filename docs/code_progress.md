@@ -102,12 +102,31 @@ including two callers in overlay 2 and the entry point of overlay 16.
 Each function counts once in the ownership totals. This evidence
 does not classify adjacent functions or indirect calls.
 
+## Overlay loading
+
+[The loader](../src/main/overlay_loader.c) covers 0x020166DC–0x02016848.
+All five functions, 364 bytes of code, the 400-byte request table and
+the 8 KiB file table buffer match. The 27 ELF relocations agree by
+offset, type, symbol and addend. The preceding heap setup remains delinked.
+
 The loader at 0x0201671C indexes 50 eight-byte records at 0x020A9CF8.
 The first word gives the ROM overlay ID. Request indices 0, 1, 2, 3,
 4, 5, 7, 21 and 22 map to 2, 0, 3, 4, 5, 7, 1, 22 and 21 respectively.
 The others map to themselves. A second index of -1 skips the second load.
 For example, the request at 0x02015E0A passes 7 and 42, selecting
 overlays 1 and 42. The callback at 0x02015E3C points into overlay 42.
+
+The [second word](dsd_fixes.md#6-struct-fields-with-their-own-symbol-folded-back-into-the-struct-verified) selects the file
+system DMA channel. All 50 entries select channel 2. A value of 1 in
+that field selects −1 instead. The request pair 2 and 4 selects overlays
+3 and 5 and passes zero to `Overlay_ConfigureHeap`. Other requests pass
+one. The loader tries both entries even after a failure. Only complete
+success sets the loaded flag and replaces the recorded IDs.
+
+The extra pair uses separate state at +8 and +12. Loading one extra
+overlay leaves the previous second ID intact. The next extra unload
+still consumes that ID. [Linked tests](shift.md#main-loop) exercise
+both pairs with file operations intercepted.
 
 ## Overlay 0 display effects
 

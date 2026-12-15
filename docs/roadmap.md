@@ -65,8 +65,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    including all six BG3 palette steps. The [frame queues](shift.md#frame-queue-processing)
    and [main loop](shift.md#main-loop) lead into the
    [heap helpers](code_progress.md#heap-routing-and-cleanup), linked
-   through 0x020165AC. Next, trace the overlay-dependent heap setup
-   there and close the 128-byte search gap at 0x02015134.
+   through 0x020165AC. [Overlay loading](code_progress.md#overlay-loading)
+   links from 0x020166DC through 0x02016848, including the request table
+   and file table buffer. The intervening 304-byte heap setup still
+   needs a matching literal pool. Next, follow file loading from
+   0x02016848 and revisit the 128-byte search gap at 0x02015134.
    `ninja code-progress` reports
    the remaining unclassified code separately. Map the other overlays
    and ITCM before computing a game-wide percentage.

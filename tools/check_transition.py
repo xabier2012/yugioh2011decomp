@@ -96,11 +96,11 @@ STUBS_6 = (
 )
 STUBS = (
     "Heap_Free",
-    "func_020165ac",
+    "Overlay_ConfigureHeap",
     "func_02036d28",
-    "func_02081610",
-    "func_020824e0",
-    "func_02051a80",
+    "FS_UnloadOverlay",
+    "FS_SetDefaultDMA",
+    "DC_StoreAll",
     "Heap_FreeTransitionGroups",
 )
 
@@ -907,8 +907,8 @@ def check_game_init(cpu, addresses, call, store, word):
     stubs = (
         "func_02051b90", "func_02052518", "func_02052738", "func_02082568",
         "func_0208a1dc", "func_0208a418", "func_02092158", "func_020920f0",
-        "Touch_Init", "func_0208254c", "func_02051d5c", "func_02051d48",
-        "OS_GetLockID", "func_020176ac", "func_020166dc", "Pac_Init",
+        "Touch_Init", "func_0208254c", "OS_GetArenaLo", "OS_GetArenaHi",
+        "OS_GetLockID", "func_020176ac", "Overlay_Init", "Pac_Init",
         "func_02010124", "func_020096c4", "OS_GetOwnerInfo", "Save_InitBackup",
         "Save_InitProfile", "func_0204a90c", "func_0201dd54", "Save_IsProfileCorrupt",
         "func_0201dce4", "func_02011b84",
@@ -1959,7 +1959,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
             events.append(("buffer", uc.reg_read(UC_ARM_REG_R0)))
         elif name == "func_02036d28":
             events.append(("load", uc.reg_read(UC_ARM_REG_R0)))
-        elif name == "func_02081610":
+        elif name == "FS_UnloadOverlay":
             events.append(("unload", uc.reg_read(UC_ARM_REG_R1)))
         elif name == "Heap_FreeTransitionGroups":
             events.append(("free",))

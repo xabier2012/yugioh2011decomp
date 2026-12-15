@@ -17,5 +17,10 @@ void Overlay_ClearVBlankCallback(void);
 void Overlay_SetScanlineCallback(OverlayCallback callback);
 void Overlay_RequestTransition(s32 firstIndex, s32 secondIndex, OverlayCallback callback);
 void Overlay_ApplyTransition(void);
+void Overlay_Init(void);
+BOOL Overlay_LoadByIndex(s32 index);
+void Overlay_LoadRequested(void);
+void Overlay_UnloadExtra(void);
+void Overlay_LoadExtra(s32 first, s32 second);
 
 #endif // OVERLAY_H

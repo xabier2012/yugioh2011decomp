@@ -154,7 +154,8 @@ extern DisplayEffects data_020b910c;
 typedef struct {
     /* 0x00 */ s32 firstIndex;
     /* 0x04 */ s32 secondIndex;
-    /* 0x08 */ u8 unk_08[8];
+    /* 0x08 */ s32 extraFirstId;
+    /* 0x0C */ s32 extraSecondId;
     /* 0x10 */ s32 firstId;
     /* 0x14 */ s32 secondId;
     /* 0x18 */ s32 unk_18;

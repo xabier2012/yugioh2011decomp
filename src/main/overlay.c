@@ -7,8 +7,6 @@
 #include "functions.h"
 #include "variables.h"
 
-void Overlay_LoadRequested(void);
-
 void Overlay_ApplyTransition(void) {
     OverlayState *state = &gOverlayState;
 

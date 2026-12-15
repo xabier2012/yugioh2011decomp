@@ -3812,7 +3812,7 @@ from:0x02016714 kind:load to:0x020b9970 module:main
 from:0x02016718 kind:load to:0x020b99c4 module:main
 from:0x02016730 kind:thumb_call to:0x020824e0 module:main
 from:0x02016738 kind:thumb_call_arm to:0x02036d28 module:main
-from:0x02016740 kind:load to:0x020a9cfc module:main
+from:0x02016740 kind:load to:0x020a9cf8 add:0x4 module:main
 from:0x02016744 kind:load to:0x020a9cf8 module:main
 from:0x02016766 kind:thumb_call to:0x020165ac module:main
 from:0x02016774 kind:thumb_call to:0x02081610 module:main

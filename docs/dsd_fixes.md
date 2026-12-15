@@ -332,6 +332,15 @@ python tools/dsd_fix.py fold-symbol main data_020b999c gOverlayState
 python tools/dsd_fix.py fold-symbol main data_020b99c0 gOverlayState
 ```
 
+The 50 overlay request entries have an eight-byte stride. The load
+at 0x02016740 addresses the DMA field of the first entry. The next
+literal addresses its ID. The C table owns all 400 bytes. The buffer
+at 0x020B99C4 is local to the same unit and occupies 0x2000 BSS bytes.
+
+```sh
+python tools/dsd_fix.py fold-symbol main data_020a9cfc data_020a9cf8
+```
+
 ### 7. Long-jump `bl` relocations inside one function (verified)
 
 A Thumb `bl` that the compiler uses as a long jump inside a big function (fix 1) gets a

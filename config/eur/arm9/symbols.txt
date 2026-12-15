@@ -952,12 +952,12 @@ Heap_Free kind:function(thumb,size=0x50) addr:0x020164dc
 Heap_FreeIfGroupMatches kind:function(thumb,size=0x28) addr:0x0201652c
 Heap_FreeGroup kind:function(thumb,size=0x28) addr:0x02016554
 Heap_FreeTransitionGroups kind:function(thumb,size=0x30) addr:0x0201657c
-func_020165ac kind:function(thumb,size=0x130) addr:0x020165ac
-func_020166dc kind:function(thumb,size=0x40) addr:0x020166dc
-func_0201671c kind:function(thumb,size=0x2c) addr:0x0201671c
+Overlay_ConfigureHeap kind:function(thumb,size=0x130) addr:0x020165ac
+Overlay_Init kind:function(thumb,size=0x40) addr:0x020166dc
+Overlay_LoadByIndex kind:function(thumb,size=0x2c) addr:0x0201671c
 Overlay_LoadRequested kind:function(thumb,size=0x9c) addr:0x02016748
-func_020167e4 kind:function(thumb,size=0x24) addr:0x020167e4
-func_02016808 kind:function(thumb,size=0x40) addr:0x02016808
+Overlay_UnloadExtra kind:function(thumb,size=0x24) addr:0x020167e4
+Overlay_LoadExtra kind:function(thumb,size=0x40) addr:0x02016808
 RomFile_Exists kind:function(thumb,size=0x22) addr:0x02016848
 func_0201686c kind:function(thumb,size=0x7c) addr:0x0201686c
 File_Load kind:function(thumb,size=0x160) addr:0x020168e8
@@ -2571,7 +2571,7 @@ func_020518cc kind:function(arm,size=0x94) addr:0x020518cc
 func_02051960 kind:function(arm,size=0xd8) addr:0x02051960
 func_02051a38 kind:function(arm,size=0x24) addr:0x02051a38
 func_02051a5c kind:function(arm,size=0x24) addr:0x02051a5c
-func_02051a80 kind:function(arm,size=0x2c) addr:0x02051a80
+DC_StoreAll kind:function(arm,size=0x2c) addr:0x02051a80
 func_02051aac kind:function(arm,size=0x34) addr:0x02051aac
 func_02051ae0 kind:function(arm,size=0x1c) addr:0x02051ae0
 DC_StoreRange kind:function(arm,size=0x1c) addr:0x02051afc
@@ -2584,8 +2584,8 @@ func_02051b90 kind:function(arm,size=0xc) addr:0x02051b90
 func_02051b9c kind:function(arm,size=0x48) addr:0x02051b9c
 func_02051be4 kind:function(arm,size=0x11c) addr:0x02051be4
 func_02051d00 kind:function(arm,size=0x48) addr:0x02051d00
-func_02051d48 kind:function(arm,size=0x14) addr:0x02051d48
-func_02051d5c kind:function(arm,size=0x14) addr:0x02051d5c
+OS_GetArenaHi kind:function(arm,size=0x14) addr:0x02051d48
+OS_GetArenaLo kind:function(arm,size=0x14) addr:0x02051d5c
 func_02051d70 kind:function(arm,size=0xe0) addr:0x02051d70
 func_02051e50 kind:function(arm,size=0xa4) addr:0x02051e50
 func_02051ef4 kind:function(arm,size=0x14) addr:0x02051ef4
@@ -4167,8 +4167,8 @@ func_0207c17c kind:function(thumb,size=0xfc) addr:0x0207c17c
 func_0207c278 kind:function(thumb,size=0x7e) addr:0x0207c278
 func_0207c2f8 kind:function(thumb,size=0x76) addr:0x0207c2f8
 func_0207c370 kind:function(thumb,size=0x8c) addr:0x0207c370
-func_0207c3fc kind:function(thumb,size=0x20) addr:0x0207c3fc
-func_0207c41c kind:function(thumb,size=0x8) addr:0x0207c41c
+NNS_FndCreateExpHeapEx kind:function(thumb,size=0x20) addr:0x0207c3fc
+NNS_FndDestroyExpHeap kind:function(thumb,size=0x8) addr:0x0207c41c
 NNS_FndAllocFromExpHeapEx kind:function(thumb,size=0x20) addr:0x0207c424
 NNS_FndFreeToExpHeap kind:function(thumb,size=0x2c) addr:0x0207c444
 func_0207c470 kind:function(thumb,size=0x16) addr:0x0207c470
@@ -4475,12 +4475,12 @@ func_020812d0 kind:function(thumb,size=0x48) addr:0x020812d0
 func_02081318 kind:function(thumb,size=0x14) addr:0x02081318
 func_0208132c kind:function(thumb,size=0x26) addr:0x0208132c
 func_02081354 kind:function(thumb,size=0x18) addr:0x02081354
-func_0208136c kind:function(thumb,size=0xf0) addr:0x0208136c
+FS_LoadOverlayInfo kind:function(thumb,size=0xf0) addr:0x0208136c
 func_0208145c kind:function(thumb,size=0x70) addr:0x0208145c
 func_020814cc kind:function(thumb,size=0x94) addr:0x020814cc
 func_02081560 kind:function(thumb,size=0xa4) addr:0x02081560
 func_02081604 kind:function(thumb,size=0xa) addr:0x02081604
-func_02081610 kind:function(thumb,size=0x2c) addr:0x02081610
+FS_UnloadOverlay kind:function(thumb,size=0x2c) addr:0x02081610
 func_0208163c kind:function(thumb,size=0x34) addr:0x0208163c
 func_02081670 kind:function(thumb,size=0x18) addr:0x02081670
 func_02081688 kind:function(thumb,size=0x64) addr:0x02081688
@@ -4539,8 +4539,8 @@ func_020823e0 kind:function(thumb,size=0x4) addr:0x020823e0
 func_020823e4 kind:function(thumb,size=0x4) addr:0x020823e4
 func_020823e8 kind:function(thumb,size=0xec) addr:0x020823e8
 func_020824d4 kind:function(thumb,size=0xc) addr:0x020824d4
-func_020824e0 kind:function(thumb,size=0x34) addr:0x020824e0
-func_02082514 kind:function(thumb,size=0x14) addr:0x02082514
+FS_SetDefaultDMA kind:function(thumb,size=0x34) addr:0x020824e0
+FS_LoadTable kind:function(thumb,size=0x14) addr:0x02082514
 func_02082528 kind:function(thumb,size=0x24) addr:0x02082528
 func_0208254c kind:function(thumb,size=0x1c) addr:0x0208254c
 func_02082568 kind:function(thumb,size=0xd4) addr:0x02082568
@@ -6394,8 +6394,7 @@ data_020a9cc4 kind:data(any) addr:0x020a9cc4
 data_020a9cc8 kind:data(any) addr:0x020a9cc8
 data_020a9ccc kind:data(any) addr:0x020a9ccc
 data_020a9cd8 kind:data(any) addr:0x020a9cd8
-data_020a9cf8 kind:data(any) addr:0x020a9cf8
-data_020a9cfc kind:data(any) addr:0x020a9cfc
+gOverlayEntries kind:data(any) addr:0x020a9cf8
 data_020a9e88 kind:data(any) addr:0x020a9e88
 data_020a9e8c kind:data(any) addr:0x020a9e8c
 data_020a9e90 kind:data(any) addr:0x020a9e90
@@ -7469,7 +7468,7 @@ data_020b991c kind:bss addr:0x020b991c
 data_020b9924 kind:bss addr:0x020b9924
 data_020b992c kind:bss addr:0x020b992c
 gOverlayState kind:bss addr:0x020b9970
-data_020b99c4 kind:bss addr:0x020b99c4
+sFileTableBuffer kind:bss addr:0x020b99c4 local
 data_020bb9c4 kind:bss addr:0x020bb9c4
 data_020c0b0a kind:bss addr:0x020c0b0a
 data_020c206d kind:bss addr:0x020c206d

@@ -25,6 +25,7 @@ s32 OS_SPrintf(char *dest, const char *format, ...);
 
 // Data cache: writes back the lines that cover `size` bytes from `addr` (ARM code).
 void DC_StoreRange(const void *addr, u32 size);
+void DC_StoreAll(void);
 // Drain the write buffer, clean and invalidate each covered cache line.
 void DC_FlushRange(const void *addr, u32 size);
 
@@ -45,6 +46,9 @@ typedef struct {
 
 void OS_GetOwnerInfo(OSOwnerInfo *info);
 u32 OS_GetConsoleType(void);
+void *OS_GetArenaHi(s32 arena);
+void *OS_GetArenaLo(s32 arena);
+
 void OS_Terminate(void);
 
 #endif // TWL_OS_H

@@ -360,6 +360,19 @@ dispatcher again.
 The same replay runs [heap routing and group cleanup](code_progress.md#heap-routing-and-cleanup)
 on two expanded heaps before the main loop checks. This separate CPU
 instance uses the linked allocator, visitor and interrupt routines.
+It then runs [overlay initialization and loading](code_progress.md#overlay-loading)
+with synthetic overlay sizes and arena limits. The file table size
+query returns 0x1800. The next call passes that size and the linked
+8 KiB buffer. Overlay metadata, file operations, the two overlay 41
+callbacks, IRQ mask setup and cache writeback are controlled.
+
+The linked heap setup starts after overlay 49 at startup and at the
+arena low address for the duel pair. Request 31 queries 31 and 47 but
+uses the end of 31. The test checks the new heap header each time.
+Rejecting 31 still attempts overlay 1 and leaves the previous IDs
+with the loaded flag clear. A separate extra load changes the DMA
+field in emulated RAM and checks the retained second ID on unload.
+
 The frame tests below substitute callbacks to isolate loop behavior.
 
 `Game_MainLoop` at 0x02016394 checks the function pointer at

@@ -3,6 +3,7 @@
 
 Usage:
     python tools/nsb.py export extract/eur_pac/Data_arc_pac extract/eur_pac/nsb
+    python tools/nsb.py materials extract/eur_pac/nsb
     python tools/nsb.py palettes extract/eur_pac/nsb
     python tools/nsb.py textures extract/eur_pac/nsb
     python tools/nsb.py blocks extract/eur_pac/nsb
@@ -17,6 +18,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+import materials
 import tex0
 import teximage
 from lz import LZ11, compress, decompress
@@ -172,6 +174,11 @@ def rebuild(template: bytes, folder: Path) -> bytes:
         )
     name = (folder / "name.txt").read_text(encoding="utf-8-sig").removesuffix("\n")
     payload = (folder / original.filename).read_bytes()
+    table = folder / "materials.csv"
+    if table.exists():
+        if original.filename != "MDL0.bin":
+            raise ValueError(f"{table}: materials require a model")
+        payload = materials.apply(payload, table)
     texture = (
         (folder / "TEX0.bin").read_bytes() if original.texture is not None else None
     )
@@ -210,6 +217,10 @@ def main() -> None:
     dump = commands.add_parser("export", help="split one resource or a directory tree")
     dump.add_argument("source", type=Path)
     dump.add_argument("output", type=Path)
+    colors = commands.add_parser(
+        "materials", help="export material colors and polygon alpha from split models"
+    )
+    colors.add_argument("folder", type=Path)
     palettes = commands.add_parser(
         "palettes", help="add palette CSVs to one split model or a directory tree"
     )
@@ -241,6 +252,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "export":
         export(args.source, args.output)
+    elif args.command == "materials":
+        materials.export(args.folder)
     elif args.command == "palettes":
         tex0.export_palettes(args.folder)
     elif args.command in teximage.PATTERNS:

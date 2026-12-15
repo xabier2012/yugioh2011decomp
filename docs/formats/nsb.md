@@ -6,8 +6,9 @@ container and its single-entry dictionary can be rebuilt from a name
 and separate binary sections. The 2,532 embedded textures can be edited
 as [indexed PNGs](#edit-indexed-textures), [4×4 blocks](#edit-4x4-model-textures)
 or [direct-color PNGs](#edit-direct-color-textures). Models with palettes
-also support [color edits in CSV](#edit-model-colors). Geometry and
-keyframes remain binary.
+also support [color edits in CSV](#edit-model-colors). All 1,009 models
+support [material color and alpha edits](#edit-materials). Geometry
+and keyframes remain binary.
 
 ## Edit a resource
 
@@ -35,6 +36,7 @@ keeps the original member name, including the compression suffix.
 * Optional `textures.csv` identifies the indexed PNGs for that model.
 * Optional `blocks.csv` identifies the 4×4 PNG and CSV pairs.
 * Optional `direct.csv` identifies the direct-color RGBA PNGs.
+* Optional `materials.csv` supplies lighting colors and polygon alpha.
 
 Run `ninja pac` after editing. Ninja tracks the files inside each directory
 and rebuilds the affected archives. To work on a subset, pass a directory
@@ -49,6 +51,34 @@ the model's leading offsets and the animation record signature. It
 does not check references inside the records or compatibility between
 models, textures and animations. Changing an internal name can affect
 lookups. Test such edits in the game.
+
+## Edit materials
+
+After splitting the models, export the material tables once. The command
+also accepts one model directory. It reads the current `MDL0.bin`, even
+for models without textures, and refuses to replace existing tables.
+
+```sh
+python tools/nsb.py materials extract/eur_pac/nsb
+python tools/configure.py eur --nsb extract/eur_pac/nsb
+ninja pac-sha1
+```
+
+In `materials.csv`, keep one row per material. The rows can be reordered.
+Keep `index`, `name` and `source` unchanged. The last of these records the
+four original RGB555 values and the original alpha in hexadecimal, so the
+build detects conflicting edits in the binary. Unrelated bits are preserved.
+
+Edit the decimal red, green and blue channels of `diffuse`, `ambient`,
+`specular` and `emission` in the range 0–31. The `alpha` column also
+accepts 0–31. For example, set `diffuse_r` to 31, `diffuse_g` and
+`diffuse_b` to 0 and `alpha` to 31 for full red diffuse lighting and
+maximum polygon alpha. Lighting, textures, animation and game code
+can affect the final appearance. An alpha of zero skips the normal
+material submission path described below.
+
+Run `ninja pac` after edits. To return to the binary values, move the
+model's `materials.csv` aside and rerun configure.
 
 ## Edit model colors
 
@@ -374,3 +404,48 @@ a synthetic test. Changing opposite corners in copies of the seven PNGs
 changed only the expected words after decompression. With all 2,532
 texture exports enabled and unedited, the build reproduced the 73 PACs
 byte for byte. In-game rendering remains unverified.
+
+## Material records
+
+The [material editor](../../tools/materials.py) reads 3,240 records.
+The u32 values at offsets 8 and 12 in `MDL0.bin` delimit the material
+section. Its dictionary starts at section offset 4 and its entry count
+matches the byte at model offset 0x18. Each entry gives a u32 offset
+from the section start. The material, texture and palette dictionaries
+are consecutive. Their texture and palette user lists precede the
+word-aligned records. The record lengths are 44, 48, 52, 60 or 64 bytes.
+
+| Record offset | Contents |
+| --- | --- |
+| 0x00 | u16 zero, u16 record length |
+| 0x04 | Diffuse and ambient colors, each in the low 15 bits of a u16 |
+| 0x08 | Specular and emission colors, packed the same way |
+| 0x0C | Polygon attributes with alpha in bits 16–20 |
+| 0x10 | Polygon attribute mask |
+| 0x1E | u16 flags, including color mask selectors and optional field flags |
+| 0x2C | Start of optional data when flag bit 0 is set |
+
+ARM9 main at `0x02048710` looks up a material by index. The code at
+`0x02048764` uses bits 6–8 and 9–11 of the flags to index the mask
+table at `0x020A18A4`. Both selectors are 7 in every record, giving
+`0x7FFFFFFF` for both color words. The code at `0x020487D0` merges
+polygon attributes with global state using the mask at 0x10. Both
+observed masks include all five alpha bits. At `0x0204894C` a zero
+alpha branches past the submission call at `0x020489B8`.
+
+The packed command word at `0x02048A1C` starts with bytes 0x30, 0x31
+and 0x29. Their register order and field packing agree with
+[`ScriptObj3d_DrawPolygon`](../../src/main/script_obj3d.c) and the
+[register addresses](../../include/registers.h) for `REG_DIF_AMB`,
+`REG_SPE_EMI` and `REG_POLYGON_ATTR`. The two colors at 0x08 are
+zero in the original records. Their visual effect after editing
+remains unverified.
+
+The reads at `0x0204A788` explain the variable length. If bit 0 is
+set, clear bits 1, 2 and 3 include successive pairs of 32-bit, 16-bit
+and 32-bit values respectively. The color writer leaves these intact.
+Inverting all 13 editable values in each original row changed exactly
+the four low 15-bit fields and the five alpha bits in every record.
+With all 1,009 original material tables enabled, the build reproduced
+every PAC byte for byte. Editing two RPG3D models, one with an embedded
+texture block and one without, changed only the intended members.

@@ -806,11 +806,11 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                 scripts.append("tools/lz.py")
                 resources = [Path(src) for src in inputs if Path(src).match(pac.NSB_PATTERN)]
                 if resources:
-                    scripts.extend(["tools/nsb.py", "tools/tex0.py", "tools/teximage.py"])
+                    scripts.extend(["tools/nsb.py", "tools/tex0.py", "tools/teximage.py", "tools/materials.py"])
                     for folder in resources:
                         scripts.append((folder / "name.txt").as_posix())
                         scripts.extend(sorted(p.as_posix() for p in folder.glob("*.bin") if p.is_file()))
-                        for name in ("palette.csv", "textures.csv", "blocks.csv", "direct.csv"):
+                        for name in ("palette.csv", "textures.csv", "blocks.csv", "direct.csv", "materials.csv"):
                             if (folder / name).is_file():
                                 scripts.append((folder / name).as_posix())
                         for pattern in ("texture_*.png", "block_*.png", "block_*.csv", "direct_*.png"):

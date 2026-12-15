@@ -154,6 +154,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 39. [Direct-color model textures](formats/nsb.md#edit-direct-color-textures)
     expose the seven remaining TEX0 images as RGBA PNGs, preserving RGB
     values under transparent pixels.
+40. [Model materials](formats/nsb.md#edit-materials) support lighting
+    color and polygon alpha edits in 3,240 records across 1,009 models.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

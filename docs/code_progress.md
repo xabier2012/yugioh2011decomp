@@ -141,4 +141,7 @@ all 50 index lookups. The [transition test](shift.md#follow-the-transition-from-
 replays the path from stage 0 in overlay 2 through all four exits of
 `Overlay31_RunThreeStages` on all sixteen links. It supplies results
 for the first three startup stages and the overlay 31 stage handlers.
-Actual loading and screen output remain open.
+Exit 3 runs the ARM callback in overlay 6 and the Thumb argument
+validator at 0x021B18FC. After one simulated frame the callback requests
+28 then 31 and the dispatcher resumes at stage 0. Physical loading and
+screen output on this path remain open.

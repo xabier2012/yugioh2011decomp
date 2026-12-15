@@ -114,7 +114,7 @@ def destination(kind: str, address: int, value: int) -> int:
 
 def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, layout: Layout) -> None:
     """Also check known pointers independently of relocs.txt, so omissions fail."""
-    # Each tuple is (literal address, target overlay), including the New Game
+    # Each tuple is (literal address, target module), including the New Game
     # callback and an indirect call in the country selection screen.
     sites = {
         "main": [(0x02015FC8, "ov002")],
@@ -128,7 +128,14 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02152370, "ov002"),
         ],
         "ov006": [
+            (0x02191794, "main"),
             (0x02191798, "ov031"),
+            # Utility state and the Thumb callback installed for its first frame.
+            (0x021B18F0, "ov006"),
+            (0x021B18F4, "ov006"),
+            (0x021B18F8, "ov006"),
+            (0x021B1948, "ov006"),
+            (0x021B1C74, "ov006"),
             # These local functions share addresses with overlay 2's dispatcher and table.
             (0x021CF230, "ov006"),
             (0x021CF240, "ov006"),

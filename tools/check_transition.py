@@ -44,6 +44,33 @@ STAGES_31 = ("func_ov031_02179db4", "func_ov031_0217cb64", "func_ov031_0217cf40"
 BEFORE_UPDATE = "func_ov028_0214ca5c"
 AFTER_UPDATE = "func_ov031_02178f88"
 ON_EXIT_ONE = "func_ov031_0217cfb4"
+STUBS_31 = (*STAGES_31, BEFORE_UPDATE, AFTER_UPDATE, ON_EXIT_ONE)
+WORK_BUFFER = 0x02300000
+UTILITY_FRAME = "func_ov006_021b2224"
+STUBS_6 = (
+    "func_020150d4",
+    "func_020842e0",
+    "func_0208433c",
+    "func_02084380",
+    "func_020843d0",
+    "func_0208c7b4",
+    "func_020176e0",
+    "func_02015c98",
+    "func_02054cec",
+    "Heap_Alloc",
+    "func_02015c64",
+    "func_020176ac",
+    "func_02052f50",
+    "func_ov006_021b194c",
+    "func_ov006_021b19f0",
+    "func_ov006_021bbd00",
+    "func_ov006_021c026c",
+    UTILITY_FRAME,
+    "func_ov006_021c0e4c",
+    "func_ov006_021c06d8",
+    "func_ov006_021c0d5c",
+    "func_ov006_021b1c1c",
+)
 STUBS = (
     "Heap_Free",
     "func_020165ac",
@@ -61,7 +88,7 @@ def run(root: Path) -> None:
     addresses = {
         name: int(address, 16)
         for address, name in re.findall(
-            r"^\s*([0-9A-F]{8}) [0-9A-F]{8} \.(?:text|bss)\s+(\w+)\s",
+            r"^\s*([0-9A-F]{8}) [0-9A-F]{8} \.(?:text|bss|data)\s+(\w+)\s",
             symbols,
             re.MULTILINE,
         )
@@ -75,6 +102,7 @@ def run(root: Path) -> None:
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     cpu.mem_map(0x02000000, 0x400000)
     cpu.mem_map(0x04000000, 0x2000)
+    cpu.mem_map(0x05000000, 0x1000)
     cpu.mem_write(0x02000000, (root / "build/arm9.bin").read_bytes())
 
     def load(module: str) -> None:
@@ -82,6 +110,7 @@ def run(root: Path) -> None:
         data = (root / f"build/arm9_{module}.bin").read_bytes()
         check(module + " size", len(data), table[module][2])
         cpu.mem_write(start, data)
+        cpu.mem_write(start + len(data), bytes(table[module][3]))
         # Successive modules can occupy the same memory. Discard translated blocks too.
         cpu.ctl_remove_cache(start, start + len(data))
 
@@ -114,6 +143,17 @@ def run(root: Path) -> None:
             result = stage_result if name in STAGES_31 else int(stage_result != 1)
         elif name in (BEFORE_UPDATE, ON_EXIT_ONE):
             events.append((name,))
+        elif name == "Heap_Alloc":
+            args = (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2)
+            events.append(("alloc", *(uc.reg_read(reg) for reg in args)))
+            result = WORK_BUFFER
+        elif name == UTILITY_FRAME:
+            # The real validator and callback setter ran. End the loop after one frame.
+            check("utility data", word(shared), addresses["data_ov006_021d33a0"])
+            events.append(
+                ("frame", word(utility + 4), word(utility) & 0xFF, word(utility + 8))
+            )
+            uc.mem_write(utility + 1, b"\x01")
         elif name == "Heap_Free":
             events.append(("buffer", uc.reg_read(UC_ARM_REG_R0)))
         elif name == "func_02036d28":
@@ -280,7 +320,7 @@ def run(root: Path) -> None:
     load("ov031")
     load("ov028")
     dispatcher = word(current)
-    for name in (*STAGES_31, BEFORE_UPDATE, AFTER_UPDATE, ON_EXIT_ONE):
+    for name in STUBS_31:
         stubs[addresses[name]] = name
     flag = addresses["data_ov028_0215c64c"]
     context = addresses["data_ov031_021caf8c"]
@@ -346,6 +386,72 @@ def run(root: Path) -> None:
             ],
         )
 
+    # Exit 3 replaces both modules. Do not intercept stale code in shared RAM.
+    for name in STUBS_31:
+        del stubs[addresses[name]]
+    for name in STUBS_6:
+        stubs[addresses[name]] = name
+    load("ov006")
+    load("ov000")
+    utility = addresses["data_ov006_0225b7cc"]
+    shared = addresses["data_020ac2b4"]
+    language = addresses["gSaveProfile"] + 0x2438
+    # Invalid arguments must return -1 before reaching the frame callback.
+    for code, flags in ((7, 0), (0xFFFFFFFF, 0), (1, 2), (1, 32), (1, 16), (0, 0)):
+        cpu.reg_write(UC_ARM_REG_R0, WORK_BUFFER)
+        cpu.reg_write(UC_ARM_REG_R1, code)
+        cpu.reg_write(UC_ARM_REG_R2, flags)
+        call(addresses["func_ov006_021b1884"] | 1)
+        check("invalid utility arguments", cpu.reg_read(UC_ARM_REG_R0), 0xFFFFFFFF)
+        if events:
+            raise SystemExit(f"invalid utility arguments triggered {events}")
+
+    previous_data = 0x02350000
+    store(shared, previous_data)
+    snapshot = bytes(cpu.mem_read(0x02000000, table["ov001"][1] - 0x02000000))
+    for region in (0, 1, 2):
+        for saved, mapped in enumerate((0, 1, 3, 2, 4, 5, 6, 1)):
+            cpu.mem_write(0x02000000, snapshot)
+            store(current + 0x30, region)
+            profile_bits = 0xFFFFF8FF | (saved << 8)
+            store(language, profile_bits)
+            cpu.mem_write(utility, bytes(16))
+            cpu.mem_write(0x05000400, b"\xa5" * 1024)
+            store(0x04001000, 0xFF00)
+            for base in (0x04000000, 0x04001000):
+                store(base + 0x6C, 0)
+            call(word(current))
+            check("overlay 6 return", cpu.reg_read(UC_ARM_REG_R0), 0)
+            check("restored data", word(shared), previous_data)
+            check("saved language", word(language), profile_bits)
+            check("sub display", word(0x04001000) & 0x1FF00, 0x10000)
+            for base in (0x04000000, 0x04001000):
+                check("master brightness", word(base + 0x6C) & 0xFFFF, 0x4010)
+            if any(cpu.mem_read(0x05000400, 1024)):
+                raise SystemExit("overlay 6 did not clear the sub palette")
+            consume(
+                28,
+                31,
+                "Overlay31_RunThreeStages",
+                [
+                    ("alloc", 0x40000, 32, 0),
+                    ("frame", WORK_BUFFER, mapped, 16 if mapped == 0 else 0),
+                    ("buffer", WORK_BUFFER),
+                    ("free",),
+                    ("unload", 6),
+                    ("unload", 0),
+                    ("load", 28),
+                    ("load", 31),
+                ],
+            )
+    for name in STUBS_6:
+        del stubs[addresses[name]]
+    load("ov028")
+    load("ov031")
+    for name in STUBS_31:
+        stubs[addresses[name]] = name
+    dispatch(0, [(STAGES_31[0], context)])
+
     # A null callback must leave the current one installed. Check the physical
     # IDs passed to the loader independently of the request indices.
     physical = [2, 0, 3, 4, 5, 7, 6, 1, *range(8, 50)]
@@ -369,7 +475,8 @@ def run(root: Path) -> None:
         check("consumed request", word(state + 32), 0)
         check("preserved callback", word(current), installed)
     print(
-        f"{root} OK: 2 -> 16 -> (31, 28) at {dispatcher:#010x}, four exits, 50 indices"
+        f"{root} OK: 2 -> 16 -> (31, 28) at {dispatcher:#010x}, four exits, "
+        "24 returns via (6, 0) -> (28, 31), 50 indices"
     )
 
 

@@ -79,8 +79,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 4. [The overlay 2 transition](shift.md#follow-the-transition-from-overlay-2-to-16)
    passes eight layouts with independent and combined growth in overlays
    0, 2, 6, 16, 28 and 31. An isolated ARM test executes the overlay 31
-   dispatcher and checks all four exits. Follow the return from overlay 6
-   and verify the loading order in melonDS with an isolated save.
+   dispatcher, checks all four exits and follows the return from 6 to
+   28 then 31. Both combined layouts [match the first save in melonDS](shift.md#runtime-checks-and-limits).
+   Identify which screen triggers exit 3 and verify the load order in game.
 
 ## Phase 5 — Editable data (in progress)
 

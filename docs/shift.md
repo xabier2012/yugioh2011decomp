@@ -183,9 +183,42 @@ installs the next callback. A second consumer call stays idle. A separate
 loop checks all 50 index mappings with a null callback. The callback
 setters run against memory-backed interrupt registers. The test stubs
 the overlay 31 stage handlers, heap, cache and physical overlay operations.
-It stops short of executing the callbacks in 13, 18 and 6.
+The callbacks in 13 and 18 remain untested.
+
+On exit 3, the test replaces the modules in RAM, clears their BSS and
+runs 0x0219155C in overlay 6. Bits 8–10 of the word at
+`gSaveProfile + 0x2438` map to utility language IDs `0, 1, 3, 2, 4, 5, 6, 1`.
+For each tested region (0, 1, 2), only ID 0 gets flag 0x10. The Thumb
+entry at 0x021B1884 validates the arguments and installs the callback
+at 0x021B2225. Six invalid argument pairs return −1 before the first frame.
+The static checker tracks six more literals in overlay 6. The one at
+0x02191794 points into main. The other five point into overlay 6,
+including the callback whose address must retain its Thumb bit.
+
+The test substitutes the utility's initialization, frame and cleanup
+handlers. After one simulated frame it checks restoration of the pointer
+at 0x020AC2B4, release of the 256 KiB work buffer, palette clearing and
+brightness writes. The loader receives unloads for 6 and 0, then loads
+for 28 and 31, reversing the earlier order from overlay 16. After the
+last case, the test loads the two binaries and runs stage 0 of the
+dispatcher again. The screen that triggers exit 3 remains unidentified.
 
 ## Runtime checks and limits
+
+On Windows, compare fresh saves with the standalone melonDS 1.1 executable.
+Pass its path followed by the reference build directory and one or more
+test directories. Build these examples with `ninja sha1 shift-transitions`.
+
+```powershell
+python tools/check_melonds_boot.py C:\tools\melonDS.exe build/eur build/eur/shift-transition build/eur/shift-handoff
+```
+
+Each run copies the emulator and ROM to a separate temporary directory
+with an empty portable configuration. It runs offscreen for 14 seconds
+by default (use `--seconds` to adjust), then stops the process. Both
+combined layouts logged a boot and wrote the same nonblank 65,536-byte
+save as the matching ROM. This checks initial save creation only.
+It cannot detect a later black screen or establish which overlays ran.
 
 Open `build/eur/shift/yugioh2011_eur.nds` in melonDS with a fresh test save.
 Wait for the title screen, select **New Game** and check for the country flags.

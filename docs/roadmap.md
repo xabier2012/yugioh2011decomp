@@ -156,6 +156,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     values under transparent pixels.
 40. [Model materials](formats/nsb.md#edit-materials) support lighting
     color and polygon alpha edits in 3,240 records across 1,009 models.
+41. [Texture transforms](formats/nsb.md#edit-texture-transforms) expose
+    scale, rotation and translation in 350 materials across 122 models.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

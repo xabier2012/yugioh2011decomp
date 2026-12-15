@@ -4,6 +4,7 @@
 Usage:
     python tools/nsb.py export extract/eur_pac/Data_arc_pac extract/eur_pac/nsb
     python tools/nsb.py materials extract/eur_pac/nsb
+    python tools/nsb.py transforms extract/eur_pac/nsb
     python tools/nsb.py palettes extract/eur_pac/nsb
     python tools/nsb.py textures extract/eur_pac/nsb
     python tools/nsb.py blocks extract/eur_pac/nsb
@@ -174,11 +175,12 @@ def rebuild(template: bytes, folder: Path) -> bytes:
         )
     name = (folder / "name.txt").read_text(encoding="utf-8-sig").removesuffix("\n")
     payload = (folder / original.filename).read_bytes()
-    table = folder / "materials.csv"
-    if table.exists():
-        if original.filename != "MDL0.bin":
-            raise ValueError(f"{table}: materials require a model")
-        payload = materials.apply(payload, table)
+    for kind in ("materials", "transforms"):
+        table = folder / f"{kind}.csv"
+        if table.exists():
+            if original.filename != "MDL0.bin":
+                raise ValueError(f"{table}: {kind} require a model")
+            payload = materials.apply(payload, table, transform=kind == "transforms")
     texture = (
         (folder / "TEX0.bin").read_bytes() if original.texture is not None else None
     )
@@ -221,6 +223,10 @@ def main() -> None:
         "materials", help="export material colors and polygon alpha from split models"
     )
     colors.add_argument("folder", type=Path)
+    transforms = commands.add_parser(
+        "transforms", help="export stored texture transforms from split models"
+    )
+    transforms.add_argument("folder", type=Path)
     palettes = commands.add_parser(
         "palettes", help="add palette CSVs to one split model or a directory tree"
     )
@@ -252,8 +258,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "export":
         export(args.source, args.output)
-    elif args.command == "materials":
-        materials.export(args.folder)
+    elif args.command in ("materials", "transforms"):
+        materials.export(args.folder, transform=args.command == "transforms")
     elif args.command == "palettes":
         tex0.export_palettes(args.folder)
     elif args.command in teximage.PATTERNS:

@@ -1,8 +1,11 @@
-"""Edit BYYP model lighting colors and polygon alpha with nsb.py materials."""
+"""Edit BYYP model materials with nsb.py materials and nsb.py transforms."""
 
 import csv
+import re
 import struct
 from dataclasses import dataclass
+from decimal import Decimal
+from fractions import Fraction
 from io import StringIO
 from pathlib import Path
 from typing import TextIO
@@ -26,6 +29,25 @@ POLYGON = 0x0C
 FLAGS = 0x1E
 FIXED_SIZE = 0x2C
 ALPHA_MASK = 31 << 16
+UNIT = 1 << 12
+MATRIX_MODE = 0x16
+TRANSFORM_FIELDS = [
+    "index",
+    "name",
+    "source",
+    "scale_s",
+    "scale_t",
+    "sin",
+    "cos",
+    "translate_s",
+    "translate_t",
+]
+# A set bit omits the corresponding pair from the variable-length tail.
+PAIRS = (
+    (2, struct.Struct("<ii")),
+    (4, struct.Struct("<hh")),
+    (8, struct.Struct("<ii")),
+)
 
 
 @dataclass(frozen=True)
@@ -51,7 +73,8 @@ class Material:
             self.alpha
         ]
 
-    def write(self, output: bytearray, values: list[int]) -> None:
+    def write(self, output: bytearray, cells: list[str]) -> None:
+        values = list(map(int, cells))
         if not all(0 <= v <= 31 for v in values):
             raise ValueError("color channels and alpha must be in 0..31")
         for i, old in enumerate(self.colors):
@@ -60,6 +83,53 @@ class Material:
             HALF.pack_into(output, self.offset + COLOR_OFFSET + 2 * i, word)
         polygon = (self.polygon & ~ALPHA_MASK) | values[-1] << 16
         WORD.pack_into(output, self.offset + POLYGON, polygon)
+
+
+def fixed(text: str, bits: int) -> int:
+    """Round a decimal to the closest signed fixed-point value, ties to even."""
+    if not re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", text):
+        raise ValueError(f"expected a decimal number, got {text!r}")
+    raw = round(Fraction(text) * UNIT)
+    limit = 1 << (bits - 1)
+    if not -limit <= raw < limit:
+        raise ValueError(f"{text} exceeds signed {bits}-bit fixed-point range")
+    return raw
+
+
+@dataclass(frozen=True)
+class Transform:
+    name: str
+    offset: int
+    flags: int
+    tail: bytes
+
+    @property
+    def source(self) -> str:
+        return f"{self.flags:X}-{self.tail.hex().upper()}"
+
+    def values(self) -> list[str]:
+        result = []
+        pos = 0
+        for bit, pair in PAIRS:
+            if self.flags & bit:
+                result.extend(["", ""])
+                continue
+            for value in pair.unpack_from(self.tail, pos):
+                result.append(format(Decimal(value) / UNIT, "f"))
+            pos += pair.size
+        return result
+
+    def write(self, output: bytearray, cells: list[str]) -> None:
+        pos = self.offset
+        for i, (bit, pair) in enumerate(PAIRS):
+            a, b = cells[2 * i : 2 * i + 2]
+            if self.flags & bit:
+                if a or b:
+                    raise ValueError("absent transform fields must stay empty")
+                continue
+            bits = pair.size * 8 // 2
+            pair.pack_into(output, pos, fixed(a, bits), fixed(b, bits))
+            pos += pair.size
 
 
 def record_start(section: bytes) -> int:
@@ -109,7 +179,7 @@ def records(model: bytes) -> dict[int, Material]:
         flags = HALF.unpack_from(section, pos + FLAGS)[0]
         expected = FIXED_SIZE
         if flags & 1:
-            expected += sum(n for bit, n in ((2, 8), (4, 4), (8, 8)) if not flags & bit)
+            expected += sum(pair.size for bit, pair in PAIRS if not flags & bit)
         if tag or length != expected or pos + length > len(section):
             raise ValueError(f"invalid material size or tag at {index}")
         polygon, mask = struct.unpack_from("<II", section, pos + POLYGON)
@@ -123,32 +193,54 @@ def records(model: bytes) -> dict[int, Material]:
     return result
 
 
-def export_csv(model: bytes) -> str:
+def transforms(model: bytes) -> dict[int, Transform]:
+    items = records(model)
+    if model[MATRIX_MODE] != 0:
+        raise ValueError("unsupported texture matrix mode")
+    result = {}
+    for index, item in items.items():
+        flags = HALF.unpack_from(model, item.offset + FLAGS)[0] & 15
+        length = HALF.unpack_from(model, item.offset + 2)[0]
+        if length > FIXED_SIZE:
+            start = item.offset + FIXED_SIZE
+            result[index] = Transform(
+                item.name, start, flags, model[start : item.offset + length]
+            )
+    return result
+
+
+def export_csv(model: bytes, *, transform: bool = False) -> str:
+    items = transforms(model) if transform else records(model)
+    if not items:
+        return ""
     out = StringIO()
     writer = csv.writer(out, lineterminator="\n")
-    writer.writerow(FIELDS)
-    for index, item in records(model).items():
+    writer.writerow(TRANSFORM_FIELDS if transform else FIELDS)
+    for index, item in items.items():
         writer.writerow([index, item.name, item.source, *item.values()])
     return out.getvalue()
 
 
-def build(model: bytes, stream: TextIO) -> bytes:
-    remaining = records(model)
+def build(model: bytes, stream: TextIO, *, transform: bool = False) -> bytes:
+    remaining = transforms(model) if transform else records(model)
+    if not remaining:
+        raise ValueError("model has no stored texture transforms")
+    fields = TRANSFORM_FIELDS if transform else FIELDS
     output = bytearray(model)
     rows = csv.reader(stream, strict=True)
-    if next(rows, None) != FIELDS:
-        raise ValueError(f"expected CSV header {','.join(FIELDS)}")
+    if next(rows, None) != fields:
+        raise ValueError(f"expected CSV header {','.join(fields)}")
     for row in rows:
         try:
-            if len(row) != len(FIELDS):
-                raise ValueError(f"expected {len(FIELDS)} columns")
+            if len(row) != len(fields):
+                raise ValueError(f"expected {len(fields)} columns")
             index, name, source, *values = row
             item = remaining.pop(int(index), None)
             if item is None:
                 raise ValueError(f"unknown or duplicate material {index}")
             if (name, source) != (item.name, item.source):
                 raise ValueError(f"stale material name or source at {index}")
-            item.write(output, list(map(int, values)))
+            item.write(output, values)
         except ValueError as error:
             raise ValueError(f"line {rows.line_num}: {error}") from error
     if remaining:
@@ -156,26 +248,28 @@ def build(model: bytes, stream: TextIO) -> bytes:
     return bytes(output)
 
 
-def export(root: Path) -> None:
+def export(root: Path, *, transform: bool = False) -> None:
     tables = {}
     for path in sorted(root.rglob("MDL0.bin")):
-        dest = path.with_name("materials.csv")
+        dest = path.with_name("transforms.csv" if transform else "materials.csv")
         if dest.exists():
             raise ValueError(f"refusing to overwrite {dest}")
         try:
-            tables[dest] = export_csv(path.read_bytes())
+            text = export_csv(path.read_bytes(), transform=transform)
+            if text:
+                tables[dest] = text
         except ValueError as error:
             raise ValueError(f"{path}: {error}") from error
     if not tables:
-        raise ValueError(f"no models in {root}")
+        raise ValueError(f"no matching models in {root}")
     for path, text in tables.items():
         with path.open("x", encoding="utf-8", newline="") as stream:
             stream.write(text)
 
 
-def apply(model: bytes, path: Path) -> bytes:
+def apply(model: bytes, path: Path, *, transform: bool = False) -> bytes:
     try:
         with path.open(encoding="utf-8-sig", newline="") as stream:
-            return build(model, stream)
+            return build(model, stream, transform=transform)
     except (ValueError, csv.Error) as error:
         raise ValueError(f"{path}: {error}") from error

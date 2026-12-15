@@ -200,3 +200,154 @@ def test_tree_preflight_and_wrong_member(tmp_path):
     (split / "materials.csv").touch()
     with pytest.raises(ValueError, match="require a model"):
         nsb.rebuild(source.read_bytes(), split)
+
+
+@pytest.mark.parametrize(
+    "text,bits,raw",
+    [
+        ("-524288", 32, -2147483648),
+        ("524287.999755859375", 32, 2147483647),
+        ("-8", 16, -32768),
+        ("7.999755859375", 16, 32767),
+        ("1", 32, 4096),
+        ("-.125", 32, -512),
+        ("0.1", 32, 410),
+        ("0.0001220703125", 16, 0),
+        ("-0.0003662109375", 16, -2),
+    ],
+)
+def test_fixed_point(text, bits, raw):
+    assert materials.fixed(text, bits) == raw
+
+
+@pytest.mark.parametrize(
+    "text,bits",
+    [
+        ("8", 16),
+        ("-8.001", 16),
+        ("524288", 32),
+        ("-524289", 32),
+        ("1/2", 32),
+        ("nan", 16),
+        ("1e3", 32),
+        ("", 32),
+        ("1,25", 16),
+        ("Inf", 16),
+    ],
+)
+def test_bad_fixed_point(text, bits):
+    with pytest.raises(ValueError):
+        materials.fixed(text, bits)
+
+
+@pytest.mark.parametrize(
+    "flags,length,stored",
+    [
+        (0x1FCE, 44, []),
+        (0x1FCD, 52, [0, 1]),
+        (0x1FC5, 60, [0, 1, 4, 5]),
+        (0x1FC7, 52, [4, 5]),
+        (0x1FCB, 48, [2, 3]),
+        (0x1FC1, 64, [0, 1, 2, 3, 4, 5]),
+    ],
+)
+def test_transform_layout(flags, length, stored):
+    data = model(flags, length)
+    text = materials.export_csv(data, transform=True)
+    header, *rows = csv.reader(StringIO(text))
+    assert header == materials.TRANSFORM_FIELDS
+    assert len(rows) == 1 + bool(stored)
+    if stored:
+        assert rows[0][0] == "0"
+        assert [i for i, v in enumerate(rows[0][3:]) if v] == stored
+    assert rows[-1][:2] == ["1", "Eye,L"]
+    assert materials.build(data, StringIO(text), transform=True) == data
+
+
+def test_transform_and_color_edits(tmp_path):
+    payload = bytearray(model(0x1FCD, 52))
+    first = 32 + 100
+    second = first + 52
+    struct.pack_into("<ii", payload, first + 44, -8192, 4096)
+    struct.pack_into("<iihhii", payload, second + 44, 6144, 4096, 71, 4095, 0, -410)
+    source = tmp_path / "model.lznsbmd"
+    source.write_bytes(
+        lz.compress(nsb.Resource(".lznsbmd", "Test", bytes(payload)).encode(), lz.LZ11)
+    )
+    folder = tmp_path / "edits"
+    nsb.export(source, folder)
+    materials.export(folder, transform=True)
+    table = folder / "transforms.csv"
+    assert nsb.rebuild(source.read_bytes(), folder) == source.read_bytes()
+    with pytest.raises(ValueError, match="overwrite"):
+        materials.export(folder, transform=True)
+    materials.export(folder)
+    header, face, eye = csv.reader(StringIO(table.read_text()))
+    assert face[3:] == ["-2", "1", "", "", "", ""]
+    assert eye[3:] == [
+        "1.5",
+        "1",
+        "0.017333984375",
+        "0.999755859375",
+        "0",
+        "-0.10009765625",
+    ]
+    face[3:5] = [".125", "-.5"]
+    eye[3:] = ["1", "-3", "1", "0", "0.1", "-.25"]
+    with table.open("w", encoding="utf-8-sig", newline="") as out:
+        csv.writer(out).writerows([header, eye, face])
+    colors = folder / "materials.csv"
+    rows = list(csv.reader(StringIO(colors.read_text())))
+    rows[1][-1] = "17"
+    with colors.open("w", newline="") as out:
+        csv.writer(out).writerows(rows)
+    binary = folder / "MDL0.bin"
+    payload[second + 12] ^= 1
+    binary.write_bytes(payload)
+    expected = bytearray(payload)
+    expected[first + 14] = 17
+    struct.pack_into("<ii", expected, first + 44, 512, -2048)
+    struct.pack_into(
+        "<iihhii", expected, second + 44, 4096, -12288, 4096, 0, 410, -1024
+    )
+    assert nsb.parse(nsb.rebuild(source.read_bytes(), folder)).payload == expected
+    assert binary.read_bytes() == payload
+    payload[first + 44] ^= 1
+    binary.write_bytes(payload)
+    with pytest.raises(ValueError, match="transforms.csv.*stale"):
+        nsb.rebuild(source.read_bytes(), folder)
+
+
+@pytest.mark.parametrize(
+    "column,value",
+    [(0, "1"), (1, "bad"), (2, "wrong"), (3, ""), (4, "NaN"), (5, "0"), (8, "1")],
+)
+def test_bad_transform_cells(column, value):
+    data = model(0x1FCD, 52)
+    rows = list(csv.reader(StringIO(materials.export_csv(data, transform=True))))
+    rows[1][column] = value
+    text = StringIO()
+    csv.writer(text).writerows(rows)
+    text.seek(0)
+    with pytest.raises(ValueError):
+        materials.build(data, text, transform=True)
+
+
+def test_empty_transform_set_and_matrix_mode(tmp_path):
+    data = bytearray(model())
+    second = 32 + 100 + 44
+    del data[second + 44 : second + 64]
+    struct.pack_into("<H", data, second + 2, 44)
+    struct.pack_into("<H", data, second + 30, 0x1FCE)
+    struct.pack_into("<5I", data, 0, len(data), 28, 32, len(data) - 4, len(data))
+    path = tmp_path / "MDL0.bin"
+    path.write_bytes(data)
+    assert materials.export_csv(bytes(data), transform=True) == ""
+    with pytest.raises(ValueError, match="no matching"):
+        materials.export(tmp_path, transform=True)
+    assert not (tmp_path / "transforms.csv").exists()
+    with pytest.raises(ValueError, match="no stored"):
+        materials.build(bytes(data), StringIO(""), transform=True)
+    data[0x16] = 1
+    with pytest.raises(ValueError, match="matrix mode"):
+        materials.transforms(bytes(data))

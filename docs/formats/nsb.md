@@ -7,8 +7,9 @@ and separate binary sections. The 2,532 embedded textures can be edited
 as [indexed PNGs](#edit-indexed-textures), [4×4 blocks](#edit-4x4-model-textures)
 or [direct-color PNGs](#edit-direct-color-textures). Models with palettes
 also support [color edits in CSV](#edit-model-colors). All 1,009 models
-support [material color and alpha edits](#edit-materials). Geometry
-and keyframes remain binary.
+support [material color and alpha edits](#edit-materials). In 122 models
+you can also [edit texture transforms](#edit-texture-transforms).
+Geometry and keyframes remain binary.
 
 ## Edit a resource
 
@@ -37,6 +38,7 @@ keeps the original member name, including the compression suffix.
 * Optional `blocks.csv` identifies the 4×4 PNG and CSV pairs.
 * Optional `direct.csv` identifies the direct-color RGBA PNGs.
 * Optional `materials.csv` supplies lighting colors and polygon alpha.
+* Optional `transforms.csv` supplies stored texture scales, rotations and translations.
 
 Run `ninja pac` after editing. Ninja tracks the files inside each directory
 and rebuilds the affected archives. To work on a subset, pass a directory
@@ -79,6 +81,35 @@ material submission path described below.
 
 Run `ninja pac` after edits. To return to the binary values, move the
 model's `materials.csv` aside and rerun configure.
+
+## Edit texture transforms
+
+Export the stored transforms from the split models or a single model
+directory. This skips models without stored pairs and refuses to
+overwrite existing tables. The material color export is independent.
+
+```sh
+python tools/nsb.py transforms extract/eur_pac/nsb
+python tools/configure.py eur --nsb extract/eur_pac/nsb
+ninja pac-sha1
+```
+
+In `transforms.csv`, keep each exported row once, in any order. Keep
+`index`, `name` and `source` unchanged. The source combines the low flag
+nibble and the original bytes at 0x2C in hex to detect conflicting binary
+edits. Leave empty fields empty. The writer preserves the record size.
+
+* `scale_s` and `scale_t` are multipliers. Use 1 for unit scale.
+* `sin` and `cos` store the two rotation coefficients directly. For a
+  quarter turn enter 1 and 0, respectively. The writer does not normalize them.
+* `translate_s` and `translate_t` are fractions of the texture width and
+  height. For example, 0.25 represents a quarter of that dimension.
+
+Use plain decimal numbers with a period for the decimal point. The writer
+rounds to the nearest multiple of 1/4096, with ties to even. Rounded values
+must be at least −8 and below 8 for rotation, or at least −524288 and
+below 524288 for the other fields. Run `ninja pac` after editing. Move
+`transforms.csv` aside and rerun configure to use the binary values again.
 
 ## Edit model colors
 
@@ -449,3 +480,32 @@ the four low 15-bit fields and the five alpha bits in every record.
 With all 1,009 original material tables enabled, the build reproduced
 every PAC byte for byte. Editing two RPG3D models, one with an embedded
 texture block and one without, changed only the intended members.
+
+### Texture matrix layout
+
+The readers at `0x02048804` and `0x0204A788` consume the following pairs
+in order starting at 0x2C when flag bit 0 is set. Each stored component
+has 12 fractional bits. Of the 3,240 materials, 350 store at least one pair.
+
+| Pair | Present when | Storage | Count |
+| --- | --- | --- | ---: |
+| S and T scale | Bit 1 clear | Two signed 32-bit words | 337 |
+| Sine and cosine | Bit 2 clear | Two signed 16-bit halfwords | 2 |
+| S and T translation | Bit 3 clear | Two signed 32-bit words | 46 |
+
+At `0x0204A838`, the byte at model offset 0x16 selects an entry in
+`0x020ABF2C`. All models use mode zero, which selects `0x0204E044`.
+This routine dispatches via the three omission bits and the table at
+`0x020AC0BC`. The identity case at `0x0204E020` uses 0x1000 on the
+diagonal. Scale alone at `0x0204DFE0` replaces those entries. Rotation
+alone at `0x0204DF34` puts the second component on the diagonal and
+uses the first with opposite signs and aspect correction off the diagonal.
+Translation alone at `0x0204DE08` negates S, multiplies by the respective
+dimensions and shifts left four bits. The combined case at `0x0204DBC8`
+shifts scale and rotation products right by 12.
+
+Changing every stored pair in memory affected only the expected bytes.
+An edit covering all three pairs rebuilt only `RPG3D_MAP.pac`. Restoring
+the table recovered the original ROM SHA-1. With all 122 tables enabled
+and unedited, all 73 archives matched byte for byte. Rendering in the
+game remains unverified.

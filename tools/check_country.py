@@ -120,7 +120,8 @@ def check_country(
     messages: dict[str, bytes],
     name_files: dict[str, bytes],
     scan_filters: bool = False,
-) -> None:
+) -> bytes:
+    """Run all setup routes and return RAM at the button route's request."""
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     cpu.mem_map(0x02000000, 0x400000)
     cpu.mem_write(0x02000000, bytes(title.mem_read(0x02000000, 0x400000)))
@@ -913,8 +914,11 @@ def check_country(
         appearance = word(profile + 0x54)
         finish_setup()
         check("appearance after cleanup", word(profile + 0x54), appearance)
+        if route == "buttons":
+            handoff = bytes(cpu.mem_read(0x02000000, len(snapshot)))
         # Replay from before the overlay request to test selector re-entry.
         cpu.mem_write(0x02000000, after_name)
         store(setup, 1)
         store(selector, 0)
         initialize(2, index)
+    return handoff

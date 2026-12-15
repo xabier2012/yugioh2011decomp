@@ -91,10 +91,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    in 13. It continues through [gender selection and name entry](shift.md#gender-selection-and-name-entry)
    and [appearance confirmation](shift.md#appearance-and-confirmation).
    All eight stages run through the request for overlay 18 on ten routes.
-   Keyboard and character drawing are stubbed. The three stage results
-   in overlay 18 are still simulated.
+   The button route reaches [main menu initialization](shift.md#main-menu-initialization)
+   in overlay 18 with its edited profile. Keyboard and character drawing are stubbed.
    Three combined layouts [match the first save in melonDS](shift.md#runtime-checks-and-limits).
-   Exercise the first stage of overlay 18 and verify the load order in game.
+   Exercise input in overlay 18's second stage and verify the load order in game.
 
 ## Phase 5 — Editable data (in progress)
 

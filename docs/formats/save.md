@@ -108,13 +108,23 @@ The in-memory `SYS_` copy starts at 0x0212406c. See
 | ---: | --- |
 | 0x00EC, 0x01C8 | Two `NamedDeck` records selected by mode |
 | 0x0906, 0x116F | [Collection counts and per-card flags](cards.md#collection-and-text-lookups) |
+| 0x23B4 | List flags, including bit 2 set by the collection check |
 | 0x23F4 | Bit 0 selects a saved limit list |
 | 0x2438 | Language in bits 8-10 and Japanese furigana in bit 14 |
+| 0x2444 | Bit 0 records reaching the collection threshold in overlay 18 |
 | 0x29B4, 0x29CC | Two 20-entry histories, each followed by a word of base-three results |
 | 0x2AC2 | Ten-entry history |
 | 0x2ACC | 665 three-byte `EventStamp` values |
 | 0x3299, 0x329A | Limit list index and tag |
 | 0x3334 | CRC32 |
+
+[Main menu initialization](../shift.md#main-menu-initialization) counts
+acquired cards at 0x0214D404 using [flag bit 0](cards.md#collection-and-text-lookups).
+Of 4,305 nonempty BYYP records, 13 explicit CIDs and 72 tokens are
+excluded. The integer percentage reaches 90 at 3,798 of 4,220 eligible
+cards. At 3,797 the two bits above remain clear. Crossing the threshold
+sets both bits and queues IDs 7, 15 and 26 with other reward checks
+disabled. An existing bit 0 at +0x2444 suppresses the award.
 
 `SaveEvent_GetDay` and `SaveEvent_GetOrder` read a stamp as a 14-bit day number
 from 2000 and a 10-bit order in bits 14-23. `Save_InitProfile` sets the order

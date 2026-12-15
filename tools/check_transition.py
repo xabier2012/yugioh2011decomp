@@ -10,6 +10,7 @@ import lz
 import name_filter
 import pac
 from check_country import check_country
+from check_overlay18 import check_overlay18_init
 from check_shift import check, overlays
 from check_title import check_labels, check_overlay18, check_title
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
@@ -584,15 +585,21 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     archives = pac.nitrofs_files(rom)
     archive = archives["Data_arc_pac/logo.pac"]
     logo_files = {"/logo/" + name: data for name, data in pac.parse_pac(archive)}
-    messages = {
+    bin2 = {
         name: data
         for name, data in pac.parse_pac(archives["Data_arc_pac/bin2.pac"])
-        if name.startswith(("game_indx_", "game_text_"))
+        if name.startswith(("game_indx_", "game_text_")) or name in ("card_prop.bin", "card_intid.bin")
     }
     members = {
         f"/{group.lower()}/{name}"
         for group in ("CharaMake", "Common", "MenuCommon")
         for name, _ in pac.parse_pac(archives[f"Data_arc_pac/{group}.pac"])
+    }
+    graphics = {
+        f"/{group.lower()}/{name}": data
+        for group in ("Common", "MainMenu")
+        for name, data in pac.parse_pac(archives[f"Data_arc_pac/{group}.pac"])
+        if name.endswith(".lz5bg")
     }
     filter_archive = archives["Data_arc_pac/bin.pac"]
     del rom, archives
@@ -925,6 +932,15 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
                 load("ov031")
                 load("ov028")
 
+    def consume_setup():
+        consume(
+            7,
+            18,
+            "func_ov018_0214e104",
+            [("free",), ("unload", 1), ("unload", 13), ("load", 1), ("load", 18)],
+        )
+        load("ov001")
+
     for stylus in (False, True):
         check_title(cpu, addresses, call, word, store, 0, 0, stylus, selection=0)
         consume(
@@ -939,7 +955,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         check("initial setup stage", word(setup), 0)
         check("initial setup substage", word(setup + 4), 0)
         if not stylus:
-            check_country(cpu, addresses, members, messages, name_files, scan_filters)
+            handoff = check_country(cpu, addresses, members, bin2, name_files, scan_filters)
         for i, name in enumerate(STAGES_13):
             stubs[addresses[name]] = name
             store(setup + 4, 123)
@@ -957,16 +973,16 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
                 check("premature setup request", word(state + 32), 0)
             del stubs[addresses[name]]
         call(word(current))
-        consume(
-            7,
-            18,
-            "func_ov018_0214e104",
-            [("free",), ("unload", 1), ("unload", 13), ("load", 1), ("load", 18)],
-        )
-        load("ov001")
+        consume_setup()
         for setup_flag in (0, 1):
             load("ov018")
             check_overlay18(cpu, addresses, call, word, store, setup_flag)
+        if not stylus:
+            # Replay the request from the actual setup stages, including the edited profile.
+            cpu.mem_write(0x02000000, handoff)
+            consume_setup()
+            load("ov018")
+            check_overlay18_init(cpu, addresses, bin2["card_prop.bin"], bin2["card_intid.bin"], graphics)
         cpu.mem_write(0x02000000, snapshot)
         load("ov031")
         load("ov028")
@@ -1129,7 +1145,8 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         f"{root} OK: frame poll, transfer queue, GX copies, bank reset, arrays, displays, windows, fades, Flash paths, "
         f"2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
-        "gender, name and appearance through stage 7, 24 returns via (6, 0) -> (28, 31), 50 indices"
+        "gender, name, appearance, menu initialization and collection threshold, "
+        "24 returns via (6, 0) -> (28, 31), 50 indices"
     )
 
 

@@ -412,7 +412,41 @@ callback, releases display buffers 2 and 1 and requests text, card and
 heap cleanup. The terminator then requests (7, 18) with the relocated
 overlay 18 entry point. The test substitutes graphics transfers, avatar
 drawing, audio and resource releases. It neither renders the character
-nor writes a save. Overlay 18 still runs with simulated stage results.
+nor writes a save.
+
+#### Main menu initialization
+
+[check_overlay18.py](../tools/check_overlay18.py) runs separately from
+the dispatcher test. It starts with the button route's pending request,
+applies the transition and runs the first stage with the original profile
+in a private copy of RAM. Bytes +0x0C through +0x7B, including the edited
+name, region and appearance, survive the transition to stage 1.
+
+The stage at 0x0214D8B0 jumps to 0x0214CF98 with argument zero. Its
+literal at 0x0214D8BC moves with overlay 18, targeting 0x0214D058 in
+`shift` and 0x0214D038 in `shift-setup`. The static tests check 39
+additional literals, including the profile in main and local menu assets.
+
+Four synthetic profiles exercise the following paths in each link.
+
+- Delays of 30 and 1 at 0x020A9E94 leave the stage and delay unchanged.
+  Zero plays the pending cue through a stub and clears it to −1. A delay
+  of −1 bypasses the cue. Bit 7 at 0x020B98FC gates the two overlay 1
+  checks at 0x02146374 and 0x02146400.
+- Modes 0x7003, 0x5003 and 0x3004 set both screens to −16 brightness.
+  Mode zero preserves the test values +3 and −7. The menu consumes
+  `gGameState + 0x12B0` and selects pages 6, 4, 2 and 0 respectively.
+- The [collection check](formats/save.md#profile) uses the linked ROM's
+  card properties and internal IDs. The test sets acquisition flags
+  independently of owned copies, including excluded cards below the cutoff.
+- The game resets OAM, LCDC memory and bank masks. It requests two
+  graphics from Common and eleven from MainMenu. The test decompresses
+  these files, checks block dispatch and releases, and verifies three
+  RGB555 gradients at 0x05000680 and the enabled display planes.
+
+File access, graphics block handlers, audio, some menu helpers and
+unrelated reward checks are substituted. The test stops before menu
+input and does not establish screen output or persistence on cartridge.
 
 ## Runtime checks and limits
 

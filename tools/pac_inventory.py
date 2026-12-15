@@ -17,6 +17,7 @@ import card_text
 import deck_index
 import game_text
 import evalplayer
+import opponents
 import fw_font
 import rader_map
 import lcfont
@@ -104,6 +105,9 @@ GRAPHICS = {
 
 
 def editor(archive: str, name: str, suffix: str, raw: bytes) -> str:
+    if archive == "bin" and name in opponents.MEMBERS:
+        opponents.decode(name, raw)
+        return "opponents"
     if archive == "bin" and name == evalplayer.MEMBER:
         evalplayer.decode(raw)
         return "evalplayer"

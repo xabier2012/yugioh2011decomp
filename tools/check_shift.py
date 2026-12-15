@@ -149,6 +149,9 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02146500, "ov003"),
             (0x02146518, "main"),
             (0x02195250, "ov003"),
+            # Character offset path and participant slots in main.
+            (0x0218A87C, "ov003"),
+            (0x0218A8B0, "main"),
             # Graphics list, tutorial paths, field state and four command halfwords.
             (0x02145780, "ov003"),
             (0x02145784, "ov003"),

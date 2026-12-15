@@ -245,7 +245,7 @@ the two filename members. Restoring them reproduced the original ROM.
 The effect during a duel remains open.
 
 **Caller limits.** `DeckList_GetCount` returns 301. There are also 301
-12-byte records in `bin.pac/enemystatus.bin`, each starting with its
+12-byte records in [`bin.pac/enemystatus.bin`](opponents.md), each starting with its
 zero-based row number. The reader at 0x0201AE84 uses 12 times the mapped
 index as a byte offset. The filename index instead ends at entry 253
 with the text size 3,889. It has no entries for 254–285.

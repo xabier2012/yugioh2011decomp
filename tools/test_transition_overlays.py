@@ -117,6 +117,8 @@ def test_duel_dispatcher_and_cleanup(variant, base, data, main):
         0x02146500: (0x022943E0, base + data),
         0x02146518: (0x02019359, main),
         0x02195250: (0x022985F4, base + data),
+        0x0218A87C: (0x02293820, base + data),
+        0x0218A8B0: (0x020B8B18, 96 if variant == "shift" else 0),
         0x02145780: (0x022943F8, base + data),
         0x02145784: (0x0228FA94, base + data),
         0x02195074: (0x022941C8, base + data),

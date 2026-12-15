@@ -684,7 +684,8 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-28 pointer sites and the terminator, including the graphics list,
+30 pointer sites and the terminator, including the graphics list,
+the [character offset path and participant slots](formats/opponents.md),
 both tutorial path templates, the field state and all four command
 halfwords. In `shift-ov003` the table and
 counter move by 64 bytes while all four targets retain their addresses.

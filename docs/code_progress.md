@@ -314,11 +314,25 @@ regardless of the distance between presses. See the [CPU checks](shift.md#follow
 
 ## Interrupt setup and duel records
 
-The seven functions in [game_startup.c](../src/main/game_startup.c) span
-0x02015C64–0x02015E44. Concatenating the compiler's seven text sections
-in order gives 480 bytes. The two objects agree on the non-relocated
-bytes and all 25 relocation sites, types, targets and addends, including
-the Thumb handler, two ARM callbacks and `gDuelSetup + 0x80` and `+0x780`.
+The eight functions in [game_startup.c](../src/main/game_startup.c) span
+0x02015C64–0x02015FCC. Concatenating the compiler's eight text sections
+in order gives 872 bytes. The two objects agree on the non-relocated
+bytes and all 75 relocation sites, types, targets and addends, including
+the Thumb handler, the ARM startup dispatcher and both Thumb heap callbacks.
+
+The call at 0x02000C5E enters `Game_Init` at 0x02015E44. It clears
+0x1C98 bytes starting at `gGameState`, ending just before 0x020B9924.
+The byte at header offset 0x0F selects region 0, 1, 2 or 3 for J, E, P
+or K respectively. Any other byte leaves the cleared value in place.
+`Save_InitLanguage` translates the console language for this region
+into bits 8–10 of the profile word at +0x2438.
+
+After clearing all 0xA4000 bytes of LCDC VRAM, startup calls 0x0201DD54
+if the earlier call to 0x02010124 returned 3. A signature error skips
+the profile corruption check. Either error calls 0x0201DCE4. If control
+returns, startup sets the word at `gDuelSetup + 0x7AC` to 1. Only region
+zero calls 0x02011B84 here. Both paths request indices 0 and 1 with
+[the same overlay 2 callback](#overlay-2-startup-logos).
 
 The startup code installs the VBlank handler, enables FIFO receive and
 VBlank separately, enables VBlank generation in DISPSTAT, then enables

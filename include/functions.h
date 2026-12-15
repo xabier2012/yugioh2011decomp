@@ -13,6 +13,7 @@
 void Heap_FreeTransitionGroups(void);
 void *Heap_Alloc(s32 size, s32 align, s32 group);
 void Heap_Free(void *ptr);
+BOOL func_02011b84(void);
 // Index of an ordered pair in a 49-entry table, or -1.
 s32 DuelRecords_FindPair(s32 first, s32 second);
 void *File_Load(const char *path, s32 align, s32 group);
@@ -24,6 +25,7 @@ s32 func_0201a428(s32 arg0);
 void func_0201b2ac(s32 id, s32 value);
 BOOL func_0201b36c(s32 flag);
 void func_0201c0b4(void *handle, s32 textureOffset, s32 paletteOffset);
+void func_02052f50(void);
 s32 Overlay31_RunThreeStages(void);
 
 #endif // FUNCTIONS_H

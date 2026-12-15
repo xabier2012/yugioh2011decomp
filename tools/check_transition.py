@@ -440,7 +440,6 @@ def check_display_transfers(cpu, addresses, call, store, word, buffer):
     check("before queue", word(slots - 4), 123)
     check("after queue", word(last + 0x24), 789)
 
-    cpu.mem_map(0x06800000, 0xA0000)
     store(addresses["data_020aea38"], 0xFFFFFFFF)  # Use MIi_CpuCopy32 instead of DMA.
     masks = addresses["data_0213e264"]
     slot = slots + 3 * 0x24
@@ -579,7 +578,6 @@ def check_touch(cpu, addresses, call, store, word, buffer):
     state = addresses["gTouch"]
     params = addresses["data_02140000"]
     buttons = 0x02FFFFA8
-    cpu.mem_map(0x02FFF000, 0x1000)
     events = []
     sample, retries = b"", 0
 
@@ -676,7 +674,6 @@ def check_touch(cpu, addresses, call, store, word, buffer):
 
 def check_startup_callbacks(cpu, addresses, call, store, word):
     """Run the interrupt setup, VBlank dispatch and startup heap adapters."""
-    cpu.mem_map(0x027E0000, 0x4000)
     irq = addresses["data_027e00c4"]
     flags = addresses["data_027e0000"] + 0x3FF8
     state = addresses["gGameState"]
@@ -755,6 +752,48 @@ def check_startup_callbacks(cpu, addresses, call, store, word):
         check("pending frames", word(state + 0x28), 8)
     for handle in hooks:
         cpu.hook_del(handle)
+
+
+def check_vblank_palette(cpu, addresses, call, store, word):
+    """Check the delay before BG3 appears and one full palette cycle."""
+    setup = addresses["gDuelSetup"]
+    display = 0x04000000
+    blend = display + 0x50
+    palette = 0x050001E2
+    rows = [
+        cpu.mem_read(addresses[f"data_{addr:08x}"], 20)
+        for addr in range(0x020A9C30, 0x020A9CA8, 20)
+    ]
+    cpu.mem_write(addresses["gGameState"] + 4, bytes(12))
+    sentinel = b"\xA5" * 24
+
+    def frame(enabled, visible, counter, next_counter, row=None, reveal=False):
+        planes = 0xA5011700 | (visible << 11)
+        store(display, planes)
+        store(blend, 0x22221111)
+        store(setup + 0x7A0, enabled)
+        store(setup + 0x7A4, counter)
+        cpu.mem_write(palette - 2, sentinel)
+        call("Game_HandleVBlank")
+        check("BG3 visibility", word(display), planes | (reveal << 11))
+        check("blend coefficients", word(blend), 0x00101111 if reveal else 0x22221111)
+        check("palette counter", word(setup + 0x7A4), next_counter)
+        expected = sentinel if row is None else sentinel[:2] + rows[row] + sentinel[-2:]
+        if cpu.mem_read(palette - 2, 24) != expected:
+            raise ValueError(f"VBlank palette at counter {counter} should use row {row}")
+
+    frame(0, 1, 19, 19)
+    frame(1, 0, 0, 0)
+    frame(1, 1, 0, 0)
+    frame(1, 0, 59, 60)
+    # The reveal resets the counter to 1, then advances it in the same IRQ.
+    frame(1, 0, 60, 2, reveal=True)
+    frame(1, 0, 61, 62)
+    for count in range(1, 45):
+        row = min((count - 19) // 4, 5) if 19 <= count <= 43 else None
+        frame(1, 1, count, count + 1, row)
+    frame(1, 1, 63, 64, 0)
+    frame(1, 1, 0xFFFFFFFF, 0)
 
 
 def check_duel_records(cpu, addresses, call, store):
@@ -854,11 +893,94 @@ def check_post_duel(cpu, addresses, call, store, word):
     cpu.hook_del(hook)
 
 
+def check_game_init(cpu, addresses, call, store, word):
+    """Run the main startup path with a synthetic cartridge header and save state."""
+    state = addresses["gGameState"]
+    request = addresses["gOverlayState"]
+    callbacks = addresses["data_020b46f0"]
+    language = addresses["gSaveProfile"] + 0x2438
+    vram = 0x06800000
+    # The frame poll already intercepts the wait at 0x02052F50.
+    stubs = (
+        "func_02051b90", "func_02052518", "func_02052738", "func_02082568",
+        "func_0208a1dc", "func_0208a418", "func_02092158", "func_020920f0",
+        "Touch_Init", "func_0208254c", "func_02051d5c", "func_02051d48",
+        "OS_GetLockID", "func_020176ac", "func_020166dc", "Pac_Init",
+        "func_02010124", "func_020096c4", "OS_GetOwnerInfo", "Save_InitBackup",
+        "Save_InitProfile", "func_0204a90c", "func_0201dd54", "Save_IsProfileCorrupt",
+        "func_0201dce4", "func_02011b84",
+    )
+    calls = []
+
+    def stub(uc, pc, size, name):
+        calls.append(name)
+        if name == "OS_GetOwnerInfo":
+            uc.mem_write(uc.reg_read(UC_ARM_REG_R0), bytes([owner]))
+        uc.reg_write(UC_ARM_REG_R0, results.get(name, 0))
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    hooks = []
+    for name in stubs:
+        addr = addresses[name]
+        hooks.append(cpu.hook_add(UC_HOOK_CODE, stub, name, begin=addr, end=addr))
+    # Region letter, decoded region, console language, profile language, status,
+    # signature error and profile corruption. An unknown letter keeps the cleared region.
+    for letter, region, owner, expected, status, signature, corrupt in (
+        ("P", 2, 2, 3, 0, 0, 0),
+        ("E", 1, 3, 2, 3, 0, 1),
+        ("J", 0, 0, 0, 1, 1, 0),
+        ("K", 3, 4, 6, 3, 1, 1),
+        ("?", 0, 7, 1, 2, 0, 0),
+    ):
+        calls.clear()
+        results = {"OS_GetLockID": 0x4A, "func_02010124": status, "Save_IsProfileCorrupt": corrupt}
+        cpu.mem_write(0x02FFFA8F, letter.encode("ascii"))
+        cpu.mem_write(state, b"\xA5" * 0x1C98)
+        cpu.mem_write(request, b"\xA5" * 0x28)
+        cpu.mem_write(vram, b"\xA5" * 0xA4000)
+        store(state + 0x1C98, 0xCAFE)
+        store(callbacks + 12, 0)
+        store(callbacks + 16, 0)
+        store(addresses["gSaveLockId"], 0)
+        store(addresses["data_0212e7e0"] + 4, ord(letter))
+        store(addresses["data_020b6a74"] + 16, 0)
+        store(0x04000304, 0xCAFE8011)
+        store(addresses["gSaveSignatureError"], signature)
+        store(language, 0xFFFFF8FF | ((expected ^ 7) << 8))
+        call("Game_Init", limit=200000)
+        check("region " + letter, word(state + 0x30), region)
+        check("profile language", word(language), 0xFFFFF8FF | (expected << 8))
+        check("state tail", word(state + 0x1C94), 0)
+        check("state guard", word(state + 0x1C98), 0xCAFE)
+        check("power control", word(0x04000304), 0xCAFE021F)
+        check("save lock", word(addresses["gSaveLockId"]), 0x4A)
+        check("startup copy", word(addresses["data_020b6a74"] + 16), ord(letter))
+        check("allocation callback", word(callbacks + 12), addresses["Game_AllocCallback"] | 1)
+        check("free callback", word(callbacks + 16), addresses["Game_FreeCallback"] | 1)
+        if cpu.mem_read(vram, 0xA4000) != bytes(0xA4000):
+            raise ValueError("startup did not clear all VRAM banks")
+        check("status handler", calls.count("func_0201dd54"), int(status == 3))
+        check("profile probe", calls.count("Save_IsProfileCorrupt"), int(not signature))
+        check("save error handler", calls.count("func_0201dce4"), int(signature or corrupt))
+        check("region zero probe", calls.count("func_02011b84"), int(region == 0))
+        check("startup flag", word(addresses["gDuelSetup"] + 0x7AC), 1)
+        check("first request", word(request), 0)
+        check("second request", word(request + 4), 1)
+        check("pending", word(request + 32), 1)
+        check("startup callback", word(request + 36), addresses["Startup_RunStages"])
+    for handle in hooks:
+        cpu.hook_del(handle)
+
+
 def check_frame_helpers(root, addresses, ntbg):
     """Run the main frame poll with fixed VCOUNT and idle work queues."""
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     cpu.mem_map(0x02000000, 0x400000)
+    cpu.mem_map(0x027E0000, 0x4000)
+    cpu.mem_map(0x02FFF000, 0x1000)
     cpu.mem_map(0x04000000, 0x2000)
+    cpu.mem_map(0x05000000, 0x1000)
+    cpu.mem_map(0x06800000, 0xA4000)
     cpu.mem_write(0x02000000, (root / "build/arm9.bin").read_bytes())
     callback = 0x02310000
     compare = callback + 4
@@ -1002,8 +1124,10 @@ def check_frame_helpers(root, addresses, ntbg):
     check_gradients(cpu, call, store, word, buffer, masks, ntbg)
     check_touch(cpu, addresses, call, store, word, buffer)
     check_startup_callbacks(cpu, addresses, call, store, word)
+    check_vblank_palette(cpu, addresses, call, store, word)
     check_duel_records(cpu, addresses, call, store)
     check_post_duel(cpu, addresses, call, store, word)
+    check_game_init(cpu, addresses, call, store, word)
 
 
 def check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, files):

@@ -10,6 +10,8 @@
 #define REG_IME (*(vu16 *)0x04000208)
 #define REG_IE (*(vu32 *)0x04000210)
 #define REG_POWCNT1 (*(vu16 *)0x04000304)
+#define POWER_GRAPHICS 0x020E
+#define POWER_SWAP_DISPLAYS 0x8000
 
 // CPU mappings for LCDC VRAM, object attributes and standard palettes.
 #define VRAM_LCDC ((void *)0x06800000)

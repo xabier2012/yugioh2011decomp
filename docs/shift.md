@@ -238,6 +238,18 @@ Changing the unsigned branch to a signed one at 0x02015D94 lost the
 request, replacing event 0x142 with 0x143 left the stamp unset, and
 changing the second index from 42 to 41 failed the destination check.
 
+The startup test runs `Game_Init` with synthetic J, E, P, K and unknown
+region bytes. It runs the ROM header accessor, interrupt setup, heap
+callback setters, language mapping, VRAM clear and transition request.
+It checks the state boundary, neighboring profile bits and both request
+indices. The signature error case must skip the profile probe. Hardware
+initializers, owner data, backup operations, error handlers and the
+region-zero probe use test doubles. These cases check routing only.
+Four separate changes in copies of the base ARM9 failed the test as
+expected. They assigned P to region 3 at 0x02015F02, inverted the branch
+at 0x02015F56, shortened the clear by four bytes at 0x02015F94 and
+advanced the dispatcher pointer at 0x02015FC8 by four bytes.
+
 The dispatcher test reads the callback at 0x02015FC8 in main and checks
 the [startup dispatcher](code_progress.md#overlay-2-startup-logos).
 It supplies zero and one to test each of the first three stages,
@@ -310,8 +322,18 @@ checks both IE writes, the neighboring DTCM pointer, DISPSTAT and all
 eight combinations of VBlank callbacks. Calling the handler directly
 increments the pending frame count before visiting slots 3, 2 and 1
 in that order. The scanline slot stays idle. The DTCM flag at
-0x027E3FF8 changes after the callbacks. This uses memory-backed registers
-with the optional palette animation off and does not simulate IRQ timing.
+0x027E3FF8 changes after the callbacks. The test uses memory-backed
+registers and does not simulate IRQ timing.
+
+With the flag at `gDuelSetup + 0x7A0` set and BG3 hidden, a counter
+of 60 at +0x7A4 sets BLDALPHA to 0x10 and enables BG3. The counter
+resets to 1 and advances to 2 in the same call. The test covers a full
+44-frame cycle with BG3 visible, zero and wraparound. Remainders 19–43
+copy ten colors from six successive rows at 0x020A9C30 to 0x050001E2.
+The first five rows last four frames each and the last lasts five.
+Changing the length at 0x02016098 to 22 bytes or pointing the first
+row at the second failed the guarded copy check at frame 19.
+
 The test intercepts the heap calls and probes the reward check with
 one missing result at a time, then selects every single and ordered pair
 and one unknown pair using a synthetic profile.

@@ -63,7 +63,7 @@ typedef struct {
     /* 0x790 */ s32 result;
     /* 0x794 */ u8 unk_794[0x7AA - 0x794];
     /* 0x7AA */ u16 unk_7AA;
-    /* 0x7AC */ u8 unk_7AC[4];
+    /* 0x7AC */ s32 unk_7AC;
     /* 0x7B0 */ u32 unk_7B0;
 } DuelSetup; // at least 0x7B4 bytes; more fields follow
 
@@ -99,6 +99,7 @@ typedef struct {
     /* 0xB00 */ DuelSetup duelSetup;
     /* 0x12B4 */ u8 unk_12B4[0x14E0 - 0x12B4];
     /* 0x14E0 */ DisplayTransfer transfers[DISPLAY_TRANSFER_COUNT];
+    /* 0x1C0C */ u8 unk_1C0C[0x1C98 - 0x1C0C];
 } GameState;
 
 extern const s16 data_0209d568[]; // 4096 {sin, cos} pairs, 1.3.12 fixed point (0x1000 = 1.0)

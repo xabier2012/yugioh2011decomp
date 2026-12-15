@@ -1,12 +1,12 @@
 #pragma thumb on
 
+#include "functions.h"
 #include "gx.h"
 #include "registers.h"
 #include "save.h"
 #include "variables.h"
 
 extern void func_020176f0(void);
-extern void func_02052f50(void);
 
 // Both callers account for elapsed frames outside the transfer window.
 #define SYNC_TRANSFER()                                                    \

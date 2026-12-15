@@ -84,11 +84,9 @@ static LogoPaths sLogoPaths = {{
 
 void Display_ResetBanksAndScroll(void);
 void Display_SetTargetValue(s32 target, s32 value);
-BOOL func_02011b84(void); // also tested before choosing the initial pair
 s32 func_ov018_0214e104(void); // callback for the profile path
 
 enum {
-    POWER_SWAP_DISPLAYS = 0x8000,
     BG_CHAR_BASE_MASK = 0x07000000,
     BG_SCREEN_BASE_MASK = 0x38000000,
     DISP3D_HIGHLIGHT = 1 << 1,

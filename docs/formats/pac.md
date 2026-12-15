@@ -98,8 +98,8 @@ with `palettes tiles maps` in `options`, corresponding to `--palettes`,
 
 | Access | Members | What the build accepts |
 | --- | ---: | --- |
-| `editor` | 15,270 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
-| `container` | 211 | `--narcs` rebuilds a directory of binary files. |
+| `editor` | 15,271 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
+| `container` | 210 | `--narcs` rebuilds these archives from binary files alone. The archive with editable visibility keys counts under `editor`. |
 | `raw` | 0 | Members with only a decoded byte stream as input. The `--lz` option remains available for compressed members. |
 | `binary` | 10 | Direct replacement of the extracted member. |
 
@@ -114,14 +114,15 @@ when summing sizes. The inventory covers these nested resources so far.
 
 | Parent | Children | Meaning of `child` and `format` |
 | --- | ---: | --- |
-| [NARC](narc.md) | 560 | Original name and four-byte signature. The files remain binary. |
+| [NARC](narc.md) | 560 | Original name and four-byte signature. One [YIVA animation](narc.md#edit-visibility-keys) has a CSV editor. The other 559 files remain binary. |
 | [Nitro 3D](nsb.md) | 2,801 | Exported payload name and block type, including 726 TEX0 blocks. See the format guide for editable fields within each payload. |
 | [Card pictures](cards.md) | 8,612 | Zero-based record number and NTBG signature for each of the two sizes. |
 
 `size` and `decoded_size` are byte counts before and after the indicated
 compression layer. For small pictures the decoded size excludes the shared
-palette where it is absent on disk. The inventory checks NARC repacking
-and parses the 3D containers and picture records. The remaining editor
+palette where it is absent on disk. The inventory checks NARC repacking,
+all six resource headers and the YIVA CSV round trip. It also parses
+the 3D containers and picture records. The remaining editor
 assignments use names, signatures and layout checks. Use `ninja pac-sha1`
 with the relevant sources enabled to test the actual conversions.
 

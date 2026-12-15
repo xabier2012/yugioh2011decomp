@@ -22,8 +22,8 @@ remain nonempty and a multiple of four bytes, as in BYYP.
 Run `ninja pac` after editing. Ninja rebuilds the affected NARC under
 `build/eur/pac/narcs/`, then the enclosing PAC and ROM. The original
 compressed file in the PAC extraction supplies member names, their order
-and the compression mode. The game-specific binary contents are copied
-as supplied. The converter does not validate the model or animation data.
+and the compression mode. Binary inputs are copied as supplied. The
+[visibility editor](#edit-visibility-keys) validates CSV inputs.
 
 To rebuild a subset, give `--narcs` a directory containing only the
 selected `<pac>/<name>.narc.lz/` directories. Rerun configure when you
@@ -37,6 +37,32 @@ command replaces an existing output file.
 python tools/narc.py export model.narc.lz members
 python tools/narc.py build model.narc.lz members build/model.narc.lz
 ```
+
+## Edit visibility keys
+
+The only BYYP visibility animation is `monmodel/m6639.narc.lz/m6639_visanm.bin`.
+To export its keys, start in a fresh directory. This example exports all
+211 archives and substitutes one CSV for the visibility binary.
+
+```sh
+python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs_csv --visibility
+python tools/configure.py eur --narcs extract/eur_pac/narcs_csv
+ninja pac-sha1
+```
+
+In `narcs_csv/monmodel/m6639.narc.lz/m6639_visanm.csv`, keep the header
+`track,frame,visible`. Use decimal integers. Keep all 31 tracks in order
+from 0 through 30. Each starts at frame 0. Frames must increase strictly
+within a track and end at or before 180. A value of 1 enables drawing
+from that frame through the frame before the next key. A value of 0
+disables it. The last key remains in effect through frame 180.
+
+Change `30,86,1` to `30,82,1` to make track 30 visible four frames
+earlier. Run `ninja pac`. Add or remove rows to change the number of
+keys. The [writer](../../tools/yiva.py) rebuilds the size and offsets.
+Keep only one source per resource. The build rejects a CSV alongside
+the corresponding binary. Rerun configure when switching sources.
+Restore the exported rows and run `ninja pac-sha1` to check the original.
 
 ## Verified BYYP layout
 
@@ -88,6 +114,73 @@ All 349 animation members store their full byte length at +8 followed
 by 0x00010010 at +12. The 211 models instead contain 0x98765432
 and 0x56781234 there. All six groups have the bytes `2211` in ASCII
 at +16 and a zero word at +20. The meanings of these constants remain open.
+The [PAC inventory](pac.md#inventory-editor-coverage) validates the suffix
+and first 24 bytes of every resource against this layout.
+
+### Visibility tracks
+
+The YIVA word at +24 counts tracks. The word at +28 points to their
+table at byte 32. Each entry occupies 16 bytes. Offsets are relative
+to the start of YIVA. The original arrays appear in track order with
+zero padding to four bytes after each array.
+
+| Entry offset | Type | Verified use |
+| --- | --- | --- |
+| +0 | u32 | Active flag. All 31 entries have value 1. |
+| +4 | u16 | Key count. Tracks 0–29 have one key each and track 30 has three. |
+| +6 | u16 | Frame limit, 181 for every track. |
+| +8 | u32 | Offset of one visibility byte per key. |
+| +12 | u32 | Offset of one u16 start frame per key. |
+
+[ScriptObj3d_SetModel](../../src/main/script_obj3d.c) uses descriptor
+bit 0x40 to load the file at 0x020286B2. The ITCM routine at 0x01FFB2CC
+loads the table and resolves both offsets for each active entry.
+0x01FFB4C8 allocates eight bytes of playback state per track.
+Mode 6 at 0x01FFF26C selects the last key whose start is at most the
+requested frame. The forward update at 0x01FFE30C uses the limit at
++6 after the last key. The draw routine reads the selected byte at
+0x01FFD450 and skips the node if the byte is zero. The visible geometry
+of each node and the timing of the effect in a duel remain open.
+
+With Unicorn installed, run the [linked reader test](../../tools/check_yiva.py)
+against a regular build or use the mod link with a rebuilt PAC ROM.
+
+```sh
+python tools/check_yiva.py build/eur
+python tools/check_yiva.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+The test substitutes heap allocation and supplies one draw item per
+synthetic node. It runs the loader and explicit frame selection, then
+stops at the draw or skip branch for every node and frame. It does
+not submit polygons or run automatic playback. All 19 links agreed
+on 5,439 visible cases out of 5,611. Track 30 is visible on frames
+86–94. Tracks 0–29 stay visible throughout.
+
+Moving the start to 82 changed only byte 774 of the decoded member
+and raised the visible count to 5,443. In a separate build, adding
+`0,4,0` and `0,16,1` after the first key grew the member from 780
+to 784 bytes and reduced the count to 5,427. In each build only
+`monmodel.pac` changed in NitroFS, only m6639 changed in the PAC,
+and only the visibility animation changed inside the archive.
+Restoring the CSV reproduced the original ROM byte for byte.
+
+### Texture animation leads
+
+The 36 YITA files need a separate time decoder. Calls at 0x02028664
+and 0x02028CDC lead to the ITCM reader at 0x01FFAD58. It reads a count
+and offset at +24 and +28, then walks 12-byte entries. Each entry's
+last word points to five 16-byte channel records. The reader resolves
+the offsets at +8 and +12 in each channel relative to the file.
+
+Across 169 entries, 83 have zero in their first word and five empty
+channels. The other 86 have five populated channels each. For each
+populated channel the first word gives a count. The second array
+starts exactly four bytes per element after the first. Reading that
+second array as u16 values yields a single 1 in 317 channels. In all
+113 multi-key channels the values are positive and sum to the parent
+entry's first word. These look like durations. Their playback semantics
+and the units of the first array remain open.
 
 ## Verification
 

@@ -8,8 +8,6 @@ from pathlib import Path
 from typing import NamedTuple
 
 import battle_effect
-import deck_diagnosis
-import monbattle_index
 import bgmap
 import card_kana
 import card_limit
@@ -17,28 +15,31 @@ import card_picture
 import card_picture64
 import card_sort
 import card_text
+import deck_diagnosis
 import deck_index
-import game_text
 import evalplayer
-import opponents
 import fw_font
-import rader_map
+import game_text
 import lcfont
 import lz
+import monbattle_index
 import name_filter
 import narc
 import ncgr
 import nsb
 import ntbg
 import nttx
+import opponents
 import pac
 import pack_text
 import race_gimmick
 import race_road
+import rader_map
 import rpg_font
 import rpg_text
 import talk
 import tutorial_text
+import yiva
 
 
 class Row(NamedTuple):
@@ -225,6 +226,12 @@ def member_rows(archive: str, name: str, members: dict[str, bytes]):
         files = narc.parse(raw)
         if narc.pack(files) != raw:
             raise ValueError("NARC rebuild differs")
+        editable = set()
+        for child, blob in files:
+            if stem in ("monmodel", "effect") or child.endswith(yiva.SUFFIX):
+                narc.check_resource(child, blob)
+            if child.endswith(yiva.SUFFIX):
+                editable.add(child)
         yield Row(
             archive,
             name,
@@ -233,7 +240,7 @@ def member_rows(archive: str, name: str, members: dict[str, bytes]):
             compression,
             len(data),
             len(raw),
-            "container",
+            "editor" if editable else "container",
             "narcs",
         )
         for child, blob in files:
@@ -245,7 +252,7 @@ def member_rows(archive: str, name: str, members: dict[str, bytes]):
                 "",
                 len(blob),
                 len(blob),
-                "binary",
+                "editor" if child in editable else "binary",
                 "narcs",
             )
         return

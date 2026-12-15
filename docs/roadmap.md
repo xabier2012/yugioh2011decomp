@@ -159,7 +159,7 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 18. [NSCR screen maps](formats/nscr.md) expose 209,920 cells in 271
     CSVs and check their companion NCGR and NCLR files.
 19. [NARC archives](formats/narc.md) rebuild from 560 individual model
-    and animation binaries across 211 compressed containers.
+    and animation files across 211 compressed containers.
 20. [NCER sprite cells](formats/ncer.md) expose 47,089 objects in
     1,390 CSVs and validate their bounds against NCGR or NCBR graphics.
 21. [NANR animations](formats/nanr.md) expose 22,421 frames in 6,712
@@ -253,7 +253,7 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     choice of rotations.
 63. The [PAC inventory](formats/pac.md#inventory-editor-coverage) lists
     the build options for each of the 15,491 members. It tracks 11,973
-    nested entries separately, including 560 binary files inside NARCs.
+    nested entries separately, including 560 files inside NARCs.
     `ninja check-progress` checks the published code and archive counts together.
 64. [LCFont sheets](formats/lcfont.md) expose 39,124 glyph slots in all
     14 members. Latin and wide codes have a position lookup. Character
@@ -311,8 +311,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 80. The [battle monster index](formats/monbattle_index.md) rebuilds from
     2,560 CSV slots. The three graphics archives independently reproduce
     the sequence, including all duplicates. Find a reader of the index
-    or establish when it can be omitted. For the 560 nested binaries,
-    start with the [NARC model and animation headers](formats/narc.md).
+    or establish when it can be omitted.
+81. The [YIVA editor](formats/narc.md#edit-visibility-keys) rebuilds
+    the 31 visibility tracks in m6639. The inventory checks the headers
+    of all 560 NARC members. The remaining 559 need editors. Next,
+    trace how playback uses the [five texture animation channels](formats/narc.md#texture-animation-leads)
+    and check the proposed key durations.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

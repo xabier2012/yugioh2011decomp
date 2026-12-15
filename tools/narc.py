@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Extract and rebuild the flat NARC archives in BYYP effect and monmodel PACs.
 
-    python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs
+    python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs --visibility
     python tools/narc.py export model.narc.lz members
     python tools/narc.py build model.narc.lz members build/model.narc.lz
 
@@ -14,6 +14,7 @@ import struct
 import sys
 from pathlib import Path
 
+import yiva
 from lz import compress, decompress
 
 HEADER = struct.Struct("<4sHHIHH")
@@ -21,6 +22,30 @@ BLOCK = struct.Struct("<4sI")
 COUNT = struct.Struct("<I")
 ENTRY = struct.Struct("<II")
 ROOT = struct.pack("<IHH", 8, 0, 1)
+
+# The suffix and both leading words distinguish the six BYYP resource types.
+RESOURCE_TYPES = {
+    "_mdl.bin": (b"YIMD", 0x610B0000),
+    "_mdlanm.bin": (b"YICA", 0x9F660000),
+    "_matanm.bin": (b"YIMA", 0x9F670000),
+    "_texptn.bin": (b"YIMA", 0x9F680000),
+    "_texanm.bin": (b"YITA", 0x9F670000),
+    yiva.SUFFIX: (b"YIVA", 0x60CC0000),
+}
+
+
+def check_resource(name: str, data: bytes) -> None:
+    """Audit the original model and animation headers during PAC inventory."""
+    suffix = next((key for key in RESOURCE_TYPES if name.endswith(key)), None)
+    if not suffix:
+        raise ValueError(f"{name}: unknown BYYP resource")
+    words = (0x98765432, 0x56781234) if suffix == "_mdl.bin" else (len(data), 0x10010)
+    if not data.startswith(
+        struct.pack("<4sIII4sI", *RESOURCE_TYPES[suffix], *words, b"2211", 0)
+    ):
+        raise ValueError(f"{name}: unexpected BYYP resource header")
+    if suffix == yiva.SUFFIX and yiva.from_csv(yiva.to_csv(data)) != data:
+        raise ValueError(f"{name}: visibility CSV round trip differs")
 
 
 def check_name(name: str, seen: set[str]) -> None:
@@ -118,7 +143,7 @@ def pack(files: list[tuple[str, bytes]]) -> bytes:
     )
 
 
-def export(source: Path, output: Path) -> None:
+def export(source: Path, output: Path, *, visibility: bool = False) -> None:
     tree = source.is_dir()
     files = {}
     for path in source.rglob("*.narc.lz") if tree else [source]:
@@ -131,6 +156,14 @@ def export(source: Path, output: Path) -> None:
             raise ValueError(f"{path}: {error}") from error
         for name, blob in entries:
             dest = folder / name
+            if name.endswith(yiva.SUFFIX):
+                if dest.with_suffix(".csv").exists() or dest.exists():
+                    raise ValueError(
+                        f"refusing to overwrite visibility source for {dest}"
+                    )
+                if visibility:
+                    dest = dest.with_suffix(".csv")
+                    blob = yiva.to_csv(blob)
             if dest.exists():
                 raise ValueError(f"refusing to overwrite {dest}")
             files[dest] = blob
@@ -146,6 +179,11 @@ def build(template: Path, directory: Path, output: Path) -> None:
     original = template.read_bytes()
     names = [name for name, _ in parse(decompress(original))]
     paths = {path.name: path for path in directory.glob("*.bin") if path.is_file()}
+    for path in directory.glob("*" + yiva.CSV_SUFFIX):
+        name = path.with_suffix(".bin").name
+        if name in paths:
+            raise ValueError(f"{directory}: conflicting sources for {name}")
+        paths[name] = path
     if paths.keys() != set(names):
         diff = sorted(paths.keys() ^ set(names))
         raise ValueError(
@@ -155,7 +193,14 @@ def build(template: Path, directory: Path, output: Path) -> None:
         output.samefile(path) for path in [template, *paths.values()]
     ):
         raise ValueError("output would overwrite an input")
-    raw = pack([(name, paths[name].read_bytes()) for name in names])
+    files = []
+    for name in names:
+        path = paths[name]
+        blob = path.read_bytes()
+        if path.suffix.lower() == ".csv":
+            blob = yiva.from_csv(blob)
+        files.append((name, blob))
+    raw = pack(files)
     data = compress(raw, original[0])
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(data)
@@ -171,13 +216,18 @@ def main() -> None:
     )
     dump.add_argument("source", type=Path)
     dump.add_argument("output", type=Path)
+    dump.add_argument(
+        "--visibility",
+        action="store_true",
+        help="export YIVA tracks as CSV instead of binary",
+    )
     rebuild = commands.add_parser("build", help="rebuild one compressed NARC")
     rebuild.add_argument("template", type=Path)
     rebuild.add_argument("directory", type=Path)
     rebuild.add_argument("output", type=Path)
     args = parser.parse_args()
     if args.command == "export":
-        export(args.source, args.output)
+        export(args.source, args.output, visibility=args.visibility)
     else:
         build(args.template, args.directory, args.output)
 

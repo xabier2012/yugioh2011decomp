@@ -27,7 +27,8 @@ You can also [edit animated material colors and alpha](#edit-material-animations
 and [preview the result](#preview-a-material-frame).
 You can [edit animated texture transforms](#edit-animated-texture-transforms)
 and [preview the resulting UVs](#preview-a-texture-transform-frame).
-Joint animations remain binary.
+[Joint translations](#edit-joint-translations) are editable in 986
+animations. Joint rotations and scales remain binary.
 
 ## Edit a resource
 
@@ -65,6 +66,7 @@ keeps the original member name, including the compression suffix.
 * Optional `patterns.csv` in a `.lznsbtp` directory supplies texture and palette keys.
 * Optional `material_keys.csv` in a `.lznsbma` directory supplies animated colors and alpha.
 * Optional `transform_keys.csv` in a `.lznsbta` directory supplies animated texture transforms.
+* Optional `joint_translations.csv` in a `.lznsbca` directory supplies joint translations.
 * Optional `vertex_colors.csv` and `texcoords.csv` supply shape display list parameters.
 * Optional `vertices.csv` supplies the stored components of each vertex.
 * Optional `normals.csv` supplies the normal vectors used for lighting.
@@ -507,6 +509,42 @@ its MTL and PNG files. Texture wrapping depends on the viewer.
   `dwp_fs01`, `race_gim09` and `duel_bg01` remain editable, but their
   material names are absent from those models. The preview rejects
   missing bindings.
+
+## Edit joint translations
+
+Export one split `.lznsbca` directory or the entire tree. The command
+reads `JNT0.bin`, skips the six animations without stored translations
+and refuses to overwrite existing tables. Check the unedited build first.
+
+```sh
+python tools/nsb.py joint-translations extract/eur_pac/nsb
+python tools/configure.py eur --nsb extract/eur_pac/nsb
+ninja pac-sha1
+```
+
+In `joint_translations.csv`, edit only `value`. Keep each row once,
+in any order. The other columns describe where the value applies.
+
+* `targets` lists the zero-based node index and local axis. A vertical
+  bar joins targets that share one array. For example, changing a
+  sample for `1.y|4.y` in `RACE/race_gim19.lznsbca` moves both nodes
+  along their local Y axes. Keep the targets together.
+* `frame` is either `constant` for the whole animation or the zero-based
+  frame of a stored sample. The game interpolates gaps of two or four
+  frames. Edit the existing endpoints to change the motion.
+* `bits` gives the signed storage width. Use plain decimal numbers with
+  a period. After rounding to the nearest multiple of 1/4096, ties to
+  even, values must lie in [−8, 8) for 16 bits or [−524288, 524288)
+  for 32 bits.
+* `source_sha256` identifies the original animation payload. Changing
+  the binary invalidates its table.
+
+For example, set the constant `0.x` in
+`D_race_result/r_result_bg01.lznsbca/joint_translations.csv` from 0 to
+1 to shift node 0 by one local unit along X. Run `ninja pac` after
+edits. To use the binary again, move the CSV aside and rerun configure.
+The [static scene preview](#preview-the-static-scene) uses the model's
+own node transforms. It does not evaluate joint animations.
 
 ## Edit vertex colors and texture coordinates
 
@@ -1549,6 +1587,54 @@ before and after editing the keys. This check supplied the divider
 result separately. CLI previews of one edited frame per animation
 covered 3,685 UVs on animated materials and 24,861 on other materials.
 The geometry and MTL files matched the corresponding static exports.
+
+### JNT0 joint translation layout
+
+The [joint animation reader](../../tools/jnt0.py) validates 20,107 node
+tracks in 992 split payloads. Offsets are relative to the payload start.
+
+| Offset | Type | Meaning |
+| --- | --- | --- |
+| 0x00 | 4 bytes | Signature `4A 00 41 43` |
+| 0x04 | u16, u16 | Frame and node counts |
+| 0x08 | u32 | Flags observed as 0, 1 or 3 |
+| 0x0C | u32, u32 | Offsets of the two rotation tables |
+| 0x14 | u16 array | One track offset per node, followed by padding to a word boundary |
+
+At `0x0204BBA4` the ARM9 reader indexes the offset array and loads a
+track word. Its high byte matches the node index in all 992 files.
+Bit 0 selects an identity track. Bit 1 omits translation. For the
+16,899 tracks with explicit translation, bits 3, 4 and 5 select inline
+signed 32-bit constants for X, Y and Z respectively. A clear bit
+selects an eight-byte descriptor instead. The three entries follow
+the track word in axis order. The reader writes translations to result
+offsets 0x4C, 0x50 and 0x54.
+
+Each descriptor holds a mode word and a sample offset. Mode bits 30–31
+encode steps of one, two or four frames as 0, 1 or 2. Bit 29 selects
+signed halfwords when set and signed words otherwise. Bits 16–28
+hold the frame count at step one or the last aligned frame for larger
+steps. Subsequent frames have individual samples. All translation
+values have 12 fractional bits.
+
+The 2,161 sampled axes reference 2,143 arrays. Eighteen pairs of
+axes share storage. The writer emits each shared sample once and
+checks the rotation and scale ranges for conflicting references.
+The 346,090 editable rows comprise 48,536 constants and 297,554
+distinct sample locations.
+
+At integer frames, `0x0204BEF8` averages two signed halfwords by
+shifting their sum right by one. For word samples it shifts each
+endpoint before adding, which can differ by one unit. At quarter
+points it weights the closer sample three times as heavily and
+shifts the sum right by two. Fractional time can dispatch to
+`0x0204C048` and remains untested.
+
+In Unicorn, execution from `0x0204BBA4` up to the rotation branch at
+`0x0204BCDC` matched 212,288 translation triples before and after
+editing every row. The check covered every integer frame of each
+varying track and frame zero for constant tracks. In-game placement
+remains unverified.
 
 ### Static scene matrices
 

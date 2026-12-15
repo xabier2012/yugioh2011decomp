@@ -1,4 +1,4 @@
-"""Read BYYP joint animation tracks and edit translation and scale keys."""
+"""Edit BYYP joint translations, rotation references and scale pairs."""
 
 import csv
 import hashlib
@@ -17,9 +17,15 @@ WORD = struct.Struct("<I")
 DESCRIPTOR = struct.Struct("<II")
 TABLE = "joint_translations.csv"
 SCALE_TABLE = "joint_scales.csv"
-TABLES = {"translation": TABLE, "scale": SCALE_TABLE}
+ROTATION_TABLE = "joint_rotation_keys.csv"
+TABLES = {"translation": TABLE, "scale": SCALE_TABLE, "rotation": ROTATION_TABLE}
 KEY = ["targets", "frame", "bits", "source_sha256"]
-FIELDS = {"translation": [*KEY, "value"], "scale": [*KEY, "scale", "inverse"]}
+FIELDS = {
+    "translation": [*KEY, "value"],
+    "scale": [*KEY, "scale", "inverse"],
+    "rotation": [*KEY, "bank", "index"],
+}
+BANKS = ("matrix", "pivot")
 
 
 @dataclass(frozen=True)
@@ -68,6 +74,13 @@ def curve(data: bytes, kind: str, pos: int, frames: int) -> Curve:
 def check_padding(data: bytes, end: int, aligned: int) -> None:
     if aligned != (end + 3) & ~3 or aligned > len(data) or any(data[end:aligned]):
         raise ValueError("invalid JNT0 range or padding")
+
+
+def rotation_counts(data: bytes, items: dict[Curve, list[str]]) -> tuple[int, int]:
+    """Derive capacities from offsets even if an edit leaves entries unused."""
+    pivot, matrix = DESCRIPTOR.unpack_from(data, 12)
+    end = min((item.start for item in items if item.step), default=len(data))
+    return (end - matrix) // 10, (matrix - pivot) // 6
 
 
 def tracks(data: bytes) -> dict[Curve, list[str]]:
@@ -123,10 +136,16 @@ def tracks(data: bytes) -> dict[Curve, list[str]]:
 
     # Rotation indices address two tables before the sample arrays. Both
     # table boundaries matter even when editing other channels.
-    counts = [0, 0]
     pos = min(arrays, default=len(data))
     if pos < matrix or pos % 4:
         raise ValueError("invalid JNT0 sample offset")
+    counts = rotation_counts(data, result)
+    check_padding(data, pivot + counts[1] * 6, matrix)
+    check_padding(data, matrix + counts[0] * 10, pos)
+    for offset in range(pivot, pivot + counts[1] * 6, 6):
+        flags = struct.unpack_from("<H", data, offset)[0]
+        if flags > 0x7F or (flags & 15) > 8:
+            raise ValueError("invalid JNT0 pivot flags")
     for start, item in sorted(arrays.items()):
         if start != pos:
             check_padding(data, pos, start)
@@ -141,12 +160,8 @@ def tracks(data: bytes) -> dict[Curve, list[str]]:
             item.start, item.start + item.count * item.stride, item.stride
         ):
             ref = int.from_bytes(data[offset : offset + item.width], "little")
-            if ref > 0xFFFF:
-                raise ValueError("invalid JNT0 rotation index")
-            bank = ref >> 15
-            counts[bank] = max(counts[bank], (ref & 0x7FFF) + 1)
-    check_padding(data, pivot + counts[1] * 6, matrix)
-    check_padding(data, matrix + counts[0] * 10, min(arrays, default=len(data)))
+            if ref > 0xFFFF or (ref & 0x7FFF) >= counts[ref >> 15]:
+                raise ValueError("JNT0 rotation index out of range")
     return result
 
 
@@ -166,13 +181,18 @@ def export_csv(data: bytes, kind: str = "translation") -> str:
     for item, names in items.items():
         targets = "|".join(names)
         for frame, pos in item.positions():
+            key = [targets, frame, item.width * 8, digest]
+            if kind == "rotation":
+                ref = struct.unpack_from("<H", data, pos)[0]
+                writer.writerow([*key, BANKS[ref >> 15], ref & 0x7FFF])
+                continue
             values = []
             for offset in range(pos, pos + item.stride, item.width):
                 raw = int.from_bytes(
                     data[offset : offset + item.width], "little", signed=True
                 )
                 values.append(format(Decimal(raw) / materials.UNIT, "f"))
-            writer.writerow([targets, frame, item.width * 8, digest, *values])
+            writer.writerow([*key, *values])
     return out.getvalue()
 
 
@@ -192,6 +212,8 @@ def write_keys(
     }
     if not remaining:
         raise ValueError(f"no stored JNT0 {kind}s")
+    if kind == "rotation":
+        counts = rotation_counts(output, items)
     rows = csv.reader(stream, strict=True)
     if next(rows, None) != fields:
         raise ValueError(f"invalid joint {kind} CSV header")
@@ -208,6 +230,18 @@ def write_keys(
             width, pos = key
             if bits != str(width * 8):
                 raise ValueError(f"changed joint {kind} width")
+            if kind == "rotation":
+                name, index = values
+                if name not in BANKS:
+                    raise ValueError("expected matrix or pivot rotation bank")
+                bank = BANKS.index(name)
+                if not index.isascii() or not index.isdecimal() or len(index) > 5:
+                    raise ValueError("expected unsigned decimal rotation index")
+                if int(index) >= min(counts[bank], 0x8000):
+                    raise ValueError(f"{name} rotation index out of range")
+                ref = (bank << 15) | int(index)
+                output[pos : pos + width] = ref.to_bytes(width, "little")
+                continue
             for value in values:
                 raw = materials.fixed(value, width * 8)
                 output[pos : pos + width] = raw.to_bytes(width, "little", signed=True)

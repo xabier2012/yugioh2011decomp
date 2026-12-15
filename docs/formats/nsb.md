@@ -28,8 +28,9 @@ and [preview the result](#preview-a-material-frame).
 You can [edit animated texture transforms](#edit-animated-texture-transforms)
 and [preview the resulting UVs](#preview-a-texture-transform-frame).
 [Joint translations](#edit-joint-translations) are editable in 986
-animations and [joint scales](#edit-joint-scales) in 58. Joint rotations
-remain binary.
+animations and [joint scales](#edit-joint-scales) in 58. You can also
+[reassign rotation keys](#edit-joint-rotation-keys) in 819 animations.
+The packed rotation matrices remain binary.
 
 ## Edit a resource
 
@@ -69,6 +70,7 @@ keeps the original member name, including the compression suffix.
 * Optional `transform_keys.csv` in a `.lznsbta` directory supplies animated texture transforms.
 * Optional `joint_translations.csv` in a `.lznsbca` directory supplies joint translations.
 * Optional `joint_scales.csv` in a `.lznsbca` directory supplies scales and inverses.
+* Optional `joint_rotation_keys.csv` in a `.lznsbca` directory selects stored rotations.
 * Optional `vertex_colors.csv` and `texcoords.csv` supply shape display list parameters.
 * Optional `vertices.csv` supplies the stored components of each vertex.
 * Optional `normals.csv` supplies the normal vectors used for lighting.
@@ -573,6 +575,39 @@ and `0.5` to double the scale on all three axes of both nodes at that
 frame. Leave frame 0 at `1` and `1`. Run `ninja pac` to build the edit.
 You can edit both CSVs in the 55 animations that also store translations.
 Both tables must refer to the same unchanged `JNT0.bin`.
+
+## Edit joint rotation keys
+
+Each rotation key selects a record in one of two tables inside the
+animation. You can reuse any rotation from the same animation, including
+one used by another node. Export the keys once after splitting the files.
+The command skips animations without rotation keys and protects existing
+CSVs against overwrites.
+
+```sh
+python tools/nsb.py joint-rotation-keys extract/eur_pac/nsb
+python tools/configure.py eur --nsb extract/eur_pac/nsb
+ninja pac-sha1
+```
+
+In `joint_rotation_keys.csv`, copy **both** `bank` and `index` from the
+rotation you want. The bank is `matrix` or `pivot`. The index is a
+zero-based decimal integer within that bank. The same index in the
+other bank selects a different record. Keep the remaining columns and
+include every row once, in any order.
+
+For example, in `RPG3D/ma05a.lznsbca`, change the constant for `4.r`
+from `matrix,0` to `pivot,0` to give node 4 the local rotation of node 5.
+Run `ninja pac` to rebuild. Changing one key leaves the referenced record
+intact. If `targets` lists several nodes separated by `|`, those nodes
+share the key and all receive the change.
+
+As with [translations](#edit-joint-translations), a numeric `frame`
+identifies a stored sample. A `constant` applies for the whole animation.
+All three joint CSVs can be edited together against the same original
+`JNT0.bin`. Of the 847 files with rotation keys, 28 have just one
+rotation record and no alternative to select. The CSV cannot add
+records or change their contents.
 
 ## Edit vertex colors and texture coordinates
 
@@ -1689,6 +1724,39 @@ before and after changing every pair. A separate build test edited all
 the expected members of four PACs changed. Restoring the tables restored
 the original ROM hash. Fractional time and in-game appearance remain
 untested.
+
+### JNT0 joint rotation references
+
+At `0x0204BCDC` the ARM9 reader checks the rotation flags after
+translation. Bit 6 omits rotation. Bit 8 selects an inline 32-bit
+reference with a zero upper halfword. Otherwise an eight-byte
+descriptor points to an array of unsigned 16-bit references. In BYYP,
+bit 29 of the mode is always clear for rotations. The integer-frame
+reader at `0x0204C4F0` supports steps of one, two or four frames.
+
+At `0x0204CC2C`, reference bit 15 selects the bank. The low 15 bits
+give the record index. Each offset is relative to the payload start.
+
+| Bank | Bit 15 | Offset field | Bytes per record | Records | Stored references |
+| --- | --- | --- | --- | --- | --- |
+| `pivot` | 1 | 0x0C | 6 | 156,119 | 261,459 |
+| `matrix` | 0 | 0x10 | 10 | 359,011 | 466,960 |
+
+The pivot bank ends at the matrix bank. The matrix bank ends at the
+first sample array or the end of the payload if all channels are
+constant. Each bank has up to two bytes of zero padding for word
+alignment. These boundaries preserve unused records even when an edit
+removes the last reference to the highest index.
+
+The 728,419 rows comprise 3,547 constants and 724,872 sampled keys.
+Two nodes share each of 206 arrays and three nodes share one more.
+In Unicorn, execution from `0x0204BCDC` to the first record load in
+`0x0204CC2C` selected the expected address for all 768,946 uses of
+stored keys. The same check passed after changing 728,383 rows. The
+remaining 36 had only one record to choose from. Editing just the
+rotation CSVs of eight animations rebuilt the four expected PACs.
+Restoring the original keys reproduced the ROM hash. Interpolation,
+fractional time and in-game appearance remain unverified.
 
 ### Static scene matrices
 

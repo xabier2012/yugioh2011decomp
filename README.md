@@ -28,7 +28,7 @@
 | **Cards and scripts** | Edit [card data, pictures and decks](docs/formats/cards.md), [puzzles](docs/formats/ydq.md), [tutorials](docs/formats/tutorial.md) and [RPG scripts](docs/formats/rpg_ws.md). |
 | **Graphics** | Edit [sprite animations](docs/formats/nanr.md) and [3D models](docs/formats/nsb.md). Export [assembled scenes](docs/formats/nsb.md#preview-the-static-scene) to OBJ with materials and textures. |
 | **3D animations** | Edit [visibility](docs/formats/nsb.md#edit-visibility-animations), [texture patterns](docs/formats/nsb.md#edit-texture-patterns), [material colors and alpha](docs/formats/nsb.md#edit-material-animations) and [animated texture transforms](docs/formats/nsb.md#edit-animated-texture-transforms). [Preview a frame](docs/formats/nsb.md#preview-a-texture-transform-frame) with multiple animations applied together. |
-| **Joint animations** | Edit [joint translations](docs/formats/nsb.md#edit-joint-translations) in 986 animations and [scales and inverses](docs/formats/nsb.md#edit-joint-scales) in 58. Joint rotations remain binary. |
+| **Joint animations** | Edit [translations](docs/formats/nsb.md#edit-joint-translations) in 986 animations, [scales and inverses](docs/formats/nsb.md#edit-joint-scales) in 58 and [rotation references](docs/formats/nsb.md#edit-joint-rotation-keys) in 819. The packed rotation matrices remain binary. |
 
 The percentages above measure code matching and linking. They include libraries.
 For editable data, the [roadmap](docs/roadmap.md#phase-5--editable-data-in-progress)

@@ -199,6 +199,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     48,536 constants and 297,554 stored samples in 986 JNT0 files.
 61. [Joint scales](formats/nsb.md#edit-joint-scales) expose 17,467 scale
     and inverse pairs in all 58 JNT0 files that store them.
+62. [Joint rotation keys](formats/nsb.md#edit-joint-rotation-keys) expose
+    728,419 references in 847 JNT0 files. Of these files, 819 offer a
+    choice of rotations.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

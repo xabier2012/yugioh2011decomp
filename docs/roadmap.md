@@ -187,6 +187,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     timing, texture and palette of all 148 keys in nine PAT0 animations.
 55. [Texture pattern previews](formats/nsb.md#preview-a-texture-pattern-frame)
     cover 131 frames across the eight animations with known model bindings.
+56. [Material animations](formats/nsb.md#edit-material-animations) expose
+    7,660 stored color and alpha values across 32 tracks in 11 MAT0 files.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

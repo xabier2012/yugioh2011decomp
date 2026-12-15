@@ -23,7 +23,8 @@ or [assemble the static scene](#preview-the-static-scene).
 You can [edit and preview visibility frames](#edit-visibility-animations)
 and [edit texture and palette keys](#edit-texture-patterns) for
 [single-frame previews](#preview-a-texture-pattern-frame).
-Other animation tracks remain binary.
+You can also [edit animated material colors and alpha](#edit-material-animations).
+Joint and texture transform animations remain binary.
 
 ## Edit a resource
 
@@ -59,6 +60,7 @@ keeps the original member name, including the compression suffix.
 * Optional `visibility.csv` selects which groups of shapes are visible by default.
 * Optional `visibility_frames.csv` in a `.lznsbva` directory supplies animated visibility.
 * Optional `patterns.csv` in a `.lznsbtp` directory supplies texture and palette keys.
+* Optional `material_keys.csv` in a `.lznsbma` directory supplies animated colors and alpha.
 * Optional `vertex_colors.csv` and `texcoords.csv` supply shape display list parameters.
 * Optional `vertices.csv` supplies the stored components of each vertex.
 * Optional `normals.csv` supplies the normal vectors used for lighting.
@@ -371,6 +373,42 @@ rejects missing bindings and incompatible palette addressing, including
 switching between four-color palettes and larger palettes without
 changing the texture format. If the image size changes, the new size
 also applies to UV normalization and `--apply-transforms`.
+
+## Edit material animations
+
+Export one split `.lznsbma` directory or the entire tree. This reads
+`MAT0.bin` in each animation and refuses to replace existing tables.
+Check the unedited build before changing any values.
+
+```sh
+python tools/nsb.py material-keys extract/eur_pac/nsb
+python tools/configure.py eur --nsb extract/eur_pac/nsb
+ninja pac-sha1
+```
+
+In `material_keys.csv`, keep the first four columns unchanged. Together
+they identify the material, channel, sample and source binary. Keep
+every row exactly once, in any order.
+
+| Channel | Editable cells | Values |
+| --- | --- | --- |
+| `diffuse`, `ambient`, `specular`, `emission` | `r`, `g`, `b` | 0–31 per component |
+| `alpha` | `alpha` | 0–31 |
+
+Leave unused cells blank. A `constant` in the frame column applies to
+the whole animation. Numbered frames start at zero. Most tracks store
+one alpha value per frame. In `race_ef10` and `emp01_cir`, the game
+interpolates between samples four frames apart, then reads each
+remaining frame directly. Edit the existing endpoints to change the fade.
+
+For example, in `RACE/race_ef10.lznsbma/material_keys.csv`, set the
+alpha of `race_ef10_m1` at frame 20 to 10. Frame 16 has alpha 30, so
+the value at frame 18 becomes 20. This also affects frames 21–23 on
+the way to the next sample. Run `ninja pac` after edits. To use the
+binary again, move the CSV aside and rerun configure.
+
+These tracks are separate from the model's [static material table](#edit-materials).
+The OBJ preview currently reads the static colors and alpha.
 
 ## Edit vertex colors and texture coordinates
 
@@ -1311,6 +1349,43 @@ The preview matched these selections across all 131 frames (435
 material lookups), then again after rotating the texture and palette
 pairs within each track. A separate edit to `dm_lan03_i8_ef` produced
 two distinct PNGs for one texture using different palettes in one frame.
+
+### MAT0 material animation layout
+
+The [material animation editor](../../tools/mat0.py) handles the layouts
+found in 11 BYYP files. The split payload begins with `4D 00 41 4D`,
+a u16 frame count and a u16 field observed as 0 or 1. Its meaning
+remains open. A dictionary at offset 8 indexes tracks by material name.
+Each entry holds five little-endian words in diffuse, ambient, specular,
+emission and alpha order.
+
+| High halfword | Low halfword | Data |
+| --- | --- | --- |
+| `0x2000 + frame_count` | Constant value | RGB555 or five-bit alpha |
+| `frame_count` | Byte offset from the payload start | One u16 RGB555 or u8 alpha per frame |
+| `0x8000 + last` | Byte offset from the payload start | One u8 alpha every fourth frame through `last`, then one per frame |
+
+Here `last` is the largest multiple of four below the frame count.
+The sampled arrays follow the dictionary in track and channel order,
+without gaps or shared ranges. Only the end of the payload is padded
+to a four-byte boundary. The 7,660 editable values comprise 128
+constants, 180 diffuse samples in `title_op04`, 7,106 full-rate alpha
+samples and 246 alpha samples on tracks with interpolation.
+
+The initializer at `0x0204CFE0` installs the reader at `0x0204D0AC`
+via `0x020ABEB4`. It reads colors through `0x0204CD94` and alpha
+through `0x0204CEF4`. For frame offsets `k` of 1, 2 and 3 between
+alpha samples A and B, the reader returns
+`floor(((4 - k) * A + k * B) / 4)`. It preserves bit 15 in the
+diffuse and specular halfwords and updates only bits 16–20 of the
+polygon attributes.
+
+In Unicorn, all 8,186 material evaluations across 3,338 frames matched
+the CSV values and interpolation formula before and after changing
+every stored value. This included 654 interpolated alpha values per
+pass. Editing all 11 animations rebuilt only the three corresponding
+PACs. Restoring the tables reproduced the original ROM SHA-1.
+In-game rendering remains unverified.
 
 ### Static scene matrices
 

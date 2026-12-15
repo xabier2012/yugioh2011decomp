@@ -16,14 +16,16 @@ CODECS = {lang: "cp1252" for lang in "egfis"} | {
 WORD = struct.Struct("<I")
 
 
-def encode_block(language: str, text: str, limit: int | None = None) -> bytes:
+def encode_block(
+    language: str, text: str, limit: int | None = None, *, alignment: int = 4
+) -> bytes:
     if not isinstance(text, str) or "\0" in text:
         raise ValueError("expected text without embedded NULs")
     codec = CODECS[language]
     raw = text.encode(codec)
     if raw.decode(codec) != text:
         raise ValueError(f"text does not round-trip in {codec}")
-    block = raw + bytes(4 - len(raw) % 4)
+    block = raw + bytes(alignment - len(raw) % alignment)
     if limit is not None and len(block) > limit:
         raise ValueError(f"padded text exceeds {limit} bytes")
     return block
@@ -45,7 +47,12 @@ def export_line(language: str, i: int, block: bytes, limit: int) -> str:
 
 
 def read_blocks(
-    language: str, lines: Iterable[str], limits: Sequence[int], kind: str
+    language: str,
+    lines: Iterable[str],
+    limits: Sequence[int],
+    kind: str,
+    *,
+    alignment: int = 4,
 ) -> list[bytes]:
     records = {}
     for number, line in enumerate(lines, 1):
@@ -56,7 +63,9 @@ def read_blocks(
             i = row["id"]
             if type(i) is not int or not 0 <= i < len(limits) or i in records:
                 raise ValueError(f"invalid or duplicate {kind} text ID {i!r}")
-            records[i] = encode_block(language, row["text"], limits[i])
+            records[i] = encode_block(
+                language, row["text"], limits[i], alignment=alignment
+            )
         except ValueError as error:
             raise ValueError(f"{language}, line {number}: {error}") from error
     if len(records) != len(limits):

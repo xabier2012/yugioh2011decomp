@@ -25,6 +25,7 @@ Usage:
     python tools/configure.py eur --rpg-text extract/eur_pac/rpg_text
     python tools/configure.py eur --game-text extract/eur_pac/game_text
     python tools/configure.py eur --pack-text extract/eur_pac/pack_text
+    python tools/configure.py eur --talk extract/eur_pac/talk
 
 Ninja targets:
     (default)     objdiff.json, dsd checks and the SHA-1 comparison
@@ -59,6 +60,7 @@ import ninja_syntax
 import pac
 import pack_text
 import rpg_text
+import talk
 import tutorial_text
 from get_platform import get_platform
 
@@ -156,6 +158,7 @@ parser.add_argument("--tutorial-commands", type=Path, help="read tuto_cmd_<lesso
 parser.add_argument("--rpg-text", type=Path, help="read RPG <group>_<language>.jsonl files from this directory")
 parser.add_argument("--game-text", type=Path, help="read game_<language>.jsonl and dlg_<language>.jsonl from this directory")
 parser.add_argument("--pack-text", type=Path, help="read pack_text_<language>.jsonl files from this directory")
+parser.add_argument("--talk", type=Path, help="read talk_<language>.jsonl files from this directory")
 parser.add_argument("--compiler", type=Path, help="pre-installed mwccarm root (contains <version>/mwccarm.exe)")
 parser.add_argument("--dsd", type=Path, help="pre-installed dsd executable")
 parser.add_argument("-w", dest="wine", default="./wibo", help="wibo/wine path (Linux/macOS only)")
@@ -193,6 +196,15 @@ if args.tutorial_text:
             tutorial_sources[language] = path.as_posix()
     if not tutorial_sources:
         parser.error(f"no supported tuto_text_<language>.jsonl files in {args.tutorial_text}")
+
+talk_sources = {}
+if args.talk:
+    for language in talk.LANGUAGES:
+        path = args.talk / f"talk_{language}.jsonl"
+        if path.is_file():
+            talk_sources[language] = path.as_posix()
+    if not talk_sources:
+        parser.error(f"no supported talk_<language>.jsonl files in {args.talk}")
 
 pack_text_sources = {}
 if args.pack_text:
@@ -440,6 +452,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("rpg_text", "$python tools/rpg_text.py build $in $directory", description="RPG TEXT $out")
     n.rule("game_text", "$python tools/game_text.py build $in $bin2 $directory", description="GAME TEXT $out")
     n.rule("pack_text", "$python tools/pack_text.py build $language $in $directory", description="PACK TEXT $language")
+    n.rule("talk", "$python tools/talk.py build $language $in $directory", description="TALK $language")
     n.rule("pack_many", "$python tools/pac.py pack $in $directory $out --replace-list $out.rsp",
            rspfile="$out.rsp", rspfile_content="$replacements", description="PACK $out")
     n.rule("card_limit", "$python tools/card_limit.py build $in $out", description="LIMIT $out")
@@ -690,6 +703,16 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                         members[name] = (folder / name).as_posix()
                         options.append(f"--replace {members[name]}")
             if path == "Data_arc_pac/bin.pac":
+                for language, text_path in talk_sources.items():
+                    folder = directory / "generated"
+                    names = talk.filenames(language)
+                    generated_files = [(folder / name).as_posix() for name in names]
+                    n.build(generated_files, "talk", [text_path, members[names[0]], members[names[1]]],
+                            implicit=["tools/talk.py", "tools/message_text.py", "tools/card_text.py", "tools/card_prop.py"],
+                            variables={"directory": folder.as_posix(), "language": language})
+                    for name, generated in zip(names, generated_files):
+                        members[name] = generated
+                        options.append(f"--replace {generated}")
                 for language, text_path in pack_text_sources.items():
                     folder = directory / "generated"
                     generated_files = []
@@ -900,7 +923,7 @@ def main() -> int:
         n.build("build.ninja", "configure", implicit=[
             "tools/configure.py", "tools/pac.py", "tools/card_text.py", "tools/card_limit.py",
             "tools/card_picture.py", "tools/card_picture64.py", "tools/tutorial_text.py",
-            "tools/message_text.py", "tools/rpg_text.py", "tools/game_text.py", "tools/pack_text.py",
+            "tools/message_text.py", "tools/rpg_text.py", "tools/game_text.py", "tools/pack_text.py", "tools/talk.py",
             DSD, *project.dsd_configs()
         ])
         n.newline()

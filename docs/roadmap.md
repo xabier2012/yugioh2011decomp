@@ -132,6 +132,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     69,034 slots across 16 tables, including three special card names.
 29. [Pack names and descriptions](formats/cards.md#edit-pack-names-and-descriptions)
     rebuild all 21 pack text files and document the 15 names shared with the deck list.
+30. [Talk messages](formats/talk.md) rebuild 35,084 messages in seven languages
+    along with their indexes, categories and duplicate groups.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

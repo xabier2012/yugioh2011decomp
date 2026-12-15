@@ -151,6 +151,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     names suggest the other nine.
 38. [4×4 model textures](formats/nsb.md#edit-4x4-model-textures) support
     edits to 2,015 images and 828,036 block descriptors, with color previews.
+39. [Direct-color model textures](formats/nsb.md#edit-direct-color-textures)
+    expose the seven remaining TEX0 images as RGBA PNGs, preserving RGB
+    values under transparent pixels.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

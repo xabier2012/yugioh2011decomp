@@ -187,8 +187,8 @@ def test_preflight_guards(tmp_path):
     assert not teximage.indexed(block(7), model())
 
 
-def mixed_model(tmp_path):
-    data = bytearray(block().replace(b"Unused\0\0", b"Other_pl"))
+def mixed_model(tmp_path, mode=2):
+    data = bytearray(block(mode).replace(b"Unused\0\0", b"Other_pl"))
     pixels, table = struct.unpack_from("<II", data, 36)
     data[pixels:table] = b"\xe4\0\0\0" * 3 + b"\x55" * 4
     struct.pack_into("<4H", data, table, 0, 0x4000, 0xC000, 0x8003)
@@ -198,7 +198,7 @@ def mixed_model(tmp_path):
     source.write_bytes(lz.compress(resource.encode(), lz.LZ11))
     folder = tmp_path / "split"
     nsb.export(source, folder)
-    teximage.export(folder, blocks=True)
+    teximage.export(folder, kind="blocks")
     return source, folder, data, pixels, table
 
 
@@ -275,7 +275,7 @@ def test_block_files_are_one_set(tmp_path, part):
     with pytest.raises(ValueError, match="missing"):
         nsb.rebuild(source.read_bytes(), folder)
     with pytest.raises(ValueError, match="overwrite"):
-        teximage.export(folder, blocks=True)
+        teximage.export(folder, kind="blocks")
 
 
 @pytest.mark.parametrize("descriptors", [True, False])
@@ -296,3 +296,101 @@ def test_nttx_still_requires_full_mode_two_palette():
     assert list(txblocks.descriptors(packed, model_info)) == [(2, 6)]
     with pytest.raises(ValueError, match="exceeds"):
         list(txblocks.descriptors(packed, nttx.Texture(5, (4, 4), 0, 8)))
+
+
+def test_all_direct_words_round_trip(tmp_path):
+    data = struct.pack("<65536H", *range(65536))
+    item = teximage.Direct(
+        teximage.Texture(0, b"All", 7, (256, 256), 0, len(data), False)
+    )
+    image = item.image(data, 0)
+    assert image.getpixel((31, 0)) == (255, 0, 0, 0)
+    assert image.getpixel((224, 3)) == (0, 255, 0, 0)
+    assert image.getpixel((0, 124)) == (0, 0, 255, 0)
+    assert image.getpixel((0, 128)) == (0, 0, 0, 255)
+    assert image.getpixel((255, 255)) == (255, 255, 255, 255)
+    assert item.encode(image) == data
+    path = tmp_path / "all.png"
+    image.save(path)
+    with Image.open(path) as png:
+        assert item.encode(png) == data
+
+
+def test_direct_and_compressed_edits_do_not_overlap(tmp_path):
+    source, folder, data, blocks, _ = mixed_model(tmp_path, 7)
+    teximage.export(folder, kind="direct")
+    assert nsb.rebuild(source.read_bytes(), folder) == source.read_bytes()
+    table = folder / "direct.csv"
+    assert "direct_001.png,Tile,7,8,8,,,,," in table.read_text()
+    path = folder / "direct_001.png"
+    with Image.open(path) as png:
+        assert png.mode == "RGBA"
+        assert png.getpixel((0, 0)) == (32, 57, 0, 0)
+        edited = png.copy()
+    edited.putpixel((0, 0), (255, 0, 0, 0))
+    edited.putpixel((7, 7), (0, 128, 255, 255))
+    edited.save(path)
+    other = folder / "block_000.png"
+    with Image.open(other) as png:
+        indices = png.copy()
+    indices.putpixel((0, 0), 3)
+    indices.save(other, bits=8)
+    data[blocks] |= 3
+    struct.pack_into("<H", data, blocks - 128, 0x001F)
+    struct.pack_into("<H", data, blocks - 2, 0xFE00)
+    assert nsb.parse(nsb.rebuild(source.read_bytes(), folder)).texture == data
+    with pytest.raises(ValueError, match="overwrite"):
+        nsb.build(source, folder, path)
+    assert (folder / "TEX0.bin").read_bytes() != data
+
+
+@pytest.mark.parametrize("filename", ["direct.csv", "direct_001.png"])
+def test_direct_files_must_stay_together(tmp_path, filename):
+    source, folder, *_ = mixed_model(tmp_path, 7)
+    teximage.export(folder, kind="direct")
+    (folder / filename).unlink()
+    with pytest.raises(ValueError, match="missing"):
+        nsb.rebuild(source.read_bytes(), folder)
+    with pytest.raises(ValueError, match="overwrite"):
+        teximage.export(folder, kind="direct")
+
+
+def test_direct_stale_pixels(tmp_path):
+    source, folder, data, pos, _ = mixed_model(tmp_path, 7)
+    teximage.export(folder, kind="direct")
+    data[pos - 1] ^= 128
+    (folder / "TEX0.bin").write_bytes(data)
+    with pytest.raises(ValueError, match="stale"):
+        nsb.rebuild(source.read_bytes(), folder)
+
+
+@pytest.mark.parametrize(
+    "mode,size,alpha",
+    [
+        ("RGB", (8, 8), 255),
+        ("P", (8, 8), 255),
+        ("RGBA", (8, 4), 255),
+        ("RGBA", (8, 8), 1),
+        ("RGBA", (8, 8), 128),
+        ("RGBA", (8, 8), 254),
+    ],
+)
+def test_bad_direct_png(tmp_path, mode, size, alpha):
+    source, folder, *_ = mixed_model(tmp_path, 7)
+    teximage.export(folder, kind="direct")
+    image = Image.new(mode, size)
+    if mode == "RGBA":
+        image.putpixel((0, 0), (1, 2, 3, alpha))
+    image.save(folder / "direct_001.png")
+    with pytest.raises(ValueError, match="direct_001.png.*(RGBA|alpha)"):
+        nsb.rebuild(source.read_bytes(), folder)
+
+
+def test_reject_animated_direct_texture(tmp_path):
+    source, folder, *_ = mixed_model(tmp_path, 7)
+    teximage.export(folder, kind="direct")
+    first = Image.new("RGBA", (8, 8), "red")
+    second = Image.new("RGBA", (8, 8), "blue")
+    first.save(folder / "direct_001.png", save_all=True, append_images=[second])
+    with pytest.raises(ValueError, match="single RGBA"):
+        nsb.rebuild(source.read_bytes(), folder)

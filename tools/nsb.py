@@ -6,6 +6,7 @@ Usage:
     python tools/nsb.py palettes extract/eur_pac/nsb
     python tools/nsb.py textures extract/eur_pac/nsb
     python tools/nsb.py blocks extract/eur_pac/nsb
+    python tools/nsb.py direct extract/eur_pac/nsb
     python tools/nsb.py preview-blocks edits/model.lznsbmd 0 build/preview.png
     python tools/nsb.py build model.lznsbmd edits/model.lznsbmd build/model.lznsbmd
 """
@@ -179,14 +180,11 @@ def rebuild(template: bytes, folder: Path) -> bytes:
         if texture is None:
             raise ValueError(f"{palette}: palette requires a TEX0 block")
         texture = tex0.apply_palette(texture, palette)
-    if (folder / "textures.csv").exists() or any(folder.glob("texture_*.png")):
-        if texture is None:
-            raise ValueError(f"{folder}: textures require a TEX0 block")
-        texture = teximage.apply(texture, payload, folder)
-    if (folder / "blocks.csv").exists() or teximage.files_in(folder, blocks=True):
-        if texture is None:
-            raise ValueError(f"{folder}: blocks require a TEX0 block")
-        texture = teximage.apply(texture, payload, folder, blocks=True)
+    for kind in teximage.PATTERNS:
+        if (folder / f"{kind}.csv").exists() or teximage.files_in(folder, kind):
+            if texture is None:
+                raise ValueError(f"{folder}: {kind} files require a TEX0 block")
+            texture = teximage.apply(texture, payload, folder, kind=kind)
     item = Resource(original.suffix, name, payload, texture)
     try:
         return compress(item.encode(), LZ11)
@@ -224,6 +222,10 @@ def main() -> None:
         "blocks", help="export 4x4 textures as indexed PNGs and descriptor CSVs"
     )
     blocks.add_argument("folder", type=Path)
+    direct = commands.add_parser(
+        "direct", help="export direct-color textures as RGBA PNGs"
+    )
+    direct.add_argument("folder", type=Path)
     preview = commands.add_parser(
         "preview-blocks", help="render one edited 4x4 texture in color"
     )
@@ -241,10 +243,8 @@ def main() -> None:
         export(args.source, args.output)
     elif args.command == "palettes":
         tex0.export_palettes(args.folder)
-    elif args.command == "textures":
-        teximage.export(args.folder)
-    elif args.command == "blocks":
-        teximage.export(args.folder, blocks=True)
+    elif args.command in teximage.PATTERNS:
+        teximage.export(args.folder, kind=args.command)
     elif args.command == "preview-blocks":
         teximage.preview_blocks(args.folder, args.slot, args.output)
     else:

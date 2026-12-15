@@ -810,10 +810,10 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                     for folder in resources:
                         scripts.append((folder / "name.txt").as_posix())
                         scripts.extend(sorted(p.as_posix() for p in folder.glob("*.bin") if p.is_file()))
-                        for name in ("palette.csv", "textures.csv", "blocks.csv"):
+                        for name in ("palette.csv", "textures.csv", "blocks.csv", "direct.csv"):
                             if (folder / name).is_file():
                                 scripts.append((folder / name).as_posix())
-                        for pattern in ("texture_*.png", "block_*.png", "block_*.csv"):
+                        for pattern in ("texture_*.png", "block_*.png", "block_*.csv", "direct_*.png"):
                             scripts.extend(sorted(p.as_posix() for p in folder.glob(pattern)))
                 if any(src.endswith(pac.RPG_MES_SUFFIX) for src in inputs):
                     scripts.extend(["tools/rpg_mes.py", "tools/card_text.py", "tools/card_prop.py"])

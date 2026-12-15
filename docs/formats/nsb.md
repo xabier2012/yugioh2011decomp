@@ -3,11 +3,11 @@
 The [3D resource tool](../../tools/nsb.py) handles the 2,075 compressed
 `.lznsb*` members stored directly in eight BYYP PAC archives. The
 container and its single-entry dictionary can be rebuilt from a name
-and separate binary sections. Models with embedded palettes also support
-[color edits in CSV](#edit-model-colors),
-[indexed texture edits in PNG](#edit-indexed-textures) and
-[4×4 texture edits](#edit-4x4-model-textures). Geometry, keyframes
-and direct-color textures remain binary.
+and separate binary sections. The 2,532 embedded textures can be edited
+as [indexed PNGs](#edit-indexed-textures), [4×4 blocks](#edit-4x4-model-textures)
+or [direct-color PNGs](#edit-direct-color-textures). Models with palettes
+also support [color edits in CSV](#edit-model-colors). Geometry and
+keyframes remain binary.
 
 ## Edit a resource
 
@@ -34,6 +34,7 @@ keeps the original member name, including the compression suffix.
 * Optional `palette.csv` supplies the colors for that block.
 * Optional `textures.csv` identifies the indexed PNGs for that model.
 * Optional `blocks.csv` identifies the 4×4 PNG and CSV pairs.
+* Optional `direct.csv` identifies the direct-color RGBA PNGs.
 
 Run `ninja pac` after editing. Ninja tracks the files inside each directory
 and rebuilds the affected archives. To work on a subset, pass a directory
@@ -158,6 +159,31 @@ python tools/nsb.py preview-blocks edits/model.lznsbmd 3 build/preview.png
 Run `ninja pac` after edits. To use the original binary planes again,
 move `blocks.csv` and every `block_NNN` pair out of the model directory
 and rerun configure.
+
+## Edit direct-color textures
+
+Export the format-7 images from the split models. This command can also
+take one model directory. It leaves the indexed and 4×4 exports intact.
+
+```sh
+python tools/nsb.py direct extract/eur_pac/nsb
+python tools/configure.py eur --nsb extract/eur_pac/nsb
+ninja pac-sha1
+```
+
+Keep `direct.csv` unchanged. Each row gives the image's dictionary
+slot in its filename, its dimensions, and a hash of the source pixels.
+The palette columns are empty. Edit `direct_NNN.png` in RGBA mode,
+keeping the original dimensions. Use alpha 0 for transparent pixels and
+255 for opaque pixels. The writer rounds each RGB channel to the nearest
+five-bit level. Avoid editors that clear RGB values under transparency.
+Run `ninja pac` after edits.
+
+The seven direct-color images are all 64×64. Six occupy slot 0 of
+RACE models without palettes. One occupies slot 1 of an RPG3D model
+alongside two 4×4 textures. The writer checks for missing or unexpected
+PNGs and stale hashes. To return to the binary pixels, move `direct.csv`
+and the `direct_*.png` files out of the directory and rerun configure.
 
 ## Verified layout
 
@@ -331,3 +357,20 @@ expected bits in each image. The color preview rendered every image,
 and introducing index 2 into each of the ten short blocks failed
 validation. Rebuilding the unedited files reproduced all 73 PACs
 byte for byte. Runtime rendering remains unverified.
+
+## Direct-color pixel layout
+
+Each format-7 record covers 8,192 bytes of the ordinary stream. At
+`0x02047070` the material binding code masks the format bits and
+selects the ordinary base for formats other than 5. The call at
+`0x02046EFC` uploads the ordinary stream without a pixel conversion.
+
+The editor interprets each little-endian word as red in bits 0–4,
+green in 5–9, blue in 10–14 and opacity in bit 15. Every RACE pixel
+has bit 15 set. The RPG3D image has 160 pixels with bit 15 clear,
+including 23 distinct RGB values. The exporter keeps those values.
+All 65,536 possible words survive conversion to RGBA PNG and back in
+a synthetic test. Changing opposite corners in copies of the seven PNGs
+changed only the expected words after decompression. With all 2,532
+texture exports enabled and unedited, the build reproduced the 73 PACs
+byte for byte. In-game rendering remains unverified.

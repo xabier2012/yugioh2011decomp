@@ -4,8 +4,9 @@ The [3D resource tool](../../tools/nsb.py) handles the 2,075 compressed
 `.lznsb*` members stored directly in eight BYYP PAC archives. The
 container and its single-entry dictionary can be rebuilt from a name
 and separate binary sections. Models with embedded palettes also support
-[color edits in CSV](#edit-model-colors). Geometry, keyframes and texture
-pixels remain binary.
+[color edits in CSV](#edit-model-colors) and
+[indexed texture edits in PNG](#edit-indexed-textures). Geometry,
+keyframes, 4×4 compressed pixels and direct-color textures remain binary.
 
 ## Edit a resource
 
@@ -30,6 +31,7 @@ keeps the original member name, including the compression suffix.
 * `TEX0.bin`, when present, contains the entire second block, including
   its tag and size. Keep it with the matching model.
 * Optional `palette.csv` supplies the colors for that block.
+* Optional `textures.csv` identifies the indexed PNGs for that model.
 
 Run `ninja pac` after editing. Ninja tracks the files inside each directory
 and rebuilds the affected archives. To work on a subset, pass a directory
@@ -75,6 +77,46 @@ The table covers the whole color array, including possible padding.
 Several names can reference the same range. Editing such a color
 affects every reference to it. Which colors a material uses and how
 changes look in game still need runtime checks.
+
+## Edit indexed textures
+
+After splitting the models, export the images once. The command accepts
+the whole tree or one split model directory. Existing files are protected.
+
+```sh
+python tools/nsb.py textures extract/eur_pac/nsb
+python tools/configure.py eur --nsb extract/eur_pac/nsb
+ninja pac-sha1
+```
+
+In each supported model, open `textures.csv` to find the image by its
+internal name. Each `texture_NNN.png` uses its zero-based texture
+dictionary slot, so the numbers can have gaps. Keep the table unchanged.
+It records the source pixel hash, dimensions, format, palette and usable
+index range. The build rejects stale tables and missing or extra PNGs.
+To return a model to binary pixels, move its table and all its
+`texture_*.png` files aside and rerun configure.
+
+Edit the PNG in indexed mode at the original size. Disable palette
+optimization and index remapping. The writer reads the indices only.
+To change the colors, edit `palette.csv` separately. The preview uses
+the colors at export time, including any edits in that CSV. Run
+`ninja pac` after changing either file.
+
+| Format | Images | PNG index |
+| --- | ---: | --- |
+| 1 | 40 | Color in bits 0–4, alpha in bits 5–7 |
+| 2 | 84 | Color in bits 0–1 |
+| 3 | 47 | Color in bits 0–3 |
+| 4 | 278 | Color in bits 0–7 |
+| 6 | 61 | Color in bits 0–2, alpha in bits 3–7 |
+
+Select a color below the table's `colors` value. Add that color number
+to `first_color` to locate the corresponding row of `palette.csv`. For
+formats 1 and 6, keep the full index even for transparent pixels. For
+example, index 225 in format 1 selects color 1 at alpha 7. The preview
+for formats 2–4 makes index zero transparent when flag bit 29 is set.
+These previews do not simulate material effects or animation.
 
 ## Verified layout
 
@@ -183,3 +225,42 @@ offset and calls `0x0204B384` for a name lookup. The call at
 is clear, this routine halves both the record offset and the base in
 eight-byte units before adding them. All flag-zero offsets are even.
 The same conversion occurs at `0x0204D784`.
+
+## Texture records and material bindings
+
+[The image tool](../../tools/teximage.py) checks the following layout
+against all 2,532 texture records. The first u32 holds the format in
+bits 26–28. Bits 20–22 and 23–25 give the width and height exponents,
+each applied as `8 << exponent`. The second u32 always equals
+`0x80000000 | (height << 11) | width`. The low 16 bits of the first
+word give the offset in eight-byte units into the corresponding stream.
+The 2,015 format-5 records use the separate 4×4 stream at two bits per
+pixel plus a half-size index stream. The ordinary stream contains the
+510 indexed images and seven 16-bit format-7 images. Sorting the spans
+by offset covers both streams exactly. The editor packs rows left to
+right with the first pixel in the low bits for formats 2 and 3.
+
+The u32 at model record offset 8 points to the materials. The first
+two u16 values there locate the texture and palette dictionaries
+relative to the materials. Each four-byte record starts with a u16
+offset to a list of material indices and a u8 count. Matching indices
+across the lists pairs 501 indexed textures with palettes, including
+five where appending `_pl` to the texture name would fail. The other
+nine have no static match. Rows marked `name` use the texture name
+plus `_pl`, truncated to 16 bytes, as a preview hypothesis. Their
+runtime bindings remain open. The editor bounds the color range by
+the next distinct palette offset or the end of the array and by the
+format's index width. This can include padding.
+
+ARM9 main at `0x02046EC8` uploads the ordinary stream from offset
+0x14 with the size at 0x0C multiplied by eight. The calls at
+`0x02046F38` and `0x02046F5C` handle the 4×4 stream and its indices.
+At `0x02047244` the code finds the material texture dictionary and
+looks up each name in the TEX0 dictionary at 0x3C via `0x020472C0`.
+The call at `0x02047314` passes the result to `0x0204705C`, which
+selects a different base for format 5 and reads the material index
+list. At `0x02047114` it reads the second word for dimension scaling.
+
+Rebuilding all 510 PNGs across 363 models reproduced all 73 PACs
+byte for byte. On separate copies, changing the first and last pixel
+of each PNG altered precisely the expected bits in its stream.

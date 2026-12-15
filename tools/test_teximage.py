@@ -1,0 +1,187 @@
+"""Synthetic MDL0 material references and TEX0 image streams."""
+
+import struct
+
+import lz
+import nsb
+import pytest
+import tex0
+import teximage
+from PIL import Image
+
+
+def dictionary(entries, stride):
+    count = len(entries)
+    size = 16 + (4 + stride + 16) * count
+    table = 12 + count * 4
+    return (
+        struct.pack("<BBHHH", 0, count, size, 8, table)
+        + bytes(table - 8)
+        + struct.pack("<HH", stride, 4 + stride * count)
+        + b"".join(entries.values())
+        + b"".join(name.ljust(16, b"\0") for name in entries)
+    )
+
+
+def model(name=b"Tile", palette=b"Red", index=0):
+    # The material section has two dictionaries, one shared list of users.
+    ref = struct.pack("<HBB", 88, 1, 0)
+    data = struct.pack("<HH4B", 8, 48, 0, 1, 0, 0)
+    data += dictionary({name: ref}, 4) + dictionary({palette: ref}, 4)
+    data += bytes([index, 0, 0, 0])
+    size = 20 + len(data)
+    return struct.pack("<5I", size, 20, 20, size, size) + data
+
+
+def record(mode, offset=0):
+    flags = (mode << 26) | offset
+    if mode in (2, 3, 4):
+        flags |= 1 << 29
+    return struct.pack("<II", flags, 0x80004008)
+
+
+def block(mode=2, alias=b"Red", offset=0):
+    # Keep one compressed record before the edited texture in dictionary order.
+    textures = dictionary({b"Other": record(5), b"Tile": record(mode, offset)}, 8)
+    palettes = dictionary({b"Unused": bytes(4), alias: struct.pack("<HH", 2, 0)}, 4)
+    data = bytes([0xE4] + [0] * (8 * teximage.BITS[mode] - 1))
+    if mode in (1, 4, 6):
+        data = bytes([1 if mode == 4 else 0xE1]) + data[1:]
+    colors = bytes(16) + struct.pack("<HH", 0, 31) + bytes(60)
+    start = 60 + len(textures) + len(palettes)
+    header = bytearray(60)
+    end = start + len(data)
+    struct.pack_into("<4sI", header, 0, b"TEX0", end + 24 + len(colors))
+    struct.pack_into("<HH", header, 12, len(data) // 8, 60)
+    struct.pack_into("<I", header, 20, start)
+    struct.pack_into("<HH", header, 28, 2, 60)
+    struct.pack_into("<II", header, 36, end, end + 16)
+    struct.pack_into(
+        "<HHII", header, 48, len(colors) // 8, 0, 60 + len(textures), end + 24
+    )
+    return bytes(header) + textures + palettes + data + bytes(range(24)) + colors
+
+
+@pytest.mark.parametrize(
+    "mode,first,changed",
+    [
+        (1, [225, 0], bytes([225, 1])),
+        (2, [0, 1, 2, 3], bytes([0xE0])),
+        (3, [4, 14], bytes([0x14])),
+        (4, [1, 0], bytes([1, 1])),
+        (6, [225, 0], bytes([225, 1])),
+    ],
+)
+def test_export_and_pack_indices(tmp_path, mode, first, changed):
+    data = block(mode)
+    resource = nsb.Resource(".lznsbmd", "Test", model(), data)
+    source = tmp_path / "model.lznsbmd"
+    source.write_bytes(lz.compress(resource.encode(), lz.LZ11))
+    folder = tmp_path / "edits"
+    nsb.export(source, folder)
+    tex0.export_palettes(folder)
+    teximage.export(folder)
+    table = folder / "textures.csv"
+    assert f"texture_001.png,Tile,{mode},8,8,Red,8," in table.read_text()
+    assert ",material," in table.read_text()
+    assert not (folder / "texture_000.png").exists()
+    assert nsb.rebuild(source.read_bytes(), folder) == source.read_bytes()
+    with pytest.raises(ValueError, match="overwrite"):
+        teximage.export(folder)
+    path = folder / "texture_001.png"
+    with Image.open(path) as png:
+        assert png.mode == "P" and png.size == (8, 8)
+        assert list(png.tobytes()[: len(first)]) == first
+        assert png.getpalette()[3:6] == [255, 0, 0]
+        if mode in (1, 6):
+            assert png.convert("RGBA").getpixel((0, 0)) == (
+                255,
+                0,
+                0,
+                255 if mode == 1 else 28 * 255 // 31,
+            )
+        else:
+            assert png.info["transparency"] == 0
+        image = png.copy()
+    image.putpixel((1, 0), 0 if mode == 2 else 1)
+    image.save(path, bits=8)
+    want = bytearray(data)
+    start = struct.unpack_from("<I", data, 20)[0]
+    want[start : start + len(changed)] = changed
+    assert nsb.parse(nsb.rebuild(source.read_bytes(), folder)).texture == want
+    want[start] ^= 1
+    (folder / "TEX0.bin").write_bytes(want)
+    with pytest.raises(ValueError, match="stale"):
+        nsb.rebuild(source.read_bytes(), folder)
+
+
+def test_combined_edits_use_current_palette(tmp_path):
+    data = block(4)
+    (tmp_path / "TEX0.bin").write_bytes(data)
+    (tmp_path / "MDL0.bin").write_bytes(model())
+    tex0.export_palettes(tmp_path)
+    palette = tmp_path / "palette.csv"
+    palette.write_text(
+        palette.read_text().replace("\n9,31,31,0,0\n", "\n9,31,0,31,0\n")
+    )
+    teximage.export(tmp_path)
+    path = tmp_path / "texture_001.png"
+    with Image.open(path) as image:
+        assert image.convert("RGB").getpixel((0, 0)) == (0, 255, 0)
+        edited = image.copy()
+    edited.putpixel((1, 0), 2)
+    edited.save(path)
+    updated = tex0.apply_palette(data, palette)
+    want = bytearray(updated)
+    want[struct.unpack_from("<I", data, 20)[0] + 1] = 2
+    assert teximage.apply(updated, model(), tmp_path) == want
+    assert updated != data
+    path.unlink()
+    with pytest.raises(ValueError, match="missing"):
+        teximage.apply(updated, model(), tmp_path)
+
+
+def test_fallback_binding_and_bad_references():
+    (item,) = teximage.indexed(block(alias=b"Tile_pl"), model(name=b"Other"))
+    assert item.binding == "name" and item.first == 8
+    with pytest.raises(ValueError, match="unknown palette"):
+        teximage.indexed(block(), model(palette=b"Missing"))
+    with pytest.raises(ValueError, match="material index"):
+        teximage.indexed(block(), model(index=1))
+    with pytest.raises(ValueError, match="gap or overlap"):
+        teximage.layout(block(offset=1))
+
+
+@pytest.mark.parametrize("pos", [0, 12, 61, 62, 66, 80, 84, 88, 92, 96])
+def test_bad_stream_or_dictionary(pos):
+    data = bytearray(block())
+    data[pos] ^= 1
+    with pytest.raises(ValueError):
+        teximage.layout(bytes(data))
+
+
+@pytest.mark.parametrize("mode,value", [(4, 32), (2, 4), (3, 16)])
+def test_bad_png(mode, value):
+    (item,) = teximage.indexed(block(mode), model())
+    with pytest.raises(ValueError, match="index"):
+        item.encode(Image.new("P", (8, 8), value))
+    with pytest.raises(ValueError, match="indexed PNG"):
+        item.encode(Image.new("RGB", (8, 8)))
+    with pytest.raises(ValueError, match="indexed PNG"):
+        item.encode(Image.new("P", (16, 8)))
+
+
+def test_preflight_guards(tmp_path):
+    for folder in (tmp_path / "first", tmp_path / "second"):
+        folder.mkdir()
+        (folder / "MDL0.bin").write_bytes(model())
+        (folder / "TEX0.bin").write_bytes(block())
+    path = folder / "texture_001.png"
+    path.write_bytes(b"keep")
+    with pytest.raises(ValueError, match="overwrite"):
+        teximage.export(tmp_path)
+    assert path.read_bytes() == b"keep"
+    assert not list(tmp_path.rglob("textures.csv"))
+    with pytest.raises(ValueError, match="manifest"):
+        teximage.apply(block(), model(), folder)
+    assert not teximage.indexed(block(7), model())

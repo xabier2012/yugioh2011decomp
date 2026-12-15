@@ -806,12 +806,14 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                 scripts.append("tools/lz.py")
                 resources = [Path(src) for src in inputs if Path(src).match(pac.NSB_PATTERN)]
                 if resources:
-                    scripts.extend(["tools/nsb.py", "tools/tex0.py"])
+                    scripts.extend(["tools/nsb.py", "tools/tex0.py", "tools/teximage.py"])
                     for folder in resources:
                         scripts.append((folder / "name.txt").as_posix())
                         scripts.extend(sorted(p.as_posix() for p in folder.glob("*.bin") if p.is_file()))
-                        if (folder / "palette.csv").is_file():
-                            scripts.append((folder / "palette.csv").as_posix())
+                        for name in ("palette.csv", "textures.csv"):
+                            if (folder / name).is_file():
+                                scripts.append((folder / name).as_posix())
+                        scripts.extend(sorted(p.as_posix() for p in folder.glob("texture_*.png")))
                 if any(src.endswith(pac.RPG_MES_SUFFIX) for src in inputs):
                     scripts.extend(["tools/rpg_mes.py", "tools/card_text.py", "tools/card_prop.py"])
                 bg_tiles = any(src.endswith(pac.BG_TILE_SUFFIX) for src in inputs)
@@ -837,7 +839,7 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                 if resources or bg_tiles or textures or screens or cells or any(
                         src.endswith((*pac.PALETTE_SUFFIXES, pac.MAP_SUFFIX)) for src in inputs):
                     scripts.extend(["tools/nclr.py", "tools/ntbg.py"])
-                if bg_tiles or textures or screens or cells or any(src.endswith(".lzncgr.png") for src in inputs):
+                if resources or bg_tiles or textures or screens or cells or any(src.endswith(".lzncgr.png") for src in inputs):
                     scripts.append("tools/ncgr.py")
                 variables["raw"] = json.dumps(inputs).replace("$", "$$")
             n.build(output, "pack_lz" if path in raw else "pack_pac", template,

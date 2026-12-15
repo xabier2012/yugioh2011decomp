@@ -265,7 +265,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 71. [Card name order](formats/cards.md#edit-card-name-order) is editable
     in eight CSV files that rebuild 16 lookups. A separate [cost CSV](formats/cards.md#edit-password-costs)
     controls password costs. Test the sorted list and password screen
-    in game and trace the remaining `card_kana*` tables.
+    in game.
+72. [Card name search keys](formats/cards.md#edit-card-name-search-keys)
+    rebuild all 18 tables. Overlay 3 reads both edited keys for Spanish.
+    Verify the search screen, trace any users of the unsuffixed pair and
+    check how changes to `card_intid.bin` affect the dependent tables.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

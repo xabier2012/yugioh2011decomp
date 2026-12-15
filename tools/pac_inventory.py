@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import bgmap
+import card_kana
 import card_limit
 import card_picture
 import card_picture64
@@ -70,6 +71,9 @@ def named_sources() -> dict[tuple[str, str], str]:
     for lang in talk.LANGUAGES:
         for name in talk.filenames(lang):
             names["bin", name] = "talk"
+    for pair in card_kana.PAIRS:
+        for name in card_kana.filenames(pair):
+            names["bin2", name] = "card-kana"
     for lang in card_text.LANGUAGES:
         for name in card_sort.filenames(lang):
             names["bin2", name] = "card-sort"

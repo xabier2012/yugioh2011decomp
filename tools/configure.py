@@ -8,6 +8,7 @@ Usage:
     python tools/configure.py eur --card-props extract/eur_pac/card_prop.csv
     python tools/configure.py eur --card-text extract/eur_pac/text
     python tools/configure.py eur --card-sort extract/eur_pac/sort
+    python tools/configure.py eur --card-kana extract/eur_pac/kana
     python tools/configure.py eur --card-pictures extract/eur_pac/pictures
     python tools/configure.py eur --card-pictures64 extract/eur_pac/pictures64
     python tools/configure.py eur --decks extract/eur_pac/decks.jsonl
@@ -68,6 +69,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import card_kana
 import card_limit
 import card_sort
 import card_text
@@ -160,6 +162,7 @@ parser.add_argument("--card-genres", type=Path, help="read card genre flags from
 parser.add_argument("--card-links", type=Path, help="read card links from this CSV for the PAC build")
 parser.add_argument("--card-text", type=Path, help="read card_text_<language>.jsonl files from this directory")
 parser.add_argument("--card-sort", type=Path, help="read card_sort_<language>.csv files in display order")
+parser.add_argument("--card-kana", type=Path, help="read card_kana_<language>.jsonl search keys")
 parser.add_argument("--card-pictures", type=Path, help="read 24x32 card PNGs and palette.csv from this directory")
 parser.add_argument("--card-pictures64", type=Path, help="read 64x64 card PNGs and numbered palette CSVs from this directory")
 parser.add_argument("--decks", type=Path, help="read decks from this JSON Lines file for the PAC build")
@@ -343,6 +346,14 @@ if args.card_text:
             text_sources[language] = path.as_posix()
     if not text_sources:
         parser.error(f"no supported card_text_<language>.jsonl files in {args.card_text}")
+kana_sources = {}
+if args.card_kana:
+    for language in card_kana.PAIRS:
+        path = args.card_kana / f"card_kana_{language}.jsonl"
+        if path.is_file():
+            kana_sources[language] = path.as_posix()
+    if not kana_sources:
+        parser.error(f"no supported card_kana_<language>.jsonl files in {args.card_kana}")
 sort_sources = {}
 if args.card_sort:
     for language in card_text.LANGUAGES:
@@ -533,6 +544,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("card_table", "$python tools/card_prop.py build --table $table $in $out", description="CARD TABLE $out")
     n.rule("card_text", "$python tools/card_text.py build $language $in $directory", description="CARD TEXT $language")
     n.rule("card_sort", "$python tools/card_sort.py build $language $in $directory", description="CARD SORT $language")
+    n.rule("card_kana", "$python tools/card_kana.py build $language $in $directory", description="CARD KANA $language")
     n.rule("card_pictures", "$python tools/card_picture.py build $options $source $directory --list $directory/pictures$size.rsp",
            rspfile="$directory/pictures$size.rsp", rspfile_content="$pictures", description="CARD PICTURES $size")
     n.rule("decks", "$python tools/deck.py build $in $out", description="DECKS $out")
@@ -905,11 +917,12 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                 for rule, editor, sources in (
                     ("card_text", card_text, text_sources),
                     ("card_sort", card_sort, sort_sources),
+                    ("card_kana", card_kana, kana_sources),
                 ):
                     folder = directory / "generated"
                     scripts = ["tools/card_text.py", "tools/card_prop.py"]
-                    if rule == "card_sort":
-                        scripts.append("tools/card_sort.py")
+                    if rule != "card_text":
+                        scripts.append(f"tools/{rule}.py")
                     for language, edit_path in sources.items():
                         generated_files = []
                         for name in editor.filenames(language):
@@ -1087,7 +1100,7 @@ def write_builds(n: ninja_syntax.Writer, project: Project, files: dict[str, byte
     inventory = (project.build / "pac-inventory.csv").as_posix()
     inventory_tools = (
         "pac_inventory pac lz lcfont race_road race_gimmick narc nsb bgmap nttx ntbg card_picture card_picture64 bgtiles ncgr nclr "
-        "card_prop card_limit card_text card_sort deck_index game_text name_filter pack_text rpg_text rpg_font talk tutorial_text message_text "
+        "card_prop card_limit card_text card_sort card_kana deck_index game_text name_filter pack_text rpg_text rpg_font talk tutorial_text message_text "
         "geometry jnt0 mat0 materials nodes pat0 srt0 tex0 teximage txblocks vis0 visibility"
     )
     n.build(inventory, "pac_inventory", project.baserom.as_posix(),
@@ -1136,7 +1149,8 @@ def main() -> int:
         write_rules(n, project)
         write_downloads(n)
         n.build("build.ninja", "configure", implicit=[
-            "tools/configure.py", "tools/pac.py", "tools/card_text.py", "tools/card_sort.py", "tools/card_limit.py", "tools/lcfont.py",
+            "tools/configure.py", "tools/pac.py", "tools/card_text.py", "tools/card_sort.py", "tools/card_kana.py",
+            "tools/card_limit.py", "tools/lcfont.py",
             "tools/card_picture.py", "tools/card_picture64.py", "tools/tutorial_text.py", "tools/race_road.py",
             "tools/race_gimmick.py", "tools/rpg_font.py", "tools/deck_index.py", "tools/name_filter.py",
             "tools/message_text.py", "tools/rpg_text.py", "tools/game_text.py", "tools/pack_text.py", "tools/talk.py",

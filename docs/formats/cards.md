@@ -21,7 +21,7 @@ a third-party write-up and not yet checked; **open** = unknown.
 | `card_pack.bin` | 8 bytes per internal id, from offset 0 (see "`card_pack.bin` record") | verified: `Card_GetRarity`, `Card_GetSlotRarity`, `Card_GetPack`, `Card_GetSlotPack` read record `8 * id`; the file has 4306 records. A third-party write-up has the records start at `0x7A8`, which the code does not do |
 | `card_link.bin` | 1903 records `{u16 cid, u16 target}` (see "`card_link.bin`") | verified: `Card_FindLinkedCards` and the data |
 | `card_pwcost.bin` | One little-endian `u16` cost per internal ID | verified by [Card_GetPasswordCost](#edit-password-costs) at 0x0202B5E4 |
-| `card_kana*` | | open |
+| `card_kana*` | two parallel `u16` arrays indexed by internal ID | [search groups in overlay 3](#edit-card-name-search-keys) for eight suffixes. No confirmed reader for the unsuffixed pair |
 | `bin.pac`: `limitYYYYMM.bin` | 8-byte header (`u16` count at +0) + `u16` entries: cid in bits 0–13, status in bits 14–15 (0 forbidden, 1 limited, 2 semi-limited) | verified against all six files and `Card_GetLimitInList` (see below) |
 | `deck.pac`: `*.ydc` | 8-byte header, then three lists, each a `u16` count followed by that many `u16` cids | verified: the loader `Deck_Load` (`src/main/deck.c`) reads them from offset 8 and does not read the header. The three lists are main, extra and side in that order. The save decoder at 0x0202e968 sends marked side cards to +0x84 and other Fusion and Synchro Monsters to +0xA2 |
 | `bin.pac`: `pack_indx<lang>.bin`, `pack_name<lang>.bin`, `pack_desc<lang>.bin` | 97 pairs of name and description offsets per language | verified in [the pack text reader and all seven languages](#edit-pack-names-and-descriptions) |
@@ -514,6 +514,68 @@ files byte for byte. The full ROM passed SHA-1 with all five card CSVs
 enabled at the same time. Buffer checks do not test how edited text
 wraps or which characters the game can display.
 
+## Edit card name search keys
+
+Export the [extracted members](pac.md#build-a-rom-from-the-extracted-members)
+to a fresh directory. The nine JSON Lines files each rebuild two tables
+without binary templates. To export Spanish alone, append `--language s`
+to the first command.
+
+```sh
+python tools/card_kana.py export extract/eur_pac/Data_arc_pac/bin2 extract/eur_pac/kana
+python tools/configure.py eur --card-kana extract/eur_pac/kana
+ninja pac-sha1
+```
+
+In `card_kana_s.jsonl`, find the row for card 245.
+
+```json
+{"internal_id": 245, "cid": "0x0FA7", "first": "D", "second": "r"}
+```
+
+Change `first` and `second` to `Z` and `a` and run `ninja pac`.
+Keep IDs 1 through 4,305 in order and retain the CID strings checked
+against `card_intid.bin`. Each key occupies a little-endian 16-bit word
+at twice the internal ID in its own file. Both tables start with a
+reserved zero word. An empty string encodes zero.
+
+* The Western tables accept printable ASCII. The keys can differ from
+  the name. For instance, Spanish ID 342 starts with “Má” and uses “Ma”.
+* Japanese, ruby and `base` accept hiragana (CP932 0x829F–0x82F1) and
+  the long vowel mark (0x815B). Read the high byte first to decode a word.
+* The Korean table accepts printable ASCII and preserves two other
+  observed words as literal strings `0x8145` and `0x83B6`.
+
+The eight [suffixes](#language-suffixes) select `card_kana1_<L>.bin`
+and `card_kana2_<L>.bin`. The `base` file controls `card_kana.bin` and
+`card_kana2.bin`. They match the Japanese and ruby pairs in BYYP but
+can be edited independently. Omitted pairs use extracted files. Rerun
+configure after adding or removing JSON Lines files. Combine the option
+with `--card-text` and `--card-sort` to edit names and order separately.
+Restore the original keys and run `ninja pac-sha1` to check the result.
+
+### How the game groups keys
+
+Overlay 3 loads both localized tables at 0x021751CC. In case 0x51
+at 0x021752DC, it compares the first group with the byte at offset
+0x148 and counts matching cards by second group in the halfword array
+at 0xD4. Both readers (0x021745BC and 0x02174638) use
+`Card_GetPropIndex` to index the tables and call 0x021744DC.
+
+ASCII letters map to groups 1 through 26 regardless of case via
+0x0226C7B0. The two-byte lookup searches 178 entries via 0x02292338.
+Japanese applies another mapping at 0x02292344. Korean uses 16
+thresholds at 0x0226C6AC instead. Overlay 8 also loads the explicit
+Japanese first table at 0x02155C2C. No reader for `base` is confirmed.
+
+**Verified on BYYP.** Building all 18 files together with the 16 name
+order tables reproduced the ROM exactly. The Spanish edit changed only
+word 245 in the two Spanish search tables in `bin2.pac`. The
+[ARM check](#check-card-table-lookups) returned groups 26 and 1
+instead of 4 and 18 on the base, `shift` and `shift-ov003` links.
+Restoring the JSON restored the original groups and ROM. The screen
+and the availability of each language in the UI remain untested.
+
 ## Edit card name order
 
 The CSV row order sets the order displayed by the two name lookups.
@@ -551,7 +613,9 @@ to restore the default binary inputs.
 With Unicorn 2.1.4 installed, use the rebuilt ROM for data and one or
 more linked ARM9 images for code. Without `--rom`, each link supplies
 its own data. The default samples five positions per suffix and five
-costs. Add `--all` for every record including zero.
+costs, plus both search keys for five cards per suffix. Add `--all`
+for all positions and costs including zero and all 68,880 localized
+search keys for nonzero IDs.
 
 ```sh
 python tools/check_card_tables.py build/eur build/eur/shift --rom build/eur/pac/yugioh2011_eur.nds
@@ -561,7 +625,9 @@ python tools/check_card_tables.py build/eur/shift --all --rom build/eur/pac/yugi
 The test executes the language substitution at 0x0201686C, PAC index
 loader and lookup, seeks, `Card_GetSortIndex` with and without cached
 ranks, and `Card_GetSortedCid`. It substitutes filesystem and cartridge
-reads, cache maintenance and heap allocation. It does not render a list.
+reads, cache maintenance and heap allocation. It runs the overlay 3
+loader up to `Card_ReloadProps`, then calls each key reader directly
+and checks its result against a separate lookup. It does not render a list.
 
 **Verified on BYYP.** Rebuilding all 16 tables reproduced the ROM.
 Swapping the first two Spanish rows changed only the two Spanish sort

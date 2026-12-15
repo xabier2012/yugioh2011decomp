@@ -198,6 +198,23 @@ copy changed only the intended member and left both following lists intact.
 always `01 CC CC CC`. The loader skips the entire header. The meaning of the
 bytes and the effects of edited decks in a duel remain unverified.
 
+### Deck filename index
+
+**Verified on BYYP.** The deck editor changes the contents of the 305
+members of `deck.pac`. The lookup in [deck_list.c](../../src/main/deck_list.c)
+uses a separate pair in `bin.pac`. The literals at 0x0201818C and 0x02018190
+point to the paths for `deck_fileidx.bin` and `deck_filename.bin`.
+The 508-byte index holds 254 little-endian 16-bit offsets. Splitting
+the name file at consecutive offsets yields 253 distinct NUL-terminated
+ASCII stems. Appending `.ydc` and folding case finds every one in `deck.pac`.
+The longest stem has 21 bytes, which fits the 32-byte path buffer with
+`Deck/`, the extension and the terminating NUL.
+
+**Open.** `DeckList_GetCount` returns 301 and the [second table](#names-shared-with-the-deck-list)
+covers 286–300. Index 253 holds the end offset 3,889. The on-disk index
+has no entries for 254–285. Trace callers before treating any of these
+indices as valid file lookups.
+
 ## Edit card properties in CSV
 
 Start with the [extracted PAC members](pac.md#build-a-rom-from-the-extracted-members).

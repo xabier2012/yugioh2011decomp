@@ -38,6 +38,7 @@ BG_TILE_SUFFIX = ".lz5bg.png"
 TEXTURE_SUFFIX = ".lz5tx.png"
 BLOCK_SUFFIX = ".lz5tx.map.csv"
 SCREEN_SUFFIX = ".lznscr.map.csv"
+NARC_SUFFIX = ".narc.lz"
 PAIRS_PER_CHUNK = 63
 MORE_PAIRS = 0xFFFF
 INDEX_BLOCKS = 64
@@ -196,7 +197,10 @@ def group_sources(sources: list[Path] | tuple[Path, ...]) -> dict[str, dict[str,
     groups = {}
     for path in sources:
         name = path.stem
-        if path.name.endswith(SCREEN_SUFFIX):
+        if path.name.endswith(NARC_SUFFIX):
+            name = path.name
+            kind = "narc"
+        elif path.name.endswith(SCREEN_SUFFIX):
             name = name.removesuffix(".map")
             kind = "screen"
         elif path.name.endswith((MAP_SUFFIX, BLOCK_SUFFIX)):
@@ -260,7 +264,9 @@ def pack_directory(template: Path, directory: Path, output: Path, *replacements:
                 raise ValueError("output would overwrite an uncompressed input")
             if not blob:
                 raise ValueError(f"{name}: missing compression header")
-            if "screen" in inputs:
+            if "narc" in inputs:
+                compressed[name] = inputs["narc"].read_bytes()
+            elif "screen" in inputs:
                 screens[name] = (blob, inputs["screen"])
             elif "texture" in inputs or "blocks" in inputs:
                 from nttx import rebuild
@@ -284,6 +290,7 @@ def pack_directory(template: Path, directory: Path, output: Path, *replacements:
                 compressed[name] = rebuild(blob, inputs["tiles"])
             else:
                 compressed[name] = compress(inputs["raw"].read_bytes(), blob[0])
+
     def member_data(name: str) -> bytes:
         if name not in paths:
             raise ValueError(f"missing companion {name} in {template}")

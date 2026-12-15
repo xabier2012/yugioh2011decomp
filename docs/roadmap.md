@@ -109,6 +109,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     Changing a tile's palette bank updates its map entry and DFPL byte.
 18. [NSCR screen maps](formats/nscr.md) expose 209,920 cells in 271
     CSVs and check their companion NCGR and NCLR files.
+19. [NARC archives](formats/narc.md) rebuild from 560 individual model
+    and animation binaries across 211 compressed containers.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

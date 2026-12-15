@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Extract and rebuild the flat NARC archives in BYYP effect and monmodel PACs.
+
+    python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs
+    python tools/narc.py export model.narc.lz members
+    python tools/narc.py build model.narc.lz members build/model.narc.lz
+
+See docs/formats/narc.md. The compressed template supplies names and order.
+"""
+
+import argparse
+import re
+import struct
+import sys
+from pathlib import Path
+
+from lz import compress, decompress
+
+HEADER = struct.Struct("<4sHHIHH")
+BLOCK = struct.Struct("<4sI")
+COUNT = struct.Struct("<I")
+ENTRY = struct.Struct("<II")
+ROOT = struct.pack("<IHH", 8, 0, 1)
+
+
+def check_name(name: str, seen: set[str]) -> None:
+    # Restrict extraction to the flat ASCII names used by these archives.
+    if (
+        len(name) > 127
+        or not re.fullmatch(r"[a-zA-Z0-9_]+\.bin", name)
+        or re.fullmatch(
+            r"(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\.bin", name, re.IGNORECASE
+        )
+    ):
+        raise ValueError(f"invalid NARC filename {name!r}")
+    key = name.lower()
+    if key in seen:
+        raise ValueError(f"duplicate NARC filename {name!r}")
+    seen.add(key)
+
+
+def parse(data: bytes) -> list[tuple[str, bytes]]:
+    if len(data) < HEADER.size:
+        raise ValueError("truncated NARC header")
+    magic, bom, version, size, pos, count = HEADER.unpack_from(data)
+    if (magic, bom, version) != (b"NARC", 0xFFFE, 0x100):
+        raise ValueError("unsupported NARC header")
+    if size != len(data) or pos != HEADER.size or count != 3:
+        raise ValueError("invalid NARC size or block layout")
+    blocks = []
+    for expected in (b"BTAF", b"BTNF", b"GMIF"):
+        if pos + BLOCK.size > size:
+            raise ValueError("truncated NARC block")
+        tag, length = BLOCK.unpack_from(data, pos)
+        if tag != expected or length < BLOCK.size or length % 4 or pos + length > size:
+            raise ValueError(f"invalid {expected!r} block at {pos:#x}")
+        blocks.append(data[pos + BLOCK.size : pos + length])
+        pos += length
+    if pos != size:
+        raise ValueError("trailing bytes after GMIF")
+    fat, names, payload = blocks
+    if len(fat) < COUNT.size:
+        raise ValueError("missing BTAF count")
+    entries = COUNT.unpack_from(fat)[0]
+    if not entries or len(fat) != COUNT.size + entries * ENTRY.size:
+        raise ValueError("invalid BTAF count")
+    if not names.startswith(ROOT):
+        raise ValueError("expected a single BTNF root directory")
+    pos = len(ROOT)
+    last = 0
+    files = []
+    seen = set()
+    for start, end in ENTRY.iter_unpack(fat[COUNT.size :]):
+        if start != last or end <= start or end > len(payload) or end % 4:
+            raise ValueError(f"invalid BTAF range for file {len(files)}")
+        if pos >= len(names) or not 1 <= names[pos] <= 127:
+            raise ValueError("missing name or unsupported BTNF subdirectory")
+        length = names[pos]
+        pos += 1
+        if pos + length > len(names):
+            raise ValueError("truncated BTNF filename")
+        name = names[pos : pos + length].decode("ascii")
+        check_name(name, seen)
+        files.append((name, payload[start:end]))
+        pos += length
+        last = end
+    if names[pos:] != b"\0" + b"\xff" * (-(pos + 1) % 4):
+        raise ValueError("invalid BTNF terminator or padding")
+    if last != len(payload):
+        raise ValueError("unreferenced data in GMIF")
+    return files
+
+
+def pack(files: list[tuple[str, bytes]]) -> bytes:
+    if not files:
+        raise ValueError("empty NARC")
+    fat = bytearray(COUNT.pack(len(files)))
+    names = bytearray(ROOT)
+    payload = bytearray()
+    seen = set()
+    for name, blob in files:
+        check_name(name, seen)
+        if not blob or len(blob) % 4:
+            raise ValueError(f"{name}: expected a nonempty multiple of four bytes")
+        names.append(len(name))
+        names.extend(name.encode("ascii"))
+        fat.extend(ENTRY.pack(len(payload), len(payload) + len(blob)))
+        payload.extend(blob)
+    names.append(0)
+    names.extend(b"\xff" * (-len(names) % 4))
+    body = bytearray()
+    for tag, block in ((b"BTAF", fat), (b"BTNF", names), (b"GMIF", payload)):
+        body.extend(BLOCK.pack(tag, BLOCK.size + len(block)))
+        body.extend(block)
+    return (
+        HEADER.pack(b"NARC", 0xFFFE, 0x100, HEADER.size + len(body), HEADER.size, 3)
+        + body
+    )
+
+
+def export(source: Path, output: Path) -> None:
+    tree = source.is_dir()
+    files = {}
+    for path in source.rglob("*.narc.lz") if tree else [source]:
+        if tree and not path.is_file():
+            continue
+        folder = output / path.relative_to(source) if tree else output
+        try:
+            entries = parse(decompress(path.read_bytes()))
+        except ValueError as error:
+            raise ValueError(f"{path}: {error}") from error
+        for name, blob in entries:
+            dest = folder / name
+            if dest.exists():
+                raise ValueError(f"refusing to overwrite {dest}")
+            files[dest] = blob
+    if not files:
+        raise ValueError(f"no NARC archives in {source}")
+    for dest, blob in files.items():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with dest.open("xb") as stream:
+            stream.write(blob)
+
+
+def build(template: Path, directory: Path, output: Path) -> None:
+    original = template.read_bytes()
+    names = [name for name, _ in parse(decompress(original))]
+    paths = {path.name: path for path in directory.glob("*.bin") if path.is_file()}
+    if paths.keys() != set(names):
+        diff = sorted(paths.keys() ^ set(names))
+        raise ValueError(
+            f"{directory}: unexpected or missing members: {', '.join(diff)}"
+        )
+    if output.exists() and any(
+        output.samefile(path) for path in [template, *paths.values()]
+    ):
+        raise ValueError("output would overwrite an input")
+    raw = pack([(name, paths[name].read_bytes()) for name in names])
+    data = compress(raw, original[0])
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_bytes(data)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    dump = commands.add_parser(
+        "export", help="extract one compressed NARC or a directory tree"
+    )
+    dump.add_argument("source", type=Path)
+    dump.add_argument("output", type=Path)
+    rebuild = commands.add_parser("build", help="rebuild one compressed NARC")
+    rebuild.add_argument("template", type=Path)
+    rebuild.add_argument("directory", type=Path)
+    rebuild.add_argument("output", type=Path)
+    args = parser.parse_args()
+    if args.command == "export":
+        export(args.source, args.output)
+    else:
+        build(args.template, args.directory, args.output)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError) as error:
+        sys.exit(f"narc: {error}")

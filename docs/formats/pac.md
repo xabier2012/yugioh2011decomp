@@ -62,6 +62,9 @@ For the 64×64 pictures in the same archive, use
 
 ## Edit compressed members
 
+To edit files inside model and effect archives, see
+[NARC extraction and rebuilding](narc.md).
+
 Use indexed PNG sheets for [NCGR tiles](ncgr.md#edit-a-tile-sheet),
 [NTBG background tiles](ntbg.md#edit-background-tiles),
 the [mapless bitmap](ntbg.md#edit-the-mapless-background),

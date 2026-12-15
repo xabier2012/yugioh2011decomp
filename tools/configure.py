@@ -12,6 +12,7 @@ Usage:
     python tools/configure.py eur --decks extract/eur_pac/decks.jsonl
     python tools/configure.py eur --limits extract/eur_pac/limits
     python tools/configure.py eur --lz extract/eur_pac/raw
+    python tools/configure.py eur --narcs extract/eur_pac/narcs
     python tools/configure.py eur --palettes extract/eur_pac/palettes
     python tools/configure.py eur --tiles extract/eur_pac/tiles
     python tools/configure.py eur --maps extract/eur_pac/maps
@@ -129,6 +130,7 @@ parser.add_argument("--card-pictures64", type=Path, help="read 64x64 card PNGs a
 parser.add_argument("--decks", type=Path, help="read decks from this JSON Lines file for the PAC build")
 parser.add_argument("--limits", type=Path, help="read limitYYYYMM.json files from this directory")
 parser.add_argument("--lz", type=Path, help="recompress <archive>/<member>.lz*.raw files from this directory")
+parser.add_argument("--narcs", type=Path, help="rebuild <archive>/<member>.narc.lz directories for the PAC build")
 parser.add_argument("--palettes", type=Path, help="read NCLR and embedded PALT color CSVs from this directory")
 parser.add_argument("--tiles", type=Path, help="read NCGR, NTBG and NTTX PNGs from this directory")
 parser.add_argument("--maps", type=Path, help="read NTBG and NSCR maps and NTTX block CSVs from this directory")
@@ -350,6 +352,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("decks", "$python tools/deck.py build $in $out", description="DECKS $out")
     n.rule("card_limit", "$python tools/card_limit.py build $in $out", description="LIMIT $out")
     n.rule("pack_pac", "$python tools/pac.py pack $in $directory $out $options", description="PACK $out")
+    n.rule("narc", "$python tools/narc.py build $in $out", description="NARC $out")
     n.rule("pack_lz", "$python tools/pac.py pack $in $directory $out $options --raw-list $out.rsp",
            rspfile="$out.rsp", rspfile_content="$raw", description="PACK LZ $out")
     n.rule("pac_config", "$python tools/pac.py rom-config $in $files $out", description="PAC CONFIG")
@@ -452,13 +455,16 @@ MemberSources = dict[str, dict[str, list[str]]]
 def raw_sources(files: dict[str, bytes]) -> MemberSources:
     """Resolve editable compressed members against archive names before writing Ninja."""
     sources = {}
-    for root, pattern in ((args.lz, "*.raw"), (args.palettes, "*.lz*.csv"),
+    for root, pattern in ((args.lz, "*.raw"), (args.narcs, "*" + pac.NARC_SUFFIX), (args.palettes, "*.lz*.csv"),
                           (args.tiles, "*.lz*.png"), (args.maps, "*.lz*.map.csv")):
         if not root:
             continue
         found = False
         for raw in root.rglob(pattern):
-            if not raw.is_file():
+            if pattern == "*" + pac.NARC_SUFFIX:
+                if not raw.is_dir():
+                    continue
+            elif not raw.is_file():
                 continue
             if pattern == "*.lz*.csv" and raw.name.endswith((pac.MAP_SUFFIX, pac.BLOCK_SUFFIX, pac.SCREEN_SUFFIX)):
                 continue
@@ -555,9 +561,18 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
             variables = {"directory": source.as_posix(), "options": " ".join(options)}
             scripts = ["tools/pac.py"]
             if path in raw:
-                inputs = [src for paths in raw[path].values() for src in paths]
-                for name in raw[path]:
-                    del members[name]
+                inputs = []
+                for name, paths in raw[path].items():
+                    original = members.pop(name)
+                    if paths[0].endswith(pac.NARC_SUFFIX):
+                        folder = Path(paths[0])
+                        generated = (directory / "narcs" / Path(path).stem / folder.name).as_posix()
+                        binaries = sorted(p.as_posix() for p in folder.glob("*.bin") if p.is_file())
+                        n.build(generated, "narc", [original, paths[0]],
+                                implicit=["tools/narc.py", "tools/lz.py", *binaries])
+                        inputs.append(generated)
+                    else:
+                        inputs.extend(paths)
                 scripts.extend(inputs)
                 scripts.append("tools/lz.py")
                 bg_tiles = any(src.endswith(pac.BG_TILE_SUFFIX) for src in inputs)

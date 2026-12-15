@@ -1,4 +1,4 @@
-// Startup logos in overlay 2. Display initialization still uses an original object.
+// Display initialization and startup logos in overlay 2.
 #include "ov002/startup.h"
 
 #include <string.h>
@@ -6,6 +6,7 @@
 #include "card.h"
 #include "functions.h"
 #include "gx.h"
+#include "mi.h"
 #include "ov016/transition.h"
 #include "overlay.h"
 #include "registers.h"
@@ -29,6 +30,7 @@ enum {
     LOGO_FIRST_DELAY = 300,
     LOGO_SKIP_FRAMES = 16,
     LOGO_BLACK = 16,
+    LOGO_SPRITE_Y = 192, // below the visible area
     LOGO_BG0 = 1,
     LOGO_MAIN_LAYER = 0,
     LOGO_SUB_LAYER = 5,
@@ -79,6 +81,9 @@ static LogoPaths sLogoPaths = {{
     }
 }};
 
+void Display_ResetBanksAndScroll(void);
+void Display_AllocBuffers(s32 displays);
+void Display_ResetEffects(void);
 void Display_FreeBuffer(s32 display);
 void Display_FlushSprites(s32 display);
 void Display_ClearSprites(s32 display);
@@ -92,9 +97,71 @@ void Display_ApplyEffects(void);
 BOOL func_02011b84(void); // also tested before choosing the initial pair
 s32 func_02015bbc(void); // reads the word at data_020b6a30 + 0x30
 s32 func_ov018_0214e104(void); // callback for the profile path
-BOOL Startup_InitDisplays(void);
+
+enum {
+    POWER_SWAP_DISPLAYS = 0x8000,
+    BG_CHAR_BASE_MASK = 0x07000000,
+    BG_SCREEN_BASE_MASK = 0x38000000,
+    DISP3D_HIGHLIGHT = 1 << 1,
+    DISP3D_ALPHA_TEST = 1 << 2,
+    DISP3D_ALPHA_BLEND = 1 << 3,
+    DISP3D_ANTIALIAS = 1 << 4,
+    DISP3D_STATUS = 0x3000
+};
 
 #pragma optimize_for_size off
+BOOL Startup_InitDisplays(void) {
+    LogoSequence *seq = &gStartupLogos.sequence;
+
+    MIi_CpuClear32(0, seq, sizeof(*seq));
+    if (func_02011b84() && gGameState.region == 0) {
+        seq->pair = 1;
+    }
+
+    // Map all nine banks to LCDC for the clear, then release them for 2D use.
+    REG_POWCNT1 = REG_POWCNT1 & ~POWER_SWAP_DISPLAYS;
+    Display_ResetBanksAndScroll();
+    GX_SetBankForLCDC(VRAM_BANK_ALL);
+    MIi_CpuClearFast(0, VRAM_LCDC, VRAM_LCDC_SIZE);
+    GX_DisableBankForLCDC();
+    MIi_CpuClearFast(LOGO_SPRITE_Y, MAIN_OAM, OAM_SIZE);
+    MIi_CpuClearFast(LOGO_SPRITE_Y, SUB_OAM, OAM_SIZE);
+    MIi_CpuClearFast(0, MAIN_PALETTE, PALETTE_SIZE);
+    MIi_CpuClearFast(0, SUB_PALETTE, PALETTE_SIZE);
+
+    Display_ResetEffects();
+    REG_DISPCNT &= ~LOGO_VISIBLE_PLANES;
+    REG_DB_DISPCNT &= ~LOGO_VISIBLE_PLANES;
+    Display_SelectBrightnessPlanes(0, LOGO_BG0);
+    Display_SelectBrightnessPlanes(1, LOGO_BG0);
+    Display_SetPlaneBrightness(0, -LOGO_BLACK);
+    Display_SetPlaneBrightness(1, -LOGO_BLACK);
+    Display_ApplyEffects();
+    data_020b908c.effects.brightness = 0;
+    GXx_SetMasterBrightness_(&REG_MASTER_BRIGHT, 0);
+    data_020b908c.effects.subBrightness = 0;
+    GXx_SetMasterBrightness_(&REG_DB_MASTER_BRIGHT, 0);
+
+    GX_SetBankForBG(VRAM_BANK_A);
+    GX_SetBankForOBJ(VRAM_BANK_B);
+    GX_SetGraphicsMode(1, 0, 0);
+    REG_DISPCNT &= ~BG_CHAR_BASE_MASK;
+    REG_DISPCNT &= ~BG_SCREEN_BASE_MASK;
+
+    // Leave the write-one-to-clear status bits low on each DISP3DCNT write.
+    REG_DISP3DCNT = REG_DISP3DCNT & ~(DISP3D_STATUS | DISP3D_HIGHLIGHT);
+    REG_DISP3DCNT = (REG_DISP3DCNT & ~DISP3D_STATUS) | DISP3D_ANTIALIAS;
+    REG_DISP3DCNT &= ~(DISP3D_STATUS | DISP3D_ALPHA_TEST);
+    REG_DISP3DCNT = (REG_DISP3DCNT & ~DISP3D_STATUS) | DISP3D_ALPHA_BLEND;
+
+    GX_SetBankForSubBG(VRAM_BANK_C);
+    GX_SetBankForSubOBJ(VRAM_BANK_D);
+    GXS_SetGraphicsMode(0);
+    Display_AllocBuffers(DISPLAY_MAIN);
+    Display_AllocBuffers(DISPLAY_SUB);
+    return TRUE;
+}
+
 void Startup_LoadLogoPair(s32 pair) {
     LogoPaths paths = sLogoPaths;
     s32 row = 0;

@@ -1,4 +1,4 @@
-func_ov000_02141700 kind:function(arm,size=0x3c) addr:0x02141700
+Display_ResetEffects kind:function(arm,size=0x3c) addr:0x02141700
 func_ov000_0214173c kind:function(arm,size=0x21c) addr:0x0214173c
 func_ov000_02141958 kind:function(arm,size=0x40) addr:0x02141958
 Display_EnablePlanes kind:function(arm,size=0x30) addr:0x02141998

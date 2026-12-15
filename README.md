@@ -21,8 +21,8 @@
 | Metric | Now |
 | --- | --- |
 | **Rebuilt ROM** | `ninja sha1` passes. The linker uses objects from the original ROM for unfinished units. |
-| **Matching C functions** | 679 of 21,855 functions (3.11 %) cover 58,738 of 4,516,578 code bytes (1.30 %) |
-| **Linked from C** | 651 functions in 29 complete units cover 50,540 code bytes (1.12 %) |
+| **Matching C functions** | 680 of 21,855 functions (3.11 %) cover 59,266 of 4,516,578 code bytes (1.31 %) |
+| **Linked from C** | 652 functions in 29 complete units cover 51,068 code bytes (1.13 %). All six functions in [overlay 2](docs/code_progress.md#overlay-2-startup-logos) now link from C. |
 | **Code ownership** | [`ninja code-progress`](docs/code_progress.md) separates 215,540 bytes of mapped game code from libraries, metadata and 3,868,862 unclassified bytes. |
 | **Shift tests** | 14 layouts pass static checks. Main and overlay 1 grow together and reach country selection in melonDS. Two combined layouts [match the first save](docs/shift.md#runtime-checks-and-limits). Unicorn covers [overlays 3 and 5](docs/shift.md#grow-each-duel-overlay-separately), [47 and 49](docs/shift.md#separate-overlays-47-and-49) and [startup, title menu input, four exits and the return from overlay 6](docs/shift.md#follow-the-transition-from-overlay-2-to-16). |
 | **Archive rebuild** | [Repacking all 73 PACs](docs/formats/pac.md) from 15,491 extracted members produces a byte-identical ROM. |

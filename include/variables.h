@@ -82,6 +82,21 @@ extern const s16 data_0209d568[]; // 4096 {sin, cos} pairs, 1.3.12 fixed point (
 extern GameState gGameState;
 extern DuelSetup gDuelSetup;
 
+// Script effects address the same brightness fields through a base 0x80 bytes later.
+typedef struct {
+    /* 0x00 */ u8 unk_00[0x24];
+    /* 0x24 */ s16 brightness;    // last value written to REG_MASTER_BRIGHT
+    /* 0x26 */ s16 subBrightness; // to REG_DB_MASTER_BRIGHT
+} DisplayEffects;
+
+typedef struct {
+    /* 0x00 */ u8 unk_00[0x80];
+    /* 0x80 */ DisplayEffects effects;
+} DisplayState;
+
+extern DisplayState data_020b908c;
+extern DisplayEffects data_020b910c;
+
 // The loader and heap manager also address some of these fields separately.
 typedef struct {
     /* 0x00 */ s32 firstIndex;

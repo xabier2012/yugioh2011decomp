@@ -8,20 +8,12 @@
 #include "mi.h"
 #include "registers.h"
 #include "script.h"
+#include "variables.h"
 
 typedef struct {
     /* 0x0 */ ScriptScreenFx *objs;
     /* 0x4 */ s32 count;
 } ScriptScreenFxPool;
-
-// A global display state; only the fields this file uses.
-typedef struct {
-    /* 0x00 */ u8 unk_00[0x24];
-    /* 0x24 */ s16 brightness;    // last value written to REG_MASTER_BRIGHT
-    /* 0x26 */ s16 subBrightness; // to REG_DB_MASTER_BRIGHT
-} UnkStruct_020b910c;
-
-extern UnkStruct_020b910c data_020b910c;
 
 BOOL ScriptScreenFx_ResetWindows(void);
 void ScriptScreenFx_SetWin0Inside(s32 layers, BOOL effects);

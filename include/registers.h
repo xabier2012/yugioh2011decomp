@@ -7,6 +7,17 @@
 #include "types.h"
 
 #define REG_IE (*(vu32 *)0x04000210)
+#define REG_POWCNT1 (*(vu16 *)0x04000304)
+
+// CPU mappings for LCDC VRAM, object attributes and standard palettes.
+#define VRAM_LCDC ((void *)0x06800000)
+#define VRAM_LCDC_SIZE 0xA4000
+#define MAIN_OAM ((void *)0x07000000)
+#define SUB_OAM ((void *)0x07000400)
+#define OAM_SIZE 0x400
+#define MAIN_PALETTE ((void *)0x05000000)
+#define SUB_PALETTE ((void *)0x05000400)
+#define PALETTE_SIZE 0x400
 
 // 2D engine A
 #define REG_DISPCNT (*(vu32 *)0x04000000)

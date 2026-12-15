@@ -13,6 +13,20 @@ void GX_DispOn(void);
 void GX_SetGraphicsMode(s32 dispMode, s32 bgMode, s32 bg0Is3d);
 void GXS_SetGraphicsMode(s32 bgMode);
 
+// Bank masks use one bit per VRAM bank, A through I.
+#define VRAM_BANK_A (1 << 0)
+#define VRAM_BANK_B (1 << 1)
+#define VRAM_BANK_C (1 << 2)
+#define VRAM_BANK_D (1 << 3)
+#define VRAM_BANK_ALL 0x1FF
+
+void GX_SetBankForLCDC(u32 banks);
+u32 GX_DisableBankForLCDC(void);
+void GX_SetBankForBG(u32 banks);
+void GX_SetBankForOBJ(u32 banks);
+void GX_SetBankForSubBG(u32 banks);
+void GX_SetBankForSubOBJ(u32 banks);
+
 // The functions behind the per-screen calls of the SDK: the register of the screen comes
 // first (MASTER_BRIGHT or BLDCNT, or their sub screen copies).
 // brightness: -16 (black) to 16 (white), 0 for none.

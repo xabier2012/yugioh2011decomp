@@ -98,15 +98,26 @@ pair at the end. When present, the second path loads first on layer 0.
 The first path always loads on layer 5. Each target is released before
 loading the next file.
 
-The five compiled functions account for 1,608 bytes of code. All 93
+All six functions link from C and account for 2,136 bytes of code. All 122
 relocations agree by position, type, destination and addend after section
 alignment and resolving the BSS base to `gStartupLogos`. The loader
 contributes 12 code relocations and the path table adds 24 data pointers.
-Only stage 0 still uses an original code object.
+Stage 0 contributes 29 relocations in 528 bytes.
+
+`Startup_InitDisplays` starts with pair 1 only when 0x02011B84 returns
+true and the region is zero. It maps banks A–I to LCDC, clears 0xA4000
+bytes and disables the mapping. Each OAM clear repeats the word 192,
+placing sprites below the visible area. Both palettes start at zero.
+Overlay 0's `Display_ResetEffects` at 0x02141700 clears 0x5C bytes at
+0x02146380 and disables windows on both engines. The startup code hides
+the planes, darkens BG0 and resets both master brightness registers.
+It then assigns banks A and B to the main background and objects,
+C and D to their sub-screen counterparts, and allocates both sprite
+buffers. The GX calls remain in the [SDK objects](arm9_main.md).
 
 Objdiff reports the 20-byte stage table as part of the larger data
-section now. Its matched-data total drops from 11,240 to 11,220 bytes
-because the object comparison also covers alignment gaps. The linked
+section. Its matched-data count excludes this section because the
+object comparison also covers alignment gaps. The linked
 288-byte data section, including the original stage table at offset 4,
 matches byte for byte. The 16-byte state occupies a 32-byte aligned BSS
 range. See [compiler and linker layout](toolchain.md#data-verified-with-dsi12p1-and-the-flags-above).
@@ -124,7 +135,14 @@ early exit. It loads the card files and save, releases the card files
 and checks for a profile. With a profile it writes 0x3004 at 0x020B8F3C
 and a halfword of one at 0x020B8F36, then requests indices 7 and 18.
 Without a profile it requests 28 and 31, reversing overlay 16's order.
-The condition that selects this path in play is still open.
+The condition at 0x02011B84 tests Slot-2 metadata. It calls 0x02091F14
+and then 0x02091EAC with ID 0x18. Both require 0x02091F6C to succeed.
+The first also requires bit 0 of 0x02FFFC35 to be clear. The ID check at
+0x02091ECC rejects module words 0 and 0xFFFF at 0x02FFFC30, then compares
+bits 8–12 with 0x18. If bit 15 is clear, the three bytes at 0x02FFFC32
+are alternatives. The [stage 0 test](shift.md#follow-the-transition-from-overlay-2-to-16)
+exercises this logic with synthetic inputs. Which physical accessory
+triggers the branch in play remains open.
 
 The [callback setter](../src/main/overlay_callbacks.c) resets four words
 starting at `gDuelSetup + 0x64`. The first is the stage index that overlay 2

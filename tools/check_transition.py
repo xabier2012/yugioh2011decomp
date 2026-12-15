@@ -53,9 +53,9 @@ STUBS_31 = (*STAGES_31, BEFORE_UPDATE, AFTER_UPDATE, ON_EXIT_ONE)
 WORK_BUFFER = 0x02300000
 UTILITY_FRAME = "func_ov006_021b2224"
 STUBS_6 = (
-    "func_020150d4",
-    "func_020842e0",
-    "func_0208433c",
+    "Display_ResetBanksAndScroll",
+    "GX_SetBankForSubBG",
+    "GX_SetBankForSubOBJ",
     "func_02084380",
     "func_020843d0",
     "func_0208c7b4",
@@ -87,6 +87,113 @@ STUBS = (
 )
 
 
+def check_displays(root, table, addresses):
+    """Run stage 0 with memory-backed display registers and a two-buffer heap."""
+    cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+    cpu.mem_map(0x02000000, 0x400000)
+    cpu.mem_map(0x04000000, 0x2000)
+    cpu.mem_map(0x05000000, 0x1000)
+    cpu.mem_map(0x06800000, 0xA4000)
+    cpu.mem_map(0x07000000, 0x1000)
+    cpu.mem_write(0x02000000, (root / "build/arm9.bin").read_bytes())
+    for module in ("ov000", "ov002"):
+        cpu.mem_write(
+            table[module][1], (root / f"build/arm9_{module}.bin").read_bytes()
+        )
+
+    # Emulate the shared cartridge metadata, leaving both ID checks intact.
+    cpu.mem_map(0x02FFF000, 0x1000)
+
+    def hook(uc, pc, size, user_data):
+        if pc == addresses["Heap_Alloc"]:
+            check("sprite buffer size", uc.reg_read(UC_ARM_REG_R0), 0xA4C)
+            check("sprite alignment", uc.reg_read(UC_ARM_REG_R1), 4)
+            check("sprite group", uc.reg_read(UC_ARM_REG_R2), 1)
+            result = WORK_BUFFER + len(allocated) * 0x1000
+            allocated.append(result)
+            uc.mem_write(result, b"\xa5" * 0xA4C)
+        else:
+            result = present
+        uc.reg_write(UC_ARM_REG_R0, result)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    for name in ("Heap_Alloc", "func_02091f6c"):
+        address = addresses[name]
+        cpu.hook_add(UC_HOOK_CODE, hook, begin=address, end=address)
+
+    def word(address):
+        return struct.unpack("<I", cpu.mem_read(address, 4))[0]
+
+    brightness = addresses["data_020b908c"] + 0xA4
+    check("brightness alias", addresses["data_020b910c"] + 0x24, brightness)
+    logos = addresses["gStartupLogos"]
+    # Region, presence, module ID, three extra IDs, flags, first pair.
+    cases = (
+        (0, 0, 0x1801, 0, 0, 0),
+        (0, 1, 0x1801, 0, 0, 1),
+        (0, 1, 0x1801, 0, 1, 0),
+        (0, 1, 0x1701, 0, 0, 0),
+        (0, 1, 0x1701, 0x180000, 0, 1),
+        (0, 1, 0x9701, 0x180000, 0, 0),
+        (0, 1, 0, 0x18, 0, 0),
+        (0, 1, 0xFFFF, 0x18, 0, 0),
+        (1, 1, 0x1801, 0, 0, 0),
+        (2, 1, 0x1801, 0, 0, 0),
+        (3, 1, 0x1801, 0, 0, 0),
+    )
+    for region, present, module_id, extra_ids, flags, pair in cases:
+        allocated = []
+        cpu.mem_write(
+            0x02FFFC30, struct.pack("<HI", module_id, extra_ids | flags << 24)
+        )
+        cpu.mem_write(addresses["gGameState"] + 0x30, struct.pack("<I", region))
+        cpu.mem_write(logos, b"\xa5" * 16)
+        cpu.mem_write(brightness, b"\xff" * 4)
+        cpu.mem_write(0x04000304, b"\xff\xff")
+        cpu.mem_write(0x04000060, b"\xff\xff")
+        cpu.mem_write(0x06800000, b"\xa5" * 0xA4000)
+        cpu.mem_write(0x05000000, b"\xa5" * 0x1000)
+        cpu.mem_write(0x07000000, b"\xa5" * 0x1000)
+        for base in (0x04000000, 0x04001000):
+            cpu.mem_write(base, b"\xff" * 4)
+            cpu.mem_write(base + 0x6C, b"\xff\xff")
+        cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
+        cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
+        cpu.emu_start(addresses["Startup_InitDisplays"], RETURN, count=300000)
+        check("display init return", cpu.reg_read(UC_ARM_REG_PC), RETURN)
+        check("display stage complete", cpu.reg_read(UC_ARM_REG_R0), 1)
+        check("skip flag preserved", word(logos), 0xA5A5A5A5)
+        check("initial phase", word(logos + 4), 0)
+        check("initial frame", word(logos + 8), 0)
+        check("initial pair", word(logos + 12), pair)
+        check("display routing", word(0x04000304) & 0xFFFF, 0x7FFF)
+        check("VRAM banks A-D", word(0x04000240), 0x84848281)
+        check("VRAM banks E-G", word(0x04000244) & 0xFFFFFF, 0)
+        check("VRAM banks H-I", word(0x04000248) & 0xFFFF, 0)
+        check("3D flags", word(0x04000060) & 0xFFFF, 0xCFF9)
+        check("background bases", word(0x04000000) & 0x3F000000, 0)
+        check("stored brightness", word(brightness), 0)
+        check("sprite buffers", len(allocated), 2)
+        for i, base in enumerate((0x04000000, 0x04001000)):
+            check("hidden planes and windows", word(base) & 0xFF00, 0)
+            check("master brightness", word(base + 0x6C) & 0xFFFF, 0)
+            check(
+                "sprite pointer", word(addresses["data_020b6a28"] + 4 * i), allocated[i]
+            )
+            check("sprite selector", word(allocated[i] + 0xA44), i + 1)
+            transfer = ("func_02083350", "func_02083390")[i]
+            check("OAM transfer", word(allocated[i] + 0xA48), addresses[transfer] | 1)
+        if cpu.mem_read(0x06800000, 0xA4000) != bytes(0xA4000):
+            raise SystemExit("VRAM clear differs")
+        if cpu.mem_read(0x05000000, 0x1000) != bytes(0x800) + b"\xa5" * 0x800:
+            raise SystemExit("palette clear differs")
+        if (
+            cpu.mem_read(0x07000000, 0x1000)
+            != struct.pack("<I", 192) * 512 + b"\xa5" * 0x800
+        ):
+            raise SystemExit("OAM clear differs")
+
+
 def run(root: Path) -> None:
     rom = (root / "yugioh2011_eur.nds").read_bytes()
     table = overlays(rom)
@@ -102,6 +209,7 @@ def run(root: Path) -> None:
             re.MULTILINE,
         )
     }
+    check_displays(root, table, addresses)
     state = addresses["gOverlayState"]
     current = addresses["gGameState"]
     check("duel setup offset", addresses["gDuelSetup"] - current, 0xB00)
@@ -565,7 +673,7 @@ def run(root: Path) -> None:
         check("consumed request", word(state + 32), 0)
         check("preserved callback", word(current), installed)
     print(
-        f"{root} OK: 2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
+        f"{root} OK: displays, 2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"
     )
 

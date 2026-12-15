@@ -23,7 +23,7 @@ STUBS = (
     "func_ov031_021672a4",
     "func_ov031_02179440",
     "func_ov031_02179484",
-    "func_020150d4",
+    "Display_ResetBanksAndScroll",
     "func_ov028_0214c8bc",
     "func_ov028_0214c840",
     "NNS_G3dInit",

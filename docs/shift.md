@@ -154,7 +154,17 @@ python -m pytest -q tools/test_shift.py tools/test_transition_overlays.py
 python tools/check_transition.py build/eur build/eur/shift-transition build/eur/shift-handoff
 ```
 
-The CPU test reads the callback at 0x02015FC8 in main and checks
+The CPU test runs `Startup_InitDisplays` in isolation with overlays 0
+and 2 resident. It supplies two allocations, synthetic Slot-2 metadata at
+0x02FFFC30 and the presence result at 0x02091F6C. Eleven cases exercise
+the actual predicate at 0x02011B84, including a match on an extra ID.
+The actual ARM and Thumb code clears VRAM, OAM and palettes, sets the
+bank registers and initializes the sprite buffers. The test checks the
+two transfer callbacks, display flags, brightness and initial logo pair
+in regions 0–3. RAM stands in for video memory and registers. This
+does not simulate display timing or the hardware effects of bank mapping.
+
+The dispatcher test reads the callback at 0x02015FC8 in main and checks
 the [startup dispatcher](code_progress.md#overlay-2-startup-logos).
 It supplies zero and one to test each of the first three stages,
 executes stage 3 and checks that both display buffers are freed

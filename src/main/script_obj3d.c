@@ -116,8 +116,6 @@ void func_01fff454(s32 *mode, u16 *color);
 void func_01fff48c(s32 *mode, u16 *color);
 void func_01fff4c4(s32 *mode, u16 *color);
 void func_01fff4fc(s32 *mode, u16 *color);
-void Heap_SetCurrent(s32 heap);
-s32 Heap_GetCurrent(void);
 BOOL ScriptLoad_Cancel(ScriptLoadCancel *cancel);
 void ScriptState_GetCameraRotation(MtxFx43 *dest);
 BOOL ScriptObj3d_StopPolygon(ScriptObj3d *obj);

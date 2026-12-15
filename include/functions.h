@@ -8,11 +8,9 @@
 // are not here: once identified, they are declared in the headers under libs/.
 // Sorted by address.
 
+#include "heap.h"
 #include "types.h"
 
-void Heap_FreeTransitionGroups(void);
-void *Heap_Alloc(s32 size, s32 align, s32 group);
-void Heap_Free(void *ptr);
 s32 Link_GetMode(void);
 BOOL func_02011b84(void);
 // Index of an ordered pair in a 49-entry table, or -1.

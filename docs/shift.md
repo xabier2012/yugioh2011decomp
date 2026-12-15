@@ -357,6 +357,11 @@ dispatcher again.
 
 ### Main loop
 
+The same replay runs [heap routing and group cleanup](code_progress.md#heap-routing-and-cleanup)
+on two expanded heaps before the main loop checks. This separate CPU
+instance uses the linked allocator, visitor and interrupt routines.
+The frame tests below substitute callbacks to isolate loop behavior.
+
 `Game_MainLoop` at 0x02016394 checks the function pointer at
 0x020B910C + 0x28 on every iteration. When it is null, `Game_RunFrame`
 at 0x020162E4 updates input, applies the pending transition, checks

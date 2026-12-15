@@ -85,7 +85,7 @@ def run(root: Path, image: Path) -> None:
             allocations.append(arg)
         elif name == "Heap_Free":
             releases.append(arg)
-        elif name == "func_0207c444":
+        elif name == "NNS_FndFreeToExpHeap":
             releases.append(second)
         uc.reg_write(UC_ARM_REG_R0, result)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
@@ -97,7 +97,7 @@ def run(root: Path, image: Path) -> None:
         "func_0207c488",
         "Heap_Alloc",
         "Heap_Free",
-        "func_0207c444",
+        "NNS_FndFreeToExpHeap",
         "DC_StoreRange",
         "DC_FlushRange",
     ):

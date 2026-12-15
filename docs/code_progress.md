@@ -328,6 +328,38 @@ position. This explains why contact at +0x24 can differ from held at
 requires a new press and at least two set bits in the last 30 updates,
 regardless of the distance between presses. See the [CPU checks](shift.md#follow-the-transition-from-overlay-2-to-16).
 
+## Heap routing and cleanup
+
+[heap.c](../src/main/heap.c) spans 0x02016444–0x020165AC. Its ten
+Thumb sections occupy 360 bytes after four-byte alignment. The three
+empty functions account for six bytes of instructions and six bytes
+of padding. Their purpose remains open. The first two calls are in
+overlays 30 and 6 at 0x02160D64 and 0x0216DD44. The third entry has
+68 call sites. The empty bodies establish no parameter types.
+
+All 28 ELF relocations agree on site, type, symbol and explicit addend.
+The 15 Thumb calls use different placeholder instructions in the two
+objects with the same addend of -4. The remaining bytes match after
+alignment. The linker resolves both versions to the same calls.
+
+The [linked heap test](../tools/check_heaps.py) runs as part of the
+[transition checks](shift.md#main-loop). It creates two 16 KiB expanded
+heaps and exercises both initial IRQ masks. The game uses the secondary
+heap when the enable flag, selector and handle are all nonzero. Group 5
+temporarily selects that heap and passes group 0 to the allocator.
+The selector resets to zero even if allocation fails. The count at
+`gOverlayState + 0x28` increases on every attempt.
+
+The free path checks the address against the enabled secondary heap,
+independently of the current selector. The test follows the used-block
+lists after freeing a single group and after a transition. The latter
+releases primary groups 0 through 2 and leaves primary group 3 and
+secondary allocations intact. Two separate mutations in the combined
+transition layout failed the replay. Changing the special group from
+5 to 4 assigned the wrong group to a block. Stopping cleanup before
+group 2 left an extra block. The SDK allocator and visitor remain
+linked from the original objects.
+
 ## Interrupt setup and duel records
 
 The thirteen functions in [game_startup.c](../src/main/game_startup.c) span

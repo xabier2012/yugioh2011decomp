@@ -13,6 +13,7 @@ u32 OS_SetIrqMask(u32 mask);
 u32 OS_EnableIrqMask(u32 mask);
 u32 OS_EnableInterrupts(void);
 u32 OS_DisableInterrupts(void);
+u32 OS_RestoreInterrupts(u32 mask);
 
 // Lock IDs 0x40-0x7F for the card and cartridge buses. OS_GetLockID returns -3 when none is
 // free.

@@ -11,6 +11,7 @@ import name_filter
 import ntbg
 import pac
 from check_country import check_country
+from check_heaps import check_heaps
 from check_lesson import check_lesson_frames
 from check_overlay18 import check_menu_destination, check_overlay18_menu
 from check_shift import check, overlays
@@ -1859,6 +1860,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
             re.MULTILINE,
         )
     }
+    check_heaps(root, addresses)
     check_displays(root, table, addresses)
     check_frame_loop(root, addresses)
     # Overlay 29 reads contact and both coordinates directly from gTouch.

@@ -321,6 +321,17 @@ python tools/rename_symbol.py func_020162e4 Game_RunFrame
 python tools/rename_symbol.py func_02016394 Game_MainLoop
 ```
 
+The two heap handle literals address fields of `gOverlayState`.
+The allocator selects their addresses and loads the handle after
+disabling interrupts. The field offsets match the direct accesses
+in the group visitor and the secondary heap range check. The folds
+preserve five references to the primary field and four to the secondary.
+
+```sh
+python tools/dsd_fix.py fold-symbol main data_020b999c gOverlayState
+python tools/dsd_fix.py fold-symbol main data_020b99c0 gOverlayState
+```
+
 ### 7. Long-jump `bl` relocations inside one function (verified)
 
 A Thumb `bl` that the compiler uses as a long jump inside a big function (fix 1) gets a

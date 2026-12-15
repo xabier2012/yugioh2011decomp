@@ -1377,8 +1377,6 @@ static const char *const sPackLanguageSuffixes[] = {
     sPackSuffixIta, sPackSuffixSpa, sPackSuffixKor, sPackSuffixRubi,
 };
 
-void func_0201644c(void);
-
 // One cached index record per monster image slot. Each offset table
 // includes an extra end offset, so each image spans two adjacent offsets.
 #define MON_MINI_FIRST_CID 0xF3C

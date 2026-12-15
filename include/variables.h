@@ -163,6 +163,11 @@ typedef struct {
     /* 0x24 */ OverlayCallback callback;
     /* 0x28 */ s32 allocationCount;
     /* 0x2C */ void *heap;
+    /* 0x30 */ u8 unk_30[0x38 - 0x30];
+    /* 0x38 */ BOOL secondaryHeapEnabled;
+    /* 0x3C */ s32 currentHeap;
+    /* 0x40 */ u8 unk_40[0x50 - 0x40];
+    /* 0x50 */ void *secondaryHeap;
 } OverlayState;
 
 extern OverlayState gOverlayState;

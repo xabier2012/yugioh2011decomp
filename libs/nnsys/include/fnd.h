@@ -31,4 +31,18 @@ typedef struct {
 
 void NNS_FndInitAllocatorForExpHeap(NNSFndAllocator *allocator, void *heap, s32 alignment);
 
+// Only the upper bound is needed to route a block to its owning heap.
+typedef struct {
+    /* 0x00 */ u8 unk_00[0x1C];
+    /* 0x1C */ void *end;
+} NNSFndHeapHeader;
+
+typedef void (*NNSFndHeapVisitor)(void *block, void *heap, u32 userData);
+
+void *NNS_FndAllocFromExpHeapEx(void *heap, u32 size, s32 alignment);
+void NNS_FndFreeToExpHeap(void *heap, void *block);
+u16 NNS_FndSetGroupIDForExpHeap(void *heap, u16 group);
+void NNS_FndVisitAllocatedForExpHeap(void *heap, NNSFndHeapVisitor visitor, u32 userData);
+u16 NNS_FndGetGroupIDForMBlockExpHeap(const void *block);
+
 #endif // NNSYS_FND_H

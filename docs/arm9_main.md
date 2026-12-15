@@ -69,6 +69,7 @@ name also rests on its neighbours or on how it is called. Sorted by address.
 | 0x0203d0d4 | `MTX_LookAt` | TwlSDK FX | `(camPos, camUp, target, mtx)`: normalizes `camPos - target`, gets the other two axes with cross products, and stores the three as columns with minus their dot products with `camPos` in the fourth row | verified |
 | 0x0203d604 | `MTX_PerspectiveW` | TwlSDK FX | `(fovySin, fovyCos, aspect, near, far, scaleW, mtx)`: fills a 4x4 projection matrix through the hardware divider, with `-scaleW` at [2][3]. Called by `G3i_PerspectiveW_` | likely |
 | 0x0203ddc8 | `VEC_Fx16Normalize` | TwlSDK FX | `(src, dest)`: squares and adds three 16-bit components, and scales them by the inverse square root (hardware divider and square root) | verified |
+| 0x0203f398 | `NNS_G2dEntryOamManagerOam` | NitroSystem G2D | 146 references. Checks the manager's remaining capacity, then copies three halfwords per eight-byte object into the buffer at 0x02129820 + engine × 0x540 + 0x100. Returns 0 on overflow and 1 on success. The upload routine at 0x0203f5fc uses the same base. | verified behavior, likely API name |
 | 0x0204abe8 | `NNS_G3dInit` | NitroSystem G3D | Calls `G3X_Init` and an init function of its own, then sets the geometry FIFO interrupt condition (GXSTAT bits 30-31 = 2) | likely |
 | 0x0204f308 | `NNS_GfdInitFrmTexVramManager` | NitroSystem GFD | `(slotCount, useAsDefault)`: resets a table of texture VRAM regions of 0x20000 and 0x10000 bytes; with the flag it installs its allocate function (0x0204f408, which returns a key: address >> 3, size >> 4 from bit 16, bit 31 for 4x4-compressed textures) and a free function that does nothing | likely |
 | 0x0204f578 | `NNS_GfdInitFrmPlttVramManager` | NitroSystem GFD | `(size, useAsDefault)`: resets a head and a tail over `size` bytes of palette VRAM; with the flag it installs its allocate function (0x0204f5c4: 8- or 16-byte alignment, 4-color palettes below 0x10000) and a free function that does nothing | likely |
@@ -150,6 +151,7 @@ and `libs/msl/include/`.
 | Range | Unit | What it is | Certainty |
 | --- | --- | --- | --- |
 | 0x02018230-0x020185dc | `src/main/deck.c` | Decks: load a `.ydc` file (counts at +8, then main, extra and side lists), enforce the per-card limit, store and restore deck slots with their names | verified (code); side/extra naming likely |
+| 0x02022bf4-0x02022d70 | [`src/main/card_info.c`](../src/main/card_info.c) | [Card information panel](#card-information-panel), including the link icon, animation cleanup, description mask and nine shared slots at 0x021115b8 | verified code and slot storage, original file start open |
 | 0x02022d70-0x02023750 | `src/main/card_lists.c` | Frames, types, artworks, names, summoning conditions, Spell Speeds, turn counts, level-up lines and Speed Spells. The 39 tables occupy 0x0209ba10-0x0209c56c. No caller for the 12 cids at 0x0209bacc has been found. The preceding function at 0x02022d08 shares globals with 0x02022cec and 0x02022cb8, and the preceding table at 0x0209b984 is used at 0x02022180 | verified code and data, original file boundary likely |
 | 0x02023750-0x020240f0 | `src/main/card_archetype.c` | The archetypes: 112 tests reached by number through `Card_IsInArchetype` (table `sArchetypeChecks`) and eight more functions outside the table, nearly all a binary search of one list of cids (`.rodata` 0x0209c56c-0x0209d298). `include/card_archetype.h` labels 105 of the 112 (`ARCHETYPE_*`) | verified (code); names from the lists, see Names |
 | 0x020240f0-0x020246c8 | `src/main/pac_block.c`, `pac_path.c`, `pac_init.c` | `Pac_*`: the cache of `.pac` indexes (see [formats/pac.md](formats/pac.md#how-the-game-reads-them)). Not matched yet: `Pac_TakeBlock` (0x020241e4), `Pac_GetIndex` (0x02024354) and `RomFile_Lookup` (0x02024598), which normalizes a path, hashes its directory, finds the name in the cached index and fills in ROM offset and size | verified (code) |
@@ -175,6 +177,34 @@ if the file is absent. Its letters at 0x020a9cd8 are `j`, `e`, `g`, `f`, `i`, `s
 the field through a smaller view at +0x2400 with +0x38 in the load
 ([address generation](toolchain.md#statements-arguments-and-addresses-verified-with-dsi12p1-and-the-flags-above)).
 
+### Card information panel
+
+The seven functions at 0x02022bf4 share state with the draw loop at
+0x02022380. The loop reads the card description at 0x0202279e. When
+the mask at 0x02112448 + 0x34 is nonnegative, the loop at 0x02022952
+tests up to 30 bits. It prefixes each populated fragment with `@T0`
+for a set bit or `@T1` for a clear bit. The visual meaning of the tags
+is open. Overlay 3 passes the mask at 0x02173d74.
+
+`CardInfo_SetDescriptionMask` restarts text rendering for every nonnegative
+mask and when switching from a nonnegative mask to -1. In sprite mode
+it also clears 0x2140 bytes at character base + 0x28a0. Other negative
+transitions only store the new mask. The panel state at 0x02111bc8 and
+the display parameters at 0x02111c48 remain external.
+
+The link icon occupies the upper right 16 × 16 pixels. In background mode
+its four map entries start at column 30 with palette 14. In sprite mode
+the same object is submitted twice with palette 13, first normally and
+then as an OBJ window. The level selects a 128-byte image.
+
+Isolated ARM execution in Unicorn covered the normal and mod links and
+all six shift variants. Test both sprite settings with old and new masks
+from {-2, -1, 0, 1, 7}. Check the cleared region and its guard words.
+For link modes 0, 1 and 2 and levels 0 through 3, check the map or the
+two OAM entries, including the untouched fourth halfword and a second
+submission to a full manager. The test supplied link values and a screen
+buffer and intercepted file releases. Actual screen output remains open.
+
 ### Names
 
 Names follow [CONTRIBUTING.md](../CONTRIBUTING.md#naming): a name says what the code does. For a
@@ -185,6 +215,10 @@ beyond what the code proves.
 
 | Name | Address | Evidence | Certainty |
 | --- | --- | --- | --- |
+| `Link_GetMode`, `Link_GetLevel`, `CardInfo_LoadLinkIcons` | 0x0200ff44, 0x0201000c, 0x02020bf8 | The loader skips mode 0, chooses `wf_icons` in mode 2 and `wl_icons` otherwise. Each has a background and a sprite version. The draw routine indexes these images by level. | verified selection, likely link strength |
+| `Display_GetScreenBase`, `Display_GetCharBase` | 0x0201b42c, 0x0201b47c | Dispatch by layer to screen map and character memory helpers. The character lookup also returns OBJ bases for layers 4 and 9. | verified |
+| `CardInfo_FreeAnimation`, `CardInfo_InitObj` | 0x020206fc, 0x0202189c | The first frees two files per slot and clears the active word. The second packs position, shape, mode, tile and palette into the first six bytes of an OAM entry. | verified behavior |
+| `CardInfo_SetDuelMode`, `CardInfo_GetSlot`, `CardInfo_SetSlot` | 0x02022cb8-0x02022cdc | Overlay 3 forwards its mode at 0x021466b4. The draw loop tests for 4 at 0x020223b0. Overlay 3 tests slots 5 and 8 at 0x021724f4 and 0x02172504. | verified accesses, individual slot meanings open |
 | `Heap_SetCurrent`, `Heap_GetCurrent` | 0x02016450, 0x0201645c | Write and read the word at 0x020b99ac that picks one of two heaps (Ghidra; not decompiled) | verified; what the two heaps are for is open |
 | `Heap_Alloc` | 0x02016468 | `(size, align, group)`: with interrupts off, allocates from the heap that word picks and counts the allocation; group 5 uses the second heap for that one call. 264 calls in the ROM (Ghidra; not decompiled) | verified; the other values of `group` are open |
 | `Heap_Free` | 0x020164dc | Does nothing for NULL; gives the block back to the heap it came from. 413 calls (Ghidra; not decompiled) | verified |

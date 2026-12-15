@@ -28,6 +28,11 @@ src/main/func_0201d974.c:
     complete
     .text       start:0x0201d974 end:0x0201d9b4
 
+src/main/card_info.c:
+    complete
+    .text       start:0x02022bf4 end:0x02022d70
+    .bss        start:0x021115b8 end:0x021115dc
+
 src/main/card_lists.c:
     complete
     .text       start:0x02022d70 end:0x02023750

@@ -51,7 +51,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 
 1. SDK headers written by hand from what the binary shows (`libs/*/include/`).
 2. All game code of ARM9 main (0x02000c5c-0x020310e4), in contiguous stretches, one source file
-   at a time. Started: archives, decks, scripts, cards and saves ([arm9_main.md](arm9_main.md)).
+   at a time. Work includes archives, decks, scripts, cards and saves
+   ([arm9_main.md](arm9_main.md)). Seven [card information panel functions](arm9_main.md#card-information-panel)
+   now link from C. The preceding draw loop remains delinked.
 3. [Code ownership](code_progress.md) covers the main game and library
    ranges and the overlay 16 transition. `ninja code-progress` reports
    the remaining unclassified code separately. Map the other overlays

@@ -136,6 +136,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     along with their indexes, categories and duplicate groups.
 31. [Japanese RPG script message lists](formats/rpg_mes.md) rebuild
     all 97 compressed lists, including 325 records across four scripts.
+32. [RPG script containers](formats/rpg_ws.md) rebuild all 97 scripts
+    with editable immediate operands, branch targets and binary data.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

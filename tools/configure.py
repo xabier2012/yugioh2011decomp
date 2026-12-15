@@ -24,6 +24,7 @@ Usage:
     python tools/configure.py eur --tutorial-commands extract/eur_pac/tutorial_commands
     python tools/configure.py eur --rpg-text extract/eur_pac/rpg_text
     python tools/configure.py eur --rpg-mes extract/eur_pac/rpg_mes
+    python tools/configure.py eur --rpg-ws extract/eur_pac/rpg_ws
     python tools/configure.py eur --game-text extract/eur_pac/game_text
     python tools/configure.py eur --pack-text extract/eur_pac/pack_text
     python tools/configure.py eur --talk extract/eur_pac/talk
@@ -158,6 +159,7 @@ parser.add_argument("--tutorial-text", type=Path, help="read tuto_text_<language
 parser.add_argument("--tutorial-commands", type=Path, help="read tuto_cmd_<lesson>.csv files from this directory")
 parser.add_argument("--rpg-text", type=Path, help="read RPG <group>_<language>.jsonl files from this directory")
 parser.add_argument("--rpg-mes", type=Path, help="read RPG_SCRIPT_J/*.lzmes.jsonl script messages from this directory")
+parser.add_argument("--rpg-ws", type=Path, help="rebuild RPG_SCRIPT_J/*.lzws script directories for the PAC build")
 parser.add_argument("--game-text", type=Path, help="read game_<language>.jsonl and dlg_<language>.jsonl from this directory")
 parser.add_argument("--pack-text", type=Path, help="read pack_text_<language>.jsonl files from this directory")
 parser.add_argument("--talk", type=Path, help="read talk_<language>.jsonl files from this directory")
@@ -460,6 +462,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("card_limit", "$python tools/card_limit.py build $in $out", description="LIMIT $out")
     n.rule("pack_pac", "$python tools/pac.py pack $in $directory $out $options", description="PACK $out")
     n.rule("narc", "$python tools/narc.py build $in $out", description="NARC $out")
+    n.rule("rpg_ws", "$python tools/rpg_ws.py build $in $out", description="RPG SCRIPT $out")
     n.rule("pack_lz", "$python tools/pac.py pack $in $directory $out $options --raw-list $out.rsp",
            rspfile="$out.rsp", rspfile_content="$raw", description="PACK LZ $out")
     n.rule("pac_config", "$python tools/pac.py rom-config $in $files $out", description="PAC CONFIG")
@@ -565,12 +568,13 @@ def raw_sources(files: dict[str, bytes]) -> MemberSources:
     for root, pattern in ((args.lz, "*.raw"), (args.narcs, "*" + pac.NARC_SUFFIX), (args.palettes, "*.lz*.csv"),
                           (args.tiles, "*.lz*.png"), (args.maps, "*.lz*.map.csv"),
                           (args.cells, "*" + pac.CELL_SUFFIX), (args.animations, "*" + pac.ANIMATION_SUFFIX),
-                          (args.multicells, "*.lznm[ac]r.csv"), (args.rpg_mes, "*" + pac.RPG_MES_SUFFIX)):
+                          (args.multicells, "*.lznm[ac]r.csv"), (args.rpg_mes, "*" + pac.RPG_MES_SUFFIX),
+                          (args.rpg_ws, "*" + pac.RPG_WS_SUFFIX)):
         if not root:
             continue
         found = False
         for raw in root.rglob(pattern):
-            if pattern == "*" + pac.NARC_SUFFIX:
+            if pattern in ("*" + pac.NARC_SUFFIX, "*" + pac.RPG_WS_SUFFIX):
                 if not raw.is_dir():
                     continue
             elif not raw.is_file():
@@ -781,6 +785,13 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                         binaries = sorted(p.as_posix() for p in folder.glob("*.bin") if p.is_file())
                         n.build(generated, "narc", [original, paths[0]],
                                 implicit=["tools/narc.py", "tools/lz.py", *binaries])
+                        inputs.append(generated)
+                    elif paths[0].endswith(pac.RPG_WS_SUFFIX):
+                        folder = Path(paths[0])
+                        generated = (directory / "rpg_ws" / folder.name).as_posix()
+                        sources = [(folder / file).as_posix() for file in ("code.csv", "data.bin")]
+                        n.build(generated, "rpg_ws", [original, paths[0]],
+                                implicit=["tools/rpg_ws.py", "tools/lz.py", *sources])
                         inputs.append(generated)
                     else:
                         inputs.extend(paths)

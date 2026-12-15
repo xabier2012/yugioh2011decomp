@@ -21,7 +21,6 @@ extern const char data_020ab3bc[]; // "/card64/"
 extern const char data_020ab3c8[]; // "/monmini/"
 extern const char data_020ab3d4[]; // "/card24/"
 
-void func_0201c03c(ScriptLoadTarget *target);
 void func_0201c0b4(void *handle, s32 unk1, s32 unk2);
 
 // The four decimal digits at s.
@@ -84,11 +83,11 @@ BOOL ScriptLoad_RunNext(s32 mode) {
         break;
     case 1:
     case 2:
-        func_0201c03c(entry->target);
+        Display_LoadGraphics(entry->target);
         break;
     case 3:
         if (entry->target->unk_10 != -1) {
-            func_0201c03c(entry->target);
+            Display_LoadGraphics(entry->target);
         }
         break;
     case 4:

@@ -942,6 +942,9 @@ def write_builds(n: ninja_syntax.Writer, project: Project, files: dict[str, byte
         obj = (project.build / source).with_suffix(".o")
         source_objects.append(obj.as_posix())
         lang = "-lang=c++" if source.suffix == ".cpp" else "-lang=c"
+        # Repeated paths in the startup table point to the same string objects.
+        if source.as_posix() == "src/ov002/startup.c":
+            lang += " -str reuse"
         n.build(obj.as_posix(), "mwcc", source.as_posix(), implicit=tools_implicit,
                 variables={"cc_flags": lang, "basedir": native(obj.parent), "basefile": obj.with_suffix("").as_posix()})
     n.newline()

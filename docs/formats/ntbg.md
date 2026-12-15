@@ -273,7 +273,12 @@ of 16-bit BGR555 words at block +12. Red occupies bits 0–4, green 5–9
 and blue 10–14. Bit 15 is clear in all 1,073,076 original words. The
 writer preserves that bit, padding and all subsequent blocks.
 
-The NTBG reader at 0x0201C03C walks blocks by their size at +4. It
+The [startup loader](../code_progress.md#overlay-2-startup-logos) uses five
+members of `logo.pac`. Each has PALT at 0x10 and BGDT at 0x21C. The
+[ARM transition test](../shift.md#follow-the-transition-from-overlay-2-to-16)
+checks both handler calls for every pair in the regional sequences.
+
+The NTBG reader `Display_LoadGraphics` at 0x0201C03C walks blocks by their size at +4. It
 dispatches `PALT` to 0x0201B5E0, which uses block +12 as the source
 and doubles the word at +8 when no transfer size is supplied. The
 texture reader at 0x0201C0B4 compares against `IMGE` and `PALT` and

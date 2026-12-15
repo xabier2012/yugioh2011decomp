@@ -4,13 +4,13 @@ Startup_ShowLogos kind:function(arm,size=0xd0) addr:0x02151e84
 Startup_UpdateLogos kind:function(arm,size=0x37c) addr:0x02151f54
 Startup_FreeDisplays kind:function(arm,size=0x24) addr:0x021522d0 local
 Startup_RunStages kind:function(arm,size=0x64) addr:0x021522f4
-data_ov002_02152360 kind:data(any) addr:0x02152360
+@446 kind:data(any) addr:0x02152360 local
 sStartupStages kind:data(any) addr:0x02152364 local
-data_ov002_02152378 kind:data(any) addr:0x02152378
-data_ov002_02152390 kind:data(any) addr:0x02152390
-data_ov002_021523ac kind:data(any) addr:0x021523ac
-data_ov002_021523c8 kind:data(any) addr:0x021523c8
-data_ov002_021523e4 kind:data(any) addr:0x021523e4
-data_ov002_02152400 kind:data(any) addr:0x02152400
-data_ov002_02152460 kind:data(any) addr:0x02152460
+@447 kind:data(any) addr:0x02152378 local
+@448 kind:data(any) addr:0x02152390 local
+@449 kind:data(any) addr:0x021523ac local
+@445 kind:data(any) addr:0x021523c8 local
+@450 kind:data(any) addr:0x021523e4 local
+sLogoPaths kind:data(any) addr:0x02152400 local
+@582 kind:data(any) addr:0x02152460 local
 gStartupLogos kind:bss addr:0x02152480

@@ -162,6 +162,12 @@ before the transition groups. Stage 4 is the null entry. Separate calls
 execute stages 1 and 2, sample brightness at both ends and the midpoint
 of each fade in regions 0 and 1, and exercise both profile outcomes.
 The test substitutes file, card, save, input and display operations.
+It also runs the loader separately for regions 0 through 3 and an
+out-of-range value of 4. A file hook supplies decompressed members of
+`logo.pac` from each test ROM. The actual string comparison, target
+initializer and graphics dispatcher run. Hooks on the PALT and BGDT
+handlers check block order and layer selection before each file release.
+No pixels are rendered by this test.
 After main consumes the request, the test replaces overlay 2
 with 16 in memory and calls the installed function. It then loads 31
 and 28 and executes the dispatcher in 31. Only a stage result of one

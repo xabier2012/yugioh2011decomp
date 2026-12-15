@@ -423,6 +423,12 @@ move by 64 bytes in the file.
 
 ## Build settings that differ from zeldaret/ph
 
+- **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400
+  refer to only six literals. Compile `src/ov002/startup.c` with
+  `-str reuse`. The comparison at 0x02151D88 still references its own
+  empty string. Preserve the existing relocation records and check the
+  [data layout](toolchain.md#data-verified-with-dsi12p1-and-the-flags-above).
+
 - **`mwldarm -nodead`** instead of `-dead`. With dead-stripping, the linker dropped code that
   nothing referenced in the initial configuration (overlay 16 before fix 11, parts of overlays 17, 29, 35, 47 and 49, ARM9
   main and ITCM), and the SHA-1 failed.

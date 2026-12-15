@@ -168,8 +168,13 @@ matched functions were unaffected.
   (the first declared at the highest address) in `ScriptObj3d_SetModel`, the one function checked so
   far; its three arrays did not follow that order. A variable assigned in two separate places
   can get two slots, so a function that reuses one variable may need one variable per use.
-- String literals go to `.data`, not `.rodata`, one section each and in source order, also with
-  `-ipa file` (a three-string probe; not checked against the ROM yet).
+- String literals in [overlay 2](../src/ov002/startup.c) produce individual
+  `.data` sections. The startup unit overrides the default with `-str reuse`
+  because all 15 empty slots of the path table share one address. The
+  comparison against the empty string uses a separate object. The stage
+  table, literal sections and path table interleave by size. Equal-sized
+  strings can change order when another global is defined. The linker
+  aligns each section to four bytes and the end of the range to 32.
 
 The card units show how section alignment interacts with size ordering. With the project
 flags, mwcc packs the small file-local constant tables below 64 bytes into one section per

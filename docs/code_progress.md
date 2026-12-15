@@ -88,13 +88,27 @@ the stage. The dispatcher itself returns zero.
 | 3 | 0x021522D0 | Releases both display buffers and the transition heap groups, then returns one. |
 | 4 | Null | Requests overlay 16 with no second overlay. The callback shares its original address with stage 0. |
 
-The sixth function, `Startup_LoadLogoPair` at 0x02151D10, is called by
-stages 1 and 2. It selects a row of four path pairs at 0x02152400 by
-region, skips an empty second path and reads the first path unconditionally.
-The strings include `/logo/nintendo.LZ5bg` and `/logo/konamilogo256.LZ5bg`.
-Stages 1–3, the dispatcher and the table account for 1,236 code bytes and
-20 data bytes with 57 matching relocations. Stage 0 and the loader still
-use original objects.
+Stages 1 and 2 call `Startup_LoadLogoPair` at 0x02151D10. It copies
+the 96-byte path table at 0x02152400, then selects a row by region.
+Regions 1 and 2 use row 1 and region 3 uses row 2. Both rows start with
+Nintendo and Konami and have two unused pairs. Region 0 and the default
+case use row 0, which adds a CESA notice at the start and a dual-screen
+pair at the end. When present, the second path loads first on layer 0.
+The first path always loads on layer 5. Each target is released before
+loading the next file.
+
+The five compiled functions account for 1,608 bytes of code. All 93
+relocations agree by position, type, destination and addend after section
+alignment and resolving the BSS base to `gStartupLogos`. The loader
+contributes 12 code relocations and the path table adds 24 data pointers.
+Only stage 0 still uses an original code object.
+
+Objdiff reports the 20-byte stage table as part of the larger data
+section now. Its matched-data total drops from 11,240 to 11,220 bytes
+because the object comparison also covers alignment gaps. The linked
+288-byte data section, including the original stage table at offset 4,
+matches byte for byte. The 16-byte state occupies a 32-byte aligned BSS
+range. See [compiler and linker layout](toolchain.md#data-verified-with-dsi12p1-and-the-flags-above).
 
 The logo state at 0x02152480 holds the skip flag followed by a 12-byte
 sequence. Stage 0 clears only the sequence. Its three words hold the

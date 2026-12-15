@@ -6,6 +6,8 @@ import re
 import struct
 from pathlib import Path
 
+import lz
+import pac
 from check_shift import check, overlays
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
@@ -19,6 +21,8 @@ from unicorn.arm_const import (
 
 RETURN = 0x023F8000
 STAGES = ("Startup_InitDisplays", "Startup_ShowLogos", "Startup_UpdateLogos")
+GRAPHICS_BLOCKS = {"func_0201b5e0": b"PALT", "func_0201ba04": b"BGDT"}
+GRAPHICS_STUBS = ("File_Load", *GRAPHICS_BLOCKS, "File_Free")
 LOGO_STUBS = (
     "Startup_LoadLogoPair",
     "Display_EnablePlanes",
@@ -83,7 +87,11 @@ STUBS = (
 
 
 def run(root: Path) -> None:
-    table = overlays((root / "yugioh2011_eur.nds").read_bytes())
+    rom = (root / "yugioh2011_eur.nds").read_bytes()
+    table = overlays(rom)
+    archive = pac.nitrofs_files(rom)["Data_arc_pac/logo.pac"]
+    logo_files = {"/logo/" + name: data for name, data in pac.parse_pac(archive)}
+    del rom
     symbols = (root / "arm9.o.xMAP").read_text(encoding="utf-8", errors="replace")
     addresses = {
         name: int(address, 16)
@@ -128,6 +136,26 @@ def run(root: Path) -> None:
         if name in STAGES:
             events.append((name,))
             result = stage_result
+        elif name == "File_Load":
+            ptr = uc.reg_read(UC_ARM_REG_R0)
+            path = bytes(uc.mem_read(ptr, 32)).split(b"\0", 1)[0].decode("ascii")
+            check("file alignment", uc.reg_read(UC_ARM_REG_R1), 4)
+            check("file group", uc.reg_read(UC_ARM_REG_R2), 0)
+            uc.mem_write(WORK_BUFFER, lz.decompress(logo_files[path.lower()]))
+            events.append(("file", path))
+            result = WORK_BUFFER
+        elif name in GRAPHICS_BLOCKS:
+            target = uc.reg_read(UC_ARM_REG_R0)
+            block = uc.reg_read(UC_ARM_REG_R1)
+            tag = GRAPHICS_BLOCKS[name]
+            check("graphics block", word(block), int.from_bytes(tag, "little"))
+            check("logo handle", word(target), WORK_BUFFER)
+            check("logo defaults", word(target + 0x1C), 0x2020)
+            for offset in (4, 8, 12, 16, 24, 32, 36):
+                check("logo target field", word(target + offset), 0)
+            events.append((tag, word(target + 0x14)))
+        elif name == "File_Free":
+            events.append(("release", uc.reg_read(UC_ARM_REG_R0)))
         elif name in LOGO_STUBS:
             result = results.get(name, 0)
             if name == "Display_SetPlaneBrightness":
@@ -221,6 +249,43 @@ def run(root: Path) -> None:
             if events != [(name,)]:
                 raise SystemExit(f"stage {i} called {events}")
             events.clear()
+        del stubs[addresses[name]]
+
+    # Run the actual string comparison and target initializer. Each path is
+    # loaded, submitted and released before the other display is touched.
+    for name in GRAPHICS_STUBS:
+        stubs[addresses[name]] = name
+    common = ("nintendo", "konamilogo256")
+    extended = ("CESA_Attention", *common, "yuugilogo1_256")
+    for region in (0, 1, 2, 3, 4):
+        store(current + 0x30, region)
+        for pair, sub in enumerate(extended if region in (0, 4) else common):
+            cpu.reg_write(UC_ARM_REG_R0, pair)
+            call(addresses["Startup_LoadLogoPair"])
+            expected = []
+            if pair == 3:
+                expected.extend(
+                    [
+                        ("file", "/logo/yuugilogo2_256.LZ5bg"),
+                        (b"PALT", 0),
+                        (b"BGDT", 0),
+                        ("release", WORK_BUFFER),
+                    ]
+                )
+            expected.extend(
+                [
+                    ("file", f"/logo/{sub}.LZ5bg"),
+                    (b"PALT", 5),
+                    (b"BGDT", 5),
+                    ("release", WORK_BUFFER),
+                ]
+            )
+            if events != expected:
+                raise SystemExit(
+                    f"region {region} pair {pair} triggered {events}, expected {expected}"
+                )
+            events.clear()
+    for name in GRAPHICS_STUBS:
         del stubs[addresses[name]]
 
     # Exercise the actual stage bodies separately, keeping file and display I/O isolated.

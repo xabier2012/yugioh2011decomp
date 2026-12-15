@@ -62,8 +62,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 4. Decompile the game overlays, including duel logic in overlays 3 and 5.
    Overlay 16 now links entirely from C. Overlay 1 has three complete units.
    The [startup logo dispatcher](code_progress.md#overlay-2-startup-logos),
-   stages 1–3 and the stage table link from C. Display initialization
-   and the logo file loader remain in overlay 2.
+   stages 1–3, file loader, paths and state link from C. Only display
+   initialization remains in the code of overlay 2.
 5. Name and document as we go; every claim in `docs/` cites how it was checked.
 
 ## Phase 4 — Shiftable build (in progress)

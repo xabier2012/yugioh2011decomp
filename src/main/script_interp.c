@@ -643,14 +643,14 @@ BOOL ScriptLoad_Queue(ScriptLoadRequest *request) {
             case 1:
             case 2:
                 same = entry->type == request->type &&
-                       entry->target->unk_14_0 == request->target->unk_14_0 &&
+                       entry->target->layer == request->target->layer &&
                        entry->target->unk_0C == request->target->unk_0C &&
                        entry->target->unk_10 == request->target->unk_10 &&
                        entry->target->unk_14_4 == request->target->unk_14_4;
                 break;
             case 3:
                 same = entry->type == request->type &&
-                       entry->target->unk_14_0 == request->target->unk_14_0 &&
+                       entry->target->layer == request->target->layer &&
                        entry->path[0] == first;
                 break;
             case 4:

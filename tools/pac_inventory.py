@@ -18,6 +18,7 @@ import lz
 import narc
 import ncgr
 import nsb
+import ntbg
 import nttx
 import pac
 import pack_text
@@ -105,7 +106,14 @@ def editor(archive: str, name: str, suffix: str, raw: bytes) -> str:
         if not raw.startswith(magic):
             raise ValueError(f"expected {magic!r}")
         return option
-    if suffix == ".lz5bg":
+    if suffix in pac.PLAIN_GRAPHICS:
+        magic = pac.PLAIN_GRAPHICS[suffix]
+        if not raw.startswith(magic):
+            raise ValueError(f"expected {magic!r}")
+        ntbg.color_offsets(raw)
+        if suffix == ".5pl":
+            return "palettes"
+    if suffix in ntbg.BACKGROUND_SUFFIXES:
         mapped = bgmap.layout(raw) is not None
         return "palettes tiles maps" if mapped else "palettes tiles"
     if suffix == ".lz5tx":

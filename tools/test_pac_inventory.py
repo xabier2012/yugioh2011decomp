@@ -68,6 +68,23 @@ def test_failed_signature_reports_member():
         scan(("icon.lzncgr", lz.compress(b"RECN", lz.LZ10)))
 
 
+def test_plain_graphics_and_compressed_twin():
+    from test_bgtiles import graphic
+    from test_ntbg import standalone
+
+    bg, packed, palette = scan(
+        ("a.5bg", graphic()),
+        ("a.lz5bg", lz.compress(graphic(), lz.LZ11)),
+        ("a.5pl", standalone(16)),
+    )
+    assert bg.options == packed.options == "palettes tiles maps"
+    assert palette.options == "palettes"
+    assert bg.compression == palette.compression == ""
+    assert packed.compression == "LZ11"
+    with pytest.raises(ValueError, match="expected"):
+        scan(("a.5pl", graphic()))
+
+
 def test_duplicate_name():
     with pytest.raises(ValueError, match="duplicate"):
         scan(("x", b"a"), ("x", b"b"))

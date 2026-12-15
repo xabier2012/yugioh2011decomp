@@ -257,31 +257,36 @@ def test_export_objects_alongside_backgrounds(tmp_path):
         bgtiles.rebuild(member, png, tile_map=palette)
 
 
-@pytest.mark.parametrize("mode", [LZ10, LZ11])
+@pytest.mark.parametrize("mode", [LZ10, LZ11, None])
 def test_combined_edits_in_any_order(tmp_path, mode):
     source = tmp_path / "source"
     source.mkdir()
     dest = tmp_path / "tiles"
     original = graphic()
-    member = compress(original, mode)
-    (source / "demo.lz5bg").write_bytes(member)
+    name = "demo.lz5bg" if mode else "demo.5bg"
+    member = compress(original, mode) if mode else original
+    (source / name).write_bytes(member)
     bgtiles.export(source, dest)
+    bgmap.export(source, dest)
+    nclr.export(source, dest, palt=True)
     with pytest.raises(ValueError, match="overwrite"):
         bgtiles.export(source, dest)
-    png = dest / "demo.lz5bg.png"
+    png = dest / (name + ".png")
     assert bgtiles.rebuild(member, png) == member
     with Image.open(png) as picture:
         image = picture.copy()
     image.putpixel((0, 0), 19)
     image.save(png)
-    palette = dest / "demo.lz5bg.csv"
-    cells = dest / "demo.lz5bg.map.csv"
+    palette = dest / (name + ".csv")
+    cells = dest / (name + ".map.csv")
+    assert bgmap.rebuild(member, cells, palette) == member
+    assert nclr.rebuild(member, palette) == member
     palette.write_text(nclr.export_csv(original).replace("\n0,0,0,0\n", "\n0,31,0,0\n"))
     cells.write_text(
         bgmap.export_csv(original).replace("\n0,0,0,0,0,0\n", "\n0,0,1,1,0,1\n")
     )
     template = tmp_path / "template.pac"
-    template.write_bytes(pack_pac([("demo.lz5bg", member)]))
+    template.write_bytes(pack_pac([(name, member)]))
     output = tmp_path / "out.pac"
     expected = bytearray(original)
     expected[28] = 31
@@ -290,8 +295,8 @@ def test_combined_edits_in_any_order(tmp_path, mode):
     for paths in itertools.permutations([png, palette, cells]):
         pack_directory(template, source, output, raw_members=paths)
         assert output.read_bytes() == pack_pac(
-            [("demo.lz5bg", compress(bytes(expected), mode))]
+            [(name, compress(bytes(expected), mode) if mode else bytes(expected))]
         )
-    assert decompress(member) == original
-    with pytest.raises(ValueError, match="conflicting"):
-        group_sources([png, dest / "demo.lz5bg.raw"])
+    assert (source / name).read_bytes() == member
+    with pytest.raises(ValueError, match="conflicting" if mode else "requires an LZ"):
+        group_sources([png, dest / (name + ".raw")])

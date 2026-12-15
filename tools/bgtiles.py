@@ -18,7 +18,6 @@ from pathlib import Path
 import bgmap
 import ncgr
 import ntbg
-from lz import compress, decompress
 from PIL import Image
 
 PIXELS = ncgr.TILE * ncgr.TILE
@@ -191,29 +190,27 @@ def rebuild(
     tile_map: Path | None = None,
     palette: Path | None = None,
 ) -> bytes:
-    data = bgmap.apply_tables(decompress(template), tile_map, palette)
+    data = bgmap.apply_tables(ntbg.decode(template), tile_map, palette)
     try:
         with Image.open(source, formats=["PNG"]) as image:
             data = build_tiles(data, image)
     except (ValueError, OSError) as error:
         raise ValueError(f"{source}: {error}") from error
-    return compress(data, template[0])
+    return ntbg.encode(data, template)
 
 
 def export(source: Path, output: Path, *, objects: bool = False) -> None:
     tree = source.is_dir()
     files = {}
-    for path in source.rglob("*.lz5bg") if tree else [source]:
-        if tree and not path.is_file():
-            continue
+    for path in ntbg.backgrounds(source):
         try:
-            data = decompress(path.read_bytes())
+            data = ntbg.decode(path.read_bytes())
             if tree and (b"OBJD" in ntbg.blocks(data)) != objects:
                 continue
         except ValueError as error:
             raise ValueError(f"{path}: {error}") from error
         dest = (
-            output / path.relative_to(source).with_suffix(".lz5bg.png")
+            output / path.relative_to(source).with_suffix(path.suffix + ".png")
             if tree
             else output
         )
@@ -251,7 +248,7 @@ def main() -> None:
         action="store_true",
         help="select objects instead of backgrounds in directory mode",
     )
-    build = commands.add_parser("build", help="recompress an edited NTBG member")
+    build = commands.add_parser("build", help="rebuild an edited NTBG member")
     build.add_argument("template", type=Path)
     build.add_argument("source", type=Path)
     build.add_argument("output", type=Path)

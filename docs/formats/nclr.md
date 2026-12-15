@@ -4,7 +4,8 @@
 
 Start with the [extracted PAC members](pac.md#build-a-rom-from-the-extracted-members).
 Export the palette tree once. The exporter refuses to overwrite an existing CSV.
-For palettes inside `.lz5bg` and `.lz5tx` files, see [embedded palettes](ntbg.md).
+For PALT colors in `.5pl`, `.5bg`, `.lz5bg` and `.lz5tx` files, see
+[standalone and embedded palettes](ntbg.md).
 
 ```sh
 python tools/nclr.py export extract/eur_pac/Data_arc_pac extract/eur_pac/palettes

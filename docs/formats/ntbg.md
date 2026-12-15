@@ -1,10 +1,10 @@
-# NTBG backgrounds and objects, NTTX textures and embedded palettes
+# NTBG backgrounds and objects, NTTX textures and NTPL palettes
 
 ## Edit colors
 
 Start with the [extracted PAC members](pac.md#build-a-rom-from-the-extracted-members).
-Run the following export once. The `--palt` switch selects `.lz5bg` and
-`.lz5tx` files when scanning a directory. Their CSVs can share a directory
+Run the following export once. The `--palt` switch selects `.5bg`, `.5pl`,
+`.lz5bg` and `.lz5tx` files when scanning a directory. Their CSVs can share a directory
 with the [NCLR palettes](nclr.md). Existing tables are never overwritten.
 
 ```sh
@@ -13,7 +13,7 @@ python tools/configure.py eur --palettes extract/eur_pac/palettes
 ninja pac-sha1
 ```
 
-Open a `.lz5bg.csv` or `.lz5tx.csv` file. Each row has a zero-based `index`
+Open a palette CSV. Each row has a zero-based `index`
 and integer `red`, `green` and `blue` channels in the range 0–31. Supply
 every original index exactly once, in any order. Keep the original number
 of colors. Run `ninja pac` after editing.
@@ -31,6 +31,47 @@ python tools/nclr.py export source.lz5bg source.lz5bg.csv
 python tools/nclr.py build source.lz5bg source.lz5bg.csv build/edited.lz5bg
 ```
 
+## Uncompressed members
+
+The same export commands cover nine `.5bg` backgrounds and seven `.5pl`
+palettes. The build preserves the storage mode of each PAC member. A
+standalone NTPL palette has one PALT block, with 16 or 256 colors starting
+at file offset 0x1C. Its total size is 28 plus twice the color count.
+Keep the archive directory in each path. Both `DCustom` and `Getpack`
+contain a `tanka.5pl` with its own CSV.
+
+To try a subset without changing existing exports, use fresh directories.
+The first three commands select the same 4-bit background. The fourth adds
+an independent palette from another archive.
+
+```sh
+python tools/bgtiles.py export extract/eur_pac/Data_arc_pac/cpuduel/graph_frame.5bg extract/demo/tiles/cpuduel/graph_frame.5bg.png
+python tools/bgmap.py export extract/eur_pac/Data_arc_pac/cpuduel/graph_frame.5bg extract/demo/maps/cpuduel/graph_frame.5bg.map.csv
+python tools/nclr.py export extract/eur_pac/Data_arc_pac/cpuduel/graph_frame.5bg extract/demo/colors/cpuduel/graph_frame.5bg.csv
+python tools/nclr.py export extract/eur_pac/Data_arc_pac/DCustom/tanka.5pl extract/demo/colors/DCustom/tanka.5pl.csv
+python tools/configure.py eur --tiles extract/demo/tiles --maps extract/demo/maps --palettes extract/demo/colors
+ninja pac-sha1
+```
+
+In `logo.pac` all seven plain backgrounds initially equal their decoded
+`.lz5bg` counterparts. These are separate members. The [startup
+sequence](../code_progress.md#overlay-2-startup-logos) requests compressed
+logos. Editing `nintendo.5bg.png` leaves `nintendo.lz5bg` unchanged.
+
+After editing, check the rebuilt data with [Unicorn](../shift.md)
+and the [ARM9 graphics test](../../tools/check_plain_graphics.py).
+
+```sh
+ninja pac shift shift-handoff
+python tools/check_plain_graphics.py build/eur build/eur/shift build/eur/shift-handoff --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+The test passes each member directly to `Display_LoadGraphics`. It checks
+the palette and tile source offsets and transfer sizes at the SDK boundary.
+It also compares the map copied into RAM, including untouched cells in
+each 32-cell destination row. Heap, cache and VRAM services are intercepted.
+Which scenes request each plain file and how the edits look on screen remain open.
+
 ## Edit background maps
 
 Start with the same extracted PAC tree. The map exporter creates one CSV for
@@ -43,7 +84,7 @@ python tools/configure.py eur --maps extract/eur_pac/maps
 ninja pac-sha1
 ```
 
-Open a `.lz5bg.map.csv` file and edit the tile references. Run `ninja pac`
+Open a `.5bg.map.csv` or `.lz5bg.map.csv` file and edit the tile references. Run `ninja pac`
 after saving. Every coordinate must occur exactly once. Rows can be reordered.
 
 | Column | Meaning |
@@ -54,7 +95,7 @@ after saving. Every coordinate must occur exactly once. Rows can be reordered.
 | `bank` | Palette bank for 4-bit tiles, always 0 for 8-bit tiles |
 
 To edit both the map and its colors, supply both directories when configuring.
-The build applies both CSVs to one decompressed template before recompressing.
+The build applies both CSVs to one template and preserves its compression mode.
 A raw override for the same member conflicts with either CSV.
 
 ```sh
@@ -73,7 +114,7 @@ python tools/bgmap.py build source.lz5bg source.lz5bg.map.csv build/edited.lz5bg
 ## Edit background tiles
 
 Install the [Python requirements](../../INSTALL.md) including Pillow.
-Export all 3,889 backgrounds from a PAC extraction into indexed PNGs.
+Export all 3,898 backgrounds from a PAC extraction into indexed PNGs.
 These can share a directory with [NCGR sheets](ncgr.md). Object blocks
 have a [separate export](#edit-object-tiles). The one background without
 a map is a [bitmap](#edit-the-mapless-background).
@@ -84,7 +125,7 @@ python tools/configure.py eur --tiles extract/eur_pac/tiles
 ninja pac-sha1
 ```
 
-Open a `.lz5bg.png` in an indexed image editor. For mapped backgrounds the
+Open a `.5bg.png` or `.lz5bg.png` in an indexed image editor. For mapped backgrounds the
 PNG shows the stored 8×8 tiles in order. The map can reuse, flip and recolor
 a tile at different locations. Changing a tile affects every cell that
 references it.
@@ -103,7 +144,7 @@ references it.
 
 Run `ninja pac` after saving. To combine tile, map and palette edits in
 one build, enable all three directories together. The build recompresses
-the member once. A raw override cannot also supply that member.
+LZ members once. A raw override cannot also supply that member.
 
 ```sh
 python tools/configure.py eur --tiles extract/eur_pac/tiles --maps extract/eur_pac/maps --palettes extract/eur_pac/palettes
@@ -241,13 +282,13 @@ python tools/nttx.py preview build/edited.lz5tx build/preview.png
 
 ## Verified layout
 
-All 4,493 members in 39 BYYP archives start with a 16-byte header after
-[LZ decompression](pac.md#lz10-and-lz11). Offsets and sizes are in bytes.
+All 4,509 members in 40 BYYP archives start with a 16-byte header after
+[LZ decompression](pac.md#lz10-and-lz11) where applicable. Offsets and sizes are in bytes.
 All integers are little-endian.
 
 | Offset | Type | Field |
 | --- | --- | --- |
-| +0x00 | 4 bytes | `NTBG` for `.lz5bg`, `NTTX` for `.lz5tx` |
+| +0x00 | 4 bytes | `NTBG` for `.5bg` and `.lz5bg`, `NTTX` for `.lz5tx`, `NTPL` for `.5pl` |
 | +0x04 | u16 | Byte order marker 0xFEFF |
 | +0x06 | u16 | Version 0x0100 |
 | +0x08 | u32 | Decompressed file size |
@@ -260,17 +301,18 @@ The last block ends at the declared file size.
 
 | Container | Blocks in order | Files |
 | --- | --- | ---: |
-| NTBG | PALT, BGDT | 1,107 |
-| NTBG | PALT, BGDT, DFPL | 2,782 |
+| NTBG | PALT, BGDT | 1,115 |
+| NTBG | PALT, BGDT, DFPL | 2,783 |
 | NTBG | PALT, OBJD | 317 |
 | NTBG | PALT, OBJD, DFPL | 238 |
 | NTTX | PALT, IMGE | 49 |
+| NTPL | PALT | 7 |
 
 ### PALT
 
 The first block holds a 32-bit color count at block +8 and a flat array
 of 16-bit BGR555 words at block +12. Red occupies bits 0–4, green 5–9
-and blue 10–14. Bit 15 is clear in all 1,073,076 original words. The
+and blue 10–14. Bit 15 is clear in all 1,076,452 original words. The
 writer preserves that bit, padding and all subsequent blocks.
 
 The [startup loader](../code_progress.md#overlay-2-startup-logos) uses five
@@ -348,7 +390,7 @@ of each block gives 14,709,247.
 
 ### BGDT maps
 
-Of the 3,889 BGDT blocks, 3,888 contain maps with 1,490,885 entries
+Of the 3,898 BGDT blocks, 3,897 contain maps with 1,497,129 entries
 in total. The reader at 0x0201BA04 rounds the byte count at block +0x0C
 up to a multiple of four. It reads dimensions at +0x10 and +0x12.
 The helper at 0x0201B7A0 starts at block +0x1C and skips a zero-length
@@ -357,7 +399,7 @@ before adding the column.
 
 | Block offset | Type | Use in mapped members |
 | --- | --- | --- |
-| +0x08 | u8 | 0 for 4-bit tiles (2,782 maps), 1 for 8-bit tiles (1,106 maps) |
+| +0x08 | u8 | 0 for 4-bit tiles (2,783 maps), 1 for 8-bit tiles (1,114 maps) |
 | +0x09 | u8 | 0xFF except for one zero, meaning open |
 | +0x0A | u16 | Always 2 for these maps |
 | +0x0C | u32 | Map size in bytes, twice the product of width and height |
@@ -380,27 +422,27 @@ the DS text background convention. Their visual effects remain untested.
 
 ### BGDT tiles and DFPL
 
-The 3,888 mapped backgrounds store 681,497 tiles. The loader reads
+The 3,897 mapped backgrounds store 684,210 tiles. The loader reads
 the byte count at block +0x18 at 0x0201BD82. At 0x0201BD8E it adds
 the aligned map length to the address of the first map cell to locate
 the tiles. For 4-bit tiles the left pixel of each pair uses the low
 nibble. An 8-bit tile uses one byte per pixel.
 
 The two dimensions at +0x14 and +0x16 provide a sheet with enough
-slots for the tile data in every mapped background. They yield 788,101
+slots for the tile data in every mapped background. They yield 793,417
 slots in total. The exporter fills the unused slots with index zero.
-In 147 sheets the difference includes at least one full row.
+In 152 sheets the difference includes at least one full row.
 
-All 2,782 mapped 4-bit backgrounds have a `DFPL` block. Its 32-bit count
+All 2,783 mapped 4-bit backgrounds have a `DFPL` block. Its 32-bit count
 at block +8 equals the number of sheet slots. Starting at +12, one byte
 per slot ranges from 0 to 15. Unused slots contain zero. The block is
-padded to a multiple of four bytes. None of the 1,106 mapped 8-bit
+padded to a multiple of four bytes. None of the 1,114 mapped 8-bit
 backgrounds has this block.
 
 **Preview convention.** The [tile tool](../../tools/bgtiles.py) uses the
 DFPL byte as the upper four bits of each 4-bit tile's PNG indices. The
 writer checks that bank and stores only the low four bits. This keeps
-the DFPL block intact. Of 446,546 stored 4-bit tiles, 446,392 are used
+the DFPL block intact. Of 446,607 stored 4-bit tiles, 446,453 are used
 with a single map bank matching DFPL. Nine use a different bank, two
 use multiple banks and 143 are unreferenced. DFPL is therefore useful
 for a preview. Its runtime role remains open.
@@ -466,7 +508,7 @@ storage order for all 555 files and preserves the entire table.
 ## Verification and limits
 
 The [block parser](../../tools/ntbg.py) and [color writer](../../tools/nclr.py)
-reproduced the 4,444 NTBG and 49 NTTX members. All 73 archives and the ROM
+reproduced all 4,453 NTBG, 49 NTTX and seven NTPL color tables. All 73 archives and the ROM
 matched byte for byte with the other editable data enabled.
 
 An edit test reversed the CSV rows for both odd-sized palettes and the
@@ -475,23 +517,29 @@ the last color in each table changed exactly those three bits after
 decompression. The padding, graphics blocks and all other members stayed
 intact.
 
-The [map tool](../../tools/bgmap.py) reproduced all 3,888 maps across
-36 archives alongside the color tables. In a copy of
+The [map tool](../../tools/bgmap.py) reproduced all 3,897 maps across
+37 archives. In a copy of
 `Common/mojiwaku_small.lz5bg`, reversing the CSV rows and changing
 the tile and both flags at (2, 2) affected only the final map entry.
 The two alignment bytes stayed intact. An incremental palette edit
 retained the new map entry and changed only the selected color bit.
 
-All 3,888 background PNGs rebuilt byte for byte with the map and color
+All 3,888 compressed mapped backgrounds rebuilt byte for byte with the map and color
 CSVs enabled. A combined edit to a copy of the same member changed only
 the intended palette bit, map entry and pixel index in tile 4. Restoring
 the PNG alone rebuilt just that archive and kept both CSV edits.
 
-All 4,444 NTBG members rebuilt byte for byte from PNGs with the other
+All 4,444 compressed NTBG members rebuilt byte for byte from PNGs with the other
 editable inputs enabled. In a copy of the mapless background, changing
 pixels (8, 0), (0, 1) and (255, 255) and the last color's blue channel
 affected only those four bytes. Restoring the PNG kept the palette edit
 and the two alignment bytes after the palette.
+
+For the 16 uncompressed members, the build combined tile, flip and
+palette edits in `cpuduel/graph_frame.5bg` and `logo/nintendo.5bg`
+with palette changes in `DCustom/tanka.5pl` and `duel2d/common.5pl`.
+Only the selected bytes changed. Restoring the logo PNG preserved
+the map and color edits. Restoring all sources reproduced the ROM.
 
 All 555 object PNGs rebuilt byte for byte alongside the other editable
 inputs. Editing a pixel and a palette channel in copies of

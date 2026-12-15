@@ -109,16 +109,16 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    1,661 palettes.
 8. Indexed PNG sheets cover all 1,660 [NCGR tile sets](formats/ncgr.md)
    and the two images in the [NCBR activation icon](formats/ncgr.md#edit-the-activation-icon).
-9. [Embedded palettes](formats/ntbg.md) can be edited in CSV for 4,444
-   NTBG members and 49 NTTX textures.
+9. [Palette CSVs](formats/ntbg.md) cover 4,453 NTBG members, 49 NTTX
+   textures and seven standalone NTPL palettes.
 10. [NTBG background maps](formats/ntbg.md#edit-background-maps) can be
-    edited in CSV for 3,888 members.
+    edited in CSV for 3,897 members.
 11. [Background tile sheets](formats/ntbg.md#edit-background-tiles) expose
-    the 681,497 tiles of those maps as indexed PNGs.
+    the 684,210 tiles of those maps as indexed PNGs.
 12. [Object sheets](formats/ntbg.md#edit-object-tiles) expose all 30,851
     tiles of 555 NTBG object members.
 13. The [mapless bitmap](formats/ntbg.md#edit-the-mapless-background)
-    completes PNG support for all 4,444 NTBG members. In-game display
+    completes PNG support for all 4,453 NTBG members. In-game display
     still needs verification.
 14. [Indexed texture PNGs](formats/ntbg.md#edit-indexed-textures) cover
     the 26 NTTX files in formats 1, 3 and 4.
@@ -243,6 +243,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 68. The [RPG font editor](formats/rpg_font.md) maps all 3,563 codes
     in overlay 31 to a PNG sheet. The ARM loader accepts a changed glyph.
     Trace the drawing routine and verify the result on screen.
+69. The ARM9 [uncompressed graphics check](formats/ntbg.md#uncompressed-members)
+    covers nine background maps and 16 palette transfers. Trace the actual
+    file requests before assuming a scene uses an uncompressed copy.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

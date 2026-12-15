@@ -19,10 +19,10 @@ with `palettes tiles maps` in `options`, corresponding to `--palettes`,
 
 | Access | Members | What the build accepts |
 | --- | ---: | --- |
-| `editor` | 15,197 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
+| `editor` | 15,213 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
 | `container` | 211 | `--narcs` rebuilds a directory of binary files. |
 | `raw` | 0 | Members with only a decoded byte stream as input. The `--lz` option remains available for compressed members. |
-| `binary` | 83 | Direct replacement of the extracted member. |
+| `binary` | 67 | Direct replacement of the extracted member. |
 
 The [RPG font](rpg_font.md) and [LCFont](lcfont.md) editors accept
 monochrome PNG sheets. The binary group includes files
@@ -135,10 +135,12 @@ the [mapless bitmap](ntbg.md#edit-the-mapless-background),
 [NTBG object tiles](ntbg.md#edit-object-tiles),
 [indexed NTTX textures](ntbg.md#edit-indexed-textures) and
 [4×4 NTTX textures](ntbg.md#edit-4x4-textures).
-CSV editing covers [NCLR palettes](nclr.md#edit-colors) and
+CSV editing covers [NCLR palettes](nclr.md#edit-colors),
+[standalone NTPL palettes](ntbg.md#uncompressed-members) and
 [embedded palettes in NTBG and NTTX](ntbg.md#edit-colors).
 The [NTBG map CSVs](ntbg.md#edit-background-maps) can be combined with
-palette edits in the same member. The same `--maps` option accepts
+palette edits in the same member. For `.5bg` and `.5pl` the build keeps
+the data uncompressed. The same `--maps` option accepts
 [NSCR screen maps](nscr.md) alongside NCGR and NCLR edits.
 Use [NCER cell CSVs](ncer.md) to reposition or flip individual sprite objects.
 Use [NANR animation CSVs](nanr.md) to change frame timing, cells and transforms.

@@ -18,9 +18,8 @@ from io import StringIO
 from pathlib import Path
 from typing import TextIO
 
-from lz import compress, decompress
 from nclr import build_palette
-from ntbg import blocks, color_offsets
+from ntbg import backgrounds, blocks, color_offsets, decode, encode
 
 HEADER = struct.Struct("<BBHIHHHHI")
 ENTRY = struct.Struct("<H")
@@ -172,24 +171,22 @@ def apply_tables(data: bytes, source: Path | None, palette: Path | None) -> byte
 
 
 def rebuild(template: bytes, source: Path, palette: Path | None = None) -> bytes:
-    data = apply_tables(decompress(template), source, palette)
-    return compress(data, template[0])
+    data = apply_tables(decode(template), source, palette)
+    return encode(data, template)
 
 
 def export(source: Path, output: Path) -> None:
     tree = source.is_dir()
     tables = {}
-    for path in source.rglob("*.lz5bg") if tree else [source]:
-        if tree and not path.is_file():
-            continue
+    for path in backgrounds(source):
         try:
-            text = export_csv(decompress(path.read_bytes()))
+            text = export_csv(decode(path.read_bytes()))
         except ValueError as error:
             raise ValueError(f"{path}: {error}") from error
         if text is None:
             continue
         dest = (
-            output / path.relative_to(source).with_suffix(".lz5bg.map.csv")
+            output / path.relative_to(source).with_suffix(path.suffix + ".map.csv")
             if tree
             else output
         )
@@ -214,7 +211,7 @@ def main() -> None:
     )
     dump.add_argument("source", type=Path)
     dump.add_argument("output", type=Path)
-    build = commands.add_parser("build", help="recompress one edited background")
+    build = commands.add_parser("build", help="rebuild one edited background")
     build.add_argument("template", type=Path)
     build.add_argument("source", type=Path)
     build.add_argument("output", type=Path)

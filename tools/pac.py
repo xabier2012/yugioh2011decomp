@@ -32,9 +32,10 @@ from functools import reduce
 from pathlib import Path
 
 CHUNK = 0x200
-PALETTE_SUFFIXES = (".lznclr.csv", ".lz5bg.csv", ".lz5tx.csv")
-MAP_SUFFIX = ".lz5bg.map.csv"
-BG_TILE_SUFFIX = ".lz5bg.png"
+PLAIN_GRAPHICS = {".5bg": b"NTBG", ".5pl": b"NTPL"}
+PALETTE_SUFFIXES = (".lznclr.csv", ".lz5bg.csv", ".lz5tx.csv", ".5bg.csv", ".5pl.csv")
+MAP_SUFFIXES = (".lz5bg.map.csv", ".5bg.map.csv")
+BG_TILE_SUFFIXES = (".lz5bg.png", ".5bg.png")
 CHARACTER_SUFFIXES = (".lzncgr.png", ".lzncbr.png")
 TEXTURE_SUFFIX = ".lz5tx.png"
 BLOCK_SUFFIX = ".lz5tx.map.csv"
@@ -199,6 +200,12 @@ def safe_name(name: str) -> str:
     return "".join(f"%{ord(ch):02X}" if ch in '<>:"/\\|?*%' or ord(ch) < 0x20 else ch for ch in name)
 
 
+def has_source(name: str) -> bool:
+    """Members eligible for the grouped graphics and LZ source editors."""
+    suffix = Path(name).suffix.lower()
+    return suffix.startswith(".lz") or suffix in PLAIN_GRAPHICS
+
+
 def group_sources(sources: list[Path] | tuple[Path, ...]) -> dict[str, dict[str, Path]]:
     """Group edits by extracted name, allowing separate image, map and palette inputs."""
     groups = {}
@@ -224,18 +231,20 @@ def group_sources(sources: list[Path] | tuple[Path, ...]) -> dict[str, dict[str,
         elif path.name.endswith(SCREEN_SUFFIX):
             name = name.removesuffix(".map")
             kind = "screen"
-        elif path.name.endswith((MAP_SUFFIX, BLOCK_SUFFIX)):
+        elif path.name.endswith((*MAP_SUFFIXES, BLOCK_SUFFIX)):
             name = name.removesuffix(".map")
             kind = "blocks" if path.name.endswith(BLOCK_SUFFIX) else "map"
         elif path.name.endswith(PALETTE_SUFFIXES):
             kind = "palette"
-        elif path.name.endswith(BG_TILE_SUFFIX):
+        elif path.name.endswith(BG_TILE_SUFFIXES):
             kind = "bgtiles"
         elif path.name.endswith(TEXTURE_SUFFIX):
             kind = "texture"
         elif path.name.endswith(CHARACTER_SUFFIXES):
             kind = "tiles"
         elif path.name.endswith(".raw"):
+            if Path(name).suffix.lower() in PLAIN_GRAPHICS:
+                raise ValueError(f"{path}: .raw requires an LZ member")
             kind = "raw"
         else:
             raise ValueError(f"{path}: unsupported compressed member source")
@@ -276,12 +285,14 @@ def pack_directory(template: Path, directory: Path, output: Path, *replacements:
     if raw_members:
         from lz import compress
 
-        originals = {safe_name(name): (name, blob) for name, blob in members
-                     if Path(name).suffix.lower().startswith(".lz")}
+        originals = {safe_name(name): (name, blob) for name, blob in members if has_source(name)}
         for filename, inputs in group_sources(raw_members).items():
             if filename not in originals:
-                raise ValueError(f"{filename}: no matching compressed member in {template}")
+                raise ValueError(f"{filename}: no matching editable member in {template}")
             name, blob = originals[filename]
+            magic = PLAIN_GRAPHICS.get(Path(name).suffix.lower())
+            if magic and not blob.startswith(magic):
+                raise ValueError(f"{name}: expected {magic!r}")
             if name in replaced:
                 raise ValueError(f"duplicate replacement for {name}")
             if output.exists() and any(output.samefile(path) for path in inputs.values()):

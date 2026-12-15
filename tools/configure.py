@@ -158,7 +158,7 @@ parser.add_argument("--limits", type=Path, help="read limitYYYYMM.json files fro
 parser.add_argument("--lz", type=Path, help="recompress <archive>/<member>.lz*.raw files from this directory")
 parser.add_argument("--narcs", type=Path, help="rebuild <archive>/<member>.narc.lz directories for the PAC build")
 parser.add_argument("--nsb", type=Path, help="read split Nitro 3D models and animations from this directory")
-parser.add_argument("--palettes", type=Path, help="read NCLR and embedded PALT color CSVs from this directory")
+parser.add_argument("--palettes", type=Path, help="read NCLR, NTPL and embedded PALT color CSVs from this directory")
 parser.add_argument("--tiles", type=Path, help="read NCGR, NCBR, NTBG and NTTX PNGs from this directory")
 parser.add_argument("--fonts", type=Path, help="read LCFont monochrome PNG sheets from this directory")
 parser.add_argument("--rpg-font", type=Path, help="read the RPG font12 PNG sheet")
@@ -637,24 +637,26 @@ MemberSources = dict[str, dict[str, list[str]]]
 
 
 def raw_sources(files: dict[str, bytes]) -> MemberSources:
-    """Resolve editable compressed members against archive names before writing Ninja."""
+    """Resolve editable graphics and compressed members before writing Ninja."""
     sources = {}
-    for root, pattern in ((args.lz, "*.raw"), (args.narcs, "*" + pac.NARC_SUFFIX), (args.palettes, "*.lz*.csv"),
-                          (args.tiles, "*.lz*.png"), (args.maps, "*.lz*.map.csv"),
+    for root, pattern in ((args.lz, "*.raw"), (args.narcs, "*" + pac.NARC_SUFFIX),
+                          (args.palettes, ("*.lz*.csv", "*.5bg.csv", "*.5pl.csv")),
+                          (args.tiles, ("*.lz*.png", "*.5bg.png")), (args.maps, ("*.lz*.map.csv", "*.5bg.map.csv")),
                           (args.cells, "*" + pac.CELL_SUFFIX), (args.animations, "*" + pac.ANIMATION_SUFFIX),
                           (args.multicells, "*.lznm[ac]r.csv"), (args.rpg_mes, "*" + pac.RPG_MES_SUFFIX),
                           (args.rpg_ws, "*" + pac.RPG_WS_SUFFIX), (args.nsb, pac.NSB_PATTERN)):
         if not root:
             continue
         found = False
-        for raw in root.rglob(pattern):
+        patterns = pattern if isinstance(pattern, tuple) else (pattern,)
+        for raw in (path for glob in patterns for path in root.rglob(glob)):
             if pattern in ("*" + pac.NARC_SUFFIX, "*" + pac.RPG_WS_SUFFIX, pac.NSB_PATTERN):
                 if not raw.is_dir():
                     continue
             elif not raw.is_file():
                 continue
-            if pattern == "*.lz*.csv" and raw.name.endswith(
-                    (pac.MAP_SUFFIX, pac.BLOCK_SUFFIX, pac.SCREEN_SUFFIX, pac.CELL_SUFFIX,
+            if "*.lz*.csv" in patterns and raw.name.endswith(
+                    (*pac.MAP_SUFFIXES, pac.BLOCK_SUFFIX, pac.SCREEN_SUFFIX, pac.CELL_SUFFIX,
                      pac.ANIMATION_SUFFIX, *pac.MULTICELL_SUFFIXES)):
                 continue
             found = True
@@ -662,20 +664,19 @@ def raw_sources(files: dict[str, bytes]) -> MemberSources:
             path = f"Data_arc_pac/{archive}.pac"
             sources.setdefault(path, []).append(raw)
         if not found:
-            parser.error(f"no <archive>/{pattern} files in {root}")
+            parser.error(f"no <archive>/{' or '.join(patterns)} files in {root}")
     result = {}
     for path, inputs in sources.items():
         if path not in files:
             parser.error(f"unknown archive: {path}")
-        names = {pac.safe_name(name): name for name, _ in pac.parse_pac(files[path])
-                 if Path(name).suffix.lower().startswith(".lz")}
+        names = {pac.safe_name(name): name for name, _ in pac.parse_pac(files[path]) if pac.has_source(name)}
         try:
             groups = pac.group_sources(inputs)
         except ValueError as error:
             parser.error(str(error))
         for filename, edits in groups.items():
             if filename not in names:
-                parser.error(f"no compressed member {filename} in {path}")
+                parser.error(f"no editable member {filename} in {path}")
             result.setdefault(path, {})[names[filename]] = [src.as_posix() for src in edits.values()]
     if rpg_sources:
         indexes = dict(pac.parse_pac(files[f"Data_arc_pac/{rpg_text.INDEX}.pac"]))
@@ -916,7 +917,7 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                             scripts.extend(sorted(p.as_posix() for p in folder.glob(pattern)))
                 if any(src.endswith(pac.RPG_MES_SUFFIX) for src in inputs):
                     scripts.extend(["tools/rpg_mes.py", "tools/card_text.py", "tools/card_prop.py"])
-                bg_tiles = any(src.endswith(pac.BG_TILE_SUFFIX) for src in inputs)
+                bg_tiles = any(src.endswith(pac.BG_TILE_SUFFIXES) for src in inputs)
                 screens = any(src.endswith(pac.SCREEN_SUFFIX) for src in inputs)
                 if screens:
                     scripts.append("tools/nscr.py")
@@ -936,10 +937,10 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                     scripts.append("tools/txblocks.py")
                 if bg_tiles:
                     scripts.append("tools/bgtiles.py")
-                if bg_tiles or screens or any(src.endswith(pac.MAP_SUFFIX) for src in inputs):
+                if bg_tiles or screens or any(src.endswith(pac.MAP_SUFFIXES) for src in inputs):
                     scripts.append("tools/bgmap.py")
                 if resources or bg_tiles or textures or screens or cells or any(
-                        src.endswith((*pac.PALETTE_SUFFIXES, pac.MAP_SUFFIX)) for src in inputs):
+                        src.endswith((*pac.PALETTE_SUFFIXES, *pac.MAP_SUFFIXES)) for src in inputs):
                     scripts.extend(["tools/nclr.py", "tools/ntbg.py"])
                 if resources or bg_tiles or textures or screens or cells or any(src.endswith(pac.CHARACTER_SUFFIXES) for src in inputs):
                     scripts.append("tools/ncgr.py")

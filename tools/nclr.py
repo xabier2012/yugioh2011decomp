@@ -18,7 +18,6 @@ from pathlib import Path
 from typing import TextIO
 
 import ntbg
-from lz import compress, decompress
 
 HEADER = struct.Struct("<4sHHIHH")
 PALETTE = struct.Struct("<4sIIIII")
@@ -135,18 +134,20 @@ def build_colors(
 def rebuild(template: bytes, source: Path) -> bytes:
     try:
         with source.open(encoding="utf-8-sig", newline="") as stream:
-            raw = build_palette(decompress(template), stream)
-        return compress(raw, template[0])
+            raw = build_palette(ntbg.decode(template), stream)
+        return ntbg.encode(raw, template)
     except (ValueError, csv.Error) as error:
         raise ValueError(f"{source}: {error}") from error
 
 
 def export(source: Path, output: Path, palt: bool = False) -> None:
     if source.is_dir():
-        extensions = (".lz5bg", ".lz5tx") if palt else (".lznclr",)
+        extensions = (
+            (*ntbg.BACKGROUND_SUFFIXES, ".lz5tx", ".5pl") if palt else (".lznclr",)
+        )
         files = {
             output / path.relative_to(source).with_suffix(path.suffix + ".csv"): path
-            for path in source.rglob("*.lz*")
+            for path in source.rglob("*")
             if path.suffix in extensions and path.is_file()
         }
         if not files:
@@ -159,7 +160,7 @@ def export(source: Path, output: Path, palt: bool = False) -> None:
         if dest.exists():
             raise ValueError(f"refusing to overwrite {dest}")
         try:
-            tables[dest] = export_csv(decompress(path.read_bytes()))
+            tables[dest] = export_csv(ntbg.decode(path.read_bytes()))
         except ValueError as error:
             raise ValueError(f"{path}: {error}") from error
     for dest, text in tables.items():
@@ -181,9 +182,9 @@ def main() -> None:
     dump.add_argument(
         "--palt",
         action="store_true",
-        help="select .lz5bg and .lz5tx files in directory mode",
+        help="select .5pl, .5bg, .lz5bg and .lz5tx files in directory mode",
     )
-    build = commands.add_parser("build", help="recompress one edited palette")
+    build = commands.add_parser("build", help="rebuild one edited palette")
     build.add_argument("template", type=Path)
     build.add_argument("source", type=Path)
     build.add_argument("output", type=Path)

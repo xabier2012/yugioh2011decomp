@@ -18,6 +18,7 @@ Usage:
     python tools/configure.py eur --maps extract/eur_pac/maps
     python tools/configure.py eur --cells extract/eur_pac/cells
     python tools/configure.py eur --animations extract/eur_pac/animations
+    python tools/configure.py eur --multicells extract/eur_pac/multicells
 
 Ninja targets:
     (default)     objdiff.json, dsd checks and the SHA-1 comparison
@@ -138,6 +139,7 @@ parser.add_argument("--tiles", type=Path, help="read NCGR, NTBG and NTTX PNGs fr
 parser.add_argument("--maps", type=Path, help="read NTBG and NSCR maps and NTTX block CSVs from this directory")
 parser.add_argument("--cells", type=Path, help="read NCER sprite object CSVs from this directory")
 parser.add_argument("--animations", type=Path, help="read NANR sprite animation CSVs from this directory")
+parser.add_argument("--multicells", type=Path, help="read NMCR group and NMAR animation CSVs from this directory")
 parser.add_argument("--compiler", type=Path, help="pre-installed mwccarm root (contains <version>/mwccarm.exe)")
 parser.add_argument("--dsd", type=Path, help="pre-installed dsd executable")
 parser.add_argument("-w", dest="wine", default="./wibo", help="wibo/wine path (Linux/macOS only)")
@@ -461,7 +463,8 @@ def raw_sources(files: dict[str, bytes]) -> MemberSources:
     sources = {}
     for root, pattern in ((args.lz, "*.raw"), (args.narcs, "*" + pac.NARC_SUFFIX), (args.palettes, "*.lz*.csv"),
                           (args.tiles, "*.lz*.png"), (args.maps, "*.lz*.map.csv"),
-                          (args.cells, "*" + pac.CELL_SUFFIX), (args.animations, "*" + pac.ANIMATION_SUFFIX)):
+                          (args.cells, "*" + pac.CELL_SUFFIX), (args.animations, "*" + pac.ANIMATION_SUFFIX),
+                          (args.multicells, "*.lznm[ac]r.csv")):
         if not root:
             continue
         found = False
@@ -472,7 +475,8 @@ def raw_sources(files: dict[str, bytes]) -> MemberSources:
             elif not raw.is_file():
                 continue
             if pattern == "*.lz*.csv" and raw.name.endswith(
-                    (pac.MAP_SUFFIX, pac.BLOCK_SUFFIX, pac.SCREEN_SUFFIX, pac.CELL_SUFFIX, pac.ANIMATION_SUFFIX)):
+                    (pac.MAP_SUFFIX, pac.BLOCK_SUFFIX, pac.SCREEN_SUFFIX, pac.CELL_SUFFIX,
+                     pac.ANIMATION_SUFFIX, *pac.MULTICELL_SUFFIXES)):
                 continue
             found = True
             archive = raw.parent.relative_to(root).as_posix()
@@ -585,7 +589,10 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                 screens = any(src.endswith(pac.SCREEN_SUFFIX) for src in inputs)
                 if screens:
                     scripts.append("tools/nscr.py")
-                animations = any(src.endswith(pac.ANIMATION_SUFFIX) for src in inputs)
+                multicells = any(src.endswith(pac.MULTICELL_SUFFIXES) for src in inputs)
+                if multicells:
+                    scripts.append("tools/multicell.py")
+                animations = multicells or any(src.endswith(pac.ANIMATION_SUFFIX) for src in inputs)
                 if animations:
                     scripts.append("tools/nanr.py")
                 cells = animations or any(src.endswith(pac.CELL_SUFFIX) for src in inputs)

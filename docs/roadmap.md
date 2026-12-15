@@ -115,6 +115,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     1,390 CSVs and validate their bounds against NCGR or NCBR graphics.
 21. [NANR animations](formats/nanr.md) expose 22,421 frames in 6,712
     sequences and rebuild shared transform data from individual frame edits.
+22. [NMCR and NMAR](formats/multicell.md) support editing 1,028 sprite
+    placements and 532 frames across 158 pairs of files.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

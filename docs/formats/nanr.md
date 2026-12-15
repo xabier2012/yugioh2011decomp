@@ -4,6 +4,7 @@
 
 A sequence displays [NCER cells](ncer.md) in order. Each frame selects
 a cell and a duration. Some sequences also move, rotate or scale the cell.
+For groups of these sequences, see [NMCR and NMAR](multicell.md).
 
 Start with the [PAC extraction](pac.md#build-a-rom-from-the-extracted-members).
 Export once to a fresh directory, then check the unedited files.

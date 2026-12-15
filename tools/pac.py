@@ -40,6 +40,7 @@ BLOCK_SUFFIX = ".lz5tx.map.csv"
 SCREEN_SUFFIX = ".lznscr.map.csv"
 CELL_SUFFIX = ".lzncer.csv"
 ANIMATION_SUFFIX = ".lznanr.csv"
+MULTICELL_SUFFIXES = (".lznmcr.csv", ".lznmar.csv")
 NARC_SUFFIX = ".narc.lz"
 PAIRS_PER_CHUNK = 63
 MORE_PAIRS = 0xFFFF
@@ -206,6 +207,8 @@ def group_sources(sources: list[Path] | tuple[Path, ...]) -> dict[str, dict[str,
             kind = "cells"
         elif path.name.endswith(ANIMATION_SUFFIX):
             kind = "animations"
+        elif path.name.endswith(MULTICELL_SUFFIXES):
+            kind = "multicell"
         elif path.name.endswith(SCREEN_SUFFIX):
             name = name.removesuffix(".map")
             kind = "screen"
@@ -257,6 +260,7 @@ def pack_directory(template: Path, directory: Path, output: Path, *replacements:
     screens = {}
     cells = {}
     animations = {}
+    multicells = {}
     if raw_members:
         from lz import compress
 
@@ -280,6 +284,8 @@ def pack_directory(template: Path, directory: Path, output: Path, *replacements:
                 cells[name] = (blob, inputs["cells"])
             elif "animations" in inputs:
                 animations[name] = (blob, inputs["animations"])
+            elif "multicell" in inputs:
+                multicells[name] = (blob, inputs["multicell"])
             elif "texture" in inputs or "blocks" in inputs:
                 from nttx import rebuild
 
@@ -327,6 +333,15 @@ def pack_directory(template: Path, directory: Path, output: Path, *replacements:
 
         stem = name.removesuffix(".lznanr")
         compressed[name] = rebuild(blob, source, member_data(stem + ".lzncer"))
+    if multicells:
+        import multicell
+
+        # NMCR nodes use NANR sequences. NMAR frames use the resulting groups.
+        for suffix, companion in multicell.COMPANIONS.items():
+            for name, (blob, source) in multicells.items():
+                if name.endswith(suffix):
+                    target = name.removesuffix(suffix) + companion
+                    compressed[name] = multicell.rebuild(blob, source, member_data(target))
     data = pack_pac([(name, member_data(name)) for name in paths])
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(data)

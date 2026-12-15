@@ -23,11 +23,11 @@ from lz import compress, decompress
 HEADER = struct.Struct("<4sHHIHH")
 BLOCK = struct.Struct("<4sI")
 BANK = struct.Struct("<HHIIIII")
-SEQUENCE = struct.Struct("<HHIII")
+SEQUENCE = struct.Struct("<HHHHII")
 FRAME = struct.Struct("<IHH")
-CELL = 0x10000
-TRANSFORM = 0x10001
-TRANSLATE = 0x10002
+CELL = 0
+TRANSFORM = 1
+TRANSLATE = 2
 VALUES = {
     CELL: struct.Struct("<H"),
     TRANSFORM: struct.Struct("<HHiihh"),
@@ -48,6 +48,22 @@ COLUMNS = [
 ]
 
 
+@dataclass(frozen=True)
+class AnimationFormat:
+    magic: bytes
+    category: int
+    trailing: tuple[bytes, ...]
+    target: str
+
+    @property
+    def columns(self) -> list[str]:
+        return [*COLUMNS[:3], self.target, *COLUMNS[4:]]
+
+
+NANR = AnimationFormat(b"RNAN", 1, (b"LBAL", b"TXEU"), "cell")
+NMAR = AnimationFormat(b"RAMN", 2, (b"LBAL",), "group")
+
+
 @dataclass
 class Sequence:
     mode: int
@@ -55,7 +71,7 @@ class Sequence:
     frames: list[tuple[int, bytes]]
 
 
-def pack(sequences: list[Sequence], tail: bytes) -> bytes:
+def pack(sequences: list[Sequence], tail: bytes, fmt: AnimationFormat = NANR) -> bytes:
     """Share equal values across sequences, aligning the pool after each sequence."""
     table = bytearray()
     frames = bytearray()
@@ -63,7 +79,9 @@ def pack(sequences: list[Sequence], tail: bytes) -> bytes:
     offsets = {}
     for seq in sequences:
         table.extend(
-            SEQUENCE.pack(len(seq.frames), 0, seq.mode, seq.playback, len(frames))
+            SEQUENCE.pack(
+                len(seq.frames), 0, seq.mode, fmt.category, seq.playback, len(frames)
+            )
         )
         for duration, value in seq.frames:
             if value not in offsets:
@@ -84,35 +102,37 @@ def pack(sequences: list[Sequence], tail: bytes) -> bytes:
     payload = bank + table + frames + pool
     size = START + len(payload) + len(tail)
     return (
-        HEADER.pack(b"RNAN", 0xFEFF, 0x100, size, HEADER.size, 3)
+        HEADER.pack(fmt.magic, 0xFEFF, 0x100, size, HEADER.size, 1 + len(fmt.trailing))
         + BLOCK.pack(b"KNBA", BLOCK.size + len(payload))
         + payload
         + tail
     )
 
 
-def parse(data: bytes, cells: int) -> tuple[list[Sequence], bytes]:
+def parse(
+    data: bytes, cells: int | None, fmt: AnimationFormat = NANR
+) -> tuple[list[Sequence], bytes]:
     if len(data) < START + BANK.size:
-        raise ValueError("truncated NANR header")
+        raise ValueError("truncated animation header")
     magic, bom, version, size, start, blocks = HEADER.unpack_from(data)
-    if (magic, bom, version) != (b"RNAN", 0xFEFF, 0x100):
-        raise ValueError("unsupported NANR header")
-    if size != len(data) or start != HEADER.size or blocks != 3:
-        raise ValueError("invalid NANR size or block layout")
+    if (magic, bom, version) != (fmt.magic, 0xFEFF, 0x100):
+        raise ValueError("unsupported animation header")
+    if size != len(data) or start != HEADER.size or blocks != 1 + len(fmt.trailing):
+        raise ValueError("invalid animation size or block layout")
     tag, length = BLOCK.unpack_from(data, start)
     end = start + length
     if tag != b"KNBA" or end > size or length % 4:
         raise ValueError("invalid KNBA block")
     pos = end
-    for expected in (b"LBAL", b"TXEU"):
+    for expected in fmt.trailing:
         if pos + BLOCK.size > size:
-            raise ValueError("truncated NANR block")
+            raise ValueError("truncated animation block")
         tag, length = BLOCK.unpack_from(data, pos)
         if tag != expected or length < BLOCK.size or pos + length > size:
             raise ValueError(f"invalid {expected!r} block")
         pos += length
     if pos != size:
-        raise ValueError("trailing bytes in NANR")
+        raise ValueError("trailing bytes in animation bank")
     count, total, table, frames, pool, reserved, extra = BANK.unpack_from(data, START)
     if (
         not count
@@ -127,10 +147,15 @@ def parse(data: bytes, cells: int) -> tuple[list[Sequence], bytes]:
     sequences = []
     pos = START + frames
     for n in range(count):
-        amount, first, mode, playback, offset = SEQUENCE.unpack_from(
+        amount, first, mode, category, playback, offset = SEQUENCE.unpack_from(
             data, START + table + n * SEQUENCE.size
         )
-        if first or mode not in VALUES or playback not in (1, 2):
+        if (
+            first
+            or category != fmt.category
+            or mode not in VALUES
+            or playback not in (1, 2)
+        ):
             raise ValueError(f"unsupported sequence {n}")
         if (
             not amount
@@ -148,8 +173,8 @@ def parse(data: bytes, cells: int) -> tuple[list[Sequence], bytes]:
                 raise ValueError(f"invalid frame {n}/{i}")
             value = data[value_start:value_end]
             fields = VALUES[mode].unpack(value)
-            if fields[0] >= cells:
-                raise ValueError(f"frame {n}/{i} references a missing cell")
+            if cells is not None and fields[0] >= cells:
+                raise ValueError(f"frame {n}/{i} references a missing {fmt.target}")
             if mode == TRANSLATE and fields[1] != MARKER:
                 raise ValueError(f"invalid translation marker in frame {n}/{i}")
             entries.append((duration, value))
@@ -158,16 +183,16 @@ def parse(data: bytes, cells: int) -> tuple[list[Sequence], bytes]:
         sequences.append(Sequence(mode, playback, entries))
     tail = data[end:]
     # Reject unexpected aliases, gaps and padding before regenerating offsets.
-    if pos != START + pool or pack(sequences, tail) != data:
+    if pos != START + pool or pack(sequences, tail, fmt) != data:
         raise ValueError("unexpected KNBA frame count or value pool layout")
     return sequences, tail
 
 
-def export_csv(data: bytes, cells: int) -> str:
-    sequences, _ = parse(data, cells)
+def export_csv(data: bytes, cells: int, fmt: AnimationFormat = NANR) -> str:
+    sequences, _ = parse(data, cells, fmt)
     out = StringIO()
     writer = csv.writer(out, lineterminator="\n")
-    writer.writerow(COLUMNS)
+    writer.writerow(fmt.columns)
     for n, seq in enumerate(sequences):
         for i, (duration, value) in enumerate(seq.frames):
             fields = VALUES[seq.mode].unpack(value)
@@ -179,11 +204,11 @@ def export_csv(data: bytes, cells: int) -> str:
     return out.getvalue()
 
 
-def encode(mode: int, cells: int, columns: list[str]) -> bytes:
+def encode(mode: int, cells: int, columns: list[str], fmt: AnimationFormat) -> bytes:
     cell, rotation, scale_x, scale_y, x, y = columns
     index = int(cell)
     if not 0 <= index < cells:
-        raise ValueError("missing cell")
+        raise ValueError(f"missing {fmt.target}")
     if mode != TRANSFORM and (rotation or scale_x or scale_y):
         raise ValueError("rotation and scale must be blank in this sequence")
     if mode == CELL:
@@ -197,11 +222,13 @@ def encode(mode: int, cells: int, columns: list[str]) -> bytes:
     )
 
 
-def build_frames(template: bytes, stream: TextIO, cells: int) -> bytes:
-    sequences, tail = parse(template, cells)
+def build_frames(
+    template: bytes, stream: TextIO, cells: int, fmt: AnimationFormat = NANR
+) -> bytes:
+    sequences, tail = parse(template, cells, fmt)
     rows = csv.reader(stream, strict=True)
-    if next(rows, None) != COLUMNS:
-        raise ValueError(f"expected CSV header {','.join(COLUMNS)}")
+    if next(rows, None) != fmt.columns:
+        raise ValueError(f"expected CSV header {','.join(fmt.columns)}")
     pending = {
         (n, i) for n, seq in enumerate(sequences) for i in range(len(seq.frames))
     }
@@ -216,7 +243,7 @@ def build_frames(template: bytes, stream: TextIO, cells: int) -> bytes:
             if not 0 <= duration <= 65535:
                 raise ValueError("duration outside 0..65535")
             seq = sequences[n]
-            seq.frames[i] = duration, encode(seq.mode, cells, row[3:])
+            seq.frames[i] = duration, encode(seq.mode, cells, row[3:], fmt)
         except (ValueError, struct.error) as error:
             raise ValueError(f"line {rows.line_num}: {error}") from error
     if pending:
@@ -224,7 +251,7 @@ def build_frames(template: bytes, stream: TextIO, cells: int) -> bytes:
     for n, seq in enumerate(sequences):
         if not any(duration for duration, _ in seq.frames):
             raise ValueError(f"zero total duration in sequence {n}")
-    return pack(sequences, tail)
+    return pack(sequences, tail, fmt)
 
 
 def rebuild(template: bytes, source: Path, companion: bytes) -> bytes:

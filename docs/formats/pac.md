@@ -78,6 +78,7 @@ palette edits in the same member. The same `--maps` option accepts
 [NSCR screen maps](nscr.md) alongside NCGR and NCLR edits.
 Use [NCER cell CSVs](ncer.md) to reposition or flip individual sprite objects.
 Use [NANR animation CSVs](nanr.md) to change frame timing, cells and transforms.
+Use [NMCR and NMAR CSVs](multicell.md) to place and animate groups of sprites.
 For other changes, edit the decompressed binary as described below.
 
 Run `python tools/lz.py verify orig/baserom_eur.nds` to decompress and recompress

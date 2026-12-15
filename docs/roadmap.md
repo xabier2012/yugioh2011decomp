@@ -123,6 +123,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     16 YQ records from JSON with editable field slots, card lists and actions.
 25. [Tutorial dialogue](formats/tutorial.md) rebuilds 730 messages in
     each of seven languages from UTF-8 JSON Lines files.
+26. [Lesson commands](formats/tutorial.md#edit-lesson-commands) rebuild
+    18 scripts from CSV with checks for dialogue, card and label references.
+    All 79 members of `tutorial.pac` now have editable sources.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

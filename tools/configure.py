@@ -21,6 +21,7 @@ Usage:
     python tools/configure.py eur --multicells extract/eur_pac/multicells
     python tools/configure.py eur --questions extract/eur_pac/questions
     python tools/configure.py eur --tutorial-text extract/eur_pac/tutorial_text
+    python tools/configure.py eur --tutorial-commands extract/eur_pac/tutorial_commands
 
 Ninja targets:
     (default)     objdiff.json, dsd checks and the SHA-1 comparison
@@ -145,6 +146,7 @@ parser.add_argument("--animations", type=Path, help="read NANR sprite animation 
 parser.add_argument("--multicells", type=Path, help="read NMCR group and NMAR animation CSVs from this directory")
 parser.add_argument("--questions", type=Path, help="read text and JSON duel questions from this directory")
 parser.add_argument("--tutorial-text", type=Path, help="read tuto_text_<language>.jsonl files from this directory")
+parser.add_argument("--tutorial-commands", type=Path, help="read tuto_cmd_<lesson>.csv files from this directory")
 parser.add_argument("--compiler", type=Path, help="pre-installed mwccarm root (contains <version>/mwccarm.exe)")
 parser.add_argument("--dsd", type=Path, help="pre-installed dsd executable")
 parser.add_argument("-w", dest="wine", default="./wibo", help="wibo/wine path (Linux/macOS only)")
@@ -182,6 +184,14 @@ if args.tutorial_text:
             tutorial_sources[language] = path.as_posix()
     if not tutorial_sources:
         parser.error(f"no supported tuto_text_<language>.jsonl files in {args.tutorial_text}")
+
+command_sources = {}
+if args.tutorial_commands:
+    for path in sorted(args.tutorial_commands.glob("tuto_cmd_*.csv")):
+        if path.is_file():
+            command_sources[path.with_suffix(".lzbin").name] = path.as_posix()
+    if not command_sources:
+        parser.error(f"no tutorial command files in {args.tutorial_commands}")
 
 limit_sources = {}
 if args.limits:
@@ -385,6 +395,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("decks", "$python tools/deck.py build $in $out", description="DECKS $out")
     n.rule("question", "$python tools/ydq.py build $in $out", description="QUESTION $out")
     n.rule("tutorial_text", "$python tools/tutorial_text.py build $language $in $out", description="TUTORIAL TEXT $language")
+    n.rule("tutorial_cmd", "$python tools/tutorial_cmd.py build $in $out", description="TUTORIAL COMMANDS $out")
     n.rule("card_limit", "$python tools/card_limit.py build $in $out", description="LIMIT $out")
     n.rule("pack_pac", "$python tools/pac.py pack $in $directory $out $options", description="PACK $out")
     n.rule("narc", "$python tools/narc.py build $in $out", description="NARC $out")
@@ -527,6 +538,14 @@ def raw_sources(files: dict[str, bytes]) -> MemberSources:
             if filename not in names:
                 parser.error(f"no compressed member {filename} in {path}")
             result.setdefault(path, {})[names[filename]] = [src.as_posix() for src in edits.values()]
+    if command_sources:
+        path = "Data_arc_pac/tutorial.pac"
+        members = dict(pac.parse_pac(files[path]))
+        for name in command_sources:
+            if name not in members:
+                parser.error(f"no tutorial commands {name} in {path}")
+            if name in result.get(path, {}):
+                parser.error(f"conflicting inputs for {name} in {path}")
     for path, questions in question_sources.items():
         if path not in files:
             parser.error(f"unknown archive: {path}")
@@ -568,6 +587,14 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                     members[name] = generated
                     options.append(f"--replace {generated}")
             if path == "Data_arc_pac/tutorial.pac":
+                ids = source.parent / "bin2" / "card_intid.bin"
+                for name, csv_path in command_sources.items():
+                    generated = (directory / "generated" / name).as_posix()
+                    n.build(generated, "tutorial_cmd", [csv_path, ids.as_posix()],
+                            implicit=["tools/tutorial_cmd.py", "tools/tutorial_text.py", "tools/card_text.py",
+                                      "tools/card_prop.py", "tools/lz.py"])
+                    members[name] = generated
+                    options.append(f"--replace {generated}")
                 for language, text_path in tutorial_sources.items():
                     name = f"tuto_text_{language}.bin"
                     generated = (directory / "generated" / name).as_posix()

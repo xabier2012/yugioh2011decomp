@@ -1,4 +1,4 @@
-# Tutorial dialogue
+# Tutorial dialogue and commands
 
 ## Edit a language
 
@@ -83,3 +83,79 @@ first ID for each file. Stop before the next start or at ID 729.
 | 03 | 136 | 09 | 384 | 15 | 626 |
 | 04 | 188 | 10 | 464 | 16 | 656 |
 | 05 | 222 | 11 | 491 | 17 | 695 |
+
+## Edit lesson commands
+
+Export the compressed scripts to CSV in a fresh directory. Use the same
+[PAC extraction](pac.md#build-a-rom-from-the-extracted-members) as above.
+
+```sh
+python tools/tutorial_cmd.py export extract/eur_pac/Data_arc_pac/tutorial extract/eur_pac/tutorial_commands
+python tools/configure.py eur --tutorial-commands extract/eur_pac/tutorial_commands
+ninja pac-sha1
+```
+
+Open `tuto_cmd_00.csv`, change the first `text_1` row's `a` field from
+`0` to `1` to show the second string instead, then run `ninja pac`.
+Ninja writes the compressed member to `build/eur/pac/generated/`, repacks
+`tutorial.pac` and rebuilds the ROM. Configure again when adding or
+removing CSVs. The directory can contain a subset of lessons. A raw
+`--lz` override cannot supply the same file.
+
+Combine `--tutorial-commands`, `--tutorial-text` and `--questions` to
+rebuild all 79 members from the 18 command streams, seven dialogue tables
+and 54 [duel scenarios](ydq.md). To edit just one script outside Ninja,
+pass an individual member and output CSV to `export`. The `build` command
+takes a CSV, `card_intid.bin` from `bin2` and an output path.
+
+### CSV fields
+
+Keep the header `command,a,b,c` and one final `end,0,0,0`. Each row
+encodes four unsigned 16-bit integers. Write numbers in decimal or
+hexadecimal with a `0x` prefix. Commands can use the names below or
+their original numeric values. Rows execute in file order unless a
+command redirects execution. Branch targets name labels within the
+same file, so inserting a row does not require updating byte offsets.
+
+| Command | CSV name | Verified fields |
+| --- | --- | --- |
+| `0x4001`, `0x4002`, `0x4008` | `text_1`, `text_2`, `text_8` | `a` selects dialogue ID 0–729 |
+| `0x4005` | `label` | `a` identifies the next record as a destination |
+| `0x4006` | `jump` | Jump to label `a` |
+| `0x4007` | `jump_if_equal` | Jump to label `b` if the state word at +0x2C equals `a` |
+| `0x4009` | `card` | `a` selects a [CID](cards.md) or special value 0, 1 or 2 |
+| `0x4010` | `on_event` | Match `a` and optionally `c` (0 accepts any), then jump to `b`. Three zeroes clear the event |
+| `0x4011`, `0x4012` | `set_flag`, `clear_flag` | Set or clear bit `a` in the 32-bit word at +0x18 |
+| `0x0000` | `end` | End of script |
+
+The writer accepts the 36 command words found in BYYP, including the
+terminator. Keep unknown fields unchanged. The other command words and
+their three arguments remain numeric. The writer checks field widths,
+text IDs, CIDs for `card`, flag positions, label uniqueness and every
+jump destination. It cannot detect infinite loops, impossible game
+states or bad arguments to opaque commands. Test edited lessons in-game.
+
+### Evidence from overlay 3
+
+- At `0x02194FAC` the loader formats `tutorial/tuto_cmd_%02d.LZbin` for
+  [File_Load](../arm9_main.md). Each file uses LZ10. The decompressed
+  files contain 1,608 little-endian eight-byte records in total, including
+  18 all-zero terminators. There is no header or offset table.
+- `0x02195BC0` advances the cursor by eight. The loop at `0x0219639C`
+  stops on command zero and dispatches words with bit 14 set to
+  `0x02195BD8`. For the 63 other nonzero records, `0x02196310` passes
+  all four halfwords to `0x021C3BC8`, including bit 15 of the command.
+- At `0x02195D24` the two branch cases call `0x02196550`. It scans for
+  a command whose low 14 bits equal 5 and whose first argument matches
+  the target. It resumes one record beyond the label. The original
+  scripts have 172 labels, 65 jumps and 63 conditional jumps.
+- `0x021961D4` stores the three event fields at +0x12, +0x14 and +0x16.
+  `0x021955B8` checks the first and third fields, then calls the same
+  label lookup with the second. All 46 active event targets resolve.
+  The other nine event records clear all three fields.
+- `0x02195D70` treats zero separately and looks up values 1 and 2 in a
+  halfword table. The other 55 arguments match CIDs in `card_intid.bin`.
+  The code calls `Card_GetInternalIdBit15` and `Card_IsTrap`.
+- `0x021961F4` and `0x02196240` update individual flag bits. Positions
+  3 and 4 also trigger additional state changes. The meanings of these
+  flags and the event numbers remain open.

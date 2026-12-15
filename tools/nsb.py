@@ -5,6 +5,7 @@ Usage:
     python tools/nsb.py export extract/eur_pac/Data_arc_pac extract/eur_pac/nsb
     python tools/nsb.py materials extract/eur_pac/nsb
     python tools/nsb.py transforms extract/eur_pac/nsb
+    python tools/nsb.py geometry extract/eur_pac/nsb
     python tools/nsb.py palettes extract/eur_pac/nsb
     python tools/nsb.py textures extract/eur_pac/nsb
     python tools/nsb.py blocks extract/eur_pac/nsb
@@ -19,6 +20,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+import geometry
 import materials
 import tex0
 import teximage
@@ -181,6 +183,10 @@ def rebuild(template: bytes, folder: Path) -> bytes:
             if original.filename != "MDL0.bin":
                 raise ValueError(f"{table}: {kind} require a model")
             payload = materials.apply(payload, table, transform=kind == "transforms")
+    if original.filename == "MDL0.bin":
+        payload = geometry.apply(payload, folder)
+    elif any((folder / name).exists() for name in geometry.TABLES.values()):
+        raise ValueError(f"{folder}: geometry tables require a model")
     texture = (
         (folder / "TEX0.bin").read_bytes() if original.texture is not None else None
     )
@@ -227,6 +233,11 @@ def main() -> None:
         "transforms", help="export stored texture transforms from split models"
     )
     transforms.add_argument("folder", type=Path)
+    shapes = commands.add_parser(
+        "geometry",
+        help="export vertex colors and texture coordinates from split models",
+    )
+    shapes.add_argument("folder", type=Path)
     palettes = commands.add_parser(
         "palettes", help="add palette CSVs to one split model or a directory tree"
     )
@@ -260,6 +271,8 @@ def main() -> None:
         export(args.source, args.output)
     elif args.command in ("materials", "transforms"):
         materials.export(args.folder, transform=args.command == "transforms")
+    elif args.command == "geometry":
+        geometry.export(args.folder)
     elif args.command == "palettes":
         tex0.export_palettes(args.folder)
     elif args.command in teximage.PATTERNS:

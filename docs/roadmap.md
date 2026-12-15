@@ -158,6 +158,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     color and polygon alpha edits in 3,240 records across 1,009 models.
 41. [Texture transforms](formats/nsb.md#edit-texture-transforms) expose
     scale, rotation and translation in 350 materials across 122 models.
+42. [Shape display lists](formats/nsb.md#edit-vertex-colors-and-texture-coordinates)
+    support vertex color and texture coordinate edits in 728 models.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

@@ -9,7 +9,9 @@ or [direct-color PNGs](#edit-direct-color-textures). Models with palettes
 also support [color edits in CSV](#edit-model-colors). All 1,009 models
 support [material color and alpha edits](#edit-materials). In 122 models
 you can also [edit texture transforms](#edit-texture-transforms).
-Geometry and keyframes remain binary.
+The [geometry editor](#edit-vertex-colors-and-texture-coordinates) covers
+vertex colors and texture coordinates in 728 models. Vertex positions
+and animation keyframes remain binary.
 
 ## Edit a resource
 
@@ -39,6 +41,7 @@ keeps the original member name, including the compression suffix.
 * Optional `direct.csv` identifies the direct-color RGBA PNGs.
 * Optional `materials.csv` supplies lighting colors and polygon alpha.
 * Optional `transforms.csv` supplies stored texture scales, rotations and translations.
+* Optional `vertex_colors.csv` and `texcoords.csv` supply shape display list parameters.
 
 Run `ninja pac` after editing. Ninja tracks the files inside each directory
 and rebuilds the affected archives. To work on a subset, pass a directory
@@ -110,6 +113,36 @@ rounds to the nearest multiple of 1/4096, with ties to even. Rounded values
 must be at least −8 and below 8 for rotation, or at least −524288 and
 below 524288 for the other fields. Run `ninja pac` after editing. Move
 `transforms.csv` aside and rerun configure to use the binary values again.
+
+## Edit vertex colors and texture coordinates
+
+After splitting the models, export the two tables once. The command also
+accepts one model directory. It only creates a table when the corresponding
+commands are present and refuses to overwrite existing files.
+
+```sh
+python tools/nsb.py geometry extract/eur_pac/nsb
+python tools/configure.py eur --nsb extract/eur_pac/nsb
+ninja pac-sha1
+```
+
+Each row edits one command. A command can affect several vertices before
+another command changes the same setting. Keep each row once, in any
+order. Preserve `shape` (zero-based index), `name`, `offset` (byte offset
+of the parameter within that shape's display list) and `source` (original
+32-bit word in hex). These columns let the writer detect conflicting edits
+in `MDL0.bin`.
+
+* In `vertex_colors.csv`, set `r`, `g` and `b` to integers from 0 to 31.
+  For example, 31, 0, 0 sets the vertex color to red. Lighting and the
+  material can affect the final color.
+* In `texcoords.csv`, set `s` and `t` in texels before texture transforms.
+  For example, adding 0.5 to S moves the sampling point half a texel along
+  that axis. Use plain decimals. Values round to the nearest 1/16, with
+  ties to even. The rounded range is −2048 through 2047.9375.
+
+Run `ninja pac` after edits. To use the binary values again, move either
+table aside and rerun configure. The other table still applies.
 
 ## Edit model colors
 
@@ -509,3 +542,51 @@ An edit covering all three pairs rebuilt only `RPG3D_MAP.pac`. Restoring
 the table recovered the original ROM SHA-1. With all 122 tables enabled
 and unedited, all 73 archives matched byte for byte. Rendering in the
 game remains unverified.
+
+## Shape display lists
+
+The [geometry reader](../../tools/geometry.py) walks all 5,160 shapes
+in 1,009 models. The u32 offsets at 0x0C and 0x10 in `MDL0.bin` delimit
+the section. Its dictionary count matches the byte at model offset 0x19.
+Each u32 entry points from the section start to a 16-byte header. All
+headers precede the contiguous display lists, totaling 7,377,752 bytes
+of commands and parameters.
+
+| Header offset | Contents |
+| --- | --- |
+| 0x00 | u16 zero, u16 header size |
+| 0x04 | u32 flags, bits 0–2 mark normal, color and texture coordinate commands respectively |
+| 0x08 | u32 display list offset from this header |
+| 0x0C | u32 display list size in bytes |
+
+ARM9 main at `0x02048BD0` looks up the shape by index and dispatches
+through `0x020ABF5C`. The handler at `0x02048AD4` adds the offset at
+0x08 to the header address and passes the result and size to
+`0x0204A9C8`. The direct write path at `0x0204AB3C` sends the first
+word and the remaining parameters to the geometry FIFO at `0x04000400`.
+
+Each group starts with four opcode bytes in file order. Their parameter
+words follow in the same order. The following lengths consume every list
+exactly and give 45,351 matched begin/end pairs.
+
+| Opcodes in hex | Words per command |
+| --- | ---: |
+| 00, 41 | 0 |
+| 14, 20–22, 24–28, 40 | 1 |
+| 23 | 2 |
+| 1B | 3 |
+
+Opcode 0x20 has 85,531 occurrences in 272 models. All parameter values
+fit RGB555. The writer preserves the upper 17 bits. Opcode 0x22 has
+454,914 occurrences in 726 models. The register address for opcode
+0x22 is `0x04000400 + 4 * 0x22`, matching
+[`REG_TEXCOORD`](../../include/registers.h). ARM9 code at `0x02020464`
+shifts integer coordinates left 12 before calling `0x020204FC`, which
+removes eight fractional bits and packs S low and T high. The same
+order appears in [`ScriptObj3d_DrawPolygon`](../../src/main/script_obj3d.c).
+
+Changing every exported color and coordinate in memory affected only
+the expected parameter words. Editing two models rebuilt only
+`RPG3D_MAP.pac`, and restoring the tables recovered the original ROM
+SHA-1. With all 998 tables enabled and unedited, all 73 PACs matched
+byte for byte. In-game rendering remains unverified.

@@ -85,11 +85,11 @@ class Material:
         WORD.pack_into(output, self.offset + POLYGON, polygon)
 
 
-def fixed(text: str, bits: int) -> int:
+def fixed(text: str, bits: int, *, unit: int = UNIT) -> int:
     """Round a decimal to the closest signed fixed-point value, ties to even."""
     if not re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", text):
         raise ValueError(f"expected a decimal number, got {text!r}")
-    raw = round(Fraction(text) * UNIT)
+    raw = round(Fraction(text) * unit)
     limit = 1 << (bits - 1)
     if not -limit <= raw < limit:
         raise ValueError(f"{text} exceeds signed {bits}-bit fixed-point range")

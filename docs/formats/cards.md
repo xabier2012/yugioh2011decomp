@@ -25,6 +25,72 @@ a third-party write-up and not yet checked; **open** = unknown.
 | `deck.pac`: `*.ydc` | 8-byte header, then three lists, each a `u16` count followed by that many `u16` cids | verified: the loader `Deck_Load` (`src/main/deck.c`) reads them from offset 8 and does not read the header. The three lists are main, extra and side in that order. The save decoder at 0x0202e968 sends marked side cards to +0x84 and other Fusion and Synchro Monsters to +0xA2 |
 | `bin.pac`: `pack_indx<lang>.bin`, `pack_name<lang>.bin`, `pack_desc<lang>.bin` | same index pattern as cards | community |
 
+## Edit small card pictures
+
+The [picture tool](../../tools/card_picture.py) reads two members of
+`card.pac`. Start with the [PAC extraction](pac.md#build-a-rom-from-the-extracted-members)
+and install the Python requirements including Pillow. Export once into a
+fresh directory. Existing picture files are protected.
+
+```sh
+python tools/card_picture.py export extract/eur_pac/Data_arc_pac/card extract/eur_pac/pictures
+python tools/configure.py eur --card-pictures extract/eur_pac/pictures
+ninja pac-sha1
+```
+
+Choose the **internal ID** from the [property CSV](#edit-card-properties-in-csv).
+File names use four decimal digits, from `0000.png` through `4305.png`.
+Keep the 24×32 dimensions, indexed mode and palette order. Disable palette
+optimization. The original picture area uses indices 1–255. Index 0 fills
+the hidden margins. The effect of using index 0 inside a picture is open.
+
+The PNG colors preview the 256 entries in record 0. Edit `palette.csv`
+to change those colors, keeping all indices and RGB values in the
+[PALT format](ntbg.md#edit-colors). Changing a PNG's color table alone
+has no effect. How the game selects colors at runtime still needs checking.
+
+Run `ninja pac` after saving. For a subset, point `--card-pictures` at a
+directory containing only the desired numbered PNGs or palette CSV.
+Rerun configure when adding or removing inputs. The build reuses untouched
+compressed records and recalculates the entire offset table. Keep the two
+extracted binaries as templates. To build just the pair, use a separate
+output directory.
+
+```sh
+python tools/card_picture.py build extract/eur_pac/Data_arc_pac/card build/card --pictures extract/eur_pac/pictures
+```
+
+### Picture records
+
+`Card_LoadPicture24` in [card.c](../../src/main/card.c) masks the internal
+ID and reads two consecutive little-endian 32-bit offsets. Their difference
+is the compressed size. In BYYP, `card_5bg24x32_idx.bin` contains 4,307
+strictly increasing offsets from zero to 3,144,957, the length of
+`card_5bg24x32.bin`. The latter contains 4,306 consecutive LZ10 streams
+without alignment padding.
+
+| Internal ID | Decompressed size | Contents |
+| --- | ---: | --- |
+| 0 | 1,600 | 16-byte NTBG header, 524-byte PALT, 1,060-byte OBJD |
+| 1–4,305 | 1,076 | The same 16-byte header followed immediately by OBJD |
+
+Every header declares two blocks and 1,600 bytes even when PALT is absent.
+The converter inserts record 0's PALT in memory for the regular
+[object reader](ntbg.md#objd-tiles) and removes it before recompression
+for every other ID. The first 36 bytes of OBJD are identical throughout.
+Each object stores sixteen 8×8 tiles with 8-bit indices in a 32×32 square.
+Columns 0–3 and 28–31 contain only zeros in all 4,306 records. Export
+crops those margins. Import places the edited image at (4, 0) in the
+original square.
+
+All 4,306 exported PNGs and the palette CSV reproduced the picture data
+and index byte for byte. The full ROM matched with the other editable
+inputs enabled. In a separate build, six pixel changes in `0001.png`
+increased the second compressed record by six bytes. Every subsequent
+offset moved by six, including the end position. The remaining records
+stayed byte-identical. Restoring a simultaneous palette edit kept the
+pixel changes and restoring the PNG recovered the original ROM.
+
 ## Edit decks
 
 After [extracting the PAC members](pac.md#build-a-rom-from-the-extracted-members),

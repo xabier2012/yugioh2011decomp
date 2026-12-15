@@ -101,6 +101,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     the 26 NTTX files in formats 1, 3 and 4.
 15. [4×4 texture indices and block tables](formats/ntbg.md#edit-4x4-textures)
     cover the remaining 23 NTTX files in format 5.
+16. [Small card pictures](formats/cards.md#edit-small-card-pictures)
+    are editable as 4,306 indexed PNGs and one palette CSV. The build
+    generates a new offset table when compressed sizes change.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

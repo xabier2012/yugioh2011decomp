@@ -7,6 +7,7 @@ Usage:
     python tools/configure.py eur --no-extract
     python tools/configure.py eur --card-props extract/eur_pac/card_prop.csv
     python tools/configure.py eur --card-text extract/eur_pac/text
+    python tools/configure.py eur --card-pictures extract/eur_pac/pictures
     python tools/configure.py eur --decks extract/eur_pac/decks.jsonl
     python tools/configure.py eur --limits extract/eur_pac/limits
     python tools/configure.py eur --lz extract/eur_pac/raw
@@ -122,6 +123,7 @@ parser.add_argument("--card-passwords", type=Path, help="read card passwords fro
 parser.add_argument("--card-genres", type=Path, help="read card genre flags from this CSV for the PAC build")
 parser.add_argument("--card-links", type=Path, help="read card links from this CSV for the PAC build")
 parser.add_argument("--card-text", type=Path, help="read card_text_<language>.jsonl files from this directory")
+parser.add_argument("--card-pictures", type=Path, help="read 24x32 card PNGs and palette.csv from this directory")
 parser.add_argument("--decks", type=Path, help="read decks from this JSON Lines file for the PAC build")
 parser.add_argument("--limits", type=Path, help="read limitYYYYMM.json files from this directory")
 parser.add_argument("--lz", type=Path, help="recompress <archive>/<member>.lz*.raw files from this directory")
@@ -132,6 +134,15 @@ parser.add_argument("--compiler", type=Path, help="pre-installed mwccarm root (c
 parser.add_argument("--dsd", type=Path, help="pre-installed dsd executable")
 parser.add_argument("-w", dest="wine", default="./wibo", help="wibo/wine path (Linux/macOS only)")
 args = parser.parse_args()
+picture_sources = []
+if args.card_pictures:
+    import card_picture
+
+    try:
+        picture_sources = [path.as_posix() for path in card_picture.sources(args.card_pictures)]
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+
 limit_sources = {}
 if args.limits:
     for stem in card_limit.LISTS:
@@ -329,6 +340,8 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("layout", "$python tools/link_layout.py $in $layout $options", description="LAYOUT $layout")
     n.rule("card_table", "$python tools/card_prop.py build --table $table $in $out", description="CARD TABLE $out")
     n.rule("card_text", "$python tools/card_text.py build $language $in $directory", description="CARD TEXT $language")
+    n.rule("card_pictures", "$python tools/card_picture.py build $source $directory --list $directory/pictures.rsp",
+           rspfile="$directory/pictures.rsp", rspfile_content="$pictures", description="CARD PICTURES")
     n.rule("decks", "$python tools/deck.py build $in $out", description="DECKS $out")
     n.rule("card_limit", "$python tools/card_limit.py build $in $out", description="LIMIT $out")
     n.rule("pack_pac", "$python tools/pac.py pack $in $directory $out $options", description="PACK $out")
@@ -485,6 +498,18 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                 continue
             members = {name: (source / pac.safe_name(name)).as_posix() for name, _ in pac.parse_pac(data)}
             options = []
+            if path == "Data_arc_pac/card.pac" and picture_sources:
+                folder = directory / "generated"
+                names = [card_picture.DATA, card_picture.INDEX]
+                scripts = ["tools/card_picture.py", "tools/card_prop.py", "tools/bgtiles.py", "tools/bgmap.py",
+                           "tools/ntbg.py", "tools/ncgr.py", "tools/nclr.py", "tools/lz.py"]
+                n.build([(folder / name).as_posix() for name in names], "card_pictures",
+                        [members[name] for name in names], implicit=[*scripts, *picture_sources],
+                        variables={"source": source.as_posix(), "directory": folder.as_posix(),
+                                   "pictures": json.dumps(picture_sources).replace("$", "$$")})
+                for name in names:
+                    members[name] = (folder / name).as_posix()
+                    options.append(f"--replace {members[name]}")
             if path == "Data_arc_pac/bin.pac":
                 ids = source.parent / "bin2" / "card_intid.bin"
                 for name, json_path in limit_sources.items():
@@ -653,6 +678,7 @@ def main() -> int:
         write_downloads(n)
         n.build("build.ninja", "configure", implicit=[
             "tools/configure.py", "tools/pac.py", "tools/card_text.py", "tools/card_limit.py",
+            "tools/card_picture.py",
             DSD, *project.dsd_configs()
         ])
         n.newline()

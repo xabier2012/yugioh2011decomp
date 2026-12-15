@@ -4,8 +4,16 @@ import struct
 
 import pytest
 from lz import LZ10, LZ11, compress, decompress
-from ncgr import build_tiles, export, layout, preview_palette, rebuild, to_pixels
-from pac import pack_directory, pack_pac, parse_pac
+from ncgr import (
+    bitmap_pixels,
+    build_tiles,
+    export,
+    layout,
+    preview_palette,
+    rebuild,
+    to_pixels,
+)
+from pac import group_sources, pack_directory, pack_pac, parse_pac
 from PIL import Image
 
 
@@ -31,6 +39,62 @@ def character(pixels, fmt=3, width=2, height=1, mapping=0, position=False):
         struct.pack("<4sHHIHH", b"RGCN", 0xFEFF, 257, 16 + len(data), 16, 1 + position)
         + data
     )
+
+
+def bitmap_data(size=8192, fmt=4, mapping=0x200010):
+    pixels = bytes((x + 3 * y) % 256 for y in range(128) for x in range(64))
+    data = bytearray(character(pixels[:size], fmt, 65535, 65535, mapping))
+    data[36] = 1
+    return bytes(data)
+
+
+def test_bitmap_rasters_and_pac(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    data = bitmap_data()
+    blob = compress(data, LZ10)
+    binary = source / "icon.lzncbr"
+    binary.write_bytes(blob)
+    png = tmp_path / "tiles/icon.lzncbr.png"
+    export(source, png.parent)
+    with Image.open(png) as image:
+        assert image.mode == "P" and image.size == (64, 128)
+        assert image.tobytes() == data[48:]
+        assert image.getpixel((0, 64)) == 192
+        edited = image.copy()
+    assert rebuild(blob, png, bitmap=True) == blob
+    with pytest.raises(ValueError, match="unsupported RAHC format"):
+        rebuild(blob, png)
+    with pytest.raises(ValueError, match="conflicting"):
+        group_sources([png, png.with_suffix(".raw")])
+    with pytest.raises(ValueError, match="overwrite"):
+        export(source, png.parent)
+
+    edited.putpixel((13, 71), 42)
+    edited.save(png)
+    template = tmp_path / "original.pac"
+    template.write_bytes(pack_pac([(binary.name, blob)]))
+    output = tmp_path / "edited.pac"
+    pack_directory(template, source, output, raw_members=(png,))
+    ((name, packed),) = parse_pac(output.read_bytes())
+    assert name == binary.name and packed[0] == LZ10
+    expected = bytearray(data)
+    expected[48 + 4096 + 7 * 64 + 13] = 42
+    assert decompress(packed) == expected
+
+
+@pytest.mark.parametrize("options", [{"size": 4096}, {"fmt": 3}, {"mapping": 0x100010}])
+def test_unsupported_bitmap_layout(options):
+    with pytest.raises(ValueError, match="NCBR"):
+        bitmap_pixels(bitmap_data(**options))
+
+
+@pytest.mark.parametrize("mode,size", [("RGB", (64, 128)), ("P", (128, 64))])
+def test_bitmap_requires_indexed_vertical_pair(tmp_path, mode, size):
+    png = tmp_path / "bad.png"
+    Image.new(mode, size).save(png)
+    with pytest.raises(ValueError, match="indexed"):
+        rebuild(compress(bitmap_data(), LZ10), png, bitmap=True)
 
 
 def test_low_nibble_first_and_tile_order():

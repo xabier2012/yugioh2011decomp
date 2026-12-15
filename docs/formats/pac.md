@@ -19,15 +19,13 @@ with `palettes tiles maps` in `options`, corresponding to `--palettes`,
 
 | Access | Members | What the build accepts |
 | --- | ---: | --- |
-| `editor` | 15,132 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
+| `editor` | 15,133 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
 | `container` | 211 | `--narcs` rebuilds a directory of binary files. |
-| `raw` | 63 | `--lz` recompresses a decoded byte stream. |
+| `raw` | 62 | `--lz` recompresses a decoded byte stream. |
 | `binary` | 85 | Direct replacement of the extracted member. |
 
-The 63 raw members are 49 road tables in `RACE.pac`, 12 files in
-`LCFont.pac`, `RPG.pac/font12.lzchar` and `trunk.pac/activateicon.lzncbr`.
-The last file has an RGCN signature but uses bitmap layout. The tiled
-`.lzncgr` import path does not accept it. The binary group includes files
+The 62 raw members are 49 road tables in `RACE.pac`, 12 files in
+`LCFont.pac` and `RPG.pac/font12.lzchar`. The binary group includes files
 such as makefiles that can already be opened in an external editor.
 
 Rows with a `child` describe a second level of storage. Keep them separate
@@ -128,6 +126,7 @@ For [Nitro 3D models and animations](nsb.md) stored directly in PACs,
 use `--nsb` with the split resource directories.
 
 Use indexed PNG sheets for [NCGR tiles](ncgr.md#edit-a-tile-sheet),
+the [NCBR activation icon](ncgr.md#edit-the-activation-icon),
 [NTBG background tiles](ntbg.md#edit-background-tiles),
 the [mapless bitmap](ntbg.md#edit-the-mapless-background),
 [NTBG object tiles](ntbg.md#edit-object-tiles),

@@ -53,11 +53,14 @@ def test_animation_payload():
         scan(("wrong.lznsbmd", data))
 
 
-def test_raw_bitmap_is_not_tiled():
-    blob = lz.compress(b"RGCN", lz.LZ11)
-    bitmap, tiled = scan(("icon.lzncbr", blob), ("icon.lzncgr", blob))
-    assert (bitmap.access, bitmap.options) == ("raw", "lz")
-    assert (tiled.access, tiled.options) == ("editor", "tiles")
+def test_bitmap_requires_valid_layout():
+    from test_ncgr import bitmap_data
+
+    blob = lz.compress(bitmap_data(), lz.LZ10)
+    (bitmap,) = scan(("icon.lzncbr", blob))
+    assert (bitmap.access, bitmap.options) == ("editor", "tiles")
+    with pytest.raises(ValueError, match="truncated NCGR"):
+        scan(("icon.lzncbr", lz.compress(b"RGCN", lz.LZ10)))
 
 
 def test_failed_signature_reports_member():

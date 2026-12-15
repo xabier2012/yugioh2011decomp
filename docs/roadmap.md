@@ -95,8 +95,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    edited as uncompressed binaries.
 7. [NCLR palette colors](formats/nclr.md) can be edited in CSV for all
    1,661 palettes.
-8. [NCGR tiles](formats/ncgr.md) can be edited in indexed PNG sheets for all
-   1,660 members.
+8. Indexed PNG sheets cover all 1,660 [NCGR tile sets](formats/ncgr.md)
+   and the two images in the [NCBR activation icon](formats/ncgr.md#edit-the-activation-icon).
 9. [Embedded palettes](formats/ntbg.md) can be edited in CSV for 4,444
    NTBG members and 49 NTTX textures.
 10. [NTBG background maps](formats/ntbg.md#edit-background-maps) can be

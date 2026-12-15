@@ -15,6 +15,7 @@ import card_text
 import game_text
 import lz
 import narc
+import ncgr
 import nsb
 import nttx
 import pac
@@ -80,6 +81,9 @@ GRAPHICS = {
 
 
 def editor(archive: str, name: str, suffix: str, raw: bytes) -> str:
+    if suffix == ".lzncbr":
+        ncgr.bitmap_pixels(raw)
+        return "tiles"
     if suffix in GRAPHICS:
         magic, option = GRAPHICS[suffix]
         if not raw.startswith(magic):

@@ -31,7 +31,7 @@ by four pixels, change its `x` from −16 to −12. Save and run `ninja pac`.
 Empty cells have no rows. The [writer](../../tools/ncer.py) keeps the
 original cell table, object order, transform modes and labels. It checks
 object bounds against the graphics packed with the cell bank, including
-[edited NCGR tiles](ncgr.md). It does not check the runtime palette or
+[edited NCGR tiles and NCBR images](ncgr.md). It does not check the runtime palette or
 recompute cell attributes after a change in size or position.
 
 For a subset, mirror the extracted paths below `Data_arc_pac/` under
@@ -109,7 +109,9 @@ graphics. They are inferred from the paired files and their sizes.
 For mappings 1 and 2, the entire object must fit after the starting
 byte. The color depth matches the graphics in all 47,089 records.
 `trunk/activateicon.lzncbr` uses RAHC kind 1 with two 64×64 objects
-at bases 0 and 32. The other 1,389 companions are NCGR files of kind 0.
+at bases 0 and 32. These select the top and bottom halves of the
+[indexed PNG](ncgr.md#edit-the-activation-icon), respectively.
+The other 1,389 companions are NCGR files of kind 0.
 Only `RPG2D/multicellanimation` uses mapping 4. All 129 rectangles fit
 its 32×32 grid of 4-bit tiles without crossing a row or column boundary.
 

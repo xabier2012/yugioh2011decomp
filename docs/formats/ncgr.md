@@ -1,4 +1,4 @@
-# NCGR tile graphics
+# NCGR tile graphics and the NCBR bitmap
 
 ## Edit a tile sheet
 
@@ -47,9 +47,50 @@ python tools/ncgr.py export source.lzncgr source.lzncgr.png
 python tools/ncgr.py build source.lzncgr source.lzncgr.png build/edited.lzncgr
 ```
 
+## Edit the activation icon
+
+The directory export above includes `trunk/activateicon.lzncbr.png`.
+To add just this file to an older export, run the following from the
+repository root. The exporter refuses to overwrite an existing PNG.
+
+```sh
+python tools/ncgr.py export extract/eur_pac/Data_arc_pac/trunk/activateicon.lzncbr extract/eur_pac/tiles/trunk/activateicon.lzncbr.png
+python tools/configure.py eur --tiles extract/eur_pac/tiles
+ninja pac-sha1
+```
+
+Keep the PNG indexed at **64×128 pixels**. Rows 0–63 hold the image
+for cell 0 and rows 64–127 hold the image for cell 1. Edit the indices
+and run `ninja pac`. The [NCLR palette](nclr.md) supplies the preview.
+The two [NANR sequences](nanr.md) each use one frame of duration 4.
+The original [NCER objects](ncer.md#graphics-bounds) select the images
+at byte offsets 0 and 4096. If you also edit those objects, the sheet
+still shows the original storage order.
+
+**Verified on BYYP.** The only `.lzncbr` uses LZ10. Its 8,240 decoded
+bytes include a 48-byte header with the same fields as the tiled files
+below. The dimensions are both 0xFFFF, the format is 4, the mapping
+is 0x200010 and the word at `RAHC` +0x14 is 1. The two 8-bit images
+store consecutive rows. Pixel (x, y) in the PNG maps to file offset
+`0x30 + y * 64 + x`. Changing (31, 96) from index 76 to 77 changed
+only byte 0x184F after decompression. The standalone build and the PAC
+member agreed. Every other member was unchanged and restoring the PNG
+recovered the original ROM SHA-1.
+
+Main passes `/Trunk/ActivateIcon` to 0x0202051C at 0x02021106.
+The loader uses `%s.LZncbr` at 0x020AB15C, reads the character block
+at 0x0201D7C0 and calls 0x0203FB40 to upload the pixels. In Unicorn,
+the CPU copy path at 0x02083B34 transferred all 8,192 bytes to texture
+offset 0x38000. Calling 0x02020638 for slot 2 wrote 0x71B07000 or
+0x71B07200 to 0x040004A8 for sequences 0 and 1. The texture addresses
+are 0x38000 and 0x39000. Both draws used texture coordinates spanning
+64×64 pixels. The isolated test supplied decoded files, a texture bank
+and an object buffer, and intercepted hardware setup and palette upload.
+In-game appearance remains open.
+
 ## Layout
 
-**Verified on BYYP.** The 1,660 files in 43 PACs contain 636,618 tiles.
+**Verified on BYYP.** The 1,660 `.lzncgr` files in 43 PACs contain 636,618 tiles.
 All begin with `RGCN`, byte order marker 0xFEFF, version 0x0101 and the same
 size and block fields as [NCLR](nclr.md#layout). Numbers are little-endian.
 The calls at 0x0201D77C and 0x0201D7D4 reach the reader at 0x0203E548.

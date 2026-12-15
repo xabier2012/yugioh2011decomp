@@ -35,6 +35,7 @@ CHUNK = 0x200
 PALETTE_SUFFIXES = (".lznclr.csv", ".lz5bg.csv", ".lz5tx.csv")
 MAP_SUFFIX = ".lz5bg.map.csv"
 BG_TILE_SUFFIX = ".lz5bg.png"
+CHARACTER_SUFFIXES = (".lzncgr.png", ".lzncbr.png")
 TEXTURE_SUFFIX = ".lz5tx.png"
 BLOCK_SUFFIX = ".lz5tx.map.csv"
 SCREEN_SUFFIX = ".lznscr.map.csv"
@@ -232,7 +233,7 @@ def group_sources(sources: list[Path] | tuple[Path, ...]) -> dict[str, dict[str,
             kind = "bgtiles"
         elif path.name.endswith(TEXTURE_SUFFIX):
             kind = "texture"
-        elif path.name.endswith(".lzncgr.png"):
+        elif path.name.endswith(CHARACTER_SUFFIXES):
             kind = "tiles"
         elif path.name.endswith(".raw"):
             kind = "raw"
@@ -329,7 +330,7 @@ def pack_directory(template: Path, directory: Path, output: Path, *replacements:
             elif "tiles" in inputs:
                 from ncgr import rebuild
 
-                compressed[name] = rebuild(blob, inputs["tiles"])
+                compressed[name] = rebuild(blob, inputs["tiles"], bitmap=name.endswith(".lzncbr"))
             else:
                 compressed[name] = compress(inputs["raw"].read_bytes(), blob[0])
 

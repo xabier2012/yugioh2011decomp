@@ -155,7 +155,7 @@ parser.add_argument("--lz", type=Path, help="recompress <archive>/<member>.lz*.r
 parser.add_argument("--narcs", type=Path, help="rebuild <archive>/<member>.narc.lz directories for the PAC build")
 parser.add_argument("--nsb", type=Path, help="read split Nitro 3D models and animations from this directory")
 parser.add_argument("--palettes", type=Path, help="read NCLR and embedded PALT color CSVs from this directory")
-parser.add_argument("--tiles", type=Path, help="read NCGR, NTBG and NTTX PNGs from this directory")
+parser.add_argument("--tiles", type=Path, help="read NCGR, NCBR, NTBG and NTTX PNGs from this directory")
 parser.add_argument("--maps", type=Path, help="read NTBG and NSCR maps and NTTX block CSVs from this directory")
 parser.add_argument("--cells", type=Path, help="read NCER sprite object CSVs from this directory")
 parser.add_argument("--animations", type=Path, help="read NANR sprite animation CSVs from this directory")
@@ -856,7 +856,7 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                 if resources or bg_tiles or textures or screens or cells or any(
                         src.endswith((*pac.PALETTE_SUFFIXES, pac.MAP_SUFFIX)) for src in inputs):
                     scripts.extend(["tools/nclr.py", "tools/ntbg.py"])
-                if resources or bg_tiles or textures or screens or cells or any(src.endswith(".lzncgr.png") for src in inputs):
+                if resources or bg_tiles or textures or screens or cells or any(src.endswith(pac.CHARACTER_SUFFIXES) for src in inputs):
                     scripts.append("tools/ncgr.py")
                 variables["raw"] = json.dumps(inputs).replace("$", "$$")
             n.build(output, "pack_lz" if path in raw else "pack_pac", template,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Edit BYYP NCGR tile indices as indexed PNG sheets.
+"""Edit BYYP NCGR tiles and the NCBR bitmap as indexed PNG sheets.
 
     python tools/ncgr.py export extract/eur_pac/Data_arc_pac extract/eur_pac/tiles
     python tools/ncgr.py export source.lzncgr source.lzncgr.png
@@ -24,6 +24,7 @@ POSITION = struct.Struct("<4sIIHH")
 TILE = 8
 DATA_START = HEADER.size + CHARACTER.size
 UNSPECIFIED = 0xFFFF
+BITMAP_SIZE = (64, 128)  # Two 64x64 cells stacked in storage order.
 
 
 @dataclass(frozen=True)
@@ -86,6 +87,18 @@ def layout(data: bytes, *, bitmap: bool = False) -> Sheet:
     elif UNSPECIFIED in (width, height) or mapping or width * height != count:
         raise ValueError("invalid RAHC dimensions")
     return Sheet(width, height, count, depth)
+
+
+def bitmap_pixels(data: bytes) -> bytes:
+    """Read the two consecutive 8-bit rasters used by BYYP's activation icon."""
+    sheet = layout(data, bitmap=True)
+    mapping = CHARACTER.unpack_from(data, HEADER.size)[5]
+    width, height = BITMAP_SIZE
+    if mapping != 0x200010 or sheet.depth != 8 or sheet.byte_count != width * height:
+        raise ValueError(
+            "expected two 64x64 8-bit NCBR images with 128-byte addressing"
+        )
+    return data[DATA_START : DATA_START + sheet.byte_count]
 
 
 def row_offsets(sheet: Sheet):
@@ -164,12 +177,13 @@ def preview_palette(path: Path, depth: int) -> bytes:
 def export(source: Path, output: Path) -> None:
     if source.is_dir():
         files = {
-            output / path.relative_to(source).with_suffix(".lzncgr.png"): path
-            for path in source.rglob("*.lzncgr")
+            output / path.relative_to(source).with_suffix(path.suffix + ".png"): path
+            for suffix in (".lzncgr", ".lzncbr")
+            for path in source.rglob("*" + suffix)
             if path.is_file()
         }
         if not files:
-            raise ValueError(f"no .lzncgr files under {source}")
+            raise ValueError(f"no .lzncgr or .lzncbr files under {source}")
     else:
         files = {output: source}
     for dest in files:
@@ -178,20 +192,31 @@ def export(source: Path, output: Path) -> None:
     for dest, path in files.items():
         try:
             data = decompress(path.read_bytes())
-            sheet = layout(data)
-            image = Image.frombytes("P", sheet.size, to_pixels(data, sheet))
-            image.putpalette(preview_palette(path.with_suffix(".lznclr"), sheet.depth))
+            if path.suffix == ".lzncbr":
+                image = Image.frombytes("P", BITMAP_SIZE, bitmap_pixels(data))
+                depth = 8
+            else:
+                sheet = layout(data)
+                image = Image.frombytes("P", sheet.size, to_pixels(data, sheet))
+                depth = sheet.depth
+            image.putpalette(preview_palette(path.with_suffix(".lznclr"), depth))
             dest.parent.mkdir(parents=True, exist_ok=True)
             with dest.open("xb") as stream:
-                image.save(stream, format="PNG", bits=sheet.depth)
+                image.save(stream, format="PNG", bits=depth)
         except ValueError as error:
             raise ValueError(f"{path}: {error}") from error
 
 
-def rebuild(template: bytes, source: Path) -> bytes:
+def rebuild(template: bytes, source: Path, *, bitmap: bool = False) -> bytes:
     try:
+        raw = decompress(template)
         with Image.open(source, formats=["PNG"]) as image:
-            data = build_tiles(decompress(template), image)
+            if bitmap:
+                original = bitmap_pixels(raw)
+                pixels = indexed_pixels(image, BITMAP_SIZE)
+                data = raw[:DATA_START] + pixels + raw[DATA_START + len(original) :]
+            else:
+                data = build_tiles(raw, image)
         return compress(data, template[0])
     except (OSError, ValueError) as error:
         raise ValueError(f"{source}: {error}") from error
@@ -203,11 +228,11 @@ def main() -> None:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     dump = commands.add_parser(
-        "export", help="convert one NCGR or a directory tree to indexed PNG"
+        "export", help="convert one NCGR, NCBR or a directory tree to indexed PNG"
     )
     dump.add_argument("source", type=Path)
     dump.add_argument("output", type=Path)
-    build = commands.add_parser("build", help="recompress one edited tile sheet")
+    build = commands.add_parser("build", help="recompress one edited sheet")
     build.add_argument("template", type=Path)
     build.add_argument("source", type=Path)
     build.add_argument("output", type=Path)
@@ -215,7 +240,11 @@ def main() -> None:
     if args.command == "export":
         export(args.source, args.output)
     else:
-        data = rebuild(args.template.read_bytes(), args.source)
+        data = rebuild(
+            args.template.read_bytes(),
+            args.source,
+            bitmap=args.template.suffix == ".lzncbr",
+        )
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with args.output.open("xb") as out:
             out.write(data)

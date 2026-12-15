@@ -351,6 +351,45 @@ lookup checks the type and cid range first, excluding Traps, Speed World and gap
 
 ## Forbidden and Limited Lists
 
+### Edit a list
+
+After [extracting the PAC members](pac.md#build-a-rom-from-the-extracted-members),
+export the six lists once. The exporter checks each binary round trip and
+refuses to overwrite existing JSON files.
+
+```sh
+python tools/card_limit.py export extract/eur_pac/Data_arc_pac extract/eur_pac/limits
+python tools/configure.py eur --limits extract/eur_pac/limits
+ninja pac-sha1
+```
+
+Edit `limit201009.json` for the built-in choices, then run `ninja pac`.
+The JSON contains three unsigned 16-bit header fields (`textIndex`, `code`,
+`flags`) and an ordered `entries` array. Use the base card's hexadecimal
+`cid` string as shown in the card tables. Set `limit` to 0 for forbidden,
+1 for limited or 2 for semi-limited. Remove the entry to lift the restriction.
+The writer also accepts the two-bit value 3, which never occurs in the six
+originals. A listed card is still subject to the flag override below.
+
+The tool checks CIDs against `card_intid.bin` and rejects duplicate cards
+and alternate artworks. [Card_GetBaseCid](../../src/main/card_lists.c)
+maps CIDs `0x0ED8`–`0x0F13`, `0x1303` and `0x142D` before the lookup.
+The writer derives the count from the array and enforces the 248-entry
+capacity of [CardLimitList](../../include/card.h).
+
+To edit only selected lists, point `--limits` at a directory containing
+just those JSON files. Ninja uses the extracted binaries for the others.
+Rerun configure when adding or removing JSON files. Omit `--limits` to
+return to binary inputs for all six.
+
+**Verified on BYYP.** The 675 entries across all six lists, their headers,
+`bin.pac` and the full ROM rebuilt byte for byte. Adding one limited card
+to a copy of the September 2010 list changed only that member, increasing
+the count from 132 to 133 and appending one halfword. The effects of edits
+in a running game remain untested.
+
+### Layout and lookup
+
 `LimitList_Load` reads `Bin/limit201009.bin` for the built-in choices. The first
 four little-endian halfwords hold the entry count, game text offset (add 1300),
 code and flags. The six files in `bin.pac` have zero code and flags and end exactly

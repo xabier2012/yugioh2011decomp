@@ -53,6 +53,8 @@ Each name must occur in the template and may be replaced only once.
 
 To rebuild all 305 members of `deck.pac` together, use
 [`--decks` with a JSON Lines file](cards.md#edit-decks).
+For the six lists in `bin.pac`, use
+[`--limits` with a directory of JSON files](cards.md#edit-a-list).
 
 ## Layout
 

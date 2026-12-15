@@ -12,7 +12,8 @@ game can be changed. It stands on three parts, and phases 3 to 5 work on them si
   files (images, tables, text) and the build packs them back; unchanged, the ROM is identical.
 
 The progress figures of `ninja report` only measure the first part, and they include library
-code.
+code. [Check the README metrics](code_progress.md#reading-the-counts) against the current
+report and ownership map when publishing new totals.
 
 ## Phase 0 — Groundwork (done)
 

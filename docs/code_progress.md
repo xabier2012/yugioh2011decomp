@@ -17,6 +17,14 @@ alone cannot identify the original module or its owner.
 
 ## Reading the counts
 
+Before publishing a change to the totals, run `ninja code-progress` and
+then `python tools/code_progress.py --check-readme`. The latter reads the
+current report and symbol map and checks three rows in the
+[Progress table](../README.md#progress). It prints the expected figures
+for any missing, duplicated or outdated row and exits with an error.
+It leaves the Markdown untouched. Keep the matching and linked totals
+separate even when a new function matches exactly.
+
 * **Entries** and **Bytes** reproduce objdiff's totals, including inferred
   sizes. **Unknown sizes** counts symbols still marked `unknown` in dsd.
 * **Matched** counts individual functions at 100% in objdiff, including

@@ -297,9 +297,50 @@ def display(summary: dict, modules: bool) -> None:
     )
 
 
+def check_readme(text: str, measures: dict, groups: dict) -> None:
+    """Compare published code metrics with the verified report and symbol map."""
+    linked = sum(counts["complete_functions"] for counts in groups.values())
+    expected = {
+        "Matching C functions": (
+            f"{measures['matched_functions']:,} of {measures['total_functions']:,} functions "
+            f"({measures['matched_functions_percent']:.2f} %) cover "
+            f"{int(measures['matched_code']):,} of {int(measures['total_code']):,} code bytes "
+            f"({measures['matched_code_percent']:.2f} %)"
+        ),
+        "Linked from C": (
+            f"{linked:,} functions in {measures['complete_units']:,} complete units cover "
+            f"{int(measures['complete_code']):,} code bytes ({measures['complete_code_percent']:.2f} %)"
+        ),
+        "Code ownership": (
+            f"{groups['game']['total_code']:,} bytes of mapped game code from libraries, "
+            f"metadata and {groups['unclassified']['total_code']:,} unclassified bytes"
+        ),
+    }
+    progress = []
+    active = False
+    for line in text.splitlines():
+        if line.startswith("## "):
+            active = line == "## Progress"
+        elif active:
+            progress.append(line)
+    errors = []
+    for label, value in expected.items():
+        prefix = f"| **{label}** | "
+        rows = [line[len(prefix) :] for line in progress if line.startswith(prefix)]
+        if len(rows) != 1 or " " + value not in " " + rows[0]:
+            errors.append(f"{label} should contain {value}")
+    if errors:
+        raise ValueError("README.md Progress mismatch\n" + "\n".join(errors))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--modules", action="store_true", help="include all 53 modules")
+    parser.add_argument(
+        "--check-readme",
+        action="store_true",
+        help="check the matching, linked and ownership rows in README.md",
+    )
     parser.add_argument(
         "--transitions",
         action="store_true",
@@ -312,7 +353,15 @@ def main() -> None:
         map_transitions(
             Path("config/eur/arm9"), Path("extract/eur"), symbols, args.transitions
         )
-        display(summarize(report, symbols), args.modules)
+        summary = summarize(report, symbols)
+        display(summary, args.modules)
+        if args.check_readme:
+            check_readme(
+                Path("README.md").read_text(encoding="utf-8"),
+                report["measures"],
+                summary["all"],
+            )
+            print("README.md code metrics match the report and ownership map.")
     except (OSError, ValueError, KeyError) as error:
         parser.error(f"{error}. Check the symbol map and run ninja report.")
 

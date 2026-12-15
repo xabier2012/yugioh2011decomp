@@ -35,7 +35,9 @@
 | **Joint animations** | Edit [translations](docs/formats/nsb.md#edit-joint-translations) in 986 animations, [scales and inverses](docs/formats/nsb.md#edit-joint-scales) in 58 and [rotation matrices](docs/formats/nsb.md#edit-joint-rotation-matrices) in 847. In 819 of these you can also [reassign rotation keys](docs/formats/nsb.md#edit-joint-rotation-keys). |
 
 The percentages above use objdiff totals including libraries and one
-metadata entry. The game-only map is partial. Overlay 16 is the first
+metadata entry. The game-only map is partial. Run `ninja code-progress`
+then [check the published figures](docs/code_progress.md#reading-the-counts)
+with `python tools/code_progress.py --check-readme`. Overlay 16 is the first
 overlay whose entire code section [links from C](docs/code_progress.md#overlay-16-transition).
 For editable data, the [roadmap](docs/roadmap.md#phase-5--editable-data-in-progress)
 tracks which fields can be changed and rebuilt. Some archive members still require

@@ -28,6 +28,39 @@ def unit(name, complete=False, match=True):
     }
 
 
+@pytest.mark.parametrize(
+    "change",
+    ["3 of", "3.33 %", "1,024", "4.00 %", "2 functions", "1.25 %", "5,000", "20,000"],
+)
+def test_readme_progress_rejects_stale_metrics(change):
+    measures = {
+        "matched_functions": 3,
+        "total_functions": 90,
+        "matched_functions_percent": 3.33333,
+        "matched_code": "1024",
+        "total_code": "25600",
+        "matched_code_percent": 4.0,
+        "complete_code": "320",
+        "complete_code_percent": 1.25,
+        "complete_units": 2,
+    }
+    groups = {
+        "game": {"complete_functions": 1, "total_code": 5000},
+        "unclassified": {"complete_functions": 1, "total_code": 20000},
+    }
+    text = """## Progress
+| **Matching C functions** | 3 of 90 functions (3.33 %) cover 1,024 of 25,600 code bytes (4.00 %) |
+| **Linked from C** | 2 functions in 2 complete units cover 320 code bytes (1.25 %). Extra notes. |
+| **Code ownership** | Map separates 5,000 bytes of mapped game code from libraries, metadata and 20,000 unclassified bytes. |
+"""
+    cp.check_readme(text, measures, groups)
+    with pytest.raises(ValueError, match="README.md Progress"):
+        outside = text.replace("## Progress", "## Other")
+        cp.check_readme(text.replace(change, "9" + change) + outside, measures, groups)
+    with pytest.raises(ValueError, match="README.md Progress"):
+        cp.check_readme(text + text, measures, groups)
+
+
 def test_overlapping_addresses_and_incomplete_units(capsys):
     units = [
         unit("src/ov016/transition", complete=True),

@@ -20,6 +20,7 @@ Usage:
     python tools/configure.py eur --animations extract/eur_pac/animations
     python tools/configure.py eur --multicells extract/eur_pac/multicells
     python tools/configure.py eur --questions extract/eur_pac/questions
+    python tools/configure.py eur --tutorial-text extract/eur_pac/tutorial_text
 
 Ninja targets:
     (default)     objdiff.json, dsd checks and the SHA-1 comparison
@@ -51,6 +52,7 @@ import card_limit
 import card_text
 import ninja_syntax
 import pac
+import tutorial_text
 from get_platform import get_platform
 
 # ---------------------------------------------------------------------------
@@ -142,6 +144,7 @@ parser.add_argument("--cells", type=Path, help="read NCER sprite object CSVs fro
 parser.add_argument("--animations", type=Path, help="read NANR sprite animation CSVs from this directory")
 parser.add_argument("--multicells", type=Path, help="read NMCR group and NMAR animation CSVs from this directory")
 parser.add_argument("--questions", type=Path, help="read text and JSON duel questions from this directory")
+parser.add_argument("--tutorial-text", type=Path, help="read tuto_text_<language>.jsonl files from this directory")
 parser.add_argument("--compiler", type=Path, help="pre-installed mwccarm root (contains <version>/mwccarm.exe)")
 parser.add_argument("--dsd", type=Path, help="pre-installed dsd executable")
 parser.add_argument("-w", dest="wine", default="./wibo", help="wibo/wine path (Linux/macOS only)")
@@ -170,6 +173,15 @@ if args.questions:
         questions[path.stem] = path.as_posix()
     if not question_sources:
         parser.error(f"no duel question files in {args.questions}")
+
+tutorial_sources = {}
+if args.tutorial_text:
+    for language in tutorial_text.LANGUAGES:
+        path = args.tutorial_text / f"tuto_text_{language}.jsonl"
+        if path.is_file():
+            tutorial_sources[language] = path.as_posix()
+    if not tutorial_sources:
+        parser.error(f"no supported tuto_text_<language>.jsonl files in {args.tutorial_text}")
 
 limit_sources = {}
 if args.limits:
@@ -372,6 +384,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
            rspfile="$directory/pictures$size.rsp", rspfile_content="$pictures", description="CARD PICTURES $size")
     n.rule("decks", "$python tools/deck.py build $in $out", description="DECKS $out")
     n.rule("question", "$python tools/ydq.py build $in $out", description="QUESTION $out")
+    n.rule("tutorial_text", "$python tools/tutorial_text.py build $language $in $out", description="TUTORIAL TEXT $language")
     n.rule("card_limit", "$python tools/card_limit.py build $in $out", description="LIMIT $out")
     n.rule("pack_pac", "$python tools/pac.py pack $in $directory $out $options", description="PACK $out")
     n.rule("narc", "$python tools/narc.py build $in $out", description="NARC $out")
@@ -552,6 +565,15 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                     generated = (directory / "questions" / Path(path).stem / name).as_posix()
                     n.build(generated, "question", [members[name], text_path, ids.as_posix()],
                             implicit=["tools/ydq.py", "tools/yq.py", "tools/card_prop.py", "tools/lz.py"])
+                    members[name] = generated
+                    options.append(f"--replace {generated}")
+            if path == "Data_arc_pac/tutorial.pac":
+                for language, text_path in tutorial_sources.items():
+                    name = f"tuto_text_{language}.bin"
+                    generated = (directory / "generated" / name).as_posix()
+                    n.build(generated, "tutorial_text", [text_path],
+                            implicit=["tools/tutorial_text.py", "tools/card_text.py", "tools/card_prop.py"],
+                            variables={"language": language})
                     members[name] = generated
                     options.append(f"--replace {generated}")
             if path == "Data_arc_pac/card.pac" and picture_sources:
@@ -758,7 +780,7 @@ def main() -> int:
         write_downloads(n)
         n.build("build.ninja", "configure", implicit=[
             "tools/configure.py", "tools/pac.py", "tools/card_text.py", "tools/card_limit.py",
-            "tools/card_picture.py", "tools/card_picture64.py",
+            "tools/card_picture.py", "tools/card_picture64.py", "tools/tutorial_text.py",
             DSD, *project.dsd_configs()
         ])
         n.newline()

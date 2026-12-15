@@ -121,6 +121,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     and one puzzle from UTF-8 files with card ID checks.
 24. [Binary puzzles](formats/ydq.md#edit-a-binary-puzzle) rebuild all
     16 YQ records from JSON with editable field slots, card lists and actions.
+25. [Tutorial dialogue](formats/tutorial.md) rebuilds 730 messages in
+    each of seven languages from UTF-8 JSON Lines files.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

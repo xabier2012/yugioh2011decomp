@@ -13,7 +13,8 @@ The [geometry editor](#edit-vertex-colors-and-texture-coordinates) covers
 vertex colors and texture coordinates in 728 models. All 1,009 models
 support [vertex position edits](#edit-vertex-positions), and 762 have
 [editable normals](#edit-normals). You can also [edit the local translations
-of scene nodes](#edit-node-translations) in 622 models.
+of scene nodes](#edit-node-translations) in 622 models and
+[node rotations](#edit-node-rotations) in 191 models.
 You can [preview the edited shapes
 in OBJ format](#preview-a-mesh) or [include materials and textures](#preview-materials-and-textures).
 Animation keyframes remain binary.
@@ -47,6 +48,7 @@ keeps the original member name, including the compression suffix.
 * Optional `materials.csv` supplies lighting colors and polygon alpha.
 * Optional `transforms.csv` supplies stored texture scales, rotations and translations.
 * Optional `translations.csv` supplies local positions of scene nodes.
+* Optional `rotations.csv` supplies local rotation matrices of scene nodes.
 * Optional `vertex_colors.csv` and `texcoords.csv` supply shape display list parameters.
 * Optional `vertices.csv` supplies the stored components of each vertex.
 * Optional `normals.csv` supplies the normal vectors used for lighting.
@@ -149,6 +151,45 @@ Run `ninja pac` after edits. To use the binary values again, move the
 CSV aside and rerun configure. Both OBJ previews show shape coordinates
 before node transforms. Check placement in the game, where animation
 can also override the stored values.
+
+## Edit node rotations
+
+Export the stored rotation matrices from one split model or the whole
+tree. Nodes with implicit identity rotation have no row. The command
+skips models without stored rotations and refuses to replace a CSV.
+
+```sh
+python tools/nsb.py rotations extract/eur_pac/nsb
+python tools/configure.py eur --nsb extract/eur_pac/nsb
+ninja pac-sha1
+```
+
+In `rotations.csv`, keep each row once, in any order. Keep `index`,
+`name`, `source` and `layout` unchanged. The source records the original
+rotation bytes in hex, prefixed by the relevant flags for compact
+rotations. Edits to `translations.csv` can coexist with these changes.
+
+Edit `m00` through `m22` in row order. The first digit selects the row
+and the second selects the column. A `full` layout stores all nine
+coefficients. In a compact layout such as `m00/-B/A`, keep the pivot
+(`m00` here) at its original +1 or −1. The rest of its row and column
+must remain zero. Read the other four cells in row order. The first two
+are A and B. The last two must match the signed expressions in the layout.
+For example, with a positive pivot and `m00/-B/A`, set A to 0 and B to 1
+for this quarter turn.
+
+```text
+ 1   0   0
+ 0   0   1
+ 0  -1   0
+```
+
+Stored values round to the nearest multiple of 1/4096, with ties to
+even, and must fit −8 through 7.999755859375. Derived cells can reach
++8 by negation. The writer checks compact constraints after rounding.
+It preserves the layout and does not normalize the matrix. Use
+`ninja pac` after edits. As with translations, the OBJ previews omit
+node transforms. In-game rendering remains unverified.
 
 ## Edit vertex colors and texture coordinates
 
@@ -738,6 +779,27 @@ Of 7,416 nodes, 5,848 have stored translations. Replacing all triples
 with signed limits and a negative fraction changed only the intended
 fields across all six layouts with translations. Unedited tables
 reproduced all 73 archives and the original ROM SHA-1.
+
+### Node rotation encoding
+
+There are 2,212 stored rotations across 191 models. The rotation tail
+starts after the four-byte node header and optional 12-byte translation.
+
+* For 1,299 full rotations, ARM9 at `0x02048F44` reads one signed
+  halfword at node offset 2 and eight from the tail. It sign-extends
+  them into nine consecutive words beginning at result offset 0x28.
+* For 913 compact rotations, the branch at `0x02048E84` reads two signed
+  halfwords A and B from the tail. Flag bits 4–7 select a pivot from
+  0 through 8 in row order. Its value is 4096, negated if bit 8 is set.
+  At `0x020A18C4 + 4 * pivot`, four bytes select the cells outside the
+  pivot row and column. The routine writes A, B, a copy of B negated
+  if bit 9 is set, and a copy of A negated if bit 10 is set. The other
+  cells are zero. The halfword at node offset 2 is left untouched.
+
+The expanded coefficients matched the ARM9 instructions from
+`0x02048E34` up to `0x02048F90` in Unicorn for every stored rotation
+before and after edits and for all 72 synthetic pivot and sign combinations.
+The byte comparison also checked the surrounding translations and scales.
 
 ## Shape display lists
 

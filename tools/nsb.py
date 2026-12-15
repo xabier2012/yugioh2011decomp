@@ -6,6 +6,7 @@ Usage:
     python tools/nsb.py materials extract/eur_pac/nsb
     python tools/nsb.py transforms extract/eur_pac/nsb
     python tools/nsb.py translations extract/eur_pac/nsb
+    python tools/nsb.py rotations extract/eur_pac/nsb
     python tools/nsb.py geometry extract/eur_pac/nsb
     python tools/nsb.py vertices extract/eur_pac/nsb
     python tools/nsb.py normals extract/eur_pac/nsb
@@ -191,11 +192,12 @@ def edited_blocks(
             if filename != "MDL0.bin":
                 raise ValueError(f"{table}: {kind} require a model")
             payload = materials.apply(payload, table, transform=kind == "transforms")
-    table = folder / "translations.csv"
-    if table.exists():
-        if filename != "MDL0.bin":
-            raise ValueError(f"{table}: translations require a model")
-        payload = nodes.apply(payload, table)
+    for kind in nodes.FIELDS:
+        table = folder / f"{kind}.csv"
+        if table.exists():
+            if filename != "MDL0.bin":
+                raise ValueError(f"{table}: {kind} require a model")
+            payload = nodes.apply(payload, table, kind)
     if filename == "MDL0.bin":
         payload = geometry.apply(payload, folder)
     elif any((folder / name).exists() for name in geometry.TABLES.values()):
@@ -253,10 +255,11 @@ def main() -> None:
         "transforms", help="export stored texture transforms from split models"
     )
     transforms.add_argument("folder", type=Path)
-    translations = commands.add_parser(
-        "translations", help="export stored node translations from split models"
-    )
-    translations.add_argument("folder", type=Path)
+    for kind in nodes.FIELDS:
+        command = commands.add_parser(
+            kind, help=f"export stored node {kind} from split models"
+        )
+        command.add_argument("folder", type=Path)
     shapes = commands.add_parser(
         "geometry",
         help="export vertex colors and texture coordinates from split models",
@@ -318,8 +321,8 @@ def main() -> None:
         export(args.source, args.output)
     elif args.command in ("materials", "transforms"):
         materials.export(args.folder, transform=args.command == "transforms")
-    elif args.command == "translations":
-        nodes.export(args.folder)
+    elif args.command in nodes.FIELDS:
+        nodes.export(args.folder, args.command)
     elif args.command in geometry.EXPORTS:
         geometry.export(args.folder, kind=args.command)
     elif args.command == "palettes":

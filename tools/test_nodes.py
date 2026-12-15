@@ -186,3 +186,122 @@ def test_reject_animation_table(tmp_path):
     (tmp_path / "translations.csv").write_text(nodes.export_csv(DATA))
     with pytest.raises(ValueError, match="translations require a model"):
         nsb.edited_blocks(tmp_path, "JNT0.bin", False)
+
+
+def compact(flags=0x200, a=2048, b=-1024):
+    return struct.pack("<HHhh", 0xF80D | flags, 0xBEEF, a, b)
+
+
+def rotation_table(data):
+    return list(csv.reader(StringIO(nodes.export_csv(data, "rotations"))))
+
+
+def rotation_build(data, rows):
+    stream = StringIO()
+    csv.writer(stream).writerows(rows)
+    stream.seek(0)
+    return nodes.build(data, stream, "rotations")
+
+
+@pytest.mark.parametrize("pivot", range(9))
+@pytest.mark.parametrize("signs", range(8))
+def test_pivot_and_signs(pivot, signs):
+    flags = (pivot << 4) | (signs << 8)
+    data = model(EMPTY, compact(flags, -32768, 32767))
+    header, row = rotation_table(data)
+    assert row[0] == "1"
+    matrix = list(map(float, row[4:]))
+    assert matrix[pivot] == (-1 if signs & 1 else 1)
+    # Row-major indices from the ARM9 pivot table.
+    slots = ["4578", "3568", "3467", "1278", "0268", "0167", "1245", "0235", "0134"]
+    indices = list(map(int, slots[pivot]))
+    b = 32767 / 4096
+    assert [matrix[i] for i in indices] == [
+        -8,
+        b,
+        -b if signs & 2 else b,
+        8 if signs & 4 else -8,
+    ]
+    assert matrix.count(0) == 4
+    assert rotation_build(data, [header, row]) == data
+
+
+def test_rotations_and_translations_in_same_member(tmp_path):
+    data = model(EMPTY, compact(), FULL)
+    source = tmp_path / "test.lznsbmd"
+    template = lz.compress(nsb.Resource(".lznsbmd", "Test", data).encode(), lz.LZ11)
+    source.write_bytes(template)
+    folder = tmp_path / "edit"
+    nsb.export(source, folder)
+    nodes.export(folder)
+    nodes.export(folder, "rotations")
+    assert nsb.rebuild(template, folder) == template
+    header, pair, matrix = rotation_table(data)
+    assert pair[3:] == [
+        "m00/-B/A",
+        "1",
+        "0",
+        "0",
+        "0",
+        "0.5",
+        "-0.25",
+        "0",
+        "0.25",
+        "0.5",
+    ]
+    assert matrix[3:5] == ["full", "-1"]
+    pair[4:] = ["1", "0", "0", "0", "0", "1", "0", "-1", "0"]
+    matrix[4:] = ["1", "0", "0", "0", "-1", "0", "0", "0", "-1"]
+    with (folder / "rotations.csv").open(
+        "w", encoding="utf-8-sig", newline=""
+    ) as stream:
+        csv.writer(stream).writerows([header, matrix, pair])
+    vector = list(csv.reader(StringIO(nodes.export_csv(data))))
+    vector[1][3:] = ["-1", "0", "1"]
+    with (folder / "translations.csv").open("w", newline="") as stream:
+        csv.writer(stream).writerows(vector)
+    full = struct.pack(
+        "<Hh3i8h", 0xF800, 4096, -4096, 0, 4096, 0, 0, 0, -4096, 0, 0, 0, -4096
+    )
+    expected = model(EMPTY, compact(a=0, b=4096), full + FULL[-24:])
+    assert nsb.parse(nsb.rebuild(template, folder)).payload == expected
+
+
+@pytest.mark.parametrize(
+    "index,cell,value,message",
+    [
+        (1, 3, "full", "layout"),
+        (1, 4, "-1", "compact"),
+        (1, 5, "1", "compact"),
+        (1, 8, "8", "range"),
+        (1, 11, "-0.25", "compact"),
+        (1, 12, "0", "compact"),
+        (2, 4, "-8.01", "range"),
+        (2, 12, "8", "range"),
+        (2, 5, "", "decimal"),
+    ],
+)
+def test_invalid_rotation_edits(index, cell, value, message):
+    data = model(compact(), FULL)
+    rows = rotation_table(data)
+    rows[index][cell] = value
+    with pytest.raises(ValueError, match=message):
+        rotation_build(data, rows)
+
+
+def test_rotation_source_and_omissions():
+    data = model(compact(), FULL)
+    rows = rotation_table(data)
+    for changed in (
+        model(compact(0x300), FULL),
+        model(compact(b=0), FULL),
+        model(compact(), FULL[:2] + bytes(2) + FULL[4:]),
+        model(compact(), FULL[:16] + bytes(16) + FULL[32:]),
+    ):
+        with pytest.raises(ValueError, match="stale"):
+            rotation_build(changed, rows)
+    assert not nodes.export_csv(model(VECTOR), "rotations")
+    with pytest.raises(ValueError, match="no stored rotations"):
+        rotation_build(model(VECTOR), rows)
+    with pytest.raises(ValueError, match="invalid rotation pivot"):
+        rotation_table(model(compact(0x90)))

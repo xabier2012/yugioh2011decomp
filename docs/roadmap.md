@@ -173,6 +173,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     apply the stored material matrices to 354 shapes during OBJ export.
 48. [Scene node translations](formats/nsb.md#edit-node-translations) expose
     the local X, Y and Z positions of 5,848 nodes in 622 models.
+49. [Node rotations](formats/nsb.md#edit-node-rotations) support editing
+    2,212 full and compact matrices in 191 models.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

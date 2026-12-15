@@ -21,14 +21,21 @@
 | Metric | Now |
 | --- | --- |
 | **Rebuilt ROM** | `ninja sha1` passes. The linker uses objects from the original ROM for unfinished units. |
-| **Matching C functions** | 660 of 21,855 functions cover 56,486 of 4,516,578 code bytes (1.25 %) |
+| **Matching C functions** | 660 of 21,855 functions (3.02 %) cover 56,486 of 4,516,578 code bytes (1.25 %) |
 | **Linked from C** | 632 functions in 24 complete units cover 48,288 code bytes (1.07 %) |
-| **Shift test** | Main and overlay 1 grow together. The test reaches country selection in melonDS. |
-| **Editable archives** | [Repacking all 73 PACs](docs/formats/pac.md) from their extracted members produces a byte-identical ROM. |
+| **Shift tests** | Main and overlay 1 grow together and reach country selection in melonDS. Overlays 3 and 5 pass [static relocation checks](docs/shift.md). |
+| **Archive rebuild** | [Repacking all 73 PACs](docs/formats/pac.md) from 15,491 extracted members produces a byte-identical ROM. |
+| **Cards and scripts** | Edit [card data, pictures and decks](docs/formats/cards.md), [puzzles](docs/formats/ydq.md), [tutorials](docs/formats/tutorial.md) and [RPG scripts](docs/formats/rpg_ws.md). |
+| **Graphics** | Edit [sprite animations](docs/formats/nanr.md) and [3D models](docs/formats/nsb.md), including geometry, textures, materials, node positions and rotations. Preview shapes as OBJ files. |
+
+The percentages above measure code matching and linking. They include libraries.
+For editable data, the [roadmap](docs/roadmap.md#phase-5--editable-data-in-progress)
+tracks which fields can be changed and rebuilt. Some archive members still require
+binary editing.
 
 The match count includes individual functions in partially reconstructed files. The linker
-switches to the compiled object once the whole unit matches. The totals include libraries
-that this project identifies and leaves as delinked objects. The totals are estimates. In
+switches to the compiled object once the whole unit matches. Identified libraries
+stay delinked. The totals are estimates. In
 particular, objdiff infers sizes for newly identified Thumb entry points in overlays 3 and 5.
 
 The [ARM9 code map](docs/arm9_main.md) covers cartridge and archive reads, decks, the

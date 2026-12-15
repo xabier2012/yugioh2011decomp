@@ -1,4 +1,4 @@
-"""Read BYYP MDL0 scene nodes and edit their stored local translations."""
+"""Read BYYP MDL0 scene nodes and edit local translations and rotations."""
 
 import csv
 import struct
@@ -14,7 +14,11 @@ import teximage
 NODE_COUNT = 0x17
 SECTION = 0x40
 TRANSLATION = struct.Struct("<3i")
-FIELDS = ["index", "name", "source", "x", "y", "z"]
+MATRIX = [f"m{r}{c}" for r in range(3) for c in range(3)]
+FIELDS = {
+    "translations": ["index", "name", "source", "x", "y", "z"],
+    "rotations": ["index", "name", "source", "layout", *MATRIX],
+}
 
 
 @dataclass(frozen=True)
@@ -70,53 +74,136 @@ def records(model: bytes) -> dict[int, Node]:
     return result
 
 
-def translations(model: bytes) -> dict[int, tuple[str, int, str]]:
+def pivot_slots(flags: int) -> list[int]:
+    """Four row-major indices outside the pivot's row and column."""
+    pivot = (flags >> 4) & 15
+    if pivot >= 9:
+        raise ValueError(f"invalid rotation pivot {pivot}")
+    return [i for i in range(9) if i // 3 != pivot // 3 and i % 3 != pivot % 3]
+
+
+def expand_rotation(flags: int, a: int, b: int) -> tuple[int, ...]:
+    pivot = (flags >> 4) & 15
+    i, j, k, l = pivot_slots(flags)
+    values = [0] * 9
+    values[pivot] = -materials.UNIT if flags & 0x100 else materials.UNIT
+    values[i], values[j] = a, b
+    values[k] = -b if flags & 0x200 else b
+    values[l] = -a if flags & 0x400 else a
+    return tuple(values)
+
+
+@dataclass(frozen=True)
+class Translation:
+    offset: int
+    source: str
+    values: tuple[int, ...]
+
+    def write(self, output: bytearray, cells: list[str]) -> None:
+        TRANSLATION.pack_into(
+            output, self.offset, *(materials.fixed(v, 32) for v in cells)
+        )
+
+
+@dataclass(frozen=True)
+class Rotation:
+    node: Node
+    offset: int
+    source: str
+    values: tuple[int, ...]
+
+    @property
+    def layout(self) -> str:
+        flags = self.node.flags
+        if not flags & 8:
+            return "full"
+        pivot = MATRIX[(flags >> 4) & 15]
+        b = "-B" if flags & 0x200 else "B"
+        a = "-A" if flags & 0x400 else "A"
+        return f"{pivot}/{b}/{a}"
+
+    def write(self, output: bytearray, cells: list[str]) -> None:
+        if cells[0] != self.layout:
+            raise ValueError("rotation layout must stay unchanged")
+        flags = self.node.flags
+        if flags & 8:
+            i, j, _, _ = pivot_slots(flags)
+            a, b = (materials.fixed(cells[k + 1], 16) for k in (i, j))
+            # Negating -32768 in ARM registers can produce +32768.
+            if tuple(materials.fixed(v, 32) for v in cells[1:]) != expand_rotation(
+                flags, a, b
+            ):
+                raise ValueError(f"matrix does not fit compact layout {self.layout}")
+            struct.pack_into("<hh", output, self.offset, a, b)
+        else:
+            first, *rest = (materials.fixed(v, 16) for v in cells[1:])
+            struct.pack_into("<h", output, self.node.offset + 2, first)
+            struct.pack_into("<8h", output, self.offset, *rest)
+
+
+def rotation(model: bytes, node: Node) -> Rotation:
+    offset = node.offset + 4 + (0 if node.flags & 1 else TRANSLATION.size)
+    if node.flags & 8:
+        raw = model[offset : offset + 4]
+        values = expand_rotation(node.flags, *struct.unpack("<hh", raw))
+        source = f"{node.flags & 0x7F8:03X}-{raw.hex().upper()}"
+    else:
+        raw = model[node.offset + 2 : node.offset + 4] + model[offset : offset + 16]
+        values = struct.unpack("<9h", raw)
+        source = raw.hex().upper()
+    return Rotation(node, offset, source, values)
+
+
+def entries(model: bytes, kind: str) -> dict[int, tuple[str, Translation | Rotation]]:
     result = {}
     for index, node in records(model).items():
-        if node.flags & 1:
-            continue
-        offset = node.offset + 4
-        source = model[offset : offset + TRANSLATION.size].hex().upper()
-        result[index] = node.name, offset, source
+        if kind == "translations" and not node.flags & 1:
+            offset = node.offset + 4
+            raw = model[offset : offset + TRANSLATION.size]
+            result[index] = (
+                node.name,
+                Translation(offset, raw.hex().upper(), TRANSLATION.unpack(raw)),
+            )
+        elif kind == "rotations" and not node.flags & 2:
+            result[index] = node.name, rotation(model, node)
     return result
 
 
-def export_csv(model: bytes) -> str:
-    items = translations(model)
+def export_csv(model: bytes, kind: str = "translations") -> str:
+    items = entries(model, kind)
     if not items:
         return ""
     out = StringIO()
     writer = csv.writer(out, lineterminator="\n")
-    writer.writerow(FIELDS)
-    for index, (name, offset, source) in items.items():
-        values = TRANSLATION.unpack_from(model, offset)
-        coords = [format(Decimal(v) / materials.UNIT, "f") for v in values]
-        writer.writerow([index, name, source, *coords])
+    writer.writerow(FIELDS[kind])
+    for index, (name, item) in items.items():
+        layout = [item.layout] if isinstance(item, Rotation) else []
+        coords = [format(Decimal(v) / materials.UNIT, "f") for v in item.values]
+        writer.writerow([index, name, item.source, *layout, *coords])
     return out.getvalue()
 
 
-def build(model: bytes, stream: TextIO) -> bytes:
-    remaining = translations(model)
+def build(model: bytes, stream: TextIO, kind: str = "translations") -> bytes:
+    fields = FIELDS[kind]
+    remaining = entries(model, kind)
     if not remaining:
-        raise ValueError("model has no stored translations")
+        raise ValueError(f"model has no stored {kind}")
     output = bytearray(model)
     rows = csv.reader(stream, strict=True)
-    if next(rows, None) != FIELDS:
-        raise ValueError(f"expected CSV header {','.join(FIELDS)}")
+    if next(rows, None) != fields:
+        raise ValueError(f"expected CSV header {','.join(fields)}")
     for row in rows:
         try:
-            if len(row) != len(FIELDS):
-                raise ValueError(f"expected {len(FIELDS)} columns")
+            if len(row) != len(fields):
+                raise ValueError(f"expected {len(fields)} columns")
             index, name, source, *coords = row
             item = remaining.pop(int(index), None)
             if item is None:
                 raise ValueError(f"unknown or duplicate node {index}")
-            original, offset, raw = item
-            if (name, source) != (original, raw):
+            original, field = item
+            if (name, source) != (original, field.source):
                 raise ValueError(f"stale node name or source at {index}")
-            TRANSLATION.pack_into(
-                output, offset, *(materials.fixed(v, 32) for v in coords)
-            )
+            field.write(output, coords)
         except ValueError as error:
             raise ValueError(f"line {rows.line_num}: {error}") from error
     if remaining:
@@ -124,28 +211,28 @@ def build(model: bytes, stream: TextIO) -> bytes:
     return bytes(output)
 
 
-def export(root: Path) -> None:
+def export(root: Path, kind: str = "translations") -> None:
     tables = {}
     for path in sorted(root.rglob("MDL0.bin")):
-        dest = path.with_name("translations.csv")
+        dest = path.with_name(f"{kind}.csv")
         if dest.exists():
             raise ValueError(f"refusing to overwrite {dest}")
         try:
-            text = export_csv(path.read_bytes())
+            text = export_csv(path.read_bytes(), kind)
         except ValueError as error:
             raise ValueError(f"{path}: {error}") from error
         if text:
             tables[dest] = text
     if not tables:
-        raise ValueError(f"no models with stored translations in {root}")
+        raise ValueError(f"no models with stored {kind} in {root}")
     for path, text in tables.items():
         with path.open("x", encoding="utf-8", newline="") as stream:
             stream.write(text)
 
 
-def apply(model: bytes, path: Path) -> bytes:
+def apply(model: bytes, path: Path, kind: str = "translations") -> bytes:
     try:
         with path.open(encoding="utf-8-sig", newline="") as stream:
-            return build(model, stream)
+            return build(model, stream, kind)
     except (ValueError, csv.Error) as error:
         raise ValueError(f"{path}: {error}") from error

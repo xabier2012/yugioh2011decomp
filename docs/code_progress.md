@@ -285,6 +285,29 @@ and writes them at offsets 6, 14, 22 and 30. These coefficients survive
 the six-byte copies. The [CPU test](shift.md#follow-the-transition-from-overlay-2-to-16)
 checks both displays.
 
+## Touch input
+
+The eleven functions in [touch.c](../src/main/touch.c) cover
+0x02015A28–0x02015C64. The two objects agree on 572 text bytes, 60
+BSS bytes and 19 relocations after resolving the compiler's BSS section
+references to `gTouch` at offset zero. Overlay 29 reads this state
+directly. At 0x021688FC it tests contact at +0x24 and uses X and Y at
++0 and +4 to check rectangles. The SDK routines remain delinked.
+
+`Touch_Update` retries failed samples before shifting the press history
+once. Bit 15 of the shared halfword at 0x02FFFFA8 suppresses contact.
+An invalid axis on a contact sample leaves the raw contact flag set
+but skips position and edge handling. The movement filter compares
+each new coordinate with the **previous** accepted value on that axis.
+When stationary it rejects a difference of exactly one pixel.
+
+An edge at the same X **or** Y as the last release sets a pending flag
+the first time. A second sample can accept the edge even at the same
+position. This explains why contact at +0x24 can differ from held at
++0x28. Press and release positions have separate getters. A double tap
+requires a new press and at least two set bits in the last 30 updates,
+regardless of the distance between presses. See the [CPU checks](shift.md#follow-the-transition-from-overlay-2-to-16).
+
 ## Overlay 16 transition
 
 The entire text section is one ARM function, `Overlay16_RequestOverlay31`.

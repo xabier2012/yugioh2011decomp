@@ -66,7 +66,7 @@ STUBS = (
     "Card_LoadAll",
     "Display_AllocBuffers",
     "Display_AllocSprite",
-    "func_02015a28",
+    "Touch_Init",
     "func_02003344",
     "func_020031ac",
     "func_02003468",
@@ -142,7 +142,7 @@ def check_country(
     profile = addresses["gSaveProfile"]
     name_buffer = addresses["data_ov013_02154110"]
     keys = addresses["gDuelSetup"]
-    touch = addresses["data_020b6a30"]
+    touch = addresses["gTouch"]
     buffers = ((selector, 40), (gender, 40), (region_state, 168))
     dialog = addresses["data_ov013_021d41dc"]
     menu = addresses["data_ov013_021d4224"]

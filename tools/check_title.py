@@ -113,7 +113,7 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus, selec
     current = addresses["gGameState"]
     stage = addresses["gDuelSetup"] + 0x64
     buttons = addresses["gDuelSetup"] + 0x54
-    touch = addresses["data_020b6a30"]
+    touch = addresses["gTouch"]
     context = addresses["data_ov031_021caf8c"]
     menu = addresses["data_ov031_021cab4c"]
     route = menu + 0x10

@@ -36,6 +36,11 @@ src/main/display_sprites.c:
     .text       start:0x02015854 end:0x02015a28
     .bss        start:0x020b6a28 end:0x020b6a30
 
+src/main/touch.c:
+    complete
+    .text       start:0x02015a28 end:0x02015c64
+    .bss        start:0x020b6a30 end:0x020b6a6c
+
 src/main/overlay.c:
     complete
     .text       start:0x02016d14 end:0x02016d40

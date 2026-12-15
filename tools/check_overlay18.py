@@ -30,7 +30,7 @@ STUBS = (
     "func_02003438", "func_02006fac", "Save_CommitProfile", "Save_ReadDownload",
     "Save_StoreDownload", "func_ov018_021575bc", "Display_FreeBuffer", "GameText_Free",
     "Card_FreeAll", "Heap_FreeTransitionGroups", "func_ov018_0214ed90",
-    "Display_AllocBuffers", "func_02015a28", "Card_LoadAll", "GameText_Load",
+    "Display_AllocBuffers", "Touch_Init", "Card_LoadAll", "GameText_Load",
     "func_02003344", "func_020031ac", "func_02003468", "func_ov018_0214ed00",
     "func_ov018_0215b14c", "func_ov018_0215a544", "func_ov018_0215a9e8",
     "func_ov018_0215aaa0", "func_ov018_0215ab44", "func_ov018_0215b64c",
@@ -93,7 +93,7 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
     cpu.mem_map(0x06000000, 0x800000)
     menu = addresses["data_ov018_02236450"]
     keys = addresses["gDuelSetup"]
-    touch = addresses["data_020b6a30"]
+    touch = addresses["gTouch"]
     dialog = addresses["data_ov018_02236d40"]
     index_at, text_at = 0x02320000, 0x02380000
     state = addresses["data_ov018_0215e68c"]

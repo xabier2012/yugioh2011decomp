@@ -52,7 +52,7 @@ LOGO_STUBS = (
     "Display_ApplyEffects",
     "Display_FlushSprites",
     "Display_ClearSprites",
-    "func_02015bbc",
+    "Touch_WasReleased",
     "func_02011b84",
     "Card_InitFiles",
     "Card_LoadAll",
@@ -575,6 +575,106 @@ def check_gradients(cpu, call, store, word, buffer, masks, ntbg):
     cpu.hook_del(hook)
 
 
+def check_touch(cpu, addresses, call, store, word, buffer):
+    """Run the game and SDK coordinate conversion with synthetic panel samples."""
+    state = addresses["gTouch"]
+    params = addresses["data_02140000"]
+    buttons = 0x02FFFFA8
+    cpu.mem_map(0x02FFF000, 0x1000)
+    events = []
+    sample, retries = b"", 0
+
+    def panel(uc, pc, size, name):
+        nonlocal retries
+        events.append(name)
+        if name == "TP_WaitRawResult":
+            if retries:
+                retries -= 1
+                uc.reg_write(UC_ARM_REG_R0, 1)
+            else:
+                uc.mem_write(uc.reg_read(UC_ARM_REG_R0), sample)
+                uc.reg_write(UC_ARM_REG_R0, 0)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    for name in ("TP_Init", "TP_RequestSamplingAsync", "TP_WaitRawResult"):
+        address = addresses[name]
+        cpu.hook_add(UC_HOOK_CODE, panel, name, begin=address, end=address)
+
+    state_size = 0x3C
+    cpu.mem_write(state - 1, b"!" * (state_size + 2))
+    call("Touch_Init")
+    if events != ["TP_Init"] or cpu.mem_read(state - 1, state_size + 2) != b"!" + bytes(state_size) + b"!":
+        raise ValueError("touch initialization or state bounds")
+    # Zero user settings avoid hardware division. Supply the two reciprocal
+    # scales directly so the real SDK converts four raw units to one pixel.
+    check("calibration enabled", word(addresses["data_0213ffe4"] + 0x34) & 0xFFFF, 1)
+    for offset in (8, 20):
+        store(params + offset, 1 << 18)
+
+    def update(x, y, contact, validity=0, failures=0, closed=False):
+        nonlocal sample, retries
+        sample = struct.pack("<4H", x * 4, y * 4, contact, validity)
+        retries = failures
+        events.clear()
+        store(buttons, int(closed) << 15)
+        call("Touch_Update")
+        if events != ["TP_RequestSamplingAsync", "TP_WaitRawResult"] * (failures + 1):
+            raise ValueError(f"sampling sequence {events}")
+
+    def position(name, x, y):
+        call(name, buffer, buffer + 4)
+        check(name + " X", word(buffer), x)
+        check(name + " Y", word(buffer + 4), y)
+
+    def edges(contact, held, pressed, released):
+        check("contact", call("Touch_HasContact"), contact)
+        check("held", call("Touch_IsHeld"), held)
+        check("pressed", call("Touch_WasPressed"), pressed)
+        check("released", call("Touch_WasReleased"), released)
+
+    for validity in (1, 2, 3):
+        update(80, 90, 1, validity)
+        edges(1, 0, 0, 0)
+        position("Touch_GetPosition", 0, 0)
+    update(40, 50, 1, failures=2)
+    edges(1, 1, 1, 0)
+    check("first press history", word(state + 0x20), 1)
+    check("single tap", call("Touch_IsDoubleTap"), 0)
+    for _ in range(3):
+        update(41, 51, 1)
+        edges(1, 1, 0, 0)
+        position("Touch_GetPosition", 41, 51)
+    update(42, 50, 1)
+    position("Touch_GetPosition", 41, 51)
+    update(43, 49, 1)
+    position("Touch_GetPosition", 43, 49)
+    position("Touch_GetPressPosition", 40, 50)
+    update(60, 70, 1, closed=True)
+    edges(0, 0, 0, 1)
+    position("Touch_GetReleasePosition", 43, 49)
+    # Sharing just one axis with the last release delays the new press.
+    update(43, 60, 1)
+    edges(1, 0, 0, 0)
+    update(43, 60, 1)
+    edges(1, 1, 1, 0)
+    check("press history", word(state + 0x20), 0x101)
+    check("second press", call("Touch_IsDoubleTap"), 1)
+    update(0, 0, 0)
+    edges(0, 1, 0, 0)
+    check("no new press", call("Touch_IsDoubleTap"), 0)
+    update(0, 0, 0)
+    edges(0, 0, 0, 1)
+    position("Touch_GetReleasePosition", 43, 60)
+    update(300, 240, 1)
+    position("Touch_GetPosition", 255, 191)
+    for bit in range(1, 32):
+        history = (1 << bit) | 1
+        store(state + 0x20, history)
+        check("tap window", call("Touch_IsDoubleTap"), int(bit < 30))
+    for value in (0, 0x80000000, 0x12345678, 0xFFFFFFFF):
+        check("touch bit count", call("Touch_CountBits", value), value.bit_count())
+
+
 def check_frame_helpers(root, addresses, ntbg):
     """Run the main frame poll with fixed VCOUNT and idle work queues."""
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
@@ -721,6 +821,7 @@ def check_frame_helpers(root, addresses, ntbg):
     cpu.hook_del(transfer_hook)
     check_display_transfers(cpu, addresses, call, store, word, buffer)
     check_gradients(cpu, call, store, word, buffer, masks, ntbg)
+    check_touch(cpu, addresses, call, store, word, buffer)
 
 
 def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) -> None:
@@ -772,6 +873,10 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         )
     }
     check_displays(root, table, addresses)
+    # Overlay 29 reads contact and both coordinates directly from gTouch.
+    menu = (root / "build/arm9_ov029.bin").read_bytes()
+    literal = addresses["func_ov029_021688fc"] + 0x22C - table["ov029"][1]
+    check("overlay 29 touch pointer", struct.unpack_from("<I", menu, literal)[0], addresses["gTouch"])
     check_frame_helpers(root, addresses, lz.decompress(duel_files["/duel2d/duel2d_pc_dwa.lz5bg"]))
     check_duel_gradients(root, table, addresses, duel_files)
     state = addresses["gOverlayState"]
@@ -1310,7 +1415,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         check("preserved callback", word(current), installed)
     print(
         f"{root} OK: frame poll, transfer queue, GX copies, gradients, bank reset, arrays, "
-        "displays, sprite order and affine slots, windows, fades, Flash paths, "
+        "displays, sprite order and affine slots, touch sampling and tap history, windows, fades, Flash paths, "
         f"2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
         "gender, name, appearance, menu dialogs, collection threshold, 14 routes in 31, 35 -> 18, "

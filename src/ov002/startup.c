@@ -14,6 +14,7 @@
 #include "registers.h"
 #include "save.h"
 #include "script.h"
+#include "touch.h"
 #include "variables.h"
 
 enum {
@@ -84,7 +85,6 @@ static LogoPaths sLogoPaths = {{
 void Display_ResetBanksAndScroll(void);
 void Display_SetTargetValue(s32 target, s32 value);
 BOOL func_02011b84(void); // also tested before choosing the initial pair
-s32 func_02015bbc(void); // reads the word at data_020b6a30 + 0x30
 s32 func_ov018_0214e104(void); // callback for the profile path
 
 enum {
@@ -303,7 +303,7 @@ BOOL Startup_UpdateLogos(void) {
         break;
     }
 
-    if ((gDuelSetup.unk_054 & 1 || func_02015bbc()) && seq->pair == LOGO_LAST_PAIR && seq->phase == LOGO_PLAY) {
+    if ((gDuelSetup.unk_054 & 1 || Touch_WasReleased()) && seq->pair == LOGO_LAST_PAIR && seq->phase == LOGO_PLAY) {
         gStartupLogos.skip = TRUE;
         if (!fadingOut) {
             Display_StartFade(0, LOGO_SKIP_FRAMES);

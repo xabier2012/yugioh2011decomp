@@ -179,6 +179,22 @@ overwrote the affine coefficients and failed the OAM comparison. Lowering
 the allocation limit at 0x02015996 from 128 to 127 failed the final
 record address check.
 
+The [touch test](code_progress.md#touch-input) substitutes the panel
+initialization, sample request and raw result. It supplies reciprocal
+scales of 2^18 so that the linked SDK converts four raw units to one
+pixel. It checks retries, both axis limits, invalid samples, one-pixel
+movement, lid closure, deferred edges and the 30-update tap window.
+It also checks the pointer at 0x02168B28 in overlay 29. In `shift`,
+that pointer follows `gTouch` from 0x020B6A30 to 0x020B6A90.
+The test ran on the base, mod and 17 shifted links. Physical sampling
+and calibration against a real panel remain untested.
+
+Three independent changes in emulated RAM failed the expected checks.
+Extending the mask at 0x02015C60 to 31 bits triggered a spurious double
+tap. Clearing the validity field instead of contact at 0x02015A88
+failed the lid test. Raising the threshold at 0x02015AB6 to two
+left X at 41 when the next accepted value should have been 43.
+
 The [frame test](code_progress.md#main-frame-helpers) fixes VCOUNT at
 190, 191, 192, 199 and 200 with idle queue stubs. It checks the callback
 slot, interrupt mask and early exit. It resets each bank assignment in
@@ -586,7 +602,9 @@ with an empty portable configuration. It runs offscreen for 14 seconds
 by default (use `--seconds` to adjust), then stops the process. All four
 combined layouts logged a boot and wrote the same nonblank 65,536-byte
 save as the matching ROM. The separate `shift-ov002` and `shift-ov035`
-layouts also passed. This checks initial save creation only.
+layouts also passed. After linking touch input from C, the base,
+`shift` and `shift-menu` builds again produced identical first saves.
+This checks initial save creation only.
 It cannot detect a later black screen or establish which overlays ran.
 
 Open `build/eur/shift/yugioh2011_eur.nds` in melonDS with a fresh test save.

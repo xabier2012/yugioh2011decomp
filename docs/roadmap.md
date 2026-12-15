@@ -60,9 +60,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    The map includes [55 title functions in overlay 31](code_progress.md#overlay-31-title-menu).
    The transition consumer and [frame helpers](code_progress.md#main-frame-helpers)
    in main link from C through the [palette gradients](formats/ntbg.md#edit-colors),
-   [sprite buffers](code_progress.md#sprite-buffers) and [touch input](code_progress.md#touch-input),
-   with a 128-byte search gap at 0x02015134. Close that gap and trace
-   interrupt setup at 0x02015C64 through the handler at 0x02015FCC.
+   [sprite buffers](code_progress.md#sprite-buffers), [touch input](code_progress.md#touch-input)
+   and [interrupt setup and duel records](code_progress.md#interrupt-setup-and-duel-records),
+   with a 128-byte search gap at 0x02015134. Close that gap and continue
+   from the post-duel transition at 0x02015D6C to startup at 0x02015E44
+   and the VBlank handler at 0x02015FCC.
    `ninja code-progress` reports
    the remaining unclassified code separately. Map the other overlays
    and ITCM before computing a game-wide percentage.

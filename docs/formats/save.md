@@ -28,6 +28,14 @@ valid, it tries copy 1 first only when its generation is exactly one greater
 than that of copy 0. This test does not wrap at 15. A bad profile can trigger
 a retry with the other valid directory.
 
+## Duel records
+
+The [record readers](../code_progress.md#interrupt-setup-and-duel-records)
+access the first byte of four-byte entries at profile offsets 0x02EC
+and 0x075C. The second array uses ordered pairs. Its 49 entries end
+exactly where the deck flags start at 0x0820. A separate bitset at
+0x2848 uses the same pair lookup during profile initialization.
+
 ## New Game profile fields
 
 During [New Game](../shift.md#home-region), overlay 13 writes the home

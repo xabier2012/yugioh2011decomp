@@ -7,6 +7,9 @@
 #include "fx.h"
 #include "types.h"
 
+// Set DISPSTAT bit 3 and return its previous mask.
+u16 GX_VBlankIntr(BOOL enable);
+
 // DISPCNT: display mode (bits 16-17), BG mode (bits 0-2) and whether BG0 is the 3D engine
 // (bit 3). The sub screen only has a BG mode.
 void GX_DispOn(void);

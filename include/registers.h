@@ -7,6 +7,7 @@
 #include "types.h"
 
 #define REG_VCOUNT (*(vu16 *)0x04000006)
+#define REG_IME (*(vu16 *)0x04000208)
 #define REG_IE (*(vu32 *)0x04000210)
 #define REG_POWCNT1 (*(vu16 *)0x04000304)
 

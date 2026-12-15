@@ -309,6 +309,38 @@ position. This explains why contact at +0x24 can differ from held at
 requires a new press and at least two set bits in the last 30 updates,
 regardless of the distance between presses. See the [CPU checks](shift.md#follow-the-transition-from-overlay-2-to-16).
 
+## Interrupt setup and duel records
+
+The six functions in [game_startup.c](../src/main/game_startup.c) span
+0x02015C64–0x02015D6C. Concatenating the compiler's six text sections
+in order gives 264 bytes. The two objects agree on the non-relocated
+bytes and all 13 relocation sites, types, targets and addends. This
+includes the Thumb handler pointer and the reference to `gDuelSetup + 0x80`.
+
+The startup code installs the VBlank handler, enables FIFO receive and
+VBlank separately, enables VBlank generation in DISPSTAT, then enables
+IME and CPU interrupts. Both IME writes have a preceding halfword read.
+The [overlay 6 test](shift.md#follow-the-transition-from-overlay-2-to-16)
+executes both routines. The handler itself still comes from a delinked
+object. Startup also registers a heap allocation callback with alignment
+−4 and group 3, and a release callback that ignores a null pointer.
+
+The two record queries read byte zero of four-byte profile records.
+The single lookup uses the word at `gDuelSetup + 0xEC`. A nonzero word
+at +0xBC selects an ordered pair instead. The low halves at +0xEC and
++0xF4 become the low and high halves of the search key. The 49 words
+at 0x0209B760 supply the pair indices. A missing pair yields zero.
+
+| Profile offset | Slots | Slots requiring a nonzero first byte |
+| --- | ---: | --- |
+| 0x02EC | 113 | All except 0, 1, 72 and 111 |
+| 0x075C | 49 | 30–48, starting at 0x07D4 |
+
+The caller at 0x02015D6C sets reward bit 0x10 at profile offset 0xDD
+and requests event 0x142 on success in the applicable branches.
+The checks establish which bytes matter. The meaning of each nonzero
+value and the other three bytes per record remains open.
+
 ## Overlay 16 transition
 
 The entire text section is one ARM function, `Overlay16_RequestOverlay31`.

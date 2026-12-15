@@ -7,7 +7,12 @@
 #include "types.h"
 
 #define OS_IE_V_BLANK (1u << 0)
+#define OS_IE_FIFO_RECV (1u << 18)
+void OS_SetIrqFunction(u32 mask, void (*handler)(void));
 u32 OS_SetIrqMask(u32 mask);
+u32 OS_EnableIrqMask(u32 mask);
+u32 OS_EnableInterrupts(void);
+u32 OS_DisableInterrupts(void);
 
 // Lock IDs 0x40-0x7F for the card and cartridge buses. OS_GetLockID returns -3 when none is
 // free.

@@ -137,8 +137,6 @@ extern u8 data_020b8f4c[];
 extern u16 data_021268ec[];
 void func_020198a8(void);
 void func_0201b2a8(void);
-// Looks up a packed pair in a 49-entry table and returns its index.
-s32 func_020177e0(s32 first, s32 second);
 
 typedef struct {
     /* 0x000 */ u32 tag;
@@ -1933,20 +1931,20 @@ void Save_InitProfile(void) {
     SAVE_PROFILE->flags[0] |= 1 << 21;
     SAVE_PROFILE->flags[0] |= 1 << 22;
     // Look up each pair of ids before setting the corresponding flag.
-    SAVE_PROFILE->pairFlags[func_020177e0(173, 174) / 32] |= 1 << (func_020177e0(173, 174) % 32);
-    SAVE_PROFILE->pairFlags[func_020177e0(175, 176) / 32] |= 1 << (func_020177e0(175, 176) % 32);
-    SAVE_PROFILE->pairFlags[func_020177e0(177, 178) / 32] |= 1 << (func_020177e0(177, 178) % 32);
+    SAVE_PROFILE->pairFlags[DuelRecords_FindPair(173, 174) / 32] |= 1 << (DuelRecords_FindPair(173, 174) % 32);
+    SAVE_PROFILE->pairFlags[DuelRecords_FindPair(175, 176) / 32] |= 1 << (DuelRecords_FindPair(175, 176) % 32);
+    SAVE_PROFILE->pairFlags[DuelRecords_FindPair(177, 178) / 32] |= 1 << (DuelRecords_FindPair(177, 178) % 32);
     SAVE_PROFILE->flags[3] |= 1 << 21;
     SAVE_PROFILE->flags[3] |= 1 << 22;
     SAVE_PROFILE->flags[3] |= 1 << 23;
     SAVE_PROFILE->flags[3] |= 1 << 24;
     SAVE_PROFILE->flags[3] |= 1 << 25;
     SAVE_PROFILE->flags[3] |= 1 << 26;
-    SAVE_PROFILE->pairFlags[func_020177e0(233, 234) / 32] |= 1 << (func_020177e0(233, 234) % 32);
-    SAVE_PROFILE->pairFlags[func_020177e0(235, 236) / 32] |= 1 << (func_020177e0(235, 236) % 32);
-    SAVE_PROFILE->pairFlags[func_020177e0(237, 238) / 32] |= 1 << (func_020177e0(237, 238) % 32);
-    SAVE_PROFILE->pairFlags[func_020177e0(239, 240) / 32] |= 1 << (func_020177e0(239, 240) % 32);
-    SAVE_PROFILE->pairFlags[func_020177e0(241, 242) / 32] |= 1 << (func_020177e0(241, 242) % 32);
+    SAVE_PROFILE->pairFlags[DuelRecords_FindPair(233, 234) / 32] |= 1 << (DuelRecords_FindPair(233, 234) % 32);
+    SAVE_PROFILE->pairFlags[DuelRecords_FindPair(235, 236) / 32] |= 1 << (DuelRecords_FindPair(235, 236) % 32);
+    SAVE_PROFILE->pairFlags[DuelRecords_FindPair(237, 238) / 32] |= 1 << (DuelRecords_FindPair(237, 238) % 32);
+    SAVE_PROFILE->pairFlags[DuelRecords_FindPair(239, 240) / 32] |= 1 << (DuelRecords_FindPair(239, 240) % 32);
+    SAVE_PROFILE->pairFlags[DuelRecords_FindPair(241, 242) / 32] |= 1 << (DuelRecords_FindPair(241, 242) % 32);
     SAVE_PROFILE->flags_331C |= 1;
     SAVE_PROFILE->flags_331C |= 2;
     SAVE_PROFILE->flags_331C |= 4;

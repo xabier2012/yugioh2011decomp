@@ -286,6 +286,27 @@ The static checker tracks six more literals in overlay 6. The one at
 0x02191794 points into main. The other five point into overlay 6,
 including the callback whose address must retain its Thumb bit.
 
+Across all 24 region and language combinations, the real interrupt
+wrappers run before and after the utility. IME is zero and the CPU IRQ
+mask is set during the simulated frame. On return, IME is one, IE is
+0x400A1 from an initial 0xA0, the CPU mask is clear and the first DTCM
+handler points to `Game_HandleVBlank` with its Thumb bit set.
+
+A separate [startup test](code_progress.md#interrupt-setup-and-duel-records)
+checks both IE writes, the neighboring DTCM pointer, DISPSTAT and all
+eight combinations of VBlank callbacks. Calling the handler directly
+increments the pending frame count before visiting slots 3, 2 and 1
+in that order. The scanline slot stays idle. The DTCM flag at
+0x027E3FF8 changes after the callbacks. This uses memory-backed registers
+with the optional palette animation off and does not simulate IRQ timing.
+The test intercepts the heap calls and probes the reward check with
+one missing result at a time, then selects every single and ordered pair
+and one unknown pair using a synthetic profile.
+Four independent changes in a RAM copy of `shift` failed the checks
+as expected. They cleared the handler's Thumb bit, changed heap group
+3 to 2, skipped single 73 instead of 72 and moved the pair base forward
+by one record.
+
 The test substitutes the utility's initialization, frame and cleanup
 handlers. After one simulated frame it checks restoration of the pointer
 at 0x020AC2B4, release of the 256 KiB work buffer, palette clearing and
@@ -651,6 +672,8 @@ layouts also passed. The delayed submenu targets in `shift-ov006`
 and `shift-handoff` were tested in Unicorn. Both builds also matched
 the initial save in melonDS. After linking touch input from C, the base,
 `shift` and `shift-menu` builds again produced identical first saves.
+After linking the interrupt wrappers, the base, `shift`, `shift-ov006`
+and `shift-handoff` builds produced the same first save as each other.
 This checks initial save creation only.
 It cannot detect a later black screen or establish which overlays ran.
 

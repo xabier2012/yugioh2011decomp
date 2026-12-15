@@ -25,6 +25,11 @@
 #define SAVE_NO_LOCK (-3)
 #define EVENT_COUNT 0x299
 
+typedef struct {
+    /* 0x0 */ u8 result;
+    /* 0x1 */ u8 unk_1[3];
+} DuelRecord;
+
 // The original accesses the same profile through its byte address and through subregions.
 typedef struct {
     /* 0x0000 */ u32 tag;
@@ -45,7 +50,11 @@ typedef struct {
     /* 0x00DD */ u8 rewards[2];
     /* 0x00DF */ u8 unk_DF[0xEC - 0xDF];
     /* 0x00EC */ NamedDeck decks[2];
-    /* 0x02A4 */ u8 unk_02A4[CARD_COUNT_OFFSET - 0x2A4];
+    /* 0x02A4 */ u8 unk_02A4[0x2EC - 0x2A4];
+    /* 0x02EC */ DuelRecord singleRecords[113];
+    /* 0x04B0 */ u8 unk_04B0[0x75C - 0x4B0];
+    /* 0x075C */ DuelRecord pairRecords[49];
+    /* 0x0820 */ u8 unk_0820[CARD_COUNT_OFFSET - 0x820];
     /* 0x0906 */ u8 copies[CARD_RECORD_COUNT / 2];
     /* 0x116F */ u8 cardFlags[CARD_RECORD_COUNT];
     /* 0x2241 */ u8 unk_2241[0x23F4 - 0x2241];

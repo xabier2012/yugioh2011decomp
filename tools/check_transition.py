@@ -15,6 +15,7 @@ from check_shift import check, overlays
 from check_title import check_labels, check_overlay18, check_title
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
+    UC_ARM_REG_CPSR,
     UC_ARM_REG_LR,
     UC_ARM_REG_PC,
     UC_ARM_REG_R0,
@@ -76,10 +77,8 @@ STUBS_6 = (
     "GX_SetBankForSubOBJExtPltt",
     "func_0208c7b4",
     "func_020176e0",
-    "func_02015c98",
     "func_02054cec",
     "Heap_Alloc",
-    "func_02015c64",
     "func_020176ac",
     "func_02052f50",
     "func_ov006_021b194c",
@@ -675,6 +674,124 @@ def check_touch(cpu, addresses, call, store, word, buffer):
         check("touch bit count", call("Touch_CountBits", value), value.bit_count())
 
 
+def check_startup_callbacks(cpu, addresses, call, store, word):
+    """Run the interrupt setup, VBlank dispatch and startup heap adapters."""
+    cpu.mem_map(0x027E0000, 0x4000)
+    irq = addresses["data_027e00c4"]
+    flags = addresses["data_027e0000"] + 0x3FF8
+    state = addresses["gGameState"]
+    setup = addresses["gDuelSetup"]
+    ime, ie, dispstat = 0x04000208, 0x04000210, 0x04000004
+    store(ime, 0xCAFE0001)
+    store(ie, 0xA0)
+    store(dispstat, 0x00780030)
+    store(irq + 4, 0x12345678)
+    call("Game_DisableInterrupts")
+    check("disabled IME", word(ime), 0xCAFE0000)
+    check("masked CPU", cpu.reg_read(UC_ARM_REG_CPSR) & 0x80, 0x80)
+    check("preserved IE", word(ie), 0xA0)
+
+    writes = []
+
+    def mask_write(uc, access, addr, size, value, user_data):
+        writes.append((size, value, word(ime) & 0xFFFF))
+
+    handle = cpu.hook_add(UC_HOOK_MEM_WRITE, mask_write, begin=ie, end=ie)
+    call("Game_EnableInterrupts")
+    cpu.hook_del(handle)
+    if writes != [(4, 0x400A0, 0), (4, 0x400A1, 0)]:
+        raise ValueError(f"unexpected IE sequence {writes}")
+    check("enabled IME", word(ime), 0xCAFE0001)
+    check("unmasked CPU", cpu.reg_read(UC_ARM_REG_CPSR) & 0x80, 0)
+    check("VBlank generation", word(dispstat), 0x00780038)
+    check("installed handler", word(irq), addresses["Game_HandleVBlank"] | 1)
+    check("adjacent handler", word(irq + 4), 0x12345678)
+
+    calls = []
+
+    def callback(uc, pc, size, name):
+        if name == "Heap_Alloc":
+            check("callback size", uc.reg_read(UC_ARM_REG_R0), 37)
+            check("callback alignment", uc.reg_read(UC_ARM_REG_R1), 0xFFFFFFFC)
+            check("callback group", uc.reg_read(UC_ARM_REG_R2), 3)
+            uc.reg_write(UC_ARM_REG_R0, WORK_BUFFER)
+        elif name == "Heap_Free":
+            check("freed allocation", uc.reg_read(UC_ARM_REG_R0), WORK_BUFFER)
+        else:
+            check("pending at callback", word(state + 0x28), 8)
+            check("VBlank at callback", word(state + 0x14), 0x41)
+            check("IRQ flag before return", word(flags), 0x40)
+        calls.append(name)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    hooks = []
+    for name in ("Heap_Alloc", "Heap_Free"):
+        address = addresses[name]
+        hooks.append(cpu.hook_add(UC_HOOK_CODE, callback, name, begin=address, end=address))
+    check("heap adapter", call("Game_AllocCallback", 37), WORK_BUFFER)
+    call("Game_FreeCallback", 0)
+    call("Game_FreeCallback", WORK_BUFFER)
+    if calls != ["Heap_Alloc", "Heap_Free"]:
+        raise ValueError(f"unexpected heap callbacks {calls}")
+
+    # Keep the optional palette animation idle. Slot four belongs to the frame poll.
+    store(setup + 0x7A0, 0)
+    for slot in range(1, 5):
+        address = WORK_BUFFER + 4 * slot
+        hooks.append(cpu.hook_add(UC_HOOK_CODE, callback, slot, begin=address, end=address))
+    for mask in range(8):
+        calls.clear()
+        for slot in range(1, 5):
+            active = slot == 4 or mask & (1 << (slot - 1))
+            store(state + 4 * slot, (WORK_BUFFER + 4 * slot) | 1 if active else 0)
+        store(flags, 0x40)
+        store(state + 0x14, 0x40)
+        store(state + 0x28, 7)
+        call("Game_HandleVBlank")
+        expected = [n for n in (3, 2, 1) if mask & (1 << (n - 1))]
+        if calls != expected:
+            raise ValueError(f"VBlank mask {mask} called {calls}, expected {expected}")
+        check("IRQ flag on return", word(flags), 0x41)
+        check("pending frames", word(state + 0x28), 8)
+    for handle in hooks:
+        cpu.hook_del(handle)
+
+
+def check_duel_records(cpu, addresses, call, store):
+    """Probe the reward gate one profile byte at a time and select all ordered pairs."""
+    profile = addresses["gSaveProfile"]
+    setup = addresses["gDuelSetup"]
+    single = profile + 0x2EC
+    pairs = profile + 0x75C
+    for base, count in ((single, 113), (pairs, 49)):
+        cpu.mem_write(base, bytes(count * 4))
+        for i in range(count):
+            cpu.mem_write(base + i * 4, bytes([i + 1]))
+    gate = "DuelRecords_HasRequiredResults"
+    check("complete results", call(gate), 1)
+    for base, count in ((single, 113), (pairs, 49)):
+        for i in range(count):
+            addr = base + 4 * i
+            cpu.mem_write(addr, b"\0\xff\xff\xff")
+            optional = i in (0, 1, 72, 111) if base == single else i < 30
+            check(f"missing result at {addr:#x}", call(gate), int(optional))
+            cpu.mem_write(addr, bytes([i + 1]))
+    current = "DuelRecords_GetCurrentResult"
+    store(setup + 0xBC, 0)
+    for i in range(113):
+        store(setup + 0xEC, i)
+        check(f"single {i}", call(current), i + 1)
+
+    store(setup + 0xBC, 1)
+    table = cpu.mem_read(addresses["data_0209b760"], 49 * 4)
+    for i, (first, second) in enumerate(struct.iter_unpack("<HH", table)):
+        store(setup + 0xEC, 0xCAFE0000 | first)
+        store(setup + 0xF4, 0xBEEF0000 | second)
+        check(f"pair {i}", call(current), i + 1)
+    store(setup + 0xEC, 0xFFFF)
+    check("unknown pair", call(current), 0)
+
+
 def check_frame_helpers(root, addresses, ntbg):
     """Run the main frame poll with fixed VCOUNT and idle work queues."""
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
@@ -822,6 +939,8 @@ def check_frame_helpers(root, addresses, ntbg):
     check_display_transfers(cpu, addresses, call, store, word, buffer)
     check_gradients(cpu, call, store, word, buffer, masks, ntbg)
     check_touch(cpu, addresses, call, store, word, buffer)
+    check_startup_callbacks(cpu, addresses, call, store, word)
+    check_duel_records(cpu, addresses, call, store)
 
 
 def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) -> None:
@@ -954,6 +1073,8 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
             events.append(("alloc", *(uc.reg_read(reg) for reg in args)))
             result = WORK_BUFFER
         elif name == UTILITY_FRAME:
+            check("utility IME", word(0x04000208), 0)
+            check("utility CPU mask", uc.reg_read(UC_ARM_REG_CPSR) & 0x80, 0x80)
             # The real validator and callback setter ran. End the loop after one frame.
             check("utility data", word(shared), addresses["data_ov006_021d33a0"])
             events.append(
@@ -1332,6 +1453,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         stubs[addresses[name]] = name
     load("ov006")
     load("ov000")
+    cpu.mem_map(0x027E0000, 0x4000)
     utility = addresses["data_ov006_0225b7cc"]
     shared = addresses["data_020ac2b4"]
     language = addresses["gSaveProfile"] + 0x2438
@@ -1357,10 +1479,17 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
             cpu.mem_write(utility, bytes(16))
             cpu.mem_write(0x05000400, b"\xa5" * 1024)
             store(0x04001000, 0xFF00)
+            store(0x04000208, 1)
+            store(0x04000210, 0xA0)
+            store(addresses["data_027e00c4"], 0)
             for base in (0x04000000, 0x04001000):
                 store(base + 0x6C, 0)
             call(word(current))
             check("overlay 6 return", cpu.reg_read(UC_ARM_REG_R0), 0)
+            check("restored IME", word(0x04000208), 1)
+            check("restored IE", word(0x04000210), 0x400A1)
+            check("restored CPU mask", cpu.reg_read(UC_ARM_REG_CPSR) & 0x80, 0)
+            check("restored VBlank", word(addresses["data_027e00c4"]), addresses["Game_HandleVBlank"] | 1)
             check("restored data", word(shared), previous_data)
             check("saved language", word(language), profile_bits)
             check("sub display", word(0x04001000) & 0x1FF00, 0x10000)
@@ -1414,7 +1543,8 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         check("consumed request", word(state + 32), 0)
         check("preserved callback", word(current), installed)
     print(
-        f"{root} OK: frame poll, transfer queue, GX copies, gradients, bank reset, arrays, "
+        f"{root} OK: IRQ setup, VBlank dispatch, heap callbacks, duel records, "
+        "frame poll, transfer queue, GX copies, gradients, bank reset, arrays, "
         "displays, sprite order and affine slots, touch sampling and tap history, windows, fades, Flash paths, "
         f"2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "

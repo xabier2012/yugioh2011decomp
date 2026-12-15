@@ -170,8 +170,10 @@ An interpreter call can consume several records before it returns.
 | Other scripted lessons | None | 0 | 1 |
 
 After dismissal the interpreter resumes at the next eight-byte record.
-The following results use the original commands and controlled window
-state. The test checks the second dialogue's file reads and style in
+The test uses the original commands. Indices 0–2 exercise special window
+types. For indices 3–17 it starts with one active slot and checks the
+[background reload](../shift.md#tutorial-frames-and-first-dialogue)
+before resuming. It checks the second dialogue's file reads and style in
 all 13 cases that reach one on this frame.
 
 | File index | Next command | Result in the same frame |

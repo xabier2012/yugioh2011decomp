@@ -2,6 +2,8 @@
 
 import struct
 
+import bgmap
+import ntbg
 from check_shift import check
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
@@ -30,7 +32,66 @@ CARD_CALLS = (
 )
 
 
-def check_lesson_frames(cpu, addresses, index, call, word, store, files):
+def check_background(cpu, addresses, files, events, word, store, run_frame):
+    """Run the BG3 reset and compare the payloads at the SDK transfer calls."""
+    path = b"/duel2d/thinking_bg.LZ5bg\0"
+    raw = ntbg.decode(files[path[:-1].decode().lower()])
+    grid = bgmap.layout(raw)
+    member, scratch = 0x023C0000, 0x023D0000
+    cells = struct.unpack_from("<768H", raw, grid.start)
+    # Palette bank 15 and the tile base at byte offset 0x5000.
+    screen = struct.pack("<768H", *(cell + 0xF280 for cell in cells))
+    transfers = {
+        "func_02083250": (member + 0x1C, 0x1E0, raw[0x1C:0x3C]),
+        "func_020835e0": (scratch, 0, screen),
+        "func_02083800": (member + grid.tile_start, 0x5000, raw[grid.tile_start:grid.tile_start + 22 * 32]),
+    }
+    calls = []
+
+    def stub(uc, pc, size, name):
+        src, offset, length = (uc.reg_read(r) for r in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
+        result = 0
+        calls.append(name)
+        if name == "File_Load":
+            if uc.mem_read(src, len(path)) != path or (offset, length) != (4, 0):
+                raise SystemExit("unexpected tutorial background request")
+            uc.mem_write(member, raw)
+            result = member
+        elif name == "Heap_Alloc":
+            if (src, offset, length) != (0x2000, 4, 0):
+                raise SystemExit("unexpected tutorial screen allocation")
+            result = scratch
+        elif name in transfers:
+            address, dest, payload = transfers[name]
+            check(name + " source", src, address)
+            check(name + " destination", offset, dest)
+            check(name + " length", length, len(payload))
+            if uc.mem_read(src, length) != payload:
+                raise SystemExit(f"tutorial background mismatch at {name}")
+        uc.reg_write(UC_ARM_REG_R0, result)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    flush = "DC_FlushRange"
+    palette, tilemap, tiles = transfers
+    expected = ["File_Load", flush, palette, "Heap_Alloc", flush, flush, tilemap, flush, tiles]
+    hooks = []
+    for name in set(expected):
+        address = addresses[name]
+        hooks.append(cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address))
+    store(0x0400001C, 0x12345678)
+    store(0x04000050, 0x98761234)
+    run_frame()
+    for hook in hooks:
+        cpu.hook_del(hook)
+    if calls != expected or events != [("buffer", scratch), ("buffer", member)]:
+        raise SystemExit(f"tutorial background calls {calls}, releases {events}")
+    events.clear()
+    check("BG3 scroll", word(0x0400001C), 0)
+    check("blend control", word(0x04000050), 0x98760000)
+    check("BG3 control", word(0x0400000C) >> 16, 0x300)
+
+
+def check_lesson_frames(cpu, addresses, index, call, word, store, files, events):
     """Continue from stage 1, exercise dialogue dismissal and take the short exit."""
     game = addresses["gGameState"]
     state = addresses["data_ov003_022943f8"]
@@ -119,9 +180,11 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files):
 
     linked = {overlay(a) for a in (
         0x0219513C, 0x0219D470, 0x021958EC, 0x0219639C, 0x021963EC, 0x02158904,
+        0x02153390, 0x02153A6C, 0x021467F0,
     )}
     observed = linked | {overlay(a) for a in (*UPDATES, *DRAWS, 0x0214586C, 0x021459B0)} | {"Script_Update"}
     observed.update(("func_02022380", overlay(0x0218C758)))
+    observed.update((overlay(0x02158770), overlay(0x0215359C)))
     io = ("RomFile_Init", "RomFile_Open", "RomFile_Seek", "RomFile_Read", "RomFile_Close")
     hooks = []
     for name in observed | set(CARD_CALLS) | {
@@ -133,13 +196,16 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files):
         address = addresses[name]
         hooks.append(cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address))
 
-    def frame(*, ready=False, lesson=None):
+    def frame(*, ready=False, lesson=None, window=()):
         calls.clear()
         polls.clear()
         call(word(game), limit=100000)
         expected = [overlay(0x0214586C)]
         if not exit_frame:
-            expected.extend(map(overlay, UPDATES))
+            for address in UPDATES:
+                expected.append(overlay(address))
+                if address == 0x02159F1C:
+                    expected.extend(map(overlay, window))
             expected.extend(("Script_Update", overlay(0x0219513C)))
             if lesson in ("command", "message", "effect then message"):
                 expected.append(overlay(0x0219639C))
@@ -230,9 +296,32 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files):
         # Three window types report closed even with a nonzero first word.
         if index < 3:
             store(owner + 4, (0x0D, 0x20, 0x25)[index])
+            frame(lesson="waiting")
         else:
-            store(owner, 0)
-        frame(lesson="waiting")
+            # Start the first active slot two ticks before it requests closure.
+            linked.add(overlay(0x02159F1C))
+            store(owner + 0x26C, 1)
+            store(owner + 0x270, 1)
+            store(owner + 0x288, 14)
+            store(owner + 0x28C, value)
+            store(counter, 0xABCDEF)
+            store(state + 0x124, 4)
+            tick = (0x02153390, 0x02158770)
+            frame(lesson="waiting", window=tick)
+            check("window tick", word(owner + 0x288), 15)
+            check("early close", word(owner + 0x4C), 0)
+            check("early selection", word(counter), 0xABCDEF)
+            frame(lesson="waiting", window=(*tick, 0x02153A6C, 0x02158904, 0x0215359C))
+            check("window tick", word(owner + 0x288), 16)
+            check("close requested", word(owner + 0x4C), 1)
+            check("selected value", word(counter), value)
+            check("close delay", word(state + 0x124), 8)
+            check("pending message", word(tutorial) & 0xFFFF, 3)
+            check_background(cpu, addresses, files, events, word, store,
+                             lambda: frame(lesson="waiting", window=(0x021467F0,)))
+            linked.remove(overlay(0x02159F1C))
+            check("closed status", word(owner), 0)
+            check("closed type", word(owner + 4), 0)
         check("dismissed message state", word(tutorial) & 0xFFFF, 1)
         check("dismissed message cursor", word(tutorial + 8), cursor)
         check("dismissed message counter", word(tutorial + 0x2C), (value + 1) & 0xFFFFFFFF)

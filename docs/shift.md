@@ -775,13 +775,14 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-113 pointer sites and the terminator, including the graphics list,
+123 pointer sites and the terminator, including the graphics list,
 the [character offset path and participant slots](formats/opponents.md),
 12 [battle effect pointers](formats/battle_effect.md#evidence-from-overlay-3),
 seven [battle monster path references](formats/monbattle_index.md#graphics-selection),
 the field and command path templates, the field state, all four command
 halfwords, the queue, the interpreter cursor, dialogue lookup,
-the effect target and three references used on message dismissal.
+the effect target, three references used on message dismissal and ten
+sites for the window update, close request and background path.
 In `shift-ov003` the table and
 counter move by 64 bytes while all four targets retain their addresses.
 The combined main and overlay 1 growth moves these ARM targets by 128
@@ -863,12 +864,27 @@ step, skipped slot 78 or halved the index read. The other three changed
 the increment to two, resumed in state 2 or replaced the type 0x0D
 comparison with 0x0E.
 
-A separate `shift-ov003` replay let the window update at 0x02159F1C
-run on the dismissal frame for indices 3–17. With window offsets +0x4C
-and +0x40 set to 1 and 0 respectively, the update cleared both the
-status and type before the query. This probe bypassed the graphics
-reset at 0x021467F0, which otherwise requested
-`/duel2d/thinking_bg.LZ5bg` through the dialogue file hook.
+For indices 3–17, the test runs the window update at 0x02159F1C for
+three frames. It seeds one active slot (+0x26C and +0x270 both set to
+one) with a tick of 14 at +0x288. The input query at 0x02158770 returns
+zero and the test skips the call at 0x0215359C.
+
+1. At tick 15 the window stays open and the selected value is unchanged.
+2. At tick 16 the type 0x23 branch copies +0x28C to 0x0229DC94 + 0x134.
+   The call to 0x02153A6C sets +0x4C to one. The lesson stays in state 3.
+3. The next update clears the status and type before the lesson query.
+   At 0x021467F0 it requests `/duel2d/thinking_bg.LZ5bg`, resets BG3
+   scroll and clears blend control.
+
+The file hook supplies the decoded PAC member. The linked graphics loader
+passes 32 palette bytes to offset 0x1E0, 768 screen entries to offset zero
+and 22 tiles to offset 0x5000. The test compares every byte at the SDK
+calls. Each screen entry gains 0x280 tiles and palette bank 15. The
+0x2000-byte scratch buffer is released before the file buffer. Three
+separate changes in `shift-ov003` RAM failed this check. Lowering the
+threshold to 15 changed the call order, changing the tile base to
+0x6000 altered the map, and moving the palette to 0x1D0 failed the
+destination check.
 
 Returning 1 from 0x0214586C takes the short exit. Both screens dim
 for 15 updates. Update 16 releases the four initial buffers, five

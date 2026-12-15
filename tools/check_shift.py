@@ -164,6 +164,17 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             # Stage 2, the lesson callback, command queue, cursor and dialogue files.
             (0x02146200, "main"),
             (0x02146204, "ov003"),
+            # Window owner, active slot, close request and BG3 restoration.
+            (0x02146210, "ov003"),
+            (0x021468C0, "ov003"),
+            (0x02153418, "ov003"),
+            (0x02153AE0, "ov003"),
+            (0x02153AE4, "ov003"),
+            (0x0215AE2C, "ov003"),
+            (0x0215AE30, "ov003"),
+            (0x0215AE34, "ov003"),
+            (0x0215AE38, "main"),
+            (0x0215AE3C, "ov003"),
             (0x0214C1D0, "ov003"),
             (0x02195218, "ov003"),
             (0x021959D0, "ov003"),

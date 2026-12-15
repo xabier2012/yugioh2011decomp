@@ -1771,7 +1771,7 @@ def check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, files
 
     allocations.extend(check_lesson_setup(cpu, addresses, index, call, word, events, files, heap))
 
-    check_lesson_frames(cpu, addresses, index, call, word, store, files)
+    check_lesson_frames(cpu, addresses, index, call, word, store, files, events)
     for frame in range(1, 16):
         call(word(game))
         check("fade stage", word(state), 3)

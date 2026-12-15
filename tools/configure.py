@@ -16,6 +16,7 @@ Usage:
     python tools/configure.py eur --palettes extract/eur_pac/palettes
     python tools/configure.py eur --tiles extract/eur_pac/tiles
     python tools/configure.py eur --maps extract/eur_pac/maps
+    python tools/configure.py eur --cells extract/eur_pac/cells
 
 Ninja targets:
     (default)     objdiff.json, dsd checks and the SHA-1 comparison
@@ -134,6 +135,7 @@ parser.add_argument("--narcs", type=Path, help="rebuild <archive>/<member>.narc.
 parser.add_argument("--palettes", type=Path, help="read NCLR and embedded PALT color CSVs from this directory")
 parser.add_argument("--tiles", type=Path, help="read NCGR, NTBG and NTTX PNGs from this directory")
 parser.add_argument("--maps", type=Path, help="read NTBG and NSCR maps and NTTX block CSVs from this directory")
+parser.add_argument("--cells", type=Path, help="read NCER sprite object CSVs from this directory")
 parser.add_argument("--compiler", type=Path, help="pre-installed mwccarm root (contains <version>/mwccarm.exe)")
 parser.add_argument("--dsd", type=Path, help="pre-installed dsd executable")
 parser.add_argument("-w", dest="wine", default="./wibo", help="wibo/wine path (Linux/macOS only)")
@@ -456,7 +458,8 @@ def raw_sources(files: dict[str, bytes]) -> MemberSources:
     """Resolve editable compressed members against archive names before writing Ninja."""
     sources = {}
     for root, pattern in ((args.lz, "*.raw"), (args.narcs, "*" + pac.NARC_SUFFIX), (args.palettes, "*.lz*.csv"),
-                          (args.tiles, "*.lz*.png"), (args.maps, "*.lz*.map.csv")):
+                          (args.tiles, "*.lz*.png"), (args.maps, "*.lz*.map.csv"),
+                          (args.cells, "*" + pac.CELL_SUFFIX)):
         if not root:
             continue
         found = False
@@ -466,7 +469,8 @@ def raw_sources(files: dict[str, bytes]) -> MemberSources:
                     continue
             elif not raw.is_file():
                 continue
-            if pattern == "*.lz*.csv" and raw.name.endswith((pac.MAP_SUFFIX, pac.BLOCK_SUFFIX, pac.SCREEN_SUFFIX)):
+            if pattern == "*.lz*.csv" and raw.name.endswith(
+                    (pac.MAP_SUFFIX, pac.BLOCK_SUFFIX, pac.SCREEN_SUFFIX, pac.CELL_SUFFIX)):
                 continue
             found = True
             archive = raw.parent.relative_to(root).as_posix()
@@ -579,6 +583,9 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                 screens = any(src.endswith(pac.SCREEN_SUFFIX) for src in inputs)
                 if screens:
                     scripts.append("tools/nscr.py")
+                cells = any(src.endswith(pac.CELL_SUFFIX) for src in inputs)
+                if cells:
+                    scripts.append("tools/ncer.py")
                 textures = any(src.endswith((pac.TEXTURE_SUFFIX, pac.BLOCK_SUFFIX)) for src in inputs)
                 if textures:
                     scripts.extend(["tools/nttx.py", "tools/txblocks.py"])
@@ -586,9 +593,10 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                     scripts.append("tools/bgtiles.py")
                 if bg_tiles or screens or any(src.endswith(pac.MAP_SUFFIX) for src in inputs):
                     scripts.append("tools/bgmap.py")
-                if bg_tiles or textures or screens or any(src.endswith((*pac.PALETTE_SUFFIXES, pac.MAP_SUFFIX)) for src in inputs):
+                if bg_tiles or textures or screens or cells or any(
+                        src.endswith((*pac.PALETTE_SUFFIXES, pac.MAP_SUFFIX)) for src in inputs):
                     scripts.extend(["tools/nclr.py", "tools/ntbg.py"])
-                if bg_tiles or textures or screens or any(src.endswith(".lzncgr.png") for src in inputs):
+                if bg_tiles or textures or screens or cells or any(src.endswith(".lzncgr.png") for src in inputs):
                     scripts.append("tools/ncgr.py")
                 variables["raw"] = json.dumps(inputs).replace("$", "$$")
             n.build(output, "pack_lz" if path in raw else "pack_pac", template,

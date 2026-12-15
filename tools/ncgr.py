@@ -46,7 +46,7 @@ class Sheet:
         return divmod(tile, self.columns)
 
 
-def layout(data: bytes) -> Sheet:
+def layout(data: bytes, *, bitmap: bool = False) -> Sheet:
     if len(data) < DATA_START:
         raise ValueError("truncated NCGR")
     magic, bom, version, size, start, blocks = HEADER.unpack_from(data)
@@ -57,7 +57,7 @@ def layout(data: bytes) -> Sheet:
     tag, length, height, width, fmt, mapping, kind, nbytes, offset = (
         CHARACTER.unpack_from(data, start)
     )
-    if tag != b"RAHC" or fmt not in (3, 4) or kind != 0:
+    if tag != b"RAHC" or fmt not in (3, 4) or kind != int(bitmap):
         raise ValueError("unsupported RAHC format")
     end = start + length
     if start + 8 + offset != DATA_START or DATA_START + nbytes != end or end > size:

@@ -38,6 +38,7 @@ BG_TILE_SUFFIX = ".lz5bg.png"
 TEXTURE_SUFFIX = ".lz5tx.png"
 BLOCK_SUFFIX = ".lz5tx.map.csv"
 SCREEN_SUFFIX = ".lznscr.map.csv"
+CELL_SUFFIX = ".lzncer.csv"
 NARC_SUFFIX = ".narc.lz"
 PAIRS_PER_CHUNK = 63
 MORE_PAIRS = 0xFFFF
@@ -200,6 +201,8 @@ def group_sources(sources: list[Path] | tuple[Path, ...]) -> dict[str, dict[str,
         if path.name.endswith(NARC_SUFFIX):
             name = path.name
             kind = "narc"
+        elif path.name.endswith(CELL_SUFFIX):
+            kind = "cells"
         elif path.name.endswith(SCREEN_SUFFIX):
             name = name.removesuffix(".map")
             kind = "screen"
@@ -249,6 +252,7 @@ def pack_directory(template: Path, directory: Path, output: Path, *replacements:
         paths[replacement.name] = replacement
     compressed = {}
     screens = {}
+    cells = {}
     if raw_members:
         from lz import compress
 
@@ -268,6 +272,8 @@ def pack_directory(template: Path, directory: Path, output: Path, *replacements:
                 compressed[name] = inputs["narc"].read_bytes()
             elif "screen" in inputs:
                 screens[name] = (blob, inputs["screen"])
+            elif "cells" in inputs:
+                cells[name] = (blob, inputs["cells"])
             elif "texture" in inputs or "blocks" in inputs:
                 from nttx import rebuild
 
@@ -302,6 +308,13 @@ def pack_directory(template: Path, directory: Path, output: Path, *replacements:
 
         stem = name.removesuffix(".lznscr")
         compressed[name] = rebuild(blob, source, member_data(stem + ".lzncgr"), member_data(stem + ".lznclr"))
+    for name, (blob, source) in cells.items():
+        from ncer import rebuild
+
+        stem = name.removesuffix(".lzncer")
+        bitmap = stem + ".lzncgr" not in paths
+        image = member_data(stem + (".lzncbr" if bitmap else ".lzncgr"))
+        compressed[name] = rebuild(blob, source, image, bitmap)
     data = pack_pac([(name, member_data(name)) for name in paths])
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(data)

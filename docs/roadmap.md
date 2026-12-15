@@ -111,6 +111,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     CSVs and check their companion NCGR and NCLR files.
 19. [NARC archives](formats/narc.md) rebuild from 560 individual model
     and animation binaries across 211 compressed containers.
+20. [NCER sprite cells](formats/ncer.md) expose 47,089 objects in
+    1,390 CSVs and validate their bounds against NCGR or NCBR graphics.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

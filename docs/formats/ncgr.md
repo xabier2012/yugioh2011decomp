@@ -30,7 +30,8 @@ or merging duplicate colors can lose the original indices.
   The build reads pixel indices only. Use [palette CSVs](nclr.md) for color
   changes. Re-export to a fresh path to preview a different binary palette.
 - These sheets show storage order. Sprite cells and screen maps can rearrange
-  tiles, flip them or select other palette banks when drawing.
+  tiles, flip them or select other palette banks when drawing. See
+  [NCER sprite cells](ncer.md) and [NSCR screen maps](nscr.md).
 
 To work on a subset, mirror the extracted paths below `Data_arc_pac/`
 under `--tiles` and append `.png` to each selected filename. Rerun configure

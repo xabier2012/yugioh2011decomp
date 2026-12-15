@@ -72,11 +72,10 @@ def source_word(model: bytes, at: int, code: int) -> str:
     return source
 
 
-def packed_values(model: bytes, at: int, unit: int) -> list[str]:
+def packed_components(model: bytes, at: int) -> list[int]:
     """Unpack three signed 10-bit components in X, Y, Z order."""
     word = WORD.unpack_from(model, at)[0]
-    values = [(word >> shift) & 1023 for shift in (0, 10, 20)]
-    return [f"{((v ^ 512) - 512) / unit:.13g}" for v in values]
+    return [(((word >> shift) & 1023) ^ 512) - 512 for shift in (0, 10, 20)]
 
 
 def write_packed(output: bytearray, at: int, values: list[str], unit: int) -> None:
@@ -86,18 +85,14 @@ def write_packed(output: bytearray, at: int, values: list[str], unit: int) -> No
     WORD.pack_into(output, at, word)
 
 
-def vertex_values(model: bytes, at: int, code: int) -> list[str]:
-    """Return stored components only. DELTA uses the preceding vertex as its origin."""
-    command = VERTEX_OPS[code]
+def vertex_components(model: bytes, at: int, code: int) -> list[int | None]:
+    """Return components in units of 1/4096, leaving inherited axes unset."""
     if code in (0x24, 0x28):
-        unit = 64 if code == 0x24 else 4096
-        return [command, *packed_values(model, at, unit)]
-    axes = command[:3]
+        scale = 64 if code == 0x24 else 1
+        return [v * scale for v in packed_components(model, at)]
+    axes = VERTEX_OPS[code][:3]
     values = iter(struct.unpack_from("<hhh" if code == 0x23 else "<hh", model, at))
-    return [
-        command,
-        *(f"{next(values) / 4096:.13g}" if axis in axes else "" for axis in "XYZ"),
-    ]
+    return [next(values) if axis in axes else None for axis in "XYZ"]
 
 
 def write_vertex(output: bytearray, at: int, code: int, cells: list[str]) -> None:
@@ -154,7 +149,7 @@ def parameters(
     model: bytes, codes: tuple[int, ...]
 ) -> Iterator[tuple[int, int, str, int, int]]:
     """Yield editable commands with shape index, name, local and model offsets."""
-    vertices = codes == EXPORTS[VERTICES]
+    vertices = all(code in codes for code in VERTEX_OPS)
     if len(model) < 26:
         raise ValueError("truncated model")
     total, script, materials, start, end = struct.unpack_from("<5I", model)
@@ -191,7 +186,7 @@ def parameters(
         for op, at in commands(model, pos, pos + size, flags):
             if op not in codes:
                 continue
-            if vertices:
+            if vertices and op in VERTEX_OPS:
                 if first and op not in (0x23, 0x24):
                     raise ValueError(f"missing initial vertex at shape {index}")
                 first = False
@@ -219,9 +214,13 @@ def export_csv(model: bytes, *, kind: str = "geometry") -> dict[str, str]:
             writers[op] = csv.writer(streams[op], lineterminator="\n")
             writers[op].writerow(FIELDS[op])
         if op == VERTICES:
-            values = vertex_values(model, at, code)
+            components = vertex_components(model, at, code)
+            values = [
+                VERTEX_OPS[code],
+                *("" if v is None else f"{v / 4096:.13g}" for v in components),
+            ]
         elif op == NORMAL:
-            values = packed_values(model, at, 512)
+            values = [f"{v / 512:.13g}" for v in packed_components(model, at)]
         elif op == COLOR:
             word = WORD.unpack_from(model, at)[0]
             values = [(word >> shift) & 31 for shift in (0, 5, 10)]

@@ -13,6 +13,7 @@ Usage:
     python tools/nsb.py blocks extract/eur_pac/nsb
     python tools/nsb.py direct extract/eur_pac/nsb
     python tools/nsb.py preview-blocks edits/model.lznsbmd 0 build/preview.png
+    python tools/nsb.py preview-obj edits/model.lznsbmd build/preview.obj
     python tools/nsb.py build model.lznsbmd edits/model.lznsbmd build/model.lznsbmd
 """
 
@@ -270,6 +271,11 @@ def main() -> None:
     preview.add_argument("folder", type=Path)
     preview.add_argument("slot", type=int)
     preview.add_argument("output", type=Path)
+    obj = commands.add_parser(
+        "preview-obj", help="write edited shapes in local coordinates to a new OBJ file"
+    )
+    obj.add_argument("folder", type=Path)
+    obj.add_argument("output", type=Path)
     writer = commands.add_parser(
         "build", help="rebuild one compressed model or animation"
     )
@@ -289,6 +295,10 @@ def main() -> None:
         teximage.export(args.folder, kind=args.command)
     elif args.command == "preview-blocks":
         teximage.preview_blocks(args.folder, args.slot, args.output)
+    elif args.command == "preview-obj":
+        from mesh import preview_obj
+
+        preview_obj(args.folder, args.output)
     else:
         build(args.template, args.folder, args.output)
 

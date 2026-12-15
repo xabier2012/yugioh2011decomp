@@ -12,7 +12,8 @@ you can also [edit texture transforms](#edit-texture-transforms).
 The [geometry editor](#edit-vertex-colors-and-texture-coordinates) covers
 vertex colors and texture coordinates in 728 models. All 1,009 models
 support [vertex position edits](#edit-vertex-positions), and 762 have
-[editable normals](#edit-normals). Animation keyframes remain binary.
+[editable normals](#edit-normals). You can [preview the edited shapes
+in OBJ format](#preview-a-mesh). Animation keyframes remain binary.
 
 ## Edit a resource
 
@@ -214,6 +215,31 @@ the normal automatically.
 
 Run `ninja pac` after edits. To use the binary normals again, move
 the table aside and rerun configure.
+
+## Preview a mesh
+
+Run the following on one split model, replacing the example directory
+with your own. Choose a new output filename each time.
+
+```sh
+python tools/nsb.py preview-obj edits/model.lznsbmd build/preview.obj
+```
+
+Open the Wavefront OBJ file in a 3D viewer. Each shape appears as a
+separate object with its zero-based index and a sanitized name. To
+compare edits, change `vertices.csv` or `normals.csv` and export again.
+The [preview tool](../../tools/mesh.py) reads `MDL0.bin`, applies the
+geometry tables in memory and checks the vertex and face counts. It
+refuses an accumulated coordinate outside the signed 16-bit range.
+You can inspect the mesh without rebuilding the ROM. OBJ files are
+for inspection only. The build still reads the split model and CSVs.
+
+The preview shows untextured triangles and quads in local coordinates.
+It omits colors, UVs, scene transforms and animation. Parts may overlap
+or appear displaced. For the 144 models with additional matrix commands
+inside their display lists, the tool also warns in the terminal and
+the OBJ header. If any corner of a face lacks a nonzero normal, the
+preview leaves that face's normals to the viewer.
 
 ## Edit model colors
 
@@ -721,3 +747,28 @@ changed only the expected fields. Editing two models rebuilt only
 `RPG3D.pac`. Restoring their tables recovered the original ROM SHA-1.
 With all 762 original tables enabled, the build reproduced the 73 PACs
 byte for byte. In-game lighting after edits remains unverified.
+
+### Face topology
+
+The three u16 fields at model offsets 0x26, 0x28 and 0x2A give total
+faces, triangles and quads respectively. The counts agree with the
+following interpretation in all 1,009 models. Each `BEGIN` starts a new
+group. The indices below are local to a group of n vertices.
+
+| Mode | Groups | Face order | Faces per group |
+| --- | ---: | --- | --- |
+| 0 | 1,713 | Consecutive triples | n / 3 |
+| 1 | 4,173 | Consecutive quadruples | n / 4 |
+| 2 | 23,025 | Triangle strip, 0 1 2 then 2 1 3 then 2 3 4, alternating winding | n − 2 |
+| 3 | 16,440 | Quad strip, 0 1 3 2 then 2 3 5 4, advancing by two | n / 2 − 1 |
+
+For a winding check, compare the cross product from each face's first
+three positions with the sum of its corner normals. Skip missing normals,
+zero-length results and faces after a matrix command in the same list.
+The mean cosine for modes 0 through 3 was 0.8805, 0.9895, 0.8752 and
+0.9494 respectively.
+
+Reading the generated OBJ text back across all models reproduced the
+expected 5,160 objects, 513,823 positions, 89,965 triangles and 109,239
+quads. The position values, face indices and normal references matched
+an independent walk of the packed command streams.

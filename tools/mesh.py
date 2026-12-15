@@ -11,6 +11,7 @@ import geometry
 import materials
 import scene
 import teximage
+import visibility
 from PIL import Image
 
 CODES = (
@@ -196,11 +197,14 @@ def preview_textured(
     *,
     apply_transforms: bool = False,
     apply_scene: bool = False,
+    visible_only: bool = False,
 ) -> None:
     surfaces, library, images = material_library(
         model, texture, apply_transforms=apply_transforms
     )
-    text = wavefront(model, surfaces, apply_scene=apply_scene)
+    text = wavefront(
+        model, surfaces, apply_scene=apply_scene, visible_only=visible_only
+    )
     output.mkdir(parents=True, exist_ok=False)
     for name, image in images.items():
         with (output / name).open("xb") as stream:
@@ -217,20 +221,28 @@ def wavefront(
     surfaces: dict[int, Surface] | None = None,
     *,
     apply_scene: bool = False,
+    visible_only: bool = False,
 ) -> str:
-    """Keep the original vertex stream, with one OBJ object per shape."""
+    """Keep dictionary order and emit one OBJ object per selected shape."""
     if len(model) < 44 or geometry.WORD.unpack_from(model, 4)[0] < 44:
         raise ValueError("missing model face counts")
     placement = scene.placements(model) if apply_scene else None
+    hidden = set()
+    if visible_only:
+        for group in visibility.groups(model).values():
+            if not group.visible:
+                hidden.update(group.shapes)
     current = None
     if placement is None:
         lines = ["# Local coordinates only. No scene transforms or animation."]
     else:
-        lines = [
-            "# Static scene. All shapes included regardless of visibility. No animation."
-        ]
+        lines = ["# Static scene. No animation."]
         if placement.billboards:
             lines.append("# Billboards use a fixed axis-aligned camera.")
+    if visible_only:
+        lines.append(
+            f"# Static visibility applied. Hidden shapes omitted: {len(hidden)}."
+        )
     codes = CODES
     if surfaces is not None:
         if any(s.transform is not None for s in surfaces.values()):
@@ -248,6 +260,7 @@ def wavefront(
     current_normal = 0
     position = [0, 0, 0]
     corners = []
+    primitive_size = 0
     mode = 0
     for op, index, name, _, at in geometry.parameters(model, codes):
         if index != shape:
@@ -255,9 +268,10 @@ def wavefront(
             if placement is not None:
                 current = placement.starts[index]
             current_normal = 0
-            safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", name)
-            lines.append(f"o shape_{index:03d}_{safe_name}")
-            if surfaces is not None:
+            if index not in hidden:
+                safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", name)
+                lines.append(f"o shape_{index:03d}_{safe_name}")
+            if surfaces is not None and index not in hidden:
                 surface = surfaces[index]
                 size = surface.size
                 transform = surface.transform
@@ -266,8 +280,16 @@ def wavefront(
         if op == geometry.BEGIN:
             mode = geometry.WORD.unpack_from(model, at)[0]
             corners = []
+            primitive_size = 0
         elif op == geometry.END:
-            for face in faces(mode, len(corners)):
+            # Validate the original face counts even when omitting whole shapes.
+            for face in faces(mode, primitive_size):
+                if len(face) == 3:
+                    triangles += 1
+                else:
+                    quads += 1
+                if index in hidden:
+                    continue
                 points = [corners[i] for i in face]
                 # OBJ requires consistent attribute references within each face.
                 has_normals = all(n for _, _, n in points)
@@ -280,10 +302,9 @@ def wavefront(
                         ref += f"/{n}"
                     refs.append(ref)
                 lines.append("f " + " ".join(refs))
-                if len(face) == 3:
-                    triangles += 1
-                else:
-                    quads += 1
+        elif index in hidden:
+            if op in geometry.VERTEX_OPS:
+                primitive_size += 1
         elif op == geometry.TEXCOORD:
             if size is None:
                 raise ValueError(
@@ -306,6 +327,7 @@ def wavefront(
             else:
                 current_normal = 0
         elif op in geometry.VERTEX_OPS:
+            primitive_size += 1
             # Partial coordinates and deltas carry across BEGIN/END within a shape.
             for axis, value in enumerate(geometry.vertex_components(model, at, op)):
                 if value is not None:

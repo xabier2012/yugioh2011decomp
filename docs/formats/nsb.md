@@ -15,7 +15,8 @@ support [vertex position edits](#edit-vertex-positions), and 762 have
 [editable normals](#edit-normals). You can also [edit the local translations
 of scene nodes](#edit-node-translations) in 622 models,
 [node rotations](#edit-node-rotations) in 191 models and
-[node scales](#edit-node-scales) in 58 models.
+[node scales](#edit-node-scales) in 58 models. All models support
+[static visibility edits](#edit-static-visibility).
 You can [preview the edited shapes
 in OBJ format](#preview-a-mesh), [include materials and textures](#preview-materials-and-textures)
 or [assemble the static scene](#preview-the-static-scene).
@@ -52,6 +53,7 @@ keeps the original member name, including the compression suffix.
 * Optional `translations.csv` supplies local positions of scene nodes.
 * Optional `rotations.csv` supplies local rotation matrices of scene nodes.
 * Optional `scales.csv` supplies local scale factors and their stored inverses.
+* Optional `visibility.csv` selects which groups of shapes are visible by default.
 * Optional `vertex_colors.csv` and `texcoords.csv` supply shape display list parameters.
 * Optional `vertices.csv` supplies the stored components of each vertex.
 * Optional `normals.csv` supplies the normal vectors used for lighting.
@@ -227,6 +229,34 @@ Run `ninja pac` after edits. Use [the scene preview](#preview-the-static-scene)
 to inspect the effect of the scale factors on the model.
 In-game rendering remains unverified.
 
+## Edit static visibility
+
+Export the visibility commands from a split model or the entire tree.
+This reads the current `MDL0.bin` and refuses to replace existing tables.
+
+```sh
+python tools/nsb.py visibility extract/eur_pac/nsb
+python tools/configure.py eur --nsb extract/eur_pac/nsb
+ninja pac-sha1
+```
+
+In `visibility.csv`, set `visible` to 1 to show the listed shapes or
+0 to hide them. Keep one row per command, in any order. Keep the other
+columns unchanged.
+
+* `offset` is the decimal byte offset from the start of the scene
+  command stream. A node can occur in more than one command.
+* `node` and `name` identify the node used for the visibility lookup.
+* `shapes` lists the affected shape indices in draw order, separated
+  by spaces. One flag controls the entire group.
+* `source` is the original low bit. The build rejects stale rows and
+  preserves all other bits.
+
+Run `ninja pac` after edits. To use the binary flags again, move the
+CSV aside and rerun configure. Use [the scene preview](#preview-the-static-scene)
+with `--visible-only` to inspect the result. Animation or game code can
+override these defaults at runtime.
+
 ## Edit vertex colors and texture coordinates
 
 After splitting the models, export the two tables once. The command also
@@ -397,12 +427,22 @@ python tools/nsb.py preview-textured edits/model.lznsbmd build/scene --apply-sce
 ```
 
 Open `build/scene/model.obj` with its MTL and textures alongside it.
-The exporter keeps each shape as a separate object, including hidden
+By default the exporter keeps each shape as a separate object, including hidden
 parts and alternate poses. These may overlap. The 17 models with
 camera-facing parts use a fixed, axis-aligned camera for those parts.
 The OBJ header identifies this approximation.
 
-The preview omits animation, visibility filtering, vertex colors and
+Add `--visible-only` to omit objects hidden by the current
+[`visibility.csv`](#edit-static-visibility) or the binary flags if the
+CSV is absent. This also works in local coordinates.
+
+```sh
+python tools/nsb.py preview-textured edits/model.lznsbmd build/visible --apply-scene --visible-only
+```
+
+The filter keeps the placements computed for the complete scene and
+leaves the MTL and textures intact. If every group is hidden the OBJ
+contains no geometry. The preview omits animation, vertex colors and
 game-specific placement. It uses floating-point coordinates and does
 not reproduce hardware rounding at every matrix operation. Use the game
 to check the final appearance.
@@ -1036,7 +1076,7 @@ shape index when writing the OBJ.
 | 0B, 2B | 1 | Apply position scale or its stored inverse in scene mode |
 | 03 | 2 | Restore a matrix slot in scene mode |
 | 07 | 2 | Face the fixed camera in scene mode |
-| 02 | 3 | Ignore visibility and export all shapes |
+| 02 | 3 | Select a visibility group for `--visible-only` |
 | 06 | 4 | Apply a node in scene mode |
 | 26, 46 | 5 | Store after or restore before applying a node |
 | 66 | 6 | Restore, apply a node and store |
@@ -1054,6 +1094,28 @@ walk of the display lists. PNG encoding and decoding preserved every
 rendered RGBA pixel. The command-line checks covered all seven texture
 formats, edits to UVs and material colors, and a model without textures.
 Rendering in a third-party viewer and in the game remains unverified.
+
+### Static visibility commands
+
+ARM9 at `0x0204836C` handles scene opcode 02. It reads a node index
+from byte 1 and can consult a visibility animation at `0x0204842C`.
+The fallback at `0x02048440` reads bit 0 of byte 2. At `0x0204849C`
+the result sets or clears bit 0 of the render state word at offset 8.
+The shape handler at `0x02048BBC` skips the draw when this bit is clear.
+The [editor](../../tools/visibility.py) associates successive shape
+commands with the most recent visibility command. Two models reuse
+a node index for distinct groups.
+
+With callbacks and animation disabled, Unicorn ran the visibility
+handler and the shape dispatch checks for all 3,784 commands and 5,160
+shapes. The original flags passed 4,111 shapes through the visibility
+check. Inverting every flag passed the complementary 1,049 shapes.
+The edited models differed only at the intended bits.
+
+Across all 1,009 original models the filtered OBJ files contained
+509,177 positions and 197,960 faces. In the 206 models with both
+visible and hidden groups, resolving face indices back to positions,
+UVs and normals reproduced the corresponding unfiltered objects.
 
 ### Static scene matrices
 

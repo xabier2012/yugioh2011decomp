@@ -8,6 +8,7 @@ Usage:
     python tools/nsb.py translations extract/eur_pac/nsb
     python tools/nsb.py rotations extract/eur_pac/nsb
     python tools/nsb.py scales extract/eur_pac/nsb
+    python tools/nsb.py visibility extract/eur_pac/nsb
     python tools/nsb.py geometry extract/eur_pac/nsb
     python tools/nsb.py vertices extract/eur_pac/nsb
     python tools/nsb.py normals extract/eur_pac/nsb
@@ -20,6 +21,7 @@ Usage:
     python tools/nsb.py preview-textured edits/model.lznsbmd build/preview
     python tools/nsb.py preview-textured edits/model.lznsbmd build/transformed --apply-transforms
     python tools/nsb.py preview-textured edits/model.lznsbmd build/scene --apply-scene
+    python tools/nsb.py preview-textured edits/model.lznsbmd build/visible --apply-scene --visible-only
     python tools/nsb.py build model.lznsbmd edits/model.lznsbmd build/model.lznsbmd
 """
 
@@ -34,6 +36,7 @@ import materials
 import nodes
 import tex0
 import teximage
+import visibility
 from lz import LZ11, compress, decompress
 
 HEADER = struct.Struct("<4sHHIHH")
@@ -200,6 +203,11 @@ def edited_blocks(
             if filename != "MDL0.bin":
                 raise ValueError(f"{table}: {kind} require a model")
             payload = nodes.apply(payload, table, kind)
+    table = folder / "visibility.csv"
+    if table.exists():
+        if filename != "MDL0.bin":
+            raise ValueError(f"{table}: visibility requires a model")
+        payload = visibility.apply(payload, table)
     if filename == "MDL0.bin":
         payload = geometry.apply(payload, folder)
     elif any((folder / name).exists() for name in geometry.TABLES.values()):
@@ -262,6 +270,10 @@ def main() -> None:
             kind, help=f"export stored node {kind} from split models"
         )
         command.add_argument("folder", type=Path)
+    visible = commands.add_parser(
+        "visibility", help="export static scene visibility from split models"
+    )
+    visible.add_argument("folder", type=Path)
     shapes = commands.add_parser(
         "geometry",
         help="export vertex colors and texture coordinates from split models",
@@ -317,6 +329,11 @@ def main() -> None:
         action="store_true",
         help="assemble shapes with static node and display list matrices",
     )
+    textured.add_argument(
+        "--visible-only",
+        action="store_true",
+        help="omit shapes hidden by static scene commands",
+    )
     writer = commands.add_parser(
         "build", help="rebuild one compressed model or animation"
     )
@@ -330,6 +347,8 @@ def main() -> None:
         materials.export(args.folder, transform=args.command == "transforms")
     elif args.command in nodes.FIELDS:
         nodes.export(args.folder, args.command)
+    elif args.command == "visibility":
+        visibility.export(args.folder)
     elif args.command in geometry.EXPORTS:
         geometry.export(args.folder, kind=args.command)
     elif args.command == "palettes":
@@ -354,6 +373,7 @@ def main() -> None:
             args.output,
             apply_transforms=args.apply_transforms,
             apply_scene=args.apply_scene,
+            visible_only=args.visible_only,
         )
     else:
         build(args.template, args.folder, args.output)

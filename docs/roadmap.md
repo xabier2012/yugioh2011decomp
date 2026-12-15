@@ -160,6 +160,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     scale, rotation and translation in 350 materials across 122 models.
 42. [Shape display lists](formats/nsb.md#edit-vertex-colors-and-texture-coordinates)
     support vertex color and texture coordinate edits in 728 models.
+43. [Vertex positions](formats/nsb.md#edit-vertex-positions) are editable
+    in all 1,009 models, covering 513,823 commands in six encodings.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

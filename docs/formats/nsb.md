@@ -10,8 +10,9 @@ also support [color edits in CSV](#edit-model-colors). All 1,009 models
 support [material color and alpha edits](#edit-materials). In 122 models
 you can also [edit texture transforms](#edit-texture-transforms).
 The [geometry editor](#edit-vertex-colors-and-texture-coordinates) covers
-vertex colors and texture coordinates in 728 models. Vertex positions
-and animation keyframes remain binary.
+vertex colors and texture coordinates in 728 models. All 1,009 models
+support [vertex position edits](#edit-vertex-positions). Animation
+keyframes remain binary.
 
 ## Edit a resource
 
@@ -42,6 +43,7 @@ keeps the original member name, including the compression suffix.
 * Optional `materials.csv` supplies lighting colors and polygon alpha.
 * Optional `transforms.csv` supplies stored texture scales, rotations and translations.
 * Optional `vertex_colors.csv` and `texcoords.csv` supply shape display list parameters.
+* Optional `vertices.csv` supplies the stored components of each vertex.
 
 Run `ninja pac` after editing. Ninja tracks the files inside each directory
 and rebuilds the affected archives. To work on a subset, pass a directory
@@ -143,6 +145,46 @@ in `MDL0.bin`.
 
 Run `ninja pac` after edits. To use the binary values again, move either
 table aside and rerun configure. The other table still applies.
+
+## Edit vertex positions
+
+Export the positions from one split model or the whole tree. This step
+is independent of the color and texture coordinate tables and refuses
+to overwrite an existing `vertices.csv`.
+
+```sh
+python tools/nsb.py vertices extract/eur_pac/nsb
+python tools/configure.py eur --nsb extract/eur_pac/nsb
+ninja pac-sha1
+```
+
+In `vertices.csv`, keep one row per command. Leave `shape`, `name`,
+`offset`, `source` and `command` unchanged. The source contains the
+original parameter word in hex, or both words separated by a dash for
+`XYZ16`. You can reorder rows. The game processes vertices in the original
+display list order, which you can recover by sorting numerically by shape
+and then by offset.
+
+Edit `x`, `y` and `z` in local coordinates before matrix transforms.
+Use plain decimals. Values round to the nearest step, with ties to even.
+The limits below apply after rounding.
+
+| Command | Meaning | Step | Inclusive range |
+| --- | --- | --- | --- |
+| XYZ16 | All three coordinates | 1/4096 | −8 to 7.999755859375 |
+| XYZ10 | All three coordinates | 1/64 | −8 to 7.984375 |
+| XY, XZ, YZ | Two coordinates, third inherited | 1/4096 | −8 to 7.999755859375 |
+| DELTA | Change from the previous vertex on each axis | 1/4096 | −0.125 to 0.124755859375 |
+
+Leave inherited fields empty. For example, an `XY` row with X = 1 and
+Y = 2 keeps the previous Z. A following `DELTA` row with 0.0625, 0, 0
+puts the next vertex at X = 1.0625 with the same Y and Z. Changing an
+earlier vertex can therefore move later vertices. The writer checks
+stored components only. It does not recompute bounds, normals or
+accumulated positions.
+
+Run `ninja pac` after edits. To use the binary positions again, move
+the table aside and rerun configure.
 
 ## Edit model colors
 
@@ -590,3 +632,39 @@ the expected parameter words. Editing two models rebuilt only
 `RPG3D_MAP.pac`, and restoring the tables recovered the original ROM
 SHA-1. With all 998 tables enabled and unedited, all 73 PACs matched
 byte for byte. In-game rendering remains unverified.
+
+### Vertex encodings
+
+The u16 at model offset 0x24 matches the number of vertex commands in
+every model. Of the 5,160 display lists, 5,085 start their vertex sequence
+with 0x23 and 75 with 0x24. Each list therefore establishes a complete
+position before using inherited coordinates or deltas.
+
+| Opcode | Command | Occurrences | Parameter layout |
+| --- | --- | ---: | --- |
+| 0x23 | XYZ16 | 207,788 | Signed X and Y halfwords, then signed Z in the next low halfword |
+| 0x24 | XYZ10 | 487 | Signed 10-bit X, Y, Z at bit offsets 0, 10, 20 |
+| 0x25 | XY | 139,830 | Signed X and Y halfwords |
+| 0x26 | XZ | 97,226 | Signed X and Z halfwords |
+| 0x27 | YZ | 38,416 | Signed Y and Z halfwords |
+| 0x28 | DELTA | 30,076 | Signed 10-bit differences at bit offsets 0, 10, 20 |
+
+[`ScriptObj3d_SetVertex`](../../src/main/script_obj3d.c) writes X, Y
+and Z in this order to `REG_VTX_16` at `0x0400048C`, corresponding to
+opcode 0x23. The writer retains the unused high halfword and the top
+two bits of packed commands, all zero in the original data.
+
+To check the partial encodings, count positions that exactly repeat an
+earlier position in the same list, before matrix transforms. The mapping
+above gives 275,073 repeats. The other five permutations of XY, XZ and
+YZ give at most 189,550. In units of 1/4096, scaling XYZ10 components by
+64 gives 237 repeats on that command, compared with 150 at scale 1.
+Adding DELTA components directly gives 14,133 repeats on that command.
+Multiplying them by eight gives 1,713 and pushes 79 positions outside
+the signed 16-bit range.
+
+An in-memory edit of all 513,823 commands changed only the intended
+fields. Editing a model with all six encodings rebuilt only
+`RPG3D_MAP.pac`. Restoring its table recovered the original ROM SHA-1.
+With all 1,009 position tables enabled and unedited, the 73 PACs matched
+byte for byte. The rendered result remains unverified.

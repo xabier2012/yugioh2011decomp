@@ -1,4 +1,4 @@
-"""Edit vertex colors and texture coordinates in BYYP shape display lists."""
+"""Edit vertex positions, colors and texture coordinates in BYYP shape display lists."""
 
 import csv
 import struct
@@ -35,9 +35,68 @@ WORDS = {
     END: 0,
 }
 FLAGS = {0x21: 1, COLOR: 2, TEXCOORD: 4}
-TABLES = {COLOR: "vertex_colors.csv", TEXCOORD: "texcoords.csv"}
+VERTICES = "vertices"
+VERTEX_OPS = {
+    0x23: "XYZ16",
+    0x24: "XYZ10",
+    0x25: "XY",
+    0x26: "XZ",
+    0x27: "YZ",
+    0x28: "DELTA",
+}
+TABLES = {
+    COLOR: "vertex_colors.csv",
+    TEXCOORD: "texcoords.csv",
+    VERTICES: "vertices.csv",
+}
 KEYS = ["shape", "name", "offset", "source"]
-FIELDS = {COLOR: KEYS + ["r", "g", "b"], TEXCOORD: KEYS + ["s", "t"]}
+FIELDS = {
+    COLOR: KEYS + ["r", "g", "b"],
+    TEXCOORD: KEYS + ["s", "t"],
+    VERTICES: KEYS + ["command", "x", "y", "z"],
+}
+
+
+def source_word(model: bytes, at: int, code: int) -> str:
+    source = f"{WORD.unpack_from(model, at)[0]:08X}"
+    if code == 0x23:
+        source += f"-{WORD.unpack_from(model, at + 4)[0]:08X}"
+    return source
+
+
+def vertex_values(model: bytes, at: int, code: int) -> list[str]:
+    """Return stored components only. DELTA uses the preceding vertex as its origin."""
+    command = VERTEX_OPS[code]
+    if code in (0x24, 0x28):
+        word = WORD.unpack_from(model, at)[0]
+        unit = 64 if code == 0x24 else 4096
+        values = [((word >> shift) & 1023) for shift in (0, 10, 20)]
+        return [command, *(f"{((v ^ 512) - 512) / unit:.13g}" for v in values)]
+    axes = command[:3]
+    values = iter(struct.unpack_from("<hhh" if code == 0x23 else "<hh", model, at))
+    return [
+        command,
+        *(f"{next(values) / 4096:.13g}" if axis in axes else "" for axis in "XYZ"),
+    ]
+
+
+def write_vertex(output: bytearray, at: int, code: int, cells: list[str]) -> None:
+    command, *values = cells
+    if command != VERTEX_OPS[code]:
+        raise ValueError("stale vertex command")
+    if code in (0x24, 0x28):
+        unit = 64 if code == 0x24 else 4096
+        word = WORD.unpack_from(output, at)[0] & 0xC0000000
+        for i, value in enumerate(values):
+            word |= (fixed(value, 10, unit=unit) & 1023) << (10 * i)
+        WORD.pack_into(output, at, word)
+    else:
+        for axis, value in zip("XYZ", values):
+            if axis in command:
+                struct.pack_into("<h", output, at, fixed(value, 16))
+                at += 2
+            elif value:
+                raise ValueError("inherited vertex coordinates must stay empty")
 
 
 def commands(
@@ -74,7 +133,9 @@ def commands(
         raise ValueError("shape flags disagree with geometry commands")
 
 
-def parameters(model: bytes) -> Iterator[tuple[int, int, str, int, int]]:
+def parameters(
+    model: bytes, *, vertices: bool = False
+) -> Iterator[tuple[int, int, str, int, int]]:
     """Yield editable commands with shape index, name, local and model offsets."""
     if len(model) < 26:
         raise ValueError("truncated model")
@@ -93,6 +154,7 @@ def parameters(model: bytes) -> Iterator[tuple[int, int, str, int, int]]:
     pos = header + len(entries) * SHAPE.size
     if pos > end:
         raise ValueError("truncated shape headers")
+    count = 0
     for index, (key, entry) in enumerate(entries.items()):
         name = key.decode("ascii")
         if not name.isprintable() or start + WORD.unpack(entry)[0] != header:
@@ -107,38 +169,56 @@ def parameters(model: bytes) -> Iterator[tuple[int, int, str, int, int]]:
             or pos + size > end
         ):
             raise ValueError(f"invalid shape header at {index}")
+        first = True
         for op, at in commands(model, pos, pos + size, flags):
-            if op in TABLES:
+            if vertices and op in VERTEX_OPS:
+                if first and op not in (0x23, 0x24):
+                    raise ValueError(f"missing initial vertex at shape {index}")
+                first = False
+                count += 1
                 yield op, index, name, at - pos, at
+            elif not vertices and op in TABLES:
+                yield op, index, name, at - pos, at
+        if vertices and first:
+            raise ValueError(f"no vertices at shape {index}")
         header += SHAPE.size
         pos += size
     if pos != end:
         raise ValueError("trailing shape data")
+    if vertices and (
+        script < 0x26 or struct.unpack_from("<H", model, 0x24)[0] != count
+    ):
+        raise ValueError("invalid model vertex count")
 
 
-def export_csv(model: bytes) -> dict[str, str]:
+def export_csv(model: bytes, *, vertices: bool = False) -> dict[str, str]:
     streams = {}
     writers = {}
-    for op, index, name, offset, at in parameters(model):
+    for code, index, name, offset, at in parameters(model, vertices=vertices):
+        op = VERTICES if vertices else code
         if op not in streams:
             streams[op] = StringIO()
             writers[op] = csv.writer(streams[op], lineterminator="\n")
             writers[op].writerow(FIELDS[op])
-        word = WORD.unpack_from(model, at)[0]
-        if op == COLOR:
+        if vertices:
+            values = vertex_values(model, at, code)
+        elif op == COLOR:
+            word = WORD.unpack_from(model, at)[0]
             values = [(word >> shift) & 31 for shift in (0, 5, 10)]
         else:
             # All signed 16-bit multiples of 1/16 are exact in binary floats.
             values = [f"{v / 16:.8g}" for v in UV.unpack_from(model, at)]
-        writers[op].writerow([index, name, offset, f"{word:08X}", *values])
+        writers[op].writerow(
+            [index, name, offset, source_word(model, at, code), *values]
+        )
     return {TABLES[op]: stream.getvalue() for op, stream in streams.items()}
 
 
-def export(root: Path) -> None:
+def export(root: Path, *, vertices: bool = False) -> None:
     tables = {}
     for path in sorted(root.rglob("MDL0.bin")):
         try:
-            for name, text in export_csv(path.read_bytes()).items():
+            for name, text in export_csv(path.read_bytes(), vertices=vertices).items():
                 dest = path.with_name(name)
                 if dest.exists():
                     raise ValueError(f"refusing to overwrite {dest}")
@@ -152,11 +232,11 @@ def export(root: Path) -> None:
             stream.write(text)
 
 
-def build(model: bytes, stream: TextIO, op: int) -> bytes:
+def build(model: bytes, stream: TextIO, op: int | str) -> bytes:
     remaining = {
-        (index, offset): (name, at)
-        for code, index, name, offset, at in parameters(model)
-        if code == op
+        (index, offset): (name, at, code)
+        for code, index, name, offset, at in parameters(model, vertices=op == VERTICES)
+        if op == VERTICES or code == op
     }
     if not remaining:
         raise ValueError(f"model has no commands for {TABLES[op]}")
@@ -172,11 +252,13 @@ def build(model: bytes, stream: TextIO, op: int) -> bytes:
             item = remaining.pop((int(index), int(offset)), None)
             if item is None:
                 raise ValueError("unknown or duplicate geometry parameter")
-            expected, at = item
-            word = WORD.unpack_from(model, at)[0]
-            if name != expected or source != f"{word:08X}":
+            expected, at, code = item
+            if name != expected or source != source_word(model, at, code):
                 raise ValueError("stale shape name or source")
-            if op == COLOR:
+            if op == VERTICES:
+                write_vertex(output, at, code, cells)
+            elif op == COLOR:
+                word = WORD.unpack_from(model, at)[0]
                 r, g, b = map(int, cells)
                 if not all(0 <= v <= 31 for v in (r, g, b)):
                     raise ValueError("color channels must be in 0..31")

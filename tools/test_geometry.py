@@ -37,7 +37,8 @@ def test_shape_tables():
         '0,"A,B",12,0010FFFF,-0.0625,1\n'
         "1,C,8,80007FFF,2047.9375,-2048\n"
     )
-    for op, name in geometry.TABLES.items():
+    for op in (geometry.COLOR, geometry.TEXCOORD):
+        name = geometry.TABLES[op]
         assert geometry.build(data, StringIO(tables[name]), op) == data
 
 
@@ -188,3 +189,132 @@ def test_preflight_and_animation(tmp_path):
     (tmp_path / "anim" / "texcoords.csv").touch()
     with pytest.raises(ValueError, match="require a model"):
         nsb.rebuild(path.read_bytes(), tmp_path / "anim")
+
+
+def vertex_model():
+    data = struct.pack("<5I5xB10xH6x", 140, 40, 44, 44, 140, 1, 6)
+    data += struct.pack("<BBHHH8xHHI16s", 0, 1, 40, 8, 16, 4, 8, 40, b"A")
+    data += struct.pack("<HHIII", 0, 16, 0, 16, 40)
+    data += bytes([0x40, 0x23, 0x25, 0x26])
+    data += struct.pack("<IhhhHhhhh", 0, -32768, 32767, 1, 0xDEAD, -1, 2, 4096, -4096)
+    data += bytes([0x27, 0x24, 0x28, 0x41])
+    data += struct.pack(
+        "<hhII",
+        -8192,
+        0,
+        0x80000000 | 512 | (511 << 10) | (1023 << 20),
+        0x40000000 | 511 | (512 << 10) | (1 << 20),
+    )
+    return data
+
+
+def vertex_rows():
+    text = geometry.export_csv(vertex_model(), vertices=True)["vertices.csv"]
+    return list(csv.reader(StringIO(text)))
+
+
+def build_vertices(rows):
+    stream = StringIO()
+    csv.writer(stream).writerows(rows)
+    stream.seek(0)
+    return geometry.build(vertex_model(), stream, geometry.VERTICES)
+
+
+def test_vertex_encodings():
+    header, xyz, xy, xz, yz, packed, delta = vertex_rows()
+    assert header == ["shape", "name", "offset", "source", "command", "x", "y", "z"]
+    assert xyz == [
+        "0",
+        "A",
+        "8",
+        "7FFF8000-DEAD0001",
+        "XYZ16",
+        "-8",
+        "7.999755859375",
+        "0.000244140625",
+    ]
+    assert xy[4:] == ["XY", "-0.000244140625", "0.00048828125", ""]
+    assert xz[4:] == ["XZ", "1", "", "-1"]
+    assert yz[4:] == ["YZ", "", "-2", "0"]
+    assert packed[4:] == ["XYZ10", "-8", "7.984375", "-0.015625"]
+    assert delta[4:] == ["DELTA", "0.124755859375", "-0.125", "0.000244140625"]
+    assert build_vertices([header, delta, packed, xy, xz, yz, xyz]) == vertex_model()
+
+
+def test_vertex_fields_and_padding():
+    rows = vertex_rows()
+    rows[1][5:] = ["1", "-0.5", "0.25"]
+    rows[2][5:] = ["-1", "2", ""]
+    rows[3][5:] = ["0", "", "3"]
+    rows[4][5:] = ["", "4", "-5"]
+    rows[5][5:] = ["-0.0078125", "0.0234375", "-0.015625"]
+    rows[6][5:] = ["-0.125", "0.000244140625", "-0.00048828125"]
+    expected = bytearray(vertex_model())
+    struct.pack_into("<hhh", expected, 108, 4096, -2048, 1024)
+    struct.pack_into("<hhhh", expected, 116, -4096, 8192, 0, 12288)
+    struct.pack_into("<hh", expected, 128, 16384, -20480)
+    struct.pack_into(
+        "<II",
+        expected,
+        132,
+        0x80000000 | (2 << 10) | (1023 << 20),
+        0x40000000 | 512 | (1 << 10) | (1022 << 20),
+    )
+    assert build_vertices(rows) == expected
+
+
+@pytest.mark.parametrize(
+    "row,column,value",
+    [
+        (1, 3, "7FFF8000-00000001"),
+        (1, 5, "8"),
+        (1, 7, ""),
+        (2, 4, "XZ"),
+        (2, 7, "0"),
+        (3, 6, "1"),
+        (4, 5, "-2"),
+        (5, 6, "8"),
+        (5, 7, "-8.015625"),
+        (6, 5, "0.125"),
+        (6, 6, "-0.125244140625"),
+        (6, 7, "nan"),
+    ],
+)
+def test_invalid_vertex_field(row, column, value):
+    rows = vertex_rows()
+    rows[row][column] = value
+    with pytest.raises(ValueError, match=f"line {row + 1}"):
+        build_vertices(rows)
+
+
+@pytest.mark.parametrize("offset,value", [(36, 5), (36, 7), (101, 0x28), (101, 0x25)])
+def test_bad_vertex_sequence(offset, value):
+    data = bytearray(vertex_model())
+    data[offset] = value
+    with pytest.raises(ValueError, match="vertex"):
+        geometry.export_csv(bytes(data), vertices=True)
+
+
+def test_split_vertex_edits(tmp_path):
+    source = tmp_path / "mesh.lznsbmd"
+    source.write_bytes(
+        lz.compress(nsb.Resource(".lznsbmd", "Mesh", vertex_model()).encode(), lz.LZ11)
+    )
+    folder = tmp_path / "mesh"
+    nsb.export(source, folder)
+    geometry.export(folder, vertices=True)
+    table = folder / "vertices.csv"
+    assert nsb.rebuild(source.read_bytes(), folder) == source.read_bytes()
+    with pytest.raises(ValueError, match="overwrite"):
+        geometry.export(folder, vertices=True)
+    rows = vertex_rows()
+    rows[3][7] = "2"
+    with table.open("w", encoding="utf-8-sig", newline="") as out:
+        csv.writer(out).writerows(rows)
+    expected = bytearray(vertex_model())
+    struct.pack_into("<h", expected, 122, 8192)
+    assert nsb.parse(nsb.rebuild(source.read_bytes(), folder)).payload == expected
+    assert (folder / "MDL0.bin").read_bytes() == vertex_model()
+    (folder / "MDL0.bin").write_bytes(expected)
+    with pytest.raises(ValueError, match="vertices.csv.*stale"):
+        nsb.rebuild(source.read_bytes(), folder)

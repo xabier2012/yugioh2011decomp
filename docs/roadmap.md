@@ -103,6 +103,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 3. [Card names and descriptions](formats/cards.md#edit-card-names-and-descriptions)
    can be edited in JSON Lines for all eight language suffixes.
 4. [All 305 decks](formats/cards.md#edit-decks) can be edited in JSON Lines.
+   The [253 filename references](formats/cards.md#deck-filename-index)
+   rebuild from CSV. ARM9 checks cover the referenced decks and 49 pairs.
+   Trace the remaining callers and verify a redirected deck in a duel.
 5. [All six Forbidden and Limited Lists](formats/cards.md#edit-a-list)
    can be edited in JSON.
 6. [LZ10 and LZ11 members](formats/pac.md#edit-compressed-members) can be

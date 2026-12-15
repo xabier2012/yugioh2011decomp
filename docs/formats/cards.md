@@ -210,10 +210,58 @@ ASCII stems. Appending `.ydc` and folding case finds every one in `deck.pac`.
 The longest stem has 21 bytes, which fits the 32-byte path buffer with
 `Deck/`, the extension and the terminating NUL.
 
-**Open.** `DeckList_GetCount` returns 301 and the [second table](#names-shared-with-the-deck-list)
-covers 286–300. Index 253 holds the end offset 3,889. The on-disk index
-has no entries for 254–285. Trace callers before treating any of these
-indices as valid file lookups.
+**Edit the references.** After extracting the PAC members, export once.
+The [editor](../../tools/deck_index.py) refuses to overwrite an existing CSV.
+
+```sh
+python tools/deck_index.py export extract/eur_pac/Data_arc_pac/bin extract/eur/files/Data_arc_pac/deck.pac extract/eur_pac/deck_index.csv
+python tools/configure.py eur --deck-index extract/eur_pac/deck_index.csv
+ninja pac-sha1
+```
+
+Keep the `index,stem` header and all 253 rows in index order, starting at
+zero. Change only the stem. For example, set row 252 to `252,RTL015`
+and run `ninja pac`. The loader now requests `Deck/RTL015.ydc` for that
+index. Stems can repeat. Use ASCII letters, digits and underscores,
+up to 22 bytes. The build preserves case and checks membership against
+the rebuilt `deck.pac`, including when `--decks` is enabled on the same
+configure command. It regenerates both binary tables and the final offset.
+Restore the CSV and run `ninja pac-sha1` to verify the original image.
+
+With Unicorn 2.1.4 installed, check the edited PACs against the mod link.
+
+```sh
+python tools/check_deck_index.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+[The CPU test](../../tools/check_deck_index.py) runs the linked path
+formatter and `Deck_Load` for every CSV row. It supplies file bytes and
+existence checks from the given ROM, then compares all three counts,
+card lists and unused slots. It checks the missing-file fallback and
+the [fixed paths](#names-shared-with-the-deck-list) for 286–300 separately.
+Changing rows 0 and 252 in a combined build with `--decks` changed only
+the two filename members. Restoring them reproduced the original ROM.
+The effect during a duel remains open.
+
+**Caller limits.** `DeckList_GetCount` returns 301. There are also 301
+12-byte records in `bin.pac/enemystatus.bin`, each starting with its
+zero-based row number. The reader at 0x0201AE84 uses 12 times the mapped
+index as a byte offset. The filename index instead ends at entry 253
+with the text size 3,889. It has no entries for 254–285.
+
+The two calls to `DeckList_GetFilePath` are at 0x0201804E and 0x02018AF4.
+Overlay 7 splits the 49 pairs at 0x0209B760 into halfwords and maps each
+with 0x02019CA4. All 98 mapped IDs have bit 15 clear. They take the
+0x02018BD8 branch and map back to their original file indices, at most
+252. The alternative at 0x0215AE68 and 0x0215AEC4 calls 0x02017FF8
+with the low 15 bits of the ID.
+
+For comparison, the test feeds synthetic indices 253–285 through
+0x02019CA4 and 0x02018BD8 with name and appearance setup stubbed.
+Index 277 maps to zero. Indices 280 and 281 skip file lookup. The other
+30 reach the path function with their original indices. The test stops
+at function entry before reading a filename. It remains open whether
+normal play supplies any of these 30 indices. Keep them out of the CSV.
 
 ## Edit card properties in CSV
 

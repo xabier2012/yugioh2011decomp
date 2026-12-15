@@ -12,6 +12,7 @@ import card_limit
 import card_picture
 import card_picture64
 import card_text
+import deck_index
 import game_text
 import lcfont
 import lz
@@ -45,6 +46,8 @@ class Row(NamedTuple):
 def named_sources() -> dict[tuple[str, str], str]:
     """Resolve tables by archive and exact name, including generated indexes."""
     names = {
+        ("bin", deck_index.INDEX): "deck-index",
+        ("bin", deck_index.NAMES): "deck-index",
         ("bin2", "card_prop.bin"): "card-props",
         ("bin2", "card_genre.bin"): "card-genres",
         ("bin2", "card_pack.bin"): "card-packs",

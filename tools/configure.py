@@ -36,6 +36,7 @@ Ninja targets:
     mod           link edited units and package a separate ROM in build/<version>/mod
     pac           package the mod link with rebuilt archives in build/<version>/pac
     pac-sha1      compare the repacked ROM with the original SHA-1
+    rpg-refs      compare RPG resource candidates in the repacked and original ROMs
     shift         build and check a deliberately shifted ROM in build/<version>/shift
     shift-duel    test growth of overlays 3 and 5 in separate links
     arm9          link build/<version>/arm9.o only
@@ -463,6 +464,8 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("pack_pac", "$python tools/pac.py pack $in $directory $out $options", description="PACK $out")
     n.rule("narc", "$python tools/narc.py build $in $out", description="NARC $out")
     n.rule("rpg_ws", "$python tools/rpg_ws.py build $in $out", description="RPG SCRIPT $out")
+    n.rule("rpg_refs", "$python tools/rpg_refs.py $in --base $baserom --csv $out --replace",
+           description="RPG REFERENCES $out")
     n.rule("pack_lz", "$python tools/pac.py pack $in $directory $out $options --raw-list $out.rsp",
            rspfile="$out.rsp", rspfile_content="$raw", description="PACK LZ $out")
     n.rule("pac_config", "$python tools/pac.py rom-config $in $files $out", description="PAC CONFIG")
@@ -844,6 +847,11 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
             variables={"baserom": project.baserom.as_posix()})
     n.build("pac", "phony", rom)
     n.build("pac-sha1", "sha1", rom, implicit=[project.sha1_file], variables={"sha1_file": project.sha1_file})
+    refs = (directory / "rpg_refs.csv").as_posix()
+    n.build(refs, "rpg_refs", rom,
+            implicit=[project.baserom.as_posix(), "tools/rpg_refs.py", "tools/rpg_ws.py", "tools/pac.py", "tools/lz.py"],
+            variables={"baserom": project.baserom.as_posix()})
+    n.build("rpg-refs", "phony", refs)
     n.newline()
 
 

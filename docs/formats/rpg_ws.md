@@ -95,9 +95,68 @@ offset,capacity,original,replacement
   When both inputs change the same slot, the build rejects conflicting
   bytes, including changes to the terminator. It never writes the result
   back to `data.bin`.
-* Check the destination resource yourself. Paths found in script data
-  can refer to absent files, and a name match alone does not establish
-  that a script uses the resource.
+* Run the [path check](#check-paths-in-the-rebuilt-rom) to find candidate
+  files and review changes to the references.
+
+### Check paths in the rebuilt ROM
+
+Run `ninja rpg-refs` to build the PAC ROM and compare its RPG paths
+with the original ROM. Open `build/eur/pac/rpg_refs.csv` and filter
+**change** to `changed`, `added` or `removed`. Each row identifies a
+script and a data offset, so repeated names remain separate. Use the
+same offset in `paths.csv` to find the edit. The report reads the
+packed files and includes changes made directly in `data.bin`.
+
+The columns **path**, **status** and **candidates** describe the new ROM.
+The corresponding `base_` columns describe the original. A change to
+the list of candidates counts even if the script path stays the same.
+A missing string at a previous offset appears as a removal. Moving a
+string to a new offset therefore produces two rows.
+
+The [checker](../../tools/rpg_refs.py) compares lowercase names using
+these rules.
+
+* `.ws` maps to `.lzws` in `RPG_SCRIPT_J.pac`.
+* For 3D models and animations it looks for the corresponding
+  `.lznsb*` member in the `RPG3D*.pac` archives. This scope matters.
+  In BYYP, 317 occurrences also match names in `RACE.pac`.
+* For an extensionless path it looks for complete groups in a single
+  `RPG2D*.pac`. A group requires NCGR and NCLR plus either NSCR or
+  both NCER and NANR. A plus sign joins members of one group. A
+  vertical bar separates alternatives.
+
+A single candidate is a name match. The report does not determine
+which caller uses a path, whether that path is reachable, or whether
+an asset works with a particular model. The unedited BYYP ROM gives
+the following counts.
+
+| Path type | One candidate | Ambiguous | Unmatched |
+| --- | ---: | ---: | ---: |
+| `.nsbca` | 18,886 | 10 | 1,067 |
+| `.nsbmd` | 5,763 | 0 | 1,249 |
+| No extension | 3,122 | 0 | 21 |
+| `.ws` | 1,108 | 0 | 110 |
+| `.nsbta`, `.nsbma`, `.nsbtp` | 42 | 0 | 0 |
+| **Total** | **28,921** | **10** | **2,447** |
+
+The ten ambiguous occurrences refer to two animation names. Each
+appears in both `RPG3D.pac` and `RPG3D_MAP_ANIM.pac`. Decompressing the
+pairs and comparing their bytes shows that both copies of each animation
+are identical in BYYP. Editing just one copy can make them diverge.
+
+The Ninja target reports findings without rejecting changes. To check a
+single ROM or make a separate comparison fail on new issues, run the
+tool directly.
+
+```sh
+python tools/rpg_refs.py orig/baserom_eur.nds
+python tools/rpg_refs.py build/eur/pac/yugioh2011_eur.nds --base orig/baserom_eur.nds --fail-on-new
+```
+
+With `--fail-on-new`, a removed path or an added or changed row without
+exactly one candidate returns a nonzero exit code. Unchanged ambiguities
+and unmatched names in the base ROM pass. Use `--csv FILE` for a separate
+report and add `--replace` to overwrite an existing CSV.
 
 ### Path evidence
 
@@ -121,6 +180,11 @@ In overlay 31, `0x02166858` skips an optional leading slash. The
 `0x021866A4`. On a match the routine copies a caller-supplied prefix
 and appends the remaining text. When the flag at `0x0215C64C` is zero,
 the loop at `0x021669B4` inserts `LZ` after the first dot if present.
+
+Overlay 31 passes several 3D directory prefixes through the wrapper
+at `0x02166A44`. Calls at `0x02168E04` and `0x02168E18` use `/RPG3D/`
+and `/RPG3D_MAP_ANIM/` respectively. The call at `0x02171888` uses
+`/RPG3D_MAP/`. Calls at `0x0217A030` and `0x0217A044` use `/RPG3D_TI/`.
 
 The wrapper at `0x02166A60` supplies the two script directory prefixes
 `/RPG_SCRIPT_J/` and `/Data/RPG_SCRIPT_J/`. Comparing the 125 distinct

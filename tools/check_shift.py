@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check BYYP shift fixtures against the matching link. Usage: ninja shift shift-duel shift-aliases."""
+"""Check the BYYP shift, shift-duel, shift-aliases and shift-transitions fixtures."""
 
 import argparse
 import re
@@ -21,6 +21,16 @@ INSERTIONS = {
     "shift-ov047": {"ov047": [(0x022DC640, 64)]},
     "shift-ov049": {"ov049": [(0x022DC640, 64)]},
     "shift-shared": {"ov047": [(0x022DC640, 64)], "ov049": [(0x022DC640, 128)]},
+    "shift-ov000": {"ov000": [(0x02141700, 32)]},
+    "shift-ov002": {"ov002": [(0x02151B00, 64)]},
+    "shift-ov016": {"ov016": [(0x02151B00, 128)]},
+    "shift-ov028": {"ov028": [(0x0214C840, 192)]},
+    "shift-transition": {
+        "ov000": [(0x02141700, 32)],
+        "ov002": [(0x02151B00, 64)],
+        "ov016": [(0x02151B00, 128)],
+        "ov028": [(0x0214C840, 192)],
+    },
 }
 OVERLAY = struct.Struct("<8I")
 OVERLAY_COUNT = 50
@@ -63,6 +73,10 @@ def expected_layout(variant: str, original: dict[str, tuple[int, ...]]) -> Layou
     for module, row in original.items():
         if variant == "shift":
             bases[module] = 192 if row[1] in (0x0214C840, 0x0215CA40) else 128
+        elif variant in ("shift-ov000", "shift-transition") and row[1] == 0x02151B00:
+            bases[module] = 32
+        elif variant in ("shift-ov028", "shift-transition") and row[1] == 0x0215CA40:
+            bases[module] = 192
         elif (
             (variant == "shift-ov003" and module in {"ov005", "ov041", "ov047", "ov048", "ov049"})
             or (variant in ("shift-ov047", "shift-shared") and module == "ov048")
@@ -96,7 +110,17 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
     # Each tuple is (literal address, target overlay), including the New Game
     # callback and an indirect call in the country selection screen.
     sites = {
-        "ov002": [(0x021522C8, "ov031"), (0x02152354, "ov016"), (0x02152364, "ov002")],
+        "main": [(0x02015FC8, "ov002")],
+        "ov002": [
+            (0x021522C8, "ov031"),
+            (0x02152350, "ov002"),
+            (0x02152354, "ov016"),
+            (0x02152364, "ov002"),
+            (0x02152368, "ov002"),
+            (0x0215236C, "ov002"),
+            (0x02152370, "ov002"),
+        ],
+        "ov016": [(0x02151B1C, "ov031")],
         "ov018": [(0x0214E090, "ov006"), (0x0214E0BC, "ov043"), (0x0214EAB4, "ov001")],
         "ov031": [(0x0216D988, "ov028"), (0x0217D1B0, "ov018")],
     }
@@ -105,6 +129,10 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
         offset = address - start + layout.offset(module, address)
         check(f"{module} callback/data {address:#010x}", word(shifted, offset),
               target + layout.displacement(owner, target))
+
+    if module == "ov002":
+        end = 0x02152374
+        check("ov002 stage terminator", word(shifted, end - start + layout.offset(module, end)), 0)
 
     # These .rodata ranges contain word-aligned Thumb entry points with bit 0 set.
     tables = {"ov003": (0x0226C210, 0x0228F884), "ov005": (0x023914B8, 0x0239A114)}

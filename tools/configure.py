@@ -41,6 +41,7 @@ Ninja targets:
     shift         build and check a deliberately shifted ROM in build/<version>/shift
     shift-duel    test growth of overlays 3 and 5 in separate links
     shift-aliases test growth of overlays 47 and 49 separately and together
+    shift-transitions test growth of overlays 0, 2, 16 and 28 separately and together
     arm9          link build/<version>/arm9.o only
     check         dsd check modules + dsd check symbols
     objdiff       objdiff.json for the objdiff GUI / CLI
@@ -916,10 +917,12 @@ def write_builds(n: ninja_syntax.Writer, project: Project, files: dict[str, byte
 
     duel_tests = ["shift-ov003", "shift-ov005"]
     alias_tests = ["shift-ov047", "shift-ov049", "shift-shared"]
-    for variant in ("", "mod", "shift", *duel_tests, *alias_tests):
+    transition_tests = ["shift-ov000", "shift-ov002", "shift-ov016", "shift-ov028", "shift-transition"]
+    for variant in ("", "mod", "shift", *duel_tests, *alias_tests, *transition_tests):
         write_link(n, project, lcf, objects_txt, variant)
     n.build("shift-duel", "phony", duel_tests)
     n.build("shift-aliases", "phony", alias_tests)
+    n.build("shift-transitions", "phony", transition_tests)
     write_pac_build(n, project, files, raw)
     n.build("arm9", "phony", project.arm9_o)
     n.build("sha1", "sha1", project.rom, implicit=[project.sha1_file], variables={"sha1_file": project.sha1_file})

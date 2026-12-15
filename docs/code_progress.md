@@ -88,7 +88,10 @@ clearing the request. The callback dispatches stages
 0, 1 and 2, advances on a return value of one and queues another
 transition after stage 2. The screen that triggers this path is open.
 
-Unicorn checks on the matching, mod and six shifted links covered three
+Unicorn checks on the matching, mod and eleven shifted links covered three
 previous indices, consumption of the request, an idle second call and
-all 50 index lookups. The test intercepted heap, interrupt, cache and
-physical overlay operations. Actual loading and screen output remain open.
+all 50 index lookups. The [transition test](shift.md#follow-the-transition-from-overlay-2-to-16)
+replays the path from the terminal stage in overlay 2 through the
+installation of `Overlay31_RunThreeStages` on all thirteen links.
+The tests intercepted heap, interrupt, cache and physical overlay
+operations. Actual loading and screen output remain open.

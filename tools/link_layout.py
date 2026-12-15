@@ -31,6 +31,16 @@ PROBES = {
     "shift-ov047": [("OV047_TEXT_START = .;", 64)],
     "shift-ov049": [("OV049_RODATA_START = .;", 64)],
     "shift-shared": [("OV047_TEXT_START = .;", 64), ("OV049_RODATA_START = .;", 128)],
+    "shift-ov000": [("OV000_TEXT_START = .;", 32)],
+    "shift-ov002": [("OV002_TEXT_START = .;", 64)],
+    "shift-ov016": [("OV016_TEXT_START = .;", 128)],
+    "shift-ov028": [("OV028_TEXT_START = .;", 192)],
+    "shift-transition": [
+        ("OV000_TEXT_START = .;", 32),
+        ("OV002_TEXT_START = .;", 64),
+        ("OV016_TEXT_START = .;", 128),
+        ("OV028_TEXT_START = .;", 192),
+    ],
 }
 
 

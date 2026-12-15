@@ -402,7 +402,10 @@ In `overlays/ov002/relocs.txt` change the owner at 0x02152354 from
 The null stage at 0x02152334 requests index 16 with no second overlay.
 The same word at 0x02152364 starts the local stage table and still
 belongs to overlay 2. Check both relocations in the delinked object.
-`tools/test_shift.py` assigns different synthetic bases to catch swaps.
+Run [`ninja shift-transitions`](shift.md#follow-the-transition-from-overlay-2-to-16).
+In `shift-ov016` only the terminal pointer moves, to 0x02151B80.
+In `shift-ov002` the local pointer moves to 0x02151B40 and both sites
+move by 64 bytes in the file.
 
 ## Build settings that differ from zeldaret/ph
 

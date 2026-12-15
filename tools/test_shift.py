@@ -37,7 +37,7 @@ def test_new_game_rejects_an_alias_that_moves_with_the_wrong_overlay():
     # The callback lives downstream of ov001. Other overlays alias the same
     # address in the base ROM but move only with main.
     address = 0x021522C8
-    original = bytearray(0x02152368 - address)
+    original = bytearray(0x02152378 - address)
     struct.pack_into("<I", original, 0, 0x0217D094)
     # The stage table starts with a local callback. The terminal request
     # uses the same address in overlay 16. Give them different test bases.

@@ -1,0 +1,90 @@
+"""Independent expectations for BYYP's overlay 2 -> 16 -> 31 transition."""
+
+import struct
+
+import pytest
+from check_shift import check_callbacks, expected_layout
+from link_layout import link_layout
+
+BASE = 0x02151B00
+MODULES = {
+    "ov000": (0, 0x02141700),
+    "ov002": (2, BASE),
+    "ov016": (16, BASE),
+    "ov028": (28, 0x0214C840),
+    "ov031": (31, 0x0215CA40),
+}
+
+
+@pytest.mark.parametrize(
+    "variant,parent,local,terminal,downstream",
+    [
+        ("shift-ov000", 32, 0, 0, 0),
+        ("shift-ov002", 0, 64, 0, 0),
+        ("shift-ov016", 0, 0, 128, 0),
+        ("shift-ov028", 0, 0, 0, 192),
+        ("shift-transition", 32, 64, 128, 192),
+    ],
+)
+def test_transition_growth(variant, parent, local, terminal, downstream):
+    markers = [f"        {name.upper()}_TEXT_START = .;\n" for name in MODULES]
+    script = "    __CODE_HI = ADDR(SPACE);\n    SPACE : ORIGIN = AFTER(OV031)\n{\n"
+    linked = link_layout(script + "".join(markers) + "}\n", variant)
+    layout = expected_layout(variant, MODULES)
+    for marker, module, size in zip(
+        markers, MODULES, (parent, local, terminal, downstream, 0)
+    ):
+        tail = linked.split(marker)[1].lstrip()
+        if size:
+            assert tail.startswith(f". = . + {size};")
+        else:
+            assert not tail.startswith(". = . +")
+        assert layout.offset(module, MODULES[module][1]) == size
+    assert list(layout.bases.values()) == [0, parent, parent, 0, downstream]
+    assert layout.displacement("ov002", BASE) == parent + local
+    assert layout.displacement("ov016", BASE) == parent + terminal
+
+
+def test_combined_transition_rejects_misplaced_callbacks():
+    layout = expected_layout("shift-transition", MODULES)
+    start = 0x021522C8
+
+    def stages(padding, local, terminal, downstream):
+        data = bytearray(padding + 0x02152378 - start)
+        struct.pack_into("<I", data, padding, 0x0217D094 + downstream)
+        struct.pack_into(
+            "<II", data, padding + 0x88, 0x02152364 + local, BASE + terminal
+        )
+        for i, stage in enumerate((BASE, 0x02151E84, 0x02151F54, 0x021522D0)):
+            struct.pack_into("<I", data, padding + 0x9C + 4 * i, stage + local)
+        return data
+
+    original = stages(0, 0, 0, 0)
+    shifted = stages(64, 96, 160, 192)
+    check_callbacks("ov002", start, original, shifted, layout)
+    for wrong in (
+        stages(64, 96, 96, 192),
+        stages(64, 160, 160, 192),
+        stages(64, 96, 160, 0),
+    ):
+        with pytest.raises(SystemExit, match="ov002 callback"):
+            check_callbacks("ov002", start, original, wrong, layout)
+    shifted[-4] = 1
+    with pytest.raises(SystemExit, match="terminator"):
+        check_callbacks("ov002", start, original, shifted, layout)
+
+
+@pytest.mark.parametrize(
+    "module,site,target,padding,delta",
+    [
+        ("main", 0x02015FC8, 0x021522F4, 0, 96),
+        ("ov016", 0x02151B1C, 0x0217D094, 128, 192),
+    ],
+)
+def test_stale_dispatch_pointer(module, site, target, padding, delta):
+    layout = expected_layout("shift-transition", MODULES)
+    original = struct.pack("<I", target)
+    shifted = bytes(padding) + struct.pack("<I", target + delta)
+    check_callbacks(module, site, original, shifted, layout)
+    with pytest.raises(SystemExit, match=module):
+        check_callbacks(module, site, original, bytes(padding) + original, layout)

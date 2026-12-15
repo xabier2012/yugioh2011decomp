@@ -60,6 +60,8 @@ directory of JSON Lines files. For [lesson commands](tutorial.md#edit-lesson-com
 use `--tutorial-commands` with a directory of CSV files.
 For [RPG messages](rpg_text.md), use `--rpg-text` to rebuild both the
 index and text archives from one directory of JSON Lines files.
+For [Japanese RPG script message lists](rpg_mes.md), use `--rpg-mes`
+with `RPG_SCRIPT_J/*.lzmes.jsonl` files.
 For [game messages and duel dialogue](game_text.md) in `bin2.pac`,
 use `--game-text` with a separate directory of JSON Lines files.
 For the six lists in `bin.pac`, use

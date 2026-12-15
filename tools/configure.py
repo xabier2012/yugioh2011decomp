@@ -23,6 +23,7 @@ Usage:
     python tools/configure.py eur --tutorial-text extract/eur_pac/tutorial_text
     python tools/configure.py eur --tutorial-commands extract/eur_pac/tutorial_commands
     python tools/configure.py eur --rpg-text extract/eur_pac/rpg_text
+    python tools/configure.py eur --rpg-mes extract/eur_pac/rpg_mes
     python tools/configure.py eur --game-text extract/eur_pac/game_text
     python tools/configure.py eur --pack-text extract/eur_pac/pack_text
     python tools/configure.py eur --talk extract/eur_pac/talk
@@ -156,6 +157,7 @@ parser.add_argument("--questions", type=Path, help="read text and JSON duel ques
 parser.add_argument("--tutorial-text", type=Path, help="read tuto_text_<language>.jsonl files from this directory")
 parser.add_argument("--tutorial-commands", type=Path, help="read tuto_cmd_<lesson>.csv files from this directory")
 parser.add_argument("--rpg-text", type=Path, help="read RPG <group>_<language>.jsonl files from this directory")
+parser.add_argument("--rpg-mes", type=Path, help="read RPG_SCRIPT_J/*.lzmes.jsonl script messages from this directory")
 parser.add_argument("--game-text", type=Path, help="read game_<language>.jsonl and dlg_<language>.jsonl from this directory")
 parser.add_argument("--pack-text", type=Path, help="read pack_text_<language>.jsonl files from this directory")
 parser.add_argument("--talk", type=Path, help="read talk_<language>.jsonl files from this directory")
@@ -563,7 +565,7 @@ def raw_sources(files: dict[str, bytes]) -> MemberSources:
     for root, pattern in ((args.lz, "*.raw"), (args.narcs, "*" + pac.NARC_SUFFIX), (args.palettes, "*.lz*.csv"),
                           (args.tiles, "*.lz*.png"), (args.maps, "*.lz*.map.csv"),
                           (args.cells, "*" + pac.CELL_SUFFIX), (args.animations, "*" + pac.ANIMATION_SUFFIX),
-                          (args.multicells, "*.lznm[ac]r.csv")):
+                          (args.multicells, "*.lznm[ac]r.csv"), (args.rpg_mes, "*" + pac.RPG_MES_SUFFIX)):
         if not root:
             continue
         found = False
@@ -784,6 +786,8 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                         inputs.extend(paths)
                 scripts.extend(inputs)
                 scripts.append("tools/lz.py")
+                if any(src.endswith(pac.RPG_MES_SUFFIX) for src in inputs):
+                    scripts.extend(["tools/rpg_mes.py", "tools/card_text.py", "tools/card_prop.py"])
                 bg_tiles = any(src.endswith(pac.BG_TILE_SUFFIX) for src in inputs)
                 screens = any(src.endswith(pac.SCREEN_SUFFIX) for src in inputs)
                 if screens:

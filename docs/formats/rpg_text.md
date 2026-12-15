@@ -9,6 +9,8 @@ languages. Each UTF-8 JSON Lines file supplies a pair of members, one in
 Of those, 6,251 belong to the `system` group. Its entries overlap with
 the game text in `bin2.pac`, but even at matching IDs the strings can
 differ. Editing one archive pair leaves the other copy unchanged.
+For the separate `.lzmes` files in `RPG_SCRIPT_J.pac`, see
+[Japanese RPG script message lists](rpg_mes.md).
 
 Start from the [extracted PAC members](pac.md#build-a-rom-from-the-extracted-members).
 Export once to a fresh directory. Check the original data before editing.

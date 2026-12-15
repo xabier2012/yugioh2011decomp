@@ -9,7 +9,7 @@ from pathlib import Path
 import lz
 import pac
 from check_shift import check, overlays
-from check_title import check_labels, check_title
+from check_title import check_labels, check_overlay18, check_title
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -22,6 +22,16 @@ from unicorn.arm_const import (
 
 RETURN = 0x023F8000
 STAGES = ("Startup_InitDisplays", "Startup_ShowLogos", "Startup_UpdateLogos")
+STAGES_13 = (
+    "func_ov013_0214cadc",
+    "func_ov013_0214df08",
+    "func_ov013_02152a70",
+    "func_ov013_0214eb28",
+    "func_ov001_021469dc",
+    "func_ov013_0214cc30",
+    "func_ov013_0214cd20",
+    "func_ov013_0214ce60",
+)
 GRAPHICS_BLOCKS = {"func_0201b5e0": b"PALT", "func_0201ba04": b"BGDT"}
 GRAPHICS_STUBS = ("File_Load", *GRAPHICS_BLOCKS, "File_Free")
 LOGO_STUBS = (
@@ -242,7 +252,7 @@ def run(root: Path) -> None:
         if name is None:
             return
         result = 1
-        if name in STAGES:
+        if name in STAGES or name in STAGES_13:
             events.append((name,))
             result = stage_result
         elif name == "File_Load":
@@ -518,6 +528,50 @@ def run(root: Path) -> None:
                 load("ov031")
                 load("ov028")
 
+    for stylus in (False, True):
+        check_title(cpu, addresses, call, word, store, 0, 0, stylus, selection=0)
+        consume(
+            7,
+            13,
+            "func_ov013_0214cef4",
+            [("free",), ("unload", 31), ("unload", 28), ("load", 1), ("load", 13)],
+        )
+        load("ov001")
+        load("ov013")
+        setup = addresses["data_ov013_02154104"]
+        check("initial setup stage", word(setup), 0)
+        check("initial setup substage", word(setup + 4), 0)
+        for i, name in enumerate(STAGES_13):
+            stubs[addresses[name]] = name
+            store(setup + 4, 123)
+            # Unlike the title dispatcher, any nonzero result advances here.
+            for stage_result in (0, 2 if stylus else 1):
+                call(word(current))
+                if events != [(name,)]:
+                    raise SystemExit(
+                        f"setup stage {i} called {events}, expected {name}"
+                    )
+                events.clear()
+                check("setup return", cpu.reg_read(UC_ARM_REG_R0), 0)
+                check("setup stage", word(setup), i + bool(stage_result))
+                check("setup substage", word(setup + 4), 0 if stage_result else 123)
+                check("premature setup request", word(state + 32), 0)
+            del stubs[addresses[name]]
+        call(word(current))
+        consume(
+            7,
+            18,
+            "func_ov018_0214e104",
+            [("free",), ("unload", 1), ("unload", 13), ("load", 1), ("load", 18)],
+        )
+        load("ov001")
+        for setup_flag in (0, 1):
+            load("ov018")
+            check_overlay18(cpu, addresses, call, word, store, setup_flag)
+        cpu.mem_write(0x02000000, snapshot)
+        load("ov031")
+        load("ov028")
+
     for name in STUBS_31:
         stubs[addresses[name]] = name
     flag = addresses["data_ov028_0215c64c"]
@@ -674,7 +728,7 @@ def run(root: Path) -> None:
         check("preserved callback", word(current), installed)
     print(
         f"{root} OK: displays, 2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
-        "24 returns via (6, 0) -> (28, 31), 50 indices"
+        "New Game via (1, 13) -> (1, 18), 24 returns via (6, 0) -> (28, 31), 50 indices"
     )
 
 

@@ -1,4 +1,4 @@
-"""Independent expectations for BYYP's overlay 2 -> 16 -> 31 transitions."""
+"""Independent expectations for startup, title and New Game transitions."""
 
 import struct
 
@@ -153,3 +153,78 @@ def test_handoff_rejects_wrong_owner_or_missing_growth(module, start, padding, s
         struct.pack_into("<I", broken, site - start + padding, target + wrong)
         with pytest.raises(SystemExit, match=f"{module} callback/data {site:#010x}"):
             check_callbacks(module, start, original, broken, layout)
+
+
+def test_new_game_layout():
+    script = """    __CODE_HI = ADDR(SPACE);
+    SPACE : ORIGIN = AFTER(OV031)
+{
+        OV013_TEXT_START = .;
+        OV018_TEXT_START = .;
+}
+"""
+    linked = link_layout(script, "shift-setup")
+    for module, size in (("OV013", 64), ("OV018", 160)):
+        assert f"{module}_TEXT_START = .;\n        . = . + {size};" in linked
+
+
+@pytest.mark.parametrize(
+    "module,padding,end,sites",
+    [
+        (
+            "ov013",
+            64,
+            0x021536A0,
+            [
+                (0x0214CF4C, 0x02154104, 64),
+                (0x0214CF50, 0x02153680, 64),
+                (0x0214CF54, 0x0214E104, 160),
+                (0x02153680, 0x0214CADC, 64),
+                (0x02153684, 0x0214DF08, 64),
+                (0x02153688, 0x02152A70, 64),
+                (0x0215368C, 0x0214EB28, 64),
+                (0x02153690, 0x021469DC, 0),
+                (0x02153694, 0x0214CC30, 64),
+                (0x02153698, 0x0214CD20, 64),
+                (0x0215369C, 0x0214CE60, 64),
+            ],
+        ),
+        (
+            "ov018",
+            160,
+            0x0215C0BC,
+            [
+                (0x0214E090, 0x021A369C, 0),
+                (0x0214E0BC, 0x0214D814, 0),
+                (0x0214E1E4, 0x0215E68C, 160),
+                (0x0214E1E8, 0x0215C0B0, 160),
+                (0x0214E1EC, 0x0215E680, 160),
+                (0x0214E1F0, 0x0215E740, 160),
+                (0x0214EAB4, 0x0214C22C, 0),
+                (0x0215C0B0, 0x0214D8B0, 160),
+                (0x0215C0B4, 0x0214D8C0, 160),
+                (0x0215C0B8, 0x0214D950, 160),
+            ],
+        ),
+    ],
+)
+def test_new_game_checks_local_and_shared_pointers(module, padding, end, sites):
+    start = 0x0214C840
+    layout = expected_layout(
+        "shift-setup", {"ov013": (13, start), "ov018": (18, start)}
+    )
+    original = bytearray(end - start + 4)
+    shifted = bytearray(len(original) + padding)
+    for site, target, delta in sites:
+        struct.pack_into("<I", original, site - start, target)
+        struct.pack_into("<I", shifted, site - start + padding, target + delta)
+    check_callbacks(module, start, original, shifted, layout)
+    for site, target, delta in sites:
+        broken = shifted.copy()
+        wrong = 0 if delta == padding else padding
+        struct.pack_into("<I", broken, site - start + padding, target + wrong)
+        with pytest.raises(SystemExit, match=f"{module} callback/data {site:#010x}"):
+            check_callbacks(module, start, original, broken, layout)
+    shifted[-4] = 1
+    with pytest.raises(SystemExit, match="terminator"):
+        check_callbacks(module, start, original, shifted, layout)

@@ -37,6 +37,7 @@ PROBES = {
     "shift-ov016": [("OV016_TEXT_START = .;", 128)],
     "shift-ov028": [("OV028_TEXT_START = .;", 192)],
     "shift-ov031": [("OV031_TEXT_START = .;", 224)],
+    "shift-setup": [("OV013_TEXT_START = .;", 64), ("OV018_TEXT_START = .;", 160)],
     "shift-transition": [
         ("OV000_TEXT_START = .;", 32),
         ("OV002_TEXT_START = .;", 64),

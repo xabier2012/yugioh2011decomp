@@ -1,4 +1,4 @@
-"""Exercise overlay 31 from the intro through the Wi-Fi menu choice."""
+"""Exercise overlay 31 from the intro through New Game and Wi-Fi."""
 
 from check_shift import check
 from unicorn import UC_HOOK_CODE
@@ -51,6 +51,7 @@ STUBS = (
     "func_ov031_0217b570",
     "func_ov031_0217b5f0",
     "Save_ProbeBackup",
+    "Save_Reset",
     "func_ov028_0214fb30",
     "func_ov028_0214fa80",
     "func_02034b80",
@@ -108,7 +109,7 @@ def check_labels(cpu, addresses, call, word, store):
     cpu.hook_del(handle)
 
 
-def check_title(cpu, addresses, call, word, store, profile, extra, stylus):
+def check_title(cpu, addresses, call, word, store, profile, extra, stylus, selection=3):
     current = addresses["gGameState"]
     stage = addresses["gDuelSetup"] + 0x64
     buttons = addresses["gDuelSetup"] + 0x54
@@ -118,7 +119,7 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus):
     route = menu + 0x10
     pending = addresses["gOverlayState"] + 32
     stubs = {addresses[name]: name for name in STUBS}
-    cues, probes, releases = [], [], []
+    cues, probes, releases, resets = [], [], [], []
 
     def hook(uc, pc, size, user_data):
         name = stubs.get(pc)
@@ -136,6 +137,9 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus):
             cues.append(arg)
         elif name == "Save_ProbeBackup":
             probes.append(word(route))
+        elif name == "Save_Reset":
+            resets.append(word(route))
+            result = 1
         elif name == "Display_FreeBuffer":
             releases.append(arg)
         uc.reg_write(UC_ARM_REG_R0, result)
@@ -173,7 +177,7 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus):
     if stylus:
         for x in (47, 48):
             store(touch, x)
-            store(touch + 4, 128)
+            store(touch + 4, 64 if selection == 0 else 128)
             store(touch + 0x24, 1)
             frame()
             check("press alone", word(context + 12), 0)
@@ -194,16 +198,19 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus):
             check("up", word(route), index)
         frame(0x40)
         check("top boundary", word(route), 0)
-        for index in visible[1:]:
+        if selection == 3:
+            for index in visible[1:]:
+                frame(0x80)
+                check("down", word(route), index)
             frame(0x80)
-            check("down", word(route), index)
-        frame(0x80)
-        check("bottom boundary", word(route), 3)
+            check("bottom boundary", word(route), 3)
         frame(1)  # A
-    check("Wi-Fi selected", word(route), 3)
+    check("selected route", word(route), selection)
     check("confirmed", word(context + 12), 1)
     check("backup probes", len(probes), 2)
-    if not cues or cues[-1] != 0x4A:
+    if resets != ([0] if selection == 0 else []):
+        raise SystemExit(f"unexpected save resets on title routes {resets}")
+    if not cues or cues[-1] != (0x55 if selection == 0 else 0x4A):
         raise SystemExit(f"missing title confirmation sound in {cues}")
     for _ in range(19):
         frame()
@@ -219,4 +226,58 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus):
     check("title exit", word(stage), 3)
     if releases != [1, 2]:
         raise SystemExit(f"title buffer releases {releases}")
+    cpu.hook_del(handle)
+
+
+def check_overlay18(cpu, addresses, call, word, store, flag):
+    """Run the dispatcher installed after New Game with controlled stage results."""
+    stages = ("func_ov018_0214d8b0", "func_ov018_0214d8c0", "func_ov018_0214d950")
+    init, update = "func_ov018_0214cd94", "func_ov018_0214cf14"
+    cue = "func_02033b5c"
+    sprites = ("Display_FlushSprites", "Display_ClearSprites")
+    stubs = {addresses[name]: name for name in (*stages, init, update, cue, *sprites)}
+    state = addresses["data_ov018_0215e68c"]
+    work = addresses["data_ov018_0215e740"]
+    pointer = addresses["data_ov018_0215e680"]
+    entry = word(addresses["gGameState"])
+    events = []
+
+    def hook(uc, pc, size, user_data):
+        name = stubs.get(pc)
+        if name is None:
+            return
+        args = ()
+        if name == init:
+            args = (uc.reg_read(UC_ARM_REG_R0), uc.reg_read(UC_ARM_REG_R1))
+        elif name == cue or name in sprites:
+            args = (uc.reg_read(UC_ARM_REG_R0),)
+        events.append((name, *args))
+        uc.reg_write(UC_ARM_REG_R0, result if name in stages else 0)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    handle = cpu.hook_add(UC_HOOK_CODE, hook)
+    check("overlay 18 initial work pointer", word(pointer), 0)
+    check("overlay 18 initial stage", word(state), 0)
+    store(state + 8, flag)
+    for i, stage in enumerate(stages):
+        store(state + 4, 123)
+        for result in (0, 2):
+            expected = [(init, work, 13)] if i == 0 and not result else []
+            expected.append((stage,))
+            if i == 1 and result and not flag:
+                expected.append((cue, 0x08F00000))
+            if i < 2 or not result:
+                expected.append((update,))
+                expected.extend((op, screen) for op in sprites for screen in (1, 2))
+            call(entry)
+            if events != expected:
+                raise SystemExit(f"overlay 18 events {events}, expected {expected}")
+            events.clear()
+            check("overlay 18 return", cpu.reg_read(UC_ARM_REG_R0), 0)
+            check("overlay 18 work pointer", word(pointer), work)
+            check("overlay 18 stage", word(state), i + bool(result))
+            check("overlay 18 substage", word(state + 4), 0 if result else 123)
+    call(entry)
+    check("overlay 18 terminator", cpu.reg_read(UC_ARM_REG_R0), 1)
+    check("overlay 18 trailing calls", len(events), 0)
     cpu.hook_del(handle)

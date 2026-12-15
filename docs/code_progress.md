@@ -179,14 +179,16 @@ used by the dispatcher's jump table. These functions cover 15,420 bytes.
 The 292-byte dispatcher was already counted as a transition caller,
 so this adds 15,128 bytes to the game map. All remain delinked.
 
-Unicorn checks on the matching, mod and fourteen shifted links covered three
+Unicorn checks on the matching, mod and fifteen shifted links covered three
 previous indices, consumption of the request, an idle second call and
 all 50 index lookups. The [transition test](shift.md#follow-the-transition-from-overlay-2-to-16)
 replays the path from stage 0 in overlay 2 through all four exits of
-`Overlay31_RunThreeStages` on all sixteen links. It supplies results
+`Overlay31_RunThreeStages` on all seventeen links. It supplies results
 for the first three startup stages and the overlay 31 stage handlers
 in the dispatcher tests. A separate pass executes all three title stages
-and reaches exit 3 with simulated buttons or touch.
+and reaches exits 0 and 3 with simulated buttons or touch.
+Exit 0 runs the [New Game dispatchers](shift.md#new-game) at 0x0214CEF4
+in overlay 13 and 0x0214E104 in overlay 18. Their stage handlers are stubbed.
 Exit 3 runs the ARM callback in overlay 6 and the Thumb argument
 validator at 0x021B18FC. After one simulated frame the callback requests
 28 then 31 and the dispatcher resumes at stage 0. Physical loading and

@@ -27,6 +27,7 @@ INSERTIONS = {
     "shift-ov016": {"ov016": [(0x02151B00, 128)]},
     "shift-ov028": {"ov028": [(0x0214C840, 192)]},
     "shift-ov031": {"ov031": [(0x0215CA40, 224)]},
+    "shift-setup": {"ov013": [(0x0214C840, 64)], "ov018": [(0x0214C840, 160)]},
     "shift-transition": {
         "ov000": [(0x02141700, 32)],
         "ov002": [(0x02151B00, 64)],
@@ -140,8 +141,21 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x021CF230, "ov006"),
             (0x021CF240, "ov006"),
         ],
+        "ov013": [
+            (0x0214CF4C, "ov013"),
+            (0x0214CF50, "ov013"),
+            (0x0214CF54, "ov018"),
+            *[(site, "ov001" if site == 0x02153690 else "ov013")
+              for site in range(0x02153680, 0x021536A0, 4)],
+        ],
         "ov016": [(0x02151B1C, "ov031")],
-        "ov018": [(0x0214E090, "ov006"), (0x0214E0BC, "ov043"), (0x0214EAB4, "ov001")],
+        "ov018": [
+            (0x0214E090, "ov006"),
+            (0x0214E0BC, "ov043"),
+            (0x0214EAB4, "ov001"),
+            *[(site, "ov018") for site in range(0x0214E1E4, 0x0214E1F4, 4)],
+            *[(site, "ov018") for site in range(0x0215C0B0, 0x0215C0BC, 4)],
+        ],
         "ov031": [
             (0x0215F734, "ov031"),
             (0x0216D988, "ov028"),
@@ -165,9 +179,10 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
         check(f"{module} callback/data {address:#010x}", word(shifted, offset),
               target + layout.displacement(owner, target))
 
-    if module == "ov002":
-        end = 0x02152374
-        check("ov002 stage terminator", word(shifted, end - start + layout.offset(module, end)), 0)
+    terminators = {"ov002": 0x02152374, "ov013": 0x021536A0, "ov018": 0x0215C0BC}
+    if module in terminators:
+        end = terminators[module]
+        check(f"{module} stage terminator", word(shifted, end - start + layout.offset(module, end)), 0)
 
     # These .rodata ranges contain word-aligned Thumb entry points with bit 0 set.
     tables = {"ov003": (0x0226C210, 0x0228F884), "ov005": (0x023914B8, 0x0239A114)}

@@ -233,6 +233,7 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 63. The [PAC inventory](formats/pac.md#inventory-editor-coverage) lists
     the build options for each of the 15,491 members. It tracks 11,973
     nested entries separately, including 560 binary files inside NARCs.
+    `ninja check-progress` checks the published code and archive counts together.
 64. [LCFont sheets](formats/lcfont.md) expose 39,124 glyph slots in all
     14 members. Latin and wide codes have a position lookup. Character
     selection for the Korean and `_s` variants remains open.

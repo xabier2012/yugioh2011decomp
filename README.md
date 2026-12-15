@@ -18,6 +18,9 @@
 
 ## Progress
 
+Run [`ninja check-progress`](docs/code_progress.md#reading-the-counts) to
+compare the code and archive totals below with the local build.
+
 | Metric | Now |
 | --- | --- |
 | **Rebuilt ROM** | `ninja sha1` passes. The linker uses objects from the original ROM for unfinished units. |

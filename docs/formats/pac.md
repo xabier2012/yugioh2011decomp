@@ -32,6 +32,9 @@ full normalization rules and an editor for these binary members remain open.
 
 ## Inventory editor coverage
 
+Run `ninja check-progress` to refresh the inventory and check the archive
+and code totals in the [README](../../README.md#progress).
+
 Run `ninja pac-inventory` to generate `build/eur/pac-inventory.csv` from the
 base ROM. This works before extraction. It describes the available build
 options even when no editors are enabled in the current build.

@@ -61,6 +61,25 @@ def test_readme_progress_rejects_stale_metrics(change):
         cp.check_readme(text + text, measures, groups)
 
 
+def test_archive_metrics_ignore_children_and_reject_stale_rows(tmp_path):
+    inventory = tmp_path / "members.csv"
+    inventory.write_text(
+        "archive,member,child,access,options\n"
+        "a.pac,x,,editor,tiles maps\n"
+        "a.pac,y,,container,narcs\n"
+        "a.pac,y,0,binary,\n"
+        "b.pac,x,,binary,\n"
+    )
+    text = """## Progress
+| **Archive rebuild** | [Repacking all 2 PACs](docs/example.md) from 3 extracted members |
+| **Archive editors** | at least part of 1 members. Another 1 split into binary files and 1 have no dedicated converter. |
+"""
+    cp.check_archives(text, inventory)
+    for metric in ("2 PACs", "3 extracted", "1 members", "1 split", "1 have"):
+        with pytest.raises(ValueError, match="README.md Progress"):
+            cp.check_archives(text.replace(metric, "9" + metric), inventory)
+
+
 def test_overlapping_addresses_and_incomplete_units(capsys):
     units = [
         unit("src/ov016/transition", complete=True),

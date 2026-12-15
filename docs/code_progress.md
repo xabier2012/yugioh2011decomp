@@ -17,10 +17,13 @@ alone cannot identify the original module or its owner.
 
 ## Reading the counts
 
-Before publishing a change to the totals, run `ninja code-progress` and
-then `python tools/code_progress.py --check-readme`. The latter reads the
-current report and symbol map and checks three rows in the
-[Progress table](../README.md#progress). It prints the expected figures
+Before publishing a change to the totals, run `ninja check-progress`.
+It refreshes the report and [PAC inventory](formats/pac.md#inventory-editor-coverage)
+and checks three code rows and two archive rows in the
+[Progress table](../README.md#progress). It counts each top-level member
+once and excludes nested records. For the code rows alone, use
+`python tools/code_progress.py --check-readme` after `ninja code-progress`.
+The checker prints the expected figures
 for any missing, duplicated or outdated row and exits with an error.
 It leaves the Markdown untouched. Keep the matching and linked totals
 separate even when a new function matches exactly.

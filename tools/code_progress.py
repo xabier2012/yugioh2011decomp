@@ -1,6 +1,7 @@
 """Reconcile the BYYP objdiff report with ARM9 symbols and ownership ranges."""
 
 import argparse
+import csv
 import json
 import re
 import struct
@@ -316,13 +317,36 @@ def check_readme(text: str, measures: dict, groups: dict) -> None:
             f"metadata and {groups['unclassified']['total_code']:,} unclassified bytes"
         ),
     }
+    check_rows(text, expected)
+
+
+def check_archives(text: str, inventory: Path) -> None:
+    """Count outer PAC members once, regardless of nested rows and editor options."""
+    with inventory.open(encoding="utf-8", newline="") as stream:
+        members = [row for row in csv.DictReader(stream) if not row["child"]]
+    archives = {row["archive"] for row in members}
+    counts = Counter(row["access"] for row in members)
+    if not members or len({(r["archive"], r["member"]) for r in members}) != len(members):
+        raise ValueError("empty or duplicate PAC inventory")
+    if counts.keys() - {"editor", "container", "binary"}:
+        raise ValueError(f"unreported PAC access category in inventory: {counts}")
+    check_rows(text, {
+        "Archive rebuild": f"all {len(archives):,} PACs from {len(members):,} extracted members",
+        "Archive editors": (
+            f"at least part of {counts['editor']:,} members. Another {counts['container']:,} "
+            f"split into binary files and {counts['binary']:,} have no dedicated converter"
+        ),
+    })
+
+
+def check_rows(text: str, expected: dict[str, str]) -> None:
     progress = []
     active = False
     for line in text.splitlines():
         if line.startswith("## "):
             active = line == "## Progress"
         elif active:
-            progress.append(line)
+            progress.append(re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", line))
     errors = []
     for label, value in expected.items():
         prefix = f"| **{label}** | "
@@ -336,6 +360,7 @@ def check_readme(text: str, measures: dict, groups: dict) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--modules", action="store_true", help="include all 53 modules")
+    parser.add_argument("--inventory", type=Path, help="check README archive rows against this inventory CSV")
     parser.add_argument(
         "--check-readme",
         action="store_true",
@@ -362,8 +387,11 @@ def main() -> None:
                 summary["all"],
             )
             print("README.md code metrics match the report and ownership map.")
+        if args.inventory:
+            check_archives(Path("README.md").read_text(encoding="utf-8"), args.inventory)
+            print("README.md archive metrics match the PAC inventory.")
     except (OSError, ValueError, KeyError) as error:
-        parser.error(f"{error}. Check the symbol map and run ninja report.")
+        parser.error(str(error))
 
 
 if __name__ == "__main__":

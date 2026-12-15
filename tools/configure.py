@@ -52,6 +52,7 @@ Ninja targets:
     objdiff       objdiff.json for the objdiff GUI / CLI
     report        build/<version>/report.json (progress)
     code-progress split reported code into game, library and unclassified ranges
+    check-progress compare README metrics with objdiff and the PAC inventory
     dis           disassembly in build/<version>/asm (read-only reference)
     download_tools
 """
@@ -562,6 +563,8 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("objdiff", f"{DSD_CMD} {DSD_BASE_FLAGS} objdiff --config-path $config_path {objdiff_args}", description="OBJDIFF")
     n.rule("objdiff_report", f"{OBJDIFF_CMD} report generate -o $out", description="REPORT $out")
     n.rule("code_progress", "$python tools/code_progress.py", description="CODE PROGRESS")
+    n.rule("check_progress", "$python tools/code_progress.py --check-readme --inventory $inventory",
+           description="CHECK README PROGRESS")
     n.rule("pac_inventory", "$python tools/pac_inventory.py $in $out", description="PAC INVENTORY $out")
     configure_args = subprocess.list2cmdline(sys.argv[1:])
     n.rule("configure", f"$python tools/configure.py {configure_args}", generator=True, description="CONFIGURE")
@@ -1059,6 +1062,9 @@ def write_builds(n: ninja_syntax.Writer, project: Project, files: dict[str, byte
     n.build(inventory, "pac_inventory", project.baserom.as_posix(),
             implicit=[f"tools/{name}.py" for name in inventory_tools.split()])
     n.build("pac-inventory", "phony", inventory)
+    n.build("check-progress", "check_progress", [report, inventory],
+            implicit=["README.md", "tools/code_progress.py", "tools/check_shift.py"] + project.dsd_configs(),
+            variables={"inventory": inventory})
     n.newline()
 
     n.build("dis", "disassemble", project.dsd_configs(), implicit=[DSD],

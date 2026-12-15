@@ -149,6 +149,17 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02146500, "ov003"),
             (0x02146518, "main"),
             (0x02195250, "ov003"),
+            # Graphics list, tutorial paths, field state and four command halfwords.
+            (0x02145780, "ov003"),
+            (0x02145784, "ov003"),
+            (0x02195074, "ov003"),
+            (0x02195078, "ov003"),
+            (0x0219507C, "ov003"),
+            (0x02195088, "ov003"),
+            (0x0219508C, "ov003"),
+            (0x0219B4C8, "ov003"),
+            (0x0219BBA0, "ov003"),
+            *[(site, "ov003") for site in range(0x021C3C04, 0x021C3C1C, 4)],
             # Dispatcher state, stage table and four ARM targets in writable data.
             (0x02146564, "ov003"),
             (0x02146568, "ov003"),

@@ -1130,6 +1130,113 @@ def check_frame_helpers(root, addresses, ntbg):
     check_game_init(cpu, addresses, call, store, word)
 
 
+def check_lesson_setup(cpu, addresses, index, call, word, events, files, heap):
+    """Run stage 1 through the mode 9 loader and inspect its initial command queue."""
+    game = addresses["gGameState"]
+    state = addresses["data_ov003_022943f8"]
+    tutorial = addresses["data_ov003_022985f4"]
+    backgrounds = ("mini_num_bg", "mini_num_bg02", "icon_pal256", "mini_num_obj", "icon_pal16")
+    paths = [f"/Duel2D/{name}.LZ5bg" for name in backgrounds]
+    paths.append(f"tutorial/tuto_field_{index:02}.LZydq")
+    if index < 18:
+        paths.append(f"tutorial/tuto_cmd_{index:02}.LZbin")
+
+    # Keep the stage's branches, path formatting, YDQ reader and command queue.
+    # Skip display setup and the engine notifications during field parsing.
+    graphics = (
+        "02141818", "02194658", "0218c670", "0218cfc8", "0218347c", "0214ee48",
+        "0215f9f0", "02169fd8", "0217eb80", "02171454", "02179e8c", "021536a8", "02143194",
+    )
+    graphics_calls = [f"func_ov003_{addr}" for addr in graphics]
+    parser = "func_ov003_0219b550"
+    stubs = [
+        *graphics_calls, parser, "func_ov003_0219d964", "func_ov003_02170f24",
+        "func_ov003_02168644", "func_ov003_02142444", "func_02034df4", "func_02035474",
+    ]
+    loaded = []
+    calls = []
+
+    def stub(uc, pc, size, name):
+        arg = uc.reg_read(UC_ARM_REG_R0)
+        result = 0
+        if name == "File_Load":
+            path = bytes(uc.mem_read(arg, 40)).split(b"\0", 1)[0].decode("ascii")
+            i = len(loaded)
+            if i >= len(paths) or path != paths[i]:
+                raise SystemExit(f"unexpected tutorial {index} file {i}: {path}")
+            check("tutorial alignment", uc.reg_read(UC_ARM_REG_R1), 4)
+            check("tutorial group", uc.reg_read(UC_ARM_REG_R2), 0)
+            raw = lz.decompress(files[path.lower()])
+            if len(raw) > 0x4000:
+                raise SystemExit(f"tutorial file too large for test buffer: {path}")
+            result = heap + 0x1000 + i * 0x4000
+            uc.mem_write(result, raw)
+            loaded.append(result)
+        elif name != "func_ov003_0219c99c":
+            calls.append(name)
+            if name == parser:
+                check("field pointer", arg, loaded[5])
+                check("field still allocated", len(events), 0)
+                return
+        uc.reg_write(UC_ARM_REG_R0, result)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    hooks = []
+    for name in ["File_Load", "func_ov003_0219c99c", *stubs]:
+        address = addresses[name]
+        hooks.append(cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address))
+    call(word(game), limit=3000000)
+    for hook in hooks:
+        cpu.hook_del(hook)
+    if calls != stubs:
+        raise SystemExit(f"tutorial {index} stage 1 calls: {calls}")
+    check("tutorial file count", len(loaded), len(paths))
+    if events != [("buffer", loaded[5])]:
+        raise SystemExit(f"tutorial {index} field release: {events}")
+    events.clear()
+    check("next duel stage", word(state), 2)
+    check("duel timer", word(state + 4), 0)
+    check("duel mode 9 setup", word(game + 0xBCC), 5)
+    for i, ptr in enumerate(loaded[:5]):
+        check("loaded tutorial graphic", word(state + 0x1A4 + 4 * i), ptr)
+    commands = loaded[6] if index < 18 else 0
+    check("tutorial state", word(tutorial) & 0xFFFF, 2)
+    check("command buffer", word(tutorial + 4), commands)
+    check("command cursor", word(tutorial + 8), commands)
+    check("loaded lesson index", word(tutorial + 12) & 0xFFFF, index)
+    check("tutorial sentinel", word(tutorial + 0x1C) & 0xFFFF, 0xFFFF)
+    field = lz.decompress(files[paths[5].lower()])
+    values = dict(line.split(b"=", 1) for line in field.splitlines() if b"=" in line)
+    # The text reader selects 5 for End. No spelling selects phase 4.
+    phase = {b"D": 0, b"S": 1, b"M": 2, b"B": 3, b"E": 5}[values[b"Phase"][:1]]
+    check("starting phase", word(addresses["data_ov003_0229dd14"] + 0x48), phase)
+    hands = []
+    for player in range(2):
+        lp = int(values[f"PlayerLP{player}".encode()])
+        check("starting LP", word(addresses["data_ov003_0229ac94"] + 0xB3C * player), lp)
+        # Use the indexed entries. Field 26 declares four but supplies five.
+        prefix = f"CardInHand{player}_".encode()
+        hands.append(sum(key.startswith(prefix) for key in values))
+
+    expected = [(1, 0, 0, 0)]
+    if index == 2:
+        expected.extend([(0x43, 0x4004, 0xFAE, 0), (0x8043, 0x4005, 0xFD8, 0)])
+    if index == 17:
+        expected.extend([(0x35, 0x30B, 0xDAC, 1), (0x8035, 0x30B, 0xDAC, 1)])
+    expected.extend([(0x56, 0xFFFF, hands[0], 0), (0x8056, 0xFFFF, hands[1], 0)])
+    if index == 17:
+        expected.extend([(0x43, 0x4014, 0xD48, 0), (0x8043, 0x4015, 0xD48, 0), (0x13, 0xD48, 1, 0)])
+    elif index >= 20:
+        expected.append((10 + phase, 0, 0, 0))
+    check("queued command count", word(addresses["data_ov003_0229a360"] + 8), len(expected))
+    queue = addresses["data_ov003_02299b68"]
+    for i, record in enumerate(expected):
+        if struct.unpack("<4H", cpu.mem_read(queue + i * 8, 8)) != record:
+            raise SystemExit(f"tutorial {index} command {i}: {cpu.mem_read(queue + i * 8, 8).hex()}")
+    # The field was freed immediately. The other buffers survive until stage 3.
+    return loaded[:5] + loaded[6:]
+
+
 def check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, files):
     """Follow a menu selection through the duel dispatcher, with controlled stage results."""
     game = addresses["gGameState"]
@@ -1140,7 +1247,8 @@ def check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, files
     stages = ("func_ov003_02142ac4", "func_ov003_02144d40", "func_ov003_02145fc0", "func_ov003_021462a0")
     check("tutorial ID", word(game + 0x12B4), lesson << 16)
     check("tutorial mode", word(setup + 0x80), 9)
-    check("tutorial index", word(setup + 0x88), lesson - (97 if lesson > 100 else 1))
+    index = lesson - (97 if lesson > 100 else 1)
+    check("tutorial index", word(setup + 0x88), index)
     check("paired tutorial", word(setup + 0xBC), int(lesson in (16, 123)))
     check("duel return stage", word(setup + 0xA8), 3)
     check("initial duel stage", word(state), 0)
@@ -1173,8 +1281,6 @@ def check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, files
     call(word(game))
     check("null duel stage", cpu.reg_read(UC_ARM_REG_R0), 1)
     check("terminal duel index", word(state), 4)
-    if lesson not in (1, 16, 123):
-        return
 
     # Replay initialization without running the duel itself.
     store(state, 0)
@@ -1221,38 +1327,7 @@ def check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, files
     if cpu.mem_read(0x07000000, 0x800) != struct.pack("<I", 192) * 512:
         raise SystemExit("duel OAM reset")
 
-    # Follow the mode 9 branch in stage 1 up to the first graphics consumer.
-    # Resume at the caller after supplying each decompressed archive member.
-    start = word(game)
-    cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
-    cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
-    backgrounds = ("mini_num_bg", "mini_num_bg02", "icon_pal256", "mini_num_obj", "icon_pal16")
-    # File_Load was translated during startup with a different stop address.
-    loader = addresses["File_Load"]
-    cpu.ctl_remove_cache(loader, loader + 4)
-    for i, name in enumerate(backgrounds):
-        cpu.emu_start(start, loader, count=20000)
-        check("tutorial graphics loader", cpu.reg_read(UC_ARM_REG_PC), loader)
-        path = bytes(cpu.mem_read(cpu.reg_read(UC_ARM_REG_R0), 40)).split(b"\0", 1)[0].decode("ascii")
-        if path != f"/Duel2D/{name}.LZ5bg":
-            raise SystemExit(f"unexpected tutorial graphic {i}: {path}")
-        check("graphics alignment", cpu.reg_read(UC_ARM_REG_R1), 4)
-        check("graphics group", cpu.reg_read(UC_ARM_REG_R2), 0)
-        raw = lz.decompress(files[path.lower()])
-        if len(raw) > 0x4000:
-            raise SystemExit(f"tutorial graphic too large for test buffer: {path}")
-        ptr = heap + 0x1000 + i * 0x4000
-        allocations.append(ptr)
-        cpu.mem_write(ptr, raw)
-        cpu.reg_write(UC_ARM_REG_R0, ptr)
-        start = cpu.reg_read(UC_ARM_REG_LR)
-    consumer = addresses["func_ov003_02141818"]
-    cpu.emu_start(start, consumer, count=20000)
-    check("tutorial graphics consumer", cpu.reg_read(UC_ARM_REG_PC), consumer)
-    cpu.ctl_remove_cache(loader, loader + 4)
-    cpu.ctl_remove_cache(consumer, consumer + 4)
-    for i, ptr in enumerate(allocations[4:]):
-        check("loaded tutorial graphic", word(state + 0x1A4 + 4 * i), ptr)
+    allocations.extend(check_lesson_setup(cpu, addresses, index, call, word, events, files, heap))
 
     # Skip gameplay and enter the final stage with the same allocations.
     store(state, 3)
@@ -1268,13 +1343,12 @@ def check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, files
     exit_calls = ("Script_Exit", "Card_FreeAll", "func_02003344", "func_02033b5c", "func_02033b5c", "func_ov003_02143a34")
     hooks = [intercept(name) for name in dict.fromkeys(exit_calls)]
     tutorial = addresses["data_ov003_022985f4"] + 4
-    store(tutorial, heap + 0x800)
     call(word(game))
     for hook in hooks:
         cpu.hook_del(hook)
     if tuple(calls) != exit_calls:
         raise SystemExit(f"tutorial {lesson} cleanup calls: {calls}")
-    if events != [("buffer", ptr) for ptr in allocations] + [("buffer", heap + 0x800), ("free",)]:
+    if events != [("buffer", ptr) for ptr in allocations] + [("free",)]:
         raise SystemExit(f"tutorial {lesson} release sequence: {events}")
     events.clear()
     check("tutorial buffer released", word(tutorial), 0)
@@ -1320,6 +1394,11 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         for name, data in pac.parse_pac(archives["Data_arc_pac/duel2d.pac"])
         if name.endswith(".lz5bg")
     }
+    duel_files.update({
+        "tutorial/" + name: data
+        for name, data in pac.parse_pac(archives["Data_arc_pac/tutorial.pac"])
+        if name.startswith(("tuto_field_", "tuto_cmd_"))
+    })
     del rom, archives
     if filter_rom is not None:
         filter_archive = pac.nitrofs_files(filter_rom.read_bytes())["Data_arc_pac/bin.pac"]
@@ -1912,7 +1991,8 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "displays, sprite order and affine slots, touch sampling and tap history, windows, fades, Flash paths, "
         f"2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
-        "gender, name, appearance, menu dialogs, collection threshold, 34 submenu actions, 25 tutorial handoffs, "
+        "gender, name, appearance, menu dialogs, collection threshold, 34 submenu actions, "
+        "25 tutorial fields and queues, 18 command buffers, duel cleanup, "
         "14 routes in 31, 35 -> 18, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"
     )

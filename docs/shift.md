@@ -684,27 +684,37 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-13 pointer sites and the terminator. In `shift-ov003` the table and
+28 pointer sites and the terminator, including the graphics list,
+both tutorial path templates, the field state and all four command
+halfwords. In `shift-ov003` the table and
 counter move by 64 bytes while all four targets retain their addresses.
 The combined main and overlay 1 growth moves these ARM targets by 128
 bytes and the Thumb return pointer 0x02019359 by 64.
 
-For lesson 1 and the two pair lessons 16 and 123, the test then runs
-the first stage. It checks VRAM bank assignments, palette and OAM
+For all 25 selections, the test then runs the first two stages.
+It checks VRAM bank assignments, palette and OAM
 clears, display planes, four 512-byte allocations and the VBlank
 callback at 0x021425D8. The next stage requests five members of
 `duel2d.pac` in order. The harness supplies decompressed `mini_num_bg`,
 `mini_num_bg02`, `icon_pal256`, `mini_num_obj` and `icon_pal16` LZ5BG
-members from the linked ROM. It checks their pointers before 0x02141818.
+members from the linked ROM. The test checks the order of 13 calls
+starting at 0x02145114 and supplies their return values. This bypasses
+drawing and resource initialization while preserving the mode 9 branch.
 
-The replay skips to the exit stage, preserving these buffers and adding
-a synthetic tutorial buffer. Both screens dim for 15 updates. Update
-16 releases all ten buffers, clears the VBlank callback and restores
+The [lesson loader](formats/tutorial.md#evidence-from-overlay-3) formats
+the field path, reads a [YDQ scenario](formats/ydq.md#verification-and-limits)
+and frees its buffer. The test checks the phase, both life totals and
+every eight-byte record in the initial queue at 0x02299B68. It also checks
+the command buffer and cursor for the 18 scripted lessons. Stage 1 must
+advance to stage 2 with timer zero.
+
+The replay skips gameplay and enters the exit stage. Both screens dim
+for 15 updates. Update 16 releases the four initial buffers, five
+graphics and any command buffer, clears the VBlank callback and restores
 brightness. The Thumb callback at 0x02019358 then returns 1 without
-another load request. The test substitutes allocation, file access,
-card and script initialization and several resource calls. This covers
-the handoff and cleanup on 19 links. Drawing, the rest of stage 1 and
-actual duel play remain open.
+another load request. The 19-link test substitutes allocation, file I/O,
+card and script initialization, and engine notifications at 0x0219C99C.
+Stage 2, actual rendering and duel play remain open.
 
 #### Main menu destinations
 

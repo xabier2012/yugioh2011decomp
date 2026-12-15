@@ -97,6 +97,21 @@ and the uncompressed puzzle and changed one tutorial deck CID. Only
 the two selected members changed. Restoring each input rebuilt one
 question and one PAC and recovered the original ROM hash.
 
+The [transition test](../shift.md#tutorial-duel-dispatch) runs the linked
+reader for all 25 initial fields. The phase at 0x0229DD14 + 0x48 and
+the two life totals at 0x0229AC94 and 0x0229AC94 + 0xB3C agree with the
+text. Commands `0x56` and `0x8056` carry the indexed hand sizes, including
+five for player 0 in field 26 despite the declared four.
+
+In a separate `shift-ov003` run, rebuilding an in-memory copy of
+`tuto_field_20.lzydq` with `PlayerLP0=2350` and `Phase=Main` changed
+the first player's life from 2000 to 2350, left the second at 2000
+and changed the phase from 0 to 2. The last queued command changed
+from 10 to 12. Three further copies of fields 21, 22 and 23 with
+`Standby`, `Battle` and `End` selected phases 1, 3 and 5 and queued
+11, 13 and 15 respectively. The text reader skips phase 4. These
+checks exercised the reader with engine notifications intercepted.
+
 **Open.** The effect of changes on scripted tutorial steps, equipment
 semantics and the behavior of edited scenarios in a duel still need
 runtime verification.

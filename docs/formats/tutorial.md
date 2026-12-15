@@ -137,6 +137,23 @@ states or bad arguments to opaque commands. Test edited lessons in-game.
 
 ### Evidence from overlay 3
 
+The [transition test](../shift.md#tutorial-duel-dispatch) follows all
+25 menu entries to the mode 9 call at `0x02145460`. The loader starts
+at `0x02194F38` and requests `tutorial/tuto_field_%02d.LZydq` for every
+selection. The field buffer is released after parsing. The loader
+clears 0x434 bytes at 0x022985F4 and stores the index at +0x0C.
+
+| Menu ID | File index | State after loading |
+| --- | --- | --- |
+| 1–18 | ID − 1 | The matching command buffer and initial cursor occupy +4 and +8. |
+| 117–123 | ID − 97 | Both pointers stay null. The loader queues a command based on the starting phase. |
+
+No selection reaches indices 18 or 19. The binary compares the index
+against 20. The final scripted index, 17, appends three extra commands
+(`0x43`, `0x8043`, `0x13`) after field setup. Both paths set the state
+at +0 to 2. The exit routine at `0x02195228` frees a non-null buffer
+at +4 and clears that pointer.
+
 - At `0x02194FAC` the loader formats `tutorial/tuto_cmd_%02d.LZbin` for
   [File_Load](../arm9_main.md). Each file uses LZ10. The decompressed
   files contain 1,608 little-endian eight-byte records in total, including

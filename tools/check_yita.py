@@ -9,11 +9,8 @@ import argparse
 import struct
 from pathlib import Path
 
-import lz
-import narc
-import pac
 import yita
-from check_animation import FILE, MODEL, STACK, setup
+from check_animation import FILE, MODEL, STACK, replay, setup
 from check_shift import check
 from unicorn.arm_const import (
     UC_ARM_REG_PC, UC_ARM_REG_R8, UC_ARM_REG_R9, UC_ARM_REG_R10, UC_ARM_REG_SP,
@@ -93,23 +90,7 @@ def main():
     parser.add_argument("root", type=Path)
     parser.add_argument("--rom", type=Path, help="override the ROM supplying the animations")
     args = parser.parse_args()
-    files = pac.nitrofs_files((args.rom or args.root / "yugioh2011_eur.nds").read_bytes())
-    total = keys = samples = 0
-    for stem in ("monmodel", "effect"):
-        for member, packed in pac.parse_pac(files[f"Data_arc_pac/{stem}.pac"]):
-            if not member.endswith(".narc.lz"):
-                continue
-            for name, blob in narc.parse(lz.decompress(packed)):
-                if name.endswith(yita.SUFFIX):
-                    try:
-                        count, checked = run(args.root, blob)
-                    except (ValueError, SystemExit) as exc:
-                        raise SystemExit(f"{member}/{name}: {exc}") from exc
-                    keys += count
-                    samples += checked
-                    total += 1
-    check("BYYP texture animations", total, 36)
-    print(f"{args.root}: {total} texture animations, {keys} keys, {samples} samples")
+    replay(args.root, args.rom, yita.SUFFIX, 36, "texture animations", run)
 
 
 if __name__ == "__main__":

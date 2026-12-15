@@ -23,8 +23,8 @@ Run `ninja pac` after editing. Ninja rebuilds the affected NARC under
 `build/eur/pac/narcs/`, then the enclosing PAC and ROM. The original
 compressed file in the PAC extraction supplies member names, their order
 and the compression mode. Binary inputs are copied as supplied. The
-[visibility](#edit-visibility-keys) and [texture animation](#edit-texture-animation-keys)
-editors validate CSV inputs.
+[visibility](#edit-visibility-keys), [texture animation](#edit-texture-animation-keys)
+and [texture pattern](#edit-texture-patterns) editors validate CSV inputs.
 
 To rebuild a subset, give `--narcs` a directory containing only the
 selected `<pac>/<name>.narc.lz/` directories. Rerun configure when you
@@ -67,8 +67,8 @@ Restore the exported rows and run `ninja pac-sha1` to check the original.
 
 ## Edit texture animation keys
 
-Export to a new directory. The two switches work independently. Together
-they produce 36 texture animation CSVs, one visibility CSV and 523 binary
+Export to a new directory. Using only `--visibility` and `--textures`
+produces 36 texture animation CSVs, one visibility CSV and 523 binary
 files. Keep only one source for each member.
 
 ```sh
@@ -101,6 +101,45 @@ Run `ninja pac`. The [playback test](#texture-animation-playback) reads
 The file grows from 444 to 452 bytes. Only this member changes inside
 m8129, only m8129 changes inside monmodel.pac and only that PAC changes
 in NitroFS. Restore the original two rows and run `ninja pac-sha1`.
+
+## Edit texture patterns
+
+Use `--patterns` to edit the 25 texture patterns in effect archives. The
+three export options together produce 62 CSVs and 498 binary members.
+Use a fresh destination to avoid overwriting earlier edits.
+
+```sh
+python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs_all --visibility --textures --patterns
+python tools/configure.py eur --narcs extract/eur_pac/narcs_all
+ninja pac-sha1
+```
+
+In `narcs_all/effect/e0025_all.narc.lz/e0025_all_texptn.csv`, insert
+`1,299,3,4,1` between the keys at frames 0 and 5. The file should start
+with these rows.
+
+```csv
+track,frames,frame,texture,palette
+0,0,,,
+1,299,0,1,1
+1,299,3,4,1
+1,299,5,2,1
+```
+
+Keep the original track order and inactive rows. Repeat the track length
+(`frames`, 1–511) on each active row. Start at frame zero and increase
+the absolute frame number on each row, keeping it below the length.
+You can add and remove keys. The [writer](../../tools/yima_pattern.py)
+recomputes offsets and padding. The archive build accepts texture and
+palette indices seen in their respective columns on that original track.
+This keeps references within known model resources.
+
+Run `ninja pac`. The [playback test](#texture-pattern-playback) now selects
+texture 4 and palette 1 on frames 3 and 4, then texture 2 and palette 1
+on frame 5. The pattern grows from 320 to 332 bytes. Only this member
+changes in the archive, only this archive changes in `effect.pac` and
+only that PAC changes in NitroFS. Remove the new row and run
+`ninja pac-sha1` to verify restoration.
 
 ## Verified BYYP layout
 
@@ -251,6 +290,74 @@ Reading the value array with a byte stride failed at frame 150.
 The test stops before matrix setup.
 The meaning of `flag4`, exact channel units, reverse playback and
 the visible result in game remain open.
+
+### Texture pattern playback
+
+**Verified.** The 25 `*_texptn.bin` files use YIMA with 0x9F680000 at +4.
+The [model setup](../../src/main/script_obj3d.c) calls 0x01FFB164 at
+0x020284DA. The reader takes the track count from +24 and the table
+offset from +28, always 32 in BYYP. The 31 entries occupy 24 bytes each.
+Six are all zero. Each file has one active track. All array offsets are
+relative to the file start. Each array has zero padding to four bytes.
+
+| Entry offset | Type | Use |
+| --- | --- | --- |
+| +0 | u32 | 1 for an active track |
+| +4 | u16 | Number of keys |
+| +6 | u16 | Frame at which forward playback loops |
+| +8 | u32 | Offset of texture indices, one byte per key |
+| +12 | u32 | Offset of palette indices, one byte per key |
+| +16 | u32 | Offset of absolute start frames, one u16 per key |
+| +20 | u32 | Always zero, meaning open |
+
+The model holds the pattern at +0x98 and an eight-byte state per track
+through +0xA0. The second state word stores the key in bits 0–9 and
+the frame in bits 20–29. The update sign-extends both fields, hence the
+511-frame limit. Operation 6 at 0x01FFF0C0 seeks to the last key whose
+start is at or before the requested frame. During forward playback
+0x01FFDF68 reads the next start, or 0x01FFDF7C reads the loop boundary.
+
+The two index arrays differ in `e0025_all`, `e0025_all_lt` and
+`e0025_high`. At 0x01FFD2F4 the first index selects a 32-byte texture
+record. At 0x01FFD328 the second selects a 12-byte palette record.
+The offsets at +24 and +8 respectively reach the texture parameter
+register at 0x040004A8 and the palette base register at 0x040004AC.
+
+With Unicorn installed, run the original and the current PAC build.
+
+```sh
+python tools/check_yima_pattern.py build/eur
+python tools/check_yima_pattern.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+The [test](../../tools/check_yima_pattern.py) checks loaded pointers,
+seeks to key boundaries and runs forward through the first wrap. It
+uses synthetic model resources with distinct VRAM offsets and executes
+the linked draw path from 0x01FFD29C through 0x01FFD384. It checks both
+registers at 6,990 frame positions across the original 1,283 keys and
+again after adding a key. The 25 originals and the edited `e0025_all`
+also passed as direct inputs to the linked code in all 19 layouts
+(base, mod and 17 shifts). Three separate changes in `shift` RAM failed at frame 5
+of `e0025_all`. Each index array was independently substituted for the
+other, then a separate test skipped the next start time.
+
+**Open.** Shared model resources, reverse playback and the visible
+result in game still need verification.
+
+### Material animation survey
+
+The 90 `*_matanm.bin` files also use YIMA, with 0x9F670000 at +4.
+They remain binary. The lookup at 0x02028616 calls 0x01FFAF54.
+Across the original files the word at +24 counts 288 tracks in total.
+The table starts at +32. Each 16-byte entry points at +12 to a block of
+13 eight-byte channel records, even for the 75 inactive tracks.
+
+Each record contains a u16 count, a u16 flag and a u32 file offset.
+For the 213 active tracks, 2,394 channels contain one byte each and
+375 channels contain one byte per frame, using the length at track +4.
+The 2,769 arrays occupy 70,209 bytes before four-byte alignment. All
+observed values fit in five bits. The channel meanings and the role of
+the flags remain open.
 
 ## Verification
 

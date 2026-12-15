@@ -3,6 +3,9 @@
 import re
 from pathlib import Path
 
+import lz
+import narc
+import pac
 from check_shift import check
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
@@ -65,3 +68,24 @@ def setup(root: Path, data: bytes, allocations: list[int]):
     alloc = addresses["Heap_Alloc"]
     cpu.hook_add(UC_HOOK_CODE, allocate, begin=alloc, end=alloc)
     return cpu, addresses, call, sizes
+
+
+def replay(root: Path, rom: Path | None, suffix: str, expected: int, label: str, run):
+    """Run a linked check on every matching model and effect resource in the ROM."""
+    files = pac.nitrofs_files((rom or root / "yugioh2011_eur.nds").read_bytes())
+    total = keys = samples = 0
+    for stem in ("monmodel", "effect"):
+        for member, packed in pac.parse_pac(files[f"Data_arc_pac/{stem}.pac"]):
+            if not member.endswith(".narc.lz"):
+                continue
+            for name, blob in narc.parse(lz.decompress(packed)):
+                if name.endswith(suffix):
+                    try:
+                        count, checked = run(root, blob)
+                    except (ValueError, SystemExit) as exc:
+                        raise SystemExit(f"{member}/{name}: {exc}") from exc
+                    keys += count
+                    samples += checked
+                    total += 1
+    check(f"BYYP {label}", total, expected)
+    print(f"{root}: {total} {label}, {keys} keys, {samples} samples")

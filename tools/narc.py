@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Extract and rebuild the flat NARC archives in BYYP effect and monmodel PACs.
 
-    python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs --visibility --textures
+    python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs --visibility --textures --patterns
     python tools/narc.py export model.narc.lz members
     python tools/narc.py build model.narc.lz members build/model.narc.lz
 
@@ -14,6 +14,7 @@ import struct
 import sys
 from pathlib import Path
 
+import yima_pattern
 import yita
 import yiva
 from lz import compress, decompress
@@ -23,13 +24,15 @@ BLOCK = struct.Struct("<4sI")
 COUNT = struct.Struct("<I")
 ENTRY = struct.Struct("<II")
 ROOT = struct.pack("<IHH", 8, 0, 1)
+ANIMATIONS = (yiva, yita, yima_pattern)
+EDITABLE_SUFFIXES = tuple(codec.SUFFIX for codec in ANIMATIONS)
 
 # The suffix and both leading words distinguish the six BYYP resource types.
 RESOURCE_TYPES = {
     "_mdl.bin": (b"YIMD", 0x610B0000),
     "_mdlanm.bin": (b"YICA", 0x9F660000),
     "_matanm.bin": (b"YIMA", 0x9F670000),
-    "_texptn.bin": (b"YIMA", 0x9F680000),
+    yima_pattern.SUFFIX: (b"YIMA", 0x9F680000),
     yita.SUFFIX: (b"YITA", 0x9F670000),
     yiva.SUFFIX: (b"YIVA", 0x60CC0000),
 }
@@ -45,7 +48,7 @@ def check_resource(name: str, data: bytes) -> None:
         struct.pack("<4sIII4sI", *RESOURCE_TYPES[suffix], *words, b"2211", 0)
     ):
         raise ValueError(f"{name}: unexpected BYYP resource header")
-    for codec in (yiva, yita):
+    for codec in ANIMATIONS:
         if suffix == codec.SUFFIX and codec.from_csv(codec.to_csv(data)) != data:
             raise ValueError(f"{name}: animation CSV round trip differs")
 
@@ -145,7 +148,8 @@ def pack(files: list[tuple[str, bytes]]) -> bytes:
     )
 
 
-def export(source: Path, output: Path, *, visibility: bool = False, textures: bool = False) -> None:
+def export(source: Path, output: Path, *, visibility: bool = False, textures: bool = False,
+           patterns: bool = False) -> None:
     tree = source.is_dir()
     files = {}
     for path in source.rglob("*.narc.lz") if tree else [source]:
@@ -158,7 +162,7 @@ def export(source: Path, output: Path, *, visibility: bool = False, textures: bo
             raise ValueError(f"{path}: {error}") from error
         for name, blob in entries:
             dest = folder / name
-            for codec, enabled in ((yiva, visibility), (yita, textures)):
+            for codec, enabled in ((yiva, visibility), (yita, textures), (yima_pattern, patterns)):
                 if not name.endswith(codec.SUFFIX):
                     continue
                 if dest.with_suffix(".csv").exists() or dest.exists():
@@ -181,7 +185,7 @@ def build(template: Path, directory: Path, output: Path) -> None:
     original = template.read_bytes()
     members = dict(parse(decompress(original)))
     paths = {path.name: path for path in directory.glob("*.bin") if path.is_file()}
-    for codec in (yiva, yita):
+    for codec in ANIMATIONS:
         for path in directory.glob("*" + codec.CSV_SUFFIX):
             name = path.with_suffix(".bin").name
             if name in paths:
@@ -201,7 +205,9 @@ def build(template: Path, directory: Path, output: Path) -> None:
         path = paths[name]
         blob = path.read_bytes()
         if path.suffix.lower() == ".csv":
-            if name.endswith(yita.SUFFIX):
+            if name.endswith(yima_pattern.SUFFIX):
+                blob = yima_pattern.from_csv(blob, members[name])
+            elif name.endswith(yita.SUFFIX):
                 blob = yita.from_csv(blob)
                 if len(yita.decode(blob)) != len(yita.decode(members[name])):
                     raise ValueError(f"{name}: texture track count changed")
@@ -232,13 +238,17 @@ def main() -> None:
     dump.add_argument(
         "--textures", action="store_true", help="export YITA texture animation keys as CSV"
     )
+    dump.add_argument(
+        "--patterns", action="store_true", help="export YIMA texture pattern keys as CSV"
+    )
     rebuild = commands.add_parser("build", help="rebuild one compressed NARC")
     rebuild.add_argument("template", type=Path)
     rebuild.add_argument("directory", type=Path)
     rebuild.add_argument("output", type=Path)
     args = parser.parse_args()
     if args.command == "export":
-        export(args.source, args.output, visibility=args.visibility, textures=args.textures)
+        export(args.source, args.output, visibility=args.visibility, textures=args.textures,
+               patterns=args.patterns)
     else:
         build(args.template, args.directory, args.output)
 

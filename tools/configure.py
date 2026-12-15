@@ -1043,10 +1043,12 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                     if paths[0].endswith(pac.NARC_SUFFIX):
                         folder = Path(paths[0])
                         generated = (directory / "narcs" / Path(path).stem / folder.name).as_posix()
-                        sources = sorted(p.as_posix() for pattern in ("*.bin", "*_visanm.csv", "*_texanm.csv")
+                        patterns = ("*.bin", "*_visanm.csv", "*_texanm.csv", "*_texptn.csv")
+                        sources = sorted(p.as_posix() for pattern in patterns
                                          for p in folder.glob(pattern) if p.is_file())
                         n.build(generated, "narc", [original, paths[0]],
-                                implicit=["tools/narc.py", "tools/yiva.py", "tools/yita.py", "tools/lz.py", *sources])
+                                implicit=["tools/narc.py", "tools/yiva.py", "tools/yita.py",
+                                          "tools/yima_pattern.py", "tools/lz.py", *sources])
                         inputs.append(generated)
                     elif paths[0].endswith(pac.RPG_WS_SUFFIX):
                         folder = Path(paths[0])
@@ -1204,7 +1206,7 @@ def write_builds(n: ninja_syntax.Writer, project: Project, files: dict[str, byte
     inventory = (project.build / "pac-inventory.csv").as_posix()
     inventory_tools = (
         "pac_inventory pac lz lcfont fw_font rader_map evalplayer opponents battle_effect deck_diagnosis monbattle_index "
-        "race_road race_gimmick narc yiva yita nsb bgmap nttx ntbg card_picture card_picture64 bgtiles ncgr nclr "
+        "race_road race_gimmick narc yiva yita yima_pattern nsb bgmap nttx ntbg card_picture card_picture64 bgtiles ncgr nclr "
         "card_prop card_limit card_text card_sort card_kana deck_index game_text name_filter pack_text rpg_text rpg_font talk tutorial_text message_text "
         "geometry jnt0 mat0 materials nodes pat0 srt0 tex0 teximage txblocks vis0 visibility"
     )

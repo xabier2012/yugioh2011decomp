@@ -39,8 +39,6 @@ import rpg_font
 import rpg_text
 import talk
 import tutorial_text
-import yita
-import yiva
 
 
 class Row(NamedTuple):
@@ -229,7 +227,7 @@ def member_rows(archive: str, name: str, members: dict[str, bytes]):
             raise ValueError("NARC rebuild differs")
         editable = set()
         for child, blob in files:
-            has_editor = child.endswith((yiva.SUFFIX, yita.SUFFIX))
+            has_editor = child.endswith(narc.EDITABLE_SUFFIXES)
             if stem in ("monmodel", "effect") or has_editor:
                 narc.check_resource(child, blob)
             if has_editor:

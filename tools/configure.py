@@ -13,6 +13,7 @@ Usage:
     python tools/configure.py eur --limits extract/eur_pac/limits
     python tools/configure.py eur --lz extract/eur_pac/raw
     python tools/configure.py eur --narcs extract/eur_pac/narcs
+    python tools/configure.py eur --nsb extract/eur_pac/nsb
     python tools/configure.py eur --palettes extract/eur_pac/palettes
     python tools/configure.py eur --tiles extract/eur_pac/tiles
     python tools/configure.py eur --maps extract/eur_pac/maps
@@ -149,6 +150,7 @@ parser.add_argument("--decks", type=Path, help="read decks from this JSON Lines 
 parser.add_argument("--limits", type=Path, help="read limitYYYYMM.json files from this directory")
 parser.add_argument("--lz", type=Path, help="recompress <archive>/<member>.lz*.raw files from this directory")
 parser.add_argument("--narcs", type=Path, help="rebuild <archive>/<member>.narc.lz directories for the PAC build")
+parser.add_argument("--nsb", type=Path, help="read split Nitro 3D models and animations from this directory")
 parser.add_argument("--palettes", type=Path, help="read NCLR and embedded PALT color CSVs from this directory")
 parser.add_argument("--tiles", type=Path, help="read NCGR, NTBG and NTTX PNGs from this directory")
 parser.add_argument("--maps", type=Path, help="read NTBG and NSCR maps and NTTX block CSVs from this directory")
@@ -572,12 +574,12 @@ def raw_sources(files: dict[str, bytes]) -> MemberSources:
                           (args.tiles, "*.lz*.png"), (args.maps, "*.lz*.map.csv"),
                           (args.cells, "*" + pac.CELL_SUFFIX), (args.animations, "*" + pac.ANIMATION_SUFFIX),
                           (args.multicells, "*.lznm[ac]r.csv"), (args.rpg_mes, "*" + pac.RPG_MES_SUFFIX),
-                          (args.rpg_ws, "*" + pac.RPG_WS_SUFFIX)):
+                          (args.rpg_ws, "*" + pac.RPG_WS_SUFFIX), (args.nsb, pac.NSB_PATTERN)):
         if not root:
             continue
         found = False
         for raw in root.rglob(pattern):
-            if pattern in ("*" + pac.NARC_SUFFIX, "*" + pac.RPG_WS_SUFFIX):
+            if pattern in ("*" + pac.NARC_SUFFIX, "*" + pac.RPG_WS_SUFFIX, pac.NSB_PATTERN):
                 if not raw.is_dir():
                     continue
             elif not raw.is_file():
@@ -802,6 +804,12 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                         inputs.extend(paths)
                 scripts.extend(inputs)
                 scripts.append("tools/lz.py")
+                resources = [Path(src) for src in inputs if Path(src).match(pac.NSB_PATTERN)]
+                if resources:
+                    scripts.append("tools/nsb.py")
+                    for folder in resources:
+                        scripts.append((folder / "name.txt").as_posix())
+                        scripts.extend(sorted(p.as_posix() for p in folder.glob("*.bin") if p.is_file()))
                 if any(src.endswith(pac.RPG_MES_SUFFIX) for src in inputs):
                     scripts.extend(["tools/rpg_mes.py", "tools/card_text.py", "tools/card_prop.py"])
                 bg_tiles = any(src.endswith(pac.BG_TILE_SUFFIX) for src in inputs)

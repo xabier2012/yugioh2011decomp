@@ -84,6 +84,8 @@ For the 64×64 pictures in the same archive, use
 
 To edit files inside model and effect archives, see
 [NARC extraction and rebuilding](narc.md).
+For [Nitro 3D models and animations](nsb.md) stored directly in PACs,
+use `--nsb` with the split resource directories.
 
 Use indexed PNG sheets for [NCGR tiles](ncgr.md#edit-a-tile-sheet),
 [NTBG background tiles](ntbg.md#edit-background-tiles),

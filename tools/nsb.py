@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Split and rebuild the single-entry Nitro 3D containers in BYYP PACs.
+
+Usage:
+    python tools/nsb.py export extract/eur_pac/Data_arc_pac extract/eur_pac/nsb
+    python tools/nsb.py build model.lznsbmd edits/model.lznsbmd build/model.lznsbmd
+"""
+
+import argparse
+import struct
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+from lz import LZ11, compress, decompress
+
+HEADER = struct.Struct("<4sHHIHH")
+BLOCK = struct.Struct("<4sI")
+WORD = struct.Struct("<I")
+DICTIONARY = struct.Struct("<BBHHH8BHHI16s")
+ENTRY = BLOCK.size + DICTIONARY.size
+
+# File signature, primary block and animation record prefix by member suffix.
+FORMATS = {
+    ".lznsbmd": (b"BMD0", b"MDL0", None),
+    ".lznsbca": (b"BCA0", b"JNT0", b"J\0AC"),
+    ".lznsbta": (b"BTA0", b"SRT0", b"M\0AT"),
+    ".lznsbma": (b"BMA0", b"MAT0", b"M\0AM"),
+    ".lznsbtp": (b"BTP0", b"PAT0", b"M\0PT"),
+    ".lznsbva": (b"BVA0", b"VIS0", b"V\0AV"),
+}
+
+
+def dictionary(name: str) -> bytes:
+    if not 1 <= len(name) <= 16 or not name.isascii() or not name.isprintable():
+        raise ValueError(
+            "expected 1 to 16 printable ASCII characters for the resource name"
+        )
+    key = name.encode("ascii")
+    # In a one-key dictionary the child tests the highest set bit of that key.
+    bit = int.from_bytes(key, "little").bit_length() - 1
+    return DICTIONARY.pack(
+        0, 1, DICTIONARY.size, 8, 16, 127, 1, 0, 0, bit, 0, 1, 0, 4, 8, ENTRY, key
+    )
+
+
+@dataclass(frozen=True)
+class Resource:
+    suffix: str
+    name: str
+    payload: bytes
+    texture: bytes | None = None
+
+    @property
+    def filename(self) -> str:
+        return FORMATS[self.suffix][1].decode("ascii") + ".bin"
+
+    def encode(self) -> bytes:
+        magic, tag, prefix = FORMATS[self.suffix]
+        size = len(self.payload)
+        if size < 4 or size % 4:
+            raise ValueError("expected a nonempty word-aligned payload")
+        if prefix is None:
+            if size < 20:
+                raise ValueError("truncated model")
+            total, a, b, c, end = struct.unpack_from("<5I", self.payload)
+            if (
+                total != size
+                or end != size
+                or not 20 <= a <= b <= c <= end
+                or (a | b | c) % 4
+            ):
+                raise ValueError("invalid model size or section offsets")
+        elif not self.payload.startswith(prefix):
+            raise ValueError(f"invalid {self.filename} animation prefix")
+
+        primary = BLOCK.pack(tag, ENTRY + size) + dictionary(self.name) + self.payload
+        blocks = [primary]
+        if self.texture is not None:
+            tex = self.texture
+            if (
+                prefix is not None
+                or len(tex) <= BLOCK.size
+                or len(tex) % 4
+                or BLOCK.unpack_from(tex) != (b"TEX0", len(tex))
+            ):
+                raise ValueError("invalid or unexpected TEX0 block")
+            blocks.append(tex)
+        pos = HEADER.size + len(blocks) * WORD.size
+        offsets = bytearray()
+        for block in blocks:
+            offsets.extend(WORD.pack(pos))
+            pos += len(block)
+        version = 2 if magic == b"BMD0" else 1
+        return (
+            HEADER.pack(magic, 0xFEFF, version, pos, HEADER.size, len(blocks))
+            + offsets
+            + b"".join(blocks)
+        )
+
+
+def parse(blob: bytes) -> Resource:
+    if not blob or blob[0] != LZ11:
+        raise ValueError("expected an LZ11 3D resource")
+    data = decompress(blob)
+    if len(data) < HEADER.size:
+        raise ValueError("truncated 3D header")
+    magic, _, _, size, _, count = HEADER.unpack_from(data)
+    suffix = next((s for s, fmt in FORMATS.items() if fmt[0] == magic), None)
+    if suffix is None or size != len(data) or count not in (1, 2):
+        raise ValueError("unsupported 3D header")
+    start = HEADER.size + count * WORD.size
+    if size < start + ENTRY:
+        raise ValueError("truncated resource dictionary")
+    end = WORD.unpack_from(data, HEADER.size + WORD.size)[0] if count == 2 else size
+    if not start + ENTRY < end <= size:
+        raise ValueError("invalid primary block boundary")
+    name = data[start + ENTRY - 16 : start + ENTRY].rstrip(b"\0").decode("ascii")
+    item = Resource(
+        suffix, name, data[start + ENTRY : end], data[end:] if count == 2 else None
+    )
+    # Check every fixed field, including dictionary nodes and the block table.
+    if item.encode() != data:
+        raise ValueError("noncanonical 3D header, block table or dictionary")
+    return item
+
+
+def export(source: Path, output: Path) -> None:
+    tree = source.is_dir()
+    files = {}
+    for path in sorted(source.rglob("*.lznsb??")) if tree else [source]:
+        if not path.is_file():
+            continue
+        folder = output / path.relative_to(source) if tree else output
+        try:
+            item = parse(path.read_bytes())
+        except ValueError as error:
+            raise ValueError(f"{path}: {error}") from error
+        if path.suffix != item.suffix:
+            raise ValueError(f"{path}: expected suffix {item.suffix}")
+        files[folder / "name.txt"] = (item.name + "\n").encode("ascii")
+        files[folder / item.filename] = item.payload
+        if item.texture is not None:
+            files[folder / "TEX0.bin"] = item.texture
+    if not files:
+        raise ValueError(f"no Nitro 3D resources in {source}")
+    for path in files:
+        if path.exists():
+            raise ValueError(f"refusing to overwrite {path}")
+    for path, data in files.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("xb") as stream:
+            stream.write(data)
+
+
+def rebuild(template: bytes, folder: Path) -> bytes:
+    original = parse(template)
+    expected = {original.filename}
+    if original.texture is not None:
+        expected.add("TEX0.bin")
+    actual = {p.name for p in folder.glob("*.bin") if p.is_file()}
+    if expected != actual:
+        raise ValueError(
+            f"{folder}: missing or unexpected blocks: {sorted(expected ^ actual)}"
+        )
+    name = (folder / "name.txt").read_text(encoding="utf-8-sig").removesuffix("\n")
+    payload = (folder / original.filename).read_bytes()
+    texture = (
+        (folder / "TEX0.bin").read_bytes() if original.texture is not None else None
+    )
+    item = Resource(original.suffix, name, payload, texture)
+    try:
+        return compress(item.encode(), LZ11)
+    except ValueError as error:
+        raise ValueError(f"{folder}: {error}") from error
+
+
+def build(template: Path, folder: Path, output: Path) -> None:
+    if output.exists() and any(
+        output.samefile(p) for p in (template, *folder.iterdir())
+    ):
+        raise ValueError("output would overwrite an input")
+    data = rebuild(template.read_bytes(), folder)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_bytes(data)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    dump = commands.add_parser("export", help="split one resource or a directory tree")
+    dump.add_argument("source", type=Path)
+    dump.add_argument("output", type=Path)
+    writer = commands.add_parser(
+        "build", help="rebuild one compressed model or animation"
+    )
+    writer.add_argument("template", type=Path)
+    writer.add_argument("folder", type=Path)
+    writer.add_argument("output", type=Path)
+    args = parser.parse_args()
+    if args.command == "export":
+        export(args.source, args.output)
+    else:
+        build(args.template, args.folder, args.output)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError) as error:
+        sys.exit(f"nsb: {error}")

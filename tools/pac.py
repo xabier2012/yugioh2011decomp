@@ -42,6 +42,7 @@ CELL_SUFFIX = ".lzncer.csv"
 ANIMATION_SUFFIX = ".lznanr.csv"
 MULTICELL_SUFFIXES = (".lznmcr.csv", ".lznmar.csv")
 NARC_SUFFIX = ".narc.lz"
+NSB_PATTERN = "*.lznsb??"
 RPG_MES_SUFFIX = ".lzmes.jsonl"
 RPG_WS_SUFFIX = ".lzws"
 PAIRS_PER_CHUNK = 63
@@ -205,6 +206,9 @@ def group_sources(sources: list[Path] | tuple[Path, ...]) -> dict[str, dict[str,
         if path.name.endswith(NARC_SUFFIX):
             name = path.name
             kind = "narc"
+        elif path.match(NSB_PATTERN):
+            name = path.name
+            kind = "nsb"
         elif path.name.endswith(RPG_WS_SUFFIX):
             name = path.name
             kind = "rpg_ws"
@@ -285,6 +289,13 @@ def pack_directory(template: Path, directory: Path, output: Path, *replacements:
                 raise ValueError(f"{name}: missing compression header")
             if "narc" in inputs:
                 compressed[name] = inputs["narc"].read_bytes()
+            elif "nsb" in inputs:
+                from nsb import rebuild
+
+                folder = inputs["nsb"]
+                if output.exists() and any(output.samefile(p) for p in folder.iterdir()):
+                    raise ValueError("output would overwrite a 3D resource input")
+                compressed[name] = rebuild(blob, folder)
             elif "rpg_ws" in inputs:
                 compressed[name] = inputs["rpg_ws"].read_bytes()
             elif "rpg_mes" in inputs:

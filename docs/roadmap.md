@@ -142,6 +142,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     31,378 path occurrences for editing at their original data offsets.
 34. [RPG reference checks](formats/rpg_ws.md#check-paths-in-the-rebuilt-rom)
     compare script paths and candidate resources in two ROMs.
+35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and
+    animations from resource names, binary records and optional texture blocks.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

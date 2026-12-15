@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import geometry
+import mat0
 import materials
 import pat0
 import scene
@@ -179,10 +180,15 @@ def material_library(
     *,
     apply_transforms: bool = False,
     pattern_frame: pat0.Frame | None = None,
+    material_frame: mat0.Frame | None = None,
 ) -> tuple[dict[int, Surface], str, dict[str, Image.Image]]:
     """Build the material library and render only images used by the model."""
     assignments = shape_materials(model)
     records = materials.records(model)
+    animated = material_frame.values if material_frame is not None else {}
+    missing = animated.keys() - {record.name for record in records.values()}
+    if missing:
+        raise ValueError(f"unknown animated material {min(missing)!r}")
     transforms = materials.transforms(model) if apply_transforms else {}
     users, _ = teximage.material_users(model)
     images = {}
@@ -201,13 +207,14 @@ def material_library(
     for index, record in records.items():
         name = f"material_{index:03d}_" + re.sub(r"[^A-Za-z0-9_.-]", "_", record.name)
         lines.append(f"newmtl {name}")
-        for key, word in zip(("Kd", "Ka", "Ks", "Ke"), record.colors):
+        values = animated.get(record.name, record)
+        for key, word in zip(("Kd", "Ka", "Ks", "Ke"), values.colors):
             lines.append(
                 key
                 + " "
                 + " ".join(f"{((word >> b) & 31) / 31:.8g}" for b in (0, 5, 10))
             )
-        lines.append(f"d {record.alpha / 31:.8g}")
+        lines.append(f"d {values.alpha / 31:.8g}")
         size = struct.unpack_from("<HH", model, record.offset + 0x20)
         if index in users or index in selected:
             pattern = selected.get(index)
@@ -257,9 +264,14 @@ def preview_textured(
     visible_only: bool = False,
     visibility_frame: vis0.Frame | None = None,
     pattern_frame: pat0.Frame | None = None,
+    material_frame: mat0.Frame | None = None,
 ) -> None:
     surfaces, library, images = material_library(
-        model, texture, apply_transforms=apply_transforms, pattern_frame=pattern_frame
+        model,
+        texture,
+        apply_transforms=apply_transforms,
+        pattern_frame=pattern_frame,
+        material_frame=material_frame,
     )
     text = wavefront(
         model,
@@ -268,6 +280,7 @@ def preview_textured(
         visible_only=visible_only,
         visibility_frame=visibility_frame,
         pattern_frame=pattern_frame,
+        material_frame=material_frame,
     )
     output.mkdir(parents=True, exist_ok=False)
     for name, image in images.items():
@@ -288,6 +301,7 @@ def wavefront(
     visible_only: bool = False,
     visibility_frame: vis0.Frame | None = None,
     pattern_frame: pat0.Frame | None = None,
+    material_frame: mat0.Frame | None = None,
 ) -> str:
     """Keep dictionary order and emit one OBJ object per selected shape."""
     if len(model) < 44 or geometry.WORD.unpack_from(model, 4)[0] < 44:
@@ -306,7 +320,7 @@ def wavefront(
             if not visible:
                 hidden.update(group.shapes)
     current = None
-    if visibility_frame is not None or pattern_frame is not None:
+    if any((visibility_frame, pattern_frame, material_frame)):
         lines = [
             "# Static scene matrices." if apply_scene else "# Local coordinates only."
         ]
@@ -318,6 +332,8 @@ def wavefront(
         lines.append("# Billboards use a fixed axis-aligned camera.")
     if pattern_frame is not None:
         lines.append(f"# Texture pattern frame {pattern_frame.index}.")
+    if material_frame is not None:
+        lines.append(f"# Material frame {material_frame.index}.")
     if visibility_frame is not None:
         lines.append(
             f"# Visibility frame {visibility_frame.index}. Hidden shapes omitted: {len(hidden)}."

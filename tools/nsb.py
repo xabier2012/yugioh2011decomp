@@ -382,6 +382,12 @@ def main() -> None:
         help="use texture and palette keys from a split PAT0 animation",
     )
     textured.add_argument(
+        "--material-animation",
+        type=Path,
+        metavar="FOLDER",
+        help="use colors and alpha from a split MAT0 animation",
+    )
+    textured.add_argument(
         "--frame",
         type=int,
         help="zero-based frame for all selected animations (default 0)",
@@ -423,17 +429,18 @@ def main() -> None:
         from mesh import preview_textured
 
         index = args.frame if args.frame is not None else 0
-        frame = pattern = None
+        frame = pattern = material = None
         if args.visibility_animation is not None:
             data, _ = edited_blocks(args.visibility_animation, "VIS0.bin", False)
             frame = vis0.frame(data, index)
         if args.pattern_animation is not None:
             data, _ = edited_blocks(args.pattern_animation, "PAT0.bin", False)
             pattern = pat0.frame(data, index)
-        if args.frame is not None and frame is None and pattern is None:
-            parser.error(
-                "--frame requires --visibility-animation or --pattern-animation"
-            )
+        if args.material_animation is not None:
+            data, _ = edited_blocks(args.material_animation, "MAT0.bin", False)
+            material = mat0.frame(data, index)
+        if args.frame is not None and not any((frame, pattern, material)):
+            parser.error("--frame requires an animation option")
         model, texture = edited_blocks(
             args.folder, "MDL0.bin", (args.folder / "TEX0.bin").is_file()
         )
@@ -446,6 +453,7 @@ def main() -> None:
             visible_only=args.visible_only,
             visibility_frame=frame,
             pattern_frame=pattern,
+            material_frame=material,
         )
     else:
         build(args.template, args.folder, args.output)

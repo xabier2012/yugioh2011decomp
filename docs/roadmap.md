@@ -189,6 +189,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     cover 131 frames across the eight animations with known model bindings.
 56. [Material animations](formats/nsb.md#edit-material-animations) expose
     7,660 stored color and alpha values across 32 tracks in 11 MAT0 files.
+57. [Material frame previews](formats/nsb.md#preview-a-material-frame)
+    resolve colors and alpha for all 3,338 frames, including interpolated fades.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

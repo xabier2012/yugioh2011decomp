@@ -23,7 +23,8 @@ or [assemble the static scene](#preview-the-static-scene).
 You can [edit and preview visibility frames](#edit-visibility-animations)
 and [edit texture and palette keys](#edit-texture-patterns) for
 [single-frame previews](#preview-a-texture-pattern-frame).
-You can also [edit animated material colors and alpha](#edit-material-animations).
+You can also [edit animated material colors and alpha](#edit-material-animations)
+and [preview the result](#preview-a-material-frame).
 Joint and texture transform animations remain binary.
 
 ## Edit a resource
@@ -407,8 +408,37 @@ the value at frame 18 becomes 20. This also affects frames 21–23 on
 the way to the next sample. Run `ninja pac` after edits. To use the
 binary again, move the CSV aside and rerun configure.
 
-These tracks are separate from the model's [static material table](#edit-materials).
-The OBJ preview currently reads the static colors and alpha.
+### Preview a material frame
+
+Pass the split model first and its `.lznsbma` directory after
+`--material-animation`. For example, to inspect the fade above together
+with the texture switches in the same effect, run
+
+```sh
+python tools/nsb.py preview-textured extract/eur_pac/nsb/RACE/race_ef10.lznsbmd build/ef10-frame18 --apply-scene --material-animation extract/eur_pac/nsb/RACE/race_ef10.lznsbma --pattern-animation extract/eur_pac/nsb/RACE/race_ef10.lznsbtp --frame 18
+```
+
+Open `model.obj` with its MTL and PNG files. The preview reads the
+current `material_keys.csv` if present. In `model.mtl`, the edited
+`race_ef10_m1` material above has opacity `d` equal to 20/31. The
+viewer controls how it blends the material with the texture.
+
+The preview matches tracks to materials by exact name. Each track
+overrides the four colors and alpha of its material. Other materials
+keep their [static values](#edit-materials). A missing name stops the
+export. Shared material names can match multiple models, so choose
+the corresponding asset and language variant.
+
+* For RACE and RPG3D_TI, look in the same archive as the animation.
+  For RPG3D_MAP_ANIM, look in RPG3D_MAP.
+* Use the same filename stem where available. For `rdev02_ani` and
+  `title_op01`, select a localized model such as `rdev02_ani_en` or
+  `title_op01_en`.
+
+You can omit `--pattern-animation` or add
+[`--visibility-animation`](#preview-a-visibility-frame). The same
+zero-based `--frame` applies to every selected animation and defaults
+to 0. The frame must be in range for each one.
 
 ## Edit vertex colors and texture coordinates
 
@@ -1386,6 +1416,16 @@ every stored value. This included 654 interpolated alpha values per
 pass. Editing all 11 animations rebuilt only the three corresponding
 PACs. Restoring the tables reproduced the original ROM SHA-1.
 In-game rendering remains unverified.
+
+For the preview, the initializer at `0x0204CFE0` ran in Unicorn against
+all 56 model and animation pairs containing every required material
+name. It mapped 194 tracks by name, storing `0x100 | track_index` at
+`0x1A + 2 * material_index` in the animation object and zero for other
+materials. The pairs actually loaded by the game remain unverified.
+The preview's channel values matched the ARM9 reader on every frame
+before and after edits. CLI checks with one model per animation covered
+32 animated and 27 static materials, including a combined MAT0 and
+PAT0 snapshot of `race_ef10`.
 
 ### Static scene matrices
 

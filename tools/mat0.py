@@ -27,6 +27,18 @@ class Sample:
     value: int
 
 
+@dataclass(frozen=True)
+class Values:
+    colors: tuple[int, ...]
+    alpha: int
+
+
+@dataclass(frozen=True)
+class Frame:
+    index: int
+    values: dict[str, Values]
+
+
 def samples(data: bytes) -> dict[tuple[str, str, str], Sample]:
     """Index the stored samples. Interpolated frames have no independent value."""
     if len(data) < HEADER.size:
@@ -74,6 +86,33 @@ def samples(data: bytes) -> dict[tuple[str, str, str], Sample]:
     if not result or len(data) != (pos + 3) & ~3 or any(data[pos:]):
         raise ValueError("invalid MAT0 size or padding")
     return result
+
+
+def frame(data: bytes, index: int) -> Frame:
+    """Resolve the five material channels at a zero-based frame."""
+    keys = samples(data)
+    _, count, _ = HEADER.unpack_from(data)
+    if not 0 <= index < count:
+        raise ValueError(f"material frame must be in 0..{count - 1}")
+
+    def value(name: str, channel: str) -> int:
+        sample = keys.get((name, channel, "constant")) or keys.get(
+            (name, channel, str(index))
+        )
+        if sample is not None:
+            return sample.value
+        # Only step-four alpha tracks can omit a frame. The final tail
+        # has explicit samples, so both surrounding endpoints exist here.
+        k = index % 4
+        a = keys[name, channel, str(index - k)].value
+        b = keys[name, channel, str(index - k + 4)].value
+        return ((4 - k) * a + k * b) // 4
+
+    values = {}
+    for name in dict.fromkeys(name for name, _, _ in keys):
+        colors = tuple(value(name, channel) for channel in materials.COLOR_NAMES)
+        values[name] = Values(colors, value(name, "alpha"))
+    return Frame(index, values)
 
 
 def export_csv(data: bytes) -> str:

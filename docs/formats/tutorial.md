@@ -171,8 +171,10 @@ An interpreter call can consume several records before it returns.
 
 After dismissal the interpreter resumes at the next eight-byte record.
 The test passes the first message from each script to the window constructor.
-With controlled text layout, indices 0–2 start with the right arrow active
-and then exercise special window types. Indices 3–17 start with OK active.
+All 18 opening messages fit on one page with the sampled languages and
+original fonts. OK starts active. A separate call with message 20 activates
+the right arrow in all seven languages. Indices 0–2 exercise special
+window types after opening. Indices 3–17 use the regular window.
 For those 15 scripts the test injects A into the duel input buffer and
 checks [the fade and background reload](../shift.md#tutorial-frames-and-first-dialogue)
 before resuming. It checks the second dialogue's file reads and style in

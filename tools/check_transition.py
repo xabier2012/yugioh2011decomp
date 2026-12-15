@@ -12,7 +12,7 @@ import ntbg
 import pac
 from check_country import check_country
 from check_heaps import check_heaps
-from check_lesson import check_lesson_frames
+from check_lesson import check_lesson_frames, check_page_break
 from check_overlay18 import check_menu_destination, check_overlay18_menu
 from check_shift import check, overlays
 from check_title import check_labels, check_overlay18, check_title
@@ -1805,6 +1805,8 @@ def check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, files
     call(word(game))
     check("tutorial return", cpu.reg_read(UC_ARM_REG_R0), 1)
     check("tutorial return pending", word(addresses["gOverlayState"] + 32), 0)
+    if index < 7:
+        check_page_break(cpu, addresses, index, call, word, store, files, events)
 
 
 def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) -> None:
@@ -1839,6 +1841,12 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "tutorial/" + name: data
         for name, data in pac.parse_pac(archives["Data_arc_pac/tutorial.pac"])
         if name.startswith(("tuto_field_", "tuto_cmd_", "tuto_text_"))
+    })
+    duel_files.update({
+        group.lower() + "/" + name: data
+        for group in ("font", "LCFont")
+        for name, data in pac.parse_pac(archives[f"Data_arc_pac/{group}.pac"])
+        if name.endswith(".bin")
     })
     del rom, archives
     if filter_rom is not None:
@@ -1990,7 +1998,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         if events:
             raise SystemExit(f"idle transition triggered {events}")
 
-    cpu.hook_add(UC_HOOK_CODE, hook)
+    dispatch = cpu.hook_add(UC_HOOK_CODE, hook)
     load("ov002")
     entry = word(0x02015FC8)
     check("main callback", entry, addresses["Startup_RunStages"])
@@ -2250,6 +2258,11 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
                 if cpu.mem_read(profile_start, 0x70) != identity:
                     raise SystemExit(f"overlay {module} lost the setup profile")
                 check_menu_destination(cpu, addresses, module, call, consume, word, store)
+            cpu.mem_map(0x01FF8000, 0x8000)
+            cpu.mem_write(0x01FF8000, (root / "build/itcm.bin").read_bytes())
+            # The stub set stays fixed here. Keep Python out of the glyph loops.
+            cpu.hook_del(dispatch)
+            targets = [cpu.hook_add(UC_HOOK_CODE, hook, begin=a, end=a) for a in stubs]
             for lesson, ram in lessons.items():
                 cpu.mem_write(0x02000000, ram)
                 consume(
@@ -2263,6 +2276,10 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
                 if cpu.mem_read(profile_start, 0x70) != identity:
                     raise SystemExit(f"tutorial {lesson} lost the setup profile")
                 check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, duel_files)
+            for target in targets:
+                cpu.hook_del(target)
+            cpu.hook_add(UC_HOOK_CODE, hook)
+            cpu.mem_unmap(0x01FF8000, 0x8000)
         cpu.mem_write(0x02000000, snapshot)
         load("ov031")
         load("ov028")
@@ -2437,7 +2454,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
         "gender, name, appearance, menu dialogs, collection threshold, 34 submenu actions, "
         "20 frame loop cases, 25 tutorial fields and queues, 29 temporary graphics per lesson, "
-        "18 dialogue exits and follow-ups, duel cleanup, "
+        "18 dialogue exits and follow-ups, 7 language page breaks, duel cleanup, "
         "14 routes in 31, 35 -> 18, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"
     )

@@ -177,6 +177,11 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02154D7C, "ov003"),
             (0x02154D8C, "ov003"),
             (0x02154DC8, "ov003"),
+            # Text layout, profile, comparison string and font state.
+            (0x0215795C, "main"),
+            (0x02157960, "main"),
+            (0x02157988, "ov003"),
+            (0x02157990, "main"),
             (0x02153254, "ov003"),
             (0x02153258, "ov003"),
             (0x0215325C, "ov003"),

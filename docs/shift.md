@@ -793,8 +793,8 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-150 pointer sites and the terminator, including six references in the
-window and button constructors, the graphics list,
+154 pointer sites and the terminator, including six references in the
+window and button constructors, four in the text layout, the graphics list,
 the [character offset path and participant slots](formats/opponents.md),
 12 [battle effect pointers](formats/battle_effect.md#evidence-from-overlay-3),
 seven [battle monster path references](formats/monbattle_index.md#graphics-selection),
@@ -878,15 +878,40 @@ It also checks the file requests, transfer targets and buffer releases.
 | +0x29C | 21 | `dlg_btn_right_2011.LZ5bg` | 0xC040 | 2 |
 
 The test substitutes the shared text lookup for ID 0x3A and checks that
-the constructor restores the previous buffer. The layout hook at 0x02156B90
-supplies row 6 and a flag at +0x88. For indices 0–2 the flag is one and
-only the arrow is active. For indices 3–17 it is zero and only OK is active.
-These cases exercise both branches independently of the actual line breaks.
-The replay intercepts 0x02155CE0, graphics loading and 0x0217A148.
+the constructor restores the previous buffer. It runs 0x02156B90 with
+the linked ITCM code and serves the original font bytes at `File_ReadPart`.
+Japanese uses `fw_r1212a.bin`, Korean uses `lc_kor12.bin` and the other
+five languages use `fw_r1212l.bin`. The replay still intercepts the
+border call at 0x02155CE0, graphics loading and 0x0217A148.
+
+The type 0x23 path sets a 26 by 14 tile area at 0x020B2534 and stores a
+copy of the message at window offset +0x84. For the 18 sampled openings,
+the pointer at layout offset +0x44 reaches the trailing zero. The game
+clears window offset +0x88 and enables OK. Both buttons use row
+`1 + ((height + 20) >> 3)`, where height is the word at layout offset +0x10.
+The 15 regular dismissals release the message copy before the BG3 buffers.
+
+After cleanup, a separate constructor call uses tutorial message 20
+with style zero. Its first page ends inside the copy. The game stores
+that pointer at +0x88, enables the arrow and uses row
+`1 + ((height + 8) >> 3)`. The replay checks the following offsets from
+the start of the copy, in bytes. Selecting the arrow and displaying
+the next page remain untested.
+
+| Language | Japanese | English | German | French | Italian | Spanish | Korean |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| First unread byte | 283 | 259 | 252 | 264 | 270 | 255 | 231 |
+| Height | 109 | 109 | 109 | 109 | 109 | 109 | 105 |
+
 Three independent changes in `shift-ov003` RAM failed the replay.
 Setting the count to one failed the slot count check. Replacing ID 21
 with 1 changed the second filename. Comparing +0x88 with one instead
 of zero changed the index at +0x14 from zero to 0xFFFFFFFF.
+Three more changes targeted layout. Reducing the row count from 14 to
+12 failed the size check. Increasing the final-page adjustment from
+20 to 28 moved the border down a row. Redirecting the continuation
+store from +0x88 to +0x84 corrupted the copy pointer only in the
+multi-page case.
 
 For subsequent messages the test supplies status and type. The linked
 query at 0x02158904 returns the first word for type 0x23 in the second

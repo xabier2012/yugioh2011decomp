@@ -83,7 +83,7 @@ def check_background(cpu, addresses, files, events, word, store, run_frame):
     run_frame()
     for hook in hooks:
         cpu.hook_del(hook)
-    if calls != expected or events != [("buffer", scratch), ("buffer", member)]:
+    if calls != expected or events != [("buffer", MESSAGE_COPY), ("buffer", scratch), ("buffer", member)]:
         raise SystemExit(f"tutorial background calls {calls}, releases {events}")
     events.clear()
     check("BG3 scroll", word(0x0400001C), 0)
@@ -91,10 +91,24 @@ def check_background(cpu, addresses, files, events, word, store, run_frame):
     check("BG3 control", word(0x0400000C) >> 16, 0x300)
 
 
-def check_window(cpu, addresses, word, store, events, style, more, run_frame):
-    """Run the type 0x23 constructor with a controlled text layout."""
+# Baseline layout heights by lesson, rotating the seven language tables.
+OPENING_HEIGHTS = (25, 13, 73, 73, 13, 37, 14, 13, 37, 25, 61, 61, 13, 40, 13, 13, 25, 25)
+# Byte offsets in message 20 in Japanese, English, German, French, Italian, Spanish and Korean.
+PAGE_BREAKS = (283, 259, 252, 264, 270, 255, 231)
+MESSAGE_COPY = 0x023B2000
+
+
+def check_window(cpu, addresses, word, events, files, language, style, height, run_frame, split=None):
+    """Run the type 0x23 constructor and its linked text layout."""
     owner = addresses["data_ov003_022952e4"]
     state = addresses["data_ov003_022943f8"]
+    text = addresses["data_ov003_02298628"]
+    page = addresses["data_020b2534"]
+    more = split is not None
+    row = ((height + (8 if more else 20)) >> 3) + 1
+    font = {0: "font/fw_r1212a.bin", 6: "lcfont/lc_kor12.bin"}.get(language, "font/fw_r1212l.bin")
+    message = b""
+    font_reads = 0
     scratch, buffer, graphic = 0x023B0000, 0x023B1000, 0x023C0000
     saved = b"original\0"
     cpu.mem_write(buffer, saved)
@@ -106,14 +120,29 @@ def check_window(cpu, addresses, word, store, events, style, more, run_frame):
     layout, border, notify = map(overlay, (0x02156B90, 0x02155CE0, 0x0217A148))
 
     def stub(uc, pc, size, name):
-        calls.append(name)
+        nonlocal message, font_reads
         arg, second, third = (uc.reg_read(r) for r in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
+        if name == "File_ReadPart":
+            font_reads += 1
+            path = bytes(uc.mem_read(arg, 32)).split(b"\0", 1)[0].decode("ascii").lower()
+            length = uc.reg_read(UC_ARM_REG_R3)
+            if path != font or not 0 < length <= len(files[font]) - third:
+                raise SystemExit(f"unexpected font read {path} at {third} for {length} bytes")
+            uc.mem_write(second, files[font][third:third + length])
+            uc.reg_write(UC_ARM_REG_R0, 0)
+            uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+            return
+        calls.append(name)
         result = 0
         if name == "Text_GetBufferSize":
             result = len(saved)
         elif name == "Heap_Alloc":
-            check("text backup length", arg, len(saved))
-            result = scratch
+            if layout in calls:
+                check("message copy length", arg, len(message))
+                result = MESSAGE_COPY
+            else:
+                check("text backup length", arg, len(saved))
+                result = scratch
         elif name == "Text_GetBuffer":
             result = buffer
         elif name == "Text_Get":
@@ -122,12 +151,12 @@ def check_window(cpu, addresses, word, store, events, style, more, run_frame):
             result = buffer
         elif name == layout:
             check("layout owner", arg, owner)
-            check("layout message", second, addresses["data_ov003_02298628"])
-            store(owner + 0x38, 6)
-            store(owner + 0x88, int(more))
+            check("layout message", second, text)
+            message = bytes(uc.mem_read(text, 1024)).split(b"\0", 1)[0] + b"\0"
+            return
         elif name == border:
             check("border owner", arg, owner)
-            check("border row", second, 10)
+            check("border row", second, row + 4)
         elif name == "File_Load":
             if len(loaded) >= len(graphics) or (second, third) != (4, 0):
                 raise SystemExit("unexpected dialogue graphic request")
@@ -148,9 +177,9 @@ def check_window(cpu, addresses, word, store, events, style, more, run_frame):
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
     expected = ["Text_GetBufferSize", "Heap_Alloc", "Text_GetBuffer", "Text_Get", "Text_GetBuffer",
-                layout, border, *(["File_Load", "Display_LoadGraphics"] * len(graphics)), notify]
+                layout, "Heap_Alloc", border, *(["File_Load", "Display_LoadGraphics"] * len(graphics)), notify]
     hooks = []
-    for name in set(expected):
+    for name in set(expected) | {"File_ReadPart"}:
         address = addresses[name]
         hooks.append(cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address))
     run_frame()
@@ -164,12 +193,23 @@ def check_window(cpu, addresses, word, store, events, style, more, run_frame):
     check("dialogue status", word(owner), 1)
     check("dialogue type", word(owner + 4), 0x23)
     check("dialogue style", word(owner + 8), style)
+    check("dialogue copy", word(owner + 0x84), MESSAGE_COPY)
+    if not font_reads:
+        raise SystemExit(f"dialogue skipped {font}")
+    if cpu.mem_read(MESSAGE_COPY, len(message)) != message:
+        raise SystemExit("dialogue did not preserve the message")
+    check("layout width", word(page), 26)
+    check("layout rows", word(page + 8), 14)
+    check("layout height", word(page + 0x10), height)
+    check("layout end", word(page + 0x44), MESSAGE_COPY + (split if more else len(message) - 1))
+    check("dialogue continuation", word(owner + 0x88), MESSAGE_COPY + split if more else 0)
+    check("dialogue row", word(owner + 0x38), row)
     check("dialogue index", word(owner + 0x14), 0xFFFFFFFF if more else 0)
     check("dialogue slots", word(owner + 0x26C), 2)
     for i, (button, offset) in enumerate(((1, 0xBA40), (21, 0xC040))):
         slot = owner + 0x270 + i * 0x2C
         fields = struct.unpack("<8I", cpu.mem_read(slot, 32))
-        if fields != (int(i == more), 0, button, 14, 6, offset, 0, 0):
+        if fields != (int(i == more), 0, button, 14, row, offset, 0, 0):
             raise SystemExit(f"dialogue button {i} fields {fields}")
     check("opening delay", word(state + 0x124), 8)
 
@@ -339,7 +379,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events)
     def frame(*, ready=False, lesson=None, window=(), draw=()):
         calls.clear()
         polls.clear()
-        call(word(game), limit=300000 if opening else 100000)
+        call(word(game), limit=10000000 if opening else 100000)
         expected = [overlay(0x0214586C)]
         if not exit_frame:
             for address in UPDATES:
@@ -426,7 +466,10 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events)
             check("first message cursor", word(tutorial + 8), commands + record * 8)
         opening = True
         style = word(commands + record * 8 + 4) & 0xFFFF
-        check_window(cpu, addresses, word, store, events, style, index < 3, lambda: read_message(record))
+        cpu.reg_write(UC_ARM_REG_R0, language)
+        call(addresses["func_02003468"] | 1)
+        check_window(cpu, addresses, word, events, files, language, style, OPENING_HEIGHTS[index],
+                     lambda: read_message(record))
         opening = False
         if index == 2:
             check("lesson setting", word(addresses["data_ov003_0229dc94"] + 0xC0), 2)
@@ -478,3 +521,27 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events)
     store(settings, saved)
     for hook in hooks:
         cpu.hook_del(hook)
+
+
+def check_page_break(cpu, addresses, language, call, word, store, files, events):
+    """Probe a multi-page message after cleanup, before the next RAM snapshot."""
+    settings = addresses["data_0212606c"] + 0x438
+    store(settings, (word(settings) & ~0x700) | (language << 8))
+    cpu.reg_write(UC_ARM_REG_R0, language)
+    call(addresses["func_02003468"] | 1)
+    text = addresses["data_ov003_02298628"]
+    table = files[f"tutorial/tuto_text_{'jegfisk'[language]}.bin"]
+    offset, length = struct.unpack_from("<II", table, 20 * 8)
+    if not 0 < length <= 1024 or offset + length > len(table):
+        raise SystemExit("invalid tutorial message 20")
+    cpu.mem_write(text, table[offset:offset + length])
+
+    def open_long_message():
+        cpu.reg_write(UC_ARM_REG_R0, addresses["data_ov003_022952e4"])
+        cpu.reg_write(UC_ARM_REG_R1, 0x23)
+        cpu.reg_write(UC_ARM_REG_R2, text)
+        cpu.reg_write(UC_ARM_REG_R3, 0)
+        call(addresses[overlay(0x02153E70)], limit=10000000)
+
+    check_window(cpu, addresses, word, events, files, language, 0, 105 if language == 6 else 109,
+                 open_long_message, PAGE_BREAKS[language])

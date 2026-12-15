@@ -110,6 +110,7 @@ def test_duel_dispatcher_and_cleanup(variant, base, data, main):
     original = bytearray(0x0228FABC - start)
     shifted = bytearray(len(original) + data)
     main_state = 96 if variant == "shift" else 0
+    profile = 128 if variant == "shift" else 0
     sites = {
         0x021421C0: (0x022963F8, base + data),
         0x021421C4: (0x02290198, base + data),
@@ -169,6 +170,10 @@ def test_duel_dispatcher_and_cleanup(variant, base, data, main):
         0x02154D7C: (0x022943F8, base + data),
         0x02154D8C: (0x02296DF8, base + data),
         0x02154DC8: (0x02290CDC, base + data),
+        0x0215795C: (0x020B2534, main_state),
+        0x02157960: (0x0212406C, profile),
+        0x02157988: (0x02291020, base + data),
+        0x02157990: (0x020B2468, main_state),
         0x02153254: (0x022952E4, base + data),
         0x02153258: (0x022943F8, base + data),
         0x0215325C: (0x0229DC94, base + data),

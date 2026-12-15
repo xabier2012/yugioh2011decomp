@@ -126,6 +126,12 @@ cards. At 3,797 the two bits above remain clear. Crossing the threshold
 sets both bits and queues IDs 7, 15 and 26 with other reward checks
 disabled. An existing bit 0 at +0x2444 suppresses the award.
 
+The [overlay 18 dialog test](../shift.md#main-menu-input-and-exits)
+checks text IDs 0xC98, 0xC8D and 0x2E for these three notifications.
+Only the last one calls `Save_CommitProfile`. The harness intercepts the
+call and checks that the pending flag clears when the dialog closes.
+It does not write to the cartridge.
+
 `SaveEvent_GetDay` and `SaveEvent_GetOrder` read a stamp as a 14-bit day number
 from 2000 and a 10-bit order in bits 14-23. `Save_InitProfile` sets the order
 to 0x3FF for unused entries. These short histories are separate from the two

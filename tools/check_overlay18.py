@@ -1,9 +1,10 @@
-"""Run overlay 18's first stage on a private copy of the transition state."""
+"""Run overlay 18's menu stages on a private copy of the transition state."""
 
 import struct
 
 import card_prop
 import lz
+from card_text import LANGUAGES
 from check_country import gradient
 from check_shift import check
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc, UcError
@@ -25,6 +26,10 @@ EXCLUDED = {
 # Keep the GX bank setters, profile accessors, card loop, event queue and
 # work-list update intact. Suppress unrelated reward predicates and drawing.
 STUBS = (
+    "func_ov018_021538f8", "func_02034b80", "func_ov018_02153530", "func_02052f50",
+    "func_02003438", "func_02006fac", "Save_CommitProfile", "Save_ReadDownload",
+    "Save_StoreDownload", "func_ov018_021575bc", "Display_FreeBuffer", "GameText_Free",
+    "Card_FreeAll", "Heap_FreeTransitionGroups", "func_ov018_0214ed90",
     "Display_AllocBuffers", "func_02015a28", "Card_LoadAll", "GameText_Load",
     "func_02003344", "func_020031ac", "func_02003468", "func_ov018_0214ed00",
     "func_ov018_0215b14c", "func_ov018_0215a544", "func_ov018_0215a9e8",
@@ -74,7 +79,8 @@ GRAPHICS = {
 }
 
 
-def check_overlay18_init(parent, addresses, props, ids, graphics):
+def check_overlay18_menu(parent, addresses, messages, graphics):
+    props, ids = messages["card_prop.bin"], messages["card_intid.bin"]
     eligible = eligible_cards(props, ids)
     threshold = (9 * len(eligible) + 9) // 10
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
@@ -84,6 +90,12 @@ def check_overlay18_init(parent, addresses, props, ids, graphics):
     cpu.mem_map(0x05000000, 0x1000)
     cpu.mem_map(0x06800000, 0xA4000)
     cpu.mem_map(0x07000000, 0x1000)
+    cpu.mem_map(0x06000000, 0x800000)
+    menu = addresses["data_ov018_02236450"]
+    keys = addresses["gDuelSetup"]
+    touch = addresses["data_020b6a30"]
+    dialog = addresses["data_ov018_02236d40"]
+    index_at, text_at = 0x02320000, 0x02380000
     state = addresses["data_ov018_0215e68c"]
     work = addresses["data_ov018_0215e740"]
     pointer = addresses["data_ov018_0215e680"]
@@ -133,7 +145,14 @@ def check_overlay18_init(parent, addresses, props, ids, graphics):
             result = graphic_at
         elif name == "File_Free":
             check("menu release", arg, graphic_at)
-            if tuple(blocks) != GRAPHICS.get(paths[-1]):
+            expected = GRAPHICS.get(paths[-1])
+            if word(state) == 1:
+                if paths[-1] == "/common/okbutton_obj.lz5bg":
+                    expected = ("OBJD",)
+                elif paths[-1] == "/common/mojiwaku.lz5bg":
+                    saving = word(dialog + 0x20) >> 16 == 3
+                    expected = ("PALT", "BGDT") * (4 if saving else 6)
+            if tuple(blocks) != expected:
                 raise SystemExit(f"overlay 18 {paths[-1]} handlers: {blocks}")
             blocks.clear()
             releases.append(paths[-1])
@@ -146,6 +165,27 @@ def check_overlay18_init(parent, addresses, props, ids, graphics):
             store(state + 0x70 + 0x3C, ids_at)
         elif name == "GameText_Load":
             check("text language", arg, language)
+            index = messages[f"game_indx_{LANGUAGES[arg]}.bin"]
+            text = messages[f"game_text_{LANGUAGES[arg]}.bin"]
+            if len(index) > props_at - index_at or len(text) > 0x023E0000 - text_at:
+                raise SystemExit("menu text exceeds test workspace")
+            cpu.mem_write(index_at, index)
+            cpu.mem_write(text_at, text)
+            store(state + 0x70 + 0x1C, index_at)
+            store(state + 0x70 + 0x20, text_at)
+        elif name == "func_02006fac":
+            texts.append(uc.reg_read(UC_ARM_REG_R1))
+        elif name == "func_02034b80":
+            sounds.append(arg)
+        elif name == "Save_CommitProfile":
+            commits.append(word(game + 0x34))
+            result = 1
+        elif name in ("Save_ReadDownload", "Save_StoreDownload"):
+            raise SystemExit(f"unexpected download access: {name}")
+        elif name == "Display_FreeBuffer":
+            freed.append(arg)
+        elif name in ("GameText_Free", "Card_FreeAll", "Heap_FreeTransitionGroups"):
+            cleanup.append(name)
         elif name == "func_020031ac":
             check("arena", uc.reg_read(UC_ARM_REG_R1), addresses["data_ov018_0215f348"])
             check("arena size", uc.reg_read(UC_ARM_REG_R2), 0xD7000)
@@ -163,11 +203,8 @@ def check_overlay18_init(parent, addresses, props, ids, graphics):
         cpu.hook_add(UC_HOOK_CODE, hook, name, begin=addresses[name], end=addresses[name])
 
     def reset():
-        seen.clear()
-        cues.clear()
-        paths.clear()
-        blocks.clear()
-        releases.clear()
+        for events in (texts, sounds, commits, freed, cleanup, seen, cues, paths, blocks, releases):
+            events.clear()
         cpu.mem_write(0x02000000, ram)
         cpu.mem_write(0x04000000, bytes(0x2000))
         cpu.mem_write(0x05000000, b"\xff" * 0x800)
@@ -182,7 +219,6 @@ def check_overlay18_init(parent, addresses, props, ids, graphics):
         check("overlay 18 substage", word(state + 4), 0)
         check("consumed menu mode", word(game + 0x12B0), 0)
         check("menu mode", word(state + 8), mode)
-        menu = addresses["data_ov018_02236450"]
         page = (mode >> 12) - 1 if mode else 0
         check("menu page", word(menu + 0x10), page)
         check("menu row", word(menu + 0x34), addresses["data_ov018_0215c5b0"] + page * 20)
@@ -197,16 +233,141 @@ def check_overlay18_init(parent, addresses, props, ids, graphics):
         if cpu.mem_read(0x05000000, 0x800) != palette:
             raise SystemExit("overlay 18 palette reset and gradients")
 
-    # First consume the actual button route without replacing profile fields.
+    def tick(key=0, point=None):
+        cpu.mem_write(keys + 0x52, struct.pack("<3H", key, key, key))
+        cpu.mem_write(touch, bytes(0x34))
+        if point is not None:
+            cpu.mem_write(touch, struct.pack("<2I", *point))
+            store(touch + 0x24, 1)
+        frame()
+
+    def notifications(mode, queue):
+        tick()
+        expected = 4 if mode == 0x7003 else 2 if mode else 1
+        check("menu input state", word(menu), expected)
+        check("consumed input mode", word(state + 8), 0)
+        for i, notice in enumerate(queue):
+            check("next notification", word(state + 0x24) & 0xFFFF, notice)
+            saving = notice == 26
+            before = len(paths)
+            page = word(menu + 0x10)
+            tick(0x10)  # Pending dialogs take priority over moving right.
+            check("active dialog", word(dialog + 4), 1)
+            check("dialog kind", word(dialog + 0x20) >> 16, 3 if saving else 1)
+            check("menu behind dialog", word(menu), expected)
+            check("page behind dialog", word(menu + 0x10), page)
+            check("dialog messages", len(texts), i + 1)
+            message = {7: 0xC98, 15: 0xC8D, 26: 0x2E}[notice]
+            check("dialog text", texts[i], text_at + word(index_at + 4 * message))
+            files = ["/common/mojiwaku.lz5bg"]
+            if not saving:
+                files.insert(0, "/common/okbutton_obj.lz5bg")
+            if paths[before:] != files or releases != paths:
+                raise SystemExit(f"dialog files for {notice}: {paths[before:]}")
+            for j in range(8):
+                tick()
+                check("dialog opening", word(dialog + 0x18), j + 1)
+            check("dialog ready", word(dialog), 1)
+            check("early profile commit", len(commits), 0)
+            if saving:
+                tick()
+                check("save call", len(commits), 1)
+                check("pending at save call", commits[0], 1)
+            else:
+                tick(1)
+                check("dialog confirmation", word(dialog + 0x18), 40)
+                for _ in range(32):
+                    tick()
+            check("dialog closing", word(dialog), 2)
+            for _ in range(8):
+                tick()
+            check("dismissed dialog", word(dialog + 4), 0)
+            check("pending changes after dialog", word(game + 0x34), int(not saving))
+        if any(cpu.mem_read(state + 0x24, 27 * 2)):
+            raise SystemExit("unconsumed menu notifications")
+        check("profile commit count", len(commits), int(26 in queue))
+
+    def select_page(page):
+        check("menu selection", word(menu + 0x10), page)
+        check("selected row", word(menu + 0x34), addresses["data_ov018_0215c5b0"] + page * 20)
+
+    def exit_menu(page, action, first, callback):
+        initial_delay = word(timer + 4)
+        select_page(page)
+        check("menu confirmation", word(menu + 12) & 0xFFFF, 32)
+        check("fade target", word(work + 0x78), 0xFFFFFFF0 if page == 0 else 16)
+        for _ in range(11):
+            tick()
+            check("countdown during fade", word(menu + 12) & 0xFFFF, 32)
+        for remaining in reversed(range(32)):
+            tick()
+            check("exit countdown", word(menu + 12) & 0xFFFF, remaining)
+        check("menu action", word(state + 8), action)
+        check("menu exit", word(menu), 7)
+        tick()
+        check("cleanup stage", word(state), 2)
+        request = addresses["gOverlayState"]
+        check("premature menu transition", word(request + 32), 0)
+        tick()
+        if freed != [1, 2] or cleanup != ["GameText_Free", "Card_FreeAll", "Heap_FreeTransitionGroups"]:
+            raise SystemExit(f"menu cleanup: {freed}, {cleanup}")
+        check("main planes off", word(0x04000000) & 0x1F00, 0)
+        check("sub planes off", word(0x04001000) & 0x1F00, 0)
+        check("saved menu selection", word(game + 0x12B0), action)
+        check("menu request", word(request), first)
+        check("menu companion", word(request + 4), 28)
+        check("pending menu transition", word(request + 32), 1)
+        check("next callback", word(request + 36), addresses[callback])
+        check("exit delay", word(timer + 4), 30 if page == 0 else initial_delay)
+
+    def buttons():
+        for key, page in ((32, 7), (16, 0), (64, 4), (128, 0)):
+            tick(key)
+            select_page(page)
+            check("movement sound", sounds[-1], 0x49)
+        for value in (1, 0):
+            tick(0x800)
+            check("Y toggle", word(menu + 0xA0), value)
+            check("toggle sound", sounds[-1], 0x4A)
+        tick(1)
+        check("button confirmation", word(menu + 0xB0), 1)
+        exit_menu(0, 0x1000, 31, "func_ov031_0215f568")
+
+    def stylus():
+        for page in range(8):
+            x = 23 + 56 * (page % 4)
+            y = 51 + 68 * (page // 4)
+            tick(point=(x, y))
+            select_page(page)
+            check("touch selection", word(menu + 0xA4), page + 1)
+            check("touch cursor X", word(menu + 0xB4), x - 1)
+            check("touch cursor Y", word(menu + 0xB8), y - 1)
+            count = len(sounds)
+            tick(point=(x + 40, y + 40))
+            check("same touch", len(sounds), count)
+            check("touch upper edge", word(menu + 0xA8), page + 1)
+        tick(point=(x + 41, y))
+        tick()
+        check("cancelled touch", word(menu + 12) & 0xFFFF, 0)
+        tick(point=(x, y))
+        tick()
+        check("touch confirmation", word(menu + 0xB0), 1)
+        exit_menu(7, 0x8000, 35, "func_ov035_021650c8")
+
+    # Replay the setup handoff before each input route, without replacing profile fields.
+    texts, sounds, commits, freed, cleanup = [], [], [], [], []
     seen, cues, paths, blocks, releases = [], [], [], [], []
-    reset()
     language = 5
-    identity = cpu.mem_read(profile + 12, 0x70)
+    identity = parent.mem_read(profile + 12, 0x70)
     if identity[1:5] != b"Tes\0":
         raise SystemExit("missing setup name entering overlay 18")
-    enter_menu(0)
-    if cpu.mem_read(profile + 12, len(identity)) != identity:
-        raise SystemExit("overlay 18 changed the setup name, region or appearance")
+    for route in (buttons, stylus):
+        reset()
+        enter_menu(0)
+        notifications(0, [26])
+        route()
+        if cpu.mem_read(profile + 12, len(identity)) != identity:
+            raise SystemExit("overlay 18 changed the setup name, region or appearance")
 
     # Exercise remaining cases on independent synthetic profiles.
     for mode, acquired, already, language in (
@@ -273,3 +434,6 @@ def check_overlay18_init(parent, addresses, props, ids, graphics):
         expected = (7, 15, 26, 0) if unlocked else (0, 0, 0, 0)
         if struct.unpack("<4H", cpu.mem_read(state + 0x24, 8)) != expected:
             raise SystemExit("unexpected overlay 18 collection notifications")
+        notifications(mode, [7, 15, 26] if unlocked else [])
+        if mode == 0:
+            stylus()

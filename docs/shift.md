@@ -453,9 +453,53 @@ Four synthetic profiles exercise the following paths in each link.
   these files, checks block dispatch and releases, and verifies three
   RGB555 gradients at 0x05000680 and the enabled display planes.
 
-File access, graphics block handlers, audio, some menu helpers and
-unrelated reward checks are substituted. The test stops before menu
-input and does not establish screen output or persistence on cartridge.
+#### Main menu input and exits
+
+The test replays the profile from setup twice. Stage 1 at 0x0214D8C0
+runs the input handler at 0x02153E44 with the menu at 0x02236450.
+The first update consumes the mode. Zero opens the eight-item grid,
+0x7003 selects state 4 and the tested modes 0x5003 and 0x3004 select
+state 2. Only the grid is exercised through confirmation.
+
+Queued notifications take priority over navigation. The setup route
+opens notice 26. The synthetic profile at the collection threshold opens
+7, 15 and 26 in order. The test checks the Spanish text pointers from
+the linked ROM, the OK button and frame graphics, and the eight opening
+and closing updates. A confirms the first two notices. The last calls
+`Save_CommitProfile` once through a stub. Its closing callback clears
+`gGameState + 0x34`. The no-notice route issues no save call.
+
+Left and right wrap between items 0 and 7. Up and down change rows by
+four. Y toggles the word at menu offset +0xA0. The touch test visits
+both corners of each inclusive 41 × 41 hit box, starting at (23, 51)
+with steps of 56 and 68. Dragging just outside before release cancels
+confirmation. Releasing inside confirms the selection.
+
+Both direct exits hold the counter at 32 during the fade. After 11
+updates it starts counting down, then state 7 advances to stage 2.
+Cleanup at 0x0214D950 disables both displays' planes, releases resources
+and writes the action to `gGameState + 0x12B0`.
+
+| Input | Action | Requested overlays | Callback in BYYP |
+| --- | --- | --- | --- |
+| A on item 0 | 0x1000 | 31, 28 | 0x0215F568 in overlay 31 |
+| Release on item 7 | 0x8000 | 35, 28 | 0x021650C8 in overlay 35 |
+
+The first exit arms a 30-frame delay. The second leaves the delay intact.
+The static tests check 56 more pointers, including six submenu tables
+and both outgoing callbacks. In `shift-handoff`, the first callback
+moves by 416 bytes while the referring instruction and literal stay put.
+In `shift-setup`, the literal moves by 160 bytes and the callback stays put.
+
+For a negative check, change notice 26's text ID at 0x0215C1EC from
+0x2E to 0x2F in a private copy of the base link's RAM. The replay failed
+at `dialog text`. Moving either callback by four bytes at 0x0214E070
+or 0x0214E100 in separate copies failed at `next callback`.
+
+The test stops at each pending request. It substitutes file access,
+graphics and text drawing, audio, some menu helpers, unrelated reward
+checks, resource releases and cartridge writes. It checks neither the
+displayed image nor save persistence.
 
 ## Runtime checks and limits
 

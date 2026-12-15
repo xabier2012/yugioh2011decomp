@@ -10,7 +10,7 @@ import lz
 import name_filter
 import pac
 from check_country import check_country
-from check_overlay18 import check_overlay18_init
+from check_overlay18 import check_overlay18_menu
 from check_shift import check, overlays
 from check_title import check_labels, check_overlay18, check_title
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
@@ -1063,7 +1063,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
             cpu.mem_write(0x02000000, handoff)
             consume_setup()
             load("ov018")
-            check_overlay18_init(cpu, addresses, bin2["card_prop.bin"], bin2["card_intid.bin"], graphics)
+            check_overlay18_menu(cpu, addresses, bin2, graphics)
         cpu.mem_write(0x02000000, snapshot)
         load("ov031")
         load("ov028")
@@ -1226,7 +1226,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         f"{root} OK: frame poll, transfer queue, GX copies, gradients, bank reset, arrays, displays, windows, fades, Flash paths, "
         f"2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
-        "gender, name, appearance, menu initialization and collection threshold, "
+        "gender, name, appearance, menu dialogs, collection threshold, button and touch exits, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"
     )
 

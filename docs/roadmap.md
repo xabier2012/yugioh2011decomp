@@ -93,9 +93,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    and [appearance confirmation](shift.md#appearance-and-confirmation).
    All eight stages run through the request for overlay 18 on ten routes.
    The button route reaches [main menu initialization](shift.md#main-menu-initialization)
-   in overlay 18 with its edited profile. Keyboard and character drawing are stubbed.
+   in overlay 18 with its edited profile. Replays cover [dialogs and two direct exits](shift.md#main-menu-input-and-exits)
+   with buttons and touch. Keyboard, drawing and save writes are stubbed.
    Three combined layouts [match the first save in melonDS](shift.md#runtime-checks-and-limits).
-   Exercise input in overlay 18's second stage and verify the load order in game.
+   Follow the requests for overlays 31 and 35, exercise the six submenus
+   and verify the load order in game.
 
 ## Phase 5 — Editable data (in progress)
 

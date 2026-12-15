@@ -61,7 +61,8 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 0 | 0x02145F58–0x0214600C | Game | [Flash file callbacks](#overlay-0-flash-file-callbacks) that connect the player to the game's heap and file loader. |
 | Overlay 2 | 0x02151B00–0x02152358 | Game | All six functions belong to the [startup logo sequence](#overlay-2-startup-logos). |
 | Overlay 16 | 0x02151B00–0x02151B20 | Game | The [transition entry point](../src/ov016/transition.c) passes game-specific overlay IDs and an overlay 31 callback to main. |
-| Overlay 18 | 0x0214CD94–0x0214E1F4, 0x0214F004–0x0214F03C, 0x0215173C–0x02151EA0, 0x02156730–0x02156880 | Game | [Main menu](shift.md#main-menu-initialization) work list, dispatcher, stages, notification queue and graphics setup. |
+| Overlay 18 | 0x0214CD94–0x0214E1F4, 0x0214EE78–0x0214F03C, 0x021514DC–0x021515EC, 0x0215173C–0x02151EA0 | Game | [Main menu](shift.md#main-menu-initialization) work list, dispatcher, stages, notification queue, fade controls and graphics setup. |
+| Overlay 18 | 0x02153E44–0x02154F04, 0x02155DB8–0x02155E38, 0x02156730–0x021572CC | Game | [Menu input and exits](shift.md#main-menu-input-and-exits), option checks, cursor position, dialog setup and update. The helper at 0x0215482C checks a local table or calls `Save_ReadDownload` for actions 0x2003 and 0x2004. |
 | Overlay 31 | 0x0217957C–0x0217D1B8 | Game | [Title menu](#overlay-31-title-menu), intro, profile checks and outgoing transitions. |
 
 Outside the ranges and direct callers below, functions default to unclassified. DTCM and overlays
@@ -298,7 +299,8 @@ in the dispatcher tests. A separate pass executes all three title stages
 and reaches exits 0 and 3 with simulated buttons or touch.
 Exit 0 runs the [New Game dispatchers](shift.md#new-game) at 0x0214CEF4
 in overlay 13 and 0x0214E104 in overlay 18. Separate runs cover controlled
-stage results and the actual setup handlers through the first stage in 18.
+stage results and the actual setup handlers through [two outgoing requests](shift.md#main-menu-input-and-exits)
+from overlay 18. The two destinations have not been entered on this path.
 Exit 3 runs the ARM callback in overlay 6 and the Thumb argument
 validator at 0x021B18FC. After one simulated frame the callback requests
 28 then 31 and the dispatcher resumes at stage 0. Physical loading and

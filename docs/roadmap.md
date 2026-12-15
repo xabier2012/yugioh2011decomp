@@ -171,6 +171,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     and the referenced textures as RGBA PNGs.
 47. [Static UV transforms](formats/nsb.md#static-uv-transforms) optionally
     apply the stored material matrices to 354 shapes during OBJ export.
+48. [Scene node translations](formats/nsb.md#edit-node-translations) expose
+    the local X, Y and Z positions of 5,848 nodes in 622 models.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

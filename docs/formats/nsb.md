@@ -12,7 +12,9 @@ you can also [edit texture transforms](#edit-texture-transforms).
 The [geometry editor](#edit-vertex-colors-and-texture-coordinates) covers
 vertex colors and texture coordinates in 728 models. All 1,009 models
 support [vertex position edits](#edit-vertex-positions), and 762 have
-[editable normals](#edit-normals). You can [preview the edited shapes
+[editable normals](#edit-normals). You can also [edit the local translations
+of scene nodes](#edit-node-translations) in 622 models.
+You can [preview the edited shapes
 in OBJ format](#preview-a-mesh) or [include materials and textures](#preview-materials-and-textures).
 Animation keyframes remain binary.
 
@@ -44,6 +46,7 @@ keeps the original member name, including the compression suffix.
 * Optional `direct.csv` identifies the direct-color RGBA PNGs.
 * Optional `materials.csv` supplies lighting colors and polygon alpha.
 * Optional `transforms.csv` supplies stored texture scales, rotations and translations.
+* Optional `translations.csv` supplies local positions of scene nodes.
 * Optional `vertex_colors.csv` and `texcoords.csv` supply shape display list parameters.
 * Optional `vertices.csv` supplies the stored components of each vertex.
 * Optional `normals.csv` supplies the normal vectors used for lighting.
@@ -118,6 +121,34 @@ rounds to the nearest multiple of 1/4096, with ties to even. Rounded values
 must be at least −8 and below 8 for rotation, or at least −524288 and
 below 524288 for the other fields. Run `ninja pac` after editing. Move
 `transforms.csv` aside and rerun configure to use the binary values again.
+
+## Edit node translations
+
+Export the stored node positions from a split model or the whole tree.
+The command skips models without stored translations and refuses to
+overwrite existing tables.
+
+```sh
+python tools/nsb.py translations extract/eur_pac/nsb
+python tools/configure.py eur --nsb extract/eur_pac/nsb
+ninja pac-sha1
+```
+
+In `translations.csv`, edit `x`, `y` and `z` in the node's local frame.
+For example, increasing `y` from 1 to 1.5 adds half a unit along that
+axis before parent transforms. Decimal values round to the nearest
+multiple of 1/4096, with ties to even. The rounded range is −524288
+through 524287.999755859375.
+
+Keep each row once, in any order. Keep `index`, `name` and `source`
+unchanged. Indices can have gaps because nodes with implicit zero
+translation have no row. The source is the original 12 bytes in hex.
+The build detects conflicting edits to these bytes in `MDL0.bin`.
+
+Run `ninja pac` after edits. To use the binary values again, move the
+CSV aside and rerun configure. Both OBJ previews show shape coordinates
+before node transforms. Check placement in the game, where animation
+can also override the stored values.
 
 ## Edit vertex colors and texture coordinates
 
@@ -676,6 +707,37 @@ An edit covering all three pairs rebuilt only `RPG3D_MAP.pac`. Restoring
 the table recovered the original ROM SHA-1. With all 122 tables enabled
 and unedited, all 73 archives matched byte for byte. Rendering in the
 game remains unverified.
+
+## Scene node records
+
+The [node reader](../../tools/nodes.py) starts at `MDL0.bin` offset
+0x40. The byte at 0x17 gives the node count. The dictionary contains
+one u32 offset per node relative to 0x40. In all 1,009 BYYP models,
+the records follow the dictionary in order and end at the scene
+command offset stored at 0x04.
+
+Each record starts with u16 flags and a halfword used by full rotations.
+The following fields appear in order when the corresponding flag is clear.
+
+| Clear bit | Stored data | Bytes |
+| --- | --- | ---: |
+| 0 | Translation X, Y, Z as signed 32-bit words | 12 |
+| 1 | Rotation pair if bit 3 is set, otherwise eight more halfwords | 4 or 16 |
+| 2 | Scale and inverse scale | 24 |
+
+ARM9 at `0x02048C48` handles scene commands 06, 26, 46 and 66.
+The static path looks up the node at `0x02048DE8`, tests flag bit 0
+at `0x02048E3C` and copies the three words at record offset 4 into
+result offsets 0x4C–0x54. Model byte 0x15 selects the matrix writer
+at `0x0204D914` or `0x0204D9C4`. Both submit these words unchanged
+as geometry command 0x1C (translation) or the last row of command
+0x19 (4×3 matrix). The matrix uses 12 fractional bits. The compact
+rotation path at `0x02048EBC` also uses 0x1000 for a unit coefficient.
+
+Of 7,416 nodes, 5,848 have stored translations. Replacing all triples
+with signed limits and a negative fraction changed only the intended
+fields across all six layouts with translations. Unedited tables
+reproduced all 73 archives and the original ROM SHA-1.
 
 ## Shape display lists
 

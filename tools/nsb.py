@@ -5,6 +5,7 @@ Usage:
     python tools/nsb.py export extract/eur_pac/Data_arc_pac extract/eur_pac/nsb
     python tools/nsb.py materials extract/eur_pac/nsb
     python tools/nsb.py transforms extract/eur_pac/nsb
+    python tools/nsb.py translations extract/eur_pac/nsb
     python tools/nsb.py geometry extract/eur_pac/nsb
     python tools/nsb.py vertices extract/eur_pac/nsb
     python tools/nsb.py normals extract/eur_pac/nsb
@@ -27,6 +28,7 @@ from pathlib import Path
 
 import geometry
 import materials
+import nodes
 import tex0
 import teximage
 from lz import LZ11, compress, decompress
@@ -189,6 +191,11 @@ def edited_blocks(
             if filename != "MDL0.bin":
                 raise ValueError(f"{table}: {kind} require a model")
             payload = materials.apply(payload, table, transform=kind == "transforms")
+    table = folder / "translations.csv"
+    if table.exists():
+        if filename != "MDL0.bin":
+            raise ValueError(f"{table}: translations require a model")
+        payload = nodes.apply(payload, table)
     if filename == "MDL0.bin":
         payload = geometry.apply(payload, folder)
     elif any((folder / name).exists() for name in geometry.TABLES.values()):
@@ -246,6 +253,10 @@ def main() -> None:
         "transforms", help="export stored texture transforms from split models"
     )
     transforms.add_argument("folder", type=Path)
+    translations = commands.add_parser(
+        "translations", help="export stored node translations from split models"
+    )
+    translations.add_argument("folder", type=Path)
     shapes = commands.add_parser(
         "geometry",
         help="export vertex colors and texture coordinates from split models",
@@ -307,6 +318,8 @@ def main() -> None:
         export(args.source, args.output)
     elif args.command in ("materials", "transforms"):
         materials.export(args.folder, transform=args.command == "transforms")
+    elif args.command == "translations":
+        nodes.export(args.folder)
     elif args.command in geometry.EXPORTS:
         geometry.export(args.folder, kind=args.command)
     elif args.command == "palettes":

@@ -22,6 +22,7 @@ Usage:
     python tools/configure.py eur --questions extract/eur_pac/questions
     python tools/configure.py eur --tutorial-text extract/eur_pac/tutorial_text
     python tools/configure.py eur --tutorial-commands extract/eur_pac/tutorial_commands
+    python tools/configure.py eur --rpg-text extract/eur_pac/rpg_text
 
 Ninja targets:
     (default)     objdiff.json, dsd checks and the SHA-1 comparison
@@ -53,6 +54,7 @@ import card_limit
 import card_text
 import ninja_syntax
 import pac
+import rpg_text
 import tutorial_text
 from get_platform import get_platform
 
@@ -147,6 +149,7 @@ parser.add_argument("--multicells", type=Path, help="read NMCR group and NMAR an
 parser.add_argument("--questions", type=Path, help="read text and JSON duel questions from this directory")
 parser.add_argument("--tutorial-text", type=Path, help="read tuto_text_<language>.jsonl files from this directory")
 parser.add_argument("--tutorial-commands", type=Path, help="read tuto_cmd_<lesson>.csv files from this directory")
+parser.add_argument("--rpg-text", type=Path, help="read RPG <group>_<language>.jsonl files from this directory")
 parser.add_argument("--compiler", type=Path, help="pre-installed mwccarm root (contains <version>/mwccarm.exe)")
 parser.add_argument("--dsd", type=Path, help="pre-installed dsd executable")
 parser.add_argument("-w", dest="wine", default="./wibo", help="wibo/wine path (Linux/macOS only)")
@@ -184,6 +187,18 @@ if args.tutorial_text:
             tutorial_sources[language] = path.as_posix()
     if not tutorial_sources:
         parser.error(f"no supported tuto_text_<language>.jsonl files in {args.tutorial_text}")
+
+rpg_sources = {}
+if args.rpg_text:
+    for path in sorted(args.rpg_text.glob("*.jsonl")):
+        if path.is_file():
+            try:
+                idx, txt, _ = rpg_text.filenames(path)
+            except ValueError as error:
+                parser.error(str(error))
+            rpg_sources[idx] = (txt, path.as_posix())
+    if not rpg_sources:
+        parser.error(f"no RPG message files in {args.rpg_text}")
 
 command_sources = {}
 if args.tutorial_commands:
@@ -396,6 +411,9 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("question", "$python tools/ydq.py build $in $out", description="QUESTION $out")
     n.rule("tutorial_text", "$python tools/tutorial_text.py build $language $in $out", description="TUTORIAL TEXT $language")
     n.rule("tutorial_cmd", "$python tools/tutorial_cmd.py build $in $out", description="TUTORIAL COMMANDS $out")
+    n.rule("rpg_text", "$python tools/rpg_text.py build $in $directory", description="RPG TEXT $out")
+    n.rule("pack_many", "$python tools/pac.py pack $in $directory $out --replace-list $out.rsp",
+           rspfile="$out.rsp", rspfile_content="$replacements", description="PACK $out")
     n.rule("card_limit", "$python tools/card_limit.py build $in $out", description="LIMIT $out")
     n.rule("pack_pac", "$python tools/pac.py pack $in $directory $out $options", description="PACK $out")
     n.rule("narc", "$python tools/narc.py build $in $out", description="NARC $out")
@@ -538,6 +556,12 @@ def raw_sources(files: dict[str, bytes]) -> MemberSources:
             if filename not in names:
                 parser.error(f"no compressed member {filename} in {path}")
             result.setdefault(path, {})[names[filename]] = [src.as_posix() for src in edits.values()]
+    if rpg_sources:
+        indexes = dict(pac.parse_pac(files[f"Data_arc_pac/{rpg_text.INDEX}.pac"]))
+        texts = dict(pac.parse_pac(files[f"Data_arc_pac/{rpg_text.TEXT}.pac"]))
+        for idx, (txt, source) in rpg_sources.items():
+            if idx not in indexes or txt not in texts:
+                parser.error(f"no RPG message pair for {source}")
     if command_sources:
         path = "Data_arc_pac/tutorial.pac"
         members = dict(pac.parse_pac(files[path]))
@@ -565,6 +589,20 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
     """Track editable members as inputs only. Ninja must never re-extract over edits."""
     directory = project.build / "pac"
     outputs = []
+    rpg_files = {}
+    if rpg_sources:
+        folder = directory / "rpg_text"
+        indexes = {}
+        texts = {}
+        for idx, (txt, text_path) in rpg_sources.items():
+            template = extract_path / f"{project.version}_pac" / "Data_arc_pac" / rpg_text.INDEX / idx
+            indexes[idx] = (folder / idx).as_posix()
+            texts[txt] = (folder / txt).as_posix()
+            n.build([indexes[idx], texts[txt]], "rpg_text", [text_path, template.as_posix()],
+                    implicit=["tools/rpg_text.py", "tools/message_text.py", "tools/card_text.py", "tools/card_prop.py"],
+                    variables={"directory": folder.as_posix()})
+        rpg_files[f"Data_arc_pac/{rpg_text.INDEX}.pac"] = indexes
+        rpg_files[f"Data_arc_pac/{rpg_text.TEXT}.pac"] = texts
     for path, data in files.items():
         template = (project.extract / "files" / path).as_posix()
         output = (directory / "files" / path).as_posix()
@@ -577,6 +615,12 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                         implicit=["tools/deck.py", "tools/card_prop.py", "tools/pac.py"])
                 continue
             members = {name: (source / pac.safe_name(name)).as_posix() for name, _ in pac.parse_pac(data)}
+            if path in rpg_files:
+                members.update(rpg_files[path])
+                replacements = json.dumps(list(rpg_files[path].values())).replace("$", "$$")
+                n.build(output, "pack_many", template, implicit=["tools/pac.py", *members.values()],
+                        variables={"directory": source.as_posix(), "replacements": replacements})
+                continue
             options = []
             if path in question_sources:
                 ids = source.parent / "bin2" / "card_intid.bin"
@@ -591,7 +635,7 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                 for name, csv_path in command_sources.items():
                     generated = (directory / "generated" / name).as_posix()
                     n.build(generated, "tutorial_cmd", [csv_path, ids.as_posix()],
-                            implicit=["tools/tutorial_cmd.py", "tools/tutorial_text.py", "tools/card_text.py",
+                            implicit=["tools/tutorial_cmd.py", "tools/tutorial_text.py", "tools/message_text.py", "tools/card_text.py",
                                       "tools/card_prop.py", "tools/lz.py"])
                     members[name] = generated
                     options.append(f"--replace {generated}")
@@ -599,7 +643,7 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                     name = f"tuto_text_{language}.bin"
                     generated = (directory / "generated" / name).as_posix()
                     n.build(generated, "tutorial_text", [text_path],
-                            implicit=["tools/tutorial_text.py", "tools/card_text.py", "tools/card_prop.py"],
+                            implicit=["tools/tutorial_text.py", "tools/message_text.py", "tools/card_text.py", "tools/card_prop.py"],
                             variables={"language": language})
                     members[name] = generated
                     options.append(f"--replace {generated}")
@@ -808,6 +852,7 @@ def main() -> int:
         n.build("build.ninja", "configure", implicit=[
             "tools/configure.py", "tools/pac.py", "tools/card_text.py", "tools/card_limit.py",
             "tools/card_picture.py", "tools/card_picture64.py", "tools/tutorial_text.py",
+            "tools/message_text.py", "tools/rpg_text.py",
             DSD, *project.dsd_configs()
         ])
         n.newline()

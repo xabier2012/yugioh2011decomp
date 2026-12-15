@@ -376,6 +376,7 @@ def main() -> int:
     pack.add_argument("output", type=Path)
     pack.add_argument("--replace", type=Path, action="append", default=[],
                       help="use a generated file for the member of the same name (repeatable)")
+    pack.add_argument("--replace-list", type=Path, help="JSON array of generated member paths")
     pack.add_argument("--raw-list", type=Path, help="JSON array of raw, palette, map and tile input paths")
     config = sub.add_parser("rom-config", help="prepare a dsd configuration for ninja pac")
     config.add_argument("source", type=Path)
@@ -387,13 +388,18 @@ def main() -> int:
         rom_config(args.source, args.files, args.output)
         return 0
     if args.cmd == "pack":
-        if args.raw_list and args.output.exists() and args.output.samefile(args.raw_list):
-            raise ValueError("output would overwrite the raw member list")
-        raw = json.loads(args.raw_list.read_text(encoding="utf-8")) if args.raw_list else []
-        if not isinstance(raw, list) or not all(isinstance(item, str) for item in raw):
-            raise ValueError("expected an array of uncompressed member paths")
+        def member_list(path: Path | None) -> tuple[Path, ...]:
+            if path is None:
+                return ()
+            if args.output.exists() and args.output.samefile(path):
+                raise ValueError("output would overwrite the member list")
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(data, list) or not all(isinstance(item, str) for item in data):
+                raise ValueError(f"expected an array of member paths in {path}")
+            return tuple(map(Path, data))
+
         pack_directory(args.template, args.directory, args.output, *args.replace,
-                       raw_members=tuple(map(Path, raw)))
+                       *member_list(args.replace_list), raw_members=member_list(args.raw_list))
         return 0
 
     rom = args.rom.read_bytes()

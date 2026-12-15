@@ -7,16 +7,13 @@ Usage:
 """
 
 import argparse
-import json
 import struct
 import sys
 from collections.abc import Iterable
 from pathlib import Path
 
-from card_text import unique_fields
+from message_text import LANGUAGES, encode_block, export_line, read_blocks
 
-LANGUAGES = tuple("jegfisk")
-CODECS = {lang: "cp1252" for lang in "egfis"} | {"j": "cp932", "k": "cp949"}
 COUNT = 730
 ENTRY = struct.Struct("<II")
 INDEX_SIZE = COUNT * ENTRY.size
@@ -25,16 +22,7 @@ BUFFER_SIZE = 0x400
 
 
 def encode_text(language: str, text: str) -> bytes:
-    if not isinstance(text, str) or "\0" in text:
-        raise ValueError("expected text without embedded NULs")
-    codec = CODECS[language]
-    raw = text.encode(codec)
-    if raw.decode(codec) != text:
-        raise ValueError(f"text does not round-trip in {codec}")
-    block = raw + bytes(4 - len(raw) % 4)
-    if len(block) > BUFFER_SIZE:
-        raise ValueError(f"padded text exceeds {BUFFER_SIZE} bytes")
-    return block
+    return encode_block(language, text, BUFFER_SIZE)
 
 
 def export_lines(language: str, data: bytes) -> list[str]:
@@ -45,14 +33,7 @@ def export_lines(language: str, data: bytes) -> list[str]:
     for i, (offset, size) in enumerate(ENTRY.iter_unpack(data[:INDEX_SIZE])):
         if offset != pos or not size or size % 4 or size > len(data) - pos:
             raise ValueError(f"invalid tutorial text range at ID {i}")
-        block = data[pos : pos + size]
-        try:
-            text = block.rstrip(b"\0").decode(CODECS[language])
-            if encode_text(language, text) != block:
-                raise ValueError("invalid termination, padding or encoding")
-        except ValueError as error:
-            raise ValueError(f"{language}, ID {i}: {error}") from error
-        lines.append(json.dumps({"id": i, "text": text}, ensure_ascii=False))
+        lines.append(export_line(language, i, data[pos : pos + size], BUFFER_SIZE))
         pos += size
     if pos != len(data):
         raise ValueError("trailing bytes after tutorial text")
@@ -60,24 +41,9 @@ def export_lines(language: str, data: bytes) -> list[str]:
 
 
 def build_file(language: str, lines: Iterable[str]) -> bytes:
-    records = {}
-    for number, line in enumerate(lines, 1):
-        try:
-            row = json.loads(line, object_pairs_hook=unique_fields)
-            if not isinstance(row, dict) or row.keys() != {"id", "text"}:
-                raise ValueError("expected id and text")
-            i = row["id"]
-            if type(i) is not int or not 0 <= i < COUNT or i in records:
-                raise ValueError(f"invalid or duplicate tutorial text ID {i!r}")
-            records[i] = encode_text(language, row["text"])
-        except ValueError as error:
-            raise ValueError(f"{language}, line {number}: {error}") from error
-    if len(records) != COUNT:
-        raise ValueError(f"expected {COUNT} texts, found {len(records)}")
-
+    records = read_blocks(language, lines, [BUFFER_SIZE] * COUNT, "tutorial")
     data = bytearray(INDEX_SIZE)
-    for i in range(COUNT):
-        block = records[i]
+    for i, block in enumerate(records):
         ENTRY.pack_into(data, i * ENTRY.size, len(data), len(block))
         data.extend(block)
     return bytes(data)

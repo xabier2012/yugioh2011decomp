@@ -126,6 +126,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 26. [Lesson commands](formats/tutorial.md#edit-lesson-commands) rebuild
     18 scripts from CSV with checks for dialogue, card and label references.
     All 79 members of `tutorial.pac` now have editable sources.
+27. [RPG messages](formats/rpg_text.md) rebuild 581 pairs of indexes
+    and text files from 90,671 editable entries in seven languages.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

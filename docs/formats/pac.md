@@ -58,6 +58,8 @@ For tutorial and puzzle scenarios, use `--questions` with
 For [tutorial dialogue](tutorial.md), use `--tutorial-text` with a
 directory of JSON Lines files. For [lesson commands](tutorial.md#edit-lesson-commands),
 use `--tutorial-commands` with a directory of CSV files.
+For [RPG messages](rpg_text.md), use `--rpg-text` to rebuild both the
+index and text archives from one directory of JSON Lines files.
 For the six lists in `bin.pac`, use
 [`--limits` with a directory of JSON files](cards.md#edit-a-list).
 For the small pictures and their offset table in `card.pac`, use

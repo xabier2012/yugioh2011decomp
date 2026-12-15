@@ -6,6 +6,9 @@
 
 #include "types.h"
 
+#define OS_IE_V_BLANK (1u << 0)
+u32 OS_SetIrqMask(u32 mask);
+
 // Lock IDs 0x40-0x7F for the card and cartridge buses. OS_GetLockID returns -3 when none is
 // free.
 s32 OS_GetLockID(void);

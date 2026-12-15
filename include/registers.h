@@ -6,6 +6,8 @@
 
 #include "types.h"
 
+#define REG_IE (*(vu32 *)0x04000210)
+
 // 2D engine A
 #define REG_DISPCNT (*(vu32 *)0x04000000)
 #define REG_BG0CNT (*(vu16 *)0x04000008)

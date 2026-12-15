@@ -31,7 +31,7 @@ def unit(name, complete=False, match=True):
 def test_overlapping_addresses_and_incomplete_units(capsys):
     units = [
         unit("src/ov016/transition", complete=True),
-        unit("_dsd_gap@ov002_1", match=False),
+        unit("_dsd_gap@ov006_1", match=False),
         unit("src/main/test"),
     ]
     report = {
@@ -48,7 +48,7 @@ def test_overlapping_addresses_and_incomplete_units(capsys):
         report,
         {
             ("ov016", "Entry"): cp.Symbol(0x02151B00),
-            ("ov002", "Entry"): cp.Symbol(0x02151B00, unknown_size=True),
+            ("ov006", "Entry"): cp.Symbol(0x02151B00, unknown_size=True),
             ("main", "Entry"): cp.Symbol(0x020180D0),
         },
     )
@@ -79,6 +79,12 @@ def test_overlapping_addresses_and_incomplete_units(capsys):
 )
 def test_main_boundaries(address, group):
     assert cp.ownership("main", cp.Symbol(address), 4) == group
+
+
+def test_startup_logo_range():
+    assert cp.ownership("ov002", cp.Symbol(0x02151B00), 0x210) == "game"
+    assert cp.ownership("ov002", cp.Symbol(0x021522F4), 0x64) == "game"
+    assert cp.ownership("ov002", cp.Symbol(0x02152358), 4) == "unclassified"
 
 
 def test_crossing_boundary():

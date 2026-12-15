@@ -1274,7 +1274,7 @@ void Save_InitLanguage(void) {
     s32 language;
 
     OS_GetOwnerInfo(&info);
-    if (data_020b7c8c.region == 3) {
+    if (gGameState.region == 3) {
         switch (info.language) {
         case 7:
             language = 6;
@@ -1289,7 +1289,7 @@ void Save_InitLanguage(void) {
             language = 6;
             break;
         }
-    } else if (data_020b7c8c.region == 2) {
+    } else if (gGameState.region == 2) {
         switch (info.language) {
         case 2:
             language = 3;
@@ -1310,7 +1310,7 @@ void Save_InitLanguage(void) {
         default:
             goto english;
         }
-    } else if (data_020b7c8c.region == 1) {
+    } else if (gGameState.region == 1) {
         switch (info.language) {
         case 2:
             language = 3;

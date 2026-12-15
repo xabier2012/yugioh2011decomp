@@ -4,12 +4,10 @@
 
 #include "overlay.h"
 
+#include "functions.h"
 #include "variables.h"
 
-void Heap_FreeTransitionGroups(void);
-void Overlay_ClearVBlankCallback(void);
 void Overlay_LoadRequested(void);
-void Overlay_SetCallback(OverlayCallback callback);
 
 void Overlay_ApplyTransition(void) {
     OverlayState *state = &gOverlayState;

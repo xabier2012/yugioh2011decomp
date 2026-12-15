@@ -18,7 +18,7 @@ BOOL ScriptState_Init(s32 objCount) {
 
     MIi_CpuClear32(0, state, sizeof(ScriptState));
     sScriptState.objCount = objCount;
-    state->seed = (u16)data_020b7c8c.unk_38;
+    state->seed = (u16)gGameState.unk_38;
     for (; i < 0x100; i++) {
         state->slots[i].id = -1;
     }

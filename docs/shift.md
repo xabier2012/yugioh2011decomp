@@ -140,13 +140,18 @@ python -m pytest -q tools/test_shift.py tools/test_transition_overlays.py
 python tools/check_transition.py build/eur build/eur/shift-ov016 build/eur/shift-transition
 ```
 
-The CPU test reads the callback at 0x02015FC8 in main and starts
-overlay 2 at stage index 4, the null entry. After main consumes the
-request, the test replaces overlay 2 with 16 in memory and calls
+The CPU test reads the callback at 0x02015FC8 in main and checks
+the [startup dispatcher](code_progress.md#overlay-2-startup-logos).
+It supplies zero and one to test each of the first three stages,
+executes stage 3 and checks that both display buffers are freed
+before the transition groups. Stage 4 is the null entry.
+After main consumes the request, the test replaces overlay 2
+with 16 in memory and calls
 the installed function. It checks the load order, pending flag and
 final callback, then calls the consumer again to check that it stays
-idle. Heap, interrupt, cache and physical overlay operations are
-stubbed. The test stops before running the overlay 31 callback.
+idle. The callback setters run against memory-backed interrupt registers.
+Heap, cache and physical overlay operations are stubbed. The test
+stops before running the overlay 31 callback.
 
 ## Runtime checks and limits
 

@@ -10,15 +10,6 @@
 #include "overlay.h"
 #include "types.h"
 
-typedef struct {
-    /* 0x00 */ u8 unk_00[0x30];
-    /* 0x30 */ s32 region; // chooses the console language mapping and card back
-    /* 0x34 */ u8 unk_34[4];
-    /* 0x38 */ u32 unk_38;
-} UnkStruct_020b7c8c;
-
-extern UnkStruct_020b7c8c data_020b7c8c;
-
 // One global struct. dsd gave many of its fields a `data_` symbol of their own, because the
 // code reaches them through literal pool constants that point inside it (docs/dsd_fixes.md,
 // fix 6): the fields used from C are folded back; the others still have their symbol, so a
@@ -26,7 +17,12 @@ extern UnkStruct_020b7c8c data_020b7c8c;
 // The per-slot tables have 4 entries: inferred from the layout (with 4, each table ends exactly
 // where the next field begins); the functions decompiled so far do not check the slot.
 typedef struct {
-    /* 0x000 */ u8 unk_000[0x7C];
+    /* 0x000 */ u8 unk_000[0x64];
+    /* 0x064 */ s32 overlayStage;
+    /* 0x068 */ u32 unk_068;
+    /* 0x06C */ u32 unk_06C;
+    /* 0x070 */ u32 unk_070;
+    /* 0x074 */ u8 unk_074[0x7C - 0x74];
     /* 0x07C */ s32 unk_07C;
     /* 0x080 */ s32 mode; // set by the functions of src/main/duel_setup.c; meanings not known yet
     /* 0x084 */ s32 unk_084;
@@ -63,7 +59,23 @@ typedef struct {
     /* 0x7AA */ u16 unk_7AA;
 } DuelSetup; // at least 0x7AC bytes; more fields follow
 
+// Overlay 2 indexes the stage through the game state. Main also addresses
+// the same storage through the separate gDuelSetup symbol at +0xB00.
+typedef struct {
+    /* 0x000 */ OverlayCallback callback;
+    /* 0x004 */ VBlankCallback vblankCallbacks[3];
+    /* 0x010 */ u8 unk_010[0x18 - 0x10];
+    /* 0x018 */ u32 unk_18;
+    /* 0x01C */ u8 unk_01C[0x30 - 0x1C];
+    /* 0x030 */ s32 region; // chooses the console language mapping and card back
+    /* 0x034 */ u8 unk_034[4];
+    /* 0x038 */ u32 unk_38;
+    /* 0x03C */ u8 unk_03C[0xB00 - 0x3C];
+    /* 0xB00 */ DuelSetup duelSetup;
+} GameState;
+
 extern const s16 data_0209d568[]; // 4096 {sin, cos} pairs, 1.3.12 fixed point (0x1000 = 1.0)
+extern GameState gGameState;
 extern DuelSetup gDuelSetup;
 
 // The loader and heap manager also address some of these fields separately.

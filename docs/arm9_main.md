@@ -80,6 +80,7 @@ name also rests on its neighbours or on how it is called. Sorted by address.
 | 0x02050930 | `OS_SNPrintf` | TwlSDK OS | `(dest, size, format, ...)`: variadic wrapper of `OS_VSNPrintf` | likely |
 | 0x0205152c | `OS_GetConsoleType` | TwlSDK OS | Caches a word built from 0x80000001 and hardware flags from the table at 0x02051560. `Save_HasIoError` checks the high byte for 0x80 | likely |
 | 0x02051afc | `DC_StoreRange` | TwlSDK OS | `(addr, size)`, ARM: cleans (`mcr p15, 0, rN, c7, c10, 1`) every 32-byte data cache line from `addr` to `addr + size`, with no drain of the write buffer. It sits among the other cache functions (0x02051a80-0x02051b54: clean and clean-invalidate by set/way, invalidate, clean-invalidate and drain by range, drain the write buffer, invalidate the instruction cache all and by range), which keep their `func_` names until they are named from the library side | likely |
+| 0x02050414, 0x02050440, 0x02050470 | `OS_SetIrqMask`, `OS_EnableIrqMask`, `OS_DisableIrqMask` | TwlSDK OS | Save IME at 0x04000208, disable interrupts, replace, OR or clear bits of IE at 0x04000210, restore IME and return the previous IE. The callback setters call the first routine twice. | verified |
 | 0x02052600 | `OS_GetTick` | TwlSDK OS | Reads timer 0 in a critical section and extends it with the overflow count, checking the pending timer interrupt (bit 3) near wraparound | verified |
 | 0x02052ffc | `OS_GetOwnerInfo` | TwlSDK OS | Unpacks the firmware language from bits 0-2 at +0x64, color and birthday. Copies the nickname and comment (10 and 26 UTF-16 units), terminates them and records their lengths | verified |
 | 0x02053208 | `OS_Terminate` | TwlSDK OS | Clears and calls a registered callback before entering the halt loop at 0x02053238 | likely |
@@ -150,6 +151,7 @@ and `libs/msl/include/`.
 
 | Range | Unit | What it is | Certainty |
 | --- | --- | --- | --- |
+| 0x02014ff0-0x020150ac | [`src/main/overlay_callbacks.c`](../src/main/overlay_callbacks.c) | Install the overlay entry point, reset [stage state](code_progress.md#overlay-2-startup-logos) and update VBlank callbacks. | verified code and fourteen relocations |
 | 0x02016d14-0x02016d40 | [`src/main/overlay.c`](../src/main/overlay.c) | [Apply deferred overlay changes](code_progress.md#overlay-16-transition). The request writer immediately before it is still delinked. | verified code and five relocations |
 | 0x02018230-0x020185dc | `src/main/deck.c` | Decks: load a `.ydc` file (counts at +8, then main, extra and side lists), enforce the per-card limit, store and restore deck slots with their names | verified (code); side/extra naming likely |
 | 0x02022bf4-0x02022d70 | [`src/main/card_info.c`](../src/main/card_info.c) | [Card information panel](#card-information-panel), including the link icon, animation cleanup, description mask and nine shared slots at 0x021115b8 | verified code and slot storage, original file start open |
@@ -216,7 +218,8 @@ beyond what the code proves.
 
 | Name | Address | Evidence | Certainty |
 | --- | --- | --- | --- |
-| `Overlay_SetCallback`, `Overlay_ClearVBlankCallback` | 0x02014ff0, 0x02015084 | Write the function pointer at 0x020b7c8c and clear the next word while masking interrupt bit 0, respectively. | verified writes, likely VBlank role |
+| [Overlay callbacks](../src/main/overlay_callbacks.c) | 0x02014ff0–0x020150ac | Five Thumb functions store the overlay callback and reset stage state, set three VBlank slots or clear the first one. The handler at 0x02015fcc, registered for bit 0 at 0x02015c64, calls non-null slots at +12, +8 and +4 in that order. | verified |
+| `Display_FreeBuffer` | 0x02015910 | Passes the pointer selected by 0x02015864 to `Heap_Free`. Selectors 1 and 2 use the two pointers at 0x020b6a28. Initialization at 0x02015884 sets up transfers to the main and sub OAM regions at 0x07000000 and 0x07000400. | verified |
 | `Heap_FreeTransitionGroups`, `Overlay_LoadRequested` | 0x0201657c, 0x02016748 | The first visits heap groups 0 through 2 using the release callback at 0x0201652c. The second processes both request indices through 0x0201671c. | verified control flow |
 | `Link_GetMode`, `Link_GetLevel`, `CardInfo_LoadLinkIcons` | 0x0200ff44, 0x0201000c, 0x02020bf8 | The loader skips mode 0, chooses `wf_icons` in mode 2 and `wl_icons` otherwise. Each has a background and a sprite version. The draw routine indexes these images by level. | verified selection, likely link strength |
 | `Display_GetScreenBase`, `Display_GetCharBase` | 0x0201b42c, 0x0201b47c | Dispatch by layer to screen map and character memory helpers. The character lookup also returns OBJ bases for layers 4 and 9. | verified |

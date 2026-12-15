@@ -1918,7 +1918,7 @@ void *Card_LoadFrame128(s32 frame) {
         STD_CopyString(path, sCardFrame128SynchroPath);
         break;
     default:
-        switch (data_020b7c8c.region) {
+        switch (gGameState.region) {
         case 0: // Japanese card back
             STD_CopyString(path, sCardFrame128BackJPath);
             break;

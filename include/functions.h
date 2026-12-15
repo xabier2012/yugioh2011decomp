@@ -10,6 +10,7 @@
 
 #include "types.h"
 
+void Heap_FreeTransitionGroups(void);
 void *Heap_Alloc(s32 size, s32 align, s32 group);
 void Heap_Free(void *ptr);
 void *File_Load(const char *path, s32 align, s32 group);

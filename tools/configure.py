@@ -7,6 +7,7 @@ Usage:
     python tools/configure.py eur --no-extract
     python tools/configure.py eur --card-props extract/eur_pac/card_prop.csv
     python tools/configure.py eur --card-text extract/eur_pac/text
+    python tools/configure.py eur --decks extract/eur_pac/decks.jsonl
 
 Ninja targets:
     (default)     objdiff.json, dsd checks and the SHA-1 comparison
@@ -115,6 +116,7 @@ parser.add_argument("--card-passwords", type=Path, help="read card passwords fro
 parser.add_argument("--card-genres", type=Path, help="read card genre flags from this CSV for the PAC build")
 parser.add_argument("--card-links", type=Path, help="read card links from this CSV for the PAC build")
 parser.add_argument("--card-text", type=Path, help="read card_text_<language>.jsonl files from this directory")
+parser.add_argument("--decks", type=Path, help="read decks from this JSON Lines file for the PAC build")
 parser.add_argument("--compiler", type=Path, help="pre-installed mwccarm root (contains <version>/mwccarm.exe)")
 parser.add_argument("--dsd", type=Path, help="pre-installed dsd executable")
 parser.add_argument("-w", dest="wine", default="./wibo", help="wibo/wine path (Linux/macOS only)")
@@ -308,6 +310,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("layout", "$python tools/link_layout.py $in $layout $options", description="LAYOUT $layout")
     n.rule("card_table", "$python tools/card_prop.py build --table $table $in $out", description="CARD TABLE $out")
     n.rule("card_text", "$python tools/card_text.py build $language $in $directory", description="CARD TEXT $language")
+    n.rule("decks", "$python tools/deck.py build $in $out", description="DECKS $out")
     n.rule("pack_pac", "$python tools/pac.py pack $in $directory $out $options", description="PACK $out")
     n.rule("pac_config", "$python tools/pac.py rom-config $in $files $out", description="PAC CONFIG")
     n.rule("copy_file", '$python -c "import shutil, sys; shutil.copyfile(*sys.argv[1:])" $in $out',
@@ -413,6 +416,11 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
         outputs.append(output)
         if path.endswith(".pac"):
             source = extract_path / f"{project.version}_pac" / Path(path).with_suffix("")
+            if path == "Data_arc_pac/deck.pac" and args.decks:
+                ids = source.parent / "bin2" / "card_intid.bin"
+                n.build(output, "decks", [template, ids.as_posix(), args.decks.as_posix()],
+                        implicit=["tools/deck.py", "tools/card_prop.py", "tools/pac.py"])
+                continue
             members = {name: (source / pac.safe_name(name)).as_posix() for name, _ in pac.parse_pac(data)}
             options = []
             if path == "Data_arc_pac/bin2.pac":

@@ -51,6 +51,9 @@ archive, `pack --replace path/to/card_prop.bin` substitutes that file for
 the member with the same name. Repeat `--replace` for additional members.
 Each name must occur in the template and may be replaced only once.
 
+To rebuild all 305 members of `deck.pac` together, use
+[`--decks` with a JSON Lines file](cards.md#edit-decks).
+
 ## Layout
 
 All integers are little-endian. The archive is made of 0x200-byte blocks.

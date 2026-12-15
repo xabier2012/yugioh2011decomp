@@ -76,8 +76,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [pack slots and passwords](formats/cards.md#edit-pack-slots-and-card-passwords),
    [genres and links](formats/cards.md#edit-genres-and-links) can be edited in CSV.
 3. [Card names and descriptions](formats/cards.md#edit-card-names-and-descriptions)
-   can be edited in JSON Lines for all eight language suffixes. Other tables,
-   decks, limit lists and graphics remain to be converted.
+   can be edited in JSON Lines for all eight language suffixes.
+4. [All 305 decks](formats/cards.md#edit-decks) can be edited in JSON Lines.
+   Limit lists, other tables and graphics remain to be converted.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

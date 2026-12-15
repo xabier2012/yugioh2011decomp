@@ -25,6 +25,44 @@ a third-party write-up and not yet checked; **open** = unknown.
 | `deck.pac`: `*.ydc` | 8-byte header, then three lists, each a `u16` count followed by that many `u16` cids | verified: the loader `Deck_Load` (`src/main/deck.c`) reads them from offset 8 and does not read the header. The three lists are main, extra and side in that order. The save decoder at 0x0202e968 sends marked side cards to +0x84 and other Fusion and Synchro Monsters to +0xA2 |
 | `bin.pac`: `pack_indx<lang>.bin`, `pack_name<lang>.bin`, `pack_desc<lang>.bin` | same index pattern as cards | community |
 
+## Edit decks
+
+After [extracting the PAC members](pac.md#build-a-rom-from-the-extracted-members),
+export the original `deck.pac` once. The exporter refuses to overwrite an existing file.
+
+```sh
+python tools/deck.py export extract/eur/files/Data_arc_pac/deck.pac extract/eur_pac/Data_arc_pac/bin2/card_intid.bin extract/eur_pac/decks.jsonl
+python tools/configure.py eur --decks extract/eur_pac/decks.jsonl
+ninja pac-sha1
+```
+
+Edit `decks.jsonl` in UTF-8 and run `ninja pac`. Each line contains a unique
+`name` (the original filename including `.ydc`) and three arrays, `main`, `extra`
+and `side`. Use the hexadecimal CID strings from the card tables, including the
+`0x` prefix and four uppercase digits. Repeat a CID for each copy. An empty
+array encodes a zero count. The writer preserves card order and recomputes
+the counts. It checks IDs against `card_intid.bin` and enforces the array
+capacities in [Deck](../../include/deck.h) (60, 15 and 15). It does not check
+deck legality or card types.
+
+With `--decks`, the PAC build takes every deck from JSON Lines. The original
+archive supplies the member order and the eight header bytes for each name.
+Edits in the extracted binary deck directory only apply without this option.
+If you already edited those binaries, pack the directory into a separate
+[archive](pac.md#rebuild-an-archive) and use that archive for export.
+
+**Verified on BYYP.** All 305 members follow the list order read by
+[Deck_Load](../../src/main/deck.c). Every file ends immediately after the side
+list, so its size is `14 + 2 * (mainCount + extraCount + sideCount)` bytes.
+Main decks contain 40–42 cards, extra and side decks 0–15 each. All 2,131
+distinct CIDs resolve to nonzero internal IDs. The 305 members, archive
+and full ROM rebuild byte for byte. Adding one main card in a temporary
+copy changed only the intended member and left both following lists intact.
+
+**Open.** The header has four distinct values. The first four bytes are
+always `01 CC CC CC`. The loader skips the entire header. The meaning of the
+bytes and the effects of edited decks in a duel remain unverified.
+
 ## Edit card properties in CSV
 
 Start with the [extracted PAC members](pac.md#build-a-rom-from-the-extracted-members).

@@ -98,10 +98,10 @@ with `palettes tiles maps` in `options`, corresponding to `--palettes`,
 
 | Access | Members | What the build accepts |
 | --- | ---: | --- |
-| `editor` | 15,264 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
+| `editor` | 15,265 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
 | `container` | 211 | `--narcs` rebuilds a directory of binary files. |
 | `raw` | 0 | Members with only a decoded byte stream as input. The `--lz` option remains available for compressed members. |
-| `binary` | 16 | Direct replacement of the extracted member. |
+| `binary` | 15 | Direct replacement of the extracted member. |
 
 The [RPG font](rpg_font.md) and [LCFont](lcfont.md) editors accept
 monochrome PNG sheets. The [FW editor](fw_font.md) rebuilds all eight
@@ -183,8 +183,9 @@ search keys per card from one JSON Lines file per pair. Use
 [`--card-password-costs`](cards.md#edit-password-costs) to change costs independently.
 For the 253 filename references in `bin.pac`, use
 [`--deck-index` with a CSV](cards.md#deck-filename-index).
-The same archive accepts [`--name-filter` with a JSON file](#edit-the-name-filter)
-and [`--rader-map` with a minimap CSV](rader_map.md).
+The same archive accepts [`--name-filter` with a JSON file](#edit-the-name-filter),
+[`--rader-map` with a minimap CSV](rader_map.md) and
+[`--evalplayer` with a profile adjustment CSV](evalplayer.md).
 For tutorial and puzzle scenarios, use `--questions` with
 [UTF-8 text](ydq.md) and [binary puzzle JSON](ydq.md#edit-a-binary-puzzle).
 For [tutorial dialogue](tutorial.md), use `--tutorial-text` with a

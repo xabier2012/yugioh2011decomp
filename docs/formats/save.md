@@ -120,6 +120,7 @@ The in-memory `SYS_` copy starts at 0x0212406c. See
 
 | Offset | Use |
 | ---: | --- |
+| 0x0022–0x0026 | Five bytes initialized to 20. [EvalPlayer](evalplayer.md) adjusts all five together if the new values stay in 5–40. |
 | 0x00EC, 0x01C8 | Two `NamedDeck` records selected by mode |
 | 0x0906, 0x116F | [Collection counts and per-card flags](cards.md#collection-and-text-lookups) |
 | 0x23B4 | List flags, including bit 2 set by the collection check |

@@ -61,6 +61,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 0 | 0x02145F58–0x0214600C | Game | [Flash file callbacks](#overlay-0-flash-file-callbacks) that connect the player to the game's heap and file loader. |
 | Overlay 2 | 0x02151B00–0x02152358 | Game | All six functions belong to the [startup logo sequence](#overlay-2-startup-logos). |
 | Overlay 3 | 0x02142AC4–0x02143194, 0x02144D40–0x021457F4, 0x02145EFC–0x0214656C, 0x02195228–0x02195254 | Game | [Duel dispatcher](shift.md#tutorial-duel-dispatch), its four stage targets and three exit helpers. The last stage calls 0x02145EFC and 0x02146240 to handle duel state and 0x02195228 to release the tutorial buffer in mode 9. |
+| Overlay 3 | 0x02159E2C–0x02159F1C | Game | [Profile adjustments](#overlay-3-profile-adjustments) from the EvalPlayer member of `bin.pac`. |
 | Overlay 16 | 0x02151B00–0x02151B20 | Game | The [transition entry point](../src/ov016/transition.c) passes game-specific overlay IDs and an overlay 31 callback to main. |
 | Overlay 18 | 0x0214CD94–0x0214E1F4, 0x0214EE78–0x0214F03C, 0x021514DC–0x021515EC, 0x0215173C–0x02151EA0 | Game | [Main menu](shift.md#main-menu-initialization) work list, dispatcher, stages, notification queue, fade controls and graphics setup. |
 | Overlay 18 | 0x021550A4–0x02155774 | Game | Four [submenu functions](shift.md#main-menu-submenus) build the list, load row graphics, filter actions by profile and prepare option text. The linked handler at 0x02154D40 calls the builder when the selected page has a child table. |
@@ -351,6 +352,20 @@ other than 0xFFFF at +0x48 takes (7, 42). Otherwise the function
 clears +0x44 and requests (31, 28). Both paths clear the halfword at
 +0x2E. The meaning of each score, the other three bytes of each
 record and the identity of the value at +0x48 remain open.
+
+## Overlay 3 profile adjustments
+
+[Duel_ApplyPlayerEvaluation](../src/ov003/evalplayer.c) links from C
+at 0x02159E2C. Both text sections span 240 bytes. All non-relocated
+bytes match, as do the sites, types, targets and addends of all four
+relocations. The calls target `File_Load` and `Heap_Free`. The two literal
+references point to the path at 0x022910DC and `gSaveProfile`.
+
+With the project's size optimization, division and remainder by 40
+produce runtime calls. The local speed pragma gives the two signed
+multiply-high sequences using 0x66666667. The boundary with the caller
+at 0x02159F1C is provisional. The [format guide](formats/evalplayer.md)
+describes the overlapping selector ranges and profile checks.
 
 ## Overlay 16 transition
 

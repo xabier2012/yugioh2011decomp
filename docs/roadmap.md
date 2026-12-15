@@ -292,6 +292,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 75. [RPG minimaps](formats/rader_map.md) rebuild from 60 CSV rows.
     Overlay 31 reads the table and projects a marker for every key and
     the fallback. Check an edited origin on screen in the corresponding area.
+76. [EvalPlayer](formats/evalplayer.md) exposes all 160 rows of profile
+    adjustments. The overlay 3 reader links from C. Trace the source of
+    the selector and verify how the five fields appear in game.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

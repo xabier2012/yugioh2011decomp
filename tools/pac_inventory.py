@@ -16,6 +16,7 @@ import card_sort
 import card_text
 import deck_index
 import game_text
+import evalplayer
 import fw_font
 import rader_map
 import lcfont
@@ -103,6 +104,9 @@ GRAPHICS = {
 
 
 def editor(archive: str, name: str, suffix: str, raw: bytes) -> str:
+    if archive == "bin" and name == evalplayer.MEMBER:
+        evalplayer.decode(raw)
+        return "evalplayer"
     if archive == "bin" and name == rader_map.MEMBER:
         rader_map.decode(raw)
         return "rader-map"

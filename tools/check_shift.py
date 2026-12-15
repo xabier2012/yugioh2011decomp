@@ -27,6 +27,7 @@ INSERTIONS = {
     "shift-ov016": {"ov016": [(0x02151B00, 128)]},
     "shift-ov028": {"ov028": [(0x0214C840, 192)]},
     "shift-ov031": {"ov031": [(0x0215CA40, 224)]},
+    "shift-ov035": {"ov035": [(0x0215CA40, 256)]},
     "shift-setup": {"ov013": [(0x0214C840, 64)], "ov018": [(0x0214C840, 160)]},
     "shift-transition": {
         "ov000": [(0x02141700, 32)],
@@ -39,6 +40,12 @@ INSERTIONS["shift-handoff"] = {
     **INSERTIONS["shift-transition"],
     **INSERTIONS["shift-ov006"],
     **INSERTIONS["shift-ov031"],
+}
+INSERTIONS["shift-menu"] = {
+    "ov018": [(0x0214C840, 96)],
+    **INSERTIONS["shift-ov028"],
+    **INSERTIONS["shift-ov031"],
+    **INSERTIONS["shift-ov035"],
 }
 OVERLAY = struct.Struct("<8I")
 OVERLAY_COUNT = 50
@@ -279,7 +286,25 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             *[(site, "ov018") for site in range(0x0215C5D4, 0x0215C64C, 20)],
         ],
         "ov031": [
+            # Menu destination: context and all fourteen jump-table actions.
+            (0x0215F6FC, "main"),
+            (0x0215F700, "ov028"),
+            (0x0215F704, "ov031"),
+            (0x0215F708, "main"),
+            (0x0215F70C, "main"),
+            (0x0215F710, "ov029"),
+            (0x0215F714, "ov010"),
+            (0x0215F718, "ov038"),
+            (0x0215F71C, "ov030"),
+            (0x0215F720, "ov023"),
+            (0x0215F724, "ov032"),
+            (0x0215F728, "ov025"),
+            (0x0215F72C, "ov008"),
+            (0x0215F730, "ov018"),
             (0x0215F734, "ov031"),
+            (0x0215F738, "ov031"),
+            (0x0215F73C, "ov031"),
+            (0x0215F740, "ov008"),
             (0x0216D988, "ov028"),
             (0x0217A9B0, "ov031"),
             (0x0217A9C4, "ov031"),
@@ -293,6 +318,13 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0217D1B4, "ov006"),
             (0x0217E530, "ov031"),
             (0x0217F8F4, "ov031"),
+        ],
+        "ov035": [
+            (0x02165178, "main"),
+            (0x0216517C, "ov028"),
+            (0x02165180, "ov035"),
+            (0x02165184, "main"),
+            (0x02165188, "ov018"),
         ],
     }
     for address, owner in sites.get(module, []):

@@ -86,7 +86,7 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    independently and together in three static tests. The 37 ambiguous
    loads have individual owners. Test both load paths in melonDS.
 4. [The overlay 2 transition](shift.md#follow-the-transition-from-overlay-2-to-16)
-   has nine test layouts. An isolated ARM test checks all four title
+   has eleven test layouts. An isolated ARM test checks all four title
    exits. Buttons and touch select Wi-Fi or [New Game](shift.md#new-game).
    Wi-Fi leads to 6 and 0, then back to 28 and 31. New Game runs profile
    setup, the 42-country selector and all eight [home region lists](shift.md#home-region)
@@ -96,9 +96,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    The button route reaches [main menu initialization](shift.md#main-menu-initialization)
    in overlay 18 with its edited profile. Replays cover [dialogs and two direct exits](shift.md#main-menu-input-and-exits)
    with buttons and touch. Keyboard, drawing and save writes are stubbed.
-   Three combined layouts [match the first save in melonDS](shift.md#runtime-checks-and-limits).
-   Follow the requests for overlays 31 and 35, exercise the six submenus
-   and verify the load order in game.
+   The [menu destinations](shift.md#main-menu-destinations) run both
+   dispatchers with controlled stage results, covering 14 routes in 31
+   and the return from 35. Four combined layouts
+   [match the first save in melonDS](shift.md#runtime-checks-and-limits).
+   Exercise the six submenus, trace real stage results and verify the
+   load order in game.
 
 ## Phase 5 — Editable data (in progress)
 

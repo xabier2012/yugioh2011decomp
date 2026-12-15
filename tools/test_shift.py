@@ -55,19 +55,32 @@ def test_new_game_rejects_an_alias_that_moves_with_the_wrong_overlay():
             check_callbacks("ov002", address, original, wrong, layout)
 
 
-@pytest.mark.parametrize("variant, delta", [("shift-ov031", 224), ("shift-handoff", 416)])
-def test_menu_callbacks_follow_overlay_31_when_overlay_18_stays_put(variant, delta):
+@pytest.mark.parametrize("variant,delta31,delta35", [
+    ("shift-ov031", 224, 0), ("shift-ov035", 0, 256), ("shift-handoff", 416, 192),
+])
+def test_menu_callbacks_when_overlay_18_stays_put(variant, delta31, delta35):
     start = 0x0214C840
-    layout = expected_layout(variant, {"ov018": (18, start), "ov031": (31, 0x0215CA40)})
+    layout = expected_layout(variant, {
+        "ov018": (18, start), "ov031": (31, 0x0215CA40), "ov035": (35, 0x0215CA40),
+    })
     original = bytearray(0x0215C650 - start)
     shifted = original.copy()
-    callbacks = ((0x0214E070, 0x0215F568), (0x02154804, 0x0217F7A4))
-    for site, target in callbacks:
+    callbacks = (
+        (0x0214E070, 0x0215F568, delta31), (0x02154804, 0x0217F7A4, delta31),
+        (0x0214E100, 0x021650C8, delta35),
+    )
+    for site, target, delta in callbacks:
         struct.pack_into("<I", original, site - start, target)
         struct.pack_into("<I", shifted, site - start, target + delta)
     check_callbacks("ov018", start, original, shifted, layout)
-    for site, target in callbacks:
+    for site, target, delta in callbacks:
         broken = shifted.copy()
+        other = delta35 if delta == delta31 else delta31
+        struct.pack_into("<I", broken, site - start, target + other)
+        with pytest.raises(SystemExit, match=f"ov018 callback/data {site:#010x}"):
+            check_callbacks("ov018", start, original, broken, layout)
+        if not delta:
+            continue
         struct.pack_into("<I", broken, site - start, target)
         with pytest.raises(SystemExit, match=f"ov018 callback/data {site:#010x}"):
             check_callbacks("ov018", start, original, broken, layout)

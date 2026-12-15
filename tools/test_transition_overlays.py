@@ -122,7 +122,24 @@ def test_stale_dispatch_pointer(module, site, target, padding, delta):
             0x0215CA40,
             224,
             [
+                (0x0215F6FC, 0x020B7C8C, 0, 416),
+                (0x0215F700, 0x0215C64C, 192, 416),
+                (0x0215F704, 0x021982F8, 416, 192),
+                (0x0215F708, 0x020B908C, 0, 416),
+                (0x0215F70C, 0x02019359, 0, 416),
+                (0x0215F710, 0x0216A170, 192, 416),
+                (0x0215F714, 0x0214D6F4, 0, 416),
+                (0x0215F718, 0x0214CCDC, 0, 416),
+                (0x0215F71C, 0x0215D780, 192, 416),
+                (0x0215F720, 0x0214CD00, 0, 416),
+                (0x0215F724, 0x02161338, 192, 416),
+                (0x0215F728, 0x0214D328, 0, 416),
+                (0x0215F72C, 0x0215096C, 0, 416),
+                (0x0215F730, 0x0214E1F4, 0, 416),
                 (0x0215F734, 0x0217D094, 416, 192),
+                (0x0215F738, 0x0217E474, 416, 192),
+                (0x0215F73C, 0x0215F568, 416, 192),
+                (0x0215F740, 0x0214C94C, 0, 416),
                 (0x0216D988, 0x02151434, 192, 0),
                 (0x0217A9B0, 0x02187B30, 416, 192),
                 (0x0217A9C4, 0x02187B48, 416, 192),
@@ -141,7 +158,8 @@ def test_stale_dispatch_pointer(module, site, target, padding, delta):
     ],
 )
 def test_handoff_rejects_wrong_owner_or_missing_growth(module, start, padding, sites):
-    layout = expected_layout("shift-handoff", MODULES)
+    peers = {f"ov{i:03}": (i, 0x0215CA40) for i in (29, 30, 32)}
+    layout = expected_layout("shift-handoff", MODULES | peers)
     original = bytearray(sites[-1][0] - start + 4)
     shifted = bytearray(len(original) + padding)
     for site, target, delta, _ in sites:
@@ -153,6 +171,41 @@ def test_handoff_rejects_wrong_owner_or_missing_growth(module, start, padding, s
         struct.pack_into("<I", broken, site - start + padding, target + wrong)
         with pytest.raises(SystemExit, match=f"{module} callback/data {site:#010x}"):
             check_callbacks(module, start, original, broken, layout)
+
+
+@pytest.mark.parametrize("variant,menu,parent,local", [
+    ("shift-ov035", 0, 0, 256),
+    ("shift-menu", 96, 192, 256),
+])
+def test_menu_destination_growth(variant, menu, parent, local):
+    start = 0x0215CA40
+    modules = MODULES | {"ov018": (18, 0x0214C840), "ov035": (35, start)}
+    layout = expected_layout(variant, modules)
+    markers = {name: f"        {name.upper()}_TEXT_START = .;\n" for name in modules}
+    script = "    __CODE_HI = ADDR(SPACE);\n    SPACE : ORIGIN = AFTER(OV031)\n{\n"
+    linked = link_layout(script + "".join(markers.values()) + "}\n", variant)
+    for name, size in (("ov018", menu), ("ov028", parent), ("ov031", 224 if parent else 0), ("ov035", local)):
+        tail = linked.split(markers[name])[1].lstrip()
+        if size:
+            assert tail.startswith(f". = . + {size};")
+        else:
+            assert not tail.startswith(". = . +")
+    assert layout.displacement("ov035", 0x021650C8) == parent + local
+    assert layout.displacement("ov031", 0x0215F568) == (416 if parent else 0)
+
+    # The outgoing callback refers back to 18, while the context belongs to 35.
+    targets = (0x020B7C8C, 0x0215C64C, 0x02167B0C, 0x020B8C8C, 0x0214E104)
+    deltas = (0, parent, parent + local, 0, menu)
+    offset = 0x02165178 - start
+    original = bytes(offset) + struct.pack("<5I", *targets)
+    shifted = bytearray(offset + local) + struct.pack("<5I", *(x + d for x, d in zip(targets, deltas)))
+    check_callbacks("ov035", start, original, shifted, layout)
+    for i, target in enumerate(targets):
+        broken = shifted.copy()
+        wrong = parent if i == 2 else parent + local
+        struct.pack_into("<I", broken, offset + local + i * 4, target + wrong)
+        with pytest.raises(SystemExit, match=f"ov035 callback/data {0x02165178 + i * 4:#010x}"):
+            check_callbacks("ov035", start, original, broken, layout)
 
 
 def test_new_game_layout():

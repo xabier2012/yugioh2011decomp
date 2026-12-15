@@ -148,6 +148,19 @@ def test_title_menu_range():
     assert cp.ownership("ov006", cp.Symbol(0x0217957C), 4) == "unclassified"
 
 
+@pytest.mark.parametrize("module,first,end", [
+    ("ov031", 0x0215F3CC, 0x0215F744),
+    ("ov035", 0x0215DD60, 0x0215E4B4),
+    ("ov035", 0x0215E6F0, 0x0215E770),
+    ("ov035", 0x02164184, 0x0216421C),
+    ("ov035", 0x021650C8, 0x0216518C),
+])
+def test_menu_destinations(module, first, end):
+    assert cp.ownership(module, cp.Symbol(first - 4), 4) == "unclassified"
+    assert cp.ownership(module, cp.Symbol(first), end - first) == "game"
+    assert cp.ownership(module, cp.Symbol(end), 4) == "unclassified"
+
+
 def test_crossing_boundary():
     with pytest.raises(ValueError, match="crosses"):
         cp.ownership("main", cp.Symbol(0x020310E0), 8)

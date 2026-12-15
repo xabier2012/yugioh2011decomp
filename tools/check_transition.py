@@ -10,7 +10,7 @@ import lz
 import name_filter
 import pac
 from check_country import check_country
-from check_overlay18 import check_overlay18_menu
+from check_overlay18 import check_menu_destination, check_overlay18_menu
 from check_shift import check, overlays
 from check_title import check_labels, check_overlay18, check_title
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
@@ -1132,7 +1132,24 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
             cpu.mem_write(0x02000000, handoff)
             consume_setup()
             load("ov018")
-            check_overlay18_menu(cpu, addresses, bin2, graphics)
+            exits = check_overlay18_menu(cpu, addresses, bin2, graphics, len(snapshot))
+            destinations = ((31, "func_ov031_0215f568", 0x1000), (35, "func_ov035_021650c8", 0x8000))
+            profile_start = addresses["gSaveProfile"] + 12
+            identity = cpu.mem_read(profile_start, 0x70)
+            for ram, (module, callback, action) in zip(exits, destinations, strict=True):
+                cpu.mem_write(0x02000000, ram)
+                consume(
+                    module, 28, callback,
+                    [("free",), ("unload", 1), ("unload", 18), ("load", module), ("load", 28)],
+                )
+                check("resident destination", word(state + 16), module)
+                check("resident companion", word(state + 20), 28)
+                check("preserved menu action", word(current + 0x12B0), action)
+                load(f"ov{module:03}")
+                load("ov028")
+                if cpu.mem_read(profile_start, 0x70) != identity:
+                    raise SystemExit(f"overlay {module} lost the setup profile")
+                check_menu_destination(cpu, addresses, module, call, consume, word, store)
         cpu.mem_write(0x02000000, snapshot)
         load("ov031")
         load("ov028")
@@ -1296,7 +1313,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "displays, sprite order and affine slots, windows, fades, Flash paths, "
         f"2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
-        "gender, name, appearance, menu dialogs, collection threshold, button and touch exits, "
+        "gender, name, appearance, menu dialogs, collection threshold, 14 routes in 31, 35 -> 18, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"
     )
 

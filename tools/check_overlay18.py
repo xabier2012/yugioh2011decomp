@@ -79,7 +79,7 @@ GRAPHICS = {
 }
 
 
-def check_overlay18_menu(parent, addresses, messages, graphics):
+def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
     props, ids = messages["card_prop.bin"], messages["card_intid.bin"]
     eligible = eligible_cards(props, ids)
     threshold = (9 * len(eligible) + 9) // 10
@@ -361,6 +361,7 @@ def check_overlay18_menu(parent, addresses, messages, graphics):
     identity = parent.mem_read(profile + 12, 0x70)
     if identity[1:5] != b"Tes\0":
         raise SystemExit("missing setup name entering overlay 18")
+    exits = []
     for route in (buttons, stylus):
         reset()
         enter_menu(0)
@@ -368,6 +369,7 @@ def check_overlay18_menu(parent, addresses, messages, graphics):
         route()
         if cpu.mem_read(profile + 12, len(identity)) != identity:
             raise SystemExit("overlay 18 changed the setup name, region or appearance")
+        exits.append(bytes(cpu.mem_read(0x02000000, main_size)))
 
     # Exercise remaining cases on independent synthetic profiles.
     for mode, acquired, already, language in (
@@ -437,3 +439,103 @@ def check_overlay18_menu(parent, addresses, messages, graphics):
         notifications(mode, [7, 15, 26] if unlocked else [])
         if mode == 0:
             stylus()
+    return exits
+
+
+# Requests made by the dispatcher at 0x0215F568, indexed by the halfword
+# at data_020b908c + 0xAC. Entry zero installs a Thumb callback directly.
+MENU_ROUTES = (
+    None,
+    (29, 28, "func_ov029_0216a170"),
+    (7, 10, "func_ov010_0214d6f4"),
+    (7, 38, "func_ov038_0214ccdc"),
+    (7, 30, "func_ov030_0215d780"),
+    (7, 23, "func_ov023_0214cd00"),
+    (32, 0xFFFFFFFF, "func_ov032_02161338"),
+    (25, 7, "func_ov025_0214d328"),
+    (7, 8, "func_ov008_0215096c"),
+    (7, 18, "func_ov018_0214e1f4"),
+    (31, 28, "Overlay31_RunThreeStages"),
+    (31, 28, "func_ov031_0217e474"),
+    (31, 28, "func_ov031_0215f568"),
+    (7, 8, "func_ov008_0214c94c"),
+)
+
+
+def check_menu_destination(cpu, addresses, module, call, consume, word, store):
+    """Run the installed dispatcher with controlled stage results and real transitions."""
+    game = addresses["gGameState"]
+    state = addresses["gOverlayState"]
+    stage = addresses["gDuelSetup"] + 0x64
+    flag = addresses["data_ov028_0215c64c"]
+    entry = word(game)
+    before = "func_ov028_0214ca5c"
+    if module == 31:
+        stages = ("func_ov031_0215f3cc", "func_ov031_0215f49c", "func_ov031_0215f558")
+        context = addresses["data_ov031_021982f8"]
+        update = (before, "func_01ff9da4", stages[1])
+    else:
+        stages = ("func_ov035_0215dd60", "func_ov035_0215e6f0", "func_ov035_02164184")
+        context = addresses["data_ov035_02167b0c"]
+        update = (before, "func_01ffa15c", stages[1], "func_ov035_0215e758")
+    calls = []
+
+    def hook(uc, pc, size, name):
+        calls.append(name)
+        if name in stages or name == "func_ov035_0215e758":
+            check(name + " context", uc.reg_read(UC_ARM_REG_R0), context)
+        # Overlay 35 must use the update's result even when the last call disagrees.
+        uc.reg_write(UC_ARM_REG_R0, result if name in stages else int(result != 1))
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    def dispatch(index):
+        calls.clear()
+        store(flag, 123)
+        call(word(game))
+        expected = update if index == 1 else (stages[index],)
+        if tuple(calls) != expected:
+            raise SystemExit(f"overlay {module} stage {index} called {calls}, expected {expected}")
+        check("menu destination return", cpu.reg_read(UC_ARM_REG_R0), 0)
+        check("menu companion flag", word(flag), 0)
+
+    def transfer(first, second, callback):
+        expected = [("free",), ("unload", module), ("unload", 28)]
+        for index in (first, second):
+            if index != 0xFFFFFFFF:
+                expected.append(("load", 1 if index == 7 else index))
+        consume(first, second, callback, expected)
+
+    # Map the ITCM page for the intercepted pre-update call only.
+    page = addresses[update[1]] & ~0xFFF
+    cpu.mem_map(page, 0x1000)
+    hooks = []
+    for name in (stages[0], *update, stages[2]):
+        address = addresses[name]
+        hooks.append(cpu.hook_add(UC_HOOK_CODE, hook, name, begin=address, end=address))
+    for index in range(3):
+        for result in ((0, 2, 1) if index < 2 else (0, 2)):
+            dispatch(index)
+            check("menu destination stage", word(stage), index + int(result == 1))
+            check("premature destination request", word(state + 32), 0)
+
+    result = 1
+    if module == 35:
+        dispatch(2)
+        check("overlay 35 cleared action", word(game + 0x12B0), 0)
+        transfer(7, 18, "func_ov018_0214e104")
+    else:
+        selector = addresses["data_020b908c"] + 0xAC
+        snapshot = bytes(cpu.mem_read(0x02000000, 0x400000))
+        for value, route in enumerate((*MENU_ROUTES, None)):
+            cpu.mem_write(0x02000000, snapshot)
+            cpu.mem_write(selector, struct.pack("<H", value))
+            dispatch(2)
+            if route:
+                transfer(*route)
+            else:
+                check("no overlay request", word(state + 32), 0)
+                check("direct callback", word(game), addresses["func_02019358"] | 1 if value == 0 else entry)
+                check("direct stage", word(stage), 0 if value == 0 else 3)
+    for handle in hooks:
+        cpu.hook_del(handle)
+    cpu.mem_unmap(page, 0x1000)

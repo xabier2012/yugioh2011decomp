@@ -1072,7 +1072,7 @@ def write_builds(n: ninja_syntax.Writer, project: Project, files: dict[str, byte
     transition_tests = [
         "shift-ov000", "shift-ov002", "shift-ov006", "shift-ov016",
         "shift-ov028", "shift-ov031", "shift-transition", "shift-handoff",
-        "shift-setup",
+        "shift-setup", "shift-ov035", "shift-menu",
     ]
     for variant in ("", "mod", "shift", *duel_tests, *alias_tests, *transition_tests):
         write_link(n, project, lcf, objects_txt, variant)

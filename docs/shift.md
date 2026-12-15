@@ -113,8 +113,9 @@ Run `ninja shift-transitions` on matching sources. The terminal request
 in overlay 2 and its first local stage both point to 0x02151B00 in BYYP.
 They [belong to different overlays](dsd_fixes.md#11-overlay-2-terminal-callback).
 Eight links test startup and title pointers. The ninth, [New Game](#new-game),
-changes two overlays loaded after the title screen. All nine insert space
-before the first instruction of each selected overlay.
+changes two overlays loaded after the title screen. Two more test the
+[main menu destinations](#main-menu-destinations). All eleven insert
+space before the first instruction of each selected overlay.
 
 | Target | Bytes added | Terminal request | First local stage | Callback in overlay 31 |
 | --- | --- | --- | --- | --- |
@@ -509,10 +510,66 @@ For a negative check, change notice 26's text ID at 0x0215C1EC from
 at `dialog text`. Moving either callback by four bytes at 0x0214E070
 or 0x0214E100 in separate copies failed at `next callback`.
 
-The test stops at each pending request. It substitutes file access,
+The test substitutes file access,
 graphics and text drawing, audio, some menu helpers, unrelated reward
 checks, resource releases and cartridge writes. It checks neither the
 displayed image nor save persistence.
+
+#### Main menu destinations
+
+Run the two layouts alone or as part of `ninja shift-transitions`.
+
+```sh
+ninja shift-ov035 shift-menu
+python tools/check_transition.py build/eur/shift-ov035 build/eur/shift-menu
+```
+
+In the original image, both callback addresses also fall in overlay 18's
+BSS. The isolated layout adds 256 bytes to overlay 35. The combined layout
+adds 96 to overlay 18 and 192 to overlay 28, moving the shared base of
+31 and 35 by 192. Another 224 bytes in 31 and 256 in 35 give different
+total shifts for the two callbacks. The static check covers the outgoing
+literals and all 23 words in the two dispatchers' literal pools. Extracting
+both test ROMs with `dsd rom extract` reproduced all 50 linked overlays
+in each case.
+
+| Layout | Button callback in 31 | Touch callback in 35 | Return from 35 to 18 |
+| --- | --- | --- | --- |
+| BYYP | 0x0215F568 | 0x021650C8 | 0x0214E104 |
+| `shift-ov035` | 0x0215F568 | 0x021651C8 | 0x0214E104 |
+| `shift-menu` | 0x0215F708 | 0x02165288 | 0x0214E164 |
+
+The CPU test restores each exit's main RAM independently and runs
+`Overlay_ApplyTransition`. Both release groups, unload 1 then 18,
+load 31 or 35 followed by 28 and preserve the action and setup profile.
+The loader calls are recorded. The harness places the linked images in
+RAM, clears their BSS and executes the installed ARM dispatcher. Both
+reset the word at 0x0215C64C in overlay 28 and advance only when the
+stage returns one. The harness supplies stage results 0, 2 and 1 and
+intercepts the shared update and ITCM calls.
+
+Overlay 35 updates twice in stage 1. Only the first result controls
+advancement. Stage 2 clears the action and requests (7, 18), loading
+physical overlays 1 and 18. Overlay 31 selects an exit using the halfword
+at 0x020B9138. Each replay starts just before finishing stage 2.
+
+| Selector | Result |
+| --- | --- |
+| 0 | Install the Thumb callback at 0x02019358 without loading overlays |
+| 1–5 | Request (29, 28), (7, 10), (7, 38), (7, 30) or (7, 23) |
+| 6, 7 | Request 32 alone or (25, 7) |
+| 8, 13 | Request (7, 8) with different callbacks |
+| 9 | Request (7, 18) with the alternate callback at 0x0214E1F4 |
+| 10–12 | Request (31, 28) for the title, 0x0217E474 or this dispatcher |
+| 14 | No request, stage remains at 3 |
+
+The test consumes each request and checks the physical IDs and callback.
+It stops before running the next destination. The selectors are injected,
+so this does not establish how to reach each route in play. In separate
+RAM copies of `shift-menu`, applying 35's shift to the self-reference in
+31 or leaving the return to 18 unshifted failed the callback check.
+Testing the last update's result instead of the first at 0x021652F8
+failed the stage check.
 
 ## Runtime checks and limits
 
@@ -521,15 +578,15 @@ Pass its path followed by the reference build directory and one or more
 test directories. Build these examples with `ninja sha1 shift-transitions`.
 
 ```powershell
-python tools/check_melonds_boot.py C:\tools\melonDS.exe build/eur build/eur/shift-transition build/eur/shift-handoff build/eur/shift-setup
+python tools/check_melonds_boot.py C:\tools\melonDS.exe build/eur build/eur/shift-transition build/eur/shift-handoff build/eur/shift-setup build/eur/shift-menu
 ```
 
 Each run copies the emulator and ROM to a separate temporary directory
 with an empty portable configuration. It runs offscreen for 14 seconds
-by default (use `--seconds` to adjust), then stops the process. All three
+by default (use `--seconds` to adjust), then stops the process. All four
 combined layouts logged a boot and wrote the same nonblank 65,536-byte
-save as the matching ROM. The separate `shift-ov002` layout also passed
-after linking the sprite buffers from C. This checks initial save creation only.
+save as the matching ROM. The separate `shift-ov002` and `shift-ov035`
+layouts also passed. This checks initial save creation only.
 It cannot detect a later black screen or establish which overlays ran.
 
 Open `build/eur/shift/yugioh2011_eur.nds` in melonDS with a fresh test save.

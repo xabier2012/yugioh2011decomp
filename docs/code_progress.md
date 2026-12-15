@@ -63,7 +63,9 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 16 | 0x02151B00–0x02151B20 | Game | The [transition entry point](../src/ov016/transition.c) passes game-specific overlay IDs and an overlay 31 callback to main. |
 | Overlay 18 | 0x0214CD94–0x0214E1F4, 0x0214EE78–0x0214F03C, 0x021514DC–0x021515EC, 0x0215173C–0x02151EA0 | Game | [Main menu](shift.md#main-menu-initialization) work list, dispatcher, stages, notification queue, fade controls and graphics setup. |
 | Overlay 18 | 0x02153E44–0x02154F04, 0x02155DB8–0x02155E38, 0x02156730–0x021572CC | Game | [Menu input and exits](shift.md#main-menu-input-and-exits), option checks, cursor position, dialog setup and update. The helper at 0x0215482C checks a local table or calls `Save_ReadDownload` for actions 0x2003 and 0x2004. |
+| Overlay 31 | 0x0215F3CC–0x0215F744 | Game | [Menu destination](shift.md#main-menu-destinations) with 14 routes and three direct stage handlers. |
 | Overlay 31 | 0x0217957C–0x0217D1B8 | Game | [Title menu](#overlay-31-title-menu), intro, profile checks and outgoing transitions. |
+| Overlay 35 | 0x0215DD60–0x0215E4B4, 0x0215E6F0–0x0215E770, 0x02164184–0x0216421C, 0x021650C8–0x0216518C | Game | [Menu destination](shift.md#main-menu-destinations) that returns to overlay 18 and its four local stage calls. |
 
 Outside the ranges and direct callers below, functions default to unclassified. DTCM and overlays
 9, 12, 22, 24, 26, 27, 48 and 49 have no reported functions.
@@ -312,19 +314,30 @@ used by the dispatcher's jump table. These functions cover 15,420 bytes.
 The 292-byte dispatcher was already counted as a transition caller,
 so this adds 15,128 bytes to the game map. All remain delinked.
 
-Unicorn checks on the matching, mod and fifteen shifted links covered three
+Unicorn checks on the matching, mod and seventeen shifted links covered three
 previous indices, consumption of the request, an idle second call and
 all 50 index lookups. The [transition test](shift.md#follow-the-transition-from-overlay-2-to-16)
 replays the path from stage 0 in overlay 2 through all four exits of
-`Overlay31_RunThreeStages` on all seventeen links. It supplies results
+`Overlay31_RunThreeStages` on all nineteen links. It supplies results
 for the first three startup stages and the overlay 31 stage handlers
 in the dispatcher tests. A separate pass executes all three title stages
 and reaches exits 0 and 3 with simulated buttons or touch.
 Exit 0 runs the [New Game dispatchers](shift.md#new-game) at 0x0214CEF4
 in overlay 13 and 0x0214E104 in overlay 18. Separate runs cover controlled
 stage results and the actual setup handlers through [two outgoing requests](shift.md#main-menu-input-and-exits)
-from overlay 18. The two destinations have not been entered on this path.
+from overlay 18. Both destination dispatchers run with simulated stage results.
 Exit 3 runs the ARM callback in overlay 6 and the Thumb argument
 validator at 0x021B18FC. After one simulated frame the callback requests
 28 then 31 and the dispatcher resumes at stage 0. Physical loading and
 screen output on this path remain open.
+
+## Menu destination handlers
+
+The [two destination dispatchers](shift.md#main-menu-destinations) already
+count as transition callers. The game map also includes their direct
+local stage handlers. In overlay 31, the dispatcher passes 0x021982F8
+to 0x0215F3CC, 0x0215F49C and 0x0215F558. In overlay 35, the context is
+0x02167B0C. The dispatcher calls 0x0215DD60, the pair 0x0215E6F0 and
+0x0215E758, then 0x02164184. The CPU test observes each call and checks
+the context and order. These seven handlers add 412 and 2,156 bytes
+respectively. They remain delinked.

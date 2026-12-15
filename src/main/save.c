@@ -78,7 +78,6 @@ BOOL func_0207f3f4(void);
 void CARD_LockBackup(u16 lockId);
 void CARD_UnlockBackup(u16 lockId);
 void func_02010134(void);
-void func_0201b2ac(s32 id, s32 value);
 void MATH_InitCRC32TableRev(u32 *table, u32 polynomial);
 u32 MATH_CalcCRC32(u32 *table, const void *buf, u32 size);
 u16 GetCRC16(u32 seed, const void *buf, u32 size);

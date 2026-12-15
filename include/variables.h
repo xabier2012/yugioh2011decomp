@@ -30,7 +30,9 @@ typedef struct {
     /* 0x084 */ s32 unk_084;
     /* 0x088 */ s32 unk_088;
     /* 0x08C */ s32 unk_08C;
-    /* 0x090 */ u8 unk_090[0xA8 - 0x90];
+    /* 0x090 */ u32 playerScore;
+    /* 0x094 */ u32 opponentScore;
+    /* 0x098 */ u8 unk_098[0xA8 - 0x98];
     /* 0x0A8 */ s32 unk_0A8;
     /* 0x0AC */ s32 unk_0AC;
     /* 0x0B0 */ u8 unk_0B0[0xB4 - 0xB0];
@@ -58,7 +60,8 @@ typedef struct {
     /* 0x488 */ s32 unk_488;
     /* 0x48C */ Deck decks[4];
     /* 0x78C */ s32 unk_78C;
-    /* 0x790 */ u8 unk_790[0x7AA - 0x790];
+    /* 0x790 */ s32 result;
+    /* 0x794 */ u8 unk_794[0x7AA - 0x794];
     /* 0x7AA */ u16 unk_7AA;
     /* 0x7AC */ u8 unk_7AC[4];
     /* 0x7B0 */ u32 unk_7B0;
@@ -108,6 +111,15 @@ typedef struct {
     /* 0x00 */ u8 unk_00[0x24];
     /* 0x24 */ s16 brightness;    // last value written to REG_MASTER_BRIGHT
     /* 0x26 */ s16 subBrightness; // to REG_DB_MASTER_BRIGHT
+    /* 0x28 */ u8 unk_28[4];
+    /* 0x2C */ u16 postDuelMode;
+    /* 0x2E */ u16 unk_2E;
+    /* 0x30 */ u32 unk_30;
+    /* 0x34 */ u32 unk_34 : 1;
+    /* 0x34 */ u32 alternateResult : 1;
+    /* 0x38 */ u8 unk_38[0x44 - 0x38];
+    /* 0x44 */ s32 requestOverlay42;
+    /* 0x48 */ s32 unk_48;
 } DisplayEffects;
 
 typedef struct {

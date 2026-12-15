@@ -792,6 +792,68 @@ def check_duel_records(cpu, addresses, call, store):
     check("unknown pair", call(current), 0)
 
 
+def check_post_duel(cpu, addresses, call, store, word):
+    """Run after check_duel_records has populated all required results."""
+    setup = addresses["gDuelSetup"]
+    effects = addresses["data_020b910c"]
+    profile = addresses["gSaveProfile"]
+    story = addresses["gStorySave"] + 0x24
+    state = addresses["gOverlayState"]
+    stamps = profile + 0x2ACC
+    event = stamps + 3 * 0x142
+
+    def date(uc, pc, size, data):
+        uc.mem_write(uc.reg_read(UC_ARM_REG_R0), struct.pack("<4I", 0, 1, 2, 0))
+        uc.reg_write(UC_ARM_REG_R0, 0)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    rtc = addresses["RTC_GetDate"]
+    hook = cpu.hook_add(UC_HOOK_CODE, date, begin=rtc, end=rtc)
+    # Selector, setup mode, two scores, direct result, flags, request, ID,
+    # required records complete, expected story slots 4 and 8, take overlay 42.
+    cases = (
+        (0, 1, 0x80000000, 1, 2, 0, 3, 0, True, 1, 0, True),
+        (5, 4, 8, 8, 1, 0, 1, 0, True, 2, 0, False),
+        (0, 4, 1, 2, 1, 0, 1, 0, False, 2, 0, False),
+        (5, 0, 0, 0, 1, 0, 1, 0, False, 1, 0, True),
+        (0, 2, 0, 0, 1, 0, 0, 0, True, 1, 0, False),
+        (0, 2, 0, 0, 1, 0, 1, 0xFFFF, True, 1, 0, False),
+        (5, 2, 5, 0, 3, 0, 1, 0, True, 3, 0, False),
+        (1, 0, 0, 0, 1, 5, 1, 0, True, 0, 1, False),
+        (1, 0, 0, 0, 1, 2, 1, 0, True, 0, 2, False),
+        (2, 1, 8, 1, 1, 2, 1, 0, True, 0, 0, False),
+    )
+    for i, (selector, mode, a, b, result, flags, request, key, full, slot4, slot8, special) in enumerate(cases):
+        store(setup + 0x80, mode)
+        store(setup + 0x90, a)
+        store(setup + 0x94, b)
+        store(setup + 0x790, result)
+        store(effects + 0x2C, 0xABCD0000 | selector)
+        store(effects + 0x34, flags)
+        store(effects + 0x44, request)
+        store(effects + 0x48, key)
+        cpu.mem_write(story, bytes(160))
+        cpu.mem_write(stamps, b"\xff" * (665 * 3))
+        cpu.mem_write(profile + 0xDD, b"\x81")
+        cpu.mem_write(profile + 0x7D4, bytes([int(full)]))
+        cpu.mem_write(state, bytes(0x28))
+        call("Game_RequestPostDuelTransition", limit=100000)
+        label = f"post-duel case {i}"
+        check(label + " selector", word(effects + 0x2C), selector)
+        check(label + " request", word(effects + 0x44), request if special else 0)
+        check(label + " slot 4", word(story + 8), slot4)
+        check(label + " slot 8", word(story + 16), slot8)
+        reward = full and selector in (0, 5)
+        check(label + " reward", cpu.mem_read(profile + 0xDD, 1)[0], 0x91 if reward else 0x81)
+        check(label + " event", word(event) & 0xFFFFFF, 1 if reward else 0xFFFFFF)
+        first, second, target = (7, 42, "func_ov042_0215cfbc") if special else (31, 28, "func_ov031_0215f568")
+        check(label + " first", word(state), first)
+        check(label + " second", word(state + 4), second)
+        check(label + " pending", word(state + 0x20), 1)
+        check(label + " callback", word(state + 0x24), addresses[target])
+    cpu.hook_del(hook)
+
+
 def check_frame_helpers(root, addresses, ntbg):
     """Run the main frame poll with fixed VCOUNT and idle work queues."""
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
@@ -808,7 +870,7 @@ def check_frame_helpers(root, addresses, ntbg):
     def word(address):
         return struct.unpack("<I", cpu.mem_read(address, 4))[0]
 
-    def call(name, *args):
+    def call(name, *args, limit=20000):
         regs = (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)
         for reg, value in zip(regs, args):
             cpu.reg_write(reg, value)
@@ -816,7 +878,7 @@ def check_frame_helpers(root, addresses, ntbg):
         if len(args) == 5:
             store(0x023F0000, args[4])
         cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
-        cpu.emu_start(addresses[name] | 1, RETURN, count=20000)
+        cpu.emu_start(addresses[name] | 1, RETURN, count=limit)
         check(name, cpu.reg_read(UC_ARM_REG_PC), RETURN)
         return cpu.reg_read(UC_ARM_REG_R0)
 
@@ -941,6 +1003,7 @@ def check_frame_helpers(root, addresses, ntbg):
     check_touch(cpu, addresses, call, store, word, buffer)
     check_startup_callbacks(cpu, addresses, call, store, word)
     check_duel_records(cpu, addresses, call, store)
+    check_post_duel(cpu, addresses, call, store, word)
 
 
 def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) -> None:
@@ -1543,7 +1606,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         check("consumed request", word(state + 32), 0)
         check("preserved callback", word(current), installed)
     print(
-        f"{root} OK: IRQ setup, VBlank dispatch, heap callbacks, duel records, "
+        f"{root} OK: IRQ setup, VBlank dispatch, heap callbacks, duel records, 10 post-duel cases, "
         "frame poll, transfer queue, GX copies, gradients, bank reset, arrays, "
         "displays, sprite order and affine slots, touch sampling and tap history, windows, fades, Flash paths, "
         f"2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "

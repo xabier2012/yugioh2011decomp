@@ -225,6 +225,19 @@ linked ROM's `duel2d.pac` and supplies white as the input color. All 16
 including the four files that must remain unchanged. This covers the
 selection and palette update before rendering.
 
+Ten [post-duel cases](code_progress.md#interrupt-setup-and-duel-records)
+exercise the linked story writer, reward check, event append and
+transition request. The test supplies January 2, 2000 to `RTC_GetDate`
+and starts with empty event stamps. It checks day 1 and order 0 for
+event 0x142, preservation of unrelated reward bits, and the pending
+callback for both (7, 42) and (31, 28). The check ends before loading
+the destination or saving to backup memory.
+
+Three independent changes in emulated RAM failed the first case.
+Changing the unsigned branch to a signed one at 0x02015D94 lost the
+request, replacing event 0x142 with 0x143 left the stamp unset, and
+changing the second index from 42 to 41 failed the destination check.
+
 The dispatcher test reads the callback at 0x02015FC8 in main and checks
 the [startup dispatcher](code_progress.md#overlay-2-startup-logos).
 It supplies zero and one to test each of the first three stages,

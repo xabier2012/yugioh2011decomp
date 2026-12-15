@@ -6,9 +6,14 @@
 #include "functions.h"
 #include "gx.h"
 #include "os.h"
+#include "overlay.h"
 #include "registers.h"
 #include "save.h"
+#include "save_events.h"
 #include "variables.h"
+
+s32 func_ov031_0215f568(void);
+s32 func_ov042_0215cfbc(void);
 
 void Game_EnableInterrupts(void) {
     OS_SetIrqFunction(OS_IE_V_BLANK, Game_HandleVBlank);
@@ -70,4 +75,49 @@ s32 DuelRecords_GetCurrentResult(void) {
         return SAVE_PROFILE->pairRecords[pair].result;
     }
     return SAVE_PROFILE->singleRecords[gDuelSetup.participantIds[1]].result;
+}
+
+void Game_RequestPostDuelTransition(void) {
+    BOOL won = FALSE;
+
+    switch (data_020b910c.postDuelMode) {
+    case 0:
+    case 5:
+        if (gDuelSetup.mode == 1 || gDuelSetup.mode == 4) {
+            if (gDuelSetup.playerScore > gDuelSetup.opponentScore) {
+                func_0201b2ac(4, 1);
+                won = TRUE;
+            } else {
+                func_0201b2ac(4, 2);
+            }
+        } else {
+            if (gDuelSetup.result == 1) {
+                won = TRUE;
+            }
+            func_0201b2ac(4, gDuelSetup.result);
+        }
+        if (DuelRecords_HasRequiredResults()) {
+            SAVE_PROFILE->rewards[0] |= 0x10;
+            SaveEvent_TryAppend(0x142);
+        }
+        break;
+    case 1:
+        if (data_020b910c.alternateResult) {
+            func_0201b2ac(8, 2);
+        } else {
+            func_0201b2ac(8, 1);
+        }
+        break;
+    }
+
+    data_020b910c.unk_2E = 0;
+    if (!data_020b910c.requestOverlay42 || data_020b910c.unk_48 == 0xFFFF) {
+        won = FALSE;
+    }
+    if (won == TRUE) {
+        Overlay_RequestTransition(7, 42, func_ov042_0215cfbc);
+    } else {
+        data_020b910c.requestOverlay42 = 0;
+        Overlay_RequestTransition(31, 28, func_ov031_0215f568);
+    }
 }

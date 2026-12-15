@@ -21,6 +21,7 @@ void File_Free(void *ptr);
 s32 Str_Find(const char *str, const char *sub);
 void func_020189b8(s32 arg0, s32 arg1, s32 arg2);
 s32 func_0201a428(s32 arg0);
+void func_0201b2ac(s32 id, s32 value);
 BOOL func_0201b36c(s32 flag);
 void func_0201c0b4(void *handle, s32 textureOffset, s32 paletteOffset);
 s32 Overlay31_RunThreeStages(void);

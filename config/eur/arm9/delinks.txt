@@ -43,7 +43,7 @@ src/main/touch.c:
 
 src/main/game_startup.c:
     complete
-    .text       start:0x02015c64 end:0x02015d6c
+    .text       start:0x02015c64 end:0x02015e44
 
 src/main/overlay.c:
     complete

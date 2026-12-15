@@ -312,11 +312,11 @@ regardless of the distance between presses. See the [CPU checks](shift.md#follow
 
 ## Interrupt setup and duel records
 
-The six functions in [game_startup.c](../src/main/game_startup.c) span
-0x02015C64–0x02015D6C. Concatenating the compiler's six text sections
-in order gives 264 bytes. The two objects agree on the non-relocated
-bytes and all 13 relocation sites, types, targets and addends. This
-includes the Thumb handler pointer and the reference to `gDuelSetup + 0x80`.
+The seven functions in [game_startup.c](../src/main/game_startup.c) span
+0x02015C64–0x02015E44. Concatenating the compiler's seven text sections
+in order gives 480 bytes. The two objects agree on the non-relocated
+bytes and all 25 relocation sites, types, targets and addends, including
+the Thumb handler, two ARM callbacks and `gDuelSetup + 0x80` and `+0x780`.
 
 The startup code installs the VBlank handler, enables FIFO receive and
 VBlank separately, enables VBlank generation in DISPSTAT, then enables
@@ -337,10 +337,19 @@ at 0x0209B760 supply the pair indices. A missing pair yields zero.
 | 0x02EC | 113 | All except 0, 1, 72 and 111 |
 | 0x075C | 49 | 30–48, starting at 0x07D4 |
 
-The caller at 0x02015D6C sets reward bit 0x10 at profile offset 0xDD
-and requests event 0x142 on success in the applicable branches.
-The checks establish which bytes matter. The meaning of each nonzero
-value and the other three bytes per record remains open.
+At 0x02015D6C, `Game_RequestPostDuelTransition` reads the halfword
+at 0x020B910C + 0x2C. Selectors 0 and 5 write story slot 4. In setup
+modes 1 and 4, an unsigned comparison of words at setup offsets 0x90
+and 0x94 yields 1 for a strict lead and 2 otherwise. Other modes use
+the result at 0x790 directly. The [reward check](formats/save.md)
+runs independently of that result. Selector 1 instead writes 1 or 2
+to slot 8 according to bit 1 at +0x34. Other selectors skip both writes.
+
+Only a slot 4 result of 1 with a nonzero request at +0x44 and a word
+other than 0xFFFF at +0x48 takes (7, 42). Otherwise the function
+clears +0x44 and requests (31, 28). Both paths clear the halfword at
++0x2E. The meaning of each score, the other three bytes of each
+record and the identity of the value at +0x48 remain open.
 
 ## Overlay 16 transition
 

@@ -36,6 +36,12 @@ and 0x075C. The second array uses ordered pairs. Its 49 entries end
 exactly where the deck flags start at 0x0820. A separate bitset at
 0x2848 uses the same pair lookup during profile initialization.
 
+When the [required results](../code_progress.md#interrupt-setup-and-duel-records)
+are present, post-duel selectors 0 and 5 set bit 0x10 at profile offset
+0xDD and request event 0x142. Its three-byte stamp at 0x2E92 gets the
+next order and current day if unset. Story slots 4 and 8 are separate
+signed halfwords at offsets 0x2C and 0x34 of `gStorySave`.
+
 ## New Game profile fields
 
 During [New Game](../shift.md#home-region), overlay 13 writes the home

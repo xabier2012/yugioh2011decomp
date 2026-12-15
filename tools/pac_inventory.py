@@ -13,6 +13,7 @@ import card_picture
 import card_picture64
 import card_text
 import game_text
+import lcfont
 import lz
 import narc
 import ncgr
@@ -81,6 +82,9 @@ GRAPHICS = {
 
 
 def editor(archive: str, name: str, suffix: str, raw: bytes) -> str:
+    if archive == "LCFont" and name in lcfont.FONTS:
+        lcfont.layout(name, raw)
+        return "fonts"
     if suffix == ".lzncbr":
         ncgr.bitmap_pixels(raw)
         return "tiles"

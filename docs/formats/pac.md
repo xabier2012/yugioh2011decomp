@@ -19,13 +19,14 @@ with `palettes tiles maps` in `options`, corresponding to `--palettes`,
 
 | Access | Members | What the build accepts |
 | --- | ---: | --- |
-| `editor` | 15,133 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
+| `editor` | 15,147 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
 | `container` | 211 | `--narcs` rebuilds a directory of binary files. |
-| `raw` | 62 | `--lz` recompresses a decoded byte stream. |
-| `binary` | 85 | Direct replacement of the extracted member. |
+| `raw` | 50 | `--lz` recompresses a decoded byte stream. |
+| `binary` | 83 | Direct replacement of the extracted member. |
 
-The 62 raw members are 49 road tables in `RACE.pac`, 12 files in
-`LCFont.pac` and `RPG.pac/font12.lzchar`. The binary group includes files
+The 50 raw members are 49 road tables in `RACE.pac` and
+`RPG.pac/font12.lzchar`. [LCFont](lcfont.md) has its own PNG editor for
+both compressed and uncompressed fonts. The binary group includes files
 such as makefiles that can already be opened in an external editor.
 
 Rows with a `child` describe a second level of storage. Keep them separate

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Edit BYYP NCLR colors in CSV while retaining the palette layout.
+"""Edit BYYP NCLR and embedded PALT colors in CSV while retaining the layout.
 
     python tools/nclr.py export extract/eur_pac/Data_arc_pac extract/eur_pac/palettes
+    python tools/nclr.py export --palt extract/eur_pac/Data_arc_pac extract/eur_pac/palettes
     python tools/nclr.py export source.lznclr source.lznclr.csv
     python tools/nclr.py build source.lznclr source.lznclr.csv build/edited.lznclr
 
@@ -16,6 +17,7 @@ from io import StringIO
 from pathlib import Path
 from typing import TextIO
 
+import ntbg
 from lz import compress, decompress
 
 HEADER = struct.Struct("<4sHHIHH")
@@ -23,7 +25,7 @@ PALETTE = struct.Struct("<4sIIIII")
 MAPPING = struct.Struct("<4sIHHI")
 WORD = struct.Struct("<H")
 BANK_SIZE = {3: 16, 4: 256}
-COLUMNS = ["bank", "index", "red", "green", "blue"]
+CHANNELS = ["red", "green", "blue"]
 
 
 def color_offsets(data: bytes) -> dict[tuple[int, int], int]:
@@ -71,33 +73,38 @@ def color_offsets(data: bytes) -> dict[tuple[int, int], int]:
     }
 
 
+def palette_layout(data: bytes) -> tuple[list[str], dict[tuple[int, ...], int]]:
+    if data[:4] in ntbg.GRAPHICS:
+        return ["index", *CHANNELS], ntbg.color_offsets(data)
+    return ["bank", "index", *CHANNELS], color_offsets(data)
+
+
 def export_csv(data: bytes) -> str:
+    columns, offsets = palette_layout(data)
     out = StringIO()
     writer = csv.writer(out, lineterminator="\n")
-    writer.writerow(COLUMNS)
-    for (bank, index), offset in color_offsets(data).items():
+    writer.writerow(columns)
+    for key, offset in offsets.items():
         color = WORD.unpack_from(data, offset)[0]
-        writer.writerow(
-            [bank, index, color & 31, (color >> 5) & 31, (color >> 10) & 31]
-        )
+        writer.writerow([*key, color & 31, (color >> 5) & 31, (color >> 10) & 31])
     return out.getvalue()
 
 
 def build_palette(template: bytes, stream: TextIO) -> bytes:
     """Replace only the low 15 bits of each color in a decompressed template."""
-    offsets = color_offsets(template)
+    columns, offsets = palette_layout(template)
     output = bytearray(template)
     rows = csv.reader(stream, strict=True)
-    if next(rows, None) != COLUMNS:
-        raise ValueError(f"expected CSV header {','.join(COLUMNS)}")
+    if next(rows, None) != columns:
+        raise ValueError(f"expected CSV header {','.join(columns)}")
     for row in rows:
         try:
-            if len(row) != len(COLUMNS):
-                raise ValueError("expected five columns")
-            bank, index, red, green, blue = map(int, row)
-            offset = offsets.pop((bank, index), None)
+            if len(row) != len(columns):
+                raise ValueError(f"expected {len(columns)} columns")
+            *key, red, green, blue = map(int, row)
+            offset = offsets.pop(tuple(key), None)
             if offset is None:
-                raise ValueError(f"unknown or duplicate bank {bank}, index {index}")
+                raise ValueError(f"unknown or duplicate color {tuple(key)}")
             if not all(0 <= channel <= 31 for channel in (red, green, blue)):
                 raise ValueError("color channels must be in 0..31")
             high = WORD.unpack_from(template, offset)[0] & 0x8000
@@ -105,8 +112,7 @@ def build_palette(template: bytes, stream: TextIO) -> bytes:
         except ValueError as error:
             raise ValueError(f"line {rows.line_num}: {error}") from error
     if offsets:
-        bank, index = next(iter(offsets))
-        raise ValueError(f"missing bank {bank}, index {index}")
+        raise ValueError(f"missing color {next(iter(offsets))}")
     return bytes(output)
 
 
@@ -119,15 +125,16 @@ def rebuild(template: bytes, source: Path) -> bytes:
         raise ValueError(f"{source}: {error}") from error
 
 
-def export(source: Path, output: Path) -> None:
+def export(source: Path, output: Path, palt: bool = False) -> None:
     if source.is_dir():
+        extensions = (".lz5bg", ".lz5tx") if palt else (".lznclr",)
         files = {
-            output / path.relative_to(source).with_suffix(".lznclr.csv"): path
-            for path in source.rglob("*.lznclr")
-            if path.is_file()
+            output / path.relative_to(source).with_suffix(path.suffix + ".csv"): path
+            for path in source.rglob("*.lz*")
+            if path.suffix in extensions and path.is_file()
         }
         if not files:
-            raise ValueError(f"no .lznclr files under {source}")
+            raise ValueError(f"no {', '.join(extensions)} files under {source}")
     else:
         files = {output: source}
     # Validate all inputs before creating any editable files.
@@ -155,13 +162,18 @@ def main() -> None:
     )
     dump.add_argument("source", type=Path)
     dump.add_argument("output", type=Path)
+    dump.add_argument(
+        "--palt",
+        action="store_true",
+        help="select .lz5bg and .lz5tx files in directory mode",
+    )
     build = commands.add_parser("build", help="recompress one edited palette")
     build.add_argument("template", type=Path)
     build.add_argument("source", type=Path)
     build.add_argument("output", type=Path)
     args = parser.parse_args()
     if args.command == "export":
-        export(args.source, args.output)
+        export(args.source, args.output, args.palt)
     else:
         data = rebuild(args.template.read_bytes(), args.source)
         args.output.parent.mkdir(parents=True, exist_ok=True)

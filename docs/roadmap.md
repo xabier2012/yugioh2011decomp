@@ -85,7 +85,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 7. [NCLR palette colors](formats/nclr.md) can be edited in CSV for all
    1,661 palettes.
 8. [NCGR tiles](formats/ncgr.md) can be edited in indexed PNG sheets for all
-   1,660 members. Backgrounds and other tables remain open.
+   1,660 members.
+9. [Embedded palettes](formats/ntbg.md) can be edited in CSV for 4,444
+   NTBG members and 49 NTTX textures. Their graphics data remains open.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

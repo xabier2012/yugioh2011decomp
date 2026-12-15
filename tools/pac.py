@@ -32,6 +32,7 @@ from functools import reduce
 from pathlib import Path
 
 CHUNK = 0x200
+PALETTE_SUFFIXES = (".lznclr.csv", ".lz5bg.csv", ".lz5tx.csv")
 PAIRS_PER_CHUNK = 63
 MORE_PAIRS = 0xFFFF
 INDEX_BLOCKS = 64
@@ -213,7 +214,7 @@ def pack_directory(template: Path, directory: Path, output: Path, *replacements:
         originals = {safe_name(name): (name, blob) for name, blob in members
                      if Path(name).suffix.lower().startswith(".lz")}
         for raw in raw_members:
-            if not raw.name.endswith((".raw", ".lznclr.csv", ".lzncgr.png")) or raw.stem not in originals:
+            if not raw.name.endswith((".raw", ".lzncgr.png", *PALETTE_SUFFIXES)) or raw.stem not in originals:
                 raise ValueError(f"{raw.name}: no matching compressed member in {template}")
             name, blob = originals[raw.stem]
             if name in replaced or name in compressed:
@@ -222,7 +223,7 @@ def pack_directory(template: Path, directory: Path, output: Path, *replacements:
                 raise ValueError("output would overwrite an uncompressed input")
             if not blob:
                 raise ValueError(f"{name}: missing compression header")
-            if raw.name.endswith(".lznclr.csv"):
+            if raw.name.endswith(PALETTE_SUFFIXES):
                 from nclr import rebuild
 
                 compressed[name] = rebuild(blob, raw)

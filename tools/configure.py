@@ -124,7 +124,7 @@ parser.add_argument("--card-text", type=Path, help="read card_text_<language>.js
 parser.add_argument("--decks", type=Path, help="read decks from this JSON Lines file for the PAC build")
 parser.add_argument("--limits", type=Path, help="read limitYYYYMM.json files from this directory")
 parser.add_argument("--lz", type=Path, help="recompress <archive>/<member>.lz*.raw files from this directory")
-parser.add_argument("--palettes", type=Path, help="read <archive>/<member>.lznclr.csv files from this directory")
+parser.add_argument("--palettes", type=Path, help="read NCLR and embedded PALT color CSVs from this directory")
 parser.add_argument("--tiles", type=Path, help="read <archive>/<member>.lzncgr.png files from this directory")
 parser.add_argument("--compiler", type=Path, help="pre-installed mwccarm root (contains <version>/mwccarm.exe)")
 parser.add_argument("--dsd", type=Path, help="pre-installed dsd executable")
@@ -429,13 +429,15 @@ def write_link(n: ninja_syntax.Writer, project: Project, lcf: str, objects: str,
 def raw_sources(files: dict[str, bytes]) -> dict[str, dict[str, str]]:
     """Resolve editable compressed members against archive names before writing Ninja."""
     sources = {}
-    for root, pattern in ((args.lz, "*.raw"), (args.palettes, "*.lznclr.csv"), (args.tiles, "*.lzncgr.png")):
+    for root, pattern in ((args.lz, "*.raw"), (args.palettes, "*.lz*.csv"), (args.tiles, "*.lzncgr.png")):
         if not root:
             continue
         found = False
         for raw in root.rglob(pattern):
             if not raw.is_file():
                 continue
+            if raw.suffix == ".csv" and not raw.name.endswith(pac.PALETTE_SUFFIXES):
+                parser.error(f"unsupported palette source: {raw}")
             found = True
             archive = raw.parent.relative_to(root).as_posix()
             path = f"Data_arc_pac/{archive}.pac"
@@ -516,8 +518,8 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
             if path in raw:
                 members.update(raw[path])
                 scripts.append("tools/lz.py")
-                if any(source.endswith(".lznclr.csv") for source in raw[path].values()):
-                    scripts.append("tools/nclr.py")
+                if any(source.endswith(pac.PALETTE_SUFFIXES) for source in raw[path].values()):
+                    scripts.extend(["tools/nclr.py", "tools/ntbg.py"])
                 if any(source.endswith(".lzncgr.png") for source in raw[path].values()):
                     scripts.append("tools/ncgr.py")
                 variables["raw"] = json.dumps(list(raw[path].values())).replace("$", "$$")

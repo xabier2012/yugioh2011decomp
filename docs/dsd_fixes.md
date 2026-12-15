@@ -287,6 +287,19 @@ python tools/dsd_fix.py fold-symbol main data_020b9184 data_020b916c
 python tools/dsd_fix.py fold-symbol main data_020b9188 data_020b916c
 ```
 
+The six literals at 0x020160C0–0x020160D4 select 20-byte rows of
+`sVBlankPalettes` in descending order. Fold the five interior labels
+into the first row before giving the table its local name. The resulting
+addends are 0x64, 0x50, 0x3C, 0x28, 0x14 and zero.
+
+```sh
+python tools/dsd_fix.py fold-symbol main data_020a9c94 data_020a9c30
+python tools/dsd_fix.py fold-symbol main data_020a9c80 data_020a9c30
+python tools/dsd_fix.py fold-symbol main data_020a9c6c data_020a9c30
+python tools/dsd_fix.py fold-symbol main data_020a9c58 data_020a9c30
+python tools/dsd_fix.py fold-symbol main data_020a9c44 data_020a9c30
+```
+
 ### 7. Long-jump `bl` relocations inside one function (verified)
 
 A Thumb `bl` that the compiler uses as a long jump inside a big function (fix 1) gets a

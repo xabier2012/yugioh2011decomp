@@ -16,7 +16,7 @@ extern void func_020176f0(void);
             func_020176f0();                                               \
             func_02052f50();                                               \
             SAVE_PROFILE->frames += gGameState.pendingFrames;              \
-            gGameState.unk_14 = 0;                                         \
+            gGameState.frameFlags = 0;                                     \
             gGameState.unk_2C = gGameState.pendingFrames - 1;              \
             gGameState.pendingFrames = 0;                                  \
             gGameState.unk_38++;                                           \

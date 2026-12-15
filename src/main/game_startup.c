@@ -229,3 +229,85 @@ void Game_Init(void) {
         Overlay_RequestTransition(0, 1, Startup_RunStages);
     }
 }
+
+// Reveal one additional pair of shaded colors at each step.
+#define WHITE_PAIR 0x7FFF, 0x7FFF
+#define GRAY_PAIR 0x294A, 0x3DEF
+
+static u16 sVBlankPalettes[6][10] = {
+    {WHITE_PAIR, WHITE_PAIR, WHITE_PAIR, WHITE_PAIR, WHITE_PAIR},
+    {GRAY_PAIR, WHITE_PAIR, WHITE_PAIR, WHITE_PAIR, WHITE_PAIR},
+    {GRAY_PAIR, GRAY_PAIR, WHITE_PAIR, WHITE_PAIR, WHITE_PAIR},
+    {GRAY_PAIR, GRAY_PAIR, GRAY_PAIR, WHITE_PAIR, WHITE_PAIR},
+    {GRAY_PAIR, GRAY_PAIR, GRAY_PAIR, GRAY_PAIR, WHITE_PAIR},
+    {GRAY_PAIR, GRAY_PAIR, GRAY_PAIR, GRAY_PAIR, GRAY_PAIR},
+};
+
+#undef WHITE_PAIR
+#undef GRAY_PAIR
+
+typedef struct {
+    /* 0x0000 */ u8 unk_0000[0x3FF8];
+    /* 0x3FF8 */ vu32 irqCheckFlags;
+} Dtcm;
+
+extern u8 data_027e0000[];
+
+#define IRQ_CHECK_FLAGS (((Dtcm *)data_027e0000)->irqCheckFlags)
+#define BG3_PLANE (1 << 3)
+#define PLANE_MASK 0x1F00
+#define VISIBLE_PLANES ((REG_DISPCNT & PLANE_MASK) >> 8)
+#define BG3_REVEAL_FRAME 60
+#define BG3_PALETTE_PERIOD 44
+#define BG3_PALETTE ((u16 *)MAIN_PALETTE + 241)
+
+void Game_HandleVBlank(void) {
+    u32 frame;
+
+    gGameState.frameFlags |= 1;
+    gGameState.pendingFrames++;
+    if (gGameState.vblankCallbacks[2] != NULL) {
+        gGameState.vblankCallbacks[2]();
+    }
+    if (gGameState.vblankCallbacks[1] != NULL) {
+        gGameState.vblankCallbacks[1]();
+    }
+    if (gGameState.vblankCallbacks[0] != NULL) {
+        gGameState.vblankCallbacks[0]();
+    }
+
+    if (gDuelSetup.animateBg3) {
+        if (!(VISIBLE_PLANES & BG3_PLANE) && gDuelSetup.bg3Frame != 0) {
+            if (gDuelSetup.bg3Frame == BG3_REVEAL_FRAME) {
+                u32 planes;
+
+                REG_BLDALPHA = 16;
+                planes = VISIBLE_PLANES;
+                REG_DISPCNT = (REG_DISPCNT & ~PLANE_MASK) | ((planes | BG3_PLANE) << 8);
+                gDuelSetup.bg3Frame = 1;
+            } else {
+                gDuelSetup.bg3Frame++;
+            }
+        }
+
+        // The reveal also advances the palette counter on this interrupt.
+        if ((VISIBLE_PLANES & BG3_PLANE) && gDuelSetup.bg3Frame != 0) {
+            frame = gDuelSetup.bg3Frame % BG3_PALETTE_PERIOD;
+            if (frame >= 39) {
+                MIi_CpuCopy16(sVBlankPalettes[5], BG3_PALETTE, sizeof(sVBlankPalettes[5]));
+            } else if (frame >= 35) {
+                MIi_CpuCopy16(sVBlankPalettes[4], BG3_PALETTE, sizeof(sVBlankPalettes[4]));
+            } else if (frame >= 31) {
+                MIi_CpuCopy16(sVBlankPalettes[3], BG3_PALETTE, sizeof(sVBlankPalettes[3]));
+            } else if (frame >= 27) {
+                MIi_CpuCopy16(sVBlankPalettes[2], BG3_PALETTE, sizeof(sVBlankPalettes[2]));
+            } else if (frame >= 23) {
+                MIi_CpuCopy16(sVBlankPalettes[1], BG3_PALETTE, sizeof(sVBlankPalettes[1]));
+            } else if (frame >= 19) {
+                MIi_CpuCopy16(sVBlankPalettes[0], BG3_PALETTE, sizeof(sVBlankPalettes[0]));
+            }
+            gDuelSetup.bg3Frame++;
+        }
+    }
+    IRQ_CHECK_FLAGS |= OS_IE_V_BLANK;
+}

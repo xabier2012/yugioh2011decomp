@@ -34,6 +34,7 @@
 #define REG_WININ (*(vu16 *)0x04000048)
 #define REG_WINOUT (*(vu16 *)0x0400004A)
 #define REG_BLDCNT (*(vu16 *)0x04000050)
+#define REG_BLDALPHA (*(vu16 *)0x04000052)
 #define REG_MASTER_BRIGHT (*(vu16 *)0x0400006C)
 
 // 3D engine

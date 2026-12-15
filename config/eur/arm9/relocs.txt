@@ -3675,11 +3675,11 @@ from:0x02016064 kind:thumb_call_arm to:0x02098bb0 module:main
 from:0x0201609a kind:thumb_call_arm to:0x020894ac module:main
 from:0x020160b4 kind:load to:0x020b7c8c module:main
 from:0x020160b8 kind:load to:0x020b878c add:0x780 module:main
-from:0x020160c0 kind:load to:0x020a9c94 module:main
-from:0x020160c4 kind:load to:0x020a9c80 module:main
-from:0x020160c8 kind:load to:0x020a9c6c module:main
-from:0x020160cc kind:load to:0x020a9c58 module:main
-from:0x020160d0 kind:load to:0x020a9c44 module:main
+from:0x020160c0 kind:load to:0x020a9c30 add:0x64 module:main
+from:0x020160c4 kind:load to:0x020a9c30 add:0x50 module:main
+from:0x020160c8 kind:load to:0x020a9c30 add:0x3c module:main
+from:0x020160cc kind:load to:0x020a9c30 add:0x28 module:main
+from:0x020160d0 kind:load to:0x020a9c30 add:0x14 module:main
 from:0x020160d4 kind:load to:0x020a9c30 module:main
 from:0x020160dc kind:load to:0x027e0000 module:dtcm
 from:0x020160f4 kind:thumb_call to:0x0202e50c module:main

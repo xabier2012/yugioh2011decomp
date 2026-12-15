@@ -370,6 +370,14 @@ function would go; and the same setter for the sub screen's `WININ` is inlined i
 `-O4,p` also inlines functions with loops (above); the pragma does not, neither around the
 helper nor around the caller (tried for `Pac_GetIndex`).
 
+### Check the order of local data
+
+Compare the complete `.data` section before linking a unit. In
+[`game_startup.c`](../src/main/game_startup.c), six separate static
+arrays of ten colors each gave a full objdiff match, yet mwcc emitted
+rows 4, 3, 2, 1, 0, 5. A single `u16[6][10]` preserves the order of
+all 120 bytes and gives the [six expected relocation addends](dsd_fixes.md).
+
 ## Build flow (dsd)
 
 `python tools/configure.py eur` writes `build.ninja`, which runs:

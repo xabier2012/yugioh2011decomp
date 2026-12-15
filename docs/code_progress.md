@@ -318,11 +318,11 @@ regardless of the distance between presses. See the [CPU checks](shift.md#follow
 
 ## Interrupt setup and duel records
 
-The eight functions in [game_startup.c](../src/main/game_startup.c) span
-0x02015C64–0x02015FCC. Concatenating the compiler's eight text sections
-in order gives 872 bytes. The two objects agree on the non-relocated
-bytes and all 75 relocation sites, types, targets and addends, including
-the Thumb handler, the ARM startup dispatcher and both Thumb heap callbacks.
+The nine functions in [game_startup.c](../src/main/game_startup.c) span
+0x02015C64–0x020160E4. Concatenating the compiler's nine text sections
+in order gives 1,152 bytes. The two objects agree on the non-relocated
+bytes and all 86 relocation sites, types, targets and addends. The 120
+bytes of palette data at 0x020A9C30 also match in order.
 
 The call at 0x02000C5E enters `Game_Init` at 0x02015E44. It clears
 0x1C98 bytes starting at `gGameState`, ending just before 0x020B9924.
@@ -342,9 +342,15 @@ The startup code installs the VBlank handler, enables FIFO receive and
 VBlank separately, enables VBlank generation in DISPSTAT, then enables
 IME and CPU interrupts. Both IME writes have a preceding halfword read.
 The [overlay 6 test](shift.md#follow-the-transition-from-overlay-2-to-16)
-executes both routines. The handler itself still comes from a delinked
-object. Startup also registers a heap allocation callback with alignment
+executes both routines. Startup also registers a heap allocation callback with alignment
 −4 and group 3, and a release callback that ignores a null pointer.
+
+`Game_HandleVBlank` sets bit 0 of `frameFlags`, increments the pending
+frame count and calls populated slots in descending order. With animation
+enabled, a hidden BG3 becomes visible when the counter reaches 60.
+The visible path runs on the same interrupt. It advances the counter
+and uses its previous value modulo 44 to select a palette step from
+frame 19 onward. The handler sets bit 0 at 0x027E3FF8 last.
 
 The two record queries read byte zero of four-byte profile records.
 The single lookup uses the word at `gDuelSetup + 0xEC`. A nonzero word

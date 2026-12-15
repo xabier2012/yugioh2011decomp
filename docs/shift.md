@@ -329,10 +329,15 @@ With the flag at `gDuelSetup + 0x7A0` set and BG3 hidden, a counter
 of 60 at +0x7A4 sets BLDALPHA to 0x10 and enables BG3. The counter
 resets to 1 and advances to 2 in the same call. The test covers a full
 44-frame cycle with BG3 visible, zero and wraparound. Remainders 19–43
-copy ten colors from six successive rows at 0x020A9C30 to 0x050001E2.
+copy ten colors from six successive rows of `sVBlankPalettes` to 0x050001E2.
+The test checks the linked table and the destination independently.
+Row zero is white. Each successive row replaces one more white pair
+with 0x294A and 0x3DEF, starting at the left.
 The first five rows last four frames each and the last lasts five.
 Changing the length at 0x02016098 to 22 bytes or pointing the first
-row at the second failed the guarded copy check at frame 19.
+row at the second failed the guarded copy check at frame 19. Zeroing
+the second color in row 1 in emulated RAM failed the table check
+before the first frame.
 
 The test intercepts the heap calls and probes the reward check with
 one missing result at a time, then selects every single and ordered pair

@@ -760,10 +760,10 @@ def check_vblank_palette(cpu, addresses, call, store, word):
     display = 0x04000000
     blend = display + 0x50
     palette = 0x050001E2
-    rows = [
-        cpu.mem_read(addresses[f"data_{addr:08x}"], 20)
-        for addr in range(0x020A9C30, 0x020A9CA8, 20)
-    ]
+    rows = [struct.pack("<2H", 0x294A, 0x3DEF) * i + b"\xFF\x7F" * (10 - 2 * i) for i in range(6)]
+    for i, data in enumerate(rows):
+        if cpu.mem_read(addresses["sVBlankPalettes"] + i * 20, 20) != data:
+            raise ValueError(f"VBlank palette {i} has unexpected colors")
     cpu.mem_write(addresses["gGameState"] + 4, bytes(12))
     sentinel = b"\xA5" * 24
 

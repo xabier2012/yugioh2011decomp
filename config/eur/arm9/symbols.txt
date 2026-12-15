@@ -6382,12 +6382,7 @@ data_020a9b08 kind:data(any) addr:0x020a9b08
 data_020a9b0c kind:data(any) addr:0x020a9b0c
 data_020a9c24 kind:data(any) addr:0x020a9c24
 data_020a9c2c kind:data(any) addr:0x020a9c2c
-data_020a9c30 kind:data(any) addr:0x020a9c30
-data_020a9c44 kind:data(any) addr:0x020a9c44
-data_020a9c58 kind:data(any) addr:0x020a9c58
-data_020a9c6c kind:data(any) addr:0x020a9c6c
-data_020a9c80 kind:data(any) addr:0x020a9c80
-data_020a9c94 kind:data(any) addr:0x020a9c94
+sVBlankPalettes kind:data(any) addr:0x020a9c30 local
 data_020a9ca8 kind:data(any) addr:0x020a9ca8
 data_020a9cac kind:data(any) addr:0x020a9cac
 data_020a9cb0 kind:data(any) addr:0x020a9cb0

@@ -61,9 +61,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    The transition consumer and [frame helpers](code_progress.md#main-frame-helpers)
    in main link from C through the [palette gradients](formats/ntbg.md#edit-colors),
    [sprite buffers](code_progress.md#sprite-buffers), [touch input](code_progress.md#touch-input)
-   and [post-duel routing and game initialization](code_progress.md#interrupt-setup-and-duel-records).
-   Close the 128-byte search gap at 0x02015134 and continue with the
-   VBlank handler at 0x02015FCC, including its palette animation.
+   and [startup through the VBlank handler](code_progress.md#interrupt-setup-and-duel-records),
+   including all six BG3 palette steps. Close the 128-byte search gap at
+   0x02015134 and continue from 0x020160E4 toward the frame loop at 0x020161A8.
    `ninja code-progress` reports
    the remaining unclassified code separately. Map the other overlays
    and ITCM before computing a game-wide percentage.

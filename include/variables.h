@@ -61,7 +61,10 @@ typedef struct {
     /* 0x48C */ Deck decks[4];
     /* 0x78C */ s32 unk_78C;
     /* 0x790 */ s32 result;
-    /* 0x794 */ u8 unk_794[0x7AA - 0x794];
+    /* 0x794 */ u8 unk_794[0x7A0 - 0x794];
+    /* 0x7A0 */ BOOL animateBg3;
+    /* 0x7A4 */ u32 bg3Frame;
+    /* 0x7A8 */ u8 unk_7A8[2];
     /* 0x7AA */ u16 unk_7AA;
     /* 0x7AC */ s32 unk_7AC;
     /* 0x7B0 */ u32 unk_7B0;
@@ -87,7 +90,7 @@ typedef struct {
     /* 0x000 */ OverlayCallback callback;
     /* 0x004 */ VBlankCallback vblankCallbacks[3];
     /* 0x010 */ OverlayCallback scanlineCallback;
-    /* 0x014 */ u32 unk_14;
+    /* 0x014 */ u32 frameFlags;
     /* 0x018 */ u32 unk_18;
     /* 0x01C */ u8 unk_01C[0x28 - 0x1C];
     /* 0x028 */ u32 pendingFrames;

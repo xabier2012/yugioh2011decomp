@@ -810,10 +810,11 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                     for folder in resources:
                         scripts.append((folder / "name.txt").as_posix())
                         scripts.extend(sorted(p.as_posix() for p in folder.glob("*.bin") if p.is_file()))
-                        for name in ("palette.csv", "textures.csv"):
+                        for name in ("palette.csv", "textures.csv", "blocks.csv"):
                             if (folder / name).is_file():
                                 scripts.append((folder / name).as_posix())
-                        scripts.extend(sorted(p.as_posix() for p in folder.glob("texture_*.png")))
+                        for pattern in ("texture_*.png", "block_*.png", "block_*.csv"):
+                            scripts.extend(sorted(p.as_posix() for p in folder.glob(pattern)))
                 if any(src.endswith(pac.RPG_MES_SUFFIX) for src in inputs):
                     scripts.extend(["tools/rpg_mes.py", "tools/card_text.py", "tools/card_prop.py"])
                 bg_tiles = any(src.endswith(pac.BG_TILE_SUFFIX) for src in inputs)
@@ -831,7 +832,9 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                     scripts.append("tools/ncer.py")
                 textures = any(src.endswith((pac.TEXTURE_SUFFIX, pac.BLOCK_SUFFIX)) for src in inputs)
                 if textures:
-                    scripts.extend(["tools/nttx.py", "tools/txblocks.py"])
+                    scripts.append("tools/nttx.py")
+                if resources or textures:
+                    scripts.append("tools/txblocks.py")
                 if bg_tiles:
                     scripts.append("tools/bgtiles.py")
                 if bg_tiles or screens or any(src.endswith(pac.MAP_SUFFIX) for src in inputs):

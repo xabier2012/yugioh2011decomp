@@ -1,4 +1,4 @@
-"""Edit indexed TEX0 images in split models using nsb.py textures."""
+"""Edit TEX0 images in split models using nsb.py textures and nsb.py blocks."""
 
 import csv
 import hashlib
@@ -9,6 +9,7 @@ from pathlib import Path
 
 import ncgr
 import tex0
+import txblocks
 from PIL import Image
 
 IMAGE = struct.Struct("<II")
@@ -85,10 +86,19 @@ class Texture:
     start: int
     end: int
     transparent: bool
+    table: int | None = None
 
     @property
     def filename(self) -> str:
+        if self.table is not None:
+            return f"block_{self.slot:03d}.png"
         return f"texture_{self.slot:03d}.png"
+
+    def source(self, data: bytes) -> bytes:
+        pixels = data[self.start : self.end]
+        if self.table is None:
+            return pixels
+        return pixels + data[self.table : self.table + len(pixels) // 2]
 
 
 def layout(data: bytes) -> list[Texture]:
@@ -112,7 +122,14 @@ def layout(data: bytes) -> list[Texture]:
         ranges[compressed].append((start, end))
         textures.append(
             Texture(
-                slot, name, mode, (width, height), start, end, bool(flags & (1 << 29))
+                slot,
+                name,
+                mode,
+                (width, height),
+                start,
+                end,
+                bool(flags & (1 << 29)),
+                indices + (start - blocks) // 2 if compressed else None,
             )
         )
     for stream, pos, limit in ((False, images, blocks), (True, blocks, indices)):
@@ -133,6 +150,9 @@ class Indexed:
     colors: int
     binding: str
 
+    def block_info(self) -> txblocks.ModelTexture:
+        return txblocks.ModelTexture(self.texture.size, self.colors)
+
     def check(self, pixels: bytes) -> None:
         mask = (1 << INDEX_BITS[self.texture.mode]) - 1
         if any((v & mask) >= self.colors for v in set(pixels)):
@@ -140,6 +160,13 @@ class Indexed:
 
     def image(self, data: bytes, color_start: int) -> Image.Image:
         tex = self.texture
+        if tex.table is not None:
+            pixels = txblocks.indices(tex.source(data), self.block_info())
+            image = Image.frombytes("P", tex.size, pixels)
+            image.putpalette(
+                bytes(level for level in (0, 85, 170, 255) for _ in range(3))
+            )
+            return image
         bits = BITS[tex.mode]
         pixels = data[tex.start : tex.end]
         if bits < 8:
@@ -185,8 +212,9 @@ class Indexed:
         )
 
 
-def indexed(data: bytes, model: bytes) -> list[Indexed]:
-    textures = [t for t in layout(data) if t.mode in INDEX_BITS]
+def indexed(data: bytes, model: bytes, *, blocks: bool = False) -> list[Indexed]:
+    modes = {5} if blocks else INDEX_BITS
+    textures = [t for t in layout(data) if t.mode in modes]
     if not textures:
         return []
     pairs = bindings(model)
@@ -201,7 +229,7 @@ def indexed(data: bytes, model: bytes) -> list[Indexed]:
             raise ValueError(f"unknown palette for {tex.name!r}")
         first = offsets[name]
         count = next(stop for stop in stops if stop > first) - first
-        colors = min(count, 1 << INDEX_BITS[tex.mode])
+        colors = count if blocks else min(count, 1 << INDEX_BITS[tex.mode])
         result.append(
             Indexed(
                 tex, name, first, colors, "material" if tex.name in pairs else "name"
@@ -226,33 +254,45 @@ def manifest(data: bytes, items: list[Indexed]) -> str:
                 item.first,
                 item.colors,
                 item.binding,
-                hashlib.sha256(data[tex.start : tex.end]).hexdigest(),
+                hashlib.sha256(tex.source(data)).hexdigest(),
             ]
         )
     return out.getvalue()
 
 
-def export(root: Path) -> None:
+def files_in(folder: Path, blocks: bool) -> set[str]:
+    if blocks:
+        return {p.name for ext in ("png", "csv") for p in folder.glob(f"block_*.{ext}")}
+    return {p.name for p in folder.glob("texture_*.png")}
+
+
+def export(root: Path, *, blocks: bool = False) -> None:
     files = {}
     for path in sorted(root.rglob("TEX0.bin")):
         folder = path.parent
         data = path.read_bytes()
         try:
-            items = indexed(data, (folder / "MDL0.bin").read_bytes())
+            items = indexed(data, (folder / "MDL0.bin").read_bytes(), blocks=blocks)
             if not items:
                 continue
-            if (folder / "textures.csv").exists() or any(folder.glob("texture_*.png")):
+            table = folder / ("blocks.csv" if blocks else "textures.csv")
+            if table.exists() or files_in(folder, blocks):
                 raise ValueError("refusing to overwrite texture files")
-            if (folder / "palette.csv").exists():
+            if not blocks and (folder / "palette.csv").exists():
                 data = tex0.apply_palette(data, folder / "palette.csv")
             colors = tex0.palette_start(data)
-            files[folder / "textures.csv"] = manifest(data, items)
+            files[table] = manifest(data, items)
             for item in items:
-                files[folder / item.texture.filename] = item.image(data, colors)
+                png = folder / item.texture.filename
+                files[png] = item.image(data, colors)
+                if blocks:
+                    files[png.with_suffix(".csv")] = txblocks.export_csv(
+                        item.texture.source(data), item.block_info()
+                    )
         except ValueError as error:
             raise ValueError(f"{path}: {error}") from error
     if not files:
-        raise ValueError(f"no indexed textures in {root}")
+        raise ValueError(f"no matching textures in {root}")
     for path, content in files.items():
         with path.open("xb") as stream:
             if isinstance(content, str):
@@ -261,15 +301,17 @@ def export(root: Path) -> None:
                 content.save(stream, format="PNG", bits=8)
 
 
-def apply(data: bytes, model: bytes, folder: Path) -> bytes:
-    items = indexed(data, model)
+def apply(data: bytes, model: bytes, folder: Path, *, blocks: bool = False) -> bytes:
+    items = indexed(data, model, blocks=blocks)
     expected = {item.texture.filename for item in items}
-    actual = {p.name for p in folder.glob("texture_*.png")}
+    if blocks:
+        expected |= {Path(name).with_suffix(".csv").name for name in expected}
+    actual = files_in(folder, blocks)
     if not items or actual != expected:
         raise ValueError(
             f"{folder}: missing or unexpected indexed textures {sorted(actual ^ expected)}"
         )
-    table = folder / "textures.csv"
+    table = folder / ("blocks.csv" if blocks else "textures.csv")
     if not table.is_file() or table.read_text(encoding="utf-8-sig") != manifest(
         data, items
     ):
@@ -280,7 +322,43 @@ def apply(data: bytes, model: bytes, folder: Path) -> bytes:
         path = folder / tex.filename
         try:
             with Image.open(path, formats=["PNG"]) as image:
-                output[tex.start : tex.end] = item.encode(image)
-        except (ValueError, OSError) as error:
+                if tex.table is None:
+                    output[tex.start : tex.end] = item.encode(image)
+                    continue
+                pixels = ncgr.indexed_pixels(image, tex.size)
+                info = item.block_info()
+                planes = txblocks.build_indices(tex.source(data), info, pixels)
+            path = path.with_suffix(".csv")
+            with path.open(encoding="utf-8-sig", newline="") as stream:
+                planes = txblocks.build_table(planes, info, stream)
+            split = tex.end - tex.start
+            output[tex.start : tex.end] = planes[:split]
+            output[tex.table : tex.table + split // 2] = planes[split:]
+        except (ValueError, OSError, csv.Error) as error:
             raise ValueError(f"{path}: {error}") from error
     return bytes(output)
+
+
+def preview_blocks(folder: Path, slot: int, output: Path) -> None:
+    """Render a model slot after applying the current palette and 4x4 edits."""
+    data = (folder / "TEX0.bin").read_bytes()
+    model = (folder / "MDL0.bin").read_bytes()
+    if (folder / "palette.csv").exists():
+        data = tex0.apply_palette(data, folder / "palette.csv")
+    data = apply(data, model, folder, blocks=True)
+    for item in indexed(data, model, blocks=True):
+        if item.texture.slot != slot:
+            continue
+        start = tex0.palette_start(data) + 2 * item.first
+        palette = [
+            tuple((color >> bit) & 31 for bit in (0, 5, 10))
+            for (color,) in struct.iter_unpack(
+                "<H", data[start : start + 2 * item.colors]
+            )
+        ]
+        image = txblocks.render(item.texture.source(data), item.block_info(), palette)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with output.open("xb") as stream:
+            image.save(stream, format="PNG")
+        return
+    raise ValueError(f"no 4x4 texture in slot {slot}")

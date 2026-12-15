@@ -1,15 +1,28 @@
-"""Read and edit the two planes of a format 5 NTTX texture."""
+"""Read and edit the two planes of a format 5 NTTX or TEX0 texture."""
 
 import csv
 import struct
+from dataclasses import dataclass
 from io import StringIO
 from typing import TYPE_CHECKING, TextIO
 
 import ntbg
 from PIL import Image
 
+
+@dataclass(frozen=True)
+class ModelTexture:
+    """A single TEX0 image with its descriptors appended after the pixels."""
+
+    size: tuple[int, int]
+    colors: int
+    start: int = 0
+
+
 if TYPE_CHECKING:
-    from nttx import Texture
+    from nttx import Texture as NttxTexture
+
+    Texture = NttxTexture | ModelTexture
 
 WORD = struct.Struct("<H")
 COLUMNS = ["x", "y", "mode", "base"]
@@ -52,20 +65,35 @@ def build_indices(data: bytes, texture: "Texture", pixels: bytes) -> bytes:
     return bytes(result)
 
 
-def descriptor(mode: int, base: int, colors: int) -> int:
+def descriptor(mode: int, base: int, colors: int, *, rows: bytes = b"") -> int:
     if not 0 <= mode <= 3:
         raise ValueError(f"invalid block mode {mode}")
     if not 0 <= base <= 0x7FFE or base % 2:
         raise ValueError(f"expected an even palette base in 0..32766, got {base}")
-    if base + COLORS[mode] > colors:
+    required = COLORS[mode]
+    # Ten BYYP model blocks use only indices 0 and 1 at the last color pair.
+    # Check the final pixels as well as the descriptor before allowing this.
+    if mode == 2 and len(rows) == 4 and not any(row & 0xAA for row in rows):
+        required = 2
+    if base + required > colors:
         raise ValueError(f"block mode {mode} at base {base} exceeds PALT")
     return (mode << 14) | (base // 2)
 
 
+def checked_descriptor(
+    data: bytes, texture: "Texture", index: int, mode: int, base: int
+) -> int:
+    rows = b""
+    if isinstance(texture, ModelTexture) and mode == 2 and base + 2 == texture.colors:
+        start = texture.start + 4 * index
+        rows = data[start : start + 4]
+    return descriptor(mode, base, texture.colors, rows=rows)
+
+
 def descriptors(data: bytes, texture: "Texture"):
-    for (word,) in WORD.iter_unpack(data[table_start(texture) :]):
+    for i, (word,) in enumerate(WORD.iter_unpack(data[table_start(texture) :])):
         mode, base = word >> 14, (word & 0x3FFF) * 2
-        descriptor(mode, base, texture.colors)
+        checked_descriptor(data, texture, i, mode, base)
         yield mode, base
 
 
@@ -98,7 +126,7 @@ def build_table(data: bytes, texture: "Texture", stream: TextIO) -> bytes:
             if seen[index]:
                 raise ValueError(f"duplicate block ({x}, {y})")
             seen[index] = 1
-            word = descriptor(mode, base, texture.colors)
+            word = checked_descriptor(data, texture, index, mode, base)
             WORD.pack_into(output, start + index * WORD.size, word)
         except ValueError as error:
             raise ValueError(f"line {rows.line_num}: {error}") from error
@@ -114,7 +142,12 @@ def preview(data: bytes, texture: "Texture") -> Image.Image:
     for offset in ntbg.color_offsets(data).values():
         color = WORD.unpack_from(data, offset)[0]
         palette.append(tuple((color >> shift) & 31 for shift in (0, 5, 10)))
+    return render(data, texture, palette)
 
+
+def render(
+    data: bytes, texture: "Texture", palette: list[tuple[int, ...]]
+) -> Image.Image:
     def mix(a, b, weight):
         return tuple((x * weight + y * (8 - weight)) // 8 for x, y in zip(a, b))
 

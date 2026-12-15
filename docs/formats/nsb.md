@@ -4,9 +4,10 @@ The [3D resource tool](../../tools/nsb.py) handles the 2,075 compressed
 `.lznsb*` members stored directly in eight BYYP PAC archives. The
 container and its single-entry dictionary can be rebuilt from a name
 and separate binary sections. Models with embedded palettes also support
-[color edits in CSV](#edit-model-colors) and
-[indexed texture edits in PNG](#edit-indexed-textures). Geometry,
-keyframes, 4×4 compressed pixels and direct-color textures remain binary.
+[color edits in CSV](#edit-model-colors),
+[indexed texture edits in PNG](#edit-indexed-textures) and
+[4×4 texture edits](#edit-4x4-model-textures). Geometry, keyframes
+and direct-color textures remain binary.
 
 ## Edit a resource
 
@@ -32,6 +33,7 @@ keeps the original member name, including the compression suffix.
   its tag and size. Keep it with the matching model.
 * Optional `palette.csv` supplies the colors for that block.
 * Optional `textures.csv` identifies the indexed PNGs for that model.
+* Optional `blocks.csv` identifies the 4×4 PNG and CSV pairs.
 
 Run `ninja pac` after editing. Ninja tracks the files inside each directory
 and rebuilds the affected archives. To work on a subset, pass a directory
@@ -117,6 +119,45 @@ formats 1 and 6, keep the full index even for transparent pixels. For
 example, index 225 in format 1 selects color 1 at alpha 7. The preview
 for formats 2–4 makes index zero transparent when flag bit 29 is set.
 These previews do not simulate material effects or animation.
+
+## Edit 4x4 model textures
+
+Export the format-5 images from one split model or the whole tree.
+This can be done independently of the other texture exports. The
+124 models with both kinds of indexed images use separate filenames.
+
+```sh
+python tools/nsb.py blocks extract/eur_pac/nsb
+python tools/configure.py eur --nsb extract/eur_pac/nsb
+ninja pac-sha1
+```
+
+In each model directory, use `blocks.csv` to find the image by name
+and slot. Keep this table unchanged. It records a hash of the source
+pixels and block descriptors together. Keep the following pair for
+each listed slot.
+
+* `block_NNN.png` is an indexed image. Each pixel chooses a local index
+  from 0 to 3. Keep the dimensions and index order. The four shades
+  of gray make the indices visible in an image editor.
+* `block_NNN.csv` assigns a mode and palette base to each 4×4 block.
+  Supply each zero-based block coordinate `x,y` once, in any order.
+  The top-left pixel of that block is at `4*x,4*y`. Use the
+  [four NTTX modes](ntbg.md#edit-4x4-textures). The base is an even
+  color index relative to this texture's palette. Add it to the
+  `first_color` in `blocks.csv` to find the first row in `palette.csv`.
+
+For example, to preview slot 3, substitute the model directory and
+choose an unused output path. The preview applies edits to the PNG,
+descriptor CSV and palette before rendering an approximate RGBA image.
+
+```sh
+python tools/nsb.py preview-blocks edits/model.lznsbmd 3 build/preview.png
+```
+
+Run `ninja pac` after edits. To use the original binary planes again,
+move `blocks.csv` and every `block_NNN` pair out of the model directory
+and rerun configure.
 
 ## Verified layout
 
@@ -264,3 +305,29 @@ list. At `0x02047114` it reads the second word for dimension scaling.
 Rebuilding all 510 PNGs across 363 models reproduced all 73 PACs
 byte for byte. On separate copies, changing the first and last pixel
 of each PNG altered precisely the expected bits in its stream.
+
+## Compressed model texture planes
+
+The 481 models with format-5 textures contain 2,015 images and 828,036
+blocks. The loader at `0x02046F0C` reads the u16 at 0x1C and multiplies
+it by eight for the upload from 0x24. It then uses the offset at 0x28
+and halves that byte count at `0x02046F58`. Within those two streams,
+an image at byte offset `p` has its descriptors at `p / 2`. Each block
+occupies four bytes of pixels and a little-endian u16 descriptor.
+The low 14 bits of the descriptor give half the palette base. The
+upper two bits select the mode.
+
+Static material references identify 1,995 palettes. The other 20 use
+the name hypothesis described above. Ten blocks in nine images use
+mode 2 at the last color pair of their palette range. All 16 pixels in
+each of these blocks select only indices 0 and 1. The model writer
+accepts that case after checking the edited pixels. Selecting 2 or 3
+requires moving the base to a range with four colors. The separate
+NTTX writer still requires all four colors in mode 2.
+
+All 2,015 image and descriptor pairs reproduced their source planes.
+Changing the two opposite corner pixels on separate copies changed the
+expected bits in each image. The color preview rendered every image,
+and introducing index 2 into each of the ten short blocks failed
+validation. Rebuilding the unedited files reproduced all 73 PACs
+byte for byte. Runtime rendering remains unverified.

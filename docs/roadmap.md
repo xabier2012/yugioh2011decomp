@@ -149,6 +149,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 37. [Indexed model textures](formats/nsb.md#edit-indexed-textures)
     rebuild 510 PNGs. Material bindings identify 501 preview palettes and
     names suggest the other nine.
+38. [4×4 model textures](formats/nsb.md#edit-4x4-model-textures) support
+    edits to 2,015 images and 828,036 block descriptors, with color previews.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

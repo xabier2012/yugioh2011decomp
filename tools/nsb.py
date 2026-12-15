@@ -5,6 +5,8 @@ Usage:
     python tools/nsb.py export extract/eur_pac/Data_arc_pac extract/eur_pac/nsb
     python tools/nsb.py palettes extract/eur_pac/nsb
     python tools/nsb.py textures extract/eur_pac/nsb
+    python tools/nsb.py blocks extract/eur_pac/nsb
+    python tools/nsb.py preview-blocks edits/model.lznsbmd 0 build/preview.png
     python tools/nsb.py build model.lznsbmd edits/model.lznsbmd build/model.lznsbmd
 """
 
@@ -181,6 +183,10 @@ def rebuild(template: bytes, folder: Path) -> bytes:
         if texture is None:
             raise ValueError(f"{folder}: textures require a TEX0 block")
         texture = teximage.apply(texture, payload, folder)
+    if (folder / "blocks.csv").exists() or teximage.files_in(folder, blocks=True):
+        if texture is None:
+            raise ValueError(f"{folder}: blocks require a TEX0 block")
+        texture = teximage.apply(texture, payload, folder, blocks=True)
     item = Resource(original.suffix, name, payload, texture)
     try:
         return compress(item.encode(), LZ11)
@@ -214,6 +220,16 @@ def main() -> None:
         "textures", help="export indexed textures from split models to PNG"
     )
     textures.add_argument("folder", type=Path)
+    blocks = commands.add_parser(
+        "blocks", help="export 4x4 textures as indexed PNGs and descriptor CSVs"
+    )
+    blocks.add_argument("folder", type=Path)
+    preview = commands.add_parser(
+        "preview-blocks", help="render one edited 4x4 texture in color"
+    )
+    preview.add_argument("folder", type=Path)
+    preview.add_argument("slot", type=int)
+    preview.add_argument("output", type=Path)
     writer = commands.add_parser(
         "build", help="rebuild one compressed model or animation"
     )
@@ -227,6 +243,10 @@ def main() -> None:
         tex0.export_palettes(args.folder)
     elif args.command == "textures":
         teximage.export(args.folder)
+    elif args.command == "blocks":
+        teximage.export(args.folder, blocks=True)
+    elif args.command == "preview-blocks":
+        teximage.preview_blocks(args.folder, args.slot, args.output)
     else:
         build(args.template, args.folder, args.output)
 

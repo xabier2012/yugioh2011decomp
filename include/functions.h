@@ -8,6 +8,7 @@
 // are not here: once identified, they are declared in the headers under libs/.
 // Sorted by address.
 
+#include "file.h"
 #include "heap.h"
 #include "types.h"
 
@@ -15,9 +16,6 @@ s32 Link_GetMode(void);
 BOOL func_02011b84(void);
 // Index of an ordered pair in a 49-entry table, or -1.
 s32 DuelRecords_FindPair(s32 first, s32 second);
-void *File_Load(const char *path, s32 align, s32 group);
-void File_ReadPart(const char *path, void *dest, s32 offset, s32 size);
-void File_Free(void *ptr);
 s32 Str_Find(const char *str, const char *sub);
 BOOL func_0201757c(void);
 void func_020176f0(void);

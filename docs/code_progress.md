@@ -106,8 +106,8 @@ does not classify adjacent functions or indirect calls.
 ## Overlay loading
 
 [The loader](../src/main/overlay_loader.c) covers 0x020166DC–0x02016848.
-All five functions, 364 bytes of code, the 400-byte request table and
-the 8 KiB file table buffer match. The 27 ELF relocations agree by
+All five functions, 364 bytes of code, 44 bytes of file settings, the 400-byte
+request table and the 8 KiB file table buffer match. The 37 ELF relocations agree by
 offset, type, symbol and addend. The preceding heap setup remains delinked.
 
 The loader at 0x0201671C indexes 50 eight-byte records at 0x020A9CF8.
@@ -128,6 +128,28 @@ The extra pair uses separate state at +8 and +12. Loading one extra
 overlay leaves the previous second ID intact. The next extra unload
 still consumes that ID. [Linked tests](shift.md#main-loop) exercise
 both pairs with file operations intercepted.
+
+## Localized file loading
+
+The [file helpers](../src/main/file.c) link ten functions from 0x02016848
+to 0x02016C98. The 1,100 code bytes, four-byte `.LZ` marker and 88 ELF
+relocations match. The language strings themselves remain in the original
+data object. The [settings](dsd_fixes.md#6-struct-fields-with-their-own-symbol-folded-back-into-the-struct-verified)
+precede the overlay request table, while the LZ marker immediately follows it.
+
+`RomFile_Exists` and `File_GetStoredSize` use the literal path.
+`File_OpenLocalized` copies paths containing `#`, replaces the first marker
+using the profile language and retries with `e` on failure. `File_LoadInto`
+returns zero if opening fails. The allocating loader assumes a valid path.
+Both loaders use the upper 24 bits of the LZ header for the expanded size.
+If the compressed file fits, they reread it from offset zero. Otherwise
+they feed the decoder chunks starting just after the four-byte header.
+
+The [heap test](../tools/check_heaps.py) exercises the linked loaders and
+decoders with synthetic files. It controls lookup, reads, available space
+and cache operations. It checks all eight language indices, a missing path,
+both size queries, whole input and seven-byte chunks. Both destination
+modes produce the same 432 bytes and leave no outstanding allocations.
 
 ## Overlay 0 display effects
 

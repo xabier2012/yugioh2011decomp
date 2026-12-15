@@ -67,9 +67,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [heap helpers](code_progress.md#heap-routing-and-cleanup), linked
    through 0x020165AC. [Overlay loading](code_progress.md#overlay-loading)
    links from 0x020166DC through 0x02016848, including the request table
-   and file table buffer. The intervening 304-byte heap setup still
-   needs a matching literal pool. Next, follow file loading from
-   0x02016848 and revisit the 128-byte search gap at 0x02015134.
+   and file table buffer. [Localized file loading](code_progress.md#localized-file-loading)
+   continues through 0x02016C98. The intervening 304-byte heap setup still
+   needs a matching literal pool. Next, finish the substring search at
+   0x02016C98 and revisit the 128-byte search gap at 0x02015134.
    `ninja code-progress` reports
    the remaining unclassified code separately. Map the other overlays
    and ITCM before computing a game-wide percentage.

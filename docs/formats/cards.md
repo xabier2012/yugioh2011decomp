@@ -787,7 +787,7 @@ search or a "related cards" screen; that use is open.
 
 The game picks the letter from bits 8-10 of the language word in its settings (0x0212406c +
 0x2438): 0 `j`, 1 `e`, 2 `g`, 3 `f`, 4 `i`, 5 `s`, 6 `k`, 7 `r`, from the table at 0x020a9cd8
-that `func_0201686c` puts in place of the `#` of a path such as `bin2/CARD_Name_#.bin`
+that `File_OpenLocalized` puts in place of the `#` of a path such as `bin2/CARD_Name_#.bin`
 (verified, code). The table of language names in the card file (0x0209d2f8: `JPN`, `ENG`,
 `GER`, `FRA`, `ITA`, `SPA`, `KOR`, `RUBI`) has the same order.
 

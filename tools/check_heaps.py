@@ -103,12 +103,91 @@ def check_heaps(root, addresses):
         if live(primary) or live(secondary):
             raise SystemExit("heap blocks remain after cleanup")
 
+    check_files(cpu, addresses, word, store, call)
+
     # A failed allocation still increments the game's counter.
     check("oversized allocation", call("Heap_Alloc", size * 2, 4, 5), 0)
     check("failed allocation count", word(state + 0x28), 1)
     check("failed allocation selector", call("Heap_GetCurrent"), 0)
 
     check_overlay_loader(cpu, addresses, word, store, call)
+
+
+def check_files(cpu, addresses, word, store, call):
+    """Run localized reads with real heap blocks, seek logic and LZ decoders."""
+    import lz
+
+    path, dest = 0x02360000, 0x02361000
+    profile = addresses["gSaveProfile"] + 0x2438
+    raw = b"pattern-0123456789" * 24
+    packed = lz.compress(raw, lz.LZ10)
+    requests = []
+    reads = []
+    data = raw
+    capacity = len(packed)
+
+    def stub(uc, pc, size, name):
+        first, second, third = (uc.reg_read(r) for r in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
+        result = 0
+        if name == "RomFile_Lookup":
+            filename = bytes(uc.mem_read(first, 32)).split(b"\0", 1)[0]
+            requests.append(filename)
+            if filename in (b"sample_e.bin", b"sample_e.LZbin"):
+                store(second + 4, len(data))
+                result = 1
+        elif name == "RomFile_Read":
+            pos = word(first + 8)
+            reads.append((pos, third))
+            uc.mem_write(second, data[pos:pos + third])
+            result = third
+        elif name == "func_0207c488":
+            check("scratch alignment", second, 4)
+            result = capacity
+        uc.reg_write(UC_ARM_REG_R0, result)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    hooks = []
+    for name in ("RomFile_Lookup", "RomFile_Read", "func_0207c488", "DC_StoreRange", "DC_FlushRange"):
+        pc = addresses[name]
+        hooks.append(cpu.hook_add(UC_HOOK_CODE, stub, name, begin=pc, end=pc))
+    cpu.mem_write(path, b"missing.bin\0")
+    check("missing file", call("RomFile_Exists", path), 0)
+    check("missing load", call("File_LoadInto", path, dest), 0)
+    cpu.mem_write(path, b"sample_#.bin\0")
+    for language, letter in enumerate(b"jegfiskr"):
+        store(profile, language << 8)
+        requests.clear()
+        check("raw file size", call("File_LoadInto", path, dest), len(raw))
+        expected = [b"sample_%c.bin" % letter]
+        if language != 1:
+            expected.append(b"sample_e.bin")
+        if requests != expected or cpu.mem_read(dest, len(raw)) != raw:
+            raise SystemExit(f"localized reads {requests}, expected {expected}")
+    data = packed
+    cpu.mem_write(path, b"sample_e.LZbin\0")
+    check("stored size", call("File_GetStoredSize", path), len(packed))
+    check("expanded size", call("File_GetExpandedSize", path), len(raw))
+    for capacity in (len(packed), 7):
+        for allocate in (False, True):
+            reads.clear()
+            if allocate:
+                output = call("File_Load", path, 4, 0)
+            else:
+                cpu.mem_write(dest, bytes(len(raw)))
+                check("decoded size", call("File_LoadInto", path, dest), len(raw))
+                output = dest
+            expected = [(0, 4)]
+            if capacity == len(packed):
+                expected.append((0, len(packed)))
+            else:
+                expected.extend((i, min(capacity, len(packed) - i)) for i in range(4, len(packed), capacity))
+            if reads != expected or cpu.mem_read(output, len(raw)) != raw:
+                raise SystemExit(f"incorrect LZ load at capacity {capacity}, reads {reads}")
+            if allocate:
+                call("File_Free", output)
+            check("remaining file allocations", word(addresses["gOverlayState"] + 0x28), 0)
+    for hook in hooks:
+        cpu.hook_del(hook)
 
 
 def check_overlay_loader(cpu, addresses, word, store, call):

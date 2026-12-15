@@ -1,8 +1,9 @@
-// Overlay request indices, file table initialization and the two independent load pairs.
+// Overlay requests, file table initialization and shared path settings.
 #pragma thumb on
 
 #include "overlay.h"
 
+#include "file.h"
 #include "fs.h"
 #include "mi.h"
 #include "os.h"
@@ -19,6 +20,23 @@ typedef struct {
     /* 0x00 */ s32 id;
     /* 0x04 */ BOOL noDma;
 } OverlayEntry;
+
+// The heap configuration also writes the word between the two marker pointers.
+extern char sFileFrench[]; // "f"
+extern char sFileSpanish[]; // "s"
+extern char sFileJapanese[]; // "j"
+extern char sFileGerman[]; // "g"
+extern char sFileItalian[]; // "i"
+extern char sFileMarker[]; // "#"
+extern char sFileLanguageR[]; // "r"
+extern char sFileKorean[]; // "k"
+extern char sFileEnglish[]; // "e"
+
+FileSettings gFileSettings = {
+    sFileMarker, 2, sFileMarker,
+    {sFileJapanese, sFileEnglish, sFileGerman, sFileFrench,
+     sFileItalian, sFileSpanish, sFileKorean, sFileLanguageR}
+};
 
 // Indexed by the request, which can differ from the ID in the ROM.
 OverlayEntry gOverlayEntries[] = {

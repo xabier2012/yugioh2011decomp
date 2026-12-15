@@ -207,14 +207,14 @@ def run(root: Path, image: Path) -> int:
                 raise SystemExit("race data exceeds test memory")
             uc.mem_write(result, raw)
             loaded.append((path, result, raw))
-        elif pc == addresses["func_02016c00"]:
+        elif pc == addresses["File_GetStoredSize"]:
             result = len(blob)
         else:
             result = int.from_bytes(blob[1:4], "little")
         uc.reg_write(UC_ARM_REG_R0, result)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
-    for name in ("File_Load", "func_02016c00", "func_02016c30"):
+    for name in ("File_Load", "File_GetStoredSize", "File_GetExpandedSize"):
         address = addresses[name]
         cpu.hook_add(UC_HOOK_CODE, hook, begin=address, end=address)
     state = addresses["data_ov029_0217ded4"]

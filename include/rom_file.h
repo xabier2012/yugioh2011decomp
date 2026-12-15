@@ -25,8 +25,9 @@ BOOL RomFile_Seek(RomFile *file, s32 offset, s32 whence);
 u32 RomFile_GetSize(RomFile *file);
 s32 RomFile_Read(RomFile *file, void *dest, u32 size);
 
+BOOL RomFile_Exists(const char *path);
+
 // Not decompiled yet.
 BOOL RomFile_Lookup(const char *path, RomFile *file); // 0x02024598, in the .pac index file
-BOOL RomFile_Exists(const char *path);                // 0x02016848
 
 #endif // ROM_FILE_H

@@ -341,6 +341,16 @@ at 0x020B99C4 is local to the same unit and occupies 0x2000 BSS bytes.
 python tools/dsd_fix.py fold-symbol main data_020a9cfc data_020a9cf8
 ```
 
+The localized path helper uses 0x020A9CCC for the marker pointer and
+the English fallback at +0x10. The indexed lookup at 0x020168E4 uses
+the same settings object plus 12 bytes. Fold the array before naming
+the base `gFileSettings`. Its ten data relocations precede the overlay
+table in link order.
+
+```sh
+python tools/dsd_fix.py fold-symbol main data_020a9cd8 data_020a9ccc
+```
+
 ### 7. Long-jump `bl` relocations inside one function (verified)
 
 A Thumb `bl` that the compiler uses as a long jump inside a big function (fix 1) gets a

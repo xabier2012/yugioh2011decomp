@@ -97,6 +97,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 13. The [mapless bitmap](formats/ntbg.md#edit-the-mapless-background)
     completes PNG support for all 4,444 NTBG members. In-game display
     still needs verification.
+14. [Indexed texture PNGs](formats/ntbg.md#edit-indexed-textures) cover
+    the 26 NTTX files in formats 1, 3 and 4. The 23 block-compressed
+    images remain open.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

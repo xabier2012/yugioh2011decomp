@@ -156,12 +156,7 @@ def to_image(data: bytes) -> Image.Image | None:
         raise ValueError("pixel references a missing PALT color")
     pixels = indices if bg.linear else ncgr.rasterize(indices, sheet)
     image = Image.frombytes("P", sheet.size, pixels)
-    rgb = bytearray(256 * 3)
-    for (index,), offset in ntbg.color_offsets(data).items():
-        color = struct.unpack_from("<H", data, offset)[0]
-        for channel, shift in enumerate((0, 5, 10)):
-            rgb[3 * index + channel] = ((color >> shift) & 31) * 255 // 31
-    image.putpalette(bytes(rgb))
+    image.putpalette(ntbg.preview_palette(data).ljust(256 * 3, b"\0"))
     return image
 
 

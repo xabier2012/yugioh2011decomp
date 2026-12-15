@@ -35,6 +35,7 @@ CHUNK = 0x200
 PALETTE_SUFFIXES = (".lznclr.csv", ".lz5bg.csv", ".lz5tx.csv")
 MAP_SUFFIX = ".lz5bg.map.csv"
 BG_TILE_SUFFIX = ".lz5bg.png"
+TEXTURE_SUFFIX = ".lz5tx.png"
 PAIRS_PER_CHUNK = 63
 MORE_PAIRS = 0xFFFF
 INDEX_BLOCKS = 64
@@ -189,7 +190,7 @@ def safe_name(name: str) -> str:
 
 
 def group_sources(sources: list[Path] | tuple[Path, ...]) -> dict[str, dict[str, Path]]:
-    """Group edits by extracted name, allowing separate NTBG map, tile and palette inputs."""
+    """Group edits by extracted name, allowing separate image, map and palette inputs."""
     groups = {}
     for path in sources:
         name = path.stem
@@ -200,6 +201,8 @@ def group_sources(sources: list[Path] | tuple[Path, ...]) -> dict[str, dict[str,
             kind = "palette"
         elif path.name.endswith(BG_TILE_SUFFIX):
             kind = "bgtiles"
+        elif path.name.endswith(TEXTURE_SUFFIX):
+            kind = "texture"
         elif path.name.endswith(".lzncgr.png"):
             kind = "tiles"
         elif path.name.endswith(".raw"):
@@ -207,7 +210,8 @@ def group_sources(sources: list[Path] | tuple[Path, ...]) -> dict[str, dict[str,
         else:
             raise ValueError(f"{path}: unsupported compressed member source")
         inputs = groups.setdefault(name, {})
-        if kind in inputs or (inputs and not {kind, *inputs} <= {"map", "palette", "bgtiles"}):
+        allowed = {"texture", "palette"} if name.endswith(".lz5tx") else {"map", "palette", "bgtiles"}
+        if kind in inputs or (inputs and not {kind, *inputs} <= allowed):
             raise ValueError(f"duplicate replacement or conflicting inputs for {name}: {path}")
         inputs[kind] = path
     return groups
@@ -250,7 +254,11 @@ def pack_directory(template: Path, directory: Path, output: Path, *replacements:
                 raise ValueError("output would overwrite an uncompressed input")
             if not blob:
                 raise ValueError(f"{name}: missing compression header")
-            if "bgtiles" in inputs:
+            if "texture" in inputs:
+                from nttx import rebuild
+
+                compressed[name] = rebuild(blob, inputs["texture"], inputs.get("palette"))
+            elif "bgtiles" in inputs:
                 from bgtiles import rebuild
 
                 compressed[name] = rebuild(blob, inputs["bgtiles"], inputs.get("map"), inputs.get("palette"))

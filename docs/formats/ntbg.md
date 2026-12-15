@@ -1,4 +1,4 @@
-# NTBG backgrounds, objects and embedded NTBG and NTTX palettes
+# NTBG backgrounds and objects, NTTX textures and embedded palettes
 
 ## Edit colors
 
@@ -158,6 +158,39 @@ Edit the palette CSV separately for color changes. Omit `--palettes` if
 you only need to edit pixels. Run `ninja pac` after saving. Object sheets
 do not accept a background map CSV.
 
+## Edit indexed textures
+
+The [texture converter](../../tools/nttx.py) exports 26 indexed textures
+from `duel3d.pac`. It skips the 23 block-compressed textures in directory
+mode. Existing PNGs are protected. These files can share a directory with
+NCGR and NTBG images.
+
+```sh
+python tools/nttx.py export extract/eur_pac/Data_arc_pac extract/eur_pac/tiles
+python tools/configure.py eur --tiles extract/eur_pac/tiles --palettes extract/eur_pac/palettes
+ninja pac-sha1
+```
+
+Keep the original dimensions, indexed mode and palette order. Disable
+palette optimization, including removal of fully transparent entries.
+The writer uses the PNG indices. Edit the corresponding PALT CSV for
+color changes. Omit `--palettes` to keep the original colors.
+
+- In the 22 `suji_*` textures, choose index `32 * alpha + color` with
+  alpha from 0 to 7 and color from 0 to 31. For example, indices 1 and
+  225 use color 1 at zero and full opacity. Changing the PNG transparency
+  table alone has no effect on the game data.
+- The four `cursor_*` images all use indices 0–15. This includes
+  `cursor_a.lz5tx`, which stores a full byte per pixel but has 16 colors.
+
+Run `ninja pac` after saving. For a single texture use the following
+commands. The palette argument is optional.
+
+```sh
+python tools/nttx.py export source.lz5tx source.lz5tx.png
+python tools/nttx.py build source.lz5tx source.lz5tx.png build/edited.lz5tx --palette source.lz5tx.csv
+```
+
 ## Verified layout
 
 All 4,493 members in 39 BYYP archives start with a 16-byte header after
@@ -202,6 +235,50 @@ Two files have odd counts. In `duel2d/battlebgext.lz5bg` (233 colors)
 and `Password/bg_background.lz5bg` (35 colors), two zero bytes follow
 the last color to align the next block. Neither padding halfword
 appears in the CSV.
+
+### IMGE
+
+All 49 NTTX files have an IMGE block after PALT. The reader loads the
+byte count at 0x0201C116 and advances the source to block +0x14.
+At 0x0201C126 it checks the format byte against 5. For other formats the
+call at 0x0201C192 transfers the full byte count in one operation.
+
+| Block offset | Type | Field |
+| --- | --- | --- |
+| +0x08 | u8 | Format 1, 3, 4 or 5 |
+| +0x09, +0x0A | u8 each | Width and height exponents, each dimension equals 8 shifted left by the exponent |
+| +0x0B | u8 | 0, 1 or 255, meaning open |
+| +0x0C, +0x0E | u16 each | Width and height in pixels |
+| +0x10 | u32 | Image data size in bytes |
+| +0x14 | byte array | Image data |
+
+| Format | Members | Dimensions | Bytes per image |
+| --- | ---: | --- | ---: |
+| 1 | 22 | 32×32 | 1,024 |
+| 3 | 2 | 32×32 | 512 |
+| 3 | 1 | 32×256 | 4,096 |
+| 4 | 1 | 32×32 | 1,024 |
+| 5 | 23 | 128×128 | 6,144 |
+
+The editor uses row order for formats 1, 3 and 4. Format 1 uses the
+A3I5 convention. The low five bits select a color, and the preview
+scales the high three bits to 0–255. All 256 indices remain distinct.
+Format 3 stores the left pixel in the low nibble. Format 4 stores
+one palette index per byte. The byte counts and index ranges agree
+with all 26 members. The visual interpretation still needs an in-game check.
+
+To compare layouts, count adjacent horizontal and vertical pairs with
+different alpha levels for format 1 or different indices for formats 3
+and 4. Row order gives 5,871, 2,712 and 336 differences respectively.
+Rearranging each image as consecutive 8×8 tiles gives 16,109, 3,288 and
+554. Swapping the two nibbles of every format 3 byte in row order gives
+2,840 differences.
+
+For format 5 the loader computes the pixel count from the exponents
+at 0x0201C12C. It transfers one quarter of that count in bytes at
+0x0201C158 and half as many bytes again at 0x0201C192. The 15 files
+in `duel3d.pac` and eight in `RPG2D_BU.pac` support PALT CSV edits only
+through this workflow.
 
 ### BGDT maps
 
@@ -355,6 +432,13 @@ inputs. Editing a pixel and a palette channel in copies of
 `Common/touch_obj.lz5bg` and `CharaMake/flag_obj.lz5bg` changed only
 the expected bits after decompression. Restoring the second PNG kept
 both palette edits and the first pixel edit.
+
+All 26 indexed NTTX textures rebuilt byte for byte with their PALT CSVs
+and the other editable data enabled. An edit at (9, 2) in copies of
+`cursor_red.lz5tx`, `cursor_a.lz5tx` and `suji_1.lz5tx` changed one
+high nibble, one byte index and one alpha bit respectively. Each file
+also had one color bit changed. Restoring the last PNG kept all three
+palette edits and both cursor edits.
 
 Runtime palette selection, object placement and the display of edited
 graphics in-game remain open.

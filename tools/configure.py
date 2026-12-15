@@ -126,7 +126,7 @@ parser.add_argument("--decks", type=Path, help="read decks from this JSON Lines 
 parser.add_argument("--limits", type=Path, help="read limitYYYYMM.json files from this directory")
 parser.add_argument("--lz", type=Path, help="recompress <archive>/<member>.lz*.raw files from this directory")
 parser.add_argument("--palettes", type=Path, help="read NCLR and embedded PALT color CSVs from this directory")
-parser.add_argument("--tiles", type=Path, help="read NCGR and NTBG tile PNGs from this directory")
+parser.add_argument("--tiles", type=Path, help="read NCGR, NTBG and NTTX PNGs from this directory")
 parser.add_argument("--maps", type=Path, help="read <archive>/<member>.lz5bg.map.csv files from this directory")
 parser.add_argument("--compiler", type=Path, help="pre-installed mwccarm root (contains <version>/mwccarm.exe)")
 parser.add_argument("--dsd", type=Path, help="pre-installed dsd executable")
@@ -529,13 +529,16 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                 scripts.extend(inputs)
                 scripts.append("tools/lz.py")
                 bg_tiles = any(src.endswith(pac.BG_TILE_SUFFIX) for src in inputs)
+                textures = any(src.endswith(pac.TEXTURE_SUFFIX) for src in inputs)
+                if textures:
+                    scripts.append("tools/nttx.py")
                 if bg_tiles:
                     scripts.append("tools/bgtiles.py")
                 if bg_tiles or any(src.endswith(pac.MAP_SUFFIX) for src in inputs):
                     scripts.append("tools/bgmap.py")
-                if bg_tiles or any(src.endswith((*pac.PALETTE_SUFFIXES, pac.MAP_SUFFIX)) for src in inputs):
+                if bg_tiles or textures or any(src.endswith((*pac.PALETTE_SUFFIXES, pac.MAP_SUFFIX)) for src in inputs):
                     scripts.extend(["tools/nclr.py", "tools/ntbg.py"])
-                if bg_tiles or any(src.endswith(".lzncgr.png") for src in inputs):
+                if bg_tiles or textures or any(src.endswith(".lzncgr.png") for src in inputs):
                     scripts.append("tools/ncgr.py")
                 variables["raw"] = json.dumps(inputs).replace("$", "$$")
             n.build(output, "pack_lz" if path in raw else "pack_pac", template,

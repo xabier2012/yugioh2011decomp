@@ -50,3 +50,12 @@ def color_offsets(data: bytes) -> dict[tuple[int], int]:
         raise ValueError("invalid PALT color count")
     first = pos + COUNT.size
     return {(index,): first + 2 * index for index in range(count)}
+
+
+def preview_palette(data: bytes) -> bytes:
+    """Expand PALT's BGR555 words to RGB triples for PNG previews."""
+    rgb = bytearray()
+    for offset in color_offsets(data).values():
+        color = struct.unpack_from("<H", data, offset)[0]
+        rgb.extend(((color >> shift) & 31) * 255 // 31 for shift in (0, 5, 10))
+    return bytes(rgb)

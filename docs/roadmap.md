@@ -117,6 +117,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     sequences and rebuild shared transform data from individual frame edits.
 22. [NMCR and NMAR](formats/multicell.md) support editing 1,028 sprite
     placements and 532 frames across 158 pairs of files.
+23. [Text duel questions](formats/ydq.md) rebuild 54 tutorial scenarios
+    and one puzzle from UTF-8 files with card ID checks.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

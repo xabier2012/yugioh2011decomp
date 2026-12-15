@@ -19,6 +19,7 @@ Usage:
     python tools/configure.py eur --cells extract/eur_pac/cells
     python tools/configure.py eur --animations extract/eur_pac/animations
     python tools/configure.py eur --multicells extract/eur_pac/multicells
+    python tools/configure.py eur --questions extract/eur_pac/questions
 
 Ninja targets:
     (default)     objdiff.json, dsd checks and the SHA-1 comparison
@@ -140,6 +141,7 @@ parser.add_argument("--maps", type=Path, help="read NTBG and NSCR maps and NTTX 
 parser.add_argument("--cells", type=Path, help="read NCER sprite object CSVs from this directory")
 parser.add_argument("--animations", type=Path, help="read NANR sprite animation CSVs from this directory")
 parser.add_argument("--multicells", type=Path, help="read NMCR group and NMAR animation CSVs from this directory")
+parser.add_argument("--questions", type=Path, help="read UTF-8 duel question files from this directory")
 parser.add_argument("--compiler", type=Path, help="pre-installed mwccarm root (contains <version>/mwccarm.exe)")
 parser.add_argument("--dsd", type=Path, help="pre-installed dsd executable")
 parser.add_argument("-w", dest="wine", default="./wibo", help="wibo/wine path (Linux/macOS only)")
@@ -155,6 +157,16 @@ for size, folder in ((24, args.card_pictures), (64, args.card_pictures64)):
         picture_sources[size] = [path.as_posix() for path in card_picture.sources(folder, large=size == 64)]
     except (OSError, ValueError) as error:
         parser.error(str(error))
+
+question_sources = {}
+if args.questions:
+    for path in args.questions.rglob("*ydq.txt"):
+        if not path.is_file() or not path.name.endswith((".lzydq.txt", ".ydq.txt")):
+            continue
+        archive = path.parent.relative_to(args.questions).as_posix()
+        question_sources.setdefault(f"Data_arc_pac/{archive}.pac", {})[path.stem] = path.as_posix()
+    if not question_sources:
+        parser.error(f"no duel question files in {args.questions}")
 
 limit_sources = {}
 if args.limits:
@@ -356,6 +368,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("card_pictures", "$python tools/card_picture.py build $options $source $directory --list $directory/pictures$size.rsp",
            rspfile="$directory/pictures$size.rsp", rspfile_content="$pictures", description="CARD PICTURES $size")
     n.rule("decks", "$python tools/deck.py build $in $out", description="DECKS $out")
+    n.rule("question", "$python tools/ydq.py build $in $out", description="QUESTION $out")
     n.rule("card_limit", "$python tools/card_limit.py build $in $out", description="LIMIT $out")
     n.rule("pack_pac", "$python tools/pac.py pack $in $directory $out $options", description="PACK $out")
     n.rule("narc", "$python tools/narc.py build $in $out", description="NARC $out")
@@ -498,6 +511,15 @@ def raw_sources(files: dict[str, bytes]) -> MemberSources:
             if filename not in names:
                 parser.error(f"no compressed member {filename} in {path}")
             result.setdefault(path, {})[names[filename]] = [src.as_posix() for src in edits.values()]
+    for path, questions in question_sources.items():
+        if path not in files:
+            parser.error(f"unknown archive: {path}")
+        members = dict(pac.parse_pac(files[path]))
+        for name in questions:
+            if name not in members or members[name].startswith(b"YQ"):
+                parser.error(f"no text duel question {name} in {path}")
+            if name in result.get(path, {}):
+                parser.error(f"conflicting inputs for {name} in {path}")
     return result
 
 
@@ -519,6 +541,14 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                 continue
             members = {name: (source / pac.safe_name(name)).as_posix() for name, _ in pac.parse_pac(data)}
             options = []
+            if path in question_sources:
+                ids = source.parent / "bin2" / "card_intid.bin"
+                for name, text_path in question_sources[path].items():
+                    generated = (directory / "questions" / Path(path).stem / name).as_posix()
+                    n.build(generated, "question", [members[name], text_path, ids.as_posix()],
+                            implicit=["tools/ydq.py", "tools/card_prop.py", "tools/lz.py"])
+                    members[name] = generated
+                    options.append(f"--replace {generated}")
             if path == "Data_arc_pac/card.pac" and picture_sources:
                 folder = directory / "generated"
                 scripts = ["tools/card_picture.py", "tools/card_picture64.py", "tools/card_prop.py", "tools/bgtiles.py", "tools/bgmap.py",

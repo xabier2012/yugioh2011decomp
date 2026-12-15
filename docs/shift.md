@@ -355,6 +355,30 @@ for 28 and 31, reversing the earlier order from overlay 16. After the
 last case, the test loads the two binaries and runs stage 0 of the
 dispatcher again.
 
+### Lid handling
+
+The [frame test](../tools/check_transition.py) runs `Game_UpdateLid` at
+0x020160E4 with both states of bit 15 at 0x02FFFFA8. It runs the linked
+save-word getter, `Link_GetMode`, the LCD power-bit reader, `GX_DispOn`
+and both brightness writes. It substitutes the power requests at
+0x0208C43C and 0x0208C790 and supplies samples at 0x0208C7DC.
+
+| Closed-lid condition | Observed behavior |
+| --- | --- |
+| Word at 0x02122980 and link mode both zero | Request sleep with arguments (12, 0, 0) immediately. |
+| Mode 3, or mode 0 with a nonzero save word | Request power off without sampling. |
+| Mode 1 or 2 | Retry failed queries. A sample of 1 increments the signed count at 0x020B6A7C. Other values clear it. Request sleep at 10 or above and power off below 10. |
+
+All three paths turn the display on after the request returns and clear
+0x020B6A80. An open lid increments that word and leaves the sample count
+intact. With POWCNT1 bit 0 clear, the test observes a power-on request
+followed by writes of 0x8007 and 0x400C for saved brightness −7 and +12.
+With the bit set, both registers keep their old values. In `shift`,
+`gFrameState` moves from 0x020B6A74 to 0x020B6AD4. In separate trials
+in emulated RAM the test rejected a threshold of 11 and a redirected
+subscreen write to the main brightness register. Physical sleep, wake
+timing and the meaning of the sample value remain unverified.
+
 ### New Game
 
 `ninja shift-setup` grows overlay 13 by 64 bytes and overlay 18 by 160.

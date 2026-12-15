@@ -6,8 +6,6 @@
 #include "os.h"
 #include "tp.h"
 
-#define SHARED_BUTTONS (*(vu16 *)0x02FFFFA8)
-#define LID_CLOSED (1 << 15)
 #define TOUCH_HISTORY_MASK ((1u << 30) - 1)
 
 TouchState gTouch;

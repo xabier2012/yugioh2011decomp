@@ -4,6 +4,9 @@
 // Touch positions, edge events and tap history.
 #include "types.h"
 
+#define SHARED_BUTTONS (*(vu16 *)0x02FFFFA8)
+#define LID_CLOSED (1 << 15)
+
 typedef struct {
     /* 0x00 */ s32 x;
     /* 0x04 */ s32 y;

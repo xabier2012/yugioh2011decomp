@@ -229,8 +229,10 @@ The [setter at 0x020150AC](../src/main/overlay_callbacks.c) masks VBlank,
 writes `gGameState + 0x10` and enables VBlank even if it was initially off.
 With the word at +0x1C clear, the frame loop at 0x020161A8 polls VCOUNT
 at 0x04000006. On lines 191 through 199 it calls this slot if present.
-A nonzero return stores 51 at 0x020B6A74 and ends the loop. A zero return
-allows queued work to run. Overlay 21 installs 0x02151BAC at 0x0215224C
+A nonzero return sets `gFrameState.transferIndex` to 51 and ends the loop.
+A zero return allows queued work to run. The call at 0x020162B4 passes
+the addresses of the transfer index and texture count at offsets 0 and 4.
+Overlay 21 installs 0x02151BAC at 0x0215224C
 for texture and palette transfers and clears the slot at 0x02152654.
 
 The [display reset](../src/main/display_reset.c) returns eleven VRAM bank
@@ -320,11 +322,12 @@ regardless of the distance between presses. See the [CPU checks](shift.md#follow
 
 ## Interrupt setup and duel records
 
-The nine functions in [game_startup.c](../src/main/game_startup.c) span
-0x02015C64–0x020160E4. Concatenating the compiler's nine text sections
-in order gives 1,152 bytes. The two objects agree on the non-relocated
-bytes and all 86 relocation sites, types, targets and addends. The 120
-bytes of palette data at 0x020A9C30 also match in order.
+The ten functions in [game_startup.c](../src/main/game_startup.c) span
+0x02015C64–0x020161A8. Concatenating the compiler's ten text sections
+in order gives 1,348 bytes. The two objects agree on the non-relocated
+bytes and all 100 relocation sites, types, targets and addends. The 120
+bytes of palette data at 0x020A9C30 also match in order. Both references
+to `gFrameState` resolve to the start of the unit's 20-byte BSS section.
 
 The call at 0x02000C5E enters `Game_Init` at 0x02015E44. It clears
 0x1C98 bytes starting at `gGameState`, ending just before 0x020B9924.
@@ -353,6 +356,12 @@ enabled, a hidden BG3 becomes visible when the counter reaches 60.
 The visible path runs on the same interrupt. It advances the counter
 and uses its previous value modulo 44 to select a palette step from
 frame 19 onward. The handler sets bit 0 at 0x027E3FF8 last.
+
+`Game_UpdateLid` reads bit 15 of the same shared halfword as
+[touch input](#touch-input). The closed path clears the open-frame
+counter at `gFrameState + 0x0C`. It can request sleep immediately or
+after ten qualifying samples. The [lid test](shift.md#lid-handling)
+covers both paths and the two stored brightness values used on reopening.
 
 The two record queries read byte zero of four-byte profile records.
 The single lookup uses the word at `gDuelSetup + 0xEC`. A nonzero word

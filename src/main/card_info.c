@@ -3,6 +3,7 @@
 #pragma thumb on
 
 #include "card_info.h"
+#include "functions.h"
 
 #include <mi.h>
 
@@ -59,7 +60,6 @@ extern CardInfoDescription sCardInfoDescription;
 // The text renderer also accesses later words through this base.
 extern s32 gTextState[];
 
-s32 Link_GetMode(void);
 s32 Link_GetLevel(void);
 u16 *Display_GetScreenBase(s32 layer);
 u8 *Display_GetCharBase(s32 layer);

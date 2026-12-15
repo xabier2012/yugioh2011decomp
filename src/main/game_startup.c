@@ -1,4 +1,4 @@
-// Game initialization, interrupt and heap callbacks, and post-duel routing.
+// Game initialization, interrupt and heap callbacks, post-duel routing and lid handling.
 #pragma thumb on
 
 #include "game_startup.h"
@@ -152,7 +152,7 @@ void func_020920f0(s32 value);
 void func_02092158(void);
 
 extern s32 data_020aea38;
-extern u32 data_020b6a74[];
+FrameState gFrameState;
 extern u32 data_020b6a8c;
 extern u32 data_0212e7e0[];
 
@@ -174,7 +174,7 @@ void Game_Init(void) {
     func_020920f0(1);
     REG_POWCNT1 = REG_POWCNT1 & ~POWER_SWAP_DISPLAYS;
     Touch_Init();
-    data_020b6a74[4] = data_0212e7e0[1];
+    gFrameState.startupValue = data_0212e7e0[1];
     Game_EnableInterrupts();
     func_0208254c(2);
     func_02051d5c(4);
@@ -310,4 +310,54 @@ void Game_HandleVBlank(void) {
         }
     }
     IRQ_CHECK_FLAGS |= OS_IE_V_BLANK;
+}
+
+void func_0208c43c(u32 triggers, u32 arg1, u32 arg2);
+void func_0208c790(BOOL enabled);
+BOOL func_0208c7b4(void);
+s32 func_0208c7dc(s32 *value);
+
+#define LID_SLEEP_TRIGGERS 12
+#define LID_SAMPLE_THRESHOLD 10
+
+// Mode 3 skips the sample loop. Only a successful read can change the streak.
+void Game_UpdateLid(void) {
+    if ((SHARED_BUTTONS & LID_CLOSED) >> 15) {
+        if (!func_0202e50c() && !Link_GetMode()) {
+            func_0208c43c(LID_SLEEP_TRIGGERS, 0, 0);
+        } else if (Link_GetMode() == 3) {
+            func_0208c790(FALSE);
+        } else {
+            BOOL sleep = FALSE;
+
+            if (Link_GetMode()) {
+                s32 sample;
+
+                // Retry until the power management query succeeds.
+                while (func_0208c7dc(&sample)) {
+                }
+                if (sample == 1) {
+                    if (++gFrameState.consecutiveSamples >= LID_SAMPLE_THRESHOLD) {
+                        sleep = TRUE;
+                    }
+                } else {
+                    gFrameState.consecutiveSamples = 0;
+                }
+            }
+            if (sleep) {
+                func_0208c43c(LID_SLEEP_TRIGGERS, 0, 0);
+            } else {
+                func_0208c790(FALSE);
+            }
+        }
+        GX_DispOn();
+        gFrameState.lidOpenFrames = 0;
+    } else {
+        if (!func_0208c7b4()) {
+            func_0208c790(TRUE);
+            GXx_SetMasterBrightness_(&REG_MASTER_BRIGHT, data_020b910c.brightness);
+            GXx_SetMasterBrightness_(&REG_DB_MASTER_BRIGHT, data_020b910c.subBrightness);
+        }
+        gFrameState.lidOpenFrames++;
+    }
 }

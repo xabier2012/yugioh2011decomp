@@ -300,6 +300,17 @@ python tools/dsd_fix.py fold-symbol main data_020a9c58 data_020a9c30
 python tools/dsd_fix.py fold-symbol main data_020a9c44 data_020a9c30
 ```
 
+The frame poll passes two adjacent words to `Display_RunNextTransfer`.
+The lid handler uses the next two words and startup writes the fifth.
+Fold the texture count at 0x020B6A78 into the base before renaming it
+to `gFrameState`. The literal at 0x020162DC now has addend 4. The
+separate word at 0x020B6A88 has callers in overlays 3 and 7.
+
+```sh
+python tools/dsd_fix.py fold-symbol main data_020b6a78 data_020b6a74
+python tools/rename_symbol.py data_020b6a74 gFrameState
+```
+
 ### 7. Long-jump `bl` relocations inside one function (verified)
 
 A Thumb `bl` that the compiler uses as a long jump inside a big function (fix 1) gets a

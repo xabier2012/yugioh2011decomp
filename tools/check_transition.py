@@ -944,7 +944,7 @@ def check_game_init(cpu, addresses, call, store, word):
         store(callbacks + 16, 0)
         store(addresses["gSaveLockId"], 0)
         store(addresses["data_0212e7e0"] + 4, ord(letter))
-        store(addresses["data_020b6a74"] + 16, 0)
+        store(addresses["gFrameState"] + 16, 0)
         store(0x04000304, 0xCAFE8011)
         store(addresses["gSaveSignatureError"], signature)
         store(language, 0xFFFFF8FF | ((expected ^ 7) << 8))
@@ -955,7 +955,7 @@ def check_game_init(cpu, addresses, call, store, word):
         check("state guard", word(state + 0x1C98), 0xCAFE)
         check("power control", word(0x04000304), 0xCAFE021F)
         check("save lock", word(addresses["gSaveLockId"]), 0x4A)
-        check("startup copy", word(addresses["data_020b6a74"] + 16), ord(letter))
+        check("startup copy", word(addresses["gFrameState"] + 16), ord(letter))
         check("allocation callback", word(callbacks + 12), addresses["Game_AllocCallback"] | 1)
         check("free callback", word(callbacks + 16), addresses["Game_FreeCallback"] | 1)
         if cpu.mem_read(vram, 0xA4000) != bytes(0xA4000):
@@ -969,6 +969,96 @@ def check_game_init(cpu, addresses, call, store, word):
         check("second request", word(request + 4), 1)
         check("pending", word(request + 32), 1)
         check("startup callback", word(request + 36), addresses["Startup_RunStages"])
+    for handle in hooks:
+        cpu.hook_del(handle)
+
+
+def check_lid(cpu, addresses, call, store, word):
+    """Run the lid branches with controlled power requests and real brightness writes."""
+    frame = addresses["gFrameState"]
+    display = addresses["data_020b910c"]
+    buttons = 0x02FFFFA8
+    main, sub = 0x0400006C, 0x0400106C
+    events = []
+
+    def hook(uc, pc, size, name):
+        arg = uc.reg_read(UC_ARM_REG_R0)
+        result = 0
+        if name == "Link_GetMode":
+            events.append("mode")
+            return
+        if name == "func_0208c7dc":
+            events.append("query")
+            if not replies:
+                raise SystemExit("unexpected lid query")
+            value = replies.pop(0)
+            if value is None:
+                result = 1
+            else:
+                store(arg, value)
+        elif name == "func_0208c43c":
+            events.append(("sleep", arg, uc.reg_read(UC_ARM_REG_R1), uc.reg_read(UC_ARM_REG_R2)))
+        else:
+            events.append(("power", arg))
+        uc.reg_write(UC_ARM_REG_R0, result)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    hooks = []
+    for name in ("Link_GetMode", "func_0208c7dc", "func_0208c43c", "func_0208c790"):
+        address = addresses[name]
+        hooks.append(cpu.hook_add(UC_HOOK_CODE, hook, name, begin=address, end=address))
+
+    store(frame, 17)
+    store(frame + 4, 23)
+    store(frame + 16, 29)
+    cpu.mem_write(addresses["data_0213e224"], bytes(2))
+    cpu.mem_write(buttons, b"\x00\x80")
+    sleep = ("sleep", 12, 0, 0)
+    off = ("power", 0)
+    # Save word, link mode, initial streak, query replies, final streak, mode reads, request.
+    for saved, mode, start, samples, final, reads, request in (
+        (0, 0, 7, (), 7, 1, sleep),
+        (1, 0, 7, (), 7, 2, off),
+        (0, 3, 9, (), 9, 2, off),
+        (1, 3, 9, (), 9, 1, off),
+        (0, 1, 8, (1,), 9, 3, off),
+        (1, 2, 9, (None, None, 1), 10, 2, sleep),
+        (0, 2, 10, (1,), 11, 3, sleep),
+        (0, 1, 10, (0,), 0, 3, off),
+        (1, 1, 10, (2,), 0, 2, off),
+        (0, 1, 0xFFFFFFFE, (1,), 0xFFFFFFFF, 3, off),
+    ):
+        events.clear()
+        replies = list(samples)
+        store(addresses["data_02122980"], saved)
+        store(addresses["data_020b4bf0"], mode)
+        store(frame + 8, start)
+        store(frame + 12, 42)
+        store(0x04000000, 0x1F00)
+        call("Game_UpdateLid")
+        if events != ["mode"] * reads + ["query"] * len(samples) + [request]:
+            raise SystemExit(f"lid closed, save {saved}, mode {mode}: {events}")
+        check("lid sample streak", word(frame + 8), final)
+        check("closed frame reset", word(frame + 12), 0)
+        check("display on after lid handling", word(0x04000000), 0x11F00)
+
+    cpu.mem_write(buttons, b"\xFF\x7F")
+    cpu.mem_write(display + 0x24, struct.pack("<hh", -7, 12))
+    for enabled in (0, 1):
+        events.clear()
+        store(0x04000304, 0x820E | enabled)
+        store(frame + 12, 41)
+        store(main, 0xCAFE1111)
+        store(sub, 0xBEEF2222)
+        call("Game_UpdateLid")
+        if events != ([] if enabled else [("power", 1)]):
+            raise SystemExit(f"lid open, power {enabled}: {events}")
+        check("open frame count", word(frame + 12), 42)
+        check("preserved streak", word(frame + 8), 0xFFFFFFFF)
+        check("main brightness", word(main), 0xCAFE1111 if enabled else 0xCAFE8007)
+        check("sub brightness", word(sub), 0xBEEF2222 if enabled else 0xBEEF400C)
+    for offset, value in ((0, 17), (4, 23), (16, 29)):
+        check("neighboring frame state", word(frame + offset), value)
     for handle in hooks:
         cpu.hook_del(handle)
 
@@ -1015,6 +1105,9 @@ def check_frame_helpers(root, addresses, ntbg):
             calls.append(pc)
             result = response
         elif name in ("Display_RunNextTransfer", "func_020176f0", "func_02052f50"):
+            if name == "Display_RunNextTransfer":
+                check("transfer cursor", uc.reg_read(UC_ARM_REG_R0), addresses["gFrameState"])
+                check("texture count", uc.reg_read(UC_ARM_REG_R1), addresses["gFrameState"] + 4)
             calls.append(pc)
         uc.reg_write(UC_ARM_REG_R0, result)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
@@ -1044,7 +1137,7 @@ def check_frame_helpers(root, addresses, ntbg):
         active = 191 <= line <= 199
         check("poll count", calls.count(callback), int(active and slot != 0))
         check("work count", calls.count(addresses["Display_RunNextTransfer"]), int(active and not response))
-        check("frame status", word(addresses["data_020b6a74"]), 51 if active and response else 0)
+        check("transfer cursor", word(addresses["gFrameState"]), 51 if active and response else 0)
 
     masks = addresses["data_0213e264"]
     profile = addresses["gSaveProfile"]
@@ -1129,6 +1222,7 @@ def check_frame_helpers(root, addresses, ntbg):
     check_duel_records(cpu, addresses, call, store)
     check_post_duel(cpu, addresses, call, store, word)
     check_game_init(cpu, addresses, call, store, word)
+    check_lid(cpu, addresses, call, store, word)
 
 
 # Each file has one or two (graphics offset, palette offset, layer and mode) targets.
@@ -2097,7 +2191,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         check("consumed request", word(state + 32), 0)
         check("preserved callback", word(current), installed)
     print(
-        f"{root} OK: IRQ setup, VBlank dispatch, heap callbacks, duel records, 10 post-duel cases, "
+        f"{root} OK: IRQ setup, VBlank dispatch, lid handling, heap callbacks, duel records, 10 post-duel cases, "
         "frame poll, transfer queue, GX copies, gradients, bank reset, arrays, "
         "displays, sprite order and affine slots, touch sampling and tap history, windows, fades, Flash paths, "
         f"2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "

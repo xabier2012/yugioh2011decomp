@@ -3720,7 +3720,7 @@ from:0x020162cc kind:load to:0x0212406c module:main
 from:0x020162d0 kind:load to:0x020b7c8c module:main
 from:0x020162d4 kind:load to:0x020b6a74 module:main
 from:0x020162d8 kind:load to:0x020b6a74 module:main
-from:0x020162dc kind:load to:0x020b6a78 module:main
+from:0x020162dc kind:load to:0x020b6a74 add:0x4 module:main
 from:0x020162e6 kind:thumb_call to:0x02014efc module:main
 from:0x020162ea kind:thumb_call to:0x02015a58 module:main
 from:0x020162ee kind:thumb_call to:0x020104ec module:main

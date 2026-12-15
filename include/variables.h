@@ -110,6 +110,16 @@ extern GameState gGameState;
 extern DuelSetup gDuelSetup;
 extern DisplayTransfer gDisplayTransfers[DISPLAY_TRANSFER_COUNT]; // gGameState.transfers
 
+typedef struct {
+    /* 0x00 */ s32 transferIndex;
+    /* 0x04 */ s32 textureCount;
+    /* 0x08 */ s32 consecutiveSamples;
+    /* 0x0C */ u32 lidOpenFrames;
+    /* 0x10 */ u32 startupValue;
+} FrameState;
+
+extern FrameState gFrameState;
+
 // Script effects address the same brightness fields through a base 0x80 bytes later.
 typedef struct {
     /* 0x00 */ u8 unk_00[0x24];

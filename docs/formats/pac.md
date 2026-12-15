@@ -26,9 +26,61 @@ a six-byte record. All 555 payloads round-trip through Shift JIS.
 
 The upper search indices at 0x02149774 and 0x021497A4 are 554 for J
 and 1,445 for E. The CPU test passes the first and last entries from
-each build to the validator, uppercasing the E samples. Each returns
+each build to the validator, uppercasing ASCII letters in E. Each returns
 zero and releases both files. This checks the search boundaries. The
-full normalization rules and an editor for these binary members remain open.
+full normalization rules remain open.
+
+### Edit the name filter
+
+After extracting the PACs, run the [editor](../../tools/name_filter.py)
+once to create a UTF-8 JSON object with two arrays, `e` and `j`. Export
+refuses to overwrite a file. Verify the untouched JSON first.
+
+```sh
+python tools/name_filter.py export extract/eur_pac/Data_arc_pac/bin extract/eur_pac/name_filter.json
+python tools/configure.py eur --name-filter extract/eur_pac/name_filter.json
+ninja pac-sha1
+```
+
+Replace entries in place. Keep the counts and sort each array by encoded
+bytes. Equal records are allowed. The editor uses Latin-1 as a reversible
+byte mapping for E, including one escaped `\u0083` whose glyph is uncertain.
+J accepts double-byte Shift JIS characters. Neither array accepts empty
+strings or embedded NULs. The writer validates both tables before writing
+the four members and limits each text file to 65,535 bytes.
+
+For a reproducible experiment, replace the first E string with `!abcde`
+and the first J string with `ＡＢＣ` (fullwidth). Run the
+[Unicorn transition test](../shift.md#new-game) with the edited filters.
+
+```sh
+ninja pac
+python tools/check_transition.py build/eur/mod --filter-rom build/eur/pac/yugioh2011_eur.nds
+```
+
+Only the four BW files come from the supplied ROM. The link still supplies
+the code, symbols and other resources. The two text sizes become 12,439
+and 4,376 bytes. Both index sizes stay fixed, with updated offsets.
+On the shifted setup link, 0x0214919C returned 1 for `!ABCDE` and `ＡＢＣ`
+before the edit, 0 after it and 1 again after restoration. These are direct
+ARM calls. The on-screen keyboard may restrict the available characters.
+Restore the original JSON and repeat `ninja pac-sha1`. Run
+`python tools/configure.py eur` to return to the binary inputs.
+
+To probe every row, run the following command. Add `--filter-rom`
+as above to scan an edited build. The scan lists indices without
+printing the strings and skips samples longer than 31 bytes to keep
+the normalized string and terminator inside the 32-byte buffer.
+
+```sh
+python tools/check_transition.py build/eur/shift-setup --scan-filters
+```
+
+In the original ROM all 555 J samples and 1,445 of the 1,446 E samples
+return zero. The exception is E index 145. Its fourth and fifth bytes
+are `C4 83`. The branch at 0x021495A4 maps `C4` to `E4` before the
+search. The editor preserves the stored bytes. The two example edits
+above leave this exception unchanged.
 
 ## Inventory editor coverage
 
@@ -46,10 +98,10 @@ with `palettes tiles maps` in `options`, corresponding to `--palettes`,
 
 | Access | Members | What the build accepts |
 | --- | ---: | --- |
-| `editor` | 15,215 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
+| `editor` | 15,219 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
 | `container` | 211 | `--narcs` rebuilds a directory of binary files. |
 | `raw` | 0 | Members with only a decoded byte stream as input. The `--lz` option remains available for compressed members. |
-| `binary` | 65 | Direct replacement of the extracted member. |
+| `binary` | 61 | Direct replacement of the extracted member. |
 
 The [RPG font](rpg_font.md) and [LCFont](lcfont.md) editors accept
 monochrome PNG sheets. The binary group includes files
@@ -120,6 +172,7 @@ To rebuild all 305 members of `deck.pac` together, use
 [`--decks` with a JSON Lines file](cards.md#edit-decks).
 For the 253 filename references in `bin.pac`, use
 [`--deck-index` with a CSV](cards.md#deck-filename-index).
+The same archive accepts [`--name-filter` with a JSON file](#edit-the-name-filter).
 For tutorial and puzzle scenarios, use `--questions` with
 [UTF-8 text](ydq.md) and [binary puzzle JSON](ydq.md#edit-a-binary-puzzle).
 For [tutorial dialogue](tutorial.md), use `--tutorial-text` with a

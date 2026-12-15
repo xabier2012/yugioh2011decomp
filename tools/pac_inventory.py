@@ -16,6 +16,7 @@ import deck_index
 import game_text
 import lcfont
 import lz
+import name_filter
 import narc
 import ncgr
 import nsb
@@ -57,6 +58,8 @@ def named_sources() -> dict[tuple[str, str], str]:
         ("card", card_picture.INDEX): "card-pictures",
         ("card", card_picture64.DATA): "card-pictures64",
     }
+    for name in name_filter.MEMBERS:
+        names["bin", name] = "name-filter"
     for stem in card_limit.LISTS:
         names["bin", stem + ".bin"] = "limits"
     for lang in pack_text.SUFFIXES:

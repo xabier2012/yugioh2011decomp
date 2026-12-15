@@ -11,6 +11,7 @@ Usage:
     python tools/configure.py eur --card-pictures64 extract/eur_pac/pictures64
     python tools/configure.py eur --decks extract/eur_pac/decks.jsonl
     python tools/configure.py eur --deck-index extract/eur_pac/deck_index.csv
+    python tools/configure.py eur --name-filter extract/eur_pac/name_filter.json
     python tools/configure.py eur --limits extract/eur_pac/limits
     python tools/configure.py eur --lz extract/eur_pac/raw
     python tools/configure.py eur --narcs extract/eur_pac/narcs
@@ -70,6 +71,7 @@ import card_limit
 import card_text
 import deck_index
 import game_text
+import name_filter
 import ninja_syntax
 import pac
 import pack_text
@@ -158,6 +160,7 @@ parser.add_argument("--card-pictures", type=Path, help="read 24x32 card PNGs and
 parser.add_argument("--card-pictures64", type=Path, help="read 64x64 card PNGs and numbered palette CSVs from this directory")
 parser.add_argument("--decks", type=Path, help="read decks from this JSON Lines file for the PAC build")
 parser.add_argument("--deck-index", type=Path, help="read the indexed deck filenames from this CSV")
+parser.add_argument("--name-filter", type=Path, help="read both New Game name filters from this JSON file")
 parser.add_argument("--limits", type=Path, help="read limitYYYYMM.json files from this directory")
 parser.add_argument("--lz", type=Path, help="recompress <archive>/<member>.lz*.raw files from this directory")
 parser.add_argument("--narcs", type=Path, help="rebuild <archive>/<member>.narc.lz directories for the PAC build")
@@ -521,6 +524,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
            rspfile="$directory/pictures$size.rsp", rspfile_content="$pictures", description="CARD PICTURES $size")
     n.rule("decks", "$python tools/deck.py build $in $out", description="DECKS $out")
     n.rule("deck_index", "$python tools/deck_index.py build $in $directory", description="DECK INDEX $out")
+    n.rule("name_filter", "$python tools/name_filter.py build $in $directory", description="NAME FILTER $out")
     n.rule("question", "$python tools/ydq.py build $in $out", description="QUESTION $out")
     n.rule("tutorial_text", "$python tools/tutorial_text.py build $language $in $out", description="TUTORIAL TEXT $language")
     n.rule("tutorial_cmd", "$python tools/tutorial_cmd.py build $in $out", description="TUTORIAL COMMANDS $out")
@@ -811,6 +815,14 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                         members[name] = (folder / name).as_posix()
                         options.append(f"--replace {members[name]}")
             if path == "Data_arc_pac/bin.pac":
+                if args.name_filter:
+                    folder = directory / "generated"
+                    generated_files = [(folder / name).as_posix() for name in name_filter.MEMBERS]
+                    n.build(generated_files, "name_filter", args.name_filter.as_posix(),
+                            implicit=["tools/name_filter.py"], variables={"directory": folder.as_posix()})
+                    for name, generated in zip(name_filter.MEMBERS, generated_files):
+                        members[name] = generated
+                        options.append(f"--replace {generated}")
                 if args.deck_index:
                     folder = directory / "generated"
                     # Check actual output members, including a simultaneous --decks build.
@@ -1056,7 +1068,7 @@ def write_builds(n: ninja_syntax.Writer, project: Project, files: dict[str, byte
     inventory = (project.build / "pac-inventory.csv").as_posix()
     inventory_tools = (
         "pac_inventory pac lz lcfont race_road race_gimmick narc nsb bgmap nttx ntbg card_picture card_picture64 bgtiles ncgr nclr "
-        "card_prop card_limit card_text deck_index game_text pack_text rpg_text rpg_font talk tutorial_text message_text "
+        "card_prop card_limit card_text deck_index game_text name_filter pack_text rpg_text rpg_font talk tutorial_text message_text "
         "geometry jnt0 mat0 materials nodes pat0 srt0 tex0 teximage txblocks vis0 visibility"
     )
     n.build(inventory, "pac_inventory", project.baserom.as_posix(),
@@ -1107,7 +1119,7 @@ def main() -> int:
         n.build("build.ninja", "configure", implicit=[
             "tools/configure.py", "tools/pac.py", "tools/card_text.py", "tools/card_limit.py", "tools/lcfont.py",
             "tools/card_picture.py", "tools/card_picture64.py", "tools/tutorial_text.py", "tools/race_road.py",
-            "tools/race_gimmick.py", "tools/rpg_font.py", "tools/deck_index.py",
+            "tools/race_gimmick.py", "tools/rpg_font.py", "tools/deck_index.py", "tools/name_filter.py",
             "tools/message_text.py", "tools/rpg_text.py", "tools/game_text.py", "tools/pack_text.py", "tools/talk.py",
             DSD, *project.dsd_configs()
         ])

@@ -119,6 +119,7 @@ def check_country(
     members: set[str],
     messages: dict[str, bytes],
     name_files: dict[str, bytes],
+    scan_filters: bool = False,
 ) -> None:
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     cpu.mem_map(0x02000000, 0x400000)
@@ -230,9 +231,11 @@ def check_country(
             result = 0x02310000 + 4 * len(files)
             if resource in name_files:
                 data = name_files[resource]
-                if len(data) > 0x4000:
+                # GAME text ends at 0x023B0000. Reserve separate 64 KiB slots
+                # for variable-length filter data and its index.
+                if len(data) > 0x10000:
                     raise SystemExit(f"{resource} exceeds test workspace")
-                result = 0x02312000 if "_text_" in resource else 0x02316000
+                result = 0x023B0000 if "_text_" in resource else 0x023C0000
                 uc.mem_write(result, data)
             files[result] = resource
         elif name == "Display_LoadGraphics":
@@ -601,19 +604,34 @@ def check_country(
                 check("filter end offset", offsets.pop(), len(name_files[text]))
             check(f"filter {suffix} count", len(offsets), count)
             store(profile + 0x2438, settings & ~0x700 | language << 8)
-            for entry in (0, count - 1):
+            accepted = []
+            skipped = []
+            for entry in range(count) if scan_filters else (0, count - 1):
                 sample = name_files[text][offsets[entry]:].split(b"\0", 1)[0]
                 if suffix == "e":
                     sample = sample.upper()
+                # The validator normalizes into a 32-byte stack buffer.
+                if scan_filters and len(sample) >= 32:
+                    skipped.append(entry)
+                    continue
                 if not 0 < len(sample) < 32:
                     raise SystemExit(f"invalid {suffix} filter entry {entry}")
                 released.clear()
                 cpu.mem_write(0x0231A000, sample + b"\0")
                 cpu.reg_write(UC_ARM_REG_R0, editor)
                 cpu.reg_write(UC_ARM_REG_R1, 0x0231A000)
-                invoke(addresses["func_ov001_0214919c"], 0)
-                if released != [text, index]:
+                invoke(addresses["func_ov001_0214919c"])
+                result = cpu.reg_read(UC_ARM_REG_R0)
+                if result not in (0, 1):
+                    raise SystemExit(f"filter {suffix} entry {entry} returned {result}")
+                if result:
+                    accepted.append(entry)
+                # A Japanese miss can trigger additional searches in both tables.
+                if not scan_filters and (result or released != [text, index]):
                     raise SystemExit(f"filter {suffix} entry {entry}: {released}")
+            if scan_filters:
+                blocked = count - len(accepted) - len(skipped)
+                print(f"filter {suffix}: {blocked}/{count} blocked, accepted indices {accepted}, skipped {skipped}")
         store(profile + 0x2438, settings)
 
     def edit_name(probe_filter):

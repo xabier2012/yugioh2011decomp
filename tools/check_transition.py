@@ -7,6 +7,7 @@ import struct
 from pathlib import Path
 
 import lz
+import name_filter
 import pac
 from check_country import check_country
 from check_shift import check, overlays
@@ -477,7 +478,7 @@ def check_frame_helpers(root, addresses):
         check("set bits", call("Bits_CountSet", value), value.bit_count())
 
 
-def run(root: Path) -> None:
+def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) -> None:
     rom = (root / "yugioh2011_eur.nds").read_bytes()
     table = overlays(rom)
     archives = pac.nitrofs_files(rom)
@@ -493,12 +494,18 @@ def run(root: Path) -> None:
         for group in ("CharaMake", "Common", "MenuCommon")
         for name, _ in pac.parse_pac(archives[f"Data_arc_pac/{group}.pac"])
     }
+    filter_archive = archives["Data_arc_pac/bin.pac"]
+    del rom, archives
+    if filter_rom is not None:
+        filter_archive = pac.nitrofs_files(filter_rom.read_bytes())["Data_arc_pac/bin.pac"]
     name_files = {
         "/bin/" + name: data
-        for name, data in pac.parse_pac(archives["Data_arc_pac/bin.pac"])
-        if name in ("bw_text_e.bin", "bw_indx_e.bin", "bw_text_j.bin", "bw_indx_j.bin")
+        for name, data in pac.parse_pac(filter_archive)
+        if name in name_filter.MEMBERS
     }
-    del rom, archives
+    for suffix in name_filter.COUNTS:
+        index, text = name_filter.filenames(suffix)
+        name_filter.unpack(suffix, name_files["/bin/" + index], name_files["/bin/" + text])
     symbols = (root / "arm9.o.xMAP").read_text(encoding="utf-8", errors="replace")
     addresses = {
         name: int(address, 16)
@@ -832,7 +839,7 @@ def run(root: Path) -> None:
         check("initial setup stage", word(setup), 0)
         check("initial setup substage", word(setup + 4), 0)
         if not stylus:
-            check_country(cpu, addresses, members, messages, name_files)
+            check_country(cpu, addresses, members, messages, name_files, scan_filters)
         for i, name in enumerate(STAGES_13):
             stubs[addresses[name]] = name
             store(setup + 4, 123)
@@ -1029,5 +1036,8 @@ def run(root: Path) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+", help="BYYP build directories")
-    for link in parser.parse_args().links:
-        run(link)
+    parser.add_argument("--filter-rom", type=Path, help="read the four name filter files from this ROM")
+    parser.add_argument("--scan-filters", action="store_true", help="probe every name filter row that fits the validator")
+    args = parser.parse_args()
+    for link in args.links:
+        run(link, args.filter_rom, args.scan_filters)

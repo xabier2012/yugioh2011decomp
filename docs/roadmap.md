@@ -255,6 +255,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 69. The ARM9 [uncompressed graphics check](formats/ntbg.md#uncompressed-members)
     covers nine background maps and 16 palette transfers. Trace the actual
     file requests before assuming a scene uses an uncompressed copy.
+70. The [name filter editor](formats/pac.md#edit-the-name-filter) rebuilds
+    two text tables and both 16-bit indexes from 2,001 JSON entries.
+    The ARM validator responds to edits in both tables. Trace its character
+    normalization and verify keyboard behavior in game.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

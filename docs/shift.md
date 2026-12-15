@@ -366,7 +366,8 @@ The three handlers at 0x02146458, 0x02146950 and 0x021469A0 run on ARM.
 With profile language 5 and a synthetic initial name of `Test`, B deletes
 the last character. Start selects button 3 and A confirms. The game checks
 `Tes` with the [name filter](formats/pac.md#name-filter-tables) from the
-linked ROM. Only cleanup copies the edited string from 0x0214C470 to
+linked ROM. Use [`--filter-rom`](formats/pac.md#edit-the-name-filter) to
+test edited BW tables with the same code. Only cleanup copies the edited string from 0x0214C470 to
 0x02154110. The terminator clears the scratch pointer and size at
 0x0214C3BC and 0x0214C3C0. Overlay 13 then advances to stage 5.
 

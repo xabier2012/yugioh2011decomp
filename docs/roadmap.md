@@ -228,6 +228,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 65. [Joint rotation matrices](formats/nsb.md#edit-joint-rotation-matrices)
     expose 156,119 pivots and 359,011 two-row records in 847 animations.
     Verify interpolation and normalization before previewing joint motion.
+66. [Race road tables](formats/race.md) expose 9,691 records across
+    42 files. The ARM loader checks cover the six courses and their
+    successor links. Test edits in a race and map the seven gimmick files.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

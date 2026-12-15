@@ -17,6 +17,7 @@ Usage:
     python tools/configure.py eur --palettes extract/eur_pac/palettes
     python tools/configure.py eur --tiles extract/eur_pac/tiles
     python tools/configure.py eur --fonts extract/eur_pac/fonts
+    python tools/configure.py eur --race-roads extract/eur_pac/roads
     python tools/configure.py eur --maps extract/eur_pac/maps
     python tools/configure.py eur --cells extract/eur_pac/cells
     python tools/configure.py eur --animations extract/eur_pac/animations
@@ -158,6 +159,7 @@ parser.add_argument("--nsb", type=Path, help="read split Nitro 3D models and ani
 parser.add_argument("--palettes", type=Path, help="read NCLR and embedded PALT color CSVs from this directory")
 parser.add_argument("--tiles", type=Path, help="read NCGR, NCBR, NTBG and NTTX PNGs from this directory")
 parser.add_argument("--fonts", type=Path, help="read LCFont monochrome PNG sheets from this directory")
+parser.add_argument("--race-roads", type=Path, help="read RACE road table CSVs from this directory")
 parser.add_argument("--maps", type=Path, help="read NTBG and NSCR maps and NTTX block CSVs from this directory")
 parser.add_argument("--cells", type=Path, help="read NCER sprite object CSVs from this directory")
 parser.add_argument("--animations", type=Path, help="read NANR sprite animation CSVs from this directory")
@@ -250,10 +252,26 @@ if args.rpg_text:
     if not rpg_sources:
         parser.error(f"no RPG message files in {args.rpg_text}")
 
-font_sources = {}
+# Single-member editors with a template and one input per output.
+member_editors = {}
+if args.race_roads:
+    import race_road
+
+    road_sources = {}
+    for path in sorted(args.race_roads.glob("*.csv")):
+        if not path.is_file():
+            continue
+        if not race_road.MEMBER.fullmatch(path.stem):
+            parser.error(f"unknown road table: {path}")
+        road_sources[path.stem] = path.as_posix()
+    if not road_sources:
+        parser.error(f"no road CSV files in {args.race_roads}")
+    member_editors[race_road.ARCHIVE] = ("roads", "race_road", road_sources)
+
 if args.fonts:
     import lcfont
 
+    font_sources = {}
     for path in sorted(args.fonts.glob("*.png")):
         if not path.is_file():
             continue
@@ -262,6 +280,7 @@ if args.fonts:
         font_sources[path.stem] = path.as_posix()
     if not font_sources:
         parser.error(f"no LCFont PNG files in {args.fonts}")
+    member_editors[lcfont.ARCHIVE] = ("fonts", "lcfont", font_sources)
 
 command_sources = {}
 if args.tutorial_commands:
@@ -482,6 +501,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
            rspfile="$out.rsp", rspfile_content="$replacements", description="PACK $out")
     n.rule("card_limit", "$python tools/card_limit.py build $in $out", description="LIMIT $out")
     n.rule("lcfont", "$python tools/lcfont.py build $in $out", description="FONT $out")
+    n.rule("race_road", "$python tools/race_road.py build $in $out", description="ROAD $out")
     n.rule("pack_pac", "$python tools/pac.py pack $in $directory $out $options", description="PACK $out")
     n.rule("narc", "$python tools/narc.py build $in $out", description="NARC $out")
     n.rule("rpg_ws", "$python tools/rpg_ws.py build $in $out", description="RPG SCRIPT $out")
@@ -635,13 +655,13 @@ def raw_sources(files: dict[str, bytes]) -> MemberSources:
         for idx, (txt, source) in rpg_sources.items():
             if idx not in indexes or txt not in texts:
                 parser.error(f"no RPG message pair for {source}")
-    if font_sources:
-        members = dict(pac.parse_pac(files[lcfont.ARCHIVE]))
-        for name in font_sources:
+    for archive, (_, _, sources_by_name) in member_editors.items():
+        members = dict(pac.parse_pac(files[archive]))
+        for name in sources_by_name:
             if name not in members:
-                parser.error(f"no font {name} in {lcfont.ARCHIVE}")
-            if name in result.get(lcfont.ARCHIVE, {}):
-                parser.error(f"conflicting inputs for {name} in {lcfont.ARCHIVE}")
+                parser.error(f"no member {name} in {archive}")
+            if name in result.get(archive, {}):
+                parser.error(f"conflicting inputs for {name} in {archive}")
     if command_sources:
         path = "Data_arc_pac/tutorial.pac"
         members = dict(pac.parse_pac(files[path]))
@@ -702,11 +722,12 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                         variables={"directory": source.as_posix(), "replacements": replacements})
                 continue
             options = []
-            if font_sources and path == lcfont.ARCHIVE:
-                for name, sheet in font_sources.items():
-                    generated = (directory / "fonts" / name).as_posix()
-                    n.build(generated, "lcfont", [members[name], sheet],
-                            implicit=["tools/lcfont.py", "tools/lz.py"])
+            if path in member_editors:
+                subdir, rule, sources_by_name = member_editors[path]
+                for name, edit in sources_by_name.items():
+                    generated = (directory / subdir / name).as_posix()
+                    n.build(generated, rule, [members[name], edit],
+                            implicit=[f"tools/{rule}.py", "tools/lz.py"])
                     members[name] = generated
                     options.append(f"--replace {generated}")
             if path in question_sources:
@@ -980,7 +1001,7 @@ def write_builds(n: ninja_syntax.Writer, project: Project, files: dict[str, byte
             implicit=["tools/code_progress.py", "tools/check_shift.py"] + project.dsd_configs())
     inventory = (project.build / "pac-inventory.csv").as_posix()
     inventory_tools = (
-        "pac_inventory pac lz lcfont narc nsb bgmap nttx ntbg card_picture card_picture64 bgtiles ncgr nclr "
+        "pac_inventory pac lz lcfont race_road narc nsb bgmap nttx ntbg card_picture card_picture64 bgtiles ncgr nclr "
         "card_prop card_limit card_text game_text pack_text rpg_text talk tutorial_text message_text "
         "geometry jnt0 mat0 materials nodes pat0 srt0 tex0 teximage txblocks vis0 visibility"
     )
@@ -1028,7 +1049,7 @@ def main() -> int:
         write_downloads(n)
         n.build("build.ninja", "configure", implicit=[
             "tools/configure.py", "tools/pac.py", "tools/card_text.py", "tools/card_limit.py", "tools/lcfont.py",
-            "tools/card_picture.py", "tools/card_picture64.py", "tools/tutorial_text.py",
+            "tools/card_picture.py", "tools/card_picture64.py", "tools/tutorial_text.py", "tools/race_road.py",
             "tools/message_text.py", "tools/rpg_text.py", "tools/game_text.py", "tools/pack_text.py", "tools/talk.py",
             DSD, *project.dsd_configs()
         ])

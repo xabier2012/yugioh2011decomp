@@ -21,6 +21,7 @@ import nsb
 import nttx
 import pac
 import pack_text
+import race_road
 import rpg_text
 import talk
 import tutorial_text
@@ -82,6 +83,9 @@ GRAPHICS = {
 
 
 def editor(archive: str, name: str, suffix: str, raw: bytes) -> str:
+    if archive == "RACE" and race_road.MEMBER.fullmatch(name):
+        race_road.row_count(raw)
+        return "race-roads"
     if archive == "LCFont" and name in lcfont.FONTS:
         lcfont.layout(name, raw)
         return "fonts"

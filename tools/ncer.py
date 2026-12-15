@@ -102,6 +102,12 @@ def layout(data: bytes) -> tuple[int, dict[tuple[int, int], int]]:
     return mapping, objects
 
 
+def cell_count(data: bytes) -> int:
+    """Include empty cells when checking animation references."""
+    layout(data)
+    return BANK.unpack_from(data, HEADER.size + BLOCK.size)[0]
+
+
 def graphics(data: bytes, mapping: int, bitmap: bool) -> ncgr.Sheet:
     sheet = ncgr.layout(data, bitmap=bitmap)
     mode = ncgr.CHARACTER.unpack_from(data, ncgr.HEADER.size)[5]

@@ -3,7 +3,8 @@
 ## Edit a sprite
 
 A cell groups one or more objects into a sprite pose. Some cells are
-empty. Start with the [PAC extraction](pac.md#build-a-rom-from-the-extracted-members)
+empty. Use [NANR animations](nanr.md) to set the pose and duration of
+each frame. Start with the [PAC extraction](pac.md#build-a-rom-from-the-extracted-members)
 and export once into a fresh directory.
 
 ```sh

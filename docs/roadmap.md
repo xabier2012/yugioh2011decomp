@@ -113,6 +113,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     and animation binaries across 211 compressed containers.
 20. [NCER sprite cells](formats/ncer.md) expose 47,089 objects in
     1,390 CSVs and validate their bounds against NCGR or NCBR graphics.
+21. [NANR animations](formats/nanr.md) expose 22,421 frames in 6,712
+    sequences and rebuild shared transform data from individual frame edits.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

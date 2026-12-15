@@ -111,9 +111,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    dispatch 29 temporary graphics files to 33 targets, load their field,
    drain the initial queue and release their remaining buffers on exit.
    Stage 2 resumes all 18 scripts after the [first dialogue](shift.md#tutorial-frames-and-first-dialogue)
-   with controlled window state. For 15 scripts the linked window update
-   requests closure and restores the BG3 palette, map and tiles.
-   Next, trace how input activates a slot and verify drawing in game.
+   with controlled window setup. For 15 scripts, a simulated A press
+   activates a choice through the linked input handler. The test checks
+   the fade on every frame and compares the restored BG3 palette, map and tiles.
+   Next, run the two-slot setup with the original messages and verify drawing in game.
 
 ## Phase 5 — Editable data (in progress)
 

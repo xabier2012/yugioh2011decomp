@@ -780,14 +780,15 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-123 pointer sites and the terminator, including the graphics list,
+144 pointer sites and the terminator, including the graphics list,
 the [character offset path and participant slots](formats/opponents.md),
 12 [battle effect pointers](formats/battle_effect.md#evidence-from-overlay-3),
 seven [battle monster path references](formats/monbattle_index.md#graphics-selection),
 the field and command path templates, the field state, all four command
 halfwords, the queue, the interpreter cursor, dialogue lookup,
-the effect target, three references used on message dismissal and ten
-sites for the window update, close request and background path.
+the effect target, three references used on message dismissal, ten
+sites for the window update, close request and background path, and
+21 references for input and choice activation.
 In `shift-ov003` the table and
 counter move by 64 bytes while all four targets retain their addresses.
 The combined main and overlay 1 growth moves these ARM targets by 128
@@ -869,17 +870,37 @@ step, skipped slot 78 or halved the index read. The other three changed
 the increment to two, resumed in state 2 or replaced the type 0x0D
 comparison with 0x0E.
 
-For indices 3–17, the test runs the window update at 0x02159F1C for
-three frames. It seeds one active slot (+0x26C and +0x270 both set to
-one) with a tick of 14 at +0x288. The input query at 0x02158770 returns
-zero and the test skips the call at 0x0215359C.
+For indices 3–17 the test supplies one active slot (+0x26C and +0x270
+both set to one) and a value at +0x28C. Stage 2 runs the window update
+at 0x02159F1C and the draw routine at 0x0215DA58. The test supplies
+previous, held and newly pressed buttons at `gDuelSetup` offsets
++0x50, +0x52 and +0x54. It checks the following 30 frames.
 
-1. At tick 15 the window stays open and the selected value is unchanged.
-2. At tick 16 the type 0x23 branch copies +0x28C to 0x0229DC94 + 0x134.
-   The call to 0x02153A6C sets +0x4C to one. The lesson stays in state 3.
-3. The next update clears the status and type before the lesson query.
+1. The first six draws raise +0x40 through 3, 6, 9, 12, 15 and 16.
+   At opacity 9, 0x02159398 ignores A. Holding it across the threshold
+   of 12 produces no new press. The test releases A on frame 6.
+2. Pressing A again calls 0x0215309C. The slot tick at +0x288 starts
+   at 1 and the delay at 0x022943F8 + 0x124 becomes 16. Through tick 15
+   the previous selection remains intact.
+3. At tick 16 the type 0x23 branch copies +0x28C to 0x0229DC94 + 0x134.
+   The call to 0x02153A6C sets +0x4C to one. Starting on this frame,
+   eight draws lower opacity by two each. The lesson stays in state 3
+   with the same cursor and counter throughout the fade.
+4. The next update clears the status and type before the lesson query.
    At 0x021467F0 it requests `/duel2d/thinking_bg.LZ5bg`, resets BG3
    scroll and clears blend control.
+
+The single slot is a test fixture. In the linked image the type 0x23
+branch at 0x02154420 jumps to 0x02154DCC. It calls 0x02152F2C twice,
+for slots at +0x270 and +0x29C, then writes a count of two at +0x26C.
+If +0x88 is zero it disables the second slot, otherwise it disables
+the first. The replay has yet to exercise this setup or the second slot.
+
+Each fade step writes the opacity and 16 minus the opacity to the
+two bytes at 0x04000052. Three independent changes in `shift-ov003`
+RAM failed the test. Accepting input at 9 or testing bit 1 instead
+of bit 0 changed the call sequence. Limiting opacity to 15 failed the
+sixth draw.
 
 The file hook supplies the decoded PAC member. The linked graphics loader
 passes 32 palette bytes to offset 0x1E0, 768 screen entries to offset zero
@@ -898,8 +919,9 @@ brightness. The Thumb callback at 0x02019358 then returns 1 without
 another load request. The 19-link test substitutes allocation, file I/O,
 card and script initialization, and engine notifications at 0x0219C99C.
 Card queries, the effect call at 0x0218C758 and the update at
-0x02022380 are controlled. Dismissal by player input, rendering and
-actual duel play remain open.
+0x02022380 are controlled. The test also substitutes 0x02034B80,
+0x0215359C and drawing helpers 0x0215D098 and 0x02153420. Hardware
+input, slot construction, visible rendering and duel play remain open.
 
 #### Main menu destinations
 

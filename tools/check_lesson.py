@@ -180,11 +180,11 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events)
 
     linked = {overlay(a) for a in (
         0x0219513C, 0x0219D470, 0x021958EC, 0x0219639C, 0x021963EC, 0x02158904,
-        0x02153390, 0x02153A6C, 0x021467F0,
+        0x02153390, 0x02153A6C, 0x021467F0, 0x02158770, 0x021585D0, 0x02159398, 0x0215309C,
     )}
     observed = linked | {overlay(a) for a in (*UPDATES, *DRAWS, 0x0214586C, 0x021459B0)} | {"Script_Update"}
     observed.update(("func_02022380", overlay(0x0218C758)))
-    observed.update((overlay(0x02158770), overlay(0x0215359C)))
+    observed.update((overlay(0x0215359C), overlay(0x0215D098), overlay(0x02153420), "func_02034b80"))
     io = ("RomFile_Init", "RomFile_Open", "RomFile_Seek", "RomFile_Read", "RomFile_Close")
     hooks = []
     for name in observed | set(CARD_CALLS) | {
@@ -196,7 +196,57 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events)
         address = addresses[name]
         hooks.append(cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address))
 
-    def frame(*, ready=False, lesson=None, window=()):
+    def dismiss(value, cursor):
+        """Drive the first active choice through opening, selection and fade-out."""
+        keys = addresses["gDuelSetup"] + 0x50
+        saved_keys = word(keys), word(keys + 4)
+        window_calls = (overlay(0x02159F1C), overlay(0x0215DA58))
+        linked.update(window_calls)
+        store(owner + 0x26C, 1)
+        store(owner + 0x270, 1)
+        store(owner + 0x28C, value)
+        store(counter, 0xABCDEF)
+        check("initial window opacity", word(owner + 0x40), 0)
+        check("initial window tick", word(owner + 0x288), 0)
+        check("initial delay", word(state + 0x124), 0)
+        update = (0x02153390, 0x02158770, 0x02158904)
+        poll = (*update, 0x021585D0, 0x02158904, 0x02159398)
+        draw = (0x0215D098, 0x02153420)
+        previous = 0
+
+        def step(held, calls, opacity, tick, delay, closing=False):
+            nonlocal previous
+            # Previous, held and newly pressed buttons in the duel input snapshot.
+            store(keys, previous | (held << 16))
+            store(keys + 4, held & ~previous)
+            previous = held
+            frame(lesson="waiting", window=calls, draw=draw if closing else (0x02158770, *draw))
+            check("window opacity", word(owner + 0x40), opacity)
+            check("blend coefficients", word(0x04000050) >> 16, opacity | ((16 - opacity) << 8))
+            check("window tick", word(owner + 0x288), tick)
+            check("close requested", word(owner + 0x4C), int(closing))
+            check("selection delay", word(state + 0x124), delay)
+            check("selected value", word(counter), value if closing else 0xABCDEF)
+            check("pending message", word(tutorial) & 0xFFFF, 3)
+            check("pending cursor", word(tutorial + 8), cursor)
+            check("pending counter", word(tutorial + 0x2C), 0xDEADBEEF)
+
+        # Press A at opacity 9, hold it across 12, then release and press again.
+        for held, opacity in zip((0, 0, 0, 1, 1, 0), (3, 6, 9, 12, 15, 16)):
+            step(held, poll, opacity, 0, 0)
+        step(1, (*poll, 0x0215309C, "func_02034b80"), 16, 1, 16)
+        for tick in range(2, 16):
+            step(0, update, 16, tick, 17 - tick)
+        step(0, (*update, 0x02153A6C, 0x02158904, 0x0215359C), 14, 16, 8, True)
+        for delay in range(7, 0, -1):
+            step(0, (0x02153390,), 2 * (delay - 1), 0, delay, True)
+        check_background(cpu, addresses, files, events, word, store,
+                         lambda: frame(lesson="waiting", window=(0x021467F0,)))
+        linked.difference_update(window_calls)
+        store(keys, saved_keys[0])
+        store(keys + 4, saved_keys[1])
+
+    def frame(*, ready=False, lesson=None, window=(), draw=()):
         calls.clear()
         polls.clear()
         call(word(game), limit=100000)
@@ -205,7 +255,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events)
             for address in UPDATES:
                 expected.append(overlay(address))
                 if address == 0x02159F1C:
-                    expected.extend(map(overlay, window))
+                    expected.extend(overlay(a) if isinstance(a, int) else a for a in window)
             expected.extend(("Script_Update", overlay(0x0219513C)))
             if lesson in ("command", "message", "effect then message"):
                 expected.append(overlay(0x0219639C))
@@ -219,7 +269,10 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events)
             if lesson in ("waiting", "message", "effect then message"):
                 expected.extend((overlay(0x021963EC), overlay(0x02158904)))
             expected.append(overlay(0x021459B0))
-            expected.extend(map(overlay, DRAWS))
+            for address in DRAWS:
+                expected.append(overlay(address))
+                if address == 0x0215DA58:
+                    expected.extend(map(overlay, draw))
         if calls != expected:
             raise SystemExit(f"tutorial {index} frame calls {calls}, expected {expected}")
         check("duel frame stage", word(state), 3 if exit_frame else 2)
@@ -298,28 +351,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events)
             store(owner + 4, (0x0D, 0x20, 0x25)[index])
             frame(lesson="waiting")
         else:
-            # Start the first active slot two ticks before it requests closure.
-            linked.add(overlay(0x02159F1C))
-            store(owner + 0x26C, 1)
-            store(owner + 0x270, 1)
-            store(owner + 0x288, 14)
-            store(owner + 0x28C, value)
-            store(counter, 0xABCDEF)
-            store(state + 0x124, 4)
-            tick = (0x02153390, 0x02158770)
-            frame(lesson="waiting", window=tick)
-            check("window tick", word(owner + 0x288), 15)
-            check("early close", word(owner + 0x4C), 0)
-            check("early selection", word(counter), 0xABCDEF)
-            frame(lesson="waiting", window=(*tick, 0x02153A6C, 0x02158904, 0x0215359C))
-            check("window tick", word(owner + 0x288), 16)
-            check("close requested", word(owner + 0x4C), 1)
-            check("selected value", word(counter), value)
-            check("close delay", word(state + 0x124), 8)
-            check("pending message", word(tutorial) & 0xFFFF, 3)
-            check_background(cpu, addresses, files, events, word, store,
-                             lambda: frame(lesson="waiting", window=(0x021467F0,)))
-            linked.remove(overlay(0x02159F1C))
+            dismiss(value, cursor)
             check("closed status", word(owner), 0)
             check("closed type", word(owner + 4), 0)
         check("dismissed message state", word(tutorial) & 0xFFFF, 1)

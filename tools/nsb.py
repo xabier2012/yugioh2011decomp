@@ -16,6 +16,7 @@ Usage:
     python tools/nsb.py joint-translations extract/eur_pac/nsb
     python tools/nsb.py joint-scales extract/eur_pac/nsb
     python tools/nsb.py joint-rotation-keys extract/eur_pac/nsb
+    python tools/nsb.py joint-rotation-matrices extract/eur_pac/nsb
     python tools/nsb.py geometry extract/eur_pac/nsb
     python tools/nsb.py vertices extract/eur_pac/nsb
     python tools/nsb.py normals extract/eur_pac/nsb
@@ -245,7 +246,8 @@ def edited_blocks(
         table = folder / name
         if table.exists():
             if filename != "JNT0.bin":
-                raise ValueError(f"{table}: joint {kind}s require a JNT0 animation")
+                label = "matrices" if kind == "matrix" else f"{kind}s"
+                raise ValueError(f"{table}: joint {label} require a JNT0 animation")
             joint_tables[kind] = table
     if joint_tables:
         payload = jnt0.apply_tables(payload, joint_tables)
@@ -346,6 +348,11 @@ def main() -> None:
         help="export rotation references from split JNT0 animations",
     )
     joint_rotations.add_argument("folder", type=Path)
+    joint_matrices = commands.add_parser(
+        "joint-rotation-matrices",
+        help="export stored matrices and pivots from split JNT0 animations",
+    )
+    joint_matrices.add_argument("folder", type=Path)
     shapes = commands.add_parser(
         "geometry",
         help="export vertex colors and texture coordinates from split models",
@@ -464,6 +471,8 @@ def main() -> None:
         jnt0.export(args.folder, "scale")
     elif args.command == "joint-rotation-keys":
         jnt0.export(args.folder, "rotation")
+    elif args.command == "joint-rotation-matrices":
+        jnt0.export(args.folder, "matrix")
     elif args.command in geometry.EXPORTS:
         geometry.export(args.folder, kind=args.command)
     elif args.command == "palettes":

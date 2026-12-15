@@ -29,8 +29,8 @@ You can [edit animated texture transforms](#edit-animated-texture-transforms)
 and [preview the resulting UVs](#preview-a-texture-transform-frame).
 [Joint translations](#edit-joint-translations) are editable in 986
 animations and [joint scales](#edit-joint-scales) in 58. You can also
-[reassign rotation keys](#edit-joint-rotation-keys) in 819 animations.
-The packed rotation matrices remain binary.
+[edit rotation matrices](#edit-joint-rotation-matrices) in 847 animations
+and [reassign rotation keys](#edit-joint-rotation-keys) in 819 of them.
 
 ## Edit a resource
 
@@ -71,6 +71,7 @@ keeps the original member name, including the compression suffix.
 * Optional `joint_translations.csv` in a `.lznsbca` directory supplies joint translations.
 * Optional `joint_scales.csv` in a `.lznsbca` directory supplies scales and inverses.
 * Optional `joint_rotation_keys.csv` in a `.lznsbca` directory selects stored rotations.
+* Optional `joint_rotation_matrices.csv` edits the records selected by those keys.
 * Optional `vertex_colors.csv` and `texcoords.csv` supply shape display list parameters.
 * Optional `vertices.csv` supplies the stored components of each vertex.
 * Optional `normals.csv` supplies the normal vectors used for lighting.
@@ -604,10 +605,49 @@ share the key and all receive the change.
 
 As with [translations](#edit-joint-translations), a numeric `frame`
 identifies a stored sample. A `constant` applies for the whole animation.
-All three joint CSVs can be edited together against the same original
+All four joint CSVs can be edited together against the same original
 `JNT0.bin`. Of the 847 files with rotation keys, 28 have just one
-rotation record and no alternative to select. The CSV cannot add
-records or change their contents.
+rotation record and no alternative to select. You can still edit that
+record in the matrix CSV.
+
+## Edit joint rotation matrices
+
+After splitting the animations, export the records once. The command
+skips the 145 animations without stored rotations and refuses to overwrite
+existing tables. It also accepts a single animation directory.
+
+```sh
+python tools/nsb.py joint-rotation-matrices extract/eur_pac/nsb
+python tools/configure.py eur --nsb extract/eur_pac/nsb
+ninja pac-sha1
+```
+
+In `joint_rotation_matrices.csv`, find the `bank` and `index` from the
+[rotation key](#edit-joint-rotation-keys). Every key that selects this
+record receives the change. Keep those two columns and `source_sha256`
+intact and include each record once, even if it is unused. Values are
+decimal multiples of 1/4096. Import rounds to the nearest step, ties
+to even. Use a period for the decimal point.
+
+| Bank | Layout | Cells to fill |
+| --- | --- | --- |
+| `matrix` | `rows` | Enter `m00` through `m12` in row order. Each value must fit −1 through 0.999755859375. Leave `m20`, `m21` and `m22` empty. |
+| `pivot` | For example `m00/-B/A` | Fill all nine cells. The named pivot is +1 or −1. Other cells in its row and column must be zero. Read the remaining four cells in row order as A, B and their two signed copies specified by the layout. |
+
+For example, in `RPG3D/ma05a.lznsbca`, node 5 uses `pivot,0`.
+Keep its layout `m00/-B/A` and set the nine values to
+`1,0,0,0,1,0,0,0,1` for the identity rotation. Node 4 uses `matrix,0`.
+Try `0,-1,0,0,0,-1` in the first two rows. Run `ninja pac` after
+editing. The importer checks representability and pivot symmetry but
+does not normalize the rows or check that they are orthogonal.
+
+To compare the stored components in a rebuilt ROM with the original
+ARM9 reader, install Unicorn (tested with `unicorn==2.1.4`) and run
+the following from the repository root after building the matching ROM.
+
+```sh
+python tools/check_joint_rotations.py build/eur/pac/yugioh2011_eur.nds
+```
 
 ## Edit vertex colors and texture coordinates
 
@@ -1757,6 +1797,36 @@ remaining 36 had only one record to choose from. Editing just the
 rotation CSVs of eight animations rebuilt the four expected PACs.
 Restoring the original keys reproduced the ROM hash. Interpolation,
 fractional time and in-game appearance remain unverified.
+
+### JNT0 rotation record layout
+
+The ARM9 routine at `0x0204CC2C` receives the output pointer, pivot
+base, matrix base and key in r0 through r3. A pivot record stores a
+16-bit flag word and two signed 16-bit components A and B. Bits 0–3
+select the pivot in row order. Bit 4 negates the pivot. Bits 5 and 6
+negate the copies of B and A respectively. The routine writes nine
+32-bit components and returns zero.
+
+For a matrix record, arithmetic right shifts of the five signed
+halfwords by three yield the first five components. The sign of the
+sixth is bit 0 of word 4. Its remaining twelve bits come from the low
+three bits of words 0, 1, 2 and 3, most significant group first.
+The writer preserves bits 1 and 2 of word 4. This branch writes only
+six components and returns one. All components use twelve fractional bits.
+
+The Python decoder matched the ARM9 output for all 515,130 records in
+Unicorn. Synthetic checks covered all 72 pivot layouts and all 8,192
+signed 13-bit values in each of the six stored matrix positions.
+Two separate caller blocks at `0x0204BD3C` and `0x0204C884` compute the
+third row as the cross product of the first two, shifting each difference
+of products right by twelve bits with sign extension. Both blocks matched
+that calculation for all 359,011 two-row records in isolated ARM tests.
+
+Nine record edits in seven animations changed only the intended
+members of `D_race_result`, `RACE`, `RPG3D`, `RPG3D_MAP_ANIM` and
+`RPG3D_TI`. Of those archives, `RACE` has only pivot records. Restoring
+the CSVs reproduced the original ROM byte for byte. Interpolation and
+the visible result in game still need verification.
 
 ### Static scene matrices
 

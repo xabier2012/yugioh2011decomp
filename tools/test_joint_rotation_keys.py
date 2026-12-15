@@ -140,7 +140,12 @@ def test_cli_combines_all_three_channels(tmp_path, monkeypatch):
     source = tmp_path / "test.lznsbca"
     source.write_bytes(template)
     nsb.export(source, folder)
-    for command in ("joint-translations", "joint-scales", "joint-rotation-keys"):
+    for command in (
+        "joint-translations",
+        "joint-scales",
+        "joint-rotation-keys",
+        "joint-rotation-matrices",
+    ):
         monkeypatch.setattr(sys, "argv", ["nsb.py", command, str(folder)])
         nsb.main()
     assert nsb.rebuild(template, folder) == template
@@ -150,6 +155,8 @@ def test_cli_combines_all_three_channels(tmp_path, monkeypatch):
             header, *keys = csv.reader(stream)
         if name == jnt0.ROTATION_TABLE:
             keys[0][-2] = "matrix"
+        elif name == jnt0.MATRIX_TABLE:
+            keys[0][9] = "-1"
         else:
             keys[0][-1] = "2"
         with path.open("w", encoding="utf-8-sig", newline="") as stream:
@@ -158,6 +165,7 @@ def test_cli_combines_all_three_channels(tmp_path, monkeypatch):
     struct.pack_into("<i", want, 28, 8192)
     struct.pack_into("<I", want, 40, 0)
     struct.pack_into("<i", want, 48, 8192)
+    want[84] = 1
     assert nsb.parse(nsb.rebuild(template, folder)).payload == want
     assert (folder / "JNT0.bin").read_bytes() == data
     with pytest.raises(ValueError, match="overwrite"):

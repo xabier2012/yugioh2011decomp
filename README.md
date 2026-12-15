@@ -31,7 +31,7 @@
 | **Cards and scripts** | Edit [card data, pictures and decks](docs/formats/cards.md), [puzzles](docs/formats/ydq.md), [tutorials](docs/formats/tutorial.md) and [RPG scripts](docs/formats/rpg_ws.md). |
 | **Graphics** | Edit [tile sheets](docs/formats/ncgr.md), the [activation icon](docs/formats/ncgr.md#edit-the-activation-icon), [sprite animations](docs/formats/nanr.md) and [3D models](docs/formats/nsb.md). Export [assembled scenes](docs/formats/nsb.md#preview-the-static-scene) to OBJ with materials and textures. |
 | **3D animations** | Edit [visibility](docs/formats/nsb.md#edit-visibility-animations), [texture patterns](docs/formats/nsb.md#edit-texture-patterns), [material colors and alpha](docs/formats/nsb.md#edit-material-animations) and [animated texture transforms](docs/formats/nsb.md#edit-animated-texture-transforms). [Preview a frame](docs/formats/nsb.md#preview-a-texture-transform-frame) with multiple animations applied together. |
-| **Joint animations** | Edit [translations](docs/formats/nsb.md#edit-joint-translations) in 986 animations, [scales and inverses](docs/formats/nsb.md#edit-joint-scales) in 58 and [rotation references](docs/formats/nsb.md#edit-joint-rotation-keys) in 819. The packed rotation matrices remain binary. |
+| **Joint animations** | Edit [translations](docs/formats/nsb.md#edit-joint-translations) in 986 animations, [scales and inverses](docs/formats/nsb.md#edit-joint-scales) in 58 and [rotation matrices](docs/formats/nsb.md#edit-joint-rotation-matrices) in 847. In 819 of these you can also [reassign rotation keys](docs/formats/nsb.md#edit-joint-rotation-keys). |
 
 The percentages above use objdiff totals including libraries and one
 metadata entry. The game-only map is partial. Overlay 16 is the first

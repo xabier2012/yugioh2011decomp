@@ -1,4 +1,4 @@
-"""Edit BYYP joint translations, rotation references and scale pairs."""
+"""Edit BYYP joint translations, rotation keys and matrices, and scale pairs."""
 
 import csv
 import hashlib
@@ -6,11 +6,13 @@ import struct
 from collections.abc import Iterator
 from dataclasses import dataclass
 from decimal import Decimal
+from functools import lru_cache
 from io import StringIO
 from pathlib import Path
 from typing import TextIO
 
 import materials
+import nodes
 
 HEADER = struct.Struct("<4sHHIII")
 WORD = struct.Struct("<I")
@@ -18,7 +20,14 @@ DESCRIPTOR = struct.Struct("<II")
 TABLE = "joint_translations.csv"
 SCALE_TABLE = "joint_scales.csv"
 ROTATION_TABLE = "joint_rotation_keys.csv"
-TABLES = {"translation": TABLE, "scale": SCALE_TABLE, "rotation": ROTATION_TABLE}
+MATRIX_TABLE = "joint_rotation_matrices.csv"
+MATRIX_FIELDS = ["bank", "index", "source_sha256", "layout", *nodes.MATRIX]
+TABLES = {
+    "translation": TABLE,
+    "scale": SCALE_TABLE,
+    "rotation": ROTATION_TABLE,
+    "matrix": MATRIX_TABLE,
+}
 KEY = ["targets", "frame", "bits", "source_sha256"]
 FIELDS = {
     "translation": [*KEY, "value"],
@@ -169,7 +178,123 @@ def translations(data: bytes) -> dict[Curve, list[str]]:
     return {c: names for c, names in tracks(data).items() if c.kind == "translation"}
 
 
+def rotation_slots(
+    data: bytes, items: dict[Curve, list[str]]
+) -> Iterator[tuple[str, int, int]]:
+    pivot, matrix = DESCRIPTOR.unpack_from(data, 12)
+    matrices, pivots = rotation_counts(data, items)
+    for index in range(matrices):
+        yield "matrix", index, matrix + 10 * index
+    for index in range(pivots):
+        yield "pivot", index, pivot + 6 * index
+
+
+def decode_rotation(data: bytes, bank: str, pos: int) -> tuple[str, tuple[int, ...]]:
+    """Match the nine or six components written by the ARM9 reader at 0x0204CC2C."""
+    if bank == "pivot":
+        flags, a, b = struct.unpack_from("<Hhh", data, pos)
+        pivot = nodes.MATRIX[flags & 15]
+        copy_b = "-B" if flags & 0x20 else "B"
+        copy_a = "-A" if flags & 0x40 else "A"
+        return f"{pivot}/{copy_b}/{copy_a}", nodes.expand_rotation(flags << 4, a, b)
+
+    words = struct.unpack_from("<5h", data, pos)
+    # The low bit of word 4 is the sign of the sixth component. Words
+    # 0 through 3 contribute the remaining twelve bits, high group first.
+    last = -(words[4] & 1)
+    for word in words[:4]:
+        last = (last << 3) | (word & 7)
+    return "rows", (*(word >> 3 for word in words), last)
+
+
+@lru_cache(maxsize=16384)
+def component(text: str, bits: int) -> int:
+    # Hundreds of thousands of records reuse the same fixed-point decimals.
+    return materials.fixed(text, bits)
+
+
+def encode_rotation(
+    output: bytearray, bank: str, pos: int, layout: str, cells: list[str]
+) -> None:
+    if bank == "matrix":
+        if layout != "rows" or any(cells[6:]):
+            raise ValueError("matrix requires rows layout and an empty third row")
+        *values, last = (component(cell, 13) for cell in cells[:6])
+        # Preserve bits 1 and 2 of the last word, ignored by the decoder.
+        low = [(last >> shift) & 7 for shift in (9, 6, 3, 0)]
+        low.append((output[pos + 8] & 6) | ((last >> 12) & 1))
+        words = [(value << 3) | bits for value, bits in zip(values, low, strict=True)]
+        struct.pack_into("<5h", output, pos, *words)
+        return
+
+    parts = layout.split("/")
+    if (
+        len(parts) != 3
+        or parts[0] not in nodes.MATRIX
+        or parts[1] not in ("B", "-B")
+        or parts[2] not in ("A", "-A")
+    ):
+        raise ValueError("expected pivot layout such as m00/-B/A")
+    pivot = nodes.MATRIX.index(parts[0])
+    flags = (
+        pivot | (0x20 if parts[1] == "-B" else 0) | (0x40 if parts[2] == "-A" else 0)
+    )
+    values = tuple(component(cell, 32) for cell in cells)
+    if values[pivot] < 0:
+        flags |= 0x10
+    i, j, _, _ = nodes.pivot_slots(flags << 4)
+    a, b = (component(cells[k], 16) for k in (i, j))
+    if values != nodes.expand_rotation(flags << 4, a, b):
+        raise ValueError(f"matrix does not fit pivot layout {layout}")
+    struct.pack_into("<Hhh", output, pos, flags, a, b)
+
+
+def export_matrices(data: bytes, items: dict[Curve, list[str]]) -> str:
+    out = StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    digest = hashlib.sha256(data).hexdigest()
+    for bank, index, pos in rotation_slots(data, items):
+        if not out.tell():
+            writer.writerow(MATRIX_FIELDS)
+        layout, values = decode_rotation(data, bank, pos)
+        cells = [format(Decimal(v) / materials.UNIT, "f") for v in values]
+        writer.writerow(
+            [bank, index, digest, layout, *cells, *([""] * (9 - len(cells)))]
+        )
+    return out.getvalue()
+
+
+def write_matrices(
+    output: bytearray, stream: TextIO, items: dict[Curve, list[str]], digest: str
+) -> None:
+    remaining = {
+        (bank, str(index)): pos for bank, index, pos in rotation_slots(output, items)
+    }
+    if not remaining:
+        raise ValueError("no stored JNT0 rotations")
+    rows = csv.reader(stream, strict=True)
+    if next(rows, None) != MATRIX_FIELDS:
+        raise ValueError("invalid joint matrix CSV header")
+    for row in rows:
+        try:
+            if len(row) != len(MATRIX_FIELDS):
+                raise ValueError(f"expected {len(MATRIX_FIELDS)} columns")
+            bank, index, source, layout, *cells = row
+            if source != digest:
+                raise ValueError("stale JNT0 source")
+            pos = remaining.pop((bank, index), None)
+            if pos is None:
+                raise ValueError(f"unknown or duplicate rotation {bank}/{index}")
+            encode_rotation(output, bank, pos, layout, cells)
+        except ValueError as error:
+            raise ValueError(f"line {rows.line_num}: {error}") from error
+    if remaining:
+        raise ValueError(f"missing rotation {'/'.join(next(iter(remaining)))}")
+
+
 def export_csv(data: bytes, kind: str = "translation") -> str:
+    if kind == "matrix":
+        return export_matrices(data, tracks(data))
     fields = FIELDS[kind]
     items = {c: names for c, names in tracks(data).items() if c.kind == kind}
     if not items:
@@ -196,13 +321,16 @@ def export_csv(data: bytes, kind: str = "translation") -> str:
     return out.getvalue()
 
 
-def write_keys(
+def write_table(
     output: bytearray,
     stream: TextIO,
     kind: str,
     items: dict[Curve, list[str]],
     digest: str,
 ) -> None:
+    if kind == "matrix":
+        write_matrices(output, stream, items, digest)
+        return
     fields = FIELDS[kind]
     remaining = {
         ("|".join(names), frame): (item.width, pos)
@@ -254,7 +382,7 @@ def write_keys(
 
 def build(data: bytes, stream: TextIO, kind: str = "translation") -> bytes:
     output = bytearray(data)
-    write_keys(output, stream, kind, tracks(data), hashlib.sha256(data).hexdigest())
+    write_table(output, stream, kind, tracks(data), hashlib.sha256(data).hexdigest())
     return bytes(output)
 
 
@@ -271,7 +399,8 @@ def export(root: Path, kind: str = "translation") -> None:
         if text:
             tables[dest] = text
     if not tables:
-        raise ValueError(f"no stored joint {kind}s in {root}")
+        label = "matrices" if kind == "matrix" else f"{kind}s"
+        raise ValueError(f"no stored joint {label} in {root}")
     for path, text in tables.items():
         with path.open("x", encoding="utf-8", newline="") as stream:
             stream.write(text)
@@ -285,7 +414,7 @@ def apply_tables(data: bytes, tables: dict[str, Path]) -> bytes:
     for kind, path in tables.items():
         try:
             with path.open(encoding="utf-8-sig", newline="") as stream:
-                write_keys(output, stream, kind, items, digest)
+                write_table(output, stream, kind, items, digest)
         except (ValueError, csv.Error) as error:
             raise ValueError(f"{path}: {error}") from error
     return bytes(output)

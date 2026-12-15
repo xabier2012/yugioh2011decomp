@@ -713,11 +713,12 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-79 pointer sites and the terminator, including the graphics list,
+102 pointer sites and the terminator, including the graphics list,
 the [character offset path and participant slots](formats/opponents.md),
 12 [battle effect pointers](formats/battle_effect.md#evidence-from-overlay-3),
-both tutorial path templates, the field state and all four command
-halfwords. In `shift-ov003` the table and
+the field and command path templates, the field state, all four command
+halfwords, the queue, the interpreter cursor and dialogue lookup.
+In `shift-ov003` the table and
 counter move by 64 bytes while all four targets retain their addresses.
 The combined main and overlay 1 growth moves these ARM targets by 128
 bytes and the Thumb return pointer 0x02019359 by 64. The 37 graphics
@@ -758,13 +759,40 @@ every eight-byte record in the initial queue at 0x02299B68. It also checks
 the command buffer and cursor for the 18 scripted lessons. Stage 1 must
 advance to stage 2 with timer zero.
 
-The replay skips gameplay and enters the exit stage. Both screens dim
+#### Tutorial frames and first dialogue
+
+The [frame test](../tools/check_lesson.py) continues through stage 2
+at 0x02145FC0 in all 19 links. It checks the update and draw call order
+with controlled results. In mode 9, 0x021460A4 calls 0x0219513C before
+the Thumb update at 0x0219D470. The latter runs 0x021C4028 to copy the
+first queued record to 0x02299B60 and shift every remaining record down.
+The test acknowledges the active record at 0x021C3C3C without applying
+its effects. It checks the active record, remaining count and bytes
+after each update.
+
+Once the queue empties, 0x0214C1C8 forwards to 0x021958EC. For indices
+0–17 the state stays at 2 while the final probe at 0x0214B490 returns
+busy for slot 78. When all slots 0–78 are clear, 0x021964D8 sets state
+1. Both scans leave the cursor unchanged. Indices 20–26 skip the scan
+and never request text during the replay.
+
+On the next frame, state 1 enters 0x0219639C. The [opening commands](formats/tutorial.md#opening-commands)
+reach a message within two interpreter calls. The test rotates the
+language setting across the seven tables by file index. It supplies
+the original PAC bytes at the file API, checks both seeks and reads,
+and compares the message bytes, pointer and style passed to 0x02153E70.
+It holds the message open at 0x02158904 and checks state 3 and the next
+cursor. Separate edits in `shift-ov003` RAM that doubled the cursor step,
+skipped slot 78 or halved the index read each failed the replay.
+
+Returning 1 from 0x0214586C takes the short exit. Both screens dim
 for 15 updates. Update 16 releases the four initial buffers, five
 graphics and any command buffer, clears the VBlank callback and restores
 brightness. The Thumb callback at 0x02019358 then returns 1 without
 another load request. The 19-link test substitutes allocation, file I/O,
 card and script initialization, and engine notifications at 0x0219C99C.
-Stage 2, actual rendering and duel play remain open.
+Card queries for the opening card operation are controlled. Message
+dismissal, rendering and actual duel play remain open.
 
 #### Main menu destinations
 

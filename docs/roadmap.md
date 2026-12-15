@@ -106,9 +106,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    and a [tutorial selector](shift.md#tutorial-selection). All 25 lessons
    reach the [duel dispatcher](shift.md#tutorial-duel-dispatch) in overlay 3,
    dispatch 29 temporary graphics files to 33 targets, load their field,
-   queue initial commands and release their remaining buffers on exit.
-   Next, follow stage 2 from 0x02145FC0 into the lesson interpreter and
-   check load order and drawing in game.
+   drain the initial queue and release their remaining buffers on exit.
+   Stage 2 reaches the [first dialogue](shift.md#tutorial-frames-and-first-dialogue)
+   in all 18 scripted lessons. Next, follow message dismissal and the
+   next command, then verify load order and drawing in game.
 
 ## Phase 5 — Editable data (in progress)
 

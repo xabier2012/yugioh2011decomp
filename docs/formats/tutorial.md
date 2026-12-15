@@ -156,6 +156,27 @@ against 20. The final scripted index, 17, appends three extra commands
 at +0 to 2. The exit routine at `0x02195228` frees a non-null buffer
 at +4 and clears that pointer.
 
+### Opening commands
+
+The [frame test](../shift.md#tutorial-frames-and-first-dialogue) checks
+the first `0x4001` in each script. Record and file indices start at zero.
+An interpreter call can consume several records before it returns.
+
+| File index | Records before the message | First message record | Interpreter call |
+| --- | --- | ---: | ---: |
+| 2 | `0x400D` writes 2 at 0x0229DC94 + 0xC0 | 1 | 1 |
+| 4 | `0x4009` queues a card operation with CID 0x18A6 under controlled card queries | 1 | 2 |
+| 12 | `0x4011` sets bit 3, then `0x000C` queues phase 2 | 2 | 2 |
+| Other scripted lessons | None | 0 | 1 |
+
+In a separate `shift-ov003` replay, rebuilding the Spanish table in
+memory with ID 0 set to `A` and ID 222 to `Prueba de lectura.` changed
+the latter entry from (26668, 124) to (26596, 20). File index 5 passed
+the new 20 bytes to the display routine at 0x02153E70 through the moved
+buffer at 0x02298668. This checks the offset and payload before drawing.
+
+### Command dispatch
+
 - At `0x02194FAC` the loader formats `tutorial/tuto_cmd_%02d.LZbin` for
   [File_Load](../arm9_main.md). Each file uses LZ10. The decompressed
   files contain 1,608 little-endian eight-byte records in total, including

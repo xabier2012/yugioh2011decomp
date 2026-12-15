@@ -11,6 +11,7 @@ import name_filter
 import ntbg
 import pac
 from check_country import check_country
+from check_lesson import check_lesson_frames
 from check_overlay18 import check_menu_destination, check_overlay18_menu
 from check_shift import check, overlays
 from check_title import check_labels, check_overlay18, check_title
@@ -1533,9 +1534,7 @@ def check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, files
 
     allocations.extend(check_lesson_setup(cpu, addresses, index, call, word, events, files, heap))
 
-    # Skip gameplay and enter the final stage with the same allocations.
-    store(state, 3)
-    store(state + 4, 0)
+    check_lesson_frames(cpu, addresses, index, call, word, store, files)
     for frame in range(1, 16):
         call(word(game))
         check("fade stage", word(state), 3)
@@ -1601,7 +1600,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     duel_files.update({
         "tutorial/" + name: data
         for name, data in pac.parse_pac(archives["Data_arc_pac/tutorial.pac"])
-        if name.startswith(("tuto_field_", "tuto_cmd_"))
+        if name.startswith(("tuto_field_", "tuto_cmd_", "tuto_text_"))
     })
     del rom, archives
     if filter_rom is not None:
@@ -2197,7 +2196,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         f"2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
         "gender, name, appearance, menu dialogs, collection threshold, 34 submenu actions, "
-        "25 tutorial fields and queues, 29 temporary graphics per lesson, 18 command buffers, duel cleanup, "
+        "25 tutorial fields and queues, 29 temporary graphics per lesson, 18 opening dialogues, duel cleanup, "
         "14 routes in 31, 35 -> 18, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"
     )

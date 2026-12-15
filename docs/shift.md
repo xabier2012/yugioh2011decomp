@@ -177,7 +177,14 @@ For both texture load wrappers, the test fixes VCOUNT at 191, 192, 204 and
 205. It stubs the two synchronization calls and checks their order and the
 frame counters, including the unsigned decrement from zero. The actual GX
 code saves the bank mask and returns the bank to LCDC on both paths.
-This tests preparation for a transfer, without copying or rendering a texture.
+
+The queue test removes the idle consumer stub and runs all five transfer
+kinds. It records file processing and release calls, checks full and empty
+queues, cancellation, completion, cursor updates and guards around the
+0x72C-byte reset. With the DMA channel at 0x020AEA38 set to −1, the GX
+routines copy a word through `MIi_CpuCopy32` into simulated LCDC memory.
+The test checks the destination offset and restored bank mask for texture,
+texture palette and both extended palette paths. DMA and rendering are untested.
 
 The dispatcher test reads the callback at 0x02015FC8 in main and checks
 the [startup dispatcher](code_progress.md#overlay-2-startup-logos).

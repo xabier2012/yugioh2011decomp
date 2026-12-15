@@ -336,6 +336,101 @@ def check_displays(root, table, addresses):
     check_flash_files(cpu, addresses)
 
 
+def check_display_transfers(cpu, addresses, call, store, word, buffer):
+    """Run real GX CPU copies into mapped LCDC memory, recording ownership calls."""
+    slots = addresses["gDisplayTransfers"]
+    check("transfer table", slots - addresses["gGameState"], 0x14E0)
+    cursor, count, done = buffer + 32, buffer + 36, buffer + 40
+    events = []
+
+    def record(uc, pc, size, name):
+        events.append((name, uc.reg_read(UC_ARM_REG_R0)))
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    for name in ("File_Free", "Heap_Free", "func_0201c0b4"):
+        address = addresses[name]
+        cpu.hook_add(UC_HOOK_CODE, record, name, begin=address, end=address)
+
+    # The allocator skips the first three slots. Reset still releases them.
+    last = slots + 50 * 0x24
+    for i in range(3, 50):
+        store(slots + i * 0x24 + 4, buffer)
+        store(slots + i * 0x24, 1)
+    check("last free slot", call("Display_FindFreeTransfer"), 50)
+    call("Display_QueueOwnedBgExtPalette", buffer, 12, 4, buffer + 8)
+    check("full queue", call("Display_FindFreeTransfer"), 0xFFFFFFFF)
+    store(slots + 4, buffer)
+    store(slots - 4, 123)
+    store(last + 0x20, 456)
+    store(last + 0x24, 789)
+    call("Display_ClearTransfers")
+    if events != [("File_Free", buffer), ("Heap_Free", buffer + 8)] or any(cpu.mem_read(slots, 0x72C)):
+        raise ValueError(f"transfer reset: {events}")
+    check("before queue", word(slots - 4), 123)
+    check("after queue", word(last + 0x24), 789)
+
+    cpu.mem_map(0x06800000, 0xA0000)
+    store(addresses["data_020aea38"], 0xFFFFFFFF)  # Use MIi_CpuCopy32 instead of DMA.
+    masks = addresses["data_0213e264"]
+    slot = slots + 3 * 0x24
+    for kind, bank_slot, bank, dest, enqueue, owned in (
+        (0, 0, 0, None, None, False),
+        (1, 5, 16, 0x06880000, None, False),
+        (2, 4, 1, 0x06800000, None, False),
+        (2, 4, 1, 0x06800000, None, True),
+        (3, 8, 32, 0x06890000, "Display_QueueObjExtPalette", False),
+        (3, 8, 64, 0x06894000, "Display_QueueOwnedObjExtPalette", True),
+        (4, 7, 16, 0x06880000, "Display_QueueOwnedBgExtPalette", True),
+    ):
+        for cancel in (True, False):
+            events.clear()
+            store(buffer, 0x12340000 + kind + owned)
+            store(cursor, 0)
+            store(count, 7)
+            store(done, 0)
+            initial = [0] * 13
+            initial[bank_slot] = bank
+            cpu.mem_write(masks, struct.pack("<13H", *initial))
+            if enqueue:
+                store(slot + 8, 99)
+                args = (buffer + 8,) if owned else ()
+                call(enqueue, buffer, 12, 4, *args)
+                check("queued flag", word(slot + 8), 0)
+            else:
+                record_data = (kind, buffer, 99, 16, 12, 4, done if owned else 0, buffer + 8, 0)
+                cpu.mem_write(slot, struct.pack("<9I", *record_data))
+            check("transfer kind", word(slot), kind)
+            if cancel:
+                call("Display_ReleaseTransfer", 3)
+                check("cancel flag", word(slot + 8), 0)
+            else:
+                if dest:
+                    dest_word = dest + (16 if kind == 2 else 12)
+                    store(dest_word, 0)
+                check("consumer", call("Display_RunNextTransfer", cursor, count), 1)
+                check("cursor", word(cursor), 3 if kind >= 3 else 4)
+                check("texture count", word(count), 7 + (kind == 2))
+                if dest:
+                    check("LCDC copy", word(dest_word), word(buffer))
+                    check("bank restored", word(masks + bank_slot * 2) & 0xFFFF, bank)
+                check("queue drained", call("Display_RunNextTransfer", cursor, count), 0)
+                check("end cursor", word(cursor), 51)
+            check("source cleared", word(slot + 4), 0)
+            if kind >= 3:
+                check("palette allocation cleared", word(slot + 0x1C), 0)
+            check("completion flag", word(done), int(kind == 2 and owned and not cancel))
+            call("Display_ReleaseTransfer", 3)
+            expected = []
+            if kind == 0:
+                if not cancel:
+                    expected.append(("func_0201c0b4", buffer))
+                expected.append(("File_Free", buffer))
+            elif owned:
+                expected.append(("File_Free" if kind == 2 else "Heap_Free", buffer + 8))
+            if events != expected:
+                raise ValueError(f"transfer kind {kind}, cancel={cancel}: {events} != {expected}")
+
+
 def check_frame_helpers(root, addresses):
     """Run the main frame poll with fixed VCOUNT and idle work queues."""
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
@@ -373,15 +468,17 @@ def check_frame_helpers(root, addresses):
         elif pc == callback:
             calls.append(pc)
             result = response
-        elif name in ("func_020154b4", "func_020176f0", "func_02052f50"):
+        elif name in ("Display_RunNextTransfer", "func_020176f0", "func_02052f50"):
             calls.append(pc)
         uc.reg_write(UC_ARM_REG_R0, result)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
     for name in ("func_020176f0", "ScriptLoad_RunNext", "func_02052f50",
-                 "func_020019ec", "func_0201757c", "func_020154b4"):
+                 "func_020019ec", "func_0201757c", "Display_RunNextTransfer"):
         address = addresses[name]
-        cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address)
+        hook = cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address)
+        if name == "Display_RunNextTransfer":
+            transfer_hook = hook
     for address in (callback, compare):
         cpu.hook_add(UC_HOOK_CODE, stub, begin=address, end=address)
 
@@ -400,7 +497,7 @@ def check_frame_helpers(root, addresses):
         call("func_020161a8")
         active = 191 <= line <= 199
         check("poll count", calls.count(callback), int(active and slot != 0))
-        check("work count", calls.count(addresses["func_020154b4"]), int(active and not response))
+        check("work count", calls.count(addresses["Display_RunNextTransfer"]), int(active and not response))
         check("frame status", word(addresses["data_020b6a74"]), 51 if active and response else 0)
 
     masks = addresses["data_0213e264"]
@@ -476,6 +573,9 @@ def check_frame_helpers(root, addresses):
             check("record guard", cpu.mem_read(guard, 1)[0], ord("!"))
     for value in (0, 1, 0x80000000, 0x12345678, 0xFFFFFFFF):
         check("set bits", call("Bits_CountSet", value), value.bit_count())
+
+    cpu.hook_del(transfer_hook)
+    check_display_transfers(cpu, addresses, call, store, word, buffer)
 
 
 def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) -> None:
@@ -1026,7 +1126,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         check("consumed request", word(state + 32), 0)
         check("preserved callback", word(current), installed)
     print(
-        f"{root} OK: frame poll, texture loads, bank reset, arrays, displays, windows, fades, Flash paths, "
+        f"{root} OK: frame poll, transfer queue, GX copies, bank reset, arrays, displays, windows, fades, Flash paths, "
         f"2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
         "gender, name and appearance through stage 7, 24 returns via (6, 0) -> (28, 31), 50 indices"

@@ -21,8 +21,6 @@ extern const char data_020ab3bc[]; // "/card64/"
 extern const char data_020ab3c8[]; // "/monmini/"
 extern const char data_020ab3d4[]; // "/card24/"
 
-void func_0201c0b4(void *handle, s32 unk1, s32 unk2);
-
 // The four decimal digits at s.
 #define DIGITS4(s) \
     (((s)[0] - '0') * 1000 + ((s)[1] - '0') * 100 + ((s)[2] - '0') * 10 + ((s)[3] - '0'))

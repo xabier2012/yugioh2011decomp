@@ -233,7 +233,21 @@ they go straight to the corresponding GX routine. Otherwise they call
 0x020176F0 and 0x02052F50, add the pending frames at +0x28 to the save
 profile's frame count and clear +0x14 and +0x28. They also store the
 previous pending count minus one at +0x2C and increment +0x38.
-Across the four units, all 41 relocations agree on offset, type, target
+
+The [transfer queue](../src/main/display_transfer.c) occupies 51 records
+of 0x24 bytes at `gGameState + 0x14E0`. The three extended palette producers
+use slots 3–50 and call `OS_Terminate` if full. The consumer at 0x020154B4
+skips empty slots and unknown kinds. It handles one request per successful
+call. Cancellation releases the same resources but never sets the completion flag.
+
+| Kind | Transfer | Release | Cursor after success |
+| --- | --- | --- | --- |
+| 0 | File passed to 0x0201C0B4 | `File_Free(source)` | Next slot |
+| 1 | Texture palette | None | Next slot |
+| 2 | Texture | `File_Free(allocation)` if a completion flag is present | Next slot, increment texture count |
+| 3, 4 | Extended OBJ, BG palette respectively | `Heap_Free(allocation)` if present | Same slot, now empty |
+
+Across the five units, all 100 relocations agree on offset, type, target
 and addend. These boundaries describe the reconstruction.
 
 ## Overlay 16 transition

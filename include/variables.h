@@ -63,6 +63,20 @@ typedef struct {
     /* 0x7B0 */ u32 unk_7B0;
 } DuelSetup; // at least 0x7B4 bytes; more fields follow
 
+#define DISPLAY_TRANSFER_COUNT 51
+
+typedef struct {
+    /* 0x00 */ s32 kind;
+    /* 0x04 */ void *source;
+    /* 0x08 */ u32 unk_08;
+    /* 0x0C */ u32 textureOffset;
+    /* 0x10 */ u32 paletteOffset;
+    /* 0x14 */ u32 size;
+    /* 0x18 */ BOOL *done;
+    /* 0x1C */ void *allocation;
+    /* 0x20 */ u32 unk_20;
+} DisplayTransfer;
+
 // Overlay 2 indexes the stage through the game state. Main also addresses
 // the same storage through the separate gDuelSetup symbol at +0xB00.
 typedef struct {
@@ -79,11 +93,14 @@ typedef struct {
     /* 0x038 */ u32 unk_38;
     /* 0x03C */ u8 unk_03C[0xB00 - 0x3C];
     /* 0xB00 */ DuelSetup duelSetup;
+    /* 0x12B4 */ u8 unk_12B4[0x14E0 - 0x12B4];
+    /* 0x14E0 */ DisplayTransfer transfers[DISPLAY_TRANSFER_COUNT];
 } GameState;
 
 extern const s16 data_0209d568[]; // 4096 {sin, cos} pairs, 1.3.12 fixed point (0x1000 = 1.0)
 extern GameState gGameState;
 extern DuelSetup gDuelSetup;
+extern DisplayTransfer gDisplayTransfers[DISPLAY_TRANSFER_COUNT]; // gGameState.transfers
 
 // Script effects address the same brightness fields through a base 0x80 bytes later.
 typedef struct {

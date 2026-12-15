@@ -270,6 +270,23 @@ python tools/dsd_fix.py fold-symbol main data_021263ec data_0212406c
 python tools/dsd_fix.py fold-symbol main data_0212646c data_0212406c
 ```
 
+The 51 display transfer records begin at 0x020B916C. The clear at
+0x02015360 spans 0x72C bytes. Search and dispatch use the same records
+through `gGameState + 0x14E0`. Fold the seven field labels before renaming
+the base to `gDisplayTransfers` (25 relocations). Keep 0x020B988C separate
+as an address anchor. It falls inside slot 50 but the save code also uses
+it to reach a word beyond the queue at +0x6C.
+
+```sh
+python tools/dsd_fix.py fold-symbol main data_020b9170 data_020b916c
+python tools/dsd_fix.py fold-symbol main data_020b9174 data_020b916c
+python tools/dsd_fix.py fold-symbol main data_020b9178 data_020b916c
+python tools/dsd_fix.py fold-symbol main data_020b917c data_020b916c
+python tools/dsd_fix.py fold-symbol main data_020b9180 data_020b916c
+python tools/dsd_fix.py fold-symbol main data_020b9184 data_020b916c
+python tools/dsd_fix.py fold-symbol main data_020b9188 data_020b916c
+```
+
 ### 7. Long-jump `bl` relocations inside one function (verified)
 
 A Thumb `bl` that the compiler uses as a long jump inside a big function (fix 1) gets a

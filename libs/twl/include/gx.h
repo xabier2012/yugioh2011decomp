@@ -67,8 +67,18 @@ void G3X_SetClearColor(u16 color, s32 alpha, s32 depth, s32 polygonId, BOOL fog)
 // DISP_1DOT_DEPTH.
 void G3X_SetDisp1DotDepth(fx32 w);
 
+void GX_BeginLoadBGExtPltt(void);
+void GX_LoadBGExtPltt(const void *src, u32 destOffset, u32 size);
+void GX_EndLoadBGExtPltt(void);
+void GX_BeginLoadOBJExtPltt(void);
+void GX_LoadOBJExtPltt(const void *src, u32 destOffset, u32 size);
+void GX_EndLoadOBJExtPltt(void);
 void GX_BeginLoadTex(void);
+void GX_LoadTex(const void *src, u32 destOffset, u32 size);
+void GX_EndLoadTex(void);
 void GX_BeginLoadTexPltt(void);
+void GX_LoadTexPltt(const void *src, u32 destOffset, u32 size);
+void GX_EndLoadTexPltt(void);
 
 // Upload to the extended OBJ palettes of the sub screen (VRAM I, mapped at 0x068A0000 while
 // loading): `destOffset` is a byte offset into them.

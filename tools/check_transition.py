@@ -2326,7 +2326,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         f"frame queue drain and expiry, 2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
         "gender, name, appearance, menu dialogs, collection threshold, 34 submenu actions, "
-        "25 tutorial fields and queues, 29 temporary graphics per lesson, 18 opening dialogues, duel cleanup, "
+        "25 tutorial fields and queues, 29 temporary graphics per lesson, 18 dialogue exits and follow-ups, duel cleanup, "
         "14 routes in 31, 35 -> 18, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"
     )

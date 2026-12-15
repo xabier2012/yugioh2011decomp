@@ -169,11 +169,28 @@ An interpreter call can consume several records before it returns.
 | 12 | `0x4011` sets bit 3, then `0x000C` queues phase 2 | 2 | 2 |
 | Other scripted lessons | None | 0 | 1 |
 
+After dismissal the interpreter resumes at the next eight-byte record.
+The following results use the original commands and controlled window
+state. The test checks the second dialogue's file reads and style in
+all 13 cases that reach one on this frame.
+
+| File index | Next command | Result in the same frame |
+| --- | --- | --- |
+| 2, 10 | `0x000C` | Queue command 12 and set phase 2 |
+| 4 | `0x400F` | Pass 0x02297740 and 1 to 0x0218C758, then read message 189 via `0x4001` |
+| 5, 8, 16 | `0x4009` | Queue CIDs 0x12C3, 0x18C8 and 0x1E11 respectively |
+| Remaining 12 scripts | `0x4001` | Read the next message and return to state 3 |
+
 In a separate `shift-ov003` replay, rebuilding the Spanish table in
 memory with ID 0 set to `A` and ID 222 to `Prueba de lectura.` changed
 the latter entry from (26668, 124) to (26596, 20). File index 5 passed
 the new 20 bytes to the display routine at 0x02153E70 through the moved
 buffer at 0x02298668. This checks the offset and payload before drawing.
+
+Repeating the edit with ID 0 set to `A` and ID 530 to `Segundo mensaje.`
+moved entry 530 from (55172, 188) to (55100, 20). In file 12 both
+messages used 0x02298668. The second call passed the new bytes after
+the first message closed.
 
 ### Command dispatch
 

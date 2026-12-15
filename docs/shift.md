@@ -741,11 +741,12 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-102 pointer sites and the terminator, including the graphics list,
+106 pointer sites and the terminator, including the graphics list,
 the [character offset path and participant slots](formats/opponents.md),
 12 [battle effect pointers](formats/battle_effect.md#evidence-from-overlay-3),
 the field and command path templates, the field state, all four command
-halfwords, the queue, the interpreter cursor and dialogue lookup.
+halfwords, the queue, the interpreter cursor, dialogue lookup,
+the effect target and three references used on message dismissal.
 In `shift-ov003` the table and
 counter move by 64 bytes while all four targets retain their addresses.
 The combined main and overlay 1 growth moves these ARM targets by 128
@@ -809,9 +810,30 @@ reach a message within two interpreter calls. The test rotates the
 language setting across the seven tables by file index. It supplies
 the original PAC bytes at the file API, checks both seeks and reads,
 and compares the message bytes, pointer and style passed to 0x02153E70.
-It holds the message open at 0x02158904 and checks state 3 and the next
-cursor. Separate edits in `shift-ov003` RAM that doubled the cursor step,
-skipped slot 78 or halved the index read each failed the replay.
+
+The test supplies two words of window state at 0x022952E4. The linked
+query at 0x02158904 returns the first word for type 0x23 in the second
+word. A nonzero status keeps state 3, the next record pointer and the
+word at lesson offset +0x2C unchanged for another frame. Clearing the
+status releases the message. In separate cases for indices 0, 1 and 2,
+types 0x0D, 0x20 and 0x25 release it even with status 1. These types
+are synthetic inputs to the query.
+
+On release, 0x021963EC writes the word at 0x0229DC94 + 0x134 plus one
+to lesson offset +0x2C, including wraparound from 0xFFFFFFFF. It sets
+state 1 without consuming a record. The next frame runs the
+[following command](formats/tutorial.md#opening-commands). Six separate
+changes in `shift-ov003` RAM failed the replay. Three doubled the cursor
+step, skipped slot 78 or halved the index read. The other three changed
+the increment to two, resumed in state 2 or replaced the type 0x0D
+comparison with 0x0E.
+
+A separate `shift-ov003` replay let the window update at 0x02159F1C
+run on the dismissal frame for indices 3–17. With window offsets +0x4C
+and +0x40 set to 1 and 0 respectively, the update cleared both the
+status and type before the query. This probe bypassed the graphics
+reset at 0x021467F0, which otherwise requested
+`/duel2d/thinking_bg.LZ5bg` through the dialogue file hook.
 
 Returning 1 from 0x0214586C takes the short exit. Both screens dim
 for 15 updates. Update 16 releases the four initial buffers, five
@@ -819,8 +841,9 @@ graphics and any command buffer, clears the VBlank callback and restores
 brightness. The Thumb callback at 0x02019358 then returns 1 without
 another load request. The 19-link test substitutes allocation, file I/O,
 card and script initialization, and engine notifications at 0x0219C99C.
-Card queries for the opening card operation are controlled. Message
-dismissal, rendering and actual duel play remain open.
+Card queries, the effect call at 0x0218C758 and the update at
+0x02022380 are controlled. Dismissal by player input, rendering and
+actual duel play remain open.
 
 #### Main menu destinations
 

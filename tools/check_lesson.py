@@ -1,4 +1,4 @@
-"""Run the linked tutorial frame, queue and first command with controlled engine responses."""
+"""Run linked tutorial frames through the first dialogue and the following command."""
 
 import struct
 
@@ -31,7 +31,7 @@ CARD_CALLS = (
 
 
 def check_lesson_frames(cpu, addresses, index, call, word, store, files):
-    """Continue from stage 1 and take the short exit only after the first command."""
+    """Continue from stage 1, exercise dialogue dismissal and take the short exit."""
     game = addresses["gGameState"]
     state = addresses["data_ov003_022943f8"]
     tutorial = addresses["data_ov003_022985f4"]
@@ -42,6 +42,8 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files):
     count = word(control + 8)
     records = bytes(cpu.mem_read(queue, count * 8))
     text = addresses["data_ov003_02298628"]
+    owner = addresses["data_ov003_022952e4"]
+    counter = addresses["data_ov003_0229dc94"] + 0x134
     language = index % 7
     settings = addresses["data_0212606c"] + 0x438
     saved = word(settings)
@@ -90,16 +92,22 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files):
             position = None
             result = third
         elif name == overlay(0x02153E70):
-            check("message owner", arg, addresses["data_ov003_022952e4"])
+            check("message owner", arg, owner)
             check("message type", second, 0x23)
             check("message pointer", third, text)
             messages.append(uc.reg_read(UC_ARM_REG_R3))
+            # Supply window state for the linked status query at 0x02158904.
+            store(owner, 1)
+            store(owner + 4, second)
+        elif name == overlay(0x02158904):
+            check("queried message owner", arg, owner)
+        elif name == overlay(0x0218C758):
+            check("lesson effect owner", arg, addresses["data_ov003_02297740"])
+            check("lesson effect argument", second, 1)
         elif name == "Card_GetIcon":
             result = 2
         elif name == overlay(0x0214586C):
             result = int(exit_frame)
-        elif name == overlay(0x02158904):
-            result = 1  # Keep a newly requested message open.
         if name.startswith("RomFile_"):
             operations.append(name)
         if name in observed:
@@ -109,20 +117,23 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files):
         uc.reg_write(UC_ARM_REG_R0, result)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
-    linked = {overlay(a) for a in (0x0219513C, 0x0219D470, 0x021958EC, 0x0219639C)}
+    linked = {overlay(a) for a in (
+        0x0219513C, 0x0219D470, 0x021958EC, 0x0219639C, 0x021963EC, 0x02158904,
+    )}
     observed = linked | {overlay(a) for a in (*UPDATES, *DRAWS, 0x0214586C, 0x021459B0)} | {"Script_Update"}
+    observed.update(("func_02022380", overlay(0x0218C758)))
     io = ("RomFile_Init", "RomFile_Open", "RomFile_Seek", "RomFile_Read", "RomFile_Close")
     hooks = []
     for name in observed | set(CARD_CALLS) | {
         "func_0203fa64", "func_0203f5fc", "func_0203f924",
         *io,
         overlay(0x0214B490), overlay(0x021C3C3C), overlay(0x0214CC10), overlay(0x0219D320),
-        overlay(0x02153E70), overlay(0x02158904), overlay(0x021848F8),
+        overlay(0x02153E70), overlay(0x021848F8),
     }:
         address = addresses[name]
         hooks.append(cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address))
 
-    def frame(*, ready=False, interpret=False):
+    def frame(*, ready=False, lesson=None):
         calls.clear()
         polls.clear()
         call(word(game), limit=100000)
@@ -130,11 +141,17 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files):
         if not exit_frame:
             expected.extend(map(overlay, UPDATES))
             expected.extend(("Script_Update", overlay(0x0219513C)))
-            if interpret:
+            if lesson in ("command", "message", "effect then message"):
                 expected.append(overlay(0x0219639C))
+            if lesson == "effect then message":
+                expected.append(overlay(0x0218C758))
+            if lesson == "waiting":
+                expected.append("func_02022380")
             expected.append(overlay(0x0219D470))
-            if ready:
+            if ready or lesson:
                 expected.append(overlay(0x021958EC))
+            if lesson in ("waiting", "message", "effect then message"):
+                expected.extend((overlay(0x021963EC), overlay(0x02158904)))
             expected.append(overlay(0x021459B0))
             expected.extend(map(overlay, DRAWS))
         if calls != expected:
@@ -163,25 +180,15 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files):
     check("ready lesson", word(tutorial) & 0xFFFF, 1 if commands else 2)
     check("ready cursor", word(tutorial + 8), commands)
 
-    if commands:
-        # 0x400D continues into the message. 0x4009 and 0x4011 + 0x0C yield first.
-        record = {2: 1, 4: 1, 12: 2}.get(index, 0)
-        if index in (4, 12):
-            frame(ready=True, interpret=True)
-            if index == 4:
-                check("queued lesson card", word(active + 4) & 0xFFFF, 0x18A6)
-            else:
-                check("lesson flag", word(tutorial + 0x18) & 8, 8)
-                check("lesson mode", word(game + 0xB8C), 2)
-                check("queued phase command", word(active) & 0xFFFF, 12)
-                check("main phase", word(addresses["data_ov003_0229dd14"] + 0x48), 2)
-            check("first message cursor", word(tutorial + 8), commands + record * 8)
+    def check_phase():
+        check("queued phase command", word(active) & 0xFFFF, 12)
+        check("main phase", word(addresses["data_ov003_0229dd14"] + 0x48), 2)
+
+    def read_message(record, *, effect=False):
         opcode, message, style, _ = struct.unpack("<4H", cpu.mem_read(commands + record * 8, 8))
-        check("first message opcode", opcode, 0x4001)
+        check("lesson message opcode", opcode, 0x4001)
         offset, length = struct.unpack_from("<II", table, message * 8)
-        frame(ready=True, interpret=True)
-        if index == 2:
-            check("lesson setting", word(addresses["data_ov003_0229dc94"] + 0xC0), 2)
+        frame(lesson="effect then message" if effect else "message")
         if operations != [*io[:4], *io[2:]]:
             raise SystemExit(f"tutorial {index} file operations {operations}")
         if reads != [(message * 8, 8), (offset, length)] or messages != [style]:
@@ -190,7 +197,64 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files):
             raise SystemExit(f"tutorial {index} message {message} content mismatch")
         check("lesson message state", word(tutorial) & 0xFFFF, 3)
         check("next lesson record", word(tutorial + 8), commands + (record + 1) * 8)
-    elif operations or messages:
+        operations.clear()
+        reads.clear()
+        messages.clear()
+
+    if commands:
+        # 0x400D continues into the message. 0x4009 and 0x4011 + 0x0C yield first.
+        record = {2: 1, 4: 1, 12: 2}.get(index, 0)
+        if index in (4, 12):
+            frame(lesson="command")
+            if index == 4:
+                check("queued lesson card", word(active + 4) & 0xFFFF, 0x18A6)
+            else:
+                check("lesson flag", word(tutorial + 0x18) & 8, 8)
+                check("lesson mode", word(game + 0xB8C), 2)
+                check_phase()
+            check("first message cursor", word(tutorial + 8), commands + record * 8)
+        read_message(record)
+        if index == 2:
+            check("lesson setting", word(addresses["data_ov003_0229dc94"] + 0xC0), 2)
+        record += 1
+        cursor = commands + record * 8
+        saved_counter = word(counter)
+        value = (0, 0x12345678, 0xFFFFFFFF)[index % 3]
+        store(counter, value)
+        store(tutorial + 0x2C, 0xDEADBEEF)
+        frame(lesson="waiting")
+        check("held message state", word(tutorial) & 0xFFFF, 3)
+        check("held message cursor", word(tutorial + 8), cursor)
+        check("held message counter", word(tutorial + 0x2C), 0xDEADBEEF)
+
+        # Three window types report closed even with a nonzero first word.
+        if index < 3:
+            store(owner + 4, (0x0D, 0x20, 0x25)[index])
+        else:
+            store(owner, 0)
+        frame(lesson="waiting")
+        check("dismissed message state", word(tutorial) & 0xFFFF, 1)
+        check("dismissed message cursor", word(tutorial + 8), cursor)
+        check("dismissed message counter", word(tutorial + 0x2C), (value + 1) & 0xFFFFFFFF)
+        store(counter, saved_counter)
+
+        if index in (2, 5, 8, 10, 16):
+            opcode = word(cursor) & 0xFFFF
+            frame(lesson="command")
+            if index in (2, 10):
+                check("phase opcode", opcode, 12)
+                check_phase()
+            else:
+                check("card opcode", opcode, 0x4009)
+                check("queued lesson card", word(active + 4) & 0xFFFF, word(cursor) >> 16)
+            check("resumed lesson state", word(tutorial) & 0xFFFF, 1)
+            check("resumed lesson cursor", word(tutorial + 8), cursor + 8)
+        elif index == 4:
+            check("effect opcode", word(cursor) & 0xFFFF, 0x400F)
+            read_message(record + 1, effect=True)
+        else:
+            read_message(record)
+    if operations or messages:
         raise SystemExit(f"tutorial {index} unexpectedly requested dialogue")
 
     exit_frame = True

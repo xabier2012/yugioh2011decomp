@@ -144,6 +144,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     compare script paths and candidate resources in two ROMs.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and
     animations from resource names, binary records and optional texture blocks.
+36. [Model palettes](formats/nsb.md#edit-model-colors) expose 858,272
+    color words across 720 TEX0 blocks as editable CSV files.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

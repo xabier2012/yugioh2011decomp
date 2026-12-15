@@ -81,6 +81,12 @@ def palette_layout(data: bytes) -> tuple[list[str], dict[tuple[int, ...], int]]:
 
 def export_csv(data: bytes) -> str:
     columns, offsets = palette_layout(data)
+    return export_colors(data, columns, offsets)
+
+
+def export_colors(
+    data: bytes, columns: list[str], offsets: dict[tuple[int, ...], int]
+) -> str:
     out = StringIO()
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(columns)
@@ -93,6 +99,16 @@ def export_csv(data: bytes) -> str:
 def build_palette(template: bytes, stream: TextIO) -> bytes:
     """Replace only the low 15 bits of each color in a decompressed template."""
     columns, offsets = palette_layout(template)
+    return build_colors(template, stream, columns, offsets)
+
+
+def build_colors(
+    template: bytes,
+    stream: TextIO,
+    columns: list[str],
+    offsets: dict[tuple[int, ...], int],
+) -> bytes:
+    """Apply one row per key, preserving bit 15 and consuming the offset map."""
     output = bytearray(template)
     rows = csv.reader(stream, strict=True)
     if next(rows, None) != columns:

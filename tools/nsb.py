@@ -3,6 +3,7 @@
 
 Usage:
     python tools/nsb.py export extract/eur_pac/Data_arc_pac extract/eur_pac/nsb
+    python tools/nsb.py palettes extract/eur_pac/nsb
     python tools/nsb.py build model.lznsbmd edits/model.lznsbmd build/model.lznsbmd
 """
 
@@ -12,6 +13,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+import tex0
 from lz import LZ11, compress, decompress
 
 HEADER = struct.Struct("<4sHHIHH")
@@ -168,6 +170,11 @@ def rebuild(template: bytes, folder: Path) -> bytes:
     texture = (
         (folder / "TEX0.bin").read_bytes() if original.texture is not None else None
     )
+    palette = folder / "palette.csv"
+    if palette.exists():
+        if texture is None:
+            raise ValueError(f"{palette}: palette requires a TEX0 block")
+        texture = tex0.apply_palette(texture, palette)
     item = Resource(original.suffix, name, payload, texture)
     try:
         return compress(item.encode(), LZ11)
@@ -193,6 +200,10 @@ def main() -> None:
     dump = commands.add_parser("export", help="split one resource or a directory tree")
     dump.add_argument("source", type=Path)
     dump.add_argument("output", type=Path)
+    palettes = commands.add_parser(
+        "palettes", help="add palette CSVs to one split model or a directory tree"
+    )
+    palettes.add_argument("folder", type=Path)
     writer = commands.add_parser(
         "build", help="rebuild one compressed model or animation"
     )
@@ -202,6 +213,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "export":
         export(args.source, args.output)
+    elif args.command == "palettes":
+        tex0.export_palettes(args.folder)
     else:
         build(args.template, args.folder, args.output)
 

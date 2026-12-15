@@ -24,7 +24,7 @@
 | **Matching C functions** | 661 of 21,855 functions (3.02 %) cover 56,518 of 4,516,578 code bytes (1.25 %) |
 | **Linked from C** | 633 functions in 25 complete units cover 48,320 code bytes (1.07 %) |
 | **Code ownership** | [`ninja code-progress`](docs/code_progress.md) separates 179,016 bytes of mapped game code from libraries, metadata and 3,905,386 unclassified bytes. |
-| **Shift tests** | Main and overlay 1 grow together and reach country selection in melonDS. Overlays 3 and 5 pass [static relocation checks](docs/shift.md). |
+| **Shift tests** | Main and overlay 1 grow together and reach country selection in melonDS. Static checks cover [overlays 3 and 5](docs/shift.md#grow-each-duel-overlay-separately) and [overlays 47 and 49](docs/shift.md#separate-overlays-47-and-49). |
 | **Archive rebuild** | [Repacking all 73 PACs](docs/formats/pac.md) from 15,491 extracted members produces a byte-identical ROM. |
 | **Cards and scripts** | Edit [card data, pictures and decks](docs/formats/cards.md), [puzzles](docs/formats/ydq.md), [tutorials](docs/formats/tutorial.md) and [RPG scripts](docs/formats/rpg_ws.md). |
 | **Graphics** | Edit [sprite animations](docs/formats/nanr.md) and [3D models](docs/formats/nsb.md). Export [assembled scenes](docs/formats/nsb.md#preview-the-static-scene) to OBJ with materials and textures. |

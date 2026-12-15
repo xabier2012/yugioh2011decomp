@@ -77,6 +77,36 @@ separately, along with the same relocation, header and module checks as
 `ninja shift`. These are static checks. A duel in the emulator still needs
 to exercise the calls in both directions.
 
+## Separate overlays 47 and 49
+
+Both overlays load at 0x022DC640. Moving the common base by itself
+cannot detect a reference assigned to the wrong overlay. Run
+`ninja shift-aliases` to build three links with different amounts of
+space before the original contents. The targets also run individually.
+
+| Target | Before overlay 47 code | Before overlay 49 data | Overlay 48 base |
+| --- | ---: | ---: | --- |
+| `shift-ov047` | 64 bytes | 0 | 0x022DE680 |
+| `shift-ov049` | 0 | 64 bytes | 0x022DE640 |
+| `shift-shared` | 64 bytes | 128 bytes | 0x022DE680 |
+
+Overlay 48 follows the end of 47. The arena boundary stays at
+0x0239A120 in all three links. In addition to the relocation checks,
+`tools/check_shift.py` checks the original and shifted values of
+[40 literal sites](dsd_fixes.md#10-overlays-47-and-49) independently
+of the owner list. It compares all 256 bytes of the command table.
+Run `python -m pytest -q tools/test_shared_overlays.py` for the
+regression tests, including wrong-owner and damaged-table cases.
+
+Extracting each of the three packaged ROMs into a fresh directory
+with `dsd rom extract` reproduced all 50 linked overlay binaries.
+In Unicorn, the ITCM loop at 0x01FFD4F4 read the table at the expected
+address in each link. A synthetic stream covered all 14 command values
+used by [the geometry editor](../tools/geometry.py) and two commands
+with opcode 0x30. The loop advanced by the expected number of words
+and updated only the two intended parameter halfwords. This isolated
+test does not exercise overlay loading or rendering in the game.
+
 ## Runtime checks and limits
 
 Open `build/eur/shift/yugioh2011_eur.nds` in melonDS with a fresh test save.
@@ -93,6 +123,6 @@ selector and displayed the region list after selecting Spain.
 
 These checks cover specific layouts and one startup path. Full duels, networking,
 existing saves, hardware and independent growth of every overlay remain untested.
-The addresses shared by overlays 47 and 49 still require investigation. An
-unrecorded pointer outside the independently checked sites can survive the
-static test. Monitor available RAM and branch ranges as code grows.
+The new links for overlays 47 and 49 still need in-game testing. An unrecorded
+pointer outside the independently checked sites can survive the static test.
+Monitor available RAM and branch ranges as code grows.

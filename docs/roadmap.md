@@ -65,10 +65,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 1. Done for main and overlay 1. [The shift test](shift.md) grows four sections, checks
    the linked references and packages a ROM. A separate mod link accepts new data sections
    in compiled units. Both paths reached the country selector in melonDS.
-2. Static tests now cover independent growth of overlays 3 and 5. Exercise the
+2. Static tests cover independent growth of overlays 3 and 5. Exercise the
    transitions in a duel and test growth inside the other overlays.
-   Resolve the shared addresses of overlays 47 and 49 before moving their
-   entry points independently.
+3. [Overlays 47 and 49](shift.md#separate-overlays-47-and-49) now grow
+   independently and together in three static tests. The 37 ambiguous
+   loads have individual owners. Test both load paths in melonDS.
 
 ## Phase 5 — Editable data (in progress)
 

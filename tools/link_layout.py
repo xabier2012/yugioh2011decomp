@@ -28,6 +28,9 @@ PROBES = {
     ],
     "shift-ov003": [("OV003_RODATA_START = .;", 64)],
     "shift-ov005": [("OV005_TEXT_START = .;", 64)],
+    "shift-ov047": [("OV047_TEXT_START = .;", 64)],
+    "shift-ov049": [("OV049_RODATA_START = .;", 64)],
+    "shift-shared": [("OV047_TEXT_START = .;", 64), ("OV049_RODATA_START = .;", 128)],
 }
 
 

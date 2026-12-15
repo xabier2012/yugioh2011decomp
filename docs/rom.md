@@ -70,8 +70,9 @@ layout. Actual load sequences need separate evidence.
 All 50 initializer ranges end in a zero word. In 18 overlays that is
 the only word. Comparing the ranges with the decompressed binaries
 shows that overlays 9, 12, 22, 24, 26, 27 and 48 consist of 32 zero
-bytes each with no BSS. Overlay 49 contains 0x100 bytes of read-only
-data followed by the terminator and padding, with 0x60C0 bytes of BSS.
+bytes each with no BSS. Overlay 49 contains a 0x100-byte
+[geometry command table](shift.md#separate-overlays-47-and-49)
+followed by the terminator and padding, with 0x60C0 bytes of BSS.
 Overlay 16 also has a zero-only initializer range but contains a
 [32-byte transition function](code_progress.md#overlay-16-transition).
 

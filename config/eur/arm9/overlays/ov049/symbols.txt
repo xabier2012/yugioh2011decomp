@@ -1,15 +1,9 @@
-data_ov049_022dc640 kind:data(any) addr:0x022dc640 ambiguous
+gGeometryCommandWordCounts kind:data(any) addr:0x022dc640
 data_ov049_022dc760 kind:bss addr:0x022dc760
 data_ov049_022dc780 kind:bss addr:0x022dc780
 data_ov049_022dc7b0 kind:bss addr:0x022dc7b0
 data_ov049_022dc818 kind:bss addr:0x022dc818
-data_ov049_022dd760 kind:bss addr:0x022dd760 ambiguous
-data_ov049_022dd79c kind:bss addr:0x022dd79c ambiguous
-data_ov049_022dd7d8 kind:bss addr:0x022dd7d8 ambiguous
-data_ov049_022dd814 kind:bss addr:0x022dd814 ambiguous
 data_ov049_022de018 kind:bss addr:0x022de018
-data_ov049_022de620 kind:bss addr:0x022de620 ambiguous
-data_ov049_022de624 kind:bss addr:0x022de624 ambiguous
 data_ov049_022debb0 kind:bss addr:0x022debb0
 data_ov049_022debec kind:bss addr:0x022debec
 data_ov049_022dec28 kind:bss addr:0x022dec28

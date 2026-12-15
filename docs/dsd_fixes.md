@@ -341,8 +341,8 @@ as shown by its clearing functions and static initializer. The first
 two have matching C callers in that module. For the SDK calls to 0x022d5b88,
 the string argument, default value and adjacent calls into overlay 41
 identify its string lookup routine. The function at that address in
-overlay 5 takes different arguments. The remaining 37 multi-owner
-references list overlays 47 and 49.
+overlay 5 takes different arguments. The final 37 multi-owner references
+are covered in [section 10](#10-overlays-47-and-49).
 
 **Numeric data mistaken for pointers.** Drop the five relocations at
 0x0209e408–0x0209e418 and the six at 0x020a06b8–0x020a06cc. The surrounding
@@ -353,6 +353,47 @@ subtracts a hash constant. At 0x027e0068 the two consecutive halfwords
 0x01ee and 0x0220 lie between 0x01c1 and 0x0256. In overlay 3, 0x0226c410
 and 0x0226c620 are byte sequences, 0x0226edac is a packed record and
 0x02273124 and 0x022736dc are flags next to handler pointers.
+
+### 10. Overlays 47 and 49
+
+Both modules start at 0x022DC640. Their consumers distinguish 37
+`kind:load` entries previously marked `module:overlays(47,49)`.
+The following changes use original BYYP addresses in `relocs.txt`.
+
+* **Overlay 47** owns the twelve loads in each of main, overlay 3
+  and overlay 31. Four per module point to the same entry points as
+  direct calls to 0x022DD760, 0x022DD79C, 0x022DD7D8 and 0x022DD814.
+  The other eight use the selector and callback slots at 0x022DE620
+  and 0x022DE624. For example, main passes ID 47 to 0x02036D28 at
+  0x0200F63A, accesses these slots through 0x0200F6AC and passes ID
+  47 to 0x02081610 at 0x0200F686. The same load and unload calls occur
+  at 0x021947B8 and 0x0217EC48 in overlay 3 and at 0x0216BBB0 and
+  0x0216BC70 in overlay 31. Use `module:overlay(47)` and remove the six
+  spurious ambiguous BSS symbols at those targets from overlay 49.
+* **Overlay 49** owns the ITCM literal at 0x01FFD700. Use
+  `module:overlay(49)`, remove the ambiguous marker at 0x022DC640 and
+  rename the data symbol to `gGeometryCommandWordCounts`. Main requests
+  ID 49 at 0x020175DC. ITCM uses the literal to index a signed byte by
+  opcode and adds one plus that value to the word cursor at 0x01FFD520.
+  The second loop at 0x01FFD628 does the same. The counts agree with all
+  opcodes in `tools/geometry.py`. The adjacent literal references the
+  BSS of overlay 49.
+
+Three additional loads inside overlay 47 were assigned to overlay 49
+alone. Each consumer subtracts 0x2100 before an indirect call. Use
+`module:overlay(47)` with the following symbols and addends, preserving
+the original words.
+
+| Site | Target | Addend | Subtraction |
+| --- | --- | --- | --- |
+| 0x022DE5D8 | 0x022DCFBC | 0x2100 | 0x022DDACC |
+| 0x022DE5E8 | 0x022DCC9C | 0x2100 | 0x022DCD30 and 0x022DCE60 |
+| 0x022DE5F0 | 0x022DD034 | 0x2100 | 0x022DD9E4 |
+
+The [independent shift checks](shift.md#separate-overlays-47-and-49)
+list the exact sites in `SHARED_SITES`. No multi-owner relocation
+remains in the ARM9 configuration. This checks recorded references.
+The runtime load sequence remains to be verified in the game.
 
 ## Build settings that differ from zeldaret/ph
 

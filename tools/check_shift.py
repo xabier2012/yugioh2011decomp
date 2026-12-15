@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check BYYP shift fixtures against the matching link. Usage: ninja shift shift-duel."""
+"""Check BYYP shift fixtures against the matching link. Usage: ninja shift shift-duel shift-aliases."""
 
 import argparse
 import re
@@ -18,6 +18,9 @@ INSERTIONS = {
     },
     "shift-ov003": {"ov003": [(0x0226C210, 64)]},
     "shift-ov005": {"ov005": [(0x022C5900, 64)]},
+    "shift-ov047": {"ov047": [(0x022DC640, 64)]},
+    "shift-ov049": {"ov049": [(0x022DC640, 64)]},
+    "shift-shared": {"ov047": [(0x022DC640, 64)], "ov049": [(0x022DC640, 128)]},
 }
 OVERLAY = struct.Struct("<8I")
 OVERLAY_COUNT = 50
@@ -60,7 +63,10 @@ def expected_layout(variant: str, original: dict[str, tuple[int, ...]]) -> Layou
     for module, row in original.items():
         if variant == "shift":
             bases[module] = 192 if row[1] in (0x0214C840, 0x0215CA40) else 128
-        elif variant == "shift-ov003" and module in {"ov005", "ov041", "ov047", "ov048", "ov049"}:
+        elif (
+            (variant == "shift-ov003" and module in {"ov005", "ov041", "ov047", "ov048", "ov049"})
+            or (variant in ("shift-ov047", "shift-shared") and module == "ov048")
+        ):
             bases[module] = 64
         else:
             bases[module] = 0
@@ -118,6 +124,61 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
                   target + layout.displacement(owner, target))
 
 
+# Literal sites verified from the consumers, independent of dsd's owner field.
+# These overlays share a load address but grow by different amounts in the
+# combined test link. Each tuple gives the original target and its literal sites.
+SHARED_SITES = {
+    "main": (
+        (0x022DD760, (0x0200F698,)),
+        (0x022DD79C, (0x0200F738,)),
+        (0x022DD7D8, (0x0200F7F0,)),
+        (0x022DD814, (0x0200F80C,)),
+        (0x022DE620, (0x0200F6A4, 0x0200F6D0, 0x0200F744, 0x0200F7FC)),
+        (0x022DE624, (0x0200F6A8, 0x0200F6D4, 0x0200F748, 0x0200F800)),
+    ),
+    "ov003": (
+        (0x022DD760, (0x0218D31C,)),
+        (0x022DD79C, (0x02183A00,)),
+        (0x022DD7D8, (0x0214EF28,)),
+        (0x022DD814, (0x0216A274,)),
+        (0x022DE620, (0x0214EF20, 0x0216A26C, 0x021839F8, 0x0218D310)),
+        (0x022DE624, (0x0214EF1C, 0x0216A268, 0x021839F4, 0x0218D30C)),
+    ),
+    "ov031": (
+        (0x022DD760, (0x02169C2C,)),
+        (0x022DD79C, (0x02169E58,)),
+        (0x022DD7D8, (0x0216AB10,)),
+        (0x022DD814, (0x021743FC,)),
+        (0x022DE620, (0x02169C20, 0x02169E50, 0x0216AB08, 0x021743F4)),
+        (0x022DE624, (0x02169C1C, 0x02169E4C, 0x0216AB04, 0x021743F0)),
+    ),
+    "ov047": (
+        (0x022DCFBC, (0x022DE5D8,)),
+        (0x022DCC9C, (0x022DE5E8,)),
+        (0x022DD034, (0x022DE5F0,)),
+    ),
+    "itcm": ((0x022DC640, (0x01FFD700,)),),
+}
+
+
+def check_shared_sites(module: str, start: int, original: bytes, shifted: bytes, layout: Layout) -> None:
+    """Check all 40 loads even if a relocation is missing or names the wrong overlay."""
+    owner = "ov049" if module == "itcm" else "ov047"
+    addend = 0x2100 if module == "ov047" else 0
+    for target, sites in SHARED_SITES.get(module, ()):
+        expected = target + layout.displacement(owner, target)
+        for address in sites:
+            label = f"{module} literal {address:#010x} for {owner}"
+            offset = address - start
+            check(label + " before shift", word(original, offset), target + addend)
+            offset += layout.offset(module, address)
+            check(label, word(shifted, offset), expected + addend)
+    if module == "ov049":
+        offset = layout.offset(module, start)
+        if len(original) < 256 or shifted[offset : offset + 256] != original[:256]:
+            sys.exit("ov049: command size table changed or misplaced")
+
+
 def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
     module = "main" if folder.name == "arm9" else folder.name
     stem = "arm9" if module == "main" else module
@@ -130,6 +191,7 @@ def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
     start = int(re.search(r"start:(\w+)", sections)[1], 0)
     base = start + layout.bases.get(module, 0)
     check_callbacks(module, start, original, shifted, layout)
+    check_shared_sites(module, start, original, shifted, layout)
     count = 0
     for line in (folder / "relocs.txt").read_text().splitlines():
         if not line.startswith("from:"):

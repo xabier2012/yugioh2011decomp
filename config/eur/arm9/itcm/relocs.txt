@@ -284,7 +284,7 @@ from:0x01ffd5ec kind:arm_call_thumb to:0x02082a44 module:main
 from:0x01ffd608 kind:arm_call_thumb to:0x02082a44 module:main
 from:0x01ffd664 kind:arm_call_thumb to:0x01ff9bec module:itcm
 from:0x01ffd6fc kind:load to:0x022dc760 module:overlay(49)
-from:0x01ffd700 kind:load to:0x022dc640 module:overlays(47,49)
+from:0x01ffd700 kind:load to:0x022dc640 module:overlay(49)
 from:0x01ffd708 kind:load to:0x020aea38 module:main
 from:0x01ffd74c kind:arm_call_thumb to:0x0200190c module:main
 from:0x01ffd754 kind:arm_call_thumb to:0x0200199c module:main

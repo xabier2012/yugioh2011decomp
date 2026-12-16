@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Extract and rebuild the flat NARC archives in BYYP effect and monmodel PACs.
 
-    python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs --visibility --textures --patterns --materials --transforms --static-transforms
+    python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs --visibility --textures --patterns --materials --transforms --static-transforms --node-visibility
     python tools/narc.py export model.narc.lz members
     python tools/narc.py build model.narc.lz members build/model.narc.lz
 
@@ -48,7 +48,8 @@ def check_resource(name: str, data: bytes) -> None:
     if not suffix:
         raise ValueError(f"{name}: unknown BYYP resource")
     if suffix == yimd.SUFFIX:
-        if yimd.from_csv(yimd.to_csv(data, static_transforms=True), data) != data:
+        source = yimd.to_csv(data, static_transforms=True, node_visibility=True)
+        if yimd.from_csv(source, data) != data:
             raise ValueError(f"{name}: model node CSV round trip differs")
         return
     words = (len(data), 0x10010)
@@ -158,7 +159,7 @@ def pack(files: list[tuple[str, bytes]]) -> bytes:
 
 def export(source: Path, output: Path, *, visibility: bool = False, textures: bool = False,
            patterns: bool = False, materials: bool = False, transforms: bool = False,
-           hierarchy: bool = False, static_transforms: bool = False) -> None:
+           hierarchy: bool = False, static_transforms: bool = False, node_visibility: bool = False) -> None:
     tree = source.is_dir()
     files = {}
     for path in source.rglob("*.narc.lz") if tree else [source]:
@@ -173,7 +174,7 @@ def export(source: Path, output: Path, *, visibility: bool = False, textures: bo
             dest = folder / name
             for codec, enabled in ((yiva, visibility), (yita, textures), (yima_pattern, patterns),
                                    (yima_material, materials), (yica, transforms),
-                                   (yimd, hierarchy or static_transforms)):
+                                   (yimd, hierarchy or static_transforms or node_visibility)):
                 if not name.endswith(codec.SUFFIX):
                     continue
                 if dest.with_suffix(".csv").exists() or dest.exists():
@@ -181,7 +182,7 @@ def export(source: Path, output: Path, *, visibility: bool = False, textures: bo
                 if enabled:
                     dest = dest.with_suffix(".csv")
                     if codec is yimd:
-                        blob = yimd.to_csv(blob, static_transforms=static_transforms)
+                        blob = yimd.to_csv(blob, static_transforms=static_transforms, node_visibility=node_visibility)
                     else:
                         blob = codec.to_csv(blob)
             if dest.exists():
@@ -286,6 +287,9 @@ def main() -> None:
     dump.add_argument(
         "--static-transforms", action="store_true", help="export YIMD node links and static transforms as CSV"
     )
+    dump.add_argument(
+        "--node-visibility", action="store_true", help="include YIMD node links and initial visibility in CSV"
+    )
     rebuild = commands.add_parser("build", help="rebuild one compressed NARC")
     rebuild.add_argument("template", type=Path)
     rebuild.add_argument("directory", type=Path)
@@ -294,7 +298,7 @@ def main() -> None:
     if args.command == "export":
         export(args.source, args.output, visibility=args.visibility, textures=args.textures,
                patterns=args.patterns, materials=args.materials, transforms=args.transforms,
-               hierarchy=args.hierarchy, static_transforms=args.static_transforms)
+               hierarchy=args.hierarchy, static_transforms=args.static_transforms, node_visibility=args.node_visibility)
     else:
         build(args.template, args.directory, args.output)
 

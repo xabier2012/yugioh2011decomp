@@ -26,7 +26,8 @@ and the compression mode. Binary inputs are copied as supplied. The
 [visibility](#edit-visibility-keys), [texture animation](#edit-texture-animation-keys),
 [texture pattern](#edit-texture-patterns), [material](#edit-material-colors-and-alpha),
 [model animation](#edit-model-transforms) and [model node](#edit-model-hierarchies)
-editors validate CSV inputs, including optional [static transforms](#edit-static-model-transforms).
+editors validate CSV inputs, including optional [static transforms](#edit-static-model-transforms)
+and [initial node visibility](#edit-initial-node-visibility).
 
 To rebuild a subset, give `--narcs` a directory containing only the
 selected `<pac>/<name>.narc.lz/` directories. Rerun configure when you
@@ -281,14 +282,53 @@ and leave the other fields intact.
 
 Run `ninja pac` and the [linked check](#model-node-survey) on the rebuilt ROM.
 Only these two archives changed in `effect.pac`. Three bytes changed in
-`detail_base_mdl.bin`. Its node matrix started with rows (0, 8192, 0)
-and (−4096, 0, 0), with X translation 4096. One byte changed in
+`detail_base_mdl.bin`. Before the [matrix slot shift](#model-node-survey),
+its node matrix started with rows (0, 8192, 0) and (−4096, 0, 0).
+The loaded model shifts those rows to (0, 16384, 0) and (−8192, 0, 0).
+X translation stays at 4096. One byte changed in
 `e0022_mdl.bin`. Its static Y translation increased from 43008 to 47104.
 With the paired animation attached, frame zero still supplied 43008.
 To change playback, edit the [animation channels](#edit-model-transforms).
 Restore the three values in `detail_base` to 4096, 0 and 0, and the
 value in `e0022` to 43008. Running `ninja pac-sha1` then recovered
 the original ROM. Both CSV layouts reproduced all 211 models exactly.
+
+## Edit initial node visibility
+
+Use `--node-visibility` to append `visible` to the node links, optionally
+with static transforms. The separate `--visibility` option exports YIVA
+animation tracks. A CSV without `visible` preserves the initial value.
+All four combinations of the two optional node column groups reproduce
+all 211 models byte for byte.
+
+Start with a new directory. This example exports all 560 members as CSV.
+
+```sh
+python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs_visible --visibility --textures --patterns --materials --transforms --static-transforms --node-visibility
+python tools/configure.py eur --narcs extract/eur_pac/narcs_visible
+ninja pac-sha1
+```
+
+Set `visible` to 0 to hide a node's own lists or 1 to show them.
+Children and siblings still run. The following edits under `narcs_visible/`
+each changed one byte in the corresponding decompressed model.
+
+| File | Node | Change | Visible lists | FIFO requests |
+| --- | ---: | --- | --- | --- |
+| `effect/detail_base.narc.lz/detail_base_mdl.csv` | 1 | 1 to 0 | 4 to 1 | 5 to 1 |
+| `monmodel/m7971.narc.lz/m7971_mdl.csv` | 13 | 0 to 1 | 43 to 44 | 352 to 354 |
+
+```sh
+ninja pac
+python tools/check_yimd.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+The [linked check](#model-draw-lists) needs Unicorn. With both edits,
+it counted 2,796 visible lists and 51,375 FIFO requests. Only these
+two archives changed. Restoring the two values and running `ninja pac-sha1`
+recovered the original ROM. To return to binary inputs, run
+`python tools/configure.py eur`. A runtime mask or YIVA track can
+override the initial value.
 
 ## Verified BYYP layout
 
@@ -611,8 +651,9 @@ python tools/check_yimd.py build/eur
 python tools/check_yimd.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
 ```
 
-It calls 0x01FFA950 for all 211 models and compares the copied node
-records byte for byte. The test supplies one active view with identity
+The test calls the resource loader at 0x01FFAAA8 for all 211 models,
+checks its allocation sizes and compares the node records copied by
+0x01FFA950 byte for byte. It supplies one active view with identity
 matrices and a single model. The initializer at 0x01FFE9B4 sets unit
 scale, flags 5 at +0x60 and the draw callback 0x01FFD3CC at +0x54.
 The test runs the dispatcher at 0x01FFE5E8 through the callback and
@@ -631,8 +672,16 @@ the node links. A child inherits the current matrix. A sibling receives the
 incoming parent matrix. Each node translates in parent space before
 applying its rotations and scale. The reference shifts each product
 right by 12 before adding it and stores each result as a signed 32-bit
-word. For example, node 9 in the static run on m8917 gives −2034481923
-in the first matrix entry after wrapping 2260485373.
+word.
+
+File +0x38 counts matrix slots. The offset at +0x3C points to one
+32-bit node index per slot. There are 5,337 slots across the 211 models.
+After visiting the children of a listed node, both paths call 0x02001DD0
+with model +0x30, loaded from file +0x5C. A positive value shifts the
+first nine matrix entries left by that many bits. The three translations
+stay unchanged. The shift is positive in 134 models. For instance, the
+first static entry of node 9 in m8917 wraps from 2260485373 to
+−2034481923 before the five-bit shift gives −678912096.
 
 All 6,112 static matrices and 24,352 animated matrices matched on
 the base, mod and 17 shifted layouts. The animated samples cover
@@ -648,9 +697,9 @@ frame. Removing either matrix call at 0x01FFE8EC or 0x01FFE904 skipped
 the expected visits. Changing the second callback argument at
 0x01FFE910 from zero to one failed the draw check.
 
-**Open.** The test supplies the node table and animation handle directly.
-Verify which models use each path, playback timing and visible drawing
-in game.
+**Open.** The test attaches the loaded resource pointers and animation
+handle directly. Texture binding, playback timing and drawing in game
+still need verification.
 
 ## Model draw lists
 
@@ -672,15 +721,52 @@ entry at model +4. In each file the second indices are a permutation
 of zero through the count at +0x28 minus one.
 
 The linked check runs the draw callback in child-before-sibling order
-with visibility overrides disabled. It compares each node and material
-index at 0x01FFC69C, returning zero there to skip geometry submission.
-Of 6,112 nodes, 72 start hidden. One pass over all models requests
-2,798 materials and skips the 15 pairs on hidden nodes. Forcing zero
+with visibility overrides disabled. It checks each node and material
+index at 0x01FFC69C, accepting materials during the static pass and
+rejecting them during the animation passes. Of 6,112 nodes, 72 start
+hidden. One pass over all models requests 2,798 materials and skips
+the 15 pairs on hidden nodes. Forcing zero
 visibility at 0x01FFD400 or skipping the material call at 0x01FFD4A4
 failed the e0022 check in separate base RAM tests.
 
-**Open.** The writer preserves these fields. The check does not yet
-follow successful material setup through display list submission.
+File +0x2C points to the display list table. Each entry holds a file
+offset and byte length, both 32-bit and word-aligned. The 2,813 lists
+occupy 10,177,676 bytes. Within each model they follow the table
+consecutively through EOF. The empty table of `e0025_yure` starts at
+EOF. The loader calls 0x01FFA8E4 to add the file base to each offset.
+The test checks every resulting pointer and size, including hidden lists.
+
+When the controlled material call succeeds, 0x01FFD4C4 reads the
+second index. With the optional model +0x280 table absent and bit 30
+of +0x7C clear, the callback takes one of two paths.
+
+| Matrix slots | Models | Visible lists | Submission |
+| --- | ---: | ---: | --- |
+| Up to 31 | 141 | 1,284 | 0x01FFD588 sends the entire list. |
+| More than 31 | 70 | 1,514 | 0x01FFD664 sends spans between matrix commands. |
+
+In the second path model +0x10 points to 96 bytes per slot.
+The walker uses the [overlay 49 word counts](../dsd_fixes.md#10-overlays-47-and-49)
+to step over command parameters. Opcode 0x14 selects a slot.
+Two calls to `G3_LoadMtx43` receive the second 48 bytes in mode 2
+and the first 48 bytes in mode 1. The test checks these addresses
+and modes in sequence with the remaining spans. A separate scan with
+`yimd.commands` walked all 1,153,673 commands, including the hidden
+lists. All 66,156 instances of 0x14 referenced slots within the model.
+
+The linked sender at 0x01FF9BEC divides each span into chunks of
+at most 472 bytes. The test intercepts 0x01FF9B54 and checks channel 3,
+source, FIFO address 0x04000400, control bits and word count.
+The original static pass issued 51,377 requests on each of the 19 links.
+Both [visibility edits](#edit-initial-node-visibility) also produced
+the same per-model counts across those links. Seven
+separate changes in `shift-shared` RAM failed the replay, covering
+pointer rebasing, the shift source, chunk limit, FIFO address,
+matrix selection, matrix mode and span length.
+
+**Open.** The editor preserves the command bytes and index pairs.
+Material acceptance is controlled. DMA completion, the optional
+overrides and the rendered result remain unverified.
 
 ## Verification
 

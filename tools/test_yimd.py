@@ -31,7 +31,7 @@ def model():
     struct.pack_into("<II", data, 48, 4, 96)
     struct.pack_into("<I", data, 68, 512)
     for index, links in enumerate([(-1, 1, -1), (0, 2, 3), (1, -1, -1), (0, -1, -1)]):
-        struct.pack_into("<bbb", data, 96 + 104 * index + 64, *links)
+        struct.pack_into("<bbbb", data, 96 + 104 * index + 64, *links, index % 2)
     return bytes(data)
 
 
@@ -77,6 +77,71 @@ def test_bad_static_transform(channel, value):
     lines[1] = ",".join(fields)
     with pytest.raises(ValueError, match=f"node 0 {channel} out of range"):
         yimd.from_csv("\n".join(lines).encode(), model())
+
+
+@pytest.mark.parametrize("static", [False, True])
+def test_visibility_archive(tmp_path, static):
+    data = model()
+    name = "test_mdl.bin"
+    archive = tmp_path / "test.narc.lz"
+    archive.write_bytes(lz.compress(narc.pack([(name, data)]), lz.LZ11))
+    directory = tmp_path / "source"
+    narc.export(archive, directory, node_visibility=True, static_transforms=static)
+    source = directory / "test_mdl.csv"
+    rows = source.read_bytes().splitlines()
+    assert rows[0].endswith(b",visible")
+    assert [row[-1:] for row in rows[1:]] == [b"0", b"1", b"0", b"1"]
+    assert yimd.from_csv(source.read_bytes(), data) == data
+    rows[2] = rows[2][:-1] + b"0"
+    rows[3] = rows[3][:-1] + b"1"
+    source.write_bytes(b"\n".join(rows))
+    output = tmp_path / "out.narc.lz"
+    narc.build(archive, directory, output)
+    expected = bytearray(data)
+    expected[96 + 104 + 67] = 0
+    expected[96 + 208 + 67] = 1
+    assert narc.parse(lz.decompress(output.read_bytes())) == [(name, expected)]
+    legacy = yimd.to_csv(data, static_transforms=static)
+    assert yimd.from_csv(legacy, expected) == expected
+
+
+@pytest.mark.parametrize("value", [b"-1", b"2", b"true", b""])
+def test_bad_visibility(value):
+    source = yimd.to_csv(model(), node_visibility=True)
+    with pytest.raises(ValueError, match="node 0: visible"):
+        yimd.from_csv(source.replace(b"1,-1,0\n", b"1,-1," + value + b"\n", 1), model())
+
+
+def test_bad_template_visibility():
+    data = bytearray(model())
+    data[96 + 67] = 255
+    with pytest.raises(ValueError, match="invalid initial visibility"):
+        yimd.to_csv(data, node_visibility=True)
+
+
+def test_display_lists_and_commands():
+    data = bytearray(96)
+    struct.pack_into("<II", data, 0x28, 0, 96)
+    assert yimd.display_lists(data) == []
+    struct.pack_into("<II", data, 0x28, 2, 96)
+    data.extend(struct.pack("<4I", 112, 24, 136, 8))
+    data.extend(struct.pack("<8I", 0x40, 1, 0x23, 0x14, 0x41, 0x41, 0x14, 3))
+    first, second = yimd.display_lists(data)
+    assert list(yimd.commands(data, *first)) == [(112, 0x40), (120, 0x23), (132, 0x41)]
+    assert list(yimd.commands(data, *second)) == [(136, 0x14)]
+    with pytest.raises(ValueError, match="truncated YIMD geometry command"):
+        list(yimd.commands(data, 112, 16))
+    with pytest.raises(ValueError, match="unknown YIMD geometry opcode"):
+        list(yimd.commands(data, 116, 4))
+
+
+@pytest.mark.parametrize("offset,size", [(100, 8), (108, 8), (104, 0), (104, 7), (104, 12), (104, 4)])
+def test_bad_display_list(offset, size):
+    data = bytearray(112)
+    struct.pack_into("<II", data, 0x28, 1, 96)
+    struct.pack_into("<II", data, 96, offset, size)
+    with pytest.raises(ValueError, match="display list"):
+        yimd.display_lists(data)
 
 
 def test_static_archive(tmp_path):

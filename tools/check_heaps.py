@@ -118,6 +118,17 @@ def check_files(cpu, addresses, word, store, call):
     import lz
 
     path, dest = 0x02360000, 0x02361000
+    # Str_Find checks the leading byte even when the needle is empty.
+    for text, needle, expected in (
+        (b"", b"", 0), (b"abc", b"", 3), (b"", b"x", -1),
+        (b"ab", b"abc", -1), (b"aaaab", b"aaab", 1), (b"abc", b"abc", 0),
+        (b"#e/#j", b"#", 0), (b"a.LZ", b".LZ", 1), (b"a.lz", b".LZ", -1),
+        (b"\x81\xff\x80", b"\xff\x80", 1), (b"ab\0c", b"c", -1),
+    ):
+        cpu.mem_write(path, text + b"\0")
+        cpu.mem_write(dest, needle + b"\0")
+        check(f"find {needle!r} in {text!r}", call("Str_Find", path, dest), expected & 0xFFFFFFFF)
+
     profile = addresses["gSaveProfile"] + 0x2438
     raw = b"pattern-0123456789" * 24
     packed = lz.compress(raw, lz.LZ10)
@@ -197,6 +208,7 @@ def check_overlay_loader(cpu, addresses, word, store, call):
     none = 0xFFFFFFFF
     low, high = 0x02320000, 0x02380000
     cpu.mem_map(0x02FFF000, 0x1000)
+    cpu.mem_map(0x04000000, 0x1000)
     store(0x02FFFDA0, low)
     store(0x02FFFDC4, high)
     events = []
@@ -239,6 +251,7 @@ def check_overlay_loader(cpu, addresses, word, store, call):
 
     def heap(base):
         check("overlay heap", word(state + 0x2C), base)
+        check("shared overlay heap", word(addresses["data_020b9924"]), base)
         check("overlay heap end", word(base + 0x1C), high)
 
     call("Overlay_Init")
@@ -247,18 +260,43 @@ def check_overlay_loader(cpu, addresses, word, store, call):
     heap(low + 0x31080)
     check("initial first ID", word(state + 16), none)
     check("initial second ID", word(state + 20), none)
-    store(state, 2)
-    store(state + 4, 4)
-    call("Overlay_LoadRequested")
+    # Replace the pending menu request with the duel before touching either overlay.
+    game = addresses["gGameState"]
+    previous = addresses["data_020b9924"] + 4
+    menu = addresses["Overlay31_RunThreeStages"]
+    duel = addresses["func_ov003_0214651c"]
+    store(previous, none)
+    store(game + 4, menu)
+    call("Overlay_RequestTransition", 31, 28, menu)
+    check("previous initial index", word(previous), 0)
+    check("pending menu callback", word(state + 36), menu)
+    call("Overlay_RequestTransition", 2, 4, duel)
+    expect()
+    check("superseded first index", word(previous), 31)
+    check("pending duel first", word(state), 2)
+    check("pending duel second", word(state + 4), 4)
+    check("pending duel", word(state + 32), 1)
+    check("pending duel callback", word(state + 36), duel)
+    check("deferred callback", word(game), 0)
+    check("deferred VBlank clear", word(game + 4), menu)
+    call("Overlay_ApplyTransition")
     expect(("unload", 41), ("info", 49), ("dma", 2), ("load", 3), ("dma", 2),
            ("load", 5), ("store",))
     heap(low)
     check("duel loaded", word(state + 28), 1)
+    check("installed duel callback", word(game), duel)
+    check("VBlank cleared", word(game + 4), 0)
+    check("consumed duel", word(state + 32), 0)
+    check("consumed duel callback", word(state + 36), 0)
+    call("Overlay_ApplyTransition")
+    expect()
 
-    store(state, 31)
-    store(state + 4, 7)
+    call("Overlay_RequestTransition", 31, 7, 0)
+    check("previous duel index", word(previous), 2)
     reject = 31
-    call("Overlay_LoadRequested")
+    call("Overlay_ApplyTransition")
+    check("null callback preserves duel callback", word(game), duel)
+    check("consumed failed request", word(state + 32), 0)
     expect(("unload", 41), ("info", 31), ("info", 47), ("unload", 3), ("unload", 5),
            ("dma", 2), ("load", 31), ("dma", 2), ("load", 1), ("store",))
     heap(low + 0x1F080)

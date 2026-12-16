@@ -58,7 +58,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 3. [Code ownership](code_progress.md) covers the main game and library
    ranges and [43 transition callers](code_progress.md#transition-callers) across 23 overlays.
    The map includes [55 title functions in overlay 31](code_progress.md#overlay-31-title-menu).
-   The transition consumer and [frame helpers](code_progress.md#main-frame-helpers)
+   The [transition writer and consumer](code_progress.md#overlay-16-transition)
+   and [frame helpers](code_progress.md#main-frame-helpers)
    in main link from C through the [palette gradients](formats/ntbg.md#edit-colors),
    [sprite buffers](code_progress.md#sprite-buffers), [touch input](code_progress.md#touch-input)
    and [startup through lid handling](code_progress.md#interrupt-setup-and-duel-records),
@@ -68,9 +69,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    through 0x020165AC. [Overlay loading](code_progress.md#overlay-loading)
    links from 0x020166DC through 0x02016848, including the request table
    and file table buffer. [Localized file loading](code_progress.md#localized-file-loading)
-   continues through 0x02016C98. The intervening 304-byte heap setup still
-   needs a matching literal pool. Next, finish the substring search at
-   0x02016C98 and revisit the 128-byte search gap at 0x02015134.
+   and substring search now meet the transition pair at 0x02016CF4.
+   The continuous stretch from 0x020166DC ends at 0x02016D40.
+   Next, trace the little-endian readers there and revisit the 128-byte
+   search gap at 0x02015134. The 304-byte heap setup at 0x020165AC still
+   needs a matching literal pool.
    `ninja code-progress` reports
    the remaining unclassified code separately. Map the other overlays
    and ITCM before computing a game-wide percentage.

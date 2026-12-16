@@ -253,3 +253,27 @@ s32 Str_Length(const char *str) {
     }
     return length;
 }
+
+// An empty substring matches only at the terminating zero.
+s32 Str_Find(const char *str, const char *sub) {
+    s32 length = Str_Length(sub);
+    s32 count = Str_Length(str);
+    s32 i, j;
+    BOOL mismatch;
+
+    for (i = 0; i < count - length + 1; i++) {
+        if (*sub == str[i]) {
+            mismatch = FALSE;
+            for (j = 0; j < length; j++) {
+                if (str[i + j] != sub[j]) {
+                    mismatch = TRUE;
+                    break;
+                }
+            }
+            if (!mismatch) {
+                return i;
+            }
+        }
+    }
+    return -1;
+}

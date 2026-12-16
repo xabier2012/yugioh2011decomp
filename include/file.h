@@ -23,5 +23,6 @@ s32 File_LoadInto(const char *path, void *result);
 s32 File_GetStoredSize(const char *path);
 s32 File_GetExpandedSize(const char *path);
 s32 Str_Length(const char *str);
+s32 Str_Find(const char *str, const char *sub);
 
 #endif // FILE_H

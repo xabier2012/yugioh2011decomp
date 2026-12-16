@@ -59,12 +59,12 @@ src/main/overlay_loader.c:
 
 src/main/file.c:
     complete
-    .text       start:0x02016848 end:0x02016c98
+    .text       start:0x02016848 end:0x02016cf4
     .data       start:0x020a9e88 end:0x020a9e8c
 
 src/main/overlay.c:
     complete
-    .text       start:0x02016d14 end:0x02016d40
+    .text       start:0x02016cf4 end:0x02016d40
 
 src/main/deck_list.c:
     complete

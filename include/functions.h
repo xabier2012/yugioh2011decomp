@@ -16,7 +16,6 @@ s32 Link_GetMode(void);
 BOOL func_02011b84(void);
 // Index of an ordered pair in a 49-entry table, or -1.
 s32 DuelRecords_FindPair(s32 first, s32 second);
-s32 Str_Find(const char *str, const char *sub);
 BOOL func_0201757c(void);
 void func_020176f0(void);
 void func_020189b8(s32 arg0, s32 arg1, s32 arg2);

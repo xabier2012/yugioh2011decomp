@@ -132,8 +132,8 @@ both pairs with file operations intercepted.
 
 ## Localized file loading
 
-The [file helpers](../src/main/file.c) link ten functions from 0x02016848
-to 0x02016C98. The 1,100 code bytes, four-byte `.LZ` marker and 88 ELF
+The [file helpers](../src/main/file.c) link eleven functions from 0x02016848
+to 0x02016CF4. The 1,192 code bytes, four-byte `.LZ` marker and 90 ELF
 relocations match. The language strings themselves remain in the original
 data object. The [settings](dsd_fixes.md#6-struct-fields-with-their-own-symbol-folded-back-into-the-struct-verified)
 precede the overlay request table, while the LZ marker immediately follows it.
@@ -145,6 +145,12 @@ returns zero if opening fails. The allocating loader assumes a valid path.
 Both loaders use the upper 24 bits of the LZ header for the expanded size.
 If the compressed file fits, they reread it from offset zero. Otherwise
 they feed the decoder chunks starting just after the four-byte header.
+
+`Str_Find` at 0x02016C98 calls `Str_Length` on the substring and then
+on the input. The first-byte test includes the last possible start,
+so an empty substring matches at the input length. Eleven linked cases
+cover empty strings, overlapping candidates, the two path markers,
+case sensitivity, high bytes and a zero before the end of the buffer.
 
 The [heap test](../tools/check_heaps.py) exercises the linked loaders and
 decoders with synthetic files. It controls lookup, reads, available space
@@ -502,7 +508,9 @@ Its call relocation at +0x10 targets `Overlay_RequestTransition`
 `Overlay31_RunThreeStages` (ARM, 0x0217D094). Both relocation types,
 offsets and targets agree in the original and compiled objects.
 
-Main stores indices 31 and 28 at 0x020B9970 and +4, sets the pending flag at
+The [request and consumer](../src/main/overlay.c) link from C with
+76 matching bytes and seven matching ELF relocations. Main stores
+indices 31 and 28 at 0x020B9970 and +4, sets the pending flag at
 +0x20, saves the previous first index at 0x020B9928 and stores the callback
 at +0x24. [Overlay_ApplyTransition](../src/main/overlay.c) at 0x02016D14
 checks the flag, frees heap groups 0 through 2, clears the VBlank callback,
@@ -510,6 +518,16 @@ calls the loader at 0x02016748 and installs a non-null callback before
 clearing the request. The callback dispatches stages
 0, 1 and 2 and advances on a return value of one. After stage 2 the
 word at 0x021CAB5C selects one of four transitions.
+
+The [heap test](../tools/check_heaps.py) queues 31 and 28, then 2 and 4
+before applying either. The saved index becomes 31 even though the
+loader never ran for that pair. The word immediately before the saved
+index still holds the heap handle. Only overlays 3 and 5 load and
+only the duel callback is installed. Applying again makes no loader
+calls. A subsequent request with a null callback preserves the installed
+callback even when the first load fails. Three independent changes in
+base RAM shortened the substring loop, redirected the saved index or
+redirected the callback store. Each failed its corresponding check.
 
 ## Overlay 31 title menu
 

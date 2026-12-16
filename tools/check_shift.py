@@ -168,6 +168,15 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             # Stage 2, the lesson callback, command queue, cursor and dialogue files.
             (0x02146200, "main"),
             (0x02146204, "ov003"),
+            # Timer owner, draw gate, tick counters, secondary OAM and player selection.
+            (0x02146218, "ov003"),
+            (0x021466E4, "ov003"),
+            (0x02170EF4, "main"),
+            (0x02170EF8, "ov003"),
+            (0x02170EFC, "ov003"),
+            (0x02170F14, "ov003"),
+            (0x02170F18, "ov003"),
+            *[(site, "ov003") for site in range(0x021BAE1C, 0x021BAE30, 4)],
             # Window owner, active slot, close request and BG3 restoration.
             (0x02146210, "ov003"),
             (0x021468C0, "ov003"),

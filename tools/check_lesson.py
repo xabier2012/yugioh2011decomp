@@ -359,9 +359,7 @@ def dialogue_sprites(cpu, addresses, word, files, events, style, managers):
         a, b, c = (uc.reg_read(r) for r in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
         result = 0
         if name == oam.SUBMIT:
-            check("dialogue OAM manager", a, managers.handles[0])
-            check("dialogue OAM count", c, 1)
-            managers.sprites.append(struct.unpack("<3H", uc.mem_read(b, 6)))
+            managers.submit(a, b, c)
             return
         else:
             calls.append(name)
@@ -391,7 +389,7 @@ def dialogue_sprites(cpu, addresses, word, files, events, style, managers):
         uc.reg_write(UC_ARM_REG_R0, result)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
-    def check_frame(opacity, visible, row, center, tick):
+    def check_frame(opacity, visible, row, center, tick, timers):
         # Opening passes 3, 6, 9. Closing passes 10, 8, 6 without reloading.
         loading = opacity == 9
         if calls != (order if loading else []):
@@ -405,7 +403,7 @@ def dialogue_sprites(cpu, addresses, word, files, events, style, managers):
         expected = [(0x4000 | (y - 1), 0xC000 | 111, 0x7000 | tile)] if visible else []
         if style:
             expected.append((0x2400 | y, 0x4000 | 32, 0x4000 | (0x16D80 // 128)))
-        managers.check_frame(expected)
+        managers.check_frame(expected, timers)
         calls.clear()
 
     hooks = []
@@ -525,6 +523,9 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
     counter = addresses["data_ov003_0229dc94"] + 0x134
     replay = replay_language is not None
     managers = oam.LessonOam(cpu, addresses)
+    timers = oam.TimerDraw(addresses, word, store, replay)
+    timer_draw = overlay(0x0216E41C)
+    timer_calls = {overlay(a): a for a in (0x021466D8, 0x0216D59C, 0x02170860, 0x021BAD9C)}
     if index == 0 and not replay:
         managers.check_capacity(call)
     paged = replay and index == 0
@@ -552,6 +553,16 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
         second = uc.reg_read(UC_ARM_REG_R1)
         third = uc.reg_read(UC_ARM_REG_R2)
         result = 0
+        if name in timer_calls:
+            if timer_draw in linked:
+                address = timer_calls[name]
+                timers.calls.append((address, arg) if address == 0x021BAD9C else address)
+            return
+        if timer_draw in linked:
+            if name == timer_draw:
+                timers.start(arg)
+            elif name == overlay(0x021688DC):
+                timers.finish()
         if name in oam.FRAME and name in linked:
             managers.observe(name, arg)
             return
@@ -621,6 +632,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
     hooks = []
     for name in observed | set(CARD_CALLS) | {
         *oam.FRAME,
+        *timer_calls,
         *io,
         overlay(0x0214B490), overlay(0x021C3C3C), overlay(0x0214CC10), overlay(0x0219D320),
         overlay(0x02153E70), overlay(0x021848F8),
@@ -634,6 +646,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
         saved_keys = word(keys), word(keys + 4)
         window_calls = (overlay(0x02159F1C), overlay(0x0215DA58))
         linked.update(window_calls)
+        linked.add(timer_draw)
         linked.update(oam.FRAME)
         # Vary the result independently of the constructor's zero default.
         store(owner + 0x28C, value)
@@ -673,7 +686,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
             if turn:
                 drawing = (*drawing, *erase)
             frame(lesson="waiting", window=calls, draw=drawing, turn=turn)
-            check_sprites(opacity, visible, row, center, frame_number)
+            check_sprites(opacity, visible, row, center, frame_number, timers.expected)
             frame_number += 1
             highlight = word(owner + (0x2A0 if arrow else 0x274))
             animation = word(owner + 0x2B4) if arrow else tick
@@ -747,6 +760,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
         for delay in range(7, 0, -1):
             step(0, slots, 2 * (delay - 1), 0, delay, True)
         store(clock, saved_clock)
+        linked.remove(timer_draw)
         linked.difference_update(oam.FRAME)
         check_background(cpu, addresses, files, events, word, store,
                          lambda: frame(lesson="waiting", window=(0x021467F0,)))

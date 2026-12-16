@@ -831,8 +831,9 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-177 pointer sites and the terminator, including four references to
-the OAM managers during initialization and drawing, six in the
+189 pointer sites and the terminator, including 12 for the timer
+draw and player queries, four references to the OAM managers
+during initialization and drawing, six in the
 window and button constructors, four in the initial text layout, two
 in the continuation routine, four in the border and touch routines,
 eight in the button draw and erase routines and their asset table,
@@ -1160,9 +1161,45 @@ checker follows 19 main pointers for this path independently of
 the checks, covering capacity, batch stride, attribute and matrix
 copies, reset and omission of either engine's upload.
 
-This verifies the dialogue objects in emulated memory. Other duel draw
-calls are still controlled. Sprite priority against the rest of the
-scene and the visible result in melonDS remain open.
+#### Duel timer sprites
+
+Before the dialogue draw, stage 2 calls 0x0216E41C with 0x022963F8.
+If the word at 0x0228FA60 is 6, the routine returns immediately.
+With the tutorial value of 9, it calls 0x0216D59C and 0x02170860.
+The latter checks `gDuelSetup` +0xB4 (`gGameState` +0xBB4).
+The ordinary tutorial frames retain the [reset values](../src/main/duel_setup.c)
+of zero for that flag and −1 for the limit. No timer sprites are submitted.
+
+The [0xA81 test](formats/rpg_ws.md#deck-selection-in-0xa81) checks
+where the flag and limit come from in mode 1. Separately, the dialogue
+replays in seven languages supply controlled values for the duration
+of 0x0216E41C only. All timer objects go to the sub engine. The test
+compares each submission index and both full OAM images on every draw.
+
+| Timer objects | Coordinates | Tiles |
+| --- | --- | --- |
+| Overall minutes and seconds | X 84, 92, 103, 111 at Y 160 | 0x5F + digit |
+| Left and right counters | X 17, 26, 32 and 219, 228, 234 at Y 184 | 0x13A + digit |
+| Separators | X 20 and 222 at Y 184 | 0x144 |
+| Final pair | X 38 and 209 at Y 184 | 0x137 and 0x138 |
+
+The counters use 60 ticks per second. With the display enabled, a
+nonpositive limit or mode 2 suppresses the overall digits, leaving
+ten objects. A positive limit in mode 1 adds three or four digits
+because the leading zero is omitted. Each lower counter shows one
+minute digit and two second digits. The replay checks both player
+indices at 0x021BAD9C. For a highlighted counter the palette alternates
+between 3 and 4 using bit 3 of `gGameState` +0x38 below one minute and
+bit 5 otherwise. The idle palette is 2.
+
+All four sub-engine counts (0, 10, 13 and 14) occurred with zero,
+one and two main-engine objects in `shift-ov003`. The cursor still
+occupies slot 0 when present. Eleven independent RAM changes failed
+the replay, including a switch to the main manager, a repeated player
+index and an extra leading zero. This checks emulated memory
+with controlled busy responses. The next draw at 0x021688DC is still
+stubbed. The replay does not establish a timed tutorial in normal play
+or verify visible priority against the rest of the scene in melonDS.
 
 #### Main menu destinations
 

@@ -283,8 +283,12 @@ directly. The following results use controlled arguments.
 **Verified with controlled inputs.** Four cases stop at flag query
 0x29D0 to inspect the slots. Five more continue through the calls to
 `GameText_Free` and `Card_FreeAll` with mode 1 and all flag queries
-returning zero. Setup +0xB8 receives 144000. The selector from record
-+0x1A gives profile mode 1 for 4 and 5, and mode 0 for 3 and 6.
+returning zero. The halfword at record +0x14 supplies the timer display
+flag at `gDuelSetup` +0xB4. The test alternates 1 and 0 independently
+of the slot count. Setup +0xB8 receives 144000 ticks (40 minutes).
+The [timer draw in overlay 3](../shift.md#duel-timer-sprites) reads
+both fields. The selector from record +0x1A gives profile mode 1 for
+4 and 5, and mode 0 for 3 and 6.
 
 The initial values at `gDuelSetup` +0xE8 serve as deck indices on
 this path. A zero at +0xBC gives two slots. Kinds 2 and 7 copy slot

@@ -12,6 +12,112 @@ FRAME = (REMAINING, UPLOAD, RESET)
 HIDDEN = struct.pack("<H", 192)
 EMPTY = HIDDEN * 512
 
+# Draw counters in ticks at 60 ticks per second. Vary the two shorter
+# counters independently of the overall time limit and the dialogue clock.
+TIMES = (
+    (144000, 3600, 3599),
+    (0, 0, -1),
+    (59, 59, 60),
+    (60, 3601, 3599),
+    (3599, 3599, 3600),
+    (3600, 3600, 3599),
+    (35999, 36000, 36060),
+    (36000, 0, 3599),
+)
+
+
+def timer_sprites(limit, left, right, mode, priority, highlighted, tick):
+    """Predict secondary-engine attributes in submission order."""
+    sprites = []
+    if limit > 0 and mode != 2:
+        minutes, seconds = divmod(limit // 60, 60)
+        digits = (minutes // 10, minutes % 10, seconds // 10, seconds % 10)
+        for i, digit in enumerate(digits):
+            if i or digit:
+                x = 84 + 8 * i + (3 if i >= 2 else 0)
+                sprites.append((160, 0x4000 | x, 0x7000 | priority | (0x5F + digit)))
+    for side, ticks in enumerate((left, right)):
+        minutes, seconds = divmod(max(ticks, 0) // 60, 60)
+        palette = 2
+        if side == highlighted:
+            mask = 32 if minutes else 8
+            palette = 3 + bool(tick & mask)
+        base = 11 if side == 0 else 213
+        attr = palette << 12 | priority
+        for dx, digit in zip((6, 15, 21), (minutes % 10, seconds // 10, seconds % 10)):
+            sprites.append((184, base + dx, attr | (0x13A + digit)))
+        sprites.append((184, base + 9, attr | 0x144))
+    sprites.extend(((0x20B8, 38, 0x1137), (0x20B8, 209, 0x1138)))
+    return sprites
+
+
+class TimerDraw:
+    """Isolate injected duel fields between the first and second stage 2 draws."""
+
+    def __init__(self, addresses, word, store, controlled):
+        self.addresses = addresses
+        self.word = word
+        self.store = store
+        self.controlled = controlled
+        self.saved = {}
+        self.expected = []
+        self.calls = []
+        self.sequence = []
+
+    def start(self, owner):
+        check("timer draw owner", owner, self.addresses["data_ov003_022963f8"])
+        game = self.addresses["gGameState"]
+        guard = self.addresses["data_ov003_0228fa60"]
+        check("tutorial draw mode", self.word(guard), 9)
+        check("tutorial time display", self.word(game + 0xBB4), 0)
+        check("tutorial time limit", self.word(game + 0xBB8), 0xFFFFFFFF)
+        self.calls.clear()
+        self.sequence = [0x021466D8, 0x0216D59C, 0x02170860]
+        self.expected = []
+        if not self.controlled:
+            return
+
+        def set_word(address, value):
+            self.saved[address] = self.word(address)
+            self.store(address, value & 0xFFFFFFFF)
+
+        tick = self.word(game + 0x38)
+        limit, left, right = TIMES[tick % len(TIMES)]
+        mode = 2 if tick % 16 == 12 else 1
+        set_word(game + 0xBB4, 1)
+        set_word(game + 0xBB8, limit)
+        set_word(game + 0xB80, mode)
+        if tick % 16 == 15:
+            set_word(guard, 6)
+            self.sequence = [0x021466D8]
+            return
+        state = self.addresses["data_ov003_022943f8"]
+        set_word(state + 0x12C, left)
+        set_word(state + 0x130, right)
+        set_word(self.addresses["data_ov003_022956c4"] + 0xCE8, 3 if tick & 2 else 0)
+        # The two queries use opposite player indices. Use the linked
+        # selection path, with the existing busy-slot stub returning zero.
+        player = tick & 1
+        set_word(self.addresses["data_ov003_02299114"] + 4, player)
+        for i in range(2):
+            set_word(self.addresses["data_ov003_0229911c"] + 4 * i, 0)
+        selection = self.addresses["data_ov003_0229dd94"]
+        set_word(selection + 0x4C, int(bool(tick & 4)))
+        set_word(selection + 0x74, (tick >> 1) & 1)
+        override = tick % 8 == 3
+        set_word(state + 0x154, int(override))
+        highlighted = player ^ ((tick >> 1) & 1) if tick & 4 else None
+        self.sequence.extend(((0x021BAD9C, player), (0x021BAD9C, player ^ 1)))
+        self.expected = timer_sprites(limit, left, right, mode, 0x400 if tick & 2 else 0,
+                                      0 if override else highlighted, tick)
+
+    def finish(self):
+        for address, value in self.saved.items():
+            self.store(address, value)
+        self.saved.clear()
+        if self.calls != self.sequence:
+            raise SystemExit(f"timer calls {self.calls}, expected {self.sequence}")
+
 
 class LessonOam:
     def __init__(self, cpu, addresses):
@@ -21,7 +127,7 @@ class LessonOam:
         self.buffers = tuple(addresses["data_02129820"] + 0x540 * i + 0x100 for i in range(2))
         self.images = [bytearray(EMPTY), bytearray(EMPTY)]
         self.calls = []
-        self.sprites = []
+        self.sprites = [[], []]
         for engine, (manager, buffer) in enumerate(zip(self.handles, self.buffers)):
             # Engine, first/last/next object and first/last/next affine matrix.
             fields = struct.unpack("<I6H", cpu.mem_read(manager, 16))
@@ -83,31 +189,39 @@ class LessonOam:
         cpu.mem_write(0x07000000, hardware)
         cpu.mem_write(source, saved)
 
+    def submit(self, manager, source, count):
+        engine = self.handles.index(manager)
+        check("lesson sprite count", count, 1)
+        index = struct.unpack("<H", self.cpu.mem_read(manager + 8, 2))[0]
+        check(f"OAM engine {engine} submission index", index, len(self.sprites[engine]))
+        self.sprites[engine].append(struct.unpack("<3H", self.cpu.mem_read(source, 6)))
+
     def observe(self, name, manager):
         """Observe the linked calls before the manager uploads and hides its objects."""
         engine = self.handles.index(manager)
-        count = len(self.sprites) if engine == 0 else 0
+        count = len(self.sprites[engine])
         index = struct.unpack("<H", self.cpu.mem_read(manager + 8, 2))[0]
         check(f"OAM engine {engine} next object before {name}", index, count)
         self.calls.append((name, engine))
 
-    def check_frame(self, expected):
-        if self.sprites != expected:
-            raise SystemExit(f"dialogue OAM submissions {self.sprites}, expected {expected}")
+    def check_frame(self, dialogue, timers):
         if self.calls != [(name, engine) for name in FRAME for engine in range(2)]:
             raise SystemExit(f"tutorial OAM frame order: {self.calls}")
-        for i, attributes in enumerate(expected):
-            struct.pack_into("<3H", self.images[0], 8 * i, *attributes)
         for engine, (manager, buffer) in enumerate(zip(self.handles, self.buffers)):
+            expected = timers if engine else dialogue
+            if self.sprites[engine] != expected:
+                raise SystemExit(f"OAM engine {engine} submissions {self.sprites[engine]}, expected {expected}")
             image = self.images[engine]
+            for i, attributes in enumerate(expected):
+                struct.pack_into("<3H", image, 8 * i, *attributes)
             if self.cpu.mem_read(0x07000000 + engine * 0x400, 0x400) != image:
                 raise SystemExit(f"tutorial OAM upload mismatch on engine {engine}")
             # Reset hides objects by replacing only attribute 0. Keep stale attributes 1 and 2.
-            for i in range(len(expected) if engine == 0 else 0):
+            for i in range(len(expected)):
                 image[8 * i:8 * i + 2] = HIDDEN
             if self.cpu.mem_read(buffer, 0x400) != image:
                 raise SystemExit(f"tutorial OAM reset mismatch on engine {engine}")
             if any(self.cpu.mem_read(manager + 8, 2)) or any(self.cpu.mem_read(manager + 14, 2)):
                 raise SystemExit(f"tutorial OAM indices not reset on engine {engine}")
-        self.sprites.clear()
+            self.sprites[engine].clear()
         self.calls.clear()

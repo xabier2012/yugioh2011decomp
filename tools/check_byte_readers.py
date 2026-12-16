@@ -190,20 +190,23 @@ def check_byte_readers(root, addresses, table):
     store(profile + 0x2438, 5 << 8)
     store(profile + 0x243C, 3 << 27)
     store(story + 0x36, 174)
-    # Each tuple contains the script kind, profile selector, deck indices and team text ID.
-    for kind, selector, ids, text in (
-        (0, 3, (2, 21, 22, 300), None),
-        (7, 4, (0, 21, 22, 174), None),
-        (7, 5, (1, 173, 300, 91), 4763),
-        (7, 6, (0, 91, 301, 173), 4756),
-        (2, 4, (1, 174, 3, 4), 4763),
+    # Vary the timer flag independently of the two- or four-slot layout.
+    for kind, selector, display, ids, text in (
+        (0, 3, 1, (2, 21, 22, 300), None),
+        (7, 4, 0, (0, 21, 22, 174), None),
+        (7, 5, 1, (1, 173, 300, 91), 4763),
+        (7, 6, 0, (0, 91, 301, 173), 4756),
+        (2, 4, 1, (1, 174, 3, 4), 4763),
     ):
         actions.clear()
         fields[1:5] = ids
+        fields[10] = display
         fields[12], fields[13], fields[19], fields[21] = 1, selector, kind, 0
         cpu.mem_write(record, struct.pack("<30H", *fields))
         cpu.mem_write(setup + 0x314, b"!" * 0x42)
+        store(setup + 0xB4, 0xFFFFFFFF)
         call(dispatcher, 0xA81, COMMAND)
+        check("mode 1 timer display", word(setup + 0xB4), display)
         check("mode 1 timer", word(setup + 0xB8), 144000)
         check("four slots", word(setup + 0xBC), int(kind != 0))
         decks = ids[:2] if not kind else (*ids[:2], 174 if kind == 2 else ids[2], ids[1])

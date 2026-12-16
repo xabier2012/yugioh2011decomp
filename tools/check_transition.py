@@ -2552,7 +2552,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "gender, name, appearance, menu dialogs, collection threshold, 34 submenu actions, "
         "20 frame loop cases, 25 tutorial fields and queues, 29 temporary graphics per lesson, "
         "18 dialogue exits and follow-ups, page turns, cursors and card state icons in 7 languages, "
-        "both OAM managers and uploads, duel cleanup, "
+        "both OAM managers and uploads, duel timer sprites, duel cleanup, "
         "14 routes in 31, 0xA81 deck selection, 0xA82, 13 post-duel modes and 49 deck pairs, 35 -> 18, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"
     )

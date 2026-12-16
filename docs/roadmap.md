@@ -137,8 +137,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    The [sprite replay](shift.md#tutorial-dialogue-sprites) checks cursor
    animation and the card state icon in message 469 in all seven languages.
    The [OAM replay](shift.md#tutorial-oam-transfers) runs both managers
-   through allocation, submission, transfer and reset. Next, trace the
-   other duel draws that compete for slots and verify the dialogue in game.
+   through allocation, submission, transfer and reset. The linked
+   [timer draw](shift.md#duel-timer-sprites) leaves the main cursor and
+   icon slots unchanged with up to 14 controlled sub-engine objects.
+   Next, trace 0x021688DC before the dialogue, identify draws sharing
+   the main manager and verify the dialogue in game.
 
 ## Phase 5 — Editable data (in progress)
 

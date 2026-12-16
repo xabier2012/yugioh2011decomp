@@ -129,6 +129,79 @@ def font_reads(cpu, addresses, files, language):
         raise SystemExit(f"dialogue skipped {font}")
 
 
+@contextmanager
+def dialogue_graphics(cpu, addresses, word, files, events, rows, expected, trace):
+    """Run the border builder, including the row count used for touch coordinates."""
+    owner = addresses["data_ov003_022952e4"]
+    member, scratch, screen = 0x023C0000, 0x023D0000, 0x06030000
+    raw = ntbg.decode(files["/duel2d/dialog_base_2011.lz5bg"])
+    grid = bgmap.layout(raw)
+    entries = struct.unpack_from("<96H", raw, grid.start)
+    tiles = struct.pack("<96H", *(entry + 0x2289 for entry in entries))
+    border = tiles[:64] + tiles[64:128] * (rows - 2) + tiles[128:]
+    cpu.mem_write(screen, bytes(len(border) + 64))
+    order = ["File_Load", "Display_LoadGraphics", "Heap_Alloc", "DC_FlushRange", "DC_FlushRange",
+             "func_02083800"] + ["func_02083010"] * rows
+    calls = []
+    active = False
+
+    def hook(uc, pc, size, name):
+        nonlocal active
+        if not active:
+            if name in expected:
+                active = name == overlay(0x02155CE0)
+                trace(uc, pc, size, name)
+            return
+        calls.append(name)
+        arg, second, third = (uc.reg_read(r) for r in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
+        result = 0
+        if name == "File_Load":
+            path = b"/duel2d/dialog_base_2011.LZ5bg\0"
+            if uc.mem_read(arg, len(path)) != path or (second, third) != (4, 0):
+                raise SystemExit("wrong dialogue border asset")
+            uc.mem_write(member, raw)
+            result = member
+        elif name == "Display_LoadGraphics":
+            check("border source", word(arg), member)
+            check("border map", word(arg + 8), owner + 0x16C)
+            check("border tile offset", word(arg + 12), 0xA240)
+            check("border layer", word(arg + 20) & 15, 3)
+            return
+        elif name == "Heap_Alloc":
+            check("border scratch size", arg, 0x2000)
+            result = scratch
+        elif name == "func_02083800":
+            check("border tile source", arg, member + grid.tile_start)
+            check("border destination", second, 0xA240)
+            check("border tile bytes", third, 0x1800)
+            if uc.mem_read(arg, third) != raw[grid.tile_start:]:
+                raise SystemExit("wrong dialogue border tiles")
+        elif name == "func_02083010":
+            if calls.count(name) == 1:
+                if events[-2:] != [("buffer", scratch), ("buffer", member)]:
+                    raise SystemExit(f"border releases {events}")
+                del events[-2:]
+            result = screen
+            active = len(calls) < len(order)
+        elif name != "DC_FlushRange":
+            raise SystemExit(f"unexpected border call {name}")
+        uc.reg_write(UC_ARM_REG_R0, result)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    hooks = []
+    for name in set(expected) | set(order):
+        address = addresses[name]
+        hooks.append(cpu.hook_add(UC_HOOK_CODE, hook, name, begin=address, end=address))
+    try:
+        yield
+    finally:
+        for handle in hooks:
+            cpu.hook_del(handle)
+    if calls != order or cpu.mem_read(screen, len(border) + 64) != border + bytes(64):
+        raise SystemExit(f"incorrect {rows}-row dialogue border, calls {calls}")
+    check("border rows", word(owner + 0x3C), rows)
+
+
 def check_window(cpu, addresses, word, events, files, language, style, height, run_frame, split=None):
     """Run the type 0x23 constructor and its linked text layout."""
     owner = addresses["data_ov003_022952e4"]
@@ -176,6 +249,7 @@ def check_window(cpu, addresses, word, events, files, language, style, height, r
         elif name == border:
             check("border owner", arg, owner)
             check("border row", second, row + 4)
+            return
         elif name == "File_Load":
             if len(loaded) >= len(graphics) or (second, third) != (4, 0):
                 raise SystemExit("unexpected dialogue graphic request")
@@ -197,14 +271,9 @@ def check_window(cpu, addresses, word, events, files, language, style, height, r
 
     expected = ["Text_GetBufferSize", "Heap_Alloc", "Text_GetBuffer", "Text_Get", "Text_GetBuffer",
                 layout, "Heap_Alloc", border, *(["File_Load", "Display_LoadGraphics"] * len(graphics)), notify]
-    hooks = []
-    for name in set(expected):
-        address = addresses[name]
-        hooks.append(cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address))
-    with font_reads(cpu, addresses, files, language):
-        run_frame()
-    for hook in hooks:
-        cpu.hook_del(hook)
+    with dialogue_graphics(cpu, addresses, word, files, events, row + 4, expected, stub):
+        with font_reads(cpu, addresses, files, language):
+            run_frame()
     if calls != expected or events != [("buffer", scratch)] + [("buffer", graphic)] * len(graphics):
         raise SystemExit(f"dialogue constructor calls {calls}, releases {events}")
     events.clear()
@@ -232,7 +301,47 @@ def check_window(cpu, addresses, word, events, files, language, style, height, r
     check("opening delay", word(state + 0x124), 8)
 
 
-def check_lesson_frames(cpu, addresses, index, call, word, store, files, events, page_language=None):
+@contextmanager
+def tutorial_panel(cpu, addresses, call, store):
+    """Supply raw samples to Touch_Update with four raw units per pixel."""
+    touch = addresses["gTouch"]
+    params = addresses["data_02140000"]
+    saved = bytes(cpu.mem_read(touch, 0x3C)), bytes(cpu.mem_read(params, 28))
+    cpu.mem_map(0x02FFF000, 0x1000)
+    cpu.mem_write(touch, bytes(0x3C))
+    cpu.mem_write(params, bytes(28))
+    for offset in (8, 20):
+        store(params + offset, 1 << 18)
+    store(params + 24, 1)
+    raw = b""
+
+    def panel(uc, pc, size, name):
+        if name == "TP_WaitRawResult":
+            uc.mem_write(uc.reg_read(UC_ARM_REG_R0), raw)
+            uc.reg_write(UC_ARM_REG_R0, 0)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    def sample(x, y, contact):
+        nonlocal raw
+        raw = struct.pack("<4H", x * 4, y * 4, contact, 0)
+        call(addresses["Touch_Update"] | 1)
+
+    hooks = []
+    for name in ("TP_RequestSamplingAsync", "TP_WaitRawResult"):
+        address = addresses[name]
+        hooks.append(cpu.hook_add(UC_HOOK_CODE, panel, name, begin=address, end=address))
+    try:
+        yield sample
+    finally:
+        for handle in hooks:
+            cpu.hook_del(handle)
+        cpu.mem_write(touch, saved[0])
+        cpu.mem_write(params, saved[1])
+        cpu.mem_unmap(0x02FFF000, 0x1000)
+
+
+def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
+                        page_language=None, stylus=False):
     """Continue from stage 1, exercise dialogue dismissal and take the short exit."""
     game = addresses["gGameState"]
     state = addresses["data_ov003_022943f8"]
@@ -251,6 +360,8 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
     settings = addresses["data_0212606c"] + 0x438
     saved = word(settings)
     store(settings, (saved & ~0x700) | (language << 8))
+    if stylus:
+        store(settings, (word(settings) & ~0x1000) | ((language & 1) << 12))
     path = f"tutorial/tuto_text_{'jegfisk'[language]}.bin"
     table = files[path]
     operations = []
@@ -326,6 +437,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
     linked = {overlay(a) for a in (
         0x0219513C, 0x0219D470, 0x021958EC, 0x0219639C, 0x021963EC, 0x02158904,
         0x02153390, 0x02153A6C, 0x021467F0, 0x02158770, 0x021585D0, 0x02159398, 0x0215309C,
+        0x02158A64, 0x02153000, 0x02153260,
     )}
     observed = linked | {overlay(a) for a in (*UPDATES, *DRAWS, 0x0214586C, 0x021459B0)} | {"Script_Update"}
     observed.update(("func_02022380", overlay(0x0218C758)))
@@ -379,14 +491,40 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
             check("pending cursor", word(tutorial + 8), cursor)
             check("pending counter", word(tutorial + 0x2C), 0xDEADBEEF)
 
+        def tap(arrow):
+            # The 19-row window is centered at y=88 or 104. Both buttons occupy row 15.
+            top = 132 if language & 1 else 148
+            slot = owner + (0x29C if arrow else 0x270)
+            hits = (0x02153000,) * (2 if arrow else 1)
+            touch = (*poll[:-1], 0x02158A64, *hits, 0x02153260)
+            with tutorial_panel(cpu, addresses, call, store) as sample:
+                # Drag out and release, then enter from outside and release just inside.
+                for x, y, held, highlight in (
+                    (112, top, 1, 1), (111, top - 1, 1, 0), (111, top - 1, 0, 0),
+                    (144, top + 24, 1, 0), (143, top + 23, 1, 1),
+                ):
+                    sample(x, y, held)
+                    # A miss on OK also checks the disabled arrow slot.
+                    scan = touch if arrow or highlight else (*touch, 0x02153000)
+                    step(0, scan, 16, 0, 0)
+                    check("button highlight", word(slot + 4), highlight)
+                    check("idle button tick", word(slot + 24), 0)
+                sample(143, top + 23, 0)
+                step(0, (*touch, 0x0215309C, "func_02034b80"), 16,
+                     0 if arrow else 1, 2 if arrow else 16)
+                check("released highlight", word(slot + 4), 0)
+                check("selected slot", word(owner + 0x14), int(arrow))
+
         # Isolate the opacity guard from the opening delay in three lessons.
         early = index in (3, 4, 5)
         if early:
             store(state + 0x124, 0)
         # Press A at opacity 9, hold it across 12, then release and press again.
         for delay, held, opacity in zip(range(6, 0, -1), (0, 0, 0, 1, 1, 0), (3, 6, 9, 12, 15, 16)):
-            step(held, poll if early else update, opacity, 0, 0 if early else delay)
-        if paged:
+            step(0 if stylus else held, poll if early else update, opacity, 0, 0 if early else delay)
+        if stylus:
+            tap(True)
+        elif paged:
             # A cannot select OK while the arrow owns the only active slot.
             step(1, poll, 16, 0, 0)
             step(0, poll, 16, 0, 0)
@@ -395,11 +533,15 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
             step(0, poll, 16, 0, 0)
             check("idle arrow", word(owner + 0x2B4), 0)
             step(0x10, (*poll, 0x0215309C, "func_02034b80"), 16, 0, 2, direction=0x10)
+        if paged:
             check("arrow tick", word(owner + 0x2B4), 15)
             check("page still pending", word(owner + 0x88), MESSAGE_COPY + PAGE_BREAKS[language])
-            check_next_page(cpu, addresses, word, files, language, table,
+            check_next_page(cpu, addresses, word, files, events, language, table,
                             lambda: step(0, update, 16, 0, 1, turn=True))
-        step(1, (*poll, 0x0215309C, "func_02034b80"), 16, 1, 16)
+        if stylus:
+            tap(False)
+        else:
+            step(1, (*poll, 0x0215309C, "func_02034b80"), 16, 1, 16)
         for tick in range(2, 16):
             step(0, update, 16, tick, 17 - tick)
         step(0, (*update, 0x02153A6C, 0x02158904, 0x0215359C, 0x0215359C), 14, 16, 8, True)
@@ -571,7 +713,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
         cpu.hook_del(hook)
 
 
-def check_next_page(cpu, addresses, word, files, language, table, run_frame):
+def check_next_page(cpu, addresses, word, files, events, language, table, run_frame):
     """Trace the arrow from the last update tick to the second layout and OK."""
     owner = addresses["data_ov003_022952e4"]
     page = addresses["data_020b2534"]
@@ -596,6 +738,7 @@ def check_next_page(cpu, addresses, word, files, language, table, run_frame):
             check("redraw border row", second, 19)
             check("last arrow tick", word(owner + 0x2B4), 16)
             check("page request consumed", word(owner + 0x90), 0)
+            return
         elif name == advance:
             check("continuation owner", arg, owner)
             check("continuation copy", word(owner + 0x84), MESSAGE_COPY)
@@ -614,14 +757,9 @@ def check_next_page(cpu, addresses, word, files, language, table, run_frame):
         uc.reg_write(UC_ARM_REG_R0, 0)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
-    hooks = []
-    for name in expected:
-        address = addresses[name]
-        hooks.append(cpu.hook_add(UC_HOOK_CODE, trace, name, begin=address, end=address))
-    with font_reads(cpu, addresses, files, language):
-        run_frame()
-    for hook in hooks:
-        cpu.hook_del(hook)
+    with dialogue_graphics(cpu, addresses, word, files, events, 19, expected, trace):
+        with font_reads(cpu, addresses, files, language):
+            run_frame()
     if calls != expected:
         raise SystemExit(f"continuation calls {calls}, expected {expected}")
     check("second page height", word(page + 0x10), SECOND_HEIGHTS[language])

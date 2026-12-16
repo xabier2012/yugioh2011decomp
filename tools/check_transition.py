@@ -1681,7 +1681,8 @@ def check_lesson_setup(cpu, addresses, index, call, word, events, files, heap):
     return loaded[:5] + loaded[6:]
 
 
-def check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, files, page_language=None):
+def check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, files,
+                        page_language=None, stylus=False):
     """Follow a menu selection through the duel dispatcher, with controlled stage results."""
     game = addresses["gGameState"]
     setup = addresses["gDuelSetup"]
@@ -1773,7 +1774,7 @@ def check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, files
 
     allocations.extend(check_lesson_setup(cpu, addresses, index, call, word, events, files, heap))
 
-    check_lesson_frames(cpu, addresses, index, call, word, store, files, events, page_language)
+    check_lesson_frames(cpu, addresses, index, call, word, store, files, events, page_language, stylus)
     for frame in range(1, 16):
         call(word(game))
         check("fade stage", word(state), 3)
@@ -2263,10 +2264,10 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
             # The stub set stays fixed here. Keep Python out of the glyph loops.
             cpu.hook_del(dispatch)
             targets = [cpu.hook_add(UC_HOOK_CODE, hook, begin=a, end=a) for a in stubs]
-            cases = [(lesson, None) for lesson in lessons]
+            cases = [(lesson, None, False) for lesson in lessons]
             # Replay the first lesson from the menu snapshot for each translation of message 20.
-            cases.extend((1, language) for language in range(7))
-            for lesson, page_language in cases:
+            cases.extend((1, language, stylus) for language in range(7) for stylus in (False, True))
+            for lesson, page_language, stylus in cases:
                 ram = lessons[lesson]
                 cpu.mem_write(0x02000000, ram)
                 consume(
@@ -2279,7 +2280,8 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
                 load("ov005")
                 if cpu.mem_read(profile_start, 0x70) != identity:
                     raise SystemExit(f"tutorial {lesson} lost the setup profile")
-                check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, duel_files, page_language)
+                check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, duel_files,
+                                    page_language, stylus)
             for target in targets:
                 cpu.hook_del(target)
             cpu.hook_add(UC_HOOK_CODE, hook)

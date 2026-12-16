@@ -185,9 +185,13 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             # Continuation layout and its palette.
             (0x02157B30, "main"),
             (0x02157B34, "main"),
+            # Border asset, hit testing, window position and input.
+            (0x02156058, "ov003"),
+            (0x02153098, "ov003"),
             (0x02153254, "ov003"),
             (0x02153258, "ov003"),
             (0x0215325C, "ov003"),
+            (0x021585C8, "main"),
             (0x02158758, "main"),
             (0x0215875C, "ov003"),
             (0x02158760, "ov003"),
@@ -200,6 +204,7 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x021588F4, "ov003"),
             (0x021588F8, "main"),
             (0x021588FC, "ov003"),
+            (0x02159394, "ov003"),
             (0x02159E10, "main"),
             (0x02159E14, "ov003"),
             (0x02159E18, "ov003"),

@@ -123,10 +123,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    and checks both buttons against the linked text layout. In all seven
    languages the replay also jumps to record 38 of the first script,
    advances message 20 with Right and dismisses its second page with A.
+   A separate run uses touch input for both actions and checks the border
+   tile map, button highlights and cancellation on release outside.
    For 15 scripts, a simulated A press
    activates a choice through the linked input handler. The test checks
    the fade on every frame and compares the restored BG3 palette, map and tiles.
-   Next, exercise touch input on both buttons and check drawing in game.
+   Next, run the button drawing helper and check the result in game.
 
 ## Phase 5 — Editable data (in progress)
 

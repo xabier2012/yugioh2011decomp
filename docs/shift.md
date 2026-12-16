@@ -793,9 +793,10 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-156 pointer sites and the terminator, including six references in the
+160 pointer sites and the terminator, including six references in the
 window and button constructors, four in the initial text layout, two
-in the continuation routine, the graphics list,
+in the continuation routine, four in the border and touch routines,
+the graphics list,
 the [character offset path and participant slots](formats/opponents.md),
 12 [battle effect pointers](formats/battle_effect.md#evidence-from-overlay-3),
 seven [battle monster path references](formats/monbattle_index.md#graphics-selection),
@@ -882,8 +883,16 @@ The test substitutes the shared text lookup for ID 0x3A and checks that
 the constructor restores the previous buffer. It runs 0x02156B90 with
 the linked ITCM code and serves the original font bytes at `File_ReadPart`.
 Japanese uses `fw_r1212a.bin`, Korean uses `lc_kor12.bin` and the other
-five languages use `fw_r1212l.bin`. The replay still intercepts the
-border call at 0x02155CE0, graphics loading and 0x0217A148.
+five languages use `fw_r1212l.bin`. The replay still intercepts button
+graphics loading and 0x0217A148.
+
+The linked border builder at 0x02155CE0 requests
+`/duel2d/dialog_base_2011.LZ5bg`. The test supplies the decoded member
+and checks the 0x1800 bytes of tiles sent to offset 0xA240. It redirects
+the screen base to scratch memory and compares every 32-entry row
+against the original map plus 0x2289. The first and last rows appear
+once and the center row repeats. The builder stores the total height
+in rows at window offset +0x3C on both the initial layout and redraw.
 
 The type 0x23 path sets a 26 by 14 tile area at 0x020B2534 and stores a
 copy of the message at window offset +0x84. For the 18 sampled openings,
@@ -917,6 +926,24 @@ checks the 32-byte palette request at 0x02083250 without executing
 the transfer. The layout cursor reaches the terminator, +0x88 clears,
 the arrow resets and OK becomes selectable at index zero. A now
 dismisses the window. The next command queued is 0x0027.
+
+Each translation also runs from the menu snapshot without button
+presses. The test feeds raw samples through `Touch_Update` and SDK
+calibration. For type 0x23, 0x021584C8 subtracts half the window height
+from 88 or 104 depending on bit 12 at 0x0212606C +0x438. Alternating
+this bit across translations puts the 19-row window at y=12 or 28.
+On both pages the active button occupies column 14, row 15.
+The hit test at 0x02153000 uses the 32 by 24 pixel size from 0x02153260.
+That gives x=112 through 143 and y=132 through 155 or 148 through 171.
+
+For each button, pressing the top left pixel highlights the slot.
+Dragging one pixel above and left clears the highlight and releasing
+there leaves the tick at zero. Pressing just beyond the bottom right
+corner and dragging to the last pixel highlights it again. Releasing
+there starts the arrow at tick 15 or OK at tick 1. In separate base RAM
+tests, shrinking either dimension by one pixel or moving the window
+down one pixel failed the highlight check. Redirecting the height store
+from +0x3C to +0x38 failed the border check.
 
 Three independent changes in base RAM failed this sequence. Changing
 the direction mask to Left prevented activation. Reading +0x84 instead
@@ -998,7 +1025,7 @@ card and script initialization, and engine notifications at 0x0219C99C.
 Card queries, the effect call at 0x0218C758 and the update at
 0x02022380 are controlled. The test also substitutes 0x02034B80,
 0x0215359C and drawing helpers 0x0215D098 and 0x02153420. Hardware
-input, touch selection, visible rendering and duel play remain open.
+input, visible rendering and duel play remain open.
 
 #### Main menu destinations
 

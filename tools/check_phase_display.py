@@ -85,10 +85,13 @@ def phase_display(buttons, files, events, player, slot):
     hud = addr["data_ov003_022972d4"]
     state = buttons.start_state
     control = addr["data_ov003_0229a360"]
-    # This isolated field starts after setup. Enable the HUD and supply the
-    # ARM file wrapper normally reached through the indirect loader slot.
-    buttons.store(hud, 1)
-    buttons.store(addr["data_ov003_02294570"], addr["func_ov003_0214673c"])
+    check("phase HUD enabled", word(hud), 1)
+    owner = word(hud + 12)
+    side_timer = 128 if owner == 0xFFFFFFFF else 256 if owner != player else 0
+    phase = word(hud + 16)
+    wrapper = "func_ov003_0214673c"
+    check("phase file slot", word(addr["data_ov003_02294570"]), addr[wrapper])
+    callers = []
     transfers = list(phase_transfers(slot, files))
     pending = iter(transfers)
     sprites = []
@@ -107,6 +110,9 @@ def phase_display(buttons, files, events, player, slot):
         return item and item[1:]
 
     def intercept(uc, pc, size, name):
+        if name == wrapper:
+            callers.append(uc.reg_read(UC_ARM_REG_LR) - addr["func_ov003_021607f8"])
+            return
         a, b, c = (uc.reg_read(r) for r in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
         result = 0
         if name == SUBMIT:
@@ -139,18 +145,19 @@ def phase_display(buttons, files, events, player, slot):
     def advance():
         check("display owner", word(hud + 12), player)
         check("display phase", word(hud + 16), slot)
+        check("previous display phase", word(hud + 20), phase)
         check("phase button selection", word(buttons.owner + 4), slot)
         if cpu.mem_read(NAME_VRAM - 4, len(name_tiles) + 8) != guard + name_tiles + guard:
             raise SystemExit("phase name copy or bounds")
         # End phase skips from clock 8 to 18. The two HUD countdowns
         # advance independently, even after the banner has disappeared.
         duration = 59 if slot == 3 else 49
-        for elapsed in range(max(duration, 64 * player)):
+        for elapsed in range(max(duration, side_timer // 4)):
             clock = elapsed + (10 if slot == 5 and elapsed >= 8 else 0)
             check("phase banner active", word(state), 4 if elapsed < duration else 0)
             check("phase banner kind", word(state + 4), slot)
             check("phase banner clock", word(state + 8), clock if elapsed < duration else 0)
-            check("side countdown", word(hud + 0x1C), max(256 * player - 4 * elapsed, 0))
+            check("side countdown", word(hud + 0x1C), max(side_timer - 4 * elapsed, 0))
             check("phase countdown", word(hud + 0x20), max(256 - 8 * elapsed, 0))
             buttons.call(addr["func_ov003_021c4028"] | 1)
             check("phase command still active", word(control + 12), 1)
@@ -173,11 +180,13 @@ def phase_display(buttons, files, events, player, slot):
     hooks = []
     try:
         names = {item[0] for item in transfers} - {"release"}
-        for name in names | {SUBMIT, "DC_FlushRange"}:
+        for name in names | {SUBMIT, "DC_FlushRange", wrapper}:
             pc = addr[name]
             hooks.append(cpu.hook_add(UC_HOOK_CODE, intercept, name, begin=pc, end=pc))
         yield advance
         consume(None)
+        if callers != [0xC8, 0x148]:
+            raise SystemExit(f"unexpected phase loader return offsets {callers}")
     finally:
         for handle in hooks:
             cpu.hook_del(handle)

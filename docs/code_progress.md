@@ -546,8 +546,9 @@ and the resulting names in a live duel remain untested.
 
 ## Overlay 3 phase display
 
-The [phase replay](shift.md#phase-display-notifications) identifies
-17 more game functions covering 19,876 bytes. They remain delinked.
+The [phase replay](shift.md#phase-display-notifications) and
+[file table setup](shift.md#duel-file-tables) identify 33 game functions
+covering 24,036 bytes. They remain delinked.
 
 | Range | Evidence |
 | --- | --- |
@@ -555,7 +556,8 @@ The [phase replay](shift.md#phase-display-notifications) identifies
 | 0x0214B490–0x0214C040, 0x02185518–0x021855FC, 0x02185690–0x02185D18 | Case 5 checks the active banner and player display. The player change handler also tests the four-slot flag. The update decreases both counters. |
 | 0x02184A88–0x02184B2C, 0x02184BDC–0x02184C70 | The setter stores the current and previous phases and copies the new name to sub OBJ memory. |
 | 0x02168644–0x021688DC, 0x021607F8–0x02160FCC | State 4 dispatches the phase banner initializer and animation. Only battle phase requests sound 95 on the two paths tested. |
-| 0x0214673C–0x02146750 | The initializer at 0x02194658 reads the wrapper address from the literal at 0x021947D8 to build the loader table. The replay supplies the final pointer directly. |
+| 0x02146718–0x02146784, 0x02194658–0x021947EC | The initializer builds two tables using four file and heap wrappers. Both banner requests call the wrapper at 0x0214673C through the live table. |
+| 0x0218CF50–0x0218D324, 0x02183404–0x02183A08, 0x0214EDD0–0x0214EF30, 0x02169F60–0x0216A27C | Four graphics routines register pairs of callbacks during duel setup. Each pair references the same two live tables and writes a distinct pair of flags. |
 | 0x0215FBC0–0x0215FBE4, 0x021637AC–0x02163808, 0x0216E690–0x0216E718 | The banner exit clears its state and restores the chain animation graphics after the background. |
 
 ## Overlay 0 display effects

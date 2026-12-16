@@ -13,6 +13,7 @@ import ntbg
 import pac
 from check_byte_readers import check_byte_readers
 from check_country import check_country
+from check_duel_loader import check_duel_loader
 from check_heaps import check_heaps
 from check_lesson import check_duel_start, check_lesson_frames, tutorial_panel
 from check_lesson_phase import PhaseButtons
@@ -2449,6 +2450,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
             display = bytes(cpu.mem_read(0x04000000, 0x2000))
             load("ov003")
             store(current + 0xB80, 9)
+            check_duel_loader(cpu, addresses, word, store, load)
             buttons = PhaseButtons(cpu, addresses, word, store, call)
             buttons.load(duel_files, events)
             buttons.check_input(table["ov003"], bin2, tutorial_panel, duel_files, events)
@@ -2654,7 +2656,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "20 frame loop cases, 25 tutorial fields and queues, 29 setup and 2 start graphics per lesson, "
         "18 dialogue exits and follow-ups, page turns, cursors and card state icons in 7 languages, "
         "both OAM managers and uploads, duel timer sprites, BG0 controls, duel rotations and side markers, "
-        "phase button assets, hit tests, animations, 17 input cases, phase playback and banners, "
+        "duel file tables, phase button assets, hit tests, animations, 17 input cases, phase playback and banners, "
         "duel start animation, duel cleanup, "
         "14 routes in 31, 0xA81 deck selection, 0xA82, 72 profile weight cases, portrait orientation and loads, "
         "13 post-duel modes and 49 deck pairs, 35 -> 18, "

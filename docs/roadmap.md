@@ -167,9 +167,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [Phase command dispatch](shift.md#phase-command-dispatch) follows
    both players from phase 2 to 3 or 5 through the queue and replays
    the other side's response. [Phase notifications](shift.md#phase-display-notifications)
-   now cover the banner, player switch and return to idle. Next, trace
-   the indirect file wrapper from 0x02194658 to the call at 0x021608BC,
-   then verify the display timing and a full turn in game.
+   now cover the banner, player switch and return to idle. The
+   [duel file tables](shift.md#duel-file-tables) supply both indirect
+   banner loads with overlay 47 dispatch simulated. The HUD replay
+   covers the first player display and a subsequent switch. Next,
+   follow the duel scan after phase 3 starts and verify the display
+   timing and a full turn in game.
 
 ## Phase 5 — Editable data (in progress)
 

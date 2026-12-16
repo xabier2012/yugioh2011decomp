@@ -357,10 +357,16 @@ class PhaseButtons:
             gesture(4, 0, 5)
             for player in (0, 1):
                 for slot, index in ((3, 19), (3, 20), (5, 20)):
-                    cpu.mem_write(start, initial)
-                    self.check_phase_change(
-                        panel, calls, output, start, len(initial), player, slot, index, files, events
-                    )
+                    # Repeat accepted changes with player zero already on screen.
+                    for shown in ((False, True) if index == 20 else (False,)):
+                        cpu.mem_write(start, initial)
+                        owner = addr["data_ov003_022972d4"] + 12
+                        check("initial HUD owner", word(owner), 0xFFFFFFFF)
+                        if shown:
+                            store(owner, 0)
+                        self.check_phase_change(
+                            panel, calls, output, start, len(initial), player, slot, index, files, events
+                        )
         finally:
             for handle in hooks:
                 cpu.hook_del(handle)

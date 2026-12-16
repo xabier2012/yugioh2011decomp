@@ -1476,9 +1476,46 @@ update 0x021C4028 copies the eight-byte command from 0x02299B68 to
 writes the new phase at 0x021C118E. The command remains active while
 the [display updates](#phase-display-notifications) run.
 
-The six cases passed on all 19 links. The test detected 14 individual
+The two veto cases and four accepted choices passed on all 19 links.
+Each accepted choice runs from two initial HUD states. The test detected 14 individual
 instruction changes in `shift-ov003` RAM. It stops before the next duel
 scan. The visible transition and a full turn in melonDS remain open.
+
+#### Duel file tables
+
+The [loader replay](../tools/check_duel_loader.py) starts at 0x02145118
+in overlay 3. The call at 0x0214511C enters 0x02194658 with the pool at
+0x02298570. It clears 16 pairs and one trailing word, initializes two
+six-word tables on first use and copies both to live storage on every
+call. The test observes the cache writes on a cold start and checks that
+the second call restores both live tables without rewriting the caches.
+
+| Operation | Cache | Live table | Final ARM entry |
+| --- | --- | --- | --- |
+| Release | 0x02294098 | 0x02294558 | 0x02146718 |
+| Load | 0x02294080 | 0x02294570 | 0x0214673C |
+
+Both first words start 0x200 below their final entries. Four graphics
+routines register two callbacks each in overlay 47. The test checks the
+linked calls in setup order, then executes the registration blocks and
+the callback that advances both addresses by 0x80. It checks all twelve
+live words, the counter at 0x02294588 and both five-byte flag arrays
+after each step.
+
+| Setup call | Registration block starts | Callback pair |
+| --- | --- | --- |
+| 0x0214512C | 0x0218D268 | 0x0218CF50, 0x0218CF80 |
+| 0x02145134 | 0x02183910 | 0x02183404, 0x02183434 |
+| 0x021451B8 | 0x0214EE64 | 0x0214EDD0, 0x0214EE00 |
+| 0x021451C8 | 0x0216A1A4 | 0x02169F60, 0x02169F90 |
+
+The harness loads the linked overlay 47 image on request, supplies the
+live registers after unrelated graphics work and tests both slot orders.
+It models dispatch at the overlay 47 entry. The alternate callbacks,
+the hardware choice of callback and a complete graphics startup remain
+untested. In `shift-ov003`, the replay rejected twelve single-bit changes
+in RAM, one in each flag assignment and address increment. Three more
+changes to the initial HUD enable, player and phase values also failed.
 
 #### Phase display notifications
 
@@ -1491,10 +1528,13 @@ python tools/check_transition.py build/eur build/eur/shift-ov003
 
 In the controlled mode 9 field, notification 5 enters 0x0219C99C with
 the acting player, the new phase and zero. The ARM dispatcher at
-0x02148AA0 checks the lesson at 0x02195598. The test starts with the
-display enabled at 0x022972D4 and player 0 shown. It supplies the file
-wrapper at 0x0214673C in the indirect slot at 0x02294570. This leaves
-the initialization of that pointer outside the replay.
+0x02148AA0 checks the lesson at 0x02195598. The replay runs the start
+of 0x0218347C up to the graphics call at 0x0218352C. This enables the HUD
+at 0x022972D4 and sets its player to -1 and both phase fields to 7.
+Each accepted choice also runs with player 0 already shown. The indirect calls
+at 0x021608BC and 0x0216093C use the [live load entry](#duel-file-tables).
+The replay checks both return addresses as the wrapper runs through to
+the intercepted `File_Load`.
 
 The two phase tables at 0x02292CBC and 0x02291160 both contain
 `dp`, `sp`, `m1`, `bp`, `m2`, `ep` in order. With the local player set
@@ -1511,17 +1551,20 @@ members from the linked ROM's `duel2d.pac`.
 Poll 0x021C4028 before each pair of updates at 0x02185690 and
 0x02168820. The busy check at 0x0214B490 waits for both the banner and
 the counters at 0x022972D4. The phase counter at +0x20 falls by eight
-from 256. Switching the displayed player starts a second counter at
-+0x1C that falls by four from 256. End phase skips ten clock values
+from 256. The setter at 0x02184BDC starts the side counter at +0x1C
+at 128 for the first player and 256 when switching players. It stays
+at zero for the same player. This counter falls by four per update.
+End phase skips ten clock values
 after update eight. The first idle poll sends notification 38 with
 the phase plus one and clears the active flag.
 
-| Phase | Banner updates | Updates before completion for player 0 | For player 1 |
-| --- | ---: | ---: | ---: |
-| Battle (3) | 59 | 59 | 64 |
-| End (5) | 49 | 49 | 64 |
+| Phase | Banner updates | First player shown | Same player | Switch players |
+| --- | ---: | ---: | ---: | ---: |
+| Battle (3) | 59 | 59 | 59 | 64 |
+| End (5) | 49 | 49 | 49 | 64 |
 
-Touch and playback passed for both players and phases in all 19 links.
+Touch and playback passed for both players and phases in both initial
+states, for 16 transitions per link across all 19 links.
 Each transition checks eight file releases and two map buffer releases.
 The test rejected 18 single-bit changes in `shift-ov003` RAM. The file,
 heap, cache, graphics transfer and OAM hooks check the requests and

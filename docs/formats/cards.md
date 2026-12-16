@@ -700,6 +700,14 @@ tests both forms with the upper bits set and checks the reverse mapping
 through `Card_GetCid`. It reports differences from the flag convention
 even when sampling the ARM readers.
 
+**Duel effect keys.** The entry for 0x0EB7 is zero in BYYP. Overlay 3
+still checks this key during [phase selection](../shift.md#phase-selection-and-playback).
+0x021A1430 retrieves the list head for slot 11 on the queried side.
+0x021A1238 walks ten-byte records at 0x0229D33C, following the index at
++8. It accepts a matching key at +0 only if the low nibble at +2 is
+below 6. A synthetic record changes the available buttons at that
+boundary. Its presence in a normal duel remains unverified.
+
 ## Edit internal IDs and flags
 
 Export the [extracted table](pac.md#build-a-rom-from-the-extracted-members)

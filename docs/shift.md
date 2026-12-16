@@ -846,9 +846,10 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-251 pointer sites and the terminator, including 11 for the duel start,
+281 pointer sites and the terminator, including 11 for the duel start,
 12 for the timer draw and player queries, 14 for the BG0 controls,
 seven for the rotation matrices and side markers, 30 for phase buttons,
+30 for [phase selection and playback](#phase-selection-and-playback),
 four references to the OAM managers
 during initialization and drawing, six in the
 window and button constructors, four in the initial text layout, two
@@ -1366,18 +1367,59 @@ Replays of messages 20 and 469 inject sequences 1–3, hidden slots,
 side changes and the state 8 guard. The ordinary initialization leaves
 the slots hidden. A separate probe in `shift-ov003` RAM checked all
 64 visibility masks and detected 17 isolated changes to initialization,
-hit testing, drawing and animation. The frame replay still skips the
-input update at 0x0217EDD0.
+hit testing, drawing and animation.
 
-An isolated probe called that update in all 19 links. In mode 9, set
-0x022943F8 + 0x120 and +0x124 to zero, return 0x3F at 0x0224C46C
-and record calls to 0x0217A664. Feed `Touch_Update` a press at (134, 88),
-drag to (165, 103) and release there. The update stores 3 at 0x02296EE0
-and passes 3 as the second argument to 0x0217A664 on release.
-Pressing at (178, 88) and dragging to (222, 88) instead leaves −1 on
-release and makes no call. A value of 2 at +0x120 or 1 at +0x124
-skipped the mask query. These checks do not establish which buttons
-appear during an actual turn.
+#### Phase selection and playback
+
+`check_transition.py` runs 17 gestures before installing the lesson frame
+hooks that skip 0x0217EDD0. Each gesture starts with the initialized
+buttons and a controlled empty field. Even this field needs the linked
+`card_prop.bin` and `card_intid.bin` tables from `bin2.pac`. The test
+restores the display registers and the next lesson reloads its menu
+snapshot. The input cases passed separately in all 19 links.
+
+With the gate at 0x0229DD94 + 0x54 enabled, 0x0224C46C reads the phase
+at +0x4C and the side at +0x74. Set 0x0229DD14 + 0x48 to the same phase.
+The update writes the mask at 0x02296ED8 + 0x3D4 and its six-bit
+complement at +0x3CC.
+
+| Phase | Word at 0x0229DD14 + 0x40 | Mask | Available slots |
+| --- | --- | --- | --- |
+| 2 | 1 | 0x28 | 3, 5 |
+| 2 | 0 | 0x20 | 5 |
+| 3 | 1 | 0x30 | 4, 5 |
+| 4 | 1 | 0 | None |
+
+With phase 2 and the word set to 1, adding a [slot 11 record](formats/cards.md#internal-ids)
+with key 0x0EB7 and kind 5 removes slot 3. Kind 6 leaves it available.
+Mode 10 still queries the mask but displays no buttons. Setting
+0x022943F8 + 0x120 to 2 or +0x124 to 1 skips the query.
+
+Feed `Touch_Update` a press at (134, 88), drag to (165, 103) and release.
+With slot 3 enabled, 0x0217EDD0 calls 0x0217A664 on release. Dragging
+from slot 4 to slot 5 in phase 3 cancels the selection. In mode 9 the
+selector calls 0x02195254 with `(player, 13, 0, slot + 13)`. With stage 3
+at 0x022985F4, index 19 at +0x0C blocks the request and 20 allows it.
+
+On acceptance, 0x0224C4CC clears +0x4C and +0x58 in the query, writes
+`slot + 13` at +0x6C and copies the player from 0x0229DD14 + 0x34 to
++0x74. The selector resets the controls at 0x02296DF8 and the two words
+at 0x022963F8 + 0x8B0 and +0x8B4. The test intercepts sound request 74.
+
+0x0219E59C passes action 7 to the writer at 0x0214C0AC. The first byte
+is 0x07 or 0x87 according to the player. The second is the slot. The
+cursor at 0x020B9904 advances by two and the count at 0x022943F8 + 0x1A0
+increases by one. Setting 0x02299114 + 8 to 4 suppresses recording while
+allowing the request.
+
+Rewind the cursor, clear the count and reset the query. In that same
+suppressed state, 0x0219E684 leaves the bytes pending for the other
+player in mode 1 and for the matching player in mode 0. For the matching
+player in mode 1 it consumes both bytes and restores the request through
+0x0224C4CC. The test checks the cursor, count, record and adjacent bytes
+after each call. It caught 12 isolated instruction changes in
+`shift-ov003` RAM. The next step is to follow +0x6C through a real turn
+and check the visible phase change in game.
 
 #### Main menu destinations
 

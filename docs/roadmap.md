@@ -157,9 +157,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    The [six phase buttons](shift.md#duel-phase-buttons) now load their
    cells and animations from the linked PAC. Replays check hit boundaries,
    animated submissions and the main OAM upload with controlled selections.
-   An isolated touch probe reaches the selection callback. Next, connect
-   the update at 0x0217EDD0 to the duel's own availability mask and
-   verify the scene in game.
+   [Phase selection and playback](shift.md#phase-selection-and-playback)
+   now cover the duel's availability mask, tutorial restrictions and
+   two-byte action records for both players on a controlled field.
+   Next, trace the request at 0x0229DD94 + 0x6C through a turn and
+   verify the phase change in game.
 
 ## Phase 5 — Editable data (in progress)
 

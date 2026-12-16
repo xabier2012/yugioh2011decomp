@@ -186,6 +186,176 @@ class PhaseButtons:
                     "phase hit", self.invoke(HIT, x + dx, y, mask), result & 0xFFFFFFFF
                 )
 
+    def check_input(self, module, cards, panel):
+        """Replay a controlled empty field before the dialogue hooks skip the phase update."""
+        cpu, addr, word, store = self.cpu, self.addresses, self.word, self.store
+        state = addr["data_ov003_022943f8"]
+        duel = addr["data_ov003_0229dd14"]
+        query = addr["data_ov003_0229dd94"]
+        lesson = addr["data_ov003_022985f4"]
+        controls = addr["data_ov003_02296df8"]
+        field = addr["data_ov003_022963f8"]
+        output = 0x02370000
+        # The availability checks use Card_GetInternalId even without monsters.
+        store(addr["sCardDb"] + 0x10, 0x02374000)
+        store(0x02374038, 0x02380000)
+        store(0x0237403C, 0x02375000)
+        cpu.mem_write(0x02380000, cards["card_prop.bin"])
+        cpu.mem_write(0x02375000, cards["card_intid.bin"])
+        store(addr["data_020b9900"], output)
+        start = module[1] + module[2]
+        initial = bytes(cpu.mem_read(start, module[3]))
+        calls = []
+
+        def observe(uc, pc, size, name):
+            args = tuple(uc.reg_read(reg) for reg in (
+                UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3
+            ))
+            if name == "mask":
+                calls.append(name)
+            elif name == "select":
+                calls.append((name, *args[:2]))
+            elif name == "action":
+                calls.append((name, *args[:3]))
+            elif name == "sound":
+                calls.append((name, *args))
+                uc.reg_write(UC_ARM_REG_R0, 0)
+                uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+            else:
+                calls.append((name, *args))
+
+        cursor = addr["data_020b9904"]
+        check("phase playback cursor", cursor, addr["gGameState"] + 0x1C78)
+
+        def verify_request(phase, slot, player, accepted, advanced, recorded):
+            check("pending phase", word(query + 0x4C), 0 if accepted else phase)
+            check("phase request", word(query + 0x6C), 13 + slot if accepted else 0xFF)
+            check("phase player", word(query + 0x74), player if accepted else player ^ 1)
+            check("phase flag", word(query + 0x58), int(not accepted))
+            check("phase record count", word(state + 0x1A0), int(advanced))
+            check("phase record cursor", word(cursor), output + 2 * advanced)
+            record = bytes((7 | player << 7, slot)) if recorded else b"\xCC\xCC"
+            if cpu.mem_read(output - 1, 4) != b"\xCC" + record + b"\xCC":
+                raise SystemExit(f"wrong phase record for slot {slot}, player {player}")
+
+        def playback(phase, slot, player):
+            # Rewind the cursor and clear the request without rewriting the captured bytes.
+            store(self.player + 4, 4)
+            store(query + 0x4C, phase)
+            store(query + 0x58, 1)
+            store(query + 0x6C, 0xFF)
+            store(query + 0x74, player ^ 1)
+            store(state + 0x1A0, 0)
+            store(cursor, output)
+            for side, mode, apply in ((player ^ 1, 1, False), (player, 0, False), (player, 1, True)):
+                calls.clear()
+                cpu.reg_write(UC_ARM_REG_R0, side)
+                cpu.reg_write(UC_ARM_REG_R1, mode)
+                self.call(addr["func_ov003_0219e684"] | 1)
+                check("phase playback return", cpu.reg_read(UC_ARM_REG_R0), 0)
+                expected = [("action", 7, player, slot)] if apply else []
+                if calls != expected:
+                    raise SystemExit(f"phase playback {side}, mode {mode}: {calls}, expected {expected}")
+                verify_request(phase, slot, player, apply, apply, True)
+
+        def gesture(phase, mask, slot, *, end=None, player=0, turn=1, mode=9, effect_kind=None,
+                    stage=0, index=0, pause=0, delay=0, enabled=1, suppress=False):
+            # Restore the initialized banks, animation objects and duel state for each gesture.
+            cpu.mem_write(start, initial)
+            cpu.mem_write(output - 1, b"\xCC" * 4)
+            store(cursor, output)
+            if effect_kind is not None:
+                # Slot 11 points at record 1. The key maps to zero in the BYYP CID table.
+                head = addr["data_ov003_0229acd2"] + (player ^ 1) * 0xB3C + 11 * 0x14
+                cpu.mem_write(head, b"\x01\x00")
+                store(addr["data_ov003_0229d33c"] + 10, 0x0EB7 | (effect_kind << 16))
+            store(addr["gGameState"] + 0xB80, mode)
+            store(self.player, player)
+            if suppress:
+                store(self.player + 4, 4)
+            store(state + 0x120, pause)
+            store(state + 0x124, delay)
+            store(lesson, stage)
+            store(lesson + 12, index)
+            store(duel + 0x34, player)
+            store(duel + 0x40, turn)
+            store(duel + 0x48, phase)
+            store(query + 0x4C, phase)
+            store(query + 0x54, enabled)
+            store(query + 0x58, 1)
+            store(query + 0x6C, 0xFF)
+            store(query + 0x74, player ^ 1)
+            store(controls, 1)
+            store(field + 0x8B0, 2)
+            store(field + 0x8B4, 3)
+            blocked = bool(pause or delay)
+            x = 2 + 44 * slot
+            last = 33 + 44 * (slot if end is None else end)
+            hit = slot if mask & (1 << slot) else -1
+            accepted = False
+            with panel(cpu, addr, self.call, store) as sample:
+                for step, (px, py, held) in enumerate((
+                    (x, 88, 1), (last, 103, 1), (last, 103, 0), (0, 0, 0)
+                )):
+                    sample(px, py, held)
+                    calls.clear()
+                    self.invoke("func_ov003_0217edd0")
+                    expected = [] if blocked else ["mask"]
+                    selected = hit if step == 0 or (end is None and step < 3) else -1
+                    visible = 0 if accepted else mask
+                    check("phase availability", word(self.owner + 0x3D4), visible)
+                    check("phase hidden buttons", word(self.owner + 0x3CC), 63 ^ visible)
+                    check("phase touched button", word(self.owner + 8), selected & 0xFFFFFFFF)
+                    if step == 2 and selected >= 0:
+                        expected.append(("select", controls, selected))
+                        if mode == 9:
+                            expected.append(("gate", player, 13, 0, selected + 13))
+                        # Stage 3 blocks input below lesson index 20 in this fixture.
+                        accepted = mode != 9 or stage != 3 or index >= 20
+                        if accepted:
+                            expected.append(("action", 7, player, selected))
+                            expected.append(("sound", 74, 0xFFFFFFFF, 0, 1))
+                    if calls != expected:
+                        raise SystemExit(f"phase {phase}, slot {slot}, step {step}: {calls}, expected {expected}")
+                    check("phase control", word(controls), int(not accepted))
+                    check("phase field", word(field + 0x8B0), 0 if accepted else 2)
+                    check("phase field timer", word(field + 0x8B4), 0 if accepted else 3)
+                    recorded = accepted and not suppress
+                    verify_request(phase, slot, player, accepted, recorded, recorded)
+            if recorded:
+                playback(phase, slot, player)
+
+        hooks = []
+        try:
+            for name, symbol in (
+                ("mask", "func_ov003_0224c46c"), ("select", "func_ov003_0217a664"),
+                ("gate", "func_ov003_02195254"), ("action", "func_ov003_0219e59c"),
+                ("sound", "func_02034b80"),
+            ):
+                pc = addr[symbol]
+                hooks.append(cpu.hook_add(UC_HOOK_CODE, observe, name, begin=pc, end=pc))
+            gesture(2, 0x28, 3)
+            gesture(2, 0x28, 4)
+            gesture(2, 0x20, 3, turn=0)
+            gesture(2, 0x20, 3, effect_kind=5)
+            gesture(2, 0x28, 3, effect_kind=6)
+            gesture(2, 0x20, 5, turn=0, mode=0)
+            gesture(3, 0x30, 4, player=1)
+            gesture(3, 0x30, 5, player=1, mode=0)
+            gesture(3, 0x30, 4, end=5)
+            gesture(3, 0x30, 5, suppress=True)
+            gesture(2, 0x28, 3, stage=3, index=19)
+            gesture(2, 0x28, 3, stage=3, index=20)
+            gesture(2, 0, 3, enabled=0)
+            gesture(2, 0, 3, mode=10)
+            gesture(2, 0, 3, pause=2)
+            gesture(2, 0, 3, delay=1)
+            gesture(4, 0, 5)
+        finally:
+            for handle in hooks:
+                cpu.hook_del(handle)
+            cpu.mem_write(start, initial)
+
     def prepare(self, language):
         # The normal tutorial starts hidden. Replays feed controlled sequences to the real setter.
         self.tick = 0

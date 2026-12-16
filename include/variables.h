@@ -160,16 +160,18 @@ typedef struct {
     /* 0x0C */ s32 extraSecondId;
     /* 0x10 */ s32 firstId;
     /* 0x14 */ s32 secondId;
-    /* 0x18 */ s32 unk_18;
+    /* 0x18 */ s32 secondaryHeapDepth;
     /* 0x1C */ BOOL loaded;
     /* 0x20 */ BOOL pending;
     /* 0x24 */ OverlayCallback callback;
     /* 0x28 */ s32 allocationCount;
     /* 0x2C */ void *heap;
-    /* 0x30 */ u8 unk_30[0x38 - 0x30];
+    /* 0x30 */ u8 unk_30[0x34 - 0x30];
+    /* 0x34 */ BOOL reserveOverlays;
     /* 0x38 */ BOOL secondaryHeapEnabled;
     /* 0x3C */ s32 currentHeap;
-    /* 0x40 */ u8 unk_40[0x50 - 0x40];
+    /* 0x40 */ u8 unk_40[0x4C - 0x40];
+    /* 0x4C */ s32 modelState;
     /* 0x50 */ void *secondaryHeap;
 } OverlayState;
 

@@ -39,6 +39,8 @@ typedef struct {
 
 typedef void (*NNSFndHeapVisitor)(void *block, void *heap, u32 userData);
 
+void *NNS_FndCreateExpHeapEx(void *start, u32 size, u16 flags);
+void NNS_FndDestroyExpHeap(void *heap);
 void *NNS_FndAllocFromExpHeapEx(void *heap, u32 size, s32 alignment);
 void NNS_FndFreeToExpHeap(void *heap, void *block);
 u16 NNS_FndSetGroupIDForExpHeap(void *heap, u16 group);

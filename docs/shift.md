@@ -373,6 +373,21 @@ Rejecting 31 still attempts overlay 1 and leaves the previous IDs
 with the loaded flag clear. A separate extra load changes the DMA
 field in emulated RAM and checks the retained second ID on unload.
 
+The [model overlay test](code_progress.md#duel-model-overlays) uses
+the overlay table from each tested ROM for queries about 5 and 49.
+On the base link the secondary heap starts at 0x022E2820, after
+overlay 49 including BSS, and ends at 0x0239A120, the image end of
+overlay 5. The test allocates and frees a group 5 block, then repeats
+the model load. The second load increments +0x18. The first unload
+restores overlay 5 and retains the heap. The second releases it.
+With +0x34 set, loading 49 skips heap creation and unloading 49
+leaves the second slot empty.
+
+File operations, cache writeback and link mode are controlled.
+In separate base RAM tests, changing the excluded mode from 12 to 13,
+using the image size in place of the BSS length or incrementing the
+depth by two failed the checks.
+
 The frame tests below substitute callbacks to isolate loop behavior.
 
 `Game_MainLoop` at 0x02016394 checks the function pointer at

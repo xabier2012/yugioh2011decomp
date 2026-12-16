@@ -5,21 +5,14 @@
 
 #include "file.h"
 #include "fs.h"
+#include "functions.h"
 #include "mi.h"
 #include "os.h"
 #include "variables.h"
 
 #define OVERLAY_DUEL_FIRST 2
-#define OVERLAY_DUEL_SECOND 4
 
 void Overlay_ConfigureHeap(BOOL reserveOverlays);
-// Loads an ARM9 overlay through a separate file reader at 0x02036C3C.
-BOOL func_02036d28(s32 id);
-
-typedef struct {
-    /* 0x00 */ s32 id;
-    /* 0x04 */ BOOL noDma;
-} OverlayEntry;
 
 // The heap configuration also writes the word between the two marker pointers.
 extern char sFileFrench[]; // "f"

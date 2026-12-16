@@ -3,7 +3,7 @@
 import struct
 
 import pytest
-from check_shift import Layout, check_callbacks, destination, expected_layout
+from check_shift import Layout, check_callbacks, check_module, destination, expected_layout
 from fix_header_crc import SECURE_AREA_CRC, crc16, secure_crc
 
 
@@ -31,6 +31,27 @@ def test_secure_crc_with_opaque_prefix():
 ])
 def test_branch_destination(kind, address, instruction, target):
     assert destination(kind, address, instruction) == target
+
+
+def test_overlay_id_stays_fixed_when_both_modules_move(tmp_path):
+    module = tmp_path / "ov004"
+    module.mkdir()
+    (module / "delinks.txt").write_text(".text start:0x1000 end:0x1004\n")
+    reloc = module / "relocs.txt"
+    line = "from:0x1000 kind:overlay_id to:0x00000031 module:overlay(49)\n"
+    reloc.write_text(line)
+    layout = Layout("shift", {"ov004": 64, "ov049": 128})
+    for folder in (tmp_path / "build", tmp_path / "shift/build"):
+        folder.mkdir(parents=True)
+        image = folder / "arm9_ov004.bin"
+        image.write_bytes(struct.pack("<I", 49))
+    assert check_module(module, tmp_path, layout, 0) == 1
+    image.write_bytes(struct.pack("<I", 49 + 128))
+    with pytest.raises(SystemExit, match="overlay_id"):
+        check_module(module, tmp_path, layout, 0)
+    reloc.write_text(line.replace("overlay(49)", "overlay(5)"))
+    with pytest.raises(SystemExit, match="owner"):
+        check_module(module, tmp_path, layout, 0)
 
 
 def test_new_game_rejects_an_alias_that_moves_with_the_wrong_overlay():

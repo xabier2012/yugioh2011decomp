@@ -391,7 +391,7 @@ void Game_ProcessFrameQueues(void) {
     GAME_UPDATE_FRAME_COUNTERS();
 
     if (gGameState.waitForIdle) {
-        if (func_0201757c()) {
+        if (Overlay_GetModelState()) {
             while (func_01ffb854() || func_01ffba68()) {
             }
         }
@@ -406,7 +406,7 @@ void Game_ProcessFrameQueues(void) {
         }
         // Apply the oldest loaded request before trying to load another.
         for (;;) {
-            if (func_0201757c()) {
+            if (Overlay_GetModelState()) {
                 if (!func_020019ec() && !func_01ffbd00() &&
                     !ScriptLoad_RunNext(SCRIPT_APPLY_ONLY) && !ScriptLoad_RunNext(SCRIPT_LOAD_ONLY)) {
                     break;
@@ -428,7 +428,7 @@ void Game_ProcessFrameQueues(void) {
             if (func_020019ec()) {
                 continue;
             }
-            if (func_0201757c() && func_01ffbd00()) {
+            if (Overlay_GetModelState() && func_01ffbd00()) {
                 continue;
             }
             if (ScriptLoad_RunNext(SCRIPT_APPLY_ONLY)) {

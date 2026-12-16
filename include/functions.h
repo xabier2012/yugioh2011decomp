@@ -14,7 +14,6 @@
 
 s32 Link_GetMode(void);
 BOOL func_02011b84(void);
-BOOL func_0201757c(void);
 void func_020176f0(void);
 void func_020189b8(s32 arg0, s32 arg1, s32 arg2);
 s32 func_02019ca4(s32 deckIndex);
@@ -23,6 +22,8 @@ void func_0201b2ac(s32 id, s32 value);
 BOOL func_0201b36c(s32 flag);
 void func_0201c0b4(void *handle, s32 textureOffset, s32 paletteOffset);
 void func_02052f50(void);
+// Loads an ARM9 overlay through the file reader at 0x02036C3C.
+BOOL func_02036d28(s32 id);
 s32 Overlay31_RunThreeStages(void);
 
 #endif // FUNCTIONS_H

@@ -15,7 +15,7 @@ from unicorn.arm_const import (
 )
 
 
-def check_heaps(root, addresses):
+def check_heaps(root, addresses, table):
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     cpu.mem_map(0x02000000, 0x400000)
     cpu.mem_write(0x02000000, (root / "build/arm9.bin").read_bytes())
@@ -110,7 +110,7 @@ def check_heaps(root, addresses):
     check("failed allocation count", word(state + 0x28), 1)
     check("failed allocation selector", call("Heap_GetCurrent"), 0)
 
-    check_overlay_loader(cpu, addresses, word, store, call)
+    check_overlay_loader(cpu, addresses, table, word, store, call)
 
 
 def check_files(cpu, addresses, word, store, call):
@@ -201,7 +201,7 @@ def check_files(cpu, addresses, word, store, call):
         cpu.hook_del(hook)
 
 
-def check_overlay_loader(cpu, addresses, word, store, call):
+def check_overlay_loader(cpu, addresses, table, word, store, call):
     """Run the loader and heap policy with synthetic overlay extents and file I/O."""
     state = addresses["gOverlayState"]
     entries = addresses["gOverlayEntries"]
@@ -213,6 +213,8 @@ def check_overlay_loader(cpu, addresses, word, store, call):
     store(0x02FFFDC4, high)
     events = []
     reject = None
+    use_rom = False
+    link_mode = 0
 
     def stub(uc, pc, size, name):
         a, b, c = (uc.reg_read(reg) for reg in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
@@ -220,7 +222,11 @@ def check_overlay_loader(cpu, addresses, word, store, call):
         if name == "FS_LoadOverlayInfo":
             check("info processor", b, 0)
             events.append(("info", c))
-            uc.mem_write(a, struct.pack("<4I", c, low, c * 0x1000, 0x80))
+            info = table[f"ov{c:03}"][:4] if use_rom else (c, low, c * 0x1000, 0x80)
+            uc.mem_write(a, struct.pack("<4I", *info))
+        elif name == "Link_GetMode":
+            events.append(("link",))
+            result = link_mode
         elif name == "func_02036d28":
             events.append(("load", a))
             result = int(a != reject)
@@ -239,7 +245,7 @@ def check_overlay_loader(cpu, addresses, word, store, call):
         uc.reg_write(UC_ARM_REG_R0, result)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
-    for name in ("FS_LoadOverlayInfo", "FS_UnloadOverlay", "func_02036d28", "func_02011c9c",
+    for name in ("FS_LoadOverlayInfo", "FS_UnloadOverlay", "Link_GetMode", "func_02036d28", "func_02011c9c",
                  "func_02011cf0", "FS_SetDefaultDMA", "DC_StoreAll", "OS_EnableIrqMask", "FS_LoadTable"):
         address = addresses[name]
         cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address)
@@ -312,3 +318,70 @@ def check_overlay_loader(cpu, addresses, word, store, call):
     expect(("dma", 2), ("load", 0), ("store",))
     call("Overlay_UnloadExtra")
     expect(("unload", 0), ("unload", 22))
+
+    # Overlay 49 borrows the second duel slot. Use the actual extents from this link.
+    use_rom = True
+    start = sum(table["ov049"][1:4])
+    end = sum(table["ov005"][1:3])
+    restore = (("dma", 2), ("load", 5), ("store",))
+    unload = (("info", 5), ("unload", 5), ("store",))
+    store(state + 0x34, 0)
+    store(state + 0x14, 5)
+    call("Overlay_RestoreDuelSecond")
+    call("Overlay_UnloadDuelSecond")
+    call("Overlay_UnloadDuelSecond")
+    expect(*unload)
+    check("unloaded duel slot", word(state + 0x14), none)
+    for link_mode, mode in ((1, 1), (0, 10), (0, 11), (0, 12)):
+        store(addresses["gDuelSetup"] + 0x80, mode)
+        call("Overlay_RestoreDuelSecond")
+        expect(("link",))
+        check("blocked duel restore", word(state + 0x14), none)
+    store(addresses["gDuelSetup"] + 0x80, 9)
+    call("Overlay_RestoreDuelSecond")
+    expect(("link",), *restore)
+    check("restored duel slot", word(state + 0x14), 5)
+
+    def model_state(value):
+        check("model state field", word(state + 0x4C), value)
+        check("model state getter", call("Overlay_GetModelState"), value)
+
+    call("Overlay_SetModelState2")
+    call("Overlay_SetModelState1")
+    model_state(0)
+    call("Overlay_LoadModels")
+    expect(*unload, ("load", 49), ("info", 5), ("info", 49))
+    model_state(1)
+    check("model heap enabled", word(state + 0x38), 1)
+    check("model heap base", word(state + 0x50), start)
+    check("model heap end", word(start + 0x1C), end)
+    block = call("Heap_Alloc", 32, 4, 5)
+    if not start < block < end:
+        raise SystemExit(f"model heap allocation at {block:#x}")
+    call("Heap_Free", block)
+    call("Overlay_SetModelState2")
+    model_state(2)
+    call("Overlay_SetModelState1")
+    model_state(1)
+    call("Overlay_LoadModels")
+    expect(("load", 49))
+    check("nested model heap", word(state + 0x18), 1)
+    call("Overlay_UnloadModels")
+    expect(("unload", 49), *restore)
+    model_state(0)
+    check("reused model heap", word(state + 0x50), start)
+    check("balanced depth", word(state + 0x18), 0)
+    call("Overlay_UnloadModels")
+    expect(("unload", 49))
+    check("released model heap", word(state + 0x50), 0)
+    check("model heap disabled", word(state + 0x38), 0)
+
+    store(state + 0x34, 1)
+    call("Overlay_LoadModels")
+    expect(*unload, ("load", 49))
+    model_state(1)
+    check("reserved heap", word(state + 0x38), 0)
+    call("Overlay_UnloadModels")
+    expect(("unload", 49))
+    model_state(0)
+    check("reserved duel slot", word(state + 0x14), none)

@@ -309,8 +309,35 @@ changed the calls for index 21. Shifting the first language field
 one extra bit failed the name check. Changing the mode 5 result for
 flag 0x2735 to 7 and shortening the pair scan to 48 also failed.
 
+### Special duel setup paths
+
+**Verified with controlled inputs.** Kind at setup +0x458 and mode
+at +0x80 select different branches. For kind 3 the first set flag
+in 0x278B–0x278F ends the search. With no flag, +0x488 becomes zero.
+With one flag set the following slot 1 deck indices were tested.
+
+| Flag | +0x488 becomes 1 | +0x488 becomes 0 |
+| --- | --- | --- |
+| 0x278B | 90 | 88 |
+| 0x278C | 92 | 91 |
+| 0x278D | 79 | 80 |
+| 0x278E | 94, 96 | 95 |
+| 0x278F | 76, 77 | 75 |
+
+Kinds 4 and 5 choose profile modes 1 and 0 respectively. Both clear
++0x8C and +0xAC and set +0x88 to 8000. Flags 0x29D0 and 0x29D4
+each forced kind 4 in separate runs.
+
+With kind zero, modes 5 and 6 reached cleanup without deck loads.
+Mode 7 restored the selector after loading the player and deck 91.
+Mode 8 requested text 1420 and 2502. Flag 0x275C redirected mode 5
+to mode 8 and 0x275D did the same for mode 9. Without those flags
+mode 9 loaded participant 300 with deck 278 and requested text 2502
+four times. Modes 8 and 9 both set +0xCC to 5. Changing the comparison
+with deck 90 to 89 or the mode 9 store to 4 failed the linked replay.
+
 **Open.** The replay controls cache, card and text initialization,
 flag queries, text lookup, final deck loading and cleanup. The stores
 in the script files establish instruction locations. Which paths run
-in a playthrough, the special modes and the meaning of the 0xA82
+in a playthrough, the purpose of the special modes and the meaning of the 0xA82
 fields remain open.

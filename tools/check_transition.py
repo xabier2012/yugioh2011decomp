@@ -1351,7 +1351,7 @@ def check_frame_helpers(root, addresses, ntbg):
 
     idle_hooks = []
     for name in ("func_020176f0", "ScriptLoad_RunNext", "func_02052f50",
-                 "func_020019ec", "func_0201757c", "Display_RunNextTransfer"):
+                 "func_020019ec", "Overlay_GetModelState", "Display_RunNextTransfer"):
         address = addresses[name]
         hook = cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address)
         if name not in ("func_020176f0", "func_02052f50"):
@@ -1868,7 +1868,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
             re.MULTILINE,
         )
     }
-    check_heaps(root, addresses)
+    check_heaps(root, addresses, table)
     check_byte_readers(root, addresses, table)
     check_displays(root, table, addresses)
     check_frame_loop(root, addresses)

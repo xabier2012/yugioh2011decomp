@@ -104,7 +104,7 @@ def expected_layout(variant: str, original: dict[str, tuple[int, ...]]) -> Layou
 
 def destination(kind: str, address: int, value: int) -> int:
     """Decode ARMv5 B/BL/BLX and Thumb-1 BL/BLX, including the aligned BLX PC."""
-    if kind == "load" or kind.startswith("link_time_const"):
+    if kind in ("load", "overlay_id") or kind.startswith("link_time_const"):
         return value
     if kind in ("thumb_call", "thumb_call_arm"):
         offset = ((value & 0x7FF) << 12) | (((value >> 16) & 0x7FF) << 1)
@@ -609,7 +609,13 @@ def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
             mask = 0xFE000000 if kind == "arm_call_thumb" else 0xFF000000
             check(label + " instruction", after & mask, before & mask)
         target = destination(kind, address, before)
-        if kind == "link_time_const(__CODE_HI)":
+        if kind == "overlay_id":
+            # The literal moves with its caller, but the ID is independent of the overlay base.
+            expected = int(fields["to"], 0)
+            check(label + " original ID", target, expected)
+            if fields.get("module") != f"overlay({expected})" or not 0 <= expected < OVERLAY_COUNT:
+                sys.exit(f"{label}: invalid overlay ID or owner")
+        elif kind == "link_time_const(__CODE_HI)":
             expected = arena
         else:
             owner = fields.get("module", "main")

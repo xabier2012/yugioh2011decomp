@@ -232,3 +232,66 @@ def check_byte_readers(root, addresses, table):
                 raise SystemExit("0xA81 opponent team name differs")
         elif cpu.mem_read(setup + 0x314, 0x42) != b"!" * 0x42:
             raise SystemExit("0xA81 wrote team names for a two-slot duel")
+
+    def special(mode, kind, deck, flag, expected, selector=4):
+        nonlocal enabled
+        enabled = flag
+        flags.clear()
+        actions.clear()
+        fields[1:5] = 0, deck, 0, 0
+        fields[12:15] = mode, selector, 3200
+        fields[19], fields[21], fields[22] = kind, 0, 17
+        cpu.mem_write(record, struct.pack("<30H", *fields))
+        store(setup + 0x8C, 123)
+        store(setup + 0xAC, 456)
+        call(dispatcher, 0xA81, COMMAND)
+        expected = [*expected, ("GameText_Free",), ("Card_FreeAll",)]
+        if actions != expected:
+            raise SystemExit(f"0xA81 mode {mode} kind {kind} deck {deck}: {actions}, expected {expected}")
+
+    def opponent(profile_mode, deck, participant):
+        return [("profile", profile_mode), ("player", 0), ("map", 1, participant),
+                ("deck", 1, participant, deck)]
+
+    # Kind 3 stops at the first set flag even when its deck comparison fails.
+    for flag, cases in (
+        (0x278B, [(88, 222, 0), (90, 224, 1)]),
+        (0x278C, [(91, 225, 0), (92, 226, 1)]),
+        (0x278D, [(79, 213, 1), (80, 214, 0)]),
+        (0x278E, [(94, 231, 1), (95, 232, 0), (96, 233, 1)]),
+        (0x278F, [(75, 208, 0), (76, 209, 1), (77, 210, 1)]),
+        (None, [(90, 224, 0)]),
+    ):
+        for deck, participant, option in cases:
+            special(1, 3, deck, flag, opponent(1, deck, participant))
+            check("kind 3 option", word(setup + 0x488), option)
+            if [f for f in flags if 0x278B <= f <= 0x278F] != list(range(0x278B, (flag or 0x278F) + 1)):
+                raise SystemExit(f"0xA81 kind 3 flag order {flags}")
+
+    for kind, flag in ((4, None), (5, None), (0, 0x29D0), (3, 0x29D4)):
+        special(1, kind, 91, flag, opponent(int(kind != 5), 91, 225))
+        check("effective kind", cpu.mem_read(setup + 0x458, 1)[0], 4 if flag else kind)
+        check("kind 4/5 value", word(setup + 0x88), 8000)
+        for offset in (0x8C, 0xAC):
+            check("kind 4/5 reset", word(setup + offset), 0)
+
+    for mode in (5, 6):
+        special(mode, 0, 91, None, [])
+        check("unchanged mode", word(setup + 0x80), mode)
+        check("unchanged value", word(setup + 0x88), 3200)
+    for selector in (3, 4, 5, 6):
+        special(7, 0, 91, None, [("player", 0), ("deck", 1, 225, 91),
+                                 ("profile", int(selector in (4, 5)))], selector)
+        check("restored mode 7 selector", word(setup + 0x7C), selector)
+        check("mode 7 value", word(setup + 0x88), 8000)
+    for mode, flag in ((8, None), (5, 0x275C), (9, 0x275D), (9, None)):
+        effective = 8 if flag else mode
+        if effective == 8:
+            expected = [("player", 0), ("text", 1420), ("text", 2502)]
+        else:
+            expected = [("player", 0), ("deck", 1, 300, 278)] + [("text", 2502)] * 4
+        special(mode, 0, 91, flag, expected)
+        check("special mode", word(setup + 0x80), effective)
+        check("special value", word(setup + 0x88), 3200)
+        check("special option", word(setup + 0xCC), 5)
+        check("special selector", word(setup + 0x7C), 4 if effective == 8 else 1)

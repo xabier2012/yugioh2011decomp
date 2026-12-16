@@ -527,6 +527,29 @@ Rename `data_0209b760` to `sDeckPairs`, mark it `local` and assign
 0x0209B760–0x0209B824 to that unit's `.rodata`. The table ends at the
 next symbol. Its 49 packed words match the delinked object byte for byte.
 
+## 14. Overlay IDs in file system queries
+
+Three Thumb literal loads supply the third argument of
+`FS_LoadOverlayInfo` in [overlay_models.c](../src/main/overlay_models.c).
+The literal at 0x02017530 is 5. The pair at 0x0201763C and 0x02017644
+is 5 and 49. The second query supplies the lower bound of the heap,
+and the first supplies its upper bound. These values are the IDs
+assigned in the generated linker script.
+
+Use the following entries in the main relocation file, in address order.
+
+```text
+from:0x02017530 kind:overlay_id to:0x00000005 module:overlay(5)
+from:0x0201763c kind:overlay_id to:0x00000005 module:overlay(5)
+from:0x02017644 kind:overlay_id to:0x00000031 module:overlay(49)
+```
+
+The `to` field determines the symbol name in the delinked ELF.
+Check for `OVERLAY_5_ID` at offsets 0x34 and 0x140 and `OVERLAY_49_ID`
+at 0x148. The shift checker verifies the original ID, the declared
+overlay and the unchanged value at the relocated site. The direct load
+at 0x020175DA uses an immediate 49 and needs no relocation.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

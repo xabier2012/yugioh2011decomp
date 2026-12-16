@@ -133,6 +133,28 @@ overlay leaves the previous second ID intact. The next extra unload
 still consumes that ID. [Linked tests](shift.md#main-loop) exercise
 both pairs with file operations intercepted.
 
+## Duel model overlays
+
+The [seven Thumb functions](../src/main/overlay_models.c) at
+0x020174FC–0x020176AC link from C. All 432 bytes match after linking.
+The 32 ELF relocations agree by offset, type, symbol and addend,
+including three [overlay IDs](dsd_fixes.md#14-overlay-ids-in-file-system-queries).
+
+`Overlay_UnloadDuelSecond` queries overlay 5 and unloads the ID in
+request entry 4 whenever the second slot is occupied. The same sequence
+is inlined in `Overlay_LoadModels`. The latter loads overlay 49, sets
+`gOverlayState` +0x4C to 1 and can create a secondary heap in the
+remaining space. The getter returns the whole state. The two setters
+can switch between 1 and 2 only when it is nonzero. The frame queues
+and script model code test it for zero. The distinction between
+the two active values is still open.
+
+`Overlay_RestoreDuelSecond` skips an occupied slot, a nonzero link
+mode and duel modes 10–12. `Overlay_UnloadModels` instead checks the
+slot and the reservation flag at +0x34 before restoring overlay 5.
+It clears the model state even if the secondary heap remains active.
+See the [linked heap checks](shift.md#main-loop).
+
 ## Localized file loading
 
 The [file helpers](../src/main/file.c) link eleven functions from 0x02016848

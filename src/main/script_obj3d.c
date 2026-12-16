@@ -13,6 +13,7 @@
 #include "gx.h"
 #include "mi.h"
 #include "os.h"
+#include "overlay.h"
 #include "registers.h"
 #include "script.h"
 #include "std.h"
@@ -1222,7 +1223,7 @@ BOOL ScriptObj3d_SetModel(ScriptObj3d *obj, ScriptModelDesc *desc, s32 sharedInd
     if (!NNS_FndMountArchive(&arc, data_020ab628, res->modelFile)) {
         return FALSE;
     }
-    if (func_0201757c()) {
+    if (Overlay_GetModelState()) {
         data_020b69f0 = obj->unk_144;
         data_020b69f4 = obj->unk_148;
     }
@@ -1653,7 +1654,7 @@ BOOL ScriptObj3d_SetPolygonIdRanges(s32 *counts) {
         pool->polygonIds[i].start = start;
         pool->polygonIds[i].count = counts[i];
         start += pool->polygonIds[i].count;
-        if (i == 0 && func_0201757c()) {
+        if (i == 0 && Overlay_GetModelState()) {
             data_020b69e8 = pool->polygonIds[i].start;
             data_020b69ec = pool->polygonIds[i].count;
         }

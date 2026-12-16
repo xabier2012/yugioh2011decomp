@@ -8,6 +8,18 @@ typedef void (*VBlankCallback)(void);
 
 // These are request indices. The loader translates them to ROM overlay IDs.
 #define OVERLAY_NO_SECOND (-1)
+#define OVERLAY_DUEL_SECOND 4
+
+typedef struct {
+    /* 0x00 */ s32 id;
+    /* 0x04 */ BOOL noDma;
+} OverlayEntry;
+
+extern OverlayEntry gOverlayEntries[];
+
+// Absolute symbols supplied by the linker for FS_LoadOverlayInfo.
+extern const char OVERLAY_5_ID[];
+extern const char OVERLAY_49_ID[];
 
 void Overlay_SetCallback(OverlayCallback callback);
 void Overlay_SetVBlankCallback(VBlankCallback callback);
@@ -22,5 +34,12 @@ BOOL Overlay_LoadByIndex(s32 index);
 void Overlay_LoadRequested(void);
 void Overlay_UnloadExtra(void);
 void Overlay_LoadExtra(s32 first, s32 second);
+void Overlay_UnloadDuelSecond(void);
+void Overlay_RestoreDuelSecond(void);
+s32 Overlay_GetModelState(void);
+void Overlay_SetModelState2(void);
+void Overlay_SetModelState1(void);
+void Overlay_LoadModels(void);
+void Overlay_UnloadModels(void);
 
 #endif // OVERLAY_H

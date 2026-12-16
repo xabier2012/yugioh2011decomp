@@ -74,6 +74,10 @@ src/main/story_duel.c:
     complete
     .text       start:0x020172e8 end:0x020174fc
 
+src/main/overlay_models.c:
+    complete
+    .text       start:0x020174fc end:0x020176ac
+
 src/main/duel_records.c:
     complete
     .text       start:0x02017768 end:0x020177f8

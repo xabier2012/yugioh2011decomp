@@ -89,6 +89,56 @@ They are `message.lznclr`, `select_p.lznclr` and `select_p01.lznclr`.
 The other mappings are consecutive from zero. Only
 `trunk/activateicon.lznclr` lacks this block. It contains one 256-color bank.
 
+## Title copyright palette
+
+The [title graphics check](../../tools/check_title_graphics.py) runs the
+linked ARM code in Unicorn. Start with the [shift builds](../shift.md)
+and install Unicorn in the Python environment used for the replay.
+
+```sh
+python tools/check_title_graphics.py build/eur build/eur/shift-ov031
+```
+
+In overlay 31, 0x0217919C and the start of 0x0217A4E0 both set up slot 4.
+They test the word at `gGameState + 0x30`. Zero selects `title_copyright_j`
+and nonzero selects `title_copyright_EN`. The test supplies values 0–6.
+The [menu labels](../shift.md#follow-the-transition-from-overlay-2-to-16)
+use a separate seven-way profile lookup. The menu replay here stops
+at 0x0217A56C, just before slot 5.
+
+The loader at 0x02167644 requests NCER, NANR, NMCR, NMAR, NCGR and NCLR
+in that order under `/RPG2D_TI/`, each with the `.LZ` prefix on its extension.
+The replay supplies decoded PAC members at the packed and direct file
+boundaries. It checks the tile request, cache flush and all 512 bytes
+passed to `GXS_LoadOBJExtPltt` at 0x02167890. The destination is offset
+0x800 in the sub engine's extended OBJ palette. Hardware transfers,
+sound and frame synchronization are stubbed.
+
+The loader frees the tile and palette buffers and retains four banks.
+The test calls 0x02179250 or 0x02179288 separately with only these banks
+populated. Both release them in request order. The work allocation stays
+in slot 4 until the separate call to 0x021672D8. Across 19 links, both
+callers, both file modes and seven selector values passed all 532 cases.
+Six single-bit changes in a copy of base RAM each failed the replay.
+They affected the two selectors, palette offset, timeline store and the
+second release in each cleanup routine.
+
+To reproduce the edit, use the [CSV build](#edit-colors). In
+`RPG2D_TI/title_copyright_en.lznclr.csv` change the row `0,1,0,0,0`
+to `0,1,31,0,0` and run the following commands.
+
+```sh
+ninja pac
+python tools/check_title_graphics.py build/eur/mod build/eur/shift-ov031 build/eur/shift-handoff --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+Only the selected member changed among the 402 in the archive. Its
+decoded byte at 0x2A changed from 0 to 31. The 72 English transfers
+reported color 1 as 0x001F and the 12 Japanese transfers kept 0x7FFF.
+Restore the row and run `ninja rpg-refs pac-sha1` to check the original
+ROM hash and script references. The title filenames are literals and
+do not appear as script edits in that report.
+
 ## Verification
 
 Rebuilding every CSV with [the palette tool](../../tools/nclr.py) reproduced

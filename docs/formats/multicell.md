@@ -127,5 +127,9 @@ selected sequences, translated node positions and stopping times of
 14 single-frame groups in linked code. A combined edit changed the
 first node's sequence and offsets and shortened playback to seven ticks.
 
+The [title replay](nclr.md#title-copyright-palette) follows a different
+six-file loader through animation setup, extended palette transfer and
+cleanup for the two copyright variants in `RPG2D_TI.pac`.
+
 **Open.** Attribute bit 5, the final on-screen result and the timing
 of multi-frame edits still need runtime verification.

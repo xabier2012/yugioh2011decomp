@@ -301,6 +301,12 @@ separately and records the sprite slot and path passed to 0x02167644.
 For language IDs 0–6 the suffixes are `j`, `EN`, `GE`, `FR`, `IT`, `SP`
 and `KR`. Addresses in this table refer to the unshifted link.
 
+The [copyright replay](formats/nclr.md#title-copyright-palette) runs
+the first load in 0x0217A4E0 and the separate caller at 0x0217919C.
+Slot 4 uses a two-way choice independent of the four label slots below.
+The static checks cover 32 additional literals in the callers, loader
+and cleanup code, including four pointers to main and 28 to overlay 31.
+
 | Value | Sprite prefix after `/data/title_` | Requested indices | Loaded IDs | Next callback |
 | --- | --- | --- | --- | --- |
 | 0 | `newgame_` | 7, 13 | 1, 13 | 0x0214CEF4 in overlay 13 |

@@ -413,16 +413,11 @@ def multicell_arguments(name, script, refs, runs, clears):
             yield name, pc, ref.path, data, pad, ins.value
 
 
-class MulticellReplay(GraphicsReplay):
-    """Run the RPG loader, group selection and the draw branch of the field update."""
+class MulticellBuffers(GraphicsReplay):
+    """Keep the per-node allocation separate from the six resource buffers."""
 
     WORK = 0x023C0000
     STRIDE = 0x5C
-    TILES, PALETTE = SpriteReplay.TILES, SpriteReplay.PALETTE
-    BEGIN, END = "func_02041fa0", "func_020420c4"
-    PUSH, POP = "func_020424d8", "func_020426e4"
-    TRANSLATE, DRAW = "func_02042734", "func_02041c5c"
-    HOOKS = (TILES, PALETTE, BEGIN, END, PUSH, POP, TRANSLATE, DRAW)
 
     def word(self, address):
         return struct.unpack("<I", self.cpu.mem_read(address, 4))[0]
@@ -436,6 +431,16 @@ class MulticellReplay(GraphicsReplay):
             self.cpu.mem_write(self.WORK - len(GUARD), GUARD + bytes(size) + GUARD)
             return self.WORK
         return super().allocate(size)
+
+
+class MulticellReplay(MulticellBuffers):
+    """Run the RPG loader, group selection and the draw branch of the field update."""
+
+    TILES, PALETTE = SpriteReplay.TILES, SpriteReplay.PALETTE
+    BEGIN, END = "func_02041fa0", "func_020420c4"
+    PUSH, POP = "func_020424d8", "func_020426e4"
+    TRANSLATE, DRAW = "func_02042734", "func_02041c5c"
+    HOOKS = (TILES, PALETTE, BEGIN, END, PUSH, POP, TRANSLATE, DRAW)
 
     def transfer(self, name, x, y, z, w):
         if name == self.TILES:
@@ -667,9 +672,9 @@ class BackgroundReplay(GraphicsReplay):
         return requests
 
 
-def graphics_members(files):
+def graphics_members(files, folders=("RPG2D", "RPG2D_BU")):
     members = {}
-    for folder in ("RPG2D", "RPG2D_BU"):
+    for folder in folders:
         for name, blob in pac.parse_pac(files[rpg_refs.ROOT + folder + ".pac"]):
             if name.lower().endswith((".lzncer", ".lznanr", ".lzncgr", ".lznclr", ".lznscr", ".lznmcr", ".lznmar")):
                 raw = lz.decompress(blob)

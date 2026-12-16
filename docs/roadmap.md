@@ -256,8 +256,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     reached the palette and tile requests and the sub BG3 map in Unicorn.
     [Command 0x380](formats/rpg_ws.md#multicells-for-command-0x380)
     loads 14 multicell sets from 22 script arguments. The replay checks
-    node placement, sequence choice, duration and unload. Next, trace the
-    separate title loader in `RPG2D_TI` and verify the scenes in game.
+    node placement, sequence choice, duration and unload.
+    The [title loader](formats/nclr.md#title-copyright-palette) takes
+    a separate path through `RPG2D_TI`. Both copyright callers pass the
+    edited colors to the sub OBJ palette transfer. Next, trace the two
+    `title_bike` loads in slots 5 and 6 and verify the scenes in game.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and
     animations from resource names, binary records and optional texture blocks.
 36. [Model palettes](formats/nsb.md#edit-model-colors) expose 858,272

@@ -182,6 +182,9 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02157960, "main"),
             (0x02157988, "ov003"),
             (0x02157990, "main"),
+            # Continuation layout and its palette.
+            (0x02157B30, "main"),
+            (0x02157B34, "main"),
             (0x02153254, "ov003"),
             (0x02153258, "ov003"),
             (0x0215325C, "ov003"),

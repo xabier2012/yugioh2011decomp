@@ -172,8 +172,7 @@ An interpreter call can consume several records before it returns.
 After dismissal the interpreter resumes at the next eight-byte record.
 The test passes the first message from each script to the window constructor.
 All 18 opening messages fit on one page with the sampled languages and
-original fonts. OK starts active. A separate call with message 20 activates
-the right arrow in all seven languages. Indices 0–2 exercise special
+original fonts. OK starts active. Indices 0–2 exercise special
 window types after opening. Indices 3–17 use the regular window.
 For those 15 scripts the test injects A into the duel input buffer and
 checks [the fade and background reload](../shift.md#tutorial-frames-and-first-dialogue)
@@ -186,6 +185,13 @@ all 13 cases that reach one on this frame.
 | 4 | `0x400F` | Pass 0x02297740 and 1 to 0x0218C758, then read message 189 via `0x4001` |
 | 5, 8, 16 | `0x4009` | Queue CIDs 0x12C3, 0x18C8 and 0x1E11 respectively |
 | Remaining 12 scripts | `0x4001` | Read the next message and return to state 3 |
+
+The [two-page test](../shift.md#tutorial-frames-and-first-dialogue) starts
+file 0 at record 38 (`0x4001`, 20, 0, 0) after the initial queue drains.
+It skips records 0–37. In all seven languages the arrow starts active.
+Right advances to the last page, where A selects OK. The cursor stays
+on record 39 until the window closes, then the interpreter queues
+`0x0027` and advances to record 40.
 
 In a separate `shift-ov003` replay, rebuilding the Spanish table in
 memory with ID 0 set to `A` and ID 222 to `Prueba de lectura.` changed

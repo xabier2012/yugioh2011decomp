@@ -174,6 +174,8 @@ def test_duel_dispatcher_and_cleanup(variant, base, data, main):
         0x02157960: (0x0212406C, profile),
         0x02157988: (0x02291020, base + data),
         0x02157990: (0x020B2468, main_state),
+        0x02157B30: (0x020B2534, main_state),
+        0x02157B34: (0x0209B4B4, main),
         0x02153254: (0x022952E4, base + data),
         0x02153258: (0x022943F8, base + data),
         0x0215325C: (0x0229DC94, base + data),

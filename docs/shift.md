@@ -793,8 +793,9 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-154 pointer sites and the terminator, including six references in the
-window and button constructors, four in the text layout, the graphics list,
+156 pointer sites and the terminator, including six references in the
+window and button constructors, four in the initial text layout, two
+in the continuation routine, the graphics list,
 the [character offset path and participant slots](formats/opponents.md),
 12 [battle effect pointers](formats/battle_effect.md#evidence-from-overlay-3),
 seven [battle monster path references](formats/monbattle_index.md#graphics-selection),
@@ -891,17 +892,36 @@ clears window offset +0x88 and enables OK. Both buttons use row
 `1 + ((height + 20) >> 3)`, where height is the word at layout offset +0x10.
 The 15 regular dismissals release the message copy before the BG3 buffers.
 
-After cleanup, a separate constructor call uses tutorial message 20
-with style zero. Its first page ends inside the copy. The game stores
-that pointer at +0x88, enables the arrow and uses row
-`1 + ((height + 8) >> 3)`. The replay checks the following offsets from
-the start of the copy, in bytes. Selecting the arrow and displaying
-the next page remain untested.
+For each language the replay restores the first lesson's menu snapshot.
+After the initial queue drains, it moves the script cursor past records
+0–37 to the original message 20 command. The first page ends inside
+the copy. The game saves the first unread byte's address at +0x88,
+enables the arrow and uses row `1 + ((height + 8) >> 3)`. The offsets
+below are relative to the copy and heights are in pixels.
 
 | Language | Japanese | English | German | French | Italian | Spanish | Korean |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | First unread byte | 283 | 259 | 252 | 264 | 270 | 255 | 231 |
-| Height | 109 | 109 | 109 | 109 | 109 | 109 | 105 |
+| First height | 109 | 109 | 109 | 109 | 109 | 109 | 105 |
+| Second height | 25 | 49 | 61 | 85 | 49 | 73 | 40 |
+
+At full opacity, A and a Right press at `gDuelSetup` +0x54 alone
+leave the arrow idle. Supplying Right (0x10) at +0x56 as well starts
+the arrow at tick 15 with delay 2. At tick 16 the update sets window
+offset +0x90 to one. The draw routine consumes this request, calls
+the border helper with row 19 and runs 0x02157994.
+
+The replay checks that 0x02006FEC receives the exact unread suffix,
+including its terminator, and the tile destination 0x06002040. It
+checks the 32-byte palette request at 0x02083250 without executing
+the transfer. The layout cursor reaches the terminator, +0x88 clears,
+the arrow resets and OK becomes selectable at index zero. A now
+dismisses the window. The next command queued is 0x0027.
+
+Three independent changes in base RAM failed this sequence. Changing
+the direction mask to Left prevented activation. Reading +0x84 instead
+of +0x88 repeated the first page's start. Writing the selection index
+at +0x18 left +0x14 at 0xFFFFFFFF.
 
 Three independent changes in `shift-ov003` RAM failed the replay.
 Setting the count to one failed the slot count check. Replacing ID 21
@@ -978,7 +998,7 @@ card and script initialization, and engine notifications at 0x0219C99C.
 Card queries, the effect call at 0x0218C758 and the update at
 0x02022380 are controlled. The test also substitutes 0x02034B80,
 0x0215359C and drawing helpers 0x0215D098 and 0x02153420. Hardware
-input, text layout, advancing with the arrow, visible rendering and duel play remain open.
+input, touch selection, visible rendering and duel play remain open.
 
 #### Main menu destinations
 

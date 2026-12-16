@@ -157,10 +157,10 @@ checks the translations in 20.12 fixed point and the sequence pointer
 at each submission to 0x02041C5C. It intercepts renderer and transfer
 calls. The final pixels and the full 360-tick cycles remain unverified.
 
-The replay calls 0x02179288 with only slots 4–6 populated. It releases
-the four retained banks for each slot in order. Separate calls to
-0x021672D8 release the work buffers. Both file modes and all seven
-selector values passed on 19 links, for 266 menu runs. The test
+The replay calls 0x02179288 after the [label loads](#localized-title-labels).
+It releases the four retained banks for each slot in order. Separate calls
+to 0x021672D8 release the work buffers. Both file modes and all seven
+selector values passed on 19 links. The test
 rejected 16 changes to sequence selection, drawing and cleanup in
 `shift-ov031` RAM.
 
@@ -185,8 +185,84 @@ ninja pac
 python tools/check_title_graphics.py build/eur/mod build/eur/shift-ov031 build/eur/shift-handoff --rom build/eur/pac/yugioh2011_eur.nds
 ```
 
-Only these three of the 402 archive members changed. All 42 menu runs
+Only these three of the 402 archive members changed. All menu runs
 sent color 1 as 0x001F to both palette destinations. Only slot 5 used
 the new coordinates. Slot 6 wrapped to time zero on its first update
 while slot 5 reached 0x1000. Restore the original configure options
 and run `ninja rpg-refs pac-sha1` to check the script references and ROM.
+
+## Localized title labels
+
+**Verified on BYYP.** After the bike loads, the ARM caller at 0x0217A4E0
+reads bits 8–10 of the word at `gSaveProfile + 0x2438` via 0x0217A434.
+Values 0–6 select `j`, `EN`, `GE`, `FR`, `IT`, `SP` and `KR`. This is
+independent of the [copyright selector](nclr.md#title-copyright-palette).
+The caller appends the suffix to each prefix below. The loader replaces
+`/data/` with `/RPG2D_TI/` and requests six banks per label.
+
+| Call | Slot | Prefix | Sub OBJ tiles | Extended palette | Animator offset |
+| --- | ---: | --- | ---: | ---: | ---: |
+| 0x0217A6C0 | 2 | `/data/title_continue_` | 0xB800 | 0x400 | 0xF8 |
+| 0x0217A734 | 1 | `/data/title_newgame_ex_` | 0xD400 | 0x200 | 0x94 |
+| 0x0217A7A8 | 0 | `/data/title_newgame_` | 0x10800 | 0 | 0x30 |
+| 0x0217A820 | 3 | `/data/title_wifi_` | 0x12C00 | 0x600 | 0x15C |
+
+The [replay](../../tools/check_title_graphics.py) compares the NCGR tile
+bytes and 512 palette bytes at the transfer calls. It checks the NCER,
+NANR, NMCR and NMAR pointers, the animator relative to 0x021CAF8C and
+the work allocation. The menu cleanup at 0x02179288 frees the retained
+banks in slot order 4, 5, 6, 2, 1, 0, 3. Work is freed separately.
+
+Only 27 of the 28 label and language combinations have files in
+`RPG2D_TI.pac`. With profile value 6 the test checks the first three
+labels and stops at the request for `/RPG2D_TI/title_wifi_KR.LZNCER`.
+It then invokes cleanup on the populated slots. Whether this language
+is reachable in BYYP or the game can recover from the missing file
+remains open.
+
+### Selection and drawing
+
+With all four labels loaded, 0x02179768 selects sequence 0 for the
+chosen item and 1 for the others. Both sequences loop a single group
+for four ticks in the original data. Unselected Japanese and Italian
+Wi-Fi labels add one to the node's Y coordinate. The other nodes have
+zero offsets. The table gives the Y origins before node offsets.
+
+| Profile | Extra item | New Game | New Game EX | Continue | Wi-Fi |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Absent | No | 48 | — | — | 120 |
+| Present | No | 32 | — | 64 | 120 |
+| Present | Yes | 16 | 48 | 80 | 120 |
+
+For each visible choice the test verifies the normal draw and blink
+ticks 1 and 4. Tick 1 skips the selected item and tick 4 draws it.
+The test checks the cursor, proxies, translations, animation pointers
+and first tick. Renderer calls are intercepted. The final pixels and
+the later wing and wireless icon draws remain unverified.
+
+Across 19 links the replay passed 266 standalone copyright cases,
+1,596 menu cases with all four labels and 266 Korean cases ending at
+the missing request. Each complete menu case checks all nine visible
+choices across the three layouts at the three draw states above.
+The test caught 15 single-bit changes in separate copies of
+`shift-ov031` memory covering the suffix, tile offsets, selection,
+blink, positioning and bank cleanup.
+
+### Edit the Spanish New Game label
+
+Use the [combined edit procedure](#try-a-combined-edit) with fresh
+input directories. Copy only these files from the exports, preserving
+the `RPG2D_TI/` subdirectory.
+
+| Directory | File | Edit |
+| --- | --- | --- |
+| `palettes` | `title_newgame_sp.lznclr.csv` | Change red from 0 to 31 at bank 0, index 1. |
+| `multicells` | `title_newgame_sp.lznmar.csv` | Change the duration of sequence 0, frame 0 from 4 to 1. |
+| `multicells` | `title_newgame_sp.lznmcr.csv` | Move node 0 of group 1 from (0, 0) to (5, −3). |
+
+On the mod, shifted overlay 31 and combined handoff links the 42 Spanish
+menu runs transferred color 1 as 0x001F. The selected label wrapped to
+time zero after its first tick. Only the unselected label used the new
+translation. The other 294 replay summaries were unchanged. These
+three members alone changed out of 402. Restoring
+the original inputs reproduced the ROM SHA-1 and all script references.

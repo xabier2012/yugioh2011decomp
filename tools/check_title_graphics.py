@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay the BYYP title sprite loads, bike draw and cleanup in linked overlays 31 and 28.
+"""Replay BYYP title sprite loads, bike and label draws and cleanup in overlays 31 and 28.
 
     python tools/check_title_graphics.py build/eur build/eur/shift-ov031
     python tools/check_title_graphics.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
@@ -23,15 +23,33 @@ from check_rpg_paths import (
 )
 from check_shift import check
 from unicorn import UC_HOOK_CODE
-from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_R0, UC_ARM_REG_SP
+from unicorn.arm_const import (
+    UC_ARM_REG_LR,
+    UC_ARM_REG_PC,
+    UC_ARM_REG_R0,
+    UC_ARM_REG_R1,
+    UC_ARM_REG_SP,
+)
 
-# Reserve separate regions for all three sets, including the two copies
-# of the bike. Each NCGR can use up to 128 KiB.
-BUFFER_SIZES = (0x4000, 0x4000, 0x4000, 0x4000, 0x20000, 0x10000)
+# Keep the seven sets below the work area. The bike has the largest NCGR.
+BUFFER_SIZES = (0x1000, 0x1000, 0x1000, 0x1000, 0xB000, 0x1000)
+LANGUAGES = ("j", "EN", "GE", "FR", "IT", "SP", "KR")
+LABELS = ("newgame", "newgame_ex", "continue", "wifi")
+ORDER = (4, 5, 6, 2, 1, 0, 3)
+TILE_OFFSETS = (0x10800, 0xD400, 0xB800, 0x12C00, 0, 0x2000, 0x2000)
+BANK_OFFSETS = (
+    (0xA0, 0x9C, 0x98, 0x94),
+    (0x90, 0x8C, 0x88, 0x84),
+    (0x80, 0x2C, 0x38, 0x5C),
+    (0x50, 0x4C, 0x48, 0x44),
+    (0xB0, 0xAC, 0xA8, 0xA4),
+    (0xB4, 0xBC, 0xC4, 0xCC),
+    (0xB8, 0xC0, 0xC8, 0xD0),
+)
 
 
 def slot_buffers(number):
-    base = 0x02300000 + (number - 4) * sum(BUFFER_SIZES)
+    base = 0x02300000 + number * sum(BUFFER_SIZES)
     return tuple(base + sum(BUFFER_SIZES[:i]) for i in range(len(BUFFER_SIZES)))
 
 
@@ -53,30 +71,33 @@ class TitleSlot:
         count, positions = multicell.layout(groups, multicell.sequence_count(animation))
         sequences, _ = nanr.parse(timeline, count, nanr.NMAR)
         self.sequence = 1 if number == 5 else 0
-        if self.sequence >= len(sequences):
-            raise ValueError(f"{stem}: missing title sequence {self.sequence}")
-        seq = sequences[self.sequence]
-        if seq.mode or len(seq.frames) != 1 or seq.playback != 2:
-            raise ValueError(f"{stem}: expected one looping group frame")
-        self.duration, target = seq.frames[0]
-        self.group = int.from_bytes(target, "little")
-        self.nodes = [multicell.NODE.unpack_from(groups, pos)
-                      for (group, _), pos in positions.items() if group == self.group]
+        self.frames = {}
+        for index in ((0, 1) if number < 4 else (self.sequence,)):
+            if index >= len(sequences):
+                raise ValueError(f"{stem}: missing title sequence {index}")
+            seq = sequences[index]
+            if seq.mode or len(seq.frames) != 1 or seq.playback != 2:
+                raise ValueError(f"{stem}: expected one looping group frame")
+            duration, target = seq.frames[0]
+            group = int.from_bytes(target, "little")
+            nodes = [multicell.NODE.unpack_from(groups, pos)
+                     for (g, _), pos in positions.items() if g == group]
+            self.frames[index] = duration, group, nodes
         # The allocator reserves enough space for the largest group, even
         # when the selected frame uses fewer animation slots.
         self.slots = 1 + max(multicell.NODE.unpack_from(groups, pos)[3] >> 8 for pos in positions.values())
         if self.slots * MulticellBuffers.STRIDE + len(GUARD) > 0x800:
             raise ValueError(f"{stem}: node work exceeds replay buffer")
-        self.work = MulticellBuffers.WORK + (number - 4) * 0x1000
+        self.work = MulticellBuffers.WORK + number * 0x1000
         self.old = self.work + 0x800
         self.buffers = slot_buffers(number)
-        self.bank_offsets = {4: (0xB0, 0xAC, 0xA8, 0xA4), 5: (0xB4, 0xBC, 0xC4, 0xCC),
-                             6: (0xB8, 0xC0, 0xC8, 0xD0)}[number]
+        self.bank_offsets = BANK_OFFSETS[number]
 
     def summary(self):
         color = struct.unpack_from("<H", self.colors, 2)[0]
-        return (f"slot {self.number} {self.stem}, color[1]={color:#06x}, "
-                f"sequence {self.sequence}, group {self.group}, duration {self.duration}, nodes {self.nodes}")
+        frames = ", ".join(f"sequence {index}, group {group}, duration {duration}, nodes {nodes}"
+                           for index, (duration, group, nodes) in self.frames.items())
+        return f"slot {self.number} {self.stem}, color[1]={color:#06x}, {frames}"
 
 
 class TitleReplay(MulticellBuffers):
@@ -84,7 +105,7 @@ class TitleReplay(MulticellBuffers):
     FLUSH = "DC_FlushRange"
     OPEN, LOAD, CLOSE = "GXS_BeginLoadOBJExtPltt", "GXS_LoadOBJExtPltt", "GXS_EndLoadOBJExtPltt"
     HOOKS = (TILES, FLUSH, OPEN, LOAD, CLOSE, *MulticellBuffers.DRAW_HOOKS)
-    BUFFERS = tuple(a for number in (4, 5, 6) for a in slot_buffers(number))
+    BUFFERS = tuple(a for number in ORDER for a in slot_buffers(number))
 
     def __init__(self, root, members):
         super().__init__(root, members)
@@ -96,14 +117,22 @@ class TitleReplay(MulticellBuffers):
             raise SystemExit("extra title sprite load")
         self.current, caller = self.loaders.pop(0)
         check("title loader return", cpu.reg_read(UC_ARM_REG_LR), caller)
-        check("title active slot", self.word(self.addr["data_ov031_021b83c4"] + 8), self.current.number)
+        i = self.current.number if self.current else 3
+        check("title active slot", self.word(self.addr["data_ov031_021b83c4"] + 8), i)
+        if i < 4:
+            path = f"/data/title_{LABELS[i]}_{self.language}"
+            self.expect(UC_ARM_REG_R1, STACK - 0x148 + 0x20, path)
+        if not self.current:
+            # The European archive has no Korean Wi-Fi banks. Stop at the first request.
+            self.first_only = True
+            return
         self.slots, self.WORK = self.current.slots, self.current.work
 
     def transfer(self, name, x, y, z, w):
         slot = self.current
         if name == self.TILES:
             check("title tile data", x, slot.buffers[4] + 0x18)
-            check("title tile offset", y, 0 if slot.number == 4 else 0x2000)
+            check("title tile offset", y, TILE_OFFSETS[slot.number])
             check("title tile engine", z, 2)
             check("title tile proxy", w, self.addr["data_ov031_021cae24"] + slot.number * 0x24)
             check("title tile size", self.word(x + 0x10), len(slot.tiles) - 0x30)
@@ -129,7 +158,7 @@ class TitleReplay(MulticellBuffers):
         i = slot.number
         cells, animation, group, timeline = slot.buffers[:4]
         owner = self.addr["data_ov031_021cab4c"]
-        animator = self.addr["data_ov031_021caf8c"] + 0x1C0 + (i - 4) * 0x64
+        animator = self.addr["data_ov031_021caf8c"] + 0x30 + i * 0x64
         proxy = self.addr["data_ov031_021cad5c"] + i * 0x14
         check("title work slot", self.word(self.addr["data_ov031_021b8440"] + i * 4), slot.work)
         check("title tile flag", self.word(self.addr["data_ov031_021cae3c"] + i * 0x24), 1)
@@ -137,9 +166,9 @@ class TitleReplay(MulticellBuffers):
             check("title palette proxy", self.word(proxy + offset), value)
         for offset, bank in zip(slot.bank_offsets, (cells, animation, group, timeline), strict=True):
             check("title retained bank", self.word(owner + offset), bank)
-        check("title timeline", self.word(owner + 0x11C + (i - 4) * 4), timeline + 0x18)
+        check("title timeline", self.word(owner + 0x10C + i * 4), timeline + 0x18)
         for offset, value in ((0x14, 0x1000), (0x1C, timeline + 0x30 + slot.sequence * nanr.SEQUENCE.size),
-                              (0x34, group + 0x2C + slot.group * multicell.GROUP.size),
+                              (0x34, group + 0x2C + slot.frames[slot.sequence][1] * multicell.GROUP.size),
                               (0x38, animation + 0x18), (0x40, slot.work), (0x44, group + 0x18)):
             check(f"title slot {i} animator +{offset:#x}", self.word(animator + offset), value)
         for edge in (slot.work - len(GUARD), slot.work + slot.slots * self.STRIDE):
@@ -152,7 +181,26 @@ class TitleReplay(MulticellBuffers):
         self.run(self.addr[name], RETURN)
         check("title stack", self.cpu.reg_read(UC_ARM_REG_SP), STACK)
 
-    def draw(self, bikes):
+    def verify_draw(self, sprites):
+        context = self.addr["data_ov031_021caf8c"]
+        expected, submissions = [], []
+        for slot, sequence, origin in sprites:
+            i = slot.number
+            duration, group, nodes = slot.frames[sequence]
+            cells, animation, groups, timeline = slot.buffers[:4]
+            calls, draws = self.expected_draw(nodes, animation, cells, slot.work, origin)
+            expected.extend(calls)
+            submissions.append((self.BEGIN, self.addr["data_ov031_021cae24"] + i * 0x24,
+                                self.addr["data_ov031_021cad5c"] + i * 0x14, i))
+            submissions.extend(draws)
+            animator = context + 0x30 + i * 0x64
+            check(f"slot {i} sequence", self.word(animator + 0x1C), timeline + 0x30 + sequence * nanr.SEQUENCE.size)
+            check(f"slot {i} group", self.word(animator + 0x34), groups + 0x2C + group * multicell.GROUP.size)
+            check(f"slot {i} first tick", self.word(animator + 0x10), 0x1000 if duration > 1 else 0)
+        if self.calls != expected or self.transfers != submissions:
+            raise SystemExit(f"title draw calls {self.calls}, submissions {self.transfers}, expected {submissions}")
+
+    def draw_bikes(self, bikes):
         context = self.addr["data_ov031_021caf8c"]
         self.calls.clear()
         self.transfers.clear()
@@ -166,25 +214,44 @@ class TitleReplay(MulticellBuffers):
             check("disabled bike time", self.word(animator + 0x10), 0)
         self.store(context, 0)
         self.call("func_ov031_0217b570", context)
-        expected, submissions = [], []
-        for slot in bikes:
-            i = slot.number
-            cells, animation = slot.buffers[:2]
-            calls, draws = self.expected_draw(slot.nodes, animation, cells, slot.work, (128, 80))
-            expected.extend(calls)
-            submissions.append((self.BEGIN, self.addr["data_ov031_021cae24"] + i * 0x24,
-                                self.addr["data_ov031_021cad5c"] + i * 0x14, i))
-            submissions.extend(draws)
-            animator = context + 0x1C0 + (i - 4) * 0x64
-            check("bike first tick", self.word(animator + 0x10), 0x1000 if slot.duration > 1 else 0)
-        if self.calls != expected or self.transfers != submissions:
-            raise SystemExit(f"title bike calls {self.calls}, submissions {self.transfers}")
+        self.verify_draw((slot, slot.sequence, (128, 80)) for slot in bikes)
 
-    def load(self, selector, direct, menu):
+    def draw_labels(self, labels):
+        context = self.addr["data_ov031_021caf8c"]
+        owner = self.addr["data_ov031_021cab4c"]
+        cursor = self.addr["data_ov031_021878a4"] + 0x98
+        # A profile enables Continue. The extra item requires that profile.
+        for rows in ({0: 48, 3: 120}, {0: 32, 2: 64, 3: 120}, {0: 16, 1: 48, 2: 80, 3: 120}):
+            self.store(context + 0x14, int(2 in rows))
+            self.store(context + 0x18, int(1 in rows))
+            for chosen, y in rows.items():
+                self.store(owner + 0x10, chosen)
+                for tick in (0, 1, 4):
+                    self.calls.clear()
+                    self.transfers.clear()
+                    self.store(context + 12, int(tick != 0))
+                    self.store(context + 16, tick)
+                    self.store(cursor, 0xFFFFFFFF)
+                    self.call("func_ov031_02179768", context)
+                    # During the blink the selected label is drawn every fourth update.
+                    self.verify_draw((labels[i], int(i != chosen), (0, row)) for i, row in rows.items()
+                                     if tick != 1 or i != chosen)
+                    check("title cursor", self.word(cursor), y << 12 if tick != 1 or chosen == 3 else 0xFFFFFFFF)
+
+    def load(self, selector, direct, menu, language=0):
         suffix = "EN" if selector else "j"
         slots = [TitleSlot(4, f"/RPG2D_TI/title_copyright_{suffix}", self.members)]
+        self.language = LANGUAGES[language]
+        missing = menu and self.language == "KR"
         if menu:
             slots.extend(TitleSlot(i, "/RPG2D_TI/title_bike", self.members) for i in (5, 6))
+            for i in ORDER[3:]:
+                stem = f"/RPG2D_TI/title_{LABELS[i]}_{self.language}"
+                if missing and i == 3:
+                    if any(name.startswith(stem[1:].lower() + ".") for name in self.members):
+                        raise SystemExit("unexpected Korean Wi-Fi graphics in BYYP")
+                    break
+                slots.append(TitleSlot(i, stem, self.members))
         cpu, addr = self.cpu, self.addr
         owner = addr["data_ov031_021cab4c"]
         work = addr["data_ov031_021b8440"]
@@ -192,10 +259,13 @@ class TitleReplay(MulticellBuffers):
         # The loader uses 0x258 bytes below the caller and builds paths at SP + 0x128.
         frame = 0x148 if menu else 0x30
         requests = [path for slot in slots for path in slot.requests]
+        if missing:
+            requests.append("/RPG2D_TI/title_wifi_KR.LZNCER")
         self.begin(requests, [STACK - frame - 0x130] * len(requests), direct)
         cpu.mem_write(owner, bytes(0x128))
-        cpu.mem_write(context + 0x1C0, bytes(0x64 * len(slots)))
+        cpu.mem_write(context + 0x30, bytes(0x64 * len(ORDER)))
         self.store(addr["gGameState"] + 0x30, selector)
+        self.store(addr["gSaveProfile"] + 0x2438, language << 8)
         for slot in slots:
             cpu.mem_write(addr["data_ov031_021cad5c"] + slot.number * 0x14, bytes(0x14))
             self.store(addr["data_ov031_021cae3c"] + slot.number * 0x24, 0)
@@ -204,9 +274,19 @@ class TitleReplay(MulticellBuffers):
         cpu.reg_write(UC_ARM_REG_R0, context)
         if menu:
             base = addr["func_ov031_0217a4e0"]
-            self.loaders = [(slot, base + offset) for slot, offset in zip(slots, (0x84, 0xE8, 0x15C), strict=True)]
-            self.run(base, base + 0x17C, limit=60000)
-            check("menu stack", cpu.reg_read(UC_ARM_REG_SP), STACK - frame)
+            offsets = (0x84, 0xE8, 0x15C, 0x1E4, 0x258, 0x2CC, 0x344)
+            loads = [*slots, None] if missing else slots
+            self.loaders = [(slot, base + offset) for slot, offset in zip(loads, offsets, strict=True)]
+            if missing:
+                self.store(work + 3 * 4, 0)
+                cpu.emu_start(base, base + 0x354, count=140000)
+                check("missing title request", cpu.reg_read(UC_ARM_REG_PC),
+                      addr["FS_OpenFile" if direct else "File_Load"])
+                check("unavailable title files", len(self.pending), 1)
+                self.pending.clear()
+            else:
+                self.run(base, base + 0x354, limit=140000)
+                check("menu stack", cpu.reg_read(UC_ARM_REG_SP), STACK - frame)
             cpu.reg_write(UC_ARM_REG_SP, STACK)
         else:
             base = addr["func_ov031_0217919c"]
@@ -218,12 +298,17 @@ class TitleReplay(MulticellBuffers):
         expected = [self.RELEASE, *io * 4, self.ALLOCATE, *io, *sync, self.TILES, self.RELEASE,
                     *io, self.FLUSH, *sync, self.OPEN, self.LOAD, self.CLOSE, self.RELEASE]
         releases = [p for slot in slots for p in (slot.old, *slot.buffers[4:])]
-        if self.loaders or self.pending or self.calls != expected * len(slots) or self.released != releases:
+        calls = expected * len(slots)
+        if missing and not direct:
+            calls.append("File_GetStoredSize")
+        if self.loaders or self.pending or self.calls != calls or self.released != releases:
             raise SystemExit(f"title calls {self.calls}, pending {self.pending}, released {self.released}")
         if menu:
-            self.draw(slots[1:])
+            self.draw_bikes(slots[1:3])
         for slot in slots:
             self.verify_slot(slot)
+        if menu and not missing:
+            self.draw_labels({slot.number: slot for slot in slots[3:]})
 
         cleanup = "func_ov031_02179288" if menu else "func_ov031_02179250"
         self.call(cleanup, context)
@@ -238,7 +323,7 @@ class TitleReplay(MulticellBuffers):
             check("empty title slot", self.word(entry), 0)
             if self.released != releases:
                 raise SystemExit(f"title work releases {self.released}")
-        return "; ".join(slot.summary() for slot in slots)
+        return "; ".join(slot.summary() for slot in slots) + ("; slot 3 missing KR" if missing else "")
 
 
 def main():
@@ -252,9 +337,11 @@ def main():
         replay = TitleReplay(root, members)
         for direct in (False, True):
             for selector in range(7):
-                for menu in (False, True):
-                    summary = replay.load(selector, direct, menu)
-                    print(f"{root} menu={int(menu)} direct={int(direct)} selector={selector}: "
+                summary = replay.load(selector, direct, False)
+                print(f"{root} menu=0 direct={int(direct)} selector={selector}: {summary} OK")
+                for language, suffix in enumerate(LANGUAGES):
+                    summary = replay.load(selector, direct, True, language)
+                    print(f"{root} menu=1 direct={int(direct)} selector={selector} language={suffix}: "
                           f"{summary} OK")
 
 

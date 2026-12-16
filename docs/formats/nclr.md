@@ -102,9 +102,8 @@ python tools/check_title_graphics.py build/eur build/eur/shift-ov031
 In overlay 31, 0x0217919C and the start of 0x0217A4E0 both set up slot 4.
 They test the word at `gGameState + 0x30`. Zero selects `title_copyright_j`
 and nonzero selects `title_copyright_EN`. The test supplies values 0–6.
-The [menu labels](../shift.md#follow-the-transition-from-overlay-2-to-16)
-use a separate seven-way profile lookup. The menu replay continues
-through [both bike loads](multicell.md#title-bike) to 0x0217A65C.
+The [menu labels](multicell.md#localized-title-labels) use a separate
+seven-way profile lookup after [both bike loads](multicell.md#title-bike).
 
 The loader at 0x02167644 requests NCER, NANR, NMCR, NMAR, NCGR and NCLR
 in that order under `/RPG2D_TI/`, each with the `.LZ` prefix on its extension.
@@ -116,10 +115,10 @@ sound and frame synchronization are stubbed.
 
 The loader frees the tile and palette buffers and retains four banks.
 The test calls 0x02179250 for the standalone sprite and 0x02179288 for
-the menu with slots 4–6 populated. Both release the copyright banks
+the menu after the label requests. Both release the copyright banks
 in request order. The work allocation stays in slot 4 until the
-separate call to 0x021672D8. Across 19 links, both
-callers, both file modes and seven selector values passed all 532 cases.
+separate call to 0x021672D8. Both callers ran on 19 links with both file
+modes and all seven selector values.
 Six single-bit changes in a copy of base RAM each failed the replay.
 They affected the two selectors, palette offset, timeline store and the
 second release in each cleanup routine.
@@ -134,8 +133,8 @@ python tools/check_title_graphics.py build/eur/mod build/eur/shift-ov031 build/e
 ```
 
 Only the selected member changed among the 402 in the archive. Its
-decoded byte at 0x2A changed from 0 to 31. The 72 English transfers
-reported color 1 as 0x001F and the 12 Japanese transfers kept 0x7FFF.
+decoded byte at 0x2A changed from 0 to 31. English transfers
+reported color 1 as 0x001F and Japanese transfers kept 0x7FFF.
 Restore the row and run `ninja rpg-refs pac-sha1` to check the original
 ROM hash and script references. The title filenames are literals and
 do not appear as script edits in that report.

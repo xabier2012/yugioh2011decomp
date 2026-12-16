@@ -1004,7 +1004,9 @@ ARM calls within 0x0217957C–0x0217D1B8 reaches all 55 functions there.
 The first counts available choices by calling 0x021795C4 on indices
 0–3. Initialization reads the profile and a story flag. The scene builder
 at 0x0217AA28 calls 0x0217A4E0, which assembles localized title sprite
-paths. The update at 0x0217CB64 calls 0x0217BCDC to change the selection
+paths. The [label draw](formats/multicell.md#localized-title-labels) at
+0x02179768 checks visibility with 0x021795C4 and positions each visible
+row with 0x021796E0. The update at 0x0217CB64 calls 0x0217BCDC to change the selection
 used by the dispatcher's jump table. These functions cover 15,420 bytes.
 The 292-byte dispatcher was already counted as a transition caller,
 so this adds 15,128 bytes to the game map. All remain delinked.

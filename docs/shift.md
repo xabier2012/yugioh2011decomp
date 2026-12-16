@@ -793,9 +793,10 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-160 pointer sites and the terminator, including six references in the
+168 pointer sites and the terminator, including six references in the
 window and button constructors, four in the initial text layout, two
 in the continuation routine, four in the border and touch routines,
+eight in the button draw and erase routines and their asset table,
 the graphics list,
 the [character offset path and participant slots](formats/opponents.md),
 12 [battle effect pointers](formats/battle_effect.md#evidence-from-overlay-3),
@@ -883,8 +884,8 @@ The test substitutes the shared text lookup for ID 0x3A and checks that
 the constructor restores the previous buffer. It runs 0x02156B90 with
 the linked ITCM code and serves the original font bytes at `File_ReadPart`.
 Japanese uses `fw_r1212a.bin`, Korean uses `lc_kor12.bin` and the other
-five languages use `fw_r1212l.bin`. The replay still intercepts button
-graphics loading and 0x0217A148.
+five languages use `fw_r1212l.bin`. The replay still intercepts the
+optional card state graphic transfer and 0x0217A148.
 
 The linked border builder at 0x02155CE0 requests
 `/duel2d/dialog_base_2011.LZ5bg`. The test supplies the decoded member
@@ -945,10 +946,30 @@ tests, shrinking either dimension by one pixel or moving the window
 down one pixel failed the highlight check. Redirecting the height store
 from +0x3C to +0x38 failed the border check.
 
-Three independent changes in base RAM failed this sequence. Changing
+Three independent changes in base RAM failed the key input sequence. Changing
 the direction mask to Left prevented activation. Reading +0x84 instead
 of +0x88 repeated the first page's start. Writing the selection index
 at +0x18 left +0x14 at 0xFFFFFFFF.
+
+The constructor loads `dlg_btn_ok_2011.LZ5bg` and `dlg_btn_right_2011.LZ5bg`
+from `duel2d.pac`. Each holds two 4 by 3 tile frames at 8 bits per pixel.
+The test passes the decoded members to the linked `Display_LoadGraphics`
+and compares all 0x600 bytes per button at the BG3 and BG2 transfer calls.
+The offsets are 0xBA40 for OK and 0xC040 for the arrow.
+
+With test screen bases at 0x06030000 for BG3 and 0x06030800 for BG2,
+0x02153420 draws the active slot at column 14. The first screen entry
+is 0x22E9 for OK or 0x2301 for the arrow. At tick zero the highlight
+selects the second frame, 12 tiles later. During activation the second
+frame appears when bit 2 of the tick is clear. The test records the
+12 halfword writes in order. Turning the page draws the arrow at tick
+16 before 0x0215359C clears it with 0x2080. Closing clears both slots
+and redraws OK in the same frame. Comparing only the final screen
+would miss both transient writes.
+
+In separate base RAM tests, changing the animation mask from 4 to 2,
+moving the layer cutoff from 18 to 22 or replacing the clear tile
+0x80 with 0x81 each failed the write comparison.
 
 Three independent changes in `shift-ov003` RAM failed the replay.
 Setting the count to one failed the slot count check. Replacing ID 21
@@ -1023,8 +1044,8 @@ brightness. The Thumb callback at 0x02019358 then returns 1 without
 another load request. The 19-link test substitutes allocation, file I/O,
 card and script initialization, and engine notifications at 0x0219C99C.
 Card queries, the effect call at 0x0218C758 and the update at
-0x02022380 are controlled. The test also substitutes 0x02034B80,
-0x0215359C and drawing helpers 0x0215D098 and 0x02153420. Hardware
+0x02022380 are controlled. The test also substitutes 0x02034B80
+and the drawing helper at 0x0215D098. Hardware
 input, visible rendering and duel play remain open.
 
 #### Main menu destinations

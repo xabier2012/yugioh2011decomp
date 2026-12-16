@@ -191,7 +191,9 @@ file 0 at record 38 (`0x4001`, 20, 0, 0) after the initial queue drains.
 It skips records 0–37. In all seven languages the arrow starts active.
 Right advances to the last page, where A selects OK. A second run
 uses simulated touch samples on the arrow and OK. Both paths check
-the same page break and remaining text. The cursor stays
+the same page break and remaining text. They also check the
+[button graphics and screen entries](../shift.md#tutorial-frames-and-first-dialogue)
+for the arrow on BG2 and OK on BG3. The cursor stays
 on record 39 until the window closes, then the interpreter queues
 `0x0027` and advances to record 40.
 

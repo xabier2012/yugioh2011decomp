@@ -6,7 +6,7 @@ from contextlib import contextmanager
 import bgmap
 import ntbg
 from check_shift import check
-from unicorn import UC_HOOK_CODE
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import (
     UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3,
 )
@@ -215,6 +215,8 @@ def check_window(cpu, addresses, word, events, files, language, style, height, r
     saved = b"original\0"
     cpu.mem_write(buffer, saved)
     graphics = [("dlg_btn_ok", 0xBA40, 3), ("dlg_btn_right", 0xC040, 2)]
+    transfers = {3: "func_02083800", 2: "func_02083778"}
+    buttons = {}
     if style:
         graphics.append(("card_state", 0x16D80, 4))
     calls = []
@@ -257,6 +259,13 @@ def check_window(cpu, addresses, word, events, files, language, style, height, r
             path = f"/duel2d/{asset}_2011.LZ5bg".encode() + b"\0"
             if uc.mem_read(arg, len(path)) != path:
                 raise SystemExit(f"expected dialogue graphic {asset}")
+            if layer in transfers:
+                raw = ntbg.decode(files[path[:-1].decode().lower()])
+                grid = bgmap.layout(raw)
+                if (grid.width, grid.height, grid.depth, grid.tiles) != (4, 6, 8, 24):
+                    raise SystemExit(f"unexpected button layout for {asset}")
+                buttons[layer] = grid.tile_start, raw[grid.tile_start:]
+                uc.mem_write(graphic, raw)
             loaded.append((offset, layer))
             result = graphic
         elif name == "Display_LoadGraphics":
@@ -264,13 +273,28 @@ def check_window(cpu, addresses, word, events, files, language, style, height, r
             check("dialogue graphic", word(arg), graphic)
             check("dialogue offset", word(arg + 12), offset)
             check("dialogue layer", word(arg + 20) & 15, layer)
+            if layer in transfers:
+                return
+        elif name in transfers.values():
+            offset, layer = loaded[-1]
+            start, tiles = buttons[layer]
+            check("button tile source", arg, graphic + start)
+            check("button tile destination", second, offset)
+            check("button tile bytes", third, 0x600)
+            if uc.mem_read(arg, third) != tiles:
+                raise SystemExit(f"incorrect button tiles for BG{layer}")
         elif name == notify:
             check("dialogue notification", second, 1)
         uc.reg_write(UC_ARM_REG_R0, result)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
     expected = ["Text_GetBufferSize", "Heap_Alloc", "Text_GetBuffer", "Text_Get", "Text_GetBuffer",
-                layout, "Heap_Alloc", border, *(["File_Load", "Display_LoadGraphics"] * len(graphics)), notify]
+                layout, "Heap_Alloc", border]
+    for _, _, layer in graphics:
+        expected.extend(("File_Load", "Display_LoadGraphics"))
+        if layer in transfers:
+            expected.append(transfers[layer])
+    expected.append(notify)
     with dialogue_graphics(cpu, addresses, word, files, events, row + 4, expected, stub):
         with font_reads(cpu, addresses, files, language):
             run_frame()
@@ -299,6 +323,55 @@ def check_window(cpu, addresses, word, events, files, language, style, height, r
         if fields != (int(i == more), 0, button, 14, row, offset, 0, 0):
             raise SystemExit(f"dialogue button {i} fields {fields}")
     check("opening delay", word(state + 0x124), 8)
+
+
+@contextmanager
+def button_maps(cpu, addresses, word, store):
+    """Keep transient button writes even when a later draw overwrites the same cells."""
+    saved = word(0x04000000), word(0x0400000C)
+    # Text mode with BG3 at 0x06030000 and BG2 one screen block later.
+    store(0x04000000, 0x18000000)
+    store(0x0400000C, 0x100)
+    start = addresses[overlay(0x02153420)]
+    end = addresses[overlay(0x0215359C)] + 0x10C
+    writes = []
+
+    def record(uc, access, address, size, value, user):
+        # A page turn also writes the border and the next page of text.
+        if start <= uc.reg_read(UC_ARM_REG_PC) < end:
+            writes.append((address, size, value))
+
+    hook = cpu.hook_add(UC_HOOK_MEM_WRITE, record, begin=0x06000000, end=0x0607FFFF)
+    try:
+        yield writes
+    finally:
+        cpu.hook_del(hook)
+        store(0x04000000, saved[0])
+        store(0x0400000C, saved[1])
+
+
+def check_button_maps(writes, row, arrow, highlight, tick, turn):
+    expected = []
+
+    def button(right, first=None):
+        screen = 0x06030800 if right else 0x06030000
+        for i in range(12):
+            cell = (row + i // 4) * 32 + 14 + i % 4
+            expected.append((screen + cell * 2, 2, 0x2080 if first is None else first + i))
+
+    if not arrow and tick == 16:
+        button(False)
+        button(True)
+    # Each 32x24 frame uses twelve 8bpp tiles with screen entry bits 12-15 set to 2.
+    pressed = not (tick & 4) if tick else highlight
+    button(arrow, (0x2301 if arrow else 0x22E9) + 12 * pressed)
+    if turn:
+        button(True)
+    check("button write count", len(writes), len(expected))
+    for i, (actual, wanted) in enumerate(zip(writes, expected)):
+        if actual != wanted:
+            raise SystemExit(f"tutorial button write {i} {actual}, expected {wanted}")
+    writes.clear()
 
 
 @contextmanager
@@ -437,11 +510,11 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
     linked = {overlay(a) for a in (
         0x0219513C, 0x0219D470, 0x021958EC, 0x0219639C, 0x021963EC, 0x02158904,
         0x02153390, 0x02153A6C, 0x021467F0, 0x02158770, 0x021585D0, 0x02159398, 0x0215309C,
-        0x02158A64, 0x02153000, 0x02153260,
+        0x02158A64, 0x02153000, 0x02153260, 0x02153420, 0x0215359C,
     )}
     observed = linked | {overlay(a) for a in (*UPDATES, *DRAWS, 0x0214586C, 0x021459B0)} | {"Script_Update"}
     observed.update(("func_02022380", overlay(0x0218C758)))
-    observed.update((overlay(0x0215359C), overlay(0x0215D098), overlay(0x02153420), "func_02034b80"))
+    observed.update((overlay(0x0215D098), "func_02034b80"))
     io = ("RomFile_Init", "RomFile_Open", "RomFile_Seek", "RomFile_Read", "RomFile_Close")
     hooks = []
     for name in observed | set(CARD_CALLS) | {
@@ -453,7 +526,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
         address = addresses[name]
         hooks.append(cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address))
 
-    def dismiss(value, cursor):
+    def dismiss(value, cursor, writes):
         """Drive the first active choice through opening, selection and fade-out."""
         keys = addresses["gDuelSetup"] + 0x50
         saved_keys = word(keys), word(keys + 4)
@@ -468,7 +541,8 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
         slots = (0x02153390, 0x02153390)
         update = (*slots, 0x02158770, 0x02158904)
         poll = (*update, 0x021585D0, 0x02158904, 0x02159398)
-        draw = (0x0215D098, 0x02153420, 0x02153420)
+        row = word(owner + 0x38)
+        erase = (0x0215359C, 0x02153260)
         previous = 0
 
         def step(held, calls, opacity, tick, delay, closing=False, *, direction=0, turn=False):
@@ -477,10 +551,21 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
             store(keys, previous | (held << 16))
             store(keys + 4, (held & ~previous) | (direction << 16))
             previous = held
-            drawing = draw if closing else (0x02158770, *draw)
+            arrow = bool(word(owner + 0x88))
+            # Only the enabled slot asks for its dimensions.
+            draw = [0x02153420, 0x02153420]
+            draw.insert(2 if arrow else 1, 0x02153260)
+            drawing = (0x0215D098, *draw)
+            if not closing:
+                drawing = (0x02158770, *drawing)
             if turn:
-                drawing = (*drawing, 0x0215359C)
+                drawing = (*drawing, *erase)
             frame(lesson="waiting", window=calls, draw=drawing, turn=turn)
+            highlight = word(owner + (0x2A0 if arrow else 0x274))
+            animation = word(owner + 0x2B4) if arrow else tick
+            if turn:
+                animation = 16  # The continuation already reset the arrow tick.
+            check_button_maps(writes, row, arrow, highlight, animation, turn)
             check("window opacity", word(owner + 0x40), opacity)
             check("blend coefficients", word(0x04000050) >> 16, opacity | ((16 - opacity) << 8))
             check("window tick", word(owner + 0x288), tick)
@@ -544,7 +629,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
             step(1, (*poll, 0x0215309C, "func_02034b80"), 16, 1, 16)
         for tick in range(2, 16):
             step(0, update, 16, tick, 17 - tick)
-        step(0, (*update, 0x02153A6C, 0x02158904, 0x0215359C, 0x0215359C), 14, 16, 8, True)
+        step(0, (*update, 0x02153A6C, 0x02158904, *erase, *erase), 14, 16, 8, True)
         for delay in range(7, 0, -1):
             step(0, slots, 2 * (delay - 1), 0, delay, True)
         check_background(cpu, addresses, files, events, word, store,
@@ -676,7 +761,8 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
             store(owner + 4, (0x0D, 0x20, 0x25)[index])
             frame(lesson="waiting")
         else:
-            dismiss(value, cursor)
+            with button_maps(cpu, addresses, word, store) as writes:
+                dismiss(value, cursor, writes)
             check("closed status", word(owner), 0)
             check("closed type", word(owner + 4), 0)
         check("dismissed message state", word(tutorial) & 0xFFFF, 1)

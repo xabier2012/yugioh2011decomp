@@ -181,6 +181,14 @@ def test_duel_dispatcher_and_cleanup(variant, base, data, main):
         0x02153254: (0x022952E4, base + data),
         0x02153258: (0x022943F8, base + data),
         0x0215325C: (0x0229DC94, base + data),
+        0x02153590: (0x022952E4, base + data),
+        0x02153594: (0x0226C458, base + data),
+        0x02153598: (0x0226C45C, base + data),
+        0x0215369C: (0x022952E4, base + data),
+        0x021536A0: (0x0226C458, base + data),
+        0x021536A4: (0x0226C45C, base + data),
+        0x0226C460: (0x022909F0, base + data),
+        0x0226C500: (0x02290A34, base + data),
         0x021585C8: (0x0212606C, profile),
         0x02158758: (0x020B7C8C, main_state),
         0x0215875C: (0x022956C4, base + data),
@@ -273,13 +281,17 @@ def test_duel_dispatcher_and_cleanup(variant, base, data, main):
         0x0228FAB0: (0x02145FC0, base),
         0x0228FAB4: (0x021462A0, base),
     }
+    # Growth precedes both the button asset table and the stage table.
+    def shifted_offset(site):
+        return site - start + (data if site >= 0x0226C210 else 0)
+
     for site, (target, delta) in sites.items():
         struct.pack_into("<I", original, site - start, target)
-        offset = site - start + (data if site >= 0x0228FAA8 else 0)
+        offset = shifted_offset(site)
         struct.pack_into("<I", shifted, offset, target + delta)
     check_callbacks("ov003", start, original, shifted, layout)
     for site in sites:
-        offset = site - start + (data if site >= 0x0228FAA8 else 0)
+        offset = shifted_offset(site)
         shifted[offset] ^= 1
         with pytest.raises(SystemExit, match=f"ov003 callback/data {site:#010x}"):
             check_callbacks("ov003", start, original, shifted, layout)

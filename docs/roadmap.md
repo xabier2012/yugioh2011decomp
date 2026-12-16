@@ -131,7 +131,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    For 15 scripts, a simulated A press
    activates a choice through the linked input handler. The test checks
    the fade on every frame and compares the restored BG3 palette, map and tiles.
-   Next, run the button drawing helper and check the result in game.
+   The test also compares both button graphics at the SDK transfer calls
+   and checks every tile written by the draw and erase routines.
+   Next, trace the remaining draw helper at 0x0215D098 and verify the
+   dialogue in game.
 
 ## Phase 5 — Editable data (in progress)
 

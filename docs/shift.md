@@ -821,7 +821,8 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-173 pointer sites and the terminator, including six references in the
+177 pointer sites and the terminator, including four references to
+the OAM managers during initialization and drawing, six in the
 window and button constructors, four in the initial text layout, two
 in the continuation routine, four in the border and touch routines,
 eight in the button draw and erase routines and their asset table,
@@ -1098,7 +1099,7 @@ The [card state replay](formats/tutorial.md#card-state-icon) also
 loads `/duel2d/card_state_2011.LZ5bg` in the constructor. Its palette
 offset is −1. Only the 0x600 tile bytes transfer to OBJ offset 0x16D80.
 The icon appears at (32, y) even at opacity 3 and follows the cursor
-when both are present. The test intercepts `NNS_G2dEntryOamManagerOam`
+when both are present. The test runs `NNS_G2dEntryOamManagerOam`
 at 0x0203F398 in the base link. Each call supplies manager 0x0229444C
 in overlay 3, one sprite and the following three halfwords.
 
@@ -1111,6 +1112,47 @@ Eight independent changes in `shift-ov003` RAM failed the replay.
 The cursor cases changed the opacity threshold, palette offset, X
 position, palette bank and animation mask. The icon cases changed
 its tile offset, palette skip flag and X position.
+
+#### Tutorial OAM transfers
+
+The [OAM checks](../tools/check_lesson_oam.py) use the managers created
+by the linked duel initialization. Overlay 3 calls 0x0203F000 once,
+then 0x0203F0D4 twice to reserve objects 0–127 and affine matrices 0–31
+on each engine. Each reservation table contains the owner ID at manager
++0x10. The next object and matrix indices start at zero.
+
+| Engine | Manager | Staging buffer | Emulated OAM |
+| --- | --- | --- | --- |
+| Main | 0x0229444C | 0x02129920 | 0x07000000 |
+| Sub | 0x02294468 | 0x02129E60 | 0x07000400 |
+
+During each dialogue draw, 0x02146190–0x021461BC queries both remaining
+capacities, uploads both images and then resets both managers. The test
+checks the next indices at all six calls. It compares all 1,024 bytes
+per engine after transfer, including inactive objects. The upload uses
+the table at 0x020ABE68 to copy six attribute bytes per object, then
+two bytes for each affine coefficient via `MIi_CpuCopy16`. Reset writes
+192 to attribute 0 of each staged object and rewinds both indices.
+Attributes 1 and 2 can still contain the previous frame's values.
+
+In the first lesson, a separate probe sets each next index to 126.
+A batch of three fails without a partial write. Two objects fit,
+preserving the fourth halfword in each eight-byte entry. At index 128,
+a single object fails and an empty batch succeeds. Distinct test
+coefficients in the last slot verify both transfer destinations.
+The probe restores the initial images before the lesson continues.
+
+In `shift`, the copy callbacks move by 64 bytes, the dispatch table by
+96 and the staging buffers by 128. In `shift-ov003` the two managers
+move by 64 bytes while those main addresses stay fixed. The static
+checker follows 19 main pointers for this path independently of
+`relocs.txt`. Eleven separate changes in `shift-ov003` RAM failed
+the checks, covering capacity, batch stride, attribute and matrix
+copies, reset and omission of either engine's upload.
+
+This verifies the dialogue objects in emulated memory. Other duel draw
+calls are still controlled. Sprite priority against the rest of the
+scene and the visible result in melonDS remain open.
 
 #### Main menu destinations
 

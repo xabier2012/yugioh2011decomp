@@ -154,8 +154,12 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0217F3A8, "main"),
             *[(site, "ov003") for site in range(0x0217F3AC, 0x0217F3B8, 4)],
             # VBlank, duel state, buffers, Thumb return to main and tutorial cleanup.
+            (0x02143154, "ov003"),
+            (0x02143158, "ov003"),
             (0x0214317C, "ov003"),
             (0x0214318C, "ov003"),
+            (0x02146234, "ov003"),
+            (0x02146238, "ov003"),
             (0x02146298, "ov003"),
             (0x021464F0, "ov003"),
             (0x02146500, "ov003"),
@@ -585,6 +589,20 @@ def check_shared_sites(module: str, start: int, original: bytes, shifted: bytes,
             sys.exit("ov049: command size table changed or misplaced")
 
 
+def check_main_oam(start: int, original: bytes, shifted: bytes, layout: Layout) -> None:
+    """The upload table, its two callbacks and the object buffers move independently."""
+    for site in (
+        0x0203EFEC, 0x0203EFFC, 0x0203F0AC, 0x0203F0B0, 0x0203F0B4,
+        0x0203F0BC, 0x0203F0C0, 0x0203F0C4, 0x0203F0C8, 0x0203F0CC, 0x0203F0D0,
+        0x0203F234, 0x0203F23C, 0x0203F460, 0x0203F7F0, 0x0203F7F4,
+        0x0203FA5C, 0x020ABE68, 0x020ABE6C,
+    ):
+        target = word(original, site - start)
+        offset = site - start + layout.offset("main", site)
+        check(f"main OAM pointer {site:#010x}", word(shifted, offset),
+              target + layout.displacement("main", target))
+
+
 def check_main_indices(start: int, original: bytes, shifted: bytes, layout: Layout) -> None:
     """Packed indices can look like BSS pointers, including into the sound buffer."""
     for address, size in ((0x020AAD50, 512), (0x020AE77C, 64)):
@@ -609,6 +627,7 @@ def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
     check_callbacks(module, start, original, shifted, layout)
     check_shared_sites(module, start, original, shifted, layout)
     if module == "main":
+        check_main_oam(start, original, shifted, layout)
         check_main_indices(start, original, shifted, layout)
     count = 0
     for line in (folder / "relocs.txt").read_text().splitlines():

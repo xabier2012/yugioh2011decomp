@@ -138,8 +138,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    and checks every tile written by the draw and erase routines.
    The [sprite replay](shift.md#tutorial-dialogue-sprites) checks cursor
    animation and the card state icon in message 469 in all seven languages.
-   Next, follow those sprites through the OAM manager and verify the
-   dialogue in game.
+   The [OAM replay](shift.md#tutorial-oam-transfers) runs both managers
+   through allocation, submission, transfer and reset. Next, trace the
+   other duel draws that compete for slots and verify the dialogue in game.
 
 ## Phase 5 — Editable data (in progress)
 

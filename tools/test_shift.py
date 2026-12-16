@@ -3,7 +3,9 @@
 import struct
 
 import pytest
-from check_shift import Layout, check_callbacks, check_main_indices, check_module, destination, expected_layout
+from check_shift import (
+    Layout, check_callbacks, check_main_indices, check_main_oam, check_module, destination, expected_layout,
+)
 from fix_header_crc import SECURE_AREA_CRC, crc16, secure_crc
 
 
@@ -50,6 +52,29 @@ def test_main_packed_indices_move_without_relocation():
         broken[address - start + 96] += 96
         with pytest.raises(SystemExit, match=f"index table word {address:#010x}"):
             check_main_indices(start, original, broken, layout)
+
+
+def test_oam_upload_table_and_its_callbacks_move_by_different_amounts():
+    start = 0x02000000
+    original = bytearray(0xABE70)
+    shifted = bytearray(len(original) + 96)
+    # Each tuple gives the site, target and their independent displacements.
+    sites = (
+        (0x0203F460, 0x02129820, 64, 128),
+        (0x0203F7F4, 0x020ABE68, 64, 96),
+        (0x020ABE68, 0x0203EFF0, 96, 64),
+        (0x020ABE6C, 0x0203EFDC, 96, 64),
+    )
+    for site, target, move_site, move_target in sites:
+        struct.pack_into("<I", original, site - start, target)
+        struct.pack_into("<I", shifted, site - start + move_site, target + move_target)
+    layout = Layout("shift", {})
+    check_main_oam(start, original, shifted, layout)
+    for site, target, move_site, _ in sites:
+        wrong = shifted.copy()
+        struct.pack_into("<I", wrong, site - start + move_site, target + move_site)
+        with pytest.raises(SystemExit, match=f"main OAM pointer {site:#010x}"):
+            check_main_oam(start, original, wrong, layout)
 
 
 def test_overlay_id_stays_fixed_when_both_modules_move(tmp_path):

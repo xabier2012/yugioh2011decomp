@@ -5,6 +5,7 @@ from contextlib import contextmanager
 
 import bgmap
 import bgtiles
+import check_lesson_oam as oam
 import ntbg
 from check_shift import check
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
@@ -337,7 +338,7 @@ def check_window(cpu, addresses, word, events, files, language, style, height, r
 
 
 @contextmanager
-def dialogue_sprites(cpu, addresses, word, files, events, style):
+def dialogue_sprites(cpu, addresses, word, files, events, style, managers):
     """Check the cursor load and each sprite submitted by the type 0x23 window."""
     owner = addresses["data_ov003_022952e4"]
     path = b"/duel2d/btn_cur_2011.LZ5bg\0"
@@ -349,21 +350,19 @@ def dialogue_sprites(cpu, addresses, word, files, events, style):
     saved = bytes(cpu.mem_read(palette_ram, 32))
     loader = overlay(0x02153AE8)
     order = [loader, "File_Load", "Display_LoadGraphics", "func_020832d0", "func_020833d0"]
-    submit = "NNS_G2dEntryOamManagerOam"
     calls = []
-    sprites = []
 
     def hook(uc, pc, size, name):
         # Other frames use the same file and graphics calls to rebuild the border and BG3.
-        if name != submit and name != loader and not calls:
+        if name != oam.SUBMIT and name != loader and not calls:
             return
         a, b, c = (uc.reg_read(r) for r in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
         result = 0
-        if name == submit:
-            check("dialogue OAM manager", a, addresses["data_ov003_0229444c"])
+        if name == oam.SUBMIT:
+            check("dialogue OAM manager", a, managers.handles[0])
             check("dialogue OAM count", c, 1)
-            sprites.append(struct.unpack("<3H", uc.mem_read(b, 6)))
-            result = 1
+            managers.sprites.append(struct.unpack("<3H", uc.mem_read(b, 6)))
+            return
         else:
             calls.append(name)
             if name == loader:
@@ -406,13 +405,11 @@ def dialogue_sprites(cpu, addresses, word, files, events, style):
         expected = [(0x4000 | (y - 1), 0xC000 | 111, 0x7000 | tile)] if visible else []
         if style:
             expected.append((0x2400 | y, 0x4000 | 32, 0x4000 | (0x16D80 // 128)))
-        if sprites != expected:
-            raise SystemExit(f"dialogue sprites at opacity {opacity}, tick {tick}: {sprites}, expected {expected}")
+        managers.check_frame(expected)
         calls.clear()
-        sprites.clear()
 
     hooks = []
-    for name in (*order, submit):
+    for name in (*order, oam.SUBMIT):
         address = addresses[name]
         hooks.append(cpu.hook_add(UC_HOOK_CODE, hook, name, begin=address, end=address))
     try:
@@ -527,6 +524,9 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
     owner = addresses["data_ov003_022952e4"]
     counter = addresses["data_ov003_0229dc94"] + 0x134
     replay = replay_language is not None
+    managers = oam.LessonOam(cpu, addresses)
+    if index == 0 and not replay:
+        managers.check_capacity(call)
     paged = replay and index == 0
     language = replay_language if replay else index % 7
     settings = addresses["data_0212606c"] + 0x438
@@ -552,6 +552,9 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
         second = uc.reg_read(UC_ARM_REG_R1)
         third = uc.reg_read(UC_ARM_REG_R2)
         result = 0
+        if name in oam.FRAME and name in linked:
+            managers.observe(name, arg)
+            return
         if name == overlay(0x0214B490):
             polls.append(arg)
             result = int(busy and arg == 78)
@@ -617,7 +620,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
     io = ("RomFile_Init", "RomFile_Open", "RomFile_Seek", "RomFile_Read", "RomFile_Close")
     hooks = []
     for name in observed | set(CARD_CALLS) | {
-        "func_0203fa64", "func_0203f5fc", "func_0203f924",
+        *oam.FRAME,
         *io,
         overlay(0x0214B490), overlay(0x021C3C3C), overlay(0x0214CC10), overlay(0x0219D320),
         overlay(0x02153E70), overlay(0x021848F8),
@@ -631,6 +634,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
         saved_keys = word(keys), word(keys + 4)
         window_calls = (overlay(0x02159F1C), overlay(0x0215DA58))
         linked.update(window_calls)
+        linked.update(oam.FRAME)
         # Vary the result independently of the constructor's zero default.
         store(owner + 0x28C, value)
         store(counter, 0xABCDEF)
@@ -743,6 +747,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
         for delay in range(7, 0, -1):
             step(0, slots, 2 * (delay - 1), 0, delay, True)
         store(clock, saved_clock)
+        linked.difference_update(oam.FRAME)
         check_background(cpu, addresses, files, events, word, store,
                          lambda: frame(lesson="waiting", window=(0x021467F0,)))
         linked.difference_update(window_calls)
@@ -876,7 +881,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
             frame(lesson="waiting")
         else:
             with button_maps(cpu, addresses, word, store) as writes, dialogue_sprites(
-                cpu, addresses, word, files, events, style
+                cpu, addresses, word, files, events, style, managers
             ) as check_sprites:
                 dismiss(value, cursor, writes, check_sprites)
             check("closed status", word(owner), 0)

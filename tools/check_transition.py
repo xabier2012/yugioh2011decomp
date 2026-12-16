@@ -6,6 +6,7 @@ import re
 import struct
 from pathlib import Path
 
+import check_lesson_oam as oam
 import lz
 import name_filter
 import ntbg
@@ -1789,6 +1790,8 @@ def check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, files
 
     def stub(uc, pc, size, name):
         calls.append(name)
+        if name in oam.INIT:
+            return
         uc.reg_write(UC_ARM_REG_R0, result)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
@@ -1829,7 +1832,7 @@ def check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, files
     calls.clear()
     result = 0
     init_calls = (
-        "func_0203f000", "func_0203f0d4", "func_0203f0d4", "func_02003264", "func_02003468",
+        *oam.INIT, "func_02003264", "func_02003468",
         "Card_InitFiles", "Card_LoadWithCache", "Script_Init", "func_02024834",
         "Script_SetInitArg", "Script_SetInitArg", "Card_ClearNewFlags", "func_ov003_0214cbbc", "func_ov003_0214656c",
     )
@@ -2548,7 +2551,8 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
         "gender, name, appearance, menu dialogs, collection threshold, 34 submenu actions, "
         "20 frame loop cases, 25 tutorial fields and queues, 29 temporary graphics per lesson, "
-        "18 dialogue exits and follow-ups, page turns, cursors and card state icons in 7 languages, duel cleanup, "
+        "18 dialogue exits and follow-ups, page turns, cursors and card state icons in 7 languages, "
+        "both OAM managers and uploads, duel cleanup, "
         "14 routes in 31, 0xA81 deck selection, 0xA82, 13 post-duel modes and 49 deck pairs, 35 -> 18, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"
     )

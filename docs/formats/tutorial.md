@@ -217,7 +217,9 @@ skipping records 0–14. The constructor at 0x02153E70 receives 1 in
 its fourth argument and loads the [card state icon](../shift.md#tutorial-dialogue-sprites).
 The layout heights are 25, 25, 37, 37, 37, 37 and 26 pixels in
 `jegfisk` order. In all seven languages A dismisses the window and
-the interpreter reads message 470 from record 16.
+the interpreter reads message 470 from record 16. The [linked OAM replay](../shift.md#tutorial-oam-transfers)
+finds the icon in main slot 0 when it is alone and slot 1 when the OK
+cursor occupies slot 0. Other duel draws are excluded from this replay.
 
 ### Command dispatch
 

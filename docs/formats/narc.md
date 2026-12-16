@@ -23,8 +23,9 @@ Run `ninja pac` after editing. Ninja rebuilds the affected NARC under
 `build/eur/pac/narcs/`, then the enclosing PAC and ROM. The original
 compressed file in the PAC extraction supplies member names, their order
 and the compression mode. Binary inputs are copied as supplied. The
-[visibility](#edit-visibility-keys), [texture animation](#edit-texture-animation-keys)
-and [texture pattern](#edit-texture-patterns) editors validate CSV inputs.
+[visibility](#edit-visibility-keys), [texture animation](#edit-texture-animation-keys),
+[texture pattern](#edit-texture-patterns) and [material](#edit-material-colors-and-alpha)
+editors validate CSV inputs.
 
 To rebuild a subset, give `--narcs` a directory containing only the
 selected `<pac>/<name>.narc.lz/` directories. Rerun configure when you
@@ -140,6 +141,43 @@ on frame 5. The pattern grows from 320 to 332 bytes. Only this member
 changes in the archive, only this archive changes in `effect.pac` and
 only that PAC changes in NitroFS. Remove the new row and run
 `ninja pac-sha1` to verify restoration.
+
+## Edit material colors and alpha
+
+Use `--materials` to export the 90 material animations, 45 each from
+`effect.pac` and `monmodel.pac`. Start in a fresh directory. Together the
+four editors produce 152 CSV files and leave 408 binary members.
+
+```sh
+python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs_edit --visibility --textures --patterns --materials
+python tools/configure.py eur --narcs extract/eur_pac/narcs_edit
+ninja pac-sha1
+```
+
+In `narcs_edit/effect/e0022.narc.lz/e0022_matanm.csv`, set the first
+track's frame zero to the values below. Fill `diffuseR` with 8 on
+frames 1 through 209 of that track. Keep the remaining cells unchanged.
+
+```csv
+track,frames,flag8,frame,diffuseR,diffuseG,diffuseB,ambientR,ambientG,ambientB,specularR,specularG,specularB,emissionR,emissionG,emissionB,alpha
+0,210,1,0,1,2,3,4,5,6,7,8,9,10,11,12,13
+0,210,1,1,8,,,,,,,,,,,,0
+```
+
+Each active track has one row per frame, numbered from zero. Repeat
+the length (1–511) and `flag8` on every row. Each channel accepts
+integers from 0 to 31. Fill only frame zero for a constant or every
+frame for a sequence. Leave a constant's later cells empty even if
+the value is zero. Filling them with the same number creates an array.
+Keep track order, inactive rows and `flag8` unchanged. The
+[writer](../../tools/yima_material.py) recomputes offsets and padding.
+
+Run `ninja pac` and use the [material playback check](#material-playback)
+on the rebuilt ROM. The example grows the member from 3,072 to 3,280
+bytes. Only that member changes within `e0022.narc.lz`, only that
+archive changes within `effect.pac` and only that PAC changes in NitroFS.
+Restore the original frame zero and clear the added red samples.
+Run `ninja pac-sha1` to verify the original ROM.
 
 ## Verified BYYP layout
 
@@ -344,20 +382,78 @@ other, then a separate test skipped the next start time.
 **Open.** Shared model resources, reverse playback and the visible
 result in game still need verification.
 
-### Material animation survey
+### Material playback
 
-The 90 `*_matanm.bin` files also use YIMA, with 0x9F670000 at +4.
-They remain binary. The lookup at 0x02028616 calls 0x01FFAF54.
-Across the original files the word at +24 counts 288 tracks in total.
-The table starts at +32. Each 16-byte entry points at +12 to a block of
-13 eight-byte channel records, even for the 75 inactive tracks.
+**Verified.** The 90 `*_matanm.bin` files use YIMA with 0x9F670000 at
++4. The call at 0x02028616 in [ScriptObj3d_SetModel](../../src/main/script_obj3d.c)
+enters 0x01FFAF54. It reads a u32 track count at +24 and a u32 table
+offset at +28, always 32. The 288 entries have this layout.
 
-Each record contains a u16 count, a u16 flag and a u32 file offset.
-For the 213 active tracks, 2,394 channels contain one byte each and
-375 channels contain one byte per frame, using the length at track +4.
-The 2,769 arrays occupy 70,209 bytes before four-byte alignment. All
-observed values fit in five bits. The channel meanings and the role of
-the flags remain open.
+| Offset | Type | Field |
+| --- | --- | --- |
+| +0 | u32 | Active, 1 for 213 entries and 0 for 75 |
+| +4 | u32 | Frames, zero if inactive |
+| +8 | u16 | `flag8`, 1 for 148 active tracks and 0 for the other 65 |
+| +10 | u16 | 1 if active, otherwise 0 |
+| +12 | u32 | File offset of a 104-byte block, present even for inactive entries |
+
+The blocks follow the table in track order. Inactive blocks contain
+zeros. Each active block holds 13 records of eight bytes each. A u16
+sample count and u16 tick divisor precede a u32 file offset. The divisor
+is always 1. Sample arrays follow all blocks in track and channel order,
+each padded with zeros to four-byte alignment. Of the 2,769 arrays,
+2,394 hold a single byte and 375 hold one byte per frame.
+
+The model stores the animation at +0x90 and the state from 0x01FFB418
+at +0x94. Each track gets 56 bytes of state. Control operations 0 and 1
+at 0x01FFEEE8 reset and start playback. In the update at 0x01FFD9F4,
+each channel wraps at count times divisor with looping enabled.
+The signed ten-bit tick must reach the wrap threshold before overflow.
+The draw path at 0x01FFC87C divides the tick by the divisor, reads one
+byte and packs each RGB triple at bit positions 0, 5 and 10.
+
+| Channels | Field | Destination in the tested draw path |
+| --- | --- | --- |
+| 0–2, 3–5 | Diffuse, ambient | 0x040004C0 low and high halves, bit 15 set |
+| 6–8, 9–11 | Specular, emission | 0x040004C4 low and high halves |
+| 12 | Alpha | 0x040004A4 bits 16–20 |
+
+With Unicorn available, run the [linked check](../../tools/check_yima_material.py)
+against the original or edited resources.
+
+```sh
+python tools/check_yima_material.py build/eur
+python tools/check_yima_material.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+The check uses one synthetic model, keeps zero-alpha draws and disables
+color overrides and alpha scaling. It checks all three register writes
+through the first wrap. The originals passed in 19 layouts (base, mod
+and 17 shifts), with 70,209 stored samples and 552,435 channel checks
+per layout. Synthetic lengths 1 and 511 passed on the base build.
+The edited `e0022` from the rebuilt ROM passed in the same 19 layouts.
+Its first frame writes 0x18A48C41, 0x316A2507 and 0x000D0000 respectively.
+Substituting the adjacent channel for diffuse red, emission red or alpha
+in three separate changes to shifted RAM failed at the corresponding write.
+
+**Open.** The meaning of `flag8` and track offset +10, reverse playback,
+material overrides and the visible result in game still need verification.
+
+### Model animation survey
+
+**Verified.** Both 0x0202858A and 0x02028C5E call 0x01FFACDC for
+`*_mdlanm.bin`. It copies the word at +24, resolves three file offsets
+at +32, +40 and +48, then reads the count at +52 and resolves the table
+at +56. Across all 197 YICA files, each of the first three offsets is
+preceded by a u32 count of four-byte elements. Their arrays begin at
+byte 60 and run consecutively to the table.
+
+All 6,088 table entries occupy 56 bytes each. A zero-based u16 index
+precedes nine u16 triples. Each triple starts with 1 and has length
+1 or the word at +24. Taking the third value as a start index, every
+range fits the corresponding array when assigning three triples to
+each array in order. **Open.** Confirm the assignments, element types
+and transforms in the linked sampler before exposing edits.
 
 ## Verification
 

@@ -328,9 +328,13 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     and sampled values over a full loop.
 83. The [YIMA pattern editor](formats/narc.md#edit-texture-patterns) rebuilds
     25 texture patterns from CSV. Linked playback checks texture and palette
-    selection on every frame. The 498 remaining binary NARC members include
-    90 material animations, 197 model animations and 211 models. Next, trace
-    the material reader at 0x01FFAF54 and the channel updates it feeds.
+    selection on every frame.
+84. The [YIMA material editor](formats/narc.md#edit-material-colors-and-alpha)
+    rebuilds 90 animations from CSV. Linked playback checks all 13 channels
+    through the color and polygon registers. Verify the visible effect in game.
+    The 408 remaining binary NARC members comprise 197 model animations and
+    211 models. Next, trace the [model animation arrays](formats/narc.md#model-animation-survey)
+    from 0x01FFACDC to their consumers.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

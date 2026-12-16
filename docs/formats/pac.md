@@ -98,8 +98,8 @@ with `palettes tiles maps` in `options`, corresponding to `--palettes`,
 
 | Access | Members | What the build accepts |
 | --- | ---: | --- |
-| `editor` | 15,332 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
-| `container` | 149 | `--narcs` rebuilds these archives from binary files alone. The 62 archives with editable animation keys count under `editor`. |
+| `editor` | 15,375 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
+| `container` | 106 | `--narcs` rebuilds these archives from binary files alone. The 105 archives with editable animation keys count under `editor`. |
 | `raw` | 0 | Members with only a decoded byte stream as input. The `--lz` option remains available for compressed members. |
 | `binary` | 10 | Direct replacement of the extracted member. |
 
@@ -114,7 +114,7 @@ when summing sizes. The inventory covers these nested resources so far.
 
 | Parent | Children | Meaning of `child` and `format` |
 | --- | ---: | --- |
-| [NARC](narc.md) | 560 | Original name and four-byte signature. CSV editors cover one [YIVA animation](narc.md#edit-visibility-keys), 36 [YITA animations](narc.md#edit-texture-animation-keys) and 25 [YIMA patterns](narc.md#edit-texture-patterns). The other 498 files remain binary. |
+| [NARC](narc.md) | 560 | Original name and four-byte signature. CSV editors cover one [YIVA animation](narc.md#edit-visibility-keys), 36 [YITA animations](narc.md#edit-texture-animation-keys), 25 [YIMA patterns](narc.md#edit-texture-patterns) and 90 [YIMA material animations](narc.md#edit-material-colors-and-alpha). The other 408 files remain binary. |
 | [Nitro 3D](nsb.md) | 2,801 | Exported payload name and block type, including 726 TEX0 blocks. See the format guide for editable fields within each payload. |
 | [Card pictures](cards.md) | 8,612 | Zero-based record number and NTBG signature for each of the two sizes. |
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Extract and rebuild the flat NARC archives in BYYP effect and monmodel PACs.
 
-    python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs --visibility --textures --patterns
+    python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs --visibility --textures --patterns --materials
     python tools/narc.py export model.narc.lz members
     python tools/narc.py build model.narc.lz members build/model.narc.lz
 
@@ -14,6 +14,7 @@ import struct
 import sys
 from pathlib import Path
 
+import yima_material
 import yima_pattern
 import yita
 import yiva
@@ -24,14 +25,14 @@ BLOCK = struct.Struct("<4sI")
 COUNT = struct.Struct("<I")
 ENTRY = struct.Struct("<II")
 ROOT = struct.pack("<IHH", 8, 0, 1)
-ANIMATIONS = (yiva, yita, yima_pattern)
+ANIMATIONS = (yiva, yita, yima_pattern, yima_material)
 EDITABLE_SUFFIXES = tuple(codec.SUFFIX for codec in ANIMATIONS)
 
 # The suffix and both leading words distinguish the six BYYP resource types.
 RESOURCE_TYPES = {
     "_mdl.bin": (b"YIMD", 0x610B0000),
     "_mdlanm.bin": (b"YICA", 0x9F660000),
-    "_matanm.bin": (b"YIMA", 0x9F670000),
+    yima_material.SUFFIX: (b"YIMA", 0x9F670000),
     yima_pattern.SUFFIX: (b"YIMA", 0x9F680000),
     yita.SUFFIX: (b"YITA", 0x9F670000),
     yiva.SUFFIX: (b"YIVA", 0x60CC0000),
@@ -149,7 +150,7 @@ def pack(files: list[tuple[str, bytes]]) -> bytes:
 
 
 def export(source: Path, output: Path, *, visibility: bool = False, textures: bool = False,
-           patterns: bool = False) -> None:
+           patterns: bool = False, materials: bool = False) -> None:
     tree = source.is_dir()
     files = {}
     for path in source.rglob("*.narc.lz") if tree else [source]:
@@ -162,7 +163,8 @@ def export(source: Path, output: Path, *, visibility: bool = False, textures: bo
             raise ValueError(f"{path}: {error}") from error
         for name, blob in entries:
             dest = folder / name
-            for codec, enabled in ((yiva, visibility), (yita, textures), (yima_pattern, patterns)):
+            for codec, enabled in ((yiva, visibility), (yita, textures), (yima_pattern, patterns),
+                                   (yima_material, materials)):
                 if not name.endswith(codec.SUFFIX):
                     continue
                 if dest.with_suffix(".csv").exists() or dest.exists():
@@ -205,7 +207,9 @@ def build(template: Path, directory: Path, output: Path) -> None:
         path = paths[name]
         blob = path.read_bytes()
         if path.suffix.lower() == ".csv":
-            if name.endswith(yima_pattern.SUFFIX):
+            if name.endswith(yima_material.SUFFIX):
+                blob = yima_material.from_csv(blob, members[name])
+            elif name.endswith(yima_pattern.SUFFIX):
                 blob = yima_pattern.from_csv(blob, members[name])
             elif name.endswith(yita.SUFFIX):
                 blob = yita.from_csv(blob)
@@ -241,6 +245,9 @@ def main() -> None:
     dump.add_argument(
         "--patterns", action="store_true", help="export YIMA texture pattern keys as CSV"
     )
+    dump.add_argument(
+        "--materials", action="store_true", help="export YIMA material colors and alpha as CSV"
+    )
     rebuild = commands.add_parser("build", help="rebuild one compressed NARC")
     rebuild.add_argument("template", type=Path)
     rebuild.add_argument("directory", type=Path)
@@ -248,7 +255,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "export":
         export(args.source, args.output, visibility=args.visibility, textures=args.textures,
-               patterns=args.patterns)
+               patterns=args.patterns, materials=args.materials)
     else:
         build(args.template, args.directory, args.output)
 

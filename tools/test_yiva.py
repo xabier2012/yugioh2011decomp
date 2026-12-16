@@ -96,7 +96,8 @@ def test_narc_export_and_inventory(tmp_path):
 
 def test_material_and_pattern_are_distinct():
     blob = struct.pack("<4sIII4sI", b"YIMA", 0x9F670000, 24, 0x10010, b"2211", 0)
-    narc.check_resource("test_matanm.bin", blob)
+    with pytest.raises(ValueError, match="truncated material header"):
+        narc.check_resource("test_matanm.bin", blob)
     with pytest.raises(ValueError, match="header"):
         narc.check_resource("test_texptn.bin", blob)
     with pytest.raises(ValueError, match="header"):

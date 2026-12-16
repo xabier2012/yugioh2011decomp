@@ -1,6 +1,7 @@
 """Shared Unicorn setup for the linked model animation readers."""
 
 import re
+from functools import lru_cache
 from pathlib import Path
 
 import lz
@@ -25,16 +26,23 @@ STACK = 0x023F0000
 RETURN = 0x023F8000
 
 
-def setup(root: Path, data: bytes, allocations: list[int]):
-    if len(data) > MODEL - FILE or sum(allocations) > STACK - HEAP - 0x1000:
-        raise ValueError("animation exceeds replay memory")
-    symbols = (root / "arm9.o.xMAP").read_text(encoding="utf-8", errors="replace")
-    addresses = {
+@lru_cache(maxsize=1)
+def text_addresses(path: Path, mtime_ns: int) -> dict[str, int]:
+    """Parse the link map once per build, even when replaying many members."""
+    symbols = path.read_text(encoding="utf-8", errors="replace")
+    return {
         name: int(address, 16)
         for address, name in re.findall(
             r"^\s*([0-9A-F]{8}) [0-9A-F]{8} \.text\s+(\w+)\s", symbols, re.MULTILINE
         )
     }
+
+
+def setup(root: Path, data: bytes, allocations: list[int]):
+    if len(data) > MODEL - FILE or sum(allocations) > STACK - HEAP - 0x1000:
+        raise ValueError("animation exceeds replay memory")
+    path = (root / "arm9.o.xMAP").resolve()
+    addresses = text_addresses(path, path.stat().st_mtime_ns)
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     cpu.mem_map(0x01FF8000, 0x408000)
     cpu.mem_write(0x01FF8000, (root / "build/itcm.bin").read_bytes())

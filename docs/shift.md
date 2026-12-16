@@ -862,12 +862,13 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-389 pointer sites and the terminator, including 11 for the duel start,
+603 pointer sites and the terminator, including 11 for the duel start,
 12 for the timer draw and player queries, 14 for the BG0 controls,
 seven for the rotation matrices and side markers, 30 for phase buttons,
 30 for [phase selection and playback](#phase-selection-and-playback),
 52 for [phase command dispatch](#phase-command-dispatch),
 56 for [phase graphics and completion](#phase-display-notifications),
+171 for [response scans](#phase-response-scans),
 four references to the OAM managers
 during initialization and drawing, six in the
 window and button constructors, four in the initial text layout, two
@@ -1480,8 +1481,8 @@ the [display updates](#phase-display-notifications) run.
 
 The two veto cases and four accepted choices passed on all 19 links.
 Each accepted choice runs from two initial HUD states. The test detected 14 individual
-instruction changes in `shift-ov003` RAM. It stops before the next duel
-scan. The visible transition and a full turn in melonDS remain open.
+instruction changes in `shift-ov003` RAM. The [response scans](#phase-response-scans)
+continue from the same duel state after the banner disappears.
 
 #### Duel file tables
 
@@ -1567,11 +1568,62 @@ the phase plus one and clears the active flag.
 
 Touch and playback passed for both players and phases in both initial
 states, for 16 transitions per link across all 19 links.
-Each transition checks eight file releases and two map buffer releases.
+Through the first notification 38, each transition checks eight file
+releases and two map buffer releases. The next command reloads and
+releases both icons again.
 The test rejected 18 single-bit changes in `shift-ov003` RAM. The file,
 heap, cache, graphics transfer and OAM hooks check the requests and
 payloads. The name copy runs directly in emulated RAM. The update counts
 refer to this polling order. A full turn on screen remains unverified.
+
+#### Phase response scans
+
+The [phase test](../tools/check_lesson_phase.py) continues the same
+empty-field replay by calling 0x0219D470 after notification 38. The first
+battle update includes a field scan before it reaches the response table.
+The original 200,000-instruction limit stopped at the call to
+`Card_GetSpellSpeed` at 0x0224C8E4. With a 250,000-instruction limit
+the update returns normally. The test checks the calls and state after
+each update, independent of how much of that budget remains.
+
+The dispatch at 0x02243F38 receives the side, 0xFFFE, key 14 and index
+0x56B. The 12-byte entry at 0x022713C4 + 12 × 0x56B points to the
+Thumb wrapper at 0x02243A9C. It passes the side, zero and key 14 to
+0x0224C820. The [static check](../tools/check_shift.py) covers 51
+pointer sites around the dispatcher and scan, plus both Thumb pointers
+in every 16-byte row at 0x0228DDF8.
+
+| Rows (zero-based) | Key | Callback pair | Speed checks per scan |
+| --- | ---: | --- | ---: |
+| 0–5 | 13 | 0x0224C63D, 0x0224C7C1 | 0 |
+| 6–8 | 14 | 0x0224C63D, 0x0224C7C1 | 3 |
+| 9–10 | 13 | 0x0224C55D, 0x0224C669 | 0 |
+| 11–14 | 14 | 0x0224C55D, 0x0224C669 | 0 |
+| 15–59 | 14 | 0x0224C591, 0x0224C6C1 | 45 |
+
+The test compares the 48 card IDs in order for each of three scans.
+The other side responds before the phase change. After it, the active
+side responds first and the other side follows. Each new response
+records action 8 with value zero. For player 0 entering battle the full
+record is `07 03 88 00 08 00 88 00`. Playback consumes all four actions
+without recording new responses. The test checks the count, cursor and
+bytes on either side of the record.
+
+* **Battle.** Stage 3, step 22 queues command 20. Notifications 10 and
+  38 accompany its completion. Query +0x4C is now 3 and +0x74 names the
+  acting player. Live input gets notification 4 on the next update and
+  +0x54 becomes 1. Playback stops at the open query before a fifth
+  action would be needed.
+* **End.** Stage 4 reaches steps 20 and 21 before stage 5 queues command
+  3. It completes with notifications 76 and 38. Command 4 changes the
+  player, advances turn 1 to 2 and sets phase 7. Notification 6 names
+  the new player. Command 2 then runs for that player and stage 1 queues
+  command 10 for the draw phase. The test stops before its banner.
+
+The replay executes notifications 5 and 38 and intercepts the other
+notifications and sound requests. It detected 12 single-bit changes in
+separate copies of `shift-ov003` memory. The field has no playable cards.
+Responses with cards in play and a visible turn in melonDS remain open.
 
 #### Main menu destinations
 

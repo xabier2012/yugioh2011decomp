@@ -216,8 +216,10 @@ class PhaseButtons:
                 calls.append(name)
             elif name == "select":
                 calls.append((name, *args[:2]))
-            elif name == "action":
+            elif name in ("action", "scan"):
                 calls.append((name, *args[:3]))
+            elif name == "speed":
+                calls.append((name, args[0]))
             elif name in ("sound", "notify"):
                 calls.append((name, *args))
                 if name == "notify" and args[0] in (5, 38):
@@ -355,6 +357,17 @@ class PhaseButtons:
             gesture(2, 0, 3, pause=2)
             gesture(2, 0, 3, delay=1)
             gesture(4, 0, 5)
+            table = addr["data_ov003_0228ddf8"]
+            for i in range(60):
+                key = 13 if i < 6 or i in (9, 10) else 14
+                check(f"response row {i} key", word(table + 16 * i + 4), key)
+            for name, symbol in (
+                ("dispatch", "func_ov003_02243f38"),
+                ("scan", "func_ov003_0224c820"),
+                ("speed", "Card_GetSpellSpeed"),
+            ):
+                pc = addr[symbol]
+                hooks.append(cpu.hook_add(UC_HOOK_CODE, observe, name, begin=pc, end=pc))
             for player in (0, 1):
                 for slot, index in ((3, 19), (3, 20), (5, 20)):
                     # Repeat accepted changes with player zero already on screen.
@@ -383,10 +396,19 @@ class PhaseButtons:
         active = addr["data_ov003_02299b60"]
         cursor = addr["data_020b9904"]
         count = addr["data_ov003_022943f8"] + 0x1A0
+        table = addr["data_ov003_0228ddf8"]
+        # Of 60 rows, eight use key 13 and four key-14 rows bypass the speed test.
+        speeds = tuple(("speed", word(table + 16 * i)) for i in (*range(6, 9), *range(15, 60)))
 
-        def update(stage, step, *, phase=2, queued=0, busy=0, expected=()):
+        def scan(side, replay):
+            expected = (("dispatch", side, 0xFFFE, 14, 0x56B), ("scan", side, 0, 14), *speeds)
+            if not replay:
+                expected += (("notify", 54, 3, 1, 0),)
+            return expected
+
+        def update(stage, step, *, phase=2, queued=0, busy=0, expected=(), limit=200000):
             calls.clear()
-            self.call(addr["func_ov003_0219d470"] | 1, limit=200000)
+            self.call(addr["func_ov003_0219d470"] | 1, limit=limit)
             label = f"phase {slot}, player {player}, index {index}, stage {stage}/{step}"
             check(f"{label} return", cpu.reg_read(UC_ARM_REG_R0), 0)
             check(f"{label} duel", word(duel + 0x70), 0)
@@ -395,8 +417,10 @@ class PhaseButtons:
             check(f"{label} phase", word(duel + 0x48), phase)
             check(f"{label} queue", word(control + 8), queued)
             check(f"{label} active", word(control + 12), busy)
-            if tuple(calls) != expected:
-                raise SystemExit(f"{label}: {calls}, expected {expected}")
+            for i, (actual, wanted) in enumerate(zip(calls, expected)):
+                if actual != wanted:
+                    raise SystemExit(f"{label} call {i}: {actual}, expected {wanted}")
+            check(f"{label} calls", len(calls), len(expected))
 
         # A zero LP total takes the end-of-duel branch before the phase handler.
         for side in (0, 1):
@@ -411,7 +435,7 @@ class PhaseButtons:
         store(duel + 0x74, 3)
         store(duel + 0x78, 2)
         store(cursor, output)
-        cpu.mem_write(output - 1, b"\xCC" * 6)
+        cpu.mem_write(output - 1, b"\xCC" * 10)
         update(3, 3)
         check("opened phase query", word(query + 0x4C), 2)
         check("phase query side", word(query + 0x74), player)
@@ -436,12 +460,13 @@ class PhaseButtons:
                 check("veto leaves request empty", word(query + 0x6C), 0)
             check("veto record count", word(count), 0)
             check("veto cursor", word(cursor), output)
-            if cpu.mem_read(output - 1, 6) != b"\xCC" * 6:
+            if cpu.mem_read(output - 1, 10) != b"\xCC" * 10:
                 raise SystemExit("veto modified the action log")
             return
 
         opcode = (player << 15) | (10 + slot)
-        record = bytes((0xCC, 7 | player << 7, slot, 8 | (player ^ 1) << 7, 0, 0xCC))
+        record = bytes((0xCC, 7 | player << 7, slot, 8 | (player ^ 1) << 7, 0))
+        responses = bytes((8 | player << 7, 0, 8 | (player ^ 1) << 7, 0))
         for replay in (False, True):
             if replay:
                 # Rewind the field and the cursor, retaining the actual touch record.
@@ -458,8 +483,8 @@ class PhaseButtons:
             for tick in range(5):
                 # Playback takes the other side's action 8 from the same buffer.
                 expected = ()
-                if not replay and tick == 2:
-                    expected = (("notify", 54, 3, 1, 0),)
+                if tick == 2:
+                    expected = scan(player ^ 1, replay)
                 if not replay and tick == 3:
                     expected = (("action", 8, player ^ 1, 0),)
                 update(3, 215 if slot == 3 else 31, expected=expected)
@@ -473,7 +498,7 @@ class PhaseButtons:
             expected = (("notify", 5, player, slot, 0),)
             if slot == 3:
                 expected += (("sound", 95, 0xFFFFFFFF, 0, 1),)
-            with phase_display(self, files, events, player, slot) as advance:
+            with phase_display(self, files, events, player, slot) as (advance, finish):
                 update(stage, step, phase=slot, busy=1, expected=expected)
                 check("active phase command", word(active), opcode)
                 check("active phase arguments", word(active + 4), 0)
@@ -481,15 +506,79 @@ class PhaseButtons:
                 calls.clear()
                 advance()
                 self.call(addr["func_ov003_021c4028"] | 1, limit=100000)
-            if calls != [("notify", 38, 0, 0, slot + 1)]:
-                raise SystemExit(f"phase completion notifications: {calls}")
-            check("phase command return", cpu.reg_read(UC_ARM_REG_R0), 0)
-            check("phase command idle", word(control + 12), 0)
-            check("phase after command", word(duel + 0x48), slot)
-            check("phase change record count", word(count), 2)
-            check("phase change cursor", word(cursor), output + 4)
-            if cpu.mem_read(output - 1, 6) != record:
-                raise SystemExit(f"phase change corrupted record for player {player}, slot {slot}")
+                finish()
+                if calls != [("notify", 38, 0, 0, slot + 1)]:
+                    raise SystemExit(f"phase completion notifications: {calls}")
+                check("phase command return", cpu.reg_read(UC_ARM_REG_R0), 0)
+                check("phase command idle", word(control + 12), 0)
+                check("phase after command", word(duel + 0x48), slot)
+                check("phase change record count", word(count), 2)
+                check("phase change cursor", word(cursor), output + 4)
+                tail = responses if replay else b"\xCC" * 4
+                if cpu.mem_read(output - 1, 10) != record + tail + b"\xCC":
+                    raise SystemExit(f"phase change corrupted record for player {player}, slot {slot}")
+                self.check_phase_responses(update, scan, player, slot, replay, output, count, cursor)
+                if cpu.mem_read(output - 1, 10) != record + responses + b"\xCC":
+                    raise SystemExit(f"wrong phase responses for player {player}, slot {slot}")
+
+    def check_phase_responses(self, update, scan, player, slot, replay, output, count, cursor):
+        """Check both response scans, then the battle query or the turn change."""
+        addr, word = self.addresses, self.word
+        query = addr["data_ov003_0229dd94"]
+        duel = addr["data_ov003_0229dd14"]
+        queue = addr["data_ov003_02299b68"]
+        active = addr["data_ov003_02299b60"]
+
+        def command(number, side, *, running=False):
+            base = active if running else queue
+            check("follow-up command", word(base), number | (side << 15))
+            check("follow-up arguments", word(base + 4), 0)
+
+        stage, step = (3, 22) if slot == 3 else (4, 2)
+        if slot == 5:
+            update(stage, step, phase=slot)
+        for i, side in enumerate((player, player ^ 1)):
+            # The first battle update includes the field scan before the 60-row table.
+            update(stage, step, phase=slot, expected=scan(side, replay), limit=250000)
+            check("response side", word(query + 0x74), side)
+            check("before response", word(count), 2 + i)
+            expected = () if replay else (("action", 8, side, 0),)
+            update(stage, step, phase=slot, expected=expected)
+            check("after response", word(count), 3 + i)
+            check("response cursor", word(cursor), output + 6 + 2 * i)
+        update(stage, step, phase=slot)
+        if slot == 3:
+            update(3, 22, phase=3, queued=1)
+            command(20, player)
+            update(3, 22, phase=3, expected=(("notify", 10, player, 0, 0), ("notify", 38, 0, 0, 0)))
+            command(20, player, running=True)
+            check("battle query", word(query + 0x4C), 3)
+            check("battle query side", word(query + 0x74), player)
+            check("battle query pending", word(query + 0x54), 0)
+            # Playback has no fifth action to supply.
+            if not replay:
+                update(3, 22, phase=3, expected=(("notify", 4, 3, 0, 0),))
+                check("battle query ready", word(query + 0x54), 1)
+        else:
+            for stage, step in ((4, 20), (4, 21), (5, 0)):
+                update(stage, step, phase=5)
+            update(5, 1, phase=5, queued=1)
+            command(3, player)
+            update(5, 2, phase=5, queued=1, expected=(("notify", 76, player, 0, 0), ("notify", 38, 0, 0, 0)))
+            command(3, player, running=True)
+            command(4, player)
+            other = player ^ 1
+            update(0, 1, phase=7, queued=1, expected=(("notify", 6, other, 0, 0),))
+            command(4, player, running=True)
+            command(2, other)
+            check("next player", word(duel + 0x34), other)
+            check("next turn", word(duel + 0x40), 2)
+            update(1, 0, phase=7)
+            command(2, other, running=True)
+            update(1, 1, phase=7, queued=1)
+            command(10, other)
+        check("final response count", word(count), 4)
+        check("final response cursor", word(cursor), output + 8)
 
     def prepare(self, language):
         # The normal tutorial starts hidden. Replays feed controlled sequences to the real setter.

@@ -27,7 +27,7 @@ MAIN_PALETTE = "func_020832d0"
 SUB_PALETTE = "func_02083310"
 
 
-def phase_transfers(slot, files):
+def phase_transfers(slot, files, *, icons_only=False):
     """Expected calls and payloads, with separate addresses to identify each release."""
     phase = {3: "bp", 5: "ep"}[slot]
     paths = (
@@ -36,7 +36,10 @@ def phase_transfers(slot, files):
         "/duel2d/thinking_bg.LZ5bg", "/Duel2D/chain_anime_pal16.LZ5bg",
         "/Duel2D/info_icons_3.LZ5bg", "/Duel2D/info_icons_31.LZ5bg",
     )
-    for i, path in enumerate(paths):
+    # Notification 38 reloads the two icons twice, once on phase completion
+    # and once when the follow-up command (20 or 3) finishes.
+    for i in range(6 if icons_only else 0, len(paths)):
+        path = paths[i]
         member = 0x023B0000 + i * 0x4000
         raw = ntbg.decode(files[path.lower()])
         if len(raw) > 0x4000:
@@ -80,7 +83,7 @@ def phase_transfers(slot, files):
 
 @contextmanager
 def phase_display(buttons, files, events, player, slot):
-    """Run notification 5, the two display updates and the completion notification."""
+    """Run the banner and both completion notifications through the next command."""
     cpu, addr, word = buttons.cpu, buttons.addresses, buttons.word
     hud = addr["data_ov003_022972d4"]
     state = buttons.start_state
@@ -177,13 +180,18 @@ def phase_display(buttons, files, events, player, slot):
         check("side countdown finished", word(hud + 0x1C), 0)
         check("phase countdown finished", word(hud + 0x20), 0)
 
+    def finish():
+        nonlocal pending
+        consume(None)
+        pending = iter(phase_transfers(slot, files, icons_only=True))
+
     hooks = []
     try:
         names = {item[0] for item in transfers} - {"release"}
         for name in names | {SUBMIT, "DC_FlushRange", wrapper}:
             pc = addr[name]
             hooks.append(cpu.hook_add(UC_HOOK_CODE, intercept, name, begin=pc, end=pc))
-        yield advance
+        yield advance, finish
         consume(None)
         if callers != [0xC8, 0x148]:
             raise SystemExit(f"unexpected phase loader return offsets {callers}")

@@ -99,6 +99,10 @@ src/main/duel_profile.c:
     complete
     .text       start:0x020177f8 end:0x020178a0
 
+src/main/portrait.c:
+    complete
+    .text       start:0x020178a0 end:0x02017bf8
+
 src/main/deck_list.c:
     complete
     .text       start:0x020180d0 end:0x02018230

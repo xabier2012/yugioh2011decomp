@@ -298,6 +298,37 @@ to halfwords. The labels of the individual values are still open.
 directly. The [opponent check](formats/opponents.md) follows the two
 callers through the seek, cache flush, cartridge request and close.
 
+## Portrait orientation
+
+[`Portrait_KeepOrientation`](../src/main/portrait.c) at 0x020178A0
+matches all 856 bytes, including the Thumb jump table at 0x020178F2.
+Its only text relocation calls `_s32_div_f` at offset +0x16.
+
+With bit 31 set, the routine clears that bit and tests the remainder
+modulo 1,000. Seventeen remainders return zero. Otherwise the low
+five bits select the face and the next five select the style. For
+styles 1 through 15, face 7 always returns zero. The other zero result
+is face 10 with bit 20 set or face 11 with it clear. The neighboring
+loader at 0x02017BF8 uses the same bit to select the F or M paths.
+It formats the style number before the face number in the filename.
+
+The [overlay 21 replay](../tools/check_portrait.py) starts at 0x0215C1FC
+with a controlled return value from 0x0201A404. A zero result from
+the orientation test reverses the 64 bytes of each of 64 rows.
+
+| Input from 0x0201A404 | Decision in overlay 21 |
+| --- | --- |
+| 0 or 1 | Call at 0x0215C27C with the word at `gSaveProfile` +0x54 |
+| Above 1 with bit 31 clear | Read the word at 0x020B8FD8 +0x34. Call at 0x0215C2E0 only if its bit 31 is clear |
+| Bit 31 set | Bypass the function and mirror only numbers 68, 106 and 125 after clearing the flag |
+
+The replay checks 2,000 NPC inputs and 4,096 packed appearances
+directly. Ten overlay cases check the argument, call count, complete
+pixel buffer and both guards. Ten independent RAM changes failed
+these checks, including a redirected jump table entry and a shortened
+loop at each call site. The replay stops at 0x0215C330 before upload.
+The visible orientation during a duel remains open.
+
 ## Overlay 0 display effects
 
 The [first ten functions](../src/ov000/effects.c) link from C and cover

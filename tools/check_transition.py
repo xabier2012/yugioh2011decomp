@@ -16,6 +16,7 @@ from check_country import check_country
 from check_heaps import check_heaps
 from check_lesson import check_duel_start, check_lesson_frames
 from check_overlay18 import check_menu_destination, check_overlay18_menu
+from check_portrait import check_portrait
 from check_shift import check, overlays
 from check_title import check_labels, check_overlay18, check_title
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
@@ -2046,6 +2047,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     }
     check_heaps(root, addresses, table)
     check_byte_readers(root, addresses, table)
+    check_portrait(root, addresses, table)
     check_displays(root, table, addresses)
     check_frame_loop(root, addresses)
     # Overlay 29 reads contact and both coordinates directly from gTouch.
@@ -2640,7 +2642,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "20 frame loop cases, 25 tutorial fields and queues, 29 setup and 2 start graphics per lesson, "
         "18 dialogue exits and follow-ups, page turns, cursors and card state icons in 7 languages, "
         "both OAM managers and uploads, duel timer sprites, BG0 controls, duel start animation, duel cleanup, "
-        "14 routes in 31, 0xA81 deck selection, 0xA82, 72 profile weight cases, "
+        "14 routes in 31, 0xA81 deck selection, 0xA82, 72 profile weight cases, portrait orientation, "
         "13 post-duel modes and 49 deck pairs, 35 -> 18, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"
     )

@@ -79,7 +79,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    now link from C, as do the [duel model overlays](code_progress.md#duel-model-overlays)
    and [sound wrappers](code_progress.md#sound-initialization-and-timer).
    The [profile weights and status reader](code_progress.md#duel-profile-weights-and-status-reads)
-   extend the continuous run from 0x020172E8 through 0x020178A0.
+   and [portrait orientation](code_progress.md#portrait-orientation)
+   extend the continuous run from 0x020172E8 to 0x02017BF8.
+   The face loader at that address still uses the original object.
    The [0xA81 replay](formats/rpg_ws.md#commands-0xa81-and-0xa82)
    covers mode 1, kinds 3–5 and modes 5–9. Next, reconstruct the setup
    routine at 0x02016D68 and exercise the deck loaders with real files.

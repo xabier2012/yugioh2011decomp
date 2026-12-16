@@ -2,6 +2,7 @@
 #pragma thumb on
 
 #include "card.h"
+#include "deck.h"
 #include "functions.h"
 #include "os.h"
 #include "rom_file.h"
@@ -19,8 +20,6 @@ extern const char data_020aab84[]; // "Deck/%s.ydc"
 extern const char data_020aab90[]; // "/Bin/DECK_FileIdx.bin"
 extern const char data_020aaba8[]; // "/Bin/DECK_FileName.bin"
 extern const char data_020aabc0[]; // "Deck/RPG001_0_Syoki.ydc"
-
-s32 func_02019ca4(void);
 
 s32 func_020180d0(void) {
     return 21;
@@ -73,8 +72,8 @@ const char *DeckList_GetFilePath(s32 index) {
     return data_020aabc0;
 }
 
-s32 func_02018198(void) {
-    return func_02019ca4();
+s32 DeckList_GetParticipantId(s32 deckIndex) {
+    return func_02019ca4(deckIndex);
 }
 
 const char *DeckList_GetName(s32 index) {

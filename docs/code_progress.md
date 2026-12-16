@@ -177,6 +177,26 @@ mixed patterns. Using +0x10 for the field at +0x12 changed the word at
 `gDuelSetup` +0x488. Comparing the kind against 4 instead of 6 changed
 the fourth participant from the story value to the script value.
 
+## Post-duel modes and deck pairs
+
+The [story handlers](../src/main/story_duel.c) at 0x020172E8–0x020174FC
+match 532 bytes and 44 ELF relocations. Each copies an optional name to
+`gStorySave` +4, sets `alternateOverlay18` and stores a mode from 1 to 13.
+The [linked test](../tools/check_byte_readers.py) calls every entry with
+and without the name. Mode 5 clears `gDuelSetup` +0xA8. It stores 5 at
++0xCC if flag 0x2733 or 0x2734 is set. Otherwise it checks 0x2735 and,
+if clear, 0x2736. Both of these paths store 8.
+
+The [deck pair unit](../src/main/duel_records.c) at 0x02017768–0x020177F8
+matches 144 bytes, seven relocations and the 196-byte table at 0x0209B760.
+Both ordered wrappers place the first deck in the low half. All 49
+original pairs return their index and all reversed pairs return −1.
+`DuelRecords_FindPairByDeck` instead compares the low half of the input
+against either deck. All 98 indices resolve to their own pair with
+0xFFFF in the high half. Each also survives a conversion to participant
+ID and back. See [0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82)
+for how the script uses these lookups.
+
 ## Overlay 0 display effects
 
 The [first ten functions](../src/ov000/effects.c) link from C and cover

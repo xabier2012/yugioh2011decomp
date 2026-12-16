@@ -274,7 +274,43 @@ directly. The following results use controlled arguments.
   and incremented by 9 with 32-bit wraparound, then multiplied by
   0x82EA and divided by 0xFA00 for the field at +0x18.
 
-**Open.** The 0xA81 test substitutes cache, card and text initialization
-and flag queries. It stops at query 0x29D0 before deck selection. The
-stores in the script files establish instruction locations. Which
-story paths execute them and what the 0xA82 fields represent remain open.
+### Deck selection in 0xA81
+
+**Verified with controlled inputs.** Four cases stop at flag query
+0x29D0 to inspect the slots. Five more continue through the calls to
+`GameText_Free` and `Card_FreeAll` with mode 1 and all flag queries
+returning zero. Setup +0xB8 receives 144000. The selector from record
++0x1A gives profile mode 1 for 4 and 5, and mode 0 for 3 and 6.
+
+The initial values at `gDuelSetup` +0xE8 serve as deck indices on
+this path. A zero at +0xBC gives two slots. Kinds 2 and 7 copy slot
+1 to slot 3 and force four slots. For each slot the code maps indices
+2 through 300 to participant IDs at +0xD8 using
+`DeckList_GetParticipantId`. The table shows the calls observed with
+the final loaders intercepted.
+
+| Tested indices | Calls |
+| --- | --- |
+| 0, 1 | 0x020185DC with the slot |
+| 2, 21 | 0x020189B8 with the slot, participant and original deck index |
+| 22, 91, 173, 174, 300 | 0x02018BD8 maps the participant back to a deck index for 0x020189B8. Index 300 maps to participant 227 and back to index 93. |
+| 301 | Neither loader runs for this slot. |
+
+With four slots the loop copies the profile name at +0x2448 to setup
++0x316 on each pass. It packs slots 1 and 3 into the high and low
+halves of a word. [The pair lookup](../code_progress.md#post-duel-modes-and-deck-pairs)
+uses only the low half. Decks 173 and 174 select text 4763 and deck
+91 selects 4756. The result goes to setup +0x350, with an empty
+string on a miss. Setup +0x314 and +0x315 receive bits 27–29 of
+profile +0x243C and bits 8–10 of +0x2438, respectively.
+
+In separate base RAM tests, lowering the direct deck limit to 20
+changed the calls for index 21. Shifting the first language field
+one extra bit failed the name check. Changing the mode 5 result for
+flag 0x2735 to 7 and shortening the pair scan to 48 also failed.
+
+**Open.** The replay controls cache, card and text initialization,
+flag queries, text lookup, final deck loading and cleanup. The stores
+in the script files establish instruction locations. Which paths run
+in a playthrough, the special modes and the meaning of the 0xA82
+fields remain open.

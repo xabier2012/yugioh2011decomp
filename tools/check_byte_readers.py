@@ -4,7 +4,9 @@ import struct
 
 from check_shift import check
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
-from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_SP
+from unicorn.arm_const import (
+    UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_SP,
+)
 
 STOP = 0x023F8000
 COMMAND = 0x02360000
@@ -12,7 +14,7 @@ BASE = 0x02361000
 
 
 def check_byte_readers(root, addresses, table):
-    """Use a private RAM image so partial duel setup cannot affect the title tests."""
+    """Use a private RAM image so duel setup cannot affect the title tests."""
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     cpu.mem_map(0x02000000, 0x400000)
     cpu.mem_write(0x02000000, (root / "build/arm9.bin").read_bytes())
@@ -38,20 +40,45 @@ def check_byte_readers(root, addresses, table):
     story = addresses["gStorySave"]
     setup = addresses["gDuelSetup"]
     reads = []
+    flags = []
+    enabled = None
+    stop_after_slots = False
+    actions = []
 
     def trace(uc, pc, size, name):
         arg = uc.reg_read(UC_ARM_REG_R0)
         if name.startswith("Bytes_"):
             reads.append((name, arg))
             return
-        if name == "func_0201b36c" and arg == 0x29D0:
-            uc.reg_write(UC_ARM_REG_PC, STOP)
+        result = 0
+        if name == "func_0201b36c":
+            flags.append(arg)
+            if stop_after_slots and arg == 0x29D0:
+                uc.reg_write(UC_ARM_REG_PC, STOP)
+                return
+            result = int(arg == enabled)
+        elif name == "Save_SetProfileMode":
+            actions.append(("profile", arg))
             return
-        uc.reg_write(UC_ARM_REG_R0, 0)
+        elif name == "func_020185dc":
+            actions.append(("player", arg))
+        elif name == "func_02018bd8":
+            actions.append(("map", arg, uc.reg_read(UC_ARM_REG_R1)))
+            return
+        elif name == "func_020189b8":
+            actions.append(("deck", arg, uc.reg_read(UC_ARM_REG_R1), uc.reg_read(UC_ARM_REG_R2)))
+        elif name == "GameText_Get":
+            actions.append(("text", arg))
+            result = BASE + 0x200
+        elif name in ("GameText_Free", "Card_FreeAll"):
+            actions.append((name,))
+        uc.reg_write(UC_ARM_REG_R0, result)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
     for name in ("Bytes_ReadLE16", "Bytes_ReadLE32", "func_02051aac", "Card_InitFiles",
-                 "Card_LoadAll", "GameText_Load", "func_0201b36c"):
+                 "Card_LoadAll", "GameText_Load", "func_0201b36c", "Save_SetProfileMode",
+                 "func_020185dc", "func_02018bd8", "func_020189b8", "GameText_Get",
+                 "GameText_Free", "Card_FreeAll"):
         pc = addresses[name]
         cpu.hook_add(UC_HOOK_CODE, trace, name, begin=pc, end=pc)
 
@@ -84,7 +111,42 @@ def check_byte_readers(root, addresses, table):
         check("scaled third word", word(buffer + 0x18), scaled)
         check("table entry", word(buffer + 0x2AC), word(addresses["data_ov031_02180ad8"] + 4 * (index + 1)))
 
-    # Stop at the first flag query after the four participants. The deck path comes later.
+    for mode in range(1, 14):
+        for enabled in ([None, *range(0x2733, 0x2737)] if mode == 5 else [None]):
+            for pointer in (0, BASE + 0x100):
+                flags.clear()
+                store(state + 0x2C, 0xFFFFFFFF)
+                store(setup + 0xA8, 123)
+                store(setup + 0xCC, 456)
+                cpu.mem_write(story + 4, b"Keep\0")
+                call(addresses[f"Story_SetPostDuelMode{mode}"] | 1, 0, pointer)
+                if cpu.mem_read(story + 4, 5) != (b"Test\0" if pointer else b"Keep\0"):
+                    raise SystemExit(f"post-duel mode {mode}: optional name mismatch")
+                check("post-duel mode", word(state + 0x2C), 0x10000 | mode)
+                check("mode reset", word(setup + 0xA8), 0 if mode == 5 else 123)
+                value = 5 if enabled in (0x2733, 0x2734) else 8
+                check("mode option", word(setup + 0xCC), value if mode == 5 else 456)
+                queries = list(range(0x2733, (enabled or 0x2736) + 1)) if mode == 5 else []
+                if flags != queries:
+                    raise SystemExit(f"post-duel mode {mode}: flag queries {flags}")
+
+    # Ordered pair lookups use both halves. Team name selection uses only the low one.
+    for index in range(49):
+        packed = call(addresses["DuelRecords_GetPackedPair"] | 1, index)
+        first, second = packed & 0xFFFF, packed >> 16
+        for suffix in ("", "Alt"):
+            entry = addresses["DuelRecords_FindPair" + suffix] | 1
+            check("ordered pair", call(entry, first, second), index)
+            check("reversed pair", call(entry, second, first), 0xFFFFFFFF)
+        for deck in (first, second):
+            check("name pair", call(addresses["DuelRecords_FindPairByDeck"] | 1, 0xFFFF0000 | deck), index)
+            participant = call(addresses["DeckList_GetParticipantId"] | 1, deck)
+            check("participant", call(addresses["DuelRecords_GetParticipantId"] | 1, deck), participant)
+            check("deck", call(addresses["DuelRecords_GetDeckIndex"] | 1, participant), deck)
+    check("unknown pair", call(addresses["DuelRecords_FindPairByDeck"] | 1, 173 << 16), 0xFFFFFFFF)
+
+    # Isolate all four participants before the kind-specific paths overwrite them.
+    stop_after_slots = True
     record = BASE + 1
     store(COMMAND, 1)
     store(COMMAND + 4, 0x100)
@@ -119,3 +181,54 @@ def check_byte_readers(root, addresses, table):
             check(f"participant field {i}", word(setup + 0x468 + 4 * i), fields[5 + i])
         if reads != [("Bytes_ReadLE16", addr) for addr in expected]:
             raise SystemExit(f"0xA81 halfword reads {reads}")
+
+    # Continue through deck selection and both team names, with deck loading stubbed.
+    stop_after_slots = False
+    profile = addresses["gSaveProfile"]
+    cpu.mem_write(BASE + 0x200, b"Pair\0")
+    cpu.mem_write(profile + 0x2448, b"Local\0")
+    store(profile + 0x2438, 5 << 8)
+    store(profile + 0x243C, 3 << 27)
+    store(story + 0x36, 174)
+    # Each tuple contains the script kind, profile selector, deck indices and team text ID.
+    for kind, selector, ids, text in (
+        (0, 3, (2, 21, 22, 300), None),
+        (7, 4, (0, 21, 22, 174), None),
+        (7, 5, (1, 173, 300, 91), 4763),
+        (7, 6, (0, 91, 301, 173), 4756),
+        (2, 4, (1, 174, 3, 4), 4763),
+    ):
+        actions.clear()
+        fields[1:5] = ids
+        fields[12], fields[13], fields[19], fields[21] = 1, selector, kind, 0
+        cpu.mem_write(record, struct.pack("<30H", *fields))
+        cpu.mem_write(setup + 0x314, b"!" * 0x42)
+        call(dispatcher, 0xA81, COMMAND)
+        check("mode 1 timer", word(setup + 0xB8), 144000)
+        check("four slots", word(setup + 0xBC), int(kind != 0))
+        decks = ids[:2] if not kind else (*ids[:2], 174 if kind == 2 else ids[2], ids[1])
+        expected = []
+        for slot, deck in enumerate(decks):
+            check("selected index", word(setup + 0xE8 + 4 * slot), deck)
+            expected.append(("profile", int(selector in (4, 5))))
+            if deck <= 1:
+                expected.append(("player", slot))
+            elif deck < 301:
+                participant = {2: 7, 21: 30, 22: 31, 91: 225, 173: 361, 174: 362, 300: 227}[deck]
+                check("mapped participant", word(setup + 0xD8 + 4 * slot), participant)
+                if deck > 21:
+                    expected.append(("map", slot, participant))
+                expected.append(("deck", slot, participant, 93 if deck == 300 else deck))
+            if text is not None:
+                expected.append(("text", text))
+        expected.extend([("GameText_Free",), ("Card_FreeAll",)])
+        if actions != expected:
+            raise SystemExit(f"0xA81 {ids}: deck actions {actions}, expected {expected}")
+        if kind:
+            if cpu.mem_read(setup + 0x314, 8) != b"\x03\x05Local\0":
+                raise SystemExit("0xA81 profile name or languages differ")
+            other = b"Pair\0" if text is not None else b"\0"
+            if cpu.mem_read(setup + 0x350, len(other)) != other:
+                raise SystemExit("0xA81 opponent team name differs")
+        elif cpu.mem_read(setup + 0x314, 0x42) != b"!" * 0x42:
+            raise SystemExit("0xA81 wrote team names for a two-slot duel")

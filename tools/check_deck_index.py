@@ -141,8 +141,8 @@ def run(root: Path, image: Path):
     # Overlay 7 splits the word returned by 0x02017778 into two deck indices.
     # A mapped ID with bit 15 set would use the other caller at 0x02017FF8.
     for pair in range(49):
-        packed = call("func_02017778", pair)
-        check("reverse deck pair", call("func_02017784", packed), pair)
+        packed = call("DuelRecords_GetPackedPair", pair)
+        check("reverse deck pair", call("DuelRecords_FindPackedPair", packed), pair)
         for i in (packed & 0xFFFF, packed >> 16):
             identifier = call("func_02019ca4", i)
             if i >= len(stems) or identifier & 0x8000:

@@ -519,6 +519,14 @@ In the original overlay 0, the literal at 0x02141944 takes addend 0x10
 and those at 0x02141AAC and 0x02141B6C take 0x58. The next BSS object
 starts at 0x021463DC. These fixes are already in the checked-in config.
 
+## 13. Deck pair table
+
+The only relocations to 0x0209B760 are the three loads at 0x02017780,
+0x020177A4 and 0x020177DC in [duel_records.c](../src/main/duel_records.c).
+Rename `data_0209b760` to `sDeckPairs`, mark it `local` and assign
+0x0209B760–0x0209B824 to that unit's `.rodata`. The table ends at the
+next symbol. Its 49 packed words match the delinked object byte for byte.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

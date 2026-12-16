@@ -5,6 +5,7 @@
 
 #include "card.h"
 #include "display_transfer.h"
+#include "duel_records.h"
 #include "functions.h"
 #include "gx.h"
 #include "mi.h"

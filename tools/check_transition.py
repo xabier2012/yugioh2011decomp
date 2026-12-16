@@ -826,7 +826,7 @@ def check_duel_records(cpu, addresses, call, store):
         check(f"single {i}", call(current), i + 1)
 
     store(setup + 0xBC, 1)
-    table = cpu.mem_read(addresses["data_0209b760"], 49 * 4)
+    table = cpu.mem_read(addresses["sDeckPairs"], 49 * 4)
     for i, (first, second) in enumerate(struct.iter_unpack("<HH", table)):
         store(setup + 0xEC, 0xCAFE0000 | first)
         store(setup + 0xF4, 0xBEEF0000 | second)
@@ -2461,7 +2461,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "gender, name, appearance, menu dialogs, collection threshold, 34 submenu actions, "
         "20 frame loop cases, 25 tutorial fields and queues, 29 temporary graphics per lesson, "
         "18 dialogue exits and follow-ups, page turns and dismissal in 7 languages, duel cleanup, "
-        "14 routes in 31, byte readers for 0xA81 and 0xA82, 35 -> 18, "
+        "14 routes in 31, 0xA81 deck selection, 0xA82, 13 post-duel modes and 49 deck pairs, 35 -> 18, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"
     )
 

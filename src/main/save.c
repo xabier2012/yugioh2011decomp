@@ -4,6 +4,7 @@
 
 #include "card.h"
 #include "card_lists.h"
+#include "duel_records.h"
 #include "functions.h"
 #include "mi.h"
 #include "os.h"

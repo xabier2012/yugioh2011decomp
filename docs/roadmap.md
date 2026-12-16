@@ -72,8 +72,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    and substring search now meet the transition pair at 0x02016CF4.
    The [little-endian readers](code_progress.md#little-endian-readers)
    extend the continuous stretch from 0x020166DC to 0x02016D68.
-   Next, reconstruct the duel setup for script command 0xA81, including
-   the deck selection after the four participants. Revisit the 128-byte
+   The [post-duel modes and deck pairs](code_progress.md#post-duel-modes-and-deck-pairs)
+   now link from C. The [0xA81 replay](formats/rpg_ws.md#commands-0xa81-and-0xa82)
+   follows mode 1 through deck selection and team names. Next, reconstruct
+   the setup routine at 0x02016D68, check its special modes and exercise
+   the deck loaders with real files. Revisit the 128-byte
    search gap at 0x02015134. The 304-byte heap setup at 0x020165AC still
    needs a matching literal pool.
    `ninja code-progress` reports

@@ -265,7 +265,11 @@ directly. The following results use controlled arguments.
   at 0x020B8F24. Four participant IDs default to the halfwords starting
   at +2. Slot 2 uses the story value unless the byte at +0x458 is 7.
   Slot 3 uses it for 2 or 6. The story value comes from +0x54 for mode
-  3 and +0x36 otherwise. Slots start at zero.
+  3 and +0x36 otherwise. Slots start at zero. At 0x02016EAE and
+  0x02016ECE, two loops widen the final five halfwords without sign
+  extension. The two values at record +0x32 go to `gGameState` +0x14CC
+  and the three at +0x36 go to +0x14D4. The last word ends immediately
+  before the [display transfer queue](../shift.md#frame-queue-processing).
 * **0xA82** calls 0x02165044. Its second argument can be null to keep
   the previous name. The first word plus one, truncated to 16 bits,
   selects an entry at 0x02180AD8. The [word reader](../code_progress.md#little-endian-readers)

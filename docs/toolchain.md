@@ -322,6 +322,12 @@ Found with `mwcc_scan.py --asm` probes while matching the text getters of `src/m
 - `sizeof` makes a comparison unsigned: `cid < FIRST + ARRAY_COUNT(table)` ends in `bhs` where
   the same test against a plain constant ends in `bge` (`Card_GetArtwork`).
 
+In [overlay heap setup](../src/main/overlay_heap.c), keeping a local
+pointer to `gOverlayState` after the search swaps r6 and r7 in 19
+Thumb instructions. Direct field access gives r7 to the first index
+and later the state, leaving r6 for the heap start. Keeping a separate
+pointer to the heap field also preserves the literal with addend 0x2C.
+
 ### Order of the back end (from the compiler binary)
 
 `mwccarm.exe` of dsi/1.2p1 holds the labels of a listing of its back end, one per phase, in

@@ -66,12 +66,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    including all six BG3 palette steps. The [frame queues](shift.md#frame-queue-processing)
    and [main loop](shift.md#main-loop) lead into the
    [heap helpers](code_progress.md#heap-routing-and-cleanup), linked
-   through 0x020165AC. [Overlay loading](code_progress.md#overlay-loading)
-   links from 0x020166DC through 0x02016848, including the request table
+   through 0x020165AC. [Heap setup and overlay loading](code_progress.md#overlay-loading)
+   link from there through 0x02016848, including both request tables
    and file table buffer. [Localized file loading](code_progress.md#localized-file-loading)
    and substring search now meet the transition pair at 0x02016CF4.
    The [little-endian readers](code_progress.md#little-endian-readers)
-   extend the continuous stretch from 0x020166DC to 0x02016D68.
+   extend the continuous stretch from 0x020151B4 to 0x02016D68.
    The [post-duel modes and deck pairs](code_progress.md#post-duel-modes-and-deck-pairs)
    now link from C, as do the [duel model overlays](code_progress.md#duel-model-overlays)
    and [sound wrappers](code_progress.md#sound-initialization-and-timer).
@@ -79,9 +79,7 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    through 0x020177F8. The [0xA81 replay](formats/rpg_ws.md#commands-0xa81-and-0xa82)
    covers mode 1, kinds 3–5 and modes 5–9. Next, reconstruct the setup
    routine at 0x02016D68 and exercise the deck loaders with real files.
-   Revisit the 128-byte
-   search gap at 0x02015134. The 304-byte heap setup at 0x020165AC still
-   has a register allocation mismatch.
+   Revisit the 128-byte search gap at 0x02015134.
    `ninja code-progress` reports
    the remaining unclassified code separately. Map the other overlays
    and ITCM before computing a game-wide percentage.

@@ -17,6 +17,13 @@ typedef struct {
 
 extern OverlayEntry gOverlayEntries[];
 
+typedef struct {
+    /* 0x00 */ void *heap;
+    /* 0x04 */ s32 previousIndex;
+} OverlayContext;
+
+extern OverlayContext gOverlayContext[];
+
 // Absolute symbols supplied by the linker for FS_LoadOverlayInfo.
 extern const char OVERLAY_5_ID[];
 extern const char OVERLAY_49_ID[];
@@ -29,6 +36,7 @@ void Overlay_ClearVBlankCallback(void);
 void Overlay_SetScanlineCallback(OverlayCallback callback);
 void Overlay_RequestTransition(s32 firstIndex, s32 secondIndex, OverlayCallback callback);
 void Overlay_ApplyTransition(void);
+void Overlay_ConfigureHeap(BOOL reserveOverlays);
 void Overlay_Init(void);
 BOOL Overlay_LoadByIndex(s32 index);
 void Overlay_LoadRequested(void);

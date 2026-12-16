@@ -529,6 +529,15 @@ next symbol. Its 49 packed words match the delinked object byte for byte.
 
 ## 14. Overlay IDs in file system queries
 
+The ordinary path of [overlay heap setup](../src/main/overlay_heap.c)
+loads 49 from 0x020166D0 before calling `FS_LoadOverlayInfo` at 0x0201664C.
+The ELF relocation at +0x124 targets `OVERLAY_49_ID`. The special path
+uses the local table at 0x0209B670 and an immediate 47. Rename
+`data_0209b670` to `sOverlayHeapRequests`, mark it `local` and assign
+the 48 bytes through 0x0209B69F to this unit. Its only reference comes
+from 0x020166C8. Keep the eight-byte `gOverlayContext` at 0x020B9924
+global for users in main and overlays 28, 30, 32 and 34.
+
 Three Thumb literal loads supply the third argument of
 `FS_LoadOverlayInfo` in [overlay_models.c](../src/main/overlay_models.c).
 The literal at 0x02017530 is 5. The pair at 0x0201763C and 0x02017644
@@ -539,6 +548,7 @@ assigned in the generated linker script.
 Use the following entries in the main relocation file, in address order.
 
 ```text
+from:0x020166d0 kind:overlay_id to:0x00000031 module:overlay(49)
 from:0x02017530 kind:overlay_id to:0x00000005 module:overlay(5)
 from:0x0201763c kind:overlay_id to:0x00000005 module:overlay(5)
 from:0x02017644 kind:overlay_id to:0x00000031 module:overlay(49)

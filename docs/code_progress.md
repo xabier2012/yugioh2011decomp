@@ -110,10 +110,32 @@ does not classify adjacent functions or indirect calls.
 
 ## Overlay loading
 
+[Heap setup](../src/main/overlay_heap.c) links from C at 0x020165AC.
+All 304 code bytes, the 48-byte table, eight bytes of BSS and 17 text
+relocations match. The reference at +0x12C uses the beginning of
+`.bss` in the compiled object, where `gOverlayContext` starts.
+Its first word receives the heap handle. The transition request at
+0x02016CF4 stores the previous first index in the next word.
+
+The table at 0x0209B670 contains six pairs of identical numbers. The
+loop reads the first word of the first five pairs in order (31, 29,
+32, 34, 30) and compares it with both request indices. The first match
+wins. It clears the callbacks and unloads overlay 41 even when its active
+flag is clear. The new heap starts after the selected overlay's image
+and BSS. Request 31 also queries 47 but keeps the boundary from 31.
+
+For ordinary requests the reserved layout starts after overlay 49 and
+the duel layout starts at the arena low address. Repeating an ordinary
+layout leaves the existing heap intact. The size calculation rounds the
+arena high address down and the start up to multiples of four. The extra
+deduction at stack offset 4 stays zero on both paths. The original start
+address goes to the heap constructor. The reserved path requests overlay
+41 when inactive and sets the active flag before installing its callbacks.
+
 [The loader](../src/main/overlay_loader.c) covers 0x020166DC–0x02016848.
 All five functions, 364 bytes of code, 44 bytes of file settings, the 400-byte
 request table and the 8 KiB file table buffer match. The 37 ELF relocations agree by
-offset, type, symbol and addend. The preceding heap setup remains delinked.
+offset, type, symbol and addend.
 
 The loader at 0x0201671C indexes 50 eight-byte records at 0x020A9CF8.
 The first word gives the ROM overlay ID. Request indices 0, 1, 2, 3,

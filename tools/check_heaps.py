@@ -230,6 +230,11 @@ def check_overlay_loader(cpu, addresses, table, word, store, call):
         elif name == "func_02036d28":
             events.append(("load", a))
             result = int(a != reject)
+        elif name == "Overlay_Install41Callbacks":
+            check("active before installing callbacks", word(state + 0x48), 1)
+            events.append(("install", 41))
+        elif name == "Overlay_Clear41Callbacks":
+            events.append(("clear", 41))
         elif name == "FS_UnloadOverlay":
             check("unload processor", a, 0)
             events.append(("unload", b))
@@ -245,8 +250,8 @@ def check_overlay_loader(cpu, addresses, table, word, store, call):
         uc.reg_write(UC_ARM_REG_R0, result)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
-    for name in ("FS_LoadOverlayInfo", "FS_UnloadOverlay", "Link_GetMode", "func_02036d28", "func_02011c9c",
-                 "func_02011cf0", "FS_SetDefaultDMA", "DC_StoreAll", "OS_EnableIrqMask", "FS_LoadTable"):
+    for name in ("FS_LoadOverlayInfo", "FS_UnloadOverlay", "Link_GetMode", "func_02036d28", "Overlay_Install41Callbacks",
+                 "Overlay_Clear41Callbacks", "FS_SetDefaultDMA", "DC_StoreAll", "OS_EnableIrqMask", "FS_LoadTable"):
         address = addresses[name]
         cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address)
 
@@ -257,18 +262,18 @@ def check_overlay_loader(cpu, addresses, table, word, store, call):
 
     def heap(base):
         check("overlay heap", word(state + 0x2C), base)
-        check("shared overlay heap", word(addresses["data_020b9924"]), base)
+        check("shared overlay heap", word(addresses["gOverlayContext"]), base)
         check("overlay heap end", word(base + 0x1C), high)
 
     call("Overlay_Init")
-    expect(("info", 49), ("load", 41), ("irq", 1 << 18), ("table", 0, 0),
+    expect(("info", 49), ("load", 41), ("install", 41), ("irq", 1 << 18), ("table", 0, 0),
            ("table", addresses["sFileTableBuffer"], 0x1800))
     heap(low + 0x31080)
     check("initial first ID", word(state + 16), none)
     check("initial second ID", word(state + 20), none)
     # Replace the pending menu request with the duel before touching either overlay.
     game = addresses["gGameState"]
-    previous = addresses["data_020b9924"] + 4
+    previous = addresses["gOverlayContext"] + 4
     menu = addresses["Overlay31_RunThreeStages"]
     duel = addresses["func_ov003_0214651c"]
     store(previous, none)
@@ -286,7 +291,7 @@ def check_overlay_loader(cpu, addresses, table, word, store, call):
     check("deferred callback", word(game), 0)
     check("deferred VBlank clear", word(game + 4), menu)
     call("Overlay_ApplyTransition")
-    expect(("unload", 41), ("info", 49), ("dma", 2), ("load", 3), ("dma", 2),
+    expect(("clear", 41), ("unload", 41), ("info", 49), ("dma", 2), ("load", 3), ("dma", 2),
            ("load", 5), ("store",))
     heap(low)
     check("duel loaded", word(state + 28), 1)
@@ -303,7 +308,7 @@ def check_overlay_loader(cpu, addresses, table, word, store, call):
     call("Overlay_ApplyTransition")
     check("null callback preserves duel callback", word(game), duel)
     check("consumed failed request", word(state + 32), 0)
-    expect(("unload", 41), ("info", 31), ("info", 47), ("unload", 3), ("unload", 5),
+    expect(("clear", 41), ("unload", 41), ("info", 31), ("info", 47), ("unload", 3), ("unload", 5),
            ("dma", 2), ("load", 31), ("dma", 2), ("load", 1), ("store",))
     heap(low + 0x1F080)
     check("failed pair", word(state + 28), 0)
@@ -385,3 +390,45 @@ def check_overlay_loader(cpu, addresses, table, word, store, call):
     expect(("unload", 49))
     model_state(0)
     check("reserved duel slot", word(state + 0x14), none)
+
+    # Use this ROM's extents for both request slots. Table order wins when
+    # both requests are special, even when the first slot has a smaller ID.
+    mode = addresses["gFileSettings"] + 4
+    reject = None
+    special = (31, 29, 32, 34, 30)
+    for selected in special:
+        for first, second in ((selected, none), (20, selected), (30, selected)):
+            store(state, first)
+            store(state + 4, second)
+            call("Overlay_ConfigureHeap", 1)
+            queries = [("info", selected)]
+            if selected == 31:
+                queries.append(("info", 47))
+            expect(("clear", 41), ("unload", 41), *queries)
+            check("special heap mode", word(mode), 1)
+            check("overlay 41 inactive", word(state + 0x48), 0)
+            heap(sum(table[f"ov{selected:03}"][1:4]))
+
+    # The sixth pair (20, 20) lies outside the search. Transition back to
+    # the reserved layout, then confirm that a second request keeps live data.
+    store(state, 20)
+    store(state + 4, none)
+    call("Overlay_ConfigureHeap", 1)
+    expect(("info", 49), ("load", 41), ("install", 41))
+    check("ordinary heap mode", word(mode), 0)
+    heap(start)
+    block = call("Heap_Alloc", 32, 4, 1)
+    if not start < block < high:
+        raise SystemExit(f"reserved heap allocation at {block:#x}")
+    store(block, 0x12345678)
+    call("Overlay_ConfigureHeap", 1)
+    expect()
+    check("preserved allocation", word(block), 0x12345678)
+    check("preserved used block", word(start + 0x2C), block - 16)
+    call("Heap_Free", block)
+    call("Overlay_ConfigureHeap", 0)
+    expect(("clear", 41), ("unload", 41), ("info", 49))
+    heap(low)
+    check("unreserved layout", word(state + 0x34), 0)
+    call("Overlay_ConfigureHeap", 0)
+    expect()

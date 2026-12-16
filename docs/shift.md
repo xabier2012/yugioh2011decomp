@@ -370,12 +370,22 @@ query returns 0x1800. The next call passes that size and the linked
 8 KiB buffer. Overlay metadata, file operations, the two overlay 41
 callbacks, IRQ mask setup and cache writeback are controlled.
 
-The linked heap setup starts after overlay 49 at startup and at the
+The [linked heap setup](code_progress.md#overlay-loading) starts after overlay 49 at startup and at the
 arena low address for the duel pair. Request 31 queries 31 and 47 but
 uses the end of 31. The test checks the new heap header each time.
 Rejecting 31 still attempts overlay 1 and leaves the previous IDs
 with the loaded flag clear. A separate extra load changes the DMA
 field in emulated RAM and checks the retained second ID on unload.
+
+With the actual overlay table from each ROM, the test exercises all
+five special indices in each slot. Pairing each with 30 checks table
+priority. Index 20 alone must leave the special layout despite the
+sixth pair in the table. The test allocates a block in the restored
+heap, repeats the same request and checks both the payload and the
+used-block list before freeing it. It also checks the order of the
+overlay 41 callback calls. Eight independent base RAM mutations failed
+the replay, covering loop bounds 4 and 6, second-slot comparison,
+both callbacks, heap reuse, the shared handle and the active flag.
 
 The [sound checks](code_progress.md#sound-initialization-and-timer)
 run the linked VBlank setter, check initialization on success and failure,

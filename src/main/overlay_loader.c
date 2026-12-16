@@ -12,8 +12,6 @@
 
 #define OVERLAY_DUEL_FIRST 2
 
-void Overlay_ConfigureHeap(BOOL reserveOverlays);
-
 // The heap configuration also writes the word between the two marker pointers.
 extern char sFileFrench[]; // "f"
 extern char sFileSpanish[]; // "s"

@@ -170,7 +170,8 @@ typedef struct {
     /* 0x34 */ BOOL reserveOverlays;
     /* 0x38 */ BOOL secondaryHeapEnabled;
     /* 0x3C */ s32 currentHeap;
-    /* 0x40 */ u8 unk_40[0x4C - 0x40];
+    /* 0x40 */ u8 unk_40[0x48 - 0x40];
+    /* 0x48 */ BOOL overlay41Active;
     /* 0x4C */ s32 modelState;
     /* 0x50 */ void *secondaryHeap;
 } OverlayState;

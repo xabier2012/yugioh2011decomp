@@ -840,8 +840,9 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-200 pointer sites and the terminator, including 11 for the duel start,
-12 for the timer draw and player queries, four references to the OAM managers
+214 pointer sites and the terminator, including 11 for the duel start,
+12 for the timer draw and player queries, 14 for the BG0 controls,
+four references to the OAM managers
 during initialization and drawing, six in the
 window and button constructors, four in the initial text layout, two
 in the continuation routine, four in the border and touch routines,
@@ -888,7 +889,8 @@ row and the guard after the map intact. Separate changes in emulated
 `shift-ov003` RAM redirected the circle path to the number graphic,
 moved the cursor target by four bytes, cleared the release argument
 and changed the fill value. Each failed its corresponding check.
-The test substitutes the next 12 setup calls and checks their order.
+The test checks the next 12 setup calls in order. It runs the
+[BG0 control initializer](#tutorial-bg0-controls) and substitutes the other 11.
 
 The [lesson loader](formats/tutorial.md#evidence-from-overlay-3) formats
 the field path, reads a [YDQ scenario](formats/ydq.md#verification-and-limits)
@@ -1248,6 +1250,35 @@ index and an extra leading zero. This checks emulated memory
 with controlled busy responses. The replay does not establish a timed
 tutorial in normal play or verify visible priority against the rest of
 the scene in melonDS.
+
+#### Tutorial BG0 controls
+
+The [stage 1 replay](../tools/check_transition.py) runs 0x02179E8C
+on the block at 0x02296DF8. It checks two seven-word arrays at +0x10
+and +0x48 and the words at +0x68 and +0xA4 for −1. In these mode 9
+lessons the initializer clears +0x98 and copies 32 bytes from
+0x0209B4B4 to OBJ palette RAM at 0x05000260. The test checks both
+neighboring palette slots for overwrites.
+
+After the dialogue draw, 0x0217B758 increments seven counters at
++0x2C through +0x44. Calls to 0x02178B6C select controls 7, 5, 6 and
+3 in order. Only control 3 changes the map in these cases. Its nine
+entries start at column 29 of row 1. The [frame replay](../tools/check_lesson.py)
+checks the entire screen block and the following row before 0x0216E444.
+
+| Value at +0x74 | Row 1 | Row 2 | Row 3 |
+| --- | --- | --- | --- |
+| 0 | 0x70A9–0x70AB | 0x70AC–0x70AE | 0x70B5–0x70B7 |
+| 5 | 0x70AF–0x70B1 | 0x70B2–0x70B4 | 0x70BE–0x70C0 |
+
+BG0 starts at 0x06000000. During button tests the harness moves it to
+0x06031000 to keep it separate from BG3 and BG2. Replays of messages
+20 and 469 inject 5 for two consecutive draws and return to 0 for two.
+The cursor, card icon and timer checks still pass on both OAM managers.
+Twelve separate instruction removals in `shift-ov003` RAM failed the
+initializer, draw order, counter or map checks. The selection input,
+other branches that submit sprites and the visible result in melonDS
+remain unverified.
 
 #### Main menu destinations
 

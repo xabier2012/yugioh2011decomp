@@ -538,9 +538,10 @@ def dialogue_sprites(cpu, addresses, word, files, events, style, managers):
 @contextmanager
 def button_maps(cpu, addresses, word, store):
     """Keep transient button writes even when a later draw overwrites the same cells."""
-    saved = word(0x04000000), word(0x0400000C)
-    # Text mode with BG3 at 0x06030000 and BG2 one screen block later.
+    saved = word(0x04000000), word(0x04000008), word(0x0400000C)
+    # Give BG3, BG2 and BG0 separate screen blocks at 0x06030000.
     store(0x04000000, 0x18000000)
+    store(0x04000008, (saved[1] & ~0x1F00) | 0x200)
     store(0x0400000C, 0x100)
     start = addresses[overlay(0x02153420)]
     end = addresses[overlay(0x0215359C)] + 0x10C
@@ -557,7 +558,8 @@ def button_maps(cpu, addresses, word, store):
     finally:
         cpu.hook_del(hook)
         store(0x04000000, saved[0])
-        store(0x0400000C, saved[1])
+        store(0x04000008, saved[1])
+        store(0x0400000C, saved[2])
 
 
 def check_button_maps(writes, row, arrow, highlight, tick, turn):
@@ -623,6 +625,48 @@ def tutorial_panel(cpu, addresses, call, store):
         cpu.mem_unmap(0x02FFF000, 0x1000)
 
 
+class ControlDraw:
+    """Check the BG0 control drawn between dialogue and the next duel callback."""
+
+    def __init__(self, cpu, addresses, word, store, replay):
+        self.cpu = cpu
+        self.word = word
+        self.store = store
+        self.replay = replay
+        self.panel = addresses["data_ov003_02296df8"]
+        self.window = addresses["data_ov003_022952e4"]
+        self.frames = 0
+        self.tiles = []
+
+    def start(self, arg, buttons):
+        check("draw controls owner", arg, self.panel)
+        # The input update is skipped. Exercise selection, hold and release in replays.
+        self.selected = self.replay and self.frames % 4 in (1, 2)
+        check("initial control selection", self.word(self.panel + 0x74), 0)
+        if self.selected:
+            self.store(self.panel + 0x74, 5)
+        self.tiles.clear()
+        closing = self.word(self.window + 0x4C) and self.word(self.window + 0x40)
+        self.query = not (closing or self.word(self.window + 0x50))
+        self.screen = 0x06031000 if buttons else 0x06000000
+        self.expected = self.cpu.mem_read(self.screen, 0x840)
+        first = 0x70AF if self.selected else 0x70A9
+        last = 0x70BE if self.selected else 0x70B5
+        for row, tile in enumerate((first, first + 3, last)):
+            struct.pack_into("<3H", self.expected, 0x7A + row * 64, tile, tile + 1, tile + 2)
+
+    def finish(self):
+        if self.tiles != [(7, 1), (5, 0), (6, 0), (3, int(self.selected))]:
+            raise SystemExit(f"tutorial control tile calls: {self.tiles}")
+        if self.cpu.mem_read(self.screen, 0x840) != self.expected:
+            raise SystemExit(f"tutorial BG0 control tiles or bounds at {self.screen:#x}")
+        self.frames += 1
+        for offset in range(0x2C, 0x48, 4):
+            check("control frame counter", self.word(self.panel + offset), self.frames)
+        if self.selected:
+            self.store(self.panel + 0x74, 0)
+
+
 def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
                         replay_language=None, stylus=False):
     """Continue from stage 1, exercise dialogue dismissal and take the short exit."""
@@ -641,6 +685,8 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
     replay = replay_language is not None
     managers = oam.LessonOam(cpu, addresses)
     timers = oam.TimerDraw(addresses, word, store, replay)
+    controls = ControlDraw(cpu, addresses, word, store, replay)
+    tile_draw = overlay(0x02178B6C)
     timer_draw = overlay(0x0216E41C)
     timer_calls = {overlay(a): a for a in (0x021466D8, 0x0216D59C, 0x02170860, 0x021BAD9C)}
     if index == 0 and not replay:
@@ -670,6 +716,14 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
         second = uc.reg_read(UC_ARM_REG_R1)
         third = uc.reg_read(UC_ARM_REG_R2)
         result = 0
+        if name == tile_draw:
+            check("control tile owner", arg, controls.panel)
+            controls.tiles.append((second, third))
+            return
+        if name == overlay(0x0217B758):
+            controls.start(arg, overlay(0x0215DA58) in linked)
+        elif name == overlay(0x0216E444):
+            controls.finish()
         if name in timer_calls:
             if timer_draw in linked:
                 address = timer_calls[name]
@@ -741,7 +795,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
     linked = {overlay(a) for a in (
-        0x02168820, 0x021688DC,
+        0x02168820, 0x021688DC, 0x0217B758,
         0x0219513C, 0x0219D470, 0x021958EC, 0x0219639C, 0x021963EC, 0x02158904,
         0x02153390, 0x02153A6C, 0x021467F0, 0x02158770, 0x021585D0, 0x02159398, 0x0215309C,
         0x02158A64, 0x02153000, 0x02153260, 0x02153420, 0x0215359C, 0x0215D098,
@@ -752,6 +806,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
     io = ("RomFile_Init", "RomFile_Open", "RomFile_Seek", "RomFile_Read", "RomFile_Close")
     hooks = []
     for name in observed | set(CARD_CALLS) | {
+        tile_draw,
         *oam.FRAME,
         *timer_calls,
         *io,
@@ -918,6 +973,8 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
                 expected.append(overlay(address))
                 if address == 0x0215DA58:
                     expected.extend(map(overlay, draw))
+                if address == 0x0217B758 and controls.query:
+                    expected.append(overlay(0x02158904))
         if calls != expected:
             raise SystemExit(f"tutorial {index} frame calls {calls}, expected {expected}")
         check("duel frame stage", word(state), 3 if exit_frame else 2)

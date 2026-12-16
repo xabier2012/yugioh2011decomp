@@ -1673,8 +1673,11 @@ def check_lesson_setup(cpu, addresses, index, call, word, events, files, heap, l
         paths.append(f"tutorial/tuto_cmd_{index:02}.LZbin")
 
     # Keep the stage's branches, path formatting, YDQ reader and command queue.
-    # Run the first graphics loader and the duel start. Skip intervening engine calls.
+    # Keep the first graphics loader, BG0 controls and duel start.
     loader = "func_ov003_02141818"
+    controls = "func_ov003_02179e8c"
+    panel = addresses["data_ov003_02296df8"]
+    colors = bytes(cpu.mem_read(addresses["data_0209b4b4"], 32))
     start = "func_ov003_02168644"
     graphics = (
         "02194658", "0218c670", "0218cfc8", "0218347c", "0214ee48",
@@ -1714,6 +1717,12 @@ def check_lesson_setup(cpu, addresses, index, call, word, events, files, heap, l
                 loading = True
                 released.clear()
                 transfers = start_graphics(files, heap + 0x20000, language)
+            return
+        if name == controls:
+            check("duel controls owner", arg, panel)
+            cpu.mem_write(0x05000240, guard + guard[:32])
+            cpu.mem_write(panel + 0x98, b"\xA5" * 4)
+            calls.append(name)
             return
         if name == loader:
             check("persistent graphics", len(loaded), 5)
@@ -1789,6 +1798,14 @@ def check_lesson_setup(cpu, addresses, index, call, word, events, files, heap, l
         cpu.hook_del(hook)
     if calls != stubs:
         raise SystemExit(f"tutorial {index} stage 1 calls: {calls}")
+    if cpu.mem_read(0x05000240, 96) != guard[:32] + colors + guard[:32]:
+        raise SystemExit(f"tutorial {index} control palette or bounds")
+    for offset in (0x10, 0x48):
+        if cpu.mem_read(panel + offset, 28) != b"\xff" * 28:
+            raise SystemExit(f"tutorial {index} control sentinels at +{offset:#x}")
+    for offset in (0x68, 0xA4):
+        check("control sentinel", word(panel + offset), 0xFFFFFFFF)
+    check("optional control disabled", word(panel + 0x98), 0)
     check("tutorial file count", len(loaded), len(paths))
     if next(transfers, None) or events != [("buffer", loaded[5]), *released]:
         raise SystemExit(f"tutorial {index} field and duel start transfers: {events}")
@@ -2622,7 +2639,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "gender, name, appearance, menu dialogs, collection threshold, 34 submenu actions, "
         "20 frame loop cases, 25 tutorial fields and queues, 29 setup and 2 start graphics per lesson, "
         "18 dialogue exits and follow-ups, page turns, cursors and card state icons in 7 languages, "
-        "both OAM managers and uploads, duel timer sprites, duel start animation, duel cleanup, "
+        "both OAM managers and uploads, duel timer sprites, BG0 controls, duel start animation, duel cleanup, "
         "14 routes in 31, 0xA81 deck selection, 0xA82, 72 profile weight cases, "
         "13 post-duel modes and 49 deck pairs, 35 -> 18, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"

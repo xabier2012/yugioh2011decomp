@@ -146,7 +146,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    through allocation, submission, transfer and reset. The linked
    [timer draw](shift.md#duel-timer-sprites) leaves the main cursor and
    icon slots unchanged with up to 14 controlled sub-engine objects.
-   Next, trace the draw at 0x0217B758 after the dialogue, identify draws
+   The [BG0 control replay](shift.md#tutorial-bg0-controls) checks nine
+   map entries after the dialogue with two controlled selection values.
+   Next, trace 0x0216E444 and its calls to 0x02151EAC, identify draws
    sharing the main manager and verify the scene in game.
 
 ## Phase 5 — Editable data (in progress)

@@ -165,8 +165,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    two-byte action records for both players on a controlled field.
    [Phase command dispatch](shift.md#phase-command-dispatch) follows
    both players from phase 2 to 3 or 5 through the queue and replays
-   the other side's response. Next, follow notification 5 at 0x0219C99C
-   through the graphics load and verify a full turn in game.
+   the other side's response. [Phase notifications](shift.md#phase-display-notifications)
+   now cover the banner, player switch and return to idle. Next, trace
+   the indirect file wrapper from 0x02194658 to the call at 0x021608BC,
+   then verify the display timing and a full turn in game.
 
 ## Phase 5 — Editable data (in progress)
 

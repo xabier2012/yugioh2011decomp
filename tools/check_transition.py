@@ -2068,6 +2068,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     cpu.mem_map(0x04000000, 0x2000)
     cpu.mem_map(0x05000000, 0x1000)
     cpu.mem_map(0x06000000, 0x80000)
+    cpu.mem_map(0x06608000, 0x1000)
     cpu.mem_map(0x06800000, 0xA4000)
     cpu.mem_map(0x07000000, 0x1000)
     cpu.mem_write(0x02000000, (root / "build/arm9.bin").read_bytes())
@@ -2450,7 +2451,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
             store(current + 0xB80, 9)
             buttons = PhaseButtons(cpu, addresses, word, store, call)
             buttons.load(duel_files, events)
-            buttons.check_input(table["ov003"], bin2, tutorial_panel)
+            buttons.check_input(table["ov003"], bin2, tutorial_panel, duel_files, events)
             cpu.mem_write(0x04000000, display)
             cpu.ctl_flush_tb()
             cases = [(lesson, None, False) for lesson in lessons]
@@ -2653,7 +2654,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "20 frame loop cases, 25 tutorial fields and queues, 29 setup and 2 start graphics per lesson, "
         "18 dialogue exits and follow-ups, page turns, cursors and card state icons in 7 languages, "
         "both OAM managers and uploads, duel timer sprites, BG0 controls, duel rotations and side markers, "
-        "phase button assets, hit tests, animations, 17 input cases, phase changes and playback, "
+        "phase button assets, hit tests, animations, 17 input cases, phase playback and banners, "
         "duel start animation, duel cleanup, "
         "14 routes in 31, 0xA81 deck selection, 0xA82, 72 profile weight cases, portrait orientation and loads, "
         "13 post-duel modes and 49 deck pairs, 35 -> 18, "

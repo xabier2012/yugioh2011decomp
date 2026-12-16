@@ -1,6 +1,7 @@
 """Replay the six phase buttons in the linked overlay 3 tutorial draw."""
 
 import lz
+from check_phase_display import phase_display
 from check_shift import check
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
@@ -186,7 +187,7 @@ class PhaseButtons:
                     "phase hit", self.invoke(HIT, x + dx, y, mask), result & 0xFFFFFFFF
                 )
 
-    def check_input(self, module, cards, panel):
+    def check_input(self, module, cards, panel, files, events):
         """Replay a controlled empty field before the dialogue hooks skip the phase update."""
         cpu, addr, word, store = self.cpu, self.addresses, self.word, self.store
         state = addr["data_ov003_022943f8"]
@@ -219,6 +220,8 @@ class PhaseButtons:
                 calls.append((name, *args[:3]))
             elif name in ("sound", "notify"):
                 calls.append((name, *args))
+                if name == "notify" and args[0] in (5, 38):
+                    return
                 uc.reg_write(UC_ARM_REG_R0, 0)
                 uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
             else:
@@ -355,13 +358,15 @@ class PhaseButtons:
             for player in (0, 1):
                 for slot, index in ((3, 19), (3, 20), (5, 20)):
                     cpu.mem_write(start, initial)
-                    self.check_phase_change(panel, calls, output, start, len(initial), player, slot, index)
+                    self.check_phase_change(
+                        panel, calls, output, start, len(initial), player, slot, index, files, events
+                    )
         finally:
             for handle in hooks:
                 cpu.hook_del(handle)
             cpu.mem_write(start, initial)
 
-    def check_phase_change(self, panel, calls, output, start, size, player, slot, index):
+    def check_phase_change(self, panel, calls, output, start, size, player, slot, index, files, events):
         """Let the duel update open its own query and dispatch the resulting command."""
         cpu, addr, word, store = self.cpu, self.addresses, self.word, self.store
         duel = addr["data_ov003_0229dd14"]
@@ -375,7 +380,7 @@ class PhaseButtons:
 
         def update(stage, step, *, phase=2, queued=0, busy=0, expected=()):
             calls.clear()
-            self.call(addr["func_ov003_0219d470"] | 1)
+            self.call(addr["func_ov003_0219d470"] | 1, limit=200000)
             label = f"phase {slot}, player {player}, index {index}, stage {stage}/{step}"
             check(f"{label} return", cpu.reg_read(UC_ARM_REG_R0), 0)
             check(f"{label} duel", word(duel + 0x70), 0)
@@ -459,13 +464,17 @@ class PhaseButtons:
             update(stage, step, queued=1)
             check("queued phase command", word(queue), opcode)
             check("queued phase arguments", word(queue + 4), 0)
-            update(stage, step, phase=slot, busy=1, expected=(("notify", 5, player, slot, 0),))
-            check("active phase command", word(active), opcode)
-            check("active phase arguments", word(active + 4), 0)
-            check("phase command step", word(control + 16), 1)
-            # Finish just the active command, before the next duel scan begins.
-            calls.clear()
-            self.call(addr["func_ov003_021c4028"] | 1)
+            expected = (("notify", 5, player, slot, 0),)
+            if slot == 3:
+                expected += (("sound", 95, 0xFFFFFFFF, 0, 1),)
+            with phase_display(self, files, events, player, slot) as advance:
+                update(stage, step, phase=slot, busy=1, expected=expected)
+                check("active phase command", word(active), opcode)
+                check("active phase arguments", word(active + 4), 0)
+                check("phase command step", word(control + 16), 1)
+                calls.clear()
+                advance()
+                self.call(addr["func_ov003_021c4028"] | 1, limit=100000)
             if calls != [("notify", 38, 0, 0, slot + 1)]:
                 raise SystemExit(f"phase completion notifications: {calls}")
             check("phase command return", cpu.reg_read(UC_ARM_REG_R0), 0)

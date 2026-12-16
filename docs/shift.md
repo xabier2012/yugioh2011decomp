@@ -852,11 +852,12 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-333 pointer sites and the terminator, including 11 for the duel start,
+389 pointer sites and the terminator, including 11 for the duel start,
 12 for the timer draw and player queries, 14 for the BG0 controls,
 seven for the rotation matrices and side markers, 30 for phase buttons,
 30 for [phase selection and playback](#phase-selection-and-playback),
 52 for [phase command dispatch](#phase-command-dispatch),
+56 for [phase graphics and completion](#phase-display-notifications),
 four references to the OAM managers
 during initialization and drawing, six in the
 window and button constructors, four in the initial text layout, two
@@ -1148,7 +1149,9 @@ for 15 updates. Update 16 releases the four initial buffers, five
 graphics and any command buffer, clears the VBlank callback and restores
 brightness. The Thumb callback at 0x02019358 then returns 1 without
 another load request. The 19-link test substitutes allocation, file I/O,
-card and script initialization, and engine notifications at 0x0219C99C.
+card and script initialization, and engine notifications at 0x0219C99C
+during setup. The [phase replay](#phase-display-notifications) runs two
+notifications separately.
 Card queries, the effect call at 0x0218C758 and the update at
 0x02022380 are controlled. The test also substitutes 0x02034B80.
 Hardware input, visible rendering and duel play remain open.
@@ -1434,7 +1437,7 @@ at 0x0219D470 with the real command dispatcher. Start with an empty field,
 8,000 LP per side at 0x0229AC94 (stride 0xB3C), phase 2 and turn word 1.
 Zero LP can end the duel before the phase handler runs. The test starts
 at stage 3, step 2 in 0x0229DD14 (+0x74 and +0x78). It intercepts sound
-and records the arguments to 0x0219C99C in place of its display work.
+and notifications 4 and 54. Notifications 5 and 38 run in the overlay.
 
 The first update reaches 0x0219D320 through the table at 0x0226D2B0.
 Stage 3 calls 0x0225694C through 0x0226D2C8. It opens query 2 via
@@ -1462,12 +1465,60 @@ The phase at 0x0229DD14 + 0x48 stays at 2 through enqueue. On the next
 update 0x021C4028 copies the eight-byte command from 0x02299B68 to
 0x02299B60. The dispatcher at 0x021C3C3C selects 0x021C1204 or
 0x021C121C. Both enter 0x021C115C, which sends notification 5 and
-writes the new phase at 0x021C118E. A final call to 0x021C4028 sends
-notification 38 with the phase plus one and clears the active flag.
+writes the new phase at 0x021C118E. The command remains active while
+the [display updates](#phase-display-notifications) run.
 
 The six cases passed on all 19 links. The test detected 14 individual
 instruction changes in `shift-ov003` RAM. It stops before the next duel
 scan. The visible transition and a full turn in melonDS remain open.
+
+#### Phase display notifications
+
+Run the [display replay](../tools/check_phase_display.py) with the
+[transition checks](../tools/check_transition.py).
+
+```sh
+python tools/check_transition.py build/eur build/eur/shift-ov003
+```
+
+In the controlled mode 9 field, notification 5 enters 0x0219C99C with
+the acting player, the new phase and zero. The ARM dispatcher at
+0x02148AA0 checks the lesson at 0x02195598. The test starts with the
+display enabled at 0x022972D4 and player 0 shown. It supplies the file
+wrapper at 0x0214673C in the indirect slot at 0x02294570. This leaves
+the initialization of that pointer outside the replay.
+
+The two phase tables at 0x02292CBC and 0x02291160 both contain
+`dp`, `sp`, `m1`, `bp`, `m2`, `ep` in order. With the local player set
+to the acting side, the following requests use [NTBG](formats/ntbg.md)
+members from the linked ROM's `duel2d.pac`.
+
+| Step | Assets and checks |
+| --- | --- |
+| Name and buttons | 0x02184A88 copies 0x600 bytes from `phase_name_bp` or `phase_name_ep` to 0x06608580 with guards on both sides. 0x0217EC54 changes the selected button and reloads `duel_stage_phase1_P` tiles at +0xF2C0. |
+| Banner | State 4 starts at 0x021607F8. The `phase_*_a_2011` map has nine rows of 22 cells. Add 0x1240 to each cell and send each 44-byte row at a 64-byte pitch. Tiles start at +0x9000. The `phase_*_c_2011` palette and objects go to +0xE0 and +0x15D80. Only phase 3 requests sound 95. |
+| Animation | 0x02168820 dispatches 0x02160A48. Clocks 35–52 submit two sprites per update to the main OAM manager. The two tile and palette words are 0x72BB and 0x72BF. The affine bit turns on at 45. |
+| Cleanup | 0x0215FBC0 resets the banner state, restores `thinking_bg` and reloads `chain_anime_pal16`. Notification 38 requests `info_icons_3` and `info_icons_31`. |
+
+Poll 0x021C4028 before each pair of updates at 0x02185690 and
+0x02168820. The busy check at 0x0214B490 waits for both the banner and
+the counters at 0x022972D4. The phase counter at +0x20 falls by eight
+from 256. Switching the displayed player starts a second counter at
++0x1C that falls by four from 256. End phase skips ten clock values
+after update eight. The first idle poll sends notification 38 with
+the phase plus one and clears the active flag.
+
+| Phase | Banner updates | Updates before completion for player 0 | For player 1 |
+| --- | ---: | ---: | ---: |
+| Battle (3) | 59 | 59 | 64 |
+| End (5) | 49 | 49 | 64 |
+
+Touch and playback passed for both players and phases in all 19 links.
+Each transition checks eight file releases and two map buffer releases.
+The test rejected 18 single-bit changes in `shift-ov003` RAM. The file,
+heap, cache, graphics transfer and OAM hooks check the requests and
+payloads. The name copy runs directly in emulated RAM. The update counts
+refer to this polling order. A full turn on screen remains unverified.
 
 #### Main menu destinations
 

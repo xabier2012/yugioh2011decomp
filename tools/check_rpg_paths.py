@@ -12,6 +12,7 @@ import struct
 from pathlib import Path
 
 import lz
+import nscr
 import pac
 import rpg_refs
 import rpg_ws
@@ -111,8 +112,8 @@ class Replay:
                 raise ValueError(f"invalid animation override row {row}: {names}")
             self.overrides[names[0]] = {12: names[1], 14: names[2]}
 
-    def run(self, start, stop):
-        self.cpu.emu_start(start, stop, count=20000)
+    def run(self, start, stop, *, limit=20000):
+        self.cpu.emu_start(start, stop, count=limit)
         check(f"stop from {start:#x}", self.cpu.reg_read(UC_ARM_REG_PC), stop)
 
     def expect(self, register, buffer, expected):
@@ -238,45 +239,47 @@ def sprite_cases(files, refs):
     return [(refs[name, offset].path, data, pad, offset, slot) for offset, slot in ((0x204A, 1), (0x205E, 0))]
 
 
-class SpriteReplay(Replay):
-    """Run the linked 2D loader with decoded PAC members and intercepted transfers."""
+class GraphicsReplay(Replay):
+    """Provide decoded PAC members at the packed and direct file boundaries."""
 
     BUFFERS = (0x02300000, 0x02320000, 0x02340000, 0x02360000)
-    ANIMATOR = 0x02390000
     ALLOCATE = "func_ov028_0214c8e4"
     RELEASE = "func_ov028_0214c940"
-    CREATE = "func_ov028_0214cad0"
-    TILES = "func_0203fb40"
-    PALETTE = "func_02040068"
     DIRECT = ("FS_OpenFile", "func_020812b4", ALLOCATE, "FS_ReadFile", "FS_CloseFile")
     PACKED = ("File_GetStoredSize", "File_Load")
 
     def __init__(self, root, members):
         super().__init__(root)
         self.members = members
-        for name in (*self.DIRECT, *self.PACKED, self.RELEASE, self.CREATE, self.TILES, self.PALETTE,
-                     "Sound_Update", "func_02052f50"):
+        for name in (*self.DIRECT, *self.PACKED, self.RELEASE, "Sound_Update", "func_02052f50", *self.HOOKS):
             pc = self.addr[name]
             self.cpu.hook_add(UC_HOOK_CODE, self.intercept, name, begin=pc, end=pc)
+
+    def begin(self, requests, buffers, direct, *, packed=None, first_only=False):
+        self.first_only = first_only
+        self.pending = list(zip(requests, buffers, self.BUFFERS[:len(requests)], packed or requests, strict=True))
+        self.calls, self.transfers, self.released = [], [], []
+        self.cpu.mem_write(self.addr["data_ov028_0215c64c"], struct.pack("<I", direct))
+        self.cpu.reg_write(UC_ARM_REG_SP, STACK)
+        self.cpu.reg_write(UC_ARM_REG_LR, RETURN)
 
     def intercept(self, cpu, pc, size, name):
         x, y, z = (cpu.reg_read(reg) for reg in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
         result = 0
         if name in ("File_GetStoredSize", "File_Load", "FS_OpenFile"):
             if not self.pending:
-                raise SystemExit(f"extra sprite request at {pc:#x}")
-            path = self.pending[0]
-            self.expect(UC_ARM_REG_R1 if name == "FS_OpenFile" else UC_ARM_REG_R0, self.buffer, path)
+                raise SystemExit(f"extra graphics request at {pc:#x}")
+            path, buffer, self.address, member = self.pending[0]
+            self.expect(UC_ARM_REG_R1 if name == "FS_OpenFile" else UC_ARM_REG_R0, buffer, path)
             if name != "File_GetStoredSize":
                 if self.first_only:
                     cpu.emu_stop()
                     return
-                self.address = self.BUFFERS[4 - len(self.pending)]
                 self.pending.pop(0)
-                self.raw = self.members[path.lstrip("/").lower()]
+                self.raw = self.members[member.lstrip("/").lower()]
                 if name == "File_Load":
-                    check("sprite alignment", y, 4)
-                    check("sprite group", z, 0)
+                    check("graphics alignment", y, 4)
+                    check("graphics group", z, 0)
                     cpu.mem_write(self.address, self.raw)
                     result = self.address
                 else:
@@ -284,37 +287,41 @@ class SpriteReplay(Replay):
         elif name == "func_020812b4":
             result = len(self.raw)
         elif name == self.ALLOCATE:
-            check("direct sprite allocation", x, len(self.raw))
+            check("direct graphics allocation", x, len(self.raw))
             result = self.address
         elif name == "FS_ReadFile":
-            check("direct sprite buffer", y, self.address)
-            check("direct sprite length", z, len(self.raw))
+            check("direct graphics buffer", y, self.address)
+            check("direct graphics length", z, len(self.raw))
             cpu.mem_write(y, self.raw)
             result = z
-        elif name == self.CREATE:
-            check("sprite animation count", x, 1)
-            result = self.ANIMATOR
         elif name == self.RELEASE:
             self.released.append(x)
-        elif name == self.TILES:
-            self.transfers.append((name, x, y, z))
-        elif name == self.PALETTE:
-            self.transfers.append((name, x, z, cpu.reg_read(UC_ARM_REG_R3)))
+        elif name in self.HOOKS:
+            result = self.transfer(name, x, y, z, cpu.reg_read(UC_ARM_REG_R3))
         self.calls.append(name)
         cpu.reg_write(UC_ARM_REG_R0, result)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
+
+class SpriteReplay(GraphicsReplay):
+    ANIMATOR = 0x02390000
+    CREATE = "func_ov028_0214cad0"
+    TILES = "func_0203fb40"
+    PALETTE = "func_02040068"
+    HOOKS = (CREATE, TILES, PALETTE)
+
+    def transfer(self, name, x, y, z, w):
+        if name == self.CREATE:
+            check("sprite animation count", x, 1)
+            return self.ANIMATOR
+        self.transfers.append((name, x, y, z) if name == self.TILES else (name, x, z, w))
+        return 0
+
     def load(self, path, direct, *, data=None, pad=0, offset=0x100, slot=0, radar=False, first_only=False):
         cpu, addr = self.cpu, self.addr
         requests = rpg_refs.sprite_requests(path)
-        self.first_only = first_only
         if len(requests[0]) >= 256:
             raise ValueError(f"sprite path exceeds the stack buffer: {path!r}")
-        self.pending = list(requests)
-        self.calls, self.transfers, self.released = [], [], []
-        cpu.mem_write(addr["data_ov028_0215c64c"], struct.pack("<I", direct))
-        cpu.reg_write(UC_ARM_REG_SP, STACK)
-        cpu.reg_write(UC_ARM_REG_LR, RETURN)
         if radar:
             start = addr["func_ov031_02169ec4"]
             stop = start + 0x54
@@ -334,6 +341,7 @@ class SpriteReplay(Replay):
             outputs = (0x021C9970, 0x021C9980, 0x021C9884, 0x021C988C, 0x021C989C)
             tile, palette = slot * 0xE000, slot * 0x200
             self.buffer = STACK - 0x26C
+        self.begin(requests, [self.buffer] * 4, direct, first_only=first_only)
         pointers = [addr[f"data_ov031_{symbol:08x}"] + slot * 4 for symbol in outputs]
         for pointer in pointers:
             cpu.mem_write(pointer, bytes(4))
@@ -358,14 +366,114 @@ class SpriteReplay(Replay):
         return requests
 
 
-def sprite_members(files):
+def background_cases(files, refs):
+    """Resolve the four entries indexed by the std04 caller of command 0x400."""
+    name = "std04.lzws"
+    script = rpg_ws.parse(dict(pac.parse_pac(files[rpg_refs.ROOT + rpg_refs.SCRIPTS]))[name])
+    code = rpg_ws.instructions(script.code)
+    pad = (len(script.code) + len(script.code) % 2) % 16
+    for pc, text, value in (
+        (0x6813, "mov bx, word ptr [0x3606]", None), (0x6817, "shl bx, 1", None),
+        (0x6819, "mov ax, word ptr [bx + 0x22d0]", None), (0x681D, "call target16", 0x1686),
+        (0x1687, "cdq", None), (0x1688, "mov word ptr [0x10], ax", None),
+        (0x168B, "mov word ptr [0x12], dx", None), (0x168F, "mov word ptr [0xc], imm16", 0x400),
+        (0x1695, "mov word ptr [0xe], imm16", 0),
+    ):
+        ins = code.get(pc)
+        if pad != 12 or not ins or (ins.text, ins.value) != (text, value):
+            raise ValueError(f"{name}: unexpected 0x400 argument or stub at {pc:#x}")
+    data = bytes(pad) + script.data
+    cases = []
+    for row, pointer in enumerate(struct.unpack_from("<4H", data, 0x22D0)):
+        ref = refs.get((name, pointer - pad))
+        if pointer >= 0x8000 or not ref:
+            raise ValueError(f"{name}: invalid background pointer {pointer:#x} in row {row}")
+        cases.append((ref.path, data, pointer))
+    return cases
+
+
+class BackgroundReplay(GraphicsReplay):
+    """Trace the sub BG3 setup through both DMA requests and the screen map copy."""
+
+    FLUSH = "DC_FlushRange"
+    COPY = "func_02088f58"
+    HOOKS = (FLUSH, COPY)
+    SCREEN = 0x0620F800
+    CONTROL = 0x0400100E
+    CONTEXT = 0x02260000
+
+    def __init__(self, root, members):
+        super().__init__(root, members)
+        self.cpu.mem_map(0x04000000, 0x2000)
+        self.cpu.mem_map(0x06200000, 0x20000)
+        self.cpu.mem_write(self.addr["data_ov028_0215c650"], struct.pack("<I", self.CONTEXT))
+
+    def transfer(self, name, x, y, z, w):
+        self.transfers.append((x, y) if name == self.FLUSH else (x, y, z, w))
+        if name == self.COPY:
+            payload = self.payloads.get(z)
+            if payload is None or w != len(payload) or self.cpu.mem_read(y, w) != payload:
+                raise SystemExit(f"unexpected background data for {z:#x} from {y:#x}, size {w:#x}")
+        return 0
+
+    def load(self, path, data, pointer, direct):
+        cpu, addr = self.cpu, self.addr
+        requests = rpg_refs.background_requests(path, direct)
+        packed = rpg_refs.background_requests(path, False)
+        if any(len(req) >= 256 for req in packed):
+            raise ValueError(f"background path exceeds the stack buffer: {path!r}")
+        keys = [req.lstrip("/").lower() for req in packed]
+        for key in keys:
+            if key not in self.members:
+                raise ValueError(f"missing std04 background member {key}")
+        colors, tiles, screen = (self.members[key] for key in keys)
+        layout = nscr.layout(screen, tiles, colors)
+        if (layout.width, layout.height, len(tiles), len(colors)) != (32, 24, 0xC030, 0x23A):
+            raise ValueError(f"unexpected std04 background layout for {path!r}")
+        self.payloads = {0x05000400: colors[0x28:0x228], 0x06214000: tiles[0x30:]}
+
+        # Palette and tile wrappers use one more stack frame than the map loader.
+        buffers = (STACK - 0x198, STACK - 0x198, STACK - 0x188)
+        self.begin(requests, buffers, direct, packed=packed)
+        cpu.mem_write(SCRIPT_DATA, data)
+        cpu.mem_write(SCRIPT_DATA + 12, struct.pack("<II", 0x400, pointer))
+        cpu.mem_write(addr["data_ov031_02198304"] + 0x28, struct.pack("<I", SCRIPT_DATA))
+        cpu.mem_write(self.CONTEXT, bytes(16))
+        cpu.mem_write(self.CONTROL, bytes(2))
+        # A previous row can use exactly the same map. Force every byte to change.
+        inverse = bytes(value ^ 0xFF for value in screen[0x24:])
+        cpu.mem_write(self.SCREEN - len(GUARD), GUARD + inverse + GUARD)
+        cpu.reg_write(UC_ARM_REG_R0, 0x400)
+        cpu.reg_write(UC_ARM_REG_R1, SCRIPT_DATA + 16)
+        self.run(addr["func_ov031_02165678"], RETURN, limit=150000)
+        check("background return", cpu.reg_read(UC_ARM_REG_R0), 0)
+        check("sub BG3 control", struct.unpack("<H", cpu.mem_read(self.CONTROL, 2))[0], 0x1F94)
+        io = self.DIRECT if direct else self.PACKED
+        expected = [*(io * 3), "Sound_Update", "func_02052f50", self.FLUSH, self.COPY,
+                    self.FLUSH, self.COPY, self.FLUSH, *([self.RELEASE] * 3)]
+        if self.calls != expected or self.pending or self.released != list(self.BUFFERS[:3]):
+            raise SystemExit(f"{path}: background calls {self.calls}, pending {self.pending}, released {self.released}")
+        palette, graphics, cells = self.BUFFERS[:3]
+        if self.transfers != [
+            (palette + 0x28, 0x200), (3, palette + 0x28, 0x05000400, 0x200),
+            (graphics + 0x30, 0xC000), (3, graphics + 0x30, 0x06214000, 0xC000),
+            (cells + 0x24, 0x600),
+        ]:
+            raise SystemExit(f"{path}: background transfers {self.transfers}")
+        expected_map = GUARD + screen[0x24:] + GUARD
+        if cpu.mem_read(self.SCREEN - len(GUARD), len(expected_map)) != expected_map:
+            raise SystemExit(f"{path}: unexpected sub BG3 map or guard bytes")
+        return requests
+
+
+def graphics_members(files):
     members = {}
     for folder in ("RPG2D", "RPG2D_BU"):
         for name, blob in pac.parse_pac(files[rpg_refs.ROOT + folder + ".pac"]):
-            if name.lower().endswith((".lzncer", ".lznanr", ".lzncgr", ".lznclr")):
+            if name.lower().endswith((".lzncer", ".lznanr", ".lzncgr", ".lznclr", ".lznscr")):
                 raw = lz.decompress(blob)
                 if len(raw) > 0x20000:
-                    raise ValueError(f"{folder}/{name} exceeds the sprite test buffer")
+                    raise ValueError(f"{folder}/{name} exceeds the graphics test buffer")
                 members[f"{folder}/{name}".lower()] = raw
     return members
 
@@ -425,10 +533,16 @@ def main():
     refs = rpg_refs.analyze(files)
     cases = animation_cases(files, refs)
     sprites = sprite_cases(files, refs)
-    members = sprite_members(files)
+    backgrounds = background_cases(files, refs)
+    members = graphics_members(files)
     for root in args.roots:
         verify(root, refs, cases)
         verify_sprites(root, refs, members, sprites)
+        replay = BackgroundReplay(root, members)
+        for direct in (False, True):
+            for row, case in enumerate(backgrounds):
+                requests = replay.load(*case, direct)
+                print(f"{root} std04 row {row} flag={int(direct)} 0x400: {', '.join(requests)}")
 
 
 if __name__ == "__main__":

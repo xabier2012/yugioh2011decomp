@@ -99,3 +99,8 @@ In copies of `mess_w` and `title_bg01`, reversing the CSV rows and
 editing cells (0, 0) and (32, 0) respectively changed only the intended
 words. Restoring the second CSV rebuilt just its archive and kept the
 first edit.
+
+The [std04 background replay](rpg_ws.md#backgrounds-for-command-0x400)
+checks every cell in the sub BG3 map at 0x0620F800. Redirecting a script
+row to `evbg13` and changing its first tile and horizontal flip flag
+produced the expected word 0x0401 in emulated memory.

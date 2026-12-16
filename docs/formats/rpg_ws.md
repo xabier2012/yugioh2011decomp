@@ -187,6 +187,7 @@ converter looks for the first dot in the first 255 bytes and inserts
 | 125 script names | 0x0216ADE0, after message setup | Script file request |
 | 506 animation names | 0x02168DD8 with the name supplied as a camera animation | Animation file request |
 | 202 distinct stems without extensions | [Command 0x550](#sprite-requests-for-command-0x550) with controlled inputs | 179 complete sprite sets and 23 first requests |
+| Four background references in `std04` | [Command 0x400](#backgrounds-for-command-0x400) | Sub BG3 setup, palette and tile transfer requests, 768 map cells and three releases |
 | Other names | 0x02166A44 with a supplied 3D directory | Converted string only |
 
 Overlay 28 routes flag zero through `File_GetStoredSize` and `File_Load`
@@ -274,6 +275,61 @@ broader check feeds each distinct stem to 0x550 as a controlled input.
 It does not prove that every script uses this command or that the
 edited graphic appears on screen.
 
+#### Backgrounds for command 0x400
+
+**Verified in BYYP.** In `std04.lzws`, the code at 0x6813 doubles the
+index from 0x3606 and loads a halfword at 0x22D0 plus that displacement.
+The call at 0x681D passes AX to 0x1686, which writes command 0x400 and
+its argument. Subtract the 12-byte alignment gap from the table address
+and each pointer to get offsets in `data.bin` and `paths.csv`.
+
+| Row | Table entry in data | Path offset | Original value |
+| --- | --- | --- | --- |
+| 0 | 0x22C4 | 0x22CC | `data/evbg13` |
+| 1 | 0x22C6 | 0x22D8 | `data/evbg13_EN` |
+| 2 | 0x22C8 | 0x22E8 | `data/evbg13_EN` |
+| 3 | 0x22CA | 0x22F8 | `data/evbg13_EN` |
+
+The [replay](#replay-file-requests) checks those instructions and feeds
+each table argument to the linked dispatcher at 0x02165678. The path
+runs through 0x02164198, 0x02173488 and 0x021680E0. The last routine
+copies 16 bytes from the context pointed to by overlay 28 at 0x0215C650.
+The test supplies a zeroed context. The helper at 0x02167FBC appends
+each extension before conversion. With flag zero the files under
+`/RPG2D/` end in `.LZNCLR`, `.LZNCGR` and `.LZNSCR`, in that order.
+Flag one gives `.NCLR`, `.NCGR` and `.NSCR`. Both file hooks supply
+decoded members from `RPG2D.pac`.
+
+The linked code sets sub BG3 control to 0x1F94. The test intercepts
+cache flushes and both channel 3 copy requests, comparing their source
+bytes with the decoded payloads. The linked map copy runs in emulated
+memory with guard bytes on both sides. All three buffers are released
+in load order. All eight row and flag combinations passed in each of
+the 19 links. The replay detected 11 isolated changes to the extensions,
+BG selection, synchronization calls and buffer releases in `shift-handoff`
+memory.
+
+| Member | Decoded offset | Size | Destination | Checked result |
+| --- | --- | --- | --- | --- |
+| [NCLR](nclr.md) | 0x28 | 0x200 | 0x05000400 | Palette request |
+| [NCGR](ncgr.md) | 0x30 | 0xC000 | 0x06214000 | Tile request |
+| [NSCR](nscr.md) | 0x24 | 0x600 | 0x0620F800 | 32 × 24 cells written |
+
+**Combined edit.** Both backgrounds share the same map but have different
+palettes and tiles. In a copy of `std04.lzws/paths.csv`, set the replacement
+at 0x22D8 to `data/evbg13`. In `RPG2D/evbg13.lznscr.map.csv`, change
+cell (0, 0) to tile 1 with `hflip` set to 1. Enable both input directories
+with `--rpg-ws` and `--maps`, run `ninja rpg-refs` and use the replay's
+`--rom` option on the rebuilt PAC ROM.
+
+Only the two edited members changed. The script data changed at
+0x22E3–0x22E5 and the decoded map at 0x24–0x25. In mod, shift and
+shift-handoff, rows 0 and 1 requested the original evbg13 palette and
+tiles and wrote 0x0401 at 0x0620F800. Rows 2 and 3 kept the English
+assets and wrote zero. Restoring both CSVs cleared the reference diff
+and reproduced the original ROM. Scene reachability, the mapping of
+indices to languages and the rendered result remain open.
+
 ### Path evidence
 
 Across the 97 BYYP data sections there are 31,378 NUL-terminated
@@ -309,7 +365,11 @@ matches. The other 36 names account for 110 occurrences.
 The [sprite replay](#sprite-requests-for-command-0x550) resolves 154
 distinct stems in `RPG2D_BU.pac` (2,763 occurrences) and 25 in
 `RPG2D.pac` (355 occurrences). Fourteen of the latter also have
-NMCR and NMAR files. Their use by other loaders remains open.
+NMCR and NMAR files. Command 0x380 dispatches through 0x02164178 and
+0x0216C24C to 0x02167384. An isolated probe supplied each of the 14
+stems with the previous name at 0x021BCA08 + 8 cleared. Both flags
+requested `/RPG2D/<stem>.LZNCER` in the base and shift-handoff links.
+Later requests and the use of these arguments by the scripts remain open.
 For the other 23 stems the replay stops at the first NCER request.
 Two names in `std04.lzws`, `evbg13` and `evbg13_EN`, account for four
 occurrences with NCGR, NCLR and NSCR files. The 21 names without a
@@ -319,16 +379,8 @@ Two tables explain why a search for immediate path offsets misses these
 names. In `debug_bustup_test`, 90 consecutive halfwords at data offset
 0x203A point to stems after subtracting 4. They include all 21 missing
 sets. The indexed read at code offset 0x32BA sends CX to helper 0x2DE1.
-In `std04`, the four halfwords at 0x22C4 point to the backgrounds
-after subtracting 12. The read at 0x6819 passes AX to 0x1686, which
-writes command 0x400.
-
-An isolated base-link probe with a zeroed 16-byte context pointed to by
-0x0215C650 followed 0x400 via 0x02164198, 0x02173488 and 0x021680E0.
-The first request was `/RPG2D/evbg13.LZNCLR` with flag zero and
-`/RPG2D/evbg13_EN.NCLR` for the English stem with flag one. The
-background caller adds the suffix before conversion. Its later transfers
-remain untested.
+The [second table](#backgrounds-for-command-0x400) selects backgrounds
+for command 0x400 in `std04`.
 
 ## Observed layout
 

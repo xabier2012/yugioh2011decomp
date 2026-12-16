@@ -58,11 +58,22 @@ def converted_path(path: str, prefix: str, direct: bool) -> str:
     return result
 
 
-def sprite_requests(path: str) -> tuple[str, ...]:
-    """Predict command 0x550 requests for a script stem, in load order."""
+def graphics_stem(path: str, kind: str) -> str:
     stem = path.removeprefix("/")
     if not stem.startswith("data/") or not stem[5:] or "." in stem or "/" in stem[5:]:
-        raise ValueError(f"expected a data/ sprite stem: {path!r}")
+        raise ValueError(f"expected a data/ {kind} stem: {path!r}")
+    return stem
+
+
+def background_requests(path: str, direct: bool) -> tuple[str, ...]:
+    """Command 0x400 appends the three extensions before directory conversion."""
+    stem = graphics_stem(path, "background")
+    return tuple(converted_path(stem + suffix, "/RPG2D/", direct) for suffix in (".NCLR", ".NCGR", ".NSCR"))
+
+
+def sprite_requests(path: str) -> tuple[str, ...]:
+    """Predict command 0x550 requests for a script stem, in load order."""
+    stem = graphics_stem(path, "sprite")
     # NPC names pass through the converter twice. The second pass drops the slash.
     prefix = "RPG2D_BU/" if stem.startswith("data/npc") else "/RPG2D/"
     return tuple(prefix + stem[5:] + suffix for suffix in (".LZNCER", ".LZNANR", ".LZNCGR", ".LZNCLR"))

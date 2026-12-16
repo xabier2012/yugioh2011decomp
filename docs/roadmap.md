@@ -244,8 +244,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     1,489 distinct names and follows ten ambiguous command 0x31C references
     to the actor animation request. [Command 0x550](formats/rpg_ws.md#sprite-requests-for-command-0x550)
     loads 179 complete sprite sets with controlled inputs. Two arguments in
-    `debug_map_o` select different archives. Next, trace the backgrounds
-    and the separate multicell requests. Scene reachability remains open.
+    `debug_map_o` select different archives. [Command 0x400](formats/rpg_ws.md#backgrounds-for-command-0x400)
+    loads all four `std04` background rows. A combined script and map edit
+    reached the palette and tile requests and the sub BG3 map in Unicorn.
+    Next, trace the multicell requests and verify the scenes in game.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and
     animations from resource names, binary records and optional texture blocks.
 36. [Model palettes](formats/nsb.md#edit-model-colors) expose 858,272

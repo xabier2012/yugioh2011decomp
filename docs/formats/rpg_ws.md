@@ -186,11 +186,12 @@ converter looks for the first dot in the first 255 bytes and inserts
 | --- | --- | --- |
 | 125 script names | 0x0216ADE0, after message setup | Script file request |
 | 506 animation names | 0x02168DD8 with the name supplied as a camera animation | Animation file request |
-| Other names | 0x02166A44 with a supplied 2D or 3D directory | Converted string only |
+| 202 distinct stems without extensions | [Command 0x550](#sprite-requests-for-command-0x550) with controlled inputs | 179 complete sprite sets and 23 first requests |
+| Other names | 0x02166A44 with a supplied 3D directory | Converted string only |
 
 Overlay 28 routes flag zero through `File_GetStoredSize` and `File_Load`
-with alignment 4 and group 0. Flag one reaches `FS_OpenFile`. The replay
-skips model creation, animation allocation and the size lookup. It stops
+with alignment 4 and group 0. Flag one reaches `FS_OpenFile`. The script
+and 3D tests skip model creation, animation allocation and the size lookup. They stop
 at the request, before reading any file. Passing a name to the camera
 routine tests that caller's choice of directory.
 
@@ -229,6 +230,50 @@ still reports the edit, save the restored CSV again and repeat both checks.
 **Open.** These cases do not establish which scenes reach the calls or
 whether the changed animation displays correctly in game.
 
+#### Sprite requests for command 0x550
+
+**Verified in Unicorn.** In `debug_map_o.lzws`, the calls at code offsets
+0x2FDF and 0x313E use helper 0x2DE1. It passes CX through DI for slot 1
+and uses AX for slot 0. Both branches call 0x1730, which writes command
+0x550. The padded code size leaves 14 bytes between the aligned base and
+the start of the data. Subtract 14 from each immediate to find the CSV row.
+
+| Immediate | Data offset | Slot | First request |
+| --- | --- | --- | --- |
+| 0x2058 | 0x204A | 1 | `RPG2D_BU/npc123_bu01_R.LZNCER` |
+| 0x206C | 0x205E | 0 | `/RPG2D/item20.LZNCER` |
+
+The [replay](../../tools/check_rpg_paths.py) checks the script instructions
+and supplies those arguments to the dispatcher at 0x02165678. The handler
+at 0x021642DC resolves the path and passes the slot to 0x02173664. For a
+`data/` stem beginning with lowercase `npc`, it first converts the name
+with `/RPG2D_BU/`. The second conversion at 0x0216703C removes the leading
+slash. Other stems use `/RPG2D/` directly. The loader appends `.LZNCER`,
+`.LZNANR`, `.LZNCGR` and `.LZNCLR` in that order for **both** flag values.
+The [minimap](rader_map.md) call at 0x02169F14 uses the fixed name
+`data/rader_pc`, independent of the script arguments.
+
+Across 19 links, the test supplies decoded members from the ROM at the
+file boundary, including the direct file API case. It intercepts allocation,
+timing, transfers and releases. The linked code unpacks all four resources.
+Slot 0 uses tile and palette offsets 0 and 0. Slot 1 uses 0xE000 and
+0x200. The marker uses 0x1C300 and 0x600. Only the cell and animation
+buffers remain resident at the end of the common loader. The static check
+covers another 37 pointers for this path. Fourteen separate changes
+in `shift-handoff` RAM failed the replay, including swapped suffixes,
+an inverted archive choice, incorrect transfer offsets and missing releases.
+
+**Edit check.** Replacing `data/item20` with `data/item15` at 0x205E in
+`debug_map_o.lzws/paths.csv` changed just bytes 0x2067 and 0x2068. The
+rebuilt script requested all four item15 files in mod, shift and
+shift-handoff. Restoring the row returned the reference diff to zero
+and reproduced the original ROM.
+
+**Scope.** The two arguments above come from script instructions. The
+broader check feeds each distinct stem to 0x550 as a controlled input.
+It does not prove that every script uses this command or that the
+edited graphic appears on screen.
+
 ### Path evidence
 
 Across the 97 BYYP data sections there are 31,378 NUL-terminated
@@ -261,12 +306,29 @@ The wrapper at `0x02166A60` supplies the two script directory prefixes
 `.ws` names with lowercase `.lzws` members in that archive gives 89
 matches. The other 36 names account for 110 occurrences.
 
-For paths without an extension, the routine at `0x02167008` shows how
-the caller can append suffixes such as `.LZNCER` and `.LZNANR` after
-path conversion. Comparing lowercase stems with the extracted 2D
-archives finds sets of NCGR, NCLR, NCER and NANR for 2,763 occurrences
-in `RPG2D_BU.pac` and 355 in `RPG2D.pac`. Four more match NCGR, NCLR
-and NSCR in `RPG2D.pac`. The remaining 21 have no such match.
+The [sprite replay](#sprite-requests-for-command-0x550) resolves 154
+distinct stems in `RPG2D_BU.pac` (2,763 occurrences) and 25 in
+`RPG2D.pac` (355 occurrences). Fourteen of the latter also have
+NMCR and NMAR files. Their use by other loaders remains open.
+For the other 23 stems the replay stops at the first NCER request.
+Two names in `std04.lzws`, `evbg13` and `evbg13_EN`, account for four
+occurrences with NCGR, NCLR and NSCR files. The 21 names without a
+matching set all occur in `debug_bustup_test.lzws`.
+
+Two tables explain why a search for immediate path offsets misses these
+names. In `debug_bustup_test`, 90 consecutive halfwords at data offset
+0x203A point to stems after subtracting 4. They include all 21 missing
+sets. The indexed read at code offset 0x32BA sends CX to helper 0x2DE1.
+In `std04`, the four halfwords at 0x22C4 point to the backgrounds
+after subtracting 12. The read at 0x6819 passes AX to 0x1686, which
+writes command 0x400.
+
+An isolated base-link probe with a zeroed 16-byte context pointed to by
+0x0215C650 followed 0x400 via 0x02164198, 0x02173488 and 0x021680E0.
+The first request was `/RPG2D/evbg13.LZNCLR` with flag zero and
+`/RPG2D/evbg13_EN.NCLR` for the English stem with flag one. The
+background caller adds the suffix before conversion. Its later transfers
+remain untested.
 
 ## Observed layout
 

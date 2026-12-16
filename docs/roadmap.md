@@ -239,7 +239,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     compare script paths and candidate resources in two ROMs.
     The [linked replay](formats/rpg_ws.md#replay-file-requests) checks
     1,489 distinct names and follows ten ambiguous command 0x31C references
-    to the actor animation request. Scene reachability remains open.
+    to the actor animation request. [Command 0x550](formats/rpg_ws.md#sprite-requests-for-command-0x550)
+    loads 179 complete sprite sets with controlled inputs. Two arguments in
+    `debug_map_o` select different archives. Next, trace the backgrounds
+    and the separate multicell requests. Scene reachability remains open.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and
     animations from resource names, binary records and optional texture blocks.
 36. [Model palettes](formats/nsb.md#edit-model-colors) expose 858,272

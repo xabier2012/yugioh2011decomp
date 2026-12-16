@@ -58,6 +58,16 @@ def converted_path(path: str, prefix: str, direct: bool) -> str:
     return result
 
 
+def sprite_requests(path: str) -> tuple[str, ...]:
+    """Predict command 0x550 requests for a script stem, in load order."""
+    stem = path.removeprefix("/")
+    if not stem.startswith("data/") or not stem[5:] or "." in stem or "/" in stem[5:]:
+        raise ValueError(f"expected a data/ sprite stem: {path!r}")
+    # NPC names pass through the converter twice. The second pass drops the slash.
+    prefix = "RPG2D_BU/" if stem.startswith("data/npc") else "/RPG2D/"
+    return tuple(prefix + stem[5:] + suffix for suffix in (".LZNCER", ".LZNANR", ".LZNCGR", ".LZNCLR"))
+
+
 def index_members(archives: dict[str, set[str]]) -> dict[str, list[str]]:
     """Index script and 3D members individually, and complete 2D sets together."""
     index = {}

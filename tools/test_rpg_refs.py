@@ -37,6 +37,25 @@ def test_path_conversion(path, packed, direct):
     assert refs.converted_path(path, "/B/", True) == direct
 
 
+@pytest.mark.parametrize(("path", "base"), [
+    ("data/npc123_bu01_R", "RPG2D_BU/npc123_bu01_R"),
+    ("/data/npc123_bu01_R", "RPG2D_BU/npc123_bu01_R"),
+    ("data/NPC", "/RPG2D/NPC"),
+    ("data/card_bu01", "/RPG2D/card_bu01"),
+    ("data/item20", "/RPG2D/item20"),
+])
+def test_sprite_request_order(path, base):
+    assert refs.sprite_requests(path) == tuple(
+        base + suffix for suffix in (".LZNCER", ".LZNANR", ".LZNCGR", ".LZNCLR")
+    )
+
+
+@pytest.mark.parametrize("path", ["data/", "item20", "data/A.ws", "data/sub/A"])
+def test_sprite_request_requires_a_stem(path):
+    with pytest.raises(ValueError, match="sprite stem"):
+        refs.sprite_requests(path)
+
+
 def test_first_dot_search_has_a_fixed_limit():
     assert refs.converted_path("a" * 254 + ".x", "", False).endswith(".LZx")
     assert refs.converted_path("a" * 255 + ".x", "", False).endswith(".x")

@@ -82,7 +82,8 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 18 | 0x021550A4–0x02155774 | Game | Four [submenu functions](shift.md#main-menu-submenus) build the list, load row graphics, filter actions by profile and prepare option text. The linked handler at 0x02154D40 calls the builder when the selected page has a child table. |
 | Overlay 18 | 0x02153E44–0x02154F04, 0x02155DB8–0x02155E38, 0x02156730–0x021572CC | Game | [Menu input and exits](shift.md#main-menu-input-and-exits), option checks, cursor position, dialog setup and update. The helper at 0x0215482C checks a local table or calls `Save_ReadDownload` for actions 0x2003 and 0x2004. |
 | Overlay 18 | 0x02158EB8–0x02159F48 | Game | Eight [tutorial selector functions](shift.md#tutorial-selection) initialize and close the list, draw the visible rows, handle input, choose labels and test the profile unlock bit. |
-| Overlay 31 | 0x0215F3CC–0x0215F744 | Game | [Menu destination](shift.md#main-menu-destinations) with 14 routes and three direct stage handlers. |
+| Overlay 31 | 0x0215F3CC–0x0215F760 | Game | [Menu destination](shift.md#main-menu-destinations) with 14 routes and three direct stage handlers, followed by the script offset resolver at 0x0215F744. |
+| Overlay 31 | 0x02164FEC–0x02165160, 0x02165678–0x02166858 | Game | [Script commands 0xA81 and 0xA82](formats/rpg_ws.md#commands-0xa81-and-0xa82) and the dispatcher that selects them. Other command paths remain open. |
 | Overlay 31 | 0x0217957C–0x0217D1B8 | Game | [Title menu](#overlay-31-title-menu), intro, profile checks and outgoing transitions. |
 | Overlay 35 | 0x0215DD60–0x0215E4B4, 0x0215E6F0–0x0215E770, 0x02164184–0x0216421C, 0x021650C8–0x0216518C | Game | [Menu destination](shift.md#main-menu-destinations) that returns to overlay 18 and its four local stage calls. |
 | Overlay 44 | 0x0214EE3C–0x0214FB0C | Game | [Deck diagnosis](formats/deck_diagnosis.md#linked-readers) opens the score table, searches by CID and updates two groups of weighted counters. |
@@ -158,6 +159,23 @@ decoders with synthetic files. It controls lookup, reads, available space
 and cache operations. It checks all eight language indices, a missing path,
 both size queries, whole input and seven-byte chunks. Both destination
 modes produce the same 432 bytes and leave no outstanding allocations.
+
+## Little-endian readers
+
+The [two Thumb readers](../src/main/bytes.c) link from C at 0x02016D40
+and 0x02016D58. Both ELF objects have 38 bytes of matching instructions
+and no code relocations. Four-byte alignment inserts two zero bytes
+after the first return, matching the original 40-byte range.
+
+The [linked check](../tools/check_byte_readers.py) runs as part of
+[`check_transition.py`](../tools/check_transition.py). It reads zero,
+all ones and two mixed patterns at all four alignments with each width.
+It then enters the [overlay 31 dispatcher](formats/rpg_ws.md#commands-0xa81-and-0xa82)
+with synthetic records. Four separate edits to `shift-handoff` RAM failed
+the test. Changing the high byte's source in either reader broke the
+mixed patterns. Using +0x10 for the field at +0x12 changed the word at
+`gDuelSetup` +0x488. Comparing the kind against 4 instead of 6 changed
+the fourth participant from the story value to the script value.
 
 ## Overlay 0 display effects
 

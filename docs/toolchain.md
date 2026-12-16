@@ -254,6 +254,11 @@ Found with `mwcc_scan.py --asm` probes while matching the text getters of `src/m
   have ended with. `CardCache_Get` is the same on a larger scale: the five stores that fill in
   the new node are written in both branches (left child, right child), and the ROM has them
   once.
+- **Widening a byte before assigning it to a halfword can affect Thumb shifts.**
+  In [`Bytes_ReadLE16`](../src/main/bytes.c), `u16 high = (u32)data[1]`
+  makes `high << 8` compile to a left shift by 16 and a logical right shift
+  by 8. Omitting the cast gives a single left shift by 8 and shortens the
+  function by two bytes with `dsi/1.2p1`.
 - **A narrow value stored twice in one block gets a register of its own.** With `s32 slot`,
   `node->left = slot; ...; child->slot = slot;` (both fields `s16`) in the same block computes
   the truncation once into a new register (`lsls r3, r0, #16; asrs r4, r3, #16`) and both

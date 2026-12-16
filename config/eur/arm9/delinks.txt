@@ -66,6 +66,10 @@ src/main/overlay.c:
     complete
     .text       start:0x02016cf4 end:0x02016d40
 
+src/main/bytes.c:
+    complete
+    .text       start:0x02016d40 end:0x02016d68
+
 src/main/deck_list.c:
     complete
     .text       start:0x020180d0 end:0x02018230

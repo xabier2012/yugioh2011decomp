@@ -242,3 +242,39 @@ on instruction starts within their own script. The editor also checks
 data sections reproduces all 97 compressed scripts byte for byte.
 The interpreter's handling of individual instructions and the role
 of unk_34 remain open.
+
+## Commands 0xA81 and 0xA82
+
+**Verified.** All 97 scripts contain one pair of 16-bit stores per
+command. The first writes the command number at `dataOffset & 15`
+relative to the aligned data base. The next writes zero two bytes later.
+In `bad01.lzws` the first stores occur at code offsets 0x204E and 0x2075.
+At 0x02162B90 overlay 31 passes the first data word and the address
+of the following word to 0x02165678. Both handlers resolve two argument
+offsets with 0x0215F744. Zero gives a null pointer. Other offsets use
+the base at 0x02198304 + 0x28, before the loader adds the low four bits.
+
+The [linked test](../../tools/check_byte_readers.py) enters the dispatcher
+directly. The following results use controlled arguments.
+
+* **0xA81** calls 0x02164FEC, then 0x02016D68. The latter copies the
+  second argument to `gStorySave` +4. It makes 30 halfword reads through
+  the end of the participant loop. The first record supplies the mode
+  at +0x18 and the low byte of +0x26 at `gDuelSetup` +0x458. The low
+  bits of the four halfwords at +0x1E through +0x24 replace bits 9–12
+  at 0x020B8F24. Four participant IDs default to the halfwords starting
+  at +2. Slot 2 uses the story value unless the byte at +0x458 is 7.
+  Slot 3 uses it for 2 or 6. The story value comes from +0x54 for mode
+  3 and +0x36 otherwise. Slots start at zero.
+* **0xA82** calls 0x02165044. Its second argument can be null to keep
+  the previous name. The first word plus one, truncated to 16 bits,
+  selects an entry at 0x02180AD8. The [word reader](../code_progress.md#little-endian-readers)
+  fetches +4, +12 and +8 in order. The first and last results go to
+  0x020B6D90 +4 and +0x78. The middle result is multiplied by 1000
+  and incremented by 9 with 32-bit wraparound, then multiplied by
+  0x82EA and divided by 0xFA00 for the field at +0x18.
+
+**Open.** The 0xA81 test substitutes cache, card and text initialization
+and flag queries. It stops at query 0x29D0 before deck selection. The
+stores in the script files establish instruction locations. Which
+story paths execute them and what the 0xA82 fields represent remain open.

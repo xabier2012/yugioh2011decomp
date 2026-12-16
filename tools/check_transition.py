@@ -10,6 +10,7 @@ import lz
 import name_filter
 import ntbg
 import pac
+from check_byte_readers import check_byte_readers
 from check_country import check_country
 from check_heaps import check_heaps
 from check_lesson import check_lesson_frames
@@ -1867,6 +1868,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         )
     }
     check_heaps(root, addresses)
+    check_byte_readers(root, addresses, table)
     check_displays(root, table, addresses)
     check_frame_loop(root, addresses)
     # Overlay 29 reads contact and both coordinates directly from gTouch.
@@ -2457,7 +2459,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "gender, name, appearance, menu dialogs, collection threshold, 34 submenu actions, "
         "20 frame loop cases, 25 tutorial fields and queues, 29 temporary graphics per lesson, "
         "18 dialogue exits and follow-ups, page turns and dismissal in 7 languages, duel cleanup, "
-        "14 routes in 31, 35 -> 18, "
+        "14 routes in 31, byte readers for 0xA81 and 0xA82, 35 -> 18, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"
     )
 

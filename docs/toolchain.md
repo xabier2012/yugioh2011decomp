@@ -99,10 +99,18 @@ python tools/mwcc_scan.py tries.c func_0201d974 --variants                    # 
 python tools/mwcc_scan.py test.c --asm --flags "-O1"                          # what mwcc emits, no target
 ```
 
-Each result line has two counts. `same/total` is instructions identical at the same offset;
-`shape a/b` is instructions whose mnemonic lines up when insertions are allowed. One extra
-instruction shifts every offset after it, so a function can score 4/42 with a shape of 40/42:
-the statements and blocks are right and only registers differ. A low shape says the opposite.
+The `same/total` score compares two-byte Thumb or four-byte ARM units at
+the same offset, ignoring bytes covered by a relocation on either side.
+Moving a Thumb call by two bytes can hide a neighboring instruction.
+`MATCH` also requires the same size and the same set of relocated bytes.
+`--show` identifies the first offset covered on only one side. A full
+score with differing coverage also prints this diagnostic without `--show`.
+Use objdiff to check relocation types, destinations and addends before linking.
+
+`shape a/b` counts aligned mnemonics when insertions are allowed.
+One extra instruction can shift every offset after it, so a function
+can score 4/42 with a shape of 40/42. Check the first divergence before
+rewriting a whole block.
 `--show` prints the listing aligned that way and marks each line as identical, same instruction
 with other operands, another instruction, or present on one side only.
 

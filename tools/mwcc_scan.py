@@ -20,8 +20,9 @@ unless --flags or a `#pragma thumb on` in the file already says how. Default fla
 project's (tools/configure.py).
 
 Output: one line per compiler with two counts. `same/total` counts instructions that are
-identical at the same offset; `MATCH` means every non-relocated byte is identical and the size
-is the same. `shape a/b` counts instructions whose mnemonic lines up once insertions are
+identical at the same offset. `MATCH` requires equal size, equal relocation coverage and
+identical unmasked bytes. Check relocation types, symbols and addends separately with objdiff.
+`shape a/b` counts instructions whose mnemonic lines up once insertions are
 allowed for. A low `same` with a high `shape` means the structure is already right and the
 registers differ (one extra instruction shifts every offset after it); a low `shape` means the
 statements or the blocks themselves differ. --show prints the listing aligned the same way.
@@ -59,7 +60,7 @@ DEFAULT_FLAGS = (
 SYMBOL_RE = re.compile(r"^(?P<name>\S+) kind:function\((?P<mode>arm|thumb),size=(?P<size>0x[0-9a-fA-F]+)[^)]*\) "
                        r"addr:(?P<addr>0x[0-9a-fA-F]+)")
 RELOC_RE = re.compile(r"^from:(?P<from>0x[0-9a-fA-F]+) kind:(?P<kind>\S+)")
-VARIANT_RE = re.compile(r"^//--- *(\S+).*\n", re.M)
+VARIANT_RE = re.compile(r"^//--- *(\S+).*\n", re.MULTILINE)
 POOL_LOAD_RE = re.compile(r"^(?P<reg>\w+), \[pc(?:, #(?P<imm>0x[0-9a-f]+|\d+))?\]$")
 MAPPING_SYMBOLS = ("$a", "$t", "$d")  # ARM code, Thumb code and data, as mwcc marks them
 
@@ -204,7 +205,9 @@ def compare(target: Target, code: bytes, masked: set[int]) -> tuple[int, int, bo
     for i in range(0, min(len(code), len(target.code)), unit):
         if all(k in mask or code[k] == target.code[k] for k in range(i, i + unit)):
             same += 1
-    exact = len(code) == len(target.code) and same == total
+    # Keep the similarity score comparable across attempts. A moved Thumb call can
+    # mask an adjacent instruction on either side, even with a perfect score.
+    exact = len(code) == len(target.code) and same == total and target.masked == masked
     return same, total, exact
 
 
@@ -359,13 +362,18 @@ def main() -> int:
                 if found is None:
                     print(f"{label} no function named {symbol} in the object")
                     continue
-                same, total, exact = compare(target, found.code, found.masked)
+                masked = found.masked
+                same, total, exact = compare(target, found.code, masked)
                 left = instructions(target.code, target.address, target.thumb, target.masked)
-                right = instructions(found.code, target.address, target.thumb, found.masked)
+                right = instructions(found.code, target.address, target.thumb, masked)
                 lined_up, longest, opcodes = align(left, right)
                 size_note = "" if len(found.code) == len(target.code) else f" (size {len(found.code):#x})"
                 result = "MATCH" if exact else f"shape {lined_up}/{longest}"
                 print(f"{label} {same:4d}/{total:<4d} {result}{size_note}")
+                if target.masked != masked and (args.show or same == total):
+                    offset = min(target.masked ^ masked)
+                    side = "original" if offset in target.masked else "compiled"
+                    print(f"  first relocation coverage difference at +{offset:#x} ({side} only)")
                 if args.show:
                     listing(left, right, opcodes)
     return 0

@@ -12,6 +12,8 @@ import struct
 from pathlib import Path
 
 import lz
+import multicell
+import nanr
 import nscr
 import pac
 import rpg_refs
@@ -242,7 +244,7 @@ def sprite_cases(files, refs):
 class GraphicsReplay(Replay):
     """Provide decoded PAC members at the packed and direct file boundaries."""
 
-    BUFFERS = (0x02300000, 0x02320000, 0x02340000, 0x02360000)
+    BUFFERS = (0x02300000, 0x02320000, 0x02340000, 0x02360000, 0x02380000, 0x023A0000)
     ALLOCATE = "func_ov028_0214c8e4"
     RELEASE = "func_ov028_0214c940"
     DIRECT = ("FS_OpenFile", "func_020812b4", ALLOCATE, "FS_ReadFile", "FS_CloseFile")
@@ -262,6 +264,10 @@ class GraphicsReplay(Replay):
         self.cpu.mem_write(self.addr["data_ov028_0215c64c"], struct.pack("<I", direct))
         self.cpu.reg_write(UC_ARM_REG_SP, STACK)
         self.cpu.reg_write(UC_ARM_REG_LR, RETURN)
+
+    def allocate(self, size):
+        check("direct graphics allocation", size, len(self.raw))
+        return self.address
 
     def intercept(self, cpu, pc, size, name):
         x, y, z = (cpu.reg_read(reg) for reg in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
@@ -287,8 +293,7 @@ class GraphicsReplay(Replay):
         elif name == "func_020812b4":
             result = len(self.raw)
         elif name == self.ALLOCATE:
-            check("direct graphics allocation", x, len(self.raw))
-            result = self.address
+            result = self.allocate(x)
         elif name == "FS_ReadFile":
             check("direct graphics buffer", y, self.address)
             check("direct graphics length", z, len(self.raw))
@@ -356,7 +361,7 @@ class SpriteReplay(GraphicsReplay):
         io = self.DIRECT if direct else self.PACKED
         sync = ("Sound_Update", "func_02052f50")
         expected = [*io, *io, self.CREATE, *io, *sync, self.TILES, self.RELEASE, *io, *sync, self.PALETTE, self.RELEASE]
-        cells, animation, tiles, colors = self.BUFFERS
+        cells, animation, tiles, colors = self.BUFFERS[:4]
         if self.calls != expected or self.pending or self.released != [tiles, colors]:
             raise SystemExit(f"{path}: sprite calls {self.calls}, pending {self.pending}, released {self.released}")
         if self.transfers != [(self.TILES, tiles + 0x18, tile, 2), (self.PALETTE, colors + 0x18, palette, 2)]:
@@ -364,6 +369,202 @@ class SpriteReplay(GraphicsReplay):
         for pointer, value in zip(pointers, (cells, animation, cells + 0x18, animation + 0x18, self.ANIMATOR)):
             check(f"{path} sprite output", struct.unpack("<I", cpu.mem_read(pointer, 4))[0], value)
         return requests
+
+
+def multicell_cases(files, refs):
+    """Read the three runs of immediate AX arguments and check the matching unload calls."""
+    scripts = dict(pac.parse_pac(files[rpg_refs.ROOT + rpg_refs.SCRIPTS]))
+    cases = []
+    for name, runs, clears in (
+        ("black01.lzws", ((0x3FC3, 8),), (0x4031, 0x404A)),
+        ("duel02.lzws", ((0x35A6, 7), (0x3DEE, 7)), (0x3625, 0x3E75)),
+    ):
+        cases.extend(multicell_arguments(name, rpg_ws.parse(scripts[name]), refs, runs, clears))
+    return cases
+
+
+def multicell_arguments(name, script, refs, runs, clears):
+    code = rpg_ws.instructions(script.code)
+    pad = (len(script.code) + len(script.code) % 2) % 16
+    data = bytes(pad) + script.data
+
+    def require(pc, text, value=None):
+        ins = code.get(pc)
+        if not ins or (ins.text, ins.value) != (text, value):
+            raise ValueError(f"{name}: unexpected 0x380 instruction at {pc:#x}")
+
+    require(0x1669, "xor bx, bx")
+    require(0x166B, f"mov word ptr [{pad + 4}], ax")
+    require(0x166E, "mov word ptr [0xa], bx" if pad == 4 else "mov word ptr [6], bx")
+    require(0x1672, f"mov word ptr [{pad}], imm16", 0x380)
+    require(0x1678, f"mov word ptr [{pad + 2}], imm16", 0)
+    for pc in clears:
+        require(pc, "xor ax, ax")
+        require(pc + 2, "call target16", 0x1669)
+    for first, count in runs:
+        for pc in range(first, first + count * 8, 8):
+            ins = code.get(pc)
+            if not ins or ins.text != "mov ax, imm16" or not ins.value:
+                raise ValueError(f"{name}: missing 0x380 argument at {pc:#x}")
+            require(pc + 3, "call target16", 0x1669)
+            ref = refs.get((name, ins.value - pad))
+            if not ref:
+                raise ValueError(f"{name}: invalid multicell pointer at {pc:#x}")
+            yield name, pc, ref.path, data, pad, ins.value
+
+
+class MulticellReplay(GraphicsReplay):
+    """Run the RPG loader, group selection and the draw branch of the field update."""
+
+    WORK = 0x023C0000
+    STRIDE = 0x5C
+    TILES, PALETTE = SpriteReplay.TILES, SpriteReplay.PALETTE
+    BEGIN, END = "func_02041fa0", "func_020420c4"
+    PUSH, POP = "func_020424d8", "func_020426e4"
+    TRANSLATE, DRAW = "func_02042734", "func_02041c5c"
+    HOOKS = (TILES, PALETTE, BEGIN, END, PUSH, POP, TRANSLATE, DRAW)
+
+    def word(self, address):
+        return struct.unpack("<I", self.cpu.mem_read(address, 4))[0]
+
+    def store(self, address, value):
+        self.cpu.mem_write(address, struct.pack("<I", value))
+
+    def allocate(self, size):
+        if self.cpu.reg_read(UC_ARM_REG_LR) == self.addr["func_ov031_02167304"] + 0x28:
+            check("multicell animation bytes", size, self.slots * self.STRIDE)
+            self.cpu.mem_write(self.WORK - len(GUARD), GUARD + bytes(size) + GUARD)
+            return self.WORK
+        return super().allocate(size)
+
+    def transfer(self, name, x, y, z, w):
+        if name == self.TILES:
+            check("multicell tile proxy", w, self.addr["data_ov031_021b841c"])
+            self.transfers.append((name, x, y, z))
+        elif name == self.PALETTE:
+            check("multicell palette proxy", self.word(self.cpu.reg_read(UC_ARM_REG_SP)),
+                  self.addr["data_ov031_021b83d0"])
+            self.transfers.append((name, x, z, w))
+        elif name == self.BEGIN:
+            check("multicell renderer", x, self.addr["data_ov031_021b8534"])
+            self.store(self.addr["data_0212a7e0"] + 8, x)
+        elif name == self.TRANSLATE:
+            self.transfers.append((name, x, y, z))
+        elif name == self.DRAW:
+            self.transfers.append((name, x, self.word(x + 0x1C)))
+        return 0
+
+    def frame(self):
+        # The surrounding field loop uses unrelated 3D and input state.
+        base = self.addr["func_ov031_0216bd60"]
+        self.run(base + 0x80, base + 0xAC)
+
+    def command(self, pad, pointer):
+        cpu = self.cpu
+        cpu.mem_write(SCRIPT_DATA + pad, struct.pack("<II", 0x380, pointer))
+        cpu.reg_write(UC_ARM_REG_R0, 0x380)
+        cpu.reg_write(UC_ARM_REG_R1, SCRIPT_DATA + pad + 4)
+        self.run(self.addr["func_ov031_02165678"], RETURN)
+
+    def load(self, path, data, pad, pointer, direct):
+        cpu, addr = self.cpu, self.addr
+        requests = rpg_refs.multicell_requests(path)
+        keys = [req.lstrip("/").lower() for req in requests]
+        if len(requests[0]) >= 256 or not all(key in self.members for key in keys):
+            raise ValueError(f"incomplete or oversized 0x380 set for {path!r}")
+        groups, positions = multicell.layout(self.members[keys[2]], multicell.sequence_count(self.members[keys[1]]))
+        sequences, _ = nanr.parse(self.members[keys[3]], groups, nanr.NMAR)
+        if groups != 1 or len(sequences) != 1 or len(sequences[0].frames) != 1 or sequences[0].playback != 1:
+            raise ValueError(f"{path}: expected a single non-looping multicell frame")
+        duration, _ = sequences[0].frames[0]
+        nodes = [multicell.NODE.unpack_from(self.members[keys[2]], pos) for pos in positions.values()]
+        self.slots = len({flags >> 8 for _, _, _, flags in nodes})
+        owner = addr["data_ov031_021bca08"]
+        animator = addr["data_ov031_021bcac0"]
+        # Exercise both ends of the ten-entry work table.
+        index = 9 if direct else 0
+        work = addr["data_ov031_021b8440"] + 4 * index
+        self.begin(requests, [STACK - 0x164] * 6, direct)
+        cpu.mem_write(addr["data_ov031_021b8440"], b"\xCC" * 40)
+        self.run(addr["func_ov031_021672a4"], RETURN)
+        if cpu.mem_read(addr["data_ov031_021b8440"], 40) != bytes(40):
+            raise SystemExit("multicell work table not cleared")
+        cpu.reg_write(UC_ARM_REG_R0, index)
+        self.run(addr["func_ov031_021672c8"], RETURN)
+        cpu.mem_write(SCRIPT_DATA, data)
+        self.store(addr["data_ov031_02198304"] + 0x28, SCRIPT_DATA)
+        self.command(pad, pointer)
+        io = self.DIRECT if direct else self.PACKED
+        sync = ("Sound_Update", "func_02052f50")
+        expected = [*io * 4, self.ALLOCATE, *io, *sync, self.TILES, self.RELEASE,
+                    *io, *sync, self.PALETTE, self.RELEASE]
+        cells, animation, group, timeline, tiles, colors = self.BUFFERS
+        if self.pending or self.calls != expected or self.released != [tiles, colors]:
+            raise SystemExit(f"{path}: multicell calls {self.calls}, pending {self.pending}, released {self.released}")
+        if self.transfers != [(self.TILES, tiles + 0x18, 0, 2), (self.PALETTE, colors + 0x18, 0, 2)]:
+            raise SystemExit(f"{path}: multicell transfers {self.transfers}")
+        check("multicell path", self.word(owner + 8), SCRIPT_DATA + pointer)
+        for offset, bank in zip((0x2C, 0x0C, 0x3C, 0x40), self.BUFFERS[:4]):
+            check("retained multicell bank", self.word(owner + offset), bank)
+        check("multicell work table", self.word(work), self.WORK)
+        for offset, value in ((0x1C, timeline + 0x30), (0x34, group + 0x2C),
+                              (0x38, animation + 0x18), (0x40, self.WORK), (0x44, group + 0x18)):
+            check(f"multicell animator +{offset:#x}", self.word(animator + offset), value)
+
+        self.check_draw(nodes, animation, cells, path)
+        self.check_duration(animator, duration)
+        for edge in (self.WORK - len(GUARD), self.WORK + self.slots * self.STRIDE):
+            if cpu.mem_read(edge, len(GUARD)) != GUARD:
+                raise SystemExit(f"{path}: multicell allocation overrun")
+        self.clear(pad, direct, owner, index, work, path)
+        return duration, nodes
+
+    def check_draw(self, nodes, animation, cells, path):
+        self.calls.clear()
+        self.transfers.clear()
+        self.frame()
+        expected = [self.BEGIN, self.PUSH, self.TRANSLATE]
+        draws = [(self.TRANSLATE, 128 << 12, 96 << 12, 0)]
+        for sequence, x, y, flags in nodes:
+            slot = self.WORK + (flags >> 8) * self.STRIDE
+            check("multicell slot bank", self.word(slot + 0x34), cells + 0x18)
+            expected.extend((self.PUSH, self.TRANSLATE, self.DRAW, self.POP))
+            draws.append((self.TRANSLATE, (x << 12) & 0xFFFFFFFF, (y << 12) & 0xFFFFFFFF, 0))
+            draws.append((self.DRAW, slot, animation + 0x30 + sequence * nanr.SEQUENCE.size))
+        if self.calls != [*expected, self.POP, self.END] or self.transfers != draws:
+            raise SystemExit(f"{path}: multicell draw {self.calls}, submissions {self.transfers}")
+
+    def clear(self, pad, direct, owner, index, work, path):
+        self.begin([], [], direct)
+        self.command(pad, 0)
+        self.frame()
+        check("cleared multicell path", self.word(owner + 8), 0)
+        if self.calls != [self.RELEASE] * 4 or self.released != list(self.BUFFERS[:4]):
+            raise SystemExit(f"{path}: multicell unload {self.calls}, released {self.released}")
+        # Command 0x380 leaves the slot allocation to a separate cleanup helper.
+        check("retained multicell work", self.word(work), self.WORK)
+        self.begin([], [], direct)
+        self.cpu.reg_write(UC_ARM_REG_R0, index)
+        self.run(self.addr["func_ov031_021672d8"], RETURN)
+        check("released multicell work", self.word(work), 0)
+        if self.released != [self.WORK]:
+            raise SystemExit(f"{path}: multicell work release {self.released}")
+
+    def check_duration(self, animator, duration):
+        # The draw branch already advanced one tick. Skip to the last active tick.
+        if duration > 1:
+            check("first multicell tick", self.word(animator + 0x10), 0x1000)
+            for delta, elapsed in ((duration - 2, 1), (1, duration - 1)):
+                if not delta:
+                    continue
+                check("multicell still active", self.word(animator + 12), 1)
+                check("multicell time before advance", self.word(animator + 0x10), elapsed << 12)
+                self.cpu.reg_write(UC_ARM_REG_R0, animator)
+                self.cpu.reg_write(UC_ARM_REG_R1, delta << 12)
+                self.cpu.reg_write(UC_ARM_REG_LR, RETURN)
+                self.run(self.addr["func_02040e24"], RETURN, limit=400000)
+        check("multicell stopped", self.word(animator + 12), 0)
+        check("multicell elapsed ticks", self.word(animator + 0x30) & 0xFFFF, duration)
 
 
 def background_cases(files, refs):
@@ -470,7 +671,7 @@ def graphics_members(files):
     members = {}
     for folder in ("RPG2D", "RPG2D_BU"):
         for name, blob in pac.parse_pac(files[rpg_refs.ROOT + folder + ".pac"]):
-            if name.lower().endswith((".lzncer", ".lznanr", ".lzncgr", ".lznclr", ".lznscr")):
+            if name.lower().endswith((".lzncer", ".lznanr", ".lzncgr", ".lznclr", ".lznscr", ".lznmcr", ".lznmar")):
                 raw = lz.decompress(blob)
                 if len(raw) > 0x20000:
                     raise ValueError(f"{folder}/{name} exceeds the graphics test buffer")
@@ -533,11 +734,17 @@ def main():
     refs = rpg_refs.analyze(files)
     cases = animation_cases(files, refs)
     sprites = sprite_cases(files, refs)
+    multicells = multicell_cases(files, refs)
     backgrounds = background_cases(files, refs)
     members = graphics_members(files)
     for root in args.roots:
         verify(root, refs, cases)
         verify_sprites(root, refs, members, sprites)
+        groups = MulticellReplay(root, members)
+        for direct in (False, True):
+            for name, pc, path, data, pad, pointer in multicells:
+                duration, nodes = groups.load(path, data, pad, pointer, direct)
+                print(f"{root} {name} {pc:#06x} flag={int(direct)} 0x380: {path}, {duration} ticks, {nodes}")
         replay = BackgroundReplay(root, members)
         for direct in (False, True):
             for row, case in enumerate(backgrounds):

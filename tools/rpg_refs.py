@@ -71,6 +71,15 @@ def background_requests(path: str, direct: bool) -> tuple[str, ...]:
     return tuple(converted_path(stem + suffix, "/RPG2D/", direct) for suffix in (".NCLR", ".NCGR", ".NSCR"))
 
 
+def multicell_requests(path: str) -> tuple[str, ...]:
+    """Command 0x380 always appends six compressed extensions after conversion."""
+    stem = graphics_stem(path, "multicell")
+    return tuple(
+        "/RPG2D/" + stem[5:] + ".LZ" + ext
+        for ext in ("NCER", "NANR", "NMCR", "NMAR", "NCGR", "NCLR")
+    )
+
+
 def sprite_requests(path: str) -> tuple[str, ...]:
     """Predict command 0x550 requests for a script stem, in load order."""
     stem = graphics_stem(path, "sprite")

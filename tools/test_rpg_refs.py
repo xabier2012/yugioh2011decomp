@@ -71,6 +71,20 @@ def test_background_request_requires_a_stem(path):
         refs.background_requests(path, False)
 
 
+@pytest.mark.parametrize("path", ["data/spw_obj01_e", "/data/g_over_obj01_up_S", "data/npc01"])
+def test_multicell_request_order(path):
+    base = "/RPG2D/" + path.split("/")[-1]
+    assert refs.multicell_requests(path) == tuple(
+        base + suffix for suffix in (".LZNCER", ".LZNANR", ".LZNMCR", ".LZNMAR", ".LZNCGR", ".LZNCLR")
+    )
+
+
+@pytest.mark.parametrize("path", ["data/", "spw_obj01", "data/A.NMCR", "data/sub/A"])
+def test_multicell_request_requires_a_stem(path):
+    with pytest.raises(ValueError, match="multicell stem"):
+        refs.multicell_requests(path)
+
+
 def test_first_dot_search_has_a_fixed_limit():
     assert refs.converted_path("a" * 254 + ".x", "", False).endswith(".LZx")
     assert refs.converted_path("a" * 255 + ".x", "", False).endswith(".x")

@@ -122,5 +122,10 @@ now shared a group value. Both standalone outputs matched the ROM.
 Restoring the NMAR preserved the node edits. Restoring the NMCR then
 recovered the original ROM hash.
 
-**Open.** The effect of attribute bit 5 and the in-game appearance
-and timing of edited groups still need runtime verification.
+The [RPG replay](rpg_ws.md#multicells-for-command-0x380) checks the
+selected sequences, translated node positions and stopping times of
+14 single-frame groups in linked code. A combined edit changed the
+first node's sequence and offsets and shortened playback to seven ticks.
+
+**Open.** Attribute bit 5, the final on-screen result and the timing
+of multi-frame edits still need runtime verification.

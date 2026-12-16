@@ -187,6 +187,7 @@ converter looks for the first dot in the first 255 bytes and inserts
 | 125 script names | 0x0216ADE0, after message setup | Script file request |
 | 506 animation names | 0x02168DD8 with the name supplied as a camera animation | Animation file request |
 | 202 distinct stems without extensions | [Command 0x550](#sprite-requests-for-command-0x550) with controlled inputs | 179 complete sprite sets and 23 first requests |
+| 22 immediate arguments in `black01` and `duel02` | [Command 0x380](#multicells-for-command-0x380) | Six requests per call, node placement, animation duration and unload |
 | Four background references in `std04` | [Command 0x400](#backgrounds-for-command-0x400) | Sub BG3 setup, palette and tile transfer requests, 768 map cells and three releases |
 | Other names | 0x02166A44 with a supplied 3D directory | Converted string only |
 
@@ -330,6 +331,72 @@ assets and wrote zero. Restoring both CSVs cleared the reference diff
 and reproduced the original ROM. Scene reachability, the mapping of
 indices to languages and the rendered result remain open.
 
+#### Multicells for command 0x380
+
+**Verified in BYYP.** The [replay](../../tools/check_rpg_paths.py)
+checks each `mov ax, imm16` followed by a call to 0x1669. This helper
+clears BX, stores AX and BX as the low and high halves of the argument,
+then writes 0x380 at 0x1672. Subtract the padding from AX to get the
+offset in `paths.csv`. The two scripts also call the helper with AX
+cleared to unload the current set.
+
+| Script | First load in each run | Loads | Padding | Calls with AX zero |
+| --- | --- | ---: | ---: | --- |
+| `black01.lzws` | 0x3FC3 | 8 | 4 | 0x4033, 0x404C |
+| `duel02.lzws` | 0x35A6, 0x3DEE | 7 each | 0 | 0x3627, 0x3E77 |
+
+Consecutive loads in each run are eight bytes apart. The 22 arguments
+select 14 distinct stems. The replay starts the linked dispatcher at
+0x02165678 with each argument and its script data. The handler at
+0x02164178 resolves a nonzero argument, then calls 0x0216C24C. The loader
+at 0x02167384 requests `/RPG2D/<stem>` with the following suffixes in
+order for **both** file modes.
+
+| Suffix | Use |
+| --- | --- |
+| `.LZNCER`, `.LZNANR` | Sprite cells and animation sequences |
+| `.LZNMCR`, `.LZNMAR` | [Node placements and group animation](multicell.md) |
+| `.LZNCGR`, `.LZNCLR` | Tile and palette transfers at offset zero, engine argument 2 |
+
+The test supplies decoded members and intercepts memory allocation,
+transfers, synchronization and frees. Tiles and palette are released
+immediately after their respective transfers. Argument zero releases
+the four remaining banks in load order and clears 0x021BCA08 + 8.
+The separate allocation at 0x02167328 uses 0x5C bytes per animation
+slot. The test selects entries 0 and 9 of the ten-entry work table at
+0x021B8440 and explicitly calls 0x021672D8 to release each allocation.
+
+With the name present, the field branch at 0x0216BDE0 submits the
+animator at 0x021BCAC0 for drawing and then advances it by 0x1000.
+The replay checks the origin (128, 96), signed node offsets in units
+of 1/4096 pixel at 0x02042734 and each slot's NANR sequence at
+0x02041C5C. All 14 groups have one non-looping NMAR frame. After
+the first update the test advances to the last active tick and checks
+that the next tick stops playback. The `g_over_obj01_up` variants use
+two slots for 20 ticks. The `spw_obj01` variants use eight for 261 ticks.
+After unload the same branch skips the draw. Both flags passed in
+all 19 links. The static check covers 29 additional pointers.
+
+**Combined edit.** Use temporary copies of the following inputs. Enable
+their roots with `--rpg-ws` and `--multicells`, run `ninja rpg-refs`
+and [replay the rebuilt ROM](#replay-file-requests) with `--rom`.
+
+| Input | Change |
+| --- | --- |
+| `RPG_SCRIPT_J/black01.lzws/paths.csv` | At 0x2468 replace `data/g_over_obj01_up_E` with `data/g_over_obj01_up_S` |
+| `RPG2D/g_over_obj01_up_s.lznmcr.csv` | In group 0, node 0 set sequence 0, X −17 and Y 9 |
+| `RPG2D/g_over_obj01_up_s.lznmar.csv` | Set the first frame's duration to 7 |
+
+Only these three members changed. In mod and shift-handoff, 0x3FCB
+requested the new set. Both flags produced the edited sequence, offsets
+and seven-tick duration. Restoring the inputs cleared the reference
+diff and reproduced the original ROM. If a copy retains old timestamps,
+check that Ninja rebuilds `black01.lzws` before checking the hash.
+
+**Open.** These tests enter individual branches. They do not determine
+which language or scene reaches each load, the natural lifetime of the
+work allocation or how the submitted sprites look in game.
+
 ### Path evidence
 
 Across the 97 BYYP data sections there are 31,378 NUL-terminated
@@ -365,11 +432,9 @@ matches. The other 36 names account for 110 occurrences.
 The [sprite replay](#sprite-requests-for-command-0x550) resolves 154
 distinct stems in `RPG2D_BU.pac` (2,763 occurrences) and 25 in
 `RPG2D.pac` (355 occurrences). Fourteen of the latter also have
-NMCR and NMAR files. Command 0x380 dispatches through 0x02164178 and
-0x0216C24C to 0x02167384. An isolated probe supplied each of the 14
-stems with the previous name at 0x021BCA08 + 8 cleared. Both flags
-requested `/RPG2D/<stem>.LZNCER` in the base and shift-handoff links.
-Later requests and the use of these arguments by the scripts remain open.
+NMCR and NMAR files. [Command 0x380](#multicells-for-command-0x380)
+uses all six members for these stems. The reference report groups
+the four common sprite files. The replay checks the extra two.
 For the other 23 stems the replay stops at the first NCER request.
 Two names in `std04.lzws`, `evbg13` and `evbg13_EN`, account for four
 occurrences with NCGR, NCLR and NSCR files. The 21 names without a

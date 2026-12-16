@@ -26,8 +26,8 @@ and the compression mode. Binary inputs are copied as supplied. The
 [visibility](#edit-visibility-keys), [texture animation](#edit-texture-animation-keys),
 [texture pattern](#edit-texture-patterns), [material](#edit-material-colors-and-alpha),
 [model animation](#edit-model-transforms) and [model node](#edit-model-hierarchies)
-editors validate CSV inputs, including optional [static transforms](#edit-static-model-transforms)
-and [initial node visibility](#edit-initial-node-visibility).
+editors validate CSV inputs, including optional [static transforms](#edit-static-model-transforms),
+[initial node visibility](#edit-initial-node-visibility) and [model materials](#edit-model-materials).
 
 To rebuild a subset, give `--narcs` a directory containing only the
 selected `<pac>/<name>.narc.lz/` directories. Rerun configure when you
@@ -323,12 +323,57 @@ ninja pac
 python tools/check_yimd.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
 ```
 
-The [linked check](#model-draw-lists) needs Unicorn. With both edits,
+The [linked check](#model-draw-lists) needs Unicorn. With both edits in the forced zero alpha pass,
 it counted 2,796 visible lists and 51,375 FIFO requests. Only these
 two archives changed. Restoring the two values and running `ninja pac-sha1`
 recovered the original ROM. To return to binary inputs, run
 `python tools/configure.py eur`. A runtime mask or YIVA track can
 override the initial value.
+
+## Edit model materials
+
+Use `--model-materials` for static YIMD values and `--materials` for
+animated YIMA keys. The first option exports the node CSV and a companion
+`*_mdl.materials.csv` for each model, including a header-only file for
+`e0025_yure`. Combined with the other editors, this gives 771 CSV files
+for 560 archive members. Start in a new directory.
+
+```sh
+python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs_model_materials --visibility --textures --patterns --materials --transforms --static-transforms --node-visibility --model-materials
+python tools/configure.py eur --narcs extract/eur_pac/narcs_model_materials
+ninja pac-sha1
+```
+
+Keep the original row order, material index and name. The editor accepts
+the following values in the 580 records. Each record occupies 88 bytes
+in the table at the file offset stored at +0x24. File +0x20 gives the count.
+
+| Offset | CSV fields | Values |
+| --- | --- | --- |
+| 0x40–0x43 | `light0` through `light3` | 0 or 1 per light |
+| 0x44 | `faces` | 2 or 3, the masks used in BYYP |
+| 0x45 | `alpha` | 0–31 |
+| 0x49–0x4A | `wrapS`, `wrapT` | 0 clamp, 1 repeat, 2 mirrored repeat |
+| 0x4B–0x56 | `diffuse`, `ambient`, `specular`, `emission` with R, G and B suffixes | 0–31 per component |
+
+The template supplies the name, bytes +0x46 and +0x57 and signed palette
+and texture indices at +0x47 and +0x48. Both indices are −1 for untextured
+materials. Omitting the companion at configuration time keeps the template
+materials. Rerun configure when adding or removing a companion.
+
+Try these edits under `narcs_model_materials/effect/`. Run `ninja pac` and
+`python tools/check_yimd.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds`.
+
+| File | Changes | Accepted lists | FIFO requests |
+| --- | --- | ---: | ---: |
+| `detail_base.narc.lz/detail_base_mdl.materials.csv` | Set `under_bar` alpha from 31 to 0. Set `waku` wrapS from 1 to 2 and diffuseR from 25 to 9. | 4 to 3 | 5 to 3 |
+| `e0022.narc.lz/e0022_mdl.materials.csv` | Set `exo01` alpha from 0 to 31. | 15 to 16 | 15 to 16 |
+
+Only four decompressed model bytes changed. The edits cancel in the total
+accepted list count, so compare the order and ranges per model. The normal
+pass submitted 49,725 FIFO requests on each of the 19 links. Restore the four
+values and run `ninja pac-sha1` to check the original ROM. Use
+`python tools/configure.py eur` to return to binary inputs.
 
 ## Verified BYYP layout
 
@@ -722,11 +767,36 @@ of zero through the count at +0x28 minus one.
 
 The linked check runs the draw callback in child-before-sibling order
 with visibility overrides disabled. It checks each node and material
-index at 0x01FFC69C, accepting materials during the static pass and
-rejecting them during the animation passes. Of 6,112 nodes, 72 start
-hidden. One pass over all models requests 2,798 materials and skips
-the 15 pairs on hidden nodes. Forcing zero
-visibility at 0x01FFD400 or skipping the material call at 0x01FFD4A4
+index at 0x01FFC69C. Of 6,112 nodes, 72 start hidden. One pass over all
+models requests 2,798 materials and skips the 15 pairs on hidden nodes.
+The test calls the linked material routine directly for each record and
+also executes it inside the draw callback. It disables automatic polygon
+IDs at model +0x7C and uses three conditions.
+
+| Condition | Result on original files |
+| --- | --- |
+| Static, flags 5 | Alpha zero rejects 352 requests. The remaining 2,446 lists issue 49,726 FIFO requests. |
+| Static, bit 5 also set at +0x60 | Force alpha zero and accept all 2,798 visible lists. |
+| Animation attached, material mask at +0x70 cleared | Reject every request before submitting geometry. |
+
+The test checks the loader's converted texture and palette tables, then
+assigns distinct simulated VRAM addresses after initialization. For both
+static conditions it compares the five register values for each accepted
+record. Rejected calls must leave all five unchanged.
+
+| Register | Checked fields |
+| --- | --- |
+| 0x040004A4 | Light bits, face mask at bit 6 and alpha at bit 16 |
+| 0x040004A8 | Texture address in eight-byte units, repeat and flip bits, dimensions, format, color-zero flag and coordinate mode |
+| 0x040004AC | Palette address in eight-byte units for format 2, otherwise 16-byte units |
+| 0x040004C0 | RGB555 diffuse with bit 15 set and ambient in the upper half |
+| 0x040004C4 | RGB555 specular and emission. Textured records with no lights use 0x7FFF for emission. |
+
+Separate RAM tests in `shift-shared` detected injected faults in mask and
+alpha handling, ambient packing and both color registers. With all four
+lights enabled on `detail_base`, replacing the OR at 0x01FFC79C with a
+no-op dropped bit 3 and failed the polygon register check.
+Forcing zero visibility at 0x01FFD400 or skipping the material call at 0x01FFD4A4
 failed the e0022 check in separate base RAM tests.
 
 File +0x2C points to the display list table. Each entry holds a file
@@ -736,7 +806,7 @@ consecutively through EOF. The empty table of `e0025_yure` starts at
 EOF. The loader calls 0x01FFA8E4 to add the file base to each offset.
 The test checks every resulting pointer and size, including hidden lists.
 
-When the controlled material call succeeds, 0x01FFD4C4 reads the
+When the material call succeeds, 0x01FFD4C4 reads the
 second index. With the optional model +0x280 table absent and bit 30
 of +0x7C clear, the callback takes one of two paths.
 
@@ -757,7 +827,7 @@ lists. All 66,156 instances of 0x14 referenced slots within the model.
 The linked sender at 0x01FF9BEC divides each span into chunks of
 at most 472 bytes. The test intercepts 0x01FF9B54 and checks channel 3,
 source, FIFO address 0x04000400, control bits and word count.
-The original static pass issued 51,377 requests on each of the 19 links.
+The forced zero alpha pass issued 51,377 requests on each of the 19 links.
 Both [visibility edits](#edit-initial-node-visibility) also produced
 the same per-model counts across those links. Seven
 separate changes in `shift-shared` RAM failed the replay, covering
@@ -765,8 +835,8 @@ pointer rebasing, the shift source, chunk limit, FIFO address,
 matrix selection, matrix mode and span length.
 
 **Open.** The editor preserves the command bytes and index pairs.
-Material acceptance is controlled. DMA completion, the optional
-overrides and the rendered result remain unverified.
+Texture uploads, DMA completion, material animation overrides and
+the rendered result remain unverified.
 
 ## Verification
 

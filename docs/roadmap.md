@@ -361,8 +361,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     or animated transforms and can skip updates before drawing. The test
     checks the matrices and [display list submission](formats/narc.md#model-draw-lists)
     through the FIFO requests. Editing [initial visibility](formats/narc.md#edit-initial-node-visibility)
-    changes the submitted lists. Next, verify material acceptance and
-    drawing in game. Geometry and material records still come from the template.
+    changes the submitted lists. The [static material editor](formats/narc.md#edit-model-materials)
+    covers 580 records. The test checks five registers and material acceptance
+    with simulated VRAM addresses. Next, trace texture uploads and verify the
+    rendered result in game. Geometry and texture data still use the template.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

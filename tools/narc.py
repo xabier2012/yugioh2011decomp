@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Extract and rebuild the flat NARC archives in BYYP effect and monmodel PACs.
 
-    python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs --visibility --textures --patterns --materials --transforms --static-transforms --node-visibility
+    python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs --visibility --textures --patterns --materials --transforms --static-transforms --node-visibility --model-materials
     python tools/narc.py export model.narc.lz members
     python tools/narc.py build model.narc.lz members build/model.narc.lz
 
@@ -18,6 +18,7 @@ import yica
 import yima_material
 import yima_pattern
 import yimd
+import yimd_material
 import yita
 import yiva
 from lz import compress, decompress
@@ -51,6 +52,8 @@ def check_resource(name: str, data: bytes) -> None:
         source = yimd.to_csv(data, static_transforms=True, node_visibility=True)
         if yimd.from_csv(source, data) != data:
             raise ValueError(f"{name}: model node CSV round trip differs")
+        if yimd_material.from_csv(yimd_material.to_csv(data), data) != data:
+            raise ValueError(f"{name}: model material CSV round trip differs")
         return
     words = (len(data), 0x10010)
     if not data.startswith(
@@ -159,7 +162,8 @@ def pack(files: list[tuple[str, bytes]]) -> bytes:
 
 def export(source: Path, output: Path, *, visibility: bool = False, textures: bool = False,
            patterns: bool = False, materials: bool = False, transforms: bool = False,
-           hierarchy: bool = False, static_transforms: bool = False, node_visibility: bool = False) -> None:
+           hierarchy: bool = False, static_transforms: bool = False, node_visibility: bool = False,
+           model_materials: bool = False) -> None:
     tree = source.is_dir()
     files = {}
     for path in source.rglob("*.narc.lz") if tree else [source]:
@@ -174,11 +178,17 @@ def export(source: Path, output: Path, *, visibility: bool = False, textures: bo
             dest = folder / name
             for codec, enabled in ((yiva, visibility), (yita, textures), (yima_pattern, patterns),
                                    (yima_material, materials), (yica, transforms),
-                                   (yimd, hierarchy or static_transforms or node_visibility)):
+                                   (yimd, hierarchy or static_transforms or node_visibility or model_materials)):
                 if not name.endswith(codec.SUFFIX):
                     continue
                 if dest.with_suffix(".csv").exists() or dest.exists():
                     raise ValueError(f"refusing to overwrite source for {dest}")
+                if codec is yimd:
+                    companion = dest.with_suffix(yimd_material.SUFFIX)
+                    if companion.exists():
+                        raise ValueError(f"refusing to overwrite source for {companion}")
+                    if model_materials:
+                        files[companion] = yimd_material.to_csv(blob)
                 if enabled:
                     dest = dest.with_suffix(".csv")
                     if codec is yimd:
@@ -211,8 +221,14 @@ def build(template: Path, directory: Path, output: Path) -> None:
         raise ValueError(
             f"{directory}: unexpected or missing members: {', '.join(diff)}"
         )
+    materials = {}
+    for path in directory.glob("*_mdl" + yimd_material.SUFFIX):
+        name = path.name.removesuffix(yimd_material.SUFFIX) + ".bin"
+        if name not in paths or paths[name].suffix != ".csv":
+            raise ValueError(f"{path}: missing model node CSV")
+        materials[name] = path
     if output.exists() and any(
-        output.samefile(path) for path in [template, *paths.values()]
+        output.samefile(path) for path in [template, *paths.values(), *materials.values()]
     ):
         raise ValueError("output would overwrite an input")
     files = []
@@ -222,6 +238,8 @@ def build(template: Path, directory: Path, output: Path) -> None:
         if path.suffix.lower() == ".csv":
             if name.endswith(yimd.SUFFIX):
                 blob = yimd.from_csv(blob, members[name])
+                if name in materials:
+                    blob = yimd_material.from_csv(materials[name].read_bytes(), blob)
             elif name.endswith(yica.SUFFIX):
                 blob = yica.from_csv(blob, members[name])
             elif name.endswith(yima_material.SUFFIX):
@@ -290,6 +308,9 @@ def main() -> None:
     dump.add_argument(
         "--node-visibility", action="store_true", help="include YIMD node links and initial visibility in CSV"
     )
+    dump.add_argument(
+        "--model-materials", action="store_true", help="export YIMD node links and separate static material CSVs"
+    )
     rebuild = commands.add_parser("build", help="rebuild one compressed NARC")
     rebuild.add_argument("template", type=Path)
     rebuild.add_argument("directory", type=Path)
@@ -298,7 +319,8 @@ def main() -> None:
     if args.command == "export":
         export(args.source, args.output, visibility=args.visibility, textures=args.textures,
                patterns=args.patterns, materials=args.materials, transforms=args.transforms,
-               hierarchy=args.hierarchy, static_transforms=args.static_transforms, node_visibility=args.node_visibility)
+               hierarchy=args.hierarchy, static_transforms=args.static_transforms, node_visibility=args.node_visibility,
+               model_materials=args.model_materials)
     else:
         build(args.template, args.directory, args.output)
 

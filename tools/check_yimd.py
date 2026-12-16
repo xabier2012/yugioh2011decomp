@@ -14,6 +14,7 @@ import narc
 import pac
 import yica
 import yimd
+import yimd_material
 from check_animation import FILE, MODEL, setup
 from check_shift import check, overlays
 from check_yica import IDENTITY, MATRIX, UNIT, node_matrix, signed32
@@ -32,7 +33,7 @@ def allocations(model):
     sizes = [52, slots * 4]
     if slots > 31:
         sizes.append(slots * 96)
-    sizes.extend((header[8] * 88, header[12] * yimd.STRIDE))
+    sizes.extend((header[8] * yimd_material.STRIDE, header[12] * yimd.STRIDE))
     if header[18]:
         sizes.append(header[18] * 32)
     if header[20]:
@@ -101,6 +102,69 @@ def prepare_draws(cpu, pointer, model, records, order, lists):
     return expected
 
 
+def check_materials(cpu, pointer, call, model, resource):
+    """Attach converted resources after initialization, bypassing VRAM uploads."""
+    records = yimd_material.decode(model)
+    if records and cpu.mem_read(pointer(MODEL), len(records) * yimd_material.STRIDE) != b"".join(records):
+        raise SystemExit("linked material copy differs from model")
+    cpu.mem_write(MODEL + 0x18, bytes(cpu.mem_read(resource + 0x18, 8)))
+    tex_count, tex_start, pal_count, pal_start = struct.unpack_from("<4I", model, 0x48)
+    check("texture count", pointer(MODEL + 0x24), tex_count)
+    check("palette count", pointer(MODEL + 0x28), pal_count)
+    textures = []
+    palettes = []
+    for i in range(tex_count):
+        pos = pointer(MODEL + 0x18) + i * 32
+        fmt, w, h, offset, length, aux, size, flag, _ = struct.unpack_from("<IHH6I", model, tex_start + i * 32)
+        converted = struct.pack("<IHH6I", fmt, w, h, FILE + offset, length, FILE + aux, size, 0xFFFFFFFF, flag)
+        if cpu.mem_read(pos, 32) != converted:
+            raise SystemExit(f"texture {i}: incorrect loader conversion")
+        # Distinct simulated addresses check index selection and address units.
+        address = 0x800 + i * 0x80
+        cpu.mem_write(pos + 24, struct.pack("<I", address))
+        param = (1 << 30 | (flag == 0) << 29 | fmt << 26 | (h.bit_length() - 4) << 23
+                 | (w.bit_length() - 4) << 20 | address >> 3)
+        textures.append((fmt, param))
+    for i in range(pal_count):
+        pos = pointer(MODEL + 0x1C) + i * 12
+        offset, size = struct.unpack_from("<II", model, pal_start + i * 8)
+        if cpu.mem_read(pos, 12) != struct.pack("<III", FILE + offset, size, 0xFFFFFFFF):
+            raise SystemExit(f"palette {i}: incorrect loader conversion")
+        address = 0x200 + i * 0x40
+        cpu.mem_write(pos + 8, struct.pack("<I", address))
+        palettes.append(address)
+
+    # Disable automatic polygon IDs to isolate the material fields.
+    cpu.mem_write(MODEL + 0x7C, bytes(4))
+    registers = (0x040004A4, 0x040004A8, 0x040004AC, 0x040004C0, 0x040004C4)
+    for i, record in enumerate(records):
+        lights = sum(record[0x40 + j] << j for j in range(4))
+        faces, alpha = record[0x44:0x46]
+        diffuse, ambient, specular, emission = (
+            r | g << 5 | b << 10 for r, g, b in struct.iter_unpack("BBB", record[0x4B:0x57])
+        )
+        palette, texture, s, t = struct.unpack_from("<bbBB", record, 0x47)
+        tex = pal = 0
+        if texture >= 0:
+            fmt, tex = textures[texture]
+            tex |= (s != 0) << 16 | (t != 0) << 17 | (s == 2) << 18 | (t == 2) << 19
+            pal = palettes[palette] >> (3 if fmt == 2 else 4)
+            if not lights:
+                emission = 0x7FFF
+        for flags in (5, 5 | 32):
+            cpu.mem_write(MODEL + 0x60, struct.pack("<I", flags))
+            for reg in registers:
+                cpu.mem_write(reg, struct.pack("<I", 0xDEADBEEF))
+            accepted = bool(alpha or flags & 32)
+            check(f"material {i}", call("func_01ffc69c", MODEL, i), accepted)
+            polygon = lights | faces << 6 | (0 if flags & 32 else alpha << 16)
+            expected = (polygon, tex, pal, diffuse | 0x8000 | ambient << 16, specular | emission << 16)
+            for reg, value in zip(registers, expected):
+                check(f"material {i} flags {flags} register {reg:#x}", pointer(reg), value if accepted else 0xDEADBEEF)
+    cpu.mem_write(MODEL + 0x60, struct.pack("<I", 5))
+    return records
+
+
 def run(root, model, animation, overlay):
     nodes = yimd.decode(model)
     order = yimd.traversal(nodes)
@@ -159,19 +223,24 @@ def run(root, model, animation, overlay):
     check("model flags", pointer(MODEL + 0x60), 5)
     for axis in range(3):
         check("model scale", pointer(MODEL + 0x48 + axis * 4), UNIT)
-    # Accept every material for the static pass. Subsequent animation passes
-    # retain the rejection path and must not submit any geometry.
-    expected = []
+    materials = check_materials(cpu, pointer, call, model, resource)
+    normal = []
+    all_lists = []
     rejected = []
+    accepted = 0
     for index, value, display in requests:
         request = ("material", index, value)
         rejected.append(request)
-        expected.append(request)
-        expected.extend(geometry(model, *lists[display], matrices, slots))
+        normal.append(request)
+        all_lists.append(request)
+        commands = list(geometry(model, *lists[display], matrices, slots))
+        all_lists.extend(commands)
+        if materials[value][0x45]:
+            normal.extend(commands)
+            accepted += 1
     events = []
     draws = []
     visited = []
-    accept = False
 
     def draw(uc, pc, size, unused):
         draws.append((uc.reg_read(UC_ARM_REG_R0), uc.reg_read(UC_ARM_REG_R1), len(visited)))
@@ -183,7 +252,7 @@ def run(root, model, animation, overlay):
         if kind == "material":
             check("material owner", a, MODEL)
             events.append((kind, draws[-1][1], uc.reg_read(UC_ARM_REG_R1)))
-            uc.reg_write(UC_ARM_REG_R0, int(accept))
+            return
         elif kind == "matrix":
             events.append((kind, a, pointer(0x04000440)))
         else:
@@ -212,9 +281,7 @@ def run(root, model, animation, overlay):
         entry = addresses[routine]
         cpu.hook_add(UC_HOOK_CODE, visit, routine, begin=entry, end=entry)
 
-    def dispatch(label, routine):
-        nonlocal accept
-        accept = routine == static
+    def dispatch(label, routine, target):
         visited.clear()
         draws.clear()
         events.clear()
@@ -224,18 +291,17 @@ def run(root, model, animation, overlay):
             raise SystemExit(f"{label}: node visits {visited}, expected {visits}")
         if draws != [(MODEL, index, len(visits)) for index in order]:
             raise SystemExit(f"{label}: draw calls {draws}")
-        target = expected if accept else rejected
         if events != target:
             i = next((i for i, pair in enumerate(zip(events, target)) if pair[0] != pair[1]),
                      min(len(events), len(target)))
             raise SystemExit(f"{label}: draw event {i} got {events[i:i+1]}, expected {target[i:i+1]}")
-        if accept and cpu.mem_read(FILE, len(model)) != model:
+        if routine == static and cpu.mem_read(FILE, len(model)) != model:
             raise SystemExit("linked draw changed model bytes")
 
     def compare(routine, literal, label, transforms):
         matrices = pointer(addresses[routine] + literal)
         cpu.mem_write(matrices, b"\xcc" * (count * MATRIX.size))
-        dispatch(label, routine)
+        dispatch(label, routine, normal if routine == static else rejected)
         expected = {-1: IDENTITY + (0, 0, 0)}
         for index in order:
             expected[index] = node_matrix(transforms[index], expected[nodes[index].parent])
@@ -248,10 +314,16 @@ def run(root, model, animation, overlay):
                 raise SystemExit(f"node {index} {label}: matrix {matrix}, expected {result}")
 
     compare(static, 0x2AC, "static", yimd.transforms(model))
-    totals = len(requests), sum(event[0] == "fifo" for event in events)
+    sent = sum(event[0] == "fifo" for event in events)
+    cpu.mem_write(MODEL + 0x60, struct.pack("<I", 5 | 32))
+    dispatch("forced zero alpha", static, all_lists)
+    totals = len(materials), accepted, sent, len(requests), sum(event[0] == "fifo" for event in events)
     if animation is None:
         return count, 0, *totals
 
+    # Mask all materials during animation to exercise the rejection path.
+    cpu.mem_write(MODEL + 0x60, struct.pack("<I", 5))
+    cpu.mem_write(MODEL + 0x70, bytes(4))
     frames, channels = yica.decode(animation)
     check("animation nodes", len(channels), count)
     if frames > 32767:
@@ -261,7 +333,7 @@ def run(root, model, animation, overlay):
     matrices = pointer(addresses[animated] + 0x2D0)
     before = cpu.mem_read(matrices, count * MATRIX.size)
     cpu.mem_write(MODEL + 0x84, struct.pack("<I", frames << 6))
-    dispatch("inactive frame", None)
+    dispatch("inactive frame", None, rejected)
     if cpu.mem_read(matrices, len(before)) != before:
         raise SystemExit("inactive frame changed node matrices")
     selected = sorted({0, frames // 2, frames - 1, frames})
@@ -278,6 +350,7 @@ def replay(root: Path, rom: Path | None):
     overlay = overlays(image)["ov049"][1], (root / "build/arm9_ov049.bin").read_bytes()
     archives = pac.nitrofs_files(rom.read_bytes() if rom else image)
     models = animated = nodes = matrices = lists = chunks = 0
+    materials = accepted = submitted = 0
     for stem in ("monmodel", "effect"):
         for member, packed in pac.parse_pac(archives[f"Data_arc_pac/{stem}.pac"]):
             if not member.endswith(".narc.lz"):
@@ -288,19 +361,23 @@ def replay(root: Path, rom: Path | None):
                     continue
                 animation = files.get(name.removesuffix(yimd.SUFFIX) + yica.SUFFIX)
                 try:
-                    count, checked, visible, sent = run(root, model, animation, overlay)
+                    count, checked, records, draws, requests, visible, sent = run(root, model, animation, overlay)
                 except (ValueError, SystemExit) as exc:
                     raise SystemExit(f"{member}/{name}: {exc}") from exc
                 models += 1
                 animated += int(animation is not None)
                 nodes += count
                 matrices += checked
+                materials += records
+                accepted += draws
+                submitted += requests
                 lists += visible
                 chunks += sent
     check("BYYP models", models, 211)
     check("BYYP animated models", animated, 197)
     print(f"{root}: {models} models, {nodes} static matrices, {animated} animations, {matrices} animated matrices, "
-          f"{lists} visible lists, {chunks} FIFO requests")
+          f"{materials} materials, {accepted} accepted lists, {submitted} FIFO requests, "
+          f"forced zero alpha: {lists} visible lists, {chunks} FIFO requests")
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ import narc
 import pac
 import pac_inventory
 import yimd
+import yimd_material
 
 
 CSV = b"""node,parent,firstChild,nextSibling
@@ -28,11 +29,89 @@ MOVED = b"""node,parent,firstChild,nextSibling
 def model():
     data = bytearray(b"!" * 544)
     struct.pack_into("<4s5I", data, 0, b"YIMD", 0x610B0000, 0x98765432, 0x56781234, 0x31313232, 0)
+    struct.pack_into("<II", data, 32, 0, 96)
+    struct.pack_into("<II", data, 56, 0, 96)
     struct.pack_into("<II", data, 48, 4, 96)
     struct.pack_into("<I", data, 68, 512)
     for index, links in enumerate([(-1, 1, -1), (0, 2, 3), (1, -1, -1), (0, -1, -1)]):
         struct.pack_into("<bbbb", data, 96 + 104 * index + 64, *links, index % 2)
     return bytes(data)
+
+
+def material_model():
+    data = bytearray(model())
+    record = b"paint,blue\0".ljust(64, b"!") + bytes([1, 0, 0, 0, 2, 31, 0, 255, 255, 1, 2, *range(12), 99])
+    data[96:96] = record
+    struct.pack_into("<II", data, 32, 1, 96)
+    struct.pack_into("<I", data, 52, 184)
+    struct.pack_into("<5I", data, 68, 600, 0, 0, 0, 0)
+    return bytes(data)
+
+
+def test_material_archive(tmp_path):
+    data = material_model()
+    name = "test_mdl.bin"
+    archive = tmp_path / "test.narc.lz"
+    archive.write_bytes(lz.compress(narc.pack([(name, data)]), lz.LZ11))
+    directory = tmp_path / "source"
+    narc.export(archive, directory, model_materials=True)
+    nodes = directory / "test_mdl.csv"
+    materials = directory / "test_mdl.materials.csv"
+    source = materials.read_bytes()
+    assert nodes.read_bytes() == CSV
+    assert yimd_material.from_csv(source, data) == data
+    with pytest.raises(ValueError, match="overwrite"):
+        narc.build(archive, directory, materials)
+    nodes.write_bytes(MOVED)
+    materials.write_bytes(source.replace(b"2,31,1,2,0,", b"3,0,2,0,17,"))
+    output = tmp_path / "out.narc.lz"
+    narc.build(archive, directory, output)
+    expected = bytearray(yimd.from_csv(MOVED, data))
+    expected[96 + 0x44:96 + 0x46] = bytes([3, 0])
+    expected[96 + 0x49:96 + 0x4C] = bytes([2, 0, 17])
+    assert narc.parse(lz.decompress(output.read_bytes())) == [(name, expected)]
+    nodes.unlink()
+    with pytest.raises(ValueError, match="overwrite"):
+        narc.export(archive, directory)
+    (directory / name).write_bytes(data)
+    with pytest.raises(ValueError, match="missing model node CSV"):
+        narc.build(archive, directory, output)
+
+
+@pytest.mark.parametrize("old,new", [
+    (b"0,\"paint", b"1,\"paint"), (b"blue", b"red"), (b"1,0,0,0,2", b"2,0,0,0,2"),
+    (b"2,31", b"1,31"), (b"2,31", b"2,32"), (b"31,1,2", b"31,1,3"),
+    (b"10,11", b"10,-1"), (b"10,11", b"10,32"), (b"faces", b"face"),
+])
+def test_bad_material_csv(old, new):
+    data = material_model()
+    source = yimd_material.to_csv(data)
+    with pytest.raises(ValueError):
+        yimd_material.from_csv(source.replace(old, new), data)
+
+
+def test_material_count():
+    data = material_model()
+    header, row = yimd_material.to_csv(data).splitlines(keepends=True)
+    with pytest.raises(ValueError, match="expected original"):
+        yimd_material.from_csv(header, data)
+    with pytest.raises(ValueError, match="extra"):
+        yimd_material.from_csv(header + row * 2, data)
+    empty = bytearray(data[:96] + data[184:])
+    struct.pack_into("<I", empty, 32, 0)
+    struct.pack_into("<I", empty, 52, 96)
+    struct.pack_into("<I", empty, 68, 512)
+    assert yimd_material.from_csv(header, empty) == empty
+
+
+@pytest.mark.parametrize("offset,value", [
+    (32, 2), (36, 92), (60, 92), (96 + 10, 65), (96 + 0x47, 0), (96 + 0x48, 254), (96 + 0x45, 32),
+])
+def test_bad_material_template(offset, value):
+    data = bytearray(material_model())
+    data[offset] = value
+    with pytest.raises(ValueError):
+        yimd_material.to_csv(data)
 
 
 def test_move_branch_preserves_other_fields():

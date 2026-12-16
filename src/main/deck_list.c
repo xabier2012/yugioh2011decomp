@@ -73,7 +73,7 @@ const char *DeckList_GetFilePath(s32 index) {
 }
 
 s32 DeckList_GetParticipantId(s32 deckIndex) {
-    return func_02019ca4(deckIndex);
+    return DeckList_MapIndexToParticipant(deckIndex);
 }
 
 const char *DeckList_GetName(s32 index) {

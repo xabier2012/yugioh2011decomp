@@ -14,8 +14,7 @@
 
 s32 Link_GetMode(void);
 BOOL func_02011b84(void);
-void func_020189b8(s32 arg0, s32 arg1, s32 arg2);
-s32 func_02019ca4(s32 deckIndex);
+s32 DeckList_MapIndexToParticipant(s32 deckIndex);
 s32 DeckList_GetParticipantRow(s32 participantId);
 void func_0201b2ac(s32 id, s32 value);
 BOOL func_0201b36c(s32 flag);

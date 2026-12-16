@@ -138,7 +138,7 @@ def run(root: Path, image: Path):
 
     # Supply synthetic IDs with the unrelated name and appearance setup stubbed.
     intercept(
-        "DuelSetup_SetName", "func_0201addc", "DuelProfile_ReadOpponentStatus",
+        "DuelSetup_SetName", "DuelProfile_ReadOpponentStatusByRow", "DuelProfile_ReadOpponentStatus",
         "DeckList_GetFilePath", "DeckList_GetName",
     )
     # Overlay 7 splits the word returned by 0x02017778 into two deck indices.
@@ -147,18 +147,18 @@ def run(root: Path, image: Path):
         packed = call("DuelRecords_GetPackedPair", pair)
         check("reverse deck pair", call("DuelRecords_FindPackedPair", packed), pair)
         for i in (packed & 0xFFFF, packed >> 16):
-            identifier = call("func_02019ca4", i)
+            identifier = call("DeckList_MapIndexToParticipant", i)
             if i >= len(stems) or identifier & 0x8000:
                 raise SystemExit(f"unexpected deck pair {pair}: {i}, {identifier}")
             events.clear()
-            call("func_02018bd8", 1, identifier, stop=True)
+            call("DuelSetup_SetOpponent", 1, identifier, stop=True)
             if events != [("DeckList_GetFilePath", i)]:
                 raise SystemExit(f"deck pair {pair}, index {i}: {events}")
 
     for i in range(253, 286):
         events.clear()
-        identifier = call("func_02019ca4", i)
-        call("func_02018bd8", 1, identifier, stop=True)
+        identifier = call("DeckList_MapIndexToParticipant", i)
+        call("DuelSetup_SetOpponent", 1, identifier, stop=True)
         if i in (280, 281):
             expected = ("DeckList_GetName", i + 1)
         else:
@@ -167,7 +167,7 @@ def run(root: Path, image: Path):
             raise SystemExit(f"caller probe {i}: {events}, expected {expected}")
     print(
         f"{root} with {image} OK: {len(stems)} decks, 15 fixed paths, fallback, "
-        "49 pairs, 33 caller probes, player and opponent records, 11 player slot calls"
+        "49 pairs, 33 caller probes, duelist records, 11 player and 20 partner/opponent slot calls"
     )
     return stems
 

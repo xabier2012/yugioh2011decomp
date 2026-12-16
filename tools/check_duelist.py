@@ -4,7 +4,7 @@ import struct
 
 import opponents
 from check_shift import check, overlays
-from unicorn import UC_HOOK_CODE
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
     UC_ARM_REG_PC,
@@ -148,6 +148,190 @@ def check_player_slots(cpu, addr, load, fixtures):
     cpu.mem_write(mode, old_mode)
 
 
+def check_partner_slots(cpu, addr, load, fixtures, files, stems, events, expected_deck):
+    """Run the overlay 21 call and explicit opponent rows with controlled save and text inputs."""
+    setup, profile = addr["gDuelSetup"], addr["gSaveProfile"]
+    alternate = addr["data_020b910c"] + 0x2E
+    original = bytes(cpu.mem_read(setup, 0x7E8))
+    old_flag = bytes(cpu.mem_read(alternate, 2))
+    load("ov021")
+    site = addr["func_ov021_021571e8"] + 0x7CC
+    writes, calls = [], []
+
+    def store(uc, access, address, size, value, data):
+        if address - setup in (0xBC, 0x7AC):
+            writes.append((address - setup, size, value))
+
+    def observe(uc, pc, size, name):
+        x, y, z = (uc.reg_read(reg) for reg in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
+        result = 0
+        if name == "Save_ReadDownload":
+            calls.append((name, x, z))
+            uc.mem_write(y, download)
+            result = 1
+        elif name == "func_02019ad0":
+            calls.append((name, x))
+            result = NAME
+        elif name == "DeckList_GetName":
+            calls.append((name, x))
+            result = NAME + 0x100
+        elif name == "func_0201b36c":
+            calls.append((name, x))
+            result = int(x == flag)
+        elif name == "DuelProfile_ReadOpponentStatusByRow":
+            calls.append((name, x, y))
+            uc.mem_write(z, status)
+        elif name == "DuelProfile_ReadOpponentStatus":
+            calls.append((name, x))
+            uc.mem_write(y, status)
+        else:
+            calls.append((name, x, y, z))
+            return
+        uc.reg_write(UC_ARM_REG_R0, result)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    hooks = [cpu.hook_add(UC_HOOK_MEM_WRITE, store, begin=setup, end=setup + 0x7E7)]
+    for name in ("Save_ReadDownload", "func_02019ad0", "DeckList_GetName", "func_0201b36c",
+                 "DuelProfile_ReadOpponentStatusByRow", "DuelProfile_ReadOpponentStatus",
+                 "DuelSetup_SetOpponentFromRow"):
+        pc = addr[name]
+        hooks.append(cpu.hook_add(UC_HOOK_CODE, observe, name, begin=pc, end=pc))
+
+    def replay(slot, selection, *, npc=False, row=None, participant=7, story=0):
+        nonlocal flag, download, status
+
+        def put(base, stride, value):
+            offset = base + stride * target
+            expected[offset:offset + len(value)] = value
+
+        source, player = fixtures[slot]
+        data = bytearray(source)
+        struct.pack_into("<I", data, 0x2440, 0xABCD0000 | selection)
+        cpu.mem_write(profile, bytes(data))
+        flag = story
+        cpu.mem_write(alternate, struct.pack("<H", bool(flag)))
+        expected = bytearray(b"\xCC" * len(original))
+        cpu.mem_write(setup, bytes(expected))
+        cpu.mem_write(NAME, b"Opponent\0")
+        target = slot if row is not None else 2 + (slot & 1)
+        trace, changes, reads = [], [], []
+        language = (data[0x2439] & 7).to_bytes(1, "little")
+        named = b"Opponent".ljust(56, b"\0")
+        if row is None:
+            struct.pack_into("<I", expected, 0xBC, 1)
+            put(0x468, 4, struct.pack("<I", 1))
+            if selection & 0x8000:
+                other, duelist = fixtures[slot + 1]
+                record = bytearray(duelist)
+                # The name lookup sees the low halfword. Keep the high bits in the slot.
+                struct.pack_into("<I", record, 0x34, 0x92340007 if npc else 0x12340007)
+                deck = other[0xEC:0x1C8]
+                download = bytes(record) + deck
+                trace.append(("Save_ReadDownload", selection & 0x7FFF, 0))
+                if npc:
+                    trace.append(("func_02019ad0", 7))
+                put(0xF8, 1, language if npc else record[16:17])
+                put(0xFC, 58, named if npc else record[17:38].split(b"\0")[0] + b"\0")
+                put(0x38C, 4, record[0x34:0x38])
+                put(0x39C, 2, record[0x38:0x3A])
+                put(0x3A4, 2, record[0x3A:0x3C])
+                put(0x3AC, 28, record[0x3C:0x58])
+                for i, value in enumerate(record[0x58:0x5C] + record[0x62:0x63]):
+                    expected[0x41C + 4 * i + slot] = value
+                put(0x2DC, 2, record[0x28:0x2A])
+                put(0x430, 5, player[0x2A:0x2F])
+                put(0x1E4, 1, deck[:1])
+                put(0x1E8, 58, deck[1:21].split(b"\0")[0].ljust(21, b"\0"))
+                put(0x2D0, 1, deck[24:25])
+                put(0x2D4, 2, deck[22:24])
+                put(0x48C, 192, deck[28:])
+            else:
+                changes.extend([(0x7AC, 4, 1), (0xBC, 4, 0), (0x7AC, 4, 0xCCCCCCCC), (0xBC, 4, 0xCCCCCCCC)])
+                participant = {2: 7, 3: 8, 300: 227}[selection] | 0x80000000
+                row = 93 if selection == 300 else selection
+            changes.append((0xBC, 4, 1))
+            start, stop = (site, site + 4) if slot >= 2 else (addr["DuelSetup_SetPartner"] | 1, STOP)
+        else:
+            start, stop = addr["DuelSetup_SetOpponentFromRow"] | 1, STOP
+
+        if row is not None:
+            trace.append(("DuelSetup_SetOpponentFromRow", target, participant, row))
+            selector = 0xFF if slot & 1 else 19
+            status = struct.pack("<HH6BH", row, 0x2345, selector, 7, 8, 9, 10, 11, 0x4567)
+            if row >= 286:
+                trace.append(("DuelProfile_ReadOpponentStatusByRow", participant, row))
+            else:
+                trace.append(("DuelProfile_ReadOpponentStatus", participant))
+            trace.append(("func_02019ad0", participant & 0x7FFFFFFF))
+            put(0xF8, 1, language)
+            put(0xFC, 58, named)
+            if story:
+                trace.extend(("func_0201b36c", f) for f in range(0x2733, story + 1))
+                npc_id = (0x4C3, 0x8AC, 0x13A7, 0x2E)[story - 0x2733]
+                put(0x38C, 4, struct.pack("<I", npc_id | 0x80000000))
+            elif row >= 286:
+                put(0x38C, 4, data[0x54:0x58])
+                put(0x3A4, 2, data[0x5A:0x5C])
+            else:
+                put(0x38C, 4, struct.pack("<I", participant | 0x80000000))
+                put(0x3A4, 2, bytes(2))
+            put(0x39C, 2, bytes(2))
+            put(0x42C, 1, bytes(1))
+            put(0x3AC, 28, data[0x5C:0x78] if selector == 255 else bytes([selector]) * 28)
+            put(0x2DC, 2, status[2:4])
+            put(0x430, 5, status[5:10])
+            if row not in (280, 281):
+                if row < 286:
+                    reads.extend(["/bin/deck_fileidx.bin", "free", "/bin/deck_filename.bin", "free"])
+                stem = stems[row] if row < 286 else f"RTL{row - 285:03}"
+                path = f"deck/{stem}.ydc".lower()
+                reads.extend(["exists", path, "free"])
+                put(0x48C, 192, expected_deck(files[path]))
+            trace.append(("DeckList_GetName", row + int(row >= 2)))
+            label = b"T" * (57 if slot & 1 else 56)
+            cpu.mem_write(NAME + 0x100, label + b"\0")
+            put(0x1E8, 58, (label[:54] + b".." if len(label) > 56 else label) + b"\0")
+            put(0x1E4, 1, language)
+            put(0x2D4, 2, status[10:12])
+            put(0xE8, 4, struct.pack("<I", row))
+
+        events.clear()
+        calls.clear()
+        writes.clear()
+        cpu.reg_write(UC_ARM_REG_R0, slot)
+        cpu.reg_write(UC_ARM_REG_R1, participant)
+        cpu.reg_write(UC_ARM_REG_R2, row or 0)
+        cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
+        cpu.reg_write(UC_ARM_REG_LR, STOP | 1)
+        cpu.emu_start(start, stop, count=50000)
+        check("partner or opponent return", cpu.reg_read(UC_ARM_REG_PC), stop)
+        if calls != trace or writes != changes or events != reads:
+            raise SystemExit(f"slot {slot}, row {row}: {calls}, {writes}, {events}, expected {trace}, {changes}, {reads}")
+        if cpu.mem_read(profile, len(data)) != data:
+            raise SystemExit("partner setup changed the profile")
+        actual = cpu.mem_read(setup, len(expected))
+        if actual != expected:
+            i = next(i for i, byte in enumerate(expected) if byte != actual[i])
+            raise SystemExit(f"slot {slot}, row {row}, setup +{i:#x}: got {actual[i]:#x}, expected {expected[i]:#x}")
+
+    flag = 0
+    download = status = b""
+    for slot in range(4):
+        for npc in (False, True):
+            replay(slot, 0x8000 | (0, 1, 0xBD, 0x7FFF)[slot], npc=npc)
+    for slot, selection in ((2, 2), (3, 3), (2, 300)):
+        replay(slot, selection)
+    for slot, row in enumerate((0, 1, 280, 281)):
+        replay(slot, 0, row=row)
+    replay(1, 0, row=286)
+    for slot in range(4):
+        replay(slot, 0, row=286, story=0x2733 + slot)
+    for handle in hooks:
+        cpu.hook_del(handle)
+    cpu.mem_write(setup, original)
+    cpu.mem_write(alternate, old_flag)
+
+
 def check_duelists(root, cpu, addr, files, stems, tables, events, expected_deck):
     """Supply controlled arguments at the ARM calls and compare the entire Thumb output."""
     profile, generation = addr["gSaveProfile"], addr["sSaveGeneration"]
@@ -231,6 +415,7 @@ def check_duelists(root, cpu, addr, files, stems, tables, events, expected_deck)
 
     cpu.hook_del(handle)
     check_player_slots(cpu, addr, load, fixtures)
+    check_partner_slots(cpu, addr, load, fixtures, files, stems, events, expected_deck)
     load("ov007")
     rows = opponents.decode(opponents.STATUS, tables[opponents.STATUS])
     trace = []

@@ -1038,9 +1038,9 @@ DuelSetup_GetDeck kind:function(thumb,size=0x58) addr:0x020184a8
 DuelSetup_SetName kind:function(thumb,size=0xdc) addr:0x02018500
 DuelSetup_SetPlayer kind:function(thumb,size=0x19c) addr:0x020185dc
 DuelSetup_SetPlayerWithDeck kind:function(thumb,size=0xd4) addr:0x02018778
-func_0201884c kind:function(thumb,size=0x16c) addr:0x0201884c
-func_020189b8 kind:function(thumb,size=0x220) addr:0x020189b8
-func_02018bd8 kind:function(thumb,size=0x20) addr:0x02018bd8
+DuelSetup_SetPartner kind:function(thumb,size=0x16c) addr:0x0201884c
+DuelSetup_SetOpponentFromRow kind:function(thumb,size=0x220) addr:0x020189b8
+DuelSetup_SetOpponent kind:function(thumb,size=0x20) addr:0x02018bd8
 func_02018bf8 kind:function(thumb,size=0xfc) addr:0x02018bf8
 func_02018cf4 kind:function(thumb,size=0x108) addr:0x02018cf4
 DuelSetup_Reset kind:function(thumb,size=0x70) addr:0x02018dfc
@@ -1068,13 +1068,13 @@ func_02019b64 kind:function(thumb,size=0x28) addr:0x02019b64
 func_02019b8c kind:function(thumb,size=0xd8) addr:0x02019b8c
 func_02019c64 kind:function(thumb,size=0x20) addr:0x02019c64
 func_02019c84 kind:function(thumb,size=0x20) addr:0x02019c84
-func_02019ca4 kind:function(thumb,size=0x74c) addr:0x02019ca4
+DeckList_MapIndexToParticipant kind:function(thumb,size=0x74c) addr:0x02019ca4
 func_0201a404 kind:function(thumb,size=0x22) addr:0x0201a404
 DeckList_GetParticipantRow kind:function(thumb,size=0x980) addr:0x0201a428
 .L_0201ad88 kind:label(thumb) addr:0x0201ad88
 .L_0201ad92 kind:label(thumb) addr:0x0201ad92 local
 func_0201ada8 kind:function(thumb,size=0x34) addr:0x0201ada8
-func_0201addc kind:function(thumb,size=0xa8) addr:0x0201addc
+DuelProfile_ReadOpponentStatusByRow kind:function(thumb,size=0xa8) addr:0x0201addc
 DuelProfile_ReadOpponentStatus kind:function(thumb,size=0x98) addr:0x0201ae84
 func_0201af1c kind:function(thumb,size=0x14) addr:0x0201af1c
 func_0201af30 kind:function(thumb,size=0x18) addr:0x0201af30
@@ -7383,7 +7383,6 @@ data_020b8adc kind:bss addr:0x020b8adc
 data_020b8b0c kind:bss addr:0x020b8b0c
 data_020b8bc1 kind:bss addr:0x020b8bc1
 data_020b8bec kind:bss addr:0x020b8bec
-data_020b8bf4 kind:bss addr:0x020b8bf4
 data_020b8c04 kind:bss addr:0x020b8c04
 data_020b8cd8 kind:bss addr:0x020b8cd8
 data_020b8ce4 kind:bss addr:0x020b8ce4

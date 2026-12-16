@@ -42,7 +42,7 @@ STUBS = (
     "func_ov018_02155774", "func_ov018_021514d4", "func_ov018_02150ed8",
     "func_ov018_021512fc", "func_ov018_02151350", "func_ov018_02154f04",
     "func_02006e44", "func_ov018_0214e590", "func_ov018_02158878", "func_02034df4",
-    "func_020189b8",
+    "DuelSetup_SetOpponentFromRow",
     "Display_FlushSprites", "Display_ClearSprites", "func_02033b5c",
 )
 
@@ -249,7 +249,7 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
         elif name == "func_ov018_02158878":
             path = bytes(uc.mem_read(uc.reg_read(UC_ARM_REG_R2), 32)).split(b"\0", 1)[0]
             sprites.append((arg - work, path))
-        elif name == "func_020189b8":
+        elif name == "DuelSetup_SetOpponentFromRow":
             participants.append(arg)
         elif name == "func_ov018_0214e590":
             labels.append((arg, uc.reg_read(UC_ARM_REG_R2)))
@@ -690,7 +690,7 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
             snapshot = bytes(cpu.mem_read(0x02000000, len(ram)))
             registers = bytes(cpu.mem_read(0x04000000, 0x2000))
 
-            def restore_page(index=0):
+            def restore_page(index=0, snapshot=snapshot, registers=registers):
                 cpu.mem_write(0x02000000, snapshot)
                 cpu.mem_write(0x04000000, registers)
                 freed.clear()

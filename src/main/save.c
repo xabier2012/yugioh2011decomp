@@ -2624,7 +2624,7 @@ u16 Save_GetDownloadPosition(s32 id, BOOL includeHidden) {
             found++;
             if (Save_ReadEntryData(entry, &record)) {
                 memset(&record, 0, sizeof(record));
-            } else if (includeHidden || !(((SaveRecord2 *)(u32)&record)->data.flags & SAVE_DOWNLOAD_HIDDEN)) {
+            } else if (includeHidden || !(((SaveRecord2 *)(u32)&record)->data.duelist.appearance & SAVE_DOWNLOAD_HIDDEN)) {
                 position++;
                 if (i == id) {
                     result = position;
@@ -3466,7 +3466,7 @@ void SaveEvent_SetFlagB(s32 id) {
 
 BOOL func_0205adb0(const void *left, const void *right);
 
-BOOL Save_WriteDownload(DownloadData *data, u8 tag, u32 mode, BOOL preserve) {
+BOOL Save_WriteDownload(DuelistWithDeck *data, u8 tag, u32 mode, BOOL preserve) {
     SaveRecord2 record;
     SaveRecord2 *saved = &record;
     s32 found;
@@ -3498,13 +3498,13 @@ BOOL Save_WriteDownload(DownloadData *data, u8 tag, u32 mode, BOOL preserve) {
                 if (slot < 0) {
                     slot = i;
                 }
-            } else if (data->code != 0) {
-                if (saved->data.code == data->code) {
+            } else if (data->duelist.downloadCode != 0) {
+                if (saved->data.duelist.downloadCode == data->duelist.downloadCode) {
                     replace = TRUE;
                     slot = i;
                     break;
                 }
-            } else if (func_0205adb0(saved->data.identity, data->identity)) {
+            } else if (func_0205adb0(saved->data.duelist.identity, data->duelist.identity)) {
                 replace = TRUE;
                 slot = i;
                 break;
@@ -3524,9 +3524,9 @@ BOOL Save_WriteDownload(DownloadData *data, u8 tag, u32 mode, BOOL preserve) {
 
     if (replace) {
         if (preserve) {
-            data->retained[0] = saved->data.retained[0];
-            data->retained[1] = saved->data.retained[1];
-            data->retained[2] = saved->data.retained[2];
+            data->duelist.retained[0] = saved->data.duelist.retained[0];
+            data->duelist.retained[1] = saved->data.duelist.retained[1];
+            data->duelist.retained[2] = saved->data.duelist.retained[2];
         }
         if (tag == 0) {
             tag = saved->tag;
@@ -3573,7 +3573,7 @@ BOOL Save_WriteDownload(DownloadData *data, u8 tag, u32 mode, BOOL preserve) {
     return error == FALSE;
 }
 
-BOOL Save_FindDownloadByCode(DownloadData *dest, u8 *tag, u32 code) {
+BOOL Save_FindDownloadByCode(DuelistWithDeck *dest, u8 *tag, u32 code) {
     SaveRecord2 record;
     BOOL success = FALSE;
     s32 found;
@@ -3593,7 +3593,7 @@ BOOL Save_FindDownloadByCode(DownloadData *dest, u8 *tag, u32 code) {
             found++;
             if (Save_ReadEntryData(entry, &record)) {
                 memset(&record, 0, sizeof(record));
-            } else if (RECORD(record)->data.code == code) {
+            } else if (RECORD(record)->data.duelist.downloadCode == code) {
                 if (dest != NULL) {
                     memcpy(dest, &RECORD(record)->data, sizeof(*dest));
                 }
@@ -3609,7 +3609,7 @@ BOOL Save_FindDownloadByCode(DownloadData *dest, u8 *tag, u32 code) {
     return success;
 }
 
-BOOL Save_FindDownloadByIdentity(DownloadData *dest, u8 *tag, const void *identity) {
+BOOL Save_FindDownloadByIdentity(DuelistWithDeck *dest, u8 *tag, const void *identity) {
     SaveRecord2 record;
     BOOL success = FALSE;
     s32 found;
@@ -3629,7 +3629,7 @@ BOOL Save_FindDownloadByIdentity(DownloadData *dest, u8 *tag, const void *identi
             found++;
             if (Save_ReadEntryData(entry, &record)) {
                 memset(&record, 0, sizeof(record));
-            } else if (func_0205adb0(RECORD(record)->data.identity, identity)) {
+            } else if (func_0205adb0(RECORD(record)->data.duelist.identity, identity)) {
                 if (dest != NULL) {
                     memcpy(dest, &RECORD(record)->data, sizeof(*dest));
                 }
@@ -3645,7 +3645,7 @@ BOOL Save_FindDownloadByIdentity(DownloadData *dest, u8 *tag, const void *identi
     return success;
 }
 
-BOOL Save_ListDownloads(DownloadData *data, SaveTimestamp *expiry, u8 *ids, BOOL includeHidden) {
+BOOL Save_ListDownloads(DuelistWithDeck *data, SaveTimestamp *expiry, u8 *ids, BOOL includeHidden) {
     SaveRecord2 record;
     s32 found;
     s32 copied = 0;
@@ -3665,7 +3665,7 @@ BOOL Save_ListDownloads(DownloadData *data, SaveTimestamp *expiry, u8 *ids, BOOL
             found++;
             if (Save_ReadEntryData(entry, &record)) {
                 memset(&record, 0, sizeof(record));
-            } else if (includeHidden || !(RECORD(record)->data.flags & SAVE_DOWNLOAD_HIDDEN)) {
+            } else if (includeHidden || !(RECORD(record)->data.duelist.appearance & SAVE_DOWNLOAD_HIDDEN)) {
                 copied++;
                 if (data != NULL) {
                     MI_CpuCopy8(&RECORD(record)->data, data, sizeof(*data));
@@ -3709,7 +3709,7 @@ u16 Save_CountDownloads(BOOL includeHidden) {
             found++;
             if (Save_ReadEntryData(entry, &record)) {
                 memset(&record, 0, sizeof(record));
-            } else if (includeHidden || !(RECORD(record)->data.flags & SAVE_DOWNLOAD_HIDDEN)) {
+            } else if (includeHidden || !(RECORD(record)->data.duelist.appearance & SAVE_DOWNLOAD_HIDDEN)) {
                 matches++;
             }
         }
@@ -3739,7 +3739,7 @@ u16 Save_GetDownloadId(s32 position, BOOL includeHidden) {
             found++;
             if (Save_ReadEntryData(entry, &record)) {
                 memset(&record, 0, sizeof(record));
-            } else if (includeHidden || !(RECORD(record)->data.flags & SAVE_DOWNLOAD_HIDDEN)) {
+            } else if (includeHidden || !(RECORD(record)->data.duelist.appearance & SAVE_DOWNLOAD_HIDDEN)) {
                 matches++;
                 if (matches == position) {
                     id = i;
@@ -3752,7 +3752,7 @@ u16 Save_GetDownloadId(s32 position, BOOL includeHidden) {
     return id;
 }
 
-BOOL Save_ReadDownload(s32 id, DownloadData *dest) {
+BOOL Save_ReadDownload(s32 id, DuelistWithDeck *dest, BOOL unused) {
     SaveRecord2 record;
     SaveRecord2 *saved = RECORD(record);
     SaveEntry *entry;

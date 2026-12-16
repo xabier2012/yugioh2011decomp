@@ -38,9 +38,11 @@ while its value changes from 0x020B8F24 to 0x020B8F84. The seven literals
 in overlays 3, 6 and 42 point to the same shifted word. In `shift-ov006`
 the five sites in overlay 6 move by 96 bytes and still point to 0x020B8F24.
 
-The [player slot setters](code_progress.md#player-slots) follow the main
-code insertion. In `shift` all 43 literals move by 64 bytes. Their
-targets move by 96 bytes for `gDuelSetup` and 128 for `gSaveProfile`.
+The [player slot setters](code_progress.md#player-slots) and the
+[partner and opponent setters](code_progress.md#partner-and-opponent-slots)
+follow the main code insertion. In `shift` all 79 pointer literals move
+by 64 bytes. The targets move by 96 bytes for the game state, duel setup
+and display effects, and by 128 for `gSaveProfile`.
 The [test](../tools/test_transition_overlays.py) changes each shifted
 pointer in isolation and checks that the diagnostic identifies its site.
 

@@ -187,7 +187,7 @@ def verify(root, image, scan_ids=False):
         if explicit is None:
             run(addresses["DuelProfile_ReadOpponentStatus"] | 1, RETURN, identifier, OUTPUT)
         else:
-            run(addresses["func_0201addc"] | 1, RETURN, identifier, explicit, OUTPUT)
+            run(addresses["DuelProfile_ReadOpponentStatusByRow"] | 1, RETURN, identifier, explicit, OUTPUT)
         expected = bytearray(12)
         sequence = []
         expected_reads = []
@@ -218,7 +218,7 @@ def verify(root, image, scan_ids=False):
     flag = 0
     identifiers = {}
     for i in range(opponents.COUNT):
-        identifier = run(addresses["func_02019ca4"] | 1, RETURN, i)
+        identifier = run(addresses["DeckList_MapIndexToParticipant"] | 1, RETURN, i)
         mapped = run(addresses["DeckList_GetParticipantRow"] | 1, RETURN, identifier)
         check("mapped row", mapped, 0 if i in (1, 277) else 93 if i >= 286 else i)
         identifiers[identifier] = mapped

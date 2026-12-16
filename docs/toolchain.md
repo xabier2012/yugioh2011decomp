@@ -416,6 +416,15 @@ as a ternary argument increases the function from 0x19C to 0x1AC bytes.
 A shared inline function for the profile copies also emits a call.
 The macro keeps both copies in place.
 
+In the same file, assigning the 16-bit `selected` bitfield to a `u16`
+in `DuelSetup_SetPartner` repeats the left and right shifts by 16 and
+adds four bytes. Keeping the extracted word in a `u32` and narrowing
+the masked download ID at the call reproduces the 0x16C-byte function.
+The mask is 0x7FFF. Clearing bit 15 with a 32-bit complement changes
+the literal. In `DuelSetup_SetOpponentFromRow`, the expression
+`row >= 2 ? row + 1 : row` computes the increment first. Reversing the
+conditional and swapping the operands changes three Thumb instructions.
+
 ### Check the order of local data
 
 In [portrait.c](../src/main/portrait.c), declaring the suffix tables

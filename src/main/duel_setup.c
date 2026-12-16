@@ -45,7 +45,7 @@ void DuelSetup_InitMode7(s32 id) {
     DuelSetup_Reset();
     gDuelSetup.unk_08C = 0;
     DuelSetup_SetPlayer(0);
-    func_020189b8(1, id, DeckList_GetParticipantRow(id & 0x7FFFFFFF));
+    DuelSetup_SetOpponentFromRow(1, id, DeckList_GetParticipantRow(id & 0x7FFFFFFF));
     gDuelSetup.mode = 7;
     gDuelSetup.unk_07C = 0;
     gDuelSetup.unk_0AC = 0;

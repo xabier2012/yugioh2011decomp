@@ -635,6 +635,21 @@ targets, with 73 in main and 37, 12, 10, 1 and 3 in overlays 3, 6, 7,
 23 and 42 respectively. The [growth test](shift.md) also checks the
 two literal pools independently of the relocation files.
 
+## 19. Partner slot options
+
+The store at 0x02018964 indexes the four words at setup +0x468.
+Its literal at 0x020189B4 must resolve to `gDuelSetup.slotOptions`,
+the same array initialized by `DuelSetup_Reset`.
+
+```sh
+python tools/dsd_fix.py -n fold-symbol main data_020b8bf4 gDuelSetup
+python tools/dsd_fix.py fold-symbol main data_020b8bf4 gDuelSetup
+```
+
+The fold preserves nine targets across main (three), overlay 3 (one)
+and overlay 7 (five). The [partner replay](code_progress.md#partner-and-opponent-slots)
+checks both parities and the final word independently of the flag at +0xBC.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

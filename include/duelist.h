@@ -16,7 +16,7 @@ typedef struct {
     /* 0x2F */ u8 rewards[2];
     /* 0x31 */ u8 unk_31;
     /* 0x32 */ u8 unk_32;
-    /* 0x33 */ u8 unk_33;
+    /* 0x33 */ u8 downloadCode;
     /* 0x34 */ u32 appearance;
     /* 0x38 */ u16 unk_38;
     /* 0x3A */ u16 unk_3A;
@@ -24,9 +24,7 @@ typedef struct {
     /* 0x58 */ u8 options[4];
     /* 0x5C */ u8 unk_5C;
     /* 0x5D */ u8 unk_5D;
-    /* 0x5E */ u8 unk_5E;
-    /* 0x5F */ u8 unk_5F;
-    /* 0x60 */ u8 unk_60;
+    /* 0x5E */ u8 retained[3]; // preserved when updating a download
     /* 0x61 */ u8 unk_61;
     /* 0x62 */ u8 unk_62;
     /* 0x63 */ u8 unk_63;

@@ -83,10 +83,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [tile loaders and NPC IDs](code_progress.md#portrait-tiles-and-npc-ids)
    and [duelist records](code_progress.md#duelist-records) now join
    the deck list, deck and [player slot units](code_progress.md#player-slots).
-   The continuous run from 0x02014FF0 to 0x0201884C covers 150 functions
-   and 881 text relocations. Next, trace the overlay 21 call at 0x021579B4
-   into 0x0201884C. Compare the downloaded record and deck list paths,
-   including which slot receives each option.
+   The [partner and opponent setters](code_progress.md#partner-and-opponent-slots)
+   extend the continuous run from 0x02014FF0 to 0x02018BF8 to 153 functions
+   and 942 text relocations. Next, compare the duelist record transfers
+   at 0x02018BF8 and 0x02018CF4 using the calls in overlays 6 and 7.
+   Check which fields survive a round trip with and without a deck.
    The [0xA81 replay](formats/rpg_ws.md#commands-0xa81-and-0xa82)
    covers mode 1, kinds 3–5 and modes 5–9. It still intercepts the loaders.
    Exercise the whole path through deck loading and display in a duel.

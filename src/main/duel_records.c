@@ -25,7 +25,7 @@ static const u32 sDeckPairs[PAIR_COUNT] = {
 };
 
 s32 DuelRecords_GetParticipantId(s32 deckIndex) {
-    return func_02019ca4(deckIndex);
+    return DeckList_MapIndexToParticipant(deckIndex);
 }
 
 s32 DuelRecords_GetDeckIndex(s32 participantId) {

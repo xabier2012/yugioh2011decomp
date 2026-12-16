@@ -258,7 +258,7 @@ the fourth participant from the story value to the script value.
 connects the little-endian readers to the post-duel handlers. Its 1,408
 bytes and 87 text relocations bring the complete unit to 14 functions,
 1,940 bytes and 131 text relocations. The continuous stretch linked from C
-at 0x02014FF0–0x0201884C covers 150 functions and 881 text relocations.
+at 0x02014FF0–0x02018BF8 covers 153 functions and 942 text relocations.
 
 Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
 The routine copies the name, reads four slots and selects the source of
@@ -490,6 +490,59 @@ the full 0x7E8-byte setup region, unchanged sources, selector copy and
 call order. It rejected 18 single-bit changes in `shift` memory, including
 changes to each of the two mode tests and both weight pointers. These
 inputs test the setters independently of the caller's choice of slot.
+
+## Partner and opponent slots
+
+[duel_slot.c](../src/main/duel_slot.c) now includes the two functions
+between the player setters and the existing 32-byte opponent wrapper.
+Folding that wrapper into the same unit reduces the complete unit count
+by one while adding 908 bytes linked from C. All five functions match.
+The 1,564 linked bytes and 120 text relocations agree with the original,
+including symbol and addend for all 41 calls and 79 pointers.
+
+| Start | Function | Bytes | Calls | Pointers |
+| --- | --- | ---: | ---: | ---: |
+| 0x0201884C | `DuelSetup_SetPartner` | 364 | 9 | 17 |
+| 0x020189B8 | `DuelSetup_SetOpponentFromRow` | 544 | 14 | 19 |
+| 0x02018BD8 | `DuelSetup_SetOpponent` | 32 | 2 | 0 |
+
+Overlay 21 calls the partner setter at 0x021579B4 after comparing the
+slot with `2 + (player & 1)`. The setter repeats this mapping. Bit 15 of
+the low halfword at profile +0x2440 selects the source.
+
+* **Set.** The low 15 bits select a [download](../include/save_download.h).
+  The payload is a [duelist and named deck](../include/duelist.h) at
+  offsets 0 and 0x64. Bit 31 of the appearance selects an NPC name by
+  the low 16 bits. Otherwise the saved name and language pass through.
+  Five option bytes go to the input slot. The target gets the deck,
+  appearance, selectors and value, but takes weights from the current
+  profile. The caller passes zero as the unused third argument of
+  `Save_ReadDownload` and does not check the return value.
+* **Clear.** The setter temporarily writes 1 at setup +0x7AC and 0 at
+  +0xBC. It maps the selected index to a participant, marks bit 31 and
+  maps the unmarked ID back to a row. Selection 300 resolves to ID 227
+  and row 93. Both setup words are restored, then both paths set +0xBC
+  and the target's [slot option](dsd_fixes.md#19-partner-slot-options) to 1.
+
+The opponent setter reads [status](formats/opponents.md) by participant
+below row 286 and by explicit row from 286 onward. A selector of 255
+copies 28 profile bytes. Other values fill all 28 positions. Rows 280
+and 281 leave the cards intact. The label still uses row + 1 for rows
+from 2 onward. For fixed decks, the alternate overlay 18 flag selects
+a portrait by story flags 0x2733–0x2736. The original leaves the NPC
+ID undefined if none is set. Otherwise, with the alternate flag clear,
+it copies the profile appearance and two halfwords, then clears the
+first halfword in the common path.
+
+The [deck replay](../tools/check_duelist.py) exercises eight download
+cases, three mapped selections and nine explicit rows or story flag
+combinations per link. Slots 2 and 3 enter at the overlay 21 call.
+Direct probes of 0 and 1 distinguish the option destination. The replay
+compares all 0x7E8 setup bytes, the profile, intermediate writes and
+file requests. It uses real YDC data with controlled download, status,
+text and flag responses. All 20 cases passed on 19 links and rejected
+20 isolated bit changes in copies of `shift` memory. Save read failures
+and the resulting names in a live duel remain untested.
 
 ## Overlay 3 phase display
 

@@ -58,7 +58,9 @@ uses the adjusted selector for all 28 entries at +0x3C. It copies
 player's scaled weights. It also copies `cid_0a` into the marker field
 of the named deck. The individual weight labels remain open.
 
-The second reader at 0x0201ADDC takes an explicit row for the file
+The [opponent setter](../code_progress.md#partner-and-opponent-slots)
+switches to `DuelProfile_ReadOpponentStatusByRow` at row 286.
+This second reader at 0x0201ADDC takes an explicit row for the file
 read. It also clears the destination and skips rows 0 and 1. It leaves
 the selector zero unless the participant maps to rows 282–285, which
 select 69, 89, 24 and 82 respectively. With the secondary lookup flag

@@ -134,6 +134,15 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             # Saved and explicit player decks. Both literal pools move with the code.
             *[(site, "main") for site in range(0x02018714, 0x02018778, 4)],
             *[(site, "main") for site in range(0x02018804, 0x0201884C, 4)],
+            # Partner and opponent slots. Skip masks, flag IDs and field offsets.
+            (0x0201896C, "main"),
+            *[(site, "main") for site in range(0x02018974, 0x020189B0, 4)],
+            (0x020189B4, "main"),
+            (0x02018B74, "main"),
+            (0x02018B7C, "main"),
+            (0x02018B80, "main"),
+            *[(site, "main") for site in range(0x02018B94, 0x02018BAC, 4)],
+            *[(site, "main") for site in range(0x02018BB0, 0x02018BD8, 4)],
             (0x02019624, "ov003"),
         ],
         "ov001": [

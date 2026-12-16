@@ -147,7 +147,7 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
 
         Save_SetProfileMode(1);
         DuelSetup_SetPlayer(0);
-        func_02018bd8(1, DeckList_GetParticipantId(gDuelSetup.participantIds[1]));
+        DuelSetup_SetOpponent(1, DeckList_GetParticipantId(gDuelSetup.participantIds[1]));
         if (func_0201b36c(0x278B)) {
             switch (deck) {
             case 88:
@@ -201,14 +201,14 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
         Save_SetProfileMode(0);
         gDuelSetup.unk_08C = 0;
         DuelSetup_SetPlayer(0);
-        func_02018bd8(1, DeckList_GetParticipantId(gDuelSetup.participantIds[1]));
+        DuelSetup_SetOpponent(1, DeckList_GetParticipantId(gDuelSetup.participantIds[1]));
         gDuelSetup.unk_0AC = 0;
         gDuelSetup.unk_088 = 8000;
     } else if (gDuelSetup.unk_458 == 4) {
         Save_SetProfileMode(1);
         gDuelSetup.unk_08C = 0;
         DuelSetup_SetPlayer(0);
-        func_02018bd8(1, DeckList_GetParticipantId(gDuelSetup.participantIds[1]));
+        DuelSetup_SetOpponent(1, DeckList_GetParticipantId(gDuelSetup.participantIds[1]));
         gDuelSetup.unk_0AC = 0;
         gDuelSetup.unk_088 = 8000;
     } else if (gDuelSetup.mode == 8 || func_0201b36c(0x275C) || func_0201b36c(0x275D)) {
@@ -258,9 +258,9 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
                     DuelSetup_SetPlayer(j);
                 } else if (deck < DeckList_GetCount()) {
                     if (deck <= 21) {
-                        func_020189b8(j, gGameState.duelSetup.deckParticipants[j], deck);
+                        DuelSetup_SetOpponentFromRow(j, gGameState.duelSetup.deckParticipants[j], deck);
                     } else {
-                        func_02018bd8(j, gGameState.duelSetup.deckParticipants[j]);
+                        DuelSetup_SetOpponent(j, gGameState.duelSetup.deckParticipants[j]);
                     }
                 }
             }

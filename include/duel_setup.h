@@ -3,7 +3,6 @@
 
 #include "types.h"
 
-void func_02018bd8(s32 slot, s32 participantId);
 void DuelSetup_Reset(void);
 void DuelSetup_InitMode0(s32 arg0, s32 arg1);
 void func_02018e90(s32 arg, s32 param);

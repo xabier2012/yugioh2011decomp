@@ -10,7 +10,12 @@ import ntbg
 from check_shift import check
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import (
-    UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3,
+    UC_ARM_REG_LR,
+    UC_ARM_REG_PC,
+    UC_ARM_REG_R0,
+    UC_ARM_REG_R1,
+    UC_ARM_REG_R2,
+    UC_ARM_REG_R3,
 )
 
 
@@ -35,7 +40,114 @@ CARD_CALLS = (
 )
 
 
-def check_background(cpu, addresses, files, events, word, store, run_frame):
+def check_duel_start(cpu, addresses, call, word, files, events, store):
+    """Advance the two mode 9 callbacks in isolation before driving the command queue."""
+    owner = addresses["data_ov003_022956c4"]
+    state = addresses["data_ov003_022943f8"]
+    update = addresses[overlay(0x02168820)]
+    draw = addresses[overlay(0x021688DC)]
+    main, sub = 0x04000000, 0x04001000
+    sound = "func_02034b80"
+    finish = (
+        (overlay(0x02184064), addresses["data_ov003_022972d4"], 1),
+        (overlay(0x02148670), word(addresses["data_ov003_02299114"] + 4) & 1, 0),
+        (overlay(0x021467F0),),
+        (overlay(0x0216E690), addresses["data_ov003_022963f8"]),
+    )
+    calls = []
+
+    def stub(uc, pc, size, name):
+        if name == oam.SUBMIT:
+            raise SystemExit(f"duel start submitted a sprite at tick {tick}")
+        regs = (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)
+        calls.append((name, *(uc.reg_read(reg) for reg in regs[:arity[name]])))
+        if name == overlay(0x021467F0):
+            return
+        uc.reg_write(UC_ARM_REG_R0, 0)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    arity = {sound: 4, oam.SUBMIT: 0, **{name: len(args) for name, *args in finish}}
+    hooks = []
+    for name in arity:
+        address = addresses[name]
+        hooks.append(cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address))
+
+    check("duel start backgrounds", word(main + 12), 0x44814280)
+    # Distinguish the final two 4 KiB clears from the smaller initialization fills.
+    maps = 0x06001000
+    before, after = maps - 4, maps + 0x2000
+    guards = bytes(cpu.mem_read(before, 4)), bytes(cpu.mem_read(after, 4))
+    marker = b"\xA5" * 4
+    cpu.mem_write(before, marker * 2050)
+    bg2 = bg3 = 0
+    control, other = 0, 0xF3
+    brightness = other_brightness = 16
+    for tick in range(1, 70):
+        calls.clear()
+        cpu.reg_write(UC_ARM_REG_R0, owner)
+        call(update)
+        check("duel start state", word(owner + 0xCE8), 3)
+        check("duel start clock", word(owner + 0xCF0), tick - 1)
+        check("duel start pending", word(state + 0x14C), 0)
+        if tick == 69 and cpu.mem_read(maps, 0x2000) != marker * 2048:
+            raise SystemExit("duel start cleared a background too early")
+        cpu.reg_write(UC_ARM_REG_R0, owner)
+        if tick == 69:
+            check_background(cpu, addresses, files, events, word, store,
+                             lambda: call(draw, limit=200000), closing=False)
+        else:
+            call(draw)
+        if tick <= 8:
+            bg2 = (-32 * tick) & 511
+        elif 15 <= tick <= 22:
+            bg3 = 32 * (tick - 14)
+        elif 31 <= tick <= 42:
+            control = 0x8C
+            brightness = (tick - 30) * 10 // 6 if tick <= 36 else 10 - (tick - 36) * 10 // 6
+        elif tick == 54:
+            control = other = 0xD3
+            brightness = other_brightness = 16
+        elif 55 <= tick <= 68:
+            n = tick - 54
+            x, y = 256 - n * 8 // 14, n * 96 // 14
+            bg2, bg3 = y << 16 | (-x & 511), (-y & 511) << 16 | x
+            if n < 7:
+                brightness = other_brightness = 16 - n * 16 // 7
+            else:
+                control = 0x334C
+                alpha = 8 - (n - 7) * 8 // 7
+                check("duel start alpha", word(main + 0x50) >> 16, (16 - alpha) << 8 | alpha)
+        elif tick == 69:
+            control = other = 0
+            bg3 = 0
+
+        expected = ()
+        if tick in (1, 15, 36):
+            expected = ((sound, 0x5E if tick == 36 else 0x5D, 0xFFFFFFFF, 0, 1),)
+        elif tick == 69:
+            expected = finish
+        if tuple(calls) != expected:
+            raise SystemExit(f"duel start tick {tick} calls {calls}, expected {expected}")
+        check("duel start BG2", word(main + 0x18), bg2)
+        check("duel start BG3", word(main + 0x1C), bg3)
+        planes = 0xC00 if tick < 54 else 0x1F00
+        check("duel start main planes", word(main) & 0x1F00, 0x1700 if tick == 69 else planes)
+        check("duel start sub planes", word(sub) & 0x1F00, 0x1000 if tick < 54 else 0x1300)
+        for engine, blend, level in ((main, control, brightness), (sub, other, other_brightness)):
+            check(f"duel start blend {tick}", word(engine + 0x50) & 0xFFFF, blend)
+            check(f"duel start brightness {tick}", word(engine + 0x54) & 0xFFFF, level)
+    for hook in hooks:
+        cpu.hook_del(hook)
+    check("duel start finished", word(state + 0x14C), 1)
+    check("duel start idle", word(owner + 0xCE8), 0)
+    check("duel start clock reset", word(owner + 0xCF0), 0)
+    if cpu.mem_read(before, 0x2008) != marker + bytes(0x2000) + marker:
+        raise SystemExit("duel start BG2/BG3 clear or bounds")
+    cpu.mem_write(before, guards[0])
+    cpu.mem_write(after, guards[1])
+
+
+def check_background(cpu, addresses, files, events, word, store, run_frame, *, closing=True):
     """Run the BG3 reset and compare the payloads at the SDK transfer calls."""
     path = b"/duel2d/thinking_bg.LZ5bg\0"
     raw = ntbg.decode(files[path[:-1].decode().lower()])
@@ -81,16 +193,19 @@ def check_background(cpu, addresses, files, events, word, store, run_frame):
     for name in set(expected):
         address = addresses[name]
         hooks.append(cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address))
-    store(0x0400001C, 0x12345678)
-    store(0x04000050, 0x98761234)
+    if closing:
+        store(0x0400001C, 0x12345678)
+        store(0x04000050, 0x98761234)
+    releases = [("buffer", MESSAGE_COPY)] if closing else []
+    releases.extend([("buffer", scratch), ("buffer", member)])
     run_frame()
     for hook in hooks:
         cpu.hook_del(hook)
-    if calls != expected or events != [("buffer", MESSAGE_COPY), ("buffer", scratch), ("buffer", member)]:
+    if calls != expected or events != releases:
         raise SystemExit(f"tutorial background calls {calls}, releases {events}")
     events.clear()
     check("BG3 scroll", word(0x0400001C), 0)
-    check("blend control", word(0x04000050), 0x98760000)
+    check("blend control", word(0x04000050), 0x98760000 if closing else 0x10000000)
     check("BG3 control", word(0x0400000C) >> 16, 0x300)
 
 
@@ -307,9 +422,11 @@ def check_window(cpu, addresses, word, events, files, language, style, height, r
     for _, _, layer in graphics:
         expected.extend(("File_Load", "Display_LoadGraphics", transfers[layer]))
     expected.append(notify)
-    with dialogue_graphics(cpu, addresses, word, files, events, row + 4, expected, stub):
-        with font_reads(cpu, addresses, files, language):
-            run_frame()
+    with (
+        dialogue_graphics(cpu, addresses, word, files, events, row + 4, expected, stub),
+        font_reads(cpu, addresses, files, language),
+    ):
+        run_frame()
     if calls != expected or events != [("buffer", scratch)] + [("buffer", graphic)] * len(graphics):
         raise SystemExit(f"dialogue constructor calls {calls}, releases {events}")
     events.clear()
@@ -563,6 +680,9 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
                 timers.start(arg)
             elif name == overlay(0x021688DC):
                 timers.finish()
+        if name in (overlay(0x02168820), overlay(0x021688DC)):
+            check("duel start owner", arg, addresses["data_ov003_022956c4"])
+            check("duel start idle", word(arg + 0xCE8), 0)
         if name in oam.FRAME and name in linked:
             managers.observe(name, arg)
             return
@@ -621,6 +741,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
     linked = {overlay(a) for a in (
+        0x02168820, 0x021688DC,
         0x0219513C, 0x0219D470, 0x021958EC, 0x0219639C, 0x021963EC, 0x02158904,
         0x02153390, 0x02153A6C, 0x021467F0, 0x02158770, 0x021585D0, 0x02159398, 0x0215309C,
         0x02158A64, 0x02153000, 0x02153260, 0x02153420, 0x0215359C, 0x0215D098,
@@ -981,9 +1102,11 @@ def check_next_page(cpu, addresses, word, files, events, language, table, run_fr
         uc.reg_write(UC_ARM_REG_R0, 0)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
-    with dialogue_graphics(cpu, addresses, word, files, events, 19, expected, trace):
-        with font_reads(cpu, addresses, files, language):
-            run_frame()
+    with (
+        dialogue_graphics(cpu, addresses, word, files, events, 19, expected, trace),
+        font_reads(cpu, addresses, files, language),
+    ):
+        run_frame()
     if calls != expected:
         raise SystemExit(f"continuation calls {calls}, expected {expected}")
     check("second page height", word(page + 0x10), SECOND_HEIGHTS[language])

@@ -840,8 +840,8 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-189 pointer sites and the terminator, including 12 for the timer
-draw and player queries, four references to the OAM managers
+200 pointer sites and the terminator, including 11 for the duel start,
+12 for the timer draw and player queries, four references to the OAM managers
 during initialization and drawing, six in the
 window and button constructors, four in the initial text layout, two
 in the continuation routine, four in the border and touch routines,
@@ -896,6 +896,45 @@ and frees its buffer. The test checks the phase, both life totals and
 every eight-byte record in the initial queue at 0x02299B68. It also checks
 the command buffer and cursor for the 18 scripted lessons. Stage 1 must
 advance to stage 2 with timer zero.
+
+#### Tutorial duel start
+
+Stage 1 calls 0x02168644 with the owner at 0x022956C4, state 2 and
+parameter 0. In mode 9 the initializer at 0x0215FBE4 immediately
+requests state 3. The second initializer at 0x0216011C loads both
+`/duel2d/duel_start_#1_2011.LZ5bg` and `/duel2d/duel_start_#2_2011.LZ5bg`
+before dispatching either one. The harness supplies the corresponding
+members for each of the seven language codes in `jegfisk` at the
+`File_Load` boundary. It checks the PALT and BGDT pointers and each
+release. BG2 and BG3 use graphics offsets 0x3000 and 0x9000 respectively,
+both with palette offset 0x200.
+
+The [replay](../tools/check_lesson.py) calls 0x02168820 and 0x021688DC
+in pairs before processing the queue. The update leaves the clock at
+owner +0xCF0 unchanged. In state 3 at +0xCE8 the draw calls 0x021603E4,
+which advances the clock. No pair submits a sprite to the OAM manager.
+
+| Draw | Observed register changes and sound requests |
+| --- | --- |
+| 1–8 | BG2 horizontal offset decreases by 32 per draw. Sound 0x5D on draw 1. |
+| 15–22 | BG3 horizontal offset increases by 32 per draw. Sound 0x5D on draw 15. |
+| 31–42 | Main brightness rises to 10 on draw 36 with sound 0x5E, then falls to zero. |
+| 54 | The main and sub plane masks become 0x1F and 0x13. Both engines darken by 16. |
+| 55–68 | The backgrounds move apart vertically. Darkening falls to 3, then the main engine switches to alpha blending on draw 61. |
+| 69 | Both blend controls clear. The main plane mask ends at 0x17 after the BG3 reset. |
+
+The last draw clears 4 KiB each at 0x06001000 and 0x06002000, sets
+0x022943F8 +0x14C to 1 and resets the state and clock. The test checks
+both map boundaries and follows 0x021467F0 through the palette, map and
+tile transfers for `thinking_bg.LZ5bg`. The two dispatchers then run
+in state 0 during the scripted frames. Removing any one of 12 instructions
+in emulated `shift-ov003` RAM failed the replay, including each sound
+request, each map clear and the BG3 reset call.
+
+These are isolated callback pairs. The test intercepts the sound calls,
+0x02184064, 0x02148670 and 0x0216E690, and stops graphics transfers at
+the block handlers or SDK calls. The timing relative to the live duel
+queue and the visible result in melonDS remain unverified.
 
 #### Tutorial frames and first dialogue
 
@@ -1206,9 +1245,9 @@ one and two main-engine objects in `shift-ov003`. The cursor still
 occupies slot 0 when present. Eleven independent RAM changes failed
 the replay, including a switch to the main manager, a repeated player
 index and an extra leading zero. This checks emulated memory
-with controlled busy responses. The next draw at 0x021688DC is still
-stubbed. The replay does not establish a timed tutorial in normal play
-or verify visible priority against the rest of the scene in melonDS.
+with controlled busy responses. The replay does not establish a timed
+tutorial in normal play or verify visible priority against the rest of
+the scene in melonDS.
 
 #### Main menu destinations
 

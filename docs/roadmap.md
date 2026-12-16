@@ -123,8 +123,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    after setup. A synthetic profile exercises all 34 through 33 requests
    and a [tutorial selector](shift.md#tutorial-selection). All 25 lessons
    reach the [duel dispatcher](shift.md#tutorial-duel-dispatch) in overlay 3,
-   dispatch 29 temporary graphics files to 33 targets, load their field,
-   drain the initial queue and release their remaining buffers on exit.
+   dispatch 29 temporary setup graphics files to 33 targets and load their field.
+   The [duel start replay](shift.md#tutorial-duel-start) checks two more
+   backgrounds in seven languages and 69 isolated update and draw pairs
+   through the BG3 reset. The test then drains the initial queue and
+   releases the remaining buffers on exit.
    Stage 2 resumes all 18 scripts after the [first dialogue](shift.md#tutorial-frames-and-first-dialogue)
    and checks both buttons against the linked text layout. In all seven
    languages the replay also jumps to record 38 of the first script,
@@ -142,8 +145,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    through allocation, submission, transfer and reset. The linked
    [timer draw](shift.md#duel-timer-sprites) leaves the main cursor and
    icon slots unchanged with up to 14 controlled sub-engine objects.
-   Next, trace 0x021688DC before the dialogue, identify draws sharing
-   the main manager and verify the dialogue in game.
+   Next, trace the draw at 0x0217B758 after the dialogue, identify draws
+   sharing the main manager and verify the scene in game.
 
 ## Phase 5 — Editable data (in progress)
 

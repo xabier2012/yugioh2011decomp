@@ -14,7 +14,7 @@ import pac
 from check_byte_readers import check_byte_readers
 from check_country import check_country
 from check_heaps import check_heaps
-from check_lesson import check_lesson_frames
+from check_lesson import check_duel_start, check_lesson_frames
 from check_overlay18 import check_menu_destination, check_overlay18_menu
 from check_shift import check, overlays
 from check_title import check_labels, check_overlay18, check_title
@@ -1622,7 +1622,23 @@ def lesson_graphics(files, buffer):
         buffer += (len(raw) + 3) & ~3
 
 
-def check_lesson_setup(cpu, addresses, index, call, word, events, files, heap):
+def start_graphics(files, buffer, language):
+    """Both localized members are live before the first background dispatch."""
+    for i in range(2):
+        path = f"/duel2d/duel_start_#{i + 1}_2011.LZ5bg"
+        raw = ntbg.decode(files[path.lower().replace("#", "jegfisk"[language])])
+        if len(raw) > 0x4000:
+            raise SystemExit(f"oversized duel start graphic {path}")
+        yield "File_Load", path, buffer + i * 0x4000, raw
+    for i in range(2):
+        handle = buffer + i * 0x4000
+        yield "Display_LoadGraphics", handle, 0x3000 + i * 0x6000, 0x200, 0x12 + i
+        yield b"PALT", handle + 0x10
+        yield b"BGDT", handle + 0x21C
+        yield "File_Free", handle
+
+
+def check_lesson_setup(cpu, addresses, index, call, word, events, files, heap, language):
     """Run stage 1 through the mode 9 loader and inspect its initial command queue."""
     game = addresses["gGameState"]
     state = addresses["data_ov003_022943f8"]
@@ -1634,8 +1650,9 @@ def check_lesson_setup(cpu, addresses, index, call, word, events, files, heap):
         paths.append(f"tutorial/tuto_cmd_{index:02}.LZbin")
 
     # Keep the stage's branches, path formatting, YDQ reader and command queue.
-    # Run the first graphics loader. Stub the later display and engine calls.
+    # Run the first graphics loader and the duel start. Skip intervening engine calls.
     loader = "func_ov003_02141818"
+    start = "func_ov003_02168644"
     graphics = (
         "02194658", "0218c670", "0218cfc8", "0218347c", "0214ee48",
         "0215f9f0", "02169fd8", "0217eb80", "02171454", "02179e8c", "021536a8", "02143194",
@@ -1644,7 +1661,7 @@ def check_lesson_setup(cpu, addresses, index, call, word, events, files, heap):
     parser = "func_ov003_0219b550"
     stubs = [
         loader, *graphics_calls, parser, "func_ov003_0219d964", "func_ov003_02170f24",
-        "func_ov003_02168644", "func_ov003_02142444", "func_02034df4", "func_02035474",
+        start, start, "func_ov003_02142444", "func_02034df4", "func_02035474",
     ]
     loaded = []
     calls = []
@@ -1662,9 +1679,19 @@ def check_lesson_setup(cpu, addresses, index, call, word, events, files, heap):
         return expected[1:]
 
     def stub(uc, pc, size, name):
-        nonlocal loading, target
+        nonlocal loading, target, transfers
         arg = uc.reg_read(UC_ARM_REG_R0)
         result = 0
+        if name == start:
+            check("duel start owner", arg, addresses["data_ov003_022956c4"])
+            check("duel start state", uc.reg_read(UC_ARM_REG_R1), 2 + calls.count(start))
+            check("duel start parameter", uc.reg_read(UC_ARM_REG_R2), 0)
+            calls.append(name)
+            if not loading:
+                loading = True
+                released.clear()
+                transfers = start_graphics(files, heap + 0x20000, language)
+            return
         if name == loader:
             check("persistent graphics", len(loaded), 5)
             loading = True
@@ -1730,7 +1757,7 @@ def check_lesson_setup(cpu, addresses, index, call, word, events, files, heap):
     hooks = []
     for name in (
         "File_Load", "File_Free", "Display_LoadGraphics", *LESSON_BLOCKS,
-        "func_ov003_0219c99c", *stubs,
+        "func_ov003_0219c99c", *dict.fromkeys(stubs),
     ):
         address = addresses[name]
         hooks.append(cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address))
@@ -1740,8 +1767,8 @@ def check_lesson_setup(cpu, addresses, index, call, word, events, files, heap):
     if calls != stubs:
         raise SystemExit(f"tutorial {index} stage 1 calls: {calls}")
     check("tutorial file count", len(loaded), len(paths))
-    if events != [("buffer", loaded[5])]:
-        raise SystemExit(f"tutorial {index} field release: {events}")
+    if next(transfers, None) or events != [("buffer", loaded[5]), *released]:
+        raise SystemExit(f"tutorial {index} field and duel start transfers: {events}")
     events.clear()
     check("next duel stage", word(state), 2)
     check("duel timer", word(state + 4), 0)
@@ -1879,7 +1906,9 @@ def check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, files
     if cpu.mem_read(0x07000000, 0x800) != struct.pack("<I", 192) * 512:
         raise SystemExit("duel OAM reset")
 
-    allocations.extend(check_lesson_setup(cpu, addresses, index, call, word, events, files, heap))
+    language = index % 7 if replay_language is None else replay_language
+    allocations.extend(check_lesson_setup(cpu, addresses, index, call, word, events, files, heap, language))
+    check_duel_start(cpu, addresses, call, word, files, events, store)
 
     check_lesson_frames(cpu, addresses, index, call, word, store, files, events, replay_language, stylus)
     for frame in range(1, 16):
@@ -2568,9 +2597,9 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         f"frame queue drain and expiry, 2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
         "gender, name, appearance, menu dialogs, collection threshold, 34 submenu actions, "
-        "20 frame loop cases, 25 tutorial fields and queues, 29 temporary graphics per lesson, "
+        "20 frame loop cases, 25 tutorial fields and queues, 29 setup and 2 start graphics per lesson, "
         "18 dialogue exits and follow-ups, page turns, cursors and card state icons in 7 languages, "
-        "both OAM managers and uploads, duel timer sprites, duel cleanup, "
+        "both OAM managers and uploads, duel timer sprites, duel start animation, duel cleanup, "
         "14 routes in 31, 0xA81 deck selection, 0xA82, 13 post-duel modes and 49 deck pairs, 35 -> 18, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"
     )

@@ -168,6 +168,18 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             # Stage 2, the lesson callback, command queue, cursor and dialogue files.
             (0x02146200, "main"),
             (0x02146204, "ov003"),
+            # Mode 9 duel start, background paths and final callbacks.
+            (0x021457A0, "ov003"),
+            (0x0214620C, "ov003"),
+            (0x0215FBE0, "ov003"),
+            (0x0215FEE8, "main"),
+            (0x021603D4, "ov003"),
+            (0x021603D8, "ov003"),
+            (0x021603E0, "main"),
+            (0x021607D0, "main"),
+            (0x021607E4, "ov003"),
+            (0x021607E8, "ov003"),
+            (0x021607EC, "ov003"),
             # Timer owner, draw gate, tick counters, secondary OAM and player selection.
             (0x02146218, "ov003"),
             (0x021466E4, "ov003"),

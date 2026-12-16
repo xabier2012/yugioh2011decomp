@@ -134,7 +134,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    the fade on every frame and compares the restored BG3 palette, map and tiles.
    The test also compares both button graphics at the SDK transfer calls
    and checks every tile written by the draw and erase routines.
-   Next, trace the remaining draw helper at 0x0215D098 and verify the
+   The [sprite replay](shift.md#tutorial-dialogue-sprites) checks cursor
+   animation and the card state icon in message 469 in all seven languages.
+   Next, follow those sprites through the OAM manager and verify the
    dialogue in game.
 
 ## Phase 5 — Editable data (in progress)

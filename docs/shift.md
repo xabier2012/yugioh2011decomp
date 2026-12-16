@@ -808,10 +808,11 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-168 pointer sites and the terminator, including six references in the
+173 pointer sites and the terminator, including six references in the
 window and button constructors, four in the initial text layout, two
 in the continuation routine, four in the border and touch routines,
 eight in the button draw and erase routines and their asset table,
+five in the cursor loader and sprite drawing routines,
 the graphics list,
 the [character offset path and participant slots](formats/opponents.md),
 12 [battle effect pointers](formats/battle_effect.md#evidence-from-overlay-3),
@@ -899,8 +900,8 @@ The test substitutes the shared text lookup for ID 0x3A and checks that
 the constructor restores the previous buffer. It runs 0x02156B90 with
 the linked ITCM code and serves the original font bytes at `File_ReadPart`.
 Japanese uses `fw_r1212a.bin`, Korean uses `lc_kor12.bin` and the other
-five languages use `fw_r1212l.bin`. The replay still intercepts the
-optional card state graphic transfer and 0x0217A148.
+five languages use `fw_r1212l.bin`. The replay intercepts the
+notification at 0x0217A148.
 
 The linked border builder at 0x02155CE0 requests
 `/duel2d/dialog_base_2011.LZ5bg`. The test supplies the decoded member
@@ -1059,9 +1060,44 @@ brightness. The Thumb callback at 0x02019358 then returns 1 without
 another load request. The 19-link test substitutes allocation, file I/O,
 card and script initialization, and engine notifications at 0x0219C99C.
 Card queries, the effect call at 0x0218C758 and the update at
-0x02022380 are controlled. The test also substitutes 0x02034B80
-and the drawing helper at 0x0215D098. Hardware
-input, visible rendering and duel play remain open.
+0x02022380 are controlled. The test also substitutes 0x02034B80.
+Hardware input, visible rendering and duel play remain open.
+
+#### Tutorial dialogue sprites
+
+The [frame replay](../tools/check_lesson.py) runs 0x0215D098 from
+0x0215DA58. At opacity 9 on the way in, window +0x50 is still set.
+0x02153AE8 requests `/duel2d/btn_cur_2011.LZ5bg` once. The linked
+`Display_LoadGraphics` sends 32 palette bytes to OBJ offset 0xE0 and
+0x800 tile bytes to 0x15D80. The test supplies the decoded file,
+models the palette transfer to 0x050002E0 and checks the file release
+and the copy at window +0x14C.
+
+With duel state +0x120 equal to 2, the cursor appears in the sprite
+list for OK at opacity 8 or higher, including 8 on the way out.
+It is absent while another page is pending and while a held touch
+misses OK. Releasing outside restores the cursor without selecting OK.
+The test advances `gGameState` +0x38 once per draw. Bit 4 switches the
+tile index from 0x2C3 to 0x2BB. For a button at screen coordinates
+(112, y), the cursor starts at (111, y − 1).
+
+The [card state replay](formats/tutorial.md#card-state-icon) also
+loads `/duel2d/card_state_2011.LZ5bg` in the constructor. Its palette
+offset is −1. Only the 0x600 tile bytes transfer to OBJ offset 0x16D80.
+The icon appears at (32, y) even at opacity 3 and follows the cursor
+when both are present. The test intercepts `NNS_G2dEntryOamManagerOam`
+at 0x0203F398 in the base link. Each call supplies manager 0x0229444C
+in overlay 3, one sprite and the following three halfwords.
+
+| Sprite | Attribute 0 | Attribute 1 | Attribute 2 |
+| --- | --- | --- | --- |
+| OK cursor | 0x4000 + y − 1 | 0xC06F | 0x72C3 or 0x72BB |
+| Card state | 0x2400 + y | 0x4020 | 0x42DB |
+
+Eight independent changes in `shift-ov003` RAM failed the replay.
+The cursor cases changed the opacity threshold, palette offset, X
+position, palette bank and animation mask. The icon cases changed
+its tile offset, palette skip flag and X position.
 
 #### Main menu destinations
 

@@ -177,6 +177,12 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02154D7C, "ov003"),
             (0x02154D8C, "ov003"),
             (0x02154DC8, "ov003"),
+            # Cursor path, duel state, OAM manager, frame counter and card state OAM manager.
+            (0x02153E68, "ov003"),
+            (0x0215DA24, "ov003"),
+            (0x0215DA30, "ov003"),
+            (0x0215DA40, "main"),
+            (0x0215EA04, "ov003"),
             # Text layout, profile, comparison string and font state.
             (0x0215795C, "main"),
             (0x02157960, "main"),

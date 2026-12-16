@@ -4,6 +4,7 @@ import struct
 from contextlib import contextmanager
 
 import bgmap
+import bgtiles
 import ntbg
 from check_shift import check
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
@@ -94,6 +95,8 @@ def check_background(cpu, addresses, files, events, word, store, run_frame):
 
 # Baseline layout heights by lesson, rotating the seven language tables.
 OPENING_HEIGHTS = (25, 13, 73, 73, 13, 37, 14, 13, 37, 25, 61, 61, 13, 40, 13, 13, 25, 25)
+# Message 469 in file 10, the only 0x4001 record with the card state icon.
+CARD_STATE_HEIGHTS = (25, 25, 37, 37, 37, 37, 26)
 # Byte offsets in message 20 in Japanese, English, German, French, Italian, Spanish and Korean.
 PAGE_BREAKS = (283, 259, 252, 264, 270, 255, 231)
 SECOND_HEIGHTS = (25, 49, 61, 85, 49, 73, 40)
@@ -202,6 +205,13 @@ def dialogue_graphics(cpu, addresses, word, files, events, rows, expected, trace
     check("border rows", word(owner + 0x3C), rows)
 
 
+def object_tiles(raw, depth, size):
+    sheet, start = bgtiles.object_layout(raw, *ntbg.blocks(raw)[b"OBJD"])
+    check("dialogue object depth", sheet.depth, depth)
+    check("dialogue object bytes", sheet.byte_count, size)
+    return start, raw[start:start + size]
+
+
 def check_window(cpu, addresses, word, events, files, language, style, height, run_frame, split=None):
     """Run the type 0x23 constructor and its linked text layout."""
     owner = addresses["data_ov003_022952e4"]
@@ -215,8 +225,8 @@ def check_window(cpu, addresses, word, events, files, language, style, height, r
     saved = b"original\0"
     cpu.mem_write(buffer, saved)
     graphics = [("dlg_btn_ok", 0xBA40, 3), ("dlg_btn_right", 0xC040, 2)]
-    transfers = {3: "func_02083800", 2: "func_02083778"}
-    buttons = {}
+    transfers = {3: "func_02083800", 2: "func_02083778", 4: "func_020833d0"}
+    payloads = {}
     if style:
         graphics.append(("card_state", 0x16D80, 4))
     calls = []
@@ -259,13 +269,15 @@ def check_window(cpu, addresses, word, events, files, language, style, height, r
             path = f"/duel2d/{asset}_2011.LZ5bg".encode() + b"\0"
             if uc.mem_read(arg, len(path)) != path:
                 raise SystemExit(f"expected dialogue graphic {asset}")
-            if layer in transfers:
-                raw = ntbg.decode(files[path[:-1].decode().lower()])
+            raw = ntbg.decode(files[path[:-1].decode().lower()])
+            if layer == 4:
+                payloads[layer] = object_tiles(raw, 8, 0x600)
+            else:
                 grid = bgmap.layout(raw)
                 if (grid.width, grid.height, grid.depth, grid.tiles) != (4, 6, 8, 24):
                     raise SystemExit(f"unexpected button layout for {asset}")
-                buttons[layer] = grid.tile_start, raw[grid.tile_start:]
-                uc.mem_write(graphic, raw)
+                payloads[layer] = grid.tile_start, raw[grid.tile_start:]
+            uc.mem_write(graphic, raw)
             loaded.append((offset, layer))
             result = graphic
         elif name == "Display_LoadGraphics":
@@ -273,16 +285,17 @@ def check_window(cpu, addresses, word, events, files, language, style, height, r
             check("dialogue graphic", word(arg), graphic)
             check("dialogue offset", word(arg + 12), offset)
             check("dialogue layer", word(arg + 20) & 15, layer)
-            if layer in transfers:
-                return
+            if layer == 4:
+                check("skip card state palette", word(arg + 16) & 0xFFFF, 0xFFFF)
+            return
         elif name in transfers.values():
             offset, layer = loaded[-1]
-            start, tiles = buttons[layer]
-            check("button tile source", arg, graphic + start)
-            check("button tile destination", second, offset)
-            check("button tile bytes", third, 0x600)
+            start, tiles = payloads[layer]
+            check("dialogue tile source", arg, graphic + start)
+            check("dialogue tile destination", second, offset)
+            check("dialogue tile bytes", third, 0x600)
             if uc.mem_read(arg, third) != tiles:
-                raise SystemExit(f"incorrect button tiles for BG{layer}")
+                raise SystemExit(f"incorrect dialogue tiles for layer {layer}")
         elif name == notify:
             check("dialogue notification", second, 1)
         uc.reg_write(UC_ARM_REG_R0, result)
@@ -291,9 +304,7 @@ def check_window(cpu, addresses, word, events, files, language, style, height, r
     expected = ["Text_GetBufferSize", "Heap_Alloc", "Text_GetBuffer", "Text_Get", "Text_GetBuffer",
                 layout, "Heap_Alloc", border]
     for _, _, layer in graphics:
-        expected.extend(("File_Load", "Display_LoadGraphics"))
-        if layer in transfers:
-            expected.append(transfers[layer])
+        expected.extend(("File_Load", "Display_LoadGraphics", transfers[layer]))
     expected.append(notify)
     with dialogue_graphics(cpu, addresses, word, files, events, row + 4, expected, stub):
         with font_reads(cpu, addresses, files, language):
@@ -323,6 +334,93 @@ def check_window(cpu, addresses, word, events, files, language, style, height, r
         if fields != (int(i == more), 0, button, 14, row, offset, 0, 0):
             raise SystemExit(f"dialogue button {i} fields {fields}")
     check("opening delay", word(state + 0x124), 8)
+
+
+@contextmanager
+def dialogue_sprites(cpu, addresses, word, files, events, style):
+    """Check the cursor load and each sprite submitted by the type 0x23 window."""
+    owner = addresses["data_ov003_022952e4"]
+    path = b"/duel2d/btn_cur_2011.LZ5bg\0"
+    member = 0x023C0000
+    raw = ntbg.decode(files[path[:-1].decode().lower()])
+    start, tiles = object_tiles(raw, 4, 0x800)
+    palette = raw[0x1C:0x3C]
+    palette_ram = 0x050002E0
+    saved = bytes(cpu.mem_read(palette_ram, 32))
+    loader = overlay(0x02153AE8)
+    order = [loader, "File_Load", "Display_LoadGraphics", "func_020832d0", "func_020833d0"]
+    submit = "NNS_G2dEntryOamManagerOam"
+    calls = []
+    sprites = []
+
+    def hook(uc, pc, size, name):
+        # Other frames use the same file and graphics calls to rebuild the border and BG3.
+        if name != submit and name != loader and not calls:
+            return
+        a, b, c = (uc.reg_read(r) for r in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
+        result = 0
+        if name == submit:
+            check("dialogue OAM manager", a, addresses["data_ov003_0229444c"])
+            check("dialogue OAM count", c, 1)
+            sprites.append(struct.unpack("<3H", uc.mem_read(b, 6)))
+            result = 1
+        else:
+            calls.append(name)
+            if name == loader:
+                check("cursor owner", a, owner)
+                return
+            if name == "File_Load":
+                if uc.mem_read(a, len(path)) != path or (b, c) != (4, 0):
+                    raise SystemExit("unexpected tutorial cursor request")
+                uc.mem_write(member, raw)
+                result = member
+            elif name == "Display_LoadGraphics":
+                check("cursor source", word(a), member)
+                check("cursor layer", word(a + 20) & 15, 4)
+                return
+            elif name == "func_020832d0":
+                check("cursor palette source", a, member + 0x1C)
+                check("cursor palette offset", b, 0xE0)
+                check("cursor palette bytes", c, 32)
+                uc.mem_write(palette_ram, bytes(uc.mem_read(a, c)))
+            elif name == "func_020833d0":
+                check("cursor tile source", a, member + start)
+                check("cursor tile offset", b, 0x15D80)
+                check("cursor tile bytes", c, len(tiles))
+                if uc.mem_read(a, c) != tiles:
+                    raise SystemExit("incorrect cursor tiles")
+        uc.reg_write(UC_ARM_REG_R0, result)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    def check_frame(opacity, visible, row, center, tick):
+        # Opening passes 3, 6, 9. Closing passes 10, 8, 6 without reloading.
+        loading = opacity == 9
+        if calls != (order if loading else []):
+            raise SystemExit(f"cursor calls at opacity {opacity}: {calls}")
+        if loading:
+            if events != [("buffer", member)] or cpu.mem_read(owner + 0x14C, 32) != palette:
+                raise SystemExit(f"cursor palette copy or release failed: {events}")
+            events.clear()
+        y = center - 4 * (row + 4) + row * 8
+        tile = (0x15D80 + (0 if tick & 16 else 0x400)) // 128
+        expected = [(0x4000 | (y - 1), 0xC000 | 111, 0x7000 | tile)] if visible else []
+        if style:
+            expected.append((0x2400 | y, 0x4000 | 32, 0x4000 | (0x16D80 // 128)))
+        if sprites != expected:
+            raise SystemExit(f"dialogue sprites at opacity {opacity}, tick {tick}: {sprites}, expected {expected}")
+        calls.clear()
+        sprites.clear()
+
+    hooks = []
+    for name in (*order, submit):
+        address = addresses[name]
+        hooks.append(cpu.hook_add(UC_HOOK_CODE, hook, name, begin=address, end=address))
+    try:
+        yield check_frame
+    finally:
+        for handle in hooks:
+            cpu.hook_del(handle)
+        cpu.mem_write(palette_ram, saved)
 
 
 @contextmanager
@@ -414,7 +512,7 @@ def tutorial_panel(cpu, addresses, call, store):
 
 
 def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
-                        page_language=None, stylus=False):
+                        replay_language=None, stylus=False):
     """Continue from stage 1, exercise dialogue dismissal and take the short exit."""
     game = addresses["gGameState"]
     state = addresses["data_ov003_022943f8"]
@@ -428,8 +526,9 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
     text = addresses["data_ov003_02298628"]
     owner = addresses["data_ov003_022952e4"]
     counter = addresses["data_ov003_0229dc94"] + 0x134
-    paged = page_language is not None
-    language = page_language if paged else index % 7
+    replay = replay_language is not None
+    paged = replay and index == 0
+    language = replay_language if replay else index % 7
     settings = addresses["data_0212606c"] + 0x438
     saved = word(settings)
     store(settings, (saved & ~0x700) | (language << 8))
@@ -510,11 +609,11 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
     linked = {overlay(a) for a in (
         0x0219513C, 0x0219D470, 0x021958EC, 0x0219639C, 0x021963EC, 0x02158904,
         0x02153390, 0x02153A6C, 0x021467F0, 0x02158770, 0x021585D0, 0x02159398, 0x0215309C,
-        0x02158A64, 0x02153000, 0x02153260, 0x02153420, 0x0215359C,
+        0x02158A64, 0x02153000, 0x02153260, 0x02153420, 0x0215359C, 0x0215D098,
     )}
     observed = linked | {overlay(a) for a in (*UPDATES, *DRAWS, 0x0214586C, 0x021459B0)} | {"Script_Update"}
     observed.update(("func_02022380", overlay(0x0218C758)))
-    observed.update((overlay(0x0215D098), "func_02034b80"))
+    observed.add("func_02034b80")
     io = ("RomFile_Init", "RomFile_Open", "RomFile_Seek", "RomFile_Read", "RomFile_Close")
     hooks = []
     for name in observed | set(CARD_CALLS) | {
@@ -526,7 +625,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
         address = addresses[name]
         hooks.append(cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address))
 
-    def dismiss(value, cursor, writes):
+    def dismiss(value, cursor, writes, check_sprites):
         """Drive the first active choice through opening, selection and fade-out."""
         keys = addresses["gDuelSetup"] + 0x50
         saved_keys = word(keys), word(keys + 4)
@@ -544,9 +643,15 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
         row = word(owner + 0x38)
         erase = (0x0215359C, 0x02153260)
         previous = 0
+        clock = game + 0x38
+        saved_clock = word(clock)
+        center = 88 if word(settings) & 0x1000 else 104
+        frame_number = 0
 
-        def step(held, calls, opacity, tick, delay, closing=False, *, direction=0, turn=False):
-            nonlocal previous
+        def step(held, calls, opacity, tick, delay, closing=False, *, direction=0, turn=False, drag_out=False):
+            nonlocal previous, frame_number
+            # The replay calls the stage directly, outside the main frame loop.
+            store(clock, frame_number)
             # Previous, held and newly pressed buttons in the duel input snapshot.
             store(keys, previous | (held << 16))
             store(keys + 4, (held & ~previous) | (direction << 16))
@@ -555,12 +660,17 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
             # Only the enabled slot asks for its dimensions.
             draw = [0x02153420, 0x02153420]
             draw.insert(2 if arrow else 1, 0x02153260)
+            visible = opacity >= 8 and not arrow and not drag_out
+            if visible:
+                draw.insert(0, 0x02153260)
             drawing = (0x0215D098, *draw)
             if not closing:
                 drawing = (0x02158770, *drawing)
             if turn:
                 drawing = (*drawing, *erase)
             frame(lesson="waiting", window=calls, draw=drawing, turn=turn)
+            check_sprites(opacity, visible, row, center, frame_number)
+            frame_number += 1
             highlight = word(owner + (0x2A0 if arrow else 0x274))
             animation = word(owner + 0x2B4) if arrow else tick
             if turn:
@@ -591,7 +701,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
                     sample(x, y, held)
                     # A miss on OK also checks the disabled arrow slot.
                     scan = touch if arrow or highlight else (*touch, 0x02153000)
-                    step(0, scan, 16, 0, 0)
+                    step(0, scan, 16, 0, 0, drag_out=held and not highlight)
                     check("button highlight", word(slot + 4), highlight)
                     check("idle button tick", word(slot + 24), 0)
                 sample(143, top + 23, 0)
@@ -632,6 +742,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
         step(0, (*update, 0x02153A6C, 0x02158904, *erase, *erase), 14, 16, 8, True)
         for delay in range(7, 0, -1):
             step(0, slots, 2 * (delay - 1), 0, delay, True)
+        store(clock, saved_clock)
         check_background(cpu, addresses, files, events, word, store,
                          lambda: frame(lesson="waiting", window=(0x021467F0,)))
         linked.difference_update(window_calls)
@@ -717,11 +828,11 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
     if commands:
         # 0x400D continues into the message. 0x4009 and 0x4011 + 0x0C yield first.
         record = {2: 1, 4: 1, 12: 2}.get(index, 0)
-        if paged:
-            # Start at the original 0x4001 record without executing records 0–37.
-            check("multi-page lesson", index, 0)
-            record = 38
-            check("multi-page message", word(commands + record * 8) >> 16, 20)
+        if replay:
+            # Jump to a real record after queue drain, bypassing the preceding commands.
+            check("replay lesson", index, 0 if paged else 10)
+            record = 38 if paged else 15
+            check("replay message", word(commands + record * 8) >> 16, 20 if paged else 469)
             store(tutorial + 8, commands + record * 8)
         if index in (4, 12):
             frame(lesson="command")
@@ -740,6 +851,9 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
         if paged:
             check("multi-page style", style, 0)
             height = 105 if language == 6 else 109
+        elif replay:
+            check("card state style", style, 1)
+            height = CARD_STATE_HEIGHTS[language]
         check_window(cpu, addresses, word, events, files, language, style, height,
                      lambda: read_message(record), PAGE_BREAKS[language] if paged else None)
         opening = False
@@ -761,8 +875,10 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
             store(owner + 4, (0x0D, 0x20, 0x25)[index])
             frame(lesson="waiting")
         else:
-            with button_maps(cpu, addresses, word, store) as writes:
-                dismiss(value, cursor, writes)
+            with button_maps(cpu, addresses, word, store) as writes, dialogue_sprites(
+                cpu, addresses, word, files, events, style
+            ) as check_sprites:
+                dismiss(value, cursor, writes, check_sprites)
             check("closed status", word(owner), 0)
             check("closed type", word(owner + 4), 0)
         check("dismissed message state", word(tutorial) & 0xFFFF, 1)
@@ -770,7 +886,10 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
         check("dismissed message counter", word(tutorial + 0x2C), (value + 1) & 0xFFFFFFFF)
         store(counter, saved_counter)
 
-        if paged or index in (2, 5, 8, 10, 16):
+        if replay and not paged:
+            check("after card state message", word(cursor) >> 16, 470)
+            read_message(record)
+        elif paged or index in (2, 5, 8, 10, 16):
             opcode = word(cursor) & 0xFFFF
             frame(lesson="command")
             if paged:

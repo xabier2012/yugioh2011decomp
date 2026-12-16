@@ -193,7 +193,7 @@ Right advances to the last page, where A selects OK. A second run
 uses simulated touch samples on the arrow and OK. Both paths check
 the same page break and remaining text. They also check the
 [button graphics and screen entries](../shift.md#tutorial-frames-and-first-dialogue)
-for the arrow on BG2 and OK on BG3. The cursor stays
+for the arrow on BG2 and OK on BG3. The script cursor stays
 on record 39 until the window closes, then the interpreter queues
 `0x0027` and advances to record 40.
 
@@ -207,6 +207,17 @@ Repeating the edit with ID 0 set to `A` and ID 530 to `Segundo mensaje.`
 moved entry 530 from (55172, 188) to (55100, 20). In file 12 both
 messages used 0x02298668. The second call passed the new bytes after
 the first message closed.
+
+### Card state icon
+
+Of the 548 records with opcode `0x4001`, 547 have zero in field `b`.
+The exception is record 15 of `tuto_cmd_10.LZbin`, with fields
+`(469, 1, 0)`. The replay jumps to it after the initial queue drains,
+skipping records 0–14. The constructor at 0x02153E70 receives 1 in
+its fourth argument and loads the [card state icon](../shift.md#tutorial-dialogue-sprites).
+The layout heights are 25, 25, 37, 37, 37, 37 and 26 pixels in
+`jegfisk` order. In all seven languages A dismisses the window and
+the interpreter reads message 470 from record 16.
 
 ### Command dispatch
 

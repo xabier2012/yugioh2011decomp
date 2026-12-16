@@ -1682,7 +1682,7 @@ def check_lesson_setup(cpu, addresses, index, call, word, events, files, heap):
 
 
 def check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, files,
-                        page_language=None, stylus=False):
+                        replay_language=None, stylus=False):
     """Follow a menu selection through the duel dispatcher, with controlled stage results."""
     game = addresses["gGameState"]
     setup = addresses["gDuelSetup"]
@@ -1774,7 +1774,7 @@ def check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, files
 
     allocations.extend(check_lesson_setup(cpu, addresses, index, call, word, events, files, heap))
 
-    check_lesson_frames(cpu, addresses, index, call, word, store, files, events, page_language, stylus)
+    check_lesson_frames(cpu, addresses, index, call, word, store, files, events, replay_language, stylus)
     for frame in range(1, 16):
         call(word(game))
         check("fade stage", word(state), 3)
@@ -2267,7 +2267,9 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
             cases = [(lesson, None, False) for lesson in lessons]
             # Replay the first lesson from the menu snapshot for each translation of message 20.
             cases.extend((1, language, stylus) for language in range(7) for stylus in (False, True))
-            for lesson, page_language, stylus in cases:
+            # Lesson 11 (file 10) also has a dialogue with the card state icon.
+            cases.extend((11, language, False) for language in range(7))
+            for lesson, replay_language, stylus in cases:
                 ram = lessons[lesson]
                 cpu.mem_write(0x02000000, ram)
                 consume(
@@ -2281,7 +2283,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
                 if cpu.mem_read(profile_start, 0x70) != identity:
                     raise SystemExit(f"tutorial {lesson} lost the setup profile")
                 check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, duel_files,
-                                    page_language, stylus)
+                                    replay_language, stylus)
             for target in targets:
                 cpu.hook_del(target)
             cpu.hook_add(UC_HOOK_CODE, hook)
@@ -2460,7 +2462,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
         "gender, name, appearance, menu dialogs, collection threshold, 34 submenu actions, "
         "20 frame loop cases, 25 tutorial fields and queues, 29 temporary graphics per lesson, "
-        "18 dialogue exits and follow-ups, page turns and dismissal in 7 languages, duel cleanup, "
+        "18 dialogue exits and follow-ups, page turns, cursors and card state icons in 7 languages, duel cleanup, "
         "14 routes in 31, 0xA81 deck selection, 0xA82, 13 post-duel modes and 49 deck pairs, 35 -> 18, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"
     )

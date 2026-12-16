@@ -151,6 +151,17 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02169F4C, "ov003"),
             (0x02169F54, "ov003"),
             (0x02169F58, "ov003"),
+            # Phase graphics, selection, input, draw and the six asset stems.
+            *[(site, "ov003") for site in range(0x0217E914, 0x0217E920, 4)],
+            *[(site, "ov003") for site in range(0x0217EB64, 0x0217EB80, 4)],
+            (0x0217ED34, "main"),
+            *[(site, "ov003") for site in range(0x0217ED38, 0x0217ED44, 4)],
+            (0x0217F058, "ov003"),
+            (0x0217F05C, "main"),
+            (0x0217F060, "ov003"),
+            (0x0217F064, "ov003"),
+            *[(site, "ov003") for site in range(0x0217F1E4, 0x0217F1FC, 4)],
+            *[(site, "ov003") for site in range(0x02292A60, 0x02292A78, 4)],
             (0x0217F3A8, "main"),
             *[(site, "ov003") for site in range(0x0217F3AC, 0x0217F3B8, 4)],
             # VBlank, duel state, buffers, Thumb return to main and tutorial cleanup.

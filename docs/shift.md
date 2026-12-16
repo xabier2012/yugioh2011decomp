@@ -846,9 +846,9 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-221 pointer sites and the terminator, including 11 for the duel start,
+251 pointer sites and the terminator, including 11 for the duel start,
 12 for the timer draw and player queries, 14 for the BG0 controls,
-seven for the rotation matrices and side markers,
+seven for the rotation matrices and side markers, 30 for phase buttons,
 four references to the OAM managers
 during initialization and drawing, six in the
 window and button constructors, four in the initial text layout, two
@@ -1324,13 +1324,60 @@ order, both side queries, the mode adjustment, tag and flag checks,
 and the writes that set or clear the markers. Restoring the original
 instructions and flushing the translation cache restored the result.
 
-The next draw at 0x0217F068 reads a six-bit mask at 0x02296ED8 + 0x3CC.
-In an isolated first-lesson probe, running 0x0217EB80 with the asset
-loader at 0x0217E920 and the two overlay operations stubbed called
-0x0217E814 for slots 0 through 5 with a zero third argument. This set
-the mask to 0x3F and the draw submitted no objects. The path table
-at 0x02292A60 lists `/Duel2D/phase_btn01` through `phase_btn06`.
-Loading those assets and checking active slots remain separate tasks.
+#### Duel phase buttons
+
+The [phase replay](../tools/check_lesson_phase.py) calls 0x0217EB80
+directly before dialogue dismissal. The loader at 0x0217E920 follows
+six stems at 0x02292A60, from `/Duel2D/phase_btn01` to `phase_btn06`.
+Each slot keeps its NCER and NANR buffers and releases its NCGR buffer
+after requesting a tile transfer. The first slot also requests its NCLR
+and `ph_color_change.LZ5bg`. The test supplies all 20 decoded files from
+`duel2d.pac` and checks transfer arguments, releases, the unload of
+overlay 47 and the call to `Overlay_RestoreDuelSecond`. These operations
+are intercepted. The linked code unpacks the cells and animations.
+
+The setter at 0x0217E814 hides a slot for sequence 0 by setting its bit
+at 0x02296ED8 + 0x3CC. Initialization sets all six bits. A nonzero
+sequence clears the bit and starts the animation at +0x6C + 0x58 × slot.
+At 0x0217F068, state 8 at 0x022956C4 + 0xCE8 skips the entire draw.
+Otherwise each visible slot submits one object to the main manager and
+calls 0x020403A4 with a step of 0x1000. The submissions follow the
+cursor and card state icon when present. The [OAM test](#tutorial-oam-transfers)
+checks both complete images after upload and reset.
+
+| Slot | OBJ byte offset | Tile bytes | Sequence 3 cells, eight ticks each |
+| --- | --- | --- | --- |
+| 0 | 0x11780 | 0x400 | 0, 1 |
+| 1 | 0x11B80 | 0x600 | 0, 1, 0, 2 |
+| 2 | 0x12180 | 0x600 | 0, 1, 2, 1 |
+| 3 | 0x12780 | 0x800 | 2, 3 |
+| 4 | 0x12F80 | 0xA00 | 2, 3, 4, 3 |
+| 5 | 0x13980 | 0xC00 | 3, 4, 5, 6 |
+
+The position is (2 + 44 × slot, 88). Each cell advances the tile
+index by four from the OBJ offset divided by 128, except that cells
+0 and 1 of slot 5 share the same first tile. Priority is 2. Palette
+bank 1 applies when the side equals the low player bit at 0x02299118,
+bank 2 otherwise. The hit test at 0x0217ED44 takes an **inclusion**
+mask. Each rectangle includes the top and left edges and excludes
+the edges at x + 32 and y + 16. The replay checks seven cases per slot.
+
+Replays of messages 20 and 469 inject sequences 1–3, hidden slots,
+side changes and the state 8 guard. The ordinary initialization leaves
+the slots hidden. A separate probe in `shift-ov003` RAM checked all
+64 visibility masks and detected 17 isolated changes to initialization,
+hit testing, drawing and animation. The frame replay still skips the
+input update at 0x0217EDD0.
+
+An isolated probe called that update in all 19 links. In mode 9, set
+0x022943F8 + 0x120 and +0x124 to zero, return 0x3F at 0x0224C46C
+and record calls to 0x0217A664. Feed `Touch_Update` a press at (134, 88),
+drag to (165, 103) and release there. The update stores 3 at 0x02296EE0
+and passes 3 as the second argument to 0x0217A664 on release.
+Pressing at (178, 88) and dragging to (222, 88) instead leaves −1 on
+release and makes no call. A value of 2 at +0x120 or 1 at +0x124
+skipped the mask query. These checks do not establish which buttons
+appear during an actual turn.
 
 #### Main menu destinations
 

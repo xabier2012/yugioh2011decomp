@@ -6,6 +6,7 @@ from contextlib import contextmanager
 import bgmap
 import bgtiles
 import check_lesson_oam as oam
+import check_lesson_phase as phase
 import ntbg
 from check_shift import check
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
@@ -506,7 +507,7 @@ def dialogue_sprites(cpu, addresses, word, files, events, style, managers):
         uc.reg_write(UC_ARM_REG_R0, result)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
-    def check_frame(opacity, visible, row, center, tick, timers):
+    def check_frame(opacity, visible, row, center, tick, timers, buttons):
         # Opening passes 3, 6, 9. Closing passes 10, 8, 6 without reloading.
         loading = opacity == 9
         if calls != (order if loading else []):
@@ -520,7 +521,7 @@ def dialogue_sprites(cpu, addresses, word, files, events, style, managers):
         expected = [(0x4000 | (y - 1), 0xC000 | 111, 0x7000 | tile)] if visible else []
         if style:
             expected.append((0x2400 | y, 0x4000 | 32, 0x4000 | (0x16D80 // 128)))
-        managers.check_frame(expected, timers)
+        managers.check_frame(expected + buttons, timers)
         calls.clear()
 
     hooks = []
@@ -793,6 +794,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
     timers = oam.TimerDraw(addresses, word, store, replay)
     controls = ControlDraw(cpu, addresses, word, store, replay)
     duel = DuelDraw(cpu, addresses, word, store, replay)
+    buttons = phase.PhaseButtons(cpu, addresses, word, store, call)
     duel_draw = overlay(0x0216E444)
     tile_draw = overlay(0x02178B6C)
     timer_draw = overlay(0x0216E41C)
@@ -834,8 +836,14 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
             controls.finish()
             if name in linked:
                 duel.start(arg)
-        elif name == overlay(0x0217F068) and duel.active:
+        elif name == phase.DRAW and duel.active:
             duel.finish()
+            buttons.start(arg)
+        elif name == phase.ADVANCE:
+            buttons.advances.append((arg, second))
+            return
+        elif name == overlay(0x02187BF0) and phase.DRAW in linked:
+            buttons.finish()
         if name in duel.HOOKS:
             if duel.active:
                 duel.observe(name, arg, second, third)
@@ -923,6 +931,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
     hooks = []
     for name in observed | set(CARD_CALLS) | {
         tile_draw,
+        phase.ADVANCE,
         *duel.HOOKS,
         *oam.FRAME,
         *timer_calls,
@@ -939,7 +948,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
         saved_keys = word(keys), word(keys + 4)
         window_calls = (overlay(0x02159F1C), overlay(0x0215DA58))
         linked.update(window_calls)
-        linked.update((timer_draw, duel_draw))
+        linked.update((timer_draw, duel_draw, phase.DRAW))
         linked.update(oam.FRAME)
         # Vary the result independently of the constructor's zero default.
         store(owner + 0x28C, value)
@@ -979,7 +988,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
             if turn:
                 drawing = (*drawing, *erase)
             frame(lesson="waiting", window=calls, draw=drawing, turn=turn)
-            check_sprites(opacity, visible, row, center, frame_number, timers.expected)
+            check_sprites(opacity, visible, row, center, frame_number, timers.expected, buttons.expected)
             frame_number += 1
             highlight = word(owner + (0x2A0 if arrow else 0x274))
             animation = word(owner + 0x2B4) if arrow else tick
@@ -1053,7 +1062,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
         for delay in range(7, 0, -1):
             step(0, slots, 2 * (delay - 1), 0, delay, True)
         store(clock, saved_clock)
-        linked.difference_update((timer_draw, duel_draw))
+        linked.difference_update((timer_draw, duel_draw, phase.DRAW))
         linked.difference_update(oam.FRAME)
         check_background(cpu, addresses, files, events, word, store,
                          lambda: frame(lesson="waiting", window=(0x021467F0,)))
@@ -1189,6 +1198,10 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
             store(owner + 4, (0x0D, 0x20, 0x25)[index])
             frame(lesson="waiting")
         else:
+            buttons.load(files, events)
+            if paged and language == 0 and not stylus:
+                buttons.hit_test()
+            buttons.prepare(replay_language)
             with button_maps(cpu, addresses, word, store) as writes, dialogue_sprites(
                 cpu, addresses, word, files, events, style, managers
             ) as check_sprites:

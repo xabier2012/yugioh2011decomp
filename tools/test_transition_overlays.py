@@ -107,7 +107,7 @@ def test_stale_dispatch_pointer(module, site, target, padding, delta):
 def test_duel_dispatcher_and_cleanup(variant, base, data, main):
     start = 0x02141700
     layout = expected_layout(variant, MODULES | {"ov003": (3, start)})
-    original = bytearray(0x0228FABC - start)
+    original = bytearray(0x02292A78 - start)
     shifted = bytearray(len(original) + data)
     main_state = 96 if variant == "shift" else 0
     profile = 128 if variant == "shift" else 0
@@ -145,6 +145,36 @@ def test_duel_dispatcher_and_cleanup(variant, base, data, main):
         0x02169F4C: (0x02291E84, base + data),
         0x02169F54: (0x02291EA8, base + data),
         0x02169F58: (0x02296ED8, base + data),
+        0x0217E914: (0x02292A60, base + data),
+        0x0217E918: (0x02292B08, base + data),
+        0x0217E91C: (0x02292A78, base + data),
+        0x0217EB64: (0x02292A60, base + data),
+        0x0217EB68: (0x02292B10, base + data),
+        0x0217EB6C: (0x02292B18, base + data),
+        0x0217EB70: (0x02292B08, base + data),
+        0x0217EB74: (0x02292A78, base + data),
+        0x0217EB78: (0x02292B20, base + data),
+        0x0217EB7C: (0x02292B28, base + data),
+        0x0217ED34: (0x020B7C8C, main_state),
+        0x0217ED38: (0x02292A5C, base + data),
+        0x0217ED3C: (0x02296ED0, base + data),
+        0x0217ED40: (0x02296DF8, base + data),
+        0x0217F058: (0x022943F8, base + data),
+        0x0217F05C: (0x020B7C8C, main_state),
+        0x0217F060: (0x02296ED0, base + data),
+        0x0217F064: (0x02296DF8, base + data),
+        0x0217F1E4: (0x022956C4, base + data),
+        0x0217F1E8: (0x02299114, base + data),
+        0x0217F1EC: (0x0226C948, base + data),
+        0x0217F1F0: (0x022945F4, base + data),
+        0x0217F1F4: (0x02292A78, base + data),
+        0x0217F1F8: (0x0229444C, base + data),
+        0x02292A60: (0x02292ACC, base + data),
+        0x02292A64: (0x02292AE0, base + data),
+        0x02292A68: (0x02292AA4, base + data),
+        0x02292A6C: (0x02292A90, base + data),
+        0x02292A70: (0x02292AB8, base + data),
+        0x02292A74: (0x02292AF4, base + data),
         0x0217F3A8: (0x020B7C8C, main_state),
         0x0217F3AC: (0x02299114, base + data),
         0x0217F3B0: (0x02292B48, base + data),
@@ -349,7 +379,7 @@ def test_duel_dispatcher_and_cleanup(variant, base, data, main):
         with pytest.raises(SystemExit, match=f"ov003 callback/data {site:#010x}"):
             check_callbacks("ov003", start, original, shifted, layout)
         shifted[offset] ^= 1
-    shifted[-4] = 1
+    shifted[shifted_offset(0x0228FAB8)] = 1
     with pytest.raises(SystemExit, match="ov003 stage terminator"):
         check_callbacks("ov003", start, original, shifted, layout)
 

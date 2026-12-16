@@ -178,8 +178,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    query or the [next player's draw request](shift.md#draw-phase-after-a-turn-change)
    on an empty field. The latter covers the opposing banner, its two
    timers and the different live and playback responses.
-   Next, follow the live draw input and the first card transfer from
-   a nonempty deck. Exercise a response with a card in play.
+   The [deck tap and draw test](shift.md#deck-taps-and-card-transfer)
+   checks both players, the last card, an existing hand and the empty
+   deck result. Next, follow the response after command 0x56 through
+   the next stage and exercise a response with a card in play.
    Verify the display timing and a full turn in game.
 
 ## Phase 5 — Editable data (in progress)

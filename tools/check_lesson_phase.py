@@ -214,6 +214,8 @@ class PhaseButtons:
             ))
             if name == "mask":
                 calls.append(name)
+            elif name == "draw":
+                calls.append((name, *args, uc.reg_read(UC_ARM_REG_LR)))
             elif name == "select":
                 calls.append((name, *args[:2]))
             elif name in ("action", "scan"):
@@ -363,6 +365,7 @@ class PhaseButtons:
                 check(f"response row {i} key", word(table + 16 * i + 4), key)
             for name, symbol in (
                 ("dispatch", "func_ov003_02243f38"),
+                ("draw", "func_ov003_0224c28c"),
                 ("scan", "func_ov003_0224c820"),
                 ("speed", "Card_GetSpellSpeed"),
             ):
@@ -400,18 +403,25 @@ class PhaseButtons:
         # Of 60 rows, eight use key 13 and four key-14 rows bypass the speed test.
         speeds = tuple(("speed", word(table + 16 * i)) for i in (*range(6, 9), *range(15, 60)))
 
-        def scan(side, replay):
-            expected = (("dispatch", side, 0xFFFE, 14, 0x56B), ("scan", side, 0, 14), *speeds)
+        def scan(side, replay, *, draw=False):
+            checks = speeds
+            if draw:
+                # After the transfer all key-14 rows run, with ten second speed checks.
+                repeated = (15, 18, 20, 25, 27, 31, 34, 45, 48, 56)
+                checks = tuple(("speed", word(table + 16 * i))
+                               for i in (*range(6, 9), *range(11, 60))
+                               for _ in range(1 + (i in repeated)))
+            expected = (("dispatch", side, 0xFFFE, 14, 0x56B), ("scan", side, 0, 14), *checks)
             if not replay:
                 expected += (("notify", 54, 3, 1, 0),)
             return expected
 
-        def update(stage, step, *, phase=2, queued=0, busy=0, expected=(), limit=200000):
+        def update(stage, step, *, phase=2, queued=0, busy=0, expected=(), limit=200000, result=0):
             calls.clear()
             self.call(addr["func_ov003_0219d470"] | 1, limit=limit)
             label = f"phase {slot}, player {player}, index {index}, stage {stage}/{step}"
             check(f"{label} return", cpu.reg_read(UC_ARM_REG_R0), 0)
-            check(f"{label} duel", word(duel + 0x70), 0)
+            check(f"{label} duel", word(duel + 0x70), result)
             check(f"{label} stage", word(duel + 0x74), stage)
             check(f"{label} step", word(duel + 0x78), step)
             check(f"{label} phase", word(duel + 0x48), phase)
@@ -528,16 +538,28 @@ class PhaseButtons:
                     update(1, 1, phase=0, busy=1, expected=(("notify", 5, other, 0, 0),))
                     complete_phase(advance, other, 0)
                 self.check_draw_query(update, other, replay)
-                check("draw response count", word(count), 4)
-                check("draw response cursor", word(cursor), output + 8)
-            if cpu.mem_read(output - 1, 10) != record + responses + b"\xCC":
+                if not replay:
+                    self.touch_draw(panel, calls, other)
+                accepted = bytes(cpu.mem_read(start, size))
+                for hand, deck in (((), ()), ((), (0x1567,)), ((0x1144,), (0x1567, 0x1234))):
+                    cpu.mem_write(start, accepted)
+                    self.check_draw_transfer(update, scan, other, replay, hand, deck)
+                    check("draw response count", word(count), 4)
+                    check("draw response cursor", word(cursor), output + 8)
+                    if cpu.mem_read(output - 1, 10) != record + responses + b"\xCC":
+                        raise SystemExit("draw changed the phase record")
+            elif cpu.mem_read(output - 1, 10) != record + responses + b"\xCC":
                 raise SystemExit(f"wrong phase responses for player {player}, slot {slot}")
 
     def check_draw_query(self, update, player, replay):
         """Follow stage 1 from the end of the banner to the first draw request."""
         query = self.addresses["data_ov003_0229dd94"]
         for step in (2, 4, 7):
-            update(1, step, phase=0)
+            expected = ()
+            if step == 7 and replay:
+                caller = self.addresses["func_ov003_0224b970"] + 0x4B
+                expected = (("draw", player, 13, 0, 12, caller),)
+            update(1, step, phase=0, expected=expected)
             check("draw query", self.word(query + 0x4C), int(step == 7 and not replay))
             check("draw input pending", self.word(query + 0x54), 0)
         check("draw player", self.word(query + 0x74), player)
@@ -554,6 +576,101 @@ class PhaseButtons:
             check("draw query remains open", self.word(query + 0x4C), 1)
         self.call(self.addresses["func_ov003_0224c448"] | 1)
         check("phase buttons unavailable", self.cpu.reg_read(UC_ARM_REG_R0), 0)
+
+    def touch_draw(self, panel, calls, player):
+        """Give the player who just took the turn local control of the field."""
+        cpu, addr, word, store = self.cpu, self.addresses, self.word, self.store
+        field = addr["data_ov003_022963f8"]
+        controls = addr["data_ov003_02296df8"]
+        query = addr["data_ov003_0229dd94"]
+        lesson = addr["gGameState"] + 0xB88
+        local, index = word(self.player), word(lesson)
+        store(self.player, player)
+        # Notification 4 is intercepted. Use the actual control setter to enable input.
+        cpu.reg_write(UC_ARM_REG_R0, controls)
+        cpu.reg_write(UC_ARM_REG_R1, 1)
+        self.call(addr["func_ov003_0217a078"])
+        check("draw controls enabled", word(controls), 1)
+        with panel(cpu, addr, self.call, store) as sample:
+            def tap(x, y):
+                calls.clear()
+                for dx, held in ((0, 1), (1, 1), (1, 0)):
+                    sample(x + dx, y, held)
+                    cpu.reg_write(UC_ARM_REG_R0, field)
+                    self.call(addr["func_ov003_0216d624"], limit=100000)
+                    if held:
+                        check("draw before release", word(query + 0x4C), 1)
+
+            # At lesson stage 3 the field ignores taps below setup index 20.
+            store(lesson, 19)
+            tap(224, 160)
+            check("blocked draw", word(query + 0x4C), 1)
+            check("blocked draw calls", len(calls), 0)
+            store(lesson, 20)
+            tap(32, 32)
+            check("opposite deck", word(field + 0x8B8) & 0xFFFF, 0x401A | (player ^ 1))
+            check("opposite deck ignored", word(query + 0x4C), 1)
+            sound = ("sound", 73, 0xFFFFFFFF, 0, 3)
+            if calls != [sound]:
+                raise SystemExit(f"opposite deck calls: {calls}")
+            tap(224, 160)
+            check("local deck", word(field + 0x8B8) & 0xFFFF, 0x401A | player)
+            caller = addr["func_ov003_0217a2dc"] + 0xF4
+            if calls != [sound, ("gate", player, 13, 0, 12), ("draw", player, 13, 0, 12, caller)]:
+                raise SystemExit(f"draw input calls: {calls}")
+        store(self.player, local)
+        store(lesson, index)
+        check("draw controls closed", word(controls), 0)
+        check("draw query closed", word(query + 0x4C), 0)
+        check("draw accepted", word(query + 0x58), 1)
+        check("manual draw request", word(query + 0x6C), 12)
+
+    def check_draw_transfer(self, update, scan, player, replay, hand, deck):
+        """Run command 0x56 with an empty deck, the last card or two distinct cards."""
+        addr, word, store = self.addresses, self.word, self.store
+        queue = addr["data_ov003_02299b68"]
+        active = addr["data_ov003_02299b60"]
+        players = addr["data_ov003_0229ac94"]
+        side = players + player * 0xB3C
+        other = players + (player ^ 1) * 0xB3C
+        opcode = 0x56 | player << 15
+
+        def cards(label, held, remaining):
+            for base, expected in ((side, (held, remaining)), (other, ((), ()))):
+                for offset, start, entries in zip((0xC, 0x10), (0x124, 0x304), expected):
+                    check(f"{label} count {base + offset:#x}", word(base + offset), len(entries))
+                    for i in range(3):
+                        site = base + start + 4 * i
+                        check(f"{label} card {site:#x}", word(site), entries[i] if i < len(entries) else 0)
+
+        cards("initial", (), ())
+        for offset, start, entries in ((0xC, 0x124, hand), (0x10, 0x304, deck)):
+            store(side + offset, len(entries))
+            for i, card in enumerate(entries):
+                store(side + start + 4 * i, card)
+        update(1, 8, phase=0, queued=1)
+        check("queued draw", word(queue), opcode)
+        check("draw quantity", word(queue + 4), 1)
+        cards("queued", hand, deck)
+        if not deck:
+            update(1, 0, phase=0, result=1)
+            check("empty deck command", word(active), opcode)
+            check("empty side", word(side + 0x24), 1)
+            check("other side", word(other + 0x24), 0)
+            update(1, 1, phase=0, result=1, queued=1)
+            check("result command", word(queue), 0x10005 | (player ^ 1) << 15)
+            check("result arguments", word(queue + 4), 2 << (16 * (player ^ 1)))
+            cards("empty", hand, deck)
+            return
+
+        update(1, 8, phase=0, busy=1, expected=(("notify", 67, player, 1, 0),))
+        check("active draw", word(active), opcode)
+        cards("before transfer", hand, deck)
+        target = 22 | player | len(hand) << 6
+        update(1, 8, phase=0, busy=1, expected=(("notify", 26, 0, 26 | player, target),))
+        cards("after transfer", hand + deck[:1], deck[1:])
+        update(1, 8, phase=0, expected=scan(player, replay, draw=True))
+        cards("after response scan", hand + deck[:1], deck[1:])
 
     def check_phase_responses(self, update, scan, player, slot, replay, output, count, cursor):
         """Check both response scans, then the battle query or the turn change."""

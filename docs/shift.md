@@ -1693,6 +1693,48 @@ at 0x0229DE14 +0xC and submits request 11 on the first hit. The
 [shift test](../tools/check_shift.py) checks six query pointers, the
 stage 1 entry and ten pointers in its two literal pools.
 
+#### Deck taps and card transfer
+
+The [phase test](../tools/check_lesson_phase.py) continues the ready
+query for each player. Notification 4 is intercepted. To exercise manual
+input, the test temporarily gives the new player local control and calls
+0x0217A078 to enable the field controls. At lesson stage 3 the same tap
+is ignored with setup +0x88 set to 19 and accepted at 20. This field
+is separate from the lesson index at 0x022985F4 +0xC.
+
+The test supplies raw touch samples to the field update at 0x0216D624.
+The upper left deck at (32, 32) selects the opposite side and leaves
+the query open. Pressing the lower right deck at (224, 160) selects
+0x401A OR the player bit at field +0x8B8. Releasing at (225, 160)
+passes the tutorial gate and closes the query. Both paths into
+0x0224C28C pass the player, 13, 0 and 12. The replay checks the return
+addresses after the ARM call at 0x0217A3CC and the Thumb call at
+0x0224B9B6. The separate control list call at 0x0217B11C was inspected
+only. The test restores the local player before running the command.
+
+At stage 1 step 7, 0x02253D7E calls 0x021D0950. The next step is 8
+with command 0x56 queued, the player in bit 15 and quantity 1.
+Each case starts from the same accepted query with controlled card
+words in the player records at 0x0229AC94, stride 0xB3C.
+
+| Initial deck | Initial hand | Observed result |
+| --- | --- | --- |
+| Empty | Empty | The side's +0x24 and duel +0x70 become 1. Stage 1 returns to step 0, then queues command 5 for the other side. |
+| 0x1567 | Empty | The hand receives 0x1567. The deck count reaches zero without triggering the empty deck result. |
+| 0x1567, 0x1234 | 0x1144 | The hand keeps 0x1144 and appends 0x1567. The deck moves 0x1234 to the front and clears its old slot. |
+
+Notification 67 precedes the transfer. On the next poll, 0x021A7C94
+removes the first deck entry at +0x304 and decrements +0x10.
+0x021B1FA4 appends to the hand at +0x124 and increments +0xC.
+Notification 26 reports the source and destination, including the
+hand index in bits 6 and above. The next poll runs 62 spell speed
+checks across 52 response rows. The other player's cards, all four
+recorded actions and the cursor stay unchanged.
+
+The [static test](../tools/check_shift.py) also checks 56 pointers
+in these routines. Rendering the draw, the complete notification 4
+handler and a full turn in the emulator remain open.
+
 Run `python tools/check_transition.py build/eur build/eur/shift-ov003`
 to include the draw path. Eight cases per link cover both players, two
 initial HUD states and touch or playback. Ten single-bit changes in

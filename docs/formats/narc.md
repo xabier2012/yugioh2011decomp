@@ -24,9 +24,9 @@ Run `ninja pac` after editing. Ninja rebuilds the affected NARC under
 compressed file in the PAC extraction supplies member names, their order
 and the compression mode. Binary inputs are copied as supplied. The
 [visibility](#edit-visibility-keys), [texture animation](#edit-texture-animation-keys),
-[texture pattern](#edit-texture-patterns), [material](#edit-material-colors-and-alpha)
-[model transform](#edit-model-transforms) and [hierarchy](#edit-model-hierarchies)
-editors validate CSV inputs.
+[texture pattern](#edit-texture-patterns), [material](#edit-material-colors-and-alpha),
+[model animation](#edit-model-transforms) and [model node](#edit-model-hierarchies)
+editors validate CSV inputs, including optional [static transforms](#edit-static-model-transforms).
 
 To rebuild a subset, give `--narcs` a directory containing only the
 selected `<pac>/<name>.narc.lz/` directories. Rerun configure when you
@@ -250,6 +250,45 @@ in that NARC matched the originals. At frame zero the translation
 of node 2 changed from (0, 54886, 819) to (−40903, 25168, 819) in
 fixed-point units. Restoring the original rows and running
 `ninja pac-sha1` recovered the original ROM.
+
+## Edit static model transforms
+
+Use `--static-transforms` to include node links and nine local transform
+values in each `*_mdl.csv`. The four-column files from `--hierarchy`
+still work and leave the template transforms intact. Use a fresh
+directory for the extended export.
+
+```sh
+python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs_static --visibility --textures --patterns --materials --transforms --static-transforms
+python tools/configure.py eur --narcs extract/eur_pac/narcs_static
+ninja pac-sha1
+```
+
+Keep the first four columns as described [above](#edit-model-hierarchies).
+The remaining columns are `scaleX` through `scaleZ`, `rotationX` through
+`rotationZ` and `translationX` through `translationZ`, in that order.
+Scale and translation take signed 32-bit integers with 4096 per unit.
+Rotation takes unsigned 16-bit integers with 16384 per quarter turn.
+The writer preserves the two bytes between rotation and translation.
+
+Try these edits in `narcs_static/effect/`. In each file change node 1
+and leave the other fields intact.
+
+| File | Changes |
+| --- | --- |
+| `detail_base.narc.lz/detail_base_mdl.csv` | Set `scaleX` to 8192, `rotationZ` to 16384 and `translationX` to 4096. |
+| `e0022.narc.lz/e0022_mdl.csv` | Set `translationY` to 47104. |
+
+Run `ninja pac` and the [linked check](#model-node-survey) on the rebuilt ROM.
+Only these two archives changed in `effect.pac`. Three bytes changed in
+`detail_base_mdl.bin`. Its node matrix started with rows (0, 8192, 0)
+and (−4096, 0, 0), with X translation 4096. One byte changed in
+`e0022_mdl.bin`. Its static Y translation increased from 43008 to 47104.
+With the paired animation attached, frame zero still supplied 43008.
+To change playback, edit the [animation channels](#edit-model-transforms).
+Restore the three values in `detail_base` to 4096, 0 and 0, and the
+value in `e0022` to 43008. Running `ninja pac-sha1` then recovered
+the original ROM. Both CSV layouts reproduced all 211 models exactly.
 
 ## Verified BYYP layout
 
@@ -573,15 +612,21 @@ python tools/check_yimd.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
 ```
 
 It calls 0x01FFA950 for all 211 models and compares the copied node
-records byte for byte. With an identity parent and an empty draw list,
-it runs 0x01FFBFC4 from the root of each model. The dispatcher calls
-this routine at 0x01FFE904 when model +0x80 is zero. It reads scale
+records byte for byte. The test supplies one active view with identity
+matrices and a single model. The initializer at 0x01FFE9B4 sets unit
+scale, flags 5 at +0x60 and the draw callback 0x01FFD3CC at +0x54.
+The test runs the dispatcher at 0x01FFE5E8 through the callback and
+checks the [material requests](#model-draw-lists). With model +0x80 set to
+zero, the dispatcher calls 0x01FFBFC4 at 0x01FFE904. It reads scale
 from three signed words at node +0x48, rotation from three unsigned
 halfwords at +0x54 and translation from three signed words at +0x5C.
 The two bytes at +0x5A are zero throughout BYYP.
 
-For the 197 animated models the check also calls 0x01FFC288 once
-at the root per sampled frame. The observed visit order must match
+For the 197 models with a paired animation, the test attaches its handle
+at +0x80. With bit 0 of +0x84 clear, the dispatcher leaves the matrices
+unchanged and still calls the draw callback. With `(frame << 6) | 1`
+at +0x84 it calls 0x01FFC288 at the root before drawing.
+The observed visit order must match
 the node links. A child inherits the current matrix. A sibling receives the
 incoming parent matrix. Each node translates in parent space before
 applying its rotations and scale. The reference shifts each product
@@ -597,8 +642,45 @@ child or the child byte for the sibling changed the traversal. Reducing
 the copy stride from 104 to 100 failed the node comparison. Reading
 translation Y instead of X changed the static matrix of node 1.
 
-**Open.** The test bypasses the dispatcher. Verify which models use
-the static path, playback timing and visible drawing in game.
+The dispatcher check also rejected four independent changes in base
+RAM on e0022. Skipping the branch at 0x01FFE8D8 updated an inactive
+frame. Removing either matrix call at 0x01FFE8EC or 0x01FFE904 skipped
+the expected visits. Changing the second callback argument at
+0x01FFE910 from zero to one failed the draw check.
+
+**Open.** The test supplies the node table and animation handle directly.
+Verify which models use each path, playback timing and visible drawing
+in game.
+
+## Model draw lists
+
+**Verified.** The count at file +0x40 gives the number of 32-bit words
+starting at the offset stored at +0x44. The table ends at the offset
+stored at +0x4C. The loader calls 0x01FFAA80 to narrow each word to a
+byte at model +0x14. All original values fit in a signed byte.
+
+| Node offset | Type | Use in 0x01FFD3CC |
+| --- | --- | --- |
+| +0x43 | s8 | Initial visibility, before masks and visibility animation |
+| +0x44 | s16 | Number of material and display list pairs |
+| +0x46 | s16 | Starting index in words on disk or bytes after conversion |
+
+Across all 211 models the ranges cover 2,813 pairs exactly once.
+The first index selects one of the 88-byte material records counted
+at file +0x20. The second selects an eight-byte runtime display list
+entry at model +4. In each file the second indices are a permutation
+of zero through the count at +0x28 minus one.
+
+The linked check runs the draw callback in child-before-sibling order
+with visibility overrides disabled. It compares each node and material
+index at 0x01FFC69C, returning zero there to skip geometry submission.
+Of 6,112 nodes, 72 start hidden. One pass over all models requests
+2,798 materials and skips the 15 pairs on hidden nodes. Forcing zero
+visibility at 0x01FFD400 or skipping the material call at 0x01FFD4A4
+failed the e0022 check in separate base RAM tests.
+
+**Open.** The writer preserves these fields. The check does not yet
+follow successful material setup through display list submission.
 
 ## Verification
 

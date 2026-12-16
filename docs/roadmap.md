@@ -350,10 +350,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     model animations. The linked sampler and matrix builder agree with
     the [isolated node check](formats/narc.md#model-animation-playback).
 86. The [YIMD editor](formats/narc.md#edit-model-hierarchies) exposes
-    6,112 nodes in 211 models. Linked recursion checks all static matrices
-    and four frames for each of the 197 animated models. The template still
-    supplies geometry, materials and other node fields. Next, expose the
-    static transforms for editing and verify drawing in game.
+    links and [static transforms](formats/narc.md#edit-static-model-transforms)
+    for 6,112 nodes in 211 models. The linked dispatcher selects static
+    or animated transforms and can skip updates before drawing. The test
+    checks the matrices and [material requests](formats/narc.md#model-draw-lists).
+    Next, trace display list submission and verify drawing in game. Geometry,
+    materials and other node fields still come from the template.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

@@ -1,9 +1,11 @@
-"""BYYP model node links. Use tools/narc.py export --hierarchy and build."""
+"""BYYP model nodes. Use tools/narc.py export --hierarchy or --static-transforms."""
 
 import csv
 import io
 import struct
 from typing import NamedTuple
+
+from yica import CHANNELS
 
 SUFFIX = "_mdl.bin"
 CSV_SUFFIX = "_mdl.csv"
@@ -12,6 +14,11 @@ STRIDE = 104
 LINK_OFFSET = 0x40
 LINKS = struct.Struct("<bbb")
 COLUMNS = ["node", "parent", "firstChild", "nextSibling"]
+STATIC_COLUMNS = COLUMNS + CHANNELS
+SCALE_OFFSET = 0x48
+SCALE_ROTATION = struct.Struct("<3i3H")
+TRANSLATION_OFFSET = 0x5C
+TRANSLATION = struct.Struct("<3i")
 
 
 class Node(NamedTuple):
@@ -68,29 +75,53 @@ def decode(data: bytes) -> list[Node]:
     return nodes
 
 
-def to_csv(data: bytes) -> bytes:
+def transforms(data: bytes) -> list[tuple[int, ...]]:
+    count, start = table(data)
+    return [
+        SCALE_ROTATION.unpack_from(data, pos + SCALE_OFFSET)
+        + TRANSLATION.unpack_from(data, pos + TRANSLATION_OFFSET)
+        for pos in range(start, start + count * STRIDE, STRIDE)
+    ]
+
+
+def to_csv(data: bytes, *, static_transforms: bool = False) -> bytes:
     stream = io.StringIO(newline="")
     writer = csv.writer(stream, lineterminator="\n")
-    writer.writerow(COLUMNS)
+    writer.writerow(STATIC_COLUMNS if static_transforms else COLUMNS)
+    values = transforms(data) if static_transforms else None
     for index, node in enumerate(decode(data)):
-        writer.writerow([index, *node])
+        row = [index, *node]
+        if values is not None:
+            row.extend(values[index])
+        writer.writerow(row)
     return stream.getvalue().encode("utf-8")
 
 
 def from_csv(source: bytes, template: bytes) -> bytes:
     count, start = table(template)
     reader = csv.reader(io.StringIO(source.decode("utf-8-sig"), newline=""))
-    if next(reader, None) != COLUMNS:
-        raise ValueError("invalid YIMD hierarchy columns")
+    columns = next(reader, None)
+    if columns not in (COLUMNS, STATIC_COLUMNS):
+        raise ValueError("invalid YIMD node columns")
+    data = bytearray(template)
     nodes = []
     for index, row in enumerate(reader):
-        if len(row) != 4 or int(row[0]) != index:
-            raise ValueError(f"expected node {index} and three links")
-        nodes.append(Node(*map(int, row[1:])))
+        if index >= count or len(row) != len(columns) or int(row[0]) != index:
+            raise ValueError(f"expected node {index} with {len(columns)} columns")
+        nodes.append(Node(*map(int, row[1:4])))
+        if columns == STATIC_COLUMNS:
+            values = tuple(map(int, row[4:]))
+            for name, value in zip(CHANNELS, values):
+                low, high = (0, 65535) if name.startswith("rotation") else (-2147483648, 2147483647)
+                if not low <= value <= high:
+                    raise ValueError(f"node {index} {name} out of range: {value}")
+            pos = start + index * STRIDE
+            # Keep the two bytes between rotation and translation from the template.
+            SCALE_ROTATION.pack_into(data, pos + SCALE_OFFSET, *values[:6])
+            TRANSLATION.pack_into(data, pos + TRANSLATION_OFFSET, *values[6:])
     if len(nodes) != count:
         raise ValueError(f"expected {count} nodes, got {len(nodes)}")
     traversal(nodes)
-    data = bytearray(template)
     for index, node in enumerate(nodes):
         LINKS.pack_into(data, start + index * STRIDE + LINK_OFFSET, *node)
     return bytes(data)

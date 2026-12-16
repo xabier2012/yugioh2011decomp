@@ -19,9 +19,10 @@ from unicorn.arm_const import (
     UC_ARM_REG_SP,
 )
 
+# Leave 256 KiB for the file. The largest BYYP model animation takes 183,660 bytes.
 FILE = 0x02300000
-MODEL = 0x02310000
-HEAP = 0x02320000
+MODEL = 0x02340000
+HEAP = 0x02350000
 STACK = 0x023F0000
 RETURN = 0x023F8000
 

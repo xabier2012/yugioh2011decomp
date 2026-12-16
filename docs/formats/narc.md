@@ -24,7 +24,8 @@ Run `ninja pac` after editing. Ninja rebuilds the affected NARC under
 compressed file in the PAC extraction supplies member names, their order
 and the compression mode. Binary inputs are copied as supplied. The
 [visibility](#edit-visibility-keys), [texture animation](#edit-texture-animation-keys),
-[texture pattern](#edit-texture-patterns) and [material](#edit-material-colors-and-alpha)
+[texture pattern](#edit-texture-patterns), [material](#edit-material-colors-and-alpha)
+and [model transform](#edit-model-transforms)
 editors validate CSV inputs.
 
 To rebuild a subset, give `--narcs` a directory containing only the
@@ -178,6 +179,40 @@ bytes. Only that member changes within `e0022.narc.lz`, only that
 archive changes within `effect.pac` and only that PAC changes in NitroFS.
 Restore the original frame zero and clear the added red samples.
 Run `ninja pac-sha1` to verify the original ROM.
+
+## Edit model transforms
+
+Use `--transforms` for the 146 model animations in `monmodel.pac` and
+51 in `effect.pac`. These commands export all five animation types into
+a fresh directory, giving 349 CSV files and 211 binary models.
+
+```sh
+python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs_transforms --visibility --textures --patterns --materials --transforms
+python tools/configure.py eur --narcs extract/eur_pac/narcs_transforms
+ninja pac-sha1
+```
+
+In `narcs_transforms/effect/e0022.narc.lz/e0022_mdlanm.csv`, replace
+`0,210,translationX,0,0` with `0,210,translationX,,4096`. The empty
+`start` gives this channel its own storage. Run `ninja pac` and the
+[playback check](#model-animation-playback). The first node's local X
+translation moves from zero to one unit. The member grows from 8,308
+to 8,312 bytes. Only this member changes in the archive, only this
+archive in the PAC and only this PAC in NitroFS. Restore the original
+row and run `ninja pac-sha1`.
+
+Keep the node order, duration and nine channel names per node. In
+`values`, use one decimal integer for a constant or one per frame
+separated by spaces. Scale and translation use signed 32-bit values
+with 4096 per unit. Rotation uses 0–65535 per turn, with 16384 for a
+quarter turn. The matrix lookup ignores the lowest four bits.
+
+The [writer](../../tools/yica.py) interprets `start` as a zero-based
+word index within the scale, rotation or translation array. Ranges
+may overlap. All references to the same word must agree. Clear
+`start` to append independent samples after the explicit ranges.
+If moving a channel would leave gaps, clear every start in that
+array to repack it without sharing. Each new start must fit in 16 bits.
 
 ## Verified BYYP layout
 
@@ -439,7 +474,7 @@ in three separate changes to shifted RAM failed at the corresponding write.
 **Open.** The meaning of `flag8` and track offset +10, reverse playback,
 material overrides and the visible result in game still need verification.
 
-### Model animation survey
+### Model animation playback
 
 **Verified.** Both 0x0202858A and 0x02028C5E call 0x01FFACDC for
 `*_mdlanm.bin`. It copies the word at +24, resolves three file offsets
@@ -448,12 +483,53 @@ at +56. Across all 197 YICA files, each of the first three offsets is
 preceded by a u32 count of four-byte elements. Their arrays begin at
 byte 60 and run consecutively to the table.
 
-All 6,088 table entries occupy 56 bytes each. A zero-based u16 index
-precedes nine u16 triples. Each triple starts with 1 and has length
-1 or the word at +24. Taking the third value as a start index, every
-range fits the corresponding array when assigning three triples to
-each array in order. **Open.** Confirm the assignments, element types
-and transforms in the linked sampler before exposing edits.
+All 6,088 table entries occupy 56 bytes each. A zero-based u16 node
+index precedes nine u16 triples of step, length and start. Step is 1
+and length is 1 or the duration at +24. At 0x01FFB500 each lookup uses
+`start + (frame * step) % length`. The arrays contain 2,317,044 words
+in total, including both shared sequences and constants inside sequences.
+
+| Channels in XYZ order | File count and offset | Sampler output | Matrix helper |
+| --- | --- | --- | --- |
+| Scale | +28, +32 | s32 at +0x48 | 0x02002234 |
+| Rotation | +36, +40 | low u16 at +0x54 | 0x02002274, 0x020022B0, 0x020022EC |
+| Translation | +44, +48 | s32 at +0x5C | 0x02002250 |
+
+With Unicorn available, run the [linked check](../../tools/check_yica.py).
+
+```sh
+python tools/check_yica.py build/eur --full
+python tools/check_yica.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+The test calls 0x01FFC288 with identity parent matrices, no child or
+sibling and an empty draw list. It supplies the frame at model +0x84
+shifted left six bits. It checks the nine samples and the resulting
+4×3 matrix independently. The reference applies Z, Y and X rotations
+in that order, then scales the rows. It shifts each product right by 12
+before adding. The final row contains the translation.
+
+The default checks frame zero, the midpoint, the last frame and the
+first frame beyond the duration. These 219,168 channel samples agree
+across the mod build and 17 shifted layouts. On the base build,
+`--full` checks all 1,150,687 node matrices including wraparound,
+for 10,356,183 channel samples. Three changes in base
+RAM failed the check. Redirecting rotation X to Y changed the sample.
+Reading translation Y for X or scale X for Y changed the matrix.
+
+### Model node survey
+
+**Verified.** In all 211 YIMD files, 0x01FFAAA8 reads the node count
+and offset at +48 and +52. The 6,112 records of 104 bytes end at the
+offset stored at +68. All 197 associated YICA node counts match.
+The signed bytes at +0x41 and +0x42 drive child and sibling recursion
+at 0x01FFC458 and 0x01FFC550, with −1 ending a branch. Starting at
+node zero reaches every node exactly once. The byte at +0x40 agrees
+with the parent index in each traversal, including −1 at the root.
+The deepest hierarchy has 25 levels.
+
+**Open.** Verify parent transforms, playback timing and drawing with
+a complete model in game.
 
 ## Verification
 

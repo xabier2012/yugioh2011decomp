@@ -336,9 +336,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 84. The [YIMA material editor](formats/narc.md#edit-material-colors-and-alpha)
     rebuilds 90 animations from CSV. Linked playback checks all 13 channels
     through the color and polygon registers. Verify the visible effect in game.
-    The 408 remaining binary NARC members comprise 197 model animations and
-    211 models. Next, trace the [model animation arrays](formats/narc.md#model-animation-survey)
-    from 0x01FFACDC to their consumers.
+85. The [YICA editor](formats/narc.md#edit-model-transforms) rebuilds 197
+    model animations. The linked sampler and matrix builder agree with
+    the [isolated node check](formats/narc.md#model-animation-playback).
+    Next, expose the [node hierarchy](formats/narc.md#model-node-survey)
+    in the 211 binary YIMD models, check parent and child transforms
+    together and verify the result in game.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

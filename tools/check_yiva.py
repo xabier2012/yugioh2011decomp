@@ -18,7 +18,7 @@ from check_shift import check
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_SP
 
-NODES = 0x02311000
+NODES = MODEL + 0x1000
 
 
 def read_member(rom: bytes) -> bytes:

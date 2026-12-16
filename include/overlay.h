@@ -50,4 +50,6 @@ void Overlay_SetModelState1(void);
 void Overlay_LoadModels(void);
 void Overlay_UnloadModels(void);
 
+s32 func_ov042_0215cfbc(void);
+
 #endif // OVERLAY_H

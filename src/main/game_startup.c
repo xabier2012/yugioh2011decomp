@@ -30,7 +30,6 @@ s32 func_ov021_02152804(void);
 void func_ov028_0214ca5c(void);
 s32 func_ov031_0215f568(void);
 s32 func_ov031_0217f7a4(void);
-s32 func_ov042_0215cfbc(void);
 
 void Game_EnableInterrupts(void) {
     OS_SetIrqFunction(OS_IE_V_BLANK, Game_HandleVBlank);

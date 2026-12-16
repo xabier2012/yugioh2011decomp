@@ -41,13 +41,16 @@ typedef struct {
     /* 0x080 */ s32 mode; // set by the functions of src/main/duel_setup.c; meanings not known yet
     /* 0x084 */ s32 unk_084;
     /* 0x088 */ s32 unk_088;
-    /* 0x08C */ s32 unk_08C;
+    /* 0x08C */ u32 roundIndex;
     /* 0x090 */ u32 playerScore;
     /* 0x094 */ u32 opponentScore;
-    /* 0x098 */ u8 unk_098[0xA8 - 0x98];
-    /* 0x0A8 */ s32 unk_0A8;
+    /* 0x098 */ s32 unk_098;
+    /* 0x09C */ s32 unk_09C;
+    /* 0x0A0 */ s32 unk_0A0;
+    /* 0x0A4 */ s32 seriesResult;
+    /* 0x0A8 */ s32 duelStage;
     /* 0x0AC */ s32 unk_0AC;
-    /* 0x0B0 */ u8 unk_0B0[0xB4 - 0xB0];
+    /* 0x0B0 */ s32 unk_0B0;
     /* 0x0B4 */ s32 unk_0B4;
     /* 0x0B8 */ s32 unk_0B8;
     /* 0x0BC */ s32 unk_0BC;
@@ -183,6 +186,22 @@ typedef struct {
     /* 0x00 */ u8 unk_00[0x80];
     /* 0x80 */ DisplayEffects effects;
 } DisplayState;
+
+// The first 16 bytes at this address overlap the end of the display transfer queue.
+typedef struct {
+    /* 0x00 */ u8 unk_00[0x10];
+    /* 0x10 */ u8 unk_10;
+    /* 0x11 */ u8 unk_11;
+    /* 0x12 */ u8 unk_12[0x68 - 0x12];
+    /* 0x68 */ s32 timer;
+    /* 0x6C */ u32 unk_6C;
+    /* 0x70 */ u8 unk_70[4];
+    /* 0x74 */ u32 *record;
+    /* 0x78 */ u8 *cursor;
+    /* 0x7C */ u8 unk_7C;
+} DuelRecordState;
+
+extern DuelRecordState data_020b988c;
 
 extern DisplayState data_020b908c;
 extern DisplayEffects data_020b910c;

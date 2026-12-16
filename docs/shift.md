@@ -868,6 +868,29 @@ respectively. The test checks the relocated addresses and the saved
 previous index. Other raw modes tested (0 and 4) leave the request
 unchanged. Live wireless sessions and the return screens remain untested.
 
+#### Duel stages
+
+The [same replay](../tools/check_link_duel.py) also runs the callback
+through its return instruction and checks stack restoration. Stages
+0–2 clear the counters, optionally request (7, 5), then request (2, 4)
+or (2, −1). The latter skips the second overlay for link play and modes
+10–12. Stage 3 handles the return from overlay 3.
+
+With a cursor at 0x020B988C +0x78 and status zero at setup +0x84, stage 3
+writes the byte distance from the record base at +0x74 into the first
+word of that record. Distances of 0xEFC or more write zero. The test
+checks 4, 0xEFB, 0xEFC and 0xEFD. Link play or setup +0xB4 enables
+bit 16 at +0x6C and sets +0x68 to 10800 for modes 1, 2 and 4 or 3600
+otherwise. With both conditions clear it clears the bit and timer.
+Status 18 keeps the ARM callback at 0x02148628 while the length is nonzero.
+
+The replay checks [opponent selection](code_progress.md#duel-round-progression),
+requests for overlays 40, 42 and 46, the stage 4–5 trip through overlay 8,
+and stage 10 returning to stage 2. It intercepts player and opponent
+loading, story flags, link status and the post-duel story handoff.
+These checks cover the requests in private RAM. Playing successive
+rounds in the emulator remains open.
+
 #### Tutorial duel dispatch
 
 The [transition test](../tools/check_transition.py) consumes all 25

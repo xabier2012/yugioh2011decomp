@@ -61,14 +61,6 @@ s32 gSaveMode;
 extern SaveEntry *sSavePendingEntries[];
 extern u16 sSaveBlockChain[];
 
-typedef struct {
-    /* 0x00 */ u8 unk_00[0x6C];
-    /* 0x6C */ u32 unk_6C;
-    /* 0x70 */ u8 unk_70[0x7C - 0x70];
-    /* 0x7C */ u8 unk_7C;
-} UnkStruct_020b988c;
-
-extern UnkStruct_020b988c data_020b988c;
 extern u8 data_020b98ec[];
 #define PROFILE_BYTES_20 ((u8 *)(gSaveProfile + 0x20))
 

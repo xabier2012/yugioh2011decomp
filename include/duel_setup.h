@@ -21,5 +21,6 @@ void DuelSetup_InitLinkPair(s32 slot, s32 mode, s32 selector, s32 param);
 void DuelSetup_InitLinkFour(s32 slot, s32 mode, s32 selector, s32 param);
 void DuelSetup_RequestLinkReturn(void);
 BOOL DuelSetup_ShouldLeaveLinkDuel(void);
+s32 DuelSetup_Update(void);
 
 #endif // DUEL_SETUP_H

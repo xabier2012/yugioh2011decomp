@@ -267,8 +267,8 @@ the fourth participant from the story value to the script value.
 connects the little-endian readers to the post-duel handlers. Its 1,408
 bytes and 87 text relocations bring the complete unit to 14 functions,
 1,940 bytes and 131 text relocations. The continuous stretch linked from C
-at 0x02014FF0–0x02019358 covers 172 functions in 26 complete units
-with 1,099 text relocations.
+at 0x02014FF0–0x020198A8 covers 173 functions in 26 complete units
+with 1,172 text relocations.
 
 Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
 The routine copies the name, reads four slots and selects the source of
@@ -313,9 +313,7 @@ a running duel remains open.
 ## Link duel setup
 
 The five [Thumb routines](../src/main/duel_setup.c) at 0x02019204–0x02019358
-add 338 code bytes and 25 text relocations. The complete unit now has
-17 functions, 1,366 code bytes and 116 text relocations. Four bytes align
-internal entries and the linker adds two trailing zero bytes.
+add 338 code bytes and 25 text relocations.
 
 | Entry | Overlay and ARM call sites | Result after reset |
 | --- | --- | --- |
@@ -334,6 +332,33 @@ The [linked replay](../tools/check_link_duel.py) compares the full
 0x7E8-byte setup against a seeded buffer after each initializer and
 executes the ARM row mapping. It also checks the [early return](shift.md#link-duel-return)
 at the start of the next callback.
+
+## Duel round progression
+
+[`DuelSetup_Update`](../src/main/duel_setup.c) at 0x02019358–0x020198A8
+adds 1,360 bytes and 73 text relocations. The complete unit has 18
+functions, 2,726 code bytes, six internal alignment bytes and 189 text
+relocations. The original Thumb pointer 0x02019359 occurs in 16 literal
+slots across overlays 3, 6, 7, 8, 18, 21, 23, 31, 40, 43 and 46. The
+literal at 0x02019640 reinstalls the callback after a mode 10 or 11 reset.
+
+The callback uses setup +0xA8 for its stage, +0x8C for the round index
+and +0xA4 for the series result. With a zero result it increments the
+index before reading the next row. The [linked replay](../tools/check_link_duel.py)
+executes the mapping at 0x02019CA4 and checks the arguments at the
+opponent loader. The first entry in each sequence is at index 1.
+
+| Selector | Table and condition | Rows in order | Participant IDs |
+| --- | --- | --- | --- |
+| 5 | 0x020A9F0C | 51, 52, 46 | 123, 124, 107 |
+| 4 | 0x020A9F3C by default | 71, 69 | 10206, 10205 |
+| 4 | 0x020A9F48 when flag 0x29D0 is clear and 0x29D4 is set | 76, 77 | 209, 210 |
+
+Both tables still come from the original data object. The first symbol
+also spans 32 bytes after the four row entries. The replay checks the
+handoff to the story at the end of each sequence. It also checks the
+reverse lookup at 0x0201A428 for mode 7 with setup +0x7AA set.
+See [duel stages](shift.md#duel-stages) for the action log and timeouts.
 
 ## Post-duel modes and deck pairs
 

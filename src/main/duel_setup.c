@@ -5,11 +5,32 @@
 #include "duel_setup.h"
 #include "duel_slot.h"
 #include "functions.h"
+#include "game_startup.h"
+#include "overlay_session.h"
 #include "portrait.h"
 #include "std.h"
 #include "string.h"
 #include "variables.h"
 
+typedef struct {
+    /* 0x00 */ u8 unk_00[0x44];
+    /* 0x44 */ u32 flags;
+} DuelOptions;
+
+extern s32 data_020b4c1c;
+extern u8 data_020b6d90[];
+extern s32 data_020b990c;
+extern u8 data_02122918;
+extern s32 data_02122994;
+extern const s32 data_020a9f0c[4];    // Opponent rows for selector 5.
+extern const s32 data_020a9f3c[2][3]; // Opponent rows for selector 4, selected by story flags.
+
+s32 func_ov003_0214651c(void);
+s32 func_ov003_02148628(void);
+s32 func_ov007_0214cf58(void);
+s32 func_ov008_0214d860(void);
+s32 func_ov040_0214dc9c(void);
+s32 func_ov046_0214d0e4(void);
 BOOL func_0200ff68(void);
 BOOL func_02010170(void);
 BOOL func_0201af64(void);
@@ -18,7 +39,7 @@ s32 func_ov006_02152150(void);
 s32 func_ov006_021a369c(void);
 
 void DuelSetup_Reset(void) {
-    gDuelSetup.unk_0A8 = 0;
+    gDuelSetup.duelStage = 0;
     gDuelSetup.unk_0B4 = 0;
     gDuelSetup.unk_0B8 = -1;
     gDuelSetup.playerSlot = 0;
@@ -53,7 +74,7 @@ void func_02018e94(s32 arg, s32 param) {
 
 void DuelSetup_InitMode7(s32 id) {
     DuelSetup_Reset();
-    gDuelSetup.unk_08C = 0;
+    gDuelSetup.roundIndex = 0;
     DuelSetup_SetPlayer(0);
     DuelSetup_SetOpponentFromRow(1, id, DeckList_GetParticipantRow(id & 0x7FFFFFFF));
     gDuelSetup.mode = 7;
@@ -67,7 +88,7 @@ void DuelSetup_InitMode8(void) {
     DuelSetup_SetPlayer(0);
     DuelSetup_SetPlayer(1);
     gDuelSetup.unk_488 = 0;
-    gDuelSetup.unk_0A8 = 0;
+    gDuelSetup.duelStage = 0;
     gDuelSetup.mode = 8;
     gDuelSetup.unk_084 = 16;
 }
@@ -77,7 +98,7 @@ void DuelSetup_InitMode10(void) {
     DuelSetup_SetPlayer(0);
     DuelSetup_SetPlayer(1);
     gDuelSetup.unk_488 = 0;
-    gDuelSetup.unk_0A8 = 0;
+    gDuelSetup.duelStage = 0;
     gDuelSetup.mode = 10;
     gDuelSetup.unk_084 = 0;
 }
@@ -87,7 +108,7 @@ void DuelSetup_InitMode11(void) {
     DuelSetup_SetPlayer(0);
     DuelSetup_SetPlayer(1);
     gDuelSetup.unk_488 = 0;
-    gDuelSetup.unk_0A8 = 0;
+    gDuelSetup.duelStage = 0;
     gDuelSetup.mode = 11;
     gDuelSetup.unk_084 = 0;
 }
@@ -97,7 +118,7 @@ void DuelSetup_InitMode12(void) {
     DuelSetup_SetPlayer(0);
     DuelSetup_SetPlayer(1);
     gDuelSetup.unk_488 = 0;
-    gDuelSetup.unk_0A8 = 0;
+    gDuelSetup.duelStage = 0;
     gDuelSetup.mode = 12;
     gDuelSetup.unk_084 = 0;
 }
@@ -253,4 +274,244 @@ BOOL DuelSetup_ShouldLeaveLinkDuel(void) {
         return TRUE;
     }
     return FALSE;
+}
+
+s32 DuelSetup_Update(void) {
+    if (gDuelSetup.mode != 12 && gDuelSetup.mode != 8 && Link_GetMode() &&
+        DuelSetup_ShouldLeaveLinkDuel()) {
+        if (!data_020b988c.cursor || gDuelSetup.unk_084 != 18 || !*data_020b988c.record) {
+            gDuelSetup.duelStage = 0;
+            DuelSetup_RequestLinkReturn();
+            return 0;
+        }
+    }
+    if (data_020b4c1c == 2) {
+        data_020b4c1c = 0;
+        gDuelSetup.duelStage = 0;
+        Overlay_RequestTransition(6, 1, func_ov006_021a369c);
+        return 0;
+    }
+    data_020b4c1c = 0;
+
+    switch (gDuelSetup.duelStage) {
+    case 0:
+        // Initialize the round counters once, then enter the first duel.
+        if (!Link_GetMode() && gDuelSetup.mode != 8 && gDuelSetup.mode != 9 &&
+            gDuelSetup.mode != 10 && gDuelSetup.mode != 11 && gDuelSetup.mode != 12 &&
+            !gDuelSetup.unk_460) {
+            gDuelSetup.unk_460 = (u16)gGameState.unk_38;
+        }
+        gDuelSetup.roundIndex = 0;
+        gDuelSetup.opponentScore = 0;
+        gDuelSetup.playerScore = 0;
+        gDuelSetup.unk_0A0 = 0;
+        gDuelSetup.unk_09C = 0;
+        gDuelSetup.unk_098 = 0;
+        gDuelSetup.seriesResult = 0;
+        gDuelSetup.duelStage++;
+        // fall through
+    case 1:
+        gDuelSetup.duelStage++;
+        if (gDuelSetup.unk_488 >= 2 && gDuelSetup.mode != 13 &&
+            (gDuelSetup.unk_7AA || gDuelSetup.unk_458 != 3)) {
+            Overlay_RequestTransition(7, 5, func_ov007_0214cf58);
+            return 0;
+        }
+        // fall through
+    case 2:
+        data_020b988c.unk_10 = gSaveProfile[0xD8] ? 2 : 0;
+        if (Link_GetMode() || (u32)gDuelSetup.mode - 10 <= 2) {
+            Overlay_RequestTransition(2, OVERLAY_NO_SECOND, func_ov003_0214651c);
+        } else {
+            Overlay_RequestTransition(2, OVERLAY_DUEL_SECOND, func_ov003_0214651c);
+        }
+        gDuelSetup.duelStage++;
+        return 0;
+    case 3:
+        // Finish the action log before handling the return from overlay 3.
+        if (data_020b988c.cursor && gDuelSetup.unk_084 != 17 && gDuelSetup.unk_084 != 19) {
+            if (gDuelSetup.unk_084 == 0) {
+                if (data_020b988c.cursor < (u8 *)data_020b988c.record + 0xEFC) {
+                    *data_020b988c.record = data_020b988c.cursor - (u8 *)data_020b988c.record;
+                } else {
+                    *data_020b988c.record = 0;
+                }
+                if (Link_GetMode() || gDuelSetup.unk_0B4) {
+                    if (gDuelSetup.mode != 1 && gDuelSetup.mode != 4 && gDuelSetup.mode != 2) {
+                        data_020b988c.timer = 3600;
+                    } else {
+                        data_020b988c.timer = 10800;
+                    }
+                    data_020b988c.unk_6C |= 1 << 16;
+                } else {
+                    data_020b988c.timer = 0;
+                    data_020b988c.unk_6C &= ~(1 << 16);
+                }
+            }
+            if (gDuelSetup.unk_084 == 0 ||
+                (gDuelSetup.unk_084 == 18 && *data_020b988c.record)) {
+                gDuelSetup.unk_084 = 18;
+                Overlay_SetCallback(func_ov003_02148628);
+                return 0;
+            }
+            if (gDuelSetup.unk_084 == 18) {
+                gDuelSetup.unk_084 = 0;
+            }
+        } else if (gDuelSetup.unk_084 == 17 || gDuelSetup.unk_084 == 19) {
+            gDuelSetup.unk_084 = 0;
+            data_020b990c = 1;
+            Overlay_RequestTransition(7, 46, func_ov046_0214d0e4);
+            return 0;
+        }
+
+        if (gDuelSetup.mode == 10 || gDuelSetup.mode == 11) {
+            if (gDuelSetup.unk_084 == 4 || gDuelSetup.unk_084 == 9) {
+                DuelSetup_InitMode11();
+                gDuelSetup.mode = 11;
+                gDuelSetup.unk_084 = 0;
+                gDuelSetup.duelStage = 0;
+                Overlay_SetCallback(DuelSetup_Update);
+                return 0;
+            }
+            if (gDuelSetup.unk_084 == 11) {
+                DuelSetup_InitMode10();
+                gDuelSetup.mode = 10;
+                gDuelSetup.unk_084 = 1;
+                gDuelSetup.duelStage = 0;
+                Overlay_SetCallback(DuelSetup_Update);
+                return 0;
+            }
+            if (gDuelSetup.unk_084 == 6 || gDuelSetup.unk_084 == 12 ||
+                gDuelSetup.unk_084 == 7 || gDuelSetup.unk_084 == 13) {
+                gDuelSetup.duelStage = 0;
+                if (gDuelSetup.unk_084 == 13) {
+                    DuelOptions *options = (DuelOptions *)data_020b6d90;
+                    options->flags |= 1 << 24;
+                }
+                Overlay_RequestTransition(7, 40, func_ov040_0214dc9c);
+                return 0;
+            }
+        } else if (gDuelSetup.unk_084 == 15) {
+            gDuelSetup.unk_084 = 0;
+            if (Link_GetMode()) {
+                DuelSetup_RequestLinkReturn();
+                return 0;
+            }
+            Overlay_RequestTransition(7, 40, func_ov040_0214dc9c);
+            return 0;
+        }
+
+        if (!gDuelSetup.seriesResult) {
+            data_02122918 = 0;
+        }
+        if (data_02122918 == 1 && data_020b988c.unk_11 == 2) {
+            gDuelSetup.duelStage = 10;
+            data_02122918++;
+            return 0;
+        }
+
+        // Select the next opponent in a series, or return to the story.
+        if (gDuelSetup.mode == 7 ||
+            (!gDuelSetup.unk_7AA && (gDuelSetup.unk_458 == 4 || gDuelSetup.unk_458 == 5))) {
+            if (!gDuelSetup.seriesResult) {
+                gDuelSetup.roundIndex++;
+                gDuelSetup.duelStage = 1;
+                gDuelSetup.unk_488 = 2;
+                if (gDuelSetup.unk_7AA) {
+                    u16 id = (u16)gDuelSetup.appearances[1];
+                    DuelSetup_SetOpponentFromRow(1, id, DeckList_GetParticipantRow(id & 0x7FFFFFFF));
+                } else if (gDuelSetup.roundIndex < 4 && gDuelSetup.unk_458 == 5) {
+                    gDuelSetup.participantIds[1] = data_020a9f0c[gDuelSetup.roundIndex];
+                    gDuelSetup.deckParticipants[1] = DeckList_MapIndexToParticipant(gDuelSetup.participantIds[1]);
+                    DuelSetup_SetOpponentFromRow(1, gDuelSetup.deckParticipants[1], gDuelSetup.participantIds[1]);
+                } else if (gDuelSetup.roundIndex < 3 && gDuelSetup.unk_458 == 4) {
+                    s32 group = 0;
+                    if (!func_0201b36c(0x29D0) && func_0201b36c(0x29D4)) {
+                        group = 1;
+                    }
+                    gDuelSetup.participantIds[1] = data_020a9f3c[group][gDuelSetup.roundIndex];
+                    gDuelSetup.deckParticipants[1] = DeckList_MapIndexToParticipant(gDuelSetup.participantIds[1]);
+                    DuelSetup_SetOpponentFromRow(1, gDuelSetup.deckParticipants[1], gDuelSetup.participantIds[1]);
+                } else {
+                    Game_RequestPostDuelTransition();
+                    return 0;
+                }
+                return 0;
+            }
+            if (gDuelSetup.unk_7AA) {
+                return 1;
+            }
+            Game_RequestPostDuelTransition();
+            return 0;
+        }
+
+        if ((u32)gDuelSetup.mode >= 5 && (u32)gDuelSetup.mode < 10) {
+            if (data_020b910c.alternateOverlay18) {
+                Game_RequestPostDuelTransition();
+                return 0;
+            }
+            if (gDuelSetup.mode == 8) {
+                if (Link_GetMode()) {
+                    DuelSetup_RequestLinkReturn();
+                } else if (gDuelSetup.unk_7AA) {
+                    Overlay_RequestTransition(7, 40, func_ov040_0214dc9c);
+                }
+                return 0;
+            }
+            return 1;
+        }
+        if (gDuelSetup.seriesResult) {
+            gDuelSetup.duelStage = 0;
+            if (Link_GetMode()) {
+                DuelSetup_RequestLinkReturn();
+                return 0;
+            }
+            if (data_020b910c.alternateOverlay18) {
+                Game_RequestPostDuelTransition();
+                return 0;
+            }
+            if (data_020b910c.requestOverlay42) {
+                if (gDuelSetup.seriesResult == 1) {
+                    Overlay_RequestTransition(7, 42, func_ov042_0215cfbc);
+                } else {
+                    data_020b910c.requestOverlay42 = 0;
+                    return 1;
+                }
+                return 0;
+            }
+            return 1;
+        }
+        gDuelSetup.roundIndex++;
+        if ((gDuelSetup.roundIndex >= 3 && gDuelSetup.unk_7AA) ||
+            (gDuelSetup.unk_0B8 <= 0 && gDuelSetup.unk_0B4)) {
+            gDuelSetup.mode = 2;
+        } else if (gDuelSetup.roundIndex >= 3 && !gDuelSetup.unk_7AA && gDuelSetup.mode != 7) {
+            gDuelSetup.mode = 2;
+        }
+        gDuelSetup.duelStage++;
+        return 0;
+    case 4:
+        // Overlay 8 returns here at stage 5 before the next round.
+        data_02122994 = 0;
+        Overlay_RequestTransition(7, 8, func_ov008_0214d860);
+        gDuelSetup.duelStage++;
+        return 0;
+    case 5:
+        gDuelSetup.duelStage = 1;
+        if (Link_GetMode()) {
+            if (Link_GetMode() == 2 && gDuelSetup.unk_0B0) {
+                OverlaySession_SetField00(2);
+                Overlay_RequestTransition(6, 1, func_ov006_021a369c);
+                return 0;
+            }
+            DuelSetup_RequestLinkReturn();
+        }
+        return 0;
+    case 10:
+        Overlay_RequestTransition(7, 5, func_ov007_0214cf58);
+        gDuelSetup.duelStage = 2;
+        data_02122994 = 0;
+        return 0;
+    }
+    return 1;
 }

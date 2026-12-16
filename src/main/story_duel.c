@@ -40,7 +40,7 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
     data_020b910c.alternateOverlay18 = 1;
     data_020b910c.postDuelMode = 0;
     gDuelSetup.unk_7AA = 0;
-    gDuelSetup.unk_0A8 = 0;
+    gDuelSetup.duelStage = 0;
     Card_InitFiles(&data_020b992c);
     Card_LoadAll(SAVE_PROFILE->language);
     GameText_Load(SAVE_PROFILE->language);
@@ -193,14 +193,14 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
         gDuelSetup.unk_488 = option;
     } else if (gDuelSetup.unk_458 == 5) {
         Save_SetProfileMode(0);
-        gDuelSetup.unk_08C = 0;
+        gDuelSetup.roundIndex = 0;
         DuelSetup_SetPlayer(0);
         DuelSetup_SetOpponent(1, DeckList_GetParticipantId(gDuelSetup.participantIds[1]));
         gDuelSetup.unk_0AC = 0;
         gDuelSetup.unk_088 = 8000;
     } else if (gDuelSetup.unk_458 == 4) {
         Save_SetProfileMode(1);
-        gDuelSetup.unk_08C = 0;
+        gDuelSetup.roundIndex = 0;
         DuelSetup_SetPlayer(0);
         DuelSetup_SetOpponent(1, DeckList_GetParticipantId(gDuelSetup.participantIds[1]));
         gDuelSetup.unk_0AC = 0;
@@ -306,7 +306,7 @@ void Story_SetPostDuelMode4(const u8 *record, const char *name) {
 void Story_SetPostDuelMode5(const u8 *record, const char *name) {
     SET_POST_DUEL_MODE(name, 5);
     // The final flag is queried even though both outcomes select 8.
-    gDuelSetup.unk_0A8 = 0;
+    gDuelSetup.duelStage = 0;
     if (func_0201b36c(0x2733)) {
         gDuelSetup.unk_0CC = 5;
     } else if (func_0201b36c(0x2734)) {

@@ -565,7 +565,7 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
         tick()
         request = addresses["gOverlayState"]
         check("tutorial saved action", word(game + 0x12B0), 0x7003)
-        check("tutorial direct callback", word(game), addresses["func_02019358"] | 1)
+        check("tutorial direct callback", word(game), addresses["DuelSetup_Update"] | 1)
         check("early tutorial transition", word(request + 32), 0)
         if freed != [1, 2] or cleanup != ["GameText_Free", "Card_FreeAll", "Heap_FreeTransitionGroups"]:
             raise SystemExit(f"tutorial cleanup: {freed}, {cleanup}")
@@ -924,7 +924,7 @@ def check_menu_destination(cpu, addresses, module, call, consume, word, store):
                 transfer(*route)
             else:
                 check("no overlay request", word(state + 32), 0)
-                check("direct callback", word(game), addresses["func_02019358"] | 1 if value == 0 else entry)
+                check("direct callback", word(game), addresses["DuelSetup_Update"] | 1 if value == 0 else entry)
                 check("direct stage", word(stage), 0 if value == 0 else 3)
     for handle in hooks:
         cpu.hook_del(handle)

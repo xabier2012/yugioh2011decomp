@@ -91,14 +91,17 @@ def test_combined_transition_rejects_misplaced_callbacks():
 )
 def test_stale_dispatch_pointer(module, site, target, padding, delta):
     layout = expected_layout("shift-transition", MODULES)
-    original = bytearray(0x02019628 - site if module == "main" else 4)
+    original = bytearray(0x020198A8 - site if module == "main" else 4)
     shifted = bytearray(padding + len(original))
     struct.pack_into("<I", original, 0, target)
     struct.pack_into("<I", shifted, padding, target + delta)
     if module == "main":
         # Overlay 6 follows the 32-byte growth of its parent in shift-transition.
-        for i, callback in enumerate((0x02151FB8, 0x021A369C, 0x02152150)):
-            offset = 0x02019320 - site + 4 * i
+        for address, callback in (
+            (0x02019320, 0x02151FB8), (0x02019324, 0x021A369C), (0x02019328, 0x02152150),
+            (0x02019608, 0x021A369C), (0x020198A0, 0x021A369C),
+        ):
+            offset = address - site
             struct.pack_into("<I", original, offset, callback)
             struct.pack_into("<I", shifted, offset, callback + 32)
     check_callbacks(module, site, original, shifted, layout)
@@ -710,15 +713,15 @@ def test_duel_dispatcher_and_cleanup(variant, base, data, main):
 
 
 def test_tutorial_dispatch_after_main_growth():
-    layout = expected_layout("shift", MODULES | {"ov003": (3, 0x02141700)})
+    targets = {f"ov{i:03d}": (i, 0x0214C840) for i in (7, 8, 40, 46)}
+    targets.update(ov003=(3, 0x02141700), ov042=(42, 0x0215CA40))
+    layout = expected_layout("shift", MODULES | targets)
     start = 0x02015FC8
-    original = bytearray(0x02019628 - start)
+    original = bytearray(0x020198A8 - start)
     shifted = bytearray(len(original) + 64)
     # The startup literal precedes the insertion. The duel pointer follows it.
     struct.pack_into("<I", original, 0, 0x021522F4)
     struct.pack_into("<I", shifted, 0, 0x021522F4 + 128)
-    struct.pack_into("<I", original, len(original) - 4, 0x0214651C)
-    struct.pack_into("<I", shifted, len(shifted) - 4, 0x0214651C + 128)
     profile = 0x0212406C
     fields = {
         0x02017FC0: 0, 0x02017FC4: 0xE0, 0x02017FC8: 0x40, 0x02017FCC: 0x20,
@@ -768,9 +771,27 @@ def test_tutorial_dispatch_after_main_growth():
         (0x02019284, (setup + 0x400, setup + 0x468, setup + 0x80, setup)),
         (0x020192D8, (setup + 0x80, setup + 0x400, setup + 0x468, setup)),
         (0x02019320, (0x02151FB8, 0x021A369C, 0x02152150)),
+        (0x020195F8, (setup + 0x80, setup + 0x780, 0x020B988C, 0x020B4C1C, 0x021A369C)),
+        (0x0201960C, (setup + 0x400, 0x020B7C8C, setup + 0x480, setup + 0x440)),
+        (0x02019620, (profile + 0xC0, 0x0214651C)),
+        (0x02019634, (0x02148628, 0x020B990C)),
+        (0x02019644, (0x020B6D90,)),
+        (0x0201964C, (0x02122918,)),
+        (0x02019870, (setup + 0x440, setup + 0x480, setup + 0x380)),
+        (0x02019880, (0x020A9F0C,)),
+        (0x02019888, (0x020A9F3C, 0x020B910C)),
+        (0x02019898, (0x02122994,)),
+        (0x020198A0, (0x021A369C,)),
     ):
         for i, pointer in enumerate(pool):
-            sites[base + 4 * i] = (pointer, 128 if pointer >= profile else 96, 64)
+            sites[base + 4 * i] = (pointer, 128 if pointer >= 0x02111154 else 96, 64)
+    sites[0x02019640] = (0x02019359, 64, 64)
+    for site, pointer in (
+        (0x0201961C, 0x0214CF58), (0x0201963C, 0x0214D0E4), (0x02019648, 0x0214DC9C),
+        (0x02019890, 0x0214DC9C), (0x02019894, 0x0215CFBC), (0x0201989C, 0x0214D860),
+        (0x020198A4, 0x0214CF58),
+    ):
+        sites[site] = (pointer, 192, 64)
     for site, (pointer, delta, padding) in sites.items():
         struct.pack_into("<I", original, site - start, pointer)
         struct.pack_into("<I", shifted, site - start + padding, pointer + delta)
@@ -780,9 +801,6 @@ def test_tutorial_dispatch_after_main_growth():
         broken[site - start + padding] ^= 0x80
         with pytest.raises(SystemExit, match=f"main callback/data {site:#010x}"):
             check_callbacks("main", start, original, broken, layout)
-    shifted[-4] ^= 0x80
-    with pytest.raises(SystemExit, match="main callback/data 0x02019624"):
-        check_callbacks("main", start, original, shifted, layout)
 
 
 @pytest.mark.parametrize(

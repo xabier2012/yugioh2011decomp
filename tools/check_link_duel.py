@@ -1,4 +1,4 @@
-"""Replay link setup, player ordering and the early duel exit in private RAM."""
+"""Replay link setup, player ordering and the duel callback in private RAM."""
 
 import struct
 from itertools import product
@@ -37,6 +37,7 @@ def check_link_duel(root, addresses, table):
     }
     trace = []
     replies = {}
+    boundaries = {}
     enabled = None
 
     def store(address, value):
@@ -50,6 +51,11 @@ def check_link_duel(root, addresses, table):
             flag = uc.reg_read(UC_ARM_REG_R0)
             trace.append(flag)
             value = int(flag == enabled)
+        elif pc in boundaries:
+            name, count = boundaries[pc]
+            args = (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2)
+            trace.append((name, *(uc.reg_read(reg) for reg in args[:count])))
+            value = 0
         elif pc in replies:
             name, value = replies[pc]
             trace.append(name)
@@ -68,6 +74,8 @@ def check_link_duel(root, addresses, table):
             cpu.reg_write(reg, value)
         cpu.emu_start(addresses[name] | int(not arm), end, count=1000)
         check(name + " exit", cpu.reg_read(UC_ARM_REG_PC), end)
+        if end == STOP:
+            check(name + " stack", cpu.reg_read(UC_ARM_REG_SP), 0x023F0000)
         return cpu.reg_read(UC_ARM_REG_R0)
 
     def check_calls(label, expected):
@@ -128,7 +136,7 @@ def check_link_duel(root, addresses, table):
         before = (5, 9, 0, 0x12345678, 7)
         for site, value in zip(sites, before):
             store(site, value)
-        if name == "func_02019358":
+        if name == "DuelSetup_Update":
             # Stop bypasses just before the next, independent branch.
             result = call(name, end=STOP if accepted else addresses[name] + 0x42)
             if accepted:
@@ -176,8 +184,199 @@ def check_link_duel(root, addresses, table):
         replies[addresses["func_0200ff68"]] = ("active", active)
         eligible = mode not in (8, 12) and raw in destinations
         accepted = eligible and not active and not (busy and phase == 18 and result)
-        request(raw, "func_02019358", accepted)
+        request(raw, "DuelSetup_Update", accepted)
         calls = [] if mode in (8, 12) else ["mode"]
         if eligible:
             calls += ["active", "error", "count"] if active else ["active"]
         check_calls("early exit", calls + (["mode"] if accepted else []))
+
+    # Keep both row/participant lookups live. Stop at the deck loaders and story handoff.
+    boundaries = {
+        addresses["DuelSetup_SetPlayer"]: ("player", 1),
+        addresses["DuelSetup_SetOpponentFromRow"]: ("opponent", 3),
+        addresses["Game_RequestPostDuelTransition"]: ("story", 0),
+    }
+    replies[addresses["func_0200ff68"]] = ("active", 1)
+    replies[addresses["func_0200ffdc"]] = ("count", 2)
+    game = addresses["gGameState"]
+    effects = addresses["data_020b910c"]
+    override = addresses["data_020b4c1c"]
+    retry = addresses["data_02122918"]
+    options = addresses["data_020b6d90"] + 0x44
+    menu = addresses["func_ov007_0214cf58"]
+    duel = addresses["func_ov003_0214651c"]
+    finish = addresses["func_ov040_0214dc9c"]
+    enabled = None
+
+    def prepare(stage, mode=3, phase=0, raw=0):
+        cpu.mem_write(setup, bytes(0x7E8))
+        cpu.mem_write(context + 0x10, bytes(0x70))
+        store(context + 0x74, RESULT)
+        store(RESULT, 0x13572468)
+        store(setup + 0x80, mode)
+        store(setup + 0x84, phase)
+        store(setup + 0xA8, stage)
+        store(link, raw)
+        store(game, 0)
+        store(override, 1)
+        store(effects + 0x44, 0)
+        cpu.mem_write(effects + 0x2E, bytes(2))
+        store(retry, 0)
+        store(state + 0x20, 0)
+        store(state + 0x24, 0)
+
+    def word(address, expected):
+        check(f"duel update at {address:#x}", struct.unpack("<I", cpu.mem_read(address, 4))[0],
+              expected & 0xFFFFFFFF)
+
+    def update(stage, transition=None, callback=0, result=0, calls=()):
+        check("duel update", call("DuelSetup_Update"), result)
+        word(setup + 0xA8, stage)
+        word(override, 0)
+        word(game, callback)
+        word(state + 0x20, int(transition is not None))
+        word(state + 0x24, transition[2] if transition else 0)
+        if transition:
+            word(state, transition[0])
+            word(state + 4, transition[1])
+        actual = [entry for entry in trace if isinstance(entry, tuple)]
+        if actual != list(calls):
+            raise SystemExit(f"duel handoff: {actual}, expected {calls}")
+
+    prepare(3)
+    store(override, 2)
+    update(0, (6, 1, destinations[2]))
+
+    for mode, raw, saved, profile in product((3, 8, 9, 10, 11, 12, 13), (0, 1), (0, 17), (0, 1)):
+        prepare(0, mode, raw=raw)
+        store(game + 0x38, 0x12345678)
+        store(setup + 0x460, saved)
+        cpu.mem_write(setup + 0x8C, b"\xFF" * 28)
+        cpu.mem_write(addresses["gSaveProfile"] + 0xD8, bytes([profile]))
+        update(3, (2, -1 if raw or 10 <= mode <= 12 else 4, duel))
+        word(setup + 0x460, saved if saved or raw or 8 <= mode <= 12 else 0x5678)
+        for offset in range(0x8C, 0xA8, 4):
+            word(setup + offset, 0)
+        check("profile flag", cpu.mem_read(context + 0x10, 1)[0], 2 * profile)
+
+    for mode, count, selector, special in product((3, 13), (1, 2), (2, 3), (0, 1)):
+        prepare(1, mode)
+        store(setup + 0x488, count)
+        cpu.mem_write(setup + 0x458, bytes([selector]))
+        cpu.mem_write(setup + 0x7AA, bytes([special, 0]))
+        if mode == 3 and count == 2 and (selector == 2 or special):
+            update(2, (7, 5, menu))
+        else:
+            update(3, (2, 4, duel))
+
+    record = addresses["func_ov003_02148628"]
+    for length, mode, raw, timed in product((4, 0xEFB, 0xEFC, 0xEFD), range(1, 6), (0, 1), (0, 1)):
+        prepare(3, mode, raw=raw)
+        store(context + 0x78, RESULT + length)
+        store(setup + 0xB4, timed)
+        store(context + 0x68, 0xFFFFFFFF)
+        store(context + 0x6C, 0xA5A40001 if raw or timed else 0xA5A50001)
+        update(3, callback=record)
+        word(setup + 0x84, 18)
+        word(RESULT, length if length < 0xEFC else 0)
+        timeout = 10800 if mode in (1, 2, 4) else 3600
+        word(context + 0x68, timeout if raw or timed else 0)
+        word(context + 0x6C, 0xA5A50001 if raw or timed else 0xA5A40001)
+
+    for pending in (0, 1):
+        prepare(3, 9, 18)
+        store(context + 0x78, RESULT + 8)
+        store(RESULT, pending)
+        update(3, callback=record if pending else 0, result=1 - pending)
+        word(setup + 0x84, 18 if pending else 0)
+
+    for phase in (17, 19):
+        prepare(3, phase=phase)
+        store(context + 0x78, RESULT + 8)
+        store(addresses["data_020b990c"], 0)
+        update(3, (7, 46, addresses["func_ov046_0214d0e4"]))
+        word(setup + 0x84, 0)
+        word(addresses["data_020b990c"], 1)
+        word(RESULT, 0x13572468)
+
+    for mode, phase in product((10, 11), (4, 9, 11, 6, 7, 12, 13)):
+        prepare(3, mode, phase)
+        store(options, 0xA05A0001)
+        if phase in (4, 9, 11):
+            update(0, callback=addresses["DuelSetup_Update"] | 1, calls=(("player", 0), ("player", 1)))
+            word(setup + 0x80, 10 if phase == 11 else 11)
+            word(setup + 0x84, int(phase == 11))
+        else:
+            update(0, (7, 40, finish))
+        word(options, 0xA15A0001 if phase == 13 else 0xA05A0001)
+
+    # Each pair comes from a ROM row table and its forward lookup at 0x02019CA4.
+    for selector, enabled, pairs in (
+        (5, None, ((51, 123), (52, 124), (46, 107))),
+        (4, None, ((71, 10206), (69, 10205))),
+        (4, 0x29D0, ((71, 10206), (69, 10205))),
+        (4, 0x29D4, ((76, 209), (77, 210))),
+    ):
+        for index in range(len(pairs) + 1):
+            prepare(3)
+            store(setup + 0x8C, index)
+            cpu.mem_write(setup + 0x458, bytes([selector]))
+            if index < len(pairs):
+                row, participant = pairs[index]
+                update(1, calls=(("opponent", 1, participant, row),))
+                word(setup + 0xDC, participant)
+                word(setup + 0xEC, row)
+            else:
+                update(1, calls=(("story",),))
+            word(setup + 0x8C, index + 1)
+            word(setup + 0x488, 2)
+    enabled = None
+    prepare(3, 7)
+    cpu.mem_write(setup + 0x7AA, b"\x01\x00")
+    store(setup + 0x390, 0xABCD007B)
+    update(1, calls=(("opponent", 1, 123, 51),))
+
+    for result in (1, 2):
+        prepare(3)
+        store(setup + 0xA4, result)
+        store(effects + 0x44, 1)
+        if result == 1:
+            update(0, (7, 42, addresses["func_ov042_0215cfbc"]))
+        else:
+            update(0, result=1)
+        word(effects + 0x44, int(result == 1))
+
+    for mode in (3, 9):
+        prepare(3, mode)
+        store(setup + 0xA4, 1)
+        cpu.mem_write(effects + 0x2E, b"\x01\x00")
+        update(0 if mode == 3 else 3, calls=(("story",),))
+
+    prepare(3)
+    store(setup + 0xA4, 1)
+    store(retry, 1)
+    cpu.mem_write(context + 0x11, b"\x02")
+    update(10)
+    word(retry, 2)
+    update(2, (7, 5, menu))
+
+    for index, remaining in product((1, 2), (-1, 0, 1)):
+        prepare(3)
+        store(setup + 0x8C, index)
+        store(setup + 0xB4, 1)
+        store(setup + 0xB8, remaining & 0xFFFFFFFF)
+        update(4)
+        word(setup + 0x8C, index + 1)
+        word(setup + 0x80, 2 if index == 2 or remaining <= 0 else 3)
+        store(addresses["data_02122994"], 99)
+        update(5, (7, 8, addresses["func_ov008_0214d860"]))
+        word(addresses["data_02122994"], 0)
+    for raw in range(4):
+        prepare(5, raw=raw)
+        store(setup + 0xB0, 1)
+        store(addresses["sOverlaySession"], 99)
+        update(1, (6, 1, destinations[raw]) if raw else None)
+        word(addresses["sOverlaySession"], 2 if raw == 2 else 99)
+    for stage in (6, 7, 8, 9, 11, 0xFFFFFFFF):
+        prepare(stage)
+        update(stage, result=1)

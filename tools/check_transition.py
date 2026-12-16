@@ -1981,7 +1981,7 @@ def check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, files
     check("duel VBlank cleared", word(game + 4), 0)
     check("duel cleanup timer", word(state + 4), 16)
     check("duel cleanup return", cpu.reg_read(UC_ARM_REG_R0), 0)
-    check("duel return callback", word(game), addresses["func_02019358"] | 1)
+    check("duel return callback", word(game), addresses["DuelSetup_Update"] | 1)
     for engine in (0x04000000, 0x04001000):
         check("duel brightness reset", word(engine + 0x6C) & 0xFFFF, 0)
     call(word(game))

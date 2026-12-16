@@ -11,8 +11,16 @@ import pac
 from check_shift import check, overlays
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
-    UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1,
-    UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R11, UC_ARM_REG_SP,
+    UC_ARM_REG_LR,
+    UC_ARM_REG_PC,
+    UC_ARM_REG_R0,
+    UC_ARM_REG_R1,
+    UC_ARM_REG_R2,
+    UC_ARM_REG_R3,
+    UC_ARM_REG_R4,
+    UC_ARM_REG_R5,
+    UC_ARM_REG_R11,
+    UC_ARM_REG_SP,
 )
 
 TABLE = 0x023A0000
@@ -20,6 +28,12 @@ BUFFER = 0x023A1000
 OUTPUT = 0x023A2000
 STACK = 0x023F0000
 RETURN = 0x023F8000
+STATUS_PATH = b"/Bin/EnemyStatus.bin\0"
+ROM_BASE = 0x100000
+LOCK = 0x27
+OPEN = ("RomFile_ReadRange", "RomFile_Lookup", "DC_FlushRange", "OS_GetLockID")
+TRANSFER = ("CARD_LockRom", "CARDi_ReadRom", "CARD_UnlockRom", "OS_ReleaseLockID")
+READ = (*OPEN, *TRANSFER, "RomFile_Close")
 
 
 def verify(root, image, scan_ids=False):
@@ -34,7 +48,7 @@ def verify(root, image, scan_ids=False):
     addresses = {
         name: int(addr, 16)
         for addr, name in re.findall(
-            r"^\s*([0-9A-F]{8}) [0-9A-F]{8} \.(?:text|bss)\s+(\w+)\s", symbols, re.M
+            r"^\s*([0-9A-F]{8}) [0-9A-F]{8} \.(?:text|bss)\s+(\w+)\s", symbols, re.MULTILINE
         )
     }
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
@@ -46,6 +60,7 @@ def verify(root, image, scan_ids=False):
     calls = []
     buffers = []
     row_reads = []
+    lock_failure = False
 
     def read(uc, access, addr, size, value, user_data):
         reads.append((addr - TABLE, size))
@@ -60,16 +75,39 @@ def verify(root, image, scan_ids=False):
             check("allocation group", uc.reg_read(UC_ARM_REG_R2), 0)
             result = BUFFER + 16 * len(buffers)
             buffers.append(result)
-        elif name == "func_02017860":
-            path = b"/Bin/EnemyStatus.bin\0"
-            if uc.mem_read(arg, len(path)) != path:
-                raise SystemExit("unexpected status path")
-            offset = uc.reg_read(UC_ARM_REG_R1)
-            check("file offset", offset % 12, 0)
-            row_reads.append(offset // 12)
+        elif name == "RomFile_ReadRange":
             check("read size", uc.reg_read(UC_ARM_REG_R2), 12)
             check("read buffer", uc.reg_read(UC_ARM_REG_R3), buffers[-1])
+            return
+        elif name == "RomFile_Lookup":
+            if uc.mem_read(arg, len(STATUS_PATH)) != STATUS_PATH:
+                raise SystemExit("unexpected status path")
+            file = uc.reg_read(UC_ARM_REG_R1)
+            if any(uc.mem_read(file, 12)):
+                raise SystemExit("status file was not initialized")
+            uc.mem_write(file, struct.pack("<III", ROM_BASE, len(status), 0))
+            result = 1
+        elif name == "DC_FlushRange":
+            check("flush target", arg, buffers[-1])
+            check("flush size", uc.reg_read(UC_ARM_REG_R1), 12)
+        elif name == "OS_GetLockID":
+            result = -3 if lock_failure else LOCK
+        elif name == "CARDi_ReadRom":
+            check("DMA channel", arg, 2)
+            offset = uc.reg_read(UC_ARM_REG_R1) - ROM_BASE
+            if not 0 <= offset <= len(status) - 12:
+                raise SystemExit(f"invalid status offset {offset}")
+            check("file offset", offset % 12, 0)
+            row_reads.append(offset // 12)
+            check("card buffer", uc.reg_read(UC_ARM_REG_R2), buffers[-1])
+            check("card length", uc.reg_read(UC_ARM_REG_R3), 12)
+            if any(uc.mem_read(uc.reg_read(UC_ARM_REG_SP), 12)):
+                raise SystemExit("expected synchronous status read without callback")
             uc.mem_write(buffers[-1], status[offset:offset + 12])
+        elif name in ("CARD_LockRom", "CARD_UnlockRom", "OS_ReleaseLockID"):
+            check("status lock", arg, LOCK)
+        elif name == "RomFile_Close":
+            return
         elif name == "func_0201b36c":
             check("story flag", arg, 0x279A)
             result = flag
@@ -79,18 +117,32 @@ def verify(root, image, scan_ids=False):
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
     cpu.hook_add(UC_HOOK_MEM_READ, read, begin=TABLE, end=TABLE + len(offsets) - 1)
-    for name in ("Heap_Alloc", "func_02017860", "func_0201b36c", "Heap_Free"):
+    for name in ("Heap_Alloc", *READ, "func_0201b36c", "Heap_Free"):
         address = addresses[name]
         cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address)
 
     def run(start, end, *args):
-        for reg, value in zip((UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2), args):
+        for reg, value in zip((UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3), args):
             cpu.reg_write(reg, value)
         cpu.reg_write(UC_ARM_REG_SP, STACK)
         cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
         cpu.emu_start(start, end, count=2000)
         check("reader stop", cpu.reg_read(UC_ARM_REG_PC), end)
         return cpu.reg_read(UC_ARM_REG_R0)
+
+    # The two status readers ignore the return value. Check it directly as well.
+    cpu.mem_write(OUTPUT, STATUS_PATH)
+    buffers.append(BUFFER)
+    for lock_failure in (True, False):
+        calls.clear()
+        cpu.mem_write(BUFFER, b"\xA5" * 12)
+        result = run(addresses["RomFile_ReadRange"] | 1, RETURN, OUTPUT, len(status) - 12, 12, BUFFER)
+        check("range read result", result, 0xFFFFFFFF if lock_failure else 12)
+        expected = (*OPEN, "RomFile_Close") if lock_failure else READ
+        payload = b"\xA5" * 12 if lock_failure else status[-12:]
+        if tuple(calls) != expected or cpu.mem_read(BUFFER, 12) != payload:
+            raise SystemExit(f"status range read with lock_failure={lock_failure}: {calls}")
+    buffers.pop()
 
     entry = addresses["func_ov003_02189da8"]
     ptr = run(entry, addresses["File_Load"], OUTPUT)
@@ -142,7 +194,7 @@ def verify(root, image, scan_ids=False):
         if selected > 1:
             expected_reads.append(selected)
             expected[:] = opponents.RECORD.pack(*rows[selected])
-            sequence = ["Heap_Alloc", "func_02017860"]
+            sequence = ["Heap_Alloc", *READ]
             if explicit is not None:
                 expected[4] = {282: 69, 283: 89, 284: 24, 285: 82}.get(mapped, 0)
             else:
@@ -153,7 +205,7 @@ def verify(root, image, scan_ids=False):
                         expected[4] = 131
             if secondary and mapped >= 113:
                 # The nested lookup temporarily clears the mode and substitutes only +2.
-                sequence.extend(["Heap_Alloc", "func_02017860", "Heap_Free"])
+                sequence.extend(["Heap_Alloc", *READ, "Heap_Free"])
                 expected_reads.append(mapped)
                 struct.pack_into("<H", expected, 2, rows[mapped][1])
             sequence.append("Heap_Free")

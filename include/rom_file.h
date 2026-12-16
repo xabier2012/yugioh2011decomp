@@ -24,6 +24,7 @@ BOOL RomFile_Close(RomFile *file);
 BOOL RomFile_Seek(RomFile *file, s32 offset, s32 whence);
 u32 RomFile_GetSize(RomFile *file);
 s32 RomFile_Read(RomFile *file, void *dest, u32 size);
+s32 RomFile_ReadRange(const char *path, s32 offset, u32 size, void *dest);
 
 BOOL RomFile_Exists(const char *path);
 

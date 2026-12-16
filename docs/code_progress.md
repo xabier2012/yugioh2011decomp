@@ -262,6 +262,42 @@ against either deck. All 98 indices resolve to their own pair with
 ID and back. See [0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82)
 for how the script uses these lookups.
 
+## Duel profile weights and status reads
+
+The [two Thumb functions](../src/main/duel_profile.c) at 0x020177F8–0x020178A0
+match all 168 bytes and 12 text relocations. The grouping is provisional.
+`DuelProfile_GetWeights` uses three bases for the same profile. The loads
+reference `gSaveProfile` +0x80, +0x280 and +0, in that order.
+
+The [profile initializer](../src/main/save.c) sets five weights at +0x22
+to 20. [EvalPlayer](formats/evalplayer.md) can adjust them together.
+The calculation reads an unsigned word at +0xC4 and an unsigned halfword
+at +0x2A6. With integer division, the result for each weight is
+
+```text
+factor = 150 + min(350, word / 50) + min(250, halfword / 2)
+output = (max(5, weight) * factor / 200) & 255
+```
+
+The [transition test](../tools/check_transition.py) checks 72 combinations
+around the division thresholds and caps. It checks both output guards
+and verifies that the profile bytes stay intact. Nine separate changes
+in emulated RAM failed the checks, including a sixth output byte.
+
+| Call sites | Destination |
+| --- | --- |
+| Main 0x02017F5C | Five bytes at record offset +0x2A, before the next field at +0x2F |
+| Main 0x0201866C, 0x020187F6, 0x02018910 | Slot indexed by a stride of five at 0x020B8BBC |
+| Overlay 15 at 0x0214FFC8 and 0x021506D4 | Stack buffers at +0xD and +8 |
+| Overlay 18 at 0x0215234C | Stack buffer at +0x10 |
+
+Both 0x021506D4 and 0x0215234C precede loops that widen the five bytes
+to halfwords. The labels of the individual values are still open.
+
+`RomFile_ReadRange` at 0x02017860 calls the [ROM file API](../src/main/rom_file.c)
+directly. The [opponent check](formats/opponents.md) follows the two
+callers through the seek, cache flush, cartridge request and close.
+
 ## Overlay 0 display effects
 
 The [first ten functions](../src/ov000/effects.c) link from C and cover

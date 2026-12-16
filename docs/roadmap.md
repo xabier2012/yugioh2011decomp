@@ -78,8 +78,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    The [post-duel modes and deck pairs](code_progress.md#post-duel-modes-and-deck-pairs)
    now link from C, as do the [duel model overlays](code_progress.md#duel-model-overlays)
    and [sound wrappers](code_progress.md#sound-initialization-and-timer).
-   These join the duel records unit for a continuous run from 0x020172E8
-   through 0x020177F8. The [0xA81 replay](formats/rpg_ws.md#commands-0xa81-and-0xa82)
+   The [profile weights and status reader](code_progress.md#duel-profile-weights-and-status-reads)
+   extend the continuous run from 0x020172E8 through 0x020178A0.
+   The [0xA81 replay](formats/rpg_ws.md#commands-0xa81-and-0xa82)
    covers mode 1, kinds 3–5 and modes 5–9. Next, reconstruct the setup
    routine at 0x02016D68 and exercise the deck loaders with real files.
    `ninja code-progress` reports

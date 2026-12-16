@@ -801,6 +801,28 @@ def check_vblank_palette(cpu, addresses, call, store, word):
     frame(1, 1, 0xFFFFFFFF, 0)
 
 
+def check_profile_weights(cpu, addresses, call, store, buffer):
+    """Cover both bonus caps, the weight floor and truncation to the low byte."""
+    profile = addresses["gSaveProfile"]
+    saved = bytes(cpu.mem_read(profile, 0x2A8))
+    for value in (0, 49, 50, 17499, 17500, 0xFFFFFFFF):
+        store(profile + 0xC4, value)
+        for successes in (0, 1, 2, 499, 500, 65535):
+            cpu.mem_write(profile + 0x2A6, struct.pack("<H", successes))
+            factor = 150 + min(350, value // 50) + min(250, successes // 2)
+            for weights in ((0, 4, 5, 20, 255), (10, 15, 20, 25, 30)):
+                cpu.mem_write(profile + 0x22, bytes(weights))
+                before = cpu.mem_read(profile, len(saved))
+                cpu.mem_write(buffer, b"\xA5" * 7)
+                call("DuelProfile_GetWeights", buffer + 1)
+                expected = bytes((max(5, w) * factor // 200) & 255 for w in weights)
+                if cpu.mem_read(buffer, 7) != b"\xA5" + expected + b"\xA5":
+                    raise SystemExit(f"profile weights: value {value}, successes {successes}, weights {weights}")
+                if cpu.mem_read(profile, len(saved)) != before:
+                    raise SystemExit("weight calculation changed the profile")
+    cpu.mem_write(profile, saved)
+
+
 def check_duel_records(cpu, addresses, call, store):
     """Probe the reward gate one profile byte at a time and select all ordered pairs."""
     profile = addresses["gSaveProfile"]
@@ -1564,6 +1586,7 @@ def check_frame_helpers(root, addresses, ntbg):
     check_touch(cpu, addresses, call, store, word, buffer)
     check_startup_callbacks(cpu, addresses, call, store, word)
     check_vblank_palette(cpu, addresses, call, store, word)
+    check_profile_weights(cpu, addresses, call, store, buffer)
     check_duel_records(cpu, addresses, call, store)
     check_post_duel(cpu, addresses, call, store, word)
     check_game_init(cpu, addresses, call, store, word)
@@ -2600,7 +2623,8 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "20 frame loop cases, 25 tutorial fields and queues, 29 setup and 2 start graphics per lesson, "
         "18 dialogue exits and follow-ups, page turns, cursors and card state icons in 7 languages, "
         "both OAM managers and uploads, duel timer sprites, duel start animation, duel cleanup, "
-        "14 routes in 31, 0xA81 deck selection, 0xA82, 13 post-duel modes and 49 deck pairs, 35 -> 18, "
+        "14 routes in 31, 0xA81 deck selection, 0xA82, 72 profile weight cases, "
+        "13 post-duel modes and 49 deck pairs, 35 -> 18, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"
     )
 

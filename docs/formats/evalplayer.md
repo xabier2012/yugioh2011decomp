@@ -44,6 +44,9 @@ CRLF. The reader subtracts `F` from each letter. BYYP uses `A` through
 both properties. The ARM code instead checks the five resulting values.
 If any falls outside 5 through 40 inclusive, all five bytes stay unchanged.
 New profiles start with 20 in each slot.
+Main reads the same five bytes in
+[`DuelProfile_GetWeights`](../code_progress.md#duel-profile-weights-and-status-reads).
+It applies two capped bonuses to produce a separate five-byte output.
 
 The call at 0x0215A130 takes an unsigned halfword from the buffer
 filled through 0x02010110. The argument selects a zero-based row.

@@ -1878,8 +1878,8 @@ void Save_InitAppearance(void) {
     profile->appearance |= 13 << 15;
     profile->appearance |= 1 << 28;
     PROFILE_WORDS_40[12] = 0x4210;
-    for (i = 0; i < 5; i++) {
-        profile->defaults[i] = 20;
+    for (i = 0; i < PROFILE_WEIGHT_COUNT; i++) {
+        profile->evaluationWeights[i] = 20;
     }
     profile->partsC |= 1 << (((SAVE_PROFILE->appearance & 0x7C00) >> 10) - 1);
     func_0201b2ac(10878, 1);
@@ -2869,23 +2869,6 @@ typedef struct {
 } ProfileDefault;
 
 typedef struct {
-    /* 0x00 */ u8 unk_00[0x24];
-    /* 0x24 */ u16 total;
-    /* 0x26 */ u16 successes;
-    /* 0x28 */ u8 unk_28[4];
-    /* 0x2C */ u16 result2;
-    /* 0x2E */ u16 result3;
-    /* 0x30 */ u16 result4;
-    /* 0x32 */ u16 result8;
-    /* 0x34 */ u16 result9;
-    /* 0x36 */ u16 result10;
-    /* 0x38 */ u16 result11;
-    /* 0x3A */ u16 unk_3A;
-    /* 0x3C */ u16 result7;
-    /* 0x3E */ u16 total6;
-} ProfileResults;
-
-typedef struct {
     /* 0x00 */ u16 successes6;
     /* 0x02 */ u8 unk_02[4];
     /* 0x06 */ u16 total13;
@@ -2896,12 +2879,6 @@ typedef struct {
 } ProfileRates;
 
 typedef struct {
-    /* 0x00 */ u8 unk_00[0x44];
-    /* 0x44 */ u32 value1;
-    /* 0x48 */ u32 value2;
-} ProfileValues;
-
-typedef struct {
     /* 0x00 */ u8 unk_00[0x14];
     /* 0x14 */ u16 high46;
     /* 0x16 */ u16 high48;
@@ -2910,8 +2887,6 @@ typedef struct {
 
 #define PROFILE_DEFAULT_BYTES ((u8 *)(gSaveProfile + 0x5C))
 #define PROFILE_DEFAULT ((ProfileDefault *)(gSaveProfile + 0x60))
-#define PROFILE_VALUES ((ProfileValues *)(gSaveProfile + 0x80))
-#define PROFILE_RESULTS ((ProfileResults *)(gSaveProfile + 0x280))
 #define PROFILE_RATES ((ProfileRates *)(gSaveProfile + 0x2C0))
 #define PROFILE_HIGH_WORDS ((ProfileHighWords *)(gSaveProfile + 0x2700))
 

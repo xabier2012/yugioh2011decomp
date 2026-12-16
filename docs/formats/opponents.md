@@ -59,6 +59,17 @@ set and explicit row 3, mapped row 112 leaves the value at +2 alone.
 Rows 113 and 282–285 replace it with their own value at +2. The test
 checks the nested read, both frees and restoration of the flag.
 
+The calls at 0x0201AE0A and 0x0201AEB8 pass `/Bin/EnemyStatus.bin`,
+the byte offset, length 12 and a temporary buffer to
+[`RomFile_ReadRange`](../../src/main/duel_profile.c). The range reader
+uses the supplied path directly, seeks from the start, flushes the
+destination and returns the signed read result after closing the file.
+It ignores the return values from open and seek. The replay supplies
+the file location and intercepts the cache, lock and cartridge calls.
+It checks DMA channel 2, the absolute source address, buffer, length
+and synchronous request. Direct calls with the last row return 12
+on success and −1 on lock failure, leaving the buffer intact on failure.
+
 Overlay 3 at 0x02189DA8 loads `Bin/character.bin`. Both sides test bit 31
 of the participant word and require a positive result from 0x02017E98.
 On success the calls at 0x0218A578 and 0x0218A7F0 map the unmarked ID

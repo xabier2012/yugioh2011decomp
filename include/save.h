@@ -20,6 +20,9 @@
 #define SAVE_LINK_FREE 0xFFFF
 #define SAVE_MAX_BLOCKS 40
 #define SAVE_PROFILE_SIZE 0x3338
+#define PROFILE_WEIGHT_COUNT 5
+#define PROFILE_WEIGHT_MIN 5
+#define PROFILE_WEIGHT_MAX 40
 #define SAVE_LIST_COUNT 6
 #define SAVE_LIST_KIND(n) (0x20 | (6 + (n)))
 #define SAVE_NO_LOCK (-3)
@@ -38,7 +41,7 @@ typedef struct {
     /* 0x000C */ u8 textLanguage : 3;
     /* 0x000D */ u8 unk_0D;
     /* 0x000E */ u8 unk_0E[0x22 - 0xE];
-    /* 0x0022 */ u8 defaults[5];
+    /* 0x0022 */ u8 evaluationWeights[PROFILE_WEIGHT_COUNT];
     /* 0x0027 */ u8 unk_27;
     /* 0x0028 */ u32 unk_28;
     /* 0x002C */ u8 unk_2C[0x54 - 0x2C];
@@ -96,6 +99,33 @@ typedef struct {
 } SaveProfile; // size 0x3338
 
 #define SAVE_PROFILE ((SaveProfile *)gSaveProfile)
+
+// Subregions shared by the statistics reader and duel profile calculation.
+typedef struct {
+    /* 0x00 */ u8 unk_00[0x24];
+    /* 0x24 */ u16 total;
+    /* 0x26 */ u16 successes;
+    /* 0x28 */ u8 unk_28[4];
+    /* 0x2C */ u16 result2;
+    /* 0x2E */ u16 result3;
+    /* 0x30 */ u16 result4;
+    /* 0x32 */ u16 result8;
+    /* 0x34 */ u16 result9;
+    /* 0x36 */ u16 result10;
+    /* 0x38 */ u16 result11;
+    /* 0x3A */ u16 unk_3A;
+    /* 0x3C */ u16 result7;
+    /* 0x3E */ u16 total6;
+} ProfileResults;
+
+typedef struct {
+    /* 0x00 */ u8 unk_00[0x44];
+    /* 0x44 */ u32 value1;
+    /* 0x48 */ u32 value2;
+} ProfileValues;
+
+#define PROFILE_VALUES ((ProfileValues *)(gSaveProfile + 0x80))
+#define PROFILE_RESULTS ((ProfileResults *)(gSaveProfile + 0x280))
 
 typedef struct {
     /* 0x0 */ u32 tag : 32;

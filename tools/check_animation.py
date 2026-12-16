@@ -63,14 +63,14 @@ def setup(root: Path, data: bytes, allocations: list[int]):
         next_ptr += amount
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
-    def call(name, *args):
+    def call(name, *args, limit=100000):
         cpu.reg_write(UC_ARM_REG_SP, STACK)
         cpu.reg_write(UC_ARM_REG_LR, RETURN)
         for reg, value in zip(
             (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3), args
         ):
             cpu.reg_write(reg, value)
-        cpu.emu_start(addresses[name], RETURN, count=100000)
+        cpu.emu_start(addresses[name], RETURN, count=limit)
         check(name + " return", cpu.reg_read(UC_ARM_REG_PC), RETURN)
         return cpu.reg_read(UC_ARM_REG_R0)
 

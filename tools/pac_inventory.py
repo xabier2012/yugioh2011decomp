@@ -225,6 +225,7 @@ def member_rows(archive: str, name: str, members: dict[str, bytes]):
         files = narc.parse(raw)
         if narc.pack(files) != raw:
             raise ValueError("NARC rebuild differs")
+        narc.check_node_counts(files)
         editable = set()
         for child, blob in files:
             has_editor = child.endswith(narc.EDITABLE_SUFFIXES)

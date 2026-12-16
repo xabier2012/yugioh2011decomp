@@ -343,9 +343,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 85. The [YICA editor](formats/narc.md#edit-model-transforms) rebuilds 197
     model animations. The linked sampler and matrix builder agree with
     the [isolated node check](formats/narc.md#model-animation-playback).
-    Next, expose the [node hierarchy](formats/narc.md#model-node-survey)
-    in the 211 binary YIMD models, check parent and child transforms
-    together and verify the result in game.
+86. The [YIMD editor](formats/narc.md#edit-model-hierarchies) exposes
+    6,112 nodes in 211 models. Linked recursion checks all static matrices
+    and four frames for each of the 197 animated models. The template still
+    supplies geometry, materials and other node fields. Next, expose the
+    static transforms for editing and verify drawing in game.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

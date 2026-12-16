@@ -98,8 +98,8 @@ with `palettes tiles maps` in `options`, corresponding to `--palettes`,
 
 | Access | Members | What the build accepts |
 | --- | ---: | --- |
-| `editor` | 15,467 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
-| `container` | 14 | `--narcs` rebuilds these archives from binary files alone. The 197 archives with editable animation keys count under `editor`. |
+| `editor` | 15,481 | A source format for at least some fields, including tables that generate indexes and data together. Binary templates may still be required. |
+| `container` | 0 | All 211 NARCs have editable model hierarchies and count under `editor`. |
 | `raw` | 0 | Members with only a decoded byte stream as input. The `--lz` option remains available for compressed members. |
 | `binary` | 10 | Direct replacement of the extracted member. |
 
@@ -114,14 +114,15 @@ when summing sizes. The inventory covers these nested resources so far.
 
 | Parent | Children | Meaning of `child` and `format` |
 | --- | ---: | --- |
-| [NARC](narc.md) | 560 | Original name and four-byte signature. CSV editors cover one [YIVA animation](narc.md#edit-visibility-keys), 36 [YITA animations](narc.md#edit-texture-animation-keys), 25 [YIMA patterns](narc.md#edit-texture-patterns), 90 [YIMA material animations](narc.md#edit-material-colors-and-alpha) and 197 [YICA model animations](narc.md#edit-model-transforms). The 211 models remain binary. |
+| [NARC](narc.md) | 560 | Original name and four-byte signature. CSV editors cover one [YIVA animation](narc.md#edit-visibility-keys), 36 [YITA animations](narc.md#edit-texture-animation-keys), 25 [YIMA patterns](narc.md#edit-texture-patterns), 90 [YIMA material animations](narc.md#edit-material-colors-and-alpha), 197 [YICA model animations](narc.md#edit-model-transforms) and 211 [YIMD model hierarchies](narc.md#edit-model-hierarchies). Other model fields still come from binary templates. |
 | [Nitro 3D](nsb.md) | 2,801 | Exported payload name and block type, including 726 TEX0 blocks. See the format guide for editable fields within each payload. |
 | [Card pictures](cards.md) | 8,612 | Zero-based record number and NTBG signature for each of the two sizes. |
 
 `size` and `decoded_size` are byte counts before and after the indicated
 compression layer. For small pictures the decoded size excludes the shared
 palette where it is absent on disk. The inventory checks NARC repacking,
-all six resource headers and all 349 animation CSV round trips. It also parses
+all six resource headers, matching model and animation node counts and
+all 560 CSV round trips. It also parses
 the 3D containers and picture records. The remaining editor
 assignments use names, signatures and layout checks. Use `ninja pac-sha1`
 with the relevant sources enabled to test the actual conversions.

@@ -78,6 +78,8 @@ def test_archive_metrics_ignore_children_and_reject_stale_rows(tmp_path):
     for metric in ("2 PACs", "3 extracted", "1 members", "1 split", "1 have"):
         with pytest.raises(ValueError, match="README.md Progress"):
             cp.check_archives(text.replace(metric, "9" + metric), inventory)
+    inventory.write_text(inventory.read_text().replace("container", "editor"))
+    cp.check_archives(text.replace("1 members. Another 1 split into binary files and ", "2 members. "), inventory)
 
 
 def test_overlapping_addresses_and_incomplete_units(capsys):

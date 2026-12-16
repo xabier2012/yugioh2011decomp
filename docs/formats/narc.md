@@ -25,7 +25,7 @@ compressed file in the PAC extraction supplies member names, their order
 and the compression mode. Binary inputs are copied as supplied. The
 [visibility](#edit-visibility-keys), [texture animation](#edit-texture-animation-keys),
 [texture pattern](#edit-texture-patterns), [material](#edit-material-colors-and-alpha)
-and [model transform](#edit-model-transforms)
+[model transform](#edit-model-transforms) and [hierarchy](#edit-model-hierarchies)
 editors validate CSV inputs.
 
 To rebuild a subset, give `--narcs` a directory containing only the
@@ -213,6 +213,43 @@ may overlap. All references to the same word must agree. Clear
 `start` to append independent samples after the explicit ranges.
 If moving a channel would leave gaps, clear every start in that
 array to repack it without sharing. Each new start must fit in 16 bits.
+
+## Edit model hierarchies
+
+Use `--hierarchy` to replace each `*_mdl.bin` with a CSV of its node
+links. The [writer](../../tools/yimd.py) preserves every other byte
+from the compressed template. Combining all six options gives 560 CSV
+files in a fresh directory.
+
+```sh
+python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs_hierarchy --visibility --textures --patterns --materials --transforms --hierarchy
+python tools/configure.py eur --narcs extract/eur_pac/narcs_hierarchy
+ninja pac-sha1
+```
+
+Keep the node count and row order. Node zero is the only root. Use
+`-1` for an absent link. Starting at the root, `firstChild` descends
+one level and `nextSibling` stays under the same parent. The writer
+rejects cycles, repeated visits, missing nodes, invalid references
+and inconsistent parents. A node keeps its animation channels by index
+when moved. The build checks node counts against the paired animation.
+
+For example, move node 2 from node 1 to the front of node 5's children
+in `narcs_hierarchy/effect/e0022.narc.lz/e0022_mdl.csv`. Change only
+these rows, leaving rows 3 and 4 in place.
+
+| Node | Original row | Edited row |
+| ---: | --- | --- |
+| 1 | `1,0,2,5` | `1,0,3,5` |
+| 2 | `2,1,-1,3` | `2,5,-1,6` |
+| 5 | `5,0,6,9` | `5,0,2,9` |
+
+Run `ninja pac`, then the [linked check](#model-node-survey) on the
+rebuilt ROM. Four bytes changed in the model. The other resources
+in that NARC matched the originals. At frame zero the translation
+of node 2 changed from (0, 54886, 819) to (−40903, 25168, 819) in
+fixed-point units. Restoring the original rows and running
+`ninja pac-sha1` recovered the original ROM.
 
 ## Verified BYYP layout
 
@@ -528,8 +565,40 @@ node zero reaches every node exactly once. The byte at +0x40 agrees
 with the parent index in each traversal, including −1 at the root.
 The deepest hierarchy has 25 levels.
 
-**Open.** Verify parent transforms, playback timing and drawing with
-a complete model in game.
+The [linked check](../../tools/check_yimd.py) requires Unicorn.
+
+```sh
+python tools/check_yimd.py build/eur
+python tools/check_yimd.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+It calls 0x01FFA950 for all 211 models and compares the copied node
+records byte for byte. With an identity parent and an empty draw list,
+it runs 0x01FFBFC4 from the root of each model. The dispatcher calls
+this routine at 0x01FFE904 when model +0x80 is zero. It reads scale
+from three signed words at node +0x48, rotation from three unsigned
+halfwords at +0x54 and translation from three signed words at +0x5C.
+The two bytes at +0x5A are zero throughout BYYP.
+
+For the 197 animated models the check also calls 0x01FFC288 once
+at the root per sampled frame. The observed visit order must match
+the node links. A child inherits the current matrix. A sibling receives the
+incoming parent matrix. Each node translates in parent space before
+applying its rotations and scale. The reference shifts each product
+right by 12 before adding it and stores each result as a signed 32-bit
+word. For example, node 9 in the static run on m8917 gives −2034481923
+in the first matrix entry after wrapping 2260485373.
+
+All 6,112 static matrices and 24,352 animated matrices matched on
+the base, mod and 17 shifted layouts. The animated samples cover
+frame zero, the midpoint, the last frame and wraparound.
+In separate base RAM tests on e0022, reading the parent byte for the
+child or the child byte for the sibling changed the traversal. Reducing
+the copy stride from 104 to 100 failed the node comparison. Reading
+translation Y instead of X changed the static matrix of node 1.
+
+**Open.** The test bypasses the dispatcher. Verify which models use
+the static path, playback timing and visible drawing in game.
 
 ## Verification
 

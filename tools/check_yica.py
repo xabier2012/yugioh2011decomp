@@ -21,9 +21,21 @@ MATRIX = struct.Struct("<12i")
 TRANSFORM = struct.Struct("<3i3H2x3i")
 
 
-def local_matrix(values):
-    """Apply Z, Y, X then scale, truncating each fixed-point product separately."""
-    result = IDENTITY
+def signed32(value):
+    """Matrix entries are written back to ARM words after each operation."""
+    return (value + 0x80000000) % 0x100000000 - 0x80000000
+
+
+def node_matrix(values, parent=None):
+    """Translate in parent space, then apply Z, Y, X and scale with fixed-point products."""
+    result, position = IDENTITY, values[6:]
+    if parent is not None:
+        result = parent[:9]
+        position = tuple(
+            signed32(parent[9 + col] + sum((values[6 + row] * result[3 * row + col]) >> 12
+                                           for row in range(3)))
+            for col in range(3)
+        )
     for axis in (2, 1, 0):
         angle = math.tau * (values[3 + axis] >> 4) / UNIT
         sine, cosine = round(UNIT * math.sin(angle)), round(UNIT * math.cos(angle))
@@ -31,10 +43,10 @@ def local_matrix(values):
         rotated = list(result)
         for col in range(3):
             x, y = result[a * 3 + col], result[b * 3 + col]
-            rotated[a * 3 + col] = (cosine * x >> 12) + (sine * y >> 12)
-            rotated[b * 3 + col] = (-sine * x >> 12) + (cosine * y >> 12)
+            rotated[a * 3 + col] = signed32((cosine * x >> 12) + (sine * y >> 12))
+            rotated[b * 3 + col] = signed32((-sine * x >> 12) + (cosine * y >> 12))
         result = rotated
-    return tuple((v * values[i // 3]) >> 12 for i, v in enumerate(result)) + values[6:]
+    return tuple(signed32((v * values[i // 3]) >> 12) for i, v in enumerate(result)) + position
 
 
 def run(root: Path, data: bytes, *, full=False) -> tuple[int, int]:
@@ -73,7 +85,7 @@ def run(root: Path, data: bytes, *, full=False) -> tuple[int, int]:
             if actual != values:
                 raise SystemExit(f"node {index} frame {frame}: channels {actual}, expected {values}")
             matrix = MATRIX.unpack(cpu.mem_read(matrices + MATRIX.size * index, MATRIX.size))
-            expected = local_matrix(values)
+            expected = node_matrix(values)
             if matrix != expected:
                 raise SystemExit(f"node {index} frame {frame}: matrix {matrix}, expected {expected}")
             samples += len(values)

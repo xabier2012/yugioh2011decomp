@@ -387,11 +387,12 @@ def check_archives(text: str, inventory: Path) -> None:
         raise ValueError("empty or duplicate PAC inventory")
     if counts.keys() - {"editor", "container", "binary"}:
         raise ValueError(f"unreported PAC access category in inventory: {counts}")
+    containers = f"Another {counts['container']:,} split into binary files and " if counts["container"] else ""
     check_rows(text, {
         "Archive rebuild": f"all {len(archives):,} PACs from {len(members):,} extracted members",
         "Archive editors": (
-            f"at least part of {counts['editor']:,} members. Another {counts['container']:,} "
-            f"split into binary files and {counts['binary']:,} have no dedicated converter"
+            f"at least part of {counts['editor']:,} members. {containers}"
+            f"{counts['binary']:,} have no dedicated converter"
         ),
     })
 

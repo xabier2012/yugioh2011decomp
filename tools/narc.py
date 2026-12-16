@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Extract and rebuild the flat NARC archives in BYYP effect and monmodel PACs.
 
-    python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs --visibility --textures --patterns --materials --transforms
+    python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs --visibility --textures --patterns --materials --transforms --hierarchy
     python tools/narc.py export model.narc.lz members
     python tools/narc.py build model.narc.lz members build/model.narc.lz
 
@@ -17,6 +17,7 @@ from pathlib import Path
 import yica
 import yima_material
 import yima_pattern
+import yimd
 import yita
 import yiva
 from lz import compress, decompress
@@ -27,11 +28,12 @@ COUNT = struct.Struct("<I")
 ENTRY = struct.Struct("<II")
 ROOT = struct.pack("<IHH", 8, 0, 1)
 ANIMATIONS = (yiva, yita, yima_pattern, yima_material, yica)
-EDITABLE_SUFFIXES = tuple(codec.SUFFIX for codec in ANIMATIONS)
+CODECS = (*ANIMATIONS, yimd)
+EDITABLE_SUFFIXES = tuple(codec.SUFFIX for codec in CODECS)
 
 # The suffix and both leading words distinguish the six BYYP resource types.
 RESOURCE_TYPES = {
-    "_mdl.bin": (b"YIMD", 0x610B0000),
+    yimd.SUFFIX: (b"YIMD", 0x610B0000),
     yica.SUFFIX: (b"YICA", 0x9F660000),
     yima_material.SUFFIX: (b"YIMA", 0x9F670000),
     yima_pattern.SUFFIX: (b"YIMA", 0x9F680000),
@@ -45,7 +47,11 @@ def check_resource(name: str, data: bytes) -> None:
     suffix = next((key for key in RESOURCE_TYPES if name.endswith(key)), None)
     if not suffix:
         raise ValueError(f"{name}: unknown BYYP resource")
-    words = (0x98765432, 0x56781234) if suffix == "_mdl.bin" else (len(data), 0x10010)
+    if suffix == yimd.SUFFIX:
+        if yimd.from_csv(yimd.to_csv(data), data) != data:
+            raise ValueError(f"{name}: hierarchy CSV round trip differs")
+        return
+    words = (len(data), 0x10010)
     if not data.startswith(
         struct.pack("<4sIII4sI", *RESOURCE_TYPES[suffix], *words, b"2211", 0)
     ):
@@ -151,7 +157,8 @@ def pack(files: list[tuple[str, bytes]]) -> bytes:
 
 
 def export(source: Path, output: Path, *, visibility: bool = False, textures: bool = False,
-           patterns: bool = False, materials: bool = False, transforms: bool = False) -> None:
+           patterns: bool = False, materials: bool = False, transforms: bool = False,
+           hierarchy: bool = False) -> None:
     tree = source.is_dir()
     files = {}
     for path in source.rglob("*.narc.lz") if tree else [source]:
@@ -165,11 +172,11 @@ def export(source: Path, output: Path, *, visibility: bool = False, textures: bo
         for name, blob in entries:
             dest = folder / name
             for codec, enabled in ((yiva, visibility), (yita, textures), (yima_pattern, patterns),
-                                   (yima_material, materials), (yica, transforms)):
+                                   (yima_material, materials), (yica, transforms), (yimd, hierarchy)):
                 if not name.endswith(codec.SUFFIX):
                     continue
                 if dest.with_suffix(".csv").exists() or dest.exists():
-                    raise ValueError(f"refusing to overwrite animation source for {dest}")
+                    raise ValueError(f"refusing to overwrite source for {dest}")
                 if enabled:
                     dest = dest.with_suffix(".csv")
                     blob = codec.to_csv(blob)
@@ -188,7 +195,7 @@ def build(template: Path, directory: Path, output: Path) -> None:
     original = template.read_bytes()
     members = dict(parse(decompress(original)))
     paths = {path.name: path for path in directory.glob("*.bin") if path.is_file()}
-    for codec in ANIMATIONS:
+    for codec in CODECS:
         for path in directory.glob("*" + codec.CSV_SUFFIX):
             name = path.with_suffix(".bin").name
             if name in paths:
@@ -208,7 +215,9 @@ def build(template: Path, directory: Path, output: Path) -> None:
         path = paths[name]
         blob = path.read_bytes()
         if path.suffix.lower() == ".csv":
-            if name.endswith(yica.SUFFIX):
+            if name.endswith(yimd.SUFFIX):
+                blob = yimd.from_csv(blob, members[name])
+            elif name.endswith(yica.SUFFIX):
                 blob = yica.from_csv(blob, members[name])
             elif name.endswith(yima_material.SUFFIX):
                 blob = yima_material.from_csv(blob, members[name])
@@ -221,10 +230,23 @@ def build(template: Path, directory: Path, output: Path) -> None:
             else:
                 blob = yiva.from_csv(blob)
         files.append((name, blob))
+    check_node_counts(files)
     raw = pack(files)
     data = compress(raw, original[0])
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(data)
+
+
+def check_node_counts(files: list[tuple[str, bytes]]) -> None:
+    """Keep model and animation indices compatible even with mixed CSV/binary inputs."""
+    members = dict(files)
+    for name, model in files:
+        if name.endswith(yimd.SUFFIX):
+            animation = members.get(name.removesuffix(yimd.SUFFIX) + yica.SUFFIX)
+            if animation is not None:
+                count, _ = yimd.table(model)
+                if len(animation) < yica.HEADER.size or yica.HEADER.unpack_from(animation)[-2] != count:
+                    raise ValueError(f"{name}: animation node count differs from model")
 
 
 def main() -> None:
@@ -254,6 +276,9 @@ def main() -> None:
     dump.add_argument(
         "--transforms", action="store_true", help="export YICA model transforms as CSV"
     )
+    dump.add_argument(
+        "--hierarchy", action="store_true", help="export YIMD model node links as CSV"
+    )
     rebuild = commands.add_parser("build", help="rebuild one compressed NARC")
     rebuild.add_argument("template", type=Path)
     rebuild.add_argument("directory", type=Path)
@@ -261,7 +286,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "export":
         export(args.source, args.output, visibility=args.visibility, textures=args.textures,
-               patterns=args.patterns, materials=args.materials, transforms=args.transforms)
+               patterns=args.patterns, materials=args.materials, transforms=args.transforms,
+               hierarchy=args.hierarchy)
     else:
         build(args.template, args.directory, args.output)
 

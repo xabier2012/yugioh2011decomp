@@ -78,11 +78,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    The [post-duel modes and deck pairs](code_progress.md#post-duel-modes-and-deck-pairs)
    now link from C, as do the [duel model overlays](code_progress.md#duel-model-overlays)
    and [sound wrappers](code_progress.md#sound-initialization-and-timer).
-   The [profile weights and status reader](code_progress.md#duel-profile-weights-and-status-reads)
-   and [portrait orientation](code_progress.md#portrait-orientation)
-   extend the continuous run from 0x02014FF0 to 0x02017BF8, covering
-   122 functions and 682 text relocations. Next, reconstruct the face
-   loader at 0x02017BF8.
+   The [profile weights and status reader](code_progress.md#duel-profile-weights-and-status-reads),
+   [portrait orientation](code_progress.md#portrait-orientation) and
+   [tile loaders and NPC IDs](code_progress.md#portrait-tiles-and-npc-ids)
+   extend the continuous run from 0x02014FF0 to 0x02017EDC, covering
+   126 functions and 726 text relocations. Next, trace the 100-byte
+   record built from the save profile at 0x02017EDC and its overlay 6 callers.
    The [0xA81 replay](formats/rpg_ws.md#commands-0xa81-and-0xa82)
    covers mode 1, kinds 3–5 and modes 5–9. The deck loaders still need
    testing with real files.

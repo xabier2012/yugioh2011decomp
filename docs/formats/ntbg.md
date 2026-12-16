@@ -475,6 +475,12 @@ decompressed member. In-game placement still needs confirmation.
 
 ### OBJD tiles
 
+The [face and hair loaders](../code_progress.md#portrait-tiles-and-npc-ids)
+call `Ntbg_GetObjectTiles` at 0x0201B5B4. It returns block +0x20 plus
+the length at +0x0C rounded up to four bytes. With a five-byte table
+in a synthetic OBJD block following PALT, the copy starts at offset
+0x28 within OBJD. The loaders choose a fixed copy size for each layer.
+
 The NTBG reader calls 0x0201BF58 at 0x0201C08A. It takes the table pointer
 from block +0x20, divides the table byte count by the stride and saves
 the low nibble of the shape byte. The transfer at 0x0201BFB4 uses the size

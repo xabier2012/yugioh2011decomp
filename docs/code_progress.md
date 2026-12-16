@@ -84,6 +84,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 18 | 0x021550A4–0x02155774 | Game | Four [submenu functions](shift.md#main-menu-submenus) build the list, load row graphics, filter actions by profile and prepare option text. The linked handler at 0x02154D40 calls the builder when the selected page has a child table. |
 | Overlay 18 | 0x02153E44–0x02154F04, 0x02155DB8–0x02155E38, 0x02156730–0x021572CC | Game | [Menu input and exits](shift.md#main-menu-input-and-exits), option checks, cursor position, dialog setup and update. The helper at 0x0215482C checks a local table or calls `Save_ReadDownload` for actions 0x2003 and 0x2004. |
 | Overlay 18 | 0x02158EB8–0x02159F48 | Game | Eight [tutorial selector functions](shift.md#tutorial-selection) initialize and close the list, draw the visible rows, handle input, choose labels and test the profile unlock bit. |
+| Overlay 21 | 0x02158C5C–0x02159330, 0x0215BD74–0x0215C670 | Game | Two callers of the [portrait tile loaders](#portrait-tiles-and-npc-ids) and the function that calls the first at 0x0215C1F0 before [mirroring](#portrait-orientation). |
 | Overlay 31 | 0x0215F3CC–0x0215F760 | Game | [Menu destination](shift.md#main-menu-destinations) with 14 routes and three direct stage handlers, followed by the script offset resolver at 0x0215F744. |
 | Overlay 31 | 0x021642DC–0x021642F8, 0x02164FEC–0x02165160, 0x02165678–0x02166A7C | Game | The dispatcher selects [0xA81 and 0xA82](formats/rpg_ws.md#commands-0xa81-and-0xa82) and [0x550](formats/rpg_ws.md#sprite-requests-for-command-0x550). The following converter and two wrappers handle RPG directories and extensions. Other command paths remain open. |
 | Overlay 31 | 0x02167008–0x021672A4, 0x02169E64–0x0216A0E4, 0x02173664–0x021737C4 | Game | The [2D loader](formats/rpg_ws.md#sprite-requests-for-command-0x550) is shared by the [minimap](formats/rader_map.md) marker and the two script sprite slots. The minimap releases previous buffers before loading the marker and reading the projection table. |
@@ -249,7 +250,7 @@ the fourth participant from the story value to the script value.
 connects the little-endian readers to the post-duel handlers. Its 1,408
 bytes and 87 text relocations bring the complete unit to 14 functions,
 1,940 bytes and 131 text relocations. The continuous stretch linked from C
-at 0x02014FF0–0x02017BF8 covers 122 functions and 682 text relocations.
+at 0x02014FF0–0x02017EDC covers 126 functions and 726 text relocations.
 
 Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
 The routine copies the name, reads four slots and selects the source of
@@ -344,6 +345,56 @@ pixel buffer and both guards. Ten independent RAM changes failed
 these checks, including a redirected jump table entry and a shortened
 loop at each call site. The replay stops at 0x0215C330 before upload.
 The visible orientation during a duel remains open.
+
+## Portrait tiles and NPC IDs
+
+The five functions in [portrait.c](../src/main/portrait.c) match 1,594
+code bytes, two bytes of alignment and 68 bytes of tables. The objects
+agree on 45 text relocations and 17 data pointers. The side tables
+at 0x020A9EC4 and 0x020A9ECC hold `_l` and `_r`. The expression tables
+at 0x020A9EE8 and 0x020A9EF4 hold `n`, `s` and `a`. Three duplicate
+tables have no known references in this unit. A fourth at 0x020A9F00
+and the path strings still come from delinked objects.
+
+The [replay](../tools/check_portrait.py) runs the linked overlay 21
+instructions that call both loaders. It supplies the appearance, expression,
+destination buffers and file results. The linked formatter, [OBJD reader](formats/ntbg.md#objd-tiles)
+and byte copy run on the emulated CPU.
+
+| Calls into face and hair loaders | Face bytes | Hair bytes |
+| --- | ---: | ---: |
+| 0x02158D1C and 0x02158D30 | 2,560 | 1,280 |
+| 0x0215912C and 0x02159140 in the tag loop | 1,280 | 640 |
+
+NPC faces use the number after clearing bit 31 and return zero bytes
+for hair. For edited faces, bit 27 selects the mark directory and
+adds 16 to the style unless the face number is 9. Hair ignores this
+flag. Bit 16 of the expression selects the right side. A zero stored
+size causes a retry without the side suffix.
+
+**Path length.** Both directory strings are concatenated literally.
+In a controlled tag case the first probe was
+`/Duel2D/F//Duel2D/mark_editface_tag/face_F1702n_r.LZ5bg`.
+Its 56 bytes including NUL reach the alignment word after the 52-byte
+area at SP+0x24. The exact original array declaration is unknown.
+Avoid this combination in new calls. No BYYP PAC member matched the
+numbered `face_M`, `face_F`, `hair_M`, `hair_F` or `npc_` patterns.
+The test uses synthetic files. Whether gameplay reaches these paths
+and what appears on screen remain open.
+
+**NPC numbers.** At 0x02017E88 the result is the signed remainder
+modulo 1,000. At 0x02017E98 the inputs 278, 279, 280 and 281 give
+300, 1388, 22 and 220 respectively before the general rule applies.
+For example, 1279 gives 279. The format strings at 0x0214B518 and
+0x0214B538 in overlay 1 use this second result for BustupR and BustupL.
+Overlay 3 uses the same number at 0x02290844 and 0x02290864.
+`BustupR.pac` has NCGR, NCER, NANR and NCLR for 300, 022 and 220.
+Only 220 also has all four in `BustupL.pac`. Neither contains `bu1388`.
+
+The replay checks 16 inputs per ID function and six appearance cases
+with and without side-specific files. It checks paths, sizes, buffer
+guards and releases. Twelve isolated changes in `shift` RAM failed
+the checks, including incorrect sizes, substituted IDs and suffixes.
 
 ## Overlay 0 display effects
 

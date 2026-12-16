@@ -1010,10 +1010,10 @@ DuelRecords_FindPairAlt kind:function(thumb,size=0xc) addr:0x020177ec
 DuelProfile_GetWeights kind:function(thumb,size=0x68) addr:0x020177f8
 RomFile_ReadRange kind:function(thumb,size=0x40) addr:0x02017860
 Portrait_KeepOrientation kind:function(thumb,size=0x358) addr:0x020178a0
-func_02017bf8 kind:function(thumb,size=0x188) addr:0x02017bf8
-func_02017d80 kind:function(thumb,size=0x108) addr:0x02017d80
-func_02017e88 kind:function(thumb,size=0xe) addr:0x02017e88
-func_02017e98 kind:function(thumb,size=0x44) addr:0x02017e98
+Portrait_LoadFace kind:function(thumb,size=0x188) addr:0x02017bf8
+Portrait_LoadHair kind:function(thumb,size=0x108) addr:0x02017d80
+Portrait_GetBaseNpcId kind:function(thumb,size=0xe) addr:0x02017e88
+Portrait_GetBustupId kind:function(thumb,size=0x44) addr:0x02017e98
 func_02017edc kind:function(thumb,size=0x100) addr:0x02017edc
 func_02017fdc kind:function(thumb,size=0x1c) addr:0x02017fdc
 func_02017ff8 kind:function(thumb,size=0xd8) addr:0x02017ff8
@@ -1097,7 +1097,7 @@ func_0201b514 kind:function(thumb,size=0x56) addr:0x0201b514
 func_0201b56c kind:function(thumb,size=0x1c) addr:0x0201b56c
 func_0201b588 kind:function(thumb,size=0x10) addr:0x0201b588
 func_0201b598 kind:function(thumb,size=0x1c) addr:0x0201b598
-func_0201b5b4 kind:function(thumb,size=0x1c) addr:0x0201b5b4
+Ntbg_GetObjectTiles kind:function(thumb,size=0x1c) addr:0x0201b5b4
 func_0201b5d0 kind:function(thumb,size=0x10) addr:0x0201b5d0
 func_0201b5e0 kind:function(thumb,size=0x120) addr:0x0201b5e0
 func_0201b700 kind:function(thumb,size=0xa0) addr:0x0201b700
@@ -6398,15 +6398,19 @@ gFileLZMarker kind:data(any) addr:0x020a9e88
 data_020a9e8c kind:data(any) addr:0x020a9e8c
 gSoundTimer kind:data(any) addr:0x020a9e90
 @63 kind:data(any) addr:0x020a9e98 local
-data_020a9ea0 kind:data(any) addr:0x020a9ea0
-data_020a9ea4 kind:data(any) addr:0x020a9ea4
-data_020a9ea8 kind:data(any) addr:0x020a9ea8
-data_020a9eac kind:data(any) addr:0x020a9eac
-data_020a9eb0 kind:data(any) addr:0x020a9eb0
-data_020a9ec4 kind:data(any) addr:0x020a9ec4
-data_020a9ecc kind:data(any) addr:0x020a9ecc
-data_020a9ee8 kind:data(any) addr:0x020a9ee8
-data_020a9ef4 kind:data(any) addr:0x020a9ef4
+sPortraitExpressionS kind:data(any) addr:0x020a9ea0
+sPortraitExpressionA kind:data(any) addr:0x020a9ea4
+sPortraitExpressionN kind:data(any) addr:0x020a9ea8
+sPortraitLeft kind:data(any) addr:0x020a9eac
+sPortraitRight kind:data(any) addr:0x020a9eb0
+sUnusedSidesB kind:data(any) addr:0x020a9ebc local
+_ZZ17Portrait_LoadFacejiPviE5sides_0 kind:data(any) addr:0x020a9ec4 local
+_ZZ17Portrait_LoadHairjiPviE5sides_0 kind:data(any) addr:0x020a9ecc local
+sUnusedSidesA kind:data(any) addr:0x020a9ed4 local
+sUnusedExpressions kind:data(any) addr:0x020a9edc local
+_ZZ17Portrait_LoadFacejiPviE11expressions kind:data(any) addr:0x020a9ee8 local
+_ZZ17Portrait_LoadHairjiPviE11expressions kind:data(any) addr:0x020a9ef4 local
+sPortraitExtraExpressions kind:data(any) addr:0x020a9f00
 data_020a9f0c kind:data(any) addr:0x020a9f0c
 data_020a9f3c kind:data(any) addr:0x020a9f3c
 data_020a9f54 kind:data(any) addr:0x020a9f54
@@ -6514,24 +6518,24 @@ data_020aa55c kind:data(any) addr:0x020aa55c
 data_020aa584 kind:data(any) addr:0x020aa584
 data_020aa5d8 kind:data(any) addr:0x020aa5d8
 data_020aa7d4 kind:data(any) addr:0x020aa7d4
-data_020aaa30 kind:data(any) addr:0x020aaa30
-data_020aaa40 kind:data(any) addr:0x020aaa40
-data_020aaa4c kind:data(any) addr:0x020aaa4c
-data_020aaa50 kind:data(any) addr:0x020aaa50
-data_020aaa54 kind:data(any) addr:0x020aaa54
-data_020aaa60 kind:data(any) addr:0x020aaa60
-data_020aaa6c kind:data(any) addr:0x020aaa6c
-data_020aaa8c kind:data(any) addr:0x020aaa8c
-data_020aaaa8 kind:data(any) addr:0x020aaaa8
-data_020aaabc kind:data(any) addr:0x020aaabc
-data_020aaacc kind:data(any) addr:0x020aaacc
-data_020aaae4 kind:data(any) addr:0x020aaae4
-data_020aaaf8 kind:data(any) addr:0x020aaaf8
-data_020aab14 kind:data(any) addr:0x020aab14
-data_020aab2c kind:data(any) addr:0x020aab2c
-data_020aab3c kind:data(any) addr:0x020aab3c
-data_020aab48 kind:data(any) addr:0x020aab48
-data_020aab68 kind:data(any) addr:0x020aab68
+sPortraitTagHairDir kind:data(any) addr:0x020aaa30
+sPortraitHairDir kind:data(any) addr:0x020aaa40
+sPortraitFemale kind:data(any) addr:0x020aaa4c
+sPortraitMale kind:data(any) addr:0x020aaa50
+sPortraitFemaleDir kind:data(any) addr:0x020aaa54
+sPortraitMaleDir kind:data(any) addr:0x020aaa60
+sPortraitHairSideFormat kind:data(any) addr:0x020aaa6c
+sPortraitHairFormat kind:data(any) addr:0x020aaa8c
+sPortraitTagNpcDir kind:data(any) addr:0x020aaaa8
+sPortraitNpcDir kind:data(any) addr:0x020aaabc
+sPortraitNpcSideFormat kind:data(any) addr:0x020aaacc
+sPortraitNpcFormat kind:data(any) addr:0x020aaae4
+sPortraitTagMarkDir kind:data(any) addr:0x020aaaf8
+sPortraitMarkDir kind:data(any) addr:0x020aab14
+sPortraitTagFaceDir kind:data(any) addr:0x020aab2c
+sPortraitFaceDir kind:data(any) addr:0x020aab3c
+sPortraitFaceSideFormat kind:data(any) addr:0x020aab48
+sPortraitFaceFormat kind:data(any) addr:0x020aab68
 data_020aab84 kind:data(any) addr:0x020aab84
 data_020aab90 kind:data(any) addr:0x020aab90
 data_020aaba8 kind:data(any) addr:0x020aaba8

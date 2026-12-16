@@ -398,6 +398,15 @@ helper nor around the caller (tried for `Pac_GetIndex`).
 
 ### Check the order of local data
 
+In [portrait.c](../src/main/portrait.c), declaring the suffix tables
+as external arrays left 181 of 196 halfwords in the face loader and
+113 of 132 in the hair loader in place. The stores of arguments to
+`OS_SPrintf` moved relative to the table loads. Function-local static
+arrays of pointers to constant characters reproduce both functions.
+Making the pointers themselves constant lets mwcc reuse the expression
+load across calls. Check the [table offsets](code_progress.md#portrait-tiles-and-npc-ids)
+as well as the instructions. Equal contents can hide a different order.
+
 Compare the complete `.data` section before linking a unit. In
 [`game_startup.c`](../src/main/game_startup.c), six separate static
 arrays of ten colors each gave a full objdiff match, yet mwcc emitted

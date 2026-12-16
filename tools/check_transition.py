@@ -2644,7 +2644,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "both OAM managers and uploads, duel timer sprites, BG0 controls, duel rotations and side markers, "
         "phase button assets, hit tests and animations, "
         "duel start animation, duel cleanup, "
-        "14 routes in 31, 0xA81 deck selection, 0xA82, 72 profile weight cases, portrait orientation, "
+        "14 routes in 31, 0xA81 deck selection, 0xA82, 72 profile weight cases, portrait orientation and loads, "
         "13 post-duel modes and 49 deck pairs, 35 -> 18, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"
     )

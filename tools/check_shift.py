@@ -585,6 +585,16 @@ def check_shared_sites(module: str, start: int, original: bytes, shifted: bytes,
             sys.exit("ov049: command size table changed or misplaced")
 
 
+def check_main_indices(start: int, original: bytes, shifted: bytes, layout: Layout) -> None:
+    """Packed indices can look like BSS pointers, including into the sound buffer."""
+    for address, size in ((0x020AAD50, 512), (0x020AE77C, 64)):
+        offset = address - start
+        moved = offset + layout.offset("main", address)
+        for i in range(0, size, 4):
+            check(f"main index table word {address + i:#010x}",
+                  word(shifted, moved + i), word(original, offset + i))
+
+
 def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
     module = "main" if folder.name == "arm9" else folder.name
     stem = "arm9" if module == "main" else module
@@ -598,6 +608,8 @@ def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
     base = start + layout.bases.get(module, 0)
     check_callbacks(module, start, original, shifted, layout)
     check_shared_sites(module, start, original, shifted, layout)
+    if module == "main":
+        check_main_indices(start, original, shifted, layout)
     count = 0
     for line in (folder / "relocs.txt").read_text().splitlines():
         if not line.startswith("from:"):

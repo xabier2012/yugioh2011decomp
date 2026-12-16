@@ -28,6 +28,10 @@ translation unit still requires the [normal workflow](../CONTRIBUTING.md).
 
 Run this on the matching sources. It requires the ordinary ROM to pass SHA-1.
 
+The checker also compares two [packed index tables](dsd_fixes.md#15-sound-work-buffer)
+byte for byte. In the main growth test the tables move by 96 bytes.
+The old relocation records added 96 to four words inside them.
+
 ```sh
 ninja shift
 python -m pytest -q tools/test_shift.py
@@ -373,6 +377,15 @@ Rejecting 31 still attempts overlay 1 and leaves the previous IDs
 with the loaded flag clear. A separate extra load changes the DMA
 field in emulated RAM and checks the retained second ID on unload.
 
+The [sound checks](code_progress.md#sound-initialization-and-timer)
+run the linked VBlank setter, check initialization on success and failure,
+and verify shutdown. They cover a two-frame countdown, immediate expiration
+at 0 and −2, repeated polls and reset while active. The ARM sound routines
+are intercepted, so the checks establish call order and arguments only.
+Audio output remains untested. In separate RAM tests, changing the fifth
+argument from 24 to 25, decrementing twice per frame or skipping the cue
+clear each failed its corresponding check.
+
 The [model overlay test](code_progress.md#duel-model-overlays) uses
 the overlay table from each tested ROM for queries about 5 and 49.
 On the base link the secondary heap starts at 0x022E2820, after
@@ -626,7 +639,7 @@ with A. It checks the Spanish button resource, the final fade and the
 [in-memory profile](formats/save.md#new-game-profile-fields).
 
 Stage 7 at 0x0214CE60 starts a countdown of 30. The test calls
-0x020176F0 once per frame to advance it. Cleanup clears the VBlank
+`Sound_Update` once per frame to advance it. Cleanup clears the VBlank
 callback, releases display buffers 2 and 1 and requests text, card and
 heap cleanup. The terminator then requests (7, 18) with the relocated
 overlay 18 entry point. The test substitutes graphics transfers, avatar

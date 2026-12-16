@@ -3,7 +3,7 @@
 import struct
 
 import pytest
-from check_shift import Layout, check_callbacks, check_module, destination, expected_layout
+from check_shift import Layout, check_callbacks, check_main_indices, check_module, destination, expected_layout
 from fix_header_crc import SECURE_AREA_CRC, crc16, secure_crc
 
 
@@ -31,6 +31,25 @@ def test_secure_crc_with_opaque_prefix():
 ])
 def test_branch_destination(kind, address, instruction, target):
     assert destination(kind, address, instruction) == target
+
+
+def test_main_packed_indices_move_without_relocation():
+    start = 0x020AAD50
+    original = bytearray(0x020AE7BC - start)
+    for i in range(256):
+        struct.pack_into("<H", original, 2 * i, ((i >> 4) << 8) | (i & 15))
+    for row, (step, first) in enumerate(((1, 0), (5, 1), (3, 5), (7, 0))):
+        for i in range(16):
+            original[0x020AE77C - start + row * 16 + i] = (step * i + first) % 16
+
+    shifted = bytes(96) + original
+    layout = Layout("shift", {})
+    check_main_indices(start, original, shifted, layout)
+    for address in (0x020AADA4, 0x020AADA8, 0x020AADAC, 0x020AE7A8):
+        broken = bytearray(shifted)
+        broken[address - start + 96] += 96
+        with pytest.raises(SystemExit, match=f"index table word {address:#010x}"):
+            check_main_indices(start, original, broken, layout)
 
 
 def test_overlay_id_stays_fixed_when_both_modules_move(tmp_path):

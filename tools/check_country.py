@@ -798,14 +798,14 @@ def check_country(
         check("profile language", word(profile + 0x243C) >> 27 & 7, 5)
 
     def finish_setup():
-        timer = addresses["data_020a9e90"] + 4
+        timer = addresses["gSoundTimer"] + 4
         freed.clear()
         cleanup.clear()
         frame()
         for remaining in range(30, 0, -1):
             check("setup countdown", word(timer), remaining)
             check("waiting for cleanup", word(setup), 7)
-            invoke(addresses["func_020176f0"] | 1)
+            invoke(addresses["Sound_Update"] | 1)
             frame()
         check("setup terminator", word(setup), 8)
         check("cleared VBlank", word(current + 4), 0)

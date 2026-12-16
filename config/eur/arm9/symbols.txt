@@ -994,12 +994,12 @@ Overlay_SetModelState2 kind:function(thumb,size=0x14) addr:0x02017588
 Overlay_SetModelState1 kind:function(thumb,size=0x14) addr:0x0201759c
 Overlay_LoadModels kind:function(thumb,size=0x98) addr:0x020175b0
 Overlay_UnloadModels kind:function(thumb,size=0x64) addr:0x02017648
-func_020176ac kind:function(thumb,size=0x34) addr:0x020176ac
-func_020176e0 kind:function(thumb,size=0x10) addr:0x020176e0
-func_020176f0 kind:function(thumb,size=0x18) addr:0x020176f0
-func_02017708 kind:function(thumb,size=0x10) addr:0x02017708
-func_02017718 kind:function(thumb,size=0x24) addr:0x02017718
-func_0201773c kind:function(thumb,size=0x2c) addr:0x0201773c
+Sound_Init kind:function(thumb,size=0x34) addr:0x020176ac
+Sound_Shutdown kind:function(thumb,size=0x10) addr:0x020176e0
+Sound_Update kind:function(thumb,size=0x18) addr:0x020176f0
+Sound_ResetTimer kind:function(thumb,size=0x10) addr:0x02017708
+Sound_StartTimer kind:function(thumb,size=0x24) addr:0x02017718
+Sound_PollTimer kind:function(thumb,size=0x2c) addr:0x0201773c
 DuelRecords_GetParticipantId kind:function(thumb,size=0x8) addr:0x02017768
 DuelRecords_GetDeckIndex kind:function(thumb,size=0x8) addr:0x02017770
 DuelRecords_GetPackedPair kind:function(thumb,size=0xc) addr:0x02017778
@@ -6396,8 +6396,8 @@ gFileSettings kind:data(any) addr:0x020a9ccc
 gOverlayEntries kind:data(any) addr:0x020a9cf8
 gFileLZMarker kind:data(any) addr:0x020a9e88
 data_020a9e8c kind:data(any) addr:0x020a9e8c
-data_020a9e90 kind:data(any) addr:0x020a9e90
-data_020a9e98 kind:data(any) addr:0x020a9e98
+gSoundTimer kind:data(any) addr:0x020a9e90
+@63 kind:data(any) addr:0x020a9e98 local
 data_020a9ea0 kind:data(any) addr:0x020a9ea0
 data_020a9ea4 kind:data(any) addr:0x020a9ea4
 data_020a9ea8 kind:data(any) addr:0x020a9ea8
@@ -7295,7 +7295,6 @@ data_020af0f0 kind:data(any) addr:0x020af0f0
 data_020af118 kind:data(any) addr:0x020af118
 data_020af120 kind:bss addr:0x020af120
 data_020af1b0 kind:bss addr:0x020af1b0
-data_020b020a kind:bss addr:0x020b020a
 data_020b0ab0 kind:bss addr:0x020b0ab0
 data_020b0af0 kind:bss addr:0x020b0af0
 data_020b22f0 kind:bss addr:0x020b22f0
@@ -7468,16 +7467,7 @@ data_020b9924 kind:bss addr:0x020b9924
 data_020b992c kind:bss addr:0x020b992c
 gOverlayState kind:bss addr:0x020b9970
 sFileTableBuffer kind:bss addr:0x020b99c4 local
-data_020bb9c4 kind:bss addr:0x020bb9c4
-data_020c0b0a kind:bss addr:0x020c0b0a
-data_020c206d kind:bss addr:0x020c206d
-data_020d020c kind:bss addr:0x020d020c
-data_020e0fde kind:bss addr:0x020e0fde
-data_020ef022 kind:bss addr:0x020ef022
-data_020f020e kind:bss addr:0x020f020e
-data_020f0c09 kind:bss addr:0x020f0c09
-data_02100002 kind:bss addr:0x02100002
-data_02110002 kind:bss addr:0x02110002
+gSoundWork kind:bss addr:0x020bb9c4
 _ZZ20DeckList_GetFilePathiE4path kind:bss addr:0x021110f4 local
 _ZZ13func_020181f8iE4name kind:bss addr:0x02111114 local
 data_02111154 kind:bss addr:0x02111154

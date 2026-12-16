@@ -550,6 +550,26 @@ at 0x148. The shift checker verifies the original ID, the declared
 overlay and the unchanged value at the relocated site. The direct load
 at 0x020175DA uses an immediate 49 and needs no relocation.
 
+## 15. Sound work buffer
+
+The call at 0x020176BA passes 0x020BB9C4 and size 0x55730, ending at
+the first deck path buffer at 0x021110F4. Keep the relocation at
+0x020176D4 to `gSoundWork`. Three spurious main loads point inside
+the [sound buffer](../src/main/sound.c). Checking both tables in full
+exposes a fourth pointing into earlier BSS. Remove all four loads.
+
+| Site | Original word | Evidence |
+| --- | --- | --- |
+| 0x020AADA4 | 0x020B020A | Entries 42 and 43 are 0x020A and 0x020B. Remove the now unreferenced BSS label at 0x020B020A. |
+| 0x020AADA8 | 0x020D020C | The table at 0x020AAD50 contains 256 halfwords. Entry `i` is `((i >> 4) << 8) \| (i & 15)`. The code using the literal at 0x0201C588 reads halfwords. |
+| 0x020AADAC | 0x020F020E | The next two entries in the same row are 0x020E and 0x020F. |
+| 0x020AE7A8 | 0x020F0C09 | The routine at 0x0207A9D0 indexes the 64 bytes at 0x020AE77C with byte loads. The third row is `(3*i + 5) % 16` for `i` from 0 through 15. |
+
+After dropping those loads, no relocation targets any of the nine
+interior BSS labels. Remove the labels from `symbols.txt`. Run
+`ninja shift` to check both tables in full. Retaining those loads
+would change the four low bytes to 0x6A, 0x6C, 0x6E and 0x69.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

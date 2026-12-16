@@ -17,6 +17,7 @@
 #include "save.h"
 #include "save_events.h"
 #include "script.h"
+#include "sound.h"
 #include "touch.h"
 #include "variables.h"
 
@@ -143,7 +144,6 @@ void func_02009710(void *(*alloc)(s32 size));
 void func_0200971c(void (*free)(void *ptr));
 s32 func_02010124(void);
 void func_02010130(void);
-void func_020176ac(void);
 void func_0201dce4(void);
 void func_0201dd54(void);
 void func_0203e158(void);
@@ -189,7 +189,7 @@ void Game_Init(void) {
     OS_GetArenaHi(4);
 
     gSaveLockId = OS_GetLockID();
-    func_020176ac();
+    Sound_Init();
     Overlay_Init();
     Pac_Init();
     status = func_02010124();
@@ -385,7 +385,7 @@ BOOL func_01ffbd00(void);
     } while (0)
 
 void Game_ProcessFrameQueues(void) {
-    func_020176f0();
+    Sound_Update();
     ScriptLoad_RunNext(SCRIPT_LOAD_ONLY);
     func_02052f50();
     GAME_UPDATE_FRAME_COUNTERS();
@@ -490,7 +490,7 @@ void Game_MainLoop(void) {
             if (data_020b910c.frameCallback != NULL) {
                 data_020b910c.frameCallback();
             } else {
-                func_020176f0();
+                Sound_Update();
                 func_02052f50();
                 GAME_UPDATE_FRAME_COUNTERS();
             }

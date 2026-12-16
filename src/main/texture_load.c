@@ -4,6 +4,7 @@
 #include "gx.h"
 #include "registers.h"
 #include "save.h"
+#include "sound.h"
 #include "variables.h"
 
 // Both callers account for elapsed frames outside the transfer window.
@@ -11,7 +12,7 @@
     do {                                                                   \
         s32 line = REG_VCOUNT;                                             \
         if (line < 192 || line > 204) {                                    \
-            func_020176f0();                                               \
+            Sound_Update();                                                \
             func_02052f50();                                               \
             SAVE_PROFILE->frames += gGameState.pendingFrames;              \
             gGameState.frameFlags = 0;                                     \

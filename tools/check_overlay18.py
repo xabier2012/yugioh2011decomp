@@ -158,7 +158,7 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
     pointer = addresses["data_ov018_0215e680"]
     game = addresses["gGameState"]
     profile = addresses["gSaveProfile"]
-    timer = addresses["data_020a9e90"]
+    timer = addresses["gSoundTimer"]
     flags = addresses["data_020b98fc"]
     props_at, ids_at = 0x02350000, 0x02360000
 

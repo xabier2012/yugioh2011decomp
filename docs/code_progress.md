@@ -156,6 +156,25 @@ slot and the reservation flag at +0x34 before restoring overlay 5.
 It clears the model state even if the secondary heap remains active.
 See the [linked heap checks](shift.md#main-loop).
 
+## Sound initialization and timer
+
+The [six Thumb wrappers](../src/main/sound.c) at 0x020176AC–0x02017768
+link from C. The 188 code bytes and 16 initialized bytes match the
+original image. The 16 relocations agree after resolving the four
+references to the first data section to its sole object, `gSoundTimer`.
+The path literal occupies a separate section immediately after the timer.
+Check the linked order as well as objdiff. A named array for the path
+put it before the timer in the compiled object.
+
+`Sound_Init` passes `/sound/`, the 350,000-byte work buffer and two
+parameters (10 and 24) to the ARM library. Its third VBlank callback
+is installed only on success. The call at 0x020356EC runs either way.
+`Sound_Update` services the library and decrements positive frame counts.
+`Sound_PollTimer` returns 0 for −1, 1 while positive and 2 otherwise.
+Expiration passes the saved cue to 0x02033B5C and clears only the cue,
+so a second poll passes −1. [Linked checks](shift.md#main-loop)
+exercise the wrappers with the library intercepted.
+
 ## Localized file loading
 
 The [file helpers](../src/main/file.c) link eleven functions from 0x02016848
@@ -367,7 +386,7 @@ The first comparison precedes the bounds check, so callers need a nonempty array
 The [texture load wrappers](../src/main/texture_load.c) at 0x0201526C
 and 0x020152B0 sample VCOUNT once. On lines 192 through 204 inclusive
 they go straight to the corresponding GX routine. Otherwise they call
-0x020176F0 and 0x02052F50, add the pending frames at +0x28 to the save
+`Sound_Update` and 0x02052F50, add the pending frames at +0x28 to the save
 profile's frame count and clear +0x14 and +0x28. They also store the
 previous pending count minus one at +0x2C and increment +0x38.
 

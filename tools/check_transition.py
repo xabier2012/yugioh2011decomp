@@ -80,10 +80,10 @@ STUBS_6 = (
     "func_02084380",
     "GX_SetBankForSubOBJExtPltt",
     "func_0208c7b4",
-    "func_020176e0",
+    "Sound_Shutdown",
     "func_02054cec",
     "Heap_Alloc",
-    "func_020176ac",
+    "Sound_Init",
     "func_02052f50",
     "func_ov006_021b194c",
     "func_ov006_021b19f0",
@@ -909,7 +909,7 @@ def check_game_init(cpu, addresses, call, store, word):
         "func_02051b90", "func_02052518", "func_02052738", "func_02082568",
         "func_0208a1dc", "func_0208a418", "func_02092158", "func_020920f0",
         "Touch_Init", "func_0208254c", "OS_GetArenaLo", "OS_GetArenaHi",
-        "OS_GetLockID", "func_020176ac", "Overlay_Init", "Pac_Init",
+        "OS_GetLockID", "Sound_Init", "Overlay_Init", "Pac_Init",
         "func_02010124", "func_020096c4", "OS_GetOwnerInfo", "Save_InitBackup",
         "Save_InitProfile", "func_0204a90c", "func_0201dd54", "Save_IsProfileCorrupt",
         "func_0201dce4", "func_02011b84",
@@ -1209,7 +1209,7 @@ def check_frame_loop(root, addresses):
     updates = ["func_02014efc", "Touch_Update", "func_020104ec", "func_02009954"]
     common = ["Overlay_ApplyTransition", "Game_UpdateLid"]
     alternate = "func_ov028_0214ca5c"
-    counters = ["func_020176f0", "func_02052f50"]
+    counters = ["Sound_Update", "func_02052f50"]
     queues = "Game_ProcessFrameQueues"
 
     def store(ptr, value):
@@ -1300,6 +1300,90 @@ def check_frame_loop(root, addresses):
                 check("extra frames", word(state + 0x2C), 2)
 
 
+def check_sound(cpu, addresses, call, store, word):
+    """Run the game wrappers and the third VBlank setter with the ARM sound library intercepted."""
+    timer = addresses["gSoundTimer"]
+    slot = addresses["gGameState"] + 0xC
+    cue = 0x08F00042
+    idle = 0xFFFFFFFF
+    calls = []
+
+    def library(uc, pc, size, name):
+        args = [uc.reg_read(reg) for reg in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)]
+        args.append(word(uc.reg_read(UC_ARM_REG_SP)))
+        calls.append(name)
+        result = 0
+        if name == "func_02031d74":
+            if cpu.mem_read(args[0], 8) != b"/sound/\0" or args[1:] != [addresses["gSoundWork"], 350000, 10, 24]:
+                raise ValueError(f"sound initialization arguments {args}")
+            result = success
+        elif name in ("func_020356ec", "func_020314b8"):
+            check(name, args[0], 1)
+            check("sound callback at library call", word(slot), expected_slot)
+        elif name == "func_020358b8":
+            check("frames before cue lookup", word(timer + 4), frames)
+            result = cue
+        elif name == "func_0203641c":
+            check("saved sound cue", word(timer), cue)
+            if args != [0x08F00000, 1, frames, frames, frames]:
+                raise ValueError(f"sound timer arguments {args}")
+        elif name == "func_02033b5c":
+            check("expired cue", args[0], expected_cue)
+            check("cue option", args[1], 0)
+        uc.reg_write(UC_ARM_REG_R0, result)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    def expect(*names):
+        if calls != list(names):
+            raise ValueError(f"sound calls {calls}, expected {names}")
+        calls.clear()
+
+    hooks = []
+    for name in ("func_02031d74", "func_020356ec", "func_020314b8", "func_02032894",
+                 "func_020358b8", "func_0203641c", "func_02033b5c"):
+        pc = addresses[name]
+        hooks.append(cpu.hook_add(UC_HOOK_CODE, library, name, begin=pc, end=pc))
+
+    check("initial cue", word(timer), idle)
+    check("initial frames", word(timer + 4), idle)
+    for success in (0, 1):
+        store(slot, RETURN | 1)
+        expected_slot = addresses["func_02031da4"] if success else RETURN | 1
+        call("Sound_Init")
+        expect("func_02031d74", "func_020356ec")
+        call("Sound_Shutdown")
+        expect("func_020314b8")
+        check("cleared sound callback", word(slot), 0)
+
+    # Only -1 means idle. A negative duration of -2 expires immediately.
+    for frames, countdown, expired in ((2, (1, 0), 0), (0, (), 0), (0xFFFFFFFE, (), 0xFFFFFFFE)):
+        call("Sound_StartTimer", frames)
+        expect("func_020358b8", "func_0203641c")
+        for remaining in countdown:
+            check("busy timer", call("Sound_PollTimer"), 1)
+            call("Sound_Update")
+            expect("func_02032894")
+            check("sound countdown", word(timer + 4), remaining)
+        call("Sound_Update")
+        expect("func_02032894")
+        check("expired frames", word(timer + 4), expired)
+        for expected_cue in (cue, idle):
+            check("expired timer", call("Sound_PollTimer"), 2)
+            expect("func_02033b5c")
+            check("cleared cue", word(timer), idle)
+
+    frames = 5
+    call("Sound_StartTimer", frames)
+    expect("func_020358b8", "func_0203641c")
+    call("Sound_ResetTimer")
+    check("reset cue", word(timer), idle)
+    check("reset frames", word(timer + 4), idle)
+    check("idle timer", call("Sound_PollTimer"), 0)
+    expect()
+    for hook in hooks:
+        cpu.hook_del(hook)
+
+
 def check_frame_helpers(root, addresses, ntbg):
     """Run the frame poll with idle and populated queues, then exercise the individual helpers."""
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
@@ -1332,6 +1416,8 @@ def check_frame_helpers(root, addresses, ntbg):
         check(name, cpu.reg_read(UC_ARM_REG_PC), RETURN)
         return cpu.reg_read(UC_ARM_REG_R0)
 
+    check_sound(cpu, addresses, call, store, word)
+
     def stub(uc, pc, size, name):
         result = 0
         if pc == compare:
@@ -1341,7 +1427,7 @@ def check_frame_helpers(root, addresses, ntbg):
         elif pc == callback:
             calls.append(pc)
             result = response
-        elif name in ("Display_RunNextTransfer", "func_020176f0", "func_02052f50"):
+        elif name in ("Display_RunNextTransfer", "Sound_Update", "func_02052f50"):
             if name == "Display_RunNextTransfer":
                 check("transfer cursor", uc.reg_read(UC_ARM_REG_R0), addresses["gFrameState"])
                 check("texture count", uc.reg_read(UC_ARM_REG_R1), addresses["gFrameState"] + 4)
@@ -1350,11 +1436,11 @@ def check_frame_helpers(root, addresses, ntbg):
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
     idle_hooks = []
-    for name in ("func_020176f0", "ScriptLoad_RunNext", "func_02052f50",
+    for name in ("Sound_Update", "ScriptLoad_RunNext", "func_02052f50",
                  "func_020019ec", "Overlay_GetModelState", "Display_RunNextTransfer"):
         address = addresses[name]
         hook = cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address)
-        if name not in ("func_020176f0", "func_02052f50"):
+        if name not in ("Sound_Update", "func_02052f50"):
             idle_hooks.append(hook)
     for address in (callback, compare):
         cpu.hook_add(UC_HOOK_CODE, stub, begin=address, end=address)
@@ -1398,7 +1484,7 @@ def check_frame_helpers(root, addresses, ntbg):
             store(state + 0x38, 9)
             call(name)
             sync = line < 192 or line > 204
-            expected = [addresses["func_020176f0"], addresses["func_02052f50"]] if sync else []
+            expected = [addresses["Sound_Update"], addresses["func_02052f50"]] if sync else []
             if calls != expected:
                 raise ValueError(f"{name} sync order at line {line}: {calls}")
             check("profile frames", word(profile + 4), 90 + pending if sync else 90)
@@ -2456,7 +2542,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         check("preserved callback", word(current), installed)
     print(
         f"{root} OK: IRQ setup, VBlank dispatch, lid handling, heap callbacks, duel records, 10 post-duel cases, "
-        "frame poll, transfer queue, GX copies, gradients, bank reset, arrays, "
+        "sound initialization and timer, frame poll, transfer queue, GX copies, gradients, bank reset, arrays, "
         "displays, sprite order and affine slots, touch sampling and tap history, windows, fades, Flash paths, "
         f"frame queue drain and expiry, 2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "

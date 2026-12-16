@@ -482,13 +482,30 @@ def test_tutorial_dispatch_after_main_growth():
         0x02017FD0: 0x80, 0x02017FD4: 0xC0, 0x02017FD8: 0x3300,
         0x02017FF4: 0, 0x020180CC: 0x2400,
     }
-    for site, field in fields.items():
-        struct.pack_into("<I", original, site - start, profile + field)
-        struct.pack_into("<I", shifted, site - start, profile + field + 128)
+    sites = {site: (profile + field, 128, 0) for site, field in fields.items()}
+    # Both slot literal pools follow the 64-byte code insertion. Their targets
+    # straddle the last data insertion, so the two bases move by different amounts.
+    setup = 0x020B878C
+    shared = (
+        setup + 0xF8, setup + 0xFC, setup + 0x38C, profile + 0x40, setup + 0x39C,
+        setup + 0x3A4, setup + 0x3AC, profile + 0x20, setup + 0x41C, setup + 0x420,
+        setup + 0x424, setup + 0x428, profile + 0x3300, setup + 0x42C, profile + 0x80,
+        setup + 0x2DC, setup + 0x430,
+    )
+    saved = (
+        profile, setup + 0x2E4, *shared, setup + 0x80, setup + 0xE8, setup + 0x1E8,
+        setup + 0x21E, setup + 0x21F, setup + 0x220,
+    )
+    for base, pool in ((0x02018714, saved), (0x02018804, (profile, *shared))):
+        for i, pointer in enumerate(pool):
+            sites[base + 4 * i] = (pointer, 128 if pointer >= profile else 96, 64)
+    for site, (pointer, delta, padding) in sites.items():
+        struct.pack_into("<I", original, site - start, pointer)
+        struct.pack_into("<I", shifted, site - start + padding, pointer + delta)
     check_callbacks("main", start, original, shifted, layout)
-    for site in fields:
+    for site, (_, _, padding) in sites.items():
         broken = shifted.copy()
-        broken[site - start] ^= 0x80
+        broken[site - start + padding] ^= 0x80
         with pytest.raises(SystemExit, match=f"main callback/data {site:#010x}"):
             check_callbacks("main", start, original, broken, layout)
     shifted[-4] ^= 0x80

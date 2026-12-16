@@ -68,7 +68,7 @@ def check_byte_readers(root, addresses, table):
         elif name == "Save_SetProfileMode":
             actions.append(("profile", arg))
             return
-        elif name == "func_020185dc":
+        elif name == "DuelSetup_SetPlayer":
             actions.append(("player", arg))
         elif name == "func_02018bd8":
             actions.append(("map", arg, uc.reg_read(UC_ARM_REG_R1)))
@@ -85,7 +85,7 @@ def check_byte_readers(root, addresses, table):
 
     for name in ("Bytes_ReadLE16", "Bytes_ReadLE32", "func_02051aac", "Card_InitFiles",
                  "Card_LoadAll", "GameText_Load", "func_0201b36c", "Save_SetProfileMode",
-                 "func_020185dc", "func_02018bd8", "func_020189b8", "GameText_Get",
+                 "DuelSetup_SetPlayer", "func_02018bd8", "func_020189b8", "GameText_Get",
                  "GameText_Free", "Card_FreeAll"):
         pc = addresses[name]
         cpu.hook_add(UC_HOOK_CODE, trace, name, begin=pc, end=pc)

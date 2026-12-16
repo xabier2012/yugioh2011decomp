@@ -9,9 +9,6 @@
 #include "portrait.h"
 #include "string.h"
 
-// The library writes a twelve-byte identity from the profile block at +0x84.
-void func_0205ad48(const void *source, u32 *identity);
-
 // The name and the first deck each carry their own language byte.
 void Duelist_BuildPlayer(Duelist *out) {
     MI_CpuFill8(out, 0, sizeof(*out));

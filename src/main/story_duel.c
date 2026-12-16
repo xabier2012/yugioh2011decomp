@@ -5,6 +5,7 @@
 #include "bytes.h"
 #include "duel_records.h"
 #include "duel_setup.h"
+#include "duel_slot.h"
 #include "functions.h"
 #include "save.h"
 #include "save_stats.h"
@@ -145,7 +146,7 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
         s32 option = 0;
 
         Save_SetProfileMode(1);
-        func_020185dc(0);
+        DuelSetup_SetPlayer(0);
         func_02018bd8(1, DeckList_GetParticipantId(gDuelSetup.participantIds[1]));
         if (func_0201b36c(0x278B)) {
             switch (deck) {
@@ -199,14 +200,14 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
     } else if (gDuelSetup.unk_458 == 5) {
         Save_SetProfileMode(0);
         gDuelSetup.unk_08C = 0;
-        func_020185dc(0);
+        DuelSetup_SetPlayer(0);
         func_02018bd8(1, DeckList_GetParticipantId(gDuelSetup.participantIds[1]));
         gDuelSetup.unk_0AC = 0;
         gDuelSetup.unk_088 = 8000;
     } else if (gDuelSetup.unk_458 == 4) {
         Save_SetProfileMode(1);
         gDuelSetup.unk_08C = 0;
-        func_020185dc(0);
+        DuelSetup_SetPlayer(0);
         func_02018bd8(1, DeckList_GetParticipantId(gDuelSetup.participantIds[1]));
         gDuelSetup.unk_0AC = 0;
         gDuelSetup.unk_088 = 8000;
@@ -254,7 +255,7 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
             deck = gGameState.duelSetup.participantIds[j];
             if (deck >= 0) {
                 if (deck <= 1) {
-                    func_020185dc(j);
+                    DuelSetup_SetPlayer(j);
                 } else if (deck < DeckList_GetCount()) {
                     if (deck <= 21) {
                         func_020189b8(j, gGameState.duelSetup.deckParticipants[j], deck);

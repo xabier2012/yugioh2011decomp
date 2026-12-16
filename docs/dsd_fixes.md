@@ -613,6 +613,28 @@ python tools/dsd_fix.py fold-symbol main data_0212414c gSaveProfile
 In `shift` the profile moves by 128 bytes. Both literals then point to
 0x021241CC. The remaining profile subregions still need separate review.
 
+## 18. Player slot fields
+
+The [slot setters](code_progress.md#player-slots) index the same fields
+from the profile and from deck selection. Sixteen BSS symbols inside
+`gDuelSetup` at 0x020B878C now use the base plus an addend.
+
+| Addends | Evidence |
+| --- | --- |
+| 0xE8 | Participant index used for the deck name lookup |
+| 0x21E, 0x21F, 0x220 | Bytes 54, 55 and 56 of the deck name at +0x1E8, with a stride of 58 |
+| 0x2DC, 0x2E4 | Halfword value and 12-byte identity |
+| 0x38C, 0x39C, 0x3A4, 0x3AC | Appearance, two halfwords and 28 selectors |
+| 0x41C, 0x420, 0x424, 0x428, 0x42C | Four profile options and the byte at profile +0x3318 |
+| 0x430 | Five weights per slot |
+
+For example, the original literal at 0x02018770 pointed to
+`data_020b89ab`. The odd address is the second period in a truncated
+name. It must keep its low bit. All 136 loads retain their original
+targets, with 73 in main and 37, 12, 10, 1 and 3 in overlays 3, 6, 7,
+23 and 42 respectively. The [growth test](shift.md) also checks the
+two literal pools independently of the relocation files.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

@@ -31,5 +31,8 @@ const char *DeckList_GetFilePath(s32 index);
 s32 DeckList_GetParticipantId(s32 deckIndex);
 const char *DeckList_GetName(s32 index);
 BOOL Deck_Load(Deck *deck, const char *path);
+void DuelSetup_SetDeck(s32 slot, NamedDeck *src);
+void DuelSetup_GetDeck(s32 slot, NamedDeck *dst);
+void DuelSetup_SetName(s32 slot, s32 id);
 
 #endif // DECK_H

@@ -8,7 +8,10 @@
 
 #include "deck.h"
 #include "overlay.h"
+#include "save.h"
 #include "types.h"
+
+#define DUEL_NAME_LENGTH 56
 
 // Command 0xA81 copies the low bits of four consecutive halfwords here.
 typedef struct {
@@ -55,12 +58,25 @@ typedef struct {
     /* 0x0D8 */ s32 deckParticipants[4];
     /* 0x0E8 */ s32 participantIds[4];
     /* 0x0F8 */ u8 nameLanguages[4]; // the game language when each name was set
-    /* 0x0FC */ char names[4][0x3A]; // set by DuelSetup_SetName
-    /* 0x1E4 */ s8 unk_1E4[4];
-    /* 0x1E8 */ char deckNames[4][0x3A];
+    /* 0x0FC */ char names[4][DUEL_NAME_LENGTH + 2]; // set by DuelSetup_SetName
+    /* 0x1E4 */ s8 deckNameLanguages[4];
+    /* 0x1E8 */ char deckNames[4][DUEL_NAME_LENGTH + 2];
     /* 0x2D0 */ u8 unk_2D0[4];
-    /* 0x2D4 */ u16 unk_2D4[4];
-    /* 0x2DC */ u8 unk_2DC[0x454 - 0x2DC];
+    /* 0x2D4 */ u16 markerCids[4];
+    /* 0x2DC */ u16 values[4];
+    /* 0x2E4 */ u32 identities[4][3];
+    /* 0x314 */ u8 unk_314[0x38C - 0x314];
+    /* 0x38C */ u32 appearances[4];
+    /* 0x39C */ u16 unk_39C[4];
+    /* 0x3A4 */ u16 unk_3A4[4];
+    /* 0x3AC */ u8 selectors[4][PROFILE_SELECTOR_COUNT];
+    /* 0x41C */ u8 option0[4];
+    /* 0x420 */ u8 option7[4];
+    /* 0x424 */ u8 option8[4];
+    /* 0x428 */ u8 option9[4];
+    /* 0x42C */ u8 unk_42C[4];
+    /* 0x430 */ u8 weights[4][PROFILE_WEIGHT_COUNT];
+    /* 0x444 */ u8 unk_444[0x454 - 0x444];
     /* 0x454 */ s32 unk_454;
     /* 0x458 */ u8 unk_458;
     /* 0x459 */ u8 unk_459[3];

@@ -82,12 +82,14 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [portrait orientation](code_progress.md#portrait-orientation),
    [tile loaders and NPC IDs](code_progress.md#portrait-tiles-and-npc-ids)
    and [duelist records](code_progress.md#duelist-records) now join
-   the deck list and deck units. The continuous run from 0x02014FF0 to
-   0x020185DC covers 148 functions and 822 text relocations. Next, trace
-   how 0x020185DC populates a duel slot and chooses the saved deck.
+   the deck list, deck and [player slot units](code_progress.md#player-slots).
+   The continuous run from 0x02014FF0 to 0x0201884C covers 150 functions
+   and 881 text relocations. Next, trace the overlay 21 call at 0x021579B4
+   into 0x0201884C. Compare the downloaded record and deck list paths,
+   including which slot receives each option.
    The [0xA81 replay](formats/rpg_ws.md#commands-0xa81-and-0xa82)
-   covers mode 1, kinds 3–5 and modes 5–9. The deck loaders still need
-   testing with real files.
+   covers mode 1, kinds 3–5 and modes 5–9. It still intercepts the loaders.
+   Exercise the whole path through deck loading and display in a duel.
    `ninja code-progress` reports
    the remaining unclassified code separately. Map the other overlays
    and ITCM before computing a game-wide percentage.

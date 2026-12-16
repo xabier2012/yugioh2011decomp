@@ -440,7 +440,7 @@ from:0x0214fad0 kind:arm_call to:0x021502f8 module:overlay(23)
 from:0x0214fad4 kind:arm_call_thumb to:0x0200ff44 module:main
 from:0x0214faec kind:arm_call to:0x021502f8 module:overlay(23)
 from:0x0214fb00 kind:load to:0x020b7c8c module:main
-from:0x0214fb1c kind:load to:0x020b8874 module:main
+from:0x0214fb1c kind:load to:0x020b878c add:0xe8 module:main
 from:0x0214fb70 kind:arm_call to:0x02034b80 module:main
 from:0x0214fb94 kind:arm_call to:0x02034b80 module:main
 from:0x0214fbb8 kind:arm_call to:0x02034b80 module:main

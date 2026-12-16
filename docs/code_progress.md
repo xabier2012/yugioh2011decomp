@@ -257,14 +257,16 @@ the fourth participant from the story value to the script value.
 connects the little-endian readers to the post-duel handlers. Its 1,408
 bytes and 87 text relocations bring the complete unit to 14 functions,
 1,940 bytes and 131 text relocations. The continuous stretch linked from C
-at 0x02014FF0–0x020185DC covers 148 functions and 822 text relocations.
+at 0x02014FF0–0x0201884C covers 150 functions and 881 text relocations.
 
 Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
 The routine copies the name, reads four slots and selects the source of
 each deck. The [replay](../tools/check_byte_readers.py) enters through
 the dispatcher with an unaligned record and checks which reads use the
 story save. Controlled calls verify the arguments to the loaders.
-Loading real decks and displaying both names in a duel remain untested.
+The [player slot replay](#player-slots) tests the saved decks separately.
+Loading decks through the dispatcher and displaying both names in a duel
+remain untested.
 
 ## Post-duel modes and deck pairs
 
@@ -458,6 +460,35 @@ Thirteen isolated changes in `shift` memory failed the checks. Copying
 29 selectors instead of 28 produced the same final record because the
 first option overwrote the extra byte. The replay also checks the
 arguments to `memcpy` to catch this case.
+
+## Player slots
+
+The [two Thumb setters](../src/main/duel_slot.c) at 0x020185DC–0x0201884C
+link from C. All 624 bytes match after linking. The 16 calls and
+[43 literals](dsd_fixes.md#18-player-slot-fields) match by site, type,
+symbol and addend. Both setters distribute fields from the profile across
+[parallel arrays of four slots](../include/variables.h). In particular,
+the selectors use a stride of 28 bytes and the weights use five.
+
+| Setter | Source of cards and marker | Identity and active save mode | Displayed deck name |
+| --- | --- | --- | --- |
+| `DuelSetup_SetPlayer` | Second saved deck for modes 3 and 4, or mode 9 with setup +0x88 equal to 17. First deck otherwise. | Writes 12 identity bytes and selects the corresponding save mode after copying the deck. | IDs 0 and 1 use the selected deck name. IDs from 2 use deck list row ID + 1. |
+| `DuelSetup_SetPlayerWithDeck` | Supplied deck, if present | Both unchanged | Copied by `DuelSetup_SetDeck` with a 20-byte limit. A null pointer leaves the previous deck and name intact. |
+
+The [deck replay](../tools/check_duelist.py) runs with the commands
+[above](#duelist-records). It enters the three story calls at 0x02016FF2,
+0x020170E8 and 0x02017220 with synthetic inputs. Six cases cover both
+saved decks, values 16–18 for mode 9 and all four slots. Only the text
+lookup is stubbed on the name path. A 56-byte label fits. At 57 bytes
+the game keeps 54 bytes, appends two periods and writes a terminator.
+The four ARM calls in overlays 6, 8 and 18 supply explicit decks. A
+second run of the overlay 18 call passes null.
+
+All eleven cases passed on each of the 19 links. The replay compares
+the full 0x7E8-byte setup region, unchanged sources, selector copy and
+call order. It rejected 18 single-bit changes in `shift` memory, including
+changes to each of the two mode tests and both weight pointers. These
+inputs test the setters independently of the caller's choice of slot.
 
 ## Overlay 0 display effects
 

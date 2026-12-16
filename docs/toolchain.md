@@ -406,6 +406,16 @@ adds 0x84 to a copy and reuses r4 for the name and appearance. Check
 the [profile addends](dsd_fixes.md#17-duelist-profile-fields) as well
 as the instruction sequence.
 
+### Preserve both deck decisions
+
+In [duel_slot.c](../src/main/duel_slot.c) mwcc keeps the two mode tests
+on opposite sides of `DuelSetup_SetDeck`. The first selects a pointer
+with a conditional expression. The second uses separate calls to
+`Save_SetProfileMode` in the two branches. Passing the same condition
+as a ternary argument increases the function from 0x19C to 0x1AC bytes.
+A shared inline function for the profile copies also emits a call.
+The macro keeps both copies in place.
+
 ### Check the order of local data
 
 In [portrait.c](../src/main/portrait.c), declaring the suffix tables

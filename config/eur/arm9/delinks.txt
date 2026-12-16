@@ -117,6 +117,10 @@ src/main/deck.c:
     complete
     .text       start:0x02018230 end:0x020185dc
 
+src/main/duel_slot.c:
+    complete
+    .text       start:0x020185dc end:0x0201884c
+
 src/main/func_02018bd8.c:
     complete
     .text       start:0x02018bd8 end:0x02018bf8

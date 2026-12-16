@@ -3,6 +3,7 @@
 #pragma thumb on
 
 #include "duel_setup.h"
+#include "duel_slot.h"
 #include "functions.h"
 #include "variables.h"
 
@@ -43,7 +44,7 @@ void func_02018e94(s32 arg, s32 param) {
 void DuelSetup_InitMode7(s32 id) {
     DuelSetup_Reset();
     gDuelSetup.unk_08C = 0;
-    func_020185dc(0);
+    DuelSetup_SetPlayer(0);
     func_020189b8(1, id, DeckList_GetParticipantRow(id & 0x7FFFFFFF));
     gDuelSetup.mode = 7;
     gDuelSetup.unk_07C = 0;
@@ -53,8 +54,8 @@ void DuelSetup_InitMode7(s32 id) {
 
 void DuelSetup_InitMode8(void) {
     DuelSetup_Reset();
-    func_020185dc(0);
-    func_020185dc(1);
+    DuelSetup_SetPlayer(0);
+    DuelSetup_SetPlayer(1);
     gDuelSetup.unk_488 = 0;
     gDuelSetup.unk_0A8 = 0;
     gDuelSetup.mode = 8;
@@ -63,8 +64,8 @@ void DuelSetup_InitMode8(void) {
 
 void DuelSetup_InitMode10(void) {
     DuelSetup_Reset();
-    func_020185dc(0);
-    func_020185dc(1);
+    DuelSetup_SetPlayer(0);
+    DuelSetup_SetPlayer(1);
     gDuelSetup.unk_488 = 0;
     gDuelSetup.unk_0A8 = 0;
     gDuelSetup.mode = 10;
@@ -73,8 +74,8 @@ void DuelSetup_InitMode10(void) {
 
 void DuelSetup_InitMode11(void) {
     DuelSetup_Reset();
-    func_020185dc(0);
-    func_020185dc(1);
+    DuelSetup_SetPlayer(0);
+    DuelSetup_SetPlayer(1);
     gDuelSetup.unk_488 = 0;
     gDuelSetup.unk_0A8 = 0;
     gDuelSetup.mode = 11;
@@ -83,8 +84,8 @@ void DuelSetup_InitMode11(void) {
 
 void DuelSetup_InitMode12(void) {
     DuelSetup_Reset();
-    func_020185dc(0);
-    func_020185dc(1);
+    DuelSetup_SetPlayer(0);
+    DuelSetup_SetPlayer(1);
     gDuelSetup.unk_488 = 0;
     gDuelSetup.unk_0A8 = 0;
     gDuelSetup.mode = 12;

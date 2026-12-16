@@ -553,7 +553,7 @@ the final loaders intercepted.
 
 | Tested indices | Calls |
 | --- | --- |
-| 0, 1 | 0x020185DC with the slot |
+| 0, 1 | [`DuelSetup_SetPlayer`](../code_progress.md#player-slots) at 0x020185DC with the slot. The duel mode selects the saved deck. |
 | 2, 21 | 0x020189B8 with the slot, participant and original deck index |
 | 22, 91, 173, 174, 300 | 0x02018BD8 maps the participant back to a deck index for 0x020189B8. Index 300 maps to participant 227 and back to index 93. |
 | 301 | Neither loader runs for this slot. |

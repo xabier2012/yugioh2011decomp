@@ -160,7 +160,7 @@ def verify(root, image, scan_ids=False):
         cpu.reg_write(UC_ARM_REG_R11, OUTPUT)
         cpu.reg_write(UC_ARM_REG_R4 if side == 0 else UC_ARM_REG_R5, side)
         participant = identifier | (int(marked) << 31)
-        cpu.mem_write(addresses["data_020b8b18"] + 4 * side, struct.pack("<I", participant))
+        cpu.mem_write(addresses["gDuelSetup"] + 0x38C + 4 * side, struct.pack("<I", participant))
         start = entry + (0x7A0 if side == 0 else 0xA18)
         use_table = marked and identifier != 0
         end = "func_ov003_0214d594" if use_table else "func_ov003_0214cc74"

@@ -517,8 +517,8 @@ def check_duel_gradients(root, table, addresses, files):
     cpu.mem_write(table["ov003"][1], (root / "build/arm9_ov003.bin").read_bytes())
     entry = addresses["func_ov003_02183a08"]
     buffer = 0x02320000
-    for name in ("data_020b8bac", "data_020b8bb0", "data_020b8bb4"):
-        cpu.mem_write(addresses[name], b"\x1f")
+    for offset in (0x420, 0x424, 0x428):
+        cpu.mem_write(addresses["gDuelSetup"] + offset, b"\x1f")
     for case in range(16):
         cpu.reg_write(UC_ARM_REG_R4, 0)
         cpu.reg_write(UC_ARM_REG_R5, case)

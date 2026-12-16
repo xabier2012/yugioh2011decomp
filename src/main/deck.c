@@ -138,25 +138,25 @@ s32 Deck_GetLegalPercent(Deck *deck) {
 
 void DuelSetup_SetDeck(s32 slot, NamedDeck *src) {
     if (src != NULL) {
-        gDuelSetup.unk_1E4[slot] = src->nameLanguage;
+        gDuelSetup.deckNameLanguages[slot] = src->nameLanguage;
         gDuelSetup.unk_2D0[slot] = src->unk_18;
-        strncpy(gDuelSetup.deckNames[slot], src->name, 0x14);
-        gDuelSetup.deckNames[slot][0x14] = '\0';
+        strncpy(gDuelSetup.deckNames[slot], src->name, DECK_NAME_LENGTH);
+        gDuelSetup.deckNames[slot][DECK_NAME_LENGTH] = '\0';
         MI_CpuCopy8(&src->deck, &gDuelSetup.decks[slot], sizeof(Deck));
-        gDuelSetup.unk_2D4[slot] = src->markerCid;
+        gDuelSetup.markerCids[slot] = src->markerCid;
     }
 }
 
 void DuelSetup_GetDeck(s32 slot, NamedDeck *dst) {
-    dst->nameLanguage = gDuelSetup.unk_1E4[slot];
+    dst->nameLanguage = gDuelSetup.deckNameLanguages[slot];
     dst->unk_18 = gDuelSetup.unk_2D0[slot];
-    strncpy(dst->name, gDuelSetup.deckNames[slot], 0x14);
-    dst->name[0x14] = '\0';
+    strncpy(dst->name, gDuelSetup.deckNames[slot], DECK_NAME_LENGTH);
+    dst->name[DECK_NAME_LENGTH] = '\0';
     MI_CpuCopy8(&gDuelSetup.decks[slot], &dst->deck, sizeof(Deck));
-    dst->markerCid = gDuelSetup.unk_2D4[slot];
+    dst->markerCid = gDuelSetup.markerCids[slot];
 }
 
-// Names that do not fit in 0x38 characters end in "..".
+// Names that do not fit in 56 bytes end in "..".
 void DuelSetup_SetName(s32 slot, s32 id) {
     const char *name;
 
@@ -173,11 +173,11 @@ void DuelSetup_SetName(s32 slot, s32 id) {
     } else {
         name = func_02019ad0(id & 0x7FFFFFFF);
     }
-    strncpy(gDuelSetup.names[slot], name, 0x38);
-    if (strlen(name) > 0x38) {
-        gDuelSetup.names[slot][0x36] = '.';
-        gDuelSetup.names[slot][0x37] = '.';
-        gDuelSetup.names[slot][0x38] = '\0';
+    strncpy(gDuelSetup.names[slot], name, DUEL_NAME_LENGTH);
+    if (strlen(name) > DUEL_NAME_LENGTH) {
+        gDuelSetup.names[slot][DUEL_NAME_LENGTH - 2] = '.';
+        gDuelSetup.names[slot][DUEL_NAME_LENGTH - 1] = '.';
+        gDuelSetup.names[slot][DUEL_NAME_LENGTH] = '\0';
     }
     gDuelSetup.nameLanguages[slot] = PROFILE_OPTIONS->language;
 }

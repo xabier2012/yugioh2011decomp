@@ -70,8 +70,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    link from there through 0x02016848, including both request tables
    and file table buffer. [Localized file loading](code_progress.md#localized-file-loading)
    and substring search now meet the transition pair at 0x02016CF4.
-   The [little-endian readers](code_progress.md#little-endian-readers)
-   extend the continuous stretch from 0x020151B4 to 0x02016D68.
+   The [sorted array search](code_progress.md#sorted-array-search)
+   closes the gap between display reset and duplicate removal. The
+   continuous stretch from 0x02014FF0 to the end of the
+   [little-endian readers](code_progress.md#little-endian-readers) at
+   0x02016D68 now covers 85 functions and 483 text relocations.
    The [post-duel modes and deck pairs](code_progress.md#post-duel-modes-and-deck-pairs)
    now link from C, as do the [duel model overlays](code_progress.md#duel-model-overlays)
    and [sound wrappers](code_progress.md#sound-initialization-and-timer).
@@ -79,7 +82,6 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    through 0x020177F8. The [0xA81 replay](formats/rpg_ws.md#commands-0xa81-and-0xa82)
    covers mode 1, kinds 3–5 and modes 5–9. Next, reconstruct the setup
    routine at 0x02016D68 and exercise the deck loaders with real files.
-   Revisit the 128-byte search gap at 0x02015134.
    `ninja code-progress` reports
    the remaining unclassified code separately. Map the other overlays
    and ITCM before computing a game-wide percentage.

@@ -204,8 +204,17 @@ The [frame test](code_progress.md#main-frame-helpers) fixes VCOUNT at
 slot, interrupt mask and early exit. It resets each bank assignment in
 isolation, checks both engines' scroll words and exercises the adjacent
 duplicate remover with three-byte records and guard bytes. It compares
-the population count with Python's `int.bit_count()`. Eight sorted searches
-check the first equal record and the final midpoint on misses.
+the population count with Python's `int.bit_count()`. Twelve
+[sorted searches](code_progress.md#sorted-array-search) check the order
+of comparator arguments, every probe, the saved index and the return
+value. Cases include a single record, eight equal records and a run
+starting at index 1. Both key and records must stay unchanged.
+Seven independent changes in `shift` RAM failed these checks. Removing
+the initial decrement at 0x02015168 still returned the correct first
+index for `aaa` but repeated the comparison at index 1. Changing the
+lower bound test at 0x0201517C caused a probe before the first record.
+The other cases changed the backward branch, result increment, saved
+index on hits or misses, and return value on misses.
 
 For both texture load wrappers, the test fixes VCOUNT at 191, 192, 204 and
 205. It stubs the two synchronization calls and checks their order and the

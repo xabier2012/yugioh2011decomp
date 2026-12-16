@@ -399,11 +399,9 @@ for texture and palette transfers and clears the slot at 0x02152654.
 
 The [display reset](../src/main/display_reset.c) returns eleven VRAM bank
 assignments to LCDC, leaving ARM7's mask intact. The SDK wrappers remain
-delinked. The [array helpers](../src/main/array.c) start at 0x020151B4.
-The intervening 128-byte search at 0x02015134 still uses its original object.
-It returns the first matching index in a sorted array. On a miss it
-returns the record count and stores the last midpoint at `gGameState + 0x24`.
-The first comparison precedes the bounds check, so callers need a nonempty array.
+delinked. The [array helpers](../src/main/array.c) follow at 0x02015134.
+Their 312 bytes link from C, including the [binary search](#sorted-array-search),
+adjacent duplicate removal and the population count.
 
 The [texture load wrappers](../src/main/texture_load.c) at 0x0201526C
 and 0x020152B0 sample VCOUNT once. On lines 192 through 204 inclusive
@@ -433,8 +431,28 @@ The first writer takes a palette pointer. The second skips the NTBG header
 and 12-byte PALT header, resets the sub OBJ extended palette bank before
 writing and assigns bank I afterwards. See the [duel file selection](formats/ntbg.md#edit-colors).
 
-Across these six units, all 108 relocations agree on offset, type, target
+Across these six units, all 109 relocations agree on offset, type, target
 and addend.
+
+## Sorted array search
+
+[`Array_FindFirst`](../src/main/array.c) at 0x02015134 takes a key,
+a sorted array, a 16-bit count and stride, and a comparator. The caller
+must supply at least one record because the first probe precedes the
+bounds check. The comparator receives the key first.
+
+On equality the routine walks back to the first equal record. It returns
+that index and writes it to `gGameState.lastSearchMidpoint` at +0x24.
+On a miss it returns the count and saves the last midpoint. For the
+three-byte rows `aaa aaa aaa ccc eee eee ggg`, searching for `eee`
+probes indices 3, 5, 4 and 3, then returns and stores 4. Searching for
+`bbb` probes 3, 1 and 2, returns 7 and stores 2.
+
+The backward scan uses a separate index and decrements it when updating
+the entry pointer. This reproduces the repeated address calculation at
+0x0201516C. The 128-byte function has one relocation to `gGameState`
+at +0x7C. The following duplicate remover calls `MI_CpuCopy8` at unit
+offset +0xB4.
 
 ## Sprite buffers
 

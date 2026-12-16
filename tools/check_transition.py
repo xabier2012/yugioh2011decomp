@@ -1418,10 +1418,12 @@ def check_frame_helpers(root, addresses, ntbg):
         return cpu.reg_read(UC_ARM_REG_R0)
 
     check_sound(cpu, addresses, call, store, word)
+    comparisons = []
 
     def stub(uc, pc, size, name):
         result = 0
         if pc == compare:
+            comparisons.append((uc.reg_read(UC_ARM_REG_R0), uc.reg_read(UC_ARM_REG_R1)))
             left = uc.mem_read(uc.reg_read(UC_ARM_REG_R0), 3)
             right = uc.mem_read(uc.reg_read(UC_ARM_REG_R1), 3)
             result = ((left > right) - (left < right)) & 0xFFFFFFFF
@@ -1517,15 +1519,31 @@ def check_frame_helpers(root, addresses, ntbg):
 
     # On a miss the search returns count but records the last midpoint.
     key = buffer + 32
-    cpu.mem_write(buffer, b"aaa" * 3 + b"ccc" + b"eee" * 2 + b"ggg")
-    for value, result, index in (
-        (b"aaa", 0, 0), (b"ccc", 3, 3), (b"eee", 4, 4), (b"ggg", 6, 6),
-        (b"000", 7, 0), (b"bbb", 7, 2), (b"ddd", 7, 4), (b"zzz", 7, 6),
+    rows = b"aaa" * 3 + b"ccc" + b"eee" * 2 + b"ggg"
+    for data, value, result, index, probes in (
+        (rows, b"aaa", 0, 0, [3, 1, 0]),
+        (rows, b"ccc", 3, 3, [3, 2]),
+        (rows, b"eee", 4, 4, [3, 5, 4, 3]),
+        (rows, b"ggg", 6, 6, [3, 5, 6, 5]),
+        (rows, b"000", 7, 0, [3, 1, 0]),
+        (rows, b"bbb", 7, 2, [3, 1, 2]),
+        (rows, b"ddd", 7, 4, [3, 5, 4]),
+        (rows, b"zzz", 7, 6, [3, 5, 6]),
+        (b"aaa", b"aaa", 0, 0, [0]),
+        (b"aaa", b"bbb", 1, 0, [0]),
+        (b"aaa" * 8, b"aaa", 0, 0, [3, 2, 1, 0]),
+        (b"aaa" + b"bbb" * 7, b"bbb", 1, 1, [3, 2, 1, 0]),
     ):
+        comparisons.clear()
+        cpu.mem_write(buffer, data)
         cpu.mem_write(key, value)
         store(state + 0x24, 0xFFFFFFFF)
-        check("sorted search", call("func_02015134", key, buffer, 7, 3, compare | 1), result)
+        check("sorted search", call("Array_FindFirst", key, buffer, len(data) // 3, 3, compare | 1), result)
         check("search index", word(state + 0x24), index)
+        if comparisons != [(key, buffer + 3 * i) for i in probes]:
+            raise SystemExit(f"sorted search for {value!r} in {data!r}: unexpected probes {comparisons}")
+        if cpu.mem_read(buffer, len(data)) != data or cpu.mem_read(key, 3) != value:
+            raise SystemExit("sorted search changed the key or records")
 
     for data, expected in ((b"", b""), (b"abc", b"abc"), (b"abcabcabcxyzabc", b"abcxyzabc")):
         cpu.mem_write(buffer - 1, b"!" + data + b"!")

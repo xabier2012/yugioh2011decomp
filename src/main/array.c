@@ -1,9 +1,39 @@
 #pragma thumb on
 
+#include "array.h"
 #include "mi.h"
-#include "types.h"
+#include "variables.h"
 
-typedef s32 (*ArrayCompare)(const void *, const void *);
+// The first probe runs before the bounds check. Callers must supply at least one record.
+s32 Array_FindFirst(const void *key, const void *base, u16 count, u16 size, ArrayCompare compare) {
+    const u8 *data = base;
+    s32 low = 0;
+    s32 high = count - 1;
+    s32 index;
+    const u8 *entry;
+    s32 order;
+
+    do {
+        index = (high + low) / 2;
+        entry = data + size * index;
+        order = compare(key, entry);
+        if (order == 0) {
+            s32 previous = index - 1;
+            while (entry > data && compare(key, data + size * previous) == 0) {
+                entry = data + size * previous--;
+            }
+            gGameState.lastSearchMidpoint = previous + 1;
+            return previous + 1;
+        }
+        if (order < 0) {
+            high = index - 1;
+        } else {
+            low = index + 1;
+        }
+    } while (high >= low);
+    gGameState.lastSearchMidpoint = index;
+    return count;
+}
 
 u16 Array_RemoveAdjacentDuplicates(void *base, u16 count, u16 size, ArrayCompare compare) {
     u8 *data = base;

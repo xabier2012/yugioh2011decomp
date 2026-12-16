@@ -17,7 +17,7 @@ src/main/display_reset.c:
 
 src/main/array.c:
     complete
-    .text       start:0x020151b4 end:0x0201526c
+    .text       start:0x02015134 end:0x0201526c
 
 src/main/texture_load.c:
     complete

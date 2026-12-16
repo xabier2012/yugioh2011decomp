@@ -364,8 +364,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     through the FIFO requests. Editing [initial visibility](formats/narc.md#edit-initial-node-visibility)
     changes the submitted lists. The [static material editor](formats/narc.md#edit-model-materials)
     covers 580 records. The test checks five registers and material acceptance
-    with simulated VRAM addresses. Next, trace texture uploads and verify the
-    rendered result in game. Geometry and texture data still use the template.
+    with addresses assigned by the linked allocator.
+87. The [YIMD upload check](formats/narc.md#model-texture-uploads) follows
+    407 textures, 361 auxiliary tables and 397 palettes through 1,221 SDK
+    load calls. Next, expose the palette entries for editing and verify
+    visible changes in game. Geometry and texture data still use the template.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

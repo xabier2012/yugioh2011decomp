@@ -2,15 +2,14 @@
 
 import struct
 
-import pytest
-
 import lz
 import narc
 import pac
 import pac_inventory
+import pytest
 import yimd
 import yimd_material
-
+import yimd_texture
 
 CSV = b"""node,parent,firstChild,nextSibling
 0,-1,1,-1
@@ -36,6 +35,42 @@ def model():
     for index, links in enumerate([(-1, 1, -1), (0, 2, 3), (1, -1, -1), (0, -1, -1)]):
         struct.pack_into("<bbbb", data, 96 + 104 * index + 64, *links, index % 2)
     return bytes(data)
+
+
+def textured_model():
+    data = bytearray(model()[:512]) + bytearray(124)
+    struct.pack_into("<I", data, 0x2C, len(data))
+    struct.pack_into("<6I", data, 0x40, 0, 512, 2, 512, 1, 616)
+    struct.pack_into("<IHH6I", data, 512, 5, 8, 8, 576, 16, 592, 8, 0, 123)
+    struct.pack_into("<IHH6I", data, 544, 2, 8, 8, 600, 16, 0, 0, 1, 234)
+    struct.pack_into("<2I", data, 616, 624, 12)
+    return data
+
+
+def test_texture_payloads():
+    textures, palettes = yimd_texture.decode(textured_model())
+    assert textures == [(5, 8, 8, 576, 16, 592, 8, 0), (2, 8, 8, 600, 16, 0, 0, 1)]
+    # Like m4773, the final palette is word-aligned but not eight-byte aligned.
+    assert palettes == [(624, 12)]
+
+
+def test_no_texture_payloads():
+    data = bytearray(model()[:512])
+    struct.pack_into("<I", data, 0x2C, 512)
+    struct.pack_into("<6I", data, 0x40, 0, 512, 0, 512, 0, 512)
+    assert yimd_texture.decode(data) == ([], [])
+
+
+@pytest.mark.parametrize(("offset", "value"), [
+    (0x2C, 632), (0x40, 1), (0x48, 3), (0x4C, 508), (0x50, 3), (0x54, 620),
+    (512, 7), (516, 8 << 16 | 9), (520, 580), (524, 12), (528, 0), (532, 4),
+    (560, 616), (564, 8), (616, 620), (620, 0), (620, 10), (620, 16),
+])
+def test_invalid_texture_payloads(offset, value):
+    data = textured_model()
+    struct.pack_into("<I", data, offset, value)
+    with pytest.raises(ValueError, match="YIMD"):
+        yimd_texture.decode(data)
 
 
 def material_model():

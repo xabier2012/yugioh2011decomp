@@ -18,9 +18,15 @@ import yimd_material
 from check_animation import FILE, MODEL, setup
 from check_shift import check, overlays
 from check_yica import IDENTITY, MATRIX, UNIT, node_matrix, signed32
+from check_yimd_uploads import initialize
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
-    UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3,
+    UC_ARM_REG_LR,
+    UC_ARM_REG_PC,
+    UC_ARM_REG_R0,
+    UC_ARM_REG_R1,
+    UC_ARM_REG_R2,
+    UC_ARM_REG_R3,
 )
 
 
@@ -48,15 +54,15 @@ def transfers(start, size):
         yield "fifo", start + offset, min(472, size - offset)
 
 
-def geometry(model, address, size, matrices, slots):
+def geometry(model, offset, size, matrices, slots):
     if not matrices:
-        yield from transfers(FILE + address, size)
+        yield from transfers(FILE + offset, size)
         return
     # In the large model path 0x14 becomes two matrix loads. Other commands
     # stay together until the next 0x14. These are unpacked 32-bit opcodes.
-    end = address + size
-    start = address
-    for address, op in yimd.commands(model, address, size):
+    end = offset + size
+    start = offset
+    for address, op in yimd.commands(model, offset, size):
         if op == 0x14:
             if address > start:
                 yield from transfers(FILE + start, address - start)
@@ -102,37 +108,11 @@ def prepare_draws(cpu, pointer, model, records, order, lists):
     return expected
 
 
-def check_materials(cpu, pointer, call, model, resource):
-    """Attach converted resources after initialization, bypassing VRAM uploads."""
+def check_materials(cpu, pointer, call, model, textures, palettes):
+    """Compare material registers against the expected VRAM allocation."""
     records = yimd_material.decode(model)
     if records and cpu.mem_read(pointer(MODEL), len(records) * yimd_material.STRIDE) != b"".join(records):
         raise SystemExit("linked material copy differs from model")
-    cpu.mem_write(MODEL + 0x18, bytes(cpu.mem_read(resource + 0x18, 8)))
-    tex_count, tex_start, pal_count, pal_start = struct.unpack_from("<4I", model, 0x48)
-    check("texture count", pointer(MODEL + 0x24), tex_count)
-    check("palette count", pointer(MODEL + 0x28), pal_count)
-    textures = []
-    palettes = []
-    for i in range(tex_count):
-        pos = pointer(MODEL + 0x18) + i * 32
-        fmt, w, h, offset, length, aux, size, flag, _ = struct.unpack_from("<IHH6I", model, tex_start + i * 32)
-        converted = struct.pack("<IHH6I", fmt, w, h, FILE + offset, length, FILE + aux, size, 0xFFFFFFFF, flag)
-        if cpu.mem_read(pos, 32) != converted:
-            raise SystemExit(f"texture {i}: incorrect loader conversion")
-        # Distinct simulated addresses check index selection and address units.
-        address = 0x800 + i * 0x80
-        cpu.mem_write(pos + 24, struct.pack("<I", address))
-        param = (1 << 30 | (flag == 0) << 29 | fmt << 26 | (h.bit_length() - 4) << 23
-                 | (w.bit_length() - 4) << 20 | address >> 3)
-        textures.append((fmt, param))
-    for i in range(pal_count):
-        pos = pointer(MODEL + 0x1C) + i * 12
-        offset, size = struct.unpack_from("<II", model, pal_start + i * 8)
-        if cpu.mem_read(pos, 12) != struct.pack("<III", FILE + offset, size, 0xFFFFFFFF):
-            raise SystemExit(f"palette {i}: incorrect loader conversion")
-        address = 0x200 + i * 0x40
-        cpu.mem_write(pos + 8, struct.pack("<I", address))
-        palettes.append(address)
 
     # Disable automatic polygon IDs to isolate the material fields.
     cpu.mem_write(MODEL + 0x7C, bytes(4))
@@ -183,9 +163,7 @@ def run(root, model, animation, overlay):
         handle = call("func_01ffacdc", 0x02380000)
     resource = call("func_01ffaaa8", FILE)
     check("remaining allocations", len(list(remaining)), 0)
-    # Copy the loaded resource pointers without attaching textures to the test view.
-    cpu.mem_write(MODEL, bytes(cpu.mem_read(resource, 0x18)))
-    cpu.mem_write(MODEL + 0x20, bytes(cpu.mem_read(resource + 0x20, 0x14)))
+    cpu.mem_write(MODEL, bytes(cpu.mem_read(resource, 0x34)))
     dispatcher = "func_01ffe5e8"
 
     def pointer(address):
@@ -217,13 +195,13 @@ def run(root, model, animation, overlay):
     cpu.mem_write(view, MATRIX.pack(*IDENTITY, 0, 0, 0) * 2)
     cpu.mem_write(view + 0xA8, struct.pack("<I", 1))
     cpu.mem_write(state + 0x18, struct.pack("<II", MODEL, 1))
-    check("model initializer", call("func_01ffe9b4", MODEL), MODEL)
+    textures, palettes, uploads = initialize(cpu, addresses, pointer, call, model)
     callback = addresses["func_01ffd3cc"]
     check("model draw callback", pointer(MODEL + 0x54), callback)
     check("model flags", pointer(MODEL + 0x60), 5)
     for axis in range(3):
         check("model scale", pointer(MODEL + 0x48 + axis * 4), UNIT)
-    materials = check_materials(cpu, pointer, call, model, resource)
+    materials = check_materials(cpu, pointer, call, model, textures, palettes)
     normal = []
     all_lists = []
     rejected = []
@@ -317,7 +295,8 @@ def run(root, model, animation, overlay):
     sent = sum(event[0] == "fifo" for event in events)
     cpu.mem_write(MODEL + 0x60, struct.pack("<I", 5 | 32))
     dispatch("forced zero alpha", static, all_lists)
-    totals = len(materials), accepted, sent, len(requests), sum(event[0] == "fifo" for event in events)
+    totals = (len(materials), accepted, sent, len(requests), sum(event[0] == "fifo" for event in events),
+              len(textures), len(palettes), uploads)
     if animation is None:
         return count, 0, *totals
 
@@ -351,6 +330,7 @@ def replay(root: Path, rom: Path | None):
     archives = pac.nitrofs_files(rom.read_bytes() if rom else image)
     models = animated = nodes = matrices = lists = chunks = 0
     materials = accepted = submitted = 0
+    textures = palettes = uploads = 0
     for stem in ("monmodel", "effect"):
         for member, packed in pac.parse_pac(archives[f"Data_arc_pac/{stem}.pac"]):
             if not member.endswith(".narc.lz"):
@@ -361,7 +341,9 @@ def replay(root: Path, rom: Path | None):
                     continue
                 animation = files.get(name.removesuffix(yimd.SUFFIX) + yica.SUFFIX)
                 try:
-                    count, checked, records, draws, requests, visible, sent = run(root, model, animation, overlay)
+                    count, checked, records, draws, requests, visible, sent, tex, pal, loads = run(
+                        root, model, animation, overlay
+                    )
                 except (ValueError, SystemExit) as exc:
                     raise SystemExit(f"{member}/{name}: {exc}") from exc
                 models += 1
@@ -373,9 +355,13 @@ def replay(root: Path, rom: Path | None):
                 submitted += requests
                 lists += visible
                 chunks += sent
+                textures += tex
+                palettes += pal
+                uploads += loads
     check("BYYP models", models, 211)
     check("BYYP animated models", animated, 197)
     print(f"{root}: {models} models, {nodes} static matrices, {animated} animations, {matrices} animated matrices, "
+          f"{textures} textures, {palettes} palettes, {uploads} uploads, "
           f"{materials} materials, {accepted} accepted lists, {submitted} FIFO requests, "
           f"forced zero alpha: {lists} visible lists, {chunks} FIFO requests")
 

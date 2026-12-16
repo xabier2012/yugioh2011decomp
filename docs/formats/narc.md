@@ -700,7 +700,8 @@ The test calls the resource loader at 0x01FFAAA8 for all 211 models,
 checks its allocation sizes and compares the node records copied by
 0x01FFA950 byte for byte. It supplies one active view with identity
 matrices and a single model. The initializer at 0x01FFE9B4 sets unit
-scale, flags 5 at +0x60 and the draw callback 0x01FFD3CC at +0x54.
+scale and the draw callback 0x01FFD3CC at +0x54. Once the
+[texture queue](#model-texture-uploads) drains, flags at +0x60 equal 5.
 The test runs the dispatcher at 0x01FFE5E8 through the callback and
 checks the [material requests](#model-draw-lists). With model +0x80 set to
 zero, the dispatcher calls 0x01FFBFC4 at 0x01FFE904. It reads scale
@@ -743,8 +744,71 @@ the expected visits. Changing the second callback argument at
 0x01FFE910 from zero to one failed the draw check.
 
 **Open.** The test attaches the loaded resource pointers and animation
-handle directly. Texture binding, playback timing and drawing in game
+handle directly. Shared resources, playback timing and drawing in game
 still need verification.
+
+## Model texture uploads
+
+**Verified.** The [table reader](../../tools/yimd_texture.py) checks all
+211 models. The count and offset at +0x48 and +0x4C locate 32-byte
+texture records. The payloads follow the table in order, ending at the
+palette table. The count and offset at +0x50 and +0x54 locate pairs of
+32-bit file offsets and byte lengths. The palette payloads end exactly
+at the display list table from +0x2C. Three models have both counts zero.
+
+| Texture record | Field |
+| --- | --- |
+| +0x00 | 32-bit format, 1 through 6 in BYYP |
+| +0x04, +0x06 | Width and height in pixels, 16 bits each |
+| +0x08, +0x0C | Texture offset and length in bytes |
+| +0x10, +0x14 | Auxiliary offset and length for format 5, otherwise both zero |
+| +0x18 | Word copied to runtime +0x1C. A zero sets bit 29 in the texture register. |
+| +0x1C | Preserved by the template. Meaning open. |
+
+The [linked replay](../../tools/check_yimd_uploads.py) checks the resource
+conversions at 0x01FFA978 and 0x01FFAA18 before initialization. Both
+tables start with VRAM addresses of −1. Each model gets a fresh allocator
+using the arguments from overlay 3 at 0x02194C74–0x02194C8C. The replay
+calls 0x02000CF0 with 3, 0x10, 0x18000, 0x7000 and 0x4000. It intercepts
+the two SDK bank calls. The game places format 5 textures from 0x7000,
+other textures from 0x18000 and palettes from 0x4000 in this setup.
+
+The initializer calls 0x02001834 for a non-null texture table. With
+empty caches and both skip masks clear, 0x020014F4 queues 24-byte
+records. The replay checks every record and calls 0x020019EC once per
+request, then once more to verify an empty queue. Model +0x60 holds
+the pending count in bits 25–29 and keeps bit 1 set until the last
+request completes. Texture addresses appear at runtime record +0x18
+and palette addresses at +8.
+
+| Data | Source bytes | Load calls |
+| --- | ---: | ---: |
+| 407 texture payloads | 2,734,464 | 407 |
+| 361 format 5 auxiliary tables | 1,311,504 | 361 |
+| 397 palettes | 2,475,828 | 453 |
+
+For these allocations, a format 5 auxiliary table goes to 0x20000
+plus half the texture address. The 56 palettes larger than 0x4000
+bytes each require two requests. For example, `m4790` sends 0x4000
+bytes to 0x4000 and 0x2D90 to 0x8000. Palette lengths are multiples
+of four. The 13,212 bytes in `m4773` rule out requiring eight.
+
+On all 19 links, the replay checked the flush, begin, load and end
+sequence for every request. It compared each source pointer, destination,
+length and payload at `GX_LoadTex` or `GX_LoadTexPltt`. Twelve separate
+RAM changes in `shift-shared` failed the checks, including changes to
+the split threshold, auxiliary destination, counters and source bytes.
+
+In a temporary copy of `effect/detail_base.narc.lz`, toggling bit 0
+at offsets 0x360, 0x460 and 0x670 in `detail_base_mdl.bin` changed
+the first texture, its auxiliary table and the first palette. The
+rebuilt ROM passed the replay with those bytes at destinations 0x7000,
+0x23800 and 0x4000. Its first save in melonDS matched the original.
+Reversing the three edits and rebuilding restored the ROM byte for byte.
+
+**Open.** These calls stop at the SDK boundary. Actual bank switching,
+DMA completion, reuse between models and the rendered result need
+separate tests.
 
 ## Model draw lists
 
@@ -779,10 +843,9 @@ IDs at model +0x7C and uses three conditions.
 | Static, bit 5 also set at +0x60 | Force alpha zero and accept all 2,798 visible lists. |
 | Animation attached, material mask at +0x70 cleared | Reject every request before submitting geometry. |
 
-The test checks the loader's converted texture and palette tables, then
-assigns distinct simulated VRAM addresses after initialization. For both
-static conditions it compares the five register values for each accepted
-record. Rejected calls must leave all five unchanged.
+After the [linked uploads](#model-texture-uploads), the test predicts
+the five register values from the expected allocations for each accepted
+record in both static conditions. Rejected calls must leave all five unchanged.
 
 | Register | Checked fields |
 | --- | --- |
@@ -835,8 +898,7 @@ pointer rebasing, the shift source, chunk limit, FIFO address,
 matrix selection, matrix mode and span length.
 
 **Open.** The editor preserves the command bytes and index pairs.
-Texture uploads, DMA completion, material animation overrides and
-the rendered result remain unverified.
+Material animation overrides and the rendered result remain unverified.
 
 ## Verification
 

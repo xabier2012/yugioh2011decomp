@@ -650,6 +650,29 @@ The fold preserves nine targets across main (three), overlay 3 (one)
 and overlay 7 (five). The [partner replay](code_progress.md#partner-and-opponent-slots)
 checks both parities and the final word independently of the flag at +0xBC.
 
+## 20. Story duel labels
+
+The [story setters](code_progress.md#story-modes-8-and-9) address slot 1
+and two team labels through interior pointers. Fold the eight labels into
+`gDuelSetup` at 0x020B878C. For instance, 0x020190C0 points at deck name
+1 (+0x222), while 0x020190C4 points inside it (+0x240). The stores at
++0x18 through +0x1A from that second base terminate a shortened name.
+The two team names at +0x316 and +0x350 follow signed language bytes
+at +0x314 and +0x315. Both names also occur in `Story_PrepareDuel`.
+
+```sh
+for address in 886c 8b0c 89ae 89cc 896c 8a8c 8aa2 8adc
+do
+    python tools/dsd_fix.py -n fold-symbol main "data_020b$address" gDuelSetup
+done
+```
+
+Repeat without `-n` to apply. The 33 references retain their original
+targets in main (14) and overlays 3 (5), 7 (11), 21, 36 and 42 (one each).
+The selector loop still uses `gGameState` +0xEC8, which aliases setup
++0x3C8. The static shift test covers 24 pointers in the three routines,
+including the Thumb bit on the reset target at 0x020190E4.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

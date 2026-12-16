@@ -65,7 +65,9 @@ typedef struct {
     /* 0x2D4 */ u16 markerCids[4];
     /* 0x2DC */ u16 values[4];
     /* 0x2E4 */ u32 identities[4][3];
-    /* 0x314 */ u8 unk_314[0x38C - 0x314];
+    /* 0x314 */ s8 teamNameLanguages[2];
+    /* 0x316 */ char teamNames[2][DUEL_NAME_LENGTH + 2];
+    /* 0x38A */ u8 unk_38A[2];
     /* 0x38C */ u32 appearances[4];
     /* 0x39C */ u16 unk_39C[4];
     /* 0x3A4 */ u16 unk_3A4[4];
@@ -160,7 +162,9 @@ extern FrameState gFrameState;
 
 // Script effects address the same brightness fields through a base 0x80 bytes later.
 typedef struct {
-    /* 0x00 */ u8 unk_00[0x24];
+    /* 0x00 */ u8 unk_00[0x18];
+    /* 0x18 */ u16 opponentId;
+    /* 0x1A */ u8 unk_1A[0x24 - 0x1A];
     /* 0x24 */ s16 brightness;    // last value written to REG_MASTER_BRIGHT
     /* 0x26 */ s16 subBrightness; // to REG_DB_MASTER_BRIGHT
     /* 0x28 */ void (*frameCallback)(void);

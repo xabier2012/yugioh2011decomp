@@ -262,8 +262,8 @@ the fourth participant from the story value to the script value.
 connects the little-endian readers to the post-duel handlers. Its 1,408
 bytes and 87 text relocations bring the complete unit to 14 functions,
 1,940 bytes and 131 text relocations. The continuous stretch linked from C
-at 0x02014FF0–0x02018F90 covers 164 functions in 26 complete units
-with 1,020 text relocations.
+at 0x02014FF0–0x02019204 covers 167 functions in 26 complete units
+with 1,074 text relocations.
 
 Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
 The routine copies the name, reads four slots and selects the source of
@@ -273,6 +273,38 @@ story save. Controlled calls verify the arguments to the loaders.
 The [player slot replay](#player-slots) tests the saved decks separately.
 Loading decks through the dispatcher and displaying both names in a duel
 remain untested.
+
+## Story modes 8 and 9
+
+The [mode setters](../src/main/duel_setup.c) add 628 bytes and 54 text
+relocations. The complete unit has 12 functions, 1,028 code bytes and
+four alignment bytes. The [caller](../src/main/story_duel.c) and both
+setters share the same [deck and team fields](dsd_fixes.md#20-story-duel-labels).
+
+| Entry | Caller in main | Calls | Pointers | Effect |
+| --- | --- | ---: | ---: | --- |
+| 0x02018F90 | 0x02017132 | 12 | 13 | Set up slot 1 before resetting the shared options for mode 8 |
+| 0x020190E0 | 0x02016DB2 | 0 | 1 | Tail call through the Thumb pointer to `DuelSetup_Reset` before reading the script fields |
+| 0x020190E8 | 0x02017150 | 18 | 10 | Reset first, then set up two or four slots for mode 9 |
+
+The [command replay](../tools/check_byte_readers.py) enters overlay 31 at
+0xA81. Its caller clears setup +0x7AA, selecting row 280. Calling the
+mode 8 setter directly with a nonzero halfword selects row 278 instead.
+This changes the opponent name lookup from game text 1420 to card 4766.
+
+Below 10, flag 0x275C selects row 281 before 0x275D can select row 280.
+The setter saves the participant as a halfword at 0x020B9124 and writes
+the argument plus one to setup +0xAC. At 10 it keeps the supplied parameter
+and opponent deck, fills 28 selectors with 0xAF and requests game text
+2502 for the deck. A 56-byte label fits. A 57-byte label keeps 54 bytes
+followed by two dots and a terminator.
+
+Mode 9 selects participant 300 from row 278. Only arguments 15 and 26
+add participants 202 and 1388 from rows 64 and 279. The replay checks
+both adjacent values for each case, the four calls for text 2502 and
+the languages and contents of both deck and team labels. It intercepts
+player, opponent, card name and game text calls. Seeing these names in
+a running duel remains open.
 
 ## Post-duel modes and deck pairs
 

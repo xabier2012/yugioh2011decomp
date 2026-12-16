@@ -128,7 +128,7 @@ from:0x0214d7fc kind:load to:0x02150a48 module:overlay(36)
 from:0x0214d800 kind:load to:0x020b7c8c module:main
 from:0x0214d804 kind:load to:0x02150a3c module:overlay(36)
 from:0x0214d808 kind:load to:0x02150a40 module:overlay(36)
-from:0x0214d80c kind:load to:0x020b89ae module:main
+from:0x0214d80c kind:load to:0x020b878c add:0x222 module:main
 from:0x0214d810 kind:load to:0x020b898c module:main
 from:0x0214d814 kind:load to:0x021503e4 module:overlay(36)
 from:0x0214d818 kind:load to:0x020b88c2 module:main

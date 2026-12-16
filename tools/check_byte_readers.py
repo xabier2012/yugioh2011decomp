@@ -75,8 +75,8 @@ def check_byte_readers(root, addresses, table):
             return
         elif name == "DuelSetup_SetOpponentFromRow":
             actions.append(("deck", arg, uc.reg_read(UC_ARM_REG_R1), uc.reg_read(UC_ARM_REG_R2)))
-        elif name == "GameText_Get":
-            actions.append(("text", arg))
+        elif name in ("GameText_Get", "Card_GetName"):
+            actions.append(("text" if name == "GameText_Get" else "card", arg))
             result = BASE + 0x200
         elif name in ("GameText_Free", "Card_FreeAll"):
             actions.append((name,))
@@ -86,7 +86,7 @@ def check_byte_readers(root, addresses, table):
     for name in ("Bytes_ReadLE16", "Bytes_ReadLE32", "func_02051aac", "Card_InitFiles",
                  "Card_LoadAll", "GameText_Load", "func_0201b36c", "Save_SetProfileMode",
                  "DuelSetup_SetPlayer", "DuelSetup_SetOpponent", "DuelSetup_SetOpponentFromRow", "GameText_Get",
-                 "GameText_Free", "Card_FreeAll"):
+                 "Card_GetName", "GameText_Free", "Card_FreeAll"):
         pc = addresses[name]
         cpu.hook_add(UC_HOOK_CODE, trace, name, begin=pc, end=pc)
 
@@ -252,13 +252,13 @@ def check_byte_readers(root, addresses, table):
         elif cpu.mem_read(setup + 0x314, 0x42) != b"!" * 0x42:
             raise SystemExit("0xA81 wrote team names for a two-slot duel")
 
-    def special(mode, kind, deck, flag, expected, selector=4):
+    def special(mode, kind, deck, flag, expected, selector=4, value=3200):
         nonlocal enabled
         enabled = flag
         flags.clear()
         actions.clear()
         fields[1:5] = 0, deck, 0, 0
-        fields[12:15] = mode, selector, 3200
+        fields[12:15] = mode, selector, value
         fields[19], fields[21], fields[22] = kind, 0, 17
         cpu.mem_write(record, struct.pack("<30H", *fields))
         store(setup + 0x8C, 123)
@@ -314,3 +314,74 @@ def check_byte_readers(root, addresses, table):
         check("special value", word(setup + 0x88), 3200)
         check("special option", word(setup + 0xCC), 5)
         check("special selector", word(setup + 0x7C), 4 if effective == 8 else 1)
+
+    def mode8(alternate, flag, value, expected):
+        nonlocal enabled
+        # Story_PrepareDuel clears +0x7AA. Exercise the other path at the setter.
+        store(setup + 0x7A8, 1 << 16)
+        if not alternate:
+            special(8, 0, 91, flag, expected, value=value)
+            check("story row override", word(setup + 0x7A8), 0)
+            return
+        enabled = flag
+        flags.clear()
+        actions.clear()
+        call(addresses["DuelSetup_InitStoryMode8"] | 1, value, 37)
+        if actions != expected:
+            raise SystemExit(f"mode 8 argument {value}: {actions}, expected {expected}")
+
+    # Mode 8 below 10 uses the row setter and remembers the opponent for later.
+    for alternate, flag, row, participant in (
+        (0, None, 280, 22), (1, None, 278, 300),
+        (1, 0x275C, 281, 1220), (1, 0x275D, 280, 22),
+    ):
+        store(state + 0x18, 0xA5A5FFFF)
+        mode8(alternate, flag, 9, [("player", 0), ("deck", 1, participant, row)])
+        check("remembered opponent", word(state + 0x18), 0xA5A50000 | participant)
+        check("next mode 8 value", word(setup + 0xAC), 10)
+        queries = [0x275C] if flag == 0x275C else [0x275C, 0x275D]
+        if [f for f in flags if f in (0x275C, 0x275D)] != queries:
+            raise SystemExit(f"mode 8 row flags {flags}")
+
+    # At 10 the opponent keeps the deck. Only labels longer than 56 bytes get dots.
+    for alternate, row, participant, source in ((0, 280, 22, ("text", 1420)), (1, 278, 300, ("card", 4766))):
+        for length in (56, 57):
+            cpu.mem_write(BASE + 0x200, b"D" * length + b"\0")
+            cpu.mem_write(setup + 0x222, b"!" * 58)
+            cpu.mem_write(setup + 0x3C7, b"!" * 30)
+            cpu.mem_write(setup + 0x54C, b"!" * 0xC0)
+            store(state + 0x18, 0xA5A5FFFF)
+            mode8(alternate, None, 10, [("player", 0), source, ("text", 2502)])
+            check("mode 8 parameter", word(setup + 0xAC), 37 if alternate else 0)
+            check("kept opponent", word(state + 0x18), 0xA5A5FFFF)
+            check("mode 8 row", word(setup + 0xEC), row)
+            check("mode 8 appearance", word(setup + 0x390), participant | 0x80000000)
+            for offset in (0xF9, 0x1E5):
+                check("mode 8 language", cpu.mem_read(setup + offset, 1)[0], 5)
+            label = b"D" * 56 if length == 56 else b"D" * 54 + b".."
+            if cpu.mem_read(setup + 0x222, 58) != label + b"\0!":
+                raise SystemExit(f"mode 8 deck label length {length}")
+            if cpu.mem_read(setup + 0x3C7, 30) != b"!" + b"\xAF" * 28 + b"!":
+                raise SystemExit("mode 8 selector range")
+            if cpu.mem_read(setup + 0x54C, 0xC0) != b"!" * 0xC0:
+                raise SystemExit("mode 8 changed the opponent deck")
+
+    cpu.mem_write(BASE + 0x200, b"Pair\0")
+    for value in (14, 15, 16, 25, 26, 27):
+        paired = value in (15, 26)
+        expected = [("player", 0), ("deck", 1, 300, 278)]
+        if paired:
+            expected.extend([("deck", 2, 202, 64), ("deck", 3, 1388, 279)])
+        for offset in (0x1E4, 0x314):
+            cpu.mem_write(setup + offset, b"!!")
+        for offset in (0x1E8, 0x222, 0x316, 0x350):
+            cpu.mem_write(setup + offset, b"!" * 6)
+        special(9, 0, 91, None, expected + [("text", 2502)] * 4, value=value)
+        check("mode 9 extra slots", word(setup + 0xBC), int(paired))
+        check("mode 9 argument", word(setup + 0x88), value)
+        for offset in (0x1E4, 0x314):
+            if cpu.mem_read(setup + offset, 2) != b"\x05\x05":
+                raise SystemExit(f"mode 9 languages at +{offset:#x}")
+        for offset in (0x1E8, 0x222, 0x316, 0x350):
+            if cpu.mem_read(setup + offset, 6) != b"Pair\0!":
+                raise SystemExit(f"mode 9 label at +{offset:#x}")

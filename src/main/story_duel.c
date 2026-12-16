@@ -22,15 +22,9 @@ typedef struct {
 } StoryDecks;
 
 extern CardFiles data_020b992c;
-extern char data_020b8aa2[];
-extern char data_020b8adc[];
 extern const char data_020a9e8c[];
-extern u8 data_020b8a8c[];
 
 void func_02051aac(void);
-void func_020190e0(void);
-void func_02018f90(s32 arg, s32 param);
-void func_020190e8(s32 arg, s32 mode);
 const char *func_02019b64(s32 index);
 
 void Story_PrepareDuel(const u8 *record, const char *name) {
@@ -50,7 +44,7 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
     Card_InitFiles(&data_020b992c);
     Card_LoadAll(SAVE_PROFILE->language);
     GameText_Load(SAVE_PROFILE->language);
-    func_020190e0();
+    DuelSetup_ResetStory();
     gDuelSetup.unk_488 = Bytes_ReadLE16(record + 0x12);
     gDuelSetup.unk_0B4 = Bytes_ReadLE16(record + 0x14);
     gDuelSetup.unk_460 = Bytes_ReadLE16(record + 0x16);
@@ -212,11 +206,11 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
         gDuelSetup.unk_0AC = 0;
         gDuelSetup.unk_088 = 8000;
     } else if (gDuelSetup.mode == 8 || func_0201b36c(0x275C) || func_0201b36c(0x275D)) {
-        func_02018f90(gDuelSetup.unk_088, 0);
+        DuelSetup_InitStoryMode8(gDuelSetup.unk_088, 0);
         gDuelSetup.unk_0CC = 5;
         gDuelSetup.unk_07C = Bytes_ReadLE16(record + 0x1A);
     } else if (gDuelSetup.mode == 9) {
-        func_020190e8(gDuelSetup.unk_088, gDuelSetup.mode);
+        DuelSetup_InitStoryMode9(gDuelSetup.unk_088, gDuelSetup.mode);
         gDuelSetup.unk_0CC = 5;
     } else if (gDuelSetup.mode == 5) {
         func_02018e90(gDuelSetup.unk_088, 0);
@@ -267,14 +261,14 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
             if (gDuelSetup.unk_0BC) {
                 s32 pair = DuelRecords_FindPairByDeck(
                     ((u32)gDuelSetup.participantIds[1] << 16) | gDuelSetup.participantIds[3]);
-                strcpy(data_020b8aa2, (char *)gSaveProfile + 0x2448);
-                data_020b8a8c[20] = (SAVE_PROFILE->unk_243C << 2) >> 29;
+                strcpy(gDuelSetup.teamNames[0], (char *)gSaveProfile + 0x2448);
+                gDuelSetup.teamNameLanguages[0] = (SAVE_PROFILE->unk_243C << 2) >> 29;
                 if (pair != -1) {
-                    STD_CopyString(data_020b8adc, func_02019b64(pair));
+                    STD_CopyString(gDuelSetup.teamNames[1], func_02019b64(pair));
                 } else {
-                    STD_CopyString(data_020b8adc, data_020a9e8c);
+                    STD_CopyString(gDuelSetup.teamNames[1], data_020a9e8c);
                 }
-                data_020b8a8c[21] = SAVE_PROFILE->language;
+                gDuelSetup.teamNameLanguages[1] = SAVE_PROFILE->language;
             }
         }
     }

@@ -12,5 +12,8 @@ void DuelSetup_InitMode8(void);
 void DuelSetup_InitMode10(void);
 void DuelSetup_InitMode11(void);
 void DuelSetup_InitMode12(void);
+void DuelSetup_InitStoryMode8(s32 arg, s32 param);
+void DuelSetup_ResetStory(void);
+void DuelSetup_InitStoryMode9(s32 arg, s32 mode);
 
 #endif // DUEL_SETUP_H

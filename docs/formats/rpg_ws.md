@@ -592,10 +592,14 @@ each forced kind 4 in separate runs.
 
 With kind zero, modes 5 and 6 reached cleanup without deck loads.
 Mode 7 restored the selector after loading the player and deck 91.
-Mode 8 requested text 1420 and 2502. Flag 0x275C redirected mode 5
+In [mode 8](../code_progress.md#story-modes-8-and-9), the halfword at
+record +0x1C selects the path. At 9 the caller passed participant 22
+and row 280 to the opponent setter. At 10 it requested texts 1420
+and 2502 and preserved the opponent deck. Flag 0x275C redirected mode 5
 to mode 8 and 0x275D did the same for mode 9. Without those flags
 mode 9 loaded participant 300 with deck 278 and requested text 2502
-four times. Modes 8 and 9 both set +0xCC to 5. Changing the comparison
+four times. Values 15 and 26 at +0x1C also populated slots 2 and 3.
+Modes 8 and 9 both set +0xCC to 5. Changing the comparison
 with deck 90 to 89 or the mode 9 store to 4 failed the linked replay.
 
 **Open.** The replay controls cache, card and text initialization,

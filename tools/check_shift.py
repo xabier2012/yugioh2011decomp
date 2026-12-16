@@ -146,6 +146,17 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             # Duelist transfers between setup slots and overlay records.
             *[(site, "main") for site in range(0x02018CBC, 0x02018CF4, 4)],
             *[(site, "main") for site in range(0x02018DC4, 0x02018DFC, 4)],
+            # Story modes 8 and 9, including the Thumb reset wrapper.
+            (0x02019098, "main"),
+            (0x020190A0, "main"),
+            (0x020190A4, "main"),
+            *[(site, "main") for site in range(0x020190B0, 0x020190CC, 4)],
+            *[(site, "main") for site in range(0x020190D4, 0x020190E0, 4)],
+            (0x020190E4, "main"),
+            (0x020191D0, "main"),
+            *[(site, "main") for site in range(0x020191D8, 0x020191E4, 4)],
+            (0x020191E8, "main"),
+            *[(site, "main") for site in range(0x020191F0, 0x02019204, 4)],
             (0x02019624, "ov003"),
         ],
         "ov001": [

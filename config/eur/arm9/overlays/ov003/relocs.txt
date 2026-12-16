@@ -473,10 +473,10 @@ from:0x02144ce4 kind:arm_call_thumb to:0x020168e8 module:main
 from:0x02144cec kind:arm_call_thumb to:0x0219b34c module:overlay(3)
 from:0x02144cf4 kind:arm_call_thumb to:0x020164dc module:main
 from:0x02144d18 kind:load to:0x020b6d90 module:main
-from:0x02144d20 kind:load to:0x020b8a8c module:main
+from:0x02144d20 kind:load to:0x020b878c add:0x300 module:main
 from:0x02144d24 kind:load to:0x020b7c8c module:main
 from:0x02144d28 kind:load to:0x020b88c2 module:main
-from:0x02144d2c kind:load to:0x020b89ae module:main
+from:0x02144d2c kind:load to:0x020b878c add:0x222 module:main
 from:0x02144d30 kind:load to:0x022972d4 module:overlay(3)
 from:0x02144d34 kind:load to:0x02296df8 module:overlay(3)
 from:0x02144d3c kind:load to:0x02299114 module:overlay(3)
@@ -575,7 +575,7 @@ from:0x02145748 kind:load to:0x020b9904 module:main
 from:0x0214574c kind:load to:0x020b878c add:0xf8 module:main
 from:0x02145750 kind:load to:0x020b878c add:0xfc module:main
 from:0x02145754 kind:load to:0x020b8aa0 module:main
-from:0x02145758 kind:load to:0x020b8aa2 module:main
+from:0x02145758 kind:load to:0x020b878c add:0x316 module:main
 from:0x0214575c kind:load to:0x020b878c add:0x38c module:main
 from:0x02145760 kind:load to:0x020b878c add:0x39c module:main
 from:0x02145764 kind:load to:0x020b878c add:0x3a4 module:main
@@ -606,7 +606,7 @@ from:0x021457c8 kind:load to:0x02290504 module:overlay(3)
 from:0x021457cc kind:load to:0x0229051c module:overlay(3)
 from:0x021457d0 kind:load to:0x02290534 module:overlay(3)
 from:0x021457d8 kind:load to:0x020b878c add:0x2d0 module:main
-from:0x021457e0 kind:load to:0x020b8a8c module:main
+from:0x021457e0 kind:load to:0x020b878c add:0x300 module:main
 from:0x021457e4 kind:load to:0x0212606c module:main
 from:0x021457e8 kind:load to:0x021235c0 module:main
 from:0x021457ec kind:load to:0x0214c71c module:overlay(3)
@@ -7612,7 +7612,7 @@ from:0x021884e0 kind:load to:0x022936fc module:overlay(3)
 from:0x021884e4 kind:load to:0x02293724 module:overlay(3)
 from:0x021884e8 kind:load to:0x02293748 module:overlay(3)
 from:0x021884ec kind:load to:0x02296bf8 module:overlay(3)
-from:0x021884f4 kind:load to:0x020b8aa2 module:main
+from:0x021884f4 kind:load to:0x020b878c add:0x316 module:main
 from:0x021884f8 kind:load to:0x020b878c add:0xfc module:main
 from:0x021884fc kind:load to:0x020b878c add:0x1e8 module:main
 from:0x02188500 kind:load to:0x02295008 module:overlay(3)

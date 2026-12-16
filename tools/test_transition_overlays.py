@@ -647,6 +647,7 @@ def test_tutorial_dispatch_after_main_growth():
     # All slot literal pools follow the 64-byte code insertion. Their targets
     # straddle the last data insertion, so the two bases move by different amounts.
     setup = 0x020B878C
+    sites[0x020190E4] = (0x02018DFD, 64, 64)
     shared = (
         setup + 0xF8, setup + 0xFC, setup + 0x38C, profile + 0x40, setup + 0x39C,
         setup + 0x3A4, setup + 0x3AC, profile + 0x20, setup + 0x41C, setup + 0x420,
@@ -672,6 +673,15 @@ def test_tutorial_dispatch_after_main_growth():
         (0x02018CBC, (setup + 0x2E4, *partner[:5], setup + 0x2DC, setup + 0x430, *partner[5:11])),
         (0x02018DC4, (setup + 0x2E4, *partner[:4], setup + 0x3AC, setup + 0x3A4, setup + 0x41C,
                       setup + 0x430, setup + 0x420, setup + 0x424, setup + 0x428, setup + 0x2DC, setup + 0x42C)),
+        (0x02019098, (setup + 0x780,)),
+        (0x020190A0, (setup + 0x80, profile)),
+        (0x020190B0, (setup + 0xE0, setup + 0x380, setup + 0x420, 0x020B7C8C,
+                      setup + 0x222, setup + 0x240, setup + 0x1E0)),
+        (0x020190D4, (0x020B910C, setup + 0x480, setup)),
+        (0x020191D0, (setup + 0x80,)),
+        (0x020191D8, (setup + 0x480, setup, profile)),
+        (0x020191E8, (setup + 0x1E0,)),
+        (0x020191F0, (setup + 0x1E8, setup + 0x222, setup + 0x300, setup + 0x316, setup + 0x350)),
     ):
         for i, pointer in enumerate(pool):
             sites[base + 4 * i] = (pointer, 128 if pointer >= profile else 96, 64)

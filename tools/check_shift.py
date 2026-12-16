@@ -853,6 +853,8 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             *[(site, "ov031") for site in range(0x0217A96C, 0x0217AA28, 4)],
             (0x0217B5E8, "ov031"),
             (0x0217B5EC, "ov031"),
+            (0x0217B638, "ov031"),
+            (0x0217B63C, "ov031"),
             # Selection wing and wireless icon draws.
             (0x0217B838, "ov031"),
             (0x0217B83C, "ov031"),

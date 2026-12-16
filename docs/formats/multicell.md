@@ -298,10 +298,10 @@ hits the [missing Wi-Fi label](#localized-title-labels) before the icon loads.
 | Wi-Fi selected | 23 | 0 | 40 | 12 | 9 | 7 |
 | Other choice | 31 | 8 | 48 | 24 | 27 | 22 |
 
-After each visible selection the replay follows the order at
-0x0217CC58–0x0217CC68. The labels set the row, 0x0217B840 draws the
-icon and 0x0217B7F0 draws the wing at X = 0 on that row. The two
-clocks advance across nine selections without a sequence reset. A
+The [menu draw passes](#title-menu-draw-order) start with the labels.
+They set the row, 0x0217B840 draws the icon and 0x0217B7F0 draws
+the wing at X = 0 on that row. Both clocks advance across 27 passes
+without a sequence reset. A
 nonzero first context word suppresses both draws. Clearing either
 cell bank suppresses that sprite. On 19 links, 1,596 menu runs reached
 both draws. The replay caught 19 single-bit changes in separate copies
@@ -326,3 +326,62 @@ colors 0x001F and 0x3BE0 and used separate node translations. The wing
 clock wrapped on each draw and the icon clock on every third draw.
 The other 84 summaries stayed identical. Restoring the original inputs
 reproduced the ROM SHA-1 with no changes to 31,378 script references.
+
+## Title menu draw order
+
+**Verified on BYYP.** The [title replay](../../tools/check_title_graphics.py)
+executes three stretches of ARM code inside the overlay 31 update at
+0x0217CB64. Each starts with the title context in r4 and ends immediately
+after the last call shown. The test supplies the layout, selected item
+and blink state. It exercises the call sites independently of the branches
+that normally lead to them.
+
+| Draw | Slot | First call site | Second | Third |
+| --- | --- | --- | --- | --- |
+| Visible labels | 0–3 | 0x0217CC58 | 0x0217CD10 | 0x0217CE50 |
+| Wireless icon | 9 | 0x0217CC60 | 0x0217CD18 | 0x0217CE58 |
+| Selection wing | 8 | 0x0217CC68 | 0x0217CD20 | 0x0217CE60 |
+| Bike | 5 then 6 | 0x0217CC70 | 0x0217CD28 | 0x0217CE68 |
+| Copyright | 4 | 0x0217CC78 | 0x0217CD30 | 0x0217CE70 |
+
+For each of the nine visible choices the test runs the first pass with
+normal labels, the second at blink tick 1 and the third at tick 4.
+The wing retains the selected row when its label is hidden. Label
+selection restarts the visible label clocks. The other five animators
+advance on every pass, including the blink. Setting the first context
+word to 1 suppresses the entire first pass.
+
+At 0x0217B5F0 a null cell bank at 0x021CAB4C +0xB0 also suppresses
+slot 4. Otherwise the routine binds the slot, draws the animator at
+context +0x1C0 and advances it once. The two position words at
+0x021878FC +0x10 are 0x3000 and 0x9C000, giving an origin of (3, 156)
+before the node translation. Both [copyright variants](nclr.md#title-copyright-palette)
+use sequence 0, group 0 and a single node at (0, 0). The Japanese
+clock wraps after four draws and the English clock after five.
+
+Across 19 links, 1,596 menu loads reached all 27 passes. The 266
+standalone loads ran the slot 4 draw in isolation. The 266 Korean
+cases stopped at the missing Wi-Fi request before the menu draw.
+The test detected ten changes in private copies of shifted overlay 31
+RAM, including omission of each copyright call and changes to both
+position words. The renderer is intercepted at submission. Pixel output
+and the full game-driven sequence of frames remain open.
+
+### Edit both copyright variants
+
+Follow the [combined edit procedure](#try-a-combined-edit) with separate
+copies of each stem's palette and multicell CSVs under `RPG2D_TI/`.
+Set palette bank 0 color 1, sequence 0 frame 0 and group 0 node 0 as
+follows. Keep all other values unchanged.
+
+| Stem | RGB5 | Duration | Node X, Y |
+| --- | --- | ---: | --- |
+| `title_copyright_en` | 31, 0, 0 | 3 | 6, −5 |
+| `title_copyright_j` | 0, 31, 31 | 7 | −2, 4 |
+
+Exactly six of the 402 archive members changed. On the mod, shifted
+overlay 31 and combined handoff builds, 288 loads transferred color
+0x001F and 48 transferred 0x7FE0. The 252 complete menus and 42
+standalone cases also checked the new node translations and clocks.
+The other 42 cases reached the missing Korean request after loading
+the copyright. No other slot's summary changed.

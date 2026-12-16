@@ -107,6 +107,9 @@ seven-way profile lookup after [both bike loads](multicell.md#title-bike).
 The [wing and wireless icon](multicell.md#selection-wing-and-wireless-icon)
 use fixed filenames. Their 512-byte palettes go to offsets 0x1000
 and 0x1200. Both color edits reached the corresponding transfers.
+The [menu draw order](multicell.md#title-menu-draw-order) places slot 4
+after both bike animators. A [combined edit](multicell.md#edit-both-copyright-variants)
+checks each copyright color alongside its node translation and clock.
 
 The loader at 0x02167644 requests NCER, NANR, NMCR, NMAR, NCGR and NCLR
 in that order under `/RPG2D_TI/`, each with the `.LZ` prefix on its extension.

@@ -312,6 +312,8 @@ load in order 2, 1, 0, 3. The last request for language 6 has no matching
 graphics in BYYP. Slots 8 and 9 load the [wing and wireless icon](formats/multicell.md#selection-wing-and-wireless-icon).
 The static check covers 31 pointers for the labels and 18 for the last
 two slots, including the profile language, coordinate table and draw state.
+Two further pointers at 0x0217B638 and 0x0217B63C select the bank
+owner and position record for the [final copyright draw](formats/multicell.md#title-menu-draw-order).
 
 | Value | Sprite prefix after `/data/title_` | Requested indices | Loaded IDs | Next callback |
 | --- | --- | --- | --- | --- |

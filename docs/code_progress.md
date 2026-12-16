@@ -1069,6 +1069,8 @@ paths. The [label draw](formats/multicell.md#localized-title-labels) at
 0x02179768 checks visibility with 0x021795C4 and positions each visible
 row with 0x021796E0. The [wireless icon and wing draws](formats/multicell.md#selection-wing-and-wireless-icon)
 at 0x0217B840 and 0x0217B7F0 use the profile language and selected row.
+The [three groups of draw calls](formats/multicell.md#title-menu-draw-order)
+finish with the bikes at 0x0217B570 and the copyright at 0x0217B5F0.
 The update at 0x0217CB64 calls 0x0217BCDC to change the selection
 used by the dispatcher's jump table. These functions cover 15,420 bytes.
 The 292-byte dispatcher was already counted as a transition caller,

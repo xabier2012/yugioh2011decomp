@@ -28,6 +28,7 @@ from unicorn.arm_const import (
     UC_ARM_REG_PC,
     UC_ARM_REG_R0,
     UC_ARM_REG_R1,
+    UC_ARM_REG_R4,
     UC_ARM_REG_SP,
 )
 
@@ -190,10 +191,10 @@ class TitleReplay(MulticellBuffers):
         self.run(self.addr[name], RETURN)
         check("title stack", self.cpu.reg_read(UC_ARM_REG_SP), STACK)
 
-    def verify_draw(self, sprites, tick=1):
+    def verify_draw(self, sprites):
         context = self.addr["data_ov031_021caf8c"]
         expected, submissions = [], []
-        for slot, sequence, origin in sprites:
+        for slot, sequence, origin, tick in sprites:
             i = slot.number
             duration, group, nodes = slot.frames[sequence]
             cells, animation, groups, timeline = slot.buffers[:4]
@@ -209,73 +210,75 @@ class TitleReplay(MulticellBuffers):
         if self.calls != expected or self.transfers != submissions:
             raise SystemExit(f"title draw calls {self.calls}, submissions {self.transfers}, expected {submissions}")
 
-    def draw_bikes(self, bikes):
-        context = self.addr["data_ov031_021caf8c"]
-        self.calls.clear()
-        self.transfers.clear()
-        self.store(self.addr["data_ov031_021b8534"] + 0x84, 0)
-        self.store(context, 1)
-        self.call("func_ov031_0217b570", context)
-        if self.calls:
-            raise SystemExit("title bike drew while disabled")
-        for slot in bikes:
-            animator = context + 0x1C0 + (slot.number - 4) * 0x64
-            check("disabled bike time", self.word(animator + 0x10), 0)
-        self.store(context, 0)
-        self.call("func_ov031_0217b570", context)
-        self.verify_draw((slot, slot.sequence, (128, 80)) for slot in bikes)
+    def menu_pass(self, context, offset):
+        # The three branches in the title update keep the context in r4.
+        # Run from MOV r0,r4 before the labels through the last BL (slot 4).
+        start = self.addr["func_ov031_0217cb64"] + offset
+        self.cpu.reg_write(UC_ARM_REG_R4, context)
+        self.run(start, start + 0x28, limit=100000)
+        check("menu draw stack", self.cpu.reg_read(UC_ARM_REG_SP), STACK)
 
-    def draw_menu(self, labels, language):
+    def draw_menu(self, slots, language):
         context = self.addr["data_ov031_021caf8c"]
         owner = self.addr["data_ov031_021cab4c"]
         cursor = self.addr["data_ov031_021878a4"] + 0x98
-        icon, wing = labels[9], labels[8]
         icon_x = ICON_X[language]
-
-        draws = ((icon, "func_ov031_0217b840"), (wing, "func_ov031_0217b7f0"))
-
-        def decorations():
-            self.calls.clear()
-            self.transfers.clear()
-            for _, name in draws:
-                self.call(name, context)
-
-        # Both routines skip the draw when disabled or missing their cell bank.
+        self.store(self.addr["data_ov031_021b8534"] + 0x84, 0)
+        self.calls.clear()
+        self.transfers.clear()
         self.store(context, 1)
-        decorations()
+        self.menu_pass(context, 0xF0)
         self.verify_draw(())
         self.store(context, 0)
-        for slot, name in draws:
-            self.store(owner + slot.bank_offsets[0], 0)
+
+        # Hide each type of sprite by clearing its retained cell bank.
+        for numbers, name in (((9,), "func_ov031_0217b840"), ((8,), "func_ov031_0217b7f0"),
+                              ((5, 6), "func_ov031_0217b570"), ((4,), "func_ov031_0217b5f0")):
+            for i in numbers:
+                self.store(owner + slots[i].bank_offsets[0], 0)
             self.call(name, context)
             self.verify_draw(())
-            self.store(owner + slot.bank_offsets[0], slot.buffers[0])
-            check("hidden sprite clock", self.word(context + 0x40 + slot.number * 0x64), 0)
+            for i in numbers:
+                self.store(owner + slots[i].bank_offsets[0], slots[i].buffers[0])
+                check(f"hidden slot {i} clock", self.word(context + 0x40 + i * 0x64), 0)
 
         draw_tick = 0
         # A profile enables Continue. The extra item requires that profile.
-        for rows in ({0: 48, 3: 120}, {0: 32, 2: 64, 3: 120}, {0: 16, 1: 48, 2: 80, 3: 120}):
+        layouts = ({0: 48, 3: 120}, {0: 32, 2: 64, 3: 120}, {0: 16, 1: 48, 2: 80, 3: 120})
+        for rows in layouts:
             self.store(context + 0x14, int(2 in rows))
             self.store(context + 0x18, int(1 in rows))
             for chosen, y in rows.items():
                 self.store(owner + 0x10, chosen)
-                for tick in (0, 1, 4):
+                for tick, offset in ((0, 0xF0), (1, 0x1A8), (4, 0x2E8)):
                     self.calls.clear()
                     self.transfers.clear()
                     self.store(context + 12, int(tick != 0))
                     self.store(context + 16, tick)
                     self.store(cursor, 0xFFFFFFFF)
-                    self.call("func_ov031_02179768", context)
-                    # During the blink the selected label is drawn every fourth update.
-                    self.verify_draw((labels[i], int(i != chosen), (0, row)) for i, row in rows.items()
-                                     if tick != 1 or i != chosen)
-                    check("title cursor", self.word(cursor), y << 12 if tick != 1 or chosen == 3 else 0xFFFFFFFF)
-                # The last visible row update positioned the wing. Neither draw
-                # resets its sequence, so both clocks advance across selections.
-                decorations()
-                draw_tick += 1
-                x = icon_x[0] if chosen == 3 else icon_x[1]
-                self.verify_draw(((icon, 0, (x, 128)), (wing, 0, (0, y))), draw_tick)
+                    # Label selection resets each visible label's clock.
+                    sprites = [(slots[i], int(i != chosen), (0, row), 1) for i, row in rows.items()
+                               if tick != 1 or i != chosen]
+                    if tick == 1:
+                        # Probe writes with a sentinel, then restore the last visible row for the wing.
+                        self.call("func_ov031_02179768", context)
+                        self.verify_draw(sprites)
+                        check("blink cursor", self.word(cursor), y << 12 if chosen == 3 else 0xFFFFFFFF)
+                        self.store(cursor, y << 12)
+                        self.calls.clear()
+                        self.transfers.clear()
+                    self.menu_pass(context, offset)
+                    draw_tick += 1
+                    x = icon_x[0] if chosen == 3 else icon_x[1]
+                    sprites.extend((
+                        (slots[9], 0, (x, 128), draw_tick),
+                        (slots[8], 0, (0, y), draw_tick),
+                        (slots[5], 1, (128, 80), draw_tick),
+                        (slots[6], 0, (128, 80), draw_tick),
+                        (slots[4], 0, (3, 156), draw_tick),
+                    ))
+                    self.verify_draw(sprites)
+                    check("title cursor", self.word(cursor), y << 12)
 
     def load(self, selector, direct, menu, language=0):
         suffix = "EN" if selector else "j"
@@ -353,12 +356,18 @@ class TitleReplay(MulticellBuffers):
             calls.append("File_GetStoredSize")
         if self.loaders or self.pending or self.calls != calls or self.released != releases:
             raise SystemExit(f"title calls {self.calls}, pending {self.pending}, released {self.released}")
-        if menu:
-            self.draw_bikes(slots[1:3])
         for slot in slots:
             self.verify_slot(slot)
-        if menu and not missing:
-            self.draw_menu({slot.number: slot for slot in slots[3:]}, language)
+        if not menu:
+            # Exercise the draw routine separately with the standalone loader's banks.
+            self.calls.clear()
+            self.transfers.clear()
+            self.store(context, 0)
+            self.store(addr["data_ov031_021b8534"] + 0x84, 0)
+            self.call("func_ov031_0217b5f0", context)
+            self.verify_draw(((slots[0], 0, (3, 156), 1),))
+        elif not missing:
+            self.draw_menu({slot.number: slot for slot in slots}, language)
 
         cleanup = "func_ov031_02179288" if menu else "func_ov031_02179250"
         self.call(cleanup, context)

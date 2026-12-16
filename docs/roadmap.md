@@ -372,8 +372,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     with addresses assigned by the linked allocator.
 87. The [YIMD upload check](formats/narc.md#model-texture-uploads) follows
     407 textures, 361 auxiliary tables and 397 palettes through 1,221 SDK
-    load calls. Next, expose the palette entries for editing and verify
-    visible changes in game. Geometry and texture data still use the template.
+    load calls. The [model palette editor](formats/narc.md#edit-model-palettes)
+    exposes 1,237,914 colors. Edits reach the graphics API on both sides
+    of the 0x4000-byte transfer boundary. Verify visible changes in game.
+    Geometry and texture data still use the template.
 
 Phases 3 to 5 overlap: a shiftable build and editable data are useful long before all the code
 is in C.

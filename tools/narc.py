@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Extract and rebuild the flat NARC archives in BYYP effect and monmodel PACs.
 
-    python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs --visibility --textures --patterns --materials --transforms --static-transforms --node-visibility --model-materials
+    python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs --visibility --textures --patterns --materials --transforms --static-transforms --node-visibility --model-materials --model-palettes
     python tools/narc.py export model.narc.lz members
     python tools/narc.py build model.narc.lz members build/model.narc.lz
 
@@ -19,6 +19,7 @@ import yima_material
 import yima_pattern
 import yimd
 import yimd_material
+import yimd_texture
 import yita
 import yiva
 from lz import compress, decompress
@@ -30,6 +31,7 @@ ENTRY = struct.Struct("<II")
 ROOT = struct.pack("<IHH", 8, 0, 1)
 ANIMATIONS = (yiva, yita, yima_pattern, yima_material, yica)
 CODECS = (*ANIMATIONS, yimd)
+COMPANIONS = (yimd_material, yimd_texture)
 EDITABLE_SUFFIXES = tuple(codec.SUFFIX for codec in CODECS)
 
 # The suffix and both leading words distinguish the six BYYP resource types.
@@ -52,8 +54,9 @@ def check_resource(name: str, data: bytes) -> None:
         source = yimd.to_csv(data, static_transforms=True, node_visibility=True)
         if yimd.from_csv(source, data) != data:
             raise ValueError(f"{name}: model node CSV round trip differs")
-        if yimd_material.from_csv(yimd_material.to_csv(data), data) != data:
-            raise ValueError(f"{name}: model material CSV round trip differs")
+        for codec in COMPANIONS:
+            if codec.from_csv(codec.to_csv(data), data) != data:
+                raise ValueError(f"{name}: {codec.SUFFIX} round trip differs")
         return
     words = (len(data), 0x10010)
     if not data.startswith(
@@ -163,8 +166,10 @@ def pack(files: list[tuple[str, bytes]]) -> bytes:
 def export(source: Path, output: Path, *, visibility: bool = False, textures: bool = False,
            patterns: bool = False, materials: bool = False, transforms: bool = False,
            hierarchy: bool = False, static_transforms: bool = False, node_visibility: bool = False,
-           model_materials: bool = False) -> None:
+           model_materials: bool = False, model_palettes: bool = False) -> None:
     tree = source.is_dir()
+    companions = {yimd_material: model_materials, yimd_texture: model_palettes}
+    model_csv = hierarchy or static_transforms or node_visibility or any(companions.values())
     files = {}
     for path in source.rglob("*.narc.lz") if tree else [source]:
         if tree and not path.is_file():
@@ -178,17 +183,18 @@ def export(source: Path, output: Path, *, visibility: bool = False, textures: bo
             dest = folder / name
             for codec, enabled in ((yiva, visibility), (yita, textures), (yima_pattern, patterns),
                                    (yima_material, materials), (yica, transforms),
-                                   (yimd, hierarchy or static_transforms or node_visibility or model_materials)):
+                                   (yimd, model_csv)):
                 if not name.endswith(codec.SUFFIX):
                     continue
                 if dest.with_suffix(".csv").exists() or dest.exists():
                     raise ValueError(f"refusing to overwrite source for {dest}")
                 if codec is yimd:
-                    companion = dest.with_suffix(yimd_material.SUFFIX)
-                    if companion.exists():
-                        raise ValueError(f"refusing to overwrite source for {companion}")
-                    if model_materials:
-                        files[companion] = yimd_material.to_csv(blob)
+                    for editor, requested in companions.items():
+                        companion = dest.with_suffix(editor.SUFFIX)
+                        if companion.exists():
+                            raise ValueError(f"refusing to overwrite source for {companion}")
+                        if requested:
+                            files[companion] = editor.to_csv(blob)
                 if enabled:
                     dest = dest.with_suffix(".csv")
                     if codec is yimd:
@@ -221,34 +227,40 @@ def build(template: Path, directory: Path, output: Path) -> None:
         raise ValueError(
             f"{directory}: unexpected or missing members: {', '.join(diff)}"
         )
-    materials = {}
-    for path in directory.glob("*_mdl" + yimd_material.SUFFIX):
-        name = path.name.removesuffix(yimd_material.SUFFIX) + ".bin"
-        if name not in paths or paths[name].suffix != ".csv":
-            raise ValueError(f"{path}: missing model node CSV")
-        materials[name] = path
+    companions = {}
+    for editor in COMPANIONS:
+        for path in directory.glob("*_mdl" + editor.SUFFIX):
+            name = path.name.removesuffix(editor.SUFFIX) + ".bin"
+            if name not in paths or paths[name].suffix != ".csv":
+                raise ValueError(f"{path}: missing model node CSV")
+            companions[name, editor] = path
     if output.exists() and any(
-        output.samefile(path) for path in [template, *paths.values(), *materials.values()]
+        output.samefile(path) for path in [template, *paths.values(), *companions.values()]
     ):
         raise ValueError("output would overwrite an input")
     files = []
-    for name in members:
+    for name, template_blob in members.items():
         path = paths[name]
         blob = path.read_bytes()
         if path.suffix.lower() == ".csv":
             if name.endswith(yimd.SUFFIX):
-                blob = yimd.from_csv(blob, members[name])
-                if name in materials:
-                    blob = yimd_material.from_csv(materials[name].read_bytes(), blob)
+                blob = yimd.from_csv(blob, template_blob)
+                for editor in COMPANIONS:
+                    companion = companions.get((name, editor))
+                    if companion is not None:
+                        try:
+                            blob = editor.from_csv(companion.read_bytes(), blob)
+                        except ValueError as error:
+                            raise ValueError(f"{companion}: {error}") from error
             elif name.endswith(yica.SUFFIX):
-                blob = yica.from_csv(blob, members[name])
+                blob = yica.from_csv(blob, template_blob)
             elif name.endswith(yima_material.SUFFIX):
-                blob = yima_material.from_csv(blob, members[name])
+                blob = yima_material.from_csv(blob, template_blob)
             elif name.endswith(yima_pattern.SUFFIX):
-                blob = yima_pattern.from_csv(blob, members[name])
+                blob = yima_pattern.from_csv(blob, template_blob)
             elif name.endswith(yita.SUFFIX):
                 blob = yita.from_csv(blob)
-                if len(yita.decode(blob)) != len(yita.decode(members[name])):
+                if len(yita.decode(blob)) != len(yita.decode(template_blob)):
                     raise ValueError(f"{name}: texture track count changed")
             else:
                 blob = yiva.from_csv(blob)
@@ -311,6 +323,9 @@ def main() -> None:
     dump.add_argument(
         "--model-materials", action="store_true", help="export YIMD node links and separate static material CSVs"
     )
+    dump.add_argument(
+        "--model-palettes", action="store_true", help="export YIMD node links and separate palette color CSVs"
+    )
     rebuild = commands.add_parser("build", help="rebuild one compressed NARC")
     rebuild.add_argument("template", type=Path)
     rebuild.add_argument("directory", type=Path)
@@ -320,7 +335,7 @@ def main() -> None:
         export(args.source, args.output, visibility=args.visibility, textures=args.textures,
                patterns=args.patterns, materials=args.materials, transforms=args.transforms,
                hierarchy=args.hierarchy, static_transforms=args.static_transforms, node_visibility=args.node_visibility,
-               model_materials=args.model_materials)
+               model_materials=args.model_materials, model_palettes=args.model_palettes)
     else:
         build(args.template, args.directory, args.output)
 

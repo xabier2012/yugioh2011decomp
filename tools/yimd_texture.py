@@ -1,10 +1,15 @@
-"""Read the BYYP YIMD texture and palette tables used by check_yimd.py."""
+"""Read BYYP YIMD textures and edit palette colors with narc.py export --model-palettes."""
 
+import csv
 import struct
+from io import StringIO
 from typing import NamedTuple
 
+import nclr
 import yimd
 
+SUFFIX = ".palettes.csv"
+COLUMNS = ["palette", "index", *nclr.CHANNELS]
 TEXTURE = struct.Struct("<IHH5I4x")
 PALETTE = struct.Struct("<2I")
 BITS = {1: 8, 2: 2, 3: 4, 4: 8, 5: 2, 6: 8}
@@ -59,3 +64,25 @@ def decode(data: bytes) -> tuple[list[Texture], list[tuple[int, int]]]:
     if cursor != end:
         raise ValueError("YIMD palette data does not end at display lists")
     return textures, spans
+
+
+def color_offsets(data: bytes) -> dict[tuple[int, int], int]:
+    """Keep palette-local indices contiguous across split VRAM uploads."""
+    _, spans = decode(data)
+    return {
+        (palette, index): offset + index * nclr.WORD.size
+        for palette, (offset, size) in enumerate(spans)
+        for index in range(size // nclr.WORD.size)
+    }
+
+
+def to_csv(data: bytes) -> bytes:
+    return nclr.export_colors(data, COLUMNS, color_offsets(data)).encode()
+
+
+def from_csv(source: bytes, template: bytes) -> bytes:
+    stream = StringIO(source.decode("utf-8-sig"), newline="")
+    try:
+        return nclr.build_colors(template, stream, COLUMNS, color_offsets(template))
+    except csv.Error as error:
+        raise ValueError(f"invalid YIMD palette CSV: {error}") from error

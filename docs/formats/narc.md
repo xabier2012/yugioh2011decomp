@@ -27,7 +27,8 @@ and the compression mode. Binary inputs are copied as supplied. The
 [texture pattern](#edit-texture-patterns), [material](#edit-material-colors-and-alpha),
 [model animation](#edit-model-transforms) and [model node](#edit-model-hierarchies)
 editors validate CSV inputs, including optional [static transforms](#edit-static-model-transforms),
-[initial node visibility](#edit-initial-node-visibility) and [model materials](#edit-model-materials).
+[initial node visibility](#edit-initial-node-visibility), [model materials](#edit-model-materials)
+and [model palettes](#edit-model-palettes).
 
 To rebuild a subset, give `--narcs` a directory containing only the
 selected `<pac>/<name>.narc.lz/` directories. Rerun configure when you
@@ -335,8 +336,8 @@ override the initial value.
 Use `--model-materials` for static YIMD values and `--materials` for
 animated YIMA keys. The first option exports the node CSV and a companion
 `*_mdl.materials.csv` for each model, including a header-only file for
-`e0025_yure`. Combined with the other editors, this gives 771 CSV files
-for 560 archive members. Start in a new directory.
+`e0025_yure`. The command below produces 771 CSV files for 560 archive
+members without exporting palette colors. Start in a new directory.
 
 ```sh
 python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs_model_materials --visibility --textures --patterns --materials --transforms --static-transforms --node-visibility --model-materials
@@ -374,6 +375,54 @@ accepted list count, so compare the order and ranges per model. The normal
 pass submitted 49,725 FIFO requests on each of the 19 links. Restore the four
 values and run `ninja pac-sha1` to check the original ROM. Use
 `python tools/configure.py eur` to return to binary inputs.
+
+## Edit model palettes
+
+Use `--model-palettes` to export the node CSV and a separate
+`*_mdl.palettes.csv` for each model. The [palette editor](../../tools/yimd_texture.py)
+uses the original table to locate 1,237,914 little-endian color words in
+397 palettes. The three models without palettes have header-only files.
+The following combination produces 982 CSV files for the 560 archive members.
+Use a fresh directory.
+
+```sh
+python tools/narc.py export extract/eur_pac/Data_arc_pac extract/eur_pac/narcs_model_palettes --visibility --textures --patterns --materials --transforms --static-transforms --node-visibility --model-materials --model-palettes
+python tools/configure.py eur --narcs extract/eur_pac/narcs_model_palettes
+ninja pac-sha1
+```
+
+Keep the header `palette,index,red,green,blue` and exactly one row for
+each original pair of zero-based indices. Row order is free. The index
+starts at zero for each palette and continues across upload boundaries.
+Each channel accepts integers from 0 to 31. Red occupies bits 0–4,
+green 5–9 and blue 10–14. The writer preserves bit 15 from the template.
+It is clear in all original entries. Without the companion CSV, the build
+keeps the original colors. Rerun configure when adding or removing a CSV.
+
+Try changing only the red column in palette 0 of these files under
+`narcs_model_palettes/`. The last column gives the byte offset in texture
+palette memory for the [isolated upload test](#model-texture-uploads).
+
+| File | Index | Red | Model offset | Destination |
+| --- | ---: | --- | --- | --- |
+| `effect/detail_base.narc.lz/detail_base_mdl.palettes.csv` | 0 | 15 to 16 | 0x670 | 0x4000 |
+| `monmodel/m4790.narc.lz/m4790_mdl.palettes.csv` | 8192 | 8 to 23 | 0xADD4 | 0x8000 |
+| `monmodel/m4773.narc.lz/m4773_mdl.palettes.csv` | 6605 | 17 to 16 | 0xA4F2 | 0x739A |
+
+```sh
+ninja pac
+python tools/check_yimd.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+**Verified.** Ninja rebuilt three NARCs and two PACs. Only three bytes
+changed across the decompressed members. The linked loader passed the
+edited words 0x6B10, 0x10F7 and 0x4650 to `GX_LoadTexPltt`. These cover
+the first color, the first word of a second transfer and the last word
+of a 13,212-byte palette. The replay checked all 1,221 transfers on each
+of 19 links with the edited ROM. The first save matched the original in
+melonDS. The rendered colors remain unverified. Restoring the three red
+values and running `ninja pac-sha1` reproduced the ROM byte for byte.
+Use `python tools/configure.py eur` to return to binary inputs.
 
 ## Verified BYYP layout
 

@@ -31,7 +31,8 @@ def model():
     struct.pack_into("<II", data, 32, 0, 96)
     struct.pack_into("<II", data, 56, 0, 96)
     struct.pack_into("<II", data, 48, 4, 96)
-    struct.pack_into("<I", data, 68, 512)
+    struct.pack_into("<I", data, 0x2C, 512)
+    struct.pack_into("<6I", data, 0x40, 0, 512, 0, 512, 0, 512)
     for index, links in enumerate([(-1, 1, -1), (0, 2, 3), (1, -1, -1), (0, -1, -1)]):
         struct.pack_into("<bbbb", data, 96 + 104 * index + 64, *links, index % 2)
     return bytes(data)
@@ -55,10 +56,92 @@ def test_texture_payloads():
 
 
 def test_no_texture_payloads():
-    data = bytearray(model()[:512])
-    struct.pack_into("<I", data, 0x2C, 512)
-    struct.pack_into("<6I", data, 0x40, 0, 512, 0, 512, 0, 512)
+    data = model()
     assert yimd_texture.decode(data) == ([], [])
+    header = b"palette,index,red,green,blue\n"
+    assert yimd_texture.to_csv(data) == header
+    assert yimd_texture.from_csv(header, data) == data
+    with pytest.raises(ValueError, match="unknown"):
+        yimd_texture.from_csv(header + b"0,0,0,0,0\n", data)
+
+
+def test_palette_index_continues_across_upload_boundary():
+    data = textured_model()
+    size = 0x4004
+    data[624:] = bytes(size)
+    struct.pack_into("<I", data, 0x2C, len(data))
+    struct.pack_into("<I", data, 620, size)
+    source = yimd_texture.to_csv(data)
+    assert source.endswith(b"0,8191,0,0,0\n0,8192,0,0,0\n0,8193,0,0,0\n")
+    edited = source.replace(b"0,8192,0,0,0", b"0,8192,23,7,4")
+    assert yimd_texture.from_csv(edited, data) == data[:-4] + struct.pack("<HH", 0x10F7, 0)
+
+
+def test_palette_keys_and_high_bit():
+    data = textured_model()
+    data[616:] = struct.pack("<4I4H", 632, 4, 636, 4, 0x801F, 0x03E0, 0x7C00, 0xFFFF)
+    struct.pack_into("<I", data, 0x2C, len(data))
+    struct.pack_into("<I", data, 0x50, 2)
+    source = yimd_texture.to_csv(data)
+    assert source == (b"palette,index,red,green,blue\n0,0,31,0,0\n0,1,0,31,0\n"
+                      b"1,0,0,0,31\n1,1,31,31,31\n")
+    assert yimd_texture.from_csv(source, data) == data
+    header, *rows = source.splitlines(keepends=True)
+    edited = header + b"".join(reversed(rows)).replace(b"1,1,31,31,31", b"1,1,1,2,3")
+    assert yimd_texture.from_csv(edited, data) == data[:-2] + struct.pack("<H", 0x8C41)
+
+
+@pytest.mark.parametrize("old,new,reason", [
+    (b"palette", b"bank", "header"),
+    (b"0,0,0,0,0\n", b"", "missing color"),
+    (b"0,1,0,0,0", b"0,0,0,0,0", "duplicate"),
+    (b"0,1,0,0,0", b"1,1,0,0,0", "unknown"),
+    (b"0,1,0,0,0", b"0,6,0,0,0", "unknown"),
+    (b"0,1,0,0,0", b"0,1,-1,0,0", "channels"),
+    (b"0,1,0,0,0", b"0,1,0,32,0", "channels"),
+    (b"0,1,0,0,0", b"0,1,0,0", "columns"),
+    (b"0,1,0,0,0", b'0,1,0,0,"0', "invalid YIMD palette CSV"),
+])
+def test_bad_palette_csv(old, new, reason):
+    data = textured_model()
+    source = yimd_texture.to_csv(data)
+    with pytest.raises(ValueError, match=reason):
+        yimd_texture.from_csv(source.replace(old, new), data)
+
+
+@pytest.mark.parametrize("materials", [False, True])
+def test_palette_archive(tmp_path, materials):
+    data = textured_model()
+    name = "test_mdl.bin"
+    archive = tmp_path / "test.narc.lz"
+    original = lz.compress(narc.pack([(name, data)]), lz.LZ11)
+    archive.write_bytes(original)
+    directory = tmp_path / "source"
+    narc.export(archive, directory, model_palettes=True, model_materials=materials)
+    palette = directory / "test_mdl.palettes.csv"
+    nodes = directory / "test_mdl.csv"
+    output = tmp_path / "out.narc.lz"
+    assert (directory / "test_mdl.materials.csv").exists() == materials
+    narc.build(archive, directory, output)
+    assert output.read_bytes() == original
+    with pytest.raises(ValueError, match="overwrite"):
+        narc.build(archive, directory, palette)
+    colors = palette.read_bytes()
+    palette.write_bytes(colors.replace(b"0,5,0,0,0", b"0,5,32,31,31"))
+    with pytest.raises(ValueError, match=r"test_mdl\.palettes\.csv: line 7: color channels"):
+        narc.build(archive, directory, output)
+    assert output.read_bytes() == original
+    nodes.write_bytes(MOVED)
+    palette.write_bytes(colors.replace(b"0,5,0,0,0", b"0,5,31,31,31"))
+    narc.build(archive, directory, output)
+    expected = yimd.from_csv(MOVED, data)[:-2] + b"\xff\x7f"
+    assert narc.parse(lz.decompress(output.read_bytes())) == [(name, expected)]
+    nodes.unlink()
+    with pytest.raises(ValueError, match="overwrite"):
+        narc.export(archive, directory)
+    (directory / name).write_bytes(data)
+    with pytest.raises(ValueError, match="missing model node CSV"):
+        narc.build(archive, directory, output)
 
 
 @pytest.mark.parametrize(("offset", "value"), [

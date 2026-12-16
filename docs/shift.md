@@ -303,11 +303,13 @@ separately and records the sprite slot and path passed to 0x02167644.
 For language IDs 0–6 the suffixes are `j`, `EN`, `GE`, `FR`, `IT`, `SP`
 and `KR`. Addresses in this table refer to the unshifted link.
 
-The [copyright replay](formats/nclr.md#title-copyright-palette) runs
-the first load in 0x0217A4E0 and the separate caller at 0x0217919C.
+The [title graphics replay](formats/nclr.md#title-copyright-palette) runs
+the first three loads in 0x0217A4E0 and the separate caller at 0x0217919C.
 Slot 4 uses a two-way choice independent of the four label slots below.
-The static checks cover 32 additional literals in the callers, loader
-and cleanup code, including four pointers to main and 28 to overlay 31.
+Slots 5 and 6 load the [same bike files](formats/multicell.md#title-bike)
+and select different groups. Static checks cover 46 literals in the
+callers, loader, draw and cleanup code, including four pointers to main
+and 42 to overlay 31.
 
 | Value | Sprite prefix after `/data/title_` | Requested indices | Loaded IDs | Next callback |
 | --- | --- | --- | --- | --- |

@@ -418,6 +418,10 @@ class MulticellBuffers(GraphicsReplay):
 
     WORK = 0x023C0000
     STRIDE = 0x5C
+    BEGIN, END = "func_02041fa0", "func_020420c4"
+    PUSH, POP = "func_020424d8", "func_020426e4"
+    TRANSLATE, DRAW = "func_02042734", "func_02041c5c"
+    DRAW_HOOKS = (BEGIN, END, PUSH, POP, TRANSLATE, DRAW)
 
     def word(self, address):
         return struct.unpack("<I", self.cpu.mem_read(address, 4))[0]
@@ -432,15 +436,33 @@ class MulticellBuffers(GraphicsReplay):
             return self.WORK
         return super().allocate(size)
 
+    def transfer(self, name, x, y, z, w):
+        if name == self.BEGIN:
+            check("multicell renderer", x, self.addr["data_ov031_021b8534"])
+            self.store(self.addr["data_0212a7e0"] + 8, x)
+        elif name == self.TRANSLATE:
+            self.transfers.append((name, x, y, z))
+        elif name == self.DRAW:
+            self.transfers.append((name, x, self.word(x + 0x1C)))
+        return 0
+
+    def expected_draw(self, nodes, animation, cells, work, origin):
+        expected = [self.BEGIN, self.PUSH, self.TRANSLATE]
+        draws = [(self.TRANSLATE, origin[0] << 12, origin[1] << 12, 0)]
+        for sequence, x, y, flags in nodes:
+            slot = work + (flags >> 8) * self.STRIDE
+            check("multicell slot bank", self.word(slot + 0x34), cells + 0x18)
+            expected.extend((self.PUSH, self.TRANSLATE, self.DRAW, self.POP))
+            draws.append((self.TRANSLATE, (x << 12) & 0xFFFFFFFF, (y << 12) & 0xFFFFFFFF, 0))
+            draws.append((self.DRAW, slot, animation + 0x30 + sequence * nanr.SEQUENCE.size))
+        return [*expected, self.POP, self.END], draws
+
 
 class MulticellReplay(MulticellBuffers):
     """Run the RPG loader, group selection and the draw branch of the field update."""
 
     TILES, PALETTE = SpriteReplay.TILES, SpriteReplay.PALETTE
-    BEGIN, END = "func_02041fa0", "func_020420c4"
-    PUSH, POP = "func_020424d8", "func_020426e4"
-    TRANSLATE, DRAW = "func_02042734", "func_02041c5c"
-    HOOKS = (TILES, PALETTE, BEGIN, END, PUSH, POP, TRANSLATE, DRAW)
+    HOOKS = (TILES, PALETTE, *MulticellBuffers.DRAW_HOOKS)
 
     def transfer(self, name, x, y, z, w):
         if name == self.TILES:
@@ -450,13 +472,8 @@ class MulticellReplay(MulticellBuffers):
             check("multicell palette proxy", self.word(self.cpu.reg_read(UC_ARM_REG_SP)),
                   self.addr["data_ov031_021b83d0"])
             self.transfers.append((name, x, z, w))
-        elif name == self.BEGIN:
-            check("multicell renderer", x, self.addr["data_ov031_021b8534"])
-            self.store(self.addr["data_0212a7e0"] + 8, x)
-        elif name == self.TRANSLATE:
-            self.transfers.append((name, x, y, z))
-        elif name == self.DRAW:
-            self.transfers.append((name, x, self.word(x + 0x1C)))
+        else:
+            return super().transfer(name, x, y, z, w)
         return 0
 
     def frame(self):
@@ -528,15 +545,8 @@ class MulticellReplay(MulticellBuffers):
         self.calls.clear()
         self.transfers.clear()
         self.frame()
-        expected = [self.BEGIN, self.PUSH, self.TRANSLATE]
-        draws = [(self.TRANSLATE, 128 << 12, 96 << 12, 0)]
-        for sequence, x, y, flags in nodes:
-            slot = self.WORK + (flags >> 8) * self.STRIDE
-            check("multicell slot bank", self.word(slot + 0x34), cells + 0x18)
-            expected.extend((self.PUSH, self.TRANSLATE, self.DRAW, self.POP))
-            draws.append((self.TRANSLATE, (x << 12) & 0xFFFFFFFF, (y << 12) & 0xFFFFFFFF, 0))
-            draws.append((self.DRAW, slot, animation + 0x30 + sequence * nanr.SEQUENCE.size))
-        if self.calls != [*expected, self.POP, self.END] or self.transfers != draws:
+        expected, draws = self.expected_draw(nodes, animation, cells, self.WORK, (128, 96))
+        if self.calls != expected or self.transfers != draws:
             raise SystemExit(f"{path}: multicell draw {self.calls}, submissions {self.transfers}")
 
     def clear(self, pad, direct, owner, index, work, path):

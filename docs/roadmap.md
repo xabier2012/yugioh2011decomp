@@ -263,8 +263,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     node placement, sequence choice, duration and unload.
     The [title loader](formats/nclr.md#title-copyright-palette) takes
     a separate path through `RPG2D_TI`. Both copyright callers pass the
-    edited colors to the sub OBJ palette transfer. Next, trace the two
-    `title_bike` loads in slots 5 and 6 and verify the scenes in game.
+    edited colors to the sub OBJ palette transfer. [Title bike](formats/multicell.md#title-bike)
+    replays cover both copies, their first draw and separate work buffers.
+    Next, follow the four localized labels through the same loader and
+    verify the scenes in game.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and
     animations from resource names, binary records and optional texture blocks.
 36. [Model palettes](formats/nsb.md#edit-model-colors) expose 858,272

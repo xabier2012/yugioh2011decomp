@@ -133,3 +133,60 @@ cleanup for the two copyright variants in `RPG2D_TI.pac`.
 
 **Open.** Attribute bit 5, the final on-screen result and the timing
 of multi-frame edits still need runtime verification.
+
+## Title bike
+
+**Verified on BYYP.** The [title graphics replay](../../tools/check_title_graphics.py)
+runs the menu at 0x0217A4E0 in overlay 31. After [slot 4](nclr.md#title-copyright-palette),
+the calls at 0x0217A5C4 and 0x0217A638 both load `/RPG2D_TI/title_bike`.
+Each reads the same six members, including 0x9580 bytes of NCGR tile
+data destined for sub OBJ offset 0x2000. The palettes have separate
+destinations. Addresses below refer to the unshifted build.
+
+| Slot | Extended OBJ palette | Animator offset | NMAR sequence | NMCR group | NANR sequence and node offset |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 5 | 0xA00 | 0x224 | 1 | 1 | 2 at (64, 46) |
+| 6 | 0xC00 | 0x288 | 0 | 0 | 1 at (0, 15), then 0 at (−64, −16) |
+
+Both animators are relative to 0x021CAF8C. Each gets 0xB8 bytes of
+work space for two 0x5C-byte entries, even though group 1 uses only
+one. At 0x0217B570 a nonzero first word of the context suppresses both
+draws. With zero, the code binds each slot's proxies at 0x02166F64,
+draws relative to (128, 80) and advances the animation once. The test
+checks the translations in 20.12 fixed point and the sequence pointer
+at each submission to 0x02041C5C. It intercepts renderer and transfer
+calls. The final pixels and the full 360-tick cycles remain unverified.
+
+The replay calls 0x02179288 with only slots 4–6 populated. It releases
+the four retained banks for each slot in order. Separate calls to
+0x021672D8 release the work buffers. Both file modes and all seven
+selector values passed on 19 links, for 266 menu runs. The test
+rejected 16 changes to sequence selection, drawing and cleanup in
+`shift-ov031` RAM.
+
+### Try a combined edit
+
+Use the [palette](nclr.md#edit-colors) and [multicell](#edit-a-group-or-a-frame)
+exports. Copy the following files under `RPG2D_TI/` in two fresh input
+directories. Edit only the copies.
+
+| Input directory | File | Change |
+| --- | --- | --- |
+| `palettes` | `title_bike.lznclr.csv` | Set red to 31 in bank 0, index 1. |
+| `multicells` | `title_bike.lznmcr.csv` | Move node 0 of group 1 to (57, −11). |
+| `multicells` | `title_bike.lznmar.csv` | Set the duration of sequence 0, frame 0 to 1. |
+
+With the [shift builds](../shift.md) available, run the replay against
+the edited archive. Substitute the paths of the two input directories.
+
+```sh
+python tools/configure.py eur --palettes palettes --multicells multicells
+ninja pac
+python tools/check_title_graphics.py build/eur/mod build/eur/shift-ov031 build/eur/shift-handoff --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+Only these three of the 402 archive members changed. All 42 menu runs
+sent color 1 as 0x001F to both palette destinations. Only slot 5 used
+the new coordinates. Slot 6 wrapped to time zero on its first update
+while slot 5 reached 0x1000. Restore the original configure options
+and run `ninja rpg-refs pac-sha1` to check the script references and ROM.

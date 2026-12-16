@@ -103,8 +103,8 @@ In overlay 31, 0x0217919C and the start of 0x0217A4E0 both set up slot 4.
 They test the word at `gGameState + 0x30`. Zero selects `title_copyright_j`
 and nonzero selects `title_copyright_EN`. The test supplies values 0–6.
 The [menu labels](../shift.md#follow-the-transition-from-overlay-2-to-16)
-use a separate seven-way profile lookup. The menu replay here stops
-at 0x0217A56C, just before slot 5.
+use a separate seven-way profile lookup. The menu replay continues
+through [both bike loads](multicell.md#title-bike) to 0x0217A65C.
 
 The loader at 0x02167644 requests NCER, NANR, NMCR, NMAR, NCGR and NCLR
 in that order under `/RPG2D_TI/`, each with the `.LZ` prefix on its extension.
@@ -115,9 +115,10 @@ passed to `GXS_LoadOBJExtPltt` at 0x02167890. The destination is offset
 sound and frame synchronization are stubbed.
 
 The loader frees the tile and palette buffers and retains four banks.
-The test calls 0x02179250 or 0x02179288 separately with only these banks
-populated. Both release them in request order. The work allocation stays
-in slot 4 until the separate call to 0x021672D8. Across 19 links, both
+The test calls 0x02179250 for the standalone sprite and 0x02179288 for
+the menu with slots 4–6 populated. Both release the copyright banks
+in request order. The work allocation stays in slot 4 until the
+separate call to 0x021672D8. Across 19 links, both
 callers, both file modes and seven selector values passed all 532 cases.
 Six single-bit changes in a copy of base RAM each failed the replay.
 They affected the two selectors, palette offset, timeline store and the

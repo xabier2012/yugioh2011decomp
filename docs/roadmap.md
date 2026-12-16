@@ -72,19 +72,20 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    and substring search now meet the transition pair at 0x02016CF4.
    The [sorted array search](code_progress.md#sorted-array-search)
    closes the gap between display reset and duplicate removal. The
-   continuous stretch from 0x02014FF0 to the end of the
-   [little-endian readers](code_progress.md#little-endian-readers) at
-   0x02016D68 now covers 85 functions and 483 text relocations.
+   [story duel setup](code_progress.md#story-duel-setup) now joins the
+   [little-endian readers](code_progress.md#little-endian-readers) to
+   the post-duel handlers.
    The [post-duel modes and deck pairs](code_progress.md#post-duel-modes-and-deck-pairs)
    now link from C, as do the [duel model overlays](code_progress.md#duel-model-overlays)
    and [sound wrappers](code_progress.md#sound-initialization-and-timer).
    The [profile weights and status reader](code_progress.md#duel-profile-weights-and-status-reads)
    and [portrait orientation](code_progress.md#portrait-orientation)
-   extend the continuous run from 0x020172E8 to 0x02017BF8.
-   The face loader at that address still uses the original object.
+   extend the continuous run from 0x02014FF0 to 0x02017BF8, covering
+   122 functions and 682 text relocations. Next, reconstruct the face
+   loader at 0x02017BF8.
    The [0xA81 replay](formats/rpg_ws.md#commands-0xa81-and-0xa82)
-   covers mode 1, kinds 3–5 and modes 5–9. Next, reconstruct the setup
-   routine at 0x02016D68 and exercise the deck loaders with real files.
+   covers mode 1, kinds 3–5 and modes 5–9. The deck loaders still need
+   testing with real files.
    `ninja code-progress` reports
    the remaining unclassified code separately. Map the other overlays
    and ITCM before computing a game-wide percentage.

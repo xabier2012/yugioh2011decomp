@@ -10,6 +10,15 @@
 #include "overlay.h"
 #include "types.h"
 
+// Command 0xA81 copies the low bits of four consecutive halfwords here.
+typedef struct {
+    /* 0x00 */ u32 unk_00 : 9;
+    /* 0x00 */ u32 option1 : 1;
+    /* 0x00 */ u32 option2 : 1;
+    /* 0x00 */ u32 option3 : 1;
+    /* 0x00 */ u32 option4 : 1;
+} DuelOptionBits;
+
 // One global struct. dsd gave many of its fields a `data_` symbol of their own, because the
 // code reaches them through literal pool constants that point inside it (docs/dsd_fixes.md,
 // fix 6): the fields used from C are folded back; the others still have their symbol, so a
@@ -42,7 +51,8 @@ typedef struct {
     /* 0x0C0 */ s32 unk_0C0;
     /* 0x0C4 */ u8 unk_0C4[0xCC - 0xC4];
     /* 0x0CC */ s32 unk_0CC;
-    /* 0x0D0 */ u8 unk_0D0[0xE8 - 0xD0];
+    /* 0x0D0 */ u8 unk_0D0[8];
+    /* 0x0D8 */ s32 deckParticipants[4];
     /* 0x0E8 */ s32 participantIds[4];
     /* 0x0F8 */ u8 nameLanguages[4]; // the game language when each name was set
     /* 0x0FC */ char names[4][0x3A]; // set by DuelSetup_SetName
@@ -53,17 +63,19 @@ typedef struct {
     /* 0x2DC */ u8 unk_2DC[0x454 - 0x2DC];
     /* 0x454 */ s32 unk_454;
     /* 0x458 */ u8 unk_458;
-    /* 0x459 */ u8 unk_459[0x460 - 0x459];
+    /* 0x459 */ u8 unk_459[3];
+    /* 0x45C */ s32 unk_45C;
     /* 0x460 */ s32 unk_460;
     /* 0x464 */ s32 unk_464;
-    /* 0x468 */ s32 unk_468;
-    /* 0x46C */ s32 unk_46C;
-    /* 0x470 */ u8 unk_470[0x488 - 0x470];
+    /* 0x468 */ s32 slotOptions[4];
+    /* 0x478 */ u8 unk_478[0x488 - 0x478];
     /* 0x488 */ s32 unk_488;
     /* 0x48C */ Deck decks[4];
     /* 0x78C */ s32 unk_78C;
     /* 0x790 */ s32 result;
-    /* 0x794 */ u8 unk_794[0x7A0 - 0x794];
+    /* 0x794 */ u8 unk_794[4];
+    /* 0x798 */ DuelOptionBits storyOptions;
+    /* 0x79C */ u8 unk_79C[4];
     /* 0x7A0 */ BOOL animateBg3;
     /* 0x7A4 */ u32 bg3Frame;
     /* 0x7A8 */ u8 unk_7A8[2];
@@ -108,7 +120,9 @@ typedef struct {
     /* 0x038 */ u32 unk_38;
     /* 0x03C */ u8 unk_03C[0xB00 - 0x3C];
     /* 0xB00 */ DuelSetup duelSetup;
-    /* 0x12E8 */ u8 unk_12E8[0x14E0 - 0x12E8];
+    /* 0x12E8 */ u8 unk_12E8[0x14CC - 0x12E8];
+    /* 0x14CC */ s32 storyParamsA[2];
+    /* 0x14D4 */ s32 storyParamsB[3];
     /* 0x14E0 */ DisplayTransfer transfers[DISPLAY_TRANSFER_COUNT];
     /* 0x1C0C */ u8 unk_1C0C[0x1C98 - 0x1C0C];
 } GameState;
@@ -139,7 +153,8 @@ typedef struct {
     /* 0x30 */ u32 unk_30;
     /* 0x34 */ u32 unk_34 : 1;
     /* 0x34 */ u32 alternateResult : 1;
-    /* 0x38 */ u8 unk_38[0x44 - 0x38];
+    /* 0x38 */ u8 unk_38[8];
+    /* 0x40 */ s32 unk_40;
     /* 0x44 */ s32 requestOverlay42;
     /* 0x48 */ s32 unk_48;
 } DisplayEffects;

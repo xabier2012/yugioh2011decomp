@@ -973,7 +973,7 @@ Overlay_RequestTransition kind:function(thumb,size=0x20) addr:0x02016cf4
 Overlay_ApplyTransition kind:function(thumb,size=0x2c) addr:0x02016d14
 Bytes_ReadLE32 kind:function(thumb,size=0x16) addr:0x02016d40
 Bytes_ReadLE16 kind:function(thumb,size=0x10) addr:0x02016d58
-func_02016d68 kind:function(thumb,size=0x580) addr:0x02016d68
+Story_PrepareDuel kind:function(thumb,size=0x580) addr:0x02016d68
 Story_SetPostDuelMode1 kind:function(thumb,size=0x20) addr:0x020172e8
 Story_SetPostDuelMode2 kind:function(thumb,size=0x24) addr:0x02017308
 Story_SetPostDuelMode3 kind:function(thumb,size=0x24) addr:0x0201732c
@@ -7400,7 +7400,6 @@ data_020b8c04 kind:bss addr:0x020b8c04
 data_020b8cd8 kind:bss addr:0x020b8cd8
 data_020b8ce4 kind:bss addr:0x020b8ce4
 data_020b8f1c kind:bss addr:0x020b8f1c
-data_020b8f24 kind:bss addr:0x020b8f24
 data_020b8f36 kind:bss addr:0x020b8f36
 data_020b8f38 kind:bss addr:0x020b8f38
 data_020b8f3c kind:bss addr:0x020b8f3c

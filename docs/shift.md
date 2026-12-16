@@ -32,6 +32,12 @@ The checker also compares two [packed index tables](dsd_fixes.md#15-sound-work-b
 byte for byte. In the main growth test the tables move by 96 bytes.
 The old relocation records added 96 to four words inside them.
 
+The eight [story option loads](dsd_fixes.md#16-story-duel-options) also
+exercise the main growth test. The literal at 0x020170A0 stays in place
+while its value changes from 0x020B8F24 to 0x020B8F84. The seven literals
+in overlays 3, 6 and 42 point to the same shifted word. In `shift-ov006`
+the five sites in overlay 6 move by 96 bytes and still point to 0x020B8F24.
+
 ```sh
 ninja shift
 python -m pytest -q tools/test_shift.py

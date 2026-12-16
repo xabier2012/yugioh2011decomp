@@ -107,6 +107,13 @@ Moving a Thumb call by two bytes can hide a neighboring instruction.
 score with differing coverage also prints this diagnostic without `--show`.
 Use objdiff to check relocation types, destinations and addends before linking.
 
+In [Story_PrepareDuel](../src/main/story_duel.c), treating the option bits
+as a standalone global delayed the literal load into r6 until after
+`Bytes_ReadLE16`. The call moved from +0x8A to +0x88 despite the correct
+function size and relocation count. With a pointer to the nested
+`gDuelSetup.storyOptions` field, mwcc loads r6 before adding 0x1E to
+the record pointer. All 87 relocation sites and targets then match.
+
 `shape a/b` counts aligned mnemonics when insertions are allowed.
 One extra instruction can shift every offset after it, so a function
 can score 4/42 with a shape of 40/42. Check the first divergence before

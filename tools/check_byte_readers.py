@@ -5,7 +5,12 @@ import struct
 from check_shift import check
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
-    UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_SP,
+    UC_ARM_REG_LR,
+    UC_ARM_REG_PC,
+    UC_ARM_REG_R0,
+    UC_ARM_REG_R1,
+    UC_ARM_REG_R2,
+    UC_ARM_REG_SP,
 )
 
 STOP = 0x023F8000
@@ -44,6 +49,7 @@ def check_byte_readers(root, addresses, table):
     enabled = None
     stop_after_slots = False
     actions = []
+    loads = []
 
     def trace(uc, pc, size, name):
         arg = uc.reg_read(UC_ARM_REG_R0)
@@ -57,6 +63,8 @@ def check_byte_readers(root, addresses, table):
                 uc.reg_write(UC_ARM_REG_PC, STOP)
                 return
             result = int(arg == enabled)
+        elif name in ("Card_LoadAll", "GameText_Load"):
+            loads.append((name, arg))
         elif name == "Save_SetProfileMode":
             actions.append(("profile", arg))
             return
@@ -150,22 +158,31 @@ def check_byte_readers(root, addresses, table):
     record = BASE + 1
     store(COMMAND, 1)
     store(COMMAND + 4, 0x100)
-    for mode, kind, slots in ((1, 7, ()), (3, 0, (2,)), (1, 2, (2, 3)), (3, 6, (2, 3))):
+    profile = addresses["gSaveProfile"]
+    cases = ((1, 7, ()), (3, 0, (2,)), (1, 2, (2, 3)), (3, 6, (2, 3)))
+    for pattern in range(16):
+        mode, kind, slots = cases[pattern % len(cases)]
+        language = pattern & 7
+        store(profile + 0x2438, 0xA5A5F8FF | (language << 8))
+        loads.clear()
         fields = [0x8100 + i for i in range(30)]
         fields[12], fields[19] = mode, 0xF000 | kind
+        fields[15:19] = [0xFFFE | ((pattern >> i) & 1) for i in range(4)]
         cpu.mem_write(record, struct.pack("<30H", *fields))
         cpu.mem_write(story + 4, b"Keep\0")
         store(story + 0x36, 0xABCD)
         store(story + 0x54, 0x1234)
-        store(addresses["data_020b8f24"], 0xA5A5A5A5)
+        store(setup + 0x798, 0xA5A5A5A5)
         reads.clear()
         check("first flag after participants", call(dispatcher, 0xA81, COMMAND), 0x29D0)
+        if loads != [("Card_LoadAll", language), ("GameText_Load", language)]:
+            raise SystemExit(f"0xA81 language {language}: loader calls {loads}")
         if cpu.mem_read(story + 4, 5) != b"Test\0":
             raise SystemExit("0xA81 story name mismatch")
         check("command flags", word(state + 0x2C), 0x10000)
         check("mode", word(setup + 0x80), mode)
         check("kind", cpu.mem_read(setup + 0x458, 1)[0], kind)
-        check("option bits", word(addresses["data_020b8f24"]), (0xA5A5A5A5 & ~0x1E00) | 0xA00)
+        check("option bits", word(setup + 0x798), (0xA5A5A5A5 & ~0x1E00) | (pattern << 9))
         for i, dest in ((9, 0x488), (10, 0xB4), (11, 0x460), (13, 0x7C), (14, 0x88),
                         (20, 0x45C), (21, 0xBC), (22, 0xCC)):
             check(f"duel field {i}", word(setup + dest), fields[i])
@@ -184,7 +201,6 @@ def check_byte_readers(root, addresses, table):
 
     # Continue through deck selection and both team names, with deck loading stubbed.
     stop_after_slots = False
-    profile = addresses["gSaveProfile"]
     cpu.mem_write(BASE + 0x200, b"Pair\0")
     cpu.mem_write(profile + 0x2448, b"Local\0")
     store(profile + 0x2438, 5 << 8)

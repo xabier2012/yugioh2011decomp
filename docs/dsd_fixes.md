@@ -580,6 +580,24 @@ interior BSS labels. Remove the labels from `symbols.txt`. Run
 `ninja shift` to check both tables in full. Retaining those loads
 would change the four low bytes to 0x6A, 0x6C, 0x6E and 0x69.
 
+## 16. Story duel options
+
+The literal at 0x020170A0 points to 0x020B8F24, inside `gDuelSetup`.
+[Story_PrepareDuel](../src/main/story_duel.c) reads and writes this word
+four times, replacing bits 9 through 12 while preserving the other bits.
+Express the address as `gDuelSetup + 0x798` in all eight loads, including
+one in overlay 3, five in overlay 6 and one in overlay 42.
+These commands record the change from the original symbols. The checked-in
+configuration already includes both edits.
+
+```sh
+python tools/dsd_fix.py fold-symbol main data_020b8f24 gDuelSetup
+python tools/rename_symbol.py func_02016d68 Story_PrepareDuel
+```
+
+The [command replay](formats/rpg_ws.md#commands-0xa81-and-0xa82) checks
+the resulting word against the low bits of four input halfwords.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

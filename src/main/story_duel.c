@@ -1,11 +1,286 @@
-// Script handlers following the duel setup for command 0xA81.
+// Story duel setup and post-duel mode selection.
 #pragma thumb on
 
 #include "story_duel.h"
+#include "bytes.h"
+#include "duel_records.h"
+#include "duel_setup.h"
 #include "functions.h"
 #include "save.h"
+#include "save_stats.h"
+#include "std.h"
 #include "string.h"
 #include "variables.h"
+
+// Partial view of the story save. The two deck indices are little-endian.
+typedef struct {
+    /* 0x00 */ u8 unk_00[0x36];
+    /* 0x36 */ u8 deck36[2];
+    /* 0x38 */ u8 unk_38[0x54 - 0x38];
+    /* 0x54 */ u8 deck54[2];
+} StoryDecks;
+
+extern CardFiles data_020b992c;
+extern char data_020b8aa2[];
+extern char data_020b8adc[];
+extern const char data_020a9e8c[];
+extern u8 data_020b8a8c[];
+
+void func_02051aac(void);
+void func_020190e0(void);
+void func_02018f90(s32 arg, s32 param);
+void func_020190e8(s32 arg, s32 mode);
+const char *func_02019b64(s32 index);
+
+void Story_PrepareDuel(const u8 *record, const char *name) {
+    s32 i, count;
+    DuelOptionBits *options;
+    const u8 *decks;
+    const u8 *deck36;
+    const u8 *deck54;
+    const StoryDecks *story;
+
+    func_02051aac();
+    strcpy((char *)gStorySave + 4, name);
+    data_020b910c.alternateOverlay18 = 1;
+    data_020b910c.postDuelMode = 0;
+    gDuelSetup.unk_7AA = 0;
+    gDuelSetup.unk_0A8 = 0;
+    Card_InitFiles(&data_020b992c);
+    Card_LoadAll(SAVE_PROFILE->language);
+    GameText_Load(SAVE_PROFILE->language);
+    func_020190e0();
+    gDuelSetup.unk_488 = Bytes_ReadLE16(record + 0x12);
+    gDuelSetup.unk_0B4 = Bytes_ReadLE16(record + 0x14);
+    gDuelSetup.unk_460 = Bytes_ReadLE16(record + 0x16);
+    gDuelSetup.mode = Bytes_ReadLE16(record + 0x18);
+    gDuelSetup.unk_088 = Bytes_ReadLE16(record + 0x1C);
+
+    options = &gDuelSetup.storyOptions;
+    options->option1 = Bytes_ReadLE16(record + 0x1E);
+    options->option2 = Bytes_ReadLE16(record + 0x20);
+    options->option3 = Bytes_ReadLE16(record + 0x22);
+    options->option4 = Bytes_ReadLE16(record + 0x24);
+
+    gDuelSetup.unk_458 = Bytes_ReadLE16(record + 0x26);
+    gDuelSetup.unk_45C = Bytes_ReadLE16(record + 0x28);
+    gDuelSetup.unk_0BC = Bytes_ReadLE16(record + 0x2A);
+    gDuelSetup.unk_0CC = Bytes_ReadLE16(record + 0x2C);
+    gDuelSetup.unk_07C = Bytes_ReadLE16(record + 0x1A);
+    data_020b910c.unk_40 = Bytes_ReadLE16(record + 0x00);
+    data_020b910c.requestOverlay42 = Bytes_ReadLE16(record + 0x2E);
+    data_020b910c.unk_48 = Bytes_ReadLE16(record + 0x30);
+    for (i = 0; i < 2; i++) {
+        gGameState.storyParamsA[i] = Bytes_ReadLE16(&record[0x32] + i * 2);
+    }
+    for (i = 0; i < 3; i++) {
+        gGameState.storyParamsB[i] = Bytes_ReadLE16(&record[0x36] + i * 2);
+    }
+
+    gDuelSetup.unk_0C0 = 0;
+    // The script supplies four deck indices. Some slots instead use the story save.
+    decks = record + 2;
+    story = (const StoryDecks *)gStorySave;
+    deck36 = story->deck36;
+    deck54 = story->deck54;
+    for (i = 0; i < 4; i++) {
+        s32 slot;
+
+        if (i == 2 && gDuelSetup.unk_458 != 7) {
+            slot = i;
+            if (gDuelSetup.mode == 3) {
+                gGameState.duelSetup.participantIds[i] = Bytes_ReadLE16(deck54);
+            } else {
+                gGameState.duelSetup.participantIds[i] = Bytes_ReadLE16(deck36);
+            }
+        } else if (i == 3 && (gDuelSetup.unk_458 == 6 || gDuelSetup.unk_458 == 2)) {
+            slot = i;
+            if (gDuelSetup.mode == 3) {
+                gGameState.duelSetup.participantIds[i] = Bytes_ReadLE16(deck54);
+            } else {
+                gGameState.duelSetup.participantIds[i] = Bytes_ReadLE16(deck36);
+            }
+        } else {
+            slot = i;
+            gGameState.duelSetup.participantIds[i] = Bytes_ReadLE16(decks + i * 2);
+        }
+        gGameState.duelSetup.slotOptions[slot] = Bytes_ReadLE16(&record[0x0A] + i * 2);
+        if (gGameState.duelSetup.slotOptions[slot] == 0 && i < 2) {
+            gDuelSetup.unk_464 = i;
+        }
+    }
+
+    // The second test of 0x29D0 is present in the original.
+    if (func_0201b36c(0x29D0) || func_0201b36c(0x29D4)) {
+        gDuelSetup.unk_458 = 4;
+    } else if (func_0201b36c(0x29D0)) {
+        gDuelSetup.unk_458 = 5;
+    }
+
+    switch (gDuelSetup.unk_458) {
+    case 2:
+    case 6:
+        gDuelSetup.participantIds[3] = gDuelSetup.participantIds[1];
+        gDuelSetup.unk_0BC = 1;
+        break;
+    case 7:
+        gDuelSetup.participantIds[3] = gDuelSetup.participantIds[1];
+        gDuelSetup.unk_0BC = 1;
+        break;
+    case 0:
+    case 1:
+    case 3:
+    case 4:
+    case 5:
+    case 8:
+    case 9:
+    case 10:
+    case 11:
+    case 12:
+        break;
+    }
+
+    if (gDuelSetup.unk_458 == 3) {
+        s32 deck = gDuelSetup.participantIds[1];
+        s32 option = 0;
+
+        Save_SetProfileMode(1);
+        func_020185dc(0);
+        func_02018bd8(1, DeckList_GetParticipantId(gDuelSetup.participantIds[1]));
+        if (func_0201b36c(0x278B)) {
+            switch (deck) {
+            case 88:
+                option = 0;
+                break;
+            case 90:
+                option = 1;
+                break;
+            }
+        } else if (func_0201b36c(0x278C)) {
+            switch (deck) {
+            case 91:
+                option = 0;
+                break;
+            case 92:
+                option = 1;
+                break;
+            }
+        } else if (func_0201b36c(0x278D)) {
+            switch (deck) {
+            case 80:
+                option = 0;
+                break;
+            case 79:
+                option = 1;
+                break;
+            }
+        } else if (func_0201b36c(0x278E)) {
+            switch (deck) {
+            case 95:
+                option = 0;
+                break;
+            case 94:
+            case 96:
+                option = 1;
+                break;
+            }
+        } else if (func_0201b36c(0x278F)) {
+            switch (deck) {
+            case 75:
+                option = 0;
+                break;
+            case 76:
+            case 77:
+                option = 1;
+                break;
+            }
+        }
+        gDuelSetup.unk_488 = option;
+    } else if (gDuelSetup.unk_458 == 5) {
+        Save_SetProfileMode(0);
+        gDuelSetup.unk_08C = 0;
+        func_020185dc(0);
+        func_02018bd8(1, DeckList_GetParticipantId(gDuelSetup.participantIds[1]));
+        gDuelSetup.unk_0AC = 0;
+        gDuelSetup.unk_088 = 8000;
+    } else if (gDuelSetup.unk_458 == 4) {
+        Save_SetProfileMode(1);
+        gDuelSetup.unk_08C = 0;
+        func_020185dc(0);
+        func_02018bd8(1, DeckList_GetParticipantId(gDuelSetup.participantIds[1]));
+        gDuelSetup.unk_0AC = 0;
+        gDuelSetup.unk_088 = 8000;
+    } else if (gDuelSetup.mode == 8 || func_0201b36c(0x275C) || func_0201b36c(0x275D)) {
+        func_02018f90(gDuelSetup.unk_088, 0);
+        gDuelSetup.unk_0CC = 5;
+        gDuelSetup.unk_07C = Bytes_ReadLE16(record + 0x1A);
+    } else if (gDuelSetup.mode == 9) {
+        func_020190e8(gDuelSetup.unk_088, gDuelSetup.mode);
+        gDuelSetup.unk_0CC = 5;
+    } else if (gDuelSetup.mode == 5) {
+        func_02018e90(gDuelSetup.unk_088, 0);
+    } else if (gDuelSetup.mode == 6) {
+        func_02018e94(gDuelSetup.unk_088, 0);
+    } else if (gDuelSetup.mode == 7) {
+        s32 selector = gDuelSetup.unk_07C;
+
+        DuelSetup_InitMode7(DeckList_GetParticipantId(gDuelSetup.participantIds[1]));
+        gDuelSetup.unk_07C = selector;
+        if (selector == 4 || selector == 5) {
+            Save_SetProfileMode(1);
+        } else {
+            Save_SetProfileMode(0);
+        }
+    } else {
+        s32 j;
+
+        count = gDuelSetup.unk_0BC ? 4 : 2;
+        if (gDuelSetup.mode == 1) {
+            gDuelSetup.unk_0B8 = 144000;
+        }
+        for (j = 0; j < count; j++) {
+            s32 deck = gGameState.duelSetup.participantIds[j];
+
+            if (deck <= 1) {
+                gGameState.duelSetup.deckParticipants[j] = 0;
+            } else if (deck < DeckList_GetCount()) {
+                gGameState.duelSetup.deckParticipants[j] = DeckList_GetParticipantId(deck);
+            }
+            if (gDuelSetup.unk_07C == 4 || gDuelSetup.unk_07C == 5) {
+                Save_SetProfileMode(1);
+            } else {
+                Save_SetProfileMode(0);
+            }
+            deck = gGameState.duelSetup.participantIds[j];
+            if (deck >= 0) {
+                if (deck <= 1) {
+                    func_020185dc(j);
+                } else if (deck < DeckList_GetCount()) {
+                    if (deck <= 21) {
+                        func_020189b8(j, gGameState.duelSetup.deckParticipants[j], deck);
+                    } else {
+                        func_02018bd8(j, gGameState.duelSetup.deckParticipants[j]);
+                    }
+                }
+            }
+            if (gDuelSetup.unk_0BC) {
+                s32 pair = DuelRecords_FindPairByDeck(
+                    ((u32)gDuelSetup.participantIds[1] << 16) | gDuelSetup.participantIds[3]);
+                strcpy(data_020b8aa2, (char *)gSaveProfile + 0x2448);
+                data_020b8a8c[20] = (SAVE_PROFILE->unk_243C << 2) >> 29;
+                if (pair != -1) {
+                    STD_CopyString(data_020b8adc, func_02019b64(pair));
+                } else {
+                    STD_CopyString(data_020b8adc, data_020a9e8c);
+                }
+                data_020b8a8c[21] = SAVE_PROFILE->language;
+            }
+        }
+    }
+
+    GameText_Free();
+    Card_FreeAll();
+}
 
 // mwcc emits a call for an inline helper. Each original entry contains its own stores.
 #define SET_POST_DUEL_MODE(name, mode)                  \

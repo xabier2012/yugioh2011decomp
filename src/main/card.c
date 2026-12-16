@@ -1943,7 +1943,8 @@ u16 Card_GetPasswordCost(s32 cid) {
     return value;
 }
 
-void GameText_Load(void) {
+// Callers pass the profile language. The file loader resolves the localized paths.
+void GameText_Load(s32 language) {
     GameText_Free();
     sCardDb.files->gameIndex = File_Load(sGameIndexPath, 4, 0);
     sCardDb.files->gameText = File_Load(sGameTextPath, 4, 0);

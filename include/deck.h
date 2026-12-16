@@ -24,6 +24,7 @@ typedef struct {
     /* 0x1C */ Deck deck;
 } NamedDeck; // size 0xDC
 
+s32 DeckList_GetCount(void);
 s32 DeckList_GetParticipantId(s32 deckIndex);
 
 #endif // DECK_H

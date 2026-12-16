@@ -2,10 +2,9 @@
 // others call it and then pick a mode.
 #pragma thumb on
 
+#include "duel_setup.h"
 #include "functions.h"
 #include "variables.h"
-
-void func_020185dc(s32 arg0);
 
 void DuelSetup_Reset(void) {
     gDuelSetup.unk_0A8 = 0;
@@ -16,8 +15,8 @@ void DuelSetup_Reset(void) {
         func_0201b36c(0x2735) == FALSE) {
         gDuelSetup.unk_488 = 2;
     }
-    gDuelSetup.unk_468 = 0;
-    gDuelSetup.unk_46C = 1;
+    gDuelSetup.slotOptions[0] = 0;
+    gDuelSetup.slotOptions[1] = 1;
     gDuelSetup.unk_460 = 0;
     gDuelSetup.unk_78C = 0;
     gDuelSetup.unk_0BC = 0;
@@ -35,10 +34,10 @@ void DuelSetup_InitMode0(s32 arg0, s32 arg1) {
     gDuelSetup.unk_0AC = arg1;
 }
 
-void func_02018e90(void) {
+void func_02018e90(s32 arg, s32 param) {
 }
 
-void func_02018e94(void) {
+void func_02018e94(s32 arg, s32 param) {
 }
 
 void DuelSetup_InitMode7(s32 id) {

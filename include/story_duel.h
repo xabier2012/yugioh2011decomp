@@ -3,6 +3,7 @@
 
 #include "types.h"
 
+void Story_PrepareDuel(const u8 *record, const char *name);
 void Story_SetPostDuelMode1(const u8 *record, const char *name);
 void Story_SetPostDuelMode2(const u8 *record, const char *name);
 void Story_SetPostDuelMode3(const u8 *record, const char *name);

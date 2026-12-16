@@ -242,6 +242,21 @@ mixed patterns. Using +0x10 for the field at +0x12 changed the word at
 `gDuelSetup` +0x488. Comparing the kind against 4 instead of 6 changed
 the fourth participant from the story value to the script value.
 
+## Story duel setup
+
+[Story_PrepareDuel](../src/main/story_duel.c) at 0x02016D68–0x020172E8
+connects the little-endian readers to the post-duel handlers. Its 1,408
+bytes and 87 text relocations bring the complete unit to 14 functions,
+1,940 bytes and 131 text relocations. The continuous stretch linked from C
+at 0x02014FF0–0x02017BF8 covers 122 functions and 682 text relocations.
+
+Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
+The routine copies the name, reads four slots and selects the source of
+each deck. The [replay](../tools/check_byte_readers.py) enters through
+the dispatcher with an unaligned record and checks which reads use the
+story save. Controlled calls verify the arguments to the loaders.
+Loading real decks and displaying both names in a duel remain untested.
+
 ## Post-duel modes and deck pairs
 
 The [story handlers](../src/main/story_duel.c) at 0x020172E8–0x020174FC

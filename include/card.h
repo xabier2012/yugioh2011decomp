@@ -513,7 +513,7 @@ void *Card_LoadFrame128(s32 frame);
 u16 Card_GetPasswordCost(s32 cid);
 
 // Game, pack and dialogue texts
-void GameText_Load(void);
+void GameText_Load(s32 language);
 const char *GameText_Get(s32 id);
 void GameText_Free(void);
 void PackText_Init(PackFiles *files);

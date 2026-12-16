@@ -327,13 +327,18 @@ the base at 0x02198304 + 0x28, before the loader adds the low four bits.
 The [linked test](../../tools/check_byte_readers.py) enters the dispatcher
 directly. The following results use controlled arguments.
 
-* **0xA81** calls 0x02164FEC, then 0x02016D68. The latter copies the
-  second argument to `gStorySave` +4. It makes 30 halfword reads through
-  the end of the participant loop. The first record supplies the mode
+* **0xA81** calls 0x02164FEC, then [Story_PrepareDuel](../../src/main/story_duel.c)
+  at 0x02016D68. It copies the second argument to `gStorySave` +4 and
+  passes the profile language to `Card_LoadAll` and `GameText_Load`.
+  The latter ignores its argument. The replay checks both calls for all
+  eight values of the three-bit field. The routine makes 30 halfword
+  reads through the end of the participant loop. The first record supplies the mode
   at +0x18 and the low byte of +0x26 at `gDuelSetup` +0x458. The low
   bits of the four halfwords at +0x1E through +0x24 replace bits 9–12
-  at 0x020B8F24. Four participant IDs default to the halfwords starting
-  at +2. Slot 2 uses the story value unless the byte at +0x458 is 7.
+  in `gDuelSetup.storyOptions` at 0x020B8F24. The replay checks all 16
+  combinations and preservation of the other bits. Four participant IDs
+  default to the halfwords starting at +2. Slot 2 uses the story value
+  unless the byte at +0x458 is 7.
   Slot 3 uses it for 2 or 6. The story value comes from +0x54 for mode
   3 and +0x36 otherwise. Slots start at zero. At 0x02016EAE and
   0x02016ECE, two loops widen the final five halfwords without sign

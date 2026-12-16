@@ -66,7 +66,7 @@ from:0x0215cf58 kind:load to:0x0214e1f4 module:overlay(18)
 from:0x0215cf5c kind:load to:0x0214e104 module:overlay(18)
 from:0x0215cf60 kind:load to:0x0215f568 module:overlay(31)
 from:0x0215cfb4 kind:load to:0x020b7c8c module:main
-from:0x0215cfb8 kind:load to:0x020b8f24 module:main
+from:0x0215cfb8 kind:load to:0x020b878c add:0x798 module:main
 from:0x0215cfd0 kind:arm_call to:0x0215cf64 module:overlay(42)
 from:0x0215d020 kind:load to:0x02163120 module:overlay(42)
 from:0x0215d024 kind:load to:0x0216317c module:overlay(42)

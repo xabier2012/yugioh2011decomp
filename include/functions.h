@@ -14,6 +14,7 @@
 
 s32 Link_GetMode(void);
 BOOL func_02011b84(void);
+void func_020185dc(s32 slot);
 void func_020189b8(s32 arg0, s32 arg1, s32 arg2);
 s32 func_02019ca4(s32 deckIndex);
 s32 func_0201a428(s32 arg0);

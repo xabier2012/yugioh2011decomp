@@ -522,7 +522,18 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0215F738, "ov031"),
             (0x0215F73C, "ov031"),
             (0x0215F740, "ov008"),
+            (0x0215F75C, "ov031"),
+            # RPG path mode is in overlay 28. Prefixes and both wrappers move with 31.
+            (0x02166A28, "ov028"),
+            *[(site, "ov031") for site in range(0x02166A2C, 0x02166A44, 4)],
+            (0x02166A5C, "ov031"),
+            *[(site, "ov031") for site in range(0x02166A70, 0x02166A7C, 4)],
+            *[(site, "ov031") for site in range(0x02168F14, 0x02168F24, 4)],
             (0x0216D988, "ov028"),
+            # Command 0x31C uses actor state, profile overrides and the RPG3D prefix.
+            (0x021704C8, "ov031"),
+            (0x021704CC, "main"),
+            *[(site, "ov031") for site in range(0x021704D0, 0x021704E4, 4)],
             (0x0217A9B0, "ov031"),
             (0x0217A9C4, "ov031"),
             (0x0217A9D8, "ov031"),

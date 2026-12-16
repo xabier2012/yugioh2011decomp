@@ -143,6 +143,7 @@ The ten ambiguous occurrences refer to two animation names. Each
 appears in both `RPG3D.pac` and `RPG3D_MAP_ANIM.pac`. Decompressing the
 pairs and comparing their bytes shows that both copies of each animation
 are identical in BYYP. Editing just one copy can make them diverge.
+The [linked replay](#replay-file-requests) distinguishes the two callers.
 
 The Ninja target reports findings without rejecting changes. To check a
 single ROM or make a separate comparison fail on new issues, run the
@@ -157,6 +158,76 @@ With `--fail-on-new`, a removed path or an added or changed row without
 exactly one candidate returns a nonzero exit code. Unchanged ambiguities
 and unmatched names in the base ROM pass. Use `--csv FILE` for a separate
 report and add `--replace` to overwrite an existing CSV.
+
+### Replay file requests
+
+Install `unicorn==2.1.4` in the build environment. The
+[replay](../../tools/check_rpg_paths.py) uses the scripts from the first
+build or from `--rom`. Each build supplies its own linked code, symbols
+and overlay addresses.
+
+```sh
+ninja sha1 mod shift-handoff
+python tools/check_rpg_paths.py build/eur build/eur/shift-handoff
+ninja rpg-refs
+python tools/check_rpg_paths.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+**Verified in Unicorn.** Across the base, mod and 17 shifted layouts,
+both values of the overlay 28 flag at 0x0215C64C give the expected names
+for 1,489 distinct strings and seven controls. The converter skips one
+leading slash. It replaces `mapdata/` with `/RPG3D_MAP/` and
+`mapanimdata/` with `/RPG3D_MAP_ANIM/`. A name starting with `RPG2D_BU/`
+returns immediately, bypassing extension changes. With flag zero, the
+converter looks for the first dot in the first 255 bytes and inserts
+`LZ` after it. Case is preserved.
+
+| Input | Entry point | Last observation |
+| --- | --- | --- |
+| 125 script names | 0x0216ADE0, after message setup | Script file request |
+| 506 animation names | 0x02168DD8 with the name supplied as a camera animation | Animation file request |
+| Other names | 0x02166A44 with a supplied 2D or 3D directory | Converted string only |
+
+Overlay 28 routes flag zero through `File_GetStoredSize` and `File_Load`
+with alignment 4 and group 0. Flag one reaches `FS_OpenFile`. The replay
+skips model creation, animation allocation and the size lookup. It stops
+at the request, before reading any file. Passing a name to the camera
+routine tests that caller's choice of directory.
+
+#### Which animation copy to edit
+
+All ten ambiguous occurrences have a direct call to script offset
+0x0F35 in `__kishida_test.lzws` or `duel02.lzws`. The instructions load
+actor 2 or 3 into AX, slot 4 into BX and the path offset into CX.
+The helper writes command 0x31C. The replay decodes these arguments and
+enters 0x02165678 with the script data, a present actor and an empty slot.
+It follows 0x02163C68 through 0x02170304 to the request in overlay 28.
+
+| Caller | Request for the first name with flag zero |
+| --- | --- |
+| Command 0x31C | `/RPG3D/hook_Dw_1st.LZnsbca` |
+| Camera control case | `/RPG3D_MAP_ANIM/hook_Dw_1st.LZnsbca` |
+
+For these script calls, edit the copy in `RPG3D.pac`. The replay checks
+all 15 rows at 0x02180EDC with profile byte `gSaveProfile + 0x2E` set
+to 0, 12 and 14. Values 12 and 14 select the second and third columns
+on a match. The first hook name maps to itself in both columns and the
+second has no row. The [static check](../../tools/check_shift.py) covers
+23 additional pointers for name conversion, dispatch and overrides.
+Fourteen separate changes in `shift-handoff` RAM failed the replay,
+including swapped override columns and the wrong archive prefix.
+
+**Edit check.** In a temporary export, replacing `data/hook_Dw_1st.nsbca`
+at 0x2D6A in `duel02.lzws/paths.csv` with `data/hook_Dw_2nd.nsbca`
+changed only data bytes 0x2D77–0x2D79. The rebuilt script requested the
+second name in mod, shift and shift-handoff. The original slot at 0x2DBE
+stayed intact. Clearing the replacement and saving the CSV again restored
+the original ROM with `ninja pac-sha1`. Copying an older file over the CSV
+can leave the generated script newer than its input. If `ninja rpg-refs`
+still reports the edit, save the restored CSV again and repeat both checks.
+
+**Open.** These cases do not establish which scenes reach the calls or
+whether the changed animation displays correctly in game.
 
 ### Path evidence
 
@@ -175,11 +246,10 @@ One occurrence follows a slash, which stays outside the editable slot.
 | `.nsbma` | 13 |
 | `.nsbtp` | 1 |
 
-In overlay 31, `0x02166858` skips an optional leading slash. The
+In overlay 31, `0x02166858` handles the directory conversion. The
 `strncmp` call at `0x02166894` tests the five bytes of `data/` at
 `0x021866A4`. On a match the routine copies a caller-supplied prefix
-and appends the remaining text. When the flag at `0x0215C64C` is zero,
-the loop at `0x021669B4` inserts `LZ` after the first dot if present.
+and appends the remaining text. The extension scan starts at `0x021669B4`.
 
 Overlay 31 passes several 3D directory prefixes through the wrapper
 at `0x02166A44`. Calls at `0x02168E04` and `0x02168E18` use `/RPG3D/`

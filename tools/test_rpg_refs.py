@@ -22,6 +22,26 @@ def files(data):
     }
 
 
+@pytest.mark.parametrize(("path", "packed", "direct"), [
+    ("/data/Name.ws", "/A/Name.LZws", "/B/Name.ws"),
+    ("data/Name", "/A/Name", "/B/Name"),
+    ("Name.a.b", "/A/Name.LZa.b", "/B/Name.a.b"),
+    ("//data/X", "/A//data/X", "/B//data/X"),
+    ("Data/X", "/A/Data/X", "/B/Data/X"),
+    ("/RPG2D_BU/Test.bin", "RPG2D_BU/Test.bin", "RPG2D_BU/Test.bin"),
+    ("mapdata/A.nsbmd", "/RPG3D_MAP/A.LZnsbmd", "/RPG3D_MAP/A.nsbmd"),
+    ("/mapanimdata/A.nsbca", "/RPG3D_MAP_ANIM/A.LZnsbca", "/RPG3D_MAP_ANIM/A.nsbca"),
+])
+def test_path_conversion(path, packed, direct):
+    assert refs.converted_path(path, "/A/", False) == packed
+    assert refs.converted_path(path, "/B/", True) == direct
+
+
+def test_first_dot_search_has_a_fixed_limit():
+    assert refs.converted_path("a" * 254 + ".x", "", False).endswith(".LZx")
+    assert refs.converted_path("a" * 255 + ".x", "", False).endswith(".x")
+
+
 def test_paths_keep_offsets_and_ignore_unrelated_archives():
     source = files(b"\x01data/EXAMPLE.ws\0data/EXAMPLE.ws\0data/Mesh.nsbmd\0")
     source[refs.ROOT + "RACE.pac"] = pac.pack_pac([("mesh.lznsbmd", b"a")])

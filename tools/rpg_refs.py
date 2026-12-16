@@ -41,6 +41,23 @@ class Reference:
 References = dict[tuple[str, int], Reference]
 
 
+def converted_path(path: str, prefix: str, direct: bool) -> str:
+    """Predict the first-dot rule and the three explicit directory overrides."""
+    name = path.removeprefix("/")
+    if name.startswith("RPG2D_BU/"):
+        return name
+    if name.startswith("mapdata/"):
+        result = "/RPG3D_MAP/" + name.removeprefix("mapdata/")
+    elif name.startswith("mapanimdata/"):
+        result = "/RPG3D_MAP_ANIM/" + name.removeprefix("mapanimdata/")
+    else:
+        result = prefix + name.removeprefix("data/")
+    stem, dot, extension = result.partition(".")
+    if dot and not direct and len(stem) < 255:
+        return stem + ".LZ" + extension
+    return result
+
+
 def index_members(archives: dict[str, set[str]]) -> dict[str, list[str]]:
     """Index script and 3D members individually, and complete 2D sets together."""
     index = {}

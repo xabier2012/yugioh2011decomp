@@ -304,13 +304,14 @@ For language IDs 0–6 the suffixes are `j`, `EN`, `GE`, `FR`, `IT`, `SP`
 and `KR`. Addresses in this table refer to the unshifted link.
 
 The [title graphics replay](formats/nclr.md#title-copyright-palette) runs
-the first seven loads in 0x0217A4E0 and the separate caller at 0x0217919C.
+all nine loads in 0x0217A4E0 for languages 0–5 and the separate caller at 0x0217919C.
 Slot 4 uses a two-way choice independent of the four label slots below.
 Slots 5 and 6 load the [same bike files](formats/multicell.md#title-bike)
 and select different groups. The [localized labels](formats/multicell.md#localized-title-labels)
 load in order 2, 1, 0, 3. The last request for language 6 has no matching
-graphics in BYYP. The static check covers 31 additional pointers for the
-labels, including the profile reference in main and 30 in overlay 31.
+graphics in BYYP. Slots 8 and 9 load the [wing and wireless icon](formats/multicell.md#selection-wing-and-wireless-icon).
+The static check covers 31 pointers for the labels and 18 for the last
+two slots, including the profile language, coordinate table and draw state.
 
 | Value | Sprite prefix after `/data/title_` | Requested indices | Loaded IDs | Next callback |
 | --- | --- | --- | --- | --- |

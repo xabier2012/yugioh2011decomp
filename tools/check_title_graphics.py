@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay BYYP title sprite loads, bike and label draws and cleanup in overlays 31 and 28.
+"""Replay BYYP title sprite loads, draws and cleanup in overlays 31 and 28.
 
     python tools/check_title_graphics.py build/eur build/eur/shift-ov031
     python tools/check_title_graphics.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
@@ -31,12 +31,13 @@ from unicorn.arm_const import (
     UC_ARM_REG_SP,
 )
 
-# Keep the seven sets below the work area. The bike has the largest NCGR.
+# Keep the nine sets below the work area. The bike has the largest NCGR.
 BUFFER_SIZES = (0x1000, 0x1000, 0x1000, 0x1000, 0xB000, 0x1000)
 LANGUAGES = ("j", "EN", "GE", "FR", "IT", "SP", "KR")
 LABELS = ("newgame", "newgame_ex", "continue", "wifi")
-ORDER = (4, 5, 6, 2, 1, 0, 3)
-TILE_OFFSETS = (0x10800, 0xD400, 0xB800, 0x12C00, 0, 0x2000, 0x2000)
+ORDER = (4, 5, 6, 2, 1, 0, 3, 8, 9)
+TILE_OFFSETS = (0x10800, 0xD400, 0xB800, 0x12C00, 0, 0x2000, 0x2000, None, 0x16000, 0x17800)
+ICON_X = ((23, 31), (0, 8), (40, 48), (12, 24), (9, 27), (7, 22), (23, 31))
 BANK_OFFSETS = (
     (0xA0, 0x9C, 0x98, 0x94),
     (0x90, 0x8C, 0x88, 0x84),
@@ -45,6 +46,9 @@ BANK_OFFSETS = (
     (0xB0, 0xAC, 0xA8, 0xA4),
     (0xB4, 0xBC, 0xC4, 0xCC),
     (0xB8, 0xC0, 0xC8, 0xD0),
+    None,
+    (0x20, 0x34, 0x68, 0x64),
+    (0x60, 0, 0x24, 4),
 )
 
 
@@ -79,6 +83,8 @@ class TitleSlot:
             if seq.mode or len(seq.frames) != 1 or seq.playback != 2:
                 raise ValueError(f"{stem}: expected one looping group frame")
             duration, target = seq.frames[0]
+            if not duration:
+                raise ValueError(f"{stem}: zero title frame duration")
             group = int.from_bytes(target, "little")
             nodes = [multicell.NODE.unpack_from(groups, pos)
                      for (g, _), pos in positions.items() if g == group]
@@ -122,6 +128,9 @@ class TitleReplay(MulticellBuffers):
         if i < 4:
             path = f"/data/title_{LABELS[i]}_{self.language}"
             self.expect(UC_ARM_REG_R1, STACK - 0x148 + 0x20, path)
+        elif i in (8, 9):
+            stem = "select_wing" if i == 8 else "wlink_icon"
+            self.expect(UC_ARM_REG_R1, STACK - 0x148 + 0x20, "/data/title_" + stem)
         if not self.current:
             # The European archive has no Korean Wi-Fi banks. Stop at the first request.
             self.first_only = True
@@ -181,7 +190,7 @@ class TitleReplay(MulticellBuffers):
         self.run(self.addr[name], RETURN)
         check("title stack", self.cpu.reg_read(UC_ARM_REG_SP), STACK)
 
-    def verify_draw(self, sprites):
+    def verify_draw(self, sprites, tick=1):
         context = self.addr["data_ov031_021caf8c"]
         expected, submissions = [], []
         for slot, sequence, origin in sprites:
@@ -196,7 +205,7 @@ class TitleReplay(MulticellBuffers):
             animator = context + 0x30 + i * 0x64
             check(f"slot {i} sequence", self.word(animator + 0x1C), timeline + 0x30 + sequence * nanr.SEQUENCE.size)
             check(f"slot {i} group", self.word(animator + 0x34), groups + 0x2C + group * multicell.GROUP.size)
-            check(f"slot {i} first tick", self.word(animator + 0x10), 0x1000 if duration > 1 else 0)
+            check(f"slot {i} clock", self.word(animator + 0x10), (tick % duration) << 12)
         if self.calls != expected or self.transfers != submissions:
             raise SystemExit(f"title draw calls {self.calls}, submissions {self.transfers}, expected {submissions}")
 
@@ -216,10 +225,34 @@ class TitleReplay(MulticellBuffers):
         self.call("func_ov031_0217b570", context)
         self.verify_draw((slot, slot.sequence, (128, 80)) for slot in bikes)
 
-    def draw_labels(self, labels):
+    def draw_menu(self, labels, language):
         context = self.addr["data_ov031_021caf8c"]
         owner = self.addr["data_ov031_021cab4c"]
         cursor = self.addr["data_ov031_021878a4"] + 0x98
+        icon, wing = labels[9], labels[8]
+        icon_x = ICON_X[language]
+
+        draws = ((icon, "func_ov031_0217b840"), (wing, "func_ov031_0217b7f0"))
+
+        def decorations():
+            self.calls.clear()
+            self.transfers.clear()
+            for _, name in draws:
+                self.call(name, context)
+
+        # Both routines skip the draw when disabled or missing their cell bank.
+        self.store(context, 1)
+        decorations()
+        self.verify_draw(())
+        self.store(context, 0)
+        for slot, name in draws:
+            self.store(owner + slot.bank_offsets[0], 0)
+            self.call(name, context)
+            self.verify_draw(())
+            self.store(owner + slot.bank_offsets[0], slot.buffers[0])
+            check("hidden sprite clock", self.word(context + 0x40 + slot.number * 0x64), 0)
+
+        draw_tick = 0
         # A profile enables Continue. The extra item requires that profile.
         for rows in ({0: 48, 3: 120}, {0: 32, 2: 64, 3: 120}, {0: 16, 1: 48, 2: 80, 3: 120}):
             self.store(context + 0x14, int(2 in rows))
@@ -237,6 +270,12 @@ class TitleReplay(MulticellBuffers):
                     self.verify_draw((labels[i], int(i != chosen), (0, row)) for i, row in rows.items()
                                      if tick != 1 or i != chosen)
                     check("title cursor", self.word(cursor), y << 12 if tick != 1 or chosen == 3 else 0xFFFFFFFF)
+                # The last visible row update positioned the wing. Neither draw
+                # resets its sequence, so both clocks advance across selections.
+                decorations()
+                draw_tick += 1
+                x = icon_x[0] if chosen == 3 else icon_x[1]
+                self.verify_draw(((icon, 0, (x, 128)), (wing, 0, (0, y))), draw_tick)
 
     def load(self, selector, direct, menu, language=0):
         suffix = "EN" if selector else "j"
@@ -245,13 +284,16 @@ class TitleReplay(MulticellBuffers):
         missing = menu and self.language == "KR"
         if menu:
             slots.extend(TitleSlot(i, "/RPG2D_TI/title_bike", self.members) for i in (5, 6))
-            for i in ORDER[3:]:
+            for i in ORDER[3:7]:
                 stem = f"/RPG2D_TI/title_{LABELS[i]}_{self.language}"
                 if missing and i == 3:
                     if any(name.startswith(stem[1:].lower() + ".") for name in self.members):
                         raise SystemExit("unexpected Korean Wi-Fi graphics in BYYP")
                     break
                 slots.append(TitleSlot(i, stem, self.members))
+            if not missing:
+                slots.append(TitleSlot(8, "/RPG2D_TI/title_select_wing", self.members))
+                slots.append(TitleSlot(9, "/RPG2D_TI/title_wlink_icon", self.members))
         cpu, addr = self.cpu, self.addr
         owner = addr["data_ov031_021cab4c"]
         work = addr["data_ov031_021b8440"]
@@ -262,21 +304,29 @@ class TitleReplay(MulticellBuffers):
         if missing:
             requests.append("/RPG2D_TI/title_wifi_KR.LZNCER")
         self.begin(requests, [STACK - frame - 0x130] * len(requests), direct)
-        cpu.mem_write(owner, bytes(0x128))
-        cpu.mem_write(context + 0x30, bytes(0x64 * len(ORDER)))
+        cpu.mem_write(owner, bytes(0x134))
+        cpu.mem_write(context + 0x30, bytes(0x64 * len(BANK_OFFSETS)))
         self.store(addr["gGameState"] + 0x30, selector)
         self.store(addr["gSaveProfile"] + 0x2438, language << 8)
+        if menu:
+            # The earlier title setup copies two pairs, even for the KR fallback.
+            self.call("func_ov031_02179858", context)
+            selected, normal = ICON_X[language]
+            if cpu.mem_read(owner + 0xD4, 16) != struct.pack("<4I", selected, 128, normal, 128):
+                raise SystemExit(f"wireless icon positions for {self.language}")
+            self.store(work + 7 * 4, 0xA5A5A5A5)
         for slot in slots:
             cpu.mem_write(addr["data_ov031_021cad5c"] + slot.number * 0x14, bytes(0x14))
             self.store(addr["data_ov031_021cae3c"] + slot.number * 0x24, 0)
             self.store(work + slot.number * 4, slot.old)
 
+        cpu.reg_write(UC_ARM_REG_LR, RETURN)
         cpu.reg_write(UC_ARM_REG_R0, context)
         if menu:
             base = addr["func_ov031_0217a4e0"]
-            offsets = (0x84, 0xE8, 0x15C, 0x1E4, 0x258, 0x2CC, 0x344)
+            offsets = (0x84, 0xE8, 0x15C, 0x1E4, 0x258, 0x2CC, 0x344, 0x3DC, 0x470)
             loads = [*slots, None] if missing else slots
-            self.loaders = [(slot, base + offset) for slot, offset in zip(loads, offsets, strict=True)]
+            self.loaders = [(slot, base + offset) for slot, offset in zip(loads, offsets[:len(loads)], strict=True)]
             if missing:
                 self.store(work + 3 * 4, 0)
                 cpu.emu_start(base, base + 0x354, count=140000)
@@ -284,10 +334,10 @@ class TitleReplay(MulticellBuffers):
                       addr["FS_OpenFile" if direct else "File_Load"])
                 check("unavailable title files", len(self.pending), 1)
                 self.pending.clear()
+                cpu.reg_write(UC_ARM_REG_SP, STACK)
             else:
-                self.run(base, base + 0x354, limit=140000)
-                check("menu stack", cpu.reg_read(UC_ARM_REG_SP), STACK - frame)
-            cpu.reg_write(UC_ARM_REG_SP, STACK)
+                self.run(base, RETURN, limit=180000)
+                check("menu stack", cpu.reg_read(UC_ARM_REG_SP), STACK)
         else:
             base = addr["func_ov031_0217919c"]
             self.loaders = [(slots[0], base + 0x80)]
@@ -308,7 +358,7 @@ class TitleReplay(MulticellBuffers):
         for slot in slots:
             self.verify_slot(slot)
         if menu and not missing:
-            self.draw_labels({slot.number: slot for slot in slots[3:]})
+            self.draw_menu({slot.number: slot for slot in slots[3:]}, language)
 
         cleanup = "func_ov031_02179288" if menu else "func_ov031_02179250"
         self.call(cleanup, context)
@@ -323,6 +373,8 @@ class TitleReplay(MulticellBuffers):
             check("empty title slot", self.word(entry), 0)
             if self.released != releases:
                 raise SystemExit(f"title work releases {self.released}")
+        if menu:
+            check("unused title slot 7", self.word(work + 7 * 4), 0xA5A5A5A5)
         return "; ".join(slot.summary() for slot in slots) + ("; slot 3 missing KR" if missing else "")
 
 

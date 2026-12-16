@@ -157,7 +157,8 @@ checks the translations in 20.12 fixed point and the sequence pointer
 at each submission to 0x02041C5C. It intercepts renderer and transfer
 calls. The final pixels and the full 360-tick cycles remain unverified.
 
-The replay calls 0x02179288 after the [label loads](#localized-title-labels).
+The replay calls 0x02179288 after the [last two loads](#selection-wing-and-wireless-icon)
+or at the missing Korean Wi-Fi request.
 It releases the four retained banks for each slot in order. Separate calls
 to 0x021672D8 release the work buffers. Both file modes and all seven
 selector values passed on 19 links. The test
@@ -211,7 +212,7 @@ The [replay](../../tools/check_title_graphics.py) compares the NCGR tile
 bytes and 512 palette bytes at the transfer calls. It checks the NCER,
 NANR, NMCR and NMAR pointers, the animator relative to 0x021CAF8C and
 the work allocation. The menu cleanup at 0x02179288 frees the retained
-banks in slot order 4, 5, 6, 2, 1, 0, 3. Work is freed separately.
+banks in slot order 4, 5, 6, 2, 1, 0, 3, 8, 9. Work is freed separately.
 
 Only 27 of the 28 label and language combinations have files in
 `RPG2D_TI.pac`. With profile value 6 the test checks the first three
@@ -237,8 +238,9 @@ zero offsets. The table gives the Y origins before node offsets.
 For each visible choice the test verifies the normal draw and blink
 ticks 1 and 4. Tick 1 skips the selected item and tick 4 draws it.
 The test checks the cursor, proxies, translations, animation pointers
-and first tick. Renderer calls are intercepted. The final pixels and
-the later wing and wireless icon draws remain unverified.
+and first tick. The [wing and icon](#selection-wing-and-wireless-icon)
+follow the labels. Renderer calls are intercepted. The final pixels
+remain unverified.
 
 Across 19 links the replay passed 266 standalone copyright cases,
 1,596 menu cases with all four labels and 266 Korean cases ending at
@@ -266,3 +268,61 @@ time zero after its first tick. Only the unselected label used the new
 translation. The other 294 replay summaries were unchanged. These
 three members alone changed out of 402. Restoring
 the original inputs reproduced the ROM SHA-1 and all script references.
+
+## Selection wing and wireless icon
+
+**Verified on BYYP.** The [title replay](../../tools/check_title_graphics.py)
+runs the rest of 0x0217A4E0 after the four labels load. Its last two
+calls to 0x02167644 take fixed paths under `/data/`. Each requests
+six files under `/RPG2D_TI/`. Slot 7's work pointer stays untouched.
+
+| Call | Stem | Slot | Sub OBJ tiles | Palette | Animator relative to 0x021CAF8C |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 0x0217A8B8 | `title_select_wing` | 8 | 0x16000 | 0x1000 | 0x350 |
+| 0x0217A94C | `title_wlink_icon` | 9 | 0x17800 | 0x1200 | 0x3B4 |
+
+Relative to 0x021CAB4C, the wing keeps NCER, NANR, NMCR and NMAR at
++0x20, +0x34, +0x68 and +0x64. The icon uses +0x60, +0, +0x24 and +4.
+Cleanup at 0x021793D0 and 0x021793F8 releases those banks in that order.
+The loader already released the temporary NCGR and NCLR buffers.
+Both original timelines loop a single frame of group 0 for four ticks.
+Each group has one node at (0, 0) using sequence 0.
+
+The call at 0x02179E20 runs 0x02179858 before the menu loads. It copies
+two coordinate pairs from 0x02181C98 using the profile language. The
+icon's Y is always 128. Language 6 copies the Japanese coordinates but
+hits the [missing Wi-Fi label](#localized-title-labels) before the icon loads.
+
+| Icon X | Japanese | English | German | French | Italian | Spanish |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Wi-Fi selected | 23 | 0 | 40 | 12 | 9 | 7 |
+| Other choice | 31 | 8 | 48 | 24 | 27 | 22 |
+
+After each visible selection the replay follows the order at
+0x0217CC58–0x0217CC68. The labels set the row, 0x0217B840 draws the
+icon and 0x0217B7F0 draws the wing at X = 0 on that row. The two
+clocks advance across nine selections without a sequence reset. A
+nonzero first context word suppresses both draws. Clearing either
+cell bank suppresses that sprite. On 19 links, 1,596 menu runs reached
+both draws. The replay caught 19 single-bit changes in separate copies
+of `shift-ov031` RAM, including swapped bank checks and wrong release
+addresses. The test stops at renderer submissions.
+
+### Edit the wing and icon
+
+Use the [combined edit procedure](#try-a-combined-edit) with fresh CSV
+directories. For each stem copy its `.lznclr.csv` under `palettes/RPG2D_TI/`
+and its `.lznmar.csv` and `.lznmcr.csv` under `multicells/RPG2D_TI/`.
+Edit color 1 of bank 0, frame 0 of sequence 0 and node 0 of group 0.
+
+| Stem | RGB components | Duration | Node offset |
+| --- | --- | ---: | --- |
+| `title_select_wing` | 31, 0, 0 | 1 | (5, −3) |
+| `title_wlink_icon` | 0, 31, 14 | 3 | (−4, 2) |
+
+Only these six members changed out of 402 in `RPG2D_TI.pac`. On the
+mod, shifted overlay 31 and combined handoff links, 252 runs transferred
+colors 0x001F and 0x3BE0 and used separate node translations. The wing
+clock wrapped on each draw and the icon clock on every third draw.
+The other 84 summaries stayed identical. Restoring the original inputs
+reproduced the ROM SHA-1 with no changes to 31,378 script references.

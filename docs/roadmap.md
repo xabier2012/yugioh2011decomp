@@ -275,8 +275,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     The [localized label replay](formats/multicell.md#localized-title-labels)
     checks 27 sets and stops at the missing Korean Wi-Fi request.
     Spanish New Game edits reach the palette transfer and both animation
-    states. Next, follow the selection wing and wireless icon at 0x0217A8B8
-    and 0x0217A94C and verify the scenes in game.
+    states. The [wing and wireless icon](formats/multicell.md#selection-wing-and-wireless-icon)
+    complete the nine loads. The replay verifies both clocks, positions
+    and bank releases. Next, run the copyright draw at 0x0217B5F0 after
+    the other sprites and verify the menu in game.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and
     animations from resource names, binary records and optional texture blocks.
 36. [Model palettes](formats/nsb.md#edit-model-colors) expose 858,272

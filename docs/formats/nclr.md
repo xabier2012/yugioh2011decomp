@@ -104,6 +104,9 @@ They test the word at `gGameState + 0x30`. Zero selects `title_copyright_j`
 and nonzero selects `title_copyright_EN`. The test supplies values 0–6.
 The [menu labels](multicell.md#localized-title-labels) use a separate
 seven-way profile lookup after [both bike loads](multicell.md#title-bike).
+The [wing and wireless icon](multicell.md#selection-wing-and-wireless-icon)
+use fixed filenames. Their 512-byte palettes go to offsets 0x1000
+and 0x1200. Both color edits reached the corresponding transfers.
 
 The loader at 0x02167644 requests NCER, NANR, NMCR, NMAR, NCGR and NCLR
 in that order under `/RPG2D_TI/`, each with the `.LZ` prefix on its extension.

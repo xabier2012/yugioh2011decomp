@@ -293,8 +293,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     nested entries separately, including 560 files inside NARCs.
     `ninja check-progress` checks the published code and archive counts together.
 64. [LCFont sheets](formats/lcfont.md) expose 39,124 glyph slots in all
-    14 members. Latin and wide codes have a position lookup. Character
-    selection for the Korean and `_s` variants remains open.
+    14 members. Alongside Latin and wide lookups, the
+    [Korean reader](formats/lcfont.md#korean-lookup) verifies 2,350 Hangul
+    codes and 110 symbols at both heights. Trace the remaining Korean
+    slots and the `_s` selection, then check edited glyphs in game.
 65. [Joint rotation matrices](formats/nsb.md#edit-joint-rotation-matrices)
     expose 156,119 pivots and 359,011 two-row records in 847 animations.
     Verify interpolation and normalization before previewing joint motion.

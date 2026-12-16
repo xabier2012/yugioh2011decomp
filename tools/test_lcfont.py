@@ -130,9 +130,45 @@ def test_locate_rejects_gaps(code):
         lcfont.locate("lc10.lzbin", code)
 
 
+@pytest.mark.parametrize("height", [10, 12])
+def test_korean_hangul(height):
+    name = f"lc_kor{height}.bin"
+    codes = [lead * 256 + trail for lead in range(0xB0, 0xC9) for trail in range(0xA1, 0xFF)]
+    assert len(codes) == 2350
+    for slot, code in enumerate(codes, 959):
+        assert lcfont.locate(name, code) == (slot, slot % 16 * 16, slot // 16 * height)
+        assert lcfont.locate(name, code, alternate=True)[0] == slot
+
+
+def test_korean_symbols():
+    name = "lc_kor12.bin"
+    assert lcfont.locate(name, 0xA1A4) == (279, 112, 204)
+    assert len(lcfont.KOREAN_SYMBOLS) == 110
+    changed = {}
+    for code in lcfont.KOREAN_SYMBOLS:
+        default = lcfont.locate(name, code)[0]
+        alternate = lcfont.locate(name, code, alternate=True)[0]
+        if default != alternate:
+            changed[code] = (default, alternate)
+    assert changed == {
+        **{0xA3B0 + i: (80 + i, 499 + i) for i in range(10)},
+        0xA3CC: (108, 520), 0xA3D0: (112, 524),
+    }
+
+
+@pytest.mark.parametrize(
+    "code", [-1, 0x41, 0x8140, 0xA1A2, 0xA4A1, 0xAFFE, 0xB0A0, 0xB0FF,
+             0xB100, 0xC8A0, 0xC8FF, 0xC9A1, 0x1B0A1]
+)
+def test_korean_rejects_gaps_and_fallbacks(code):
+    with pytest.raises(ValueError, match="Korean"):
+        lcfont.locate("lc_kor10.bin", code)
+
+
 def test_locate_unknown_mappings():
-    for name in ("lc_kor10.bin", "lc10_s.lzbin"):
-        with pytest.raises(ValueError, match="verified"):
-            lcfont.locate(name, 0x8140)
+    with pytest.raises(ValueError, match="verified"):
+        lcfont.locate("lc10_s.lzbin", 0x8140)
+    with pytest.raises(ValueError, match="Korean"):
+        lcfont.locate("lc12.lzbin", 0x82A0, alternate=True)
     with pytest.raises(ValueError, match="Latin"):
         lcfont.locate("lc_latin10.lzbin", 256)

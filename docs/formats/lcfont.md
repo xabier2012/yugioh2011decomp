@@ -43,9 +43,70 @@ from 0x40 through 0xFC, skipping 0x7F.
 | 0x989F–0x9FFC | 3,727 | 5,136 |
 | 0xE040–0xEAA4 | 5,137 | 7,116 |
 
-The lookup covers stored slots, including blank ones. It does not
-establish which codes a particular screen accepts. Edit the Korean and
-`_s` sheets by position. Their mappings remain open.
+These Latin and wide ranges cover stored slots, including blank ones.
+Which codes a particular screen accepts remains open. Edit the `_s`
+sheets by position until their mapping is known.
+
+## Korean lookup
+
+Use the two bytes of a Korean game code in file order. For example,
+the CP949 bytes `B0 A1` select the Hangul syllable 가.
+
+```sh
+python tools/lcfont.py locate lc_kor12.bin 0xB0A1
+python tools/lcfont.py locate lc_kor10.bin 0xA3B0
+python tools/lcfont.py locate lc_kor10.bin 0xA3B0 --alternate
+```
+
+These select slot 959 at (240, 708), slot 80 at (0, 50) and slot 499
+at (48, 310). Both Korean sheets use the same slot numbers. The 2,350
+Hangul codes use lead bytes 0xB0–0xC8 and trailing bytes 0xA1–0xFE.
+Each lead covers 94 slots, starting at 959 and ending at 3,308.
+The tool rejects gaps between rows even when the reader's arithmetic
+would select a valid neighbor.
+
+The [symbol table](../../tools/lcfont.py) adds 110 codes from rows
+0xA1–0xA5. The reader tests the word at `gTextState` +0x0C for
+the following 12 codes. Use `--alternate` for the nonzero case.
+
+| Code | Zero | Nonzero |
+| --- | ---: | ---: |
+| 0xA3B0–0xA3B9 | 80–89 | 499–508 |
+| 0xA3CC | 108 | 520 |
+| 0xA3D0 | 112 | 524 |
+
+Across `card_name_k.bin`, `card_desc_k.bin`, `dlg_text_k.bin`,
+`game_text_k.bin` and the text portion of `tuto_text_k.bin`, 1,059
+distinct double-byte values round-trip through CP949. Of these, 999
+are Hangul and 37 have explicit symbol mappings. The other 23 all
+select fallback slot 360 when passed directly to this reader.
+`locate` rejects these codes. Other renderers or text preprocessing
+may handle them differently.
+
+### Check the Korean reader
+
+With Unicorn 2.1.4 installed, run the linked reader against a build
+or supply a rebuilt PAC ROM after editing the sheets.
+
+```sh
+python tools/check_lcfont.py build/eur
+python tools/check_lcfont.py build/eur --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+The [check](../../tools/check_lcfont.py) sets language 6 and wide mode,
+supplies the two sheet pointers and starts at 0x02003FC0. The Korean
+branch at 0x02004078 selects a slot. The test captures its address at
+0x02003F70 and compares every row at the entry to 0x02003568. For
+0xA1A4, 0x02002F80 requests a left shift of three pixels at height 10
+and four at height 12. The stored slot remains 279.
+
+Together the two heights and two flag values exercise 9,840 lookups
+and 1,440 fallback cases per build. The base, mod and 17 shifted builds
+passed. Changing one pixel in 0xA1A4 at height 10 and one in 0xB0A1
+at height 12 changed exactly two bits in the archive members. Both
+changes reached the draw entry in the base and `shift` readers.
+Restoring the 14 sheets reproduced the original ROM. The test stops
+before drawing. Edit slots outside the checked mappings by position.
 
 ## Storage and evidence
 

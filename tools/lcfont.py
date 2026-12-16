@@ -47,14 +47,51 @@ WIDE_RANGES = (
 )
 
 
-def locate(name: str, code: int) -> tuple[int, int, int]:
+# Korean wide lookup at 0x02004078. The game remaps these symbols before
+# computing a byte offset. Keep only explicit mappings, never the default slot.
+KOREAN_SYMBOLS = {
+    0xA1A1: 64, 0xA1A4: 279, 0xA1A6: 387, 0xA1AF: 71,
+    0xA1B8: 405, 0xA1B9: 406, 0xA1BF: 311, 0xA1C4: 422,
+    0xA1D8: 453, 0xA1D9: 440, 0xA1DA: 441, 0xA1DB: 442,
+    0xA1DC: 443, 0xA1DD: 444, 0xA1E0: 447, 0xA1E1: 448,
+    0xA1E2: 449, 0xA1E3: 450, 0xA1E6: 455, 0xA2A6: 384,
+    0xA2DC: 494, 0xA3A1: 65, 0xA3A3: 435, 0xA3A5: 69,
+    0xA3A6: 70, 0xA3A8: 72, 0xA3A9: 73, 0xA3AB: 411,
+    0xA3AD: 412, 0xA3BA: 90, 0xA3BC: 92, 0xA3BD: 416,
+    0xA3BE: 94, 0xA3BF: 95, 0xA5D8: 753, 0xA5E1: 754,
+    0xA5E2: 755, 0xA5E3: 756,
+    **{0xA3B0 + i: 499 + i for i in range(10)},
+    **{0xA3C1 + i: 509 + i for i in range(26)},
+    **{0xA3E1 + i: 535 + i for i in range(26)},
+    **{0xA5B0 + i: 896 + i for i in range(10)},
+}
+# When gTextState + 0x0C is zero, the digits, L and P use other slots.
+KOREAN_DEFAULTS = {**{0xA3B0 + i: 80 + i for i in range(10)}, 0xA3CC: 108, 0xA3D0: 112}
+
+
+def korean_slot(code: int, alternate: bool) -> int:
+    lead, trail = divmod(code, 256)
+    if 0xB0 <= lead <= 0xC8 and 0xA1 <= trail <= 0xFE:
+        return 959 + (lead - 0xB0) * 94 + trail - 0xA1
+    if not alternate and code in KOREAN_DEFAULTS:
+        return KOREAN_DEFAULTS[code]
+    if code not in KOREAN_SYMBOLS:
+        raise ValueError("outside supported Korean double-byte codes")
+    return KOREAN_SYMBOLS[code]
+
+
+def locate(name: str, code: int, *, alternate: bool = False) -> tuple[int, int, int]:
     """Return the zero-based slot and top-left pixel for an encoded game value."""
     font = FONTS[name]
+    if alternate and not name.startswith("lc_kor"):
+        raise ValueError("alternate selection requires a Korean sheet")
     if name.startswith("lc_latin"):
         if not 0 <= code <= 255:
             raise ValueError("expected a single Latin byte")
         index = code
-    elif name.startswith("lc_kor") or name.endswith("_s.lzbin"):
+    elif name.startswith("lc_kor"):
+        index = korean_slot(code, alternate)
+    elif name.endswith("_s.lzbin"):
         raise ValueError(f"{name}: character mapping has not been verified")
     else:
         trail = code & 255
@@ -179,9 +216,12 @@ def main() -> None:
     build.add_argument("png", type=Path)
     build.add_argument("output", type=Path)
     find = commands.add_parser(
-        "locate", help="find a game code in a Latin or wide sheet"
+        "locate", help="find a game code in a Latin, wide or Korean sheet"
     )
     find.add_argument("member", choices=sorted(FONTS))
+    find.add_argument(
+        "--alternate", action="store_true", help="use alternate Korean digits, L and P"
+    )
     find.add_argument(
         "code", type=lambda s: int(s, 0), help="decimal or hexadecimal, e.g. 0x82A0"
     )
@@ -190,7 +230,7 @@ def main() -> None:
         if args.command == "export":
             export(args.source, args.output)
         elif args.command == "locate":
-            index, x, y = locate(args.member, args.code)
+            index, x, y = locate(args.member, args.code, alternate=args.alternate)
             print(f"slot {index}, x={x}, y={y}")
         else:
             rebuild(args.template, args.png, args.output)

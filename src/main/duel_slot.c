@@ -5,6 +5,7 @@
 
 #include "duel_profile.h"
 #include "functions.h"
+#include "mi.h"
 #include "portrait.h"
 #include "save_download.h"
 #include "save_stats.h"
@@ -191,4 +192,53 @@ void DuelSetup_SetOpponentFromRow(s32 slot, s32 participantId, s32 row) {
 
 void DuelSetup_SetOpponent(s32 slot, s32 participantId) {
     DuelSetup_SetOpponentFromRow(slot, participantId, DeckList_GetParticipantRow(participantId & 0x7FFFFFFF));
+}
+
+// A missing deck keeps the slot's selectors, options and existing deck.
+void DuelSetup_SetDuelist(s32 slot, const Duelist *duelist, NamedDeck *deck) {
+    MI_CpuCopy8(duelist->identity, gDuelSetup.identities[slot], sizeof(duelist->identity));
+    if ((duelist->appearance & PORTRAIT_NPC_FLAG) >> 31) {
+        DuelSetup_SetName(slot, (u16)duelist->appearance);
+    } else {
+        gDuelSetup.nameLanguages[slot] = duelist->nameLanguage;
+        strcpy(gDuelSetup.names[slot], duelist->name);
+    }
+    gDuelSetup.appearances[slot] = duelist->appearance;
+    gDuelSetup.unk_39C[slot] = duelist->unk_38;
+    gDuelSetup.unk_3A4[slot] = duelist->unk_3A;
+    gDuelSetup.values[slot] = duelist->value;
+    memcpy(gDuelSetup.weights[slot], duelist->weights, PROFILE_WEIGHT_COUNT);
+    if (deck != NULL) {
+        memcpy(gDuelSetup.selectors[slot], duelist->selectors, PROFILE_SELECTOR_COUNT);
+        gDuelSetup.option0[slot] = duelist->options[0];
+        gDuelSetup.option7[slot] = duelist->options[1];
+        gDuelSetup.option8[slot] = duelist->options[2];
+        gDuelSetup.option9[slot] = duelist->options[3];
+        gDuelSetup.unk_42C[slot] = duelist->unk_62;
+        DuelSetup_SetDeck(slot, deck);
+    }
+}
+
+// The slot name must fit in the shorter Duelist name buffer. Both outputs are required.
+void DuelSetup_GetDuelist(s32 slot, Duelist *out, NamedDeck *deck) {
+    MI_CpuFill8(out, 0, sizeof(*out));
+    DuelSetup_GetDeck(slot, deck);
+    MI_CpuCopy8(gDuelSetup.identities[slot], out->identity, sizeof(out->identity));
+    out->nameLanguage = gDuelSetup.nameLanguages[slot];
+    strcpy(out->name, gDuelSetup.names[slot]);
+    out->deckLanguage = deck->nameLanguage;
+    out->appearance = gDuelSetup.appearances[slot];
+    out->unk_38 = gDuelSetup.unk_39C[slot];
+    out->unk_3A = gDuelSetup.unk_3A4[slot];
+    memcpy(out->selectors, gDuelSetup.selectors[slot], PROFILE_SELECTOR_COUNT);
+    out->options[0] = gDuelSetup.option0[slot];
+    out->options[1] = gDuelSetup.option7[slot];
+    out->options[2] = gDuelSetup.option8[slot];
+    out->options[3] = gDuelSetup.option9[slot];
+    out->value = gDuelSetup.values[slot];
+    memcpy(out->weights, gDuelSetup.weights[slot], PROFILE_WEIGHT_COUNT);
+    out->unk_5C = 1;
+    out->unk_5D = 0;
+    out->generation = Save_NextGeneration();
+    out->unk_62 = gDuelSetup.unk_42C[slot];
 }

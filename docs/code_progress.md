@@ -84,6 +84,8 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x02189DA8–0x0218A8C0 | Game | [Character offsets](formats/opponents.md) for both sides of the duel. The two calls to the participant mapper at 0x0218A578 and 0x0218A7F0 index the same member. |
 | Overlay 3 | 0x0218B95C–0x0218BD34, 0x0218BF24–0x0218C038, 0x0218C38C–0x0218C448 | Game | [Battle effects](formats/battle_effect.md) resolve the field CID, read one byte and select a graphics group. The loader finds a free slot and formats six asset paths using the stored code. |
 | Overlay 3 | 0x0218C384–0x0218C38C, 0x0218C448–0x0218C580 | Game | The [battle monster selector](formats/monbattle_index.md#graphics-selection) calls a constant-zero helper, probes side-specific and standalone paths, and formats the fallback name. |
+| Overlay 6 | 0x02156B88–0x02156E90, 0x02159C70–0x02159C9C, 0x02159CC4–0x02159CE4, 0x02164D18–0x02164FD4 | Game | [Duelist export](#duelist-transfers), record and deck tables and slot indices. |
+| Overlay 7 | 0x0215AD70–0x0215AF8C | Game | [Duelist import](#duelist-transfers) with an optional named deck. |
 | Overlay 16 | 0x02151B00–0x02151B20 | Game | The [transition entry point](../src/ov016/transition.c) passes game-specific overlay IDs and an overlay 31 callback to main. |
 | Overlay 18 | 0x0214CD94–0x0214E1F4, 0x0214EE78–0x0214F03C, 0x021514DC–0x021515EC, 0x0215173C–0x02151EA0 | Game | [Main menu](shift.md#main-menu-initialization) work list, dispatcher, stages, notification queue, fade controls and graphics setup. |
 | Overlay 18 | 0x021550A4–0x02155774 | Game | Four [submenu functions](shift.md#main-menu-submenus) build the list, load row graphics, filter actions by profile and prepare option text. The linked handler at 0x02154D40 calls the builder when the selected page has a child table. |
@@ -259,7 +261,8 @@ the fourth participant from the story value to the script value.
 connects the little-endian readers to the post-duel handlers. Its 1,408
 bytes and 87 text relocations bring the complete unit to 14 functions,
 1,940 bytes and 131 text relocations. The continuous stretch linked from C
-at 0x02014FF0–0x02018BF8 covers 153 functions and 942 text relocations.
+at 0x02014FF0–0x02018F90 covers 164 functions in 26 complete units
+with 1,020 text relocations.
 
 Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
 The routine copies the name, reads four slots and selects the source of
@@ -494,12 +497,10 @@ inputs test the setters independently of the caller's choice of slot.
 
 ## Partner and opponent slots
 
-[duel_slot.c](../src/main/duel_slot.c) now includes the two functions
-between the player setters and the existing 32-byte opponent wrapper.
-Folding that wrapper into the same unit reduces the complete unit count
-by one while adding 908 bytes linked from C. All five functions match.
-The 1,564 linked bytes and 120 text relocations agree with the original,
-including symbol and addend for all 41 calls and 79 pointers.
+[duel_slot.c](../src/main/duel_slot.c) places the partner and opponent
+setters between the player setters and the [duelist transfers](#duelist-transfers).
+All seven functions match. The 2,080 linked bytes and 161 text relocations
+agree with the original, including symbol and addend for 54 calls and 107 pointers.
 
 | Start | Function | Bytes | Calls | Pointers |
 | --- | --- | ---: | ---: | ---: |
@@ -544,6 +545,51 @@ file requests. It uses real YDC data with controlled download, status,
 text and flag responses. All 20 cases passed on 19 links and rejected
 20 isolated bit changes in copies of `shift` memory. Save read failures
 and the resulting names in a live duel remain untested.
+
+## Duelist transfers
+
+The last two functions in [duel_slot.c](../src/main/duel_slot.c) move
+a [duelist and named deck](../include/duelist.h) between overlays and
+the four setup slots. The getter reads the name language at setup +0xF8
+with `ldrsb`. The output retains the low byte, including 0xFE.
+
+| Start | Function | Bytes | Calls | Pointers |
+| --- | --- | ---: | ---: | ---: |
+| 0x02018BF8 | `DuelSetup_SetDuelist` | 252 | 6 | 14 |
+| 0x02018CF4 | `DuelSetup_GetDuelist` | 264 | 7 | 14 |
+
+Overlay 7 selects a 0x140-byte record at context +0x11C. Both branches
+import the 12-byte identity, appearance, halfwords at +0x38 and +0x3A,
+value and five weights. With bit 31 of the appearance set, the low
+halfword selects the NPC name and the profile supplies the language.
+Otherwise the name and language come from the record.
+
+* At 0x0215ADF4 the caller passes the deck at record +0x64. This also
+  imports 28 selectors, four options and byte +0x62.
+* At 0x0215ADCC it passes NULL. The setter leaves those fields and the
+  deck intact. After it returns, the caller copies 57 bytes starting at
+  record +0x65 to setup +0x222, beyond the 21-byte source name field.
+  It writes the language at setup +0x1E5. Both destinations belong to
+  slot 1 even when the controlled input selects another slot.
+
+At 0x02164D98 overlay 6 requests both outputs. The getter clears the
+0x64-byte duelist, advances the generation counter, sets +0x5C to 1
+and takes the deck language from the exported deck. Bytes +0x27,
++0x2F–0x33, +0x5D–0x61 and +0x63 stay zero. The name must fit in
+21 bytes including the terminator. The 0xDC-byte deck retains its
+destination padding at +0x19–0x1B. Overlay 6 then stores the duelist
+at 0x02255978 and deck at 0x02255B08, each indexed by slot. Its copy
+skips duelist byte +0x27 and includes the deck padding.
+
+The [deck replay](../tools/check_duelist.py) runs the ARM caller fragments
+with controlled records and NPC text. It checks all four slots, both name
+sources and both deck branches on 19 links. It compares setup before and
+after the separate label write, both outputs and the four rows of each
+overlay table. It also checks the selector copy arguments because a
+29th byte would be overwritten by the first option. All 14 single-bit
+changes tested in separate copies of `shift` memory were detected.
+The replay does not establish which slot values occur in a live session
+or how the resulting names appear on screen.
 
 ## Overlay 3 phase display
 

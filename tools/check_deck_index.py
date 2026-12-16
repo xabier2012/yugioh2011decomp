@@ -167,7 +167,8 @@ def run(root: Path, image: Path):
             raise SystemExit(f"caller probe {i}: {events}, expected {expected}")
     print(
         f"{root} with {image} OK: {len(stems)} decks, 15 fixed paths, fallback, "
-        "49 pairs, 33 caller probes, duelist records, 11 player and 20 partner/opponent slot calls"
+        "49 pairs, 33 caller probes, duelist records, 11 player and 20 partner/opponent slot calls, "
+        "16 record transfers"
     )
     return stems
 

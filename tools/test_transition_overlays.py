@@ -607,6 +607,9 @@ def test_tutorial_dispatch_after_main_growth():
         (0x02018B94, (setup + 0x38C, setup + 0x39C, profile + 0x40, setup + 0x3A4, setup + 0x42C, 0x020B7C8C)),
         (0x02018BB0, (setup + 0x3AC, setup + 0x2DC, setup + 0x48C, setup + 0x1E8, setup + 0x21E,
                       setup + 0x21F, setup + 0x220, setup + 0x1E4, setup + 0x2D4, setup + 0xE8)),
+        (0x02018CBC, (setup + 0x2E4, *partner[:5], setup + 0x2DC, setup + 0x430, *partner[5:11])),
+        (0x02018DC4, (setup + 0x2E4, *partner[:4], setup + 0x3AC, setup + 0x3A4, setup + 0x41C,
+                      setup + 0x430, setup + 0x420, setup + 0x424, setup + 0x428, setup + 0x2DC, setup + 0x42C)),
     ):
         for i, pointer in enumerate(pool):
             sites[base + 4 * i] = (pointer, 128 if pointer >= profile else 96, 64)
@@ -632,6 +635,19 @@ def test_tutorial_dispatch_after_main_growth():
             BASE,
             96,
             [
+                *((0x02156D4C + 4 * i, 0x02255978 + field, 128, 96) for i, field in enumerate((
+                    0, 0x11, 0x0C, 0x10, 0x26, 0x28, 0x2A, 0x2F, 0x33, 0x34, 0x38, 0x3C, 0x3A,
+                    *range(0x58, 0x64),
+                ))),
+                (0x02156DBC, 0x022558C8, 128, 96),
+                *((0x02156E74 + 4 * i, 0x02255B08 + field, 128, 96)
+                  for i, field in enumerate((1, 0, 0x16, 0x18, 0x19, 0x1C))),
+                (0x02156E8C, 0x022558C1, 128, 96),
+                (0x02159C7C, 0x02156B88, 128, 96),
+                (0x02159C88, 0x02255B08, 128, 96),
+                (0x02159C98, 0x02156DC0, 128, 96),
+                (0x02159CD0, 0x022558C8, 128, 96),
+                (0x02159CE0, 0x02156DB0, 128, 96),
                 (0x02191794, 0x0212606C, 0, 128),
                 (0x02191798, 0x0217D094, 416, 192),
                 (0x021B18F0, 0x0225B7CC, 128, 96),
@@ -842,6 +858,22 @@ def test_handoff_rejects_wrong_owner_or_missing_growth(module, start, padding, s
         struct.pack_into("<I", broken, site - start + padding, target + wrong)
         with pytest.raises(SystemExit, match=f"{module} callback/data {site:#010x}"):
             check_callbacks(module, start, original, broken, layout)
+
+
+def test_duelist_import_after_main_growth():
+    start = 0x0214C840
+    layout = expected_layout("shift", {"ov007": (7, start)})
+    original = bytearray(0x0215AF70 - start)
+    shifted = bytearray(len(original))
+    literals = (0x02160A68, 0x020B89AE, 0x020B7C8C)
+    struct.pack_into("<3I", original, 0x0215AF64 - start, *literals)
+    struct.pack_into("<3I", shifted, 0x0215AF64 - start, literals[0] + 192, literals[1] + 96, literals[2] + 96)
+    check_callbacks("ov007", start, original, shifted, layout)
+    for site in (0x0215AF64, 0x0215AF68, 0x0215AF6C):
+        broken = shifted.copy()
+        broken[site - start] ^= 0x20
+        with pytest.raises(SystemExit, match=f"ov007 callback/data {site:#010x}"):
+            check_callbacks("ov007", start, original, broken, layout)
 
 
 @pytest.mark.parametrize("variant,menu,parent,local", [

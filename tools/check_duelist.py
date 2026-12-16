@@ -12,6 +12,11 @@ from unicorn.arm_const import (
     UC_ARM_REG_R1,
     UC_ARM_REG_R2,
     UC_ARM_REG_R3,
+    UC_ARM_REG_R4,
+    UC_ARM_REG_R5,
+    UC_ARM_REG_R6,
+    UC_ARM_REG_R7,
+    UC_ARM_REG_R8,
     UC_ARM_REG_SP,
 )
 
@@ -332,6 +337,164 @@ def check_partner_slots(cpu, addr, load, fixtures, files, stems, events, expecte
     cpu.mem_write(alternate, old_flag)
 
 
+def check_slot_transfers(cpu, addr, load, fixtures, copies):
+    """Import through overlay 7, then export to the separate buffers in overlay 6."""
+    setup, profile = addr["gDuelSetup"], addr["gSaveProfile"]
+    generation = addr["sSaveGeneration"]
+    saved = bytes(cpu.mem_read(setup, 0x7E8))
+    record, deck = OUTPUT + 0x400, OUTPUT + 0x500
+    lookups = []
+
+    def npc_name(uc, pc, size, data):
+        lookups.append(uc.reg_read(UC_ARM_REG_R0))
+        uc.reg_write(UC_ARM_REG_R0, NAME)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    def compare(label, address, expected):
+        actual = cpu.mem_read(address, len(expected))
+        if actual != expected:
+            i = next(i for i, value in enumerate(expected) if value != actual[i])
+            raise SystemExit(f"{label} +{i:#x}: got {actual[i]:#x}, expected {expected[i]:#x}")
+
+    def run(start, end):
+        cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
+        cpu.emu_start(start, end, count=20000)
+        check("record transfer return", cpu.reg_read(UC_ARM_REG_PC), end)
+        check("record transfer stack", cpu.reg_read(UC_ARM_REG_SP), 0x023F0000)
+
+    def transfer(slot, npc, keep_deck):
+        data, player = fixtures[slot]
+        cpu.mem_write(profile, data)
+        source = bytearray(player + data[0xEC:0x1C8])
+        # Distinguish ignored fields, including the record's deck language.
+        source[0x0C:0x11] = b"\x76\x54\x32\x10\xFE"
+        source[0x26:0x28] = b"\xF1\xF2"
+        source[0x2F:0x34] = bytes(range(1, 6))
+        source[0x5C:0x62] = b"\x77" * 6
+        source[0x63] = 0x91
+        struct.pack_into("<I", source, 0x34, 0x92340007 if npc else 0x12340007)
+        source[0x64] = slot + 1
+        cpu.mem_write(OUTPUT - len(GUARD), GUARD + bytes(source) + GUARD)
+        cpu.mem_write(NAME, b"Opponent\0")
+        counter = 0xFFFFFFFF if slot == 3 else 0x40506070 + slot
+        cpu.mem_write(generation, struct.pack("<I", counter))
+        expected = bytearray(b"\xCC" * len(saved))
+
+        def put(base, stride, value):
+            offset = base + slot * stride
+            expected[offset:offset + len(value)] = value
+
+        put(0x1E8, 58, b"Previous\0")
+        cpu.mem_write(setup, bytes(expected))
+        name = b"Opponent" if npc else source[17:38].split(b"\0")[0]
+        put(0x2E4, 12, source[:12])
+        put(0xF8, 1, bytes([data[0x2439] & 7]) if npc else source[16:17])
+        put(0xFC, 58, name.ljust(56, b"\0") if npc else name + b"\0")
+        put(0x38C, 4, source[0x34:0x38])
+        put(0x39C, 2, source[0x38:0x3A])
+        put(0x3A4, 2, source[0x3A:0x3C])
+        put(0x2DC, 2, source[0x28:0x2A])
+        put(0x430, 5, source[0x2A:0x2F])
+        if not keep_deck:
+            put(0x3AC, 28, source[0x3C:0x58])
+            for i, value in enumerate(source[0x58:0x5C] + source[0x62:0x63]):
+                expected[0x41C + 4 * i + slot] = value
+            put(0x1E4, 1, source[0x64:0x65])
+            put(0x1E8, 58, source[0x65:0x79].split(b"\0")[0].ljust(21, b"\0"))
+            put(0x2D0, 1, source[0x7C:0x7D])
+            put(0x2D4, 2, source[0x7A:0x7C])
+            put(0x48C, 192, source[0x80:])
+
+        # Run the branch that supplies either NULL or the deck at record + 0x64.
+        load("ov007")
+        caller = addr["func_ov007_0215ad70"]
+        cpu.mem_write(addr["data_ov007_02160a68"] + 0x14, struct.pack("<I", keep_deck))
+        cpu.reg_write(UC_ARM_REG_R4, 1)
+        cpu.reg_write(UC_ARM_REG_R5, slot)
+        context = OUTPUT - 0x11C - 0x140
+        cpu.reg_write(UC_ARM_REG_R6, context)
+        cpu.mem_write(context + 0x54, b"\x01\0")
+        lookups.clear()
+        run(caller + 0x28, caller + (0x60 if keep_deck else 0x88))
+        if lookups != ([7] if npc else []):
+            raise SystemExit(f"unexpected participant name lookups {lookups}")
+        compare("duelist input", OUTPUT - len(GUARD), GUARD + source + GUARD)
+        compare("imported slot", setup, expected)
+        compare("generation before export", generation, struct.pack("<I", counter))
+
+        # The null-deck caller separately copies 57 bytes to the second deck label.
+        if keep_deck:
+            run(caller + 0x60, caller + 0x7C)
+            expected[0x222:0x25B] = source[0x65:0x9E]
+            expected[0x1E5] = source[0x64]
+            compare("overlay 7 label", setup, expected)
+
+        load("ov006")
+        # Overlay 6 stores the two outputs in parallel arrays of four records.
+        records = addr["data_ov006_02255978"]
+        decks = addr["data_ov006_02255b08"]
+        flags = addr["data_ov006_022558c1"]
+        indices = addr["data_ov006_022558c8"]
+        for base, stride in ((records, 0x64), (decks, 0xDC), (flags, 1), (indices, 4)):
+            cpu.mem_write(base, b"\x7D" * (4 * stride))
+        for dst, size in ((record, 0x64), (deck, 0xDC)):
+            cpu.mem_write(dst - len(GUARD), GUARD + b"\xA3" * size + GUARD)
+        cpu.reg_write(UC_ARM_REG_R8, slot)
+        cpu.reg_write(UC_ARM_REG_R7, OUTPUT + 0x1000)
+        cpu.reg_write(UC_ARM_REG_R6, 0)
+        cpu.reg_write(UC_ARM_REG_R5, record)
+        cpu.reg_write(UC_ARM_REG_R4, deck)
+        caller = addr["func_ov006_02164d18"]
+        copies.clear()
+        run(caller + 0x64, caller + 0xA4)
+        # A longer copy could overwrite option 0 and be hidden by its later assignment.
+        selectors = [args for args in copies if args[0] == record + 0x3C]
+        if selectors != [(record + 0x3C, setup + 0x3AC + slot * 28, 28)]:
+            raise SystemExit(f"unexpected exported selector copies: {selectors}")
+        out = bytearray(0x64)
+        out[:12] = source[:12]
+        struct.pack_into("<I", out, 12, (counter + 1) & 0xFFFFFFFF)
+        out[16] = expected[0xF8 + slot]
+        out[17:17 + len(name)] = name
+        out[0x26] = expected[0x1E4 + slot]
+        out[0x28:0x2F] = source[0x28:0x2F]
+        out[0x34:0x3C] = source[0x34:0x3C]
+        out[0x3C:0x5C] = bytes([0xCC]) * 32 if keep_deck else source[0x3C:0x5C]
+        out[0x5C] = 1
+        out[0x62] = expected[0x42C + slot]
+        # NamedDeck padding belongs to the destination and survives the copy.
+        label = 0x1E8 + 58 * slot
+        cards = 0x48C + 192 * slot
+        named = bytearray([out[0x26]])
+        named += expected[label:label + 20].split(b"\0")[0].ljust(21, b"\0")
+        named += expected[0x2D4 + 2 * slot:0x2D6 + 2 * slot]
+        named += bytes([expected[0x2D0 + slot]]) + b"\xA3" * 3
+        named += expected[cards:cards + 192]
+        compare("exported duelist", record - len(GUARD), GUARD + out + GUARD)
+        compare("exported deck", deck - len(GUARD), GUARD + named + GUARD)
+        compare("export generation", generation, out[12:16])
+        # The field-by-field record copy skips byte 0x27. The named deck
+        # copy includes the three bytes before the card counts.
+        out[0x27] = 0x7D
+        for base, item in ((records, out), (decks, named), (flags, b"\x01"), (indices, bytes(4))):
+            table = bytearray(b"\x7D" * (4 * len(item)))
+            table[slot * len(item):(slot + 1) * len(item)] = item
+            compare(f"overlay 6 table {base:#x}", base, table)
+        compare("slot after export", setup, expected)
+        compare("profile after transfers", profile, data)
+
+    pc = addr["func_02019ad0"]
+    hook = cpu.hook_add(UC_HOOK_CODE, npc_name, begin=pc, end=pc)
+    try:
+        for slot in range(4):
+            for npc in (False, True):
+                for keep_deck in (False, True):
+                    transfer(slot, npc, keep_deck)
+    finally:
+        cpu.hook_del(hook)
+        cpu.mem_write(setup, saved)
+
+
 def check_duelists(root, cpu, addr, files, stems, tables, events, expected_deck):
     """Supply controlled arguments at the ARM calls and compare the entire Thumb output."""
     profile, generation = addr["gSaveProfile"], addr["sSaveGeneration"]
@@ -413,6 +576,7 @@ def check_duelists(root, cpu, addr, files, stems, tables, events, expected_deck)
             raise SystemExit(f"unexpected player selector copies: {copies}")
         check("generation wrap", int.from_bytes(cpu.mem_read(generation, 4), "little"), 0)
 
+    check_slot_transfers(cpu, addr, load, fixtures, copies)
     cpu.hook_del(handle)
     check_player_slots(cpu, addr, load, fixtures)
     check_partner_slots(cpu, addr, load, fixtures, files, stems, events, expected_deck)

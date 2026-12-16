@@ -143,6 +143,9 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02018B80, "main"),
             *[(site, "main") for site in range(0x02018B94, 0x02018BAC, 4)],
             *[(site, "main") for site in range(0x02018BB0, 0x02018BD8, 4)],
+            # Duelist transfers between setup slots and overlay records.
+            *[(site, "main") for site in range(0x02018CBC, 0x02018CF4, 4)],
+            *[(site, "main") for site in range(0x02018DC4, 0x02018DFC, 4)],
             (0x02019624, "ov003"),
         ],
         "ov001": [
@@ -469,6 +472,15 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             *[(site, "ov003") for site in range(0x0228FAA8, 0x0228FAB8, 4)],
         ],
         "ov006": [
+            # Duelist and named deck arrays, copy routines and per-slot state.
+            *[(site, "ov006") for site in range(0x02156D4C, 0x02156DB0, 4)],
+            (0x02156DBC, "ov006"),
+            *[(site, "ov006") for site in range(0x02156E74, 0x02156E90, 4)],
+            (0x02159C7C, "ov006"),
+            (0x02159C88, "ov006"),
+            (0x02159C98, "ov006"),
+            (0x02159CD0, "ov006"),
+            (0x02159CE0, "ov006"),
             (0x02191794, "main"),
             (0x02191798, "ov031"),
             # Utility state and the Thumb callback installed for its first frame.
@@ -480,6 +492,11 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             # These local functions share addresses with overlay 2's dispatcher and table.
             (0x021CF230, "ov006"),
             (0x021CF240, "ov006"),
+        ],
+        "ov007": [
+            (0x0215AF64, "ov007"),
+            (0x0215AF68, "main"),
+            (0x0215AF6C, "main"),
         ],
         "ov013": [
             (0x0214CCF8, "ov013"),

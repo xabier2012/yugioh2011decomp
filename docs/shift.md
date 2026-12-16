@@ -840,8 +840,9 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-214 pointer sites and the terminator, including 11 for the duel start,
+221 pointer sites and the terminator, including 11 for the duel start,
 12 for the timer draw and player queries, 14 for the BG0 controls,
+seven for the rotation matrices and side markers,
 four references to the OAM managers
 during initialization and drawing, six in the
 window and button constructors, four in the initial text layout, two
@@ -1279,6 +1280,51 @@ Twelve separate instruction removals in `shift-ov003` RAM failed the
 initializer, draw order, counter or map checks. The selection input,
 other branches that submit sprites and the visible result in melonDS
 remain unverified.
+
+#### Duel rotations and side markers
+
+During dialogue dismissal the [frame replay](../tools/check_lesson.py)
+follows the call at 0x02146138 to 0x0216E444. It receives the same
+0x022963F8 block as the timer draw. First, 0x0214F0C4 reads pairs of
+signed halfwords at 0x0209E568 and 0x020A0568 and calls 0x0203F540 twice
+on the main OAM manager. The two indices at 0x02295140 are 0 and 1.
+The [OAM comparison](../tools/check_lesson_oam.py) expects the fourth
+halfwords of objects 0–7 to hold two quarter turns in opposite directions,
+`(0, 256, -256, 0)` and `(0, -256, 256, 0)`. Both matrices survive
+upload and reset. The sub engine uses no matrices in these frames.
+
+After the intervening draws, 0x02151EAC reads two records starting at
++0x610 with a stride of 0x144. It adds one to the word at record +0x11C
+when the mode at `gGameState + 0xB80` is 10. A marker requires a result
+above 7, a matching side in bit 0 of +0x8B8 and a value of 11 in bits
+1–5. The low bit at 0x02299118 swaps the sides. Only a change to the
+flags at +0x970 or +0x974 calls 0x021712D4.
+
+| Slot | BG0 rows | Columns 3 and 4 | Columns 27 and 28 |
+| --- | --- | --- | --- |
+| 0 | 23, 24 | 0x9191–0x9194 | Same pairs in reverse order with horizontal flip |
+| 1 | 1, 2 | 0x9191–0x9194 | Same pairs in reverse order with horizontal flip |
+
+Clearing a marker writes 0x706F to all eight positions. The ordinary
+tutorial leaves both flags clear. Replays of messages 20 and 469 vary
+the side, player, count, mode, tag and previous flags at the first query.
+The test compares the full BG0 block, then restores the map and injected
+fields before 0x0217F068. These inputs establish the drawing conditions.
+The meaning of the count and the visible result in a duel remain open.
+
+Fourteen separate instruction removals in `shift-ov003` RAM failed
+the replay. They covered matrix construction and index writes, draw
+order, both side queries, the mode adjustment, tag and flag checks,
+and the writes that set or clear the markers. Restoring the original
+instructions and flushing the translation cache restored the result.
+
+The next draw at 0x0217F068 reads a six-bit mask at 0x02296ED8 + 0x3CC.
+In an isolated first-lesson probe, running 0x0217EB80 with the asset
+loader at 0x0217E920 and the two overlay operations stubbed called
+0x0217E814 for slots 0 through 5 with a zero third argument. This set
+the mask to 0x3F and the draw submitted no objects. The path table
+at 0x02292A60 lists `/Duel2D/phase_btn01` through `phase_btn06`.
+Loading those assets and checking active slots remain separate tasks.
 
 #### Main menu destinations
 

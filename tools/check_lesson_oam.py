@@ -11,6 +11,7 @@ REMAINING, UPLOAD, RESET = "func_0203fa64", "func_0203f5fc", "func_0203f924"
 FRAME = (REMAINING, UPLOAD, RESET)
 HIDDEN = struct.pack("<H", 192)
 EMPTY = HIDDEN * 512
+ROTATIONS = (0, 256, -256, 0, 0, -256, 256, 0)
 
 # Draw counters in ticks at 60 ticks per second. Vary the two shorter
 # counters independently of the overall time limit and the dialogue clock.
@@ -202,6 +203,8 @@ class LessonOam:
         count = len(self.sprites[engine])
         index = struct.unpack("<H", self.cpu.mem_read(manager + 8, 2))[0]
         check(f"OAM engine {engine} next object before {name}", index, count)
+        matrices = struct.unpack("<H", self.cpu.mem_read(manager + 14, 2))[0]
+        check(f"OAM engine {engine} matrices before {name}", matrices, 2 if engine == 0 else 0)
         self.calls.append((name, engine))
 
     def check_frame(self, dialogue, timers):
@@ -212,6 +215,10 @@ class LessonOam:
             if self.sprites[engine] != expected:
                 raise SystemExit(f"OAM engine {engine} submissions {self.sprites[engine]}, expected {expected}")
             image = self.images[engine]
+            if engine == 0:
+                # The fourth halfword of four consecutive objects holds one matrix.
+                for i, coefficient in enumerate(ROTATIONS):
+                    struct.pack_into("<h", image, 8 * i + 6, coefficient)
             for i, attributes in enumerate(expected):
                 struct.pack_into("<3H", image, 8 * i, *attributes)
             if self.cpu.mem_read(0x07000000 + engine * 0x400, 0x400) != image:

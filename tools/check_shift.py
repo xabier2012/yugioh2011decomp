@@ -204,6 +204,14 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0217C684, "main"),
             (0x0217C6B0, "ov003"),
             (0x0217C6B4, "ov003"),
+            # Rotation inputs, main OAM, matrix indices, mode, window and player.
+            (0x0214F128, "main"),
+            (0x0214F12C, "ov003"),
+            (0x0214F130, "main"),
+            (0x0214F134, "ov003"),
+            (0x02151ECC, "main"),
+            (0x0216E56C, "ov003"),
+            (0x0216E570, "ov003"),
             # Window owner, active slot, close request and BG3 restoration.
             (0x02146210, "ov003"),
             (0x021468C0, "ov003"),

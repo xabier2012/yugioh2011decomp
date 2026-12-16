@@ -667,6 +667,112 @@ class ControlDraw:
             self.store(self.panel + 0x74, 0)
 
 
+class DuelDraw:
+    """Follow the rotation setup and both side queries after the BG0 controls."""
+
+    ROTATE = overlay(0x0214F0C4)
+    MATRIX = "func_0203f540"
+    QUERY = overlay(0x02151EAC)
+    MARKER = overlay(0x021712D4)
+    PASSES = tuple(map(overlay, (0x0216EA6C, 0x0216F678, 0x0216EB90, 0x0216F0BC, 0x0216FA00, 0x0216FB74)))
+    HOOKS = (ROTATE, MATRIX, *PASSES, QUERY, MARKER)
+    SCREEN = 0x06031000
+
+    def __init__(self, cpu, addresses, word, store, replay):
+        self.cpu = cpu
+        self.word = word
+        self.store = store
+        self.replay = replay
+        self.owner = addresses["data_ov003_022963f8"]
+        self.game = addresses["gGameState"]
+        self.player = addresses["data_ov003_02299114"] + 4
+        self.manager = addresses["data_ov003_0229444c"]
+        self.indices = addresses["data_ov003_02295140"]
+        self.window = addresses["data_ov003_022952e4"]
+        self.saved = {}
+        self.active = False
+
+    def start(self, arg):
+        check("duel draw owner", arg, self.owner)
+        self.active = True
+        self.calls = []
+        self.expected = [(self.ROTATE, arg), (self.MATRIX, self.manager), (self.MATRIX, self.manager)]
+        for name in self.PASSES:
+            if name != overlay(0x0216EB90) or not self.word(self.window):
+                self.expected.append((name, arg))
+        self.cpu.mem_write(self.indices, b"\xff" * 8)
+        self.queried = False
+
+    def prepare_sides(self):
+        """Vary the two records only during the final loop, after all earlier draws."""
+        self.background = self.cpu.mem_read(self.SCREEN, 0x800)
+        self.tiles = self.background.copy()
+        self.flags = [0, 0]
+        for side in range(2):
+            check("initial marker", self.word(self.owner + 0x970 + 4 * side), 0)
+        if self.replay:
+            self.inject_sides()
+        player = self.word(self.player) & 1
+        for side in range(2):
+            self.expected.append((self.QUERY, self.owner + 0x610 + side * 0x144))
+            slot = player ^ side
+            enabled = self.flags[slot]
+            if self.word(self.owner + 0x970 + 4 * slot) == enabled:
+                continue
+            self.expected.append((self.MARKER, self.owner, slot, enabled))
+            for row in range(2):
+                offset = (row + (1 if slot else 23)) * 64
+                left = 0x9191 + 2 * row
+                tiles = (left, left + 1, left + 0x401, left + 0x400) if enabled else (0x706F,) * 4
+                for column, tile in zip((3, 4, 27, 28), tiles):
+                    struct.pack_into("<H", self.tiles, offset + 2 * column, tile)
+
+    def inject_sides(self):
+        def inject(address, value):
+            self.saved[address] = self.word(address)
+            self.store(address, value)
+
+        tick = self.word(self.game + 0x38)
+        player, selected = tick & 1, (tick >> 1) & 1
+        # Cross the > 7 threshold, vary the tag and include an unchanged pair.
+        # Count, mode, tag, expected marker and whether the flags already agree.
+        cases = (
+            (8, 9, 11, 1, False), (7, 9, 11, 0, False), (7, 10, 11, 1, False),
+            (8, 9, 10, 0, False), (8, 9, 11, 1, True), (6, 10, 11, 0, False),
+        )
+        count, mode, tag, marker, unchanged = cases[(tick // 4) % len(cases)]
+        inject(self.player, player)
+        inject(self.game + 0xB80, mode)
+        inject(self.owner + 0x8B8, (tag << 1) | selected)
+        for side in range(2):
+            inject(self.owner + 0x610 + side * 0x144 + 0x11C, count if side == selected else 9)
+            slot = player ^ side
+            enabled = marker if side == selected else 0
+            self.flags[slot] = enabled
+            inject(self.owner + 0x970 + 4 * slot, enabled if unchanged else 1 - enabled)
+
+    def observe(self, name, arg, second, third):
+        if name == self.QUERY and not self.queried:
+            self.queried = True
+            self.prepare_sides()
+        self.calls.append((name, arg, second, third) if name == self.MARKER else (name, arg))
+
+    def finish(self):
+        self.active = False
+        if not self.queried or self.calls != self.expected:
+            raise SystemExit(f"duel draw calls {self.calls}, expected {self.expected}")
+        for i in range(2):
+            check("rotation matrix index", self.word(self.indices + 4 * i), i)
+            check("duel marker flag", self.word(self.owner + 0x970 + 4 * i), self.flags[i])
+        if self.cpu.mem_read(self.SCREEN, 0x800) != self.tiles:
+            raise SystemExit("duel BG0 side marker tiles or bounds")
+        if self.replay:
+            self.cpu.mem_write(self.SCREEN, bytes(self.background))
+            for address, value in self.saved.items():
+                self.store(address, value)
+            self.saved.clear()
+
+
 def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
                         replay_language=None, stylus=False):
     """Continue from stage 1, exercise dialogue dismissal and take the short exit."""
@@ -686,6 +792,8 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
     managers = oam.LessonOam(cpu, addresses)
     timers = oam.TimerDraw(addresses, word, store, replay)
     controls = ControlDraw(cpu, addresses, word, store, replay)
+    duel = DuelDraw(cpu, addresses, word, store, replay)
+    duel_draw = overlay(0x0216E444)
     tile_draw = overlay(0x02178B6C)
     timer_draw = overlay(0x0216E41C)
     timer_calls = {overlay(a): a for a in (0x021466D8, 0x0216D59C, 0x02170860, 0x021BAD9C)}
@@ -722,8 +830,16 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
             return
         if name == overlay(0x0217B758):
             controls.start(arg, overlay(0x0215DA58) in linked)
-        elif name == overlay(0x0216E444):
+        elif name == duel_draw:
             controls.finish()
+            if name in linked:
+                duel.start(arg)
+        elif name == overlay(0x0217F068) and duel.active:
+            duel.finish()
+        if name in duel.HOOKS:
+            if duel.active:
+                duel.observe(name, arg, second, third)
+            return
         if name in timer_calls:
             if timer_draw in linked:
                 address = timer_calls[name]
@@ -807,6 +923,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
     hooks = []
     for name in observed | set(CARD_CALLS) | {
         tile_draw,
+        *duel.HOOKS,
         *oam.FRAME,
         *timer_calls,
         *io,
@@ -822,7 +939,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
         saved_keys = word(keys), word(keys + 4)
         window_calls = (overlay(0x02159F1C), overlay(0x0215DA58))
         linked.update(window_calls)
-        linked.add(timer_draw)
+        linked.update((timer_draw, duel_draw))
         linked.update(oam.FRAME)
         # Vary the result independently of the constructor's zero default.
         store(owner + 0x28C, value)
@@ -936,7 +1053,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
         for delay in range(7, 0, -1):
             step(0, slots, 2 * (delay - 1), 0, delay, True)
         store(clock, saved_clock)
-        linked.remove(timer_draw)
+        linked.difference_update((timer_draw, duel_draw))
         linked.difference_update(oam.FRAME)
         check_background(cpu, addresses, files, events, word, store,
                          lambda: frame(lesson="waiting", window=(0x021467F0,)))

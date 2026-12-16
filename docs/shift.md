@@ -1558,7 +1558,7 @@ the counters at 0x022972D4. The phase counter at +0x20 falls by eight
 from 256. The setter at 0x02184BDC starts the side counter at +0x1C
 at 128 for the first player and 256 when switching players. It stays
 at zero for the same player. This counter falls by four per update.
-End phase skips ten clock values
+End and Draw skip ten clock values
 after update eight. The first idle poll sends notification 38 with
 the phase plus one and clears the active flag.
 
@@ -1619,12 +1619,63 @@ bytes on either side of the record.
   3. It completes with notifications 76 and 38. Command 4 changes the
   player, advances turn 1 to 2 and sets phase 7. Notification 6 names
   the new player. Command 2 then runs for that player and stage 1 queues
-  command 10 for the draw phase. The test stops before its banner.
+  command 10 for the [draw phase](#draw-phase-after-a-turn-change).
 
 The replay executes notifications 5 and 38 and intercepts the other
 notifications and sound requests. It detected 12 single-bit changes in
 separate copies of `shift-ov003` memory. The field has no playable cards.
 Responses with cards in play and a visible turn in melonDS remain open.
+
+#### Draw phase after a turn change
+
+The [phase test](../tools/check_lesson_phase.py) continues from End
+without changing the local player. The stage 1 table entry at 0x0226D2C0
+points to 0x02253A05, the Thumb handler at 0x02253A04. Command 10 carries
+the new side in bit 15. The first update at 0x0219D470 sends notification
+5 with that side, phase 0 and zero. The HUD now holds previous phase 5.
+
+The [display replay](../tools/check_phase_display.py) checks the following
+requests against the linked ROM. On the other player's turn the stage
+tiles switch from set 1 to set 2 and the map suffix changes from A to B.
+
+| Request | Observed on the other player's Draw |
+| --- | --- |
+| Name and stage | `phase_name_dp` and `duel_stage_phase2_P` |
+| Banner map and objects | `phase_dp_b_2011` and `phase_dp_c_2011` |
+| Restore and completion | `thinking_bg`, `chain_anime_pal16`, `info_icons_3` and `info_icons_31` |
+
+Clock 8 advances to 18. Two sprites appear at clocks 35–52, initially
+at x = 55 and 116. The phase timer expires after 32 updates. The banner
+ends after 49 with 60 left on the side timer. The command stays active
+through update 64. The next poll sends notification 38 with final
+argument 1. These counts use the [same polling order](#phase-display-notifications)
+as Battle and End.
+
+Stage 1 then takes steps 2, 4 and 7. The query at 0x0229DD94 has the
+new side at +0x74 and selection −1 at +0x50. The paths diverge at
+0x0224B970.
+
+* With live input, query 1 stays open. Notification 4 carries
+  `(1, 0, 0xFFFFFFFF)` and enables input at +0x54. With selection −1,
+  0x0224C3B8 returns zero and leaves the query open.
+* In playback, controller 4 calls 0x0224C28C with the side, 13, 0 and
+  12. It writes request 12 at +0x6C, sets +0x58 and clears +0x4C.
+
+Both paths preserve the four actions, eight bytes and cursor.
+
+The button check at 0x0224C448 accepts the ready Battle query and
+rejects Draw. The neighboring routine at 0x0224C3EC is classified by
+inspection. It tests up to eleven positions per side through the callback
+at 0x0229DE14 +0xC and submits request 11 on the first hit. The
+[shift test](../tools/check_shift.py) checks six query pointers, the
+stage 1 entry and ten pointers in its two literal pools.
+
+Run `python tools/check_transition.py build/eur build/eur/shift-ov003`
+to include the draw path. Eight cases per link cover both players, two
+initial HUD states and touch or playback. Ten single-bit changes in
+separate copies of shifted overlay 3 memory failed the checks. The replay
+stops before moving a card into the hand. The visible draw and timing
+in a running duel remain open.
 
 #### Main menu destinations
 

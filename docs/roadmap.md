@@ -173,9 +173,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [duel file tables](shift.md#duel-file-tables) supply both indirect
    banner loads with overlay 47 dispatch simulated. The HUD replay
    covers the first player display and a subsequent switch.
-   [Response scans](shift.md#phase-response-scans) now reach the battle
-   query or queue the next player's draw phase on an empty field.
-   Next, run the draw banner and a response with a card in play.
+   [Response scans](shift.md#phase-response-scans) reach the battle
+   query or the [next player's draw request](shift.md#draw-phase-after-a-turn-change)
+   on an empty field. The latter covers the opposing banner, its two
+   timers and the different live and playback responses.
+   Next, follow the live draw input and the first card transfer from
+   a nonempty deck. Exercise a response with a card in play.
    Verify the display timing and a full turn in game.
 
 ## Phase 5 — Editable data (in progress)

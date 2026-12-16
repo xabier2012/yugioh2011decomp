@@ -464,6 +464,19 @@ class PhaseButtons:
                 raise SystemExit("veto modified the action log")
             return
 
+        def complete_phase(advance, side, phase):
+            check("active phase command", word(active), (side << 15) | (10 + phase))
+            check("active phase arguments", word(active + 4), 0)
+            check("phase command step", word(control + 16), 1)
+            calls.clear()
+            advance()
+            self.call(addr["func_ov003_021c4028"] | 1, limit=100000)
+            if calls != [("notify", 38, 0, 0, phase + 1)]:
+                raise SystemExit(f"phase completion notifications: {calls}")
+            check("phase command return", cpu.reg_read(UC_ARM_REG_R0), 0)
+            check("phase command idle", word(control + 12), 0)
+            check("phase after command", word(duel + 0x48), phase)
+
         opcode = (player << 15) | (10 + slot)
         record = bytes((0xCC, 7 | player << 7, slot, 8 | (player ^ 1) << 7, 0))
         responses = bytes((8 | player << 7, 0, 8 | (player ^ 1) << 7, 0))
@@ -500,26 +513,47 @@ class PhaseButtons:
                 expected += (("sound", 95, 0xFFFFFFFF, 0, 1),)
             with phase_display(self, files, events, player, slot) as (advance, finish):
                 update(stage, step, phase=slot, busy=1, expected=expected)
-                check("active phase command", word(active), opcode)
-                check("active phase arguments", word(active + 4), 0)
-                check("phase command step", word(control + 16), 1)
-                calls.clear()
-                advance()
-                self.call(addr["func_ov003_021c4028"] | 1, limit=100000)
+                complete_phase(advance, player, slot)
                 finish()
-                if calls != [("notify", 38, 0, 0, slot + 1)]:
-                    raise SystemExit(f"phase completion notifications: {calls}")
-                check("phase command return", cpu.reg_read(UC_ARM_REG_R0), 0)
-                check("phase command idle", word(control + 12), 0)
-                check("phase after command", word(duel + 0x48), slot)
                 check("phase change record count", word(count), 2)
                 check("phase change cursor", word(cursor), output + 4)
                 tail = responses if replay else b"\xCC" * 4
                 if cpu.mem_read(output - 1, 10) != record + tail + b"\xCC":
                     raise SystemExit(f"phase change corrupted record for player {player}, slot {slot}")
                 self.check_phase_responses(update, scan, player, slot, replay, output, count, cursor)
-                if cpu.mem_read(output - 1, 10) != record + responses + b"\xCC":
-                    raise SystemExit(f"wrong phase responses for player {player}, slot {slot}")
+            if slot == 5:
+                other = player ^ 1
+                check("local player after End", word(self.player), player)
+                with phase_display(self, files, events, other, 0) as (advance, _):
+                    update(1, 1, phase=0, busy=1, expected=(("notify", 5, other, 0, 0),))
+                    complete_phase(advance, other, 0)
+                self.check_draw_query(update, other, replay)
+                check("draw response count", word(count), 4)
+                check("draw response cursor", word(cursor), output + 8)
+            if cpu.mem_read(output - 1, 10) != record + responses + b"\xCC":
+                raise SystemExit(f"wrong phase responses for player {player}, slot {slot}")
+
+    def check_draw_query(self, update, player, replay):
+        """Follow stage 1 from the end of the banner to the first draw request."""
+        query = self.addresses["data_ov003_0229dd94"]
+        for step in (2, 4, 7):
+            update(1, step, phase=0)
+            check("draw query", self.word(query + 0x4C), int(step == 7 and not replay))
+            check("draw input pending", self.word(query + 0x54), 0)
+        check("draw player", self.word(query + 0x74), player)
+        check("draw selection", self.word(query + 0x50), 0xFFFFFFFF)
+        check("automatic draw", self.word(query + 0x58), int(replay))
+        if replay:
+            # Controller 4 answers immediately without consuming a fifth action.
+            check("draw request", self.word(query + 0x6C), 12)
+        else:
+            update(1, 7, phase=0, expected=(("notify", 4, 1, 0, 0xFFFFFFFF),))
+            check("draw input ready", self.word(query + 0x54), 1)
+            self.call(self.addresses["func_ov003_0224c3b8"] | 1)
+            check("draw selection still pending", self.cpu.reg_read(UC_ARM_REG_R0), 0)
+            check("draw query remains open", self.word(query + 0x4C), 1)
+        self.call(self.addresses["func_ov003_0224c448"] | 1)
+        check("phase buttons unavailable", self.cpu.reg_read(UC_ARM_REG_R0), 0)
 
     def check_phase_responses(self, update, scan, player, slot, replay, output, count, cursor):
         """Check both response scans, then the battle query or the turn change."""
@@ -559,6 +593,8 @@ class PhaseButtons:
             if not replay:
                 update(3, 22, phase=3, expected=(("notify", 4, 3, 0, 0),))
                 check("battle query ready", word(query + 0x54), 1)
+                self.call(addr["func_ov003_0224c448"] | 1)
+                check("battle buttons available", self.cpu.reg_read(UC_ARM_REG_R0), 1)
         else:
             for stage, step in ((4, 20), (4, 21), (5, 0)):
                 update(stage, step, phase=5)

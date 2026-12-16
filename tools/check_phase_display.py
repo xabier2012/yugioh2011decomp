@@ -27,17 +27,17 @@ MAIN_PALETTE = "func_020832d0"
 SUB_PALETTE = "func_02083310"
 
 
-def phase_transfers(slot, files, *, icons_only=False):
+def phase_transfers(slot, files, opponent, *, icons_only=False):
     """Expected calls and payloads, with separate addresses to identify each release."""
-    phase = {3: "bp", 5: "ep"}[slot]
+    phase = {0: "dp", 3: "bp", 5: "ep"}[slot]
+    stage, variant = (2, "b") if opponent else (1, "a")
     paths = (
-        f"/Duel2D/phase_name_{phase}.LZ5bg", "/Duel2D/duel_stage_phase1_P.LZ5bg",
-        f"/duel2d/phase_{phase}_a_2011.LZ5bg", f"/duel2d/phase_{phase}_c_2011.LZ5bg",
+        f"/Duel2D/phase_name_{phase}.LZ5bg", f"/Duel2D/duel_stage_phase{stage}_P.LZ5bg",
+        f"/duel2d/phase_{phase}_{variant}_2011.LZ5bg", f"/duel2d/phase_{phase}_c_2011.LZ5bg",
         "/duel2d/thinking_bg.LZ5bg", "/Duel2D/chain_anime_pal16.LZ5bg",
         "/Duel2D/info_icons_3.LZ5bg", "/Duel2D/info_icons_31.LZ5bg",
     )
-    # Notification 38 reloads the two icons twice, once on phase completion
-    # and once when the follow-up command (20 or 3) finishes.
+    # Commands 20 and 3 reload the two icons again after phase completion.
     for i in range(6 if icons_only else 0, len(paths)):
         path = paths[i]
         member = 0x023B0000 + i * 0x4000
@@ -83,7 +83,7 @@ def phase_transfers(slot, files, *, icons_only=False):
 
 @contextmanager
 def phase_display(buttons, files, events, player, slot):
-    """Run the banner and both completion notifications through the next command."""
+    """Run one banner and check the icon reloads for each completion."""
     cpu, addr, word = buttons.cpu, buttons.addresses, buttons.word
     hud = addr["data_ov003_022972d4"]
     state = buttons.start_state
@@ -95,7 +95,8 @@ def phase_display(buttons, files, events, player, slot):
     wrapper = "func_ov003_0214673c"
     check("phase file slot", word(addr["data_ov003_02294570"]), addr[wrapper])
     callers = []
-    transfers = list(phase_transfers(slot, files))
+    opponent = word(buttons.player) != player
+    transfers = list(phase_transfers(slot, files, opponent))
     pending = iter(transfers)
     sprites = []
     guard = b"\xA5" * 4
@@ -152,11 +153,11 @@ def phase_display(buttons, files, events, player, slot):
         check("phase button selection", word(buttons.owner + 4), slot)
         if cpu.mem_read(NAME_VRAM - 4, len(name_tiles) + 8) != guard + name_tiles + guard:
             raise SystemExit("phase name copy or bounds")
-        # End phase skips from clock 8 to 18. The two HUD countdowns
+        # Draw and End skip from clock 8 to 18. The two HUD countdowns
         # advance independently, even after the banner has disappeared.
         duration = 59 if slot == 3 else 49
         for elapsed in range(max(duration, side_timer // 4)):
-            clock = elapsed + (10 if slot == 5 and elapsed >= 8 else 0)
+            clock = elapsed + (10 if slot in (0, 5) and elapsed >= 8 else 0)
             check("phase banner active", word(state), 4 if elapsed < duration else 0)
             check("phase banner kind", word(state + 4), slot)
             check("phase banner clock", word(state + 8), clock if elapsed < duration else 0)
@@ -173,7 +174,7 @@ def phase_display(buttons, files, events, player, slot):
                 check("phase sprite tile and palette", attr2, 0x72BB + 4 * i)
                 check("phase sprite affine", attr0 >> 8, int(clock >= 44))
                 if clock < 44:
-                    x = (54, 119) if slot == 3 else (63, 107)
+                    x = {0: (55, 116), 3: (54, 119), 5: (63, 107)}[slot]
                     check("phase sprite position", attr1, 0x8000 | x[i])
         check("phase banner idle", word(state), 0)
         check("phase banner reset", word(state + 8), 0)
@@ -183,7 +184,7 @@ def phase_display(buttons, files, events, player, slot):
     def finish():
         nonlocal pending
         consume(None)
-        pending = iter(phase_transfers(slot, files, icons_only=True))
+        pending = iter(phase_transfers(slot, files, opponent, icons_only=True))
 
     hooks = []
     try:

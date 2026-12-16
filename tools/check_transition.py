@@ -17,6 +17,7 @@ from check_duel_loader import check_duel_loader
 from check_heaps import check_heaps
 from check_lesson import check_duel_start, check_lesson_frames, tutorial_panel
 from check_lesson_phase import PhaseButtons
+from check_link_duel import check_link_duel
 from check_overlay18 import check_menu_destination, check_overlay18_menu
 from check_portrait import check_portrait
 from check_shift import check, overlays
@@ -2049,6 +2050,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     }
     check_heaps(root, addresses, table)
     check_byte_readers(root, addresses, table)
+    check_link_duel(root, addresses, table)
     check_portrait(root, addresses, table)
     check_displays(root, table, addresses)
     check_frame_loop(root, addresses)

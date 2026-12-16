@@ -153,7 +153,7 @@ def test_title_menu_range():
 @pytest.mark.parametrize("module,first,end", [
     ("ov003", 0x02141818, 0x02142238),
     ("ov003", 0x02142AC4, 0x02143194),
-    ("ov003", 0x02144D40, 0x021457F4),
+    ("ov003", 0x02144D40, 0x0214586C),
     ("ov003", 0x02145EFC, 0x0214656C),
     ("ov003", 0x02146718, 0x02146784),
     ("ov003", 0x021467F0, 0x021468C4),

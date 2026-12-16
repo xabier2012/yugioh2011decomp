@@ -157,6 +157,11 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             *[(site, "main") for site in range(0x020191D8, 0x020191E4, 4)],
             (0x020191E8, "main"),
             *[(site, "main") for site in range(0x020191F0, 0x02019204, 4)],
+            # Slot options, link timers and the three overlay 6 return callbacks.
+            *[(site, "main") for site in range(0x02019224, 0x02019230, 4)],
+            *[(site, "main") for site in range(0x02019284, 0x02019294, 4)],
+            *[(site, "main") for site in range(0x020192D8, 0x020192E8, 4)],
+            *[(site, "ov006") for site in range(0x02019320, 0x0201932C, 4)],
             (0x02019624, "ov003"),
         ],
         "ov001": [
@@ -517,6 +522,7 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             # Graphics list, tutorial paths, field state and four command halfwords.
             (0x02145780, "ov003"),
             (0x02145784, "ov003"),
+            (0x02145868, "main"),
             (0x02195074, "ov003"),
             (0x02195078, "ov003"),
             (0x0219507C, "ov003"),

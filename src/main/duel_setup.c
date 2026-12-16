@@ -1,5 +1,4 @@
-// Mode setters. DuelSetup_Reset resets the shared state (gDuelSetup, include/variables.h); the
-// others call it and then pick a mode.
+// Duel setup, mode selection and return to the link menus.
 #pragma thumb on
 
 #include "card.h"
@@ -11,11 +10,18 @@
 #include "string.h"
 #include "variables.h"
 
+BOOL func_0200ff68(void);
+BOOL func_02010170(void);
+BOOL func_0201af64(void);
+s32 func_ov006_02151fb8(void);
+s32 func_ov006_02152150(void);
+s32 func_ov006_021a369c(void);
+
 void DuelSetup_Reset(void) {
     gDuelSetup.unk_0A8 = 0;
     gDuelSetup.unk_0B4 = 0;
     gDuelSetup.unk_0B8 = -1;
-    gDuelSetup.unk_464 = 0;
+    gDuelSetup.playerSlot = 0;
     if (func_0201b36c(0x2733) == FALSE && func_0201b36c(0x2734) == FALSE &&
         func_0201b36c(0x2735) == FALSE) {
         gDuelSetup.unk_488 = 2;
@@ -176,4 +182,75 @@ void DuelSetup_InitStoryMode9(s32 arg, s32 mode) {
     gDuelSetup.teamNameLanguages[0] = gDuelSetup.teamNameLanguages[1] = SAVE_PROFILE->language;
     STD_CopyString(gDuelSetup.teamNames[0], GameText_Get(0x9C6));
     STD_CopyString(gDuelSetup.teamNames[1], GameText_Get(0x9C6));
+}
+
+void DuelSetup_InitMode0Slots(BOOL option) {
+    DuelSetup_Reset();
+    gDuelSetup.slotOptions[0] = 1;
+    gDuelSetup.mode = 0;
+    gDuelSetup.unk_07C = 0;
+    if (option) {
+        gDuelSetup.unk_454 = 1;
+    }
+}
+
+void DuelSetup_InitLinkPair(s32 slot, s32 mode, s32 selector, s32 param) {
+    DuelSetup_Reset();
+    gDuelSetup.playerSlot = slot;
+    gDuelSetup.slotOptions[slot] = 0;
+    gDuelSetup.slotOptions[1 - slot] = 2;
+    gDuelSetup.mode = mode;
+    gDuelSetup.unk_084 = 0;
+    gDuelSetup.unk_07C = selector;
+    gDuelSetup.unk_0B4 = 1;
+    // Modes 1 and 4 take precedence over the link mode's shorter timer.
+    if (mode == 1 || mode == 4) {
+        gDuelSetup.unk_0B8 = 144000;
+    } else if (Link_GetMode() == 3) {
+        gDuelSetup.unk_0B8 = 54000;
+    }
+    gDuelSetup.unk_460 = param;
+}
+
+void DuelSetup_InitLinkFour(s32 slot, s32 mode, s32 selector, s32 param) {
+    DuelSetup_Reset();
+    gDuelSetup.unk_0BC = 1;
+    gDuelSetup.playerSlot = slot;
+    gDuelSetup.slotOptions[0] = 2;
+    gDuelSetup.slotOptions[1] = 2;
+    gDuelSetup.slotOptions[2] = 2;
+    gDuelSetup.slotOptions[3] = 2;
+    gDuelSetup.slotOptions[slot] = 0;
+    gDuelSetup.mode = mode;
+    gDuelSetup.unk_084 = 0;
+    gDuelSetup.unk_07C = selector;
+    gDuelSetup.unk_0B4 = 1;
+    gDuelSetup.unk_460 = param;
+}
+
+void DuelSetup_RequestLinkReturn(void) {
+    switch (Link_GetMode()) {
+    case 1:
+        Overlay_RequestTransition(6, 1, func_ov006_02151fb8);
+        break;
+    case 2:
+        Overlay_RequestTransition(6, 1, func_ov006_021a369c);
+        break;
+    case 3:
+        Overlay_RequestTransition(6, 1, func_ov006_02152150);
+        break;
+    }
+}
+
+BOOL DuelSetup_ShouldLeaveLinkDuel(void) {
+    if (!func_0200ff68()) {
+        return TRUE;
+    }
+    if (func_02010170()) {
+        return TRUE;
+    }
+    if (!func_0201af64()) {
+        return TRUE;
+    }
+    return FALSE;
 }

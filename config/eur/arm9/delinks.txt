@@ -123,7 +123,7 @@ src/main/duel_slot.c:
 
 src/main/duel_setup.c:
     complete
-    .text       start:0x02018dfc end:0x02019204
+    .text       start:0x02018dfc end:0x02019358
 
 src/main/func_0201d974.c:
     complete

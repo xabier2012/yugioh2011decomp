@@ -16,4 +16,10 @@ void DuelSetup_InitStoryMode8(s32 arg, s32 param);
 void DuelSetup_ResetStory(void);
 void DuelSetup_InitStoryMode9(s32 arg, s32 mode);
 
+void DuelSetup_InitMode0Slots(BOOL option);
+void DuelSetup_InitLinkPair(s32 slot, s32 mode, s32 selector, s32 param);
+void DuelSetup_InitLinkFour(s32 slot, s32 mode, s32 selector, s32 param);
+void DuelSetup_RequestLinkReturn(void);
+BOOL DuelSetup_ShouldLeaveLinkDuel(void);
+
 #endif // DUEL_SETUP_H

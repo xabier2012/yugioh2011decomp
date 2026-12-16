@@ -84,7 +84,7 @@ typedef struct {
     /* 0x459 */ u8 unk_459[3];
     /* 0x45C */ s32 unk_45C;
     /* 0x460 */ s32 unk_460;
-    /* 0x464 */ s32 unk_464;
+    /* 0x464 */ s32 playerSlot;
     /* 0x468 */ s32 slotOptions[4];
     /* 0x478 */ u8 unk_478[0x488 - 0x478];
     /* 0x488 */ s32 unk_488;

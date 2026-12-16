@@ -91,12 +91,20 @@ def test_combined_transition_rejects_misplaced_callbacks():
 )
 def test_stale_dispatch_pointer(module, site, target, padding, delta):
     layout = expected_layout("shift-transition", MODULES)
-    tail = bytes(0x02019624 - site) if module == "main" else b""
-    original = struct.pack("<I", target) + tail
-    shifted = bytes(padding) + struct.pack("<I", target + delta) + tail
+    original = bytearray(0x02019628 - site if module == "main" else 4)
+    shifted = bytearray(padding + len(original))
+    struct.pack_into("<I", original, 0, target)
+    struct.pack_into("<I", shifted, padding, target + delta)
+    if module == "main":
+        # Overlay 6 follows the 32-byte growth of its parent in shift-transition.
+        for i, callback in enumerate((0x02151FB8, 0x021A369C, 0x02152150)):
+            offset = 0x02019320 - site + 4 * i
+            struct.pack_into("<I", original, offset, callback)
+            struct.pack_into("<I", shifted, offset, callback + 32)
     check_callbacks(module, site, original, shifted, layout)
-    with pytest.raises(SystemExit, match=module):
-        check_callbacks(module, site, original, bytes(padding) + original, layout)
+    struct.pack_into("<I", shifted, padding, target)
+    with pytest.raises(SystemExit, match=f"{module} callback/data {site:#010x}"):
+        check_callbacks(module, site, original, shifted, layout)
 
 
 @pytest.mark.parametrize("variant,base,data,main", [
@@ -593,6 +601,7 @@ def test_duel_dispatcher_and_cleanup(variant, base, data, main):
         0x0218C57C: (0x02293AD0, base + data),
         0x02145780: (0x022943F8, base + data),
         0x02145784: (0x0228FA94, base + data),
+        0x02145868: (0x020B7C8C, main_state),
         0x02195074: (0x022941C8, base + data),
         0x02195078: (0x022985F4, base + data),
         0x0219507C: (0x022941E8, base + data),
@@ -699,6 +708,10 @@ def test_tutorial_dispatch_after_main_growth():
         (0x020191D8, (setup + 0x480, setup, profile)),
         (0x020191E8, (setup + 0x1E0,)),
         (0x020191F0, (setup + 0x1E8, setup + 0x222, setup + 0x300, setup + 0x316, setup + 0x350)),
+        (0x02019224, (setup + 0x400, setup + 0x80, setup)),
+        (0x02019284, (setup + 0x400, setup + 0x468, setup + 0x80, setup)),
+        (0x020192D8, (setup + 0x80, setup + 0x400, setup + 0x468, setup)),
+        (0x02019320, (0x02151FB8, 0x021A369C, 0x02152150)),
     ):
         for i, pointer in enumerate(pool):
             sites[base + 4 * i] = (pointer, 128 if pointer >= profile else 96, 64)

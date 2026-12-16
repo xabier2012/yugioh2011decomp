@@ -101,7 +101,7 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
         }
         gGameState.duelSetup.slotOptions[slot] = Bytes_ReadLE16(&record[0x0A] + i * 2);
         if (gGameState.duelSetup.slotOptions[slot] == 0 && i < 2) {
-            gDuelSetup.unk_464 = i;
+            gDuelSetup.playerSlot = i;
         }
     }
 

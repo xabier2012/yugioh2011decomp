@@ -844,6 +844,28 @@ supplies the touch work pointer at menu +0xBC normally installed by
 substitutes the language suffix in the file hook. Rendering and actual
 tutorial gameplay remain untested.
 
+#### Link duel return
+
+The [link replay](../tools/check_link_duel.py) runs the start of the
+same Thumb callback at 0x02019358. Duel modes 8 and 12 skip the link
+check. For other modes, a nonzero result from `Link_GetMode` enables
+the exit predicate at 0x0201932C. It tests 0x0200FF68 and 0x02010170
+in order before comparing the participant count with 2 or 4 according
+to setup +0xBC. The replay supplies both predicate results and the
+count. It checks which calls are skipped.
+
+When the predicate requests an exit, the callback clears setup +0xA8,
+queues a transition and returns zero. One exception requires all three
+conditions at once. The word at 0x020B988C +0x78 must be nonzero,
+setup +0x84 must equal 18 and the pointer at 0x020B988C +0x74 must
+refer to a nonzero word. The replay stops bypasses at 0x0201939A.
+
+The helper at 0x020192E8 requests indices (6, 1). Link modes 1, 2 and
+3 select overlay 6 callbacks 0x02151FB8, 0x021A369C and 0x02152150
+respectively. The test checks the relocated addresses and the saved
+previous index. Other raw modes tested (0 and 4) leave the request
+unchanged. Live wireless sessions and the return screens remain untested.
+
 #### Tutorial duel dispatch
 
 The [transition test](../tools/check_transition.py) consumes all 25

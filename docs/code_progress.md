@@ -61,6 +61,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 0 | 0x02145F58–0x0214600C | Game | [Flash file callbacks](#overlay-0-flash-file-callbacks) that connect the player to the game's heap and file loader. |
 | Overlay 2 | 0x02151B00–0x02152358 | Game | All six functions belong to the [startup logo sequence](#overlay-2-startup-logos). |
 | Overlay 3 | 0x02142AC4–0x02143194, 0x02144D40–0x021457F4, 0x02145EFC–0x0214656C, 0x02195228–0x02195254 | Game | [Duel dispatcher](shift.md#tutorial-duel-dispatch), its four stage targets and three exit helpers. The last stage calls 0x02145EFC and 0x02146240 to handle duel state and 0x02195228 to release the tutorial buffer in mode 9. |
+| Overlay 3 | 0x021457F4–0x0214586C | Game | [Player ordering](#link-duel-setup) reads the low bit of the selected slot in the duel setup. |
 | Overlay 3 | 0x02141818–0x02142238 | Game | Stage 1 calls this routine at 0x02145114 after loading five persistent duel graphics. The [tutorial test](shift.md#tutorial-duel-dispatch) follows 29 temporary files through `Display_LoadGraphics` and `File_Free`. |
 | Overlay 3 | 0x02169CEC–0x02169F5C, 0x0217E814–0x0217F3BC | Game | The calls at 0x0214182C and 0x02141B44 load the cursor and hand icon, then the two duel stage backgrounds. The second helper calls the phase selector at 0x02169F3C. It chooses between `duel_stage_phase1_P` and `duel_stage_phase2_P`. The [six phase buttons](shift.md#duel-phase-buttons) use the same selector, a shared asset table, touch rectangles and the main OAM manager. |
 | Overlay 3 | 0x02243A9C–0x02243AA8, 0x02243B9C–0x0224401C, 0x0224C4F4–0x0224CD6C | Game | [Response scans](shift.md#phase-response-scans) use the duel query, dispatch table and 60 rows of card IDs and callbacks. The 17 entries cover 3,332 bytes. The wrapper and six table callbacks have sizes inferred from the next symbol. |
@@ -263,8 +264,8 @@ the fourth participant from the story value to the script value.
 connects the little-endian readers to the post-duel handlers. Its 1,408
 bytes and 87 text relocations bring the complete unit to 14 functions,
 1,940 bytes and 131 text relocations. The continuous stretch linked from C
-at 0x02014FF0–0x02019204 covers 167 functions in 26 complete units
-with 1,074 text relocations.
+at 0x02014FF0–0x02019358 covers 172 functions in 26 complete units
+with 1,099 text relocations.
 
 Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
 The routine copies the name, reads four slots and selects the source of
@@ -278,8 +279,7 @@ remain untested.
 ## Story modes 8 and 9
 
 The [mode setters](../src/main/duel_setup.c) add 628 bytes and 54 text
-relocations. The complete unit has 12 functions, 1,028 code bytes and
-four alignment bytes. The [caller](../src/main/story_duel.c) and both
+relocations. The [caller](../src/main/story_duel.c) and both
 setters share the same [deck and team fields](dsd_fixes.md#20-story-duel-labels).
 
 | Entry | Caller in main | Calls | Pointers | Effect |
@@ -306,6 +306,31 @@ both adjacent values for each case, the four calls for text 2502 and
 the languages and contents of both deck and team labels. It intercepts
 player, opponent, card name and game text calls. Seeing these names in
 a running duel remains open.
+
+## Link duel setup
+
+The five [Thumb routines](../src/main/duel_setup.c) at 0x02019204–0x02019358
+add 338 code bytes and 25 text relocations. The complete unit now has
+17 functions, 1,366 code bytes and 116 text relocations. Four bytes align
+internal entries and the linker adds two trailing zero bytes.
+
+| Entry | Overlay and ARM call sites | Result after reset |
+| --- | --- | --- |
+| 0x02019204 | 7 at 0x02156F0C and 21 at 0x02157AB0 | Mode and selector zero, both initial slot options set to 1, nonzero argument sets +0x454 |
+| 0x02019230 | 6 at 0x02161820, 0x02161948, 0x02161C20 and 0x02194818, 23 at 0x0214EA04 | Two slots, option 0 for the player and 2 for the other slot |
+| 0x0201929C | 6 at 0x0216189C, 0x02164218 and 0x02194B3C, 23 at 0x0214E9E0 | Four slots, option 0 for the player and 2 for the other three, +0xBC set |
+
+Both link initializers store the slot at setup +0x464 and set +0xB4.
+For two slots, duel modes 1 and 4 set +0xB8 to 144000. Other duel modes
+use 54000 for link mode 3 and keep the reset value of −1 otherwise.
+Four slots always keep −1. Overlay 3 reads the same slot through
+`gGameState` +0xF64 at 0x021457F4. Odd slots swap rows 0 and 1 and
+rows 2 and 3. Unsigned inputs above 3 pass through unchanged.
+
+The [linked replay](../tools/check_link_duel.py) compares the full
+0x7E8-byte setup against a seeded buffer after each initializer and
+executes the ARM row mapping. It also checks the [early return](shift.md#link-duel-return)
+at the start of the next callback.
 
 ## Post-duel modes and deck pairs
 

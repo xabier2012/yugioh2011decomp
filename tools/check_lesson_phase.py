@@ -217,7 +217,7 @@ class PhaseButtons:
                 calls.append((name, *args[:2]))
             elif name == "action":
                 calls.append((name, *args[:3]))
-            elif name == "sound":
+            elif name in ("sound", "notify"):
                 calls.append((name, *args))
                 uc.reg_write(UC_ARM_REG_R0, 0)
                 uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
@@ -331,6 +331,7 @@ class PhaseButtons:
                 ("mask", "func_ov003_0224c46c"), ("select", "func_ov003_0217a664"),
                 ("gate", "func_ov003_02195254"), ("action", "func_ov003_0219e59c"),
                 ("sound", "func_02034b80"),
+                ("notify", "func_ov003_0219c99c"),
             ):
                 pc = addr[symbol]
                 hooks.append(cpu.hook_add(UC_HOOK_CODE, observe, name, begin=pc, end=pc))
@@ -351,10 +352,129 @@ class PhaseButtons:
             gesture(2, 0, 3, pause=2)
             gesture(2, 0, 3, delay=1)
             gesture(4, 0, 5)
+            for player in (0, 1):
+                for slot, index in ((3, 19), (3, 20), (5, 20)):
+                    cpu.mem_write(start, initial)
+                    self.check_phase_change(panel, calls, output, start, len(initial), player, slot, index)
         finally:
             for handle in hooks:
                 cpu.hook_del(handle)
             cpu.mem_write(start, initial)
+
+    def check_phase_change(self, panel, calls, output, start, size, player, slot, index):
+        """Let the duel update open its own query and dispatch the resulting command."""
+        cpu, addr, word, store = self.cpu, self.addresses, self.word, self.store
+        duel = addr["data_ov003_0229dd14"]
+        query = addr["data_ov003_0229dd94"]
+        lesson = addr["data_ov003_022985f4"]
+        control = addr["data_ov003_0229a360"]
+        queue = addr["data_ov003_02299b68"]
+        active = addr["data_ov003_02299b60"]
+        cursor = addr["data_020b9904"]
+        count = addr["data_ov003_022943f8"] + 0x1A0
+
+        def update(stage, step, *, phase=2, queued=0, busy=0, expected=()):
+            calls.clear()
+            self.call(addr["func_ov003_0219d470"] | 1)
+            label = f"phase {slot}, player {player}, index {index}, stage {stage}/{step}"
+            check(f"{label} return", cpu.reg_read(UC_ARM_REG_R0), 0)
+            check(f"{label} duel", word(duel + 0x70), 0)
+            check(f"{label} stage", word(duel + 0x74), stage)
+            check(f"{label} step", word(duel + 0x78), step)
+            check(f"{label} phase", word(duel + 0x48), phase)
+            check(f"{label} queue", word(control + 8), queued)
+            check(f"{label} active", word(control + 12), busy)
+            if tuple(calls) != expected:
+                raise SystemExit(f"{label}: {calls}, expected {expected}")
+
+        # A zero LP total takes the end-of-duel branch before the phase handler.
+        for side in (0, 1):
+            store(addr["data_ov003_0229ac94"] + side * 0xB3C, 8000)
+        store(addr["gGameState"] + 0xB80, 9)
+        store(self.player, player)
+        store(lesson, 3)
+        store(lesson + 12, index)
+        store(duel + 0x34, player)
+        store(duel + 0x40, 1)
+        store(duel + 0x48, 2)
+        store(duel + 0x74, 3)
+        store(duel + 0x78, 2)
+        store(cursor, output)
+        cpu.mem_write(output - 1, b"\xCC" * 6)
+        update(3, 3)
+        check("opened phase query", word(query + 0x4C), 2)
+        check("phase query side", word(query + 0x74), player)
+        check("phase query before notification", word(query + 0x54), 0)
+        update(3, 3, expected=(("notify", 4, 2, 0, 0),))
+        check("phase query ready", word(query + 0x54), 1)
+        ready = bytes(cpu.mem_read(start, size))
+        calls.clear()
+        with panel(cpu, addr, self.call, store) as sample:
+            x = 2 + 44 * slot
+            for px, py, held in ((x, 88, 1), (x + 31, 103, 1), (x + 31, 103, 0)):
+                sample(px, py, held)
+                self.invoke("func_ov003_0217edd0")
+        check("phase before dispatch", word(duel + 0x48), 2)
+        if ("gate", player, 13, 0, slot + 13) not in calls:
+            raise SystemExit(f"phase {slot} did not reach the tutorial gate at index {index}")
+        if index == 19:
+            for _ in range(9):
+                update(3, 3)
+                check("veto leaves query open", word(query + 0x4C), 2)
+                check("veto keeps buttons enabled", word(query + 0x54), 1)
+                check("veto leaves request empty", word(query + 0x6C), 0)
+            check("veto record count", word(count), 0)
+            check("veto cursor", word(cursor), output)
+            if cpu.mem_read(output - 1, 6) != b"\xCC" * 6:
+                raise SystemExit("veto modified the action log")
+            return
+
+        opcode = (player << 15) | (10 + slot)
+        record = bytes((0xCC, 7 | player << 7, slot, 8 | (player ^ 1) << 7, 0, 0xCC))
+        for replay in (False, True):
+            if replay:
+                # Rewind the field and the cursor, retaining the actual touch record.
+                cpu.mem_write(start, ready)
+                store(cursor, output)
+                for side in (0, 1):
+                    store(addr["data_ov003_0229911c"] + 4 * side, 4)
+            expected = (("action", 7, player, slot),) if replay else ()
+            update(3, 21 if slot == 3 else 30, expected=expected)
+            check("resolved phase query", word(query + 0x4C), 0)
+            check("consumed phase request", word(query + 0x6C), slot + 13)
+            check("phase selection count", word(count), 1)
+            check("phase selection cursor", word(cursor), output + 2)
+            for tick in range(5):
+                # Playback takes the other side's action 8 from the same buffer.
+                expected = ()
+                if not replay and tick == 2:
+                    expected = (("notify", 54, 3, 1, 0),)
+                if not replay and tick == 3:
+                    expected = (("action", 8, player ^ 1, 0),)
+                update(3, 215 if slot == 3 else 31, expected=expected)
+                check("phase response count", word(count), 1 + (tick >= 3))
+            if slot == 5:
+                update(4, 0)
+            stage, step = (3, 22) if slot == 3 else (4, 1)
+            update(stage, step, queued=1)
+            check("queued phase command", word(queue), opcode)
+            check("queued phase arguments", word(queue + 4), 0)
+            update(stage, step, phase=slot, busy=1, expected=(("notify", 5, player, slot, 0),))
+            check("active phase command", word(active), opcode)
+            check("active phase arguments", word(active + 4), 0)
+            check("phase command step", word(control + 16), 1)
+            # Finish just the active command, before the next duel scan begins.
+            calls.clear()
+            self.call(addr["func_ov003_021c4028"] | 1)
+            if calls != [("notify", 38, 0, 0, slot + 1)]:
+                raise SystemExit(f"phase completion notifications: {calls}")
+            check("phase command return", cpu.reg_read(UC_ARM_REG_R0), 0)
+            check("phase command idle", word(control + 12), 0)
+            check("phase after command", word(duel + 0x48), slot)
+            check("phase change record count", word(count), 2)
+            check("phase change cursor", word(cursor), output + 4)
+            if cpu.mem_read(output - 1, 6) != record:
+                raise SystemExit(f"phase change corrupted record for player {player}, slot {slot}")
 
     def prepare(self, language):
         # The normal tutorial starts hidden. Replays feed controlled sequences to the real setter.

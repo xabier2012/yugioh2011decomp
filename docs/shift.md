@@ -846,10 +846,11 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-281 pointer sites and the terminator, including 11 for the duel start,
+333 pointer sites and the terminator, including 11 for the duel start,
 12 for the timer draw and player queries, 14 for the BG0 controls,
 seven for the rotation matrices and side markers, 30 for phase buttons,
 30 for [phase selection and playback](#phase-selection-and-playback),
+52 for [phase command dispatch](#phase-command-dispatch),
 four references to the OAM managers
 during initialization and drawing, six in the
 window and button constructors, four in the initial text layout, two
@@ -1418,8 +1419,49 @@ player in mode 1 and for the matching player in mode 0. For the matching
 player in mode 1 it consumes both bytes and restores the request through
 0x0224C4CC. The test checks the cursor, count, record and adjacent bytes
 after each call. It caught 12 isolated instruction changes in
-`shift-ov003` RAM. The next step is to follow +0x6C through a real turn
-and check the visible phase change in game.
+`shift-ov003` RAM.
+
+#### Phase command dispatch
+
+The [phase test](../tools/check_lesson_phase.py) also runs the duel update
+at 0x0219D470 with the real command dispatcher. Start with an empty field,
+8,000 LP per side at 0x0229AC94 (stride 0xB3C), phase 2 and turn word 1.
+Zero LP can end the duel before the phase handler runs. The test starts
+at stage 3, step 2 in 0x0229DD14 (+0x74 and +0x78). It intercepts sound
+and records the arguments to 0x0219C99C in place of its display work.
+
+The first update reaches 0x0219D320 through the table at 0x0226D2B0.
+Stage 3 calls 0x0225694C through 0x0226D2C8. It opens query 2 via
+0x0224B970 and advances to step 3. On the second update 0x0219DAA4
+enables the buttons and sends notification 4. At tutorial index 19,
+releasing slot 3 leaves the query open for all nine further updates
+and the action buffer untouched.
+
+At index 20, 0x02256AB6 reads the request at 0x0229DD94 + 0x6C,
+subtracts 13 and calls 0x02256F38 to recheck availability. The following
+paths run for either player. The command has bit 15 set for player 1.
+
+| Slot | Request | Stage/step after selection | Waiting | Stage/step at enqueue | Command | Source of command |
+| --- | --- | --- | --- | --- | --- | --- |
+| 3 | 16 | 3/21 | 3/215 | 3/22 | 13 | 0x02253834 dispatches 0x0224E12C through 0x0228E1B8 |
+| 5 | 18 | 3/30 | 3/31 | 4/1 | 15 | Stage 4 starts at 0x022564EC via 0x0226D2CC |
+
+During the five waiting updates, notification 54 precedes action 8
+from the other side. For player 0 choosing slot 3 the full record is
+`07 03 88 00`. Rewind to the open query and cursor, keep the captured
+bytes and set both words at 0x0229911C and 0x02299120 to 4. Playback
+consumes both actions without notification 54 or a second write.
+
+The phase at 0x0229DD14 + 0x48 stays at 2 through enqueue. On the next
+update 0x021C4028 copies the eight-byte command from 0x02299B68 to
+0x02299B60. The dispatcher at 0x021C3C3C selects 0x021C1204 or
+0x021C121C. Both enter 0x021C115C, which sends notification 5 and
+writes the new phase at 0x021C118E. A final call to 0x021C4028 sends
+notification 38 with the phase plus one and clears the active flag.
+
+The six cases passed on all 19 links. The test detected 14 individual
+instruction changes in `shift-ov003` RAM. It stops before the next duel
+scan. The visible transition and a full turn in melonDS remain open.
 
 #### Main menu destinations
 

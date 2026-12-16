@@ -161,8 +161,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [Phase selection and playback](shift.md#phase-selection-and-playback)
    now cover the duel's availability mask, tutorial restrictions and
    two-byte action records for both players on a controlled field.
-   Next, trace the request at 0x0229DD94 + 0x6C through a turn and
-   verify the phase change in game.
+   [Phase command dispatch](shift.md#phase-command-dispatch) follows
+   both players from phase 2 to 3 or 5 through the queue and replays
+   the other side's response. Next, follow notification 5 at 0x0219C99C
+   through the graphics load and verify a full turn in game.
 
 ## Phase 5 — Editable data (in progress)
 

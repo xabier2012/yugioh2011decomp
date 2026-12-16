@@ -2653,7 +2653,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "20 frame loop cases, 25 tutorial fields and queues, 29 setup and 2 start graphics per lesson, "
         "18 dialogue exits and follow-ups, page turns, cursors and card state icons in 7 languages, "
         "both OAM managers and uploads, duel timer sprites, BG0 controls, duel rotations and side markers, "
-        "phase button assets, hit tests, animations, 17 input cases and action playback, "
+        "phase button assets, hit tests, animations, 17 input cases, phase changes and playback, "
         "duel start animation, duel cleanup, "
         "14 routes in 31, 0xA81 deck selection, 0xA82, 72 profile weight cases, portrait orientation and loads, "
         "13 post-duel modes and 49 deck pairs, 35 -> 18, "

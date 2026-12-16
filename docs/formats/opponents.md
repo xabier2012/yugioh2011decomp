@@ -46,10 +46,17 @@ the European tables. The readers do not enforce those limits.
 
 ## Lookup paths
 
-Main at 0x0201AE84 calls 0x0201A428 to map a participant ID. Rows 0
+`DuelProfile_ReadOpponentStatus` at 0x0201AE84 calls
+`DeckList_GetParticipantRow` at 0x0201A428 to map a participant ID. Rows 0
 and 1 return a zero-filled record. Otherwise the file read starts at
 12 times the mapped row. The output selector is the stored byte minus
 one, except that row 78 uses 131 when flag 0x279A is set.
+
+The [opponent record builder](../code_progress.md#duelist-records)
+uses the adjusted selector for all 28 entries at +0x3C. It copies
+`value_05` through `value_09` to the same five positions used by the
+player's scaled weights. It also copies `cid_0a` into the marker field
+of the named deck. The individual weight labels remain open.
 
 The second reader at 0x0201ADDC takes an explicit row for the file
 read. It also clears the destination and skips rows 0 and 1. It leaves

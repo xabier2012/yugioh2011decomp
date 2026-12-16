@@ -17,7 +17,7 @@ BOOL func_02011b84(void);
 void func_020185dc(s32 slot);
 void func_020189b8(s32 arg0, s32 arg1, s32 arg2);
 s32 func_02019ca4(s32 deckIndex);
-s32 func_0201a428(s32 arg0);
+s32 DeckList_GetParticipantRow(s32 participantId);
 void func_0201b2ac(s32 id, s32 value);
 BOOL func_0201b36c(s32 flag);
 void func_0201c0b4(void *handle, s32 textureOffset, s32 paletteOffset);

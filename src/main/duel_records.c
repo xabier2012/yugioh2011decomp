@@ -29,7 +29,7 @@ s32 DuelRecords_GetParticipantId(s32 deckIndex) {
 }
 
 s32 DuelRecords_GetDeckIndex(s32 participantId) {
-    return func_0201a428(participantId);
+    return DeckList_GetParticipantRow(participantId);
 }
 
 u32 DuelRecords_GetPackedPair(s32 index) {

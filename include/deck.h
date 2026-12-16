@@ -16,15 +16,20 @@ typedef struct {
 } Deck; // size 0xC0
 
 // A deck and its name as used by the save system.
+#define DECK_NAME_LENGTH 20
+
 typedef struct {
-    /* 0x00 */ u8 unk_00;
-    /* 0x01 */ char name[0x15];
-    /* 0x16 */ u16 unk_16;
+    /* 0x00 */ u8 nameLanguage;
+    /* 0x01 */ char name[DECK_NAME_LENGTH + 1];
+    /* 0x16 */ u16 markerCid;
     /* 0x18 */ u8 unk_18;
     /* 0x1C */ Deck deck;
 } NamedDeck; // size 0xDC
 
 s32 DeckList_GetCount(void);
+const char *DeckList_GetFilePath(s32 index);
 s32 DeckList_GetParticipantId(s32 deckIndex);
+const char *DeckList_GetName(s32 index);
+BOOL Deck_Load(Deck *deck, const char *path);
 
 #endif // DECK_H

@@ -1913,7 +1913,7 @@ void Save_InitProfile(void) {
     }
     SAVE_PROFILE->unk_28 = 1500;
     SAVE_PROFILE->language = language;
-    SAVE_PROFILE->unk_0D = 0;
+    SAVE_PROFILE->playerName[0] = 0;
     SaveProfile *profile = SAVE_PROFILE;
     profile->textLanguage = (u8)SAVE_PROFILE->language;
     if (SAVE_PROFILE->textLanguage == 6) {
@@ -2079,7 +2079,7 @@ s32 Save_PackDeck(PackedDeck *buffer, const NamedDeck *src) {
     // The encoder stores a zero-based position. The decoder subtracts one from a nonzero marker.
     buffer->marker = 0;
     for (i = 0; i < count; i++) {
-        if ((indices[i] & INDEX_MASK) == Card_GetPropIndex(src->unk_16)) {
+        if ((indices[i] & INDEX_MASK) == Card_GetPropIndex(src->markerCid)) {
             buffer->marker = i;
         }
     }
@@ -2119,10 +2119,10 @@ s32 Save_PackDeck(PackedDeck *buffer, const NamedDeck *src) {
         }
     }
 
-    if (src->unk_00 == 0) {
+    if (src->nameLanguage == 0) {
         buffer->type = 0;
         buffer->special = 0;
-    } else if (src->unk_00 == 6) {
+    } else if (src->nameLanguage == 6) {
         buffer->type = 1;
         buffer->special = 1;
     } else {
@@ -2179,14 +2179,14 @@ BOOL Save_UnpackDeck(NamedDeck *dest, PackedDeck *buffer) {
 
     memset(dest, 0, sizeof(NamedDeck));
     if (buffer->special != 0) {
-        dest->unk_00 = 6;
+        dest->nameLanguage = 6;
     } else if (buffer->type == 0) {
-        dest->unk_00 = 0;
+        dest->nameLanguage = 0;
     } else {
-        dest->unk_00 = 1;
+        dest->nameLanguage = 1;
     }
     dest->unk_18 = buffer->flag;
-    dest->unk_16 = buffer->marker;
+    dest->markerCid = buffer->marker;
     if (buffer->count > MAX_CARDS) {
         return FALSE;
     }
@@ -2206,7 +2206,7 @@ BOOL Save_UnpackDeck(NamedDeck *dest, PackedDeck *buffer) {
     dest->deck.mainCount = 0;
     dest->deck.sideCount = 0;
     dest->deck.extraCount = 0;
-    dest->unk_16 = 0;
+    dest->markerCid = 0;
     if (buffer->count == 0) {
         return TRUE;
     }
@@ -2275,9 +2275,9 @@ BOOL Save_UnpackDeck(NamedDeck *dest, PackedDeck *buffer) {
     dest->deck.mainCount = mainCount;
     dest->deck.sideCount = sideCount;
     if (buffer->marker >= 1) {
-        dest->unk_16 = *(indices + buffer->marker - 1);
+        dest->markerCid = *(indices + buffer->marker - 1);
     } else {
-        dest->unk_16 = 0;
+        dest->markerCid = 0;
     }
     return TRUE;
 }

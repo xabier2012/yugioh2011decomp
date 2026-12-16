@@ -10,15 +10,6 @@
 #include "string.h"
 #include "variables.h"
 
-// Profile settings accessed through a literal at +0x2400.
-typedef struct {
-    /* 0x00 */ u8 unk_00[0x38];
-    /* 0x38 */ u32 unk_38_0 : 8;
-    /* 0x38 */ u32 language : 3; // the game language: picks the letter of '#' in file names
-} DeckProfileOptions;
-
-#define PROFILE_OPTIONS ((DeckProfileOptions *)(gSaveProfile + 0x2400))
-
 const char *func_02019ad0(s32 id);
 
 BOOL Deck_Load(Deck *deck, const char *path) {
@@ -147,29 +138,29 @@ s32 Deck_GetLegalPercent(Deck *deck) {
 
 void DuelSetup_SetDeck(s32 slot, NamedDeck *src) {
     if (src != NULL) {
-        gDuelSetup.unk_1E4[slot] = src->unk_00;
+        gDuelSetup.unk_1E4[slot] = src->nameLanguage;
         gDuelSetup.unk_2D0[slot] = src->unk_18;
         strncpy(gDuelSetup.deckNames[slot], src->name, 0x14);
         gDuelSetup.deckNames[slot][0x14] = '\0';
         MI_CpuCopy8(&src->deck, &gDuelSetup.decks[slot], sizeof(Deck));
-        gDuelSetup.unk_2D4[slot] = src->unk_16;
+        gDuelSetup.unk_2D4[slot] = src->markerCid;
     }
 }
 
 void DuelSetup_GetDeck(s32 slot, NamedDeck *dst) {
-    dst->unk_00 = gDuelSetup.unk_1E4[slot];
+    dst->nameLanguage = gDuelSetup.unk_1E4[slot];
     dst->unk_18 = gDuelSetup.unk_2D0[slot];
     strncpy(dst->name, gDuelSetup.deckNames[slot], 0x14);
     dst->name[0x14] = '\0';
     MI_CpuCopy8(&gDuelSetup.decks[slot], &dst->deck, sizeof(Deck));
-    dst->unk_16 = gDuelSetup.unk_2D4[slot];
+    dst->markerCid = gDuelSetup.unk_2D4[slot];
 }
 
 // Names that do not fit in 0x38 characters end in "..".
 void DuelSetup_SetName(s32 slot, s32 id) {
     const char *name;
 
-    if (gDuelSetup.unk_7AA == 0 && func_0201a428(id & 0x7FFFFFFF) >= 286) {
+    if (gDuelSetup.unk_7AA == 0 && DeckList_GetParticipantRow(id & 0x7FFFFFFF) >= 286) {
         if (func_0201b36c(0x2733)) {
             name = GameText_Get(0x5BC);
         } else if (func_0201b36c(0x2734)) {

@@ -125,7 +125,14 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
     # Each tuple is (literal address, target module), including the New Game
     # callback and an indirect call in the country selection screen.
     sites = {
-        "main": [(0x02015FC8, "ov002"), (0x02019624, "ov003")],
+        "main": [
+            (0x02015FC8, "ov002"),
+            # Player profile subregions, first deck and opponent name language.
+            *[(site, "main") for site in range(0x02017FC0, 0x02017FDC, 4)],
+            (0x02017FF4, "main"),
+            (0x020180CC, "main"),
+            (0x02019624, "ov003"),
+        ],
         "ov001": [
             (0x02146A34, "ov001"),
             (0x02146A38, "ov001"),

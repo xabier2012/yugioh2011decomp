@@ -4178,7 +4178,7 @@ from:0x02017f2c kind:thumb_call to:0x02093124 module:main
 from:0x02017f5c kind:thumb_call to:0x020177f8 module:main
 from:0x02017fb8 kind:thumb_call to:0x0202df88 module:main
 from:0x02017fc0 kind:load to:0x0212406c module:main
-from:0x02017fc4 kind:load to:0x0212414c module:main
+from:0x02017fc4 kind:load to:0x0212406c add:0xe0 module:main
 from:0x02017fc8 kind:load to:0x0212406c add:0x40 module:main
 from:0x02017fcc kind:load to:0x0212406c add:0x20 module:main
 from:0x02017fd0 kind:load to:0x0212406c add:0x80 module:main
@@ -4635,7 +4635,7 @@ from:0x02019a90 kind:thumb_call to:0x02029850 module:main
 from:0x02019a9c kind:load to:0x0212406c add:0x2400 module:main
 from:0x02019aa0 kind:load to:0x0212406c module:main
 from:0x02019aa4 kind:load to:0x020aabd8 module:main
-from:0x02019aa8 kind:load to:0x0212414c module:main
+from:0x02019aa8 kind:load to:0x0212406c add:0xe0 module:main
 from:0x02019aac kind:load to:0x0212416c module:main
 from:0x02019ab0 kind:load to:0x020aabf0 module:main
 from:0x02019ab4 kind:load to:0x0212422c module:main

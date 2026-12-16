@@ -256,8 +256,10 @@ The two calls to `DeckList_GetFilePath` are at 0x0201804E and 0x02018AF4.
 Overlay 7 splits the 49 pairs at 0x0209B760 into halfwords and maps each
 with 0x02019CA4. All 98 mapped IDs have bit 15 clear. They take the
 0x02018BD8 branch and map back to their original file indices, at most
-252. The alternative at 0x0215AE68 and 0x0215AEC4 calls 0x02017FF8
-with the low 15 bits of the ID.
+252. The alternative at 0x0215AE68 and 0x0215AEC4 calls
+[`Duelist_BuildOpponentWithDeck`](../code_progress.md#duelist-records)
+at 0x02017FF8 with the low 15 bits of the ID. That value selects the
+filename directly. The display name uses a separate mapping.
 
 For comparison, the test feeds synthetic indices 253–285 through
 0x02019CA4 and 0x02018BD8 with name and appearance setup stubbed.

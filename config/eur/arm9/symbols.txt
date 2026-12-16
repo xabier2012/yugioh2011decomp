@@ -1014,9 +1014,9 @@ Portrait_LoadFace kind:function(thumb,size=0x188) addr:0x02017bf8
 Portrait_LoadHair kind:function(thumb,size=0x108) addr:0x02017d80
 Portrait_GetBaseNpcId kind:function(thumb,size=0xe) addr:0x02017e88
 Portrait_GetBustupId kind:function(thumb,size=0x44) addr:0x02017e98
-func_02017edc kind:function(thumb,size=0x100) addr:0x02017edc
-func_02017fdc kind:function(thumb,size=0x1c) addr:0x02017fdc
-func_02017ff8 kind:function(thumb,size=0xd8) addr:0x02017ff8
+Duelist_BuildPlayer kind:function(thumb,size=0x100) addr:0x02017edc
+Duelist_BuildPlayerWithDeck kind:function(thumb,size=0x1c) addr:0x02017fdc
+Duelist_BuildOpponentWithDeck kind:function(thumb,size=0xd8) addr:0x02017ff8
 func_020180d0 kind:function(thumb,size=0x4) addr:0x020180d0
 func_020180d4 kind:function(thumb,size=0x4) addr:0x020180d4
 func_020180d8 kind:function(thumb,size=0x4) addr:0x020180d8
@@ -1070,12 +1070,12 @@ func_02019c64 kind:function(thumb,size=0x20) addr:0x02019c64
 func_02019c84 kind:function(thumb,size=0x20) addr:0x02019c84
 func_02019ca4 kind:function(thumb,size=0x74c) addr:0x02019ca4
 func_0201a404 kind:function(thumb,size=0x22) addr:0x0201a404
-func_0201a428 kind:function(thumb,size=0x980) addr:0x0201a428
+DeckList_GetParticipantRow kind:function(thumb,size=0x980) addr:0x0201a428
 .L_0201ad88 kind:label(thumb) addr:0x0201ad88
 .L_0201ad92 kind:label(thumb) addr:0x0201ad92 local
 func_0201ada8 kind:function(thumb,size=0x34) addr:0x0201ada8
 func_0201addc kind:function(thumb,size=0xa8) addr:0x0201addc
-func_0201ae84 kind:function(thumb,size=0x98) addr:0x0201ae84
+DuelProfile_ReadOpponentStatus kind:function(thumb,size=0x98) addr:0x0201ae84
 func_0201af1c kind:function(thumb,size=0x14) addr:0x0201af1c
 func_0201af30 kind:function(thumb,size=0x18) addr:0x0201af30
 func_0201af48 kind:function(thumb,size=0x8) addr:0x0201af48
@@ -7565,7 +7565,6 @@ gSaveDirectory kind:bss addr:0x02123a6c
 gSaveProfile kind:bss addr:0x0212406c
 data_0212409a kind:bss addr:0x0212409a
 data_02124149 kind:bss addr:0x02124149
-data_0212414c kind:bss addr:0x0212414c
 data_0212416c kind:bss addr:0x0212416c
 data_0212422c kind:bss addr:0x0212422c
 data_0212424c kind:bss addr:0x0212424c

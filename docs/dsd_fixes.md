@@ -366,7 +366,7 @@ python tools/dsd_fix.py merge-function main 0x02026b40 0x0202771c   # 20 relocs 
 
 Other functions in main with such relocations (from `relocs.txt`, a call whose target is
 inside the calling function): `func_02002478` (1), `func_02003fc0` (3), `func_0200496c` (3),
-`func_02005318` (3), `func_02006274` (9), `func_0201a428` (2), `func_02022380` (1),
+`func_02005318` (3), `func_02006274` (9), `DeckList_GetParticipantRow` (2), `func_02022380` (1),
 `func_020614bc` (3), `func_02063714` (18). Apply the same command when one of them is
 decompiled.
 
@@ -597,6 +597,21 @@ python tools/rename_symbol.py func_02016d68 Story_PrepareDuel
 
 The [command replay](formats/rpg_ws.md#commands-0xa81-and-0xa82) checks
 the resulting word against the low bits of four input halfwords.
+
+## 17. Duelist profile fields
+
+The literals at 0x02017FC4 and 0x02019AA8 both point to 0x0212414C,
+inside `gSaveProfile`. The [player builder](code_progress.md#duelist-records)
+uses this base for the byte at profile +0xE0 and the name language of
+the first deck at +0xEC. The compiler shares a single literal for both
+loads. The following change is already in the checked-in configuration.
+
+```sh
+python tools/dsd_fix.py fold-symbol main data_0212414c gSaveProfile
+```
+
+In `shift` the profile moves by 128 bytes. Both literals then point to
+0x021241CC. The remaining profile subregions still need separate review.
 
 ## Build settings that differ from zeldaret/ph
 

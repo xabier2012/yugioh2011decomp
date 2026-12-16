@@ -396,6 +396,16 @@ function would go; and the same setter for the sub screen's `WININ` is inlined i
 `-O4,p` also inlines functions with loops (above); the pragma does not, neither around the
 helper nor around the caller (tried for `Pac_GetIndex`).
 
+### Reuse the profile base
+
+In [duelist.c](../src/main/duelist.c), passing `gSaveProfile + 0x84`
+to the identity helper emitted a separate literal and increased the
+player builder from 0x100 to 0x104 bytes. With the array member
+`SAVE_PROFILE->identitySource`, mwcc keeps the profile base in r4,
+adds 0x84 to a copy and reuses r4 for the name and appearance. Check
+the [profile addends](dsd_fixes.md#17-duelist-profile-fields) as well
+as the instruction sequence.
+
 ### Check the order of local data
 
 In [portrait.c](../src/main/portrait.c), declaring the suffix tables

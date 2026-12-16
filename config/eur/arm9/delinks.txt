@@ -104,6 +104,10 @@ src/main/portrait.c:
     .text       start:0x020178a0 end:0x02017edc
     .data       start:0x020a9ebc end:0x020a9f00
 
+src/main/duelist.c:
+    complete
+    .text       start:0x02017edc end:0x020180d0
+
 src/main/deck_list.c:
     complete
     .text       start:0x020180d0 end:0x02018230

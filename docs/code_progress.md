@@ -254,7 +254,7 @@ the fourth participant from the story value to the script value.
 connects the little-endian readers to the post-duel handlers. Its 1,408
 bytes and 87 text relocations bring the complete unit to 14 functions,
 1,940 bytes and 131 text relocations. The continuous stretch linked from C
-at 0x02014FF0–0x02017EDC covers 126 functions and 726 text relocations.
+at 0x02014FF0–0x020185DC covers 148 functions and 822 text relocations.
 
 Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
 The routine copies the name, reads four slots and selects the source of
@@ -399,6 +399,62 @@ The replay checks 16 inputs per ID function and six appearance cases
 with and without side-specific files. It checks paths, sizes, buffer
 guards and releases. Twelve isolated changes in `shift` RAM failed
 the checks, including incorrect sizes, substituted IDs and suffixes.
+
+## Duelist records
+
+The [three builders](../src/main/duelist.c) at 0x02017EDC–0x020180D0
+join the portrait and deck list units. All 500 linked bytes match BYYP.
+The 26 text relocations agree by offset, type, symbol and addend.
+The shift checks also cover nine literals for the save profile and its
+[subregions](dsd_fixes.md#17-duelist-profile-fields).
+
+The [record](../include/duelist.h) occupies 100 bytes. The two longer
+forms append a 220-byte [named deck](../include/deck.h) at +0x64.
+
+| Offset | Player | Opponent |
+| --- | --- | --- |
+| +0x00 | Twelve bytes from the identity helper using profile +0x84 | Participant ID at +8 |
+| +0x0C | Incremented save generation | Zero |
+| +0x10, +0x11 | Three language bits and a terminated name from profile +0x0C and +0x0D | Zero |
+| +0x26 | Name language of the first saved deck | Zero |
+| +0x28 | Low half of the profile word at +0xC4 | [Status](formats/opponents.md#lookup-paths) halfword at +2 |
+| +0x2A | Five [scaled weights](#duel-profile-weights-and-status-reads) | Five status bytes at +5 |
+| +0x2F | Four bytes from profile +0xDD | Zero |
+| +0x34 | Appearance word from profile +0x54 | Participant ID with bit 31 set |
+| +0x38, +0x3A | Two halfwords from profile +0x58 and +0x5A | Zero |
+| +0x3C | 28 bytes from profile +0x5C | Adjusted status selector repeated 28 times |
+| +0x58 | Bytes from profile +0x2E, +0x35, +0x36 and +0x37 | Zero |
+| +0x62 | Byte from profile +0x3318 | Zero |
+
+Both builders set +0x5C to one. The meaning of the individual selectors
+and trailing flags remains open. The player wrapper copies the first
+deck from profile +0xEC. The opponent builder uses the original ID for
+the [filename](formats/cards.md#deck-filename-index), then the mapped
+row for the name. For example, ID 22 uses file index 22 and status and
+name row 280. Names over 20 bytes keep the first 18 bytes and end in
+two periods. The language comes from bits 8–10 of profile +0x2438.
+The status halfword at +0x0A becomes the deck's marker CID.
+
+Run the [record replay](../tools/check_duelist.py) with the deck checks.
+
+```sh
+python tools/check_deck_index.py build/eur
+python tools/check_deck_index.py build/eur/shift
+```
+
+In all 19 links the replay enters six ARM calls in overlay 6 with
+synthetic profiles and also runs the player wrapper after each call.
+It checks the generation counter wrapping to zero, the entire record,
+the surrounding bytes and the unchanged profile. The two overlay 7
+calls each run with four controlled IDs and names of 0, 19, 20 and 21
+bytes. The file hooks supply BYYP status rows and decks. Name lookup
+returns test strings. The ordinary 49 pairs take a different branch,
+so this does not establish that the alternate path occurs in play.
+
+Thirteen isolated changes in `shift` memory failed the checks. Copying
+29 selectors instead of 28 produced the same final record because the
+first option overwrote the extra byte. The replay also checks the
+arguments to `memcpy` to catch this case.
 
 ## Overlay 0 display effects
 

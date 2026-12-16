@@ -3,6 +3,8 @@
 
 #include "types.h"
 
+#define PORTRAIT_NPC_FLAG 0x80000000
+
 BOOL Portrait_KeepOrientation(u32 appearance);
 // Expression indices 0, 1 and 2 select n, s and a. Bit 16 selects the right side.
 // The original face path buffer is too short for marked tag portraits other than face 9.

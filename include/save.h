@@ -21,6 +21,7 @@
 #define SAVE_MAX_BLOCKS 40
 #define SAVE_PROFILE_SIZE 0x3338
 #define PROFILE_WEIGHT_COUNT 5
+#define PROFILE_SELECTOR_COUNT 28
 #define PROFILE_WEIGHT_MIN 5
 #define PROFILE_WEIGHT_MAX 40
 #define SAVE_LIST_COUNT 6
@@ -39,19 +40,26 @@ typedef struct {
     /* 0x0004 */ u32 frames;
     /* 0x0008 */ u8 unk_08[4];
     /* 0x000C */ u8 textLanguage : 3;
-    /* 0x000D */ u8 unk_0D;
-    /* 0x000E */ u8 unk_0E[0x22 - 0xE];
+    /* 0x000D */ char playerName[21];
     /* 0x0022 */ u8 evaluationWeights[PROFILE_WEIGHT_COUNT];
     /* 0x0027 */ u8 unk_27;
     /* 0x0028 */ u32 unk_28;
-    /* 0x002C */ u8 unk_2C[0x54 - 0x2C];
+    /* 0x002C */ u8 unk_2C[2];
+    /* 0x002E */ u8 options[10];
+    /* 0x0038 */ u8 unk_38[0x54 - 0x38];
     /* 0x0054 */ u32 appearance;
-    /* 0x0058 */ u8 unk_58[0x7C - 0x58];
+    /* 0x0058 */ u16 unk_58;
+    /* 0x005A */ u16 unk_5A;
+    /* 0x005C */ u8 selectors[PROFILE_SELECTOR_COUNT];
+    /* 0x0078 */ u8 unk_78[4];
     /* 0x007C */ u32 partsC;
     /* 0x0080 */ u32 partsD;
-    /* 0x0084 */ u8 unk_84[0xDD - 0x84];
+    /* 0x0084 */ u8 identitySource[0xC4 - 0x84];
+    /* 0x00C4 */ u8 unk_C4[0xDD - 0xC4];
     /* 0x00DD */ u8 rewards[2];
-    /* 0x00DF */ u8 unk_DF[0xEC - 0xDF];
+    /* 0x00DF */ u8 unk_DF;
+    /* 0x00E0 */ u8 unk_E0;
+    /* 0x00E1 */ u8 unk_E1[0xEC - 0xE1];
     /* 0x00EC */ NamedDeck decks[2];
     /* 0x02A4 */ u8 unk_02A4[0x2EC - 0x2A4];
     /* 0x02EC */ DuelRecord singleRecords[113];
@@ -88,7 +96,9 @@ typedef struct {
     /* 0x3297 */ u8 unk_3297[2];
     /* 0x3299 */ u8 listIndex;
     /* 0x329A */ u8 listTag;
-    /* 0x329B */ u8 unk_329B[0x331C - 0x329B];
+    /* 0x329B */ u8 unk_329B[0x3318 - 0x329B];
+    /* 0x3318 */ u8 unk_3318;
+    /* 0x3319 */ u8 unk_3319[3];
     /* 0x331C */ u32 flags_331C;
     /* 0x3320 */ u8 signature[4];
     /* 0x3324 */ u8 unk_3324[3];
@@ -99,6 +109,15 @@ typedef struct {
 } SaveProfile; // size 0x3338
 
 #define SAVE_PROFILE ((SaveProfile *)gSaveProfile)
+
+// Profile settings accessed through a literal at +0x2400.
+typedef struct {
+    /* 0x00 */ u8 unk_00[0x38];
+    /* 0x38 */ u32 unk_38_0 : 8;
+    /* 0x38 */ u32 language : 3;
+} DeckProfileOptions;
+
+#define PROFILE_OPTIONS ((DeckProfileOptions *)(gSaveProfile + 0x2400))
 
 // Subregions shared by the statistics reader and duel profile calculation.
 typedef struct {

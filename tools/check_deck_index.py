@@ -8,6 +8,7 @@ from pathlib import Path
 
 import deck_index
 import pac
+from check_duelist import check_duelists
 from check_shift import check
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
@@ -23,7 +24,7 @@ FILE = 0x02300000
 DECK = 0x02310000
 
 
-def check_deck(cpu, data):
+def expected_deck(data):
     """Compare every count and card, including the zeroed tails of the arrays."""
     expected = bytearray(0xC0)
     pos = 8
@@ -36,8 +37,7 @@ def check_deck(cpu, data):
         expected[array_offset:array_offset + 2 * count] = data[pos:pos + 2 * count]
         pos += 2 * count
     check("YDC size", pos, len(data))
-    if cpu.mem_read(DECK, 0xC0) != expected:
-        raise SystemExit("Deck_Load produced an unexpected deck")
+    return expected
 
 
 def run(root: Path, image: Path):
@@ -53,7 +53,7 @@ def run(root: Path, image: Path):
     addresses = {
         name: int(address, 16)
         for address, name in re.findall(
-            r"^\s*([0-9A-F]{8}) [0-9A-F]{8} \.text\s+(\w+)\s", symbols, re.MULTILINE
+            r"^\s*([0-9A-F]{8}) [0-9A-F]{8} \.(?:text|data|bss)\s+(\w+)\s", symbols, re.MULTILINE
         )
     }
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
@@ -119,7 +119,10 @@ def run(root: Path, image: Path):
         check("deck loaded", call("Deck_Load", DECK, ptr), 1)
         if events[-2:] != [path.lower(), "free"]:
             raise SystemExit(f"deck {i}: bad load sequence {events}")
-        check_deck(cpu, files[path.lower()])
+        if cpu.mem_read(DECK, 0xC0) != expected_deck(files[path.lower()]):
+            raise SystemExit(f"Deck_Load produced an unexpected deck for {i}")
+
+    check_duelists(root, cpu, addresses, files, stems, tables, events, expected_deck)
 
     for i in range(286, 301):
         events.clear()
@@ -135,7 +138,7 @@ def run(root: Path, image: Path):
 
     # Supply synthetic IDs with the unrelated name and appearance setup stubbed.
     intercept(
-        "DuelSetup_SetName", "func_0201addc", "func_0201ae84",
+        "DuelSetup_SetName", "func_0201addc", "DuelProfile_ReadOpponentStatus",
         "DeckList_GetFilePath", "DeckList_GetName",
     )
     # Overlay 7 splits the word returned by 0x02017778 into two deck indices.
@@ -164,7 +167,7 @@ def run(root: Path, image: Path):
             raise SystemExit(f"caller probe {i}: {events}, expected {expected}")
     print(
         f"{root} with {image} OK: {len(stems)} decks, 15 fixed paths, fallback, "
-        "49 pairs, 33 caller probes"
+        "49 pairs, 33 caller probes, player and opponent records"
     )
     return stems
 

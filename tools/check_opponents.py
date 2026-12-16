@@ -185,7 +185,7 @@ def verify(root, image, scan_ids=False):
         cpu.mem_write(mode, struct.pack("<H", secondary))
         cpu.mem_write(OUTPUT - 1, b"\xA5" * 14)
         if explicit is None:
-            run(addresses["func_0201ae84"] | 1, RETURN, identifier, OUTPUT)
+            run(addresses["DuelProfile_ReadOpponentStatus"] | 1, RETURN, identifier, OUTPUT)
         else:
             run(addresses["func_0201addc"] | 1, RETURN, identifier, explicit, OUTPUT)
         expected = bytearray(12)
@@ -219,7 +219,7 @@ def verify(root, image, scan_ids=False):
     identifiers = {}
     for i in range(opponents.COUNT):
         identifier = run(addresses["func_02019ca4"] | 1, RETURN, i)
-        mapped = run(addresses["func_0201a428"] | 1, RETURN, identifier)
+        mapped = run(addresses["DeckList_GetParticipantRow"] | 1, RETURN, identifier)
         check("mapped row", mapped, 0 if i in (1, 277) else 93 if i >= 286 else i)
         identifiers[identifier] = mapped
         probe(identifier, mapped)
@@ -234,7 +234,7 @@ def verify(root, image, scan_ids=False):
             character(identifier, mapped, side, marked=False)
     if scan_ids:
         for identifier in range(65536):
-            mapped = run(addresses["func_0201a428"] | 1, RETURN, identifier)
+            mapped = run(addresses["DeckList_GetParticipantRow"] | 1, RETURN, identifier)
             check(f"participant {identifier}", mapped, identifiers.get(identifier, 0))
     print(f"{root} OK: {len(set(identifiers.values()))} mapped rows, 301 explicit rows, both sides, "
           f"row 3 offset {-16 * offsets[3]}, value {rows[3][1]}")

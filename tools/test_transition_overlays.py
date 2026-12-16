@@ -424,7 +424,21 @@ def test_tutorial_dispatch_after_main_growth():
     struct.pack_into("<I", shifted, 0, 0x021522F4 + 128)
     struct.pack_into("<I", original, len(original) - 4, 0x0214651C)
     struct.pack_into("<I", shifted, len(shifted) - 4, 0x0214651C + 128)
+    profile = 0x0212406C
+    fields = {
+        0x02017FC0: 0, 0x02017FC4: 0xE0, 0x02017FC8: 0x40, 0x02017FCC: 0x20,
+        0x02017FD0: 0x80, 0x02017FD4: 0xC0, 0x02017FD8: 0x3300,
+        0x02017FF4: 0, 0x020180CC: 0x2400,
+    }
+    for site, field in fields.items():
+        struct.pack_into("<I", original, site - start, profile + field)
+        struct.pack_into("<I", shifted, site - start, profile + field + 128)
     check_callbacks("main", start, original, shifted, layout)
+    for site in fields:
+        broken = shifted.copy()
+        broken[site - start] ^= 0x80
+        with pytest.raises(SystemExit, match=f"main callback/data {site:#010x}"):
+            check_callbacks("main", start, original, broken, layout)
     shifted[-4] ^= 0x80
     with pytest.raises(SystemExit, match="main callback/data 0x02019624"):
         check_callbacks("main", start, original, shifted, layout)

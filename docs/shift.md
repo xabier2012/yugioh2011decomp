@@ -550,6 +550,46 @@ timing and the meaning of the sample value remain unverified.
 
 ### New Game
 
+#### Existing profile warning
+
+With an existing profile, selecting New Game takes the branch at
+0x0217BE2C in overlay 31. The [title test](../tools/check_title.py)
+runs all seven profile languages with and without story flag 0x2C0F,
+using both keys and touch. To repeat the 28 cases per build, run
+`python tools/check_transition.py build/eur build/eur/shift-ov031`.
+
+* The menu starts on Continue. Up reaches New Game in one or two steps.
+  Pressing B together with A blocks the warning. Touch selects New Game
+  at (128, 48) or (128, 32) with the extra item visible. Release opens it.
+* The warning sets both words at context +0 and +4 to 1 and enables
+  layers 0xB00. Neither A nor Down confirms. B clears both words,
+  restores 0x800 and requests sound 0x4B. The test watches the whole
+  0x3338-byte profile for writes, compares its bytes and checks that
+  no reset or second backup probe occurred. A can reopen the warning.
+* **START takes precedence over B inside this warning.** The handler
+  at 0x0217B9E0 displays the initialization message, calls `Save_Reset`
+  and then `Save_InvalidateBackup`. It sets context +0x2C to 1 and the
+  dispatcher increments it to 2 on the same update. B cannot cancel
+  during the countdown. The update starting at 180 calls
+  `Save_InitProfile`, then `Save_Reset`, sets +0x0C and begins the fade.
+
+The [two GAME strings](formats/game_text.md#new-game-warning) share
+the frame loader at 0x021799E0. It submits the first row of
+`/common/MojiWaku.LZ5bg` at Y = 6, repeats the middle row 12 or 4 times
+and submits the bottom row at Y = 19 or 11. The test checks both
+PALT and BGDT dispatches per row. The text destinations are +0x40
+and +0x3040 relative to the sub engine's BG0 character base. The intro
+can leave that base at 0x06204000 instead of 0x06200000.
+
+The static check covers five more pointers in overlay 31. The CPU
+test detected nine single-bit changes in `shift-ov031` RAM. It uses
+synthetic profile bytes, intercepts save operations and checks the
+arguments to the text renderer. It stops before the next scene.
+The [melonDS check](formats/multicell.md#new-game-confirmation) covers
+the separate route without a profile.
+
+#### Setup after selection
+
 `ninja shift-setup` grows overlay 13 by 64 bytes and overlay 18 by 160.
 Both start at 0x0214C840. Check the two pointers at 0x0217D1AC in overlay 31.
 They change from 0x0214CEF4 and 0x0214E104 to 0x0214CF34 and 0x0214E1A4.

@@ -320,8 +320,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     checks both map panels, tile flips and the blend over the moving
     background. The [New Game test](formats/multicell.md#new-game-confirmation)
     follows the label and exposed wing through confirmation and the fade
-    to black in six languages. Next, trace the branch at 0x0217BE2C
-    with a synthetic existing profile and test how to cancel the prompt.
+    to black in six languages. With a synthetic profile, the
+    [warning test](shift.md#existing-profile-warning) checks the frame,
+    messages, cancellation and intercepted reset sequence in seven
+    languages. Next, verify New Game EX at 0x0217BEF4 with story flag
+    0x2C0F set and trace both choices for GAME message 7511.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and
     animations from resource names, binary records and optional texture blocks.
 36. [Model palettes](formats/nsb.md#edit-model-colors) expose 858,272

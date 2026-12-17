@@ -517,6 +517,10 @@ remains open.
 
 ### New Game confirmation
 
+An existing profile opens a [warning](../shift.md#existing-profile-warning)
+with text and a background frame. The blink and fade test below starts
+with an empty save.
+
 On the [no-profile route](../shift.md#follow-the-transition-from-overlay-2-to-16),
 number the draw that accepts A as tick 0. Overlay 31 submits New Game
 on ticks 0, 4, 8, 12, 16, 20, 21, 25, 29 and 33. When it skips the

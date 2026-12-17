@@ -25,7 +25,7 @@ from check_overlay18 import check_menu_destination, check_overlay18_menu
 from check_portrait import check_portrait
 from check_save_variables import check_save_variables
 from check_shift import check, overlays
-from check_title import check_labels, check_overlay18, check_title
+from check_title import TitleWarning, check_labels, check_overlay18, check_title
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
     UC_ARM_REG_CPSR,
@@ -2083,6 +2083,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     cpu.mem_map(0x04000000, 0x2000)
     cpu.mem_map(0x05000000, 0x1000)
     cpu.mem_map(0x06000000, 0x80000)
+    cpu.mem_map(0x06200000, 0x20000)
     cpu.mem_map(0x06608000, 0x1000)
     cpu.mem_map(0x06800000, 0xA4000)
     cpu.mem_map(0x07000000, 0x1000)
@@ -2391,6 +2392,15 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
                 load("ov031")
                 load("ov028")
 
+    for language in range(7):
+        for extra in (0, 1):
+            for stylus in (False, True):
+                warning = TitleWarning(language, graphics, bin2)
+                check_title(cpu, addresses, call, word, store, 1, extra, stylus, selection=0, warning=warning)
+                cpu.mem_write(0x02000000, snapshot)
+                load("ov031")
+                load("ov028")
+
     def consume_setup():
         consume(
             7,
@@ -2672,7 +2682,8 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "frame poll, transfer queue, "
         "GX copies, gradients, bank reset, arrays, "
         "displays, sprite order and affine slots, touch sampling and tap history, windows, fades, Flash paths, "
-        f"frame queue drain and expiry, 2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
+        f"frame queue drain and expiry, 2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, "
+        "New Game warnings in 7 languages, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
         "gender, name, appearance, menu dialogs, collection threshold, 34 submenu actions, "
         "20 frame loop cases, 25 tutorial fields and queues, 29 setup and 2 start graphics per lesson, "

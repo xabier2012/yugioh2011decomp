@@ -60,6 +60,22 @@ type and icon are 500, 530, 550 and 570. See the [constants](../../include/card.
 and `Card_GetTypeText` for the type remapping. `Text_Get(1)` composes
 a message from tokens supplied by overlay 3.
 
+### New Game warning
+
+The [title warning](../shift.md#existing-profile-warning) uses two
+entries in `game_<L>.jsonl` for each of the seven profile languages.
+ID 802 asks whether to erase the save. ID 45 reports initialization.
+Keep the button names and inline formatting in the warning. The
+separate New Game EX option uses ID 7511.
+
+To check an edit in memory, prefix the Spanish `text` fields of 45
+and 802 with `[TEST] ` and rebuild both tables with `game_text.build_files`.
+The padded record for 45 grows by eight bytes, moving 802 from offset
+0x18F8 to 0x1900. In the overlay 31 CPU test, supplying that pair
+to `TitleWarning` in `shift-ov031` delivered both updated pointers
+and strings to the text renderer. Rebuilding the original rows restored
+both files byte for byte. This test does not measure text fit on screen.
+
 ### Formatting and limits
 
 Keep percent sequences in their original order within each ID. The

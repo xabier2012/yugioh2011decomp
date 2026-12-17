@@ -1,13 +1,18 @@
 """Exercise overlay 31 from the intro through New Game and Wi-Fi."""
 
+import struct
+
+import ntbg
+from card_text import LANGUAGES
 from check_shift import check
-from unicorn import UC_HOOK_CODE
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
     UC_ARM_REG_PC,
     UC_ARM_REG_R0,
     UC_ARM_REG_R1,
     UC_ARM_REG_R2,
+    UC_ARM_REG_R3,
     UC_ARM_REG_SP,
 )
 
@@ -112,7 +117,155 @@ def check_labels(cpu, addresses, call, word, store):
     cpu.hook_del(handle)
 
 
-def check_title(cpu, addresses, call, word, store, profile, extra, stylus, selection=3):
+class TitleWarning:
+    """Supply the loaded GAME files and the Common frame for a synthetic profile."""
+
+    STUBS = (
+        "File_Load", "File_Free", "func_0201b5e0", "func_0201ba04",
+        "func_02003368", "func_02003438", "func_02006fac", "func_020034e0",
+        "func_ov031_0217b734", "func_ov031_0217b640", "Save_InvalidateBackup", "Save_InitProfile",
+    )
+    PANEL = 0x02310000
+    INDEX = 0x02320000
+    TEXT = 0x02330000
+
+    def __init__(self, language, graphics, messages):
+        self.language = language
+        suffix = LANGUAGES[language]
+        self.index = messages[f"game_indx_{suffix}.bin"]
+        self.text = messages[f"game_text_{suffix}.bin"]
+        self.panel = ntbg.decode(graphics["/common/mojiwaku.lz5bg"])
+        self.blocks = ntbg.blocks(self.panel)
+        if len(self.index) > self.TEXT - self.INDEX or len(self.text) > 0x80000 or len(self.panel) > 0x10000:
+            raise SystemExit("title warning resources exceed test workspace")
+        self.rows = []
+        self.events = []
+
+    def hook(self, cpu, name, arg, addr, word, store):
+        r1, r2, r3 = (cpu.reg_read(reg) for reg in (UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3))
+        if name == "GameText_Load":
+            check("warning language", arg, self.language)
+            cpu.mem_write(self.INDEX, self.index)
+            cpu.mem_write(self.TEXT, self.text)
+            files = addr["data_ov031_021cacc4"]
+            store(files + 0x1C, self.INDEX)
+            store(files + 0x20, self.TEXT)
+        elif name == "File_Load":
+            path = bytes(cpu.mem_read(arg, 32)).split(b"\0", 1)[0]
+            if (path, r1, r2) != (b"/common/MojiWaku.LZ5bg", 4, 0):
+                raise SystemExit(f"unexpected title panel load {path}, {r1}, {r2}")
+            self.events.append("load")
+            cpu.mem_write(self.PANEL, self.panel)
+            return self.PANEL
+        elif name in ("func_0201b5e0", "func_0201ba04"):
+            tag = b"PALT" if name == "func_0201b5e0" else b"BGDT"
+            check("warning panel", word(arg), self.PANEL)
+            check("warning block", r1, self.PANEL + self.blocks[tag][0] - ntbg.BLOCK.size)
+            self.rows.append((tag, word(arg + 0x18), word(arg + 0x24)))
+        elif name == "File_Free":
+            check("release warning panel", arg, self.PANEL)
+            self.events.append("free")
+        elif name == "func_02006fac":
+            sp = cpu.reg_read(UC_ARM_REG_SP)
+            check("warning font", arg, addr["data_020b2534"])
+            check("warning text mode", r3, 1)
+            check("warning text argument 5", word(sp), 2)
+            check("warning text argument 6", word(sp + 4), 12)
+            # BG0 can retain a different character base after the intro.
+            base = 0x06200000 + ((word(0x04001008) >> 2) & 15) * 0x4000
+            self.events.append(("text", r1, r2 - base))
+        elif name in ("Save_Reset", "Save_InvalidateBackup", "Save_InitProfile"):
+            self.events.append(name)
+            return int(name == "Save_Reset")
+        return 0
+
+    def panel_events(self, cpu, message):
+        offset, end = struct.unpack_from("<II", self.index, message * 4)
+        if not offset < end <= len(self.text):
+            raise SystemExit(f"invalid GAME span for title message {message}")
+        if cpu.mem_read(self.TEXT + offset, end - offset) != self.text[offset:end]:
+            raise SystemExit(f"changed GAME bytes for title message {message}")
+        return ["load", "free", ("text", self.TEXT + offset, 0x40 if message == 802 else 0x3040)]
+
+    def check_rows(self, height):
+        expected = []
+        for i in range(height + 2):
+            source = 0 if i == 0 else 2 if i == height + 1 else 1
+            # Source rectangle (0, row, 32, row + 1), destination (0, 6 + i).
+            rect = ((source + 1) << 24) | (32 << 16) | (source << 8)
+            for tag in (b"PALT", b"BGDT"):
+                expected.append((tag, (6 + i) << 7, rect))
+        if self.rows != expected:
+            raise SystemExit(f"unexpected title panel rows {self.rows}")
+        self.rows.clear()
+
+    def exercise(self, cpu, frame, word, store, context, route, touch, phase, extra, stylus, probes, cues):
+        """Cancel, reopen and observe START with every save operation intercepted."""
+        if stylus:
+            store(touch, 128)
+            store(touch + 4, 32 if extra else 48)
+            store(touch + 0x24, 1)
+            frame()
+            check("press before warning", word(context), 0)
+            check("touch selects New Game", word(route), 0)
+            store(touch + 0x24, 0)
+            store(touch + 0x30, 1)
+            frame()
+            store(touch + 0x30, 0)
+        else:
+            for index in ([1, 0] if extra else [0]):
+                frame(0x40)
+                check("up to New Game", word(route), index)
+            frame(3)
+            check("B vetoes A", word(context), 0)
+            if self.events:
+                raise SystemExit(f"premature warning events {self.events}")
+            frame(1)
+
+        def state(opened, timer=0, confirmed=0):
+            check("warning phase", word(phase), 5)
+            check("warning route", word(route), 0)
+            check("warning open", word(context), opened)
+            check("warning confirmation", word(context + 12), confirmed)
+            check("warning timer", word(context + 0x2C), timer)
+            check("warning layers", word(0x04001000) & 0x1F00, 0xB00 if opened else 0x800)
+
+        expected = self.panel_events(cpu, 802)
+        state(1)
+        check("warning kind", word(context + 4), 1)
+        self.check_rows(12)
+        for keys in (0, 1, 0x80):
+            frame(keys)
+            state(1)
+        frame(2)
+        state(0)
+        check("cancelled warning kind", word(context + 4), 0)
+        if self.events != expected or probes != [2] or cues[-2:] != [0x55, 0x4B]:
+            raise SystemExit(f"cancelled warning {self.events}, probes {probes}, sounds {cues}")
+
+        frame(1)
+        state(1)
+        self.check_rows(12)
+        # START takes precedence over B. The dispatcher increments the initial 1 immediately.
+        frame(8 | (2 if extra else 0))
+        state(1, 2)
+        self.check_rows(4)
+        expected = expected * 2 + self.panel_events(cpu, 45) + ["Save_Reset", "Save_InvalidateBackup"]
+        if self.events != expected:
+            raise SystemExit(f"warning START events {self.events}")
+        for timer in range(3, 181):
+            frame(2 if timer in (3, 180) else 0)
+            state(1, timer)
+        if self.events != expected:
+            raise SystemExit(f"early warning completion {self.events}")
+        frame(2)
+        state(0, confirmed=1)
+        expected += ["Save_InitProfile", "Save_Reset"]
+        if self.events != expected or probes != [2] or cues[-2:] != [0x55, 0x4A]:
+            raise SystemExit(f"warning completion {self.events}, probes {probes}, sounds {cues}")
+
+
+def check_title(cpu, addresses, call, word, store, profile, extra, stylus, selection=3, *, warning=None):
     current = addresses["gGameState"]
     stage = addresses["gDuelSetup"] + 0x64
     buttons = addresses["gDuelSetup"] + 0x54
@@ -122,6 +275,12 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus, selec
     route = menu + 0x10
     pending = addresses["gOverlayState"] + 32
     stubs = {addresses[name]: name for name in STUBS}
+    if warning:
+        del stubs[addresses["Card_InitFiles"]]
+        stubs.update({addresses[name]: name for name in warning.STUBS})
+        save = addresses["gSaveProfile"]
+        cpu.mem_write(save, b"\xA5" * 0x3338)
+        store(save + 0x2438, warning.language << 8)
     cues, probes, releases, resets = [], [], [], []
     labels = []
 
@@ -131,7 +290,9 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus, selec
             return
         arg = uc.reg_read(UC_ARM_REG_R0)
         result = 0
-        if name == "Heap_Alloc":
+        if warning and (name in warning.STUBS or name in ("GameText_Load", "Save_Reset")):
+            result = warning.hook(uc, name, arg, addresses, word, store)
+        elif name == "Heap_Alloc":
             check("title allocation", arg, 0x1A4)
             result = 0x02300000
         elif name == "func_ov028_0214c8e4":
@@ -155,7 +316,7 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus, selec
         check("premature title request", word(pending), 0)
         labels.clear()
         store(buttons, keys)
-        call(word(current))
+        call(word(current), limit=80000 if warning else 20000)
 
     # Save_Load is stubbed. The real flag reader checks story bit 0x2C0F.
     store(addresses["gSaveLoadState"], profile)
@@ -187,6 +348,19 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus, selec
             visible.append(1)
         visible.append(2)
     visible.append(3)
+
+    if warning:
+        def watch(uc, access, address, size, value, user_data):
+            raise SystemExit(f"unexpected profile write at {address:#x}")
+
+        before = bytes(cpu.mem_read(save, 0x3338))
+        guard = cpu.hook_add(UC_HOOK_MEM_WRITE, watch, begin=save, end=save + len(before) - 1)
+        warning.exercise(cpu, frame, word, store, context, route, touch, phase, extra, stylus, probes, cues)
+        if cpu.mem_read(save, len(before)) != before:
+            raise SystemExit("title warning changed the synthetic save profile")
+        cpu.hook_del(guard)
+        cpu.hook_del(handle)
+        return
 
     if stylus:
         if selection == 0:

@@ -27,7 +27,7 @@ const char *Duelist_GetName(s32 participantId) {
     if (row > 1) {
         if (row <= PARTICIPANT_TEXT_LAST) {
             // The story flag substitutes another participant's name.
-            if (row == 108 && func_0201b36c(0x2798)) {
+            if (row == 108 && Save_GetVariable(0x2798)) {
                 row = 70;
             }
             return GameText_Get(names[row]);

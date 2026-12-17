@@ -14,10 +14,8 @@
 
 s32 Link_GetMode(void);
 BOOL func_02011b84(void);
-s32 DeckList_MapIndexToParticipant(s32 deckIndex);
-s32 DeckList_GetParticipantRow(s32 participantId);
 void func_0201b2ac(s32 id, s32 value);
-BOOL func_0201b36c(s32 flag);
+s16 Save_GetVariable(s32 id);
 void func_0201c0b4(void *handle, s32 textureOffset, s32 paletteOffset);
 void func_02052f50(void);
 // The library writes a twelve-byte identity from the profile block at +0x84.

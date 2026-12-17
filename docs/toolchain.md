@@ -107,6 +107,14 @@ Moving a Thumb call by two bytes can hide a neighboring instruction.
 score with differing coverage also prints this diagnostic without `--show`.
 Use objdiff to check relocation types, destinations and addends before linking.
 
+For large switches, check the lowest case even when it returns the
+default value. [`DeckList_GetParticipantRow`](../src/main/deck_participants.c)
+tests zero directly. Omitting `case 0` makes mwcc subtract seven
+before indexing the jump table and shortens the function by 16 bytes.
+If the bytes agree but objdiff decodes an inline pool as instructions,
+compare the ARM mapping symbols at both boundaries. See the
+[participant switch analysis](dsd_fixes.md#23-participant-switches).
+
 In [Story_PrepareDuel](../src/main/story_duel.c), treating the option bits
 as a standalone global delayed the literal load into r6 until after
 `Bytes_ReadLE16`. The call moved from +0x8A to +0x88 despite the correct

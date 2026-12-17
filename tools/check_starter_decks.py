@@ -103,12 +103,12 @@ def check_names(cpu, addr, call):
 
     def observe(uc, pc, size, name):
         trace.append((name, uc.reg_read(UC_ARM_REG_R0)))
-        result = flag if name == "func_0201b36c" else TEXT
+        result = flag if name == "Save_GetVariable" else TEXT
         uc.reg_write(UC_ARM_REG_R0, result)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
     hooks = []
-    for name in ("GameText_Get", "Card_GetName", "func_0201b36c"):
+    for name in ("GameText_Get", "Card_GetName", "Save_GetVariable"):
         hooks.append(cpu.hook_add(UC_HOOK_CODE, observe, name, begin=addr[name], end=addr[name]))
     try:
         for index in range(301):
@@ -118,7 +118,7 @@ def check_names(cpu, addr, call):
                 selected = 70 if flag and row == 108 else row
                 text = struct.unpack("<H", cpu.mem_read(addr["gParticipantNameIds"] + 2 * selected, 2))[0]
                 card = 113 <= row <= 252 or row in (278, 279) or (253 <= row <= 277 and text >= 1000)
-                expected = [("func_0201b36c", 0x2798)] if row == 108 else []
+                expected = [("Save_GetVariable", 0x2798)] if row == 108 else []
                 expected.append(("Card_GetName" if card else "GameText_Get", text))
                 for key in (index, index | 0x80000000):
                     trace.clear()
@@ -142,7 +142,7 @@ def check_names(cpu, addr, call):
                 cpu.mem_write(pointer, struct.pack("<H", text))
                 trace.clear()
                 check("controlled name", call("DeckList_GetParticipantName", row), TEXT)
-                expected = [("func_0201b36c", 0x2798)] if row == 108 else []
+                expected = [("Save_GetVariable", 0x2798)] if row == 108 else []
                 if trace != expected + [(bank, text)]:
                     raise SystemExit(f"controlled row {row}, text {text}: {trace}")
             finally:

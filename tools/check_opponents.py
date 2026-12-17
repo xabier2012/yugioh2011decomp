@@ -108,16 +108,16 @@ def verify(root, image, scan_ids=False):
             check("status lock", arg, LOCK)
         elif name == "RomFile_Close":
             return
-        elif name == "func_0201b36c":
+        elif name == "Save_GetVariable":
             check("story flag", arg, 0x279A)
-            result = flag
+            return
         elif name == "Heap_Free":
             check("released status", arg, buffers.pop())
         uc.reg_write(UC_ARM_REG_R0, result)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
     cpu.hook_add(UC_HOOK_MEM_READ, read, begin=TABLE, end=TABLE + len(offsets) - 1)
-    for name in ("Heap_Alloc", *READ, "func_0201b36c", "Heap_Free"):
+    for name in ("Heap_Alloc", *READ, "Save_GetVariable", "Heap_Free"):
         address = addresses[name]
         cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address)
 
@@ -176,9 +176,9 @@ def verify(root, image, scan_ids=False):
         check("display offset", cpu.reg_read(UC_ARM_REG_R3), offset & 0xFFFFFFFF)
 
     def probe(identifier, mapped, explicit=None, story=0, secondary=False):
-        nonlocal flag
         selected = mapped if explicit is None else explicit
-        flag = story
+        # 0x279A is bit 2 of byte 17 in the story flag bank at +0xC4.
+        cpu.mem_write(addresses["gStorySave"] + 0xD5, bytes([0xFB | (story << 2)]))
         calls.clear()
         row_reads.clear()
         mode = addresses["gDuelSetup"] + 0x7AA
@@ -200,7 +200,7 @@ def verify(root, image, scan_ids=False):
             else:
                 expected[4] = (expected[4] - 1) & 0xFF
                 if mapped == 78:
-                    sequence.append("func_0201b36c")
+                    sequence.append("Save_GetVariable")
                     if story:
                         expected[4] = 131
             if secondary and mapped >= 113:
@@ -215,10 +215,20 @@ def verify(root, image, scan_ids=False):
         if calls != sequence or cpu.mem_read(OUTPUT - 1, 14) != b"\xA5" + expected + b"\xA5":
             raise SystemExit(f"status mismatch for row {selected}, mapped {mapped}: {calls}")
 
-    flag = 0
+    mapper = addresses["DeckList_MapIndexToParticipant"] | 1
+    portrait = addresses["DeckList_ResolvePortrait"] | 1
+    npc = 1 << 31
+    for index in (opponents.COUNT, npc - 1, npc, 0xFFFFFFFF):
+        check("unmapped deck index", run(mapper, RETURN, index), 0)
+        check("unmapped NPC portrait", run(portrait, RETURN, index | npc), npc)
+    for identifier in (65536, npc - 1, npc, 0xFFFFFFFF):
+        check("unmapped participant", run(addresses["DeckList_GetParticipantRow"] | 1, RETURN, identifier), 0)
+
     identifiers = {}
     for i in range(opponents.COUNT):
-        identifier = run(addresses["DeckList_MapIndexToParticipant"] | 1, RETURN, i)
+        identifier = run(mapper, RETURN, i)
+        check("unmarked portrait", run(portrait, RETURN, i), i)
+        check("NPC portrait", run(portrait, RETURN, i | npc), npc | (identifier % 1000))
         mapped = run(addresses["DeckList_GetParticipantRow"] | 1, RETURN, identifier)
         check("mapped row", mapped, 0 if i in (1, 277) else 93 if i >= 286 else i)
         identifiers[identifier] = mapped
@@ -228,7 +238,7 @@ def verify(root, image, scan_ids=False):
             probe(identifier, mapped, story=1)
         if i in (112, 113, 282, 283, 284, 285):
             probe(identifier, mapped, explicit=3, secondary=True)
-            probe(identifier, mapped, secondary=True)
+            probe(identifier, mapped, secondary=0x5A01)
         for side in range(2):
             character(identifier, mapped, side)
             character(identifier, mapped, side, marked=False)

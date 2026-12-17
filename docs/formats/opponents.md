@@ -46,8 +46,8 @@ the European tables. The readers do not enforce those limits.
 
 ## Lookup paths
 
-`DuelProfile_ReadOpponentStatus` at 0x0201AE84 calls
-`DeckList_GetParticipantRow` at 0x0201A428 to map a participant ID. Rows 0
+[`DuelProfile_ReadOpponentStatus`](../../src/main/opponent_status.c) at 0x0201AE84 calls
+[`DeckList_GetParticipantRow`](../../src/main/deck_participants.c) at 0x0201A428 to map a participant ID. Rows 0
 and 1 return a zero-filled record. Otherwise the file read starts at
 12 times the mapped row. The output selector is the stored byte minus
 one, except that row 78 uses 131 when flag 0x279A is set.
@@ -66,7 +66,9 @@ the selector zero unless the participant maps to rows 282–285, which
 select 69, 89, 24 and 82 respectively. With the secondary lookup flag
 set and explicit row 3, mapped row 112 leaves the value at +2 alone.
 Rows 113 and 282–285 replace it with their own value at +2. The test
-checks the nested read, both frees and restoration of the flag.
+checks the nested read, both frees and restoration of the full 16-bit
+mode, including a test with 0x5A01. `DuelProfile_ReadMappedValue`
+clears the mode during the second lookup to prevent another nested read.
 
 The calls at 0x0201AE0A and 0x0201AEB8 pass `/Bin/EnemyStatus.bin`,
 the byte offset, length 12 and a temporary buffer to
@@ -87,7 +89,7 @@ display state. The fallback writes −16 without reading the table.
 
 The [reader check](../../tools/check_opponents.py) ran on the base, mod
 and 17 shifted links. Scanning all 65,536 unsigned 16-bit IDs reached
-284 distinct rows. Starting from the reverse mapper at 0x02019CA4,
+284 distinct rows. Starting from the [forward lookup](../code_progress.md#deck-participants-and-opponent-status) at 0x02019CA4,
 rows 1 and 277 round-trip to 0 and rows 286–300 to 93. The explicit
 reader can still use those later rows. The [deck filename index](cards.md#deck-filename-index)
 has separate bounds.
@@ -95,6 +97,7 @@ has separate bounds.
 The row 3 edit changed only character byte 3 and status byte 38.
 The mod, `shift` and `shift-ov003` readers agreed on both values.
 Restoring the CSV reproduced the original ROM. These checks supply
-file data and heap storage, control the story flag and run the two
+file data and heap storage, run `Save_GetVariable` with bit 2 at
+`gStorySave + 0xD5` clear and set, and run the two
 display lookups separately from rendering. The on-screen effect and
 the status fields' influence on duel play remain unverified.

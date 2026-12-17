@@ -43,8 +43,8 @@ void DuelSetup_Reset(void) {
     gDuelSetup.unk_0B4 = 0;
     gDuelSetup.unk_0B8 = -1;
     gDuelSetup.playerSlot = 0;
-    if (func_0201b36c(0x2733) == FALSE && func_0201b36c(0x2734) == FALSE &&
-        func_0201b36c(0x2735) == FALSE) {
+    if (Save_GetVariable(0x2733) == FALSE && Save_GetVariable(0x2734) == FALSE &&
+        Save_GetVariable(0x2735) == FALSE) {
         gDuelSetup.unk_488 = 2;
     }
     gDuelSetup.slotOptions[0] = 0;
@@ -155,9 +155,9 @@ void DuelSetup_InitStoryMode8(s32 arg, s32 param) {
         gDuelSetup.deckNameLanguages[1] = SAVE_PROFILE->language;
         gDuelSetup.participantIds[1] = row;
     } else {
-        if (func_0201b36c(0x275C)) {
+        if (Save_GetVariable(0x275C)) {
             row = 281;
-        } else if (func_0201b36c(0x275D)) {
+        } else if (Save_GetVariable(0x275D)) {
             row = 280;
         }
         gDuelSetup.deckParticipants[1] = DeckList_MapIndexToParticipant(row);
@@ -426,7 +426,7 @@ s32 DuelSetup_Update(void) {
                     DuelSetup_SetOpponentFromRow(1, gDuelSetup.deckParticipants[1], gDuelSetup.participantIds[1]);
                 } else if (gDuelSetup.roundIndex < 3 && gDuelSetup.unk_458 == 4) {
                     s32 group = 0;
-                    if (!func_0201b36c(0x29D0) && func_0201b36c(0x29D4)) {
+                    if (!Save_GetVariable(0x29D0) && Save_GetVariable(0x29D4)) {
                         group = 1;
                     }
                     gDuelSetup.participantIds[1] = data_020a9f3c[group][gDuelSetup.roundIndex];

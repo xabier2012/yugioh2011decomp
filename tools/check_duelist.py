@@ -180,7 +180,7 @@ def check_partner_slots(cpu, addr, load, fixtures, files, stems, events, expecte
         elif name == "DeckList_GetName":
             calls.append((name, x))
             result = NAME + 0x100
-        elif name == "func_0201b36c":
+        elif name == "Save_GetVariable":
             calls.append((name, x))
             result = int(x == flag)
         elif name == "DuelProfile_ReadOpponentStatusByRow":
@@ -196,7 +196,7 @@ def check_partner_slots(cpu, addr, load, fixtures, files, stems, events, expecte
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
     hooks = [cpu.hook_add(UC_HOOK_MEM_WRITE, store, begin=setup, end=setup + 0x7E7)]
-    for name in ("Save_ReadDownload", "Duelist_GetName", "DeckList_GetName", "func_0201b36c",
+    for name in ("Save_ReadDownload", "Duelist_GetName", "DeckList_GetName", "Save_GetVariable",
                  "DuelProfile_ReadOpponentStatusByRow", "DuelProfile_ReadOpponentStatus",
                  "DuelSetup_SetOpponentFromRow"):
         pc = addr[name]
@@ -271,7 +271,7 @@ def check_partner_slots(cpu, addr, load, fixtures, files, stems, events, expecte
             put(0xF8, 1, language)
             put(0xFC, 58, named)
             if story:
-                trace.extend(("func_0201b36c", f) for f in range(0x2733, story + 1))
+                trace.extend(("Save_GetVariable", f) for f in range(0x2733, story + 1))
                 npc_id = (0x4C3, 0x8AC, 0x13A7, 0x2E)[story - 0x2733]
                 put(0x38C, 4, struct.pack("<I", npc_id | 0x80000000))
             elif row >= 286:

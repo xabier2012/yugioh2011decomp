@@ -29,6 +29,9 @@ typedef struct {
 s32 DeckList_GetCount(void);
 const char *DeckList_GetFilePath(s32 index);
 s32 DeckList_GetParticipantId(s32 deckIndex);
+s32 DeckList_MapIndexToParticipant(s32 deckIndex);
+u32 DeckList_ResolvePortrait(u32 appearance);
+s32 DeckList_GetParticipantRow(s32 participantId);
 const char *DeckList_GetParticipantName(s32 deckIndex);
 const char *DeckList_GetName(s32 index);
 BOOL Deck_Load(Deck *deck, const char *path);

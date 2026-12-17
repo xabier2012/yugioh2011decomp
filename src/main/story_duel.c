@@ -106,9 +106,9 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
     }
 
     // The second test of 0x29D0 is present in the original.
-    if (func_0201b36c(0x29D0) || func_0201b36c(0x29D4)) {
+    if (Save_GetVariable(0x29D0) || Save_GetVariable(0x29D4)) {
         gDuelSetup.unk_458 = 4;
-    } else if (func_0201b36c(0x29D0)) {
+    } else if (Save_GetVariable(0x29D0)) {
         gDuelSetup.unk_458 = 5;
     }
 
@@ -142,7 +142,7 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
         Save_SetProfileMode(1);
         DuelSetup_SetPlayer(0);
         DuelSetup_SetOpponent(1, DeckList_GetParticipantId(gDuelSetup.participantIds[1]));
-        if (func_0201b36c(0x278B)) {
+        if (Save_GetVariable(0x278B)) {
             switch (deck) {
             case 88:
                 option = 0;
@@ -151,7 +151,7 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
                 option = 1;
                 break;
             }
-        } else if (func_0201b36c(0x278C)) {
+        } else if (Save_GetVariable(0x278C)) {
             switch (deck) {
             case 91:
                 option = 0;
@@ -160,7 +160,7 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
                 option = 1;
                 break;
             }
-        } else if (func_0201b36c(0x278D)) {
+        } else if (Save_GetVariable(0x278D)) {
             switch (deck) {
             case 80:
                 option = 0;
@@ -169,7 +169,7 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
                 option = 1;
                 break;
             }
-        } else if (func_0201b36c(0x278E)) {
+        } else if (Save_GetVariable(0x278E)) {
             switch (deck) {
             case 95:
                 option = 0;
@@ -179,7 +179,7 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
                 option = 1;
                 break;
             }
-        } else if (func_0201b36c(0x278F)) {
+        } else if (Save_GetVariable(0x278F)) {
             switch (deck) {
             case 75:
                 option = 0;
@@ -205,7 +205,7 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
         DuelSetup_SetOpponent(1, DeckList_GetParticipantId(gDuelSetup.participantIds[1]));
         gDuelSetup.unk_0AC = 0;
         gDuelSetup.unk_088 = 8000;
-    } else if (gDuelSetup.mode == 8 || func_0201b36c(0x275C) || func_0201b36c(0x275D)) {
+    } else if (gDuelSetup.mode == 8 || Save_GetVariable(0x275C) || Save_GetVariable(0x275D)) {
         DuelSetup_InitStoryMode8(gDuelSetup.unk_088, 0);
         gDuelSetup.unk_0CC = 5;
         gDuelSetup.unk_07C = Bytes_ReadLE16(record + 0x1A);
@@ -307,14 +307,14 @@ void Story_SetPostDuelMode5(const u8 *record, const char *name) {
     SET_POST_DUEL_MODE(name, 5);
     // The final flag is queried even though both outcomes select 8.
     gDuelSetup.duelStage = 0;
-    if (func_0201b36c(0x2733)) {
+    if (Save_GetVariable(0x2733)) {
         gDuelSetup.unk_0CC = 5;
-    } else if (func_0201b36c(0x2734)) {
+    } else if (Save_GetVariable(0x2734)) {
         gDuelSetup.unk_0CC = 5;
-    } else if (func_0201b36c(0x2735)) {
+    } else if (Save_GetVariable(0x2735)) {
         gDuelSetup.unk_0CC = 8;
     } else {
-        func_0201b36c(0x2736);
+        Save_GetVariable(0x2736);
         gDuelSetup.unk_0CC = 8;
     }
 }

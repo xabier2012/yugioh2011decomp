@@ -13,6 +13,7 @@ typedef struct {
 } OpponentStatus;
 
 void DuelProfile_GetWeights(u8 *out);
+void DuelProfile_ReadOpponentStatusByRow(s32 participantId, s32 row, OpponentStatus *out);
 void DuelProfile_ReadOpponentStatus(s32 participantId, OpponentStatus *out);
 
 #endif // DUEL_PROFILE_H

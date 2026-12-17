@@ -2,7 +2,7 @@
 #pragma thumb on
 
 #include "duel_records.h"
-#include "functions.h"
+#include "deck.h"
 
 #define PAIR_COUNT 49
 

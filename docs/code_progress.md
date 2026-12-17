@@ -279,8 +279,8 @@ the fourth participant from the story value to the script value.
 connects the little-endian readers to the post-duel handlers. Its 1,408
 bytes and 87 text relocations bring the complete unit to 14 functions,
 1,940 bytes and 131 text relocations. The continuous stretch linked from C
-at 0x02014FF0–0x02019CA4 covers 180 functions in 29 complete code units
-with 1,215 text relocations.
+at 0x02014FF0–0x0201AF1C covers 186 functions in 31 complete code units
+with 1,239 text relocations.
 
 Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
 The routine copies the name, reads four slots and selects the source of
@@ -774,6 +774,37 @@ distinct probe colors for otherwise identical entries. It also checks
 100 gradients and 40 one- and two-player calls with the decoded LP bar.
 It intercepts file and heap operations and compares the entire destination
 and its guards. The resulting pixels still need checking in a duel.
+
+## Deck participants and opponent status
+
+The [participant switches](../src/main/deck_participants.c) and
+[status readers](../src/main/opponent_status.c) link six functions
+from C at 0x02019CA4–0x0201AF1C. They cover 4,726 code bytes, two
+alignment bytes and 24 text relocations. The second unit also owns
+the 24-byte path at 0x020AAC08. The report's code total grew by 20
+bytes when the [five final literals](dsd_fixes.md#23-participant-switches)
+were included in the first function.
+
+Edit the [shared list](../src/main/deck_participants.inc) in deck order.
+`PARTICIPANT` defines both directions. `DECK_ALIAS` defines just the
+forward case. Keep the explicit zero entry and the separate alias
+cases to reproduce both switch tables. The last 15 rows all select
+participant 227, whose canonical row is 93. The status reader can
+still fetch these rows by explicit index.
+
+Overlay 21 calls `DeckList_ResolvePortrait` at ten sites. At 0x02158C80
+the caller clears bit 31 before looking up the base NPC ID. The wrapper
+leaves unmarked values alone. For marked values it maps the index,
+takes the participant ID modulo 1,000 and restores the mark.
+
+Run the [opponent replay](../tools/check_opponents.py) with Unicorn.
+It checks both portrait paths for 301 rows, out-of-range values and
+the [status records](formats/opponents.md#lookup-paths). The optional
+scan checks the reverse switch for all 65,536 unsigned halfwords.
+
+```sh
+python tools/check_opponents.py build/eur build/eur/shift-ov003 --scan-ids
+```
 
 ## Overlay 3 phase display
 

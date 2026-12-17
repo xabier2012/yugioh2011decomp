@@ -366,7 +366,7 @@ python tools/dsd_fix.py merge-function main 0x02026b40 0x0202771c   # 20 relocs 
 
 Other functions in main with such relocations (from `relocs.txt`, a call whose target is
 inside the calling function): `func_02002478` (1), `func_02003fc0` (3), `func_0200496c` (3),
-`func_02005318` (3), `func_02006274` (9), `DeckList_GetParticipantRow` (2), `func_02022380` (1),
+`func_02005318` (3), `func_02006274` (9), `func_02022380` (1),
 `func_020614bc` (3), `func_02063714` (18). Apply the same command when one of them is
 decompiled.
 
@@ -705,6 +705,43 @@ includes one alignment byte after the offsets and two after the second
 color table. That makes two individual symbol comparisons fail even
 when the entire section matches. The [per-file compiler setting](toolchain.md)
 keeps both halfword tables at their original offsets.
+
+## 23. Participant switches
+
+The [forward switch](../src/main/deck_participants.c) has a 301-entry
+signed halfword table at 0x02019CBC. Add each offset to 0x02019CBE.
+Rows 279, 281, 282, 284 and 285 reach five PC-relative loads of
+1388, 1220, 5031, 1219 and 2220 at 0x0201A3F0–0x0201A404.
+Extend the function to include this 20-byte pool. In the reverse
+switch, two long branches at 0x0201A44C and 0x0201A470 stay within
+the function. Remove their relocations as in fix 7.
+
+```sh
+python tools/dsd_fix.py merge-function main 0x02019ca4 0x0201a404
+python tools/dsd_fix.py merge-function main 0x0201a428 0x0201ada8
+```
+
+Remove the unused labels at 0x0201AD88 and 0x0201AD92. Mark the first
+Thumb instruction after each interior pool with a local `kind:label(thumb)`
+at 0x0201A204 (row 171) and 0x0201AAA0 (ID 234). Mark the helper
+at 0x0201ADA8 and its unit's path at 0x020AAC08 local.
+
+dsd 0.12.1 still decodes the final five words as Thumb instructions.
+The linked map shows a `$d` at 0x0201A3F0. Declaring a separate variable
+there would overlap the function and fail the symbol check. Instead
+[the objdiff configuration step](../tools/objdiff_config.py) verifies
+the original branch destinations, five loads and return. It writes a
+comparison copy under `build/eur/comparison` and moves one redundant
+local `$d` from the last word of the first pool to the start of the
+second. The only difference is one `st_value` in `.symtab`. Neither
+the delink nor the compiler object changes. The linker reads neither
+the comparison copy nor the objdiff report.
+
+Without this mapping hint objdiff scored the forward switch at 99.137%
+despite identical bytes and relocations. With it the whole unit scores
+100%. Flipping one bit in each of the five compiled literals, a jump
+offset or the first instruction after the interior pool lowered the score
+in all seven trials. `ninja dis` still shows the last pool as instructions.
 
 ## Build settings that differ from zeldaret/ph
 

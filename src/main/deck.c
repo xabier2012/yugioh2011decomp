@@ -160,13 +160,13 @@ void DuelSetup_SetName(s32 slot, s32 id) {
     const char *name;
 
     if (gDuelSetup.unk_7AA == 0 && DeckList_GetParticipantRow(id & 0x7FFFFFFF) >= 286) {
-        if (func_0201b36c(0x2733)) {
+        if (Save_GetVariable(0x2733)) {
             name = GameText_Get(0x5BC);
-        } else if (func_0201b36c(0x2734)) {
+        } else if (Save_GetVariable(0x2734)) {
             name = GameText_Get(0x5BB);
-        } else if (func_0201b36c(0x2735)) {
+        } else if (Save_GetVariable(0x2735)) {
             name = GameText_Get(0x599);
-        } else if (func_0201b36c(0x2736)) {
+        } else if (Save_GetVariable(0x2736)) {
             name = GameText_Get(0x5A1);
         }
     } else {

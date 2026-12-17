@@ -86,15 +86,15 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    The [partner and opponent setters](code_progress.md#partner-and-opponent-slots)
    and [duelist transfers](code_progress.md#duelist-transfers) connect
    these units to the duel setup routines. The continuous run from
-   0x02014FF0 to 0x02019CA4 includes [story modes 8 and 9](code_progress.md#story-modes-8-and-9),
+   0x02014FF0 to 0x0201AF1C includes [story modes 8 and 9](code_progress.md#story-modes-8-and-9),
    [link duel setup](code_progress.md#link-duel-setup),
    [duel round progression](code_progress.md#duel-round-progression),
-   [starter decks and display names](code_progress.md#starter-decks-and-display-names)
-   and [duelist colors](code_progress.md#duelist-colors).
-   It covers 180 functions and 1,215 text relocations. Next, reconstruct
-   `DeckList_MapIndexToParticipant` at 0x02019CA4 and account for the
-   five words between its return and the next function at 0x0201A404.
-   Compare all [deck indices](formats/opponents.md) and the default path.
+   [starter decks and display names](code_progress.md#starter-decks-and-display-names),
+   [duelist colors](code_progress.md#duelist-colors) and the
+   [participant and status lookups](code_progress.md#deck-participants-and-opponent-status).
+   It covers 186 functions and 1,239 text relocations. Next, trace the
+   player slot test at 0x0201AF1C from overlay 7. Check the session slot
+   and two- or four-player conditions before 0x0201AF98.
    The [0xA81 replay](formats/rpg_ws.md#commands-0xa81-and-0xa82)
    covers mode 1, kinds 3–5 and modes 5–9. It still intercepts the loaders.
    Exercise the whole path through deck loading and display in a duel.

@@ -18,8 +18,6 @@
 #define DECK_SKIP_FIRST 280
 #define DECK_SKIP_LAST 281
 
-void DuelProfile_ReadOpponentStatusByRow(s32 participantId, s32 row, OpponentStatus *out);
-
 #define USE_SECOND_DECK ((gDuelSetup.mode == 3 || gDuelSetup.mode == 4) || \
                          (gDuelSetup.mode == 9 && gDuelSetup.unk_088 == 17))
 
@@ -138,13 +136,13 @@ void DuelSetup_SetOpponentFromRow(s32 slot, s32 participantId, s32 row) {
     if (row >= DECK_FIXED_FIRST) {
         if (data_020b910c.alternateOverlay18) {
             // The game assumes one of the four story flags is set.
-            if (func_0201b36c(0x2733)) {
+            if (Save_GetVariable(0x2733)) {
                 npc = 0x4C3;
-            } else if (func_0201b36c(0x2734)) {
+            } else if (Save_GetVariable(0x2734)) {
                 npc = 0x8AC;
-            } else if (func_0201b36c(0x2735)) {
+            } else if (Save_GetVariable(0x2735)) {
                 npc = 0x13A7;
-            } else if (func_0201b36c(0x2736)) {
+            } else if (Save_GetVariable(0x2736)) {
                 npc = 0x2E;
             }
             gDuelSetup.appearances[slot] = PORTRAIT_NPC_FLAG | npc;

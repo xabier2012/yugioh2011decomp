@@ -670,7 +670,8 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("check_modules", f"{DSD_CMD} {DSD_BASE_FLAGS} check modules --config-path $config_path --fail", description="CHECK modules")
     n.rule("check_symbols", f"{DSD_CMD} {DSD_BASE_FLAGS} check symbols --config-path $config_path --elf-path $elf_path --fail --max-lines 20", description="CHECK symbols")
     objdiff_args = f'--scratch --compiler {DECOMP_ME_COMPILER} --c-flags "{CC_FLAGS}" --custom-make ninja'
-    n.rule("objdiff", f"{DSD_CMD} {DSD_BASE_FLAGS} objdiff --config-path $config_path {objdiff_args}", description="OBJDIFF")
+    n.rule("objdiff", f"$python tools/objdiff_config.py $out $comparison {DSD_CMD} {DSD_BASE_FLAGS} "
+           f"objdiff --config-path $config_path {objdiff_args}", description="OBJDIFF")
     n.rule("objdiff_report", f"{OBJDIFF_CMD} report generate -o $out", description="REPORT $out")
     n.rule("code_progress", "$python tools/code_progress.py", description="CODE PROGRESS")
     n.rule("check_progress", "$python tools/code_progress.py --check-readme --inventory $inventory",
@@ -1203,7 +1204,11 @@ def write_builds(n: ninja_syntax.Writer, project: Project, files: dict[str, byte
     n.build("check", "phony", ["check_modules", "check_symbols"])
     n.newline()
 
-    n.build("objdiff.json", "objdiff", project.dsd_configs(), implicit=[DSD], variables={"config_path": project.arm9_config})
+    participant = "src/main/deck_participants.o"
+    comparison = (project.build / "comparison" / participant).as_posix()
+    n.build("objdiff.json", "objdiff", project.dsd_configs(),
+            implicit=[DSD, "tools/objdiff_config.py", (project.build / "delinks" / participant).as_posix()],
+            implicit_outputs=[comparison], variables={"config_path": project.arm9_config, "comparison": comparison})
     n.build("objdiff", "phony", "objdiff.json")
     report = (project.build / "report.json").as_posix()
     n.build(report, "objdiff_report", "objdiff.json", implicit=[OBJDIFF] + delink_outputs + source_objects)

@@ -47,7 +47,7 @@ def check_link_duel(root, addresses, table):
         if pc == addresses["Link_GetMode"]:
             trace.append("mode")
             return
-        if pc == addresses["func_0201b36c"]:
+        if pc == addresses["Save_GetVariable"]:
             flag = uc.reg_read(UC_ARM_REG_R0)
             trace.append(flag)
             value = int(flag == enabled)

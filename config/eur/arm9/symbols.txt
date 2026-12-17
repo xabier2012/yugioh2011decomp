@@ -1068,12 +1068,12 @@ Duelist_GetTeamName kind:function(thumb,size=0x28) addr:0x02019b64
 Duelist_BuildLpBarGradient kind:function(thumb,size=0xd8) addr:0x02019b8c
 Duelist_GetFacePartColor kind:function(thumb,size=0x20) addr:0x02019c64
 Duelist_GetThirdPartColor kind:function(thumb,size=0x20) addr:0x02019c84
-DeckList_MapIndexToParticipant kind:function(thumb,size=0x74c) addr:0x02019ca4
-func_0201a404 kind:function(thumb,size=0x22) addr:0x0201a404
+DeckList_MapIndexToParticipant kind:function(thumb,size=0x760) addr:0x02019ca4
+.L_0201a204 kind:label(thumb) addr:0x0201a204 local
+DeckList_ResolvePortrait kind:function(thumb,size=0x22) addr:0x0201a404
 DeckList_GetParticipantRow kind:function(thumb,size=0x980) addr:0x0201a428
-.L_0201ad88 kind:label(thumb) addr:0x0201ad88
-.L_0201ad92 kind:label(thumb) addr:0x0201ad92 local
-func_0201ada8 kind:function(thumb,size=0x34) addr:0x0201ada8
+.L_0201aaa0 kind:label(thumb) addr:0x0201aaa0 local
+DuelProfile_ReadMappedValue kind:function(thumb,size=0x34) addr:0x0201ada8 local
 DuelProfile_ReadOpponentStatusByRow kind:function(thumb,size=0xa8) addr:0x0201addc
 DuelProfile_ReadOpponentStatus kind:function(thumb,size=0x98) addr:0x0201ae84
 func_0201af1c kind:function(thumb,size=0x14) addr:0x0201af1c
@@ -1087,7 +1087,7 @@ func_0201b0d0 kind:function(thumb,size=0x20) addr:0x0201b0d0
 func_0201b0f0 kind:function(thumb,size=0x1b8) addr:0x0201b0f0
 func_0201b2a8 kind:function(thumb,size=0x2) addr:0x0201b2a8
 func_0201b2ac kind:function(thumb,size=0xc0) addr:0x0201b2ac
-func_0201b36c kind:function(thumb,size=0x94) addr:0x0201b36c
+Save_GetVariable kind:function(thumb,size=0x94) addr:0x0201b36c
 Display_InitLoadTarget kind:function(thumb,size=0x2c) addr:0x0201b400
 Display_GetScreenBase kind:function(thumb,size=0x50) addr:0x0201b42c
 Display_GetCharBase kind:function(thumb,size=0x5c) addr:0x0201b47c
@@ -6542,7 +6542,7 @@ data_020aaba8 kind:data(any) addr:0x020aaba8
 data_020aabc0 kind:data(any) addr:0x020aabc0
 sFirstStarterPath kind:data(any) addr:0x020aabd8 local
 sSecondStarterPath kind:data(any) addr:0x020aabf0 local
-data_020aac08 kind:data(any) addr:0x020aac08
+sOpponentStatusPath kind:data(any) addr:0x020aac08 local
 data_020aac20 kind:data(any) addr:0x020aac20
 data_020aac30 kind:data(any) addr:0x020aac30
 data_020aac50 kind:data(any) addr:0x020aac50

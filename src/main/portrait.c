@@ -8,7 +8,6 @@
 #include "mi.h"
 #include "os.h"
 
-#define PORTRAIT_NPC_PERIOD 1000
 #define PORTRAIT_FACE_MASK 0x1F
 #define PORTRAIT_STYLE_MASK 0x3E0
 #define PORTRAIT_FEMALE_FLAG 0x100000

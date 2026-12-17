@@ -57,7 +57,7 @@ def check_byte_readers(root, addresses, table):
             reads.append((name, arg))
             return
         result = 0
-        if name == "func_0201b36c":
+        if name == "Save_GetVariable":
             flags.append(arg)
             if stop_after_slots and arg == 0x29D0:
                 uc.reg_write(UC_ARM_REG_PC, STOP)
@@ -84,7 +84,7 @@ def check_byte_readers(root, addresses, table):
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
     for name in ("Bytes_ReadLE16", "Bytes_ReadLE32", "func_02051aac", "Card_InitFiles",
-                 "Card_LoadAll", "GameText_Load", "func_0201b36c", "Save_SetProfileMode",
+                 "Card_LoadAll", "GameText_Load", "Save_GetVariable", "Save_SetProfileMode",
                  "DuelSetup_SetPlayer", "DuelSetup_SetOpponent", "DuelSetup_SetOpponentFromRow", "GameText_Get",
                  "Card_GetName", "GameText_Free", "Card_FreeAll"):
         pc = addresses[name]

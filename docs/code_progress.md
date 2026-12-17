@@ -1357,6 +1357,9 @@ replays the path from stage 0 in overlay 2 through all four exits of
 for the first three startup stages and the overlay 31 stage handlers
 in the dispatcher tests. A separate pass executes all three title stages
 and reaches exits 0 and 3 with simulated buttons or touch.
+It checks the label submissions and brightness on all 35 updates
+from confirmation to black. The [New Game captures](formats/multicell.md#new-game-confirmation)
+sample the same transition in melonDS with no profile.
 Exit 0 runs the [New Game dispatchers](shift.md#new-game) at 0x0214CEF4
 in overlay 13 and 0x0214E104 in overlay 18. Separate runs cover controlled
 stage results and the actual setup handlers through [two outgoing requests](shift.md#main-menu-input-and-exits)

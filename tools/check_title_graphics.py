@@ -334,7 +334,41 @@ class TitleReplay(MulticellBuffers):
         self.run(start, start + 0x28, limit=100000)
         check("menu draw stack", self.cpu.reg_read(UC_ARM_REG_SP), STACK)
 
-    def draw_menu(self, slots, language, *, cycle):
+    def draw_confirmation(self, slots, language, draw_tick):
+        """Start just after A sets the confirmation flag in the no-profile menu."""
+        context = self.addr["data_ov031_021caf8c"]
+        owner = self.addr["data_ov031_021cab4c"]
+        phase = STACK - 0x2000
+        self.store(owner + 0x1C, phase)
+        self.store(phase + 8, 5)
+        self.store(owner + 0x10, 0)
+        self.store(context + 8, 0)
+        self.store(context + 12, 1)
+        self.store(context + 16, 0)
+        self.store(context + 20, 0)
+        self.store(context + 24, 0)
+        for tick in range(35):
+            self.calls.clear()
+            self.transfers.clear()
+            self.menu_pass(context, 0x1A8)
+            draw_tick += 1
+            sprites = []
+            if tick % 21 % 4 == 0:
+                sprites.append((slots[0], 0, (0, 48), 1))
+            sprites.extend((
+                (slots[3], 1, (0, 120), 1),
+                (slots[9], 0, (ICON_X[language][1], 128), draw_tick),
+                (slots[8], 0, (0, 48), draw_tick),
+                (slots[5], 1, (128, 80), draw_tick),
+                (slots[6], 0, (128, 80), draw_tick),
+                (slots[4], 0, (3, 156), draw_tick),
+            ))
+            self.verify_draw(sprites)
+            self.call("func_ov031_0217ca10", context)
+            check("New Game stage", self.word(phase + 8), 8 if tick == 34 else 5)
+        return draw_tick
+
+    def draw_menu(self, slots, language, *, confirm):
         context = self.addr["data_ov031_021caf8c"]
         owner = self.addr["data_ov031_021cab4c"]
         cursor = self.addr["data_ov031_021878a4"] + 0x98
@@ -396,8 +430,10 @@ class TitleReplay(MulticellBuffers):
                     self.verify_draw(sprites)
                     check("title cursor", self.word(cursor), y << 12)
 
-        if cycle:
-            # Continue from the 27 menu passes through the first repeated NANR tick.
+        if confirm:
+            draw_tick = self.draw_confirmation(slots, language, draw_tick)
+        if confirm and self.language == "EN":
+            # Continue from the confirmation through the first repeated NANR tick.
             bikes = (slots[5], slots[6])
             for tick in range(draw_tick + 1, bike_period(bikes) + 2):
                 self.calls.clear()
@@ -504,8 +540,7 @@ class TitleReplay(MulticellBuffers):
             self.verify_draw(((slots[0], 0, (3, 156), 1),))
         elif not missing:
             # Both slots use the same banks across languages and file modes.
-            cycle = selector == 1 and not direct and self.language == "EN"
-            self.draw_menu({slot.number: slot for slot in slots}, language, cycle=cycle)
+            self.draw_menu({slot.number: slot for slot in slots}, language, confirm=selector == 1 and not direct)
 
         cleanup = "func_ov031_02179288" if menu else "func_ov031_02179250"
         self.call(cleanup, context)

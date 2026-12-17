@@ -6,11 +6,65 @@ from check_melonds_title import (
     bike_counts,
     bike_layer,
     check_background,
+    fade_rgb6,
     mismatches,
     object_pixels,
+    selection_samples,
     shadow_rgb6,
 )
 from PIL import Image
+
+VISIBLE = {(0, 0): 0x7FFF, (2, 1): 0x03E0}
+HIDDEN = {(0, 0): 0, (2, 1): 0x03E0}
+
+
+def title_frames():
+    frames = []
+    for level, shown in [(0, True), (0, False), (0, True), (0, False), (0, True)] + [
+        (d, d in (2, 3, 7, 11, 15)) for d in range(2, 17)
+    ]:
+        image = Image.new("RGB", (256, 384))
+        peak = 63 * (16 - level) // 16 * 4
+        green = 31 * (16 - level) // 8 * 4
+        image.putpixel((1, 0), (peak,) * 3)
+        if shown:
+            image.putpixel((0, 192), (green,) * 3)
+        image.putpixel((2, 193), (0, green, 0))
+        frames.append(image)
+    return frames
+
+
+def test_title_selection_skips_split_capture():
+    assert fade_rgb6(0x001F, 2) == (54, 0, 0)
+    frames = title_frames()
+    torn = frames[5].copy()
+    torn.putpixel((2, 193), (0, 248, 0))
+    frames.insert(5, torn)
+    assert selection_samples(frames, VISIBLE, HIDDEN) == (2, list(range(2, 16)))
+
+
+@pytest.mark.parametrize("fault", ["blink", "fade", "order", "label", "top", "bottom", "brightness"])
+def test_title_selection_rejects_bad_sequence(fault):
+    frames = title_frames()
+    error = "insufficient title samples"
+    if fault == "blink":
+        del frames[1:3]
+    elif fault == "fade":
+        del frames[10:-1]
+    elif fault == "order":
+        frames[5], frames[6] = frames[6], frames[5]
+        error = "unexpected title fade"
+    elif fault == "label":
+        frames[5].putpixel((0, 192), (0, 0, 0))
+        error = "wrong New Game visibility"
+    elif fault == "brightness":
+        for image in frames[5:-1]:
+            image.putpixel((2, 193), (0, 248, 0))
+    else:
+        frames[-1].putpixel((2, 0 if fault == "top" else 192), (0, 8, 0))
+        error = "did not reach black"
+    with pytest.raises(SystemExit, match=error):
+        selection_samples(frames, VISIBLE, HIDDEN)
 
 
 @pytest.mark.parametrize("flip", [0, 0x1000, 0x2000, 0x3000])

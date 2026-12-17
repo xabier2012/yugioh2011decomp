@@ -335,8 +335,24 @@ four combinations, Start skips the intro. Up and Down stop at the ends
 of the list and A confirms Wi-Fi. A separate touch run rejects (47, 128)
 and accepts (48, 128) on release. Both paths check the confirmation
 timer, brightness on both screens, buffer releases and request (6, 1).
-The static checker tracks the four sprite prefix pointers and the
-menu and button state pointers at 0x0217BFA0 and 0x0217BFA4.
+
+Without a profile, two more runs confirm New Game with A or touch.
+The hit box includes X = 48–208 and Y = 48–80. Dragging one pixel
+past any edge before release leaves −1 at context + 0x1C and cancels
+the selection without another backup probe or a reset.
+
+Input at 0x0217BCDC sets context + 0x0C. The next Down+A cannot change
+the choice. On every update 0x02179768 reads the counter at +0x10
+before 0x0217CA10 increments it. Only the selected row blinks, using
+sequence 0 when the counter is divisible by four. Other rows use
+sequence 1. After 21 draws the counter wraps and the signed fade at
++0x08 reaches −2. Both master brightness registers advance from 0x8002
+to 0x8010 as stage 5 ends on draw 35. See the
+[New Game screen test](formats/multicell.md#new-game-confirmation) for the pixel checks.
+
+The static checker tracks the four sprite prefixes, the selection and
+profile pointers at 0x0217BFA0–0x0217BFB4 and references to the menu,
+buttons and brightness values at 0x0217CA00–0x0217CB58.
 Scene construction, audio, save I/O, allocation, cache and physical
 overlay operations are stubbed.
 

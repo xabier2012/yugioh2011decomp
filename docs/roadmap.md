@@ -314,8 +314,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     poses in melonDS before and after the group edit. The
     [shadow test](formats/multicell.md#bike-shadows-and-background-scroll)
     checks both map panels, tile flips and the blend over the moving
-    background. Next, trace the transition from the title into a menu
-    choice and check the selection animation and fade in melonDS.
+    background. The [New Game test](formats/multicell.md#new-game-confirmation)
+    follows the label and exposed wing through confirmation and the fade
+    to black in six languages. Next, trace the branch at 0x0217BE2C
+    with a synthetic existing profile and test how to cancel the prompt.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and
     animations from resource names, binary records and optional texture blocks.
 36. [Model palettes](formats/nsb.md#edit-model-colors) expose 858,272

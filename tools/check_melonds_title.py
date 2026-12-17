@@ -49,8 +49,8 @@ def object_pixels(tiles, colors, tile_base, attrs):
             yield (x, y), colors[index]
 
 
-def menu_pixels(members, language):
-    """Predict the five static sprite groups in the first menu with no profile."""
+def menu_pixels(members, language, *, blink=False):
+    """Predict the first menu, exposing the wing when New Game blinks off."""
     from check_title_graphics import ICON_X, LANGUAGES, TitleSlot
 
     icon = ICON_X[LANGUAGES.index(language)][1]
@@ -63,7 +63,7 @@ def menu_pixels(members, language):
     )
     pixels = {}
     counts = []
-    for number, name, sequence, x, y in layers:
+    for number, name, sequence, x, y in (layers[1:] if blink else layers):
         slot = TitleSlot(number, "/RPG2D_TI/title_" + name, members)
         _, _, nodes = slot.frames[sequence]
         colors = struct.unpack("<256H", slot.colors)
@@ -217,6 +217,85 @@ def mismatches(screen, expected):
     return sum(rgb5(pixels[point]) != color for point, color in expected.items())
 
 
+def fade_rgb6(color, level):
+    """Apply the sub engine's master brightness to an opaque OBJ color."""
+    return tuple(((color >> shift) & 31) * (16 - level) // 8 for shift in (0, 5, 10))
+
+
+def selection_samples(images, visible, hidden):
+    """Keep distinct blink and fade states, then check every static sprite pixel."""
+    # Find a high-contrast overlap between the label and the exposed wing.
+    point = max(visible.keys() & hidden.keys(), key=lambda p: sum(
+        abs(a - b) for a, b in zip(fade_rgb6(visible[p], 0), fade_rgb6(hidden[p], 0))
+    ))
+    samples = []
+    for image in images:
+        # The animated top screen reaches white. Its peak identifies the fade
+        # level independently of the sub screen's sprite colors.
+        upper = image.crop((0, image.height - 2 * HEIGHT, WIDTH, image.height - HEIGHT))
+        peak = max(high for _, high in upper.getextrema()) >> 2
+        level = 16 - (peak + 1) // 4
+        bottom = image.crop((0, image.height - HEIGHT, WIDTH, image.height))
+        if level == 16:
+            if upper.getbbox() is None and bottom.getbbox() is None:
+                break
+            continue
+        actual = tuple(c >> 2 for c in bottom.getpixel(point))
+        on = actual == fade_rgb6(visible[point], level)
+        if not on and actual != fade_rgb6(hidden[point], level):
+            continue
+        if not samples or samples[-1][:2] != (level, on):
+            samples.append((level, on, []))
+        # A window grab can straddle two frames. Keep several candidates per state.
+        if len(samples[-1][2]) < 8:
+            samples[-1][2].append(bottom)
+    else:
+        raise SystemExit("title selection did not reach black on both screens")
+
+    levels = []
+    blinks = 0
+    shown = True
+    for level, on, candidates in samples:
+        menu = visible if on else hidden
+        for screen in candidates:
+            pixels = screen.load()
+            if all(tuple(c >> 2 for c in pixels[pos]) == fade_rgb6(color, level)
+                   for pos, color in menu.items()):
+                break
+        else:
+            continue
+        if level == 1 or (levels and level < levels[-1]):
+            raise SystemExit(f"unexpected title fade {levels} -> {level}")
+        if level == 0:
+            blinks += int(on and not shown)
+            shown = on
+        elif on != (level == 2 or level % 4 == 3):
+            raise SystemExit(f"wrong New Game visibility at fade level {level}")
+        elif not levels or levels[-1] != level:
+            levels.append(level)
+    if blinks < 2 or len(levels) < 6 or levels[0] > 6 or levels[-1] < 12:
+        raise SystemExit(f"insufficient title samples: {blinks} blinks, fade levels {levels}")
+    return blinks, levels
+
+
+def confirm(user, hwnd):
+    """Send X (mapped to A) only to the private emulator window."""
+    start = time.monotonic()
+    pressed = user.PostMessageW(hwnd, 0x100, 0x58, 0x002D0001)
+    if not pressed:
+        raise ct.WinError(ct.get_last_error())
+    try:
+        while time.monotonic() - start < 4:
+            if pressed and time.monotonic() - start >= 0.1:
+                if not user.PostMessageW(hwnd, 0x101, 0x58, 0xC02D0001):
+                    raise ct.WinError(ct.get_last_error())
+                pressed = False
+            yield ImageGrab.grab(window=hwnd)
+    finally:
+        if pressed:
+            user.PostMessageW(hwnd, 0x101, 0x58, 0xC02D0001)
+
+
 # subprocess.STARTUPINFO does not expose lpDesktop. Keep the emulator and the
 # window capture on the same temporary desktop without switching the user's view.
 class StartupInfo(ct.Structure):
@@ -271,7 +350,7 @@ def find_window(user, desktop, pid):
     return found[0] if found else None
 
 
-def capture(root, expected, poses, rows, seconds):
+def capture(root, expected, poses, rows, seconds, hidden=None):
     user = ct.WinDLL("user32", use_last_error=True)
     kernel = ct.WinDLL("kernel32", use_last_error=True)
     name = "byyp-" + uuid.uuid4().hex
@@ -319,6 +398,9 @@ def capture(root, expected, poses, rows, seconds):
                                 frames[index] = (counts, *background)
                                 break
                     if len(frames) == 3:
+                        if hidden is not None:
+                            blinks, levels = selection_samples(confirm(user, hwnd), expected, hidden)
+                            print(f"New Game: {blinks} blinks, fade {levels}, both screens black", flush=True)
                         return list(frames.values())
             if not hwnd:
                 raise SystemExit("no native-size melonDS window on the private desktop")
@@ -332,7 +414,7 @@ def capture(root, expected, poses, rows, seconds):
             kernel.CloseHandle(process)
 
 
-def check_title(emulator, rom, languages, seconds):
+def check_title(emulator, rom, languages, seconds, *, select=False):
     from check_rpg_paths import graphics_members
 
     data = rom.read_bytes()
@@ -343,16 +425,18 @@ def check_title(emulator, rom, languages, seconds):
     rows = background_rows(members)
     for language in languages:
         expected, counts = menu_pixels(members, language)
+        hidden = menu_pixels(members, language, blink=True)[0] if select else None
         with tempfile.TemporaryDirectory(prefix="byyp-title-") as tmp:
             root = Path(tmp)
             shutil.copyfile(emulator, root / "melonDS.exe")
             (root / "test.nds").write_bytes(data)
             # melonDS 1.1 needs the explicit parent table when setting firmware language.
+            keyboard = "[Instance0.Keyboard]\nA = 88\n" if select else ""
             (root / "melonDS.toml").write_text(
-                f"LimitFPS = false\n[Instance0]\n[Instance0.Firmware]\nLanguage = {FIRMWARE.index(language)}\n",
+                f"LimitFPS = false\n[Instance0]\n{keyboard}[Instance0.Firmware]\nLanguage = {FIRMWARE.index(language)}\n",
                 encoding="ascii",
             )
-            bikes = capture(root, expected, poses, rows, seconds)
+            bikes = capture(root, expected, poses, rows, seconds, hidden)
         print(f"{rom} {language} OK: {len(expected)} menu pixels {counts}, "
               f"3 distinct bike poses (opaque counts, scroll, shadow count) {bikes}", flush=True)
 
@@ -362,13 +446,14 @@ def main():
     parser.add_argument("emulator", type=Path, help="standalone melonDS.exe")
     parser.add_argument("rom", type=Path, nargs="+", help="BYYP ROM paths")
     parser.add_argument("--language", choices=(*FIRMWARE, "all"), default="EN")
+    parser.add_argument("--select", action="store_true", help="confirm New Game and verify the blink and fade")
     parser.add_argument("--seconds", type=int, default=60, help="timeout per boot")
     args = parser.parse_args()
     if os.name != "nt" or args.seconds <= 0:
         parser.error("requires Windows and a positive timeout")
     languages = FIRMWARE if args.language == "all" else (args.language,)
     for rom in args.rom:
-        check_title(args.emulator, rom, languages, args.seconds)
+        check_title(args.emulator, rom, languages, args.seconds, select=args.select)
 
 
 if __name__ == "__main__":

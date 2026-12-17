@@ -45,7 +45,10 @@ STUBS = (
     "func_02033b5c",
     "func_ov031_0217aa28",
     "func_ov031_0217bfbc",
-    "func_ov031_02179768",
+    "func_ov031_02166fb0",
+    "func_ov031_02166f64",
+    "func_ov031_02167c8c",
+    "func_ov031_02167cb8",
     "func_ov031_0217b840",
     "func_ov031_0217b7f0",
     "func_ov031_0217b570",
@@ -120,6 +123,7 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus, selec
     pending = addresses["gOverlayState"] + 32
     stubs = {addresses[name]: name for name in STUBS}
     cues, probes, releases, resets = [], [], [], []
+    labels = []
 
     def hook(uc, pc, size, user_data):
         name = stubs.get(pc)
@@ -135,6 +139,8 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus, selec
             result = 0x02301000
         elif name == "func_02034b80":
             cues.append(arg)
+        elif name == "func_ov031_02166fb0":
+            labels.append((uc.reg_read(UC_ARM_REG_R1), uc.reg_read(UC_ARM_REG_R2)))
         elif name == "Save_ProbeBackup":
             probes.append(word(route))
         elif name == "Save_Reset":
@@ -147,6 +153,7 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus, selec
 
     def frame(keys=0):
         check("premature title request", word(pending), 0)
+        labels.clear()
         store(buttons, keys)
         call(word(current))
 
@@ -174,7 +181,35 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus, selec
     check("title ready", word(phase), 5)
     check("initial backup probes", len(probes), 1)
 
+    visible = [0]
+    if profile:
+        if extra:
+            visible.append(1)
+        visible.append(2)
+    visible.append(3)
+
     if stylus:
+        if selection == 0:
+            # Release tests the last contact, so move outside while still touching.
+            for edge, outside in (
+                ((48, 64), (47, 64)), ((208, 64), (209, 64)),
+                ((128, 48), (128, 47)), ((128, 80), (128, 81)),
+            ):
+                store(touch + 0x24, 1)
+                for (x, y), hit in ((edge, 0), (outside, 0xFFFFFFFF)):
+                    store(touch, x)
+                    store(touch + 4, y)
+                    frame()
+                    check("New Game last contact", word(context + 0x1C), hit)
+                store(touch + 0x24, 0)
+                store(touch + 0x30, 1)
+                frame()
+                store(touch + 0x30, 0)
+                check("cancelled selection", word(context + 12), 0)
+                check("cancelled timer", word(context + 16), 0)
+                check("cancelled route", word(route), 0)
+                check("cancelled backup probe", len(probes), 1)
+                check("cancelled reset", len(resets), 0)
         for x in (47, 48):
             store(touch, x)
             store(touch + 4, 64 if selection == 0 else 128)
@@ -187,12 +222,6 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus, selec
             store(touch + 0x30, 0)
             check("touch confirmation", word(context + 12), int(x == 48))
     else:
-        visible = [0]
-        if profile:
-            if extra:
-                visible.append(1)
-            visible.append(2)
-        visible.append(3)
         for index in reversed(visible[:-2]):
             frame(0x40)
             check("up", word(route), index)
@@ -212,14 +241,25 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus, selec
         raise SystemExit(f"unexpected save resets on title routes {resets}")
     if not cues or cues[-1] != (0x55 if selection == 0 else 0x4A):
         raise SystemExit(f"missing title confirmation sound in {cues}")
-    for _ in range(19):
-        frame()
-    check("confirmation timer", word(context + 0x10), 20)
-    for _ in range(15):
-        frame()
-    check("fade complete", word(phase), 8)
-    for register in (0x0400006C, 0x0400106C):
-        check("title brightness", word(register) & 0xFFFF, 0x8010)
+    # Input precedes label submission. The fade increments the timer after drawing.
+    for tick in range(35):
+        if tick:
+            frame(0x81 if tick == 1 else 0)  # Confirmation locks out further input.
+        before = tick % 21
+        expected = [
+            (context + 0x30 + 0x64 * slot, int(slot != selection))
+            for slot in visible if slot != selection or before % 4 == 0
+        ]
+        if labels != expected:
+            raise SystemExit(f"title tick {tick}: labels {labels}, expected {expected}")
+        check("locked title route", word(route), selection)
+        check("confirmation timer", word(context + 0x10), (tick + 1) % 21)
+        level = 0 if tick < 20 else tick - 18
+        check("title fade counter", word(context + 8), -level & 0xFFFFFFFF)
+        check("title fade stage", word(phase), 8 if tick == 34 else 5)
+        for register in (0x0400006C, 0x0400106C):
+            check("title brightness", word(register) & 0xFFFF, 0x8000 | level if level else 0)
+    check("no duplicate title probe", len(probes), 2)
     frame()
     check("title cleanup", word(stage), 2)
     frame()

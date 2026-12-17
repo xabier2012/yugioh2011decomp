@@ -156,9 +156,10 @@ draws relative to (128, 80) and advances the animation once. The test
 checks the translations in 20.12 fixed point and the sequence pointer
 at each submission to 0x02041C5C and follows the cells into [OAM](#title-oam-uploads).
 
-The English menu with selector 1 and the packed file path continues
-past its 27 menu passes. The replay calls 0x0217B570 for the two bike
-slots alone through draw 2,437. Each draw uses the current pose before
+With selector 1 and the packed file path, the 27 menu passes lead
+into 35 [confirmation draws](#new-game-confirmation). In English the
+replay then calls 0x0217B570 for the two bike slots alone through
+draw 2,437. Each draw uses the current pose before
 advancing. The single-frame NMAR clocks wrap after 360 ticks. The NANR
 sequences keep advancing independently. On draw 361, sequences 2, 1
 and 0 use zero-based frame indices 24, 12 and 24. Restarting them at
@@ -513,6 +514,55 @@ with the edited prediction or vice versa gave 2,340 mismatches.
 The [shifted builds](../shift.md#runtime-checks-and-limits) also exercise
 the English menu. The visibility of the Japanese copyright variant
 remains open.
+
+### New Game confirmation
+
+On the [no-profile route](../shift.md#follow-the-transition-from-overlay-2-to-16),
+number the draw that accepts A as tick 0. Overlay 31 submits New Game
+on ticks 0, 4, 8, 12, 16, 20, 21, 25, 29 and 33. When it skips the
+label, the wing underneath becomes visible. Wi-Fi, its icon, the wing,
+both bike groups and the copyright stay active. The packed selector 1
+replay starts just after input and compares both OAM images on each of
+the 35 draws in all six complete menus. The bikes keep their clocks.
+
+The timer wraps after draw 20. Both engines start darkening on that
+update at level 2, then advance one level per update to black at 16.
+This accounts for two consecutive visible draws at levels 2 and 3.
+The label also appears at levels 7, 11 and 15.
+
+On Windows, add `--select` to send A to the isolated melonDS window
+after the three menu poses match.
+
+```powershell
+python tools/check_melonds_title.py C:\tools\melonDS.exe build/eur/yugioh2011_eur.nds --language all --select
+```
+
+The upper screen's peak channel gives the fade level independently
+of the lower menu. For each opaque static sprite pixel the expected
+six-bit channel is `floor(channel5 * (16 - level) / 8)`. The test
+recomposes the lower screen with and without the label. A capture
+can span two frames, so only complete matches count. Each run needs
+two or more disappearances followed by reappearances before the fade,
+at least six distinct increasing levels from the range 2–15 (starting
+at 6 or earlier and ending at 12 or later), and two black screens
+in the same capture. The emulator samples the sequence. The linked
+code replay checks every update.
+
+To try a visible edit, copy just `RPG2D_TI/title_newgame_en.lznclr.csv`
+from the palette exports into a fresh `palettes/RPG2D_TI/` directory.
+Replace `0,25,18,1,1` with `0,25,0,31,0` and run from a default build.
+
+```powershell
+python tools/configure.py eur --palettes palettes
+ninja pac
+python tools/check_melonds_title.py C:\tools\melonDS.exe build/eur/pac/yugioh2011_eur.nds --select
+python tools/configure.py eur
+ninja pac-sha1
+```
+
+The English menu changes 45 pixels while the label is visible and
+none while it is hidden. The edited boot matched all 14 intermediate
+levels. This test ends at black, before the next scene.
 
 ### Moving bikes in melonDS
 

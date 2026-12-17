@@ -284,8 +284,8 @@ the fourth participant from the story value to the script value.
 connects the little-endian readers to the post-duel handlers. Its 1,408
 bytes and 87 text relocations bring the complete unit to 14 functions,
 1,940 bytes and 131 text relocations. The continuous stretch linked from C
-at 0x02014FF0–0x0201B2A8 covers 195 functions in 35 complete code units
-with 1,262 text relocations.
+at 0x02014FF0–0x0201B400 covers 198 functions in 36 complete code units
+with 1,266 text relocations.
 
 Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
 The routine copies the name, reads four slots and selects the source of
@@ -888,6 +888,31 @@ limits from zero to three, mixed sections and a cached saved list.
 The [overlay 6 callers](shift.md#deck-checks-in-overlay-6) also exercise
 selection and error handling. These checks cover list restrictions.
 They do not establish which card types the editor allows in each section.
+
+## Save variables
+
+The [three routines](../src/main/save_variables.c) occupy 0x0201B2A8–0x0201B400.
+The 344-byte section contains 342 bytes of functions and two alignment
+bytes. The call at 0x0202E3EC in `Save_InitProfile` reaches a single
+`bx lr`. The name `Save_InitVariables` reflects its position in that
+sequence. It leaves both save buffers untouched in BYYP.
+
+The setter at 0x0201B2AC and getter at 0x0201B36C each have one absolute
+relocation to each [save buffer](../include/save.h), all with zero addends.
+
+| IDs | Location | Accepted writes |
+| --- | --- | --- |
+| 0–79 | Story +0x24, signed halfwords | −32767 through 32767 |
+| 10000–11279 | Story +0xC4, least significant bit first | 0 or 1 |
+| 20000–20249 | Profile +0x288C, least significant bit first | 0 or 1 |
+
+The getter sign-extends a stored 0x8000 to −32768. The setter rejects that
+value before narrowing. Other IDs read as zero and ignore writes.
+Profile initialization sets story flag 10200 when it creates the story
+section. Appearance initialization sets 10878. The [story duel indices](../src/main/story_duel.c)
+at +0x36 and +0x54 share storage with variables 9 and 24.
+The [memory replay](shift.md#save-variable-access) checks both access widths
+and contents, including the six unused bits in the last profile flag byte.
 
 ## Overlay 3 phase display
 

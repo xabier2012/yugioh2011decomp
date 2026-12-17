@@ -101,16 +101,16 @@ void Game_RequestPostDuelTransition(void) {
     case 5:
         if (gDuelSetup.mode == 1 || gDuelSetup.mode == 4) {
             if (gDuelSetup.playerScore > gDuelSetup.opponentScore) {
-                func_0201b2ac(4, 1);
+                Save_SetVariable(4, 1);
                 won = TRUE;
             } else {
-                func_0201b2ac(4, 2);
+                Save_SetVariable(4, 2);
             }
         } else {
             if (gDuelSetup.result == 1) {
                 won = TRUE;
             }
-            func_0201b2ac(4, gDuelSetup.result);
+            Save_SetVariable(4, gDuelSetup.result);
         }
         if (DuelRecords_HasRequiredResults()) {
             SAVE_PROFILE->rewards[0] |= 0x10;
@@ -119,9 +119,9 @@ void Game_RequestPostDuelTransition(void) {
         break;
     case 1:
         if (data_020b910c.alternateResult) {
-            func_0201b2ac(8, 2);
+            Save_SetVariable(8, 2);
         } else {
-            func_0201b2ac(8, 1);
+            Save_SetVariable(8, 1);
         }
         break;
     }

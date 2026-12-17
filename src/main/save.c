@@ -80,7 +80,6 @@ u16 GetCRC16(u32 seed, const void *buf, u32 size);
 #define SAVE_TRANSFER_WRITE 8
 #define SAVE_CRC_POLY 0xEDB88320
 #define SAVE_CRC_SEED 0x01020304
-#define SAVE_STORY_SIZE 0x4AC
 #define SAVE_LINK_BYTES (SAVE_BLOCK_COUNT * 2 + 2)
 #define SAVE_ENTRIES_BYTES (8 + SAVE_BLOCK_COUNT * 4)
 // Extract the kind from the same raw word used to test for an empty slot.
@@ -127,15 +126,6 @@ typedef struct {
 extern u8 data_020b8f4c[];
 // Profile +0x2880 is loaded separately when initializing the two halfwords at +0x28AC.
 extern u16 data_021268ec[];
-void func_0201b2a8(void);
-
-typedef struct {
-    /* 0x000 */ u32 tag;
-    /* 0x004 */ u8 data[SAVE_STORY_SIZE - 8];
-    /* 0x4A8 */ u32 checksum;
-} SaveStory; // size 0x4AC
-
-#define SAVE_STORY ((SaveStory *)gStorySave)
 
 void func_02089690(void *dest, s32 value, u32 size);
 
@@ -1613,7 +1603,7 @@ BOOL Save_Load(void) {
                     if (!storyLoaded) {
                         MI_CpuFill8(gStorySave, 0, SAVE_STORY_SIZE);
                         strcpy((char *)gStorySave + 4, sSaveInitialStoryPath);
-                        func_0201b2ac(10200, 1);
+                        Save_SetVariable(10200, 1);
                     }
                 }
                 Save_EndRead();
@@ -1873,7 +1863,7 @@ void Save_InitAppearance(void) {
         profile->evaluationWeights[i] = 20;
     }
     profile->partsC |= 1 << (((SAVE_PROFILE->appearance & 0x7C00) >> 10) - 1);
-    func_0201b2ac(10878, 1);
+    Save_SetVariable(10878, 1);
     profile->partsD |= 1 << (((SAVE_PROFILE->appearance & 0xF8000) >> 15) - 1);
     data_020b8f4c[12] = 1;
     data_020b8f4c[13] = 0;
@@ -1892,7 +1882,7 @@ void Save_InitProfile(void) {
     if (!gSaveMode) {
         MI_CpuFill8(gStorySave, 0, SAVE_STORY_SIZE);
         strcpy((char *)gStorySave + 4, sSaveInitialStoryPath);
-        func_0201b2ac(10200, 1);
+        Save_SetVariable(10200, 1);
     }
     SAVE_PROFILE->unk_3330 = 0xBF9ACA0;
     SAVE_PROFILE->signature[0] = 'W';
@@ -1942,7 +1932,7 @@ void Save_InitProfile(void) {
     SAVE_PROFILE->flags_331C |= 8;
     SAVE_PROFILE->selected = 64;
     SAVE_PROFILE->selectionFlags[SAVE_PROFILE->selected / 32] |= 1 << (SAVE_PROFILE->selected % 32);
-    func_0201b2a8();
+    Save_InitVariables();
     Save_InitAppearance();
     func_0202df98();
     for (; i < EVENT_COUNT; i++) {

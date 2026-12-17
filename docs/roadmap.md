@@ -86,18 +86,20 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    The [partner and opponent setters](code_progress.md#partner-and-opponent-slots)
    and [duelist transfers](code_progress.md#duelist-transfers) connect
    these units to the duel setup routines. The continuous run from
-   0x02014FF0 to 0x0201B2A8 includes [story modes 8 and 9](code_progress.md#story-modes-8-and-9),
+   0x02014FF0 to 0x0201B400 includes [story modes 8 and 9](code_progress.md#story-modes-8-and-9),
    [link duel setup](code_progress.md#link-duel-setup),
    [duel round progression](code_progress.md#duel-round-progression),
    [starter decks and display names](code_progress.md#starter-decks-and-display-names),
    [duelist colors](code_progress.md#duelist-colors),
    [participant and status lookups](code_progress.md#deck-participants-and-opponent-status),
    [link duel messages](code_progress.md#link-duel-messages),
-   [mode 5 target cards](code_progress.md#mode-5-target-cards) and
-   [deck limits](code_progress.md#deck-limits).
-   It covers 195 functions and 1,262 text relocations. Next, trace the
-   save calls to 0x0201B2A8 and 0x0201B2AC. Compare variable writes with
-   `Save_GetVariable` at 0x0201B36C through the boundary at 0x0201B400.
+   [mode 5 target cards](code_progress.md#mode-5-target-cards),
+   [deck limits](code_progress.md#deck-limits) and
+   [save variables](code_progress.md#save-variables).
+   It covers 198 functions and 1,266 text relocations. Next, start at
+   `Display_InitLoadTarget` at 0x0201B400. Check the 0x28-byte target,
+   screen and character bases and the setter through 0x0201B4F4
+   against the overlay 2 logo loader.
    The [0xA81 replay](formats/rpg_ws.md#commands-0xa81-and-0xa82)
    covers mode 1, kinds 3–5 and modes 5–9. It still intercepts the loaders.
    Exercise the whole path through deck loading and display in a duel.

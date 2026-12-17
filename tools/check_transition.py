@@ -22,6 +22,7 @@ from check_lesson_phase import PhaseButtons
 from check_link_duel import check_link_duel
 from check_overlay18 import check_menu_destination, check_overlay18_menu
 from check_portrait import check_portrait
+from check_save_variables import check_save_variables
 from check_shift import check, overlays
 from check_title import check_labels, check_overlay18, check_title
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
@@ -2059,6 +2060,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     check_byte_readers(root, addresses, table)
     check_link_duel(root, addresses, table)
     check_deck_limits(root, addresses, table, bin2, limits)
+    check_save_variables(root, addresses)
     check_portrait(root, addresses, table)
     check_duelist_colors(root, addresses, table, lz.decompress(lp_bar))
     check_displays(root, table, addresses)
@@ -2659,7 +2661,8 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         check("preserved callback", word(current), installed)
     print(
         f"{root} OK: IRQ setup, VBlank dispatch, lid handling, heap callbacks, duel records, 10 post-duel cases, "
-        "deck limits and paired checks, sound initialization and timer, frame poll, transfer queue, "
+        "deck limits and paired checks, 80 save variables and 1530 flags, sound initialization and timer, "
+        "frame poll, transfer queue, "
         "GX copies, gradients, bank reset, arrays, "
         "displays, sprite order and affine slots, touch sampling and tap history, windows, fades, Flash paths, "
         f"frame queue drain and expiry, 2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "

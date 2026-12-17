@@ -167,6 +167,10 @@ src/main/deck_limits.c:
     complete
     .text       start:0x0201b0f0 end:0x0201b2a8
 
+src/main/save_variables.c:
+    complete
+    .text       start:0x0201b2a8 end:0x0201b400
+
 src/main/func_0201d974.c:
     complete
     .text       start:0x0201d974 end:0x0201d9b4

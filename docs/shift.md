@@ -869,6 +869,21 @@ respectively. The test checks the relocated addresses and the saved
 previous index. Other raw modes tested (0 and 4) leave the request
 unchanged. Live wireless sessions and the return screens remain untested.
 
+#### Save variable access
+
+The transition tests run the [save variable replay](../tools/check_save_variables.py)
+in a fresh ARM9 instance. The map for each build supplies the function and
+buffer addresses. Run `python tools/check_transition.py build/eur build/eur/shift`
+to check the original layout and a shifted one.
+
+The replay fills story and profile memory with different bit patterns.
+For all [80 variables and 1,530 flags](code_progress.md#save-variables)
+it checks the address, width and order of accesses, the stored value and
+the full return register. A flag update must read and write a single
+byte and preserve the other bits. Invalid values and eight out-of-range
+IDs must cause no writes. The replay uses RAM only. It does not exercise
+cartridge persistence.
+
 #### Deck checks in overlay 6
 
 Run the [deck replay](../tools/check_deck_limits.py) as part of the transition tests.

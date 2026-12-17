@@ -20,6 +20,10 @@
 #define SAVE_LINK_FREE 0xFFFF
 #define SAVE_MAX_BLOCKS 40
 #define SAVE_PROFILE_SIZE 0x3338
+#define SAVE_STORY_SIZE 0x4AC
+#define SAVE_VARIABLE_COUNT 80
+#define SAVE_STORY_FLAG_COUNT 1280
+#define SAVE_PROFILE_FLAG_COUNT 250
 #define PROFILE_WEIGHT_COUNT 5
 #define PROFILE_SELECTOR_COUNT 28
 #define PROFILE_WEIGHT_MIN 5
@@ -81,7 +85,9 @@ typedef struct {
     /* 0x2824 */ u32 flags[9];
     /* 0x2848 */ u32 pairFlags[5];
     /* 0x285C */ u32 selectionFlags[10];
-    /* 0x2884 */ u8 unk_2884[0x29B0 - 0x2884];
+    /* 0x2884 */ u8 unk_2884[8];
+    /* 0x288C */ s8 variableFlags[(SAVE_PROFILE_FLAG_COUNT + 7) / 8];
+    /* 0x28AC */ u8 unk_28AC[0x29B0 - 0x28AC];
     /* 0x29B0 */ u8 flag0 : 1;
     /* 0x29B0 */ u8 flag1 : 1;
     /* 0x29B1 */ u8 unk_29B1[3];
@@ -109,6 +115,17 @@ typedef struct {
 } SaveProfile; // size 0x3338
 
 #define SAVE_PROFILE ((SaveProfile *)gSaveProfile)
+
+typedef struct {
+    /* 0x000 */ u32 tag;
+    /* 0x004 */ char path[32];
+    /* 0x024 */ s16 variables[SAVE_VARIABLE_COUNT];
+    /* 0x0C4 */ s8 flags[SAVE_STORY_FLAG_COUNT / 8];
+    /* 0x164 */ u8 unk_164[0x4A8 - 0x164];
+    /* 0x4A8 */ u32 checksum;
+} SaveStory; // size 0x4AC
+
+#define SAVE_STORY ((SaveStory *)gStorySave)
 
 // Profile settings accessed through a literal at +0x2400.
 typedef struct {
@@ -236,7 +253,7 @@ extern BOOL gSaveWriting;
 
 extern u8 gSaveDirectory[SAVE_DIR_SIZE];
 extern u8 gSaveProfile[SAVE_PROFILE_SIZE];
-extern u8 gStorySave[];
+extern u8 gStorySave[SAVE_STORY_SIZE];
 #define PROFILE_DECK_FLAGS ((u32 *)(gSaveProfile + 0x820))
 
 #define SAVE_HEADER ((SaveHeader *)gSaveDirectory)
@@ -319,6 +336,9 @@ u32 Save_NextGeneration(void);
 void func_0202df98(void);
 void Save_InitAppearance(void);
 void Save_InitProfile(void);
+void Save_InitVariables(void);
+void Save_SetVariable(s32 id, s32 value);
+s16 Save_GetVariable(s32 id);
 u8 *Save_GetStoryData(void);
 BOOL Save_HasProfile(void);
 u32 Save_HasSignatureError(void);

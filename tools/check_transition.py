@@ -13,6 +13,7 @@ import ntbg
 import pac
 from check_byte_readers import check_byte_readers
 from check_country import check_country
+from check_deck_limits import check_deck_limits
 from check_duel_loader import check_duel_loader
 from check_duelist_colors import check_duelist_colors
 from check_heaps import check_heaps
@@ -2016,6 +2017,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         if name.endswith(".lz5bg")
     }
     filter_archive = archives["Data_arc_pac/bin.pac"]
+    limits = dict(pac.parse_pac(filter_archive))["limit201009.bin"]
     duel_files = {
         "/duel2d/" + name: data
         for name, data in pac.parse_pac(archives["Data_arc_pac/duel2d.pac"])
@@ -2056,6 +2058,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     check_heaps(root, addresses, table)
     check_byte_readers(root, addresses, table)
     check_link_duel(root, addresses, table)
+    check_deck_limits(root, addresses, table, bin2, limits)
     check_portrait(root, addresses, table)
     check_duelist_colors(root, addresses, table, lz.decompress(lp_bar))
     check_displays(root, table, addresses)
@@ -2656,7 +2659,8 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         check("preserved callback", word(current), installed)
     print(
         f"{root} OK: IRQ setup, VBlank dispatch, lid handling, heap callbacks, duel records, 10 post-duel cases, "
-        "sound initialization and timer, frame poll, transfer queue, GX copies, gradients, bank reset, arrays, "
+        "deck limits and paired checks, sound initialization and timer, frame poll, transfer queue, "
+        "GX copies, gradients, bank reset, arrays, "
         "displays, sprite order and affine slots, touch sampling and tap history, windows, fades, Flash paths, "
         f"frame queue drain and expiry, 2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "

@@ -902,7 +902,9 @@ after the last two-byte entry.
 low 14 bits of each entry. A miss allows three copies. A hit returns bits 14-15
 unless flag bit 0 forces zero. Built-in choice 1 sets that bit and selects text
 1383 ("Treat Ltd as Forb"). Choice 2 sets bit 1 and selects text 1384 ("Up to 1
-Forb Card"). This getter does not implement a separate exception for bit 1.
+Forb Card"). The [deck validator](../code_progress.md#deck-limits) applies
+bit 1 once across the main, extra and side decks. The getter still returns
+zero for the forbidden card.
 The code becomes `0x100 + 0x10 * index`. A saved list instead uses the cartridge
 record and its tag. The cache key is the source and index pair.
 

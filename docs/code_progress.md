@@ -103,6 +103,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x0218B95C–0x0218BD34, 0x0218BF24–0x0218C038, 0x0218C38C–0x0218C448 | Game | [Battle effects](formats/battle_effect.md) resolve the field CID, read one byte and select a graphics group. The loader finds a free slot and formats six asset paths using the stored code. |
 | Overlay 3 | 0x0218C384–0x0218C38C, 0x0218C448–0x0218C580 | Game | The [battle monster selector](formats/monbattle_index.md#graphics-selection) calls a constant-zero helper, probes side-specific and standalone paths, and formats the fallback name. |
 | Overlay 6 | 0x02156B88–0x02156E90, 0x02159C70–0x02159C9C, 0x02159CC4–0x02159CE4, 0x02164D18–0x02164FD4 | Game | [Duelist export](#duelist-transfers), record and deck tables and slot indices. |
+| Overlay 6 | 0x021574E4–0x02157FA8, 0x0215A350–0x0215ADFC, 0x021883C4–0x0218861C | Game | [Paired and profile deck checks](shift.md#deck-checks-in-overlay-6) call the list validator from three ARM functions. |
 | Overlay 7 | 0x0215AD70–0x0215AF8C | Game | [Duelist import](#duelist-transfers) with an optional named deck. |
 | Overlay 13 | 0x0214EA58–0x0214EB28, 0x02151688–0x02151798 | Game | Gender selection and four preview routines read [duelist colors](#duelist-colors) for the profile and overlay 1. |
 | Overlay 16 | 0x02151B00–0x02151B20 | Game | The [transition entry point](../src/ov016/transition.c) passes game-specific overlay IDs and an overlay 31 callback to main. |
@@ -281,8 +282,8 @@ the fourth participant from the story value to the script value.
 connects the little-endian readers to the post-duel handlers. Its 1,408
 bytes and 87 text relocations bring the complete unit to 14 functions,
 1,940 bytes and 131 text relocations. The continuous stretch linked from C
-at 0x02014FF0–0x0201B0D0 covers 193 functions in 33 complete code units
-with 1,247 text relocations.
+at 0x02014FF0–0x0201B2A8 covers 195 functions in 35 complete code units
+with 1,262 text relocations.
 
 Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
 The routine copies the name, reads four slots and selects the source of
@@ -861,6 +862,30 @@ the race and attribute checks, including a match with artwork 0xF09,
 a different card, an unmapped index, another mode and the opposite
 side. Twelve single-bit changes in private copies of `shift-ov003`
 failed the link and target tests. The counter's later use remains open.
+
+## Deck limits
+
+The [selector](../src/main/deck_limit_selection.c) at 0x0201B0D0 packs
+the saved-list bit from `gSaveProfile + 0x23F4` and the index from
+`gLimitSelection + 0x19` into one byte. Bits 1–7 hold the index.
+The [validator](../src/main/deck_limits.c) at 0x0201B0F0 accepts that
+byte directly. The two complete Thumb units match 32 and 440 bytes
+with three and twelve text relocations respectively.
+
+The [deck](../include/deck.h) needs 40–60 main cards and at most 15
+each in extra and side. For a positive limit, each main or extra card
+counts earlier copies in its own section. A side card counts all main
+and extra cards as well as earlier side cards. `Card_IsSameName` includes
+alternate artwork and cards that share a name. The validator rejects
+tokens even when [list flag bit 1](formats/cards.md#forbidden-and-limited-lists)
+allows one forbidden card. All three sections share that single allowance.
+
+The [replay](../tools/check_deck_limits.py) runs 51 direct cases and
+checks that the input deck stays intact. These include the size boundaries,
+limits from zero to three, mixed sections and a cached saved list.
+The [overlay 6 callers](shift.md#deck-checks-in-overlay-6) also exercise
+selection and error handling. These checks cover list restrictions.
+They do not establish which card types the editor allows in each section.
 
 ## Overlay 3 phase display
 

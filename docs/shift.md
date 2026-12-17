@@ -869,6 +869,37 @@ respectively. The test checks the relocated addresses and the saved
 previous index. Other raw modes tested (0 and 4) leave the request
 unchanged. Live wireless sessions and the return screens remain untested.
 
+#### Deck checks in overlay 6
+
+Run the [deck replay](../tools/check_deck_limits.py) as part of the transition tests.
+
+```sh
+python tools/check_transition.py build/eur build/eur/shift build/eur/shift-ov006 build/eur/shift-handoff
+```
+
+The static checks follow two references to `gGameState` at 0x02157F64
+and 0x0215ADD4 and one to `gSaveProfile` at 0x02188618. The replay uses
+the linked addresses. At 0x021884DC, an input of 1 picks the deck at
+profile +0x1E4 and 0 picks +0x108. The call at 0x021884F4 uses the
+[current list](code_progress.md#deck-limits). The four cases set the
+high bit of the index to check byte truncation and start with error
+mask 0x10. Failure adds bit 3, giving 0x18.
+
+At 0x02157C74 and 0x0215A8BC the test enters after the preceding checks
+with two named decks and player index zero. Each path reads the selection
+at `gGameState + 0x1C0C` and checks the decks at record offset 0x1C in
+order. Seven cases per path check the arguments and exit branch.
+An unavailable saved list skips both calls. A failure on the first deck
+skips the second. Success reaches 0x02157D0C or 0x0215A94C, and failure
+reaches 0x02157C98 or 0x0215A39C respectively.
+
+Unicorn uses the ROM card tables and the September 2010 list. The test
+intercepts file loading and release, padding the temporary list buffer
+for the original 0x88-byte overread. Selection 5 uses a synthetic cached
+list in saved slot 2. This leaves cartridge access and wireless play
+untested. In separate copies of the shifted code, the replay detected
+14 single-bit changes in main and one in the profile error path.
+
 #### Duel stages
 
 The [same replay](../tools/check_link_duel.py) also runs the callback

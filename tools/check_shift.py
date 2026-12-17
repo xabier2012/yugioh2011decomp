@@ -736,6 +736,10 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             *[(site, "ov006") for site in range(0x02156D4C, 0x02156DB0, 4)],
             (0x02156DBC, "ov006"),
             *[(site, "ov006") for site in range(0x02156E74, 0x02156E90, 4)],
+            # Paired deck selections and the two profile decks.
+            (0x02157F64, "main"),
+            (0x0215ADD4, "main"),
+            (0x02188618, "main"),
             (0x02159C7C, "ov006"),
             (0x02159C88, "ov006"),
             (0x02159C98, "ov006"),

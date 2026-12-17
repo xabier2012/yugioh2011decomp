@@ -159,6 +159,14 @@ src/main/duel_target.c:
     complete
     .text       start:0x0201af98 end:0x0201b0d0
 
+src/main/deck_limit_selection.c:
+    complete
+    .text       start:0x0201b0d0 end:0x0201b0f0
+
+src/main/deck_limits.c:
+    complete
+    .text       start:0x0201b0f0 end:0x0201b2a8
+
 src/main/func_0201d974.c:
     complete
     .text       start:0x0201d974 end:0x0201d9b4

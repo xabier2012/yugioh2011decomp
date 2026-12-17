@@ -1,11 +1,11 @@
-"""Replay the first live response window between phase selection and action 8."""
+"""Replay the field check prompt, inspection controls and return to the prompt."""
 
 import struct
 from contextlib import contextmanager
 
 import bgmap
 import ntbg
-from check_draw_icon import LANGUAGES
+from check_draw_icon import LANGUAGES, draw_scans, icon_load
 from check_shift import check
 from check_turn_display import INPUT, localized_files
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
@@ -76,7 +76,7 @@ class ResponseWindow:
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
     @contextmanager
-    def open(self, language, side):
+    def open(self, language, side, *, returning=False):
         from check_lesson import dialogue_graphics
 
         buttons = self.buttons
@@ -150,7 +150,8 @@ class ResponseWindow:
         self.events.clear()
         query = addr["data_ov003_0229dd94"]
         fields = struct.unpack("<8I", cpu.mem_read(query + 0x2C, 32))
-        if fields != (3, side, 0, 3, 0x100000CC, 0x20000000, 0x100000CE, 0):
+        # Reopening leaves the previous Yes in place until the new selection commits.
+        if fields != (3, side, int(returning), 3, 0x100000CC, 0x20000000, 0x100000CE, 0):
             raise SystemExit(f"unexpected field check prompt {fields}")
         check("response side", word(query + 0x74), side)
         if cpu.mem_read(addr["sComposedText"], len(message)) != message:
@@ -166,7 +167,7 @@ class ResponseWindow:
             if fields != (1, 0, 4 + 2 * i, 10 + 8 * i, 6, offset, 0, 1 - i):
                 raise SystemExit(f"response button {i} fields {fields}")
 
-    def decline(self, calls):
+    def answer(self, calls, *, yes):
         """Supply the open and closed fade endpoints and the outer frame countdown."""
         buttons = self.buttons
         cpu, addr, word, store = buttons.cpu, buttons.addresses, buttons.word, buttons.store
@@ -182,6 +183,8 @@ class ResponseWindow:
         restored = []
         answers = []
         answer = addr["data_ov003_0229dd94"] + 0x34
+        key = 1 if yes else 2
+        slot = 0 if yes else 1
 
         def record(uc, access, location, size, value, unused):
             check("field check answer address", location, answer)
@@ -196,20 +199,21 @@ class ResponseWindow:
         watch = cpu.hook_add(UC_HOOK_MEM_WRITE, record, begin=answer, end=answer + 3)
         try:
             for tick in range(1, 18):
-                store(keys, 2 << 16 if tick == 1 else 2 if tick == 2 else 0)
-                store(keys + 4, 2 if tick == 1 else 0)
+                store(keys, key << 16 if tick == 1 else key if tick == 2 else 0)
+                store(keys + 4, key if tick == 1 else 0)
                 calls.clear()
                 cpu.reg_write(UC_ARM_REG_R0, window)
                 buttons.call(addr["func_ov003_02159f1c"])
                 if calls != ([("sound", 74, 0xFFFFFFFF, 0, 1)] if tick == 1 else []):
-                    raise SystemExit(f"response B input at {tick}: {calls}")
+                    raise SystemExit(f"response key {key} at {tick}: {calls}")
                 if tick <= 16:
-                    check("No selected", word(window + 0x14), 1)
-                    check("No animation", word(window + 0x2B4), tick)
+                    check("selected response", word(window + 0x14), slot)
+                    for i in range(2):
+                        check("button animation", word(window + 0x288 + 0x2C * i), tick if i == slot else 0)
                     check("close requested", word(window + 0x4C), int(tick == 16))
                     check("selection delay", word(delay), 17 - tick if tick < 16 else 8)
                     store(delay, word(delay) - 1)
-                if answers != ([(4, 0)] if tick >= 16 else []):
+                if answers != ([(4, int(yes))] if tick >= 16 else []):
                     raise SystemExit(f"field check answer at {tick}: {answers}")
                 if tick == 16:
                     store(window + 0x40, 0)
@@ -220,3 +224,119 @@ class ResponseWindow:
             cpu.hook_del(watch)
             cpu.hook_del(hook)
             cpu.mem_write(keys, saved)
+
+    def leave_field(self, calls, side):
+        """Only the local side can leave with B, from lesson setup index 20 onward."""
+        buttons = self.buttons
+        cpu, addr, word, store = buttons.cpu, buttons.addresses, buttons.word, buttons.store
+        keys = addr["gDuelSetup"] + 0x50
+        lesson = addr["gGameState"] + 0xB88
+        query = addr["data_ov003_0229dd94"]
+        controls = addr["data_ov003_02296df8"]
+        delay = addr["data_ov003_022943f8"] + 0x124
+        saved = bytes(cpu.mem_read(keys, 8))
+        local, index = word(buttons.player), word(lesson)
+        try:
+            # Local player, setup index, previous and current keys, expected exit.
+            for player, setup, before, key, accepted in (
+                (side ^ 1, 20, 0, 2, False),
+                (side, 19, 0, 2, False),
+                (side, 20, 0, 1, False),
+                (side, 20, 1, 0, False),
+                (side, 20, 0, 2, True),
+            ):
+                store(buttons.player, player)
+                store(lesson, setup)
+                store(keys, before | (key << 16))
+                store(keys + 4, key)
+                calls.clear()
+                cpu.reg_write(UC_ARM_REG_R0, addr["data_ov003_022963f8"])
+                buttons.call(addr["func_ov003_0216d624"])
+                if calls != ([("action", 6, side, 0)] if accepted else []):
+                    raise SystemExit(f"field exit for player {player}, setup {setup}, keys {before}->{key}: {calls}")
+                check("field query", word(query + 0x4C), 0 if accepted else 4)
+                check("field controls", word(controls), int(not accepted))
+                check("field exit delay", word(delay), 8 if accepted else 0)
+            check("exit control state", word(controls + 0x74), 4)
+            check("exit control flag", word(controls + 0x80), 1)
+            # The outer loop normally counts this down before the next prompt.
+            store(delay, 0)
+        finally:
+            store(buttons.player, local)
+            store(lesson, index)
+            cpu.mem_write(keys, saved)
+
+    def check_response(self, calls, update, scan, waiting, side, language, replay, output, *, inspect):
+        """Decline immediately or inspect the empty field and decline on return."""
+        buttons = self.buttons
+        cpu, addr, word = buttons.cpu, buttons.addresses, buttons.word
+        query = addr["data_ov003_0229dd94"]
+        step = addr["data_ov003_0229abfc"] + 0x58
+        count = addr["data_ov003_022943f8"] + 0x1A0
+        cursor = addr["data_020b9904"]
+        flag = side << 7
+        record = bytes((8 | flag, 1, 6 | flag)) if inspect else b""
+        record += bytes((8 | flag, 0))
+
+        def log(entries, length):
+            check("inspection count", word(count), entries)
+            check("inspection cursor", word(cursor), output + 2 + length)
+            expected = record if replay else record[:length]
+            # The next action is untouched on live input and already present on playback.
+            length_to_check = len(record) + int(inspect)
+            if cpu.mem_read(output + 2, length_to_check) != expected.ljust(length_to_check, b"\xCC"):
+                raise SystemExit(f"wrong field record at byte {length}, replay={replay}")
+
+        def advance(expected=()):
+            update(3, waiting, expected=expected, limit=3000000)
+
+        def prompt(returning):
+            expected = scan(side, replay, returning=returning)
+            yes = inspect and not returning
+            if replay:
+                advance(expected)
+            else:
+                with self.open(language, side, returning=returning):
+                    advance(expected)
+                advance()
+                self.answer(calls, yes=yes)
+            check("waiting for response", word(step), 2)
+            if returning:
+                log(3, 3)
+            else:
+                log(1, 0)
+            value = int(yes)
+            advance(() if replay else (("action", 8, side, value),))
+            check("consumed response", word(query + 0x2C), 0)
+            check("stored response", word(query + 0x34), value)
+
+        prompt(False)
+        log(2, 2)
+        if not inspect:
+            return
+        check("begin inspection", word(step), 10)
+        advance()
+        check("inspection active", word(step), 11)
+        check("inspection query", word(query + 0x4C), 4)
+        check("inspection side", word(query + 0x74), side)
+        check("inspection pending", word(query + 0x54), 0)
+        if replay:
+            advance((("action", 6, side, 0),))
+        else:
+            expected = (("notify", 4, 4, 0, 0), *draw_scans(buttons, side))
+            with icon_load(buttons, self.files, self.events, 1, stream=bool(side), cursor=True):
+                advance(expected)
+            for offset in (0x8B0, 0x8B4):
+                check("empty field mask", word(addr["data_ov003_022963f8"] + offset), 0)
+            advance()
+            check("inspection ready", word(query + 0x54), 1)
+            log(2, 2)
+            self.leave_field(calls, side)
+            log(3, 3)
+            advance()
+        check("return from field", word(step), 5)
+        check("inspection ended", word(query + 0x4C), 0)
+        check("inspection request cleared", word(query + 0x6C), 0)
+        log(3, 3)
+        prompt(True)
+        log(4, 5)

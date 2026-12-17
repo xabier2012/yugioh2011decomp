@@ -405,6 +405,16 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             # Field input, control selection, draw queue and deck-to-hand transfer.
             (0x0216BACC, "ov003"),
             (0x0216BAD4, "ov003"),
+            # Field input and the B path back to the response window.
+            (0x0216CDF0, "ov003"),
+            (0x0216CDF4, "ov003"),
+            (0x0216CDF8, "main"),
+            *[(site, "ov003") for site in range(0x0216CDFC, 0x0216CE28, 4)],
+            (0x0216CE28, "main"),
+            (0x0216CE2C, "ov003"),
+            (0x02179308, "ov003"),
+            (0x0217A5D0, "main"),
+            (0x0217A5D4, "ov003"),
             (0x0216D570, "main"),
             *[(site, "ov003") for site in range(0x0216D574, 0x0216D57C, 4)],
             *[(site, "ov003") for site in range(0x0216D61C, 0x0216D624, 4)],

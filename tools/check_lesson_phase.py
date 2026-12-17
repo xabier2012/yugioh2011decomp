@@ -426,7 +426,8 @@ class PhaseButtons:
             for player in (0, 1):
                 for slot, index in ((3, 19), (3, 20), (5, 20)):
                     # Repeat with player zero already on screen and populated lists at End.
-                    for shown in ((False, True) if index == 20 else (False,)):
+                    cases = ((False, False), (True, False), (False, True), (True, True))
+                    for shown, inspect in (cases if index == 20 else cases[:1]):
                         cpu.mem_write(start, initial)
                         owner = addr["data_ov003_022972d4"] + 12
                         check("initial HUD owner", word(owner), 0xFFFFFFFF)
@@ -434,7 +435,7 @@ class PhaseButtons:
                             store(owner, 0)
                         self.check_phase_change(
                             panel, calls, output, start, len(initial), player, slot, index, files, events,
-                            seed_lists=shown, response=response,
+                            seed_lists=shown, response=response, inspect=inspect,
                         )
         finally:
             for handle in hooks:
@@ -462,7 +463,7 @@ class PhaseButtons:
         check("request after touch", word(query + 0x6C), 13 + slot if accepted else 0)
 
     def check_phase_change(self, panel, calls, output, start, size, player, slot, index, files, events,
-                           *, seed_lists, response):
+                           *, seed_lists, response, inspect):
         """Let the duel update open its own query and dispatch the resulting command."""
         cpu, addr, word, store = self.cpu, self.addresses, self.word, self.store
         duel = addr["data_ov003_0229dd14"]
@@ -477,7 +478,7 @@ class PhaseButtons:
         # Of 60 rows, eight use key 13 and four key-14 rows bypass the speed test.
         speeds = tuple(("speed", word(table + 16 * i)) for i in (*range(6, 9), *range(15, 60)))
 
-        def scan(side, replay, *, full=False, effect=False):
+        def scan(side, replay, *, full=False, effect=False, returning=False):
             checks = speeds
             if full or effect:
                 # After a draw or command 29 all key-14 rows run, with ten second speed checks.
@@ -488,7 +489,7 @@ class PhaseButtons:
             mask = 0x2000E if effect else 14
             expected = (("dispatch", side, 0xFFFE, mask, 0x56B), ("scan", side, 0, mask), *checks)
             if not replay:
-                expected += (("notify", 54, 3, 1, 0),)
+                expected += (("notify", 54, 3, 1, 4 if returning else 0),)
             return expected
 
         def update(stage, step, *, phase=2, queued=0, busy=0, expected=(), limit=200000, result=0):
@@ -569,34 +570,28 @@ class PhaseButtons:
             check("consumed phase request", word(query + 0x6C), slot + 13)
             check("phase selection count", word(count), 1)
             check("phase selection cursor", word(cursor), output + 2)
-            for tick in range(5):
-                # Playback takes the other side's action 8 from the same buffer.
-                expected = ()
-                if tick == 2:
-                    expected = scan(player ^ 1, replay)
-                if not replay and tick == 3:
-                    expected = (("action", 8, player ^ 1, 0),)
-                waiting = 215 if slot == 3 else 31
-                if tick == 2 and not replay:
-                    language = (4 * player + 2 * (slot == 5) + seed_lists) % 7
-                    with response.open(language, player ^ 1):
-                        update(3, waiting, expected=expected, limit=3000000)
-                    # The other side cannot record action 8 while the window is open.
-                    update(3, waiting)
-                    check("pending response count", word(count), 1)
-                    check("pending response cursor", word(cursor), output + 2)
-                    if cpu.mem_read(output + 2, 2) != b"\xCC\xCC":
-                        raise SystemExit("response recorded before closing the window")
-                    response.decline(calls)
-                else:
-                    update(3, waiting, expected=expected)
-                check("phase response count", word(count), 1 + (tick >= 3))
+            waiting = 215 if slot == 3 else 31
+            language = (4 * player + 2 * (slot == 5) + seed_lists) % 7
+            for _ in range(2):
+                update(3, waiting)
+                check("before response", word(count), 1)
+            response.check_response(calls, update, scan, waiting, player ^ 1, language, replay, output,
+                                    inspect=inspect)
+            update(3, waiting)
+            check("phase response count", word(count), 4 if inspect else 2)
             if slot == 5:
                 update(4, 0)
             stage, step = (3, 22) if slot == 3 else (4, 1)
             update(stage, step, queued=1)
             check("queued phase command", word(queue), opcode)
             check("queued phase arguments", word(queue + 4), 0)
+            if inspect:
+                # The direct No cases continue through the banner and the rest of the turn.
+                check("inspection final count", word(count), 4)
+                check("inspection final cursor", word(cursor), output + 7)
+                if cpu.mem_read(output - 1, 3) != record[:3]:
+                    raise SystemExit("field inspection changed the initial phase record")
+                continue
             expected = (("notify", 5, player, slot, 0),)
             if slot == 3:
                 expected += (("sound", 95, 0xFFFFFFFF, 0, 1),)

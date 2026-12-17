@@ -201,9 +201,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    checks the Battle field writes and both players' lists at End.
    The [turn banner](shift.md#turn-change-banner) runs in seven languages
    through the 64-update wait before Draw. The first [field check prompt](shift.md#field-check-prompt)
-   now follows notification 54 through localized text, both buttons and
-   dismissal with B. Next, select Yes and trace the return from field
-   inspection before recording action 8.
+   follows notification 54 through localized text and both buttons.
+   The [inspection test](shift.md#leaving-field-inspection) records Yes,
+   exits the empty field with B and declines on return. Playback of all
+   four actions reaches the same phase command. Next, follow the two
+   response windows after the banner in `PhaseButtons.check_phase_responses`
+   and verify which side gets the first prompt.
    Verify attacks, playable responses and a full turn in game.
 
 ## Phase 5 — Editable data (in progress)

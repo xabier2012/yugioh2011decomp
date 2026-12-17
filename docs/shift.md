@@ -1600,7 +1600,7 @@ paths run for either player. The command has bit 15 set for player 1.
 The third waiting update sends notification 54 in live play. An extra
 update while the window is open leaves the log unchanged. The first
 update after dismissal records action 8 for the other side.
-For player 0 choosing slot 3 the record starts with
+For player 0 choosing slot 3 and the other side declining, the record starts with
 `07 03 88 00`. Rewind to the open query before notification 4, keep the captured
 bytes and set both words at 0x0229911C and 0x02299120 to 4. Playback
 consumes both actions without notification 54 or a second write.
@@ -1618,8 +1618,10 @@ The two veto cases and four accepted choices passed on all 19 links.
 
 The [response replay](../tools/check_response_window.py) runs inside
 `python tools/check_transition.py build/eur build/eur/shift-ov003`.
-Both players choose Battle and End with two initial HUD states. The eight
-live cases cover seven languages. Playback skips the window.
+Both players choose Battle and End with two initial HUD states. Each of
+the eight combinations runs twice, once declining immediately and once
+[inspecting the field](#leaving-field-inspection). The 16 live cases
+cover seven languages. Playback skips the windows.
 
 1. With no available response, 0x02239FE4 selects dialogue 204.
    The call at 0x02239FFA enters 0x0219AAC4 with the other side, 1 and 0.
@@ -1642,22 +1644,62 @@ live cases cover seven languages. Playback skips the window.
    on the same handle. The two 0x600-byte transfers target BG3 offsets
    0xBA40 and 0xC040. Slot values are 1 and 0 at columns 10 and 18.
 4. With the window open, the busy test at 0x0214B6A8 reads its status.
-   Pressing B selects No and requests sound 74. On update 16 the lesson
-   check at 0x02195B6C accepts the selection and 0x0215B0F4 stores a
-   zero word at query +0x34. Watching the store matters because the
-   previous value is already zero. The dispatcher requests closure
-   and releases the window once opacity reaches zero.
+   A selects Yes (slot 0) and B selects No (slot 1). Both request sound
+   74. Only the selected button advances its animation, at window +0x288
+   or +0x2B4. On update 16 the lesson check at 0x02195B6C accepts the
+   selection and 0x0215B0F4 writes one word to query +0x34. A writes 1
+   and B writes 0. Watching that store catches a missing write even when
+   the previous answer was already zero. The dispatcher releases the
+   window once opacity reaches zero.
 
 The [shift check](../tools/check_shift.py) covers ten references in
 the response and lesson handlers. Six single-bit changes in `shift-ov003`
 RAM were detected, including a one-byte displacement of the answer store.
 The replay supplies the fade endpoints,
 outer delay countdown, font reads, heap storage and background restore.
-It checks button transfer payloads in RAM. The Yes path, subsequent
-notification 54 windows and in-game rendering still need verification.
-Each accepted choice runs from two initial HUD states. The test detected 14 individual
-instruction changes in `shift-ov003` RAM. The [response scans](#phase-response-scans)
-continue from the same duel state after the banner disappears.
+It checks button transfer payloads in RAM. The later [response scans](#phase-response-scans)
+after the banner still intercept notification 54.
+
+#### Leaving field inspection
+
+The first update after Yes records action 8 with value 1 **before**
+opening the field. The response handler reads the answer at 0x0223A006.
+Its step at 0x0229ABFC +0x58 changes from 2 to 10. The next update opens
+query 4 for the responding side through 0x0224B970 and advances to step 11.
+
+Notification 4 enables input and loads the [selection cursor](#phase-cursors-and-main-phase-2).
+The game checks zones 12, 13 and 14 with masks 0x100 and 0x200 in each
+zone. Each pair makes 0, 12 and 96 speed checks respectively. Both
+field masks stay clear in this empty-field test. An idle update leaves
+the log at two actions.
+
+At lesson setup index 19, B leaves the query open. At 20, B from the
+wrong local side and an A press and release from the responding side
+also leave it open. The test gives the responding side local control.
+On B, 0x0216CCE8 calls 0x0217A55C. The check at 0x021792F0 reads
+query +0x50 via 0x0229DC94 +0x150. With a nonnegative selection,
+0x0224C3B8 records action 6, clears query +0x4C and +0x6C and returns
+success. The caller disables the controls and requests an eight-frame delay.
+
+Step 5 runs the scan again. Notification 54 now has a final argument
+of 4. The window reloads both messages and buttons while the old answer
+is still 1. B changes it to 0. The next update records the second action
+8. For player 0 choosing Battle, the captured stream is seven bytes long.
+
+| Bytes | Meaning |
+| --- | --- |
+| `07 03` | Player 0 chooses Battle |
+| `88 01` | Player 1 accepts inspection |
+| `86` | Player 1 leaves the field |
+| `88 00` | Player 1 declines further inspection |
+
+With both controller modes set to 4, playback consumes the same bytes,
+skips both windows and the cursor load, and queues the same phase
+command. The inspection cases stop at enqueue. The direct No cases
+continue through the banner. The shift test checks 19 more pointers.
+Eight single-bit changes in `shift-ov003` RAM were detected, including
+a change from B alone to either A or B. Populated fields and the
+on-screen prompt in melonDS remain open.
 
 #### Duel file tables
 
@@ -1776,7 +1818,7 @@ in every 16-byte row at 0x0228DDF8.
 | 11–14 | 14 | 0x0224C55D, 0x0224C669 | 0 |
 | 15–59 | 14 | 0x0224C591, 0x0224C6C1 | 45 |
 
-The test compares the 48 card IDs in order for each of three scans.
+On the direct No path the test compares 48 card IDs in order for each of three scans.
 The other side responds before the phase change. After it, the active
 side responds first and the other side follows. The replay intercepts
 notification 54 for these later scans. Each new response
@@ -2085,7 +2127,7 @@ selection at 0x022963F8 +0x8B8 survives, including after a draw.
 
 | Phase in the test | Query | Button mask at 0x0224C46C | Live prompts per link |
 | --- | --- | --- | --- |
-| Main 1 at the start | 2 | 0x28 (Battle, End) | 10 |
+| Main 1 at the start | 2 | 0x28 (Battle, End) | 18 |
 | Battle | 3 | 0x30 (Main 2, End) | 4 |
 | Main 2 | 2 | 0x20 (End) | 4 |
 | Main 1 after a successful draw | 2 | 0x28 (Battle, End) | 32 |

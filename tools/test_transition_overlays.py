@@ -230,6 +230,20 @@ def test_duel_dispatcher_and_cleanup(variant, base, data, main):
         0x02160FB8: (0x022963F8, base + data),
         0x02160FBC: (0x02296BF8, base + data),
         0x02160FC0: (0x0229444C, base + data),
+        0x02161324: (0x02299114, base + data),
+        0x02161328: (0x02296ED8, base + data),
+        0x0216132C: (0x022943F8, base + data),
+        0x02161330: (0x022913AC, base + data),
+        0x02161334: (0x022913CC, base + data),
+        0x02161338: (0x022913EC, base + data),
+        0x0216133C: (0x0229140C, base + data),
+        0x02161344: (0x02294484, base + data),
+        0x02161348: (0x02294494, base + data),
+        0x02161740: (0x02299114, base + data),
+        0x02161744: (0x02296ED8, base + data),
+        0x0216174C: (0x02294484, base + data),
+        0x02161750: (0x02294494, base + data),
+        0x0216175C: (0x0229444C, base + data),
         0x0216E710: (0x02291F98, base + data),
         0x02184B24: (0x02292CBC, base + data),
         0x02184B28: (0x022936A0, base + data),
@@ -327,6 +341,10 @@ def test_duel_dispatcher_and_cleanup(variant, base, data, main):
         0x02243FA4: (0x022713C8, base + data),
         0x02243FDC: (0x0229944C, base + data),
         0x02244014: (0x0229944C, base + data),
+        0x02248238: (0x0229DD94, base + data),
+        0x0224823C: (0x0229DD14, base + data),
+        0x02248240: (0x0229911C, base + data),
+        0x02248244: (0x02275510, base + data),
         0x0224C54C: (0x0229DD94, base + data),
         0x0224C550: (0x0229DD14, base + data),
         0x0224C554: (0x0229ABFC, base + data),
@@ -875,6 +893,9 @@ def test_duel_dispatcher_and_cleanup(variant, base, data, main):
         0x0228FAB0: (0x02145FC0, base),
         0x0228FAB4: (0x021462A0, base),
     }
+    # Synthetic Thumb targets distinguish adjacent turn records from their arguments.
+    for i in range(181):
+        sites[0x02275510 + 8 * i] = (0x02244191 + 4 * i, base)
     # Each response record holds a card ID, a key and two Thumb callbacks.
     for first, last, predicate, handler in (
         (0, 9, 0x0224C63D, 0x0224C7C1),

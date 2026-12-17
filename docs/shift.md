@@ -1701,11 +1701,59 @@ bytes on either side of the record.
   the new player. Command 2 then runs for that player and stage 1 queues
   command 10 for the [draw phase](#draw-phase-after-a-turn-change).
 
-The replay executes notifications 4, 5, [10, 14](#battle-and-end-commands),
+The replay executes notifications 4, 5, [6](#turn-change-banner), [10, 14](#battle-and-end-commands),
 38 and 76. It intercepts the other notifications and sound requests.
 The response checks detected 12 single-bit changes in
 separate copies of `shift-ov003` memory. The field has no playable cards.
 Responses with cards in play and a visible turn in melonDS remain open.
+
+#### Turn change banner
+
+The [turn replay](../tools/check_turn_display.py) continues from command 4.
+Run it on the original layout and three shifted layouts with
+`python tools/check_transition.py build/eur build/eur/shift build/eur/shift-ov003 build/eur/shift-handoff`.
+Each link exercises both players, both initial HUD states and touch or
+playback. The eight paths cycle through seven profile languages.
+
+Notification 6 reaches 0x021492E4 and starts state 5 at 0x02160FCC.
+The HUD changes from End (5) to 7, with the other player as owner.
+The replay checks sound request 96 and the following transfers when
+switching away from the local player.
+
+* The linked loader replaces `#` in `/duel2d/nextturn_#_a_2011.LZ5bg`
+  and its B counterpart. The test supplies compressed PAC members at the
+  cartridge read boundary and checks both decoded buffers. The game adds
+  0x10C0 and 0x1240 to the two 32 × 4 maps. Tile offsets are 0x3000
+  and 0x9000 respectively.
+* The test supplies decoded `nextturn_wnd_a` and `nextturn_wnd_b` at
+  `File_Load`. The first supplies 4,096 bytes of OBJ tiles at +0x15D80
+  and a palette at +0xE0. Both palettes also go to +0x100 and +0x120.
+  The transfer hook copies them into emulated OBJ palette memory.
+
+Each poll calls 0x0219D470 before the HUD and display updates. The
+animation at 0x02161350 submits four 64-pixel-wide sprites on updates
+1–55. Both affine matrices scale down through update 16. During updates
+17–24 the game interpolates RGB555 channels toward the second palette.
+Only entries 1–15 are written. The test checks every halfword address
+because writing the next bank's transparent entry can leave its value
+unchanged. At update 40 the first layer turns off. The second scales up
+through update 56. Update 57 clears the banner and restores
+`thinking_bg` and `chain_anime_pal16`. The phase timer expires at
+32 and the side timer at 64. Command 2 stays busy for all 64 polls.
+The next poll reaches stage 1, step 0. One more queues Draw.
+
+The empty-field check at 0x022481C0 reads the pending flag at
+0x0229DD94 +0x18. It compares the new side at 0x0229DD14 +0x34 with
++0x38, initially zero in the fixture. The first call visits all 181
+rows only when switching to player zero. After the wait both paths
+visit all rows, then return with the pending flag clear on the next
+call. Each row at 0x02275510 contains a Thumb callback and its argument.
+The replay checks their order at 0x02248214. There are 67 distinct targets.
+
+Static checks cover the 181 callback pointers and 18 literals. Fourteen
+single-bit changes in separate copies of `shift-ov003` RAM failed the
+replay. The reverse banner order, actual audio and on-screen output
+remain untested.
 
 #### Draw phase after a turn change
 
@@ -1713,7 +1761,7 @@ The [phase test](../tools/check_lesson_phase.py) continues from End
 without changing the local player. The stage 1 table entry at 0x0226D2C0
 points to 0x02253A05, the Thumb handler at 0x02253A04. Command 10 carries
 the new side in bit 15. The first update at 0x0219D470 sends notification
-5 with that side, phase 0 and zero. The HUD now holds previous phase 5.
+5 with that side, phase 0 and zero. The HUD now holds previous phase 7.
 
 The [display replay](../tools/check_phase_display.py) checks the following
 requests against the linked ROM. On the other player's turn the stage
@@ -1727,8 +1775,8 @@ tiles switch from set 1 to set 2 and the map suffix changes from A to B.
 
 Clock 8 advances to 18. Two sprites appear at clocks 35–52, initially
 at x = 55 and 116. The phase timer expires after 32 updates. The banner
-ends after 49 with 60 left on the side timer. The command stays active
-through update 64. The next poll sends notification 38 with final
+ends after 49. The [turn banner](#turn-change-banner) already switched
+the HUD owner, so the side timer stays at zero. The next poll sends notification 38 with final
 argument 1. These counts use the [same polling order](#phase-display-notifications)
 as Battle and End.
 
@@ -1996,8 +2044,8 @@ per list, then restores the empty lists before the next player draws.
 The static checks cover eleven additional pointers in the dispatcher
 and three handlers. Ten single-bit changes in separate copies of
 `shift-ov003` RAM failed the replay, including a redirected write that
-left all four field values unchanged. Notification 6 still needs the
-`nextturn_#_a_2011` load at 0x021610A0. Attacks, playable responses and
+left all four field values unchanged. The [turn banner](#turn-change-banner)
+now runs before Draw. Attacks, playable responses and
 a visible turn in melonDS remain open.
 
 #### Main menu destinations

@@ -27,7 +27,7 @@ MAIN_PALETTE = "func_020832d0"
 SUB_PALETTE = "func_02083310"
 
 
-def phase_transfers(slot, files, opponent, *, icons_only=False):
+def phase_transfers(slot, files, opponent, *, icons_only=False, restore_only=False):
     """Expected calls and payloads, with separate addresses to identify each release."""
     phase = {0: "dp", 1: "sp", 2: "m1", 3: "bp", 4: "m2", 5: "ep"}[slot]
     stage, variant = (2, "b") if opponent else (1, "a")
@@ -38,7 +38,8 @@ def phase_transfers(slot, files, opponent, *, icons_only=False):
         "/Duel2D/info_icons_3.LZ5bg", "/Duel2D/info_icons_31.LZ5bg",
     )
     # Several commands reload the two icons without displaying another banner.
-    for i in range(6 if icons_only else 0, len(paths)):
+    indices = range(4, 6) if restore_only else range(6 if icons_only else 0, len(paths))
+    for i in indices:
         path = paths[i]
         member = 0x023B0000 + i * 0x4000
         raw = ntbg.decode(files[path.lower()])
@@ -63,7 +64,7 @@ def phase_transfers(slot, files, opponent, *, icons_only=False):
             if i == 4:
                 yield "func_02083250", member + 0x1C, 0x1E0, raw[0x1C:0x3C]
             if i != 1:
-                yield "Heap_Alloc", SCRATCH
+                yield "Heap_Alloc", SCRATCH, 0x2000
                 size, base = (198, 0x1240) if i == 2 else (768, 0xF280)
                 check("phase map cells", grid.width * grid.height, size)
                 cells = struct.unpack_from(f"<{size}H", raw, grid.start)
@@ -81,15 +82,22 @@ def phase_transfers(slot, files, opponent, *, icons_only=False):
         yield "release", member
 
 
-@contextmanager
 def display_transfers(buttons, files, events, player, slot=None):
     """Check a full banner load or just the two icon transfers."""
+    opponent = buttons.word(buttons.player) != player
+    transfers = list(phase_transfers(slot or 0, files, opponent, icons_only=slot is None))
+    icons = phase_transfers(slot or 0, files, opponent, icons_only=True)
+    offsets = [] if slot is None else [0xC8, 0x148]
+    return display_uploads(buttons, events, transfers, "func_ov003_021607f8", offsets, icons)
+
+
+@contextmanager
+def display_uploads(buttons, events, transfers, caller, offsets, follow_up=()):
+    """Check the ordered allocations, transfers and releases during one display."""
     cpu, addr, word = buttons.cpu, buttons.addresses, buttons.word
     wrapper = "func_ov003_0214673c"
     check("phase file slot", word(addr["data_ov003_02294570"]), addr[wrapper])
     callers = []
-    opponent = word(buttons.player) != player
-    transfers = list(phase_transfers(slot or 0, files, opponent, icons_only=slot is None))
     pending = iter(transfers)
     sprites = []
 
@@ -105,7 +113,7 @@ def display_transfers(buttons, files, events, player, slot=None):
 
     def intercept(uc, pc, size, name):
         if name == wrapper:
-            callers.append(uc.reg_read(UC_ARM_REG_LR) - addr["func_ov003_021607f8"])
+            callers.append(uc.reg_read(UC_ARM_REG_LR) - addr[caller])
             return
         a, b, c = (uc.reg_read(r) for r in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
         result = 0
@@ -117,11 +125,14 @@ def display_transfers(buttons, files, events, player, slot=None):
             path, result, raw = consume(name)
             if uc.mem_read(a, len(path) + 1) != path.encode() + b"\0" or (b, c) != (4, 0):
                 raise SystemExit(f"expected phase file {path}, alignment 4 and group 0")
+            if raw is None:
+                # The localized turn maps use the linked loader and decoder.
+                return
             uc.mem_write(result, raw)
         elif name == "Heap_Alloc":
-            (result,) = consume(name)
-            if (a, b, c) != (0x2000, 4, 0):
-                raise SystemExit("phase map allocation")
+            result, length = consume(name)
+            if (a, b, c) != (length, 4, 0):
+                raise SystemExit(f"expected display allocation of {length} bytes")
         elif name != "DC_FlushRange":
             if name == "MIi_CpuCopyFast" and b != NAME_VRAM:
                 return
@@ -131,6 +142,9 @@ def display_transfers(buttons, files, events, player, slot=None):
             check(name + " size", c, len(data))
             if uc.mem_read(a, c) != data:
                 raise SystemExit(f"phase transfer mismatch at {name} +{b:#x}")
+            if name == MAIN_PALETTE:
+                # Turn animation reads the two palettes back from OBJ memory.
+                uc.mem_write(0x05000200 + b, data)
             if name == "MIi_CpuCopyFast":
                 return
         uc.reg_write(UC_ARM_REG_R0, result)
@@ -139,7 +153,7 @@ def display_transfers(buttons, files, events, player, slot=None):
     def finish():
         nonlocal pending
         consume(None)
-        pending = iter(phase_transfers(slot or 0, files, opponent, icons_only=True))
+        pending = iter(follow_up)
 
     hooks = []
     try:
@@ -149,7 +163,7 @@ def display_transfers(buttons, files, events, player, slot=None):
             hooks.append(cpu.hook_add(UC_HOOK_CODE, intercept, name, begin=pc, end=pc))
         yield transfers, sprites, finish
         consume(None)
-        if callers != ([] if slot is None else [0xC8, 0x148]):
+        if callers != offsets:
             raise SystemExit(f"unexpected phase loader return offsets {callers}")
     finally:
         for handle in hooks:

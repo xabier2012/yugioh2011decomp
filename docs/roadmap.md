@@ -196,8 +196,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    selects End after a draw and follows Battle through Main Phase 2
    with live input and playback. The [command replay](shift.md#battle-and-end-commands)
    checks the Battle field writes and both players' lists at End.
-   Next, follow notification 6 through the localized turn banner at
-   0x02160FCC. Verify display timing and a full turn in game.
+   The [turn banner](shift.md#turn-change-banner) runs in seven languages
+   through the 64-update wait before Draw. Next, trace notification 54
+   from the live response scan into the localized dialogue index.
+   Verify attacks, playable responses and a full turn in game.
 
 ## Phase 5 — Editable data (in progress)
 

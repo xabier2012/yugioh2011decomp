@@ -66,6 +66,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x02141818–0x02142238 | Game | Stage 1 calls this routine at 0x02145114 after loading five persistent duel graphics. The [tutorial test](shift.md#tutorial-duel-dispatch) follows 29 temporary files through `Display_LoadGraphics` and `File_Free`. |
 | Overlay 3 | 0x02169CEC–0x02169F5C, 0x0217E814–0x0217F3BC | Game | The calls at 0x0214182C and 0x02141B44 load the cursor and hand icon, then the two duel stage backgrounds. The second helper calls the phase selector at 0x02169F3C. It chooses between `duel_stage_phase1_P` and `duel_stage_phase2_P`. The [six phase buttons](shift.md#duel-phase-buttons) use the same selector, a shared asset table, touch rectangles and the main OAM manager. |
 | Overlay 3 | 0x02243A9C–0x02243AA8, 0x02243B9C–0x0224401C, 0x0224C4F4–0x0224CD6C | Game | [Response scans](shift.md#phase-response-scans) use the duel query, dispatch table and 60 rows of card IDs and callbacks. The 17 entries cover 3,332 bytes. The wrapper and six table callbacks have sizes inferred from the next symbol. |
+| Overlay 3 | 0x022481C0–0x02248248 | Game | The [turn scan](shift.md#turn-change-banner) checks the pending flag and player before calling up to 181 entries. |
 | Overlay 3 | 0x02253A04–0x02253EC8, 0x0224C28C–0x0224C46C | Game | [Draw phase and query handling](shift.md#draw-phase-after-a-turn-change). The stage 1 Thumb entry has an inferred size of 1,218 bytes in the report. The four query routines cover another 480 bytes. |
 | Overlay 3 | 0x0216A27C–0x0216A644, 0x0216D1B4–0x0216D23C, 0x0216D24C–0x0216D3E8 | Game | The field reset clears both sets of eleven positions and disables input. The [Draw prompt](shift.md#draw-icon-and-deck-selection) loads the icon, builds the masks and packs the selected position at field +0x8B8. |
 | Overlay 3 | 0x0219CE2C–0x0219CEE0, 0x0219D970–0x0219DA2C, 0x0224B7CC–0x0224B970, 0x0224BC40–0x0224C28C | Game | Position counts, side selection and query dispatch. The [Draw replay](shift.md#draw-icon-and-deck-selection) checks 28 results per prompt. The helper at 0x0224B8B0 is classified by inspection of the other query cases at 0x0224C10E. |
@@ -890,8 +891,8 @@ They do not establish which card types the editor allows in each section.
 ## Overlay 3 phase display
 
 The [phase replay](shift.md#phase-display-notifications) and
-[file table setup](shift.md#duel-file-tables) identify 33 game functions
-covering 24,036 bytes. They remain delinked.
+[file table setup](shift.md#duel-file-tables) identify 35 game functions
+covering 25,980 bytes. They remain delinked.
 
 | Range | Evidence |
 | --- | --- |
@@ -899,6 +900,7 @@ covering 24,036 bytes. They remain delinked.
 | 0x0214B490–0x0214C040, 0x02185518–0x021855FC, 0x02185690–0x02185D18 | Case 5 checks the active banner and player display. The player change handler also tests the four-slot flag. The update decreases both counters. |
 | 0x02184A88–0x02184B2C, 0x02184BDC–0x02184C70 | The setter stores the current and previous phases and copies the new name to sub OBJ memory. |
 | 0x02168644–0x021688DC, 0x021607F8–0x02160FCC | State 4 dispatches the phase banner initializer and animation. Only battle phase requests sound 95 on the two paths tested. |
+| 0x02160FCC–0x02161764 | State 5 loads two localized maps and two windows. The [turn update](shift.md#turn-change-banner) blends their colors, moves both backgrounds and restores the display. |
 | 0x02146718–0x02146784, 0x02194658–0x021947EC | The initializer builds two tables using four file and heap wrappers. Both banner requests call the wrapper at 0x0214673C through the live table. |
 | 0x0218CF50–0x0218D324, 0x02183404–0x02183A08, 0x0214EDD0–0x0214EF30, 0x02169F60–0x0216A27C | Four graphics routines register pairs of callbacks during duel setup. Each pair references the same two live tables and writes a distinct pair of flags. |
 | 0x0215FBC0–0x0215FBE4, 0x021637AC–0x02163808, 0x0216E690–0x0216E718 | The banner exit clears its state and restores the chain animation graphics after the background. |

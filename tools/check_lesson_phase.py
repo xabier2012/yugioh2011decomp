@@ -5,6 +5,7 @@ from check_draw_effect import resolve_draw_effect
 from check_draw_icon import draw_prompt, phase_prompt
 from check_phase_display import display_transfers, phase_display
 from check_shift import check
+from check_turn_display import turn_display
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -261,7 +262,7 @@ class PhaseButtons:
                 uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
             elif name in ("sound", "notify"):
                 calls.append((name, *args))
-                if name == "notify" and args[0] in (4, 5, 10, 14, 38, 76):
+                if name == "notify" and args[0] in (4, 5, 6, 10, 14, 38, 76):
                     writes.clear()
                     return
                 uc.reg_write(UC_ARM_REG_R0, 0)
@@ -592,6 +593,10 @@ class PhaseButtons:
                 self.check_phase_responses(update, scan, player, slot, replay, output, count, cursor, seed_lists)
             if slot == 5:
                 other = player ^ 1
+                language = (4 * player + 2 * seed_lists + replay) % 7
+                turn_display(self, update, files, events, player, language)
+                check("turn response count", word(count), 4)
+                check("turn response cursor", word(cursor), output + 8)
                 check("local player after End", word(self.player), player)
                 with phase_display(self, files, events, other, 0) as (advance, _):
                     update(1, 1, phase=0, busy=1, expected=(("notify", 5, other, 0, 0),))
@@ -929,10 +934,9 @@ class PhaseButtons:
             self.store(site, 0)
 
     def check_phase_responses(self, update, scan, player, slot, replay, output, count, cursor, seed_lists):
-        """Check both response scans, then the battle query or the turn change."""
+        """Check both response scans, then the battle query or the queued turn change."""
         addr, word = self.addresses, self.word
         query = addr["data_ov003_0229dd94"]
-        duel = addr["data_ov003_0229dd14"]
         queue = addr["data_ov003_02299b68"]
         active = addr["data_ov003_02299b60"]
 
@@ -977,16 +981,6 @@ class PhaseButtons:
             self.check_end_lists(update, player, seed_lists)
             command(3, player, running=True)
             command(4, player)
-            other = player ^ 1
-            update(0, 1, phase=7, queued=1, expected=(("notify", 6, other, 0, 0),))
-            command(4, player, running=True)
-            command(2, other)
-            check("next player", word(duel + 0x34), other)
-            check("next turn", word(duel + 0x40), 2)
-            update(1, 0, phase=7)
-            command(2, other, running=True)
-            update(1, 1, phase=7, queued=1)
-            command(10, other)
         check("final response count", word(count), 4)
         check("final response cursor", word(cursor), output + 8)
 

@@ -53,10 +53,36 @@ quote, CP932 text, a closing double quote and CRLF. Even the last record
 ends with CRLF. There is no trailing NUL or padding. Exporting and
 rebuilding all 97 members reproduces the compressed bytes in BYYP.
 
+## Requests from the story path
+
+The [request replay](rpg_ws.md#replay-file-requests) writes each of the
+97 script paths into the 32-byte field at `gStorySave + 4` in isolation.
+With no previous script loaded, case 4 at 0x0216B0BC calls
+`Save_GetStoryData` at 0x0216B1C4. The test traces the message request,
+restores the registers at the reader entry and resumes at its return
+address to trace the script request. It stops before either payload.
+
+| Overlay 28 flag | Message request for `data/crs01.ws` | Script request | Distinct message paths |
+| --- | --- | --- | --- |
+| 0 | `/RPG_SCRIPT_J/crs01.LZmes` | `/RPG_SCRIPT_J/crs01.LZws` | 97 |
+| 1 | `/Data/RPG_SCRIPT_J/crs.LZmes` | `/Data/RPG_SCRIPT_J/crs01.ws` | 40 |
+
+The subtraction at 0x02166A98 removes six bytes before appending
+`.LZmes`. In direct mode the incoming extension is only `.mes`, so
+two characters of the stem disappear. The test forces both flag values.
+Whether direct mode occurs during normal play remains open.
+
+In a separate RAM experiment, changing byte 9 of the [EX path](save.md#new-game-ex-story-reset)
+at 0x02187FC8 from `1` to `2` changed the saved name and both PAC requests
+to `crs02`. The direct message request stayed the same. Restoring the
+original 16-byte source reproduced the original path. Both scripts
+repack byte for byte and both message lists are empty. The experiment
+supplied the resulting story section to case 4 separately from the title.
+
 ## Reader evidence and open questions
 
 In overlay 31, the script loader at `0x0216AD84` derives a message path
-and calls `0x02166A7C` to replace the extension with `.LZmes`
+and calls `0x02166A7C` to replace the final six bytes with `.LZmes`
 (string at `0x02186718`). It calls the message reader at `0x0216AC20`
 before loading the companion script. The reader obtains the decompressed
 size via `0x02016C30`, which reads the first word and shifts it right

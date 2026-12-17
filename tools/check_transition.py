@@ -26,6 +26,7 @@ from check_portrait import check_portrait
 from check_save_variables import check_save_variables
 from check_shift import check, overlays
 from check_title import TitleWarning, check_labels, check_overlay18, check_title
+from check_title_ex import RESET as ON_EXIT_ONE
 from check_title_ex import ExWarning
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
@@ -78,7 +79,6 @@ LOGO_STUBS = (
 STAGES_31 = ("func_ov031_02179db4", "func_ov031_0217cb64", "func_ov031_0217cf40")
 BEFORE_UPDATE = "func_ov028_0214ca5c"
 AFTER_UPDATE = "func_ov031_02178f88"
-ON_EXIT_ONE = "func_ov031_0217cfb4"
 STUBS_31 = (*STAGES_31, BEFORE_UPDATE, AFTER_UPDATE, ON_EXIT_ONE)
 WORK_BUFFER = 0x02300000
 UTILITY_FRAME = "func_ov006_021b2224"
@@ -2148,6 +2148,8 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
             result = stage_result if name in STAGES_31 else int(stage_result != 1)
         elif name in (BEFORE_UPDATE, ON_EXIT_ONE):
             events.append((name,))
+            if name == ON_EXIT_ONE:
+                return  # Observe the real story reset even with controlled stage results.
         elif name == "Heap_Alloc":
             args = (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2)
             events.append(("alloc", *(uc.reg_read(reg) for reg in args)))
@@ -2396,9 +2398,15 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     for language in range(7):
         for extra, selection in ((0, 0), (1, 0), (1, 1)):
             for stylus in (False, True):
-                warning = (ExWarning(language, graphics, bin2, events) if selection
-                           else TitleWarning(language, graphics, bin2))
-                check_title(cpu, addresses, call, word, store, 1, extra, stylus, selection, warning=warning)
+                if selection == 1:
+                    ExWarning(language, graphics, bin2, events).run(cpu, addresses, call, word, store, stylus)
+                    consume(
+                        7, 18, "func_ov018_0214e104",
+                        [("free",), ("unload", 31), ("unload", 28), ("load", 1), ("load", 18)],
+                    )
+                else:
+                    warning = TitleWarning(language, graphics, bin2)
+                    check_title(cpu, addresses, call, word, store, 1, extra, stylus, selection, warning=warning)
                 cpu.mem_write(0x02000000, snapshot)
                 load("ov031")
                 load("ov028")
@@ -2524,7 +2532,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
 
     def dispatch(index, expected):
         store(flag, 123)
-        call(word(current))
+        call(word(current), limit=150000 if (ON_EXIT_ONE,) in expected else 20000)
         check("overlay 31 return", cpu.reg_read(UC_ARM_REG_R0), 0)
         check("overlay 28 flag", word(flag), 0)
         check("overlay 31 stage", word(stage), index + int(stage_result == 1))
@@ -2566,7 +2574,15 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         expected = [(STAGES_31[2], context)]
         if value == 1:
             expected.append((ON_EXIT_ONE,))
+        # Continue requests the same overlays as EX without resetting either section.
+        if value == 2:
+            saved = [(addresses[name], bytes([0xA5]) * size)
+                     for name, size in (("gStorySave", 0x4AC), ("gSaveProfile", 0x3338))]
+            for base, data in saved:
+                cpu.mem_write(base, data)
         dispatch(2, expected)
+        if value == 2 and any(cpu.mem_read(base, len(data)) != data for base, data in saved):
+            raise SystemExit("Continue changed the synthetic save")
         check("exit clear", word(cleared), 0)
         consume(
             first,
@@ -2685,7 +2701,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "GX copies, gradients, bank reset, arrays, "
         "displays, sprite order and affine slots, touch sampling and tap history, windows, fades, Flash paths, "
         f"frame queue drain and expiry, 2 -> 16 -> (31, 28) at {dispatcher:#010x}, title keys/touch, "
-        "New Game and New Game EX warnings in 7 languages, four exits, "
+        "New Game and New Game EX warnings in 7 languages, EX story reset, four exits, "
         "New Game via (1, 13) -> (1, 18), 42 countries, 8 region lists, "
         "gender, name, appearance, menu dialogs, collection threshold, 34 submenu actions, "
         "20 frame loop cases, 25 tutorial fields and queues, 29 setup and 2 start graphics per lesson, "

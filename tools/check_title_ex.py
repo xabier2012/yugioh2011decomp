@@ -7,9 +7,18 @@ import bgtiles
 import ntbg
 from card_text import LANGUAGES
 from check_shift import check
-from check_title import TitleWarning, check_pulse
+from check_title import TitleWarning, check_pulse, check_title
 from check_turn_display import INPUT, localized_files
-from unicorn.arm_const import UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_SP
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
+from unicorn.arm_const import (
+    UC_ARM_REG_LR,
+    UC_ARM_REG_R0,
+    UC_ARM_REG_R1,
+    UC_ARM_REG_R2,
+    UC_ARM_REG_SP,
+)
+
+RESET = "func_ov031_0217cfb4"
 
 
 class ExWarning(TitleWarning):
@@ -41,6 +50,80 @@ class ExWarning(TitleWarning):
             if max(len(packed), len(raw)) > 0x4000:
                 raise SystemExit(f"oversized title graphic {path}")
             self.maps.append((path, packed, raw, self.PANEL + i * 0x4000))
+
+    def run(self, cpu, addresses, call, word, store, stylus):
+        """Watch the complete story and profile through cancellation, confirmation and exit."""
+        story, profile = addresses["gStorySave"], addresses["gSaveProfile"]
+        request = addresses["gOverlayState"]
+        original = bytearray([0xFF if stylus else 0x5A]) * 0x4AC
+        original[0x163] = 0x80  # The title fixture enables EX with flag 11279.
+        cpu.mem_write(story, bytes(original))
+        saves, probes, writes, menu_writes = [], [], [], []
+        before = None
+
+        def trace(uc, pc, size, name):
+            nonlocal before
+            if name == RESET:
+                check("EX reset caller", uc.reg_read(UC_ARM_REG_LR), addresses["Overlay31_RunThreeStages"] + 0xC8)
+                check("EX exit stage", word(addresses["gDuelSetup"] + 0x64), 3)
+                check("request before EX reset", word(request + 32), 0)
+                if before is not None or uc.mem_read(story, len(original)) != original:
+                    raise SystemExit("premature or repeated EX story reset")
+                before = uc.mem_read(profile, 0x3338)
+            elif name == "Save_SetVariable":
+                saves.append((uc.reg_read(UC_ARM_REG_R0), uc.reg_read(UC_ARM_REG_R1)))
+            else:
+                probes.append(uc.reg_read(UC_ARM_REG_R0))
+
+        def write(uc, access, addr, size, value, data):
+            if before is None:
+                menu_writes.append((addr - profile, size, value))
+                return
+            writes.append((addr, size, value))
+
+        hooks = []
+        try:
+            for name in (RESET, "Save_SetVariable", "func_ov031_0217cfac"):
+                pc = addresses[name]
+                hooks.append(cpu.hook_add(UC_HOOK_CODE, trace, name, begin=pc, end=pc))
+            for base, length in ((story, len(original)), (profile, 0x3338)):
+                hooks.append(cpu.hook_add(UC_HOOK_MEM_WRITE, write, begin=base, end=base + length - 1))
+            check_title(cpu, addresses, call, word, store, 1, 1, stylus, 1, warning=self)
+        finally:
+            for handle in hooks:
+                cpu.hook_del(handle)
+
+        if menu_writes != [(0x32E5, 1, 0xA5)] * 3:
+            raise SystemExit(f"unexpected save writes before EX reset {menu_writes[:4]}")
+        if before is None or probes != [*range(80), *range(10000, 11280)]:
+            raise SystemExit("wrong EX variable filter sequence")
+        cleared = [*range(80), *range(10000, 10800), *range(20200, 20250)]
+        if saves != [(key, 0) for key in cleared] + [(10200, 1)]:
+            raise SystemExit("wrong EX variable reset sequence")
+
+        # The path is copied in seven pairs, high byte first. Its old suffix survives.
+        path = b"data/crs01.ws\0"
+        original[4:4 + len(path)] = path
+        expected = [(story + 4 + (i ^ 1), 1, path[i ^ 1]) for i in range(len(path))]
+        expected.extend((story + 0x24 + 2 * i, 2, 0) for i in range(80))
+        original[0x24:0xC4] = bytes(160)
+        for data, base, offset, count in ((original, story, 0xC4, 800), (before, profile, 0x28A5, 50)):
+            for bit in range(count):
+                pos = offset + bit // 8
+                data[pos] &= ~(1 << (bit % 8))
+                expected.append((base + pos, 1, data[pos]))
+        original[0xDD] = 1
+        expected.append((story + 0xDD, 1, 1))
+        check("EX save write count", len(writes), len(expected))
+        for i, (actual, wanted) in enumerate(zip(writes, expected)):
+            if actual != wanted:
+                raise SystemExit(f"EX save write {i} was {actual}, expected {wanted}")
+        if cpu.mem_read(story, len(original)) != original or cpu.mem_read(profile, len(before)) != before:
+            raise SystemExit("EX reset changed unrelated story or profile bytes")
+        check("EX request pending", word(request + 32), 1)
+        check("EX first module", word(request), 7)
+        check("EX second module", word(request + 4), 18)
+        check("EX callback", word(request + 36), addresses["func_ov018_0214e104"])
 
     def hook(self, cpu, name, arg, addr, word, store):
         r1, r2 = cpu.reg_read(UC_ARM_REG_R1), cpu.reg_read(UC_ARM_REG_R2)

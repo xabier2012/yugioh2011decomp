@@ -351,7 +351,7 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus, selec
         check("premature title request", word(pending), 0)
         labels.clear()
         store(buttons, keys)
-        call(word(current), limit=80000 if warning else 20000)
+        call(word(current), limit=150000 if warning else 20000)
 
     # Save_Load is stubbed. The real flag reader checks story bit 0x2C0F.
     store(addresses["gSaveLoadState"], profile)
@@ -399,10 +399,10 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus, selec
         if cpu.mem_read(save, len(before)) != before:
             raise SystemExit("title warning changed the synthetic save profile")
         cpu.hook_del(guard)
-        cpu.hook_del(handle)
-        return
-
-    if stylus:
+        if selection != 1:
+            cpu.hook_del(handle)
+            return
+    elif stylus:
         if selection == 0:
             # Release tests the last contact, so move outside while still touching.
             for edge, outside in (
@@ -450,7 +450,8 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus, selec
         frame(1)  # A
     check("selected route", word(route), selection)
     check("confirmed", word(context + 12), 1)
-    check("backup probes", len(probes), 2)
+    expected_probes = 5 if selection == 1 else 2
+    check("backup probes", len(probes), expected_probes)
     if resets != ([0] if selection == 0 else []):
         raise SystemExit(f"unexpected save resets on title routes {resets}")
     if not cues or cues[-1] != (0x55 if selection == 0 else 0x4A):
@@ -464,6 +465,8 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus, selec
             (context + 0x30 + 0x64 * slot, int(slot != selection))
             for slot in visible if slot != selection or before % 4 == 0
         ]
+        if selection == 1 and not tick:
+            expected = []  # The EX prompt still owns the screen on the Yes frame.
         if labels != expected:
             raise SystemExit(f"title tick {tick}: labels {labels}, expected {expected}")
         check("locked title route", word(route), selection)
@@ -473,7 +476,7 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus, selec
         check("title fade stage", word(phase), 8 if tick == 34 else 5)
         for register in (0x0400006C, 0x0400106C):
             check("title brightness", word(register) & 0xFFFF, 0x8000 | level if level else 0)
-    check("no duplicate title probe", len(probes), 2)
+    check("no duplicate title probe", len(probes), expected_probes)
     frame()
     check("title cleanup", word(stage), 2)
     frame()

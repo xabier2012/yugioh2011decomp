@@ -140,6 +140,36 @@ class Replay:
             check("file alignment", self.cpu.reg_read(UC_ARM_REG_R1), 4)
             check("file group", self.cpu.reg_read(UC_ARM_REG_R2), 0)
 
+    def story_requests(self, stem, direct):
+        """Run case 4 with a synthetic story path and no previous script in memory."""
+        cpu, addr = self.cpu, self.addr
+        story = addr["gStorySave"] + 4
+        raw = f"data/{stem}.ws".encode("ascii") + b"\0"
+        if len(raw) > 32 or not re.fullmatch(r"[a-z0-9_]+", stem):
+            raise ValueError(f"invalid story script name {stem!r}")
+        cpu.mem_write(story, raw.ljust(32, b"\xa5"))
+        cpu.mem_write(addr["data_ov028_0215c64c"], struct.pack("<I", direct))
+        cpu.mem_write(addr["data_ov031_021bcb24"] + 0x48, struct.pack("<I", 4))
+        cpu.reg_write(UC_ARM_REG_SP, STACK)
+        # The dispatcher uses 0x48 bytes and the loader reserves another 0x218.
+        buffer = STACK - 0x260
+        reader = addr["func_ov031_0216ac20"]
+        # The previous case executed this block. Stop at its entry again before tracing the read.
+        cpu.ctl_remove_cache(reader, reader + 4)
+        self.run(addr["func_ov031_0216b0bc"], reader)
+        prefix = "/Data/RPG_SCRIPT_J/" if direct else "/RPG_SCRIPT_J/"
+        script = prefix + stem + (".ws" if direct else ".LZws")
+        # 0x02166A7C removes six characters even when the suffix is only ".mes".
+        message = (prefix + stem + (".mes" if direct else ".LZmes"))[:-6] + ".LZmes"
+        saved = cpu.context_save()
+        self.request(reader, direct, buffer, message)
+        # Resume at the message reader's return address without loading its payload.
+        cpu.context_restore(saved)
+        self.request(cpu.reg_read(UC_ARM_REG_LR), direct, buffer, script)
+        if cpu.mem_read(story, 32) != raw.ljust(32, b"\xa5"):
+            raise SystemExit(f"modified story path for {stem}")
+        return message, script
+
     def actor_request(self, case, offset, path, direct, profile):
         """Dispatch the script's 0x31C arguments with a present actor and empty slot."""
         data, actor, slot = case
@@ -710,6 +740,18 @@ def verify_sprites(root, refs, members, cases):
     print(f"{root} sprites OK: {len(complete)} complete sets, {len(paths) - len(complete)} first requests only per flag")
 
 
+def verify_story(root, files):
+    names = {name for name, _ in pac.parse_pac(files[rpg_refs.ROOT + rpg_refs.SCRIPTS])}
+    stems = sorted(name[:-5] for name in names if name.endswith(".lzws"))
+    if not stems or names != {stem + suffix for stem in stems for suffix in (".lzws", ".lzmes")}:
+        raise ValueError("expected paired story scripts and message lists")
+    replay = Replay(root)
+    for direct in (False, True):
+        pairs = [replay.story_requests(stem, direct) for stem in stems]
+        messages = {message for message, _ in pairs}
+        print(f"{root} flag={int(direct)}: {len(pairs)} story scripts, {len(messages)} distinct message paths")
+
+
 def verify(root, refs, cases):
     replay = Replay(root)
     paths = sorted({ref.path for ref in refs.values()})
@@ -753,6 +795,7 @@ def main():
     backgrounds = background_cases(files, refs)
     members = graphics_members(files)
     for root in args.roots:
+        verify_story(root, files)
         verify(root, refs, cases)
         verify_sprites(root, refs, members, sprites)
         groups = MulticellReplay(root, members)

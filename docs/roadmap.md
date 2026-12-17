@@ -329,9 +329,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     [warning test](shift.md#existing-profile-warning) checks the frame,
     messages, cancellation and intercepted reset sequence in seven
     languages. [New Game EX](shift.md#new-game-ex) covers GAME 7511,
-    touch boundaries, the animated cursor and both choices. Next,
-    follow confirmation through 0x0217CFB4 and verify which story
-    variables change before the request for overlay 18.
+    touch boundaries, the animated cursor and the [story reset](formats/save.md#new-game-ex-story-reset)
+    before the request for overlay 18. The [story path replay](formats/rpg_mes.md#requests-from-the-story-path)
+    checks all 97 message and script pairs. Next, run 0x0216AC20
+    with empty and populated lists and verify the resulting text pointers.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and
     animations from resource names, binary records and optional texture blocks.
 36. [Model palettes](formats/nsb.md#edit-model-colors) expose 858,272

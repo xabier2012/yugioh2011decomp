@@ -184,6 +184,7 @@ converter looks for the first dot in the first 255 bytes and inserts
 
 | Input | Entry point | Last observation |
 | --- | --- | --- |
+| 97 paired scripts from synthetic story paths | [Case 4 at 0x0216B0BC](rpg_mes.md#requests-from-the-story-path) | Message and script requests |
 | 125 script names | 0x0216ADE0, after message setup | Script file request |
 | 506 animation names | 0x02168DD8 with the name supplied as a camera animation | Animation file request |
 | 202 distinct stems without extensions | [Command 0x550](#sprite-requests-for-command-0x550) with controlled inputs | 179 complete sprite sets and 23 first requests |

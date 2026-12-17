@@ -631,10 +631,23 @@ and cursor from Common. Korean retries the missing button member in
 English. The test checks [tile transfers](formats/ntbg.md#edit-object-tiles)
 and sprite records in memory. Seven additional pointer sites cover
 the images and both palette effects. Eleven single-bit changes in
-`shift-ov031` RAM were detected on the EX paths. Save operations, final
-transfers and text drawing are intercepted. The test ends on the first
-confirmation tick. It does not show which variables survive the story
-reset or how the prompt looks in melonDS.
+`shift-ov031` RAM were detected on the EX paths.
+
+On the Yes frame the prompt still owns the screen and no menu labels
+are submitted. The next 34 updates follow the ordinary blink and fade
+sequence. Down+A cannot change the confirmed route. After releasing the
+two display buffers, the dispatcher reaches stage 3 and calls 0x0217CFB4
+at 0x0217D158. The [story reset](formats/save.md#new-game-ex-story-reset)
+runs before the request for (7, 18). The transition consumer unloads 31
+and 28, loads 1 and 18 and installs 0x0214E104. A second call stays idle.
+In the separate dispatcher test Continue requests the same pair and
+leaves both save sections intact.
+
+Eight more pointer checks cover cleanup, the reset and dispatch. Twelve
+single-bit changes in separate copies of `shift-ov031` RAM were detected,
+including edits to the path, variable limits and second request index.
+The test intercepts backup access, final transfers and text drawing.
+Persistence and the EX prompt in melonDS remain open.
 
 #### Setup after selection
 

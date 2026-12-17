@@ -42,6 +42,30 @@ are present, post-duel selectors 0 and 5 set bit 0x10 at profile offset
 next order and current day if unset. Story slots 4 and 8 are separate
 signed halfwords at offsets 0x2C and 0x34 of `gStorySave`.
 
+## New Game EX story reset
+
+The [title replay](../shift.md#new-game-ex) watches all writes to both
+synthetic save sections. Opening the prompt clears bit 3 at profile
++0x32E5 even on cancellation. Confirming Yes reaches 0x0217CFB4 in
+overlay 31 after the fade. It copies `data/crs01.ws` and its terminator
+from 0x02187FC8 to story +0x04 in seven byte pairs, odd byte first.
+The remaining 18 bytes of the path field survive.
+
+| Section | Offset | Effect of the reset |
+| --- | --- | --- |
+| Story | 0x24–0xC3 | Clear all 80 signed variables |
+| Story | 0xC4–0x127 | Clear flags 10000–10799, then set 10200 at +0xDD bit 0 |
+| Story | 0x128–0x163 | Keep flags 10800–11279, including the EX unlock bit |
+| Profile | 0x28A5–0x28AB | Clear flags 20200–20249, preserving the top six bits of the last byte |
+
+The predicate at 0x0217CFAC returns zero for all 80 variables and
+1,280 story flags. The caller separately skips IDs from 10800 onward
+in the flag loop. The [test](../../tools/check_title_ex.py) checks all
+931 calls to [Save_SetVariable](../../src/main/save_variables.c), the
+945 writes including the path, and both resulting buffers. The card
+collection and the first 200 profile flags survive. These observations
+end in RAM before any backup commit or checksum update.
+
 ## New Game profile fields
 
 During [New Game](../shift.md#home-region), overlay 13 writes the home

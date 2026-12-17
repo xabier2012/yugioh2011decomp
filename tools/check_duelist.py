@@ -174,7 +174,7 @@ def check_partner_slots(cpu, addr, load, fixtures, files, stems, events, expecte
             calls.append((name, x, z))
             uc.mem_write(y, download)
             result = 1
-        elif name == "func_02019ad0":
+        elif name == "Duelist_GetName":
             calls.append((name, x))
             result = NAME
         elif name == "DeckList_GetName":
@@ -196,7 +196,7 @@ def check_partner_slots(cpu, addr, load, fixtures, files, stems, events, expecte
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
     hooks = [cpu.hook_add(UC_HOOK_MEM_WRITE, store, begin=setup, end=setup + 0x7E7)]
-    for name in ("Save_ReadDownload", "func_02019ad0", "DeckList_GetName", "func_0201b36c",
+    for name in ("Save_ReadDownload", "Duelist_GetName", "DeckList_GetName", "func_0201b36c",
                  "DuelProfile_ReadOpponentStatusByRow", "DuelProfile_ReadOpponentStatus",
                  "DuelSetup_SetOpponentFromRow"):
         pc = addr[name]
@@ -234,7 +234,7 @@ def check_partner_slots(cpu, addr, load, fixtures, files, stems, events, expecte
                 download = bytes(record) + deck
                 trace.append(("Save_ReadDownload", selection & 0x7FFF, 0))
                 if npc:
-                    trace.append(("func_02019ad0", 7))
+                    trace.append(("Duelist_GetName", 7))
                 put(0xF8, 1, language if npc else record[16:17])
                 put(0xFC, 58, named if npc else record[17:38].split(b"\0")[0] + b"\0")
                 put(0x38C, 4, record[0x34:0x38])
@@ -267,7 +267,7 @@ def check_partner_slots(cpu, addr, load, fixtures, files, stems, events, expecte
                 trace.append(("DuelProfile_ReadOpponentStatusByRow", participant, row))
             else:
                 trace.append(("DuelProfile_ReadOpponentStatus", participant))
-            trace.append(("func_02019ad0", participant & 0x7FFFFFFF))
+            trace.append(("Duelist_GetName", participant & 0x7FFFFFFF))
             put(0xF8, 1, language)
             put(0xFC, 58, named)
             if story:
@@ -483,7 +483,7 @@ def check_slot_transfers(cpu, addr, load, fixtures, copies):
         compare("slot after export", setup, expected)
         compare("profile after transfers", profile, data)
 
-    pc = addr["func_02019ad0"]
+    pc = addr["Duelist_GetName"]
     hook = cpu.hook_add(UC_HOOK_CODE, npc_name, begin=pc, end=pc)
     try:
         for slot in range(4):

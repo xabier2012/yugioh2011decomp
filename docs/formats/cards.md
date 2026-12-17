@@ -242,6 +242,9 @@ formatter and `Deck_Load` for every CSV row. It supplies file bytes and
 existence checks from the given ROM, then compares all three counts,
 card lists and unused slots. It checks the missing-file fallback and
 the [fixed paths](#names-shared-with-the-deck-list) for 286–300 separately.
+The [starter deck replay](../code_progress.md#starter-decks-and-display-names)
+uses two literal YDC paths independent of the filename index. It checks
+the number of copies requested for each card across both decks.
 Changing rows 0 and 252 in a combined build with `--decks` changed only
 the two filename members. Restoring them reproduced the original ROM.
 The effect during a duel remains open.

@@ -14,6 +14,7 @@ typedef struct {
     /* 0x04 */ u8 bytes[148];
 } PackedDeck; // size 0x98
 
+void Save_InitStarterDecks(void);
 void Save_SetDeckFlag(s32 mode, s32 index, BOOL value);
 s32 Save_PackDeck(PackedDeck *buffer, const NamedDeck *src);
 BOOL Save_UnpackDeck(NamedDeck *dest, PackedDeck *buffer);

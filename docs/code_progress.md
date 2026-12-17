@@ -272,8 +272,8 @@ the fourth participant from the story value to the script value.
 connects the little-endian readers to the post-duel handlers. Its 1,408
 bytes and 87 text relocations bring the complete unit to 14 functions,
 1,940 bytes and 131 text relocations. The continuous stretch linked from C
-at 0x02014FF0–0x020198A8 covers 173 functions in 26 complete units
-with 1,172 text relocations.
+at 0x02014FF0–0x02019B8C covers 177 functions in 28 complete units
+with 1,210 text relocations.
 
 Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
 The routine copies the name, reads four slots and selects the source of
@@ -682,6 +682,59 @@ overlay table. It also checks the selector copy arguments because a
 changes tested in separate copies of `shift` memory were detected.
 The replay does not establish which slot values occur in a live session
 or how the resulting names appear on screen.
+
+## Starter decks and display names
+
+At 0x0202E136, `Save_InitProfile` calls [Save_InitStarterDecks](../src/main/starter_decks.c).
+The two calls to `Deck_Load` at 0x020198FC and 0x0201997E use literal
+paths. The two 24-byte arrays occupy 0x020AABD8–0x020AAC08. Both names
+come from game text 41. Language 6 falls back to 1. The byte at +0x18
+in each [NamedDeck](../include/deck.h) is 0 for the first deck and 1
+for the second. Its meaning beyond the [saved flag](dsd_fixes.md#21-starter-deck-profile-fields)
+remains open.
+
+| YDC path | Profile offset of deck data | Main | Side | Extra |
+| --- | --- | ---: | ---: | ---: |
+| `deck/RPG001_0_Syoki.ydc` | +0x108 | 40 | 15 | 4 |
+| `deck/RPG002_0_Rd.ydc` | +0x1E4 | 40 | 15 | 4 |
+
+The initializer pairs identical card IDs across all three sections.
+For each ID it requests the larger of the two copy counts. The original
+decks share 43 copies, so their 118 entries produce 75 calls to
+`Card_AddCopies`. An in-memory test places a unique card first in the
+second deck and varies multiplicities across sections. This catches a
+skipped first entry that the original decks hide.
+
+The three [name lookups](../src/main/duelist_name.c) at 0x02019ABC–0x02019B8C
+resolve display text separately from the deck filenames. The wrapper
+clears bit 31 before mapping the deck index to a participant. Indices
+1 and 277 map to row 0, and 286–300 map to row 93. The participant
+routine reads 16-bit IDs from 0x020AA7D4.
+
+| Participant rows | Source |
+| --- | --- |
+| 2–112 | Game text. Flag 0x2798 substitutes row 70 for row 108. |
+| 113–252, 278–279 | Card names |
+| 0–1, 253–277 | Game text for IDs below 1,000, otherwise card names |
+| 280 and above | Game text |
+
+Team pairs 0–29 use consecutive text IDs from 0x129B. Pairs 30–48 use
+the table at 0x020A9F54. Both ID tables still link from delinked data.
+The two new units match 740 code bytes, 48 data bytes and 38 text relocations.
+
+Run the [deck checks](#duelist-records) with Unicorn. The [starter replay](../tools/check_starter_decks.py)
+enters profile initialization with the separate story reset disabled.
+It checks both complete deck records for all eight language bit patterns,
+including the reserved value 7. It supplies file bytes and a sample name,
+stubs card database loading and records the grant requests. The name
+checks cover 301 indices with both settings of bit 31 and the story
+flag, all 49 teams and five controlled table edits. Rows 70 and 71
+share ID 1402, so changing only row 70 distinguishes the substitution.
+All 19 links passed. The replay caught 15 separate single-bit changes
+in a copy of base RAM, including skipping the first card of the second
+deck, selecting row 71 and changing the team table boundary.
+The test observes text bank calls. Displayed strings and the final
+collection after saving in game remain unverified.
 
 ## Overlay 3 phase display
 

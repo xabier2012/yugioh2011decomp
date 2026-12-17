@@ -4636,10 +4636,10 @@ from:0x02019a9c kind:load to:0x0212406c add:0x2400 module:main
 from:0x02019aa0 kind:load to:0x0212406c module:main
 from:0x02019aa4 kind:load to:0x020aabd8 module:main
 from:0x02019aa8 kind:load to:0x0212406c add:0xe0 module:main
-from:0x02019aac kind:load to:0x0212416c module:main
+from:0x02019aac kind:load to:0x0212406c add:0x100 module:main
 from:0x02019ab0 kind:load to:0x020aabf0 module:main
-from:0x02019ab4 kind:load to:0x0212422c module:main
-from:0x02019ab8 kind:load to:0x0212424c module:main
+from:0x02019ab4 kind:load to:0x0212406c add:0x1c0 module:main
+from:0x02019ab8 kind:load to:0x0212406c add:0x1e0 module:main
 from:0x02019ac2 kind:thumb_call to:0x02019ca4 module:main
 from:0x02019ac6 kind:thumb_call to:0x02019ad0 module:main
 from:0x02019ad4 kind:thumb_call to:0x0201a428 module:main

@@ -3,14 +3,13 @@
 #pragma thumb on
 
 #include "card.h"
+#include "duelist.h"
 #include "functions.h"
 #include "mi.h"
 #include "save.h"
 #include "save_lists.h"
 #include "string.h"
 #include "variables.h"
-
-const char *func_02019ad0(s32 id);
 
 BOOL Deck_Load(Deck *deck, const char *path) {
     u32 i = 0;
@@ -171,7 +170,7 @@ void DuelSetup_SetName(s32 slot, s32 id) {
             name = GameText_Get(0x5A1);
         }
     } else {
-        name = func_02019ad0(id & 0x7FFFFFFF);
+        name = Duelist_GetName(id & 0x7FFFFFFF);
     }
     strncpy(gDuelSetup.names[slot], name, DUEL_NAME_LENGTH);
     if (strlen(name) > DUEL_NAME_LENGTH) {

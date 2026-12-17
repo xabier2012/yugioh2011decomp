@@ -10,6 +10,7 @@ import deck_index
 import pac
 from check_duelist import check_duelists
 from check_shift import check
+from check_starter_decks import check_names, check_starters
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -122,6 +123,8 @@ def run(root: Path, image: Path):
         if cpu.mem_read(DECK, 0xC0) != expected_deck(files[path.lower()]):
             raise SystemExit(f"Deck_Load produced an unexpected deck for {i}")
 
+    check_starters(cpu, addresses, files, events, expected_deck)
+    check_names(cpu, addresses, call)
     check_duelists(root, cpu, addresses, files, stems, tables, events, expected_deck)
 
     for i in range(286, 301):
@@ -168,7 +171,8 @@ def run(root: Path, image: Path):
     print(
         f"{root} with {image} OK: {len(stems)} decks, 15 fixed paths, fallback, "
         "49 pairs, 33 caller probes, duelist records, 11 player and 20 partner/opponent slot calls, "
-        "16 record transfers"
+        "16 record transfers, 8 starter languages, 301 participant names, 49 team names, "
+        "duplicate grants and name bank boundaries"
     )
     return stems
 

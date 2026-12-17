@@ -6,6 +6,7 @@
 #include "duel_records.h"
 #include "duel_setup.h"
 #include "duel_slot.h"
+#include "duelist.h"
 #include "functions.h"
 #include "save.h"
 #include "save_stats.h"
@@ -25,7 +26,6 @@ extern CardFiles data_020b992c;
 extern const char data_020a9e8c[];
 
 void func_02051aac(void);
-const char *func_02019b64(s32 index);
 
 void Story_PrepareDuel(const u8 *record, const char *name) {
     s32 i, count;
@@ -264,7 +264,7 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
                 strcpy(gDuelSetup.teamNames[0], (char *)gSaveProfile + 0x2448);
                 gDuelSetup.teamNameLanguages[0] = (SAVE_PROFILE->unk_243C << 2) >> 29;
                 if (pair != -1) {
-                    STD_CopyString(gDuelSetup.teamNames[1], func_02019b64(pair));
+                    STD_CopyString(gDuelSetup.teamNames[1], Duelist_GetTeamName(pair));
                 } else {
                     STD_CopyString(gDuelSetup.teamNames[1], data_020a9e8c);
                 }

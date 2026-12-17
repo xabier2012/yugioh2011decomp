@@ -127,7 +127,6 @@ typedef struct {
 extern u8 data_020b8f4c[];
 // Profile +0x2880 is loaded separately when initializing the two halfwords at +0x28AC.
 extern u16 data_021268ec[];
-void func_020198a8(void);
 void func_0201b2a8(void);
 
 typedef struct {
@@ -1911,7 +1910,7 @@ void Save_InitProfile(void) {
     if (SAVE_PROFILE->textLanguage == 6) {
         profile->textLanguage = 1;
     }
-    func_020198a8();
+    Save_InitStarterDecks();
     i = 0;
     Save_SetListFlag(0, 0, TRUE);
     Save_SetListFlag(0, 1, TRUE);

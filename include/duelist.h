@@ -35,6 +35,8 @@ typedef struct {
     /* 0x64 */ NamedDeck deck;
 } DuelistWithDeck; // size 0x140
 
+const char *Duelist_GetName(s32 participantId);
+const char *Duelist_GetTeamName(s32 pair);
 void Duelist_BuildPlayer(Duelist *out);
 void Duelist_BuildPlayerWithDeck(DuelistWithDeck *out);
 void Duelist_BuildOpponentWithDeck(s32 participantId, DuelistWithDeck *out);

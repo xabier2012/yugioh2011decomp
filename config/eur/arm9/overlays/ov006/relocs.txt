@@ -9985,7 +9985,7 @@ from:0x021a5c68 kind:arm_call to:0x021a4830 module:overlay(6)
 from:0x021a5cb8 kind:load to:0x0212406c module:main
 from:0x021a5cbc kind:load to:0x0212606c module:main
 from:0x021a5cc0 kind:load to:0x0212706c module:main
-from:0x021a5cc4 kind:load to:0x0212416c module:main
+from:0x021a5cc4 kind:load to:0x0212406c add:0x100 module:main
 from:0x021a5ccc kind:load to:0x021d2ad4 module:overlay(6)
 from:0x021a5cd0 kind:load to:0x020a2680 module:main
 from:0x021a5d0c kind:arm_call to:0x021a4cd4 module:overlay(6)

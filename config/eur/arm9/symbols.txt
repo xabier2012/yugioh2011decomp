@@ -1061,10 +1061,10 @@ DuelSetup_InitLinkFour kind:function(thumb,size=0x4c) addr:0x0201929c
 DuelSetup_RequestLinkReturn kind:function(thumb,size=0x44) addr:0x020192e8
 DuelSetup_ShouldLeaveLinkDuel kind:function(thumb,size=0x2a) addr:0x0201932c
 DuelSetup_Update kind:function(thumb,size=0x550) addr:0x02019358
-func_020198a8 kind:function(thumb,size=0x214) addr:0x020198a8
-func_02019abc kind:function(thumb,size=0x14) addr:0x02019abc
-func_02019ad0 kind:function(thumb,size=0x94) addr:0x02019ad0
-func_02019b64 kind:function(thumb,size=0x28) addr:0x02019b64
+Save_InitStarterDecks kind:function(thumb,size=0x214) addr:0x020198a8
+DeckList_GetParticipantName kind:function(thumb,size=0x14) addr:0x02019abc
+Duelist_GetName kind:function(thumb,size=0x94) addr:0x02019ad0
+Duelist_GetTeamName kind:function(thumb,size=0x28) addr:0x02019b64
 func_02019b8c kind:function(thumb,size=0xd8) addr:0x02019b8c
 func_02019c64 kind:function(thumb,size=0x20) addr:0x02019c64
 func_02019c84 kind:function(thumb,size=0x20) addr:0x02019c84
@@ -6413,7 +6413,7 @@ _ZZ17Portrait_LoadHairjiPviE11expressions kind:data(any) addr:0x020a9ef4 local
 sPortraitExtraExpressions kind:data(any) addr:0x020a9f00
 data_020a9f0c kind:data(any) addr:0x020a9f0c
 data_020a9f3c kind:data(any) addr:0x020a9f3c
-data_020a9f54 kind:data(any) addr:0x020a9f54
+gTeamNameIds kind:data(any) addr:0x020a9f54
 data_020a9f7c kind:data(any) addr:0x020a9f7c
 data_020a9fdc kind:data(any) addr:0x020a9fdc
 data_020aa018 kind:data(any) addr:0x020aa018
@@ -6517,7 +6517,7 @@ data_020aa540 kind:data(any) addr:0x020aa540
 data_020aa55c kind:data(any) addr:0x020aa55c
 data_020aa584 kind:data(any) addr:0x020aa584
 data_020aa5d8 kind:data(any) addr:0x020aa5d8
-data_020aa7d4 kind:data(any) addr:0x020aa7d4
+gParticipantNameIds kind:data(any) addr:0x020aa7d4
 sPortraitTagHairDir kind:data(any) addr:0x020aaa30
 sPortraitHairDir kind:data(any) addr:0x020aaa40
 sPortraitFemale kind:data(any) addr:0x020aaa4c
@@ -6540,8 +6540,8 @@ data_020aab84 kind:data(any) addr:0x020aab84
 data_020aab90 kind:data(any) addr:0x020aab90
 data_020aaba8 kind:data(any) addr:0x020aaba8
 data_020aabc0 kind:data(any) addr:0x020aabc0
-data_020aabd8 kind:data(any) addr:0x020aabd8
-data_020aabf0 kind:data(any) addr:0x020aabf0
+sFirstStarterPath kind:data(any) addr:0x020aabd8 local
+sSecondStarterPath kind:data(any) addr:0x020aabf0 local
 data_020aac08 kind:data(any) addr:0x020aac08
 data_020aac20 kind:data(any) addr:0x020aac20
 data_020aac30 kind:data(any) addr:0x020aac30
@@ -7540,9 +7540,6 @@ gSaveDirectory kind:bss addr:0x02123a6c
 gSaveProfile kind:bss addr:0x0212406c
 data_0212409a kind:bss addr:0x0212409a
 data_02124149 kind:bss addr:0x02124149
-data_0212416c kind:bss addr:0x0212416c
-data_0212422c kind:bss addr:0x0212422c
-data_0212424c kind:bss addr:0x0212424c
 data_0212426c kind:bss addr:0x0212426c
 data_0212486c kind:bss addr:0x0212486c
 data_0212496c kind:bss addr:0x0212496c

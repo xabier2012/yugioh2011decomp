@@ -125,6 +125,15 @@ src/main/duel_setup.c:
     complete
     .text       start:0x02018dfc end:0x020198a8
 
+src/main/starter_decks.c:
+    complete
+    .text       start:0x020198a8 end:0x02019abc
+    .data       start:0x020aabd8 end:0x020aac08
+
+src/main/duelist_name.c:
+    complete
+    .text       start:0x02019abc end:0x02019b8c
+
 src/main/func_0201d974.c:
     complete
     .text       start:0x0201d974 end:0x0201d9b4

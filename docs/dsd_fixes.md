@@ -673,6 +673,25 @@ The selector loop still uses `gGameState` +0xEC8, which aliases setup
 +0x3C8. The static shift test covers 24 pointers in the three routines,
 including the Thumb bit on the reset target at 0x020190E4.
 
+## 21. Starter deck profile fields
+
+The [starter deck initializer](code_progress.md#starter-decks-and-display-names)
+uses three more bases inside `gSaveProfile` at 0x0212406C. The literal
+at 0x02019AAC addresses +0x100, four bytes before the first deck's flag.
+The literals at 0x02019AB4 and 0x02019AB8 address +0x1C0 and +0x1E0.
+The second deck's language is at +0x1C8 and its flag is at +0x1E0.
+Overlay 6 also loads the +0x100 base at 0x021A5CC4 to read the first
+deck's marker CID at +0x102.
+
+```sh
+python tools/dsd_fix.py -n fold-symbol main data_0212416c gSaveProfile
+python tools/dsd_fix.py -n fold-symbol main data_0212422c gSaveProfile
+python tools/dsd_fix.py -n fold-symbol main data_0212424c gSaveProfile
+```
+
+Repeat without `-n` to apply. All four references now use the profile
+symbol with explicit addends.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

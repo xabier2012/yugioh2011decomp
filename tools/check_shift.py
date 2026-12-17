@@ -190,6 +190,11 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x020198A4, "ov007"),
             (0x02019C7C, "main"),
             (0x02019C9C, "main"),
+            # Link duel setup fields and the two Thumb tail calls.
+            (0x0201AF2C, "main"),
+            (0x0201AF4C, "main"),
+            (0x0201AF8C, "main"),
+            (0x0201AF94, "main"),
         ],
         "ov001": [
             (0x02146A34, "ov001"),
@@ -253,6 +258,11 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02145798, "ov003"),
             (0x0214579C, "ov003"),
             (0x021457A4, "ov003"),
+            # Mode 5 target callback, game state, counters and side.
+            (0x021457EC, "ov003"),
+            (0x0214C904, "main"),
+            (0x0214C908, "ov003"),
+            (0x0214C90C, "ov003"),
             (0x02146720, "main"),
             (0x02146738, "main"),
             (0x0214674C, "main"),

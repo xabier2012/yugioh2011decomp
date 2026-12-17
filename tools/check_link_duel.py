@@ -53,9 +53,12 @@ def check_link_duel(root, addresses, table):
             value = int(flag == enabled)
         elif pc in boundaries:
             name, count = boundaries[pc]
-            args = (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2)
-            trace.append((name, *(uc.reg_read(reg) for reg in args[:count])))
-            value = 0
+            args = (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)
+            values = [uc.reg_read(reg) for reg in args[:count]]
+            if count > 4:
+                values.extend(struct.unpack("<II", uc.mem_read(uc.reg_read(UC_ARM_REG_SP), 8)))
+            trace.append((name, *values))
+            value = {"receive": 8, "send": 1}.get(name, 0)
         elif pc in replies:
             name, value = replies[pc]
             trace.append(name)
@@ -81,6 +84,95 @@ def check_link_duel(root, addresses, table):
     def check_calls(label, expected):
         if trace != expected:
             raise SystemExit(f"{label} calls: {trace}, expected {expected}")
+
+    # Session order need not match transport IDs. Keep both main dispatchers live
+    # until the transport-specific send and receive calls.
+    slots = (2, 0, 3, 1)
+    session = addresses["sOverlaySession"] + 4
+    transport = addresses["data_020b69b0"]
+    for i, peer in enumerate(slots):
+        store(session + 4 * i, peer)
+    for slot in (-0x80000000, -1, 0, 1, 2, 3, 0x7FFFFFFF):
+        store(setup + 0x464, slot & 0xFFFFFFFF)
+        check("first pair", call("LinkDuel_IsFirstPair"), int(slot <= 1))
+
+    for raw, mask, four in product((1, 2), range(16), (0, 1, 2)):
+        store(link, raw)
+        store(setup + 0xBC, four)
+        for i in range(4):
+            store(transport + 4 + 4 * i, mask & (1 << i))
+        expected_count = 4 if four else 2
+        check("participant mask", call("LinkDuel_HasExpectedPlayers"), int(mask.bit_count() == expected_count))
+
+    # Mode 3 treats a missing remote as a one-player session.
+    store(link, 3)
+    for remote, four in product(range(2), range(2)):
+        replies = {addresses["func_02011b38"]: ("remote", remote)}
+        store(setup + 0xBC, four)
+        check("two-peer session", call("LinkDuel_HasExpectedPlayers"), int(remote and not four))
+        check_calls("remote", ["remote"])
+
+    for raw in range(5):
+        store(link, raw)
+        replies = {addresses["func_0200cef8"]: ("local", 3)}
+        boundaries = {
+            addresses["func_0201217c"]: ("send", 6),
+            addresses["func_020127a0"]: ("receive", 6),
+            addresses["func_02011b70"]: ("send", 3),
+            addresses["func_02011b78"]: ("receive", 3),
+        }
+        for player, peer in enumerate((*slots, 4)):
+            if player == 4:
+                result = call("LinkDuel_ReceiveAny", 4, RESULT, 32)
+            else:
+                result = call("LinkDuel_ReceiveFromPlayer", player, 4, RESULT, 32)
+            expected = []
+            if raw in (1, 2):
+                expected = ["local", ("receive", transport, 3, peer, 4, RESULT, 32)]
+            elif raw == 3:
+                expected = [("receive", 4, RESULT, 32)]
+            check_calls("receive", expected)
+            check("received bytes", result, 8 if expected else 0)
+
+        result = call("LinkDuel_Broadcast", 0x10004, RESULT, 8)
+        expected = []
+        if raw in (1, 2):
+            expected = ["local", ("send", transport, 4, 4, RESULT, 8, 3)]
+        elif raw == 3:
+            expected = [("send", 0x10004, RESULT, 8)]
+        check_calls("broadcast", expected)
+        check("send result", result, int(bool(expected)))
+    boundaries = {}
+    replies = {}
+
+    # Overlay 3 compares card names only on the active side in mode 5.
+    targets = {
+        0: 0x17EF, 1: 0x18E8, 2: 0x19F0, 3: 0x1954, 4: 0x1C10, 5: 0x1C03,
+        6: 0x1CE0, 7: 0x1C6B, 8: 0x1CAE, 9: 0xFA7, 35: 0x184E, 37: 0x157E,
+        42: 0x1957, 43: 0x16EC, 45: 0x1905, 46: 0x1AB1, 53: 0x19A3, 54: 0x19A4,
+        55: 0x19A5, 56: 0x19EF, 60: 0x162D, 68: 0x188D, 69: 0x17A8,
+    }
+    for index in (-0x80000000, -1, *range(256), 0x7FFFFFFF):
+        check("mode 5 target", call("Duel_GetMode5TargetCid", index), targets.get(index, 0))
+    game = addresses["gGameState"]
+    counter = addresses["data_ov003_022943f8"] + 0xF8
+    handler = "func_ov003_0214c71c"
+    store(addresses["data_ov003_02299114"] + 4, 3)
+    for mode, index, card, side, hit in (
+        (5, 0, 0x17EF, 1, True),
+        (5, 9, 0xF09, 1, True),  # Alternate Blue-Eyes artwork.
+        (5, 9, 0x17EF, 1, False),
+        (5, 10, 0x17EF, 1, False),
+        (4, 0, 0x17EF, 1, False),
+        (5, 0, 0x17EF, 0, False),
+    ):
+        store(game + 0xB80, mode)
+        store(game + 0xB88, index)
+        store(counter, 17)
+        # Stop before the unrelated race and attribute counters.
+        end = addresses[handler] + 0xD0 if side else STOP
+        call(handler, side, card, arm=True, end=end)
+        check("mode 5 counter", struct.unpack("<I", cpu.mem_read(counter, 4))[0], 17 + hit)
 
     # Compare every byte, including the three bytes following the byte store at +458.
     seed = bytes((i % 251) + 1 for i in range(0x7E8))
@@ -159,7 +251,7 @@ def check_link_duel(root, addresses, table):
         replies = {
             addresses["func_0200ff68"]: ("active", active),
             addresses["func_02010170"]: ("error", error),
-            addresses["func_0200ffdc"]: ("count", count),
+            addresses["Link_GetPlayerCount"]: ("count", count),
         }
         leave = not active or error or count != (4 if four else 2)
         check("leave link duel", call("DuelSetup_ShouldLeaveLinkDuel"), int(leave))
@@ -169,10 +261,12 @@ def check_link_duel(root, addresses, table):
             if not error:
                 queries.append("count")
         check_calls("leave", queries)
+        check("leave wrapper", call("LinkDuel_ShouldLeave"), int(leave))
+        check_calls("leave wrapper", queries)
 
     store(setup + 0xBC, 1)
     replies[addresses["func_02010170"]] = ("error", 0)
-    replies[addresses["func_0200ffdc"]] = ("count", 4)
+    replies[addresses["Link_GetPlayerCount"]] = ("count", 4)
     cases = product((3, 8, 12), range(5), range(2), (17, 18), range(2), range(2))
     for mode, raw, busy, phase, result, active in cases:
         store(setup + 0x80, mode)
@@ -197,7 +291,7 @@ def check_link_duel(root, addresses, table):
         addresses["Game_RequestPostDuelTransition"]: ("story", 0),
     }
     replies[addresses["func_0200ff68"]] = ("active", 1)
-    replies[addresses["func_0200ffdc"]] = ("count", 2)
+    replies[addresses["Link_GetPlayerCount"]] = ("count", 2)
     game = addresses["gGameState"]
     effects = addresses["data_020b910c"]
     override = addresses["data_020b4c1c"]

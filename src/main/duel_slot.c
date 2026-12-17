@@ -106,17 +106,17 @@ void DuelSetup_SetPartner(s32 slot) {
         DuelSetup_SetDeck(partner, &record.deck);
     } else {
         s32 request = gDuelSetup.requestOverlay18;
-        s32 previous = gDuelSetup.unk_0BC;
+        s32 previous = gDuelSetup.fourPlayers;
         s32 id;
 
         gDuelSetup.requestOverlay18 = 1;
-        gDuelSetup.unk_0BC = 0;
+        gDuelSetup.fourPlayers = 0;
         id = DeckList_MapIndexToParticipant(selected & 0x7FFFFFFF) | PORTRAIT_NPC_FLAG;
         DuelSetup_SetOpponentFromRow(partner, id, DeckList_GetParticipantRow(id & 0x7FFFFFFF));
         gDuelSetup.requestOverlay18 = request;
-        gDuelSetup.unk_0BC = previous;
+        gDuelSetup.fourPlayers = previous;
     }
-    gDuelSetup.unk_0BC = 1;
+    gDuelSetup.fourPlayers = 1;
     gDuelSetup.slotOptions[partner] = 1;
 }
 

@@ -854,7 +854,8 @@ check. For other modes, a nonzero result from `Link_GetMode` enables
 the exit predicate at 0x0201932C. It tests 0x0200FF68 and 0x02010170
 in order before comparing the participant count with 2 or 4 according
 to setup +0xBC. The replay supplies both predicate results and the
-count. It checks which calls are skipped.
+count. It checks which calls are skipped. The [link message tests](code_progress.md#link-duel-messages)
+also run the count routine against all 16 peer masks in modes 1 and 2.
 
 When the predicate requests an exit, the callback clears setup +0xA8,
 queues a transition and returns zero. One exception requires all three

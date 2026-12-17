@@ -59,7 +59,7 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
 
     gDuelSetup.unk_458 = Bytes_ReadLE16(record + 0x26);
     gDuelSetup.unk_45C = Bytes_ReadLE16(record + 0x28);
-    gDuelSetup.unk_0BC = Bytes_ReadLE16(record + 0x2A);
+    gDuelSetup.fourPlayers = Bytes_ReadLE16(record + 0x2A);
     gDuelSetup.unk_0CC = Bytes_ReadLE16(record + 0x2C);
     gDuelSetup.unk_07C = Bytes_ReadLE16(record + 0x1A);
     data_020b910c.unk_40 = Bytes_ReadLE16(record + 0x00);
@@ -116,11 +116,11 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
     case 2:
     case 6:
         gDuelSetup.participantIds[3] = gDuelSetup.participantIds[1];
-        gDuelSetup.unk_0BC = 1;
+        gDuelSetup.fourPlayers = 1;
         break;
     case 7:
         gDuelSetup.participantIds[3] = gDuelSetup.participantIds[1];
-        gDuelSetup.unk_0BC = 1;
+        gDuelSetup.fourPlayers = 1;
         break;
     case 0:
     case 1:
@@ -229,7 +229,7 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
     } else {
         s32 j;
 
-        count = gDuelSetup.unk_0BC ? 4 : 2;
+        count = gDuelSetup.fourPlayers ? 4 : 2;
         if (gDuelSetup.mode == 1) {
             gDuelSetup.unk_0B8 = 144000;
         }
@@ -258,7 +258,7 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
                     }
                 }
             }
-            if (gDuelSetup.unk_0BC) {
+            if (gDuelSetup.fourPlayers) {
                 s32 pair = DuelRecords_FindPairByDeck(
                     ((u32)gDuelSetup.participantIds[1] << 16) | gDuelSetup.participantIds[3]);
                 strcpy(gDuelSetup.teamNames[0], (char *)gSaveProfile + 0x2448);

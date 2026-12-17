@@ -82,6 +82,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x0224C46C–0x0224C4F4, 0x0224CD6C–0x0224D440, 0x02256C9C–0x02256CA0, 0x021A1238–0x021A1268, 0x021A1430–0x021A1460 | Game | [Phase availability](shift.md#phase-selection-and-playback) reads the duel state and tests the [slot 11 effect list](formats/cards.md#internal-ids). The phase 3 branch calls 0x02256C9C before enabling slot 5. |
 | Overlay 3 | 0x0216D23C–0x0216D24C, 0x0217A078–0x0217A0F4, 0x0217A664–0x0217A6F8, 0x02195254–0x02195598 | Game | Releasing a phase button calls the selector at 0x0217A664. It checks the lesson stage in mode 9 and resets the controls and field timers on acceptance. |
 | Overlay 3 | 0x0214C040–0x0214C1C8, 0x0219E59C–0x0219E964 | Game | The [duel action writer and reader](shift.md#phase-selection-and-playback) share a cursor and count. Replaying action 7 for the recorded player submits the same phase request. |
+| Overlay 3 | 0x0214C71C–0x0214C91C | Game | The [mode 5 handler](#mode-5-target-cards) counts matching card names and checks card race and attribute. |
 | Overlay 3 | 0x02194F38–0x02195228 | Game | The [lesson loader](formats/tutorial.md#evidence-from-overlay-3), the alternative puzzle loader using `puzzle/null.ydq` and the update routine share state at 0x022985F4. The calls at 0x02145460, 0x02145524 and 0x021460A4 identify their respective stages. |
 | Overlay 3 | 0x0214C1C8–0x0214C1D4, 0x021958EC–0x021959D4, 0x0219D320–0x0219D520, 0x021C3C3C–0x021C4154 | Game | The [duel frame](shift.md#tutorial-frames-and-first-dialogue) calls the lesson state handler through 0x0214C1D0. The duel update dispatches queued field commands and calls turn handlers through the tables at 0x0226D2B0 and 0x0226D2BC. |
 | Overlay 3 | 0x0219D06C–0x0219D230, 0x0219DAA4–0x0219DB04, 0x0224B970–0x0224B9C8 | Game | Before accepting [phase input](shift.md#phase-command-dispatch), the duel checks both players for end conditions. The query handler enables local input or reads the recorded action for the selected side. |
@@ -279,8 +280,8 @@ the fourth participant from the story value to the script value.
 connects the little-endian readers to the post-duel handlers. Its 1,408
 bytes and 87 text relocations bring the complete unit to 14 functions,
 1,940 bytes and 131 text relocations. The continuous stretch linked from C
-at 0x02014FF0–0x0201AF1C covers 186 functions in 31 complete code units
-with 1,239 text relocations.
+at 0x02014FF0–0x0201B0D0 covers 193 functions in 33 complete code units
+with 1,247 text relocations.
 
 Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
 The routine copies the name, reads four slots and selects the source of
@@ -344,6 +345,37 @@ The [linked replay](../tools/check_link_duel.py) compares the full
 0x7E8-byte setup against a seeded buffer after each initializer and
 executes the ARM row mapping. It also checks the [early return](shift.md#link-duel-return)
 at the start of the next callback.
+
+## Link duel messages
+
+The [six Thumb functions](../src/main/link_duel.c) at 0x0201AF1C–0x0201AF98
+link 124 bytes with eight relocations. Overlay 7 calls the first
+predicate at twelve sites. Its signed comparison accepts player slots
+at most 1, including −1. At 0x02150770 the result selects step 12 or 13.
+
+| Entry | Evidence |
+| --- | --- |
+| 0x0201AF30 | Overlay 7 at 0x0215395C and overlay 23 at 0x0214EC70 receive through the peer ID in `OverlaySession_GetSlot(player)`. Overlay 23 stores the returned length for each player. |
+| 0x0201AF48 | Overlay 7 at 0x02153A30 requests type 4 with a 32-byte buffer. The tail target at 0x02010110 supplies peer 4 to `Link_Receive`. |
+| 0x0201AF50 | Six calls from overlay 7 send through peer 4. At 0x0215016C the caller supplies type 4 and eight bytes on the stack. |
+| 0x0201AF64 | Main at 0x02019346 and overlay 23 at 0x0214EC24 require two players when setup +0xBC is zero and four otherwise. The pair and four-player initializers and story setup agree on this field. |
+| 0x0201AF90 | Tail call to [the exit predicate](shift.md#link-duel-return) used from overlays 3, 6 and 7. |
+
+In raw modes 1 and 2, 0x020128A0 counts nonzero entries in the four
+words at 0x020B69B0 +4 through +16. The send path at 0x0201217C treats
+destination 4 specially. The receive loop at 0x020125EC rejects
+the local sender, accepts any other sender for peer 4 and checks
+the type before copying the bytes after the six-byte header.
+Mode 3 uses separate routines without a peer argument.
+
+The [Unicorn test](../tools/check_link_duel.py) tries all 16 occupancy
+masks, including a noncanonical four-player flag of 2. It also checks
+mode 3 with and without a remote player. With the session slots set to
+2, 0, 3, 1, the test observes arguments through the two stack words at
+0x0201217C and 0x020127A0. Modes 1 and 2 truncate the outgoing type
+to 16 bits. Mode 3 forwards the full word to 0x02011B70. The test
+substitutes the local peer ID and transport results. Delivery over
+a wireless connection remains unverified.
 
 ## Duel round progression
 
@@ -805,6 +837,29 @@ scan checks the reverse switch for all 65,536 unsigned halfwords.
 ```sh
 python tools/check_opponents.py build/eur build/eur/shift-ov003 --scan-ids
 ```
+
+## Mode 5 target cards
+
+The [312-byte switch](../src/main/duel_target.c) at 0x0201AF98–0x0201B0D0
+has no relocations. Indices 0 through 9 use a relative jump table.
+Another 13 indices between 35 and 69 select individual literals.
+All other inputs return zero. The [card constants](../include/card.h)
+come from the English name table via the internal ID and name offset
+in `bin2.pac`. For example, index 0 selects Master of Oz (0x17EF)
+and index 9 selects Blue-Eyes White Dragon (0xFA7).
+
+The callback at 0x021457EC points to the 512-byte ARM routine at
+0x0214C71C in overlay 3. It compares the input side with bit 0 at
+0x02299114 +4. For a matching side and mode 5, 0x0214C7CC passes
+game state +0xB88 to the switch. If `Card_IsSameName` accepts the
+input card and target, the routine increments 0x022943F8 +0xF8.
+
+The [linked test](../tools/check_link_duel.py) checks all byte indices,
+−1 and both signed 32-bit extremes. It runs the overlay handler up to
+the race and attribute checks, including a match with artwork 0xF09,
+a different card, an unmapped index, another mode and the opposite
+side. Twelve single-bit changes in private copies of `shift-ov003`
+failed the link and target tests. The counter's later use remains open.
 
 ## Overlay 3 phase display
 

@@ -91,7 +91,7 @@ def test_combined_transition_rejects_misplaced_callbacks():
 )
 def test_stale_dispatch_pointer(module, site, target, padding, delta):
     layout = expected_layout("shift-transition", MODULES)
-    original = bytearray(0x02019CA4 - site if module == "main" else 4)
+    original = bytearray(0x0201AF98 - site if module == "main" else 4)
     shifted = bytearray(padding + len(original))
     struct.pack_into("<I", original, 0, target)
     struct.pack_into("<I", shifted, padding, target + delta)
@@ -231,6 +231,10 @@ def test_duel_dispatcher_and_cleanup(variant, base, data, main):
         0x02145798: (0x0229777C, base + data),
         0x0214579C: (0x02295148, base + data),
         0x021457A4: (0x022963F8, base + data),
+        0x021457EC: (0x0214C71C, base),
+        0x0214C904: (0x020B7C8C, main_state),
+        0x0214C908: (0x022943F8, base + data),
+        0x0214C90C: (0x02299114, base + data),
         0x02146720: (0x02016AA9, 0),
         0x02146738: (0x02016469, 0),
         0x0214674C: (0x020168E9, 0),
@@ -896,7 +900,7 @@ def test_tutorial_dispatch_after_main_growth():
     targets.update(ov003=(3, 0x02141700), ov042=(42, 0x0215CA40))
     layout = expected_layout("shift", MODULES | targets)
     start = 0x02015FC8
-    original = bytearray(0x02019CA4 - start)
+    original = bytearray(0x0201AF98 - start)
     shifted = bytearray(len(original) + 64)
     # The startup literal precedes the insertion. The duel pointer follows it.
     struct.pack_into("<I", original, 0, 0x021522F4)
@@ -913,6 +917,11 @@ def test_tutorial_dispatch_after_main_growth():
     sites[0x02018224] = (0x0209B6A0, 64, 0)
     sites[0x02019C7C] = (0x0209B6BA, 64, 64)
     sites[0x02019C9C] = (0x0209B6EE, 64, 64)
+    # The first tail target precedes main's insertion. The second follows it.
+    sites[0x0201AF2C] = (0x020B8B8C, 96, 64)
+    sites[0x0201AF4C] = (0x02010111, 0, 64)
+    sites[0x0201AF8C] = (0x020B880C, 96, 64)
+    sites[0x0201AF94] = (0x0201932D, 64, 64)
     # All slot literal pools follow the 64-byte code insertion. Their targets
     # straddle the last data insertion, so the two bases move by different amounts.
     setup = 0x020B878C

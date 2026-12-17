@@ -83,7 +83,7 @@ BOOL DuelRecords_HasRequiredResults(void) {
 s32 DuelRecords_GetCurrentResult(void) {
     s32 pair;
 
-    if (gDuelSetup.unk_0BC != 0) {
+    if (gDuelSetup.fourPlayers != 0) {
         pair = DuelRecords_FindPair((u16)gDuelSetup.participantIds[1], (u16)gDuelSetup.participantIds[3]);
         if (pair == -1) {
             return 0;

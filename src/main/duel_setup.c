@@ -6,6 +6,7 @@
 #include "duel_slot.h"
 #include "functions.h"
 #include "game_startup.h"
+#include "link_duel.h"
 #include "overlay_session.h"
 #include "portrait.h"
 #include "std.h"
@@ -33,7 +34,6 @@ s32 func_ov040_0214dc9c(void);
 s32 func_ov046_0214d0e4(void);
 BOOL func_0200ff68(void);
 BOOL func_02010170(void);
-BOOL func_0201af64(void);
 s32 func_ov006_02151fb8(void);
 s32 func_ov006_02152150(void);
 s32 func_ov006_021a369c(void);
@@ -51,7 +51,7 @@ void DuelSetup_Reset(void) {
     gDuelSetup.slotOptions[1] = 1;
     gDuelSetup.unk_460 = 0;
     gDuelSetup.unk_78C = 0;
-    gDuelSetup.unk_0BC = 0;
+    gDuelSetup.fourPlayers = 0;
     gDuelSetup.unk_0C0 = 0;
     gDuelSetup.unk_454 = 0;
     gDuelSetup.unk_458 = 0;
@@ -191,7 +191,7 @@ void DuelSetup_InitStoryMode9(s32 arg, s32 mode) {
         id = DeckList_MapIndexToParticipant(279);
         gDuelSetup.deckParticipants[3] = id;
         DuelSetup_SetOpponentFromRow(3, id, DeckList_GetParticipantRow(id & 0x7FFFFFFF));
-        gDuelSetup.unk_0BC = 1;
+        gDuelSetup.fourPlayers = 1;
     }
     gDuelSetup.unk_488 = 0;
     gDuelSetup.mode = 9;
@@ -235,7 +235,7 @@ void DuelSetup_InitLinkPair(s32 slot, s32 mode, s32 selector, s32 param) {
 
 void DuelSetup_InitLinkFour(s32 slot, s32 mode, s32 selector, s32 param) {
     DuelSetup_Reset();
-    gDuelSetup.unk_0BC = 1;
+    gDuelSetup.fourPlayers = 1;
     gDuelSetup.playerSlot = slot;
     gDuelSetup.slotOptions[0] = 2;
     gDuelSetup.slotOptions[1] = 2;
@@ -270,7 +270,7 @@ BOOL DuelSetup_ShouldLeaveLinkDuel(void) {
     if (func_02010170()) {
         return TRUE;
     }
-    if (!func_0201af64()) {
+    if (!LinkDuel_HasExpectedPlayers()) {
         return TRUE;
     }
     return FALSE;

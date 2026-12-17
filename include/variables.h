@@ -53,7 +53,7 @@ typedef struct {
     /* 0x0B0 */ s32 unk_0B0;
     /* 0x0B4 */ s32 unk_0B4;
     /* 0x0B8 */ s32 unk_0B8;
-    /* 0x0BC */ s32 unk_0BC;
+    /* 0x0BC */ s32 fourPlayers;
     /* 0x0C0 */ s32 unk_0C0;
     /* 0x0C4 */ u8 unk_0C4[0xCC - 0xC4];
     /* 0x0CC */ s32 unk_0CC;

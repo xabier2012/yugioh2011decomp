@@ -78,6 +78,61 @@ def parse(blob: bytes) -> Script:
 
 
 @dataclass(frozen=True)
+class Registration:
+    slot: int
+    operand: int
+    target: int
+
+
+def registrations(code: bytes) -> list[Registration]:
+    """Decode BYYP's startup calls to the command 4 helper, without running the script."""
+    if len(code) < 0x10A or code[:3] != b"\x33\xc0\xe8":
+        raise ValueError("expected the BYYP startup call")
+    # The command word's displacement varies with the script's data alignment.
+    low, offset, command, high, upper, zero = struct.unpack_from("<6H", code, 0xF9)
+    if (low, command, high, upper, zero) != (0x06C7, 4, 0x06C7, offset + 2, 0):
+        raise ValueError("expected the command 4 stores in the registration helper")
+    decoder = Cs(CS_ARCH_X86, CS_MODE_16)
+    starts = {pc for pc, *_ in decoder.disasm_lite(code, 0)}
+    # Relative near calls wrap in the VM's 16-bit address space.
+    entry = (5 + struct.unpack_from("<H", code, 3)[0]) & 0xFFFF
+    if entry not in starts or code[entry:entry + 2] != b"\x33\xc0":
+        raise ValueError("expected xor ax, ax at the registration entry")
+    pos = entry + 2
+    slot = 0
+    slots = set()
+    rows = []
+    while True:
+        if pos + 6 > len(code):
+            raise ValueError("truncated registration call")
+        # BX holds the target offset. The following call enters the shared wrapper.
+        mov, target, call, relative = struct.unpack_from("<BHBH", code, pos)
+        if mov != 0xBB or call != 0xE8 or (pos + 6 + relative) & 0xFFFF != 0xE7:
+            raise ValueError(f"expected a registration call at {pos:#x}")
+        if slot > 27 or slot in slots:
+            raise ValueError(f"unsupported or duplicate registration slot {slot}")
+        if target not in starts or target >= entry:
+            raise ValueError(f"invalid registration target {target:#x} for slot {slot}")
+        slots.add(slot)
+        rows.append(Registration(slot, pos, target))
+        pos += 6
+        if code[pos:pos + 3] == b"\x33\xc0\xc3":
+            return rows
+        if pos + 3 > len(code) or code[pos] != 0xB8:
+            raise ValueError(f"expected a slot or the end of registrations at {pos:#x}")
+        slot = struct.unpack_from("<H", code, pos + 1)[0]
+        pos += 3
+
+
+def list_registrations(source: Path, stream: TextIO) -> None:
+    rows = registrations(parse(source.read_bytes()).code)
+    writer = csv.writer(stream, lineterminator="\n")
+    writer.writerow(["slot", "code_csv_offset", "target"])
+    for row in rows:
+        writer.writerow([row.slot, f"0x{row.operand:04x}", f"0x{row.target:04x}"])
+
+
+@dataclass(frozen=True)
 class Instruction:
     offset: int
     text: str
@@ -281,6 +336,8 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    slots = commands.add_parser("registrations", help="list startup slots and their editable code.csv rows")
+    slots.add_argument("source", type=Path)
     dump = commands.add_parser("export", help="split one script or a directory tree")
     dump.add_argument("source", type=Path)
     dump.add_argument("output", type=Path)
@@ -294,7 +351,9 @@ def main() -> None:
     writer.add_argument("folder", type=Path)
     writer.add_argument("output", type=Path)
     args = parser.parse_args()
-    if args.command == "export":
+    if args.command == "registrations":
+        list_registrations(args.source, sys.stdout)
+    elif args.command == "export":
         export(args.source, args.output, paths_only=args.paths_only)
     else:
         build(args.template, args.folder, args.output)

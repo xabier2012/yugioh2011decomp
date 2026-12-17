@@ -1016,6 +1016,15 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0215F73C, "ov031"),
             (0x0215F740, "ov008"),
             (0x0215F75C, "ov031"),
+            # Story VM fetch, startup data, opcode dispatch, registrations and stop flag.
+            (0x0215F7A4, "ov031"),
+            *[(site, "ov031") for site in range(0x02162AD0, 0x02162ADC, 4)],
+            (0x02162B00, "ov031"),
+            *[(site, "ov031") for site in range(0x02162B3C, 0x02162B48, 4)],
+            (0x02162BC4, "ov031"),
+            (0x02162BC8, "ov031"),
+            (0x02162C4C, "ov031"),
+            (0x02166644, "ov031"),
             # RPG path mode is in overlay 28. Prefixes and both wrappers move with 31.
             (0x02166A28, "ov028"),
             *[(site, "ov031") for site in range(0x02166A2C, 0x02166A44, 4)],
@@ -1084,6 +1093,7 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0216AEE0, "ov031"),
             (0x0216AFB0, "ov031"),
             (0x0216B410, "ov031"),
+            (0x0216B414, "ov031"),
             *[(site, "ov031") for site in range(0x0217378C, 0x021737C4, 4)],
             *[(site, "ov031") for site in range(0x02168F14, 0x02168F24, 4)],
             (0x0216D988, "ov028"),

@@ -184,7 +184,7 @@ converter looks for the first dot in the first 255 bytes and inserts
 
 | Input | Entry point | Last observation |
 | --- | --- | --- |
-| 97 paired scripts from synthetic story paths | [Case 4 at 0x0216B0BC](rpg_mes.md#requests-from-the-story-path) | PAC loads through interpreter setup and cleanup, direct-mode requests only |
+| 97 paired scripts from synthetic story paths | [Case 4 at 0x0216B0BC](rpg_mes.md#requests-from-the-story-path) | PAC loads, [startup registrations](#startup-registrations), stop and cleanup. Direct mode covers requests only. |
 | 125 script names | 0x0216ADE0, after message setup | Script file request |
 | 506 animation names | 0x02168DD8 with the name supplied as a camera animation | Animation file request |
 | 202 distinct stems without extensions | [Command 0x550](#sprite-requests-for-command-0x550) with controlled inputs | 179 complete sprite sets and 23 first requests |
@@ -483,18 +483,12 @@ dataSize plus the low four bits of dataOffset. The loader advances the
 resulting pointer by those same low bits to reach the data.
 
 The [story replay](rpg_mes.md#loading-both-members) checks the decompressed
-script and stops at 0x02162B4C before dispatch. The scratch buffer starts
+script at 0x02162B4C before running it. The scratch buffer starts
 at 0x02198360. The aligned argument base at 0x02198304 +0x28 starts
 `(-dataOffset) & 3` bytes into this buffer. The pointer at +0x24 adds
 `dataOffset & 15` to that base. The test checks the entire copy including
 the leading bytes before the data section, and both code pointers at
 +0x2C and +0x30. BYYP exercises all eight even remainders modulo 16.
-
-In a separate run on the base, `shift-ov031`, `shift-handoff` and `mod`,
-all 97 scripts reached 0x02165678 with command 4, a pointer four bytes
-into the data section and a zero argument. The instruction pointer at
-+0x48 was 0xFF. The instruction at script offset 0xF9 had written
-the 16-bit command. The following store at 0xFF had yet to execute.
 
 A linear decode with Capstone in 16-bit x86 mode starting at address
 zero consumes exactly codeSize bytes in every file. Across 1,902,922
@@ -505,8 +499,59 @@ on instruction starts within their own script. The editor also checks
 11 relative `loop` targets, bringing the total to 92,488. It exposes
 208,560 other immediate operands. Rebuilding the original CSVs and
 data sections reproduces all 97 compressed scripts byte for byte.
-The interpreter's handling of individual instructions and the role
-of unk_34 remain open.
+Instructions outside the tested paths and the role of unk_34 remain open.
+
+## Startup registrations
+
+To find the instruction that assigns a script offset to a particular
+slot, run the following command on an extracted member.
+
+```sh
+python tools/rpg_ws.py registrations extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/crs01.lzws
+```
+
+The output lists `slot,code_csv_offset,target` in call order. Look up
+`code_csv_offset` in [code.csv](#edit-script-operands-and-data) to edit
+the value of `mov bx, imm16`. Both offsets count from the start of code.
+The listing checks the BYYP startup pattern, including the two command
+stores, distinct slots in the observed range 0–27 and targets at instruction
+boundaries before the registration block. Several slots can share a target.
+These checks apply to the listing and replay. The general operand editor
+accepts any 16-bit value for this instruction.
+
+The call at script offset 2 enters the registration block. Each call to
+0xE7 supplies a slot in AX and a target in BX. There are 980 calls across
+97 scripts. Most have ten each, with eleven in `duel01`, thirteen in
+`s_0010` and sixteen in `debug_bustup_test`.
+
+**Verified in Unicorn.** The [replay](#replay-file-requests) runs the
+linked interpreter through its return to 0x0216AE9C and compares the
+following writes with the listing for every pair.
+
+| Script IP after the instruction | Observed effect |
+| --- | --- |
+| 0xFF | The store at 0xF9 writes command 4 to the low halfword of the first data word. At 0x02165678, R1 points to the slot and target words at data + 4 and + 8. |
+| 0xFF | The handler at 0x02162C3C writes the target to `0x021BCB78 + 4 * slot`. The interpreter clears the full command word at 0x02162B9C. |
+| 0x105 | The script writes zero to the high halfword and continues. |
+| 0x19 | After the registration block returns, the store at 0x13 issues command 1 with argument zero. The interpreter stops and clears the command before the high halfword store. |
+
+### Redirecting slot zero
+
+In an exported copy, change only the value at each row below to the
+target already used by slot 2. Run `ninja pac`, then repeat the replay
+with `--rom build/eur/pac/yugioh2011_eur.nds`.
+
+| Script | Row offset | Original | Replacement |
+| --- | --- | --- | --- |
+| `crs01` | 0x87AB | 0x6A00 | 0x847C |
+| `s_0010` | 0x83A5 | 0x8261 | 0x82A4 |
+
+Only these two members changed. With the base and `mod` code, the new
+offset appeared at 0x021BCB78. The same table moved to 0x021BCC58 in
+`shift-ov031` and 0x021BCD18 in `shift-handoff`. Slot 1 retained the
+original offset in each case. Restoring both values and running
+`ninja pac-sha1` reproduced BYYP. This checks registration in memory.
+Execution of the redirected targets during play remains open.
 
 ## Commands 0xA81 and 0xA82
 

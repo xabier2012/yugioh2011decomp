@@ -105,8 +105,9 @@ the 325 rows, 0x0216AC08 subtracts one from the supplied ID and returns
 the address eight bytes into the record. The test compares the full
 buffer including three zero bytes at each closing quote and CRLF.
 
-After checking [script initialization](rpg_ws.md#loader-and-instruction-boundaries),
-the test calls 0x0216AEB4. It checks the release order (message buffer,
+The test runs [script initialization](rpg_ws.md#loader-and-instruction-boundaries)
+and [startup commands](rpg_ws.md#startup-registrations) before the message
+lookups. It then calls 0x0216AEB4 and checks the release order (message buffer,
 optional table, script), three cleared pointers, overlay 28's count
 at 0x0215B924 and the heap's live block list. Both the count and list
 return to zero. The separate main allocation counter at

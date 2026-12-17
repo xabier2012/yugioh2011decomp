@@ -20,7 +20,7 @@ import rpg_mes
 import rpg_refs
 import rpg_ws
 from check_shift import check, overlays
-from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
     UC_ARM_REG_PC,
@@ -216,7 +216,7 @@ class Replay:
 
 
 class StoryReplay(Replay):
-    """Load both members through case 4 and stop before the interpreter runs."""
+    """Load both members through case 4 and run the script's startup registrations."""
 
     HEAP = 0x02300000
     HEAP_SIZE = 0x80000
@@ -228,6 +228,7 @@ class StoryReplay(Replay):
         self.state = self.addr["data_ov031_021bcb24"]
         self.rows = 0
         self.empty = 0
+        self.registered = 0
         self.requests = []
         heap = self.call("NNS_FndCreateExpHeapEx", self.HEAP, self.HEAP_SIZE, 0, thumb=True)
         check("story heap", heap, self.HEAP)
@@ -311,7 +312,10 @@ class StoryReplay(Replay):
             ("File_GetStoredSize", script, ws), ("File_Load", script, ws),
         ]
         self.reads, self.allocations, self.releases = [], [], []
-        self.run(reader, self.addr["func_ov031_02162b4c"], limit=5000000)
+        # A previous pair ran this block. Stop here before executing the new script.
+        entry = self.addr["func_ov031_02162b4c"]
+        cpu.ctl_remove_cache(entry, entry + 4)
+        self.run(reader, entry, limit=5000000)
         if self.requests or self.reads != [
             (0, 4), (0, len(mes)), (0, 4), (0, 4), (0, len(ws)),
         ]:
@@ -325,8 +329,10 @@ class StoryReplay(Replay):
         check("scratch releases", len(self.releases), 2)
         code, source, table = struct.unpack("<3I", cpu.mem_read(self.state + 0x6B0, 12))
         check("story allocation count", self.word(self.local + 4), 2 + bool(texts))
-        self.check_messages(stem, source, table, raw, texts)
         self.check_script(stem, code, payload, parsed)
+        # The standalone message lookups reuse the VM caller's stack and registers.
+        self.check_startup(stem, parsed)
+        self.check_messages(stem, source, table, raw, texts)
 
         self.call("func_ov031_0216aeb4")
         if self.releases[2:] != [p for p in (source, table, code) if p]:
@@ -370,6 +376,63 @@ class StoryReplay(Replay):
         copied = payload[start - prefix:start] + parsed.data
         if cpu.mem_read(aligned, len(copied)) != copied:
             raise SystemExit(f"{stem}: wrong VM data or alignment prefix")
+
+    def check_startup(self, stem, parsed):
+        cpu, addr = self.cpu, self.addr
+        vm = addr["data_ov031_02198304"]
+        data = self.word(vm + 0x24)
+        slots = addr["data_ov031_021bcb78"]
+        rows = rpg_ws.registrations(parsed.code)
+        expected = bytearray(cpu.mem_read(slots, 28 * 4))
+        writes = []
+        commands = []
+
+        def observe(uc, access, site, size, value, user):
+            ip = self.word(vm + 0x48) & 0xFFFF
+            writes.append((site, size, value, ip))
+
+        def dispatch(uc, pc, size, user):
+            index = len(commands)
+            if index > len(rows):
+                raise SystemExit(f"{stem}: unexpected extra startup command")
+            command = uc.reg_read(UC_ARM_REG_R0)
+            check(f"{stem} command", command, 4 if index < len(rows) else 1)
+            check(f"{stem} arguments", uc.reg_read(UC_ARM_REG_R1), data + 4)
+            check(f"{stem} running", self.word(vm + 0x14), 1)
+            if command == 4:
+                row = rows[index]
+                check(f"{stem} slot", self.word(data + 4), row.slot)
+                check(f"{stem} target", self.word(data + 8), row.target)
+            else:
+                check(f"{stem} exit argument", self.word(data + 4), 0)
+            commands.append(command)
+
+        pc = addr["func_ov031_02165678"]
+        hooks = [
+            cpu.hook_add(UC_HOOK_CODE, dispatch, begin=pc, end=pc),
+            cpu.hook_add(UC_HOOK_MEM_WRITE, observe, begin=data, end=data + 3),
+            cpu.hook_add(UC_HOOK_MEM_WRITE, observe, begin=slots, end=slots + len(expected) - 1),
+        ]
+        try:
+            self.run(addr["func_ov031_02162b4c"], addr["func_ov031_0216ad84"] + 0x118, limit=500000)
+        finally:
+            for hook in hooks:
+                cpu.hook_del(hook)
+
+        check(f"{stem} startup commands", len(commands), len(rows) + 1)
+        trace = []
+        for row in rows:
+            # The low halfword triggers dispatch before the high halfword store.
+            trace.extend(((data, 2, 4, 0xFF), (slots + row.slot * 4, 4, row.target, 0xFF),
+                          (data, 4, 0, 0xFF), (data + 2, 2, 0, 0x105)))
+            struct.pack_into("<I", expected, row.slot * 4, row.target)
+        trace.extend(((data, 2, 1, 0x19), (data, 4, 0, 0x19)))
+        if writes != trace or cpu.mem_read(slots, len(expected)) != expected:
+            raise SystemExit(f"{stem}: startup stores or registration table differ")
+        check(f"{stem} stopped", self.word(vm + 0x14), 0)
+        check(f"{stem} final IP", self.word(vm + 0x48) & 0xFFFF, 0x19)
+        check(f"{stem} cleared command", self.word(data), 0)
+        self.registered += len(rows)
 
     def story_requests(self, stem, direct):
         """Run case 4 with a synthetic story path and no previous script in memory."""
@@ -912,7 +975,8 @@ def verify_story(root, files):
         pairs = [replay.story_requests(stem, direct) for stem in stems]
         messages = {message for message, _ in pairs}
         print(f"{root} flag={int(direct)}: {len(pairs)} story scripts, {len(messages)} distinct message paths")
-    print(f"{root} story loads OK: {replay.rows} messages, {replay.empty} empty lists, {len(stems)} VM setups")
+    print(f"{root} story loads OK: {replay.rows} messages, {replay.empty} empty lists, "
+          f"{len(stems)} VM setups, {replay.registered} registrations")
 
 
 def verify(root, refs, cases):

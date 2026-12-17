@@ -28,6 +28,51 @@ def listing(rows):
     return stream
 
 
+def startup_code():
+    # Near calls wrap backwards from the registration block to the wrapper at 0xE7.
+    code = bytearray(b"\x90" * 0x110)
+    code[:5] = bytes.fromhex("33c0 e80b01")
+    code[0xF9:0x105] = bytes.fromhex("c70604000400 c70606000000")
+    code.extend(bytes.fromhex("33c0 bb0500 e8cfff b81b00 bb0600 e8c6ff 33c0c3"))
+    return bytes(code)
+
+
+def test_registration_listing_and_edit(tmp_path):
+    code = startup_code()
+    script = ws.Script(SCRIPT.source, 0, code, SCRIPT.data)
+    source = tmp_path / "test.lzws"
+    source.write_bytes(script.pack())
+    stream = io.StringIO()
+    ws.list_registrations(source, stream)
+    assert stream.getvalue().splitlines() == [
+        "slot,code_csv_offset,target", "0,0x0112,0x0005", "27,0x011b,0x0006",
+    ]
+    rows = {pc: ins.row() for pc, ins in ws.instructions(code).items()}
+    rows[0x112][2] = "0x6"
+    edited = ws.build_code(code, listing(rows.values()))
+    assert ws.registrations(edited) == [ws.Registration(0, 0x112, 6), ws.Registration(27, 0x11B, 6)]
+
+
+@pytest.mark.parametrize("offset, value, error", [
+    (2, 0, "startup call"), (3, 0, "registration entry"),
+    (0xFD, 5, "command 4 stores"), (0x101, 2, "command 4 stores"),
+    (0x112, 0xBA, "registration call"), (0x116, 0xCE, "registration call"),
+    (0x113, 1, "invalid registration target"), (0x114, 2, "invalid registration target"),
+    (0x118, 0, "expected a slot"), (0x119, 0, "duplicate"), (0x119, 28, "unsupported"),
+    (0x121, 0, "end of registrations"),
+])
+def test_bad_registrations(offset, value, error):
+    code = bytearray(startup_code())
+    code[offset] = value
+    with pytest.raises(ValueError, match=error):
+        ws.registrations(bytes(code))
+
+
+def test_short_registration_block():
+    with pytest.raises(ValueError, match="truncated registration"):
+        ws.registrations(startup_code()[:0x11E])
+
+
 def test_read_write_operand_rows():
     assert [ins.row() for ins in ws.instructions(CODE).values()] == ROWS
     assert ws.build_code(CODE, listing(reversed(ROWS))) == CODE

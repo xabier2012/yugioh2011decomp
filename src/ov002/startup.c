@@ -175,8 +175,8 @@ void Startup_LoadLogoPair(s32 pair) {
         target.layer = DISPLAY_MAIN_BG0;
         target.mapX = 0;
         target.mapY = 0;
-        target.unk_08 = 0;
-        target.unk_0C = 0;
+        target.screenDest = 0;
+        target.charOffset = 0;
         target.extendedPalette = 0;
         target.paletteOffset = 0;
         Display_LoadGraphics(&target);
@@ -189,8 +189,8 @@ void Startup_LoadLogoPair(s32 pair) {
         target.layer = DISPLAY_SUB_BG0;
         target.mapX = 0;
         target.mapY = 0;
-        target.unk_08 = 0;
-        target.unk_0C = 0;
+        target.screenDest = 0;
+        target.charOffset = 0;
         target.extendedPalette = 0;
         target.paletteOffset = 0;
         Display_LoadGraphics(&target);

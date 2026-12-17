@@ -176,6 +176,123 @@ def check_transfers(cpu, addresses, call):
     cpu.hook_del(video)
 
 
+def check_background_maps(cpu, addresses, call, heap):
+    """Trace each BGDT copy and verify the resulting map, including overwritten rows."""
+    screen = 0x06000800
+    cpu.mem_write(0x04000008, struct.pack("<H", 1 << 8))
+    # Exercise signed coordinates on both sides of the screen boundary.
+    for width, height in ((32, 32), (64, 32), (32, 64), (64, 64),
+                          (31, 31), (33, 32), (32, 33), (33, 33)):
+        cpu.mem_write(TARGET + 0x1C, bytes((width, height, 0, 0)))
+        for x in (-1, 0, 31, 32, 63):
+            for y in (-1, 0, 31, 32, 63):
+                block = int(width > 32 and x >= 32)
+                if height > 32 and y >= 32:
+                    block += 2 if width > 32 else 1
+                check("screen block", call("Display_GetScreenBlockOffset", TARGET, x, y), block * 0x800)
+
+    copies = []
+
+    def observe(uc, pc, size, data):
+        copies.append(tuple(uc.reg_read(reg) for reg in (UC_ARM_REG_R0, UC_ARM_REG_R2, UC_ARM_REG_R3)))
+
+    def draw(width, height, x, y, *, crop=None, mode=0, stride=2, tiles=0, palette=0,
+             packed=False, ram=False, empty=False):
+        count = width * height
+        # The odd byte-map case supplies a padding halfword for the last pair.
+        entries = [(0x3FC + i * 7) & 0xFFFF for i in range(count + (count % 2 if packed else 0))]
+        if stride == 4:
+            entries = [v | ((i % 4) << 26) for i, v in enumerate(entries)]
+        payload = b"".join(v.to_bytes(stride, "little") for v in entries)
+        block = struct.pack("<4sIBBHI4HI", b"BGDT", 28 + len(payload), mode, 0xFF, stride,
+                            0 if empty else count * stride, width, height, 1, 1, 0) + payload
+        cpu.mem_write(MEMBER, block)
+        target = bytearray(40)
+        struct.pack_into("<IIh", target, 8, SCREEN if ram else 0, tiles, palette)
+        struct.pack_into("<HII", target, 22, int(crop is not None) << 14,
+                         x | y << 7 | int(packed) << 26, 0x4040)
+        if crop:
+            target[36:] = bytes(crop)
+        cpu.mem_write(TARGET, bytes(target))
+        dest = SCREEN if ram else screen
+        expected = bytearray(b"\xA5" * (0x2000 + 8))
+        cpu.mem_write(dest - 4, bytes(expected))
+        cpu.mem_write(SCRATCH - 4, bytes(expected))
+        heap.clear()
+        copies.clear()
+        call("func_0201ba04", TARGET, MEMBER)
+        left, top, right, bottom = crop or (0, 0, width, height)
+        base = tiles // (64 if mode else 32)
+        bank = palette // (512 if mode else 32)
+        unit = 1 if packed else 2
+        src = SCRATCH if packed or stride == 4 or base or palette else MEMBER + 28
+        expected_copies = []
+        regions = 0
+
+        def region(first, last, start, end, offset):
+            nonlocal regions
+            regions += 1
+            for row in range(start, end):
+                pos = offset + (row - start) * (64 if packed else 32 * unit)
+                expected_copies.append((src + (row * width + first) * unit,
+                                        (SCREEN if ram else 0) + pos, (last - first) * unit))
+                for col in range(first, last):
+                    value = entries[row * width + col]
+                    if packed:
+                        expected[4 + pos] = (base + value) & 255
+                    else:
+                        index = ((base + value) & 1023) | (value >> 16) if stride == 4 else base + value
+                        struct.pack_into("<H", expected, 4 + pos, (index + bank * 4096) & 0xFFFF)
+                    pos += unit
+
+        if not empty:
+            if x >= 32 or y >= 32:
+                block_id = 2 * (y // 32) + x // 32
+                region(left, right, top, bottom, block_id * 2048 + (y % 32) * 64 + (x % 32) * 2)
+            else:
+                split_x, split_y = (left + 32 - x, top + 32 - y) if crop else (width + 1, height + 1)
+                region(left, min(right, split_x), top, min(bottom, split_y), y * 64 + x * unit)
+                if right >= split_x:
+                    region(split_x, right, top, min(bottom, split_y), 2048 + y * 64)
+                if bottom >= split_y:
+                    # The lower-left slice at 0x0201BC0E clears X and keeps the original Y.
+                    region(left, min(right, split_x), split_y, bottom, 4096 + y * 64)
+                    if right >= split_x:
+                        region(split_x, right, split_y, bottom, 6144)
+            if not crop and width == 32:
+                expected_copies = [(src, SCREEN if ram else 0, width * height * 2)]
+        if copies != expected_copies or heap != ["alloc", "free"] * regions:
+            raise SystemExit(f"BGDT {x},{y} copies {copies}, expected {expected_copies}, heap {heap}")
+        actual = cpu.mem_read(dest - 4, len(expected))
+        if actual != expected:
+            pos = next(i for i, (a, b) in enumerate(zip(actual, expected)) if a != b)
+            raise SystemExit(f"BGDT {width}x{height} at {x},{y}, crop {crop}, byte {pos - 4}: "
+                             f"got {actual[pos]}, expected {expected[pos]}, copies {copies[:6]}")
+        for pos in (SCRATCH - 4, SCRATCH + 0x2000):
+            if cpu.mem_read(pos, 4) != b"\xA5" * 4:
+                raise SystemExit("BGDT scratch buffer overrun")
+        if cpu.mem_read(MEMBER, len(block)) != block or cpu.mem_read(TARGET + 36, 4) != target[36:]:
+            raise SystemExit("BGDT modified source or caller crop")
+
+    pc = addresses["Display_CopyScreen"]
+    handle = cpu.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc)
+    try:
+        for ram in (False, True):
+            draw(32, 3, 0, 0, ram=ram)
+            draw(5, 2, 1, 2, ram=ram, palette=32)
+            draw(5, 2, 1, 2, ram=ram, tiles=32)
+            draw(7, 4, 2, 1, ram=ram, tiles=95, palette=63)
+            draw(7, 4, 2, 1, ram=ram, mode=1, tiles=191, palette=1023)
+            draw(7, 4, 2, 1, ram=ram, stride=4, tiles=160, palette=64)
+            draw(7, 3, 2, 1, ram=ram, packed=True, crop=(2, 0, 6, 3), tiles=160)
+            draw(6, 3, 0, 0, ram=ram, empty=True)
+        for x, y in ((1, 2), (27, 2), (2, 28), (27, 28), (31, 2), (2, 31),
+                     (31, 29), (31, 30), (31, 31), (32, 32), (44, 49)):
+            draw(8, 6, x, y, crop=(1, 1, 6, 5))
+    finally:
+        cpu.hook_del(handle)
+
+
 def run(root: Path, image: Path, *, all_blocks=False) -> None:
     symbols = (root / "arm9.o.xMAP").read_text(encoding="utf-8", errors="replace")
     addresses = {
@@ -197,6 +314,8 @@ def run(root: Path, image: Path, *, all_blocks=False) -> None:
         result = 0
         if name == "Heap_Alloc":
             check("map scratch size", first, 0x2000)
+            check("map scratch alignment", second, 4)
+            check("map scratch group", third, 0)
             heap.append("alloc")
             result = SCRATCH
         elif name == "Heap_Free":
@@ -231,6 +350,7 @@ def run(root: Path, image: Path, *, all_blocks=False) -> None:
             UC_HOOK_CODE, hook, name, begin=addresses[name], end=addresses[name]
         )
 
+    check_background_maps(cpu, addresses, call, heap)
     check_lookup(cpu, call)
     counts = Counter()
     for path, archive in pac.nitrofs_files(image.read_bytes()).items():
@@ -288,7 +408,8 @@ def run(root: Path, image: Path, *, all_blocks=False) -> None:
     if all_blocks:
         check("compressed backgrounds and objects", counts[".lz5bg"], 4444)
         check("compressed textures", counts[".lz5tx"], 49)
-    print(f"{root} OK: 31 palette and 13 screen cases, {sum(counts.values())} block layouts, "
+    print(f"{root} OK: 31 palette and 13 screen cases, 200 block offsets, 27 map cases, "
+          f"{sum(counts.values())} block layouts, "
           "9 background maps and tile transfers, 16 palette transfers")
 
 

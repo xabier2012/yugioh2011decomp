@@ -26,7 +26,8 @@ typedef struct {
     NtbgBlock block;
     u8 mode;
     u8 unk_09;
-    u16 stride;
+    u8 stride;
+    u8 unk_0B;
     u32 mapSize;
     u16 width;
     u16 height;

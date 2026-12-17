@@ -1046,10 +1046,23 @@ of the destination and the restored VRAM bank masks.
   destinations. Both OBJ layers skip the copy. A synthetic offset of
   0xFFFF0 still uses the BG base. The direct copies to 0x00100000
   and 0x02230000 bypass both the flush and the layer switch.
+* **200 block offsets.** Eight width and height combinations include
+  31, 32, 33 and 64 cells. Each axis uses −1, 0, 31, 32 and 63.
+* **27 map cases.** Eight inputs each run on a BG screen and in RAM.
+  Eleven more place a cropped rectangle before, on and across seams.
+  The test checks scratch allocation, unchanged input, the ordered copy
+  arguments and final bytes. This includes [overlapping rows](formats/ntbg.md#background-map-transfers)
+  that a final screen comparison alone would miss.
 
-In `shift`, [both functions](code_progress.md#palette-and-screen-transfers)
-move by 64 bytes to 0x0201B620 and 0x0201B740. Their four callers
-still reach the correct targets. The three literals at 0x0201B6FC,
+In `shift`, [all four functions](code_progress.md#palette-and-screen-transfers)
+move by 64 bytes to 0x0201B620, 0x0201B740, 0x0201B7E0 and 0x0201B9F0.
+Across the base, mod and 17 shifted layouts, the eight calls from the
+BGDT handler and both calls to `Display_CopyScreen` reach their linked
+targets. The tests detected 21 single-bit changes in separate copies of
+`shift` RAM. The 33-cell cases catch a threshold change from 32 to 33
+that the ordinary 32- and 64-cell sizes missed.
+
+The three literals at 0x0201B6FC,
 0x0201D8A8 and 0x0201D970 move with the code and point 128 bytes
 farther into RAM at 0x021111DC. The addresses above use the base
 link for the literal sites. These checks cover CPU copies and register

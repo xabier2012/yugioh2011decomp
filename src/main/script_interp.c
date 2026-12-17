@@ -644,7 +644,7 @@ BOOL ScriptLoad_Queue(ScriptLoadRequest *request) {
             case 2:
                 same = entry->type == request->type &&
                        entry->target->layer == request->target->layer &&
-                       entry->target->unk_0C == request->target->unk_0C &&
+                       entry->target->charOffset == request->target->charOffset &&
                        entry->target->paletteOffset == request->target->paletteOffset &&
                        entry->target->extendedPalette == request->target->extendedPalette;
                 break;

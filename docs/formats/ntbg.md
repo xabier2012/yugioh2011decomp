@@ -450,7 +450,7 @@ before adding the column.
 | --- | --- | --- |
 | +0x08 | u8 | 0 for 4-bit tiles (2,783 maps), 1 for 8-bit tiles (1,114 maps) |
 | +0x09 | u8 | 0xFF except for one zero, meaning open |
-| +0x0A | u16 | Always 2 for these maps |
+| +0x0A, +0x0B | u8 each | Always 2 and 0 for these maps. The map loader tests only +0x0A. |
 | +0x0C | u32 | Map size in bytes, twice the product of width and height |
 | +0x10, +0x12 | u16 each | Map width and height in cells |
 | +0x14, +0x16 | u16 each | Tile sheet columns and rows used for export |
@@ -468,6 +468,35 @@ reads a halfword, adds the tile base and adds the palette base shifted
 left by 12. All original tile indices fit the corresponding tile data.
 The bank field is zero throughout the 8-bit maps. The flip names follow
 the DS text background convention. Their visual effects remain untested.
+
+#### Background map transfers
+
+The [matching helper](../../src/main/display_ntbg.c) returns immediately
+for an empty map. Otherwise it allocates 0x2000 bytes, even when it
+copies directly from the source. It divides the character offset by
+32 or 64 bytes per tile and the palette offset by 32 or 512 bytes per
+bank. In the ordinary two-byte format the addition can carry into the
+flip bits. A full uncropped 32-column map uses one halfword transfer.
+Other ordinary maps use rows with a destination pitch of 64 bytes.
+
+The [load target](../../include/display_target.h) holds the crop at
++0x24 as left, top, right and bottom bytes. Right and bottom are
+exclusive. At 0x0201BA04 the caller can split a crop between four
+0x800-byte screen blocks. On a 64×64 screen, placing a 5×4 crop at
+(31, 31) puts the first two spans at byte offsets 2046 and 4032.
+For the lower-left slice the code at 0x0201BC38 clears X and keeps Y.
+The next three rows start at 6080, 6144 and 6208. The lower-right
+slice starts at 6144 and overwrites two of those cells. The [CPU test](../shift.md#palette-and-screen-copies)
+checks this order against BYYP. A crop ending exactly at X = 32
+also submits zero-byte rows in the next block.
+
+Two other branches were exercised with synthetic input. With byte
++0x0A equal to 4, the loader masks the adjusted index to ten bits,
+combines it with the upper halfword and adds the palette bank. Bit 26
+of target +0x18 instead packs consecutive tile indices into bytes and
+uses the target map width as the row pitch. The odd-count test supplies
+a padding halfword for the last pair. These inputs establish loader
+behavior only. The mapped BYYP members use the two-byte format above.
 
 ### BGDT tiles and DFPL
 

@@ -182,11 +182,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    timers and the different live and playback responses.
    The [deck tap and draw test](shift.md#deck-taps-and-card-transfer)
    checks both players, the last card, an existing hand and the empty
-   deck result. [Draw responses](shift.md#responses-after-a-draw)
-   reach the Standby request or a field effect in slots 0 and 4.
-   Next, consume command 0x29 and follow the pending effect. Check
-   command 11 through the Standby display and the next input request.
-   Verify the display timing and a full turn in game.
+   deck result. The [field effect replay](shift.md#resolving-the-field-effect)
+   follows opposing slots 0 and 4 through command 0x35 and the new
+   slot 11 record. Both paths reach the next Main Phase 1 request after
+   the Standby and Main banners. Next, run notification 4 through
+   the draw icon load and check the new player's input. Verify the
+   display timing and a full turn in game.
 
 ## Phase 5 — Editable data (in progress)
 

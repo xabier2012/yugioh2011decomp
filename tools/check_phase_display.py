@@ -29,7 +29,7 @@ SUB_PALETTE = "func_02083310"
 
 def phase_transfers(slot, files, opponent, *, icons_only=False):
     """Expected calls and payloads, with separate addresses to identify each release."""
-    phase = {0: "dp", 3: "bp", 5: "ep"}[slot]
+    phase = {0: "dp", 1: "sp", 2: "m1", 3: "bp", 5: "ep"}[slot]
     stage, variant = (2, "b") if opponent else (1, "a")
     paths = (
         f"/Duel2D/phase_name_{phase}.LZ5bg", f"/Duel2D/duel_stage_phase{stage}_P.LZ5bg",
@@ -37,7 +37,7 @@ def phase_transfers(slot, files, opponent, *, icons_only=False):
         "/duel2d/thinking_bg.LZ5bg", "/Duel2D/chain_anime_pal16.LZ5bg",
         "/Duel2D/info_icons_3.LZ5bg", "/Duel2D/info_icons_31.LZ5bg",
     )
-    # Commands 20 and 3 reload the two icons again after phase completion.
+    # Several commands reload the two icons without displaying another banner.
     for i in range(6 if icons_only else 0, len(paths)):
         path = paths[i]
         member = 0x023B0000 + i * 0x4000
@@ -82,26 +82,16 @@ def phase_transfers(slot, files, opponent, *, icons_only=False):
 
 
 @contextmanager
-def phase_display(buttons, files, events, player, slot):
-    """Run one banner and check the icon reloads for each completion."""
+def display_transfers(buttons, files, events, player, slot=None):
+    """Check a full banner load or just the two icon transfers."""
     cpu, addr, word = buttons.cpu, buttons.addresses, buttons.word
-    hud = addr["data_ov003_022972d4"]
-    state = buttons.start_state
-    control = addr["data_ov003_0229a360"]
-    check("phase HUD enabled", word(hud), 1)
-    owner = word(hud + 12)
-    side_timer = 128 if owner == 0xFFFFFFFF else 256 if owner != player else 0
-    phase = word(hud + 16)
     wrapper = "func_ov003_0214673c"
     check("phase file slot", word(addr["data_ov003_02294570"]), addr[wrapper])
     callers = []
     opponent = word(buttons.player) != player
-    transfers = list(phase_transfers(slot, files, opponent))
+    transfers = list(phase_transfers(slot or 0, files, opponent, icons_only=slot is None))
     pending = iter(transfers)
     sprites = []
-    guard = b"\xA5" * 4
-    name_tiles = transfers[1][-1]
-    cpu.mem_write(NAME_VRAM - 4, guard + b"\xCC" * len(name_tiles) + guard)
 
     def consume(name):
         item = next(pending, None)
@@ -146,6 +136,39 @@ def phase_display(buttons, files, events, player, slot):
         uc.reg_write(UC_ARM_REG_R0, result)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
+    def finish():
+        nonlocal pending
+        consume(None)
+        pending = iter(phase_transfers(slot or 0, files, opponent, icons_only=True))
+
+    hooks = []
+    try:
+        names = {item[0] for item in transfers} - {"release"}
+        for name in names | {SUBMIT, "DC_FlushRange", wrapper}:
+            pc = addr[name]
+            hooks.append(cpu.hook_add(UC_HOOK_CODE, intercept, name, begin=pc, end=pc))
+        yield transfers, sprites, finish
+        consume(None)
+        if callers != ([] if slot is None else [0xC8, 0x148]):
+            raise SystemExit(f"unexpected phase loader return offsets {callers}")
+    finally:
+        for handle in hooks:
+            cpu.hook_del(handle)
+
+
+@contextmanager
+def phase_display(buttons, files, events, player, slot):
+    """Run one banner and check the icon reloads for each completion."""
+    cpu, addr, word = buttons.cpu, buttons.addresses, buttons.word
+    hud = addr["data_ov003_022972d4"]
+    state = buttons.start_state
+    control = addr["data_ov003_0229a360"]
+    check("phase HUD enabled", word(hud), 1)
+    owner = word(hud + 12)
+    side_timer = 128 if owner == 0xFFFFFFFF else 256 if owner != player else 0
+    phase = word(hud + 16)
+    guard = b"\xA5" * 4
+
     def advance():
         check("display owner", word(hud + 12), player)
         check("display phase", word(hud + 16), slot)
@@ -153,11 +176,11 @@ def phase_display(buttons, files, events, player, slot):
         check("phase button selection", word(buttons.owner + 4), slot)
         if cpu.mem_read(NAME_VRAM - 4, len(name_tiles) + 8) != guard + name_tiles + guard:
             raise SystemExit("phase name copy or bounds")
-        # Draw and End skip from clock 8 to 18. The two HUD countdowns
+        # Draw, Standby, Main 1 and End skip from clock 8 to 18. The two HUD countdowns
         # advance independently, even after the banner has disappeared.
         duration = 59 if slot == 3 else 49
         for elapsed in range(max(duration, side_timer // 4)):
-            clock = elapsed + (10 if slot in (0, 5) and elapsed >= 8 else 0)
+            clock = elapsed + (10 if slot in (0, 1, 2, 5) and elapsed >= 8 else 0)
             check("phase banner active", word(state), 4 if elapsed < duration else 0)
             check("phase banner kind", word(state + 4), slot)
             check("phase banner clock", word(state + 8), clock if elapsed < duration else 0)
@@ -174,28 +197,14 @@ def phase_display(buttons, files, events, player, slot):
                 check("phase sprite tile and palette", attr2, 0x72BB + 4 * i)
                 check("phase sprite affine", attr0 >> 8, int(clock >= 44))
                 if clock < 44:
-                    x = {0: (55, 116), 3: (54, 119), 5: (63, 107)}[slot]
+                    x = {0: (55, 116), 1: (37, 131), 2: (56, 173), 3: (54, 119), 5: (63, 107)}[slot]
                     check("phase sprite position", attr1, 0x8000 | x[i])
         check("phase banner idle", word(state), 0)
         check("phase banner reset", word(state + 8), 0)
         check("side countdown finished", word(hud + 0x1C), 0)
         check("phase countdown finished", word(hud + 0x20), 0)
 
-    def finish():
-        nonlocal pending
-        consume(None)
-        pending = iter(phase_transfers(slot, files, opponent, icons_only=True))
-
-    hooks = []
-    try:
-        names = {item[0] for item in transfers} - {"release"}
-        for name in names | {SUBMIT, "DC_FlushRange", wrapper}:
-            pc = addr[name]
-            hooks.append(cpu.hook_add(UC_HOOK_CODE, intercept, name, begin=pc, end=pc))
+    with display_transfers(buttons, files, events, player, slot) as (transfers, sprites, finish):
+        name_tiles = transfers[1][-1]
+        cpu.mem_write(NAME_VRAM - 4, guard + b"\xCC" * len(name_tiles) + guard)
         yield advance, finish
-        consume(None)
-        if callers != [0xC8, 0x148]:
-            raise SystemExit(f"unexpected phase loader return offsets {callers}")
-    finally:
-        for handle in hooks:
-            cpu.hook_del(handle)

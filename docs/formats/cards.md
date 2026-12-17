@@ -714,6 +714,11 @@ still checks this key during [phase selection](../shift.md#phase-selection-and-p
 below 6. A synthetic record changes the available buttons at that
 boundary. Its presence in a normal duel remains unverified.
 
+The [draw effect replay](../shift.md#resolving-the-field-effect)
+exercises the writer for the same list. Command 0x35 adds key 0x1FA5
+with kind 1 after the response to CID 0x1DA5. The key and the card ID
+are separate fields in this sequence.
+
 ## Edit internal IDs and flags
 
 Export the [extracted table](pac.md#build-a-rom-from-the-extracted-members)

@@ -1,6 +1,7 @@
 """Replay the six phase buttons in the linked overlay 3 tutorial draw."""
 
 import lz
+from check_draw_effect import resolve_draw_effect
 from check_phase_display import phase_display
 from check_shift import check
 from unicorn import UC_HOOK_CODE
@@ -430,15 +431,16 @@ class PhaseButtons:
         # Of 60 rows, eight use key 13 and four key-14 rows bypass the speed test.
         speeds = tuple(("speed", word(table + 16 * i)) for i in (*range(6, 9), *range(15, 60)))
 
-        def scan(side, replay, *, draw=False):
+        def scan(side, replay, *, draw=False, effect=False):
             checks = speeds
-            if draw:
+            if draw or effect:
                 # After the transfer all key-14 rows run, with ten second speed checks.
                 repeated = (15, 18, 20, 25, 27, 31, 34, 45, 48, 56)
                 checks = tuple(("speed", word(table + 16 * i))
                                for i in (*range(6, 9), *range(11, 60))
                                for _ in range(1 + (i in repeated)))
-            expected = (("dispatch", side, 0xFFFE, 14, 0x56B), ("scan", side, 0, 14), *checks)
+            mask = 0x2000E if effect else 14
+            expected = (("dispatch", side, 0xFFFE, mask, 0x56B), ("scan", side, 0, mask), *checks)
             if not replay:
                 expected += (("notify", 54, 3, 1, 0),)
             return expected
@@ -575,19 +577,20 @@ class PhaseButtons:
                     cpu.mem_write(start, accepted)
                     store(cursor, output + 8)
                     tail = draw_records[case] if replay else b""
-                    cpu.mem_write(output + 8, tail.ljust(9, b"\xCC"))
+                    # The longest case adds four pairs of passes and a guard byte.
+                    cpu.mem_write(output + 8, tail.ljust(17, b"\xCC"))
                     self.check_draw_transfer(update, scan, other, replay, hand, deck, field)
                     check("draw response count", word(count), 4)
                     check("draw response cursor", word(cursor), output + 8)
                     pairs = 0
                     if deck:
                         pairs = self.check_draw_responses(
-                            update, scan, other, replay, field, output, count, cursor
+                            update, scan, other, replay, field, output, count, cursor, files, events
                         )
                     passes = bytes((8 | other << 7, 0, 8 | player << 7, 0)) * pairs
                     check("final draw count", word(count), 4 + 2 * pairs)
                     check("final draw cursor", word(cursor), output + 8 + len(passes))
-                    if cpu.mem_read(output - 1, 18) != record + responses + passes.ljust(9, b"\xCC"):
+                    if cpu.mem_read(output - 1, 26) != record + responses + passes.ljust(17, b"\xCC"):
                         raise SystemExit(f"draw corrupted the action log for {case}")
                     if not replay:
                         draw_records[case] = bytes(cpu.mem_read(output + 8, len(passes)))
@@ -725,8 +728,8 @@ class PhaseButtons:
         update(1, 8, phase=0, expected=reads + scan(player, replay, draw=True), limit=400000)
         cards("after response scan", hand + deck[:1], deck[1:])
 
-    def check_draw_responses(self, update, scan, player, replay, field, output, count, cursor):
-        """Check automatic passes and the opponent's optional field effect after a draw."""
+    def check_draw_responses(self, update, scan, player, replay, field, output, count, cursor, files, events):
+        """Follow both paths from the draw to the next Main Phase 1 request."""
         addr, word = self.addresses, self.word
         query = addr["data_ov003_0229dd94"]
         queue = addr["data_ov003_02299b68"]
@@ -735,20 +738,24 @@ class PhaseButtons:
         window = addr["data_ov003_0229ab7c"] + 0x18
         check("initial draw effect", word(pending), 0)
 
-        def passes(step, first):
+        def passes(stage, step, first, *, effect=False):
+            phase = stage - 1
             for i, side in enumerate((player, other)):
                 # The transfer itself ran the first scan at step 8.
-                if step != 8 or i:
-                    update(1, step, phase=0, expected=scan(side, replay, draw=step == 8), limit=400000)
+                if step != 8 or i or effect:
+                    expected = scan(side, replay, draw=step == 8, effect=effect)
+                    if effect and not i:
+                        expected = (("speed", 0x1DA5),) + expected
+                    update(stage, step, phase=phase, expected=expected, limit=400000)
                 check("draw response side", word(query + 0x74), side)
                 check("before draw pass", word(count), first + i)
                 action = () if replay else (("action", 8, side, 0),)
-                update(1, step, phase=0, expected=action)
+                update(stage, step, phase=phase, expected=action)
                 check("after draw pass", word(count), first + i + 1)
                 check("draw pass cursor", word(cursor), output + 2 * (first + i + 1))
-            update(1, step, phase=0)
+            update(stage, step, phase=phase)
 
-        passes(8, 4)
+        passes(1, 8, 4)
         expected = ()
         triggered = False
         if field:
@@ -765,19 +772,50 @@ class PhaseButtons:
             check("draw window held", word(window), 1)
             check("field flag command", word(queue), 0x29 | other << 15 | slot << 16)
             check("field flag arguments", word(queue + 4), 0x1001B)
-            return 1
+            resolve_draw_effect(self, update, passes, player, slot, files, events)
+            check("resolved field flags", word(flag_word), 1 << 27)
+            expected = ()
         update(1, 9, phase=0, expected=expected)
-        if field:
-            check("unchanged field flags", word(flag_word), flags)
+        if field and not triggered:
+            check("flags after scan", word(flag_word), flags)
         check("no draw effect", word(pending), 0)
         check("draw window closed", word(window), 0)
-        passes(9, 6)
+        first = 8 if triggered else 6
+        passes(1, 9, first)
         for stage, step in ((1, 10), (2, 0)):
             update(stage, step, phase=0)
         update(2, 1, phase=0, queued=1)
         check("standby command", word(queue), 11 | player << 15)
         check("standby arguments", word(queue + 4), 0)
-        return 2
+        self.check_next_phase(update, player, 1, files, events, field)
+        update(2, 3, phase=1)
+        passes(2, 3, first + 2)
+        for step in (100, 200, 201):
+            update(2, step, phase=1)
+        update(3, 0, phase=1)
+        update(3, 1, phase=1, queued=1)
+        check("main command", word(queue), 12 | player << 15)
+        check("main arguments", word(queue + 4), 0)
+        self.check_next_phase(update, player, 2, files, events, field)
+        check("main phase query", word(query + 0x4C), 2)
+        check("main phase player", word(query + 0x74), player)
+        check("main phase before notification", word(query + 0x54), 0)
+        if not replay:
+            update(3, 3, expected=(("notify", 4, 2, 0, 0),))
+            check("main phase ready", word(query + 0x54), 1)
+        return 4 if triggered else 3
+
+    def check_next_phase(self, update, player, phase, files, events, field):
+        """Complete the banner through the normal duel update."""
+        active = self.addresses["data_ov003_02299b60"]
+        with phase_display(self, files, events, player, phase) as (advance, _):
+            stage = phase + 1
+            update(stage, 1, phase=phase, busy=1, expected=(("notify", 5, player, phase, 0),))
+            check("active phase command", self.word(active), (player << 15) | (10 + phase))
+            check("active phase arguments", self.word(active + 4), 0)
+            advance()
+            reads = (("genre", 0x5580),) if field else ()
+            update(stage, stage, phase=phase, expected=(("notify", 38, 0, 0, stage),) + reads, limit=500000)
 
     def check_phase_responses(self, update, scan, player, slot, replay, output, count, cursor):
         """Check both response scans, then the battle query or the turn change."""

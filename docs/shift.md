@@ -1606,7 +1606,7 @@ the counters at 0x022972D4. The phase counter at +0x20 falls by eight
 from 256. The setter at 0x02184BDC starts the side counter at +0x1C
 at 128 for the first player and 256 when switching players. It stays
 at zero for the same player. This counter falls by four per update.
-End and Draw skip ten clock values
+End, Draw, Standby and Main Phase 1 skip ten clock values
 after update eight. The first idle poll sends notification 38 with
 the phase plus one and clears the active flag.
 
@@ -1800,11 +1800,57 @@ cursor stops at twelve bytes.
 The [static check](../tools/check_shift.py) covers 18 additional
 pointers including both Thumb entries at 0x0228ABF8 and 0x0228AC10.
 Eight single-bit changes in isolated shifted overlay 3 memory failed
-the replay. These cases stop at the queued commands. A separate trace
-of the next poll reached `File_Load` for `/Duel2D/info_icons_3.LZ5bg`
-after command 0x29 (LR 0x02021C45) and `/Duel2D/phase_name_sp.LZ5bg`
-after command 11 (LR 0x02184AF8). Summoning the card, resolving the
-effect and playing the turn in melonDS remain open.
+the replay up to these queued commands.
+
+#### Resolving the field effect
+
+The [effect test](../tools/check_draw_effect.py) continues the same
+draw without replacing the queue. At 0x0219D388 the duel update calls
+0x021D6D34. The pending count at 0x0229A9FC +0x54 drops from 1 to 0
+as 0x021D6B44 moves the card ID, side, slot and effect to 0x0229A7FC.
+The flags at 0x0229AAFC +0x5C and +0x64 select the response routine
+at 0x021D3E78 and the resolution routine at 0x021D49D4 in turn.
+
+| Command | Argument | Observed result |
+| --- | --- | --- |
+| 0x29 | 0x1001B | Notification 38 reloads the two information icons. The pending entry becomes active. |
+| 0x2D | 0x1DA5 | Bit 27 is set in the command. Notifications 71 and 34 identify the side and card. |
+| 0x10 | 0x10000 | Notification 51 opens the response sequence. Both players pass with mask 0x2000E. |
+| 0x11 | 0x11DA5 | Notification 52 reports the source side, slot and effect 1. |
+| 0x12 | 0x10000 | The queue also contains 0x35. Reload the icons and move the second command to the front. |
+| 0x35 | 0x1FA5 | Append a record to side zero's slot 11 and reload the icons again. |
+
+The first five commands carry the opposing side in bit 15 and the
+source slot in bits 16–23. Notification 34 uses 0x4000 plus twice the
+slot for side zero. Side one takes the generic location branch at
+0x021C0124 and reports 0x4021 for either slot in this setup.
+
+At 0x021D610E the call to 0x021D2584 builds command word 0x010B0035.
+The handler at 0x021BE044 calls 0x0219F190. The first free record
+in the [effect table](formats/cards.md#internal-ids) is index 2.
+Record 1 already holds key 0x1911 on the drawing side. When side zero
+drew, record 1 now links to 2 through its final halfword. Otherwise
+side zero's empty list receives 2 as its head. The new record holds
+key 0x1FA5, kind 1 and a zero next index. Resolution reaches step 104
+and clears its active flag. The draw window closes at stage 1 step 9.
+
+Across each set of 72 cases, eight empty decks follow the result path.
+Sixteen draws trigger the effect and 48 continue without it. All 64
+successful draws run commands 11 and 12 through the [banner checks](#phase-display-notifications).
+The Standby and Main Phase 1 assets use `sp` and `m1`, respectively.
+Each banner takes 49 updates. Before the affine change the two sprite
+X coordinates are 37 and 131 for Standby, 56 and 173 for Main Phase 1.
+Standby adds a pair of passes. The action log ends at 20 bytes without
+the effect and 24 with it. Both paths reach query 2 for the drawing
+player. Live input also reaches notification 4. Playback stops at the
+query before another action is needed.
+
+The static tests cover 113 more pointers in 15 overlay 3 routines.
+Twelve single-bit changes to commands, notifications and the list
+insertion failed the shifted replay. The test runs notifications 5
+and 38 and observes the other calls with their handlers stubbed.
+Summoning the card, rendering the response prompts and playing the
+turn in melonDS remain open.
 
 #### Main menu destinations
 

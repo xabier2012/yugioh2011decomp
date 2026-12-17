@@ -78,17 +78,74 @@ def menu_pixels(members, language):
     return pixels, counts
 
 
+def bike_layer(tiles, colors, tile_base, objects):
+    """Keep the first nontransparent object, including shadows that hide later bikes."""
+    layer = {}
+    for a, b, c in objects:
+        shadow = a & 0x400
+        for point, color in object_pixels(tiles, colors, tile_base, (a & ~0x400, b, c)):
+            layer.setdefault(point, None if shadow else color)
+    return layer
+
+
+def bike_poses(members):
+    """Index the simultaneous poses. A screen capture has no emulator tick number."""
+    from check_title_graphics import TitleSlot
+    from check_title_oam import bike_period
+
+    slots = [TitleSlot(i, "/RPG2D_TI/title_bike", members) for i in (5, 6)]
+    layers = []
+    period = bike_period(slots)
+    for slot in slots:
+        colors = struct.unpack("<256H", slot.colors)
+        for anim, dx, dy, _ in slot.frames[slot.sequence][2]:
+            frames = []
+            cache = {}
+            for tick in range(slot.cells.period(anim)):
+                attrs = tuple(slot.cells.objects(anim, tick, 128 + dx, 80 + dy, slot.number))
+                if attrs not in cache:
+                    cache[attrs] = bike_layer(slot.tiles[0x30:], colors, slot.cells.tile, attrs)
+                frames.append(attrs)
+            layers.append((frames, cache))
+    # Equal cell attributes can recur at several ticks. Keep the first occurrence.
+    poses = {}
+    for tick in range(period):
+        key = tuple(frames[tick % len(frames)] for frames, _ in layers)
+        if key not in poses:
+            poses[key] = tuple(cache[attrs] for attrs, (_, cache) in zip(key, layers))
+    return list(poses.values())
+
+
+def rgb5(pixel):
+    red, green, blue = pixel
+    return (red >> 3) | ((green >> 3) << 5) | ((blue >> 3) << 10)
+
+
+def bike_counts(pixels, menu, pose):
+    """Count matching opaque pixels for each bike, rejecting any visible mismatch."""
+    covered = set()
+    counts = []
+    for layer in pose:
+        count = 0
+        for point, color in layer.items():
+            if color is None or point in menu or point in covered:
+                continue
+            if rgb5(pixels[point]) != color:
+                return None
+            count += 1
+        if not count:
+            return None
+        counts.append(count)
+        covered.update(layer)
+    return counts
+
+
 def mismatches(screen, expected):
     """Compare RGB5 components, ignoring the low three bits of each captured channel."""
     if screen.size != (WIDTH, HEIGHT) or screen.mode != "RGB":
         raise ValueError("expected the native 256 by 192 RGB lower screen")
     pixels = screen.load()
-    errors = 0
-    for point, color in expected.items():
-        red, green, blue = pixels[point]
-        actual = (red >> 3) | ((green >> 3) << 5) | ((blue >> 3) << 10)
-        errors += actual != color
-    return errors
+    return sum(rgb5(pixels[point]) != color for point, color in expected.items())
 
 
 # subprocess.STARTUPINFO does not expose lpDesktop. Keep the emulator and the
@@ -145,7 +202,7 @@ def find_window(user, desktop, pid):
     return found[0] if found else None
 
 
-def capture(root, expected, seconds):
+def capture(root, expected, poses, seconds):
     user = ct.WinDLL("user32", use_last_error=True)
     kernel = ct.WinDLL("kernel32", use_last_error=True)
     name = "byyp-" + uuid.uuid4().hex
@@ -168,7 +225,7 @@ def capture(root, expected, seconds):
         try:
             deadline = time.monotonic() + seconds
             best = len(expected)
-            frames = set()
+            frames = {}
             while time.monotonic() < deadline:
                 if kernel.WaitForSingleObject(process, 120) != 258:  # WAIT_TIMEOUT
                     code = wt.DWORD()
@@ -184,12 +241,17 @@ def capture(root, expected, seconds):
                 errors = mismatches(screen, expected)
                 best = min(errors, best)
                 if errors == 0:
-                    frames.add(screen.tobytes())
+                    pixels = screen.load()
+                    for index, pose in enumerate(poses):
+                        counts = bike_counts(pixels, expected, pose)
+                        if counts:
+                            frames[index] = counts
+                            break
                     if len(frames) == 3:
-                        return
+                        return list(frames.values())
             if not hwnd:
                 raise SystemExit("no native-size melonDS window on the private desktop")
-            raise SystemExit(f"only {len(frames)} matching frames, best mismatch count {best}")
+            raise SystemExit(f"only {len(frames)} matching bike poses, best menu mismatch count {best}")
         finally:
             if hwnd:
                 user.PostMessageW(hwnd, 0x10, 0, 0)  # WM_CLOSE
@@ -206,6 +268,7 @@ def check_title(emulator, rom, languages, seconds):
     if data[12:16] != b"BYYP":
         raise SystemExit(f"{rom} is not BYYP")
     members = graphics_members(pac.nitrofs_files(data), ("RPG2D_TI",))
+    poses = bike_poses(members)
     for language in languages:
         expected, counts = menu_pixels(members, language)
         with tempfile.TemporaryDirectory(prefix="byyp-title-") as tmp:
@@ -217,8 +280,9 @@ def check_title(emulator, rom, languages, seconds):
                 f"LimitFPS = false\n[Instance0]\n[Instance0.Firmware]\nLanguage = {FIRMWARE.index(language)}\n",
                 encoding="ascii",
             )
-            capture(root, expected, seconds)
-        print(f"{rom} {language} OK: 3 distinct frames, {len(expected)} pixels {counts}", flush=True)
+            bikes = capture(root, expected, poses, seconds)
+        print(f"{rom} {language} OK: {len(expected)} menu pixels {counts}, "
+              f"3 distinct bike poses {bikes}", flush=True)
 
 
 def main():

@@ -1,7 +1,7 @@
 """Synthetic checks for the title screen comparison. No emulator or ROM required."""
 
 import pytest
-from check_melonds_title import mismatches, object_pixels
+from check_melonds_title import bike_counts, bike_layer, mismatches, object_pixels
 from PIL import Image
 
 
@@ -52,3 +52,27 @@ def test_native_color_and_geometry():
     assert mismatches(image, expected) == 2
     with pytest.raises(ValueError, match="native"):
         mismatches(image.resize((512, 384)), expected)
+
+
+def test_shadow_masks_only_nonzero_texels():
+    tiles = bytearray(192)
+    tiles[0] = 1
+    tiles[128:130] = b"\x02\x02"
+    shadow = (0x2400, 0, 0)
+    body = (0x2000, 0, 1)
+    assert bike_layer(tiles, [0, 1, 2], 0, [shadow, body]) == {(0, 0): None, (1, 0): 2}
+    assert bike_layer(tiles, [0, 1, 2], 0, [body, shadow]) == {(0, 0): 2, (1, 0): 2}
+
+
+def test_bike_priority_and_visible_mismatch():
+    image = Image.new("RGB", (256, 192))
+    image.putpixel((2, 0), (248, 0, 0))
+    first = {(0, 0): 1, (1, 0): None, (2, 0): 31}
+    second = {(1, 0): 2, (2, 0): 3, (3, 0): 0}
+    third = {(4, 0): 0}
+    menu = {(0, 0): 0}
+    assert bike_counts(image.load(), menu, [first, second, third]) == [1, 1, 1]
+    assert bike_counts(image.load(), menu, [second, first, third]) is None
+    assert bike_counts(image.load(), menu, [first, second, first]) is None
+    image.putpixel((4, 0), (0, 8, 0))
+    assert bike_counts(image.load(), menu, [first, second, third]) is None

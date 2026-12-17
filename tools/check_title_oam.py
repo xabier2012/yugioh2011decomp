@@ -1,6 +1,7 @@
 """Independently assemble the two title OAM images from the decoded title banks."""
 
 import struct
+from math import lcm
 
 import nanr
 import ncer
@@ -25,14 +26,18 @@ class TitleCells:
             self.cells[index].append(ncer.OBJECT.unpack_from(cells, pos))
         self.sequences, _ = nanr.parse(animation, len(self.cells))
 
-    def objects(self, sequence, tick, x, y, palette):
+    def period(self, sequence):
         anim = self.sequences[sequence]
         if anim.playback != 2 or anim.mode not in (nanr.CELL, nanr.TRANSLATE):
             raise ValueError(f"unsupported title cell animation {sequence}")
         period = sum(duration for duration, _ in anim.frames)
         if not period:
             raise ValueError(f"empty title cell animation {sequence}")
-        tick %= period
+        return period
+
+    def objects(self, sequence, tick, x, y, palette):
+        anim = self.sequences[sequence]
+        tick %= self.period(sequence)
         for duration, payload in anim.frames:
             if tick < duration:
                 break
@@ -48,6 +53,15 @@ class TitleCells:
             yield (a & 0xFF00 | (a + y) & 0xFF,
                    b & 0xFE00 | (b + x) & 0x1FF,
                    (c & 0xFFF) + self.tile | palette << 12)
+
+
+def bike_period(slots):
+    """The child animations keep advancing across single-frame NMAR loops."""
+    periods = [slot.cells.period(anim) for slot in slots
+               for anim, _, _, _ in slot.frames[slot.sequence][2]]
+    if len(periods) != 3:
+        raise ValueError(f"expected three title bikes, got {len(periods)}")
+    return lcm(*periods)
 
 
 class TitleOam:

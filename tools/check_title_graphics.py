@@ -23,7 +23,7 @@ from check_rpg_paths import (
 )
 from check_shift import check
 from check_title_dma import TitleDma
-from check_title_oam import SUB_TILES, TitleCells, TitleOam
+from check_title_oam import SUB_TILES, TitleCells, TitleOam, bike_period
 from check_title_palettes import TitlePalettes
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
@@ -233,10 +233,10 @@ class TitleReplay(MulticellBuffers):
             if self.cpu.mem_read(edge, len(GUARD)) != GUARD:
                 raise SystemExit(f"title slot {i}: allocation overrun")
 
-    def call(self, name, arg):
+    def call(self, name, arg, *, limit=20000):
         self.cpu.reg_write(UC_ARM_REG_R0, arg)
         self.cpu.reg_write(UC_ARM_REG_LR, RETURN)
-        self.run(self.addr[name], RETURN)
+        self.run(self.addr[name], RETURN, limit=limit)
         check("title stack", self.cpu.reg_read(UC_ARM_REG_SP), STACK)
 
     def verify_draw(self, sprites):
@@ -268,7 +268,7 @@ class TitleReplay(MulticellBuffers):
         self.run(start, start + 0x28, limit=100000)
         check("menu draw stack", self.cpu.reg_read(UC_ARM_REG_SP), STACK)
 
-    def draw_menu(self, slots, language):
+    def draw_menu(self, slots, language, *, cycle):
         context = self.addr["data_ov031_021caf8c"]
         owner = self.addr["data_ov031_021cab4c"]
         cursor = self.addr["data_ov031_021878a4"] + 0x98
@@ -329,6 +329,15 @@ class TitleReplay(MulticellBuffers):
                     ))
                     self.verify_draw(sprites)
                     check("title cursor", self.word(cursor), y << 12)
+
+        if cycle:
+            # Continue from the 27 menu passes through the first repeated NANR tick.
+            bikes = (slots[5], slots[6])
+            for tick in range(draw_tick + 1, bike_period(bikes) + 2):
+                self.calls.clear()
+                self.transfers.clear()
+                self.call("func_ov031_0217b570", context, limit=100000)
+                self.verify_draw([(slot, slot.sequence, (128, 80), tick) for slot in bikes])
 
     def load(self, selector, direct, menu, language=0):
         self.current = None
@@ -428,7 +437,9 @@ class TitleReplay(MulticellBuffers):
             self.call("func_ov031_0217b5f0", context)
             self.verify_draw(((slots[0], 0, (3, 156), 1),))
         elif not missing:
-            self.draw_menu({slot.number: slot for slot in slots}, language)
+            # Both slots use the same banks across languages and file modes.
+            cycle = selector == 1 and not direct and self.language == "EN"
+            self.draw_menu({slot.number: slot for slot in slots}, language, cycle=cycle)
 
         cleanup = "func_ov031_02179288" if menu else "func_ov031_02179250"
         self.call(cleanup, context)

@@ -155,7 +155,20 @@ draws. With zero, the code binds each slot's proxies at 0x02166F64,
 draws relative to (128, 80) and advances the animation once. The test
 checks the translations in 20.12 fixed point and the sequence pointer
 at each submission to 0x02041C5C and follows the cells into [OAM](#title-oam-uploads).
-The final pixels and the full 360-tick cycles remain unverified.
+
+The English menu with selector 1 and the packed file path continues
+past its 27 menu passes. The replay calls 0x0217B570 for the two bike
+slots alone through draw 2,437. Each draw uses the current pose before
+advancing. The single-frame NMAR clocks wrap after 360 ticks. The NANR
+sequences keep advancing independently. On draw 361, sequences 2, 1
+and 0 use zero-based frame indices 24, 12 and 24. Restarting them at
+zero would give 45 sub-engine objects where the game submits 44.
+
+The three cycles of 84, 87 and 84 ticks first return to their joint
+start at tick 2,436. The test compares both OAM images through that
+first repeat. All 19 links passed. The base link also passed with
+simulated DMA1. See [moving bikes in melonDS](#moving-bikes-in-melonds)
+for the separate pixel comparison.
 
 The replay calls 0x02179288 after the [last two loads](#selection-wing-and-wireless-icon)
 or at the missing Korean Wi-Fi request.
@@ -476,8 +489,9 @@ compares the upper five bits of each RGB channel with the decoded
 palette. It expands 8-bit tiles in OBJ order, applies the node offsets
 and flips and skips transparent index zero. The first object at each
 pixel wins in these layers. New Game covers part of the selection wing.
-Each boot needs three distinct lower-screen images with every predicted
-pixel matching. The counts below exclude covered pixels.
+Each boot needs three distinct [bike poses](#moving-bikes-in-melonds)
+with every predicted opaque pixel matching. The counts below cover
+the five static groups and exclude covered pixels.
 
 | Firmware | New Game | Wi-Fi | Icon | Wing | Copyright | Total per image |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -496,8 +510,63 @@ at 0x068A0802. The first object starts at (197, 148) with horizontal
 flip, previously (195, 156). Comparing an original English frame
 with the edited prediction or vice versa gave 2,340 mismatches.
 
-The comparison excludes the moving bikes, blended shadows and
-background. It cannot establish the transfer timing, animation period,
-priority against a competing layer or the visibility of the Japanese
-copyright variant. The [shifted builds](../shift.md#runtime-checks-and-limits)
-also exercise the English menu.
+The [shifted builds](../shift.md#runtime-checks-and-limits) also exercise
+the English menu. The visibility of the Japanese copyright variant
+remains open.
+
+### Moving bikes in melonDS
+
+The same command checks slots 5 and 6. To test the [combined bike
+edit](#try-a-combined-edit), use its three input files in place of
+the copyright edits and run the screen test before restoring the build.
+
+The [screen test](../../tools/check_melonds_title.py) derives 15 distinct
+sets of object attributes per node. Iterating all three sequences at
+the same tick gives 273 distinct combinations over the [joint cycle](#title-bike).
+Each capture must match one combination across all three bikes.
+Matching the nodes independently could accept a pose the game never draws.
+The test needs at least one visible opaque pixel from each node.
+
+The static menu covers parts of the bikes. The copyright objects
+come last but do not overlap the bikes in either layout. Within the
+bikes, slot 5 precedes both nodes in slot 6. A nonzero texel in an
+object with attribute 0 bit 10 set masks objects behind it. The test
+skips the resulting blended color. Palette index 1 occurs only in those
+shadow objects, so the combined edit's red shadow color is checked at
+palette upload. The move to (57, −11) is visible in the screen test.
+
+Both layouts passed in all six firmware languages. In English the
+predicted opaque pixel counts over all 273 poses are as follows.
+
+| Group and node | Original | Combined edit |
+| --- | ---: | ---: |
+| 1, 0 | 2,312–2,345 | 1,162–1,233 |
+| 0, 0 | 2,678–2,702 | 2,227–2,340 |
+| 0, 1 | 1,755–1,846 | 1,755–1,846 |
+
+In an 18-image English sample, seven matched one pose each. In the
+other eleven, upper and lower rows matched adjacent ticks with a split
+between rows 22 and 43. The test discards mixed captures. It establishes
+neither real-time playback speed nor the exact tick of a sampled pose.
+The background and final shadow colors remain open.
+
+### Change visible bike colors
+
+Start from the default build and copy only `RPG2D_TI/title_bike.lznclr.csv`
+from the [palette export](nclr.md#edit-colors) into a fresh `palettes`
+directory. In bank 0, replace the RGB5 components at index 68 with
+(31, 0, 0), at 13 with (0, 31, 0) and at 184 with (0, 0, 31).
+
+```powershell
+python tools/configure.py eur --palettes palettes
+ninja pac
+python tools/check_melonds_title.py C:\tools\melonDS.exe build/eur/pac/yugioh2011_eur.nds
+python tools/configure.py eur
+ninja rpg-refs pac-sha1
+```
+
+Only the palette changed among the 402 title members. The three
+English captures had 90–93 pure red, 263–268 pure green and 221–235
+pure blue pixels on the visible bikes. Counts vary with the pose.
+None of these captures matched any of the 273 original poses.
+Restoring the default configuration reproduced the original ROM.

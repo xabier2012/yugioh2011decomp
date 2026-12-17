@@ -2053,7 +2053,8 @@ This checks initial save creation only.
 It cannot detect a later black screen or establish which overlays ran.
 
 The separate [title screen check](formats/multicell.md#title-pixels-in-melonds)
-compares lower-screen pixels after the intro. Run it on Windows with
+compares the lower-screen menu and [three moving bikes](formats/multicell.md#moving-bikes-in-melonds)
+after the intro. Run it on Windows with
 Pillow and Unicorn in the same environment as the transition tests.
 
 ```powershell

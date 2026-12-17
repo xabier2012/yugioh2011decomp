@@ -285,8 +285,8 @@ the fourth participant from the story value to the script value.
 connects the little-endian readers to the post-duel handlers. Its 1,408
 bytes and 87 text relocations bring the complete unit to 14 functions,
 1,940 bytes and 131 text relocations. The continuous stretch linked from C
-at 0x02014FF0–0x0201B400 covers 198 functions in 36 complete code units
-with 1,266 text relocations.
+at 0x02014FF0–0x0201B514 covers 203 functions in 37 complete code units
+with 1,285 text relocations.
 
 Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
 The routine copies the name, reads four slots and selects the source of
@@ -914,6 +914,34 @@ section. Appearance initialization sets 10878. The [story duel indices](../src/m
 at +0x36 and +0x54 share storage with variables 9 and 24.
 The [memory replay](shift.md#save-variable-access) checks both access widths
 and contents, including the six unused bits in the last profile flag byte.
+
+## Display targets
+
+The [five Thumb functions](../src/main/display_target.c) at
+0x0201B400–0x0201B514 cover 276 bytes. The 19 relocations resolve to
+`MIi_CpuClear16`, sixteen [background address helpers](arm9_main.md)
+and two references to the same eight bytes of BSS at 0x02111154.
+
+`Display_InitLoadTarget` clears the entire [0x28-byte target](../include/display_target.h)
+and sets the map width and height to 32 tiles. At 0x0201B9B0 the choice
+of screen block compares those two fields at +0x1C against 32 and
+checks the X and Y coordinates against the same threshold.
+The [logo loader](#overlay-2-startup-logos) initializes both targets
+before assigning a file and selecting BG0 on the corresponding engine.
+
+| Layer | Screen base | Character base |
+| --- | --- | --- |
+| 0–3 | Main BG0–3 map | Main BG0–3 tiles |
+| 4 | Null | Main OBJ at 0x06400000 |
+| 5–8 | Sub BG0–3 map | Sub BG0–3 tiles |
+| 9 | Null | Sub OBJ at 0x06600000 |
+| Other | Null | Null |
+
+Only layers 4 and 9 store an OBJ mapping shift. Other layers ignore
+writes and read as zero. The calls at 0x0201D0E0, 0x0201D1CE and
+0x0201D424 add five to the returned shift before shifting an offset
+right. The [display replay](shift.md#display-target-addresses) checks
+the independent slots and the logo stage's value of two for both.
 
 ## Overlay 3 phase display
 

@@ -5,6 +5,7 @@
 
 #include "card.h"
 #include "display_sprites.h"
+#include "display_target.h"
 #include "functions.h"
 #include "gx.h"
 #include "mi.h"
@@ -13,7 +14,6 @@
 #include "overlay.h"
 #include "registers.h"
 #include "save.h"
-#include "script.h"
 #include "touch.h"
 #include "variables.h"
 
@@ -33,8 +33,6 @@ enum {
     LOGO_BLACK = 16,
     LOGO_SPRITE_Y = 192, // below the visible area
     LOGO_BG0 = 1,
-    LOGO_MAIN_LAYER = 0,
-    LOGO_SUB_LAYER = 5,
     LOGO_VISIBLE_PLANES = 0x1F00,
     LOGO_PROFILE_MODE = 0x3004
 };
@@ -83,7 +81,6 @@ static LogoPaths sLogoPaths = {{
 }};
 
 void Display_ResetBanksAndScroll(void);
-void Display_SetTargetValue(s32 target, s32 value);
 s32 func_ov018_0214e104(void); // callback for the profile path
 
 enum {
@@ -175,7 +172,7 @@ void Startup_LoadLogoPair(s32 pair) {
         ScriptLoadTarget target;
         Display_InitLoadTarget(&target);
         target.handle = File_Load(mainPath, 4, 0);
-        target.layer = LOGO_MAIN_LAYER;
+        target.layer = DISPLAY_MAIN_BG0;
         target.mapX = 0;
         target.mapY = 0;
         target.unk_08 = 0;
@@ -189,7 +186,7 @@ void Startup_LoadLogoPair(s32 pair) {
         ScriptLoadTarget target;
         Display_InitLoadTarget(&target);
         target.handle = File_Load(paths.rows[row][pair].sub, 4, 0);
-        target.layer = LOGO_SUB_LAYER;
+        target.layer = DISPLAY_SUB_BG0;
         target.mapX = 0;
         target.mapY = 0;
         target.unk_08 = 0;
@@ -209,8 +206,8 @@ BOOL Startup_ShowLogos(void) {
     Display_EnablePlanes(1, LOGO_BG0);
     REG_DISPCNT = (REG_DISPCNT & 0xFFCFFFEF) | 0x200010;
     REG_DB_DISPCNT = (REG_DB_DISPCNT & 0xFFCFFFEF) | 0x200010;
-    Display_SetTargetValue(4, 2);
-    Display_SetTargetValue(9, 2);
+    Display_SetTargetValue(DISPLAY_MAIN_OBJ, 2);
+    Display_SetTargetValue(DISPLAY_SUB_OBJ, 2);
     GX_DispOn();
     REG_DB_DISPCNT |= 0x10000;
     return TRUE;

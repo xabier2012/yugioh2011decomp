@@ -900,6 +900,24 @@ byte and preserve the other bits. Invalid values and eight out-of-range
 IDs must cause no writes. The replay uses RAM only. It does not exercise
 cartridge persistence.
 
+#### Display target addresses
+
+The transition tests run the [display replay](../tools/check_display_targets.py)
+in fresh ARM9 memory. The [target initializer](code_progress.md#display-targets)
+must clear a nonzero buffer, set both dimensions to 32 and preserve
+the words on either side. The two OBJ slots move from 0x02111154 to
+0x021111D4 under `shift`. Different initial values expose swapped
+slots. The overlay 2 logo test runs the real setter twice and checks
+that both values become two.
+
+The address tests run all sixteen SDK helpers against memory-backed
+display registers. In modes 0–5, each BG has a different screen and
+character block. Only main adds the DISPCNT screen and character
+offsets. With BG control bit 7 set, BG3 in modes 3–5 and BG2 in mode 5
+use a bitmap base and return a null character pointer. The mode 6
+case checks main BG2 at 0x06000000 and a null main BG3. These checks
+cover pointer calculation without reading pixels from VRAM.
+
 #### Deck checks in overlay 6
 
 Run the [deck replay](../tools/check_deck_limits.py) as part of the transition tests.

@@ -14,6 +14,7 @@ import pac
 from check_byte_readers import check_byte_readers
 from check_country import check_country
 from check_deck_limits import check_deck_limits
+from check_display_targets import check_display_targets
 from check_duel_loader import check_duel_loader
 from check_duelist_colors import check_duelist_colors
 from check_heaps import check_heaps
@@ -56,7 +57,6 @@ GRAPHICS_STUBS = ("File_Load", *GRAPHICS_BLOCKS, "File_Free")
 LOGO_STUBS = (
     "Startup_LoadLogoPair",
     "Display_EnablePlanes",
-    "Display_SetTargetValue",
     "GX_DispOn",
     "Display_SelectBrightnessPlanes",
     "Display_SetPlaneBrightness",
@@ -2061,6 +2061,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     check_link_duel(root, addresses, table)
     check_deck_limits(root, addresses, table, bin2, limits)
     check_save_variables(root, addresses)
+    check_display_targets(root, addresses)
     check_portrait(root, addresses, table)
     check_duelist_colors(root, addresses, table, lz.decompress(lp_bar))
     check_displays(root, table, addresses)
@@ -2271,8 +2272,13 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     logos = addresses["gStartupLogos"]
     update = addresses["Startup_UpdateLogos"]
     store(logos + 12, 0)
+    shifts = addresses["sObjMappingShift"]
+    store(shifts, 1)
+    store(shifts + 4, 3)
     call(addresses["Startup_ShowLogos"])
     check("show logos", cpu.reg_read(UC_ARM_REG_R0), 1)
+    check("main logo OBJ shift", word(shifts), 2)
+    check("sub logo OBJ shift", word(shifts + 4), 2)
     if events != [("Startup_LoadLogoPair", 0)]:
         raise SystemExit(f"initial pair {events}")
     events.clear()
@@ -2661,7 +2667,8 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         check("preserved callback", word(current), installed)
     print(
         f"{root} OK: IRQ setup, VBlank dispatch, lid handling, heap callbacks, duel records, 10 post-duel cases, "
-        "deck limits and paired checks, 80 save variables and 1530 flags, sound initialization and timer, "
+        "deck limits and paired checks, 80 save variables and 1530 flags, "
+        "display targets and OBJ shifts, sound initialization and timer, "
         "frame poll, transfer queue, "
         "GX copies, gradients, bank reset, arrays, "
         "displays, sprite order and affine slots, touch sampling and tap history, windows, fades, Flash paths, "

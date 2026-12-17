@@ -3,6 +3,7 @@
 #pragma thumb on
 
 #include "card_info.h"
+#include "display_target.h"
 #include "functions.h"
 
 #include <mi.h>
@@ -61,8 +62,6 @@ extern CardInfoDescription sCardInfoDescription;
 extern s32 gTextState[];
 
 s32 Link_GetLevel(void);
-u16 *Display_GetScreenBase(s32 layer);
-u8 *Display_GetCharBase(s32 layer);
 void CardInfo_FreeAnimation(s32 index);
 void CardInfo_InitObj(GXOamAttr *obj, s32 x, s32 y, s32 priority, s32 mode, s32 mosaic,
                       s32 effect, s32 shape, s32 colorMode, s32 tile, s32 palette, s32 affine);

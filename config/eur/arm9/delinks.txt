@@ -171,6 +171,11 @@ src/main/save_variables.c:
     complete
     .text       start:0x0201b2a8 end:0x0201b400
 
+src/main/display_target.c:
+    complete
+    .text       start:0x0201b400 end:0x0201b514
+    .bss        start:0x02111154 end:0x0211115c
+
 src/main/func_0201d974.c:
     complete
     .text       start:0x0201d974 end:0x0201d9b4

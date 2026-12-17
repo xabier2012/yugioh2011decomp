@@ -93,4 +93,22 @@ void GXS_BeginLoadOBJExtPltt(void);
 void GXS_LoadOBJExtPltt(const void *src, u32 destOffset, u32 size);
 void GXS_EndLoadOBJExtPltt(void);
 
+// Current background addresses derived from DISPCNT and BGxCNT.
+u16 *G2_GetBG0ScrPtr(void);
+u16 *G2S_GetBG0ScrPtr(void);
+u16 *G2_GetBG1ScrPtr(void);
+u16 *G2S_GetBG1ScrPtr(void);
+u16 *G2_GetBG2ScrPtr(void);
+u16 *G2S_GetBG2ScrPtr(void);
+u16 *G2_GetBG3ScrPtr(void);
+u16 *G2S_GetBG3ScrPtr(void);
+u8 *G2_GetBG0CharPtr(void);
+u8 *G2S_GetBG0CharPtr(void);
+u8 *G2_GetBG1CharPtr(void);
+u8 *G2S_GetBG1CharPtr(void);
+u8 *G2_GetBG2CharPtr(void);
+u8 *G2S_GetBG2CharPtr(void);
+u8 *G2_GetBG3CharPtr(void);
+u8 *G2S_GetBG3CharPtr(void);
+
 #endif // TWL_GX_H

@@ -1092,7 +1092,7 @@ Display_InitLoadTarget kind:function(thumb,size=0x2c) addr:0x0201b400
 Display_GetScreenBase kind:function(thumb,size=0x50) addr:0x0201b42c
 Display_GetCharBase kind:function(thumb,size=0x5c) addr:0x0201b47c
 Display_SetTargetValue kind:function(thumb,size=0x1c) addr:0x0201b4d8
-func_0201b4f4 kind:function(thumb,size=0x20) addr:0x0201b4f4
+Display_GetTargetValue kind:function(thumb,size=0x20) addr:0x0201b4f4
 func_0201b514 kind:function(thumb,size=0x56) addr:0x0201b514
 func_0201b56c kind:function(thumb,size=0x1c) addr:0x0201b56c
 func_0201b588 kind:function(thumb,size=0x10) addr:0x0201b588
@@ -4583,22 +4583,22 @@ func_02082dac kind:function(thumb,size=0x24) addr:0x02082dac
 G3X_SetDisp1DotDepth kind:function(thumb,size=0x14) addr:0x02082dd0
 func_02082de4 kind:function(thumb,size=0x20) addr:0x02082de4
 func_02082e04 kind:function(arm,size=0x94) addr:0x02082e04
-func_02082e98 kind:function(thumb,size=0x2c) addr:0x02082e98
-func_02082ec4 kind:function(thumb,size=0x1c) addr:0x02082ec4
-func_02082ee0 kind:function(thumb,size=0x2c) addr:0x02082ee0
-func_02082f0c kind:function(thumb,size=0x1c) addr:0x02082f0c
-func_02082f28 kind:function(arm,size=0x84) addr:0x02082f28
-func_02082fac kind:function(thumb,size=0x64) addr:0x02082fac
-func_02083010 kind:function(arm,size=0x84) addr:0x02083010
-func_02083094 kind:function(thumb,size=0x64) addr:0x02083094
-func_020830f8 kind:function(thumb,size=0x28) addr:0x020830f8
-func_02083120 kind:function(thumb,size=0x18) addr:0x02083120
-func_02083138 kind:function(thumb,size=0x28) addr:0x02083138
-func_02083160 kind:function(thumb,size=0x18) addr:0x02083160
-func_02083178 kind:function(thumb,size=0x3c) addr:0x02083178
-func_020831b4 kind:function(thumb,size=0x2c) addr:0x020831b4
-func_020831e0 kind:function(thumb,size=0x40) addr:0x020831e0
-func_02083220 kind:function(thumb,size=0x30) addr:0x02083220
+G2_GetBG0ScrPtr kind:function(thumb,size=0x2c) addr:0x02082e98
+G2S_GetBG0ScrPtr kind:function(thumb,size=0x1c) addr:0x02082ec4
+G2_GetBG1ScrPtr kind:function(thumb,size=0x2c) addr:0x02082ee0
+G2S_GetBG1ScrPtr kind:function(thumb,size=0x1c) addr:0x02082f0c
+G2_GetBG2ScrPtr kind:function(arm,size=0x84) addr:0x02082f28
+G2S_GetBG2ScrPtr kind:function(thumb,size=0x64) addr:0x02082fac
+G2_GetBG3ScrPtr kind:function(arm,size=0x84) addr:0x02083010
+G2S_GetBG3ScrPtr kind:function(thumb,size=0x64) addr:0x02083094
+G2_GetBG0CharPtr kind:function(thumb,size=0x28) addr:0x020830f8
+G2S_GetBG0CharPtr kind:function(thumb,size=0x18) addr:0x02083120
+G2_GetBG1CharPtr kind:function(thumb,size=0x28) addr:0x02083138
+G2S_GetBG1CharPtr kind:function(thumb,size=0x18) addr:0x02083160
+G2_GetBG2CharPtr kind:function(thumb,size=0x3c) addr:0x02083178
+G2S_GetBG2CharPtr kind:function(thumb,size=0x2c) addr:0x020831b4
+G2_GetBG3CharPtr kind:function(thumb,size=0x40) addr:0x020831e0
+G2S_GetBG3CharPtr kind:function(thumb,size=0x30) addr:0x02083220
 func_02083250 kind:function(thumb,size=0x40) addr:0x02083250
 func_02083290 kind:function(thumb,size=0x40) addr:0x02083290
 func_020832d0 kind:function(thumb,size=0x40) addr:0x020832d0
@@ -7448,7 +7448,7 @@ sFileTableBuffer kind:bss addr:0x020b99c4 local
 gSoundWork kind:bss addr:0x020bb9c4
 _ZZ20DeckList_GetFilePathiE4path kind:bss addr:0x021110f4 local
 _ZZ13func_020181f8iE4name kind:bss addr:0x02111114 local
-data_02111154 kind:bss addr:0x02111154
+sObjMappingShift kind:bss addr:0x02111154 local
 data_0211115c kind:bss addr:0x0211115c
 data_02111160 kind:bss addr:0x02111160
 data_02111164 kind:bss addr:0x02111164

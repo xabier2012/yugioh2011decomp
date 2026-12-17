@@ -6,6 +6,7 @@
 // resource loads it feeds (src/main/script_load.c) and the camera objects
 // (src/main/script_camera_pool.c).
 
+#include "display_target.h"
 #include "fx.h"
 #include "types.h"
 
@@ -167,27 +168,6 @@ typedef struct {
     /* 0x00 */ s32 id; // -1 when free
     /* 0x04 */ u32 data[3];
 } ScriptSlot;
-
-// Shared by the script queue and direct NTBG loads such as the startup logos.
-typedef struct {
-    /* 0x00 */ void *handle;
-    /* 0x04 */ u32 unk_04;
-    /* 0x08 */ s32 unk_08;
-    /* 0x0C */ s32 unk_0C;
-    /* 0x10 */ s16 unk_10;
-    /* 0x12 */ u16 unk_12;
-    /* 0x14 */ u16 layer : 4;
-    /* 0x14 */ u16 unk_14_4 : 1;
-    /* 0x16 */ u16 unk_16;
-    /* 0x18 */ u32 mapX : 7;
-    /* 0x18 */ u32 mapY : 7;
-    /* 0x1C */ u32 flags;
-    /* 0x20 */ u32 paletteSize;
-    /* 0x24 */ u8 unk_24[4];
-} ScriptLoadTarget; // size 0x28
-
-s32 Display_InitLoadTarget(ScriptLoadTarget *target);
-void Display_LoadGraphics(ScriptLoadTarget *target);
 
 // A queued load. type 0: a card or monster picture picked by the path ("/card16/1234...");
 // 1, 2: a file whose handle goes to target->handle; 3: like 2, with the callback on cancel;

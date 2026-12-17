@@ -261,7 +261,7 @@ def dialogue_graphics(cpu, addresses, word, files, events, rows, expected, trace
     border = tiles[:64] + tiles[64:128] * (rows - 2) + tiles[128:]
     cpu.mem_write(screen, bytes(len(border) + 64))
     order = ["File_Load", "Display_LoadGraphics", "Heap_Alloc", "DC_FlushRange", "DC_FlushRange",
-             "func_02083800"] + ["func_02083010"] * rows
+             "func_02083800"] + ["G2_GetBG3ScrPtr"] * rows
     calls = []
     active = False
 
@@ -296,7 +296,7 @@ def dialogue_graphics(cpu, addresses, word, files, events, rows, expected, trace
             check("border tile bytes", third, 0x1800)
             if uc.mem_read(arg, third) != raw[grid.tile_start:]:
                 raise SystemExit("wrong dialogue border tiles")
-        elif name == "func_02083010":
+        elif name == "G2_GetBG3ScrPtr":
             if calls.count(name) == 1:
                 if events[-2:] != [("buffer", scratch), ("buffer", member)]:
                     raise SystemExit(f"border releases {events}")

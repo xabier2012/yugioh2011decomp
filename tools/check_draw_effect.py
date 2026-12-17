@@ -1,8 +1,111 @@
 """Follow the opposing field effect from command 0x29 to its linked record."""
 
+import bgtiles
+import ntbg
 from check_effect_display import play_effect
-from check_phase_display import display_transfers
+from check_phase_display import SUB_OBJ, display_transfers, display_uploads
 from check_shift import check
+from unicorn import UC_HOOK_MEM_WRITE
+from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3
+
+
+def check_nested_effects(buttons, calls, files, events):
+    """Drive the linked notification pair directly, separate from the single-effect draw."""
+    addr, cpu, word, store = buttons.addresses, buttons.cpu, buttons.word, buttons.store
+    field = addr["data_ov003_022963f8"]
+    guard = addr["data_ov003_0228fa60"]
+    state = addr["data_ov003_022943f8"]
+    display = buttons.start_state
+    check("initial display mode", word(guard), 9)
+    check("initial pending display", word(state + 0x150), 0)
+    check("deferred display gate", word(state + 0x14C), 0)
+    check("initial effect level", word(field + 0x90C), 0)
+    store(buttons.player, 0)
+    store(field + 0x72C, 9)
+    store(field + 0x730, 2)
+    store(field + 0x8EC, 0xFFFFFFFF)
+    store(field + 0x8F0, 0xA5A5A5A5)
+
+    def notify(number, side, slot, level, *, sound=False):
+        calls.clear()
+        args = (number, side, slot, level)
+        for reg, value in zip((UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3), args):
+            cpu.reg_write(reg, value)
+        buttons.call(addr["func_ov003_0219c99c"] | 1)
+        check("effect notification", cpu.reg_read(UC_ARM_REG_R0), 1)
+        expected = [("notify", *args)]
+        if sound:
+            expected.append(("sound", 0x199, 0xFFFFFFFF, 0, 1))
+        if calls != expected:
+            raise SystemExit(f"effect chain {calls}, expected {expected}")
+        check("effect list guard", word(field + 0x8F0), 0xA5A5A5A5)
+
+    notify(51, 0, 4, 1)
+    check("first source", word(field + 0x8EC), 0xFFFF0008)
+    check("single effect level", word(field + 0x90C), 0)
+    notify(51, 1, 11, 2, sound=True)
+    check("second source maps slot 11 to 16", word(field + 0x8EC), 0x00210008)
+    check("nested effect level", word(field + 0x90C), 2)
+    check("nested effect count", word(field + 0x96C), 2)
+    check("opening motion", word(field + 0x910), 16)
+
+    # A mismatched level selects the source without popping the top entry.
+    notify(52, 0, 4, 1)
+    check("early selection", word(field + 0x8B8), 0x00084008)
+    check("unchanged level", word(field + 0x90C), 2)
+    check("unchanged motion", word(field + 0x910), 16)
+    check("no pending display", word(state + 0x150), 0)
+    notify(52, 1, 11, 2, sound=True)
+    # The visible hand uses the local player and index 2 + floor(min(9, 7) / 2).
+    check("hand selection and source", word(field + 0x8B8), 0x01600156)
+    check("hand selection copy", word(field + 0x8BC) & 0xFFFF, 0x156)
+    check("remaining level", word(field + 0x90C), 1)
+    check("closing motion", word(field + 0x910), 0xFFFFFFF0)
+    check("chain display", word(display), 6)
+    check("chain display argument", word(display + 4), 5)
+    check("pending display", word(state + 0x150), 6)
+
+    # Mode 5 suppresses the deferred request, but the display still starts.
+    store(display, 0)
+    store(state + 0x150, 0)
+    card_mode = addr["sCardInfoDisplay"] + 0x30
+    panel = addr["sCardInfoPanel"] + 4
+    saved = {site: word(site) for site in (guard, card_mode, panel, addr["gLastTileSize"])}
+    store(guard, 5)
+    try:
+        notify(52, 0, 4, 1, sound=True)
+        check("last selection", word(field + 0x8B8), 0x00084008)
+        check("empty chain", word(field + 0x90C), 0)
+        check("saved effect count", word(field + 0x96C), 2)
+        check("saved sources", word(field + 0x8EC), 0x00210008)
+        check("last display", word(display), 6)
+        check("suppressed request", word(state + 0x150), 0)
+
+        # With the gate open, closing level two in mode 4 reloads the sub OBJ numbers.
+        store(guard, 4)
+        store(card_mode, 4)
+        store(panel, 0)
+        store(state + 0x14C, 1)
+        notify(51, 1, 11, 2, sound=True)
+        path = "/Duel2D/num_font0_128.LZ5bg"
+        raw = ntbg.decode(files[path.lower()])
+        sheet, offset = bgtiles.object_layout(raw, *ntbg.blocks(raw)[b"OBJD"])
+        check("number tiles", sheet.byte_count, 0x700)
+        buffer = 0x023B0000
+        transfers = [
+            ("File_Load", path, buffer, raw),
+            (SUB_OBJ, buffer + offset, 0x8B80, raw[offset:]),
+            ("release", buffer),
+        ]
+        with display_uploads(buttons, events, transfers, "func_ov003_0214656c", []):
+            notify(52, 1, 11, 2, sound=True)
+        check("display mode after reload", word(guard), 5)
+        check("card mode after reload", word(card_mode), 5)
+        check("number tile upload", word(addr["gLastTileSize"]), sheet.byte_count)
+        check("immediate request", word(state + 0x150), 0)
+    finally:
+        for site, value in saved.items():
+            store(site, value)
 
 
 def resolve_draw_effect(buttons, update, passes, player, slot, files, events):
@@ -65,7 +168,34 @@ def resolve_draw_effect(buttons, update, passes, player, slot, files, events):
     # The effect opens its own response pair before the regular step 9 scans.
     poll(queued=1)
     command(queue, source | 0x10, 0x10000)
-    poll(("notify", 51, side, slot, 1), busy=1)
+    # Watch writes even when the new value equals the original (side zero, slot zero).
+    field = addr["data_ov003_022963f8"]
+    position = side | slot << 1
+    selected = 0x17 if side else 0x4000 | location
+    writes = []
+
+    def observe(uc, access, site, size, value, data):
+        writes.append((site - field, size, value))
+
+    def notify(number, expected, *extra, busy=0):
+        writes.clear()
+        handle = cpu.hook_add(UC_HOOK_MEM_WRITE, observe, begin=field + 0x8B8, end=field + 0x910 + 3)
+        try:
+            poll(("notify", number, side, slot, 1), *extra, busy=busy)
+        finally:
+            cpu.hook_del(handle)
+        if writes != expected:
+            raise SystemExit(f"effect {number} writes {writes}, expected {expected}")
+        check("saved effect position", word(field + 0x8EC) & 0xFFFF, position)
+        check("single effect level", word(field + 0x90C), 0)
+
+    def selection(visible, source):
+        check("visible selection and source", word(field + 0x8B8), visible | source << 16)
+        check("copied selection", word(field + 0x8BC) & 0xFFFF, visible)
+
+    selection(selected, location)
+    notify(51, [(0x8EC, 2, position)], busy=1)
+    selection(selected, location)
     command(active, source | 0x10, 0x10000)
     poll(genre)
     passes(1, 8, 6, effect=True)
@@ -74,7 +204,11 @@ def resolve_draw_effect(buttons, update, passes, player, slot, files, events):
     poll()
     poll(queued=1)
     command(queue, source | 0x11, 0x11DA5)
-    poll(("notify", 52, side, slot, 1), genre)
+    selection(selected, location)
+    check("position across both responses", word(field + 0x8EC) & 0xFFFF, position)
+    restored = 0x4000 | position
+    notify(52, [(0x8B8, 2, restored), (0x8BA, 2, position), (0x8BC, 2, restored)], genre)
+    selection(restored, position)
     command(active, source | 0x11, 0x11DA5)
     for _ in range(3):
         poll()

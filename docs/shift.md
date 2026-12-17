@@ -2391,8 +2391,58 @@ The test supplies palette buffers and ROM data at `File_Load` and
 `Card_LoadPicture64`. It intercepts uploads, palette queues and the
 renderer at 0x0215F9B8. Five isolated bit changes in `shift-ov003`
 failed checks for the dispatcher return, generic location, model
-source, tile offset and palette offset. Notifications 51 and 52,
-summoning the card and the final on-screen result remain open.
+source, tile offset and palette offset. Summoning the card and the
+final on-screen result remain open.
+
+#### Effect chain selection
+
+Run `python tools/check_transition.py build/eur build/eur/shift build/eur/shift-ov003`.
+The [effect replay](../tools/check_draw_effect.py) follows commands
+0x10 and 0x11 through the Thumb wrapper at 0x0219C99C and the ARM
+dispatcher at 0x02148AA0. Both notifications return 1. Offsets below
+are relative to the field at 0x022963F8 in the base link.
+
+For each activation of The World, notification 51 at 0x02149C3C writes
+one halfword at +0x8EC. Both players pass before notification 52 at
+0x02149C64 writes the selection, source and selection copy in that order.
+The test traces writes as well as values. Side zero in slot zero writes
+zero over an existing zero.
+
+| Side | Slot | Selection through both passes | Saved source | Selection after 52 |
+| --- | --- | --- | --- | --- |
+| 0 | 0 | 0x4000 | 0 | 0x4000 |
+| 0 | 4 | 0x4008 | 8 | 0x4008 |
+| 1 | 0 | 0x0017 | 1 | 0x4001 |
+| 1 | 4 | 0x0017 | 9 | 0x4009 |
+
+Side one's generic source at +0x8BA stays 0x21 through the responses.
+After 52 this halfword holds the actual saved position. Both +0x8B8
+and +0x8BC hold the position with bit 14 set.
+
+A separate test invokes the wrapper with **two synthetic levels**.
+The first entry leaves +0x90C at zero. The second writes 2 there and
+at +0x96C, sets +0x910 to 16 and requests sound 0x199. Slot 11 on
+side one becomes position 0x21. An out-of-order 52 updates the
+selection but leaves the level alone. A matching 52 decrements it,
+sets +0x910 to −16 and requests the same sound. With nine cards and
+first index 2 on side zero, the visible hand index is 5. The visible
+selection and source become 0x0156 and 0x0160.
+
+Display state 6 requests mode 5 unless that mode is already active.
+With the gate at duel state +0x14C clear, +0x150 receives 6. With
+the gate set and mode 4 active, the call at 0x021466A0 enters
+[`Display_LoadGraphics`](code_progress.md#ntbg-graphics-loading).
+The test supplies `/Duel2D/num_font0_128.LZ5bg` at `File_Load` and
+checks the 1,792 bytes at member +0xCC passed to `GXS_LoadOBJ` at
+offset 0x8B80, the buffer release and both mode stores. The card
+panel is inactive. Sound and transfer calls are intercepted.
+
+The static test covers the four literals at 0x021466C4–0x021466D0.
+In `shift` the field moves by 128 bytes and the graphics loader by
+64. In `shift-ov003` the field moves by 64 bytes and the loader
+stays put. Eight isolated one-bit changes in the latter layout
+failed the replay, including the slot conversion, closing motion
+and sub OBJ destination. A playable two-card chain remains open.
 
 #### Phase cursors and Main Phase 2
 

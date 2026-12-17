@@ -3,7 +3,7 @@
 from functools import partial
 
 import lz
-from check_draw_effect import resolve_draw_effect
+from check_draw_effect import check_nested_effects, resolve_draw_effect
 from check_draw_icon import draw_prompt, phase_prompt
 from check_phase_display import display_transfers, phase_display
 from check_response_window import ResponseWindow, response_record
@@ -234,7 +234,9 @@ class PhaseButtons:
 
         def dispatched(uc, pc, size, data):
             # At the Thumb return from the ARM dispatcher, before the next notification.
-            if response.active or (calls and calls[-1][:2] in (("artwork", 0), ("notify", 34))):
+            if response.active or (calls and calls[-1][:2] in (
+                ("artwork", 0), ("notify", 34), ("notify", 51), ("notify", 52),
+            )):
                 check("response or effect dispatch", uc.reg_read(UC_ARM_REG_R0), 1)
             if calls and calls[-1][0] == "notify" and calls[-1][1] in (10, 14, 76):
                 state = tuple(word(battle + i) for i in range(0, 16, 4))
@@ -276,7 +278,7 @@ class PhaseButtons:
             elif name in ("sound", "notify"):
                 calls.append((name, *args))
                 if name == "notify" and (
-                    args[0] in (4, 5, 6, 10, 14, 34, 38, 71, 76) or (args[0] == 54 and response.active)
+                    args[0] in (4, 5, 6, 10, 14, 34, 38, 51, 52, 71, 76) or (args[0] == 54 and response.active)
                 ):
                     writes.clear()
                     return
@@ -396,6 +398,8 @@ class PhaseButtons:
             ):
                 pc = addr[symbol]
                 hooks.append(cpu.hook_add(UC_HOOK_CODE, observe, name, begin=pc, end=pc))
+            # The first gesture restores the original overlay BSS.
+            check_nested_effects(self, calls, files, events)
             gesture(2, 0x28, 3)
             gesture(2, 0x28, 4)
             gesture(2, 0x20, 3, turn=0)

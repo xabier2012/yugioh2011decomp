@@ -769,6 +769,8 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             # Dispatcher state, stage table and four ARM targets in writable data.
             (0x02146564, "ov003"),
             (0x02146568, "ov003"),
+            # Effect chain display gate, current mode, display state and reload path.
+            *[(site, "ov003") for site in range(0x021466C4, 0x021466D4, 4)],
             *[(site, "ov003") for site in range(0x0228FAA8, 0x0228FAB8, 4)],
         ],
         "ov006": [

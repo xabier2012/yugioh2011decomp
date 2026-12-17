@@ -212,8 +212,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    cover both players through Standby, including the extra pair during
    The World. The [effect animation](shift.md#field-effect-animation)
    checks both field slots, the centered card and 77 busy polls.
-   Next, run notifications 51 and 52 at 0x02149C3C and 0x02149C64
-   and compare the selected slot before and after the response pair.
+   [Notifications 51 and 52](shift.md#effect-chain-selection) track the
+   source through both responses. A separate two-level test covers the
+   number tiles when the display changes from mode 4 to mode 5.
+   Next, trace the callers of notifications 42–47 and follow the field
+   list updates at 0x0216CE30 and 0x0216CF2C through selection.
    Verify attacks, playable responses and a full turn in game.
 
 ## Phase 5 — Editable data (in progress)

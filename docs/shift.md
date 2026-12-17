@@ -2330,9 +2330,47 @@ Playback consumes the same record for each field setup.
 
 The static tests cover 113 more pointers in 15 overlay 3 routines.
 Twelve single-bit changes to commands, notifications and the list
-insertion failed the shifted replay. The [phase replay](#phase-response-scans)
-still intercepts notifications 71, 34, 51 and 52. Summoning the card,
-checking final pixels and playing the turn in melonDS remain open.
+insertion failed the shifted replay.
+
+#### Field effect animation
+
+The [display replay](../tools/check_effect_display.py) follows all 16
+activations above, including playback. Notification 71 at 0x0214AC7C
+resolves entry zero from argument 0x8000. Notification 34 at 0x0214A284
+sets display state 6 and model state 5. The location passed to the
+dispatcher and the selection stored at 0x022963F8 +0x8B8 can differ.
+The next halfword holds the source without bit 14.
+
+| Source side and slot | Argument | Selection | Source | Draw position |
+| --- | --- | --- | --- | --- |
+| 0, slot 0 | 0x4000 | 0x4000 | 0 | (62, 123) |
+| 0, slot 4 | 0x4008 | 0x4008 | 8 | (194, 123) |
+| 1, either slot | 0x4021 | 0x0017 | 0x21 | (128, 96) |
+
+Run 0x02168820 and 0x0218D324, then draw through 0x021688DC.
+The first update starts display state 16. With the first update
+numbered zero, the renderer receives `Effect001` on ticks 13–72.
+Side one also submits `ef_card1_2011` and `ef_card2_2011` on ticks
+1–73. Each uses six banks from `duel2d/effect2d.pac`. The two paths
+submit 60 and 206 draws respectively. Twelve palette transfers fade
+entries 1–255 to white and back. The display releases its animation
+buffers and restores the thinking background and chain graphics on
+tick 74. Command 0x2D stays active for 77 busy polls before it can
+finish and queue 0x10.
+
+For the centered card, the last 16 colors of `card_frame48_kouka`
+replace the last bank of [picture record](formats/cards.md#fixed-size-picture-records)
+0xAB0. The game expands the low nibble first and adds the tile's
+DFPL bank in the high nibble. The test compares all 4,096 bytes at
+0x0641F000 and guards on both sides. The slot-local branch leaves
+that range untouched.
+
+The test supplies palette buffers and ROM data at `File_Load` and
+`Card_LoadPicture64`. It intercepts uploads, palette queues and the
+renderer at 0x0215F9B8. Five isolated bit changes in `shift-ov003`
+failed checks for the dispatcher return, generic location, model
+source, tile offset and palette offset. Notifications 51 and 52,
+summoning the card and the final on-screen result remain open.
 
 #### Phase cursors and Main Phase 2
 

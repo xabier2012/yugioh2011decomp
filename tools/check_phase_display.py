@@ -14,6 +14,7 @@ from unicorn.arm_const import (
     UC_ARM_REG_R0,
     UC_ARM_REG_R1,
     UC_ARM_REG_R2,
+    UC_ARM_REG_R3,
 )
 
 NAME_VRAM = 0x06608580
@@ -128,6 +129,10 @@ def display_uploads(buttons, events, transfers, caller, offsets):
                 # The localized turn maps use the linked loader and decoder.
                 return
             uc.mem_write(result, raw)
+        elif name == "Card_LoadPicture64":
+            cid, result, raw = consume(name)
+            check("effect artwork CID", a, cid)
+            uc.mem_write(result, raw)
         elif name == "Heap_Alloc":
             result, length = consume(name)
             if (a, b, c) != (length, 4, 0):
@@ -135,7 +140,11 @@ def display_uploads(buttons, events, transfers, caller, offsets):
         elif name != "DC_FlushRange":
             if name == "MIi_CpuCopyFast" and b != NAME_VRAM:
                 return
-            source, offset, data = consume(name)
+            if name == "Display_QueueOwnedObjExtPalette":
+                source, offset, data, owner = consume(name)
+                check("extended palette owner", uc.reg_read(UC_ARM_REG_R3), owner)
+            else:
+                source, offset, data = consume(name)
             check(name + " source", a, source)
             check(name + " offset", b, offset)
             check(name + " size", c, len(data))
@@ -152,6 +161,9 @@ def display_uploads(buttons, events, transfers, caller, offsets):
     hooks = []
     try:
         names = {item[0] for item in transfers} - {"release"}
+        if "Display_QueueOwnedObjExtPalette" in names:
+            # A slot-local effect must not request the centered card picture.
+            names.add("Card_LoadPicture64")
         for name in names | {SUBMIT, "DC_FlushRange", wrapper}:
             pc = addr[name]
             hooks.append(cpu.hook_add(UC_HOOK_CODE, intercept, name, begin=pc, end=pc))

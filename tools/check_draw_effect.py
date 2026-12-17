@@ -1,5 +1,6 @@
 """Follow the opposing field effect from command 0x29 to its linked record."""
 
+from check_effect_display import play_effect
 from check_phase_display import display_transfers
 from check_shift import check
 
@@ -49,12 +50,13 @@ def resolve_draw_effect(buttons, update, passes, player, slot, files, events):
     poll(busy=1)
     command(active, source | 0x0800002D, 0x1DA5)
     check("effect display step", word(control + 16), 1)
-    poll(("notify", 71, side, 0x8000, 4), busy=1)
+    poll(("notify", 71, side, 0x8000, 4), ("artwork", 0), busy=1)
     check("effect display step", word(control + 16), 2)
     # The notification uses a generic location (0x20) for side one in this setup.
     location = 0x21 if side else slot << 1
     poll(("notify", 34, 0x4000 | location, 0x1DA5, 0), busy=1)
     check("effect display step", word(control + 16), 3)
+    play_effect(buttons, poll, side, slot, files, events)
     poll()
     poll()
     check("active effect state", word(entry + 4), 0x01000101)

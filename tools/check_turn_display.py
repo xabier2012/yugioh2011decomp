@@ -148,17 +148,18 @@ def localized_files(buttons, maps, language, *, parts=(), fallback=False):
             cpu.hook_del(handle_id)
 
 
-def mix_palette(first, second, step):
+def mix_palette(first, second, step, *, duration=8):
     """Interpolate each RGB555 channel with signed division toward zero."""
     # Index zero stays transparent and is never written by the blend loop.
     colors = [struct.unpack_from("<H", first)[0]]
-    for a, b in zip(struct.unpack_from("<15H", first, 2), struct.unpack_from("<15H", second, 2)):
+    entries = struct.Struct(f"<{len(first) // 2}H")
+    for a, b in zip(entries.unpack(first)[1:], entries.unpack(second)[1:], strict=True):
         color = 0
         for shift in (0, 5, 10):
             start, end = (a >> shift) & 31, (b >> shift) & 31
-            color |= (start + int((end - start) * step / 8)) << shift
+            color |= (start + int((end - start) * step / duration)) << shift
         colors.append(color)
-    return struct.pack("<16H", *colors)
+    return entries.pack(*colors)
 
 
 @contextmanager

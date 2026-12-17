@@ -2026,6 +2026,17 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         if name.endswith((".lz5bg", ".5pl")) or name.startswith("phase_btn")
     }
     duel_files.update({
+        "/duel2d/effect2d/" + name: data
+        for name, data in pac.parse_pac(archives["Data_arc_pac/duel2d/effect2d.pac"])
+        if name.startswith(("effect001.", "ef_card1_2011.", "ef_card2_2011."))
+    })
+    # Keep only The World's 64 by 64 artwork for the opposing field effect.
+    index = struct.unpack_from("<H", bin2["card_intid.bin"], (0x1DA5 - 0xD48) * 2)[0] & 0x3FFF
+    check("The World artwork index", index, 0xAB0)
+    pictures = dict(pac.parse_pac(archives["Data_arc_pac/card.pac"]))["card_5bg64x64.bin"]
+    duel_files["/card/card_5bg64x64.bin"] = pictures[index * 0xB04:(index + 1) * 0xB04]
+    del pictures
+    duel_files.update({
         "tutorial/" + name: data
         for name, data in pac.parse_pac(archives["Data_arc_pac/tutorial.pac"])
         if name.startswith(("tuto_field_", "tuto_cmd_", "tuto_text_"))
@@ -2085,6 +2096,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     cpu.mem_map(0x05000000, 0x1000)
     cpu.mem_map(0x06000000, 0x80000)
     cpu.mem_map(0x06200000, 0x20000)
+    cpu.mem_map(0x0641E000, 0x3000)  # Effect picture at 0x0641F000 with guards.
     cpu.mem_map(0x06608000, 0x1000)
     cpu.mem_map(0x06800000, 0xA4000)
     cpu.mem_map(0x07000000, 0x1000)
@@ -2714,7 +2726,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "battle queries, turn banners in 7 languages, "
         "181 turn table entries, "
         "deck taps, draw transfers, empty decks, "
-        "localized draw and effect responses, field effect resolution, Standby and Main Phase 1 requests, "
+        "localized draw and effect responses, field effect animation and resolution, Standby and Main Phase 1 requests, "
         "duel start animation, duel cleanup, "
         "14 routes in 31, 0xA81 deck selection, 0xA82, 72 profile weight cases, portrait orientation and loads, "
         "appearance colors and LP bar gradients, "

@@ -210,8 +210,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    player and then the opponent. Playback of all ten actions reaches
    the Battle query or the queued turn change. The [draw prompts](shift.md#draw-and-effect-prompts)
    cover both players through Standby, including the extra pair during
-   The World. Next, trace notifications 71 and 34 in `resolve_draw_effect`
-   for both sides and compare slots 0 and 4 before the effect prompt.
+   The World. The [effect animation](shift.md#field-effect-animation)
+   checks both field slots, the centered card and 77 busy polls.
+   Next, run notifications 51 and 52 at 0x02149C3C and 0x02149C64
+   and compare the selected slot before and after the response pair.
    Verify attacks, playable responses and a full turn in game.
 
 ## Phase 5 — Editable data (in progress)

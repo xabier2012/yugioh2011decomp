@@ -234,8 +234,8 @@ class PhaseButtons:
 
         def dispatched(uc, pc, size, data):
             # At the Thumb return from the ARM dispatcher, before the next notification.
-            if response.active:
-                check("response window dispatch", uc.reg_read(UC_ARM_REG_R0), 1)
+            if response.active or (calls and calls[-1][:2] in (("artwork", 0), ("notify", 34))):
+                check("response or effect dispatch", uc.reg_read(UC_ARM_REG_R0), 1)
             if calls and calls[-1][0] == "notify" and calls[-1][1] in (10, 14, 76):
                 state = tuple(word(battle + i) for i in range(0, 16, 4))
                 calls.append(("field", uc.reg_read(UC_ARM_REG_R0), tuple(writes), state))
@@ -254,6 +254,9 @@ class PhaseButtons:
                 calls.append((name, *args[:3]))
             elif name == "speed":
                 calls.append((name, args[0]))
+            elif name == "artwork":
+                if calls and calls[-1][:2] == ("notify", 71):
+                    calls.append((name, args[0]))
             elif name == "partial":
                 path, dest, offset, length = args
                 expected = b"bin2/CARD_Genre.bin\0"
@@ -272,7 +275,9 @@ class PhaseButtons:
                 uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
             elif name in ("sound", "notify"):
                 calls.append((name, *args))
-                if name == "notify" and (args[0] in (4, 5, 6, 10, 14, 38, 76) or (args[0] == 54 and response.active)):
+                if name == "notify" and (
+                    args[0] in (4, 5, 6, 10, 14, 34, 38, 71, 76) or (args[0] == 54 and response.active)
+                ):
                     writes.clear()
                     return
                 uc.reg_write(UC_ARM_REG_R0, 0)
@@ -419,6 +424,7 @@ class PhaseButtons:
                 ("speed", "Card_GetSpellSpeed"),
                 ("partial", "File_ReadPart"),
                 ("effect", "func_ov003_021d3230"),
+                ("artwork", "Card_GetOv3EntryArtworkCid"),
                 ("flag", "func_ov003_021d2a40"),
             ):
                 pc = addr[symbol]

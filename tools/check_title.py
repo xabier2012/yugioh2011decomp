@@ -117,6 +117,19 @@ def check_labels(cpu, addresses, call, word, store):
     cpu.hook_del(handle)
 
 
+def check_pulse(cpu, base, colors, step, period, strength):
+    """Compare the two halves of the title's RGB555 interpolation."""
+    weight = min(step % period, period - step % period)
+    for index, color in colors:
+        expected = 0
+        for shift in (0, 5, 10):
+            start = (color >> shift) & 31
+            delta = (31 - start) // strength
+            expected |= (start + delta * weight // (period // 2)) << shift
+        actual, = struct.unpack("<H", cpu.mem_read(base + index * 2, 2))
+        check("title palette pulse", actual, expected)
+
+
 class TitleWarning:
     """Supply the loaded GAME files and the Common frame for a synthetic profile."""
 
@@ -140,6 +153,9 @@ class TitleWarning:
             raise SystemExit("title warning resources exceed test workspace")
         self.rows = []
         self.events = []
+        self.allocations = []
+        self.writes = []
+        self.expected_writes = []
 
     def hook(self, cpu, name, arg, addr, word, store):
         r1, r2, r3 = (cpu.reg_read(reg) for reg in (UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3))
@@ -179,13 +195,16 @@ class TitleWarning:
             return int(name == "Save_Reset")
         return 0
 
-    def panel_events(self, cpu, message):
+    def text_event(self, cpu, message):
         offset, end = struct.unpack_from("<II", self.index, message * 4)
         if not offset < end <= len(self.text):
             raise SystemExit(f"invalid GAME span for title message {message}")
         if cpu.mem_read(self.TEXT + offset, end - offset) != self.text[offset:end]:
             raise SystemExit(f"changed GAME bytes for title message {message}")
-        return ["load", "free", ("text", self.TEXT + offset, 0x40 if message == 802 else 0x3040)]
+        return "text", self.TEXT + offset, 0x3040 if message == 45 else 0x40
+
+    def panel_events(self, cpu, message):
+        return ["load", "free", self.text_event(cpu, message)]
 
     def check_rows(self, height):
         expected = []
@@ -199,7 +218,8 @@ class TitleWarning:
             raise SystemExit(f"unexpected title panel rows {self.rows}")
         self.rows.clear()
 
-    def exercise(self, cpu, frame, word, store, context, route, touch, phase, extra, stylus, probes, cues):
+    def exercise(self, cpu, frame, word, store, context, route, touch, phase, extra, stylus, probes, cues,
+                 addresses, call):
         """Cancel, reopen and observe START with every save operation intercepted."""
         if stylus:
             store(touch, 128)
@@ -253,13 +273,21 @@ class TitleWarning:
         expected = expected * 2 + self.panel_events(cpu, 45) + ["Save_Reset", "Save_InvalidateBackup"]
         if self.events != expected:
             raise SystemExit(f"warning START events {self.events}")
+        counter = addresses["data_ov031_021cab4c"] + 0x28
+        check("initial warning pulse", word(counter), 0)
         for timer in range(3, 181):
+            callback = word(addresses["gGameState"] + 4)
+            check("warning VBlank", callback, addresses["func_ov031_02178ff8"])
+            call(callback)
+            check("warning pulse count", word(counter), timer - 2)
+            check_pulse(cpu, 0x05000424, [(0, 0x28C0)], timer - 2, 64, 2)
             frame(2 if timer in (3, 180) else 0)
             state(1, timer)
         if self.events != expected:
             raise SystemExit(f"early warning completion {self.events}")
         frame(2)
         state(0, confirmed=1)
+        check("cleared warning VBlank", word(addresses["gGameState"] + 4), 0)
         expected += ["Save_InitProfile", "Save_Reset"]
         if self.events != expected or probes != [2] or cues[-2:] != [0x55, 0x4A]:
             raise SystemExit(f"warning completion {self.events}, probes {probes}, sounds {cues}")
@@ -280,6 +308,8 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus, selec
         stubs.update({addresses[name]: name for name in warning.STUBS})
         save = addresses["gSaveProfile"]
         cpu.mem_write(save, b"\xA5" * 0x3338)
+        if selection == 1 and stylus:
+            cpu.mem_write(save + 0x32E5, b"\xAD")
         store(save + 0x2438, warning.language << 8)
     cues, probes, releases, resets = [], [], [], []
     labels = []
@@ -290,7 +320,12 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus, selec
             return
         arg = uc.reg_read(UC_ARM_REG_R0)
         result = 0
-        if warning and (name in warning.STUBS or name in ("GameText_Load", "Save_Reset")):
+        if warning and name == "Heap_Alloc" and warning.allocations:
+            size, result = warning.allocations.pop(0)
+            check("warning allocation", arg, size)
+            check("warning alignment", uc.reg_read(UC_ARM_REG_R1), 4)
+            check("warning group", uc.reg_read(UC_ARM_REG_R2), 0)
+        elif warning and (name in warning.STUBS or name in ("GameText_Load", "Save_Reset")):
             result = warning.hook(uc, name, arg, addresses, word, store)
         elif name == "Heap_Alloc":
             check("title allocation", arg, 0x1A4)
@@ -351,11 +386,16 @@ def check_title(cpu, addresses, call, word, store, profile, extra, stylus, selec
 
     if warning:
         def watch(uc, access, address, size, value, user_data):
-            raise SystemExit(f"unexpected profile write at {address:#x}")
+            warning.writes.append((address - save, size, value, len(probes)))
 
-        before = bytes(cpu.mem_read(save, 0x3338))
+        before = cpu.mem_read(save, 0x3338)
         guard = cpu.hook_add(UC_HOOK_MEM_WRITE, watch, begin=save, end=save + len(before) - 1)
-        warning.exercise(cpu, frame, word, store, context, route, touch, phase, extra, stylus, probes, cues)
+        warning.exercise(cpu, frame, word, store, context, route, touch, phase, extra, stylus, probes, cues,
+                         addresses, call)
+        if warning.writes != warning.expected_writes:
+            raise SystemExit(f"unexpected profile writes {warning.writes}")
+        for offset, size, value, _ in warning.expected_writes:
+            before[offset:offset + size] = value.to_bytes(size, "little")
         if cpu.mem_read(save, len(before)) != before:
             raise SystemExit("title warning changed the synthetic save profile")
         cpu.hook_del(guard)

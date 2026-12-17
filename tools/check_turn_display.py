@@ -82,7 +82,7 @@ def localized_files(buttons, maps, language, *, parts=(), fallback=False):
         requests.extend((
             ("RomFile_Init", None), ("RomFile_Open", path.replace("#", LANGUAGES[language])),
         ))
-        if fallback:
+        if fallback and "#" in path:
             requests.append(("RomFile_Open", path.replace("#", "e")))
         requests.extend((
             ("RomFile_GetSize", len(packed)), ("RomFile_Read", (None, packed[:4])),

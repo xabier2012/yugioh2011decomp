@@ -581,12 +581,60 @@ PALT and BGDT dispatches per row. The text destinations are +0x40
 and +0x3040 relative to the sub engine's BG0 character base. The intro
 can leave that base at 0x06204000 instead of 0x06200000.
 
+During initialization the test invokes the installed VBlank callback at
+0x02178FF8 once before each update from timer 3 through 180. The helper
+at 0x02178E18 increments the menu counter at +0x28 and writes one RGB555
+color to 0x05000424. Each channel moves halfway from 0x28C0 toward
+white over 32 ticks and returns over the next 32. The test checks all
+178 samples and the removal of the callback on confirmation.
+
 The static check covers five more pointers in overlay 31. The CPU
 test detected nine single-bit changes in `shift-ov031` RAM. It uses
 synthetic profile bytes, intercepts save operations and checks the
 arguments to the text renderer. It stops before the next scene.
 The [melonDS check](formats/multicell.md#new-game-confirmation) covers
 the separate route without a profile.
+
+#### New Game EX
+
+Run `python tools/check_transition.py build/eur build/eur/shift-ov031`.
+The [EX test](../tools/check_title_ex.py) adds 14 cases per build.
+With a synthetic profile and story flag 0x2C0F set, Up from Continue
+or a tap at (128, 64) selects route 1. B vetoes A on the menu.
+At 0x0217BEF4 the game probes the backup, opens a ten-row frame
+with [GAME 7511](formats/game_text.md#new-game-warning) and clears
+bit 3 at profile +0x32E5. The test starts this byte at 0xAD or 0xA5,
+checks the one-byte write of 0xA5 after each probe and watches the
+rest of the profile for writes. Cancellation leaves the bit clear.
+
+The answer handler at 0x0217B9E0 starts on No. START leaves the
+prompt open. Left or Right toggles the choice. When A and B arrive
+together inside the prompt, A selects the highlighted answer.
+
+| Input | Touch area, inclusive | Result |
+| --- | --- | --- |
+| Yes | X 56–97, Y 98–121 | Probe again, request sound 0x4A and start the confirmation timer |
+| No | X 144–185, Y 98–121 | Close with sound 0x4B and no extra probe |
+| B | Either choice | Cancel with sound 0x4B and no extra probe |
+
+Moving outside before release cancels the tap. Both buttons submit
+sprite records on each answer update. The pressed button uses a tile
+offset of eight. With no contact the cursor submits three more records
+at X = 55, 71 and 83 for Yes or 88 pixels farther right for No.
+0x0217903C animates entries 1 and 15 of the second sub OBJ palette,
+reaching white at tick 16 and returning to the starting colors at tick
+32. The test supplies the frame counter and checks the palette writes.
+Closing the prompt requests a reload of copyright slot 4.
+
+The linked loader opens and decompresses the frame, localized buttons
+and cursor from Common. Korean retries the missing button member in
+English. The test checks [tile transfers](formats/ntbg.md#edit-object-tiles)
+and sprite records in memory. Seven additional pointer sites cover
+the images and both palette effects. Eleven single-bit changes in
+`shift-ov031` RAM were detected on the EX paths. Save operations, final
+transfers and text drawing are intercepted. The test ends on the first
+confirmation tick. It does not show which variables survive the story
+reset or how the prompt looks in melonDS.
 
 #### Setup after selection
 

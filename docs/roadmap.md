@@ -326,8 +326,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     to black in six languages. With a synthetic profile, the
     [warning test](shift.md#existing-profile-warning) checks the frame,
     messages, cancellation and intercepted reset sequence in seven
-    languages. Next, verify New Game EX at 0x0217BEF4 with story flag
-    0x2C0F set and trace both choices for GAME message 7511.
+    languages. [New Game EX](shift.md#new-game-ex) covers GAME 7511,
+    touch boundaries, the animated cursor and both choices. Next,
+    follow confirmation through 0x0217CFB4 and verify which story
+    variables change before the request for overlay 18.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and
     animations from resource names, binary records and optional texture blocks.
 36. [Model palettes](formats/nsb.md#edit-model-colors) expose 858,272

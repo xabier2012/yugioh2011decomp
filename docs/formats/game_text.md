@@ -66,7 +66,8 @@ The [title warning](../shift.md#existing-profile-warning) uses two
 entries in `game_<L>.jsonl` for each of the seven profile languages.
 ID 802 asks whether to erase the save. ID 45 reports initialization.
 Keep the button names and inline formatting in the warning. The
-separate New Game EX option uses ID 7511.
+separate [New Game EX option](../shift.md#new-game-ex) uses ID 7511
+to ask about restarting the story while keeping data such as cards.
 
 To check an edit in memory, prefix the Spanish `text` fields of 45
 and 802 with `[TEST] ` and rebuild both tables with `game_text.build_files`.
@@ -75,6 +76,12 @@ The padded record for 45 grows by eight bytes, moving 802 from offset
 to `TitleWarning` in `shift-ov031` delivered both updated pointers
 and strings to the text renderer. Rebuilding the original rows restored
 both files byte for byte. This test does not measure text fit on screen.
+
+For a separate EX test, start with the original Spanish rows and
+prefix 802 and 7511 with `[TEST] `. ID 7511 moves from 0x28CD8 to
+0x28CDC. In `shift-ov031`, the EX branch passed the new string to
+the renderer at BG0 character offset +0x40. Rebuilding the unedited
+rows restored the original index and text.
 
 ### Formatting and limits
 

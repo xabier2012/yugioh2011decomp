@@ -1078,7 +1078,13 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x021704C8, "ov031"),
             (0x021704CC, "main"),
             *[(site, "ov031") for site in range(0x021704D0, 0x021704E4, 4)],
+            # Warning VBlank pulse and EX cursor palette.
+            (0x02178F80, "ov031"),
+            (0x02178F84, "main"),
             (0x02178FEC, "ov031"),
+            (0x02179034, "ov031"),
+            (0x02179190, "ov031"),
+            (0x02179194, "main"),
             # Copyright selection and the two cleanup paths.
             (0x0217922C, "main"),
             *[(site, "ov031") for site in range(0x02179230, 0x02179250, 4)],
@@ -1092,6 +1098,9 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02179900, "main"),
             (0x02179904, "ov031"),
             (0x02179908, "ov031"),
+            # New Game EX button and cursor images.
+            (0x02179970, "ov031"),
+            (0x021799DC, "ov031"),
             # New Game warning frame, font, VBlank callback and profile input.
             (0x02179D98, "ov031"),
             (0x02179DA4, "main"),

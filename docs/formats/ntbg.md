@@ -206,6 +206,14 @@ Edit the palette CSV separately for color changes. Omit `--palettes` if
 you only need to edit pixels. Run `ninja pac` after saving. Object sheets
 do not accept a background map CSV.
 
+The [New Game EX replay](../shift.md#new-game-ex) checks two Common
+members. In a Spanish test on `shift-ov031`, changing pixel (0, 0) from
+index 0 to 1 with `bgtiles.build_tiles` changed just byte 0x6C of the
+decoded `yesnobutton_obj_s.lz5bg` and byte 0x64 of `dialog_cursor.lz5bg`.
+After recompression, the linked loader delivered the changed bytes in
+the 0x1000-byte and 0x200-byte sub OBJ transfers at offsets 0 and
+0x1000 respectively. Restoring index 0 reproduced both compressed members.
+
 ## Edit indexed textures
 
 The [texture converter](../../tools/nttx.py) exports 26 indexed textures

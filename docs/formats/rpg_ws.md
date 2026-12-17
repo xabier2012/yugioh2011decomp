@@ -184,7 +184,7 @@ converter looks for the first dot in the first 255 bytes and inserts
 
 | Input | Entry point | Last observation |
 | --- | --- | --- |
-| 97 paired scripts from synthetic story paths | [Case 4 at 0x0216B0BC](rpg_mes.md#requests-from-the-story-path) | Message and script requests |
+| 97 paired scripts from synthetic story paths | [Case 4 at 0x0216B0BC](rpg_mes.md#requests-from-the-story-path) | PAC loads through interpreter setup and cleanup, direct-mode requests only |
 | 125 script names | 0x0216ADE0, after message setup | Script file request |
 | 506 animation names | 0x02168DD8 with the name supplied as a camera animation | Animation file request |
 | 202 distinct stems without extensions | [Command 0x550](#sprite-requests-for-command-0x550) with controlled inputs | 179 complete sprite sets and 23 first requests |
@@ -193,9 +193,10 @@ converter looks for the first dot in the first 255 bytes and inserts
 | Other names | 0x02166A44 with a supplied 3D directory | Converted string only |
 
 Overlay 28 routes flag zero through `File_GetStoredSize` and `File_Load`
-with alignment 4 and group 0. Flag one reaches `FS_OpenFile`. The script
-and 3D tests skip model creation, animation allocation and the size lookup. They stop
-at the request, before reading any file. Passing a name to the camera
+with alignment 4 and group 0. Flag one reaches `FS_OpenFile`. Outside
+the paired story loads, the script and 3D probes skip model creation,
+animation allocation and the size lookup. They stop at the request,
+before reading any file. Passing a name to the camera
 routine tests that caller's choice of directory.
 
 #### Which animation copy to edit
@@ -480,6 +481,20 @@ from 0x24 and 0x2C. At `0x02162A70` it calls `memcpy` from the payload
 plus dataOffset rounded down to a 16-byte boundary. The copy length is
 dataSize plus the low four bits of dataOffset. The loader advances the
 resulting pointer by those same low bits to reach the data.
+
+The [story replay](rpg_mes.md#loading-both-members) checks the decompressed
+script and stops at 0x02162B4C before dispatch. The scratch buffer starts
+at 0x02198360. The aligned argument base at 0x02198304 +0x28 starts
+`(-dataOffset) & 3` bytes into this buffer. The pointer at +0x24 adds
+`dataOffset & 15` to that base. The test checks the entire copy including
+the leading bytes before the data section, and both code pointers at
++0x2C and +0x30. BYYP exercises all eight even remainders modulo 16.
+
+In a separate run on the base, `shift-ov031`, `shift-handoff` and `mod`,
+all 97 scripts reached 0x02165678 with command 4, a pointer four bytes
+into the data section and a zero argument. The instruction pointer at
++0x48 was 0xFF. The instruction at script offset 0xF9 had written
+the 16-bit command. The following store at 0xFF had yet to execute.
 
 A linear decode with Capstone in 16-bit x86 mode starting at address
 zero consumes exactly codeSize bytes in every file. Across 1,902,922

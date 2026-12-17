@@ -17,6 +17,14 @@ ninja pac-sha1
 
 Edit a file such as `extract/eur_pac/rpg_mes/RPG_SCRIPT_J/s_0010.lzmes.jsonl`
 and run `ninja pac`. The output is `build/eur/pac/yugioh2011_eur.nds`.
+To check the edited messages and the companion scripts with the linked
+loader, run the following from the repository root.
+
+```sh
+ninja mod
+python tools/check_rpg_paths.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
+```
+
 Each UTF-8 line contains one object. Here is a synthetic example.
 
 ```json
@@ -58,9 +66,10 @@ rebuilding all 97 members reproduces the compressed bytes in BYYP.
 The [request replay](rpg_ws.md#replay-file-requests) writes each of the
 97 script paths into the 32-byte field at `gStorySave + 4` in isolation.
 With no previous script loaded, case 4 at 0x0216B0BC calls
-`Save_GetStoryData` at 0x0216B1C4. The test traces the message request,
-restores the registers at the reader entry and resumes at its return
-address to trace the script request. It stops before either payload.
+`Save_GetStoryData` at 0x0216B1C4. With flag zero the test runs the
+[message reader and script loader](#loading-both-members). With flag
+one it traces each request to `FS_OpenFile`, restoring the registers
+at the message reader entry to continue to the script request.
 
 | Overlay 28 flag | Message request for `data/crs01.ws` | Script request | Distinct message paths |
 | --- | --- | --- | --- |
@@ -78,6 +87,48 @@ to `crs02`. The direct message request stayed the same. Restoring the
 original 16-byte source reproduced the original path. Both scripts
 repack byte for byte and both message lists are empty. The experiment
 supplied the resulting story section to case 4 separately from the title.
+
+## Loading both members
+
+The [linked replay](../../tools/check_rpg_paths.py) supplies the packed
+members at `RomFile_Lookup` and `RomFile_Read` and skips cache maintenance.
+The game's [file loader](../../src/main/file.c) allocates and decompresses
+both buffers. At 0x0216AC48 the stack still holds the stored byte count
+from overlay 28 and R0 holds the expanded size. The test checks both
+before the backwards scan.
+
+At 0x021BCB24 the fields at +0x6B0, +0x6B4 and +0x6B8 hold the script,
+message buffer and pointer table respectively. The 93 empty lists still
+produce a buffer from a zero-byte request. They have no pointer table.
+The other four lists allocate a table aligned to 16 bytes. For each of
+the 325 rows, 0x0216AC08 subtracts one from the supplied ID and returns
+the address eight bytes into the record. The test compares the full
+buffer including three zero bytes at each closing quote and CRLF.
+
+After checking [script initialization](rpg_ws.md#loader-and-instruction-boundaries),
+the test calls 0x0216AEB4. It checks the release order (message buffer,
+optional table, script), three cleared pointers, overlay 28's count
+at 0x0215B924 and the heap's live block list. Both the count and list
+return to zero. The separate main allocation counter at
+`gOverlayState + 0x28` advances by two per pair in this isolated run.
+Overlay 28 releases both file buffers through `NNS_FndFreeToExpHeap`
+directly, bypassing `Heap_Free`. The replay uses a shared primary heap.
+
+### Editing and restoring twelve messages
+
+In copies of the four nonempty JSONL files, append ` [A]` to row 1,
+set the first remaining blank row to `TEST` and append a literal
+backslash, lowercase n and Z to the last row. The middle IDs are 6,
+3, 29 and 33 in the order of the [layout table](#verified-layout).
+Each list grows by eleven bytes after decompression. Text addresses
+relative to the start of the buffer advance by four bytes after the
+first row and by eight after the middle edit.
+
+Only the four intended members changed in the Ninja PAC build. The
+reader returned all twelve edits on the base, `shift-ov031`,
+`shift-handoff` and `mod` links. Restoring the JSONL files and running
+`ninja pac-sha1` reproduced BYYP byte for byte. This checks text in
+memory. It does not establish that the edited scenes appear on screen.
 
 ## Reader evidence and open questions
 

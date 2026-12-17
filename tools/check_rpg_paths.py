@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay RPG name conversion and file requests in linked overlays 31 and 28.
+"""Replay story loading, RPG name conversion and file requests in linked overlays 31 and 28.
 
 Usage:
     python tools/check_rpg_paths.py build/eur build/eur/shift-ov031
@@ -16,6 +16,7 @@ import multicell
 import nanr
 import nscr
 import pac
+import rpg_mes
 import rpg_refs
 import rpg_ws
 from check_shift import check, overlays
@@ -140,36 +141,6 @@ class Replay:
             check("file alignment", self.cpu.reg_read(UC_ARM_REG_R1), 4)
             check("file group", self.cpu.reg_read(UC_ARM_REG_R2), 0)
 
-    def story_requests(self, stem, direct):
-        """Run case 4 with a synthetic story path and no previous script in memory."""
-        cpu, addr = self.cpu, self.addr
-        story = addr["gStorySave"] + 4
-        raw = f"data/{stem}.ws".encode("ascii") + b"\0"
-        if len(raw) > 32 or not re.fullmatch(r"[a-z0-9_]+", stem):
-            raise ValueError(f"invalid story script name {stem!r}")
-        cpu.mem_write(story, raw.ljust(32, b"\xa5"))
-        cpu.mem_write(addr["data_ov028_0215c64c"], struct.pack("<I", direct))
-        cpu.mem_write(addr["data_ov031_021bcb24"] + 0x48, struct.pack("<I", 4))
-        cpu.reg_write(UC_ARM_REG_SP, STACK)
-        # The dispatcher uses 0x48 bytes and the loader reserves another 0x218.
-        buffer = STACK - 0x260
-        reader = addr["func_ov031_0216ac20"]
-        # The previous case executed this block. Stop at its entry again before tracing the read.
-        cpu.ctl_remove_cache(reader, reader + 4)
-        self.run(addr["func_ov031_0216b0bc"], reader)
-        prefix = "/Data/RPG_SCRIPT_J/" if direct else "/RPG_SCRIPT_J/"
-        script = prefix + stem + (".ws" if direct else ".LZws")
-        # 0x02166A7C removes six characters even when the suffix is only ".mes".
-        message = (prefix + stem + (".mes" if direct else ".LZmes"))[:-6] + ".LZmes"
-        saved = cpu.context_save()
-        self.request(reader, direct, buffer, message)
-        # Resume at the message reader's return address without loading its payload.
-        cpu.context_restore(saved)
-        self.request(cpu.reg_read(UC_ARM_REG_LR), direct, buffer, script)
-        if cpu.mem_read(story, 32) != raw.ljust(32, b"\xa5"):
-            raise SystemExit(f"modified story path for {stem}")
-        return message, script
-
     def actor_request(self, case, offset, path, direct, profile):
         """Dispatch the script's 0x31C arguments with a present actor and empty slot."""
         data, actor, slot = case
@@ -242,6 +213,196 @@ class Replay:
             if cpu.mem_read(limit, len(GUARD)) != GUARD:
                 raise SystemExit(f"path buffer overrun for {path!r}")
         return expected
+
+
+class StoryReplay(Replay):
+    """Load both members through case 4 and stop before the interpreter runs."""
+
+    HEAP = 0x02300000
+    HEAP_SIZE = 0x80000
+
+    def __init__(self, root, members):
+        super().__init__(root)
+        self.members = members
+        self.local = self.addr["data_ov028_0215b920"]
+        self.state = self.addr["data_ov031_021bcb24"]
+        self.rows = 0
+        self.empty = 0
+        self.requests = []
+        heap = self.call("NNS_FndCreateExpHeapEx", self.HEAP, self.HEAP_SIZE, 0, thumb=True)
+        check("story heap", heap, self.HEAP)
+        # Match the shared primary heap installed by overlay_heap.c.
+        for site in (self.addr["gOverlayContext"], self.addr["gOverlayState"] + 0x2C):
+            self.cpu.mem_write(site, struct.pack("<I", heap))
+        self.call("func_ov028_0214c8bc")
+        check("overlay 28 heap", self.word(self.local), heap)
+        # The next instruction replaces the stored size on the stack with the expanded size.
+        pc = self.addr["func_ov031_0216ac20"] + 0x28
+        self.cpu.hook_add(UC_HOOK_CODE, self.sizes, begin=pc, end=pc)
+        for name in (
+            "RomFile_Lookup", "RomFile_Read", "DC_StoreRange", "DC_FlushRange", "File_Load",
+            "File_GetStoredSize", "File_GetExpandedSize", "NNS_FndAllocFromExpHeapEx", "NNS_FndFreeToExpHeap",
+        ):
+            pc = self.addr[name]
+            self.cpu.hook_add(UC_HOOK_CODE, self.intercept, name, begin=pc, end=pc)
+
+    def word(self, site):
+        return struct.unpack("<I", self.cpu.mem_read(site, 4))[0]
+
+    def call(self, name, *args, thumb=False):
+        self.cpu.reg_write(UC_ARM_REG_SP, STACK)
+        self.cpu.reg_write(UC_ARM_REG_LR, RETURN)
+        for reg, value in zip((UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2), args):
+            self.cpu.reg_write(reg, value)
+        self.run(self.addr[name] | int(thumb), RETURN)
+        return self.cpu.reg_read(UC_ARM_REG_R0)
+
+    def sizes(self, cpu, pc, size, data):
+        check("stored list size", self.word(cpu.reg_read(UC_ARM_REG_SP)), len(self.blob))
+        check("expanded list size", cpu.reg_read(UC_ARM_REG_R0), int.from_bytes(self.blob[1:4], "little"))
+
+    def intercept(self, cpu, pc, size, name):
+        a, b, c = (cpu.reg_read(reg) for reg in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
+        result = 0
+        if name == "RomFile_Lookup":
+            self.expect(UC_ARM_REG_R0, STACK - 0x260, self.path)
+            cpu.mem_write(b + 4, struct.pack("<I", len(self.blob)))
+            result = 1
+        elif name == "RomFile_Read":
+            pos = self.word(a + 8)
+            if pos + c > len(self.blob):
+                raise SystemExit(f"{self.path}: read past member at {pos} + {c}")
+            self.reads.append((pos, c))
+            cpu.mem_write(b, self.blob[pos:pos + c])
+            result = c
+        elif name.startswith("File_"):
+            if not self.requests:
+                raise SystemExit(f"unexpected story request {name}")
+            expected, self.path, self.blob = self.requests.pop(0)
+            if name != expected:
+                raise SystemExit(f"{self.path}: got {name}, expected {expected}")
+            self.expect(UC_ARM_REG_R0, STACK - 0x260, self.path)
+            if name == "File_Load":
+                check("story file alignment", b, 4)
+                check("story file group", c, 0)
+            return
+        elif name == "NNS_FndAllocFromExpHeapEx":
+            check("allocation heap", a, self.HEAP)
+            self.allocations.append((b, c))
+            return
+        elif name == "NNS_FndFreeToExpHeap":
+            check("release heap", a, self.HEAP)
+            self.releases.append(b)
+            return
+        cpu.reg_write(UC_ARM_REG_R0, result)
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    def load_pair(self, stem, reader, message, script):
+        cpu = self.cpu
+        mes = self.members[stem + ".lzmes"]
+        ws = self.members[stem + ".lzws"]
+        texts = rpg_mes.messages(mes)
+        raw = lz.decompress(mes)
+        parsed = rpg_ws.parse(ws)
+        payload = lz.decompress(ws)
+        self.requests = [
+            ("File_GetStoredSize", message, mes), ("File_Load", message, mes),
+            ("File_GetStoredSize", message, mes), ("File_GetExpandedSize", message, mes),
+            ("File_GetStoredSize", script, ws), ("File_Load", script, ws),
+        ]
+        self.reads, self.allocations, self.releases = [], [], []
+        self.run(reader, self.addr["func_ov031_02162b4c"], limit=5000000)
+        if self.requests or self.reads != [
+            (0, 4), (0, len(mes)), (0, 4), (0, 4), (0, len(ws)),
+        ]:
+            raise SystemExit(f"{stem}: story reads {self.reads}")
+        expected = [(len(raw), 4), (len(mes), 4)]
+        if texts:
+            expected.append((4 * len(texts), 16))
+        expected.extend(((len(payload), 4), (len(ws), 4)))
+        if self.allocations != expected:
+            raise SystemExit(f"{stem}: allocations {self.allocations}, expected {expected}")
+        check("scratch releases", len(self.releases), 2)
+        code, source, table = struct.unpack("<3I", cpu.mem_read(self.state + 0x6B0, 12))
+        check("story allocation count", self.word(self.local + 4), 2 + bool(texts))
+        self.check_messages(stem, source, table, raw, texts)
+        self.check_script(stem, code, payload, parsed)
+
+        self.call("func_ov031_0216aeb4")
+        if self.releases[2:] != [p for p in (source, table, code) if p]:
+            raise SystemExit(f"{stem}: unexpected releases {self.releases}")
+        check("remaining story allocations", self.word(self.local + 4), 0)
+        check("live heap blocks", self.word(self.HEAP + 0x2C), 0)
+        if cpu.mem_read(self.state + 0x6B0, 12) != bytes(12):
+            raise SystemExit(f"{stem}: story pointers still set after cleanup")
+
+    def check_messages(self, stem, source, table, raw, texts):
+        cpu = self.cpu
+        if not source or bool(table) != bool(texts):
+            raise SystemExit(f"{stem}: message buffer {source:#x}, table {table:#x}")
+        if raw and cpu.mem_read(source, len(raw)) != raw.replace(b'"\r\n', bytes(3)):
+            raise SystemExit(f"{stem}: message terminators or text changed")
+        offset = 0
+        for i, text in enumerate(texts, 1):
+            pointer = source + offset + 8
+            check(f"{stem} slot {i}", self.word(table + 4 * (i - 1)), pointer)
+            check(f"{stem} lookup {i}", self.call("func_ov031_0216ac08", i), pointer)
+            offset += 11 + len(text.encode("cp932"))
+        check("expanded message bytes", offset, len(raw))
+        self.rows += len(texts)
+        self.empty += not texts
+
+    def check_script(self, stem, code, payload, parsed):
+        cpu = self.cpu
+        if cpu.mem_read(code, len(payload)) != payload:
+            raise SystemExit(f"{stem}: script decompression mismatch")
+        vm = self.addr["data_ov031_02198304"]
+        work = self.addr["data_ov031_02198360"]
+        data = len(parsed.code) + len(parsed.code) % 2
+        aligned = work + (-data % 4)
+        prefix = data % 16
+        check("VM scratch", self.word(vm + 0x34), work)
+        check("VM code", self.word(vm + 0x30), code + 0x200)
+        check("VM entry", self.word(vm + 0x2C), code + 0x200)
+        check("VM argument base", self.word(vm + 0x28), aligned)
+        check("VM data", self.word(vm + 0x24), aligned + prefix)
+        start = 0x200 + data
+        copied = payload[start - prefix:start] + parsed.data
+        if cpu.mem_read(aligned, len(copied)) != copied:
+            raise SystemExit(f"{stem}: wrong VM data or alignment prefix")
+
+    def story_requests(self, stem, direct):
+        """Run case 4 with a synthetic story path and no previous script in memory."""
+        cpu, addr = self.cpu, self.addr
+        story = addr["gStorySave"] + 4
+        raw = f"data/{stem}.ws".encode("ascii") + b"\0"
+        if len(raw) > 32 or not re.fullmatch(r"[a-z0-9_]+", stem):
+            raise ValueError(f"invalid story script name {stem!r}")
+        cpu.mem_write(story, raw.ljust(32, b"\xa5"))
+        cpu.mem_write(addr["data_ov028_0215c64c"], struct.pack("<I", direct))
+        cpu.mem_write(addr["data_ov031_021bcb24"] + 0x48, struct.pack("<I", 4))
+        cpu.reg_write(UC_ARM_REG_SP, STACK)
+        # The dispatcher uses 0x48 bytes and the loader reserves another 0x218.
+        buffer = STACK - 0x260
+        reader = addr["func_ov031_0216ac20"]
+        # The previous case executed this block. Stop at its entry again before tracing the read.
+        cpu.ctl_remove_cache(reader, reader + 4)
+        self.run(addr["func_ov031_0216b0bc"], reader)
+        prefix = "/Data/RPG_SCRIPT_J/" if direct else "/RPG_SCRIPT_J/"
+        script = prefix + stem + (".ws" if direct else ".LZws")
+        # 0x02166A7C removes six characters even when the suffix is only ".mes".
+        message = (prefix + stem + (".mes" if direct else ".LZmes"))[:-6] + ".LZmes"
+        if direct:
+            # There are no direct-mode payloads in the PAC. Trace only the two requests.
+            saved = cpu.context_save()
+            self.request(reader, direct, buffer, message)
+            cpu.context_restore(saved)
+            self.request(cpu.reg_read(UC_ARM_REG_LR), direct, buffer, script)
+        else:
+            self.load_pair(stem, reader, message, script)
+        if cpu.mem_read(story, 32) != raw.ljust(32, b"\xa5"):
+            raise SystemExit(f"modified story path for {stem}")
+        return message, script
 
 
 def sprite_cases(files, refs):
@@ -741,15 +902,17 @@ def verify_sprites(root, refs, members, cases):
 
 
 def verify_story(root, files):
-    names = {name for name, _ in pac.parse_pac(files[rpg_refs.ROOT + rpg_refs.SCRIPTS])}
+    members = dict(pac.parse_pac(files[rpg_refs.ROOT + rpg_refs.SCRIPTS]))
+    names = set(members)
     stems = sorted(name[:-5] for name in names if name.endswith(".lzws"))
     if not stems or names != {stem + suffix for stem in stems for suffix in (".lzws", ".lzmes")}:
         raise ValueError("expected paired story scripts and message lists")
-    replay = Replay(root)
+    replay = StoryReplay(root, members)
     for direct in (False, True):
         pairs = [replay.story_requests(stem, direct) for stem in stems]
         messages = {message for message, _ in pairs}
         print(f"{root} flag={int(direct)}: {len(pairs)} story scripts, {len(messages)} distinct message paths")
+    print(f"{root} story loads OK: {replay.rows} messages, {replay.empty} empty lists, {len(stems)} VM setups")
 
 
 def verify(root, refs, cases):

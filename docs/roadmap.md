@@ -208,9 +208,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    exits the empty field with B and declines on return. The [next two
    prompts](shift.md#response-order-after-the-banner) go to the active
    player and then the opponent. Playback of all ten actions reaches
-   the Battle query or the queued turn change. Next, follow notification
-   54 in `PhaseButtons.check_draw_responses` through the two scans after
-   a draw and the extra scan when a field effect triggers.
+   the Battle query or the queued turn change. The [draw prompts](shift.md#draw-and-effect-prompts)
+   cover both players through Standby, including the extra pair during
+   The World. Next, trace notifications 71 and 34 in `resolve_draw_effect`
+   for both sides and compare slots 0 and 4 before the effect prompt.
    Verify attacks, playable responses and a full turn in game.
 
 ## Phase 5 — Editable data (in progress)

@@ -2698,7 +2698,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "battle queries, turn banners in 7 languages, "
         "181 turn table entries, "
         "deck taps, draw transfers, empty decks, "
-        "draw responses, field effect resolution, Standby and Main Phase 1 requests, "
+        "localized draw and effect responses, field effect resolution, Standby and Main Phase 1 requests, "
         "duel start animation, duel cleanup, "
         "14 routes in 31, 0xA81 deck selection, 0xA82, 72 profile weight cases, portrait orientation and loads, "
         "appearance colors and LP bar gradients, "

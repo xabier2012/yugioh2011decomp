@@ -2005,8 +2005,8 @@ queue command 4 at End. The test covers both players and two initial
 HUD states. Nine single-bit changes in separate copies of `shift-ov003`
 RAM were detected. Selecting the adjacent word instead of the turn
 player was visible only on player 1 because both words were zero on
-player 0. The [draw scans](#responses-after-a-draw) still intercept
-notification 54.
+player 0. The [draw prompts](#draw-and-effect-prompts) use the same
+notification with a separate countdown check.
 
 #### Turn change banner
 
@@ -2227,6 +2227,38 @@ pointers including both Thumb entries at 0x0228ABF8 and 0x0228AC10.
 Eight single-bit changes in isolated shifted overlay 3 memory failed
 the replay up to these queued commands.
 
+#### Draw and effect prompts
+
+The [response test](../tools/check_response_window.py) runs notification
+54 for each pass after a successful draw. The turn change at 0x02149344
+writes 10800 to both +0x12C and +0x130 of 0x022943F8. In this mode 9
+setup, calling 0x02153E70 with the window owner and (3, 1, 0) at 10800
+or 11 clears 0x0229DC94 +0x134 and leaves the window closed. The test
+skips the intervening frames, sets +0x12C to 11 and runs 0x02152084
+once. At 10 the comparison at 0x02154114 allows the prompt to open.
+The original value at +0x130 survives.
+
+| Stage and step | Selector | Dialogue IDs | Live prompts per link |
+| --- | --- | --- | --- |
+| Draw 1/8 after transfer | 27 | 204, 206 | 64 |
+| Draw 1/8 during The World | 27 | 205, 206 | 16 |
+| Draw 1/9 | 1 | 204, 206 | 64 |
+| Standby 2/3 | 2 | 204, 206 | 64 |
+
+The drawing player responds first in every pair. The ordinary order
+at 0x0229ABFC +0x5C advances from 1 to 2 and from 3 to 4. During the
+effect, calls at 0x021D494A and 0x021D497A enter 0x02239EF0 directly.
+The ordinary order stays at 4 and both enable flags stay clear.
+The effect step at 0x0229AAFC +0x60 starts at 11, waits at 12 and 14,
+and advances to 13 and 15 on the two answers.
+
+Both dialogue pairs run in seven languages across the cases. Each
+window stays open for an idle update before B selects No. The test
+checks the composed text, button tiles, action 8 and cursor after each
+answer. Playback consumes the same 208 answers without opening a window.
+Eight isolated single-bit changes in `shift-ov003` memory failed these
+checks, four in the countdown path and four in the effect steps.
+
 #### Resolving the field effect
 
 The [effect test](../tools/check_draw_effect.py) continues the same
@@ -2273,9 +2305,8 @@ Playback consumes the same record for each field setup.
 The static tests cover 113 more pointers in 15 overlay 3 routines.
 Twelve single-bit changes to commands, notifications and the list
 insertion failed the shifted replay. The [phase replay](#phase-response-scans)
-still intercepts the effect notifications.
-Summoning the card, rendering the response prompts and playing the
-turn in melonDS remain open.
+still intercepts notifications 71, 34, 51 and 52. Summoning the card,
+checking final pixels and playing the turn in melonDS remain open.
 
 #### Phase cursors and Main Phase 2
 

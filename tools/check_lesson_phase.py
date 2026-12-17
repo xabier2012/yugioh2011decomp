@@ -255,12 +255,13 @@ class PhaseButtons:
             elif name == "speed":
                 calls.append((name, args[0]))
             elif name == "partial":
-                if response.active:
-                    response.read(*args)
-                    return
                 path, dest, offset, length = args
                 expected = b"bin2/CARD_Genre.bin\0"
-                if uc.mem_read(path, len(expected)) != expected:
+                genre = uc.mem_read(path, len(expected)) == expected
+                if response.active and not genre:
+                    response.read(*args)
+                    return
+                if not genre:
                     raise SystemExit("unexpected partial file read during draw")
                 check("The World genre offset", offset, 0x5580)
                 check("genre size", length, 8)
@@ -480,7 +481,7 @@ class PhaseButtons:
         # Of 60 rows, eight use key 13 and four key-14 rows bypass the speed test.
         speeds = tuple(("speed", word(table + 16 * i)) for i in (*range(6, 9), *range(15, 60)))
 
-        def scan(side, replay, *, full=False, effect=False, returning=False):
+        def scan(side, replay, *, full=False, effect=False, returning=False, prefix=()):
             checks = speeds
             if full or effect:
                 # After a draw or command 29 all key-14 rows run, with ten second speed checks.
@@ -492,7 +493,7 @@ class PhaseButtons:
             expected = (("dispatch", side, 0xFFFE, mask, 0x56B), ("scan", side, 0, mask), *checks)
             if not replay:
                 expected += (("notify", 54, 3, 1, 4 if returning else 0),)
-            return expected
+            return prefix + expected
 
         def update(stage, step, *, phase=2, queued=0, busy=0, expected=(), limit=200000, result=0):
             calls.clear()
@@ -557,10 +558,12 @@ class PhaseButtons:
 
         language = (4 * player + 2 * (slot == 5) + seed_lists) % 7
 
-        def respond_to_phase(playback, stage, step, phase, side, selector, order, *, full=False):
+        def respond_to_phase(playback, stage, step, phase, side, selector, order, *,
+                             full=False, effect=False, prefix=(), lang=language):
             response.check_response(
-                calls, partial(update, stage, step, phase=phase), partial(scan, full=full),
-                side, language, playback, output, selector=selector, order=order, inspect=inspect,
+                calls, partial(update, stage, step, phase=phase),
+                partial(scan, full=full, effect=effect, prefix=prefix),
+                side, lang, playback, output, selector=selector, order=order, inspect=inspect, effect=effect,
             )
 
         opcode = (player << 15) | (10 + slot)
@@ -632,22 +635,24 @@ class PhaseButtons:
                 self.check_draw_query(update, other, replay, files, events)
                 if not replay:
                     self.touch_draw(panel, calls, other)
+                    response.check_draw_countdown()
                 accepted = bytes(cpu.mem_read(start, size))
                 # Each branch starts from the same accepted input. Replay its own recorded actions.
-                for case in DRAW_CASES:
+                for case_index, case in enumerate(DRAW_CASES):
                     hand, deck, field = case
                     cpu.mem_write(start, accepted)
                     store(cursor, output + 8)
                     tail = draw_records[case] if replay else b""
                     # The longest case adds four pairs of passes, End and a guard byte.
                     cpu.mem_write(output + 8, tail.ljust(19, b"\xCC"))
-                    self.check_draw_transfer(update, scan, other, replay, hand, deck, field)
+                    verify_cards = self.check_draw_transfer(update, other, hand, deck, field)
                     check("draw response count", word(count), 4)
                     check("draw response cursor", word(cursor), output + 8)
                     pairs = 0
                     if deck:
+                        draw_response = partial(respond, lang=(case_index + 4 * player + 2 * seed_lists) % 7)
                         pairs = self.check_draw_responses(
-                            update, scan, other, replay, field, output, count, cursor, files, events
+                            update, draw_response, other, field, output, count, cursor, files, events, verify_cards
                         )
                         self.choose_end(update, panel, calls, other, 2, replay, files, events)
                     actions = bytes((8 | other << 7, 0, 8 | player << 7, 0)) * pairs
@@ -782,7 +787,7 @@ class PhaseButtons:
         check("draw accepted", word(query + 0x58), 1)
         check("manual draw request", word(query + 0x6C), 12)
 
-    def check_draw_transfer(self, update, scan, player, replay, hand, deck, field):
+    def check_draw_transfer(self, update, player, hand, deck, field):
         """Run command 0x56 with an empty deck, the last card or two distinct cards."""
         addr, word, store = self.addresses, self.word, self.store
         queue = addr["data_ov003_02299b68"]
@@ -834,11 +839,9 @@ class PhaseButtons:
         target = 22 | player | len(hand) << 6
         update(1, 8, phase=0, busy=1, expected=(("notify", 26, 0, 26 | player, target),))
         cards("after transfer", hand + deck[:1], deck[1:])
-        reads = (("genre", 0x5580),) if field else ()
-        update(1, 8, phase=0, expected=reads + scan(player, replay, full=True), limit=400000)
-        cards("after response scan", hand + deck[:1], deck[1:])
+        return partial(cards, "after response scan", hand + deck[:1], deck[1:])
 
-    def check_draw_responses(self, update, scan, player, replay, field, output, count, cursor, files, events):
+    def check_draw_responses(self, update, respond, player, field, output, count, cursor, files, events, verify_cards):
         """Follow both paths from the draw to the next Main Phase 1 request."""
         addr, word = self.addresses, self.word
         query = addr["data_ov003_0229dd94"]
@@ -850,22 +853,26 @@ class PhaseButtons:
 
         def passes(stage, step, first, *, effect=False):
             phase = stage - 1
+            if effect:
+                check("initial effect response step", word(addr["data_ov003_0229aafc"] + 0x60), 11)
             for i, side in enumerate((player, other)):
-                # The transfer itself ran the first scan at step 8.
-                if step != 8 or i or effect:
-                    expected = scan(side, replay, full=step == 8, effect=effect)
-                    if effect and not i:
-                        expected = (("speed", 0x1DA5),) + expected
-                    update(stage, step, phase=phase, expected=expected, limit=400000)
-                check("draw response side", word(query + 0x74), side)
                 check("before draw pass", word(count), first + i)
-                action = () if replay else (("action", 8, side, 0),)
-                update(stage, step, phase=phase, expected=action)
+                prefix = ()
+                if not i and step == 8:
+                    if effect:
+                        prefix = (("speed", 0x1DA5),)
+                    elif field:
+                        prefix = (("genre", 0x5580),)
+                respond(stage, step, phase, side, 27 if step == 8 else stage, (12 if effect else 1) + 2 * i,
+                        full=step == 8, effect=effect, prefix=prefix)
                 check("after draw pass", word(count), first + i + 1)
                 check("draw pass cursor", word(cursor), output + 2 * (first + i + 1))
             update(stage, step, phase=phase)
+            check("draw response disabled", word(addr["data_ov003_0229abfc"] + 0x60), 0)
+            check("draw response pair closed", word(addr["data_ov003_0229ab7c"] + 0x30), 0)
 
         passes(1, 8, 4)
+        verify_cards()
         expected = ()
         triggered = False
         if field:

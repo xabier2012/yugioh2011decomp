@@ -15,6 +15,7 @@ from unicorn.arm_const import (
     UC_ARM_REG_R0,
     UC_ARM_REG_R1,
     UC_ARM_REG_R2,
+    UC_ARM_REG_R3,
 )
 
 LAYOUT = "func_ov003_02156b90"
@@ -30,12 +31,12 @@ def response_record(side, inspect):
     return visit + bytes((8 | flag, 0))
 
 
-def prompt_parts(cards, letter):
+def prompt_parts(cards, letter, first):
     """Derive the expected reads from consecutive offsets, including alignment padding."""
     index = cards[f"dlg_indx_{letter}.bin"]
     text = cards[f"dlg_text_{letter}.bin"]
     parts, lines = [], []
-    for key in (204, 206):
+    for key in (first, 206):
         start, end = struct.unpack_from("<II", index, 4 * key)
         if not 0 <= start < end <= len(text) or text[end - 1]:
             raise SystemExit(f"invalid dialogue range {letter}/{key}")
@@ -82,8 +83,35 @@ class ResponseWindow:
         cpu.reg_write(UC_ARM_REG_R0, 0)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
+    def check_draw_countdown(self):
+        """Probe the suppressed prompt and run the last tick before it can open."""
+        buttons = self.buttons
+        cpu, addr, word = buttons.cpu, buttons.addresses, buttons.word
+        state = addr["data_ov003_022943f8"]
+        counter = addr["data_ov003_0229dc94"] + 0x134
+        saved = word(counter)
+        check("turn countdown", word(state + 0x12C), 10800)
+        check("turn countdown initial value", word(state + 0x130), 10800)
+        # Skip the intervening frames outside the phase update.
+        for remaining in (10800, 11):
+            if remaining == 11:
+                buttons.store(state + 0x12C, remaining)
+            buttons.store(counter, 0xA5)
+            for reg, value in zip((UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3),
+                                  (self.owner, 3, 1, 0)):
+                cpu.reg_write(reg, value)
+            buttons.call(addr["func_ov003_02153e70"])
+            check("delayed response", word(self.owner), 0)
+            check("suppressed prompt resets counter", word(counter), 0)
+            check("unchanged countdown", word(state + 0x12C), remaining)
+        buttons.store(counter, saved)
+        cpu.reg_write(UC_ARM_REG_R0, state)
+        buttons.call(addr["func_ov003_02152084"])
+        check("response countdown boundary", word(state + 0x12C), 10)
+        check("original countdown retained", word(state + 0x130), 10800)
+
     @contextmanager
-    def open(self, language, side, *, returning=False):
+    def open(self, language, side, *, returning=False, effect=False):
         from check_lesson import dialogue_graphics
 
         buttons = self.buttons
@@ -91,7 +119,8 @@ class ResponseWindow:
         owner = self.owner
         letter = LANGUAGES[language]
         self.font = {0: "font/fw_r1212a.bin", 6: "lcfont/lc_kor12.bin"}.get(language, "font/fw_r1212l.bin")
-        parts, message = prompt_parts(self.cards, letter)
+        first = 205 if effect else 204
+        parts, message = prompt_parts(self.cards, letter, first)
         maps = answer_maps(self.files, letter)
         order = [LAYOUT, "Text_ReadDialog", "Text_ReadDialog", BORDER]
         order += ["File_Load", "Heap_Alloc", "Heap_Alloc", "Display_LoadGraphics", TRANSFER] * 2 + [CONTROLS]
@@ -111,7 +140,7 @@ class ResponseWindow:
                 check("response layout or border", b, 1 if name == LAYOUT else 10)
                 return
             if name == "Text_ReadDialog":
-                check("dialogue ID", a, 204 if len(calls) == 2 else 206)
+                check("dialogue ID", a, first if len(calls) == 2 else 206)
                 return
             i = calls.count("File_Load") - 1
             path, packed, raw, member = maps[i]
@@ -158,7 +187,7 @@ class ResponseWindow:
         query = addr["data_ov003_0229dd94"]
         fields = struct.unpack("<8I", cpu.mem_read(query + 0x2C, 32))
         # Reopening leaves the previous Yes in place until the new selection commits.
-        if fields != (3, side, int(returning), 3, 0x100000CC, 0x20000000, 0x100000CE, 0):
+        if fields != (3, side, int(returning), 3, 0x10000000 | first, 0x20000000, 0x100000CE, 0):
             raise SystemExit(f"unexpected field check prompt {fields}")
         check("response side", word(query + 0x74), side)
         if cpu.mem_read(addr["sComposedText"], len(message)) != message:
@@ -273,13 +302,16 @@ class ResponseWindow:
             store(lesson, index)
             cpu.mem_write(keys, saved)
 
-    def check_response(self, calls, update, scan, side, language, replay, output, *, selector, order, inspect):
-        """Decline immediately or inspect the empty field and decline on return."""
+    def check_response(self, calls, update, scan, side, language, replay, output, *,
+                       selector, order, inspect, effect=False):
+        """Decline immediately or inspect the field and decline on return."""
         buttons = self.buttons
         cpu, addr, word = buttons.cpu, buttons.addresses, buttons.word
         query = addr["data_ov003_0229dd94"]
         state = addr["data_ov003_0229abfc"]
         step = state + 0x58
+        # The World runs both responses from its own state machine.
+        counter = addr["data_ov003_0229aafc"] + 0x60 if effect else state + 0x5C
         count = addr["data_ov003_022943f8"] + 0x1A0
         cursor = addr["data_020b9904"]
         record = response_record(side, inspect)
@@ -290,7 +322,9 @@ class ResponseWindow:
                 raise SystemExit(f"unexpected inspection count {before}")
             start = output + 2 + (before - 1) // 3 * len(record)
         else:
-            if before not in (1, 2, 3, 5):
+            # A triggered effect adds two records before the end of Draw and Standby.
+            counts = {27: (6, 7) if effect else (4, 5), 1: (6, 7, 8, 9), 2: (8, 9, 10, 11)}
+            if before not in counts.get(selector, (1, 2, 3, 5)):
                 raise SystemExit(f"unexpected pass count {before}")
             start = output + before * 2
         check("response start", word(cursor), start)
@@ -318,7 +352,7 @@ class ResponseWindow:
                 advance(expected)
                 check("playback skips the prompt", word(self.owner), 0)
             else:
-                with self.open(language, side, returning=returning):
+                with self.open(language, side, returning=returning, effect=effect):
                     advance(expected)
                 log(*prior)
                 advance()
@@ -328,14 +362,18 @@ class ResponseWindow:
                 self.answer(calls, yes=yes)
             check("response side", word(query + 0x74), side)
             check("waiting for response", word(step), 2)
-            check("response order", word(state + 0x5C), order)
-            check("response enabled", word(state + 0x60), 1)
+            check("response order", word(counter), order)
+            check("response enabled", word(state + 0x60), int(not effect))
             check("response selector", word(addr["data_ov003_0229ab9c"] + 0x18) & 0xFF, selector)
-            check("response pair active", word(addr["data_ov003_0229ab7c"] + 0x30), 1)
+            check("response pair active", word(addr["data_ov003_0229ab7c"] + 0x30), int(not effect))
+            if effect:
+                check("ordinary responses complete", word(state + 0x5C), 4)
             log(*prior)
             value = int(yes)
             advance(() if replay else (("action", 8, side, value),))
-            check("next response", word(state + 0x5C), order + int(not yes))
+            check("next response", word(counter), order + int(not yes))
+            if effect:
+                check("ordinary response order unchanged", word(state + 0x5C), 4)
             check("consumed response", word(query + 0x2C), 0)
             check("stored response", word(query + 0x34), value)
 

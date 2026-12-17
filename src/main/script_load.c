@@ -84,7 +84,7 @@ BOOL ScriptLoad_RunNext(s32 mode) {
         Display_LoadGraphics(entry->target);
         break;
     case 3:
-        if (entry->target->unk_10 != -1) {
+        if (entry->target->paletteOffset != -1) {
             Display_LoadGraphics(entry->target);
         }
         break;

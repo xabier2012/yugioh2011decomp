@@ -1,6 +1,7 @@
 #ifndef DISPLAY_TARGET_H
 #define DISPLAY_TARGET_H
 
+#include "ntbg.h"
 #include "types.h"
 
 enum {
@@ -22,14 +23,15 @@ typedef struct {
     /* 0x04 */ u32 unk_04;
     /* 0x08 */ s32 unk_08;
     /* 0x0C */ s32 unk_0C;
-    /* 0x10 */ s16 unk_10;
+    /* 0x10 */ s16 paletteOffset;
     /* 0x12 */ u16 unk_12;
     /* 0x14 */ u16 layer : 4;
-    /* 0x14 */ u16 unk_14_4 : 1;
+    /* 0x14 */ u16 extendedPalette : 1;
     /* 0x16 */ u16 unk_16;
     /* 0x18 */ u32 mapX : 7;
     /* 0x18 */ u32 mapY : 7;
-    /* 0x18 */ u32 unk_18_14 : 18;
+    /* 0x18 */ s32 paletteSlot : 3;
+    /* 0x18 */ u32 unk_18_17 : 15;
     /* 0x1C */ u32 mapWidth : 8;
     /* 0x1C */ u32 mapHeight : 8;
     /* 0x1C */ u32 flags : 16;
@@ -37,7 +39,11 @@ typedef struct {
     /* 0x24 */ u8 unk_24[4];
 } ScriptLoadTarget; // size 0x28
 
+extern u32 gLastPaletteSize;
+
 s32 Display_InitLoadTarget(ScriptLoadTarget *target);
+s32 Display_LoadPalette(ScriptLoadTarget *target, const NtbgPalette *palette);
+void Display_CopyScreen(const void *src, u32 layer, u32 dest, u32 size);
 void Display_LoadGraphics(ScriptLoadTarget *target);
 
 u16 *Display_GetScreenBase(s32 layer);

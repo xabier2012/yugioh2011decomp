@@ -45,7 +45,7 @@ def turn_transfers(files, maps, windows):
         cells = struct.unpack_from("<128H", raw, grid.start)
         base = (0x10C0, 0x1240)[i]
         yield "Heap_Alloc", SCRATCH, 0x2000
-        yield ("func_02083558", MAP)[i], SCRATCH, 0, struct.pack("<128H", *(base + v for v in cells))
+        yield ("GX_LoadBG2Scr", MAP)[i], SCRATCH, 0, struct.pack("<128H", *(base + v for v in cells))
         yield "release", SCRATCH
         block, length = ntbg.blocks(raw)[b"BGDT"]
         tiles = raw[grid.tile_start:block + length]

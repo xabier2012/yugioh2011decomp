@@ -134,7 +134,7 @@ class TitleWarning:
     """Supply the loaded GAME files and the Common frame for a synthetic profile."""
 
     STUBS = (
-        "File_Load", "File_Free", "func_0201b5e0", "func_0201ba04",
+        "File_Load", "File_Free", "Display_LoadPalette", "func_0201ba04",
         "func_02003368", "func_02003438", "func_02006fac", "func_020034e0",
         "func_ov031_0217b734", "func_ov031_0217b640", "Save_InvalidateBackup", "Save_InitProfile",
     )
@@ -173,8 +173,8 @@ class TitleWarning:
             self.events.append("load")
             cpu.mem_write(self.PANEL, self.panel)
             return self.PANEL
-        elif name in ("func_0201b5e0", "func_0201ba04"):
-            tag = b"PALT" if name == "func_0201b5e0" else b"BGDT"
+        elif name in ("Display_LoadPalette", "func_0201ba04"):
+            tag = b"PALT" if name == "Display_LoadPalette" else b"BGDT"
             check("warning panel", word(arg), self.PANEL)
             check("warning block", r1, self.PANEL + self.blocks[tag][0] - ntbg.BLOCK.size)
             self.rows.append((tag, word(arg + 0x18), word(arg + 0x24)))

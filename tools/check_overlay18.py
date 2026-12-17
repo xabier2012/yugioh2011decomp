@@ -37,7 +37,7 @@ STUBS = (
     "func_ov018_0215ad84", "func_ov018_0215adc0", "func_ov018_0215b094",
     "func_ov018_0215b214", "func_ov018_0215b4cc", "func_ov018_0215b548",
     "func_ov018_0215b6b4", "func_ov018_0215b798", "func_ov001_02146088",
-    "File_Load", "File_Free", "func_0201b5e0", "func_0201ba04", "func_0201bf58",
+    "File_Load", "File_Free", "Display_LoadPalette", "func_0201ba04", "func_0201bf58",
     "DC_StoreAll", "func_ov018_02151ea0", "func_ov018_02152d34",
     "func_ov018_02155774", "func_ov018_021514d4", "func_ov018_02150ed8",
     "func_ov018_021512fc", "func_ov018_02151350", "func_ov018_02154f04",
@@ -225,7 +225,7 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
                 raise SystemExit(f"overlay 18 {paths[-1]} handlers: {blocks}")
             blocks.clear()
             releases.append(paths[-1])
-        elif name in ("func_0201b5e0", "func_0201ba04", "func_0201bf58"):
+        elif name in ("Display_LoadPalette", "func_0201ba04", "func_0201bf58"):
             check("menu buffer", word(arg), graphic_at)
             blocks.append(bytes(uc.mem_read(uc.reg_read(UC_ARM_REG_R1), 4)).decode("ascii"))
         elif name == "Card_LoadAll":

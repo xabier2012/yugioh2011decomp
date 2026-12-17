@@ -177,8 +177,8 @@ void Startup_LoadLogoPair(s32 pair) {
         target.mapY = 0;
         target.unk_08 = 0;
         target.unk_0C = 0;
-        target.unk_14_4 = 0;
-        target.unk_10 = 0;
+        target.extendedPalette = 0;
+        target.paletteOffset = 0;
         Display_LoadGraphics(&target);
         File_Free(target.handle);
     }
@@ -191,8 +191,8 @@ void Startup_LoadLogoPair(s32 pair) {
         target.mapY = 0;
         target.unk_08 = 0;
         target.unk_0C = 0;
-        target.unk_14_4 = 0;
-        target.unk_10 = 0;
+        target.extendedPalette = 0;
+        target.paletteOffset = 0;
         Display_LoadGraphics(&target);
         File_Free(target.handle);
     }

@@ -288,8 +288,8 @@ the fourth participant from the story value to the script value.
 connects the little-endian readers to the post-duel handlers. Its 1,408
 bytes and 87 text relocations bring the complete unit to 14 functions,
 1,940 bytes and 131 text relocations. The continuous stretch linked from C
-at 0x02014FF0–0x0201B5E0 covers 209 functions in 38 complete code units
-with 1,290 text relocations.
+at 0x02014FF0–0x0201B7A0 covers 211 functions in 39 complete code units
+with 1,318 text relocations.
 
 Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
 The routine copies the name, reads four slots and selects the source of
@@ -970,6 +970,25 @@ background tiles at 0x0201CC3E and looks up the map block at 0x0201CC48.
 The [portrait loaders](#portrait-tiles-and-npc-ids) call the object
 accessor at 0x02017D20 and 0x02017E42. See the [block tests](formats/ntbg.md#block-lookup)
 for the return values on real and synthetic inputs.
+
+## Palette and screen transfers
+
+The [two Thumb functions](../src/main/display_ntbg.c) cover
+0x0201B5E0–0x0201B7A0. The object matches all 448 code bytes, 28
+relocations and four bytes of BSS. The calls at 0x0201C076 and
+0x0201CBE2 pass a [load target](../include/display_target.h) and a
+PALT block to `Display_LoadPalette`. It records the byte count in
+`gLastPaletteSize` at 0x0211115C before flushing the source. The
+texture path at 0x0201D8CC also writes this word. Overlay 10 reads
+it alongside the tile size through the literals at 0x0214ED70–74.
+
+The calls at 0x0201B90A and 0x0201B984 pass a whole map or a row
+to `Display_CopyScreen`. A destination with any of bits 20–31 set
+is a direct address for `MIi_CpuCopy16`. Otherwise the function
+flushes the source and dispatches a byte offset to one of eight
+[GX screen loaders](arm9_main.md). OBJ layers have no screen map.
+See the [transfer tests](shift.md#palette-and-screen-copies) for
+destination bounds, extended banks and shifted links.
 
 ## Overlay 3 phase display
 

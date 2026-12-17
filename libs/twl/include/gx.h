@@ -72,11 +72,28 @@ void G3X_SetClearColor(u16 color, s32 alpha, s32 depth, s32 polygonId, BOOL fog)
 // DISP_1DOT_DEPTH.
 void G3X_SetDisp1DotDepth(fx32 w);
 
+// Screen maps and palettes use byte offsets from the selected engine's base.
+void GX_LoadBGPltt(const void *src, u32 destOffset, u32 size);
+void GXS_LoadBGPltt(const void *src, u32 destOffset, u32 size);
+void GX_LoadOBJPltt(const void *src, u32 destOffset, u32 size);
+void GXS_LoadOBJPltt(const void *src, u32 destOffset, u32 size);
+void GX_LoadBG0Scr(const void *src, u32 destOffset, u32 size);
+void GXS_LoadBG0Scr(const void *src, u32 destOffset, u32 size);
+void GX_LoadBG1Scr(const void *src, u32 destOffset, u32 size);
+void GXS_LoadBG1Scr(const void *src, u32 destOffset, u32 size);
+void GX_LoadBG2Scr(const void *src, u32 destOffset, u32 size);
+void GXS_LoadBG2Scr(const void *src, u32 destOffset, u32 size);
+void GX_LoadBG3Scr(const void *src, u32 destOffset, u32 size);
+void GXS_LoadBG3Scr(const void *src, u32 destOffset, u32 size);
+
 void GX_LoadOAM(const void *src, u32 destOffset, u32 size);
 void GXS_LoadOAM(const void *src, u32 destOffset, u32 size);
 void GX_BeginLoadBGExtPltt(void);
 void GX_LoadBGExtPltt(const void *src, u32 destOffset, u32 size);
 void GX_EndLoadBGExtPltt(void);
+void GXS_BeginLoadBGExtPltt(void);
+void GXS_LoadBGExtPltt(const void *src, u32 destOffset, u32 size);
+void GXS_EndLoadBGExtPltt(void);
 void GX_BeginLoadOBJExtPltt(void);
 void GX_LoadOBJExtPltt(const void *src, u32 destOffset, u32 size);
 void GX_EndLoadOBJExtPltt(void);

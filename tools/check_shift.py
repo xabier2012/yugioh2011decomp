@@ -195,6 +195,10 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0201AF4C, "main"),
             (0x0201AF8C, "main"),
             (0x0201AF94, "main"),
+            # Last palette size, shared by PALT and texture uploads.
+            (0x0201B6FC, "main"),
+            (0x0201D8A8, "main"),
+            (0x0201D970, "main"),
         ],
         "ov001": [
             (0x02146A34, "ov001"),

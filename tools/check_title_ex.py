@@ -58,13 +58,13 @@ class ExWarning(TitleWarning):
             check("EX copyright handle", r2, addr["data_ov031_021caf8c"] + 0x1C0)
             self.events.append(name)
             return 0
-        elif name in ("File_Free", "func_0201b5e0", "func_0208340c"):
+        elif name in ("File_Free", "Display_LoadPalette", "func_0208340c"):
             for i, (_, _, raw, member) in enumerate(self.maps[1:]):
                 if name == "File_Free" and arg == member:
                     self.events.append(("free", i))
                     return 0
                 blocks = ntbg.blocks(raw)
-                if name == "func_0201b5e0" and word(arg) == member:
+                if name == "Display_LoadPalette" and word(arg) == member:
                     check("EX palette", r1, member + blocks[b"PALT"][0] - ntbg.BLOCK.size)
                     check("EX palette offset", word(arg + 16) & 0xFFFF, i * 32)
                     self.events.append(("palette", i))

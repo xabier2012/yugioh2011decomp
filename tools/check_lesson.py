@@ -158,8 +158,8 @@ def check_background(cpu, addresses, files, events, word, store, run_frame, *, c
     # Palette bank 15 and the tile base at byte offset 0x5000.
     screen = struct.pack("<768H", *(cell + 0xF280 for cell in cells))
     transfers = {
-        "func_02083250": (member + 0x1C, 0x1E0, raw[0x1C:0x3C]),
-        "func_020835e0": (scratch, 0, screen),
+        "GX_LoadBGPltt": (member + 0x1C, 0x1E0, raw[0x1C:0x3C]),
+        "GX_LoadBG3Scr": (scratch, 0, screen),
         "func_02083800": (member + grid.tile_start, 0x5000, raw[grid.tile_start:grid.tile_start + 22 * 32]),
     }
     calls = []
@@ -467,7 +467,7 @@ def dialogue_sprites(cpu, addresses, word, files, events, style, managers):
     palette_ram = 0x050002E0
     saved = bytes(cpu.mem_read(palette_ram, 32))
     loader = overlay(0x02153AE8)
-    order = [loader, "File_Load", "Display_LoadGraphics", "func_020832d0", "func_020833d0"]
+    order = [loader, "File_Load", "Display_LoadGraphics", "GX_LoadOBJPltt", "func_020833d0"]
     calls = []
 
     def hook(uc, pc, size, name):
@@ -493,7 +493,7 @@ def dialogue_sprites(cpu, addresses, word, files, events, style, managers):
                 check("cursor source", word(a), member)
                 check("cursor layer", word(a + 20) & 15, 4)
                 return
-            elif name == "func_020832d0":
+            elif name == "GX_LoadOBJPltt":
                 check("cursor palette source", a, member + 0x1C)
                 check("cursor palette offset", b, 0xE0)
                 check("cursor palette bytes", c, 32)
@@ -1256,7 +1256,7 @@ def check_next_page(cpu, addresses, word, files, events, language, table, run_fr
         raise SystemExit("invalid two-page tutorial message 20")
     draw = overlay(0x0215DA58)
     border, advance = overlay(0x02155CE0), overlay(0x02157994)
-    expected = [draw, border, advance, "func_02006fec", "func_02083250"]
+    expected = [draw, border, advance, "func_02006fec", "GX_LoadBGPltt"]
     calls = []
 
     def trace(uc, pc, size, name):

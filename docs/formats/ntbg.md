@@ -363,9 +363,16 @@ members of `logo.pac`. Each has PALT at 0x10 and BGDT at 0x21C. The
 checks both handler calls for every pair in the regional sequences.
 
 The NTBG reader `Display_LoadGraphics` at 0x0201C03C walks blocks by their size at +4. It
-dispatches `PALT` to 0x0201B5E0, which uses block +12 as the source
-and doubles the word at +8 when no transfer size is supplied. The
-texture reader at 0x0201C0B4 compares against `IMGE` and `PALT` and
+dispatches `PALT` to [Display_LoadPalette](../code_progress.md#palette-and-screen-transfers),
+which uses block +12 as the source. A nonzero byte count at target
++0x20 overrides twice the color count at block +8. The signed 16-bit
+offset at target +0x10 and the signed three-bit slot at bits 14–16
+of +0x18 must both be nonnegative, even for an ordinary palette.
+Bit 4 at +0x14 selects an extended palette and adds 0x2000 bytes per
+slot to the destination offset. The [CPU replay](../shift.md#palette-and-screen-copies)
+checks both engines.
+
+The texture reader at 0x0201C0B4 compares against `IMGE` and `PALT` and
 also doubles the palette count at 0x0201C0F0.
 
 Two files have odd counts. In `duel2d/battlebgext.lz5bg` (233 colors)

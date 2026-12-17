@@ -1015,6 +1015,33 @@ link address. The [graphics test](formats/ntbg.md#block-lookup) checked
 all 4,509 members on the base, `shift`, `shift-handoff` and `mod`
 links, using the repacked PAC image for `mod`.
 
+#### Palette and screen copies
+
+Run `python tools/check_plain_graphics.py build/eur build/eur/shift --all-blocks`.
+The [replay](../tools/check_plain_graphics.py) disables GX DMA and
+records the cache flush requests. It executes the SDK copies into
+emulated memory and checks every video write, the bytes on both sides
+of the destination and the restored VRAM bank masks.
+
+* **31 palette cases.** Each of the ten layers gets a normal load
+  and a shortened extended load. The latter use E and F on main, H
+  and I on sub. Negative slots or offsets and a zero size skip the
+  flush and leave the last byte count alone. An explicit size can
+  override a zero color count. Layer 15 updates the count and
+  flushes the source without copying.
+* **13 screen cases.** Separate screen blocks identify the eight BG
+  destinations. Both OBJ layers skip the copy. A synthetic offset of
+  0xFFFF0 still uses the BG base. The direct copies to 0x00100000
+  and 0x02230000 bypass both the flush and the layer switch.
+
+In `shift`, [both functions](code_progress.md#palette-and-screen-transfers)
+move by 64 bytes to 0x0201B620 and 0x0201B740. Their four callers
+still reach the correct targets. The three literals at 0x0201B6FC,
+0x0201D8A8 and 0x0201D970 move with the code and point 128 bytes
+farther into RAM at 0x021111DC. The addresses above use the base
+link for the literal sites. These checks cover CPU copies and register
+state. DMA timing and the displayed pixels remain outside this replay.
+
 #### Deck checks in overlay 6
 
 Run the [deck replay](../tools/check_deck_limits.py) as part of the transition tests.

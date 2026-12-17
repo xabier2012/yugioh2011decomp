@@ -53,7 +53,7 @@ STAGES_13 = (
     "func_ov013_0214cd20",
     "func_ov013_0214ce60",
 )
-GRAPHICS_BLOCKS = {"func_0201b5e0": b"PALT", "func_0201ba04": b"BGDT"}
+GRAPHICS_BLOCKS = {"Display_LoadPalette": b"PALT", "func_0201ba04": b"BGDT"}
 GRAPHICS_STUBS = ("File_Load", *GRAPHICS_BLOCKS, "File_Free")
 LOGO_STUBS = (
     "Startup_LoadLogoPair",

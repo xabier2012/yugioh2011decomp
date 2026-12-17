@@ -19,12 +19,12 @@ from unicorn.arm_const import (
 NAME_VRAM = 0x06608580
 SCRATCH = 0x023D0000
 SUBMIT = "NNS_G2dEntryOamManagerOam"
-MAP = "func_020835e0"
+MAP = "GX_LoadBG3Scr"
 MAIN_TILES = "func_02083800"
 MAIN_OBJ = "func_020833d0"
 SUB_OBJ = "func_0208340c"
-MAIN_PALETTE = "func_020832d0"
-SUB_PALETTE = "func_02083310"
+MAIN_PALETTE = "GX_LoadOBJPltt"
+SUB_PALETTE = "GXS_LoadOBJPltt"
 
 
 def phase_transfers(slot, files, opponent, *, icons_only=False, restore_only=False):
@@ -62,7 +62,7 @@ def phase_transfers(slot, files, opponent, *, icons_only=False, restore_only=Fal
         else:
             grid = bgmap.layout(raw)
             if i == 4:
-                yield "func_02083250", member + 0x1C, 0x1E0, raw[0x1C:0x3C]
+                yield "GX_LoadBGPltt", member + 0x1C, 0x1E0, raw[0x1C:0x3C]
             if i != 1:
                 yield "Heap_Alloc", SCRATCH, 0x2000
                 size, base = (198, 0x1240) if i == 2 else (768, 0xF280)

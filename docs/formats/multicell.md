@@ -530,10 +530,10 @@ The test needs at least one visible opaque pixel from each node.
 The static menu covers parts of the bikes. The copyright objects
 come last but do not overlap the bikes in either layout. Within the
 bikes, slot 5 precedes both nodes in slot 6. A nonzero texel in an
-object with attribute 0 bit 10 set masks objects behind it. The test
-skips the resulting blended color. Palette index 1 occurs only in those
-shadow objects, so the combined edit's red shadow color is checked at
-palette upload. The move to (57, −11) is visible in the screen test.
+object with attribute 0 bit 10 set masks objects behind it. Palette
+index 1 occurs only in those shadow objects. After finding a pose from
+the opaque pixels, the test checks the [blended colors](#bike-shadows-and-background-scroll).
+The move to (57, −11) is visible in the screen test.
 
 Both layouts passed in all six firmware languages. In English the
 predicted opaque pixel counts over all 273 poses are as follows.
@@ -548,7 +548,59 @@ In an 18-image English sample, seven matched one pose each. In the
 other eleven, upper and lower rows matched adjacent ticks with a split
 between rows 22 and 43. The test discards mixed captures. It establishes
 neither real-time playback speed nor the exact tick of a sampled pose.
-The background and final shadow colors remain open.
+
+### Bike shadows and background scroll
+
+**Verified on BYYP.** The menu setup at 0x0217AA28 calls
+`G2x_SetBlendAlpha_` at 0x0217AA84. The [ARM replay](../../tools/check_title_graphics.py)
+skips the two preceding sound calls and checks 0x0B080840 at 0x04001050.
+The second target is sub BG3. The weights for a translucent object
+and the background are 8 and 11. After the menu update, 0x0217D0F0
+calls 0x02178F88. It subtracts 20 from the word at 0x021CAB4C +0x54
+and writes the low nine bits to 0x0400101C. Starting from zero gives
+128 distinct positions. Starting separately from 19 gives 511 after
+one update and exercises the two low bits that stay clear in the cycle.
+
+The [screen check](../../tools/check_melonds_title.py) expands both
+[NSCR panels](nscr.md#title-background-in-memory) with the NCGR tiles,
+flip bits and NCLR colors. It requires a unique horizontal offset that
+explains every exposed background pixel across rows 48–191. This band
+includes all three shadows. Some captures show the preceding scroll
+position on the first few rows, so the test makes no claim about the
+background above row 48. A split within the checked band fails if the
+visible pixels require different offsets.
+
+For each visible shadow pixel the test compares the high six bits of
+each captured channel. With five-bit foreground and background channels
+`f` and `b`, the observed melonDS 1.1 result is
+`min(63, (8 * f + 11 * b + 4) // 8)`. This describes the tested colors
+in the emulator. Physical display timing and rounding remain open.
+
+To reproduce the edit, copy two exported files to fresh input directories.
+Keep the `RPG2D_TI/` subdirectory in each.
+
+* In `palettes/RPG2D_TI/title_bike.lznclr.csv`, set bank 0, index 1 to
+  (31, 0, 0).
+* In `maps/RPG2D_TI/title_bg01.lznscr.map.csv`, set horizontal flip at
+  (0, 10) and (32, 10), both flips at (8, 13) and (40, 13), and vertical
+  flip at (16, 16) and (48, 16).
+
+```sh
+python tools/configure.py eur --palettes palettes --maps maps
+ninja pac
+python tools/check_title_graphics.py build/eur/mod build/eur/shift-ov031 build/eur/shift-handoff --rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_melonds_title.py melonDS.exe build/eur/yugioh2011_eur.nds build/eur/pac/yugioh2011_eur.nds --language all
+```
+
+Only the two intended members changed. Both ROMs passed with three
+distinct poses per boot in all six firmware languages. In a separate
+English sample, eight captures with a single matching pose covered
+14,015 visible shadow pixels. Holding each pose and scroll fixed, the
+original palette failed on all eight. Reverting only the map prediction
+also failed on all eight. Across the sample, all six changed cells had
+visible differences outside the sprites. The replay caught eleven
+single-bit changes in separate copies of `shift-ov031` RAM.
+Restore the original configure options and run `ninja rpg-refs pac-sha1`.
 
 ### Change visible bike colors
 

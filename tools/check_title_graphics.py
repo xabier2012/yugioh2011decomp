@@ -17,6 +17,7 @@ from check_rpg_paths import (
     GUARD,
     RETURN,
     STACK,
+    BackgroundReplay,
     MulticellBuffers,
     SpriteReplay,
     graphics_members,
@@ -111,6 +112,71 @@ class TitleSlot:
         frames = ", ".join(f"sequence {index}, group {group}, duration {duration}, nodes {nodes}"
                            for index, (duration, group, nodes) in self.frames.items())
         return f"slot {self.number} {self.stem}, color[1]={color:#06x}, {frames}"
+
+
+class TitleBackground(BackgroundReplay):
+    """Check the sub BG3 load, scroll and blend setup independently of the 3D scene."""
+
+    def check_menu(self):
+        cpu, addr = self.cpu, self.addr
+        context = addr["data_ov031_021caf8c"]
+        owner = addr["data_ov031_021cab4c"]
+        setup = addr["func_ov031_0217aa28"]
+        cpu.reg_write(UC_ARM_REG_R0, context)
+        cpu.reg_write(UC_ARM_REG_SP, STACK)
+        self.run(setup, setup + 0x28)
+        # Skip the two sound calls. Keep the saved zero in r10 for the first target mask.
+        self.run(setup + 0x44, setup + 0x60)
+        check("title blend", struct.unpack("<I", cpu.mem_read(0x04001050, 4))[0], 0x0B080840)
+        cpu.reg_write(UC_ARM_REG_SP, STACK)
+
+        # The post-update callback writes BG3HOFS before choosing the OAM path.
+        scroll = addr["func_ov031_02178f88"]
+        check("initial title scroll", struct.unpack("<I", cpu.mem_read(owner + 0x54, 4))[0], 0)
+        for tick in range(1, 129):
+            cpu.reg_write(UC_ARM_REG_SP, STACK)
+            self.run(scroll, scroll + 0x24)
+            check("scroll accumulator", struct.unpack("<I", cpu.mem_read(owner + 0x54, 4))[0],
+                  (-20 * tick) & 0xFFFFFFFF)
+            check("BG3 scroll", struct.unpack("<I", cpu.mem_read(0x0400101C, 4))[0], (-20 * tick) % 512)
+        # A step of 20 never exercises the low two bits of the nine-bit mask.
+        cpu.mem_write(owner + 0x54, struct.pack("<I", 19))
+        cpu.reg_write(UC_ARM_REG_SP, STACK)
+        self.run(scroll, scroll + 0x24)
+        check("BG3 scroll underflow", struct.unpack("<I", cpu.mem_read(0x0400101C, 4))[0], 511)
+        for direct in (False, True):
+            self.load_panels(direct)
+
+    def load_panels(self, direct):
+        cpu, addr = self.cpu, self.addr
+        stem = "/RPG2D_TI/title_bg01."
+        packed = [stem + "LZ" + ext for ext in ("NCLR", "NCGR", "NSCR")]
+        requests = [path.replace(".LZ", ".") for path in packed] if direct else packed
+        colors, tiles, screen = (self.members[path[1:].lower()] for path in packed)
+        self.payloads = {0x05000400: colors[0x28:0x228], 0x06210000: tiles[0x30:]}
+        self.begin(requests, [STACK - 0x128] * 3, direct, packed=packed)
+        # Enter after scene allocation and stop after the three releases.
+        setup = addr["func_ov031_02168434"]
+        cpu.reg_write(UC_ARM_REG_R3, self.CONTEXT)
+        cpu.mem_write(self.CONTROL, bytes(2))
+        cpu.mem_write(0x0620F000, b"\xA5" * 0x1000)
+        self.run(setup + 0x4C, setup + 0x9C, limit=120000)
+        check("title BG3 control", struct.unpack("<H", cpu.mem_read(self.CONTROL, 2))[0], 0x5E90)
+        io = self.DIRECT if direct else self.PACKED
+        expected = [*(io * 3), self.FLUSH, self.COPY, self.FLUSH, self.COPY, self.FLUSH, *([self.RELEASE] * 3)]
+        if self.calls != expected or self.pending or self.released != list(self.BUFFERS[:3]):
+            raise SystemExit(f"title background calls {self.calls}, pending {self.pending}, released {self.released}")
+        palette, graphics, cells = self.BUFFERS[:3]
+        if self.transfers != [
+            (palette + 0x28, 0x200), (3, palette + 0x28, 0x05000400, 0x200),
+            (graphics + 0x30, 0xE000), (3, graphics + 0x30, 0x06210000, 0xE000),
+            (cells + 0x24, 0xC00),
+        ]:
+            raise SystemExit(f"title background transfers {self.transfers}")
+        # Each panel occupies 24 rows of a separate 32-row screen block.
+        gap = b"\xA5" * 0x200
+        if cpu.mem_read(0x0620F000, 0x1000) != screen[0x24:0x624] + gap + screen[0x624:] + gap:
+            raise SystemExit("title BG3 panels or padding")
 
 
 class TitleReplay(MulticellBuffers):
@@ -468,6 +534,7 @@ def main():
     rom = args.rom or args.roots[0] / "yugioh2011_eur.nds"
     members = graphics_members(pac.nitrofs_files(rom.read_bytes()), ("RPG2D_TI",))
     for root in args.roots:
+        TitleBackground(root, members).check_menu()
         replay = TitleReplay(root, members, dma=args.dma)
         for direct in (False, True):
             for selector in range(7):

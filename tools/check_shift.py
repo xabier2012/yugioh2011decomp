@@ -1032,8 +1032,11 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02167E38, "ov031"),
             (0x02167E44, "ov031"),
             (0x02167FEC, "ov031"),
+            *[(site, "ov031") for site in range(0x021680D4, 0x021680E0, 4)],
             (0x02168180, "ov028"),
             *[(site, "ov031") for site in range(0x02168184, 0x02168190, 4)],
+            # Title BG3 scene, folder and member stem.
+            *[(site, "ov031") for site in range(0x021684EC, 0x021684F8, 4)],
             (0x02173528, "ov031"),
             (0x0217352C, "main"),
             (0x02173530, "main"),
@@ -1050,6 +1053,7 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x021704C8, "ov031"),
             (0x021704CC, "main"),
             *[(site, "ov031") for site in range(0x021704D0, 0x021704E4, 4)],
+            (0x02178FEC, "ov031"),
             # Copyright selection and the two cleanup paths.
             (0x0217922C, "main"),
             *[(site, "ov031") for site in range(0x02179230, 0x02179250, 4)],
@@ -1067,6 +1071,7 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             *[(site, "ov031") for site in range(0x0217A4C4, 0x0217A4E0, 4)],
             (0x0217A968, "main"),
             *[(site, "ov031") for site in range(0x0217A96C, 0x0217AA28, 4)],
+            (0x0217ACB8, "ov031"),
             (0x0217B5E8, "ov031"),
             (0x0217B5EC, "ov031"),
             (0x0217B638, "ov031"),

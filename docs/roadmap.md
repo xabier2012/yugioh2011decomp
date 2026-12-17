@@ -307,8 +307,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     in melonDS match five static sprite groups in six languages before
     and after the copyright edits. The [bike replay](formats/multicell.md#moving-bikes-in-melonds)
     checks the full 2,436-tick cycle in Unicorn and samples simultaneous
-    poses in melonDS before and after the group edit. Next, check how
-    the sub engine blends shadows with the scrolling background.
+    poses in melonDS before and after the group edit. The
+    [shadow test](formats/multicell.md#bike-shadows-and-background-scroll)
+    checks both map panels, tile flips and the blend over the moving
+    background. Next, trace the transition from the title into a menu
+    choice and check the selection animation and fade in melonDS.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and
     animations from resource names, binary records and optional texture blocks.
 36. [Model palettes](formats/nsb.md#edit-model-colors) expose 858,272

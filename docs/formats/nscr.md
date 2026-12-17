@@ -84,12 +84,35 @@ The 512×192 `RPG2D_TI/title_bg01` stores the left 32×24 cells followed
 by the right 32×24 cells. In the CSV, (32, 0) refers to stored word 768
 and (0, 1) to word 32.
 
-This layout is inferred from color continuity. For the wide screen,
+Color continuity first suggested this layout. For the wide screen,
 decode the companion tiles and palette, then sum the absolute differences
 in the three 5-bit channels between adjacent pixels across tile boundaries.
 The two-panel interpretation gives 16,673 horizontally and 21,006
 vertically. Using 64 consecutive cells per row gives 17,335 and 79,377.
-In-game placement and flip behavior still need verification.
+The [title replay](#title-background-in-memory) confirms the layout and
+[melonDS captures](multicell.md#bike-shadows-and-background-scroll) verify both flip bits.
+
+## Title background in memory
+
+**Verified on BYYP.** The call at 0x02179FB8 reaches 0x02168434 in
+overlay 31. At 0x02168498 the loader receives `/RPG2D_TI/` and
+`title_bg01`. The [background replay](../../tools/check_title_graphics.py)
+enters after scene allocation at 0x02168480 and stops at 0x021684D0.
+It supplies decoded members for packed and direct requests. The game
+releases the three buffers after the call to 0x02043DA4 with layer 7.
+
+| Resource | Source offset | Bytes | Destination |
+| --- | ---: | ---: | --- |
+| NCLR | 0x28 | 0x200 | 0x05000400 |
+| NCGR | 0x30 | 0xE000 | 0x06210000 |
+| NSCR left | 0x24 | 0x600 | 0x0620F000 |
+| NSCR right | 0x624 | 0x600 | 0x0620F800 |
+
+The test checks the palette and tile payloads at the DMA boundary.
+The linked code writes both panels to emulated memory with sub BG3
+control 0x5E90. The last 0x200 bytes of each 0x800-byte screen block
+retain their guard values. A row-major copy of the entire 0xC00-byte
+payload would overwrite the first gap and misplace the right panel.
 
 ## Rebuild checks
 

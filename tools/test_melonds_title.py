@@ -1,7 +1,15 @@
 """Synthetic checks for the title screen comparison. No emulator or ROM required."""
 
 import pytest
-from check_melonds_title import bike_counts, bike_layer, mismatches, object_pixels
+from check_melonds_title import (
+    SHADOW,
+    bike_counts,
+    bike_layer,
+    check_background,
+    mismatches,
+    object_pixels,
+    shadow_rgb6,
+)
 from PIL import Image
 
 
@@ -60,14 +68,14 @@ def test_shadow_masks_only_nonzero_texels():
     tiles[128:130] = b"\x02\x02"
     shadow = (0x2400, 0, 0)
     body = (0x2000, 0, 1)
-    assert bike_layer(tiles, [0, 1, 2], 0, [shadow, body]) == {(0, 0): None, (1, 0): 2}
+    assert bike_layer(tiles, [0, 1, 2], 0, [shadow, body]) == {(0, 0): SHADOW | 1, (1, 0): 2}
     assert bike_layer(tiles, [0, 1, 2], 0, [body, shadow]) == {(0, 0): 2, (1, 0): 2}
 
 
 def test_bike_priority_and_visible_mismatch():
     image = Image.new("RGB", (256, 192))
     image.putpixel((2, 0), (248, 0, 0))
-    first = {(0, 0): 1, (1, 0): None, (2, 0): 31}
+    first = {(0, 0): 1, (1, 0): SHADOW, (2, 0): 31}
     second = {(1, 0): 2, (2, 0): 3, (3, 0): 0}
     third = {(4, 0): 0}
     menu = {(0, 0): 0}
@@ -76,3 +84,29 @@ def test_bike_priority_and_visible_mismatch():
     assert bike_counts(image.load(), menu, [first, second, first]) is None
     image.putpixel((4, 0), (0, 8, 0))
     assert bike_counts(image.load(), menu, [first, second, third]) is None
+
+
+def test_shadow_weights_and_clipping():
+    assert shadow_rgb6(0, 0x5A91) == (23, 28, 30)
+    assert shadow_rgb6(31, 0x5A91) == (54, 28, 30)
+    assert shadow_rgb6(0x7FFF, 0x7FFF) == (63, 63, 63)
+
+
+def test_scroll_wrap_shadow_priority_and_split_capture():
+    rows = [list(range(512)) for _ in range(192)]
+    image = Image.new("RGB", (256, 192))
+    pixels = image.load()
+    for y in range(48, 192):
+        for x in range(256):
+            color = (x + 508) % 512
+            pixels[x, y] = ((color & 31) * 8, (color >> 5) * 8, 0)
+    pixels[21, 100] = (216, 0, 0)
+    pose = [{(21, 100): SHADOW | 31, (22, 100): SHADOW}, {(21, 100): 0}]
+    menu = {(22, 100): 0}
+    assert check_background(pixels, menu, pose, rows) == (508, 1)
+    assert check_background(pixels, menu, pose[::-1], rows) is None
+    pixels[21, 100] = (220, 0, 0)
+    assert check_background(pixels, menu, pose, rows) is None
+    pixels[21, 100] = (216, 0, 0)
+    pixels[0, 191] = pixels[20, 191]
+    assert check_background(pixels, menu, pose, rows) is None

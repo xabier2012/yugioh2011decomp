@@ -15,12 +15,16 @@ from ctypes import wintypes as wt
 from pathlib import Path
 
 import ncer
+import nscr
 import pac
 from PIL import ImageGrab
 
 # Firmware language order differs from the profile language order in overlay 31.
 FIRMWARE = ("j", "EN", "FR", "GE", "IT", "SP")
 WIDTH, HEIGHT = 256, 192
+# Compare the whole lower band, including every shadow in the tested layouts.
+FIRST_ROW = 48
+SHADOW = 1 << 15
 
 
 def object_pixels(tiles, colors, tile_base, attrs):
@@ -84,7 +88,7 @@ def bike_layer(tiles, colors, tile_base, objects):
     for a, b, c in objects:
         shadow = a & 0x400
         for point, color in object_pixels(tiles, colors, tile_base, (a & ~0x400, b, c)):
-            layer.setdefault(point, None if shadow else color)
+            layer.setdefault(point, color | SHADOW if shadow else color)
     return layer
 
 
@@ -128,7 +132,7 @@ def bike_counts(pixels, menu, pose):
     for layer in pose:
         count = 0
         for point, color in layer.items():
-            if color is None or point in menu or point in covered:
+            if color & SHADOW or point in menu or point in covered:
                 continue
             if rgb5(pixels[point]) != color:
                 return None
@@ -138,6 +142,71 @@ def bike_counts(pixels, menu, pose):
         counts.append(count)
         covered.update(layer)
     return counts
+
+
+def background_rows(members):
+    """Expand the two 32 × 24 NSCR panels to one row-major RGB555 image."""
+    screen, graphics, palette = (members["rpg2d_ti/title_bg01.lz" + ext] for ext in ("nscr", "ncgr", "nclr"))
+    grid = nscr.layout(screen, graphics, palette)
+    if (grid.width, grid.height, grid.banks) != (64, 24, {0}) or len(graphics) != 0x30 + 64 * grid.tiles:
+        raise ValueError("expected the wide 8-bit title background")
+    colors = struct.unpack_from("<256H", palette, 0x28)
+    rows = [[0] * (2 * WIDTH) for _ in range(HEIGHT)]
+    for cell in range(grid.width * grid.height):
+        tile, = struct.unpack_from("<H", screen, grid.offset(cell))
+        if tile >> 12 or (tile & 1023) >= grid.tiles:
+            raise ValueError(f"invalid title background cell {cell}")
+        y, x = divmod(cell, grid.width)
+        start = 0x30 + 64 * (tile & 1023)
+        for i, index in enumerate(graphics[start:start + 64]):
+            dy, dx = divmod(i, 8)
+            if not index:
+                raise ValueError("transparent title background needs a backdrop color")
+            rows[8 * y + (7 - dy if tile & 2048 else dy)][8 * x + (7 - dx if tile & 1024 else dx)] = colors[index]
+    return rows
+
+
+def shadow_rgb6(front, back):
+    """Use the sub engine's 8:11 weights and the six-bit channels seen in melonDS 1.1."""
+    return tuple(min(63, (8 * (front >> shift & 31) + 11 * (back >> shift & 31) + 4) // 8)
+                 for shift in (0, 5, 10))
+
+
+def check_background(pixels, menu, pose, rows):
+    """Require a single scroll position across all visible background and shadow pixels."""
+    objects = {}
+    for layer in pose:
+        for point, color in layer.items():
+            if point not in menu:
+                objects.setdefault(point, color)
+    shadows = {pt: color for pt, color in objects.items() if color & SHADOW}
+    if not shadows or any(y < FIRST_ROW for _, y in shadows):
+        return None
+
+    # The scroll register advances by -20 modulo 512, giving 128 possible offsets.
+    offsets = range(0, 2 * WIDTH, 4)
+    for y in range(FIRST_ROW, HEIGHT):
+        row = rows[y]
+        for x in range(WIDTH):
+            point = (x, y)
+            if point in menu or point in objects:
+                continue
+            actual = rgb5(pixels[point])
+            if len(offsets) == 1:
+                if row[(x + offsets[0]) % (2 * WIDTH)] != actual:
+                    return None
+            else:
+                offsets = [d for d in offsets if row[(x + d) % (2 * WIDTH)] == actual]
+                if not offsets:
+                    return None
+    if len(offsets) != 1:
+        return None
+    offset = offsets[0]
+    for (x, y), front in shadows.items():
+        back = rows[y][(x + offset) % (2 * WIDTH)]
+        if tuple(c >> 2 for c in pixels[x, y]) != shadow_rgb6(front, back):
+            return None
+    return offset, len(shadows)
 
 
 def mismatches(screen, expected):
@@ -202,7 +271,7 @@ def find_window(user, desktop, pid):
     return found[0] if found else None
 
 
-def capture(root, expected, poses, seconds):
+def capture(root, expected, poses, rows, seconds):
     user = ct.WinDLL("user32", use_last_error=True)
     kernel = ct.WinDLL("kernel32", use_last_error=True)
     name = "byyp-" + uuid.uuid4().hex
@@ -245,8 +314,10 @@ def capture(root, expected, poses, seconds):
                     for index, pose in enumerate(poses):
                         counts = bike_counts(pixels, expected, pose)
                         if counts:
-                            frames[index] = counts
-                            break
+                            background = check_background(pixels, expected, pose, rows)
+                            if background:
+                                frames[index] = (counts, *background)
+                                break
                     if len(frames) == 3:
                         return list(frames.values())
             if not hwnd:
@@ -269,6 +340,7 @@ def check_title(emulator, rom, languages, seconds):
         raise SystemExit(f"{rom} is not BYYP")
     members = graphics_members(pac.nitrofs_files(data), ("RPG2D_TI",))
     poses = bike_poses(members)
+    rows = background_rows(members)
     for language in languages:
         expected, counts = menu_pixels(members, language)
         with tempfile.TemporaryDirectory(prefix="byyp-title-") as tmp:
@@ -280,9 +352,9 @@ def check_title(emulator, rom, languages, seconds):
                 f"LimitFPS = false\n[Instance0]\n[Instance0.Firmware]\nLanguage = {FIRMWARE.index(language)}\n",
                 encoding="ascii",
             )
-            bikes = capture(root, expected, poses, seconds)
+            bikes = capture(root, expected, poses, rows, seconds)
         print(f"{rom} {language} OK: {len(expected)} menu pixels {counts}, "
-              f"3 distinct bike poses {bikes}", flush=True)
+              f"3 distinct bike poses (opaque counts, scroll, shadow count) {bikes}", flush=True)
 
 
 def main():

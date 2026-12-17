@@ -339,6 +339,11 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0223A1B8, "ov003"),
             (0x0223A1BC, "ov003"),
             (0x0223A1C0, "ov003"),
+            # Response order, window state, query kind and turn player.
+            (0x0223A294, "ov003"),
+            (0x0223A298, "ov003"),
+            (0x0223A2A0, "ov003"),
+            (0x0223A2A4, "ov003"),
             (0x02243AA4, "ov003"),
             *[(site, "ov003") for site in range(0x02243DFC, 0x02243E08, 4)],
             (0x02243E38, "ov003"),

@@ -86,13 +86,12 @@ def display_transfers(buttons, files, events, player, slot=None):
     """Check a full banner load or just the two icon transfers."""
     opponent = buttons.word(buttons.player) != player
     transfers = list(phase_transfers(slot or 0, files, opponent, icons_only=slot is None))
-    icons = phase_transfers(slot or 0, files, opponent, icons_only=True)
     offsets = [] if slot is None else [0xC8, 0x148]
-    return display_uploads(buttons, events, transfers, "func_ov003_021607f8", offsets, icons)
+    return display_uploads(buttons, events, transfers, "func_ov003_021607f8", offsets)
 
 
 @contextmanager
-def display_uploads(buttons, events, transfers, caller, offsets, follow_up=()):
+def display_uploads(buttons, events, transfers, caller, offsets):
     """Check the ordered allocations, transfers and releases during one display."""
     cpu, addr, word = buttons.cpu, buttons.addresses, buttons.word
     wrapper = "func_ov003_0214673c"
@@ -150,18 +149,13 @@ def display_uploads(buttons, events, transfers, caller, offsets, follow_up=()):
         uc.reg_write(UC_ARM_REG_R0, result)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
-    def finish():
-        nonlocal pending
-        consume(None)
-        pending = iter(follow_up)
-
     hooks = []
     try:
         names = {item[0] for item in transfers} - {"release"}
         for name in names | {SUBMIT, "DC_FlushRange", wrapper}:
             pc = addr[name]
             hooks.append(cpu.hook_add(UC_HOOK_CODE, intercept, name, begin=pc, end=pc))
-        yield transfers, sprites, finish
+        yield transfers, sprites
         consume(None)
         if callers != offsets:
             raise SystemExit(f"unexpected phase loader return offsets {callers}")
@@ -172,7 +166,7 @@ def display_uploads(buttons, events, transfers, caller, offsets, follow_up=()):
 
 @contextmanager
 def phase_display(buttons, files, events, player, slot):
-    """Run one banner and check the icon reloads for each completion."""
+    """Run one banner and its completion before the response windows load their buttons."""
     cpu, addr, word = buttons.cpu, buttons.addresses, buttons.word
     hud = addr["data_ov003_022972d4"]
     state = buttons.start_state
@@ -218,7 +212,7 @@ def phase_display(buttons, files, events, player, slot):
         check("side countdown finished", word(hud + 0x1C), 0)
         check("phase countdown finished", word(hud + 0x20), 0)
 
-    with display_transfers(buttons, files, events, player, slot) as (transfers, sprites, finish):
+    with display_transfers(buttons, files, events, player, slot) as (transfers, sprites):
         name_tiles = transfers[1][-1]
         cpu.mem_write(NAME_VRAM - 4, guard + b"\xCC" * len(name_tiles) + guard)
-        yield advance, finish
+        yield advance

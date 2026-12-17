@@ -204,10 +204,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    through the 64-update wait before Draw. The first [field check prompt](shift.md#field-check-prompt)
    follows notification 54 through localized text and both buttons.
    The [inspection test](shift.md#leaving-field-inspection) records Yes,
-   exits the empty field with B and declines on return. Playback of all
-   four actions reaches the same phase command. Next, follow the two
-   response windows after the banner in `PhaseButtons.check_phase_responses`
-   and verify which side gets the first prompt.
+   exits the empty field with B and declines on return. The [next two
+   prompts](shift.md#response-order-after-the-banner) go to the active
+   player and then the opponent. Playback of all ten actions reaches
+   the Battle query or the queued turn change. Next, follow notification
+   54 in `PhaseButtons.check_draw_responses` through the two scans after
+   a draw and the extra scan when a field effect triggers.
    Verify attacks, playable responses and a full turn in game.
 
 ## Phase 5 — Editable data (in progress)

@@ -23,6 +23,13 @@ CONTROLS = "func_ov003_0217a148"
 TRANSFER = "func_02083800"
 
 
+def response_record(side, inspect):
+    """A direct pass is two bytes. Inspecting first adds a Yes and a one-byte field exit."""
+    flag = side << 7
+    visit = bytes((8 | flag, 1, 6 | flag)) if inspect else b""
+    return visit + bytes((8 | flag, 0))
+
+
 def prompt_parts(cards, letter):
     """Derive the expected reads from consecutive offsets, including alignment padding."""
     index = cards[f"dlg_indx_{letter}.bin"]
@@ -266,52 +273,74 @@ class ResponseWindow:
             store(lesson, index)
             cpu.mem_write(keys, saved)
 
-    def check_response(self, calls, update, scan, waiting, side, language, replay, output, *, inspect):
+    def check_response(self, calls, update, scan, side, language, replay, output, *, selector, order, inspect):
         """Decline immediately or inspect the empty field and decline on return."""
         buttons = self.buttons
         cpu, addr, word = buttons.cpu, buttons.addresses, buttons.word
         query = addr["data_ov003_0229dd94"]
-        step = addr["data_ov003_0229abfc"] + 0x58
+        state = addr["data_ov003_0229abfc"]
+        step = state + 0x58
         count = addr["data_ov003_022943f8"] + 0x1A0
         cursor = addr["data_020b9904"]
-        flag = side << 7
-        record = bytes((8 | flag, 1, 6 | flag)) if inspect else b""
-        record += bytes((8 | flag, 0))
+        record = response_record(side, inspect)
+        # A phase selection precedes the first pass. Only the direct path reaches Main 2.
+        before = word(count)
+        if inspect:
+            if before not in (1, 4, 7):
+                raise SystemExit(f"unexpected inspection count {before}")
+            start = output + 2 + (before - 1) // 3 * len(record)
+        else:
+            if before not in (1, 2, 3, 5):
+                raise SystemExit(f"unexpected pass count {before}")
+            start = output + before * 2
+        check("response start", word(cursor), start)
+        prefix = bytes(cpu.mem_read(output - 1, start - output + 1))
 
         def log(entries, length):
-            check("inspection count", word(count), entries)
-            check("inspection cursor", word(cursor), output + 2 + length)
+            check("response count", word(count), before + entries)
+            check("response cursor", word(cursor), start + length)
             expected = record if replay else record[:length]
             # The next action is untouched on live input and already present on playback.
-            length_to_check = len(record) + int(inspect)
-            if cpu.mem_read(output + 2, length_to_check) != expected.ljust(length_to_check, b"\xCC"):
+            length_to_check = len(record) + int(not replay)
+            if cpu.mem_read(output - 1, len(prefix)) != prefix:
+                raise SystemExit("response changed earlier actions")
+            if cpu.mem_read(start, length_to_check) != expected.ljust(length_to_check, b"\xCC"):
                 raise SystemExit(f"wrong field record at byte {length}, replay={replay}")
 
         def advance(expected=()):
-            update(3, waiting, expected=expected, limit=3000000)
+            update(expected=expected, limit=3000000)
 
         def prompt(returning):
             expected = scan(side, replay, returning=returning)
             yes = inspect and not returning
+            prior = (2, 3) if returning else (0, 0)
             if replay:
                 advance(expected)
+                check("playback skips the prompt", word(self.owner), 0)
             else:
                 with self.open(language, side, returning=returning):
                     advance(expected)
+                log(*prior)
                 advance()
+                log(*prior)
+                check("response still pending", word(query + 0x2C), 3)
+                check("response still visible", word(self.owner), 1)
                 self.answer(calls, yes=yes)
+            check("response side", word(query + 0x74), side)
             check("waiting for response", word(step), 2)
-            if returning:
-                log(3, 3)
-            else:
-                log(1, 0)
+            check("response order", word(state + 0x5C), order)
+            check("response enabled", word(state + 0x60), 1)
+            check("response selector", word(addr["data_ov003_0229ab9c"] + 0x18) & 0xFF, selector)
+            check("response pair active", word(addr["data_ov003_0229ab7c"] + 0x30), 1)
+            log(*prior)
             value = int(yes)
             advance(() if replay else (("action", 8, side, value),))
+            check("next response", word(state + 0x5C), order + int(not yes))
             check("consumed response", word(query + 0x2C), 0)
             check("stored response", word(query + 0x34), value)
 
         prompt(False)
-        log(2, 2)
+        log(1, 2)
         if not inspect:
             return
         check("begin inspection", word(step), 10)
@@ -330,13 +359,13 @@ class ResponseWindow:
                 check("empty field mask", word(addr["data_ov003_022963f8"] + offset), 0)
             advance()
             check("inspection ready", word(query + 0x54), 1)
-            log(2, 2)
+            log(1, 2)
             self.leave_field(calls, side)
-            log(3, 3)
+            log(2, 3)
             advance()
         check("return from field", word(step), 5)
         check("inspection ended", word(query + 0x4C), 0)
         check("inspection request cleared", word(query + 0x6C), 0)
-        log(3, 3)
+        log(2, 3)
         prompt(True)
-        log(4, 5)
+        log(3, 5)

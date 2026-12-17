@@ -292,7 +292,7 @@ def play_banner(buttons, update, files, events, player, language):
     check("turn starts at End", word(hud + 16), 5)
     check("outgoing player", word(hud + 12), player)
     uploads = display_uploads(buttons, events, transfers, BANNER, offsets)
-    with uploads as (_, sprites, _), palette_writes(cpu) as writes:
+    with uploads as (_, sprites), palette_writes(cpu) as writes:
         with localized_files(buttons, maps, language):
             update(0, 1, phase=7, queued=1, limit=550000, expected=(
                 ("notify", 6, other, 0, 0), ("sound", 96, 0xFFFFFFFF, 0, 1),

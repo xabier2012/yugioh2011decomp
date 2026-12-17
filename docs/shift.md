@@ -1041,13 +1041,14 @@ counter at 0x022943F8, separate from the main overlay counter.
 With controlled stage returns, zero preserves the stage and timer.
 Either 1 or 2 advances the stage and clears the timer. The dispatcher
 returns zero whenever it called a stage. The static check also tests
-603 pointer sites and the terminator, including 11 for the duel start,
+1,103 pointer sites and the terminator, including 11 for the duel start,
 12 for the timer draw and player queries, 14 for the BG0 controls,
 seven for the rotation matrices and side markers, 30 for phase buttons,
 30 for [phase selection and playback](#phase-selection-and-playback),
 52 for [phase command dispatch](#phase-command-dispatch),
 56 for [phase graphics and completion](#phase-display-notifications),
 171 for [response scans](#phase-response-scans),
+four for [response order](#response-order-after-the-banner),
 four references to the OAM managers
 during initialization and drawing, six in the
 window and button constructors, four in the initial text layout, two
@@ -1706,8 +1707,8 @@ the response and lesson handlers. Six single-bit changes in `shift-ov003`
 RAM were detected, including a one-byte displacement of the answer store.
 The replay supplies the fade endpoints,
 outer delay countdown, font reads, heap storage and background restore.
-It checks button transfer payloads in RAM. The later [response scans](#phase-response-scans)
-after the banner still intercept notification 54.
+It checks button transfer payloads in RAM. The same test runs for
+[both players after the banner](#response-order-after-the-banner).
 
 #### Leaving field inspection
 
@@ -1744,8 +1745,8 @@ is still 1. B changes it to 0. The next update records the second action
 
 With both controller modes set to 4, playback consumes the same bytes,
 skips both windows and the cursor load, and queues the same phase
-command. The inspection cases stop at enqueue. The direct No cases
-continue through the banner. The shift test checks 19 more pointers.
+command. Both paths continue through the banner. The shift test
+checks 19 more pointers for inspection.
 Eight single-bit changes in `shift-ov003` RAM were detected, including
 a change from B alone to either A or B. Populated fields and the
 on-screen prompt in melonDS remain open.
@@ -1848,9 +1849,9 @@ The [phase test](../tools/check_lesson_phase.py) continues the same
 empty-field replay by calling 0x0219D470 after notification 38. The first
 battle update includes a field scan before it reaches the response table.
 The original 200,000-instruction limit stopped at the call to
-`Card_GetSpellSpeed` at 0x0224C8E4. With a 250,000-instruction limit
-the update returns normally. The test checks the calls and state after
-each update, independent of how much of that budget remains.
+`Card_GetSpellSpeed` at 0x0224C8E4. The test now allows up to 3,000,000
+instructions for the scan and localized prompt. It checks the calls
+and state after each update.
 
 The dispatch at 0x02243F38 receives the side, 0xFFFE, key 14 and index
 0x56B. The 12-byte entry at 0x022713C4 + 12 × 0x56B points to the
@@ -1869,8 +1870,7 @@ in every 16-byte row at 0x0228DDF8.
 
 On the direct No path the test compares 48 card IDs in order for each of three scans.
 The other side responds before the phase change. After it, the active
-side responds first and the other side follows. The replay intercepts
-notification 54 for these later scans. Each new response
+side responds first and the other side follows. Each new response
 records action 8 with value zero. For player 0 entering battle the first
 eight bytes are `07 03 88 00 08 00 88 00`. Playback consumes all four actions
 without recording new responses. The test checks the count, cursor and
@@ -1888,10 +1888,50 @@ bytes on either side of the record.
   command 10 for the [draw phase](#draw-phase-after-a-turn-change).
 
 The replay executes notifications 4, 5, [6](#turn-change-banner), [10, 14](#battle-and-end-commands),
-38 and 76. It intercepts the other notifications and sound requests.
+38, [54](#response-order-after-the-banner) and 76 during these phase changes.
+It intercepts the other notifications and sound requests.
 The response checks detected 12 single-bit changes in
 separate copies of `shift-ov003` memory. The field has no playable cards.
 Responses with cards in play and a visible turn in melonDS remain open.
+
+#### Response order after the banner
+
+Run `python tools/check_transition.py build/eur build/eur/shift build/eur/shift-ov003`.
+The call at 0x021D6D82 enters 0x0223A1C4. The selector byte at
+0x0229AB9C + 0x18 determines which side gets the first prompt.
+
+| Point in the turn | Selector | Order while waiting at 0x0229ABFC + 0x5C |
+| --- | --- | --- |
+| Before Battle or End | 3 or 5 | 3 for the opponent |
+| After the Battle or End banner | 4 or 6 | 1 for the turn player, then 3 for the opponent |
+| After closing Battle | 24 | 3 for the opponent |
+
+After the banner the order starts at zero. The calls at 0x0223A23A
+and 0x0223A26C pass the turn player from 0x0229DD14 + 0x34 and its
+complement to 0x02239EF0. The step at 0x0229ABFC + 0x58 is 2 while
+waiting. An idle update leaves the cursor, action count and bytes
+unchanged. Yes keeps the same responder through inspection. No
+advances the order to 2 or 4. After the second pass the next update
+clears both 0x0229AB7C + 0x30 and 0x0229ABFC + 0x60.
+
+For player 0 entering Battle and inspecting at every opportunity,
+the ten actions occupy 17 bytes. The first seven cover selection and
+the opponent's inspection. The next five belong to player 0 and the
+last five to player 1.
+
+```text
+07 03 88 01 86 88 00   08 01 06 08 00   88 01 86 88 00
+```
+
+The [window test](../tools/check_response_window.py) runs the localized
+prompt and reads the buttons on live input. Playback consumes the same
+bytes without opening a window. Both paths reach the Battle query or
+queue command 4 at End. The test covers both players and two initial
+HUD states. Nine single-bit changes in separate copies of `shift-ov003`
+RAM were detected. Selecting the adjacent word instead of the turn
+player was visible only on player 1 because both words were zero on
+player 0. The [draw scans](#responses-after-a-draw) still intercept
+notification 54.
 
 #### Turn change banner
 
@@ -2188,7 +2228,8 @@ Rewind before enabling manual input or playback will wait for a touch.
 
 In Battle, slot 4 writes request 17. Stage 3 stays at step 22 while
 command 29 sends notifications 14 and 38 and reloads both icons. The
-opponent's response scan makes 62 speed checks. After the pass, step 2
+opponent's response scan makes 62 speed checks. The live test declines
+the [field check prompt](#field-check-prompt) with B. After the pass, step 2
 queues command 14. Both commands encode the turn player in bit 15.
 The [banner test](../tools/check_phase_display.py) checks the `m2`
 files, both sprite positions (55 and 172) before the affine change

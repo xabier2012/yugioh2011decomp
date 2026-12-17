@@ -958,6 +958,15 @@ use a bitmap base and return a null character pointer. The mode 6
 case checks main BG2 at 0x06000000 and a null main BG3. These checks
 cover pointer calculation without reading pixels from VRAM.
 
+The two portrait calls at 0x02017D20 and 0x02017E42 stay in place
+under `shift`. Their [object tile accessor](code_progress.md#ntbg-block-lookup)
+moves from 0x0201B5B4 to 0x0201B5F4. The five accessors call
+`Ntbg_FindBlock` at 0x0201B554 in this layout. A check of all 19 links
+also followed the two calls from 0x0201CBA0, using each caller's own
+link address. The [graphics test](formats/ntbg.md#block-lookup) checked
+all 4,509 members on the base, `shift`, `shift-handoff` and `mod`
+links, using the repacked PAC image for `mod`.
+
 #### Deck checks in overlay 6
 
 Run the [deck replay](../tools/check_deck_limits.py) as part of the transition tests.

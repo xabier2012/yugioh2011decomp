@@ -6,6 +6,7 @@
 #include "file.h"
 #include "heap.h"
 #include "mi.h"
+#include "ntbg.h"
 #include "os.h"
 
 #define PORTRAIT_FACE_MASK 0x1F
@@ -19,8 +20,6 @@
 #define PORTRAIT_HAIR_BYTES 0x500
 #define PORTRAIT_TAG_HAIR_BYTES 0x280
 #define PORTRAIT_PATH_SIZE 52
-
-extern void *Ntbg_GetObjectTiles(void *file);
 
 extern const char sPortraitExpressionS[]; // "s"
 extern const char sPortraitExpressionA[]; // "a"

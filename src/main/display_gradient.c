@@ -4,7 +4,6 @@
 #include "gx.h"
 
 enum {
-    PALT_HEADER_SIZE = 12,
     GRADIENT_START = 224,
     BASE_SHADES = 27,
     HIGHLIGHTS = 5,
@@ -51,7 +50,7 @@ void Display_BuildPaletteGradient(u16 *palette, u16 color) {
 
 void Display_BuildNtbgGradient(NtbgHeader *file, u16 color) {
     u8 *block = (u8 *)file + file->headerSize;
-    u16 *gradient = (u16 *)(block + PALT_HEADER_SIZE + GRADIENT_START * sizeof(u16));
+    u16 *gradient = (u16 *)(block + sizeof(NtbgPalette) + GRADIENT_START * sizeof(u16));
     BUILD_GRADIENT(gradient, color, TRUE);
     GX_SetBankForSubOBJExtPltt(VRAM_BANK_I);
 }

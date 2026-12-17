@@ -286,8 +286,8 @@ the fourth participant from the story value to the script value.
 connects the little-endian readers to the post-duel handlers. Its 1,408
 bytes and 87 text relocations bring the complete unit to 14 functions,
 1,940 bytes and 131 text relocations. The continuous stretch linked from C
-at 0x02014FF0–0x0201B514 covers 203 functions in 37 complete code units
-with 1,285 text relocations.
+at 0x02014FF0–0x0201B5E0 covers 209 functions in 38 complete code units
+with 1,290 text relocations.
 
 Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
 The routine copies the name, reads four slots and selects the source of
@@ -943,6 +943,31 @@ writes and read as zero. The calls at 0x0201D0E0, 0x0201D1CE and
 0x0201D424 add five to the returned shift before shifting an offset
 right. The [display replay](shift.md#display-target-addresses) checks
 the independent slots and the logo stage's value of two for both.
+
+## NTBG block lookup
+
+The [six Thumb functions](../src/main/ntbg.c) at 0x0201B514–0x0201B5E0
+occupy 204 bytes. The two bytes of alignment after `Ntbg_FindBlock`
+leave 202 bytes of code in the report. All five Thumb call relocations
+target the lookup with addend −4. The [file header](../include/ntbg.h)
+is also used by the palette gradient builder.
+
+| Address | Function | Result |
+| --- | --- | --- |
+| 0x0201B514 | `Ntbg_FindBlock` | First matching block or null |
+| 0x0201B56C | `Ntbg_GetPaletteSize` | Twice the PALT color count, zero if absent |
+| 0x0201B588 | `Ntbg_GetMap` | BGDT +0x1C |
+| 0x0201B598 | `Ntbg_GetBackgroundTiles` | After the map, aligned to four bytes |
+| 0x0201B5B4 | `Ntbg_GetObjectTiles` | After the table at OBJD +0x20, aligned to four bytes |
+| 0x0201B5D0 | `Ntbg_GetPalette` | PALT +0x0C |
+
+Overlay 3 passes the palette and its byte count to
+`Display_QueueOwnedObjExtPalette` just before 0x021697D0. Overlay 8
+copies 0x480 bytes from the map with `MIi_CpuCopy16`. Main reads the
+background tiles at 0x0201CC3E and looks up the map block at 0x0201CC48.
+The [portrait loaders](#portrait-tiles-and-npc-ids) call the object
+accessor at 0x02017D20 and 0x02017E42. See the [block tests](formats/ntbg.md#block-lookup)
+for the return values on real and synthetic inputs.
 
 ## Overlay 3 phase display
 

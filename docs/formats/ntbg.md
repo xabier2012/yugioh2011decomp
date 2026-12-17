@@ -315,6 +315,33 @@ The last block ends at the declared file size.
 | NTTX | PALT, IMGE | 49 |
 | NTPL | PALT | 7 |
 
+### Block lookup
+
+The [ARM9 accessors](../code_progress.md#ntbg-block-lookup) expect a
+decoded file. The caller passes a tag in reading order, for example
+0x50414C54 for PALT. The lookup reverses the four bytes before comparing
+with the little-endian word at each block. It follows the header offset
+and count, returning the first match. Only the lookup and palette size
+handle absent blocks. Check the file layout before calling the pointer
+accessors. The game trusts the lengths.
+
+```sh
+python tools/check_plain_graphics.py build/eur --all-blocks
+```
+
+The [test](../../tools/check_plain_graphics.py) runs the linked Thumb
+functions on all 4,509 members above. It compares block locations with
+the Python reader and checks tile starts independently by subtracting
+the tile byte count from the end of each BGDT or OBJD block. This
+includes the mapless bitmap. It also checks the palette lengths and
+the pointers to the first color and map entry where present.
+
+Without `--all-blocks` it uses the 16 uncompressed members. Both modes
+test a first block at 0x18, a decoy before it, repeated tags, a reversed
+key, a zero block count and table lengths from zero through eight.
+The synthetic palette has one color and two bytes of padding.
+Nine single-bit changes in ARM9 RAM were detected across the six routines.
+
 ### PALT
 
 The first block holds a 32-bit color count at block +8 and a flat array

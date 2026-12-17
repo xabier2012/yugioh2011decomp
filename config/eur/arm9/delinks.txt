@@ -176,6 +176,10 @@ src/main/display_target.c:
     .text       start:0x0201b400 end:0x0201b514
     .bss        start:0x02111154 end:0x0211115c
 
+src/main/ntbg.c:
+    complete
+    .text       start:0x0201b514 end:0x0201b5e0
+
 src/main/func_0201d974.c:
     complete
     .text       start:0x0201d974 end:0x0201d9b4

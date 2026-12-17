@@ -1148,6 +1148,32 @@ def check_shared_sites(module: str, start: int, original: bytes, shifted: bytes,
             sys.exit("ov049: command size table changed or misplaced")
 
 
+GX_DMA_SITES = {
+    "main": (
+        0x02015F98, 0x0203FA60, 0x020434F0, 0x020438EC, 0x0204AA70, 0x02082D7C,
+        0x0208328C, 0x020832C8, 0x02083308, 0x02083348, 0x0208338C, 0x020833C8, 0x02083408,
+        *range(0x02083444, 0x02083885, 0x44),
+        0x02083930, 0x02083958, 0x020839D4, 0x020839FC, 0x02083A50, 0x02083A78,
+        0x02083ACC, 0x02083AF4, 0x02083BF8, 0x02083C24, 0x02083C90, 0x02083CB8,
+    ),
+    "ov001": (0x02142178,),
+    "ov006": (0x02166D28, 0x02170DB8),
+    "ov031": (0x02174BAC, 0x02174C18, 0x02174C8C, 0x021774B0),
+    "ov035": (0x0216703C, 0x021670B0),
+}
+
+
+def check_gx_dma(module, start, original, shifted, layout):
+    """Startup, GX and four overlays must still select the same DMA channel."""
+    target = 0x020AEA38
+    for site in GX_DMA_SITES.get(module, ()):
+        offset = site - start
+        moved = offset + layout.offset(module, site)
+        check(f"{module} original GX DMA pointer {site:#010x}", word(original, offset), target)
+        check(f"{module} GX DMA pointer {site:#010x}", word(shifted, moved),
+              target + layout.displacement("main", target))
+
+
 def check_main_oam(start: int, original: bytes, shifted: bytes, layout: Layout) -> None:
     """The upload table, its two callbacks and the object buffers move independently."""
     for site in (
@@ -1185,6 +1211,7 @@ def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
     base = start + layout.bases.get(module, 0)
     check_callbacks(module, start, original, shifted, layout)
     check_shared_sites(module, start, original, shifted, layout)
+    check_gx_dma(module, start, original, shifted, layout)
     if module == "main":
         check_main_oam(start, original, shifted, layout)
         check_main_indices(start, original, shifted, layout)

@@ -164,7 +164,7 @@ engine. For each sprite the loader calls the three `GXS` routines at
 
 The masks are halfwords at 0x0213E264 and 0x0213E27C. Begin saves
 the previous assignment at 0x0213E240. End restores it and clears
-that word. The replay selects CPU copies by setting the DMA channel
+that word. The default replay selects CPU copies by setting the DMA channel
 to −1. Each transfer writes 128 consecutive words at
 `0x068A0000 + slot * 0x200` with VRAMCNT_I set to 0x80. The test compares
 the entire 16 KiB bank after each copy against the decoded NCLRs and
@@ -177,6 +177,52 @@ across 19 links. The replay rejected 13 individual bit flips in
 `shift-ov031` RAM, including changes to the destination, the saved
 bank, a copied color and unused slot 7. Actual DMA timing and the
 displayed colors remain open.
+
+## Title DMA
+
+The linked value of `gGxDmaChannel` at 0x020AEA38 is 3.
+[Game_Init](../../src/main/game_startup.c) changes it to 1 before
+0x02082568. The [startup test](../../tools/check_transition.py) checks
+this write in five region cases. The [shift test](../../tools/check_shift.py)
+tracks 42 references in main and nine more in overlays 1, 6, 31 and 35.
+
+Run the same two file modes and seven language settings with DMA1
+enabled after display setup. Add `--rom` to read the edited title PAC
+as in the [copyright example](multicell.md#title-oam-uploads).
+
+```sh
+python tools/check_title_graphics.py build/eur build/eur/shift-ov031 --dma
+```
+
+In the [DMA replay](../../tools/check_title_dma.py) the linked ITCM
+routine at 0x01FF9B54 writes the source, destination and control
+registers at 0x040000BC, 0x040000C0 and 0x040000C4 in order. The
+test checks the register addresses, values, store widths and IRQ mask.
+The low 21 bits of the control word give the length in words.
+
+| Transfer | Source | Destination | Control |
+|---|---|---|---|
+| Tiles | NCGR + 0x30 | 0x06600000 + tile offset | 0x84000000 OR word count |
+| Palette | NCLR + 0x28 | 0x068A0000 + slot × 512 | 0x84000080 |
+| OAM upload | Sub or main object buffer | 0x07000400 then 0x07000000 | 0x84000100 |
+| OAM reset | Fixed word 192 at 0x040000E4 | Just uploaded buffer | 0x85000100 |
+
+For each palette the replay initially holds bit 31 high for one poll
+in `MI_WaitDma` at 0x0208911E. The loader must wait before programming
+the new transfer. The replay keeps that transfer pending until
+`GXS_EndLoadOBJExtPltt` calls the same wait routine. Bank I must still
+belong to LCDC during both polls. On the second read the model copies
+from the programmed source to the programmed destination and clears
+bit 31. The linked code then restores the bank before releasing the NCLR.
+Tiles, OAM uploads and resets poll inside the copy and fill functions.
+
+Across all 19 links, each file set produced 16,226 tile and palette
+loads per copy path. The CPU and DMA runs agreed for the original
+archive and again for the eight edited members. Thirteen single-bit
+changes in `shift-ov031` RAM failed the DMA replay, including changes
+to the transfer count, fixed source flag, register addresses and waits.
+The model checks completion order. Transfer duration, cache behavior
+and display timing on hardware remain untested.
 
 ## Verification
 

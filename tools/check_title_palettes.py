@@ -16,6 +16,7 @@ PALETTE_SIZE = 0x200
 
 class TitlePalettes:
     def __init__(self, replay):
+        self.replay = replay
         self.cpu = replay.cpu
         self.word = replay.word
         self.masks = replay.addr["data_0213e264"]
@@ -49,7 +50,10 @@ class TitlePalettes:
         self.check_bank(True)
         offset = slot.number * PALETTE_SIZE
         self.image[offset:offset + PALETTE_SIZE] = slot.colors
-        self.next_word = BANK_I + offset
+        if self.replay.dma:
+            self.replay.dma.expect(slot.buffers[5] + 0x28, BANK_I + offset, PALETTE_SIZE, palette=True)
+        else:
+            self.next_word = BANK_I + offset
 
     def write(self, cpu, access, address, size, value, data):
         if self.next_word is None:
@@ -61,9 +65,21 @@ class TitlePalettes:
 
     def end_copy(self, slot):
         self.check_bank(True)
+        if self.replay.dma:
+            self.replay.dma.close_palette()
+            return
         if self.next_word is None:
             raise SystemExit(f"{slot.stem}: missing palette load")
         check("title palette end", self.next_word, BANK_I + (slot.number + 1) * PALETTE_SIZE)
         self.next_word = None
+        self.compare(slot)
+
+    def release(self, slot):
+        self.check_bank(False)
+        if self.replay.dma:
+            self.replay.dma.idle()
+        self.compare(slot)
+
+    def compare(self, slot):
         if self.cpu.mem_read(BANK_I, BANK_SIZE) != self.image:
             raise SystemExit(f"{slot.stem}: bank I differs from the ordered NCLR copies")

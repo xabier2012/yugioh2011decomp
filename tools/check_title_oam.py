@@ -59,8 +59,6 @@ class TitleOam:
         self.cpu.mem_map(0x04000000, 0x2000)
         self.cpu.mem_map(SUB_TILES, 0x20000)
         self.cpu.mem_map(HARDWARE, 0x1000)
-        # Exercise the linked CPU copy paths in place of hardware DMA.
-        replay.store(replay.addr["data_020aea38"], 0xFFFFFFFF)
         self.uploads = []
         for engine, name in enumerate(("GX_LoadOAM", "GXS_LoadOAM")):
             pc = replay.addr[name]
@@ -70,6 +68,8 @@ class TitleOam:
         check("title OAM source", cpu.reg_read(UC_ARM_REG_R0), self.buffers[engine])
         check("title OAM offset", cpu.reg_read(UC_ARM_REG_R1), 0)
         check("title OAM length", cpu.reg_read(UC_ARM_REG_R2), 1024)
+        if self.replay.dma:
+            self.replay.dma.oam(self.buffers[engine], HARDWARE + engine * 1024)
         self.uploads.append(engine)
 
     def start(self):
@@ -102,6 +102,8 @@ class TitleOam:
         # The title wrapper uploads the sub engine first, then the main engine.
         self.cpu.mem_write(HARDWARE, b"\xA5" * 2048)
         self.replay.call("func_ov031_02179428", 0)
+        if self.replay.dma:
+            self.replay.dma.idle()
         if self.uploads != [1, 0]:
             raise SystemExit(f"title OAM upload order: {self.uploads}")
         self.uploads.clear()

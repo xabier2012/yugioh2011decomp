@@ -15,7 +15,7 @@ MODULES = ("main", "itcm", "dtcm", *(f"ov{i:03}" for i in range(50)))
 GROUPS = ("game", "library", "unclassified", "metadata")
 
 # Half-open ranges from docs/code_progress.md. Leave the slot-2 and ad-hoc
-# blocks open, along with startup, .init, ITCM and the unmapped overlays.
+# blocks open, along with startup, .init, most of ITCM and the unmapped overlays.
 RANGES = {
     "main": (
         (0x02000C5C, 0x02007D24, "game"),
@@ -23,6 +23,7 @@ RANGES = {
         (0x0200CA40, 0x020310E4, "game"),
         (0x020310E4, 0x0209B288, "library"),
     ),
+    "itcm": ((0x01FF9B54, 0x01FF9C64, "library"),),
     "ov000": (
         (0x02141700, 0x02142034, "game"),
         (0x02145F58, 0x0214600C, "game"),

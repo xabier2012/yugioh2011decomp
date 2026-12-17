@@ -135,6 +135,13 @@ def test_main_boundaries(address, group):
     assert cp.ownership("main", cp.Symbol(address), 4) == group
 
 
+def test_itcm_dma_range():
+    assert cp.ownership("itcm", cp.Symbol(0x01FF9B50), 4) == "unclassified"
+    assert cp.ownership("itcm", cp.Symbol(0x01FF9B54), 0x98) == "library"
+    assert cp.ownership("itcm", cp.Symbol(0x01FF9BEC), 0x78) == "library"
+    assert cp.ownership("itcm", cp.Symbol(0x01FF9C64), 4) == "unclassified"
+
+
 def test_startup_logo_range():
     assert cp.ownership("ov002", cp.Symbol(0x02151B00), 0x210) == "game"
     assert cp.ownership("ov002", cp.Symbol(0x021522F4), 0x64) == "game"

@@ -22,6 +22,7 @@ from check_rpg_paths import (
     graphics_members,
 )
 from check_shift import check
+from check_title_dma import TitleDma
 from check_title_oam import SUB_TILES, TitleCells, TitleOam
 from check_title_palettes import TitlePalettes
 from unicorn import UC_HOOK_CODE
@@ -119,10 +120,13 @@ class TitleReplay(MulticellBuffers):
     HOOKS = (TILES, FLUSH, OPEN, LOAD, CLOSE, *MulticellBuffers.DRAW_HOOKS)
     BUFFERS = tuple(a for number in ORDER for a in slot_buffers(number))
 
-    def __init__(self, root, members):
+    def __init__(self, root, members, *, dma=False):
         super().__init__(root, members)
+        check("initial GX DMA channel", self.word(self.addr["gGxDmaChannel"]), 3)
+        self.store(self.addr["gGxDmaChannel"], 0xFFFFFFFF)
         self.oam = TitleOam(self)
         self.palettes = TitlePalettes(self)
+        self.dma = TitleDma(self, root) if dma else None
         loader = self.addr["func_ov031_02167644"]
         self.cpu.hook_add(UC_HOOK_CODE, self.enter_loader, begin=loader, end=loader)
 
@@ -133,8 +137,10 @@ class TitleReplay(MulticellBuffers):
             slot = self.current
             buffer = cpu.reg_read(UC_ARM_REG_R0)
             if buffer == slot.buffers[5]:
-                self.palettes.check_bank(False)
+                self.palettes.release(slot)
             elif buffer == slot.buffers[4]:
+                if self.dma:
+                    self.dma.idle()
                 start = SUB_TILES + TILE_OFFSETS[slot.number]
                 if cpu.mem_read(start, len(slot.tiles) - 0x30) != slot.tiles[0x30:]:
                     raise SystemExit(f"{slot.stem}: sub OBJ tile upload mismatch")
@@ -184,6 +190,8 @@ class TitleReplay(MulticellBuffers):
             check("title tile engine", z, 2)
             check("title tile proxy", w, self.addr["data_ov031_021cae24"] + slot.number * 0x24)
             check("title tile size", self.word(x + 0x10), len(slot.tiles) - 0x30)
+            if self.dma:
+                self.dma.expect(slot.buffers[4] + 0x30, SUB_TILES + y, len(slot.tiles) - 0x30)
             if self.cpu.mem_read(self.word(x + 0x14), len(slot.tiles) - 0x30) != slot.tiles[0x30:]:
                 raise SystemExit(f"{slot.stem}: tile payload differs from the selected NCGR")
         elif name in (self.FLUSH, self.LOAD):
@@ -444,11 +452,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("roots", type=Path, nargs="+", help="linked builds to check")
     parser.add_argument("--rom", type=Path, help="title archive source, defaults to the first build")
+    parser.add_argument("--dma", action="store_true", help="run linked DMA1 code with simulated completion")
     args = parser.parse_args()
     rom = args.rom or args.roots[0] / "yugioh2011_eur.nds"
     members = graphics_members(pac.nitrofs_files(rom.read_bytes()), ("RPG2D_TI",))
     for root in args.roots:
-        replay = TitleReplay(root, members)
+        replay = TitleReplay(root, members, dma=args.dma)
         for direct in (False, True):
             for selector in range(7):
                 summary = replay.load(selector, direct, False)

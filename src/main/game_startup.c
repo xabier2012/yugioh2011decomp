@@ -158,7 +158,7 @@ void func_0208a418(void);
 void func_020920f0(s32 value);
 void func_02092158(void);
 
-extern s32 data_020aea38;
+extern s32 gGxDmaChannel;
 FrameState gFrameState;
 extern u32 data_020b6a8c;
 extern u32 data_0212e7e0[];
@@ -173,7 +173,7 @@ void Game_Init(void) {
     func_02052518();
     func_02052738();
     func_0203e158();
-    data_020aea38 = 1;
+    gGxDmaChannel = 1;
     func_02082568();
     func_0208a1dc();
     func_0208a418();

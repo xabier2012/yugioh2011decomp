@@ -293,9 +293,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     follows all three call sequences through the copyright draw and
     checks 27 passes per complete menu. The [OAM replay](formats/multicell.md#title-oam-uploads)
     checks sub OBJ tiles and both engines' sprite attributes after
-    upload, including edited cells. The replay checks every palette
-    store and the return of bank I to the sub engine. Next, trace the
-    DMA path and verify the menu in game.
+    upload, including edited cells. The [DMA replay](formats/nclr.md#title-dma)
+    checks the channel 1 commands and waits for tiles, palettes, OAM and
+    object buffer resets. Next, compare the programmed addresses and
+    the display output with the title running in melonDS.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and
     animations from resource names, binary records and optional texture blocks.
 36. [Model palettes](formats/nsb.md#edit-model-colors) expose 858,272

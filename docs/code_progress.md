@@ -57,6 +57,7 @@ These are working boundaries, subject to revision as units are identified.
 | --- | --- | --- | --- |
 | Main | 0x02000C5C–0x02007D24, 0x020096B8–0x02009CC4, 0x0200CA40–0x020310E4 | Game | Game entry point, file paths, callers and matched units. Excludes the ARM cartridge block and the approximate ad-hoc wireless range. |
 | Main | 0x020310E4–0x0209B288 | Library | Change of instruction mode and calling pattern, SDK and runtime functions. Internal library boundaries remain open. |
+| ITCM | 0x01FF9B54–0x01FF9C64 | Library | The [DMA register writer](formats/nclr.md#title-dma) serves both GX and MI. The next function splits [geometry FIFO requests](formats/narc.md) at 472 bytes. The two Thumb functions occupy 272 bytes. The ARM routine at 0x01FF9C64 reads overlay 31 data and stays outside this range. |
 | Overlay 0 | 0x02141700–0x02142034 | Game | [Display effects](#overlay-0-display-effects) used by startup and tied to the game's brightness state in main. |
 | Overlay 0 | 0x02145F58–0x0214600C | Game | [Flash file callbacks](#overlay-0-flash-file-callbacks) that connect the player to the game's heap and file loader. |
 | Overlay 2 | 0x02151B00–0x02152358 | Game | All six functions belong to the [startup logo sequence](#overlay-2-startup-logos). |

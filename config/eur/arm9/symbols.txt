@@ -4808,7 +4808,7 @@ func_02088ef0 kind:function(thumb,size=0x68) addr:0x02088ef0
 func_02088f58 kind:function(thumb,size=0x68) addr:0x02088f58
 func_02088fc0 kind:function(thumb,size=0xa0) addr:0x02088fc0
 func_02089060 kind:function(thumb,size=0xac) addr:0x02089060
-func_0208910c kind:function(thumb,size=0x3c) addr:0x0208910c
+MI_WaitDma kind:function(thumb,size=0x3c) addr:0x0208910c
 func_02089148 kind:function(thumb,size=0x50) addr:0x02089148
 func_02089198 kind:function(thumb,size=0x1c) addr:0x02089198
 func_020891b4 kind:function(thumb,size=0x9c) addr:0x020891b4
@@ -7228,7 +7228,7 @@ data_020aea24 kind:data(any) addr:0x020aea24
 data_020aea28 kind:data(any) addr:0x020aea28
 data_020aea2c kind:data(any) addr:0x020aea2c
 data_020aea34 kind:data(any) addr:0x020aea34
-data_020aea38 kind:data(any) addr:0x020aea38
+gGxDmaChannel kind:data(any) addr:0x020aea38
 data_020aea3c kind:data(any) addr:0x020aea3c
 data_020aea40 kind:data(any) addr:0x020aea40
 data_020aeb00 kind:data(any) addr:0x020aeb00

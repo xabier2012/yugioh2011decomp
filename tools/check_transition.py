@@ -258,7 +258,7 @@ def check_sprite_buffers(cpu, addresses, allocated):
 
     address = addresses["DC_FlushRange"]
     hook = cpu.hook_add(UC_HOOK_CODE, flush, begin=address, end=address)
-    cpu.mem_write(addresses["data_020aea38"], b"\xff" * 4)  # GX CPU copy path.
+    cpu.mem_write(addresses["gGxDmaChannel"], b"\xff" * 4)  # GX CPU copy path.
     for display in (0, 3):
         check("invalid selector", call("Display_GetBuffer", display), 0)
     allocated.clear()
@@ -450,7 +450,7 @@ def check_display_transfers(cpu, addresses, call, store, word, buffer):
     check("before queue", word(slots - 4), 123)
     check("after queue", word(last + 0x24), 789)
 
-    store(addresses["data_020aea38"], 0xFFFFFFFF)  # Use MIi_CpuCopy32 instead of DMA.
+    store(addresses["gGxDmaChannel"], 0xFFFFFFFF)  # Use MIi_CpuCopy32 instead of DMA.
     masks = addresses["data_0213e264"]
     slot = slots + 3 * 0x24
     for kind, bank_slot, bank, dest, enqueue, owned in (
@@ -979,7 +979,9 @@ def check_game_init(cpu, addresses, call, store, word):
         store(0x04000304, 0xCAFE8011)
         store(addresses["gSaveSignatureError"], signature)
         store(language, 0xFFFFF8FF | ((expected ^ 7) << 8))
+        store(addresses["gGxDmaChannel"], 3)
         call("Game_Init", limit=200000)
+        check("startup GX DMA channel", word(addresses["gGxDmaChannel"]), 1)
         check("region " + letter, word(state + 0x30), region)
         check("profile language", word(language), 0xFFFFF8FF | (expected << 8))
         check("state tail", word(state + 0x1C94), 0)

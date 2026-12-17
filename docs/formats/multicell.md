@@ -389,9 +389,11 @@ the copyright. No other slot's summary changed.
 ## Title OAM uploads
 
 The [title replay](../../tools/check_title_graphics.py) runs the linked
-tile loader and renderer in Unicorn. It selects CPU copies by setting
-the DMA channel at 0x020AEA38 to −1. It compares each NCGR payload in
-sub OBJ memory before the loader frees its buffer, then checks the
+tile loader and renderer in Unicorn. The default selects CPU copies by
+setting the DMA channel at 0x020AEA38 to −1. With [`--dma`](nclr.md#title-dma)
+the linked code programs DMA1 for tiles, palettes, OAM and buffer resets.
+Both paths compare each NCGR payload in sub OBJ memory before the
+loader frees its buffer, then check the
 entire 128 KiB at 0x06600000 in load order. Both bike loads write the
 same range. The three Korean labels each write 0x4000 bytes, so later
 writes replace parts of earlier ones at offsets 0xD400–0xF7FF and
@@ -432,9 +434,11 @@ link with both sets of data and restore the original build.
 ```sh
 ninja sha1
 python tools/check_title_graphics.py build/eur
+python tools/check_title_graphics.py build/eur --dma
 python tools/configure.py eur --cells cells --palettes palettes --multicells multicells
 ninja pac
 python tools/check_title_graphics.py build/eur --rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_title_graphics.py build/eur --dma --rom build/eur/pac/yugioh2011_eur.nds
 python tools/configure.py eur
 ninja rpg-refs pac-sha1
 ```

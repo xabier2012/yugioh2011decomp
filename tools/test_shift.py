@@ -4,7 +4,15 @@ import struct
 
 import pytest
 from check_shift import (
-    Layout, check_callbacks, check_main_indices, check_main_oam, check_module, destination, expected_layout,
+    GX_DMA_SITES,
+    Layout,
+    check_callbacks,
+    check_gx_dma,
+    check_main_indices,
+    check_main_oam,
+    check_module,
+    destination,
+    expected_layout,
 )
 from fix_header_crc import SECURE_AREA_CRC, crc16, secure_crc
 
@@ -52,6 +60,26 @@ def test_main_packed_indices_move_without_relocation():
         broken[address - start + 96] += 96
         with pytest.raises(SystemExit, match=f"index table word {address:#010x}"):
             check_main_indices(start, original, broken, layout)
+
+
+@pytest.mark.parametrize("module", GX_DMA_SITES)
+def test_gx_dma_pointers_follow_main_data(module):
+    sites = GX_DMA_SITES[module]
+    start = min(sites)
+    original = bytearray(max(sites) - start + 4)
+    shifted = bytearray(len(original) + 64)
+    layout = Layout("shift", {})
+    for site in sites:
+        offset = site - start
+        struct.pack_into("<I", original, offset, 0x020AEA38)
+        move = 64 if module in ("main", "ov001") and site != 0x02015F98 else 0
+        struct.pack_into("<I", shifted, offset + move, 0x020AEA38 + 96)
+    check_gx_dma(module, start, original, shifted, layout)
+    for site in sites:
+        wrong = shifted.copy()
+        wrong[site - start + layout.offset(module, site)] ^= 1
+        with pytest.raises(SystemExit, match=f"GX DMA pointer {site:#010x}"):
+            check_gx_dma(module, start, original, wrong, layout)
 
 
 def test_oam_upload_table_and_its_callbacks_move_by_different_amounts():

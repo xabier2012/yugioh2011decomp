@@ -116,8 +116,9 @@ in that order under `/RPG2D_TI/`, each with the `.LZ` prefix on its extension.
 The replay supplies decoded PAC members at the packed and direct file
 boundaries. It checks the tile request, cache flush and all 512 bytes
 passed to `GXS_LoadOBJExtPltt` at 0x02167890. The destination is offset
-0x800 in the sub engine's extended OBJ palette. Hardware transfers,
-sound and frame synchronization are stubbed.
+0x800 in the sub engine's extended OBJ palette. The replay stubs that
+palette call, sound and frame synchronization. The [tile and OAM copies](multicell.md#title-oam-uploads)
+run through the linked CPU paths.
 
 The loader frees the tile and palette buffers and retains four banks.
 The test calls 0x02179250 for the standalone sprite and 0x02179288 for

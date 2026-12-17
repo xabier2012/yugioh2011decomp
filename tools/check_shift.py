@@ -827,6 +827,15 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             *[(site, "ov031") for site in range(0x02166A2C, 0x02166A44, 4)],
             (0x02166A5C, "ov031"),
             *[(site, "ov031") for site in range(0x02166A70, 0x02166A7C, 4)],
+            # Title OAM managers, renderer callbacks and object dimensions.
+            *[(site, "ov031") for site in range(0x02166B78, 0x02166B8C, 4)],
+            (0x02166BAC, "ov031"),
+            (0x02166BB0, "main"),
+            (0x02166BC8, "ov031"),
+            (0x02166BCC, "main"),
+            (0x02166ECC, "main"),
+            (0x02166ED0, "main"),
+            *[(site, "ov031") for site in range(0x02166F50, 0x02166F64, 4)],
             *[(site, "ov031") for site in range(0x02166FA4, 0x02166FB0, 4)],
             # Sprite loader, minimap marker and the 0x550 portrait buffers.
             *[(site, "ov031") for site in range(0x0216727C, 0x02167294, 4)],
@@ -852,6 +861,8 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02167CA0, "ov031"),
             (0x02167CA4, "ov031"),
             (0x02167CC4, "main"),
+            (0x02167D04, "ov031"),
+            (0x02167D08, "ov031"),
             *[(site, "ov031") for site in range(0x0216C18C, 0x0216C198, 4)],
             *[(site, "ov031") for site in range(0x0216C2EC, 0x0216C308, 4)],
             # Command 0x400, background file wrappers, context and extension table.

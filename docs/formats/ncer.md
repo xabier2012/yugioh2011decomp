@@ -34,6 +34,9 @@ object bounds against the graphics packed with the cell bank, including
 [edited NCGR tiles and NCBR images](ncgr.md). It does not check the runtime palette or
 recompute cell attributes after a change in size or position.
 
+The [title example](multicell.md#edit-copyright-cells) traces changes
+to offsets, flips and priority through the renderer to sub screen OAM.
+
 For a subset, mirror the extracted paths below `Data_arc_pac/` under
 `--cells` and append `.csv` to each selected filename. Rerun configure when
 adding or removing files. A [raw override](pac.md#edit-compressed-members)

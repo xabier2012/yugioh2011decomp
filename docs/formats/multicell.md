@@ -154,8 +154,8 @@ one. At 0x0217B570 a nonzero first word of the context suppresses both
 draws. With zero, the code binds each slot's proxies at 0x02166F64,
 draws relative to (128, 80) and advances the animation once. The test
 checks the translations in 20.12 fixed point and the sequence pointer
-at each submission to 0x02041C5C. It intercepts renderer and transfer
-calls. The final pixels and the full 360-tick cycles remain unverified.
+at each submission to 0x02041C5C and follows the cells into [OAM](#title-oam-uploads).
+The final pixels and the full 360-tick cycles remain unverified.
 
 The replay calls 0x02179288 after the [last two loads](#selection-wing-and-wireless-icon)
 or at the missing Korean Wi-Fi request.
@@ -239,8 +239,7 @@ For each visible choice the test verifies the normal draw and blink
 ticks 1 and 4. Tick 1 skips the selected item and tick 4 draws it.
 The test checks the cursor, proxies, translations, animation pointers
 and first tick. The [wing and icon](#selection-wing-and-wireless-icon)
-follow the labels. Renderer calls are intercepted. The final pixels
-remain unverified.
+follow the labels. The final pixels remain unverified.
 
 Across 19 links the replay passed 266 standalone copyright cases,
 1,596 menu cases with all four labels and 266 Korean cases ending at
@@ -306,7 +305,7 @@ nonzero first context word suppresses both draws. Clearing either
 cell bank suppresses that sprite. On 19 links, 1,596 menu runs reached
 both draws. The replay caught 19 single-bit changes in separate copies
 of `shift-ov031` RAM, including swapped bank checks and wrong release
-addresses. The test stops at renderer submissions.
+addresses.
 
 ### Edit the wing and icon
 
@@ -364,7 +363,7 @@ standalone loads ran the slot 4 draw in isolation. The 266 Korean
 cases stopped at the missing Wi-Fi request before the menu draw.
 The test detected ten changes in private copies of shifted overlay 31
 RAM, including omission of each copyright call and changes to both
-position words. The renderer is intercepted at submission. Pixel output
+position words. Pixel output
 and the full game-driven sequence of frames remain open.
 
 ### Edit both copyright variants
@@ -385,3 +384,65 @@ overlay 31 and combined handoff builds, 288 loads transferred color
 standalone cases also checked the new node translations and clocks.
 The other 42 cases reached the missing Korean request after loading
 the copyright. No other slot's summary changed.
+
+## Title OAM uploads
+
+The [title replay](../../tools/check_title_graphics.py) runs the linked
+tile loader and renderer in Unicorn. It selects CPU copies by setting
+the DMA channel at 0x020AEA38 to −1. It compares each NCGR payload in
+sub OBJ memory before the loader frees its buffer, then checks the
+entire 128 KiB at 0x06600000 in load order. Both bike loads write the
+same range. The three Korean labels each write 0x4000 bytes, so later
+writes replace parts of earlier ones at offsets 0xD400–0xF7FF and
+0x10800–0x113FF. No Korean draw is assumed after the missing request.
+
+The test calls 0x02166B24 to initialize both managers. During drawing,
+0x02166FD4 submits cells via 0x02041C5C. The callback at 0x02166B90
+passes individual objects to 0x0203F464. An [independent calculation](../../tools/check_title_oam.py)
+selects each NANR frame by elapsed ticks and reads the NCER objects in
+cell order. It adds the draw origin, node and frame translations to
+each object, wrapping X to nine bits and Y to eight. Tile offsets use
+128-byte units. The palette index comes from the title slot.
+
+After each draw pass, the replay compares both 128-entry buffers and
+calls 0x02179428. This runs 0x02167CC8 first for the sub engine, then
+for the main engine. Each copies 1,024 bytes to OAM at 0x07000400 and
+0x07000000 respectively. The main buffer stays blank. Initialization
+fills halfwords with 192, while the reset after each upload fills
+32-bit words with 192. The comparison includes unused entries and the
+fourth halfword of each object.
+
+### Edit copyright cells
+
+Use the six [copyright edits](#edit-both-copyright-variants) in
+`palettes/RPG2D_TI/` and `multicells/RPG2D_TI/`. Copy the matching
+[NCER exports](ncer.md#edit-a-sprite) to `cells/RPG2D_TI/`. Change
+only cell 0, object 0 in each file as shown below. The last columns
+give the three attribute halfwords at 0x07000400 in the standalone draw.
+
+| File | X, Y | hflip, vflip | Priority | Original | Edited |
+| --- | --- | --- | ---: | --- | --- |
+| `title_copyright_en.lzncer.csv` | 188, −3 | 1, 0 | 2 | `209C 40C3 4000` | `2094 50C5 4800` |
+| `title_copyright_j.lzncer.csv` | −6, 2 | 0, 1 | 1 | `609C C003 4000` | `60A2 E1FB 4400` |
+
+From a default configuration with Unicorn installed, run the base
+link with both sets of data and restore the original build.
+
+```sh
+ninja sha1
+python tools/check_title_graphics.py build/eur
+python tools/configure.py eur --cells cells --palettes palettes --multicells multicells
+ninja pac
+python tools/check_title_graphics.py build/eur --rom build/eur/pac/yugioh2011_eur.nds
+python tools/configure.py eur
+ninja rpg-refs pac-sha1
+```
+
+Only eight of the 402 members changed. Across 19 links each data set
+passed 266 standalone draws and 1,596 complete menus, each with 27
+passes and nine separate label probes during blinking. Another 266
+loads stopped at the missing Korean file. The replay detected twelve
+individual RAM changes in `shift-ov031`, including skipped submissions,
+uploads and resets. The test controls the frame boundaries and stops
+at the extended palette call for colors. Pixel output, DMA timing and
+the menu under game control remain open.

@@ -22,12 +22,15 @@ from check_rpg_paths import (
     graphics_members,
 )
 from check_shift import check
+from check_title_oam import SUB_TILES, TitleCells, TitleOam
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
     UC_ARM_REG_PC,
     UC_ARM_REG_R0,
     UC_ARM_REG_R1,
+    UC_ARM_REG_R2,
+    UC_ARM_REG_R3,
     UC_ARM_REG_R4,
     UC_ARM_REG_SP,
 )
@@ -66,7 +69,8 @@ class TitleSlot:
         self.stem = stem
         self.requests = [stem + ".LZ" + ext for ext in ("NCER", "NANR", "NMCR", "NMAR", "NCGR", "NCLR")]
         files = [members[path[1:].lower()] for path in self.requests]
-        _, animation, groups, timeline, self.tiles, palette = files
+        cells, animation, groups, timeline, self.tiles, palette = files
+        self.cells = TitleCells(cells, animation, TILE_OFFSETS[number])
         if any(len(data) > limit for data, limit in zip(files, BUFFER_SIZES, strict=True)):
             raise ValueError(f"{stem}: member exceeds replay buffer")
         offsets = nclr.color_offsets(palette)
@@ -116,8 +120,32 @@ class TitleReplay(MulticellBuffers):
 
     def __init__(self, root, members):
         super().__init__(root, members)
+        self.oam = TitleOam(self)
         loader = self.addr["func_ov031_02167644"]
         self.cpu.hook_add(UC_HOOK_CODE, self.enter_loader, begin=loader, end=loader)
+
+    def intercept(self, cpu, pc, size, name):
+        # Observe the outer draws and tile loads without replacing the linked renderer.
+        caller = cpu.reg_read(UC_ARM_REG_LR)
+        if name == self.RELEASE and self.current and cpu.reg_read(UC_ARM_REG_R0) == self.current.buffers[4]:
+            slot = self.current
+            start = SUB_TILES + TILE_OFFSETS[slot.number]
+            if cpu.mem_read(start, len(slot.tiles) - 0x30) != slot.tiles[0x30:]:
+                raise SystemExit(f"{slot.stem}: sub OBJ tile upload mismatch")
+        if name == self.FLUSH and (
+            caller == self.addr[self.TILES] + 0x68
+            or self.addr["func_0203f5fc"] <= caller < self.addr["func_0203f924"]
+        ):
+            return
+        if name in self.DRAW_HOOKS or name == self.TILES:
+            # The cell renderer applies a separate translation for bike animation frames.
+            if self.addr[self.DRAW] <= caller < self.addr[self.DRAW] + 0x14C:
+                return
+            regs = (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)
+            self.transfer(name, *(cpu.reg_read(reg) for reg in regs))
+            self.calls.append(name)
+            return
+        super().intercept(cpu, pc, size, name)
 
     def enter_loader(self, cpu, pc, size, data):
         if not self.loaders:
@@ -161,6 +189,7 @@ class TitleReplay(MulticellBuffers):
                 check("title renderer", x, self.addr["data_ov031_021b8534"])
                 check("title renderer flag", self.word(x + 0x84) & 2, 2)
                 self.transfers.append((name, self.word(x + 8), self.word(x + 12), self.word(x + 0x88) >> 16))
+                return 0
             return super().transfer(name, x, y, z, w)
         return 0
 
@@ -209,6 +238,8 @@ class TitleReplay(MulticellBuffers):
             check(f"slot {i} clock", self.word(animator + 0x10), (tick % duration) << 12)
         if self.calls != expected or self.transfers != submissions:
             raise SystemExit(f"title draw calls {self.calls}, submissions {self.transfers}, expected {submissions}")
+        if sprites:
+            self.oam.frame(sprites)
 
     def menu_pass(self, context, offset):
         # The three branches in the title update keep the context in r4.
@@ -281,6 +312,7 @@ class TitleReplay(MulticellBuffers):
                     check("title cursor", self.word(cursor), y << 12)
 
     def load(self, selector, direct, menu, language=0):
+        self.current = None
         suffix = "EN" if selector else "j"
         slots = [TitleSlot(4, f"/RPG2D_TI/title_copyright_{suffix}", self.members)]
         self.language = LANGUAGES[language]
@@ -307,6 +339,8 @@ class TitleReplay(MulticellBuffers):
         if missing:
             requests.append("/RPG2D_TI/title_wifi_KR.LZNCER")
         self.begin(requests, [STACK - frame - 0x130] * len(requests), direct)
+        tile_image = bytearray(b"\xA5" * 0x20000)
+        cpu.mem_write(SUB_TILES, bytes(tile_image))
         cpu.mem_write(owner, bytes(0x134))
         cpu.mem_write(context + 0x30, bytes(0x64 * len(BANK_OFFSETS)))
         self.store(addr["gGameState"] + 0x30, selector)
@@ -332,19 +366,19 @@ class TitleReplay(MulticellBuffers):
             self.loaders = [(slot, base + offset) for slot, offset in zip(loads, offsets[:len(loads)], strict=True)]
             if missing:
                 self.store(work + 3 * 4, 0)
-                cpu.emu_start(base, base + 0x354, count=140000)
+                cpu.emu_start(base, base + 0x354, count=300000)
                 check("missing title request", cpu.reg_read(UC_ARM_REG_PC),
                       addr["FS_OpenFile" if direct else "File_Load"])
                 check("unavailable title files", len(self.pending), 1)
                 self.pending.clear()
                 cpu.reg_write(UC_ARM_REG_SP, STACK)
             else:
-                self.run(base, RETURN, limit=180000)
+                self.run(base, RETURN, limit=400000)
                 check("menu stack", cpu.reg_read(UC_ARM_REG_SP), STACK)
         else:
             base = addr["func_ov031_0217919c"]
             self.loaders = [(slots[0], base + 0x80)]
-            self.run(base, RETURN)
+            self.run(base, RETURN, limit=40000)
             check("copyright stack", cpu.reg_read(UC_ARM_REG_SP), STACK)
         io = self.DIRECT if direct else self.PACKED
         sync = ("Sound_Update", "func_02052f50")
@@ -358,6 +392,13 @@ class TitleReplay(MulticellBuffers):
             raise SystemExit(f"title calls {self.calls}, pending {self.pending}, released {self.released}")
         for slot in slots:
             self.verify_slot(slot)
+            # Later transfers overwrite the shared bike range and parts of the KR labels.
+            start = TILE_OFFSETS[slot.number]
+            tile_image[start:start + len(slot.tiles) - 0x30] = slot.tiles[0x30:]
+        if cpu.mem_read(SUB_TILES, len(tile_image)) != tile_image:
+            raise SystemExit("title sub OBJ memory differs from the ordered tile transfers")
+        if not missing:
+            self.oam.start()
         if not menu:
             # Exercise the draw routine separately with the standalone loader's banks.
             self.calls.clear()

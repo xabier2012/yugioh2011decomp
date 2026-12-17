@@ -193,8 +193,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    slot 11 record. Both paths reach the next Main Phase 1 request after
    the Standby and Main banners. The [phase cursor test](shift.md#phase-cursors-and-main-phase-2)
    selects End after a draw and follows Battle through Main Phase 2
-   with live input and playback. Next, trace notification 14 when
-   Battle ends. Verify display timing and a full turn in game.
+   with live input and playback. The [command replay](shift.md#battle-and-end-commands)
+   checks the Battle field writes and both players' lists at End.
+   Next, follow notification 6 through the localized turn banner at
+   0x02160FCC. Verify display timing and a full turn in game.
 
 ## Phase 5 — Editable data (in progress)
 

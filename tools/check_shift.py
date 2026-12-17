@@ -237,7 +237,15 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             # Phase notifications, banner update, HUD counters and asset tables.
             (0x02146220, "ov003"),
             (0x02149A30, "main"),
+            *[(site, "ov003") for site in range(0x02149A34, 0x02149A40, 4)],
             *[(site, "ov003") for site in range(0x02149A64, 0x02149A70, 4)],
+            # Commands 20, 29 and 3 share active command, query and queue state.
+            *[(site, "ov003") for site in range(0x021BB11C, 0x021BB128, 4)],
+            (0x021BC24C, "ov003"),
+            (0x021BC250, "ov003"),
+            (0x021C1370, "ov003"),
+            (0x021C1374, "ov003"),
+            (0x021C1384, "ov003"),
             (0x0214C028, "ov003"),
             (0x02160A1C, "main"),
             *[(site, "ov003") for site in range(0x02160A20, 0x02160A3C, 4)],

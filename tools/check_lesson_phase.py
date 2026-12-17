@@ -5,7 +5,7 @@ from check_draw_effect import resolve_draw_effect
 from check_draw_icon import draw_prompt, phase_prompt
 from check_phase_display import display_transfers, phase_display
 from check_shift import check
-from unicorn import UC_HOOK_CODE
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
     UC_ARM_REG_PC,
@@ -221,6 +221,17 @@ class PhaseButtons:
         start = module[1] + module[2]
         initial = bytes(cpu.mem_read(start, module[3]))
         calls = []
+        battle = field + 0x954
+        writes = []
+
+        def field_write(uc, access, site, size, value, data):
+            writes.append((site - battle, size, value))
+
+        def dispatched(uc, pc, size, data):
+            # At the Thumb return from the ARM dispatcher, before the next notification.
+            if calls and calls[-1][0] == "notify" and calls[-1][1] in (10, 14, 76):
+                state = tuple(word(battle + i) for i in range(0, 16, 4))
+                calls.append(("field", uc.reg_read(UC_ARM_REG_R0), tuple(writes), state))
 
         def observe(uc, pc, size, name):
             args = tuple(uc.reg_read(reg) for reg in (
@@ -250,7 +261,8 @@ class PhaseButtons:
                 uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
             elif name in ("sound", "notify"):
                 calls.append((name, *args))
-                if name == "notify" and args[0] in (4, 5, 38):
+                if name == "notify" and args[0] in (4, 5, 10, 14, 38, 76):
+                    writes.clear()
                     return
                 uc.reg_write(UC_ARM_REG_R0, 0)
                 uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
@@ -400,9 +412,12 @@ class PhaseButtons:
             ):
                 pc = addr[symbol]
                 hooks.append(cpu.hook_add(UC_HOOK_CODE, observe, name, begin=pc, end=pc))
+            pc = addr["func_ov003_0219c99c"] + 0x84
+            hooks.append(cpu.hook_add(UC_HOOK_CODE, dispatched, begin=pc, end=pc))
+            hooks.append(cpu.hook_add(UC_HOOK_MEM_WRITE, field_write, begin=battle, end=battle + 15))
             for player in (0, 1):
                 for slot, index in ((3, 19), (3, 20), (5, 20)):
-                    # Repeat accepted changes with player zero already on screen.
+                    # Repeat with player zero already on screen and populated lists at End.
                     for shown in ((False, True) if index == 20 else (False,)):
                         cpu.mem_write(start, initial)
                         owner = addr["data_ov003_022972d4"] + 12
@@ -410,7 +425,8 @@ class PhaseButtons:
                         if shown:
                             store(owner, 0)
                         self.check_phase_change(
-                            panel, calls, output, start, len(initial), player, slot, index, files, events
+                            panel, calls, output, start, len(initial), player, slot, index, files, events,
+                            seed_lists=shown,
                         )
         finally:
             for handle in hooks:
@@ -437,7 +453,8 @@ class PhaseButtons:
         check("query after touch", word(query + 0x4C), 0 if accepted else 2)
         check("request after touch", word(query + 0x6C), 13 + slot if accepted else 0)
 
-    def check_phase_change(self, panel, calls, output, start, size, player, slot, index, files, events):
+    def check_phase_change(self, panel, calls, output, start, size, player, slot, index, files, events,
+                           *, seed_lists):
         """Let the duel update open its own query and dispatch the resulting command."""
         cpu, addr, word, store = self.cpu, self.addresses, self.word, self.store
         duel = addr["data_ov003_0229dd14"]
@@ -572,7 +589,7 @@ class PhaseButtons:
                 guard = bytes((7 | player << 7,)) if replay and slot == 3 else b"\xCC"
                 if cpu.mem_read(output - 1, 10) != record + tail + guard:
                     raise SystemExit(f"phase change corrupted record for player {player}, slot {slot}")
-                self.check_phase_responses(update, scan, player, slot, replay, output, count, cursor)
+                self.check_phase_responses(update, scan, player, slot, replay, output, count, cursor, seed_lists)
             if slot == 5:
                 other = player ^ 1
                 check("local player after End", word(self.player), player)
@@ -640,7 +657,13 @@ class PhaseButtons:
         check("close Battle command", self.word(queue), 29 | player << 15)
         check("close Battle arguments", self.word(queue + 4), 0)
         with display_transfers(self, files, events, player):
-            update(3, 22, phase=3, expected=(("notify", 14, 0, 0, 0), ("notify", 38, 0, 0, 0)))
+            self.check_battle_field(player, 14)
+            update(3, 22, phase=3, expected=(
+                ("notify", 14, 0, 0, 0),
+                ("field", 1, ((0, 4, 0),), (0, 0, player, 0xFFFFFFFF)),
+                ("notify", 38, 0, 0, 0),
+            ))
+        check("close Battle query type", self.word(self.addresses["data_ov003_0229dd94"] + 4), 10)
         update(3, 22, phase=3, expected=scan(player ^ 1, replay, full=True), limit=400000)
         update(3, 22, phase=3, expected=() if replay else (("action", 8, player ^ 1, 0),))
         for _ in range(3):
@@ -869,7 +892,43 @@ class PhaseButtons:
             reads = (("genre", 0x5580),) if field else ()
             update(stage, stage, phase=phase, expected=(("notify", 38, 0, 0, stage),) + reads, limit=500000)
 
-    def check_phase_responses(self, update, scan, player, slot, replay, output, count, cursor):
+    def check_battle_field(self, player, notice):
+        # Notification 5 has already set all three words before command 20 runs.
+        field = self.addresses["data_ov003_022963f8"]
+        for offset, value in enumerate((1, 0, player, 0xFFFFFFFF)):
+            site = field + 0x954 + 4 * offset
+            check(f"before notification {notice} at {site:#x}", self.word(site), value)
+
+    def check_end_lists(self, update, player, seed_lists):
+        """Command 3 marks the counted entries of two lists on each side before Draw."""
+        players = self.addresses["data_ov003_0229ac94"]
+        expected = {}
+        for side in range(2):
+            base = players + side * 0xB3C
+            for count, start, length in ((0x14, 0x55C, 1 + side), (0x1C, 0x7B4, 2 - side)):
+                length = length if seed_lists else 0
+                expected[base + count] = length
+                # Leave a nonzero guard immediately beyond the count, including empty lists.
+                for i in range(length + 1):
+                    card = (0x1144, 0x1567, 0x1234)[i] | side << 14
+                    if i == 1 and i < length:
+                        card |= 0x200000  # The second entry is already marked.
+                    site = base + start + 4 * i
+                    check("initial list entry", self.word(site), 0)
+                    self.store(site, card)
+                    expected[site] = card | 0x200000 if i < length else card
+                check("initial list count", self.word(base + count), 0)
+                self.store(base + count, length)
+        update(5, 2, phase=5, queued=1, expected=(
+            ("notify", 76, player, 0, 0),
+            ("field", 0, (), (0, 0, 0, 0)),
+            ("notify", 38, 0, 0, 0),
+        ))
+        for site, value in expected.items():
+            check(f"End list at {site:#x}", self.word(site), value)
+            self.store(site, 0)
+
+    def check_phase_responses(self, update, scan, player, slot, replay, output, count, cursor, seed_lists):
         """Check both response scans, then the battle query or the turn change."""
         addr, word = self.addresses, self.word
         query = addr["data_ov003_0229dd94"]
@@ -898,8 +957,15 @@ class PhaseButtons:
         if slot == 3:
             update(3, 22, phase=3, queued=1)
             command(20, player)
-            update(3, 22, phase=3, expected=(("notify", 10, player, 0, 0), ("notify", 38, 0, 0, 0)))
+            self.check_battle_field(player, 10)
+            writes = ((8, 4, player), (0, 4, 1), (12, 4, 0xFFFFFFFF))
+            update(3, 22, phase=3, expected=(
+                ("notify", 10, player, 0, 0),
+                ("field", 1, writes, (1, 0, player, 0xFFFFFFFF)),
+                ("notify", 38, 0, 0, 0),
+            ))
             command(20, player, running=True)
+            check("battle query type", word(query + 4), 1)
             check("battle query", word(query + 0x4C), 3)
             check("battle query side", word(query + 0x74), player)
             check("battle query pending", word(query + 0x54), 0)
@@ -908,7 +974,7 @@ class PhaseButtons:
                 update(stage, step, phase=5)
             update(5, 1, phase=5, queued=1)
             command(3, player)
-            update(5, 2, phase=5, queued=1, expected=(("notify", 76, player, 0, 0), ("notify", 38, 0, 0, 0)))
+            self.check_end_lists(update, player, seed_lists)
             command(3, player, running=True)
             command(4, player)
             other = player ^ 1

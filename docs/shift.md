@@ -1498,7 +1498,7 @@ at 0x0219D470 with the real command dispatcher. Start with an empty field,
 8,000 LP per side at 0x0229AC94 (stride 0xB3C), phase 2 and turn word 1.
 Zero LP can end the duel before the phase handler runs. The test starts
 at stage 3, step 2 in 0x0229DD14 (+0x74 and +0x78). It intercepts sound
-and notification 54. Notifications 4, 5 and 38 run in the overlay.
+and notification 54. The overlay handles the [phase and turn notifications](#phase-response-scans).
 
 The first update reaches 0x0219D320 through the table at 0x0226D2B0.
 Stage 3 calls 0x0225694C through 0x0226D2C8. It opens query 2 via
@@ -1670,8 +1670,9 @@ bytes on either side of the record.
   the new player. Command 2 then runs for that player and stage 1 queues
   command 10 for the [draw phase](#draw-phase-after-a-turn-change).
 
-The replay executes notifications 4, 5 and 38 and intercepts the other
-notifications and sound requests. It detected 12 single-bit changes in
+The replay executes notifications 4, 5, [10, 14](#battle-and-end-commands),
+38 and 76. It intercepts the other notifications and sound requests.
+The response checks detected 12 single-bit changes in
 separate copies of `shift-ov003` memory. The field has no playable cards.
 Responses with cards in play and a visible turn in melonDS remain open.
 
@@ -1891,8 +1892,8 @@ Playback consumes the same record for each field setup.
 
 The static tests cover 113 more pointers in 15 overlay 3 routines.
 Twelve single-bit changes to commands, notifications and the list
-insertion failed the shifted replay. The test runs notifications 4,
-5 and 38. It observes the other notifications with their handlers stubbed.
+insertion failed the shifted replay. The [phase replay](#phase-response-scans)
+still intercepts the effect notifications.
 Summoning the card, rendering the response prompts and playing the
 turn in melonDS remain open.
 
@@ -1933,8 +1934,40 @@ and End. Live input and playback reach stage 3, step 30 with request
 18 and seven actions in 14 bytes. The test checks both guards and the
 cursor. Eight single-bit changes in separate copies of `shift-ov003`
 RAM failed the checks for field scans, control resets and button masks.
-Notification 14 is intercepted. Attacks, playable responses and a
-visible turn in melonDS remain open.
+
+#### Battle and End commands
+
+Run the [phase cursor test](#phase-cursors-and-main-phase-2). The
+[replay](../tools/check_lesson_phase.py) checks the return from
+0x02148AA0 at 0x0219CA20, before notification 38 reloads the icons.
+It records 32-bit writes to the four words at 0x022963F8 + 0x954.
+Notification 5 already sets the Battle state to `1, 0, player, -1`.
+Checking only the final values would miss a skipped write in command 20.
+
+| Command | Handler | Notification | Writes relative to 0x022963F8 | Return |
+| --- | --- | --- | --- | --- |
+| 20 | 0x021BB0DC | 10 | Player at +0x95C, 1 at +0x954, then -1 at +0x960 | 1 |
+| 29 | 0x021BC224 | 14 | Zero at +0x954, preserving the player and -1 | 1 |
+| 3 | 0x021C12F0 | 76 | None in these four words | 0 |
+
+Commands 20 and 29 write 1 and 10 respectively to 0x0229DD94 + 4.
+Notification 76 takes the default return at 0x0214B440. The caller
+then sets bit 21 in each counted word of two lists per player. From
+0x0229AC94 with stride 0xB3C, the counts at +0x14 and +0x1C govern the
+lists at +0x55C and +0x7B4 respectively.
+
+With the initial HUD owner set to -1, all counts are zero. With player
+zero already shown, the test supplies lengths 1 and 2 for side zero
+and 2 and 1 for side one. Each two-entry list includes a word with
+bit 21 already set. The test checks the counts, entries and one guard
+per list, then restores the empty lists before the next player draws.
+
+The static checks cover eleven additional pointers in the dispatcher
+and three handlers. Ten single-bit changes in separate copies of
+`shift-ov003` RAM failed the replay, including a redirected write that
+left all four field values unchanged. Notification 6 still needs the
+`nextturn_#_a_2011` load at 0x021610A0. Attacks, playable responses and
+a visible turn in melonDS remain open.
 
 #### Main menu destinations
 

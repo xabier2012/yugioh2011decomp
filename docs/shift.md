@@ -1760,12 +1760,51 @@ The [static test](../tools/check_shift.py) also checks 56 pointers
 in these routines. Rendering the draw, the complete notification 4
 handler and a full turn in the emulator remain open.
 
-Run `python tools/check_transition.py build/eur build/eur/shift-ov003`
-to include the draw path. Eight cases per link cover both players, two
-initial HUD states and touch or playback. Ten single-bit changes in
-separate copies of shifted overlay 3 memory failed the checks. The replay
-stops before moving a card into the hand. The visible draw and timing
-in a running duel remain open.
+#### Responses after a draw
+
+Run `python tools/check_transition.py build/eur build/eur/shift build/eur/shift-ov003`.
+The [phase test](../tools/check_lesson_phase.py) runs nine cases for
+each combination of player, initial HUD state and live input or playback.
+All 72 cases start from an accepted draw request. Playback receives the
+bytes recorded by the corresponding live case.
+
+After command 0x56, stage 1 step 8 scans the drawing player and then
+the opponent. Each scan makes 62 speed checks. Each pass records action
+8 with the side in bit 7 and a zero argument. Without an effect, step 9
+repeats the pair with 48 checks per side. The cursor has now advanced
+from eight to sixteen bytes. Step 10 leads to stage 2, which queues
+Standby command 11 with the drawing side in bit 15.
+
+For the field cases, the test places Arcana Force XXI - The World
+(CID 0x1DA5) in an opposing slot before the draw. Slot offsets below
+are relative to the player record plus 0x14 times the slot number.
+The card word at +0x34 includes the opponent's side in bit 14.
+The test sets +0x3C to 1 and supplies the eight bytes requested by
+`Card_GetGenres` from the linked `bin2/CARD_Genre.bin` at 0x5580.
+
+| Opposing slot | +0x40 | +0x44 before the check | Result |
+| --- | --- | --- | --- |
+| 0 or 4 | 1 | Clear | Set bit 27, queue command 0x29 and stay at step 8 |
+| 0 | 0 or 2 | Clear | Evaluate the effect and continue to step 9 |
+| 0 | 1 | Bit 27 | Skip the effect and continue to step 9 |
+| 4 | 1 | Bit 26 | Skip the effect and continue to step 9 |
+
+At 0x02253E76 the handler calls 0x02253994 with the other side and
+CID 0x1DA5. The loop checks slots 0–4. The callback at 0x021FDFCC
+accepts value 1 for effect 1. In that case the pending count at
+0x0229A9FC +0x54 becomes 1. The call at 0x022539E6 requests bit 27
+through 0x021D2A40. The queue holds the side in bit 15, the slot in
+the upper halfword and 0x0001001B in the argument word. The action
+cursor stops at twelve bytes.
+
+The [static check](../tools/check_shift.py) covers 18 additional
+pointers including both Thumb entries at 0x0228ABF8 and 0x0228AC10.
+Eight single-bit changes in isolated shifted overlay 3 memory failed
+the replay. These cases stop at the queued commands. A separate trace
+of the next poll reached `File_Load` for `/Duel2D/info_icons_3.LZ5bg`
+after command 0x29 (LR 0x02021C45) and `/Duel2D/phase_name_sp.LZ5bg`
+after command 11 (LR 0x02184AF8). Summoning the card, resolving the
+effect and playing the turn in melonDS remain open.
 
 #### Main menu destinations
 

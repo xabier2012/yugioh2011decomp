@@ -19,6 +19,18 @@ SELECT = "func_ov003_0217e814"
 HIT = "func_ov003_0217ed44"
 DRAW = "func_ov003_0217f068"
 ADVANCE = "func_020403a4"
+# Initial hand, deck and optional opposing field slot (index, +0x40 value, +0x44 flags).
+DRAW_CASES = (
+    ((), (), None),
+    ((), (0x1567,), None),
+    ((0x1144,), (0x1567, 0x1234), None),
+    ((), (0x1567,), (0, 1, 0)),
+    ((), (0x1567,), (4, 1, 0)),
+    ((), (0x1567,), (0, 0, 0)),
+    ((), (0x1567,), (0, 2, 0)),
+    ((), (0x1567,), (0, 1, 1 << 27)),
+    ((), (0x1567,), (4, 1, 1 << 26)),
+)
 TILES = (0x11780, 0x11B80, 0x12180, 0x12780, 0x12F80, 0x13980)
 # Each row gives the cell indices at ticks 0, 8, 16 and 24 in sequence 3.
 CELLS = ((0, 1), (0, 1, 0, 2), (0, 1, 2, 1), (2, 3), (2, 3, 4, 3), (3, 4, 5, 6))
@@ -222,6 +234,18 @@ class PhaseButtons:
                 calls.append((name, *args[:3]))
             elif name == "speed":
                 calls.append((name, args[0]))
+            elif name == "genre":
+                path, dest, offset, length = args
+                expected = b"bin2/CARD_Genre.bin\0"
+                if uc.mem_read(path, len(expected)) != expected:
+                    raise SystemExit("unexpected partial file read during draw")
+                check("The World genre offset", offset, 0x5580)
+                check("genre size", length, 8)
+                data = cards["card_genre.bin"][offset:offset + length]
+                check("genre payload", len(data), length)
+                uc.mem_write(dest, data)
+                calls.append(("genre", offset))
+                uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
             elif name in ("sound", "notify"):
                 calls.append((name, *args))
                 if name == "notify" and args[0] in (5, 38):
@@ -368,6 +392,9 @@ class PhaseButtons:
                 ("draw", "func_ov003_0224c28c"),
                 ("scan", "func_ov003_0224c820"),
                 ("speed", "Card_GetSpellSpeed"),
+                ("genre", "File_ReadPart"),
+                ("effect", "func_ov003_021d3230"),
+                ("flag", "func_ov003_021d2a40"),
             ):
                 pc = addr[symbol]
                 hooks.append(cpu.hook_add(UC_HOOK_CODE, observe, name, begin=pc, end=pc))
@@ -490,6 +517,7 @@ class PhaseButtons:
         opcode = (player << 15) | (10 + slot)
         record = bytes((0xCC, 7 | player << 7, slot, 8 | (player ^ 1) << 7, 0))
         responses = bytes((8 | player << 7, 0, 8 | (player ^ 1) << 7, 0))
+        draw_records = {}
         for replay in (False, True):
             if replay:
                 # Rewind the field and the cursor, retaining the actual touch record.
@@ -541,13 +569,29 @@ class PhaseButtons:
                 if not replay:
                     self.touch_draw(panel, calls, other)
                 accepted = bytes(cpu.mem_read(start, size))
-                for hand, deck in (((), ()), ((), (0x1567,)), ((0x1144,), (0x1567, 0x1234))):
+                # Each branch starts from the same accepted input. Replay its own recorded passes.
+                for case in DRAW_CASES:
+                    hand, deck, field = case
                     cpu.mem_write(start, accepted)
-                    self.check_draw_transfer(update, scan, other, replay, hand, deck)
+                    store(cursor, output + 8)
+                    tail = draw_records[case] if replay else b""
+                    cpu.mem_write(output + 8, tail.ljust(9, b"\xCC"))
+                    self.check_draw_transfer(update, scan, other, replay, hand, deck, field)
                     check("draw response count", word(count), 4)
                     check("draw response cursor", word(cursor), output + 8)
-                    if cpu.mem_read(output - 1, 10) != record + responses + b"\xCC":
-                        raise SystemExit("draw changed the phase record")
+                    pairs = 0
+                    if deck:
+                        pairs = self.check_draw_responses(
+                            update, scan, other, replay, field, output, count, cursor
+                        )
+                    passes = bytes((8 | other << 7, 0, 8 | player << 7, 0)) * pairs
+                    check("final draw count", word(count), 4 + 2 * pairs)
+                    check("final draw cursor", word(cursor), output + 8 + len(passes))
+                    if cpu.mem_read(output - 1, 18) != record + responses + passes.ljust(9, b"\xCC"):
+                        raise SystemExit(f"draw corrupted the action log for {case}")
+                    if not replay:
+                        draw_records[case] = bytes(cpu.mem_read(output + 8, len(passes)))
+                cpu.mem_write(output + 8, b"\xCC")
             elif cpu.mem_read(output - 1, 10) != record + responses + b"\xCC":
                 raise SystemExit(f"wrong phase responses for player {player}, slot {slot}")
 
@@ -625,7 +669,7 @@ class PhaseButtons:
         check("draw accepted", word(query + 0x58), 1)
         check("manual draw request", word(query + 0x6C), 12)
 
-    def check_draw_transfer(self, update, scan, player, replay, hand, deck):
+    def check_draw_transfer(self, update, scan, player, replay, hand, deck, field):
         """Run command 0x56 with an empty deck, the last card or two distinct cards."""
         addr, word, store = self.addresses, self.word, self.store
         queue = addr["data_ov003_02299b68"]
@@ -644,6 +688,14 @@ class PhaseButtons:
                         check(f"{label} card {site:#x}", word(site), entries[i] if i < len(entries) else 0)
 
         cards("initial", (), ())
+        if field:
+            # Arcana Force XXI - The World in a controlled opposing monster slot.
+            slot, value, flags = field
+            base = other + slot * 0x14
+            store(base + 0x34, 0x1DA5 | (player ^ 1) << 14)
+            store(base + 0x3C, 1)
+            store(base + 0x40, value)
+            store(base + 0x44, flags)
         for offset, start, entries in ((0xC, 0x124, hand), (0x10, 0x304, deck)):
             store(side + offset, len(entries))
             for i, card in enumerate(entries):
@@ -669,8 +721,63 @@ class PhaseButtons:
         target = 22 | player | len(hand) << 6
         update(1, 8, phase=0, busy=1, expected=(("notify", 26, 0, 26 | player, target),))
         cards("after transfer", hand + deck[:1], deck[1:])
-        update(1, 8, phase=0, expected=scan(player, replay, draw=True))
+        reads = (("genre", 0x5580),) if field else ()
+        update(1, 8, phase=0, expected=reads + scan(player, replay, draw=True), limit=400000)
         cards("after response scan", hand + deck[:1], deck[1:])
+
+    def check_draw_responses(self, update, scan, player, replay, field, output, count, cursor):
+        """Check automatic passes and the opponent's optional field effect after a draw."""
+        addr, word = self.addresses, self.word
+        query = addr["data_ov003_0229dd94"]
+        queue = addr["data_ov003_02299b68"]
+        other = player ^ 1
+        pending = addr["data_ov003_0229a9fc"] + 0x54
+        window = addr["data_ov003_0229ab7c"] + 0x18
+        check("initial draw effect", word(pending), 0)
+
+        def passes(step, first):
+            for i, side in enumerate((player, other)):
+                # The transfer itself ran the first scan at step 8.
+                if step != 8 or i:
+                    update(1, step, phase=0, expected=scan(side, replay, draw=step == 8), limit=400000)
+                check("draw response side", word(query + 0x74), side)
+                check("before draw pass", word(count), first + i)
+                action = () if replay else (("action", 8, side, 0),)
+                update(1, step, phase=0, expected=action)
+                check("after draw pass", word(count), first + i + 1)
+                check("draw pass cursor", word(cursor), output + 2 * (first + i + 1))
+            update(1, step, phase=0)
+
+        passes(8, 4)
+        expected = ()
+        triggered = False
+        if field:
+            slot, value, flags = field
+            flag_word = addr["data_ov003_0229ac94"] + other * 0xB3C + slot * 0x14 + 0x44
+            check("before field effect", word(flag_word), flags)
+            if not flags:
+                expected = (("effect", other, slot, 1, 0),)
+                triggered = value == 1
+        if triggered:
+            update(1, 8, phase=0, queued=1, expected=expected + (("flag", other, slot, 27, 1),))
+            check("after field effect", word(flag_word), 1 << 27)
+            check("draw effect active", word(pending), 1)
+            check("draw window held", word(window), 1)
+            check("field flag command", word(queue), 0x29 | other << 15 | slot << 16)
+            check("field flag arguments", word(queue + 4), 0x1001B)
+            return 1
+        update(1, 9, phase=0, expected=expected)
+        if field:
+            check("unchanged field flags", word(flag_word), flags)
+        check("no draw effect", word(pending), 0)
+        check("draw window closed", word(window), 0)
+        passes(9, 6)
+        for stage, step in ((1, 10), (2, 0)):
+            update(stage, step, phase=0)
+        update(2, 1, phase=0, queued=1)
+        check("standby command", word(queue), 11 | player << 15)
+        check("standby arguments", word(queue + 4), 0)
+        return 2
 
     def check_phase_responses(self, update, scan, player, slot, replay, output, count, cursor):
         """Check both response scans, then the battle query or the turn change."""

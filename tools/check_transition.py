@@ -1998,7 +1998,8 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     bin2 = {
         name: data
         for name, data in pac.parse_pac(archives["Data_arc_pac/bin2.pac"])
-        if name.startswith(("game_indx_", "game_text_")) or name in ("card_prop.bin", "card_intid.bin")
+        if name.startswith(("game_indx_", "game_text_"))
+        or name in ("card_prop.bin", "card_intid.bin", "card_genre.bin")
     }
     members = {
         f"/{group.lower()}/{name}"
@@ -2659,7 +2660,8 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "18 dialogue exits and follow-ups, page turns, cursors and card state icons in 7 languages, "
         "both OAM managers and uploads, duel timer sprites, BG0 controls, duel rotations and side markers, "
         "duel file tables, phase button assets, hit tests, animations, 17 input cases, phase playback and banners, "
-        "response scans, battle queries, turn changes, deck taps, draw transfers and empty decks, "
+        "response scans, battle queries, turn changes, deck taps, draw transfers, empty decks, "
+        "draw responses and standby requests, "
         "duel start animation, duel cleanup, "
         "14 routes in 31, 0xA81 deck selection, 0xA82, 72 profile weight cases, portrait orientation and loads, "
         "13 post-duel modes and 49 deck pairs, 35 -> 18, "

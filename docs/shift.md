@@ -1036,6 +1036,9 @@ records the cache flush requests. It executes the SDK copies into
 emulated memory and checks every video write, the bytes on both sides
 of the destination and the restored VRAM bank masks.
 
+* **Four dispatch cases.** Trace the default walk with a nonstandard
+  header size, an unknown block, a trailing decoy and palette offsets
+  −1 and −2. Intercept the alternate reader and verify its return value.
 * **31 palette cases.** Each of the ten layers gets a normal load
   and a shortened extended load. The latter use E and F on main, H
   and I on sub. Negative slots or offsets and a zero size skip the
@@ -1046,6 +1049,13 @@ of the destination and the restored VRAM bank masks.
   destinations. Both OBJ layers skip the copy. A synthetic offset of
   0xFFFF0 still uses the BG base. The direct copies to 0x00100000
   and 0x02230000 bypass both the flush and the layer switch.
+* **40 tile cases.** Distinct character and screen bases separate the
+  destinations on both engines. Check BGDT modes 9 and 10, OBJD with
+  the BGDT skip bit set, layer 15, empty tables, disabled uploads,
+  alignment and the last tile byte count before the flush.
+* **Eight packed clears.** Compare all 4,096 bytes and both guards for
+  the two [overlay 8 rectangles](code_progress.md#ntbg-graphics-loading),
+  odd edges, single pixels and empty rectangles.
 * **200 block offsets.** Eight width and height combinations include
   31, 32, 33 and 64 cells. Each axis uses −1, 0, 31, 32 and 63.
 * **27 map cases.** Eight inputs each run on a BG screen and in RAM.
@@ -1053,6 +1063,18 @@ of the destination and the restored VRAM bank masks.
   The test checks scratch allocation, unchanged input, the ordered copy
   arguments and final bytes. This includes [overlapping rows](formats/ntbg.md#background-map-transfers)
   that a final screen comparison alone would miss.
+
+With `--all-blocks`, the test also sends all 555 OBJD members through
+the default reader with palettes disabled. At the GX boundary it checks
+the main OBJ transfer against the editor's tile offset and byte count,
+then verifies the table pointer, entry count, shape, mode and columns.
+
+The [graphics loader](code_progress.md#ntbg-graphics-loading) moves to
+0x0201BA44 in `shift` and `gLastTileSize` moves to 0x021111E0. All 39
+references in the unit resolve in each of the 19 layouts. Separate
+single-bit changes to 21 instructions in shifted RAM all failed the
+replay. Starting with both mode bits set and all pixel bits set catches
+incomplete masks that would otherwise leave zero bits unchanged.
 
 In `shift`, [all four functions](code_progress.md#palette-and-screen-transfers)
 move by 64 bytes to 0x0201B620, 0x0201B740, 0x0201B7E0 and 0x0201B9F0.

@@ -8,6 +8,7 @@ from collections import Counter
 from pathlib import Path
 
 import bgmap
+import bgtiles
 import ntbg
 import pac
 from check_shift import check
@@ -26,6 +27,7 @@ TARGET = 0x02200000
 MEMBER = 0x02210000
 SCRATCH = 0x02220000
 SCREEN = 0x02230000
+STACK = 0x023F0000
 RETURN = 0x023F8000
 
 
@@ -69,17 +71,82 @@ def check_member(data, label, call):
             check(f"{label} tiles", call(name, MEMBER), MEMBER + offset + length - tile_bytes)
             if tag == b"BGDT":
                 check(f"{label} map", call("Ntbg_GetMap", MEMBER), MEMBER + offset + size)
+    return parts
+
+
+def check_object(cpu, call, transfers, data, part, label):
+    """Run the default block walk with only the main OBJ tile destination enabled."""
+    sheet, start = bgtiles.object_layout(data, *part)
+    offset, _ = part
+    width, height = struct.unpack_from("<HH", data, offset + 8)
+    call("Display_InitLoadTarget")
+    cpu.mem_write(TARGET, struct.pack("<I", MEMBER))
+    cpu.mem_write(TARGET + 16, struct.pack("<h2xH", -1, 4))
+    transfers.clear()
+    check(label, call("Display_LoadGraphics"), 0)
+    if transfers != [("GX_LoadOBJ", start, sheet.byte_count)]:
+        raise SystemExit(f"{label} unexpected object transfers {transfers}")
+    table, count, flags, coords = struct.unpack("<I10xHH2xI", cpu.mem_read(TARGET + 4, 24))
+    check(f"{label} table", table, MEMBER + offset + bgtiles.OBJECT_HEADER.size)
+    check(f"{label} entries", count, width * height)
+    check(f"{label} shape", flags >> 12, data[offset + 1] & 15)
+    check(f"{label} mode", flags >> 5 & 3, int(sheet.depth == 8))
+    check(f"{label} columns", coords >> 17 & 127, (sheet.columns // sheet.object_width) & 127)
+
+
+def check_dispatch(cpu, addresses, call):
+    """Trace block selection separately from the copies, including skipped palettes."""
+    palette = "Display_LoadPalette"
+    background = "Display_LoadBackground"
+    obj = "Display_LoadObject"
+    alternate = "func_0201cba0"
+    store = "DC_StoreAll"
+    trace = []
+
+    def record(uc, pc, size, name):
+        if name != store:
+            check(name, uc.reg_read(UC_ARM_REG_R0), TARGET)
+        if name not in (alternate, store):
+            trace.append((name, uc.reg_read(UC_ARM_REG_R1) - MEMBER))
+        else:
+            trace.append(name)
+        uc.reg_write(UC_ARM_REG_R0, 7)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    handles = [
+        cpu.hook_add(UC_HOOK_CODE, record, name, begin=addresses[name], end=addresses[name])
+        for name in (palette, background, obj, alternate, store)
+    ]
+    blocks = b"".join(struct.pack("<4sI", tag, size) + bytes(size - 8) for tag, size in (
+        (b"PALT", 8), (b"TEST", 12), (b"OBJD", 16), (b"BGDT", 8), (b"PALT", 12), (b"BGDT", 8),
+    ))
+    for count, offset, flags, expected in (
+        (0, 0, 0, [store]),
+        (4, -1, 0, [(obj, 36), (background, 52), store]),
+        (4, -2, 2, [(obj, 36), (background, 52), (palette, 60), store]),
+        (4, 0, 1, [alternate]),
+    ):
+        trace.clear()
+        cpu.mem_write(MEMBER, ntbg.HEADER.pack(b"NTBG", 0xFEFF, 0x100, 16 + len(blocks), 24, count) + blocks)
+        cpu.mem_write(TARGET, struct.pack("<I12xh12xH8x", MEMBER, offset, flags))
+        check("graphics result", call("Display_LoadGraphics"), 7 if flags == 1 else 0)
+        if trace != expected:
+            raise SystemExit(f"graphics dispatch {trace}, expected {expected}")
+    for handle in handles:
+        cpu.hook_del(handle)
 
 
 def check_transfers(cpu, addresses, call):
     """Run the GX CPU copies with separate palette banks and screen bases."""
     for start, size in (
         (0x000FF000, 0x2000), (0x04000000, 0x2000), (0x05000000, 0x1000),
-        (0x06000000, 0x101000), (0x06200000, 0x20000), (0x06800000, 0xA4000),
+        (0x06000000, 0x101000), (0x06200000, 0x20000), (0x06400000, 0x1000),
+        (0x06600000, 0x1000), (0x06800000, 0xA4000),
     ):
         cpu.mem_map(start, size)
     masks = addresses["data_0213e264"]
     last = addresses["gLastPaletteSize"]
+    last_tile = addresses["gLastTileSize"]
     cpu.mem_write(addresses["gGxDmaChannel"], b"\xFF" * 4)
     payload = bytes(range(1, 33))
     guard = b"\xA5" * 4
@@ -89,6 +156,8 @@ def check_transfers(cpu, addresses, call):
     def flush(uc, pc, size, data):
         if uc.reg_read(UC_ARM_REG_R0) == MEMBER + 12:
             check("size before flush", int.from_bytes(uc.mem_read(last, 4), "little"), uc.reg_read(UC_ARM_REG_R1))
+        elif uc.reg_read(UC_ARM_REG_R0) > MEMBER:
+            check("tiles before flush", int.from_bytes(uc.mem_read(last_tile, 4), "little"), uc.reg_read(UC_ARM_REG_R1))
         flushes.append((uc.reg_read(UC_ARM_REG_R0), uc.reg_read(UC_ARM_REG_R1)))
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
@@ -172,8 +241,89 @@ def check_transfers(cpu, addresses, call):
         cpu.mem_write(dest - 4, guard * 10)
         call("Display_CopyScreen", MEMBER, 9, dest, 10)
         verify(dest, 10, [])
+    # Give each BG a different character base as well as a different screen base.
+    for sub in range(2):
+        for bg in range(4):
+            control = (bg + 1) << 8 | (bg + 1) << 2
+            cpu.mem_write(0x04000008 + sub * 0x1000 + bg * 2, struct.pack("<H", control))
+
+    def tiles(layer, mode, *, obj=False, skip=False, offset=12, size=32, table=5):
+        target = bytearray(b"\xA5" * 40)
+        struct.pack_into("<ii", target, 8, -1, offset)
+        # Set both mode bits first so a partial clear cannot pass.
+        struct.pack_into("<HH", target, 20, 0xCC70 | layer, 0x4000 | skip << 15)
+        cpu.mem_write(TARGET, bytes(target))
+        if obj:
+            name = "Display_LoadObject"
+            # +0x0B must not affect the byte stride. A partial entry rounds down.
+            header = struct.pack("<4sIBBBBI6HI", b"OBJD", 32 + ((table + 3) & ~3) + size,
+                                 mode, 0x89, 2, 0xFF, table, 1, 2, 0, 0, 0x183, 1, size)
+            if table:
+                struct.pack_into("<I", target, 4, MEMBER + 32)
+                struct.pack_into("<HH", target, 18, table // 2, 0x9C10 | layer | (mode & 3) << 5)
+                target[26] = (target[26] & 1) | 3 << 1
+        else:
+            name = "Display_LoadBackground"
+            header = struct.pack("<4sIBBBBI4HI", b"BGDT", 28 + ((table + 3) & ~3) + size,
+                                 mode, 0xFE, 1, 0, table, 0x183, 0x285, 1, 1, size)
+            flags = 0xCD10 | layer | (mode & 3) << 5 | bool(mode) << 9
+            struct.pack_into("<HH", target, 20, flags, 0x4000 | skip << 15 | 5 << 7 | 3)
+        source = header + bytes(table) + b"\xEE" * (-table % 4)
+        cpu.mem_write(MEMBER, source + payload)
+        cpu.mem_write(last_tile, guard)
+        sub, bg = divmod(layer, 5)
+        dest = None
+        enabled = size and offset != -1 and (obj or not skip)
+        if enabled and layer < 10:
+            if not obj and mode >= 10:
+                if bg in (2, 3):
+                    dest = 0x06000000 + sub * 0x200000 + (bg + 1) * 0x800 + offset
+            elif bg == 4:
+                dest = 0x06400000 + sub * 0x200000 + offset
+            elif not obj or not sub:
+                dest = 0x06000000 + sub * 0x200000 + (bg + 1) * 0x4000 + offset
+        if dest is not None:
+            cpu.mem_write(dest - 4, guard * 10)
+        check(name, call(name, TARGET, MEMBER), 0)
+        if cpu.mem_read(TARGET, 40) != target:
+            raise SystemExit(f"{name} metadata on layer {layer}, mode {mode}")
+        if cpu.mem_read(last_tile, 4) != (struct.pack("<I", size) if enabled else guard):
+            raise SystemExit(f"{name} last tile size on layer {layer}")
+        verify(dest, size, [(MEMBER + len(source), size)] if enabled else [])
+
+    for layer in (*range(10), 15):
+        tiles(layer, 9)
+        tiles(layer, 10)
+        tiles(layer, 0x21, obj=True, skip=True)
+    for obj in (False, True):
+        tiles(4, 0, obj=obj, offset=-1)
+        tiles(4, 1, obj=obj, size=0)
+        tiles(4, 1, obj=obj, table=0, size=16)
+    tiles(0, 1, skip=True)
     cpu.hook_del(handle)
     cpu.hook_del(video)
+
+
+def check_tile_clear(cpu, call):
+    """Check pixels independently of the loader's two-pixel step and edge masks."""
+    initial = b"\xFF" * (4096 + 8)
+    # The first two calls reproduce the rectangles used by overlay 8.
+    for x, y, width, height, cleared in (
+        (232, 6, 24, 10, 24), (232, 18, 24, 12, 24),
+        (6, 7, 3, 2, 4), (7, 7, 5, 2, 4), (7, 7, 2, 2, 1),
+        (7, 7, 1, 1, 1), (6, 7, 0, 2, 0), (6, 7, 4, 0, 0),
+    ):
+        cpu.mem_write(MEMBER - 4, initial)
+        cpu.mem_write(STACK, struct.pack("<I", height))
+        call("Display_Clear4bppRect", MEMBER, x, y, width)
+        expected = bytearray(initial)
+        for row in range(y, y + height):
+            for col in range(x, x + cleared):
+                tile = (row // 8) * 32 + col // 8
+                pixel = (row % 8) * 8 + col % 8
+                expected[4 + tile * 32 + pixel // 2] &= 0x0F if pixel % 2 else 0xF0
+        if cpu.mem_read(MEMBER - 4, len(initial)) != expected:
+            raise SystemExit(f"4bpp clear at {x},{y} with size {width}x{height}")
 
 
 def check_background_maps(cpu, addresses, call, heap):
@@ -220,7 +370,7 @@ def check_background_maps(cpu, addresses, call, heap):
         cpu.mem_write(SCRATCH - 4, bytes(expected))
         heap.clear()
         copies.clear()
-        call("func_0201ba04", TARGET, MEMBER)
+        call("Display_LoadBackground", TARGET, MEMBER)
         left, top, right, bottom = crop or (0, 0, width, height)
         base = tiles // (64 if mode else 32)
         bank = palette // (512 if mode else 32)
@@ -332,19 +482,22 @@ def run(root: Path, image: Path, *, all_blocks=False) -> None:
         cpu.reg_write(UC_ARM_REG_R1, key)
         cpu.reg_write(UC_ARM_REG_R2, dest)
         cpu.reg_write(UC_ARM_REG_R3, size)
-        cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
+        cpu.reg_write(UC_ARM_REG_SP, STACK)
         cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
         cpu.emu_start(addresses[name] | 1, RETURN, count=100000)
         check(name, cpu.reg_read(UC_ARM_REG_PC), RETURN)
         return cpu.reg_read(UC_ARM_REG_R0)
 
+    check_dispatch(cpu, addresses, call)
     check_transfers(cpu, addresses, call)
+    check_tile_clear(cpu, call)
     for name in (
         "Heap_Alloc",
         "Heap_Free",
         "DC_FlushRange",
         "GX_LoadBGPltt",
-        "func_02083668",
+        "GX_LoadOBJ",
+        "GX_LoadBG0Char",
     ):
         cpu.hook_add(
             UC_HOOK_CODE, hook, name, begin=addresses[name], end=addresses[name]
@@ -353,6 +506,7 @@ def run(root: Path, image: Path, *, all_blocks=False) -> None:
     check_background_maps(cpu, addresses, call, heap)
     check_lookup(cpu, call)
     counts = Counter()
+    objects = 0
     for path, archive in pac.nitrofs_files(image.read_bytes()).items():
         if not path.endswith(".pac"):
             continue
@@ -367,10 +521,13 @@ def run(root: Path, image: Path, *, all_blocks=False) -> None:
                     raise SystemExit(f"{label}: invalid plain graphics member")
             else:
                 data = ntbg.decode(data)
-            if len(data) > 0x023F0000 - MEMBER:
+            if len(data) > STACK - MEMBER:
                 raise SystemExit(f"{label}: graphics member exceeds test workspace")
             cpu.mem_write(MEMBER, data)
-            check_member(data, label, call)
+            parts = check_member(data, label, call)
+            if b"OBJD" in parts:
+                check_object(cpu, call, transfers, data, parts[b"OBJD"], label)
+                objects += 1
             counts[suffix] += 1
             if not plain:
                 continue
@@ -388,7 +545,7 @@ def run(root: Path, image: Path, *, all_blocks=False) -> None:
                 if grid is None or grid.width > 32 or grid.height > 32:
                     raise SystemExit(f"{label}: expected a single screen map")
                 expected.append(
-                    ("func_02083668", grid.tile_start, grid.tiles * grid.depth * 8)
+                    ("GX_LoadBG0Char", grid.tile_start, grid.tiles * grid.depth * 8)
                 )
                 for y in range(grid.height):
                     size = grid.width * 2
@@ -406,9 +563,11 @@ def run(root: Path, image: Path, *, all_blocks=False) -> None:
     check("plain backgrounds", counts[".5bg"], 9)
     check("standalone palettes", counts[".5pl"], 7)
     if all_blocks:
+        check("object loads", objects, 555)
         check("compressed backgrounds and objects", counts[".lz5bg"], 4444)
         check("compressed textures", counts[".lz5tx"], 49)
-    print(f"{root} OK: 31 palette and 13 screen cases, 200 block offsets, 27 map cases, "
+    print(f"{root} OK: 4 dispatch, 31 palette, 13 screen and 40 tile cases, 8 clears, "
+          f"200 block offsets, 27 map cases, {objects} object loads, "
           f"{sum(counts.values())} block layouts, "
           "9 background maps and tile transfers, 16 palette transfers")
 

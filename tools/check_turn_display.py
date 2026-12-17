@@ -49,7 +49,7 @@ def turn_transfers(files, maps, windows):
         yield "release", SCRATCH
         block, length = ntbg.blocks(raw)[b"BGDT"]
         tiles = raw[grid.tile_start:block + length]
-        yield ("func_02083778", MAIN_TILES)[i], member + grid.tile_start, (0x3000, 0x9000)[i], tiles
+        yield ("GX_LoadBG2Char", MAIN_TILES)[i], member + grid.tile_start, (0x3000, 0x9000)[i], tiles
         yield "release", member
 
     for path, raw, member in windows:

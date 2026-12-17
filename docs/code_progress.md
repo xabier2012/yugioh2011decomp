@@ -289,8 +289,8 @@ the fourth participant from the story value to the script value.
 connects the little-endian readers to the post-duel handlers. Its 1,408
 bytes and 87 text relocations bring the complete unit to 14 functions,
 1,940 bytes and 131 text relocations. The continuous stretch linked from C
-at 0x02014FF0–0x0201BA04 covers 213 functions in 39 complete code units
-with 1,324 text relocations.
+at 0x02014FF0–0x0201C0B4 covers 217 functions in 40 complete code units
+with 1,363 text relocations.
 
 Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
 The routine copies the name, reads four slots and selects the source of
@@ -996,9 +996,32 @@ cache flush, unsigned division, both transfers and release. A separate
 loop counter in each branch reproduced the register allocation with
 mwcc. At 0x0201B9B0, `Display_GetScreenBlockOffset` returns the byte
 offset of the 32×32 block containing the supplied coordinates. Both
-functions have four call sites in the remaining BGDT handler at
+functions have four call sites in the BGDT handler at
 0x0201BA04. See the [transfer tests](shift.md#palette-and-screen-copies)
 for destination bounds, extended banks and shifted links.
+
+## NTBG graphics loading
+
+The [next four Thumb functions](../src/main/display_graphics.c) cover
+0x0201BA04–0x0201C0B4. The object matches 1,710 code bytes, two bytes
+of alignment after the clear routine, 39 text relocations and four BSS
+bytes for `gLastTileSize` at 0x02111160. Keeping the two transfer sizes
+in separate units gives each handler a direct load of its own BSS
+address. Combining them made mwcc address one size as the other plus four.
+
+* `Display_LoadBackground` splits a [crop](formats/ntbg.md#background-map-transfers)
+  at 32-tile seams before dispatching tile data. The source is writable
+  on the alternate path. Declaring it const also let mwcc reuse a mode
+  read where the game reloads it after updating the target.
+* `Display_Clear4bppRect` at 0x0201BE9C clears packed pixels in a buffer
+  32 tiles wide. Overlay 8 calls it at 0x0215EAF4 and 0x0215ED10 with
+  X = 232 and width 24. It steps by two pixels. With synthetic X = 6
+  and width 3 it clears four pixels, while X = 7 and width 5 clears four.
+* `Display_LoadObject` at 0x0201BF58 records the [object table](formats/ntbg.md#objd-tiles)
+  before deciding whether to transfer its tiles.
+* `Display_LoadGraphics` at 0x0201C03C skips unrecognized blocks and
+  calls `DC_StoreAll` after the default walk. Bit 16 at target +0x1C
+  delegates to 0x0201CBA0, which remains delinked.
 
 ## Overlay 3 phase display
 

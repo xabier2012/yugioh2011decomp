@@ -21,7 +21,7 @@ from unicorn.arm_const import (
 LAYOUT = "func_ov003_02156b90"
 BORDER = "func_ov003_02155ce0"
 CONTROLS = "func_ov003_0217a148"
-TRANSFER = "func_02083800"
+TRANSFER = "GX_LoadBG3Char"
 
 
 def response_record(side, inspect):

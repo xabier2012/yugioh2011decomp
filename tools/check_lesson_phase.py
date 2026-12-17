@@ -94,7 +94,7 @@ class PhaseButtons:
                 paths.append((stem + ".LZ" + suffix, base + delta))
                 expected.append("File_Load")
             expected.append(
-                ("func_020833d0", base + 0x7030, offset, (2, 3, 3, 4, 5, 6)[slot] * 512)
+                ("GX_LoadOBJ", base + 0x7030, offset, (2, 3, 3, 4, 5, 6)[slot] * 512)
             )
             released.append(("buffer", base + 0x7000))
             if slot == 0:
@@ -150,7 +150,7 @@ class PhaseButtons:
                 calls.append(name)
             elif name == "File_Free":
                 calls.append((name, a))
-            elif name in ("func_020833d0", "GX_LoadOBJExtPltt"):
+            elif name in ("GX_LoadOBJ", "GX_LoadOBJExtPltt"):
                 calls.append((name, a, b, c))
             else:
                 if name == "Display_LoadGraphics":

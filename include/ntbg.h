@@ -40,7 +40,8 @@ typedef struct {
     NtbgBlock block;
     u8 mode;
     u8 shape;
-    u16 stride;
+    u8 stride;
+    u8 unk_0B;
     u32 tableSize;
     u16 width;
     u16 height;

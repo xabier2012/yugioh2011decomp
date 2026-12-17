@@ -27,7 +27,7 @@ class ExWarning(TitleWarning):
     STUBS = tuple(name for name in TitleWarning.STUBS if name not in (
         "File_Load", "func_ov031_0217b734", "func_ov031_0217b640",
     )) + (
-        "func_0208340c", "Display_AllocSprite",
+        "GXS_LoadOBJ", "Display_AllocSprite",
         "func_ov031_021672c8", "func_ov031_021672d8", "func_ov031_02167644",
     )
     SPRITES = 0x023C0000
@@ -141,7 +141,7 @@ class ExWarning(TitleWarning):
             check("EX copyright handle", r2, addr["data_ov031_021caf8c"] + 0x1C0)
             self.events.append(name)
             return 0
-        elif name in ("File_Free", "Display_LoadPalette", "func_0208340c"):
+        elif name in ("File_Free", "Display_LoadPalette", "GXS_LoadOBJ"):
             for i, (_, _, raw, member) in enumerate(self.maps[1:]):
                 if name == "File_Free" and arg == member:
                     self.events.append(("free", i))
@@ -152,7 +152,7 @@ class ExWarning(TitleWarning):
                     check("EX palette offset", word(arg + 16) & 0xFFFF, i * 32)
                     self.events.append(("palette", i))
                     return 0
-                if name == "func_0208340c" and r1 == i * 0x1000:
+                if name == "GXS_LoadOBJ" and r1 == i * 0x1000:
                     sheet, start = bgtiles.object_layout(raw, *blocks[b"OBJD"])
                     check("EX object tiles", arg, member + start)
                     check("EX object size", r2, sheet.byte_count)
@@ -160,7 +160,7 @@ class ExWarning(TitleWarning):
                         raise SystemExit("wrong EX sprite data")
                     self.events.append(("tiles", i))
                     return 0
-            if name == "func_0208340c":
+            if name == "GXS_LoadOBJ":
                 raise SystemExit(f"unexpected EX transfer {r1:#x}")
         return super().hook(cpu, name, arg, addr, word, store)
 

@@ -54,7 +54,7 @@ STAGES_13 = (
     "func_ov013_0214cd20",
     "func_ov013_0214ce60",
 )
-GRAPHICS_BLOCKS = {"Display_LoadPalette": b"PALT", "func_0201ba04": b"BGDT"}
+GRAPHICS_BLOCKS = {"Display_LoadPalette": b"PALT", "Display_LoadBackground": b"BGDT"}
 GRAPHICS_STUBS = ("File_Load", *GRAPHICS_BLOCKS, "File_Free")
 LOGO_STUBS = (
     "Startup_LoadLogoPair",
@@ -1632,7 +1632,7 @@ LESSON_GRAPHICS = (
     ("pazzle_edit_result_pal_def.5pl", (-1, 0x1800, 0x12), (-1, 0x1600, 0x12)),
     ("pazzle_edit_result_pal_on.5pl", (-1, 0x1A00, 0x12), (-1, 0x1800, 0x12)),
 )
-LESSON_BLOCKS = {**GRAPHICS_BLOCKS, "func_0201bf58": b"OBJD"}
+LESSON_BLOCKS = {**GRAPHICS_BLOCKS, "Display_LoadObject": b"OBJD"}
 
 
 def lesson_graphics(files, buffer):

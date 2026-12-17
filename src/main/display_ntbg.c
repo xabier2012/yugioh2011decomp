@@ -9,7 +9,6 @@
 #include <os.h>
 
 #define EXT_PALETTE_SLOT_SIZE 0x2000
-#define SCREEN_ADDRESS_MASK 0xFFF00000
 #define SCREEN_BLOCK_SIZE 0x800
 
 u32 gLastPaletteSize;
@@ -82,7 +81,7 @@ s32 Display_LoadPalette(ScriptLoadTarget *target, const NtbgPalette *palette) {
 
 void Display_CopyScreen(const void *src, u32 layer, u32 dest, u32 size) {
     // The map destination can be a RAM address or a byte offset within a screen.
-    if (dest & SCREEN_ADDRESS_MASK) {
+    if (dest & DISPLAY_SCREEN_ADDRESS_MASK) {
         MIi_CpuCopy16(src, (void *)dest, size);
         return;
     }

@@ -446,6 +446,13 @@ The helper at 0x0201B7A0 starts at block +0x1C and skips a zero-length
 map. Its row copy at 0x0201B93A multiplies the row by the stored width
 before adding the column.
 
+In [Display_LoadBackground](../code_progress.md#ntbg-graphics-loading)
+−1 at target +8 disables map copies. Tile uploads are independent.
+They require a nonzero tile size, a character offset other than −1 at
+target +0x0C and bit 15 clear at +0x16. Modes below 10 select character
+memory or OBJ. At 10 and above only BG2 and BG3 on each engine receive
+the data, through their screen loaders.
+
 | Block offset | Type | Use in mapped members |
 | --- | --- | --- |
 | +0x08 | u8 | 0 for 4-bit tiles (2,783 maps), 1 for 8-bit tiles (1,114 maps) |
@@ -552,16 +559,20 @@ the length at +0x0C rounded up to four bytes. With a five-byte table
 in a synthetic OBJD block following PALT, the copy starts at offset
 0x28 within OBJD. The loaders choose a fixed copy size for each layer.
 
-The NTBG reader calls 0x0201BF58 at 0x0201C08A. It takes the table pointer
+The NTBG reader calls `Display_LoadObject` at 0x0201C08A. It takes the table pointer
 from block +0x20, divides the table byte count by the stride and saves
-the low nibble of the shape byte. The transfer at 0x0201BFB4 uses the size
-at +0x1C and starts after the table rounded up to four bytes.
+the low nibble of the shape byte. A zero table length leaves the target
+metadata intact. The tile transfer uses the size at +0x1C and starts
+after the table rounded up to four bytes. A character offset of −1
+skips the upload. The BGDT skip bit has no effect here. Both OBJ
+layers and main BG0–3 accept the data.
 
 | Block offset | Type | Observed value or use |
 | --- | --- | --- |
 | +0x08 | u8 | 0x20 for 4-bit tiles (238 files), 0x21 for 8-bit tiles (317 files) |
 | +0x09 | u8 | 0x80 plus a shape and size code |
-| +0x0A | u16 | Table stride, always 4 |
+| +0x0A | u8 | Table stride, always 4. The division at 0x0201BF74 reads only this byte. |
+| +0x0B | u8 | Zero across the 555 members. A synthetic nonzero byte leaves the divisor unchanged. |
 | +0x0C | u32 | Table length in bytes |
 | +0x10, +0x12 | u16 each | Table columns and rows |
 | +0x14 | u32 | Zero |

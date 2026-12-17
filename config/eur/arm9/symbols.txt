@@ -1103,9 +1103,9 @@ Display_LoadPalette kind:function(thumb,size=0x120) addr:0x0201b5e0
 Display_CopyScreen kind:function(thumb,size=0xa0) addr:0x0201b700
 Display_CopyBackgroundMap kind:function(thumb,size=0x210) addr:0x0201b7a0
 Display_GetScreenBlockOffset kind:function(thumb,size=0x52) addr:0x0201b9b0
-func_0201ba04 kind:function(thumb,size=0x498) addr:0x0201ba04
-func_0201be9c kind:function(thumb,size=0xba) addr:0x0201be9c
-func_0201bf58 kind:function(thumb,size=0xe4) addr:0x0201bf58
+Display_LoadBackground kind:function(thumb,size=0x498) addr:0x0201ba04
+Display_Clear4bppRect kind:function(thumb,size=0xba) addr:0x0201be9c
+Display_LoadObject kind:function(thumb,size=0xe4) addr:0x0201bf58
 Display_LoadGraphics kind:function(thumb,size=0x78) addr:0x0201c03c
 func_0201c0b4 kind:function(thumb,size=0x108) addr:0x0201c0b4
 func_0201c1bc kind:function(thumb,size=0x50c) addr:0x0201c1bc
@@ -4605,8 +4605,8 @@ GX_LoadOBJPltt kind:function(thumb,size=0x40) addr:0x020832d0
 GXS_LoadOBJPltt kind:function(thumb,size=0x40) addr:0x02083310
 GX_LoadOAM kind:function(thumb,size=0x40) addr:0x02083350
 GXS_LoadOAM kind:function(thumb,size=0x40) addr:0x02083390
-func_020833d0 kind:function(thumb,size=0x3c) addr:0x020833d0
-func_0208340c kind:function(thumb,size=0x3c) addr:0x0208340c
+GX_LoadOBJ kind:function(thumb,size=0x3c) addr:0x020833d0
+GXS_LoadOBJ kind:function(thumb,size=0x3c) addr:0x0208340c
 GX_LoadBG0Scr kind:function(thumb,size=0x44) addr:0x02083448
 GXS_LoadBG0Scr kind:function(thumb,size=0x44) addr:0x0208348c
 GX_LoadBG1Scr kind:function(thumb,size=0x44) addr:0x020834d0
@@ -4615,14 +4615,14 @@ GX_LoadBG2Scr kind:function(thumb,size=0x44) addr:0x02083558
 GXS_LoadBG2Scr kind:function(thumb,size=0x44) addr:0x0208359c
 GX_LoadBG3Scr kind:function(thumb,size=0x44) addr:0x020835e0
 GXS_LoadBG3Scr kind:function(thumb,size=0x44) addr:0x02083624
-func_02083668 kind:function(thumb,size=0x44) addr:0x02083668
-func_020836ac kind:function(thumb,size=0x44) addr:0x020836ac
-func_020836f0 kind:function(thumb,size=0x44) addr:0x020836f0
-func_02083734 kind:function(thumb,size=0x44) addr:0x02083734
-func_02083778 kind:function(thumb,size=0x44) addr:0x02083778
-func_020837bc kind:function(thumb,size=0x44) addr:0x020837bc
-func_02083800 kind:function(thumb,size=0x44) addr:0x02083800
-func_02083844 kind:function(thumb,size=0x44) addr:0x02083844
+GX_LoadBG0Char kind:function(thumb,size=0x44) addr:0x02083668
+GXS_LoadBG0Char kind:function(thumb,size=0x44) addr:0x020836ac
+GX_LoadBG1Char kind:function(thumb,size=0x44) addr:0x020836f0
+GXS_LoadBG1Char kind:function(thumb,size=0x44) addr:0x02083734
+GX_LoadBG2Char kind:function(thumb,size=0x44) addr:0x02083778
+GXS_LoadBG2Char kind:function(thumb,size=0x44) addr:0x020837bc
+GX_LoadBG3Char kind:function(thumb,size=0x44) addr:0x02083800
+GXS_LoadBG3Char kind:function(thumb,size=0x44) addr:0x02083844
 GX_BeginLoadBGExtPltt kind:function(thumb,size=0x60) addr:0x02083888
 GX_LoadBGExtPltt kind:function(thumb,size=0x4c) addr:0x020838e8
 GX_EndLoadBGExtPltt kind:function(thumb,size=0x2c) addr:0x02083934
@@ -7450,7 +7450,7 @@ _ZZ20DeckList_GetFilePathiE4path kind:bss addr:0x021110f4 local
 _ZZ13func_020181f8iE4name kind:bss addr:0x02111114 local
 sObjMappingShift kind:bss addr:0x02111154 local
 gLastPaletteSize kind:bss addr:0x0211115c
-data_02111160 kind:bss addr:0x02111160
+gLastTileSize kind:bss addr:0x02111160
 data_02111164 kind:bss addr:0x02111164
 data_02111168 kind:bss addr:0x02111168
 data_02111568 kind:bss addr:0x02111568

@@ -21,9 +21,9 @@ NAME_VRAM = 0x06608580
 SCRATCH = 0x023D0000
 SUBMIT = "NNS_G2dEntryOamManagerOam"
 MAP = "GX_LoadBG3Scr"
-MAIN_TILES = "func_02083800"
-MAIN_OBJ = "func_020833d0"
-SUB_OBJ = "func_0208340c"
+MAIN_TILES = "GX_LoadBG3Char"
+MAIN_OBJ = "GX_LoadOBJ"
+SUB_OBJ = "GXS_LoadOBJ"
 MAIN_PALETTE = "GX_LoadOBJPltt"
 SUB_PALETTE = "GXS_LoadOBJPltt"
 
@@ -79,7 +79,7 @@ def phase_transfers(slot, files, opponent, *, icons_only=False, restore_only=Fal
             offset = {1: 0xF2C0, 2: 0x9000, 4: 0x5000}[i]
             block, length = parts[b"BGDT"]
             tiles = raw[grid.tile_start:block + length]
-            yield "func_020836f0" if i == 1 else MAIN_TILES, member + grid.tile_start, offset, tiles
+            yield "GX_LoadBG1Char" if i == 1 else MAIN_TILES, member + grid.tile_start, offset, tiles
         yield "release", member
 
 

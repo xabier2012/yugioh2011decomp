@@ -160,7 +160,7 @@ def check_background(cpu, addresses, files, events, word, store, run_frame, *, c
     transfers = {
         "GX_LoadBGPltt": (member + 0x1C, 0x1E0, raw[0x1C:0x3C]),
         "GX_LoadBG3Scr": (scratch, 0, screen),
-        "func_02083800": (member + grid.tile_start, 0x5000, raw[grid.tile_start:grid.tile_start + 22 * 32]),
+        "GX_LoadBG3Char": (member + grid.tile_start, 0x5000, raw[grid.tile_start:grid.tile_start + 22 * 32]),
     }
     calls = []
 
@@ -261,7 +261,7 @@ def dialogue_graphics(cpu, addresses, word, files, events, rows, expected, trace
     border = tiles[:64] + tiles[64:128] * (rows - 2) + tiles[128:]
     cpu.mem_write(screen, bytes(len(border) + 64))
     order = ["File_Load", "Display_LoadGraphics", "Heap_Alloc", "DC_FlushRange", "DC_FlushRange",
-             "func_02083800"] + ["G2_GetBG3ScrPtr"] * rows
+             "GX_LoadBG3Char"] + ["G2_GetBG3ScrPtr"] * rows
     calls = []
     active = False
 
@@ -290,7 +290,7 @@ def dialogue_graphics(cpu, addresses, word, files, events, rows, expected, trace
         elif name == "Heap_Alloc":
             check("border scratch size", arg, 0x2000)
             result = scratch
-        elif name == "func_02083800":
+        elif name == "GX_LoadBG3Char":
             check("border tile source", arg, member + grid.tile_start)
             check("border destination", second, 0xA240)
             check("border tile bytes", third, 0x1800)
@@ -342,7 +342,7 @@ def check_window(cpu, addresses, word, events, files, language, style, height, r
     saved = b"original\0"
     cpu.mem_write(buffer, saved)
     graphics = [("dlg_btn_ok", 0xBA40, 3), ("dlg_btn_right", 0xC040, 2)]
-    transfers = {3: "func_02083800", 2: "func_02083778", 4: "func_020833d0"}
+    transfers = {3: "GX_LoadBG3Char", 2: "GX_LoadBG2Char", 4: "GX_LoadOBJ"}
     payloads = {}
     if style:
         graphics.append(("card_state", 0x16D80, 4))
@@ -467,7 +467,7 @@ def dialogue_sprites(cpu, addresses, word, files, events, style, managers):
     palette_ram = 0x050002E0
     saved = bytes(cpu.mem_read(palette_ram, 32))
     loader = overlay(0x02153AE8)
-    order = [loader, "File_Load", "Display_LoadGraphics", "GX_LoadOBJPltt", "func_020833d0"]
+    order = [loader, "File_Load", "Display_LoadGraphics", "GX_LoadOBJPltt", "GX_LoadOBJ"]
     calls = []
 
     def hook(uc, pc, size, name):
@@ -498,7 +498,7 @@ def dialogue_sprites(cpu, addresses, word, files, events, style, managers):
                 check("cursor palette offset", b, 0xE0)
                 check("cursor palette bytes", c, 32)
                 uc.mem_write(palette_ram, bytes(uc.mem_read(a, c)))
-            elif name == "func_020833d0":
+            elif name == "GX_LoadOBJ":
                 check("cursor tile source", a, member + start)
                 check("cursor tile offset", b, 0x15D80)
                 check("cursor tile bytes", c, len(tiles))

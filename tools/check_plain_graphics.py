@@ -10,6 +10,7 @@ from pathlib import Path
 import bgmap
 import bgtiles
 import ntbg
+import nttx
 import pac
 from check_shift import check
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
@@ -304,6 +305,115 @@ def check_transfers(cpu, addresses, call):
     cpu.hook_del(video)
 
 
+def check_textures(cpu, addresses, call, textures):
+    """Run both queues through the linked loader and GX CPU copies into banks A-E."""
+    masks = addresses["data_0213e264"]
+    banks = struct.pack("<8xHH14x", 15, 16)  # A-D for textures, E for palettes.
+    lcdc = 0x06800000
+    guard = b"\xA5" * 0x90000
+    events = []
+
+    def record(uc, pc, size, name):
+        src = uc.reg_read(UC_ARM_REG_R0)
+        if name == "DC_FlushRange":
+            events.append((src - MEMBER, uc.reg_read(UC_ARM_REG_R1)))
+        else:
+            events.append(("free", src))
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    def verify(label, data, expected, trace):
+        if events != trace:
+            raise SystemExit(f"{label} flushes and releases {events}, expected {trace}")
+        events.clear()
+        if cpu.mem_read(masks, len(banks)) != banks or cpu.mem_read(MEMBER, len(data)) != data:
+            raise SystemExit(f"{label} changed bank masks or source")
+        actual = cpu.mem_read(lcdc, len(guard))
+        if actual != expected:
+            pos = next(i for i, (a, b) in enumerate(zip(actual, expected)) if a != b)
+            raise SystemExit(f"{label} LCDC +{pos:#x}: got {actual[pos]}, expected {expected[pos]}")
+
+    handles = [
+        cpu.hook_add(UC_HOOK_CODE, record, name, begin=addresses[name], end=addresses[name])
+        for name in ("DC_FlushRange", "File_Free")
+    ]
+    cpu.mem_write(masks, banks)
+    # A longer header, an unknown block, and IMGE before PALT. Vary the walk bound.
+    pixels = bytes(range(32))
+    colors = bytes(range(64, 80))
+    for count, tex, pal, size in (
+        (0, 0, 0, 32), (2, 0, 0, 32), (3, -2, 0, 32), (3, 0, -2, 32),
+        (3, -1, -1, 32), (3, 0, 0, 0), (3, 0, 0, 32),
+    ):
+        data = (ntbg.HEADER.pack(b"NTTX", 0xFEFF, 0x100, 112, 24, count) + bytes(8)
+                + b"TEST\x08\0\0\0" + struct.pack("<4sI4BHHI", b"IMGE", 52, 3, 0, 0, 0, 8, 8, size)
+                + pixels + struct.pack("<4sII", b"PALT", 28, size // 4) + colors)
+        cpu.mem_write(MEMBER, data)
+        cpu.mem_write(lcdc, guard)
+        check("texture result", call("Display_LoadTexture", MEMBER, tex, pal), 0)
+        expected = bytearray(guard)
+        trace = []
+        if count >= 2 and tex >= 0 and size:
+            trace.append((52, 32))
+            expected[:32] = pixels
+        if count == 3 and pal >= 0 and size:
+            trace.append((96, 16))
+            expected[0x80000:0x80010] = colors
+        verify(f"{count=} {tex=} {pal=} {size=}", data, expected, trace)
+
+    # All compressed members are square. Use an 8x16 control at the two slot edges.
+    data = (ntbg.HEADER.pack(b"NTTX", 0xFEFF, 0x100, 84, 16, 1)
+            + struct.pack("<4sI4BHHI", b"IMGE", 68, 5, 0, 1, 0, 8, 16, 48) + pixels + colors)
+    cpu.mem_write(MEMBER, data)
+    for tex, index in ((0x1FFE0, 0x2FFF0), (0x40000, 0x30000)):
+        cpu.mem_write(lcdc, guard)
+        check("4x4 result", call("Display_LoadTexture", MEMBER, tex, -1), 0)
+        expected = bytearray(guard)
+        expected[tex:tex + 32] = pixels
+        expected[index:index + 16] = colors
+        verify(f"4x4 at {tex:#x}", data, expected, [(36, 48)])
+
+    script = addresses["sScriptState"]
+    request = script + 0x12B4
+    slot = addresses["gDisplayTransfers"] + 3 * 0x24
+    for label, data in textures:
+        texture = nttx.layout(data)
+        palette = ntbg.blocks(data)[b"PALT"][0] + 4
+        colors = data[palette:palette + texture.colors * 2]
+        pixels = data[texture.start:]
+        cpu.mem_write(MEMBER, data)
+        # Compare both descriptor destinations with the encoded 4x4 planes.
+        for tex, pal, index in ((0x80, 0x20, 0x20040), (0x40100, 0x40, 0x30080)):
+            cpu.mem_write(lcdc, guard)
+            if tex == 0x80:
+                cpu.mem_write(request, bytes(0x3C))
+                cpu.mem_write(request + 0x24, struct.pack("<II12xI", tex, pal, MEMBER))
+                cpu.mem_write(script + 0x3474, struct.pack("<HH", 1, 0))
+                check("apply texture", call("ScriptLoad_RunNext", 2), 1)
+                if cpu.mem_read(script + 0x3474, 4) != struct.pack("<HH", 1, 1):
+                    raise SystemExit(f"{label} script queue did not advance")
+                handle = request + 0x38
+            else:
+                cpu.mem_write(slot, struct.pack("<9I", 0, MEMBER, 0, tex, pal, 0, 0, 0, 0))
+                cpu.mem_write(TARGET, struct.pack("<II", 3, 7))
+                check("transfer texture", call("Display_RunNextTransfer", TARGET, TARGET + 4), 1)
+                if cpu.mem_read(TARGET, 8) != struct.pack("<II", 4, 7):
+                    raise SystemExit(f"{label} wrong transfer cursor or texture count")
+                handle = slot + 4
+            if cpu.mem_read(handle, 4) != bytes(4):
+                raise SystemExit(f"{label} retained texture handle")
+            expected = bytearray(guard)
+            expected[0x80000 + pal:0x80000 + pal + len(colors)] = colors
+            split = len(pixels)
+            if texture.mode == nttx.BLOCK4X4:
+                split = len(pixels) * 2 // 3
+                expected[index:index + len(pixels) - split] = pixels[split:]
+            expected[tex:tex + split] = pixels[:split]
+            verify(f"{label} at {tex:#x}", data, expected,
+                   [(palette, len(colors)), (texture.start, len(pixels)), ("free", MEMBER)])
+    for handle in handles:
+        cpu.hook_del(handle)
+
+
 def check_tile_clear(cpu, call):
     """Check pixels independently of the loader's two-pixel step and edge masks."""
     initial = b"\xFF" * (4096 + 8)
@@ -491,6 +601,7 @@ def run(root: Path, image: Path, *, all_blocks=False) -> None:
     check_dispatch(cpu, addresses, call)
     check_transfers(cpu, addresses, call)
     check_tile_clear(cpu, call)
+    handles = []
     for name in (
         "Heap_Alloc",
         "Heap_Free",
@@ -499,14 +610,13 @@ def run(root: Path, image: Path, *, all_blocks=False) -> None:
         "GX_LoadOBJ",
         "GX_LoadBG0Char",
     ):
-        cpu.hook_add(
-            UC_HOOK_CODE, hook, name, begin=addresses[name], end=addresses[name]
-        )
+        handles.append(cpu.hook_add(UC_HOOK_CODE, hook, name, begin=addresses[name], end=addresses[name]))
 
     check_background_maps(cpu, addresses, call, heap)
     check_lookup(cpu, call)
     counts = Counter()
     objects = 0
+    textures = []
     for path, archive in pac.nitrofs_files(image.read_bytes()).items():
         if not path.endswith(".pac"):
             continue
@@ -525,6 +635,8 @@ def run(root: Path, image: Path, *, all_blocks=False) -> None:
                 raise SystemExit(f"{label}: graphics member exceeds test workspace")
             cpu.mem_write(MEMBER, data)
             parts = check_member(data, label, call)
+            if suffix == ".lz5tx":
+                textures.append((label, data))
             if b"OBJD" in parts:
                 check_object(cpu, call, transfers, data, parts[b"OBJD"], label)
                 objects += 1
@@ -560,6 +672,9 @@ def run(root: Path, image: Path, *, all_blocks=False) -> None:
                 )
             if cpu.mem_read(SCREEN, len(screen)) != screen:
                 raise SystemExit(f"{label}: map bytes or row padding differ")
+    for handle in handles:
+        cpu.hook_del(handle)
+    check_textures(cpu, addresses, call, textures)
     check("plain backgrounds", counts[".5bg"], 9)
     check("standalone palettes", counts[".5pl"], 7)
     if all_blocks:
@@ -568,7 +683,7 @@ def run(root: Path, image: Path, *, all_blocks=False) -> None:
         check("compressed textures", counts[".lz5tx"], 49)
     print(f"{root} OK: 4 dispatch, 31 palette, 13 screen and 40 tile cases, 8 clears, "
           f"200 block offsets, 27 map cases, {objects} object loads, "
-          f"{sum(counts.values())} block layouts, "
+          f"9 texture controls, {len(textures)} textures through both queues, {sum(counts.values())} block layouts, "
           "9 background maps and tile transfers, 16 palette transfers")
 
 

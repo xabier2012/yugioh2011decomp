@@ -86,7 +86,7 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    The [partner and opponent setters](code_progress.md#partner-and-opponent-slots)
    and [duelist transfers](code_progress.md#duelist-transfers) connect
    these units to the duel setup routines. The continuous run from
-   0x02014FF0 to 0x0201C0B4 includes [story modes 8 and 9](code_progress.md#story-modes-8-and-9),
+   0x02014FF0 to 0x0201C1BC includes [story modes 8 and 9](code_progress.md#story-modes-8-and-9),
    [link duel setup](code_progress.md#link-duel-setup),
    [duel round progression](code_progress.md#duel-round-progression),
    [starter decks and display names](code_progress.md#starter-decks-and-display-names),
@@ -98,11 +98,13 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [save variables](code_progress.md#save-variables),
    [display targets](code_progress.md#display-targets),
    [NTBG block lookup](code_progress.md#ntbg-block-lookup),
-   [palette and screen transfers](code_progress.md#palette-and-screen-transfers)
-   and [NTBG graphics loading](code_progress.md#ntbg-graphics-loading).
-   It covers 217 functions and 1,363 text relocations. Next, reconstruct
-   the texture reader at 0x0201C0B4 through 0x0201C1BC. Check the IMGE
-   and PALT destinations against the calls at 0x020154F8 and 0x02025C7C.
+   [palette and screen transfers](code_progress.md#palette-and-screen-transfers),
+   [NTBG graphics loading](code_progress.md#ntbg-graphics-loading)
+   and [NTTX texture loading](code_progress.md#nttx-texture-loading).
+   It covers 218 functions and 1,374 text relocations. Next, trace the
+   two alternate background paths at 0x0201CC80 and 0x0201CC9A.
+   Reconstruct the first helper at 0x0201C1BC and compare its output
+   with the linked code for both values of bit 17 at target +0x1C.
    The [0xA81 replay](formats/rpg_ws.md#commands-0xa81-and-0xa82)
    covers mode 1, kinds 3–5 and modes 5–9. It still intercepts the loaders.
    Exercise the whole path through deck loading and display in a duel.

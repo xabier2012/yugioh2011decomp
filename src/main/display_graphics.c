@@ -1,4 +1,4 @@
-// NTBG block dispatch, tile transfers and packed tile edits.
+// NTBG and NTTX block dispatch, graphics transfers and packed tile edits.
 #pragma thumb on
 
 #include "display_target.h"
@@ -11,6 +11,9 @@
 #define NTBG_TAG_PALT 0x544C4150
 #define NTBG_TAG_BGDT 0x54444742
 #define NTBG_TAG_OBJD 0x444A424F
+#define NTTX_TAG_IMGE 0x45474D49
+#define NTTX_FORMAT_4X4 5
+#define TEXTURE_SLOT_SIZE 0x20000u
 
 u32 gLastTileSize;
 
@@ -235,4 +238,61 @@ s32 Display_LoadGraphics(ScriptLoadTarget *target) {
         return 0;
     }
     return func_0201cba0(target);
+}
+
+s32 Display_LoadTexture(const NtbgHeader *header, s32 textureOffset, s32 paletteOffset) {
+    s32 count = header->blockCount;
+    const NtbgBlock *block = (const NtbgBlock *)((const u8 *)header + header->headerSize);
+    s32 i;
+
+    for (i = 0; i < count; i++) {
+        switch (block->tag) {
+        case NTBG_TAG_PALT: {
+            const NtbgPalette *palette = (const NtbgPalette *)block;
+            const u8 *colors = (const u8 *)(palette + 1);
+            u32 size = palette->colorCount * 2;
+
+            if (size && paletteOffset >= 0) {
+                DC_FlushRange(colors, size);
+                GX_BeginLoadTexPltt();
+                GX_LoadTexPltt(colors, paletteOffset, size);
+                GX_EndLoadTexPltt();
+            }
+            break;
+        }
+        case NTTX_TAG_IMGE: {
+            const NttxImage *image = (const NttxImage *)block;
+            const u8 *data = (const u8 *)(image + 1);
+            u32 size = image->dataSize;
+
+            if (size && textureOffset >= 0) {
+                if (image->format == NTTX_FORMAT_4X4) {
+                    s32 width = 1 << (image->widthShift + 3);
+                    s32 height = 1 << (image->heightShift + 3);
+                    s32 texelSize = width * height / 4;
+                    u32 indexOffset;
+
+                    DC_FlushRange(data, size);
+                    GX_BeginLoadTex();
+                    GX_LoadTex(data, textureOffset, texelSize);
+                    // Slot 1 holds the two index tables for textures in slots 0 and 2.
+                    if (textureOffset < TEXTURE_SLOT_SIZE) {
+                        indexOffset = TEXTURE_SLOT_SIZE + (u32)textureOffset / 2;
+                    } else {
+                        indexOffset = TEXTURE_SLOT_SIZE + TEXTURE_SLOT_SIZE / 2 + (textureOffset - 2 * TEXTURE_SLOT_SIZE) / 2;
+                    }
+                    GX_LoadTex(data + ((texelSize + 3) & ~3), indexOffset, texelSize / 2);
+                } else {
+                    DC_FlushRange(data, size);
+                    GX_BeginLoadTex();
+                    GX_LoadTex(data, textureOffset, size);
+                }
+                GX_EndLoadTex();
+            }
+            break;
+        }
+        }
+        block = (const NtbgBlock *)((const u8 *)block + block->size);
+    }
+    return 0;
 }

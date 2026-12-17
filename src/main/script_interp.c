@@ -637,8 +637,8 @@ BOOL ScriptLoad_Queue(ScriptLoadRequest *request) {
 
             switch (entry->type) {
             case 0:
-                same = entry->type == request->type && entry->unk_24 == request->unk_24 &&
-                       entry->unk_28 == request->unk_28;
+                same = entry->type == request->type && entry->textureOffset == request->textureOffset &&
+                       entry->paletteOffset == request->paletteOffset;
                 break;
             case 1:
             case 2:
@@ -654,7 +654,7 @@ BOOL ScriptLoad_Queue(ScriptLoadRequest *request) {
                        entry->path[0] == first;
                 break;
             case 4:
-                same = entry->type == request->type && entry->unk_28 == request->unk_28;
+                same = entry->type == request->type && entry->paletteOffset == request->paletteOffset;
                 break;
             }
             if (same) {

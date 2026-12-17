@@ -1056,6 +1056,9 @@ of the destination and the restored VRAM bank masks.
 * **Eight packed clears.** Compare all 4,096 bytes and both guards for
   the two [overlay 8 rectangles](code_progress.md#ntbg-graphics-loading),
   odd edges, single pixels and empty rectangles.
+* **Nine texture controls.** Check [independent transfers](formats/ntbg.md#texture-transfers)
+  of texels and colors, then the two descriptor destinations for a
+  rectangular 4×4-compressed image.
 * **200 block offsets.** Eight width and height combinations include
   31, 32, 33 and 64 cells. Each axis uses −1, 0, 31, 32 and 63.
 * **27 map cases.** Eight inputs each run on a BG screen and in RAM.
@@ -1068,12 +1071,15 @@ With `--all-blocks`, the test also sends all 555 OBJD members through
 the default reader with palettes disabled. At the GX boundary it checks
 the main OBJ transfer against the editor's tile offset and byte count,
 then verifies the table pointer, entry count, shape, mode and columns.
+It also runs the 49 NTTX members through both type 0 queues.
 
 The [graphics loader](code_progress.md#ntbg-graphics-loading) moves to
-0x0201BA44 in `shift` and `gLastTileSize` moves to 0x021111E0. All 39
-references in the unit resolve in each of the 19 layouts. Separate
-single-bit changes to 21 instructions in shifted RAM all failed the
-replay. Starting with both mode bits set and all pixel bits set catches
+0x0201BA44 in `shift`, `Display_LoadTexture` to 0x0201C0F4 and
+`gLastTileSize` to 0x021111E0. All 50 references in the unit and the
+two main calls to the texture loader resolve in each of the 19 layouts.
+The replay detected separate single-bit changes to 21 instructions in
+shifted RAM and twelve more in the base texture loader.
+Starting with both mode bits set and all pixel bits set catches
 incomplete masks that would otherwise leave zero bits unchanged.
 
 In `shift`, [all four functions](code_progress.md#palette-and-screen-transfers)

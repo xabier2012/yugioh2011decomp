@@ -5,7 +5,7 @@
 #pragma thumb on
 
 #include "card.h"
-#include "functions.h"
+#include "file.h"
 #include "gx.h"
 #include "script.h"
 
@@ -48,7 +48,7 @@ BOOL ScriptLoad_RunNext(s32 mode) {
             } else if (Str_Find(entry->path, data_020ab3bc) >= 0) {
                 entry->handle = Card_LoadTexture64(DIGITS4(&entry->path[8]));
             } else if (Str_Find(entry->path, data_020ab3c8) >= 0) {
-                entry->handle = MonsterImage_Load(entry->path, (u32)(entry->unk_24 - 0x36000) >> 12);
+                entry->handle = MonsterImage_Load(entry->path, (u32)(entry->textureOffset - 0x36000) >> 12);
             } else {
                 entry->handle = File_Load(entry->path, 4, 0);
             }
@@ -77,7 +77,7 @@ BOOL ScriptLoad_RunNext(s32 mode) {
     }
     switch (entry->type) {
     case 0:
-        func_0201c0b4(entry->handle, entry->unk_24, entry->unk_28);
+        Display_LoadTexture(entry->handle, entry->textureOffset, entry->paletteOffset);
         break;
     case 1:
     case 2:
@@ -90,7 +90,7 @@ BOOL ScriptLoad_RunNext(s32 mode) {
         break;
     case 4:
         GXS_BeginLoadOBJExtPltt();
-        GXS_LoadOBJExtPltt(((ScriptVramUpload *)entry->callbackArg)->data, entry->unk_28,
+        GXS_LoadOBJExtPltt(((ScriptVramUpload *)entry->callbackArg)->data, entry->paletteOffset,
                       ((ScriptVramUpload *)entry->callbackArg)->size);
         GXS_EndLoadOBJExtPltt();
         break;

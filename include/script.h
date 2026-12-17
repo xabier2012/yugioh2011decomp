@@ -176,8 +176,8 @@ typedef struct {
 typedef struct {
     /* 0x00 */ s32 type;
     /* 0x04 */ char path[0x20];
-    /* 0x24 */ s32 unk_24;
-    /* 0x28 */ s32 unk_28;
+    /* 0x24 */ s32 textureOffset;
+    /* 0x28 */ s32 paletteOffset;
     /* 0x2C */ ScriptLoadTarget *target;
     /* 0x30 */ void (*callback)(void *arg);
     /* 0x34 */ void *callbackArg;

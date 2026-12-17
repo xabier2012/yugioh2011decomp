@@ -431,7 +431,7 @@ def check_display_transfers(cpu, addresses, call, store, word, buffer):
         events.append((name, uc.reg_read(UC_ARM_REG_R0)))
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
-    for name in ("File_Free", "Heap_Free", "func_0201c0b4"):
+    for name in ("File_Free", "Heap_Free", "Display_LoadTexture"):
         address = addresses[name]
         cpu.hook_add(UC_HOOK_CODE, record, name, begin=address, end=address)
 
@@ -506,7 +506,7 @@ def check_display_transfers(cpu, addresses, call, store, word, buffer):
             expected = []
             if kind == 0:
                 if not cancel:
-                    expected.append(("func_0201c0b4", buffer))
+                    expected.append(("Display_LoadTexture", buffer))
                 expected.append(("File_Free", buffer))
             elif owned:
                 expected.append(("File_Free" if kind == 2 else "Heap_Free", buffer + 8))
@@ -1133,7 +1133,7 @@ def check_frame_queues(cpu, addresses, call, store, word, buffer):
             events.append(("apply", arg, word(arg)))
         elif name == "File_Free":
             events.append(("free", arg))
-        elif name == "func_0201c0b4":
+        elif name == "Display_LoadTexture":
             events.append(("display", arg))
         else:
             events.append(name)
@@ -1145,7 +1145,7 @@ def check_frame_queues(cpu, addresses, call, store, word, buffer):
 
     hooks = []
     for name in (*waits, "func_020019ec", "ScriptLoad_RunNext", "Display_RunNextTransfer",
-                 "File_Load", "File_Free", "Display_LoadGraphics", "func_0201c0b4"):
+                 "File_Load", "File_Free", "Display_LoadGraphics", "Display_LoadTexture"):
         address = addresses[name]
         hooks.append(cpu.hook_add(UC_HOOK_CODE, hook, name, begin=address, end=address))
 

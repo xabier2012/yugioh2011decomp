@@ -437,6 +437,56 @@ neighboring pixels across those boundaries gives 10,020,088. Reversing
 the four pixels in each row gives 14,872,790. Reversing the four rows
 of each block gives 14,709,247.
 
+### Texture transfers
+
+The [ARM9 graphics test](../../tools/check_plain_graphics.py) runs the
+[linked texture loader](../code_progress.md#nttx-texture-loading) with
+GX DMA disabled. With `--all-blocks`, it submits each of the 49 decoded
+members through both queues. The test supplies the loaded file and
+intercepts cache flushes and file releases. The linked GX routines copy
+the bytes into emulated LCDC memory.
+
+| Queue | Texture offset | Format 5 descriptor offset | Palette offset |
+| --- | --- | --- | --- |
+| Script, apply only | 0x80 | 0x20040 | 0x20 |
+| Display, file transfer | 0x40100 | 0x30080 | 0x40 |
+
+These are test destinations. Banks A–D hold the texture slots and E
+holds the palette. The test compares all 0x90000 bytes against the
+expected planes and untouched space. It also checks the restored bank
+masks, unchanged member, flush ranges, release, cleared handle and queue
+position. Rendering and DMA remain untested here.
+
+Nine controls run even without `--all-blocks`. Seven vary the block
+count, destination signs and payload lengths with IMGE before PALT and
+an unknown leading block. Two place an 8×16 format 5 image at 0x1FFE0
+and 0x40000. Its 16 descriptor bytes land at 0x2FFF0 and 0x30000,
+on opposite sides of the midpoint of slot 1.
+
+#### Duel texture requests
+
+A separate Unicorn probe ran overlay 3 from 0x02193044, just after
+`Script_Resume`, to 0x021930AC. Set R7 to a zeroed state buffer with
+room for the path array at +0x938 and R5 to zero. The loop formats
+`/duel3d/%04d#.LZ5tx`, calls `File_Load` with alignment 4 and group 0,
+calls `Display_LoadTexture` at 0x02193090 and releases each buffer
+through `Heap_Free`. The ID, texture and palette tables start at
+0x02293BB0, 0x02293B9C and 0x02293BC4 respectively.
+
+| ID | Texture | Descriptors | Palette |
+| --- | --- | --- | --- |
+| 4027 | 0x2000 | 0x21000 | 0x9A70 |
+| 4026 | 0x3000 | 0x21800 | 0xAEC0 |
+| 4024 | 0x4000 | 0x22000 | 0xC310 |
+| 4023 | 0x5000 | 0x22800 | 0xD760 |
+| 4025 | 0x6000 | 0x23000 | 0xEBB0 |
+
+For each of the 19 links, the probe supplied the decoded members from
+`duel3d.pac` at the file boundary, once per suffix (`e`, `j`, `k`).
+It intercepted heap releases and cache flushes and compared banks A–E
+after all five transfers. The call site moves to 0x02193110 in `shift`.
+This isolates the loop from language selection and scene setup.
+
 ### BGDT maps
 
 Of the 3,898 BGDT blocks, 3,897 contain maps with 1,497,129 entries

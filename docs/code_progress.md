@@ -290,8 +290,8 @@ the fourth participant from the story value to the script value.
 connects the little-endian readers to the post-duel handlers. Its 1,408
 bytes and 87 text relocations bring the complete unit to 14 functions,
 1,940 bytes and 131 text relocations. The continuous stretch linked from C
-at 0x02014FF0–0x0201C0B4 covers 217 functions in 40 complete code units
-with 1,363 text relocations.
+at 0x02014FF0–0x0201C1BC covers 218 functions in 40 complete code units
+with 1,374 text relocations.
 
 Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
 The routine copies the name, reads four slots and selects the source of
@@ -1003,9 +1003,10 @@ for destination bounds, extended banks and shifted links.
 
 ## NTBG graphics loading
 
-The [next four Thumb functions](../src/main/display_graphics.c) cover
-0x0201BA04–0x0201C0B4. The object matches 1,710 code bytes, two bytes
-of alignment after the clear routine, 39 text relocations and four BSS
+The [next five Thumb functions](../src/main/display_graphics.c) cover
+0x0201BA04–0x0201C1BC, including the [texture loader](#nttx-texture-loading).
+The object matches 1,974 code bytes, two bytes of alignment after the
+clear routine, 50 text relocations and four BSS
 bytes for `gLastTileSize` at 0x02111160. Keeping the two transfer sizes
 in separate units gives each handler a direct load of its own BSS
 address. Combining them made mwcc address one size as the other plus four.
@@ -1023,6 +1024,23 @@ address. Combining them made mwcc address one size as the other plus four.
 * `Display_LoadGraphics` at 0x0201C03C skips unrecognized blocks and
   calls `DC_StoreAll` after the default walk. Bit 16 at target +0x1C
   delegates to 0x0201CBA0, which remains delinked.
+
+## NTTX texture loading
+
+`Display_LoadTexture` at 0x0201C0B4 contributes 264 bytes and eleven
+calls to cache and GX routines. The two main callers use the same
+argument order for a type 0 request.
+
+| Caller | Call site | File | Texture offset | Palette offset |
+| --- | --- | --- | --- | --- |
+| `Display_RunNextTransfer` | 0x020154F8 | +0x04 | +0x0C | +0x10 |
+| `ScriptLoad_RunNext` | 0x02025C7C | +0x38 | +0x24 | +0x28 |
+
+Each offset is relative to the start of its queue entry. A negative
+destination skips just that transfer. The loader walks the declared
+blocks, flushes each enabled payload and returns zero. The caller
+releases the file and clears the handle. The [queue replay](formats/ntbg.md#texture-transfers)
+checks the contents of both texture planes for format 5.
 
 ## Overlay 3 phase display
 
@@ -1197,7 +1215,7 @@ call. Cancellation releases the same resources but never sets the completion fla
 
 | Kind | Transfer | Release | Cursor after success |
 | --- | --- | --- | --- |
-| 0 | File passed to 0x0201C0B4 | `File_Free(source)` | Next slot |
+| 0 | File passed to [Display_LoadTexture](#nttx-texture-loading) | `File_Free(source)` | Next slot |
 | 1 | Texture palette | None | Next slot |
 | 2 | Texture | `File_Free(allocation)` if a completion flag is present | Next slot, increment texture count |
 | 3, 4 | Extended OBJ, BG palette respectively | `Heap_Free(allocation)` if present | Same slot, now empty |

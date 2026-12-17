@@ -1026,15 +1026,15 @@ BOOL ScriptObj3d_LoadTexture(ScriptObj3d *obj) {
         if (desc->texAddr >= 0 && !(desc->unk_28 & 1)) {
             skip = FALSE;
         }
-        request.unk_24 = skip ? -1 : desc->texAddr;
+        request.textureOffset = skip ? -1 : desc->texAddr;
         skip = TRUE;
         if (desc->palAddr >= 0 && !(desc->unk_28 & 2)) {
             skip = FALSE;
         }
-        request.unk_28 = skip ? -1 : desc->palAddr;
+        request.paletteOffset = skip ? -1 : desc->palAddr;
         request.callback = (void (*)(void *))ScriptObj3d_OnTextureLoaded;
         request.callbackArg = obj;
-        if (request.unk_24 >= 0 || request.unk_28 >= 0) {
+        if (request.textureOffset >= 0 || request.paletteOffset >= 0) {
             ScriptLoad_Queue(&request);
             obj->texLoading = TRUE;
         }
@@ -1058,15 +1058,15 @@ BOOL ScriptObj3d_LoadNamedTexture(ScriptObj3d *obj) {
         if (desc->texAddr >= 0 && !(desc->unk_28 & 1)) {
             skip = FALSE;
         }
-        request.unk_24 = skip ? -1 : desc->texAddr;
+        request.textureOffset = skip ? -1 : desc->texAddr;
         skip = TRUE;
         if (desc->palAddr >= 0 && !(desc->unk_28 & 2)) {
             skip = FALSE;
         }
-        request.unk_28 = skip ? -1 : desc->palAddr;
+        request.paletteOffset = skip ? -1 : desc->palAddr;
         request.callback = (void (*)(void *))ScriptObj3d_OnNamedTextureLoaded;
         request.callbackArg = obj;
-        if (request.unk_24 >= 0 || request.unk_28 >= 0) {
+        if (request.textureOffset >= 0 || request.paletteOffset >= 0) {
             ScriptLoad_Queue(&request);
             obj->texLoading = TRUE;
         }

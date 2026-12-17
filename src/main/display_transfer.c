@@ -1,8 +1,10 @@
 #pragma thumb on
 
+#include "display_target.h"
 #include "display_transfer.h"
-#include "functions.h"
+#include "file.h"
 #include "gx.h"
+#include "heap.h"
 #include "mi.h"
 #include "os.h"
 #include "variables.h"
@@ -108,7 +110,7 @@ BOOL Display_RunNextTransfer(s32 *index, s32 *textureCount) {
         }
         switch (gGameState.transfers[*index].kind) {
         case TRANSFER_FILE:
-            func_0201c0b4(gGameState.transfers[*index].source, gDisplayTransfers[*index].textureOffset, gDisplayTransfers[*index].paletteOffset);
+            Display_LoadTexture(gGameState.transfers[*index].source, gDisplayTransfers[*index].textureOffset, gDisplayTransfers[*index].paletteOffset);
             File_Free(gDisplayTransfers[*index].source);
             gDisplayTransfers[*index].source = NULL;
             (*index)++;

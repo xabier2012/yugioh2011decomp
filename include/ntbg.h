@@ -51,6 +51,17 @@ typedef struct {
     u32 tileSize;
 } NtbgObject;
 
+typedef struct {
+    /* 0x00 */ NtbgBlock block;
+    /* 0x08 */ u8 format;
+    /* 0x09 */ u8 widthShift;
+    /* 0x0A */ u8 heightShift;
+    /* 0x0B */ u8 unk_0B;
+    /* 0x0C */ u16 width;
+    /* 0x0E */ u16 height;
+    /* 0x10 */ u32 dataSize;
+} NttxImage;
+
 // The file must contain the requested block for the pointer accessors below.
 // FindBlock and GetPaletteSize return zero when the tag is absent.
 NtbgBlock *Ntbg_FindBlock(void *file, u32 tag);

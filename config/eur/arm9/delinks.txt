@@ -187,7 +187,7 @@ src/main/display_ntbg.c:
 
 src/main/display_graphics.c:
     complete
-    .text       start:0x0201ba04 end:0x0201c0b4
+    .text       start:0x0201ba04 end:0x0201c1bc
     .bss        start:0x02111160 end:0x02111164
 
 src/main/func_0201d974.c:

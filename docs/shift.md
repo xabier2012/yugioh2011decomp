@@ -1497,7 +1497,7 @@ at 0x0219D470 with the real command dispatcher. Start with an empty field,
 8,000 LP per side at 0x0229AC94 (stride 0xB3C), phase 2 and turn word 1.
 Zero LP can end the duel before the phase handler runs. The test starts
 at stage 3, step 2 in 0x0229DD14 (+0x74 and +0x78). It intercepts sound
-and notifications 4 and 54. Notifications 5 and 38 run in the overlay.
+and notification 54. Notifications 4, 5 and 38 run in the overlay.
 
 The first update reaches 0x0219D320 through the table at 0x0226D2B0.
 Stage 3 calls 0x0225694C through 0x0226D2C8. It opens query 2 via
@@ -1516,8 +1516,8 @@ paths run for either player. The command has bit 15 set for player 1.
 | 5 | 18 | 3/30 | 3/31 | 4/1 | 15 | Stage 4 starts at 0x022564EC via 0x0226D2CC |
 
 During the five waiting updates, notification 54 precedes action 8
-from the other side. For player 0 choosing slot 3 the full record is
-`07 03 88 00`. Rewind to the open query and cursor, keep the captured
+from the other side. For player 0 choosing slot 3 the record starts with
+`07 03 88 00`. Rewind to the open query before notification 4, keep the captured
 bytes and set both words at 0x0229911C and 0x02299120 to 4. Playback
 consumes both actions without notification 54 or a second write.
 
@@ -1653,23 +1653,23 @@ in every 16-byte row at 0x0228DDF8.
 The test compares the 48 card IDs in order for each of three scans.
 The other side responds before the phase change. After it, the active
 side responds first and the other side follows. Each new response
-records action 8 with value zero. For player 0 entering battle the full
-record is `07 03 88 00 08 00 88 00`. Playback consumes all four actions
+records action 8 with value zero. For player 0 entering battle the first
+eight bytes are `07 03 88 00 08 00 88 00`. Playback consumes all four actions
 without recording new responses. The test checks the count, cursor and
 bytes on either side of the record.
 
 * **Battle.** Stage 3, step 22 queues command 20. Notifications 10 and
   38 accompany its completion. Query +0x4C is now 3 and +0x74 names the
   acting player. Live input gets notification 4 on the next update and
-  +0x54 becomes 1. Playback stops at the open query before a fifth
-  action would be needed.
+  +0x54 becomes 1. Playback takes the fifth action from the log to
+  [enter Main Phase 2](#phase-cursors-and-main-phase-2).
 * **End.** Stage 4 reaches steps 20 and 21 before stage 5 queues command
   3. It completes with notifications 76 and 38. Command 4 changes the
   player, advances turn 1 to 2 and sets phase 7. Notification 6 names
   the new player. Command 2 then runs for that player and stage 1 queues
   command 10 for the [draw phase](#draw-phase-after-a-turn-change).
 
-The replay executes notifications 5 and 38 and intercepts the other
+The replay executes notifications 4, 5 and 38 and intercepts the other
 notifications and sound requests. It detected 12 single-bit changes in
 separate copies of `shift-ov003` memory. The field has no playable cards.
 Responses with cards in play and a visible turn in melonDS remain open.
@@ -1800,8 +1800,8 @@ checks across 52 response rows. The other player's cards, all four
 recorded actions and the cursor stay unchanged.
 
 The [static test](../tools/check_shift.py) also checks 56 pointers
-in these routines. Rendering the draw, the other notification 4
-branches and a full turn in the emulator remain open.
+in these routines. Rendering the draw and a full turn in the emulator
+remain open.
 
 #### Responses after a draw
 
@@ -1883,17 +1883,57 @@ successful draws run commands 11 and 12 through the [banner checks](#phase-displ
 The Standby and Main Phase 1 assets use `sp` and `m1`, respectively.
 Each banner takes 49 updates. Before the affine change the two sprite
 X coordinates are 37 and 131 for Standby, 56 and 173 for Main Phase 1.
-Standby adds a pair of passes. The action log ends at 20 bytes without
-the effect and 24 with it. Both paths reach query 2 for the drawing
-player. Live input also reaches notification 4. Playback stops at the
-query before another action is needed.
+Standby adds a pair of passes. The action log reaches 20 bytes without
+the effect and 24 with it. Both paths open query 2 for the drawing
+player. Selecting End adds two bytes, giving 22 and 26 respectively.
+Playback consumes the same record for each field setup.
 
 The static tests cover 113 more pointers in 15 overlay 3 routines.
 Twelve single-bit changes to commands, notifications and the list
-insertion failed the shifted replay. The test runs notifications 5,
-38 and the Draw branch of 4. It observes other calls with their handlers stubbed.
+insertion failed the shifted replay. The test runs notifications 4,
+5 and 38. It observes the other notifications with their handlers stubbed.
 Summoning the card, rendering the response prompts and playing the
 turn in melonDS remain open.
+
+#### Phase cursors and Main Phase 2
+
+Run `python tools/check_transition.py build/eur build/eur/shift build/eur/shift-ov003`.
+The [prompt test](../tools/check_draw_icon.py) runs notification 4 at
+0x021496F8. In these cases 0x0217A078 enables input, clears the words
+at control offsets +0x78 and +0x7C and resets seven entries at +0x48
+to −1. The test seeds both field masks with distinct bits before the
+call. Both clear. The loader reads `/Duel2D/cursor_sel_2011.LZ5bg`
+and sends 2,048 tile bytes to main OBJ at +0x15D80. At 0x0216D27C
+queries 2 and 3 return before any zone check at 0x0224BC40. The
+selection at 0x022963F8 +0x8B8 survives, including after a draw.
+
+| Phase in the test | Query | Button mask at 0x0224C46C | Live prompts per link |
+| --- | --- | --- | --- |
+| Main 1 at the start | 2 | 0x28 (Battle, End) | 10 |
+| Battle | 3 | 0x30 (Main 2, End) | 4 |
+| Main 2 | 2 | 0x20 (End) | 4 |
+| Main 1 after a successful draw | 2 | 0x28 (Battle, End) | 32 |
+
+The [input test](../tools/check_lesson_phase.py) presses, drags and
+releases each chosen button. The tutorial gate checks the local player.
+Action 7 carries the turn player, which differs after a turn change.
+Rewind before enabling manual input or playback will wait for a touch.
+
+In Battle, slot 4 writes request 17. Stage 3 stays at step 22 while
+command 29 sends notifications 14 and 38 and reloads both icons. The
+opponent's response scan makes 62 speed checks. After the pass, step 2
+queues command 14. Both commands encode the turn player in bit 15.
+The [banner test](../tools/check_phase_display.py) checks the `m2`
+files, both sprite positions (55 and 172) before the affine change
+and all 49 updates. Notification 38 carries final argument 5.
+
+For player 0 the log gains `07 04 88 00 07 05` for Main 2, the pass
+and End. Live input and playback reach stage 3, step 30 with request
+18 and seven actions in 14 bytes. The test checks both guards and the
+cursor. Eight single-bit changes in separate copies of `shift-ov003`
+RAM failed the checks for field scans, control resets and button masks.
+Notification 14 is intercepted. Attacks, playable responses and a
+visible turn in melonDS remain open.
 
 #### Main menu destinations
 

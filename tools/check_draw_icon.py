@@ -1,4 +1,4 @@
-"""Follow the live Draw prompt through localized file loading and deck selection."""
+"""Follow live Draw, Main and Battle prompts through icon loading and field selection."""
 
 from contextlib import contextmanager
 
@@ -151,6 +151,64 @@ def icon_load(buttons, files, events, language, stream, *, cursor=False):
         buttons.store(profile, saved)
         for hook in hooks:
             cpu.hook_del(hook)
+
+
+def phase_prompt(buttons, update, player, phase, files, events):
+    """Main and Battle clear the field masks without selecting another zone."""
+    cpu, addr, word, store = buttons.cpu, buttons.addresses, buttons.word, buttons.store
+    controls = addr["data_ov003_02296df8"]
+    query = addr["data_ov003_0229dd94"]
+    field = addr["data_ov003_022963f8"]
+    state = addr["data_ov003_022943f8"]
+    kind, step, mask = {2: (2, 3, 0x28), 3: (3, 22, 0x30), 4: (2, 3, 0x20)}[phase]
+    check("controls before prompt", word(controls), 0)
+    check("pending phase query", word(query + 0x4C), kind)
+    check("phase query side", word(query + 0x74), player)
+    check("phase query before notification", word(query + 0x54), 0)
+    selection = word(field + 0x8B8)
+    # Seed stale values so even the first prompt must reset the controls and both masks.
+    store(state + 0x1B8, 0)
+    for side in range(2):
+        store(field + 0x8B0 + side * 4, 1 << side)
+        store(controls + 0x78 + side * 4, side + 1)
+    for i in range(7):
+        store(controls + 0x48 + i * 4, i)
+
+    seen = []
+
+    def observe(uc, pc, size, name):
+        seen.append((name, uc.reg_read(UC_ARM_REG_R0), uc.reg_read(UC_ARM_REG_R1)))
+
+    hooks = []
+    try:
+        for name, pc in (
+            ("enable", addr["func_ov003_0217a078"]),
+            ("load", addr[LOADER]),
+            ("field", addr["func_ov003_0216d24c"]),
+            ("zone", addr["func_ov003_0224bc40"]),
+        ):
+            hooks.append(cpu.hook_add(UC_HOOK_CODE, observe, name, begin=pc, end=pc))
+        with icon_load(buttons, files, events, 1, stream=bool(player), cursor=True):
+            update(3, step, phase=phase, expected=(("notify", 4, kind, 0, 0),))
+    finally:
+        for hook in hooks:
+            cpu.hook_del(hook)
+    if seen != [("enable", controls, 1), ("load", field, 0), ("field", field, 1)]:
+        raise SystemExit(f"unexpected phase prompt calls {seen}")
+    check("phase controls enabled", word(controls), 1)
+    check("phase control flags", word(controls + 12) & 0x3E, 0x3E)
+    check("phase input active", word(state + 0x1B8), 1)
+    for side in range(2):
+        check("phase field mask", word(field + 0x8B0 + side * 4), 0)
+        check("phase control reset", word(controls + 0x78 + side * 4), 0)
+    for i in range(7):
+        check("phase control entry", word(controls + 0x48 + i * 4), 0xFFFFFFFF)
+    check("phase field selection", word(field + 0x8B8), selection)
+    check("phase query ready", word(query + 0x54), 1)
+    buttons.call(addr["func_ov003_0224c448"] | 1)
+    check("phase buttons available", cpu.reg_read(UC_ARM_REG_R0), 1)
+    buttons.call(addr["func_ov003_0224c46c"] | 1)
+    check("phase button mask", cpu.reg_read(UC_ARM_REG_R0), mask)
 
 
 def draw_prompt(buttons, update, player, files, events):

@@ -2,8 +2,8 @@
 
 import lz
 from check_draw_effect import resolve_draw_effect
-from check_draw_icon import draw_prompt
-from check_phase_display import phase_display
+from check_draw_icon import draw_prompt, phase_prompt
+from check_phase_display import display_transfers, phase_display
 from check_shift import check
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
@@ -250,7 +250,7 @@ class PhaseButtons:
                 uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
             elif name in ("sound", "notify"):
                 calls.append((name, *args))
-                if name == "notify" and (args[0] in (5, 38) or args[:2] == (4, 1)):
+                if name == "notify" and args[0] in (4, 5, 38):
                     return
                 uc.reg_write(UC_ARM_REG_R0, 0)
                 uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
@@ -417,6 +417,26 @@ class PhaseButtons:
                 cpu.hook_del(handle)
             cpu.mem_write(start, initial)
 
+    def touch_phase(self, panel, calls, player, slot, accepted=True):
+        cpu, addr, word = self.cpu, self.addresses, self.word
+        controls = addr["data_ov003_02296df8"]
+        query = addr["data_ov003_0229dd94"]
+        calls.clear()
+        with panel(cpu, addr, self.call, self.store) as sample:
+            x = 2 + 44 * slot
+            for px, py, held in ((x, 88, 1), (x + 31, 103, 1), (x + 31, 103, 0)):
+                sample(px, py, held)
+                self.invoke("func_ov003_0217edd0")
+        # The gate checks the local player even when the new turn belongs to the other side.
+        expected = ["mask"] * 3 + [("select", controls, slot), ("gate", word(self.player), 13, 0, slot + 13)]
+        if accepted:
+            expected += [("action", 7, player, slot), ("sound", 74, 0xFFFFFFFF, 0, 1)]
+        if calls != expected:
+            raise SystemExit(f"phase touch {slot} for player {player}: {calls}")
+        check("phase controls after touch", word(controls), int(not accepted))
+        check("query after touch", word(query + 0x4C), 0 if accepted else 2)
+        check("request after touch", word(query + 0x6C), 13 + slot if accepted else 0)
+
     def check_phase_change(self, panel, calls, output, start, size, player, slot, index, files, events):
         """Let the duel update open its own query and dispatch the resulting command."""
         cpu, addr, word, store = self.cpu, self.addresses, self.word, self.store
@@ -432,10 +452,10 @@ class PhaseButtons:
         # Of 60 rows, eight use key 13 and four key-14 rows bypass the speed test.
         speeds = tuple(("speed", word(table + 16 * i)) for i in (*range(6, 9), *range(15, 60)))
 
-        def scan(side, replay, *, draw=False, effect=False):
+        def scan(side, replay, *, full=False, effect=False):
             checks = speeds
-            if draw or effect:
-                # After the transfer all key-14 rows run, with ten second speed checks.
+            if full or effect:
+                # After a draw or command 29 all key-14 rows run, with ten second speed checks.
                 repeated = (15, 18, 20, 25, 27, 31, 34, 45, 48, 56)
                 checks = tuple(("speed", word(table + 16 * i))
                                for i in (*range(6, 9), *range(11, 60))
@@ -475,23 +495,13 @@ class PhaseButtons:
         store(duel + 0x74, 3)
         store(duel + 0x78, 2)
         store(cursor, output)
-        cpu.mem_write(output - 1, b"\xCC" * 10)
+        cpu.mem_write(output - 1, b"\xCC" * 16)
         update(3, 3)
-        check("opened phase query", word(query + 0x4C), 2)
-        check("phase query side", word(query + 0x74), player)
-        check("phase query before notification", word(query + 0x54), 0)
-        update(3, 3, expected=(("notify", 4, 2, 0, 0),))
-        check("phase query ready", word(query + 0x54), 1)
-        ready = bytes(cpu.mem_read(start, size))
-        calls.clear()
-        with panel(cpu, addr, self.call, store) as sample:
-            x = 2 + 44 * slot
-            for px, py, held in ((x, 88, 1), (x + 31, 103, 1), (x + 31, 103, 0)):
-                sample(px, py, held)
-                self.invoke("func_ov003_0217edd0")
+        # Rewind before notification 4 enables manual input, or playback waits for a touch.
+        pending = bytes(cpu.mem_read(start, size))
+        phase_prompt(self, update, player, 2, files, events)
+        self.touch_phase(panel, calls, player, slot, accepted=index == 20)
         check("phase before dispatch", word(duel + 0x48), 2)
-        if ("gate", player, 13, 0, slot + 13) not in calls:
-            raise SystemExit(f"phase {slot} did not reach the tutorial gate at index {index}")
         if index == 19:
             for _ in range(9):
                 update(3, 3)
@@ -500,7 +510,7 @@ class PhaseButtons:
                 check("veto leaves request empty", word(query + 0x6C), 0)
             check("veto record count", word(count), 0)
             check("veto cursor", word(cursor), output)
-            if cpu.mem_read(output - 1, 10) != b"\xCC" * 10:
+            if cpu.mem_read(output - 1, 16) != b"\xCC" * 16:
                 raise SystemExit("veto modified the action log")
             return
 
@@ -524,7 +534,7 @@ class PhaseButtons:
         for replay in (False, True):
             if replay:
                 # Rewind the field and the cursor, retaining the actual touch record.
-                cpu.mem_write(start, ready)
+                cpu.mem_write(start, pending)
                 store(cursor, output)
                 for side in (0, 1):
                     store(addr["data_ov003_0229911c"] + 4 * side, 4)
@@ -559,7 +569,8 @@ class PhaseButtons:
                 check("phase change record count", word(count), 2)
                 check("phase change cursor", word(cursor), output + 4)
                 tail = responses if replay else b"\xCC" * 4
-                if cpu.mem_read(output - 1, 10) != record + tail + b"\xCC":
+                guard = bytes((7 | player << 7,)) if replay and slot == 3 else b"\xCC"
+                if cpu.mem_read(output - 1, 10) != record + tail + guard:
                     raise SystemExit(f"phase change corrupted record for player {player}, slot {slot}")
                 self.check_phase_responses(update, scan, player, slot, replay, output, count, cursor)
             if slot == 5:
@@ -572,14 +583,14 @@ class PhaseButtons:
                 if not replay:
                     self.touch_draw(panel, calls, other)
                 accepted = bytes(cpu.mem_read(start, size))
-                # Each branch starts from the same accepted input. Replay its own recorded passes.
+                # Each branch starts from the same accepted input. Replay its own recorded actions.
                 for case in DRAW_CASES:
                     hand, deck, field = case
                     cpu.mem_write(start, accepted)
                     store(cursor, output + 8)
                     tail = draw_records[case] if replay else b""
-                    # The longest case adds four pairs of passes and a guard byte.
-                    cpu.mem_write(output + 8, tail.ljust(17, b"\xCC"))
+                    # The longest case adds four pairs of passes, End and a guard byte.
+                    cpu.mem_write(output + 8, tail.ljust(19, b"\xCC"))
                     self.check_draw_transfer(update, scan, other, replay, hand, deck, field)
                     check("draw response count", word(count), 4)
                     check("draw response cursor", word(cursor), output + 8)
@@ -588,16 +599,62 @@ class PhaseButtons:
                         pairs = self.check_draw_responses(
                             update, scan, other, replay, field, output, count, cursor, files, events
                         )
-                    passes = bytes((8 | other << 7, 0, 8 | player << 7, 0)) * pairs
-                    check("final draw count", word(count), 4 + 2 * pairs)
-                    check("final draw cursor", word(cursor), output + 8 + len(passes))
-                    if cpu.mem_read(output - 1, 26) != record + responses + passes.ljust(17, b"\xCC"):
+                        self.choose_end(update, panel, calls, other, 2, replay, files, events)
+                    actions = bytes((8 | other << 7, 0, 8 | player << 7, 0)) * pairs
+                    if deck:
+                        actions += bytes((7 | other << 7, 5))
+                    check("final draw count", word(count), 4 + len(actions) // 2)
+                    check("final draw cursor", word(cursor), output + 8 + len(actions))
+                    if cpu.mem_read(output - 1, 28) != record + responses + actions.ljust(19, b"\xCC"):
                         raise SystemExit(f"draw corrupted the action log for {case}")
                     if not replay:
-                        draw_records[case] = bytes(cpu.mem_read(output + 8, len(passes)))
+                        draw_records[case] = bytes(cpu.mem_read(output + 8, len(actions)))
                 cpu.mem_write(output + 8, b"\xCC")
-            elif cpu.mem_read(output - 1, 10) != record + responses + b"\xCC":
-                raise SystemExit(f"wrong phase responses for player {player}, slot {slot}")
+            else:
+                if not replay:
+                    phase_prompt(self, update, player, 3, files, events)
+                    self.touch_phase(panel, calls, player, 4)
+                update(3, 22, phase=3, expected=(("action", 7, player, 4),) if replay else ())
+                check("Main 2 request", word(query + 0x6C), 17)
+                check("Main 2 action count", word(count), 5)
+                check("Main 2 action cursor", word(cursor), output + 10)
+                self.check_main_two(update, scan, player, replay, files, events)
+                self.choose_end(update, panel, calls, player, 4, replay, files, events)
+                tail = bytes((7 | player << 7, 4, 8 | (player ^ 1) << 7, 0, 7 | player << 7, 5))
+                check("battle action count", word(count), 7)
+                check("battle cursor", word(cursor), output + 14)
+                if cpu.mem_read(output - 1, 16) != record + responses + tail + b"\xCC":
+                    raise SystemExit(f"wrong battle actions for player {player}")
+
+    def choose_end(self, update, panel, calls, player, phase, replay, files, events):
+        if not replay:
+            phase_prompt(self, update, player, phase, files, events)
+            self.touch_phase(panel, calls, player, 5)
+        update(3, 30, phase=phase, expected=(("action", 7, player, 5),) if replay else ())
+        check("End request", self.word(self.addresses["data_ov003_0229dd94"] + 0x6C), 18)
+
+    def check_main_two(self, update, scan, player, replay, files, events):
+        """Close Battle, wait for the opposing response and display Main Phase 2."""
+        queue = self.addresses["data_ov003_02299b68"]
+        update(3, 22, phase=3, queued=1)
+        check("close Battle command", self.word(queue), 29 | player << 15)
+        check("close Battle arguments", self.word(queue + 4), 0)
+        with display_transfers(self, files, events, player):
+            update(3, 22, phase=3, expected=(("notify", 14, 0, 0, 0), ("notify", 38, 0, 0, 0)))
+        update(3, 22, phase=3, expected=scan(player ^ 1, replay, full=True), limit=400000)
+        update(3, 22, phase=3, expected=() if replay else (("action", 8, player ^ 1, 0),))
+        for _ in range(3):
+            update(3, 22, phase=3)
+        update(3, 2, phase=3, queued=1)
+        check("Main 2 command", self.word(queue), 14 | player << 15)
+        check("Main 2 arguments", self.word(queue + 4), 0)
+        with phase_display(self, files, events, player, 4) as (advance, _):
+            update(3, 2, phase=4, busy=1, expected=(("notify", 5, player, 4, 0),))
+            active = self.addresses["data_ov003_02299b60"]
+            check("active Main 2 command", self.word(active), 14 | player << 15)
+            check("active Main 2 arguments", self.word(active + 4), 0)
+            advance()
+            update(3, 3, phase=4, expected=(("notify", 38, 0, 0, 5),))
 
     def check_draw_query(self, update, player, replay, files, events):
         """Follow stage 1 from the end of the banner to the first draw request."""
@@ -723,7 +780,7 @@ class PhaseButtons:
         update(1, 8, phase=0, busy=1, expected=(("notify", 26, 0, 26 | player, target),))
         cards("after transfer", hand + deck[:1], deck[1:])
         reads = (("genre", 0x5580),) if field else ()
-        update(1, 8, phase=0, expected=reads + scan(player, replay, draw=True), limit=400000)
+        update(1, 8, phase=0, expected=reads + scan(player, replay, full=True), limit=400000)
         cards("after response scan", hand + deck[:1], deck[1:])
 
     def check_draw_responses(self, update, scan, player, replay, field, output, count, cursor, files, events):
@@ -741,7 +798,7 @@ class PhaseButtons:
             for i, side in enumerate((player, other)):
                 # The transfer itself ran the first scan at step 8.
                 if step != 8 or i or effect:
-                    expected = scan(side, replay, draw=step == 8, effect=effect)
+                    expected = scan(side, replay, full=step == 8, effect=effect)
                     if effect and not i:
                         expected = (("speed", 0x1DA5),) + expected
                     update(stage, step, phase=phase, expected=expected, limit=400000)
@@ -798,9 +855,6 @@ class PhaseButtons:
         check("main phase query", word(query + 0x4C), 2)
         check("main phase player", word(query + 0x74), player)
         check("main phase before notification", word(query + 0x54), 0)
-        if not replay:
-            update(3, 3, expected=(("notify", 4, 2, 0, 0),))
-            check("main phase ready", word(query + 0x54), 1)
         return 4 if triggered else 3
 
     def check_next_phase(self, update, player, phase, files, events, field):
@@ -849,12 +903,6 @@ class PhaseButtons:
             check("battle query", word(query + 0x4C), 3)
             check("battle query side", word(query + 0x74), player)
             check("battle query pending", word(query + 0x54), 0)
-            # Playback has no fifth action to supply.
-            if not replay:
-                update(3, 22, phase=3, expected=(("notify", 4, 3, 0, 0),))
-                check("battle query ready", word(query + 0x54), 1)
-                self.call(addr["func_ov003_0224c448"] | 1)
-                check("battle buttons available", self.cpu.reg_read(UC_ARM_REG_R0), 1)
         else:
             for stage, step in ((4, 20), (4, 21), (5, 0)):
                 update(stage, step, phase=5)

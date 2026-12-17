@@ -29,7 +29,7 @@ SUB_PALETTE = "func_02083310"
 
 def phase_transfers(slot, files, opponent, *, icons_only=False):
     """Expected calls and payloads, with separate addresses to identify each release."""
-    phase = {0: "dp", 1: "sp", 2: "m1", 3: "bp", 5: "ep"}[slot]
+    phase = {0: "dp", 1: "sp", 2: "m1", 3: "bp", 4: "m2", 5: "ep"}[slot]
     stage, variant = (2, "b") if opponent else (1, "a")
     paths = (
         f"/Duel2D/phase_name_{phase}.LZ5bg", f"/Duel2D/duel_stage_phase{stage}_P.LZ5bg",
@@ -176,11 +176,11 @@ def phase_display(buttons, files, events, player, slot):
         check("phase button selection", word(buttons.owner + 4), slot)
         if cpu.mem_read(NAME_VRAM - 4, len(name_tiles) + 8) != guard + name_tiles + guard:
             raise SystemExit("phase name copy or bounds")
-        # Draw, Standby, Main 1 and End skip from clock 8 to 18. The two HUD countdowns
+        # All phases except Battle skip from clock 8 to 18. The two HUD countdowns
         # advance independently, even after the banner has disappeared.
         duration = 59 if slot == 3 else 49
         for elapsed in range(max(duration, side_timer // 4)):
-            clock = elapsed + (10 if slot in (0, 1, 2, 5) and elapsed >= 8 else 0)
+            clock = elapsed + (10 if slot != 3 and elapsed >= 8 else 0)
             check("phase banner active", word(state), 4 if elapsed < duration else 0)
             check("phase banner kind", word(state + 4), slot)
             check("phase banner clock", word(state + 8), clock if elapsed < duration else 0)
@@ -197,7 +197,7 @@ def phase_display(buttons, files, events, player, slot):
                 check("phase sprite tile and palette", attr2, 0x72BB + 4 * i)
                 check("phase sprite affine", attr0 >> 8, int(clock >= 44))
                 if clock < 44:
-                    x = {0: (55, 116), 1: (37, 131), 2: (56, 173), 3: (54, 119), 5: (63, 107)}[slot]
+                    x = ((55, 116), (37, 131), (56, 173), (54, 119), (55, 172), (63, 107))[slot]
                     check("phase sprite position", attr1, 0x8000 | x[i])
         check("phase banner idle", word(state), 0)
         check("phase banner reset", word(state + 8), 0)

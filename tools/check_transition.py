@@ -2003,7 +2003,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     bin2 = {
         name: data
         for name, data in pac.parse_pac(archives["Data_arc_pac/bin2.pac"])
-        if name.startswith(("game_indx_", "game_text_"))
+        if name.startswith(("game_indx_", "game_text_", "dlg_indx_", "dlg_text_"))
         or name in ("card_prop.bin", "card_intid.bin", "card_genre.bin")
     }
     members = {
@@ -2673,7 +2673,8 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "both OAM managers and uploads, duel timer sprites, BG0 controls, duel rotations and side markers, "
         "duel file tables, phase button assets, hit tests, animations, 17 input cases, phase playback and banners, "
         "localized draw icons, English fallback and deck masks, "
-        "response scans, battle queries, turn banners in 7 languages, 181 turn table entries, "
+        "response windows in 7 languages, response scans, battle queries, turn banners in 7 languages, "
+        "181 turn table entries, "
         "deck taps, draw transfers, empty decks, "
         "draw responses, field effect resolution, Standby and Main Phase 1 requests, "
         "duel start animation, duel cleanup, "

@@ -66,18 +66,28 @@ def turn_transfers(files, maps, windows):
 
 
 @contextmanager
-def turn_files(buttons, maps, language):
-    """Supply the compressed maps at the cartridge boundary, after language substitution."""
+def localized_files(buttons, maps, language, *, parts=(), fallback=False):
+    """Supply dialogue ranges and compressed graphics after language substitution."""
     cpu, addr = buttons.cpu, buttons.addresses
     profile = addr["gSaveProfile"] + 0x2438
     saved = buttons.word(profile)
     requests = []
+    for path, offset, data in parts:
+        requests.extend((
+            ("RomFile_Init", None), ("RomFile_Open", path.replace("#", LANGUAGES[language])),
+            ("RomFile_Seek", offset), ("DC_FlushRange", len(data)),
+            ("RomFile_Read", (addr["sCardTextBuffer"], data)), ("RomFile_Close", None),
+        ))
     for path, packed, _, _ in maps:
         requests.extend((
             ("RomFile_Init", None), ("RomFile_Open", path.replace("#", LANGUAGES[language])),
-            ("RomFile_GetSize", len(packed)), ("RomFile_Read", packed[:4]),
-            ("func_0207c488", len(packed)), ("RomFile_Seek", None),
-            ("RomFile_Read", packed), ("RomFile_Close", None),
+        ))
+        if fallback:
+            requests.append(("RomFile_Open", path.replace("#", "e")))
+        requests.extend((
+            ("RomFile_GetSize", len(packed)), ("RomFile_Read", (None, packed[:4])),
+            ("func_0207c488", len(packed)), ("RomFile_Seek", 0),
+            ("RomFile_Read", (INPUT, packed)), ("RomFile_Close", None),
         ))
     handle = None
 
@@ -85,30 +95,37 @@ def turn_files(buttons, maps, language):
         nonlocal handle
         a, b, c = (uc.reg_read(reg) for reg in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
         result = 0
+        if name == "DC_FlushRange" and (not requests or requests[0][0] != name):
+            return
         if name != "DC_StoreRange":
             if not requests or requests[0][0] != name:
-                raise SystemExit(f"unexpected turn file operation {name}")
+                raise SystemExit(f"unexpected localized file operation {name}")
             _, value = requests.pop(0)
             if name == "RomFile_Init":
                 handle = a
+            elif name == "DC_FlushRange":
+                check("dialogue buffer", a, addr["sCardTextBuffer"])
+                check("dialogue flush length", b, value)
             elif name == "func_0207c488":
-                check("turn heap alignment", b, 4)
+                check("graphics heap alignment", b, 4)
                 result = value
             elif a != handle:
-                raise SystemExit("changed turn file handle")
+                raise SystemExit("changed localized file handle")
             elif name == "RomFile_Open":
                 if uc.mem_read(b, len(value) + 1) != value.encode() + b"\0":
-                    raise SystemExit(f"expected localized turn path {value}")
-                result = 1
+                    raise SystemExit(f"expected localized path {value}")
+                result = int(requests[0][0] != "RomFile_Open")
             elif name == "RomFile_GetSize":
                 result = value
             elif name == "RomFile_Seek":
-                check("turn file rewind", b | c, 0)
+                check("absolute seek", c, 0)
+                check("file offset", b, value)
             elif name == "RomFile_Read":
-                check("turn read length", c, len(value))
-                if c != 4:
-                    check("turn input address", b, INPUT)
-                uc.mem_write(b, value)
+                dest, payload = value
+                check("localized read length", c, len(payload))
+                if dest is not None:
+                    check("localized destination", b, dest)
+                uc.mem_write(b, payload)
                 result = c
         uc.reg_write(UC_ARM_REG_R0, result)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
@@ -121,10 +138,10 @@ def turn_files(buttons, maps, language):
             hooks.append(cpu.hook_add(UC_HOOK_CODE, intercept, name, begin=pc, end=pc))
         yield
         if requests:
-            raise SystemExit(f"missing turn file operation {requests[0][0]}")
+            raise SystemExit(f"missing localized file operation {requests[0][0]}")
         for path, _, raw, member in maps:
             if cpu.mem_read(member, len(raw)) != raw:
-                raise SystemExit(f"turn map decompression mismatch for {path}")
+                raise SystemExit(f"graphics decompression mismatch for {path}")
     finally:
         buttons.store(profile, saved)
         for handle_id in hooks:
@@ -276,7 +293,7 @@ def play_banner(buttons, update, files, events, player, language):
     check("outgoing player", word(hud + 12), player)
     uploads = display_uploads(buttons, events, transfers, BANNER, offsets)
     with uploads as (_, sprites, _), palette_writes(cpu) as writes:
-        with turn_files(buttons, maps, language):
+        with localized_files(buttons, maps, language):
             update(0, 1, phase=7, queued=1, limit=550000, expected=(
                 ("notify", 6, other, 0, 0), ("sound", 96, 0xFFFFFFFF, 0, 1),
             ))

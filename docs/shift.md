@@ -1543,8 +1543,9 @@ The [phase test](../tools/check_lesson_phase.py) also runs the duel update
 at 0x0219D470 with the real command dispatcher. Start with an empty field,
 8,000 LP per side at 0x0229AC94 (stride 0xB3C), phase 2 and turn word 1.
 Zero LP can end the duel before the phase handler runs. The test starts
-at stage 3, step 2 in 0x0229DD14 (+0x74 and +0x78). It intercepts sound
-and notification 54. The overlay handles the [phase and turn notifications](#phase-response-scans).
+at stage 3, step 2 in 0x0229DD14 (+0x74 and +0x78). It intercepts sound.
+The overlay handles the first [field check prompt](#field-check-prompt)
+and the [phase and turn notifications](#phase-response-scans).
 
 The first update reaches 0x0219D320 through the table at 0x0226D2B0.
 Stage 3 calls 0x0225694C through 0x0226D2C8. It opens query 2 via
@@ -1562,8 +1563,10 @@ paths run for either player. The command has bit 15 set for player 1.
 | 3 | 16 | 3/21 | 3/215 | 3/22 | 13 | 0x02253834 dispatches 0x0224E12C through 0x0228E1B8 |
 | 5 | 18 | 3/30 | 3/31 | 4/1 | 15 | Stage 4 starts at 0x022564EC via 0x0226D2CC |
 
-During the five waiting updates, notification 54 precedes action 8
-from the other side. For player 0 choosing slot 3 the record starts with
+The third waiting update sends notification 54 in live play. An extra
+update while the window is open leaves the log unchanged. The first
+update after dismissal records action 8 for the other side.
+For player 0 choosing slot 3 the record starts with
 `07 03 88 00`. Rewind to the open query before notification 4, keep the captured
 bytes and set both words at 0x0229911C and 0x02299120 to 4. Playback
 consumes both actions without notification 54 or a second write.
@@ -1576,6 +1579,48 @@ writes the new phase at 0x021C118E. The command remains active while
 the [display updates](#phase-display-notifications) run.
 
 The two veto cases and four accepted choices passed on all 19 links.
+
+#### Field check prompt
+
+The [response replay](../tools/check_response_window.py) runs inside
+`python tools/check_transition.py build/eur build/eur/shift-ov003`.
+Both players choose Battle and End with two initial HUD states. The eight
+live cases cover seven languages. Playback skips the window.
+
+1. With no available response, 0x02239FE4 selects dialogue 204.
+   The call at 0x02239FFA enters 0x0219AAC4 with the other side, 1 and 0.
+   The query at 0x0229DD94 has type 3 at +0x2C and the side at +0x30
+   and +0x74. A zero mode at 0x0229911C + 4 × side enables notification
+   54. The ARM dispatcher calls 0x02153E70 at 0x02149AF8 and returns 1.
+2. The three tokens at query +0x3C are 0x100000CC, 0x20000000 and
+   0x100000CE. The [text reader](../src/main/card.c) joins messages
+   204 and 206 with a newline. The first explains that no card can be
+   activated. The second asks whether to check the field. Each call
+   reads eight bytes from `bin2/DLG_Indx_#.bin` at +0x330 or +0x338,
+   then the span identified by that pair of offsets in `bin2/DLG_Text_#.bin`.
+   The [file replay](../tools/check_turn_display.py) supplies bytes at
+   the RomFile boundary and checks both absolute seeks and read sizes.
+3. The type 3 window at 0x022952E4 uses a six-row layout and a ten-row
+   border. Text height is 27 in Korean and 25 otherwise. The game loads
+   `dlg_btn#_yes_2011.LZ5bg` and `dlg_btn#_no_2011.LZ5bg` from `duel2d.pac`.
+   Korean dialogue uses the Korean index and text. Both Korean button
+   files are absent, so the linked loader retries each open in English
+   on the same handle. The two 0x600-byte transfers target BG3 offsets
+   0xBA40 and 0xC040. Slot values are 1 and 0 at columns 10 and 18.
+4. With the window open, the busy test at 0x0214B6A8 reads its status.
+   Pressing B selects No and requests sound 74. On update 16 the lesson
+   check at 0x02195B6C accepts the selection and 0x0215B0F4 stores a
+   zero word at query +0x34. Watching the store matters because the
+   previous value is already zero. The dispatcher requests closure
+   and releases the window once opacity reaches zero.
+
+The [shift check](../tools/check_shift.py) covers ten references in
+the response and lesson handlers. Six single-bit changes in `shift-ov003`
+RAM were detected, including a one-byte displacement of the answer store.
+The replay supplies the fade endpoints,
+outer delay countdown, font reads, heap storage and background restore.
+It checks button transfer payloads in RAM. The Yes path, subsequent
+notification 54 windows and in-game rendering still need verification.
 Each accepted choice runs from two initial HUD states. The test detected 14 individual
 instruction changes in `shift-ov003` RAM. The [response scans](#phase-response-scans)
 continue from the same duel state after the banner disappears.
@@ -1699,7 +1744,8 @@ in every 16-byte row at 0x0228DDF8.
 
 The test compares the 48 card IDs in order for each of three scans.
 The other side responds before the phase change. After it, the active
-side responds first and the other side follows. Each new response
+side responds first and the other side follows. The replay intercepts
+notification 54 for these later scans. Each new response
 records action 8 with value zero. For player 0 entering battle the first
 eight bytes are `07 03 88 00 08 00 88 00`. Playback consumes all four actions
 without recording new responses. The test checks the count, cursor and

@@ -4,6 +4,7 @@ import lz
 from check_draw_effect import resolve_draw_effect
 from check_draw_icon import draw_prompt, phase_prompt
 from check_phase_display import display_transfers, phase_display
+from check_response_window import ResponseWindow
 from check_shift import check
 from check_turn_display import turn_display
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
@@ -223,6 +224,7 @@ class PhaseButtons:
         initial = bytes(cpu.mem_read(start, module[3]))
         calls = []
         battle = field + 0x954
+        response = ResponseWindow(self, cards, files, events)
         writes = []
 
         def field_write(uc, access, site, size, value, data):
@@ -230,6 +232,8 @@ class PhaseButtons:
 
         def dispatched(uc, pc, size, data):
             # At the Thumb return from the ARM dispatcher, before the next notification.
+            if response.active:
+                check("response window dispatch", uc.reg_read(UC_ARM_REG_R0), 1)
             if calls and calls[-1][0] == "notify" and calls[-1][1] in (10, 14, 76):
                 state = tuple(word(battle + i) for i in range(0, 16, 4))
                 calls.append(("field", uc.reg_read(UC_ARM_REG_R0), tuple(writes), state))
@@ -248,7 +252,10 @@ class PhaseButtons:
                 calls.append((name, *args[:3]))
             elif name == "speed":
                 calls.append((name, args[0]))
-            elif name == "genre":
+            elif name == "partial":
+                if response.active:
+                    response.read(*args)
+                    return
                 path, dest, offset, length = args
                 expected = b"bin2/CARD_Genre.bin\0"
                 if uc.mem_read(path, len(expected)) != expected:
@@ -262,7 +269,7 @@ class PhaseButtons:
                 uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
             elif name in ("sound", "notify"):
                 calls.append((name, *args))
-                if name == "notify" and args[0] in (4, 5, 6, 10, 14, 38, 76):
+                if name == "notify" and (args[0] in (4, 5, 6, 10, 14, 38, 76) or (args[0] == 54 and response.active)):
                     writes.clear()
                     return
                 uc.reg_write(UC_ARM_REG_R0, 0)
@@ -407,7 +414,7 @@ class PhaseButtons:
                 ("draw", "func_ov003_0224c28c"),
                 ("scan", "func_ov003_0224c820"),
                 ("speed", "Card_GetSpellSpeed"),
-                ("genre", "File_ReadPart"),
+                ("partial", "File_ReadPart"),
                 ("effect", "func_ov003_021d3230"),
                 ("flag", "func_ov003_021d2a40"),
             ):
@@ -427,7 +434,7 @@ class PhaseButtons:
                             store(owner, 0)
                         self.check_phase_change(
                             panel, calls, output, start, len(initial), player, slot, index, files, events,
-                            seed_lists=shown,
+                            seed_lists=shown, response=response,
                         )
         finally:
             for handle in hooks:
@@ -455,7 +462,7 @@ class PhaseButtons:
         check("request after touch", word(query + 0x6C), 13 + slot if accepted else 0)
 
     def check_phase_change(self, panel, calls, output, start, size, player, slot, index, files, events,
-                           *, seed_lists):
+                           *, seed_lists, response):
         """Let the duel update open its own query and dispatch the resulting command."""
         cpu, addr, word, store = self.cpu, self.addresses, self.word, self.store
         duel = addr["data_ov003_0229dd14"]
@@ -569,7 +576,20 @@ class PhaseButtons:
                     expected = scan(player ^ 1, replay)
                 if not replay and tick == 3:
                     expected = (("action", 8, player ^ 1, 0),)
-                update(3, 215 if slot == 3 else 31, expected=expected)
+                waiting = 215 if slot == 3 else 31
+                if tick == 2 and not replay:
+                    language = (4 * player + 2 * (slot == 5) + seed_lists) % 7
+                    with response.open(language, player ^ 1):
+                        update(3, waiting, expected=expected, limit=3000000)
+                    # The other side cannot record action 8 while the window is open.
+                    update(3, waiting)
+                    check("pending response count", word(count), 1)
+                    check("pending response cursor", word(cursor), output + 2)
+                    if cpu.mem_read(output + 2, 2) != b"\xCC\xCC":
+                        raise SystemExit("response recorded before closing the window")
+                    response.decline(calls)
+                else:
+                    update(3, waiting, expected=expected)
                 check("phase response count", word(count), 1 + (tick >= 3))
             if slot == 5:
                 update(4, 0)

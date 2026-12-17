@@ -28,8 +28,8 @@ void DuelProfile_ReadOpponentStatusByRow(s32 participantId, s32 row, OpponentSta
     gDuelSetup.nameLanguages[slot] = SAVE_PROFILE->textLanguage; \
     strcpy(gDuelSetup.names[slot], SAVE_PROFILE->playerName); \
     gDuelSetup.appearances[slot] = SAVE_PROFILE->appearance; \
-    gDuelSetup.unk_39C[slot] = SAVE_PROFILE->unk_58; \
-    gDuelSetup.unk_3A4[slot] = SAVE_PROFILE->unk_5A; \
+    gDuelSetup.facePartColors[slot] = SAVE_PROFILE->facePartColor; \
+    gDuelSetup.thirdPartColors[slot] = SAVE_PROFILE->thirdPartColor; \
     memcpy(gDuelSetup.selectors[slot], SAVE_PROFILE->selectors, PROFILE_SELECTOR_COUNT); \
     gDuelSetup.option0[slot] = SAVE_PROFILE->options[0]; \
     gDuelSetup.option7[slot] = SAVE_PROFILE->options[7]; \
@@ -94,8 +94,8 @@ void DuelSetup_SetPartner(s32 slot) {
             strcpy(gDuelSetup.names[partner], duelist->name);
         }
         gDuelSetup.appearances[partner] = duelist->appearance;
-        gDuelSetup.unk_39C[partner] = duelist->unk_38;
-        gDuelSetup.unk_3A4[partner] = duelist->unk_3A;
+        gDuelSetup.facePartColors[partner] = duelist->facePartColor;
+        gDuelSetup.thirdPartColors[partner] = duelist->thirdPartColor;
         memcpy(gDuelSetup.selectors[partner], duelist->selectors, PROFILE_SELECTOR_COUNT);
         // Only these five bytes use the caller's slot.
         gDuelSetup.option0[slot] = duelist->options[0];
@@ -150,16 +150,16 @@ void DuelSetup_SetOpponentFromRow(s32 slot, s32 participantId, s32 row) {
             gDuelSetup.appearances[slot] = PORTRAIT_NPC_FLAG | npc;
         } else {
             gDuelSetup.appearances[slot] = SAVE_PROFILE->appearance;
-            gDuelSetup.unk_39C[slot] = SAVE_PROFILE->unk_58;
-            gDuelSetup.unk_3A4[slot] = SAVE_PROFILE->unk_5A;
+            gDuelSetup.facePartColors[slot] = SAVE_PROFILE->facePartColor;
+            gDuelSetup.thirdPartColors[slot] = SAVE_PROFILE->thirdPartColor;
         }
     } else {
         gDuelSetup.appearances[slot] = PORTRAIT_NPC_FLAG | participantId;
-        gDuelSetup.unk_39C[slot] = 0;
-        gDuelSetup.unk_3A4[slot] = 0;
+        gDuelSetup.facePartColors[slot] = 0;
+        gDuelSetup.thirdPartColors[slot] = 0;
     }
     // The common path clears this halfword even after copying it from the profile.
-    gDuelSetup.unk_39C[slot] = 0;
+    gDuelSetup.facePartColors[slot] = 0;
     gDuelSetup.unk_42C[slot] = 0;
     if (status.selector != 0xFF) {
         for (i = 0; i < PROFILE_SELECTOR_COUNT; i++) {
@@ -204,8 +204,8 @@ void DuelSetup_SetDuelist(s32 slot, const Duelist *duelist, NamedDeck *deck) {
         strcpy(gDuelSetup.names[slot], duelist->name);
     }
     gDuelSetup.appearances[slot] = duelist->appearance;
-    gDuelSetup.unk_39C[slot] = duelist->unk_38;
-    gDuelSetup.unk_3A4[slot] = duelist->unk_3A;
+    gDuelSetup.facePartColors[slot] = duelist->facePartColor;
+    gDuelSetup.thirdPartColors[slot] = duelist->thirdPartColor;
     gDuelSetup.values[slot] = duelist->value;
     memcpy(gDuelSetup.weights[slot], duelist->weights, PROFILE_WEIGHT_COUNT);
     if (deck != NULL) {
@@ -228,8 +228,8 @@ void DuelSetup_GetDuelist(s32 slot, Duelist *out, NamedDeck *deck) {
     strcpy(out->name, gDuelSetup.names[slot]);
     out->deckLanguage = deck->nameLanguage;
     out->appearance = gDuelSetup.appearances[slot];
-    out->unk_38 = gDuelSetup.unk_39C[slot];
-    out->unk_3A = gDuelSetup.unk_3A4[slot];
+    out->facePartColor = gDuelSetup.facePartColors[slot];
+    out->thirdPartColor = gDuelSetup.thirdPartColors[slot];
     memcpy(out->selectors, gDuelSetup.selectors[slot], PROFILE_SELECTOR_COUNT);
     out->options[0] = gDuelSetup.option0[slot];
     out->options[1] = gDuelSetup.option7[slot];

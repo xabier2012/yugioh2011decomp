@@ -53,9 +53,11 @@ the country. The ARM test stops before writing this choice to backup memory.
 its choice in the separate setup buffer at 0x02154104 + 0x2C. The region
 at `gSaveProfile + 0x2C` survives. At 0x0214EA58, overlay 13 reads two
 five-bit indices from bits 0–4 and 10–14 of the appearance word at
-profile offset 0x54. Main functions 0x02019C64 and 0x02019C84 return
-0x4210 for index zero. Otherwise they read halfword number
-`13 * choice + index - 1` from 0x0209B6BA and 0x0209B6EE respectively.
+profile offset 0x54. The [color readers](../code_progress.md#duelist-colors)
+`Duelist_GetFacePartColor` and `Duelist_GetThirdPartColor` return 0x4210
+for index zero. Otherwise they read halfword number `13 * choice + index - 1`
+from [gFacePartColors and gThirdPartColors](../../src/main/duelist_tables.c)
+at 0x0209B6BA and 0x0209B6EE respectively.
 The results go to profile offsets 0x58 and 0x5A. The CPU test supplies
 indices 0, 1 and 13. [Save_InitProfileBytes](../../src/main/save.c)
 fills offsets 0x5C through 0x78 inclusive with 6 for choice 0 or 0x44

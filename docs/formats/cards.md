@@ -421,7 +421,8 @@ both places, edit the corresponding IDs below and configure with both
 a deck filename using `func_020180e8(i)`, calls `Deck_Load` and requests
 pack name `82 + i` at `0x0214E89C`. [DeckList_GetFilePath](../../src/main/deck_list.c)
 uses the same file table at `0x020A9FDC` for indices 286–300.
-`DeckList_GetName` uses the 15 GAME IDs at `0x0209B724`. Comparing the
+`DeckList_GetName` uses the 15 GAME IDs in
+[gDeckNameIds286To300](../../src/main/duelist_tables.c) at `0x0209B724`. Comparing the
 strings at these offsets verified the mapping.
 
 The overlay checks the name length against 56 bytes at `0x0214E8A8`

@@ -17,8 +17,8 @@ void Duelist_BuildPlayer(Duelist *out) {
     strcpy(out->name, SAVE_PROFILE->playerName);
     out->deckLanguage = SAVE_PROFILE->decks[0].nameLanguage;
     out->appearance = SAVE_PROFILE->appearance;
-    out->unk_38 = SAVE_PROFILE->unk_58;
-    out->unk_3A = SAVE_PROFILE->unk_5A;
+    out->facePartColor = SAVE_PROFILE->facePartColor;
+    out->thirdPartColor = SAVE_PROFILE->thirdPartColor;
     memcpy(out->selectors, SAVE_PROFILE->selectors, sizeof(out->selectors));
     out->options[0] = SAVE_PROFILE->options[0];
     out->options[1] = SAVE_PROFILE->options[7];

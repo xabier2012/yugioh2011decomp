@@ -14,6 +14,7 @@ import pac
 from check_byte_readers import check_byte_readers
 from check_country import check_country
 from check_duel_loader import check_duel_loader
+from check_duelist_colors import check_duelist_colors
 from check_heaps import check_heaps
 from check_lesson import check_duel_start, check_lesson_frames, tutorial_panel
 from check_lesson_phase import PhaseButtons
@@ -2029,6 +2030,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         for name, data in pac.parse_pac(archives[f"Data_arc_pac/{group}.pac"])
         if name.endswith(".bin")
     })
+    lp_bar = dict(pac.parse_pac(archives["Data_arc_pac/duel2d/MOBJ.pac"]))["lp_bar.lz5bg"]
     del rom, archives
     if filter_rom is not None:
         filter_archive = pac.nitrofs_files(filter_rom.read_bytes())["Data_arc_pac/bin.pac"]
@@ -2053,6 +2055,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     check_byte_readers(root, addresses, table)
     check_link_duel(root, addresses, table)
     check_portrait(root, addresses, table)
+    check_duelist_colors(root, addresses, table, lz.decompress(lp_bar))
     check_displays(root, table, addresses)
     check_frame_loop(root, addresses)
     # Overlay 29 reads contact and both coordinates directly from gTouch.
@@ -2664,6 +2667,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "draw responses, field effect resolution, Standby and Main Phase 1 requests, "
         "duel start animation, duel cleanup, "
         "14 routes in 31, 0xA81 deck selection, 0xA82, 72 profile weight cases, portrait orientation and loads, "
+        "appearance colors and LP bar gradients, "
         "13 post-duel modes and 49 deck pairs, 35 -> 18, "
         "24 returns via (6, 0) -> (28, 31), 50 indices"
     )

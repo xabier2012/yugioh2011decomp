@@ -692,6 +692,20 @@ python tools/dsd_fix.py -n fold-symbol main data_0212424c gSaveProfile
 Repeat without `-n` to apply. All four references now use the profile
 symbol with explicit addends.
 
+## 22. Duelist table alignment
+
+The [duelist tables](../src/main/duelist_tables.c) own the 192 bytes
+at 0x0209B6A0–0x0209B760. The deck list loads byte offsets at 0x0209B6A0
+and word IDs at 0x0209B724. Between them the two [color readers](code_progress.md#duelist-colors)
+index halfwords at 0x0209B6BA and 0x0209B6EE.
+
+Use explicit symbol types `byte[25]`, `short[26]`, `short[26]` and
+`word[15]` in address order. Inferring sizes from adjacent labels
+includes one alignment byte after the offsets and two after the second
+color table. That makes two individual symbol comparisons fail even
+when the entire section matches. The [per-file compiler setting](toolchain.md)
+keeps both halfword tables at their original offsets.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

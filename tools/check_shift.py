@@ -131,6 +131,8 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             *[(site, "main") for site in range(0x02017FC0, 0x02017FDC, 4)],
             (0x02017FF4, "main"),
             (0x020180CC, "main"),
+            (0x020181E8, "main"),
+            (0x02018224, "main"),
             # Saved and explicit player decks. Both literal pools move with the code.
             *[(site, "main") for site in range(0x02018714, 0x02018778, 4)],
             *[(site, "main") for site in range(0x02018804, 0x0201884C, 4)],
@@ -186,6 +188,8 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0201989C, "ov008"),
             (0x020198A0, "ov006"),
             (0x020198A4, "ov007"),
+            (0x02019C7C, "main"),
+            (0x02019C9C, "main"),
         ],
         "ov001": [
             (0x02146A34, "ov001"),
@@ -731,11 +735,24 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0214DF54, "ov013"),
             (0x0214E190, "ov013"),
             (0x0214EA54, "ov013"),
+            # Gender cleanup commits both appearance colors to the profile.
+            *[(site, "ov013") for site in range(0x0214EB14, 0x0214EB20, 4)],
+            (0x0214EB20, "main"),
+            (0x0214EB24, "ov013"),
             (0x0214EB70, "ov013"),
             (0x0214EB74, "ov013"),
             # The VBlank callback in overlay 13 forwards to overlay 1.
             (0x02151680, "ov001"),
             (0x02151684, "ov001"),
+            # The preview wrappers jump to two Thumb lookups in main.
+            (0x021516DC, "ov013"),
+            (0x021516E0, "ov001"),
+            (0x02151738, "ov013"),
+            (0x0215173C, "ov001"),
+            (0x0215176C, "main"),
+            (0x02151770, "ov013"),
+            (0x02151790, "ov013"),
+            (0x02151794, "main"),
             (0x02151884, "ov013"),
             (0x0215188C, "ov001"),
             (0x02151890, "ov013"),
@@ -874,6 +891,15 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02159ECC, "main"),
             (0x02159F44, "main"),
             *[(site, "ov018") for site in range(0x0215C5D4, 0x0215C64C, 20)],
+        ],
+        "ov021": [
+            # Both LP bar loaders read the profile, second duelist and NTBG path.
+            (0x02159434, "main"),
+            (0x02159438, "main"),
+            (0x0215943C, "ov021"),
+            (0x02159620, "main"),
+            (0x02159624, "main"),
+            (0x02159628, "ov021"),
         ],
         "ov031": [
             # The display setup and teardown share the same two work buffers.

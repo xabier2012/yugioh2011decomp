@@ -99,13 +99,14 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x0218C384–0x0218C38C, 0x0218C448–0x0218C580 | Game | The [battle monster selector](formats/monbattle_index.md#graphics-selection) calls a constant-zero helper, probes side-specific and standalone paths, and formats the fallback name. |
 | Overlay 6 | 0x02156B88–0x02156E90, 0x02159C70–0x02159C9C, 0x02159CC4–0x02159CE4, 0x02164D18–0x02164FD4 | Game | [Duelist export](#duelist-transfers), record and deck tables and slot indices. |
 | Overlay 7 | 0x0215AD70–0x0215AF8C | Game | [Duelist import](#duelist-transfers) with an optional named deck. |
+| Overlay 13 | 0x0214EA58–0x0214EB28, 0x02151688–0x02151798 | Game | Gender selection and four preview routines read [duelist colors](#duelist-colors) for the profile and overlay 1. |
 | Overlay 16 | 0x02151B00–0x02151B20 | Game | The [transition entry point](../src/ov016/transition.c) passes game-specific overlay IDs and an overlay 31 callback to main. |
 | Overlay 18 | 0x0214CD94–0x0214E1F4, 0x0214EE78–0x0214F03C, 0x021514DC–0x021515EC, 0x0215173C–0x02151EA0 | Game | [Main menu](shift.md#main-menu-initialization) work list, dispatcher, stages, notification queue, fade controls and graphics setup. |
 | Overlay 18 | 0x021550A4–0x02155774 | Game | Four [submenu functions](shift.md#main-menu-submenus) build the list, load row graphics, filter actions by profile and prepare option text. The linked handler at 0x02154D40 calls the builder when the selected page has a child table. |
 | Overlay 18 | 0x02153E44–0x02154F04, 0x02155DB8–0x02155E38, 0x02156730–0x021572CC | Game | [Menu input and exits](shift.md#main-menu-input-and-exits), option checks, cursor position, dialog setup and update. The helper at 0x0215482C checks a local table or calls `Save_ReadDownload` for actions 0x2003 and 0x2004. |
 | Overlay 18 | 0x02158EB8–0x02159F48 | Game | Eight [tutorial selector functions](shift.md#tutorial-selection) initialize and close the list, draw the visible rows, handle input, choose labels and test the profile unlock bit. |
-| Overlay 21 | 0x02158C5C–0x02159330, 0x0215BD74–0x0215C670 | Game | Two callers of the [portrait tile loaders](#portrait-tiles-and-npc-ids) and the function that calls the first at 0x0215C1F0 before [mirroring](#portrait-orientation). |
-| Overlay 31 | 0x0215F3CC–0x0215F760 | Game | [Menu destination](shift.md#main-menu-destinations) with 14 routes and three direct stage handlers, followed by the script offset resolver at 0x0215F744. |
+| Overlay 21 | 0x02158C5C–0x0215962C, 0x0215BD74–0x0215C670 | Game | Two callers of the [portrait tile loaders](#portrait-tiles-and-npc-ids), two [LP bar palette loaders](#duelist-colors) and the function that calls the first portrait loader at 0x0215C1F0 before [mirroring](#portrait-orientation). |
+| Overlay 31 | 0x0215E708–0x0215F760 | Game | [Display setup](#overlay-31-title-menu), [menu destination](shift.md#main-menu-destinations) with 14 routes and three direct stage handlers, followed by the script offset resolver at 0x0215F744. |
 | Overlay 31 | 0x021642DC–0x021642F8, 0x02164FEC–0x02165160, 0x02165678–0x02166A7C | Game | The dispatcher selects [0xA81 and 0xA82](formats/rpg_ws.md#commands-0xa81-and-0xa82) and [0x550](formats/rpg_ws.md#sprite-requests-for-command-0x550). The following converter and two wrappers handle RPG directories and extensions. Other command paths remain open. |
 | Overlay 31 | 0x02164198–0x021641AC, 0x02167E08–0x02167E8C, 0x02167F14–0x02168060, 0x021680E0–0x021681B4, 0x02173488–0x02173534 | Game | [Command 0x400](formats/rpg_ws.md#backgrounds-for-command-0x400) resolves a script argument and loads a background through RPG file wrappers. The caller submits all three decoded resources to sub BG3 and releases their buffers. |
 | Overlay 31 | 0x02167008–0x021672A4, 0x02169E64–0x0216A0E4, 0x02173664–0x021737C4 | Game | The [2D loader](formats/rpg_ws.md#sprite-requests-for-command-0x550) is shared by the [minimap](formats/rader_map.md) marker and the two script sprite slots. The minimap releases previous buffers before loading the marker and reading the projection table. |
@@ -275,8 +276,8 @@ the fourth participant from the story value to the script value.
 connects the little-endian readers to the post-duel handlers. Its 1,408
 bytes and 87 text relocations bring the complete unit to 14 functions,
 1,940 bytes and 131 text relocations. The continuous stretch linked from C
-at 0x02014FF0–0x02019B8C covers 177 functions in 28 complete units
-with 1,210 text relocations.
+at 0x02014FF0–0x02019CA4 covers 180 functions in 29 complete code units
+with 1,215 text relocations.
 
 Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
 The routine copies the name, reads four slots and selects the source of
@@ -738,6 +739,38 @@ in a copy of base RAM, including skipping the first card of the second
 deck, selecting row 71 and changing the team table boundary.
 The test observes text bank calls. Displayed strings and the final
 collection after saving in game remain unverified.
+
+## Duelist colors
+
+The three [color functions](../src/main/duelist_color.c) at
+0x02019B8C–0x02019CA4 add 280 bytes and five text relocations.
+The [four tables](../src/main/duelist_tables.c) at 0x0209B6A0–0x0209B760
+link separately. The [deck list](../src/main/deck_list.c) reads the outer
+two. Each inner table holds two rows of 13 colors.
+
+Overlay 13 calls the two readers at 0x0214EAE0 and 0x0214EAFC when
+setting [profile colors](formats/save.md#new-game-profile-fields). Index zero returns
+0x4210. Other indices select column `index - 1` in the gender row
+without a bounds check. The preview wrappers at 0x02151688 and
+0x021516E4 take the first and third part indices from separate bytes.
+A nonzero word at +12 overrides the first. The exact role of the third
+part remains open.
+
+Overlay 21 builds the [LP bar palette](formats/ntbg.md#lp-bar-palette)
+at 0x02159330 and 0x02159440. Inputs 0 and 1 select the profile color
+at +0x58. Input 2 selects the duelist color at 0x020B8FD8 + 0x38.
+The NPC flag skips the gradient. For each five-bit channel `c`, main
+writes six shades `c * i / 5` for i from 0 to 5. With integer division
+and `d = (31 - c) / 2`, the last two shades are `c + d / 2` and `c + d`.
+Bit 15 contributes to none of the channels.
+
+Run `python tools/check_transition.py build/eur` with Unicorn installed.
+The [color replay](../tools/check_duelist_colors.py) checks 168 previews
+at the calls into overlay 1, including both genders, indices 0–13 and
+distinct probe colors for otherwise identical entries. It also checks
+100 gradients and 40 one- and two-player calls with the decoded LP bar.
+It intercepts file and heap operations and compares the entire destination
+and its guards. The resulting pixels still need checking in a duel.
 
 ## Overlay 3 phase display
 

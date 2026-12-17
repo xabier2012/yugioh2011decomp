@@ -579,8 +579,8 @@ def check_country(
         for display in (0x04000000, 0x04001000):
             check("gender planes hidden", word(display) & 0x1F00, 0)
         for offset, table, part in (
-            (0x58, "data_0209b6ba", parts[0]),
-            (0x5A, "data_0209b6ee", parts[1]),
+            (0x58, "gFacePartColors", parts[0]),
+            (0x5A, "gThirdPartColors", parts[1]),
         ):
             color = 0x4210
             if part:

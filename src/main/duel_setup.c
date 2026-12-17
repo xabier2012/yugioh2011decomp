@@ -137,8 +137,8 @@ void DuelSetup_InitStoryMode8(s32 arg, s32 param) {
         DuelSetup_SetName(1, id);
         gDuelSetup.nameLanguages[1] = SAVE_PROFILE->language;
         gDuelSetup.appearances[1] = id | PORTRAIT_NPC_FLAG;
-        gDuelSetup.unk_3A4[1] = 0;
-        gDuelSetup.unk_39C[1] = 0;
+        gDuelSetup.thirdPartColors[1] = 0;
+        gDuelSetup.facePartColors[1] = 0;
         gDuelSetup.unk_42C[1] = 0;
         for (i = 0; i < PROFILE_SELECTOR_COUNT; i++) {
             gGameState.duelSetup.selectors[1][i] = 0xAF;

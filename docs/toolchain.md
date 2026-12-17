@@ -191,6 +191,18 @@ matched functions were unaffected.
   strings can change order when another global is defined. The linker
   aligns each section to four bytes and the end of the range to 32.
 
+In [Duelist_BuildLpBarGradient](../src/main/duelist_color.c), the first
+loop makes three signed division calls per store. With `*palette++`,
+mwcc advances the pointer before the calls and spills the old address.
+Moving the increment into the loop step (`i++, palette++`) keeps the
+destination in r5 through the calls and matches all 216 bytes.
+
+The [duelist table unit](dsd_fixes.md#22-duelist-table-alignment) uses
+`-ipa off`. With `-ipa file`, mwcc 1.2p1 emits four separate sections of
+25, 52, 52 and 60 bytes. The linker's `ALIGNALL(4)` moves both halfword
+tables. With IPA disabled for this file, one 192-byte section places the
+symbols at offsets 0, 26, 78 and 132 with natural alignment.
+
 The card units show how section alignment interacts with size ordering. With the project
 flags, mwcc packs the small file-local constant tables below 64 bytes into one section per
 unit (0x27A and 0x8FE bytes). Each larger table gets a section of its own. The linker's

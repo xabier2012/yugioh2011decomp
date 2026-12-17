@@ -72,8 +72,8 @@ typedef struct {
     /* 0x316 */ char teamNames[2][DUEL_NAME_LENGTH + 2];
     /* 0x38A */ u8 unk_38A[2];
     /* 0x38C */ u32 appearances[4];
-    /* 0x39C */ u16 unk_39C[4];
-    /* 0x3A4 */ u16 unk_3A4[4];
+    /* 0x39C */ u16 facePartColors[4];
+    /* 0x3A4 */ u16 thirdPartColors[4];
     /* 0x3AC */ u8 selectors[4][PROFILE_SELECTOR_COUNT];
     /* 0x41C */ u8 option0[4];
     /* 0x420 */ u8 option7[4];

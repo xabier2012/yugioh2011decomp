@@ -18,8 +18,8 @@ typedef struct {
     /* 0x32 */ u8 unk_32;
     /* 0x33 */ u8 downloadCode;
     /* 0x34 */ u32 appearance;
-    /* 0x38 */ u16 unk_38;
-    /* 0x3A */ u16 unk_3A;
+    /* 0x38 */ u16 facePartColor;
+    /* 0x3A */ u16 thirdPartColor;
     /* 0x3C */ u8 selectors[PROFILE_SELECTOR_COUNT];
     /* 0x58 */ u8 options[4];
     /* 0x5C */ u8 unk_5C;
@@ -37,6 +37,9 @@ typedef struct {
 
 const char *Duelist_GetName(s32 participantId);
 const char *Duelist_GetTeamName(s32 pair);
+void Duelist_BuildLpBarGradient(u16 *palette, u16 color);
+u16 Duelist_GetFacePartColor(u16 gender, u16 index);
+u16 Duelist_GetThirdPartColor(u16 gender, u16 index);
 void Duelist_BuildPlayer(Duelist *out);
 void Duelist_BuildPlayerWithDeck(DuelistWithDeck *out);
 void Duelist_BuildOpponentWithDeck(s32 participantId, DuelistWithDeck *out);

@@ -1065,9 +1065,9 @@ Save_InitStarterDecks kind:function(thumb,size=0x214) addr:0x020198a8
 DeckList_GetParticipantName kind:function(thumb,size=0x14) addr:0x02019abc
 Duelist_GetName kind:function(thumb,size=0x94) addr:0x02019ad0
 Duelist_GetTeamName kind:function(thumb,size=0x28) addr:0x02019b64
-func_02019b8c kind:function(thumb,size=0xd8) addr:0x02019b8c
-func_02019c64 kind:function(thumb,size=0x20) addr:0x02019c64
-func_02019c84 kind:function(thumb,size=0x20) addr:0x02019c84
+Duelist_BuildLpBarGradient kind:function(thumb,size=0xd8) addr:0x02019b8c
+Duelist_GetFacePartColor kind:function(thumb,size=0x20) addr:0x02019c64
+Duelist_GetThirdPartColor kind:function(thumb,size=0x20) addr:0x02019c84
 DeckList_MapIndexToParticipant kind:function(thumb,size=0x74c) addr:0x02019ca4
 func_0201a404 kind:function(thumb,size=0x22) addr:0x0201a404
 DeckList_GetParticipantRow kind:function(thumb,size=0x980) addr:0x0201a428
@@ -5413,10 +5413,10 @@ data_0209b5b4 kind:data(any) addr:0x0209b5b4
 data_0209b5f4 kind:data(any) addr:0x0209b5f4
 data_0209b60c kind:data(any) addr:0x0209b60c
 sOverlayHeapRequests kind:data(any) addr:0x0209b670 local
-data_0209b6a0 kind:data(any) addr:0x0209b6a0
-data_0209b6ba kind:data(any) addr:0x0209b6ba
-data_0209b6ee kind:data(any) addr:0x0209b6ee
-data_0209b724 kind:data(any) addr:0x0209b724
+gDeckLabelOffsets kind:data(byte[25]) addr:0x0209b6a0
+gFacePartColors kind:data(short[26]) addr:0x0209b6ba
+gThirdPartColors kind:data(short[26]) addr:0x0209b6ee
+gDeckNameIds286To300 kind:data(word[15]) addr:0x0209b724
 sDeckPairs kind:data(any) addr:0x0209b760 local
 data_0209b824 kind:data(any) addr:0x0209b824
 data_0209b828 kind:data(any) addr:0x0209b828

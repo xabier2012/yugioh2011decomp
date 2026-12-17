@@ -48,8 +48,8 @@ typedef struct {
     /* 0x002E */ u8 options[10];
     /* 0x0038 */ u8 unk_38[0x54 - 0x38];
     /* 0x0054 */ u32 appearance;
-    /* 0x0058 */ u16 unk_58;
-    /* 0x005A */ u16 unk_5A;
+    /* 0x0058 */ u16 facePartColor;
+    /* 0x005A */ u16 thirdPartColor;
     /* 0x005C */ u8 selectors[PROFILE_SELECTOR_COUNT];
     /* 0x0078 */ u8 unk_78[4];
     /* 0x007C */ u32 partsC;

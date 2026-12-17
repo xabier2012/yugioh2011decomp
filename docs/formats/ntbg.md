@@ -518,6 +518,20 @@ and storage dimensions. The tables of `duel_obj16_up.lz5bg` and
 `duel_obj01_up.lz5bg` contain repeated offsets. The exporter uses
 storage order for all 555 files and preserves the entire table.
 
+## LP bar palette
+
+The decoded `lp_bar.lz5bg` in `Data_arc_pac/duel2d/MOBJ.pac` is 1,288
+bytes long. PALT declares 206 colors at file offset 28. They occupy
+412 bytes and end immediately before OBJD at offset 440. Both overlay
+21 loaders copy 448 bytes starting at offset 28, so the last 36 bytes
+of that copy come from OBJD. Keep the PALT count at 206 when editing.
+
+The [LP bar replay](../code_progress.md#duelist-colors) checks the copy
+before accounting for the optional 16-byte gradients. The first gradient
+at destination offset 0x1A0 replaces part of the copied OBJD bytes.
+The second at 0x1C0 starts just beyond the copy. Neither changes the
+source file.
+
 ## Verification and limits
 
 The [block parser](../../tools/ntbg.py) and [color writer](../../tools/nclr.py)

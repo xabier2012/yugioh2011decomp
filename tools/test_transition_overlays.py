@@ -91,7 +91,7 @@ def test_combined_transition_rejects_misplaced_callbacks():
 )
 def test_stale_dispatch_pointer(module, site, target, padding, delta):
     layout = expected_layout("shift-transition", MODULES)
-    original = bytearray(0x020198A8 - site if module == "main" else 4)
+    original = bytearray(0x02019CA4 - site if module == "main" else 4)
     shifted = bytearray(padding + len(original))
     struct.pack_into("<I", original, 0, target)
     struct.pack_into("<I", shifted, padding, target + delta)
@@ -848,7 +848,7 @@ def test_tutorial_dispatch_after_main_growth():
     targets.update(ov003=(3, 0x02141700), ov042=(42, 0x0215CA40))
     layout = expected_layout("shift", MODULES | targets)
     start = 0x02015FC8
-    original = bytearray(0x020198A8 - start)
+    original = bytearray(0x02019CA4 - start)
     shifted = bytearray(len(original) + 64)
     # The startup literal precedes the insertion. The duel pointer follows it.
     struct.pack_into("<I", original, 0, 0x021522F4)
@@ -860,6 +860,11 @@ def test_tutorial_dispatch_after_main_growth():
         0x02017FF4: 0, 0x020180CC: 0x2400,
     }
     sites = {site: (profile + field, 128, 0) for site, field in fields.items()}
+    # All four tables move by 64 bytes. Only the two color readers move with them.
+    sites[0x020181E8] = (0x0209B724, 64, 0)
+    sites[0x02018224] = (0x0209B6A0, 64, 0)
+    sites[0x02019C7C] = (0x0209B6BA, 64, 64)
+    sites[0x02019C9C] = (0x0209B6EE, 64, 64)
     # All slot literal pools follow the 64-byte code insertion. Their targets
     # straddle the last data insertion, so the two bases move by different amounts.
     setup = 0x020B878C
@@ -1232,6 +1237,25 @@ def test_handoff_rejects_wrong_owner_or_missing_growth(module, start, padding, s
             check_callbacks(module, start, original, broken, layout)
 
 
+def test_lp_bar_pointers_after_main_growth():
+    layout = expected_layout("shift", {"ov021": (21, BASE)})
+    original = bytearray(0x0215962C - BASE)
+    shifted = original.copy()
+    sites = {}
+    for pool in (0x02159434, 0x02159620):
+        for i, (target, delta) in enumerate(((0x0212406C, 128), (0x020B8FD8, 96), (0x0215D690, 128))):
+            sites[pool + 4 * i] = target, delta
+    for site, (target, delta) in sites.items():
+        struct.pack_into("<I", original, site - BASE, target)
+        struct.pack_into("<I", shifted, site - BASE, target + delta)
+    check_callbacks("ov021", BASE, original, shifted, layout)
+    for site in sites:
+        broken = shifted.copy()
+        broken[site - BASE] ^= 0x20
+        with pytest.raises(SystemExit, match=f"ov021 callback/data {site:#010x}"):
+            check_callbacks("ov021", BASE, original, broken, layout)
+
+
 def test_duelist_import_after_main_growth():
     start = 0x0214C840
     layout = expected_layout("shift", {"ov007": (7, start)})
@@ -1325,10 +1349,23 @@ def test_new_game_layout():
                 (0x0214DF54, 0x02153778, 64),
                 (0x0214E190, 0x021534E4, 64),
                 (0x0214EA54, 0x021534E4, 64),
+                (0x0214EB14, 0x021D41A8, 64),
+                (0x0214EB18, 0x021D41C4, 64),
+                (0x0214EB1C, 0x021D41C8, 64),
+                (0x0214EB20, 0x0212406C, 0),
+                (0x0214EB24, 0x02154104, 64),
                 (0x0214EB70, 0x021D41A8, 64),
                 (0x0214EB74, 0x021539A4, 64),
                 (0x02151680, 0x0214C2C8, 0),
                 (0x02151684, 0x02143EE0, 0),
+                (0x021516DC, 0x02154104, 64),
+                (0x021516E0, 0x0214C2C8, 0),
+                (0x02151738, 0x02154104, 64),
+                (0x0215173C, 0x0214C2C8, 0),
+                (0x0215176C, 0x02019C65, 0),
+                (0x02151770, 0x02154104, 64),
+                (0x02151790, 0x02154104, 64),
+                (0x02151794, 0x02019C85, 0),
                 (0x02151884, 0x021D42B0, 64),
                 (0x0215188C, 0x0214C2C8, 0),
                 (0x02151890, 0x02151674, 64),

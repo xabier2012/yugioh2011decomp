@@ -209,7 +209,8 @@ The caller appends the suffix to each prefix below. The loader replaces
 | 0x0217A820 | 3 | `/data/title_wifi_` | 0x12C00 | 0x600 | 0x15C |
 
 The [replay](../../tools/check_title_graphics.py) compares the NCGR tile
-bytes and 512 palette bytes at the transfer calls. It checks the NCER,
+bytes and 512 palette bytes at the transfer calls and checks the
+[bank I contents](nclr.md#title-palette-memory). It checks the NCER,
 NANR, NMCR and NMAR pointers, the animator relative to 0x021CAF8C and
 the work allocation. The menu cleanup at 0x02179288 frees the retained
 banks in slot order 4, 5, 6, 2, 1, 0, 3, 8, 9. Work is freed separately.
@@ -443,6 +444,6 @@ passed 266 standalone draws and 1,596 complete menus, each with 27
 passes and nine separate label probes during blinking. Another 266
 loads stopped at the missing Korean file. The replay detected twelve
 individual RAM changes in `shift-ov031`, including skipped submissions,
-uploads and resets. The test controls the frame boundaries and stops
-at the extended palette call for colors. Pixel output, DMA timing and
-the menu under game control remain open.
+uploads and resets. The test controls the frame boundaries and checks
+[palette memory](nclr.md#title-palette-memory) after every copy.
+Pixel output, DMA timing and the menu under game control remain open.

@@ -876,6 +876,9 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             *[(site, "ov018") for site in range(0x0215C5D4, 0x0215C64C, 20)],
         ],
         "ov031": [
+            # The display setup and teardown share the same two work buffers.
+            (0x0215F394, "ov031"),
+            (0x0215F3B4, "ov031"),
             # Menu destination: context and all fourteen jump-table actions.
             (0x0215F6FC, "main"),
             (0x0215F700, "ov028"),

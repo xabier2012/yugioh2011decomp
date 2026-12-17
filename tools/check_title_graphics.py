@@ -23,6 +23,7 @@ from check_rpg_paths import (
 )
 from check_shift import check
 from check_title_oam import SUB_TILES, TitleCells, TitleOam
+from check_title_palettes import TitlePalettes
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -121,23 +122,28 @@ class TitleReplay(MulticellBuffers):
     def __init__(self, root, members):
         super().__init__(root, members)
         self.oam = TitleOam(self)
+        self.palettes = TitlePalettes(self)
         loader = self.addr["func_ov031_02167644"]
         self.cpu.hook_add(UC_HOOK_CODE, self.enter_loader, begin=loader, end=loader)
 
     def intercept(self, cpu, pc, size, name):
-        # Observe the outer draws and tile loads without replacing the linked renderer.
+        # Observe draws and graphics loads without replacing the linked renderer or copies.
         caller = cpu.reg_read(UC_ARM_REG_LR)
-        if name == self.RELEASE and self.current and cpu.reg_read(UC_ARM_REG_R0) == self.current.buffers[4]:
+        if name == self.RELEASE and self.current:
             slot = self.current
-            start = SUB_TILES + TILE_OFFSETS[slot.number]
-            if cpu.mem_read(start, len(slot.tiles) - 0x30) != slot.tiles[0x30:]:
-                raise SystemExit(f"{slot.stem}: sub OBJ tile upload mismatch")
+            buffer = cpu.reg_read(UC_ARM_REG_R0)
+            if buffer == slot.buffers[5]:
+                self.palettes.check_bank(False)
+            elif buffer == slot.buffers[4]:
+                start = SUB_TILES + TILE_OFFSETS[slot.number]
+                if cpu.mem_read(start, len(slot.tiles) - 0x30) != slot.tiles[0x30:]:
+                    raise SystemExit(f"{slot.stem}: sub OBJ tile upload mismatch")
         if name == self.FLUSH and (
             caller == self.addr[self.TILES] + 0x68
             or self.addr["func_0203f5fc"] <= caller < self.addr["func_0203f924"]
         ):
             return
-        if name in self.DRAW_HOOKS or name == self.TILES:
+        if name in self.DRAW_HOOKS or name in (self.TILES, self.OPEN, self.LOAD, self.CLOSE):
             # The cell renderer applies a separate translation for bike animation frames.
             if self.addr[self.DRAW] <= caller < self.addr[self.DRAW] + 0x14C:
                 return
@@ -168,7 +174,11 @@ class TitleReplay(MulticellBuffers):
 
     def transfer(self, name, x, y, z, w):
         slot = self.current
-        if name == self.TILES:
+        if name == self.OPEN:
+            self.palettes.check_bank(False)
+        elif name == self.CLOSE:
+            self.palettes.end_copy(slot)
+        elif name == self.TILES:
             check("title tile data", x, slot.buffers[4] + 0x18)
             check("title tile offset", y, TILE_OFFSETS[slot.number])
             check("title tile engine", z, 2)
@@ -180,10 +190,11 @@ class TitleReplay(MulticellBuffers):
             check("title color data", x, slot.buffers[5] + 0x28)
             if name == self.LOAD:
                 check("title palette offset", y, slot.number * 0x200)
+                self.palettes.begin_copy(slot)
             check("title palette size", z if name == self.LOAD else y, 0x200)
             if self.cpu.mem_read(x, 0x200) != slot.colors:
                 raise SystemExit(f"{name}: palette differs from the selected NCLR")
-        elif name not in (self.OPEN, self.CLOSE):
+        else:
             if name == self.BEGIN:
                 # The linked proxy setter has already populated the renderer.
                 check("title renderer", x, self.addr["data_ov031_021b8534"])
@@ -339,6 +350,7 @@ class TitleReplay(MulticellBuffers):
         if missing:
             requests.append("/RPG2D_TI/title_wifi_KR.LZNCER")
         self.begin(requests, [STACK - frame - 0x130] * len(requests), direct)
+        self.palettes.reset()
         tile_image = bytearray(b"\xA5" * 0x20000)
         cpu.mem_write(SUB_TILES, bytes(tile_image))
         cpu.mem_write(owner, bytes(0x134))

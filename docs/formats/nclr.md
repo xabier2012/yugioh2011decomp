@@ -116,9 +116,9 @@ in that order under `/RPG2D_TI/`, each with the `.LZ` prefix on its extension.
 The replay supplies decoded PAC members at the packed and direct file
 boundaries. It checks the tile request, cache flush and all 512 bytes
 passed to `GXS_LoadOBJExtPltt` at 0x02167890. The destination is offset
-0x800 in the sub engine's extended OBJ palette. The replay stubs that
-palette call, sound and frame synchronization. The [tile and OAM copies](multicell.md#title-oam-uploads)
-run through the linked CPU paths.
+0x800 in the sub engine's extended OBJ palette. The replay runs the
+[bank I copy](#title-palette-memory) and the [tile and OAM copies](multicell.md#title-oam-uploads)
+through the linked CPU paths. It stubs sound and frame synchronization.
 
 The loader frees the tile and palette buffers and retains four banks.
 The test calls 0x02179250 for the standalone sprite and 0x02179288 for
@@ -145,6 +145,38 @@ reported color 1 as 0x001F and Japanese transfers kept 0x7FFF.
 Restore the row and run `ninja rpg-refs pac-sha1` to check the original
 ROM hash and script references. The title filenames are literals and
 do not appear as script edits in that report.
+
+## Title palette memory
+
+**Verified on BYYP.** The title setup call at 0x02179E3C enters
+0x0215EC6C. The [palette check](../../tools/check_title_palettes.py)
+runs it from cleared display registers and bank masks through the display
+configuration, stopping at 0x0215EE9C before buffer allocation. The
+call at 0x0215ECFC assigns bank I to extended OBJ palettes on the sub
+engine. For each sprite the loader calls the three `GXS` routines at
+0x02167874, 0x02167890 and 0x02167894.
+
+| Observation | Sub DISPCNT | VRAMCNT_I | LCDC mask | Sub OBJ extended mask | Saved bank |
+|---|---|---|---|---|---|
+| Before Begin | 0xC0210015 | 0x83 | 0 | 0x100 | 0 |
+| At Load and End entry | 0x40210015 | 0x80 | 0x100 | 0 | 0x100 |
+| At NCLR release | 0xC0210015 | 0x83 | 0 | 0x100 | 0 |
+
+The masks are halfwords at 0x0213E264 and 0x0213E27C. Begin saves
+the previous assignment at 0x0213E240. End restores it and clears
+that word. The replay selects CPU copies by setting the DMA channel
+to −1. Each transfer writes 128 consecutive words at
+`0x068A0000 + slot * 0x200` with VRAMCNT_I set to 0x80. The test compares
+the entire 16 KiB bank after each copy against the decoded NCLRs and
+the initial fill, including unused slot 7 and all earlier loads.
+
+The [combined copyright edits](multicell.md#title-oam-uploads) change
+color 1 at 0x068A0802 from 0 to 0x001F for English and from 0x7FFF
+to 0x7FE0 for Japanese. Each data set produced 16,226 palette copies
+across 19 links. The replay rejected 13 individual bit flips in
+`shift-ov031` RAM, including changes to the destination, the saved
+bank, a copied color and unused slot 7. Actual DMA timing and the
+displayed colors remain open.
 
 ## Verification
 

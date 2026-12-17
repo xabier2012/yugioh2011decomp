@@ -1146,6 +1146,16 @@ redirected the callback store. Each failed its corresponding check.
 
 ## Overlay 31 title menu
 
+The eight functions at 0x0215E708–0x0215F3CC add 3,268 bytes of
+delinked game code. Five display configurations each assign bank I
+to the sub OBJ extended palettes. The title uses the third at
+0x0215EC6C, covered by the [palette replay](formats/nclr.md#title-palette-memory).
+The setup and teardown at 0x0215F320 and 0x0215F398 use the same pair
+of pointers at 0x021982F0. The literals at 0x0215F394 and 0x0215F3B4
+move with overlay 31. The title calls the wrapper at 0x0215F3B8
+from 0x02179E40, between display configuration and allocation.
+It invokes three local helpers.
+
 Starting at `Overlay31_RunThreeStages` (0x0217D094), following direct
 ARM calls within 0x0217957C–0x0217D1B8 reaches all 55 functions there.
 The first counts available choices by calling 0x021795C4 on indices

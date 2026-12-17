@@ -1718,12 +1718,55 @@ at 0x0229DE14 +0xC and submits request 11 on the first hit. The
 [shift test](../tools/check_shift.py) checks six query pointers, the
 stage 1 entry and ten pointers in its two literal pools.
 
+#### Draw icon and deck selection
+
+The [draw prompt replay](../tools/check_draw_icon.py) runs the live
+notification 4 with argument 1. At 0x021496F8 overlay 3 enables the
+controls, calls the icon loader at 0x0216D1B4 and rebuilds the two
+field masks at 0x0216D24C. Playback answers the query before this prompt.
+
+The loader selects `/Duel2D/draw_icon_#_2011.LZ5bg` when the controls
+are enabled and the query is 1. The test starts with profile language
+zero. The linked [file loader](code_progress.md#localized-file-loading)
+tries `j` and falls back to `e` because the European PAC has no Japanese
+icon. Direct calls then exercise the other six settings in order
+(`e`, `g`, `f`, `i`, `s`, `k`). Disabling the controls or changing the
+query to 2 selects `/Duel2D/cursor_sel_2011.LZ5bg` without substitution.
+
+| Asset | Decoded bytes | Tile offset | Tile data |
+|---|---:|---:|---|
+| Draw icon | 2,628 | 0x244 | 32 tiles at 8 bits per pixel |
+| Selection cursor | 2,232 | 0x6C | 64 tiles at 4 bits per pixel |
+
+The replay supplies compressed PAC members through the RomFile calls.
+It gives side zero enough temporary space for the whole member and side
+one 256 bytes to exercise streaming. Both linked decoders must reproduce
+the entire file inside guarded buffers. The display loader submits 2,048
+bytes to main OBJ offset 0x15D80 without a palette upload. The test checks
+the payload and both releases. It intercepts allocation, cache operations
+and the graphics API. It does not show the resulting pixels.
+
+The field asks 0x0224BC40 about positions 0–10 and 12–14 for each side.
+For positions 12–14 of the acting player, 0x0224B838 adds 0x100 and
+0x200 in separate scans. Each flag gives zero, six and 48 spell speed
+calls respectively. The test temporarily sets the count at player +0x18
+to one so position 12 returns 2. At 0x0216D2D0 the field ignores bit 1.
+Only the deck at position 13 returns 0x1000 and sets a bit in the mask.
+The acting side gets 0x2000 at field +0x8B0 or +0x8B4, the other gets
+zero. At +0x8B8 the low halfword is 0x401A OR the player bit and the
+high halfword is 0x1A OR that bit.
+
+The [shift checks](../tools/check_shift.py) cover 48 more pointers.
+Ten single-bit changes in the shifted overlay each broke the replay,
+including removal of the bit 1 filter. With both counts zero that change
+had gone undetected.
+
 #### Deck taps and card transfer
 
 The [phase test](../tools/check_lesson_phase.py) continues the ready
-query for each player. Notification 4 is intercepted. To exercise manual
-input, the test temporarily gives the new player local control and calls
-0x0217A078 to enable the field controls. At lesson stage 3 the same tap
+query for each player. After the [draw prompt](#draw-icon-and-deck-selection)
+enables input, the test temporarily gives the new player local control
+to exercise manual input. At lesson stage 3 the same tap
 is ignored with setup +0x88 set to 19 and accepted at 20. This field
 is separate from the lesson index at 0x022985F4 +0xC.
 
@@ -1757,8 +1800,8 @@ checks across 52 response rows. The other player's cards, all four
 recorded actions and the cursor stay unchanged.
 
 The [static test](../tools/check_shift.py) also checks 56 pointers
-in these routines. Rendering the draw, the complete notification 4
-handler and a full turn in the emulator remain open.
+in these routines. Rendering the draw, the other notification 4
+branches and a full turn in the emulator remain open.
 
 #### Responses after a draw
 
@@ -1847,8 +1890,8 @@ query before another action is needed.
 
 The static tests cover 113 more pointers in 15 overlay 3 routines.
 Twelve single-bit changes to commands, notifications and the list
-insertion failed the shifted replay. The test runs notifications 5
-and 38 and observes the other calls with their handlers stubbed.
+insertion failed the shifted replay. The test runs notifications 5,
+38 and the Draw branch of 4. It observes other calls with their handlers stubbed.
 Summoning the card, rendering the response prompts and playing the
 turn in melonDS remain open.
 

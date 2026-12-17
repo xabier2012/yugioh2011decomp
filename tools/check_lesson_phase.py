@@ -2,6 +2,7 @@
 
 import lz
 from check_draw_effect import resolve_draw_effect
+from check_draw_icon import draw_prompt
 from check_phase_display import phase_display
 from check_shift import check
 from unicorn import UC_HOOK_CODE
@@ -249,7 +250,7 @@ class PhaseButtons:
                 uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
             elif name in ("sound", "notify"):
                 calls.append((name, *args))
-                if name == "notify" and args[0] in (5, 38):
+                if name == "notify" and (args[0] in (5, 38) or args[:2] == (4, 1)):
                     return
                 uc.reg_write(UC_ARM_REG_R0, 0)
                 uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
@@ -567,7 +568,7 @@ class PhaseButtons:
                 with phase_display(self, files, events, other, 0) as (advance, _):
                     update(1, 1, phase=0, busy=1, expected=(("notify", 5, other, 0, 0),))
                     complete_phase(advance, other, 0)
-                self.check_draw_query(update, other, replay)
+                self.check_draw_query(update, other, replay, files, events)
                 if not replay:
                     self.touch_draw(panel, calls, other)
                 accepted = bytes(cpu.mem_read(start, size))
@@ -598,7 +599,7 @@ class PhaseButtons:
             elif cpu.mem_read(output - 1, 10) != record + responses + b"\xCC":
                 raise SystemExit(f"wrong phase responses for player {player}, slot {slot}")
 
-    def check_draw_query(self, update, player, replay):
+    def check_draw_query(self, update, player, replay, files, events):
         """Follow stage 1 from the end of the banner to the first draw request."""
         query = self.addresses["data_ov003_0229dd94"]
         for step in (2, 4, 7):
@@ -616,7 +617,7 @@ class PhaseButtons:
             # Controller 4 answers immediately without consuming a fifth action.
             check("draw request", self.word(query + 0x6C), 12)
         else:
-            update(1, 7, phase=0, expected=(("notify", 4, 1, 0, 0xFFFFFFFF),))
+            draw_prompt(self, update, player, files, events)
             check("draw input ready", self.word(query + 0x54), 1)
             self.call(self.addresses["func_ov003_0224c3b8"] | 1)
             check("draw selection still pending", self.cpu.reg_read(UC_ARM_REG_R0), 0)
@@ -633,10 +634,7 @@ class PhaseButtons:
         lesson = addr["gGameState"] + 0xB88
         local, index = word(self.player), word(lesson)
         store(self.player, player)
-        # Notification 4 is intercepted. Use the actual control setter to enable input.
-        cpu.reg_write(UC_ARM_REG_R0, controls)
-        cpu.reg_write(UC_ARM_REG_R1, 1)
-        self.call(addr["func_ov003_0217a078"])
+        # Notification 4 already enabled input and selected the deck.
         check("draw controls enabled", word(controls), 1)
         with panel(cpu, addr, self.call, store) as sample:
             def tap(x, y):

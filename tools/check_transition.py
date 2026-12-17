@@ -2663,6 +2663,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "18 dialogue exits and follow-ups, page turns, cursors and card state icons in 7 languages, "
         "both OAM managers and uploads, duel timer sprites, BG0 controls, duel rotations and side markers, "
         "duel file tables, phase button assets, hit tests, animations, 17 input cases, phase playback and banners, "
+        "localized draw icons, English fallback and deck masks, "
         "response scans, battle queries, turn changes, deck taps, draw transfers, empty decks, "
         "draw responses, field effect resolution, Standby and Main Phase 1 requests, "
         "duel start animation, duel cleanup, "

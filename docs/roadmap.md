@@ -296,8 +296,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     checks sub OBJ tiles and both engines' sprite attributes after
     upload, including edited cells. The [DMA replay](formats/nclr.md#title-dma)
     checks the channel 1 commands and waits for tiles, palettes, OAM and
-    object buffer resets. Next, compare the programmed addresses and
-    the display output with the title running in melonDS.
+    object buffer resets. [Title captures](formats/multicell.md#title-pixels-in-melonds)
+    in melonDS match five static sprite groups in six languages before
+    and after the copyright edits. Next, check the moving bikes against
+    their cell animations and account for the translucent shadows.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and
     animations from resource names, binary records and optional texture blocks.
 36. [Model palettes](formats/nsb.md#edit-model-colors) expose 858,272

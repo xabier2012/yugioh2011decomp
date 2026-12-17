@@ -175,8 +175,10 @@ color 1 at 0x068A0802 from 0 to 0x001F for English and from 0x7FFF
 to 0x7FE0 for Japanese. Each data set produced 16,226 palette copies
 across 19 links. The replay rejected 13 individual bit flips in
 `shift-ov031` RAM, including changes to the destination, the saved
-bank, a copied color and unused slot 7. Actual DMA timing and the
-displayed colors remain open.
+bank, a copied color and unused slot 7. The [melonDS screen check](multicell.md#title-pixels-in-melonds)
+confirms the English color change in six firmware languages. The
+Japanese color change is verified through bank I in Unicorn only.
+Actual DMA timing remains open.
 
 ## Title DMA
 
@@ -233,4 +235,4 @@ rows of a copy of the message palette and toggling the low red bit of bank
 member changed.
 
 **Open.** The function of TTLP +0x0C and the reason for the PMCP constant
-are unconfirmed. The rendering of edited colors has not been tested in-game.
+are unconfirmed. The title test covers one edited palette on screen.

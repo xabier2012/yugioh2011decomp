@@ -2018,6 +2018,14 @@ All three produced identical saves.
 This checks initial save creation only.
 It cannot detect a later black screen or establish which overlays ran.
 
+The separate [title screen check](formats/multicell.md#title-pixels-in-melonds)
+compares lower-screen pixels after the intro. Run it on Windows with
+Pillow and Unicorn in the same environment as the transition tests.
+
+```powershell
+python tools/check_melonds_title.py C:\tools\melonDS.exe build/eur/shift-ov031/yugioh2011_eur.nds build/eur/shift-handoff/yugioh2011_eur.nds build/eur/shift/yugioh2011_eur.nds
+```
+
 Open `build/eur/shift/yugioh2011_eur.nds` in melonDS with a fresh test save.
 Wait for the title screen, select **New Game** and check for the country flags.
 This is a manual check. A previous link played the intro and then stayed black

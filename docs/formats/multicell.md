@@ -240,7 +240,8 @@ For each visible choice the test verifies the normal draw and blink
 ticks 1 and 4. Tick 1 skips the selected item and tick 4 draws it.
 The test checks the cursor, proxies, translations, animation pointers
 and first tick. The [wing and icon](#selection-wing-and-wireless-icon)
-follow the labels. The final pixels remain unverified.
+follow the labels. The [screen check](#title-pixels-in-melonds) covers
+the initial two-item layout.
 
 Across 19 links the replay passed 266 standalone copyright cases,
 1,596 menu cases with all four labels and 266 Korean cases ending at
@@ -364,8 +365,8 @@ standalone loads ran the slot 4 draw in isolation. The 266 Korean
 cases stopped at the missing Wi-Fi request before the menu draw.
 The test detected ten changes in private copies of shifted overlay 31
 RAM, including omission of each copyright call and changes to both
-position words. Pixel output
-and the full game-driven sequence of frames remain open.
+position words. The [screen check](#title-pixels-in-melonds) covers
+the first menu after the intro. Later selections and transitions remain open.
 
 ### Edit both copyright variants
 
@@ -450,4 +451,53 @@ loads stopped at the missing Korean file. The replay detected twelve
 individual RAM changes in `shift-ov031`, including skipped submissions,
 uploads and resets. The test controls the frame boundaries and checks
 [palette memory](nclr.md#title-palette-memory) after every copy.
-Pixel output, DMA timing and the menu under game control remain open.
+The screen check below follows the edits into the running game.
+
+## Title pixels in melonDS
+
+On Windows, install Pillow with window capture support and Unicorn
+in the project's Python environment. Tested with Pillow 13.0.0,
+Unicorn 2.1.4 and standalone melonDS 1.1. Run this after `ninja pac`
+in the [eight-member example](#title-oam-uploads), before restoring the
+default configuration. Omit the second ROM to check only the base game.
+
+```powershell
+python tools/check_melonds_title.py C:\tools\melonDS.exe build/eur/yugioh2011_eur.nds build/eur/pac/yugioh2011_eur.nds --language all
+```
+
+The [screen test](../../tools/check_melonds_title.py) copies the executable
+and each ROM into a fresh portable directory per language. It starts
+with no profile on a private Windows desktop, disables the frame limit
+and lets the game play the intro. The default language is `EN`.
+Use `--seconds` to change the 60-second timeout per boot.
+
+The test takes the bottom 256 by 192 pixels of the client area. It
+compares the upper five bits of each RGB channel with the decoded
+palette. It expands 8-bit tiles in OBJ order, applies the node offsets
+and flips and skips transparent index zero. The first object at each
+pixel wins in these layers. New Game covers part of the selection wing.
+Each boot needs three distinct lower-screen images with every predicted
+pixel matching. The counts below exclude covered pixels.
+
+| Firmware | New Game | Wi-Fi | Icon | Wing | Copyright | Total per image |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 Japanese | 1,500 | 1,670 | 256 | 3,338 | 2,492 | 9,256 |
+| 1 English | 1,857 | 1,894 | 256 | 3,080 | 2,492 | 9,579 |
+| 2 French | 2,393 | 2,433 | 256 | 2,553 | 2,492 | 10,127 |
+| 3 German | 2,337 | 2,118 | 256 | 2,550 | 2,492 | 9,753 |
+| 4 Italian | 2,777 | 2,830 | 256 | 2,092 | 2,492 | 10,447 |
+| 5 Spanish | 2,757 | 2,794 | 256 | 2,121 | 2,492 | 10,420 |
+
+The localized labels change with the firmware. All six boots use
+the English copyright artwork, including the Japanese menu. In the
+edited build, the 1,571 pixels using color 1 change from black to
+red, matching the [bank I prediction](nclr.md#title-palette-memory)
+at 0x068A0802. The first object starts at (197, 148) with horizontal
+flip, previously (195, 156). Comparing an original English frame
+with the edited prediction or vice versa gave 2,340 mismatches.
+
+The comparison excludes the moving bikes, blended shadows and
+background. It cannot establish the transfer timing, animation period,
+priority against a competing layer or the visibility of the Japanese
+copyright variant. The [shifted builds](../shift.md#runtime-checks-and-limits)
+also exercise the English menu.

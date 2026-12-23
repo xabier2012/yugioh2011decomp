@@ -80,6 +80,16 @@ def effect_transfers(files, side, picture):
     yield from phase_transfers(0, files, False, restore_only=True)
 
 
+def picture_tiles(picture):
+    """Expand each packed pair in tile order with its DFPL bank in the high nibble."""
+    _, banks = card_picture64.layout(picture)
+    return bytes(
+        picture[banks + i // 32] << 4 | pixel
+        for i, pair in enumerate(picture[696:696 + 2048])
+        for pixel in (pair & 15, pair >> 4)
+    )
+
+
 def play_effect(buttons, poll, side, slot, files, events):
     """Run the two update routines and the effect draw, stopping at renderer submission."""
     addr, cpu, word = buttons.addresses, buttons.cpu, buttons.word
@@ -102,12 +112,7 @@ def play_effect(buttons, poll, side, slot, files, events):
         buttons.store(addr["data_ov003_022943e0"] + i * 4, PALETTES + i * 512)
     cpu.mem_write(PALETTES, bytes([2]) * 512 + bytes(512) + bytes([1]) * 512 + bytes(1024))
     picture = files["/card/card_5bg64x64.bin"]
-    _, banks = card_picture64.layout(picture)
-    tiles = bytes(
-        picture[banks + i // 32] << 4 | pixel
-        for i, pair in enumerate(picture[696:696 + 2048])
-        for pixel in (pair & 15, pair >> 4)
-    )
+    tiles = picture_tiles(picture)
     guard = b"\xCC" * 4
     blank = bytes([0xCC]) * len(tiles)
     cpu.mem_write(ART - 4, guard + blank + guard)

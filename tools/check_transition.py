@@ -13,6 +13,7 @@ import ntbg
 import pac
 from check_byte_readers import check_byte_readers
 from check_card_pictures import check_card_pictures
+from check_card_preview import check_card_preview
 from check_country import check_country
 from check_deck_limits import check_deck_limits
 from check_display_targets import check_display_targets
@@ -2037,6 +2038,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     check("The World artwork index", index, 0xAB0)
     card_files = dict(pac.parse_pac(archives["Data_arc_pac/card.pac"]))
     check_card_pictures(root, bin2, duel_files, card_files)
+    check_card_preview(root, bin2, duel_files, card_files)
     pictures = card_files["card_5bg64x64.bin"]
     duel_files["/card/card_5bg64x64.bin"] = pictures[index * 0xB04:(index + 1) * 0xB04]
     del pictures, card_files
@@ -2737,6 +2739,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "chain selection and number tiles, field lists and mode 7 effects through completion, "
         "polls 23/24/26/28 across 52 records, moves, swaps, turns and field OAM, "
         "card backs, thumbnail cache and face-up indicators, "
+        "hand previews, script queue replacement and both palette fades, "
         "Standby and Main Phase 1 requests, "
         "duel start animation, duel cleanup, "
         "14 routes in 31, 0xA81 deck selection, 0xA82, 72 profile weight cases, portrait orientation and loads, "

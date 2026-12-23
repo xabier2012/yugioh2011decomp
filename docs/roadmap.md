@@ -234,15 +234,14 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    and poll 26 clears on the same ninth update as without drawing.
    The [thumbnail replay](shift.md#field-card-pictures) checks the
    four card backs, cache replacement, palette uploads and face-up
-   OAM attributes against the linked transfers. Next, follow the
-   separate frame and picture request at 0x0214FB9C through the
-   script load queue. The instruction at 0x0214FCEC writes the CID
-   to cache offset 0x190 without testing the result of
-   [ScriptLoad_Queue](../src/main/script_interp.c). Exercise a full
-   queue and replacement of a pending type 3 request, then check
-   the release order in [ScriptLoad_RunNext](../src/main/script_load.c).
-   Check both palette fades at 0x0215F594 and 0x0215F6EC. The producer
-   of notification 46 is still unknown.
+   OAM attributes against the linked transfers. The [hand preview
+   replay](shift.md#hand-card-previews) follows the frame, type 3 picture
+   request and both palette fades through their separate queues. It
+   checks replacement, rejection and release order. On rejection the
+   game still updates the cached CID. Next, trace how insertion at
+   0x02151730 and removal at 0x02151850 affect visible hand records.
+   Check whether a full queue is reachable in play. The producer of
+   notification 46 is still unknown.
    Verify attacks, playable responses and a full turn in game.
 
 ## Phase 5 — Editable data (in progress)

@@ -170,8 +170,17 @@ of `card.pac`, the archive and the ROM byte for byte with the other
 editable inputs enabled. In a copy of record 1, moving tile (1, 1)
 to a different bank, changing pixel (11, 10) and editing one color
 affected only the expected map entry, DFPL byte, pixel nibble and color
-word. Restoring the CSV kept the bank and pixel edits. In-game display
-of the modified picture remains untested.
+word. Restoring the CSV kept the bank and pixel edits.
+
+In the [hand preview replay](../shift.md#hand-card-previews), the frame
+supplies colors 240–255. To check this boundary, toggle the low red bit
+of colors 7 and 247 in a copy of `0001.csv` and apply it to record 1.
+The record differs at bytes 42 and 522. With CID 0x0D48 only byte 14
+of the 512-byte palette changes in RAM and at bank F +0x1800. The
+frame replaces color 247 before either copy. Both tile ranges stay
+identical. This held in the base, `shift-ov003` and `shift-handoff`
+links. Reapplying the original CSV restores the record exactly.
+On-screen display of the edit in a live duel remains untested.
 
 **Other card texture paths.** The strings at 0x020AB874 and 0x020AB888
 name `card/CARD_5tx64.bin` and `card/CARD_5tx32.bin`. They are referenced

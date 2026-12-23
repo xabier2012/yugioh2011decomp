@@ -32,10 +32,10 @@ INDEX_PATH = "card/CARD_5bg24x32_idx.bin"
 
 
 class CardPictures(Machine):
-    def __init__(self, root, bin2, files, pictures):
+    def __init__(self, root, bin2, files, pictures, *, extra_hooks=()):
         super().__init__(root, hooks=(
             "File_Load", "File_ReadPart", "Heap_Alloc", "Heap_Free", "DC_StoreRange", "DC_StoreAll",
-            "DC_FlushRange", "GX_LoadOBJ", "GX_LoadOBJExtPltt", oam.SUBMIT,
+            "DC_FlushRange", "GX_LoadOBJ", "GX_LoadOBJExtPltt", oam.SUBMIT, *extra_hooks,
         ))
         self.files = files
         self.members = {DATA_PATH: pictures[card_picture.DATA], INDEX_PATH: pictures[card_picture.INDEX]}

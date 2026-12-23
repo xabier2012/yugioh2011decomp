@@ -2889,6 +2889,70 @@ instruction changes in both the base and `shift-ov003`, including
 an exchange of ATK and DEF at 0x02150274. DMA timing and the visible
 result during play remain open.
 
+#### Hand card previews
+
+```sh
+python tools/check_card_preview.py build/eur build/eur/mod build/eur/shift build/eur/shift-ov003
+python tools/check_card_preview.py build/eur --all-cards
+```
+
+The [replay](../tools/check_card_preview.py) takes the PAC members from
+the first ROM and runs each link's ARM9 and overlay 3. The regular
+transition check includes the first set of cases. The extra sweep
+inverts `card_intid.bin` and checks all 4,305 nonzero records in
+one-card hands in the base and `shift-ov003` links. The expected
+frame comes from bits 33–37 of
+[the properties](formats/cards.md#edit-card-properties-in-csv).
+
+**Selecting a record.** Each side has seven 40-byte display records at
+field +0x610 + 0x144 × side. At 0x021514F8 the game reads the hand
+count at +0x11C and stores the first displayed index at +0x120.
+With nine cards, requesting start 8 gives start 2 normally and 3
+in mode 10. In the latter case the seventh record is inactive even
+though the range check at 0x021516A4 still spans seven positions.
+0x0215170C moves the window before returning the selected record.
+
+The fixtures exercise both viewers, the four visibility mask words
+at +0x134 and the visibility check at 0x0214284C. 0x0214FD00 compares
+the side, zone 11, bit 14 and index with the selection at 0x02296CB0.
+The preceding index returns 2, the selected visible record returns 1
+and the tested hidden, blocked or unrelated records return 0. Only
+the matching record reaches 0x0214FB9C.
+
+**Two uploads.** The cache initializer at 0x0214EE68 writes −1 at
+0x02295148 + 0x190. An equal CID skips both loads. A miss copies
+2,048 frame bytes to 0x0641A800 immediately, reads a [64×64 picture](formats/cards.md#fixed-size-picture-records)
+and replaces its last 16 colors with those of the frame. The combined
+palette is also copied to the buffer pointed to by 0x022943E0.
+
+| Queue state | Observed result |
+| --- | --- |
+| Empty with both indices at 143 | [ScriptLoad_Queue](../src/main/script_interp.c) copies a type 3 request, advances the tail to zero and leaves the picture pending. |
+| Another CID before consumption | The same layer and first path byte 0x61 replace the pending entry in place. The game frees the old picture, then calls the wrapper at 0x02146718 to free its 40-byte target. |
+| Load only | The picture is already resident. The head and all request bytes stay unchanged. |
+| Apply | [ScriptLoad_RunNext](../src/main/script_load.c) expands 4,096 bytes at 0x0641F000, copies 512 palette bytes to bank F +0x1800, releases the picture and target in that order and advances the head. |
+| Full with 143 unrelated type 0 entries | The queue returns zero and remains unchanged. 0x0214FCEC still stores the CID. Neither allocation is released in this path. Repeating the selection skips the load. |
+
+**Palette timing.** The test runs the block at 0x021633CC–0x021634E8
+with the display and selection registers from the prologue. With
+display +0xCC0 clear, 0x0215F594 uses the card back palette and
+offset 0x1E00. With the flag set, 0x0215F6EC uses the combined
+picture palette and offset 0x1C00. For each path the fixture sets
+ticks 10–15 for the fade to white and 20–25 for the return. The
+first color in the work buffer stays untouched. Each of the 255
+other colors uses signed division toward zero on three channels.
+All 24 requests pass through slot 3 of [the display queue](../src/main/display_transfer.c)
+and the GX CPU transfer to bank F. The hand marker at +0x14 is set
+at tick 10 and cleared at tick 25.
+
+The regular cases passed on all 19 links. Eleven extra literal sites
+reject individual bit changes in the shift fixtures. The base and
+`shift-ov003` replays each detected 19 isolated instruction changes.
+The test supplies hand data, the file lookup and cartridge bytes,
+heap storage, locks and cache maintenance. It runs the linked seek,
+queue, expansion and transfer code. Queue saturation during play,
+DMA timing and the final pixels in a live duel remain open.
+
 #### Phase cursors and Main Phase 2
 
 Run `python tools/check_transition.py build/eur build/eur/shift build/eur/shift-ov003`.

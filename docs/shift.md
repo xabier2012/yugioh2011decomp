@@ -2473,11 +2473,11 @@ new side at +0x74 and selection −1 at +0x50. The paths diverge at
 Both paths preserve the four actions, eight bytes and cursor.
 
 The button check at 0x0224C448 accepts the ready Battle query and
-rejects Draw. The neighboring routine at 0x0224C3EC is classified by
-inspection. It tests up to eleven positions per side through the callback
-at 0x0229DE14 +0xC and submits request 11 on the first hit. The
-[shift test](../tools/check_shift.py) checks six query pointers, the
-stage 1 entry and ten pointers in its two literal pools.
+rejects Draw. The [automatic selector](#hand-selection-and-playback)
+at 0x0224C3EC tests up to eleven positions per side and submits
+request 11 on the first hit. The [shift test](../tools/check_shift.py)
+checks six query pointers, the stage 1 entry and ten pointers in
+its two literal pools.
 
 #### Draw icon and deck selection
 
@@ -3099,9 +3099,92 @@ broke the marker threshold, mask merge, horizontal flip, hand delay
 and reveal counter checks. Eight more per build changed the first X
 coordinate, row conversion, hit width, timer decrement, timer reload,
 two mask refresh calls and the D-pad gate. Each failed independently.
-These controlled calls intercept sound and supply the selection
-callback. Confirming a legal play and repeating the transfers in a
-live duel remain open.
+
+#### Hand selection and playback
+
+```sh
+python tools/check_query_selection.py build/eur build/eur/shift-ov003
+python tools/check_card_preview.py build/eur build/eur/shift-ov003
+```
+
+The [query test](../tools/check_query_selection.py) calls 0x0224BA14
+to set type 7, selection −1, the acting side and the callback at
+0x0229DE14 + 0xC. It supplies the ready and input flags separately.
+All five direct calls to the setter in overlay 3 use field callbacks.
+The test passes those same functions to the setter with empty field
+slots and ten hand entries per side.
+
+| Call sites | Thumb callback | Accepted slots in the fixture | First automatic choice |
+| --- | --- | --- | --- |
+| 0x0224B2A0 | 0x0224BC14 | 5–9 | 7 |
+| 0x0225906A | 0x02258FA8 | 0–4 | 2 |
+| 0x022673F0, 0x02267C52, 0x02268DCC | 0x022656DC | 0–4 | 2 |
+
+Each callback tests the sum of zone and index before checking the
+slot. For zone 11 and a nonnegative hand index this exceeds every
+accepted range. Both sides reject all ten indices at 0x0224BC40.
+**The hand cases below use a test callback.** They establish the
+input and playback behavior for a supplied mask.
+
+Notification 4 goes through 0x0219C99C and 0x02148AA0. With game
+mode zero, two paths lead out of 0x02149668.
+
+* With bit 13 clear at 0x0212606C + 0x438, or with 3 at
+  0x0229DC94 + 0xD4, 0x0224C3EC starts at side 0 regardless of the
+  acting player.
+  Each side visits zones 2, 3, 1, 4, 0, 7, 8, 6, 9, 5 and 12 in that
+  order, always with index zero. A match stops the scan immediately.
+  A callback accepting only hand cards leaves the query pending and
+  the controls disabled. Zone 11 is absent from this scan.
+* With bit 13 set and the state word zero, the dispatcher requests
+  message 37, enables the controls, loads the cursor icon and
+  refreshes both masks. The test intercepts the nested message and
+  icon loader. For each side, starting with the acting player, the
+  callback receives zones 0–10 and 12–14 followed by hand indices 9–3.
+  Accepting 7 and 4 puts the cursor on 7 and sets columns 4 and 1.
+  Zone 12 on the other side remains available.
+
+The separate [hand test](../tools/check_duel_hand.py) starts with
+controls enabled and scrolls to the window beginning at index 3.
+It feeds raw touches to both rows from both viewpoints. The test
+intercepts sound and primes the picture cache. The action writer,
+reader and query handler run from the linked binaries.
+
+When a coordinate repeats the last release, `Touch_Update` defers
+each edge by one sample. The first sample without contact still
+counts as held. It sets field +0x8C0 when the two cursors agree.
+The next sample releases the card and clears that word. Moving
+both coordinates allows a short tap to release with +0x8C0 still zero.
+
+| Release | Result |
+| --- | --- |
+| Allowed card | 0x0216D3E8 checks bit `16 + index - first`. Even a short tap reaches 0x0217A2DC, disables input, clears both masks and requests sound 74. |
+| Blocked card | The query stays open. With +0x8C0 set and a nonempty control list, 0x0217A224 requests sound 74, sets the delay to at least six and writes 4, 0, 2 at control +0x64. A short tap or an empty list leaves those fields alone. |
+| Injected mismatch at +0x8BC | Releasing an allowed card skips the predicate and calls 0x0217A224 with argument zero. The middle feedback word becomes −1. |
+
+Separate calls check the silent counterpart at 0x0217A184 and both
+seven-slot resets. In mode 10, setting mask bit 11 makes the predicate
+accept only the extra index 10. With that bit clear the normal column
+test applies and query types 2–6 block selection.
+
+On acceptance 0x0224C28C receives `(side, 11, index, 11)` and stores
+`11 + index` at 0x0229DE18. The four recorded bytes preserve more
+information. The first byte is 1 with the acting player in bit 7,
+the second is 11 and the little-endian halfword is
+`(index << 6) | (11 << 1) | side`. Rewinding the cursor and calling
+0x0219E684 in mode 0 leaves the record pending. Mode 1 consumes all
+four bytes for either player. Only the matching player reaches the
+handler with the original arguments. Recording is suppressed during
+playback and the test checks both adjacent bytes.
+
+In the base and `shift-ov003` links the tests detected 16 independent
+changes to release and playback instructions and 15 changes to
+query setup, field callbacks, dispatch, scan order and cursor
+initialization per link. The static checker caught changes at 19
+literal sites in each of `shift`, `shift-ov003` and `shift-handoff`.
+The tests do not establish which
+live duel commands allow selection from a ten-card hand or what
+happens after a command consumes the result.
 
 #### Hand card previews
 

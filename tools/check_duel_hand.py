@@ -2,6 +2,7 @@
 
 import struct
 
+from check_card_pictures import CACHE
 from check_display_cells import ARGS, expect
 from check_lesson import tutorial_panel
 from check_shift import check
@@ -324,8 +325,30 @@ class CursorChecks(HandChecks):
             self.windows(4 if hit else 1, refresh=hit)
             if hit:
                 check("empty seventh slot", self.cpu.mem_read(self.hand + 6 * 40, 1)[0], 0)
+                self.extra_slot()
         self.reset(cards)
         m.verify([], [])
+
+    def extra_slot(self):
+        # With bit 11 set the extra slot takes precedence over both the
+        # column mask and the query type gate. Test the predicate directly.
+        m = self.m
+        mask = m.field + 0x8B0 + 4 * self.side
+        original = m.read32(mask)
+        kind_before = m.read32(self.query + 0x4C)
+        selection = m.read32(m.selection)
+        allowed = 7 + self.side
+        for kind in range(1, 8):
+            m.store(self.query + 0x4C, kind)
+            for extra in (False, True):
+                m.store(mask, original | (extra << 11))
+                for index in (allowed, 10):
+                    m.store(m.selection, self.location(index))
+                    valid = index == 10 if extra else index == allowed and kind in (1, 7)
+                    check("mode 10 selection", m.arm("func_ov003_0216d3e8", m.field), int(valid))
+        m.store(mask, original)
+        m.store(self.query + 0x4C, kind_before)
+        m.store(m.selection, selection)
 
     @staticmethod
     def tiles(row, arrow, *, pressed=False, enabled=True):
@@ -349,6 +372,168 @@ class CursorChecks(HandChecks):
                     m.verify([], self.tiles(row, arrow, pressed=True) if hit else [])
                     m.arm("DuelField_UpdateHandMarkers", m.field)
                     m.verify([], self.tiles(row, arrow) if hit else [])
+
+    def controls(self):
+        """Check the related list resets and the silent and audible feedback paths."""
+        m, control = self.m, self.control
+        slots = control + 0x48
+        saved = bytes(self.cpu.mem_read(control, 0x80))
+        flags = m.field + 0x8B0
+        for offset, name in ((4, "func_ov003_0217a0f4"), (8, "func_ov003_0217a148")):
+            for enabled in (0, 1):
+                self.cpu.mem_write(control, saved)
+                m.store(control + offset, 1 - enabled)
+                m.store(control + 0xC, 0xABCD4057)
+                m.store(control + 0x78, 7)
+                m.store(control + 0x7C, 3)
+                self.cpu.mem_write(flags, b"\xAA" * 8)
+                m.arm(name, control, enabled)
+                check("control flag", m.read32(control + offset), enabled)
+                check("reset zone", m.read32(control + 0xC), 0xABCD407F)
+                expect("reset slots", self.cpu.mem_read(slots, 28), b"\xFF" * 28)
+                expect("reset counts", self.cpu.mem_read(control + 0x78, 8), bytes(8))
+                clear = offset == 4 and enabled
+                expect("reset masks", self.cpu.mem_read(flags, 8), bytes(8) if clear else b"\xAA" * 8)
+
+        for name, sounds in (("func_ov003_0217a184", []), ("func_ov003_0217a224", [74])):
+            for count, delay in ((0, 0), (2, 0), (2, 9)):
+                self.cpu.mem_write(control, saved)
+                m.store(control + 0x78, count)
+                m.store(m.state + 0x120, 0)
+                m.store(m.state + 0x124, delay)
+                for slot, value in ((0, 3), (1, 7), (0, -1)):
+                    m.arm("func_ov003_021795a8", control, slot, value)
+                m.arm(name, control, 0)
+                expect("retained entries", self.cpu.mem_read(slots, 8), struct.pack("<2I", 3, 7))
+                check("feedback active", m.read32(m.state + 0x120), int(bool(count)))
+                check("feedback delay", m.read32(m.state + 0x124), max(6, delay) if count else delay)
+                state = (4, 0xFFFFFFFF, 2) if count else (0, 0, 0)
+                expect("list state", struct.unpack("<3I", self.cpu.mem_read(control + 0x64, 12)), state)
+                expect("feedback sound", self.sounds, sounds if count else [])
+                self.sounds.clear()
+        m.verify([], [])
+
+    def observe_answer(self, cpu, pc, size, data):
+        # Type 7 stores only zone + index. Check all four arguments before
+        # the linked handler discards the side and action.
+        self.answers.append(tuple(cpu.reg_read(reg) for reg in ARGS))
+
+    def check_answer(self, index, accepted):
+        m, query = self.m, self.query
+        expect("hand answer", self.answers, [(self.side, 11, index, 11)] if accepted else [])
+        self.answers.clear()
+        check("query type", m.read32(query + 0x4C), 0 if accepted else 7)
+        check("query ready", m.read32(query + 0x58), int(accepted))
+        check("query result", m.read32(self.result), 11 + index if accepted else 0)
+
+    def replay(self, index, output, record):
+        m, query = self.m, self.query
+        player = m.addr["data_ov003_02299114"]
+        cursor = m.addr["data_020b9904"]
+        # Suppress recording as the reader calls the same query handler.
+        m.store(player + 8, 4)
+        for viewer, mode in ((self.viewer, 0), (self.viewer ^ 1, 1), (self.viewer, 1)):
+            m.store(cursor, output)
+            m.store(m.state + 0x1A0, 0)
+            m.store(query + 0x4C, 7)
+            m.store(query + 0x58, 0)
+            m.store(self.result, 0)
+            check("hand playback", m.call("func_ov003_0219e684", viewer, mode), 0)
+            # Mode 1 reads all four bytes even for the other player.
+            check("playback cursor", m.read32(cursor), output + 4 * mode)
+            check("playback count", m.read32(m.state + 0x1A0), mode)
+            self.check_answer(index, mode == 1 and viewer == self.viewer)
+            expect("unchanged record", self.cpu.mem_read(output - 1, 6), record)
+            m.verify([], [])
+
+    def release(self, sample, index, card, *, deferred=False, changed=False, count=2):
+        m, control = self.m, self.control
+        row = self.side ^ self.viewer
+        cid, _, frame, _ = card
+        column = index - 3
+        x = 44 + row + 24 * (6 - column if row else column) + 8
+        y = (184, 8)[row] + (0 if deferred else 2)
+        output = TEMP + 0x200
+        cursor = m.addr["data_020b9904"]
+        m.store(m.addr["data_020b9900"], output)
+        m.store(cursor, output)
+        self.cpu.mem_write(output - 1, b"\xCC" * 6)
+        m.store(control + 0x78, count)
+        self.cpu.mem_write(control + 0x48, struct.pack("<2I", 3, 7))
+        # Isolate input from the cache miss and transfer tests.
+        m.store(m.cache + CACHE.size, cid)
+
+        def tick(contact, selected, latch, *, moved=False, released=False):
+            sample(x, y, contact)
+            m.arm("func_ov003_0216d624", m.field)
+            check("touch release", m.read32(m.addr["gTouch"] + 0x30), int(released))
+            check("cursor", m.read32(m.selection), 0xDEAD0000 | self.location(selected))
+            check("saved cursor", m.read32(m.selection + 4), 0xBEEF0000 | self.location(selected))
+            check("selection latch", m.read32(m.field + 0x8C0), latch)
+            check("window after tap", m.read32(self.hand + 0x120), 3)
+            if not released:
+                self.check_answer(index, False)
+                check("pending record", m.read32(cursor), output)
+                expect("tap sound", self.sounds, [73] if moved else [])
+                self.sounds.clear()
+                self.windows(3, refresh=False)
+                m.verify([], [])
+
+        # Reusing the last release's Y coordinate delays both edges by one sample.
+        if deferred:
+            tick(1, 9, 0)
+        tick(1, index, 0, moved=True)
+        if deferred:
+            tick(0, index, 1)
+        if changed:
+            # Inject a different saved selection immediately before release.
+            m.store(m.selection + 4, 0xBEEF0000 | self.location(9))
+        tick(0, index, 0, released=True)
+
+        accepted = not changed and index in self.CHOICES[self.side]
+        feedback = not accepted and (changed or deferred) and count > 0
+        self.check_answer(index, accepted)
+        check("control enabled", m.read32(control), int(not accepted))
+        check("control entries", m.read32(control + 0x78), 0 if accepted else count)
+        check("feedback active", m.read32(m.state + 0x120), int(feedback))
+        check("feedback delay", m.read32(m.state + 0x124), 6 if feedback else 0)
+        expected = (4, 0xFFFFFFFF if changed else 0, 2) if feedback else (0, 0, 0)
+        expect("feedback state", struct.unpack("<3I", self.cpu.mem_read(control + 0x64, 12)), expected)
+        expect("release sound", self.sounds, [74] if accepted or feedback else [])
+        self.sounds.clear()
+        check("action cursor", m.read32(cursor), output + 4 * accepted)
+        check("action count", m.read32(m.state + 0x1A0), int(accepted))
+        if not accepted:
+            self.windows(3, refresh=False)
+            expect("no action", self.cpu.mem_read(output - 1, 6), b"\xCC" * 6)
+            m.verify([], [])
+            return
+
+        expect("cleared field masks", self.cpu.mem_read(m.field + 0x8B0, 8), bytes(8))
+        expect("empty controls", self.cpu.mem_read(control + 0x48, 28), b"\xFF" * 28)
+        expect("no rescan", self.queries, [])
+        m.verify([] if row else [("request", m.cache, frame, cid)] * 7, [])
+        action = struct.pack("<BBH", 1 | self.viewer << 7, 11, self.location(index) & 0x3FFF)
+        record = b"\xCC" + action + b"\xCC"
+        expect("hand action", self.cpu.mem_read(output - 1, 6), record)
+        self.replay(index, output, record)
+
+    def releases(self, sample, records):
+        m = self.m
+        touch = m.addr["gTouch"]
+        panel = bytes(self.cpu.mem_read(touch, 0x3C))
+        initial = bytes(self.cpu.mem_read(m.state, self.result + 4 - m.state))
+        blocked, allowed = ((5, 4), (4, 6))[self.side]
+        # At start 3 each of these cards has the opposite permission to
+        # the same column at start 0. Also accept an index beyond column 6.
+        for index, options in (
+            (blocked, {}), (blocked, {"deferred": True, "count": 0}),
+            (blocked, {"deferred": True}), (allowed, {"changed": True}),
+            (allowed, {}), (7 + self.side, {"deferred": True}),
+        ):
+            self.release(sample, index, records[index], **options)
+            self.cpu.mem_write(m.state, initial)
+            self.cpu.mem_write(touch, panel)
 
     def movement(self, sample):
         m, row = self.m, self.side ^ self.viewer
@@ -393,14 +578,27 @@ class CursorChecks(HandChecks):
         tick(1, 0, 0, 0)
         tick(1, 3, 0, 0, moved=True)
         tick(0, 3, 0, 0)
+        check("deferred release", m.read32(m.field + 0x8C0), 1)
+        tick(0, 3, 0, 0)
+        check("completed release", m.read32(m.field + 0x8C0), 0)
 
-    def run(self, cards, viewer):
+        # Scroll back to the last window before testing card confirmation.
+        for index in (2, 1, 0, 9):
+            tick(0, index, 3 if index == 9 else 0, 0, moved=True, refresh=index == 9, key=back)
+        tick(0, 9, 3, 0)
+
+    def run(self, records, viewer):
+        cards = [cid for cid, *_ in records]
         check("cursor fixture size", len(cards), 10)
         m = self.m
         self.viewer = viewer
         self.queries, self.sounds = [], []
-        control = m.addr["data_ov003_02296df8"]
-        query = m.addr["data_ov003_0229dd94"]
+        self.control = control = m.addr["data_ov003_02296df8"]
+        self.query = query = m.addr["data_ov003_0229dd94"]
+        self.result = m.addr["data_ov003_0229de14"] + 4
+        self.answers = []
+        answer = m.addr["func_ov003_0224c28c"]
+        self.cpu.hook_add(UC_HOOK_CODE, self.observe_answer, begin=answer, end=answer)
         callback = TEMP + 0x100
         for name, pc in (("query", callback), ("sound", m.addr["func_02034b80"])):
             self.cpu.hook_add(UC_HOOK_CODE, self.intercept, name, begin=pc, end=pc)
@@ -423,9 +621,12 @@ class CursorChecks(HandChecks):
                       self.LOW[side] | (0 if enabled else 0xFFFF0000))
             expect("inactive callback", self.queries, [])
         m.store(query + 0x54, 1)
-        with tutorial_panel(self.cpu, m.addr, lambda _: m.call("Touch_Update"), m.store) as sample:
-            for side in (0, 1):
+        for side in (0, 1):
+            with tutorial_panel(self.cpu, m.addr, lambda _: m.call("Touch_Update"), m.store) as sample:
                 self.side, self.hand = side, m.field + 0x610 + 0x144 * side
                 self.dispatch(cards)
                 self.boundaries()
                 self.movement(sample)
+                self.releases(sample, records)
+                self.reset(cards)
+        self.controls()

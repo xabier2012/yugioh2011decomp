@@ -250,9 +250,13 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    field transfers, token exclusion, reveal masks, positions, touch
    boundaries and BG0 markers on both sides. With ten cards per player
    it follows touch and D-pad input through cursor wrap, scrolling and
-   the selection masks from both viewpoints. Next, follow a release
-   on a selectable card through 0x0216D3E8 into 0x0217A2DC and compare
-   it with a release on a disabled card.
+   the selection masks from both viewpoints. The [selection tests](shift.md#hand-selection-and-playback)
+   compare automatic and manual prompts, release on allowed and blocked
+   cards, and replay the recorded action for both players. All three
+   callbacks passed by the five direct callers of the type 7 setter
+   exclude hand cards. The hand cases use a test callback. Next, trace
+   the hand scan at 0x0219DA5C through its callers at 0x0225A59E and
+   0x0225D472 and identify the query that accepts a hand card.
    Check whether a full queue is reachable in play. The producer of
    notification 46 is still unknown.
    Verify attacks, playable responses and a full turn in game.

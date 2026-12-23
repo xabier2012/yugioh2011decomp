@@ -1189,6 +1189,40 @@ and calls 0x0200FB40 and 0x0201481C for mode 2. The ARM sound call at
 0x02033B5C is also used by [the sound timer](#sound-initialization-and-timer).
 The exact sound API remains open.
 
+## Script backgrounds
+
+The type 4 entries in [script.c](../src/main/script.c) own backgrounds
+on both 2D engines. The table at 0x020AB380 supplies eight slots by
+default. Each occupies 0xE4 bytes, starting with the 0x68-byte
+[common object](../include/script.h). The local pool at 0x02111568
+holds a pointer and a count. Creation checks the command pointer for
+the first free slot and returns null when all slots are in use.
+
+| Range | Code bytes | Text relocations | Implementation |
+| --- | ---: | ---: | --- |
+| 0x0201E08C–0x0201E678 | 1,512 | 43 | [Pool, commands and drawing](../src/main/script_bg.c), six functions with four additional alignment bytes and eight bytes of BSS |
+| 0x0201E678–0x0201EA48 | 976 | | Original configuration function |
+| 0x0201EA48–0x0201ECF4 | 684 | 18 | [Release, file requests and display](../src/main/script_bg_load.c), six functions |
+| 0x0201ECF4–0x0201EF98 | 676 | | Original brightness setup and palette interpolation |
+
+`ScriptBg_Run` delegates common commands to `ScriptObject_Run`. Of the
+14 additional commands, 0x80 and 0x81 index a table of 0x24-byte
+descriptors. The second applies separate character and palette offsets
+to a copy. Command 0x82 still reads the original descriptor for each
+new offset. The sentinel 0x80000000 leaves that field unchanged.
+
+Command 0x4E selects a direct image name, an indexed name or a word
+from `sScriptState + 0x10B4`. This last table also supplies type 3
+textures. A queued type 1 load uses the embedded target at +0x90.
+Command 0x71 waits for the completion callback to clear bit 4 at
++0xE2. Release via 0x83 cancels a pending callback, hides the plane
+and frees the track and saved palette. It leaves the command pointer
+intact. Deletion frees the slot by clearing this pointer.
+
+The [linked replay](shift.md#script-backgrounds-on-both-engines) checks
+these differences with the real dispatcher and request ring. The register
+setup and brightness routines still need a matching C implementation.
+
 ## NTTX texture loading
 
 `Display_LoadTexture` at 0x0201C0B4 contributes 264 bytes and eleven

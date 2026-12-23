@@ -226,6 +226,13 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0201E070, "main"),
             (0x0201E078, "main"),
             (0x0201E07C, "main"),
+            # Script backgrounds use the local pool and a Thumb load callback.
+            (0x0201E0C8, "main"),
+            (0x0201E0CC, "main"),
+            (0x0201E114, "main"),
+            (0x0201E15C, "main"),
+            (0x0201E160, "main"),
+            (0x0201EB24, "main"),
         ],
         "ov001": [
             (0x02146A34, "ov001"),

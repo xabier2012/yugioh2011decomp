@@ -26,7 +26,7 @@ enum {
     SCRIPT_OBJECT_CAMERA,    // ScriptCamera
     SCRIPT_OBJECT_LIGHTS,    // ScriptLights
     SCRIPT_OBJECT_OBJ3D,     // ScriptObj3d
-    SCRIPT_OBJECT_TYPE4,     // not decompiled yet (0x0201e08c)
+    SCRIPT_OBJECT_BG,        // ScriptBg
     SCRIPT_OBJECT_TYPE5,     // not decompiled yet (0x0201ef98)
     SCRIPT_OBJECT_SCREEN_FX, // ScriptScreenFx
     SCRIPT_OBJECT_TYPE_COUNT
@@ -110,6 +110,24 @@ enum {
     SCRIPT_OBJ3D_CMD_SET_TEX_FORMAT = 0x76
 };
 
+// Commands of a ScriptBg (ScriptBg_Run).
+enum {
+    SCRIPT_BG_CMD_SET_IMAGE = 0x4E,
+    SCRIPT_BG_CMD_SKIP = 0x6E,
+    SCRIPT_BG_CMD_FILL_PALETTE = 0x6F,
+    SCRIPT_BG_CMD_BRIGHTNESS = 0x70,
+    SCRIPT_BG_CMD_WAIT_LOADED = 0x71,
+    SCRIPT_BG_CMD_CONFIGURE = 0x80,
+    SCRIPT_BG_CMD_CONFIGURE_AT = 0x81,
+    SCRIPT_BG_CMD_SET_OFFSETS = 0x82,
+    SCRIPT_BG_CMD_RELEASE = 0x83,
+    SCRIPT_BG_CMD_SET_LAYER = 0x84,
+    SCRIPT_BG_CMD_SET_VISIBLE = 0x85,
+    SCRIPT_BG_CMD_SET_POS = 0x86,
+    SCRIPT_BG_CMD_MOVE_POS = 0x87,
+    SCRIPT_BG_CMD_SET_PRIORITY = 0x88
+};
+
 // Commands of a ScriptScreenFx (ScriptScreenFx_Run).
 enum {
     SCRIPT_SCREEN_FX_CMD_MOVE_BRIGHTNESS = 0xB0,
@@ -185,13 +203,19 @@ typedef struct {
 } ScriptLoadRequest; // size 0x3C
 
 typedef struct {
+    /* 0x0 */ s32 by;
+    /* 0x4 */ void *key;
+    /* 0x8 */ s32 what;
+} ScriptLoadCancel;
+
+typedef struct {
     /* 0x0000 */ s32 frame;
     /* 0x0004 */ u32 seed;
     /* 0x0008 */ s16 vars[0x20]; // variables 0x00-0x1F
     /* 0x0048 */ ScriptSlot slots[0x100];
     /* 0x1048 */ ScriptObject objs[1]; // sScriptDefaultInitArgs[0] objects (1)
     /* 0x10B0 */ s32 objCount;
-    /* 0x10B4 */ u32 unk_10B4[0x80];
+    /* 0x10B4 */ u32 words[0x80]; // includes image names used by command 0x4E
     /* 0x12B4 */ ScriptLoadRequest requests[0x90]; // ring buffer
     /* 0x3474 */ s16 requestTail; // next entry to fill
     /* 0x3476 */ s16 requestHead; // next entry to run
@@ -359,6 +383,56 @@ typedef struct {
     /* 0x15A */ u16 lightMask : 4;
 } ScriptObj3d; // size 0x15C
 
+// Script layers omit the two OBJ entries in the DISPLAY_* numbering.
+enum {
+    SCRIPT_BG_MAIN_0,
+    SCRIPT_BG_MAIN_1,
+    SCRIPT_BG_MAIN_2,
+    SCRIPT_BG_MAIN_3,
+    SCRIPT_BG_SUB_0,
+    SCRIPT_BG_SUB_1,
+    SCRIPT_BG_SUB_2,
+    SCRIPT_BG_SUB_3
+};
+
+#define SCRIPT_BG_EXTENDED_PALETTE 1
+#define SCRIPT_BG_USE_CHAR_BLOCK 2
+#define SCRIPT_BG_SKIP_TILES 4
+#define SCRIPT_BG_SKIP_PALETTE 8
+
+typedef struct {
+    /* 0x00 */ const char *prefix;
+    /* 0x04 */ const char *name;
+    /* 0x08 */ u8 color256;
+    /* 0x09 */ u8 size;
+    /* 0x0A */ u8 unk_0A[2];
+    /* 0x0C */ s32 charOffset;
+    /* 0x10 */ s32 paletteOffset;
+    /* 0x14 */ VecFx32 pos;
+    /* 0x20 */ u32 flags;
+} ScriptBgDesc; // size 0x24
+
+// A scrolling background (SCRIPT_OBJECT_BG) on either 2D engine.
+typedef struct {
+    /* 0x00 */ ScriptObject base;
+    /* 0x68 */ ScriptBgDesc desc;
+    /* 0x8C */ const ScriptBgDesc *source;
+    /* 0x90 */ ScriptLoadTarget target;
+    /* 0xB8 */ VecFx32 pos;
+    /* 0xC4 */ ScriptTrack track;
+    /* 0xD4 */ u16 *palette;
+    /* 0xD8 */ s16 layer;
+    /* 0xDA */ s16 priority;
+    /* 0xDC */ s16 brightness;
+    /* 0xDE */ s16 duration;
+    /* 0xE0 */ s16 frame;
+    /* 0xE2 */ u16 active : 1;
+    /* 0xE2 */ u16 visible : 1;
+    /* 0xE2 */ u16 configured : 1;
+    /* 0xE2 */ u16 pulsing : 1;
+    /* 0xE2 */ u16 loading : 1;
+} ScriptBg; // size 0xE4
+
 // A 2D screen effect (SCRIPT_OBJECT_SCREEN_FX): a ScriptObject with its own commands (0xB0-0xBA,
 // SCRIPT_SCREEN_FX_CMD_*) that sets, depending on `mode`, the master brightness of both screens, a
 // window of one screen, or the color blending of one screen. Values are 1.27.4 fixed point.
@@ -425,7 +499,9 @@ BOOL ScriptTrack_RunCommand(ScriptObject *obj, ScriptTrack *track, VecFx32 *out)
 BOOL ScriptTrack_Update(ScriptObject *obj, ScriptTrack *track, VecFx32 *out);
 s32 ScriptState_GetFrame(void);
 BOOL ScriptState_SetVar(s32 index, s16 value);
-u32 func_02025278(s32 index);
+BOOL ScriptState_SetWord(s32 index, u32 value);
+u32 ScriptState_GetWord(s32 index);
+BOOL ScriptLoad_Cancel(ScriptLoadCancel *cancel);
 BOOL ScriptLoad_Queue(ScriptLoadRequest *request);
 
 // script_load.c
@@ -471,6 +547,23 @@ BOOL ScriptObj3d_Run(ScriptObj3d *obj);
 BOOL ScriptObj3d_Draw(ScriptObj3d *obj);
 BOOL ScriptObj3d_IsLoading(ScriptObj3d *obj);
 BOOL ScriptObj3d_SetPolygon(ScriptObj3d *obj, ScriptPolygonDesc *desc);
+
+// Script backgrounds (type 4)
+BOOL ScriptBg_InitPool(s32 count);
+BOOL ScriptBg_FreePool(void);
+ScriptBg *ScriptBg_Create(u32 arg);
+BOOL ScriptBg_Delete(ScriptBg *obj);
+BOOL ScriptBg_Run(ScriptBg *obj);
+BOOL ScriptBg_Draw(ScriptBg *obj);
+BOOL ScriptBg_Configure(ScriptBg *obj, const ScriptBgDesc *desc);
+BOOL ScriptBg_Release(ScriptBg *obj);
+BOOL ScriptBg_QueueLoad(ScriptBg *obj);
+void ScriptBg_FinishLoad(void *arg);
+BOOL ScriptBg_ApplyVisibility(ScriptBg *obj);
+BOOL ScriptBg_ApplyPriority(ScriptBg *obj);
+BOOL ScriptBg_LoadPalette(ScriptBg *obj, const u16 *colors, s32 offset, u32 size);
+BOOL ScriptBg_SetBrightness(ScriptBg *obj, s32 brightness, s32 duration);
+BOOL ScriptBg_UpdatePalette(ScriptBg *obj);
 
 // script_screen_fx.c
 BOOL ScriptScreenFx_InitPool(s32 count);

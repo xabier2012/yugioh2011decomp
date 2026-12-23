@@ -43,12 +43,6 @@ typedef struct {
     /* 0x34 */ s16 nextPolygonId;                      // in range 1, see ScriptObj3d_DrawPolygon
 } ScriptObj3dPool; // size 0x38
 
-typedef struct {
-    /* 0x0 */ s32 by;
-    /* 0x4 */ void *key;
-    /* 0x8 */ s32 what;
-} ScriptLoadCancel;
-
 extern const char *data_020ab3e0[4]; // "/effect/m4766eff.narc.LZ" and three more
 extern const char *data_020ab3f0[8]; // "/effect/Stage_01_01.narc.LZ" ... "Stage_08_01"
 extern s32 data_020ab410[]; // texture sizes: 8 << n
@@ -117,7 +111,6 @@ void func_01fff454(s32 *mode, u16 *color);
 void func_01fff48c(s32 *mode, u16 *color);
 void func_01fff4c4(s32 *mode, u16 *color);
 void func_01fff4fc(s32 *mode, u16 *color);
-BOOL ScriptLoad_Cancel(ScriptLoadCancel *cancel);
 void ScriptState_GetCameraRotation(MtxFx43 *dest);
 BOOL ScriptObj3d_StopPolygon(ScriptObj3d *obj);
 void ScriptObj3d_DrawPolygon(ScriptObj3d *obj);
@@ -410,7 +403,7 @@ BOOL ScriptObj3d_Run(ScriptObj3d *obj) {
             case 2: {
                 s32 index = ARG_HI(obj, obj->base.pc[0] & 0xFFFF);
 
-                obj->u.poly.desc.texName = (char *)func_02025278(index);
+                obj->u.poly.desc.texName = (char *)ScriptState_GetWord(index);
                 if (index == 0x40) {
                     fromVar = TRUE;
                 }

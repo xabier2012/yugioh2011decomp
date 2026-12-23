@@ -110,9 +110,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    notice functions](code_progress.md#save-and-wi-fi-notices) link from
    C at 0x0201DC34–0x0201E08C. The preceding 640-byte drawing function
    still uses its original object. Check the tile pointer reload in
-   both branches before joining it to this unit. Next, trace the
-   type 4 script object pool at 0x02111568 from its initializer at
-   0x0201E08C and compare the allocation and release paths.
+   both branches before joining it to this unit. Twelve [script background
+   functions](code_progress.md#script-backgrounds) link from C. Compare
+   the BG control writes at 0x0201E678 and palette calculations from
+   0x0201ECF4 before merging the two units. Next, follow the type 5 pool
+   at 0x02111570 from 0x0201EF98 through creation and release.
    The [0xA81 replay](formats/rpg_ws.md#commands-0xa81-and-0xa82)
    covers mode 1, kinds 3–5 and modes 5–9. It still intercepts the loaders.
    Exercise the whole path through deck loading and display in a duel.

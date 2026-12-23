@@ -1291,6 +1291,45 @@ IRQ masks, touch samples, waits, tasks, audio, link cleanup and save
 operations are intercepted. The test never writes a save. Pixels,
 sleep and recovery on a live system remain unverified.
 
+#### Script backgrounds on both engines
+
+Run the [type 4 replay](../tools/check_script_bg.py) after building
+the corresponding links.
+
+```sh
+python tools/check_script_bg.py build/eur build/eur/mod build/eur/shift
+```
+
+The test feeds synthetic command words to the linked ARM9. It enters
+through `Script_CreateObjects` and uses the [background pool and command
+runner](code_progress.md#script-backgrounds). All eight layers are
+checked with both outcomes of the bank comparison at 0x020846F0.
+Script layers 4–7 become display targets 5–8 because target 4 is OBJ.
+The test checks priority, signed nine-bit scroll wrapping, visibility,
+movement and release. Layers 8 and 0xFFFF leave the registers alone.
+
+A null name or two skipped destinations leave the request ring untouched.
+An empty string also leaves it untouched, but the caller sets the loading
+bit after the rejected request. Cancelling via 0x83 clears both target
+offsets to −1 and removes the callback and its argument, leaving that
+bit set. The test checks these cases separately from normal completion.
+Palette tests compare uploaded bytes for standard and extended slots
+and both signs of a four-frame brightness pulse.
+
+In `shift`, 0x0201E0C8, 0x0201E0CC, 0x0201E114, 0x0201E15C and
+0x0201E160 move by 64 bytes and point to a pool that moves by 128.
+The callback at 0x0201EB24 retains its Thumb bit as the address
+0x0201EB29 moves by 64. The static test corrupts each site in turn.
+In separate in-memory trials on both the base and `shift` links,
+the replay caught all 18 changes per link. Each trial changed one
+scroll or priority register address, the scroll mask, or the callback
+Thumb bit.
+
+The replay intercepts heap operations, cache flushes and palette
+transfers. It supplies the completion callback directly and a cached
+source palette. Reading a file, rendering pixels and reaching these
+commands in a live scene remain separate checks.
+
 #### Deck checks in overlay 6
 
 Run the [deck replay](../tools/check_deck_limits.py) as part of the transition tests.

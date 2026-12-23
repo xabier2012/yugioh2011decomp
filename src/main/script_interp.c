@@ -295,13 +295,13 @@ s16 ScriptObject_GetVar(ScriptObject *obj, s32 index) {
     return obj->vars[index];
 }
 
-BOOL func_02025268(s32 index, u32 value) {
-    sScriptState.unk_10B4[index] = value;
+BOOL ScriptState_SetWord(s32 index, u32 value) {
+    sScriptState.words[index] = value;
     return TRUE;
 }
 
-u32 func_02025278(s32 index) {
-    return sScriptState.unk_10B4[index];
+u32 ScriptState_GetWord(s32 index) {
+    return sScriptState.words[index];
 }
 
 // dest = current op value; ops 0-7 arithmetic, 8 random, 9 abs, 10 digit count, 11/12 cos/sin.

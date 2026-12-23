@@ -239,6 +239,15 @@ a nonzero X. The original zero masks a wrong shift. The wait check
 runs at dispatch return as well as after the VM yields, since the
 later state alone can hide a wrong value written by the handler.
 
+The caption adds 17 pointer checks in overlay 31. In `shift-handoff`
+the key halfword at 0x0215B928 moves by 192 bytes with overlay 28,
+the caption object at 0x021BCF00 moves by 416 bytes with overlay 31
+and the font flag at 0x020B2474 stays in place. Each of the 17
+one-bit changes failed separately in all five layouts. The base and
+`shift-ov031` replays each rejected six instruction changes affecting
+the glyph X position, color, A button, map state, clear range and
+interpreter call.
+
 Two more pointers at 0x021CF230 and 0x021CF240 in overlay 6 refer to
 local ARM functions at 0x021522F4 and 0x02152364. Overlay 2 uses those
 addresses for its dispatcher and stage table. The two functions in 6

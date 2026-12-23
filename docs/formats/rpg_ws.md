@@ -1119,7 +1119,60 @@ Three additional calls per language feed command 0x883 directly
 with arguments from `gor01` at 0x3E38 and `debug_map_o` at 0x3213
 and 0x341E. They check the name conversion and both pairs of choice
 values. These 21 calls are independent of the 28 script continuations.
-Showing the text, accepting input and resuming at 0x9A42 remain open.
+
+**From the caption back to the map.** The [caption replay](../../tools/check_story_text.py)
+runs the state switch at 0x0216BEC4 up to 0x0216C078. State 14 calls
+0x0217579C at 0x0216C000. The call at 0x0216BF7C belongs to state 0.
+The test supplies scratch memory for the write through the pointer
+at map state offset 0x18 and skips the surrounding world update.
+The original message starts with `\co05`. The control and first
+character take one update together. The test checks the byte
+pointer, color, line, column and both calls to 0x02006274 per glyph.
+The shadow sits one pixel below and to the right of the foreground.
+The Japanese pair `81 5C` consumes both bytes. In Korean, each leading
+hyphen becomes `81 7C` and takes two columns. Spanish accented letters
+take one column.
+
+At the terminator the caption switches from mode 3 to 2. Neither an
+idle update nor Select advances the VM. A or B requests sound 0x105,
+clears 0x6000 bytes at 0x06200000 and sets mode 6 and map state 1.
+The next update calls 0x02162BCC from 0x0216BFB4. The script returns
+to 0x9A42, issues 0x888 with zero and waits 90 ticks via 0xA01 at
+0x9A4A. After a held update and the countdown it loads the background
+at 0x9A50 and rejoins the minimap path. Each link now exercises 44
+background loads and 40 minimap loads, including 28 caption returns.
+The harness intercepts glyph rasterization, audio and VBlank. It
+checks a single page with ordinary characters, color changes and line
+breaks. Full caption pixels and the scene in play remain unverified.
+
+**First glyph pixels.** A separate base-link experiment let 0x02006274
+run. Without page dimensions the renderer returns before font lookup.
+At 0x021743CC the map initializer calls `TextPage_Init` with the caption
+object + 0xA4, width 32 and height 24. Repeat this call before the first
+update and start with zeroed sub BG memory. Supply the decoded
+[LCFont sheets](lcfont.md) for height 12 at the following pointer sites.
+
+| Language | First code | Pointer site | Sheet and byte offset | Foreground / visible shadow pixels |
+| --- | --- | --- | --- | --- |
+| Japanese | 0x815C | 0x020B25C8 | `lc12.lzbin` + 0x2A0 | 11 / 11 |
+| English | 0x41 | 0x020B25C4 | `lc_latin12.lzbin` + 0x30C | 20 / 16 |
+| Korean | 0x817C | 0x020B25E0 | `lc_kor12.bin` + 0x26A0 | 9 / 9 |
+
+The game called 0x02003FC0 and 0x02003568 twice per character.
+The 4-bit tiles at 0x06200000 matched the sheet bits read high bit
+first, with color 8 at (9, 138) under color 5 at (8, 137).
+
+**Line and color edit.** In a separate directory, keep just the seven
+`system_*.jsonl` files from the [RPG message export](rpg_text.md).
+Set name 300 to 30 copies of `N`. For message 451, concatenate
+`\co03`, four copies of `0123456789` and `A\n\co07Z`. Use two copies
+of the digits in Korean. Escape each backslash in JSON. The digits
+fill all 40 columns, A starts the second line and Z starts the third
+in color 7. Configure with only the `--rpg-text` option below and use
+the same `ninja pac` and replay commands. In the base, `shift-ov031`
+and `shift-handoff` links all 28 continuations per link passed. Only
+the seven system index and text pairs changed. Reconfiguring without
+overrides and running `ninja pac-sha1` restored the original ROM.
 
 **Combined edit.** In a separate input tree, set the `dae05_r` CSV
 row to divisor 231 and origins −13 and 27. In all seven system JSONL

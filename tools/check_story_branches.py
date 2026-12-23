@@ -70,7 +70,7 @@ class StoryBranches:
         self.gates = self.regions = self.releases = 0
         self.missing = []
         self.loads = self.transforms = self.waits = 0
-        self.minimaps = self.dialogues = 0
+        self.minimaps = self.dialogues = self.resumed = 0
         self.cpu.mem_map(0x06600000, 0x20000)
         self.cpu.mem_map(0x068A0000, 0x1000)
         self.cpu.mem_map(0x04001000, 0x1000)
@@ -85,7 +85,8 @@ class StoryBranches:
         if self.regions:
             print(f"{root} dae05: {self.regions} region reads, {self.releases} scripted slot releases, "
                   f"{self.transforms} actor transforms, {self.loads} BG3 loads, {self.waits} background waits")
-            print(f"{root} dae05 resources: {self.minimaps} minimaps, {self.dialogues} dialogues in 7 languages")
+            print(f"{root} dae05 resources: {self.minimaps} minimaps, {self.dialogues} dialogues in 7 languages, "
+                  f"{self.resumed} caption returns")
 
     def check(self, stem, script):
         if stem not in ("crs01", "dae05"):
@@ -264,8 +265,8 @@ class StoryBranches:
             raise SystemExit(f"{self.label}: unexpected angle after 0x30c")
         self.transforms += 1
 
-    def background(self, call, pointer):
-        self.expect(call, 0x400, pointer)
+    def background(self, call, pointer, *, resume=None):
+        self.expect(call, 0x400, pointer, resume=resume)
         story, cpu = self.story, self.cpu
         if call not in self.backgrounds:
             raise ValueError(f"{self.label}: missing literal background call at {call:#x}")
@@ -344,6 +345,13 @@ class StoryBranches:
         check("resumed after background", story.word(self.vm + 0x14), 1)
         self.waits += 1
         dialogue_cases(self)
+
+    def after_caption(self):
+        self.cpu.reg_write(UC_ARM_REG_SP, self.maps.stack)
+        self.cpu.reg_write(UC_ARM_REG_LR, self.maps.return_pc)
+        self.background(0x9A50, 0x36FA, resume="func_ov031_02162bcc")
+        self.minimap()
+        self.resumed += 1
 
     def minimap(self):
         story, cpu = self.story, self.cpu

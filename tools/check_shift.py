@@ -1442,6 +1442,18 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x021704C8, "ov031"),
             (0x021704CC, "main"),
             *[(site, "ov031") for site in range(0x021704D0, 0x021704E4, 4)],
+            # Caption state, glyph buffer, buttons, control strings and Korean output.
+            (0x0216C1A4, "ov031"),
+            (0x02174514, "ov031"),
+            (0x02174518, "main"),
+            (0x021749F4, "ov028"),
+            (0x02174B3C, "ov028"),
+            (0x02174B40, "ov031"),
+            (0x021751DC, "ov031"),
+            (0x021751E0, "main"),
+            *[(site, "ov031") for site in range(0x021751E4, 0x021751F8, 4)],
+            (0x02175334, "ov031"),
+            *[(site, "ov031") for site in range(0x02175AAC, 0x02175AB8, 4)],
             # Name rendering, dialogue clears, localized paths and string buffers.
             (0x02174594, "main"),
             *[(site, "main") for start in (0x02174728, 0x02174BA4, 0x02174C10, 0x02174C84)

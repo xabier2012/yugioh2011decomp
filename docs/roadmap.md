@@ -411,8 +411,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     assignment and background decision. Swapping bg00 and bg73 changes
     the sub BG3 transfers. [Command 0x480](formats/rpg_ws.md#minimap-and-dialogue-in-dae05)
     loads the minimap and marker. After the 180-tick wait, 0x882 reads
-    both system strings in all seven languages. Next, trace the wait
-    for dialogue input, the return to the script and the next 90 ticks.
+    both system strings in all seven languages. The replay checks the
+    glyph calls, A and B input, the return at 0x9A42 and the 90-tick
+    wait before the second background and the minimap. The first
+    glyph matches the font pixels in Japanese, English and Korean.
+    Extend the pixel comparison to the full caption in seven languages.
     Verify which entries run in play before interpreting missing paths
     as visible failures.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and

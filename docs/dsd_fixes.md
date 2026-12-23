@@ -786,13 +786,18 @@ at 0x02111168 global for all three cell drawing paths.
 
 ## Script sprite path formats
 
-The [sprite loader](../src/main/script_sprite_load.c) uses six format
-strings at 0x020AAFB0–0x020AAFEC. The queue reads offsets 0 and 8.
-Cell setup reads offsets 12, 24, 36 and 48. The brightness routine
-also reads offsets 0 and 48 at 0x020200E8 and 0x020200F0. Keep
-`gSpriteFormats` global so that the original brightness object can
-reference it. The [layout](../include/script_sprite.h) preserves the
-word alignment of each string and all 60 bytes of the original data.
+The [sprite unit](../src/main/script_sprite.c) owns the 168-byte
+`sSpriteGraphics` at 0x020AAF50. The 12 pairs of 32-bit dimensions
+occupy its first 96 bytes. Six word-aligned formats follow at
+0x020AAFB0, then the padded `/card24/` string at 0x020AAFEC.
+Keeping all three parts together preserves their order under file IPA.
+
+| Literal sites | Addends from 0x020AAF50 | Use |
+| --- | --- | --- |
+| 0x0201FA08, 0x0201FA0C | 0, 4 | Width and height of the first pair |
+| 0x0201FA80, 0x0201FA84 | 0x60, 0x68 | Prefixed path and bare name |
+| 0x0201FC54–0x0201FC60 | 0x6C, 0x78, 0x84, 0x90 | Cell, animation, tile and palette paths |
+| 0x020200E8–0x020200F0 | 0x60, 0x9C, 0x90 | Combined path, card prefix and palette path |
 
 To reproduce the symbol change from the original split labels, first
 preview the rename and each fold with `-n`. The commands below use the
@@ -807,8 +812,24 @@ foreach ($field in "data_020aafb8", "data_020aafbc", "data_020aafc8", "data_020a
 }
 ```
 
-This changes six relocation targets to the table plus an addend.
-The two references to its first byte already use the base address.
+This first step changes six relocation targets. Two references already
+use the base of the formats. From that intermediate state, fold the
+height, formats and prefix into the dimensions. The tool adds 0x60
+to each existing format addend.
+
+```powershell
+python tools/rename_symbol.py -n data_020aaf50 sSpriteGraphics
+python tools/rename_symbol.py data_020aaf50 sSpriteGraphics
+foreach ($field in "data_020aaf54", "gSpriteFormats", "data_020aafec") {
+    python tools/dsd_fix.py -n fold-symbol main $field sSpriteGraphics
+    python tools/dsd_fix.py fold-symbol main $field sSpriteGraphics
+}
+```
+
+Mark `sSpriteGraphics` as `local` in the main symbol list. Assign
+0x020AAF50–0x020AAFF8 to the combined unit in the delink map. The
+first literal still points to the base and the other ten use addends.
+Verify all eleven with `ninja shift`.
 
 ## Build settings that differ from zeldaret/ph
 

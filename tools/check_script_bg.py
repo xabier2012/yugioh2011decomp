@@ -4,8 +4,11 @@ import argparse
 import struct
 from pathlib import Path
 
+import ntbg
+import pac
 from check_display_cells import ARGS, BUFFER, DEST, SCRATCH, SOURCE, Machine, expect
 from check_shift import check
+from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
 
 IO = 0x04000000
@@ -228,6 +231,69 @@ class Backgrounds(Machine):
         check("discarded palette", self.read(SCRATCH + 0xD4), 0)
         expect("palette free", self.events[-1], ("free", DEST))
 
+    def image_palettes(self, root):
+        """Load a 16- and a 256-color background through the brightness command."""
+        archives = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
+        trunk = dict(pac.parse_pac(archives["Data_arc_pac/trunk.pac"]))
+        file = BUFFER + 0x1000
+
+        def load(cpu, pc, size, data):
+            path, align, flags = (cpu.reg_read(reg) for reg in ARGS[:3])
+            name = bytes(cpu.mem_read(path, 32)).split(b"\0", 1)[0].decode("ascii")
+            self.events.append(("load", name, align, flags))
+            cpu.mem_write(file, ntbg.decode(trunk[name.removeprefix("/trunk/")]))
+            cpu.reg_write(ARGS[0], file)
+            cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+        pc = self.addr["File_Load"]
+        self.cpu.hook_add(UC_HOOK_CODE, load, begin=pc, end=pc)
+        for layer, engine, name, count in (
+            (2, "GX_LoadBGPltt", "detail_base01.lz5bg", 16),
+            (5, "GXS_LoadBGPltt", "detail_base03.lz5bg", 256),
+        ):
+            image = ntbg.decode(trunk[name])
+            offsets = ntbg.color_offsets(image)
+            check("source color count", len(offsets), count)
+            start = offsets[0,]
+            colors = image[start:start + 2 * count]
+            path = "/trunk/" + name
+            self.call("ScriptState_Init", 1)
+            self.cpu.mem_write(NAME, path.encode("ascii") + b"\0")
+            self.write(DESC, 0, NAME, int(count == 256), 0, 0, 0, 0, 0, 0)
+            self.run(0x84000000 | layer, 0x80000000, DESC)
+            self.call("ScriptBg_FinishLoad", SCRATCH)
+            self.allocation = BUFFER
+            self.events.clear()
+            self.run(0x70000000, 0x50008)
+            expect("read initial colors", self.events, [
+                ("alloc", len(colors), 4, 0), ("load", path, 4, 0), ("free", file),
+            ])
+            check("cache pointer", self.read(SCRATCH + 0xD4), BUFFER)
+            expect("cached PALT", self.cpu.mem_read(BUFFER, len(colors)), colors)
+            self.allocation = BUFFER + 512
+
+            # For an odd duration the two middle frames share the peak.
+            def blend(word, step):
+                result = 0
+                for shift in (0, 5, 10):
+                    value = (word >> shift) & 31
+                    peak = (31 + value) // 2
+                    result |= (value + (peak - value) * step // 2) << shift
+                return result
+
+            for step in (0, 1, 2, 2, 1):
+                self.events.clear()
+                self.call("ScriptBg_Draw", SCRATCH)
+                expected = struct.pack(f"<{count}H", *(blend(v, step) for v, in struct.iter_unpack("<H", colors)))
+                expect("pulse", self.events, [
+                    ("alloc", len(colors), 4, 0), ("DC_FlushRange", BUFFER + 512, len(colors)),
+                    (engine, 0, expected), ("free", BUFFER + 512),
+                ])
+            expect("unmodified PALT", self.cpu.mem_read(BUFFER, len(colors)), colors)
+            check("pulse restart", self.read(SCRATCH + 0xE0, 2), 0)
+            self.run(0x70000000, 0xFFFF0000)
+            expect("released cache", self.events[-1], ("free", BUFFER))
+
     def cleanup(self):
         self.events.clear()
         for address in (PALETTE, PALETTE + 0x400):
@@ -250,7 +316,8 @@ def main():
         bg.queue()
         bg.palettes()
         bg.cleanup()
-        print(f"{root}: script backgrounds OK: 8 layers, movement, loads, cancellation and palettes")
+        Backgrounds(root).image_palettes(root)
+        print(f"{root}: script backgrounds OK: 8 layers, movement, loads, cancellation and NTBG palettes")
 
 
 if __name__ == "__main__":

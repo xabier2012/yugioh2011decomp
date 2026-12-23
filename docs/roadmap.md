@@ -110,16 +110,14 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    notice functions](code_progress.md#save-and-wi-fi-notices) link from
    C at 0x0201DC34–0x0201E08C. The preceding 640-byte drawing function
    still uses its original object. Check the tile pointer reload in
-   both branches before joining it to this unit. Twelve [script background
-   functions](code_progress.md#script-backgrounds) link from C. Compare
-   the BG control writes at 0x0201E678 and palette calculations from
-   0x0201ECF4 before merging the two units. Eighteen [script sprite
-   functions](code_progress.md#script-sprites) cover the type 5
-   interpreter, single OBJ configuration, cell playback and palette
-   uploads. Match the attribute packing at 0x0201F90C and the brightness
-   routines from 0x0201FF4C. Trace uses of 0x96 in game scripts and
-   check what happens before deletion. The [item26 replay](shift.md#script-sprites-on-both-engines)
-   checks both OAM buffers with original resources and synthetic commands.
+   both branches before joining it to this unit. Fourteen [script background
+   functions](code_progress.md#script-backgrounds) link from C. Match
+   the control writes in `ScriptBg_Configure` at 0x0201E678 before
+   merging the two units. All 21 [script sprite functions](code_progress.md#script-sprites)
+   now link from C. The [sprite replay](shift.md#script-sprites-on-both-engines)
+   checks item26 on both engines and reaches 44 release commands in
+   overlay 8. All 44 release single OBJs. Check for other encodings
+   and trace cell borrowers through deletion in a running scene.
    The [0xA81 replay](formats/rpg_ws.md#commands-0xa81-and-0xa82)
    covers mode 1, kinds 3–5 and modes 5–9. It still intercepts the loaders.
    Exercise the whole path through deck loading and display in a duel.

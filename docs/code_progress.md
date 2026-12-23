@@ -1212,7 +1212,7 @@ the first free slot and returns null when all slots are in use.
 | 0x0201E08C–0x0201E678 | 1,512 | 43 | [Pool, commands and drawing](../src/main/script_bg.c), six functions with four additional alignment bytes and eight bytes of BSS |
 | 0x0201E678–0x0201EA48 | 976 | | Original configuration function |
 | 0x0201EA48–0x0201ECF4 | 684 | 18 | [Release, file requests and display](../src/main/script_bg_load.c), six functions |
-| 0x0201ECF4–0x0201EF98 | 676 | | Original brightness setup and palette interpolation |
+| 0x0201ECF4–0x0201EF98 | 676 | 15 | [Brightness setup and palette interpolation](../src/main/script_bg_load.c), two functions |
 
 `ScriptBg_Run` delegates common commands to `ScriptObject_Run`. Of the
 14 additional commands, 0x80 and 0x81 index a table of 0x24-byte
@@ -1229,8 +1229,13 @@ and frees the track and saved palette. It leaves the command pointer
 intact. Deletion frees the slot by clearing this pointer.
 
 The [linked replay](shift.md#script-backgrounds-on-both-engines) checks
-these differences with the real dispatcher and request ring. The register
-setup and brightness routines still need a matching C implementation.
+these differences with the real dispatcher and request ring. Only the
+register configuration at 0x0201E678 still uses the original object.
+Backgrounds and sprites share the [RGB555 calculation](../include/script_palette.h).
+Each component moves toward white for positive brightness or black for
+negative brightness. The loop rounds down the peak before interpolating
+the current frame. A negative duration frees the cached colors. A zero
+duration applies frame one of a two-frame pulse once.
 
 ## Script sprites
 
@@ -1240,14 +1245,17 @@ defaults to 128 entries of 0x138 bytes. The pointer and signed count at
 0x02111570 occupy eight bytes of BSS. A null command pointer marks a
 free slot. Creation clears the whole slot before installing its script.
 
-Two units link 18 functions and 128 text relocations from C. The
-3,752 bytes of text include eight bytes of alignment between Thumb
-functions and at the end of the range. Objdiff counts 3,744 code bytes.
+One [translation unit](../src/main/script_sprite.c) now links all 21
+functions and 157 text relocations from C. Its 4,876 bytes of text
+include eight bytes of alignment. Objdiff counts 4,868 code bytes.
+The former pool and loader units share setup and cleanup code.
 
 | Range | Code bytes | Relocations | Implementation |
 | --- | ---: | ---: | --- |
 | 0x0201EF98–0x0201F90C | 2,420 | 85 | [Pool, interpreter, draw dispatch and single OBJ setup and release](../src/main/script_sprite.c) |
-| 0x0201FA18–0x0201FF4C | 1,324 | 43 | [Load queue, animated cells and palette upload](../src/main/script_sprite_load.c) |
+| 0x0201F90C–0x0201FA18 | 268 | 4 | Single OBJ drawing |
+| 0x0201FA18–0x0201FF4C | 1,324 | 43 | Load queue, animated cells and palette upload |
+| 0x0201FF4C–0x020202A4 | 856 | 25 | Brightness setup and palette interpolation |
 
 The [type 5 command list](../include/script.h) covers 22 opcodes.
 The interpreter reads a descriptor index from the low operand of
@@ -1277,11 +1285,18 @@ owned files on the cell path. Both paths release the movement slot
 and saved palette. Command 0x96 can release resources while keeping
 the script alive. Deletion also clears the command pointer.
 
+The [graphics table](dsd_fixes.md#script-sprite-path-formats) at
+0x020AAF50 holds twelve width/height pairs, six formats and the
+`/card24/` prefix. Drawing centers the OBJ using the selected pair.
+The frame stride depends on the number of 8×8 tiles and the color depth.
+Tile indices use 128-byte units. The palette index uses 32-byte units
+for 16 colors and 512-byte units for 256 colors.
+
 The [two-screen replay](shift.md#script-sprites-on-both-engines)
-checks the interpreter with real item graphics. The load unit owns
-the [six path formats](dsd_fixes.md#script-sprite-path-formats) at
-0x020AAFB0. The single OBJ renderer at 0x0201F90C and brightness
-routines at 0x0201FF4C and 0x020200F8 still use their original objects.
+checks item graphics and the release commands in overlay 8. For single
+OBJs, the brightness code reads NTBG colors from either a card picture
+or a named file. It keeps the original colors for later frames.
+Animated cells use the NCLR path instead.
 
 ## NTTX texture loading
 

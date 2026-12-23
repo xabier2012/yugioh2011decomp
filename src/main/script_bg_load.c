@@ -1,12 +1,15 @@
 // Script background lifetime, file requests and hardware state.
 #pragma thumb on
 
+#include "file.h"
 #include "gx.h"
 #include "heap.h"
 #include "mi.h"
+#include "ntbg.h"
 #include "os.h"
 #include "registers.h"
 #include "script.h"
+#include "script_palette.h"
 #include "string.h"
 
 // RELEASE keeps the command pointer live. Only Delete returns the slot to the pool.
@@ -184,6 +187,92 @@ BOOL ScriptBg_LoadPalette(ScriptBg *obj, const u16 *colors, s32 offset, u32 size
             GXS_LoadBGPltt(colors, offset, size);
         }
         break;
+    }
+    return TRUE;
+}
+
+BOOL ScriptBg_SetBrightness(ScriptBg *obj, s32 brightness, s32 duration)
+{
+    obj->pulsing = FALSE;
+    if (duration < 0) {
+        if (obj->palette != NULL) {
+            Heap_Free(obj->palette);
+            obj->palette = NULL;
+        }
+    } else {
+        if (obj->palette == NULL && obj->configured) {
+            s32 size = (obj->desc.color256 == 1 ? 256 : 16) * sizeof(u16);
+            NtbgHeader *file;
+            u16 *colors;
+
+            obj->palette = Heap_Alloc(size, 4, 0);
+            MIi_CpuClear32(0, obj->palette, size);
+            file = File_Load(obj->desc.name, 4, 0);
+            colors = obj->palette;
+            u16 *source = Ntbg_GetPalette(file);
+            MIi_CpuCopy32(source, colors, size);
+            Heap_Free(file);
+        }
+        obj->brightness = brightness;
+        obj->duration = duration;
+        obj->frame = 0;
+        obj->pulsing = duration != 0;
+        if (duration == 0 && obj->palette != NULL) {
+            ScriptLoadCancel cancel;
+
+            cancel.by = 0;
+            cancel.key = obj;
+            cancel.what = 2;
+            ScriptLoad_Cancel(&cancel);
+            // Apply the peak of a two-frame pulse once.
+            obj->duration = 2;
+            obj->frame = 1;
+            ScriptBg_UpdatePalette(obj);
+            obj->duration = 0;
+            obj->frame = 0;
+        }
+    }
+    return TRUE;
+}
+
+BOOL ScriptBg_UpdatePalette(ScriptBg *obj)
+{
+    s32 offset, count;
+    s32 size;
+    u16 *colors;
+    s32 i;
+    s32 half, frame, amount;
+
+    if (obj->configured) {
+        offset = obj->desc.paletteOffset;
+        count = obj->desc.color256 == 1 ? 256 : 16;
+    } else {
+        offset = 0;
+        count = 256;
+    }
+    size = count * sizeof(u16);
+    colors = Heap_Alloc(size, 4, 0);
+    half = obj->duration / 2;
+    frame = obj->frame;
+    if (frame > half) {
+        frame = obj->duration - frame;
+    }
+    amount = obj->brightness;
+    if (amount < 0) {
+        amount = -amount;
+    }
+    s32 weight = 16 - amount;
+
+    for (i = 0; i < count; i++) {
+        s32 color = obj->palette[i];
+
+        colors[i] = ScriptPalette_Blend(color, obj->brightness, amount, weight, frame, half);
+    }
+    ScriptBg_LoadPalette(obj, colors, offset, size);
+    Heap_Free(colors);
+    obj->frame++;
+    if (obj->frame >= obj->duration) {
+        obj->frame = 0;
     }
     return TRUE;
 }

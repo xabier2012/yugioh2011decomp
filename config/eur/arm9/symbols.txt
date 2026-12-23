@@ -6547,10 +6547,7 @@ sPixelShifts kind:data(any) addr:0x020aac20 local
 sPaletteBits kind:data(any) addr:0x020aac30 local
 sOpaqueIndex kind:data(any) addr:0x020aac50 local
 sExpandedPairs kind:data(any) addr:0x020aad50 local
-data_020aaf50 kind:data(any) addr:0x020aaf50
-data_020aaf54 kind:data(any) addr:0x020aaf54
-gSpriteFormats kind:data(any) addr:0x020aafb0
-data_020aafec kind:data(any) addr:0x020aafec
+sSpriteGraphics kind:data(any) addr:0x020aaf50 local
 data_020aaff8 kind:data(any) addr:0x020aaff8
 data_020aaffc kind:data(any) addr:0x020aaffc
 data_020ab004 kind:data(any) addr:0x020ab004

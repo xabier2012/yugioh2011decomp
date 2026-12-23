@@ -529,12 +529,14 @@ into the next tile. The two paths share one call to `Heap_Free`.
 
 ### Match the sprite display setup
 
-In [ScriptSprite_InitDisplay](../include/script_sprite.h), write the
+In [SCRIPT_SPRITE_INIT_DISPLAY](../src/main/script_sprite.c), write the
 main and sub display register updates in separate branches. Selecting
 a register pointer first lets mwcc prepare the next load target or path
 while setting the display bits. The two branches instead share the final
-register access and finish it before preparing the next call. The same
-inline works for both OBJ and cell setup.
+register access and finish it before preparing the next call. When the
+two callers share a translation unit, a branching inline becomes a
+separate function. Macros keep setup and release in both callers and
+specialize the single OBJ bit.
 
 The descriptor argument to the two setup functions is a pointer to a
 mutable descriptor. Declaring the target `const` brings the load of the
@@ -548,6 +550,25 @@ halfword mask on the playback flags retains two Thumb shifts. Keeping
 the palette offset at function scope moves its spill from SP +4 to
 SP +0x14 and restores the slots for the saved script pointer and the
 two descriptor copies. Both details are needed to match all 1,500 bytes.
+
+In `SetSpriteAttrs`, put the shifted color bit before the masked Y
+coordinate in the non-bitmap branch. Reversing these operands lets
+mwcc share the final OR with the bitmap branch. The shorter sequence
+then needs an extra alignment halfword at the end of `ScriptSprite_DrawObj`.
+
+### Match script brightness
+
+Both [backgrounds](../src/main/script_bg_load.c) and
+[sprites](../src/main/script_sprite.c) load the destination palette
+pointer before calling `Ntbg_GetPalette`. Save the destination and
+the returned source in separate locals before the copy. Passing
+the getter directly to `MIi_CpuCopy32` delays the destination load.
+
+In the [shared calculation](../include/script_palette.h), compute
+the peak components in red, green, blue order. Interpolate red,
+blue, green and narrow the shifted blue field to 16 bits before
+combining it with green. Keeping the loop index ahead of the pulse
+locals in each caller preserves the register allocation.
 
 ## Build flow (dsd)
 

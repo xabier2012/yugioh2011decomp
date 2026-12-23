@@ -209,17 +209,13 @@ src/main/script_bg.c:
 
 src/main/script_bg_load.c:
     complete
-    .text       start:0x0201ea48 end:0x0201ecf4
+    .text       start:0x0201ea48 end:0x0201ef98
 
 src/main/script_sprite.c:
     complete
-    .text       start:0x0201ef98 end:0x0201f90c
+    .text       start:0x0201ef98 end:0x020202a4
+    .data       start:0x020aaf50 end:0x020aaff8
     .bss        start:0x02111570 end:0x02111578
-
-src/main/script_sprite_load.c:
-    complete
-    .text       start:0x0201fa18 end:0x0201ff4c
-    .data       start:0x020aafb0 end:0x020aafec
 
 src/main/card_info.c:
     complete

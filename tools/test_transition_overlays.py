@@ -1272,13 +1272,16 @@ def test_tutorial_dispatch_after_main_growth():
     sites[0x0201EB24] = (0x0201EB29, 64, 64)
     for site in (0x0201F01C, 0x0201F020, 0x0201F098, 0x0201F108, 0x0201F10C):
         sites[site] = (0x02111570, 128, 64)
+    sites[0x0201FA08] = (0x020AAF50, 96, 64)
+    sites[0x0201FA0C] = (0x020AAF54, 96, 64)
     sites[0x0201FA80] = (0x020AAFB0, 96, 64)
     sites[0x0201FA84] = (0x020AAFB8, 96, 64)
     sites[0x0201FA88] = (0x0201FA91, 64, 64)
     for site, target in (
         (0x0201FC54, 0x020AAFBC), (0x0201FC58, 0x020AAFC8),
         (0x0201FC5C, 0x020AAFD4), (0x0201FC60, 0x020AAFE0),
-        (0x020200E8, 0x020AAFB0), (0x020200F0, 0x020AAFE0),
+        (0x020200E8, 0x020AAFB0), (0x020200EC, 0x020AAFEC),
+        (0x020200F0, 0x020AAFE0),
     ):
         sites[site] = (target, 96, 64)
     sites[0x020190E4] = (0x02018DFD, 64, 64)

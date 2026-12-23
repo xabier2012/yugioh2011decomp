@@ -4,6 +4,11 @@ import argparse
 import struct
 from pathlib import Path
 
+import card_picture
+import lz
+import ntbg
+import pac
+from check_card_pictures import DATA_PATH, INDEX_PATH
 from check_display_cells import (
     ARGS,
     FILES,
@@ -186,6 +191,8 @@ class Sprites(Machine):
             expect("OAM", self.cpu.mem_read(OAM + i * 0x400, 0x400), expected)
             expect("work buffer", self.cpu.mem_read(buffers[i], 0x400), HIDDEN)
         self.draw_flags(base, buffers[0])
+        for screen in (0, 1):
+            self.shapes(base + screen * STRIDE, screen)
         self.events.clear()
         check("stop", self.call("Script_Stop", ctx), 1)
         expect("shutdown order", [e for e in self.events if e[0] != "free"], clear + flush)
@@ -207,6 +214,29 @@ class Sprites(Machine):
             check("queued sprites", self.read(buffer + 0xA00, 2), draws)
             expect("palette dispatch", self.events, [("ScriptSprite_UpdatePalette", obj)] if updates else [])
         self.set_flags(obj, 7)
+
+    def shapes(self, obj, screen):
+        # Standard OBJ shape/size pairs in hardware order, independent of the ROM table.
+        sizes = ((8, 8), (16, 16), (32, 32), (64, 64),
+                 (16, 8), (32, 8), (32, 16), (64, 32),
+                 (8, 16), (8, 32), (16, 32), (32, 64))
+        self.write(obj + 0x108, 5 << 4, 7 << 4)
+        self.write(obj + 0x128, screen | (2 << 16))
+        self.write(obj + 0x90, 3)
+        for color in (0, 1):
+            # Exercise translucent mode on the sub engine.
+            self.set_flags(obj, 7 | (screen << 3))
+            for shape, (width, height) in enumerate(sizes):
+                self.call("Display_ClearSprites", screen + 1)
+                self.write(obj + 0x70, color | (shape << 8), 384, 5 * (512 if color else 32))
+                check("draw frame", self.call("ScriptSprite_DrawObj", obj), 1)
+                self.call("Display_FlushSprites", screen + 1)
+                a = ((7 - height // 2) & 255) | screen << 10 | color << 13 | (shape // 4) << 14
+                b = ((5 - width // 2) & 511) | (shape % 4) << 14
+                tile = 3 + (3 * width * height * (1 + color) // 256)
+                expected = struct.pack("<3H", a, b, 0x5800 | tile) + HIDDEN[6:]
+                expect(f"OBJ {screen}/{color}/{shape}", self.cpu.mem_read(OAM + screen * 0x400, 0x400),
+                       expected)
 
     def rejected(self):
         # A null name and disabled destinations bypass the queue. An empty path reaches it.
@@ -377,6 +407,153 @@ class Sprites(Machine):
         expect("deletion order", self.events[:4], [("free", p) for p in (players[0], *FILES[:2], players[1])])
 
 
+class Trunk(Sprites):
+    """Replay the type 5 release sites in overlay 8, one entry at a time."""
+
+    def __init__(self, root):
+        super().__init__(root)
+        archives = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
+        card = dict(pac.parse_pac(archives["Data_arc_pac/card.pac"]))
+        self.members = {DATA_PATH: card[card_picture.DATA], INDEX_PATH: card[card_picture.INDEX]}
+        _, _, picture = next(card_picture.records(self.members[DATA_PATH], self.members[INDEX_PATH]))
+        self.card_colors = self.palette(picture)
+        trunk = dict(pac.parse_pac(archives["Data_arc_pac/trunk.pac"]))
+        self.sort = lz.decompress(trunk["sort.lz5bg"])
+        self.write(self.addr["sCardDb"] + 16, FILES[3])
+        self.call("ScriptSprite_InitPool", 1)
+
+        base = self.addr["func_ov008_0214c840"]
+        image = (root / "build/arm9_ov008.bin").read_bytes()
+        self.cpu.mem_write(base, image)
+        self.sites = [base + i for i in range(0, len(image) - 3, 4)
+                      if image[i:i + 4] == b"\0\0\0\x96"]
+        check("aligned overlay 8 releases", len(self.sites), 44)
+        self.released = []
+        self.uploads = []
+        for name in ("File_ReadPart", "File_Load", "DC_StoreRange", "DC_StoreAll",
+                     "ScriptSprite_ReleaseObj", "ScriptSprite_ReleaseCells",
+                     "GX_BeginLoadOBJExtPltt", "GX_LoadOBJExtPltt", "GX_EndLoadOBJExtPltt",
+                     "GXS_BeginLoadOBJExtPltt", "GXS_LoadOBJExtPltt", "GXS_EndLoadOBJExtPltt"):
+            pc = self.addr[name]
+            self.cpu.hook_add(UC_HOOK_CODE, self.hook, name, begin=pc, end=pc)
+
+    def hook(self, cpu, pc, size, name):
+        if name == "ScriptSprite_UpdatePalette":
+            return  # Run the real RGB555 loop, unlike the dispatch-only check.
+        a, b, c, length = (cpu.reg_read(reg) for reg in ARGS)
+        if name == "ScriptSprite_ReleaseCells":
+            raise SystemExit("unexpected release of cell banks in overlay 8")
+        if name == "ScriptSprite_ReleaseObj":
+            command = self.read(a)
+            if self.read(command) == 0x96000000:
+                self.released.append(command)
+            return
+        if name in ("File_ReadPart", "File_Load"):
+            path = bytes(cpu.mem_read(a, 48)).split(b"\0", 1)[0].decode("ascii")
+            if name == "File_ReadPart":
+                block = self.members[path][c:c + length]
+                check("card file read", len(block), length)
+                cpu.mem_write(b, block)
+            else:
+                expect("sort path", path, "/trunk/sort.LZ5bg")
+                cpu.mem_write(FILES[0], self.sort)
+                cpu.reg_write(ARGS[0], FILES[0])
+        elif name.endswith("OBJExtPltt"):
+            if "_Load" in name:
+                self.uploads.append((name, b, bytes(cpu.mem_read(a, c))))
+        elif name not in ("DC_StoreRange", "DC_StoreAll"):
+            return super().hook(cpu, pc, size, name)
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    def entry(self, header, index):
+        self.call("ScriptState_Init", 1)
+        self.events.clear()
+        self.uploads.clear()
+        check("script header", self.read(header), 0xF1000000)
+        slot = header + 4 + 8 * index
+        check("sprite type", self.read(slot + 4), 5)
+        pc = self.read(slot)
+        obj = self.call("ScriptSprite_Create", pc)
+        check("sprite slot", obj, self.read(self.pool))
+        self.call("ScriptSprite_Run", obj)
+        return obj, pc
+
+    def finish(self, obj, palette=0):
+        check("delete OBJ", self.call("ScriptSprite_Delete", obj), 1)
+        check("vacant slot", self.read(obj), 0)
+        check("cleared palette", self.read(obj + 0x124), 0)
+        frees = [event[1] for event in self.events if event[0] == "free"]
+        check("distinct frees", len(set(frees)), len(frees))
+        if palette:
+            check("cached palette freed once", frees.count(palette), 1)
+        else:
+            expect("tile-only release", frees, [])
+
+    @staticmethod
+    def palette(file):
+        offsets = ntbg.color_offsets(file)
+        check("PALT color count", len(offsets), 256)
+        start = offsets[0,]
+        return file[start:start + 512]
+
+    @staticmethod
+    def darken(colors):
+        # Brightness -8 halves the three five-bit channels independently.
+        return struct.pack("<256H", *((v & 0x7BDE) >> 1 for v, in struct.iter_unpack("<H", colors)))
+
+    def gated(self, header, index, screen, tile=None):
+        obj, pc = self.entry(header, index)
+        check("closed gate", self.read(obj), pc)
+        check("no request before gate", self.read(self.state + 0x3474, 2), 0)
+        self.write(obj + 8, 1)
+        self.call("ScriptSprite_Run", obj)
+        check("OBJ screen", self.read(obj + 0x128, 2), screen)
+        check("one request", self.read(self.state + 0x3474, 2), 1)
+        check("character offset", self.read(obj + 0x74), 0xC600 + (tile or 0) * 0x400)
+        check("palette offset", self.read(obj + 0x78), 0x400)
+        palette = self.read(obj + 0x124)
+        if tile is None:
+            check("picture wait", self.read(obj), pc + 0x40)
+            expect("cached picture palette", self.cpu.mem_read(palette, 512), self.card_colors)
+            load = ("GX", "GXS")[screen] + "_LoadOBJExtPltt"
+            expect("picture palettes", self.uploads, [(load, 0x400, self.card_colors),
+                                                      (load, 0x600, self.darken(self.card_colors))])
+        else:
+            check("shared wait", self.read(obj), self.addr["data_ov008_02178af0"])
+            check("no palette", palette, 0)
+            expect("no upload", self.uploads, [])
+        self.write(obj + 8, 0)
+        self.call("ScriptSprite_Run", obj)
+        check("end or gate", self.read(obj), pc + 0x48 if tile is None else pc)
+        check("released OBJ", self.read(obj + 0x136, 2) & 5, 4)
+        check("released palette", self.read(obj + 0x124), 0)
+        self.finish(obj, palette)
+
+    def replay(self):
+        sub = self.addr["data_ov008_02177d80"]
+        self.gated(sub, 1, 1)
+        self.gated(self.addr["data_ov008_0217aa40"], 0, 0)
+        for i in range(40):
+            self.gated(sub, 4 + i, 1, i)
+
+        # Entry 85 reuses the same slot twice. Deliver only the two completion callbacks.
+        obj, pc = self.entry(sub, 85)
+        for wait, chars in ((0x10, 0x1E300), (0x24, 0x1DB00)):
+            check("sort character offset", self.read(obj + 0x74), chars)
+            self.call("ScriptSprite_Run", obj)
+            check("wait for load", self.read(obj), pc + wait)
+            self.call("ScriptSprite_FinishLoad", obj)
+            self.call("ScriptSprite_Run", obj)
+        check("third descriptor", self.read(obj + 0x74), 0x16600)
+        check("sort palette offset", self.read(obj + 0x78), 0xE00)
+        palette = self.read(obj + 0x124)
+        colors = self.palette(self.sort)
+        expect("cached sort palette", self.cpu.mem_read(palette, 512), colors)
+        expect("sort palette", self.uploads, [("GXS_LoadOBJExtPltt", 0xA00, self.darken(colors))])
+        self.finish(obj, palette)
+        expect("all aligned release sites", sorted(self.released), self.sites)
+
+
 def item_oam(members, x, y, tile, priority, mode):
     """Translate the four original, unclipped NCER entries independently of the player."""
     source = members["item26.lzncer"]
@@ -400,12 +577,13 @@ def main():
         sprites.scene()
         Sprites(root).playback()
         Sprites(root).cancellation()
+        Trunk(root).replay()
         members = item_files(root / "yugioh2011_eur.nds")
         for screen in (0, 1):
             Sprites(root).palette_fill(screen)
             Sprites(root).item_scene(members, screen)
         print(f"{root}: script sprites OK: 128 slots, 24 players, queue cancellation, palette fills, "
-              "shared item26 banks and both OAM buffers")
+              "shared item26 banks, 48 OBJ layouts and 44 overlay 8 releases")
 
 
 if __name__ == "__main__":

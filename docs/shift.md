@@ -1358,15 +1358,25 @@ the replay caught all 18 changes per link. Each trial changed one
 scroll or priority register address, the scroll mask, or the callback
 Thumb bit.
 
+A separate five-frame pulse uses the 16 colors in
+`trunk/detail_base01.lz5bg` on main and the 256 colors in
+`trunk/detail_base03.lz5bg` on sub. The replay supplies the decoded
+NTBG at `File_Load` and the queue callback directly. Command 0x70
+caches the PALT colors once. The middle two uploads share the same
+peak at brightness +8. The cache remains unchanged until a negative
+duration frees it. On base and `shift`, removing the copy, file release
+or upload call in memory caused three distinct failures per link.
+
 The replay intercepts heap operations, cache flushes and palette
-transfers. It supplies the completion callback directly and a cached
-source palette. Reading a file, rendering pixels and reaching these
-commands in a live scene remain separate checks.
+transfers. It checks the color bytes passed to each engine. Reading
+the file through the game filesystem and rendering the scene in play
+remain separate checks.
 
 #### Script sprites on both engines
 
 Run the [type 5 replay](../tools/check_script_sprites.py) on linked
-ARM9 binaries. It uses synthetic descriptors and command streams.
+ARM9 binaries. It uses synthetic commands for isolated cases and
+reads the original type 5 programs from overlay 8.
 
 ```sh
 python tools/check_script_sprites.py build/eur build/eur/mod build/eur/shift
@@ -1390,8 +1400,13 @@ that waiting can suppress an OBJ while still updating its palette.
 The replay compares all 1,024 OAM bytes per engine, including the
 127 hidden entries. Stopping the last context clears both buffers
 before the final flush and releases them afterward. Heap operations,
-3D reset, cache flushes and palette updates are intercepted. The test
-uses CPU copies. A second OBJ stream configures a copy with 0x91
+3D reset, cache flushes and palette updates are intercepted in this
+dispatch check. A separate draw of frame three covers all twelve
+sizes and both color depths on both engines. It checks centering,
+coordinate wrap, the 128-byte tile mapping and translucent mode on
+sub. All 48 cases compare the full OAM buffer after a CPU copy.
+
+A second OBJ stream configures a copy with 0x91
 and changes the live offsets with 0x95. Command 0x96 clears the
 callback and its argument, leaving the request and its original offsets
 in the ring. The script continues on the other screen. A separate 0x6F
@@ -1411,17 +1426,40 @@ A synthetic borrower issues 0x96 and reaches the end of its script.
 The call at 0x0201FC6E passes its player pointer to `Heap_Free` and
 leaves the pointer in the slot. Stopping the context without configuring
 the sprite again passes the same pointer to `Heap_Free` a second time.
-The replay records both calls with an intercepted heap. Whether a game
-script reaches this sequence and what the real allocator does remain
-open. These streams do not establish the on-screen result in play.
+The replay records both calls with an intercepted heap.
+
+Overlay 8 passes lists at 0x02177D80 and 0x0217AA40 to `Script_Start`
+through the literals at 0x02158C68 and 0x02163F7C. The replay reads
+zero-based entries from the linked lists and starts each sprite in
+isolation. It checks all 44 word-aligned occurrences of 0x96000000
+in this overlay against the command pointers at `ScriptSprite_ReleaseObj`.
+
+| List and entries | Release sites | Observed behavior |
+| --- | ---: | --- |
+| First list 1, second list 0 | 2 | Setting local bit 0 opens the gate. The card picture supplies 256 colors. Each engine receives the original colors at 0x400 and half-intensity colors at 0x600. Release frees the cache before the script ends. |
+| First list 4–43 | 40 | Each script uses a different 0x400-byte tile range. Clearing the bit during the shared wait at 0x02178AF0 leads back to the gate through release. |
+| First list 85 | 2 | Two load waits precede two releases. The third configuration reads the sort image and sends its darkened palette to sub at 0xA00. |
+
+The picture path runs `Card_LoadPicture24` with the actual index and
+compressed record at `File_ReadPart`. The sort path supplies the decoded
+`trunk/sort.lz5bg` at `File_Load`. The real brightness loop runs in
+both cases. The test supplies completion callbacks for entry 85 and
+captures extended palette uploads before hardware transfer.
+Each case deletes the slot and checks for repeated frees. All 44 sites
+release single OBJs. None exercises the synthetic cell borrower above.
+Other encodings, the live allocator and the on-screen scene remain open.
+
+On both base and `shift`, the replay rejected six independent changes in
+memory to width, height, tile offset, brightness, release and load wait.
 
 In `shift`, five pool references at 0x0201F01C, 0x0201F020,
 0x0201F098, 0x0201F108 and 0x0201F10C move by 64 bytes and point
-128 bytes further into RAM. The six [path formats](dsd_fixes.md#script-sprite-path-formats)
-move by 96 bytes. The checker follows their references from the queue,
-cell setup and brightness code. It rejects a one-bit change to each of
-the four pointers at 0x0201FC54–0x0201FC60 and the pointers at
-0x020200E8 and 0x020200F0 in `shift`, `shift-handoff` and `shift-ov003`.
+128 bytes further into RAM. The [graphics table](dsd_fixes.md#script-sprite-path-formats)
+moves by 96 bytes. The checker follows all eleven references, including
+the two dimension pointers at 0x0201FA08 and 0x0201FA0C and the
+card prefix at 0x020200EC. The static test changes one bit at each
+site independently. The same change at each of the 17 sprite sites
+in all 17 shifted binaries was rejected in 289 in-memory trials.
 The callback at 0x0201FA88 keeps its
 Thumb bit as 0x0201FA91 moves by 64. On both base and `shift`, the
 replay rejected individual changes in memory to the mapping mask,

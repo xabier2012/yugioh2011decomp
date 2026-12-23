@@ -238,24 +238,27 @@ def test_title_menu_range():
     ("ov003", 0x021A36EC, 0x021A3800),
     ("ov003", 0x021A7C94, 0x021A7D18),
     ("ov003", 0x021ABFA8, 0x021AC004),
-    ("ov003", 0x021B1FA4, 0x021B2010),
+    ("ov003", 0x021B104C, 0x021B109C),
+    ("ov003", 0x021B1FA4, 0x021B2094),
     ("ov003", 0x021B22F8, 0x021B2338),
-    ("ov003", 0x021B940C, 0x021B945C),
+    ("ov003", 0x021B93CC, 0x021B945C),
     ("ov003", 0x021BB0DC, 0x021BB128),
     ("ov003", 0x021BC224, 0x021BC254),
+    ("ov003", 0x021BC4B8, 0x021BC918),
     ("ov003", 0x021BE044, 0x021BE0B4),
+    ("ov003", 0x021BE63C, 0x021BE83C),
     ("ov003", 0x021BF5E4, 0x021BF884),
     ("ov003", 0x021BFF88, 0x021C01D0),
     ("ov003", 0x021C115C, 0x021C1228),
     ("ov003", 0x021C12F0, 0x021C1388),
     ("ov003", 0x021C14C0, 0x021C1520),
     ("ov003", 0x021C15B8, 0x021C1794),
+    ("ov003", 0x021C1C38, 0x021C1CF0),
     ("ov003", 0x021C2580, 0x021C2628),
     ("ov003", 0x021C2760, 0x021C28B4),
     ("ov003", 0x021C3BC8, 0x021C3C1C),
     ("ov003", 0x021C3C3C, 0x021C4154),
     ("ov003", 0x021C479C, 0x021C47CC),
-    ("ov003", 0x021C6D58, 0x021C6D8E),
     ("ov003", 0x021C7600, 0x021C7626),
     ("ov003", 0x021CF834, 0x021CF898),
     ("ov003", 0x021D0950, 0x021D12F4),
@@ -291,6 +294,7 @@ def test_title_menu_range():
     ("ov003", 0x02260F08, 0x02261034),
     ("ov003", 0x022611F4, 0x0226126C),
     ("ov003", 0x022612B4, 0x02261324),
+    ("ov003", 0x022625A4, 0x022628B8),
     ("ov003", 0x022651B8, 0x02265470),
     ("ov003", 0x022656DC, 0x02265768),
     ("ov003", 0x022693C4, 0x02269614),
@@ -378,6 +382,21 @@ def test_menu_destinations(module, first, end):
     assert cp.ownership(module, cp.Symbol(first - 4), 4) == "unclassified"
     assert cp.ownership(module, cp.Symbol(first), end - first) == "game"
     assert cp.ownership(module, cp.Symbol(end), 4) == "unclassified"
+
+
+@pytest.mark.parametrize("first,end", [
+    (0x021C6B00, 0x021C6D8E),
+    (0x021C6D90, 0x021C6DD6),
+    (0x021C6DD8, 0x021C6E96),
+    (0x021C6E98, 0x021C6EBA),
+])
+def test_hand_command_wrappers(first, end):
+    # Only one halfword of alignment separates adjacent Thumb ranges.
+    assert cp.ownership("ov003", cp.Symbol(first - 2), 2) == "unclassified"
+    assert cp.ownership("ov003", cp.Symbol(first), end - first) == "game"
+    assert cp.ownership("ov003", cp.Symbol(end), 2) == "unclassified"
+    with pytest.raises(ValueError, match="crosses"):
+        cp.ownership("ov003", cp.Symbol(end - 2), 4)
 
 
 def test_crossing_boundary():

@@ -3303,10 +3303,21 @@ at 0x0229DE94 + 6, then enqueues command 40 with the instance.
 Job 6 also queues command 83 with value 0. Resuming the effect at
 stage 127 passes the saved index to 0x021C6D58 and queues command 62.
 
-The harness intercepts message display, sound and the icon. It
-drains the queue, models bit 1 at player +0x120 for command 83
-and supplies the continuation stage. The command handlers, card
-movement and effect in a live duel remain to be verified.
+The harness supplies the continuation stage and acknowledges display,
+sound and icon requests. The game builds the selection mask and runs
+the command queue at 0x021C4028. Each command leaves the queue on the
+first tick. The active copy stays busy until its handler finishes.
+
+| Command | Handler | Ticks | Observed result |
+| --- | --- | ---: | --- |
+| 83 | 0x021C1C38 | 2 | Notification 20. Opening the other hand changes the flags at player +0x120 from 0 to 6. Closing it clears bit 1 and leaves 4. |
+| 40 | 0x021BE63C | 3 | Notification 25 identifies zone 11 and index 4. Neither hand changes. |
+| 62 | 0x021BC4B8 | 3 | On tick two, 0x021B2010 compacts the hand and 0x021B104C appends the chosen card to the graveyard. Notification 26 identifies the instance and both locations. |
+
+For Mirror the final command argument is 1. The graveyard word
+retains the original CID, side and instance bits and gains 0x80000.
+The check compares both players' counts and the first ten words in
+each zone on every tick, including the vacated slot.
 
 The second tested call to 0x0219DA5C is at 0x0225D472. With a free
 field and a source in slot zero, 0x0225E51C returns 4 when the cost
@@ -3324,12 +3335,43 @@ selected predicate and restoration of 64 bytes at 0x02298A28.
 | Egotistical Ape, Machina Cannon | One monster of the source's Type |
 | Power Giant | One monster of Level 4 or lower |
 
-A third call at 0x0226282E compares the count with two for Machina
-Cannon (0x24DA). This later branch has only been inspected statically.
-Replacing 17 entries individually with zero returns in memory broke
-the tests in both the base and `shift-ov003` links. Changing each of
-89 [pointer sites](dsd_fixes.md#overlay-3-hand-selection) separately
-also failed static checks in `shift`, `shift-ov003` and `shift-handoff`.
+#### Paying for Machina Cannon
+
+The row at 0x0228F578 pairs CID 0x24DA with the Thumb entry
+`DuelHandCost_Update` at 0x022625DC. The harness seeds the effect
+context at 0x02298A28 with the side at +2 and the source instance
+and CID at +12 and +14. The source occupies slot 0. A non-Machine,
+one or two copies of 0x1145 and a Spell follow it. The opposite
+hand always contains three eligible Machines.
+
+1. State 0 opens a type 8 query and reaches state 3. Only the acting
+   player's copies of 0x1145 pass `DuelHandCost_SameRace`. The test
+   calls the game's answer routine at 0x0224C28C for slot 2.
+2. The job calls 0x021C6E74 to queue command 62 with final argument 0.
+   The BL at 0x0226282E counts matches while the selected card is
+   still in hand. A count of one leads to state 4. Two leads to
+   state 5. The dispatcher then transfers the card without setting
+   the 0x80000 bit seen with Mirror.
+3. State 5 requests message 83 with dialogue type 2 and enters state 6.
+   The harness supplies the answer at 0x0229DD94 + 0x34. Declining
+   leads to state 4. Accepting returns to state 2 for another selection.
+   The second payment still uses slot 2, now occupied by instance
+   `6 | side` in place of `4 | side`. It goes to graveyard slot 1.
+4. State 4 returns 1. The halfwords at context +0x26 and +0x30
+   both give the number paid in these cases.
+
+[The preview check](#hand-card-previews) runs all three paths from
+both viewpoints. The repeat dialogue input, summon, ATK calculation
+and effects in a live duel remain unverified. See also the
+[command relocations](dsd_fixes.md#overlay-3-hand-commands).
+
+As negative controls, replace the BLs at 0x022627F4 and 0x0226282E
+individually with two Thumb NOPs in memory. The first leaves the
+queue empty at the recount. The second skips the predicate scan.
+Both changes failed the check in the base and `shift-ov003` links,
+as did returning zero individually at the job, dispatcher, three
+handlers, hand removal, graveyard insertion, flag setter, command
+builder and both tested wrappers.
 
 #### Hand card previews
 

@@ -395,6 +395,8 @@ def check_card_preview(root, bin2, files, pictures):
     for viewer in (0, 1):
         CursorChecks(Preview(root, bin2, files, pictures)).run(hand_cards[:10], viewer)
         HandSelection(Preview(root, bin2, files, pictures)).costs(viewer)
+        for available, again in ((1, False), (2, False), (2, True)):
+            HandSelection(Preview(root, bin2, files, pictures)).cannon(viewer, available, again)
         for own in (False, True):
             HandSelection(Preview(root, bin2, files, pictures)).mirror(viewer, own)
     machine = Preview(root, bin2, files, pictures)

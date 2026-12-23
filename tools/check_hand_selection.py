@@ -1,4 +1,4 @@
-"""Follow overlay 3 hand costs and Fengsheng Mirror through a type 8 answer."""
+"""Follow overlay 3 hand selections through command dispatch and discard."""
 
 import struct
 
@@ -11,6 +11,8 @@ from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
 
 MIRROR = 0x1509
+CANNON = 0x24DA
+COST_JOB = "DuelHandCost_Update"
 EFFECT = "DuelEffect_FengshengMirror"
 POLL = "func_ov003_0219daa4"
 # Source CID, predicate suffix, accepted and rejected payment, required count.
@@ -21,7 +23,7 @@ COSTS = (
     (0x20F7, "Monster", 0x14FE, 0xD48, 1),
     (0x2115, "Water", 0x107B, 0xED9, 1),
     (0x22EB, "SameRace", 0x14FE, 0xED9, 1),
-    (0x24DA, "SameRace", 0x1145, 0xED9, 1),
+    (CANNON, "SameRace", 0x1145, 0xED9, 1),
     (0x237C, "Level4OrLower", 0x14FE, 0xED9, 1),
 )
 
@@ -37,10 +39,15 @@ class HandSelection(HandChecks):
         self.queue = addr["data_ov003_0229a360"] + 8
         self.commands = addr["data_ov003_02299b68"]
         self.scans = []
+        self.recounts = []
+        # First instruction after the BL to Duel_CountHandMatches.
+        pc = addr[COST_JOB] + 0x256
+        self.cpu.hook_add(UC_HOOK_CODE, self.trace, "recount", begin=pc, end=pc)
         self.visits = []
         self.answers = []
         self.messages = []
         for name, symbol in (
+            ("display poll", "func_ov003_0214b490"),
             ("scan", "Duel_CountHandMatches"), ("visit", "DuelSelection_FilterOwnHand"),
             ("answer", "func_ov003_0224c28c"), ("notify", "func_ov003_02148aa0"),
             ("sound", "func_02034b80"), ("icon", "func_ov003_0216d1b4"),
@@ -52,15 +59,21 @@ class HandSelection(HandChecks):
         args = tuple(cpu.reg_read(reg) for reg in ARGS)
         if name == "scan":
             self.scans.append(args[0])
+        elif name == "recount":
+            side = self.m.read32(self.query + 0x74)
+            count = self.m.read32(self.players + side * 0xB3C + 12)
+            self.recounts.append((args[0], self.m.read32(self.queue), count))
         elif name == "visit":
             self.visits.append(args[:3])
         elif name == "answer":
             self.answers.append(args)
         elif name == "notify":
             self.messages.append(args)
-            if args[0] != 54:
+            # Keep the actual selection mask builder. Acknowledge the
+            # dialogue and animation messages without rendering them.
+            if args[0] == 4:
                 return
-        if name in ("sound", "icon", "notify"):
+        if name in ("sound", "icon", "notify", "display poll"):
             cpu.reg_write(ARGS[0], int(name == "notify"))
             cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
@@ -83,11 +96,71 @@ class HandSelection(HandChecks):
                 expect("payment scan", self.scans, [m.addr["DuelHandCost_" + predicate] | 1])
                 expect("restored effect context", self.cpu.mem_read(scratch, 0x40), before)
 
-    def consume(self, *expected):
-        check("one command", self.m.read32(self.queue), 1)
-        expect("queued command", struct.unpack("<4H", self.cpu.mem_read(self.commands, 8)), expected)
-        # Model the queue drain. No command handler or rendering runs here.
-        self.m.store(self.queue, 0)
+    def deal(self, viewer, hands, first=0):
+        m = self.m
+        m.store(m.addr["data_ov003_02299114"] + 4, viewer)
+        m.store(m.addr["data_0212606c"] + 0x438, 0x2000)
+        self.hands = []
+        self.graves = [[], []]
+        for side, cards in enumerate(hands):
+            self.side = side
+            self.hand = m.field + 0x610 + 0x144 * side
+            m.arm("func_ov003_0215201c", self.hand, side)
+            self.reset(cards, first)
+            m.store(self.players + side * 0xB3C + 12, len(cards))
+            self.hands.append([cid | side << 14 | i << 23 for i, cid in enumerate(cards)])
+        self.zones()
+
+    def zones(self):
+        for side in (0, 1):
+            player = self.players + side * 0xB3C
+            for name, count, offset, cards in (
+                ("hand", 12, 0x124, self.hands[side]),
+                ("grave", 20, 0x55C, self.graves[side]),
+            ):
+                check(f"{name} size", self.m.read32(player + count), len(cards))
+                # Include empty slots so a stale copy after compaction fails too.
+                expected = struct.pack("<10I", *(cards + [0] * (10 - len(cards))))
+                expect(f"side {side} {name}", self.cpu.mem_read(player + offset, 40), expected)
+
+    def dispatch(self, command, message, *, discard=None):
+        m = self.m
+        check("one command", m.read32(self.queue), 1)
+        packed = struct.pack("<4H", *command)
+        expect("queued command", self.cpu.mem_read(self.commands, 8), packed)
+        before = len(self.messages)
+        self.zones()
+        steps = (1, 1) if command[0] & 0x7FFF == 83 else (1, 2, 2)
+        for tick, step in enumerate(steps):
+            busy = int(tick + 1 < len(steps))
+            check("dispatch", m.call("func_ov003_021c4028"), busy)
+            check("queue drained", m.read32(self.queue), 0)
+            check("command busy", m.read32(self.queue + 4), busy)
+            check("command step", m.read32(self.queue + 8), step)
+            if busy:
+                expect("active command", self.cpu.mem_read(m.addr["data_ov003_02299b60"], 8), packed)
+            if tick == 1 and discard is not None:
+                side, index, flags = discard
+                self.graves[side].append(self.hands[side].pop(index) | flags)
+            self.zones()
+        expect("command notification", self.messages[before:], [message])
+
+    def reveal(self, side, show):
+        flags = self.players + side * 0xB3C + 0x120
+        check("initial hand flags", self.m.read32(flags), 0 if show else 6)
+        self.dispatch((83 | side << 15, show, 0, 0), (20, side, show, 0))
+        check("final hand flags", self.m.read32(flags), 6 if show else 4)
+
+    def discard(self, side, index, instance, reason):
+        # The command identifies the original instance. Its notification
+        # reports the current hand index and the new graveyard index.
+        source = 0x16 | side
+        dest = 0x401C | side | len(self.graves[side]) << 6
+        self.dispatch(
+            (62, source | instance << 6, 0x5C | side, reason),
+            (26, instance, source | index << 6, dest),
+            discard=(side, index, 0x80000 if reason else 0),
+        )
 
     def update(self, step, active=1):
         m = self.m
@@ -106,8 +179,7 @@ class HandSelection(HandChecks):
         expect("selection message", self.messages, [(54, 0, 41 if own else 244, 0)])
         if not own:
             self.update(2)
-            self.consume(0x53 | target << 15, 1, 0, 0)
-            m.store(self.players + target * 0xB3C + 0x120, 2)
+            self.reveal(target, 1)
             self.update(3)
         check("type 8 callback", m.read32(self.response + 12), callback)
         expect("query", struct.unpack("<4I", self.cpu.mem_read(q + 0x4C, 16)), (8, 0, 0, 0))
@@ -158,14 +230,7 @@ class HandSelection(HandChecks):
         m = self.m
         target = viewer if own else viewer ^ 1
         cards = [0x1DA5, 0xD48, 0x14FD, 0xED9, 0x14FE, 0x110E, 0x1CCB, 0x1504, 0xDC0, 0xF08]
-        m.store(m.addr["data_ov003_02299114"] + 4, viewer)
-        m.store(m.addr["data_0212606c"] + 0x438, 0x2000)
-        for side in (0, 1):
-            self.side = side
-            self.hand = m.field + 0x610 + 0x144 * side
-            m.arm("func_ov003_0215201c", self.hand, side)
-            self.reset(cards, 3)
-            m.store(self.players + side * 0xB3C + 12, len(cards))
+        self.deal(viewer, (cards, cards), first=3)
         ctx, stage = TEMP + 0x800, m.addr["data_ov003_0229aafc"] + 0x70
         m.store(ctx, MIRROR | viewer << 16)
         m.store(stage, 128)
@@ -187,12 +252,65 @@ class HandSelection(HandChecks):
         saved = struct.unpack("<2H", self.cpu.mem_read(self.result + 6, 4))
         expect("saved choice", saved, (4, (8 | target) if own else 0))
         self.update(step + 1)
-        self.consume(0x28 | target << 15, 11, 8 | target, 0)
+        self.dispatch((40 | target << 15, 11, 8 | target, 0), (25, target, 0x40B, 1))
         if not own:
             self.update(6)
-            self.consume(0x53 | target << 15, 0, 0, 0)
-            m.store(self.players + target * 0xB3C + 0x120, 0)
+            self.reveal(target, 0)
         self.update(3 if own else 6, active=0)
         m.store(stage, 127)
         check("effect continuation", m.call(EFFECT, ctx), 0)
-        self.consume(0x3E, (0x216, 0x257)[target], 0x5C | target, 1)
+        self.discard(target, 4, 8 | target, 1)
+
+    def cannon(self, viewer, available, pay_again):
+        """Drive the Machina Cannon cost job from its initial effect context."""
+        m, q = self.m, self.query
+        ctx = m.addr["data_ov003_02298a28"]
+        row = m.addr["data_ov003_0228f158"] + 0x420
+        check("last cost CID", m.read32(row), CANNON)
+        check("cost job callback", m.read32(row + 4), m.addr[COST_JOB] | 1)
+        hands = [[CANNON, 0xED9] + [0x1145] * (available if s == viewer else 3) + [0xD48] for s in (0, 1)]
+        self.deal(viewer, hands)
+        m.store(ctx, viewer << 16)
+        m.store(ctx + 12, CANNON << 16 | viewer)
+        predicate = m.addr["DuelHandCost_SameRace"] | 1
+
+        def advance(step, paid, messages=(), *, done=False):
+            self.messages.clear()
+            check("cost update", m.call(COST_JOB), int(done))
+            state = struct.unpack("<2H", self.cpu.mem_read(ctx + 0x24, 4))
+            expect("cost step and count", state, (step, paid))
+            check("cost total and sentinel", m.read32(ctx + 0x30), 0xFFFF0000 | paid)
+            expect("cost messages", self.messages, list(messages))
+
+        for paid in range(1 + int(pay_again)):
+            advance(3, paid, () if paid else [(54, 0, 58, 0)])
+            check("payment predicate", m.read32(self.response + 12), predicate)
+            check("payment side", m.read32(q + 0x74), viewer)
+            check("payment CID", m.read32(q + 0x60), CANNON)
+            check("payment type", m.read32(q + 0x4C), 8)
+            self.messages.clear()
+            check("pending payment", m.call(POLL), 1)
+            expect("payment prompt", self.messages, [(4, 8, CANNON, 0xFFFFFFFF if paid else 0)])
+            remaining = available - paid
+            for side in (0, 1):
+                for i in range(len(self.hands[side])):
+                    allowed = side == viewer and 2 <= i < 2 + remaining
+                    check("Machine filter", m.call("func_ov003_0224bc40", side, 11, i), 0x800 if allowed else 0)
+            check("select payment", m.call("func_ov003_0224c28c", viewer, 11, 2, 11), 0)
+            check("consume payment", m.call(POLL), 0)
+            self.scans.clear()
+            self.recounts.clear()
+            advance(5 if remaining >= 2 else 4, paid + 1)
+            expect("recount predicate", self.scans, [predicate])
+            expect("recount before removal", self.recounts, [(remaining, 1, len(self.hands[viewer]))])
+            self.discard(viewer, 2, (2 + paid) * 2 + viewer, 0)
+            if remaining >= 2:
+                advance(6, paid + 1, [(54, 2, 83, 0)])
+                check("repeat query", m.read32(q + 0x2C), 2)
+                check("repeat side", m.read32(q + 0x30), viewer)
+                # Supply the dialogue result at the boundary with the UI.
+                m.store(q + 0x34, int(pay_again))
+                advance(2 if pay_again else 4, paid + 1)
+        advance(4, 1 + int(pay_again), done=True)
+        check("no extra payment", m.read32(self.queue), 0)
+        self.zones()

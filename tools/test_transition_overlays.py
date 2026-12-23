@@ -18,6 +18,10 @@ MODULES = {
 
 
 @pytest.mark.parametrize("site,opcode,target", [
+    (0x021C6DE6, 0xFA0DF7E5, 0x021AC204),  # Previously unsized hand wrapper.
+    (0x021E737A, 0xFD7BF7DF, 0x021C6E74),  # Another caller of the payment wrapper.
+    (0x022625CC, 0xF9AAF76D, 0x021CF924),  # Adjacent job.
+    (0x022627F4, 0xFB3EF764, 0x021C6E74),  # Machina Cannon payment.
     (0x0221486A, 0xFA69F7BE, 0x021D2D40),  # Inside the effect callback.
     (0x0225A59E, 0xFA5DF743, 0x0219DA5C),  # External call to the counter.
     (0x0225C22A, 0xFBF3F7EF, 0x0224BA14),  # Fourth field predicate.
@@ -1025,6 +1029,42 @@ def test_duel_dispatcher_and_cleanup(variant, base, data, main):
         0x02261268: (0x0229AC94, base + data),
         0x02261318: (0x02298A28, base + data),
         0x02261320: (0x0229AC94, base + data),
+        0x021B108C: (0x0229ACA8, base + data),
+        0x021B1094: (0x0229AC94, base + data),
+        0x021B208C: (0x0229AC94, base + data),
+        0x021B2090: (0x0229ACA0, base + data),
+        0x021B9408: (0x0229ADB4, base + data),
+        0x021BC7D0: (0x02299B60, base + data),
+        0x021BC7D4: (0x0229A360, base + data),
+        0x021BC7DC: (0x0229ACA8, base + data),
+        0x021BC7E0: (0x0229ACB0, base + data),
+        0x021BC7FC: (0x0229C33C, base + data),
+        0x021BC808: (0x0229A378, base + data),
+        0x021BC80C: (0x02299114, base + data),
+        0x021BC90C: (0x0229A360, base + data),
+        0x021BC910: (0x0229A378, base + data),
+        0x021BE810: (0x02299B60, base + data),
+        0x021BE818: (0x0229A9FC, base + data),
+        0x021BE81C: (0x0229AA58, base + data),
+        0x021BE820: (0x0229A360, base + data),
+        0x021BE828: (0x0229ACA8, base + data),
+        0x021BE82C: (0x0229ACB0, base + data),
+        0x021BE838: (0x0229C33C, base + data),
+        0x021C1CD8: (0x02299B60, base + data),
+        0x021C1CDC: (0x0229A360, base + data),
+        0x021C1CE4: (0x0229ADB4, base + data),
+        0x021C1CEC: (0x0229ADAE, base + data),
+        0x021C6D48: (0x0229A9FC, base + data),
+        0x021C6E48: (0x0229AC94, base + data),
+        0x022625B0: (0x02298A28, base + data),
+        0x022625D4: (0x02298A28, base + data),
+        0x02262874: (0x02298A28, base + data),
+        0x02262898: (0x0229ACA0, base + data),
+        0x0226289C: (0x0229A9FC, base + data),
+        0x022628A0: (0x0229A37C, base + data),
+        0x022628A8: (0x0229DD94, base + data),
+        0x022628AC: (0x0229DE14, base + data),
+        0x022628B4: (0x0229AC94, base + data),
         0x022653D8: (0x0228F158, base + data),
         0x022653DC: (0x02261F8D, base),
         0x022653E0: (0x02260811, base),

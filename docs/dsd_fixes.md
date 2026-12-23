@@ -928,6 +928,65 @@ The added `.rela.text` entries in `_dsd_gap@ov003_4.o` have type 10
 and addend −4. The shift checker independently decodes all 209
 sites and checks 89 related pointers.
 
+## Overlay 3 hand commands
+
+Three consecutive Thumb callbacks share the table at 0x0228F158.
+The first clears a halfword at effect context +8. The second calls
+0x021CF924 with 1000 or 500. The last handles payments for thirteen
+CIDs including [Machina Cannon](shift.md#paying-for-machina-cannon).
+The last row at 0x0228F578 has CID 0x24DA and pointer 0x022625DD.
+Each function includes its own literals and ends at the next entry.
+
+Preview each merge, then repeat without `-n`. Rename the last entry
+after merging, again previewing first.
+
+```sh
+python tools/dsd_fix.py -n merge-function ov003 0x022625a4 0x022625b4
+python tools/dsd_fix.py -n merge-function ov003 0x022625b4 0x022625dc
+python tools/dsd_fix.py -n merge-function ov003 0x022625dc 0x022628b8
+python tools/rename_symbol.py -n func_ov003_022625dc DuelHandCost_Update
+```
+
+Add the missing entry between 0x021C6DB4 and 0x021C6E4C in
+`ov003/symbols.txt`. BLs at 0x0223B1DE and 0x02262562 target its
+push. It reads a hand record, optionally tests for an Extra Deck
+monster, calls 0x021C6B00 and returns at 0x021C6E3E. Include the
+three literal words at 0x021C6E40.
+
+```text
+func_ov003_021c6dd8 kind:function(thumb,size=0x74) addr:0x021c6dd8
+```
+
+Repeat the [hand selection scan](#overlay-3-hand-selection) for all
+BLs inside the four recovered bodies and all calls to these targets.
+
+| Targets | Calls | Added |
+| --- | ---: | ---: |
+| 0x021B104C, 0x021B2010, 0x021B93CC | 21 | 0 |
+| 0x021BC4B8, 0x021BE63C, 0x021C1C38 | 3 | 0 |
+| 0x021C6B00 | 8 | 1 |
+| 0x021C6D58, 0x021C6D90, 0x021C6DB4, 0x021C6DD8 | 39 | 31 |
+| 0x021C6E4C, 0x021C6E5C, 0x021C6E74, 0x021C6E98 | 78 | 72 |
+| 0x022651B8 | 4 | 2 |
+| Other targets called from the recovered bodies | 13 | 9 |
+
+The two existing calls to main in these bodies reach
+`Card_IsExtraDeckMonster` and `Card_GetLevel`. All 115 new rows in
+`ov003/relocs.txt` use `thumb_call` and `module:overlay(3)`.
+For example, the payment job now has this row.
+
+```text
+from:0x022627f4 kind:thumb_call to:0x021c6e74 module:overlay(3)
+```
+
+The 166 sites overlap the earlier 209 at 0x022148D2, 0x02262700
+and 0x0226282E. `check_hand_calls` checks all 372 distinct sites.
+The 115 new entries in `_dsd_gap@ov003_4.o` have relocation type
+10 and addend −4. The shift checker also follows 36 more literal
+loads. Its existing table scan covers all 19 pointers to the three
+callbacks. Flipping one bit at each of the 55 sites independently
+failed the checks in `shift`, `shift-ov003` and `shift-handoff`.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

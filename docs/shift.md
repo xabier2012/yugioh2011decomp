@@ -2472,8 +2472,9 @@ and sub OBJ destination. A playable two-card chain remains open.
 #### Field position lists
 
 Run `python tools/check_transition.py build/eur build/eur/shift build/eur/shift-ov003`.
-The [list replay](../tools/check_field_lists.py) starts with a fresh overlay 3,
-sets up three field records and submits one command at a time to 0x021C3C3C.
+The [list replay](../tools/check_field_lists.py) runs after the
+[duel file tables](#duel-file-tables) are registered. It sets up three
+field records and submits one command at a time to 0x021C3C3C.
 The Thumb wrapper at 0x0219C99C and ARM dispatcher at 0x02148AA0 run in
 the linked image. All six notifications return 1.
 
@@ -2509,19 +2510,55 @@ and clear the active count while preserving the extent and cursor.
 For both removal commands, side 1 and slot 4 give selection 9 even
 when the list position is 13. The three halfwords at +0x8B8 become
 0x4009, 9 and 0x4009. Display mode 7 at 0x021916C0 requests effect 22.
-The replay checks the path passed to 0x02168254, six matching members
-in `effect2d.pac` per path, and sound 0x190 at counter 3. The flag at
-0x0229777C + 0xCEC rises at counter 45 for Effect027 (44) and 25 for
-Effect028 (47). After a simulated effect completion, command 0x45
-reaches step 3 and 0x4B finishes. Independently, poll 24 stays busy
-for 32 field updates at 0x0216D624.
+At 0x02164514 the effect initializer adds 27 to the variant number.
+The loader at 0x02168254 reads six members of `duel2d/effect2d.pac`
+for each variant. It retains NCER, NANR, NMCR, NMAR and 184 bytes of
+work memory. The test checks the NCGR upload of 4,096 bytes at main
+OBJ offset 0x15D80 and 32 NCLR bytes at palette offset 0x180. The
+temporary upload buffers are released before the first draw.
 
-The static check covers 44 literals, including the Thumb callback at
+The test calls 0x02168820, 0x0216D624 and 0x0218D324 in the order
+seen at 0x02146034–0x02146074. It polls the command before each draw
+at 0x021688DC. With one update per draw, sound 0x190 is requested at
+counter 3. Poll 24 reports busy during the first 32 field updates.
+The [NMAR duration](formats/multicell.md#nmar) controls the number
+of submissions to 0x0215F9B8, independently of the field timer.
+
+| Animation | Draws | Flag at view +0xCEC | Final update index |
+| --- | ---: | --- | ---: |
+| Effect027, notification 44 | 33 | Stays clear | 36 |
+| Effect028, notification 47 | 33 | Set at 25 | 36 |
+| Effect027, edited duration | 45 | Set at 45 | 48 |
+
+Updates start at zero. For the original members the last draw at 32
+invokes the callback at 0x0215F900. The replay verifies the five
+releases, restoration of the thinking background and chain graphics,
+and effect 22 clearing at 34. At 35 the view enters cleanup. At 36 it
+clears the flag and leaves mode 7. The edited control changes only
+the duration in memory. The original Effect027 finishes before its
+threshold of 45 at this cadence.
+
+Command 0x4B finishes when the view returns. Command 0x45 enters
+step 3. In a separate removal with side 1, slot 4 and position 13,
+the next dispatch clears the record word 0x03005DA5, sends notification
+26 with arguments (0x8000D, 9, 1) and requests sound 0x62. Step 4
+ends the command. The first list cases stop at step 3 to reuse the
+same card.
+
+In a separate check on the base and `shift-ov003` links, poll 24
+was busy just after step 4, even with the field timer at zero.
+The scan at 0x0216B3EC passed field +0x1B8 to 0x0214F138. Byte +5
+of this record held −1, with +0x10 zero. After one call to 0x0216D624
+the byte and poll result were both zero.
+
+The static check covers 70 literals, including the Thumb callback at
 0x0225B284 whose target stays fixed when only overlay 3 data moves.
-Seven isolated single-bit changes in `shift-ov003` failed the replay.
-They altered the reset store, swap, ring mark, cleanup mask, two flag
-thresholds and sound ID. Asset loading and sound are intercepted. Pixel
-output, the rest of command 0x45 and a playable sequence remain open.
+Changing each of the 26 new literals separately failed the static
+check in `shift-ov003`. The replay rejected changes to both thresholds,
+the two upload offsets, callback reset, command exit and both original
+durations. File reads supply decoded PAC members. Allocations, GX
+transfers, renderer submission and sound are intercepted. Pixel output
+and the timing of a playable duel remain open.
 
 #### Phase cursors and Main Phase 2
 

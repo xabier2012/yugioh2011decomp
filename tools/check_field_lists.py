@@ -1,7 +1,11 @@
-"""Exercise overlay 3 field position lists and their mode 7 display requests."""
+"""Exercise overlay 3 field position lists and their mode 7 animations."""
 
 import struct
 
+import lz
+import nanr
+from check_effect_display import animation
+from check_phase_display import display_uploads, phase_transfers
 from check_shift import check
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
@@ -19,8 +23,8 @@ REGISTERS = (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)
 CARDS = ((0, 2, 8), (1, 4, 13), (0, 0, 2))
 
 
-def check_field_lists(buttons, files):
-    """Submit individual commands with an otherwise empty duel and a fresh overlay BSS."""
+def check_field_lists(buttons, files, releases):
+    """Submit individual commands with an otherwise empty duel and the registered file tables."""
     cpu, addr, word, store = buttons.cpu, buttons.addresses, buttons.word, buttons.store
     command = addr["data_ov003_02299b60"]
     control = addr["data_ov003_0229a360"]
@@ -46,10 +50,14 @@ def check_field_lists(buttons, files):
         if name == "return":
             events.append(args[0])
             return
+        if name == "complete":
+            events.append((name, args[0], word(effect + 0xCF0)))
+            return
         if name == "asset":
             sp = uc.reg_read(UC_ARM_REG_SP)
             path = bytes(uc.mem_read(word(sp), 40)).split(b"\0")[0].decode("ascii")
             events.append((name, args, path, word(sp + 4)))
+            return
         else:
             events.append((name, args, word(view + 0xC1C)))
         uc.reg_write(UC_ARM_REG_R0, 0)
@@ -105,47 +113,86 @@ def check_field_lists(buttons, files):
             step(1, 2)
             expect()
 
-    def finish(indexed):
-        # Run the view and field clocks independently. Only the asset and sound
-        # backends are stubbed. Signal completion after the view raises its flag.
-        update = addr["func_ov003_021916c0"]
-        path = "/Duel2D/effect2d/Effect028" if indexed else "/Duel2D/effect2d/Effect027"
-        for extension in ("ncer", "nmar", "ncgr", "nclr", "nmcr", "nanr"):
-            if not files.get(path.lower() + ".lz" + extension):
-                raise SystemExit(f"missing field effect {path}.lz{extension}")
+    def finish(indexed, index, *, extend=False):
+        name = "Effect028" if indexed else "Effect027"
+        path = "/Duel2D/effect2d/" + name
         trigger = 25 if indexed else 45
-        for tick in range(trigger + 1):
-            check("field view running", invoke(update, view), 1)
-            check("field view stage", word(view + 0xC18), 1)
-            check("field view counter", word(view + 0xC1C), tick + 1)
-            check("field view flag", word(view + 0xCEC), int(tick == trigger))
-            check("field effect", word(buttons.start_state), 22)
-            check("field effect variant", word(buttons.start_state + 4), int(indexed))
+        # Both originals end after 33 animation advances. Extend a private copy
+        # of Effect027 so that one update per draw also reaches counter 45.
+        duration = 45 if extend else 33
+        assets = files
+        if extend:
+            key = path.lower() + ".lznmar"
+            sequences, tail = nanr.parse(lz.decompress(files[key]), 1, nanr.NMAR)
+            (sequence,) = sequences
+            ((ticks, group),) = sequence.frames
+            check("field NMAR duration", ticks, 33)
+            sequence.frames[0] = (duration, group)
+            edited = nanr.pack(sequences, tail, nanr.NMAR)
+            assets = {**files, key: lz.compress(edited, files[key][0])}
+
+        base = 0x023B0000
+        transfers = list(animation(assets, name, base, 0x15D80, 0x1000))
+        transfers.extend(("release", base + delta) for delta in (0, 0x200, 0xA00, 0xC00, 0x2800))
+        transfers.extend(phase_transfers(0, files, False, restore_only=True))
+        x, y = ((128, 123), (62, 69), (62, 123))[index]
+        draws = []
+
+        def draw(uc, pc, size, data):
+            renderer, xy, instance = (uc.reg_read(reg) for reg in REGISTERS[:3])
+            check("field renderer", renderer, effect + 0xBC4)
+            check("field animation", instance, effect + 0xCC)
+            check("field effect X", word(xy), x << 12)
+            check("field effect Y", word(xy + 4), y << 12)
+            draws.append(tick)
+            uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+        pc = addr["func_ov003_0215f9b8"]
+        hook = cpu.hook_add(UC_HOOK_CODE, draw, begin=pc, end=pc)
+        try:
+            with display_uploads(buttons, releases, transfers, "func_ov003_02164514", []):
+                for tick in range(duration + 4):
+                    # The normal update visits display, field and view before
+                    # the command poll. Only the subsequent draw advances NMAR.
+                    remaining = max(32 - tick, 0)
+                    check("field list timer", word(field + 0x8E8), remaining)
+                    check("field poll 24", invoke(addr["func_ov003_0214b490"], 24), int(remaining > 0))
+                    invoke(addr["func_ov003_02168820"], effect)
+                    invoke(addr["func_ov003_0216d624"], field)
+                    invoke(addr["func_ov003_0218d324"], view)
+                    invoke(dispatch)
+                    if tick == duration + 3:
+                        break
+                    step(1, 2)
+                    check("field view mode", word(view + 0xC0C), 7)
+                    check("field view flag", word(view + 0xCEC), int(tick >= trigger))
+                    cleanup = tick == duration + 2
+                    check("field view stage", word(view + 0xC18), 2 if cleanup else 1)
+                    check("field view counter", word(view + 0xC1C), 1 if cleanup else tick + 1)
+                    check("field effect variant", word(buttons.start_state + 4), int(indexed))
+                    check("field effect before draw", word(buttons.start_state), 0 if cleanup else 22)
+                    invoke(addr["func_ov003_021688dc"], effect)
+                    check("field animation active", word(effect + 0xA0), int(tick < duration - 1))
+                    check("field effect after draw", word(buttons.start_state), 22 if tick <= duration else 0)
+        finally:
+            cpu.hook_del(hook)
+        if draws != list(range(duration)):
+            raise SystemExit(f"{name} unexpected draw ticks {draws}")
         expect(("asset", (effect, effect + 0xA0, 0x15D80, 12), path, 0),
-               ("sound", (0x190, 0xFFFFFFFF, 0, 1), 3))
-        store(buttons.start_state, 0)
-        check("field view finishing", invoke(update, view), 1)
-        check("field view cleanup", word(view + 0xC18), 2)
-        check("field view finished", invoke(update, view), 0)
+               ("sound", (0x190, 0xFFFFFFFF, 0, 1), 3),
+               ("complete", effect + 0xA0, duration - 1))
         check("field view released", word(view + 0xC0C), 0)
         check("field view flag cleared", word(view + 0xCEC), 0)
-        invoke(dispatch)
-        # 0x45 continues into a separate step. 0x4B completes here.
         if indexed:
             step(0, 2)
         else:
             step(1, 3)
-        for remaining in range(32, -1, -1):
-            check("field list timer", word(field + 0x8E8), remaining)
-            check("field poll 24", invoke(addr["func_ov003_0214b490"], 24), int(remaining > 0))
-            if remaining:
-                invoke(addr["func_ov003_0216d624"], field)
-        expect()
 
     hooks = []
     try:
         for name, pc in (
             ("notify", notify), ("return", notify + 0x84),
+            ("complete", addr["func_ov003_0215f900"]),
             ("asset", addr["func_ov003_02168254"]), ("sound", addr["func_02034b80"]),
         ):
             hooks.append(cpu.hook_add(UC_HOOK_CODE, observe, name, begin=pc, end=pc))
@@ -162,13 +209,14 @@ def check_field_lists(buttons, files):
         counts(3, 3, 0xFFFFFFFF)
         if cpu.mem_read(field + 0x8C8, 6) != struct.pack("<3H", 8, 13, 2):
             raise SystemExit("field duplicate changed the list")
-        # Remove the middle entry, then request the now absent position.
-        for _ in range(2):
+        # Remove the middle entry, then request the absent position with
+        # the original and extended animations. Stop at step 3 to reuse the card.
+        for extend in (False, False, True):
             submit(0x45, 1)
             counts(2, 2, 0xFFFFFFFF)
             if cpu.mem_read(field + 0x8C8, 6) != struct.pack("<3H", 8, 2, 13):
                 raise SystemExit("field swap with the last position failed")
-            finish(False)
+            finish(False, 1, extend=extend)
 
         state = addr["data_ov003_0229de14"] + 0x78
         store(state, 2)
@@ -221,7 +269,22 @@ def check_field_lists(buttons, files):
                 for offset in offsets:
                     expected[offset + 1] &= 0x7F
             verify_ring()
-            finish(True)
+            finish(True, index)
+
+        # Continue a stock flat removal through the record change and notification 26.
+        record = addr["data_ov003_0229ac94"] + 0xB3C + 0x34 + 20 * 4
+        store(record, 0x03005DA5)
+        submit(0x49, 1)
+        submit(0x45, 1)
+        finish(False, 1)
+        check("field record before step 3", word(record), 0x03005DA5)
+        invoke(dispatch)
+        step(1, 4)
+        expect((26, 0x8000D, 9, 1), ("sound", (0x62, 0xFFFFFFFF, 0, 1), 1), 1)
+        check("field record after step 3", word(record), 0)
+        invoke(dispatch)
+        step(0, 4)
+        expect()
     finally:
         for hook in hooks:
             cpu.hook_del(hook)

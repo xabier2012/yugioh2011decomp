@@ -111,6 +111,12 @@ The translation path at 0x02040B60 reads the last two fields.
 The writer reuses the NANR rules for sharing values and padding
 each sequence to a four-byte boundary.
 
+The [duel field replay](../shift.md#field-position-lists) exercises
+`effect027.lznmar` and `effect028.lznmar` in `duel2d/effect2d.pac`.
+Each uses one frame selecting group 0 for 33 ticks. Repacking an
+in-memory copy of the first sequence with duration 45 adds twelve
+renderer submissions and reaches the view's flag threshold.
+
 ## Verification and limits
 
 All 316 CSVs reproduced their compressed members. With the other PAC

@@ -250,11 +250,13 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    it follows touch and D-pad input through cursor wrap, scrolling and
    the selection masks from both viewpoints. The [selection tests](shift.md#hand-selection-and-playback)
    compare automatic and manual prompts, release on allowed and blocked
-   cards, and replay the recorded action for both players. All three
-   callbacks passed by the five direct callers of the type 7 setter
-   exclude hand cards. The hand cases use a test callback. Next, trace
-   the hand scan at 0x0219DA5C through its callers at 0x0225A59E and
-   0x0225D472 and identify the query that accepts a hand card.
+   cards, and replay the recorded action for both players. The eight
+   direct type 7 calls use four field predicates. [Fengsheng Mirror](shift.md#choosing-a-spirit-monster)
+   opens type 8 and accepts a Spirit from either hand depending on
+   Mystical Refpanel. The tests follow the index into commands 40
+   and 62 and check eight hand costs. Next, follow Machina Cannon's
+   second count at 0x0226282E and run the command handlers through
+   the resulting hand and graveyard updates. Verify the effect in play.
    Check whether a full queue is reachable in play. The producer of
    notification 46 is still unknown.
    Verify attacks, playable responses and a full turn in game.

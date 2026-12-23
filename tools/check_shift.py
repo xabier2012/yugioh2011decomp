@@ -820,6 +820,52 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             *[(site, "ov003") for site in range(0x021D6D88, 0x021D6D98, 4)],
             *[(site, "ov003") for site in range(0x0226D2C8, 0x0226D2D0, 4)],
             *[(site, "ov003") for site in range(0x0224B9BC, 0x0224B9C8, 4)],
+            # Fengsheng Mirror, hand queries, field mask and cost predicates.
+            (0x0219DAA0, "ov003"),
+            (0x021B2334, "ov003"),
+            (0x021D2D74, "ov003"),
+            (0x022148F0, "ov003"),
+            (0x022148F8, "ov003"),
+            (0x022148FC, "main"),
+            (0x02214900, "ov003"),
+            (0x0224BA0C, "ov003"),
+            (0x0224BA10, "ov003"),
+            *[(site, "ov003") for site in range(0x02259800, 0x0225981C, 4)],
+            *[(site, "ov003") for site in range(0x0225984C, 0x0225985C, 4)],
+            (0x02259870, "ov003"),
+            (0x02259874, "ov003"),
+            (0x0225A2C4, "ov003"),
+            (0x0225A2CC, "ov003"),
+            (0x0225A2D0, "ov003"),
+            (0x0225A3D4, "ov003"),
+            (0x0225A3DC, "ov003"),
+            *[(site, "ov003") for site in range(0x0225A3E4, 0x0225A3F0, 4)],
+            (0x0225A53C, "ov003"),
+            (0x0225A540, "ov003"),
+            *[(site, "ov003") for site in range(0x0225A548, 0x0225A554, 4)],
+            *[(site, "ov003") for site in range(0x0225A7D0, 0x0225A7E0, 4)],
+            (0x0225A8A0, "ov003"),
+            (0x0225A8A4, "ov003"),
+            (0x0225BF2C, "ov003"),
+            (0x0225C214, "ov003"),
+            *[(site, "ov003") for site in range(0x0225C24C, 0x0225C25C, 4)],
+            (0x0225D490, "ov003"),
+            (0x0225D494, "ov003"),
+            (0x02260EA4, "ov003"),
+            (0x02260EAC, "ov003"),
+            (0x02260F60, "ov003"),
+            (0x02260F68, "ov003"),
+            (0x02260FD0, "ov003"),
+            (0x02260FD8, "ov003"),
+            (0x02261028, "ov003"),
+            (0x02261030, "ov003"),
+            (0x02261260, "ov003"),
+            (0x02261268, "ov003"),
+            (0x02261318, "ov003"),
+            (0x02261320, "ov003"),
+            *[(site, "ov003") for site in range(0x022653D8, 0x022653EC, 4)],
+            *[(site, "ov003") for site in range(0x02265418, 0x02265470, 4)],
+            (0x02280768, "ov003"),
             (0x0224B340, "ov003"),
             (0x0224BA2C, "ov003"),
             (0x0224BA30, "ov003"),
@@ -1680,6 +1726,29 @@ def check_main_indices(start: int, original: bytes, shifted: bytes, layout: Layo
                   word(shifted, moved + i), word(original, offset + i))
 
 
+def check_hand_calls(start: int, original: bytes, calls: dict[int, int]) -> None:
+    """Find Thumb BLs that still work by accident when the entire text moves together."""
+    targets = {
+        0x0219DA5C, 0x0224B9F0, 0x0224BA14, 0x0225985C, 0x02259878,
+        0x02259A0C, 0x02259A24, 0x02259A38, 0x0225BF24,
+    }
+    # Also cover outgoing calls in the former unsized callback placeholders.
+    bodies = (
+        (0x02214860, 0x02214904), (0x0225A238, 0x0225A2E4),
+        (0x0225A3F0, 0x0225A570), (0x0225C1F0, 0x0225C25C),
+        (0x02260E48, 0x02260EB0), (0x02260F08, 0x02261034),
+        (0x022611F4, 0x0226126C), (0x022612B4, 0x02261324),
+    )
+    end = min(len(original), 0x0226C210 - start)
+    for offset in range(0, end - 3, 2):
+        if original[offset + 1] & 0xF8 != 0xF0 or original[offset + 3] & 0xF8 != 0xF8:
+            continue
+        site = start + offset
+        target = destination("thumb_call", site, word(original, offset))
+        if target in targets or any(lo <= site < hi for lo, hi in bodies):
+            check(f"ov003 hand BL {site:#010x}", calls.get(site, 0), target)
+
+
 def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
     module = "main" if folder.name == "arm9" else folder.name
     stem = "arm9" if module == "main" else module
@@ -1698,12 +1767,17 @@ def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
         check_main_oam(start, original, shifted, layout)
         check_main_indices(start, original, shifted, layout)
     count = 0
+    calls = {}
     for line in (folder / "relocs.txt").read_text().splitlines():
         if not line.startswith("from:"):
             continue
         fields = dict(item.split(":", 1) for item in line.split())
         address = int(fields["from"], 0)
         kind = fields["kind"]
+        if module == "ov003" and kind == "thumb_call":
+            callee = int(fields["to"], 0)
+            if fields.get("module") == ("main" if callee < start else "overlay(3)"):
+                calls[address] = callee
         moved = address + layout.displacement(module, address)
         before = word(original, address - start)
         after = word(shifted, moved - base)
@@ -1736,6 +1810,8 @@ def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
             expected = target + deltas.pop()
         check(label, destination(kind, moved, after), expected)
         count += 1
+    if module == "ov003":
+        check_hand_calls(start, original, calls)
     return count
 
 

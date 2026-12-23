@@ -831,6 +831,103 @@ Mark `sSpriteGraphics` as `local` in the main symbol list. Assign
 first literal still points to the base and the other ten use addends.
 Verify all eleven with `ninja shift`.
 
+## Overlay 3 hand selection
+
+The [type 7 and 8 checks](shift.md#hand-selection-and-playback)
+exposed missing Thumb calls. Moving all of `.text` together preserves
+their relative displacements, so a successful shifted build alone
+cannot detect the omissions. The field setter at 0x0224BA14, for
+example, has eight direct callers in BYYP. The previous five
+relocations missed 0x02217F00, 0x0225C22A and 0x0226882A.
+
+To reproduce the symbol changes on the previous configuration, use
+the following command pair for each half-open interval below. The
+first command previews the changes. Each entry had size zero with
+the `unknown` flag. Keep the aligned start even when a pointer in a
+literal pool has bit 0 set.
+
+```sh
+python tools/dsd_fix.py -n merge-function ov003 0x02214860 0x02214904
+python tools/dsd_fix.py merge-function ov003 0x02214860 0x02214904
+```
+
+| Start | End | Name after merging |
+| --- | --- | --- |
+| 0x02214860 | 0x02214904 | `DuelEffect_FengshengMirror` |
+| 0x0225A238 | 0x0225A2E4 | `DuelSelection_FilterOtherHand` |
+| 0x0225A3F0 | 0x0225A570 | `DuelSelection_FilterOwnHand` |
+| 0x0225C1F0 | 0x0225C218 | `DuelSelection_FilterFieldMask` |
+| 0x0225C218 | 0x0225C25C | `DuelSelection_UpdateFieldMask` |
+| 0x02260E48 | 0x02260EB0 | `DuelHandCost_DarkLevel5OrHigher` |
+| 0x02260F08 | 0x02260F6C | `DuelHandCost_Monster` |
+| 0x02260F6C | 0x02260FDC | `DuelHandCost_Level8OrHigher` |
+| 0x02260FDC | 0x02261034 | `DuelHandCost_Water` |
+| 0x022611F4 | 0x0226126C | `DuelHandCost_SameRace` |
+| 0x022612B4 | 0x02261324 | `DuelHandCost_Level4OrLower` |
+
+Add three Thumb entries in address order in `ov003/symbols.txt`.
+The two job 7 wrappers end in `pop {r4, pc}` or `pop {r3, pc}`.
+Their sizes exclude alignment. The third loads 0x0225BE7D, sets
+arguments 1 and 0 and tail-calls it. Its size includes the literal.
+
+```text
+func_ov003_02259a24 kind:function(thumb,size=0x12) addr:0x02259a24
+func_ov003_02259a38 kind:function(thumb,size=0x16) addr:0x02259a38
+func_ov003_0225bf24 kind:function(thumb,size=0xc) addr:0x0225bf24
+```
+
+Scan the original overlay at halfword boundaries from 0x02141700 to
+0x0226C210. For each pair matching `0xF000, 0xF800` under masks
+`0xF800, 0xF800`, decode the signed displacement with
+`destination("thumb_call", site, word)` in
+[check_shift.py](../tools/check_shift.py). Keep calls to the following
+targets and calls inside the eleven bodies above. Verify the decoded
+instructions and destinations before inserting missing rows in
+`ov003/relocs.txt` in address order.
+
+| Target | Direct BLs | Added | Name |
+| --- | ---: | ---: | --- |
+| 0x0219DA5C | 3 | 1 | `Duel_CountHandMatches` |
+| 0x0224B9F0 | 67 | 60 | `DuelQuery_SetType8` |
+| 0x0224BA14 | 8 | 3 | Type 7 setter |
+| 0x0225985C | 26 | 18 | `DuelSelection_Start` |
+| 0x02259878 | 2 | 1 | Adjacent job wrapper |
+| 0x02259A0C | 14 | 13 | `DuelSelection_StartOtherHand` |
+| 0x02259A24 | 21 | 21 | `DuelSelection_StartOwnHand` |
+| 0x02259A38 | 2 | 2 | `DuelSelection_StartOwnHandWithArg` |
+| 0x0225BF24 | 35 | 35 | Tail call to 0x0225BE7C |
+
+The nine targets account for 178 sites. The eleven bodies contain
+35 calls, four already counted above. Of the 209 distinct sites,
+39 already had relocations. Keep the 15 calls to main in those
+bodies. All 170 additions are local, including 16 to other targets.
+For example, the field mask update needs this row.
+
+```text
+from:0x0225c22a kind:thumb_call to:0x0224ba14 module:overlay(3)
+```
+
+Use one `func_ov003_XXXXXXXX Name` pair per line with lowercase hex
+addresses for the eleven merged entries, the six named targets above
+and these seven existing functions.
+
+```text
+func_ov003_021b22f8 Duel_CountHandCids
+func_ov003_021c7600 Duel_QueueCardPosition
+func_ov003_0225965c DuelSelection_Update
+func_ov003_0225981c DuelSelection_Begin
+func_ov003_0225a2e4 DuelSelection_UpdateOtherHand
+func_ov003_0225a570 DuelSelection_UpdateOwnHand
+func_ov003_0225d430 Duel_CanPayHandCost
+```
+
+Preview the 24 pairs with `python tools/rename_symbol.py -n --map names.txt`
+and apply the same map without `-n`. Verify with
+`ninja sha1 check shift shift-duel`.
+The added `.rela.text` entries in `_dsd_gap@ov003_4.o` have type 10
+and addend −4. The shift checker independently decodes all 209
+sites and checks 89 related pointers.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

@@ -3,7 +3,7 @@
 import struct
 
 import pytest
-from check_shift import check_callbacks, expected_layout
+from check_shift import check_callbacks, check_hand_calls, expected_layout
 from link_layout import link_layout
 
 BASE = 0x02151B00
@@ -15,6 +15,19 @@ MODULES = {
     "ov028": (28, 0x0214C840),
     "ov031": (31, 0x0215CA40),
 }
+
+
+@pytest.mark.parametrize("site,opcode,target", [
+    (0x0221486A, 0xFA69F7BE, 0x021D2D40),  # Inside the effect callback.
+    (0x0225A59E, 0xFA5DF743, 0x0219DA5C),  # External call to the counter.
+    (0x0225C22A, 0xFBF3F7EF, 0x0224BA14),  # Fourth field predicate.
+])
+def test_hand_calls_require_explicit_relocations(site, opcode, target):
+    original = struct.pack("<HI", 0, opcode)
+    check_hand_calls(site - 2, original, {site: target})
+    for calls in ({}, {site: target + 2}):
+        with pytest.raises(SystemExit, match=f"ov003 hand BL {site:#010x}"):
+            check_hand_calls(site - 2, original, calls)
 
 
 @pytest.mark.parametrize(
@@ -951,6 +964,95 @@ def test_duel_dispatcher_and_cleanup(variant, base, data, main):
         0x0224B9BC: (0x0229911C, base + data),
         0x0224B9C0: (0x0229DD94, base + data),
         0x0224B9C4: (0x0229DE14, base + data),
+        0x0219DAA0: (0x0229AC94, base + data),
+        0x021B2334: (0x0229AC94, base + data),
+        0x021D2D74: (0x0229C33C, base + data),
+        0x022148F0: (0x0229AAFC, base + data),
+        0x022148F8: (0x0229ACA0, base + data),
+        0x022148FC: (0x020230D5, main),
+        0x02214900: (0x0229DE94, base + data),
+        0x0224BA0C: (0x0229DD94, base + data),
+        0x0224BA10: (0x0229DE14, base + data),
+        0x02259800: (0x0229DE14, base + data),
+        0x02259804: (0x0229DE54, base + data),
+        0x02259808: (0x02299114, base + data),
+        0x0225980C: (0x0229DE90, base + data),
+        0x02259810: (0x02298E58, base + data),
+        0x02259814: (0x0229A360, base + data),
+        0x02259818: (0x0229DE9A, base + data),
+        0x0225984C: (0x0229DE14, base + data),
+        0x02259850: (0x02299114, base + data),
+        0x02259854: (0x0229DD14, base + data),
+        0x02259858: (0x02298E58, base + data),
+        0x02259870: (0x0229DE14, base + data),
+        0x02259874: (0x0229DE54, base + data),
+        0x0225A2C4: (0x0229DE14, base + data),
+        0x0225A2CC: (0x0229AC94, base + data),
+        0x0225A2D0: (0x0229DE54, base + data),
+        0x0225A3D4: (0x0229DE14, base + data),
+        0x0225A3DC: (0x0229ACA0, base + data),
+        0x0225A3E4: (0x0229DE94, base + data),
+        0x0225A3E8: (0x0225A239, base),
+        0x0225A3EC: (0x0229AC94, base + data),
+        0x0225A53C: (0x0229DE14, base + data),
+        0x0225A540: (0x0229DE94, base + data),
+        0x0225A548: (0x0229AC94, base + data),
+        0x0225A54C: (0x0228EF48, base + data),
+        0x0225A550: (0x0229DE54, base + data),
+        0x0225A7D0: (0x0229DE54, base + data),
+        0x0225A7D4: (0x0229DE14, base + data),
+        0x0225A7D8: (0x0229DE94, base + data),
+        0x0225A7DC: (0x0225A3F1, base),
+        0x0225A8A0: (0x0229AC94, base + data),
+        0x0225A8A4: (0x0229DE94, base + data),
+        0x0225BF2C: (0x0225BE7D, base),
+        0x0225C214: (0x0229DE54, base + data),
+        0x0225C24C: (0x0229DE14, base + data),
+        0x0225C250: (0x0225C1F1, base),
+        0x0225C254: (0x0229DD94, base + data),
+        0x0225C258: (0x0229DE54, base + data),
+        0x0225D490: (0x02298A28, base + data),
+        0x0225D494: (0x0229C33C, base + data),
+        0x02260EA4: (0x02298A28, base + data),
+        0x02260EAC: (0x0229AC94, base + data),
+        0x02260F60: (0x02298A28, base + data),
+        0x02260F68: (0x0229AC94, base + data),
+        0x02260FD0: (0x02298A28, base + data),
+        0x02260FD8: (0x0229AC94, base + data),
+        0x02261028: (0x02298A28, base + data),
+        0x02261030: (0x0229AC94, base + data),
+        0x02261260: (0x02298A28, base + data),
+        0x02261268: (0x0229AC94, base + data),
+        0x02261318: (0x02298A28, base + data),
+        0x02261320: (0x0229AC94, base + data),
+        0x022653D8: (0x0228F158, base + data),
+        0x022653DC: (0x02261F8D, base),
+        0x022653E0: (0x02260811, base),
+        0x022653E4: (0x0226448D, base),
+        0x022653E8: (0x0226423D, base),
+        0x02265418: (0x0225FFF5, base),
+        0x0226541C: (0x02263111, base),
+        0x02265420: (0x02260A6D, base),
+        0x02265424: (0x02260B85, base),
+        0x02265428: (0x02260CF5, base),
+        0x0226542C: (0x02260895, base),
+        0x02265430: (0x02263AE1, base),
+        0x02265434: (0x02260DFD, base),
+        0x02265438: (0x022609AD, base),
+        0x0226543C: (0x02260D91, base),
+        0x02265440: (0x02260E49, base),
+        0x02265444: (0x02261035, base),
+        0x02265448: (0x02260EB1, base),
+        0x0226544C: (0x02260F09, base),
+        0x02265450: (0x02264AA5, base),
+        0x02265454: (0x02260F6D, base),
+        0x02265458: (0x02260FDD, base),
+        0x0226545C: (0x02261081, base),
+        0x02265460: (0x022611F5, base),
+        0x02265464: (0x0226126D, base),
+        0x02265468: (0x022612B5, base),
+        0x0226546C: (0x02264B29, base),
+        0x02280768: (0x02214861, base),
         0x0224B340: (0x0224BC15, base),
         0x0224BA2C: (0x0229DD94, base + data),
         0x0224BA30: (0x0229DE14, base + data),

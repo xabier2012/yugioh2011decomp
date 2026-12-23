@@ -12,6 +12,7 @@ from check_card_pictures import ASSET, BANK_F, CACHE, PALETTE, CardPictures
 from check_display_cells import ARGS, STACK, VRAM, expect
 from check_duel_hand import CursorChecks, HandChecks
 from check_effect_display import picture_tiles
+from check_hand_selection import HandSelection
 from check_shift import check
 from check_turn_display import mix_palette
 from unicorn import UC_HOOK_CODE
@@ -393,6 +394,9 @@ def check_card_preview(root, bin2, files, pictures):
     hand_cards = [card for card in CARDS if card[0] != 0xF3C] * 2
     for viewer in (0, 1):
         CursorChecks(Preview(root, bin2, files, pictures)).run(hand_cards[:10], viewer)
+        HandSelection(Preview(root, bin2, files, pictures)).costs(viewer)
+        for own in (False, True):
+            HandSelection(Preview(root, bin2, files, pictures)).mirror(viewer, own)
     machine = Preview(root, bin2, files, pictures)
     machine.backs()
     machine.visible_side()
@@ -413,7 +417,7 @@ if __name__ == "__main__":
     pictures = dict(pac.parse_pac(archives["Data_arc_pac/card.pac"]))
     for root in args.links:
         check_card_preview(root, bin2, files, pictures)
-        print(f"{root} hand previews OK: transfers, markers, both cursors, release, playback, 8 frames, queue wrap, replacement, rejection and 24 palette transfers")
+        print(f"{root} hand previews OK: transfers, markers, both cursors, release, playback, hand costs, Fengsheng Mirror, 8 frames, queue wrap, replacement, rejection and 24 palette transfers")
         if args.all_cards:
             count = Preview(root, bin2, files, pictures).all_cards(bin2)
             print(f"{root} all {count} hand pictures OK")

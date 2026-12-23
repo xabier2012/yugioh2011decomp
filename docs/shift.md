@@ -3157,21 +3157,25 @@ python tools/check_card_preview.py build/eur build/eur/shift-ov003
 The [query test](../tools/check_query_selection.py) calls 0x0224BA14
 to set type 7, selection −1, the acting side and the callback at
 0x0229DE14 + 0xC. It supplies the ready and input flags separately.
-All five direct calls to the setter in overlay 3 use field callbacks.
+All eight direct calls to the setter in overlay 3 use field callbacks.
 The test passes those same functions to the setter with empty field
 slots and ten hand entries per side.
 
 | Call sites | Thumb callback | Accepted slots in the fixture | First automatic choice |
 | --- | --- | --- | --- |
-| 0x0224B2A0 | 0x0224BC14 | 5–9 | 7 |
+| 0x02217F00, 0x0224B2A0 | 0x0224BC14 | 5–9 | 7 |
 | 0x0225906A | 0x02258FA8 | 0–4 | 2 |
-| 0x022673F0, 0x02267C52, 0x02268DCC | 0x022656DC | 0–4 | 2 |
+| 0x0225C22A | 0x0225C1F0 | 1 and 8 with mask 0x102 | 1 |
+| 0x022673F0, 0x02267C52, 0x0226882A, 0x02268DCC | 0x022656DC | 0–4 | 2 |
 
 Each callback tests the sum of zone and index before checking the
 slot. For zone 11 and a nonnegative hand index this exceeds every
 accepted range. Both sides reject all ten indices at 0x0224BC40.
-**The hand cases below use a test callback.** They establish the
-input and playback behavior for a supplied mask.
+At 0x0225C1F0, bit 15 of the halfword at 0x0229DE54 + 0x22
+selects a side. Bits 0–9 select slots. The second step at 0x0225C218
+copies the chosen slot to +0x24 and clears the ready flag.
+The type 7 hand cases use a test callback to supply a mask. The
+[type 8 test](#choosing-a-spirit-monster) uses the game's own predicates.
 
 Notification 4 goes through 0x0219C99C and 0x02148AA0. With game
 mode zero, two paths lead out of 0x02149668.
@@ -3229,9 +3233,71 @@ changes to release and playback instructions and 15 changes to
 query setup, field callbacks, dispatch, scan order and cursor
 initialization per link. The static checker caught changes at 19
 literal sites in each of `shift`, `shift-ov003` and `shift-handoff`.
-The tests do not establish which
-live duel commands allow selection from a ten-card hand or what
-happens after a command consumes the result.
+
+#### Choosing a Spirit Monster
+
+The [hand selection test](../tools/check_hand_selection.py) runs as
+part of `check_card_preview.py`. The table entry at 0x02280764 pairs
+Fengsheng Mirror (CID 0x1509) with the Thumb entry at 0x02214860.
+Stage 128 in 0x0229AAFC + 0x70 examines the opponent's hand, or the
+acting player's hand when 0x021D2D40 returns Mystical Refpanel
+(0x12DA). The fixture supplies the latter CID at context +0x24 with
+byte +0xF set to one. The other hand always has eligible cards.
+
+An empty target returns 0. A two-card hand with no Spirit returns
+100. With ten cards, 0x021B22F8 applies the predicate at 0x020230D4
+to the CIDs. Maharaghi, Inaba White Rabbit and Hino-Kagu-Tsuchi
+occupy indices 2, 4 and 7. The effect starts a job and returns 127.
+
+| Target | Job at 0x0229DE14 + 0x74 | Predicate | Steps before polling |
+| --- | --- | --- | --- |
+| Opponent | 6 | 0x0225A238 | Message 244, command 83 with value 1, type 8 |
+| Acting player | 7 | 0x0225A3F0 | Count matches, message 41, type 8 |
+
+Job 7 calls 0x0219DA5C at 0x0225A59E. It visits both players in
+order, starting at side 0, with zone 11 and ascending indices.
+Both jobs install a Thumb pointer at 0x0229DE14 + 12 through
+0x0224B9F0. Polling twice at 0x0219DAA4 sends notification 4 once
+with arguments 8, 0x1509 and 0. The predicate returns 0x800 for each
+eligible position. At window start 3 only indices 4 and 7 are
+visible, giving mask 0x120000 on the target side.
+
+A tap on index 5 leaves the query open. Releasing index 4 calls
+0x0224C28C with the target side, 11, 4 and 11. The four-byte action
+uses the same encoding as type 7. Type 8 stores the absolute index
+at 0x0229DE14. The answer at 0x0229DD94 + 0x64 contains CID
+0x14FE, instance `8 | side` and zone 11. The job saves index 4
+at 0x0229DE94 + 6, then enqueues command 40 with the instance.
+Job 6 also queues command 83 with value 0. Resuming the effect at
+stage 127 passes the saved index to 0x021C6D58 and queues command 62.
+
+The harness intercepts message display, sound and the icon. It
+drains the queue, models bit 1 at player +0x120 for command 83
+and supplies the continuation stage. The command handlers, card
+movement and effect in a live duel remain to be verified.
+
+The second tested call to 0x0219DA5C is at 0x0225D472. With a free
+field and a source in slot zero, 0x0225E51C returns 4 when the cost
+can be paid and 0 when it cannot. Both sides are tested with a valid
+payment on the opposite side in every case. The test checks the
+selected predicate and restoration of 64 bytes at 0x02298A28.
+
+| Source | Required hand cards besides the source |
+| --- | --- |
+| Dark Grepher | One DARK monster of Level 5 or higher |
+| Montage Dragon | Three monsters |
+| Hardened Armed Dragon | One monster of Level 8 or higher |
+| Quickdraw Synchron | One monster |
+| Swap Frog | One WATER monster |
+| Egotistical Ape, Machina Cannon | One monster of the source's Type |
+| Power Giant | One monster of Level 4 or lower |
+
+A third call at 0x0226282E compares the count with two for Machina
+Cannon (0x24DA). This later branch has only been inspected statically.
+Replacing 17 entries individually with zero returns in memory broke
+the tests in both the base and `shift-ov003` links. Changing each of
+89 [pointer sites](dsd_fixes.md#overlay-3-hand-selection) separately
+also failed static checks in `shift`, `shift-ov003` and `shift-handoff`.
 
 #### Hand card previews
 

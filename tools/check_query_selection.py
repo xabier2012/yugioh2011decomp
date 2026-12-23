@@ -85,8 +85,7 @@ def check_selection(root):
     prefix = [("notify", 4, 7, 0, 0xFFFFFFFF)]
     order = [(s, zone, 0) for s in (0, 1) for zone in AUTO]
     for viewer in (0, 1):
-        # All five direct calls to the type 7 setter pass one of these
-        # three Thumb functions. Use empty field slots for positive controls.
+        # Eight direct calls use four callbacks. The first three test empty slots.
         store(addr["data_ov003_0229de54"] + 0x3C, viewer << 16)
         store(addr["data_ov003_02298a28"], viewer << 16)
         for name, first in (("func_ov003_0224bc15_unk", 5), ("func_ov003_02258fa9_unk", 0),
@@ -103,6 +102,23 @@ def check_selection(root):
             expect("first empty slot", calls, prefix + [("answer", viewer, first + 2, 0, 11)])
             check("selected zone", word(response + 4), first + 2)
             check("selection ready", word(query + 0x58), 1)
+
+        # The fourth callback tests the side bit and bit (zone + index).
+        mask_state = addr["data_ov003_0229de54"]
+        cpu.mem_write(mask_state + 0x22, struct.pack("<H", viewer << 15 | 0x102))
+        callback = addr["DuelSelection_FilterFieldMask"] | 1
+        notify(0x2000, 0, callback)
+        expect("masked prompt", calls, prefix + [("message", 37, 326, 0), ("icon", field)])
+        for side in (0, 1):
+            check("masked slots", word(field + 0x8B0 + side * 4), 0x102 if side == viewer else 0)
+            for index in range(10):
+                check("masked hand", m.call("func_ov003_0224bc40", side, 11, index), 0)
+        notify(0, 0, callback)
+        expect("first masked slot", calls, prefix + [("answer", viewer, 1, 0, 11)])
+        store(response + 0x5C, 1)
+        check("masked selection complete", m.call("DuelSelection_UpdateFieldMask", viewer, 0), 1)
+        check("stored slot", word(mask_state + 0x24) & 0xFFFF, 1)
+        check("selection consumed", word(query + 0x58), 0)
 
         # Automatic selection always starts at side 0. State 3 forces it
         # even when the profile requests a manual prompt.
@@ -147,4 +163,4 @@ if __name__ == "__main__":
     parser.add_argument("links", type=Path, nargs="+", help="linked BYYP build directories")
     for link in parser.parse_args().links:
         check_selection(link)
-        print(f"{link} query 7 OK: three field callbacks, both players, automatic scan, state override and manual hand cursor")
+        print(f"{link} query 7 OK: four field callbacks, both players, automatic scan, state override and manual hand cursor")

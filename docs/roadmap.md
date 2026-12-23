@@ -217,8 +217,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [Notifications 51 and 52](shift.md#effect-chain-selection) track the
    source through both responses. A separate two-level test covers the
    number tiles when the display changes from mode 4 to mode 5.
-   Next, trace the callers of notifications 42–47 and follow the field
-   list updates at 0x0216CE30 and 0x0216CF2C through selection.
+   The [field position lists](shift.md#field-position-lists) cover
+   notifications 42–47, ring wrap, selection and both mode 7 effect
+   requests. The producer of 46 remains unknown. Next, follow Effect027
+   and Effect028 through 0x02168254 to the graphics transfers and
+   animation completion, then continue command 0x45 from step 3.
    Verify attacks, playable responses and a full turn in game.
 
 ## Phase 5 — Editable data (in progress)

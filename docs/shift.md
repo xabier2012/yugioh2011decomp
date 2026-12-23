@@ -2450,6 +2450,60 @@ stays put. Eight isolated one-bit changes in the latter layout
 failed the replay, including the slot conversion, closing motion
 and sub OBJ destination. A playable two-card chain remains open.
 
+#### Field position lists
+
+Run `python tools/check_transition.py build/eur build/eur/shift build/eur/shift-ov003`.
+The [list replay](../tools/check_field_lists.py) starts with a fresh overlay 3,
+sets up three field records and submits one command at a time to 0x021C3C3C.
+The Thumb wrapper at 0x0219C99C and ARM dispatcher at 0x02148AA0 run in
+the linked image. All six notifications return 1.
+
+| Command | Handler | Notification | Operation |
+| --- | --- | --- | --- |
+| 0x49 | 0x021C2580 | 42 | Read the position from the field record and append it once. |
+| 0x45 | 0x021BF5E4 | 44 | Wait one step, then remove the supplied position. |
+| 0x4A | 0x021C25DC | 45 | Save the record and write a position at the supplied index. |
+| 0x4B | 0x021C2760 | 47 | Resolve the record again, wait for poll 24 and mark the indexed position. |
+
+The calls at 0x02149780 and 0x02149804 enter the insert and remove
+functions at 0x0216CE30 and 0x0216CF2C. Offsets below refer to the field
+at 0x022963F8. The local list starts at +0x8C8. Adding 8, 13, 2 and 13
+leaves three halfwords. Removing 13 swaps it with the last position,
+leaving 8 and 2 active. A second removal leaves both intact. The counts
+at +0x8DC and +0x8E0 agree and the cursor at +0x8E4 holds −1.
+
+The indexed commands pass the index in the high halfword and the
+position in the low halfword. With head 127 at 0x0229AA54, indices
+2, 0 and 1 address slots 1, 127 and 0 of the 128-halfword ring at
+0x0229AA58. Inserting index 2 first sets both counts to 3. Removing
+indices 1, 0 and 2 decrements the active count, sets the cursor to
+index plus one and marks bit 15 in the ring. The final removal clears
+the marks within the saved extent and zeroes +0x8E0. The replay checks
+all 256 bytes, including pre-set bits outside the extent. When position
+13 disappears before removal, the low 14 bits of the word at
+0x0229C33C + 8 × 13 supply the ID for the saved record at 0x0229945C.
+
+Step 2 of 0x0225B160 emits 43. The test calls the wrapper directly for
+46 because its producer remains unknown. Both dispatch to 0x02149798
+and clear the active count while preserving the extent and cursor.
+
+For both removal commands, side 1 and slot 4 give selection 9 even
+when the list position is 13. The three halfwords at +0x8B8 become
+0x4009, 9 and 0x4009. Display mode 7 at 0x021916C0 requests effect 22.
+The replay checks the path passed to 0x02168254, six matching members
+in `effect2d.pac` per path, and sound 0x190 at counter 3. The flag at
+0x0229777C + 0xCEC rises at counter 45 for Effect027 (44) and 25 for
+Effect028 (47). After a simulated effect completion, command 0x45
+reaches step 3 and 0x4B finishes. Independently, poll 24 stays busy
+for 32 field updates at 0x0216D624.
+
+The static check covers 44 literals, including the Thumb callback at
+0x0225B284 whose target stays fixed when only overlay 3 data moves.
+Seven isolated single-bit changes in `shift-ov003` failed the replay.
+They altered the reset store, swap, ring mark, cleanup mask, two flag
+thresholds and sound ID. Asset loading and sound are intercepted. Pixel
+output, the rest of command 0x45 and a playable sequence remain open.
+
 #### Phase cursors and Main Phase 2
 
 Run `python tools/check_transition.py build/eur build/eur/shift build/eur/shift-ov003`.

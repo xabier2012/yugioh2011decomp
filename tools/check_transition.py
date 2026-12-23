@@ -17,6 +17,7 @@ from check_deck_limits import check_deck_limits
 from check_display_targets import check_display_targets
 from check_duel_loader import check_duel_loader
 from check_duelist_colors import check_duelist_colors
+from check_field_lists import check_field_lists
 from check_heaps import check_heaps
 from check_lesson import check_duel_start, check_lesson_frames, tutorial_panel
 from check_lesson_phase import PhaseButtons
@@ -2028,7 +2029,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     duel_files.update({
         "/duel2d/effect2d/" + name: data
         for name, data in pac.parse_pac(archives["Data_arc_pac/duel2d/effect2d.pac"])
-        if name.startswith(("effect001.", "ef_card1_2011.", "ef_card2_2011."))
+        if name.startswith(("effect001.", "effect027.", "effect028.", "ef_card1_2011.", "ef_card2_2011."))
     })
     # Keep only The World's 64 by 64 artwork for the opposing field effect.
     index = struct.unpack_from("<H", bin2["card_intid.bin"], (0x1DA5 - 0xD48) * 2)[0] & 0x3FFF
@@ -2501,8 +2502,10 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
             display = bytes(cpu.mem_read(0x04000000, 0x2000))
             load("ov003")
             store(current + 0xB80, 9)
-            check_duel_loader(cpu, addresses, word, store, load)
             buttons = PhaseButtons(cpu, addresses, word, store, call)
+            check_field_lists(buttons, duel_files)
+            load("ov003")
+            check_duel_loader(cpu, addresses, word, store, load)
             buttons.load(duel_files, events)
             buttons.check_input(table["ov003"], bin2, tutorial_panel, duel_files, events)
             cpu.mem_write(0x04000000, display)
@@ -2727,7 +2730,8 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "181 turn table entries, "
         "deck taps, draw transfers, empty decks, "
         "localized draw and effect responses, field effect animation and resolution, "
-        "chain selection and number tiles, Standby and Main Phase 1 requests, "
+        "chain selection and number tiles, field lists and mode 7 effects, "
+        "Standby and Main Phase 1 requests, "
         "duel start animation, duel cleanup, "
         "14 routes in 31, 0xA81 deck selection, 0xA82, 72 profile weight cases, portrait orientation and loads, "
         "appearance colors and LP bar gradients, "

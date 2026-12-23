@@ -65,6 +65,41 @@ the text starting at the first offset for the difference between the
 two offsets. Overlay 37 uses the same calculation at `0x0214D504` for
 `system` messages.
 
+## Dialogue names
+
+**Verified in BYYP.** The [dialogue check](../../tools/check_story_dialogue.py)
+walks instruction boundaries in 97 scripts. It resolves 5,796 literal
+calls to command 0x882 and 149 to 0x883, including the shorter wrappers
+in `debug_bustup_test` and `debug_map_o`. Together the calls use 230
+distinct system IDs in the name position. The full
+[script replay](rpg_ws.md#replay-file-requests) checks these IDs
+against the editor's list.
+
+At 0x02164748, command 0x882 keeps the low halfword of the first
+argument. For these literal names the first lookup uses that value
+with bit 15 removed. Value 1 has a separate path at 0x02175BEC. At
+0x0216480C, command 0x883 removes bit 14 and adds 4,000 if the result
+is below 4,000. For example, 0x400B becomes 4,011. For the second
+lookup, a set bit 15 on the stored value or a message ID from 5,000
+through 5,006 selects the system table. The [dae05 replay](rpg_ws.md#minimap-and-dialogue-in-dae05)
+checks both conditions. Other group selection paths remain open.
+
+**Editing rule.** At 0x02176018 the game clears 31 bytes starting at
+0x021C9A46. The copy at 0x02176060 includes the terminating NUL.
+The editor therefore allows 30 encoded bytes for these names. A
+30-byte name occupies 32 bytes in the PAC. The extra alignment byte
+is absent from the copy. Count bytes in the target encoding, so 15
+two-byte characters already use the full allowance.
+
+Two calls in `debug_map_o` at 0x3213 and 0x341E select system entries
+4,011 and 4,019. In six languages their original strings exceed the
+cleared area. The writer preserves these longer entries and caps
+them at the original padded size. A direct dispatcher replay confirms
+that the copy goes past the cleared area. The English name at 4,011
+uses 102 bytes before termination. The two calls' reachability in
+normal play and the effects on neighboring storage remain open.
+The 31-byte clear alone does not establish a safe display width.
+
 ## Editing limits
 
 - Overlay 31 clears 256 bytes at `0x021C9DAC` before the read. The

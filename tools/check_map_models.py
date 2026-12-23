@@ -27,7 +27,9 @@ class StoryArchives:
         self.archives = {}
         self.members = {}
         # Separate, nonzero cartridge bases exercise index relocation on every PAC.
-        for i, folder in enumerate(("RPG_SCRIPT_J", "RPG3D_MAP", "RPG3D_MAP_ANIM", "RPG2D"), 1):
+        folders = ("RPG_SCRIPT_J", "RPG3D_MAP", "RPG3D_MAP_ANIM", "RPG2D", "bin", "RPG2D_RA",
+                   "RPG_SCRIPT_MES_IDX", "RPG_SCRIPT_MES_TXT")
+        for i, folder in enumerate(folders, 1):
             name = rpg_refs.ROOT + folder + ".pac"
             archive = files[name]
             if len(archive) > 0x1000000:
@@ -59,7 +61,7 @@ class StoryArchives:
 
     def read(self, cpu, file, path, expected, length):
         offset, total, pos = struct.unpack("<III", cpu.mem_read(file, 12))
-        folder = path.split("/")[1]
+        folder = path.lstrip("/").split("/")[0]
         base, archive = self.archives[(rpg_refs.ROOT + folder + ".pac").lower()]
         start = offset - base
         if expected is None or total != len(expected) or pos + length > total or not 0 <= start <= len(archive) - total:

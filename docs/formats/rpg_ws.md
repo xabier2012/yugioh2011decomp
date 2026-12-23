@@ -1085,11 +1085,8 @@ decoded PAC bytes, including guards on both sides. Both backgrounds
 set sub BG3 control to 0x1F94, load 512 palette bytes and fill 768
 map cells. `bg00` needs just one 64-byte tile. `bg73` uses 49,152
 tile bytes. The four waits include a held update before the countdown.
-The replay stops at dispatch of 0x882 or 0x480. Separate probes
-continued to the first file requests. With the test profile,
-0x882 reached `RPG_SCRIPT_MES_IDX/system_Idx_j.bin` through 0x02164748.
-Command 0x480 reached `/RPG2D/rader_pc.LZNCER` through 0x021641AC.
-Completing these loads and seeing the scene in play remain open.
+The [next two commands](#minimap-and-dialogue-in-dae05) run with
+the same live map records and interpreter stack.
 
 **Editing test.** Swapping the two names changed only script data
 bytes 0x36EC–0x36ED and 0x36F2–0x36F3. Combining that edit with
@@ -1098,6 +1095,49 @@ commands. The base, `mod`, `shift`, `shift-ov028`, `shift-ov031` and
 `shift-handoff` links loaded the exchanged backgrounds in all 96
 cases. Restoring both tables reproduced the script, the archive
 and the ROM byte for byte.
+
+#### Minimap and dialogue in dae05
+
+Twelve of the 16 cases continue through 0x480. The game loads the
+[minimap and marker](rader_map.md#loading-the-minimap-in-dae05) and
+reaches command 0x108 from call 0x9A75. The other four cases wait
+180 ticks. Each resumes at 0x9A3F with AX = 0x812C and BX = 451.
+The wrapper at 0x1AFD passes −1 as the third argument so the word at
+0x021BCB24 + 0x4E8 stays unchanged.
+
+The [dialogue replay](../../tools/check_story_dialogue.py) repeats
+each paused call in seven languages. It follows `File_ReadPart`
+through path localization and PAC lookup. Both [system
+entries](rpg_text.md#dialogue-names) use eight-byte index reads,
+at 1,200 and 1,804 respectively. Each text read uses the range
+from its own index. The test compares the copied name and text,
+the active stack frame, the map objects and the live heap. At dispatch
+return, VM state is 2. The command word clears when control returns
+to the caller and the instruction pointer stays at 0x1AF0.
+
+Three additional calls per language feed command 0x883 directly
+with arguments from `gor01` at 0x3E38 and `debug_map_o` at 0x3213
+and 0x341E. They check the name conversion and both pairs of choice
+values. These 21 calls are independent of the 28 script continuations.
+Showing the text, accepting input and resuming at 0x9A42 remain open.
+
+**Combined edit.** In a separate input tree, set the `dae05_r` CSV
+row to divisor 231 and origins −13 and 27. In all seven system JSONL
+files, replace the empty name at 300 with 30 encoded bytes and the
+message at 451 with 38. Configure the two overrides together.
+
+```sh
+python tools/configure.py eur --rader-map extract/eur_pac/rader_map.csv --rpg-text extract/eur_pac/rpg_text
+ninja pac
+python tools/check_rpg_paths.py build/eur build/eur/shift-ov031 --rom build/eur/pac/yugioh2011_eur.nds --trace-story dae05
+```
+
+Only the projection table and seven pairs of system members changed.
+The text offset for 451 advanced by 28 bytes in each language. In Spanish
+it moved from 4,556 to 4,584. The six links used for the background
+edit read the new transform in 72 cases and the new strings in 168.
+Restoring the CSV and JSONL files and running `ninja pac-sha1`
+reproduced the base ROM.
 
 #### Gate models in crs01
 

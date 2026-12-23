@@ -69,4 +69,30 @@ The centers are 200 horizontally and 56 vertically. The
 at the file load and runs the linked string comparisons and projection
 at `0x0216a2f8`. It checks all 60 keys and a missing key with world
 coordinates `(0x12345, -0x11345)` on the base, mod and 17 shifted links.
-Sprite setup, rendering and actual movement in the area remain untested.
+The link directory supplies the overlay address even when `--rom`
+supplies PAC data from a differently laid out build.
+
+## Loading the minimap in dae05
+
+The [story replay](rpg_ws.md#minimap-and-dialogue-in-dae05) executes
+0x021641AC after loading sub BG3. The four marker resources come
+from `RPG2D/rader_pc`. The game reads the 960-byte projection table
+and three `RPG2D_RA/dae05_rader` resources. It expands the seven LZ11
+members with the linked loader. The harness supplies cartridge data
+and emulates four channel 3 copies.
+
+| Data | Destination | Bytes |
+| --- | --- | ---: |
+| Marker tiles | 0x0661C300 | 2,304 |
+| Marker extended palette | 0x068A0600 | 512 |
+| Map palette | 0x05000400 | 512 |
+| Map tiles | 0x06210000 | 9,984 |
+| Map screen, copied by the CPU | 0x0620E800 | 1,536 |
+
+The test also checks the 2,048-byte clear at 0x0620F000, the scroll
+word 0x00800000 and BG2 control 0x9DD3 when the prior value is 0xFFFF.
+BG3 control stays at 0x1F94. Passing zero to 0x480 clears the enable
+word at 0x021BCA08 + 0xB0. The cell bank, animation bank and animator
+remain allocated. Calling 0x02169E64 frees them in that order. A
+second call releases nothing. Rendering and movement in play remain
+open.

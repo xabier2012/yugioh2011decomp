@@ -22,6 +22,7 @@ import rpg_ws
 from check_map_models import REPLACEMENTS, MapModels, StoryArchives
 from check_shift import check, overlays
 from check_story_branches import StoryBranches, background_payloads
+from check_story_dialogue import check_name_ids
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -1447,6 +1448,7 @@ def main():
             print(root)
             verify_story(root, files, args.trace_story)
         return
+    check_name_ids(files)
     refs = rpg_refs.analyze(files)
     cases = animation_cases(files, refs)
     sprites = sprite_cases(files, refs)

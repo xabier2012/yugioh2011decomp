@@ -18,6 +18,20 @@ from message_text import LANGUAGES, export_lines, offsets, pack_blocks, read_blo
 INDEX = "RPG_SCRIPT_MES_IDX"
 TEXT = "RPG_SCRIPT_MES_TXT"
 BUFFER_SIZE = 0x100
+# System IDs passed as names to 0x882 and 0x883 in the BYYP scripts.
+# Both handlers use the 31-byte area cleared at 0x02176018 before strcpy.
+NAME_SIZE = 31
+SYSTEM_NAMES = {
+    0, *range(7, 12), *range(15, 35), 40, 41, 43, 46, 47, 56, 57, 58, 62, 67, 68, 69,
+    103, 104, 105, 107, 108, 110, 111, 120, 123, 124, 125, 128, 129, 132, 134, 138,
+    143, 144, 148, *range(151, 162), *range(163, 172), *range(187, 196),
+    *range(201, 228), *range(231, 243), *range(245, 250), 300,
+    4011, 4019, *range(5007, 5011), *range(5015, 5022), *range(5023, 5035),
+    5040, 5041, 5047, 5056, 5057, 5058, 5062, 5067, 5068, 5069, 5103, 5104, 5105,
+    5108, 5110, 5111, 5120, 5128, 5129, 5132, 5134, 5138, 5143, 5144, 5148,
+    *range(5151, 5161), 5162, 5201, 5202, 5203, 5205, 5206, 5207,
+    5211, *range(5213, 5228), *range(5231, 5243), 5245, 5246, 5248, 5249,
+}
 # System IDs read into 64-byte slots at 0x0214ECB0 in overlay 37.
 SYSTEM_LABELS = (
     573,
@@ -54,12 +68,23 @@ def build_files(
 ) -> tuple[bytes, bytes]:
     # The ordinary reader clears 256 bytes. Some system strings already
     # exceed that size, so preserve those slots without permitting growth.
-    limits = [max(BUFFER_SIZE, b - a) for a, b in pairwise(offsets(template))]
+    sizes = [b - a for a, b in pairwise(offsets(template))]
+    limits = [max(BUFFER_SIZE, size) for size in sizes]
     if system:
         for i in SYSTEM_LABELS:
             if i < len(limits):
                 limits[i] = 64
-    return pack_blocks(read_blocks(language, lines, limits, "RPG"))
+    blocks = read_blocks(language, lines, limits, "RPG")
+    if system:
+        for i in sorted(SYSTEM_NAMES):
+            if i >= len(blocks):
+                break
+            # Two debug_map_o calls already copy long strings in six languages.
+            # Preserve their original storage budget but allow no larger block.
+            limit = max(NAME_SIZE, sizes[i]) if i in (4011, 4019) else NAME_SIZE
+            if len(blocks[i].rstrip(b"\0")) + 1 > limit:
+                raise ValueError(f"{language}, system name {i} exceeds {limit - 1} encoded bytes")
+    return pack_blocks(blocks)
 
 
 def export(source: Path, output: Path, language: str | None = None) -> None:

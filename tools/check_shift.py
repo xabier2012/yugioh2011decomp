@@ -1291,6 +1291,8 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02162DF0, "ov031"),
             (0x02162E0C, "ov031"),
             (0x02163A08, "ov031"),
+            # Dialogue state and VM wait word for commands 0x882 and 0x883.
+            *[(site, "ov031") for start in (0x02164800, 0x021648E0) for site in range(start, start + 12, 4)],
             (0x02164B64, "main"),
             (0x02164DFC, "ov031"),
             (0x02164E00, "ov031"),
@@ -1363,6 +1365,7 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             *[(site, "ov031") for site in range(0x0216A0B4, 0x0216A0D4, 4)],
             (0x0216A0D4, "main"),
             (0x0216A0D8, "main"),
+            (0x0216A0F0, "ov031"),
             # Story dispatcher, script cleanup and message extension.
             (0x0216AD80, "ov031"),
             (0x0216AEA4, "ov031"),
@@ -1408,6 +1411,7 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02173234, "ov031"),
             *[(site, "ov031") for start in (0x02173408, 0x02173420, 0x02173450, 0x02173468, 0x02173480)
               for site in (start, start + 4)],
+            (0x02174290, "main"),
             (0x021742AC, "ov031"),
             *[(site, "ov031") for site in range(0x0217378C, 0x021737C4, 4)],
             *[(site, "ov031") for site in range(0x02168F14, 0x02168F24, 4)],
@@ -1416,6 +1420,14 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x021704C8, "ov031"),
             (0x021704CC, "main"),
             *[(site, "ov031") for site in range(0x021704D0, 0x021704E4, 4)],
+            # Name rendering, dialogue clears, localized paths and string buffers.
+            (0x02174594, "main"),
+            *[(site, "main") for start in (0x02174728, 0x02174BA4, 0x02174C10, 0x02174C84)
+              for site in (start, start + 4)],
+            *[(site, "ov031") for site in range(0x02175E08, 0x02175E24, 4)],
+            (0x02175E24, "main"),
+            *[(site, "ov031") for site in (0x0217621C, 0x02176220, 0x02176224, 0x02176230)],
+            (0x02176234, "main"),
             # Warning VBlank pulse and EX cursor palette.
             (0x02178F80, "ov031"),
             (0x02178F84, "main"),

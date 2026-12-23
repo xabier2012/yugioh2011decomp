@@ -31,8 +31,11 @@ def project(center, coordinate, origin, divisor):
     return (center << 12) + 96 * (-quotient if delta < 0 else quotient)
 
 
-def verify(root, rom):
-    files = pac.nitrofs_files(rom)
+def verify(root, rom=None):
+    # A PAC override may come from the base ROM even when code has moved.
+    linked = (root / "yugioh2011_eur.nds").read_bytes()
+    start = overlays(linked)["ov031"][1]
+    files = pac.nitrofs_files(linked if rom is None else rom)
     raw = dict(pac.parse_pac(files[rader_map.ARCHIVE]))[rader_map.MEMBER]
     rows = rader_map.decode(raw)
     graphics = dict(pac.parse_pac(files["Data_arc_pac/RPG2D_RA.pac"]))
@@ -40,13 +43,13 @@ def verify(root, rom):
     addresses = {
         name: int(addr, 16)
         for addr, name in re.findall(
-            r"^\s*([0-9A-F]{8}) [0-9A-F]{8} \.(?:text|bss|data)\s+(\w+)\s", symbols, re.M
+            r"^\s*([0-9A-F]{8}) [0-9A-F]{8} \.(?:text|bss|data)\s+(\w+)\s", symbols, re.MULTILINE
         )
     }
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     cpu.mem_map(0x02000000, 0x400000)
     cpu.mem_write(0x02000000, (root / "build/arm9.bin").read_bytes())
-    cpu.mem_write(overlays(rom)["ov031"][1], (root / "build/arm9_ov031.bin").read_bytes())
+    cpu.mem_write(start, (root / "build/arm9_ov031.bin").read_bytes())
     cpu.mem_write(TABLE, raw)
     state = addresses["data_ov031_021bca08"]
     marker = addresses["data_ov031_02186878"]
@@ -99,8 +102,7 @@ def main():
     parser.add_argument("root", type=Path, help="link directory, e.g. build/eur")
     parser.add_argument("--rom", type=Path, help="read PACs from this ROM")
     args = parser.parse_args()
-    rom = args.rom or args.root / "yugioh2011_eur.nds"
-    verify(args.root, rom.read_bytes())
+    verify(args.root, args.rom.read_bytes() if args.rom else None)
 
 
 if __name__ == "__main__":

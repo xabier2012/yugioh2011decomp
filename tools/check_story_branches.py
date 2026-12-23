@@ -10,9 +10,11 @@ from itertools import product
 
 import lz
 import nscr
+import rader_map
 import rpg_refs
 import rpg_ws
 from check_shift import check
+from check_story_dialogue import dialogue_cases
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -27,7 +29,8 @@ from unicorn.arm_const import (
 # Wrapper entry and IP at the low halfword store that triggers dispatch.
 WRAPPERS = {
     5: (0x10A, 0x110), 6: (0x11E, 0x124), 0x80: (0x132, 0x1B7),
-    0x81: (0x1C4, 0x1D3), 0x84: (0x264, 0x289), 0x308: (0xABF, 0xB01),
+    0x81: (0x1C4, 0x1D3), 0x84: (0x264, 0x289), 0x108: (0x48A, 0x4D6),
+    0x308: (0xABF, 0xB01),
     0x30C: (0xBE0, 0xC22), 0x400: (0x1686, 0x1695), 0x480: (0x16A0, 0x16AF),
     0x882: (0x1AFD, 0x1AF0), 0x900: (0x1D41, 0x1D5A), 0x901: (0x1D65, 0x1D74),
     0xA01: (0x1F39, 0x1F48),
@@ -67,6 +70,9 @@ class StoryBranches:
         self.gates = self.regions = self.releases = 0
         self.missing = []
         self.loads = self.transforms = self.waits = 0
+        self.minimaps = self.dialogues = 0
+        self.cpu.mem_map(0x06600000, 0x20000)
+        self.cpu.mem_map(0x068A0000, 0x1000)
         self.cpu.mem_map(0x04001000, 0x1000)
         self.cpu.mem_map(0x05000000, 0x1000)
         self.cpu.mem_map(0x06200000, 0x21000)
@@ -79,6 +85,7 @@ class StoryBranches:
         if self.regions:
             print(f"{root} dae05: {self.regions} region reads, {self.releases} scripted slot releases, "
                   f"{self.transforms} actor transforms, {self.loads} BG3 loads, {self.waits} background waits")
+            print(f"{root} dae05 resources: {self.minimaps} minimaps, {self.dialogues} dialogues in 7 languages")
 
     def check(self, stem, script):
         if stem not in ("crs01", "dae05"):
@@ -336,6 +343,116 @@ class StoryBranches:
         self.expect(0x9A3F, 0x882, 0xFFFF812C, 0x1C3, 0xFFFFFFFF, 0, 1, resume="func_ov031_02162bcc")
         check("resumed after background", story.word(self.vm + 0x14), 1)
         self.waits += 1
+        dialogue_cases(self)
+
+    def minimap(self):
+        story, cpu = self.story, self.cpu
+        self.expect(0x9A56, 0x480, 0x3700)
+        state = story.addr["data_ov031_021bca08"]
+        sp = cpu.reg_read(UC_ARM_REG_SP)
+        stack = bytes(cpu.mem_read(sp, self.maps.stack - sp))
+        stem = bytes(cpu.mem_read(self.base + 0x3700, 12))
+        if stem != b"dae05_rader\0":
+            raise ValueError(f"{self.label}: unexpected minimap name {stem!r}")
+
+        # The marker is fixed. The table lookup compares seven bytes and
+        # the background loader uses the whole script string.
+        table = story.archives.members["bin"]["rader_map.bin"]
+        rows = {key: (scale, x, z) for key, scale, x, z in rader_map.decode(table)}
+        scale, x, z = rows.get("dae05_r", (100, 0, 0))
+        paths = [*rpg_refs.sprite_requests("data/rader_pc"), "/bin/rader_map.bin",
+                 *(f"/RPG2D_RA/dae05_rader.LZ{suffix}" for suffix in ("NCLR", "NCGR", "NSCR"))]
+        reads, raw = [], []
+        for path, depth in zip(paths, (0x19C,) * 4 + (0, 0x1C0, 0x1C0, 0x1B0), strict=True):
+            folder, key = path[1:].split("/")
+            blob = story.archives.members[folder][key.lower()]
+            if depth:
+                story.requests.append(("File_GetStoredSize", path, blob, sp - depth))
+                reads.append((0, 4))
+                raw.append(lz.decompress(blob))
+            buffer = sp - depth if depth else story.addr["data_ov031_02186af0"]
+            story.requests.append(("File_Load", path, blob, buffer))
+            reads.append((0, len(blob)))
+
+        _, _, obj, palette, colors, tiles, screen = raw
+        layout = nscr.layout(screen, tiles, colors)
+        if (layout.width, layout.height) != (32, 24) or len(tiles) > 0x4030:
+            raise ValueError("unexpected sub BG2 layout")
+        payloads = {
+            0x0661C300: obj[0x30:], 0x068A0600: palette[0x28:0x228],
+            0x05000400: colors[0x28:0x228], 0x06210000: tiles[0x30:],
+        }
+        expected = [*payloads]
+        payloads[0x0620E800] = screen[0x24:]
+        payloads[0x0620F000] = bytes(0x800)
+        for dest, data in payloads.items():
+            cpu.mem_write(dest, bytes(byte ^ 0xFF for byte in data))
+        cpu.mem_write(0x0400100C, b"\xFF\xFF")
+        copies = []
+
+        def dma(uc, pc, size, name):
+            channel, src, dest, length = (uc.reg_read(reg) for reg in (
+                UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3,
+            ))
+            check("minimap DMA channel", channel, 3)
+            if name != "MI_WaitDma":
+                if dest not in expected or length != len(payloads[dest]):
+                    raise SystemExit(f"unexpected minimap DMA at {dest:#x}, {length:#x} bytes")
+                copies.append(dest)
+                uc.mem_write(dest, bytes(uc.mem_read(src, length)))
+            uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+        ticks = story.addr["gGameState"] + 0x38
+        before = story.word(ticks)
+        live = self.maps.heap_blocks()
+        count = story.word(story.local + 4)
+        story.reads = []
+        hooks = []
+        try:
+            for name in ("func_02088ef0", "func_02089060", "MI_WaitDma", "func_02088f58"):
+                pc = story.addr[name]
+                hooks.append(cpu.hook_add(UC_HOOK_CODE, dma, name, begin=pc, end=pc))
+            self.finish(limit=3000000)
+        finally:
+            for hook in hooks:
+                cpu.hook_del(hook)
+        if story.pending_lookup or story.requests or story.reads != reads or copies != expected:
+            raise SystemExit(f"{self.label}: minimap reads {story.reads}, transfers {copies}")
+        check("minimap stack", cpu.reg_read(UC_ARM_REG_SP), sp)
+        if cpu.mem_read(sp, len(stack)) != stack:
+            raise SystemExit("minimap overwrote the VM caller frame")
+        for dest, data in payloads.items():
+            if cpu.mem_read(dest, len(data)) != data:
+                raise SystemExit(f"{self.label}: wrong minimap payload at {dest:#x}")
+        check("minimap callbacks", story.word(ticks), before + 3)
+        check("sub BG2 and BG3 controls", story.word(0x0400100C), 0x1F949DD3)
+        check("sub BG2 scroll", story.word(0x04001018), 0x800000)
+        camera = struct.unpack("<6i", cpu.mem_read(state + 0x9C, 24))
+        if camera != (scale, scale, x << 12, z << 12, 128, 1):
+            raise SystemExit(f"{self.label}: unexpected minimap transform {camera}")
+        retained = [story.word(state + offset) for offset in (0x94, 0x98, 0x38)]
+        if len(set(retained) - live) != 3:
+            raise SystemExit("missing minimap sprite allocation")
+        self.maps.check_heap(live.union(retained))
+        check("retained marker allocations", story.word(story.local + 4), count + 3)
+        for site, ptr in zip((0x44, 0x4C), retained[:2], strict=True):
+            check("unpacked marker bank", story.word(state + site), ptr + 0x18)
+        self.expect(0x9A75, 0x108, 0xFFFE7000, 0xFFFEF000, 0x17000, 0xD000)
+
+        # The zero argument hides the minimap without freeing its marker.
+        # Release the three blocks independently before checking live maps.
+        cpu.mem_write(self.data + 4, bytes(4))
+        story.call("func_ov031_02165678", 0x480, self.data + 4)
+        check("hidden minimap", story.word(state + 0xB0), 0)
+        self.maps.check_heap(live.union(retained))
+        released = len(story.releases)
+        story.call("func_ov031_02169e64")
+        story.call("func_ov031_02169e64")
+        if story.releases[released:] != retained:
+            raise SystemExit("unexpected minimap marker release order")
+        self.minimaps += 1
+        if story.trace:
+            print(f"{self.label} minimap: divisor {scale}, origin ({x}, {z}), {len(copies)} transfers")
 
     def read_region(self, first, second, region, value, left, right):
         self.cpu.mem_write(self.region, struct.pack("<I", region))
@@ -367,7 +484,7 @@ class StoryBranches:
             self.background_wait()
         else:
             self.background(0x9A50, 0x36FA)
-            self.expect(0x9A56, 0x480, 0x3700)
+            self.minimap()
         current, = struct.unpack("<h", self.cpu.mem_read(self.story_save + 0x24, 2))
         check(self.label + " variable 0", current, expected)
         if self.story.trace:

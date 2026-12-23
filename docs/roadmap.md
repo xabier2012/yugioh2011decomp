@@ -319,6 +319,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     All 79 members of `tutorial.pac` now have editable sources.
 27. [RPG messages](formats/rpg_text.md) rebuild 581 pairs of indexes
     and text files from 90,671 editable entries in seven languages.
+    The writer checks [230 system names](formats/rpg_text.md#dialogue-names)
+    found at 5,945 script calls. Two debug entries have longer originals.
 28. [Game messages and duel dialogue](formats/game_text.md) rebuild
     69,034 slots across 16 tables, including three special card names.
 29. [Pack names and descriptions](formats/cards.md#edit-pack-names-and-descriptions)
@@ -402,8 +404,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     In [dae05](formats/rpg_ws.md#background-selection-in-dae05), variable
     0 equal to 19 adds a position and angle update before the same
     assignment and background decision. Swapping bg00 and bg73 changes
-    the sub BG3 transfers. Next, follow 0x480 into the minimap loader
-    and 0x882 after the 180-tick wait.
+    the sub BG3 transfers. [Command 0x480](formats/rpg_ws.md#minimap-and-dialogue-in-dae05)
+    loads the minimap and marker. After the 180-tick wait, 0x882 reads
+    both system strings in all seven languages. Next, trace the wait
+    for dialogue input, the return to the script and the next 90 ticks.
     Verify which entries run in play before interpreting missing paths
     as visible failures.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and

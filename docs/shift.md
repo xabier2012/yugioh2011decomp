@@ -227,6 +227,18 @@ at each site also failed individually in `shift`, `shift-ov028`,
 the two position copies, two angle copies, background callback, BG3
 control and resource release.
 
+The [minimap and dialogue branches](formats/rpg_ws.md#minimap-and-dialogue-in-dae05)
+add 30 checks for pointers in overlay 31, including both VM wait
+references, the minimap enable word and the localized message paths.
+Flipping one bit in each pointer failed independently in the same
+five layouts. In the base and `shift-ov031` links the replay rejected
+nine instruction changes per link affecting the divisor, signed origin
+scale, BG2 scroll, marker visibility, index length, name ID, wait
+state, choice copy and optional third argument. The origin test uses
+a nonzero X. The original zero masks a wrong shift. The wait check
+runs at dispatch return as well as after the VM yields, since the
+later state alone can hide a wrong value written by the handler.
+
 Two more pointers at 0x021CF230 and 0x021CF240 in overlay 6 refer to
 local ARM functions at 0x021522F4 and 0x02152364. Overlay 2 uses those
 addresses for its dispatcher and stage table. The two functions in 6

@@ -40,15 +40,50 @@ def test_offsets_are_bytes_and_include_a_sentinel(language, text, encoded):
 
 
 def test_padded_limits_depend_on_the_original_slot():
-    template = struct.pack("<3I", 0, 4, 352)
-    lines = [row(0, "あ" * 127 + "x"), row(1, "a" * 347)]
+    template = struct.pack("<4I", 0, 4, 8, 356)
+    lines = [row(0, ""), row(1, "あ" * 127 + "x"), row(2, "a" * 347)]
     index, data = rpg.build_files("j", template, lines, system=True)
-    assert index == struct.pack("<3I", 0, 256, 604)
-    assert len(data) == 604
+    assert index == struct.pack("<4I", 0, 4, 260, 608)
+    assert len(data) == 608
     with pytest.raises(ValueError, match="256 bytes"):
-        rpg.build_files("j", template, [row(0, "あ" * 128), lines[1]])
+        rpg.build_files("j", template, [lines[0], row(1, "あ" * 128), lines[2]])
     with pytest.raises(ValueError, match="348 bytes"):
-        rpg.build_files("j", template, [lines[0], row(1, "a" * 348)], system=True)
+        rpg.build_files("j", template, [*lines[:2], row(2, "a" * 348)], system=True)
+
+
+@pytest.mark.parametrize("language,text", [("e", "x" * 30), ("j", "あ" * 15), ("k", "가" * 15)])
+def test_dialogue_names_count_encoded_bytes_without_pac_padding(language, text):
+    template = struct.pack("<302I", *range(0, 302 * 4, 4))
+    lines = [row(i, "") for i in range(301)]
+    lines[299] = row(299, "x" * 255)
+    lines[300] = row(300, text)
+    _, data = rpg.build_files(language, template, reversed(lines), system=True)
+    assert data[-3:] == text.encode({"j": "cp932", "k": "cp949"}.get(language, "ascii"))[-1:] + bytes(2)
+    lines[300] = row(300, text + "x")
+    with pytest.raises(ValueError, match="system name 300 exceeds 30 encoded bytes"):
+        rpg.build_files(language, template, lines, system=True)
+    rpg.build_files(language, template, lines)
+
+
+def test_dialogue_names_and_debug_exceptions():
+    assert len(rpg.SYSTEM_NAMES) == 230
+    lines = [row(i, "") for i in range(5250)]
+    sizes = [4] * len(lines)
+    for i in (4011, 4019):
+        sizes[i] = 104
+        lines[i] = row(i, "x" * 103)
+    index = [0]
+    for size in sizes:
+        index.append(index[-1] + size)
+    template = struct.pack(f"<{len(index)}I", *index)
+    rebuilt, _ = rpg.build_files("e", template, lines, system=True)
+    assert rebuilt == template
+    for i, size in ((0, 31), (11, 31), (4011, 104), (4019, 104), (5160, 31), (5249, 31)):
+        original = lines[i]
+        lines[i] = row(i, "a" * size)
+        with pytest.raises(ValueError, match=f"system name {i} exceeds"):
+            rpg.build_files("e", template, lines, system=True)
+        lines[i] = original
 
 
 def test_overlay_37_system_labels_have_a_smaller_buffer():

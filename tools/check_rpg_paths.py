@@ -4,6 +4,7 @@
 Usage:
     python tools/check_rpg_paths.py build/eur build/eur/shift-ov031
     python tools/check_rpg_paths.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
+    python tools/check_rpg_paths.py build/eur --trace-story crs01 --trace-story s_0010
 """
 
 import argparse
@@ -104,6 +105,8 @@ class Replay:
         self.cpu.mem_map(0x02000000, 0x400000)
         self.cpu.mem_write(0x02000000, (root / "build/arm9.bin").read_bytes())
         table = overlays((root / "yugioh2011_eur.nds").read_bytes())
+        _, start, size, bss, *_ = table["ov031"]
+        self.story_bss = start + size, bss
         for module in ("ov028", "ov031"):
             self.cpu.mem_write(table[module][1], (root / f"build/arm9_{module}.bin").read_bytes())
         self.overrides = {}
@@ -216,16 +219,20 @@ class Replay:
 
 
 class StoryReplay(Replay):
-    """Load both members through case 4 and run the script's startup registrations."""
+    """Load both members through case 4, then dispatch the registered entries."""
 
     HEAP = 0x02300000
     HEAP_SIZE = 0x80000
 
-    def __init__(self, root, members):
+    def __init__(self, root, members, *, trace=False):
         super().__init__(root)
         self.members = members
         self.local = self.addr["data_ov028_0215b920"]
         self.state = self.addr["data_ov031_021bcb24"]
+        self.trace = trace
+        self.entries = 0
+        self.stops = 0
+        self.setup_selector()
         self.rows = 0
         self.empty = 0
         self.registered = 0
@@ -433,6 +440,145 @@ class StoryReplay(Replay):
         check(f"{stem} final IP", self.word(vm + 0x48) & 0xFFFF, 0x19)
         check(f"{stem} cleared command", self.word(data), 0)
         self.registered += len(rows)
+        self.check_entries(stem, parsed.code, rows)
+
+    def setup_selector(self):
+        """Replay the cold and warm table copy, then the four isolated address updates."""
+        cpu, addr = self.cpu, self.addr
+        selector = addr["func_ov031_0216c328"]
+        live = self.state + 0x7A0
+        cache = addr["data_ov031_02186878"]
+        writes = []
+
+        def cache_write(uc, access, site, size, value, user):
+            writes.append(site)
+
+        for warm in (False, True):
+            writes.clear()
+            cpu.reg_write(UC_ARM_REG_SP, STACK)
+            hook = cpu.hook_add(UC_HOOK_MEM_WRITE, cache_write, begin=cache, end=cache + 23)
+            try:
+                self.run(addr["func_ov031_0216bb10"], addr["func_02036d28"])
+            finally:
+                cpu.hook_del(hook)
+            if writes != ([] if warm else list(range(cache, cache + 24, 4))):
+                raise SystemExit(f"story selector cache stores: {writes}")
+            check("story overlay request", cpu.reg_read(UC_ARM_REG_R0), 47)
+            check("story cached selector", self.word(cache), selector - 0x200)
+            if cpu.mem_read(live, 24) != cpu.mem_read(cache, 24):
+                raise SystemExit("story selector table copy differs")
+            # Exercise the linked callbacks directly, outside the graphics setup.
+            for index, name in enumerate((
+                "func_ov031_02168898", "func_ov031_021688dc",
+                "func_ov031_02168920", "func_ov031_02174294",
+            )):
+                self.call(name, 0x80, index)
+                check("story selector update", self.word(live), selector - 0x180 + 0x80 * index)
+            check("story selector ready", self.word(live), selector)
+
+        for index in range(30):
+            check("story slot", self.call("func_ov031_0216c328", index), index)
+            check("alternative story slot", self.call("func_ov031_0216c36c", index), max(index, 1))
+
+    def check_entries(self, stem, code, rows):
+        """Keep each dispatcher case independent, including its VM data and command word."""
+        cpu = self.cpu
+        targets = {row.slot: row.target for row in rows}
+        start, size = self.story_bss
+        initial = bytes(cpu.mem_read(start, size))
+        registers = cpu.context_save()
+        try:
+            # Case, selector input, slot, return offsets from the selector and VM.
+            for case, key, slot, selected, returned in (
+                (3, 2, 2, 0xE8, 0x104),
+                (5, 0, 0, 0x228, 0x24C),
+                (8, 3, 3, 0x2EC, 0x310),
+                (5, 0, 1, 0x228, 0x24C),
+            ):
+                if slot not in targets:
+                    raise SystemExit(f"{stem}: missing registration for slot {slot}")
+                cpu.mem_write(start, initial)
+                cpu.context_restore(registers)
+                if slot == 1:
+                    # Explicit alternative selector fixture. No hardware choice assumed.
+                    cpu.mem_write(self.state + 0x7A0, struct.pack("<I", self.addr["func_ov031_0216c36c"]))
+                self.check_entry(stem, code, case, key, slot, targets[slot], selected, returned)
+        finally:
+            cpu.mem_write(start, initial)
+            cpu.context_restore(registers)
+
+    def check_entry(self, stem, code, case, key, slot, target, selected, returned):
+        cpu, addr = self.cpu, self.addr
+        dispatch = addr["func_ov031_0216b0bc"]
+        entry = addr["func_ov031_02162b4c"]
+        handler = addr["func_ov031_02165678"]
+        vm = addr["data_ov031_02198304"]
+        data = self.word(vm + 0x24)
+        label = f"{stem} case {case} slot {slot}"
+        selector = self.word(self.state + 0x7A0)
+        cpu.mem_write(self.state + 0x48, struct.pack("<I", case))
+        cpu.mem_write(self.state + 0xCC, struct.pack("<II", 0x12345678, 0x5678ABCD))
+        if case == 3:
+            for offset in (0xEC, 0x218):
+                cpu.mem_write(self.state + offset, b"\xA5" * 60)
+        if case == 5:
+            cpu.mem_write(self.state + 0x6E4, b"\xA5" * 4)
+            cpu.mem_write(self.state + 0x710, b"\xA5" * 8)
+        cpu.reg_write(UC_ARM_REG_SP, STACK)
+
+        # A stop may be inside a block translated by a previous case or pair.
+        def until(pc, stop):
+            cpu.ctl_remove_cache(stop, stop + 4)
+            self.run(pc, stop, limit=500000)
+
+        until(dispatch, selector)
+        check(label + " selector input", cpu.reg_read(UC_ARM_REG_R0), key)
+        check(label + " selector caller", cpu.reg_read(UC_ARM_REG_LR), dispatch + selected)
+        until(selector, dispatch + selected)
+        check(label + " selected slot", cpu.reg_read(UC_ARM_REG_R0), slot)
+        until(dispatch + selected, entry)
+        check(label + " VM caller", cpu.reg_read(UC_ARM_REG_LR), dispatch + returned)
+        check(label + " target", cpu.reg_read(UC_ARM_REG_R0), target)
+        check(label + " argument", cpu.reg_read(UC_ARM_REG_R1), 0 if case == 3 else 0xABCD)
+        check(label + " flag", cpu.reg_read(UC_ARM_REG_R2), 0)
+        if case == 3:
+            check(label + " copied state", self.word(self.state + 0xD0), 0x12345678)
+            check(label + " reset state", self.word(self.state + 0x50), 0xFFFFFFFF)
+            for offset in (0xEC, 0x218):
+                if cpu.mem_read(self.state + offset, 60) != bytes(60):
+                    raise SystemExit(f"{label}: uncleared array at +{offset:#x}")
+        if case == 5:
+            for offset in (0x6E4, 0x710, 0x714):
+                check(label + " reset field", self.word(self.state + offset), 0)
+            for offset in (0x6F8, 0x700, 0x704, 0x70C):
+                bound = -0x3E8000 if offset < 0x704 else 0x3E8000
+                check(label + " field bound", self.word(self.state + offset), bound & 0xFFFFFFFF)
+        if case == 8:
+            check(label + " cleared state", self.word(self.state + 0x48), 0)
+
+        until(entry, entry + 0x14)
+        check(label + " starting IP", self.word(vm + 0x48) & 0xFFFF, target)
+        check(label + " running", self.word(vm + 0x14), 1)
+        until(entry + 0x14, entry + 0x30)
+        check(label + " first opcode", self.word(vm) & 0xFF, code[target])
+        until(entry + 0x30, handler)
+        ip = self.word(vm + 0x48) & 0xFFFF
+        command = cpu.reg_read(UC_ARM_REG_R0)
+        check(label + " command", self.word(data), command)
+        check(label + " arguments", cpu.reg_read(UC_ARM_REG_R1), data + 4)
+        # All observed first commands use mov word ptr [disp16], imm16.
+        store = (0x06C7, data - self.word(vm + 0x28), command)
+        if not 6 <= ip <= len(code) or struct.unpack_from("<3H", code, ip - 6) != store:
+            raise SystemExit(f"{label}: unexpected command store at IP {ip:#x}")
+        if command == 1:
+            check(label + " exit argument", self.word(data + 4), 0)
+            until(handler, dispatch + returned)
+            check(label + " stopped", self.word(vm + 0x14), 0)
+            check(label + " command cleared", self.word(data), 0)
+            self.stops += 1
+        self.entries += 1
+        if self.trace:
+            print(f"{label} target={target:#06x} opcode={code[target]:#04x} command={command:#x} IP={ip:#06x}")
 
     def story_requests(self, stem, direct):
         """Run case 4 with a synthetic story path and no previous script in memory."""
@@ -964,19 +1110,25 @@ def verify_sprites(root, refs, members, cases):
     print(f"{root} sprites OK: {len(complete)} complete sets, {len(paths) - len(complete)} first requests only per flag")
 
 
-def verify_story(root, files):
+def verify_story(root, files, trace=()):
     members = dict(pac.parse_pac(files[rpg_refs.ROOT + rpg_refs.SCRIPTS]))
     names = set(members)
     stems = sorted(name[:-5] for name in names if name.endswith(".lzws"))
     if not stems or names != {stem + suffix for stem in stems for suffix in (".lzws", ".lzmes")}:
         raise ValueError("expected paired story scripts and message lists")
-    replay = StoryReplay(root, members)
+    if trace:
+        missing = sorted(set(trace) - set(stems))
+        if missing:
+            raise ValueError(f"unknown story scripts: {', '.join(missing)}")
+        stems = sorted(set(trace))
+    replay = StoryReplay(root, members, trace=bool(trace))
     for direct in (False, True):
         pairs = [replay.story_requests(stem, direct) for stem in stems]
         messages = {message for message, _ in pairs}
         print(f"{root} flag={int(direct)}: {len(pairs)} story scripts, {len(messages)} distinct message paths")
     print(f"{root} story loads OK: {replay.rows} messages, {replay.empty} empty lists, "
-          f"{len(stems)} VM setups, {replay.registered} registrations")
+          f"{len(stems)} VM setups, {replay.registered} registrations, "
+          f"{replay.entries} entries, {replay.stops} immediate stops")
 
 
 def verify(root, refs, cases):
@@ -1012,9 +1164,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("roots", type=Path, nargs="+", help="linked builds to check")
     parser.add_argument("--rom", type=Path, help="script source, defaults to the first build")
+    parser.add_argument("--trace-story", metavar="STEM", action="append",
+                        help="only replay these story scripts and show each first command (repeatable)")
     args = parser.parse_args()
     rom = args.rom or args.roots[0] / "yugioh2011_eur.nds"
     files = pac.nitrofs_files(rom.read_bytes())
+    if args.trace_story:
+        for root in args.roots:
+            print(root)
+            verify_story(root, files, args.trace_story)
+        return
     refs = rpg_refs.analyze(files)
     cases = animation_cases(files, refs)
     sprites = sprite_cases(files, refs)

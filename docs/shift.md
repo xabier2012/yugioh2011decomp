@@ -158,6 +158,15 @@ overlay 2, 0x02191798 in 6, 0x02151B1C in 16 and 0x0215F734, 0x0217E530
 and 0x0217F8F4 in 31. The checker verifies these sites independently
 of the relocation list.
 
+The [story entry replay](formats/rpg_ws.md#dispatching-registered-entries)
+checks the selector and registration table in overlay 31. The table
+moves from 0x021BCB78 to 0x021BCC58 in `shift-ov031` and 0x021BCD18 in
+`shift-handoff`. The script offsets stored there remain relative to the
+script code. The static check covers 22 additional references. In
+`shift-ov031` the replay rejected six isolated one-bit changes to the
+two selector inputs, copied state, argument truncation, array clear
+and field bounds.
+
 Two more pointers at 0x021CF230 and 0x021CF240 in overlay 6 refer to
 local ARM functions at 0x021522F4 and 0x02152364. Overlay 2 uses those
 addresses for its dispatcher and stage table. The two functions in 6

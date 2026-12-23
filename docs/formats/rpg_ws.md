@@ -535,6 +535,65 @@ following writes with the listing for every pair.
 | 0x105 | The script writes zero to the high halfword and continues. |
 | 0x19 | After the registration block returns, the store at 0x13 issues command 1 with argument zero. The interpreter stops and clears the command before the high halfword store. |
 
+### Dispatching registered entries
+
+Use the [linked replay](#replay-file-requests) to trace selected scripts
+by their file stems. Each line shows the dispatcher case, slot, starting
+offset, first opcode, first command and the IP just after its store.
+Without `--trace-story` the full replay checks all 97 scripts.
+
+```sh
+python tools/check_rpg_paths.py build/eur --trace-story crs01 --trace-story s_0010
+```
+
+**Verified in Unicorn.** The setup at 0x0216BB10 fills six words at
+0x02186878 once, copies them to 0x021BD2C4 on both cold and warm starts
+and requests overlay 47. The replay calls four linked address updates
+in isolation. Each adds 0x80 to the first live word, reaching the slot
+selector at 0x0216C328. For inputs 0–29 this function returns the input.
+A second selector at 0x0216C36C returns 1 for input 0 and otherwise
+agrees. The test supplies this alternative explicitly for one control.
+Which selector the hardware uses during a scene remains open.
+
+After startup the test restores the overlay BSS and registers before
+each case at 0x0216B0BC. This prevents a pending command in one script
+entry from becoming the first command in the next. The following counts
+are per unedited link. Offsets refer to state at 0x021BCB24.
+
+| Case | Selector input | Slot | Call to interpreter | R1 | First command is 1 |
+| --- | --- | --- | --- | --- | --- |
+| 3 | 2 | 2 | 0x0216B1BC | 0 | 91 of 97 |
+| 5 | 0 | 0 | 0x0216B304 | low 16 bits of +0xD0 | 0 of 97 |
+| 8 | 3 | 3 | 0x0216B3C8 | low 16 bits of +0xD0 | 20 of 97 |
+| 5, alternative selector | 0 | 1 | 0x0216B304 | low 16 bits of +0xD0 | 1 of 97 |
+
+Case 3 copies +0xCC to +0xD0 and clears two 15-word arrays before
+calling the selector at 0x0216B1A0. Case 5 sets the field bounds to
+±0x3E8000. Case 8 clears +0x48. The test seeds +0xD0 with 0x5678ABCD
+so the last three rows pass 0xABCD. R2 is zero throughout.
+
+Each call passes the low halfword from the registered slot to 0x02162B4C.
+The test checks the initial IP, executes the first instruction and runs
+to the command dispatcher at 0x02165678. For all 388 entries, the six
+bytes before the current IP encode a store of the observed command to
+the first data word. The 112 immediate stops run through command 1 and
+return to the caller. Other commands stop at dispatch. These are isolated
+entries with synthetic state. A complete story scene remains open.
+
+#### Following command 3
+
+A separate check on the unedited base link continued the case 5
+slot 0 runs from the first command. In 96 scripts this is command 3.
+Read the argument at data + 4. For a nonzero argument, 0x0215F744
+adds it to the aligned VM argument base at 0x02198304 + 0x28. At
+0x02162C34, compare the string at SP with that source, including the
+terminator. The 96 copies contained 6–38 bytes before the terminator.
+The arguments were 0x2B26 in `crs01` and 0x33BE in `s_0010`.
+
+Continue to 0x02165678 again. In 95 cases the next command was 0x80
+at IP 0x01B7. In `debug_map_o` it was 0x901 at IP 0x1D50. The remaining
+script, `duel02`, started with 0x10A and never entered this check.
+
 ### Redirecting slot zero
 
 In an exported copy, change only the value at each row below to the
@@ -550,8 +609,21 @@ Only these two members changed. With the base and `mod` code, the new
 offset appeared at 0x021BCB78. The same table moved to 0x021BCC58 in
 `shift-ov031` and 0x021BCD18 in `shift-handoff`. Slot 1 retained the
 original offset in each case. Restoring both values and running
-`ninja pac-sha1` reproduced BYYP. This checks registration in memory.
-Execution of the redirected targets during play remains open.
+`ninja pac-sha1` reproduced BYYP.
+
+To check the effect on execution, repeat the trace against the edited ROM.
+
+```sh
+python tools/check_rpg_paths.py build/eur build/eur/shift-ov031 build/eur/shift-handoff build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --trace-story crs01 --trace-story s_0010
+```
+
+In both scripts, case 5 now starts with opcode 0x33 and stops on command
+1 at IP 0x0019. Previously it started with 0x51 and issued command 3 at
+IP 0x00DD. Case 3 still enters the original slot 2 target. For a second
+test, also set the slot 2 operand at 0x87C6 in `crs01` to 0x6A00 and
+0x83C0 in `s_0010` to 0x8261. Rebuild and repeat the trace. Case 3 now
+issues command 3 at IP 0x00DD. Slots 1 and 3 keep their original targets
+in both tests. Restore all four values and run `ninja pac-sha1`.
 
 ## Commands 0xA81 and 0xA82
 

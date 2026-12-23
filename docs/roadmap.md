@@ -343,8 +343,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     before the request for overlay 18. The [story path replay](formats/rpg_mes.md#requests-from-the-story-path)
     checks all 97 pairs through [980 startup registrations](formats/rpg_ws.md#startup-registrations),
     [message lookup](formats/rpg_mes.md#loading-both-members) and heap cleanup.
-    Next, trace the callback at 0x0216B1A0 and check which registered
-    script offset reaches the interpreter at 0x0216B1BC after an edit.
+    [Dispatch cases 3, 5 and 8](formats/rpg_ws.md#dispatching-registered-entries)
+    reach the first command in 388 controlled runs. Swapping the targets
+    of slots 0 and 2 in two scripts changes the commands issued by cases
+    5 and 3. Next, automate the [command 3 string checks](formats/rpg_ws.md#following-command-3)
+    and follow the next command in the linked builds.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and
     animations from resource names, binary records and optional texture blocks.
 36. [Model palettes](formats/nsb.md#edit-model-colors) expose 858,272

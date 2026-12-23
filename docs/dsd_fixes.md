@@ -784,6 +784,32 @@ The combined unit spans 0x0201C1BC–0x0201D094 in text and
 0x020AAC20–0x020AAF50 in data. Keep the 0x400-byte object buffer
 at 0x02111168 global for all three cell drawing paths.
 
+## Script sprite path formats
+
+The [sprite loader](../src/main/script_sprite_load.c) uses six format
+strings at 0x020AAFB0–0x020AAFEC. The queue reads offsets 0 and 8.
+Cell setup reads offsets 12, 24, 36 and 48. The brightness routine
+also reads offsets 0 and 48 at 0x020200E8 and 0x020200F0. Keep
+`gSpriteFormats` global so that the original brightness object can
+reference it. The [layout](../include/script_sprite.h) preserves the
+word alignment of each string and all 60 bytes of the original data.
+
+To reproduce the symbol change from the original split labels, first
+preview the rename and each fold with `-n`. The commands below use the
+original addresses directly. Apply the rename before previewing the folds.
+
+```powershell
+python tools/rename_symbol.py -n data_020aafb0 gSpriteFormats
+python tools/rename_symbol.py data_020aafb0 gSpriteFormats
+foreach ($field in "data_020aafb8", "data_020aafbc", "data_020aafc8", "data_020aafd4", "data_020aafe0") {
+    python tools/dsd_fix.py -n fold-symbol main $field gSpriteFormats
+    python tools/dsd_fix.py fold-symbol main $field gSpriteFormats
+}
+```
+
+This changes six relocation targets to the table plus an addend.
+The two references to its first byte already use the base address.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

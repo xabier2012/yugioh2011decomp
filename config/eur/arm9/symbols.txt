@@ -1170,14 +1170,14 @@ ScriptSprite_ReleaseObj kind:function(thumb,size=0x48) addr:0x0201f8c4
 ScriptSprite_DrawObj kind:function(thumb,size=0x10c) addr:0x0201f90c
 ScriptSprite_QueueLoad kind:function(thumb,size=0x78) addr:0x0201fa18
 ScriptSprite_FinishLoad kind:function(thumb,size=0x10) addr:0x0201fa90
-func_0201faa0 kind:function(thumb,size=0x1c4) addr:0x0201faa0
+ScriptSprite_ConfigureCells kind:function(thumb,size=0x1c4) addr:0x0201faa0
 ScriptSprite_ReleaseCells kind:function(thumb,size=0x6c) addr:0x0201fc64
-func_0201fcd0 kind:function(thumb,size=0x86) addr:0x0201fcd0
+ScriptSprite_TickCells kind:function(thumb,size=0x86) addr:0x0201fcd0
 ScriptSprite_DrawCells kind:function(thumb,size=0xb8) addr:0x0201fd58
-func_0201fe10 kind:function(thumb,size=0x92) addr:0x0201fe10
-func_0201fea4 kind:function(thumb,size=0x32) addr:0x0201fea4
-func_0201fed8 kind:function(thumb,size=0x72) addr:0x0201fed8
-func_0201ff4c kind:function(thumb,size=0x1ac) addr:0x0201ff4c
+ScriptSprite_SetCellPlayback kind:function(thumb,size=0x92) addr:0x0201fe10
+ScriptSprite_SetCellMask kind:function(thumb,size=0x32) addr:0x0201fea4
+ScriptSprite_LoadPalette kind:function(thumb,size=0x72) addr:0x0201fed8
+ScriptSprite_SetBrightness kind:function(thumb,size=0x1ac) addr:0x0201ff4c
 ScriptSprite_UpdatePalette kind:function(thumb,size=0x1ac) addr:0x020200f8
 func_020202a4 kind:function(thumb,size=0x8) addr:0x020202a4
 func_020202ac kind:function(thumb,size=0x250) addr:0x020202ac
@@ -6549,12 +6549,7 @@ sOpaqueIndex kind:data(any) addr:0x020aac50 local
 sExpandedPairs kind:data(any) addr:0x020aad50 local
 data_020aaf50 kind:data(any) addr:0x020aaf50
 data_020aaf54 kind:data(any) addr:0x020aaf54
-data_020aafb0 kind:data(any) addr:0x020aafb0
-data_020aafb8 kind:data(any) addr:0x020aafb8
-data_020aafbc kind:data(any) addr:0x020aafbc
-data_020aafc8 kind:data(any) addr:0x020aafc8
-data_020aafd4 kind:data(any) addr:0x020aafd4
-data_020aafe0 kind:data(any) addr:0x020aafe0
+gSpriteFormats kind:data(any) addr:0x020aafb0
 data_020aafec kind:data(any) addr:0x020aafec
 data_020aaff8 kind:data(any) addr:0x020aaff8
 data_020aaffc kind:data(any) addr:0x020aaffc

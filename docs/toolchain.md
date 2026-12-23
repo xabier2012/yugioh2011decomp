@@ -527,6 +527,28 @@ destination and then counts the bytes packed into the line. In both
 paths compute the last halfword pointer before choosing the offset
 into the next tile. The two paths share one call to `Heap_Free`.
 
+### Match the sprite display setup
+
+In [ScriptSprite_InitDisplay](../include/script_sprite.h), write the
+main and sub display register updates in separate branches. Selecting
+a register pointer first lets mwcc prepare the next load target or path
+while setting the display bits. The two branches instead share the final
+register access and finish it before preparing the next call. The same
+inline works for both OBJ and cell setup.
+
+The descriptor argument to the two setup functions is a pointer to a
+mutable descriptor. Declaring the target `const` brings the load of the
+tile offset forward across the stack stores for `Display_LoadCellResources`.
+The original reads that offset immediately before the final argument moves.
+The sprite still retains a read-only pointer to the source descriptor for
+subsequent offset changes.
+
+In [ScriptSprite_Run](../src/main/script_sprite.c), the explicit high
+halfword mask on the playback flags retains two Thumb shifts. Keeping
+the palette offset at function scope moves its spill from SP +4 to
+SP +0x14 and restores the slots for the saved script pointer and the
+two descriptor copies. Both details are needed to match all 1,500 bytes.
+
 ## Build flow (dsd)
 
 `python tools/configure.py eur` writes `build.ninja`, which runs:

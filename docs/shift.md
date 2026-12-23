@@ -1382,17 +1382,44 @@ The replay compares all 1,024 OAM bytes per engine, including the
 127 hidden entries. Stopping the last context clears both buffers
 before the final flush and releases them afterward. Heap operations,
 3D reset, cache flushes and palette updates are intercepted. The test
-uses CPU copies and checks OAM without reading sprite files or
-rendering pixels. A live scene with these resources remains open.
+uses CPU copies. A second OBJ stream configures a copy with 0x91
+and changes the live offsets with 0x95. Command 0x96 clears the
+callback and its argument, leaving the request and its original offsets
+in the ring. The script continues on the other screen. A separate 0x6F
+fill changes exactly six bytes on each engine.
+
+The cell replay supplies the decompressed NCER, NANR, NCGR and NCLR
+members of `RPG2D/item26` at `File_Load`. One run uses 0x92 on main,
+another uses 0x93 on sub with an extra 128 bytes of tile offset.
+Each compares 9,216 tile bytes and 512 palette bytes in emulated VRAM
+and palette memory. Command 0x94 on the other engine shares the banks
+and allocates a separate player. The test compares both full OAM buffers
+over three updates using the four source NCER entries. It checks object
+attributes only on the borrowing engine. A two-frame fixture exercises
+all 24 slots including masking, pause, restart and last-frame hold.
+
+A synthetic borrower issues 0x96 and reaches the end of its script.
+The call at 0x0201FC6E passes its player pointer to `Heap_Free` and
+leaves the pointer in the slot. Stopping the context without configuring
+the sprite again passes the same pointer to `Heap_Free` a second time.
+The replay records both calls with an intercepted heap. Whether a game
+script reaches this sequence and what the real allocator does remain
+open. These streams do not establish the on-screen result in play.
 
 In `shift`, five pool references at 0x0201F01C, 0x0201F020,
 0x0201F098, 0x0201F108 and 0x0201F10C move by 64 bytes and point
-128 bytes further into RAM. The format strings at 0x020AAFB0 and
-0x020AAFB8 move by 96 bytes. The callback at 0x0201FA88 keeps its
+128 bytes further into RAM. The six [path formats](dsd_fixes.md#script-sprite-path-formats)
+move by 96 bytes. The checker follows their references from the queue,
+cell setup and brightness code. It rejects a one-bit change to each of
+the four pointers at 0x0201FC54–0x0201FC60 and the pointers at
+0x020200E8 and 0x020200F0 in `shift`, `shift-handoff` and `shift-ov003`.
+The callback at 0x0201FA88 keeps its
 Thumb bit as 0x0201FA91 moves by 64. On both base and `shift`, the
 replay rejected individual changes in memory to the mapping mask,
 mapping value, prefixed path format, callback bit and command
-pointer clear.
+pointer clear. Ten further instruction changes per link tested
+configuration, cancellation, OBJ release, palette upload, animation
+restart, the 24-player bound, masking, ticking, drawing and cell release.
 
 #### Deck checks in overlay 6
 

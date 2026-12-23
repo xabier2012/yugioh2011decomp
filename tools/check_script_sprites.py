@@ -4,8 +4,20 @@ import argparse
 import struct
 from pathlib import Path
 
-from check_display_cells import ARGS, SOURCE, Machine, expect
+from check_display_cells import (
+    ARGS,
+    FILES,
+    ITEM_TYPES,
+    SCRATCH,
+    SOURCE,
+    VRAM,
+    Machine,
+    animation,
+    expect,
+    item_files,
+)
 from check_shift import check
+from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
 
 IO = 0x04000000
@@ -207,6 +219,176 @@ class Sprites(Machine):
             check("loading after skip or rejection", self.read(obj + 0x136, 2), expected)
         self.call("ScriptSprite_FreePool")
 
+    def playback(self):
+        """Use the two-frame fixture to check all 24 player slots in the script object."""
+        animation(self)
+        obj = SOURCE + 0x800
+        self.cpu.mem_write(obj, bytes(STRIDE))
+        self.write(obj + 0x70, 24 << 8)
+        self.write(obj + 0x98, SCRATCH)
+        self.write(obj + 0x104, 0xFFFFFFFF)
+        # Duplicate the initialized player. The frame and cell pointers refer to the same banks.
+        player = bytes(self.cpu.mem_read(SCRATCH, 0x58))
+        self.cpu.mem_write(SCRATCH, player * 24)
+        self.call("ScriptSprite_SetCellPlayback", obj, 1, 0, 0xFFFFFFFF, 1)
+        for index, loop in ((21, 1), (22, 0), (23, 1)):
+            self.call("ScriptSprite_SetCellPlayback", obj, 0, loop, index, 1)
+        self.call("ScriptSprite_SetCellMask", obj, 21, 0)
+        check("one masked cell", self.read(obj + 0x104), 0xFFDFFFFF)
+        for tick in (1, 2, 3):
+            self.call("ScriptSprite_TickCells", obj)
+            for i in range(24):
+                address = SCRATCH + i * 0x58
+                # 0..20 are paused, 21 is masked, 22 holds the last frame and 23 restarts.
+                frame = 0 if i == 23 and tick >= 2 else 1
+                active = int(i != 22 or tick == 1)
+                time = 0x1000 if (i >= 22 and tick == 1) or (i == 23 and tick == 3) else 0
+                check("playback frame", self.read(address), SOURCE + 0x80 + frame * 8)
+                check("playback active", self.read(address + 12), active)
+                check("playback time", self.read(address + 16), time)
+
+    def cancellation(self):
+        """Cancel a live request's callback without removing its slot from the ring."""
+        self.call("Script_SetOption", 0, 1)
+        self.call("Script_SetOption", 1, 1)
+        pc = SOURCE + 0x40
+        self.write(SOURCE, 0xF1000000, pc, 5, END)
+        self.write(DESC, PREFIX, NAME, 0, 256, 32, 0, 0, 0, 0)
+        keep = 0x80000000
+        self.write(pc, 0x91000000, DESC, 128, keep, 0x95000000, keep, 64,
+                   0x9D000001, 0xF2000001, 0x96000000, 0x97000001, END)
+        ctx = self.call("Script_Start", SOURCE)
+        obj = self.read(self.pool)
+        self.call("Script_Resume", ctx)
+        self.call("Script_Update")
+        request = self.state + 0x12B4
+        before = bytes(self.cpu.mem_read(request, 60))
+        check("request count", self.read(self.state + 0x3474, 2), 1)
+        expect("queued offsets and callback", struct.unpack_from("<6I", before, 36),
+               (384, 32, obj + 0x94, self.addr["ScriptSprite_FinishLoad"] | 1, obj, 0))
+        expect("live offsets", struct.unpack("<2I", self.cpu.mem_read(obj + 0x74, 8)), (384, 96))
+        check("deferred draw", self.read(obj + 0x136, 2), 0x67)
+        check("wait command", self.read(obj), pc + 32)
+        self.call("Script_Update")
+        check("retained request", self.read(self.state + 0x3474, 2), 1)
+        expect("cancelled callback", self.cpu.mem_read(request, 60), before[:48] + bytes(12))
+        check("released OBJ", self.read(obj + 0x136, 2), 0x66)
+        check("continued on sub", self.read(obj + 0x128, 2), 1)
+        check("end after release", self.read(obj), pc + 44)
+        check("delete released OBJ", self.call("ScriptSprite_Delete", obj), 1)
+        check("vacant slot", self.read(obj), 0)
+        self.call("Script_Stop", ctx)
+
+    def palette_fill(self, screen):
+        # The base and delta are byte offsets. The length counts 16-bit colors.
+        pc = SOURCE + 0x40
+        self.write(DESC, 0, 0, 0, 256, 32, 0, 0, 0, 0)
+        self.write(pc, 0x97000000 | screen, 0x90000000, DESC, 0x6F000000,
+                   4, 3, 0x00030002, 4, 0xA0000002, END)
+        self.call("ScriptSprite_InitPool", 1)
+        obj = self.call("ScriptSprite_Create", pc)
+        target = 0x05000220 + screen * 0x400
+        self.cpu.mem_write(target, b"\xCC" * 12)
+        self.events.clear()
+        scratch = self.allocation
+        self.call("ScriptSprite_Run", obj)
+        expect("palette scratch", self.events, [("alloc", 6, 4, 0), ("DC_FlushRange", scratch), ("free", scratch)])
+        expect("palette fill", self.cpu.mem_read(target, 12), b"\xCC" * 4 + b"\x62\x10" * 3 + b"\xCC" * 2)
+        check("frame after fill", self.read(obj + 0x90, 2), 2)
+        check("end after fill", self.read(obj), pc + 36)
+        self.call("ScriptSprite_FreePool")
+
+    def item_scene(self, members, screen):
+        """Load item26 through the script, then let the other engine borrow the banks."""
+        cpu = self.cpu
+        cpu.mem_map(0x06600000, 0x10000)
+        paths = []
+
+        def load(uc, pc, size, user):
+            path = bytes(uc.mem_read(uc.reg_read(ARGS[0]), 32)).split(b"\0", 1)[0].decode("ascii")
+            paths.append((path, uc.reg_read(ARGS[1]), uc.reg_read(ARGS[2])))
+            file = FILES[ITEM_TYPES.index(path[-4:].upper())]
+            blob = members[path.split("/")[-1].lower()]
+            if len(blob) > 0x4000:
+                raise SystemExit(f"{path} exceeds the item test buffer")
+            uc.mem_write(file, blob)
+            uc.reg_write(ARGS[0], file)
+            uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+        pc = self.addr["File_Load"]
+        cpu.hook_add(UC_HOOK_CODE, load, begin=pc, end=pc)
+        for option in (0, 1):
+            self.call("Script_SetOption", option, 1)
+        cpu.mem_write(PREFIX, b"/RPG2D/\0")
+        cpu.mem_write(NAME, b"item26\0")
+        owner, borrower = SOURCE + 0x40, SOURCE + 0xC0
+        self.write(SOURCE, 0xF1000000, owner, 5, borrower, 5, END)
+        self.write(DESC, PREFIX, NAME, 0x101, 256, 0, 96 << 4, 100 << 4, 0, 0)
+        # Pause all, hide all for two updates, then enable cell zero without unpausing it.
+        configure = (0x93000000, DESC, 128, 0x80000000) if screen else (0x92000000, DESC)
+        self.write(owner, 0x97000000 | screen, *configure, 0x9E000000, 0x10001, 0xFFFF,
+                   0x9F00FFFF, 0, 0xF2000002, 0x9F000000, 1, END)
+        self.write(borrower, 0x97000000 | (1 - screen), 0x94000000, DESC, 0, 0x9E000000, 0, 0,
+                   0x99000000, 0x00600070, 0, 0x9B000000, 0x00070002, 0x9C000001,
+                   0xF2000003, 0x96000000, 0x97000000, END)
+        ctx = self.call("Script_Start", SOURCE)
+        first = self.read(self.pool)
+        second = first + STRIDE
+        self.call("Script_Resume", ctx)
+        self.events.clear()
+        self.call("Script_Update")
+        expect("cell paths", paths, [(f"/RPG2D/item26.LZ{suffix.lower()}", 4, 0) for suffix in ITEM_TYPES])
+        offset = 256 + 128 * screen
+        check("owner offset", self.read(first + 0x74), offset)
+        check("owner source", self.read(first + 0x8C), DESC)
+        check("borrower offset", self.read(second + 0x74), 256)
+        expect("tiles", cpu.mem_read(VRAM + screen * 0x200000 + offset, 9216), members["item26.lzncgr"][48:])
+        expect("palette", cpu.mem_read(0x05000200 + screen * 0x400, 512), members["item26.lznclr"][40:552])
+        players = [self.read(obj + 0x98) for obj in (first, second)]
+        if not all(players) or players[0] == players[1]:
+            raise SystemExit("expected independent animation players")
+        for obj, files in ((first, FILES[:2]), (second, (0, 0))):
+            expect("bank pointers", struct.unpack("<2I", cpu.mem_read(obj + 0x90, 8)), (FILES[1] + 24, FILES[0] + 24))
+            expect("owned files", struct.unpack("<2I", cpu.mem_read(obj + 0x9C, 8)), files)
+        expect("pause and loop", (self.read(first + 0xA4, 2), self.read(first + 0xD4, 2)), (1, 1))
+        check("borrower mask", self.read(second + 0x104), 0xFFFFFFFF)
+        for tick in (1, 2, 3):
+            if tick > 1:
+                self.call("Script_Update")
+            check("owner mask", self.read(first + 0x104), int(tick == 3))
+            check("paused time", self.read(players[0] + 0x10), 0)
+            check("borrower time", self.read(players[1] + 0x10), tick << 12)
+            self.call("Script_Draw")
+            own = item_oam(members, 96, 100, offset >> 7, 0, 0) if tick == 3 else HIDDEN
+            expect("owner OAM", cpu.mem_read(OAM + screen * 1024, 1024), own)
+            expect("borrower OAM", cpu.mem_read(OAM + (1 - screen) * 1024, 1024),
+                   item_oam(members, 112, 96, 2, 2, 1))
+
+        # In this synthetic sequence the second pointer is passed to Heap_Free twice.
+        # Keep the heap intercepted. No actual game script is assumed to do this.
+        self.events.clear()
+        self.call("Script_Update")
+        expect("release borrower", self.events, [("free", players[1])])
+        check("retained player pointer", self.read(second + 0x98), players[1])
+        check("inactive borrower", self.read(second + 0x136, 2), 0xA)
+        check("live script", self.read(second), borrower + 64)
+        self.events.clear()
+        self.call("Script_Stop", ctx)
+        expect("deletion order", self.events[:4], [("free", p) for p in (players[0], *FILES[:2], players[1])])
+
+
+def item_oam(members, x, y, tile, priority, mode):
+    """Translate the four original, unclipped NCER entries independently of the player."""
+    source = members["item26.lzncer"]
+    check("object count", struct.unpack_from("<H", source, 48)[0], 4)
+    output = bytearray(HIDDEN)
+    for i, (a, b, c) in enumerate(struct.iter_unpack("<3H", source[56:80])):
+        a = (a & 0xF300) | mode << 10 | ((a + y) & 255)
+        b = (b & 0xFE00) | ((b + x) & 511)
+        c = (c + tile) | priority << 10
+        struct.pack_into("<3H", output, 8 * i, a, b, c)
+    return bytes(output)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -216,7 +398,14 @@ def main():
         sprites.lifecycle()
         sprites.rejected()
         sprites.scene()
-        print(f"{root}: script sprites OK: 128 slots, cell and OBJ release, queue, main and sub OAM")
+        Sprites(root).playback()
+        Sprites(root).cancellation()
+        members = item_files(root / "yugioh2011_eur.nds")
+        for screen in (0, 1):
+            Sprites(root).palette_fill(screen)
+            Sprites(root).item_scene(members, screen)
+        print(f"{root}: script sprites OK: 128 slots, 24 players, queue cancellation, palette fills, "
+              "shared item26 banks and both OAM buffers")
 
 
 if __name__ == "__main__":

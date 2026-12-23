@@ -233,7 +233,7 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0201E15C, "main"),
             (0x0201E160, "main"),
             (0x0201EB24, "main"),
-            # Script sprites share one pool, two path formats and a Thumb callback.
+            # Script sprites share one pool, six path formats and a Thumb callback.
             (0x0201F01C, "main"),
             (0x0201F020, "main"),
             (0x0201F098, "main"),
@@ -242,6 +242,9 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0201FA80, "main"),
             (0x0201FA84, "main"),
             (0x0201FA88, "main"),
+            *[(site, "main") for site in range(0x0201FC54, 0x0201FC64, 4)],
+            (0x020200E8, "main"),
+            (0x020200F0, "main"),
         ],
         "ov001": [
             (0x02146A34, "ov001"),

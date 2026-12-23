@@ -1237,15 +1237,33 @@ defaults to 128 entries of 0x138 bytes. The pointer and signed count at
 0x02111570 occupy eight bytes of BSS. A null command pointer marks a
 free slot. Creation clears the whole slot before installing its script.
 
-Five units contribute 824 matching code bytes and 46 text relocations.
+Two units link 18 functions and 128 text relocations from C. The
+3,752 bytes of text include eight bytes of alignment between Thumb
+functions and at the end of the range. Objdiff counts 3,744 code bytes.
 
-| Range | Bytes | Relocations | Implementation |
+| Range | Code bytes | Relocations | Implementation |
 | --- | ---: | ---: | --- |
-| 0x0201EF98–0x0201F140 | 424 | 31 | [Pool, frame flush, creation and deletion](../src/main/script_sprite.c) |
-| 0x0201F71C–0x0201F770 | 84 | 3 | [Draw dispatch](../src/main/script_sprite_draw.c) |
-| 0x0201F8C4–0x0201F90C | 72 | 2 | [Single OBJ release](../src/main/script_sprite_release.c) |
-| 0x0201FA18–0x0201FAA0 | 136 | 6 | [Queue and completion](../src/main/script_sprite_load.c) |
-| 0x0201FC64–0x0201FCD0 | 108 | 4 | [Cell animation release](../src/main/script_sprite_cells.c) |
+| 0x0201EF98–0x0201F90C | 2,420 | 85 | [Pool, interpreter, draw dispatch and single OBJ setup and release](../src/main/script_sprite.c) |
+| 0x0201FA18–0x0201FF4C | 1,324 | 43 | [Load queue, animated cells and palette upload](../src/main/script_sprite_load.c) |
+
+The [type 5 command list](../include/script.h) covers 22 opcodes.
+The interpreter reads a descriptor index from the low operand of
+0x90–0x94. Words are numbered from zero. Word 1 points to an array of 0x24-byte entries.
+
+| Command | Effect |
+| --- | --- |
+| 0x90, 0x91 | Configure a single OBJ. The second form adds tile and palette offsets to a temporary descriptor. |
+| 0x92, 0x93 | Load the cell and animation banks. Flag 2 skips tile and palette loads. The second form accepts the same offset adjustments as 0x91. |
+| 0x94 | A nonnegative signed low halfword in word 2 selects another type 5 object as the bank owner. A negative value loads new resources. |
+| 0x95 | Adjust offsets relative to the original descriptor. The value 0x80000000 leaves the corresponding offset unchanged. |
+| 0x96 | Cancel a pending callback and release the current resources. The interpreter advances one word. |
+| 0x9E, 0x9F | Set frame, pause and loop flags or change the cell mask. A negative index selects all players. |
+| 0x6F | Wait for loading to finish and fill a palette range. Word 1 is a byte offset and word 2 counts 16-bit colors. |
+
+The cell state holds 24 pause values at +0xA4, 24 flag halfwords at +0xD4
+and a mask at +0x104. Tick and draw both honor the count and mask.
+A paused player still draws. When playback stops, bit 0 of its flags
+restarts frame zero. A clear bit holds the final frame.
 
 Bit 2 at +0x136 selects the layout at +0x90. A single OBJ has a
 frame number and a load target at +0x94. Animated cells use two
@@ -1257,9 +1275,10 @@ and saved palette. Command 0x96 can release resources while keeping
 the script alive. Deletion also clears the command pointer.
 
 The [two-screen replay](shift.md#script-sprites-on-both-engines)
-uses the original interpreter at 0x0201F140, OBJ configuration at
-0x0201F770 and renderer at 0x0201F90C. The interpreter, configuration,
-renderers, cell updates and palette routines still need matching C.
+checks the interpreter with real item graphics. The load unit owns
+the [six path formats](dsd_fixes.md#script-sprite-path-formats) at
+0x020AAFB0. The single OBJ renderer at 0x0201F90C and brightness
+routines at 0x0201FF4C and 0x020200F8 still use their original objects.
 
 ## NTTX texture loading
 

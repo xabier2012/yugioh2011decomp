@@ -113,12 +113,13 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    both branches before joining it to this unit. Twelve [script background
    functions](code_progress.md#script-backgrounds) link from C. Compare
    the BG control writes at 0x0201E678 and palette calculations from
-   0x0201ECF4 before merging the two units. Ten [script sprite
-   functions](code_progress.md#script-sprites) cover the type 5 pool,
-   draw dispatch, queued OBJ loads and both release paths. Match the
-   interpreter at 0x0201F140 and follow 0x90 and 0x92 into single OBJ
-   and animated cell configuration. Compare the display control branch
-   at 0x0201F824 and verify the resulting OAM with real graphics.
+   0x0201ECF4 before merging the two units. Eighteen [script sprite
+   functions](code_progress.md#script-sprites) cover the type 5
+   interpreter, single OBJ configuration, cell playback and palette
+   uploads. Match the attribute packing at 0x0201F90C and the brightness
+   routines from 0x0201FF4C. Trace uses of 0x96 in game scripts and
+   check what happens before deletion. The [item26 replay](shift.md#script-sprites-on-both-engines)
+   checks both OAM buffers with original resources and synthetic commands.
    The [0xA81 replay](formats/rpg_ws.md#commands-0xa81-and-0xa82)
    covers mode 1, kinds 3–5 and modes 5–9. It still intercepts the loaders.
    Exercise the whole path through deck loading and display in a duel.

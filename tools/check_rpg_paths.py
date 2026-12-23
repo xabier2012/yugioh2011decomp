@@ -20,7 +20,7 @@ import pac
 import rpg_mes
 import rpg_refs
 import rpg_ws
-from check_map_models import MapModels, StoryArchives
+from check_map_models import REPLACEMENTS, MapModels, StoryArchives
 from check_shift import check, overlays
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
@@ -261,7 +261,7 @@ class StoryReplay(Replay):
             pc = self.addr[name]
             self.cpu.hook_add(UC_HOOK_CODE, self.intercept, name, begin=pc, end=pc)
         self.allocations, self.releases = [], []
-        self.maps = MapModels(self, STACK)
+        self.maps = MapModels(self, STACK, RETURN)
 
     def word(self, site):
         return struct.unpack("<I", self.cpu.mem_read(site, 4))[0]
@@ -515,6 +515,18 @@ class StoryReplay(Replay):
                     # Explicit alternative selector fixture. No hardware choice assumed.
                     cpu.mem_write(self.state + 0x7A0, struct.pack("<I", self.addr["func_ov031_0216c36c"]))
                 self.check_entry(stem, script, case, key, slot, targets[slot], selected, returned)
+            for row in rpg_ws.map_releases(script.code):
+                cpu.mem_write(start, initial)
+                cpu.context_restore(registers)
+                with self.maps.isolated():
+                    self.check_empty_release(stem, script, row)
+            if stem in REPLACEMENTS:
+                index, load, releases = REPLACEMENTS[stem]
+                for release in releases or (None,):
+                    cpu.mem_write(start, initial)
+                    cpu.context_restore(registers)
+                    with self.maps.isolated():
+                        self.check_replacement(stem, script, index, load, release)
         finally:
             cpu.mem_write(start, initial)
             cpu.context_restore(registers)
@@ -635,9 +647,10 @@ class StoryReplay(Replay):
         if self.trace:
             print(f"{label} label[{offset:#06x}]={raw.decode('shift_jis')!a} next={command:#x} IP={ip:#06x}")
         if command == 0x80:
-            self.check_model(label, script, handler, base, data)
+            with self.maps.isolated():
+                self.check_model(label, script, handler, base, data)
 
-    def check_model(self, label, script, handler, base, data):
+    def check_model(self, label, script, handler, base, data, *, expected_slot=None):
         """Follow command 0x80 on an empty slot into the overlay 28 model loader."""
         cpu, addr = self.cpu, self.addr
         index, *arguments = struct.unpack("<10I", cpu.mem_read(data + 4, 40))
@@ -651,8 +664,9 @@ class StoryReplay(Replay):
             if not raw or len(raw) >= 256 or cpu.mem_read(base + arg, len(raw) + 1) != raw + b"\0":
                 raise SystemExit(f"{label}: unexpected model argument {arg:#x}")
             names.append(raw.decode("ascii"))
-            self.references += 1
-        if not names[0] or index not in (0, 7):
+        if expected_slot is not None:
+            check(label + " replacement slot", index, expected_slot)
+        if not names[0] or index >= 25 or (expected_slot is None and index not in (0, 7)):
             raise SystemExit(f"{label}: unsupported first model or slot {index}")
         slot = addr["data_ov031_021c7ac8"] + index * 0x130
         if cpu.mem_read(slot + 4, 16) != bytes(16):
@@ -677,14 +691,105 @@ class StoryReplay(Replay):
         self.expect(UC_ARM_REG_R1, sp + 0x10C, model)
         if animation:
             self.expect(UC_ARM_REG_R2, sp + 0xC, animation)
-            self.animations.append(animation)
+            if expected_slot is None:
+                self.animations.append(animation)
         else:
             check(label + " no animation", cpu.reg_read(UC_ARM_REG_R2), 0)
         check(label + " model flags", cpu.reg_read(UC_ARM_REG_R3), 0)
-        self.models.append(model)
+        if expected_slot is None:
+            self.models.append(model)
+            self.references += sum(n is not None for n in names)
         if self.trace:
             print(f"{label} model[{index}]={model} animation={animation}")
-        self.maps.load(label, index, slot, names, model, animation)
+        self.maps.load(label, index, slot, names, model, animation, replacement=expected_slot is not None)
+
+    def start_map_window(self, ip, data):
+        check("pending map command", self.word(data), 0)
+        self.cpu.reg_write(UC_ARM_REG_R0, ip)
+        self.cpu.reg_write(UC_ARM_REG_R1, 0)
+        self.cpu.reg_write(UC_ARM_REG_R2, 0)
+        self.cpu.reg_write(UC_ARM_REG_SP, STACK)
+        self.cpu.reg_write(UC_ARM_REG_LR, RETURN)
+        self.until(self.addr["func_ov031_02162b4c"], self.addr["func_ov031_02165678"])
+
+    def check_empty_release(self, stem, script, row):
+        """Verify the literal slot and the real release target of each direct call."""
+        vm = self.addr["data_ov031_02198304"]
+        data = self.word(vm + 0x24)
+        self.start_map_window(row.start, data)
+        command, ip = self.command(f"{stem} call {row.call:#x}", script.code, vm, data)
+        check("empty map command", command, 0x81)
+        check("empty map command IP", ip, 0x1D3)
+        check("empty map argument", self.word(data + 4), row.slot)
+        self.until(self.addr["func_ov031_02165678"], self.addr["func_ov031_02162b4c"] + 0x48)
+        self.maps.check_single_release(row.slot)
+        # Stop before the VM clears the command, then read the same two
+        # words through its halfword reader, relative to the aligned base.
+        offset = data - self.word(vm + 0x28)
+        for i, half in enumerate((0x81, 0, row.slot, 0)):
+            check("VM release data", self.call("func_ov031_0215f760", offset + 2 * i), half)
+        self.maps.empty_calls += 1
+
+    def check_replacement(self, stem, script, index, load, release):
+        """Run stock command windows without restoring the heap between the load and release."""
+        cpu, addr, word = self.cpu, self.addr, self.word
+        vm = addr["data_ov031_02198304"]
+        base, data = word(vm + 0x28), word(vm + 0x24)
+        entry = addr["func_ov031_02162b4c"]
+        handler = addr["func_ov031_02165678"]
+        returned = entry + 0x48
+        label = f"{stem} map window {release if release is not None else load:#06x}"
+
+        def expect(command, ip, argument):
+            actual, position = self.command(label, script.code, vm, data)
+            check(label + " command", actual, command)
+            check(label + " IP", position, ip)
+            check(label + " argument", word(data + 4), argument)
+
+        def load_slot():
+            expect(0x80, 0x1B7, index)
+            self.check_model(label, script, handler, base, data, expected_slot=index)
+            self.until(addr["func_ov031_02162c88"] + 0x10C, returned)
+
+        def release_slot():
+            expect(0x81, 0x1D3, index)
+            self.until(handler, returned)
+            self.maps.check_single_release(index)
+            self.maps.cycles += 1
+
+        def wait(ticks):
+            self.until(returned, handler)
+            expect(0xA01, 0x1F48, ticks)
+            self.until(handler, RETURN)
+            check("wait cleared command", word(data), 0)
+            self.maps.check_wait(vm, ticks)
+            cpu.reg_write(UC_ARM_REG_SP, STACK)
+            cpu.reg_write(UC_ARM_REG_LR, RETURN)
+            self.until(addr["func_ov031_02162bcc"], handler)
+            check("resumed VM", word(vm + 0x14), 1)
+
+        self.start_map_window(load, data)
+        if release is None:
+            # These two scripts run the entire sequence without an IP change.
+            for cycle in range(3):
+                if cycle:
+                    wait(15)
+                    self.maps.replacements += 1
+                load_slot()
+                wait(15)
+                release_slot()
+        else:
+            # Finish the VM's command clear before supplying the second IP.
+            load_slot()
+            self.until(returned, entry + 0x54)
+            self.start_map_window(release, data)
+            release_slot()
+            wait(1)
+            load_slot()
+            self.maps.replacements += 1
+            self.maps.release_all(index)
+        if self.trace:
+            print(f"{label} OK, slot {index}, " + ("three cycles" if release is None else "one replacement"))
 
     def story_requests(self, stem, direct):
         """Run case 4 with a synthetic story path and no previous script in memory."""
@@ -1242,6 +1347,11 @@ def verify_story(root, files, trace=()):
     maps = replay.maps
     print(f"{root} map loads: {maps.loaded} models, {maps.animated} animations, "
           f"{maps.completed} released slots, {len(maps.missing)} missing paths")
+    if maps.empty_calls:
+        print(f"{root} command 0x81: {maps.empty_calls} direct calls on empty slots")
+    if maps.cycles:
+        print(f"{root} map windows: {maps.extra_models} models, {maps.cycles} command 0x81 releases, "
+              f"{maps.waits} waits, {maps.replacements} replacements")
     for path in sorted(set(maps.missing)):
         print(f"  lookup failed before decompression: {path}")
 

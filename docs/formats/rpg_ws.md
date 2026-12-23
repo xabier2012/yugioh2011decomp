@@ -230,6 +230,7 @@ converter looks for the first dot in the first 255 bytes and inserts
 | --- | --- | --- |
 | 97 paired scripts from synthetic story paths | [Case 4 at 0x0216B0BC](rpg_mes.md#requests-from-the-story-path) | PAC loads, [startup registrations](#startup-registrations), stop and cleanup. Direct mode covers requests only. |
 | 95 slot zero entries after command 3 | [Command 0x80](#map-loading-for-command-0x80) with an empty slot | 87 complete loads and releases, eight stops at a missing path |
+| 39 direct calls and eight sequences with a live map | [Command 0x81](#releasing-and-replacing-map-slots) and wait command 0xA01 | Empty slot checks, 16 waits and ten replacements |
 | 125 script names | 0x0216ADE0, after message setup | Script file request |
 | 506 animation names | 0x02168DD8 with the name supplied as a camera animation | Animation file request |
 | 202 distinct stems without extensions | [Command 0x550](#sprite-requests-for-command-0x550) with controlled inputs | 179 complete sprite sets and 23 first requests |
@@ -721,16 +722,15 @@ still calls `File_OpenLocalized`, then passes its null return to
 Removing the animation, third or fourth model of `pop01` separately
 in memory reproduced the same stop after one, two or three models.
 
-After each successful return, the test calls 0x02171A0C with the slot
-index and checks the four pointers, auxiliary links, pool flags,
-overlay allocation count and live heap blocks. It restores the
-pre-command heap and counters between isolated cases, including
+After each successful return, the test compares two ways to release
+the slot from the same state. It checks the four pointers, auxiliary
+links, pool flags, overlay allocation count and live heap blocks.
+It restores the pre-command heap and counters between isolated cases, including
 partial loads. Filesystem reads use the ROM's PACs at simulated
 cartridge bases. The test supplies square roots and division results
 and skips sound, interrupt waits, cache maintenance and SDK graphics
-resource setup and release. **Open** questions include which entries
-run in play, the sequence used to replace a map, texture uploads and
-rendering.
+resource setup and release. Which entries run in play, texture uploads
+and rendering remain open.
 
 **Occupied slot experiment.** In a separate controlled run, save the
 registers and six stack arguments at 0x0217173C. In `shift-handoff`
@@ -749,10 +749,85 @@ the release left five allocations, including the three earlier nodes.
 This tests two supplied call sequences. A caller that releases the
 slot first can produce a different result.
 
-Two release paths are known. With a supplied command 0x81, the dispatcher
-at 0x02165678 reaches 0x02162D9C. This adapter forwards the first argument
-to 0x02171A0C. The separate loop at 0x0217150C calls the same routine
-for every slot from 0 to 24.
+#### Releasing and replacing map slots
+
+To find a release in a script, list the instructions that set up the
+slot and call the wrapper at 0x01C4. The offsets are relative to the
+start of the bytecode. For example, the first row for `dae05` sets
+AX to 1 at 0x608E and calls the wrapper at 0x6091.
+
+```sh
+python tools/rpg_ws.py map-releases extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/dae05.lzws
+python tools/check_rpg_paths.py build/eur --trace-story dae05 --trace-story pop02 --trace-story lan03 --trace-story pop01 --trace-story std04
+```
+
+Across all 97 scripts the tool finds 39 direct calls in 12 scripts.
+Eight clear AX and 31 load a literal. The wrapper sign-extends AX into
+the word at data +4, then issues command 0x81. The replay starts each
+case at the setup instruction with an empty slot. It checks the slot
+number, the command, IP 0x01D3 and the return address from the
+dispatcher. These counts exclude indirect calls and say nothing about
+how often an entry runs in play.
+
+The 87 successful initial loads above each have two cleanup tests.
+
+* **One slot.** Command 0x81 at 0x02165678 reaches 0x02162D9C.
+  The adapter forwards the slot to 0x02171A0C. For each live auxiliary
+  object, 0x021733A4 removes nodes whose word at +8 points to the
+  corresponding layer in this slot.
+* **Scene reset.** Case 3 calls 0x0216AB88 at 0x0216B194. A first
+  pass removes group 1 nodes. The map nodes belong to group 0.
+  The sweep at 0x021714A4 clears seven lists, visiting the three map
+  lists in layer order 1, 3, 2. Only then does 0x0217150C call
+  0x02171A0C for slots 0 through 24. In `crs01`, the allocation count
+  goes from nine to six before the loop and to two afterwards. The
+  two story allocations survive both cleanup tests.
+
+The following bytecode sequences exercise releases with a live slot.
+All offsets in the table are supplied entry points. A dash means
+the VM reaches every release from the load without another supplied IP.
+
+| Script | Slot | First load | Separate release entries |
+| --- | ---: | --- | --- |
+| `dae05` | 1 | 0x6061 | — |
+| `pop02` | 2 | 0x3E3E | — |
+| `lan03` | 0 | 0x60CF | 0x4DD3, 0x5E15, 0x650C, 0x69FF |
+| `pop01` | 1 | 0x4A3C | 0x3700 |
+| `std04` | 0 | 0x6B6B | 0x470D |
+
+In each of the first two scripts, three loads alternate with three
+releases. Five waits of 15 updates separate the commands. The six other
+cases preload a slot, enter at the specified release, wait one update
+and reload the same slot. The heap stays live throughout each case.
+This adds 34 model loads, 12 releases by command 0x81, 16 waits and ten
+replacements to the initial load tests.
+
+Command 0xA01 reaches 0x02164DA4. With the mode flag clear, it sets
+VM status 2 and writes state 5 and the count to offsets +0xC8 and
++0xE4 of 0x021BCB24. The test calls 0x0216C214 once with the signed
+byte at +0x6C0 set to 1 to check that the count holds. It then sets
+the byte to zero and checks each decrement. At zero the state becomes
+1 and the test resumes the VM through 0x02162BCC. This exercises the
+countdown separately from the frame loop.
+
+**Editing just the second load.** Each of the first two scripts uses
+three copies of the same pair of paths. In a copy of the
+[path export](#edit-resource-paths), set the following replacements.
+
+| Script | Offset in data.bin | Replacement in paths.csv |
+| --- | --- | --- |
+| `dae05` | 0x27E0 | `data/crs01.nsbmd` |
+| `dae05` | 0x27F8 | `data/sys_crs01_wa.nsbmd` |
+| `pop02` | 0x236C | `data/crs01.nsbmd` |
+| `pop02` | 0x2382 | `data/sys_crs01_fl.nsbmd` |
+
+Run `ninja pac` and add `--rom build/eur/pac/yugioh2011_eur.nds` to
+the replay command. In the base, `shift-ov028`, `shift-ov031`,
+`shift-handoff` and `mod` links, only the middle load used `crs01`.
+The first and third kept `dae05_Dwobj` or `pop02_DwA`. Both scripts
+kept identical bytecode. Only these two members changed in the rebuilt
+ROM. Clearing the four replacement cells reproduced BYYP byte for byte.
+Use `ninja pac-sha1` to check restoration.
 
 #### Editing map layers
 

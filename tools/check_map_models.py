@@ -2,6 +2,7 @@
 
 import math
 import struct
+from contextlib import contextmanager
 
 import lz
 import pac
@@ -81,16 +82,35 @@ def math_result(cpu, access, address, size, value, user):
         cpu.mem_write(address, struct.pack("<q", quotient))
 
 
+# BYYP bytecode offsets. The first two windows contain three complete
+# load/wait/release cycles. The other windows start at a release and
+# need a separate load to populate the same slot first.
+# Each tuple holds the map slot, initial load IP and release entry IPs.
+REPLACEMENTS = {
+    "dae05": (1, 0x6061, ()),
+    "pop02": (2, 0x3E3E, ()),
+    "lan03": (0, 0x60CF, (0x4DD3, 0x5E15, 0x650C, 0x69FF)),
+    "pop01": (1, 0x4A3C, (0x3700,)),
+    "std04": (0, 0x6B6B, (0x470D,)),
+}
+
+
 class MapModels:
     """Check command 0x80 from the first request through slot release or the first missing path."""
 
-    def __init__(self, replay, stack):
+    def __init__(self, replay, stack, return_pc):
         self.replay = replay
+        self.stack, self.return_pc = stack, return_pc
         self.loaded = 0
         self.animated = 0
         self.completed = 0
         self.missing = []
+        self.cycles = self.waits = self.replacements = self.extra_models = self.empty_calls = 0
         cpu, addr, word = replay.cpu, replay.addr, replay.word
+        self.heads = tuple(addr["data_ov031_021c" + suffix] for suffix in ("698c", "6990", "6980"))
+        self.release_calls = []
+        release = addr["func_ov031_02171a0c"]
+        cpu.hook_add(UC_HOOK_CODE, self.observe_release, begin=release, end=release)
         cpu.mem_map(0x04000000, 0x1000)
         for port in (0x040002B4, 0x040002A0):
             cpu.hook_add(UC_HOOK_MEM_READ, math_result, begin=port, end=port)
@@ -161,17 +181,44 @@ class MapModels:
             if cpu.mem_read(result, len(raw)) != raw:
                 raise SystemExit(f"{story.path}: expanded resource differs")
             if name == "func_ov028_02150574":
-                self.animated += 1
                 self.animation = result
             else:
-                self.loaded += 1
                 section = pac.u32(raw, 0x10)
                 if raw[section:section + 4] != b"MDL0":
                     raise SystemExit(f"{story.path}: missing MDL0")
                 entries = section + 8 + pac.u16(raw, section + 14)
                 self.payloads.append((story.path, result, result + section + pac.u32(raw, entries + 4)))
 
-    def load(self, label, index, slot, names, model, animation):
+    @contextmanager
+    def isolated(self):
+        """Restore partial failures and only reset heap state between independent replays."""
+        story = self.replay
+        resources = {story.word(story.state + offset) for offset in (0x6B0, 0x6B4, 0x6B8)} - {0}
+        self.baseline = self.blocks | resources
+        self.script_count = len(resources)
+        self.check_heap(self.baseline)
+        self.release_calls.clear()
+        self.payloads = []
+        with self.saved_allocations():
+            yield
+
+    @contextmanager
+    def saved_allocations(self):
+        story = self.replay
+        cpu, addr = story.cpu, story.addr
+        saved = [(site, bytes(cpu.mem_read(site, count))) for site, count in (
+            (story.HEAP, story.HEAP_SIZE), (addr["gGameState"], 0x3C),
+            (addr["gOverlayState"] + 0x28, 4), (story.local + 4, 4), story.story_bss,
+        )]
+        releases = len(story.releases)
+        try:
+            yield
+        finally:
+            for site, data in saved:
+                cpu.mem_write(site, data)
+            del story.releases[releases:]
+
+    def load(self, label, index, slot, names, model, animation, *, replacement):
         story = self.replay
         cpu, addr, word = story.cpu, story.addr, story.word
         check("initialized map context", cpu.reg_read(UC_ARM_REG_R0), self.context)
@@ -195,17 +242,9 @@ class MapModels:
                 missing = path
                 break
             reads.extend(((0, 4), (0, len(blob))))
-        # Preserve the script and message allocations, including the zero-byte list.
-        resources = {word(story.state + offset) for offset in (0x6B0, 0x6B4, 0x6B8)} - {0}
-        expected = self.blocks | resources
-        self.check_heap(expected)
-        saved = bytes(cpu.mem_read(story.HEAP, story.HEAP_SIZE))
-        counter = addr["gOverlayState"] + 0x28
-        attempts = word(counter)
+        self.check_heap(self.baseline)
         state = addr["gGameState"]
-        callback_state = bytes(cpu.mem_read(state, 0x3C))
         ticks = word(state + 0x38)
-        releases = len(story.releases)
         story.reads = []
         stop = addr["func_ov031_02162c88"] + 0x10C
         cpu.ctl_remove_cache(stop, stop + 4)
@@ -217,33 +256,97 @@ class MapModels:
         check("model callback count", word(state + 0x38), ticks + len(self.payloads) + bound)
         if story.requests or story.reads != reads:
             raise SystemExit(f"{label}: unexpected model requests or reads {story.reads}")
+        if replacement:
+            self.extra_models += len(self.payloads)
+        else:
+            self.loaded += len(self.payloads)
+            self.animated += bool(self.animation)
         if missing:
             check("missing path", cpu.reg_read(UC_ARM_REG_R0), 0)
             check("missing member", story.blob is None and story.path == missing, True)
             check("first layer before failure", word(slot + 4), self.objects if bound else 0)
+            if replacement:
+                raise SystemExit(f"{label}: missing replacement resource {missing}")
             self.missing.append(missing)
         else:
             self.check_layers(label, index, slot, layers, animation)
-            story.call("func_ov031_02171a0c", index)
-            for offset in (4, 8, 12, 16, 0x18, 0x1C, 0x28, 0x2C, 0x38, 0x3C):
-                check("released layer", word(slot + offset), 0)
-            for i in range(len(self.payloads)):
-                check("object returned", cpu.mem_read(self.objects + i * 0x664 + 4, 1)[0], 0)
-                check("model returned", cpu.mem_read(self.models + i * 0x64 + 4, 1)[0], 0)
-            check("animation returned", cpu.mem_read(self.animations + 4, 1)[0], 0)
-            self.check_heap(expected)
-            check("overlay count after map release", word(story.local + 4), len(resources))
-            self.completed += 1
+            if not replacement:
+                # Compare the single-slot command and the scene reset from the
+                # same loaded map. Reuse the load command's slot argument for 0x81.
+                with self.saved_allocations():
+                    args = word(addr["data_ov031_02198304"] + 0x24) + 4
+                    check("loaded slot argument", word(args), index)
+                    story.call("func_ov031_02165678", 0x81, args)
+                    self.check_single_release(index)
+                self.release_all(index)
+                self.completed += 1
         if story.trace:
-            print(f"{label} loaded {len(self.payloads)} models, "
-                  + (f"missing {missing}" if missing else "slot released"))
-        # Failed loads have no normal return. Isolate their partial state and
-        # reset the main allocation counter for the separate script cleanup test.
-        cpu.mem_write(story.HEAP, saved)
-        cpu.mem_write(state, callback_state)
-        cpu.mem_write(counter, struct.pack("<I", attempts))
-        cpu.mem_write(story.local + 4, struct.pack("<I", len(resources)))
-        del story.releases[releases:]
+            outcome = f"missing {missing}" if missing else ("slot live" if replacement else "slot released")
+            print(f"{label} loaded {len(self.payloads)} models, {outcome}")
+
+    def observe_release(self, cpu, pc, size, user):
+        self.release_calls.append((cpu.reg_read(UC_ARM_REG_R0), cpu.reg_read(UC_ARM_REG_LR)))
+
+    def check_wait(self, vm, ticks):
+        """Check command 0xA01 and the countdown called from state 5."""
+        story = self.replay
+        state, word = story.state, story.word
+        check("suspended VM", word(vm + 0x14), 2)
+        check("map wait state", word(state + 0xC8), 5)
+        check("map wait count", word(state + 0xE4), ticks)
+        check("map wait gate", story.cpu.mem_read(state + 0x6C0, 1)[0], 0)
+        # Run a held update separately before counting the unblocked ones.
+        story.cpu.mem_write(state + 0x6C0, b"\x01")
+        story.call("func_ov031_0216c214")
+        check("held map wait", word(state + 0xE4), ticks)
+        check("held map state", word(state + 0xC8), 5)
+        story.cpu.mem_write(state + 0x6C0, b"\x00")
+        for remaining in reversed(range(ticks)):
+            story.call("func_ov031_0216c214")
+            check("map wait remaining", word(state + 0xE4), remaining)
+            check("map resume state", word(state + 0xC8), 5 if remaining else 1)
+        self.waits += 1
+
+    def check_single_release(self, index):
+        # The adapter tail-calls the release function, preserving the dispatcher's LR.
+        self.check_released(index, [(index, self.replay.addr["func_ov031_02165678"] + 0x9AC)])
+
+    def release_all(self, index):
+        # Case 3 calls the full reset at 0x0216B194 before running the new script.
+        story = self.replay
+        cpu, word = story.cpu, story.word
+        loop = story.addr["func_ov031_0217150c"]
+        nodes = [word(self.heads[i]) for i in (0, 2, 1) if word(self.heads[i])]
+        before = word(story.local + 4)
+        releases = len(story.releases)
+        cpu.reg_write(UC_ARM_REG_SP, self.stack)
+        cpu.reg_write(UC_ARM_REG_LR, self.return_pc)
+        story.until(story.addr["func_ov031_0216ab88"], loop)
+        # The seven-list sweep precedes the 25-slot loop. Layer 3 is
+        # swept before layer 2, even though their objects load in order.
+        if story.releases[releases:] != nodes or any(map(word, self.heads)):
+            raise SystemExit("scene reset did not release all layer nodes before the slot loop")
+        check("overlay count before slot loop", word(story.local + 4), before - len(nodes))
+        story.until(loop, self.return_pc)
+        self.check_released(index, [(slot, loop + 0x10) for slot in range(25)])
+
+    def check_released(self, index, calls):
+        story = self.replay
+        cpu, word = story.cpu, story.word
+        if self.release_calls != calls:
+            raise SystemExit(f"unexpected map release calls: {self.release_calls}")
+        self.release_calls.clear()
+        slot = story.addr["data_ov031_021c7ac8"] + index * 0x130
+        for offset in (4, 8, 12, 16, 0x18, 0x1C, 0x28, 0x2C, 0x38, 0x3C):
+            check("released layer", word(slot + offset), 0)
+        for head in self.heads:
+            check("released layer list", word(head), 0)
+        for i in range(len(self.payloads)):
+            check("object returned", cpu.mem_read(self.objects + i * 0x664 + 4, 1)[0], 0)
+            check("model returned", cpu.mem_read(self.models + i * 0x64 + 4, 1)[0], 0)
+        check("animation returned", cpu.mem_read(self.animations + 4, 1)[0], 0)
+        self.check_heap(self.baseline)
+        check("overlay count after map release", word(story.local + 4), self.script_count)
 
     def check_layers(self, label, index, slot, layers, animation):
         story = self.replay
@@ -275,6 +378,18 @@ class MapModels:
             check("animation record", word(obj + 0x184), self.animations if not i and animation else 0)
             count += 1
         check("loaded models", len(self.payloads), count)
+        nodes = 0
+        for i, head in enumerate(self.heads):
+            node = word(head)
+            check("layer node present", bool(node), bool(layers[i + 1]))
+            if node:
+                nodes += 1
+                check("first layer node", word(node), 0)
+                check("last layer node", word(node + 4), 0)
+                check("layer node owner", word(node + 8), slot + 0x14 + 0x10 * i)
+                check("layer node group", word(node + 0x10), 0)
+        check("overlay count with map", word(story.local + 4),
+              self.script_count + count + nodes + bool(animation))
         check("animation loaded", bool(self.animation), bool(animation))
         if animation:
             check("animation buffer", word(self.animations + 0x18), self.animation)

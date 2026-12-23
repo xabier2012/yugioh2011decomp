@@ -73,6 +73,42 @@ def test_short_registration_block():
         ws.registrations(startup_code()[:0x11E])
 
 
+def release_code():
+    code = bytearray(b"\x90" * 0x204)
+    code[0x1C4:0x1DE] = bytes.fromhex("5299 a30800 89160a00 c70604008100 c70606000000 a10801 5ac3")
+    code[0x1F0:0x1FB] = bytes.fromhex("33c0 e8cfff b81800 e8c9ff")
+    return code
+
+
+def test_map_release_listing(tmp_path):
+    source = tmp_path / "test.lzws"
+    source.write_bytes(ws.Script(SCRIPT.source, 0, bytes(release_code()), SCRIPT.data).pack())
+    stream = io.StringIO()
+    ws.list_map_releases(source, stream)
+    assert stream.getvalue().splitlines() == [
+        "slot,setup_offset,call_offset", "0,0x01f0,0x01f2", "24,0x01f5,0x01f8",
+    ]
+
+
+@pytest.mark.parametrize("offset, value, error", [
+    (0x1CF, 6, "wrapper"), (0x1D1, 0x80, "wrapper"), (0x1F5, 0xBB, "unknown map slot"),
+    (0x1F6, 25, "invalid map slot"), (0x203, 0xE8, "incomplete instruction"),
+])
+def test_bad_map_release(offset, value, error):
+    code = release_code()
+    code[offset] = value
+    with pytest.raises(ValueError, match=error):
+        ws.map_releases(bytes(code))
+
+
+def test_map_release_ignores_operand_bytes():
+    code = release_code()
+    # 0xE8 at 0x1F8 belongs to the preceding MOV immediate.
+    code[0x1F7] = 0xB9
+    code[0x1F5:0x1F7] = b"\x90\x90"
+    assert ws.map_releases(bytes(code)) == [ws.MapRelease(0x1F0, 0x1F2, 0)]
+
+
 def label_script(prologue=b"\x51\x52", data=b"abc\0abc\0next"):
     code = bytearray(startup_code())
     prefix = (len(code) + 1) & 14

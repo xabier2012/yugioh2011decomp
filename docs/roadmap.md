@@ -358,10 +358,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     copies each label, then 95 scripts enter [map loading](formats/rpg_ws.md#map-loading-for-command-0x80).
     The linked replay loads 322 models and six animations. It releases
     87 slots and stops at the first missing file in eight scripts.
-    Next, check when the script releases a slot before replacing it.
-    Reusing it directly can leave auxiliary layer nodes behind. Check
-    which entries run in a game before interpreting the missing paths
-    as visible failures.
+    The [map replacement tests](formats/rpg_ws.md#releasing-and-replacing-map-slots)
+    compare command 0x81 with the 25-slot reset, check 39 direct calls
+    on empty slots and follow ten replacements across five scripts.
+    Next, load several slots together and verify that releasing one
+    preserves the others. Check which entries run in a game before
+    interpreting the missing paths as visible failures.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and
     animations from resource names, binary records and optional texture blocks.
 36. [Model palettes](formats/nsb.md#edit-model-colors) expose 858,272

@@ -1183,7 +1183,10 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0215F740, "ov008"),
             (0x0215F75C, "ov031"),
             # Story VM fetch, startup data, opcode dispatch, registrations and stop flag.
+            (0x0215CD78, "ov031"),
+            (0x0215F784, "ov031"),
             (0x0215F7A4, "ov031"),
+            (0x0215F7D8, "ov031"),
             *[(site, "ov031") for site in range(0x02162AD0, 0x02162ADC, 4)],
             (0x02162B00, "ov031"),
             *[(site, "ov031") for site in range(0x02162B3C, 0x02162B48, 4)],
@@ -1198,6 +1201,8 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02162C80, "main"),
             (0x02162C84, "ov031"),
             (0x02162DA8, "ov031"),
+            (0x02164DFC, "ov031"),
+            (0x02164E00, "ov031"),
             (0x02166644, "ov031"),
             # RPG path mode is in overlay 28. Prefixes and both wrappers move with 31.
             (0x02166A28, "ov028"),
@@ -1241,7 +1246,8 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02167CC4, "main"),
             (0x02167D04, "ov031"),
             (0x02167D08, "ov031"),
-            *[(site, "ov031") for site in range(0x0216C18C, 0x0216C198, 4)],
+            *[(site, "ov031") for site in range(0x0216C188, 0x0216C19C, 4)],
+            (0x0216C248, "ov031"),
             *[(site, "ov031") for site in range(0x0216C2EC, 0x0216C308, 4)],
             # Command 0x400, background file wrappers, context and extension table.
             (0x02167E38, "ov031"),
@@ -1288,6 +1294,8 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0216CB64, "ov031"),
             (0x02170560, "ov031"),
             (0x02170564, "ov031"),
+            *[(site, "ov031") for site in range(0x021714E4, 0x02171500, 4)],
+            (0x02171508, "ov031"),
             *[(site, "ov031") for site in range(0x021719EC, 0x02171A0C, 4)],
             (0x02171AC8, "ov031"),
             (0x02171ACC, "ov031"),
@@ -1300,7 +1308,7 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02173040, "ov031"),
             (0x02173044, "ov031"),
             (0x02173234, "ov031"),
-            *[(site, "ov031") for start in (0x02173450, 0x02173468, 0x02173480)
+            *[(site, "ov031") for start in (0x02173408, 0x02173420, 0x02173450, 0x02173468, 0x02173480)
               for site in (start, start + 4)],
             (0x021742AC, "ov031"),
             *[(site, "ov031") for site in range(0x0217378C, 0x021737C4, 4)],

@@ -188,6 +188,15 @@ In `shift-handoff`, the `pop01` replay also caught 13 individual
 instruction changes affecting allocation counts, the initial vector,
 layer links, callbacks, path copies, reference counts and release.
 
+The [map replacement replay](formats/rpg_ws.md#releasing-and-replacing-map-slots)
+adds 20 pointer checks in overlay 31 for the interpreter, countdown,
+list heads and reset calls. Flipping bit zero at each site separately
+failed in `shift`, `shift-ov031` and `shift-handoff`. The base replay
+of `dae05` caught seven separate instruction changes in RAM. Five
+affected VM suspension, the wait state, its gate, decrement or resume.
+Two shortened the slot loop or changed the node field used to find
+the layer owner.
+
 Two more pointers at 0x021CF230 and 0x021CF240 in overlay 6 refer to
 local ARM functions at 0x021522F4 and 0x02152364. Overlay 2 uses those
 addresses for its dispatcher and stage table. The two functions in 6

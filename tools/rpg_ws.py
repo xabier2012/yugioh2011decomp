@@ -2,6 +2,7 @@
 """Edit fixed-width operands and data in BYYP RPG scripts.
 
 Usage:
+    python tools/rpg_ws.py map-releases extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/dae05.lzws
     python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac extract/eur_pac/rpg_ws
     python tools/rpg_ws.py build source.lzws edits/source.lzws build/source.lzws
 """
@@ -130,6 +131,56 @@ def list_registrations(source: Path, stream: TextIO) -> None:
     writer.writerow(["slot", "code_csv_offset", "target"])
     for row in rows:
         writer.writerow([row.slot, f"0x{row.operand:04x}", f"0x{row.target:04x}"])
+
+
+@dataclass(frozen=True)
+class MapRelease:
+    start: int
+    call: int
+    slot: int
+
+
+def map_releases(code: bytes) -> list[MapRelease]:
+    """Find direct calls to BYYP's command 0x81 wrapper with a literal slot in AX."""
+    wrapper = 0x1C4
+    prefix = (len(code) + 1) & 14
+    # Save DX, sign-extend AX into the slot at data + 4, write the
+    # two command halves, read the result at +0x104 and restore DX.
+    expected = struct.pack(
+        "<3sHHH6HBH2s", b"\x52\x99\xa3", prefix + 4, 0x1689, prefix + 6,
+        0x06C7, prefix, 0x81, 0x06C7, prefix + 2, 0, 0xA1, prefix + 0x104, b"\x5a\xc3",
+    )
+    if code[wrapper:wrapper + len(expected)] != expected:
+        raise ValueError("unexpected command 0x81 wrapper")
+    previous = b""
+    end = 0
+    rows = []
+    for pc, size, _, _ in Cs(CS_ARCH_X86, CS_MODE_16).disasm_lite(code, 0):
+        end = pc + size
+        if size == 3 and code[pc] == 0xE8:
+            target = (end + struct.unpack_from("<h", code, pc + 1)[0]) & 0xFFFF
+            if target == wrapper:
+                if previous == b"\x33\xc0":
+                    slot = 0
+                elif len(previous) == 3 and previous[0] == 0xB8:
+                    slot = int.from_bytes(previous[1:], "little")
+                else:
+                    raise ValueError(f"unknown map slot before call at {pc:#x}")
+                if slot >= 25:
+                    raise ValueError(f"invalid map slot {slot} before call at {pc:#x}")
+                rows.append(MapRelease(pc - len(previous), pc, slot))
+        previous = code[pc:end]
+    if end != len(code):
+        raise ValueError(f"incomplete instruction at {end:#x}")
+    return rows
+
+
+def list_map_releases(source: Path, stream: TextIO) -> None:
+    rows = map_releases(parse(source.read_bytes()).code)
+    writer = csv.writer(stream, lineterminator="\n")
+    writer.writerow(["slot", "setup_offset", "call_offset"])
+    for row in rows:
+        writer.writerow([row.slot, f"0x{row.start:04x}", f"0x{row.call:04x}"])
 
 
 @dataclass(frozen=True)
@@ -417,6 +468,8 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     slots = commands.add_parser("registrations", help="list startup slots and their editable code.csv rows")
     slots.add_argument("source", type=Path)
+    releases = commands.add_parser("map-releases", help="list direct calls to release a map slot")
+    releases.add_argument("source", type=Path)
     dump = commands.add_parser("export", help="split one script or a directory tree")
     dump.add_argument("source", type=Path)
     dump.add_argument("output", type=Path)
@@ -438,6 +491,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "registrations":
         list_registrations(args.source, sys.stdout)
+    elif args.command == "map-releases":
+        list_map_releases(args.source, sys.stdout)
     elif args.command == "export":
         export(args.source, args.output, paths_only=args.paths_only, labels_only=args.labels_only)
     else:

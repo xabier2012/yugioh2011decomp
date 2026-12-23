@@ -167,6 +167,17 @@ script code. The static check covers 22 additional references. In
 two selector inputs, copied state, argument truncation, array clear
 and field bounds.
 
+The [case 5 replay](formats/rpg_ws.md#following-command-3) checks a
+stack copy, the aligned script data base and two map path buffers.
+The static checker also covers 18 references in the interpreter
+adapters and model handlers. Flipping bit zero at each site in an
+isolated copy failed the check in `shift`, `shift-ov031` and
+`shift-handoff`. The linked replay also rejected seven individual
+instruction changes in `shift-ov031`. In `crs01`, they changed the
+copy source or destination, a register or stack argument to 0x0217173C,
+the model path pointer or the flags. In `pop01`, the changed instruction
+shifted the animation pointer by four bytes.
+
 Two more pointers at 0x021CF230 and 0x021CF240 in overlay 6 refer to
 local ARM functions at 0x021522F4 and 0x02152364. Overlay 2 uses those
 addresses for its dispatcher and stage table. The two functions in 6

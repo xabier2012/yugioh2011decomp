@@ -16,7 +16,8 @@ ninja pac-sha1
 ```
 
 Open a directory such as `extract/eur_pac/rpg_ws/RPG_SCRIPT_J/bad01.lzws/`.
-Each new export has three editable files per script.
+Each new export has three editable files per script and a fourth for
+the 96 scripts with a recognized label.
 
 * `code.csv` lists instructions at byte offsets from the start of the
   code. Edit the **value** column. Keep every offset exactly once with its
@@ -27,6 +28,8 @@ Each new export has three editable files per script.
   but cannot check the meaning of individual data references.
 * [`paths.csv`](#edit-resource-paths) lets you redirect individual resource
   paths while keeping the binary data file intact.
+* [`label.csv`](#edit-script-labels) edits the string copied by command 3
+  when the interpreter enters slot zero.
 
 Here is a synthetic listing.
 
@@ -61,6 +64,47 @@ modes and the unknown word at 0x34 fixed. The disassembly uses
 Capstone's 16-bit x86 notation. The build checks instruction boundaries
 and operand ranges. It cannot establish whether a change is valid for
 the game interpreter. Test edited scripts in the game.
+
+## Edit script labels
+
+Use the UTF-8 `label.csv` in a fresh export. To add just this table
+to older script directories, run the following commands. The exporter
+refuses to overwrite existing tables and skips `duel02`, which starts
+with another command.
+
+```sh
+python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac extract/eur_pac/rpg_ws --labels-only
+python tools/configure.py eur --rpg-ws extract/eur_pac/rpg_ws
+```
+
+Edit only **replacement**. The other columns give the offset in
+`data.bin`, the capacity in **Shift JIS bytes** before the NUL and
+the original text. A blank replacement leaves the binary data alone.
+Use one line of text that round-trips through Shift JIS. The writer
+rejects embedded NULs, overflow and conflicting edits. It zero-fills
+the unused bytes of shorter strings. The table refers to the extracted
+script's slot zero even if a separate code edit redirects that slot.
+
+Try these four replacements together in a copy of the export.
+
+| Script | Table | Offset | Replacement |
+| --- | --- | --- | --- |
+| `crs01` | `label.csv` | 0x2B1A | `TEST` (4 of 22 bytes) |
+| `s_0010` | `label.csv` | 0x33BE | `テスト` (6 of 6 bytes) |
+| `crs01` | `paths.csv` | 0x2B32 | `data/wht01.nsbmd` |
+| `pop01` | `paths.csv` | 0x283C | `data/pop04.nsbta` |
+
+```sh
+ninja pac
+python tools/check_rpg_paths.py build/eur build/eur/shift-ov031 build/eur/shift-handoff build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --trace-story crs01 --trace-story s_0010 --trace-story pop01 --trace-story duel02 --trace-story debug_map_o
+```
+
+Only the three edited members changed. In all four builds the
+[linked replay](#following-command-3) copied the new strings and
+passed `/RPG3D_MAP/wht01.LZnsbmd` and `/RPG3D_MAP_ANIM/pop04.LZnsbta`
+to the model loader in the respective scripts. Non-ASCII text appears
+as Unicode escapes in the trace. Clear all four replacements and run
+`ninja pac-sha1` to reproduce the original ROM.
 
 ## Edit resource paths
 
@@ -577,22 +621,52 @@ The test checks the initial IP, executes the first instruction and runs
 to the command dispatcher at 0x02165678. For all 388 entries, the six
 bytes before the current IP encode a store of the observed command to
 the first data word. The 112 immediate stops run through command 1 and
-return to the caller. Other commands stop at dispatch. These are isolated
-entries with synthetic state. A complete story scene remains open.
+return to the caller. Slot zero also continues through command 3 as
+described below. These are isolated entries with synthetic state.
+A complete story scene remains open.
 
 #### Following command 3
 
-A separate check on the unedited base link continued the case 5
-slot 0 runs from the first command. In 96 scripts this is command 3.
-Read the argument at data + 4. For a nonzero argument, 0x0215F744
-adds it to the aligned VM argument base at 0x02198304 + 0x28. At
-0x02162C34, compare the string at SP with that source, including the
-terminator. The 96 copies contained 6–38 bytes before the terminator.
-The arguments were 0x2B26 in `crs01` and 0x33BE in `s_0010`.
+**Static decoding.** In 96 scripts, the slot zero prologue loads AX
+with an immediate and calls the helper at script offset 0xCE. The helper
+writes the argument at data + 4 and issues command 3 at IP 0xDD.
+The [editor](#edit-script-labels) subtracts the data alignment prefix
+from the argument. For `crs01`, 0x2B26 − 12 gives 0x2B1A. For
+`s_0010` the prefix is zero. Resolving the pointer matters because
+one script contains its label twice. The original 96 strings contain
+6–38 bytes each and decode to 92 distinct Shift JIS labels.
 
-Continue to 0x02165678 again. In 95 cases the next command was 0x80
-at IP 0x01B7. In `debug_map_o` it was 0x901 at IP 0x1D50. The remaining
-script, `duel02`, started with 0x10A and never entered this check.
+**Linked execution.** In case 5, 0x0215F744 adds the nonzero argument
+to the base at 0x02198304 + 0x28. The replay checks both pointers at
+0x02162C30, fills the 256-byte stack buffer with a marker and checks
+the copy at 0x02162C34, including the NUL and untouched tail. The
+handler immediately frees that stack space. Display of these labels
+has not been established.
+
+The next dispatch at 0x02165678 is command 0x80 at IP 0x01B7 in 95
+scripts. In `debug_map_o` it is 0x901 at IP 0x1D50. The remaining
+script, `duel02`, starts with 0x10A at IP 0x0558 and skips the copy.
+
+For 0x80 the adapter at 0x02162C88 takes an index and nine offsets.
+The replay checks four registers and six stack arguments at 0x0217173C.
+The index is zero except for 7 in `__kishida_test`. Zero offsets stay
+null. The other 359 arguments point to 353 model paths, five texture
+animations and one joint animation. The test starts with empty model
+slots at 0x021C7AC8, stride 0x130. It checks the original name saved
+at 0x021C69C8 and the first call to 0x02150184 in overlay 28.
+
+| Argument | Unedited requests | Lowercase member matches |
+| --- | ---: | ---: |
+| R1, `/RPG3D_MAP/` | 95 | 88 |
+| R2, `/RPG3D_MAP_ANIM/` | 6 | 6 |
+
+Seven original requests use the spelling `deul` with suffixes
+`02a`, `02b`, `03a`, `03b`, `20`, `21` and `22`. None matches a member
+of `RPG3D_MAP.pac`. The replay reports these names and stops at
+the loader entry. In the disassembly, 0x02150184 calls 0x021504F4
+for the model and 0x02150574 for a non-null animation. Both call
+0x0214CA4C with the path in R0. File lookup, subsequent models,
+release of occupied slots and rendering remain open.
 
 ### Redirecting slot zero
 

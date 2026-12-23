@@ -202,8 +202,9 @@ index and text archives from one directory of JSON Lines files.
 For [Japanese RPG script message lists](rpg_mes.md), use `--rpg-mes`
 with `RPG_SCRIPT_J/*.lzmes.jsonl` files.
 For [RPG script operands and data](rpg_ws.md), use `--rpg-ws` with
-directories containing `code.csv`, `data.bin` and an optional
-[`paths.csv`](rpg_ws.md#edit-resource-paths).
+directories containing `code.csv` and `data.bin`. Optional tables edit
+[`paths.csv`](rpg_ws.md#edit-resource-paths) and
+[`label.csv`](rpg_ws.md#edit-script-labels) strings in place.
 Run [`ninja rpg-refs`](rpg_ws.md#check-paths-in-the-rebuilt-rom) to
 compare candidate resources in the repacked and original ROMs.
 For [game messages and duel dialogue](game_text.md) in `bin2.pac`,

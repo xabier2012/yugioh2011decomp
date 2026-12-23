@@ -273,29 +273,97 @@ def build_paths(template: bytes, data: bytes, stream: TextIO) -> bytes:
     return bytes(result)
 
 
-def export(source: Path, output: Path, *, paths_only: bool = False) -> None:
+def entry_label(script: Script, target: int) -> tuple[int, bytes] | None:
+    """Resolve the string passed to command 3 at a known slot-zero entry."""
+    code = script.code
+    for prologue in (b"\x51\x52\x56\x57\x33\xf6\x33\xff", b"\x51\x52\x56", b"\x51\x52"):
+        if code.startswith(prologue, target):
+            pos = target + len(prologue)
+            break
+    else:
+        return None
+    if pos + 6 > len(code):
+        return None
+    mov, argument, call, relative = struct.unpack_from("<BHBH", code, pos)
+    if mov != 0xB8 or call != 0xE8 or (pos + 6 + relative) & 0xFFFF != 0xCE:
+        return None
+    # DS starts on the preceding paragraph, before the even-aligned data.
+    prefix = (len(code) + 1) & 0xE
+    helper = struct.pack("<3sH2sH3H", b"\x33\xdb\xa3", prefix + 4, b"\x89\x1e",
+                         prefix + 6, 0x06C7, prefix, 3)
+    if code[0xCE:0xDD] != helper:
+        raise ValueError("unexpected command 3 helper")
+    offset = argument - prefix
+    if not argument or not 0 <= offset < len(script.data):
+        raise ValueError("invalid command 3 label pointer")
+    end = script.data.find(b"\0", offset, offset + 256)
+    if end <= offset:
+        raise ValueError("expected a nonempty label terminated within 256 bytes")
+    raw = script.data[offset:end]
+    if raw.decode("shift_jis").encode("shift_jis") != raw:
+        raise ValueError("label does not round-trip through Shift JIS")
+    return offset, raw
+
+
+def startup_label(script: Script) -> tuple[int, bytes] | None:
+    if not script.code.startswith(b"\x33\xc0\xe8"):
+        return None
+    return entry_label(script, registrations(script.code)[0].target)
+
+
+def build_label(script: Script, data: bytes, stream: TextIO) -> bytes:
+    label = startup_label(script)
+    if label is None:
+        raise ValueError("no slot-zero label for label.csv")
+    pos, raw = label
+    reader = csv.reader(stream, strict=True)
+    row = next(reader, None)
+    fields = next(reader, [])
+    if row != PATH_FIELDS or len(fields) != 4 or next(reader, None) is not None:
+        raise ValueError("expected a label.csv header and one four-column row")
+    offset, capacity, original, replacement = fields
+    if (int(offset, 0), int(capacity), original) != (pos, len(raw), raw.decode("shift_jis")):
+        raise ValueError("label.csv offset, capacity or original differs")
+    if not replacement:
+        return data
+    encoded = replacement.encode("shift_jis")
+    if encoded.decode("shift_jis") != replacement or any(c in replacement for c in "\0\r\n"):
+        raise ValueError("expected a single line of reversible Shift JIS text")
+    if len(encoded) > len(raw):
+        raise ValueError(f"label exceeds {len(raw)} bytes")
+    end = pos + len(raw) + 1
+    updated = encoded.ljust(end - pos, b"\0")
+    if data[pos:end] not in (raw + b"\0", updated):
+        raise ValueError(f"conflicting binary or path edit at {offset}")
+    return data[:pos] + updated + data[end:]
+
+
+def export(source: Path, output: Path, *, paths_only: bool = False, labels_only: bool = False) -> None:
     tree = source.is_dir()
-    files = ("paths.csv",) if paths_only else ("code.csv", "data.bin", "paths.csv")
+    files = ("code.csv", "data.bin", "paths.csv", "label.csv")
+    if paths_only or labels_only:
+        files = ("paths.csv",) if paths_only else ("label.csv",)
     tables = {}
     for path in sorted(source.rglob("*.lzws")) if tree else [source]:
         if not path.is_file():
             continue
         folder = output / path.relative_to(source) if tree else output
-        if paths_only and not folder.is_dir():
+        if (paths_only or labels_only) and not folder.is_dir():
             continue
-        if paths_only and not all(
+        if (paths_only or labels_only) and not all(
             (folder / name).is_file() for name in ("code.csv", "data.bin")
         ):
             raise ValueError(f"missing code.csv or data.bin in {folder}")
         for name in files:
             if (folder / name).exists():
                 raise ValueError(f"refusing to overwrite {folder / name}")
-        tables[folder] = parse(path.read_bytes())
+        script = parse(path.read_bytes())
+        tables[folder] = script, None if paths_only else startup_label(script)
     if not tables:
         raise ValueError(f"no matching scripts in {source} for {output}")
-    for folder, script in tables.items():
+    for folder, (script, label) in tables.items():
         folder.mkdir(parents=True, exist_ok=True)
-        if not paths_only:
+        if "code.csv" in files:
             listing = instructions(script.code)
             with (folder / "code.csv").open(
                 "x", encoding="utf-8", newline=""
@@ -305,16 +373,24 @@ def export(source: Path, output: Path, *, paths_only: bool = False) -> None:
                 writer.writerows(ins.row() for ins in listing.values())
             with (folder / "data.bin").open("xb") as stream:
                 stream.write(script.data)
-        with (folder / "paths.csv").open("x", encoding="utf-8", newline="") as stream:
-            export_paths(script.data, stream)
+        if "paths.csv" in files:
+            with (folder / "paths.csv").open("x", encoding="utf-8", newline="") as stream:
+                export_paths(script.data, stream)
+        if label is not None:
+            offset, raw = label
+            with (folder / "label.csv").open("x", encoding="utf-8", newline="") as stream:
+                writer = csv.writer(stream, lineterminator="\n")
+                writer.writerow(PATH_FIELDS)
+                writer.writerow([f"0x{offset:04x}", len(raw), raw.decode("shift_jis"), ""])
 
 
 def build(template: Path, folder: Path, output: Path) -> None:
     listing = folder / "code.csv"
     binary = folder / "data.bin"
     paths = folder / "paths.csv"
+    label = folder / "label.csv"
     if output.exists() and any(
-        output.samefile(p) for p in (template, listing, binary, paths) if p.exists()
+        output.samefile(p) for p in (template, listing, binary, paths, label) if p.exists()
     ):
         raise ValueError("output would overwrite an input")
     script = parse(template.read_bytes())
@@ -324,6 +400,9 @@ def build(template: Path, folder: Path, output: Path) -> None:
     if paths.exists():
         with paths.open(encoding="utf-8-sig", newline="") as stream:
             data = build_paths(script.data, data, stream)
+    if label.exists():
+        with label.open(encoding="utf-8-sig", newline="") as stream:
+            data = build_label(script, data, stream)
     with listing.open(encoding="utf-8-sig", newline="") as stream:
         code = build_code(script.code, stream)
     blob = Script(script.source, script.unk_34, code, data).pack()
@@ -341,10 +420,16 @@ def main() -> None:
     dump = commands.add_parser("export", help="split one script or a directory tree")
     dump.add_argument("source", type=Path)
     dump.add_argument("output", type=Path)
-    dump.add_argument(
+    extra = dump.add_mutually_exclusive_group()
+    extra.add_argument(
         "--paths-only",
         action="store_true",
         help="add paths.csv to existing script directories",
+    )
+    extra.add_argument(
+        "--labels-only",
+        action="store_true",
+        help="add label.csv to existing script directories with a slot-zero label",
     )
     writer = commands.add_parser("build", help="rebuild one compressed script")
     writer.add_argument("template", type=Path)
@@ -354,7 +439,7 @@ def main() -> None:
     if args.command == "registrations":
         list_registrations(args.source, sys.stdout)
     elif args.command == "export":
-        export(args.source, args.output, paths_only=args.paths_only)
+        export(args.source, args.output, paths_only=args.paths_only, labels_only=args.labels_only)
     else:
         build(args.template, args.folder, args.output)
 

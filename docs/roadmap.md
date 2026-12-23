@@ -348,8 +348,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     [Dispatch cases 3, 5 and 8](formats/rpg_ws.md#dispatching-registered-entries)
     reach the first command in 388 controlled runs. Swapping the targets
     of slots 0 and 2 in two scripts changes the commands issued by cases
-    5 and 3. Next, automate the [command 3 string checks](formats/rpg_ws.md#following-command-3)
-    and follow the next command in the linked builds.
+    5 and 3. The [label editor](formats/rpg_ws.md#edit-script-labels)
+    covers 96 scripts. [Command 3](formats/rpg_ws.md#following-command-3)
+    copies each label, then 95 scripts request a model. Next, follow
+    overlay 28 through the model load and check what happens to the
+    seven requests without a matching archive member.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and
     animations from resource names, binary records and optional texture blocks.
 36. [Model palettes](formats/nsb.md#edit-model-colors) expose 858,272

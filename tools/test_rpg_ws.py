@@ -73,6 +73,72 @@ def test_short_registration_block():
         ws.registrations(startup_code()[:0x11E])
 
 
+def label_script(prologue=b"\x51\x52", data=b"abc\0abc\0next"):
+    code = bytearray(startup_code())
+    prefix = (len(code) + 1) & 14
+    pos = 5 + len(prologue)
+    code[5:pos] = prologue
+    struct.pack_into("<BHBH", code, pos, 0xB8, prefix + 4, 0xE8, 0xCE - pos - 6)
+    code[0xCE:0xDD] = bytes.fromhex("33db a30800 891e0a00 c70604000300")
+    return ws.Script(SCRIPT.source, 0, bytes(code), data)
+
+
+@pytest.mark.parametrize("prologue", ["5152", "515256", "5152565733f633ff"])
+def test_label_export_and_edit(tmp_path, prologue):
+    source, folder, output = (tmp_path / name for name in ("test.lzws", "edit", "out"))
+    source.write_bytes(label_script(bytes.fromhex(prologue)).pack())
+    ws.export(source, folder)
+    label = folder / "label.csv"
+    text = label.read_text(encoding="utf-8")
+    assert text == "offset,capacity,original,replacement\n0x0004,3,abc,\n"
+    ws.build(source, folder, output)
+    assert output.read_bytes() == source.read_bytes()
+    with pytest.raises(ValueError, match="overwrite"):
+        ws.build(source, folder, label)
+    with pytest.raises(ValueError, match="overwrite"):
+        ws.export(source, folder, labels_only=True)
+    label.unlink()
+    (folder / "data.bin").write_bytes(b"abc\0abc\0edit")
+    ws.export(source, folder, labels_only=True)
+    assert label.read_text(encoding="utf-8") == text
+    label.write_text(text.rstrip() + "\u3042\n", encoding="utf-8-sig")
+    ws.build(source, folder, output)
+    assert ws.parse(output.read_bytes()).data == b"abc\0\x82\xa0\0\0edit"
+    (folder / "data.bin").write_bytes(b"abc\0bad\0edit")
+    with pytest.raises(ValueError, match="conflicting"):
+        ws.build(source, folder, output)
+
+
+@pytest.mark.parametrize("row", [
+    "", "0,3,abc,x", "4,2,abc,x", "4,3,xyz,x", "4,3,abc,x\n4,3,abc,x",
+    "4,3,abc,\u3042\u3042", "4,3,abc,\u00a5", "4,3,abc,\u2603",
+    "4,3,abc,x\0y", '4,3,abc,"x\ny"',
+])
+def test_bad_label_edit(row):
+    script = label_script()
+    with pytest.raises(ValueError):
+        ws.build_label(script, script.data, io.StringIO(",".join(ws.PATH_FIELDS) + "\n" + row))
+
+
+@pytest.mark.parametrize("data", [
+    b"abcd", b"abc\0\0", b"abc\0no", b"abc\0\x81\0", b"abc\0" + b"x" * 256 + b"\0",
+])
+def test_invalid_label_data(data):
+    with pytest.raises(ValueError):
+        ws.startup_label(label_script(data=data))
+
+
+def test_label_requires_matching_entry_and_helper():
+    script = label_script()
+    assert ws.entry_label(script, 6) is None
+    assert ws.startup_label(SCRIPT) is None
+    for pos, byte, error in ((8, 3, "pointer"), (0xDB, 4, "helper")):
+        code = bytearray(script.code)
+        code[pos] = byte
+        with pytest.raises(ValueError, match=error):
+            ws.startup_label(ws.Script(script.source, 0, bytes(code), script.data))
+
+
 def test_read_write_operand_rows():
     assert [ins.row() for ins in ws.instructions(CODE).values()] == ROWS
     assert ws.build_code(CODE, listing(reversed(ROWS))) == CODE

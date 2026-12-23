@@ -232,6 +232,10 @@ class StoryReplay(Replay):
         self.trace = trace
         self.entries = 0
         self.stops = 0
+        self.labels = 0
+        self.models = []
+        self.animations = []
+        self.references = 0
         self.setup_selector()
         self.rows = 0
         self.empty = 0
@@ -440,7 +444,7 @@ class StoryReplay(Replay):
         check(f"{stem} final IP", self.word(vm + 0x48) & 0xFFFF, 0x19)
         check(f"{stem} cleared command", self.word(data), 0)
         self.registered += len(rows)
-        self.check_entries(stem, parsed.code, rows)
+        self.check_entries(stem, parsed, rows)
 
     def setup_selector(self):
         """Replay the cold and warm table copy, then the four isolated address updates."""
@@ -480,7 +484,7 @@ class StoryReplay(Replay):
             check("story slot", self.call("func_ov031_0216c328", index), index)
             check("alternative story slot", self.call("func_ov031_0216c36c", index), max(index, 1))
 
-    def check_entries(self, stem, code, rows):
+    def check_entries(self, stem, script, rows):
         """Keep each dispatcher case independent, including its VM data and command word."""
         cpu = self.cpu
         targets = {row.slot: row.target for row in rows}
@@ -502,13 +506,29 @@ class StoryReplay(Replay):
                 if slot == 1:
                     # Explicit alternative selector fixture. No hardware choice assumed.
                     cpu.mem_write(self.state + 0x7A0, struct.pack("<I", self.addr["func_ov031_0216c36c"]))
-                self.check_entry(stem, code, case, key, slot, targets[slot], selected, returned)
+                self.check_entry(stem, script, case, key, slot, targets[slot], selected, returned)
         finally:
             cpu.mem_write(start, initial)
             cpu.context_restore(registers)
 
-    def check_entry(self, stem, code, case, key, slot, target, selected, returned):
+    def until(self, pc, stop):
+        # A stop may be inside a block translated by a previous case or pair.
+        self.cpu.ctl_remove_cache(stop, stop + 4)
+        self.run(pc, stop, limit=500000)
+
+    def command(self, label, code, vm, data):
+        ip = self.word(vm + 0x48) & 0xFFFF
+        command = self.cpu.reg_read(UC_ARM_REG_R0)
+        check(label + " command", self.word(data), command)
+        check(label + " arguments", self.cpu.reg_read(UC_ARM_REG_R1), data + 4)
+        store = (0x06C7, data - self.word(vm + 0x28), command)
+        if not 6 <= ip <= len(code) or struct.unpack_from("<3H", code, ip - 6) != store:
+            raise SystemExit(f"{label}: unexpected command store at IP {ip:#x}")
+        return command, ip
+
+    def check_entry(self, stem, script, case, key, slot, target, selected, returned):
         cpu, addr = self.cpu, self.addr
+        code = script.code
         dispatch = addr["func_ov031_0216b0bc"]
         entry = addr["func_ov031_02162b4c"]
         handler = addr["func_ov031_02165678"]
@@ -526,11 +546,7 @@ class StoryReplay(Replay):
             cpu.mem_write(self.state + 0x710, b"\xA5" * 8)
         cpu.reg_write(UC_ARM_REG_SP, STACK)
 
-        # A stop may be inside a block translated by a previous case or pair.
-        def until(pc, stop):
-            cpu.ctl_remove_cache(stop, stop + 4)
-            self.run(pc, stop, limit=500000)
-
+        until = self.until
         until(dispatch, selector)
         check(label + " selector input", cpu.reg_read(UC_ARM_REG_R0), key)
         check(label + " selector caller", cpu.reg_read(UC_ARM_REG_LR), dispatch + selected)
@@ -562,14 +578,19 @@ class StoryReplay(Replay):
         until(entry + 0x14, entry + 0x30)
         check(label + " first opcode", self.word(vm) & 0xFF, code[target])
         until(entry + 0x30, handler)
-        ip = self.word(vm + 0x48) & 0xFFFF
-        command = cpu.reg_read(UC_ARM_REG_R0)
-        check(label + " command", self.word(data), command)
-        check(label + " arguments", cpu.reg_read(UC_ARM_REG_R1), data + 4)
-        # All observed first commands use mov word ptr [disp16], imm16.
-        store = (0x06C7, data - self.word(vm + 0x28), command)
-        if not 6 <= ip <= len(code) or struct.unpack_from("<3H", code, ip - 6) != store:
-            raise SystemExit(f"{label}: unexpected command store at IP {ip:#x}")
+        command, ip = self.command(label, code, vm, data)
+        if self.trace:
+            print(f"{label} target={target:#06x} opcode={code[target]:#04x} command={command:#x} IP={ip:#06x}")
+        if slot == 0:
+            expected = rpg_ws.entry_label(script, target)
+            if expected is not None:
+                check(label + " label command", command, 3)
+                self.check_label(stem, label, script, expected, handler, vm, data)
+            elif stem == "duel02" and target == 0x4028:
+                check(label + " initial command", command, 0x10A)
+                check(label + " initial IP", ip, 0x558)
+            elif command == 3:
+                raise SystemExit(f"{label}: unrecognized command 3 entry")
         if command == 1:
             check(label + " exit argument", self.word(data + 4), 0)
             until(handler, dispatch + returned)
@@ -577,8 +598,84 @@ class StoryReplay(Replay):
             check(label + " command cleared", self.word(data), 0)
             self.stops += 1
         self.entries += 1
+
+    def check_label(self, stem, label, script, expected, handler, vm, data):
+        """Check the stack-only copy and resume the VM up to its next command."""
+        cpu = self.cpu
+        offset, raw = expected
+        base = self.word(vm + 0x28)
+        copy = self.addr["func_ov031_02162c18"]
+        check(label + " label pointer", base + self.word(data + 4), data + offset)
+        self.until(handler, copy)
+        check(label + " copy argument", cpu.reg_read(UC_ARM_REG_R0), data + 4)
+        self.until(copy, copy + 0x18)
+        sp = cpu.reg_read(UC_ARM_REG_SP)
+        check(label + " copy source", cpu.reg_read(UC_ARM_REG_R1), data + offset)
+        check(label + " copy destination", cpu.reg_read(UC_ARM_REG_R0), sp)
+        if cpu.mem_read(data + offset, len(raw) + 1) != raw + b"\0":
+            raise SystemExit(f"{label}: label changed before copy")
+        cpu.mem_write(sp, b"\xA5" * 256)
+        self.until(copy + 0x18, copy + 0x1C)
+        if cpu.mem_read(sp, 256) != (raw + b"\0").ljust(256, b"\xA5"):
+            raise SystemExit(f"{label}: unexpected command 3 copy")
+        self.labels += 1
+        self.until(copy + 0x1C, handler)
+        command, ip = self.command(label, script.code, vm, data)
+        next_command, next_ip = (0x901, 0x1D50) if stem == "debug_map_o" else (0x80, 0x1B7)
+        check(label + " next command", command, next_command)
+        check(label + " next IP", ip, next_ip)
         if self.trace:
-            print(f"{label} target={target:#06x} opcode={code[target]:#04x} command={command:#x} IP={ip:#06x}")
+            print(f"{label} label[{offset:#06x}]={raw.decode('shift_jis')!a} next={command:#x} IP={ip:#06x}")
+        if command == 0x80:
+            self.check_model(label, script, handler, base, data)
+
+    def check_model(self, label, script, handler, base, data):
+        """Follow command 0x80 on an empty slot to the first overlay 28 request."""
+        cpu, addr = self.cpu, self.addr
+        index, *arguments = struct.unpack("<10I", cpu.mem_read(data + 4, 40))
+        paths = rpg_ws.resource_paths(script.data)
+        names = []
+        for arg in arguments:
+            if not arg:
+                names.append(None)
+                continue
+            raw = paths.get(base + arg - data)
+            if not raw or len(raw) >= 256 or cpu.mem_read(base + arg, len(raw) + 1) != raw + b"\0":
+                raise SystemExit(f"{label}: unexpected model argument {arg:#x}")
+            names.append(raw.decode("ascii"))
+            self.references += 1
+        if not names[0] or index not in (0, 7):
+            raise SystemExit(f"{label}: unsupported first model or slot {index}")
+        slot = addr["data_ov031_021c7ac8"] + index * 0x130
+        if cpu.mem_read(slot + 4, 16) != bytes(16):
+            raise SystemExit(f"{label}: nonempty model slot {index}")
+        prepare = addr["func_ov031_0217173c"]
+        self.until(handler, prepare)
+        regs = [cpu.reg_read(reg) for reg in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)]
+        stack = struct.unpack("<6I", cpu.mem_read(cpu.reg_read(UC_ARM_REG_SP), 24))
+        if [*regs, *stack] != [index, *(base + arg if arg else 0 for arg in arguments)]:
+            raise SystemExit(f"{label}: incorrect command 0x80 arguments")
+        model = rpg_refs.converted_path(names[0], "/RPG3D_MAP/", False)
+        companion = names[1] or names[2]
+        animation = rpg_refs.converted_path(companion, "/RPG3D_MAP_ANIM/", False) if companion else None
+        if len(model) >= 256 or (animation and len(animation) >= 256):
+            raise SystemExit(f"{label}: converted path too long")
+        self.until(prepare, addr["func_ov028_02150184"])
+        sp = cpu.reg_read(UC_ARM_REG_SP)
+        saved = names[0].encode("ascii") + b"\0"
+        if cpu.mem_read(addr["data_ov031_021c69c8"], len(saved)) != saved:
+            raise SystemExit(f"{label}: original model path differs")
+        check(label + " model context", cpu.reg_read(UC_ARM_REG_R0), self.word(self.state))
+        self.expect(UC_ARM_REG_R1, sp + 0x10C, model)
+        if animation:
+            self.expect(UC_ARM_REG_R2, sp + 0xC, animation)
+            self.animations.append(animation)
+        else:
+            check(label + " no animation", cpu.reg_read(UC_ARM_REG_R2), 0)
+        check(label + " model flags", cpu.reg_read(UC_ARM_REG_R3), 0)
+        self.models.append(model)
+        if self.trace:
+            print(f"{label} model[{index}]={model} animation={animation}")
 
     def story_requests(self, stem, direct):
         """Run case 4 with a synthetic story path and no previous script in memory."""
@@ -1128,7 +1225,16 @@ def verify_story(root, files, trace=()):
         print(f"{root} flag={int(direct)}: {len(pairs)} story scripts, {len(messages)} distinct message paths")
     print(f"{root} story loads OK: {replay.rows} messages, {replay.empty} empty lists, "
           f"{len(stems)} VM setups, {replay.registered} registrations, "
-          f"{replay.entries} entries, {replay.stops} immediate stops")
+          f"{replay.entries} entries, {replay.stops} immediate stops, {replay.labels} labels, "
+          f"{len(replay.models)} model requests, {len(replay.animations)} animations, "
+          f"{replay.references} path arguments")
+    # A linked request alone does not establish that the member exists.
+    for archive, requests in (("RPG3D_MAP", replay.models), ("RPG3D_MAP_ANIM", replay.animations)):
+        names = {name.lower() for name, _ in pac.parse_pac(files[rpg_refs.ROOT + archive + ".pac"])}
+        missing = [path for path in requests if path.rsplit("/", 1)[1].lower() not in names]
+        print(f"{root} {archive}: {len(requests) - len(missing)}/{len(requests)} requests match member names")
+        for path in sorted(set(missing)):
+            print(f"  no matching member: {path}")
 
 
 def verify(root, refs, cases):

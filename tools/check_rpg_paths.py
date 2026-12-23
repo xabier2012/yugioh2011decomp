@@ -867,7 +867,7 @@ class GraphicsReplay(Replay):
     def __init__(self, root, members):
         super().__init__(root)
         self.members = members
-        for name in (*self.DIRECT, *self.PACKED, self.RELEASE, "Sound_Update", "func_02052f50", *self.HOOKS):
+        for name in (*self.DIRECT, *self.PACKED, self.RELEASE, "Sound_Update", "OS_WaitVBlankIntr", *self.HOOKS):
             pc = self.addr[name]
             self.cpu.hook_add(UC_HOOK_CODE, self.intercept, name, begin=pc, end=pc)
 
@@ -925,7 +925,7 @@ class GraphicsReplay(Replay):
 class SpriteReplay(GraphicsReplay):
     ANIMATOR = 0x02390000
     CREATE = "func_ov028_0214cad0"
-    TILES = "func_0203fb40"
+    TILES = "NNS_G2dLoadImage1DMapping"
     PALETTE = "func_02040068"
     HOOKS = (CREATE, TILES, PALETTE)
 
@@ -973,7 +973,7 @@ class SpriteReplay(GraphicsReplay):
             return requests[:1]
         self.run(start, stop)
         io = self.DIRECT if direct else self.PACKED
-        sync = ("Sound_Update", "func_02052f50")
+        sync = ("Sound_Update", "OS_WaitVBlankIntr")
         expected = [*io, *io, self.CREATE, *io, *sync, self.TILES, self.RELEASE, *io, *sync, self.PALETTE, self.RELEASE]
         cells, animation, tiles, colors = self.BUFFERS[:4]
         if self.calls != expected or self.pending or self.released != [tiles, colors]:
@@ -1131,7 +1131,7 @@ class MulticellReplay(MulticellBuffers):
         self.store(addr["data_ov031_02198304"] + 0x28, SCRIPT_DATA)
         self.command(pad, pointer)
         io = self.DIRECT if direct else self.PACKED
-        sync = ("Sound_Update", "func_02052f50")
+        sync = ("Sound_Update", "OS_WaitVBlankIntr")
         expected = [*io * 4, self.ALLOCATE, *io, *sync, self.TILES, self.RELEASE,
                     *io, *sync, self.PALETTE, self.RELEASE]
         cells, animation, group, timeline, tiles, colors = self.BUFFERS
@@ -1279,7 +1279,7 @@ class BackgroundReplay(GraphicsReplay):
         check("background return", cpu.reg_read(UC_ARM_REG_R0), 0)
         check("sub BG3 control", struct.unpack("<H", cpu.mem_read(self.CONTROL, 2))[0], 0x1F94)
         io = self.DIRECT if direct else self.PACKED
-        expected = [*(io * 3), "Sound_Update", "func_02052f50", self.FLUSH, self.COPY,
+        expected = [*(io * 3), "Sound_Update", "OS_WaitVBlankIntr", self.FLUSH, self.COPY,
                     self.FLUSH, self.COPY, self.FLUSH, *([self.RELEASE] * 3)]
         if self.calls != expected or self.pending or self.released != list(self.BUFFERS[:3]):
             raise SystemExit(f"{path}: background calls {self.calls}, pending {self.pending}, released {self.released}")

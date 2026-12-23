@@ -96,6 +96,11 @@ size and block fields as [NCLR](nclr.md#layout). Numbers are little-endian.
 The calls at 0x0201D77C and 0x0201D7D4 reach the reader at 0x0203E548.
 It finds the `RAHC` block and passes the payload at block +8 to 0x0203E584,
 which resolves the offset at payload +0x14 relative to that payload.
+The [cell resource loader](../code_progress.md#cell-resources-and-palette-uploads)
+records the full tile byte count before calling 0x0203FB40. For the
+[overlay 38 items](../shift.md#item-graphics-in-overlay-38), the linked
+loader sets OBJ mapping bits to 0x200010 and sends 9,216 bytes to the
+main engine at offset zero.
 
 The first block starts at 0x10. The following offsets are relative to its tag.
 

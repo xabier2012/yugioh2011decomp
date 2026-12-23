@@ -86,7 +86,7 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    The [partner and opponent setters](code_progress.md#partner-and-opponent-slots)
    and [duelist transfers](code_progress.md#duelist-transfers) connect
    these units to the duel setup routines. The continuous run from
-   0x02014FF0 to 0x0201D7EC includes [story modes 8 and 9](code_progress.md#story-modes-8-and-9),
+   0x02014FF0 to 0x0201D9B4 includes [story modes 8 and 9](code_progress.md#story-modes-8-and-9),
    [link duel setup](code_progress.md#link-duel-setup),
    [duel round progression](code_progress.md#duel-round-progression),
    [starter decks and display names](code_progress.md#starter-decks-and-display-names),
@@ -101,12 +101,14 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [palette and screen transfers](code_progress.md#palette-and-screen-transfers),
    [NTBG graphics loading](code_progress.md#ntbg-graphics-loading),
    [NTTX texture loading](code_progress.md#nttx-texture-loading),
-   [NTBG tile expansion](code_progress.md#ntbg-tile-expansion)
-   and [tile copies, cell rendering and G2D resource loading](code_progress.md#tile-copies-and-cell-animation).
-   It covers 240 functions and 1,451 text relocations. Next, trace the
-   palette upload at 0x0201D7EC, release at 0x0201D8AC and bank setup
-   at 0x0201D8CC. Check the sizes at 0x0211115C and 0x02111160, file
-   lifetimes and transfers on each engine against the linked readers.
+   [NTBG tile expansion](code_progress.md#ntbg-tile-expansion),
+   [tile copies and cell rendering](code_progress.md#tile-copies-and-cell-animation)
+   and [cell resources](code_progress.md#cell-resources-and-palette-uploads).
+   It covers 244 functions and 1,485 text relocations. The
+   [overlay 38 check](shift.md#item-graphics-in-overlay-38) follows item
+   selection through both transfers and release. Next, map the display
+   initialization at 0x0201D9B4, starting with the callbacks, bank
+   assignments and the regions cleared on each engine.
    The [0xA81 replay](formats/rpg_ws.md#commands-0xa81-and-0xa82)
    covers mode 1, kinds 3–5 and modes 5–9. It still intercepts the loaders.
    Exercise the whole path through deck loading and display in a duel.

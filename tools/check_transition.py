@@ -94,7 +94,7 @@ STUBS_6 = (
     "func_02054cec",
     "Heap_Alloc",
     "Sound_Init",
-    "func_02052f50",
+    "OS_WaitVBlankIntr",
     "func_ov006_021b194c",
     "func_ov006_021b19f0",
     "func_ov006_021bbd00",
@@ -1243,7 +1243,7 @@ def check_frame_loop(root, addresses):
     updates = ["func_02014efc", "Touch_Update", "func_020104ec", "func_02009954"]
     common = ["Overlay_ApplyTransition", "Game_UpdateLid"]
     alternate = "func_ov028_0214ca5c"
-    counters = ["Sound_Update", "func_02052f50"]
+    counters = ["Sound_Update", "OS_WaitVBlankIntr"]
     queues = "Game_ProcessFrameQueues"
 
     def store(ptr, value):
@@ -1463,7 +1463,7 @@ def check_frame_helpers(root, addresses, ntbg):
         elif pc == callback:
             calls.append(pc)
             result = response
-        elif name in ("Display_RunNextTransfer", "Sound_Update", "func_02052f50"):
+        elif name in ("Display_RunNextTransfer", "Sound_Update", "OS_WaitVBlankIntr"):
             if name == "Display_RunNextTransfer":
                 check("transfer cursor", uc.reg_read(UC_ARM_REG_R0), addresses["gFrameState"])
                 check("texture count", uc.reg_read(UC_ARM_REG_R1), addresses["gFrameState"] + 4)
@@ -1472,11 +1472,11 @@ def check_frame_helpers(root, addresses, ntbg):
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
     idle_hooks = []
-    for name in ("Sound_Update", "ScriptLoad_RunNext", "func_02052f50",
+    for name in ("Sound_Update", "ScriptLoad_RunNext", "OS_WaitVBlankIntr",
                  "func_020019ec", "Overlay_GetModelState", "Display_RunNextTransfer"):
         address = addresses[name]
         hook = cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address)
-        if name not in ("Sound_Update", "func_02052f50"):
+        if name not in ("Sound_Update", "OS_WaitVBlankIntr"):
             idle_hooks.append(hook)
     for address in (callback, compare):
         cpu.hook_add(UC_HOOK_CODE, stub, begin=address, end=address)
@@ -1520,7 +1520,7 @@ def check_frame_helpers(root, addresses, ntbg):
             store(state + 0x38, 9)
             call(name)
             sync = line < 192 or line > 204
-            expected = [addresses["Sound_Update"], addresses["func_02052f50"]] if sync else []
+            expected = [addresses["Sound_Update"], addresses["OS_WaitVBlankIntr"]] if sync else []
             if calls != expected:
                 raise ValueError(f"{name} sync order at line {line}: {calls}")
             check("profile frames", word(profile + 4), 90 + pending if sync else 90)

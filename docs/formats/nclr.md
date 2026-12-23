@@ -62,10 +62,17 @@ at payload +0x0C.
 | Block offset | Type | Observed value or use |
 | --- | --- | --- |
 | +0x08 | u32 | Format 3 has 16 colors per bank (259 files), format 4 has 256 (1,402 files) |
-| +0x0C | u32 | 0 or 1, preserved |
+| +0x0C | u32 | Extended palette flag, 0 or 1, preserved by the editor |
 | +0x10 | u32 | Color data size in bytes |
 | +0x14 | u32 | Offset from the payload to the first color, always 0x10 |
 | +0x18 | u16 array | BGR555 words, bits 0–4 red, 5–9 green and 10–14 blue |
+
+The [cell resource loader](../code_progress.md#cell-resources-and-palette-uploads)
+overrides the flag in RAM with its caller's argument. It records the
+full color data size even if the caller requests a partial transfer or
+passes a nonpositive count to skip the upload. The
+[item replay](../shift.md#item-graphics-in-overlay-38) checks both
+flag values and a 32-byte transfer from a 512-byte palette.
 
 Bit 15 is clear in all 368,000 color words. The data ends at the block
 boundary. Its length equals the number of banks times the format's bank

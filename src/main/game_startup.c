@@ -220,7 +220,7 @@ void Game_Init(void) {
     GX_DisableBankForLCDC();
     func_0204a90c(&data_020b6a8c);
     GX_VBlankIntr(TRUE);
-    func_02052f50();
+    OS_WaitVBlankIntr();
 
     if (status == 3) {
         func_0201dd54();
@@ -386,7 +386,7 @@ BOOL func_01ffbd00(void);
 void Game_ProcessFrameQueues(void) {
     Sound_Update();
     ScriptLoad_RunNext(SCRIPT_LOAD_ONLY);
-    func_02052f50();
+    OS_WaitVBlankIntr();
     GAME_UPDATE_FRAME_COUNTERS();
 
     if (gGameState.waitForIdle) {
@@ -490,7 +490,7 @@ void Game_MainLoop(void) {
                 data_020b910c.frameCallback();
             } else {
                 Sound_Update();
-                func_02052f50();
+                OS_WaitVBlankIntr();
                 GAME_UPDATE_FRAME_COUNTERS();
             }
         }

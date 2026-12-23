@@ -1,10 +1,12 @@
-"""Exercise BYYP's linked tile copier, cell player and sprite lists under Unicorn."""
+"""Exercise BYYP's linked tile copier, cell resources and sprite lists under Unicorn."""
 
 import argparse
 import re
 import struct
 from pathlib import Path
 
+import lz
+import pac
 from check_shift import check
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
@@ -35,7 +37,7 @@ def expect(label, actual, expected):
 
 
 class Machine:
-    def __init__(self, root):
+    def __init__(self, root, *, duel=True):
         symbols = (root / "arm9.o.xMAP").read_text(encoding="utf-8", errors="replace")
         self.addr = {
             name: int(address, 16)
@@ -48,11 +50,15 @@ class Machine:
         cpu.mem_map(VRAM, 0x10000)
         cpu.mem_map(0x04000000, 0x1000)
         cpu.mem_write(0x02000000, (root / "build/arm9.bin").read_bytes())
-        cpu.mem_write(self.addr["func_ov003_02141700"], (root / "build/arm9_ov003.bin").read_bytes())
+        if duel:
+            cpu.mem_write(self.addr["func_ov003_02141700"], (root / "build/arm9_ov003.bin").read_bytes())
         self.events = []
         self.flags = 0
         self.allocation = SCRATCH
-        for name in ("Heap_Alloc", "Heap_Free", "MI_CpuFill8", "func_ov003_0224bc40", "Display_CopyTileRect"):
+        hooks = ["Heap_Alloc", "Heap_Free", "MI_CpuFill8", "Display_CopyTileRect"]
+        if duel:
+            hooks.append("func_ov003_0224bc40")
+        for name in hooks:
             pc = self.addr[name]
             cpu.hook_add(UC_HOOK_CODE, self.hook, name, begin=pc, end=pc)
 
@@ -296,6 +302,192 @@ def cell_loaders(m):
     cpu.hook_del(handle)
 
 
+OWNER = 0x02320000
+PATHS = OWNER + 0x100
+FILES = tuple(OWNER + 0x4000 * (i + 1) for i in range(4))
+ITEM_TYPES = ("NCER", "NANR", "NCGR", "NCLR")
+ITEM_SLOTS = ((26, 27), (46, 47), (28, 29), (30, 30), (31, 31), (34, 34), (48, 49), (50, 50))
+
+
+def item_files(rom):
+    files = pac.nitrofs_files(rom.read_bytes())
+    return {name.lower(): lz.decompress(blob)
+            for name, blob in pac.parse_pac(files["Data_arc_pac/RPG2D.pac"])
+            if re.fullmatch(r"item\d\d\.lz(ncer|nanr|ncgr|nclr)", name.lower())}
+
+
+class CellResources(Machine):
+    """Run the overlay 38 item selector, both bank readers and the two VRAM loaders."""
+
+    def __init__(self, root, members):
+        super().__init__(root, duel=False)
+        self.members = members
+        self.sources = {}
+        self.cpu.mem_write(self.addr["func_ov038_0214c840"], (root / "build/arm9_ov038.bin").read_bytes())
+        self.cpu.mem_map(0x04001000, 0x1000)
+        hooks = ["File_Load", "G2_GetBG0ScrPtr", "func_ov038_0214f668", "func_ov038_0214f75c",
+                 "DC_FlushRange", "OS_WaitVBlankIntr", "GX_LoadOBJ", "GXS_LoadOBJ",
+                 "GX_LoadOBJPltt", "GXS_LoadOBJPltt"]
+        for prefix, destination in (("GX", "Tex"), ("GX", "TexPltt"), ("GX", "OBJExtPltt"), ("GXS", "OBJExtPltt")):
+            hooks.extend(f"{prefix}_{op}Load{destination}" for op in ("Begin", "", "End"))
+        for name in hooks:
+            pc = self.addr[name]
+            self.cpu.hook_add(UC_HOOK_CODE, self.transfer, name, begin=pc, end=pc)
+
+    def transfer(self, cpu, pc, size, name):
+        x, y, z = (cpu.reg_read(reg) for reg in ARGS[:3])
+        if name == "File_Load":
+            path = bytes(cpu.mem_read(x, 32)).split(b"\0", 1)[0].decode("ascii")
+            self.events.append(("file", path, y, z))
+            file = FILES[ITEM_TYPES.index(path[-4:])]
+            blob = self.members[path.split("/")[-1].lower()]
+            if len(blob) > 0x4000:
+                raise SystemExit(f"{path} exceeds the item test buffer")
+            cpu.mem_write(file, blob)
+            if file in FILES[2:]:
+                offset = 48 if file == FILES[2] else 40
+                self.sources[file + offset] = blob[offset:]
+            cpu.reg_write(UC_ARM_REG_R0, file)
+        elif name == "G2_GetBG0ScrPtr":
+            cpu.reg_write(UC_ARM_REG_R0, VRAM)
+        elif name == "DC_FlushRange":
+            self.events.append(("flush", x, y))
+        elif "_Load" in name:
+            expect("transfer source", cpu.mem_read(x, z), self.sources[x][:z])
+            self.events.append((name, x, y, z))
+        elif not name.startswith("func_ov038_"):
+            self.events.append((name,))
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    def store(self, address, *values):
+        self.cpu.mem_write(address, struct.pack(f"<{len(values)}I", *values))
+
+    def words(self, address, count):
+        return struct.unpack(f"<{count}I", self.cpu.mem_read(address, count * 4))
+
+    def item(self, slot, alternate, flagged):
+        self.events.clear()
+        self.cpu.mem_write(OWNER, bytes(0x100))
+        self.store(self.addr["data_ov038_02153a38"] + 0x6C, slot - 1, 0)
+        self.store(self.addr["gSaveProfile"] + 0x54, alternate << 20)
+        self.cpu.mem_write(self.addr["data_ov038_02153ad2"] + slot, bytes([flagged]))
+        self.store(self.addr["gLastPaletteSize"], 0, 0, 0)
+        check("item setup", self.call("func_ov038_0214f150", OWNER, thumb=False), 1)
+        item = 36 if flagged else ITEM_SLOTS[slot - 10][alternate]
+        files = [("file", f"/RPG2D/item{item:02}.LZ{ext}", 4, 0) for ext in ITEM_TYPES]
+        self.check_sizes(512, 9216, 1)
+        check("item index", self.words(OWNER + 0x3C, 1)[0], slot)
+        expect("retained banks", self.words(OWNER + 0x24, 5),
+               (FILES[1] + 24, FILES[0] + 24, SCRATCH, FILES[0], FILES[1]))
+        expect("first frame", self.words(SCRATCH, 2), (FILES[1] + 64,) * 2)
+        expect("selected cell", self.words(SCRATCH + 0x30, 2), (FILES[0] + 48, FILES[0] + 24))
+        expect("item resources", self.events, [
+            *files[:2], ("alloc", 0x58, 4, 0), files[2],
+            ("flush", FILES[2] + 48, 9216), ("GX_LoadOBJ", FILES[2] + 48, 0, 9216),
+            ("free", FILES[2]), files[3], ("flush", FILES[3] + 40, 512),
+            ("OS_WaitVBlankIntr",), ("GX_BeginLoadOBJExtPltt",),
+            ("GX_LoadOBJExtPltt", FILES[3] + 40, 0, 512), ("GX_EndLoadOBJExtPltt",), ("free", FILES[3]),
+        ])
+        self.events.clear()
+        # A nonzero byte at +0x44 suppresses release. After a successful
+        # release the caller clears both file handles and can run again.
+        for blocked in (1, 0, 0):
+            self.cpu.mem_write(OWNER + 0x44, bytes([blocked]))
+            self.call("func_ov038_0214f59c", OWNER, thumb=False)
+            expect("item release", self.events, [] if blocked else [
+                ("free", SCRATCH), ("free", FILES[0]), ("free", FILES[1])])
+            expect("item files", self.words(OWNER + 0x30, 2), FILES[:2] if blocked else (0, 0))
+
+    def check_sizes(self, palette, tiles, wait):
+        addresses = [self.addr[name] for name in ("gLastPaletteSize", "gLastTileSize", "gWaitForCellPalette")]
+        expect("cell BSS", addresses, [addresses[0] + i for i in (0, 4, 8)])
+        expect("transfer state", self.words(addresses[0], 3), (palette, tiles, wait))
+
+    def transfers(self, target, extended, wait, size):
+        """Load item 26 without banks. A lone bank path must have no effect."""
+        self.events.clear()
+        self.store(self.addr["gLastPaletteSize"], 0, 0, wait)
+        paths = []
+        for i, ext in enumerate(ITEM_TYPES):
+            path = PATHS + 0x40 + i * 32
+            self.cpu.mem_write(path, f"/RPG2D/item26.LZ{ext}\0".encode())
+            paths.append(path)
+        paths[wait] = 0
+        self.store(PATHS, *paths)
+        for engine in range(2):
+            self.store(0x04000000 + engine * 0x1000, 0xA5300010)
+        self.cpu.mem_write(OWNER, b"\xBA" * 20)
+        self.call("Display_LoadCellResources", OWNER, OWNER + 4, OWNER + 8, 0x400, 0x200,
+                  target, PATHS, extended, size & 0xFFFFFFFF, OWNER + 12)
+        expect("untouched banks", self.cpu.mem_read(OWNER, 20), b"\xBA" * 20)
+        self.check_sizes(512, 9216, wait)
+        check("palette flag", self.words(FILES[3] + 28, 1)[0], extended)
+        engine = "GXS" if target == 2 else "GX"
+        tile = "OBJ" if target else "Tex"
+        palette = "OBJExtPltt" if extended else "OBJPltt"
+        if target == 0:
+            palette = "TexPltt"
+        events = [("file", "/RPG2D/item26.LZNCGR", 4, 0), ("flush", FILES[2] + 48, 9216)]
+        if target == 0:
+            events.append(("GX_BeginLoadTex",))
+        events.append((f"{engine}_Load{tile}", FILES[2] + 48, 0x400, 9216))
+        if target == 0:
+            events.append(("GX_EndLoadTex",))
+        events.extend([("free", FILES[2]), ("file", "/RPG2D/item26.LZNCLR", 4, 0)])
+        if size > 0:
+            events.append(("flush", FILES[3] + 40, size))
+            if extended or not target:
+                if wait:
+                    events.append(("OS_WaitVBlankIntr",))
+                events.append((f"{engine}_BeginLoad{palette}",))
+            events.append((f"{engine}_Load{palette}", FILES[3] + 40, 0x200, size))
+            if extended or not target:
+                events.append((f"{engine}_EndLoad{palette}",))
+        events.append(("free", FILES[3]))
+        expect("tile and palette transfers", self.events, events)
+        for engine in range(2):
+            check("OBJ mapping", self.words(0x04000000 + engine * 0x1000, 1)[0],
+                  0xA5200010 if target == engine + 1 else 0xA5300010)
+
+    def palette_proxy(self, target):
+        self.events.clear()
+        self.store(self.addr["gWaitForCellPalette"], 0)
+        self.sources[BUFFER] = bytes(range(32))
+        self.cpu.mem_write(BUFFER, self.sources[BUFFER])
+        self.store(SOURCE, 4, 0, 32, BUFFER)
+        self.cpu.mem_write(DEST, b"\xBA" * 24)
+        self.call("NNS_G2dInitImagePaletteProxy", DEST, thumb=False)
+        self.call("Display_UploadCellPalette", SOURCE, 0x120, target, DEST, 32)
+        locations = [0xFFFFFFFF] * 3
+        locations[target] = 0x120
+        expect("palette proxy", self.words(DEST, 6), (4, 0, *locations, 0xBABABABA))
+
+    def release(self, mask):
+        self.events.clear()
+        files = [file if mask & (1 << i) else 0 for i, file in enumerate(FILES[:2])]
+        self.store(OWNER, SCRATCH, *files)
+        self.call("Display_FreeCellResources", 0, OWNER, OWNER + 4)
+        expect("selective release", self.events, [("free", p) for p in (SCRATCH, *files) if p])
+        expect("caller-owned handles", self.words(OWNER, 3), (SCRATCH, *files))
+
+
+def cell_resources(root, members):
+    replay = CellResources(root, members)
+    replay.check_sizes(0, 0, 0)
+    for slot in range(10, 18):
+        for alternate in (0, 1):
+            replay.item(slot, alternate, 0)
+        replay.item(slot, 0, 1)
+    for target in range(3):
+        for extended in (0, 1):
+            for wait in (0, 1):
+                for size in (-1, 0, 32, 512):
+                    replay.transfers(target, extended, wait, size)
+        replay.palette_proxy(target)
+    for mask in range(4):
+        replay.release(mask)
+
+
 def divide(cpu, access, addr, size, value, divisors):
     """Supply DIV_RESULT for the signed 64/32 division used by FX_Inv."""
     check("division mode", int.from_bytes(cpu.mem_read(0x04000280, 2), "little"), 1)
@@ -473,7 +665,9 @@ def run(root):
     animation(m)
     cell_loaders(m)
     sprites(m)
-    print(f"{root}: {cases} rectangles, 5 overlay paths, 21 loader cases and 28 sprite lists OK")
+    cell_resources(root, item_files(root / "yugioh2011_eur.nds"))
+    print(f"{root}: {cases} rectangles, 5 overlay paths, 21 loader cases, 28 sprite lists, "
+          "24 item selections, 48 transfers, 3 palette proxies and 4 release masks OK")
 
 
 if __name__ == "__main__":

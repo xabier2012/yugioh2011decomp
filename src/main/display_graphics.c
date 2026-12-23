@@ -12,8 +12,6 @@
 #define NTTX_FORMAT_4X4 5
 #define TEXTURE_SLOT_SIZE 0x20000u
 
-u32 gLastTileSize;
-
 s32 Display_LoadBackground(ScriptLoadTarget *target, NtbgBackground *background) {
     u32 mapSize = (background->mapSize + 3) & ~3;
     const u8 *map = (const u8 *)(background + 1);

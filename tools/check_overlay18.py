@@ -26,7 +26,7 @@ EXCLUDED = {
 # Keep the GX bank setters, profile accessors, card loop, event queue and
 # work-list update intact. Suppress unrelated reward predicates and drawing.
 STUBS = (
-    "func_ov018_021538f8", "func_02034b80", "func_ov018_02153530", "func_02052f50",
+    "func_ov018_021538f8", "func_02034b80", "func_ov018_02153530", "OS_WaitVBlankIntr",
     "func_02003438", "func_02006fac", "Save_CommitProfile", "Save_ReadDownload",
     "Save_StoreDownload", "func_ov018_021575bc", "Display_FreeBuffer", "GameText_Free",
     "Card_FreeAll", "Heap_FreeTransitionGroups", "func_ov018_0214ed90",

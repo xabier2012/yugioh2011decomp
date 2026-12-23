@@ -183,12 +183,10 @@ src/main/ntbg.c:
 src/main/display_ntbg.c:
     complete
     .text       start:0x0201b5e0 end:0x0201ba04
-    .bss        start:0x0211115c end:0x02111160
 
 src/main/display_graphics.c:
     complete
     .text       start:0x0201ba04 end:0x0201c1bc
-    .bss        start:0x02111160 end:0x02111164
 
 src/main/display_expand.c:
     complete
@@ -197,12 +195,8 @@ src/main/display_expand.c:
 
 src/main/display_cell.c:
     complete
-    .text       start:0x0201d094 end:0x0201d7ec
-    .bss        start:0x02111168 end:0x02111568
-
-src/main/display_cell_alloc.c:
-    complete
-    .text       start:0x0201d974 end:0x0201d9b4
+    .text       start:0x0201d094 end:0x0201d9b4
+    .bss        start:0x0211115c end:0x02111568
 
 src/main/card_info.c:
     complete

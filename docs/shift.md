@@ -1188,6 +1188,52 @@ moves by 128 bytes. Flipping one bit in each linked pointer separately
 failed the static check in `shift`,
 `shift-ov003` and `shift-handoff`.
 
+#### Item graphics in overlay 38
+
+The [cell check](#tile-copies-and-cells) also runs the ARM selector
+at 0x0214F150 and cleanup at 0x0214F59C on all 19 links. The test
+supplies the two index words, profile bit 20 at +0x54 and the flag
+at 0x02153AD2 plus the index. The linked formatter builds four paths
+under `/RPG2D/` for each of 24 selections.
+
+Decoding the linked calls on those same layouts gave 210 destinations
+in the last four cell functions. Another 83 literals point to the
+palette size, tile size, wait flag and object buffer. In `shift`,
+the code moves by 64 bytes, the four globals by 128 and overlay 38
+by 192. The wait flag moves to 0x021111E4.
+
+| Index | Profile bit clear | Profile bit set | Flag set |
+| ---: | ---: | ---: | ---: |
+| 10 | 26 | 27 | 36 |
+| 11 | 46 | 47 | 36 |
+| 12 | 28 | 29 | 36 |
+| 13 | 30 | 30 | 36 |
+| 14 | 31 | 31 | 36 |
+| 15 | 34 | 34 | 36 |
+| 16 | 48 | 49 | 36 |
+| 17 | 50 | 50 | 36 |
+
+Each number selects an `item%02d` stem. The test supplies decompressed
+PAC members at `File_Load` and runs the linked [cell loaders](code_progress.md#cell-resources-and-palette-uploads).
+It checks the first frame and cell, the 9,216 tile bytes and 512
+palette bytes at the GX calls, and the order of the flushes, wait and
+transfers. The two bank files outlive the tile and palette files.
+A nonzero byte at owner +0x44 inhibits cleanup. With this byte clear,
+the caller releases the players and both files and clears the handles.
+A second call leaves the allocation log unchanged.
+
+Another 48 cases use item 26 with one bank path absent. They combine
+the three destinations, both extended and wait flags and signed counts
+−1, 0, 32 and 512. The tests check both display control words, unchanged
+bank outputs and the full size even when no palette bytes are sent.
+Three proxy tests check the selected location and untouched entries.
+Four release masks check the separate file handles. Changing each of
+17 instructions in isolation failed in both the base and `shift` links.
+
+The test intercepts the background helpers, file reads, heap operations,
+cache flush, VBlank wait and GX transfers. Screen pixels and timing in
+a live item menu remain open.
+
 #### Deck checks in overlay 6
 
 Run the [deck replay](../tools/check_deck_limits.py) as part of the transition tests.

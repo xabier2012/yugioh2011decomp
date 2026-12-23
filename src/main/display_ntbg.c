@@ -11,8 +11,6 @@
 #define EXT_PALETTE_SLOT_SIZE 0x2000
 #define SCREEN_BLOCK_SIZE 0x800
 
-u32 gLastPaletteSize;
-
 s32 Display_LoadPalette(ScriptLoadTarget *target, const NtbgPalette *palette) {
     const u16 *colors = (const u16 *)(palette + 1);
     u32 size = target->paletteSize;

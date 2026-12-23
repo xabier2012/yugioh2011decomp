@@ -512,7 +512,7 @@ class TitleReplay(MulticellBuffers):
             self.run(base, RETURN, limit=40000)
             check("copyright stack", cpu.reg_read(UC_ARM_REG_SP), STACK)
         io = self.DIRECT if direct else self.PACKED
-        sync = ("Sound_Update", "func_02052f50")
+        sync = ("Sound_Update", "OS_WaitVBlankIntr")
         expected = [self.RELEASE, *io * 4, self.ALLOCATE, *io, *sync, self.TILES, self.RELEASE,
                     *io, self.FLUSH, *sync, self.OPEN, self.LOAD, self.CLOSE, self.RELEASE]
         releases = [p for slot in slots for p in (slot.old, *slot.buffers[4:])]

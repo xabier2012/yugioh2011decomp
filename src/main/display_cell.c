@@ -8,9 +8,16 @@
 #include "variables.h"
 
 #include <mi.h>
+#include <os.h>
 
 // All three draw paths share this staging buffer.
 GXOamAttr gCellObjects[128];
+
+// Keep the buffer first in the source. mwcc groups the three words below
+// at the start of BSS and addresses all three from the palette size.
+u32 gLastPaletteSize;
+u32 gLastTileSize;
+BOOL gWaitForCellPalette;
 
 // Empty in BYYP. The display setup calls this after setting both OBJ mapping shifts.
 void func_0201d094(void) {}
@@ -316,3 +323,110 @@ DEFINE_CELL_LOADER(Display_LoadMultiCellAnimBank, NNSG2dAnimBankData, NNS_G2dGet
 DEFINE_CELL_LOADER(Display_LoadCharacter, NNSG2dCharacterData, NNS_G2dGetUnpackedCharacterData)
 DEFINE_CELL_LOADER(Display_LoadCellPalette, NNSG2dPaletteData, NNS_G2dGetUnpackedPaletteData)
 DEFINE_CELL_LOADER(Display_LoadBitmapCharacter, NNSG2dCharacterData, NNS_G2dGetUnpackedCharacterData)
+
+void Display_UploadCellPalette(const NNSG2dPaletteData *palette, u32 offset, s32 type, NNSG2dImagePaletteProxy *proxy, s32 byteCount)
+{
+    u32 size = byteCount;
+
+    DC_FlushRange(palette->colors, size);
+    switch (type) {
+    case NNS_G2D_VRAM_TYPE_2DMAIN:
+        if (palette->extended) {
+            if (gWaitForCellPalette) {
+                OS_WaitVBlankIntr();
+            }
+            GX_BeginLoadOBJExtPltt();
+            GX_LoadOBJExtPltt(palette->colors, offset, size);
+            GX_EndLoadOBJExtPltt();
+        } else {
+            GX_LoadOBJPltt(palette->colors, offset, size);
+        }
+        break;
+    case NNS_G2D_VRAM_TYPE_2DSUB:
+        if (palette->extended) {
+            if (gWaitForCellPalette) {
+                OS_WaitVBlankIntr();
+            }
+            GXS_BeginLoadOBJExtPltt();
+            GXS_LoadOBJExtPltt(palette->colors, offset, size);
+            GXS_EndLoadOBJExtPltt();
+        } else {
+            GXS_LoadOBJPltt(palette->colors, offset, size);
+        }
+        break;
+    case NNS_G2D_VRAM_TYPE_3DMAIN:
+        if (gWaitForCellPalette) {
+            OS_WaitVBlankIntr();
+        }
+        GX_BeginLoadTexPltt();
+        GX_LoadTexPltt(palette->colors, offset, size);
+        GX_EndLoadTexPltt();
+        break;
+    }
+    proxy->format = palette->format;
+    proxy->extended = palette->extended;
+    NNS_G2dSetImagePaletteLocation(proxy, type, offset);
+}
+
+// The caller passes the bank too, but only the players and their backing files are freed.
+void Display_FreeCellResources(const NNSG2dAnimBankData *bank, NNSG2dCellAnimation **players, void **files)
+{
+    s32 i;
+
+    Heap_Free(*players);
+    for (i = 0; i < DISPLAY_CELL_FILE_COUNT; i++) {
+        if (files[i] != NULL) {
+            Heap_Free(files[i]);
+        }
+    }
+}
+
+// Keep both bank files for the players. Tile and palette files are temporary.
+void Display_LoadCellResources(NNSG2dAnimBankData **animations, NNSG2dCellDataBank **cells, NNSG2dCellAnimation **players, u32 tileOffset, u32 paletteOffset, s32 type, const DisplayCellPaths *paths, BOOL extended, s32 paletteSize, void **files)
+{
+    NNSG2dImageProxy image;
+    NNSG2dImagePaletteProxy colors;
+    NNSG2dCharacterData *tiles;
+    NNSG2dPaletteData *palette;
+    void *file;
+
+    NNS_G2dInitImageProxy(&image);
+    NNS_G2dInitImagePaletteProxy(&colors);
+    if (paths->cells != NULL && paths->animations != NULL) {
+        files[0] = Display_LoadCellBank(cells, paths->cells);
+        files[1] = Display_LoadCellAnimBank(animations, paths->animations);
+        Display_AllocCellAnimations(*animations, *cells, players);
+    }
+    if (paths->tiles != NULL) {
+        file = Display_LoadCharacter(&tiles, paths->tiles);
+        gLastTileSize = tiles->size;
+        NNS_G2dLoadImage1DMapping(tiles, tileOffset, type, &image);
+        Heap_Free(file);
+    }
+    if (paths->palette != NULL) {
+        file = Display_LoadCellPalette(&palette, paths->palette);
+        gLastPaletteSize = palette->size;
+        // The caller overrides the file flag and can upload just part of the palette.
+        palette->extended = extended;
+        if (paletteSize > 0) {
+            Display_UploadCellPalette(palette, paletteOffset, type, &colors, paletteSize);
+        }
+        Heap_Free(file);
+    }
+}
+
+void Display_AllocCellAnimations(const NNSG2dAnimBankData *animations, const NNSG2dCellDataBank *cells, NNSG2dCellAnimation **out)
+{
+    NNSG2dCellAnimation *animation;
+    s32 i;
+
+    animation = Heap_Alloc(animations->count * sizeof(NNSG2dCellAnimation), 4, 0);
+    *out = animation;
+    i = 0;
+    // With -ipa file a for loop adds a count > 0 guard before the loop.
+    while (i < animations->count) {
+        NNS_G2dInitCellAnimation(animation, NNS_G2dGetAnimSequenceByIdx(animations, i), cells);
+        i++;
+        animation++;
+    }
+}

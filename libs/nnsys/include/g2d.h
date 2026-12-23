@@ -9,8 +9,51 @@ typedef struct NNSG2dOamManagerInstance NNSG2dOamManagerInstance;
 typedef struct NNSG2dCellDataBank NNSG2dCellDataBank;
 typedef struct NNSG2dAnimFrameData NNSG2dAnimFrameData;
 typedef struct NNSG2dMultiCellDataBank NNSG2dMultiCellDataBank;
-typedef struct NNSG2dCharacterData NNSG2dCharacterData;
-typedef struct NNSG2dPaletteData NNSG2dPaletteData;
+
+typedef struct {
+    /* 0x00 */ u16 height;
+    /* 0x02 */ u16 width;
+    /* 0x04 */ u32 format;
+    /* 0x08 */ u32 mapping;
+    /* 0x0C */ u32 characterFormat;
+    /* 0x10 */ u32 size;
+    /* 0x14 */ void *pixels;
+} NNSG2dCharacterData;
+
+typedef struct {
+    /* 0x00 */ u32 format;
+    /* 0x04 */ BOOL extended;
+    /* 0x08 */ u32 size;
+    /* 0x0C */ void *colors;
+} NNSG2dPaletteData;
+
+enum {
+    NNS_G2D_VRAM_TYPE_3DMAIN,
+    NNS_G2D_VRAM_TYPE_2DMAIN,
+    NNS_G2D_VRAM_TYPE_2DSUB,
+    NNS_G2D_VRAM_TYPE_MAX
+};
+
+typedef struct {
+    /* 0x00 */ u32 location[NNS_G2D_VRAM_TYPE_MAX];
+    /* 0x0C */ u32 width;
+    /* 0x10 */ u32 height;
+    /* 0x14 */ u32 format;
+    /* 0x18 */ BOOL extended;
+    /* 0x1C */ u32 colorZero;
+    /* 0x20 */ u32 mapping;
+} NNSG2dImageProxy;
+
+typedef struct {
+    /* 0x00 */ u32 format;
+    /* 0x04 */ BOOL extended;
+    /* 0x08 */ u32 location[NNS_G2D_VRAM_TYPE_MAX];
+} NNSG2dImagePaletteProxy;
+
+void NNS_G2dInitImageProxy(NNSG2dImageProxy *proxy);
+void NNS_G2dInitImagePaletteProxy(NNSG2dImagePaletteProxy *proxy);
+void NNS_G2dSetImagePaletteLocation(NNSG2dImagePaletteProxy *proxy, s32 type, u32 offset);
+void NNS_G2dLoadImage1DMapping(const NNSG2dCharacterData *data, u32 offset, s32 type, NNSG2dImageProxy *proxy);
 
 typedef struct {
     /* 0x00 */ u16 count;

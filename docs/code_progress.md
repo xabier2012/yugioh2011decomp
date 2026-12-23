@@ -313,8 +313,8 @@ the fourth participant from the story value to the script value.
 connects the little-endian readers to the post-duel handlers. Its 1,408
 bytes and 87 text relocations bring the complete unit to 14 functions,
 1,940 bytes and 131 text relocations. The continuous stretch linked from C
-at 0x02014FF0–0x0201D7EC covers 240 functions in 42 complete code units
-with 1,451 text relocations.
+at 0x02014FF0–0x0201D9B4 covers 244 functions in 42 complete code units
+with 1,485 text relocations.
 
 Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
 The routine copies the name, reads four slots and selects the source of
@@ -999,13 +999,13 @@ for the return values on real and synthetic inputs.
 ## Palette and screen transfers
 
 The [four Thumb functions](../src/main/display_ntbg.c) cover
-0x0201B5E0–0x0201BA04. The object matches 1,058 code bytes, 34
-relocations and four bytes of BSS. Two alignment bytes follow the
+0x0201B5E0–0x0201BA04. The object matches 1,058 code bytes and 34
+relocations. Two alignment bytes follow the
 last function. The calls at 0x0201C076 and
 0x0201CBE2 pass a [load target](../include/display_target.h) and a
 PALT block to `Display_LoadPalette`. It records the byte count in
 `gLastPaletteSize` at 0x0211115C before flushing the source. The
-texture path at 0x0201D8CC also writes this word. Overlay 10 reads
+cell loader at 0x0201D8CC owns this word. Overlay 10 reads
 it alongside the tile size through the literals at 0x0214ED70–74.
 
 The calls at 0x0201B90A and 0x0201B984 pass a whole map or a row
@@ -1029,10 +1029,9 @@ for destination bounds, extended banks and shifted links.
 The [next five Thumb functions](../src/main/display_graphics.c) cover
 0x0201BA04–0x0201C1BC, including the [texture loader](#nttx-texture-loading).
 The object matches 1,974 code bytes, two bytes of alignment after the
-clear routine, 50 text relocations and four BSS
-bytes for `gLastTileSize` at 0x02111160. Keeping the two transfer sizes
-in separate units gives each handler a direct load of its own BSS
-address. Combining them made mwcc address one size as the other plus four.
+clear routine and 50 text relocations. The handlers access
+`gLastTileSize` at 0x02111160 directly. Both size words are defined
+in the [cell unit](#cell-resources-and-palette-uploads).
 
 * `Display_LoadBackground` splits a [crop](formats/ntbg.md#background-map-transfers)
   at 32-tile seams before dispatching tile data. The source is writable
@@ -1084,10 +1083,10 @@ x in the first halfword, only the one immediately before x survives when
 x modulo eight is 1 or 3. At other offsets all preceding nibbles in that
 halfword clear. The trailing pixels retain their original values.
 
-[display_cell.c](../src/main/display_cell.c) covers 0x0201D094–0x0201D7EC.
-Its 18 functions contribute 1,858 code bytes, 22 alignment bytes and
+[display_cell.c](../src/main/display_cell.c) starts with 18 functions
+at 0x0201D094–0x0201D7EC. They contribute 1,858 code bytes, 22 alignment bytes and
 51 relocations. The empty entry point precedes the animation controls.
-The [allocator](../src/main/display_cell_alloc.c) at 0x0201D974 initializes
+The allocator at 0x0201D974 in the same unit initializes
 one 0x58-byte player per sequence through the [G2D library](arm9_main.md#sdk).
 The active flag, frame clock and sequence pointer are at +0x0C, +0x10 and
 +0x1C. A valid frame selection resets the clock and updates the cell at +0x30.
@@ -1123,6 +1122,36 @@ which the caller retains on success. A missing file leaves the output
 untouched. A missing block clears the output and frees the allocation.
 The [character loaders](formats/ncgr.md#layout) for tiled and bitmap
 graphics share the same reader. See the [linked execution checks](shift.md#tile-copies-and-cells).
+
+## Cell resources and palette uploads
+
+The full [cell unit](../src/main/display_cell.c) spans
+0x0201D094–0x0201D9B4. Its 22 functions match 2,312 code bytes,
+24 alignment bytes, 85 text relocations and 1,036 bytes of BSS.
+The [overlay 38 replay](shift.md#item-graphics-in-overlay-38) checks
+one caller against the linked game and library code.
+
+| Address | Function | Calls to this entry | Behavior |
+| --- | --- | ---: | --- |
+| 0x0201D7EC | `Display_UploadCellPalette` | 1 | Flush the requested range, transfer to texture memory or one OBJ engine and record the location in the palette proxy. |
+| 0x0201D8AC | `Display_FreeCellResources` | 93 | Free the player array and each non-null file handle. The caller owns the slots that hold those handles. |
+| 0x0201D8CC | `Display_LoadCellResources` | 109 | Initialize both proxies, load the paired banks and process tile and palette paths independently. |
+
+The ten arguments at the call at 0x0214F318 include three output
+pointers, two byte offsets, a VRAM selector, four [paths](../include/display_cell.h)
+passed together, an extended flag, a signed palette byte count and a
+pair of file handles. With both bank paths present the loader retains
+the NCER and NANR allocations for the cell players. It assumes the
+requested files can be unpacked. The [NCGR](formats/ncgr.md#layout)
+and [NCLR](formats/nclr.md#ttlp) files are freed immediately after use.
+
+The cell code addresses three words through the literals at 0x0201D8A8
+and 0x0201D970. The first two hold the full palette and tile sizes at
+0x0211115C and 0x02111160. The third, `gWaitForCellPalette` at
+0x02111164, controls a VBlank wait before texture or extended OBJ
+palette transfers. Overlay 38 sets it through the literal at 0x0214F378.
+Ordinary OBJ palette transfers skip the wait. The [compiler notes](toolchain.md#cell-transfer-state)
+explain how the three words and the OAM buffer share this unit.
 
 ## NTTX texture loading
 

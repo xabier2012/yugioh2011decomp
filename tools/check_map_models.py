@@ -116,7 +116,7 @@ class MapModels:
             cpu.hook_add(UC_HOOK_MEM_READ, math_result, begin=port, end=port)
         # Keep the callback and binding code. Skip sound, interrupt waits,
         # cache maintenance and the SDK resource setup and release calls.
-        for name in ("Sound_Update", "func_02052f50", "DC_StoreAll", "func_0204ac10", "func_0204ae50"):
+        for name in ("Sound_Update", "OS_WaitVBlankIntr", "DC_StoreAll", "func_0204ac10", "func_0204ae50"):
             pc = addr[name]
             cpu.hook_add(UC_HOOK_CODE, self.skip, begin=pc, end=pc)
 

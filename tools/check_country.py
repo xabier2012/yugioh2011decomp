@@ -52,7 +52,7 @@ STUBS = (
     "func_ov001_02146d54",
     "func_ov001_02148850",
     "Display_DrawCell",
-    "func_0201d8ac",
+    "Display_FreeCellResources",
     "func_02032894",
     "func_020358b8",
     "func_0203641c",
@@ -80,7 +80,7 @@ STUBS = (
     "Display_LoadGraphics",
     "File_Free",
     "func_0201d094",
-    "func_0201d8cc",
+    "Display_LoadCellResources",
     "Display_SetCellAnimationActive",
     "func_ov013_021531bc",
     "func_02003438",
@@ -243,7 +243,7 @@ def check_country(
             graphics.append((files[word(arg)], word(arg + 0x14) & 15))
         elif name == "File_Free":
             released.append(files[arg])
-        elif name == "func_0201d8cc":
+        elif name == "Display_LoadCellResources":
             if word(setup) == 3:
                 # The draw routine reads a cursor descriptor through this slot.
                 store(gender + 0x1C, 0x02311800)

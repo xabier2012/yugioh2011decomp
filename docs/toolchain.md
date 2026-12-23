@@ -92,14 +92,14 @@ License Finder" window and waits, and `dsi/*` fails with "License check failed".
 ### Testing a compiler or a flag
 
 ```sh
-python tools/mwcc_scan.py src/main/display_cell_alloc.c Display_AllocCellAnimations
-python tools/mwcc_scan.py src/main/display_cell_alloc.c Display_AllocCellAnimations --compilers dsi/1.2p1 --flags=-O4,p
-python tools/mwcc_scan.py src/main/display_cell_alloc.c Display_AllocCellAnimations --show dsi/1.2p1
-python tools/mwcc_scan.py src/main/display_cell_alloc.c --asm --flags=-O1
+python tools/mwcc_scan.py src/main/display_cell.c Display_AllocCellAnimations --compilers dsi/1.2p1
+python tools/mwcc_scan.py src/main/display_cell.c Display_AllocCellAnimations --compilers dsi/1.2p1 --flags=-O4,p
+python tools/mwcc_scan.py src/main/display_cell.c Display_AllocCellAnimations --show dsi/1.2p1
+python tools/mwcc_scan.py src/main/display_cell.c Display_AllocCellAnimations --asm --flags=-O1
 ```
 
-The first command tries every installed compiler. Older 1.2 builds reject
-`-ipa`. With `dsi/1.2p1`, the speed override gives 15/31 and a 0x44-byte
+Omit `--compilers dsi/1.2p1` to try every installed compiler. Older 1.2
+builds reject `-ipa`. With `dsi/1.2p1`, the speed override gives 15/31 and a 0x44-byte
 function. The default listing gives 31/31 and 0x3e bytes. For multiple
 attempts in a scratch file, put `//--- name` before each version after
 the common declarations and pass `--variants`.
@@ -449,6 +449,22 @@ The mask is 0x7FFF. Clearing bit 15 with a 32-bit complement changes
 the literal. In `DuelSetup_SetOpponentFromRow`, the expression
 `row >= 2 ? row + 1 : row` computes the increment first. Reversing the
 conditional and swapping the operands changes three Thumb instructions.
+
+### Cell transfer state
+
+The [cell unit](../src/main/display_cell.c) defines a 1,024-byte OAM
+buffer followed by three four-byte globals. With `dsi/1.2p1` and
+`-ipa file`, the three words come first in BSS. A small test with
+`int buffer[256], a, b, c` emitted `a, b, c, buffer`. Moving the buffer
+to the end of the declaration produced `a, c, b, buffer`. Changing
+only the order of accesses did not put the words back in source order.
+Check the offsets and the section symbols when merging files.
+
+The two NTBG units each refer directly to one size word. The cell unit
+addresses both sizes and the wait flag at offsets 0, 4 and 8 from
+one base. In `Display_UploadCellPalette`, using the fifth parameter
+directly left the size in its incoming slot at SP +0x18. Converting
+the signed count to a local unsigned size reproduced the copy to SP +0.
 
 ### Check the order of local data
 

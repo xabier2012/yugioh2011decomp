@@ -1,9 +1,9 @@
 #include "ov003/duel_hand.h"
+#include "ov003/duel_field.h"
 
-extern u8 data_ov003_022963f8[];
+extern DuelField data_ov003_022963f8;
 extern u8 data_ov003_022972d4[];
 
-void DuelField_SetHandMarkers(void *field, s32 side, BOOL enabled);
 void func_ov003_02189500(void *hud, s32 side, s32 kind, BOOL update);
 
 BOOL DuelHand_IsVisible(DuelHand *hand, s32 index)
@@ -58,9 +58,9 @@ void DuelHand_Append(DuelHand *hand, const DuelCardDisplay *card)
     index = hand->count - 1;
     hand->revealed[index / 32] &= ~(1u << (index & 31));
     if (hand->count >= DUEL_HAND_VISIBLE + 1) {
-        DuelField_SetHandMarkers(data_ov003_022963f8, hand->side, TRUE);
+        DuelField_SetHandMarkers(&data_ov003_022963f8, hand->side, TRUE);
     } else {
-        DuelField_SetHandMarkers(data_ov003_022963f8, hand->side, FALSE);
+        DuelField_SetHandMarkers(&data_ov003_022963f8, hand->side, FALSE);
     }
     func_ov003_02189500(data_ov003_022972d4, hand->side, 2, TRUE);
 }
@@ -83,9 +83,9 @@ void DuelHand_Remove(DuelHand *hand, s32 index)
     hand->count--;
     DuelHand_Refresh(hand, hand->first, FALSE);
     if (hand->count >= DUEL_HAND_VISIBLE + 1) {
-        DuelField_SetHandMarkers(data_ov003_022963f8, hand->side, TRUE);
+        DuelField_SetHandMarkers(&data_ov003_022963f8, hand->side, TRUE);
     } else {
-        DuelField_SetHandMarkers(data_ov003_022963f8, hand->side, FALSE);
+        DuelField_SetHandMarkers(&data_ov003_022963f8, hand->side, FALSE);
     }
     func_ov003_02189500(data_ov003_022972d4, hand->side, 2, TRUE);
 }

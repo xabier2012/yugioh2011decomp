@@ -438,9 +438,9 @@ func_ov003_02170860 kind:function(arm,size=0x6c4) addr:0x02170860
 func_ov003_02170f24 kind:function(arm,size=0x2c) addr:0x02170f24
 func_ov003_02170f50 kind:function(arm,size=0x1c8) addr:0x02170f50
 func_ov003_02171118 kind:function(arm,size=0x4) addr:0x02171118
-func_ov003_0217111c kind:function(arm,size=0xc4) addr:0x0217111c
-func_ov003_021711e0 kind:function(arm,size=0x90) addr:0x021711e0
-func_ov003_02171270 kind:function(arm,size=0x64) addr:0x02171270
+DuelField_DrawHandMarker kind:function(arm,size=0xc4) addr:0x0217111c
+DuelField_TouchHandMarker kind:function(arm,size=0x90) addr:0x021711e0
+DuelField_UpdateHandMarkers kind:function(arm,size=0x64) addr:0x02171270
 DuelField_SetHandMarkers kind:function(arm,size=0xc8) addr:0x021712d4
 func_ov003_0217139c kind:function(arm,size=0x4) addr:0x0217139c
 func_ov003_021713a0 kind:function(arm,size=0x4) addr:0x021713a0
@@ -6282,8 +6282,7 @@ data_ov003_02291c40 kind:data(any) addr:0x02291c40
 data_ov003_02291c48 kind:data(any) addr:0x02291c48
 data_ov003_02291c50 kind:data(any) addr:0x02291c50
 data_ov003_02291c70 kind:data(any) addr:0x02291c70
-data_ov003_02291c90 kind:data(any) addr:0x02291c90
-data_ov003_02291c94 kind:data(any) addr:0x02291c94
+gDuelHandMarkerPos kind:data(any) addr:0x02291c90
 data_ov003_02291cb0 kind:data(any) addr:0x02291cb0
 data_ov003_02291d50 kind:data(any) addr:0x02291d50
 data_ov003_02291e50 kind:data(any) addr:0x02291e50

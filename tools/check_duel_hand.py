@@ -3,6 +3,7 @@
 import struct
 
 from check_display_cells import ARGS, expect
+from check_lesson import tutorial_panel
 from check_shift import check
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
@@ -253,3 +254,178 @@ class HandChecks:
             self.geometry(cards)
             self.animation(cards)
         self.m.verify([], [])
+
+
+class CursorChecks(HandChecks):
+    """Drive the field with ten cards per player and a controlled mode 7 query."""
+
+    # Absolute indices accepted by the test callback for each player.
+    CHOICES = ({0, 2, 4, 7, 9}, {1, 2, 5, 6, 8})
+    LOW = (0x1234, 0x2345)
+
+    def intercept(self, cpu, pc, size, name):
+        a, b, c = (cpu.reg_read(reg) for reg in ARGS[:3])
+        if name == "query":
+            self.queries.append((a, b, c))
+            cpu.reg_write(ARGS[0], int(c in self.CHOICES[a]))
+        else:
+            self.sounds.append(a)
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    def windows(self, first, *, refresh):
+        # The acting player's row is scanned first, backwards. The bit
+        # written to the high half names a visible slot, not the card.
+        expected = []
+        for side in (self.viewer, self.viewer ^ 1):
+            start = first if side == self.side else 0
+            check("window start", self.m.read32(self.m.field + 0x730 + side * 0x144), start)
+            if refresh:
+                expected.extend((side, 11, i) for i in reversed(range(start, min(start + 7, 10))))
+            mask = sum(1 << (i - start) for i in self.CHOICES[side] if start <= i < start + 7)
+            check("selectable columns", self.m.read32(self.m.field + 0x8B0 + side * 4),
+                  self.LOW[side] | mask << 16)
+        expect("hand queries", self.queries, expected)
+        self.queries.clear()
+
+    def location(self, index):
+        return 0x4016 | self.side | index << 6
+
+    def dispatch(self, cards):
+        m, row = self.m, self.side ^ self.viewer
+        y = (182, 8)[row]
+        # An ordinary hit updates only the current halfword. The caller
+        # commits the second cursor once it accepts the movement.
+        for first in (0, 1, 3):
+            self.reset(cards, first)
+            m.arm("func_ov003_0216d24c", m.field, 0)
+            self.windows(first, refresh=True)
+            left = 44 + row
+            for column in range(-1, 8):
+                for x in (left + 24 * column, left + 24 * column + 23):
+                    m.store(m.selection, 0xDEAD003E)
+                    m.store(m.selection + 4, 0xBEEF1234)
+                    hit = 0 <= column < 7
+                    target = first + (6 - column if row else column)
+                    check("field touch", m.arm("func_ov003_0216b614", m.field, x, y), int(hit))
+                    check("field selection", m.read32(m.selection),
+                          0xDEAD0000 | (self.location(target) if hit else 0x3E))
+                    check("saved selection", m.read32(m.selection + 4), 0xBEEF1234)
+                    self.windows(first, refresh=False)
+
+        # The extra position moves the window even though only six
+        # entries remain. The callback never receives the empty slot.
+        for x in (23, 24, 232, 233):
+            self.reset(cards, 1, mode=10)
+            m.arm("func_ov003_0216d24c", m.field, 0)
+            self.windows(1, refresh=True)
+            hit = x in (24, 232)
+            check("extra position", m.arm("func_ov003_0216b614", m.field, x, y), int(hit))
+            check("extra selection", m.read32(m.selection), self.location(10) if hit else 0x3E)
+            self.windows(4 if hit else 1, refresh=hit)
+            if hit:
+                check("empty seventh slot", self.cpu.mem_read(self.hand + 6 * 40, 1)[0], 0)
+        self.reset(cards)
+        m.verify([], [])
+
+    @staticmethod
+    def tiles(row, arrow, *, pressed=False, enabled=True):
+        base = BG + 0x46 + (1 - row) * 0x580 + arrow * 0x30
+        for line in (0, 1):
+            first = 0x9191 + 4 * pressed + 2 * line
+            pair = (first + 0x401, first + 0x400) if arrow else (first, first + 1)
+            yield base + 64 * line, struct.pack("<2H", *(pair if enabled else (0x706F, 0x706F)))
+
+    def boundaries(self):
+        m, row = self.m, self.side ^ self.viewer
+        y = (176, 0)[row]
+        for enabled in (0, 1):
+            m.arm("DuelField_SetHandMarkers", m.field, row, enabled)
+            m.verify([], [copy for a in (0, 1) for copy in self.tiles(row, a, enabled=enabled)])
+            for arrow, x in enumerate((24, 216)):
+                for dx, dy in ((-1, 8), (17, 8), (8, -1), (8, 17), (0, 0), (16, 16)):
+                    hit = enabled and 0 <= dx <= 16 and 0 <= dy <= 16
+                    check("arrow bounds", m.arm("DuelField_TouchHandMarker", m.field, self.side,
+                                               arrow, x + dx, (y + dy) & 0xFFFFFFFF), int(hit))
+                    m.verify([], self.tiles(row, arrow, pressed=True) if hit else [])
+                    m.arm("DuelField_UpdateHandMarkers", m.field)
+                    m.verify([], self.tiles(row, arrow) if hit else [])
+
+    def movement(self, sample):
+        m, row = self.m, self.side ^ self.viewer
+        arrow = 1 - row
+        x, y = (32, 224)[arrow], (184, 8)[row]
+        keys = m.addr["gDuelSetup"] + 0x58
+        m.store(m.selection, 0xDEAD0000 | self.location(6))
+        m.store(m.selection + 4, 0xBEEF0000 | self.location(6))
+        m.arm("func_ov003_0216d24c", m.field, 0)
+        self.windows(0, refresh=True)
+
+        def tick(contact, index, first, timer, *, moved=False, refresh=False, writes=(), key=0):
+            sample(x, y, contact)
+            self.cpu.mem_write(keys, struct.pack("<H", key))
+            m.arm("func_ov003_0216d624", m.field)
+            check("hand repeat", m.read32(m.field + 0x978), timer)
+            check("cursor", m.read32(m.selection), 0xDEAD0000 | self.location(index))
+            check("saved cursor", m.read32(m.selection + 4), 0xBEEF0000 | self.location(index))
+            self.windows(first, refresh=refresh)
+            expect("cursor sound", self.sounds, [73] if moved else [])
+            self.sounds.clear()
+            m.verify([], writes)
+
+        # Hold through a wrap. Only the initial press and release write BG0.
+        for index in (7, 8, 9, 0):
+            first = max(0, index - 6)
+            tick(1, index, first, 2, moved=True, refresh=True,
+                 writes=self.tiles(row, arrow, pressed=True) if index == 7 else [])
+            tick(int(index != 0), index, first, 1,
+                 writes=self.tiles(row, arrow) if index == 0 else [])
+
+        # Reverse across the seam with the D-pad and move within the window.
+        back, forward = (0x10, 0x20) if row else (0x20, 0x10)
+        tick(0, 9, 3, 0, moved=True, refresh=True, key=back)
+        tick(0, 8, 3, 0, moved=True, key=back)
+        tick(0, 9, 3, 0, moved=True, key=forward)
+        tick(0, 0, 0, 0, moved=True, refresh=True, key=forward)
+        tick(0, 0, 0, 0)
+
+        # After using the D-pad the second sample selects the middle card.
+        x = 128
+        tick(1, 0, 0, 0)
+        tick(1, 3, 0, 0, moved=True)
+        tick(0, 3, 0, 0)
+
+    def run(self, cards, viewer):
+        check("cursor fixture size", len(cards), 10)
+        m = self.m
+        self.viewer = viewer
+        self.queries, self.sounds = [], []
+        control = m.addr["data_ov003_02296df8"]
+        query = m.addr["data_ov003_0229dd94"]
+        callback = TEMP + 0x100
+        for name, pc in (("query", callback), ("sound", m.addr["func_02034b80"])):
+            self.cpu.hook_add(UC_HOOK_CODE, self.intercept, name, begin=pc, end=pc)
+        m.store(m.addr["data_ov003_02299114"] + 4, viewer)
+        m.store(query + 0x4C, 7)
+        m.store(query + 0x74, viewer)
+        m.store(m.addr["data_ov003_0229de14"] + 0xC, callback)
+        for side in (0, 1):
+            self.side, self.hand = side, m.field + 0x610 + 0x144 * side
+            m.arm("func_ov003_0215201c", self.hand, side)
+            self.reset(cards)
+            m.store(m.addr["data_ov003_0229ac94"] + 0xB3C * side + 0xC, len(cards))
+            m.store(m.field + 0x8B0 + side * 4, 0xFFFF0000 | self.LOW[side])
+
+        for enabled in (0, 1):
+            m.store(control, enabled)
+            m.arm("func_ov003_0216d24c", m.field, 0)
+            for side in (0, 1):
+                check("control and query gates", m.read32(m.field + 0x8B0 + side * 4),
+                      self.LOW[side] | (0 if enabled else 0xFFFF0000))
+            expect("inactive callback", self.queries, [])
+        m.store(query + 0x54, 1)
+        with tutorial_panel(self.cpu, m.addr, lambda _: m.call("Touch_Update"), m.store) as sample:
+            for side in (0, 1):
+                self.side, self.hand = side, m.field + 0x610 + 0x144 * side
+                self.dispatch(cards)
+                self.boundaries()
+                self.movement(sample)

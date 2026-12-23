@@ -244,11 +244,14 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    replay](shift.md#hand-card-previews) follows the frame, type 3 picture
    request and both palette fades through their separate queues. It
    checks replacement, rejection and release order. On rejection the
-   game still updates the cached CID. Five [hand functions](code_progress.md#overlay-3-hand-records)
+   game still updates the cached CID. Eight [hand functions](code_progress.md#overlay-3-hand-records)
    link from C. The [hand replay](shift.md#hand-edits-and-input) checks
    field transfers, token exclusion, reveal masks, positions, touch
-   boundaries and BG0 markers on both sides. Next, follow touches through
-   0x0216B614 into the cursor at field +0x8B8 during scrolling.
+   boundaries and BG0 markers on both sides. With ten cards per player
+   it follows touch and D-pad input through cursor wrap, scrolling and
+   the selection masks from both viewpoints. Next, follow a release
+   on a selectable card through 0x0216D3E8 into 0x0217A2DC and compare
+   it with a release on a disabled card.
    Check whether a full queue is reachable in play. The producer of
    notification 46 is still unknown.
    Verify attacks, playable responses and a full turn in game.

@@ -87,7 +87,8 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x0214EF30–0x0214EFF0, 0x0214F0C4–0x0214F138, 0x0214F450–0x0214FB9C, 0x0214FD00–0x0214FE88, 0x0214FF10–0x021506F8 | Game | Ten functions, 4,592 bytes. Look up and age 50 card cache entries, set up two rotations and draw individual field records. The two wrappers at 0x0214F450 and 0x0214F468 both jump to 0x0214F478. |
 | Overlay 3 | 0x0214EBE8–0x0214EDD0 | Game | Two functions, 488 bytes. Set up four card backs and three palette slots, then load [small card pictures](shift.md#field-card-pictures) on demand. |
 | Overlay 3 | 0x0214284C–0x021428B0, 0x0214FB9C–0x0214FD00, 0x021514F4–0x02151730, 0x0215F594–0x0215F844 | Game | Nine functions, 1,716 bytes. Choose the visible side, request a [hand preview](shift.md#hand-card-previews), move the seven-record window and blend two OBJ palettes. Includes the empty hook called from 0x0216A150 immediately before hand setup. |
-| Overlay 3 | 0x02151730–0x02151EAC, 0x02151ED0–0x02152040, 0x021712D4–0x0217139C, 0x021854D4–0x021854FC | Game | Nine functions, 2,524 bytes. Edit the [hand](#overlay-3-hand-records), position its cards, test touches, find the nearest slot, reveal and initialize records, write the BG0 arrows and scale a HUD tick. |
+| Overlay 3 | 0x02151730–0x02151EAC, 0x02151ED0–0x02152040, 0x021854D4–0x021854FC | Game | Eight functions, 2,324 bytes. Edit the [hand](#overlay-3-hand-records), position its cards, test touches, find the nearest slot, reveal and initialize records and scale a HUD tick. |
+| Overlay 3 | 0x0217111C–0x0217139C, 0x021945D0–0x021945D8 | Game | Five functions, 648 bytes. Draw, test and restore the [hand arrows](shift.md#hand-edits-and-input). The eight-byte function returns one to the left and right checks at 0x0216C7BC and 0x0216C7F8. |
 | Overlay 3 | 0x02143268–0x021434FC | Game | The 660-byte [turn clock](shift.md#draw-and-effect-prompts) checks the active player and input state before advancing the response countdown. |
 | Overlay 3 | 0x0214FE88–0x0214FF10, 0x021506F8–0x021514F4 | Game | Eighteen functions, 3,716 bytes. Three helpers reset cached indicator fields. The dispatcher at 0x0214FFD8 selects a renderer by field slot. Its callees query card state, choose icons and draw digits. The [face-up test](shift.md#field-card-pictures) exercises slot 4 with zero stats and with distinct ATK and DEF values. Other slots need separate coverage. |
 | Overlay 3 | 0x02151EAC–0x02151ED0, 0x02152168–0x021521A4, 0x021524A8–0x0215279C | Game | Four functions, 852 bytes. Adjust a count in duel mode 10, draw the seven hand records and position paired records and stack depth sprites. |
@@ -1659,6 +1660,18 @@ shifts the remaining bits within each word. Building this function for
 speed preserves the branch around the update to later words. The
 [hand replay](shift.md#hand-edits-and-input) checks both sides of the
 word boundary and the callers that move a card between zones.
+
+[duel_hand_markers.c](../src/ov003/duel_hand_markers.c) links three
+ARM functions at 0x021711E0–0x0217139C and a [coordinate
+table](dsd_fixes.md#overlay-3-hand-marker-positions) at 0x02291C90.
+The 444 code bytes, seven relocations and 32 data bytes match.
+`DuelField_TouchHandMarker` converts the player number to a screen
+row. `DuelField_SetHandMarkers` takes the row directly. The
+[partial field layout](../include/ov003/duel_field.h) locates the
+two marker flags at +0x970 and the repeat timer at +0x978.
+`DuelField_UpdateHandMarkers` decrements a positive timer and restores
+the arrows when contact ends. Its single-arrow drawing helper at
+0x0217111C still links from the original object.
 
 ## Overlay 3 profile adjustments
 

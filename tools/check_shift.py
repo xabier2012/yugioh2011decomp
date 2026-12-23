@@ -583,6 +583,8 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02151EA4, "main"),
             (0x02151EA8, "ov003"),
             (0x02151F90, "ov003"),
+            # Marker hit test uses viewer flags and the X and Y fields of one table.
+            *[(site, "ov003") for site in range(0x02171264, 0x02171270, 4)],
             (0x02152614, "ov003"),
             (0x02152618, "ov003"),
             *[(site, "ov003") for site in range(0x02152788, 0x0215279C, 4)],

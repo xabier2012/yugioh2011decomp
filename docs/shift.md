@@ -3000,10 +3000,11 @@ result during play remain open.
 #### Hand edits and input
 
 Run the [preview command](#hand-card-previews) below. Its
-[hand checks](../tools/check_duel_hand.py) run both sides of the field
-with side 0 as viewer. They supply card IDs and the two backing tables
-before a refresh. The HUD redraw at 0x02189500 is intercepted to check
-its four arguments. The BG0 marker writer runs against mapped memory.
+[hand checks](../tools/check_duel_hand.py) run edits on both sides
+with side 0 as viewer, then replay cursor movement from both viewpoints.
+They supply card IDs and the two backing tables before a refresh.
+The test intercepts the HUD redraw at 0x02189500 to check all four
+arguments. The BG0 marker writer runs against mapped memory.
 
 | Path | Observed behavior |
 | --- | --- |
@@ -3028,11 +3029,40 @@ extra slot also accepts X 24 and 232 outside the regular row. After
 the seventh visible slot, 0x02151BB4 returns −1 while 0x02151ED0
 can still return the last absolute index.
 
-Five separate instruction replacements in memory per link in the
-base and `shift-ov003` builds broke the marker threshold, mask merge,
-horizontal flip, hand delay and reveal counter checks. These are
-controlled calls. Touch dispatch into the scrolling cursor and the
-same transfers in a live duel remain to be checked.
+With ten cards per player, 0x0216B614 tests the two hands and writes
+the current halfword at field +0x8B8. A hit packs 0x4016, the side in
+bit zero and the absolute index starting at bit six. The saved position
+at +0x8BC stays unchanged. For windows starting at 0, 1 and 3 the
+bottom row accepts X 44–211 and the top row accepts X 45–212 in
+reverse order. In mode 10, touching X 24 or 232 selects index 10 and
+moves the first index to 4. The seventh display slot is inactive.
+
+When the window changes, 0x0216D24C refreshes the high halves of the
+two masks at +0x8B0 and +0x8B4. A type 7 query callback supplies a different
+set of legal indices per player. The game scans the acting player
+first, visiting absolute indices in descending order. Each set bit
+in the high half denotes a visible column. The callback never sees
+index 10. Disabling controls preserves both words. With controls on
+and the callback disabled, the high halves clear.
+
+The replay feeds raw samples through `Touch_Update` and runs the field
+update at 0x0216D624. Both [arrow pairs](#duel-rotations-and-side-markers)
+include the far edge at X + 16 and Y + 16. Disabled arrows reject the
+same points. Holding right on the bottom row or left on the top row
+moves from index 6 through 7, 8, 9 and 0 on alternate updates. The
+timer alternates between two and one. The pressed tiles 0x9195–0x9198
+are written once and restored on release. The D-pad crosses the seam
+in both directions. The test checks both cursor halfwords, each window,
+the exact BG0 writes and one sound request for ID 73 per move.
+
+In both the base and `shift-ov003` builds, five in-memory changes
+broke the marker threshold, mask merge, horizontal flip, hand delay
+and reveal counter checks. Eight more per build changed the first X
+coordinate, row conversion, hit width, timer decrement, timer reload,
+two mask refresh calls and the D-pad gate. Each failed independently.
+These controlled calls intercept sound and supply the selection
+callback. Confirming a legal play and repeating the transfers in a
+live duel remain open.
 
 #### Hand card previews
 

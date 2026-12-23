@@ -755,6 +755,24 @@ despite identical bytes and relocations. With it the whole unit scores
 offset or the first instruction after the interior pool lowered the score
 in all seven trials. `ninja dis` still shows the last pool as instructions.
 
+## Overlay 3 hand marker positions
+
+The ARM loads at 0x02171214 and 0x02171218 use separate literals for
+the X and Y coordinates. Both index by row times 16 plus arrow times
+eight. The four signed coordinate pairs occupy 0x02291C90–0x02291CB0.
+After naming the base `gDuelHandMarkerPos`, fold the second label into
+the [table](../src/ov003/duel_hand_markers.c).
+
+```sh
+python tools/dsd_fix.py -n fold-symbol ov003 data_ov003_02291c94 gDuelHandMarkerPos
+python tools/dsd_fix.py fold-symbol ov003 data_ov003_02291c94 gDuelHandMarkerPos
+```
+
+This changes one relocation at 0x0217126C to the table plus four.
+The X literal at 0x02171268 still names the base. The [shift
+check](../tools/check_shift.py) also checks the viewer reference at
+0x02171264. All three targets move by 64 bytes in `shift-ov003`.
+
 ## Tile copy table
 
 Keep the four words at 0x020AAC20 local to `display_expand.c` as

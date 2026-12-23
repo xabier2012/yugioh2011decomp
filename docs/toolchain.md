@@ -398,6 +398,13 @@ needs this setting. With the file default, `dsi/1.2p1` emits 204 bytes.
 Disabling size optimization for just this function restores the
 208-byte layout. Inside the matching-word branch, reading the mask
 word once into a local gives the operand order at 0x02151888.
+
+In [DuelField_UpdateHandMarkers](../src/ov003/duel_hand_markers.c)
+the nested two-iteration loops take 96 bytes with the file default.
+Turning off size optimization for this function restores the 100-byte
+layout at 0x02171270. In the following marker setup function, increment
+the tile number after both copies of each tile. This keeps the left
+and right stores paired in the original order.
 Re-reading the field in both expressions reverses the two inputs to
 `and` even though the result is identical.
 

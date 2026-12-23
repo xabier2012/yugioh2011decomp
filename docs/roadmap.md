@@ -223,10 +223,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    notifications 42–47, ring wrap, selection and both mode 7 animations
    through resource release. The [movement replay](shift.md#field-movement-and-command-waits)
    follows notification 26 on both sides through the next indexed
-   removal. It checks all 52 display records and separates the field
-   wait from view 12. Next, follow view 12 through its own update and
-   release. Compare query 26 with query 24 at each step and identify
-   the producer of notification 46.
+   removal. It isolates 52 display records and views 11 and 12. With
+   drawing enabled, both OAM uploads agree with the predicted objects
+   and poll 26 clears on the same ninth update as without drawing.
+   Next, exercise a cache miss at 0x0214EF30 with real artwork and
+   compare the loaded tiles with the sprite attributes. The producer
+   of notification 46 is still unknown.
    Verify attacks, playable responses and a full turn in game.
 
 ## Phase 5 — Editable data (in progress)

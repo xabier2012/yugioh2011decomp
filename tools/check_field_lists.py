@@ -1,7 +1,8 @@
-"""Exercise overlay 3 field lists, mode 7 effects and movement after notification 26."""
+"""Exercise overlay 3 field lists, mode 7 effects and the motion and turn views."""
 
 import struct
 
+import check_lesson_oam as oam
 import lz
 import nanr
 from check_effect_display import animation
@@ -24,12 +25,17 @@ CARDS = ((0, 2, 8), (1, 4, 13), (0, 0, 2))
 
 
 def check_field_poll(buttons, invoke):
-    """Isolate all field records read by poll 24, including inactive entries."""
+    """Isolate the shared record scan from the field gate and the two view modes."""
     cpu, addr, store = buttons.cpu, buttons.addresses, buttons.store
     field = addr["data_ov003_022963f8"]
     poll = addr["func_ov003_0214b490"]
     status = addr["func_ov003_0214f138"]
-    check("empty field", invoke(poll, 24), 0)
+
+    def scan(label, busy):
+        for query in (23, 24, 26, 28):
+            check(f"{label} poll {query}", invoke(poll, query), busy)
+
+    scan("empty field", 0)
     for side in range(2):
         hand = field + 0x610 + 0x144 * side
         slots = field + 0x1B8 * side
@@ -41,23 +47,24 @@ def check_field_poll(buttons, invoke):
             saved = bytes(cpu.mem_read(record, 20))
             cpu.mem_write(record, bytes(5) + b"\xFF")
             store(record + 16, 2)
-            check("inactive record", invoke(poll, 24), 0)
+            scan("inactive record", 0)
             cpu.mem_write(record, b"\x01")
             check("record delay takes priority", invoke(status, record), 1)
-            check("delayed record", invoke(poll, 24), 1)
+            scan("delayed record", 1)
             store(record + 16, 0)
             check("signed movement counter", invoke(status, record), 0xFFFFFFFF)
-            check("moving record", invoke(poll, 24), 1)
+            scan("moving record", 1)
             cpu.mem_write(record, saved)
         store(hand + 0x12C, 1)
-        check("hand delay", invoke(poll, 24), 1)
+        scan("hand delay", 1)
         store(hand + 0x12C, 0)
 
-    # The field gate precedes the scan. The adjacent status query bypasses it.
+    # Only poll 24 checks the field gate before the scan.
     for offset in (0x898, 0x8E8, 0x910):
         store(field + offset, 1)
         check("field gate", invoke(poll, 24), 1)
-        check("record scan only", invoke(poll, 23), 0)
+        for query in (23, 26, 28):
+            check(f"field gate bypass {query}", invoke(poll, query), 0)
         store(field + offset, 0)
     for mode, ticks, busy in ((3, 255, 0), (4, 255, 1), (4, 256, 0)):
         store(field + 0x954, mode)
@@ -120,7 +127,7 @@ def check_selection(buttons, invoke):
     check("no selection", invoke(pulse, field), 0xFFFFFFFF)
 
 
-def check_field_lists(buttons, files, releases, overlay):
+def check_field_lists(buttons, files, releases, overlay, internal_ids):
     """Submit individual commands with an otherwise empty duel and the registered file tables."""
     cpu, addr, word, store = buttons.cpu, buttons.addresses, buttons.word, buttons.store
     command = addr["data_ov003_02299b60"]
@@ -425,18 +432,210 @@ def check_field_lists(buttons, files, releases, overlay):
 
         # Without the high-halfword 8, notification 26 starts view 12.
         # Field motion can finish even when the view has not advanced.
-        invoke(notify | 1, 26, 13, 9, 1)
-        expect((26, 13, 9, 1), ("sound", (0x62, 0xFFFFFFFF, 0, 1), 0), 1)
+        start_move()
         for tick, x in enumerate((62, 62, 79, 96, 113, 130, 146, 162, 178, 194)):
             if tick:
                 update()
-            check("view 12", word(view + 0xC0C), 12)
             check("moving card X", word(field + 0x1B8 + 6) & 0xFFFF, x)
-            poll(int(tick < 9))
-            check("view poll", invoke(addr["func_ov003_0214b490"], 26), 1)
+            check_waits(int(tick < 9), 12)
+        invoke(addr["func_ov003_0218d324"], view)
+        check_waits(0, 0)
+
+    def check_waits(moving, mode):
+        poll(moving)
+        check("field view mode", word(view + 0xC0C), mode)
+        for query, wanted in ((26, 12), (28, 11)):
+            check(f"field view poll {query}", invoke(addr["func_ov003_0214b490"], query),
+                  int(moving or mode == wanted))
+
+    def start_move():
+        invoke(notify | 1, 26, 13, 9, 1)
+        expect((26, 13, 9, 1), ("sound", (0x62, 0xFFFFFFFF, 0, 1), 0), 1)
+        check_waits(1, 12)
+        check("move card", word(view + 0xC14), 0x1234)
+        check("move source", word(view + 0xC20), 0x00090009)
+        check("move target", word(view + 0xC24), 1)
+        check_coordinates(1)
+
+    def check_coordinates(height):
+        points = struct.unpack("<6i", cpu.mem_read(view + 0xC44, 24))
+        if points != (-142, 1, -38, 143, height, -38):
+            raise SystemExit(f"field move endpoints: {points}")
+
+    def setup_oam():
+        # Mirror the two reservations at 0x02142cc4, including stack arguments.
+        invoke(addr[oam.INIT[0]])
+        for engine, name in enumerate(("data_ov003_0229444c", "data_ov003_02294468")):
+            store(0x023F0000, 32)
+            store(0x023F0004, engine)
+            check("field OAM reservation", invoke(addr[oam.INIT[1]], addr[name], 0, 128, 0), 1)
+        managers = oam.LessonOam(cpu, addr)
+
+        def submit(uc, pc, size, data):
+            managers.submit(*(uc.reg_read(reg) for reg in REGISTERS[:3]))
+
+        pc = addr[oam.SUBMIT]
+        hooks.append(cpu.hook_add(UC_HOOK_CODE, submit, begin=pc, end=pc))
+        store(addr["gGxDmaChannel"], 0xFFFFFFFF)
+        return managers
+
+    def check_sprites(managers, sprites):
+        for name in oam.FRAME:
+            for manager in managers.handles:
+                managers.observe(name, manager)
+                invoke(addr[name], manager)
+        managers.check_frame(sprites, [])
+
+    def draw_move(managers, tick, x):
+        invoke(addr["func_ov003_0216e41c"], field)
+        invoke(addr["func_ov003_021688dc"], effect)
+        invoke(addr["func_ov003_0216e444"], field)
+        # Two stationary objects precede the card. Its priority changes on
+        # the signed -1 frame, one update before the final X coordinate.
+        check_sprites(managers, [
+            (0x35, 0x80C5, 0x17D8), (0x25, 0xC0A2, 0x0A0D),
+            (0x2035, 0xB000 | (x - 16), 0x3590 if tick < 8 else 0x3990),
+        ])
+        if any(cpu.mem_read(0x0640EE00, 512)):
+            raise SystemExit("field card tile clear failed")
+
+    def move_and_draw(draw):
+        place(1, 0x1234)
+        update()
+        start_move()
+        managers = setup_oam() if draw else None
+        # Age the card cache, then update effects, field and view in the
+        # relative order at 0x0214602c..74.
+        path = (62, 79, 96, 113, 130, 146, 162, 178, 194, 194, 194, 194, 194)
+        counters = (7, 6, 5, 4, 3, 2, 1, -1, 0, 0, 0, 0, 0)
+        for tick, (x, counter) in enumerate(zip(path, counters, strict=True), 1):
+            invoke(addr["func_ov003_0214efc4"], addr["data_ov003_02295148"])
+            invoke(addr["func_ov003_02168820"], effect)
+            update()
+            invoke(addr["func_ov003_0218d324"], view)
+            if managers:
+                draw_move(managers, tick, x)
+            state = struct.unpack("<bhh", cpu.mem_read(field + 0x1B8 + 5, 5))
+            if state != (counter, x, 69):
+                raise SystemExit(f"field move tick {tick}, draw={draw}: {state}")
+            check_waits(int(tick < 9), 0)
+            check_coordinates(3)
+            check("move stage", word(view + 0xC18), 1)
+            check("move countdown", word(view + 0xC80), max(0, 12 - tick))
+        if managers:
+            check_pile_sizes(managers)
+
+    def check_pile_sizes(managers):
+        # Face step 4 suppresses the individual card at 0x0214f4b0.
+        # This leaves only the stack depth sprite, including the slot 12 flip.
+        positions = (
+            ((0x8048, 0xC011), (0x8069, 0xD011), (0x8069, 0xC0CF), (0x8048, 0xC0CF), (0x8048, 0xC0E8)),
+            ((0x8018, 0xD0CF), (0x80F7, 0xC0CF), (0x80F7, 0xD011), (0x8018, 0xD011), (0x8018, 0xD1F8)),
+        )
+        for side, row in enumerate(positions):
+            pile = field + 0x370 + 0x150 * side
+            cpu.mem_write(pile, b"\x01\0\0\x04\x01")
+            for slot, xy in zip((10, 12, 13, 14, 15), row, strict=True):
+                counts = (0, 1, 9, 10, 19, 20, 29, 30, 60) if slot == 12 else (30,)
+                for count in counts:
+                    store(pile + 0x50, count << 16 | slot << 1 | side)
+                    invoke(addr["func_ov003_0214f0c4"])
+                    invoke(addr["func_ov003_021524a8"], pile)
+                    depth = min(count // 10, 3)
+                    check_sprites(managers, [(*xy, 0x69A8 + depth * 8)] if depth else [])
+
+    def turn_view():
+        # Use the same ID table as the tutorial, with an isolated profile byte.
+        store(addr["sCardDb"] + 0x10, 0x02374000)
+        store(0x0237403C, 0x02375000)
+        cpu.mem_write(0x02375000, internal_ids)
+        cpu.mem_write(flags, b"\xA1")
+        entry = place(0, 0x1DA5)
+        update()
+        invoke(notify | 1, 28, 0xC004, 1, 0)
+        expect((28, 0xC004, 1, 0), ("sound", (0x63, 0xFFFFFFFF, 0, 1), 0), 1)
+        check("turn flag 2", cpu.mem_read(flags, 1)[0], 0xA5)
+        check("turn selection", word(view + 0xC20), 0x4004)
+        for tick in range(10):
+            if tick:
+                update()
+            check_waits(int(tick < 9), 11)
+            check("view turn angle", cpu.mem_read(entry + 2, 1)[0], -max(0, tick - 1) & 31)
+        for stage, mode in ((1, 11), (2, 11), (2, 0)):
+            invoke(addr["func_ov003_0218d324"], view)
+            check_waits(0, mode)
+            check("turn stage", word(view + 0xC18), stage)
+            check("turn release", word(addr["data_ov003_022972d4"] + 4), int(mode == 0))
+            check("turn countdown", word(view + 0xC80), 0 if mode else 11)
+
+    def check_view_gate():
+        gate = addr["func_ov003_021945d8"]
+        for side in range(2):
+            for slot in range(6):
+                status = addr["data_ov003_0229ac94"] + 0xB3C * side + 0x44 + 20 * slot
+                store(status, 1 << 26)
+                check("view record bit", invoke(gate, view), int(slot < 5))
+                store(status, 0)
+        store(view + 0xCFC, 1)
+        check("view override", invoke(gate, view), 1)
+
+    def check_hand_heights():
+        # Isolate slot 11 at each endpoint without inventing a hand transfer.
+        for source, target in ((9, 23), (23, 1), (23, 23)):
+            cpu.mem_write(start + size, initial)
+            store(view + 0xC0C, 12)
+            store(view + 0xC20, source << 16)
+            store(view + 0xC24, target)
+            store(view + 0xC48, 5)
+            check_waits(0, 12)
+            invoke(addr["func_ov003_0218d324"], view)
+            check_waits(0, 0)
+            check("source height", word(view + 0xC48), 34 if source == 23 else 5)
+            endpoint = struct.unpack("<3i", cpu.mem_read(view + 0xC50, 12))
+            if endpoint != ((-1, 45, -134) if target == 23 else (143, 3, -38)):
+                raise SystemExit(f"field hand endpoint {source} to {target}: {endpoint}")
+
+    def check_view_ids():
+        # The view remaps only these IDs before its comparisons at 0x0218df24.
+        aliases = {
+            0xED9: 0xFA7, 0xEE0: 0xFC9, 0xEE9: 0xFF8, 0xEF9: 0x129E, 0xEFE: 0x154B,
+            0xF06: 0x18AA, 0xF07: 0x18F6, 0xF08: 0x18FD, 0xF09: 0xFA7, 0xF0A: 0xFBC,
+            0xF0B: 0xFC9, 0xF0D: 0xFF8, 0xF11: 0x1377, 0xF12: 0x1386, 0xF13: 0x1388,
+        }
+        for cid in range(0xED8, 0xFA1):
+            check(f"view ID {cid:#x}", invoke(addr["func_ov003_0218cde0"], view, cid),
+                  aliases.get(cid, cid))
+
+    def check_card_cache():
+        cache = addr["data_ov003_02295148"]
+        lookup = addr["func_ov003_0214ef30"]
+        check("empty card tile offset", invoke(lookup, cache, 0), 0xC800)
+        for index in (0, 49):
+            store(cache + index * 4, 0x1DA5 + index)
+        invoke(addr["func_ov003_0214efc4"], cache)
+        for index in (0, 1, 49):
+            check("occupied slot age", word(cache + 0xC8 + index * 4), int(index != 1))
+        check("last card tile offset", invoke(lookup, cache, 0x1DA5 + 49), 49 * 1024)
+        check("cache hit resets age", word(cache + 0xC8 + 49 * 4), 0)
+        check("other card stays aged", word(cache + 0xC8), 1)
 
     start, size, bss = overlay[1:4]
     initial = bytes(cpu.mem_read(start + size, bss))
+    flags = addr["gSaveProfile"] + 0x116F + 0xAB0  # The World
+    regions = (
+        (addr["data_020a9c2c"], 4), (addr["data_020b6a70"], 4),
+        (addr["sScriptState"] + 8, 8), (addr["sCardDb"] + 0x10, 4), (flags, 1),
+        (0x0237403C, 4), (0x02375000, len(internal_ids)), (0x023F0000, 8),
+        (addr["data_0212981c"], 4), (addr["data_02129820"], 3 * 0x540),
+        (addr["gGxDmaChannel"], 4), (0x0500021C, 4), (0x07000000, 0x800),
+    )
+    saved = [(site, bytes(cpu.mem_read(site, count))) for site, count in regions]
+
+    def restore():
+        for site, data in saved:
+            cpu.mem_write(site, data)
+        cpu.mem_write(start + size, initial)
+
     hooks = []
     try:
         for name, pc in (
@@ -525,13 +724,24 @@ def check_field_lists(buttons, files, releases, overlay):
         for index in range(len(CARDS)):
             cpu.mem_write(start + size, initial)
             movement(index, records)
-        for replay in (swap_and_turn, notification_controls):
-            cpu.mem_write(start + size, initial)
+        for replay in (swap_and_turn, notification_controls, turn_view, check_view_gate,
+                       check_view_ids, check_card_cache):
+            restore()
             replay()
+        check_hand_heights()
         for control_case in (check_selection, check_field_poll):
-            cpu.mem_write(start + size, initial)
+            restore()
             control_case(buttons, invoke)
+        restore()
+        move_and_draw(False)
+        cpu.mem_map(0x0640E000, 0x1000)
+        try:
+            restore()
+            cpu.mem_write(0x0640EE00, b"\xDA" * 512)
+            move_and_draw(True)
+        finally:
+            cpu.mem_unmap(0x0640E000, 0x1000)
     finally:
         for hook in hooks:
             cpu.hook_del(hook)
-        cpu.mem_write(start + size, initial)
+        restore()

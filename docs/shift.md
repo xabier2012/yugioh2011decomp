@@ -2650,19 +2650,69 @@ dispatch. One field update at 0x0216D624 clears the negative byte at
 returns zero, so 0x4B can send 47 and start a new 32-update timer.
 
 Poll 24 enters 0x0216B344. It checks +0x898, +0x8E8 and +0x910 and
-waits in state 4 at +0x954 while +0x958 is below 256. Poll 23 skips
-these checks. Both reach the scan at 0x0216B39C. Each side has seven
-hand entries and a hand delay, eleven field slots and four pairs of
-records. The test isolates all 52 entries. At 0x0214F138 an inactive
+waits in state 4 at +0x954 while +0x958 is below 256. Polls 23, 26
+and 28 skip these checks. All four reach the scan at 0x0216B39C.
+Each side has seven hand entries and a hand delay, eleven field
+slots and four pairs of records. The test isolates all 52 entries.
+At 0x0214F138 an inactive
 entry returns zero. An active entry with a nonzero word at +0x10
 returns 1. Otherwise it returns the signed byte at +5.
 
 Direct notification controls cover a pending selection that cancels
 the transfer, a two-card swap (27) and an orientation change (28).
-With a zero high halfword, 26 enters view 12 and counts down from
-8 to 1, then −1 and zero. After nine field updates poll 24 is clear
-while poll 26 still waits for the view. This control deliberately
-leaves the view paused. It does not establish its duration in game.
+When the scan is clear, poll 26 checks for view 12 at 0x0214B9B0
+and poll 28 checks for view 11 at 0x0214B984. The switch entries are
+at 0x0214B590 and 0x0214B598. Pausing the view for nine field updates
+separates the two waits. In either case poll 24 clears and only the
+poll for the active view still returns 1.
+
+**Movement with the view running.** Notification 26 with arguments
+13, 9, 1 starts view 12 for card 0x1234. The replay updates the cache,
+effects, field and view in the order of the calls at 0x0214602C–0x02146074.
+The first call through 0x0218D324 reaches 0x02191C78. It keeps the source
+at (−142, 1, −38), raises the destination from (143, 1, −38) to
+(143, 3, −38) and clears the view mode. The same update decrements
+the new countdown at view +0xC80 from 12 to 11.
+
+| Update | Counter at record +5 | X at +6 | View mode | Countdown | Polls 24, 26, 28 |
+| --- | --- | --- | --- | --- | --- |
+| Before updates | 8 | 62 | 12 | 0 | 1, 1, 1 |
+| 1 | 7 | 62 | 0 | 11 | 1, 1, 1 |
+| 2–7 | 6 through 1 | 79, 96, 113, 130, 146, 162 | 0 | 10 through 5 | 1, 1, 1 |
+| 8 | −1 | 178 | 0 | 4 | 1, 1, 1 |
+| 9 | 0 | 194 | 0 | 3 | 0, 0, 0 |
+| 10–11 | 0 | 194 | 0 | 2, 1 | 0, 0, 0 |
+| 12–13 | 0 | 194 | 0 | 0 | 0, 0, 0 |
+
+The same values hold with and without the draw calls at 0x02146118,
+0x02146120 and 0x02146138. The [OAM checks](#tutorial-oam-transfers)
+compare both 1,024-byte uploads and the reset buffers for all 13 draws.
+Two fixed objects precede the moving card. Its X field is the record
+coordinate minus 16. On update 8 the priority changes from 1 to 2
+(attribute 2 goes from 0x3590 to 0x3990). The replay also checks a
+512-byte clear at 0x0640EE00.
+
+Separate controls set slot 11 at either endpoint. At 0x02191CB8 and
+0x02191D10 this adds 29 to the corresponding height. These controls
+do not exercise a transfer into a populated hand.
+
+**Turning a card.** Notification 28 with arguments 0xC004, 1, 0 sets
+flag 2 for card 0x1DA5 using the linked card database reader and an
+isolated profile byte. Once the field is still, three view updates
+through 0x02191BA4 leave the stage at 1, 2 and 2. On the third update
+the word at 0x022972D8 becomes 1, mode 11 clears and poll 28 returns
+zero with 11 ticks left on the countdown.
+
+**Stack depth.** With the individual card hidden at face step 4, the
+paired record draw at 0x021524A8 submits one object for ten or more
+cards. Attribute 2 is 0x69B0 for 10–19, 0x69B8 for 20–29 and 0x69C0
+from 30 up. The replay checks both sides of slot 12 through 60 cards
+and the positions for slots 10, 13, 14 and 15 at a count of 30.
+
+The cache checks cover ID zero, age updates and a hit at index 49.
+On a miss, 0x0214EFBC calls 0x0214ECF4, which calls
+[`Card_LoadPicture24`](../src/main/card.c) and `Display_LoadGraphics`.
+Verifying the resulting tiles remains open.
 
 The selection checks cover all 256 horizontal touch coordinates on
 both sides with bit 11 at 0x0212606C +0x438 clear and set. Setting it
@@ -2670,7 +2720,8 @@ adds 24 before the 33-pixel column calculation. The three
 [card readers](code_progress.md) apply the subindex at slot 9 for
 offset 1 and discard it for offset 2. Separate copies of `shift`,
 `shift-ov003` and `shift-handoff` rejected a one-bit change at each
-of 35 pointers in these paths. These are controlled CPU tests.
+of 35 pointers in these paths and 70 more in the view and drawing
+paths. These are controlled CPU tests.
 The appearance of the moving cards in a playable duel remains open.
 
 #### Phase cursors and Main Phase 2

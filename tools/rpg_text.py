@@ -63,6 +63,63 @@ def filenames(source: Path) -> tuple[str, str, str]:
     return f"{group}_idx_{lang}.bin", f"{group}_txt_{lang}.bin", lang
 
 
+def caption_steps(lang, text):
+    """Predict bytes consumed, cursor and glyph per update for system message 451."""
+    pos = column = line = 0
+    color = 15
+    while True:
+        while text.startswith(b"\\co", pos) and pos + 5 <= len(text) and text[pos + 3:pos + 5].isdigit():
+            color = int(text[pos + 3:pos + 5])
+            pos += 5
+        if pos == len(text):
+            yield pos + 1, column, line, color, None
+            return
+        byte = text[pos]
+        if text.startswith(b"\\n", pos) or byte == 10:
+            pos += 1 if byte == 10 else 2
+            column = 40
+            glyph = None
+        elif byte in b"\\@\r":
+            raise ValueError(f"unsupported dae05 caption control at {pos:#x} in {lang}")
+        else:
+            width = 2 if lang in ("j", "k") and byte >= 128 else 1
+            glyph = text[pos:pos + width]
+            if len(glyph) != width:
+                raise ValueError(f"truncated dae05 caption glyph at {pos:#x} in {lang}")
+            pos += width
+            if lang == "k" and width == 1 and (glyph.isalnum() or glyph == b"-"):
+                # The Korean path uses the Shift-JIS full-width Latin repertoire.
+                glyph = chr(byte + 0xFEE0).encode("cp932")
+            elif lang not in ("j", "k"):
+                glyph = {0xB7: b"\x95", 0xBC: b"\x8c", 0xBD: b"\x9c"}.get(byte, glyph)
+            column += len(glyph)
+        if column >= 40:
+            column = 0
+            line += 1
+        yield pos, column, line, color, glyph
+        if line == 3:
+            # At a page break the button handler only peeks at the
+            # next byte. An exact fit leaves the terminator unread.
+            if pos == len(text):
+                return
+            line = 0
+
+
+def check_caption_end(language: str, block: bytes) -> None:
+    """Check the extra byte read on confirmation of dae05 system message 451."""
+    text = block.rstrip(b"\0")
+    if len(text) != BUFFER_SIZE - 1:
+        return
+    # A full page leaves the cursor on the terminator. Otherwise it
+    # advances past it and the handler reads the adjacent scratch buffer.
+    try:
+        if all(pos < BUFFER_SIZE for pos, *_ in caption_steps(language, text)):
+            return
+    except ValueError as exc:
+        raise ValueError(f"{language}, system message 451: {exc}. Use at most 254 encoded bytes") from exc
+    raise ValueError(f"{language}, system message 451 must end on a full page or use at most 254 encoded bytes")
+
+
 def build_files(
     language: str, template: bytes, lines: Iterable[str], *, system: bool = False
 ) -> tuple[bytes, bytes]:
@@ -76,6 +133,8 @@ def build_files(
                 limits[i] = 64
     blocks = read_blocks(language, lines, limits, "RPG")
     if system:
+        if len(blocks) > 451:
+            check_caption_end(language, blocks[451])
         for i in sorted(SYSTEM_NAMES):
             if i >= len(blocks):
                 break

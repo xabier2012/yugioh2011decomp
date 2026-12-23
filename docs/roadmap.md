@@ -423,8 +423,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     4-bit pixels after each glyph on the full page in seven languages,
     A and B input, the return at 0x9A42 and the 90-tick wait before
     the second background and the minimap. A combined font and text
-    edit changes the last glyph and its shadow. Automate the page break
-    probe and compare the next page through confirmation.
+    edit changes the last glyph and its shadow. The [page break replay](formats/rpg_ws.md#page-breaks-in-dae05)
+    checks partial and full clears through confirmation. A 255-byte
+    edit fills two pages in six languages and four in Korean. The
+    [writer](formats/rpg_text.md#confirmation-of-system-message-451)
+    checks the extra byte read on confirmation. Trace the `@M`, `@F`
+    and `@O` controls at 0x021751FC and their effect on the cursor.
     Verify which entries run in play before interpreting missing paths
     as visible failures.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and

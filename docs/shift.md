@@ -257,6 +257,14 @@ bit in each literal separately failed all 272 checks across the 17
 layouts. The [test](../tools/test_shift.py) also exercises each site
 with synthetic input.
 
+The [page break replay](formats/rpg_ws.md#page-breaks-in-dae05) also
+checks the preserved prefix of sub BG memory and the cursor across
+confirmation. With a 255-byte edit that fills the last page, all
+four tested links resume after message 451. If the reader consumes
+the terminator first, the cursor instead reaches the neighboring
+buffer. The [editor](formats/rpg_text.md#confirmation-of-system-message-451)
+checks for this case.
+
 Two more pointers at 0x021CF230 and 0x021CF240 in overlay 6 refer to
 local ARM functions at 0x021522F4 and 0x02152364. Overlay 2 uses those
 addresses for its dispatcher and stage table. The two functions in 6

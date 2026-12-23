@@ -1142,8 +1142,9 @@ to 0x9A42, issues 0x888 with zero and waits 90 ticks via 0xA01 at
 at 0x9A50 and rejoins the minimap path. Each link now exercises 44
 background loads and 40 minimap loads, including 28 caption returns.
 The harness intercepts audio and VBlank. It runs the linked renderer
-and compares sub BG memory before the button press. The scene in play
-and automated comparisons across page breaks remain open.
+and compares sub BG memory before and after each button press.
+[Page break cases](#page-breaks-in-dae05) exercise partial clears
+and the return to rendering.
 
 **Full caption pixels.** Without page dimensions the renderer returns
 before font lookup. At 0x021743CC the map initializer calls
@@ -1187,18 +1188,6 @@ link. In the base, `shift` and `shift-ov031` links the test rejected
 seven changes per link in memory. They disabled page initialization
 or the blitter, flipped a bit in each of the three sheets, changed
 a blank tile during a space or damaged the guard.
-
-**Page boundary probe.** A separate controlled run replaced the
-message buffer before the first update with `\co03`, 120 copies of A
-and a final D in English. On the last A the cursor reached column
-zero of line 3 in mode 2, at byte offset 125. B cleared the page and
-set mode 3, line 0 and column 0. The pointer and color 3 survived.
-The next update drew D at (8, 137). Without D, B instead selected
-mode 6 and map state 1, leaving the pointer on the terminator.
-In Korean on `shift-ov031`, 60 copies of A filled the same page
-at offset 65. The following D used 0x8263. These probes inspected
-the cursor, draw calls and clear. The routine pixel test accepts a
-single page.
 
 **Line and color edit.** In a separate directory, keep just the seven
 `system_*.jsonl` files from the [RPG message export](rpg_text.md).
@@ -1259,6 +1248,71 @@ it moved from 4,556 to 4,584. The six links used for the background
 edit read the new transform in 72 cases and the new strings in 168.
 Restoring the CSV and JSONL files and running `ninja pac-sha1`
 reproduced the base ROM.
+
+#### Page breaks in dae05
+
+**Verified in the linked code.** At 0x02174968 the reader advances
+the line and resets the column. A line ends at 40 columns, a literal
+LF or the two bytes `5C 6E` (printed as `\n`). When the line reaches
+3, the caption waits in mode 2. A or B at 0x02174A8C tests the byte
+under the cursor at 0x02174AF0 without advancing it.
+
+| Next byte | Clear at 0x02174C1C | Result |
+| --- | --- | --- |
+| Nonzero | 0x06204400–0x06205FFF | Mode 3, map state 14. Line and column reset to zero. The cursor and color survive. |
+| Zero | 0x06200000–0x06205FFF | Mode 6, map state 1. The next update resumes the interpreter. |
+
+The argument at 0x02174B14 is 17 tile rows. Each row is 0x400
+bytes. The replay fills the entire page with 0xA5 before each press,
+checks the preserved prefix, the cleared suffix and the four bytes
+past the end, then compares every subsequent glyph with the font.
+An idle update and Select must keep the caption waiting. The replay
+alternates A and B on consecutive pages and supplies three pending
+frames per confirmation. Sound and VBlank calls are intercepted.
+
+The regular [path check](../../tools/check_rpg_paths.py) adds three
+isolated messages per language after 0x882 suspends the interpreter.
+Each case restores the original message and VM before the next run.
+
+| Input | Expected result |
+| --- | --- |
+| `\co03` and 120 copies of A, or 60 in Korean | The last A fills the page. The cursor stays on the terminator at offset 125 or 65 through confirmation. |
+| Same input followed by D | The next page starts with D at (8, 137) in color 3. Korean uses glyph 0x8263. |
+| A through G, one letter per line | Two page changes. D keeps color 3. A `\co07` before G changes its color to 7. |
+
+The third sample uses both LF and `5C 6E`. The interpreter must stay
+at 0x1AF0 until the last confirmation. These 21 cases per link run
+through the 90-tick wait. The 28 cases using the ROM's message also
+continue to the background and minimap. In the base, `shift-ov031`
+and `shift-handoff` links the checks each rejected 12 changes in
+memory, including clearing one extra row, leaving a row uncleared,
+changing the cursor and damaging pixels on pages two and three.
+
+**Reproduce a 255-byte edit.** Start with the original seven system
+JSONL files and the three edited height-12 PNGs from the
+[text and font example](#minimap-and-dialogue-in-dae05). Change only
+message 451. Concatenate `\co03`, 120 copies of A, `\co04`, 60 copies
+of A, `\co07` and the ending below. Escape backslashes in JSON.
+Run the same two-override build and replay commands as in that example.
+
+| Language | Ending | Pages | Last foreground / shadow byte offsets from 0x06200000 |
+| --- | --- | ---: | --- |
+| Japanese | 58 copies of A and U+2015 | 2 | 0x57A6 / 0x57AA |
+| English, German, French, Italian, Spanish | 59 copies of A and Z | 2 | 0x57C5 / 0x57C9 |
+| Korean | 59 copies of A and an ASCII hyphen | 4 | 0x57A6 / 0x57AA |
+
+All seven messages end on a full page, leaving the cursor at offset
+255. See the [confirmation limit](rpg_text.md#confirmation-of-system-message-451)
+for other edits. In the base link, comparing original and edited fonts
+with identical edited text changes only two pixels on the last page
+in each language. The low nibble becomes 7 and the high nibble four
+bytes later becomes 8. Only the seven index/text pairs and three
+font sheets changed in the PACs. The base, `shift`, `shift-ov031` and
+`shift-handoff` links returned to the minimap in all 28 cases each.
+In melonDS 1.1 the edited ROM matched the first save and reached
+the English New Game fade. Seeing the caption in a live game remains
+open. Reconfiguring without overrides and running `ninja pac-sha1`
+restored the original ROM.
 
 #### Gate models in crs01
 

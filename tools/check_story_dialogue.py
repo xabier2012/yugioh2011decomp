@@ -9,7 +9,7 @@ import rpg_text
 import rpg_ws
 from capstone import CS_ARCH_X86, CS_MODE_16, Cs
 from check_shift import check
-from check_story_text import play_caption
+from check_story_text import check_page_breaks, play_caption
 from message_text import LANGUAGES, decode_block
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
@@ -156,6 +156,8 @@ def check_dialogue(branch, language, *, alternate=None):
         print(f"{branch.label} system {lang}: {speaker}/{second}, offsets {reads[1][0]}/{reads[3][0]}, "
               f"{len(title)}/{len(text)} bytes")
     if not alternate:
+        if branch.waits == 1:
+            check_page_breaks(branch, lang)
         play_caption(branch, lang, text)
         branch.after_caption()
 

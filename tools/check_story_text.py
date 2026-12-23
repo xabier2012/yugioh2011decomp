@@ -1,4 +1,4 @@
-"""Replay the single-page dae05 caption from the map's state switch to the next wait."""
+"""Replay the dae05 caption from the map's state switch to the next wait."""
 
 import struct
 
@@ -6,6 +6,7 @@ import lcfont
 import lz
 import pac
 from check_shift import check
+from rpg_text import BUFFER_SIZE, caption_steps
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -22,6 +23,7 @@ from unicorn.arm_const import (
 
 SUB_BG = 0x06200000
 PAGE_BYTES = 32 * 24 * 32
+TEXT_START = 17 * 32 * 32
 LATIN = "lc_latin12.lzbin"
 JAPANESE = "lc12.lzbin"
 KOREAN = "lc_kor12.bin"
@@ -87,42 +89,25 @@ def check_page(cpu, expected, lang, pos):
         check(f"caption {lang} at byte {pos}, sub BG offset {offset:#x}", actual[offset], expected[offset])
 
 
-def caption_steps(lang, text):
-    """Predict bytes consumed, cursor and glyph per update for system message 451."""
-    pos = column = line = 0
-    color = 15
-    while True:
-        while text.startswith(b"\\co", pos) and pos + 5 <= len(text) and text[pos + 3:pos + 5].isdigit():
-            color = int(text[pos + 3:pos + 5])
-            pos += 5
-        if pos == len(text):
-            yield pos + 1, column, line, color, None
-            return
-        byte = text[pos]
-        if text.startswith(b"\\n", pos) or byte == 10:
-            pos += 1 if byte == 10 else 2
-            column = 40
-            glyph = None
-        elif byte in b"\\@\r":
-            raise ValueError(f"unsupported dae05 caption control at {pos:#x} in {lang}")
-        else:
-            width = 2 if lang in ("j", "k") and byte >= 128 else 1
-            glyph = text[pos:pos + width]
-            if len(glyph) != width:
-                raise ValueError(f"truncated dae05 caption glyph at {pos:#x} in {lang}")
-            pos += width
-            if lang == "k" and width == 1 and (glyph.isalnum() or glyph == b"-"):
-                # The Korean path uses the Shift-JIS full-width Latin repertoire.
-                glyph = chr(byte + 0xFEE0).encode("cp932")
-            elif lang not in ("j", "k"):
-                glyph = {0xB7: b"\x95", 0xBC: b"\x8c", 0xBD: b"\x9c"}.get(byte, glyph)
-            column += len(glyph)
-        if column >= 40:
-            column = 0
-            line += 1
-            if line > 2:
-                raise ValueError("dae05 caption replay requires a single page")
-        yield pos, column, line, color, glyph
+
+def check_page_breaks(branch, lang):
+    """Replay extra messages from the suspended 0x882 command without changing the PAC."""
+    cpu = branch.cpu
+    body = branch.story.addr["data_ov031_021c9cac"]
+    full = b"\\co03" + b"A" * (60 if lang == "k" else 120)
+    samples = (
+        (full, 1),
+        (full + b"D", 2),
+        (b"\\co03A\\nB\nC\\nD\\nE\nF\\n\\co07G", 3),
+    )
+    saved = cpu.context_save()
+    for text, pages in samples:
+        with branch.maps.saved_allocations():
+            try:
+                cpu.mem_write(body, text.ljust(BUFFER_SIZE, b"\0"))
+                check("caption page count", play_caption(branch, lang, text), pages)
+            finally:
+                cpu.context_restore(saved)
 
 
 def play_caption(branch, lang, text):
@@ -175,6 +160,12 @@ def play_caption(branch, lang, text):
             events.append(name)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
+    def cursor(pos, column, line, color):
+        check("caption pointer", word(box + 0x14), body + pos)
+        check("caption column", word(box + 0x18), column)
+        check("caption line", word(box + 0x1C), line)
+        check("caption color", word(box + 0x20), color)
+
     def update(mask, mode, next_state=14):
         cpu.mem_write(keys, struct.pack("<H", mask))
         for reg, value in ((UC_ARM_REG_R4, state), (UC_ARM_REG_R5, 0), (UC_ARM_REG_R6, 1)):
@@ -187,9 +178,9 @@ def play_caption(branch, lang, text):
         check("caption command", word(branch.data), 0)
         if next_state != 5:
             check("caption paused IP", word(branch.vm + 0x48) & 0xFFFF, 0x1AF0)
-            if branch.ips or branch.results:
+            if branch.ips or branch.results or commands:
                 raise SystemExit("VM advanced before the caption returned")
-        if next_state == 14 and events:
+        if mask not in (1, 2) and events:
             raise SystemExit(f"premature caption events {events}")
 
     try:
@@ -204,15 +195,14 @@ def play_caption(branch, lang, text):
         check("caption height in tiles", word(box + 0xAC), 24)
         page = bytearray(PAGE_BYTES) + b"\xA5" * 4
         cpu.mem_write(SUB_BG, bytes(page))
-        cpu.mem_write(game + 0x28, struct.pack("<I", 3))
         check("caption language", word(box + 0xFC), {"j": 0, "k": 6}.get(lang, 1))
         x, y = 8, 137
+        page_number = 0
+        pixels = []
         for pos, column, line, color, glyph in caption_steps(lang, text):
-            update(0, 2 if pos > len(text) else 3)
-            check("caption pointer", word(box + 0x14), body + pos)
-            check("caption column", word(box + 0x18), column)
-            check("caption line", word(box + 0x1C), line)
-            check("caption color", word(box + 0x20), color)
+            waiting = line == 3 or pos > len(text)
+            update(0, 2 if waiting else 3)
+            cursor(pos, column, line, color)
             expected = [(glyph, x + d, y + d, d, 0x80000 | color) for d in (1, 0)] if glyph else []
             if draws != expected:
                 raise SystemExit(f"caption {lang} at byte {pos}: draws {draws}, expected {expected}")
@@ -222,23 +212,39 @@ def play_caption(branch, lang, text):
             check_page(cpu, page, lang, pos)
             draws.clear()
             x, y = 8 + 6 * column, 137 + 16 * line
-        update(0, 2)
-        check_page(cpu, page, lang, pos)
-        update(4, 2)
-        check("caption sub BG1", word(0x04001000) & 0x200, 0x200)
-        check("caption blend", word(0x04001050), 0x031F1846)
-        check_page(cpu, page, lang, pos)
-        # Make every byte observable in the confirmation clear, including blank tiles.
-        cpu.mem_write(SUB_BG, b"\xA5" * PAGE_BYTES)
-        update(button, 6, 1)
-        if events != confirm or draws:
-            raise SystemExit(f"unexpected caption confirmation {events}, {draws}")
-        if cpu.mem_read(SUB_BG, len(page)) != bytes(PAGE_BYTES) + b"\xA5" * 4:
-            raise SystemExit("caption clear range mismatch")
-        check("caption callback", word(game + 0x38), ticks + 1)
-        check("caption elapsed time", word(profile), elapsed + 3)
-        check("caption frame delta", word(game + 0x2C), 2)
-        check("caption pending frames", word(game + 0x28), 0)
+            if not waiting:
+                continue
+
+            for mask in (0, 4):
+                update(mask, 2)
+                cursor(pos, column, line, color)
+                check_page(cpu, page, lang, pos)
+            check("caption sub BG1", word(0x04001000) & 0x200, 0x200)
+            check("caption blend", word(0x04001050), 0x031F1846)
+            if story.trace:
+                pixels.append(sum(bool(b & 15) + bool(b >> 4) for b in page[TEXT_START:PAGE_BYTES]))
+
+            # A continuation clears only the bottom seven tile rows. Mark
+            # the entire page so even an extra blank row is observable.
+            more = pos < len(text)
+            page_number += 1
+            cpu.mem_write(SUB_BG, b"\xA5" * PAGE_BYTES)
+            cpu.mem_write(game + 0x28, struct.pack("<I", 3))
+            update(button, 3 if more else 6, 14 if more else 1)
+            if events != confirm or draws:
+                raise SystemExit(f"unexpected caption confirmation {events}, {draws}")
+            events.clear()
+            cursor(pos, column, 0 if more else line, color)
+            start = TEXT_START if more else 0
+            page[:start] = b"\xA5" * start
+            page[start:PAGE_BYTES] = bytes(PAGE_BYTES - start)
+            check_page(cpu, page, lang, pos)
+            check("caption callback", word(game + 0x38), ticks + page_number)
+            check("caption elapsed time", word(profile), elapsed + 3 * page_number)
+            check("caption frame delta", word(game + 0x2C), 2)
+            check("caption pending frames", word(game + 0x28), 0)
+            x, y = 8, 137
+            button = 3 - button
         update(0, 6, 5)
         if commands != [(0x888, 0x1D36, 0), (0xA01, 0x1F48, 90)] or branch.results:
             raise SystemExit(f"unexpected caption continuation {commands}, results {branch.results}")
@@ -248,9 +254,9 @@ def play_caption(branch, lang, text):
         check("second wait IP", word(branch.vm + 0x48) & 0xFFFF, 0x1F48)
         branch.maps.check_wait(branch.vm, 90)
         if story.trace:
-            pixels = sum(bool(b & 15) + bool(b >> 4) for b in page[:PAGE_BYTES])
-            print(f"{branch.label} caption {lang}: {pixels} nonzero pixels, button {button}, "
+            print(f"{branch.label} caption {lang}: {page_number} page(s), {pixels} nonzero text pixels, "
                   f"resumed at 0x9a42, waited 90 ticks")
+        return page_number
     finally:
         branch.ips, branch.results = ips, results
         for hook in hooks:

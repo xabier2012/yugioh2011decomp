@@ -39,6 +39,94 @@ def test_offsets_are_bytes_and_include_a_sentinel(language, text, encoded):
     assert rpg.build_files(language, index, lines) == (index, data)
 
 
+def test_caption_control_and_multibyte_trail():
+    assert list(rpg.caption_steps("j", b"\\co05\x81\\A")) == [
+        (7, 2, 0, 5, b"\x81\\"),
+        (8, 3, 0, 5, b"A"),
+        (9, 3, 0, 5, None),
+    ]
+
+
+def test_caption_localized_glyphs():
+    assert list(rpg.caption_steps("k", b"-A0z \xb8\xe7")) == [
+        (1, 2, 0, 15, b"\x81\x7c"),
+        (2, 4, 0, 15, b"\x82\x60"),
+        (3, 6, 0, 15, b"\x82\x4f"),
+        (4, 8, 0, 15, b"\x82\x9a"),
+        (5, 9, 0, 15, b" "),
+        (7, 11, 0, 15, b"\xb8\xe7"),
+        (8, 11, 0, 15, None),
+    ]
+    assert [step[-1] for step in rpg.caption_steps("s", b"\xed\xb7\xbc\xbd")] == [
+        b"\xed", b"\x95", b"\x8c", b"\x9c", None,
+    ]
+
+
+def test_caption_wrap_and_line_break():
+    assert list(rpg.caption_steps("e", b"A" * 40 + b"B\\n\\co07Z"))[-5:] == [
+        (40, 0, 1, 15, b"A"),
+        (41, 1, 1, 15, b"B"),
+        (43, 0, 2, 15, None),
+        (49, 1, 2, 7, b"Z"),
+        (50, 1, 2, 7, None),
+    ]
+
+
+@pytest.mark.parametrize("text, reason", [
+    (b"\\co0", "unsupported"), (b"\\coA5", "unsupported"), (b"@", "unsupported"),
+    (b"\x81", "truncated"),
+])
+def test_caption_limits(text, reason):
+    with pytest.raises(ValueError, match=reason):
+        list(rpg.caption_steps("j", text))
+
+
+@pytest.mark.parametrize("lang,width,last", [
+    ("e", 120, b"A"), ("k", 60, b"\x82\x60"),
+])
+def test_caption_full_page_and_next_glyph(lang, width, last):
+    text = b"\\co03" + b"A" * width
+    stop = len(text)
+    full = list(rpg.caption_steps(lang, text))
+    assert full[-1] == (stop, 0, 3, 3, last)
+    assert list(rpg.caption_steps(lang, text + b"A")) == full + [
+        (stop + 1, len(last), 0, 3, last),
+        (stop + 2, len(last), 0, 3, None),
+    ]
+
+
+def test_caption_multiple_pages_and_color_change():
+    text = b"A\\nB\nC\\nD\nE\\nF\n\\co07G"
+    steps = list(rpg.caption_steps("e", text))
+    assert [step for step in steps if step[2] == 3] == [
+        (8, 0, 3, 15, None),
+        (15, 0, 3, 15, None),
+    ]
+    assert steps[6] == (9, 1, 0, 15, b"D")
+    assert steps[-2:] == [(21, 1, 0, 7, b"G"), (22, 1, 0, 7, None)]
+
+
+@pytest.mark.parametrize("lang", rpg.LANGUAGES)
+def test_system_caption_confirmation_lookahead(lang):
+    template = struct.pack("<453I", *range(0, 453 * 4, 4))
+    lines = [row(i, "") for i in range(451)]
+    lines[450] = row(450, "A" * 255)
+
+    def build(text, system=True):
+        return rpg.build_files(lang, template, [*lines, row(451, text)], system=system)[1]
+
+    assert build("A" * 254).endswith(b"A" * 254 + b"\0\0")
+    assert build("A" * 255, system=False).endswith(b"A" * 255 + b"\0")
+    with pytest.raises(ValueError, match="system message 451.*254"):
+        build("A" * 255)
+    with pytest.raises(ValueError, match="system message 451.*254"):
+        build("A" * 253 + "@E")
+    # Three five-byte color commands and 240 letters leave the pointer
+    # on the last byte, at a full page in both column widths.
+    full = "\\co03" + "A" * 120 + "\\co04" + "A" * 60 + "\\co07" + "A" * 60
+    assert build(full).endswith(full.encode("ascii") + b"\0")
+
+
 def test_padded_limits_depend_on_the_original_slot():
     template = struct.pack("<4I", 0, 4, 8, 356)
     lines = [row(0, ""), row(1, "あ" * 127 + "x"), row(2, "a" * 347)]

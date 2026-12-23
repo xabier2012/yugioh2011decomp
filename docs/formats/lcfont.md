@@ -175,5 +175,7 @@ exactly those three decoded bits and left all other members and other
 NitroFS files unchanged. Restoring the sheets reproduced the original
 ROM. A separate [caption edit](rpg_ws.md#minimap-and-dialogue-in-dae05)
 checks the resulting foreground and shadow in sub BG memory in all
-seven languages. The edited glyphs still need an in-game check.
+seven languages. The [multi-page example](rpg_ws.md#page-breaks-in-dae05)
+checks the same edits on the last line after one or three partial
+clears. The edited glyphs still need an in-game check.
 For `RPG.pac/font12.lzchar`, use the [RPG font editor](rpg_font.md).

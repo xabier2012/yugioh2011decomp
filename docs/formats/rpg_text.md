@@ -100,11 +100,34 @@ uses 102 bytes before termination. The two calls' reachability in
 normal play and the effects on neighboring storage remain open.
 The 31-byte clear alone does not establish a safe display width.
 
+## Confirmation of system message 451
+
+**Verified for the dae05 caption.** Use at most 254 encoded bytes
+for ordinary edits. The writer also accepts 255 when the supported
+[page layout](rpg_ws.md#page-breaks-in-dae05) ends exactly on the
+third line's final column or line break. The 255-byte check handles
+printable glyphs, `\coNN` colors, LF and `\n`. For unsupported controls,
+shorten the text to leave room for the check after the terminator.
+
+The copy at 0x021760CC puts the message at 0x021C9CAC. If the last
+page ends early, the reader consumes the NUL before waiting. A or B
+then reads one more byte at 0x02174AF0. With 254 copies of A this
+byte is still zero at offset 255. With 255 copies, confirmation reads
+the first A of the adjacent read buffer at 0x021C9DAC. The caption
+reopens in mode 3 instead of returning to the map. This happened
+in all seven languages on the base and `shift-ov031` links.
+
+When the last glyph fills the page, the reader waits before consuming
+the terminator. Confirmation reads zero inside the message and exits.
+The writer checks this distinction for system ID 451 only. The limits
+of other readers are unchanged.
+
 ## Editing limits
 
 - Overlay 31 clears 256 bytes at `0x021C9DAC` before the read. The
   writer limits ordinary messages to 256 bytes including termination
   and padding. All original strings outside `system` fit that size.
+  System message 451 also has a [confirmation check](#confirmation-of-system-message-451).
 - In overlay 37, `0x0214EC58` reserves 64 bytes on the stack, reads
   labels into that space and copies each into a 64-byte slot. The
   writer uses this smaller limit for the 18 system IDs listed at

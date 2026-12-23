@@ -2506,10 +2506,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
             check_duel_loader(cpu, addresses, word, store, load)
             # Share the registered file tables, but keep the field commands
             # and animation state out of the following phase input replay.
-            start, size, bss = table["ov003"][1:4]
-            duel_state = bytes(cpu.mem_read(start + size, bss))
-            check_field_lists(buttons, duel_files, events)
-            cpu.mem_write(start + size, duel_state)
+            check_field_lists(buttons, duel_files, events, table["ov003"])
             buttons.load(duel_files, events)
             buttons.check_input(table["ov003"], bin2, tutorial_panel, duel_files, events)
             cpu.mem_write(0x04000000, display)
@@ -2735,6 +2732,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "deck taps, draw transfers, empty decks, "
         "localized draw and effect responses, field effect animation and resolution, "
         "chain selection and number tiles, field lists and mode 7 effects through completion, "
+        "poll 24 across 52 records, moves, swaps and turns, "
         "Standby and Main Phase 1 requests, "
         "duel start animation, duel cleanup, "
         "14 routes in 31, 0xA81 deck selection, 0xA82, 72 profile weight cases, portrait orientation and loads, "

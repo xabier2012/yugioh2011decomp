@@ -2577,17 +2577,9 @@ the duration in memory. The original Effect027 finishes before its
 threshold of 45 at this cadence.
 
 Command 0x4B finishes when the view returns. Command 0x45 enters
-step 3. In a separate removal with side 1, slot 4 and position 13,
-the next dispatch clears the record word 0x03005DA5, sends notification
-26 with arguments (0x8000D, 9, 1) and requests sound 0x62. Step 4
-ends the command. The first list cases stop at step 3 to reuse the
-same card.
-
-In a separate check on the base and `shift-ov003` links, poll 24
-was busy just after step 4, even with the field timer at zero.
-The scan at 0x0216B3EC passed field +0x1B8 to 0x0214F138. Byte +5
-of this record held −1, with +0x10 zero. After one call to 0x0216D624
-the byte and poll result were both zero.
+step 3. The first list cases stop there to reuse the same card.
+The [movement cases](#field-movement-and-command-waits) continue
+through step 4 and the next command with fresh records.
 
 The static check covers 70 literals, including the Thumb callback at
 0x0225B284 whose target stays fixed when only overlay 3 data moves.
@@ -2597,6 +2589,63 @@ the two upload offsets, callback reset, command exit and both original
 durations. File reads supply decoded PAC members. Allocations, GX
 transfers, renderer submission and sound are intercepted. Pixel output
 and the timing of a playable duel remain open.
+
+#### Field movement and command waits
+
+Run the [field replay](../tools/check_field_lists.py) as part of the transition tests.
+
+```sh
+python tools/check_transition.py build/eur build/eur/shift build/eur/shift-ov003 build/eur/shift-handoff
+```
+
+The replay restores overlay 3 BSS after file registration before each
+case. Notification 29 places a display record, then a field update
+completes placement. Command 0x49 adds the position to the list.
+After the mode 7 animation, step 3 of 0x45 sends notification 26 at
+0x021BF850 and requests sound 0x62. The command's destination argument
+is zero in these cases. The game writes the 20-byte card record back
+to slot zero on its side. The display has its own 40-byte records.
+
+| Side and source slot | Position | Notification 26 arguments | Display destination relative to field | Final X, Y |
+| --- | --- | --- | --- | --- |
+| 0, 2 | 8 | 0x80008, 4, 0 | +0x000 | 62, 123 |
+| 1, 4 | 13 | 0x8000D, 9, 1 | +0x1B8 | 194, 69 |
+| 0, 0 | 2 | 0x80002, 0, 0x40 | +0x028 | 95, 123 |
+
+With the high halfword set to 8, the dispatcher calls 0x0216AE4C.
+The replay watches the writes in order. The source counter at +5
+becomes 8 at 0x0216AB44. The copy at 0x0216ACAC propagates it to
+the destination. The source becomes inactive at 0x0216AE08, then
+0x0214F160 writes −1 to the destination counter. Step 4 ends the
+command while poll 24 still returns 1 with the list timer at zero.
+An indexed removal on the opposite side waits at step 1 on repeated
+dispatch. One field update at 0x0216D624 clears the negative byte at
+0x0214F198 and places the object at its final coordinates. Poll 24
+returns zero, so 0x4B can send 47 and start a new 32-update timer.
+
+Poll 24 enters 0x0216B344. It checks +0x898, +0x8E8 and +0x910 and
+waits in state 4 at +0x954 while +0x958 is below 256. Poll 23 skips
+these checks. Both reach the scan at 0x0216B39C. Each side has seven
+hand entries and a hand delay, eleven field slots and four pairs of
+records. The test isolates all 52 entries. At 0x0214F138 an inactive
+entry returns zero. An active entry with a nonzero word at +0x10
+returns 1. Otherwise it returns the signed byte at +5.
+
+Direct notification controls cover a pending selection that cancels
+the transfer, a two-card swap (27) and an orientation change (28).
+With a zero high halfword, 26 enters view 12 and counts down from
+8 to 1, then −1 and zero. After nine field updates poll 24 is clear
+while poll 26 still waits for the view. This control deliberately
+leaves the view paused. It does not establish its duration in game.
+
+The selection checks cover all 256 horizontal touch coordinates on
+both sides with bit 11 at 0x0212606C +0x438 clear and set. Setting it
+adds 24 before the 33-pixel column calculation. The three
+[card readers](code_progress.md) apply the subindex at slot 9 for
+offset 1 and discard it for offset 2. Separate copies of `shift`,
+`shift-ov003` and `shift-handoff` rejected a one-bit change at each
+of 35 pointers in these paths. These are controlled CPU tests.
+The appearance of the moving cards in a playable duel remains open.
 
 #### Phase cursors and Main Phase 2
 

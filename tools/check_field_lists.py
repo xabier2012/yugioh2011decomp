@@ -1,4 +1,4 @@
-"""Exercise overlay 3 field position lists and their mode 7 animations."""
+"""Exercise overlay 3 field lists, mode 7 effects and movement after notification 26."""
 
 import struct
 
@@ -7,7 +7,7 @@ import nanr
 from check_effect_display import animation
 from check_phase_display import display_uploads, phase_transfers
 from check_shift import check
-from unicorn import UC_HOOK_CODE
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
     UC_ARM_REG_PC,
@@ -23,7 +23,104 @@ REGISTERS = (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)
 CARDS = ((0, 2, 8), (1, 4, 13), (0, 0, 2))
 
 
-def check_field_lists(buttons, files, releases):
+def check_field_poll(buttons, invoke):
+    """Isolate all field records read by poll 24, including inactive entries."""
+    cpu, addr, store = buttons.cpu, buttons.addresses, buttons.store
+    field = addr["data_ov003_022963f8"]
+    poll = addr["func_ov003_0214b490"]
+    status = addr["func_ov003_0214f138"]
+    check("empty field", invoke(poll, 24), 0)
+    for side in range(2):
+        hand = field + 0x610 + 0x144 * side
+        slots = field + 0x1B8 * side
+        piles = field + 0x370 + 0x150 * side
+        records = [hand + 40 * i for i in range(7)]
+        records.extend(slots + 40 * i for i in range(11))
+        records.extend(piles + 84 * i + delta for i in range(4) for delta in (0, 40))
+        for record in records:
+            saved = bytes(cpu.mem_read(record, 20))
+            cpu.mem_write(record, bytes(5) + b"\xFF")
+            store(record + 16, 2)
+            check("inactive record", invoke(poll, 24), 0)
+            cpu.mem_write(record, b"\x01")
+            check("record delay takes priority", invoke(status, record), 1)
+            check("delayed record", invoke(poll, 24), 1)
+            store(record + 16, 0)
+            check("signed movement counter", invoke(status, record), 0xFFFFFFFF)
+            check("moving record", invoke(poll, 24), 1)
+            cpu.mem_write(record, saved)
+        store(hand + 0x12C, 1)
+        check("hand delay", invoke(poll, 24), 1)
+        store(hand + 0x12C, 0)
+
+    # The field gate precedes the scan. The adjacent status query bypasses it.
+    for offset in (0x898, 0x8E8, 0x910):
+        store(field + offset, 1)
+        check("field gate", invoke(poll, 24), 1)
+        check("record scan only", invoke(poll, 23), 0)
+        store(field + offset, 0)
+    for mode, ticks, busy in ((3, 255, 0), (4, 255, 1), (4, 256, 0)):
+        store(field + 0x954, mode)
+        store(field + 0x958, ticks)
+        check("field mode 4 threshold", invoke(poll, 24), busy)
+
+
+def check_selection(buttons, invoke):
+    """Check slot selection, the selected card's side and the selection pulse."""
+    addr, word, store = buttons.addresses, buttons.word, buttons.store
+    field = addr["data_ov003_022963f8"]
+    profile = addr["data_0212606c"] + 0x438
+    flags = word(profile)
+    check("field viewer", word(buttons.player) & 1, 0)
+    try:
+        for side in range(2):
+            for shifted in (0, 1):
+                store(profile, (flags & ~0x800) | shifted << 11)
+                for x in range(256):
+                    column = min(4, max(0, (x + 24 * shifted - 46) // 33))
+                    slot = invoke(addr["func_ov003_0216b5ac"], field, side, x)
+                    check("field touch slot", slot, 9 - column if side else 5 + column)
+    finally:
+        store(profile, flags)
+
+    pulse = addr["func_ov003_0216b25c"]
+    for side in range(2):
+        invoke(addr["func_ov003_0216b2b4"], field, side, 2, 1)
+        check("packed selection", word(field + 0x8B8) & 0xFFFF, 0x4044 | side)
+        check("selection state", word(field + 0x898), 0x60)
+        check("selection poll", invoke(addr["func_ov003_0214b490"], 24), 1)
+        check("held pulse", invoke(pulse, field), 0)
+        # Slot 2 plus subindex 1 selects the 20-byte record for slot 3.
+        record = addr["data_ov003_0229ac94"] + 0xB3C * side + 0x34 + 20 * 3
+        for flag in (0, 1):
+            store(record + 8, flag)
+            for card in (0, 0x1DA5, 0x5DA5):
+                store(record, card)
+                expected = side if not card or (side and not flag) else card >> 14
+                check("selected side", invoke(addr["func_ov003_0216b170"], field), expected)
+
+        # The three readers drop the subindex when the sum exceeds slot 10.
+        row = addr["data_ov003_0229ac94"] + 0xB3C * side + 0x34
+        for slot in (9, 10):
+            entry = row + 20 * slot
+            store(entry, 0xC000 | (0x1230 + slot))
+            store(entry + 4, (0x2300 + slot) << 16)
+            store(entry + 8, 0x3400 + slot)
+        for subindex, expected in ((0, 9), (1, 10), (2, 9)):
+            for name, value in (("0219cae4", 0x1230), ("0219ccbc", 0x2300), ("0219cd08", 0x3400)):
+                result = invoke(addr["func_ov003_" + name] | 1, side, 9, subindex)
+                check(f"record {name} subindex {subindex}", result, value + expected)
+    store(field + 0x898, 4)
+    check("disabled pulse", invoke(pulse, field), 0xFFFFFFFF)
+    store(field + 0x898, 0)
+    for counter in range(64):
+        store(field + 0x8A4, counter)
+        check("selection pulse", invoke(pulse, field), max(0, 256 - 32 * abs((counter & 31) - 8)))
+    store(field + 0x8B8, 0)
+    check("no selection", invoke(pulse, field), 0xFFFFFFFF)
+
+
+def check_field_lists(buttons, files, releases, overlay):
     """Submit individual commands with an otherwise empty duel and the registered file tables."""
     cpu, addr, word, store = buttons.cpu, buttons.addresses, buttons.word, buttons.store
     command = addr["data_ov003_02299b60"]
@@ -91,9 +188,12 @@ def check_field_lists(buttons, files, releases):
             expect()
             step(1, 1)
             if deferred:
-                # Poll 24 holds step 1 until the previous timer expires.
-                invoke(addr["func_ov003_0216d624"], field)
-                check("field previous timer", word(field + 0x8E8), 0)
+                # A timer or a pending move holds poll 24 at step 1.
+                invoke(dispatch)
+                step(1, 1)
+                expect()
+                update()
+                poll(0)
             invoke(dispatch)
         kind = {0x49: 42, 0x45: 44, 0x4A: 45, 0x4B: 47}[opcode]
         expect((kind, side, slot, position | key << 16), 1)
@@ -188,6 +288,155 @@ def check_field_lists(buttons, files, releases):
         else:
             step(1, 3)
 
+    def poll(busy):
+        check("no list timer", word(field + 0x8E8), 0)
+        check("field movement poll", invoke(addr["func_ov003_0214b490"], 24), busy)
+
+    def update():
+        invoke(addr["func_ov003_0216d624"], field)
+
+    def place(index, cid):
+        side, slot, position = CARDS[index]
+        selection = side | slot << 1
+        entry = field + 0x1B8 * side + 40 * slot
+        store(addr["data_ov003_0229c33c"] + 8 * position, 0xDEAD0000 | cid)
+        invoke(notify | 1, 29, selection, 0, position)
+        expect((29, selection, 0, position), 1)
+        check("placement counter", cpu.mem_read(entry + 5, 1)[0], 255)
+        check("placement selection", word(entry + 10) & 0xFFFF, selection)
+        check("placement card", word(entry + 12), cid)
+        poll(1)
+        return entry
+
+    def movement(index, records):
+        side, slot, position = CARDS[index]
+        # The command writes the card back to game slot zero. If the source
+        # was already there, the display selection has subindex one.
+        target = side | (0 if slot else 0x40)
+        destination = field + 0x1B8 * side + (0 if slot else 40)
+        row = addr["data_ov003_0229ac94"] + 0xB3C * side + 0x34
+        source = place(index, 0x1DA5)
+        update()
+        poll(0)
+        store(row + 20 * slot, records[index])
+        submit(0x49, index)
+        submit(0x45, index)
+        finish(False, index)
+        poll(0)
+        check("source before step 3", word(row + 20 * slot), records[index])
+        check("empty destination", cpu.mem_read(destination, 1)[0], 0)
+        writes = []
+
+        def observe_move(uc, access, address, size, value, data):
+            if address in (source + 5, destination + 5, source):
+                writes.append((address, size, value & 0xFF))
+
+        hook = cpu.hook_add(UC_HOOK_MEM_WRITE, observe_move, begin=field, end=field + 0x36F)
+        try:
+            invoke(dispatch)
+            step(1, 4)
+            expect((26, 0x80000 | position, side | slot << 1, target),
+                   ("sound", (0x62, 0xFFFFFFFF, 0, 1), 1), 1)
+            check("slot zero after transfer", word(row), records[index])
+            if slot:
+                check("vacated source slot", word(row + 20 * slot), 0)
+            check("inactive source", invoke(addr["func_ov003_0214f138"], source), 0)
+            check("destination card", word(destination + 12), 0x1DA5)
+            check("destination selection", word(destination + 10) & 0xFFFF, target)
+            poll(1)
+            invoke(dispatch)
+            step(0, 4)
+            expect()
+            poll(1)
+
+            # Start an indexed removal on the other side. The first dispatch
+            # must stop at step 1 even though the previous command has ended.
+            other = 0 if side else 1
+            player, other_slot, _ = CARDS[other]
+            other_row = addr["data_ov003_0229ac94"] + 0xB3C * player + 0x34
+            store(other_row + 20 * other_slot, records[other])
+            submit(0x4A, other)
+            submit(0x4B, other, deferred=True)
+        finally:
+            cpu.hook_del(hook)
+        expected = [(source + 5, 1, 8), (destination + 5, 1, 8), (source, 1, 0),
+                    (destination + 5, 1, 255), (destination + 5, 1, 0)]
+        if writes != expected:
+            raise SystemExit(f"field move writes {writes}, expected {expected}")
+        xy = ((62, 123), (194, 69), (95, 123))[index]
+        if struct.unpack("<hh", cpu.mem_read(destination + 6, 4)) != xy:
+            raise SystemExit(f"field move did not reach {xy}")
+        check("destination marked", cpu.mem_read(destination + 4, 1)[0], 1)
+        check("new list timer", word(field + 0x8E8), 32)
+        finish(True, other)
+        poll(0)
+
+    def swap_and_turn():
+        # Direct notifications isolate both moving records from the command queue.
+        first, second = place(0, 0x1DA5), place(1, 0x1234)
+        update()
+        poll(0)
+        invoke(notify | 1, 27, 0, 4, 9)
+        expect((27, 0, 4, 9), 1)
+        check("swapped card at 4", word(first + 12), 0x1234)
+        check("swapped card at 9", word(second + 12), 0x1DA5)
+        # Counter 8 holds the original coordinates. Seven interpolated
+        # positions follow, then the signed -1 state snaps to the target.
+        path = ((62, 69), (62, 69), (71, 76), (80, 83), (88, 90),
+                (96, 97), (104, 104), (112, 111), (120, 117), (128, 123))
+        counters = (8, 7, 6, 5, 4, 3, 2, 1, -1, 0)
+        for tick, (counter, (x, y)) in enumerate(zip(counters, path, strict=True)):
+            if tick:
+                update()
+            poll(int(counter != 0))
+            # The cards trade (128, 123) and (62, 69) in opposite directions.
+            for entry, dx, dy in ((first, x, y), (second, 190 - x, 192 - y)):
+                state = struct.unpack("<bhh", cpu.mem_read(entry + 5, 5))
+                if state != (counter, dx, dy):
+                    raise SystemExit(f"field swap tick {tick} at {entry:#x}: {state}")
+        invoke(notify | 1, 28, 0xC004, 0, 0)
+        expect((28, 0xC004, 0, 0), ("sound", (0x63, 0xFFFFFFFF, 0, 1), 0), 1)
+        for tick, counter in enumerate(counters):
+            if tick:
+                update()
+            poll(int(counter != 0))
+            progress = max(0, tick - 1)
+            check("turn counter", cpu.mem_read(first + 5, 1)[0], counter & 255)
+            check("turn angle", cpu.mem_read(first + 2, 1)[0], -2 * min(progress, 4) & 31)
+            check("turn face", cpu.mem_read(first + 3, 1)[0], progress)
+
+    def notification_controls():
+        # A pending selection takes precedence over the supplied source.
+        selected = place(0, 0x1DA5)
+        source = place(1, 0x1234)
+        update()
+        pending = addr["data_ov003_02296df8"] + 0x84
+        flag = addr["data_ov003_022943f8"] + 0x1CC
+        store(pending, 1)
+        store(flag, 1)
+        store(field + 0x8B8, 0x4004)
+        invoke(notify | 1, 26, 0x8000D, 9, 1)
+        expect((26, 0x8000D, 9, 1), 1)
+        check("cleared selection", cpu.mem_read(selected, 1)[0], 0)
+        check("retained source", cpu.mem_read(source, 1)[0], 1)
+        check("pending cleared", word(pending), 0)
+        check("flag cleared", word(flag), 0)
+        poll(0)
+
+        # Without the high-halfword 8, notification 26 starts view 12.
+        # Field motion can finish even when the view has not advanced.
+        invoke(notify | 1, 26, 13, 9, 1)
+        expect((26, 13, 9, 1), ("sound", (0x62, 0xFFFFFFFF, 0, 1), 0), 1)
+        for tick, x in enumerate((62, 62, 79, 96, 113, 130, 146, 162, 178, 194)):
+            if tick:
+                update()
+            check("view 12", word(view + 0xC0C), 12)
+            check("moving card X", word(field + 0x1B8 + 6) & 0xFFFF, x)
+            poll(int(tick < 9))
+            check("view poll", invoke(addr["func_ov003_0214b490"], 26), 1)
+
+    start, size, bss = overlay[1:4]
+    initial = bytes(cpu.mem_read(start + size, bss))
     hooks = []
     try:
         for name, pc in (
@@ -271,20 +520,18 @@ def check_field_lists(buttons, files, releases):
             verify_ring()
             finish(True, index)
 
-        # Continue a stock flat removal through the record change and notification 26.
-        record = addr["data_ov003_0229ac94"] + 0xB3C + 0x34 + 20 * 4
-        store(record, 0x03005DA5)
-        submit(0x49, 1)
-        submit(0x45, 1)
-        finish(False, 1)
-        check("field record before step 3", word(record), 0x03005DA5)
-        invoke(dispatch)
-        step(1, 4)
-        expect((26, 0x8000D, 9, 1), ("sound", (0x62, 0xFFFFFFFF, 0, 1), 1), 1)
-        check("field record after step 3", word(record), 0)
-        invoke(dispatch)
-        step(0, 4)
-        expect()
+        # Restore the registered file tables and a fresh field before each
+        # replay. The absent-card control above leaves a different ID at 13.
+        for index in range(len(CARDS)):
+            cpu.mem_write(start + size, initial)
+            movement(index, records)
+        for replay in (swap_and_turn, notification_controls):
+            cpu.mem_write(start + size, initial)
+            replay()
+        for control_case in (check_selection, check_field_poll):
+            cpu.mem_write(start + size, initial)
+            control_case(buttons, invoke)
     finally:
         for hook in hooks:
             cpu.hook_del(hook)
+        cpu.mem_write(start + size, initial)

@@ -221,10 +221,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    number tiles when the display changes from mode 4 to mode 5.
    The [field position lists](shift.md#field-position-lists) cover
    notifications 42–47, ring wrap, selection and both mode 7 animations
-   through resource release. Command 0x45 reaches notification 26 and
-   exits at step 4. Next, trace which writes after 26 set and clear
-   byte +5 of the field records and verify poll 24 for both players.
-   The producer of 46 remains unknown.
+   through resource release. The [movement replay](shift.md#field-movement-and-command-waits)
+   follows notification 26 on both sides through the next indexed
+   removal. It checks all 52 display records and separates the field
+   wait from view 12. Next, follow view 12 through its own update and
+   release. Compare query 26 with query 24 at each step and identify
+   the producer of notification 46.
    Verify attacks, playable responses and a full turn in game.
 
 ## Phase 5 — Editable data (in progress)

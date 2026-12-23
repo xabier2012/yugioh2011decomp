@@ -1226,6 +1226,38 @@ The [linked replay](shift.md#script-backgrounds-on-both-engines) checks
 these differences with the real dispatcher and request ring. The register
 setup and brightness routines still need a matching C implementation.
 
+## Script sprites
+
+Type 5 in [the object list](../src/main/script.c) selects a
+[ScriptSprite](../include/script_sprite.h). The table at 0x020AB380
+defaults to 128 entries of 0x138 bytes. The pointer and signed count at
+0x02111570 occupy eight bytes of BSS. A null command pointer marks a
+free slot. Creation clears the whole slot before installing its script.
+
+Five units contribute 824 matching code bytes and 46 text relocations.
+
+| Range | Bytes | Relocations | Implementation |
+| --- | ---: | ---: | --- |
+| 0x0201EF98–0x0201F140 | 424 | 31 | [Pool, frame flush, creation and deletion](../src/main/script_sprite.c) |
+| 0x0201F71C–0x0201F770 | 84 | 3 | [Draw dispatch](../src/main/script_sprite_draw.c) |
+| 0x0201F8C4–0x0201F90C | 72 | 2 | [Single OBJ release](../src/main/script_sprite_release.c) |
+| 0x0201FA18–0x0201FAA0 | 136 | 6 | [Queue and completion](../src/main/script_sprite_load.c) |
+| 0x0201FC64–0x0201FCD0 | 108 | 4 | [Cell animation release](../src/main/script_sprite_cells.c) |
+
+Bit 2 at +0x136 selects the layout at +0x90. A single OBJ has a
+frame number and a load target at +0x94. Animated cells use two
+bank pointers, a player array and two optional file allocations.
+The path through 0x0201FBD0 can borrow banks from another type 5 object
+while allocating its own players. Release frees the players and any
+owned files on the cell path. Both paths release the movement slot
+and saved palette. Command 0x96 can release resources while keeping
+the script alive. Deletion also clears the command pointer.
+
+The [two-screen replay](shift.md#script-sprites-on-both-engines)
+uses the original interpreter at 0x0201F140, OBJ configuration at
+0x0201F770 and renderer at 0x0201F90C. The interpreter, configuration,
+renderers, cell updates and palette routines still need matching C.
+
 ## NTTX texture loading
 
 `Display_LoadTexture` at 0x0201C0B4 contributes 264 bytes and eleven

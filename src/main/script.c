@@ -8,6 +8,7 @@
 #include "gx.h"
 #include "mi.h"
 #include "script.h"
+#include "script_sprite.h"
 
 enum {
     SCRIPT_SYSTEM_IDLE,
@@ -19,7 +20,7 @@ typedef struct {
     /* 0x00 */ s32 state; // SCRIPT_SYSTEM_*
     /* 0x04 */ s32 current;
     /* 0x08 */ s32 activeCount;
-    /* 0x0C */ void *unk_0C[3];
+    /* 0x0C */ void *options[SCRIPT_OPTION_COUNT];
     // Per object type, the argument of its init function (the number of objects to allocate).
     /* 0x18 */ s32 initArgs[SCRIPT_OBJECT_TYPE_COUNT];
     /* 0x34 */ ScriptContext elems[SCRIPT_MAX_CONTEXTS];
@@ -27,14 +28,6 @@ typedef struct {
 
 extern ScriptSystem sScriptSystem;
 extern s32 sScriptDefaultInitArgs[SCRIPT_OBJECT_TYPE_COUNT];
-
-void func_0201ef98(s32 arg0);
-void func_0201f030(void);
-void func_0201f09c(void);
-void *func_0201f0c4(u32 arg);
-void func_0201f110(void *obj);
-void func_0201f140(void *obj);
-void func_0201f71c(void *obj);
 
 BOOL Script_Stop(ScriptContext *elem);
 BOOL Script_Pause(ScriptContext *elem);
@@ -101,13 +94,13 @@ BOOL Script_Draw(void) {
     return TRUE;
 }
 
-BOOL func_02024834(s32 index, void *value) {
-    sScriptSystem.unk_0C[index] = value;
+BOOL Script_SetOption(s32 index, void *value) {
+    sScriptSystem.options[index] = value;
     return TRUE;
 }
 
-void *func_02024844(s32 index) {
-    return sScriptSystem.unk_0C[index];
+void *Script_GetOption(s32 index) {
+    return sScriptSystem.options[index];
 }
 
 BOOL Script_SetInitArg(s32 index, s32 value) {
@@ -131,14 +124,14 @@ ScriptContext *Script_Start(u32 *script) {
     elem->script = script;
     if (work->activeCount == 0) {
         ScriptState_Init(work->initArgs[SCRIPT_OBJECT_BASE]);
-        if (sScriptSystem.unk_0C[1] == NULL) {
+        if (sScriptSystem.options[SCRIPT_OPTION_SKIP_3D] == NULL) {
             ScriptCamera_InitPool(work->initArgs[SCRIPT_OBJECT_CAMERA]);
             ScriptLights_InitPool(work->initArgs[SCRIPT_OBJECT_LIGHTS]);
             ScriptObj3d_InitPool(work->initArgs[SCRIPT_OBJECT_OBJ3D]);
         }
-        if (sScriptSystem.unk_0C[2] == NULL) {
+        if (sScriptSystem.options[SCRIPT_OPTION_SKIP_2D] == NULL) {
             ScriptBg_InitPool(work->initArgs[SCRIPT_OBJECT_BG]);
-            func_0201ef98(work->initArgs[SCRIPT_OBJECT_TYPE5]);
+            ScriptSprite_InitPool(work->initArgs[SCRIPT_OBJECT_SPRITE]);
         }
         ScriptScreenFx_InitPool(work->initArgs[SCRIPT_OBJECT_SCREEN_FX]);
     }
@@ -187,8 +180,8 @@ BOOL Script_Stop(ScriptContext *elem) {
         case SCRIPT_OBJECT_BG:
             ScriptBg_Delete(entry->obj);
             break;
-        case SCRIPT_OBJECT_TYPE5:
-            func_0201f110(entry->obj);
+        case SCRIPT_OBJECT_SPRITE:
+            ScriptSprite_Delete(entry->obj);
             break;
         case SCRIPT_OBJECT_SCREEN_FX:
             ScriptScreenFx_Delete(entry->obj);
@@ -202,14 +195,14 @@ BOOL Script_Stop(ScriptContext *elem) {
     if (--work->activeCount == 0) {
         work->state = SCRIPT_SYSTEM_IDLE;
         ScriptObject_DeleteAll();
-        if (sScriptSystem.unk_0C[1] == NULL) {
+        if (sScriptSystem.options[SCRIPT_OPTION_SKIP_3D] == NULL) {
             ScriptCamera_FreePool();
             ScriptLights_FreePool();
             ScriptObj3d_FreePool();
         }
-        if (sScriptSystem.unk_0C[2] == NULL) {
+        if (sScriptSystem.options[SCRIPT_OPTION_SKIP_2D] == NULL) {
             ScriptBg_FreePool();
-            func_0201f030();
+            ScriptSprite_FreePool();
         }
         ScriptScreenFx_FreePool();
     }
@@ -268,8 +261,8 @@ BOOL Script_Replace(ScriptContext *elem, u32 *script) {
         case SCRIPT_OBJECT_BG:
             ScriptBg_Delete(entry->obj);
             break;
-        case SCRIPT_OBJECT_TYPE5:
-            func_0201f110(entry->obj);
+        case SCRIPT_OBJECT_SPRITE:
+            ScriptSprite_Delete(entry->obj);
             break;
         case SCRIPT_OBJECT_SCREEN_FX:
             ScriptScreenFx_Delete(entry->obj);
@@ -407,8 +400,8 @@ BOOL Script_UpdateContexts(ScriptSystem *work) {
             case SCRIPT_OBJECT_BG:
                 ScriptBg_Run(entry->obj);
                 break;
-            case SCRIPT_OBJECT_TYPE5:
-                func_0201f140(entry->obj);
+            case SCRIPT_OBJECT_SPRITE:
+                ScriptSprite_Run(entry->obj);
                 break;
             case SCRIPT_OBJECT_SCREEN_FX:
                 ScriptScreenFx_Run(entry->obj);
@@ -458,8 +451,8 @@ BOOL Script_DrawContexts(ScriptSystem *work) {
             case SCRIPT_OBJECT_BG:
                 ScriptBg_Draw(entry->obj);
                 break;
-            case SCRIPT_OBJECT_TYPE5:
-                func_0201f71c(entry->obj);
+            case SCRIPT_OBJECT_SPRITE:
+                ScriptSprite_Draw(entry->obj);
                 break;
             case SCRIPT_OBJECT_SCREEN_FX:
                 ScriptScreenFx_Draw(entry->obj);
@@ -467,7 +460,7 @@ BOOL Script_DrawContexts(ScriptSystem *work) {
             }
         }
     }
-    func_0201f09c();
+    ScriptSprite_Flush();
     func_02024ec0();
     return TRUE;
 }
@@ -500,8 +493,8 @@ s32 Script_CreateObjects(ScriptContext *elem, u32 *script) {
         case SCRIPT_OBJECT_BG:
             entry->obj = ScriptBg_Create(entry->arg);
             break;
-        case SCRIPT_OBJECT_TYPE5:
-            entry->obj = func_0201f0c4(entry->arg);
+        case SCRIPT_OBJECT_SPRITE:
+            entry->obj = ScriptSprite_Create(entry->arg);
             break;
         case SCRIPT_OBJECT_SCREEN_FX:
             entry->obj = ScriptScreenFx_Create(entry->arg);

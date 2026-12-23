@@ -211,6 +211,27 @@ src/main/script_bg_load.c:
     complete
     .text       start:0x0201ea48 end:0x0201ecf4
 
+src/main/script_sprite.c:
+    complete
+    .text       start:0x0201ef98 end:0x0201f140
+    .bss        start:0x02111570 end:0x02111578
+
+src/main/script_sprite_draw.c:
+    complete
+    .text       start:0x0201f71c end:0x0201f770
+
+src/main/script_sprite_release.c:
+    complete
+    .text       start:0x0201f8c4 end:0x0201f90c
+
+src/main/script_sprite_load.c:
+    complete
+    .text       start:0x0201fa18 end:0x0201faa0
+
+src/main/script_sprite_cells.c:
+    complete
+    .text       start:0x0201fc64 end:0x0201fcd0
+
 src/main/card_info.c:
     complete
     .text       start:0x02022bf4 end:0x02022d70

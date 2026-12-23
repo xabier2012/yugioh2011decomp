@@ -1931,7 +1931,7 @@ def check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, files
     result = 0
     init_calls = (
         *oam.INIT, "func_02003264", "Font_SetLanguage",
-        "Card_InitFiles", "Card_LoadWithCache", "Script_Init", "func_02024834",
+        "Card_InitFiles", "Card_LoadWithCache", "Script_Init", "Script_SetOption",
         "Script_SetInitArg", "Script_SetInitArg", "Card_ClearNewFlags", "func_ov003_0214cbbc", "func_ov003_0214656c",
     )
     hooks = [intercept(name) for name in dict.fromkeys(init_calls)]

@@ -1342,6 +1342,46 @@ transfers. It supplies the completion callback directly and a cached
 source palette. Reading a file, rendering pixels and reaching these
 commands in a live scene remain separate checks.
 
+#### Script sprites on both engines
+
+Run the [type 5 replay](../tools/check_script_sprites.py) on linked
+ARM9 binaries. It uses synthetic descriptors and command streams.
+
+```sh
+python tools/check_script_sprites.py build/eur build/eur/mod build/eur/shift
+```
+
+With [sprite buffer management](code_progress.md#script-sprites)
+disabled, the test fills zero and 128 slots, rejects an extra creation
+and reuses the last slot after deleting single OBJs and animated cells.
+It checks both display registers, movement slots and owned allocations.
+With option 0 set, starting the first 2D context sets both OBJ targets
+to 2 and changes only bits 4 and 20–21 of each display control word.
+
+Two objects use 0x97 to select the engine, 0x90 to configure an
+8×8 OBJ and 0x71 to wait. Both type 2 requests enter the real ring.
+The replay supplies their callbacks directly. A null name or two
+disabled destinations skip the queue. An empty path is rejected
+but still sets the object's loading bit. The draw test also checks
+that waiting can suppress an OBJ while still updating its palette.
+
+`Script_Draw` flushes both displays before clearing either buffer.
+The replay compares all 1,024 OAM bytes per engine, including the
+127 hidden entries. Stopping the last context clears both buffers
+before the final flush and releases them afterward. Heap operations,
+3D reset, cache flushes and palette updates are intercepted. The test
+uses CPU copies and checks OAM without reading sprite files or
+rendering pixels. A live scene with these resources remains open.
+
+In `shift`, five pool references at 0x0201F01C, 0x0201F020,
+0x0201F098, 0x0201F108 and 0x0201F10C move by 64 bytes and point
+128 bytes further into RAM. The format strings at 0x020AAFB0 and
+0x020AAFB8 move by 96 bytes. The callback at 0x0201FA88 keeps its
+Thumb bit as 0x0201FA91 moves by 64. On both base and `shift`, the
+replay rejected individual changes in memory to the mapping mask,
+mapping value, prefixed path format, callback bit and command
+pointer clear.
+
 #### Deck checks in overlay 6
 
 Run the [deck replay](../tools/check_deck_limits.py) as part of the transition tests.

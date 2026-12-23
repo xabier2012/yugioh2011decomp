@@ -27,7 +27,7 @@ enum {
     SCRIPT_OBJECT_LIGHTS,    // ScriptLights
     SCRIPT_OBJECT_OBJ3D,     // ScriptObj3d
     SCRIPT_OBJECT_BG,        // ScriptBg
-    SCRIPT_OBJECT_TYPE5,     // not decompiled yet (0x0201ef98)
+    SCRIPT_OBJECT_SPRITE,    // ScriptSprite
     SCRIPT_OBJECT_SCREEN_FX, // ScriptScreenFx
     SCRIPT_OBJECT_TYPE_COUNT
 };
@@ -475,6 +475,15 @@ typedef struct {
 } ScriptContext; // size 0x7B0
 
 // script.c
+enum {
+    SCRIPT_OPTION_MANAGE_SPRITES,
+    SCRIPT_OPTION_SKIP_3D,
+    SCRIPT_OPTION_SKIP_2D,
+    SCRIPT_OPTION_COUNT
+};
+
+BOOL Script_SetOption(s32 index, void *value);
+void *Script_GetOption(s32 index);
 BOOL Script_Replace(ScriptContext *elem, u32 *script);
 BOOL Script_Request(u32 requests);
 ScriptContext *Script_GetCurrent(void);

@@ -61,9 +61,8 @@ means "nobody knows yet what this is"; it never means "nobody got round to namin
   frame.
 - **A name says what the code does, and the code shows that.** What it is *for* is often still a
   guess: that goes in a comment, not in the name. When only part is understood, name that part
-  and leave the rest visible (`DuelSetup_InitMode7`, `INTERNAL_ID_FLAG_14`,
-  `SCRIPT_OBJECT_TYPE5`). A name that is likely but not proven is listed as such in the
-  document of its module (`docs/arm9_main.md`).
+  and leave the rest visible (`DuelSetup_InitMode7`, `INTERNAL_ID_FLAG_14`).
+  Document tentative names in the module guide (for example, `docs/arm9_main.md`).
 - **No magic numbers that are understood.** Opcodes, modes, states, flag bits and table sizes get
   an `enum` or a `#define` next to the struct or the function that gives them their meaning
   (`include/script.h`). A number stays when nobody knows what it stands for (a text id, an

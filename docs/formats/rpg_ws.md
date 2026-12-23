@@ -16,8 +16,8 @@ ninja pac-sha1
 ```
 
 Open a directory such as `extract/eur_pac/rpg_ws/RPG_SCRIPT_J/bad01.lzws/`.
-Each new export has three editable files per script and a fourth for
-the 96 scripts with a recognized label.
+Each new export includes three files per script. Two additional
+tables appear when the script has a recognized label or background.
 
 * `code.csv` lists instructions at byte offsets from the start of the
   code. Edit the **value** column. Keep every offset exactly once with its
@@ -29,7 +29,9 @@ the 96 scripts with a recognized label.
 * [`paths.csv`](#edit-resource-paths) lets you redirect individual resource
   paths while keeping the binary data file intact.
 * [`label.csv`](#edit-script-labels) edits the string copied by command 3
-  when the interpreter enters slot zero.
+  when the interpreter enters slot zero in 96 scripts.
+* [`backgrounds.csv`](#edit-background-names) edits 197 literal background
+  names in 95 scripts.
 
 Here is a synthetic listing.
 
@@ -118,6 +120,58 @@ the setter, the stored halfword becomes −2. With `0x8000` it keeps the
 previous value because the setter accepts −32767 through 32767.
 In both edits only code bytes 0x9A0F and 0x9A10 changed. Restore
 `0x15` and run `ninja pac-sha1` after undoing the other edits.
+
+## Edit background names
+
+A fresh export includes `backgrounds.csv` in 95 script directories.
+To add only this file to an older export, run the following once.
+The exporter skips absent directories and refuses to overwrite a table.
+
+```sh
+python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac extract/eur_pac/rpg_ws --backgrounds-only
+python tools/configure.py eur --rpg-ws extract/eur_pac/rpg_ws
+```
+
+Edit **replacement** in `RPG_SCRIPT_J/dae05.lzws/backgrounds.csv`.
+This example exchanges the two backgrounds.
+
+```csv
+offset,capacity,original,replacement
+0x36ea,4,bg00,bg73
+0x36f0,4,bg73,bg00
+```
+
+Use a name from `RPG2D.pac` with ASCII letters, digits or underscores.
+Leave out the directory and extension. Keep the name within the original
+capacity in bytes. The writer zero-fills unused space and rejects
+conflicting changes in `data.bin`. It checks the original offset, name
+and capacity and requires each row exactly once. An empty replacement
+keeps the binary input. Older exports without this table still build.
+
+```sh
+ninja pac
+python tools/check_rpg_paths.py build/eur --rom build/eur/pac/yugioh2011_eur.nds --trace-story dae05
+```
+
+Look for `bg73` at call 0x9A2B and `bg00` at 0x9A50. The
+[linked replay](#background-selection-in-dae05) checks the selected
+files and the bytes transferred to sub BG3. Run the same command
+without `--trace-story dae05` to check the three resources for every
+literal name. The CSV writer alone cannot tell whether a resource
+exists. Clear both replacements and run `ninja pac-sha1` to verify
+restoration.
+
+**Verified in BYYP.** The [scanner](../../tools/rpg_ws.py) checks the
+command 0x400 wrapper at 0x1686, including the argument and result
+offsets. It follows a literal load into AX immediately followed by a
+near call to the wrapper. The call target wraps at 16 bits. Subtract
+the [data prefix](#observed-layout) from AX to get the CSV offset.
+These 197 calls reference 197 strings with 100 distinct names. They
+are separate from the `data/` paths and the four indexed rows in
+[`std04`](#backgrounds-for-command-0x400). All 97 scripts round-trip
+byte for byte. The full replay supplies every literal argument to the
+linked dispatcher in both path modes. This tests each lookup and
+transfer independently of whether a player can reach that call.
 
 ## Edit script labels
 
@@ -289,6 +343,7 @@ converter looks for the first dot in the first 255 bytes and inserts
 | 506 animation names | 0x02168DD8 with the name supplied as a camera animation | Animation file request |
 | 202 distinct stems without extensions | [Command 0x550](#sprite-requests-for-command-0x550) with controlled inputs | 179 complete sprite sets and 23 first requests |
 | 22 immediate arguments in `black01` and `duel02` | [Command 0x380](#multicells-for-command-0x380) | Six requests per call, node placement, animation duration and unload |
+| 197 literal arguments across 95 scripts | [Background names](#edit-background-names) | 100 distinct resource sets, both file modes, sub BG3 transfers and releases |
 | Four background references in `std04` | [Command 0x400](#backgrounds-for-command-0x400) | Sub BG3 setup, palette and tile transfer requests, 768 map cells and three releases |
 | Other names | 0x02166A44 with a supplied 3D directory | Converted string only |
 
@@ -991,15 +1046,58 @@ region is synthetic and distinguishes the word from the stored halfword.
 | Region | Variable 0 | Flags 0x295A, 0x295B | First command after the variable decisions |
 | --- | ---: | --- | --- |
 | 0 | 0 | 0, skipped | 0x400 at call 0x9A50, `bg73` |
-| 1 | 19 | both skipped | 0x308 at call 0x99E8 |
+| 1 | 19 | 0, skipped after 0x308 and 0x30C | 0x400 at call 0x9A50, `bg73` |
 | 2 | −1 | 1, 0 | 0x400 at call 0x9A2B, `bg00` |
 | 0x12340003 | 32767 | 1, 1 | 0x400 at call 0x9A50, `bg73` |
 
-The read at 0x99C8 tests variable 0 against 19. Only the other
-three cases reach the [write of 21](#find-save-variable-reads-and-writes)
-before the background decision. The replay stops at dispatch of
-0x308 or 0x400. The [background transfer test](#backgrounds-for-command-0x400)
-uses a different script.
+#### Background selection in dae05
+
+The read at 0x99C8 compares variable 0 with 19. A different value
+jumps to 0x9A0C. The equal case executes two extra commands and
+then reaches the same instruction. **All 16 cases** reach the
+[write of 21](#find-save-variable-reads-and-writes) at call 0x9A11.
+The replay follows the original control flow through that write.
+
+| Call | Command | Verified in overlay 31 |
+| --- | --- | --- |
+| 0x99E8 | 0x308 | 0x021638A4 sets actor 0's position to (−65536, 0, 81920). The three words at 0x021BD348 are repeated at +0x100. |
+| 0x9A06 | 0x30C | 0x021639F0 takes the low halfword of the third argument. The angle 0x8000 appears at +0x0C and +0x7C in the same record. |
+| 0x9A2B | 0x400 | Flag 0x295A set and 0x295B clear select pointer 0x36F4, originally `bg00`. Command 0xA01 waits 180 ticks. The VM resumes at 0x02162BCC and reaches 0x882 through call 0x9A3F. |
+| 0x9A50 | 0x400 | Otherwise pointer 0x36FA selects `bg73`. The next call at 0x9A56 dispatches 0x480 with pointer 0x3700 to `dae05_rader`. |
+
+The actor stride is 0x3F4. The test compares the full record after
+each command with no model attached at +0x98. It covers the actor
+fields, leaving model motion in play open.
+
+**Verified with the linked loader.** The script prefix is ten bytes.
+The two [CSV offsets](#edit-background-names) are 0x36EA and 0x36F0.
+The test maintains the live map objects and uses the allocator context
+from map initialization. It supplies PAC index blocks and cartridge
+reads to the game. Each resource yields a four-byte read followed by
+the whole compressed member. The linked code expands all three,
+advances the callback counter once and frees six allocations, including
+the temporary compressed buffers. The remaining heap blocks and map
+records must match the scene before the load.
+
+The test emulates channel 3 copies into palette RAM and VRAM. It
+compares both destinations and the linked CPU map copy with the
+decoded PAC bytes, including guards on both sides. Both backgrounds
+set sub BG3 control to 0x1F94, load 512 palette bytes and fill 768
+map cells. `bg00` needs just one 64-byte tile. `bg73` uses 49,152
+tile bytes. The four waits include a held update before the countdown.
+The replay stops at dispatch of 0x882 or 0x480. Separate probes
+continued to the first file requests. With the test profile,
+0x882 reached `RPG_SCRIPT_MES_IDX/system_Idx_j.bin` through 0x02164748.
+Command 0x480 reached `/RPG2D/rader_pc.LZNCER` through 0x021641AC.
+Completing these loads and seeing the scene in play remain open.
+
+**Editing test.** Swapping the two names changed only script data
+bytes 0x36EC–0x36ED and 0x36F2–0x36F3. Combining that edit with
+`0xfffe` at code offset 0x9A0E stored −2 even after the actor
+commands. The base, `mod`, `shift`, `shift-ov028`, `shift-ov031` and
+`shift-handoff` links loaded the exchanged backgrounds in all 96
+cases. Restoring both tables reproduced the script, the archive
+and the ROM byte for byte.
 
 #### Gate models in crs01
 

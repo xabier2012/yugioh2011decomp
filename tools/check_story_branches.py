@@ -8,16 +8,29 @@ from contextlib import contextmanager
 from dataclasses import replace
 from itertools import product
 
+import lz
+import nscr
+import rpg_refs
 import rpg_ws
 from check_shift import check
-from unicorn import UC_HOOK_MEM_WRITE
-from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_SP
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
+from unicorn.arm_const import (
+    UC_ARM_REG_LR,
+    UC_ARM_REG_PC,
+    UC_ARM_REG_R0,
+    UC_ARM_REG_R1,
+    UC_ARM_REG_R2,
+    UC_ARM_REG_R3,
+    UC_ARM_REG_SP,
+)
 
 # Wrapper entry and IP at the low halfword store that triggers dispatch.
 WRAPPERS = {
     5: (0x10A, 0x110), 6: (0x11E, 0x124), 0x80: (0x132, 0x1B7),
     0x81: (0x1C4, 0x1D3), 0x84: (0x264, 0x289), 0x308: (0xABF, 0xB01),
-    0x400: (0x1686, 0x1695), 0x900: (0x1D41, 0x1D5A), 0x901: (0x1D65, 0x1D74),
+    0x30C: (0xBE0, 0xC22), 0x400: (0x1686, 0x1695), 0x480: (0x16A0, 0x16AF),
+    0x882: (0x1AFD, 0x1AF0), 0x900: (0x1D41, 0x1D5A), 0x901: (0x1D65, 0x1D74),
+    0xA01: (0x1F39, 0x1F48),
 }
 
 # The English fallback has its own string in both branches.
@@ -25,6 +38,19 @@ GATE_CALLS = (
     (0x6B04, 0x6B2D, 0x6B56, 0x6B7F, 0x6BA8, 0x6BD1, 0x6BFA, 0x6C23),
     (0x6CA4, 0x6CCD, 0x6CF6, 0x6D1F, 0x6D48, 0x6D70, 0x6D98, 0x6DC0),
 )
+
+
+def background_payloads(path, members):
+    """Check the three decoded RPG2D members and return the sub BG3 payloads."""
+    keys = [req.lstrip("/").lower() for req in rpg_refs.background_requests(path, False)]
+    for key in keys:
+        if key not in members:
+            raise ValueError(f"missing background member {key}")
+    colors, tiles, screen = (members[key] for key in keys)
+    layout = nscr.layout(screen, tiles, colors)
+    if (layout.width, layout.height, len(colors)) != (32, 24, 0x23A) or not 0x30 < len(tiles) <= 0xC030:
+        raise ValueError(f"unexpected sub BG3 layout for {path!r}")
+    return colors[0x28:0x228], tiles[0x30:], screen[0x24:]
 
 
 class StoryBranches:
@@ -40,6 +66,10 @@ class StoryBranches:
         self.region = addr["gGameState"] + 0x30
         self.gates = self.regions = self.releases = 0
         self.missing = []
+        self.loads = self.transforms = self.waits = 0
+        self.cpu.mem_map(0x04001000, 0x1000)
+        self.cpu.mem_map(0x05000000, 0x1000)
+        self.cpu.mem_map(0x06200000, 0x21000)
 
     def report(self, root):
         if self.gates or self.missing:
@@ -47,7 +77,8 @@ class StoryBranches:
             for path in self.missing:
                 print(f"  gate lookup failed before decompression: {path}")
         if self.regions:
-            print(f"{root} dae05: {self.regions} region reads, {self.releases} scripted slot releases")
+            print(f"{root} dae05: {self.regions} region reads, {self.releases} scripted slot releases, "
+                  f"{self.transforms} actor transforms, {self.loads} BG3 loads, {self.waits} background waits")
 
     def check(self, stem, script):
         if stem not in ("crs01", "dae05"):
@@ -67,6 +98,7 @@ class StoryBranches:
             if len(writes) != 1 or writes[0].key != 0 or writes[0].value is None:
                 raise SystemExit("dae05: expected a literal write to variable 0 at 0x9a11")
             self.assignment = writes[0].value
+            self.backgrounds = {row.call: row for row in rpg_ws.background_calls(script)}
             for first, second in product(range(2), repeat=2):
                 for region, value, left, right in (
                     (0, 0, 0, 0), (1, 19, 0, 0), (2, -1, 1, 0), (0x12340003, 32767, 1, 1),
@@ -117,9 +149,9 @@ class StoryBranches:
                 cpu.mem_write(self.settings, settings)
                 resume()
 
-    def expect(self, call, command, *args):
+    def expect(self, call, command, *args, resume=None):
         self.ips, self.results = [], []
-        self.story.until(self.returned, self.dispatch)
+        self.story.until(self.story.addr[resume] if resume else self.returned, self.dispatch)
         actual, ip = self.story.command(self.label, self.script.code, self.vm, self.data)
         wrapper, expected_ip = WRAPPERS[command]
         check(self.label + " command", actual, command)
@@ -131,8 +163,8 @@ class StoryBranches:
         for i, value in enumerate(args, 1):
             check(f"{self.label} argument {i}", self.story.word(self.data + 4 * i), value)
 
-    def finish(self, result=None):
-        self.story.until(self.dispatch, self.returned)
+    def finish(self, result=None, *, limit=500000):
+        self.story.until(self.dispatch, self.returned, limit=limit)
         expected = [] if result is None else [(self.data + 0x104, 4, result & 0xFFFFFFFF)]
         if self.results != expected:
             raise SystemExit(f"{self.label}: result stores {self.results}, expected {expected}")
@@ -205,6 +237,106 @@ class StoryBranches:
         check("map state +0x794", story.word(story.state + 0x794), 0x87654321)
         self.maps.check_live(self.maps.live)
 
+    def transform(self):
+        # The map-only setup has no actor model bound at +0x98. Both
+        # commands still update the actor record and its secondary fields.
+        actor = self.story.addr["data_ov031_021bd348"]
+        expected = bytearray(self.cpu.mem_read(actor, 0x3F4))
+        check("unbound actor", self.story.word(actor + 0x98), 0)
+        self.expect(0x99E8, 0x308, 0, 0xFFFF0000, 0, 0x14000)
+        self.finish()
+        for offset in (0, 0x100):
+            struct.pack_into("<iii", expected, offset, -0x10000, 0, 0x14000)
+        if self.cpu.mem_read(actor, len(expected)) != expected:
+            raise SystemExit(f"{self.label}: unexpected position after 0x308")
+        self.expect(0x9A06, 0x30C, 0, 0, 0x8000, 0)
+        self.finish()
+        for offset in (0xC, 0x7C):
+            struct.pack_into("<H", expected, offset, 0x8000)
+        if self.cpu.mem_read(actor, len(expected)) != expected:
+            raise SystemExit(f"{self.label}: unexpected angle after 0x30c")
+        self.transforms += 1
+
+    def background(self, call, pointer):
+        self.expect(call, 0x400, pointer)
+        story, cpu = self.story, self.cpu
+        if call not in self.backgrounds:
+            raise ValueError(f"{self.label}: missing literal background call at {call:#x}")
+        row = self.backgrounds[call]
+        check("background offset", row.offset, pointer - (self.data - self.base))
+        stem = row.stem.decode("ascii")
+        paths = rpg_refs.background_requests(stem, False)
+        sp = cpu.reg_read(UC_ARM_REG_SP)
+        reads, allocations, members = [], [], {}
+        for path, depth in zip(paths, (0x198, 0x198, 0x188), strict=True):
+            key = path.lstrip("/").lower()
+            blob = story.archives.members["RPG2D"].get(key.split("/")[1])
+            if not blob:
+                raise ValueError(f"{self.label}: missing {path}")
+            members[key] = lz.decompress(blob)
+            allocations.extend(((len(members[key]), 4), (len(blob), 4)))
+            reads.extend(((0, 4), (0, len(blob))))
+            for operation in ("File_GetStoredSize", "File_Load"):
+                story.requests.append((operation, path, blob, sp - depth))
+
+        colors, tiles, screen = background_payloads(stem, members)
+        payloads = {0x05000400: colors, 0x06214000: tiles, 0x0620F800: screen}
+        guard = b"\xA5" * 8
+        for site, data in payloads.items():
+            cpu.mem_write(site - len(guard), guard + bytes(v ^ 0xFF for v in data) + guard)
+        control = 0x0400100E
+        cpu.mem_write(control, bytes(2))
+        copies = []
+
+        def dma(uc, pc, size, user):
+            channel, src, dest, length = (uc.reg_read(reg) for reg in (
+                UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3,
+            ))
+            if channel != 3 or dest not in payloads or length != len(payloads[dest]):
+                raise SystemExit(f"{self.label}: unexpected DMA {channel}, {dest:#x}, {length:#x}")
+            copies.append((src, dest))
+            uc.mem_write(dest, bytes(uc.mem_read(src, length)))
+            uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+        ticks = story.addr["gGameState"] + 0x38
+        before = story.word(ticks)
+        allocated, released = len(story.allocations), len(story.releases)
+        story.reads = []
+        pc = story.addr["func_02088f58"]
+        hook = cpu.hook_add(UC_HOOK_CODE, dma, begin=pc, end=pc)
+        try:
+            # Include the linked LZ10 expansion of all three members.
+            self.finish(limit=3000000)
+        finally:
+            cpu.hook_del(hook)
+        if story.pending_lookup or story.requests or story.reads != reads:
+            raise SystemExit(f"{self.label}: unexpected background reads {story.reads}")
+        if story.allocations[allocated:] != allocations or len(story.releases) != released + 6:
+            raise SystemExit(f"{self.label}: unexpected background allocations or releases")
+        palette, graphics, _ = story.releases[-3:]
+        if copies != [(palette + 0x28, 0x05000400), (graphics + 0x30, 0x06214000)]:
+            raise SystemExit(f"{self.label}: unexpected background DMA order or source {copies}")
+        check("background callback", story.word(ticks), before + 1)
+        check("sub BG3 control", story.word(control) & 0xFFFF, 0x1F94)
+        for site, data in payloads.items():
+            if cpu.mem_read(site - len(guard), len(data) + 2 * len(guard)) != guard + data + guard:
+                raise SystemExit(f"{self.label}: {stem} payload or guard mismatch at {site:#x}")
+        self.loads += 1
+        if story.trace:
+            print(f"{self.label} call {call:#x}: {stem}, {len(tiles)} tile bytes, {len(screen) // 2} cells")
+
+    def background_wait(self):
+        self.expect(0x9A31, 0xA01, 180)
+        story, cpu = self.story, self.cpu
+        story.until(self.dispatch, self.maps.return_pc)
+        check("background wait cleared command", story.word(self.data), 0)
+        self.maps.check_wait(self.vm, 180)
+        cpu.reg_write(UC_ARM_REG_SP, self.maps.stack)
+        cpu.reg_write(UC_ARM_REG_LR, self.maps.return_pc)
+        self.expect(0x9A3F, 0x882, 0xFFFF812C, 0x1C3, 0xFFFFFFFF, 0, 1, resume="func_ov031_02162bcc")
+        check("resumed after background", story.word(self.vm + 0x14), 1)
+        self.waits += 1
+
     def read_region(self, first, second, region, value, left, right):
         self.cpu.mem_write(self.region, struct.pack("<I", region))
         self.read(0x99A9, 0x28B9, first)
@@ -221,22 +353,21 @@ class StoryBranches:
         self.read(0x99C8, 0, value)
         stored, = struct.unpack("<H", self.cpu.mem_read(self.base + 0x37D2, 2))
         check(self.label + " saved region", stored, region & 0xFFFF)
-        expected = value
         if value == 19:
-            self.expect(0x99E8, 0x308, 0, 0xFFFF0000, 0, 0x14000)
+            self.transform()
+        self.expect(0x9A11, 0x900, 0, self.assignment & 0xFFFFFFFF)
+        self.finish()
+        # Save_SetVariable deliberately excludes the most negative halfword.
+        expected = value if self.assignment == -32768 else self.assignment
+        self.read(0x9A17, 0x295A, left)
+        if left:
+            self.read(0x9A21, 0x295B, right)
+        if left and not right:
+            self.background(0x9A2B, 0x36F4)
+            self.background_wait()
         else:
-            self.expect(0x9A11, 0x900, 0, self.assignment & 0xFFFFFFFF)
-            self.finish()
-            # Save_SetVariable deliberately excludes the most negative halfword.
-            if self.assignment != -32768:
-                expected = self.assignment
-            self.read(0x9A17, 0x295A, left)
-            if left:
-                self.read(0x9A21, 0x295B, right)
-            if left and not right:
-                self.expect(0x9A2B, 0x400, 0x36F4)
-            else:
-                self.expect(0x9A50, 0x400, 0x36FA)
+            self.background(0x9A50, 0x36FA)
+            self.expect(0x9A56, 0x480, 0x3700)
         current, = struct.unpack("<h", self.cpu.mem_read(self.story_save + 0x24, 2))
         check(self.label + " variable 0", current, expected)
         if self.story.trace:

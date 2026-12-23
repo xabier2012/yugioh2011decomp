@@ -6,6 +6,7 @@ Usage:
     python tools/rpg_ws.py map-releases extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/dae05.lzws
     python tools/rpg_ws.py variables extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J
     python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac extract/eur_pac/rpg_ws
+    python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac extract/eur_pac/rpg_ws --backgrounds-only
     python tools/rpg_ws.py build source.lzws edits/source.lzws build/source.lzws
 """
 
@@ -26,6 +27,7 @@ HEADER = struct.Struct("<32s6I456s")
 ALIGNMENT = 64
 FIELDS = ["offset", "instruction", "value"]
 PATH_FIELDS = ["offset", "capacity", "original", "replacement"]
+BACKGROUND = re.compile(rb"([A-Za-z0-9_]{1,240})\x00")
 RESOURCE = re.compile(rb"(data/[A-Za-z0-9_]+(?:\.[a-z0-9]+)?)\x00")
 
 
@@ -370,26 +372,79 @@ def build_code(code: bytes, stream: TextIO) -> bytes:
     return bytes(result)
 
 
+@dataclass(frozen=True)
+class BackgroundCall:
+    call: int
+    offset: int
+    stem: bytes
+
+
+def background_calls(script: Script) -> list[BackgroundCall]:
+    """Resolve literal AX arguments to command 0x400. Table lookups such as std04 are separate."""
+    code = script.code
+    prefix = (len(code) + 1) & 14
+    wrapper = 0x1686
+    if not code.startswith(ax_wrapper(prefix, 0x400), wrapper):
+        return []
+    rows = []
+    end = 0
+    pointer = None
+    for pc, size, _, _ in Cs(CS_ARCH_X86, CS_MODE_16).disasm_lite(code, 0):
+        end = pc + size
+        ins = code[pc:end]
+        if pointer is not None and size == 3 and ins[0] == 0xE8:
+            target = (end + int.from_bytes(ins[1:], "little")) & 0xFFFF
+            if target == wrapper:
+                offset = pointer - prefix
+                if not prefix <= pointer < 0x8000 or offset >= len(script.data):
+                    raise ValueError(f"invalid background pointer {pointer:#x} at {pc:#x}")
+                # Reserve room for the extension and the terminating NUL.
+                match = BACKGROUND.match(script.data, offset)
+                if not match:
+                    raise ValueError(f"invalid background stem at {offset:#x}")
+                rows.append(BackgroundCall(pc, offset, match[1]))
+        pointer = int.from_bytes(ins[1:], "little") if size == 3 and ins[0] == 0xB8 else None
+    if end != len(code):
+        raise ValueError(f"incomplete instruction at {end:#x}")
+    return rows
+
+
+def background_stems(script: Script) -> dict[int, bytes]:
+    """One edit per string, even when several calls share it."""
+    stems = {row.offset: row.stem for row in background_calls(script)}
+    end = 0
+    for offset in sorted(stems):
+        if offset < end:
+            raise ValueError(f"overlapping background stem at {offset:#x}")
+        end = offset + len(stems[offset]) + 1
+    return stems
+
+
 def resource_paths(data: bytes) -> dict[int, bytes]:
     # Some strings immediately follow binary tables without a preceding NUL.
     return {match.start(): match[1] for match in RESOURCE.finditer(data)}
 
 
 def export_paths(data: bytes, stream: TextIO) -> None:
+    write_paths(resource_paths(data), stream)
+
+
+def write_paths(paths: dict[int, bytes], stream: TextIO) -> None:
     writer = csv.writer(stream, lineterminator="\n")
     writer.writerow(PATH_FIELDS)
-    for offset, path in resource_paths(data).items():
+    for offset, path in paths.items():
         writer.writerow([f"0x{offset:04x}", len(path), path.decode("ascii"), ""])
 
 
-def build_paths(template: bytes, data: bytes, stream: TextIO) -> bytes:
+def build_paths(template: bytes, data: bytes, stream: TextIO, *, backgrounds: Script | None = None) -> bytes:
     """Apply explicit path edits without displacing references or hiding binary edits."""
     if len(data) != len(template):
         raise ValueError(f"expected {len(template)} bytes of script data")
     reader = csv.reader(stream, strict=True)
     if next(reader, None) != PATH_FIELDS:
         raise ValueError(f"expected CSV header {','.join(PATH_FIELDS)}")
-    remaining = resource_paths(template)
+    filename = "backgrounds.csv" if backgrounds else "paths.csv"
+    remaining = background_stems(backgrounds) if backgrounds else resource_paths(template)
     result = bytearray(data)
     for line, row in enumerate(reader, 2):
         try:
@@ -405,7 +460,10 @@ def build_paths(template: bytes, data: bytes, stream: TextIO) -> bytes:
             if not replacement:
                 continue
             raw = replacement.encode("ascii")
-            if (
+            if backgrounds:
+                if not BACKGROUND.fullmatch(raw + b"\0"):
+                    raise ValueError("expected a bare background stem")
+            elif (
                 not RESOURCE.fullmatch(raw + b"\0")
                 or raw.partition(b".")[2] != path.partition(b".")[2]
             ):
@@ -418,7 +476,7 @@ def build_paths(template: bytes, data: bytes, stream: TextIO) -> bytes:
                 raise ValueError(f"conflicting data.bin edit at {offset}")
             result[pos:end] = updated
         except ValueError as error:
-            raise ValueError(f"paths.csv line {line}: {error}") from error
+            raise ValueError(f"{filename} line {line}: {error}") from error
     if remaining:
         raise ValueError(f"missing path at {min(remaining):#x}")
     return bytes(result)
@@ -562,19 +620,25 @@ def build_label(script: Script, data: bytes, stream: TextIO) -> bytes:
     return data[:pos] + updated + data[end:]
 
 
-def export(source: Path, output: Path, *, paths_only: bool = False, labels_only: bool = False) -> None:
+def export(source: Path, output: Path, *, paths_only: bool = False, labels_only: bool = False,
+           backgrounds_only: bool = False) -> None:
     tree = source.is_dir()
-    files = ("code.csv", "data.bin", "paths.csv", "label.csv")
-    if paths_only or labels_only:
-        files = ("paths.csv",) if paths_only else ("label.csv",)
+    supplemental = paths_only or labels_only or backgrounds_only
+    files = ("code.csv", "data.bin", "paths.csv", "label.csv", "backgrounds.csv")
+    if paths_only:
+        files = ("paths.csv",)
+    elif labels_only:
+        files = ("label.csv",)
+    elif backgrounds_only:
+        files = ("backgrounds.csv",)
     tables = {}
     for path in sorted(source.rglob("*.lzws")) if tree else [source]:
         if not path.is_file():
             continue
         folder = output / path.relative_to(source) if tree else output
-        if (paths_only or labels_only) and not folder.is_dir():
+        if supplemental and not folder.is_dir():
             continue
-        if (paths_only or labels_only) and not all(
+        if supplemental and not all(
             (folder / name).is_file() for name in ("code.csv", "data.bin")
         ):
             raise ValueError(f"missing code.csv or data.bin in {folder}")
@@ -582,10 +646,12 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
             if (folder / name).exists():
                 raise ValueError(f"refusing to overwrite {folder / name}")
         script = parse(path.read_bytes())
-        tables[folder] = script, None if paths_only else startup_label(script)
+        label = startup_label(script) if "label.csv" in files else None
+        stems = background_stems(script) if "backgrounds.csv" in files else {}
+        tables[folder] = script, label, stems
     if not tables:
         raise ValueError(f"no matching scripts in {source} for {output}")
-    for folder, (script, label) in tables.items():
+    for folder, (script, label, stems) in tables.items():
         folder.mkdir(parents=True, exist_ok=True)
         if "code.csv" in files:
             listing = instructions(script.code)
@@ -600,6 +666,9 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
         if "paths.csv" in files:
             with (folder / "paths.csv").open("x", encoding="utf-8", newline="") as stream:
                 export_paths(script.data, stream)
+        if stems:
+            with (folder / "backgrounds.csv").open("x", encoding="utf-8", newline="") as stream:
+                write_paths(stems, stream)
         if label is not None:
             offset, raw = label
             with (folder / "label.csv").open("x", encoding="utf-8", newline="") as stream:
@@ -613,8 +682,9 @@ def build(template: Path, folder: Path, output: Path) -> None:
     binary = folder / "data.bin"
     paths = folder / "paths.csv"
     label = folder / "label.csv"
+    backgrounds = folder / "backgrounds.csv"
     if output.exists() and any(
-        output.samefile(p) for p in (template, listing, binary, paths, label) if p.exists()
+        output.samefile(p) for p in (template, listing, binary, paths, label, backgrounds) if p.exists()
     ):
         raise ValueError("output would overwrite an input")
     script = parse(template.read_bytes())
@@ -624,6 +694,9 @@ def build(template: Path, folder: Path, output: Path) -> None:
     if paths.exists():
         with paths.open(encoding="utf-8-sig", newline="") as stream:
             data = build_paths(script.data, data, stream)
+    if backgrounds.exists():
+        with backgrounds.open(encoding="utf-8-sig", newline="") as stream:
+            data = build_paths(script.data, data, stream, backgrounds=script)
     if label.exists():
         with label.open(encoding="utf-8-sig", newline="") as stream:
             data = build_label(script, data, stream)
@@ -661,6 +734,11 @@ def main() -> None:
         action="store_true",
         help="add label.csv to existing script directories with a slot-zero label",
     )
+    extra.add_argument(
+        "--backgrounds-only",
+        action="store_true",
+        help="add backgrounds.csv for literal command 0x400 names in existing script directories",
+    )
     writer = commands.add_parser("build", help="rebuild one compressed script")
     writer.add_argument("template", type=Path)
     writer.add_argument("folder", type=Path)
@@ -675,7 +753,8 @@ def main() -> None:
     elif args.command == "variables":
         list_variables(args.source, sys.stdout)
     elif args.command == "export":
-        export(args.source, args.output, paths_only=args.paths_only, labels_only=args.labels_only)
+        export(args.source, args.output, paths_only=args.paths_only, labels_only=args.labels_only,
+               backgrounds_only=args.backgrounds_only)
     else:
         build(args.template, args.folder, args.output)
 

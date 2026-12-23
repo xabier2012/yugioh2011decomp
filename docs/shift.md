@@ -215,6 +215,18 @@ and `shift-handoff`. The base and `shift-handoff` replays each detected
 matrix, position, layer fields, scene words, language mask, region
 offset and variable reads or writes.
 
+The [background selection branch](formats/rpg_ws.md#background-selection-in-dae05)
+adds five overlay 31 pointers. The literal at 0x02163A08 targets the
+angle setter at 0x0216D48C. Four literals at 0x0216D3F8, 0x0216D42C,
+0x0216D458 and 0x0216D4DC point to the actor array at 0x021BD348.
+Giving any of them only the 192 bytes of growth inherited from
+overlay 28 in `shift-handoff` fails the static check. A one-bit change
+at each site also failed individually in `shift`, `shift-ov028`,
+`shift-ov031`, `shift-handoff` and `shift-menu`. The base and
+`shift-ov031` replays each rejected seven changes in memory affecting
+the two position copies, two angle copies, background callback, BG3
+control and resource release.
+
 Two more pointers at 0x021CF230 and 0x021CF240 in overlay 6 refer to
 local ARM functions at 0x021522F4 and 0x02152364. Overlay 2 uses those
 addresses for its dispatcher and stage table. The two functions in 6

@@ -60,12 +60,14 @@ def test_sprite_request_requires_a_stem(path):
     ("data/evbg13", False, "/RPG2D/evbg13.LZ"),
     ("/data/evbg13_EN", True, "/RPG2D/evbg13_EN."),
     ("data/npc01", False, "/RPG2D/npc01.LZ"),
+    ("evbg13", False, "/RPG2D/evbg13.LZ"),
+    ("bg00", True, "/RPG2D/bg00."),
 ])
 def test_background_request_order(path, direct, base):
     assert refs.background_requests(path, direct) == tuple(base + ext for ext in ("NCLR", "NCGR", "NSCR"))
 
 
-@pytest.mark.parametrize("path", ["data/", "evbg13", "data/A.NCLR", "data/sub/A"])
+@pytest.mark.parametrize("path", ["data/", "../bg00", "bg00.NCLR", "", "data/A.NCLR", "data/sub/A"])
 def test_background_request_requires_a_stem(path):
     with pytest.raises(ValueError, match="background stem"):
         refs.background_requests(path, False)

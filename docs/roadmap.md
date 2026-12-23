@@ -322,6 +322,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     all 97 compressed lists, including 325 records across four scripts.
 32. [RPG script containers](formats/rpg_ws.md) rebuild all 97 scripts
     with editable immediate operands, branch targets and binary data.
+    [Background tables](formats/rpg_ws.md#edit-background-names) expose
+    197 literal names in 95 scripts. Both file modes resolve all 100
+    distinct resource sets in the linked dispatcher.
 33. [RPG resource paths](formats/rpg_ws.md#edit-resource-paths) expose
     31,378 path occurrences for editing at their original data offsets.
 34. [RPG reference checks](formats/rpg_ws.md#check-paths-in-the-rebuilt-rom)
@@ -386,11 +389,14 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     [release in dae05](formats/rpg_ws.md#a-conditional-release-in-dae05).
     The [variable index](formats/rpg_ws.md#find-save-variable-reads-and-writes)
     locates direct reads and writes. The replay covers all four flag
-    pairs through the region read and the next command decision. In
+    pairs through the region read and the background load. In
     [crs01](formats/rpg_ws.md#gate-models-in-crs01), 14 of 16 gate loads
     complete. Editing two KR suffixes to KO loads the remaining models.
-    Next, follow the bg00 and bg73 requests in dae05 through command
-    0x400 and compare the separate 0x308 route with variable 0 set to 19.
+    In [dae05](formats/rpg_ws.md#background-selection-in-dae05), variable
+    0 equal to 19 adds a position and angle update before the same
+    assignment and background decision. Swapping bg00 and bg73 changes
+    the sub BG3 transfers. Next, follow 0x480 into the minimap loader
+    and 0x882 after the 180-tick wait.
     Verify which entries run in play before interpreting missing paths
     as visible failures.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and

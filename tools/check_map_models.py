@@ -27,7 +27,7 @@ class StoryArchives:
         self.archives = {}
         self.members = {}
         # Separate, nonzero cartridge bases exercise index relocation on every PAC.
-        for i, folder in enumerate(("RPG_SCRIPT_J", "RPG3D_MAP", "RPG3D_MAP_ANIM"), 1):
+        for i, folder in enumerate(("RPG_SCRIPT_J", "RPG3D_MAP", "RPG3D_MAP_ANIM", "RPG2D"), 1):
             name = rpg_refs.ROOT + folder + ".pac"
             archive = files[name]
             if len(archive) > 0x1000000:
@@ -334,7 +334,6 @@ class MapModels:
             story.call("func_ov031_0216c214")
             check("map wait remaining", word(state + 0xE4), remaining)
             check("map resume state", word(state + 0xC8), 5 if remaining else 1)
-        self.waits += 1
 
     def check_single_release(self, index):
         # The adapter tail-calls the release function, preserving the dispatcher's LR.

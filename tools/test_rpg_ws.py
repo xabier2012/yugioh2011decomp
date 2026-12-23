@@ -469,6 +469,88 @@ def path_table(rows):
     return stream
 
 
+def background_script(pointers=(10, 16, 10), data=b"bg00\0\0bg73\0"):
+    code = bytearray(b"\x90" * 0x16AA)
+    code[0x1686:0x16A0] = bytes.fromhex("5299a30e0089161000 c7060a000004 c7060c000000 a10e015ac3")
+    for pos, pointer in enumerate(pointers):
+        start = pos * 6
+        struct.pack_into("<BHBH", code, start, 0xB8, pointer, 0xE8, 0x1686 - start - 6)
+    return ws.Script(SCRIPT.source, 0, bytes(code), data)
+
+
+def test_literal_background_sources(tmp_path):
+    source = tmp_path / "input.lzws"
+    script = background_script()
+    source.write_bytes(script.pack())
+    assert ws.background_calls(script) == [
+        ws.BackgroundCall(3, 0, b"bg00"),
+        ws.BackgroundCall(9, 6, b"bg73"),
+        ws.BackgroundCall(15, 0, b"bg00"),
+    ]
+    folder = tmp_path / "edits"
+    ws.export(source, folder)
+    table = folder / "backgrounds.csv"
+    output = tmp_path / "out.lzws"
+    original = table.read_bytes()
+    assert original == b"offset,capacity,original,replacement\n0x0000,4,bg00,\n0x0006,4,bg73,\n"
+    ws.build(source, folder, output)
+    assert source.read_bytes() == output.read_bytes()
+    table.write_bytes(original.replace(b"bg73,", b"bg73,bg2"))
+    ws.build(source, folder, output)
+    edited = ws.parse(output.read_bytes())
+    assert edited.code == script.code
+    assert edited.data == b"bg00\0\0bg2\0\0"
+    with pytest.raises(ValueError, match="overwrite"):
+        ws.build(source, folder, table)
+    with pytest.raises(ValueError, match="overwrite"):
+        ws.export(source, folder, backgrounds_only=True)
+    table.unlink()
+    ws.build(source, folder, output)
+    assert source.read_bytes() == output.read_bytes()
+    ws.export(source, folder, backgrounds_only=True)
+    assert table.read_bytes() == original
+
+
+@pytest.mark.parametrize("pointer", [0, 9, 21, 0x8000, 0xFFFF])
+def test_invalid_background_pointer(pointer):
+    with pytest.raises(ValueError, match="background pointer"):
+        ws.background_calls(background_script((pointer,)))
+
+
+def test_only_literal_calls_with_the_right_wrapper():
+    script = background_script()
+    for change in (0x1686, 0x1694):
+        code = bytearray(script.code)
+        code[change] ^= 1
+        assert ws.background_calls(ws.Script(SCRIPT.source, 0, bytes(code), script.data)) == []
+    # The table lookup in std04 has a different instruction before the call.
+    indexed = b"\x8b\x07\x90" + script.code[3:]
+    assert len(ws.background_calls(ws.Script(SCRIPT.source, 0, indexed, script.data))) == 2
+    with pytest.raises(ValueError, match="overlapping"):
+        ws.background_stems(background_script((10, 11)))
+    with pytest.raises(ValueError, match="invalid background stem"):
+        ws.background_calls(background_script((10,), b"bg73"))
+
+
+@pytest.mark.parametrize("replacement", ["bg000", "bg.1", "a/b", "b g", "B\0", "é", "../a"])
+def test_invalid_background_name(replacement):
+    script = background_script((10,))
+    rows = [["0x0", 4, "bg00", replacement]]
+    with pytest.raises(ValueError, match="backgrounds.csv line"):
+        ws.build_paths(script.data, script.data, path_table(rows), backgrounds=script)
+
+
+def test_background_conflicts():
+    script = background_script((10,))
+    rows = [["0x0", 4, "bg00", "bg73"]]
+    with pytest.raises(ValueError, match="conflicting data.bin"):
+        ws.build_paths(script.data, b"bg72" + script.data[4:], path_table(rows), backgrounds=script)
+    with pytest.raises(ValueError, match="duplicate"):
+        ws.build_paths(script.data, script.data, path_table(rows * 2), backgrounds=script)
+    with pytest.raises(ValueError, match="missing path"):
+        ws.build_paths(script.data, script.data, path_table([]), backgrounds=script)
+
+
 def test_resource_paths_include_duplicates_and_binary_neighbors():
     stream = io.StringIO()
     ws.export_paths(PATH_DATA, stream)

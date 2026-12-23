@@ -15,14 +15,13 @@ from pathlib import Path
 import lz
 import multicell
 import nanr
-import nscr
 import pac
 import rpg_mes
 import rpg_refs
 import rpg_ws
 from check_map_models import REPLACEMENTS, MapModels, StoryArchives
 from check_shift import check, overlays
-from check_story_branches import StoryBranches
+from check_story_branches import StoryBranches, background_payloads
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -539,10 +538,10 @@ class StoryReplay(Replay):
             cpu.mem_write(start, initial)
             cpu.context_restore(registers)
 
-    def until(self, pc, stop):
+    def until(self, pc, stop, *, limit=500000):
         # A stop may be inside a block translated by a previous case or pair.
         self.cpu.ctl_remove_cache(stop, stop + 4)
-        self.run(pc, stop, limit=500000)
+        self.run(pc, stop, limit=limit)
 
     def command(self, label, code, vm, data):
         ip = self.word(vm + 0x48) & 0xFFFF
@@ -800,6 +799,7 @@ class StoryReplay(Replay):
             self.until(handler, RETURN)
             check("wait cleared command", word(data), 0)
             self.maps.check_wait(vm, ticks)
+            self.maps.waits += 1
             cpu.reg_write(UC_ARM_REG_SP, STACK)
             cpu.reg_write(UC_ARM_REG_LR, RETURN)
             self.until(addr["func_ov031_02162bcc"], handler)
@@ -1259,6 +1259,20 @@ def background_cases(files, refs):
     return cases
 
 
+def literal_backgrounds(files):
+    """Collect direct 0x400 arguments once per ROM, keeping their original DS offsets."""
+    cases = []
+    for name, blob in pac.parse_pac(files[rpg_refs.ROOT + rpg_refs.SCRIPTS]):
+        if not name.endswith(".lzws"):
+            continue
+        script = rpg_ws.parse(blob)
+        prefix = (len(script.code) + 1) & 14
+        data = bytes(prefix) + script.data
+        for row in rpg_ws.background_calls(script):
+            cases.append((row.stem.decode("ascii"), data, row.offset + prefix))
+    return cases
+
+
 class BackgroundReplay(GraphicsReplay):
     """Trace the sub BG3 setup through both DMA requests and the screen map copy."""
 
@@ -1289,15 +1303,8 @@ class BackgroundReplay(GraphicsReplay):
         packed = rpg_refs.background_requests(path, False)
         if any(len(req) >= 256 for req in packed):
             raise ValueError(f"background path exceeds the stack buffer: {path!r}")
-        keys = [req.lstrip("/").lower() for req in packed]
-        for key in keys:
-            if key not in self.members:
-                raise ValueError(f"missing std04 background member {key}")
-        colors, tiles, screen = (self.members[key] for key in keys)
-        layout = nscr.layout(screen, tiles, colors)
-        if (layout.width, layout.height, len(tiles), len(colors)) != (32, 24, 0xC030, 0x23A):
-            raise ValueError(f"unexpected std04 background layout for {path!r}")
-        self.payloads = {0x05000400: colors[0x28:0x228], 0x06214000: tiles[0x30:]}
+        colors, tiles, screen = background_payloads(path, self.members)
+        self.payloads = {0x05000400: colors, 0x06214000: tiles}
 
         # Palette and tile wrappers use one more stack frame than the map loader.
         buffers = (STACK - 0x198, STACK - 0x198, STACK - 0x188)
@@ -1308,7 +1315,7 @@ class BackgroundReplay(GraphicsReplay):
         cpu.mem_write(self.CONTEXT, bytes(16))
         cpu.mem_write(self.CONTROL, bytes(2))
         # A previous row can use exactly the same map. Force every byte to change.
-        inverse = bytes(value ^ 0xFF for value in screen[0x24:])
+        inverse = bytes(value ^ 0xFF for value in screen)
         cpu.mem_write(self.SCREEN - len(GUARD), GUARD + inverse + GUARD)
         cpu.reg_write(UC_ARM_REG_R0, 0x400)
         cpu.reg_write(UC_ARM_REG_R1, SCRIPT_DATA + 16)
@@ -1323,11 +1330,11 @@ class BackgroundReplay(GraphicsReplay):
         palette, graphics, cells = self.BUFFERS[:3]
         if self.transfers != [
             (palette + 0x28, 0x200), (3, palette + 0x28, 0x05000400, 0x200),
-            (graphics + 0x30, 0xC000), (3, graphics + 0x30, 0x06214000, 0xC000),
+            (graphics + 0x30, len(tiles)), (3, graphics + 0x30, 0x06214000, len(tiles)),
             (cells + 0x24, 0x600),
         ]:
             raise SystemExit(f"{path}: background transfers {self.transfers}")
-        expected_map = GUARD + screen[0x24:] + GUARD
+        expected_map = GUARD + screen + GUARD
         if cpu.mem_read(self.SCREEN - len(GUARD), len(expected_map)) != expected_map:
             raise SystemExit(f"{path}: unexpected sub BG3 map or guard bytes")
         return requests
@@ -1445,6 +1452,7 @@ def main():
     sprites = sprite_cases(files, refs)
     multicells = multicell_cases(files, refs)
     backgrounds = background_cases(files, refs)
+    literals = literal_backgrounds(files)
     members = graphics_members(files)
     for root in args.roots:
         verify_story(root, files)
@@ -1457,6 +1465,10 @@ def main():
                 print(f"{root} {name} {pc:#06x} flag={int(direct)} 0x380: {path}, {duration} ticks, {nodes}")
         replay = BackgroundReplay(root, members)
         for direct in (False, True):
+            for case in literals:
+                replay.load(*case, direct)
+            print(f"{root} flag={int(direct)}: {len(literals)} literal backgrounds, "
+                  f"{len({case[0] for case in literals})} distinct names")
             for row, case in enumerate(backgrounds):
                 requests = replay.load(*case, direct)
                 print(f"{root} std04 row {row} flag={int(direct)} 0x400: {', '.join(requests)}")

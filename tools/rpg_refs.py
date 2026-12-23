@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TextIO
 
 from pac import nitrofs_files, parse_pac
-from rpg_ws import parse, resource_paths
+from rpg_ws import BACKGROUND, parse, resource_paths
 
 ROOT = "Data_arc_pac/"
 SCRIPTS = "RPG_SCRIPT_J.pac"
@@ -67,7 +67,7 @@ def graphics_stem(path: str, kind: str) -> str:
 
 def background_requests(path: str, direct: bool) -> tuple[str, ...]:
     """Command 0x400 appends the three extensions before directory conversion."""
-    stem = graphics_stem(path, "background")
+    stem = path if BACKGROUND.fullmatch(path.encode("ascii") + b"\0") else graphics_stem(path, "background")
     return tuple(converted_path(stem + suffix, "/RPG2D/", direct) for suffix in (".NCLR", ".NCGR", ".NSCR"))
 
 

@@ -178,6 +178,16 @@ copy source or destination, a register or stack argument to 0x0217173C,
 the model path pointer or the flags. In `pop01`, the changed instruction
 shifted the animation pointer by four bytes.
 
+The [map loading replay](formats/rpg_ws.md#map-loading-for-command-0x80)
+continues into overlay 28 and returns through the slot release in 31.
+The static check covers another 31 sites in 28 and 17 in 31. These
+include the file reader, constructors, callback, shared allocator and
+layer lists. Flipping bit zero at each site failed independently in
+`shift`, `shift-ov028`, `shift-ov031` and `shift-handoff`.
+In `shift-handoff`, the `pop01` replay also caught 13 individual
+instruction changes affecting allocation counts, the initial vector,
+layer links, callbacks, path copies, reference counts and release.
+
 Two more pointers at 0x021CF230 and 0x021CF240 in overlay 6 refer to
 local ARM functions at 0x021522F4 and 0x02152364. Overlay 2 uses those
 addresses for its dispatcher and stage table. The two functions in 6
@@ -2800,6 +2810,9 @@ and `shift-handoff` builds produced the same first save as each other.
 The [tutorial dispatch](#tutorial-duel-dispatch) checks also included
 isolated boots of the base, `shift-ov003` and `shift-ov005` builds.
 All three produced identical saves.
+For the [map loader](formats/rpg_ws.md#map-loading-for-command-0x80),
+the base, `shift`, `shift-ov003`, `shift-setup`, `shift-ov028`,
+`shift-ov031` and `shift-handoff` builds matched with `--seconds 24`.
 This checks initial save creation only.
 It cannot detect a later black screen or establish which overlays ran.
 

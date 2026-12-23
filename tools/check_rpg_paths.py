@@ -20,6 +20,7 @@ import pac
 import rpg_mes
 import rpg_refs
 import rpg_ws
+from check_map_models import MapModels, StoryArchives
 from check_shift import check, overlays
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
@@ -221,12 +222,13 @@ class Replay:
 class StoryReplay(Replay):
     """Load both members through case 4, then dispatch the registered entries."""
 
-    HEAP = 0x02300000
-    HEAP_SIZE = 0x80000
+    HEAP = 0x02280000
+    HEAP_SIZE = 0x100000
 
-    def __init__(self, root, members, *, trace=False):
+    def __init__(self, root, files, *, trace=False):
         super().__init__(root)
-        self.members = members
+        self.archives = StoryArchives(self, files)
+        self.members = self.archives.members["RPG_SCRIPT_J"]
         self.local = self.addr["data_ov028_0215b920"]
         self.state = self.addr["data_ov031_021bcb24"]
         self.trace = trace
@@ -241,6 +243,7 @@ class StoryReplay(Replay):
         self.empty = 0
         self.registered = 0
         self.requests = []
+        self.pending_lookup = False
         heap = self.call("NNS_FndCreateExpHeapEx", self.HEAP, self.HEAP_SIZE, 0, thumb=True)
         check("story heap", heap, self.HEAP)
         # Match the shared primary heap installed by overlay_heap.c.
@@ -257,6 +260,8 @@ class StoryReplay(Replay):
         ):
             pc = self.addr[name]
             self.cpu.hook_add(UC_HOOK_CODE, self.intercept, name, begin=pc, end=pc)
+        self.allocations, self.releases = [], []
+        self.maps = MapModels(self, STACK)
 
     def word(self, site):
         return struct.unpack("<I", self.cpu.mem_read(site, 4))[0]
@@ -277,26 +282,27 @@ class StoryReplay(Replay):
         a, b, c = (cpu.reg_read(reg) for reg in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
         result = 0
         if name == "RomFile_Lookup":
-            self.expect(UC_ARM_REG_R0, STACK - 0x260, self.path)
-            cpu.mem_write(b + 4, struct.pack("<I", len(self.blob)))
-            result = 1
+            self.expect(UC_ARM_REG_R0, self.buffer, self.path)
+            check("pending story lookup", self.pending_lookup, True)
+            self.pending_lookup = False
+            return
         elif name == "RomFile_Read":
-            pos = self.word(a + 8)
-            if pos + c > len(self.blob):
-                raise SystemExit(f"{self.path}: read past member at {pos} + {c}")
+            pos, data = self.archives.read(cpu, a, self.path, self.blob, c)
             self.reads.append((pos, c))
-            cpu.mem_write(b, self.blob[pos:pos + c])
+            cpu.mem_write(b, data)
             result = c
         elif name.startswith("File_"):
+            check(f"pending lookup before {name}", self.pending_lookup, False)
             if not self.requests:
                 raise SystemExit(f"unexpected story request {name}")
-            expected, self.path, self.blob = self.requests.pop(0)
+            expected, self.path, self.blob, self.buffer = self.requests.pop(0)
             if name != expected:
                 raise SystemExit(f"{self.path}: got {name}, expected {expected}")
-            self.expect(UC_ARM_REG_R0, STACK - 0x260, self.path)
+            self.expect(UC_ARM_REG_R0, self.buffer, self.path)
             if name == "File_Load":
                 check("story file alignment", b, 4)
                 check("story file group", c, 0)
+            self.pending_lookup = True
             return
         elif name == "NNS_FndAllocFromExpHeapEx":
             check("allocation heap", a, self.HEAP)
@@ -317,16 +323,18 @@ class StoryReplay(Replay):
         raw = lz.decompress(mes)
         parsed = rpg_ws.parse(ws)
         payload = lz.decompress(ws)
+        buffer = STACK - 0x260
         self.requests = [
-            ("File_GetStoredSize", message, mes), ("File_Load", message, mes),
-            ("File_GetStoredSize", message, mes), ("File_GetExpandedSize", message, mes),
-            ("File_GetStoredSize", script, ws), ("File_Load", script, ws),
+            ("File_GetStoredSize", message, mes, buffer), ("File_Load", message, mes, buffer),
+            ("File_GetStoredSize", message, mes, buffer), ("File_GetExpandedSize", message, mes, buffer),
+            ("File_GetStoredSize", script, ws, buffer), ("File_Load", script, ws, buffer),
         ]
         self.reads, self.allocations, self.releases = [], [], []
         # A previous pair ran this block. Stop here before executing the new script.
         entry = self.addr["func_ov031_02162b4c"]
         cpu.ctl_remove_cache(entry, entry + 4)
         self.run(reader, entry, limit=5000000)
+        check("pending script file lookup", self.pending_lookup, False)
         if self.requests or self.reads != [
             (0, 4), (0, len(mes)), (0, 4), (0, 4), (0, len(ws)),
         ]:
@@ -349,7 +357,7 @@ class StoryReplay(Replay):
         if self.releases[2:] != [p for p in (source, table, code) if p]:
             raise SystemExit(f"{stem}: unexpected releases {self.releases}")
         check("remaining story allocations", self.word(self.local + 4), 0)
-        check("live heap blocks", self.word(self.HEAP + 0x2C), 0)
+        self.maps.check_heap(self.maps.blocks)
         if cpu.mem_read(self.state + 0x6B0, 12) != bytes(12):
             raise SystemExit(f"{stem}: story pointers still set after cleanup")
 
@@ -630,7 +638,7 @@ class StoryReplay(Replay):
             self.check_model(label, script, handler, base, data)
 
     def check_model(self, label, script, handler, base, data):
-        """Follow command 0x80 on an empty slot to the first overlay 28 request."""
+        """Follow command 0x80 on an empty slot into the overlay 28 model loader."""
         cpu, addr = self.cpu, self.addr
         index, *arguments = struct.unpack("<10I", cpu.mem_read(data + 4, 40))
         paths = rpg_ws.resource_paths(script.data)
@@ -676,6 +684,7 @@ class StoryReplay(Replay):
         self.models.append(model)
         if self.trace:
             print(f"{label} model[{index}]={model} animation={animation}")
+        self.maps.load(label, index, slot, names, model, animation)
 
     def story_requests(self, stem, direct):
         """Run case 4 with a synthetic story path and no previous script in memory."""
@@ -701,8 +710,11 @@ class StoryReplay(Replay):
         if direct:
             # There are no direct-mode payloads in the PAC. Trace only the two requests.
             saved = cpu.context_save()
+            opened = addr["FS_OpenFile"]
+            cpu.ctl_remove_cache(opened, opened + 4)
             self.request(reader, direct, buffer, message)
             cpu.context_restore(saved)
+            cpu.ctl_remove_cache(opened, opened + 4)
             self.request(cpu.reg_read(UC_ARM_REG_LR), direct, buffer, script)
         else:
             self.load_pair(stem, reader, message, script)
@@ -1208,8 +1220,8 @@ def verify_sprites(root, refs, members, cases):
 
 
 def verify_story(root, files, trace=()):
-    members = dict(pac.parse_pac(files[rpg_refs.ROOT + rpg_refs.SCRIPTS]))
-    names = set(members)
+    replay = StoryReplay(root, files, trace=bool(trace))
+    names = set(replay.members)
     stems = sorted(name[:-5] for name in names if name.endswith(".lzws"))
     if not stems or names != {stem + suffix for stem in stems for suffix in (".lzws", ".lzmes")}:
         raise ValueError("expected paired story scripts and message lists")
@@ -1218,7 +1230,6 @@ def verify_story(root, files, trace=()):
         if missing:
             raise ValueError(f"unknown story scripts: {', '.join(missing)}")
         stems = sorted(set(trace))
-    replay = StoryReplay(root, members, trace=bool(trace))
     for direct in (False, True):
         pairs = [replay.story_requests(stem, direct) for stem in stems]
         messages = {message for message, _ in pairs}
@@ -1228,13 +1239,11 @@ def verify_story(root, files, trace=()):
           f"{replay.entries} entries, {replay.stops} immediate stops, {replay.labels} labels, "
           f"{len(replay.models)} model requests, {len(replay.animations)} animations, "
           f"{replay.references} path arguments")
-    # A linked request alone does not establish that the member exists.
-    for archive, requests in (("RPG3D_MAP", replay.models), ("RPG3D_MAP_ANIM", replay.animations)):
-        names = {name.lower() for name, _ in pac.parse_pac(files[rpg_refs.ROOT + archive + ".pac"])}
-        missing = [path for path in requests if path.rsplit("/", 1)[1].lower() not in names]
-        print(f"{root} {archive}: {len(requests) - len(missing)}/{len(requests)} requests match member names")
-        for path in sorted(set(missing)):
-            print(f"  no matching member: {path}")
+    maps = replay.maps
+    print(f"{root} map loads: {maps.loaded} models, {maps.animated} animations, "
+          f"{maps.completed} released slots, {len(maps.missing)} missing paths")
+    for path in sorted(set(maps.missing)):
+        print(f"  lookup failed before decompression: {path}")
 
 
 def verify(root, refs, cases):

@@ -90,8 +90,11 @@ supplied the resulting story section to case 4 separately from the title.
 
 ## Loading both members
 
-The [linked replay](../../tools/check_rpg_paths.py) supplies the packed
-members at `RomFile_Lookup` and `RomFile_Read` and skips cache maintenance.
+The [linked replay](../../tools/check_rpg_paths.py) runs `Pac_Init` and
+`RomFile_Lookup` on the [PAC indexes](pac.md#how-the-game-reads-them).
+It supplies index blocks at the filesystem boundary and uses the resulting
+cartridge offset and size at `RomFile_Read`. Each member must match the
+independently parsed archive. Cache maintenance is skipped.
 The game's [file loader](../../src/main/file.c) allocates and decompresses
 both buffers. At 0x0216AC48 the stack still holds the stored byte count
 from overlay 28 and R0 holds the expanded size. The test checks both
@@ -109,8 +112,10 @@ The test runs [script initialization](rpg_ws.md#loader-and-instruction-boundarie
 and [startup commands](rpg_ws.md#startup-registrations) before the message
 lookups. It then calls 0x0216AEB4 and checks the release order (message buffer,
 optional table, script), three cleared pointers, overlay 28's count
-at 0x0215B924 and the heap's live block list. Both the count and list
-return to zero. The separate main allocation counter at
+at 0x0215B924 and the heap's live block list. The count returns to
+zero. The only live blocks are the [map context and its four pairs
+of pool allocations](rpg_ws.md#map-loading-for-command-0x80).
+The separate main allocation counter at
 `gOverlayState + 0x28` advances by two per pair in this isolated run.
 Overlay 28 releases both file buffers through `NNS_FndFreeToExpHeap`
 directly, bypassing `Heap_Free`. The replay uses a shared primary heap.

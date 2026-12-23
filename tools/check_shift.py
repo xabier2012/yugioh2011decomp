@@ -1075,6 +1075,32 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02159624, "main"),
             (0x02159628, "ov021"),
         ],
+        "ov028": [
+            # Story heap, packed file reader and the shared model context.
+            (0x0214C8DC, "main"),
+            (0x0214C8E0, "ov028"),
+            (0x0214C93C, "ov028"),
+            (0x0214C960, "ov028"),
+            (0x0214C964, "main"),
+            (0x0214CA44, "ov028"),
+            (0x0214CA48, "ov028"),
+            (0x0214CA58, "ov028"),
+            (0x0214FA48, "ov028"),
+            (0x0214FA7C, "ov028"),
+            *[(site, "ov028") for site in range(0x0214FE90, 0x0214FEB8, 4)],
+            (0x0214FEBC, "ov028"),
+            # Object, model and animation records, callbacks and allocator.
+            (0x021503A0, "ov028"),
+            (0x02150408, "ov028"),
+            (0x021504A4, "ov028"),
+            (0x02150570, "ov028"),
+            (0x02150840, "ov028"),
+            (0x021508B0, "ov028"),
+            (0x0215095C, "ov028"),
+            (0x021517E8, "ov028"),
+            (0x021518CC, "ov028"),
+            (0x02151938, "ov028"),
+        ],
         "ov031": [
             # The display setup and teardown share the same two work buffers.
             (0x0215F394, "ov031"),
@@ -1167,6 +1193,11 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             *[(site, "ov031") for site in range(0x021680D4, 0x021680E0, 4)],
             (0x02168180, "ov028"),
             *[(site, "ov031") for site in range(0x02168184, 0x02168190, 4)],
+            # Map initialization and the callback shared with overlay 28.
+            (0x021681FC, "main"),
+            (0x02168200, "main"),
+            (0x02168410, "ov031"),
+            (0x02168414, "ov031"),
             # Title BG3 scene, folder and member stem.
             *[(site, "ov031") for site in range(0x021684EC, 0x021684F8, 4)],
             (0x02173528, "ov031"),
@@ -1204,6 +1235,16 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02171AC8, "ov031"),
             (0x02171ACC, "ov031"),
             (0x02172B7C, "ov031"),
+            # Auxiliary map layer preparation and release.
+            (0x02172FB8, "ov031"),
+            (0x02172FC0, "ov031"),
+            (0x02172FC4, "ov031"),
+            (0x02173020, "ov031"),
+            (0x02173040, "ov031"),
+            (0x02173044, "ov031"),
+            (0x02173234, "ov031"),
+            *[(site, "ov031") for start in (0x02173450, 0x02173468, 0x02173480)
+              for site in (start, start + 4)],
             (0x021742AC, "ov031"),
             *[(site, "ov031") for site in range(0x0217378C, 0x021737C4, 4)],
             *[(site, "ov031") for site in range(0x02168F14, 0x02168F24, 4)],

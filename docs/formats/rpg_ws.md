@@ -229,6 +229,7 @@ converter looks for the first dot in the first 255 bytes and inserts
 | Input | Entry point | Last observation |
 | --- | --- | --- |
 | 97 paired scripts from synthetic story paths | [Case 4 at 0x0216B0BC](rpg_mes.md#requests-from-the-story-path) | PAC loads, [startup registrations](#startup-registrations), stop and cleanup. Direct mode covers requests only. |
+| 95 slot zero entries after command 3 | [Command 0x80](#map-loading-for-command-0x80) with an empty slot | 87 complete loads and releases, eight stops at a missing path |
 | 125 script names | 0x0216ADE0, after message setup | Script file request |
 | 506 animation names | 0x02168DD8 with the name supplied as a camera animation | Animation file request |
 | 202 distinct stems without extensions | [Command 0x550](#sprite-requests-for-command-0x550) with controlled inputs | 179 complete sprite sets and 23 first requests |
@@ -660,13 +661,123 @@ at 0x021C69C8 and the first call to 0x02150184 in overlay 28.
 | R1, `/RPG3D_MAP/` | 95 | 88 |
 | R2, `/RPG3D_MAP_ANIM/` | 6 | 6 |
 
-Seven original requests use the spelling `deul` with suffixes
-`02a`, `02b`, `03a`, `03b`, `20`, `21` and `22`. None matches a member
-of `RPG3D_MAP.pac`. The replay reports these names and stops at
-the loader entry. In the disassembly, 0x02150184 calls 0x021504F4
-for the model and 0x02150574 for a non-null animation. Both call
-0x0214CA4C with the path in R0. File lookup, subsequent models,
-release of occupied slots and rendering remain open.
+#### Map loading for command 0x80
+
+The [map replay](../../tools/check_map_models.py) runs inside the
+[story loader](rpg_mes.md#loading-both-members). Use the following
+four cases to compare a plain map, a map with animation, an absent
+first model and a missing auxiliary model.
+
+```sh
+python tools/check_rpg_paths.py build/eur --trace-story crs01 --trace-story pop01 --trace-story duel02a --trace-story lan04
+```
+
+**Verified in controlled execution.** The call at 0x0215F484 enters
+0x02168204. The replay runs this initializer up to 0x02168268, before
+the graphics requests. It stores a pointer to a 0x1A4-byte context at
+0x021BCB24. Overlay 28 constructs four pools at 0x0214FCAC. Each has
+an eight-byte descriptor and a separate array. The allocator at context
++0x1C and the callback at 0x021681B4 are shared through 0x0215C650.
+
+| Context offset | Capacity | Entry size | Observed use |
+| --- | ---: | ---: | --- |
+| +0x2C | 100 | 0x664 | Object with model and animation links |
+| +0x30 | 100 | 0x64 | Model record with a path at +0x24 |
+| +0x34 | 300 | 0x20 | Animation record |
+| +0x38 | 100 | 0x18 | Constructed here, purpose open |
+
+With the file flag clear, 0x02150184 calls 0x021504F4 for the model
+and 0x02150574 for a non-null animation. Both pass the path to
+0x0214CA4C, which calls 0x0214C968 without a size output. The linked
+code looks up the stored size and opens the file again to load it.
+The test checks both lookups, the four-byte header read, the full
+member read and the entire expanded buffer before binding.
+
+The first model uses path argument 1 of 9 after the slot index.
+Arguments 2 and 3 supply the optional animation in priority order.
+The stock examples use argument 2. The remaining layers use arguments
+5, 6 and 7 independently. Objects go to slot offsets +4, +8, +0xC
+and +0x10. Each receives the vector (0, 0x400, 0) at +0x24. The
+model pointer at object +0x180 leads to the first model in MDL0
+at record +0x18, the BMD0 buffer at +0x1C and reference count 1 at
++0x20. The animation at object +0x184 holds its buffer at +0x18.
+Each completed model triggers the shared callback twice.
+
+| Unedited slot zero runs | Count |
+| --- | ---: |
+| Model arguments in the scripts | 353 |
+| Successful model loads, including repeats | 322 |
+| Successful animation loads | 6 |
+| Entries reaching the return at 0x02162D94 | 87 |
+| Entries stopped at the first missing member | 8 |
+
+Seven scripts request a first model spelled `deul` with suffixes
+`02a`, `02b`, `03a`, `03b`, `20`, `21` and `22`. In `lan04` the first
+model `lan03` loads, then `sys_lan03_wa` fails. These eight failures
+leave 23 further model arguments untried. On each failure,
+`File_GetStoredSize` returns zero. The [allocating loader](../../src/main/file.c)
+still calls `File_OpenLocalized`, then passes its null return to
+`Str_Find` at 0x0201691A. The replay stops before the string read.
+Removing the animation, third or fourth model of `pop01` separately
+in memory reproduced the same stop after one, two or three models.
+
+After each successful return, the test calls 0x02171A0C with the slot
+index and checks the four pointers, auxiliary links, pool flags,
+overlay allocation count and live heap blocks. It restores the
+pre-command heap and counters between isolated cases, including
+partial loads. Filesystem reads use the ROM's PACs at simulated
+cartridge bases. The test supplies square roots and division results
+and skips sound, interrupt waits, cache maintenance and SDK graphics
+resource setup and release. **Open** questions include which entries
+run in play, the sequence used to replace a map, texture uploads and
+rendering.
+
+**Occupied slot experiment.** In a separate controlled run, save the
+registers and six stack arguments at 0x0217173C. In `shift-handoff`
+use the linked symbol for that function. At the return to the adapter,
+restore just those inputs and call the function again without releasing
+the slot. In both `crs01` and `pop01`, the four object pointers were
+cleared before the next request, but the three layer lists remained.
+Their heads in the original link are at 0x021C698C, 0x021C6990 and
+0x021C6980. Each 20-byte node refers to slot +0x14, +0x24 or +0x34
+through its word at +8.
+
+With the same inputs the lists grew to two nodes each. The explicit
+release at 0x02171A0C removed both copies, leaving two story allocations.
+With the three words at SP +4, +8 and +12 cleared on the second call,
+the release left five allocations, including the three earlier nodes.
+This tests two supplied call sequences. A caller that releases the
+slot first can produce a different result.
+
+Two release paths are known. With a supplied command 0x81, the dispatcher
+at 0x02165678 reaches 0x02162D9C. This adapter forwards the first argument
+to 0x02171A0C. The separate loop at 0x0217150C calls the same routine
+for every slot from 0 to 24.
+
+#### Editing map layers
+
+In a copy of the [script export](#edit-resource-paths), combine the
+`crs01` and `pop01` path replacements from the [label example](#edit-script-labels)
+with these six rows. They use known resources to exercise the loader.
+The intended assets for the missing names remain unknown.
+
+| Script | Offset in data.bin | Replacement in paths.csv |
+| --- | --- | --- |
+| `duel02a` | 0x2216 | `data/crs01.nsbmd` |
+| `duel02a` | 0x222A | `data/sys_crs01_wa.nsbmd` |
+| `duel02a` | 0x2244 | `data/sys_crs01_fl.nsbmd` |
+| `duel02a` | 0x225E | `data/sys_crs01_lk.nsbmd` |
+| `lan04` | 0x2238 | `data/sys_crs01_wa.nsbmd` |
+| `lan04` | 0x2268 | `data/sys_crs01_lk.nsbmd` |
+
+```sh
+ninja pac
+python tools/check_rpg_paths.py build/eur build/eur/shift-ov028 build/eur/shift-ov031 build/eur/shift-handoff build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --trace-story crs01 --trace-story pop01 --trace-story duel02a --trace-story lan04
+```
+
+Only the four scripts changed, with identical bytecode. Each link
+loaded 16 models and one animation and released four slots. Clearing
+all eight replacements and running `ninja pac-sha1` reproduced BYYP.
 
 ### Redirecting slot zero
 

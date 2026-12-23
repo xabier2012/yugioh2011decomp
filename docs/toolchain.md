@@ -393,6 +393,14 @@ a loop. With `#pragma optimize_for_size off` it emits the original four
 loads and four stores. The same setting gives the signed multiply and
 shift for division by 255 in `Display_UpdateFade`.
 
+The ARM loop in [DuelHand_Remove](../src/ov003/duel_hand.c) also
+needs this setting. With the file default, `dsi/1.2p1` emits 204 bytes.
+Disabling size optimization for just this function restores the
+208-byte layout. Inside the matching-word branch, reading the mask
+word once into a local gives the operand order at 0x02151888.
+Re-reading the field in both expressions reverses the two inputs to
+`and` even though the result is identical.
+
 Some leaf Thumb functions save registers without `lr` and return with `bx lr`
 (`push {r4-r7}` ... `pop {r4-r7}; bx lr`), where the same C at `-O4,s` gives
 `push {r3-r7, lr}` ... `pop {r3-r7, pc}`. No compiler version (`1.2/*`, `2.0/*`, `dsi/*`) and

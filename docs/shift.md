@@ -2522,9 +2522,16 @@ The [response test](../tools/check_response_window.py) runs notification
 writes 10800 to both +0x12C and +0x130 of 0x022943F8. In this mode 9
 setup, calling 0x02153E70 with the window owner and (3, 1, 0) at 10800
 or 11 clears 0x0229DC94 +0x134 and leaves the window closed. The test
-skips the intervening frames, sets +0x12C to 11 and runs 0x02152084
-once. At 10 the comparison at 0x02154114 allows the prompt to open.
-The original value at +0x130 survives.
+skips the intervening frames. The turn clock at 0x02143268, called
+from 0x02145FDC, leaves 11 unchanged in the lesson because
+`gGameState + 0xBB4` is zero. The test enables the clock and sets
+0x0229DD94 +0x4C and +0x74 to 1 and the viewer's side for the input
+query. A nonzero window owner +0x50 pauses it. With that flag clear,
+`gGameState + 0x2C` of 1 takes 13 to 11 and zero takes 11 to 10.
+The test restores those controls. At 10 the comparison at 0x02154114
+allows the prompt to open. The original value at +0x130 survives.
+The [hand delay](#hand-edits-and-input) also sits at offset +0x12C
+but belongs to a separate record.
 
 | Stage and step | Selector | Dialogue IDs | Live prompts per link |
 | --- | --- | --- | --- |
@@ -2845,7 +2852,8 @@ coordinate minus 16. On update 8 the priority changes from 1 to 2
 
 Separate controls set slot 11 at either endpoint. At 0x02191CB8 and
 0x02191D10 this adds 29 to the corresponding height. These controls
-do not exercise a transfer into a populated hand.
+leave the hand empty. The [hand replay](#hand-edits-and-input)
+covers transfers into a populated hand separately.
 
 **Turning a card.** Notification 28 with arguments 0xC004, 1, 0 sets
 flag 2 for card 0x1DA5 using the linked card database reader and an
@@ -2936,6 +2944,43 @@ Each of 23 additional literal sites rejected a one-bit change in
 instruction changes in both the base and `shift-ov003`, including
 an exchange of ATK and DEF at 0x02150274. DMA timing and the visible
 result during play remain open.
+
+#### Hand edits and input
+
+Run the [preview command](#hand-card-previews) below. Its
+[hand checks](../tools/check_duel_hand.py) run both sides of the field
+with side 0 as viewer. They supply card IDs and the two backing tables
+before a refresh. The HUD redraw at 0x02189500 is intercepted to check
+its four arguments. The BG0 marker writer runs against mapped memory.
+
+| Path | Observed behavior |
+| --- | --- |
+| Place and remove at 0x0216A7E8 and 0x0216A8E0 | With five cards, placing the sixth record then deactivating it leaves the count at five in mode 0. Mode 10 calls the [C functions](code_progress.md#overlay-3-hand-records) from 0x0216A8B0 and 0x0216A94C, taking the count to six and back. |
+| Move at 0x0216AA38 | Moving a card from zone 2 to zone 11 takes seven cards to eight, scrolls the first index to one and clears the field slot. Moving it back restores that slot and the window. Token 0xF3C leaves the field without entering the hand. |
+| Append and remove | At eight cards the flag at field +0x970 + 4 × side is set. Both [mirrored arrow pairs](#duel-rotations-and-side-markers) appear. Returning to seven replaces all eight tiles with 0x706F. The test checks the exact BG0 write addresses, including repeated edits at the same count threshold. |
+| Reveal at 0x02151F98 | Zero leaves the entire hand intact. One sets the flip counter to eight. With indices 27–33 visible, 0x02152084 writes 0xF8000000 and 3 into the first two mask words. When the hand delay drops from nine to eight it clears all four words and rebuilds the visible records. |
+
+The window stores seven cards but the masks at +0x134 track absolute
+indices. Appending clears the new bit. Deleting index 31 leaves the
+low 31 bits in word zero and clears its top bit. Bit zero of word one
+is discarded. Deleting index 32 instead preserves word zero. The test
+seeds all four words and checks the resulting locations and CIDs.
+
+The field dispatcher at 0x0216B450 and 0x02151920 agree on signed
+coordinates. A centered row has 24 pixels between cards. A scrolled
+row spans X 56–200 with the far side reversed. A selected center card
+in a five-card row moves its neighbors four pixels outward. At X 112
+and 144 a touch at Y 155 still selects it. At X 111 and 145 the
+neighboring cards first accept the touch at Y 161. In mode 10 the
+extra slot also accepts X 24 and 232 outside the regular row. After
+the seventh visible slot, 0x02151BB4 returns −1 while 0x02151ED0
+can still return the last absolute index.
+
+Five separate instruction replacements in memory per link in the
+base and `shift-ov003` builds broke the marker threshold, mask merge,
+horizontal flip, hand delay and reveal counter checks. These are
+controlled calls. Touch dispatch into the scrolling cursor and the
+same transfers in a live duel remain to be checked.
 
 #### Hand card previews
 

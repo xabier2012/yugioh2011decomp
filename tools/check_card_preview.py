@@ -10,6 +10,7 @@ import lz
 import pac
 from check_card_pictures import ASSET, BANK_F, CACHE, PALETTE, CardPictures
 from check_display_cells import ARGS, STACK, VRAM, expect
+from check_duel_hand import HandChecks
 from check_effect_display import picture_tiles
 from check_shift import check
 from check_turn_display import mix_palette
@@ -36,9 +37,9 @@ COLORS = 0x02340000
 CURSOR = COLORS + 0x1000
 QUEUE_SIZE = 0x90
 ENTRY_SIZE = 0x3C
-WINDOW = "func_ov003_021514f8"
-VISIBLE = "func_ov003_021516a4"
-FIND = "func_ov003_0215170c"
+WINDOW = "DuelHand_Refresh"
+VISIBLE = "DuelHand_IsVisible"
+FIND = "DuelHand_GetCard"
 # CID, record in CARD_Prop and CARD_5bg64x64, frame ID and member stem.
 CARDS = (
     (0x1DA5, 0xAB0, 1, "kouka"),
@@ -388,6 +389,7 @@ def release(ptr):
 
 
 def check_card_preview(root, bin2, files, pictures):
+    HandChecks(Preview(root, bin2, files, pictures)).run(CARDS, 0xF3C)
     machine = Preview(root, bin2, files, pictures)
     machine.backs()
     machine.visible_side()
@@ -408,7 +410,7 @@ if __name__ == "__main__":
     pictures = dict(pac.parse_pac(archives["Data_arc_pac/card.pac"]))
     for root in args.links:
         check_card_preview(root, bin2, files, pictures)
-        print(f"{root} hand previews OK: 8 frames, queue wrap, replacement, rejection and 24 palette transfers")
+        print(f"{root} hand previews OK: transfers, markers, input, 8 frames, queue wrap, replacement, rejection and 24 palette transfers")
         if args.all_cards:
             count = Preview(root, bin2, files, pictures).all_cards(bin2)
             print(f"{root} all {count} hand pictures OK")

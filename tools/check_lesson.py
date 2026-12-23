@@ -674,7 +674,7 @@ class DuelDraw:
     ROTATE = overlay(0x0214F0C4)
     MATRIX = "func_0203f540"
     QUERY = overlay(0x02151EAC)
-    MARKER = overlay(0x021712D4)
+    MARKER = "DuelField_SetHandMarkers"
     PASSES = tuple(map(overlay, (0x0216EA6C, 0x0216F678, 0x0216EB90, 0x0216F0BC, 0x0216FA00, 0x0216FB74)))
     HOOKS = (ROTATE, MATRIX, *PASSES, QUERY, MARKER)
     SCREEN = 0x06031000

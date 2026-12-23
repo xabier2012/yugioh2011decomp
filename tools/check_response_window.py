@@ -105,10 +105,31 @@ class ResponseWindow:
             check("suppressed prompt resets counter", word(counter), 0)
             check("unchanged countdown", word(state + 0x12C), remaining)
         buttons.store(counter, saved)
-        cpu.reg_write(UC_ARM_REG_R0, state)
-        buttons.call(addr["func_ov003_02152084"])
-        check("response countdown boundary", word(state + 0x12C), 10)
-        check("original countdown retained", word(state + 0x130), 10800)
+        # The lesson starts with the clock disabled. The update at 0x02145FDC
+        # takes no arguments and reads the active player's input state itself.
+        tick = addr["func_ov003_02143268"]
+        game = addr["gGameState"]
+        query = addr["data_ov003_0229dd94"]
+        viewer = word(addr["data_ov003_02299114"] + 4) & 1
+        check("lesson clock disabled", word(game + 0xBB4), 0)
+        buttons.call(tick)
+        check("disabled clock", word(state + 0x12C), 11)
+        sites = (game + 0xBB4, game + 0x2C, query + 0x4C, query + 0x74, self.owner + 0x50)
+        original = {site: word(site) for site in sites}
+        try:
+            buttons.store(game + 0xBB4, 1)
+            buttons.store(query + 0x4C, 1)
+            buttons.store(query + 0x74, viewer)
+            for paused, extra, start, end in ((1, 0, 11, 11), (0, 1, 13, 11), (0, 0, 11, 10)):
+                buttons.store(self.owner + 0x50, paused)
+                buttons.store(game + 0x2C, extra)
+                buttons.store(state + 0x12C, start)
+                buttons.call(tick)
+                check(f"response clock pause={paused} extra={extra}", word(state + 0x12C), end)
+                check("original countdown retained", word(state + 0x130), 10800)
+        finally:
+            for site, value in original.items():
+                buttons.store(site, value)
 
     @contextmanager
     def open(self, language, side, *, returning=False, effect=False):

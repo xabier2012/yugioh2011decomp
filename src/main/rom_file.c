@@ -1,6 +1,5 @@
 // Files read straight from the cartridge ROM: a file is a ROM offset, a size and a position.
-// RomFile_Lookup (not decompiled yet) fills in the offset and size from the game's own file
-// table, using the path.
+// RomFile_Lookup in pac_init.c resolves the path through the game's PAC index.
 #pragma thumb on
 
 #include "mi.h"

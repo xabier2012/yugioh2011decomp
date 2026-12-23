@@ -1,6 +1,5 @@
 // .pac index cache, part 1: bounded string helpers and the block pool.
-// pac_block.c, pac_path.c and pac_init.c were one source file; Pac_TakeBlock,
-// Pac_GetIndex and RomFile_Lookup, which sit between them, do not match yet.
+// Pac_TakeBlock and Pac_GetIndex still separate pac_block.c, pac_path.c and pac_init.c.
 #pragma thumb on
 
 #include "pac.h"

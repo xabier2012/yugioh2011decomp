@@ -355,9 +355,10 @@ accepts distance one. The writer emits zeroes in unused flag bits.
 
 ## How the game reads them
 
-The [cache routines](../arm9_main.md) include three functions that still
-link from the original ARM9. The lookup test below runs that code together
-with the matching C.
+[RomFile_Lookup](../../src/main/pac_init.c) and `Pac_Init` link from C
+in one 368-byte unit. The [cache](../arm9_main.md) still uses the original
+ARM9 objects for `Pac_GetIndex` and `Pac_TakeBlock`. The replay below
+exercises all four routines together.
 
 - A path is normalized first (`Pac_NormalizePath`): at most 0x7F characters, lower case (the
   MSL map, ASCII only), `\` turned into `/`, no leading or trailing `/`.
@@ -374,8 +375,10 @@ with the matching C.
 - When an index is loaded, every entry offset is turned into an absolute ROM offset: the
   archive's ROM offset plus 0x200 (single-block case) or `(table blocks + name blocks) * 0x200`.
 - A lookup compares the XOR of the full normalized filename first. It then
-  compares only the stored number of name bytes. Entry `n` is in table
-  block `n / 63`, slot `n % 63`.
+  compares only the stored number of name bytes. A zero length ends the
+  current block. The ordinal continues across name blocks. Entry `n` is
+  in table block `n / 63`, slot `n % 63`. On a hit, the game increments
+  the cache counter and copies it into the index's `lastUse` field.
 
 ## Verify the linked index cache
 
@@ -394,18 +397,36 @@ members. The test also checks the member length and that the file position
 stays untouched. This covers 15,491 members of 73 archives in BYYP,
 including subdirectories of `duel2d`.
 
+A separate trace through [RomFile_Open](../../src/main/rom_file.c)
+on the base and `shift` links opened the first member of all 73 archives.
+It passed uppercase paths with a leading slash, backslashes between
+components and a trailing slash. After `RomFile_Init`, the offset and
+size matched the direct lookup and the position stayed zero.
+
 For the first member of each PAC, appending `!` changes the XOR. The
 lookup fails and leaves the output untouched. Appending `!!` restores
 the XOR, and the same entry matches at 0x02024616–0x0202463A despite
 the longer query. This is a property of the original lookup. Keep using
 the stored spelling for asset paths.
 
-Every cold index and every hit increments `sPacCache.useCounter`.
-The 73 warm misses leave it unchanged. Each archive opens once during
-the sweep. Looking up the first member again reopens its evicted index.
-On the base and `shift` links, the replay rejected four independent
-in-memory changes that skipped the XOR branch, the use counter write,
-the offset write or the size write.
+Two more probes keep the XOR unchanged. Reversing the first name
+in each archive fails the byte comparison at 0x0202462C. In 62 archives
+a shorter prefix has the same XOR and reaches the earlier terminator
+test at 0x0202461C. For example, `ta` and `talkcat_e.bin` both give
+0x15. The shorter query fails. All 208 misses on loaded indexes leave
+the output, use counter and index timestamp unchanged.
+
+A directory of 48 lowercase `a` bytes cancels two cycles of the hash
+and leaves 0xFFFFFFFF, the free-slot marker. The replay verifies that
+`RomFile_Lookup` returns before calling `Pac_GetIndex`. A free slot
+could otherwise look like an empty archive.
+
+Each archive opens once during the sweep. Reloading the first member
+reopens its evicted index. Both the load and the hit increment the
+counter. On the base and `shift` links, the replay rejected eight
+independent in-memory changes to the reserved hash branch, XOR test,
+short and reversed name handling, counter and timestamp writes, and
+the two output fields.
 
 The [background replay](../shift.md#script-backgrounds-on-both-engines)
 follows two of these reads through decompression and graphics transfers.

@@ -81,6 +81,24 @@ def lookup(replay, path, entry):
     expect(path, bytes(replay.cpu.mem_read(DEST, 12)), expected)
 
 
+def short_query(members):
+    """Find a proper prefix with the stored XOR that cannot match any shorter entry."""
+    for name in members:
+        raw = name.encode("ascii")
+        for end in range(len(name) - 1, 0, -1):
+            if pac.name_check(raw[end:]) == 0 and not any(name[:i] in members for i in range(1, end + 1)):
+                return name[:end]
+    return None
+
+
+def check_last_use(replay, folder, expected):
+    replay.cpu.mem_write(SOURCE, folder.lower().encode("ascii") + b"\0")
+    key = replay.call("Pac_HashDir", SOURCE)
+    slots = replay.cpu.mem_read(replay.addr["sPacIndexes"], 32 * 16)
+    uses = [last for value, last in struct.iter_unpack("<II8x", slots) if value == key]
+    expect(folder + " last use", uses, [expected])
+
+
 def check_indexes(root):
     files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
     folders = [name.removeprefix("Data_arc_pac/").removesuffix(".pac") for name in files
@@ -88,8 +106,18 @@ def check_indexes(root):
     replay = Machine(root, duel=False, hooks=())
     archives = PacArchives(replay, files, folders)
     counter = replay.addr["sPacCache"]
+    # The shift in Pac_HashDir repeats after 24 bytes. Two identical cycles
+    # cancel out, leaving the free-slot marker. A free slot also looks like
+    # an empty archive, so a failed lookup alone cannot prove early rejection.
+    calls = []
+    pc = replay.addr["Pac_GetIndex"]
+    hook = replay.cpu.hook_add(UC_HOOK_CODE, lambda cpu, addr, size, data: calls.append(addr), begin=pc, end=pc)
+    lookup(replay, "/" + "a" * 48 + "/file", None)
+    replay.cpu.hook_del(hook)
+    expect("Pac_GetIndex calls for reserved hash", calls, [])
     check("initial PAC use counter", pac.u32(replay.cpu.mem_read(counter, 4), 0), 0)
     total = 0
+    shortened = 0
     first = None
     for number, (folder, members) in enumerate(archives.members.items(), 1):
         key = f"Data_arc_pac/{folder}.pac".lower()
@@ -117,27 +145,40 @@ def check_indexes(root):
             raise ValueError(f"suffix probe names in use in {key}")
         prefix = f"/{folder}/{name}"
         lookup(replay, prefix + "!", None)
-        lookup(replay, prefix + "!!", (base + start, len(payload)))
+        # A permutation keeps the XOR but changes the stored bytes. A shorter
+        # query with the same XOR reaches the separate terminator check.
+        lookup(replay, f"/{folder}/{name[::-1]}", None)
+        short = short_query(members)
+        if short is not None:
+            lookup(replay, f"/{folder}/{short}", None)
+            shortened += 1
         # Each cold index and each hit advance the counter. A miss does neither here.
-        check(key + " use counter", pac.u32(replay.cpu.mem_read(counter, 4), 0), total + 2 * number)
+        uses = total + 2 * number  # All members, one load and one suffix hit per archive.
+        check_last_use(replay, folder, uses - 1)
+        lookup(replay, prefix + "!!", (base + start, len(payload)))
+        check_last_use(replay, folder, uses)
+        check(key + " use counter", pac.u32(replay.cpu.mem_read(counter, 4), 0), uses)
 
     expected = [f"Data_arc_pac/{folder}.pac".lower() for folder in folders]
     expect("one open per archive", archives.opens, expected)
+    if not shortened:
+        raise ValueError("expected at least one shorter query with a matching XOR")
     # More than 32 distinct archives evict the oldest index. Its next use must reopen it.
     if first is None or len(folders) <= 32:
         raise ValueError("expected enough archives to exercise index eviction")
     lookup(replay, *first)
     expect("reload first archive", archives.opens, expected + expected[:1])
     check("reloaded PAC use counter", pac.u32(replay.cpu.mem_read(counter, 4), 0), total + 2 * len(folders) + 2)
-    return len(folders), total
+    return len(folders), total, shortened
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("roots", nargs="+", type=Path, help="linked BYYP build directories")
     for root in parser.parse_args().roots:
-        count, total = check_indexes(root)
-        print(f"{root}: {count} PACs, {total} member offsets and sizes, suffix probes and index reload OK")
+        count, total, shortened = check_indexes(root)
+        print(f"{root}: {count} PACs, {total} member offsets and sizes, {shortened} short queries, "
+              "reserved hash, reversed names, suffixes, last use and index reload OK")
 
 
 if __name__ == "__main__":

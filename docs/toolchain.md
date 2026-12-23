@@ -242,12 +242,20 @@ separate scalar and check all the data sections when changing declaration order.
 - At `-O4,s`, the PAC search loops stayed out of line with `static inline`
   and the tested `-inline` modes. `#pragma always_inline on` before the
   helpers and caller inlined both searches in `Pac_GetIndex` and the
-  name comparison in `RomFile_Lookup`. The compiler emitted one function
-  per probe with no calls to the helper. Neither probe matches yet.
-  The first search computes the slot pointer before the hash comparison,
-  whereas BYYP computes it on a hit. For the name checksum, a `u8` XOR
-  accumulator over `char` emits `ldrb` and `eors`. BYYP uses `ldrsb` and
-  truncates the result of each XOR with a pair of shifts.
+  name comparison in `RomFile_Lookup`. The first search in `Pac_GetIndex`
+  still computes the slot pointer before the hash comparison. BYYP
+  computes it on a hit.
+- [RomFile_Lookup](../src/main/pac_init.c) matches with two nested
+  inline helpers. Keeping the record cursor in `FindEntry` and the byte
+  index in `HasNamePrefix` places them in r3 and r2. Inlining only the
+  comparison swapped those registers. Check the zero length through the
+  byte cursor before reading the typed record. Using the length field
+  for both tests let the compiler reuse it and spill the block pointer.
+  Keep the end of the query and a mismatched byte as separate returns.
+- Operand order matters for the `u8` filename checksum. With a signed
+  `char` name, `check ^= name[i]` emitted `ldrb` and `eors`.
+  `check = name[i] ^ check` gives the original signed load and the two
+  shifts by 24 that narrow the XOR result at 0x020245F4–0x020245FC.
 - A `static inline` function that divides (`/ 31`, a call to `_s32_div_f`) is not inlined
   either: it is emitted on its own and called. The same function with `>> 5` instead is
   inlined. The polygon drawer of `script_obj3d.c` has the color product inlined four times,

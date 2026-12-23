@@ -100,7 +100,7 @@ def check_dispatch(cpu, addresses, call):
     palette = "Display_LoadPalette"
     background = "Display_LoadBackground"
     obj = "Display_LoadObject"
-    alternate = "func_0201cba0"
+    alternate = "Display_LoadExpandedGraphics"
     store = "DC_StoreAll"
     trace = []
 
@@ -141,7 +141,7 @@ def check_transfers(cpu, addresses, call):
     """Run the GX CPU copies with separate palette banks and screen bases."""
     for start, size in (
         (0x000FF000, 0x2000), (0x04000000, 0x2000), (0x05000000, 0x1000),
-        (0x06000000, 0x101000), (0x06200000, 0x20000), (0x06400000, 0x1000),
+        (0x06000000, 0x101000), (0x06200000, 0x20000), (0x06400000, 0x20000),
         (0x06600000, 0x1000), (0x06800000, 0xA4000),
     ):
         cpu.mem_map(start, size)
@@ -436,6 +436,74 @@ def check_tile_clear(cpu, call):
             raise SystemExit(f"4bpp clear at {x},{y} with size {width}x{height}")
 
 
+def check_expansion(cpu, call, transfers):
+    """Run the alternate block walk through both tile writers and the regular fallback."""
+    screen = 0x06000800
+    cpu.mem_write(0x04000000, bytes(4))
+    cpu.mem_write(0x04000008, struct.pack("<H", (1 << 8) | (1 << 2)))
+    # All palettes, both flips, tile 0 with flags, the maximum index and a repeated tile.
+    entries = [(i << 12) | ((i % 4) << 10) | (i + 1) for i in range(16)] + [0xBC00, 0xF7FF, 0x3401, 0]
+    width, height = 10, 2
+    grid = struct.pack("<20H", *entries)
+    pixels = bytes(range(256)) * 128
+    block = (struct.pack("<4sIBBHI4HI", b"BGDT", 28 + len(grid) + len(pixels), 0, 0, 2,
+                         len(grid), width, height, 32, 32, len(pixels)) + grid + pixels)
+    data = ntbg.HEADER.pack(b"NTBG", 0xFEFF, 0x100, 16 + len(block), 16, 1) + block
+    offset = 128
+
+    for layer, x, y, base in ((0, 3, 5, 0x06004000), (4, 0, 0, 0x06400000)):
+        for skip in (0, 1):
+            label = f"expand layer {layer}, skip {skip}"
+            call("Display_InitLoadTarget")
+            cpu.mem_write(MEMBER, data)
+            cpu.mem_write(TARGET, struct.pack("<I4xiIh2xH", MEMBER, -1 if layer else 0, offset, 1537, layer))
+            cpu.mem_write(TARGET + 24, struct.pack("<I2xH", x | y << 7, 1 | skip << 1))
+            dest = base + offset
+            expected = bytearray(b"\xA5" * (65536 + 8))
+            rows = bytearray(b"\x5A" * 2048)
+            cpu.mem_write(dest - 4, bytes(expected))
+            cpu.mem_write(screen, bytes(rows))
+            transfers.clear()
+            check(label, call("Display_LoadGraphics"), 0)
+            if transfers or cpu.mem_read(MEMBER, len(data)) != data[:24] + b"\x01" + data[25:]:
+                raise SystemExit(f"{label} unexpected transfer or BGDT mutation")
+            check(label + " skipTiles", cpu.mem_read(TARGET + 23, 1)[0] >> 7, 1)
+            for i, entry in enumerate(entries):
+                tile = entry & 1023
+                if layer == 0:
+                    row, col = divmod(i, width)
+                    value = (entry + offset // 64 + 0x3000) & 0xFFFF
+                    if tile or not skip:
+                        value = (value & 0xFFF) | 0x3000
+                    struct.pack_into("<H", rows, 2 * ((y + row) * 32 + x + col), value)
+                if skip and tile == 0:
+                    continue
+                start = 4 + 64 * tile
+                for j in range(64):
+                    byte = pixels[tile * 32 + j // 2]
+                    color = byte >> (4 * (j % 2)) & 15
+                    expected[start + j] = 16 * (entry >> 12) + color if color else 0
+            for name, addr, buf in (("tiles", dest - 4, expected), ("map", screen, rows)):
+                actual = cpu.mem_read(addr, len(buf))
+                if actual != buf:
+                    pos = next(i for i, (a, b) in enumerate(zip(actual, buf)) if a != b)
+                    raise SystemExit(f"{label} {name} +{pos:#x}: got {actual[pos]}, expected {buf[pos]}")
+
+    # A larger byte count per tile keeps the original mode and invokes the ordinary GX copy.
+    for size in (33, 64):
+        block = struct.pack("<4sIBBHI4HI", b"BGDT", 28 + size, 1, 0, 2, 0, 1, 1, 1, 1, size)
+        data = ntbg.HEADER.pack(b"NTBG", 0xFEFF, 0x100, 16 + 28 + size, 16, 1) + block + pixels[:size]
+        call("Display_InitLoadTarget")
+        cpu.mem_write(MEMBER, data)
+        cpu.mem_write(TARGET, struct.pack("<I4xi", MEMBER, -1))
+        cpu.mem_write(TARGET + 30, b"\x01")
+        transfers.clear()
+        check("expanded fallback", call("Display_LoadGraphics"), 0)
+        if transfers != [("GX_LoadBG0Char", 44, size)] or cpu.mem_read(MEMBER, len(data)) != data:
+            raise SystemExit(f"alternate BGDT fallback {size}: {transfers}")
+        check("fallback skipTiles", cpu.mem_read(TARGET + 23, 1)[0] >> 7, 0)
+
+
 def check_background_maps(cpu, addresses, call, heap):
     """Trace each BGDT copy and verify the resulting map, including overwritten rows."""
     screen = 0x06000800
@@ -613,6 +681,7 @@ def run(root: Path, image: Path, *, all_blocks=False) -> None:
         handles.append(cpu.hook_add(UC_HOOK_CODE, hook, name, begin=addresses[name], end=addresses[name]))
 
     check_background_maps(cpu, addresses, call, heap)
+    check_expansion(cpu, call, transfers)
     check_lookup(cpu, call)
     counts = Counter()
     objects = 0
@@ -682,7 +751,7 @@ def run(root: Path, image: Path, *, all_blocks=False) -> None:
         check("compressed backgrounds and objects", counts[".lz5bg"], 4444)
         check("compressed textures", counts[".lz5tx"], 49)
     print(f"{root} OK: 4 dispatch, 31 palette, 13 screen and 40 tile cases, 8 clears, "
-          f"200 block offsets, 27 map cases, {objects} object loads, "
+          f"200 block offsets, 27 map cases, 6 alternate loads, {objects} object loads, "
           f"9 texture controls, {len(textures)} textures through both queues, {sum(counts.values())} block layouts, "
           "9 background maps and tile transfers, 16 palette transfers")
 

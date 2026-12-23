@@ -197,6 +197,15 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0201AF94, "main"),
             # Last palette size, shared by PALT and texture uploads.
             (0x0201B6FC, "main"),
+            # Palette, transparency and packed-pixel tables in both tile expanders.
+            (0x0201C57C, "main"),
+            (0x0201C584, "main"),
+            (0x0201C588, "main"),
+            (0x0201C6C0, "main"),
+            (0x0201CA74, "main"),
+            (0x0201CA7C, "main"),
+            (0x0201CA80, "main"),
+            (0x0201CB9C, "main"),
             (0x0201D8A8, "main"),
             (0x0201D970, "main"),
         ],

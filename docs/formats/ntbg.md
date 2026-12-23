@@ -555,6 +555,48 @@ uses the target map width as the row pitch. The odd-count test supplies
 a padding halfword for the last pair. These inputs establish loader
 behavior only. The mapped BYYP members use the two-byte format above.
 
+#### Alternate background loading
+
+Bit 16 at target +0x1C selects [Display_LoadExpandedGraphics](../code_progress.md#ntbg-tile-expansion).
+For BGDT it divides the tile byte count by the product of the tile
+columns and rows at block +0x14 and +0x16. A quotient above 32 takes
+the ordinary background path. Otherwise the loader sets the target's
+`skipTiles` flag and writes mode 1 into the BGDT header **in place**.
+It calls the normal loader to prepare the map before expanding pixels.
+
+This division tests the capacity of the sheet. Use the mode byte for
+file editing. All 2,783 mapped mode 0 members give a quotient of 32 or
+less, but so do 87 of the 1,114 mode 1 members. For example, the
+832 tile bytes of `Closet.pac/closetbg_02.lz5bg` give 26 when divided
+by the 32 slots in its one row. The file stores 13 eight-bit tiles.
+
+The expansion pass reads one halfword per cell from the first BGDT
+map in the file. Bits 0–9 select a 32-byte source tile and a 64-byte
+destination tile relative to the character offset. The lower nibble
+of each byte comes first. A nonzero pixel becomes `16 * palette + pixel`,
+where the palette comes from bits 12–15 of the source cell. Zero stays
+transparent. Reusing an index with another palette overwrites the same
+tile, so the last occurrence wins.
+
+At 0x0201CC80 the writer also replaces the top four bits of the
+**destination** cell with the low four bits of `paletteOffset / 512`.
+It preserves the adjusted index and both flip bits and advances 32
+halfwords per screen row. A null destination selects the tile-only
+call at 0x0201CC9A. Bit 17 at target +0x1C suppresses both expansion
+and bank replacement for index zero, even when its flip bits are set.
+The [controlled tests](../shift.md#palette-and-screen-copies) check
+the final map with and without this flag. The ordinary copy can still
+change the destination cell before the expansion pass skips it.
+
+A separate replay used the decoded `duel2d/BattleMonster3.pac/9201.lz5bg`
+member with a main BG0 target at (0, 0), zero character and palette
+offsets and bit 16 set. Its 32×12 map selects all 16 palettes and
+references tile zero 254 times. With bit 17 clear and set, all 128
+destination tiles and the screen block matched the calculation above
+on the base, `mod`, `shift` and `shift-handoff` links. This exercises
+the reader with a controlled target. The in-game choice of target
+for this member remains unknown.
+
 ### BGDT tiles and DFPL
 
 The 3,897 mapped backgrounds store 684,210 tiles. The loader reads

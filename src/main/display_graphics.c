@@ -8,9 +8,6 @@
 #include <os.h>
 
 // Little-endian block tags as read directly from the file.
-#define NTBG_TAG_PALT 0x544C4150
-#define NTBG_TAG_BGDT 0x54444742
-#define NTBG_TAG_OBJD 0x444A424F
 #define NTTX_TAG_IMGE 0x45474D49
 #define NTTX_FORMAT_4X4 5
 #define TEXTURE_SLOT_SIZE 0x20000u
@@ -237,7 +234,7 @@ s32 Display_LoadGraphics(ScriptLoadTarget *target) {
         DC_StoreAll();
         return 0;
     }
-    return func_0201cba0(target);
+    return Display_LoadExpandedGraphics(target);
 }
 
 s32 Display_LoadTexture(const NtbgHeader *header, s32 textureOffset, s32 paletteOffset) {

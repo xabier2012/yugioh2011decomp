@@ -47,7 +47,8 @@ typedef struct {
     /* 0x1C */ u32 mapWidth : 8;
     /* 0x1C */ u32 mapHeight : 8;
     /* 0x1C */ u32 alternateLoad : 1;
-    /* 0x1C */ u32 unk_1C_17 : 15;
+    /* 0x1C */ u32 skipZeroTile : 1;
+    /* 0x1C */ u32 unk_1C_18 : 14;
     /* 0x20 */ u32 paletteSize;
     /* 0x24 */ u16 left : 8;
     /* 0x24 */ u16 top : 8;
@@ -68,7 +69,7 @@ void Display_Clear4bppRect(u8 *tiles, s32 x, s32 y, s32 width, s32 height);
 s32 Display_LoadObject(ScriptLoadTarget *target, NtbgObject *object);
 s32 Display_LoadGraphics(ScriptLoadTarget *target);
 s32 Display_LoadTexture(const NtbgHeader *header, s32 textureOffset, s32 paletteOffset);
-s32 func_0201cba0(ScriptLoadTarget *target);
+s32 Display_LoadExpandedGraphics(ScriptLoadTarget *target);
 
 u16 *Display_GetScreenBase(s32 layer);
 u8 *Display_GetCharBase(s32 layer);

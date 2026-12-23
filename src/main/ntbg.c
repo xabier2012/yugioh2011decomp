@@ -3,10 +3,6 @@
 
 #include "ntbg.h"
 
-#define NTBG_PALT 0x50414C54
-#define NTBG_BGDT 0x42474454
-#define NTBG_OBJD 0x4F424A44
-
 #define SWAP16(value) ((u16)((u8)((value) >> 8) | ((u8)(value) << 8)))
 #define SWAP_TAG(tag) (SWAP16((u16)(((tag) >> 16) & 0xFFFF)) | ((u32)SWAP16((u16)(tag)) << 16))
 

@@ -297,8 +297,8 @@ the fourth participant from the story value to the script value.
 connects the little-endian readers to the post-duel handlers. Its 1,408
 bytes and 87 text relocations bring the complete unit to 14 functions,
 1,940 bytes and 131 text relocations. The continuous stretch linked from C
-at 0x02014FF0–0x0201C1BC covers 218 functions in 40 complete code units
-with 1,374 text relocations.
+at 0x02014FF0–0x0201CCD8 covers 221 functions in 41 complete code units
+with 1,394 text relocations.
 
 Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
 The routine copies the name, reads four slots and selects the source of
@@ -1030,7 +1030,25 @@ address. Combining them made mwcc address one size as the other plus four.
   before deciding whether to transfer its tiles.
 * `Display_LoadGraphics` at 0x0201C03C skips unrecognized blocks and
   calls `DC_StoreAll` after the default walk. Bit 16 at target +0x1C
-  delegates to 0x0201CBA0, which remains delinked.
+  delegates to [Display_LoadExpandedGraphics](#ntbg-tile-expansion).
+
+## NTBG tile expansion
+
+The [alternate loader and its two tile writers](../src/main/display_expand.c)
+cover 0x0201C1BC–0x0201CCD8. All 2,844 code bytes, 800 data bytes
+and 20 text relocations match. Twelve relocations are calls. The other
+eight point to the following tables in writable data.
+
+| Address | Table | Use |
+| --- | --- | --- |
+| 0x020AAC30 | `sPaletteBits[16]` | Duplicate a palette number in both high nibbles |
+| 0x020AAC50 | `sOpaqueIndex[256]` | Map the first color of each palette to transparent zero |
+| 0x020AAD50 | `sExpandedPairs[256]` | Split each packed byte into two pixel indices |
+
+The last table contains [values that resemble pointers](dsd_fixes.md#15-sound-work-buffer).
+The calls at 0x0201CC80 and 0x0201CC9A select the writer with or
+without a screen map. Both unroll sixteen word stores for each
+[expanded tile](formats/ntbg.md#alternate-background-loading).
 
 ## NTTX texture loading
 

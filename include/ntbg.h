@@ -3,6 +3,16 @@
 
 #include "types.h"
 
+// Little-endian block tags read directly from the file.
+#define NTBG_TAG_PALT 0x544C4150
+#define NTBG_TAG_BGDT 0x54444742
+#define NTBG_TAG_OBJD 0x444A424F
+
+// Ntbg_FindBlock takes tags in reading order.
+#define NTBG_PALT 0x50414C54
+#define NTBG_BGDT 0x42474454
+#define NTBG_OBJD 0x4F424A44
+
 typedef struct {
     u32 signature;
     u16 byteOrder;

@@ -1108,9 +1108,9 @@ Display_Clear4bppRect kind:function(thumb,size=0xba) addr:0x0201be9c
 Display_LoadObject kind:function(thumb,size=0xe4) addr:0x0201bf58
 Display_LoadGraphics kind:function(thumb,size=0x78) addr:0x0201c03c
 Display_LoadTexture kind:function(thumb,size=0x108) addr:0x0201c0b4
-func_0201c1bc kind:function(thumb,size=0x50c) addr:0x0201c1bc
-func_0201c6c8 kind:function(thumb,size=0x4d8) addr:0x0201c6c8
-func_0201cba0 kind:function(thumb,size=0x138) addr:0x0201cba0
+Display_ExpandTilesAndMap kind:function(thumb,size=0x50c) addr:0x0201c1bc local
+Display_ExpandTiles kind:function(thumb,size=0x4d8) addr:0x0201c6c8 local
+Display_LoadExpandedGraphics kind:function(thumb,size=0x138) addr:0x0201cba0
 func_0201ccd8 kind:function(thumb,size=0x3bc) addr:0x0201ccd8
 func_0201d094 kind:function(thumb,size=0x2) addr:0x0201d094
 func_0201d098 kind:function(thumb,size=0x4) addr:0x0201d098
@@ -6544,9 +6544,9 @@ sFirstStarterPath kind:data(any) addr:0x020aabd8 local
 sSecondStarterPath kind:data(any) addr:0x020aabf0 local
 sOpponentStatusPath kind:data(any) addr:0x020aac08 local
 data_020aac20 kind:data(any) addr:0x020aac20
-data_020aac30 kind:data(any) addr:0x020aac30
-data_020aac50 kind:data(any) addr:0x020aac50
-data_020aad50 kind:data(any) addr:0x020aad50
+sPaletteBits kind:data(any) addr:0x020aac30 local
+sOpaqueIndex kind:data(any) addr:0x020aac50 local
+sExpandedPairs kind:data(any) addr:0x020aad50 local
 data_020aaf50 kind:data(any) addr:0x020aaf50
 data_020aaf54 kind:data(any) addr:0x020aaf54
 data_020aafb0 kind:data(any) addr:0x020aafb0

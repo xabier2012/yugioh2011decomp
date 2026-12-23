@@ -1048,6 +1048,16 @@ of the destination and the restored VRAM bank masks.
 * **Four dispatch cases.** Trace the default walk with a nonstandard
   header size, an unknown block, a trailing decoy and palette offsets
   −1 and −2. Intercept the alternate reader and verify its return value.
+* **Six alternate loads.** Enter through `Display_LoadGraphics` with
+  [synthetic BGDT blocks](formats/ntbg.md#alternate-background-loading).
+  Check all 16 source palettes, both flip bits, a repeated tile,
+  indices 0 and 1023, and guard bytes around the expanded tiles.
+  Main BG0 uses a two-row map at (3, 5). Main OBJ uses a null screen
+  pointer. Both exercise bit 17 at target +0x1C set and clear.
+  The 33- and 64-byte cases take the ordinary GX upload path.
+  The shifted link also checks all eight table literals. Corrupting
+  each literal separately failed the static check. Changing one entry
+  in each of the three tables separately failed the pixel comparison.
 * **31 palette cases.** Each of the ten layers gets a normal load
   and a shortened extended load. The latter use E and F on main, H
   and I on sub. Negative slots or offsets and a zero size skip the

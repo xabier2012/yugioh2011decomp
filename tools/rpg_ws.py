@@ -2,6 +2,7 @@
 """Edit fixed-width operands and data in BYYP RPG scripts.
 
 Usage:
+    python tools/rpg_ws.py map-loads extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/crs01.lzws
     python tools/rpg_ws.py map-releases extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/dae05.lzws
     python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac extract/eur_pac/rpg_ws
     python tools/rpg_ws.py build source.lzws edits/source.lzws build/source.lzws
@@ -324,9 +325,8 @@ def build_paths(template: bytes, data: bytes, stream: TextIO) -> bytes:
     return bytes(result)
 
 
-def entry_label(script: Script, target: int) -> tuple[int, bytes] | None:
-    """Resolve the string passed to command 3 at a known slot-zero entry."""
-    code = script.code
+def label_call(code: bytes, target: int) -> tuple[int, int] | None:
+    """Return the command 3 argument and the IP immediately following the call."""
     for prologue in (b"\x51\x52\x56\x57\x33\xf6\x33\xff", b"\x51\x52\x56", b"\x51\x52"):
         if code.startswith(prologue, target):
             pos = target + len(prologue)
@@ -344,6 +344,16 @@ def entry_label(script: Script, target: int) -> tuple[int, bytes] | None:
                          prefix + 6, 0x06C7, prefix, 3)
     if code[0xCE:0xDD] != helper:
         raise ValueError("unexpected command 3 helper")
+    return argument, pos + 6
+
+
+def entry_label(script: Script, target: int) -> tuple[int, bytes] | None:
+    """Resolve the string passed to command 3 at a known slot-zero entry."""
+    call = label_call(script.code, target)
+    if call is None:
+        return None
+    argument, _ = call
+    prefix = (len(script.code) + 1) & 0xE
     offset = argument - prefix
     if not argument or not 0 <= offset < len(script.data):
         raise ValueError("invalid command 3 label pointer")
@@ -354,6 +364,70 @@ def entry_label(script: Script, target: int) -> tuple[int, bytes] | None:
     if raw.decode("shift_jis").encode("shift_jis") != raw:
         raise ValueError("label does not round-trip through Shift JIS")
     return offset, raw
+
+
+@dataclass(frozen=True)
+class MapLoad:
+    start: int
+    call: int
+    slot: int
+    arguments: tuple[int, ...]
+
+
+# The script pushes seven words in reverse order, then sets AX and BX
+# (slot low and high), CX (model) and DX (optional animation).
+MAP_PUSH = re.compile(rb"(?:\x33\xc0|\xb8(..))\x50", re.DOTALL)
+MAP_CALL = re.compile(rb"\xb8(..)\xbb(..)\xb9(..)(?:\x33\xd2|\xba(..))\xe8(..)", re.DOTALL)
+
+
+def map_loads(code: bytes, target: int) -> list[MapLoad]:
+    """Decode consecutive literal calls to 0x132 immediately after the entry label."""
+    label = label_call(code, target)
+    if label is None:
+        return []
+    _, pos = label
+    prefix = (len(code) + 1) & 14
+    stores = struct.pack("<6H", 0x06C7, prefix, 0x80, 0x06C7, prefix + 2, 0)
+    rows = []
+    while True:
+        start = pos
+        stack = []
+        for _ in range(7):
+            push = MAP_PUSH.match(code, pos)
+            if not push:
+                return rows
+            stack.append(int.from_bytes(push[1] or b"", "little"))
+            pos = push.end()
+        setup = MAP_CALL.match(code, pos)
+        if not setup:
+            return rows
+        low, high, model, animation, relative = (int.from_bytes(v, "little") for v in setup.groups(b""))
+        end = setup.end()
+        if (end + relative) & 0xFFFF != 0x132:
+            return rows
+        if code[0x1B1:0x1BD] != stores:
+            raise ValueError("unexpected command 0x80 stores")
+        if high or low >= 25:
+            raise ValueError(f"invalid map slot before call at {end - 3:#x}")
+        if code[end:end + 3] != b"\x83\xc4\x0e":
+            raise ValueError(f"expected seven-word stack cleanup at {end:#x}")
+        rows.append(MapLoad(start, end - 3, low, (model, animation, *reversed(stack))))
+        pos = end + 3
+
+
+def list_map_loads(source: Path, stream: TextIO) -> None:
+    script = parse(source.read_bytes())
+    rows = map_loads(script.code, registrations(script.code)[0].target)
+    paths = resource_paths(script.data)
+    prefix = (len(script.code) + 1) & 14
+    writer = csv.writer(stream, lineterminator="\n")
+    writer.writerow(["slot", "setup_offset", "call_offset", "model_offset", "model"])
+    for row in rows:
+        offset = row.arguments[0] - prefix
+        if not row.arguments[0] or offset not in paths:
+            raise ValueError(f"invalid model argument before call at {row.call:#x}")
+        writer.writerow([row.slot, f"0x{row.start:04x}", f"0x{row.call:04x}", f"0x{offset:04x}",
+                         paths[offset].decode("ascii")])
 
 
 def startup_label(script: Script) -> tuple[int, bytes] | None:
@@ -468,6 +542,8 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     slots = commands.add_parser("registrations", help="list startup slots and their editable code.csv rows")
     slots.add_argument("source", type=Path)
+    loads = commands.add_parser("map-loads", help="list consecutive map loads after the slot-zero label")
+    loads.add_argument("source", type=Path)
     releases = commands.add_parser("map-releases", help="list direct calls to release a map slot")
     releases.add_argument("source", type=Path)
     dump = commands.add_parser("export", help="split one script or a directory tree")
@@ -491,6 +567,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "registrations":
         list_registrations(args.source, sys.stdout)
+    elif args.command == "map-loads":
+        list_map_loads(args.source, sys.stdout)
     elif args.command == "map-releases":
         list_map_releases(args.source, sys.stdout)
     elif args.command == "export":

@@ -829,6 +829,108 @@ kept identical bytecode. Only these two members changed in the rebuilt
 ROM. Clearing the four replacement cells reproduced BYYP byte for byte.
 Use `ninja pac-sha1` to check restoration.
 
+#### Loading several map slots
+
+List the consecutive map loads that follow the [slot zero label](#following-command-3).
+The setup and call offsets refer to the bytecode. The model offset
+matches a row in [paths.csv](#edit-resource-paths).
+
+```sh
+python tools/rpg_ws.py map-loads extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/crs01.lzws
+python tools/check_rpg_paths.py build/eur --trace-story crs01 --trace-story emp01 --trace-story tur01
+```
+
+| Slot | Setup | Call | Model offset | Model |
+| ---: | --- | --- | --- | --- |
+| 0 | 0x6A08 | 0x6A2B | 0x2B32 | `data/crs01.nsbmd` |
+| 1 | 0x6A31 | 0x6A52 | 0x2B8C | `data/crs01_doorA.nsbmd` |
+| 2 | 0x6A58 | 0x6A79 | 0x2BC0 | `data/crs01_doorB.nsbmd` |
+
+The scanner starts at the return from 0xCE. It follows literal calls
+to 0x132 until the first different instruction sequence. AX and BX
+hold the low and high halves of the slot index. CX and DX carry the
+first two offsets. The wrapper reads seven more words at BP +4
+through +0x10 and writes nine zero-extended offsets at data +8
+through +0x28. The caller drops 14 bytes from the stack. Resolve
+each near call modulo 65536 to include `crs02` and `dae05`.
+
+Across 97 scripts the scanner finds 143 calls. Seventy scripts have
+one, 25 have two to seven, and two have none in this position.
+The replay runs each of the 25 longer sequences from its registered
+entry without restarting the VM or clearing the heap between loads.
+It checks the index and all nine arguments against the bytecode.
+These runs cover 73 occupied slots, 179 model loads and 106 auxiliary
+layer nodes. They include the first load of each sequence, also
+measured in the [single-slot tests](#map-loading-for-command-0x80).
+
+At 0x02173260 the game follows the next pointers to append a node.
+Each list has its own numbering. In `crs01`, the first auxiliary list
+contains slots 0, 1 and 2. Only slot 0 appears in the other two lists.
+
+| Node offset | Value |
+| --- | --- |
+| +0 | Previous node or zero at the head |
+| +4 | Next node or zero at the tail |
+| +8 | Address of the layer within the owning slot |
+| +0xC | Byte holding the list length at insertion |
+| +0x10 | Group, zero for these layers |
+
+**Removing a door.** The test supplies command 0x81 separately for
+each live slot from the same saved state. There is no direct call
+to that wrapper in `crs01`. Removing slot 1 joins slots 0 and 2 in
+both directions. The ordinal bytes stay 0 and 2. The overlay count
+falls from 15 to 12. The surviving slots, object and model records,
+animations and expanded files must retain their bytes. The live heap
+must lose exactly the blocks allocated by the removed slot.
+
+Starting again with all three slots occupied, the scene reset frees
+five nodes before the 25-slot loop. The count goes from 15 to 10
+and then to two. The same tests cover the six slots in `tur01` and
+the seven in `emp01`, including slots with no auxiliary layers.
+
+**Swapping the doors.** In a copy of the `crs01` export, put the
+original path from 0x2BC0 in the replacement column at 0x2B8C and
+vice versa. Swap the auxiliary paths at 0x2BA4 and 0x2BD8 the same
+way. Rebuild with `ninja pac` and add
+`--rom build/eur/pac/yugioh2011_eur.nds` to the replay. The model
+trace should show door B in slot 1 and door A in slot 2.
+
+The base, `mod`, `shift-ov028`, `shift-ov031` and `shift-handoff`
+links loaded both swapped pairs. Only `crs01.lzws` changed in the
+PAC, with identical bytecode. Clearing the four cells reproduced the
+original ROM byte for byte. Run `ninja pac-sha1` after restoring the
+paths. This checks file selection and lifetime before rendering.
+Door animations and the visible result in play remain unverified.
+
+#### A conditional release in dae05
+
+A separate experiment kept the VM running past the last load, before
+the independent slot tests. It used the linked [save variable functions](../../src/main/save_variables.c)
+to set flags in memory before entering each script. Resume at
+0x02162B94 and stop at 0x02165678 for each dispatch. Command 0x901
+at script IP 0x1D74 reads the ID at data +4. The handler at
+0x02164B68 calls `Save_GetVariable` and returns the result through
+0x02162BF4 at data +0x104.
+
+In `dae05`, call 0x99A9 reads flag 0x28B9. Only a set flag leads
+to the second read at 0x99B3. The script itself issues command 0x81
+at call 0x99BD in one of the four cases. All reach command 6 at
+IP 0x124. Check the slots before executing that command.
+
+| 0x28B9 | 0x28C0 | Commands after the two loads | Live slots | Overlay count |
+| ---: | ---: | --- | --- | ---: |
+| 0 | 0 or 1 | 0x901, 6 | 0 and 1 | 12 |
+| 1 | 0 | 0x901, 0x901, 0x81, 6 | 0 | 9 |
+| 1 | 1 | 0x901, 0x901, 6 | 0 and 1 | 12 |
+
+In `crs01`, call 0x6A82 reads flag 0x2898. Both branches reach
+command 5 at IP 0x110 with all three slots intact. To distinguish
+them, watch the IP at 0x02198304 +0x48. The clear case calls 0x10A
+from 0x6A8C. The set case jumps to the call at 0x6C2C. The base,
+`shift-ov031` and `shift-handoff` links agreed on all six cases.
+Use the linked addresses in shifted builds. The flag values here
+are test inputs. Their natural progression in play remains open.
+
 #### Editing map layers
 
 In a copy of the [script export](#edit-resource-paths), combine the

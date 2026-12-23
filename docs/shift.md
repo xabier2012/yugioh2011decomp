@@ -197,6 +197,15 @@ affected VM suspension, the wait state, its gate, decrement or resume.
 Two shortened the slot loop or changed the node field used to find
 the layer owner.
 
+The [multi-slot replay](formats/rpg_ws.md#loading-several-map-slots)
+checks both links as layers enter and leave nonempty lists. In the
+base link, replacing one store at a time with a no-op caught six
+errors in `crs01`. Stores at 0x02173300, 0x02173308 and 0x02173310
+set the owner, previous node and ordinal. Stores at 0x021733D8,
+0x021733DC and 0x021733E4 update the next pointer, head and previous
+pointer on removal. Changing the first four bytes of slot 2's model
+after releasing slot 1 also failed the comparison.
+
 Two more pointers at 0x021CF230 and 0x021CF240 in overlay 6 refer to
 local ARM functions at 0x021522F4 and 0x02152364. Overlay 2 uses those
 addresses for its dispatcher and stage table. The two functions in 6

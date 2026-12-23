@@ -3,6 +3,7 @@
 import math
 import struct
 from contextlib import contextmanager
+from dataclasses import dataclass
 
 import lz
 import pac
@@ -95,6 +96,17 @@ REPLACEMENTS = {
 }
 
 
+@dataclass(frozen=True)
+class LiveMap:
+    index: int
+    first: int
+    count: int
+    animation: int
+    nodes: tuple[int, ...]
+    blocks: set[int]
+    records: dict[int, bytes]
+
+
 class MapModels:
     """Check command 0x80 from the first request through slot release or the first missing path."""
 
@@ -106,6 +118,7 @@ class MapModels:
         self.completed = 0
         self.missing = []
         self.cycles = self.waits = self.replacements = self.extra_models = self.empty_calls = 0
+        self.scenes = self.scene_slots = self.scene_models = self.scene_nodes = 0
         cpu, addr, word = replay.cpu, replay.addr, replay.word
         self.heads = tuple(addr["data_ov031_021c" + suffix] for suffix in ("698c", "6990", "6980"))
         self.release_calls = []
@@ -154,7 +167,7 @@ class MapModels:
     def skip(cpu, pc, size, user):
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    def check_heap(self, expected):
+    def heap_blocks(self):
         story = self.replay
         block = story.word(story.HEAP + 0x2C)
         live = set()
@@ -163,6 +176,10 @@ class MapModels:
                 raise SystemExit(f"invalid story heap block {block:#x}")
             live.add(block + 16)
             block = story.word(block + 12)
+        return live
+
+    def check_heap(self, expected):
+        live = self.heap_blocks()
         if live != expected:
             raise SystemExit(f"unexpected story heap blocks: {live ^ expected}")
 
@@ -180,6 +197,7 @@ class MapModels:
             raw = lz.decompress(story.blob)
             if cpu.mem_read(result, len(raw)) != raw:
                 raise SystemExit(f"{story.path}: expanded resource differs")
+            self.sizes[result] = len(raw)
             if name == "func_ov028_02150574":
                 self.animation = result
             else:
@@ -198,6 +216,7 @@ class MapModels:
         self.script_count = len(resources)
         self.check_heap(self.baseline)
         self.release_calls.clear()
+        self.live = []
         self.payloads = []
         with self.saved_allocations():
             yield
@@ -211,14 +230,16 @@ class MapModels:
             (addr["gOverlayState"] + 0x28, 4), (story.local + 4, 4), story.story_bss,
         )]
         releases = len(story.releases)
+        live = self.live.copy()
         try:
             yield
         finally:
             for site, data in saved:
                 cpu.mem_write(site, data)
             del story.releases[releases:]
+            self.live = live
 
-    def load(self, label, index, slot, names, model, animation, *, replacement):
+    def load(self, label, index, slot, names, model, animation, *, replacement, scene):
         story = self.replay
         cpu, addr, word = story.cpu, story.addr, story.word
         check("initialized map context", cpu.reg_read(UC_ARM_REG_R0), self.context)
@@ -228,6 +249,7 @@ class MapModels:
         missing = None
         self.payloads = []
         self.animation = 0
+        self.sizes = {}
         for path in (model, animation, *layers[1:]):
             if not path:
                 continue
@@ -242,7 +264,8 @@ class MapModels:
                 missing = path
                 break
             reads.extend(((0, 4), (0, len(blob))))
-        self.check_heap(self.baseline)
+        before = self.baseline.union(*(item.blocks for item in self.live))
+        self.check_heap(before)
         state = addr["gGameState"]
         ticks = word(state + 0x38)
         story.reads = []
@@ -256,7 +279,9 @@ class MapModels:
         check("model callback count", word(state + 0x38), ticks + len(self.payloads) + bound)
         if story.requests or story.reads != reads:
             raise SystemExit(f"{label}: unexpected model requests or reads {story.reads}")
-        if replacement:
+        if scene:
+            self.scene_models += len(self.payloads)
+        elif replacement:
             self.extra_models += len(self.payloads)
         else:
             self.loaded += len(self.payloads)
@@ -265,12 +290,12 @@ class MapModels:
             check("missing path", cpu.reg_read(UC_ARM_REG_R0), 0)
             check("missing member", story.blob is None and story.path == missing, True)
             check("first layer before failure", word(slot + 4), self.objects if bound else 0)
-            if replacement:
-                raise SystemExit(f"{label}: missing replacement resource {missing}")
+            if replacement or scene:
+                raise SystemExit(f"{label}: missing map resource {missing}")
             self.missing.append(missing)
         else:
-            self.check_layers(label, index, slot, layers, animation)
-            if not replacement:
+            self.check_layers(label, index, slot, layers, animation, before)
+            if not replacement and not scene:
                 # Compare the single-slot command and the scene reset from the
                 # same loaded map. Reuse the load command's slot argument for 0x81.
                 with self.saved_allocations():
@@ -278,10 +303,10 @@ class MapModels:
                     check("loaded slot argument", word(args), index)
                     story.call("func_ov031_02165678", 0x81, args)
                     self.check_single_release(index)
-                self.release_all(index)
+                self.release_all()
                 self.completed += 1
         if story.trace:
-            outcome = f"missing {missing}" if missing else ("slot live" if replacement else "slot released")
+            outcome = f"missing {missing}" if missing else ("slot live" if replacement or scene else "slot released")
             print(f"{label} loaded {len(self.payloads)} models, {outcome}")
 
     def observe_release(self, cpu, pc, size, user):
@@ -311,12 +336,25 @@ class MapModels:
         # The adapter tail-calls the release function, preserving the dispatcher's LR.
         self.check_released(index, [(index, self.replay.addr["func_ov031_02165678"] + 0x9AC)])
 
-    def release_all(self, index):
+    def check_scene(self, args):
+        """Remove each slot independently from the same scene, then reset all slots together."""
+        story = self.replay
+        for item in self.live:
+            with self.saved_allocations():
+                story.cpu.mem_write(args, struct.pack("<I", item.index))
+                story.call("func_ov031_02165678", 0x81, args)
+                self.check_single_release(item.index)
+        self.scenes += 1
+        self.scene_slots += len(self.live)
+        self.scene_nodes += sum(bool(node) for item in self.live for node in item.nodes)
+        self.release_all()
+
+    def release_all(self):
         # Case 3 calls the full reset at 0x0216B194 before running the new script.
         story = self.replay
         cpu, word = story.cpu, story.word
         loop = story.addr["func_ov031_0217150c"]
-        nodes = [word(self.heads[i]) for i in (0, 2, 1) if word(self.heads[i])]
+        nodes = [item.nodes[i] for i in (0, 2, 1) for item in self.live if item.nodes[i]]
         before = word(story.local + 4)
         releases = len(story.releases)
         cpu.reg_write(UC_ARM_REG_SP, self.stack)
@@ -328,7 +366,7 @@ class MapModels:
             raise SystemExit("scene reset did not release all layer nodes before the slot loop")
         check("overlay count before slot loop", word(story.local + 4), before - len(nodes))
         story.until(loop, self.return_pc)
-        self.check_released(index, [(slot, loop + 0x10) for slot in range(25)])
+        self.check_released(None, [(slot, loop + 0x10) for slot in range(25)])
 
     def check_released(self, index, calls):
         story = self.replay
@@ -336,28 +374,64 @@ class MapModels:
         if self.release_calls != calls:
             raise SystemExit(f"unexpected map release calls: {self.release_calls}")
         self.release_calls.clear()
-        slot = story.addr["data_ov031_021c7ac8"] + index * 0x130
-        for offset in (4, 8, 12, 16, 0x18, 0x1C, 0x28, 0x2C, 0x38, 0x3C):
-            check("released layer", word(slot + offset), 0)
-        for head in self.heads:
-            check("released layer list", word(head), 0)
-        for i in range(len(self.payloads)):
-            check("object returned", cpu.mem_read(self.objects + i * 0x664 + 4, 1)[0], 0)
-            check("model returned", cpu.mem_read(self.models + i * 0x64 + 4, 1)[0], 0)
-        check("animation returned", cpu.mem_read(self.animations + 4, 1)[0], 0)
-        self.check_heap(self.baseline)
-        check("overlay count after map release", word(story.local + 4), self.script_count)
+        for number in range(25) if index is None else (index,):
+            slot = story.addr["data_ov031_021c7ac8"] + number * 0x130
+            for offset in (4, 8, 12, 16, 0x18, 0x1C, 0x28, 0x2C, 0x38, 0x3C):
+                check("released layer", word(slot + offset), 0)
+        for item in self.live:
+            if index is not None and item.index != index:
+                continue
+            for i in range(item.first, item.first + item.count):
+                check("object returned", cpu.mem_read(self.objects + i * 0x664 + 4, 1)[0], 0)
+                check("model returned", cpu.mem_read(self.models + i * 0x64 + 4, 1)[0], 0)
+            if item.animation:
+                check("animation returned", cpu.mem_read(item.animation + 4, 1)[0], 0)
+        remaining = [] if index is None else [item for item in self.live if item.index != index]
+        if not remaining:
+            check("animation pool clear", cpu.mem_read(self.animations + 4, 1)[0], 0)
+        self.check_live(remaining)
+        self.live = remaining
 
-    def check_layers(self, label, index, slot, layers, animation):
+    def check_live(self, remaining):
+        """Surviving nodes keep their original ordinals even after an unlink."""
         story = self.replay
         word, cpu = story.word, story.cpu
+        count = self.script_count
+        for item in remaining:
+            count += item.count + bool(item.animation)
+            for site, data in item.records.items():
+                if cpu.mem_read(site, len(data)) != data:
+                    raise SystemExit(f"map slot {item.index} changed at {site:#x}")
+        for i, head in enumerate(self.heads):
+            original = [item.nodes[i] for item in self.live if item.nodes[i]]
+            owners = [item for item in remaining if item.nodes[i]]
+            nodes = [item.nodes[i] for item in owners]
+            count += len(nodes)
+            check("layer head", word(head), nodes[0] if nodes else 0)
+            for j, item in enumerate(owners):
+                node = nodes[j]
+                slot = story.addr["data_ov031_021c7ac8"] + item.index * 0x130
+                check("previous layer node", word(node), nodes[j - 1] if j else 0)
+                check("next layer node", word(node + 4), nodes[j + 1] if j + 1 < len(nodes) else 0)
+                check("layer node owner", word(node + 8), slot + 0x14 + 0x10 * i)
+                check("layer node ordinal", cpu.mem_read(node + 12, 1)[0], original.index(node))
+                check("layer node group", word(node + 0x10), 0)
+        check("overlay count with maps", word(story.local + 4), count)
+        self.check_heap(self.baseline.union(*(item.blocks for item in remaining)))
+
+    def check_layers(self, label, index, slot, layers, animation, before):
+        story = self.replay
+        word, cpu = story.word, story.cpu
+        start = sum(item.count for item in self.live)
+        record = self.animations + 0x20 * sum(bool(item.animation) for item in self.live) if animation else 0
+        records = {slot: bytes(cpu.mem_read(slot, 0x130))}
         count = 0
         for i, path in enumerate(layers):
             obj = word(slot + 4 + i * 4)
             if not path:
                 check("unused layer", obj, 0)
                 continue
-            check("map object", obj, self.objects + count * 0x664)
+            check("map object", obj, self.objects + (start + count) * 0x664)
             if struct.unpack("<3I", cpu.mem_read(obj + 0x24, 12)) != (0, 0x400, 0):
                 raise SystemExit(f"{label}: unexpected initial vector for layer {i}")
             if i:
@@ -368,29 +442,35 @@ class MapModels:
                 check("layer data", word(link + 8), extra)
             check("object mode", word(obj + 0x29C), 3 if i == 2 else 1)
             model = word(obj + 0x180)
-            check("model record", model, self.models + count * 0x64)
+            check("model record", model, self.models + (start + count) * 0x64)
             actual, buffer, first = self.payloads[count]
             if path != actual or cpu.mem_read(model + 0x24, len(path) + 1) != path.encode("ascii") + b"\0":
                 raise SystemExit(f"{label}: wrong path for layer {i}")
             check("first MDL0 model", word(model + 0x18), first)
             check("BMD0 buffer", word(model + 0x1C), buffer)
             check("model references", word(model + 0x20), 1)
-            check("animation record", word(obj + 0x184), self.animations if not i and animation else 0)
+            check("animation record", word(obj + 0x184), record if not i else 0)
+            records[obj] = bytes(cpu.mem_read(obj, 0x664))
+            records[model] = bytes(cpu.mem_read(model, 0x64))
             count += 1
         check("loaded models", len(self.payloads), count)
-        nodes = 0
-        for i, head in enumerate(self.heads):
-            node = word(head)
-            check("layer node present", bool(node), bool(layers[i + 1]))
-            if node:
-                nodes += 1
-                check("first layer node", word(node), 0)
-                check("last layer node", word(node + 4), 0)
-                check("layer node owner", word(node + 8), slot + 0x14 + 0x10 * i)
-                check("layer node group", word(node + 0x10), 0)
-        check("overlay count with map", word(story.local + 4),
-              self.script_count + count + nodes + bool(animation))
         check("animation loaded", bool(self.animation), bool(animation))
         if animation:
-            check("animation buffer", word(self.animations + 0x18), self.animation)
-            check("animation references", word(self.animations + 0x1C), 1)
+            check("animation buffer", word(record + 0x18), self.animation)
+            check("animation references", word(record + 0x1C), 1)
+            records[record] = bytes(cpu.mem_read(record, 0x20))
+        blocks = self.heap_blocks() - before
+        # Binding can change the expanded files. Capture their post-bind bytes
+        # to check that later loads and unrelated releases leave them intact.
+        for buffer, size in self.sizes.items():
+            records[buffer] = bytes(cpu.mem_read(buffer, size))
+        nodes = []
+        for i, head in enumerate(self.heads):
+            tail = next((item.nodes[i] for item in reversed(self.live) if item.nodes[i]), 0)
+            node = word(tail + 4 if tail else head)
+            check("appended layer node", bool(node), bool(layers[i + 1]))
+            if node and node not in blocks:
+                raise SystemExit(f"{label}: layer node {node:#x} outside new allocations")
+            nodes.append(node)
+        self.live.append(LiveMap(index, start, count, record, tuple(nodes), blocks, records))
+        self.check_live(self.live)

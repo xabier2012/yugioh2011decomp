@@ -366,9 +366,14 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     The [map replacement tests](formats/rpg_ws.md#releasing-and-replacing-map-slots)
     compare command 0x81 with the 25-slot reset, check 39 direct calls
     on empty slots and follow ten replacements across five scripts.
-    Next, load several slots together and verify that releasing one
-    preserves the others. Check which entries run in a game before
-    interpreting the missing paths as visible failures.
+    In [25 scripts with simultaneous maps](formats/rpg_ws.md#loading-several-map-slots),
+    73 individual releases preserve the other slots. Swapping both
+    door models and their auxiliary layers in `crs01` changes the
+    files loaded in slots 1 and 2. Two save flags control a
+    [release in dae05](formats/rpg_ws.md#a-conditional-release-in-dae05).
+    Next, automate the flag cases and follow commands 5 and 6.
+    Verify which entries run in play before interpreting missing paths
+    as visible failures.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and
     animations from resource names, binary records and optional texture blocks.
 36. [Model palettes](formats/nsb.md#edit-model-colors) expose 858,272

@@ -119,6 +119,63 @@ def label_script(prologue=b"\x51\x52", data=b"abc\0abc\0next"):
     return ws.Script(SCRIPT.source, 0, bytes(code), data)
 
 
+def map_code(target=0x200):
+    # Preserve the data prefix of four bytes when moving the registration block.
+    code = bytearray(label_script().code)
+    code[0x110:0x110] = b"\x90" * target
+    struct.pack_into("<H", code, 3, 0x110 + target - 5)
+    struct.pack_into("<H", code, target + 0x113, target)
+    for pos in (target + 0x116, target + 0x11F):
+        struct.pack_into("<H", code, pos, (0xE7 - pos - 2) & 0xFFFF)
+    code[0x1B1:0x1BD] = bytes.fromhex("c70604008000 c70606000000")
+    entry = bytearray.fromhex("5152 b80800 e80000")
+    struct.pack_into("<H", entry, 6, (0xCE - target - 8) & 0xFFFF)
+    for slot, dx in enumerate(("33d2", "ba0a00")):
+        entry.extend(bytes.fromhex("33c050 " * 4 + "b8220050 " + "33c050 " * 2))
+        entry.extend(struct.pack("<BH", 0xB8, slot))
+        entry.extend(bytes.fromhex(f"bb0000 b90c00 {dx} e8"))
+        entry.extend(struct.pack("<H", (0x132 - target - len(entry) - 2) & 0xFFFF))
+        entry.extend(bytes.fromhex("83c40e"))
+    code[target:target + len(entry)] = entry
+    return code
+
+
+def test_map_load_listing(tmp_path):
+    source = tmp_path / "test.lzws"
+    code = bytes(map_code())
+    source.write_bytes(ws.Script(SCRIPT.source, 0, code, b"abc\0abc\0data/a.nsbmd\0").pack())
+    stream = io.StringIO()
+    ws.list_map_loads(source, stream)
+    assert stream.getvalue().splitlines() == [
+        "slot,setup_offset,call_offset,model_offset,model",
+        "0,0x0208,0x0229,0x0008,data/a.nsbmd", "1,0x022f,0x0251,0x0008,data/a.nsbmd",
+    ]
+
+
+@pytest.mark.parametrize("target", [0x200, 0x8100])
+def test_map_load_arguments(target):
+    rows = ws.map_loads(bytes(map_code(target)), target)
+    assert [row.arguments for row in rows] == [(12, dx, 0, 0, 34, 0, 0, 0, 0) for dx in (0, 10)]
+    assert [row.call for row in rows] == [target + 0x29, target + 0x51]
+
+
+@pytest.mark.parametrize("offset, value, error", [
+    (0x1B5, 0x81, "stores"), (0x21F, 25, "slot"), (0x222, 1, "slot"), (0x22E, 12, "cleanup"),
+])
+def test_invalid_map_load(offset, value, error):
+    code = map_code()
+    code[offset] = value
+    with pytest.raises(ValueError, match=error):
+        ws.map_loads(bytes(code), 0x200)
+
+
+@pytest.mark.parametrize("offset, count", [(0x200, 0), (0x22A, 0), (0x22F, 1), (0x252, 1)])
+def test_map_load_stops_at_other_code(offset, count):
+    code = map_code()
+    code[offset] ^= 1
+    assert len(ws.map_loads(bytes(code), 0x200)) == count
+
+
 @pytest.mark.parametrize("prologue", ["5152", "515256", "5152565733f633ff"])
 def test_label_export_and_edit(tmp_path, prologue):
     source, folder, output = (tmp_path / name for name in ("test.lzws", "edit", "out"))

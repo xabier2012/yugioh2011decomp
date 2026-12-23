@@ -515,6 +515,12 @@ class StoryReplay(Replay):
                     # Explicit alternative selector fixture. No hardware choice assumed.
                     cpu.mem_write(self.state + 0x7A0, struct.pack("<I", self.addr["func_ov031_0216c36c"]))
                 self.check_entry(stem, script, case, key, slot, targets[slot], selected, returned)
+            loads = rpg_ws.map_loads(script.code, targets[0])
+            if len(loads) > 1:
+                cpu.mem_write(start, initial)
+                cpu.context_restore(registers)
+                with self.maps.isolated():
+                    self.check_scene(stem, script, targets[0], loads)
             for row in rpg_ws.map_releases(script.code):
                 cpu.mem_write(start, initial)
                 cpu.context_restore(registers)
@@ -650,7 +656,7 @@ class StoryReplay(Replay):
             with self.maps.isolated():
                 self.check_model(label, script, handler, base, data)
 
-    def check_model(self, label, script, handler, base, data, *, expected_slot=None):
+    def check_model(self, label, script, handler, base, data, *, expected_slot=None, scene=False):
         """Follow command 0x80 on an empty slot into the overlay 28 model loader."""
         cpu, addr = self.cpu, self.addr
         index, *arguments = struct.unpack("<10I", cpu.mem_read(data + 4, 40))
@@ -665,7 +671,7 @@ class StoryReplay(Replay):
                 raise SystemExit(f"{label}: unexpected model argument {arg:#x}")
             names.append(raw.decode("ascii"))
         if expected_slot is not None:
-            check(label + " replacement slot", index, expected_slot)
+            check(label + " map slot", index, expected_slot)
         if not names[0] or index >= 25 or (expected_slot is None and index not in (0, 7)):
             raise SystemExit(f"{label}: unsupported first model or slot {index}")
         slot = addr["data_ov031_021c7ac8"] + index * 0x130
@@ -701,7 +707,8 @@ class StoryReplay(Replay):
             self.references += sum(n is not None for n in names)
         if self.trace:
             print(f"{label} model[{index}]={model} animation={animation}")
-        self.maps.load(label, index, slot, names, model, animation, replacement=expected_slot is not None)
+        self.maps.load(label, index, slot, names, model, animation,
+                       replacement=expected_slot is not None and not scene, scene=scene)
 
     def start_map_window(self, ip, data):
         check("pending map command", self.word(data), 0)
@@ -711,6 +718,34 @@ class StoryReplay(Replay):
         self.cpu.reg_write(UC_ARM_REG_SP, STACK)
         self.cpu.reg_write(UC_ARM_REG_LR, RETURN)
         self.until(self.addr["func_ov031_02162b4c"], self.addr["func_ov031_02165678"])
+
+    def check_scene(self, stem, script, target, loads):
+        """Run the entire initial sequence without jumping between calls or resetting the pools."""
+        vm = self.addr["data_ov031_02198304"]
+        base, data = self.word(vm + 0x28), self.word(vm + 0x24)
+        handler = self.addr["func_ov031_02165678"]
+        copy = self.addr["func_ov031_02162c18"]
+        returned = self.addr["func_ov031_02162b4c"] + 0x48
+        self.start_map_window(target, data)
+        command, ip = self.command(stem, script.code, vm, data)
+        check("scene label command", command, 3)
+        check("scene label IP", ip, 0xDD)
+        self.until(handler, copy)
+        resume = copy
+        for row in loads:
+            label = f"{stem} scene call {row.call:#06x}"
+            self.until(resume, handler)
+            command, ip = self.command(label, script.code, vm, data)
+            check(label + " command", command, 0x80)
+            check(label + " IP", ip, 0x1B7)
+            if struct.unpack("<9I", self.cpu.mem_read(data + 8, 36)) != row.arguments:
+                raise SystemExit(f"{label}: map arguments differ from bytecode")
+            self.check_model(label, script, handler, base, data, expected_slot=row.slot, scene=True)
+            self.until(self.addr["func_ov031_02162c88"] + 0x10C, returned)
+            resume = returned
+        self.maps.check_scene(data + 4)
+        if self.trace:
+            print(f"{stem} scene OK, {len(loads)} independent slot releases and full reset")
 
     def check_empty_release(self, stem, script, row):
         """Verify the literal slot and the real release target of each direct call."""
@@ -787,7 +822,7 @@ class StoryReplay(Replay):
             wait(1)
             load_slot()
             self.maps.replacements += 1
-            self.maps.release_all(index)
+            self.maps.release_all()
         if self.trace:
             print(f"{label} OK, slot {index}, " + ("three cycles" if release is None else "one replacement"))
 
@@ -1352,6 +1387,9 @@ def verify_story(root, files, trace=()):
     if maps.cycles:
         print(f"{root} map windows: {maps.extra_models} models, {maps.cycles} command 0x81 releases, "
               f"{maps.waits} waits, {maps.replacements} replacements")
+    if maps.scenes:
+        print(f"{root} map scenes: {maps.scenes} scripts, {maps.scene_slots} slot releases, "
+              f"{maps.scene_models} models, {maps.scene_nodes} layer nodes")
     for path in sorted(set(maps.missing)):
         print(f"  lookup failed before decompression: {path}")
 

@@ -281,7 +281,7 @@ def check_sprite_buffers(cpu, addresses, allocated):
             check("affine slot", dest, base + 32 * slot)
             values = (4096 + slot * 16, -slot * 16, display * 256, -4096)
             cpu.mem_write(matrix, struct.pack("<4i", *values))
-            call("func_0201d3f4", dest, matrix)
+            call("Display_SetAffineMatrix", dest, matrix)
             for i, value in enumerate(values):
                 struct.pack_into("<h", expected, start + slot * 32 + 8 * i + 6, value >> 4)
 

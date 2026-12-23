@@ -46,6 +46,7 @@ class Machine:
         cpu = self.cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
         cpu.mem_map(0x02000000, 0x400000)
         cpu.mem_map(VRAM, 0x10000)
+        cpu.mem_map(0x04000000, 0x1000)
         cpu.mem_write(0x02000000, (root / "build/arm9.bin").read_bytes())
         cpu.mem_write(self.addr["func_ov003_02141700"], (root / "build/arm9_ov003.bin").read_bytes())
         self.events = []
@@ -243,6 +244,185 @@ def animation(m):
         state(1, active, active * 0x1000)
 
 
+def cell_loaders(m):
+    """Use the linked G2D readers with a missing file, wrong tag and relocated payload."""
+    cpu = m.cpu
+    m.events.clear()
+    payload = SOURCE + 32
+    cpu.mem_write(DEST, b"/test.bin\0")
+    loaders = (
+        ("CellBank", b"KBEC", (4,)),
+        ("CellAnimBank", b"KNBA", (4, 8, 12)),
+        ("MultiCellBank", b"KBCM", (4, 8)),
+        ("MultiCellAnimBank", b"KNBA", (4, 8, 12)),
+        ("Character", b"RAHC", (20,)),
+        ("CellPalette", b"TTLP", (12,)),
+        ("BitmapCharacter", b"RAHC", (20,)),
+    )
+
+    def load(uc, pc, size, data):
+        m.events.append(("load", *(uc.reg_read(reg) for reg in ARGS[:3])))
+        uc.reg_write(UC_ARM_REG_R0, file)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    addr = m.addr["File_Load"]
+    handle = cpu.hook_add(UC_HOOK_CODE, load, begin=addr, end=addr)
+    for name, tag, offsets in loaders:
+        for file, block in ((0, None), (SOURCE, b"NONE"), (SOURCE, tag)):
+            m.events.clear()
+            cpu.mem_write(CELL, b"\xBA" * 4)
+            expected = bytearray(64)
+            if file:
+                # A nonmatching block forces the SDK to follow the block sizes.
+                struct.pack_into("<HH4sI4sI", expected, 12, 16, 2, b"SKIP", 8, block, 40)
+                for offset in offsets:
+                    struct.pack_into("<I", expected, 32 + offset, 24)
+                cpu.mem_write(SOURCE, bytes(expected))
+            result = m.call("Display_Load" + name, CELL, DEST)
+            check(name, result, SOURCE if block == tag else 0)
+            events = [("load", DEST, 4, 0)]
+            out = 0xBABABABA
+            if block == tag:
+                out = payload
+                for offset in offsets:
+                    struct.pack_into("<I", expected, 32 + offset, payload + 24)
+            elif file:
+                out = 0
+                events.append(("free", file))
+            if file:
+                expect(name, cpu.mem_read(SOURCE, 64), expected)
+            expect(name, m.events, events)
+            expect(name, cpu.mem_read(CELL, 4), struct.pack("<I", out))
+    cpu.hook_del(handle)
+
+
+def divide(cpu, access, addr, size, value, divisors):
+    """Supply DIV_RESULT for the signed 64/32 division used by FX_Inv."""
+    check("division mode", int.from_bytes(cpu.mem_read(0x04000280, 2), "little"), 1)
+    numerator, = struct.unpack("<q", cpu.mem_read(0x04000290, 8))
+    check("reciprocal numerator", numerator, 1 << 44)
+    divisor, = struct.unpack("<i", struct.pack("<I", value & 0xFFFFFFFF))
+    divisors.append(divisor)
+    result = numerator // abs(divisor)
+    cpu.mem_write(0x040002A0, struct.pack("<q", -result if divisor < 0 else result))
+
+
+def draw_cells(m, display, mapping):
+    """Compare clipped staging entries, list order and the full affine buffer."""
+    cpu = m.cpu
+    buffer = m.allocation
+    staging = m.addr["gCellObjects"]
+    seq, active, frame, position, matrix = (SOURCE + i * 0x40 for i in range(5))
+    slot, bucket = 7, 13
+    cpu.mem_write(matrix, struct.pack("<4i", 0, 4096, -4096, 0))
+    divisors = []
+    handle = cpu.hook_add(UC_HOOK_MEM_WRITE, divide, divisors, begin=0x04000298, end=0x04000298)
+
+    def prepare(objects, px, py):
+        m.call("Display_ClearSprites", display)
+        divisors.clear()
+        cpu.mem_write(staging, b"\xCD" * 1024)
+        cpu.mem_write(buffer + 0x400, b"\xAB" * 1536)
+        cpu.mem_write(position, struct.pack("<ii", px, py))
+        cpu.mem_write(CELL, struct.pack("<HHI", len(objects), 0, ATTRS))
+        cpu.mem_write(ATTRS, b"".join(struct.pack("<HHH", *obj) for obj in objects))
+
+    def verify(result, staged, kept, coefficients=None, clipped_first=False):
+        expected = bytearray(b"\xCD" * 1024)
+        for i, obj in enumerate(staged):
+            struct.pack_into("<3H", expected, i * 8, *obj)
+        expect("cell staging", cpu.mem_read(staging, 1024), expected)
+        oam = bytearray(struct.pack("<I", 192) * 256)
+        if coefficients:
+            for i, value in enumerate(coefficients):
+                struct.pack_into("<h", oam, slot * 32 + 8 * i + 6, value)
+        expect("affine slots", cpu.mem_read(buffer, 1024), oam)
+        heads = [-1] * 32
+        heads[bucket] = len(kept) - 1
+        expect("clipped heads", struct.unpack("<H32h", cpu.mem_read(buffer + 0xA00, 66)), (len(kept), *heads))
+        dest = buffer + 0x400
+        if clipped_first or kept:
+            check("draw result", result, staging if clipped_first else dest + 12 * heads[bucket])
+        records = bytearray(b"\xAB" * 1536)
+        for i, (a, b, c) in enumerate(reversed(kept)):
+            tile = (c + (0x1E0 >> (5 + mapping))) & 1023
+            attr2 = tile | 2 << 10 | (((c >> 12) + 3) & 15) << 12
+            struct.pack_into("<3H", records, i * 12, (a & ~0x1C00) | 0x1400, b, attr2)
+            struct.pack_into("<h", records, i * 12 + 8, i - 1)
+        expect("clipped list", cpu.mem_read(dest, 1536), records)
+
+    args = (bucket, 2, 0x1E0, 1536, 1, 1)
+    # Include the exact left edge for each OAM size, then the pixel just outside.
+    widths = ((8, 16, 32, 64), (16, 32, 32, 64), (8, 8, 16, 32))
+    left = [(shape << 14 | 1, size << 14 | ((x - width) & 511), 0xFFFF - size)
+            for shape, row in enumerate(widths) for size, width in enumerate(row) for x in (0, 1)]
+    for px, objects, visible in (
+        (-1, left, range(1, len(left), 2)),
+        (4096, [(0, x, x) for x in (254, 255, 256, 511)], (0, 2, 3)),
+        (257 * 4096, [(1, x, x) for x in (511, 510, 0)], (1,)),
+        (256 * 4096, [(2, 0, 0)], ()),
+        (0, [(i, i, 0xFFFF - i) for i in range(129)], range(128)),
+    ):
+        prepare(objects, px, -4097)
+        result = m.call("Display_DrawCellClipped", display, CELL, position, slot, 0, 0, *args)
+        staged = objects[:128]
+        for i in visible:
+            a, b, c = objects[i]
+            staged[i] = ((a & ~255) | ((a - 2) & 255), (b & ~511) | ((b + (px >> 12)) & 511), c)
+        verify(result, staged, [staged[i] for i in visible], clipped_first=0 not in visible)
+
+    # Rotate about the centers first. The caller's X offset puts both back on screen.
+    prepare([(0, 0, 5), (253, 1, 6)], 8 * 4096, 0)
+    result = m.call("Display_DrawCellClipped", display, CELL, position, slot, 0, matrix, *args)
+    rotated = [(0x100, slot << 9, 5), (0x101, slot << 9 | 3, 6)]
+    verify(result, rotated, rotated)
+
+    # A quarter turn and a negative Y scale distinguish matrix order and row scaling.
+    identity = (256, 0, 0, 256)
+    for kind, py, transform, double in (
+        (0, 64 * 4096, 0, 0),
+        (2, 64 * 4096 + 2048, 0, 0),
+        (1, -2049, 0, 0),
+        (2, 0, matrix, 0),
+        (1, 0, matrix, 1),
+    ):
+        objects = [(y & 255, (x & 511), 0xF3FE + i) for i, (x, y) in
+                   enumerate(((0, -128), (3, -64), (-7, -63), (0, 0), (12, 127)))]
+        prepare(objects, -4096, py)
+        cpu.mem_write(SCRATCH, b"\xBC" * 0x58)
+        cpu.mem_write(SCRATCH + 4, struct.pack("<I", active))
+        cpu.mem_write(SCRATCH + 0x1C, struct.pack("<I", seq))
+        cpu.mem_write(SCRATCH + 0x30, struct.pack("<I", CELL))
+        cpu.mem_write(seq, struct.pack("<HHI", 1, 0, 0x10000 | kind))
+        cpu.mem_write(active, struct.pack("<IHH", frame, 2, 0))
+        dx, dy = (-9, 11) if kind else (0, 0)
+        data = (struct.pack("<HHiihh", 0, 0x400F, 8192, -2048, dx, dy) if kind == 1
+                else struct.pack("<HHhh", 0, 0xBEEF, dx, dy))
+        cpu.mem_write(frame, data)
+        result = m.call("Display_DrawCellAnimation", display, SCRATCH, position, slot, double, transform, *args)
+        reset = struct.pack("<7I", 1, 4096, 4096, 0, 0, 0, 0)
+        expect("reset transform", cpu.mem_read(SCRATCH + 0x3C, 28), reset)
+        scaled = transform and kind == 1
+        expect("reciprocals", sorted(divisors), [-2048, 8192] if scaled else [])
+        coefficients = (512, 0, 0, -128) if scaled else identity if transform else None
+        staged, kept = [], []
+        for a, b, c in objects:
+            x, y = b if b < 256 else b - 512, a if a < 128 else a - 256
+            screen_y = y + ((py + 2048) >> 12)
+            if transform:
+                # Rotate an 8x8 object around its center, with an extra half-size margin in double mode.
+                x, y = -y - 8 - 4 * double, x - 4 * double
+                a, b = 0x100 | double << 9, slot << 9
+            else:
+                a, b = 0, 0
+            x, y = x - 1, y + ((py + 2048) >> 12)
+            staged.append((a | (y & 255), b | (x & 511), c))
+            if -64 < screen_y < 192:
+                kept.append((a | ((y + dy) & 255), b | ((x + dx) & 511), c))
+        verify(result, staged, kept, coefficients)
+    cpu.hook_del(handle)
+
+
 def sprites(m):
     cpu = m.cpu
     check("unknown display", m.call("Display_GetObjectLayer", 3), 0)
@@ -281,6 +461,7 @@ def sprites(m):
                 attr2 = tile | priority << 10 | (((c >> 12) + bank) & 15) << 12
                 sprite = struct.unpack("<4HhH", cpu.mem_read(result - i * 12, 12))
                 expect("linked object", sprite, (attr0, b, attr2, 0xABAB, used - i - 2, 0xABAB))
+        draw_cells(m, display, mapping)
         m.call("Display_FreeBuffer", display)
         expect("release buffer", m.events[-1], ("free", buffer))
 
@@ -290,8 +471,9 @@ def run(root):
     cases = rectangles(m)
     indicators(m)
     animation(m)
+    cell_loaders(m)
     sprites(m)
-    print(f"{root}: {cases} rectangles, 5 overlay paths, cell animation and 6 sprite lists OK")
+    print(f"{root}: {cases} rectangles, 5 overlay paths, 21 loader cases and 28 sprite lists OK")
 
 
 if __name__ == "__main__":

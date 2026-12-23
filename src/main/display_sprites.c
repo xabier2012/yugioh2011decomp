@@ -15,7 +15,7 @@ enum {
 
 typedef struct {
     union {
-        DisplayOamEntry entries[SPRITE_COUNT];
+        GXOamAttr entries[SPRITE_COUNT];
         DisplayAffineSlot slots[SPRITE_COUNT / 4];
     } oam;
     DisplaySprite sprites[SPRITE_COUNT];

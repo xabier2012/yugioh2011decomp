@@ -88,7 +88,7 @@ STUBS = (
     "func_0200351c",
     "func_02006fac",
     "NNS_G2dTickCellAnimation",
-    "func_0201d1b4",
+    "Display_DrawCellAnimation",
     "func_02007418",
     "func_02006e44",
     "func_ov013_0214d0e4",

@@ -206,11 +206,12 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0201CA7C, "main"),
             (0x0201CA80, "main"),
             (0x0201CB9C, "main"),
-            # Pixel shifts, ARM frame setter and the three cell draw paths.
+            # Pixel shifts, ARM frame setter, object buffers and the sine/cosine table.
             (0x0201D090, "main"),
             (0x0201D0A4, "main"),
             (0x0201D1A0, "main"),
             (0x0201D3DC, "main"),
+            (0x0201D3E0, "main"),
             (0x0201D6A0, "main"),
             (0x0201D8A8, "main"),
             (0x0201D970, "main"),

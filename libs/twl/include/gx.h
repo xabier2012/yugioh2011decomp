@@ -7,6 +7,33 @@
 #include "fx.h"
 #include "types.h"
 
+typedef union {
+    struct {
+        /* 0x00 */ u32 attr01;
+        /* 0x04 */ u16 attr2;
+        /* 0x06 */ u16 affineParam;
+    };
+    struct {
+        /* 0x00 */ u16 attributes[3];
+        /* 0x06 */ s16 coefficient;
+    };
+    struct {
+        /* 0x00 */ u32 y : 8;
+        /* 0x00 */ u32 affineMode : 2;
+        /* 0x00 */ u32 mode : 2;
+        /* 0x00 */ u32 mosaic : 1;
+        /* 0x00 */ u32 color256 : 1;
+        /* 0x00 */ u32 shape : 2;
+        /* 0x02 */ u32 x : 9;
+        /* 0x02 */ u32 params : 5;
+        /* 0x02 */ u32 size : 2;
+        /* 0x04 */ u32 tile : 10;
+        /* 0x04 */ u32 priority : 2;
+        /* 0x04 */ u32 palette : 4;
+        /* 0x04 */ u32 affineParam : 16;
+    } fields;
+} GXOamAttr;
+
 // Set DISPSTAT bit 3 and return its previous mask.
 u16 GX_VBlankIntr(BOOL enable);
 

@@ -1155,13 +1155,29 @@ including a rejected frame, pause and resume. Six lists exercise
 both engines with 3, 128 and 129 source objects, null transforms and
 palette offsets 511, 512 and 1536. The test checks the staged OAM
 attributes, untouched affine halfwords, bucket links and returned head.
-These checks end in emulated memory before hardware rendering.
+The other 22 lists exercise the animated and horizontally clipped paths.
+The checks cover the twelve shape and size pairs, exact left and right
+edges, negative fractional positions, a 129-object input, a clipped first
+object and an empty result. A quarter turn with X scale 2 and Y scale
+−0.5 distinguishes matrix order and row scaling. The test supplies the
+hardware division result. The linked code resets the player transform,
+computes both reciprocals and writes the four coefficients. The test
+compares the entire OAM buffer, staging area and sprite list on both
+engines. These checks end in emulated memory before hardware rendering.
 
-In `shift`, the literals move 64 bytes. The one at 0x0201D090 follows
-the pixel shifts by 96 bytes, 0x0201D0A4 follows the ARM frame setter
-by 64, and 0x0201D1A0, 0x0201D3DC and 0x0201D6A0 follow the shared
-buffer by 128. Flipping one bit in each linked pointer separately
-failed the static check in `shift`, `shift-ov003` and `shift-handoff`.
+The seven resource loaders run 21 cases with file reads and heap release
+intercepted. Each real G2D reader skips a dummy block, resolves offsets
+in a synthetic payload or reports a missing block. A missing file bypasses
+the reader. Changing the KBEC tag in the reader, the coefficient shift or
+the left-edge branch independently in memory caused the replay to fail.
+
+In `shift`, all six literals move 64 bytes. The pointers at 0x0201D090
+and 0x0201D3E0 follow the pixel shifts and sine/cosine table by 96 bytes.
+The literal at 0x0201D0A4 follows the ARM frame setter by 64 bytes.
+The shared buffer referenced at 0x0201D1A0, 0x0201D3DC and 0x0201D6A0
+moves by 128 bytes. Flipping one bit in each linked pointer separately
+failed the static check in `shift`,
+`shift-ov003` and `shift-handoff`.
 
 #### Deck checks in overlay 6
 

@@ -23,6 +23,10 @@ typedef struct {
 } VecFx16;
 
 typedef struct {
+    /* 0x00 */ fx32 m[2][2];
+} MtxFx22;
+
+typedef struct {
     /* 0x00 */ fx32 m[3][3];
 } MtxFx33; // size 0x24
 
@@ -30,6 +34,10 @@ typedef struct {
 typedef struct {
     /* 0x00 */ fx32 m[4][3];
 } MtxFx43; // size 0x30
+
+fx32 FX_Inv(fx32 value);
+void MTX_ScaleApply22(const MtxFx22 *source, MtxFx22 *out, fx32 x, fx32 y);
+void MTX_Concat22(const MtxFx22 *left, const MtxFx22 *right, MtxFx22 *out);
 
 // Rotation matrices around one axis, from the sine and the cosine of the angle.
 void MTX_RotX33_(MtxFx33 *mtx, fx32 sin, fx32 cos);

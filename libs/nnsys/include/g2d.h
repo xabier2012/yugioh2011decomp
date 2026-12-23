@@ -3,10 +3,36 @@
 
 #include "types.h"
 
+#include <gx.h>
+
 typedef struct NNSG2dOamManagerInstance NNSG2dOamManagerInstance;
 typedef struct NNSG2dCellDataBank NNSG2dCellDataBank;
-typedef struct NNSG2dCellData NNSG2dCellData;
 typedef struct NNSG2dAnimFrameData NNSG2dAnimFrameData;
+typedef struct NNSG2dMultiCellDataBank NNSG2dMultiCellDataBank;
+typedef struct NNSG2dCharacterData NNSG2dCharacterData;
+typedef struct NNSG2dPaletteData NNSG2dPaletteData;
+
+typedef struct {
+    /* 0x00 */ u16 count;
+    /* 0x02 */ u16 flags;
+    /* 0x04 */ const u16 (*objects)[3];
+} NNSG2dCellData;
+
+typedef struct {
+    /* 0x00 */ u16 index;
+    /* 0x02 */ u16 angle;
+    /* 0x04 */ fx32 scaleX;
+    /* 0x08 */ fx32 scaleY;
+    /* 0x0C */ s16 x;
+    /* 0x0E */ s16 y;
+} NNSG2dAnimDataSRT;
+
+typedef struct {
+    /* 0x00 */ u16 index;
+    /* 0x02 */ u16 pad;
+    /* 0x04 */ s16 x;
+    /* 0x06 */ s16 y;
+} NNSG2dAnimDataT;
 
 typedef struct {
     /* 0x00 */ u16 frameCount;
@@ -38,11 +64,15 @@ typedef struct {
     /* 0x3C */ u8 transform[0x1C];
 } NNSG2dCellAnimation;
 
-typedef struct {
-    /* 0x00 */ u32 attr01;
-    /* 0x04 */ u16 attr2;
-    /* 0x06 */ u16 affineParam;
-} GXOamAttr;
+BOOL NNS_G2dGetUnpackedCellBank(void *file, NNSG2dCellDataBank **out);
+BOOL NNS_G2dGetUnpackedAnimBank(void *file, NNSG2dAnimBankData **out);
+BOOL NNS_G2dGetUnpackedMultiCellBank(void *file, NNSG2dMultiCellDataBank **out);
+BOOL NNS_G2dGetUnpackedMCAnimBank(void *file, NNSG2dAnimBankData **out);
+BOOL NNS_G2dGetUnpackedCharacterData(void *file, NNSG2dCharacterData **out);
+BOOL NNS_G2dGetUnpackedPaletteData(void *file, NNSG2dPaletteData **out);
+
+const void *NNS_G2dGetAnimCtrlCurrentElement(const NNSG2dCellAnimation *animation);
+void NNS_G2dInitSRTControl(void *transform, int type);
 
 const NNSG2dAnimSequenceData *NNS_G2dGetAnimSequenceByIdx(const NNSG2dAnimBankData *bank, u16 index);
 void NNS_G2dInitCellAnimation(NNSG2dCellAnimation *animation, const NNSG2dAnimSequenceData *sequence,
@@ -51,7 +81,7 @@ void NNS_G2dSetCellAnimationSequence(NNSG2dCellAnimation *animation, const NNSG2
 void NNS_G2dTickCellAnimation(NNSG2dCellAnimation *animation, s32 step);
 void NNS_G2dSetCellAnimationCurrentFrame(NNSG2dCellAnimation *animation, u16 frame);
 u16 NNS_G2dMakeCellToOams(GXOamAttr *objects, u16 capacity, const NNSG2dCellData *cell,
-                          const s32 *matrix, const s32 *position, u16 affineIndex, BOOL doubleSize);
+                          const MtxFx22 *matrix, const fx32 *position, u16 affineIndex, BOOL doubleSize);
 
 // Copies the first three halfwords of each entry, leaving affine parameters intact.
 // Returns FALSE without copying if the manager has too few entries left.

@@ -306,8 +306,8 @@ the fourth participant from the story value to the script value.
 connects the little-endian readers to the post-duel handlers. Its 1,408
 bytes and 87 text relocations bring the complete unit to 14 functions,
 1,940 bytes and 131 text relocations. The continuous stretch linked from C
-at 0x02014FF0–0x0201D1B4 covers 230 functions in 42 complete code units
-with 1,407 text relocations.
+at 0x02014FF0–0x0201D7EC covers 240 functions in 42 complete code units
+with 1,451 text relocations.
 
 Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
 The routine copies the name, reads four slots and selects the source of
@@ -1077,9 +1077,9 @@ x in the first halfword, only the one immediately before x survives when
 x modulo eight is 1 or 3. At other offsets all preceding nibbles in that
 halfword clear. The trailing pixels retain their original values.
 
-[display_cell.c](../src/main/display_cell.c) covers 0x0201D094–0x0201D1B4.
-Its eight functions contribute 282 code bytes, six alignment bytes and
-seven relocations. The empty entry point precedes the animation controls.
+[display_cell.c](../src/main/display_cell.c) covers 0x0201D094–0x0201D7EC.
+Its 18 functions contribute 1,858 code bytes, 22 alignment bytes and
+51 relocations. The empty entry point precedes the animation controls.
 The [allocator](../src/main/display_cell_alloc.c) at 0x0201D974 initializes
 one 0x58-byte player per sequence through the [G2D library](arm9_main.md#sdk).
 The active flag, frame clock and sequence pointer are at +0x0C, +0x10 and
@@ -1091,7 +1091,31 @@ Each six-byte copy leaves the affine halfword intact. Tile offsets use
 32 bytes shifted by the engine's OBJ setting. Palette offsets below 512
 use 32-byte banks and larger offsets use 512-byte banks. Callers need
 a nonempty cell and enough free sprites for the returned head to be valid.
-See the [linked execution checks](shift.md#tile-copies-and-cells).
+The two related paths also use this buffer and reverse insertion order.
+
+* `Display_DrawCellAnimation` at 0x0201D1B4 has 48 incoming references.
+  It gets the current [frame value](formats/nanr.md#frame-values) and
+  resets the player's transform at +0x3C. With a caller matrix it writes
+  an identity matrix to the [affine slot](#sprite-buffers). For a rotation
+  frame it replaces that matrix with the caller matrix times the frame
+  rotation scaled by the reciprocal X and Y factors. It rounds the original
+  signed object Y plus the 20.12 position before clipping. Only values
+  from −63 through 191 pass. Frame translation affects the submitted
+  coordinates after clipping. The return value requires a surviving object.
+* `Display_DrawCellClipped` at 0x0201D410 has 51 incoming references.
+  G2D starts at the origin. A negative X offset clips strictly to the
+  left of minus the object's width. A nonnegative offset clips at 256,
+  or 768 for an X coordinate encoded in the upper half of the 9-bit range.
+  The accepted positions wrap at 512 horizontally and 256 vertically.
+  With a nonempty cell, the return value points to object zero in the
+  staging buffer if clipped, or to its allocated sprite otherwise.
+
+Seven wrappers at 0x0201D6B8–0x0201D7EC call `File_Load(path, 4, 0)`.
+The [unpackers](arm9_main.md#sdk) write a pointer into the allocation,
+which the caller retains on success. A missing file leaves the output
+untouched. A missing block clears the output and frees the allocation.
+The [character loaders](formats/ncgr.md#layout) for tiled and bitmap
+graphics share the same reader. See the [linked execution checks](shift.md#tile-copies-and-cells).
 
 ## NTTX texture loading
 
@@ -1337,7 +1361,7 @@ the 32-bit word 192 throughout the OAM mirror to hide unused sprites.
 
 Only the first six bytes of a record reach each eight-byte OAM entry.
 The calls at 0x0201D248 and 0x0201D2AE pass a 32-byte slot to
-0x0201D3F4, which shifts four signed matrix elements right by four
+`Display_SetAffineMatrix` at 0x0201D3F4, which shifts each element right by four
 and writes them at offsets 6, 14, 22 and 30. These coefficients survive
 the six-byte copies. The [CPU test](shift.md#follow-the-transition-from-overlay-2-to-16)
 checks both displays.

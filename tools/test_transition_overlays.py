@@ -1100,6 +1100,7 @@ def test_tutorial_dispatch_after_main_growth():
         sites[site] = (0x0211115C, 128, 64)
     sites[0x0201D090] = (0x020AAC20, 96, 64)
     sites[0x0201D0A4] = (0x020403C4, 64, 64)
+    sites[0x0201D3E0] = (0x0209D568, 96, 64)
     for site in (0x0201D1A0, 0x0201D3DC, 0x0201D6A0):
         sites[site] = (0x02111168, 128, 64)
     # All slot literal pools follow the 64-byte code insertion. Their targets

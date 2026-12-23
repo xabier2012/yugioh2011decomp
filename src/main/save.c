@@ -14,6 +14,7 @@
 #include "save_download.h"
 #include "save_events.h"
 #include "save_lists.h"
+#include "save_notice.h"
 #include "save_stats.h"
 #include "string.h"
 #include "variables.h"
@@ -65,8 +66,6 @@ extern u8 data_020b98ec[];
 #define PROFILE_BYTES_20 ((u8 *)(gSaveProfile + 0x20))
 
 BOOL func_0207fce8(u32 src, u32 dest, u32 size, s32 unk3, s32 unk4, s32 unk5, s32 command, s32 retries, s32 mode);
-void func_0201dca4(void);
-void func_0201dcc4(void);
 BOOL func_0207f3f4(void);
 void CARD_LockBackup(u16 lockId);
 void CARD_UnlockBackup(u16 lockId);
@@ -104,7 +103,6 @@ typedef struct {
 
 extern s32 data_020a930c;
 void func_0207fd30(u32 id);
-void func_0201dde4(void);
 
 // A section's tag is the first word, except for the HIST payloads which
 // precede both their checksum and their tag.
@@ -559,10 +557,10 @@ void Save_ResetDirectory(void) {
 void Save_ReportIoError(void) {
     if (gSaveIoError != 0) {
         if (gSaveWriting != 0) {
-            func_0201dcc4();
+            SaveNotice_HaltOnWriteError();
             return;
         }
-        func_0201dca4();
+        SaveNotice_HaltOnReadError();
     }
 }
 
@@ -1139,12 +1137,12 @@ BOOL Save_InitBackup(void) {
         sSaveActiveLock = SAVE_NO_LOCK;
     }
     if (gSaveIoError) {
-        func_0201dca4();
+        SaveNotice_HaltOnReadError();
     } else if (Save_CheckSignature(&signature)) {
         if (gSaveChecksumError || gSaveReadError) {
             if (gSaveReadError) {
                 if (Save_WriteSignature()) {
-                    func_0201dcc4();
+                    SaveNotice_HaltOnWriteError();
                 }
                 Save_InvalidateBackup();
             } else {
@@ -1341,7 +1339,7 @@ void Save_InitLanguage(void) {
     Save_InitBackup();
     Save_InitProfile();
     if (data_020a930c == 3) {
-        func_0201dde4();
+        SaveNotice_WaitForWifiButton();
         data_020a930c = 0;
     }
 }

@@ -944,8 +944,8 @@ def check_game_init(cpu, addresses, call, store, word):
         "Touch_Init", "func_0208254c", "OS_GetArenaLo", "OS_GetArenaHi",
         "OS_GetLockID", "Sound_Init", "Overlay_Init", "Pac_Init",
         "func_02010124", "func_020096c4", "OS_GetOwnerInfo", "Save_InitBackup",
-        "Save_InitProfile", "func_0204a90c", "func_0201dd54", "Save_IsProfileCorrupt",
-        "func_0201dce4", "func_02011b84",
+        "Save_InitProfile", "func_0204a90c", "SaveNotice_WaitForWifiAcknowledgement", "Save_IsProfileCorrupt",
+        "SaveNotice_RecoverCorruptData", "func_02011b84",
     )
     calls = []
 
@@ -998,9 +998,9 @@ def check_game_init(cpu, addresses, call, store, word):
         check("free callback", word(callbacks + 16), addresses["Game_FreeCallback"] | 1)
         if cpu.mem_read(vram, 0xA4000) != bytes(0xA4000):
             raise ValueError("startup did not clear all VRAM banks")
-        check("status handler", calls.count("func_0201dd54"), int(status == 3))
+        check("status handler", calls.count("SaveNotice_WaitForWifiAcknowledgement"), int(status == 3))
         check("profile probe", calls.count("Save_IsProfileCorrupt"), int(not signature))
-        check("save error handler", calls.count("func_0201dce4"), int(signature or corrupt))
+        check("save error handler", calls.count("SaveNotice_RecoverCorruptData"), int(signature or corrupt))
         check("region zero probe", calls.count("func_02011b84"), int(region == 0))
         check("startup flag", word(addresses["gDuelSetup"] + 0x7AC), 1)
         check("first request", word(request), 0)
@@ -1034,7 +1034,7 @@ def check_lid(cpu, addresses, call, store, word):
                 result = 1
             else:
                 store(arg, value)
-        elif name == "func_0208c43c":
+        elif name == "PM_GoSleepMode":
             events.append(("sleep", arg, uc.reg_read(UC_ARM_REG_R1), uc.reg_read(UC_ARM_REG_R2)))
         else:
             events.append(("power", arg))
@@ -1042,7 +1042,7 @@ def check_lid(cpu, addresses, call, store, word):
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
     hooks = []
-    for name in ("Link_GetMode", "func_0208c7dc", "func_0208c43c", "func_0208c790"):
+    for name in ("Link_GetMode", "func_0208c7dc", "PM_GoSleepMode", "func_0208c790"):
         address = addresses[name]
         hooks.append(cpu.hook_add(UC_HOOK_CODE, hook, name, begin=address, end=address))
 
@@ -1241,7 +1241,7 @@ def check_frame_loop(root, addresses):
     profile = addresses["gSaveProfile"]
     loop = addresses["Game_MainLoop"]
     callback, handler = 0x02310000, 0x02310004
-    updates = ["func_02014efc", "Touch_Update", "func_020104ec", "func_02009954"]
+    updates = ["Buttons_Update", "Touch_Update", "func_020104ec", "Task_RunFrame"]
     common = ["Overlay_ApplyTransition", "Game_UpdateLid"]
     alternate = "func_ov028_0214ca5c"
     counters = ["Sound_Update", "OS_WaitVBlankIntr"]
@@ -1689,7 +1689,7 @@ def check_lesson_setup(cpu, addresses, index, call, word, events, files, heap, l
     loader = "func_ov003_02141818"
     controls = "func_ov003_02179e8c"
     panel = addresses["data_ov003_02296df8"]
-    colors = bytes(cpu.mem_read(addresses["data_0209b4b4"], 32))
+    colors = bytes(cpu.mem_read(addresses["gTextGrayPalette"], 32))
     start = "func_ov003_02168644"
     graphics = (
         "02194658", "0218c670", "0218cfc8", "0218347c", "0214ee48",
@@ -1929,7 +1929,7 @@ def check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, files
     calls.clear()
     result = 0
     init_calls = (
-        *oam.INIT, "func_02003264", "func_02003468",
+        *oam.INIT, "func_02003264", "Font_SetLanguage",
         "Card_InitFiles", "Card_LoadWithCache", "Script_Init", "func_02024834",
         "Script_SetInitArg", "Script_SetInitArg", "Card_ClearNewFlags", "func_ov003_0214cbbc", "func_ov003_0214656c",
     )
@@ -1971,7 +1971,7 @@ def check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, files
             check("duel fade", word(engine + 0x6C) & 0xFFFF, 0x8000 | frame)
     result = 0
     calls.clear()
-    exit_calls = ("Script_Exit", "Card_FreeAll", "func_02003344", "func_02033b5c", "func_02033b5c", "func_ov003_02143a34")
+    exit_calls = ("Script_Exit", "Card_FreeAll", "Font_Reset", "func_02033b5c", "func_02033b5c", "func_ov003_02143a34")
     hooks = [intercept(name) for name in dict.fromkeys(exit_calls)]
     tutorial = addresses["data_ov003_022985f4"] + 4
     call(word(game))

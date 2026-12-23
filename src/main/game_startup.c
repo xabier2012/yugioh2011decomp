@@ -13,17 +13,17 @@
 #include "ov002/startup.h"
 #include "overlay.h"
 #include "pac.h"
+#include "pm.h"
 #include "registers.h"
 #include "save.h"
 #include "save_events.h"
+#include "save_notice.h"
 #include "script.h"
 #include "sound.h"
 #include "touch.h"
 #include "variables.h"
 
-void func_02009954(void);
 void func_020104ec(void);
-void func_02014efc(void);
 s32 func_ov018_0214e104(void);
 s32 func_ov018_0214e1f4(void);
 s32 func_ov021_02152804(void);
@@ -143,8 +143,6 @@ void func_02009710(void *(*alloc)(s32 size));
 void func_0200971c(void (*free)(void *ptr));
 s32 func_02010124(void);
 void func_02010130(void);
-void func_0201dce4(void);
-void func_0201dd54(void);
 void func_0203e158(void);
 void func_0204a90c(void *ptr);
 void func_02051b90(void);
@@ -223,10 +221,10 @@ void Game_Init(void) {
     OS_WaitVBlankIntr();
 
     if (status == 3) {
-        func_0201dd54();
+        SaveNotice_WaitForWifiAcknowledgement();
     }
     if (Save_HasSignatureError() || Save_IsProfileCorrupt()) {
-        func_0201dce4();
+        SaveNotice_RecoverCorruptData();
     }
     gDuelSetup.requestOverlay18 = 1;
     if (gGameState.region == 0) {
@@ -319,19 +317,17 @@ void Game_HandleVBlank(void) {
     IRQ_CHECK_FLAGS |= OS_IE_V_BLANK;
 }
 
-void func_0208c43c(u32 triggers, u32 arg1, u32 arg2);
 void func_0208c790(BOOL enabled);
 BOOL func_0208c7b4(void);
 s32 func_0208c7dc(s32 *value);
 
-#define LID_SLEEP_TRIGGERS 12
 #define LID_SAMPLE_THRESHOLD 10
 
 // Mode 3 skips the sample loop. Only a successful read can change the streak.
 void Game_UpdateLid(void) {
     if ((SHARED_BUTTONS & LID_CLOSED) >> 15) {
         if (!func_0202e50c() && !Link_GetMode()) {
-            func_0208c43c(LID_SLEEP_TRIGGERS, 0, 0);
+            PM_GoSleepMode(LID_SLEEP_TRIGGERS, 0, 0);
         } else if (Link_GetMode() == 3) {
             func_0208c790(FALSE);
         } else {
@@ -352,7 +348,7 @@ void Game_UpdateLid(void) {
                 }
             }
             if (sleep) {
-                func_0208c43c(LID_SLEEP_TRIGGERS, 0, 0);
+                PM_GoSleepMode(LID_SLEEP_TRIGGERS, 0, 0);
             } else {
                 func_0208c790(FALSE);
             }
@@ -441,10 +437,10 @@ void Game_ProcessFrameQueues(void) {
 }
 
 static inline void Game_BeginFrame(void) {
-    func_02014efc();
+    Buttons_Update();
     Touch_Update();
     func_020104ec();
-    func_02009954();
+    Task_RunFrame();
     Overlay_ApplyTransition();
     Game_UpdateLid();
 }

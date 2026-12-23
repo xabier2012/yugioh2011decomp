@@ -11,6 +11,9 @@ typedef struct {
 extern SoundTimer gSoundTimer;
 extern u8 gSoundWork[0x55730];
 
+// ARM library entry used for both timed cues and save errors.
+void func_02033b5c(s32 cue, s32 arg1);
+
 void Sound_Init(void);
 void Sound_Shutdown(void);
 void Sound_Update(void);

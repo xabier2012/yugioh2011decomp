@@ -10,7 +10,6 @@ void func_020314b8(s32 arg0);
 BOOL func_02031d74(const char *directory, void *work, u32 size, s32 arg3, s32 arg4);
 void func_02031da4(void);
 void func_02032894(void);
-void func_02033b5c(s32 cue, s32 arg1);
 void func_020356ec(s32 arg0);
 s32 func_020358b8(void);
 void func_0203641c(s32 cue, s32 arg1, s32 arg2, s32 arg3, s32 arg4);

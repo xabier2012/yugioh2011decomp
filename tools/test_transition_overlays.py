@@ -91,7 +91,7 @@ def test_combined_transition_rejects_misplaced_callbacks():
 )
 def test_stale_dispatch_pointer(module, site, target, padding, delta):
     layout = expected_layout("shift-transition", MODULES)
-    original = bytearray(0x0201D974 - site if module == "main" else 4)
+    original = bytearray(0x0201E080 - site if module == "main" else 4)
     shifted = bytearray(padding + len(original))
     struct.pack_into("<I", original, 0, target)
     struct.pack_into("<I", shifted, padding, target + delta)
@@ -1167,7 +1167,7 @@ def test_tutorial_dispatch_after_main_growth():
     targets.update(ov003=(3, 0x02141700), ov042=(42, 0x0215CA40))
     layout = expected_layout("shift", MODULES | targets)
     start = 0x02015FC8
-    original = bytearray(0x0201D974 - start)
+    original = bytearray(0x0201E080 - start)
     shifted = bytearray(len(original) + 64)
     # The startup literal precedes the insertion. The duel pointer follows it.
     struct.pack_into("<I", original, 0, 0x021522F4)
@@ -1199,6 +1199,13 @@ def test_tutorial_dispatch_after_main_growth():
     # All slot literal pools follow the 64-byte code insertion. Their targets
     # straddle the last data insertion, so the two bases move by different amounts.
     setup = 0x020B878C
+    for base in (0x0201DC18, 0x0201E06C):
+        sites[base] = (0x020B910C, 96, 64)
+        sites[base + 4] = (profile, 128, 64)
+        sites[base + 12] = (0x020B2534, 96, 64)
+        sites[base + 16] = (0x0209B4B4, 64, 64)
+    for site in (0x0201DD50, 0x0201DDE0):
+        sites[site] = (setup + 0x40, 96, 64)
     sites[0x020190E4] = (0x02018DFD, 64, 64)
     shared = (
         setup + 0xF8, setup + 0xFC, setup + 0x38C, profile + 0x40, setup + 0x39C,

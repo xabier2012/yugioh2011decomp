@@ -106,9 +106,13 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    and [cell resources](code_progress.md#cell-resources-and-palette-uploads).
    It covers 244 functions and 1,485 text relocations. The
    [overlay 38 check](shift.md#item-graphics-in-overlay-38) follows item
-   selection through both transfers and release. Next, map the display
-   initialization at 0x0201D9B4, starting with the callbacks, bank
-   assignments and the regions cleared on each engine.
+   selection through both transfers and release. Eight [save and Wi-Fi
+   notice functions](code_progress.md#save-and-wi-fi-notices) link from
+   C at 0x0201DC34–0x0201E08C. The preceding 640-byte drawing function
+   still uses its original object. Check the tile pointer reload in
+   both branches before joining it to this unit. Next, trace the
+   type 4 script object pool at 0x02111568 from its initializer at
+   0x0201E08C and compare the allocation and release paths.
    The [0xA81 replay](formats/rpg_ws.md#commands-0xa81-and-0xa82)
    covers mode 1, kinds 3–5 and modes 5–9. It still intercepts the loaders.
    Exercise the whole path through deck loading and display in a duel.
@@ -232,8 +236,13 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    four card backs, cache replacement, palette uploads and face-up
    OAM attributes against the linked transfers. Next, follow the
    separate frame and picture request at 0x0214FB9C through the
-   script load queue. Check both palette fades at 0x0215F594 and
-   0x0215F6EC. The producer of notification 46 is still unknown.
+   script load queue. The instruction at 0x0214FCEC writes the CID
+   to cache offset 0x190 without testing the result of
+   [ScriptLoad_Queue](../src/main/script_interp.c). Exercise a full
+   queue and replacement of a pending type 3 request, then check
+   the release order in [ScriptLoad_RunNext](../src/main/script_load.c).
+   Check both palette fades at 0x0215F594 and 0x0215F6EC. The producer
+   of notification 46 is still unknown.
    Verify attacks, playable responses and a full turn in game.
 
 ## Phase 5 — Editable data (in progress)

@@ -1,4 +1,7 @@
+// Reset the VRAM bank assignments, graphics modes and scroll offsets of both engines.
 #pragma thumb on
+
+#include "display_reset.h"
 
 #include "gx.h"
 #include "registers.h"

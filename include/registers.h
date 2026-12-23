@@ -7,6 +7,7 @@
 #include "types.h"
 
 #define REG_VCOUNT (*(vu16 *)0x04000006)
+#define REG_KEYINPUT (*(vu16 *)0x04000130)
 #define REG_IME (*(vu16 *)0x04000208)
 #define REG_IE (*(vu32 *)0x04000210)
 #define REG_POWCNT1 (*(vu16 *)0x04000304)
@@ -26,6 +27,7 @@
 // 2D engine A
 #define REG_DISPCNT (*(vu32 *)0x04000000)
 #define REG_BG0CNT (*(vu16 *)0x04000008)
+#define REG_BG1CNT (*(vu16 *)0x0400000A)
 #define REG_BG_SCROLL ((vu32 *)0x04000010) // paired horizontal and vertical offsets per BG
 #define REG_WIN0H (*(vu16 *)0x04000040)
 #define REG_WIN1H (*(vu16 *)0x04000042)
@@ -63,6 +65,7 @@
 // 2D engine B
 #define REG_DB_DISPCNT (*(vu32 *)0x04001000)
 #define REG_DB_BG0CNT (*(vu16 *)0x04001008)
+#define REG_DB_BG1CNT (*(vu16 *)0x0400100A)
 #define REG_DB_BG_SCROLL ((vu32 *)0x04001010)
 #define REG_DB_WIN0H (*(vu16 *)0x04001040)
 #define REG_DB_WIN1H (*(vu16 *)0x04001042)

@@ -42,7 +42,7 @@ class Machine:
         self.addr = {
             name: int(address, 16)
             for address, name in re.findall(
-                r"^\s*([0-9A-F]{8}) [0-9A-F]{8} \.(?:text|data|bss)\s+(\w+)\s", symbols, re.MULTILINE
+                r"^\s*([0-9A-F]{8}) [0-9A-F]{8} \.(?:text|rodata|data|bss)\s+(\w+)\s", symbols, re.MULTILINE
             )
         }
         cpu = self.cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)

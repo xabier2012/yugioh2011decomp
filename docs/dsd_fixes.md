@@ -198,9 +198,21 @@ split offsets, +0x80, +0x400, +0x480 and +0x780 for words (an immediate reaches 
 - no relocation points to the 0x8C bytes before `gDuelSetup`, so it does not start earlier.
 
 The twelve commands rewrite 133 relocations, in main and in overlays 3, 6, 7, 8, 23 and 42.
-Other addresses inside the struct still have a symbol (`data_020b87cc`, `data_020b881c`, ...)
-because only code that is not decompiled yet uses them; fold each one when the C that uses it
-is written.
+The [save notices](code_progress.md#save-and-wi-fi-notices) identify another four references.
+
+```sh
+python tools/dsd_fix.py fold-symbol main data_020b87cc gDuelSetup
+```
+
+The literals at 0x02014FCC, 0x02014FEC, 0x0201DD50 and 0x0201DDE0
+now point to `gDuelSetup + 0x40`. At 0x02014EFC, `Buttons_Update`
+copies the held mask at +0x12 relative to that literal to +0x10,
+updates the mask and stores new presses at +0x14. The other route to
+the held mask uses `gGameState + 0xB52`, the same address as
+`gDuelSetup + 0x52`. The two notice loops check bit 0 of the new
+presses at +0x54, as does [overlay 2](../src/ov002/startup.c).
+Leave the remaining interior symbols such as `data_020b881c` in
+place until their callers establish the field offsets.
 
 `data_0211f5e4` (+0x1080, 2 relocations from 0x02024e74 and 0x02024f10) was folded by hand
 before the subcommand existed, with the same result. Removing a symbol without rewriting its

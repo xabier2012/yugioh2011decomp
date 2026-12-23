@@ -73,14 +73,14 @@ func_020030f0 kind:function(thumb,size=0xa4) addr:0x020030f0
 func_02003194 kind:function(thumb,size=0x18) addr:0x02003194
 func_020031ac kind:function(thumb,size=0xb8) addr:0x020031ac
 func_02003264 kind:function(thumb,size=0x44) addr:0x02003264
-func_020032a8 kind:function(thumb,size=0x9c) addr:0x020032a8
-func_02003344 kind:function(thumb,size=0x24) addr:0x02003344
+Font_LoadMask kind:function(thumb,size=0x9c) addr:0x020032a8
+Font_Reset kind:function(thumb,size=0x24) addr:0x02003344
 func_02003368 kind:function(thumb,size=0x92) addr:0x02003368
 func_020033fc kind:function(thumb,size=0x18) addr:0x020033fc
 func_02003414 kind:function(thumb,size=0x18) addr:0x02003414
 func_0200342c kind:function(thumb,size=0xc) addr:0x0200342c
-func_02003438 kind:function(thumb,size=0x2e) addr:0x02003438
-func_02003468 kind:function(thumb,size=0x1c) addr:0x02003468
+TextPage_Init kind:function(thumb,size=0x2e) addr:0x02003438
+Font_SetLanguage kind:function(thumb,size=0x1c) addr:0x02003468
 func_02003484 kind:function(thumb,size=0xe) addr:0x02003484
 func_02003494 kind:function(thumb,size=0x16) addr:0x02003494
 func_020034ac kind:function(thumb,size=0x4) addr:0x020034ac
@@ -88,7 +88,7 @@ func_020034b0 kind:function(thumb,size=0xa) addr:0x020034b0
 func_020034bc kind:function(thumb,size=0x4) addr:0x020034bc
 func_020034c0 kind:function(thumb,size=0x1a) addr:0x020034c0
 func_020034dc kind:function(thumb,size=0x4) addr:0x020034dc
-func_020034e0 kind:function(thumb,size=0x3a) addr:0x020034e0
+TextPage_FillTilemap kind:function(thumb,size=0x3a) addr:0x020034e0
 func_0200351c kind:function(thumb,size=0x44) addr:0x0200351c
 func_02003560 kind:function(thumb,size=0x6) addr:0x02003560
 func_02003568 kind:function(thumb,size=0x2d8) addr:0x02003568
@@ -126,7 +126,7 @@ func_02006274 kind:function(thumb,size=0xbd0) addr:0x02006274
 .L_02006328 kind:label(thumb) addr:0x02006328
 .L_02006e0a kind:label(thumb) addr:0x02006e0a local
 .L_02006e16 kind:label(thumb) addr:0x02006e16 local
-func_02006e44 kind:function(thumb,size=0x1c) addr:0x02006e44
+TextPage_Draw kind:function(thumb,size=0x1c) addr:0x02006e44
 func_02006e60 kind:function(thumb,size=0x20) addr:0x02006e60
 func_02006e80 kind:function(thumb,size=0x5c) addr:0x02006e80
 func_02006edc kind:function(thumb,size=0xd0) addr:0x02006edc
@@ -203,7 +203,7 @@ func_020097f8 kind:function(thumb,size=0x94) addr:0x020097f8
 func_0200988c kind:function(thumb,size=0x4a) addr:0x0200988c
 func_020098d8 kind:function(thumb,size=0x6c) addr:0x020098d8
 func_02009944 kind:function(thumb,size=0x10) addr:0x02009944
-func_02009954 kind:function(thumb,size=0xa4) addr:0x02009954
+Task_RunFrame kind:function(thumb,size=0xa4) addr:0x02009954
 func_020099f8 kind:function(thumb,size=0x32) addr:0x020099f8
 func_02009a2c kind:function(thumb,size=0x4c) addr:0x02009a2c
 func_02009a78 kind:function(thumb,size=0x24) addr:0x02009a78
@@ -613,7 +613,7 @@ func_020103c4 kind:function(thumb,size=0x3a) addr:0x020103c4
 func_02010400 kind:function(thumb,size=0x2c) addr:0x02010400
 func_0201042c kind:function(thumb,size=0x48) addr:0x0201042c
 func_02010474 kind:function(thumb,size=0x5c) addr:0x02010474
-func_020104d0 kind:function(thumb,size=0x1a) addr:0x020104d0
+Link_Cleanup kind:function(thumb,size=0x1a) addr:0x020104d0
 func_020104ec kind:function(thumb,size=0x18) addr:0x020104ec
 func_02010504 kind:function(thumb,size=0x46) addr:0x02010504
 func_0201054c kind:function(thumb,size=0x4e) addr:0x0201054c
@@ -886,7 +886,7 @@ func_02014e68 kind:function(thumb,size=0x20) addr:0x02014e68
 func_02014e88 kind:function(thumb,size=0x24) addr:0x02014e88
 func_02014eac kind:function(thumb,size=0x1c) addr:0x02014eac
 func_02014ec8 kind:function(thumb,size=0x34) addr:0x02014ec8
-func_02014efc kind:function(thumb,size=0xe8) addr:0x02014efc
+Buttons_Update kind:function(thumb,size=0xe8) addr:0x02014efc
 func_02014fe4 kind:function(thumb,size=0xc) addr:0x02014fe4
 Overlay_SetCallback kind:function(thumb,size=0x1c) addr:0x02014ff0
 Overlay_SetVBlankCallback kind:function(thumb,size=0x28) addr:0x0201500c
@@ -1134,15 +1134,15 @@ Display_UploadCellPalette kind:function(thumb,size=0xc0) addr:0x0201d7ec
 Display_FreeCellResources kind:function(thumb,size=0x20) addr:0x0201d8ac
 Display_LoadCellResources kind:function(thumb,size=0xa8) addr:0x0201d8cc
 Display_AllocCellAnimations kind:function(thumb,size=0x3e) addr:0x0201d974
-func_0201d9b4 kind:function(thumb,size=0x280) addr:0x0201d9b4
-func_0201dc34 kind:function(thumb,size=0x18) addr:0x0201dc34
-func_0201dc4c kind:function(thumb,size=0x2c) addr:0x0201dc4c
-func_0201dc78 kind:function(thumb,size=0x2c) addr:0x0201dc78
-func_0201dca4 kind:function(thumb,size=0x20) addr:0x0201dca4
-func_0201dcc4 kind:function(thumb,size=0x20) addr:0x0201dcc4
-func_0201dce4 kind:function(thumb,size=0x70) addr:0x0201dce4
-func_0201dd54 kind:function(thumb,size=0x90) addr:0x0201dd54
-func_0201dde4 kind:function(thumb,size=0x2a8) addr:0x0201dde4
+SaveNotice_Draw kind:function(thumb,size=0x280) addr:0x0201d9b4
+Display_SetScreenSwap kind:function(thumb,size=0x18) addr:0x0201dc34
+Display_SetMainBG1 kind:function(thumb,size=0x2c) addr:0x0201dc4c
+Display_SetSubBG1 kind:function(thumb,size=0x2c) addr:0x0201dc78
+SaveNotice_HaltOnReadError kind:function(thumb,size=0x20) addr:0x0201dca4
+SaveNotice_HaltOnWriteError kind:function(thumb,size=0x20) addr:0x0201dcc4
+SaveNotice_RecoverCorruptData kind:function(thumb,size=0x70) addr:0x0201dce4
+SaveNotice_WaitForWifiAcknowledgement kind:function(thumb,size=0x90) addr:0x0201dd54
+SaveNotice_WaitForWifiButton kind:function(thumb,size=0x2a8) addr:0x0201dde4
 func_0201e08c kind:function(thumb,size=0x44) addr:0x0201e08c
 func_0201e0d0 kind:function(thumb,size=0x4c) addr:0x0201e0d0
 func_0201e11c kind:function(thumb,size=0x48) addr:0x0201e11c
@@ -2545,7 +2545,7 @@ func_02051150 kind:function(arm,size=0x1c) addr:0x02051150
 func_0205116c kind:function(arm,size=0xb0) addr:0x0205116c
 func_0205121c kind:function(arm,size=0xa8) addr:0x0205121c
 func_020512c4 kind:function(arm,size=0x8) addr:0x020512c4
-func_020512cc kind:function(arm,size=0xa0) addr:0x020512cc
+OS_Sleep kind:function(arm,size=0xa0) addr:0x020512cc
 func_0205136c kind:function(arm,size=0x20) addr:0x0205136c
 func_0205138c kind:function(arm,size=0x28) addr:0x0205138c
 func_020513b4 kind:function(arm,size=0x10) addr:0x020513b4
@@ -4977,7 +4977,7 @@ func_0208c354 kind:function(thumb,size=0x1e) addr:0x0208c354
 func_0208c374 kind:function(thumb,size=0x42) addr:0x0208c374
 func_0208c3b8 kind:function(thumb,size=0x18) addr:0x0208c3b8
 func_0208c3d0 kind:function(thumb,size=0x6c) addr:0x0208c3d0
-func_0208c43c kind:function(thumb,size=0x210) addr:0x0208c43c
+PM_GoSleepMode kind:function(thumb,size=0x210) addr:0x0208c43c
 func_0208c64c kind:function(thumb,size=0x144) addr:0x0208c64c
 func_0208c790 kind:function(thumb,size=0x24) addr:0x0208c790
 func_0208c7b4 kind:function(thumb,size=0x14) addr:0x0208c7b4
@@ -5405,7 +5405,7 @@ __sinit_0209b45c kind:function(thumb,size=0x10) addr:0x0209b45c
 __sinit_0209b46c kind:function(thumb,size=0x10) addr:0x0209b46c
 data_0209b47c kind:data(any) addr:0x0209b47c
 data_0209b494 kind:data(any) addr:0x0209b494
-data_0209b4b4 kind:data(any) addr:0x0209b4b4
+gTextGrayPalette kind:data(any) addr:0x0209b4b4
 data_0209b4d4 kind:data(any) addr:0x0209b4d4
 data_0209b514 kind:data(any) addr:0x0209b514
 data_0209b574 kind:data(any) addr:0x0209b574
@@ -7310,7 +7310,7 @@ data_020b2494 kind:bss addr:0x020b2494
 data_020b24b4 kind:bss addr:0x020b24b4
 data_020b24d4 kind:bss addr:0x020b24d4
 data_020b24f4 kind:bss addr:0x020b24f4
-data_020b2534 kind:bss addr:0x020b2534
+gTextPage kind:bss addr:0x020b2534
 data_020b2574 kind:bss addr:0x020b2574
 data_020b258c kind:bss addr:0x020b258c
 data_020b2590 kind:bss addr:0x020b2590
@@ -7364,7 +7364,6 @@ data_020b6a8c kind:bss addr:0x020b6a8c
 data_020b6d90 kind:bss addr:0x020b6d90
 gGameState kind:bss addr:0x020b7c8c
 gDuelSetup kind:bss addr:0x020b878c
-data_020b87cc kind:bss addr:0x020b87cc
 data_020b881c kind:bss addr:0x020b881c
 data_020b8824 kind:bss addr:0x020b8824
 data_020b88c2 kind:bss addr:0x020b88c2

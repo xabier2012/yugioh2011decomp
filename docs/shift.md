@@ -1243,6 +1243,45 @@ The test intercepts the background helpers, file reads, heap operations,
 cache flush, VBlank wait and GX transfers. Screen pixels and timing in
 a live item menu remain open.
 
+#### Save notice input and display
+
+```sh
+python tools/check_save_notices.py build/eur build/eur/mod build/eur/shift build/eur/shift-handoff
+```
+
+The [test](../tools/check_save_notices.py) reads `bin2.pac` from the
+first ROM and runs each link's ARM9 code against the same seven
+localized GAME index and text pairs. Pass the base build first.
+Each link runs eight register cases and 49 [notice paths](code_progress.md#save-and-wi-fi-notices).
+The two fatal paths stop on the second task call. Recovery covers
+both signature results. The Wi-Fi tests distinguish a held A button
+from a new press and keep the release loop active with a stylus
+contact followed by B. The loop can sample twice before VBlank.
+
+Both drawing paths reset the first VBlank callback and the scanline
+callback while preserving the other two slots. The test checks the
+interrupt masks, bank assignments, VRAM and palette clears, hidden
+OAM entries, scroll offsets, blending and both BG1 maps. The maps
+use palette 15 and 24 rows. The Korean font is 12 pixels with 27
+tiles per row and a left margin of 37 pixels. The other six use
+14 pixels, 29 tiles and a margin of 22 pixels. The linked text
+reader fetches two adjacent offsets and then the corresponding bytes.
+The test checks the text and coordinates at `TextPage_Draw`.
+
+The static check covers ten literal addresses. In `shift`, the pools at
+0x0201DC18 and 0x0201E06C reference brightness state (+96), the profile
+(+128), the text page (+96) and its palette (+64). The literals at
+0x0201DD50 and 0x0201DDE0 follow `gDuelSetup + 0x40` by 96 bytes.
+Changing each of eight halfwords in memory individually failed in
+both the base and `shift` links. These changes targeted screen routing,
+the two BG1 masks, the recovery message, delay and lid triggers, and
+the two button offsets.
+
+File I/O, font allocation, glyph drawing, GX bank and display calls,
+IRQ masks, touch samples, waits, tasks, audio, link cleanup and save
+operations are intercepted. The test never writes a save. Pixels,
+sleep and recovery on a live system remain unverified.
+
 #### Deck checks in overlay 6
 
 Run the [deck replay](../tools/check_deck_limits.py) as part of the transition tests.

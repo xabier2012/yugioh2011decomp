@@ -421,6 +421,23 @@ function would go; and the same setter for the sub screen's `WININ` is inlined i
 `-O4,p` also inlines functions with loops (above); the pragma does not, neither around the
 helper nor around the caller (tried for `Pac_GetIndex`).
 
+### Save notice display helpers
+
+Both BG1 setters in [save_notice.c](../src/main/save_notice.c) use the
+leaf return above with `optimize_for_size off`. Reset the option before
+the two error handlers. The original repeats the input loop in both
+the recovery and Wi-Fi paths. With `always_inline on`, keep the write
+error handler out of line explicitly. The branch at 0x0201DCFA must
+still call 0x0201DCC4.
+
+In the shorter Wi-Fi layout the compiler keeps the result of
+`G2_GetBG1CharPtr` in r7 across the message lookup. The shared drawer
+at 0x0201D9B4 spills this pointer. In the original it reloads r2 from
+`[sp, #8]` just after the multiplication in the margin calculation
+and later copies r2 to itself before shifting r3. The current two-branch
+reconstruction reloads r2 at the copy instead. The drawer remains
+outside the [complete unit](code_progress.md#save-and-wi-fi-notices).
+
 ### Reuse the profile base
 
 In [duelist.c](../src/main/duelist.c), passing `gSaveProfile + 0x84`

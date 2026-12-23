@@ -215,6 +215,17 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0201D6A0, "main"),
             (0x0201D8A8, "main"),
             (0x0201D970, "main"),
+            # Save notices share the brightness state, profile, text page and palette.
+            (0x0201DC18, "main"),
+            (0x0201DC1C, "main"),
+            (0x0201DC24, "main"),
+            (0x0201DC28, "main"),
+            (0x0201DD50, "main"),
+            (0x0201DDE0, "main"),
+            (0x0201E06C, "main"),
+            (0x0201E070, "main"),
+            (0x0201E078, "main"),
+            (0x0201E07C, "main"),
         ],
         "ov001": [
             (0x02146A34, "ov001"),

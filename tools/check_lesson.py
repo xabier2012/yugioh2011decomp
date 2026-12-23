@@ -334,7 +334,7 @@ def check_window(cpu, addresses, word, events, files, language, style, height, r
     owner = addresses["data_ov003_022952e4"]
     state = addresses["data_ov003_022943f8"]
     text = addresses["data_ov003_02298628"]
-    page = addresses["data_020b2534"]
+    page = addresses["gTextPage"]
     more = split is not None
     row = ((height + (8 if more else 20)) >> 3) + 1
     message = b""
@@ -1169,7 +1169,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
         opening = True
         style = word(commands + record * 8 + 4) & 0xFFFF
         cpu.reg_write(UC_ARM_REG_R0, language)
-        call(addresses["func_02003468"] | 1)
+        call(addresses["Font_SetLanguage"] | 1)
         height = OPENING_HEIGHTS[index]
         if paged:
             check("multi-page style", style, 0)
@@ -1248,7 +1248,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
 def check_next_page(cpu, addresses, word, files, events, language, table, run_frame):
     """Trace the arrow from the last update tick to the second layout and OK."""
     owner = addresses["data_ov003_022952e4"]
-    page = addresses["data_020b2534"]
+    page = addresses["gTextPage"]
     offset, length = struct.unpack_from("<II", table, 20 * 8)
     message = table[offset:offset + length].split(b"\0", 1)[0]
     split = PAGE_BREAKS[language]
@@ -1283,7 +1283,7 @@ def check_next_page(cpu, addresses, word, files, events, language, table, run_fr
                 raise SystemExit("continuation text differs from the original message")
             return
         else:
-            check("text palette", arg, addresses["data_0209b4b4"])
+            check("text palette", arg, addresses["gTextGrayPalette"])
             check("palette offset", second, 0)
             check("palette size", third, 32)
         uc.reg_write(UC_ARM_REG_R0, 0)

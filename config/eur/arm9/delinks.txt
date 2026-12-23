@@ -198,6 +198,10 @@ src/main/display_cell.c:
     .text       start:0x0201d094 end:0x0201d9b4
     .bss        start:0x0211115c end:0x02111568
 
+src/main/save_notice.c:
+    complete
+    .text       start:0x0201dc34 end:0x0201e08c
+
 src/main/card_info.c:
     complete
     .text       start:0x02022bf4 end:0x02022d70

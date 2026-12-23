@@ -27,11 +27,11 @@ EXCLUDED = {
 # work-list update intact. Suppress unrelated reward predicates and drawing.
 STUBS = (
     "func_ov018_021538f8", "func_02034b80", "func_ov018_02153530", "OS_WaitVBlankIntr",
-    "func_02003438", "func_02006fac", "Save_CommitProfile", "Save_ReadDownload",
+    "TextPage_Init", "func_02006fac", "Save_CommitProfile", "Save_ReadDownload",
     "Save_StoreDownload", "func_ov018_021575bc", "Display_FreeBuffer", "GameText_Free",
     "Card_FreeAll", "Heap_FreeTransitionGroups", "func_ov018_0214ed90",
     "Display_AllocBuffers", "Touch_Init", "Card_LoadAll", "GameText_Load",
-    "func_02003344", "func_020031ac", "func_02003468", "func_ov018_0214ed00",
+    "Font_Reset", "func_020031ac", "Font_SetLanguage", "func_ov018_0214ed00",
     "func_ov018_0215b14c", "func_ov018_0215a544", "func_ov018_0215a9e8",
     "func_ov018_0215aaa0", "func_ov018_0215ab44", "func_ov018_0215b64c",
     "func_ov018_0215ad84", "func_ov018_0215adc0", "func_ov018_0215b094",
@@ -41,7 +41,7 @@ STUBS = (
     "DC_StoreAll", "func_ov018_02151ea0", "func_ov018_02152d34",
     "func_ov018_02155774", "func_ov018_021514d4", "func_ov018_02150ed8",
     "func_ov018_021512fc", "func_ov018_02151350", "func_ov018_02154f04",
-    "func_02006e44", "func_ov018_0214e590", "func_ov018_02158878", "func_02034df4",
+    "TextPage_Draw", "func_ov018_0214e590", "func_ov018_02158878", "func_02034df4",
     "DuelSetup_SetOpponentFromRow",
     "Display_FlushSprites", "Display_ClearSprites", "func_02033b5c",
 )
@@ -253,7 +253,7 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
             participants.append(arg)
         elif name == "func_ov018_0214e590":
             labels.append((arg, uc.reg_read(UC_ARM_REG_R2)))
-        elif name == "func_02006e44":
+        elif name == "TextPage_Draw":
             descriptions.append(uc.reg_read(UC_ARM_REG_R1))
         elif name == "func_02006fac":
             texts.append(uc.reg_read(UC_ARM_REG_R1))
@@ -316,7 +316,7 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
         if paths != expected or releases != paths:
             raise SystemExit(f"menu graphic order: {paths}, released {releases}")
         palette = bytearray(0x800)
-        colors = cpu.mem_read(addresses["data_0209b4b4"], 32)
+        colors = cpu.mem_read(addresses["gTextGrayPalette"], 32)
         palette[0x4C0:0x4E0] = palette[0x600:0x620] = colors
         palette[0x680:0x6E0] = gradient(0x66F7, 0) + gradient(0, 0x7FFF) + gradient(0x1F, 0x3FF)
         if cpu.mem_read(0x05000000, 0x800) != palette:

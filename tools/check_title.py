@@ -40,7 +40,7 @@ STUBS = (
     "func_ov028_0214fcac",
     "GameText_Load",
     "func_02003264",
-    "func_02003468",
+    "Font_SetLanguage",
     "func_ov028_0214c8e4",
     "func_ov031_0217b54c",
     "func_ov031_02168434",
@@ -68,7 +68,7 @@ STUBS = (
     "func_ov031_02179288",
     "func_ov031_0216bb04",
     "GameText_Free",
-    "func_02003344",
+    "Font_Reset",
 )
 
 
@@ -135,7 +135,7 @@ class TitleWarning:
 
     STUBS = (
         "File_Load", "File_Free", "Display_LoadPalette", "Display_LoadBackground",
-        "func_02003368", "func_02003438", "func_02006fac", "func_020034e0",
+        "func_02003368", "TextPage_Init", "func_02006fac", "TextPage_FillTilemap",
         "func_ov031_0217b734", "func_ov031_0217b640", "Save_InvalidateBackup", "Save_InitProfile",
     )
     PANEL = 0x02310000
@@ -183,7 +183,7 @@ class TitleWarning:
             self.events.append("free")
         elif name == "func_02006fac":
             sp = cpu.reg_read(UC_ARM_REG_SP)
-            check("warning font", arg, addr["data_020b2534"])
+            check("warning font", arg, addr["gTextPage"])
             check("warning text mode", r3, 1)
             check("warning text argument 5", word(sp), 2)
             check("warning text argument 6", word(sp + 4), 12)

@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "card.h"
+#include "display_reset.h"
 #include "display_sprites.h"
 #include "display_target.h"
 #include "functions.h"
@@ -80,7 +81,6 @@ static LogoPaths sLogoPaths = {{
     }
 }};
 
-void Display_ResetBanksAndScroll(void);
 s32 func_ov018_0214e104(void); // callback for the profile path
 
 enum {
@@ -298,7 +298,7 @@ BOOL Startup_UpdateLogos(void) {
         break;
     }
 
-    if ((gDuelSetup.unk_054 & 1 || Touch_WasReleased()) && seq->pair == LOGO_LAST_PAIR && seq->phase == LOGO_PLAY) {
+    if ((gDuelSetup.pressedButtons & KEY_A || Touch_WasReleased()) && seq->pair == LOGO_LAST_PAIR && seq->phase == LOGO_PLAY) {
         gStartupLogos.skip = TRUE;
         if (!fadingOut) {
             Display_StartFade(0, LOGO_SKIP_FRAMES);

@@ -1155,6 +1155,36 @@ palette transfers. Overlay 38 sets it through the literal at 0x0214F378.
 Ordinary OBJ palette transfers skip the wait. The [compiler notes](toolchain.md#cell-transfer-state)
 explain how the three words and the OAM buffer share this unit.
 
+## Save and Wi-Fi notices
+
+The eight functions in [save_notice.c](../src/main/save_notice.c)
+at 0x0201DC34–0x0201E08C match 1,112 bytes and 76 text relocations.
+The shared drawer at 0x0201D9B4 still has a [tile pointer reload
+difference](toolchain.md#save-notice-display-helpers). Its 640 bytes
+separate this unit from the [cell unit](#cell-resources-and-palette-uploads).
+
+| Entry | Caller or condition | Behavior |
+| --- | --- | --- |
+| 0x0201DC34 | Both drawing paths | Select the screen with bit 15 of POWCNT1. |
+| 0x0201DC4C, 0x0201DC78 | Main and sub BG1 | Preserve priority and mosaic (mask 0x43) while setting size, color mode, screen base, character base and palette slot. |
+| 0x0201DCA4, 0x0201DCC4 | Read and write failures | Show GAME message 801 or 804, request cue 0x08F00004, clean up the link and run tasks indefinitely. |
+| 0x0201DCE4 | Signature error or corrupt profile | Show 806, wait 3,000 ms and write the signature. A nonzero result enters the fatal write path. Otherwise invalidate the backup, show 805 and accept a new A press or tap. |
+| 0x0201DD54 | `Game_Init` with status 3 | Draw 1614 in an eight-line area, accept a new A press or tap, then wait for all buttons and contact to clear. |
+| 0x0201DDE4 | `Save_InitLanguage` with status 3 | Draw 1614 in a three-line area, poll A directly and run tasks while waiting. |
+
+The first two input loops use the [button masks](dsd_fixes.md#6-struct-fields-with-their-own-symbol-folded-back-into-the-struct-verified)
+written by `Buttons_Update` at 0x02014EFC. It suppresses down when up
+is pressed, right when left is pressed and all keys with the lid closed.
+The direct poll at 0x0201DDE4 also resolves opposite directions, but
+tests A before testing the lid. Both Wi-Fi paths have a
+[controlled replay](shift.md#save-notice-input-and-display).
+
+`Task_RunFrame` at 0x02009954 visits twelve lists at a stride of 0x64.
+`Link_Cleanup` at 0x020104D0 checks the same selector as `Link_GetMode`
+and calls 0x0200FB40 and 0x0201481C for mode 2. The ARM sound call at
+0x02033B5C is also used by [the sound timer](#sound-initialization-and-timer).
+The exact sound API remains open.
+
 ## NTTX texture loading
 
 `Display_LoadTexture` at 0x0201C0B4 contributes 264 bytes and eleven

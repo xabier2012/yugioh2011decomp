@@ -47,7 +47,7 @@ REGIONS = {
     "USA": (1, 51),
 }
 STUBS = (
-    "func_020032a8",
+    "Font_LoadMask",
     "func_ov001_02147764",
     "func_ov001_02146d54",
     "func_ov001_02148850",
@@ -67,9 +67,9 @@ STUBS = (
     "Display_AllocBuffers",
     "Display_AllocSprite",
     "Touch_Init",
-    "func_02003344",
+    "Font_Reset",
     "func_020031ac",
-    "func_02003468",
+    "Font_SetLanguage",
     "func_02003414",
     "func_ov001_02143f78",
     "func_ov001_02144218",
@@ -83,14 +83,14 @@ STUBS = (
     "Display_LoadCellResources",
     "Display_SetCellAnimationActive",
     "func_ov013_021531bc",
-    "func_02003438",
-    "func_020034e0",
+    "TextPage_Init",
+    "TextPage_FillTilemap",
     "func_0200351c",
     "func_02006fac",
     "NNS_G2dTickCellAnimation",
     "Display_DrawCellAnimation",
     "func_02007418",
-    "func_02006e44",
+    "TextPage_Draw",
     "func_ov013_0214d0e4",
     "Display_FlushSprites",
     "Display_ClearSprites",
@@ -222,7 +222,7 @@ def check_country(
             elif word(setup) != 3:
                 check("region sprite display", arg, 1)
             result = 0x02311000
-        elif name == "func_02003468":
+        elif name == "Font_SetLanguage":
             languages.append(arg)
         elif name == "func_ov013_021531bc":
             prompts.append((arg, word(uc.reg_read(UC_ARM_REG_SP) + 4)))

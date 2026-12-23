@@ -128,7 +128,7 @@ class ResponseWindow:
         releases = []
         offsets = (0xBA40, 0xC040)
         cpu.reg_write(UC_ARM_REG_R0, language)
-        buttons.call(addr["func_02003468"] | 1)
+        buttons.call(addr["Font_SetLanguage"] | 1)
 
         def observe(uc, pc, size, name):
             if len(calls) >= len(order) or name != order[len(calls)]:
@@ -194,7 +194,7 @@ class ResponseWindow:
             raise SystemExit(f"incorrect response dialogue for {letter}")
         check("response active", word(owner), 1)
         check("response type", word(owner + 4), 3)
-        check("response height", word(addr["data_020b2534"] + 0x10), 27 if letter == "k" else 25)
+        check("response height", word(addr["gTextPage"] + 0x10), 27 if letter == "k" else 25)
         check("response rows", word(owner + 0x38), 6)
         check("response slots", word(owner + 0x26C), 2)
         for i, offset in enumerate(offsets):

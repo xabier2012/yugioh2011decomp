@@ -29,8 +29,10 @@ typedef struct {
 // The per-slot tables have 4 entries: inferred from the layout (with 4, each table ends exactly
 // where the next field begins); the functions decompiled so far do not check the slot.
 typedef struct {
-    /* 0x000 */ u8 unk_000[0x54];
-    /* 0x054 */ u16 unk_054;
+    /* 0x000 */ u8 unk_000[0x50];
+    /* 0x050 */ u16 previousButtons;
+    /* 0x052 */ u16 heldButtons;
+    /* 0x054 */ u16 pressedButtons;
     /* 0x056 */ u8 unk_056[0x64 - 0x56];
     /* 0x064 */ s32 overlayStage;
     /* 0x068 */ u32 unk_068;

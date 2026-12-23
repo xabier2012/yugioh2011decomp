@@ -4,7 +4,6 @@
 import argparse
 import re
 import struct
-from itertools import product
 from pathlib import Path
 
 import lcfont
@@ -22,6 +21,20 @@ from unicorn.arm_const import (
 
 SHEET = 0x02200000
 STACK = 0x023F0000
+
+
+def korean_codes():
+    # Enumerate assigned codes independently of the editor's slot table.
+    for lead in (0x81, 0x82, 0x83, 0x84, 0x87):
+        for trail in range(0x40, 0xFD):
+            try:
+                bytes((lead, trail)).decode("cp932")
+            except UnicodeDecodeError:
+                continue
+            yield lead * 256 + trail
+    for lead in (*range(0xA1, 0xA6), *range(0xB0, 0xC9)):
+        for trail in range(0xA1, 0xFF):
+            yield lead * 256 + trail
 
 
 def verify(root: Path, image: Path) -> None:
@@ -54,7 +67,6 @@ def verify(root: Path, image: Path) -> None:
 
     cpu.hook_add(UC_HOOK_CODE, capture, begin=adjust, end=adjust)
     checked = fallbacks = 0
-    leads = (*range(0xA1, 0xA6), *range(0xB0, 0xC9))
     for height, entry in ((10, 9), (12, 10)):
         name = f"lc_kor{height}.bin"
         raw = members[name]
@@ -65,8 +77,7 @@ def verify(root: Path, image: Path) -> None:
         word(STACK + 4, height)
         for alternate in (False, True):
             word(state + 0x0C, int(alternate))
-            for lead, trail in product(leads, range(0xA1, 0xFF)):
-                code = lead * 256 + trail
+            for code in korean_codes():
                 label = f"{name} {code:#06x} alternate={alternate}"
                 try:
                     slot, _, _ = lcfont.locate(name, code, alternate=alternate)
@@ -96,7 +107,7 @@ def verify(root: Path, image: Path) -> None:
                     )
                 if cpu.mem_read(cpu.reg_read(UC_ARM_REG_R0), stride) != rows:
                     raise SystemExit(f"{label}: wrong glyph rows at draw entry")
-    check("Korean LCFont lookups", checked, 9840)
+    check("Korean LCFont lookups", checked, 12268)
     check("Korean LCFont fallbacks", fallbacks, 1440)
     print(f"{root} OK: {checked} Korean LCFont lookups, {fallbacks} fallbacks")
 

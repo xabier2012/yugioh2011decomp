@@ -47,6 +47,19 @@ WIDE_RANGES = (
 )
 
 
+# The Korean reader also accepts these CP932 runs, including the full-width
+# digits and letters emitted by story captions. Exclude gaps that alias slots.
+KOREAN_WIDE_RANGES = (
+    (0x8140, 0x817E, 352), (0x8180, 0x81AC, 415), (0x81B8, 0x81BF, 460),
+    (0x81C8, 0x81CE, 468), (0x81DA, 0x81E8, 475), (0x81F0, 0x81F7, 490),
+    (0x81FC, 0x81FC, 498), (0x824F, 0x8258, 499), (0x8260, 0x8279, 509),
+    (0x8281, 0x829A, 535), (0x829F, 0x82F1, 561), (0x8340, 0x837E, 644),
+    (0x8380, 0x8396, 707), (0x839F, 0x83B6, 730), (0x83BF, 0x83D6, 754),
+    (0x8440, 0x8460, 778), (0x8470, 0x847E, 811), (0x8480, 0x8491, 826),
+    (0x849F, 0x84BE, 844), (0x8740, 0x875D, 876), (0x875F, 0x8775, 906),
+    (0x877E, 0x877E, 929), (0x8780, 0x879C, 930),
+)
+
 # Korean wide lookup at 0x02004078. The game remaps these symbols before
 # computing a byte offset. Keep only explicit mappings, never the default slot.
 KOREAN_SYMBOLS = {
@@ -71,6 +84,10 @@ KOREAN_DEFAULTS = {**{0xA3B0 + i: 80 + i for i in range(10)}, 0xA3CC: 108, 0xA3D
 
 def korean_slot(code: int, alternate: bool) -> int:
     lead, trail = divmod(code, 256)
+    if 0x81 <= lead <= 0x87:
+        for first, last, start in KOREAN_WIDE_RANGES:
+            if first <= code <= last:
+                return start + code - first
     if 0xB0 <= lead <= 0xC8 and 0xA1 <= trail <= 0xFE:
         return 959 + (lead - 0xB0) * 94 + trail - 0xA1
     if not alternate and code in KOREAN_DEFAULTS:

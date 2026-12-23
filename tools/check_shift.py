@@ -1702,6 +1702,19 @@ def check_gx_dma(module, start, original, shifted, layout):
               target + layout.displacement("main", target))
 
 
+def check_caption_pointers(start: int, original: bytes, shifted: bytes, layout: Layout) -> None:
+    """Track font state, sheet tables, the blitter and text callbacks across main growth."""
+    for site in (
+        0x0200382C, 0x02003838, 0x020042A8, 0x020042AC, 0x020042B0, 0x020042B4,
+        0x02004604, 0x02004968, 0x02006088, 0x02006270, 0x02006548, 0x0200654C,
+        0x02006550, 0x02006554, 0x02006B78, 0x02006E3C,
+    ):
+        target = word(original, site - start)
+        moved = site - start + layout.offset("main", site)
+        check(f"main caption pointer {site:#010x}", word(shifted, moved),
+              target + layout.displacement("main", target))
+
+
 def check_main_oam(start: int, original: bytes, shifted: bytes, layout: Layout) -> None:
     """The upload table, its two callbacks and the object buffers move independently."""
     for site in (
@@ -1764,6 +1777,7 @@ def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
     check_shared_sites(module, start, original, shifted, layout)
     check_gx_dma(module, start, original, shifted, layout)
     if module == "main":
+        check_caption_pointers(start, original, shifted, layout)
         check_main_oam(start, original, shifted, layout)
         check_main_indices(start, original, shifted, layout)
     count = 0

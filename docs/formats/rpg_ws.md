@@ -1141,16 +1141,16 @@ to 0x9A42, issues 0x888 with zero and waits 90 ticks via 0xA01 at
 0x9A4A. After a held update and the countdown it loads the background
 at 0x9A50 and rejoins the minimap path. Each link now exercises 44
 background loads and 40 minimap loads, including 28 caption returns.
-The harness intercepts glyph rasterization, audio and VBlank. It
-checks a single page with ordinary characters, color changes and line
-breaks. Full caption pixels and the scene in play remain unverified.
+The harness intercepts audio and VBlank. It runs the linked renderer
+and compares sub BG memory before the button press. The scene in play
+and automated comparisons across page breaks remain open.
 
-**First glyph pixels.** A separate base-link experiment let 0x02006274
-run. Without page dimensions the renderer returns before font lookup.
-At 0x021743CC the map initializer calls `TextPage_Init` with the caption
-object + 0xA4, width 32 and height 24. Repeat this call before the first
-update and start with zeroed sub BG memory. Supply the decoded
-[LCFont sheets](lcfont.md) for height 12 at the following pointer sites.
+**Full caption pixels.** Without page dimensions the renderer returns
+before font lookup. At 0x021743CC the map initializer calls
+`TextPage_Init` with the caption object + 0xA4, width 32 and height 24.
+The replay repeats this call before the first update, clears sub BG
+memory and supplies the decoded [LCFont sheets](lcfont.md) from the
+specified ROM at the following height-12 pointer sites.
 
 | Language | First code | Pointer site | Sheet and byte offset | Foreground / visible shadow pixels |
 | --- | --- | --- | --- | --- |
@@ -1158,9 +1158,47 @@ update and start with zeroed sub BG memory. Supply the decoded
 | English | 0x41 | 0x020B25C4 | `lc_latin12.lzbin` + 0x30C | 20 / 16 |
 | Korean | 0x817C | 0x020B25E0 | `lc_kor12.bin` + 0x26A0 | 9 / 9 |
 
-The game called 0x02003FC0 and 0x02003568 twice per character.
-The 4-bit tiles at 0x06200000 matched the sheet bits read high bit
-first, with color 8 at (9, 138) under color 5 at (8, 137).
+A visible character reaches 0x02003FC0 and 0x02003568 twice.
+An ASCII space advances the cursor without painting. The reference
+reads each glyph from the sheet, high bit first. It paints the
+shadow in color 8 at (9, 138) before the first foreground at
+(8, 137) in color 5. Each tile uses 32 bytes, with the left pixel
+in the low nibble. A zero nibble preserves the underlying pixel.
+The blitter multiplies a packed row by the color, so values above
+15 can affect adjacent pixels. Use 0–15 for a single palette index.
+
+The test compares all 0x6000 bytes at 0x06200000 and four guard
+bytes after every update, including the terminator, idle and Select.
+It then fills the page with 0xA5 to check the exact clear on A or B.
+The following counts are for the unedited page before confirmation.
+
+| Language | Foreground | Visible shadow | Total |
+| --- | ---: | ---: | ---: |
+| Japanese | 164 | 131 | 295 |
+| English | 221 | 184 | 405 |
+| German | 269 | 227 | 496 |
+| French | 339 | 286 | 625 |
+| Italian | 246 | 215 | 461 |
+| Spanish | 280 | 237 | 517 |
+| Korean | 164 | 149 | 313 |
+
+The standard path replay checks all seven pages in four branches per
+link. In the base, `shift` and `shift-ov031` links the test rejected
+seven changes per link in memory. They disabled page initialization
+or the blitter, flipped a bit in each of the three sheets, changed
+a blank tile during a space or damaged the guard.
+
+**Page boundary probe.** A separate controlled run replaced the
+message buffer before the first update with `\co03`, 120 copies of A
+and a final D in English. On the last A the cursor reached column
+zero of line 3 in mode 2, at byte offset 125. B cleared the page and
+set mode 3, line 0 and column 0. The pointer and color 3 survived.
+The next update drew D at (8, 137). Without D, B instead selected
+mode 6 and map state 1, leaving the pointer on the terminator.
+In Korean on `shift-ov031`, 60 copies of A filled the same page
+at offset 65. The following D used 0x8263. These probes inspected
+the cursor, draw calls and clear. The routine pixel test accepts a
+single page.
 
 **Line and color edit.** In a separate directory, keep just the seven
 `system_*.jsonl` files from the [RPG message export](rpg_text.md).
@@ -1173,6 +1211,36 @@ the same `ninja pac` and replay commands. In the base, `shift-ov031`
 and `shift-handoff` links all 28 continuations per link passed. Only
 the seven system index and text pairs changed. Reconfiguring without
 overrides and running `ninja pac-sha1` restored the original ROM.
+
+**Text and font edit.** Repeat the line and color edit with three
+different endings. Keep Z in the five European languages. Replace
+it with U+2015 in Japanese and an ASCII hyphen in Korean. In a
+separate directory keep the following three exported PNGs and set
+one black pixel to white at the top left of each slot.
+
+| PNG | Slot | Pixel | Decoded byte |
+| --- | ---: | --- | --- |
+| `lc_latin12.lzbin.png` | 90 | (80, 60) | 0x438 |
+| `lc12.lzbin.png` | 28 | (192, 12) | 0x2A0 |
+| `lc_kor12.bin.png` | 412 | (192, 300) | 0x26A0 |
+
+```sh
+python tools/configure.py eur --rpg-text extract/eur_pac/caption_text --fonts extract/eur_pac/caption_fonts
+ninja pac
+python tools/check_rpg_paths.py build/eur build/eur/shift build/eur/shift-ov031 build/eur/shift-handoff --rom build/eur/pac/yugioh2011_eur.nds --trace-story dae05
+```
+
+Only 17 members changed, the 14 system files and these three
+sheets. Each decoded sheet differs by bit 7 of the specified byte.
+Holding the edited text fixed and switching between original and
+edited fonts in the base link changes exactly two pixels per
+language. The low nibble at sub BG offset 0x5424 becomes 7 and
+the high nibble at 0x5428 becomes 8. The adjacent pixel in the
+Latin Z remains 7, so the first byte changes from 0x70 to 0x77.
+All four links passed with the edited ROM. In melonDS 1.1 the edited
+ROM produced the same first save and reached the New Game fade in
+English. Those checks stop before the story caption. Reconfiguring
+without overrides and running `ninja pac-sha1` restored the original hash.
 
 **Combined edit.** In a separate input tree, set the `dae05_r` CSV
 row to divisor 231 and origins −13 and 27. In all seven system JSONL

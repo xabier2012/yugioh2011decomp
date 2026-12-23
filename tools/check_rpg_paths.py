@@ -23,6 +23,7 @@ from check_map_models import REPLACEMENTS, MapModels, StoryArchives
 from check_shift import check, overlays
 from check_story_branches import StoryBranches, background_payloads
 from check_story_dialogue import check_name_ids
+from check_story_text import load_caption_fonts
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -229,6 +230,7 @@ class StoryReplay(Replay):
     def __init__(self, root, files, *, trace=False):
         super().__init__(root)
         self.archives = StoryArchives(self, files)
+        self.caption_fonts = load_caption_fonts(self, files)
         self.members = self.archives.members["RPG_SCRIPT_J"]
         self.local = self.addr["data_ov028_0215b920"]
         self.state = self.addr["data_ov031_021bcb24"]

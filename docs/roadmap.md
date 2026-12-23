@@ -412,10 +412,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     the sub BG3 transfers. [Command 0x480](formats/rpg_ws.md#minimap-and-dialogue-in-dae05)
     loads the minimap and marker. After the 180-tick wait, 0x882 reads
     both system strings in all seven languages. The replay checks the
-    glyph calls, A and B input, the return at 0x9A42 and the 90-tick
-    wait before the second background and the minimap. The first
-    glyph matches the font pixels in Japanese, English and Korean.
-    Extend the pixel comparison to the full caption in seven languages.
+    4-bit pixels after each glyph on the full page in seven languages,
+    A and B input, the return at 0x9A42 and the 90-tick wait before
+    the second background and the minimap. A combined font and text
+    edit changes the last glyph and its shadow. Automate the page break
+    probe and compare the next page through confirmation.
     Verify which entries run in play before interpreting missing paths
     as visible failures.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and
@@ -485,8 +486,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 64. [LCFont sheets](formats/lcfont.md) expose 39,124 glyph slots in all
     14 members. Alongside Latin and wide lookups, the
     [Korean reader](formats/lcfont.md#korean-lookup) verifies 2,350 Hangul
-    codes and 110 symbols at both heights. Trace the remaining Korean
-    slots and the `_s` selection, then check edited glyphs in game.
+    codes, 110 symbols and 607 CP932 codes at both heights. Trace the
+    remaining 330 slots per Korean sheet and the `_s` selection, then
+    check edited glyphs in game.
 65. [Joint rotation matrices](formats/nsb.md#edit-joint-rotation-matrices)
     expose 156,119 pivots and 359,011 two-row records in 847 animations.
     Verify interpolation and normalization before previewing joint motion.

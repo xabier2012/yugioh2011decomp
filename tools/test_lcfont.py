@@ -156,8 +156,30 @@ def test_korean_symbols():
     }
 
 
+@pytest.mark.parametrize("height", [10, 12])
+def test_korean_wide_slots(height):
+    name = f"lc_kor{height}.bin"
+    slot = 352
+    for lead in (0x81, 0x82, 0x83, 0x84, 0x87):
+        for trail in range(0x40, 0xFD):
+            code = lead * 256 + trail
+            try:
+                bytes((lead, trail)).decode("cp932")
+            except UnicodeDecodeError:
+                with pytest.raises(ValueError, match="Korean"):
+                    lcfont.locate(name, code)
+                continue
+            for alternate in (False, True):
+                assert lcfont.locate(name, code, alternate=alternate) == (slot, slot % 16 * 16, slot // 16 * height)
+            slot += 1
+    assert slot == 959
+    assert lcfont.locate(name, 0x817C)[0] == 412
+    assert lcfont.locate(name, 0x824F)[0] == 499
+    assert lcfont.locate(name, 0xA3B0)[0] == 80
+
+
 @pytest.mark.parametrize(
-    "code", [-1, 0x41, 0x8140, 0xA1A2, 0xA4A1, 0xAFFE, 0xB0A0, 0xB0FF,
+    "code", [-1, 0x41, 0x813F, 0x817F, 0x8540, 0x879D, 0xA1A2, 0xA4A1, 0xAFFE, 0xB0A0, 0xB0FF,
              0xB100, 0xC8A0, 0xC8FF, 0xC9A1, 0x1B0A1]
 )
 def test_korean_rejects_gaps_and_fallbacks(code):

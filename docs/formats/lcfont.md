@@ -83,6 +83,36 @@ select fallback slot 360 when passed directly to this reader.
 `locate` rejects these codes. Other renderers or text preprocessing
 may handle them differently.
 
+### Full-width codes in the Korean reader
+
+**Verified.** The [story caption](rpg_ws.md#minimap-and-dialogue-in-dae05)
+converts the ASCII hyphen to 0x817C before lookup. For language 6,
+the linked reader also accepts the 607 assigned CP932 codes with
+lead bytes 0x81–0x84 and 0x87. Enumerating the valid pairs in byte
+order fills slots 352–958 without gaps. The editor uses explicit
+runs from the reader and rejects unassigned pairs such as 0x817F,
+even where the arithmetic selects an adjacent glyph.
+
+| Lead | Codes | Slots |
+| --- | ---: | --- |
+| 0x81 | 147 | 352–498 |
+| 0x82 | 145 | 499–643 |
+| 0x83 | 134 | 644–777 |
+| 0x84 | 98 | 778–875 |
+| 0x87 | 83 | 876–958 |
+
+```sh
+python tools/lcfont.py locate lc_kor12.bin 0x817C
+python tools/lcfont.py locate lc_kor12.bin 0x824F
+```
+
+These select slots 412 at (192, 300) and 499 at (48, 372).
+The full-width zero 0x824F uses 499 with either flag, while 0xA3B0
+uses 80 or 499. Slot 360 has an assigned code, 0x8148, and doubles
+as the fallback for unsupported codes. Across both flag settings,
+3,067 supported codes reach 2,982 distinct slots per sheet. The
+other 330 slots can be edited by position. Their use is open.
+
 ### Check the Korean reader
 
 With Unicorn 2.1.4 installed, run the linked reader against a build
@@ -100,7 +130,7 @@ branch at 0x02004078 selects a slot. The test captures its address at
 0xA1A4, 0x02002F80 requests a left shift of three pixels at height 10
 and four at height 12. The stored slot remains 279.
 
-Together the two heights and two flag values exercise 9,840 lookups
+Together the two heights and two flag values exercise 12,268 lookups
 and 1,440 fallback cases per build. The base, mod and 17 shifted builds
 passed. Changing one pixel in 0xA1A4 at height 10 and one in 0xB0A1
 at height 12 changed exactly two bits in the archive members. Both
@@ -143,5 +173,7 @@ All 39,124 slots round-trip through PNG. Changing one pixel in each of
 `lc_latin08.lzbin`, `lc10.lzbin` and `lc_kor12.bin` together changed
 exactly those three decoded bits and left all other members and other
 NitroFS files unchanged. Restoring the sheets reproduced the original
-ROM. The edited glyphs still need an in-game check.
+ROM. A separate [caption edit](rpg_ws.md#minimap-and-dialogue-in-dae05)
+checks the resulting foreground and shadow in sub BG memory in all
+seven languages. The edited glyphs still need an in-game check.
 For `RPG.pac/font12.lzchar`, use the [RPG font editor](rpg_font.md).

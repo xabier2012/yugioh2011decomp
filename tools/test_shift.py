@@ -7,6 +7,7 @@ from check_shift import (
     GX_DMA_SITES,
     Layout,
     check_callbacks,
+    check_caption_pointers,
     check_gx_dma,
     check_main_indices,
     check_main_oam,
@@ -80,6 +81,32 @@ def test_gx_dma_pointers_follow_main_data(module):
         wrong[site - start + layout.offset(module, site)] ^= 1
         with pytest.raises(SystemExit, match=f"GX DMA pointer {site:#010x}"):
             check_gx_dma(module, start, original, wrong, layout)
+
+
+def test_caption_literals_precede_main_growth():
+    start = 0x0200382C
+    original = bytearray(0x02006E40 - start)
+    shifted = original.copy()
+    sites = {
+        0x0200382C: (0x020B2468, 96), 0x02003838: (0x0209B494, 64),
+        0x020042A8: (0x020B2468, 96), 0x020042AC: (0x020B25B4, 96),
+        0x020042B0: (0x020B258C, 96), 0x020042B4: (0x020B25CC, 96),
+        0x02004604: (0x020B2468, 96), 0x02004968: (0x020B2468, 96),
+        0x02006088: (0x020B2468, 96), 0x02006270: (0x020B2468, 96),
+        0x02006548: (0x020B2468, 96), 0x0200654C: (0x0212406C, 128),
+        0x02006550: (0x02005E71, 0), 0x02006554: (0x02005F89, 0),
+        0x02006B78: (0x020B2468, 96), 0x02006E3C: (0x020B2468, 96),
+    }
+    for site, (target, delta) in sites.items():
+        struct.pack_into("<I", original, site - start, target)
+        struct.pack_into("<I", shifted, site - start, target + delta)
+    layout = Layout("shift", {})
+    check_caption_pointers(start, original, shifted, layout)
+    for site in sites:
+        wrong = shifted.copy()
+        wrong[site - start] ^= 1
+        with pytest.raises(SystemExit, match=f"caption pointer {site:#010x}"):
+            check_caption_pointers(start, original, wrong, layout)
 
 
 def test_oam_upload_table_and_its_callbacks_move_by_different_amounts():

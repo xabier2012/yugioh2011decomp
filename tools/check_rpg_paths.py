@@ -22,6 +22,7 @@ import rpg_refs
 import rpg_ws
 from check_map_models import REPLACEMENTS, MapModels, StoryArchives
 from check_shift import check, overlays
+from check_story_branches import StoryBranches
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -262,6 +263,7 @@ class StoryReplay(Replay):
             self.cpu.hook_add(UC_HOOK_CODE, self.intercept, name, begin=pc, end=pc)
         self.allocations, self.releases = [], []
         self.maps = MapModels(self, STACK, RETURN)
+        self.branches = StoryBranches(self)
 
     def word(self, site):
         return struct.unpack("<I", self.cpu.mem_read(site, 4))[0]
@@ -656,7 +658,7 @@ class StoryReplay(Replay):
             with self.maps.isolated():
                 self.check_model(label, script, handler, base, data)
 
-    def check_model(self, label, script, handler, base, data, *, expected_slot=None, scene=False):
+    def check_model(self, label, script, handler, base, data, *, expected_slot=None, kind="entry"):
         """Follow command 0x80 on an empty slot into the overlay 28 model loader."""
         cpu, addr = self.cpu, self.addr
         index, *arguments = struct.unpack("<10I", cpu.mem_read(data + 4, 40))
@@ -707,8 +709,7 @@ class StoryReplay(Replay):
             self.references += sum(n is not None for n in names)
         if self.trace:
             print(f"{label} model[{index}]={model} animation={animation}")
-        self.maps.load(label, index, slot, names, model, animation,
-                       replacement=expected_slot is not None and not scene, scene=scene)
+        return self.maps.load(label, index, slot, names, model, animation, kind=kind)
 
     def start_map_window(self, ip, data):
         check("pending map command", self.word(data), 0)
@@ -740,9 +741,10 @@ class StoryReplay(Replay):
             check(label + " IP", ip, 0x1B7)
             if struct.unpack("<9I", self.cpu.mem_read(data + 8, 36)) != row.arguments:
                 raise SystemExit(f"{label}: map arguments differ from bytecode")
-            self.check_model(label, script, handler, base, data, expected_slot=row.slot, scene=True)
+            self.check_model(label, script, handler, base, data, expected_slot=row.slot, kind="scene")
             self.until(self.addr["func_ov031_02162c88"] + 0x10C, returned)
             resume = returned
+        self.branches.check(stem, script)
         self.maps.check_scene(data + 4)
         if self.trace:
             print(f"{stem} scene OK, {len(loads)} independent slot releases and full reset")
@@ -783,7 +785,7 @@ class StoryReplay(Replay):
 
         def load_slot():
             expect(0x80, 0x1B7, index)
-            self.check_model(label, script, handler, base, data, expected_slot=index)
+            self.check_model(label, script, handler, base, data, expected_slot=index, kind="replacement")
             self.until(addr["func_ov031_02162c88"] + 0x10C, returned)
 
         def release_slot():
@@ -1390,6 +1392,7 @@ def verify_story(root, files, trace=()):
     if maps.scenes:
         print(f"{root} map scenes: {maps.scenes} scripts, {maps.scene_slots} slot releases, "
               f"{maps.scene_models} models, {maps.scene_nodes} layer nodes")
+    replay.branches.report(root)
     for path in sorted(set(maps.missing)):
         print(f"  lookup failed before decompression: {path}")
 

@@ -379,7 +379,13 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     door models and their auxiliary layers in `crs01` changes the
     files loaded in slots 1 and 2. Two save flags control a
     [release in dae05](formats/rpg_ws.md#a-conditional-release-in-dae05).
-    Next, automate the flag cases and follow commands 5 and 6.
+    The [variable index](formats/rpg_ws.md#find-save-variable-reads-and-writes)
+    locates direct reads and writes. The replay covers all four flag
+    pairs through the region read and the next command decision. In
+    [crs01](formats/rpg_ws.md#gate-models-in-crs01), 14 of 16 gate loads
+    complete. Editing two KR suffixes to KO loads the remaining models.
+    Next, follow the bg00 and bg73 requests in dae05 through command
+    0x400 and compare the separate 0x308 route with variable 0 set to 19.
     Verify which entries run in play before interpreting missing paths
     as visible failures.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and

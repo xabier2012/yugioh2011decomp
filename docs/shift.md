@@ -206,6 +206,15 @@ set the owner, previous node and ordinal. Stores at 0x021733D8,
 pointer on removal. Changing the first four bytes of slot 2's model
 after releasing slot 1 also failed the comparison.
 
+The [script branches](formats/rpg_ws.md#a-conditional-release-in-dae05)
+exercise ten more pointers in overlays 28 and 31, including the Thumb
+entry points for the Y rotation and variable setter. Flipping bit zero
+at each site failed individually in `shift`, `shift-ov028`, `shift-ov031`
+and `shift-handoff`. The base and `shift-handoff` replays each detected
+12 isolated instruction changes in RAM. They affected the rotation
+matrix, position, layer fields, scene words, language mask, region
+offset and variable reads or writes.
+
 Two more pointers at 0x021CF230 and 0x021CF240 in overlay 6 refer to
 local ARM functions at 0x021522F4 and 0x02152364. Overlay 2 uses those
 addresses for its dispatcher and stage table. The two functions in 6

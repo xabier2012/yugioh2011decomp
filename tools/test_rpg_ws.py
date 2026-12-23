@@ -73,6 +73,85 @@ def test_short_registration_block():
         ws.registrations(startup_code()[:0x11E])
 
 
+def variable_code(start=0x100):
+    code = bytearray(b"\x90" * (start + 0x84))
+    # Two real-mode wrappers with a four-byte data prefix. Keep the fixture
+    # independent of the signature builder and include forward and wrapped calls.
+    code[0x40:0x64] = bytes.fromhex(
+        "5299 a30800 89160a00 8bc399 a30c00 89160e00 c70604000009 c70606000000 a10801 5ac3"
+    )
+    code[0x64:0x7E] = bytes.fromhex("5299 a30800 89160a00 c70604000109 c70606000000 a10801 5ac3")
+    code[0:5] = bytes.fromhex("33c0 e85f00")
+    code[start:start + 6] = bytes.fromhex("b8b928 bbffff")
+    struct.pack_into("<BH", code, start + 6, 0xE8, (0x40 - start - 9) & 0xFFFF)
+    code[start + 9:start + 14] = bytes.fromhex("b8204e 33db")
+    struct.pack_into("<BH", code, start + 14, 0xE8, (0x40 - start - 17) & 0xFFFF)
+    return code
+
+
+@pytest.mark.parametrize("start", [0x100, 0x8100])
+def test_variable_calls(start):
+    assert ws.variable_calls(bytes(variable_code(start))) == [
+        ws.VariableCall(2, False, 0, None),
+        ws.VariableCall(start + 6, True, 0x28B9, start, -1, start + 3),
+        ws.VariableCall(start + 14, True, 20000, start + 9, 0, None),
+    ]
+
+
+def test_variable_listing_and_edit(tmp_path):
+    source = tmp_path / "test.lzws"
+    source.write_bytes(ws.Script(SCRIPT.source, 0, bytes(variable_code()), SCRIPT.data).pack())
+    stream = io.StringIO()
+    ws.list_variables(tmp_path, stream)
+    assert stream.getvalue().splitlines() == [
+        "script,call_offset,access,id,group,id_offset,value,value_offset",
+        "test,0x0002,read,0x0,variable,,,",
+        "test,0x0106,write,0x28b9,story_flag,0x0100,-1,0x0103",
+        "test,0x010e,write,0x4e20,profile_flag,0x0109,0,",
+    ]
+    code = ws.parse(source.read_bytes()).code
+    instructions = ws.instructions(code)
+    rows = [ins.row() for ins in instructions.values()]
+    for row in rows:
+        if row[0] == "0x0103":
+            row[2] = "0x1"
+    changed = ws.build_code(code, listing(rows))
+    assert ws.variable_calls(changed)[1].value == 1
+    assert changed[:0x104] == code[:0x104] and changed[0x106:] == code[0x106:]
+
+
+def test_computed_variable_write(tmp_path):
+    code = variable_code()
+    # Push destination 78, read variable 3, increment the result in BX and write back.
+    code[0x120:0x131] = bytes.fromhex("b84e00 50 b80300 e83aff 8bd8 43 58 e80fff")
+    source = tmp_path / "test.lzws"
+    source.write_bytes(ws.Script(SCRIPT.source, 0, bytes(code), SCRIPT.data).pack())
+    stream = io.StringIO()
+    ws.list_variables(source, stream)
+    assert stream.getvalue().splitlines()[-2:] == [
+        "test,0x0127,read,0x3,variable,0x0124,,",
+        "test,0x012e,write,0x4e,variable,0x0120,computed,",
+    ]
+
+
+@pytest.mark.parametrize("pos,byte,error", [
+    (0x54, 1, "wrappers"), (0x70, 1, "wrappers"), (0x100, 0xB9, "unknown variable ID"),
+    (0x183, 0xE8, "boundaries"), (0x3F, 0xB8, "boundaries"),
+])
+def test_bad_variable_calls(pos, byte, error):
+    code = variable_code()
+    code[pos] = byte
+    with pytest.raises(ValueError, match=error):
+        ws.variable_calls(bytes(code))
+
+
+def test_variable_range_edges():
+    for key, group in ((-1, "out_of_range"), (79, "variable"), (80, "out_of_range"),
+                       (10000, "story_flag"), (11279, "story_flag"), (11280, "out_of_range"),
+                       (20000, "profile_flag"), (20249, "profile_flag"), (20250, "out_of_range")):
+        assert ws.VariableCall(0, False, key, None).group == group
+
+
 def release_code():
     code = bytearray(b"\x90" * 0x204)
     code[0x1C4:0x1DE] = bytes.fromhex("5299 a30800 89160a00 c70604008100 c70606000000 a10801 5ac3")

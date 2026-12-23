@@ -65,6 +65,60 @@ Capstone's 16-bit x86 notation. The build checks instruction boundaries
 and operand ranges. It cannot establish whether a change is valid for
 the game interpreter. Test edited scripts in the game.
 
+## Find save variable reads and writes
+
+```sh
+python tools/rpg_ws.py variables extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J
+python tools/rpg_ws.py variables extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/dae05.lzws
+```
+
+Filter the CSV by `id` to find where a script tests or changes a value.
+The listing is an index. Edit the corresponding [code.csv](#edit-script-operands-and-data)
+in the exported script. Both offsets point to instruction starts in that
+file. `id_offset` identifies the AX immediate and `value_offset` identifies
+the BX immediate. A blank offset means the instruction has no editable
+immediate. In particular, XOR can supply zero. The listing prints signed
+values in decimal. Use their unsigned 16-bit encoding in `code.csv`.
+
+| Group | Decimal IDs | Direct reads | Direct writes |
+| --- | --- | ---: | ---: |
+| `variable` | 0–79 | 1,042 | 831 |
+| `story_flag` | 10,000–11,279 | 3,345 | 1,459 |
+| `profile_flag` | 20,000–20,249 | 150 | 360 |
+| Total | | 4,537 | 2,650 |
+
+**Verified statically.** Across 97 scripts the [scanner](../../tools/rpg_ws.py)
+finds the adjacent 0x900 and 0x901 wrappers by their stores, including
+the alignment prefix. The entry points are 0x1D41 and 0x1D65 in 95
+scripts, 0x1D1D and 0x1D41 in `debug_bustup_test` and `debug_map_o`.
+Both wrappers sign-extend AX. The setter also sign-extends BX. The
+scanner resolves direct near calls modulo 65536 at instruction boundaries.
+It follows a literal ID saved across a call with PUSH AX and POP AX.
+An independent pass over the ROM checked the call targets and all
+6,997 ID immediates against the instructions at the reported offsets.
+The other 190 calls clear AX with XOR. Of the 2,650 writes, 1,943
+use an immediate value, 559 clear BX with XOR and 148 have a
+computed value. The index describes local instruction
+sequences. It does not establish which calls execute or trace indirect
+accesses. In particular, flag 0x28C0 has reads but no direct write in
+this index.
+
+**Verified in the linked VM.** Overlay 31 sends command 0x900 at
+0x02164B54 to [Save_SetVariable](../../src/main/save_variables.c).
+Command 0x901 at 0x02164B68 calls `Save_GetVariable` and writes the
+result to data +0x104 via 0x02162BF4. The setter leaves this result
+word alone. The tests below check the actual stores, including a
+negative variable value. Flags accept only 0 or 1.
+
+To test a signed edit, find the write to variable 0 at call 0x9A11
+in `dae05`. Change the value at 0x9A0E from `0x15` to `0xfffe` in
+`code.csv`. Rebuild with `ninja pac` and run the [branch replay](#a-conditional-release-in-dae05)
+with `--rom build/eur/pac/yugioh2011_eur.nds`. Where the script reaches
+the setter, the stored halfword becomes −2. With `0x8000` it keeps the
+previous value because the setter accepts −32767 through 32767.
+In both edits only code bytes 0x9A0F and 0x9A10 changed. Restore
+`0x15` and run `ninja pac-sha1` after undoing the other edits.
+
 ## Edit script labels
 
 Use the UTF-8 `label.csv` in a fresh export. To add just this table
@@ -904,18 +958,24 @@ Door animations and the visible result in play remain unverified.
 
 #### A conditional release in dae05
 
-A separate experiment kept the VM running past the last load, before
-the independent slot tests. It used the linked [save variable functions](../../src/main/save_variables.c)
-to set flags in memory before entering each script. Resume at
-0x02162B94 and stop at 0x02165678 for each dispatch. Command 0x901
-at script IP 0x1D74 reads the ID at data +4. The handler at
-0x02164B68 calls `Save_GetVariable` and returns the result through
-0x02162BF4 at data +0x104.
+```sh
+python tools/check_rpg_paths.py build/eur build/eur/shift-ov031 --trace-story crs01 --trace-story dae05
+```
+
+The [branch replay](../../tools/check_story_branches.py) continues
+after the last initial map load, before any injected releases. Each
+case restores the live scene, interpreter stack, registers, profile
+settings and story save. It sets the test inputs in memory through
+the [save variable functions](../../src/main/save_variables.c), resumes
+at 0x02162B94 and stops at 0x02165678 for each dispatch. It checks
+the CALL return address immediately before the wrapper IP. An IP
+seen while fetching a jump operand alone does not prove a call.
 
 In `dae05`, call 0x99A9 reads flag 0x28B9. Only a set flag leads
 to the second read at 0x99B3. The script itself issues command 0x81
 at call 0x99BD in one of the four cases. All reach command 6 at
-IP 0x124. Check the slots before executing that command.
+IP 0x124. The live records, linked lists and heap agree with the
+independent single-slot tests.
 
 | 0x28B9 | 0x28C0 | Commands after the two loads | Live slots | Overlay count |
 | ---: | ---: | --- | --- | ---: |
@@ -923,13 +983,77 @@ IP 0x124. Check the slots before executing that command.
 | 1 | 0 | 0x901, 0x901, 0x81, 6 | 0 | 9 |
 | 1 | 1 | 0x901, 0x901, 6 | 0 and 1 | 12 |
 
-In `crs01`, call 0x6A82 reads flag 0x2898. Both branches reach
-command 5 at IP 0x110 with all three slots intact. To distinguish
-them, watch the IP at 0x02198304 +0x48. The clear case calls 0x10A
-from 0x6A8C. The set case jumps to the call at 0x6C2C. The base,
-`shift-ov031` and `shift-handoff` links agreed on all six cases.
-Use the linked addresses in shifted builds. The flag values here
-are test inputs. Their natural progression in play remains open.
+Command 6 at 0x02162C70 returns the entire region word at
+`gGameState + 0x30`. The script saves the low halfword at VM argument
+base +0x37D2. Each flag pair runs with four input sets. The last
+region is synthetic and distinguishes the word from the stored halfword.
+
+| Region | Variable 0 | Flags 0x295A, 0x295B | First command after the variable decisions |
+| --- | ---: | --- | --- |
+| 0 | 0 | 0, skipped | 0x400 at call 0x9A50, `bg73` |
+| 1 | 19 | both skipped | 0x308 at call 0x99E8 |
+| 2 | −1 | 1, 0 | 0x400 at call 0x9A2B, `bg00` |
+| 0x12340003 | 32767 | 1, 1 | 0x400 at call 0x9A50, `bg73` |
+
+The read at 0x99C8 tests variable 0 against 19. Only the other
+three cases reach the [write of 21](#find-save-variable-reads-and-writes)
+before the background decision. The replay stops at dispatch of
+0x308 or 0x400. The [background transfer test](#backgrounds-for-command-0x400)
+uses a different script.
+
+#### Gate models in crs01
+
+Call 0x6A82 reads flag 0x2898. The clear case calls 0x10A from
+0x6A8C and the set case from 0x6C2C. Both issue command 5 at IP
+0x110. Its handler at 0x02162C50 extracts the [profile language](save.md#profile)
+from bits 8–10 of `gSaveProfile + 0x2438`. The script chooses gate A
+or B respectively, then loads slot 3 through command 0x80. The
+original three map slots stay live.
+
+| Language | Gate A call | Gate B call | File suffix |
+| ---: | --- | --- | --- |
+| 0 | 0x6B04 | 0x6CA4 | JP |
+| 1 | 0x6B2D | 0x6CCD | EN |
+| 2 | 0x6B56 | 0x6CF6 | GE |
+| 3 | 0x6B7F | 0x6D1F | FR |
+| 4 | 0x6BA8 | 0x6D48 | IT |
+| 5 | 0x6BD1 | 0x6D70 | SP |
+| 6 | 0x6BFA | 0x6D98 | KR |
+| 7 | 0x6C23 | 0x6DC0 | EN, separate fallback strings |
+
+**Verified in the linked VM.** Fourteen loads complete. The other
+two request `crs01_gate_A_KR.LZnsbmd` and `crs01_gate_B_KR.LZnsbmd`.
+Both stop at the null path before decompression. These are additional
+to the eight missing paths in the first-load test. The PAC has the
+two models under `KO`. To test them, edit the replacement column of
+[paths.csv](#edit-resource-paths) at 0x2C9C and 0x2D7C, changing only
+`_KR.nsbmd` to `_KO.nsbmd`. Only data bytes 0x2CAF and 0x2D8F change.
+
+With both path edits and either signed edit in `dae05`, all 16 gate
+loads and 16 region cases passed on the base, `mod`, `shift`,
+`shift-ov028`, `shift-ov031` and `shift-handoff` links. Restoring
+the CSVs reproduced both scripts, the PAC and the ROM byte for byte.
+The unedited cases passed on all 19 links. These are controlled
+inputs. Whether language 6 reaches this path in European gameplay
+and how the gates appear on screen remain open.
+
+#### Map layer commands
+
+After each successful gate load, calls 0x6DCB, 0x6DD3 and 0x6DDB
+issue 0x84 for layers 1, 2 and 3 of slot zero. At 0x0217152C the
+game looks up the object at slot +4 + 4 × layer. At 0x02172E90
+it writes 1 at object +0x2A0 and clears +0x2A4. The test compares
+all live records after each call and stops at the read of variable
+0 from 0x6DE0. The visual effect of these two fields remains open.
+
+Separate dispatcher calls use the initial scene before the gate
+load. They check the neighboring handlers independently of the script.
+
+| Command | Verified changes |
+| --- | --- |
+| 0x82 | 0x02172E48 applies a Y rotation to the main object and first auxiliary object. Overlay 28 indexes the sine and cosine table with bits 4–15 of the angle. Inputs 0xABCD400F and 0xC000 give opposite quarter turns in the 3×3 matrices at object +0x30. |
+| 0x83 | 0x02172EB0 writes three position words at +0x18 through +0x20 of the same two objects. The other two layers of slot zero remain unchanged. |
+| 0x85 | 0x02162DF4 copies two words to story state +0x790 and +0x794. Their consumers remain open. |
 
 #### Editing map layers
 

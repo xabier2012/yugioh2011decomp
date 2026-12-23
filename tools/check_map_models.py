@@ -239,7 +239,7 @@ class MapModels:
             del story.releases[releases:]
             self.live = live
 
-    def load(self, label, index, slot, names, model, animation, *, replacement, scene):
+    def load(self, label, index, slot, names, model, animation, *, kind):
         story = self.replay
         cpu, addr, word = story.cpu, story.addr, story.word
         check("initialized map context", cpu.reg_read(UC_ARM_REG_R0), self.context)
@@ -279,23 +279,26 @@ class MapModels:
         check("model callback count", word(state + 0x38), ticks + len(self.payloads) + bound)
         if story.requests or story.reads != reads:
             raise SystemExit(f"{label}: unexpected model requests or reads {story.reads}")
-        if scene:
+        if kind == "scene":
             self.scene_models += len(self.payloads)
-        elif replacement:
+        elif kind == "replacement":
             self.extra_models += len(self.payloads)
-        else:
+        elif kind == "entry":
             self.loaded += len(self.payloads)
             self.animated += bool(self.animation)
+        elif kind != "gate":
+            raise ValueError(f"unknown map load kind {kind!r}")
         if missing:
             check("missing path", cpu.reg_read(UC_ARM_REG_R0), 0)
             check("missing member", story.blob is None and story.path == missing, True)
             check("first layer before failure", word(slot + 4), self.objects if bound else 0)
-            if replacement or scene:
+            if kind in ("replacement", "scene"):
                 raise SystemExit(f"{label}: missing map resource {missing}")
-            self.missing.append(missing)
+            if kind == "entry":
+                self.missing.append(missing)
         else:
             self.check_layers(label, index, slot, layers, animation, before)
-            if not replacement and not scene:
+            if kind == "entry":
                 # Compare the single-slot command and the scene reset from the
                 # same loaded map. Reuse the load command's slot argument for 0x81.
                 with self.saved_allocations():
@@ -306,8 +309,9 @@ class MapModels:
                 self.release_all()
                 self.completed += 1
         if story.trace:
-            outcome = f"missing {missing}" if missing else ("slot live" if replacement or scene else "slot released")
+            outcome = f"missing {missing}" if missing else ("slot released" if kind == "entry" else "slot live")
             print(f"{label} loaded {len(self.payloads)} models, {outcome}")
+        return missing
 
     def observe_release(self, cpu, pc, size, user):
         self.release_calls.append((cpu.reg_read(UC_ARM_REG_R0), cpu.reg_read(UC_ARM_REG_LR)))

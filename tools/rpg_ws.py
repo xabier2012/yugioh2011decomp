@@ -4,6 +4,7 @@
 Usage:
     python tools/rpg_ws.py map-loads extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/crs01.lzws
     python tools/rpg_ws.py map-releases extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/dae05.lzws
+    python tools/rpg_ws.py variables extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J
     python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac extract/eur_pac/rpg_ws
     python tools/rpg_ws.py build source.lzws edits/source.lzws build/source.lzws
 """
@@ -134,6 +135,109 @@ def list_registrations(source: Path, stream: TextIO) -> None:
         writer.writerow([row.slot, f"0x{row.operand:04x}", f"0x{row.target:04x}"])
 
 
+def ax_wrapper(prefix: int, command: int, *, bx=False) -> bytes:
+    """Save DX, sign-extend AX and optional BX, issue the command and return its low result."""
+    setup = struct.pack("<3sHHH", b"\x52\x99\xa3", prefix + 4, 0x1689, prefix + 6)
+    if bx:
+        setup += struct.pack("<4sHHH", b"\x8b\xc3\x99\xa3", prefix + 8, 0x1689, prefix + 10)
+    return setup + struct.pack(
+        "<6HBH2s", 0x06C7, prefix, command, 0x06C7, prefix + 2, 0, 0xA1, prefix + 0x104, b"\x5a\xc3",
+    )
+
+
+@dataclass(frozen=True)
+class VariableCall:
+    call: int
+    write: bool
+    key: int
+    key_offset: int | None
+    value: int | None = None
+    value_offset: int | None = None
+
+    @property
+    def group(self) -> str:
+        if 0 <= self.key < 80:
+            return "variable"
+        if 10000 <= self.key < 11280:
+            return "story_flag"
+        if 20000 <= self.key < 20250:
+            return "profile_flag"
+        return "out_of_range"
+
+
+def variable_calls(code: bytes) -> list[VariableCall]:
+    """List direct accesses, following literal IDs across the observed BX calculations."""
+    prefix = (len(code) + 1) & 14
+    setter = ax_wrapper(prefix, 0x900, bx=True)
+    pair = setter + ax_wrapper(prefix, 0x901)
+    write = code.find(pair)
+    if write < 0 or code.find(pair, write + 1) >= 0:
+        raise ValueError("expected one pair of save variable wrappers")
+    read = write + len(setter)
+    wrappers = set()
+    rows = []
+    end = 0
+    ax = bx = saved = None
+    for pc, size, mnemonic, operands in Cs(CS_ARCH_X86, CS_MODE_16).disasm_lite(code, 0):
+        end = pc + size
+        ins = code[pc:end]
+        if pc in (read, write):
+            wrappers.add(pc)
+        if size == 3 and ins[0] == 0xE8:
+            target = (end + int.from_bytes(ins[1:], "little")) & 0xFFFF
+            if target in (read, write):
+                if ax is None:
+                    raise ValueError(f"unknown variable ID before call at {pc:#x}")
+                value = bx if target == write and bx is not None else (None, None)
+                rows.append(VariableCall(pc, target == write, *ax, *value))
+            # A caller can save the destination ID across a call, move its
+            # result to BX, optionally increment BX and pop AX.
+            ax = bx = None
+        elif size == 3 and ins[0] == 0xB8:
+            ax = int.from_bytes(ins[1:], "little", signed=True), pc
+            bx = None
+        elif ins == b"\x33\xc0":
+            ax, bx = (0, None), None
+        elif size == 3 and ins[0] == 0xBB:
+            bx = int.from_bytes(ins[1:], "little", signed=True), pc
+        elif ins == b"\x33\xdb":
+            bx = (0, None)
+        elif ins == b"\x50":
+            saved = ax
+        elif ins == b"\x58":
+            ax, saved = saved, None
+        elif mnemonic in ("mov", "inc", "add", "shl") and operands.split(",")[0] in ("ax", "bx", "cx", "dx"):
+            # Register copies, increments and indexed table reads produce
+            # computed values. Do not treat earlier literals as the result.
+            if operands.startswith("ax"):
+                ax = None
+            elif operands.startswith("bx"):
+                bx = None
+        elif mnemonic == "mul":
+            ax = None
+        else:
+            ax = bx = saved = None
+    if end != len(code) or wrappers != {read, write}:
+        raise ValueError("invalid instruction boundaries for save variable calls")
+    return rows
+
+
+def list_variables(source: Path, stream: TextIO) -> None:
+    def offset(pos):
+        return "" if pos is None else f"0x{pos:04x}"
+
+    paths = sorted(source.rglob("*.lzws")) if source.is_dir() else [source]
+    if not paths:
+        raise ValueError(f"no scripts in {source}")
+    writer = csv.writer(stream, lineterminator="\n")
+    writer.writerow(["script", "call_offset", "access", "id", "group", "id_offset", "value", "value_offset"])
+    for path in paths:
+        for row in variable_calls(parse(path.read_bytes()).code):
+            value = "computed" if row.write and row.value is None else row.value
+            writer.writerow([path.stem, offset(row.call), "write" if row.write else "read", hex(row.key),
+                             row.group, offset(row.key_offset), value, offset(row.value_offset)])
+
+
 @dataclass(frozen=True)
 class MapRelease:
     start: int
@@ -145,12 +249,7 @@ def map_releases(code: bytes) -> list[MapRelease]:
     """Find direct calls to BYYP's command 0x81 wrapper with a literal slot in AX."""
     wrapper = 0x1C4
     prefix = (len(code) + 1) & 14
-    # Save DX, sign-extend AX into the slot at data + 4, write the
-    # two command halves, read the result at +0x104 and restore DX.
-    expected = struct.pack(
-        "<3sHHH6HBH2s", b"\x52\x99\xa3", prefix + 4, 0x1689, prefix + 6,
-        0x06C7, prefix, 0x81, 0x06C7, prefix + 2, 0, 0xA1, prefix + 0x104, b"\x5a\xc3",
-    )
+    expected = ax_wrapper(prefix, 0x81)
     if code[wrapper:wrapper + len(expected)] != expected:
         raise ValueError("unexpected command 0x81 wrapper")
     previous = b""
@@ -546,6 +645,8 @@ def main() -> None:
     loads.add_argument("source", type=Path)
     releases = commands.add_parser("map-releases", help="list direct calls to release a map slot")
     releases.add_argument("source", type=Path)
+    variables = commands.add_parser("variables", help="index save variable reads and writes in a script or tree")
+    variables.add_argument("source", type=Path)
     dump = commands.add_parser("export", help="split one script or a directory tree")
     dump.add_argument("source", type=Path)
     dump.add_argument("output", type=Path)
@@ -571,6 +672,8 @@ def main() -> None:
         list_map_loads(args.source, sys.stdout)
     elif args.command == "map-releases":
         list_map_releases(args.source, sys.stdout)
+    elif args.command == "variables":
+        list_variables(args.source, sys.stdout)
     elif args.command == "export":
         export(args.source, args.output, paths_only=args.paths_only, labels_only=args.labels_only)
     else:

@@ -299,8 +299,8 @@ the fourth participant from the story value to the script value.
 connects the little-endian readers to the post-duel handlers. Its 1,408
 bytes and 87 text relocations bring the complete unit to 14 functions,
 1,940 bytes and 131 text relocations. The continuous stretch linked from C
-at 0x02014FF0–0x0201CCD8 covers 221 functions in 41 complete code units
-with 1,394 text relocations.
+at 0x02014FF0–0x0201D1B4 covers 230 functions in 42 complete code units
+with 1,407 text relocations.
 
 Overlay 31 passes a record and a name for [command 0xA81](formats/rpg_ws.md#commands-0xa81-and-0xa82).
 The routine copies the name, reads four slots and selects the source of
@@ -1051,6 +1051,40 @@ The last table contains [values that resemble pointers](dsd_fixes.md#15-sound-wo
 The calls at 0x0201CC80 and 0x0201CC9A select the writer with or
 without a screen map. Both unroll sixteen word stores for each
 [expanded tile](formats/ntbg.md#alternate-background-loading).
+
+## Tile copies and cell animation
+
+The fourth function in [display_expand.c](../src/main/display_expand.c),
+`Display_CopyTileRect` at 0x0201CCD8, adds 956 bytes, six relocations
+and a 16-byte [shift table](dsd_fixes.md#tile-copy-table). All 18 call
+sites are in overlay 3. At 0x02150AA8 and 0x02150AF8 the caller copies
+4-bit tiles 15 and 17 to x = 4 and 12 in a four-column OBJ buffer.
+At 0x0218949C it selects 8-bit pixels and starts at y = 15.
+
+The source row is always four or eight bytes. The two source dimensions
+and destination height do not limit the copy. A single scratch allocation
+serves all rows. At the right edge, the function skips stores into the
+next tile but can still read a partial final word there. In 4-bit mode,
+a nonzero source index enables color replacement. Of the pixels preceding
+x in the first halfword, only the one immediately before x survives when
+x modulo eight is 1 or 3. At other offsets all preceding nibbles in that
+halfword clear. The trailing pixels retain their original values.
+
+[display_cell.c](../src/main/display_cell.c) covers 0x0201D094–0x0201D1B4.
+Its eight functions contribute 282 code bytes, six alignment bytes and
+seven relocations. The empty entry point precedes the animation controls.
+The [allocator](../src/main/display_cell_alloc.c) at 0x0201D974 initializes
+one 0x58-byte player per sequence through the [G2D library](arm9_main.md#sdk).
+The active flag, frame clock and sequence pointer are at +0x0C, +0x10 and
++0x1C. A valid frame selection resets the clock and updates the cell at +0x30.
+
+`Display_DrawCell` stages up to 128 objects at 0x02111168. It prepends
+them in reverse to preserve source order in the [sprite list](#sprite-buffers).
+Each six-byte copy leaves the affine halfword intact. Tile offsets use
+32 bytes shifted by the engine's OBJ setting. Palette offsets below 512
+use 32-byte banks and larger offsets use 512-byte banks. Callers need
+a nonempty cell and enough free sprites for the returned head to be valid.
+See the [linked execution checks](shift.md#tile-copies-and-cells).
 
 ## NTTX texture loading
 

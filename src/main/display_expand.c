@@ -1,9 +1,21 @@
-// Expand packed NTBG background tiles to 256-color character memory.
+// Expand NTBG tiles and copy pixel rectangles into tiled character memory.
 #pragma thumb on
 
 #include "display_target.h"
+#include "heap.h"
 
 #include <os.h>
+
+enum {
+    TILE_SIDE = 8,
+    TILE_BYTES_8BPP = 64,
+    TILE_BYTES_4BPP = 32,
+    // Distance in halfwords from the end of one row to the same row of the next tile.
+    GAP_8BPP = 28,
+    GAP_4BPP = 14
+};
+
+static s32 sPixelShifts[4] = { 0, 4, 8, 12 };
 
 // Duplicate the palette number into the high nibble of each pixel.
 static u16 sPaletteBits[16] = {
@@ -166,4 +178,119 @@ s32 Display_LoadExpandedGraphics(ScriptLoadTarget *target) {
     }
     DC_StoreAll();
     return 0;
+}
+
+// Copy a rectangle from a single 8x8 tile.
+// Only the destination column count affects addressing. Callers must bound the height.
+void Display_CopyTileRect(s32 color256, const u8 *src, s32 srcColumns, s32 srcRows, u8 *dst,
+                          s32 columns, s32 rows, s32 x, s32 y, s32 width, s32 height,
+                          s32 fromColor, s32 toColor) {
+    s32 cursor, word;
+
+    if (color256 == 1) {
+        u16 *line;
+        s32 row;
+        u16 *out;
+        s32 limit;
+        s32 words;
+        u32 odd = x % 2;
+
+        limit = 4 - (x % TILE_SIDE) / 2;
+        words = (width + 2) / 2u;
+        line = Heap_Alloc(words * sizeof(u16), 4, 0);
+        for (row = 0; row < height; row++) {
+            MI_CpuFill8(line, 0, words * sizeof(u16));
+            // Reusing the signed cursor for byte alignment keeps the original spill order.
+            cursor = odd;
+            out = (u16 *)(dst + (y % TILE_SIDE * 8 + y / TILE_SIDE * (columns * TILE_BYTES_8BPP)
+                                 + x % TILE_SIDE + x / TILE_SIDE * TILE_BYTES_8BPP) - cursor);
+            cursor = 0;
+            if (odd) {
+                line[0] |= (u16)(out[0] & 0xFF);
+                for (cursor = 1; cursor < width + 1; cursor++) {
+                    line[cursor / 2] |= (u16)(src[cursor - 1] << (cursor % 2 * 8));
+                }
+            } else {
+                for (; cursor < width; cursor++) {
+                    line[cursor / 2] |= (u16)(src[cursor] << (cursor % 2 * 8));
+                }
+            }
+            if (cursor % 2) {
+                u16 *last = line + cursor / 2;
+                s32 skip;
+                if (cursor / 2 >= limit) {
+                    skip = GAP_8BPP;
+                } else {
+                    skip = 0;
+                }
+                *last |= (u16)((out + cursor / 2)[skip] & 0xFF00);
+                cursor++;
+            }
+            for (word = 0; word < cursor / 2; word++) {
+                if (word < limit) {
+                    out[word] = line[word];
+                } else if (x / TILE_SIDE < columns - 1) {
+                    out[word + GAP_8BPP] = line[word];
+                }
+            }
+            src += 8;
+            y++;
+        }
+        Heap_Free(line);
+    } else {
+        u16 *line;
+        s32 row;
+        u16 *out;
+        s32 limit;
+        s32 start, pixel, slot;
+        s32 words;
+
+        limit = 2 - (x % TILE_SIDE) / 4;
+        words = (width + 6) / 4;
+        line = Heap_Alloc(words * sizeof(u16), 4, 0);
+        for (row = 0; row < height; row++) {
+            MI_CpuFill8(line, 0, words * sizeof(u16));
+            start = (x / 2) % 2;
+            out = (u16 *)(dst + (y % TILE_SIDE * 4 + y / TILE_SIDE * (columns * TILE_BYTES_4BPP)
+                                 + (x % TILE_SIDE) / 2 + x / TILE_SIDE * TILE_BYTES_4BPP) - start);
+            cursor = 0;
+            // BYYP preserves at most one leading nibble, at the preceding byte boundary.
+            for (start = (x % TILE_SIDE) / 2 * 2; start < x % TILE_SIDE; start++) {
+                line[cursor] |= (u16)(out[cursor] & (15 << (start * 4)));
+                if (start == 3) {
+                    cursor++;
+                }
+            }
+            for (pixel = 0; pixel < width; pixel++) {
+                s32 color = (src[pixel / 2] & (15 << (pixel % 2 * 4))) >> (pixel % 2 * 4);
+                if (fromColor && fromColor == color) {
+                    color = toColor;
+                }
+                slot = (start + pixel) % 4;
+                line[cursor] |= (u16)(color << sPixelShifts[slot]);
+                if (slot == 3) {
+                    cursor++;
+                }
+            }
+            s32 end = (start + pixel) % 4;
+            if (end) {
+                u16 *last = line + cursor;
+                s32 skip = cursor >= limit ? GAP_4BPP : 0;
+                for (; end < 4; end++) {
+                    *last |= (u16)((out + cursor)[skip] & (15 << (end * 4)));
+                }
+                cursor++;
+            }
+            for (word = 0; word < cursor; word++) {
+                if (word < limit) {
+                    out[word] = line[word];
+                } else if (x / TILE_SIDE < columns - 1) {
+                    out[word + GAP_4BPP] = line[word];
+                }
+            }
+            src += 4;
+            y++;
+        }
+        Heap_Free(line);
+    }
 }

@@ -1126,6 +1126,33 @@ farther into RAM at 0x021111DC. The addresses above use the base
 link for the literal sites. These checks cover CPU copies and register
 state. DMA timing and the displayed pixels remain outside this replay.
 
+#### Tile copies and cells
+
+```sh
+python tools/check_display_cells.py build/eur build/eur/mod build/eur/shift build/eur/shift-ov003 build/eur/shift-handoff
+```
+
+The [replay](../tools/check_display_cells.py) compares the ordered
+halfword writes with a pixel model in 258 cases. It checks scratch
+allocation, clearing, release and guards across tile boundaries and
+at the right edge. Overlay 3's ARM routine at 0x021509D4 runs all
+four combinations of flags 4 and 8 plus the opposite-side exit.
+The query result and heap addresses are supplied by the test. The
+OBJD lookup, tile copies and VRAM clear run from the linked image.
+
+A two-frame fixture exercises the [cell player](code_progress.md#tile-copies-and-cell-animation),
+including a rejected frame, pause and resume. Six lists exercise
+both engines with 3, 128 and 129 source objects, null transforms and
+palette offsets 511, 512 and 1536. The test checks the staged OAM
+attributes, untouched affine halfwords, bucket links and returned head.
+These checks end in emulated memory before hardware rendering.
+
+In `shift`, the literals move 64 bytes. The one at 0x0201D090 follows
+the pixel shifts by 96 bytes, 0x0201D0A4 follows the ARM frame setter
+by 64, and 0x0201D1A0, 0x0201D3DC and 0x0201D6A0 follow the shared
+buffer by 128. Flipping one bit in each linked pointer separately
+failed the static check in `shift`, `shift-ov003` and `shift-handoff`.
+
 #### Deck checks in overlay 6
 
 Run the [deck replay](../tools/check_deck_limits.py) as part of the transition tests.

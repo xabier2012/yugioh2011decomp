@@ -743,6 +743,17 @@ despite identical bytes and relocations. With it the whole unit scores
 offset or the first instruction after the interior pool lowered the score
 in all seven trials. `ninja dis` still shows the last pool as instructions.
 
+## Tile copy table
+
+Keep the four words at 0x020AAC20 local to `display_expand.c` as
+`sPixelShifts`. The literal at 0x0201D090 reads the base of this table
+of shifts (0, 4, 8, 12). It precedes the three expansion tables in
+data, while its only user follows their readers in code. Putting the
+copier in a separate object creates conflicting section orders in dsd.
+The combined unit spans 0x0201C1BC–0x0201D094 in text and
+0x020AAC20–0x020AAF50 in data. Keep the 0x400-byte object buffer
+at 0x02111168 global for all three cell drawing paths.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

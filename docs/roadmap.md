@@ -86,7 +86,7 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    The [partner and opponent setters](code_progress.md#partner-and-opponent-slots)
    and [duelist transfers](code_progress.md#duelist-transfers) connect
    these units to the duel setup routines. The continuous run from
-   0x02014FF0 to 0x0201CCD8 includes [story modes 8 and 9](code_progress.md#story-modes-8-and-9),
+   0x02014FF0 to 0x0201D1B4 includes [story modes 8 and 9](code_progress.md#story-modes-8-and-9),
    [link duel setup](code_progress.md#link-duel-setup),
    [duel round progression](code_progress.md#duel-round-progression),
    [starter decks and display names](code_progress.md#starter-decks-and-display-names),
@@ -100,12 +100,13 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [NTBG block lookup](code_progress.md#ntbg-block-lookup),
    [palette and screen transfers](code_progress.md#palette-and-screen-transfers),
    [NTBG graphics loading](code_progress.md#ntbg-graphics-loading),
-   [NTTX texture loading](code_progress.md#nttx-texture-loading)
-   and [NTBG tile expansion](code_progress.md#ntbg-tile-expansion).
-   It covers 221 functions and 1,394 text relocations. Next, trace the
-   overlay 3 calls at 0x02150AA8 and 0x02150AF8 into 0x0201CCD8.
-   Identify the argument layout and compare the two branches' memory
-   writes and temporary allocations before linking the next unit.
+   [NTTX texture loading](code_progress.md#nttx-texture-loading),
+   [NTBG tile expansion](code_progress.md#ntbg-tile-expansion)
+   and [tile copies and cell animation](code_progress.md#tile-copies-and-cell-animation).
+   It covers 230 functions and 1,407 text relocations. Next, compare
+   the draw paths at 0x0201D1B4 and 0x0201D410 with the basic cell
+   submission path. Track affine coefficients through 0x0201D3F4
+   and verify the resulting object lists on both displays.
    The [0xA81 replay](formats/rpg_ws.md#commands-0xa81-and-0xa82)
    covers mode 1, kinds 3–5 and modes 5–9. It still intercepts the loaders.
    Exercise the whole path through deck loading and display in a duel.

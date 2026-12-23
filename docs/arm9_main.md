@@ -69,10 +69,14 @@ name also rests on its neighbours or on how it is called. Sorted by address.
 | 0x0203d0d4 | `MTX_LookAt` | TwlSDK FX | `(camPos, camUp, target, mtx)`: normalizes `camPos - target`, gets the other two axes with cross products, and stores the three as columns with minus their dot products with `camPos` in the fourth row | verified |
 | 0x0203d604 | `MTX_PerspectiveW` | TwlSDK FX | `(fovySin, fovyCos, aspect, near, far, scaleW, mtx)`: fills a 4x4 projection matrix through the hardware divider, with `-scaleW` at [2][3]. Called by `G3i_PerspectiveW_` | likely |
 | 0x0203ddc8 | `VEC_Fx16Normalize` | TwlSDK FX | `(src, dest)`: squares and adds three 16-bit components, and scales them by the inverse square root (hardware divider and square root) | verified |
+| 0x0203e328 | `NNS_G2dGetAnimSequenceByIdx` | NitroSystem G2D | Index the array at bank +4 with a 16-byte stride. An index at or beyond the sequence count returns null. | verified behavior, likely API name |
 | 0x0203efdc, 0x0203eff0 | `func_0203efdc`, `func_0203eff0` | NitroSystem G2D | The [upload table](shift.md#tutorial-oam-transfers) selects the sub or main OAM base and forwards the source, destination and size to `MIi_CpuCopy16`. | verified behavior |
 | 0x0203f000, 0x0203f0d4 | `func_0203f000`, `func_0203f0d4` | NitroSystem G2D | Initialize three sets of buffers and reserve object and affine ranges. Duel setup reserves 128 objects and 32 matrices on engines 0 and 1. | verified behavior |
 | 0x0203f398 | `NNS_G2dEntryOamManagerOam` | NitroSystem G2D | 146 references. Checks the manager's remaining capacity, then copies three halfwords per eight-byte object into the buffer at 0x02129820 + engine × 0x540 + 0x100. Returns 0 on overflow and 1 on success. The upload routine at 0x0203f5fc uses the same base. | verified behavior, likely API name |
 | 0x0203f5fc, 0x0203f924, 0x0203fa64 | `func_0203f5fc`, `func_0203f924`, `func_0203fa64` | NitroSystem G2D | Upload, reset and return remaining capacity. With manager +0x14 clear, upload separates attributes from affine coefficients and reset hides objects without clearing their other attributes. | verified for the [duel managers](shift.md#tutorial-oam-transfers) |
+| 0x02040350, 0x0204038c | `NNS_G2dInitCellAnimation`, `NNS_G2dSetCellAnimationSequence` | NitroSystem G2D | Store the cell bank at +0x34, initialize the transform at +0x3c and bind a sequence. The second routine calls 0x02040274 to select the cell. | verified behavior, likely API names |
+| 0x020403a4, 0x020403c4 | `NNS_G2dTickCellAnimation`, `NNS_G2dSetCellAnimationCurrentFrame` | NitroSystem G2D | Update the cell through 0x02040274 only when the controller at 0x0203ebc0 or 0x0203ed54 reports a change. The [player test](shift.md#tile-copies-and-cells) covers a stopped clock and an invalid index. | verified behavior, likely API names |
+| 0x0204040c | `NNS_G2dMakeCellToOams` | NitroSystem G2D | Limit the count to the output capacity. With null transforms, copy six bytes per object into eight-byte slots. Called by all three main cell draw paths. | verified for null transforms, likely API name |
 | 0x0204abe8 | `NNS_G3dInit` | NitroSystem G3D | Calls `G3X_Init` and an init function of its own, then sets the geometry FIFO interrupt condition (GXSTAT bits 30-31 = 2) | likely |
 | 0x0204f308 | `NNS_GfdInitFrmTexVramManager` | NitroSystem GFD | `(slotCount, useAsDefault)`: resets a table of texture VRAM regions of 0x20000 and 0x10000 bytes; with the flag it installs its allocate function (0x0204f408, which returns a key: address >> 3, size >> 4 from bit 16, bit 31 for 4x4-compressed textures) and a free function that does nothing | likely |
 | 0x0204f578 | `NNS_GfdInitFrmPlttVramManager` | NitroSystem GFD | `(size, useAsDefault)`: resets a head and a tail over `size` bytes of palette VRAM; with the flag it installs its allocate function (0x0204f5c4: 8- or 16-byte alignment, 4-color palettes below 0x10000) and a free function that does nothing | likely |
@@ -229,6 +233,10 @@ and `libs/msl/include/`.
 | 0x0201b514-0x0201b5e0 | [NTBG block lookup](../src/main/ntbg.c) | Walk the file by block size. Return the palette byte count, colors, map or tile data. Both portrait loaders use `Ntbg_GetObjectTiles` to skip the [aligned OBJD table](formats/ntbg.md#objd-tiles). | [matching C](code_progress.md#ntbg-block-lookup) |
 | 0x0201b5e0-0x0201ba04 | [NTBG transfers](../src/main/display_ntbg.c) | Load ordinary or extended palettes, adjust map entries, select screen blocks and copy whole maps or cropped rows. | [matching C](code_progress.md#palette-and-screen-transfers) |
 | 0x0201ba04-0x0201c0b4 | [NTBG graphics loading](../src/main/display_graphics.c) | Split BGDT crops, clear packed 4-bit pixels, load OBJD tables and dispatch blocks by tag. | [matching C](code_progress.md#ntbg-graphics-loading) |
+| 0x0201c0b4-0x0201c1bc | [Texture loading](../src/main/display_graphics.c) | Walk texture and palette blocks from either transfer queue. | [matching C](code_progress.md#nttx-texture-loading) |
+| 0x0201c1bc-0x0201d094 | [Tile writers](../src/main/display_expand.c) | Expand packed pixels with or without map updates and copy single-tile rectangles across destination tiles. | [matching C](code_progress.md#ntbg-tile-expansion) |
+| 0x0201d094-0x0201d1b4 | [Cell controls and submission](../src/main/display_cell.c) | Control playback and prepend objects to a sprite bucket on either display. | [matching C](code_progress.md#tile-copies-and-cell-animation) |
+| 0x0201d974-0x0201d9b4 | [Cell allocation](../src/main/display_cell_alloc.c) | Allocate and initialize a player for every sequence in the bank. | [matching C](code_progress.md#tile-copies-and-cell-animation) |
 | 0x02022bf4-0x02022d70 | [`src/main/card_info.c`](../src/main/card_info.c) | [Card information panel](#card-information-panel), including the link icon, animation cleanup, description mask and nine shared slots at 0x021115b8 | verified code and slot storage, original file start open |
 | 0x02022d70-0x02023750 | `src/main/card_lists.c` | Frames, types, artworks, names, summoning conditions, Spell Speeds, turn counts, level-up lines and Speed Spells. The 39 tables occupy 0x0209ba10-0x0209c56c. No caller for the 12 cids at 0x0209bacc has been found. The preceding function at 0x02022d08 shares globals with 0x02022cec and 0x02022cb8, and the preceding table at 0x0209b984 is used at 0x02022180 | verified code and data, original file boundary likely |
 | 0x02023750-0x020240f0 | `src/main/card_archetype.c` | The archetypes: 112 tests reached by number through `Card_IsInArchetype` (table `sArchetypeChecks`) and eight more functions outside the table, nearly all a binary search of one list of cids (`.rodata` 0x0209c56c-0x0209d298). `include/card_archetype.h` labels 105 of the 112 (`ARCHETYPE_*`) | verified (code); names from the lists, see Names |
@@ -369,11 +377,10 @@ beyond what the code proves.
 
 Still `func_`, on purpose: the pair that sets and reads `sScriptSystem.unk_0C` (0x02024834,
 0x02024844), the pair that sets and clears bits in two masks of a 3D object (0x02028e34,
-0x02028e78), the two empty functions of `duel_setup.c`, and the library functions that are not
-identified yet: the model library in ITCM (`func_01ff....`, called from `script_obj3d.c`) and
-`func_0203e328` and `func_02040350` (called from `func_0201d974.c`). Library functions get
-their names when they are identified from the library side (the SDK table above), not from how
-the game uses them.
+0x02028e78), the two empty functions of `duel_setup.c`, the empty display
+hook at 0x0201d094 and the unidentified model library functions in ITCM
+(`func_01ff....`, called from `script_obj3d.c`). The SDK table above
+records the library-side evidence for each identification.
 
 ## Return sequences that look unusual (resolved)
 

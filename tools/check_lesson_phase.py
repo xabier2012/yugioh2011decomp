@@ -24,7 +24,7 @@ LOAD = "func_ov003_0217e920"
 SELECT = "func_ov003_0217e814"
 HIT = "func_ov003_0217ed44"
 DRAW = "func_ov003_0217f068"
-ADVANCE = "func_020403a4"
+ADVANCE = "NNS_G2dTickCellAnimation"
 # Initial hand, deck and optional opposing field slot (index, +0x40 value, +0x44 flags).
 DRAW_CASES = (
     ((), (), None),

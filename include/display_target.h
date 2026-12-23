@@ -70,6 +70,9 @@ s32 Display_LoadObject(ScriptLoadTarget *target, NtbgObject *object);
 s32 Display_LoadGraphics(ScriptLoadTarget *target);
 s32 Display_LoadTexture(const NtbgHeader *header, s32 textureOffset, s32 paletteOffset);
 s32 Display_LoadExpandedGraphics(ScriptLoadTarget *target);
+void Display_CopyTileRect(s32 color256, const u8 *src, s32 srcColumns, s32 srcRows, u8 *dst,
+                          s32 columns, s32 rows, s32 x, s32 y, s32 width, s32 height,
+                          s32 fromColor, s32 toColor);
 
 u16 *Display_GetScreenBase(s32 layer);
 u8 *Display_GetCharBase(s32 layer);

@@ -192,10 +192,15 @@ src/main/display_graphics.c:
 
 src/main/display_expand.c:
     complete
-    .text       start:0x0201c1bc end:0x0201ccd8
-    .data       start:0x020aac30 end:0x020aaf50
+    .text       start:0x0201c1bc end:0x0201d094
+    .data       start:0x020aac20 end:0x020aaf50
 
-src/main/func_0201d974.c:
+src/main/display_cell.c:
+    complete
+    .text       start:0x0201d094 end:0x0201d1b4
+    .bss        start:0x02111168 end:0x02111568
+
+src/main/display_cell_alloc.c:
     complete
     .text       start:0x0201d974 end:0x0201d9b4
 

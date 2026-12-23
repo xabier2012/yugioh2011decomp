@@ -45,11 +45,11 @@ functions of ARM9 main, now in `src/main/`, gave:
 | `2.0/base` to `2.0/sp2p4` | 5 |
 | `1.2/base` to `1.2/sp4` | 0 |
 
-`2.0/*` differs in `func_020181f8`, `DuelSetup_InitMode0`, `DuelSetup_InitMode8`, `func_0201d974`,
+`2.0/*` differs in `func_020181f8`, `DuelSetup_InitMode0`, `DuelSetup_InitMode8`, `Display_AllocCellAnimations`,
 `Card_IsInSameNameRing` and `Script_Init` (register allocation and scheduling); `1.2/*` uses another
 prologue and epilogue.
 
-- **Optimization `-O4,s`** (size). With `-O4,p` the loop of `func_0201d974` is laid out
+- **Optimization `-O4,s`** (size). With `-O4,p` the loop of `Display_AllocCellAnimations` is laid out
   differently, and `DuelSetup_InitMode8` and `func_020181f8` stop matching. `-O2,s`, `-O3,s` and
   `-O4,s` gave the same code for every function tried, so the level itself is not proven.
 - **ARM overlays:** three ARM functions of overlay 1 (`src/ov001/`) and the C++ constructor
@@ -92,12 +92,17 @@ License Finder" window and waits, and `dsi/*` fails with "License check failed".
 ### Testing a compiler or a flag
 
 ```sh
-python tools/mwcc_scan.py src/main/func_0201d974.c func_0201d974            # every version
-python tools/mwcc_scan.py f.c func_0201d974 --compilers dsi/1.2p1 --flags "-O4,p"
-python tools/mwcc_scan.py f.c func_0201d974 --show dsi/1.2p1                  # aligned listing
-python tools/mwcc_scan.py tries.c func_0201d974 --variants                    # several forms at once
-python tools/mwcc_scan.py test.c --asm --flags "-O1"                          # what mwcc emits, no target
+python tools/mwcc_scan.py src/main/display_cell_alloc.c Display_AllocCellAnimations
+python tools/mwcc_scan.py src/main/display_cell_alloc.c Display_AllocCellAnimations --compilers dsi/1.2p1 --flags=-O4,p
+python tools/mwcc_scan.py src/main/display_cell_alloc.c Display_AllocCellAnimations --show dsi/1.2p1
+python tools/mwcc_scan.py src/main/display_cell_alloc.c --asm --flags=-O1
 ```
+
+The first command tries every installed compiler. Older 1.2 builds reject
+`-ipa`. With `dsi/1.2p1`, the speed override gives 15/31 and a 0x44-byte
+function. The default listing gives 31/31 and 0x3e bytes. For multiple
+attempts in a scratch file, put `//--- name` before each version after
+the common declarations and pass `--variants`.
 
 The `same/total` score compares two-byte Thumb or four-byte ARM units at
 the same offset, ignoring bytes covered by a relocation on either side.
@@ -169,7 +174,7 @@ them sorted by size, as in the ROM, and keeps the functions in source order. `-i
 deferred` also sorts them, but reverses the functions. (`1.2/sp3` and `1.2/sp4` sort them
 without any flag.)
 
-`-ipa file` changed one function that matched before: the `for` loop of `func_0201d974`
+`-ipa file` changed one function that matched before: the `for` loop of `Display_AllocCellAnimations`
 gained a `count > 0` guard in front of it (`-inline off` does the same). Written as a `while`
 loop, it matches with `-ipa file`. With that change the ROM rebuilt identical and all the other
 matched functions were unaffected.
@@ -253,7 +258,7 @@ separate scalar and check all the data sections when changing declaration order.
   in `src/main/script_screen_fx.c`).
 - `-inline deferred` emits a file's functions in reverse order.
 - With `-inline off` (or `none`), 85 of the 86 functions matched at the time still matched;
-  `func_0201d974` (then written with `for`) changed its loop shape (test at the top instead of
+  `Display_AllocCellAnimations` (then written with `for`) changed its loop shape (test at the top instead of
   a jump to the test). The project keeps `noauto`.
 
 ### Statements, arguments and addresses (verified with dsi/1.2p1 and the flags above)
@@ -461,6 +466,18 @@ Compare the complete `.data` section before linking a unit. In
 arrays of ten colors each gave a full objdiff match, yet mwcc emitted
 rows 4, 3, 2, 1, 0, 5. A single `u16[6][10]` preserves the order of
 all 120 bytes and gives the [six expected relocation addends](dsd_fixes.md).
+
+### Preserve the tile copier's temporary sizes
+
+In [Display_CopyTileRect](../src/main/display_expand.c), keep the
+8-bit path's line length in halfwords as `(width + 2) / 2u`. Multiply
+by `sizeof(u16)` at the allocation and clear calls. The compiler emits
+the original pair of shifts. Folding the expression into a byte count
+with a low-bit mask changes the instructions. The unsigned parity
+value lives across rows while the signed cursor first aligns the
+destination and then counts the bytes packed into the line. In both
+paths compute the last halfword pointer before choosing the offset
+into the next tile. The two paths share one call to `Heap_Free`.
 
 ## Build flow (dsd)
 

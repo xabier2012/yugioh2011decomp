@@ -239,11 +239,15 @@ separate scalar and check all the data sections when changing declaration order.
   Pac_TakeBlock() * 0x200; }` disappeared into its caller; written with a local
   (`u8 index = Pac_TakeBlock(); return blocks + index * 0x200;`) it stays a call, as in the ROM,
   and still matches on its own.
-- A function that contains a loop is never inlined at `-O4,s`: not with `inline` or
-  `static inline`, not with any `-inline` mode (`on`, `auto`, `smart`, `all`, `deferred`,
-  `level=N`), not in C++, not with the loop written with `goto`. At `-O4,p` it is. The game
-  has code that looks like an inlined search loop (`Pac_GetIndex` searches the index cache
-  twice, once for a hash and once for a free slot), so how that was produced is still open.
+- At `-O4,s`, the PAC search loops stayed out of line with `static inline`
+  and the tested `-inline` modes. `#pragma always_inline on` before the
+  helpers and caller inlined both searches in `Pac_GetIndex` and the
+  name comparison in `RomFile_Lookup`. The compiler emitted one function
+  per probe with no calls to the helper. Neither probe matches yet.
+  The first search computes the slot pointer before the hash comparison,
+  whereas BYYP computes it on a hit. For the name checksum, a `u8` XOR
+  accumulator over `char` emits `ldrb` and `eors`. BYYP uses `ldrsb` and
+  truncates the result of each XOR with a pair of shifts.
 - A `static inline` function that divides (`/ 31`, a call to `_s32_div_f`) is not inlined
   either: it is emitted on its own and called. The same function with `>> 5` instead is
   inlined. The polygon drawer of `script_obj3d.c` has the color product inlined four times,
@@ -433,8 +437,20 @@ that calls them, in the order of its calls, which is where an out-of-line copy o
 function would go; and the same setter for the sub screen's `WININ` is inlined in
 `ScriptScreenFx_UpdateWindowLayers`, written out in the ROM. Without the pragma, `-ipa file` also inlined the call
 `ScriptObj3d_SetTexImageParam(0, 0, 0, 0, 0, 0, 0, 0)` into the function before it, which the ROM does not.
-`-O4,p` also inlines functions with loops (above); the pragma does not, neither around the
-helper nor around the caller (tried for `Pac_GetIndex`).
+`-O4,p` also inlines functions with loops. `#pragma optimize_for_size off`
+alone did not inline the search in `Pac_GetIndex`. See [Inlining](#inlining-verified-with-dsi12p1-and-the-flags-above).
+
+### Script background control writes
+
+In `ScriptBg_Configure` the first switch ends with a single halfword
+store at 0x0201E8B2. With the size term after the masked register read,
+a macro that packs size, color depth, screen base, character base and
+palette selector shares more code across cases than BYYP does. Moving
+`size << 14` before `reg & 0x43` produces the original 976-byte length
+and keeps the descriptor in r5. The register allocation still differs.
+In main BG0 the ROM spills the shifted palette selector at 0x0201E766.
+The macro spills the shifted color depth instead. Check the spill and
+the separate BG1 branch before merging [the two background units](code_progress.md#script-backgrounds).
 
 ### Save notice display helpers
 

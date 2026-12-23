@@ -127,6 +127,12 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
     sites = {
         "main": [
             (0x02015FC8, "ov002"),
+            # Localized open, heap selection, LZ marker and the File_Free tail call.
+            *[(site, "main") for site in range(0x020168DC, 0x020168E8, 4)],
+            *[(site, "main") for site in range(0x02016A38, 0x02016A48, 4)],
+            (0x02016AAC, "main"),
+            *[(site, "main") for site in range(0x02016BF0, 0x02016C00, 4)],
+            (0x02016C80, "main"),
             # Player profile subregions, first deck and opponent name language.
             *[(site, "main") for site in range(0x02017FC0, 0x02017FDC, 4)],
             (0x02017FF4, "main"),
@@ -248,6 +254,26 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x020200E8, "main"),
             (0x020200EC, "main"),
             (0x020200F0, "main"),
+            # PAC block chains, normalization, index cache and RomFile tail calls.
+            (0x02024170, "main"),
+            (0x0202418C, "main"),
+            (0x02024190, "main"),
+            (0x020241AC, "main"),
+            (0x020241B0, "main"),
+            (0x020241C8, "main"),
+            (0x020241E0, "main"),
+            *[(site, "main") for site in range(0x020242A8, 0x020242B4, 4)],
+            (0x02024314, "main"),
+            (0x02024350, "main"),
+            *[(site, "main") for site in range(0x02024540, 0x02024554, 4)],
+            *[(site, "main") for site in range(0x02024588, 0x02024598, 4)],
+            (0x020246C4, "main"),
+            (0x020246D0, "main"),
+            (0x020246E0, "main"),
+            # ScriptLoad_RunNext state and path markers. Skip the two numeric constants.
+            (0x02025CD8, "main"),
+            (0x02025CDC, "main"),
+            *[(site, "main") for site in range(0x02025CE8, 0x02025CFC, 4)],
         ],
         "ov001": [
             (0x02146A34, "ov001"),

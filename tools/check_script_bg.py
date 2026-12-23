@@ -4,11 +4,13 @@ import argparse
 import struct
 from pathlib import Path
 
+import bgmap
 import ntbg
 import pac
 from check_display_cells import ARGS, BUFFER, DEST, SCRATCH, SOURCE, Machine, expect
+from check_pac_io import PacArchives
 from check_shift import check
-from unicorn import UC_HOOK_CODE
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
 
 IO = 0x04000000
@@ -89,26 +91,42 @@ class Backgrounds(Machine):
         self.allocation = BUFFER
 
     def layers(self):
+        writes = []
+
+        def control_write(cpu, access, address, size, value, data):
+            writes.append((address, size, value))
+
+        hooks = [self.cpu.hook_add(UC_HOOK_MEM_WRITE, control_write, begin=base + 8, end=base + 15)
+                 for base in (IO, IO + 0x1000)]
         for layer in range(8):
             control = IO + (layer // 4) * 0x1000
             index = layer % 4
             bit = 0x100 << index
             reg = control + 8 + 2 * index
             scroll = control + 16 + 4 * index
-            for bank in (0x20, 0):
+            for bank, initial, format_bits, flags in ((0x20, 0xFFFF, 0x201, 3), (0, 0xFFFF, 0x201, 3),
+                                                      (0x21, 0xFFBD, 0x100, 0)):
                 self.cpu.mem_write(self.addr["data_0213e272"], struct.pack("<H", bank))
                 for base in (IO, IO + 0x1000):
                     self.write(base, 0xA5A51055)
                     self.cpu.mem_write(base + 8, b"\xFF" * 24)
-                self.write(DESC, 0, 0, 0x201, 0x4040, 0x22, 32, 48, 0, 3)
+                self.cpu.mem_write(reg, struct.pack("<H", initial))
+                self.write(DESC, 0, 0, format_bits, 0x4040, 0x22, 32, 48, 0, flags)
+                writes.clear()
                 self.run(0x84000000 | layer, 0x80000000, DESC, 0x88000002,
                          0x86000000, 0x0201FFFD, 0)
                 upper = index < 2 and (layer >= 4 or bank != 0x20)
-                expected = 0x80CA | (index << 9) | (upper << 13)
-                check("BG control", self.read(reg, 2), expected)
+                # Configuration preserves mosaic and priority. The two priority writes follow it.
+                base_bits = (0x80C8 if flags else 0x4004) | (index << 9) | (upper << 13)
+                expect("BG control writes", writes, [
+                    (reg, 2, base_bits | (initial & 3)), (reg, 2, base_bits), (reg, 2, base_bits | 2),
+                ])
+                check("BG control", self.read(reg, 2), base_bits | 2)
+                check("character offset", self.read(SCRATCH + 0x9C), 0x40 if flags else 0x4040)
                 check("visibility", self.read(control), 0xA5A51055 | bit)
                 check("other engine", self.read(control ^ 0x1000), 0xA5A51055)
-                check("target layer", self.read(SCRATCH + 0xA4, 2) & 31, 16 + layer + (layer >= 4))
+                check("target layer and palette mode", self.read(SCRATCH + 0xA4, 2) & 31,
+                      ((flags & 1) << 4) | (layer + (layer >= 4)))
                 slot = index + (2 if upper else 0)
                 check("map and palette slot", self.read(SCRATCH + 0xA8) & 0x1FFFF, 2 | (3 << 7) | (slot << 14))
                 self.call("ScriptBg_Draw", SCRATCH)
@@ -124,9 +142,13 @@ class Backgrounds(Machine):
 
         for layer in (8, 0xFFFF):
             before = self.cpu.mem_read(IO, 0x1020)
+            writes.clear()
             self.run(0x84000000 | layer, 0x80000000, DESC, 0x88000003, 0x85000001)
             self.call("ScriptBg_Draw", SCRATCH)
             expect("out-of-range layer writes", self.cpu.mem_read(IO, 0x1020) == before, True)
+            expect("out-of-range control writes", writes, [])
+        for hook in hooks:
+            self.cpu.hook_del(hook)
 
     def movement(self):
         self.write(DESC, 0, 0, 0, 0, 0, 0, 0, 0, 0)
@@ -231,69 +253,6 @@ class Backgrounds(Machine):
         check("discarded palette", self.read(SCRATCH + 0xD4), 0)
         expect("palette free", self.events[-1], ("free", DEST))
 
-    def image_palettes(self, root):
-        """Load a 16- and a 256-color background through the brightness command."""
-        archives = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
-        trunk = dict(pac.parse_pac(archives["Data_arc_pac/trunk.pac"]))
-        file = BUFFER + 0x1000
-
-        def load(cpu, pc, size, data):
-            path, align, flags = (cpu.reg_read(reg) for reg in ARGS[:3])
-            name = bytes(cpu.mem_read(path, 32)).split(b"\0", 1)[0].decode("ascii")
-            self.events.append(("load", name, align, flags))
-            cpu.mem_write(file, ntbg.decode(trunk[name.removeprefix("/trunk/")]))
-            cpu.reg_write(ARGS[0], file)
-            cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
-
-        pc = self.addr["File_Load"]
-        self.cpu.hook_add(UC_HOOK_CODE, load, begin=pc, end=pc)
-        for layer, engine, name, count in (
-            (2, "GX_LoadBGPltt", "detail_base01.lz5bg", 16),
-            (5, "GXS_LoadBGPltt", "detail_base03.lz5bg", 256),
-        ):
-            image = ntbg.decode(trunk[name])
-            offsets = ntbg.color_offsets(image)
-            check("source color count", len(offsets), count)
-            start = offsets[0,]
-            colors = image[start:start + 2 * count]
-            path = "/trunk/" + name
-            self.call("ScriptState_Init", 1)
-            self.cpu.mem_write(NAME, path.encode("ascii") + b"\0")
-            self.write(DESC, 0, NAME, int(count == 256), 0, 0, 0, 0, 0, 0)
-            self.run(0x84000000 | layer, 0x80000000, DESC)
-            self.call("ScriptBg_FinishLoad", SCRATCH)
-            self.allocation = BUFFER
-            self.events.clear()
-            self.run(0x70000000, 0x50008)
-            expect("read initial colors", self.events, [
-                ("alloc", len(colors), 4, 0), ("load", path, 4, 0), ("free", file),
-            ])
-            check("cache pointer", self.read(SCRATCH + 0xD4), BUFFER)
-            expect("cached PALT", self.cpu.mem_read(BUFFER, len(colors)), colors)
-            self.allocation = BUFFER + 512
-
-            # For an odd duration the two middle frames share the peak.
-            def blend(word, step):
-                result = 0
-                for shift in (0, 5, 10):
-                    value = (word >> shift) & 31
-                    peak = (31 + value) // 2
-                    result |= (value + (peak - value) * step // 2) << shift
-                return result
-
-            for step in (0, 1, 2, 2, 1):
-                self.events.clear()
-                self.call("ScriptBg_Draw", SCRATCH)
-                expected = struct.pack(f"<{count}H", *(blend(v, step) for v, in struct.iter_unpack("<H", colors)))
-                expect("pulse", self.events, [
-                    ("alloc", len(colors), 4, 0), ("DC_FlushRange", BUFFER + 512, len(colors)),
-                    (engine, 0, expected), ("free", BUFFER + 512),
-                ])
-            expect("unmodified PALT", self.cpu.mem_read(BUFFER, len(colors)), colors)
-            check("pulse restart", self.read(SCRATCH + 0xE0, 2), 0)
-            self.run(0x70000000, 0xFFFF0000)
-            expect("released cache", self.events[-1], ("free", BUFFER))
-
     def cleanup(self):
         self.events.clear()
         for address in (PALETTE, PALETTE + 0x400):
@@ -303,6 +262,176 @@ class Backgrounds(Machine):
             check("backdrop cleared", self.read(address), 0xABCD0000)
         check("pool cleared", self.read(self.pool), 0)
         expect("pool free", self.events, [("free", SCRATCH)])
+
+
+class TrunkBackgrounds(Backgrounds):
+    """Run the PAC lookup, LZ decoders and type 1 queue on two real backgrounds."""
+
+    IMAGE = BUFFER + 0x1000
+    WORK = BUFFER + 0x4000
+
+    def __init__(self, root):
+        super().__init__(root)
+        files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
+        self.pacs = PacArchives(self, files, ("trunk",))
+        self.reads = []
+        self.blocks = []
+        for name in (
+            "RomFile_Read", "File_Load", "func_0207c488", "DC_StoreRange", "DC_StoreAll",
+            "GX_LoadBG2Scr", "GX_LoadBG2Char", "GXS_LoadBG1Scr", "GXS_LoadBG1Char", "ScriptBg_FinishLoad",
+        ):
+            pc = self.addr[name]
+            self.cpu.hook_add(UC_HOOK_CODE, self.hook, name, begin=pc, end=pc)
+
+    def hook(self, cpu, pc, size, name):
+        a, b, c = (cpu.reg_read(reg) for reg in ARGS[:3])
+        if name == "File_Load":
+            expect("load path", bytes(cpu.mem_read(a, 32)).split(b"\0", 1)[0], self.path.encode())
+            self.events.append((name, b, c))
+            return
+        if name == "ScriptBg_FinishLoad":
+            self.events.append((name, a))
+            return
+        if name == "RomFile_Read":
+            pos, data = self.pacs.read(cpu, a, self.path, self.packed, c)
+            self.reads.append((pos, c))
+            cpu.mem_write(b, data)
+            cpu.reg_write(ARGS[0], c)
+        elif name == "func_0207c488":
+            check("scratch alignment", b, 4)
+            cpu.reg_write(ARGS[0], self.capacity)
+        elif name not in ("DC_StoreRange", "DC_StoreAll"):
+            if name == "Heap_Alloc":
+                if not self.blocks:
+                    raise SystemExit(f"unexpected background allocation of {a} bytes")
+                length, self.allocation = self.blocks.pop(0)
+                expect("background allocation", (a, b, c), (length, 4, 0))
+            return super().hook(cpu, pc, size, name)
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    def queued_image(self, layer, engine, image, colors, palette_start):
+        grid = bgmap.layout(image)
+        if grid is None:
+            raise SystemExit("missing background map")
+        expect("background grid", (grid.width, grid.height, grid.depth), (32, 24, 4 if layer == 2 else 8))
+        screen = image[grid.start:grid.tile_start]
+        tiles = image[grid.tile_start:grid.tile_start + grid.tiles * grid.depth * 8]
+        self.call("ScriptState_Init", 1)
+        self.write(DESC, 0, NAME, int(grid.depth == 8), 0, 0, 0, 0, 0, 0)
+        self.events.clear()
+        self.run(0x84000000 | layer, 0x80000000, DESC, 0x71000000, stop=3)
+        check("apply before load", self.call("ScriptLoad_RunNext", 2), 0)
+        expect("no early transfers", self.events, [])
+
+        self.capacity = len(self.packed)
+        self.blocks = [(len(image), self.IMAGE), (self.capacity, self.WORK)]
+        self.reads.clear()
+        check("load", self.call("ScriptLoad_RunNext", 1), 1)
+        check("already loaded", self.call("ScriptLoad_RunNext", 1), 1)
+        expect("whole-file reads", self.reads, [(0, 4), (0, self.capacity)])
+        expect("whole-file load", self.events, [
+            ("File_Load", 4, 0), ("alloc", len(image), 4, 0), ("alloc", self.capacity, 4, 0),
+            ("free", self.WORK), ("DC_FlushRange", self.IMAGE, len(image)),
+        ])
+        check("request handle", self.read(self.request + 0x38), self.IMAGE)
+        check("target handle", self.read(SCRATCH + 0x90), self.IMAGE)
+        expect("decoded NTBG", self.cpu.mem_read(self.IMAGE, len(image)) == image, True)
+        self.call("ScriptBg_Run", SCRATCH)
+        check("waiting for apply", self.read(SCRATCH), SOURCE + 12)
+
+        self.events.clear()
+        self.blocks = [(0x2000, self.WORK)]
+        check("apply", self.call("ScriptLoad_RunNext", 2), 1)
+        check("drained queue", self.call("ScriptLoad_RunNext", 0), 0)
+        check("released handle", self.read(self.request + 0x38), 0)
+        check("loading cleared", self.read(SCRATCH + 0xE2, 2), 7)
+        self.call("ScriptBg_Run", SCRATCH)
+        check("resumed after apply", self.read(SCRATCH), SOURCE + 16)
+        bg = engine + "LoadBG" + str(layer % 4)
+        flush_map = ("DC_FlushRange", self.IMAGE + grid.start, len(screen))
+        expected = [
+            ("DC_FlushRange", self.IMAGE + palette_start, len(colors)), (engine + "LoadBGPltt", 0, colors),
+            ("alloc", 0x2000, 4, 0), flush_map, flush_map, (bg + "Scr", 0, screen), ("free", self.WORK),
+            ("DC_FlushRange", self.IMAGE + grid.tile_start, len(tiles)), (bg + "Char", 0, tiles),
+            ("free", self.IMAGE), ("ScriptBg_FinishLoad", SCRATCH),
+        ]
+        check("apply event count", len(self.events), len(expected))
+        for event, want in zip(self.events, expected):
+            if event != want:
+                raise SystemExit(f"{self.path}: expected {want[0]} with matching arguments, got {event[0]}")
+
+    def image_palettes(self):
+        for layer, engine, name, count in (
+            (2, "GX_", "detail_base01.LZ5BG", 16),
+            (5, "GXS_", "detail_base03.LZ5BG", 256),
+        ):
+            self.path = "/trunk/" + name
+            self.packed = self.pacs.members["trunk"][name.lower()]
+            image = ntbg.decode(self.packed)
+            offsets = ntbg.color_offsets(image)
+            check("source color count", len(offsets), count)
+            start = offsets[0,]
+            colors = image[start:start + 2 * count]
+            if self.IMAGE + len(image) > self.WORK or len(self.packed) > 0x2000:
+                raise SystemExit("oversized background fixture")
+
+            self.cpu.mem_write(NAME, self.path.encode() + b"\0")
+            self.queued_image(layer, engine, image, colors, start)
+
+            # PAC paths are normalized, but the loader looks for the literal ".LZ".
+            self.cpu.mem_write(NAME, self.path.lower().encode() + b"\0")
+            self.reads.clear()
+            check("raw path size", self.call("File_LoadInto", NAME, self.WORK), len(self.packed))
+            expect("raw path reads", self.reads, [(0, len(self.packed))])
+            expect("raw path data", self.cpu.mem_read(self.WORK, len(self.packed)) == self.packed, True)
+            self.cpu.mem_write(NAME, self.path.encode() + b"\0")
+
+            # Reload through the streaming decoder for the brightness cache.
+            self.capacity = 256
+            self.cpu.mem_write(self.IMAGE, b"\xCC" * len(image))
+            self.blocks = [(len(colors), BUFFER), (len(image), self.IMAGE), (self.capacity, self.WORK)]
+            self.events.clear()
+            self.reads.clear()
+            self.run(0x70000000, 0x50008)
+            size = len(self.packed)
+            expect("streaming reads", self.reads, [
+                (0, 4), *((i, min(self.capacity, size - i)) for i in range(4, size, self.capacity)),
+            ])
+            expect("read initial colors", self.events, [
+                ("alloc", len(colors), 4, 0), ("File_Load", 4, 0), ("alloc", len(image), 4, 0),
+                ("alloc", self.capacity, 4, 0), ("free", self.WORK), ("DC_FlushRange", self.IMAGE, len(image)),
+                ("free", self.IMAGE),
+            ])
+            expect("streamed NTBG", self.cpu.mem_read(self.IMAGE, len(image)) == image, True)
+            self.pulse(engine, count, colors)
+        expect("cached trunk index", self.pacs.opens, ["data_arc_pac/trunk.pac"])
+
+    def pulse(self, engine, count, colors):
+        check("cache pointer", self.read(SCRATCH + 0xD4), BUFFER)
+        expect("cached PALT", self.cpu.mem_read(BUFFER, len(colors)), colors)
+
+        # For an odd duration the two middle frames share the peak.
+        def blend(word, step):
+            result = 0
+            for shift in (0, 5, 10):
+                value = (word >> shift) & 31
+                peak = (31 + value) // 2
+                result |= (value + (peak - value) * step // 2) << shift
+            return result
+
+        for step in (0, 1, 2, 2, 1):
+            self.blocks = [(len(colors), BUFFER + 512)]
+            self.events.clear()
+            self.call("ScriptBg_Draw", SCRATCH)
+            expected = struct.pack(f"<{count}H", *(blend(v, step) for v, in struct.iter_unpack("<H", colors)))
+            expect("pulse", self.events, [
+                ("alloc", len(colors), 4, 0), ("DC_FlushRange", BUFFER + 512, len(colors)),
+                (engine + "LoadBGPltt", 0, expected), ("free", BUFFER + 512),
+            ])
+        expect("unmodified PALT", self.cpu.mem_read(BUFFER, len(colors)), colors)
+        check("pulse restart", self.read(SCRATCH + 0xE0, 2), 0)
+        self.run(0x70000000, 0xFFFF0000)
+        expect("released cache", self.events[-1], ("free", BUFFER))
 
 
 def main():
@@ -316,8 +445,8 @@ def main():
         bg.queue()
         bg.palettes()
         bg.cleanup()
-        Backgrounds(root).image_palettes(root)
-        print(f"{root}: script backgrounds OK: 8 layers, movement, loads, cancellation and NTBG palettes")
+        TrunkBackgrounds(root).image_palettes()
+        print(f"{root}: script backgrounds OK: 8 layers, movement, PAC reads, queued NTBG uploads and brightness")
 
 
 if __name__ == "__main__":

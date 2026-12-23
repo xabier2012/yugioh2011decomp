@@ -1345,8 +1345,12 @@ python tools/check_script_bg.py build/eur build/eur/mod build/eur/shift
 The test feeds synthetic command words to the linked ARM9. It enters
 through `Script_CreateObjects` and uses the [background pool and command
 runner](code_progress.md#script-backgrounds). All eight layers are
-checked with both outcomes of the bank comparison at 0x020846F0.
-Script layers 4–7 become display targets 5–8 because target 4 is OBJ.
+checked with bank values 0, 0x20 and 0x21. For each case the test
+captures three halfword writes to the selected register. Configuration
+keeps the previous priority and mosaic bits, resets priority, then
+command 0x88 sets it to two. The palette slot in the target is checked
+independently of bit 13. Script layers 4–7 become display targets 5–8
+because target 4 is OBJ.
 The test checks priority, signed nine-bit scroll wrapping, visibility,
 movement and release. Layers 8 and 0xFFFF leave the registers alone.
 
@@ -1367,14 +1371,33 @@ the replay caught all 18 changes per link. Each trial changed one
 scroll or priority register address, the scroll mask, or the callback
 Thumb bit.
 
-A separate five-frame pulse uses the 16 colors in
-`trunk/detail_base01.lz5bg` on main and the 256 colors in
-`trunk/detail_base03.lz5bg` on sub. The replay supplies the decoded
-NTBG at `File_Load` and the queue callback directly. Command 0x70
-caches the PALT colors once. The middle two uploads share the same
-peak at brightness +8. The cache remains unchanged until a negative
-duration frees it. On base and `shift`, removing the copy, file release
-or upload call in memory caused three distinct failures per link.
+The replay loads `/trunk/detail_base01.LZ5BG` on main BG2 and
+`/trunk/detail_base03.LZ5BG` on sub BG1. The [PAC index](formats/pac.md#verify-the-linked-index-cache)
+opens once. Mode 2 of `ScriptLoad_RunNext` cannot apply an unloaded
+request. Mode 1 reads the header and the whole member. Repeating mode 1
+reuses the decoded buffer. Command 0x71 waits until mode 2 sends the
+palette, 32×24 map and tiles to the correct engine, frees the image and
+calls `ScriptBg_FinishLoad`. The test compares each upload with the
+corresponding NTBG bytes. It supplies SDK file calls, `RomFile_Read`,
+heap and cache services and GX transfers. A running scene remains to be
+checked in melonDS.
+
+The PAC lookup normalizes case. The loader detects compression using
+the literal `.LZ` in the input path. The lowercase `.lz5bg` control
+therefore returns the packed bytes through `File_LoadInto`. Command
+0x70 reloads the uppercase path with 256 bytes of scratch space, so the
+streaming decoder must reproduce the same NTBG as the whole-file path.
+The 16 or 256 cached colors survive five frames at brightness +8. The
+middle two uploads share the peak. A negative duration frees the cache.
+
+Static checks cover 44 more literals in the file loaders, PAC cache,
+`RomFile` wrappers and queue. In `shift` the pointer at 0x020246E0
+moves by 64 bytes and still names the Thumb entry of `RomFile_Lookup`.
+Its cache pointer at 0x020246C4 moves by 64 bytes while the cache moves
+by 128. Changing one bit at each of the 44 sites failed the linked check.
+On base and `shift`, separate in-memory changes to eight control masks,
+four bank comparisons and nine decode, upload, release or callback sites
+also failed the replay.
 
 The replay intercepts heap operations, cache flushes and palette
 transfers. It checks the color bytes passed to each engine. Reading

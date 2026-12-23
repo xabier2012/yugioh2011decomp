@@ -95,7 +95,7 @@ def test_combined_transition_rejects_misplaced_callbacks():
         check_callbacks("ov002", start, original, shifted, layout)
 
 
-MAIN_CALLBACK_END = 0x020200F4  # One word past the sprite palette format pointer.
+MAIN_CALLBACK_END = 0x02025CFC  # One word past the final ScriptLoad_RunNext path marker.
 
 
 @pytest.mark.parametrize(
@@ -1342,6 +1342,37 @@ def test_tutorial_dispatch_after_main_growth():
         0x02017FF4: 0, 0x020180CC: 0x2400,
     }
     sites = {site: (profile + field, 128, 0) for site, field in fields.items()}
+    # File loading precedes the insertion. File_Free also jumps to earlier code.
+    sites[0x020168DC] = (0x020A9CCC, 96, 0)
+    sites[0x020168E0] = (profile + 0x2400, 128, 0)
+    sites[0x020168E4] = (0x020A9CD8, 96, 0)
+    for base in (0x02016A38, 0x02016BF0):
+        for i, pointer in enumerate((0x020B9970, 0x020B99C0, 0x020B999C, 0x020A9E88)):
+            sites[base + 4 * i] = (pointer, 96, 0)
+    sites[0x02016AAC] = (0x020164DD, 0, 0)
+    sites[0x02016C80] = (0x020A9E88, 96, 0)
+    # The cache and script state move past all three insertions.
+    for pointer, literals in (
+        (0x02112488, (0x02024170, 0x0202418C, 0x020241AC, 0x020241C8, 0x020241E0,
+                      0x020242B0, 0x02024550, 0x0202458C, 0x020246C4)),
+        (0x0211249C, (0x02024190, 0x020241B0, 0x020242A8, 0x02024590)),
+        (0x0211259C, (0x020242AC, 0x02024540, 0x02024594)),
+    ):
+        for site in literals:
+            sites[site] = (pointer, 128, 64)
+    sites[0x02024588] = (0x0211279C, 128, 64)
+    sites[0x020246D0] = (0x020895FC, 64, 64)
+    sites[0x020246E0] = (0x02024599, 64, 64)
+    sites[0x02025CD8] = (0x0211E564 + 0x3440, 128, 64)
+    sites[0x02025CDC] = (0x0211E564, 128, 64)
+    for base, pool in (
+        (0x02024314, (0x020A243C,)),
+        (0x02024350, (0x020AB35C,)),
+        (0x02024544, (0x020AB360, 0x020AB370, 0x020AB378)),
+        (0x02025CE8, (0x020AB3A4, 0x020AB3B0, 0x020AB3BC, 0x020AB3C8, 0x020AB3D4)),
+    ):
+        for i, pointer in enumerate(pool):
+            sites[base + 4 * i] = (pointer, 96, 64)
     # All four tables move by 64 bytes. Only the two color readers move with them.
     sites[0x020181E8] = (0x0209B724, 64, 0)
     sites[0x02018224] = (0x0209B6A0, 64, 0)

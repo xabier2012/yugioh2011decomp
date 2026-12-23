@@ -1213,7 +1213,7 @@ the first free slot and returns null when all slots are in use.
 | Range | Code bytes | Text relocations | Implementation |
 | --- | ---: | ---: | --- |
 | 0x0201E08C–0x0201E678 | 1,512 | 43 | [Pool, commands and drawing](../src/main/script_bg.c), six functions with four additional alignment bytes and eight bytes of BSS |
-| 0x0201E678–0x0201EA48 | 976 | | Original configuration function |
+| 0x0201E678–0x0201EA48 | 976 | 9 | Original configuration function |
 | 0x0201EA48–0x0201ECF4 | 684 | 18 | [Release, file requests and display](../src/main/script_bg_load.c), six functions |
 | 0x0201ECF4–0x0201EF98 | 676 | 15 | [Brightness setup and palette interpolation](../src/main/script_bg_load.c), two functions |
 
@@ -1222,6 +1222,16 @@ the first free slot and returns null when all slots are in use.
 descriptors. The second applies separate character and palette offsets
 to a copy. Command 0x82 still reads the original descriptor for each
 new offset. The sentinel 0x80000000 leaves that field unchanged.
+
+`ScriptBg_Configure` preserves the common object and layer across the
+clear. It selects two screen blocks per layer and starts characters at
+block one. With flag 2 the upper bits of the byte offset select extra
+16 KiB blocks and the target retains the remainder. The first BG control
+write keeps bits 0, 1 and 6. The next replaces the priority with zero.
+For main BG0 and BG1 the halfword at 0x0213E272 must equal 0x20 to use
+slots 0 and 1. Other values select slots 2 and 3. Sub BG0 and BG1 always
+use the upper slots. Bit 13 and the palette slot in the load target
+come from separate tests. See [the compiler comparison](toolchain.md#script-background-control-writes).
 
 Command 0x4E selects a direct image name, an indexed name or a word
 from `sScriptState + 0x10B4`. This last table also supplies type 3

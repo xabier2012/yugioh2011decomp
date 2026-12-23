@@ -355,8 +355,9 @@ accepts distance one. The writer emits zeroes in unused flag bits.
 
 ## How the game reads them
 
-Verified from the code in `src/main/pac_*.c` and the not-yet-matched functions next to it
-(2026-12-14).
+The [cache routines](../arm9_main.md) include three functions that still
+link from the original ARM9. The lookup test below runs that code together
+with the matching C.
 
 - A path is normalized first (`Pac_NormalizePath`): at most 0x7F characters, lower case (the
   MSL map, ASCII only), `\` turned into `/`, no leading or trailing `/`.
@@ -372,8 +373,42 @@ Verified from the code in `src/main/pac_*.c` and the not-yet-matched functions n
   (0xFF ends the chain). When the pool is full, the least recently used index is dropped.
 - When an index is loaded, every entry offset is turned into an absolute ROM offset: the
   archive's ROM offset plus 0x200 (single-block case) or `(table blocks + name blocks) * 0x200`.
-- A lookup compares the XOR check byte first, then the name; the entry's position `n` is found
-  in table block `n / 63`, slot `n % 63`.
+- A lookup compares the XOR of the full normalized filename first. It then
+  compares only the stored number of name bytes. Entry `n` is in table
+  block `n / 63`, slot `n % 63`.
+
+## Verify the linked index cache
+
+Build the desired links, then run [the index replay](../../tools/check_pac_io.py)
+with Unicorn available.
+
+```sh
+python tools/check_pac_io.py build/eur build/eur/mod build/eur/shift
+```
+
+The replay runs `Pac_Init` once per link. The game reads 512-byte index
+blocks from the built archives through simulated SDK file calls. Each PAC
+has a distinct test cartridge base. For every path, `RomFile_Lookup` must
+return that base plus the index size and the aligned sizes of all previous
+members. The test also checks the member length and that the file position
+stays untouched. This covers 15,491 members of 73 archives in BYYP,
+including subdirectories of `duel2d`.
+
+For the first member of each PAC, appending `!` changes the XOR. The
+lookup fails and leaves the output untouched. Appending `!!` restores
+the XOR, and the same entry matches at 0x02024616–0x0202463A despite
+the longer query. This is a property of the original lookup. Keep using
+the stored spelling for asset paths.
+
+Every cold index and every hit increments `sPacCache.useCounter`.
+The 73 warm misses leave it unchanged. Each archive opens once during
+the sweep. Looking up the first member again reopens its evicted index.
+On the base and `shift` links, the replay rejected four independent
+in-memory changes that skipped the XOR branch, the use counter write,
+the offset write or the size write.
+
+The [background replay](../shift.md#script-backgrounds-on-both-engines)
+follows two of these reads through decompression and graphics transfers.
 
 ## Notes
 

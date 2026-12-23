@@ -19,7 +19,8 @@ import pac
 import rpg_mes
 import rpg_refs
 import rpg_ws
-from check_map_models import REPLACEMENTS, MapModels, StoryArchives
+from check_map_models import REPLACEMENTS, MapModels
+from check_pac_io import PacArchives
 from check_shift import check, overlays
 from check_story_branches import StoryBranches, background_payloads
 from check_story_dialogue import check_name_ids
@@ -229,7 +230,9 @@ class StoryReplay(Replay):
 
     def __init__(self, root, files, *, trace=False):
         super().__init__(root)
-        self.archives = StoryArchives(self, files)
+        folders = ("RPG_SCRIPT_J", "RPG3D_MAP", "RPG3D_MAP_ANIM", "RPG2D", "bin", "RPG2D_RA",
+                   "RPG_SCRIPT_MES_IDX", "RPG_SCRIPT_MES_TXT")
+        self.archives = PacArchives(self, files, folders)
         self.caption_fonts = load_caption_fonts(self, files)
         self.members = self.archives.members["RPG_SCRIPT_J"]
         self.local = self.addr["data_ov028_0215b920"]

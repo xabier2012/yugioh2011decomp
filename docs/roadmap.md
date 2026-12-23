@@ -113,7 +113,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    both branches before joining it to this unit. Fourteen [script background
    functions](code_progress.md#script-backgrounds) link from C. Match
    the control writes in `ScriptBg_Configure` at 0x0201E678 before
-   merging the two units. All 21 [script sprite functions](code_progress.md#script-sprites)
+   merging the two units. The [type 4 replay](shift.md#script-backgrounds-on-both-engines)
+   now checks all eight control writes and loads two backgrounds through
+   the PAC index and queue. Check a running scene with pending loads next.
+   All 21 [script sprite functions](code_progress.md#script-sprites)
    now link from C. The [sprite replay](shift.md#script-sprites-on-both-engines)
    checks item26 on both engines and reaches 44 release commands in
    overlay 8. All 44 release single OBJs. Check for other encodings
@@ -265,6 +268,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 
 1. Done for binary members. [The PAC writer](formats/pac.md) rebuilds each archive
    from the extracted files. `ninja pac-sha1` verifies the resulting ROM.
+   The [linked index check](formats/pac.md#verify-the-linked-index-cache)
+   verifies all member offsets and sizes, including nested archive paths.
+   The three original cache and lookup routines still need matching C.
 2. [Card properties](formats/cards.md#edit-card-properties-in-csv),
    [pack slots and passwords](formats/cards.md#edit-pack-slots-and-card-passwords),
    [genres and links](formats/cards.md#edit-genres-and-links) can be edited in CSV.

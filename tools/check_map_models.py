@@ -15,60 +15,8 @@ from unicorn.arm_const import (
     UC_ARM_REG_PC,
     UC_ARM_REG_R0,
     UC_ARM_REG_R1,
-    UC_ARM_REG_R2,
     UC_ARM_REG_SP,
 )
-
-
-class StoryArchives:
-    """Supply index blocks to the game and check the resulting cartridge reads."""
-
-    def __init__(self, replay, files):
-        self.archives = {}
-        self.members = {}
-        # Separate, nonzero cartridge bases exercise index relocation on every PAC.
-        folders = ("RPG_SCRIPT_J", "RPG3D_MAP", "RPG3D_MAP_ANIM", "RPG2D", "bin", "RPG2D_RA",
-                   "RPG_SCRIPT_MES_IDX", "RPG_SCRIPT_MES_TXT")
-        for i, folder in enumerate(folders, 1):
-            name = rpg_refs.ROOT + folder + ".pac"
-            archive = files[name]
-            if len(archive) > 0x1000000:
-                raise ValueError(f"{name} exceeds test cartridge window")
-            self.archives[name.lower()] = (i << 24, archive)
-            self.members[folder] = dict(pac.parse_pac(archive))
-        for name in ("FS_InitFile", "FS_OpenFile", "FS_ReadFile", "FS_CloseFile"):
-            pc = replay.addr[name]
-            replay.cpu.hook_add(UC_HOOK_CODE, self.filesystem, name, begin=pc, end=pc)
-        replay.call("Pac_Init", thumb=True)
-
-    def filesystem(self, cpu, pc, size, name):
-        file, dest, length = (cpu.reg_read(reg) for reg in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
-        result = 1
-        if name == "FS_OpenFile":
-            path = bytes(cpu.mem_read(dest, 128)).split(b"\0", 1)[0].decode("ascii").lstrip("/").lower()
-            base, self.archive = self.archives[path]
-            self.cursor = 0
-            cpu.mem_write(file + 0x24, struct.pack("<I", base))
-        elif name == "FS_ReadFile":
-            check("story index block", length, pac.CHUNK)
-            block = self.archive[self.cursor:self.cursor + length]
-            check("available index bytes", len(block), length)
-            cpu.mem_write(dest, block)
-            self.cursor += length
-            result = length
-        cpu.reg_write(UC_ARM_REG_R0, result)
-        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
-
-    def read(self, cpu, file, path, expected, length):
-        offset, total, pos = struct.unpack("<III", cpu.mem_read(file, 12))
-        folder = path.lstrip("/").split("/")[0]
-        base, archive = self.archives[(rpg_refs.ROOT + folder + ".pac").lower()]
-        start = offset - base
-        if expected is None or total != len(expected) or pos + length > total or not 0 <= start <= len(archive) - total:
-            raise SystemExit(f"{path}: invalid member read at {offset:#x}, size {total}, range {pos}+{length}")
-        if archive[start:start + total] != expected:
-            raise SystemExit(f"{path}: PAC lookup returned a different member")
-        return pos, archive[start + pos:start + pos + length]
 
 
 def math_result(cpu, access, address, size, value, user):

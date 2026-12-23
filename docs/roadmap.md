@@ -228,9 +228,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    removal. It isolates 52 display records and views 11 and 12. With
    drawing enabled, both OAM uploads agree with the predicted objects
    and poll 26 clears on the same ninth update as without drawing.
-   Next, exercise a cache miss at 0x0214EF30 with real artwork and
-   compare the loaded tiles with the sprite attributes. The producer
-   of notification 46 is still unknown.
+   The [thumbnail replay](shift.md#field-card-pictures) checks the
+   four card backs, cache replacement, palette uploads and face-up
+   OAM attributes against the linked transfers. Next, follow the
+   separate frame and picture request at 0x0214FB9C through the
+   script load queue. Check both palette fades at 0x0215F594 and
+   0x0215F6EC. The producer of notification 46 is still unknown.
    Verify attacks, playable responses and a full turn in game.
 
 ## Phase 5 — Editable data (in progress)

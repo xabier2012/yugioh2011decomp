@@ -2764,11 +2764,6 @@ cards. Attribute 2 is 0x69B0 for 10–19, 0x69B8 for 20–29 and 0x69C0
 from 30 up. The replay checks both sides of slot 12 through 60 cards
 and the positions for slots 10, 13, 14 and 15 at a count of 30.
 
-The cache checks cover ID zero, age updates and a hit at index 49.
-On a miss, 0x0214EFBC calls 0x0214ECF4, which calls
-[`Card_LoadPicture24`](../src/main/card.c) and `Display_LoadGraphics`.
-Verifying the resulting tiles remains open.
-
 The selection checks cover all 256 horizontal touch coordinates on
 both sides with bit 11 at 0x0212606C +0x438 clear and set. Setting it
 adds 24 before the 33-pixel column calculation. The three
@@ -2778,6 +2773,73 @@ offset 1 and discard it for offset 2. Separate copies of `shift`,
 of 35 pointers in these paths and 70 more in the view and drawing
 paths. These are controlled CPU tests.
 The appearance of the moving cards in a playable duel remains open.
+
+#### Field card pictures
+
+The [transition command above](#field-movement-and-command-waits)
+also runs [the picture replay](../tools/check_card_pictures.py) in a
+fresh ARM9 instance. It supplies PAC reads, heap storage and cache
+maintenance calls. The linked code resolves the CID, decompresses
+the [picture record](formats/cards.md#picture-records), writes the
+profile flag and runs the GX CPU copies and both OAM managers.
+
+Overlay 3 stores 50 CIDs at 0x02295148 and 50 ages at +0xC8.
+0x0214EFC4 increments ages only for occupied slots. A request at
+0x0214EF30 returns a byte offset in main OBJ memory.
+
+| Request | Result |
+| --- | --- |
+| CID zero | Return 0xC800 without loading anything. |
+| Hit | Clear only that age, even with an earlier hole. Leave bit 1 of the profile byte alone. |
+| Miss with space | Take the first empty slot. The cold test uses slot 0 and the field draw uses slot 7 ahead of 30. |
+| Full cache | Take the first maximum signed age. With ages 99 at 17 and 45, slot 17 wins. An age of 0x80000000 loses. |
+
+On a miss, 0x0214ECF4 calls [`Card_LoadPicture24`](../src/main/card.c)
+and `Display_LoadGraphics`. For CID 0x1DA5 the internal ID 0x8AB0
+selects record 0xAB0. The loader sets bit 1 and sends 1,024 tile
+bytes to the selected slot. The replay also loads record 1 and the
+last record, 4,305. With no resident index it checks the separate
+eight-byte read of the last offset pair and a subsequent hit.
+
+For a separate sweep, invert `card_intid.bin` with
+[`cids_by_index`](../tools/card_prop.py) and start with an empty
+`CardPictures` cache. Call `lookup` for records 1 through 4,305 in
+order, calling 0x0214EFC4 once after each lookup. For record `i` the
+expected slot is `(i - 1) % 50`. All 4,305 transfers matched the
+decompressed tiles with the index resident in the base link and
+with `resident=False` in `shift-ov003`.
+
+Passing −1 to 0x0214ECF4 runs setup. Four bytes at `gGameState`
++0xF2C select the backs at offsets 0xC800, 0xCC00, 0xD000 and 0xD400.
+The test uses picture zero and `prot_01`, `prot_07` and `prot_20`.
+It checks `common.5pl` at 0x1A00, picture zero's palette at 0x600
+and 0x1E00 in bank F, and the 512-byte RAM copy through 0x022943E8.
+
+Notification 29 with selection 0x4009 and position 13 places the
+card face up on side 1, slot 4. After the field update, the draw at
+0x0214F450 submits two sprites. Attribute 2 is 0xB5EC for the
+indicators and 0x3838 for the card. In 128-byte units their tile
+indices select 0x0640F600 and 0x06401C00 respectively. The replay
+checks the indicator clear and four tile copies against a pixel
+model using `icon_pal16` and `mini_num_obj` from the last two file
+slots set at 0x021450F8. This first control uses CID 0x1DA5 with
+an empty underlying duel record, so both numbers are zero.
+
+Two more draws populate the duel record for CID 0x0FA7, internal
+index 0xF5. The linked stat reader at 0x021B44B4 supplies ATK 3,000
+and DEF 2,500. Selection 0x4009 draws the attack icon and 3000.
+Selection 0xC009 rotates the card, switches the icon and draws 2500.
+Both show level 8. The replay derives the expected values from
+[`card_prop.bin`](formats/cards.md#edit-card-properties-in-csv) and
+checks the displayed words, the seven tile copies and both sprites.
+In all three cases the next draw after aging produces the same OAM
+images without further tile or palette writes.
+
+Each of 23 additional literal sites rejected a one-bit change in
+`shift`, `shift-ov003` and `shift-handoff`. The replay rejected 13
+instruction changes in both the base and `shift-ov003`, including
+an exchange of ATK and DEF at 0x02150274. DMA timing and the visible
+result during play remain open.
 
 #### Phase cursors and Main Phase 2
 

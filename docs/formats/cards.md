@@ -94,6 +94,22 @@ offset moved by six, including the end position. The remaining records
 stayed byte-identical. Restoring a simultaneous palette edit kept the
 pixel changes and restoring the PNG recovered the original ROM.
 
+The [field replay](../shift.md#field-card-pictures) verifies that
+the linked loader passes a short record straight to
+[`Display_LoadGraphics`](../../src/main/display_graphics.c). After the
+OBJD transfer, the second iteration reads a tag and size at offsets
+1,076 and 1,080. Both words lie beyond the requested allocation.
+The test supplies eight zero bytes there and checks both reads.
+Those bytes are outside the LZ10 record. The original heap contents
+at that point in a live duel remain unknown.
+
+In an in-memory edit of picture 2,736 (CID 0x1DA5), toggling bit 0
+of tile bytes 4–7, 64 and 65 grew the compressed stream from 751 to
+761 bytes. After adjusting the following offsets, exactly those six
+bytes changed in main OBJ memory. The indicators and both OAM images
+stayed identical. Restoring the original members restored the tiles
+in the base and `shift-ov003` replays.
+
 ## Edit 64x64 card pictures
 
 These are separate from the [small pictures](#edit-small-card-pictures).

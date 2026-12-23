@@ -37,7 +37,7 @@ def expect(label, actual, expected):
 
 
 class Machine:
-    def __init__(self, root, *, duel=True):
+    def __init__(self, root, *, duel=True, hooks=None):
         symbols = (root / "arm9.o.xMAP").read_text(encoding="utf-8", errors="replace")
         self.addr = {
             name: int(address, 16)
@@ -55,9 +55,10 @@ class Machine:
         self.events = []
         self.flags = 0
         self.allocation = SCRATCH
-        hooks = ["Heap_Alloc", "Heap_Free", "MI_CpuFill8", "Display_CopyTileRect"]
-        if duel:
-            hooks.append("func_ov003_0224bc40")
+        if hooks is None:
+            hooks = ["Heap_Alloc", "Heap_Free", "MI_CpuFill8", "Display_CopyTileRect"]
+            if duel:
+                hooks.append("func_ov003_0224bc40")
         for name in hooks:
             pc = self.addr[name]
             cpu.hook_add(UC_HOOK_CODE, self.hook, name, begin=pc, end=pc)

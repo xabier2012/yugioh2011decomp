@@ -12,6 +12,7 @@ import name_filter
 import ntbg
 import pac
 from check_byte_readers import check_byte_readers
+from check_card_pictures import check_card_pictures
 from check_country import check_country
 from check_deck_limits import check_deck_limits
 from check_display_targets import check_display_targets
@@ -2034,9 +2035,11 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     # Keep only The World's 64 by 64 artwork for the opposing field effect.
     index = struct.unpack_from("<H", bin2["card_intid.bin"], (0x1DA5 - 0xD48) * 2)[0] & 0x3FFF
     check("The World artwork index", index, 0xAB0)
-    pictures = dict(pac.parse_pac(archives["Data_arc_pac/card.pac"]))["card_5bg64x64.bin"]
+    card_files = dict(pac.parse_pac(archives["Data_arc_pac/card.pac"]))
+    check_card_pictures(root, bin2, duel_files, card_files)
+    pictures = card_files["card_5bg64x64.bin"]
     duel_files["/card/card_5bg64x64.bin"] = pictures[index * 0xB04:(index + 1) * 0xB04]
-    del pictures
+    del pictures, card_files
     duel_files.update({
         "tutorial/" + name: data
         for name, data in pac.parse_pac(archives["Data_arc_pac/tutorial.pac"])
@@ -2733,6 +2736,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "localized draw and effect responses, field effect animation and resolution, "
         "chain selection and number tiles, field lists and mode 7 effects through completion, "
         "polls 23/24/26/28 across 52 records, moves, swaps, turns and field OAM, "
+        "card backs, thumbnail cache and face-up indicators, "
         "Standby and Main Phase 1 requests, "
         "duel start animation, duel cleanup, "
         "14 routes in 31, 0xA81 deck selection, 0xA82, 72 profile weight cases, portrait orientation and loads, "

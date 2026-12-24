@@ -429,8 +429,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     checks partial and full clears through confirmation. A 255-byte
     edit fills two pages in six languages and four in Korean. The
     [writer](formats/rpg_text.md#confirmation-of-system-message-451)
-    checks the extra byte read on confirmation. Trace the `@M`, `@F`
-    and `@O` controls at 0x021751FC and their effect on the cursor.
+    checks the extra byte read on confirmation for both profiles.
+    The [alternative text replay](formats/rpg_ws.md#profile-alternatives-in-dae05)
+    checks `@M`, `@F`, `@O`, font reloads and the pixels of a 255-byte edit.
+    Of 470 messages with profile alternatives, 76 need [more commands](formats/rpg_text.md#profile-alternatives-in-captions).
+    Trace `\Na00` through 0x02174C90 and compare the second cursor at
+    0x02174798 with the caption path.
     Verify which entries run in play before interpreting missing paths
     as visible failures.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and

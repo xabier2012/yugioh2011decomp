@@ -1314,6 +1314,64 @@ the English New Game fade. Seeing the caption in a live game remains
 open. Reconfiguring without overrides and running `ninja pac-sha1`
 restored the original ROM.
 
+#### Profile alternatives in dae05
+
+The [caption test](../../tools/check_story_text.py) compares the
+cursor, visibility flag, language and returned byte immediately
+after the call at 0x02175848. It also checks the shadow and foreground
+calls, sub BG pixels and return to the 90-tick wait. See the
+[tag rules](rpg_text.md#profile-alternatives-in-captions) for editing.
+
+Each link adds 40 cases to the [page break tests](#page-breaks-in-dae05).
+
+- Fourteen use `@MA@FB@OC` with both profile bits in each language.
+- Ten substitute the original `bad01` strings into the paused
+  caption. These are entry 3 in English, German, Italian and Spanish
+  and entry 4 in French, each with both profile choices. This tests
+  those bytes in the dae05 reader without claiming a playthrough of
+  bad01.
+- Sixteen English cases check adjacent controls, LF, CRLF, a hidden
+  terminator, color changes, font changes and a two-page alternative
+  ending at the buffer limit.
+
+A font change resets group 2. At 0x021752F8 the caller requests
+mask 0x80. The linked loader probes and reads `lc_latin12.LZbin`
+plus `LC12.LZbin` from `LCFont.pac`. For Korean it instead probes
+`LC_KOR12.LZbin` for the second member, misses, then loads
+`LC_KOR12.bin`. The test checks the heap allocations against
+independently decoded bytes before the caption resumes.
+
+**Reproduce the edit.** Export the [RPG messages](rpg_text.md) and
+copy just the seven `system_*.jsonl` files to a separate directory.
+For ID 451 concatenate `@MABCD@FWXYZ@O\co03`, 235 copies of A and
+one Z. Escape the backslash in JSON. This gives 255 bytes and 240
+visible letters for either profile.
+
+```sh
+python tools/configure.py eur --rpg-text extract/eur_pac/alternatives
+ninja pac
+python tools/check_rpg_paths.py build/eur build/eur/shift build/eur/shift-ov031 build/eur/shift-handoff --rom build/eur/pac/yugioh2011_eur.nds --trace-story dae05
+```
+
+Only the seven system index and text pairs changed. The 28 caption
+returns per link include both A and B for each profile and language.
+The counts below include shadow pixels and use the original fonts.
+
+| Languages | First page with bit clear | First page with bit set | Remaining pages for either choice |
+| --- | ---: | ---: | --- |
+| Japanese and the five European languages | 4,340 | 4,320 | 4,318 |
+| Korean | 2,845 | 2,813 | 2,820 / 2,820 / 2,825 |
+
+Reconfigure with `python tools/configure.py eur` and run
+`ninja pac-sha1` to restore the original ROM. Controlled runs
+in the base, `shift-ov031` and `shift-handoff` links also detected
+ten individual instruction changes per link, including skipping
+the profile test, the LF reset or the font load request.
+Nine additional pointers cover the font loader, profile and settings.
+These checks run in Unicorn. In melonDS 1.1 the edited ROM matched
+the original 65,536-byte first save and reached the English New Game
+fade. The edited scene still needs a live playthrough.
+
 #### Gate models in crs01
 
 Call 0x6A82 reads flag 0x2898. The clear case calls 0x10A from

@@ -231,9 +231,9 @@ class StoryReplay(Replay):
     def __init__(self, root, files, *, trace=False):
         super().__init__(root)
         folders = ("RPG_SCRIPT_J", "RPG3D_MAP", "RPG3D_MAP_ANIM", "RPG2D", "bin", "RPG2D_RA",
-                   "RPG_SCRIPT_MES_IDX", "RPG_SCRIPT_MES_TXT")
+                   "RPG_SCRIPT_MES_IDX", "RPG_SCRIPT_MES_TXT", "LCFont")
         self.archives = PacArchives(self, files, folders)
-        self.caption_fonts = load_caption_fonts(self, files)
+        self.caption_fonts = load_caption_fonts(self)
         self.members = self.archives.members["RPG_SCRIPT_J"]
         self.local = self.addr["data_ov028_0215b920"]
         self.state = self.addr["data_ov031_021bcb24"]
@@ -261,7 +261,7 @@ class StoryReplay(Replay):
         pc = self.addr["func_ov031_0216ac20"] + 0x28
         self.cpu.hook_add(UC_HOOK_CODE, self.sizes, begin=pc, end=pc)
         for name in (
-            "RomFile_Lookup", "RomFile_Read", "DC_StoreRange", "DC_FlushRange", "File_Load",
+            "RomFile_Lookup", "RomFile_Read", "DC_StoreRange", "DC_FlushRange", "File_Load", "RomFile_Exists",
             "File_GetStoredSize", "File_GetExpandedSize", "NNS_FndAllocFromExpHeapEx", "NNS_FndFreeToExpHeap",
         ):
             pc = self.addr[name]
@@ -298,7 +298,7 @@ class StoryReplay(Replay):
             self.reads.append((pos, c))
             cpu.mem_write(b, data)
             result = c
-        elif name.startswith("File_"):
+        elif name.startswith("File_") or name == "RomFile_Exists":
             check(f"pending lookup before {name}", self.pending_lookup, False)
             if not self.requests:
                 raise SystemExit(f"unexpected story request {name}")
@@ -308,7 +308,7 @@ class StoryReplay(Replay):
             self.expect(UC_ARM_REG_R0, self.buffer, self.path)
             if name == "File_Load":
                 check("story file alignment", b, 4)
-                check("story file group", c, 0)
+                check("story file group", c, 2 if self.path.startswith("/LCFont/") else 0)
             self.pending_lookup = True
             return
         elif name == "NNS_FndAllocFromExpHeapEx":

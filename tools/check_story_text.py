@@ -4,7 +4,6 @@ import struct
 
 import lcfont
 import lz
-import pac
 from check_shift import check
 from rpg_text import BUFFER_SIZE, caption_steps
 from unicorn import UC_HOOK_CODE
@@ -29,9 +28,9 @@ JAPANESE = "lc12.lzbin"
 KOREAN = "lc_kor12.bin"
 
 
-def load_caption_fonts(story, files):
+def load_caption_fonts(story):
     """Place decoded height-12 sheets between the story heap and the replay stack."""
-    members = dict(pac.parse_pac(files[lcfont.ARCHIVE]))
+    members = story.archives.members["LCFont"]
     base = story.addr["data_020b2590"]
     sheets = {}
     for name, offset, site in (
@@ -89,28 +88,70 @@ def check_page(cpu, expected, lang, pos):
         check(f"caption {lang} at byte {pos}, sub BG offset {offset:#x}", actual[offset], expected[offset])
 
 
-
-def check_page_breaks(branch, lang):
+def check_page_breaks(branch, lang, example):
     """Replay extra messages from the suspended 0x882 command without changing the PAC."""
     cpu = branch.cpu
-    body = branch.story.addr["data_ov031_021c9cac"]
+    addr = branch.story.addr
+    body = addr["data_ov031_021c9cac"]
     full = b"\\co03" + b"A" * (60 if lang == "k" else 120)
-    samples = (
-        (full, 1),
-        (full + b"D", 2),
-        (b"\\co03A\\nB\nC\\nD\\nE\nF\\n\\co07G", 3),
-    )
+    samples = [
+        (full, 1, 0),
+        (full + b"D", 2, 0),
+        (b"\\co03A\\nB\nC\\nD\\nE\nF\\n\\co07G", 3, 0),
+    ]
+    for bit in (0, 1):
+        # The last glyph must come from the newly loaded font sheets.
+        samples.append((b"@MA@FB@OC", 1, bit))
+        if example is not None:
+            samples.append((example, 1, bit))
+        if lang == "e":
+            samples.append((b"@MABCD@FWXYZ@O\\co03" + b"A" * 236, 2, bit))
+            for text in (
+                b"@MA\nD", b"@MA\r\nD", b"@M\nQ", b"@M@FA@OC", b"@M",
+                b"@M\\co09A@FZ@O!", b"@JA@EB@0C",
+            ):
+                samples.append((text, 1, bit))
     saved = cpu.context_save()
-    for text, pages in samples:
+    for text, pages, bit in samples:
         with branch.maps.saved_allocations():
             try:
                 cpu.mem_write(body, text.ljust(BUFFER_SIZE, b"\0"))
-                check("caption page count", play_caption(branch, lang, text), pages)
+                check("caption page count", play_caption(branch, lang, text, profile_bit=bit), pages)
             finally:
                 cpu.context_restore(saved)
 
 
-def play_caption(branch, lang, text):
+def request_caption_fonts(story, language, buffer):
+    """Expect the existence probes and allocations for mask 0x80 in the font loader."""
+    members = story.archives.members["LCFont"]
+    paths = ["/LCFont/lc_latin12.LZbin", "/LCFont/LC12.LZbin"]
+    if language == 6:
+        paths[1] = "/LCFont/LC_KOR12.bin"
+    for path in paths:
+        if path.endswith("KOR12.bin"):
+            # The Korean member exists only in the uncompressed form.
+            story.requests.append(("RomFile_Exists", "/LCFont/LC_KOR12.LZbin", None, buffer))
+        blob = members[path.rsplit("/", 1)[1].lower()]
+        for name in ("RomFile_Exists", "File_Load"):
+            story.requests.append((name, path, blob, buffer))
+
+
+def check_caption_fonts(story, language):
+    """Compare the live group 2 allocations with the independently decoded sheets."""
+    if story.requests or story.pending_lookup:
+        raise SystemExit("unfinished caption font requests")
+    table = story.addr["data_020b258c"]
+    offset, wide = (0x50, KOREAN) if language == 6 else (0x38, JAPANESE)
+    for i, name in enumerate((LATIN, wide)):
+        data = story.caption_fonts[name]
+        ptr = story.word(table + offset + i * 4)
+        if not story.HEAP <= ptr <= story.HEAP + story.HEAP_SIZE - len(data):
+            raise SystemExit(f"missing caption font allocation for {name}")
+        if story.cpu.mem_read(ptr, len(data)) != data:
+            raise SystemExit(f"incorrect caption font pixels for {name}")
+
+
+def play_caption(branch, lang, text, *, profile_bit):
     """Execute states 14 and 1, skipping the unrelated world update and frame tail."""
     story, cpu = branch.story, branch.cpu
     addr, word = story.addr, story.word
@@ -123,14 +164,17 @@ def play_caption(branch, lang, text):
     scratch = addr["data_ov031_021874bc"]
     game = addr["gGameState"]
     profile = addr["gSaveProfile"] + 4
+    flag = addr["gSaveProfile"] + 0x54
     actor = story.HEAP + story.HEAP_SIZE
     # The outer case already saves the heap, overlay BSS and game state.
     saved = [(site, bytes(cpu.mem_read(site, count))) for site, count in (
-        (keys, 2), (profile, 4), (actor + 0x5B, 1), (font - 8, 0x28),
+        (addr["data_020b258c"], 0x60), (font - 8, 0x28),
+        (keys, 2), (profile, 4), (flag, 4), (actor + 0x5B, 1),
         (scratch + 8, 3), (addr["data_ov031_021868b0"] + 0x10, 8),
         (0x04001000, 4), (0x04001050, 4), (SUB_BG, PAGE_BYTES + 4),
     )]
     draws, events, commands, hooks = [], [], [], []
+    controls, observed = [], []
     glyph_buffer = word(scratch + 4)
     check("caption glyph buffer", glyph_buffer, scratch + 8)
     button = 1 if branch.waits % 2 else 2
@@ -160,6 +204,22 @@ def play_caption(branch, lang, text):
             events.append(name)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
+    def control(uc, pc, size, name):
+        language = word(box + 0xFC)
+        if name == "loader":
+            check("caption font mask", uc.reg_read(UC_ARM_REG_R0), 0x80)
+            check("caption selected language", word(addr["gTextState"] + 0x24), language)
+            request_caption_fonts(story, language, uc.reg_read(UC_ARM_REG_SP) - 0x38)
+            return
+        pos = word(box + 0x14) - body
+        if not 3 <= pos <= len(text) + 1 or text[pos - 3] != ord("@"):
+            raise SystemExit(f"unexpected control return at byte {pos}")
+        tag = text[pos - 2]
+        byte = uc.reg_read(UC_ARM_REG_R0)
+        observed.append((pos, tag, byte, word(box + 0x100), language))
+        if tag in b"O0JE":
+            check_caption_fonts(story, language)
+
     def cursor(pos, column, line, color):
         check("caption pointer", word(box + 0x14), body + pos)
         check("caption column", word(box + 0x18), column)
@@ -170,7 +230,7 @@ def play_caption(branch, lang, text):
         cpu.mem_write(keys, struct.pack("<H", mask))
         for reg, value in ((UC_ARM_REG_R4, state), (UC_ARM_REG_R5, 0), (UC_ARM_REG_R6, 1)):
             cpu.reg_write(reg, value)
-        story.until(frame + 0x164, frame + 0x318)
+        story.until(frame + 0x164, frame + 0x318, limit=8000000 if controls else 500000)
         check("caption stack", cpu.reg_read(UC_ARM_REG_SP), branch.maps.stack)
         check("caption mode", word(box), mode)
         check("caption map state", word(state + 0xC8), next_state)
@@ -184,7 +244,11 @@ def play_caption(branch, lang, text):
             raise SystemExit(f"premature caption events {events}")
 
     try:
+        cpu.mem_write(flag, struct.pack("<I", (word(flag) & ~(1 << 20)) | profile_bit << 20))
         hooks.append(cpu.hook_add(UC_HOOK_CODE, dispatch, begin=branch.dispatch, end=branch.dispatch))
+        # First instruction after 0x02175848, before the returned byte is processed.
+        for name, pc in (("tag", addr["func_ov031_0217579c"] + 0xB0), ("loader", addr["func_020030f0"])):
+            hooks.append(cpu.hook_add(UC_HOOK_CODE, control, name, begin=pc, end=pc))
         confirm = ["func_ov031_0217796c", "Sound_Update", "OS_WaitVBlankIntr"]
         for name in ["func_02006274", *confirm]:
             pc = addr[name]
@@ -199,15 +263,25 @@ def play_caption(branch, lang, text):
         x, y = 8, 137
         page_number = 0
         pixels = []
-        for pos, column, line, color, glyph in caption_steps(lang, text):
+        check("caption initially visible", word(box + 0x100), 1)
+        sheet = lang
+        steps = caption_steps(lang, text, profile=profile_bit, controls=controls)
+        for pos, column, line, color, glyph in steps:
             waiting = line == 3 or pos > len(text)
             update(0, 2 if waiting else 3)
             cursor(pos, column, line, color)
+            if observed != controls:
+                raise SystemExit(f"caption controls at {pos}: got {observed}, expected {controls}")
+            if controls:
+                sheet = {0: "j", 1: "e", 6: "k"}[controls[-1][-1]]
+            observed.clear()
+            controls.clear()
             expected = [(glyph, x + d, y + d, d, 0x80000 | color) for d in (1, 0)] if glyph else []
             if draws != expected:
                 raise SystemExit(f"caption {lang} at byte {pos}: draws {draws}, expected {expected}")
-            if glyph and glyph != b" ":
-                bitmap = caption_bitmap(story.caption_fonts, lang, glyph)
+            # A returned @ or skipped LF reaches the renderer but has no ink.
+            if glyph and glyph not in (b" ", b"@", b"\n"):
+                bitmap = caption_bitmap(story.caption_fonts, sheet, glyph)
                 draw_caption_glyph(page, bitmap, x, y, color)
             check_page(cpu, page, lang, pos)
             draws.clear()
@@ -254,7 +328,8 @@ def play_caption(branch, lang, text):
         check("second wait IP", word(branch.vm + 0x48) & 0xFFFF, 0x1F48)
         branch.maps.check_wait(branch.vm, 90)
         if story.trace:
-            print(f"{branch.label} caption {lang}: {page_number} page(s), {pixels} nonzero text pixels, "
+            print(f"{branch.label} caption {lang}: profile {profile_bit}, {page_number} page(s), "
+                  f"{pixels} nonzero text pixels, "
                   f"resumed at 0x9a42, waited 90 ticks")
         return page_number
     finally:

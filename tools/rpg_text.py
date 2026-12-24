@@ -63,34 +63,67 @@ def filenames(source: Path) -> tuple[str, str, str]:
     return f"{group}_idx_{lang}.bin", f"{group}_txt_{lang}.bin", lang
 
 
-def caption_steps(lang, text):
-    """Predict bytes consumed, cursor and glyph per update for system message 451."""
+def caption_steps(lang, text, *, profile=0, controls=None):
+    """Predict each update of the dae05 caption for bit 20 of the profile word."""
     pos = column = line = 0
     color = 15
+    visible = True
+    language = original = {"j": 0, "k": 6}.get(lang, 1)
+    # A hidden terminator returned by an @ control makes the loop read the
+    # next zero from the cleared buffer. Retain the actual cursor in that case.
+    data = text + b"\0\0"
     while True:
-        while text.startswith(b"\\co", pos) and pos + 5 <= len(text) and text[pos + 3:pos + 5].isdigit():
-            color = int(text[pos + 3:pos + 5])
-            pos += 5
-        if pos == len(text):
-            yield pos + 1, column, line, color, None
+        byte = data[pos]
+        pos += 1
+        if byte in (0, 10):
+            visible = True
+        elif byte == ord("@"):
+            tag = data[pos]
+            if tag in b"MF":
+                visible = tag == (ord("F") if profile else ord("M"))
+            elif tag in b"O0":
+                visible = True
+                language = original
+            elif tag in b"JE":
+                language = int(tag == ord("E"))
+            else:
+                raise ValueError(f"unsupported dae05 caption control at {pos - 1:#x} in {lang}")
+            # 0x021751FC consumes and returns the following byte. This byte
+            # bypasses the caller's LF, NUL and @ tests even if it is hidden.
+            byte = data[pos + 1]
+            pos += 2
+            if controls is not None:
+                controls.append((pos, tag, byte, int(visible), language))
+        if byte == 13:
+            if data[pos] != 10:
+                raise ValueError(f"unsupported dae05 caption CR at {pos - 1:#x} in {lang}")
+            # CR skips one byte. When visible, the draw call uses cursor - 1.
+            pos += 1
+        if not visible:
+            continue
+        if not byte:
+            yield pos, column, line, color, None
             return
-        byte = text[pos]
-        if text.startswith(b"\\n", pos) or byte == 10:
-            pos += 1 if byte == 10 else 2
+        if byte == 10 or (byte == ord("\\") and data[pos] == ord("n")):
+            pos += int(byte == ord("\\"))
             column = 40
             glyph = None
-        elif byte in b"\\@\r":
-            raise ValueError(f"unsupported dae05 caption control at {pos:#x} in {lang}")
+        elif byte == ord("\\"):
+            if data[pos:pos + 2] != b"co" or not data[pos + 2:pos + 4].isdigit():
+                raise ValueError(f"unsupported dae05 caption control at {pos - 1:#x} in {lang}")
+            color = int(data[pos + 2:pos + 4])
+            pos += 4
+            continue
         else:
-            width = 2 if lang in ("j", "k") and byte >= 128 else 1
-            glyph = text[pos:pos + width]
+            width = 2 if language != 1 and byte >= 128 else 1
+            glyph = text[pos - 1:pos - 1 + width]
             if len(glyph) != width:
-                raise ValueError(f"truncated dae05 caption glyph at {pos:#x} in {lang}")
-            pos += width
-            if lang == "k" and width == 1 and (glyph.isalnum() or glyph == b"-"):
+                raise ValueError(f"truncated dae05 caption glyph at {pos - 1:#x} in {lang}")
+            pos += width - 1
+            if language == 6 and width == 1 and (glyph.isalnum() or glyph == b"-"):
                 # The Korean path uses the Shift-JIS full-width Latin repertoire.
                 glyph = chr(byte + 0xFEE0).encode("cp932")
-            elif lang not in ("j", "k"):
+            elif language == 1:
                 glyph = {0xB7: b"\x95", 0xBC: b"\x8c", 0xBD: b"\x9c"}.get(byte, glyph)
             column += len(glyph)
         if column >= 40:
@@ -108,16 +141,26 @@ def caption_steps(lang, text):
 def check_caption_end(language: str, block: bytes) -> None:
     """Check the extra byte read on confirmation of dae05 system message 451."""
     text = block.rstrip(b"\0")
-    if len(text) != BUFFER_SIZE - 1:
+    # A final @ control can consume the terminator while hidden. A lone
+    # trailing @ can also consume the byte following the terminator.
+    size = len(text)
+    if size < BUFFER_SIZE - 3:
         return
-    # A full page leaves the cursor on the terminator. Otherwise it
-    # advances past it and the handler reads the adjacent scratch buffer.
-    try:
-        if all(pos < BUFFER_SIZE for pos, *_ in caption_steps(language, text)):
-            return
-    except ValueError as exc:
-        raise ValueError(f"{language}, system message 451: {exc}. Use at most 254 encoded bytes") from exc
-    raise ValueError(f"{language}, system message 451 must end on a full page or use at most 254 encoded bytes")
+    if size == BUFFER_SIZE - 3 and not text.endswith(b"@"):
+        return
+    if size == BUFFER_SIZE - 2 and b"@" not in text[-2:] and not text.endswith(b"\r"):
+        return
+    for profile in (0, 1):
+        try:
+            steps = caption_steps(language, text, profile=profile)
+            if all(pos < BUFFER_SIZE for pos, *_ in steps):
+                continue
+        except ValueError as exc:
+            raise ValueError(f"{language}, system message 451: {exc}. Leave room before byte 254") from exc
+        raise ValueError(
+            f"{language}, system message 451: confirmation for profile {profile} reads past byte 255. "
+            "Use at most 254 encoded bytes with a visible terminator or end on a full page"
+        )
 
 
 def build_files(

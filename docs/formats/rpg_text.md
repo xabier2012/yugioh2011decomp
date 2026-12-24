@@ -37,7 +37,7 @@ Here is a synthetic example.
 - Keep each ID exactly once within its file. IDs start at zero. Row
   order does not matter. Keep empty entries unless you mean to fill them.
 - Use `\n` for line feeds and `\r` for carriage returns. Preserve inline
-  codes such as `@M`, `@F` and `@O`. Their exact meanings remain open.
+  codes such as [the profile alternatives](#profile-alternatives-in-captions) `@M`, `@F` and `@O`.
 - The [same codecs as tutorial dialogue](tutorial.md#binary-layout)
   reproduce all 90,671 original records. The writer rejects embedded
   NULs and characters that do not round-trip through the target codec.
@@ -100,14 +100,75 @@ uses 102 bytes before termination. The two calls' reachability in
 normal play and the effects on neighboring storage remain open.
 The 31-byte clear alone does not establish a safe display width.
 
+## Profile alternatives in captions
+
+**Verified in overlay 31.** The caption update at 0x0217579C reads
+from the cursor at box +0x14. When it sees `@`, it calls 0x021751FC
+at 0x02175848. That routine consumes the tag letter **and the byte
+after it**. It returns the second byte for processing in the same
+update. A separate caller at 0x02174798 uses the cursor at +0x48.
+
+| Tag | Visible flag at +0x100 | Font selection at +0xFC |
+| --- | --- | --- |
+| `@M` | On when bit 20 of `gSaveProfile + 0x54` is clear | Unchanged |
+| `@F` | On when the bit is set | Unchanged |
+| `@O`, `@0` | On | Restore the configured language, mapping Japanese to 0, Korean to 6 and the other five to 1 |
+| `@J`, `@E` | Unchanged | Set 0 or 1 respectively |
+
+For example, `@MA@FB@OC` shows **AC** with the bit clear and **BC**
+with it set. While the flag is off, the loop at 0x02175814 consumes
+bytes without advancing the screen column. A hidden color command
+does not change the ink. Use a character after each branch selector.
+In `@M@FA@OC`, the second `@` is the byte returned by `@M`. It
+does not open a second branch. On the visible path it occupies a
+column without painting a glyph.
+
+Use LF for a line break. A directly read LF or NUL reopens the
+visible path. A byte returned by a tag bypasses that check. For
+example, with the bit set, `@MA` followed by LF and D displays D on
+the next line. With CRLF the CR skips the LF and D stays hidden.
+On the visible path CRLF consumes a blank column in this reader.
+Keep `@O` when returning to common text.
+
+**Archive evidence.** Across 90,671 decoded RPG strings, 470 contain
+`@M` or `@F`. Reading just the tags in those strings gives 435 with
+one `@M`, `@F`, `@O` sequence, 33 with two and two with three. They
+account for all 507 occurrences of each branch selector and 507 of
+the 511 occurrences of `@O`. The [caption replay](rpg_ws.md#profile-alternatives-in-dae05)
+checks examples from five languages and a controlled edit in seven.
+
+To isolate the tags, locate each one in the decoded strings and
+re-encode the prefix to get its byte offset. Put the cursor just
+after `@`, call 0x021751FC with the box and zero, then compare the
+returned byte, cursor and visible flag for each profile. This passed
+3,042 calls per link on the base and `shift-ov031` builds. The probe
+intercepted the three font calls. The full caption replay runs them.
+
+The caption model handles both branches of 394 of these strings.
+Classifying the other 76 by the first unsupported command gives
+69 starting with `\Na`, five with `\wa` and two with `\It`. These
+counts measure parsing coverage. They do not establish which
+messages are displayed by this particular reader.
+
+**Open.** Other readers may interpret the same bytes differently.
+In particular, preserve numeric tags in system strings. These
+observations do not establish how each menu uses them.
+
 ## Confirmation of system message 451
 
-**Verified for the dae05 caption.** Use at most 254 encoded bytes
-for ordinary edits. The writer also accepts 255 when the supported
-[page layout](rpg_ws.md#page-breaks-in-dae05) ends exactly on the
-third line's final column or line break. The 255-byte check handles
-printable glyphs, `\coNN` colors, LF and `\n`. For unsupported controls,
-shorten the text to leave room for the check after the terminator.
+**Verified for the dae05 caption.** For ordinary text, leave room
+for the terminator and one more zero. At 255 encoded bytes, both
+profile choices must finish on a full page so that confirmation
+reads the terminator itself. The writer models printable glyphs,
+`\coNN` colors, LF, CRLF, `\n` and the [profile and font controls](#profile-alternatives-in-captions).
+Shorten the message if it uses an unsupported control near the limit.
+
+Even 254 bytes can be too long when the last control hides the
+terminator. With 252 copies of A followed by `@M`, the final NUL
+at offset 254 is returned by the tag. With the profile bit clear,
+confirmation reads offset 255. With the bit set, the loop consumes
+that second zero and confirmation reads offset 256. The writer
+rejects this edit. With 251 copies, both reads fit.
 
 The copy at 0x021760CC puts the message at 0x021C9CAC. If the last
 page ends early, the reader consumes the NUL before waiting. A or B

@@ -62,6 +62,53 @@ def test_caption_localized_glyphs():
     ]
 
 
+@pytest.mark.parametrize("profile, first, offset", [(0, b"A", 3), (1, b"B", 6)])
+def test_caption_alternatives_and_restore(profile, first, offset):
+    controls = []
+    steps = list(rpg.caption_steps("e", b"@MA@FB@OC", profile=profile, controls=controls))
+    assert steps == [(offset, 1, 0, 15, first), (9, 2, 0, 15, b"C"), (10, 2, 0, 15, None)]
+    assert controls == [
+        (3, ord("M"), ord("A"), 1 - profile, 1),
+        (6, ord("F"), ord("B"), profile, 1),
+        (9, ord("O"), ord("C"), 1, 1),
+    ]
+
+
+def test_caption_skips_bytes_until_a_direct_lf():
+    def hidden(text):
+        return list(rpg.caption_steps("e", text, profile=1))
+
+    assert hidden(b"@MA\nD") == [(4, 0, 1, 15, None), (5, 1, 1, 15, b"D"), (6, 1, 1, 15, None)]
+    assert hidden(b"@MA\r\nD") == [(7, 0, 0, 15, None)]
+    assert hidden(b"@M\nD") == [(5, 0, 0, 15, None)]
+    assert hidden(b"@M@FA@OC")[0] == (8, 1, 0, 15, b"C")
+    assert hidden(b"@M\\co09A@FZ@O!")[0] == (11, 1, 0, 15, b"Z")
+    assert hidden(b"@M") == [(4, 0, 0, 15, None)]
+
+
+def test_caption_language_and_trailing_at_sign():
+    steps = rpg.caption_steps("k", b"@EA@J\x81\x40@0C")
+    assert [s[-1] for s in steps] == [b"A", b"\x81@", b"\x82\x62", None]
+    assert next(rpg.caption_steps("e", b"@M@F")) == (3, 1, 0, 15, b"@")
+    with pytest.raises(ValueError, match="unsupported"):
+        list(rpg.caption_steps("e", b"@XQ"))
+
+
+def test_caption_both_profiles_must_fit():
+    # 240 visible columns on each path. One extra visible column makes
+    # confirmation peek into the next buffer on just one of the paths.
+    full = b"@MABCD@FWXYZ@O\\co03" + b"A" * 236
+    assert len(full) == 255
+    rpg.check_caption_end("e", full + b"\0")
+    for profile, prefix in enumerate((b"@MABCD@FXYZ", b"@MABC@FWXYZ")):
+        with pytest.raises(ValueError, match=f"profile {profile}"):
+            rpg.check_caption_end("e", prefix + b"@O\\co03" + b"A" * 237 + b"\0")
+    for profile, tag in enumerate((b"@F", b"@M")):
+        rpg.check_caption_end("e", b"A" * 251 + tag + b"\0\0\0")
+        with pytest.raises(ValueError, match=f"profile {profile}"):
+            rpg.check_caption_end("e", b"A" * 252 + tag + b"\0\0")
+
+
 def test_caption_wrap_and_line_break():
     assert list(rpg.caption_steps("e", b"A" * 40 + b"B\\n\\co07Z"))[-5:] == [
         (40, 0, 1, 15, b"A"),

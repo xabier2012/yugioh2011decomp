@@ -84,10 +84,14 @@ def test_gx_dma_pointers_follow_main_data(module):
 
 
 def test_caption_literals_precede_main_growth():
-    start = 0x0200382C
+    start = 0x020030EC
     original = bytearray(0x02006E40 - start)
     shifted = original.copy()
     sites = {
+        0x020030EC: (0x020B2468, 96), 0x02003188: (0x020A278C, 96),
+        0x0200318C: (0x0209B514, 64), 0x02003190: (0x020B258C, 96),
+        0x02003360: (0x020B258C, 96), 0x02003364: (0x020B2468, 96),
+        0x02003480: (0x020B2468, 96),
         0x0200382C: (0x020B2468, 96), 0x02003838: (0x0209B494, 64),
         0x020042A8: (0x020B2468, 96), 0x020042AC: (0x020B25B4, 96),
         0x020042B0: (0x020B258C, 96), 0x020042B4: (0x020B25CC, 96),

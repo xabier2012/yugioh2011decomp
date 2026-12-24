@@ -66,17 +66,17 @@ def check_name_ids(files):
     print(f"System names: {len(names)} IDs, {calls[0x882]} calls to 0x882 and {calls[0x883]} to 0x883")
 
 
-def message(archives, language, index):
-    idx = archives.members[rpg_text.INDEX][f"system_idx_{language}.bin"]
-    txt = archives.members[rpg_text.TEXT][f"system_txt_{language}.bin"]
+def message(archives, language, index, group="system"):
+    idx = archives.members[rpg_text.INDEX][f"{group}_idx_{language}.bin"]
+    txt = archives.members[rpg_text.TEXT][f"{group}_txt_{language}.bin"]
     start, end = struct.unpack_from("<II", idx, 4 * index)
     if not 0 <= start < end <= len(txt):
-        raise ValueError(f"invalid system entry {index} in language {language}")
+        raise ValueError(f"invalid {group} entry {index} in language {language}")
     block = txt[start:end]
     decode_block(language, block, rpg_text.BUFFER_SIZE)
     return block.rstrip(b"\0"), [
-        ("RPG_SCRIPT_MES_IDX/system_Idx_#.bin", idx, index * 4, 8),
-        ("RPG_SCRIPT_MES_TXT/system_Txt_#.bin", txt, start, end - start),
+        (f"RPG_SCRIPT_MES_IDX/{group}_Idx_#.bin", idx, index * 4, 8),
+        (f"RPG_SCRIPT_MES_TXT/{group}_Txt_#.bin", txt, start, end - start),
     ]
 
 
@@ -157,8 +157,13 @@ def check_dialogue(branch, language, *, alternate=None):
               f"{len(title)}/{len(text)} bytes")
     if not alternate:
         if branch.waits == 1:
-            check_page_breaks(branch, lang)
-        play_caption(branch, lang, text)
+            # Exercise original alternatives in the same caption reader.
+            example = None
+            if lang in "egfis":
+                example, _ = message(story.archives, lang, 4 if lang == "f" else 3, "bad01")
+            check_page_breaks(branch, lang, example)
+        # Each pair of waits covers A and B for the same profile bit.
+        play_caption(branch, lang, text, profile_bit=(branch.waits - 1) // 2)
         branch.after_caption()
 
 

@@ -142,7 +142,7 @@ def icon_load(buttons, files, events, language, stream, *, cursor=False, upload=
         ):
             pc = addr[name]
             hooks.append(cpu.hook_add(UC_HOOK_CODE, intercept, name, begin=pc, end=pc))
-        yield
+        yield tiles
         if paths or reads or allocations or calls != ["File_Load", "RomFile_Close", MAIN_OBJ]:
             raise SystemExit(f"incomplete draw load for {path}: {calls}")
         if events != [("buffer", INPUT), ("buffer", OUTPUT)]:

@@ -412,8 +412,11 @@ class HandSelection(HandChecks):
         return record
 
     def place(self, side, slot, cursor, start, *, buttons):
-        """Run overlay 3's window update, field input and window draw in frame order."""
+        """Run the window and field updates, then both draws in overlay 3 order."""
         m = self.m
+        m.load_object_sheets()
+        # One initial field update and ten more per completed payment.
+        field_tick = 1 + 10 * len(self.graves[side])
         mask = m.field + 0x8B0
         owner = m.dialogue.owner
         delay = m.state + 0x124
@@ -426,8 +429,9 @@ class HandSelection(HandChecks):
         check("initial field opacity", m.read32(owner + 0x40), 0)
         expect("no automatic answer", self.answers, [])
 
-        def draw(opacity):
+        def draw(opacity, target, zone, held, accepted):
             m.arm("func_ov003_0215da58", owner)
+            self.display.draw_placement(self.hands, self.graves[side], field_tick, target, zone, held, accepted)
             check("field notice opacity", m.read32(owner + 0x40), opacity)
             check("field notice blend", m.read32(0x04000050) >> 16, opacity | (16 - opacity) << 8)
             check("field notice layers", m.read32(0x04000000) & 0xC00, 0xC00 if opacity >= 8 else 0x800)
@@ -436,8 +440,9 @@ class HandSelection(HandChecks):
             for reg in (0x04000018, 0x0400001C):
                 check("field notice scroll", m.read32(reg), (-y & 511) << 16)
 
-        def frame(zone, opacity, *, target=side, key=0, repeat=0, touch=(0, 0, 0), moved=False, accepted=False):
-            nonlocal previous
+        def frame(zone, opacity, *, target=side, key=0, repeat=0, touch=(0, 0, 0),
+                  moved=False, held=None, accepted=False):
+            nonlocal previous, field_tick
             self.sounds.clear()
             sample(*touch)
             press = key & ~previous
@@ -447,7 +452,8 @@ class HandSelection(HandChecks):
                 m.store(delay, m.read32(delay) - 1)
             m.arm("func_ov003_02159f1c", owner)
             m.arm("func_ov003_0216d624", m.field)
-            draw(opacity)
+            field_tick += 1
+            draw(opacity, target, zone, held, accepted)
             check("field notice pending", m.read32(owner + 0x4C), 0)
             location = 0x4000 | zone << 1 | target
             check("field cursor", m.read32(mask + 8), side << 16 | location)
@@ -463,9 +469,12 @@ class HandSelection(HandChecks):
             expect("field sound", self.sounds, [("sound", 74, 0xFFFFFFFF, 0, 1)] if accepted else sound)
 
         with tutorial_panel(self.cpu, m.addr, lambda _: m.call("Touch_Update"), m.store) as sample:
-            # A tap in slot 4 during the opening delay must not reach the field.
+            # During the delay a tap in slot 4 animates the saved slot 0
+            # without changing the cursor or submitting an answer.
             for tick, opacity in enumerate((3, 6, 9, 12, 15, 16, 16)):
-                frame(0, opacity, touch=(196, 119, int(tick == 4)))
+                tap = tick == 4
+                frame(0, opacity, touch=(196, 119, int(tap)), held=0 if tap else None)
+                check("delayed press origin", m.read32(mask + 12) & 0xFFFF, 0x4000 | side)
             check("last blocked field frame", m.read32(delay), 1)
             if buttons:
                 # Right in +0x54 and +0x56 alone does not move the cursor.
@@ -473,14 +482,16 @@ class HandSelection(HandChecks):
                 frame(0, 16)
                 if slot:
                     # Releasing A over a different slot cancels the first press.
-                    frame(0, 16, key=1)
-                    frame(1, 16, key=17, repeat=16, moved=True)
+                    frame(0, 16, key=1, held=0)
+                    frame(1, 16, key=17, repeat=16, moved=True, held=0)
                     check("field press origin", m.read32(mask + 12) >> 16, 0x4000 | side)
                     frame(1, 16)
                 for zone in range(2, slot + 1):
                     frame(zone, 16, key=16, repeat=16, moved=True)
                     frame(zone, 16)
-                frame(slot, 16, key=1)
+                # Keep a quick press in slot 0 and a full marker cycle elsewhere.
+                for _ in range(8 if slot else 1):
+                    frame(slot, 16, key=1, held=slot)
                 check("field A press", m.read32(mask + 12) >> 16, 0x4000 | slot << 1 | side)
                 frame(slot, 16, accepted=True)
                 opacity = 16
@@ -489,9 +500,12 @@ class HandSelection(HandChecks):
                 frame(4, 16, target=side ^ 1, touch=(62, 69, 1), moved=True)
                 frame(4, 16, target=side ^ 1, touch=(62, 69, 0))
                 x = 63 + 33 * slot
-                frame(slot, 14, touch=(x, 120, 1), moved=True)
-                frame(slot, 12, touch=(x, 120, 0), accepted=True)
-                opacity = 12
+                opacity = 16
+                for tick in range(4 if slot else 1):
+                    opacity -= 2
+                    frame(slot, opacity, touch=(x, 120, 1), moved=tick == 0, held=slot)
+                opacity -= 2
+                frame(slot, opacity, touch=(x, 120, 0), accepted=True)
 
         self.cpu.mem_write(keys, saved)
         # The next window update observes the cleared query and starts closing.
@@ -499,7 +513,10 @@ class HandSelection(HandChecks):
             m.arm("func_ov003_02159f1c", owner)
             check("field notice closing", m.read32(owner + 0x4C), 1)
             check("field notice still active", m.read32(owner), 1)
-            draw(value)
+            m.arm("func_ov003_0216d624", m.field)
+            field_tick += 1
+            draw(value, side, slot, None, True)
+            check("closed field mask", m.read32(mask + 4 * side), 0)
         m.dialogue.close_field_notice()
         check("single placement record", m.read32(cursor), start + 3)
 

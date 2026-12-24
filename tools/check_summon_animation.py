@@ -59,7 +59,8 @@ class SummonAnimation:
             check("OAM reservation", m.arm(oam.INIT[1], m.addr[name], 0, 128, 0, 32, engine), 1)
         m.managers = oam.LessonOam(m.cpu, m.addr)
         self.manager = m.managers.handles[0]
-        self.image = bytearray(oam.EMPTY)
+        # Reuse the hidden objects left by manual field selection.
+        self.image = m.managers.images[0]
         m.cpu.hook_add(UC_HOOK_MEM_WRITE, divide, self.divisors, begin=0x04000298, end=0x04000298)
         pc = m.addr["func_ov003_0215f9b8"]
         m.cpu.hook_add(UC_HOOK_CODE, self.observe, begin=pc, end=pc)

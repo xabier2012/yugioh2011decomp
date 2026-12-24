@@ -196,7 +196,7 @@ class CardPictures(Machine):
         ids[slot], ages[slot] = cid, 0
         self.verify_cache(ids, ages)
 
-    def field(self, cid, index, *, defense=False, populated=True):
+    def load_object_sheets(self):
         cpu = self.cpu
         self.icons = lz.decompress(self.files["/duel2d/icon_pal16.lz5bg"])
         self.digits = lz.decompress(self.files["/duel2d/mini_num_obj.lz5bg"])
@@ -204,6 +204,10 @@ class CardPictures(Machine):
         cpu.mem_write(ICONS, self.icons)
         cpu.mem_write(DIGITS, self.digits)
         cpu.mem_write(self.addr["data_ov003_022943f8"] + 0x1B0, struct.pack("<II", DIGITS, ICONS))
+
+    def field(self, cid, index, *, defense=False, populated=True):
+        cpu = self.cpu
+        self.load_object_sheets()
         self.arm(oam.INIT[0])
         for engine, name in enumerate(("data_ov003_0229444c", "data_ov003_02294468")):
             check("OAM reservation", self.arm(oam.INIT[1], self.addr[name], 0, 128, 0, 32, engine), 1)
@@ -236,12 +240,8 @@ class CardPictures(Machine):
         entry = self.addr["data_ov003_022963f8"] + 0x1B8 + 4 * 40
         self.arm("func_ov003_0214f0c4")
         self.arm("func_ov003_0214f450", entry)
-        for name in oam.FRAME:
-            for manager in self.managers.handles:
-                self.managers.observe(name, manager)
-                self.arm(name, manager)
         shape = (0x2135, 0x802D) if self.defense else (0x2035, 0xB02E)
-        self.managers.check_frame([(0x35, 0x802E, 0xB5EC), (*shape, 0x3800 | slot * 8)], [])
+        self.managers.upload(self.arm, [(0x35, 0x802E, 0xB5EC), (*shape, 0x3800 | slot * 8)], [])
         expect("displayed stat and level", struct.unpack("<II", self.cpu.mem_read(entry + 32, 8)),
                (self.stat, self.level))
         # Two icons and the numeric values occupy an independent 4bpp

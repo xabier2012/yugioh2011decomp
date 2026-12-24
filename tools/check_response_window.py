@@ -239,7 +239,9 @@ class ResponseWindow:
             if not any(cpu.mem_read(0x06002040, 26 * 18 * 32)):
                 raise SystemExit("blank field notice")
             # Leave LR and SP intact so the real mask builder and poll return normally.
-            with icon_load(buttons, self.files, self.events, language, stream=bool(side), cursor=True, upload=True):
+            with icon_load(
+                buttons, self.files, self.events, language, stream=bool(side), cursor=True, upload=True,
+            ) as self.cursor_tiles:
                 cpu.emu_start(addr[LOADER], RETURN, count=3000000)
                 check("field poll return", cpu.reg_read(UC_ARM_REG_PC), RETURN)
                 check("field poll stack", cpu.reg_read(UC_ARM_REG_SP), STACK)

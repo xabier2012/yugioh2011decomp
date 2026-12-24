@@ -3437,16 +3437,19 @@ and 1 respectively. The linked CPU transfer must write exactly 2,048
 bytes at 0x06415D80 and preserve the 16 bytes on either side.
 
 **Input and drawing.** The [placement test](../tools/check_hand_selection.py)
-runs the window update at 0x02159F1C, field input at 0x0216D624 and
-window draw at 0x0215DA58 in that order. The outer countdown starts at
-eight and decreases before each update. A tap in slot 4 during the delay
-is ignored. Opacity rises through 3, 6, 9, 12, 15 and 16. BG3 stays on
+runs the window update at 0x02159F1C, field update at 0x0216D624,
+window draw at 0x0215DA58 and field draw at 0x0216E444 in that order.
+The outer countdown starts at eight and decreases before each update.
+A tap in slot 4 during the delay leaves the cursor in slot 0 and the
+query open. Opacity rises through 3, 6, 9, 12, 15 and 16. BG3 stays on
 and BG2 appears at opacity 8 or higher. Both layers use the same vertical
 offset. The type 37 notice leaves the field controls available.
 
 - Touching (62, 69) in the opposing row moves the cursor without accepting
   the release. Touching `(63 + 33 * slot, 120)` in the local row lowers
-  opacity to 14 and releasing there lowers it to 12 and submits the slot.
+  opacity by two on each update through release. A tap submits slot 0
+  at opacity 12. A four-frame hold submits slots 1–4 at opacity 6 on
+  release.
 - Right in `gDuelSetup` +0x54 and +0x56 leaves the field cursor still.
   Setting bit 4 at +0x58 moves it one slot. Pressing A saves the location
   at field +0x8BE. Moving before releasing A cancels the press. Releasing
@@ -3459,13 +3462,60 @@ window update 0x0215A820 requests closure. Each draw subtracts two
 from the opacity until zero. The following update clears the window
 and its type. The parent clears the ready word at 0x02268DEA.
 
-The final byte of action 3 is `(slot << 4) | side`. For example, side 1
-placing the card in slot 4 records `83 0B 41`. A four-byte action 1 can
-also reach slot 2 on playback. For each player the test compares seven
-pairs of manual records spanning all five slots, then checks two automatic
-cases. A fresh instance replays each distinct input stream with controller
-mode 4. It skips the prompts and must reproduce the discards, action count,
-final cursor and field state.
+**Placement sprites.** The [field check](../tools/check_summon_display.py)
+supplies the last two sheets from the loop at 0x021450DC,
+`mini_num_obj` and `icon_pal16`. The draw at 0x02146138 reserves the
+two quarter turns and reaches 0x0216FB74. Its first call to 0x0217023C
+selects hand markers, so the five monster zone bits produce no objects
+in that pass. The hands draw in player order. The pointer and ring then
+follow the cursor, including the reversed slots in the opposing row.
+The ring centers are at x = 62 + 33 × screen column and y = 123 or 69.
+
+The call at 0x02170834 selects the other zones. With the local mask
+at 0x1F, the five objects have attributes `0x006B`, `0x802E + 33 * slot`
+and `0x0ABB + 4 * frame`. Each 32 × 32 frame uses 512 bytes from
+`cursor_sel_2011`. The test checks all 2,048 bytes in OBJ VRAM while
+the mask is active. The counter at field +0x8A4 advances once per
+field update. In this setup it starts placement at 1 + 10 × payments.
+
+| Input | Marker frame for counter t |
+| --- | --- |
+| Idle or press in the opposing row | All five use `(t >> 1) & 3`. |
+| Local touch or A held | The saved slot uses `t & 3`. The other four keep the slower rate. |
+| A held while moving right | The pointer moves. The faster marker stays at the press origin until release cancels it. |
+| Accepted release | All five markers disappear immediately. The pointer and ring remain during the fade. |
+
+During the opening delay the touch location at field +0x8BC still
+holds slot 0. With two payments, the tap in slot 4 on tick 26 draws
+frame 2 in slot 0 and frame 1 in the other four. The key path uses
++0x8BE instead. Holding A for eight ticks exercises two fast cycles
+and one slow cycle.
+
+The graveyard count and picture draw last. Depending on the remaining
+hand size, the main engine receives 21, 23 or 25 objects before
+acceptance and five fewer afterwards. The sub engine receives none.
+The test compares both 1,024-byte OAM uploads and both buffers after
+reset, preserving attributes 1 and 2 of hidden objects for the next
+draw. These checks cover sprite attributes and cursor tiles in Unicorn.
+Screen composition during play remains open.
+
+To check the rate test, change the load at 0x021703A4 in memory from
+`[sp, #0x14]` to `[sp, #0x18]` before the first draw. This makes the
+pressed marker use the idle frame. Both a touch and an A press in
+slot 4 failed the submission check with one payment. Separate one-bit
+changes to the first cursor byte and to attribute 2 in the first
+object of each software buffer failed the tile and upload checks.
+All five cases were rejected in the base, `shift-ov003` and
+`shift-handoff` builds. Use the same offset from 0x0217023C in each
+link.
+
+**Placement records.** The final byte of action 3 is `(slot << 4) | side`.
+Side 1 placing the card in slot 4 records `83 0B 41`. A four-byte
+action 1 can also reach slot 2 on playback. For each player the test
+compares seven pairs of manual records spanning all five slots, then
+checks two automatic cases. A fresh instance replays each distinct input
+stream with controller mode 4. It skips the prompts and must reproduce
+the discards, action count, final cursor and field state.
 
 For a separate sweep, run `HandSelection.cannon` with one available
 Machine, one payment and language 5. Vary the player, position and
@@ -3473,7 +3523,9 @@ slot independently. Compare the default touch path with `buttons=True`
 and pass the common record back as `playback` on a fresh instance.
 All 20 combinations per link produced identical nine-byte records
 with both input methods and replayed correctly in the base and
-`shift-ov003` builds.
+`shift-ov003` builds. Each build drew 928 manual placement frames.
+Of these, 656 carried 21 objects and 272 carried 16, for 18,128
+main engine objects in total.
 
 | Command | Ticks | Observed result |
 | --- | ---: | --- |

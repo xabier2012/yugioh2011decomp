@@ -479,7 +479,7 @@ if __name__ == "__main__":
     pictures = dict(pac.parse_pac(archives["Data_arc_pac/card.pac"]))
     for root in args.links:
         check_card_preview(root, bin2, files, pictures)
-        print(f"{root} hand previews OK: transfers, markers, both cursors, release, playback, hand costs, Machina Cannon prompts, position, field notices, cursor, touch and button placement, summon waits and sprites, ATK, Fengsheng Mirror, 8 frames, queue wrap, replacement, rejection and 24 palette transfers")
+        print(f"{root} hand previews OK: transfers, markers, both cursors, release, playback, hand costs, Machina Cannon prompts, position, field notices, cursor, touch and button placement, field OAM, summon waits and sprites, ATK, Fengsheng Mirror, 8 frames, queue wrap, replacement, rejection and 24 palette transfers")
         if args.all_cards:
             count = Preview(root, bin2, files, pictures).all_cards(bin2)
             print(f"{root} all {count} hand pictures OK")

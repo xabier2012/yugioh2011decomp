@@ -267,15 +267,17 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [Machina Cannon](shift.md#paying-for-machina-cannon) through
    one to three payments, position selection with the D-pad and A,
    automatic placement and manual selection in all five monster zones.
-   The type 37 notice draws and fades, and the cursor tiles reach OBJ VRAM.
-   Both input methods produce identical records for both players in seven
-   languages. Simulated input and playback agree on hand contents, graveyard
+   The field draw runs after the type 37 notice. The test checks the
+   pointer, ring and five animated markers through press, cancellation,
+   release and fade, including both OAM transfers and resets. Both input
+   methods produce identical records for both players in seven languages.
+   Simulated input and playback agree on hand contents, graveyard
    digits, field movement, icon reloads and 800 ATK per payment.
    Each payment waits for field movement. The summon waits for view 1
    through the handoff from effect 6 to effect 19. The test checks the
    43 draws of Effect017, 90 affine objects and the final background
-   restoration. Next, verify the placement cursor and the other field
-   effects with the linked renderer, then check both cards in play.
+   restoration. Next, draw the field and the summon effect in the same
+   frame, then verify the other effects and check both cards in play.
    Check whether a full queue is reachable in play. The producer of
    notification 46 is still unknown.
    Verify attacks, playable responses and a full turn in game.

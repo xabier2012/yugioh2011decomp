@@ -65,6 +65,44 @@ class SummonDisplay:
                     expect("hand location and CID", struct.unpack("<HI", m.cpu.mem_read(entry + 10, 6)),
                            (location, cards[i] & 0x3FFF))
 
+    def draw_placement(self, hands, grave, tick, target, zone, held, accepted):
+        """Draw the field after the notice, then check both OAM uploads and resets."""
+        m = self.m
+        check("placement field tick", m.read32(m.field + 0x8A4), tick)
+        m.arm("func_ov003_0216e444", m.field)
+        objects = []
+        pictures = {}
+
+        def picture(card):
+            # An empty cache on the first draw. Repeated CIDs keep their first slot.
+            return 0x3800 + 8 * pictures.setdefault(card & 0x3FFF, len(pictures))
+
+        for side, cards in enumerate(hands):
+            for i, card in enumerate(cards):
+                dx = 12 * (2 * i + 1 - len(cards))
+                if side == self.viewer:
+                    x = 112 + dx
+                    objects.append((0x40A6, 0x4000 | x, 0xB5FC + 7 * side + i))
+                    objects.append((0x20A6, 0x8000 | x, picture(card)))
+                else:
+                    objects.append((0x20F2, 0xB000 | (112 - dx), 0x3990 + 8 * side))
+
+        # The pointer and ring follow the cursor even on an ineligible row.
+        own = target == self.viewer
+        x = 62 + 33 * (zone if own else 4 - zone)
+        y = 123 if own else 69
+        objects.append((y - 16, 0x8000 | (x + 3), 0x17D8))
+        objects.append((y - 32, 0xC000 | (x - 32), 0x0A0D))
+        if not accepted:
+            # One 32x32 4bpp frame spans four 128-byte OBJ character units.
+            for i in range(5):
+                frame = (tick if i == held else tick // 2) & 3
+                objects.append((107, 0x8000 | (46 + 33 * i), 0xABB + 4 * frame))
+            expect("placement cursor tiles", m.cpu.mem_read(0x06415D80, 0x800), m.dialogue.cursor_tiles)
+        objects.append((0x4068, 0x40CF, 0xB60C))
+        objects.append((0x2068, 0x80CF, picture(grave[-1])))
+        m.managers.upload(m.arm, objects, [])
+
     def before(self, code, hands):
         m = self.m
         if code in (62, 44):

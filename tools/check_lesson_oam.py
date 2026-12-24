@@ -207,6 +207,13 @@ class LessonOam:
         check(f"OAM engine {engine} matrices before {name}", matrices, 2 if engine == 0 else 0)
         self.calls.append((name, engine))
 
+    def upload(self, arm, main, sub):
+        for name in FRAME:
+            for manager in self.handles:
+                self.observe(name, manager)
+                arm(name, manager)
+        self.check_frame(main, sub)
+
     def check_frame(self, dialogue, timers):
         if self.calls != [(name, engine) for name in FRAME for engine in range(2)]:
             raise SystemExit(f"tutorial OAM frame order: {self.calls}")

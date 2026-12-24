@@ -456,12 +456,15 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     pixels and both cursors across page breaks. Another
     [26 script returns](formats/rpg_ws.md#timed-pauses-and-team-names)
     cover timed pauses and team names. The [reward replay](formats/rpg_ws.md#card-and-dp-rewards)
-    follows 28 card displays, grants and captions through the next command,
-    plus seven DP captions. The [graphics check](formats/rpg_ws.md#reward-graphics-in-command-0x556)
-    covers both slots and all eight frame textures. Edited pixels, colors
-    and Spanish names reach the expected buffers. Trace variable 48
-    from the overlay 8 writer to `car02`, the sprite placement in 0x552
-    and 0x554 and the DP balance. Check the edited scene and persistence in play.
+    follows 28 card displays, grants and captions through the slide out
+    and bank release, plus seven DP captions. The [graphics check](formats/rpg_ws.md#reward-graphics-in-command-0x556)
+    covers both slots and all eight frame textures. The [sprite check](formats/rpg_ws.md#reward-sprite-movement-and-release)
+    compares 2,884 sub OAM transfers per link. Shorter waits move the grant
+    ahead of the centered frame. Edited pixels, colors and Spanish names
+    reach the expected buffers. A separate probe follows the repeat
+    reward through the DP increase and cap in 0x601. Trace the retained
+    animator after 0x551 and variable 48 from the overlay 8 writer to
+    `car02`. Check the edited scene and persistence in play.
     The French `tow04` message 61 has only been checked in a separate text
     box. Find its caller.
     Verify which entries run in play before interpreting missing paths

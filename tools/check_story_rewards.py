@@ -11,6 +11,7 @@ import ntbg
 import nttx
 import txblocks
 from card_prop import CID_FIRST, INDEX_MASK, RECORD_COUNT
+from check_reward_sprites import RESUME, RewardSprites
 from check_shift import check
 from check_story_dialogue import check_dialogue
 from check_story_text import play_caption
@@ -241,7 +242,7 @@ class RewardDisplay:
             print(f"{branch.label}: {self.path}, {len(self.tiles)} picture bytes, two palette copies")
 
 
-def collect_card(branch, stem, lang, cid, index):
+def collect_card(branch, stem, lang, cid, index, sprites):
     """Run 0x556 and 0x557 with one isolated collection and a nonzero neighboring count."""
     story, cpu = branch.story, branch.cpu
     start = story.addr["gSaveProfile"] + 0x906
@@ -266,9 +267,8 @@ def collect_card(branch, stem, lang, cid, index):
         expected[flags] |= 2
         if cpu.mem_read(start, len(expected)) != expected:
             raise SystemExit(f"unexpected picture flag change for {cid:#x}")
-        presentation(branch, (0x552, slot, 0, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF),
-                     (0x554, slot, 2), (0xA01, 20))
-        branch.expect(grant, 0x557, cid, 1)
+        sprites.enter()
+        branch.expect(grant, 0x557, cid, 1, resume=RESUME)
         with card_tables(story, lang, cid, index, grant=True):
             branch.finish()
         expected[copies] = 0xA0 | min(count + 1, 9)
@@ -302,20 +302,25 @@ def select_reward(branch, stem, cid, repeat, lang, index):
             branch.expect(0x7C60, 0x889, 10)
             branch.finish()
             return
-        presentation(branch, (0x980, 0x63), (0x550, 0x2C2C, 0))
+        presentation(branch, (0x980, 0x63))
     elif stem == "bad09":
-        presentation(branch, (0x980, 0x63), (0x550, 0x2204, 0), start=0x34E3)
+        presentation(branch, (0x980, 0x63), start=0x34E3)
     else:
         branch.expect(0x487D, 0x901, 0x30, start=0x487A)
         branch.finish(cid)
         branch.read(0x3804, 0x30, cid)
         presentation(branch, (0x31C, 2, 4, 0x22FE), (0x318, 2, 4, 0), (0xA01, 30),
-                     (0x980, 0x116), (0xA01, 120), (0x980, 0x63), (0x550, 0x2316, 1))
+                     (0x980, 0x116), (0xA01, 120), (0x980, 0x63))
 
-    collect_card(branch, stem, lang, cid, index)
-    presentation(branch, (0x980, 0x1AB if stem == "bad09" else 0x1AA), (0xA01, 60))
-    branch.expect(CARD_CALLS[stem][3], 0x889, cid)
+    sprites = RewardSprites(branch, stem, CARD_CALLS[stem][0])
+    sprites.load()
+    collect_card(branch, stem, lang, cid, index, sprites)
+    presentation(branch, (0x980, 0x1AB if stem == "bad09" else 0x1AA))
+    selector = CARD_CALLS[stem][3]
+    sprites.wait(selector - 5, 60, 0)
+    branch.expect(selector, 0x889, cid, resume=RESUME)
     branch.finish()
+    return sprites
 
 
 @contextmanager
@@ -449,7 +454,7 @@ def reward_cases(branch, stem):
             label = f"{stem} reward {lang} " + ("10 DP" if repeat else f"CID {cid:#x}")
             with branch.case(label, variables):
                 branch.cpu.mem_write(branch.settings, struct.pack("<I", 0xA5A5F85A | language << 8))
-                select_reward(branch, stem, cid, repeat, lang, index)
+                sprites = select_reward(branch, stem, cid, repeat, lang, index)
                 check("reward selection", story.word(story.state + 0x4E8), 10 if repeat else cid)
                 body = 520 if repeat else message
                 branch.expect(0x7C6E if repeat else call, 0x882, 0xFFFF812C, body, 0xFFFFFFFF, 0, 1)
@@ -462,3 +467,4 @@ def reward_cases(branch, stem):
                     continue
                 with card_tables(story, lang, cid, index) as name:
                     play_caption(branch, lang, text, profile_bit=0, card=name, continuation=(call + 3, *following))
+                sprites.dismiss()

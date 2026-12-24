@@ -1575,11 +1575,38 @@ the acquired and new bits. Existing cards keep 0x23. The test compares
 the entire collection and restores it before continuing the scene.
 
 The test runs the flag handlers, [card display](#reward-graphics-in-command-0x556),
-grant, selector, reward messages and original file loaders. It supplies
-the cartridge bytes and skips the hardware waits and sound update.
-It checks arguments and returns zero for surrounding scene commands
-including 0x550, 0x552 and 0x554. Sprite placement, the DP balance,
-persistence after saving and the on-screen result in play remain open.
+[sprite commands](#reward-sprite-movement-and-release), grant, selector,
+reward messages and original file loaders. It supplies the cartridge
+bytes and skips the hardware waits and sound update. For surrounding
+scene commands, including the earlier NPC portrait in `dae05`, it checks
+arguments and supplies a zero result. Persistence after saving and the
+on-screen result in play remain open.
+
+**Repeat reward in memory.** A separate probe continued past
+[system message 520](rpg_text.md#numbers-in-system-message-520) in
+`dae05`. The selector at 0x7C60 provides the number for the caption.
+The balance remains unchanged through 0x888 at 0x7C73. The script then
+loads AX with 10 and BX with zero and calls 0x18CF at 0x7C7C. This
+wrapper combines the two halfwords and dispatches 0x601 at 0x18EE.
+
+At 0x02166554 the dispatcher calls 0x021643C8, which adds the
+argument to `gSaveProfile + 0x28` and caps the result at 9,999,999.
+This is the word initialized to 1,500 in [save.c](../../src/main/save.c).
+To reproduce the probe, seed the word before entering the repeat
+branch and compare all 0x3338 profile bytes immediately before and
+after 0x601. Only the balance could change in these cases.
+
+| Starting DP | DP after closing the message and running 0x601 |
+| ---: | ---: |
+| 0, 1, 123 | 10, 11, 133 |
+| 9,999,988 | 9,999,998 |
+| 9,999,989, 9,999,990, 9,999,999 | 9,999,999 |
+
+The base, `shift-ov031` and `shift-handoff` gave the same seven results,
+one starting balance per language in script order. Direct dispatches
+of 0x602 returned the balance. Command 0x603 returned one for thresholds
+one below and equal to the balance, and zero for one above. Both wrote
+the result at VM data +0x104 and preserved the profile.
 
 **Reproduce a localized edit.** Export the [Spanish card text](cards.md#edit-card-names-and-descriptions).
 Use an empty directory for the export.
@@ -1614,6 +1641,93 @@ The probes skipped the selector store at 0x021648F4, digit reads at
 0x02175DF4 and 0x02175DF8. One changed the CID load at 0x02175DE0
 to read the message ID instead. The last two requested two copies at
 0x02173F24 or skipped the call to `Card_AddCopies` at 0x02173F28.
+
+##### Reward sprite movement and release
+
+**Verified in Unicorn.** The [sprite check](../../tools/check_reward_sprites.py)
+runs the reward scripts through the same VM calls as the [caption check](#card-and-dp-rewards).
+The offsets below are in each script's code. The load call enters
+0x1763 and dispatches 0x550 at 0x174B. The sequence call enters 0x178C
+and dispatches 0x552 at 0x17CA.
+
+| Script | Slot | Load call | Pointer to `data/card_bu01` | Sequence call | Grant call |
+| --- | ---: | --- | --- | --- | --- |
+| `dae05` | 0 | 0x7BDC | 0x2C2C | 0x7BF4 | 0x7C02 |
+| `bad09` | 0 | 0x34F4 | 0x2204 | 0x350C | 0x351A |
+| `car02` | 1 | 0x3846 | 0x2316 | 0x3860 | 0x386E |
+
+The [0x550 loader](#sprite-requests-for-command-0x550) opens four
+`/RPG2D/card_bu01` members and waits for two VBlanks. The test checks
+the tile and palette offsets at the SDK transfer calls and skips those
+two copies. Three blocks stay live across [0x556](#reward-graphics-in-command-0x556).
+They hold the NCER, the NANR and an 88-byte animation controller.
+The X offset starts at −272 for slot 0 or +272 for slot 1. Y starts at zero.
+
+At 0x021664E8 the dispatcher calls 0x02164310. Its helper at 0x0217383C
+stores sequence zero at `0x021C99F0 + 16 * slot` and priority 3 at
+`0x021C9A30 + 4 * slot`. The loader already selected sequence zero.
+The test observes the second call to `NNS_G2dSetCellAnimationSequence`
+and checks the controller and sequence pointers. Command 0x552 returns
+zero to the script. Command 0x554 reaches 0x02173904 via 0x02164360.
+It returns one for a loaded slot and records the mode at
+`0x021C99B0 + 4 * slot`. Mode 2 moves to the center in these single-card
+scenes. Mode 3 returns to the starting edge.
+
+| Stage | Slot 0 call | Slot 1 call | Countdown | Draws |
+| --- | --- | --- | ---: | ---: |
+| Slide in (0x554) | 0x31AD | 0x31BC | 20 | 21 |
+| Hold after grant (0xA01) | 0x7C0E or 0x3526 | 0x387A | 60 | 61 |
+| Slide out after caption (0x554) | 0x3150 | 0x3169 | 20 | 21 |
+
+Each wait includes the draw on the command frame and one draw after
+each countdown update. The test also checks a blocked decrement
+separately. The linked draw at 0x02174034 uses the X value at
+`0x021C99D0 + 4 * slot` before advancing it. The loop calls 0x02173FAC
+four times, even for unused sequences. Each call moves at most eight
+pixels toward the target. For slot 0, the first three offsets are
+−272, −240 and −208. Draw 8 uses −16 and draw 9 uses zero, counting
+from draw 0. Both slots reach the center before the grant at 0x557.
+
+The test calls 0x02167CC8 with engine 1 after each draw, using the
+CPU copy path. It checks the full 1,024 bytes at 0x07000400 and the
+software buffer after reset. One 64 × 64 object at (96 + X, 58) uses
+palette 15. Four bitmap objects start at (64 + X, 32) and cover the
+128 × 128 frame. The 9-bit X coordinate wraps off screen. Across 28
+card cases per link the three waits give 2,884 transfers. The test
+omits the other scene layers and the draw calls during the caption.
+
+After the last wait the VM calls 0x1772 from 0x315F or 0x3179.
+Command 0x551 frees the two banks at 0x021737C4 and clears their
+pointers. The controller at `0x021C989C + 4 * slot` remains allocated.
+A separate mode 2 request on this empty slot returns zero and leaves
+mode 3 intact. The test restores the heap between cases. The lifetime
+of the controller beyond this point in play remains open.
+
+**Timing edit.** In separate copies of [code.csv](#edit-script-operands-and-data),
+change the following `mov ax, imm16` operands. Each edit changes one
+byte in the decoded script. Leave the exit wait at 20.
+
+| Script | Entry wait from 20 to 6 | Hold from 60 to 12 |
+| --- | --- | --- |
+| `bad09` | 0x31B0 | 0x3523 |
+| `car02` | 0x31BF | 0x3877 |
+
+For this experiment, supply the repacked `RPG_SCRIPT_J.pac` to the
+story replay. In a separate copy of the test, expect the edited
+countdowns and an offset of −48 or +48 at the end of the entry wait.
+The normal replay checks the original timings. With one English case
+per script, both the base and `shift-ov031` reached 0x02173EE0 with
+those offsets. The last uploaded picture still had X = 16 or 176.
+The three waits produced 41 draws per case. Restoring the four values
+and rebuilding reproduced both compressed scripts and the entire
+194-member PAC byte for byte.
+
+**Negative checks.** The base, `shift-ov031` and `shift-handoff`
+replays each rejected ten individual changes in memory. They cover
+the sequence call and priority, the mode store, both step sizes, the
+movement call, both draw calls and both bank releases. The static
+check rejected a one-bit change at each of 30 additional pointers
+in `shift`, `shift-ov031` and `shift-handoff`.
 
 ##### Reward graphics in command 0x556
 
@@ -1682,9 +1796,10 @@ waits. The linked tile expansion writes 4,096 indices immediately
 after the frame, at slot offset 0x8000. Both slots share the palette.
 The other slot's pixels and ready word must stay unchanged.
 
-**Cleanup.** The handler frees 15 allocations, including the ten
+**Cleanup.** Command 0x556 frees 15 allocations, including the ten
 tables, two texture buffers, load target, picture and frame bitmap.
-The exact set of live heap blocks returns to its starting state.
+The live blocks match those present on entry to 0x556, including
+the three retained by 0x550.
 The overlay 28 counter at 0x0215B924 increases by one. The loader
 increments it at 0x0214C9B0, but the direct `Heap_Free` at 0x02173E48
 bypasses the decrement at 0x0214C954. Only the bitmap goes through

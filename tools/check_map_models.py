@@ -170,6 +170,7 @@ class MapModels:
         self.check_heap(self.baseline)
         self.release_calls.clear()
         self.live = []
+        self.sprite_blocks = set()
         self.payloads = []
         with self.saved_allocations():
             yield
@@ -184,6 +185,7 @@ class MapModels:
         )]
         releases = len(story.releases)
         live = self.live.copy()
+        sprite_blocks = self.sprite_blocks.copy()
         direct_frees = self.direct_frees
         try:
             yield
@@ -192,6 +194,7 @@ class MapModels:
                 cpu.mem_write(site, data)
             del story.releases[releases:]
             self.live = live
+            self.sprite_blocks = sprite_blocks
             self.direct_frees = direct_frees
 
     def load(self, label, index, slot, names, model, animation, *, kind):
@@ -271,7 +274,7 @@ class MapModels:
     def observe_release(self, cpu, pc, size, user):
         self.release_calls.append((cpu.reg_read(UC_ARM_REG_R0), cpu.reg_read(UC_ARM_REG_LR)))
 
-    def check_wait(self, vm, ticks):
+    def check_wait(self, vm, ticks, *, draw=None):
         """Check command 0xA01 and the countdown called from state 5."""
         story = self.replay
         state, word = story.state, story.word
@@ -289,6 +292,8 @@ class MapModels:
             story.call("func_ov031_0216c214")
             check("map wait remaining", word(state + 0xE4), remaining)
             check("map resume state", word(state + 0xC8), 5 if remaining else 1)
+            if draw is not None:
+                draw()
 
     def check_single_release(self, index):
         # The adapter tail-calls the release function, preserving the dispatcher's LR.
@@ -354,7 +359,7 @@ class MapModels:
         """Surviving nodes keep their original ordinals even after an unlink."""
         story = self.replay
         word, cpu = story.word, story.cpu
-        count = self.script_count
+        count = self.script_count + len(self.sprite_blocks)
         for item in remaining:
             count += item.count + bool(item.animation)
             for site, data in item.records.items():
@@ -376,7 +381,7 @@ class MapModels:
                 check("layer node group", word(node + 0x10), 0)
         # A direct Heap_Free releases the block but bypasses the overlay decrement.
         check("overlay count with maps", word(story.local + 4), count + self.direct_frees)
-        self.check_heap(self.baseline.union(*(item.blocks for item in remaining)))
+        self.check_heap(self.baseline.union(self.sprite_blocks, *(item.blocks for item in remaining)))
 
     def check_layers(self, label, index, slot, layers, animation, before):
         story = self.replay

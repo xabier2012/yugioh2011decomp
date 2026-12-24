@@ -1596,7 +1596,18 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
               for site in (start, start + 4)],
             (0x02174290, "main"),
             (0x021742AC, "ov031"),
+            # Reward slot loading, release, sequence, movement and sub OAM.
+            (0x0216430C, "ov031"),
+            (0x02167AF4, "ov031"),
+            *[(site, "ov031") for site in range(0x02167C34, 0x02167C4C, 4)],
+            (0x02173660, "ov031"),
             *[(site, "ov031") for site in range(0x0217378C, 0x021737C4, 4)],
+            *[(site, "ov031") for site in range(0x0217382C, 0x0217383C, 4)],
+            *[(site, "ov031") for site in range(0x021738CC, 0x021738E0, 4)],
+            *[(site, "ov031") for site in range(0x02173970, 0x02173980, 4)],
+            (0x0217402C, "ov031"),
+            (0x02174030, "ov031"),
+            *[(site, "ov031") for site in (0x02174264, 0x02174268, 0x0217426C, 0x02174274, 0x02174278, 0x0217427C)],
             *[(site, "ov031") for site in range(0x02168F14, 0x02168F24, 4)],
             (0x0216D988, "ov028"),
             # Command 0x31C uses actor state, profile overrides and the RPG3D prefix.

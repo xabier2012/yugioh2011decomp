@@ -6,7 +6,7 @@ import lcfont
 import lz
 from check_shift import check
 from message_text import LANGUAGES
-from rpg_text import BUFFER_SIZE, caption_updates
+from rpg_text import BUFFER_SIZE, caption_number, caption_updates
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -173,7 +173,8 @@ def check_caption_fonts(story, language):
             raise SystemExit(f"incorrect caption font pixels for {name}")
 
 
-def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), system=None, continuation=None):
+def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), system=None, card=None,
+                 number=None, continuation=None):
     """Execute states 14 and 1, skipping the unrelated world update and frame tail."""
     story, cpu = branch.story, branch.cpu
     addr, word = story.addr, story.word
@@ -309,7 +310,8 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
         check("caption initially visible", word(box + 0x100), 1)
         sheet = lang
         waited = 0
-        steps = caption_updates(lang, text, profile=profile_bit, controls=controls, player=player, system=system)
+        steps = caption_updates(lang, text, profile=profile_bit, controls=controls, player=player,
+                                system=system, card=card, number=number)
         for pos, column, line, color, glyph, insert_pos, remaining in steps:
             waiting = line == 3 or pos > len(text)
             inserting = insert_pos is not None and glyph is not None
@@ -318,7 +320,12 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
             check("caption delay", word(box + 0x30), remaining or 0)
             waited += remaining is not None
             if insert_pos is not None:
-                if text[pos - 5:pos - 2] == b"\\It":
+                if text[pos - 5:pos - 2] == b"\\Ig":
+                    start, content = lookup, caption_number(number)
+                elif text[pos - 5:pos - 2] == b"\\Nd":
+                    check("card name source", word(box + 0x120), 4)
+                    start, content = lookup, card
+                elif text[pos - 5:pos - 2] == b"\\It":
                     check("system text source", word(box + 0x120), 3)
                     start, content = lookup, system
                 else:
@@ -387,8 +394,13 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
                 check("resumed argument", word(branch.data + 4 * i), arg)
             if resume not in branch.ips or branch.results:
                 raise SystemExit(f"caption did not resume at {resume:#x}")
-            branch.local_captions += 1
-            branch.caption_ticks += waited
+            if number is not None:
+                branch.repeat_rewards += 1
+            elif card is None:
+                branch.local_captions += 1
+                branch.caption_ticks += waited
+            else:
+                branch.card_captions += 1
             if story.trace:
                 print(f"{branch.label} caption {lang}: profile {profile_bit}, {page_number} page(s), "
                       f"{pixels} nonzero text pixels, {waited} wait ticks, resumed at {resume:#x} to {command:#x}")

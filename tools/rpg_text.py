@@ -78,19 +78,26 @@ def caption_glyph(text, offset, language):
     return glyph, width
 
 
-def caption_steps(lang, text, *, profile=0, controls=None, player=None, system=None):
+def caption_steps(lang, text, **options):
     """Predict the body cursor, column, line, ink and glyph at each update."""
-    for frame in caption_frames(lang, text, profile=profile, controls=controls, player=player, system=system):
+    for frame in caption_frames(lang, text, **options):
         yield frame[:5]
 
 
-def caption_frames(lang, text, *, profile=0, controls=None, player=None, system=None):
-    """Include the second cursor for the player name or the selected system string."""
-    for frame in caption_updates(lang, text, profile=profile, controls=controls, player=player, system=system):
+def caption_frames(lang, text, **options):
+    """Include the second cursor for inserted names, numbers and system strings."""
+    for frame in caption_updates(lang, text, **options):
         yield frame[:6]
 
 
-def caption_updates(lang, text, *, profile=0, controls=None, player=None, system=None):
+def caption_number(value):
+    """The four-digit formatter skips every leading zero, even for zero itself."""
+    if type(value) is not int or not -1 <= value <= 9999:
+        raise ValueError("expected a caption number from 0 to 9999 or the -1 sentinel")
+    return str(value).encode("ascii") if value > 0 else b""
+
+
+def caption_updates(lang, text, *, profile=0, controls=None, player=None, system=None, card=None, number=None):
     """Include remaining wait ticks after each update, or None outside a wait."""
     pos = column = line = 0
     color = 15
@@ -145,7 +152,7 @@ def caption_updates(lang, text, *, profile=0, controls=None, player=None, system
                     yield pos, column, line, color, None, None, remaining
                 continue
             is_name = data[pos:pos + 6] == b"Na0001"
-            if is_name or (command == b"It" and data[pos + 2:pos + 4].isdigit()):
+            if is_name or (command in (b"It", b"Nd", b"Ig") and data[pos + 2:pos + 4].isdigit()):
                 if is_name:
                     if player is None:
                         raise ValueError("player name required for dae05 caption expansion")
@@ -157,13 +164,16 @@ def caption_updates(lang, text, *, profile=0, controls=None, player=None, system
                     language = int(name_lang != "j")
                     if controls is not None:
                         controls.append((3, ord("E" if language else "J"), insert[0], 1, language))
+                elif command == b"Ig":
+                    insert = caption_number(number)
+                    pos += 4
                 else:
                     # The script chooses the entry. The two digits do not select it.
-                    if system is None:
-                        raise ValueError("selected system string required for caption expansion")
-                    if len(system) >= BUFFER_SIZE or b"\0" in system:
-                        raise ValueError("invalid system string for caption expansion")
-                    insert = system
+                    label, insert = ("card name", card) if command == b"Nd" else ("system string", system)
+                    if insert is None:
+                        raise ValueError(f"selected {label} required for caption expansion")
+                    if len(insert) >= BUFFER_SIZE or b"\0" in insert:
+                        raise ValueError(f"invalid {label} for caption expansion")
                     pos += 4
                 prefix = 2 if is_name else 0
                 offset = 0

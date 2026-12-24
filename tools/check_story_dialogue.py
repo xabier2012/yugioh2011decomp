@@ -115,7 +115,7 @@ def dialogue_reads(story, lang, parts, buffer):
             raise SystemExit(f"missing dialogue range {expected}")
 
 
-def check_dialogue(branch, language, *, alternate=None, local=None):
+def check_dialogue(branch, language, *, alternate=None, caption=None):
     """Run the pending 0x882 command or an isolated 0x883 call with the same stack."""
     story, cpu = branch.story, branch.cpu
     state = story.state
@@ -124,9 +124,9 @@ def check_dialogue(branch, language, *, alternate=None, local=None):
     name = story.addr["data_ov031_021c9a46"]
     body = story.addr["data_ov031_021c9cac"]
     group = "system"
-    if local:
-        group, speaker, second = local
-        stored = speaker
+    if caption:
+        group, stored, second = caption
+        speaker = stored & 0x7FFF
     elif alternate:
         first, second, third, fourth, speaker = alternate
         cpu.mem_write(branch.data, struct.pack("<5I", 0x883, first, second, third, fourth))
@@ -140,8 +140,8 @@ def check_dialogue(branch, language, *, alternate=None, local=None):
     requests = index_reads + text_reads
     reads = [(offset, length) for _, _, offset, length in requests]
     cpu.mem_write(branch.settings, struct.pack("<I", 0xA5A5F85A | language << 8))
-    selection = story.word(state + 0x4E8) if local else 0x1234
-    if not local:
+    selection = story.word(state + 0x4E8) if caption else 0x1234
+    if not caption:
         cpu.mem_write(state + 0x4E8, struct.pack("<I", selection))
     cpu.mem_write(name, b"\xA5" * rpg_text.NAME_SIZE)
     cpu.mem_write(body, b"\xA5" * rpg_text.BUFFER_SIZE)
@@ -164,7 +164,7 @@ def check_dialogue(branch, language, *, alternate=None, local=None):
     for offset, value in (
         (0x3DC, 3), (0x3E0, name), (0x3E4, body), (0x3F0, body),
         (0x4E0, stored), (0x4E4, second), (0x4E8, selection),
-        (0x4FC, 1 if local else 2), (0xC8, 14), (0xE8, 0),
+        (0x4FC, 2 if group == "system" else 1), (0xC8, 14), (0xE8, 0),
     ):
         check(f"dialogue state +{offset:#x}", story.word(state + offset), value)
     if alternate:
@@ -179,7 +179,7 @@ def check_dialogue(branch, language, *, alternate=None, local=None):
     if story.trace:
         print(f"{branch.label} {group} {lang}: {speaker}/{second}, offsets {reads[1][0]}/{reads[3][0]}, "
               f"{len(title)}/{len(text)} bytes")
-    if local:
+    if caption:
         return text
     if not alternate:
         if branch.waits == 1:
@@ -262,7 +262,7 @@ def caption_cases(branch, stem):
             selector = select_team(branch, team) if team is not None else None
             start = call - 11 if selector is None else None  # MOV AX before the short wrapper
             branch.expect(call, 0x882, speaker, index, 0xFFFFFFFF, 0, 1, start=start)
-            text = check_dialogue(branch, LANGUAGES.index(lang), local=(stem, speaker, index))
+            text = check_dialogue(branch, LANGUAGES.index(lang), caption=(stem, speaker, index))
             if selector is None:
                 play_caption(branch, lang, text, profile_bit=bit, continuation=continuation)
             else:

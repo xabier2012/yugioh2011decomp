@@ -447,10 +447,13 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     The [name replay](formats/rpg_ws.md#player-names-in-dae05) checks
     pixels and both cursors across page breaks. Another
     [26 script returns](formats/rpg_ws.md#timed-pauses-and-team-names)
-    cover timed pauses and team names. The French `tow04` message 61
-    has only been checked in a separate text box. Find its caller, follow
-    [card name loading](formats/rpg_text.md#card-names-in-system-message-505)
-    in `dae05` and verify the edited captions during play.
+    cover timed pauses and team names. The [reward replay](formats/rpg_ws.md#card-and-dp-rewards)
+    checks the collection update and follows 14 localized card captions
+    and seven DP captions through the next command. Two Spanish name
+    edits change the expected pixels. Trace the card display in 0x556,
+    check the DP balance and verify the edited captions in play.
+    The French `tow04` message 61 has only been checked in a separate text
+    box. Find its caller.
     Verify which entries run in play before interpreting missing paths
     as visible failures.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and

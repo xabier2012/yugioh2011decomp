@@ -1531,6 +1531,90 @@ Three changed the wait store, decrement or writeback at 0x02174ED8,
 0x02174F28, entry load at 0x02175D10 or cursor increment at 0x0217476C.
 The checks run in Unicorn. The edited scenes remain open in play.
 
+#### Card and DP rewards
+
+Run the [reward check](../../tools/check_story_rewards.py) through the
+story interpreter with the scripts and tables from the same ROM.
+
+```sh
+python tools/check_rpg_paths.py build/eur build/eur/shift-ov031 --trace-story dae05 --trace-story bad09
+```
+
+**Verified in controlled execution.** The test starts at 0x7AC2 in
+`dae05` and 0x34E3 in `bad09`. It follows the original VM instructions,
+including calls and returns, without resetting the instruction pointer
+between commands. In `dae05` the two story flags 0x29CB and 0x29CD
+are set. The read at 0x7B95 then selects one of two paths by profile
+flag 0x4F08. If clear, the write at 0x7BA5 sets bit 232. The test
+restores the flags after each run.
+
+| Script and initial flag | Selection at 0x889 | System body | Call to 0x1AFD | Resume | Next dispatch |
+| --- | --- | ---: | --- | --- | --- |
+| `dae05`, clear | CID 0x2044, index 3344 | 505 | 0x7C21 | 0x7C24 | 0x888 at 0x1D36 (0) |
+| `dae05`, set | 10 DP | 520 | 0x7C6E | 0x7C71 | 0x888 at 0x1D36 (0) |
+| `bad09` | CID 0x2098, index 3420 | 503 | 0x3539 | 0x353C | 0x554 at 0x182E (0, 3) |
+
+The card paths load SI at 0x7AC3 and 0x34E6 respectively. Commands
+0x556 and 0x557 receive that CID before the setter at 0x1B15. On
+the repeat path neither command runs. All three messages use speaker
+0x812C and pass −1 as the third argument so the selection survives.
+The [caption test](rpg_text.md#card-names-in-system-message-505)
+checks both cursors, glyph and shadow pixels, page confirmation and
+the next script command in seven languages. It verifies all ten
+card table payloads in the live heap and their releases.
+
+**Collection update.** At 0x7C02 and 0x351A the scripts call the
+wrapper at 0x1877 with the selected CID and one copy. Command 0x557
+runs 0x02173EE0, which loads the tables at 0x021C992C and calls
+[`Card_AddCopies`](../../src/main/card.c) before releasing them.
+The [profile](save.md#profile) starts with zero, one, eight or nine
+copies. The low nibble becomes one, two, nine or nine respectively.
+The adjacent count in the high nibble stays intact. For a first
+acquisition the card flags change from 0x22 to 0x2B, setting both
+the acquired and new bits. Existing cards keep 0x23. The test compares
+the entire collection and restores it before continuing the scene.
+
+The test runs the flag handlers, grant, selector, reward messages and
+original file loaders. It supplies the cartridge bytes and returns zero
+for earlier conversations, sound, waits, actor changes and the card
+display command 0x556 after checking their arguments. The card image,
+DP balance, persistence after saving and on-screen result during play
+remain open.
+
+**Reproduce a localized edit.** Export the [Spanish card text](cards.md#edit-card-names-and-descriptions).
+Use an empty directory for the export.
+
+```sh
+python tools/card_text.py export extract/eur_pac/Data_arc_pac/bin2 extract/eur_pac/rewards --language s
+```
+
+In `card_text_s.jsonl`, set the name at internal ID 3344 to
+`Cedro del norte` and at 3420 to `Puente de piedra`. Keep both CIDs.
+
+```sh
+python tools/configure.py eur --card-text extract/eur_pac/rewards
+ninja pac
+python tools/check_rpg_paths.py build/eur build/eur/shift build/eur/shift-ov031 build/eur/shift-handoff --rom build/eur/pac/yugioh2011_eur.nds --trace-story dae05 --trace-story bad09
+python tools/configure.py eur
+ninja pac-sha1
+```
+
+Only `card_indx_s.bin` and `card_name_s.bin` in `bin2.pac` changed.
+On all four links the Spanish nonzero pixel count went from 879 to
+750 for message 505 and from 709 to 826 for 503. Message 520 stayed
+at 1,197. The other six languages kept their counts and every message
+returned to the same instruction. Restoring the default configuration
+reproduced the original ROM.
+
+**Negative controls.** Twelve separate instruction changes in memory
+failed on each of the base, `shift-ov031` and `shift-handoff` builds.
+The probes skipped the selector store at 0x021648F4, digit reads at
+0x02174E44 and 0x02174F60, copies at 0x02174E70, 0x02174FFC and
+0x02175DF0, game text loading at 0x02175DDC or either release at
+0x02175DF4 and 0x02175DF8. One changed the CID load at 0x02175DE0
+to read the message ID instead. The last two requested two copies at
+0x02173F24 or skipped the call to `Card_AddCopies` at 0x02173F28.
+
 #### Gate models in crs01
 
 Call 0x6A82 reads flag 0x2898. The clear case calls 0x10A from

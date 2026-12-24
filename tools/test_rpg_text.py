@@ -167,6 +167,43 @@ def test_caption_system_insert_limits(system, reason):
         list(rpg.caption_steps("e", b"\\It00", system=system))
 
 
+def test_caption_card_and_system_use_different_sources():
+    frames = rpg.caption_frames("e", b"\\Nd00\\It00\\Nd99", card=b"C", system=b"S")
+    assert list(frames) == [
+        (5, 1, 0, 15, b"C", 1), (5, 1, 0, 15, None, 2),
+        (10, 2, 0, 15, b"S", 1), (10, 2, 0, 15, None, 2),
+        (15, 3, 0, 15, b"C", 1), (15, 3, 0, 15, None, 2),
+        (16, 3, 0, 15, None, None),
+    ]
+    assert next(rpg.caption_steps("j", b"\\Nd00", card=b"\x82\xa0")) == (5, 2, 0, 15, b"\x82\xa0")
+    assert next(rpg.caption_steps("e", b"@M\\Nd00@OZ", profile=1)) == (10, 1, 0, 15, b"Z")
+
+
+@pytest.mark.parametrize("text,card,reason", [
+    (b"\\Nd00", None, "card name required"), (b"\\Nd09", b"A\0B", "invalid card name"),
+    (b"\\Nd00", b"A" * 256, "invalid card name"), (b"\\Nd00", b"@O", "unsupported"),
+    (b"\\Nd0", b"A", "unsupported"), (b"\\Nd0X", b"A", "unsupported"),
+])
+def test_caption_card_insert_limits(text, card, reason):
+    with pytest.raises(ValueError, match=reason):
+        list(rpg.caption_steps("e", text, system=b"S", card=card))
+
+
+@pytest.mark.parametrize("number,value", [
+    (-1, b""), (0, b""), (1, b"1"), (10, b"10"), (100, b"100"), (1000, b"1000"), (9999, b"9999"),
+])
+def test_caption_number_skips_all_leading_zeros(number, value):
+    frames = list(rpg.caption_frames("e", b"\\Ig00Z", number=number))
+    assert b"".join(row[4] or b"" for row in frames) == value + b"Z"
+    assert frames[-3] == (5, len(value), 0, 15, None, len(value) + 1)
+
+
+@pytest.mark.parametrize("number", [None, True, -2, 10000])
+def test_caption_number_limits(number):
+    with pytest.raises(ValueError, match="caption number"):
+        list(rpg.caption_steps("e", b"\\Ig00", number=number))
+
+
 def test_caption_name_cut_off_by_page_break():
     # The next page resumes after the escape. The skipped @O leaves the Latin font active.
     prefix = b"X" * 59 + b"\\Na0001"

@@ -15,6 +15,7 @@ import rpg_refs
 import rpg_ws
 from check_shift import check
 from check_story_dialogue import CAPTIONS, caption_cases, dialogue_cases
+from check_story_rewards import REWARDS, reward_cases
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -32,7 +33,7 @@ WRAPPERS = {
     0x81: (0x1C4, 0x1D3), 0x84: (0x264, 0x289), 0x108: (0x48A, 0x4D6),
     0x308: (0xABF, 0xB01),
     0x30C: (0xBE0, 0xC22), 0x400: (0x1686, 0x1695), 0x480: (0x16A0, 0x16AF),
-    0x882: (0x1AFD, 0x1AF0), 0x889: (0x1B15, 0x1B24),
+    0x557: (0x1877, 0x1890), 0x882: (0x1AFD, 0x1AF0), 0x889: (0x1B15, 0x1B24),
     0x900: (0x1D41, 0x1D5A), 0x901: (0x1D65, 0x1D74),
     0xA01: (0x1F39, 0x1F48),
 }
@@ -73,6 +74,7 @@ class StoryBranches:
         self.loads = self.transforms = self.waits = 0
         self.minimaps = self.dialogues = self.resumed = 0
         self.local_captions = self.caption_ticks = 0
+        self.card_captions = self.repeat_rewards = 0
         self.cpu.mem_map(0x06600000, 0x20000)
         self.cpu.mem_map(0x068A0000, 0x1000)
         self.cpu.mem_map(0x04001000, 0x1000)
@@ -80,6 +82,8 @@ class StoryBranches:
         self.cpu.mem_map(0x06200000, 0x21000)
 
     def report(self, root):
+        if self.card_captions:
+            print(f"{root} rewards: {self.card_captions} card caption returns, {self.repeat_rewards} DP caption returns")
         if self.local_captions:
             print(f"{root} local captions: {self.local_captions} script returns, {self.caption_ticks} wait ticks")
         if self.gates or self.missing:
@@ -98,11 +102,14 @@ class StoryBranches:
         self.data = self.story.word(self.vm + 0x24)
 
     def captions(self, stem, script):
-        if stem not in CAPTIONS:
+        if stem not in CAPTIONS and stem not in REWARDS:
             return
         self.bind(script)
         with self.maps.isolated():
-            caption_cases(self, stem)
+            if stem in CAPTIONS:
+                caption_cases(self, stem)
+            if stem in REWARDS:
+                reward_cases(self, stem)
 
     def check(self, stem, script):
         if stem not in ("crs01", "dae05"):
@@ -140,6 +147,8 @@ class StoryBranches:
         stack = bytes(cpu.mem_read(sp, self.maps.stack - sp))
         saved = bytes(cpu.mem_read(self.story_save, 0x4AC))
         settings = bytes(cpu.mem_read(self.settings, 4))
+        flags = self.story.addr["gSaveProfile"] + 0x288C
+        profile_flags = bytes(cpu.mem_read(flags, 32))
         hooks = []
 
         def resume():
@@ -169,6 +178,7 @@ class StoryBranches:
                     cpu.hook_del(hook)
                 cpu.mem_write(self.story_save, saved)
                 cpu.mem_write(self.settings, settings)
+                cpu.mem_write(flags, profile_flags)
                 resume()
 
     def expect(self, call, command, *args, resume=None, start=None):

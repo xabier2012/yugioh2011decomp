@@ -221,32 +221,63 @@ string and does not identify each script's selection.
 
 ### Card names in system message 505
 
-**Verified in isolated calls.** The 581 pairs contain 79 occurrences
-of `\Nd00`. The `dae05` script loads SI with 0x2044 at 0x7AC3.
-At 0x7C11 it copies SI to AX and calls the setter at 0x1B15. The
-next call to 0x1AFD has AX = 0x812C and BX = 505. Bit 15 of AX
-selects **system** entry 505 even though the local group has its
-own entry at the same index.
+**Verified in overlay 31.** In [the two reward scripts](rpg_ws.md#card-and-dp-rewards)
+command 0x889 supplies a CID at caption +0x10C before 0x882 opens the
+message. The speaker argument 0x812C selects system speaker 300 and a
+system body. In particular, `dae05` has its own entry 505 but reads
+`system` entry 505 on this path. Check the index and text paths as well
+as the bytes because some translations are identical.
 
-To probe the selection, start the loaded script at 0x7AC2 with
-variable 0x29CB set to 1. After dispatch of its read at 0x7AC9,
-set the VM instruction pointer at +0x48 to 0x7C11. This skips the
-scene between the two sites. Command 0x889 stores 0x2044 and
-0x882 preserves it. The two localized reads for the body matched
-the system index and text in all seven languages.
+At 0x02174E44 the reader consumes the two digits after `\Nd`, sets
++0x120 to 4 and calls 0x02175C60. Changing `\Nd00` to `\Nd99` retained
+the same CID. The branch at 0x02175D9C runs these functions from
+[`card.c`](../../src/main/card.c) in order.
 
-In a separate test, call 0x02174C90 with +0x14 pointing to the N
-and +0x10C set to 0x2044. The branch at 0x02174E44 reads two digits
-and sets +0x120 to 4. At 0x02175D9C the reader requests `Card_InitFiles`,
-`Card_LoadAll`, `GameText_Load`, `Card_GetName`, `GameText_Free` and
-`Card_FreeAll` in order. Intercepting these calls and supplying the
-localized name for CID 0x2044 (internal index 3344) put that name
-in 0x021C9BAC and entered mode 5. Both tests passed on the base,
-`shift-ov031` and `shift-handoff` links.
+1. `Card_InitFiles` registers and clears the 68-byte table at 0x021C9A68.
+2. `Card_LoadAll` takes the language from profile bits 8–10. It reads
+   properties, internal IDs, the small picture index, localized card
+   index, names and sort keys. It also reads dialogue offsets 500–579
+   and their 79 strings.
+3. `GameText_Load` reads the game text index and strings.
+4. `Card_GetName` looks up the CID at +0x10C. For the two tested cards,
+   the low 14 bits of the internal ID index the name offsets in
+   [the localized card tables](cards.md#edit-card-names-and-descriptions).
+   The caller copies the result to 0x021C9DAC.
+5. `GameText_Free` and `Card_FreeAll` release the ten allocations.
+   The caller copies the temporary string to 0x021C9BAC and enters
+   mode 5 with its own cursor at +0x48.
 
-**Open.** Confirm the intervening script path, run the card and text
-loaders and compare the rendered name. The caption model still rejects
-`\Nd00`.
+The caption model takes the selected name as `card`, in the language
+of the message and without padding or a terminator. The 256-byte
+insertion buffer also serves [system strings](#timed-pauses-and-system-strings)
+and numbers. Pass the actual bytes for a card whose name comes from
+[game text](game_text.md#which-file-to-edit). Those three cases remain
+untested in the reward scenes.
+
+### Numbers in system message 520
+
+**Verified.** With the reward flag already set, `dae05` selects 10
+and the message uses `\Ig00`. The branch at 0x02174F4C uses the value
+at +0x10C. It consumes the two digits after `\Ig` and builds four
+characters using divisors 1,000, 100 and 10 followed by the remainder.
+It strips leading zeroes, including all four for zero. The initial
+value −1 becomes zero. Mode 5 consumes the empty insertion in one
+update. The Japanese and Korean messages also expand the player name.
+
+Pass the integer as `number` to `caption_updates`. The model accepts
+0 through 9,999 and the −1 sentinel. For boundary checks, change the
+selector in the suspended English box after command 0x882. Values 0,
+1, 9, 10, 99, 100, 999, 1,000, 9,999 and −1 matched the model on the
+base, `shift-ov031` and `shift-handoff` links. Changing the digits to
+`99` left 10 unchanged. At 10,000 the first quotient becomes ten and
+the linked code writes `:000`. The model rejects this value.
+
+**Inventory.** Decoding the 581 pairs gives 79 instances of `\Nd00`
+(34 in `system`, 21 in `dae05`, 18 in `pop01`, six in `pop02`) and
+13 of `\Ig00`, all in `system`. Each occurs once per affected message.
+Both profiles parse all 92 messages with the localized name for CID
+0x2044, `number=10` and `player=("e", b"MAX")`. This checks the
+syntax with sample inputs. The caller determines the actual values.
 
 ## Player name in a caption
 

@@ -25,6 +25,7 @@ from check_shift import check, overlays
 from check_story_branches import StoryBranches, background_payloads
 from check_story_dialogue import check_name_ids
 from check_story_text import load_caption_fonts
+from message_text import LANGUAGES
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -231,7 +232,7 @@ class StoryReplay(Replay):
     def __init__(self, root, files, *, trace=False):
         super().__init__(root)
         folders = ("RPG_SCRIPT_J", "RPG3D_MAP", "RPG3D_MAP_ANIM", "RPG2D", "bin", "RPG2D_RA",
-                   "RPG_SCRIPT_MES_IDX", "RPG_SCRIPT_MES_TXT", "LCFont")
+                   "RPG_SCRIPT_MES_IDX", "RPG_SCRIPT_MES_TXT", "LCFont", "bin2", "card")
         self.archives = PacArchives(self, files, folders)
         self.caption_fonts = load_caption_fonts(self)
         self.members = self.archives.members["RPG_SCRIPT_J"]
@@ -309,6 +310,10 @@ class StoryReplay(Replay):
             if name == "File_Load":
                 check("story file alignment", b, 4)
                 check("story file group", c, 2 if self.path.startswith("/LCFont/") else 0)
+                if "#" in self.path:
+                    language = (self.word(self.addr["gSaveProfile"] + 0x2438) >> 8) & 7
+                    self.path = self.path.replace("#", LANGUAGES[language])
+                    self.buffer = cpu.reg_read(UC_ARM_REG_SP) - 0x114
             self.pending_lookup = True
             return
         elif name == "NNS_FndAllocFromExpHeapEx":

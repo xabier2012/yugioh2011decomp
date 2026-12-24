@@ -254,6 +254,9 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x020200E8, "main"),
             (0x020200EC, "main"),
             (0x020200F0, "main"),
+            # The two sub-screen icon paths used by duel notification 38.
+            (0x02021CA4, "main"),
+            (0x02021CA8, "main"),
             # PAC block chains, normalization, index cache and RomFile tail calls.
             (0x02024170, "main"),
             (0x0202418C, "main"),
@@ -492,8 +495,16 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0224D2A4, "ov003"),
             (0x0224D428, "ov003"),
             *[(site, "ov003") for site in range(0x0219558C, 0x02195598, 4)],
-            # Draw notification, field selection and query masks.
-            (0x02149A48, "ov003"),
+            # Hand movements, card info refresh, summon effect and graveyard digits.
+            *[(site, "ov003") for site in range(0x02149A44, 0x02149A50, 4)],
+            (0x02149A54, "ov003"),
+            (0x0214AACC, "ov003"),
+            (0x0214AAD0, "ov003"),
+            (0x0214AAE8, "ov003"),
+            (0x0214B45C, "ov003"),
+            (0x0214B464, "ov003"),
+            *[(site, "ov003") for site in range(0x02152F10, 0x02152F28, 4)],
+            # Field selection and query masks.
             *[(site, "ov003") for site in range(0x0216A354, 0x0216A36C, 4)],
             (0x0216A638, "ov003"),
             (0x0216A63C, "ov003"),

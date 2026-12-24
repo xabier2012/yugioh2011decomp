@@ -7,6 +7,7 @@ from check_display_cells import ARGS, expect
 from check_duel_hand import TEMP, HandChecks
 from check_lesson import tutorial_panel
 from check_shift import check
+from check_summon_display import SummonDisplay
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
 
@@ -53,6 +54,7 @@ class HandSelection(HandChecks):
         self.answers = []
         self.messages = []
         self.sounds = []
+        self.display = None
         for name, symbol in (
             ("display poll", "func_ov003_0214b490"),
             ("scan", "Duel_CountHandMatches"), ("visit", "DuelSelection_FilterOwnHand"),
@@ -82,12 +84,14 @@ class HandSelection(HandChecks):
                 text = bytes(cpu.mem_read(args[2], 0x200)).split(b"\0", 1)[0]
                 args = (*args[:2], text + b"\0", args[3])
             self.messages.append(args)
+            if self.display is not None and args[0] in (26, 38, 57):
+                return
             # Run the mask builder, repeat question, position prompt and placement notice.
             if args[0] == 4 or args[:2] in ((54, 2), (54, 8), (54, 37)):
                 return
         elif name == "icon" and self.m.read32(self.query + 0x4C) == 7:
             return  # The placement notice checks the linked cursor load.
-        elif name == "display poll" and args[0] == 54:
+        elif name == "display poll" and (args[0] == 54 or (args[0] == 24 and self.display is not None)):
             return
         elif name == "sound":
             self.sounds.append(("sound", *args))
@@ -148,7 +152,10 @@ class HandSelection(HandChecks):
         expect("queued command", self.cpu.mem_read(self.commands, 8), packed)
         before = len(self.messages)
         self.zones()
-        steps = {68: (0,), 83: (1, 1), 97: (1,)}.get(command[0] & 0x7FFF, (1, 2, 2))
+        code = command[0] & 0x7FFF
+        if self.display is not None:
+            self.display.before(code, self.hands)
+        steps = {68: (0,), 83: (1, 1), 97: (1,)}.get(code, (1, 2, 2))
         for tick, step in enumerate(steps):
             busy = int(tick + 1 < len(steps))
             check("dispatch", m.call("func_ov003_021c4028"), busy)
@@ -164,6 +171,8 @@ class HandSelection(HandChecks):
                 self.graves[side].append(self.hands[side].pop(index) | flags)
             self.zones()
         expect("command notification", self.messages[before:], list(messages))
+        if self.display is not None:
+            self.display.after(code, messages, self.hands, self.graves)
 
     def reveal(self, side, show):
         flags = self.players + side * 0xB3C + 0x120
@@ -290,6 +299,7 @@ class HandSelection(HandChecks):
         check("cost job callback", m.read32(row + 4), m.addr[COST_JOB] | 1)
         hands = [[CANNON, 0xED9] + [0x1145] * (available if s == viewer else 3) + [0xD48] for s in (0, 1)]
         self.deal(viewer, hands)
+        self.display = SummonDisplay(m, viewer, CANNON)
         output = TEMP + 0x200
         cursor = m.addr["data_020b9904"]
         # Three selections, two answers, position and slot use at most 21 bytes.

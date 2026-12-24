@@ -265,8 +265,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    automatic placement and manual selection in all five monster zones.
    The type 37 notice draws and fades, and the cursor tiles reach OBJ VRAM.
    Both input methods produce identical records for both players in seven
-   languages. Playback verifies the choices and 800 ATK per payment.
-   Next, follow the summon animations and verify both effects in play.
+   languages. Simulated input and playback agree on hand contents, graveyard
+   digits, field movement, icon reloads and 800 ATK per payment.
+   A separate replay traced the handoff from effect 6 to effect 19 and
+   the 43 submissions of Effect017. Next, check command waits during
+   the summon, sprite output and both card effects in play.
    Check whether a full queue is reachable in play. The producer of
    notification 46 is still unknown.
    Verify attacks, playable responses and a full turn in game.

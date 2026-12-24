@@ -3486,15 +3486,80 @@ summon returns 0. The second call reaches 0x021B5A62 and multiplies
 the counter by 800. One, two and three payments give 800, 1,600 and
 2,400 ATK. Base ATK stays zero and both DEF values stay at 2,200.
 
+**Card movement.** The [display check](../tools/check_summon_display.py)
+runs notifications 26, 38 and 57 in the same machine as the hand commands.
+After each move it compares both displayed hands with the logical records,
+including the location, visibility and CID of each active slot. The high
+half of notification 26's first argument after the opcode selects the
+movement mode. The low half identifies the original instance.
+
+| Command | Mode | Source | Destination | Field updates to idle |
+| --- | ---: | --- | --- | ---: |
+| 62 | 0 | Hand slot 2 | Next graveyard index | 9 |
+| 44 | 2 | Hand slot 0 | Selected monster zone | 1 |
+
+At 0x02148D3C a nonzero word at 0x02296DF8 + 0x84 takes precedence
+over both modes. It removes the current selection and skips the transfer.
+The word is zero in these tests. For each payment, view 12 starts with
+CID 0x1145. The call at 0x02148E18 moves the display record and compacts
+the hand. The test supplies the decoded `mini_num_bg.LZ5bg` at the first
+number sheet pointer. It checks all four BG0 tiles at offset 0x4C40
+against the 5 × 7 glyph for the new graveyard count at pixel (11, 6).
+
+The test calls 0x0216D624 between movement polls of type 24. Counter 8
+keeps the hand coordinates. Counters 7 through 1 interpolate toward
+(223, 120), rounding signed offsets toward zero. Counter −1 still reports
+busy. The next update places the card at its destination and clears the
+counter. Mode 2 calls 0x0216AE4C at 0x02148E30. It requires an active
+source, moves Cannon and sets the counter directly to −1. The final
+coordinates are (62 + 33 × slot, 123), with angle index 0 or 24.
+
+Commands 44 and 68 each send notification 38. Both refresh card info
+slots 0, 8, 4 and 5 and reload `info_icons_3.LZ5bg` and
+`info_icons_31.LZ5bg`. The test checks both releases, the writes to
+sub OBJ offsets 0x200 and 0x380 and the shared palette at offset 0x1C0.
+Notification 57 in command 44 sets Cannon's second flag and starts
+effect 6 (variant 4) and view 1 (variant 1). Setting the word at
+0x022952E4 + 0xAC to −1 on entry suppresses this path.
+
 These are controlled CPU runs. The harness supplies file buffers, the
 outer countdown and fade endpoints for the payment and position questions.
-It intercepts background restoration, sound and movement notifications.
+It intercepts background restoration, sound and unrelated display polls.
 It checks VRAM and registers for the placement notice and cursor load.
-The cursor's appearance, summon animations and the full sequence in a
-live duel remain open.
+The field updates run separately from the view and effect draws. The
+cursor's appearance, complete animations and the sequence in a live
+duel remain open.
 
-A separate check ran the call at 0x0215A1F8 on the update after opacity
-reached zero. To repeat it, run that update inside
+**Summon animation timing.** A separate experiment followed this view
+in the base, `shift-ov003` and `shift-handoff` builds. In isolation,
+0x02168820 increments the counter at effect +0xCF0. The draw at
+0x02168AB4 clears effect 6 when the counter reaches 48. Enabling the
+view changes the sequence.
+
+To repeat the experiment, use one payment and run these steps in place
+of the movement loop. Start the update index at zero for each move.
+
+1. Supply the six `Effect017` members from `duel2d/effect2d.pac` in
+   separate decompressed buffers. Allow 2,312 bytes for NANR, 8,240 for
+   NCGR and 644 for the work allocation. Keep the four animation banks
+   and work area alive until the game frees them.
+2. Call 0x02168820, 0x0216D624, 0x0218D324 and 0x021688DC in order
+   with the effect, field, view and effect owners respectively. Count
+   submissions at 0x0215F9B8 in place of rendering. Continue until the
+   view, effect and movement poll all return to idle.
+3. At index 1 of the summon, 0x0218F1EC replaces effect 6 with effect
+   19 and enters view stage 12. Draws at indices 2 through 44 target
+   the chosen slot. The five retained buffers are released at 44. At
+   46 the game reloads `thinking_bg` and `chain_anime_pal16` and clears
+   the effect. The view reaches stage 21 at 47 and clears at 48.
+
+Changing the sole NMAR frame duration from 43 to 54 in memory gave
+54 submissions, releases at 55 and an idle view at 59. Both players
+reproduced the timing on playback in all three builds. This checks
+submission timing independently of sprite rendering and command waits.
+
+**Placement background.** The call at 0x0215A1F8 runs on the update
+after the placement notice fades to zero opacity. To check it, run that update inside
 [`check_background`](../tools/check_lesson.py) with `closing=False`
 instead of installing the restore hook. The type 37 notice has no private
 message copy to release. The routine requests `/duel2d/thinking_bg.LZ5bg`

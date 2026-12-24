@@ -8,13 +8,12 @@
 #include "display_target.h"
 #include "functions.h"
 #include "registers.h"
+#include "variables.h"
 
 #define VISIBLE_PLANES 0x1F00
 #define BG_PRIORITY_AND_MOSAIC 0x43
 #define BG_MAP_SIZE (32 * 32 * sizeof(u16))
 #define VISIBLE_MAP_SIZE (32 * 24 * sizeof(u16))
-
-extern const u16 gTextGrayPalette[16];
 
 // Each path ends at the next word boundary, including the final terminator.
 static struct {
@@ -50,11 +49,11 @@ void CardInfo_InitPanel(s32 layer, s32 secondLayer)
     MIi_CpuClear32(0, sCardInfoCellFiles, sizeof(sCardInfoCellFiles));
     MIi_CpuClear32(0, sCardInfoAnimFiles, sizeof(sCardInfoAnimFiles));
     CardInfo_SetEnabled(FALSE);
-    sCardInfoPanel.cardId = -1;
+    sCardInfoPanel.cardId = CARD_INFO_NO_CARD;
     sCardInfoPanel.continueText = FALSE;
     sCardInfoPanel.textPhase = 0;
-    sCardInfoPanel.unk_20 = 0;
-    sCardInfoPanel.unk_24 = 0;
+    sCardInfoPanel.page = 0;
+    sCardInfoPanel.wrapPage = FALSE;
     sCardInfoPanel.width = Link_GetMode() ? 240 : 256;
     sCardInfoDescription.descriptionMask = CARD_INFO_NO_MASK;
     sCardInfoDescription.savedTextState = 0;
@@ -150,7 +149,7 @@ void CardInfo_SetEnabled(BOOL enabled)
             Display_LoadGraphics(&target);
             File_Free(file);
         }
-        sCardInfoPanel.cardId = -1;
+        sCardInfoPanel.cardId = CARD_INFO_NO_CARD;
         sCardInfoPanel.hasCard = sCardInfoPanel.cardId > 0;
         sCardInfoDescription.unk_3C = -1;
     }

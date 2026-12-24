@@ -42,7 +42,6 @@
 
 typedef struct TextPage TextPage;
 extern TextPage gTextPage;
-extern const u16 gTextGrayPalette[16];
 
 void Font_Reset(void);
 void TextPage_Init(TextPage *page, s32 width, s32 height);

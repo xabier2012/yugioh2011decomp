@@ -4,6 +4,7 @@
 #include "card_info.h"
 #include "display_target.h"
 #include "functions.h"
+#include "variables.h"
 
 #include <mi.h>
 
@@ -21,9 +22,6 @@
 #define OBJ_MAPPING_UNIT 128
 #define OBJ_MODE_WINDOW 2
 #define BG_MAP_WIDTH 32
-
-// The text renderer also accesses later words through this base.
-extern s32 gTextState[];
 
 s32 Link_GetLevel(void);
 void CardInfo_InitObj(GXOamAttr *obj, s32 x, s32 y, s32 priority, s32 mode, s32 mosaic,

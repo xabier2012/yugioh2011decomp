@@ -259,6 +259,7 @@ and `libs/msl/include/`.
 | 0x0201ef98-0x020202a4 | [Script sprites](code_progress.md#script-sprites) | Type 5 pool at 0x02111570, 22 sprite commands, queued OBJ graphics and shared animation banks. | [All 21 functions in C](shift.md#script-sprites-on-both-engines), including OBJ drawing and brightness |
 | 0x020202a4-0x020208b0 | [Card panel resources](../src/main/card_info_resources.c) and [animations](../src/main/card_info_animation.c) | Release queued files, manage three animations, set texture coordinates and control both background engines. | [Nine functions in C](#card-information-panel), original quad renderer at 0x020202ac-0x020204fc |
 | 0x020208b0-0x02020cdc | [Card panel setup](../src/main/card_info_panel.c) | Initialize the panel, select background or sprite graphics, load link icons and request a refresh. | Nine functions in C, 1,068 code bytes, 172 path bytes, 64 BSS bytes and 72 relocations |
+| 0x02021140-0x020212a8 | [Card panel page controls](../src/main/card_info_pages.c) | Read and reset the card, update the field cursor, turn pages and set name layout. | Nine functions in C, 360 code bytes, five calls and twelve data references |
 | 0x02022bf4-0x02022d70 | [Card panel helpers](../src/main/card_info.c) | Link icon, animation cleanup, description mask and access to nine shared words at 0x021115b8. | Seven functions in C, original file boundary open |
 | 0x02022d70-0x02023750 | `src/main/card_lists.c` | Frames, types, artworks, names, summoning conditions, Spell Speeds, turn counts, level-up lines and Speed Spells. The 39 tables occupy 0x0209ba10-0x0209c56c. No caller for the 12 cids at 0x0209bacc has been found. The preceding function at 0x02022d08 shares globals with 0x02022cec and 0x02022cb8, and the preceding table at 0x0209b984 is used at 0x02022180 | verified code and data, original file boundary likely |
 | 0x02023750-0x020240f0 | `src/main/card_archetype.c` | The archetypes: 112 tests reached by number through `Card_IsInArchetype` (table `sArchetypeChecks`) and eight more functions outside the table, nearly all a binary search of one list of cids (`.rodata` 0x0209c56c-0x0209d298). `include/card_archetype.h` labels 105 of the 112 (`ARCHETYPE_*`) | verified (code); names from the lists, see Names |
@@ -360,19 +361,71 @@ For background IDs −1 through 10, four scroll pairs per ID check the
 nine-bit wrap on each axis. IDs 0–3 and 5–8 select main and sub BG0–3.
 The other tested IDs produce a zero mask and no register write.
 
-A separate background-only probe calls 0x02020cdc with IDs −1, 0, 1
-and 0x0d48. Cross link modes 0 and 2, all three display modes, previous
-IDs 0 and 0x0d48, both enable states and both refresh states. Disable
-animations and intercept `Font_SetLanguage`, 0x0202159c, 0x02021e04,
-0x0202174c and 0x020217a4. All 192 cases agreed on the base, shift
-and shift-handoff links.
+**Card changes and the upload queue.** The [update check](../tools/check_card_info_pages.py)
+runs 288 combinations per build. For the main backgrounds, cross
+IDs −1, 0, 1 and 0x0d48 with link modes 0 and 2, all three display
+modes, previous IDs 0 and 0x0d48, both enable states and both refresh
+states. Repeat without a link on the sub backgrounds in sprite mode.
+Disable animations for this matrix. Intercept the name, stats and page
+indicator draws, language selection, allocation, file access and graphics
+uploads. The original code clears the maps and text tiles, copies colors
+and runs the script queue.
 
 With the panel enabled, a changed nonpositive ID clears the first
-three map rows for 31 tiles each, or 29 in link mode. On a positive
-refresh, mode 1 sends ID 0 to 0x02021e04 and restores the requested
-ID after the draw calls. Mode 2 sends the requested ID and leaves
-the stored ID at 0. The reader at 0x02021140 returns 1 for a stored
-zero. The OBJ path has a separate queued transfer at 0x0202103a.
+three name rows for 31 tiles each, or 29 in link mode. On a positive
+ID, the panel runs the draw calls if the normalized ID changed or
+a refresh was requested. In background mode, mode 1 sends ID 0 to
+`CardInfo_DrawStats` and restores the requested ID. Mode 2 sends
+the requested ID and leaves the stored ID at 0. The sprite path passes
+the normalized ID in all three modes. Modes 1 and 2 clear the stored
+ID before the queue decision. A nonzero ID can therefore queue a new
+image even on a refresh of the same card.
+
+Ten cases reach `ScriptLoad_Queue` at 0x0202103a. Each uses a type 3
+request with key `a`. For the back, the request carries the result of
+`Card_LoadFrame128(-1)`. For the face, the panel submits the frame
+immediately, copies its last 16 palette entries into the picture and
+frees the frame. The queued 8 × 8 tile picture starts at (2, 4) on
+a 32 × 32 map. The check compares all 40 target bytes and 60 request
+bytes, advances the tail and head from slot 143 to 0 and verifies
+that [the consumer](../src/main/script_load.c) releases the file and
+calls `CardInfo_FreeQueuedFile` on the target exactly once. Picture and
+palette buffers are synthetic. Final pixels in play remain open.
+
+**Cursor and pages.** The [page controls](../src/main/card_info_pages.c)
+link from C. `CardInfo_GetCardId` returns 1 for a stored zero and
+preserves −1. `CardInfo_ResetCard` skips a stored zero. Otherwise it
+selects sub graphics mode 0, clears both BG priorities, restores the
+BG2 and BG3 controls and stores zero. The reader runs after each update.
+Four additional cases cover reset and both name layout setters.
+
+At 0x0216e000 and 0x0216e024, overlay 3 splits the field cursor at
++0x8b8 into side (bit 0), zone (bits 1–5) and index (bits 6–13).
+It checks the old cursor before storing the new one. On an idle panel
+with a page prompt and a nonzero page, a change resets the page and
+invalidates the stored card ID. Committing a changed cursor clears
+both the live and saved text states independently of the prompt.
+
+The test covers 128 cursor cases and 128 page advances or skips.
+An enabled panel with a card and continuation flag reports a prompt
+even while the renderer is busy. Only an idle renderer advances.
+The page increments or wraps to zero, `CardInfo_BeginPage` clears
+0x2140 bytes in sprite mode or 0x2d20 otherwise, and the sound
+driver receives cue 99. The check intercepts the driver. Another 32
+cases run overlay 8 from 0x0216be2c through its return. A pending
+mode change takes precedence over a simultaneous page input at bit 11.
+
+In separate negative tests, 21 instruction changes in memory each
+failed the check on the base, shift and shift-handoff builds. They
+cover the card flag, row width, mode and refresh stores, palette
+length, queued handle and ID, the reset, cursor and page writes,
+the prompt, cue and name layout.
+
+**Open match.** `CardInfo_UpdateCard` still uses the original object.
+At 0x02020dd2 and 0x02020e18 the original stores zero to the card ID
+before loading the sprite flag. The closest C version reverses those
+two instructions at both sites. The [animation layout](dsd_fixes.md#card-panel-paths-and-animation-slots)
+also matters for the alpha stores at the end of the function.
 
 Six cases enter 0x02020cdc with controlled card query results. With
 `drawAnimations` enabled and a positive owned count, rarity 2 requests

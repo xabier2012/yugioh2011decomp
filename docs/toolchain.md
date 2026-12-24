@@ -417,6 +417,13 @@ Found with `mwcc_scan.py --asm` probes while matching the text getters of `src/m
   `optimization_level 2` around the function give the same code. Only `-O0` and `-O1` leave
   the arguments in order, and there the gap holds the load of the mask instead
   (`ldrh r1, [r2]; ldr r0, =0xcfdf; ands r0, r1`).
+- **Masking the priority bits of a 16-bit register.** In
+  [`CardInfo_ResetCard`](../src/main/card_info_pages.c), the explicit
+  assignment `reg = reg & ~3` emits `movs` and `bics` for each of the
+  two sub BG controls. With `reg &= ~3`, mwcc shares a 0xfffc literal
+  across both updates and keeps it in an extra register. The function
+  grows from 72 to 76 bytes. The two forms also differ in a small test
+  with consecutive volatile halfwords and a call between the writes.
 - **A call can pass more arguments than the function takes.** With a declaration that has no
   parameter list (`BOOL f();`), or with none at all, `f(counts, 0)` loads the 0 into r1 even
   though `f` reads only r0. Because that 0 is needed until the call, the compiler creates it

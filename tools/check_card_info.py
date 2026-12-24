@@ -6,6 +6,7 @@ from pathlib import Path
 
 import lz
 import pac
+from check_card_info_pages import check_panel_updates
 from check_display_cells import ARGS, FILES, SCRATCH, Machine, expect
 from check_pac_io import lookup, start_cache
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
@@ -349,8 +350,8 @@ def gates(m):
 
     values = {"Card_GetOwnedCount": 1, "Card_GetRarity": 2, "Card_GetFrame": 7, "Card_TestFlag2": 1}
     hooks = []
-    for name in (*values, "CardInfo_LoadAnimation", "Font_SetLanguage", "func_0202159c",
-                 "func_02021e04", "func_0202174c"):
+    for name in (*values, "CardInfo_LoadAnimation", "Font_SetLanguage", "CardInfo_DrawName",
+                 "CardInfo_DrawStats", "CardInfo_BeginPage"):
         pc = m.addr[name]
         hooks.append(cpu.hook_add(UC_HOOK_CODE, hook, name, begin=pc, end=pc))
     cases = (
@@ -368,7 +369,7 @@ def gates(m):
         cpu.mem_write(panel, struct.pack("<II", 1, 0))
         cpu.mem_write(m.addr["sCardInfoAnimations"], bytes(60))
         values.update(Card_GetOwnedCount=owned, Card_GetRarity=rarity, Card_GetFrame=frame, Card_TestFlag2=flag)
-        m.call("func_02020cdc", 0x0D48)  # Speed World 2, with synthetic query results
+        m.call("CardInfo_UpdateCard", 0x0D48)  # Speed World 2, with synthetic query results
         targets = [(0, RARE, 0x30000, 0x2000, 0), (1, RARE, 0x30000, 0x2000, 1),
                    (2, ICON, 0x38000, 0x2200, int(frame not in (7, 8)))]
         expect("animation requests", requests, [targets[i] for i in slots])
@@ -395,7 +396,10 @@ def run(root):
     for sequence in (0, 1):
         m.icon(sequence)
     m.rarity()
-    print(f"{root}: card panel OK, 24 setups, 6 caller cases, 48 scroll writes or skips, 2 icon sequences, "
+    updates, queued = check_panel_updates(root)
+    print(f"{root}: card panel OK, 24 setups, {updates} updates, {queued} queued pictures, "
+          "128 cursor checks, 128 page checks, 32 overlay 8 calls, "
+          "6 caller cases, 48 scroll writes or skips, 2 icon sequences, "
           "missing rarity bitmap confirmed")
 
 

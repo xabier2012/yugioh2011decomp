@@ -13,7 +13,7 @@ import ntbg
 import pac
 from check_byte_readers import check_byte_readers
 from check_card_pictures import check_card_pictures
-from check_card_preview import check_card_preview
+from check_card_preview import check_card_preview, duel_fonts
 from check_country import check_country
 from check_deck_limits import check_deck_limits
 from check_display_targets import check_display_targets
@@ -2037,6 +2037,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     index = struct.unpack_from("<H", bin2["card_intid.bin"], (0x1DA5 - 0xD48) * 2)[0] & 0x3FFF
     check("The World artwork index", index, 0xAB0)
     card_files = dict(pac.parse_pac(archives["Data_arc_pac/card.pac"]))
+    duel_files.update(duel_fonts(archives))
     check_card_pictures(root, bin2, duel_files, card_files)
     check_card_preview(root, bin2, duel_files, card_files)
     pictures = card_files["card_5bg64x64.bin"]
@@ -2046,12 +2047,6 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         "tutorial/" + name: data
         for name, data in pac.parse_pac(archives["Data_arc_pac/tutorial.pac"])
         if name.startswith(("tuto_field_", "tuto_cmd_", "tuto_text_"))
-    })
-    duel_files.update({
-        group.lower() + "/" + name: data
-        for group in ("font", "LCFont")
-        for name, data in pac.parse_pac(archives[f"Data_arc_pac/{group}.pac"])
-        if name.endswith(".bin")
     })
     lp_bar = dict(pac.parse_pac(archives["Data_arc_pac/duel2d/MOBJ.pac"]))["lp_bar.lz5bg"]
     del rom, archives

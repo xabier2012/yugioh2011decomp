@@ -10,9 +10,11 @@ import lz
 import pac
 from check_card_pictures import ASSET, BANK_F, CACHE, PALETTE, CardPictures
 from check_display_cells import ARGS, STACK, VRAM, expect
-from check_duel_hand import CursorChecks, HandChecks
+from check_duel_hand import BG, CursorChecks, HandChecks
 from check_effect_display import picture_tiles
 from check_hand_selection import HandSelection
+from check_lesson_phase import PhaseButtons
+from check_response_window import ResponseWindow
 from check_shift import check
 from check_turn_display import mix_palette
 from unicorn import UC_HOOK_CODE
@@ -385,6 +387,40 @@ class Preview(CardPictures):
             check("no second palette", self.call("Display_RunNextTransfer", CURSOR, CURSOR + 4), 0)
 
 
+class PaymentPreview(Preview):
+    """Keep the live dialogue loaders while sharing the hand and card fixtures."""
+
+    def __init__(self, root, bin2, files, pictures):
+        super().__init__(root, bin2, files, pictures)
+        self.members["bin2/CARD_Genre.bin"] = bin2["card_genre.bin"]
+        self.cpu.mem_map(0x01FF8000, 0x8000)
+        self.cpu.mem_write(0x01FF8000, (root / "build/itcm.bin").read_bytes())
+        self.cpu.mem_map(BG + 0x10000, 0x30000)
+        buttons = PhaseButtons(self.cpu, self.addr, self.read32, self.store, self.call_entry)
+        self.dialogue = ResponseWindow(buttons, bin2, files, [])
+
+    def hook(self, cpu, pc, size, name):
+        if self.dialogue.active:
+            if name == "File_ReadPart":
+                return self.dialogue.read(*(cpu.reg_read(reg) for reg in ARGS))
+            if name in ("File_Load", "Heap_Alloc", "DC_FlushRange", "DC_StoreRange"):
+                return  # The response window checks these calls and supplies the buffers.
+            if name == "Heap_Free":
+                self.dialogue.events.append(("buffer", cpu.reg_read(UC_ARM_REG_R0)))
+                cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+                return
+        return super().hook(cpu, pc, size, name)
+
+
+def duel_fonts(archives):
+    return {
+        group.lower() + "/" + name: data
+        for group in ("font", "LCFont")
+        for name, data in pac.parse_pac(archives[f"Data_arc_pac/{group}.pac"])
+        if name.endswith(".bin")
+    }
+
+
 def release(ptr):
     return [("free", ptr), ("callback", ptr + 0xC00), ("free", ptr + 0xC00)]
 
@@ -395,8 +431,15 @@ def check_card_preview(root, bin2, files, pictures):
     for viewer in (0, 1):
         CursorChecks(Preview(root, bin2, files, pictures)).run(hand_cards[:10], viewer)
         HandSelection(Preview(root, bin2, files, pictures)).costs(viewer)
-        for available, again in ((1, False), (2, False), (2, True)):
-            HandSelection(Preview(root, bin2, files, pictures)).cannon(viewer, available, again)
+        # Keep the language fixed across successive prompts in one summon.
+        for available, paid, language, position in (
+            (1, 1, 0, 0), (2, 1, 0, 1), (2, 2, 1, 0), (3, 2, 2, 1),
+            (3, 3, 3, 0), (3, 1, 4, 0), (3, 2, 5, 0), (3, 3, 6, 1),
+        ):
+            hand = HandSelection(PaymentPreview(root, bin2, files, pictures))
+            record = hand.cannon(viewer, available, paid, language, position)
+            replay = HandSelection(PaymentPreview(root, bin2, files, pictures))
+            replay.cannon(viewer, available, paid, language, position, playback=record)
         for own in (False, True):
             HandSelection(Preview(root, bin2, files, pictures)).mirror(viewer, own)
     machine = Preview(root, bin2, files, pictures)
@@ -416,10 +459,11 @@ if __name__ == "__main__":
     archives = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
     bin2 = dict(pac.parse_pac(archives["Data_arc_pac/bin2.pac"]))
     files = {"/duel2d/" + name: data for name, data in pac.parse_pac(archives["Data_arc_pac/duel2d.pac"])}
+    files.update(duel_fonts(archives))
     pictures = dict(pac.parse_pac(archives["Data_arc_pac/card.pac"]))
     for root in args.links:
         check_card_preview(root, bin2, files, pictures)
-        print(f"{root} hand previews OK: transfers, markers, both cursors, release, playback, hand costs, Fengsheng Mirror, 8 frames, queue wrap, replacement, rejection and 24 palette transfers")
+        print(f"{root} hand previews OK: transfers, markers, both cursors, release, playback, hand costs, Machina Cannon prompts, summon and ATK, Fengsheng Mirror, 8 frames, queue wrap, replacement, rejection and 24 palette transfers")
         if args.all_cards:
             count = Preview(root, bin2, files, pictures).all_cards(bin2)
             print(f"{root} all {count} hand pictures OK")

@@ -3345,41 +3345,80 @@ selected predicate and restoration of 64 bytes at 0x02298A28.
 
 #### Paying for Machina Cannon
 
-The row at 0x0228F578 pairs CID 0x24DA with the Thumb entry
-`DuelHandCost_Update` at 0x022625DC. The harness seeds the effect
-context at 0x02298A28 with the side at +2 and the source instance
-and CID at +12 and +14. The source occupies slot 0. A non-Machine,
-one or two copies of 0x1145 and a Spell follow it. The opposite
-hand always contains three eligible Machines.
+The [preview check](#hand-card-previews) starts the special summon at
+0x02261444 with arguments `(1, 1, 0)` and the acting player's first hand
+card. The hand also contains a non-Machine, one to three copies of
+0x1145 and a Spell. The opposite hand always has three eligible
+Machines. The update at 0x02268918 dispatches the last row of the
+[cost table](dsd_fixes.md#overlay-3-hand-commands) at 0x0228F578.
+It pairs CID 0x24DA with `DuelHandCost_Update` at 0x022625DC.
 
-1. State 0 opens a type 8 query and reaches state 3. Only the acting
-   player's copies of 0x1145 pass `DuelHandCost_SameRace`. The test
-   calls the game's answer routine at 0x0224C28C for slot 2.
+1. State 0 opens a type 8 hand query and reaches state 3. Only the
+   acting player's copies of 0x1145 pass `DuelHandCost_SameRace`.
+   The test acknowledges message 58 and calls the game's selection
+   routine at 0x0224C28C for slot 2.
 2. The job calls 0x021C6E74 to queue command 62 with final argument 0.
-   The BL at 0x0226282E counts matches while the selected card is
-   still in hand. A count of one leads to state 4. Two leads to
-   state 5. The dispatcher then transfers the card without setting
-   the 0x80000 bit seen with Mirror.
-3. State 5 requests message 83 with dialogue type 2 and enters state 6.
-   The harness supplies the answer at 0x0229DD94 + 0x34. Declining
-   leads to state 4. Accepting returns to state 2 for another selection.
-   The second payment still uses slot 2, now occupied by instance
-   `6 | side` in place of `4 | side`. It goes to graveyard slot 1.
-4. State 4 returns 1. The halfwords at context +0x26 and +0x30
-   both give the number paid in these cases.
+   The BL at 0x0226282E counts matches **before** the selected card
+   leaves the hand. A count of one leads to state 4. Larger counts
+   lead to state 5. The dispatcher moves the card to the graveyard
+   without setting the 0x80000 bit seen with Mirror. Slot 2 now holds
+   the next card, so successive payments move different instances.
+3. State 5 calls 0x0219A980 for dialogue type 2, message 83. The game
+   reads one localized string into `sCardTextBuffer`. The window uses
+   three rows in Japanese and Korean and five in the other five
+   languages. Korean uses the English button graphics. A selects Yes
+   and B selects No. Only the selected button advances. The store at
+   0x0215B0F4 writes the answer once, on update 16.
+4. While the window is open, 0x0219AF00 returns 1. After it closes,
+   the next poll records action 8 and clears the query. State 6 sends
+   Yes back to state 2 and No to state 4. A second prompt retains the
+   previous Yes until the next answer commits. State 4 returns 1 to
+   0x02264DC0. The parent resets the step and local count at context
+   0x02298A28 + 0x24 and +0x26 but keeps the total at +0x30.
 
-[The preview check](#hand-card-previews) runs all three paths from
-both viewpoints. The repeat dialogue input, summon, ATK calculation
-and effects in a live duel remain unverified. See also the
-[command relocations](dsd_fixes.md#overlay-3-hand-commands).
+For example, side 1 pays twice, declines a third payment and
+summons in position 1. The record is 17 bytes.
 
-As negative controls, replace the BLs at 0x022627F4 and 0x0226282E
-individually with two Thumb NOPs in memory. The first leaves the
-queue empty at the recount. The second skips the predicate scan.
-Both changes failed the check in the base and `shift-ov003` links,
-as did returning zero individually at the job, dispatcher, three
-handlers, hand removal, graveyard insertion, flag setter, command
-builder and both tested wrappers.
+| Bytes | Action |
+| --- | --- |
+| `81 0B 97 00 88 01` | Select hand slot 2 and accept another payment. |
+| `81 0B 97 00 88 00` | Select the new occupant of slot 2 and decline another payment. |
+| `88 01` | Supply position 1 through playback. Other cases supply 0. |
+| `83 0B 21` | Automatically select monster slot 2. |
+
+After the position choice the test restores local control and clears
+bit 13 at 0x0212606C + 0x438. The [field scan](#hand-selection-and-playback)
+calls 0x0224C28C with `(side, 2, 0, 11)` and records action 3.
+A four-byte action 1 can also reach this slot on playback, but the
+game writes three bytes here. A fresh instance replays the exact
+stream with controller mode 4. It skips the prompts and must produce
+the same discards, action count, final cursor and field state.
+
+| Command | Ticks | Observed result |
+| --- | ---: | --- |
+| 97 | 1 | Carries the chosen position. Notifications 68 and 9 precede the field selection result. |
+| 44 | 3 | Takes the payment total from 0x02268F1E. Tick one moves the source to the field and stores the total at monster record +0x0C. ATK is still zero when the command ends. |
+| 68 | 1 | Clears bit 21 at record +0x10. The summon finishes at step 23. |
+
+The check calls 0x021B44B4 after command 44 and again after the
+summon returns 0. The second call reaches 0x021B5A62 and multiplies
+the counter by 800. One, two and three payments give 800, 1,600 and
+2,400 ATK. Base ATK stays zero and both DEF values stay at 2,200.
+
+These are controlled CPU runs. The harness supplies file buffers,
+fade endpoints and the outer countdown and intercepts the background
+restore, sound and movement notifications. The position prompt
+(message 247), field cursor, animations and a live duel still need
+interactive checks.
+
+Negative controls in the base and `shift-ov003` links include
+skipping the calls at 0x022627F4 and 0x0226282E, the repeat prompt
+at 0x02262852 and the action writer at 0x0219E9A8. Suppressing the
+answer store fails on update 16. Zeroing the count at 0x02268F1E
+changes command 44. Changing the immediate at 0x021B5A62 from 50
+to 49 gives 1,568 instead of 1,600 ATK. The shift checker also
+rejects individual one-bit changes to 27 pointers for the dialogue,
+summon and stat routines in `shift`, `shift-ov003` and `shift-handoff`.
 
 #### Hand card previews
 

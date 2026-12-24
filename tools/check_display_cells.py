@@ -84,15 +84,22 @@ class Machine:
         cpu.reg_write(UC_ARM_REG_R0, result)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    def call(self, name, *args, thumb=True):
+    def call(self, name, *args, thumb=True, limit=200000):
         cpu = self.cpu
         for reg, value in zip(ARGS, args):
             cpu.reg_write(reg, value)
         if len(args) > 4:
             cpu.mem_write(STACK, struct.pack(f"<{len(args) - 4}I", *args[4:]))
+        return self.call_entry(self.addr[name] | int(thumb), name=name, limit=limit)
+
+    def call_entry(self, entry, *, name=None, limit=200000):
+        """Call an ARM or Thumb entry with arguments already in registers."""
+        cpu = self.cpu
+        if name is None:
+            name = f"entry {entry:#x}"
         cpu.reg_write(UC_ARM_REG_SP, STACK)
         cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
-        cpu.emu_start(self.addr[name] | int(thumb), RETURN, count=200000)
+        cpu.emu_start(entry, RETURN, count=limit)
         check(name, cpu.reg_read(UC_ARM_REG_PC), RETURN)
         check(f"{name} stack", cpu.reg_read(UC_ARM_REG_SP), STACK)
         return cpu.reg_read(UC_ARM_REG_R0)

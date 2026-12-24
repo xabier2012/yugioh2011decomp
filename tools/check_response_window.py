@@ -31,12 +31,12 @@ def response_record(side, inspect):
     return visit + bytes((8 | flag, 0))
 
 
-def prompt_parts(cards, letter, first):
+def prompt_parts(cards, letter, messages):
     """Derive the expected reads from consecutive offsets, including alignment padding."""
     index = cards[f"dlg_indx_{letter}.bin"]
     text = cards[f"dlg_text_{letter}.bin"]
     parts, lines = [], []
-    for key in (first, 206):
+    for key in messages:
         start, end = struct.unpack_from("<II", index, 4 * key)
         if not 0 <= start < end <= len(text) or text[end - 1]:
             raise SystemExit(f"invalid dialogue range {letter}/{key}")
@@ -132,7 +132,7 @@ class ResponseWindow:
                 buttons.store(site, value)
 
     @contextmanager
-    def open(self, language, side, *, returning=False, effect=False):
+    def open(self, language, side, *, returning=False, effect=False, repeat=False):
         from check_lesson import dialogue_graphics
 
         buttons = self.buttons
@@ -140,10 +140,17 @@ class ResponseWindow:
         owner = self.owner
         letter = LANGUAGES[language]
         self.font = {0: "font/fw_r1212a.bin", 6: "lcfont/lc_kor12.bin"}.get(language, "font/fw_r1212l.bin")
-        first = 205 if effect else 204
-        parts, message = prompt_parts(self.cards, letter, first)
+        # Type 2 uses one ordinary message. Type 3 joins two messages with a newline.
+        messages = (83,) if repeat else (205 if effect else 204, 206)
+        parts, message = prompt_parts(self.cards, letter, messages)
+        if repeat:
+            height, rows = (1, 3) if letter in "jk" else (13, 5)
+        else:
+            height, rows = (27 if letter == "k" else 25), 6
+        layout = messages[0] if repeat else 1
+        border = rows + 4
         maps = answer_maps(self.files, letter)
-        order = [LAYOUT, "Text_ReadDialog", "Text_ReadDialog", BORDER]
+        order = [LAYOUT] + ["Text_ReadDialog"] * len(messages) + [BORDER]
         order += ["File_Load", "Heap_Alloc", "Heap_Alloc", "Display_LoadGraphics", TRANSFER] * 2 + [CONTROLS]
         calls = []
         releases = []
@@ -158,10 +165,10 @@ class ResponseWindow:
             a, b, c = (uc.reg_read(reg) for reg in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
             if name in (LAYOUT, BORDER):
                 check("response owner", a, owner)
-                check("response layout or border", b, 1 if name == LAYOUT else 10)
+                check("response layout or border", b, layout if name == LAYOUT else border)
                 return
             if name == "Text_ReadDialog":
-                check("dialogue ID", a, first if len(calls) == 2 else 206)
+                check("dialogue ID", a, messages[len(calls) - 2])
                 return
             i = calls.count("File_Load") - 1
             path, packed, raw, member = maps[i]
@@ -196,7 +203,7 @@ class ResponseWindow:
         self.active = True
         try:
             with (
-                dialogue_graphics(cpu, addr, word, self.files, self.events, 10, order, observe),
+                dialogue_graphics(cpu, addr, word, self.files, self.events, border, order, observe),
                 localized_files(buttons, maps, language, parts=parts, fallback=letter == "k"),
             ):
                 yield
@@ -208,20 +215,25 @@ class ResponseWindow:
         query = addr["data_ov003_0229dd94"]
         fields = struct.unpack("<8I", cpu.mem_read(query + 0x2C, 32))
         # Reopening leaves the previous Yes in place until the new selection commits.
-        if fields != (3, side, int(returning), 3, 0x10000000 | first, 0x20000000, 0x100000CE, 0):
-            raise SystemExit(f"unexpected field check prompt {fields}")
+        kind = 2 if repeat else 3
+        tokens = (0, 0, 0, 0, 0) if repeat else (3, 0x10000000 | messages[0], 0x20000000, 0x100000CE, 0)
+        if fields != (kind, side, int(returning), *tokens):
+            raise SystemExit(f"unexpected response prompt {fields}")
         check("response side", word(query + 0x74), side)
-        if cpu.mem_read(addr["sComposedText"], len(message)) != message:
+        text = addr["sCardTextBuffer" if repeat else "sComposedText"]
+        if cpu.mem_read(text, len(message)) != message:
             raise SystemExit(f"incorrect response dialogue for {letter}")
+        if repeat:
+            check("end of repeat message", word(addr["gTextPage"] + 0x44), text + len(message) - 1)
         check("response active", word(owner), 1)
-        check("response type", word(owner + 4), 3)
-        check("response height", word(addr["gTextPage"] + 0x10), 27 if letter == "k" else 25)
-        check("response rows", word(owner + 0x38), 6)
+        check("response type", word(owner + 4), kind)
+        check("response height", word(addr["gTextPage"] + 0x10), height)
+        check("response rows", word(owner + 0x38), rows)
         check("response slots", word(owner + 0x26C), 2)
         for i, offset in enumerate(offsets):
             slot = owner + 0x270 + 0x2C * i
             fields = struct.unpack("<8I", cpu.mem_read(slot, 32))
-            if fields != (1, 0, 4 + 2 * i, 10 + 8 * i, 6, offset, 0, 1 - i):
+            if fields != (1, 0, kind + 1 + 2 * i, 10 + 8 * i, rows, offset, 0, 1 - i):
                 raise SystemExit(f"response button {i} fields {fields}")
 
     def answer(self, calls, *, yes):
@@ -244,7 +256,7 @@ class ResponseWindow:
         slot = 0 if yes else 1
 
         def record(uc, access, location, size, value, unused):
-            check("field check answer address", location, answer)
+            check("response address", location, answer)
             answers.append((size, value))
 
         def restore(uc, pc, size, unused):
@@ -271,7 +283,7 @@ class ResponseWindow:
                     check("selection delay", word(delay), 17 - tick if tick < 16 else 8)
                     store(delay, word(delay) - 1)
                 if answers != ([(4, int(yes))] if tick >= 16 else []):
-                    raise SystemExit(f"field check answer at {tick}: {answers}")
+                    raise SystemExit(f"response at {tick}: {answers}")
                 if tick == 16:
                     store(window + 0x40, 0)
             check("response closed", word(window), 0)

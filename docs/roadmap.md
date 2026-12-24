@@ -259,9 +259,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    Mystical Refpanel. Commands 40, 62 and 83 run through hand and
    graveyard updates. The tests check eight hand costs and follow
    [Machina Cannon](shift.md#paying-for-machina-cannon) through
-   one or two payments, including refusal of the second. Next, drive
-   the repeat prompt with real input and follow the summon through
-   its ATK calculation. Verify the effects in play.
+   one to three payments, A/B input in seven languages, playback,
+   the summon and 800 ATK per payment. Next, drive the position
+   prompt and field cursor interactively. Verify both effects in play.
    Check whether a full queue is reachable in play. The producer of
    notification 46 is still unknown.
    Verify attacks, playable responses and a full turn in game.

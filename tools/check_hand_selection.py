@@ -1,4 +1,4 @@
-"""Follow overlay 3 hand selections through command dispatch and discard."""
+"""Follow overlay 3 hand selections through discards and special summons."""
 
 import struct
 
@@ -15,6 +15,8 @@ CANNON = 0x24DA
 COST_JOB = "DuelHandCost_Update"
 EFFECT = "DuelEffect_FengshengMirror"
 POLL = "func_ov003_0219daa4"
+POLL_DIALOGUE = "func_ov003_0219af00"
+SUMMON = "func_ov003_02268918"
 # Source CID, predicate suffix, accepted and rejected payment, required count.
 COSTS = (
     (0x1D89, "DarkLevel5OrHigher", 0xEE0, 0xFE0, 1),
@@ -43,9 +45,14 @@ class HandSelection(HandChecks):
         # First instruction after the BL to Duel_CountHandMatches.
         pc = addr[COST_JOB] + 0x256
         self.cpu.hook_add(UC_HOOK_CODE, self.trace, "recount", begin=pc, end=pc)
+        # The table dispatcher branches here immediately after BLX to the cost job.
+        self.cost_results = []
+        pc = addr["func_ov003_02264d9c"] + 0x24
+        self.cpu.hook_add(UC_HOOK_CODE, self.trace, "cost result", begin=pc, end=pc)
         self.visits = []
         self.answers = []
         self.messages = []
+        self.sounds = []
         for name, symbol in (
             ("display poll", "func_ov003_0214b490"),
             ("scan", "Duel_CountHandMatches"), ("visit", "DuelSelection_FilterOwnHand"),
@@ -63,16 +70,21 @@ class HandSelection(HandChecks):
             side = self.m.read32(self.query + 0x74)
             count = self.m.read32(self.players + side * 0xB3C + 12)
             self.recounts.append((args[0], self.m.read32(self.queue), count))
+        elif name == "cost result":
+            self.cost_results.append(args[0])
         elif name == "visit":
             self.visits.append(args[:3])
         elif name == "answer":
             self.answers.append(args)
         elif name == "notify":
             self.messages.append(args)
-            # Keep the actual selection mask builder. Acknowledge the
-            # dialogue and animation messages without rendering them.
-            if args[0] == 4:
+            # Run the selection mask builder and the type 2 repeat dialogue.
+            if args[0] == 4 or args[:2] == (54, 2):
                 return
+        elif name == "display poll" and args[0] == 54:
+            return
+        elif name == "sound":
+            self.sounds.append(("sound", *args))
         if name in ("sound", "icon", "notify", "display poll"):
             cpu.reg_write(ARGS[0], int(name == "notify"))
             cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
@@ -123,14 +135,14 @@ class HandSelection(HandChecks):
                 expected = struct.pack("<10I", *(cards + [0] * (10 - len(cards))))
                 expect(f"side {side} {name}", self.cpu.mem_read(player + offset, 40), expected)
 
-    def dispatch(self, command, message, *, discard=None):
+    def dispatch(self, command, *messages, discard=None, summon=None):
         m = self.m
         check("one command", m.read32(self.queue), 1)
         packed = struct.pack("<4H", *command)
         expect("queued command", self.cpu.mem_read(self.commands, 8), packed)
         before = len(self.messages)
         self.zones()
-        steps = (1, 1) if command[0] & 0x7FFF == 83 else (1, 2, 2)
+        steps = {68: (0,), 83: (1, 1), 97: (1,)}.get(command[0] & 0x7FFF, (1, 2, 2))
         for tick, step in enumerate(steps):
             busy = int(tick + 1 < len(steps))
             check("dispatch", m.call("func_ov003_021c4028"), busy)
@@ -139,11 +151,13 @@ class HandSelection(HandChecks):
             check("command step", m.read32(self.queue + 8), step)
             if busy:
                 expect("active command", self.cpu.mem_read(m.addr["data_ov003_02299b60"], 8), packed)
+            if tick == 0 and summon is not None:
+                self.hands[summon].pop(0)
             if tick == 1 and discard is not None:
                 side, index, flags = discard
                 self.graves[side].append(self.hands[side].pop(index) | flags)
             self.zones()
-        expect("command notification", self.messages[before:], [message])
+        expect("command notification", self.messages[before:], list(messages))
 
     def reveal(self, side, show):
         flags = self.players + side * 0xB3C + 0x120
@@ -261,8 +275,8 @@ class HandSelection(HandChecks):
         check("effect continuation", m.call(EFFECT, ctx), 0)
         self.discard(target, 4, 8 | target, 1)
 
-    def cannon(self, viewer, available, pay_again):
-        """Drive the Machina Cannon cost job from its initial effect context."""
+    def cannon(self, viewer, available, payments, language, position=0, *, playback=None):
+        """Pay with one to three Machines, recording or replaying the complete input stream."""
         m, q = self.m, self.query
         ctx = m.addr["data_ov003_02298a28"]
         row = m.addr["data_ov003_0228f158"] + 0x420
@@ -270,34 +284,62 @@ class HandSelection(HandChecks):
         check("cost job callback", m.read32(row + 4), m.addr[COST_JOB] | 1)
         hands = [[CANNON, 0xED9] + [0x1145] * (available if s == viewer else 3) + [0xD48] for s in (0, 1)]
         self.deal(viewer, hands)
-        m.store(ctx, viewer << 16)
-        m.store(ctx + 12, CANNON << 16 | viewer)
+        output = TEMP + 0x200
+        cursor = m.addr["data_020b9904"]
+        # Three selections, two answers, position and slot use at most 21 bytes.
+        log = bytearray()
+        m.store(m.addr["data_020b9900"], output)
+        m.store(cursor, output)
+        self.cpu.mem_write(output - 1, b"\xCC" + (playback or b"").ljust(22, b"\xCC"))
+        if playback is not None:
+            m.store(m.addr["data_ov003_0229911c"] + 4 * viewer, 4)
+        # Reproduce the hand command's caller with instance zero on the acting side.
+        m.store(q + 0x78, viewer)
+        m.store(q + 0x68, viewer)
+        check("start special summon", m.call("func_ov003_02261444", 1, 1, 0), 1)
+        initial = struct.unpack("<12H", self.cpu.mem_read(ctx, 24))
+        expect("summon context", initial, (viewer, viewer, 0, 1, 2, 0, viewer, CANNON, 0, 0, 1, 1))
         predicate = m.addr["DuelHandCost_SameRace"] | 1
 
         def advance(step, paid, messages=(), *, done=False):
             self.messages.clear()
-            check("cost update", m.call(COST_JOB), int(done))
+            self.cost_results.clear()
+            check("summon during cost", m.call(SUMMON, limit=3000000 if step == 6 else 200000), 1)
+            expect("cost result", self.cost_results, [int(done)])
             state = struct.unpack("<2H", self.cpu.mem_read(ctx + 0x24, 4))
-            expect("cost step and count", state, (step, paid))
+            expect("cost step and count", state, (step, 0 if done else paid))
             check("cost total and sentinel", m.read32(ctx + 0x30), 0xFFFF0000 | paid)
             expect("cost messages", self.messages, list(messages))
 
-        for paid in range(1 + int(pay_again)):
-            advance(3, paid, () if paid else [(54, 0, 58, 0)])
+        def verify_log(count):
+            check("cost action count", m.read32(m.state + 0x1A0), count)
+            check("cost action cursor", m.read32(cursor), output + len(log))
+            expected = playback if playback is not None else bytes(log)
+            expect("cost action bytes", self.cpu.mem_read(output - 1, 23), b"\xCC" + expected.ljust(22, b"\xCC"))
+
+        for paid in range(payments):
+            advance(3, paid, () if paid or playback is not None else [(54, 0, 58, 0)])
             check("payment predicate", m.read32(self.response + 12), predicate)
             check("payment side", m.read32(q + 0x74), viewer)
             check("payment CID", m.read32(q + 0x60), CANNON)
             check("payment type", m.read32(q + 0x4C), 8)
             self.messages.clear()
-            check("pending payment", m.call(POLL), 1)
-            expect("payment prompt", self.messages, [(4, 8, CANNON, 0xFFFFFFFF if paid else 0)])
             remaining = available - paid
-            for side in (0, 1):
-                for i in range(len(self.hands[side])):
-                    allowed = side == viewer and 2 <= i < 2 + remaining
-                    check("Machine filter", m.call("func_ov003_0224bc40", side, 11, i), 0x800 if allowed else 0)
-            check("select payment", m.call("func_ov003_0224c28c", viewer, 11, 2, 11), 0)
+            if playback is None:
+                if not paid:
+                    check("initial notice", m.read32(q + 0x2C), 1)
+                    check("dismiss notice", m.call(POLL_DIALOGUE), 0)
+                    check("notice cleared", m.read32(q + 0x2C), 0)
+                check("pending payment", m.call(POLL), 1)
+                expect("payment prompt", self.messages, [(4, 8, CANNON, 0xFFFFFFFF if paid else 0)])
+                for side in (0, 1):
+                    for i in range(len(self.hands[side])):
+                        allowed = side == viewer and 2 <= i < 2 + remaining
+                        check("Machine filter", m.call("func_ov003_0224bc40", side, 11, i), 0x800 if allowed else 0)
+                check("select payment", m.call("func_ov003_0224c28c", viewer, 11, 2, 11), 0)
             check("consume payment", m.call(POLL), 0)
+            log.extend(struct.pack("<BBH", 1 | viewer << 7, 11, 2 << 6 | 22 | viewer))
+            verify_log(2 * paid + 1)
             self.scans.clear()
             self.recounts.clear()
             advance(5 if remaining >= 2 else 4, paid + 1)
@@ -305,12 +347,114 @@ class HandSelection(HandChecks):
             expect("recount before removal", self.recounts, [(remaining, 1, len(self.hands[viewer]))])
             self.discard(viewer, 2, (2 + paid) * 2 + viewer, 0)
             if remaining >= 2:
-                advance(6, paid + 1, [(54, 2, 83, 0)])
+                pay_again = paid + 1 < payments
+                if playback is None:
+                    with m.dialogue.open(language, viewer, repeat=True, returning=bool(paid)):
+                        advance(6, paid + 1, [(54, 2, 83, 0)])
+                    check("repeat pending", m.call(POLL_DIALOGUE), 1)
+                    verify_log(2 * paid + 1)
+                    m.dialogue.answer(self.sounds, yes=pay_again)
+                else:
+                    advance(6, paid + 1)
+                    check("playback skips repeat window", m.read32(m.dialogue.owner), 0)
                 check("repeat query", m.read32(q + 0x2C), 2)
                 check("repeat side", m.read32(q + 0x30), viewer)
-                # Supply the dialogue result at the boundary with the UI.
-                m.store(q + 0x34, int(pay_again))
+                verify_log(2 * paid + 1)
+                check("repeat resolved", m.call(POLL_DIALOGUE), 0)
+                check("repeat cleared", m.read32(q + 0x2C), 0)
+                check("repeat answer", m.read32(q + 0x34), int(pay_again))
+                log.extend((8 | viewer << 7, int(pay_again)))
+                verify_log(2 * paid + 2)
                 advance(2 if pay_again else 4, paid + 1)
-        advance(4, 1 + int(pay_again), done=True)
+        # The parent resets the local step and count but retains the total.
+        advance(0, payments, done=True)
         check("no extra payment", m.read32(self.queue), 0)
+        count = payments + min(payments, available - 1)
+        verify_log(count)
         self.zones()
+        log.extend(self.summon_cannon(viewer, payments, position, replay=playback is not None))
+        verify_log(count + 2)
+        record = bytes(self.cpu.mem_read(output, len(log)))
+        expect("complete summon record", record, bytes(log))
+        return record
+
+    def summon_cannon(self, side, paid, position, *, replay):
+        """Supply the position and let automatic selection record the empty field slot."""
+        m, q = self.m, self.query
+        ctx = m.addr["data_ov003_02298a28"]
+        cursor = m.addr["data_020b9904"]
+        start = m.read32(cursor)
+        controller = m.addr["data_ov003_0229911c"] + 4 * side
+        flag = side << 7
+        choices = bytes((8 | flag, position, 3 | flag, 11, 0x20 | side))
+        if not replay:
+            # Only the position is scripted. Replay consumes the entire original stream.
+            self.cpu.mem_write(start, choices[:2])
+            m.store(controller, 4)
+        self.messages.clear()
+
+        def advance(step, *, busy=1, queued=0):
+            check("summon update", m.call(SUMMON), busy)
+            check("summon step", m.read32(ctx + 0x24), step)
+            check("summon count", m.read32(ctx + 0x30), 0xFFFF0000 | paid)
+            check("queued summon commands", m.read32(self.queue), queued)
+            expect("no interactive summon prompt", self.messages, [])
+
+        def stats(active):
+            # The counter is already on the field before the effect becomes active.
+            player = self.players + side * 0xB3C
+            cid = CANNON | side << 14 | int(active) << 15
+            flags = 0x440110 if active else 0x600100
+            field = struct.pack("<5I", cid, 1 | position << 16, 1, paid, flags)
+            expect("summoned monster", self.cpu.mem_read(player + 0x34, 100), bytes(40) + field + bytes(40))
+            result = TEMP + 0x800
+            self.cpu.mem_write(result, b"\xCC" * 36)
+            m.call("func_ov003_021b44b4", side, 2, result)
+            values = struct.unpack("<4I", self.cpu.mem_read(result + 0x10, 16))
+            expect("current and base ATK/DEF", values, (800 * paid if active else 0, 2200, 0, 2200))
+
+        advance(1)
+        check("position query", m.read32(q + 0x2C), 8)
+        check("consume position", m.call(POLL_DIALOGUE), 0)
+        check("position", m.read32(q + 0x34), position)
+        check("position cursor", m.read32(cursor), start + 2)
+        if not replay:
+            m.store(controller, 0)
+            m.store(m.addr["data_0212606c"] + 0x438, 0)
+        advance(3, queued=1)
+        check("field query", m.read32(q + 0x4C), 7)
+        check("field predicate", m.read32(self.response + 12), m.addr["func_ov003_022656dd_unk"] | 1)
+        self.dispatch(
+            (97 | side << 15, 0x8000 | side, position, 6),
+            (68, side, 0x8000 | side, position << 8 | 6), (9, 0, 0, 0),
+        )
+        self.messages.clear()
+        if not replay:
+            self.answers.clear()
+            check("automatic selection pending", m.call(POLL), 1)
+            expect("field prompt", self.messages, [(4, 7, side, 0xFFFFFFFF)])
+            expect("automatic field answer", self.answers, [(side, 2, 0, 11)])
+            self.messages.clear()
+        check("consume field slot", m.call(POLL), 0)
+        check("field slot", m.read32(self.response + 4), 2)
+        advance(10, queued=1)
+        dest = 0x4004 | side | position << 15
+        self.dispatch(
+            (44 | side << 15, dest | 0x40, side, paid),
+            (26, 0x20000 | side, 22 | side, dest), (38, 0, 0, 0), (57, dest, side, 0),
+            summon=side,
+        )
+        self.messages.clear()
+        stats(False)
+        advance(12)
+        advance(20)
+        advance(21, queued=1)
+        self.dispatch((68 | side << 15, 2, 5, 0), (38, 0, 0, 0))
+        self.messages.clear()
+        advance(22)
+        advance(23)
+        advance(23)
+        advance(23, busy=0)
+        stats(True)
+        self.zones()
+        return choices

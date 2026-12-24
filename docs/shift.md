@@ -3478,7 +3478,7 @@ with both input methods and replayed correctly in the base and
 | Command | Ticks | Observed result |
 | --- | ---: | --- |
 | 97 | 1 | Carries the chosen position. Notifications 68 and 9 precede the field selection result. |
-| 44 | 3 | Takes the payment total from 0x02268F1E. Tick one moves the source to the field and stores the total at monster record +0x0C. ATK is still zero when the command ends. |
+| 44 | 51 | Takes the payment total from 0x02268F1E. The first dispatch moves the source to the field and stores the total at monster record +0x0C. ATK is still zero when the command ends. |
 | 68 | 1 | Clears bit 21 at record +0x10. The summon finishes at step 23. |
 
 The check calls 0x021B44B4 after command 44 and again after the
@@ -3522,42 +3522,123 @@ Notification 57 in command 44 sets Cannon's second flag and starts
 effect 6 (variant 4) and view 1 (variant 1). Setting the word at
 0x022952E4 + 0xAC to −1 on entry suppresses this path.
 
-These are controlled CPU runs. The harness supplies file buffers, the
-outer countdown and fade endpoints for the payment and position questions.
-It intercepts background restoration, sound and unrelated display polls.
-It checks VRAM and registers for the placement notice and cursor load.
-The field updates run separately from the view and effect draws. The
-cursor's appearance, complete animations and the sequence in a live
-duel remain open.
+**Command waits.** During each payment and summon, the check now runs
+the effect update, field update and view update between dispatches,
+then draws the effect. This follows the order of the calls at
+0x02146034, 0x0214604C, 0x02146074, 0x021460CC and 0x02146120.
+The dispatcher at 0x021C4028 runs once per tick, with the fast path
+at 0x021460BC disabled. Tick 0 is the dispatch that removes the command
+from the queue. The active copy stays at step 1 on that tick and
+step 2 from tick 1 through completion.
 
-**Summon animation timing.** A separate experiment followed this view
-in the base, `shift-ov003` and `shift-handoff` builds. In isolation,
-0x02168820 increments the counter at effect +0xCF0. The draw at
-0x02168AB4 clears effect 6 when the counter reaches 48. Enabling the
-view changes the sequence.
+The check records both the argument at 0x0214B490 and the return
+value at each call site. A nonzero result blocks progress.
 
-To repeat the experiment, use one payment and run these steps in place
-of the movement loop. Start the update index at zero for each move.
+| Command | Ticks | Polls in order | Result |
+| --- | --- | --- | --- |
+| 62 | 0 | 0 | Starts the command. |
+| 62 | 1 | 0, 24 | Both return zero before the transfer. Notification 26 starts view 12. |
+| 62 | 2–9 | 0 | Busy even though the view has cleared. The card is still moving. |
+| 62 | 10 | 0, −1 | Both return zero. The dispatcher clears the active command. |
+| 44 | 0 | 0, −1 | Both return zero. Notification 26 moves Cannon to the field. |
+| 44 | 1 | 0 | Movement has finished. Notifications 38 and 57 start the icon load, effect 6 and view 1. |
+| 44 | 2–49 | 0, 57 | Poll 0 passes. Poll 57 keeps the command busy through view stage 21. |
+| 44 | 50 | 0, 57 | The view has cleared. Both polls return zero and the command ends. |
 
-1. Supply the six `Effect017` members from `duel2d/effect2d.pac` in
-   separate decompressed buffers. Allow 2,312 bytes for NANR, 8,240 for
-   NCGR and 644 for the work allocation. Keep the four animation banks
-   and work area alive until the game frees them.
-2. Call 0x02168820, 0x0216D624, 0x0218D324 and 0x021688DC in order
-   with the effect, field, view and effect owners respectively. Count
-   submissions at 0x0215F9B8 in place of rendering. Continue until the
-   view, effect and movement poll all return to idle.
-3. At index 1 of the summon, 0x0218F1EC replaces effect 6 with effect
-   19 and enters view stage 12. Draws at indices 2 through 44 target
-   the chosen slot. The five retained buffers are released at 44. At
-   46 the game reloads `thinking_bg` and `chain_anime_pal16` and clears
-   the effect. The view reaches stage 21 at 47 and clears at 48.
+The three-tick discard under [Fengsheng Mirror](#choosing-a-spirit-monster)
+acknowledges display requests immediately. With the display running,
+the same handler at 0x021BC4B8 needs eleven ticks per payment.
 
-Changing the sole NMAR frame duration from 43 to 54 in memory gave
-54 submissions, releases at 55 and an idle view at 59. Both players
-reproduced the timing on playback in all three builds. This checks
-submission timing independently of sprite rendering and command waits.
+**Extra dispatches.** At 0x021460AC a nonzero word at
+`gGameState` +0xF54 enables four extra calls to 0x0219D470.
+It also changes 0x0214B490 itself. To separate these effects,
+set the word only for command 44 and run one or up to five dispatches
+per update, stopping at the first idle return. Repeat with the word
+clear, keeping the 43-frame asset. The base, `shift-ov003` and
+`shift-handoff` builds agreed for both players and on playback.
 
+| +0xF54 | Dispatches per update | First idle tick | View at that dispatch |
+| --- | --- | ---: | --- |
+| 0 | 1 or up to 5 | 50 | Cleared |
+| 1 | 1 or up to 5 | 49 | Mode 1, stage 21 |
+
+With the word clear, poll 57 tests the effect at 0x0214BA9C and
+view 1 at 0x0214BAAC. With the word set, the path at 0x0214B4C4
+checks the effect, field, word at 0x02296DF8 and window for every
+query. Poll 0 blocks through tick 48. On tick 49 both polls pass
+while view 1 is still active. The next view update clears it.
+All four combinations gave the same 43 draws and 90 sprites.
+This experiment forces the word in memory. Its use during play
+remains open.
+
+**Summon sprites.** The [animation check](../tools/check_summon_animation.py)
+calls 0x0215F9F0 with the effect owner at 0x022956C4. The initializer
+sets up a renderer and surface at +0xBC4 and +0xC5C. It reads
+`duel_start_#1_2011` and `resultwin_#_a_2011` and writes two 512-byte
+palettes to each of extended background slots 2 and 3. The static
+check covers both manager and SDK pointers at 0x0215F930–0x0215F94C,
+the two renderer callbacks and the two paths.
+
+| Tick | Observation |
+| --- | --- |
+| 2 | View 1 enters stage 11. Effect 6 has advanced once. |
+| 3 | 0x0218F1EC replaces effect 6 with effect 19. Stage 12 loads the six `Effect017` members from `duel2d/effect2d.pac`. The loader retains four banks and 644 work bytes, uploads 8,192 bytes at main OBJ offset 0x15D80 and 32 palette bytes at 0x180. |
+| 4–46 | 0x0215F9B8 draws once per tick at (62 + 33 × slot, 123). Tick 46 releases the four banks and the work area after the final draw. |
+| 47–48 | Submissions stop. The draw on 48 restores `thinking_bg` and `chain_anime_pal16` and clears the effect. |
+| 49–50 | The view reaches stage 21 and then returns to idle. |
+
+For each draw, the test decodes seven [child sequences](formats/multicell.md)
+in reverse sequence order. It computes the sprite centers from the
+forward transforms and the texture coordinates from the inverse scales
+and rotations. A hardware division hook supplies the result register
+for `FX_Inv`. The linked renderer submits 90 double-size affine objects
+across the 43 frames. The draw at 0x02146120 precedes the field
+pass at 0x02146138. With only the effect objects submitted, the
+two field rotations at 0x0214F0C4 take indices N and N + 1, where
+N is the current effect object count. The check reads back both
+indices at 0x02295140.
+The test compares all 1,024 bytes uploaded to main OAM and the software
+buffer after reset, including stale words of hidden sprites.
+
+The following counts use the transferred 4bpp tiles and the checked
+object transforms. Count each screen pixel once if any effect object
+has a nonzero palette index there. Frame 0 is the draw on tick 4.
+
+| Frame | Opaque pixels on the isolated effect layer |
+| --- | ---: |
+| 0 | 1,063 in slot 0, 1,066 in slots 1–3, 1,061 in slot 4 |
+| 8 | 112 |
+| 17 | 292 |
+| 24 | 277 |
+| 42 | 1,183 |
+
+In a separate experiment, change only the duration of the sole NMAR
+frame in memory before unpacking, then let the dispatcher run until
+it returns zero. Keep the seven child tracks unchanged. With one
+payment, both players reproduced the following timing with fresh
+inputs and playback in the base, `shift-ov003` and `shift-handoff`
+builds. Durations above 43 let the child sequences loop.
+
+| NMAR duration | Last draw and release | First idle dispatch | Sprite count |
+| ---: | ---: | ---: | ---: |
+| 32 | 35 | 39 | 69 |
+| 43 | 46 | 50 | 90 |
+| 54 | 57 | 61 | 125 |
+
+In those three builds, the unmodified test rejected fifteen faults
+per build. These included changing individual poll arguments, skipping
+the wait branch at 0x021C32BE, omitting translation or drawing,
+corrupting tiles, palette, matrix or sprite attributes, skipping a
+field rotation index store or a release and extending the duration without adjusting the check.
+The static check rejected a one-bit change at each of the eight
+renderer and palette references in `shift`, `shift-ov003` and
+`shift-handoff`.
+
+These are controlled CPU runs with file and heap buffers supplied
+by the test. The payment and position windows still use controlled
+fade endpoints and countdowns. The placement background and sound
+calls are intercepted. The test does not composite other layers,
+simulate blending or verify the final image in a live duel.
 **Placement background.** The call at 0x0215A1F8 runs on the update
 after the placement notice fades to zero opacity. To check it, run that update inside
 [`check_background`](../tools/check_lesson.py) with `closing=False`

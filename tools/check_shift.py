@@ -547,6 +547,15 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x021637A8, "ov003"),
             (0x02164564, "ov003"),
             (0x02164574, "ov003"),
+            # The effect renderer, sprite and affine callbacks, OAM manager and palette paths.
+            (0x0215F930, "ov003"),
+            (0x0215F934, "main"),
+            (0x0215F948, "ov003"),
+            (0x0215F94C, "main"),
+            (0x0215F9B0, "ov003"),
+            (0x0215F9B4, "ov003"),
+            (0x0215FBA4, "ov003"),
+            (0x0215FBA8, "ov003"),
             # Six file extensions and the NMAR completion callback.
             *[(site, "ov003") for site in range(0x021684C4, 0x021684E0, 4)],
             (0x02168640, "ov003"),

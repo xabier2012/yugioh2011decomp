@@ -2031,7 +2031,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     duel_files.update({
         "/duel2d/effect2d/" + name: data
         for name, data in pac.parse_pac(archives["Data_arc_pac/duel2d/effect2d.pac"])
-        if name.startswith(("effect001.", "effect027.", "effect028.", "ef_card1_2011.", "ef_card2_2011."))
+        if name.startswith(("effect001.", "effect017.", "effect027.", "effect028.", "ef_card1_2011.", "ef_card2_2011."))
     })
     # Keep only The World's 64 by 64 artwork for the opposing field effect.
     index = struct.unpack_from("<H", bin2["card_intid.bin"], (0x1DA5 - 0xD48) * 2)[0] & 0x3FFF

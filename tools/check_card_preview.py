@@ -398,8 +398,14 @@ class PaymentPreview(Preview):
         self.cpu.mem_map(BG + 0x10000, 0x30000)
         buttons = PhaseButtons(self.cpu, self.addr, self.read32, self.store, self.call_entry)
         self.dialogue = ResponseWindow(buttons, bin2, files, [])
+        self.animation = None
 
     def hook(self, cpu, pc, size, name):
+        if self.animation is not None and name in ("File_Load", "Heap_Alloc", "Heap_Free"):
+            result = self.animation.transfer(name, *(cpu.reg_read(reg) for reg in ARGS[:3]))
+            cpu.reg_write(UC_ARM_REG_R0, result)
+            cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+            return
         if self.dialogue.active:
             if name == "File_ReadPart":
                 return self.dialogue.read(*(cpu.reg_read(reg) for reg in ARGS))
@@ -464,11 +470,16 @@ if __name__ == "__main__":
     archives = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
     bin2 = dict(pac.parse_pac(archives["Data_arc_pac/bin2.pac"]))
     files = {"/duel2d/" + name: data for name, data in pac.parse_pac(archives["Data_arc_pac/duel2d.pac"])}
+    files.update({
+        "/duel2d/effect2d/" + name: data
+        for name, data in pac.parse_pac(archives["Data_arc_pac/duel2d/effect2d.pac"])
+        if name.startswith("effect017.")
+    })
     files.update(duel_fonts(archives))
     pictures = dict(pac.parse_pac(archives["Data_arc_pac/card.pac"]))
     for root in args.links:
         check_card_preview(root, bin2, files, pictures)
-        print(f"{root} hand previews OK: transfers, markers, both cursors, release, playback, hand costs, Machina Cannon prompts, position, field notices, cursor, touch and button placement, ATK, Fengsheng Mirror, 8 frames, queue wrap, replacement, rejection and 24 palette transfers")
+        print(f"{root} hand previews OK: transfers, markers, both cursors, release, playback, hand costs, Machina Cannon prompts, position, field notices, cursor, touch and button placement, summon waits and sprites, ATK, Fengsheng Mirror, 8 frames, queue wrap, replacement, rejection and 24 palette transfers")
         if args.all_cards:
             count = Preview(root, bin2, files, pictures).all_cards(bin2)
             print(f"{root} all {count} hand pictures OK")

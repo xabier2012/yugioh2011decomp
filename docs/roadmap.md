@@ -268,9 +268,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    Both input methods produce identical records for both players in seven
    languages. Simulated input and playback agree on hand contents, graveyard
    digits, field movement, icon reloads and 800 ATK per payment.
-   A separate replay traced the handoff from effect 6 to effect 19 and
-   the 43 submissions of Effect017. Next, check command waits during
-   the summon, sprite output and both card effects in play.
+   Each payment waits for field movement. The summon waits for view 1
+   through the handoff from effect 6 to effect 19. The test checks the
+   43 draws of Effect017, 90 affine objects and the final background
+   restoration. Next, verify the placement cursor and the other field
+   effects with the linked renderer, then check both cards in play.
    Check whether a full queue is reachable in play. The producer of
    notification 46 is still unknown.
    Verify attacks, playable responses and a full turn in game.

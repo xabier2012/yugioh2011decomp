@@ -5,10 +5,12 @@ import struct
 import bgmap
 import ntbg
 from check_card_pictures import ASSET
-from check_display_cells import expect
+from check_display_cells import ARGS, expect
 from check_duel_hand import BG, TEMP
 from check_phase_display import SUB_OBJ, SUB_PALETTE, phase_transfers
 from check_shift import check
+from check_summon_animation import DRAW, SummonAnimation
+from unicorn import UC_HOOK_CODE
 
 COUNT_TILES = BG + 0x4C40
 SUB = {SUB_PALETTE: 0x05000600, SUB_OBJ: 0x06600000}
@@ -16,7 +18,7 @@ UPDATE_FIELD = "func_ov003_0216d624"
 
 
 class SummonDisplay:
-    def __init__(self, machine, viewer, cannon):
+    def __init__(self, machine, viewer, cannon, language):
         self.m = m = machine
         self.viewer = viewer
         self.cannon = cannon
@@ -25,6 +27,17 @@ class SummonDisplay:
         self.slots = m.addr["sCardInfoSlots"]
         m.cpu.mem_map(0x05000000, 0x1000)
         m.cpu.mem_map(SUB[SUB_OBJ], 0x20000)
+        self.animation = SummonAnimation(m, language)
+        self.polls = None
+        # Read r0 immediately after the dispatcher's poll and the four command polls.
+        for caller, offsets in (
+            ("func_ov003_021c4028", (0xA,)),
+            ("func_ov003_021bc4b8", (0xD0, 0x440)),
+            ("func_ov003_021c2e40", (0x70, 0x47C)),
+        ):
+            for offset in offsets:
+                pc = m.addr[caller] + offset
+                m.cpu.hook_add(UC_HOOK_CODE, self.poll_result, begin=pc, end=pc)
         # Supply the first number sheet from the duel loader and initialize
         # both graveyards as in the field constructor (zone 14).
         self.digits = ntbg.decode(m.files["/duel2d/mini_num_bg.lz5bg"])
@@ -34,6 +47,10 @@ class SummonDisplay:
             m.arm("func_ov003_021521dc", m.field + 0x418 + side * 0x150, side, 14)
         m.arm(UPDATE_FIELD, m.field)
         check("initial Cannon flag", m.call("Card_TestFlag2", cannon), 0)
+
+    def poll_result(self, cpu, pc, size, data):
+        if self.polls is not None:
+            self.polls[-1] = (self.polls[-1], cpu.reg_read(ARGS[0]))
 
     def hands(self, hands):
         m = self.m
@@ -107,53 +124,75 @@ class SummonDisplay:
         if self.m.cpu.mem_read(COUNT_TILES, 256) != tiles:
             raise SystemExit(f"wrong graveyard digit for {size} payments")
 
-    def move(self, entry, dest, cid, target, ticks):
-        m = self.m
-        x, y = self.start
-        tx, ty = target
-        for counter in (*range(ticks, 0, -1), -1, 0):
-            angle = 24 if not counter and dest & 0x8000 else 0
-            record = struct.unpack("<BxBBxbhhHI", m.cpu.mem_read(entry, 16))
-            expect("moving card", record, (1, angle, 8, counter, x, y, dest, cid))
-            check("movement poll", m.arm("func_ov003_0214b490", 24), int(counter != 0))
-            if counter:
-                m.arm(UPDATE_FIELD, m.field)
-                # The first update consumes one tick at the hand coordinates.
-                # ARM signed division rounds the next offsets toward zero.
-                if counter == -1:
-                    x, y = target
-                elif counter < 8:
-                    x = tx + int((x - tx) * counter / (counter + 1))
-                    y = ty + int((y - ty) * counter / (counter + 1))
-
-    def after(self, code, messages, hands, graves):
+    def step(self, code, tick, messages, hands, graves):
         m, side = self.m, self.viewer
-        if code in (44, 68):
-            self.icons()
-        if code == 68:
-            self.hands(hands)
-        if code not in (62, 44):
-            return
-        self.hands(hands)
         dest = messages[0][3]
         paid = graves[side]
-        check("display graveyard", m.read32(self.grave + 80), 0x401C | side | len(paid) << 16)
-        check("Cannon flag", m.call("Card_TestFlag2", self.cannon), int(code == 44))
         if code == 62:
+            polls = [(0, int(2 <= tick <= 9))]
+            if tick in (1, 10):
+                polls.append((24 if tick == 1 else 0xFFFFFFFF, 0))
+            expect("payment polls", self.polls, polls)
+            if not tick:
+                return
             cid = paid[-1] & 0x3FFF
-            expect("payment view", struct.unpack("<3I", m.cpu.mem_read(self.view, 12)), (12, 0, cid))
-            if len(paid) > 1:
-                previous = struct.unpack("<HI", m.cpu.mem_read(self.grave + 40 + 10, 6))
-                expect("previous payment", previous, (dest - 64, paid[-2] & 0x3FFF))
-            self.count(len(paid))
-            self.move(self.grave, dest, cid, (223, 120), 8)
-        else:
-            slot = (dest >> 1) & 31
+            if tick == 1:
+                self.hands(hands)
+                check("Cannon flag before summon", m.call("Card_TestFlag2", self.cannon), 0)
+                check("display graveyard", m.read32(self.grave + 80), 0x401C | side | len(paid) << 16)
+                expect("payment view", struct.unpack("<3I", m.cpu.mem_read(self.view, 12)), (12, 0, cid))
+                if len(paid) > 1:
+                    previous = struct.unpack("<HI", m.cpu.mem_read(self.grave + 40 + 10, 6))
+                    expect("previous payment", previous, (dest - 64, paid[-2] & 0x3FFF))
+                self.count(len(paid))
+            else:
+                check("payment view cleared", m.read32(self.view), 0)
+            counter = 9 - tick if tick < 9 else -1 if tick == 9 else 0
+            self.move(self.grave, dest, cid, (223, 120), counter)
+            m.arm(DRAW, self.animation.owner)
+            return
+
+        polls = [(0, 0)]
+        if tick == 0:
+            polls.append((0xFFFFFFFF, 0))
+        elif tick >= 2:
+            polls.append((57, int(tick < 50)))
+        expect("summon polls", self.polls, polls)
+        slot = (dest >> 1) & 31
+        if tick <= 1:
+            self.hands(hands)
             entry = m.field + 0x1B8 * side + 40 * slot
+            self.move(entry, dest, self.cannon, (62 + 33 * slot, 123), tick - 1)
             selection = slot << 1 | side
             check("summon selection", m.read32(m.selection), selection << 16 | 0x4000 | selection)
-            effect = m.addr["data_ov003_022956c4"] + 0xCE8
+            check("Cannon flag", m.call("Card_TestFlag2", self.cannon), tick)
+            check("display graveyard", m.read32(self.grave + 80), 0x401C | side | len(paid) << 16)
+        effect = self.animation.owner + 0xCE8
+        if tick == 1:
+            self.icons()
             expect("summon effect", struct.unpack("<2I", m.cpu.mem_read(effect, 8)), (6, 4))
             expect("summon view", struct.unpack("<2I", m.cpu.mem_read(self.view, 8)), (1, 1))
-            self.move(entry, dest, self.cannon, (62 + 33 * slot, 123), 0)
-        self.hands(hands)
+        check("view active", m.read32(self.view), int(1 <= tick < 50))
+        if tick:
+            stage = 0 if tick == 1 else 11 if tick == 2 else 12 if tick <= 48 else 21
+            check("summon stage", m.read32(self.view + 12), stage)
+        if 3 <= tick <= 48:
+            check("summon view clock", m.read32(self.view + 16), tick - 3)
+            check("summon effect clock", m.read32(effect + 8), tick - 3)
+        check("effect before draw", m.read32(effect), 6 if 1 <= tick <= 2 else 19 if 3 <= tick <= 48 else 0)
+        self.animation.draw(tick, slot)
+        if tick == 48:
+            check("effect after restore", m.read32(effect), 0)
+
+    def move(self, entry, dest, cid, target, counter):
+        x, y = self.start
+        angle = 24 if not counter and dest & 0x8000 else 0
+        record = struct.unpack("<BxBBxbhhHI", self.m.cpu.mem_read(entry, 16))
+        expect("moving card", record, (1, angle, 8, counter, x, y, dest, cid))
+        check("movement poll", self.m.arm("func_ov003_0214b490", 24), int(counter != 0))
+        # The first update consumes one tick at the hand coordinates.
+        # ARM signed division rounds the next offsets toward zero.
+        if counter == -1:
+            self.start = target
+        elif 0 < counter < 8:
+            self.start = tuple(t + int((p - t) * counter / (counter + 1)) for t, p in zip(target, (x, y)))

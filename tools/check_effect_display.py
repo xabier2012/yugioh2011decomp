@@ -27,13 +27,19 @@ ART = 0x0641F000
 
 def animation(files, name, base, offset, size, *, extended=False):
     """The loader retains four banks and a work area until the last frame."""
+    # Effect017 uses seven child animations and a double-size character bank.
+    offsets = (0, 0x200, 0xA00, 0xC00, 0x1000, 0x2400, 0x2800)
+    work = 0x5C if extended else 0xB8
+    if name == "Effect017":
+        offsets = (0, 0x200, 0xC00, 0xE00, 0x1000, 0x3200, 0x3400)
+        work = 7 * 0x5C
     for i, suffix in enumerate(("ncer", "nanr", "nmcr", "nmar", "ncgr", "nclr")):
         path = f"/Duel2D/effect2d/{name}.LZ{suffix}"
         raw = lz.decompress(files[path.lower()])
-        member = base + (0, 0x200, 0xA00, 0xC00, 0x1000, 0x2400)[i]
+        member = base + offsets[i]
         if i == 4:
-            yield "Heap_Alloc", base + 0x2800, 0x5C if extended else 0xB8
-        if len(raw) > (0x200, 0x800, 0x200, 0x400, 0x1400, 0x400)[i]:
+            yield "Heap_Alloc", base + offsets[-1], work
+        if len(raw) > offsets[i + 1] - offsets[i]:
             raise SystemExit(f"oversized effect member {path}")
         yield "File_Load", path, member, raw
         if i == 4:

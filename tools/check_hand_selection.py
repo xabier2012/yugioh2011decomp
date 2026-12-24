@@ -91,6 +91,9 @@ class HandSelection(HandChecks):
                 return
         elif name == "icon" and self.m.read32(self.query + 0x4C) == 7:
             return  # The placement notice checks the linked cursor load.
+        elif name == "display poll" and self.display is not None and self.display.polls is not None:
+            self.display.polls.append(args[0])
+            return
         elif name == "display poll" and (args[0] == 54 or (args[0] == 24 and self.display is not None)):
             return
         elif name == "sound":
@@ -156,7 +159,13 @@ class HandSelection(HandChecks):
         if self.display is not None:
             self.display.before(code, self.hands)
         steps = {68: (0,), 83: (1, 1), 97: (1,)}.get(code, (1, 2, 2))
+        moving = self.display is not None and code in (62, 44)
+        if moving:
+            steps = (1,) + (2,) * (10 if code == 62 else 50)
         for tick, step in enumerate(steps):
+            if moving:
+                self.display.animation.update(tick, summon=code == 44)
+                self.display.polls = []
             busy = int(tick + 1 < len(steps))
             check("dispatch", m.call("func_ov003_021c4028"), busy)
             check("queue drained", m.read32(self.queue), 0)
@@ -170,9 +179,16 @@ class HandSelection(HandChecks):
                 side, index, flags = discard
                 self.graves[side].append(self.hands[side].pop(index) | flags)
             self.zones()
+            if moving:
+                count = int(code == 44) if tick == 0 else len(messages)
+                expect("movement notifications", self.messages[before:], list(messages[:count]))
+                self.display.step(code, tick, messages, self.hands, self.graves)
+                self.display.polls = None
         expect("command notification", self.messages[before:], list(messages))
-        if self.display is not None:
-            self.display.after(code, messages, self.hands, self.graves)
+        if self.display is not None and code in (62, 44, 68):
+            if code == 68:
+                self.display.icons()
+            self.display.hands(self.hands)
 
     def reveal(self, side, show):
         flags = self.players + side * 0xB3C + 0x120
@@ -299,7 +315,7 @@ class HandSelection(HandChecks):
         check("cost job callback", m.read32(row + 4), m.addr[COST_JOB] | 1)
         hands = [[CANNON, 0xED9] + [0x1145] * (available if s == viewer else 3) + [0xD48] for s in (0, 1)]
         self.deal(viewer, hands)
-        self.display = SummonDisplay(m, viewer, CANNON)
+        self.display = SummonDisplay(m, viewer, CANNON, language)
         output = TEMP + 0x200
         cursor = m.addr["data_020b9904"]
         # Three selections, two answers, position and slot use at most 21 bytes.

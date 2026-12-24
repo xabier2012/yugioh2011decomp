@@ -1,9 +1,10 @@
-"""Replay the field check prompt, inspection controls and return to the prompt."""
+"""Exercise field inspection, payment and summon prompts in overlay 3."""
 
 import struct
 from contextlib import contextmanager
 
 import bgmap
+import card_prop
 import ntbg
 from check_draw_icon import LANGUAGES, draw_scans, icon_load
 from check_shift import check
@@ -46,12 +47,12 @@ def prompt_parts(cards, letter, messages):
     return parts, b"\n".join(lines) + b"\0"
 
 
-def answer_maps(files, letter):
+def answer_maps(files, letter, position):
     maps = []
     for i, choice in enumerate(("yes", "no")):
-        path = f"/duel2d/dlg_btn#_{choice}_2011.LZ5bg"
+        path = "/duel2d/dlg_btn_space_2011.LZ5bg" if position else f"/duel2d/dlg_btn#_{choice}_2011.LZ5bg"
         localized = path.lower().replace("#", letter)
-        if letter == "k":
+        if letter == "k" and not position:
             if localized in files:
                 raise SystemExit("unexpected Korean response button")
             localized = path.lower().replace("#", "e")
@@ -75,8 +76,8 @@ class ResponseWindow:
     def read(self, path, dest, offset, length):
         cpu = self.buttons.cpu
         name = bytes(cpu.mem_read(path, 32)).split(b"\0", 1)[0].decode("ascii").lower()
-        if name.startswith("bin2/dlg_"):
-            return  # Run File_ReadPart and the localized open for both dialogue files.
+        if name.startswith(("bin2/dlg_", "bin2/card_")):
+            return  # Run File_ReadPart and the localized open for text and names.
         if name != self.font or not 0 < length <= len(self.files[name]) - offset:
             raise SystemExit(f"unexpected response font read {name} at {offset} for {length} bytes")
         cpu.mem_write(dest, self.files[name][offset:offset + length])
@@ -132,7 +133,30 @@ class ResponseWindow:
                 buttons.store(site, value)
 
     @contextmanager
-    def open(self, language, side, *, returning=False, effect=False, repeat=False):
+    def field_notice(self, language, cid):
+        """Check the localized name and message reads for a positive field query argument."""
+        letter = LANGUAGES[language]
+        index = self.cards[f"card_indx_{letter}.bin"]
+        names = self.cards[f"card_name_{letter}.bin"]
+        record = struct.unpack_from("<H", self.cards["card_intid.bin"], 2 * (cid - card_prop.CID_FIRST))[0]
+        offset = 8 * (record & card_prop.INDEX_MASK)
+        start, _, end = struct.unpack_from("<III", index, offset)
+        if not 0 <= start < end <= len(names) or names[end - 1]:
+            raise SystemExit(f"invalid name range {letter}/{cid}")
+        parts, fmt = prompt_parts(self.cards, letter, (327,))
+        parts[:0] = [
+            ("bin2/CARD_Indx_#.bin", offset, index[offset:offset + 12]),
+            ("bin2/CARD_Name_#.bin", start, names[start:end]),
+        ]
+        self.active = True
+        try:
+            with localized_files(self.buttons, (), language, parts=parts):
+                yield fmt.replace(b"%s", names[start:end].split(b"\0", 1)[0], 1)
+        finally:
+            self.active = False
+
+    @contextmanager
+    def open(self, language, side, *, returning=False, effect=False, kind=3):
         from check_lesson import dialogue_graphics
 
         buttons = self.buttons
@@ -140,21 +164,23 @@ class ResponseWindow:
         owner = self.owner
         letter = LANGUAGES[language]
         self.font = {0: "font/fw_r1212a.bin", 6: "lcfont/lc_kor12.bin"}.get(language, "font/fw_r1212l.bin")
-        # Type 2 uses one ordinary message. Type 3 joins two messages with a newline.
-        messages = (83,) if repeat else (205 if effect else 204, 206)
+        # Type 3 joins two messages with a newline. Types 2 and 8 use a single message.
+        position = kind == 8
+        messages = {2: (83,), 3: (205 if effect else 204, 206), 8: (247,)}[kind]
         parts, message = prompt_parts(self.cards, letter, messages)
-        if repeat:
-            height, rows = (1, 3) if letter in "jk" else (13, 5)
-        else:
+        if kind == 3:
             height, rows = (27 if letter == "k" else 25), 6
-        layout = messages[0] if repeat else 1
-        border = rows + 4
-        maps = answer_maps(self.files, letter)
+        else:
+            short = letter in ("jisk" if position else "jk")
+            height, rows = (1, 3) if short else (13, 5)
+        layout = 1 if kind == 3 else messages[0]
+        border = rows + (5 if position else 4)
+        maps = answer_maps(self.files, letter, position)
         order = [LAYOUT] + ["Text_ReadDialog"] * len(messages) + [BORDER]
         order += ["File_Load", "Heap_Alloc", "Heap_Alloc", "Display_LoadGraphics", TRANSFER] * 2 + [CONTROLS]
         calls = []
         releases = []
-        offsets = (0xBA40, 0xC040)
+        offsets = (0xBA40, 0xBA40 if position else 0xC040)
         cpu.reg_write(UC_ARM_REG_R0, language)
         buttons.call(addr["Font_SetLanguage"] | 1)
 
@@ -190,7 +216,7 @@ class ResponseWindow:
                 start = bgmap.layout(raw).tile_start
                 check("response tiles", a, member + start)
                 check("response destination", b, offsets[i])
-                check("response size", c, 0x600)
+                check("response size", c, 0xC00 if position else 0x600)
                 if uc.mem_read(a, c) != raw[start:start + c]:
                     raise SystemExit("wrong answer tiles")
                 releases.extend((("buffer", INPUT), ("buffer", member)))
@@ -215,16 +241,15 @@ class ResponseWindow:
         query = addr["data_ov003_0229dd94"]
         fields = struct.unpack("<8I", cpu.mem_read(query + 0x2C, 32))
         # Reopening leaves the previous Yes in place until the new selection commits.
-        kind = 2 if repeat else 3
-        tokens = (0, 0, 0, 0, 0) if repeat else (3, 0x10000000 | messages[0], 0x20000000, 0x100000CE, 0)
+        tokens = (3, 0x10000000 | messages[0], 0x20000000, 0x100000CE, 0) if kind == 3 else (0,) * 5
         if fields != (kind, side, int(returning), *tokens):
             raise SystemExit(f"unexpected response prompt {fields}")
         check("response side", word(query + 0x74), side)
-        text = addr["sCardTextBuffer" if repeat else "sComposedText"]
+        text = addr["sComposedText" if kind == 3 else "sCardTextBuffer"]
         if cpu.mem_read(text, len(message)) != message:
             raise SystemExit(f"incorrect response dialogue for {letter}")
-        if repeat:
-            check("end of repeat message", word(addr["gTextPage"] + 0x44), text + len(message) - 1)
+        if kind != 3:
+            check("end of prompt", word(addr["gTextPage"] + 0x44), text + len(message) - 1)
         check("response active", word(owner), 1)
         check("response type", word(owner + 4), kind)
         check("response height", word(addr["gTextPage"] + 0x10), height)
@@ -233,10 +258,11 @@ class ResponseWindow:
         for i, offset in enumerate(offsets):
             slot = owner + 0x270 + 0x2C * i
             fields = struct.unpack("<8I", cpu.mem_read(slot, 32))
-            if fields != (1, 0, kind + 1 + 2 * i, 10 + 8 * i, rows, offset, 0, 1 - i):
+            graphic = 7 if position else kind + 1 + 2 * i
+            if fields != (1, 0, graphic, 10 + 8 * i, rows, offset, 0, i if position else 1 - i):
                 raise SystemExit(f"response button {i} fields {fields}")
 
-    def answer(self, calls, *, yes):
+    def choose(self, calls, slot):
         """Supply the open and closed fade endpoints and the outer frame countdown."""
         buttons = self.buttons
         cpu, addr, word, store = buttons.cpu, buttons.addresses, buttons.word, buttons.store
@@ -252,8 +278,9 @@ class ResponseWindow:
         restored = []
         answers = []
         answer = addr["data_ov003_0229dd94"] + 0x34
-        key = 1 if yes else 2
-        slot = 0 if yes else 1
+        position = word(window + 4) == 8
+        key = 1 if position or slot == 0 else 2
+        result = slot if position else 1 - slot
 
         def record(uc, access, location, size, value, unused):
             check("response address", location, answer)
@@ -267,6 +294,17 @@ class ResponseWindow:
         hook = cpu.hook_add(UC_HOOK_CODE, restore, begin=pc, end=pc)
         watch = cpu.hook_add(UC_HOOK_MEM_WRITE, record, begin=answer, end=answer + 3)
         try:
+            if position:
+                # B cannot dismiss this question. Right needs the repeat halfword too.
+                for press, repeat in ((2, 0), (16, 0), (16, 16)) if slot else ((2, 0),):
+                    store(keys, press << 16)
+                    store(keys + 4, press | repeat << 16)
+                    calls.clear()
+                    cpu.reg_write(UC_ARM_REG_R0, window)
+                    buttons.call(addr["func_ov003_02159f1c"])
+                    check("position cursor", word(window + 0x14), int(bool(repeat)))
+                    if answers or calls != ([("sound", 73, 0xFFFFFFFF, 0, 3)] if repeat else []):
+                        raise SystemExit(f"position navigation {press}/{repeat}: {calls}, {answers}")
             for tick in range(1, 18):
                 store(keys, key << 16 if tick == 1 else key if tick == 2 else 0)
                 store(keys + 4, key if tick == 1 else 0)
@@ -282,7 +320,7 @@ class ResponseWindow:
                     check("close requested", word(window + 0x4C), int(tick == 16))
                     check("selection delay", word(delay), 17 - tick if tick < 16 else 8)
                     store(delay, word(delay) - 1)
-                if answers != ([(4, int(yes))] if tick >= 16 else []):
+                if answers != ([(4, result)] if tick >= 16 else []):
                     raise SystemExit(f"response at {tick}: {answers}")
                 if tick == 16:
                     store(window + 0x40, 0)
@@ -392,7 +430,7 @@ class ResponseWindow:
                 log(*prior)
                 check("response still pending", word(query + 0x2C), 3)
                 check("response still visible", word(self.owner), 1)
-                self.answer(calls, yes=yes)
+                self.choose(calls, 0 if yes else 1)
             check("response side", word(query + 0x74), side)
             check("waiting for response", word(step), 2)
             check("response order", word(counter), order)

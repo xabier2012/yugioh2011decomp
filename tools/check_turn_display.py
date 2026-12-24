@@ -67,16 +67,17 @@ def turn_transfers(files, maps, windows):
 
 @contextmanager
 def localized_files(buttons, maps, language, *, parts=(), fallback=False):
-    """Supply dialogue ranges and compressed graphics after language substitution."""
+    """Supply text ranges and compressed graphics after language substitution."""
     cpu, addr = buttons.cpu, buttons.addresses
     profile = addr["gSaveProfile"] + 0x2438
     saved = buttons.word(profile)
     requests = []
     for path, offset, data in parts:
+        dest = addr["sCardNameBuffer" if path.startswith("bin2/CARD_") else "sCardTextBuffer"]
         requests.extend((
             ("RomFile_Init", None), ("RomFile_Open", path.replace("#", LANGUAGES[language])),
-            ("RomFile_Seek", offset), ("DC_FlushRange", len(data)),
-            ("RomFile_Read", (addr["sCardTextBuffer"], data)), ("RomFile_Close", None),
+            ("RomFile_Seek", offset), ("DC_FlushRange", (dest, len(data))),
+            ("RomFile_Read", (dest, data)), ("RomFile_Close", None),
         ))
     for path, packed, _, _ in maps:
         requests.extend((
@@ -104,8 +105,8 @@ def localized_files(buttons, maps, language, *, parts=(), fallback=False):
             if name == "RomFile_Init":
                 handle = a
             elif name == "DC_FlushRange":
-                check("dialogue buffer", a, addr["sCardTextBuffer"])
-                check("dialogue flush length", b, value)
+                check("text buffer", a, value[0])
+                check("text flush length", b, value[1])
             elif name == "func_0207c488":
                 check("graphics heap alignment", b, 4)
                 result = value

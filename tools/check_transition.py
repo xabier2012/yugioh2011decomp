@@ -2007,7 +2007,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
     bin2 = {
         name: data
         for name, data in pac.parse_pac(archives["Data_arc_pac/bin2.pac"])
-        if name.startswith(("game_indx_", "game_text_", "dlg_indx_", "dlg_text_"))
+        if name.startswith(("game_indx_", "game_text_", "dlg_indx_", "dlg_text_", "card_indx_", "card_name_"))
         or name in ("card_prop.bin", "card_intid.bin", "card_genre.bin")
     }
     members = {

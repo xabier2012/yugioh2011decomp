@@ -77,9 +77,13 @@ class HandSelection(HandChecks):
         elif name == "answer":
             self.answers.append(args)
         elif name == "notify":
+            # The positive instance path formats message 327 into a temporary stack buffer.
+            if args[:2] == (54, 37) and args[3]:
+                text = bytes(cpu.mem_read(args[2], 0x200)).split(b"\0", 1)[0]
+                args = (*args[:2], text + b"\0", args[3])
             self.messages.append(args)
-            # Run the selection mask builder and the type 2 repeat dialogue.
-            if args[0] == 4 or args[:2] == (54, 2):
+            # Run the mask builder, repeat question and position prompt.
+            if args[0] == 4 or args[:2] in ((54, 2), (54, 8)):
                 return
         elif name == "display poll" and args[0] == 54:
             return
@@ -275,7 +279,7 @@ class HandSelection(HandChecks):
         check("effect continuation", m.call(EFFECT, ctx), 0)
         self.discard(target, 4, 8 | target, 1)
 
-    def cannon(self, viewer, available, payments, language, position=0, *, playback=None):
+    def cannon(self, viewer, available, payments, language, position=0, slot=None, *, playback=None):
         """Pay with one to three Machines, recording or replaying the complete input stream."""
         m, q = self.m, self.query
         ctx = m.addr["data_ov003_02298a28"]
@@ -349,11 +353,11 @@ class HandSelection(HandChecks):
             if remaining >= 2:
                 pay_again = paid + 1 < payments
                 if playback is None:
-                    with m.dialogue.open(language, viewer, repeat=True, returning=bool(paid)):
+                    with m.dialogue.open(language, viewer, kind=2, returning=bool(paid)):
                         advance(6, paid + 1, [(54, 2, 83, 0)])
                     check("repeat pending", m.call(POLL_DIALOGUE), 1)
                     verify_log(2 * paid + 1)
-                    m.dialogue.answer(self.sounds, yes=pay_again)
+                    m.dialogue.choose(self.sounds, 0 if pay_again else 1)
                 else:
                     advance(6, paid + 1)
                     check("playback skips repeat window", m.read32(m.dialogue.owner), 0)
@@ -372,33 +376,60 @@ class HandSelection(HandChecks):
         count = payments + min(payments, available - 1)
         verify_log(count)
         self.zones()
-        log.extend(self.summon_cannon(viewer, payments, position, replay=playback is not None))
+        log.extend(self.summon_cannon(viewer, payments, language, position, slot,
+                                      returning=payments == available > 1, replay=playback is not None))
         verify_log(count + 2)
         record = bytes(self.cpu.mem_read(output, len(log)))
         expect("complete summon record", record, bytes(log))
         return record
 
-    def summon_cannon(self, side, paid, position, *, replay):
-        """Supply the position and let automatic selection record the empty field slot."""
+    def place(self, side, slot, cursor, start):
+        """Tap an unavailable enemy zone first, then release on an empty monster zone."""
+        m = self.m
+        mask = m.field + 0x8B0
+        check("initial field cursor", m.read32(mask + 8), side << 16 | 0x4000 | side)
+        check("initial query choice", m.read32(self.query + 0x50), 0xFFFFFFFF)
+        expect("no automatic answer", self.answers, [])
+        with tutorial_panel(self.cpu, m.addr, lambda _: m.call("Touch_Update"), m.store) as sample:
+            for x, y, target, zone in ((62, 69, side ^ 1, 4), (63 + 33 * slot, 120, side, slot)):
+                for contact in (1, 0):
+                    self.sounds.clear()
+                    sample(x, y, contact)
+                    m.arm("func_ov003_0216d624", m.field)
+                    accepted = target == side and not contact
+                    location = 0x4000 | zone << 1 | target
+                    check("field cursor", m.read32(mask + 8), side << 16 | location)
+                    check("own field mask", m.read32(mask + 4 * side), 0 if accepted else 0x1F)
+                    check("opposing field mask", m.read32(mask + 4 * (side ^ 1)), 0)
+                    check("field action cursor", m.read32(cursor), start + 3 * accepted)
+                    check("field query type", m.read32(self.query + 0x4C), 0 if accepted else 7)
+                    # The type 7 setup leaves the last payment's ready flag set.
+                    check("payment flag retained", m.read32(self.query + 0x58), 1)
+                    check("field result", m.read32(self.response + 4), slot if accepted else 0)
+                    expect("field answer", self.answers, [(side, slot, 0, 11)] if accepted else [])
+                    sound = [("sound", 73, 0xFFFFFFFF, 0, 3)] if contact else []
+                    expect("field sound", self.sounds, [("sound", 74, 0xFFFFFFFF, 0, 1)] if accepted else sound)
+
+    def summon_cannon(self, side, paid, language, position, slot, *, returning, replay):
+        """Choose the position with buttons, then place the monster automatically or by touch."""
         m, q = self.m, self.query
         ctx = m.addr["data_ov003_02298a28"]
         cursor = m.addr["data_020b9904"]
         start = m.read32(cursor)
-        controller = m.addr["data_ov003_0229911c"] + 4 * side
+        automatic = slot is None
+        if automatic:
+            slot = 2
         flag = side << 7
-        choices = bytes((8 | flag, position, 3 | flag, 11, 0x20 | side))
-        if not replay:
-            # Only the position is scripted. Replay consumes the entire original stream.
-            self.cpu.mem_write(start, choices[:2])
-            m.store(controller, 4)
+        choices = bytes((8 | flag, position, 3 | flag, 11, slot << 4 | side))
         self.messages.clear()
 
-        def advance(step, *, busy=1, queued=0):
-            check("summon update", m.call(SUMMON), busy)
+        def advance(step, *, busy=1, queued=0, prompt=False):
+            check("summon update", m.call(SUMMON, limit=3000000 if prompt else 200000), busy)
             check("summon step", m.read32(ctx + 0x24), step)
             check("summon count", m.read32(ctx + 0x30), 0xFFFF0000 | paid)
             check("queued summon commands", m.read32(self.queue), queued)
-            expect("no interactive summon prompt", self.messages, [])
+            expect("summon prompt", self.messages, [(54, 8, 247, 0x10000 | side)] if prompt else [])
+            self.messages.clear()
 
         def stats(active):
             # The counter is already on the field before the effect becomes active.
@@ -406,23 +437,34 @@ class HandSelection(HandChecks):
             cid = CANNON | side << 14 | int(active) << 15
             flags = 0x440110 if active else 0x600100
             field = struct.pack("<5I", cid, 1 | position << 16, 1, paid, flags)
-            expect("summoned monster", self.cpu.mem_read(player + 0x34, 100), bytes(40) + field + bytes(40))
+            expected = bytes(20 * slot) + field + bytes(20 * (4 - slot))
+            expect("summoned monster", self.cpu.mem_read(player + 0x34, 100), expected)
             result = TEMP + 0x800
             self.cpu.mem_write(result, b"\xCC" * 36)
-            m.call("func_ov003_021b44b4", side, 2, result)
+            m.call("func_ov003_021b44b4", side, slot, result)
             values = struct.unpack("<4I", self.cpu.mem_read(result + 0x10, 16))
             expect("current and base ATK/DEF", values, (800 * paid if active else 0, 2200, 0, 2200))
 
-        advance(1)
+        if replay:
+            advance(1)
+            check("playback skips position window", m.read32(m.dialogue.owner), 0)
+        else:
+            with m.dialogue.open(language, side, kind=8, returning=returning):
+                advance(1, prompt=True)
+            check("position instance", m.read32(m.dialogue.owner + 8), 0x10000 | side)
+            check("position CID", m.read32(m.dialogue.owner + 0x10), CANNON)
+            check("position pending", m.call(POLL_DIALOGUE), 1)
+            m.dialogue.choose(self.sounds, position)
         check("position query", m.read32(q + 0x2C), 8)
+        check("position not yet recorded", m.read32(cursor), start)
         check("consume position", m.call(POLL_DIALOGUE), 0)
         check("position", m.read32(q + 0x34), position)
         check("position cursor", m.read32(cursor), start + 2)
-        if not replay:
-            m.store(controller, 0)
+        if automatic and not replay:
             m.store(m.addr["data_0212606c"] + 0x438, 0)
         advance(3, queued=1)
         check("field query", m.read32(q + 0x4C), 7)
+        check("field query instance", m.read32(q + 0x60), side)
         check("field predicate", m.read32(self.response + 12), m.addr["func_ov003_022656dd_unk"] | 1)
         self.dispatch(
             (97 | side << 15, 0x8000 | side, position, 6),
@@ -431,14 +473,26 @@ class HandSelection(HandChecks):
         self.messages.clear()
         if not replay:
             self.answers.clear()
-            check("automatic selection pending", m.call(POLL), 1)
-            expect("field prompt", self.messages, [(4, 7, side, 0xFFFFFFFF)])
-            expect("automatic field answer", self.answers, [(side, 2, 0, 11)])
+            messages = [(4, 7, side, 0xFFFFFFFF)]
+            if automatic:
+                check("automatic selection pending", m.call(POLL), 1)
+                expect("automatic field answer", self.answers, [(side, 2, 0, 11)])
+            else:
+                if side:
+                    with m.dialogue.field_notice(language, CANNON) as text:
+                        check("named field selection", m.call(POLL), 1)
+                    messages.append((54, 37, text, side))
+                else:
+                    check("field selection", m.call(POLL), 1)
+                    messages.append((54, 37, 326, 0))
+                self.place(side, slot, cursor, start + 2)
+            expect("field prompt", self.messages, messages)
             self.messages.clear()
         check("consume field slot", m.call(POLL), 0)
-        check("field slot", m.read32(self.response + 4), 2)
+        check("field slot", m.read32(self.response + 4), slot)
         advance(10, queued=1)
-        dest = 0x4004 | side | position << 15
+        check("field ready cleared", m.read32(q + 0x58), 0)
+        dest = 0x4000 | slot << 1 | side | position << 15
         self.dispatch(
             (44 | side << 15, dest | 0x40, side, paid),
             (26, 0x20000 | side, 22 | side, dest), (38, 0, 0, 0), (57, dest, side, 0),
@@ -449,7 +503,7 @@ class HandSelection(HandChecks):
         advance(12)
         advance(20)
         advance(21, queued=1)
-        self.dispatch((68 | side << 15, 2, 5, 0), (38, 0, 0, 0))
+        self.dispatch((68 | side << 15, slot, 5, 0), (38, 0, 0, 0))
         self.messages.clear()
         advance(22)
         advance(23)

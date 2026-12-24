@@ -432,14 +432,15 @@ def check_card_preview(root, bin2, files, pictures):
         CursorChecks(Preview(root, bin2, files, pictures)).run(hand_cards[:10], viewer)
         HandSelection(Preview(root, bin2, files, pictures)).costs(viewer)
         # Keep the language fixed across successive prompts in one summon.
-        for available, paid, language, position in (
-            (1, 1, 0, 0), (2, 1, 0, 1), (2, 2, 1, 0), (3, 2, 2, 1),
-            (3, 3, 3, 0), (3, 1, 4, 0), (3, 2, 5, 0), (3, 3, 6, 1),
+        for available, paid, language, position, slot in (
+            (1, 1, 0, 0, None), (2, 1, 0, 1, 0), (2, 2, 1, 0, 1), (3, 2, 2, 1, 2),
+            (3, 3, 3, 0, 3), (3, 1, 4, 0, 4), (3, 2, 5, 0, 0), (3, 3, 6, 1, 4),
+            (3, 2, 1, 1, None),
         ):
             hand = HandSelection(PaymentPreview(root, bin2, files, pictures))
-            record = hand.cannon(viewer, available, paid, language, position)
+            record = hand.cannon(viewer, available, paid, language, position, slot)
             replay = HandSelection(PaymentPreview(root, bin2, files, pictures))
-            replay.cannon(viewer, available, paid, language, position, playback=record)
+            replay.cannon(viewer, available, paid, language, position, slot, playback=record)
         for own in (False, True):
             HandSelection(Preview(root, bin2, files, pictures)).mirror(viewer, own)
     machine = Preview(root, bin2, files, pictures)
@@ -463,7 +464,7 @@ if __name__ == "__main__":
     pictures = dict(pac.parse_pac(archives["Data_arc_pac/card.pac"]))
     for root in args.links:
         check_card_preview(root, bin2, files, pictures)
-        print(f"{root} hand previews OK: transfers, markers, both cursors, release, playback, hand costs, Machina Cannon prompts, summon and ATK, Fengsheng Mirror, 8 frames, queue wrap, replacement, rejection and 24 palette transfers")
+        print(f"{root} hand previews OK: transfers, markers, both cursors, release, playback, hand costs, Machina Cannon prompts, position, placement and ATK, Fengsheng Mirror, 8 frames, queue wrap, replacement, rejection and 24 palette transfers")
         if args.all_cards:
             count = Preview(root, bin2, files, pictures).all_cards(bin2)
             print(f"{root} all {count} hand pictures OK")

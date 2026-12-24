@@ -1110,6 +1110,7 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x0215AE34, "ov003"),
             (0x0215AE38, "main"),
             (0x0215AE3C, "ov003"),
+            (0x0215AE44, "ov003"),
             (0x0214C1D0, "ov003"),
             (0x02195218, "ov003"),
             (0x021959D0, "ov003"),

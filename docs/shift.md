@@ -3383,16 +3383,53 @@ summons in position 1. The record is 17 bytes.
 | --- | --- |
 | `81 0B 97 00 88 01` | Select hand slot 2 and accept another payment. |
 | `81 0B 97 00 88 00` | Select the new occupant of slot 2 and decline another payment. |
-| `88 01` | Supply position 1 through playback. Other cases supply 0. |
+| `88 01` | Move right and confirm position 1 with A. |
 | `83 0B 21` | Automatically select monster slot 2. |
 
-After the position choice the test restores local control and clears
-bit 13 at 0x0212606C + 0x438. The [field scan](#hand-selection-and-playback)
-calls 0x0224C28C with `(side, 2, 0, 11)` and records action 3.
-A four-byte action 1 can also reach this slot on playback, but the
-game writes three bytes here. A fresh instance replays the exact
-stream with controller mode 4. It skips the prompts and must produce
-the same discards, action count, final cursor and field state.
+**Position.** The call at 0x02268CA8 reaches 0x0219AD50. With a local
+controller it opens dialogue type 8, message 247. The window at
+0x022952E4 holds `0x10000 | instance` at +8 and CID 0x24DA at +0x10.
+It uses three rows in Japanese, Italian, Spanish and Korean and five
+in English, German and French. Both buttons load
+`dlg_btn_space_2011.LZ5bg` and send 0xC00 bytes to BG3 offset 0xBA40.
+Their return values are 0 on the left and 1 on the right.
+
+The initial cursor is on the left. B leaves the window open. Right
+at `gDuelSetup` +0x54 alone leaves the cursor still. With Right also
+at +0x56 the cursor moves and requests sound 73. A confirms either
+choice. The window writes the result on update 16. The record cursor
+advances by two bytes only when 0x0219AF00 consumes the answer.
+
+**Monster zone.** Command 97 runs before the [field scan](#hand-selection-and-playback).
+The example above clears bit 13 at 0x0212606C + 0x438 and the scan
+chooses slot 2. With the bit set, the same type 7 query gives the
+acting player mask 0x1F and the opponent zero. The initial cursor
+points to slot 0. The instance at query +0x60 determines the nested
+type 37 notice. Instance 0 passes message ID 326. For instance 1,
+0x021496A0 looks up the artwork CID and 0x021496B8 formats message
+327 with the localized card name. The test checks the four file
+reads and the resulting string in all seven languages.
+
+The test taps (62, 69) in the opposing row, then
+`(63 + 33 * slot, 120)` in the local row. Both touches move the
+cursor. Only the local release reaches 0x0224C28C with
+`(side, slot, 0, 11)` and clears both masks. The ready word at
+0x0229DD94 + 0x58 is already 1 from the last payment. Check the
+query type changing from 7 to 0 at 0x0224C310 and the three bytes
+written for action 3. The parent clears the word at 0x02268DEA.
+
+The final byte is `(slot << 4) | side`. For example, side 1 placing
+the card in slot 4 records `83 0B 41`. A four-byte action 1 can also
+reach slot 2 on playback. For each player the test records seven
+manual cases spanning all five slots and two automatic cases. A fresh
+instance replays each stream with controller mode 4. It skips the
+prompts and must reproduce the discards, action count, final cursor
+and field state.
+
+For a separate sweep, run `HandSelection.cannon` with one available
+Machine, one payment and language 5. Vary the player, position and
+slot independently. All 20 combinations per link recorded nine
+bytes and replayed correctly in the base and `shift-ov003` builds.
 
 | Command | Ticks | Observed result |
 | --- | ---: | --- |
@@ -3407,18 +3444,20 @@ the counter by 800. One, two and three payments give 800, 1,600 and
 
 These are controlled CPU runs. The harness supplies file buffers,
 fade endpoints and the outer countdown and intercepts the background
-restore, sound and movement notifications. The position prompt
-(message 247), field cursor, animations and a live duel still need
-interactive checks.
+restore, sound, cursor icon load, type 37 notice and movement
+notifications. Rendering the notice, the summon animations and
+the full sequence in a live duel remain open.
 
 Negative controls in the base and `shift-ov003` links include
 skipping the calls at 0x022627F4 and 0x0226282E, the repeat prompt
 at 0x02262852 and the action writer at 0x0219E9A8. Suppressing the
 answer store fails on update 16. Zeroing the count at 0x02268F1E
 changes command 44. Changing the immediate at 0x021B5A62 from 50
-to 49 gives 1,568 instead of 1,600 ATK. The shift checker also
-rejects individual one-bit changes to 27 pointers for the dialogue,
-summon and stat routines in `shift`, `shift-ov003` and `shift-handoff`.
+to 49 gives 1,568 instead of 1,600 ATK. The placement checks detect
+skipped position and field prompts, suppression of the slot store at
+0x0224C308 and changes to either choice in the replay. The static
+checker rejects individual one-bit changes to 28 pointers in all 17
+shift layouts, including the reference at 0x0215AE44 to 0x022972D4.
 
 #### Hand card previews
 

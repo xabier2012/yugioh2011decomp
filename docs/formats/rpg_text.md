@@ -154,6 +154,43 @@ messages are displayed by this particular reader.
 In particular, preserve numeric tags in system strings. These
 observations do not establish how each menu uses them.
 
+## Player name in a caption
+
+**Archive evidence.** Decode the 581 index and text pairs with
+[`decode_block`](../../tools/message_text.py) and count `\Na` in each
+string. All 2,212 occurrences in 2,199 strings read `\Na0001`. This
+includes the 69 strings above. The editor's caption model still stops
+at this command.
+
+**Verified in overlay 31.** In French `bad02` message 42 the command
+starts at byte 30. Set the cursor at box +0x14 to byte 31, just after
+the backslash, and call 0x02174C90 with the box. The branch at
+0x02174DB0 reads `a` and 0x02175B74 consumes four decimal digits.
+For value 1, 0x02175BEC wraps the name at `gSaveProfile` +0x0D in
+`@J` and `@O` if the low three bits at +0x0C are zero. Otherwise it
+uses `@E` and `@O`. The box enters mode 5 with a second cursor at
++0x48 pointing to 0x021C9AAC in the base link.
+
+With visibility set, column and delay zero, call 0x02174738 until the
+box returns to mode 3. The call at 0x02174798 passes 1 to 0x021751FC,
+so the [font tags](#profile-alternatives-in-captions) advance only
+the second cursor. The first cursor stays at byte 37.
+
+| Name bytes | Second cursor offsets after each update | Columns used |
+| --- | --- | ---: |
+| `4D 41 58` with `@E` | 3, 4, 5, 8 | 3 |
+| `58 82 A0` with `@J` | 3, 5, 8 | 3 |
+
+The final update consumes the terminator after `@O` and restores the
+interface font from bits 8–10 of `gSaveProfile` +0x2438. A CPU probe
+checked all 49 pairs of profile and interface languages in the base
+and `shift-ov031` links. It intercepted the three font calls and
+the draw at 0x02174414. Substituting zero for the argument at
+0x02174794 advanced the first cursor and failed the check.
+
+**Open.** Verify the pixels and the return to the surrounding script
+before relying on this substitution when editing a full caption.
+
 ## Confirmation of system message 451
 
 **Verified for the dae05 caption.** For ordinary text, leave room

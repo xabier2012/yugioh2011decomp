@@ -436,8 +436,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     The [alternative text replay](formats/rpg_ws.md#profile-alternatives-in-dae05)
     checks `@M`, `@F`, `@O`, font reloads and the pixels of a 255-byte edit.
     Of 470 messages with profile alternatives, 76 need [more commands](formats/rpg_text.md#profile-alternatives-in-captions).
-    Trace `\Na00` through 0x02174C90 and compare the second cursor at
-    0x02174798 with the caption path.
+    The [player name probe](formats/rpg_text.md#player-name-in-a-caption)
+    follows `\Na0001` through the second cursor and back to mode 3.
+    Next, check the rendered name and return to the script, then
+    extend the caption model to cover this command.
     Verify which entries run in play before interpreting missing paths
     as visible failures.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and

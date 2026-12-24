@@ -258,8 +258,8 @@ and `libs/msl/include/`.
 | 0x0201e08c-0x0201ef98 | [Script backgrounds](code_progress.md#script-backgrounds) | Type 4 pool at 0x02111568, 14 commands, scrolling on both engines, queued loads and palette transfers. | [14 functions in C](shift.md#script-backgrounds-on-both-engines), original register configuration |
 | 0x0201ef98-0x020202a4 | [Script sprites](code_progress.md#script-sprites) | Type 5 pool at 0x02111570, 22 sprite commands, queued OBJ graphics and shared animation banks. | [All 21 functions in C](shift.md#script-sprites-on-both-engines), including OBJ drawing and brightness |
 | 0x020202a4-0x020208b0 | [Card panel resources](../src/main/card_info_resources.c) and [animations](../src/main/card_info_animation.c) | Release queued files, manage three animations, set texture coordinates and control both background engines. | [Nine functions in C](#card-information-panel), original quad renderer at 0x020202ac-0x020204fc |
-| 0x020208b0-0x02020cdc | [Card panel setup](../src/main/card_info_panel.c) | Initialize the panel, select background or sprite graphics, load link icons and request a refresh. | Nine functions in C, 1,068 code bytes, 172 path bytes, 64 BSS bytes and 72 relocations |
-| 0x02021140-0x020212a8 | [Card panel page controls](../src/main/card_info_pages.c) | Read and reset the card, update the field cursor, turn pages and set name layout. | Nine functions in C, 360 code bytes, five calls and twelve data references |
+| 0x020208b0-0x02020cdc | [Card panel setup](../src/main/card_info_panel.c) | Initialize the panel, select background or sprite graphics, load link icons and request a refresh. | Nine functions in C, 1,068 code bytes, 172 path bytes, 180 BSS bytes and 72 relocations |
+| 0x02021140-0x02021970 | [Card panel pages](../src/main/card_info_pages.c) | Card, field cursor, name and description rendering, page controls, indicator and sprite attributes. | [16 functions in C](#card-names-and-page-indicators), 2,096 code bytes, 80 frame bytes, 49 calls and 29 data references |
 | 0x02022bf4-0x02022d70 | [Card panel helpers](../src/main/card_info.c) | Link icon, animation cleanup, description mask and access to nine shared words at 0x021115b8. | Seven functions in C, original file boundary open |
 | 0x02022d70-0x02023750 | `src/main/card_lists.c` | Frames, types, artworks, names, summoning conditions, Spell Speeds, turn counts, level-up lines and Speed Spells. The 39 tables occupy 0x0209ba10-0x0209c56c. No caller for the 12 cids at 0x0209bacc has been found. The preceding function at 0x02022d08 shares globals with 0x02022cec and 0x02022cb8, and the preceding table at 0x0209b984 is used at 0x02022180 | verified code and data, original file boundary likely |
 | 0x02023750-0x020240f0 | `src/main/card_archetype.c` | The archetypes: 112 tests reached by number through `Card_IsInArchetype` (table `sArchetypeChecks`) and eight more functions outside the table, nearly all a binary search of one list of cids (`.rodata` 0x0209c56c-0x0209d298). `include/card_archetype.h` labels 105 of the 112 (`ARCHETYPE_*`) | verified (code); names from the lists, see Names |
@@ -287,7 +287,7 @@ the field through a smaller view at +0x2400 with +0x38 in the load
 
 ### Card information panel
 
-The [setup unit](../src/main/card_info_panel.c) owns the 64-byte
+The [setup unit](../src/main/card_info_panel.c) owns the 180-byte
 [panel state](../include/card_info.h) at 0x02111bc8. Overlay 6 calls
 `CardInfo_InitPanel(1, 2)` at 0x0218f3e4. Overlay 8 passes 2 and 3
 at 0x0216bf30. Overlay 3 passes 7 and 8 at 0x0218c680 and then calls
@@ -455,8 +455,8 @@ is open. Overlay 3 passes the mask at 0x02173d74.
 `CardInfo_SetDescriptionMask` restarts text rendering for every nonnegative
 mask and when switching from a nonnegative mask to -1. In sprite mode
 it also clears 0x2140 bytes at character base + 0x28a0. Other negative
-transitions only store the new mask. The display parameters at 0x02111c48
-and description state at 0x02112448 remain external.
+transitions only store the new mask. The display fields at 0x02111c48
+belong to the panel. The separate state at 0x02112448 remains external.
 
 The link icon occupies the upper right 16 × 16 pixels. In background mode
 its four map entries start at column 30 with palette 14. In sprite mode
@@ -470,6 +470,78 @@ For link modes 0, 1 and 2 and levels 0 through 3, check the map or the
 two OAM entries, including the untouched fourth halfword and a second
 submission to a full manager. The test supplied link values and a screen
 buffer and intercepted file releases. Actual screen output remains open.
+
+#### Card names and page indicators
+
+The [page unit](../src/main/card_info_pages.c) extends through 0x02021970.
+The [text page](../include/text_page.h) occupies 0x58 bytes. The name
+uses `gTextPage`, while the description uses [panel +0x40](dsd_fixes.md#card-panel-fields-and-the-text-page).
+The next string pointer at page +0x44 is inside the page even though
+the compiler reaches it through panel +0x80.
+
+In background mode `CardInfo_DrawName` draws into 64 × 3 tiles and
+writes only 31 columns of each map row, or 29 with a link. The other
+columns retain their previous contents. The width is the pen's final
+x plus 12, rounded down to eight pixels. A fitting name starts at
+half the spare width in whole tiles. In sprite mode the routine sets
+slot 3 to 1. Both paths reset the counter at panel +0x10. The update
+at 0x020222f0 wraps this counter at the name width plus 96.
+
+Japanese names come from a writable copy returned by `Card_GetRubyName`.
+For a `$Rbase(reading)` tag, the two runs are counted in two-byte steps
+and centered in the wider span. The name uses 12 pixels per base
+character and eight per reading character. The two delimiters become
+NULs. An untagged run temporarily replaces the next dollar sign and
+restores it after drawing.
+
+`CardInfo_DrawRubyDescription` also handles `@T` followed by a digit.
+It restores both delimiters when deferring a whole tag. The pen restarts
+at x = 2 if the span would cross x = 152. It also defers a tag when
+the following character cannot start a line and both fit together on
+a fresh line. At y = 132 another 20 pixels still fit. At y = 133 the
+page is full. The one-line mode returns at the break. The other mode
+can resume immediately from the saved pointer.
+
+The indicator advances every four ticks and repeats after 80 ticks.
+It shows frames 0 through 5, disappears for eight ticks and returns
+in reverse. The background path writes or clears 5 × 3 tiles at
+column 27, row 19. The sprite path submits a 32 × 16 object at
+(225, 119) or skips submission.
+
+The [text replay](../tools/check_card_info_text.py) runs as part of
+`tools/check_card_info.py`. It loads internal IDs and the Japanese
+LC08 sheet from the linked ROM. It supplies card text and 12-pixel
+glyphs at `File_ReadPart`, resolving `#` to English for the Latin case.
+The linked ARM9 and ITCM routines render the tiles. Two Japanese names
+(IDs 0x0d48 and 0x0d49) and one English name run with and without a
+link. Compare the first seven reading rows pixel by pixel with LC08,
+above the base text outline. Check the sprite request separately.
+Twenty synthetic description cases cover both layer pairs, including
+a full page, a deferred tag and punctuation. Check 81 ticks for each
+combination of visibility and sprite mode, plus all 16 combinations
+of affine and object mode. OAM submission is intercepted. These checks
+cover tile and attribute memory, leaving final screen composition open.
+
+**Graphics after the indicator.** Three adjacent helpers still use
+the original object. In `CardInfo_DrawStats`, trace `Card_GetRace`
+to 0x02021970, `Card_GetIcon` to 0x02021a28 and `Card_GetAttribute`
+to 0x02021ae4. For a nonzero argument, index the suffix table by the
+argument minus one. The following counts are table lengths. Callers
+must supply a valid index.
+
+| Helper | Suffix table | Duel2D filename | Panel key | OBJ request | BG character offset |
+| --- | --- | --- | --- | --- | --- |
+| 0x02021970 | 0x0209b92c (22) | `type16_%s.LZ5bg` | +0x2c, race | slot 5 | 0x22a0 |
+| 0x02021a28 | 0x0209b834 (6) | `icon16_%s.LZ5bg` | +0x2c, icon + 23 | slot 5 | 0x22a0 |
+| 0x02021ae4 | 0x0209b84c (9) | `attr16_%s.LZ5bg` | +0x28, attribute | slot 4 | 0x2220 |
+
+All 37 paths resolve in `duel2d.pac`. On the base and shift links,
+isolated calls with BG2/BG3 used the second layer. The palette offsets
+were 64, 64 and 32 bytes respectively. In sprite mode on the sub
+engine, the calls set the indicated slot instead. Repeating the same
+key skipped both actions. A change to zero cleared 128 bytes at the
+given offset on the first layer in sprite mode or the second layer
+otherwise. The probe intercepted file reads, upload and release.
 
 ### Names
 

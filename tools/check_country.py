@@ -86,7 +86,7 @@ STUBS = (
     "TextPage_Init",
     "TextPage_FillTilemap",
     "func_0200351c",
-    "func_02006fac",
+    "TextPage_DrawOutlined",
     "NNS_G2dTickCellAnimation",
     "Display_DrawCellAnimation",
     "func_02007418",

@@ -68,7 +68,7 @@ def check_nested_effects(buttons, calls, files, events):
     # Mode 5 suppresses the deferred request, but the display still starts.
     store(display, 0)
     store(state + 0x150, 0)
-    card_mode = addr["sCardInfoDisplay"] + 0x30
+    card_mode = addr["sCardInfoPanel"] + 0xB0
     panel = addr["sCardInfoPanel"] + 4
     saved = {site: word(site) for site in (guard, card_mode, panel, addr["gLastTileSize"])}
     store(guard, 5)

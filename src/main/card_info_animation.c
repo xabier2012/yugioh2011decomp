@@ -38,11 +38,6 @@ NNSG2dCellAnimation sCardInfoPlayers[CARD_INFO_ANIMATION_COUNT];
 NNSG2dImageProxy sCardInfoImages[CARD_INFO_ANIMATION_COUNT];
 NNSG2dImagePaletteProxy sCardInfoPalettes[CARD_INFO_ANIMATION_COUNT];
 CardInfoAnimation sCardInfoAnimations[CARD_INFO_ANIMATION_COUNT];
-s32 sCardInfoSlots[CARD_INFO_SLOT_COUNT];
-NNSG2dAnimBankData *sCardInfoAnimBanks[CARD_INFO_ANIMATION_COUNT];
-void *sCardInfoCellFiles[CARD_INFO_ANIMATION_COUNT];
-void *sCardInfoAnimFiles[CARD_INFO_ANIMATION_COUNT];
-NNSG2dCellDataBank *sCardInfoCells[CARD_INFO_ANIMATION_COUNT];
 CardInfoSprites sCardInfoSprites;
 
 // The translucent quad renderer is still delinked.
@@ -63,16 +58,16 @@ void CardInfo_LoadAnimation(s32 index, const char *path, u32 texture, u32 palett
     void *file;
     NNSG2dImageProxy *image = &sCardInfoImages[index];
     NNSG2dImagePaletteProxy *imagePalette = &sCardInfoPalettes[index];
-    NNSG2dCellDataBank **cells = &sCardInfoCells[index];
-    NNSG2dAnimBankData **animations = &sCardInfoAnimBanks[index];
+    NNSG2dCellDataBank **cells = &sCardInfoSprites.cells[index];
+    NNSG2dAnimBankData **animations = &sCardInfoSprites.animBanks[index];
     CardInfoAnimation *slot = &sCardInfoAnimations[index];
 
     NNS_G2dInitImageProxy(image);
     NNS_G2dInitImagePaletteProxy(imagePalette);
     OS_SPrintf(name, sCardInfoPaths.cells, path);
-    sCardInfoCellFiles[index] = Display_LoadCellBank(cells, name);
+    sCardInfoSprites.cellFiles[index] = Display_LoadCellBank(cells, name);
     OS_SPrintf(name, sCardInfoPaths.animations, path);
-    sCardInfoAnimFiles[index] = Display_LoadCellAnimBank(animations, name);
+    sCardInfoSprites.animFiles[index] = Display_LoadCellAnimBank(animations, name);
     NNS_G2dInitCellAnimation(&sCardInfoPlayers[index],
         NNS_G2dGetAnimSequenceByIdx(*animations, sequence),
         *cells);
@@ -131,13 +126,13 @@ void CardInfo_FreeAnimation(s32 index)
 {
     CardInfoAnimation *slot = &sCardInfoAnimations[index];
 
-    if (sCardInfoCellFiles[index] != NULL) {
-        File_Free(sCardInfoCellFiles[index]);
-        sCardInfoCellFiles[index] = NULL;
+    if (sCardInfoSprites.cellFiles[index] != NULL) {
+        File_Free(sCardInfoSprites.cellFiles[index]);
+        sCardInfoSprites.cellFiles[index] = NULL;
     }
-    if (sCardInfoAnimFiles[index] != NULL) {
-        File_Free(sCardInfoAnimFiles[index]);
-        sCardInfoAnimFiles[index] = NULL;
+    if (sCardInfoSprites.animFiles[index] != NULL) {
+        File_Free(sCardInfoSprites.animFiles[index]);
+        sCardInfoSprites.animFiles[index] = NULL;
     }
     slot->active = FALSE;
 }

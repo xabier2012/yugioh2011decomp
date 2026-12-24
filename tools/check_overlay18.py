@@ -27,7 +27,7 @@ EXCLUDED = {
 # work-list update intact. Suppress unrelated reward predicates and drawing.
 STUBS = (
     "func_ov018_021538f8", "func_02034b80", "func_ov018_02153530", "OS_WaitVBlankIntr",
-    "TextPage_Init", "func_02006fac", "Save_CommitProfile", "Save_ReadDownload",
+    "TextPage_Init", "TextPage_DrawOutlined", "Save_CommitProfile", "Save_ReadDownload",
     "Save_StoreDownload", "func_ov018_021575bc", "Display_FreeBuffer", "GameText_Free",
     "Card_FreeAll", "Heap_FreeTransitionGroups", "func_ov018_0214ed90",
     "Display_AllocBuffers", "Touch_Init", "Card_LoadAll", "GameText_Load",
@@ -255,7 +255,7 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
             labels.append((arg, uc.reg_read(UC_ARM_REG_R2)))
         elif name == "TextPage_Draw":
             descriptions.append(uc.reg_read(UC_ARM_REG_R1))
-        elif name == "func_02006fac":
+        elif name == "TextPage_DrawOutlined":
             texts.append(uc.reg_read(UC_ARM_REG_R1))
         elif name == "func_02034b80":
             sounds.append(arg)

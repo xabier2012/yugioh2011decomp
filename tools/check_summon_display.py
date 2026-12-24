@@ -24,7 +24,7 @@ class SummonDisplay:
         self.cannon = cannon
         self.grave = m.field + 0x418 + viewer * 0x150
         self.view = m.addr["data_ov003_0229777c"] + 0xC0C
-        self.slots = m.addr["sCardInfoSlots"]
+        self.slots = m.addr["sCardInfoSprites"] + 0x40
         m.cpu.mem_map(0x05000000, 0x1000)
         m.cpu.mem_map(SUB[SUB_OBJ], 0x20000)
         self.animation = SummonAnimation(m, language)

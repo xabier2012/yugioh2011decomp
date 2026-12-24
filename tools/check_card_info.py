@@ -7,6 +7,7 @@ from pathlib import Path
 import lz
 import pac
 from check_card_info_pages import check_panel_updates
+from check_card_info_text import check_panel_text
 from check_display_cells import ARGS, FILES, SCRATCH, Machine, expect
 from check_pac_io import lookup, start_cache
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
@@ -18,8 +19,12 @@ RARE = "/Trunk/card_rare"
 SUFFIXES = ("ncer", "nanr", "ncbr", "nclr")
 
 
-def assets(root, paths):
-    files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
+def bank_arrays(addr):
+    sprites = addr["sCardInfoSprites"]
+    return sprites + 0x28, sprites + 0x1C  # cell files, animation files
+
+
+def assets(root, paths, files):
     replay, archives, _ = start_cache(root, files, ["trunk", "duel2d"])
     base, archive = archives.archives["data_arc_pac/duel2d.pac"]
     for path in sorted(paths):
@@ -81,11 +86,11 @@ class PanelSetup(Machine):
 
     def initialize(self, layer, mode, enabled, reg):
         panel = self.addr["sCardInfoPanel"]
-        display = self.addr["sCardInfoDisplay"]
+        display = panel + 0x80
         description = self.addr["sCardInfoDescription"]
         sprites = self.addr["sCardInfoSprites"]
         slots = self.addr["sCardInfoAnimations"]
-        files = (self.addr["sCardInfoCellFiles"], self.addr["sCardInfoAnimFiles"])
+        files = bank_arrays(self.addr)
         cpu = self.cpu
         self.mode = mode
         self.events.clear()
@@ -179,7 +184,7 @@ class PanelSetup(Machine):
         cpu = self.cpu
         slots = self.addr["sCardInfoAnimations"]
         self.events.clear()
-        for i, addr in enumerate((self.addr["sCardInfoCellFiles"], self.addr["sCardInfoAnimFiles"])):
+        for i, addr in enumerate(bank_arrays(self.addr)):
             cpu.mem_write(addr, struct.pack("<3I", *(SCRATCH + 8 * n + 4 * i for n in range(3))))
         cpu.mem_write(slots, b"\xAA" * 60)
         self.call("CardInfo_SetEnabled", 0)
@@ -249,8 +254,8 @@ class Panel(Machine):
             ("GX_EndLoadTex",), ("File_Free", FILES[2]), files[3], ("GX_BeginLoadTexPltt",),
             ("GX_LoadTexPltt", FILES[3] + 40, 0x2200, 512), ("GX_EndLoadTexPltt",), ("File_Free", FILES[3]),
         ])
-        for name, file in zip(("sCardInfoCellFiles", "sCardInfoAnimFiles"), FILES[:2], strict=True):
-            expect("retained bank", self.words(self.addr[name], 3), (0, 0, file))
+        for addr, file in zip(bank_arrays(self.addr), FILES[:2], strict=True):
+            expect("retained bank", self.words(addr, 3), (0, 0, file))
 
     def icon(self, sequence):
         slot = self.addr["sCardInfoAnimations"] + 40
@@ -286,8 +291,8 @@ class Panel(Machine):
         self.call("CardInfo_DrawAnimation", 2)
         expect("single release", self.events, [("File_Free", FILES[0]), ("File_Free", FILES[1])])
         expect("inactive", self.words(slot + 16, 1), (0,))
-        for name in ("sCardInfoCellFiles", "sCardInfoAnimFiles"):
-            expect(name, self.words(self.addr[name], 3), (0, 0, 0))
+        for addr in bank_arrays(self.addr):
+            expect("released bank", self.words(addr, 3), (0, 0, 0))
 
     def quad(self, sequence):
         expected = [
@@ -388,7 +393,10 @@ def run(root):
             for enabled in (0, 1):
                 setup.setup(layer, mode, enabled)
     expect("page and link paths", len(setup.paths), 6)
-    m = Panel(root, assets(root, setup.paths))
+    files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
+    check_panel_text(root, files)
+    m = Panel(root, assets(root, setup.paths, files))
+    del files
     gates(m)
     m.backgrounds()
     m.call("CardInfo_FreeQueuedFile", SCRATCH)
@@ -400,6 +408,7 @@ def run(root):
     print(f"{root}: card panel OK, 24 setups, {updates} updates, {queued} queued pictures, "
           "128 cursor checks, 128 page checks, 32 overlay 8 calls, "
           "6 caller cases, 48 scroll writes or skips, 2 icon sequences, "
+          "7 names, 20 description cases, 324 indicator ticks, 16 OBJ modes, "
           "missing rarity bitmap confirmed")
 
 

@@ -21,7 +21,7 @@ class PanelUpdates(Machine):
             "Display_LoadGraphics", "Ntbg_GetPalette", "Heap_Alloc", "File_Free", "func_02034b80",
         ])
         self.panel = self.addr["sCardInfoPanel"]
-        self.display = self.addr["sCardInfoDisplay"]
+        self.display = self.panel + 0x80
         self.indices = self.addr["sScriptState"] + 0x3474
         self.last = self.addr["sScriptState"] + 0x12B4 + 143 * 60
         self.cpu.mem_map(0x04001000, 0x1000)

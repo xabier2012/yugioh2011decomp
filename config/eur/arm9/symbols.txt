@@ -76,7 +76,7 @@ func_02003264 kind:function(thumb,size=0x44) addr:0x02003264
 Font_LoadMask kind:function(thumb,size=0x9c) addr:0x020032a8
 Font_Reset kind:function(thumb,size=0x24) addr:0x02003344
 func_02003368 kind:function(thumb,size=0x92) addr:0x02003368
-func_020033fc kind:function(thumb,size=0x18) addr:0x020033fc
+TextPage_SetColors kind:function(thumb,size=0x18) addr:0x020033fc
 func_02003414 kind:function(thumb,size=0x18) addr:0x02003414
 func_0200342c kind:function(thumb,size=0xc) addr:0x0200342c
 TextPage_Init kind:function(thumb,size=0x2e) addr:0x02003438
@@ -130,12 +130,12 @@ TextPage_Draw kind:function(thumb,size=0x1c) addr:0x02006e44
 func_02006e60 kind:function(thumb,size=0x20) addr:0x02006e60
 func_02006e80 kind:function(thumb,size=0x5c) addr:0x02006e80
 func_02006edc kind:function(thumb,size=0xd0) addr:0x02006edc
-func_02006fac kind:function(thumb,size=0x14) addr:0x02006fac
+TextPage_DrawOutlined kind:function(thumb,size=0x14) addr:0x02006fac
 func_02006fc0 kind:function(thumb,size=0x2c) addr:0x02006fc0
 func_02006fec kind:function(thumb,size=0xd0) addr:0x02006fec
 func_020070bc kind:function(thumb,size=0x1c) addr:0x020070bc
 func_020070d8 kind:function(thumb,size=0x1a0) addr:0x020070d8
-func_02007278 kind:function(thumb,size=0x34) addr:0x02007278
+TextPage_DrawSinglePass kind:function(thumb,size=0x34) addr:0x02007278
 func_020072ac kind:function(thumb,size=0x7c) addr:0x020072ac
 func_02007328 kind:function(thumb,size=0xbc) addr:0x02007328
 func_020073e4 kind:function(thumb,size=0x34) addr:0x020073e4
@@ -147,7 +147,7 @@ func_02007504 kind:function(thumb,size=0x26) addr:0x02007504
 func_0200752c kind:function(thumb,size=0x40) addr:0x0200752c
 func_0200756c kind:function(thumb,size=0x3c) addr:0x0200756c
 func_020075a8 kind:function(thumb,size=0x66) addr:0x020075a8
-func_02007610 kind:function(thumb,size=0x8) addr:0x02007610
+Text_CannotStartLine kind:function(thumb,size=0x8) addr:0x02007610
 func_02007618 kind:function(thumb,size=0x18) addr:0x02007618
 func_02007630 kind:function(thumb,size=0x2e) addr:0x02007630
 func_02007660 kind:function(thumb,size=0x30) addr:0x02007660
@@ -1208,13 +1208,13 @@ CardInfo_ResetPageForCursor kind:function(thumb,size=0x4c) addr:0x02021238
 CardInfo_GetPage kind:function(thumb,size=0xc) addr:0x02021284
 CardInfo_SetNameWidth kind:function(thumb,size=0xc) addr:0x02021290
 CardInfo_SetNamePalette kind:function(thumb,size=0xc) addr:0x0202129c
-func_020212a8 kind:function(thumb,size=0xfc) addr:0x020212a8
-func_020213a4 kind:function(thumb,size=0x1f8) addr:0x020213a4
+CardInfo_DrawRubyName kind:function(thumb,size=0xfc) addr:0x020212a8
+CardInfo_DrawRubyDescription kind:function(thumb,size=0x1f8) addr:0x020213a4
 CardInfo_DrawName kind:function(thumb,size=0x1b0) addr:0x0202159c
 CardInfo_BeginPage kind:function(thumb,size=0x58) addr:0x0202174c
 CardInfo_DrawPageIndicator kind:function(thumb,size=0xf8) addr:0x020217a4
 CardInfo_InitObj kind:function(thumb,size=0xc4) addr:0x0202189c
-func_02021960 kind:function(thumb,size=0x10) addr:0x02021960
+CardInfo_SetObjTile kind:function(thumb,size=0x10) addr:0x02021960
 func_02021970 kind:function(thumb,size=0xb8) addr:0x02021970
 func_02021a28 kind:function(thumb,size=0xbc) addr:0x02021a28
 func_02021ae4 kind:function(thumb,size=0xb8) addr:0x02021ae4
@@ -5425,7 +5425,7 @@ data_0209b84c kind:data(any) addr:0x0209b84c
 sCardInfoTextureWidths kind:data(any) addr:0x0209b870
 sCardInfoTextureHeights kind:data(any) addr:0x0209b8a0
 data_0209b8d0 kind:data(any) addr:0x0209b8d0
-data_0209b8dc kind:data(any) addr:0x0209b8dc
+@983 kind:data(any) addr:0x0209b8dc local
 data_0209b92c kind:data(any) addr:0x0209b92c
 data_0209b984 kind:data(any) addr:0x0209b984
 data_0209ba10 kind:data(any) addr:0x0209ba10 local
@@ -7295,7 +7295,6 @@ data_020b24b4 kind:bss addr:0x020b24b4
 data_020b24d4 kind:bss addr:0x020b24d4
 data_020b24f4 kind:bss addr:0x020b24f4
 gTextPage kind:bss addr:0x020b2534
-data_020b2574 kind:bss addr:0x020b2574
 data_020b258c kind:bss addr:0x020b258c
 data_020b2590 kind:bss addr:0x020b2590
 data_020b25b4 kind:bss addr:0x020b25b4
@@ -7439,19 +7438,12 @@ gCellObjects kind:bss addr:0x02111168
 _ZZ9GetBgPoolvE4pool kind:bss addr:0x02111568 local
 _ZZ13GetSpritePoolvE4pool kind:bss addr:0x02111570 local
 sCardInfoSprites kind:bss addr:0x02111578
-sCardInfoCells kind:bss addr:0x02111588
-sCardInfoAnimFiles kind:bss addr:0x02111594
-sCardInfoCellFiles kind:bss addr:0x021115a0
-sCardInfoAnimBanks kind:bss addr:0x021115ac
-sCardInfoSlots kind:bss addr:0x021115b8
 sCardInfoAnimations kind:bss addr:0x021115dc
 sCardInfoPalettes kind:bss addr:0x02111618
 sCardInfoImages kind:bss addr:0x02111654
 sCardInfoPlayers kind:bss addr:0x021116c0
 sCardInfoObjects kind:bss addr:0x021117c8
 sCardInfoPanel kind:bss addr:0x02111bc8
-data_02111c08 kind:bss addr:0x02111c08
-sCardInfoDisplay kind:bss addr:0x02111c48
 data_02111c7c kind:bss addr:0x02111c7c
 sCardInfoDescription kind:bss addr:0x02112448
 sPacCache kind:bss addr:0x02112488

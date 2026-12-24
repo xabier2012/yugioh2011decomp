@@ -674,6 +674,17 @@ blue, green and narrow the shifted blue field to 16 bits before
 combining it with green. Keeping the loop index ahead of the pulse
 locals in each caller preserves the register allocation.
 
+### Card panel object attributes
+
+In [the page unit](../src/main/card_info_pages.c), `CardInfo_InitObj`
+at 0x0202189c saves r4–r7 and lr, then reserves 12 bytes on the stack.
+With the default size optimization the compiler saves r1–r3 too and
+uses those slots for temporaries. This removes two instructions from
+the function. Scope `#pragma optimize_for_size off` to this routine
+and reset it before `CardInfo_SetObjTile`. The indicator immediately
+before it must still call both functions. All three are in the same
+unit with file IPA.
+
 ## Build flow (dsd)
 
 `python tools/configure.py eur` writes `build.ninja`, which runs:

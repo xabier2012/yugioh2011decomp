@@ -1049,6 +1049,41 @@ Keep the panel at 0x02111bc8 global. The [setup check](arm9_main.md#card-informa
 exercises all six paths, including the distinction between `wf_icons_obj16`
 and the separate `wf_icons16obj` member.
 
+## Card panel fields and the text page
+
+The [page renderer](../src/main/card_info_pages.c) accesses one pen
+through several Thumb literals. At 0x020213a4 the literal at 0x02021584
+addresses the panel. Its +0x4c and +0x50 fields are the pen coordinates.
+The literal at 0x02021590 addresses the embedded page at +0x40. Its
+halfword at +0x32 stops the loop. The literal at 0x02021588 addresses
+panel +0x80. Its +4 field is the resume pointer, at page +0x44.
+`TextPage_Init` clears 0x58 bytes, including that pointer. This places
+the next counter at panel +0x98. The panel BSS now ends just before
+the buffer at 0x02111c7c. The default page also contains its color pair,
+written by `TextPage_SetColors` at 0x020033fc.
+
+The sprite path in `CardInfo_DrawName` stores 1 at sprite state +0x4c,
+which is slot 3 of the nine words reached from 0x021115b8. Represent
+the intervening banks and file pointers as fields of the same
+[structure](../include/card_info.h). These folds preserve the targets
+of 40 address loads. Preview each with `-n` before the subcommand.
+
+```sh
+python tools/dsd_fix.py fold-symbol main sCardInfoSlots sCardInfoSprites
+python tools/dsd_fix.py fold-symbol main sCardInfoAnimBanks sCardInfoSprites
+python tools/dsd_fix.py fold-symbol main sCardInfoCellFiles sCardInfoSprites
+python tools/dsd_fix.py fold-symbol main sCardInfoAnimFiles sCardInfoSprites
+python tools/dsd_fix.py fold-symbol main sCardInfoCells sCardInfoSprites
+python tools/dsd_fix.py fold-symbol main sCardInfoDisplay sCardInfoPanel
+python tools/dsd_fix.py fold-symbol main data_02111c08 sCardInfoPanel
+python tools/dsd_fix.py fold-symbol main data_020b2574 gTextPage
+```
+
+The 80 bytes at 0x0209b8dc are the local frame initializer copied to
+the stack by `CardInfo_DrawPageIndicator`. Its only reference is the
+literal at 0x02021884. Use the compiler's local name in `symbols.txt`
+as described in [the data rules](../CONTRIBUTING.md).
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

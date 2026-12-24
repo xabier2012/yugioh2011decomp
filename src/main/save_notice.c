@@ -15,6 +15,7 @@
 #include "registers.h"
 #include "save.h"
 #include "sound.h"
+#include "text_page.h"
 #include "touch.h"
 #include "variables.h"
 
@@ -40,15 +41,9 @@
 #define SAVE_NOTICE_WIFI          10000
 #define SAVE_NOTICE_CUE           0x08F00004
 
-typedef struct TextPage TextPage;
-extern TextPage gTextPage;
-
 void Font_Reset(void);
-void TextPage_Init(TextPage *page, s32 width, s32 height);
 void Font_LoadMask(s32 mask);
 void Font_SetLanguage(s32 language);
-void TextPage_FillTilemap(TextPage *page, u16 *map, s32 firstTile, s32 palette);
-void TextPage_Draw(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);
 void Link_Cleanup(void);
 
 // The original repeats the setup and wait sequences at each call site.

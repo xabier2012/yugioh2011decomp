@@ -135,7 +135,7 @@ class TitleWarning:
 
     STUBS = (
         "File_Load", "File_Free", "Display_LoadPalette", "Display_LoadBackground",
-        "func_02003368", "TextPage_Init", "func_02006fac", "TextPage_FillTilemap",
+        "func_02003368", "TextPage_Init", "TextPage_DrawOutlined", "TextPage_FillTilemap",
         "func_ov031_0217b734", "func_ov031_0217b640", "Save_InvalidateBackup", "Save_InitProfile",
     )
     PANEL = 0x02310000
@@ -181,7 +181,7 @@ class TitleWarning:
         elif name == "File_Free":
             check("release warning panel", arg, self.PANEL)
             self.events.append("free")
-        elif name == "func_02006fac":
+        elif name == "TextPage_DrawOutlined":
             sp = cpu.reg_read(UC_ARM_REG_SP)
             check("warning font", arg, addr["gTextPage"])
             check("warning text mode", r3, 1)

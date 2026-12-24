@@ -8,10 +8,6 @@
 
 #include <mi.h>
 
-#define CARD_INFO_TEXT_START 1
-#define CARD_INFO_TEXT_OFFSET 0x28A0
-#define CARD_INFO_TEXT_SIZE 0x2140
-
 #define LINK_ICON_X 240
 #define LINK_ICON_TILES 4
 #define LINK_ICON_BYTES (LINK_ICON_TILES * 32)
@@ -19,13 +15,10 @@
 #define LINK_ICON_BG_PALETTE 14
 #define LINK_ICON_OBJ_PALETTE 13
 #define OBJ_16X16 (1 << 30)
-#define OBJ_MAPPING_UNIT 128
 #define OBJ_MODE_WINDOW 2
 #define BG_MAP_WIDTH 32
 
 s32 Link_GetLevel(void);
-void CardInfo_InitObj(GXOamAttr *obj, s32 x, s32 y, s32 priority, s32 mode, s32 mosaic,
-                      s32 effect, s32 shape, s32 colorMode, s32 tile, s32 palette, s32 affine);
 
 void CardInfo_DrawLinkIcon(void) {
     if (Link_GetMode()) {
@@ -34,7 +27,7 @@ void CardInfo_DrawLinkIcon(void) {
             s32 level = Link_GetLevel();
 
             CardInfo_InitObj(&obj, LINK_ICON_X, 0, 0, 0, 0, 0, OBJ_16X16, 0,
-                             level * LINK_ICON_BYTES / OBJ_MAPPING_UNIT, LINK_ICON_OBJ_PALETTE, 0);
+                             level * LINK_ICON_BYTES / CARD_INFO_OBJ_MAPPING_UNIT, LINK_ICON_OBJ_PALETTE, 0);
             NNS_G2dEntryOamManagerOam(sCardInfoSprites.oamManager, &obj, 1);
 
             // Submit the same sprite again as an OBJ window.
@@ -42,7 +35,7 @@ void CardInfo_DrawLinkIcon(void) {
             obj.attr2 = (obj.attr2 & ~(15 << 12)) | (LINK_ICON_OBJ_PALETTE << 12);
             NNS_G2dEntryOamManagerOam(sCardInfoSprites.oamManager, &obj, 1);
         } else {
-            u16 *map = Display_GetScreenBase(sCardInfoDisplay.layer) + LINK_ICON_X / 8;
+            u16 *map = Display_GetScreenBase(sCardInfoPanel.layer) + LINK_ICON_X / 8;
             s32 tile = (LINK_ICON_BG_TILE + Link_GetLevel() * LINK_ICON_TILES)
                        | (LINK_ICON_BG_PALETTE << 12);
 
@@ -55,15 +48,15 @@ void CardInfo_DrawLinkIcon(void) {
 }
 
 void CardInfo_SetDuelMode(s32 mode) {
-    sCardInfoDisplay.duelMode = mode;
+    sCardInfoPanel.duelMode = mode;
 }
 
 s32 CardInfo_GetSlot(s32 index) {
-    return sCardInfoSlots[index];
+    return sCardInfoSprites.slots[index];
 }
 
 void CardInfo_SetSlot(s32 index, s32 value) {
-    sCardInfoSlots[index] = value;
+    sCardInfoSprites.slots[index] = value;
 }
 
 void CardInfo_EnableSprites(NNSG2dOamManagerInstance *oamManager) {
@@ -84,7 +77,7 @@ void CardInfo_SetDescriptionMask(s32 mask) {
     // Only the transition from a mask to -1 restarts plain text.
     if (mask >= 0 || (sCardInfoDescription.descriptionMask >= 0 && mask == CARD_INFO_NO_MASK)) {
         if (sCardInfoSprites.useSprites) {
-            MIi_CpuClearFast(0, Display_GetCharBase(sCardInfoDisplay.layer) + CARD_INFO_TEXT_OFFSET,
+            MIi_CpuClearFast(0, Display_GetCharBase(sCardInfoPanel.layer) + CARD_INFO_TEXT_OFFSET,
                              CARD_INFO_TEXT_SIZE);
         }
         sCardInfoPanel.continueText = FALSE;

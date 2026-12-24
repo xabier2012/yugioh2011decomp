@@ -41,13 +41,13 @@ CardInfoPanel *CardInfo_GetPanel(void)
 
 void CardInfo_InitPanel(s32 layer, s32 secondLayer)
 {
-    sCardInfoDisplay.layer = layer;
-    sCardInfoDisplay.secondLayer = secondLayer;
+    sCardInfoPanel.layer = layer;
+    sCardInfoPanel.secondLayer = secondLayer;
     sCardInfoPanel.displayMode = 0;
     sCardInfoPanel.refresh = TRUE;
     // The old pointers are discarded before disabling the panel can release them.
-    MIi_CpuClear32(0, sCardInfoCellFiles, sizeof(sCardInfoCellFiles));
-    MIi_CpuClear32(0, sCardInfoAnimFiles, sizeof(sCardInfoAnimFiles));
+    MIi_CpuClear32(0, sCardInfoSprites.cellFiles, sizeof(sCardInfoSprites.cellFiles));
+    MIi_CpuClear32(0, sCardInfoSprites.animFiles, sizeof(sCardInfoSprites.animFiles));
     CardInfo_SetEnabled(FALSE);
     sCardInfoPanel.cardId = CARD_INFO_NO_CARD;
     sCardInfoPanel.continueText = FALSE;
@@ -80,15 +80,15 @@ void CardInfo_SetEnabled(BOOL enabled)
         return;
     }
     sCardInfoPanel.enabled = enabled;
-    if (CardInfo_IsSubBackground(sCardInfoDisplay.layer)) {
+    if (CardInfo_IsSubBackground(sCardInfoPanel.layer)) {
         planes = (REG_DB_DISPCNT & VISIBLE_PLANES) >> 8;
-        planes &= ~(CardInfo_GetBackgroundMask(sCardInfoDisplay.layer) |
-                    CardInfo_GetBackgroundMask(sCardInfoDisplay.secondLayer));
+        planes &= ~(CardInfo_GetBackgroundMask(sCardInfoPanel.layer) |
+                    CardInfo_GetBackgroundMask(sCardInfoPanel.secondLayer));
         REG_DB_DISPCNT = (REG_DB_DISPCNT & ~VISIBLE_PLANES) | (planes << 8);
     } else {
         planes = (REG_DISPCNT & VISIBLE_PLANES) >> 8;
-        planes &= ~(CardInfo_GetBackgroundMask(sCardInfoDisplay.layer) |
-                    CardInfo_GetBackgroundMask(sCardInfoDisplay.secondLayer));
+        planes &= ~(CardInfo_GetBackgroundMask(sCardInfoPanel.layer) |
+                    CardInfo_GetBackgroundMask(sCardInfoPanel.secondLayer));
         REG_DISPCNT = (REG_DISPCNT & ~VISIBLE_PLANES) | (planes << 8);
     }
     for (i = 0; i < CARD_INFO_ANIMATION_COUNT; i++) {
@@ -104,23 +104,23 @@ void CardInfo_SetEnabled(BOOL enabled)
             CardInfo_SetSubBg3Control(0, 1, 19, 6);
         }
         if (sCardInfoSprites.useSprites) {
-            CardInfo_SetBackgroundScroll(sCardInfoDisplay.layer, -4, 0);
-            MIi_CpuClearFast(0, Display_GetCharBase(sCardInfoDisplay.layer), 64);
-            MIi_CpuClearFast(0, Display_GetScreenBase(sCardInfoDisplay.layer), BG_MAP_SIZE);
+            CardInfo_SetBackgroundScroll(sCardInfoPanel.layer, -4, 0);
+            MIi_CpuClearFast(0, Display_GetCharBase(sCardInfoPanel.layer), 64);
+            MIi_CpuClearFast(0, Display_GetScreenBase(sCardInfoPanel.layer), BG_MAP_SIZE);
         } else {
-            CardInfo_SetBackgroundScroll(sCardInfoDisplay.layer, 0, 0);
-            MIi_CpuClearFast(0, Display_GetCharBase(sCardInfoDisplay.layer), 32);
-            MIi_CpuClearFast(0, Display_GetScreenBase(sCardInfoDisplay.layer), VISIBLE_MAP_SIZE);
+            CardInfo_SetBackgroundScroll(sCardInfoPanel.layer, 0, 0);
+            MIi_CpuClearFast(0, Display_GetCharBase(sCardInfoPanel.layer), 32);
+            MIi_CpuClearFast(0, Display_GetScreenBase(sCardInfoPanel.layer), VISIBLE_MAP_SIZE);
         }
         if (sCardInfoSprites.useSprites) {
-            CardInfo_SetBackgroundScroll(sCardInfoDisplay.secondLayer, -3, -18);
-            MIi_CpuClearFast(0x00400040, Display_GetScreenBase(sCardInfoDisplay.secondLayer),
+            CardInfo_SetBackgroundScroll(sCardInfoPanel.secondLayer, -3, -18);
+            MIi_CpuClearFast(0x00400040, Display_GetScreenBase(sCardInfoPanel.secondLayer),
                             BG_MAP_SIZE);
         } else {
-            CardInfo_SetBackgroundScroll(sCardInfoDisplay.secondLayer, -4, 0);
-            MIi_CpuClearFast(0, Display_GetScreenBase(sCardInfoDisplay.secondLayer), VISIBLE_MAP_SIZE);
+            CardInfo_SetBackgroundScroll(sCardInfoPanel.secondLayer, -4, 0);
+            MIi_CpuClearFast(0, Display_GetScreenBase(sCardInfoPanel.secondLayer), VISIBLE_MAP_SIZE);
         }
-        if (CardInfo_IsSubBackground(sCardInfoDisplay.layer)) {
+        if (CardInfo_IsSubBackground(sCardInfoPanel.layer)) {
             GXS_LoadBGPltt(gTextGrayPalette, 0, sizeof(gTextGrayPalette));
         } else {
             GX_LoadBGPltt(gTextGrayPalette, 0, sizeof(gTextGrayPalette));
@@ -142,7 +142,7 @@ void CardInfo_SetEnabled(BOOL enabled)
 
             Display_InitLoadTarget(&target);
             target.handle = file;
-            target.layer = sCardInfoDisplay.layer;
+            target.layer = sCardInfoPanel.layer;
             target.screenDest = -1;
             target.charOffset = 0x55C0;
             target.paletteOffset = 0x1A0;
@@ -195,7 +195,7 @@ void CardInfo_LoadLinkIcons(void)
 
             Display_InitLoadTarget(&target);
             target.handle = file;
-            target.layer = sCardInfoDisplay.layer;
+            target.layer = sCardInfoPanel.layer;
             target.screenDest = -1;
             target.charOffset = 0x6100;
             target.paletteOffset = 0x1C0;

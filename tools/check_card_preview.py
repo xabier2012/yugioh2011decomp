@@ -439,6 +439,10 @@ def check_card_preview(root, bin2, files, pictures):
         ):
             hand = HandSelection(PaymentPreview(root, bin2, files, pictures))
             record = hand.cannon(viewer, available, paid, language, position, slot)
+            if slot is not None:
+                keys = HandSelection(PaymentPreview(root, bin2, files, pictures))
+                key_record = keys.cannon(viewer, available, paid, language, position, slot, buttons=True)
+                expect("keys and touch produce the same record", key_record, record)
             replay = HandSelection(PaymentPreview(root, bin2, files, pictures))
             replay.cannon(viewer, available, paid, language, position, slot, playback=record)
         for own in (False, True):
@@ -464,7 +468,7 @@ if __name__ == "__main__":
     pictures = dict(pac.parse_pac(archives["Data_arc_pac/card.pac"]))
     for root in args.links:
         check_card_preview(root, bin2, files, pictures)
-        print(f"{root} hand previews OK: transfers, markers, both cursors, release, playback, hand costs, Machina Cannon prompts, position, placement and ATK, Fengsheng Mirror, 8 frames, queue wrap, replacement, rejection and 24 palette transfers")
+        print(f"{root} hand previews OK: transfers, markers, both cursors, release, playback, hand costs, Machina Cannon prompts, position, field notices, cursor, touch and button placement, ATK, Fengsheng Mirror, 8 frames, queue wrap, replacement, rejection and 24 palette transfers")
         if args.all_cards:
             count = Preview(root, bin2, files, pictures).all_cards(bin2)
             print(f"{root} all {count} hand pictures OK")

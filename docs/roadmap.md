@@ -261,10 +261,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    graveyard updates. The tests check eight hand costs and follow
    [Machina Cannon](shift.md#paying-for-machina-cannon) through
    one to three payments, position selection with the D-pad and A,
-   automatic placement and touch input across all five monster zones.
-   Both sides replay the choices in seven languages and gain 800 ATK
-   per payment. Next, draw the type 37 notice and cursor icon, follow
-   the summon animations and verify both effects in play.
+   automatic placement and manual selection in all five monster zones.
+   The type 37 notice draws and fades, and the cursor tiles reach OBJ VRAM.
+   Both input methods produce identical records for both players in seven
+   languages. Playback verifies the choices and 800 ATK per payment.
+   Next, follow the summon animations and verify both effects in play.
    Check whether a full queue is reachable in play. The producer of
    notification 46 is still unknown.
    Verify attacks, playable responses and a full turn in game.

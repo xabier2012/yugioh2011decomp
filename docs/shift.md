@@ -3228,10 +3228,12 @@ mode zero, two paths lead out of 0x02149668.
   A callback accepting only hand cards leaves the query pending and
   the controls disabled. Zone 11 is absent from this scan.
 * With bit 13 set and the state word zero, the dispatcher requests
-  message 37, enables the controls, loads the cursor icon and
-  refreshes both masks. The test intercepts the nested message and
-  icon loader. For each side, starting with the acting player, the
-  callback receives zones 0–10 and 12–14 followed by hand indices 9–3.
+  a type 37 notice, enables the controls, loads the cursor icon and
+  refreshes both masks. The query test intercepts the notice and
+  icon loader. The [Machina Cannon test](#paying-for-machina-cannon)
+  runs both. For each side in the query test, starting with the acting
+  player, the callback receives zones 0–10 and 12–14 followed by hand
+  indices 9–3.
   Accepting 7 and 4 puts the cursor on 7 and sets columns 4 and 1.
   Zone 12 on the other side remains available.
 
@@ -3404,32 +3406,74 @@ advances by two bytes only when 0x0219AF00 consumes the answer.
 The example above clears bit 13 at 0x0212606C + 0x438 and the scan
 chooses slot 2. With the bit set, the same type 7 query gives the
 acting player mask 0x1F and the opponent zero. The initial cursor
-points to slot 0. The instance at query +0x60 determines the nested
-type 37 notice. Instance 0 passes message ID 326. For instance 1,
-0x021496A0 looks up the artwork CID and 0x021496B8 formats message
-327 with the localized card name. The test checks the four file
-reads and the resulting string in all seven languages.
+points to slot 0. Query +0x60 holds the instance, which equals the
+player number here because the source starts in hand slot 0.
 
-The test taps (62, 69) in the opposing row, then
-`(63 + 33 * slot, 120)` in the local row. Both touches move the
-cursor. Only the local release reaches 0x0224C28C with
-`(side, slot, 0, 11)` and clears both masks. The ready word at
-0x0229DD94 + 0x58 is already 1 from the last payment. Check the
-query type changing from 7 to 0 at 0x0224C310 and the three bytes
-written for action 3. The parent clears the word at 0x02268DEA.
+**Placement notice.** At 0x021496CC notification 4 calls the dispatcher
+again with arguments 54 and 37. Instance 0 passes message ID 326.
+For instance 1, 0x021496A0 looks up the artwork CID and 0x021496B8
+formats message 327 with the localized card name on the stack. The
+window constructor backs up all 0x800 bytes of `sCardTextBuffer`,
+compares the string with message 58 and restores the buffer before
+layout. This path makes six localized reads including the comparison.
+The ID path makes two. Neither notice has a button.
 
-The final byte is `(slot << 4) | side`. For example, side 1 placing
-the card in slot 4 records `83 0B 41`. A four-byte action 1 can also
-reach slot 2 on playback. For each player the test records seven
-manual cases spanning all five slots and two automatic cases. A fresh
-instance replays each stream with controller mode 4. It skips the
-prompts and must reproduce the discards, action count, final cursor
-and field state.
+The [window test](../tools/check_response_window.py) checks the string,
+the end pointer, the 26 × 18 BG2 map at 0x06001046 and nonempty glyph
+data at 0x06002040 in the test display configuration. It compares
+the BG3 border with the rows of `dialog_base_2011.LZ5bg`.
+
+| Message | Four border rows, y = 57 | Six border rows, y = 49 |
+| --- | --- | --- |
+| 326 | English, German, Italian, Spanish, Korean | Japanese, French |
+| 327 with Machina Cannon | Korean | Japanese, English, German, French, Italian, Spanish |
+
+The border adds one row to the three or five rows at window +0x38.
+At 0x02149708 the same poll enters the [icon loader](#draw-icon-and-deck-selection).
+The test pauses there to switch file hooks and resumes with the same
+stack and return address. It supplies the compressed selection cursor
+from the PAC, using full and 256-byte streaming buffers on sides 0
+and 1 respectively. The linked CPU transfer must write exactly 2,048
+bytes at 0x06415D80 and preserve the 16 bytes on either side.
+
+**Input and drawing.** The [placement test](../tools/check_hand_selection.py)
+runs the window update at 0x02159F1C, field input at 0x0216D624 and
+window draw at 0x0215DA58 in that order. The outer countdown starts at
+eight and decreases before each update. A tap in slot 4 during the delay
+is ignored. Opacity rises through 3, 6, 9, 12, 15 and 16. BG3 stays on
+and BG2 appears at opacity 8 or higher. Both layers use the same vertical
+offset. The type 37 notice leaves the field controls available.
+
+- Touching (62, 69) in the opposing row moves the cursor without accepting
+  the release. Touching `(63 + 33 * slot, 120)` in the local row lowers
+  opacity to 14 and releasing there lowers it to 12 and submits the slot.
+- Right in `gDuelSetup` +0x54 and +0x56 leaves the field cursor still.
+  Setting bit 4 at +0x58 moves it one slot. Pressing A saves the location
+  at field +0x8BE. Moving before releasing A cancels the press. Releasing
+  over the saved slot submits it at opacity 16.
+
+Both methods reach 0x0224C28C with `(side, slot, 0, 11)` and clear both
+masks. The ready word at 0x0229DD94 + 0x58 is already 1 from the last
+payment. The query type changes from 7 to 0 at 0x0224C310. On the next
+window update 0x0215A820 requests closure. Each draw subtracts two
+from the opacity until zero. The following update clears the window
+and its type. The parent clears the ready word at 0x02268DEA.
+
+The final byte of action 3 is `(slot << 4) | side`. For example, side 1
+placing the card in slot 4 records `83 0B 41`. A four-byte action 1 can
+also reach slot 2 on playback. For each player the test compares seven
+pairs of manual records spanning all five slots, then checks two automatic
+cases. A fresh instance replays each distinct input stream with controller
+mode 4. It skips the prompts and must reproduce the discards, action count,
+final cursor and field state.
 
 For a separate sweep, run `HandSelection.cannon` with one available
 Machine, one payment and language 5. Vary the player, position and
-slot independently. All 20 combinations per link recorded nine
-bytes and replayed correctly in the base and `shift-ov003` builds.
+slot independently. Compare the default touch path with `buttons=True`
+and pass the common record back as `playback` on a fresh instance.
+All 20 combinations per link produced identical nine-byte records
+with both input methods and replayed correctly in the base and
+`shift-ov003` builds.
 
 | Command | Ticks | Observed result |
 | --- | ---: | --- |
@@ -3442,11 +3486,25 @@ summon returns 0. The second call reaches 0x021B5A62 and multiplies
 the counter by 800. One, two and three payments give 800, 1,600 and
 2,400 ATK. Base ATK stays zero and both DEF values stay at 2,200.
 
-These are controlled CPU runs. The harness supplies file buffers,
-fade endpoints and the outer countdown and intercepts the background
-restore, sound, cursor icon load, type 37 notice and movement
-notifications. Rendering the notice, the summon animations and
-the full sequence in a live duel remain open.
+These are controlled CPU runs. The harness supplies file buffers, the
+outer countdown and fade endpoints for the payment and position questions.
+It intercepts background restoration, sound and movement notifications.
+It checks VRAM and registers for the placement notice and cursor load.
+The cursor's appearance, summon animations and the full sequence in a
+live duel remain open.
+
+A separate check ran the call at 0x0215A1F8 on the update after opacity
+reached zero. To repeat it, run that update inside
+[`check_background`](../tools/check_lesson.py) with `closing=False`
+instead of installing the restore hook. The type 37 notice has no private
+message copy to release. The routine requests `/duel2d/thinking_bg.LZ5bg`
+and passes 32 palette bytes, 768 cells adjusted by 0xF280 and 22 tiles
+to the SDK. It resets BG3 scroll to zero and changes the word at
+0x04000050 from 0x10003F4C to 0x10000000. Both players passed in
+Japanese, Spanish and Korean with two payments, position 1 and slot 3
+in the base, `shift-ov003` and `shift-handoff` builds. Skipping the
+call on that update removed all three transfers in each build. Skipping
+it earlier also affects the position question.
 
 Negative controls in the base and `shift-ov003` links include
 skipping the calls at 0x022627F4 and 0x0226282E, the repeat prompt
@@ -3458,6 +3516,21 @@ skipped position and field prompts, suppression of the slot store at
 0x0224C308 and changes to either choice in the replay. The static
 checker rejects individual one-bit changes to 28 pointers in all 17
 shift layouts, including the reference at 0x0215AE44 to 0x022972D4.
+
+Eight further in-memory tests each skip one call in the base,
+`shift-ov003` and `shift-handoff` builds. All 24 runs failed the
+corresponding check.
+
+| Call site | Missing operation |
+| --- | --- |
+| 0x021496CC | Nested placement notice |
+| 0x02153F4C | Text buffer restoration |
+| 0x02157688 | Text tilemap |
+| 0x02149708 | Cursor load |
+| 0x0216D218 | Cursor graphics dispatch |
+| 0x0215A820 | Notice close request |
+| 0x0216CC24 | Confirmation after releasing A |
+| 0x0215E9B4 | Blend coefficients |
 
 #### Hand card previews
 

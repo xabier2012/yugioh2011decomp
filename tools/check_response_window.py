@@ -6,7 +6,8 @@ from contextlib import contextmanager
 import bgmap
 import card_prop
 import ntbg
-from check_draw_icon import LANGUAGES, draw_scans, icon_load
+from check_display_cells import RETURN, STACK
+from check_draw_icon import LANGUAGES, LOADER, draw_scans, icon_load
 from check_shift import check
 from check_turn_display import INPUT, localized_files
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
@@ -17,6 +18,7 @@ from unicorn.arm_const import (
     UC_ARM_REG_R1,
     UC_ARM_REG_R2,
     UC_ARM_REG_R3,
+    UC_ARM_REG_SP,
 )
 
 LAYOUT = "func_ov003_02156b90"
@@ -132,10 +134,11 @@ class ResponseWindow:
             for site, value in original.items():
                 buttons.store(site, value)
 
-    @contextmanager
-    def field_notice(self, language, cid):
-        """Check the localized name and message reads for a positive field query argument."""
+    def field_message(self, language, side, cid):
+        """Derive the field notice and its reads from the localized dialogue and card tables."""
         letter = LANGUAGES[language]
+        if not side:
+            return prompt_parts(self.cards, letter, (326,))
         index = self.cards[f"card_indx_{letter}.bin"]
         names = self.cards[f"card_name_{letter}.bin"]
         record = struct.unpack_from("<H", self.cards["card_intid.bin"], 2 * (cid - card_prop.CID_FIRST))[0]
@@ -148,12 +151,126 @@ class ResponseWindow:
             ("bin2/CARD_Indx_#.bin", offset, index[offset:offset + 12]),
             ("bin2/CARD_Name_#.bin", start, names[start:end]),
         ]
+        # When passed a string pointer the constructor also compares it with message 58.
+        comparison, _ = prompt_parts(self.cards, letter, (58,))
+        return parts + comparison, fmt.replace(b"%s", names[start:end].split(b"\0", 1)[0], 1)
+
+    def field_notice(self, poll, language, side, cid):
+        """Pause the live type 7 poll between the window and cursor file operations."""
+        from check_lesson import dialogue_graphics
+
+        buttons = self.buttons
+        cpu, addr, word = buttons.cpu, buttons.addresses, buttons.word
+        owner = self.owner
+        parts, message = self.field_message(language, side, cid)
+        letter = LANGUAGES[language]
+        # Here the source is the acting player's first card, so its instance equals the side.
+        two_lines = letter != "k" if side else letter in "jf"
+        rows = 5 if two_lines else 3
+        text = addr["sCardTextBuffer"]
+        backup = 0x023A0000
+        saved = None
+        source = text
+        order = [LAYOUT, "Text_ReadDialog"]
+        if side:
+            order = ["Text_ReadDialog", "Heap_Alloc", "Text_ReadDialog", LAYOUT]
+        order.extend((BORDER, LOADER))
+        calls = []
+
+        def observe(uc, pc, size, name):
+            nonlocal saved, source
+            calls.append(name)
+            a, b, c = (uc.reg_read(reg) for reg in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
+            if name == "Text_ReadDialog":
+                key = (327 if len(calls) == 1 else 58) if side else 326
+                check("field dialogue ID", a, key)
+            elif name == "Heap_Alloc":
+                if (a, b, c) != (0x800, 4, 0):
+                    raise SystemExit("unexpected field text backup allocation")
+                saved = uc.mem_read(text, a)
+                uc.reg_write(UC_ARM_REG_R0, backup)
+                uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+            elif name == LAYOUT:
+                check("field text owner", a, owner)
+                if side:
+                    source = b
+                    if saved is None or uc.mem_read(backup, 0x800) != saved or uc.mem_read(text, 0x800) != saved:
+                        raise SystemExit("dialogue comparison did not preserve the text buffer")
+                else:
+                    check("field layout ID", b, 326)
+            elif name == BORDER:
+                check("field border owner", a, owner)
+                check("field border height", b, rows + 1)
+                if uc.mem_read(source, len(message)) != message:
+                    raise SystemExit("incorrect field notice")
+                check("field text end", word(addr["gTextPage"] + 0x44), source + len(message) - 1)
+            elif name == LOADER:
+                check("field icon owner", a, addr["data_ov003_022963f8"])
+                check("field icon caller", uc.reg_read(UC_ARM_REG_LR), addr["func_ov003_02148aa0"] + 0xC6C)
+                uc.emu_stop()
+            else:
+                raise SystemExit(f"unexpected field operation {name}")
+
         self.active = True
         try:
-            with localized_files(self.buttons, (), language, parts=parts):
-                yield fmt.replace(b"%s", names[start:end].split(b"\0", 1)[0], 1)
+            with (
+                localized_files(buttons, (), language, parts=parts),
+                dialogue_graphics(cpu, addr, word, self.files, self.events, rows + 1, order, observe),
+            ):
+                cpu.reg_write(UC_ARM_REG_SP, STACK)
+                cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
+                cpu.emu_start(poll | 1, RETURN, count=3000000)
+                check("field cursor loader", cpu.reg_read(UC_ARM_REG_PC), addr[LOADER])
+            releases = [("buffer", backup)] if side else []
+            if calls != order or self.events != releases:
+                raise SystemExit(f"field operations {calls}, releases {self.events}")
+            self.events.clear()
+            check("field window active", word(owner), 1)
+            check("field window type", word(owner + 4), 37)
+            check("field instance", word(owner + 8), side)
+            check("field text rows", word(owner + 0x38), rows)
+            check("field buttons", word(owner + 0x26C), 0)
+            check("field text height", word(addr["gTextPage"] + 0x10), 13 if two_lines else 1)
+            # BG2 starts at column 3, row 1 in this display configuration.
+            for row in range(18):
+                first = 0x5081 + row * 26
+                if cpu.mem_read(0x06001046 + row * 64, 52) != struct.pack("<26H", *range(first, first + 26)):
+                    raise SystemExit(f"field notice text map row {row}")
+            if not any(cpu.mem_read(0x06002040, 26 * 18 * 32)):
+                raise SystemExit("blank field notice")
+            # Leave LR and SP intact so the real mask builder and poll return normally.
+            with icon_load(buttons, self.files, self.events, language, stream=bool(side), cursor=True, upload=True):
+                cpu.emu_start(addr[LOADER], RETURN, count=3000000)
+                check("field poll return", cpu.reg_read(UC_ARM_REG_PC), RETURN)
+                check("field poll stack", cpu.reg_read(UC_ARM_REG_SP), STACK)
+                check("field selection", cpu.reg_read(UC_ARM_REG_R0), 1)
         finally:
             self.active = False
+        return message if side else 326
+
+    def intercept_restore(self, restored):
+        cpu, addr = self.buttons.cpu, self.buttons.addresses
+
+        def restore(uc, pc, size, unused):
+            restored.append(uc.reg_read(UC_ARM_REG_LR))
+            uc.reg_write(UC_ARM_REG_PC, restored[-1])
+
+        pc = addr["func_ov003_021467f0"]
+        return cpu.hook_add(UC_HOOK_CODE, restore, begin=pc, end=pc)
+
+    def close_field_notice(self):
+        """Run cleanup after the last transparent frame, intercepting the background restore."""
+        cpu, addr = self.buttons.cpu, self.buttons.addresses
+        restored = []
+        hook = self.intercept_restore(restored)
+        try:
+            cpu.reg_write(UC_ARM_REG_R0, self.owner)
+            self.buttons.call(addr["func_ov003_02159f1c"])
+        finally:
+            cpu.hook_del(hook)
+        check("field background restores", len(restored), 1)
+        check("field window closed", self.buttons.word(self.owner), 0)
+        check("field window type cleared", self.buttons.word(self.owner + 4), 0)
 
     @contextmanager
     def open(self, language, side, *, returning=False, effect=False, kind=3):
@@ -286,12 +403,7 @@ class ResponseWindow:
             check("response address", location, answer)
             answers.append((size, value))
 
-        def restore(uc, pc, size, unused):
-            restored.append(uc.reg_read(UC_ARM_REG_LR))
-            uc.reg_write(UC_ARM_REG_PC, restored[-1])
-
-        pc = addr["func_ov003_021467f0"]
-        hook = cpu.hook_add(UC_HOOK_CODE, restore, begin=pc, end=pc)
+        hook = self.intercept_restore(restored)
         watch = cpu.hook_add(UC_HOOK_MEM_WRITE, record, begin=answer, end=answer + 3)
         try:
             if position:

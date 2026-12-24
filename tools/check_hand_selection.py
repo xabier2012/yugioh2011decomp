@@ -82,9 +82,11 @@ class HandSelection(HandChecks):
                 text = bytes(cpu.mem_read(args[2], 0x200)).split(b"\0", 1)[0]
                 args = (*args[:2], text + b"\0", args[3])
             self.messages.append(args)
-            # Run the mask builder, repeat question and position prompt.
-            if args[0] == 4 or args[:2] in ((54, 2), (54, 8)):
+            # Run the mask builder, repeat question, position prompt and placement notice.
+            if args[0] == 4 or args[:2] in ((54, 2), (54, 8), (54, 37)):
                 return
+        elif name == "icon" and self.m.read32(self.query + 0x4C) == 7:
+            return  # The placement notice checks the linked cursor load.
         elif name == "display poll" and args[0] == 54:
             return
         elif name == "sound":
@@ -279,7 +281,7 @@ class HandSelection(HandChecks):
         check("effect continuation", m.call(EFFECT, ctx), 0)
         self.discard(target, 4, 8 | target, 1)
 
-    def cannon(self, viewer, available, payments, language, position=0, slot=None, *, playback=None):
+    def cannon(self, viewer, available, payments, language, position=0, slot=None, *, buttons=False, playback=None):
         """Pay with one to three Machines, recording or replaying the complete input stream."""
         m, q = self.m, self.query
         ctx = m.addr["data_ov003_02298a28"]
@@ -376,42 +378,107 @@ class HandSelection(HandChecks):
         count = payments + min(payments, available - 1)
         verify_log(count)
         self.zones()
-        log.extend(self.summon_cannon(viewer, payments, language, position, slot,
+        log.extend(self.summon_cannon(viewer, payments, language, position, slot, buttons=buttons,
                                       returning=payments == available > 1, replay=playback is not None))
         verify_log(count + 2)
         record = bytes(self.cpu.mem_read(output, len(log)))
         expect("complete summon record", record, bytes(log))
         return record
 
-    def place(self, side, slot, cursor, start):
-        """Tap an unavailable enemy zone first, then release on an empty monster zone."""
+    def place(self, side, slot, cursor, start, *, buttons):
+        """Run overlay 3's window update, field input and window draw in frame order."""
         m = self.m
         mask = m.field + 0x8B0
+        owner = m.dialogue.owner
+        delay = m.state + 0x124
+        keys = m.addr["gDuelSetup"] + 0x50
+        saved = bytes(self.cpu.mem_read(keys, 10))
+        previous = 0
         check("initial field cursor", m.read32(mask + 8), side << 16 | 0x4000 | side)
         check("initial query choice", m.read32(self.query + 0x50), 0xFFFFFFFF)
+        check("field delay", m.read32(delay), 8)
+        check("initial field opacity", m.read32(owner + 0x40), 0)
         expect("no automatic answer", self.answers, [])
-        with tutorial_panel(self.cpu, m.addr, lambda _: m.call("Touch_Update"), m.store) as sample:
-            for x, y, target, zone in ((62, 69, side ^ 1, 4), (63 + 33 * slot, 120, side, slot)):
-                for contact in (1, 0):
-                    self.sounds.clear()
-                    sample(x, y, contact)
-                    m.arm("func_ov003_0216d624", m.field)
-                    accepted = target == side and not contact
-                    location = 0x4000 | zone << 1 | target
-                    check("field cursor", m.read32(mask + 8), side << 16 | location)
-                    check("own field mask", m.read32(mask + 4 * side), 0 if accepted else 0x1F)
-                    check("opposing field mask", m.read32(mask + 4 * (side ^ 1)), 0)
-                    check("field action cursor", m.read32(cursor), start + 3 * accepted)
-                    check("field query type", m.read32(self.query + 0x4C), 0 if accepted else 7)
-                    # The type 7 setup leaves the last payment's ready flag set.
-                    check("payment flag retained", m.read32(self.query + 0x58), 1)
-                    check("field result", m.read32(self.response + 4), slot if accepted else 0)
-                    expect("field answer", self.answers, [(side, slot, 0, 11)] if accepted else [])
-                    sound = [("sound", 73, 0xFFFFFFFF, 0, 3)] if contact else []
-                    expect("field sound", self.sounds, [("sound", 74, 0xFFFFFFFF, 0, 1)] if accepted else sound)
 
-    def summon_cannon(self, side, paid, language, position, slot, *, returning, replay):
-        """Choose the position with buttons, then place the monster automatically or by touch."""
+        def draw(opacity):
+            m.arm("func_ov003_0215da58", owner)
+            check("field notice opacity", m.read32(owner + 0x40), opacity)
+            check("field notice blend", m.read32(0x04000050) >> 16, opacity | (16 - opacity) << 8)
+            check("field notice layers", m.read32(0x04000000) & 0xC00, 0xC00 if opacity >= 8 else 0x800)
+            # The first eligible zone belongs to the viewer. Center the border at y=73.
+            y = 73 - 4 * m.read32(owner + 0x3C)
+            for reg in (0x04000018, 0x0400001C):
+                check("field notice scroll", m.read32(reg), (-y & 511) << 16)
+
+        def frame(zone, opacity, *, target=side, key=0, repeat=0, touch=(0, 0, 0), moved=False, accepted=False):
+            nonlocal previous
+            self.sounds.clear()
+            sample(*touch)
+            press = key & ~previous
+            self.cpu.mem_write(keys, struct.pack("<5H", previous, key, press, press, repeat))
+            previous = key
+            if m.read32(delay):
+                m.store(delay, m.read32(delay) - 1)
+            m.arm("func_ov003_02159f1c", owner)
+            m.arm("func_ov003_0216d624", m.field)
+            draw(opacity)
+            check("field notice pending", m.read32(owner + 0x4C), 0)
+            location = 0x4000 | zone << 1 | target
+            check("field cursor", m.read32(mask + 8), side << 16 | location)
+            check("own field mask", m.read32(mask + 4 * side), 0 if accepted else 0x1F)
+            check("opposing field mask", m.read32(mask + 4 * (side ^ 1)), 0)
+            check("field action cursor", m.read32(cursor), start + 3 * accepted)
+            check("field query type", m.read32(self.query + 0x4C), 0 if accepted else 7)
+            # The type 7 setup leaves the last payment's ready flag set.
+            check("payment flag retained", m.read32(self.query + 0x58), 1)
+            check("field result", m.read32(self.response + 4), slot if accepted else 0)
+            expect("field answer", self.answers, [(side, slot, 0, 11)] if accepted else [])
+            sound = [("sound", 73, 0xFFFFFFFF, 0, 3)] if moved else []
+            expect("field sound", self.sounds, [("sound", 74, 0xFFFFFFFF, 0, 1)] if accepted else sound)
+
+        with tutorial_panel(self.cpu, m.addr, lambda _: m.call("Touch_Update"), m.store) as sample:
+            # A tap in slot 4 during the opening delay must not reach the field.
+            for tick, opacity in enumerate((3, 6, 9, 12, 15, 16, 16)):
+                frame(0, opacity, touch=(196, 119, int(tick == 4)))
+            check("last blocked field frame", m.read32(delay), 1)
+            if buttons:
+                # Right in +0x54 and +0x56 alone does not move the cursor.
+                frame(0, 16, key=16)
+                frame(0, 16)
+                if slot:
+                    # Releasing A over a different slot cancels the first press.
+                    frame(0, 16, key=1)
+                    frame(1, 16, key=17, repeat=16, moved=True)
+                    check("field press origin", m.read32(mask + 12) >> 16, 0x4000 | side)
+                    frame(1, 16)
+                for zone in range(2, slot + 1):
+                    frame(zone, 16, key=16, repeat=16, moved=True)
+                    frame(zone, 16)
+                frame(slot, 16, key=1)
+                check("field A press", m.read32(mask + 12) >> 16, 0x4000 | slot << 1 | side)
+                frame(slot, 16, accepted=True)
+                opacity = 16
+            else:
+                # A tap in the opposing row moves the cursor without accepting it.
+                frame(4, 16, target=side ^ 1, touch=(62, 69, 1), moved=True)
+                frame(4, 16, target=side ^ 1, touch=(62, 69, 0))
+                x = 63 + 33 * slot
+                frame(slot, 14, touch=(x, 120, 1), moved=True)
+                frame(slot, 12, touch=(x, 120, 0), accepted=True)
+                opacity = 12
+
+        self.cpu.mem_write(keys, saved)
+        # The next window update observes the cleared query and starts closing.
+        for value in range(opacity - 2, -1, -2):
+            m.arm("func_ov003_02159f1c", owner)
+            check("field notice closing", m.read32(owner + 0x4C), 1)
+            check("field notice still active", m.read32(owner), 1)
+            draw(value)
+        m.dialogue.close_field_notice()
+        check("single placement record", m.read32(cursor), start + 3)
+
+    def summon_cannon(self, side, paid, language, position, slot, *, buttons, returning, replay):
+        """Choose the position with buttons, then place the monster automatically, by touch or with keys."""
         m, q = self.m, self.query
         ctx = m.addr["data_ov003_02298a28"]
         cursor = m.addr["data_020b9904"]
@@ -471,6 +538,7 @@ class HandSelection(HandChecks):
             (68, side, 0x8000 | side, position << 8 | 6), (9, 0, 0, 0),
         )
         self.messages.clear()
+        check("no placement window before poll", m.read32(m.dialogue.owner), 0)
         if not replay:
             self.answers.clear()
             messages = [(4, 7, side, 0xFFFFFFFF)]
@@ -478,17 +546,13 @@ class HandSelection(HandChecks):
                 check("automatic selection pending", m.call(POLL), 1)
                 expect("automatic field answer", self.answers, [(side, 2, 0, 11)])
             else:
-                if side:
-                    with m.dialogue.field_notice(language, CANNON) as text:
-                        check("named field selection", m.call(POLL), 1)
-                    messages.append((54, 37, text, side))
-                else:
-                    check("field selection", m.call(POLL), 1)
-                    messages.append((54, 37, 326, 0))
-                self.place(side, slot, cursor, start + 2)
+                message = m.dialogue.field_notice(m.addr[POLL], language, side, CANNON)
+                messages.append((54, 37, message, side))
+                self.place(side, slot, cursor, start + 2, buttons=buttons)
             expect("field prompt", self.messages, messages)
             self.messages.clear()
         check("consume field slot", m.call(POLL), 0)
+        check("no pending field window", m.read32(m.dialogue.owner), 0)
         check("field slot", m.read32(self.response + 4), slot)
         advance(10, queued=1)
         check("field ready cleared", m.read32(q + 0x58), 0)

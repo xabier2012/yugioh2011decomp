@@ -38,7 +38,7 @@ def draw_scans(buttons, player):
 
 
 @contextmanager
-def icon_load(buttons, files, events, language, stream, *, cursor=False):
+def icon_load(buttons, files, events, language, stream, *, cursor=False, upload=False):
     """Run File_Load and both LZ paths with ROM members at the RomFile boundary."""
     cpu, addr = buttons.cpu, buttons.addresses
     path = CURSOR if cursor else ICON
@@ -58,6 +58,9 @@ def icon_load(buttons, files, events, language, stream, *, cursor=False):
     if max(len(raw), capacity) + 32 > INPUT - OUTPUT:
         raise SystemExit("oversized draw asset")
     guard = b"\xA5" * 16
+    destination = 0x06400000 + 0x15D80
+    if upload:
+        cpu.mem_write(destination - 16, guard + b"\xCC" * len(tiles) + guard)
     for dest, size in ((OUTPUT, len(raw)), (INPUT, capacity)):
         cpu.mem_write(dest - 16, guard + b"\xCC" * size + guard)
 
@@ -122,6 +125,8 @@ def icon_load(buttons, files, events, language, stream, *, cursor=False):
             if uc.mem_read(a, c) != tiles or events != [("buffer", INPUT)]:
                 raise SystemExit("draw tile bytes or compressed buffer lifetime")
             calls.append(name)
+            if upload:
+                return  # The hand fixture maps OBJ VRAM and selects the CPU transfer.
         uc.reg_write(UC_ARM_REG_R0, result)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
@@ -143,6 +148,8 @@ def icon_load(buttons, files, events, language, stream, *, cursor=False):
         if events != [("buffer", INPUT), ("buffer", OUTPUT)]:
             raise SystemExit(f"draw releases {events}")
         events.clear()
+        if upload and cpu.mem_read(destination - 16, len(tiles) + 32) != guard + tiles + guard:
+            raise SystemExit("draw icon VRAM transfer or bounds")
         if cpu.mem_read(OUTPUT - 16, len(raw) + 32) != guard + raw + guard:
             raise SystemExit("draw decompression or buffer bounds")
         if cpu.mem_read(INPUT - 16, 16) != guard or cpu.mem_read(INPUT + capacity, 16) != guard:

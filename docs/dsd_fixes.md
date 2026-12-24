@@ -1015,6 +1015,40 @@ alpha at 0x021115e8 must stay 0x70 bytes after `sCardInfoSprites`.
 Check the [BSS layout](toolchain.md#data-verified-with-dsi12p1-and-the-flags-above)
 and the [caller cases](arm9_main.md#card-information-panel) together.
 
+## Card panel graphics paths
+
+The [setup unit](../src/main/card_info_panel.c) reads six paths from
+0x020ab174–0x020ab220. Each string includes its NUL and enough padding
+to reach a word boundary. The first pair belongs to `CardInfo_SetEnabled`
+and the last four to `CardInfo_LoadLinkIcons`. Separate character arrays
+compiled in a different order. A single 172-byte structure preserves
+the order and the offsets of all six references.
+
+| Literal address | Offset in `sCardInfoGraphics` | Request |
+| --- | --- | --- |
+| 0x02020ba0 | 0x00 | OBJ page controls |
+| 0x02020ba4 | 0x1c | BG page controls |
+| 0x02020cb8 | 0x34 | OBJ link icons, mode 2 |
+| 0x02020cbc | 0x54 | OBJ link icons, other nonzero modes |
+| 0x02020cc0 | 0x74 | BG link icons, mode 2 |
+| 0x02020cc4 | 0x90 | BG link icons, other nonzero modes |
+
+Apply the folds to the original labels before renaming the base.
+Preview each command with `-n` before `fold-symbol`.
+
+```sh
+python tools/dsd_fix.py fold-symbol main data_020ab190 data_020ab174
+python tools/dsd_fix.py fold-symbol main data_020ab1a8 data_020ab174
+python tools/dsd_fix.py fold-symbol main data_020ab1c8 data_020ab174
+python tools/dsd_fix.py fold-symbol main data_020ab1e8 data_020ab174
+python tools/dsd_fix.py fold-symbol main data_020ab204 data_020ab174
+```
+
+Name the base `sCardInfoGraphics` and mark it `local` in `symbols.txt`.
+Keep the panel at 0x02111bc8 global. The [setup check](arm9_main.md#card-information-panel)
+exercises all six paths, including the distinction between `wf_icons_obj16`
+and the separate `wf_icons16obj` member.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

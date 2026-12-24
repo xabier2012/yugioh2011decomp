@@ -1,4 +1,4 @@
-"""Replay the card panel's animation requests, texture commands and BG controls."""
+"""Replay card panel setup, link graphics, animation requests and BG controls."""
 
 import argparse
 import struct
@@ -17,9 +17,13 @@ RARE = "/Trunk/card_rare"
 SUFFIXES = ("ncer", "nanr", "ncbr", "nclr")
 
 
-def assets(root):
+def assets(root, paths):
     files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
-    replay, archives, _ = start_cache(root, files, ["trunk"])
+    replay, archives, _ = start_cache(root, files, ["trunk", "duel2d"])
+    base, archive = archives.archives["data_arc_pac/duel2d.pac"]
+    for path in sorted(paths):
+        member = archives.members["duel2d"][path.split("/")[-1].lower()]
+        lookup(replay, path, (base + archive.index(member), len(member)))
     members = archives.members["trunk"]
     # Preserve the missing bitmap. The tiled image has a different extension.
     lookup(replay, RARE + ".LZncbr", None)
@@ -32,6 +36,156 @@ def assets(root):
 
 class MissingBitmap(Exception):
     """Stop at the unresolved request instead of inventing a replacement."""
+
+
+class PanelSetup(Machine):
+    """Run panel changes with mapped BG memory and capture requests before upload."""
+
+    def __init__(self, root):
+        super().__init__(root, duel=False, hooks=[
+            "Link_GetMode", "File_Load", "File_Free", "Display_LoadGraphics", "GX_LoadBGPltt", "GXS_LoadBGPltt",
+        ])
+        self.cpu.mem_map(0x04001000, 0x1000)
+        self.cpu.mem_map(0x06000000, 0x20000)
+        self.cpu.mem_map(0x06200000, 0x20000)
+        self.mode = 0
+        self.paths = set()
+
+    def hook(self, cpu, pc, size, name):
+        x, y, z = (cpu.reg_read(reg) for reg in ARGS[:3])
+        result = 0
+        if name == "Link_GetMode":
+            result = self.mode
+        elif name == "File_Load":
+            path = bytes(cpu.mem_read(x, 32)).split(b"\0", 1)[0].decode("ascii")
+            self.paths.add(path)
+            self.events.append((name, path, y, z))
+            result = SCRATCH
+        elif name == "File_Free":
+            self.events.append((name, x))
+        elif name == "Display_LoadGraphics":
+            self.events.append((name, bytes(cpu.mem_read(x, 40))))
+        else:
+            self.events.append((name, x, y, z))
+        cpu.reg_write(UC_ARM_REG_R0, result)
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    @staticmethod
+    def upload(path, layer, offset, palette):
+        # Display_InitLoadTarget defaults to a 32x32 map. BG loads suppress the map.
+        target = struct.pack("<IIiIhHHHIIII", SCRATCH, 0, 0 if layer == 9 else -1, offset, palette, 0,
+                             layer, 0, 0, 0x2020, 0, 0)
+        return [("File_Load", f"/Duel2D/{path}.LZ5bg", 4, 0),
+                ("Display_LoadGraphics", target), ("File_Free", SCRATCH)]
+
+    def initialize(self, layer, mode, enabled, reg):
+        panel = self.addr["sCardInfoPanel"]
+        display = self.addr["sCardInfoDisplay"]
+        description = self.addr["sCardInfoDescription"]
+        sprites = self.addr["sCardInfoSprites"]
+        slots = self.addr["sCardInfoAnimations"]
+        files = (self.addr["sCardInfoCellFiles"], self.addr["sCardInfoAnimFiles"])
+        cpu = self.cpu
+        self.mode = mode
+        self.events.clear()
+        sub = layer == 7
+        first = 2 if sub else layer
+        planes = 0x001B9F00 | (5 if sub else 0)
+        hidden = planes & ~(3 << (first + 8))
+        cpu.mem_write(reg, struct.pack("<I", planes))
+        control = (0xFFFE, 0xFFBD) if sub else (0x0E00, 0x0F00)
+        cpu.mem_write(reg + 8 + first * 2, struct.pack("<HH", *control))
+        cpu.mem_write(panel, struct.pack("<16i", enabled, *range(1, 13), 1, 14, 15))
+        cpu.mem_write(display, b"\xCC" * 52)
+        cpu.mem_write(description, b"\xBB" * 64)
+        cpu.mem_write(sprites, struct.pack("<4I", 1, 1, MANAGER, MANAGER + 16))
+        cpu.mem_write(slots, b"\xAA" * 60)
+        for addr in files:
+            cpu.mem_write(addr, b"\xDD" * 12)
+        self.call("CardInfo_InitPanel", layer, layer + 1)
+        expect("panel address", self.call("CardInfo_GetPanel"), panel)
+        expect("disabled", self.call("CardInfo_IsEnabled"), 0)
+        expect("previous card flag", self.call("CardInfo_HasCard"), 1)
+        state = [0, -1, 2, 240 if mode else 256, 4, 5, 0, 0, 0, 0, 10, 11, 12, 1, 0, 1]
+        expect("panel initialization", cpu.mem_read(panel, 64), struct.pack("<16i", *state))
+        expect("layers", cpu.mem_read(display, 52), b"\xCC" * 28 + struct.pack("<II", layer, layer + 1)
+               + b"\xCC" * 16)
+        expect("description state", cpu.mem_read(description, 64), b"\xBB" * 52 + struct.pack("<3i", -1, 0, -1))
+        expect("sprite reset", cpu.mem_read(sprites, 16), struct.pack("<4I", 0, 1, MANAGER, MANAGER + 16))
+        expect("initial planes", cpu.mem_read(reg, 4), struct.pack("<I", hidden if enabled else planes))
+        expect("clear files before disable", self.events, [])
+        for addr in files:
+            expect("three empty file pointers", cpu.mem_read(addr, 12), bytes(12))
+        active = bytes(4) if enabled else b"\xAA" * 4
+        expect("slot state", cpu.mem_read(slots, 60), (b"\xAA" * 16 + active) * 3)
+
+        return state, hidden
+
+    def setup(self, layer, mode, enabled):
+        # Overlay 6 uses BG1/2, overlay 8 BG2/3 and overlay 3 sub BG2/3 with OBJ.
+        sub = layer == 7
+        first = 2 if sub else layer
+        reg = 0x04001000 if sub else 0x04000000
+        vram = 0x06200000 if sub else 0x06000000
+        cpu = self.cpu
+        panel = self.addr["sCardInfoPanel"]
+        state, hidden = self.initialize(layer, mode, enabled, reg)
+        if sub:
+            self.call("CardInfo_EnableSprites", MANAGER)
+        cpu.mem_write(vram, b"\xCC" * 0x10000)
+        self.call("CardInfo_SetEnabled", 1)
+        expect("enabled", self.call("CardInfo_IsEnabled"), 1)
+        expect("card flag reset", self.call("CardInfo_HasCard"), 0)
+        state[0] = 1
+        state[10:12] = [-1, -1]
+        state[13] = 0
+        expect("active panel", cpu.mem_read(panel, 64), struct.pack("<16i", *state))
+        expect("hidden layers", cpu.mem_read(reg, 4), struct.pack("<I", hidden & ~7))
+        if sub:
+            expect("sub BG2 and BG3 controls", cpu.mem_read(reg + 12, 4), struct.pack("<HH", 0x1242, 0x1399))
+        scroll = (508, 0, 509, 494) if sub else (0, 0, 508, 0)
+        expect("panel scroll", cpu.mem_read(reg + 16 + 4 * first, 8), struct.pack("<4H", *scroll))
+        start = 0x9000 if sub else 0x7000
+        length = 2048 if sub else 1536
+        expected = bytearray(b"\xCC" * 0x10000)
+        tile = 64 if sub else 32
+        expected[:tile] = bytes(tile)
+        expected[start:start + length] = bytes(length)
+        expected[start + 2048:start + 2048 + length] = b"\x40\0" * 1024 if sub else bytes(length)
+        actual = cpu.mem_read(vram, len(expected))
+        if actual != expected:
+            pos = next(i for i, value in enumerate(actual) if value != expected[i])
+            expect(f"BG memory at {vram + pos:#x}", actual[pos], expected[pos])
+        palette = "GXS_LoadBGPltt" if sub else "GX_LoadBGPltt"
+        page = self.upload("page_LRobj", 9, 0x1300, 0x1E0) if sub else self.upload("page_lr", layer, 0x55C0, 0x1A0)
+        expect("page controls", self.events, [(palette, self.addr["gTextGrayPalette"], 0, 32), *page])
+
+        self.events.clear()
+        self.call("CardInfo_LoadLinkIcons")
+        prefix = "wf" if mode == 2 else "wl"
+        icons = (self.upload(prefix + "_icons_obj16", 9, 0, 0x1A0) if sub else
+                 self.upload(prefix + "_icons16", layer, 0x6100, 0x1C0))
+        expect("link icons", self.events, icons if mode else [])
+        for value in (1, 2, 0):
+            cpu.mem_write(panel + 60, bytes(4))
+            self.call("CardInfo_SetDisplayMode", value)
+            state[14] = value
+            expect("display mode refresh", cpu.mem_read(panel, 64), struct.pack("<16i", *state))
+
+        self.disable()
+
+    def disable(self):
+        cpu = self.cpu
+        slots = self.addr["sCardInfoAnimations"]
+        self.events.clear()
+        for i, addr in enumerate((self.addr["sCardInfoCellFiles"], self.addr["sCardInfoAnimFiles"])):
+            cpu.mem_write(addr, struct.pack("<3I", *(SCRATCH + 8 * n + 4 * i for n in range(3))))
+        cpu.mem_write(slots, b"\xAA" * 60)
+        self.call("CardInfo_SetEnabled", 0)
+        self.call("CardInfo_SetEnabled", 0)
+        expect("release all slots once", self.events, [("File_Free", SCRATCH + 4 * n) for n in range(6)])
+        expect("deactivated slots", cpu.mem_read(slots, 60), (b"\xAA" * 16 + bytes(4)) * 3)
+        expect("panel disabled", self.call("CardInfo_IsEnabled"), 0)
 
 
 class Panel(Machine):
@@ -227,7 +381,13 @@ def gates(m):
 
 
 def run(root):
-    m = Panel(root, assets(root))
+    setup = PanelSetup(root)
+    for layer in (1, 2, 7):
+        for mode in range(4):
+            for enabled in (0, 1):
+                setup.setup(layer, mode, enabled)
+    expect("page and link paths", len(setup.paths), 6)
+    m = Panel(root, assets(root, setup.paths))
     gates(m)
     m.backgrounds()
     m.call("CardInfo_FreeQueuedFile", SCRATCH)
@@ -235,7 +395,7 @@ def run(root):
     for sequence in (0, 1):
         m.icon(sequence)
     m.rarity()
-    print(f"{root}: card panel OK, 6 caller cases, 48 scroll writes or skips, 2 icon sequences, "
+    print(f"{root}: card panel OK, 24 setups, 6 caller cases, 48 scroll writes or skips, 2 icon sequences, "
           "missing rarity bitmap confirmed")
 
 

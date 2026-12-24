@@ -258,6 +258,7 @@ and `libs/msl/include/`.
 | 0x0201e08c-0x0201ef98 | [Script backgrounds](code_progress.md#script-backgrounds) | Type 4 pool at 0x02111568, 14 commands, scrolling on both engines, queued loads and palette transfers. | [14 functions in C](shift.md#script-backgrounds-on-both-engines), original register configuration |
 | 0x0201ef98-0x020202a4 | [Script sprites](code_progress.md#script-sprites) | Type 5 pool at 0x02111570, 22 sprite commands, queued OBJ graphics and shared animation banks. | [All 21 functions in C](shift.md#script-sprites-on-both-engines), including OBJ drawing and brightness |
 | 0x020202a4-0x020208b0 | [Card panel resources](../src/main/card_info_resources.c) and [animations](../src/main/card_info_animation.c) | Release queued files, manage three animations, set texture coordinates and control both background engines. | [Nine functions in C](#card-information-panel), original quad renderer at 0x020202ac-0x020204fc |
+| 0x020208b0-0x02020cdc | [Card panel setup](../src/main/card_info_panel.c) | Initialize the panel, select background or sprite graphics, load link icons and request a refresh. | Nine functions in C, 1,068 code bytes, 172 path bytes, 64 BSS bytes and 72 relocations |
 | 0x02022bf4-0x02022d70 | [Card panel helpers](../src/main/card_info.c) | Link icon, animation cleanup, description mask and access to nine shared words at 0x021115b8. | Seven functions in C, original file boundary open |
 | 0x02022d70-0x02023750 | `src/main/card_lists.c` | Frames, types, artworks, names, summoning conditions, Spell Speeds, turn counts, level-up lines and Speed Spells. The 39 tables occupy 0x0209ba10-0x0209c56c. No caller for the 12 cids at 0x0209bacc has been found. The preceding function at 0x02022d08 shares globals with 0x02022cec and 0x02022cb8, and the preceding table at 0x0209b984 is used at 0x02022180 | verified code and data, original file boundary likely |
 | 0x02023750-0x020240f0 | `src/main/card_archetype.c` | The archetypes: 112 tests reached by number through `Card_IsInArchetype` (table `sArchetypeChecks`) and eight more functions outside the table, nearly all a binary search of one list of cids (`.rodata` 0x0209c56c-0x0209d298). `include/card_archetype.h` labels 105 of the 112 (`ARCHETYPE_*`) | verified (code); names from the lists, see Names |
@@ -285,6 +286,33 @@ the field through a smaller view at +0x2400 with +0x38 in the load
 
 ### Card information panel
 
+The [setup unit](../src/main/card_info_panel.c) owns the 64-byte
+[panel state](../include/card_info.h) at 0x02111bc8. Overlay 6 calls
+`CardInfo_InitPanel(1, 2)` at 0x0218f3e4. Overlay 8 passes 2 and 3
+at 0x0216bf30. Overlay 3 passes 7 and 8 at 0x0218c680 and then calls
+`CardInfo_EnableSprites`. These select sub BG2 and BG3 plus OBJ.
+
+Initialization clears both three-pointer arrays **before** disabling
+the panel. If it was already off, the animation slots stay untouched.
+Otherwise the three active flags are cleared without freeing the old
+pointers. The description mask resets to −1. A nonzero link mode
+reserves 16 pixels and reduces the width from 256 to 240.
+
+Overlay 6 reads the enable flag at 0x0218f7d4 and the separate card
+flag at 0x0218e474. Initialization sets the ID to −1 but preserves
+the card flag. Enabling resets both. The update at 0x02020cdc tests
+for a positive ID before mapping 1 to 0. Overlay 8 selects display
+mode 0, 1 or 2 at 0x0216be6c. Each selection requests a refresh even
+if the stored ID still matches.
+
+Enabling hides the two planes and releases the three slots before
+setting up the page controls. On the main engine the panel clears
+24 rows in each map. In sprite mode it programs sub BG2 and BG3,
+clears all 32 rows of the first map and fills the second with tile
+0x40. The [six paths](dsd_fixes.md#card-panel-graphics-paths) select
+the page controls and two families of link icons. Mode 0 skips the
+icons. Mode 2 selects `wf` and the other tested modes select `wl`.
+
 The panel holds three animation slots at 0x021115dc. Each 20-byte record
 stores two fixed-point coordinates, a sequence index, alpha and an active
 flag. The loader retains the cell and sequence banks and frees the image
@@ -308,7 +336,22 @@ Run the [panel check](../tools/check_card_info.py) with Unicorn installed.
 python tools/check_card_info.py build/eur build/eur/shift-handoff
 ```
 
-The check supplies decoded [ActivateIcon files](formats/ncgr.md) from
+The setup check crosses all three layer pairs with link modes 0–3
+and both initial enable states. It compares all 64 panel bytes,
+the display registers, 64 KiB of mapped BG memory and each 40-byte
+graphics request. It checks all six paths with `RomFile_Lookup` and
+the linked ROM's `duel2d.pac`. File loading, palette transfers,
+graphics uploads and link mode are intercepted. The test verifies
+the requests up to the upload call. The final image in play remains
+unverified.
+
+Ten independent in-memory changes failed this check on each of the
+base, shift and shift-handoff links. They shortened one of the two
+pointer clears, changed the width, skipped a mask or plane write,
+changed the sub BG3 character base, shortened the second map clear,
+changed a page palette or icon offset, or skipped the refresh flag.
+
+The animation check supplies decoded [ActivateIcon files](formats/ncgr.md) from
 each ROM. It compares all 8,192 texture bytes and 512 palette bytes at the
 transfer calls, then checks 30 register writes for each of the two sequences
 at (144, 64) with alpha 8. It also checks opaque, hidden and inactive draws.
@@ -316,6 +359,20 @@ File access, hardware setup, transfers and OAM manager calls are intercepted.
 For background IDs −1 through 10, four scroll pairs per ID check the
 nine-bit wrap on each axis. IDs 0–3 and 5–8 select main and sub BG0–3.
 The other tested IDs produce a zero mask and no register write.
+
+A separate background-only probe calls 0x02020cdc with IDs −1, 0, 1
+and 0x0d48. Cross link modes 0 and 2, all three display modes, previous
+IDs 0 and 0x0d48, both enable states and both refresh states. Disable
+animations and intercept `Font_SetLanguage`, 0x0202159c, 0x02021e04,
+0x0202174c and 0x020217a4. All 192 cases agreed on the base, shift
+and shift-handoff links.
+
+With the panel enabled, a changed nonpositive ID clears the first
+three map rows for 31 tiles each, or 29 in link mode. On a positive
+refresh, mode 1 sends ID 0 to 0x02021e04 and restores the requested
+ID after the draw calls. Mode 2 sends the requested ID and leaves
+the stored ID at 0. The reader at 0x02021140 returns 1 for a stored
+zero. The OBJ path has a separate queued transfer at 0x0202103a.
 
 Six cases enter 0x02020cdc with controlled card query results. With
 `drawAnimations` enabled and a positive owned count, rarity 2 requests
@@ -345,8 +402,8 @@ is open. Overlay 3 passes the mask at 0x02173d74.
 `CardInfo_SetDescriptionMask` restarts text rendering for every nonnegative
 mask and when switching from a nonnegative mask to -1. In sprite mode
 it also clears 0x2140 bytes at character base + 0x28a0. Other negative
-transitions only store the new mask. The panel state at 0x02111bc8 and
-the display parameters at 0x02111c48 remain external.
+transitions only store the new mask. The display parameters at 0x02111c48
+and description state at 0x02112448 remain external.
 
 The link icon occupies the upper right 16 × 16 pixels. In background mode
 its four map entries start at column 30 with palette 14. In sprite mode
@@ -377,6 +434,7 @@ beyond what the code proves.
 | `Display_AllocBuffers` | 0x020158cc | Each selected bit (1 for main, 2 for sub) allocates 0xA4C bytes aligned to four in group 1 and calls `Display_InitBuffer`. [Overlay 2](code_progress.md#overlay-2-startup-logos) requests both buffers separately. | verified |
 | `Display_FreeBuffer` | 0x02015910 | Passes the pointer selected by `Display_GetBuffer` to `Heap_Free`. Selectors 1 and 2 use `sDisplayBuffers` at 0x020B6A28. Initialization at 0x02015884 sets up transfers to the main and sub OAM regions at 0x07000000 and 0x07000400. | verified |
 | `Heap_FreeTransitionGroups`, `Overlay_LoadRequested` | 0x0201657c, 0x02016748 | The first visits heap groups 0 through 2 using the release callback at 0x0201652c. The second processes both request indices through 0x0201671c. | verified control flow |
+| `CardInfo_HasCard`, `CardInfo_IsEnabled` | 0x02020934, 0x02020940 | Overlay 6 calls the first before testing the page controls and the second after updating the panel. The [card flag](#card-information-panel) follows a positive input ID even when the panel stores zero. | verified flags, visible content open |
 | `Link_GetMode`, `Link_GetLevel`, `CardInfo_LoadLinkIcons` | 0x0200ff44, 0x0201000c, 0x02020bf8 | The loader skips mode 0, chooses `wf_icons` in mode 2 and `wl_icons` otherwise. Each has a background and a sprite version. The draw routine indexes these images by level. | verified selection, likely link strength |
 | `Display_InitLoadTarget` | 0x0201b400 | Clears 0x28 bytes and sets the map dimensions to 32 by 32 tiles. Used by the [startup logo loader](code_progress.md#overlay-2-startup-logos). | [matching C](code_progress.md#display-targets) |
 | `Display_GetScreenBase`, `Display_GetCharBase` | 0x0201b42c, 0x0201b47c | Dispatch by layer to screen map and character memory helpers. The character lookup also returns OBJ bases for layers 4 and 9. | [matching C](code_progress.md#display-targets) |

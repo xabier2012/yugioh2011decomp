@@ -229,6 +229,12 @@ src/main/card_info_animation.c:
     .data       start:0x020ab144 end:0x020ab174
     .bss        start:0x02111578 end:0x02111bc8
 
+src/main/card_info_panel.c:
+    complete
+    .text       start:0x020208b0 end:0x02020cdc
+    .data       start:0x020ab174 end:0x020ab220
+    .bss        start:0x02111bc8 end:0x02111c08
+
 src/main/card_info.c:
     complete
     .text       start:0x02022bf4 end:0x02022d70

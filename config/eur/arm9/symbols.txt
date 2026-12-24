@@ -1189,15 +1189,15 @@ CardInfo_SetAnimationPosition kind:function(thumb,size=0x18) addr:0x02020740
 CardInfo_IsSubBackground kind:function(thumb,size=0x1e) addr:0x02020758
 CardInfo_GetBackgroundMask kind:function(thumb,size=0x3e) addr:0x02020778
 CardInfo_SetBackgroundScroll kind:function(thumb,size=0xf8) addr:0x020207b8
-func_020208b0 kind:function(thumb,size=0x8) addr:0x020208b0
-func_020208b8 kind:function(thumb,size=0x7c) addr:0x020208b8
-func_02020934 kind:function(thumb,size=0xc) addr:0x02020934
-func_02020940 kind:function(thumb,size=0xc) addr:0x02020940
-func_0202094c kind:function(thumb,size=0x264) addr:0x0202094c
-func_02020bb0 kind:function(thumb,size=0x24) addr:0x02020bb0
-func_02020bd4 kind:function(thumb,size=0x24) addr:0x02020bd4
+CardInfo_GetPanel kind:function(thumb,size=0x8) addr:0x020208b0
+CardInfo_InitPanel kind:function(thumb,size=0x7c) addr:0x020208b8
+CardInfo_HasCard kind:function(thumb,size=0xc) addr:0x02020934
+CardInfo_IsEnabled kind:function(thumb,size=0xc) addr:0x02020940
+CardInfo_SetEnabled kind:function(thumb,size=0x264) addr:0x0202094c
+CardInfo_SetSubBg2Control kind:function(thumb,size=0x24) addr:0x02020bb0
+CardInfo_SetSubBg3Control kind:function(thumb,size=0x24) addr:0x02020bd4
 CardInfo_LoadLinkIcons kind:function(thumb,size=0xd4) addr:0x02020bf8
-func_02020ccc kind:function(thumb,size=0x10) addr:0x02020ccc
+CardInfo_SetDisplayMode kind:function(thumb,size=0x10) addr:0x02020ccc
 func_02020cdc kind:function(thumb,size=0x464) addr:0x02020cdc
 func_02021140 kind:function(thumb,size=0x10) addr:0x02021140
 func_02021150 kind:function(thumb,size=0x48) addr:0x02021150
@@ -6588,12 +6588,7 @@ data_020ab118 kind:data(any) addr:0x020ab118
 data_020ab11a kind:data(any) addr:0x020ab11a
 sCardInfoTextureSizes kind:data(any) addr:0x020ab124
 sCardInfoPaths kind:data(any) addr:0x020ab144 local
-data_020ab174 kind:data(any) addr:0x020ab174
-data_020ab190 kind:data(any) addr:0x020ab190
-data_020ab1a8 kind:data(any) addr:0x020ab1a8
-data_020ab1c8 kind:data(any) addr:0x020ab1c8
-data_020ab1e8 kind:data(any) addr:0x020ab1e8
-data_020ab204 kind:data(any) addr:0x020ab204
+sCardInfoGraphics kind:data(any) addr:0x020ab174 local
 data_020ab220 kind:data(any) addr:0x020ab220
 data_020ab234 kind:data(any) addr:0x020ab234
 data_020ab248 kind:data(any) addr:0x020ab248

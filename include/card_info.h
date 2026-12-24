@@ -16,6 +16,45 @@ typedef struct {
     /* 0x0C */ NNSG2dOamManagerInstance *animationManager;
 } CardInfoSprites;
 
+typedef struct {
+    /* 0x00 */ u8 unk_00[0x1C];
+    /* 0x1C */ s32 layer;
+    /* 0x20 */ s32 secondLayer;
+    /* 0x24 */ s32 unk_24[3];
+    /* 0x30 */ s32 duelMode;
+} CardInfoDisplay;
+
+typedef struct {
+    /* 0x00 */ BOOL enabled;
+    /* 0x04 */ s32 cardId;
+    /* 0x08 */ s32 unk_08;
+    /* 0x0C */ s32 width;
+    /* 0x10 */ s32 unk_10[2];
+    /* 0x18 */ s32 textPhase;
+    /* 0x1C */ BOOL continueText;
+    /* 0x20 */ s32 unk_20;
+    /* 0x24 */ s32 unk_24;
+    /* 0x28 */ s32 unk_28;
+    /* 0x2C */ s32 unk_2C;
+    /* 0x30 */ s32 unk_30;
+    /* 0x34 */ BOOL hasCard;
+    /* 0x38 */ s32 displayMode;
+    /* 0x3C */ BOOL refresh;
+} CardInfoPanel;
+
+typedef struct {
+    /* 0x00 */ u8 unk_00[0x34];
+    /* 0x34 */ s32 descriptionMask;
+    /* 0x38 */ s32 savedTextState;
+    /* 0x3C */ s32 unk_3C;
+} CardInfoDescription;
+
+extern CardInfoDisplay sCardInfoDisplay;
+extern CardInfoPanel sCardInfoPanel;
+extern CardInfoDescription sCardInfoDescription;
+extern void *sCardInfoCellFiles[CARD_INFO_ANIMATION_COUNT];
+extern void *sCardInfoAnimFiles[CARD_INFO_ANIMATION_COUNT];
+
 extern CardInfoSprites sCardInfoSprites;
 extern s32 sCardInfoSlots[CARD_INFO_SLOT_COUNT];
 extern const s32 sCardInfoTextureWidths[3][4];
@@ -32,6 +71,16 @@ void CardInfo_SetAnimationPosition(s32 index, s32 x, s32 y);
 BOOL CardInfo_IsSubBackground(s32 layer);
 u32 CardInfo_GetBackgroundMask(s32 layer);
 void CardInfo_SetBackgroundScroll(s32 layer, s32 x, s32 y);
+
+CardInfoPanel *CardInfo_GetPanel(void);
+void CardInfo_InitPanel(s32 layer, s32 secondLayer);
+BOOL CardInfo_HasCard(void);
+BOOL CardInfo_IsEnabled(void);
+void CardInfo_SetEnabled(BOOL enabled);
+void CardInfo_SetSubBg2Control(u32 size, u32 color256, u32 screen, u32 character);
+void CardInfo_SetSubBg3Control(u32 size, u32 color256, u32 screen, u32 character);
+void CardInfo_LoadLinkIcons(void);
+void CardInfo_SetDisplayMode(s32 mode);
 
 void CardInfo_DrawLinkIcon(void);
 void CardInfo_SetDuelMode(s32 mode);

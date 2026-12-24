@@ -513,6 +513,14 @@ function would go; and the same setter for the sub screen's `WININ` is inlined i
 `-O4,p` also inlines functions with loops. `#pragma optimize_for_size off`
 alone did not inline the search in `Pac_GetIndex`. See [Inlining](#inlining-verified-with-dsi12p1-and-the-flags-above).
 
+The [card panel](../src/main/card_info_panel.c) has two more examples
+of this pattern. The BG2 and BG3 control setters at 0x02020bb0 and
+0x02020bd4 each save r3–r6 and return with `bx lr`. Reset the option
+before `CardInfo_LoadLinkIcons`. In `CardInfo_SetEnabled`, keeping the
+setup inside a positive enable test preserves the long branch from
+the initial guard. An early return after the release loop shortens
+the 612-byte function by four bytes.
+
 ### Script background control writes
 
 In `ScriptBg_Configure` the first switch ends with a single halfword

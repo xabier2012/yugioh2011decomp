@@ -22,31 +22,6 @@
 #define OBJ_MODE_WINDOW 2
 #define BG_MAP_WIDTH 32
 
-typedef struct {
-    /* 0x00 */ u8 unk_00[0x1C];
-    /* 0x1C */ s32 layer;
-    /* 0x20 */ s32 secondLayer;
-    /* 0x24 */ s32 unk_24[3];
-    /* 0x30 */ s32 duelMode;
-} CardInfoDisplay;
-
-typedef struct {
-    /* 0x00 */ u8 unk_00[0x18];
-    /* 0x18 */ s32 textPhase;
-    /* 0x1C */ BOOL continueText;
-    /* 0x20 */ u8 unk_20[0x20];
-} CardInfoPanel;
-
-typedef struct {
-    /* 0x00 */ u8 unk_00[0x34];
-    /* 0x34 */ s32 descriptionMask;
-    /* 0x38 */ s32 savedTextState;
-    /* 0x3C */ s32 unk_3C;
-} CardInfoDescription;
-
-extern CardInfoDisplay sCardInfoDisplay;
-extern CardInfoPanel sCardInfoPanel;
-extern CardInfoDescription sCardInfoDescription;
 // The text renderer also accesses later words through this base.
 extern s32 gTextState[];
 

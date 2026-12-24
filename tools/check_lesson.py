@@ -37,7 +37,7 @@ DRAWS = (
 CARD_CALLS = (
     overlay(0x0218CC90), overlay(0x0214656C), "Card_GetInternalIdBit15", "Card_IsTrap",
     "Card_GetIcon", "CardInfo_SetSlot", overlay(0x0216A36C), overlay(0x02143194),
-    "func_0202094c", overlay(0x0218C6A0),
+    "CardInfo_SetEnabled", overlay(0x0218C6A0),
 )
 
 

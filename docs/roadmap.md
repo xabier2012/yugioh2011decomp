@@ -437,11 +437,16 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     checks the extra byte read on confirmation for both profiles.
     The [alternative text replay](formats/rpg_ws.md#profile-alternatives-in-dae05)
     checks `@M`, `@F`, `@O`, font reloads and the pixels of a 255-byte edit.
-    With a supplied name, the [caption model](formats/rpg_text.md#profile-alternatives-in-captions)
-    handles both branches of 463 of 470 messages. The [name replay](formats/rpg_ws.md#player-names-in-dae05)
-    checks pixels, both cursors, page breaks and the return to the script.
-    Extend the replay to the [five waits and two system lookups](formats/rpg_text.md#remaining-profile-messages).
-    Verify the edited caption during play.
+    With a supplied player name and system string, the
+    [caption model](formats/rpg_text.md#profile-alternatives-in-captions)
+    parses both branches of all 470 messages with profile alternatives.
+    The [name replay](formats/rpg_ws.md#player-names-in-dae05) checks
+    pixels and both cursors across page breaks. Another
+    [26 script returns](formats/rpg_ws.md#timed-pauses-and-team-names)
+    cover timed pauses and team names. The French `tow04` message 61
+    has only been checked in a separate text box. Find its caller, follow
+    [card name loading](formats/rpg_text.md#card-names-in-system-message-505)
+    in `dae05` and verify the edited captions during play.
     Verify which entries run in play before interpreting missing paths
     as visible failures.
 35. [Nitro 3D containers](formats/nsb.md) rebuild 2,075 models and

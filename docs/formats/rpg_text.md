@@ -144,22 +144,25 @@ returned byte, cursor and visible flag for each profile. This passed
 3,042 calls per link on the base and `shift-ov031` builds. The probe
 intercepted the three font calls. The full caption replay runs them.
 
-The caption model handles both branches of 394 strings without a
-player name. Supplying [the name](#player-name-in-a-caption) covers
-69 more, bringing the total to 463 of 470. The first unsupported
-command is `\wa` in five strings and `\It` in two. These counts
-measure parsing coverage. They do not establish which messages are
-displayed by this particular reader.
+The caption model parses both branches of all 470 messages. The
+first 394 need no expansion. Another 69 use the [player name](#player-name-in-a-caption),
+five have timed pauses and two need a system string. To reproduce
+the count, decode the 581 index and text pairs with `decode_block`,
+keep messages containing `@M` and exhaust `caption_updates` with
+each profile bit. Use `player=("e", b"MAX")` and the unpadded bytes
+of system entry 196 in the message language for `system`. The 940
+paths include 420 wait ticks. Only a subset has been
+[replayed through the interpreter](rpg_ws.md#timed-pauses-and-team-names).
 
 **Open.** Other readers may interpret the same bytes differently.
 In particular, preserve numeric tags in system strings. These
 observations do not establish how each menu uses them.
 
-### Remaining profile messages
+### Timed pauses and system strings
 
-These seven messages pass the tag check but still need support in
-the caption model. Offsets count bytes from the start of the message
-to the backslash.
+**Verified in overlay 31.** Seven profile messages use the following
+commands. Offsets count bytes from the start of the message to the
+backslash.
 
 | Command | Message | Language and offset |
 | --- | --- | --- |
@@ -174,6 +177,15 @@ update consumes the first tick. For `\wa030`, the first return
 leaves 29 and the thirtieth leaves zero. The cursor stays six bytes
 past the backslash through that last tick. This held for all five
 messages with bit 0 of 0x0215B928 clear or set (base addresses).
+A zero duration continues to the next character in the same update.
+Adjacent waits add their durations. A hidden branch skips the command.
+
+The last field of [`caption_updates`](../../tools/rpg_text.py) is
+`None` outside a wait and counts down to zero during a wait. For
+example, `list(caption_updates("e", br"\wa002Z"))` gives two updates
+at body offset 6, with counters 1 and 0, followed by Z and the
+terminator. The shorter `caption_frames` and `caption_steps` views
+retain each update and omit the counter.
 
 **System lookup.** Call 0x02174C90 with the cursor just after the
 backslash. The branch at 0x02174EF0 consumes `t` and two digits,
@@ -186,8 +198,55 @@ The probe served the two `File_ReadPart` requests from the French
 `system` index and text members. Both messages entered mode 5 with
 +0x48 pointing at the selected string in 0x021C9BAC and +0x14 five
 bytes past the backslash. These isolated checks passed on the base,
-`shift-ov031` and `shift-handoff` links. The caller's choice of
-+0x10C and rendering the complete messages remain open.
+`shift-ov031` and `shift-handoff` links.
+
+Pass the selected bytes without a terminator as `system` to the model.
+The mode 5 reader at 0x02174738 starts drawing on the same update.
+The inserted text has its own cursor with no player-name prefix or
+font reset. The body cursor stays fixed until mode 3 resumes. An
+empty entry consumes one update. A page break discards the rest of
+the insertion. The model rejects embedded NULs, inserts of 256 bytes
+or more and unmodeled tags in the inserted text.
+
+In `std04`, [command 0x889](rpg_ws.md#timed-pauses-and-team-names)
+sets the selector before 0x882. The French `tow04` string at the same
+index is byte-identical. Its caller remains open.
+
+**Inventory.** Across all 90,671 messages, 274 contain 304 three-digit
+waits (42 of 030, 238 of 060 and 24 of 120). A further 209 messages
+contain one `\It00` each. Both profile settings parse for the union
+of these messages and those containing `@M` (946 distinct entries)
+with the sample inputs above. This count assumes a supplied system
+string and does not identify each script's selection.
+
+### Card names in system message 505
+
+**Verified in isolated calls.** The 581 pairs contain 79 occurrences
+of `\Nd00`. The `dae05` script loads SI with 0x2044 at 0x7AC3.
+At 0x7C11 it copies SI to AX and calls the setter at 0x1B15. The
+next call to 0x1AFD has AX = 0x812C and BX = 505. Bit 15 of AX
+selects **system** entry 505 even though the local group has its
+own entry at the same index.
+
+To probe the selection, start the loaded script at 0x7AC2 with
+variable 0x29CB set to 1. After dispatch of its read at 0x7AC9,
+set the VM instruction pointer at +0x48 to 0x7C11. This skips the
+scene between the two sites. Command 0x889 stores 0x2044 and
+0x882 preserves it. The two localized reads for the body matched
+the system index and text in all seven languages.
+
+In a separate test, call 0x02174C90 with +0x14 pointing to the N
+and +0x10C set to 0x2044. The branch at 0x02174E44 reads two digits
+and sets +0x120 to 4. At 0x02175D9C the reader requests `Card_InitFiles`,
+`Card_LoadAll`, `GameText_Load`, `Card_GetName`, `GameText_Free` and
+`Card_FreeAll` in order. Intercepting these calls and supplying the
+localized name for CID 0x2044 (internal index 3344) put that name
+in 0x021C9BAC and entered mode 5. Both tests passed on the base,
+`shift-ov031` and `shift-handoff` links.
+
+**Open.** Confirm the intervening script path, run the card and text
+loaders and compare the rendered name. The caption model still rejects
+`\Nd00`.
 
 ## Player name in a caption
 
@@ -251,7 +310,7 @@ requires a name. The model does not predict every possible save name.
 for the terminator and one more zero. At 255 encoded bytes, both
 profile choices must finish on a full page so that confirmation
 reads the terminator itself. The writer models printable glyphs,
-`\coNN` colors, LF, CRLF, `\n` and the [profile and font controls](#profile-alternatives-in-captions).
+`\coNN` colors, `\waNNN` waits, LF, CRLF, `\n` and the [profile and font controls](#profile-alternatives-in-captions).
 Shorten the message if it uses an unsupported control near the limit.
 
 Even 254 bytes can be too long when the last control hides the

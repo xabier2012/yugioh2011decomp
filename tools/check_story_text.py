@@ -1,4 +1,4 @@
-"""Replay the dae05 caption from the map's state switch to the next wait."""
+"""Replay story captions from the map's state switch to the next script command."""
 
 import struct
 
@@ -6,7 +6,7 @@ import lcfont
 import lz
 from check_shift import check
 from message_text import LANGUAGES
-from rpg_text import BUFFER_SIZE, caption_frames
+from rpg_text import BUFFER_SIZE, caption_updates
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -173,7 +173,7 @@ def check_caption_fonts(story, language):
             raise SystemExit(f"incorrect caption font pixels for {name}")
 
 
-def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX")):
+def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), system=None, continuation=None):
     """Execute states 14 and 1, skipping the unrelated world update and frame tail."""
     story, cpu = branch.story, branch.cpu
     addr, word = story.addr, story.word
@@ -181,6 +181,7 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX")):
     box = state + 0x3DC
     body = addr["data_ov031_021c9cac"]
     expansion = addr["data_ov031_021c9aac"]
+    lookup = addr["data_ov031_021c9bac"]
     identity = addr["gSaveProfile"] + 0x0C
     frame = addr["func_ov031_0216bd60"]
     keys = addr["data_ov028_0215b928"]
@@ -255,11 +256,14 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX")):
         check("caption line", word(box + 0x1C), line)
         check("caption color", word(box + 0x20), color)
 
-    def update(mask, mode, next_state=14):
+    def run_frame(mask, stop):
         cpu.mem_write(keys, struct.pack("<H", mask))
         for reg, value in ((UC_ARM_REG_R4, state), (UC_ARM_REG_R5, 0), (UC_ARM_REG_R6, 1)):
             cpu.reg_write(reg, value)
-        story.until(frame + 0x164, frame + 0x318, limit=8000000 if controls else 500000)
+        story.until(frame + 0x164, stop, limit=8000000 if controls else 500000)
+
+    def update(mask, mode, next_state=14):
+        run_frame(mask, frame + 0x318)
         check("caption stack", cpu.reg_read(UC_ARM_REG_SP), branch.maps.stack)
         check("caption mode", word(box), mode)
         check("caption map state", word(state + 0xC8), next_state)
@@ -304,16 +308,24 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX")):
         pixels = []
         check("caption initially visible", word(box + 0x100), 1)
         sheet = lang
-        steps = caption_frames(lang, text, profile=profile_bit, controls=controls, player=player)
-        for pos, column, line, color, glyph, name_pos in steps:
+        waited = 0
+        steps = caption_updates(lang, text, profile=profile_bit, controls=controls, player=player, system=system)
+        for pos, column, line, color, glyph, insert_pos, remaining in steps:
             waiting = line == 3 or pos > len(text)
-            in_name = name_pos is not None and glyph is not None
-            update(0, 2 if waiting else 5 if in_name else 3)
+            inserting = insert_pos is not None and glyph is not None
+            update(0, 2 if waiting else 5 if inserting else 3)
             cursor(pos, column, line, color)
-            if name_pos is not None:
-                check("player name cursor", word(box + 0x48), expansion + name_pos)
-                if cpu.mem_read(expansion, len(wrapped) + 1) != wrapped + b"\0":
-                    raise SystemExit(f"wrong player name expansion at byte {pos}")
+            check("caption delay", word(box + 0x30), remaining or 0)
+            waited += remaining is not None
+            if insert_pos is not None:
+                if text[pos - 5:pos - 2] == b"\\It":
+                    check("system text source", word(box + 0x120), 3)
+                    start, content = lookup, system
+                else:
+                    start, content = expansion, wrapped
+                check("caption insertion cursor", word(box + 0x48), start + insert_pos)
+                if cpu.mem_read(start, len(content) + 1) != content + b"\0":
+                    raise SystemExit(f"wrong caption expansion at byte {pos}")
             if observed != controls:
                 raise SystemExit(f"caption controls at {pos}: got {observed}, expected {controls}")
             if controls:
@@ -363,6 +375,24 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX")):
             check("caption pending frames", word(game + 0x28), 0)
             x, y = 8, 137
             button = 3 - button
+        if continuation is not None:
+            # Resume the original script only as far as the next dispatcher entry.
+            # Its arguments can refer to actors outside this isolated scene.
+            resume, command, ip, args = continuation
+            run_frame(0, branch.dispatch)
+            actual, position = story.command(branch.label, branch.script.code, branch.vm, branch.data)
+            check("resumed command", actual, command)
+            check("resumed IP", position, ip)
+            for i, arg in enumerate(args, 1):
+                check("resumed argument", word(branch.data + 4 * i), arg)
+            if resume not in branch.ips or branch.results:
+                raise SystemExit(f"caption did not resume at {resume:#x}")
+            branch.local_captions += 1
+            branch.caption_ticks += waited
+            if story.trace:
+                print(f"{branch.label} caption {lang}: profile {profile_bit}, {page_number} page(s), "
+                      f"{pixels} nonzero text pixels, {waited} wait ticks, resumed at {resume:#x} to {command:#x}")
+            return page_number
         update(0, 6, 5)
         if commands != [(0x888, 0x1D36, 0), (0xA01, 0x1F48, 90)] or branch.results:
             raise SystemExit(f"unexpected caption continuation {commands}, results {branch.results}")

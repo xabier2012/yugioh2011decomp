@@ -78,14 +78,20 @@ def caption_glyph(text, offset, language):
     return glyph, width
 
 
-def caption_steps(lang, text, *, profile=0, controls=None, player=None):
+def caption_steps(lang, text, *, profile=0, controls=None, player=None, system=None):
     """Predict the body cursor, column, line, ink and glyph at each update."""
-    for frame in caption_frames(lang, text, profile=profile, controls=controls, player=player):
+    for frame in caption_frames(lang, text, profile=profile, controls=controls, player=player, system=system):
         yield frame[:5]
 
 
-def caption_frames(lang, text, *, profile=0, controls=None, player=None):
-    """Include the second cursor when expanding a (profile language, encoded name) pair."""
+def caption_frames(lang, text, *, profile=0, controls=None, player=None, system=None):
+    """Include the second cursor for the player name or the selected system string."""
+    for frame in caption_updates(lang, text, profile=profile, controls=controls, player=player, system=system):
+        yield frame[:6]
+
+
+def caption_updates(lang, text, *, profile=0, controls=None, player=None, system=None):
+    """Include remaining wait ticks after each update, or None outside a wait."""
     pos = column = line = 0
     color = 15
     visible = True
@@ -123,51 +129,70 @@ def caption_frames(lang, text, *, profile=0, controls=None, player=None):
         if not visible:
             continue
         if not byte:
-            yield pos, column, line, color, None, None
+            yield pos, column, line, color, None, None, None
             return
         if byte == 10 or (byte == ord("\\") and data[pos] == ord("n")):
             pos += int(byte == ord("\\"))
             column = 40
             glyph = None
         elif byte == ord("\\"):
-            if data[pos:pos + 6] == b"Na0001":
-                if player is None:
-                    raise ValueError("player name required for dae05 caption expansion")
-                name_lang, name = player
-                if name_lang not in LANGUAGES or not name or b"\0" in name:
-                    raise ValueError("invalid dae05 player name")
-                pos += 6
-                # The dispatcher recurses into mode 5 on the same update.
-                # The @J or @E prefix consumes the first byte of the name.
-                language = int(name_lang != "j")
-                if controls is not None:
-                    controls.append((3, ord("E" if language else "J"), name[0], 1, language))
+            command = data[pos:pos + 2]
+            if command == b"wa" and data[pos + 2:pos + 5].isdigit():
+                ticks = int(data[pos + 2:pos + 5])
+                pos += 5
+                # The recursive update already consumes the first tick.
+                for remaining in reversed(range(ticks)):
+                    yield pos, column, line, color, None, None, remaining
+                continue
+            is_name = data[pos:pos + 6] == b"Na0001"
+            if is_name or (command == b"It" and data[pos + 2:pos + 4].isdigit()):
+                if is_name:
+                    if player is None:
+                        raise ValueError("player name required for dae05 caption expansion")
+                    name_lang, insert = player
+                    if name_lang not in LANGUAGES or not insert or b"\0" in insert:
+                        raise ValueError("invalid dae05 player name")
+                    pos += 6
+                    # The @J or @E prefix consumes the first byte of the name.
+                    language = int(name_lang != "j")
+                    if controls is not None:
+                        controls.append((3, ord("E" if language else "J"), insert[0], 1, language))
+                else:
+                    # The script chooses the entry. The two digits do not select it.
+                    if system is None:
+                        raise ValueError("selected system string required for caption expansion")
+                    if len(system) >= BUFFER_SIZE or b"\0" in system:
+                        raise ValueError("invalid system string for caption expansion")
+                    insert = system
+                    pos += 4
+                prefix = 2 if is_name else 0
                 offset = 0
-                while offset < len(name):
-                    if name[offset] == ord("@"):
-                        raise ValueError("unsupported control in dae05 player name")
-                    glyph, width = caption_glyph(name, offset, language)
+                while offset < len(insert):
+                    if insert[offset] == ord("@"):
+                        raise ValueError("unsupported control in caption expansion")
+                    glyph, width = caption_glyph(insert, offset, language)
                     offset += width
                     column += len(glyph)
                     if column >= 40:
                         column = 0
                         line += 1
-                    yield pos, column, line, color, glyph, 2 + offset
+                    yield pos, column, line, color, glyph, prefix + offset, None
                     if line == 3:
-                        # Confirmation resumes the body even if the name and
-                        # its font restore have not finished.
+                        # Confirmation resumes the body and discards any remaining insert.
                         if pos == len(text):
                             return
                         line = 0
                         break
                 else:
-                    language = original
-                    end = len(name) + 5  # prefix, name, @O and terminating NUL
-                    if controls is not None:
-                        controls.append((end, ord("O"), 0, 1, language))
-                    yield pos, column, line, color, None, end
+                    end = len(insert) + 1
+                    if is_name:
+                        language = original
+                        end += 4  # prefix and @O
+                        if controls is not None:
+                            controls.append((end, ord("O"), 0, 1, language))
+                    yield pos, column, line, color, None, end, None
                 continue
-            if data[pos:pos + 2] != b"co" or not data[pos + 2:pos + 4].isdigit():
+            if command != b"co" or not data[pos + 2:pos + 4].isdigit():
                 raise ValueError(f"unsupported dae05 caption control at {pos - 1:#x} in {lang}")
             color = int(data[pos + 2:pos + 4])
             pos += 4
@@ -179,7 +204,7 @@ def caption_frames(lang, text, *, profile=0, controls=None, player=None):
         if column >= 40:
             column = 0
             line += 1
-        yield pos, column, line, color, glyph, None
+        yield pos, column, line, color, glyph, None, None
         if line == 3:
             # At a page break the button handler only peeks at the
             # next byte. An exact fit leaves the terminator unread.

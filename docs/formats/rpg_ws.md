@@ -1433,6 +1433,104 @@ and check the repacked ROM with `ninja pac-sha1`. The pixel and
 script results come from Unicorn. The edited scene remains open
 for a live playthrough.
 
+#### Timed pauses and team names
+
+**Verified with the linked interpreter.** Run the [story check](../../tools/check_rpg_paths.py)
+on the original scripts. The four traces end each local caption test
+at the next command's dispatch, before it needs the surrounding scene.
+
+```sh
+python tools/check_rpg_paths.py build/eur build/eur/shift-ov031 --trace-story dae05 --trace-story spi07 --trace-story man10 --trace-story std04
+```
+
+The [test cases](../../tools/check_story_dialogue.py) run 0x0216B044
+on the loaded story path. This strips the directory and extension
+and writes the group at 0x021BCB24 + 0x500. For the waits, execution
+starts at the MOV AX eleven bytes before the call. For `std04` it
+starts at 0x3C1B. All four calls use the short wrapper at 0x1AFD.
+The game reads the speaker from `system` and the body from the local
+group through `File_ReadPart` and the localized PAC lookup.
+
+| Script | Call | Speaker / body | Languages | Resume | Next command, IP and first two arguments |
+| --- | ---: | --- | --- | ---: | --- |
+| `dae05` | 0x9781 | 203 / 542 | Italian | 0x9784 | 0x554 at 0x182E (1, 3) |
+| `spi07` | 0x3776 | 134 / 81 | French | 0x3779 | 0x552 at 0x17CA (1, 3) |
+| `man10` | 0x3A14 | 201 / 31 | French, Italian, Spanish | 0x3A17 | 0x882 at 0x1AF0 (201, 32) |
+| `std04` | 0x3C73 | 34 / 61 | French | 0x3C76 | 0x554 at 0x182E (1, 3) |
+
+The five [timed pauses](rpg_text.md#timed-pauses-and-system-strings)
+take 210 updates per profile. On every tick the check compares the
+remaining count, both text coordinates, body cursor, ink and sub
+screen tiles against the caption model. The same tests follow the
+font changes and confirmation through the return to the script.
+
+**Choosing a team.** At 0x3C1E the script calls 0x1D65 to read
+variable 14 with command 0x901. Each branch calls 0x1B15, which
+stores command 0x889 at 0x1B1E. The ARM dispatcher calls 0x021648EC
+from 0x02166614. The setter writes its argument at map state +0x4E8,
+also caption +0x10C. The third argument to 0x882 is −1, so the
+conditional store in 0x02164748 preserves this value.
+
+| Variable 14 | Call to 0x1B15 | System entry |
+| --- | --- | --- |
+| 1 through 5 | 0x3C3D, 0x3C45, 0x3C4D, 0x3C55, 0x3C5D | 196 through 200 |
+| Other (tested −1, 0 and 6) | 0x3C65 | 169 |
+
+The French body contains `\It00`. The two additional reads at
+0x02175D30 and 0x02175D94 must fetch the selected index pair and
+the corresponding text range. The replay compares the inserted
+string, its cursor and each draw. With two profiles and eight values
+this adds 16 returns to the ten wait cases, for 26 per link.
+
+The corresponding sequence in `tow04` calls 0x1AFD at 0x3875 with
+speaker 202 and message 3. No literal MOV BX, 61 was found there.
+A separate check places French `tow04` message 61 in the suspended
+`dae05` box. It runs both `\It00` and `\It99` with selectors −1 and
+9. The reads select entries 10 and 9 respectively, and the script
+returns to 0x9A42. This does not establish a live caller in `tow04`.
+
+**Reproduce the edit.** [Export the messages](rpg_text.md#edit-a-message)
+and copy these seven JSON Lines files into `extract/eur_pac/teams`.
+The table shows the decoded text. In JSON, double each backslash
+as in `"\\wa007"`.
+
+| File | ID | Change |
+| --- | ---: | --- |
+| `dae05_i.jsonl` | 542 | Replace `\wa060` with `\wa007` |
+| `spi07_f.jsonl` | 81 | Replace `\wa060` with `\wa000` |
+| `man10_f.jsonl` | 31 | Replace `\wa030` with `\wa001` |
+| `man10_i.jsonl` | 31 | Replace `\wa030` with `\wa100` |
+| `man10_s.jsonl` | 31 | Replace `\wa030` with `\wa002\wa003` |
+| `std04_f.jsonl` | 61 | Replace `\It00` with `\It99` |
+| `system_f.jsonl` | 169, 196 | Set the text to `Team Zero` and `Team One` respectively |
+
+```sh
+python tools/configure.py eur --rpg-text extract/eur_pac/teams
+ninja pac
+python tools/check_rpg_paths.py build/eur build/eur/shift build/eur/shift-ov031 build/eur/shift-handoff --rom build/eur/pac/yugioh2011_eur.nds --trace-story dae05 --trace-story spi07 --trace-story man10 --trace-story std04
+python tools/configure.py eur
+ninja pac-sha1
+```
+
+The seven text members and only the `man10` Spanish and `system`
+French indexes changed. Each link returned 26 times with 226 total
+wait ticks instead of 420. The altered digits in `std04` preserved
+the selection. With profile bit 20 clear, the page for entry 169
+changed from 1,593 to 1,769 nonzero text pixels and the page for
+entry 196 from 2,048 to 1,759. With the bit set the counts changed
+from 1,664 to 1,840 and from 2,119 to 1,830. Restoring the default
+configuration reproduced the original ROM. In melonDS 1.1 the edited
+ROM produced the same first save as the base build and reached the
+English New Game fade with a fresh save.
+
+**Negative controls.** In the base, `shift-ov031` and `shift-handoff`
+builds the replay rejected each of eight separate in-memory changes.
+Three changed the wait store, decrement or writeback at 0x02174ED8,
+0x021757E8 and 0x021757F0. Five changed the selector store at
+0x021648F4, digit consumption at 0x02174F0C, group store at
+0x02174F28, entry load at 0x02175D10 or cursor increment at 0x0217476C.
+The checks run in Unicorn. The edited scenes remain open in play.
+
 #### Gate models in crs01
 
 Call 0x6A82 reads flag 0x2898. The clear case calls 0x10A from

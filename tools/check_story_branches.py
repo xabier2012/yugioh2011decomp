@@ -1,4 +1,4 @@
-"""Resume the linked VM after the initial maps in crs01 and dae05.
+"""Resume the linked VM after initial maps or at selected caption calls.
 
 Run through check_rpg_paths.py build/eur --trace-story crs01 --trace-story dae05.
 """
@@ -14,7 +14,7 @@ import rader_map
 import rpg_refs
 import rpg_ws
 from check_shift import check
-from check_story_dialogue import dialogue_cases
+from check_story_dialogue import CAPTIONS, caption_cases, dialogue_cases
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -32,7 +32,8 @@ WRAPPERS = {
     0x81: (0x1C4, 0x1D3), 0x84: (0x264, 0x289), 0x108: (0x48A, 0x4D6),
     0x308: (0xABF, 0xB01),
     0x30C: (0xBE0, 0xC22), 0x400: (0x1686, 0x1695), 0x480: (0x16A0, 0x16AF),
-    0x882: (0x1AFD, 0x1AF0), 0x900: (0x1D41, 0x1D5A), 0x901: (0x1D65, 0x1D74),
+    0x882: (0x1AFD, 0x1AF0), 0x889: (0x1B15, 0x1B24),
+    0x900: (0x1D41, 0x1D5A), 0x901: (0x1D65, 0x1D74),
     0xA01: (0x1F39, 0x1F48),
 }
 
@@ -71,6 +72,7 @@ class StoryBranches:
         self.missing = []
         self.loads = self.transforms = self.waits = 0
         self.minimaps = self.dialogues = self.resumed = 0
+        self.local_captions = self.caption_ticks = 0
         self.cpu.mem_map(0x06600000, 0x20000)
         self.cpu.mem_map(0x068A0000, 0x1000)
         self.cpu.mem_map(0x04001000, 0x1000)
@@ -78,6 +80,8 @@ class StoryBranches:
         self.cpu.mem_map(0x06200000, 0x21000)
 
     def report(self, root):
+        if self.local_captions:
+            print(f"{root} local captions: {self.local_captions} script returns, {self.caption_ticks} wait ticks")
         if self.gates or self.missing:
             print(f"{root} crs01: {self.gates} gate loads, {len(self.missing)} missing paths")
             for path in self.missing:
@@ -88,12 +92,22 @@ class StoryBranches:
             print(f"{root} dae05 resources: {self.minimaps} minimaps, {self.dialogues} dialogues in 7 languages, "
                   f"{self.resumed} caption returns")
 
-    def check(self, stem, script):
-        if stem not in ("crs01", "dae05"):
-            return
+    def bind(self, script):
         self.script = script
         self.base = self.story.word(self.vm + 0x28)
         self.data = self.story.word(self.vm + 0x24)
+
+    def captions(self, stem, script):
+        if stem not in CAPTIONS:
+            return
+        self.bind(script)
+        with self.maps.isolated():
+            caption_cases(self, stem)
+
+    def check(self, stem, script):
+        if stem not in ("crs01", "dae05"):
+            return
+        self.bind(script)
         check("last map return", self.cpu.reg_read(UC_ARM_REG_PC), self.returned)
         if stem == "crs01":
             with self.case("crs01 direct map commands", {}):
@@ -157,9 +171,12 @@ class StoryBranches:
                 cpu.mem_write(self.settings, settings)
                 resume()
 
-    def expect(self, call, command, *args, resume=None):
+    def expect(self, call, command, *args, resume=None, start=None):
         self.ips, self.results = [], []
-        self.story.until(self.story.addr[resume] if resume else self.returned, self.dispatch)
+        if start is not None:
+            self.story.start_map_window(start, self.data)
+        else:
+            self.story.until(self.story.addr[resume] if resume else self.returned, self.dispatch)
         actual, ip = self.story.command(self.label, self.script.code, self.vm, self.data)
         wrapper, expected_ip = WRAPPERS[command]
         check(self.label + " command", actual, command)

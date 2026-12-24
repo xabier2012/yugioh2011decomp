@@ -507,6 +507,7 @@ class StoryReplay(Replay):
         initial = bytes(cpu.mem_read(start, size))
         registers = cpu.context_save()
         try:
+            self.branches.captions(stem, script)
             # Case, selector input, slot, return offsets from the selector and VM.
             for case, key, slot, selected, returned in (
                 (3, 2, 2, 0xE8, 0x104),

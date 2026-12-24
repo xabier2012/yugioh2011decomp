@@ -2,6 +2,8 @@
 
 import struct
 from collections import Counter, deque
+from contextlib import contextmanager
+from itertools import product
 
 import pac
 import rpg_refs
@@ -80,7 +82,40 @@ def message(archives, language, index, group="system"):
     ]
 
 
-def check_dialogue(branch, language, *, alternate=None):
+@contextmanager
+def dialogue_reads(story, lang, parts, buffer):
+    """Check localized reads even when intervening font loads use the same PAC hooks."""
+    requests = deque(parts)
+    reads = []
+    temp = story.addr["data_ov031_021c9dac"]
+
+    def part(uc, pc, size, user):
+        if not requests or story.pending_lookup:
+            raise SystemExit("unexpected dialogue read")
+        path, blob, offset, length = requests.popleft()
+        story.expect(UC_ARM_REG_R0, buffer, path)
+        check("dialogue read target", uc.reg_read(UC_ARM_REG_R1), temp)
+        check("dialogue read offset", uc.reg_read(UC_ARM_REG_R2), offset)
+        check("dialogue read length", uc.reg_read(UC_ARM_REG_R3), length)
+        # Keep File_OpenLocalized and the PAC lookup in the execution path.
+        story.path, story.blob = path.replace("#", lang), blob
+        story.buffer, story.pending_lookup = buffer - 0x114, True
+        reads.append((len(story.reads), (offset, length)))
+
+    pc = story.addr["File_ReadPart"]
+    hook = story.cpu.hook_add(UC_HOOK_CODE, part, begin=pc, end=pc)
+    try:
+        yield
+    finally:
+        story.cpu.hook_del(hook)
+    if requests or story.pending_lookup or story.requests:
+        raise SystemExit("unfinished dialogue reads")
+    for start, expected in reads:
+        if story.reads[start:start + 1] != [expected]:
+            raise SystemExit(f"missing dialogue range {expected}")
+
+
+def check_dialogue(branch, language, *, alternate=None, local=None):
     """Run the pending 0x882 command or an isolated 0x883 call with the same stack."""
     story, cpu = branch.story, branch.cpu
     state = story.state
@@ -88,8 +123,11 @@ def check_dialogue(branch, language, *, alternate=None):
     stack = bytes(cpu.mem_read(sp, branch.maps.stack - sp))
     name = story.addr["data_ov031_021c9a46"]
     body = story.addr["data_ov031_021c9cac"]
-    temp = story.addr["data_ov031_021c9dac"]
-    if alternate:
+    group = "system"
+    if local:
+        group, speaker, second = local
+        stored = speaker
+    elif alternate:
         first, second, third, fourth, speaker = alternate
         cpu.mem_write(branch.data, struct.pack("<5I", 0x883, first, second, third, fourth))
         cpu.reg_write(UC_ARM_REG_R0, 0x883)
@@ -98,35 +136,21 @@ def check_dialogue(branch, language, *, alternate=None):
         speaker, second, stored = 300, 451, 0x812C
     lang = LANGUAGES[language]
     title, index_reads = message(story.archives, lang, speaker)
-    text, text_reads = message(story.archives, lang, second)
-    requests = deque(index_reads + text_reads)
+    text, text_reads = message(story.archives, lang, second, group)
+    requests = index_reads + text_reads
     reads = [(offset, length) for _, _, offset, length in requests]
     cpu.mem_write(branch.settings, struct.pack("<I", 0xA5A5F85A | language << 8))
-    cpu.mem_write(state + 0x4E8, struct.pack("<I", 0x1234))
+    selection = story.word(state + 0x4E8) if local else 0x1234
+    if not local:
+        cpu.mem_write(state + 0x4E8, struct.pack("<I", selection))
     cpu.mem_write(name, b"\xA5" * rpg_text.NAME_SIZE)
     cpu.mem_write(body, b"\xA5" * rpg_text.BUFFER_SIZE)
     story.reads = []
 
-    def part(uc, pc, size, user):
-        if not requests or story.pending_lookup:
-            raise SystemExit("unexpected dialogue read")
-        path, blob, offset, length = requests.popleft()
-        story.expect(UC_ARM_REG_R0, sp - 0x148, path)
-        check("dialogue read target", uc.reg_read(UC_ARM_REG_R1), temp)
-        check("dialogue read offset", uc.reg_read(UC_ARM_REG_R2), offset)
-        check("dialogue read length", uc.reg_read(UC_ARM_REG_R3), length)
-        # Keep File_OpenLocalized and the PAC lookup in the execution path.
-        story.path, story.blob = path.replace("#", lang), blob
-        story.buffer, story.pending_lookup = sp - 0x25C, True
-
-    pc = story.addr["File_ReadPart"]
-    hook = cpu.hook_add(UC_HOOK_CODE, part, begin=pc, end=pc)
-    try:
+    with dialogue_reads(story, lang, requests, sp - 0x148):
         branch.finish()
-    finally:
-        cpu.hook_del(hook)
-    if story.reads != reads or requests or story.pending_lookup or story.requests:
-        raise SystemExit(f"unexpected system dialogue reads {story.reads}")
+    if story.reads != reads:
+        raise SystemExit(f"unexpected dialogue reads {story.reads}")
     check("dialogue wait at dispatch return", story.word(branch.vm + 0x14), 2)
     check("dialogue stack", cpu.reg_read(UC_ARM_REG_SP), sp)
     if cpu.mem_read(sp, len(stack)) != stack:
@@ -136,11 +160,11 @@ def check_dialogue(branch, language, *, alternate=None):
         (body, text.ljust(rpg_text.BUFFER_SIZE, b"\0")),
     ):
         if cpu.mem_read(address, len(expected)) != expected:
-            raise SystemExit(f"system dialogue mismatch at {address:#x} in {lang}")
+            raise SystemExit(f"{group} dialogue mismatch at {address:#x} in {lang}")
     for offset, value in (
         (0x3DC, 3), (0x3E0, name), (0x3E4, body), (0x3F0, body),
-        (0x4E0, stored), (0x4E4, second), (0x4E8, 0x1234),
-        (0x4FC, 2), (0xC8, 14), (0xE8, 0),
+        (0x4E0, stored), (0x4E4, second), (0x4E8, selection),
+        (0x4FC, 1 if local else 2), (0xC8, 14), (0xE8, 0),
     ):
         check(f"dialogue state +{offset:#x}", story.word(state + offset), value)
     if alternate:
@@ -153,8 +177,10 @@ def check_dialogue(branch, language, *, alternate=None):
     check("VM stack after dialogue", cpu.reg_read(UC_ARM_REG_SP), branch.maps.stack)
     branch.maps.check_live(branch.maps.live)
     if story.trace:
-        print(f"{branch.label} system {lang}: {speaker}/{second}, offsets {reads[1][0]}/{reads[3][0]}, "
+        print(f"{branch.label} {group} {lang}: {speaker}/{second}, offsets {reads[1][0]}/{reads[3][0]}, "
               f"{len(title)}/{len(text)} bytes")
+    if local:
+        return text
     if not alternate:
         if branch.waits == 1:
             # Exercise original alternatives in the same caption reader.
@@ -165,9 +191,82 @@ def check_dialogue(branch, language, *, alternate=None):
             if lang in "jegfi":
                 name_example, _ = message(story.archives, lang, 42, "bad02")
             check_page_breaks(branch, lang, example, name_example)
+            if lang == "f":
+                check_lookup_defaults(branch, lang)
         # Each pair of waits covers A and B for the same profile bit.
         play_caption(branch, lang, text, profile_bit=(branch.waits - 1) // 2)
         branch.after_caption()
+
+
+def play_lookup(branch, lang, text, bit, selector, continuation=None):
+    """Read the selected system entry through the linked mode 3 to mode 5 transition."""
+    story = branch.story
+    entry = 10 if selector == -1 else selector
+    insert, parts = message(story.archives, lang, entry)
+    with dialogue_reads(story, lang, parts, branch.maps.stack - 0x188):
+        pages = play_caption(branch, lang, text, profile_bit=bit, system=insert, continuation=continuation)
+    check("system selection after expansion", story.word(story.state + 0x4E8), entry)
+    return pages
+
+
+def check_lookup_defaults(branch, lang):
+    """Replay the tow04 string in the suspended dae05 box without assuming a tow04 caller."""
+    story, cpu = branch.story, branch.cpu
+    text, _ = message(story.archives, lang, 61, "tow04")
+    saved = cpu.context_save()
+    for bit, selector in enumerate((-1, 9)):
+        for sample in (text, text.replace(b"\\It00", b"\\It99")):
+            with branch.maps.saved_allocations():
+                try:
+                    cpu.mem_write(story.state + 0x4E8, struct.pack("<i", selector))
+                    cpu.mem_write(story.addr["data_ov031_021c9cac"], sample.ljust(rpg_text.BUFFER_SIZE, b"\0"))
+                    play_lookup(branch, lang, sample, bit, selector)
+                finally:
+                    cpu.context_restore(saved)
+
+
+# Dialogue call, speaker, message, languages, next command with its IP and first arguments.
+CAPTIONS = {
+    "dae05": (0x9781, 203, 542, "i", (0x554, 0x182E, (1, 3))),
+    "spi07": (0x3776, 134, 81, "f", (0x552, 0x17CA, (1, 3))),
+    "man10": (0x3A14, 201, 31, "fis", (0x882, 0x1AF0, (201, 32))),
+    "std04": (0x3C73, 34, 61, "f", (0x554, 0x182E, (1, 3))),
+}
+
+
+def select_team(branch, value):
+    """Run the variable read, conditional jumps and 0x889 setter before std04 message 61."""
+    branch.expect(0x3C1E, 0x901, 14, start=0x3C1B)
+    branch.finish(value)
+    selector = 195 + value if 1 <= value <= 5 else 169
+    call = 0x3C35 + 8 * value if 1 <= value <= 5 else 0x3C65
+    branch.expect(call, 0x889, selector)
+    branch.finish()
+    check("script system selection", branch.story.word(branch.story.state + 0x4E8), selector)
+    return selector
+
+
+def caption_cases(branch, stem):
+    """Start at the script's argument setup and follow both profiles until the next command."""
+    story, cpu = branch.story, branch.cpu
+    call, speaker, index, languages, following = CAPTIONS[stem]
+    continuation = (call + 3, *following)
+    teams = range(-1, 7) if stem == "std04" else (None,)
+    for lang, bit, team in product(languages, (0, 1), teams):
+        label = f"{stem} {index}" + (f" variable 14={team}" if team is not None else "")
+        with branch.case(label, {14: team} if team is not None else {}):
+            # The normal map dispatcher extracts the stem after loading the script.
+            story.call("func_ov031_0216b044", story.state + 0x500)
+            if cpu.mem_read(story.state + 0x500, len(stem) + 1) != stem.encode() + b"\0":
+                raise SystemExit(f"{stem}: incorrect dialogue group")
+            selector = select_team(branch, team) if team is not None else None
+            start = call - 11 if selector is None else None  # MOV AX before the short wrapper
+            branch.expect(call, 0x882, speaker, index, 0xFFFFFFFF, 0, 1, start=start)
+            text = check_dialogue(branch, LANGUAGES.index(lang), local=(stem, speaker, index))
+            if selector is None:
+                play_caption(branch, lang, text, profile_bit=bit, continuation=continuation)
+            else:
+                play_lookup(branch, lang, text, bit, selector, continuation)
 
 
 def dialogue_cases(branch):

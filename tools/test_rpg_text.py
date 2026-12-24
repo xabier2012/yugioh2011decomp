@@ -117,6 +117,56 @@ def test_caption_hidden_and_repeated_player_names():
     ]
 
 
+@pytest.mark.parametrize("ticks", [0, 1, 2, 30, 60, 999])
+def test_caption_wait_counts_the_dispatch_update(ticks):
+    text = b"A\\wa%03dZ" % ticks
+    frames = list(rpg.caption_updates("e", text))
+    assert frames[0] == (1, 1, 0, 15, b"A", None, None)
+    assert frames[1:-2] == [(7, 1, 0, 15, None, None, n) for n in reversed(range(ticks))]
+    assert frames[-2:] == [(8, 2, 0, 15, b"Z", None, None), (9, 2, 0, 15, None, None, None)]
+
+
+def test_caption_waits_across_branches_and_pages():
+    text = b"@M\\wa002@F\\wa001@OZ\\wa002"
+    for bit, expected in ((0, [1, 0, 1, 0]), (1, [0, 1, 0])):
+        frames = list(rpg.caption_updates("e", text, profile=bit))
+        assert [f[-1] for f in frames if f[-1] is not None] == expected
+        assert [f[4] for f in frames if f[4]] == [b"Z"]
+    assert list(rpg.caption_steps("e", b"A" * 120 + b"\\wa001Z"))[-3:] == [
+        (126, 0, 0, 15, None), (127, 1, 0, 15, b"Z"), (128, 1, 0, 15, None),
+    ]
+
+
+@pytest.mark.parametrize("digits", [b"00", b"09", b"99"])
+def test_caption_system_insert_uses_script_selection(digits):
+    controls = []
+    frames = rpg.caption_frames("e", b"\\co03\\It" + digits + b"Z", system=b"AB", controls=controls)
+    assert list(frames) == [
+        (10, 1, 0, 3, b"A", 1), (10, 2, 0, 3, b"B", 2), (10, 2, 0, 3, None, 3),
+        (11, 3, 0, 3, b"Z", None), (12, 3, 0, 3, None, None),
+    ]
+    assert controls == []
+
+
+def test_caption_system_insert_empty_hidden_and_truncated():
+    assert list(rpg.caption_frames("e", b"\\It00", system=b"")) == [
+        (5, 0, 0, 15, None, 1), (6, 0, 0, 15, None, None),
+    ]
+    assert next(rpg.caption_steps("e", b"@M\\It00@OZ", profile=1)) == (10, 1, 0, 15, b"Z")
+    frames = rpg.caption_frames("j", b"A" * 118 + b"\\It00Z", system=b"\x82\xa0X")
+    assert list(frames)[-3:] == [
+        (123, 0, 3, 15, b"\x82\xa0", 2), (124, 1, 0, 15, b"Z", None), (125, 1, 0, 15, None, None),
+    ]
+
+
+@pytest.mark.parametrize("system,reason", [
+    (None, "required"), (b"A\0B", "invalid"), (b"A" * 256, "invalid"), (b"@M", "unsupported"),
+])
+def test_caption_system_insert_limits(system, reason):
+    with pytest.raises(ValueError, match=reason):
+        list(rpg.caption_steps("e", b"\\It00", system=system))
+
+
 def test_caption_name_cut_off_by_page_break():
     # The next page resumes after the escape. The skipped @O leaves the Latin font active.
     prefix = b"X" * 59 + b"\\Na0001"
@@ -175,6 +225,8 @@ def test_caption_wrap_and_line_break():
 
 
 @pytest.mark.parametrize("text, reason", [
+    (b"\\wa01", "unsupported"), (b"\\wa0A0", "unsupported"),
+    (b"\\It0", "unsupported"), (b"\\It1X", "unsupported"),
     (b"\\co0", "unsupported"), (b"\\coA5", "unsupported"), (b"@", "unsupported"),
     (b"\x81", "truncated"),
 ])

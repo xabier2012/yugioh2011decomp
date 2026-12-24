@@ -1372,6 +1372,67 @@ These checks run in Unicorn. In melonDS 1.1 the edited ROM matched
 the original 65,536-byte first save and reached the English New Game
 fade. The edited scene still needs a live playthrough.
 
+#### Player names in dae05
+
+The [caption replay](../../tools/check_story_text.py) follows
+[`\Na0001`](rpg_text.md#player-name-in-a-caption) from the body
+through the name and back to the 90-tick wait. At 0x021758DC the
+command sets mode 5. The recursive call at 0x021758E4 draws the
+first name glyph on the same update. The test compares the body
+cursor at +0x14 and the name cursor at +0x48, checks both returns
+from 0x021751FC and compares the sub BG pixels after every update.
+
+Each link adds 46 cases with the script suspended at command 0x882.
+
+- Ten use `bad02` message 42 in Japanese, English, German, French and
+  Italian. Each runs with a Latin name and a mixed Japanese name.
+- Twenty-eight cover two substitutions in a row and a substitution
+  in one profile branch. Hidden names leave the font unchanged.
+- Seven put the first letter in column 38 of the third line. The
+  screen shows MA from MAX, then Y on the next page. In Korean, Y
+  stays one column wide because the name's font reset was skipped.
+- One checks Korean punctuation after the name. The reader adds 32
+  to the ASCII slots for `!`, `?`, `.`, `:`, comma and double quote
+  in the wide sheet. It maps the tilde to 0x8160. At height 12 the
+  shift at 0x02002F80 is five pixels for a period and four for comma
+  and double quote.
+
+**Reproduce the edit.** Export [the messages](rpg_text.md#edit-a-message)
+and copy the seven `system_*.jsonl` files to a separate directory.
+Set the text of ID 451 in each file to the following JSON string.
+
+```json
+"\\co03@M\\Na0001@FX@O!\\n\\Na0001Z"
+```
+
+```sh
+python tools/configure.py eur --rpg-text extract/eur_pac/names
+ninja pac
+python tools/check_rpg_paths.py build/eur build/eur/shift build/eur/shift-ov031 build/eur/shift-handoff --rom build/eur/pac/yugioh2011_eur.nds --trace-story dae05
+```
+
+Only the seven system text files and their indexes changed. With
+the test name MAX the first line reads MAX! or X!, depending on
+profile bit 20. Both branches show MAXZ on the next line. The table
+counts nonzero pixels before confirmation, including the shadow.
+
+| Languages | Bit clear | Bit set |
+| --- | ---: | ---: |
+| Japanese and the five European languages | 294 | 205 |
+| Korean | 312 | 225 |
+
+All 28 reads of the edited message per link returned to 0x9A42 and
+reached the next wait. Removing either the one-byte draw at
+0x02174848 or the two-byte draw at 0x02174930 failed the comparison.
+The static checker also rejected one-bit changes to each of the
+six name pointers at 0x021751E8 and 0x02175C4C–0x02175C5C across
+the 17 shift layouts.
+
+Restore the default configuration with `python tools/configure.py eur`
+and check the repacked ROM with `ninja pac-sha1`. The pixel and
+script results come from Unicorn. The edited scene remains open
+for a live playthrough.
+
 #### Gate models in crs01
 
 Call 0x6A82 reads flag 0x2898. The clear case calls 0x10A from

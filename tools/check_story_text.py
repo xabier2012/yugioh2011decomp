@@ -5,7 +5,8 @@ import struct
 import lcfont
 import lz
 from check_shift import check
-from rpg_text import BUFFER_SIZE, caption_steps
+from message_text import LANGUAGES
+from rpg_text import BUFFER_SIZE, caption_frames
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -49,13 +50,20 @@ def load_caption_fonts(story):
 def caption_bitmap(sheets, lang, glyph):
     """Read the expected row bits from the ROM, independently of the linked renderer."""
     code = int.from_bytes(glyph, "big")
-    name = LATIN if len(glyph) == 1 else KOREAN if lang == "k" else JAPANESE
-    slot, _, _ = lcfont.locate(name, code, alternate=name == KOREAN)
+    name = KOREAN if lang == "k" else LATIN if len(glyph) == 1 else JAPANESE
+    if name == KOREAN and 0x20 <= code < 0x7E:
+        # 0x02004870 adds 32 for ASCII punctuation in the wide sheet.
+        slot = code + 32
+    else:
+        if name == KOREAN and code == 0x7E:
+            code = 0x8160
+        slot, _, _ = lcfont.locate(name, code, alternate=name == KOREAN)
     stride = lcfont.FONTS[name].row_bytes * 12
     data = sheets[name][slot * stride:(slot + 1) * stride]
-    if name == KOREAN and code == 0xA1A4:
-        # The Korean reader shifts the middle dot before blitting.
-        return b"".join(((row << 4) & 0xFFFF).to_bytes(2, "big") for row, in struct.iter_unpack(">H", data))
+    if name == KOREAN and code in (0x22, 0x2C, 0x2E, 0xA1A4):
+        # 0x02002F80 supplies these shifts for 12-pixel punctuation.
+        shift = 5 if code == 0x2E else 4
+        return b"".join(((row << shift) & 0xFFFF).to_bytes(2, "big") for row, in struct.iter_unpack(">H", data))
     return data
 
 
@@ -88,7 +96,7 @@ def check_page(cpu, expected, lang, pos):
         check(f"caption {lang} at byte {pos}, sub BG offset {offset:#x}", actual[offset], expected[offset])
 
 
-def check_page_breaks(branch, lang, example):
+def check_page_breaks(branch, lang, example, name_example):
     """Replay extra messages from the suspended 0x882 command without changing the PAC."""
     cpu = branch.cpu
     addr = branch.story.addr
@@ -112,13 +120,27 @@ def check_page_breaks(branch, lang, example):
             ):
                 samples.append((text, 1, bit))
     saved = cpu.context_save()
-    for text, pages, bit in samples:
+
+    def replay(text, pages, bit, player):
         with branch.maps.saved_allocations():
             try:
                 cpu.mem_write(body, text.ljust(BUFFER_SIZE, b"\0"))
-                check("caption page count", play_caption(branch, lang, text, profile_bit=bit), pages)
+                actual = play_caption(branch, lang, text, profile_bit=bit, player=player)
+                check("caption page count", actual, pages)
             finally:
                 cpu.context_restore(saved)
+
+    for text, pages, bit in samples:
+        replay(text, pages, bit, None)
+    for bit, player in enumerate((("e", b"MAX"), ("j", b"X\x82\xa0"))):
+        if name_example is not None:
+            replay(name_example, 1, bit, player)
+        replay(b"\\co03A\\Na0001\\Na0001Z", 1, bit, player)
+        replay(b"@M\\Na0001@FX@O!", 1, bit, player)
+    # A full page discards the tail of the name, including its font reset.
+    replay(b"X" * (59 if lang == "k" else 118) + b"\\Na0001Y", 2, 0, ("e", b"MAX"))
+    if lang == "k":
+        replay(b'\\Na0001!?.:~,"', 1, 0, ("e", b"MAX"))
 
 
 def request_caption_fonts(story, language, buffer):
@@ -151,13 +173,15 @@ def check_caption_fonts(story, language):
             raise SystemExit(f"incorrect caption font pixels for {name}")
 
 
-def play_caption(branch, lang, text, *, profile_bit):
+def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX")):
     """Execute states 14 and 1, skipping the unrelated world update and frame tail."""
     story, cpu = branch.story, branch.cpu
     addr, word = story.addr, story.word
     state = story.state
     box = state + 0x3DC
     body = addr["data_ov031_021c9cac"]
+    expansion = addr["data_ov031_021c9aac"]
+    identity = addr["gSaveProfile"] + 0x0C
     frame = addr["func_ov031_0216bd60"]
     keys = addr["data_ov028_0215b928"]
     font = addr["data_020b2474"]
@@ -169,7 +193,7 @@ def play_caption(branch, lang, text, *, profile_bit):
     # The outer case already saves the heap, overlay BSS and game state.
     saved = [(site, bytes(cpu.mem_read(site, count))) for site, count in (
         (addr["data_020b258c"], 0x60), (font - 8, 0x28),
-        (keys, 2), (profile, 4), (flag, 4), (actor + 0x5B, 1),
+        (keys, 2), (profile, 4), (flag, 4), (identity, 5), (actor + 0x5B, 1),
         (scratch + 8, 3), (addr["data_ov031_021868b0"] + 0x10, 8),
         (0x04001000, 4), (0x04001050, 4), (SUB_BG, PAGE_BYTES + 4),
     )]
@@ -211,10 +235,15 @@ def play_caption(branch, lang, text, *, profile_bit):
             check("caption selected language", word(addr["gTextState"] + 0x24), language)
             request_caption_fonts(story, language, uc.reg_read(UC_ARM_REG_SP) - 0x38)
             return
-        pos = word(box + 0x14) - body
-        if not 3 <= pos <= len(text) + 1 or text[pos - 3] != ord("@"):
-            raise SystemExit(f"unexpected control return at byte {pos}")
-        tag = text[pos - 2]
+        if name == "name tag":
+            pos = word(box + 0x48) - expansion
+            source = wrapped
+        else:
+            pos = word(box + 0x14) - body
+            source = text
+        if not 3 <= pos <= len(source) + 1 or source[pos - 3] != ord("@"):
+            raise SystemExit(f"unexpected {name} return at byte {pos}")
+        tag = source[pos - 2]
         byte = uc.reg_read(UC_ARM_REG_R0)
         observed.append((pos, tag, byte, word(box + 0x100), language))
         if tag in b"O0JE":
@@ -245,9 +274,19 @@ def play_caption(branch, lang, text, *, profile_bit):
 
     try:
         cpu.mem_write(flag, struct.pack("<I", (word(flag) & ~(1 << 20)) | profile_bit << 20))
+        wrapped = b""
+        if player is not None:
+            name_lang, name = player
+            check("test profile name length", len(name), 3)
+            cpu.mem_write(identity, bytes([LANGUAGES.index(name_lang)]) + name + b"\0")
+            wrapped = (b"@J" if name_lang == "j" else b"@E") + name + b"@O"
         hooks.append(cpu.hook_add(UC_HOOK_CODE, dispatch, begin=branch.dispatch, end=branch.dispatch))
-        # First instruction after 0x02175848, before the returned byte is processed.
-        for name, pc in (("tag", addr["func_ov031_0217579c"] + 0xB0), ("loader", addr["func_020030f0"])):
+        # Inspect the returned byte in both callers before it is processed.
+        for name, pc in (
+            ("tag", addr["func_ov031_0217579c"] + 0xB0),
+            ("name tag", addr["func_ov031_02174738"] + 0x64),
+            ("loader", addr["func_020030f0"]),
+        ):
             hooks.append(cpu.hook_add(UC_HOOK_CODE, control, name, begin=pc, end=pc))
         confirm = ["func_ov031_0217796c", "Sound_Update", "OS_WaitVBlankIntr"]
         for name in ["func_02006274", *confirm]:
@@ -265,11 +304,16 @@ def play_caption(branch, lang, text, *, profile_bit):
         pixels = []
         check("caption initially visible", word(box + 0x100), 1)
         sheet = lang
-        steps = caption_steps(lang, text, profile=profile_bit, controls=controls)
-        for pos, column, line, color, glyph in steps:
+        steps = caption_frames(lang, text, profile=profile_bit, controls=controls, player=player)
+        for pos, column, line, color, glyph, name_pos in steps:
             waiting = line == 3 or pos > len(text)
-            update(0, 2 if waiting else 3)
+            in_name = name_pos is not None and glyph is not None
+            update(0, 2 if waiting else 5 if in_name else 3)
             cursor(pos, column, line, color)
+            if name_pos is not None:
+                check("player name cursor", word(box + 0x48), expansion + name_pos)
+                if cpu.mem_read(expansion, len(wrapped) + 1) != wrapped + b"\0":
+                    raise SystemExit(f"wrong player name expansion at byte {pos}")
             if observed != controls:
                 raise SystemExit(f"caption controls at {pos}: got {observed}, expected {controls}")
             if controls:

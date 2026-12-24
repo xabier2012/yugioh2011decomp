@@ -63,8 +63,29 @@ def filenames(source: Path) -> tuple[str, str, str]:
     return f"{group}_idx_{lang}.bin", f"{group}_txt_{lang}.bin", lang
 
 
-def caption_steps(lang, text, *, profile=0, controls=None):
-    """Predict each update of the dae05 caption for bit 20 of the profile word."""
+def caption_glyph(text, offset, language):
+    """Return the rendered bytes and the number of source bytes consumed."""
+    byte = text[offset]
+    width = 2 if language != 1 and byte >= 128 else 1
+    glyph = text[offset:offset + width]
+    if len(glyph) != width:
+        raise ValueError(f"truncated dae05 caption glyph at {offset:#x}")
+    if language == 6 and width == 1 and (glyph.isalnum() or glyph == b"-"):
+        # The Korean path uses the Shift-JIS full-width Latin repertoire.
+        glyph = chr(byte + 0xFEE0).encode("cp932")
+    elif language == 1:
+        glyph = {0xB7: b"\x95", 0xBC: b"\x8c", 0xBD: b"\x9c"}.get(byte, glyph)
+    return glyph, width
+
+
+def caption_steps(lang, text, *, profile=0, controls=None, player=None):
+    """Predict the body cursor, column, line, ink and glyph at each update."""
+    for frame in caption_frames(lang, text, profile=profile, controls=controls, player=player):
+        yield frame[:5]
+
+
+def caption_frames(lang, text, *, profile=0, controls=None, player=None):
+    """Include the second cursor when expanding a (profile language, encoded name) pair."""
     pos = column = line = 0
     color = 15
     visible = True
@@ -102,34 +123,63 @@ def caption_steps(lang, text, *, profile=0, controls=None):
         if not visible:
             continue
         if not byte:
-            yield pos, column, line, color, None
+            yield pos, column, line, color, None, None
             return
         if byte == 10 or (byte == ord("\\") and data[pos] == ord("n")):
             pos += int(byte == ord("\\"))
             column = 40
             glyph = None
         elif byte == ord("\\"):
+            if data[pos:pos + 6] == b"Na0001":
+                if player is None:
+                    raise ValueError("player name required for dae05 caption expansion")
+                name_lang, name = player
+                if name_lang not in LANGUAGES or not name or b"\0" in name:
+                    raise ValueError("invalid dae05 player name")
+                pos += 6
+                # The dispatcher recurses into mode 5 on the same update.
+                # The @J or @E prefix consumes the first byte of the name.
+                language = int(name_lang != "j")
+                if controls is not None:
+                    controls.append((3, ord("E" if language else "J"), name[0], 1, language))
+                offset = 0
+                while offset < len(name):
+                    if name[offset] == ord("@"):
+                        raise ValueError("unsupported control in dae05 player name")
+                    glyph, width = caption_glyph(name, offset, language)
+                    offset += width
+                    column += len(glyph)
+                    if column >= 40:
+                        column = 0
+                        line += 1
+                    yield pos, column, line, color, glyph, 2 + offset
+                    if line == 3:
+                        # Confirmation resumes the body even if the name and
+                        # its font restore have not finished.
+                        if pos == len(text):
+                            return
+                        line = 0
+                        break
+                else:
+                    language = original
+                    end = len(name) + 5  # prefix, name, @O and terminating NUL
+                    if controls is not None:
+                        controls.append((end, ord("O"), 0, 1, language))
+                    yield pos, column, line, color, None, end
+                continue
             if data[pos:pos + 2] != b"co" or not data[pos + 2:pos + 4].isdigit():
                 raise ValueError(f"unsupported dae05 caption control at {pos - 1:#x} in {lang}")
             color = int(data[pos + 2:pos + 4])
             pos += 4
             continue
         else:
-            width = 2 if language != 1 and byte >= 128 else 1
-            glyph = text[pos - 1:pos - 1 + width]
-            if len(glyph) != width:
-                raise ValueError(f"truncated dae05 caption glyph at {pos - 1:#x} in {lang}")
+            glyph, width = caption_glyph(text, pos - 1, language)
             pos += width - 1
-            if language == 6 and width == 1 and (glyph.isalnum() or glyph == b"-"):
-                # The Korean path uses the Shift-JIS full-width Latin repertoire.
-                glyph = chr(byte + 0xFEE0).encode("cp932")
-            elif language == 1:
-                glyph = {0xB7: b"\x95", 0xBC: b"\x8c", 0xBD: b"\x9c"}.get(byte, glyph)
             column += len(glyph)
         if column >= 40:
             column = 0
             line += 1
-        yield pos, column, line, color, glyph
+        yield pos, column, line, color, glyph, None
         if line == 3:
             # At a page break the button handler only peeks at the
             # next byte. An exact fit leaves the terminator unread.

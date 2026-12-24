@@ -144,23 +144,69 @@ returned byte, cursor and visible flag for each profile. This passed
 3,042 calls per link on the base and `shift-ov031` builds. The probe
 intercepted the three font calls. The full caption replay runs them.
 
-The caption model handles both branches of 394 of these strings.
-Classifying the other 76 by the first unsupported command gives
-69 starting with `\Na`, five with `\wa` and two with `\It`. These
-counts measure parsing coverage. They do not establish which
-messages are displayed by this particular reader.
+The caption model handles both branches of 394 strings without a
+player name. Supplying [the name](#player-name-in-a-caption) covers
+69 more, bringing the total to 463 of 470. The first unsupported
+command is `\wa` in five strings and `\It` in two. These counts
+measure parsing coverage. They do not establish which messages are
+displayed by this particular reader.
 
 **Open.** Other readers may interpret the same bytes differently.
 In particular, preserve numeric tags in system strings. These
 observations do not establish how each menu uses them.
+
+### Remaining profile messages
+
+These seven messages pass the tag check but still need support in
+the caption model. Offsets count bytes from the start of the message
+to the backslash.
+
+| Command | Message | Language and offset |
+| --- | --- | --- |
+| `\wa060` | `dae05` 542, `spi07` 81 | Italian 23, French 19 respectively |
+| `\wa030` | `man10` 31 | French 35, Italian 29, Spanish 40 |
+| `\It00` | `std04` 61, `tow04` 61 | French 30 in both |
+
+**Wait.** Start 0x0217579C in mode 3 with +0x14 pointing at the
+backslash, +0x100 set to 1 and zero delay. The handler at 0x02174EBC
+uses 0x02175B18 to read three digits into +0x30. The recursive
+update consumes the first tick. For `\wa030`, the first return
+leaves 29 and the thirtieth leaves zero. The cursor stays six bytes
+past the backslash through that last tick. This held for all five
+messages with bit 0 of 0x0215B928 clear or set (base addresses).
+
+**System lookup.** Call 0x02174C90 with the cursor just after the
+backslash. The branch at 0x02174EF0 consumes `t` and two digits,
+writes 3 to +0x120 and calls 0x02175C60. With +0x10C set to -1,
+the reader replaces it with 10 and requests eight index bytes at
+offset 40. Starting at 9 or 10 selects that entry directly.
+Changing the command to `\It99` leaves those choices unchanged.
+
+The probe served the two `File_ReadPart` requests from the French
+`system` index and text members. Both messages entered mode 5 with
++0x48 pointing at the selected string in 0x021C9BAC and +0x14 five
+bytes past the backslash. These isolated checks passed on the base,
+`shift-ov031` and `shift-handoff` links. The caller's choice of
++0x10C and rendering the complete messages remain open.
 
 ## Player name in a caption
 
 **Archive evidence.** Decode the 581 index and text pairs with
 [`decode_block`](../../tools/message_text.py) and count `\Na` in each
 string. All 2,212 occurrences in 2,199 strings read `\Na0001`. This
-includes the 69 strings above. The editor's caption model still stops
-at this command.
+includes the 69 strings above. Pass a language letter and encoded
+name to [`caption_frames`](../../tools/rpg_text.py) to follow both
+cursors. For example, from the repository root run
+
+```sh
+python -c "import sys; sys.path.insert(0, 'tools'); from rpg_text import caption_frames; print(list(caption_frames('e', br'\Na0001Z', player=('e', b'MAX'))))"
+```
+
+The six fields give the body offset, column, line, ink, glyph and
+name offset. Offsets count bytes after consumption. A missing name
+offset means that the reader is processing the body. The model
+expects a nonempty name without embedded controls. It skips a hidden
+name and requires an explicit value for a visible one.
 
 **Verified in overlay 31.** In French `bad02` message 42 the command
 starts at byte 30. Set the cursor at box +0x14 to byte 31, just after
@@ -188,8 +234,16 @@ and `shift-ov031` links. It intercepted the three font calls and
 the draw at 0x02174414. Substituting zero for the argument at
 0x02174794 advanced the first cursor and failed the check.
 
-**Open.** Verify the pixels and the return to the surrounding script
-before relying on this substitution when editing a full caption.
+**Page boundary.** The [full caption replay](rpg_ws.md#player-names-in-dae05)
+checks the rendered name and the return to the script. Keep the name
+and its font reset on the same page. If a name glyph fills the third
+line, confirmation resumes at the byte after `\Na0001`. The remaining
+name bytes and `@O` are skipped. This can change the font of the next
+page even when the last letter fits exactly.
+
+The writer checks [the confirmation limit](#confirmation-of-system-message-451)
+without a save file. Leave room before the limit when an edited line
+requires a name. The model does not predict every possible save name.
 
 ## Confirmation of system message 451
 

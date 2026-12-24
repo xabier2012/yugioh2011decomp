@@ -1597,6 +1597,8 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             (0x02175324, "main"),
             (0x02175334, "ov031"),
             *[(site, "ov031") for site in range(0x02175AAC, 0x02175AB8, 4)],
+            (0x02175C4C, "main"),
+            *[(site, "ov031") for site in range(0x02175C50, 0x02175C60, 4)],
             # Name rendering, dialogue clears, localized paths and string buffers.
             (0x02174594, "main"),
             *[(site, "main") for start in (0x02174728, 0x02174BA4, 0x02174C10, 0x02174C84)

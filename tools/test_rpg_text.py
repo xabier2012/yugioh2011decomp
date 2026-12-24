@@ -94,6 +94,61 @@ def test_caption_language_and_trailing_at_sign():
         list(rpg.caption_steps("e", b"@XQ"))
 
 
+def test_caption_player_name_keeps_body_cursor_and_restores_font():
+    controls = []
+    frames = rpg.caption_frames("k", b"\\co03\\Na0001Z", player=("j", b"X\x82\xa0"), controls=controls)
+    assert list(frames) == [
+        (12, 1, 0, 3, b"X", 3),
+        (12, 3, 0, 3, b"\x82\xa0", 5),
+        (12, 3, 0, 3, None, 8),
+        (13, 5, 0, 3, b"\x82\x79", None),
+        (14, 5, 0, 3, None, None),
+    ]
+    assert controls == [(3, ord("J"), ord("X"), 1, 0), (8, ord("O"), 0, 1, 6)]
+
+
+def test_caption_hidden_and_repeated_player_names():
+    text = b"@M\\Na0001@FX@O\\Na0001!"
+    for bit, expected in ((0, b"MAXMAX!"), (1, b"XMAX!")):
+        steps = rpg.caption_steps("e", text, profile=bit, player=("s", b"MAX"))
+        assert b"".join(glyph for *_, glyph in steps if glyph) == expected
+    assert list(rpg.caption_steps("e", b"@M\\Na0001@OZ", profile=1)) == [
+        (12, 1, 0, 15, b"Z"), (13, 1, 0, 15, None),
+    ]
+
+
+def test_caption_name_cut_off_by_page_break():
+    # The next page resumes after the escape. The skipped @O leaves the Latin font active.
+    prefix = b"X" * 59 + b"\\Na0001"
+    controls = []
+    steps = list(rpg.caption_frames("k", prefix + b"Y", player=("e", b"MAX"), controls=controls))
+    assert steps[-4:] == [
+        (66, 39, 2, 15, b"M", 3),
+        (66, 0, 3, 15, b"A", 4),
+        (67, 1, 0, 15, b"Y", None),
+        (68, 1, 0, 15, None, None),
+    ]
+    assert controls == [(3, ord("E"), ord("M"), 1, 1)]
+    assert list(rpg.caption_frames("k", prefix, player=("e", b"MAX"))) == steps[:-2]
+
+
+@pytest.mark.parametrize("player,reason", [
+    (None, "required"), (("e", b""), "invalid"), (("x", b"X"), "invalid"),
+    (("s", b"M\0X"), "invalid"), (("j", b"\x82"), "truncated"), (("e", b"A@O"), "unsupported"),
+])
+def test_caption_player_name_limits(player, reason):
+    with pytest.raises(ValueError, match=reason):
+        list(rpg.caption_steps("e", b"\\Na0001", player=player))
+
+
+def test_caption_name_requires_exact_argument():
+    with pytest.raises(ValueError, match="unsupported"):
+        list(rpg.caption_steps("e", b"\\Na0010", player=("e", b"MAX")))
+    # Export validation cannot assume the name from a particular save file.
+    with pytest.raises(ValueError, match="player name required"):
+        rpg.check_caption_end("e", b"X" * 248 + b"\\Na0001\0")
+
+
 def test_caption_both_profiles_must_fit():
     # 240 visible columns on each path. One extra visible column makes
     # confirmation peek into the next buffer on just one of the paths.

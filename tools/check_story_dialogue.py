@@ -161,7 +161,10 @@ def check_dialogue(branch, language, *, alternate=None):
             example = None
             if lang in "egfis":
                 example, _ = message(story.archives, lang, 4 if lang == "f" else 3, "bad01")
-            check_page_breaks(branch, lang, example)
+            name_example = None
+            if lang in "jegfi":
+                name_example, _ = message(story.archives, lang, 42, "bad02")
+            check_page_breaks(branch, lang, example, name_example)
         # Each pair of waits covers A and B for the same profile bit.
         play_caption(branch, lang, text, profile_bit=(branch.waits - 1) // 2)
         branch.after_caption()

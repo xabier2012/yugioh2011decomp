@@ -1176,7 +1176,8 @@ def write_builds(n: ninja_syntax.Writer, project: Project, files: dict[str, byte
         if source.as_posix() == "src/ov002/startup.c":
             lang += " -str reuse"
         # Keep the four public tables together so the halfword arrays retain 2-byte alignment.
-        if source.as_posix() == "src/main/duelist_tables.c":
+        # The panel needs its animation slots and sprite state in one BSS section.
+        if source.as_posix() in ("src/main/duelist_tables.c", "src/main/card_info_animation.c"):
             lang += " -ipa off"
         n.build(obj.as_posix(), "mwcc", source.as_posix(), implicit=tools_implicit,
                 variables={"cc_flags": lang, "basedir": native(obj.parent), "basefile": obj.with_suffix("").as_posix()})

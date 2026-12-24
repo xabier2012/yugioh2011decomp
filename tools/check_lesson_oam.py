@@ -7,7 +7,7 @@ from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2
 
 INIT = ("func_0203f000", "func_0203f0d4", "func_0203f0d4")
 SUBMIT = "NNS_G2dEntryOamManagerOam"
-REMAINING, UPLOAD, RESET = "func_0203fa64", "func_0203f5fc", "func_0203f924"
+REMAINING, UPLOAD, RESET = "func_0203fa64", "func_0203f5fc", "NNS_G2dResetOamManagerBuffer"
 FRAME = (REMAINING, UPLOAD, RESET)
 HIDDEN = struct.pack("<H", 192)
 EMPTY = HIDDEN * 512

@@ -212,7 +212,7 @@ class TitleReplay(MulticellBuffers):
                     raise SystemExit(f"{slot.stem}: sub OBJ tile upload mismatch")
         if name == self.FLUSH and (
             caller == self.addr[self.TILES] + 0x68
-            or self.addr["func_0203f5fc"] <= caller < self.addr["func_0203f924"]
+            or self.addr["func_0203f5fc"] <= caller < self.addr["NNS_G2dResetOamManagerBuffer"]
         ):
             return
         if name in self.DRAW_HOOKS or name in (self.TILES, self.OPEN, self.LOAD, self.CLOSE):

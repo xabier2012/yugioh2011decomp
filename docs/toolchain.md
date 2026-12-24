@@ -216,6 +216,14 @@ The [duelist table unit](dsd_fixes.md#22-duelist-table-alignment) uses
 tables. With IPA disabled for this file, one 192-byte section places the
 symbols at offsets 0, 26, 78 and 132 with natural alignment.
 
+The [panel animation unit](../src/main/card_info_animation.c) also uses
+`-ipa off`. With file IPA the four 12-byte bank and file arrays precede
+the sprite state and the nine shared words move out of sequence. With
+IPA disabled, reverse declaration order gives a single 0x650-byte BSS
+section. The [original code](dsd_fixes.md#card-panel-paths-and-animation-slots)
+also reaches the first animation's alpha from the sprite state base, so
+the distance between the arrays matters.
+
 The card units show how section alignment interacts with size ordering. With the project
 flags, mwcc packs the small file-local constant tables below 64 bytes into one section per
 unit (0x27A and 0x8FE bytes). Each larger table gets a section of its own. The linker's

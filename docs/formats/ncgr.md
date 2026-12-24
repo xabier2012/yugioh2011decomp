@@ -77,16 +77,20 @@ only byte 0x184F after decompression. The standalone build and the PAC
 member agreed. Every other member was unchanged and restoring the PNG
 recovered the original ROM SHA-1.
 
-Main passes `/Trunk/ActivateIcon` to 0x0202051C at 0x02021106.
+At 0x02021106 main passes `/Trunk/ActivateIcon` to
+[`CardInfo_LoadAnimation`](../../src/main/card_info_animation.c) at 0x0202051C.
 The loader uses `%s.LZncbr` at 0x020AB15C, reads the character block
 at 0x0201D7C0 and calls 0x0203FB40 to upload the pixels. In Unicorn,
 the CPU copy path at 0x02083B34 transferred all 8,192 bytes to texture
-offset 0x38000. Calling 0x02020638 for slot 2 wrote 0x71B07000 or
+offset 0x38000. Calling `CardInfo_DrawAnimation` for slot 2 at
+0x02020638 wrote 0x71B07000 or
 0x71B07200 to 0x040004A8 for sequences 0 and 1. The texture addresses
 are 0x38000 and 0x39000. Both draws used texture coordinates spanning
 64×64 pixels. The isolated test supplied decoded files, a texture bank
 and an object buffer, and intercepted hardware setup and palette upload.
-In-game appearance remains open.
+The [panel check](../arm9_main.md#card-information-panel) compares both
+upload payloads and reproduces a separate filename mismatch for
+`card_rare`. In-game appearance remains open.
 
 ## Layout
 

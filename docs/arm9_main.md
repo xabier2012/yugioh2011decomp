@@ -75,14 +75,17 @@ name also rests on its neighbours or on how it is called. Sorted by address.
 | 0x0203e328 | `NNS_G2dGetAnimSequenceByIdx` | NitroSystem G2D | Index the array at bank +4 with a 16-byte stride. An index at or beyond the sequence count returns null. | verified behavior, likely API name |
 | 0x0203e36c, 0x0203e46c | `NNS_G2dGetUnpackedCellBank`, `NNS_G2dGetUnpackedMultiCellBank` | NitroSystem G2D | Search for KBEC and KBCM via 0x0203e6d8. Resolve the cell table at payload +4 and, in KBCM, the node table at +8. | verified behavior, likely API names |
 | 0x0203e548, 0x0203e610 | `NNS_G2dGetUnpackedCharacterData`, `NNS_G2dGetUnpackedPaletteData` | NitroSystem G2D | Resolve the data pointer at +0x14 in [RAHC](formats/ncgr.md#layout) or +0x0c in [TTLP](formats/nclr.md#layout). All seven [game wrappers](code_progress.md#tile-copies-and-cell-animation) use the payload at block +8. | verified behavior, likely API names |
+| 0x0203e8ac, 0x0203e960 | `NNS_G2dSetupSoftwareSpriteCamera`, `NNS_G2dSetSpriteDefaultAttr` | NitroSystem G2D | One call each from the panel. Set viewport 0xbfff0000, a 256 × 192 orthographic projection and a view matrix. The second routine copies 15 words to 0x021297e0. | verified behavior, likely API names |
 | 0x0203ebb4 | `NNS_G2dGetAnimCtrlCurrentElement` | NitroSystem G2D | Dereference the active frame at player +4 and return its first word, the frame value pointer. | verified behavior, likely API name |
 | 0x0203efdc, 0x0203eff0 | `func_0203efdc`, `func_0203eff0` | NitroSystem G2D | The [upload table](shift.md#tutorial-oam-transfers) selects the sub or main OAM base and forwards the source, destination and size to `MIi_CpuCopy16`. | verified behavior |
 | 0x0203f000, 0x0203f0d4 | `func_0203f000`, `func_0203f0d4` | NitroSystem G2D | Initialize three sets of buffers and reserve object and affine ranges. Duel setup reserves 128 objects and 32 matrices on engines 0 and 1. | verified behavior |
 | 0x0203f398 | `NNS_G2dEntryOamManagerOam` | NitroSystem G2D | 146 references. Checks the manager's remaining capacity, then copies three halfwords per eight-byte object into the buffer at 0x02129820 + engine × 0x540 + 0x100. Returns 0 on overflow and 1 on success. The upload routine at 0x0203f5fc uses the same base. | verified behavior, likely API name |
-| 0x0203f5fc, 0x0203f924, 0x0203fa64 | `func_0203f5fc`, `func_0203f924`, `func_0203fa64` | NitroSystem G2D | Upload, reset and return remaining capacity. With manager +0x14 clear, upload separates attributes from affine coefficients and reset hides objects without clearing their other attributes. | verified for the [duel managers](shift.md#tutorial-oam-transfers) |
+| 0x0203f5fc, 0x0203f924, 0x0203fa64 | `func_0203f5fc`, `NNS_G2dResetOamManagerBuffer`, `func_0203fa64` | NitroSystem G2D | Upload, reset and return remaining capacity. With manager +0x14 clear, upload separates attributes from affine coefficients and reset hides objects without clearing their other attributes. | verified for the [duel managers](shift.md#tutorial-oam-transfers) |
+| 0x0203f7f8 | `NNS_G2dApplyOamManagerToHWSoftEmu` | NitroSystem G2D | Three calls. Select the objects at 0x02129820 + engine × 0x540 + 0x100 using the manager's range. Pass objects, count, image attributes and texture and palette bases to 0x0203ee88. | verified behavior, likely API name |
 | 0x0203fab0, 0x0203facc, 0x0203fad4, 0x0203fadc | `NNS_G2dInitImageProxy`, `NNS_G2dSetImageLocation`, `NNS_G2dGetImageLocation`, `NNS_G2dIsImageReadyToUse` | NitroSystem G2D | Initialize three locations to −1, write or read the entry at index × 4 and test it against −1. The character loader calls the setter after the transfer. | verified behavior, likely API names |
 | 0x0203faf0, 0x0203fb10, 0x0203fb1c, 0x0203fb28 | `NNS_G2dInitImagePaletteProxy`, `NNS_G2dSetImagePaletteLocation`, `NNS_G2dGetImagePaletteLocation`, `NNS_G2dIsImagePaletteReadyToUse` | NitroSystem G2D | The same operations start at +8. The game fills in the [palette format and extended flag](code_progress.md#cell-resources-and-palette-uploads) before setting the selected location. | verified behavior, likely API names |
 | 0x0203fb40 | `NNS_G2dLoadImage1DMapping` | NitroSystem G2D | 12 calls. Applies the mapping at character +8 to DISPCNT, flushes the pixels and uploads to texture memory or either OBJ engine. The [item loader](shift.md#item-graphics-in-overlay-38) uses linear tiles. The separate entry at 0x0203fd58 has a similar body. | verified behavior, likely API name |
+| 0x0203ff70 | `NNS_G2dLoadPalette` | NitroSystem G2D | Five calls. Flush the range and transfer the palette. Type 0 reaches `GX_LoadTexPltt`. Copy the format and extended flag and set the proxy location. | verified behavior, likely API name |
 | 0x0204021c | `NNS_G2dInitSRTControl` | NitroSystem G2D | Store the control type, clear the following 24 bytes and set both scale factors to 0x1000 through 0x0204022c. | verified behavior, likely API name |
 | 0x02040350, 0x0204038c | `NNS_G2dInitCellAnimation`, `NNS_G2dSetCellAnimationSequence` | NitroSystem G2D | Store the cell bank at +0x34, initialize the transform at +0x3c and bind a sequence. The second routine calls 0x02040274 to select the cell. | verified behavior, likely API names |
 | 0x020403a4, 0x020403c4 | `NNS_G2dTickCellAnimation`, `NNS_G2dSetCellAnimationCurrentFrame` | NitroSystem G2D | Update the cell through 0x02040274 only when the controller at 0x0203ebc0 or 0x0203ed54 reports a change. The [player test](shift.md#tile-copies-and-cells) covers a stopped clock and an invalid index. | verified behavior, likely API names |
@@ -137,6 +140,7 @@ name also rests on its neighbours or on how it is called. Sorted by address.
 | 0x020828a4 | `G2x_SetBlendBrightness_` | TwlSDK GX | 152 calls. Writes the plane mask with 0x80 for nonnegative levels or 0xC0 for negative levels to BLDCNT and the magnitude to BLDY. Leaves BLDALPHA intact. | verified behavior, likely name |
 | 0x020828c0 | `G2x_SetBlendBrightnessExt_` | TwlSDK GX | `(reg, plane1, plane2, ev1, ev2, brightness)`: `BLDALPHA`, `BLDCNT` with brightness up (0x80) or down (0xC0) by the sign, and `BLDY` | verified (code); likely (name) |
 | 0x02082930 | `G3i_PerspectiveW_` | TwlSDK GX | `(fovySin, fovyCos, aspect, near, far, scaleW, load, mtx)`: `MTX_PerspectiveW` into `mtx` (or a local when NULL) and, with `load`, `MTX_MODE` 0 and `G3_LoadMtx44` | verified (code); likely (name) |
+| 0x02082964 | `G3i_OrthoW_` | TwlSDK GX | Four calls. Build a projection with 0x0203d750 and optionally select matrix mode 0 and call `G3_LoadMtx44`. At 0x0202036e the panel supplies bounds 0, 192, 0, 256, −1024 and 1024, W scale 1024, load enabled and a null output. | verified behavior, likely API name |
 | 0x0208299c | `G3i_LookAt_` | TwlSDK GX | `(camPos, camUp, target, load, mtx)`: `MTX_LookAt` and, with `load`, `MTX_MODE` 2 and `G3_LoadMtx43` | verified (code); likely (name) |
 | 0x02082a30, 0x02082a44, 0x02082a58, 0x02082a6c | `G3_LoadMtx44`, `G3_LoadMtx43`, `G3_MultMtx43`, `G3_MultMtx33` | TwlSDK GX | `(mtx)`: write geometry command 0x16, 0x17, 0x19 or 0x1A to `GXFIFO` and send the 16, 12, 12 or 9 words of the matrix | verified |
 | 0x02082a80 | `G3X_Init` | TwlSDK GX | Clears the geometry FIFO and sets `DISP3DCNT`, `GXSTAT`, the matrix stacks, the clear color and depth, the fog, the priority of BG0, the edge, fog and shininess tables and the default polygon and texture attributes | verified |
@@ -253,7 +257,8 @@ and `libs/msl/include/`.
 | 0x0201dc34-0x0201e08c | [Save notices](../src/main/save_notice.c) | Set screen routing and BG1 controls, report read and write errors, recover corrupt data and handle the Wi-Fi message. | [matching C](code_progress.md#save-and-wi-fi-notices) |
 | 0x0201e08c-0x0201ef98 | [Script backgrounds](code_progress.md#script-backgrounds) | Type 4 pool at 0x02111568, 14 commands, scrolling on both engines, queued loads and palette transfers. | [14 functions in C](shift.md#script-backgrounds-on-both-engines), original register configuration |
 | 0x0201ef98-0x020202a4 | [Script sprites](code_progress.md#script-sprites) | Type 5 pool at 0x02111570, 22 sprite commands, queued OBJ graphics and shared animation banks. | [All 21 functions in C](shift.md#script-sprites-on-both-engines), including OBJ drawing and brightness |
-| 0x02022bf4-0x02022d70 | [`src/main/card_info.c`](../src/main/card_info.c) | [Card information panel](#card-information-panel), including the link icon, animation cleanup, description mask and nine shared slots at 0x021115b8 | verified code and slot storage, original file start open |
+| 0x020202a4-0x020208b0 | [Card panel resources](../src/main/card_info_resources.c) and [animations](../src/main/card_info_animation.c) | Release queued files, manage three animations, set texture coordinates and control both background engines. | [Nine functions in C](#card-information-panel), original quad renderer at 0x020202ac-0x020204fc |
+| 0x02022bf4-0x02022d70 | [Card panel helpers](../src/main/card_info.c) | Link icon, animation cleanup, description mask and access to nine shared words at 0x021115b8. | Seven functions in C, original file boundary open |
 | 0x02022d70-0x02023750 | `src/main/card_lists.c` | Frames, types, artworks, names, summoning conditions, Spell Speeds, turn counts, level-up lines and Speed Spells. The 39 tables occupy 0x0209ba10-0x0209c56c. No caller for the 12 cids at 0x0209bacc has been found. The preceding function at 0x02022d08 shares globals with 0x02022cec and 0x02022cb8, and the preceding table at 0x0209b984 is used at 0x02022180 | verified code and data, original file boundary likely |
 | 0x02023750-0x020240f0 | `src/main/card_archetype.c` | The archetypes: 112 tests reached by number through `Card_IsInArchetype` (table `sArchetypeChecks`) and eight more functions outside the table, nearly all a binary search of one list of cids (`.rodata` 0x0209c56c-0x0209d298). `include/card_archetype.h` labels 105 of the 112 (`ARCHETYPE_*`) | verified (code); names from the lists, see Names |
 | 0x020240f0-0x020246c8 | `src/main/pac_block.c`, `pac_path.c`, `pac_init.c` | [PAC index cache](formats/pac.md#how-the-game-reads-them). Eleven functions and the [four BSS objects at 0x02112488–0x0211A79C](formats/pac.md#cache-storage-and-replacement) link from C. `Pac_TakeBlock` (0x020241e4) and `Pac_GetIndex` (0x02024354) still use original code. [`RomFile_Lookup`](../src/main/pac_init.c) at 0x02024598 matches all 304 bytes and nine relocations. | [all member offsets and sizes checked](formats/pac.md#verify-the-linked-index-cache) |
@@ -279,6 +284,56 @@ the field through a smaller view at +0x2400 with +0x38 in the load
 ([address generation](toolchain.md#statements-arguments-and-addresses-verified-with-dsi12p1-and-the-flags-above)).
 
 ### Card information panel
+
+The panel holds three animation slots at 0x021115dc. Each 20-byte record
+stores two fixed-point coordinates, a sequence index, alpha and an active
+flag. The loader retains the cell and sequence banks and frees the image
+and palette files after upload. Calling the release routine twice frees
+each bank once. The nine words immediately before these slots belong to
+a separate array in the [same BSS section](dsd_fixes.md#card-panel-paths-and-animation-slots).
+
+`CardInfo_DrawAnimation` sets byte 11 to 16 before the SDK copies a
+60-byte sprite. The remaining bytes are uninitialized here. Only active
+slots advance the player. Alpha 31 uses the OAM manager and software
+sprite camera. For other positive values, the game visits the objects
+in reverse order and emits a textured quad for each one. An active slot
+resets the manager even at alpha zero. The quad renderer at 0x020202ac
+still comes from the original object. It uses two game tables at
+0x0209b870 and 0x0209b8a0 for texture size codes and two SDK tables at
+0x020a169c and 0x020a1684 for OBJ widths and heights in pixels.
+
+Run the [panel check](../tools/check_card_info.py) with Unicorn installed.
+
+```sh
+python tools/check_card_info.py build/eur build/eur/shift-handoff
+```
+
+The check supplies decoded [ActivateIcon files](formats/ncgr.md) from
+each ROM. It compares all 8,192 texture bytes and 512 palette bytes at the
+transfer calls, then checks 30 register writes for each of the two sequences
+at (144, 64) with alpha 8. It also checks opaque, hidden and inactive draws.
+File access, hardware setup, transfers and OAM manager calls are intercepted.
+For background IDs −1 through 10, four scroll pairs per ID check the
+nine-bit wrap on each axis. IDs 0–3 and 5–8 select main and sub BG0–3.
+The other tested IDs produce a zero mask and no register write.
+
+Six cases enter 0x02020cdc with controlled card query results. With
+`drawAnimations` enabled and a positive owned count, rarity 2 requests
+slots 0 and 1, rarity 3 requests slot 1 and rarity 4 requests slot 0.
+A set `Card_TestFlag2` result adds slot 2 for the activation icon.
+Frames 7 and 8 select sequence 0, other frames select sequence 1.
+With either gate closed the test sees no requests.
+
+Both rarity slots use `/Trunk/card_rare`. The loader requests
+`card_rare.LZncbr`, which fails in the linked `RomFile_Lookup`.
+The tiled `card_rare.LZncgr` resolves in the same PAC. The check stops
+at the missing bitmap request. The code that enables `drawAnimations`
+and any visible effect during play remain unknown.
+
+In separate negative tests, omitting the position, texture coordinate or
+released file pointer store failed the check. Changing the 64-pixel size
+or the height code for a large square also failed. All five changes were
+tested independently in memory on the base, shift and shift-handoff links.
 
 The seven functions at 0x02022bf4 share state with the draw loop at
 0x02022380. The loop reads the card description at 0x0202279e. When

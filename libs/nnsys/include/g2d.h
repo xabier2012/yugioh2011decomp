@@ -131,4 +131,20 @@ u16 NNS_G2dMakeCellToOams(GXOamAttr *objects, u16 capacity, const NNSG2dCellData
 BOOL NNS_G2dEntryOamManagerOam(NNSG2dOamManagerInstance *manager, const GXOamAttr *objects,
                                s32 count);
 
+// The default sprite setter copies 60 bytes. The panel sets only byte 11.
+typedef struct {
+    /* 0x00 */ u8 unk_00[11];
+    /* 0x0B */ u8 unk_0B;
+    /* 0x0C */ u32 unk_0C[12];
+} NNSG2dSprite;
+
+void NNS_G2dSetSpriteDefaultAttr(const NNSG2dSprite *sprite);
+void NNS_G2dSetupSoftwareSpriteCamera(void);
+// The attributes start at the width field, after the three VRAM locations.
+void NNS_G2dApplyOamManagerToHWSoftEmu(NNSG2dOamManagerInstance *manager, const u32 *attrs,
+                                       u32 texture, u32 palette);
+void NNS_G2dResetOamManagerBuffer(NNSG2dOamManagerInstance *manager);
+void NNS_G2dLoadPalette(const NNSG2dPaletteData *data, u32 offset, s32 type,
+                        NNSG2dImagePaletteProxy *proxy);
+
 #endif // NNSYS_G2D_H

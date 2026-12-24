@@ -987,6 +987,34 @@ loads. Its existing table scan covers all 19 pointers to the three
 callbacks. Flipping one bit at each of the 55 sites independently
 failed the checks in `shift`, `shift-ov003` and `shift-handoff`.
 
+## Card panel paths and animation slots
+
+`CardInfo_LoadAnimation` reads four path formats from 0x020ab144.
+Each occupies 12 bytes including the terminator and padding. The literals
+at 0x02020614, 0x02020620, 0x02020630 and 0x02020634 now refer to
+`sCardInfoPaths` with offsets 0, 0x0c, 0x18 and 0x24. Four fixed-size
+fields preserve the last two padding bytes in the 48-byte section.
+
+At 0x02021138 the original pointer 0x021115f8 lands on the sequence
+field of animation 1. Stores at +4 and +0x18 set the alpha values of
+animations 1 and 2. Keep the 0x1c addend relative to the start of the
+array. These are the folds on the original labels, before renaming.
+Use `-n` before the subcommand to preview each change.
+
+```sh
+python tools/dsd_fix.py fold-symbol main data_020ab150 data_020ab144
+python tools/dsd_fix.py fold-symbol main data_020ab15c data_020ab144
+python tools/dsd_fix.py fold-symbol main data_020ab168 data_020ab144
+python tools/dsd_fix.py fold-symbol main data_021115f8 data_021115dc
+```
+
+The [animation unit](../src/main/card_info_animation.c) owns the full
+0x02111578–0x02111bc8 range. The nine words at 0x021115b8 remain
+accessible to [the panel helpers](../src/main/card_info.c). The first
+alpha at 0x021115e8 must stay 0x70 bytes after `sCardInfoSprites`.
+Check the [BSS layout](toolchain.md#data-verified-with-dsi12p1-and-the-flags-above)
+and the [caller cases](arm9_main.md#card-information-panel) together.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

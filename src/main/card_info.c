@@ -1,5 +1,4 @@
-// Card information panel. The main draw loop and the animation loader still live
-// in the preceding delinked code.
+// Card information panel controls and link icon. The main draw loop remains delinked.
 #pragma thumb on
 
 #include "card_info.h"
@@ -8,8 +7,6 @@
 
 #include <mi.h>
 
-#define CARD_INFO_SLOT_COUNT 9
-#define CARD_INFO_ANIMATION_COUNT 3
 #define CARD_INFO_TEXT_START 1
 #define CARD_INFO_TEXT_OFFSET 0x28A0
 #define CARD_INFO_TEXT_SIZE 0x2140
@@ -24,13 +21,6 @@
 #define OBJ_MAPPING_UNIT 128
 #define OBJ_MODE_WINDOW 2
 #define BG_MAP_WIDTH 32
-
-typedef struct {
-    /* 0x00 */ BOOL useSprites;
-    /* 0x04 */ BOOL drawAnimations;
-    /* 0x08 */ NNSG2dOamManagerInstance *oamManager;
-    /* 0x0C */ NNSG2dOamManagerInstance *animationManager;
-} CardInfoSprites;
 
 typedef struct {
     /* 0x00 */ u8 unk_00[0x1C];
@@ -54,7 +44,6 @@ typedef struct {
     /* 0x3C */ s32 unk_3C;
 } CardInfoDescription;
 
-extern CardInfoSprites sCardInfoSprites;
 extern CardInfoDisplay sCardInfoDisplay;
 extern CardInfoPanel sCardInfoPanel;
 extern CardInfoDescription sCardInfoDescription;
@@ -62,11 +51,8 @@ extern CardInfoDescription sCardInfoDescription;
 extern s32 gTextState[];
 
 s32 Link_GetLevel(void);
-void CardInfo_FreeAnimation(s32 index);
 void CardInfo_InitObj(GXOamAttr *obj, s32 x, s32 y, s32 priority, s32 mode, s32 mosaic,
                       s32 effect, s32 shape, s32 colorMode, s32 tile, s32 palette, s32 affine);
-
-static s32 sCardInfoSlots[CARD_INFO_SLOT_COUNT];
 
 void CardInfo_DrawLinkIcon(void) {
     if (Link_GetMode()) {

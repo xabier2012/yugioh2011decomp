@@ -1179,16 +1179,16 @@ ScriptSprite_SetCellMask kind:function(thumb,size=0x32) addr:0x0201fea4
 ScriptSprite_LoadPalette kind:function(thumb,size=0x72) addr:0x0201fed8
 ScriptSprite_SetBrightness kind:function(thumb,size=0x1ac) addr:0x0201ff4c
 ScriptSprite_UpdatePalette kind:function(thumb,size=0x1ac) addr:0x020200f8
-func_020202a4 kind:function(thumb,size=0x8) addr:0x020202a4
-func_020202ac kind:function(thumb,size=0x250) addr:0x020202ac
-func_020204fc kind:function(thumb,size=0x20) addr:0x020204fc
-func_0202051c kind:function(thumb,size=0x11c) addr:0x0202051c
-func_02020638 kind:function(thumb,size=0xc4) addr:0x02020638
+CardInfo_FreeQueuedFile kind:function(thumb,size=0x8) addr:0x020202a4
+CardInfo_DrawAnimationQuad kind:function(thumb,size=0x250) addr:0x020202ac
+CardInfo_SetTexCoord kind:function(thumb,size=0x20) addr:0x020204fc
+CardInfo_LoadAnimation kind:function(thumb,size=0x11c) addr:0x0202051c
+CardInfo_DrawAnimation kind:function(thumb,size=0xc4) addr:0x02020638
 CardInfo_FreeAnimation kind:function(thumb,size=0x44) addr:0x020206fc
-func_02020740 kind:function(thumb,size=0x18) addr:0x02020740
-func_02020758 kind:function(thumb,size=0x1e) addr:0x02020758
-func_02020778 kind:function(thumb,size=0x3e) addr:0x02020778
-func_020207b8 kind:function(thumb,size=0xf8) addr:0x020207b8
+CardInfo_SetAnimationPosition kind:function(thumb,size=0x18) addr:0x02020740
+CardInfo_IsSubBackground kind:function(thumb,size=0x1e) addr:0x02020758
+CardInfo_GetBackgroundMask kind:function(thumb,size=0x3e) addr:0x02020778
+CardInfo_SetBackgroundScroll kind:function(thumb,size=0xf8) addr:0x020207b8
 func_020208b0 kind:function(thumb,size=0x8) addr:0x020208b0
 func_020208b8 kind:function(thumb,size=0x7c) addr:0x020208b8
 func_02020934 kind:function(thumb,size=0xc) addr:0x02020934
@@ -2109,8 +2109,8 @@ func_0203e720 kind:function(arm,size=0x48) addr:0x0203e720
 func_0203e768 kind:function(arm,size=0x54) addr:0x0203e768
 func_0203e7bc kind:function(arm,size=0x34) addr:0x0203e7bc
 func_0203e7f0 kind:function(arm,size=0xbc) addr:0x0203e7f0
-func_0203e8ac kind:function(arm,size=0xb4) addr:0x0203e8ac
-func_0203e960 kind:function(arm,size=0x34) addr:0x0203e960
+NNS_G2dSetupSoftwareSpriteCamera kind:function(arm,size=0xb4) addr:0x0203e8ac
+NNS_G2dSetSpriteDefaultAttr kind:function(arm,size=0x34) addr:0x0203e960
 func_0203e994 kind:function(arm,size=0x6c) addr:0x0203e994
 func_0203ea00 kind:function(arm,size=0x6c) addr:0x0203ea00
 func_0203ea6c kind:function(arm,size=0x110) addr:0x0203ea6c
@@ -2135,8 +2135,8 @@ NNS_G2dEntryOamManagerOam kind:function(arm,size=0xcc) addr:0x0203f398
 func_0203f464 kind:function(arm,size=0xdc) addr:0x0203f464
 func_0203f540 kind:function(arm,size=0xbc) addr:0x0203f540
 func_0203f5fc kind:function(arm,size=0x1fc) addr:0x0203f5fc
-func_0203f7f8 kind:function(arm,size=0x12c) addr:0x0203f7f8
-func_0203f924 kind:function(arm,size=0x140) addr:0x0203f924
+NNS_G2dApplyOamManagerToHWSoftEmu kind:function(arm,size=0x12c) addr:0x0203f7f8
+NNS_G2dResetOamManagerBuffer kind:function(arm,size=0x140) addr:0x0203f924
 func_0203fa64 kind:function(arm,size=0x40) addr:0x0203fa64
 func_0203faa4 kind:function(arm,size=0xc) addr:0x0203faa4
 NNS_G2dInitImageProxy kind:function(arm,size=0x1c) addr:0x0203fab0
@@ -2149,7 +2149,7 @@ NNS_G2dGetImagePaletteLocation kind:function(arm,size=0xc) addr:0x0203fb1c
 NNS_G2dIsImagePaletteReadyToUse kind:function(arm,size=0x18) addr:0x0203fb28
 NNS_G2dLoadImage1DMapping kind:function(arm,size=0x218) addr:0x0203fb40
 func_0203fd58 kind:function(arm,size=0x218) addr:0x0203fd58
-func_0203ff70 kind:function(arm,size=0xf8) addr:0x0203ff70
+NNS_G2dLoadPalette kind:function(arm,size=0xf8) addr:0x0203ff70
 func_02040068 kind:function(arm,size=0x15c) addr:0x02040068
 func_020401c4 kind:function(arm,size=0x20) addr:0x020401c4
 func_020401e4 kind:function(arm,size=0x1c) addr:0x020401e4
@@ -4560,7 +4560,7 @@ G2x_SetBlendBrightness_ kind:function(thumb,size=0x1a) addr:0x020828a4
 G2x_SetBlendBrightnessExt_ kind:function(thumb,size=0x32) addr:0x020828c0
 func_020828f4 kind:function(thumb,size=0x3a) addr:0x020828f4
 G3i_PerspectiveW_ kind:function(thumb,size=0x34) addr:0x02082930
-func_02082964 kind:function(thumb,size=0x38) addr:0x02082964
+G3i_OrthoW_ kind:function(thumb,size=0x38) addr:0x02082964
 G3i_LookAt_ kind:function(thumb,size=0x2c) addr:0x0208299c
 func_020829c8 kind:function(thumb,size=0x68) addr:0x020829c8
 G3_LoadMtx44 kind:function(thumb,size=0x14) addr:0x02082a30
@@ -5422,8 +5422,8 @@ data_0209b824 kind:data(any) addr:0x0209b824
 data_0209b828 kind:data(any) addr:0x0209b828
 data_0209b834 kind:data(any) addr:0x0209b834
 data_0209b84c kind:data(any) addr:0x0209b84c
-data_0209b870 kind:data(any) addr:0x0209b870
-data_0209b8a0 kind:data(any) addr:0x0209b8a0
+sCardInfoTextureWidths kind:data(any) addr:0x0209b870
+sCardInfoTextureHeights kind:data(any) addr:0x0209b8a0
 data_0209b8d0 kind:data(any) addr:0x0209b8d0
 data_0209b8dc kind:data(any) addr:0x0209b8dc
 data_0209b92c kind:data(any) addr:0x0209b92c
@@ -5601,8 +5601,8 @@ data_020a0d68 kind:data(any) addr:0x020a0d68
 data_020a1568 kind:data(any) addr:0x020a1568
 data_020a166c kind:data(any) addr:0x020a166c
 data_020a1678 kind:data(any) addr:0x020a1678
-data_020a1684 kind:data(any) addr:0x020a1684
-data_020a169c kind:data(any) addr:0x020a169c
+gOamHeights kind:data(any) addr:0x020a1684
+gOamWidths kind:data(any) addr:0x020a169c
 data_020a16bc kind:data(any) addr:0x020a16bc
 data_020a16c4 kind:data(any) addr:0x020a16c4
 data_020a16e4 kind:data(any) addr:0x020a16e4
@@ -6586,11 +6586,8 @@ data_020ab104 kind:data(any) addr:0x020ab104
 data_020ab10c kind:data(any) addr:0x020ab10c
 data_020ab118 kind:data(any) addr:0x020ab118
 data_020ab11a kind:data(any) addr:0x020ab11a
-data_020ab124 kind:data(any) addr:0x020ab124
-data_020ab144 kind:data(any) addr:0x020ab144
-data_020ab150 kind:data(any) addr:0x020ab150
-data_020ab15c kind:data(any) addr:0x020ab15c
-data_020ab168 kind:data(any) addr:0x020ab168
+sCardInfoTextureSizes kind:data(any) addr:0x020ab124
+sCardInfoPaths kind:data(any) addr:0x020ab144 local
 data_020ab174 kind:data(any) addr:0x020ab174
 data_020ab190 kind:data(any) addr:0x020ab190
 data_020ab1a8 kind:data(any) addr:0x020ab1a8
@@ -7447,17 +7444,16 @@ gCellObjects kind:bss addr:0x02111168
 _ZZ9GetBgPoolvE4pool kind:bss addr:0x02111568 local
 _ZZ13GetSpritePoolvE4pool kind:bss addr:0x02111570 local
 sCardInfoSprites kind:bss addr:0x02111578
-data_02111588 kind:bss addr:0x02111588
-data_02111594 kind:bss addr:0x02111594
-data_021115a0 kind:bss addr:0x021115a0
-data_021115ac kind:bss addr:0x021115ac
-sCardInfoSlots kind:bss addr:0x021115b8 local
-data_021115dc kind:bss addr:0x021115dc
-data_021115f8 kind:bss addr:0x021115f8
-data_02111618 kind:bss addr:0x02111618
-data_02111654 kind:bss addr:0x02111654
-data_021116c0 kind:bss addr:0x021116c0
-data_021117c8 kind:bss addr:0x021117c8
+sCardInfoCells kind:bss addr:0x02111588
+sCardInfoAnimFiles kind:bss addr:0x02111594
+sCardInfoCellFiles kind:bss addr:0x021115a0
+sCardInfoAnimBanks kind:bss addr:0x021115ac
+sCardInfoSlots kind:bss addr:0x021115b8
+sCardInfoAnimations kind:bss addr:0x021115dc
+sCardInfoPalettes kind:bss addr:0x02111618
+sCardInfoImages kind:bss addr:0x02111654
+sCardInfoPlayers kind:bss addr:0x021116c0
+sCardInfoObjects kind:bss addr:0x021117c8
 sCardInfoPanel kind:bss addr:0x02111bc8
 data_02111c08 kind:bss addr:0x02111c08
 sCardInfoDisplay kind:bss addr:0x02111c48

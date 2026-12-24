@@ -1,12 +1,14 @@
-// Card panel cursor, page controls and name layout. The card update remains delinked.
+// Card panel cursor, page controls, text and icons. The card update remains delinked.
 #pragma thumb on
 
 #include <gx.h>
 #include <mi.h>
+#include <os.h>
 
 #include "card.h"
 #include "card_info.h"
 #include "display_target.h"
+#include "file.h"
 #include "functions.h"
 #include "registers.h"
 #include "save.h"
@@ -402,4 +404,236 @@ void CardInfo_InitObj(GXOamAttr *obj, s32 x, s32 y, s32 priority, s32 mode, s32 
 void CardInfo_SetObjTile(GXOamAttr *obj, s32 tile)
 {
     obj->attr2 = (obj->attr2 & ~OBJ_TILE_MASK) | tile;
+}
+
+#define ICON_PATH_SIZE         32
+#define ICON_TILE_BYTES        32
+#define ICON_TILES             4
+#define ICON_BYTES             (ICON_TILES * ICON_TILE_BYTES)
+#define ICON_PALETTE_BYTES     32
+#define ATTRIBUTE_OFFSET       0x2220
+#define ATTRIBUTE_PALETTE      1
+#define TYPE_OFFSET            0x22A0
+#define TYPE_PALETTE           2
+#define SPELL_TRAP_KEY_BASE    (CARD_INFO_RACE_COUNT + 1)
+#define GENRE_FIRST_TILE       0x119
+#define GENRE_FIRST_PALETTE    3
+#define GENRE_FIRST_FILE       2
+#define GENRE_ICON_COUNT       35
+#define INFO_OBJ_16X16         (1 << 30)
+#define INFO_OBJ_PALETTE       14
+#define INFO_OBJ_OFFSET        0x200
+#define INFO_OBJ_SECOND_OFFSET 0x380
+#define EXTRA_ICON_TILE        0x131
+#define EXTRA_ICON_PALETTE     11
+#define OBJ_POSITION_MASK      0x01FF00FF
+#define EXTRA_ICON_X           27
+#define EXTRA_ICON_Y           17
+
+// The six Duel2D paths start on word boundaries.
+static struct {
+    /* 0x00 */ char race[24];
+    /* 0x18 */ char icon[24];
+    /* 0x30 */ char attribute[24];
+    /* 0x48 */ char genre[28];
+    /* 0x64 */ char info[28];
+    /* 0x80 */ char info31[28];
+} sCardInfoIconPaths = {
+    "/Duel2D/type16_%s.LZ5bg",
+    "/Duel2D/icon16_%s.LZ5bg",
+    "/Duel2D/attr16_%s.LZ5bg",
+    "/Duel2D/eff16_%02d.LZ5bg",
+    "/Duel2D/info_icons_3.LZ5bg",
+    "/Duel2D/info_icons_31.LZ5bg",
+};
+
+static const char *const sCardInfoRaceNames[CARD_INFO_RACE_COUNT] = {
+    sCardInfoSuffixes.dragon, sCardInfoSuffixes.undead, sCardInfoSuffixes.devil, sCardInfoSuffixes.frame,
+    sCardInfoSuffixes.kairyu, sCardInfoSuffixes.rock, sCardInfoSuffixes.machine, sCardInfoSuffixes.fish,
+    sCardInfoSuffixes.dino, sCardInfoSuffixes.insect, sCardInfoSuffixes.beast, sCardInfoSuffixes.beastw,
+    sCardInfoSuffixes.plant, sCardInfoSuffixes.aqua, sCardInfoSuffixes.warrior, sCardInfoSuffixes.bird,
+    sCardInfoSuffixes.angel, sCardInfoSuffixes.wizard, sCardInfoSuffixes.thunder, sCardInfoSuffixes.reptile,
+    sCardInfoSuffixes.psychic, sCardInfoSuffixes.god,
+};
+
+// These transfers are inlined in BYYP. The compiler emits out-of-line
+// calls for shared inline helpers when optimizing for size.
+// Compute the destination in each branch. Choosing only the layer makes
+// mwcc copy the character base to an extra register before clearing it.
+#define CLEAR_ICON(offset) {                                                                        \
+    u8 *tiles;                                                                                      \
+    if (sCardInfoSprites.useSprites) {                                                              \
+        tiles = Display_GetCharBase(sCardInfoPanel.layer) + (offset);                               \
+    } else {                                                                                        \
+        tiles = Display_GetCharBase(sCardInfoPanel.secondLayer) + (offset);                         \
+    }                                                                                               \
+    MIi_CpuClearFast(0, tiles, ICON_BYTES);                                                         \
+}
+
+#define LOAD_ICON_TILES(target, path, offset, palette) {                                            \
+    Display_InitLoadTarget(&(target));                                                              \
+    (target).handle = File_Load(path, 4, 0);                                                        \
+    (target).layer = sCardInfoPanel.secondLayer;                                                    \
+    (target).charOffset = (offset);                                                                 \
+    (target).screenDest = -1;                                                                       \
+    (target).paletteOffset = (palette) * ICON_PALETTE_BYTES;                                        \
+    Display_LoadGraphics(&(target));                                                                \
+    File_Free((target).handle);                                                                     \
+}
+
+void CardInfo_LoadRaceIcon(s32 race)
+{
+    if (sCardInfoPanel.typeIcon != race) {
+        sCardInfoPanel.typeIcon = race;
+        if (race) {
+            if (sCardInfoSprites.useSprites) {
+                sCardInfoSprites.slots[CARD_INFO_SLOT_TYPE] = 1;
+            } else {
+                ScriptLoadTarget target;
+                char path[ICON_PATH_SIZE];
+
+                OS_SPrintf(path, sCardInfoIconPaths.race, sCardInfoRaceNames[race - 1]);
+                LOAD_ICON_TILES(target, path, TYPE_OFFSET, TYPE_PALETTE);
+            }
+        } else {
+            CLEAR_ICON(TYPE_OFFSET);
+        }
+    }
+}
+
+// Races and spell/trap icons share a cache key and a tile destination.
+void CardInfo_LoadSpellTrapIcon(s32 icon)
+{
+    if (sCardInfoPanel.typeIcon != icon + SPELL_TRAP_KEY_BASE) {
+        sCardInfoPanel.typeIcon = icon + SPELL_TRAP_KEY_BASE;
+        if (icon) {
+            if (sCardInfoSprites.useSprites) {
+                sCardInfoSprites.slots[CARD_INFO_SLOT_TYPE] = 1;
+            } else {
+                ScriptLoadTarget target;
+                char path[ICON_PATH_SIZE];
+
+                OS_SPrintf(path, sCardInfoIconPaths.icon, sCardInfoIconNames[icon - 1]);
+                LOAD_ICON_TILES(target, path, TYPE_OFFSET, TYPE_PALETTE);
+            }
+        } else {
+            CLEAR_ICON(TYPE_OFFSET);
+        }
+    }
+}
+
+// Here the load target precedes the path on the stack, unlike the two loaders above.
+void CardInfo_LoadAttributeIcon(s32 attribute)
+{
+    if (sCardInfoPanel.attribute != attribute) {
+        sCardInfoPanel.attribute = attribute;
+        if (attribute) {
+            if (sCardInfoSprites.useSprites) {
+                sCardInfoSprites.slots[CARD_INFO_SLOT_ATTRIBUTE] = 1;
+            } else {
+                char path[ICON_PATH_SIZE];
+                ScriptLoadTarget target;
+
+                OS_SPrintf(path, sCardInfoIconPaths.attribute, sCardInfoAttributeNames[attribute - 1]);
+                LOAD_ICON_TILES(target, path, ATTRIBUTE_OFFSET, ATTRIBUTE_PALETTE);
+            }
+        } else {
+            CLEAR_ICON(ATTRIBUTE_OFFSET);
+        }
+    }
+}
+
+#undef CLEAR_ICON
+#undef LOAD_ICON_TILES
+
+// The stats loop passes a display index, not the genre bit number.
+void CardInfo_LoadGenreIcon(s32 slot, s32 index)
+{
+    char path[ICON_PATH_SIZE];
+    ScriptLoadTarget target;
+
+    if (index > GENRE_ICON_COUNT - 1) {
+        index = 0;
+    }
+    OS_SPrintf(path, sCardInfoIconPaths.genre, index + GENRE_FIRST_FILE);
+    Display_InitLoadTarget(&target);
+    target.handle = File_Load(path, 4, 0);
+    if (sCardInfoSprites.useSprites) {
+        target.layer = sCardInfoPanel.layer;
+    } else {
+        target.layer = sCardInfoPanel.secondLayer;
+    }
+    target.screenDest = -1;
+    target.charOffset = (GENRE_FIRST_TILE + slot * ICON_TILES) * ICON_TILE_BYTES;
+    target.paletteOffset = (slot + GENRE_FIRST_PALETTE) * ICON_PALETTE_BYTES;
+    Display_LoadGraphics(&target);
+    File_Free(target.handle);
+}
+
+void CardInfo_LoadInfoSprites(void)
+{
+    ScriptLoadTarget first, second;
+
+    Display_InitLoadTarget(&first);
+    first.handle = File_Load(sCardInfoIconPaths.info, 4, 0);
+    first.layer = DISPLAY_SUB_OBJ;
+    first.charOffset = INFO_OBJ_OFFSET;
+    first.paletteOffset = INFO_OBJ_PALETTE * ICON_PALETTE_BYTES;
+    Display_LoadGraphics(&first);
+    File_Free(first.handle);
+
+    Display_InitLoadTarget(&second);
+    second.handle = File_Load(sCardInfoIconPaths.info31, 4, 0);
+    second.layer = DISPLAY_SUB_OBJ;
+    second.charOffset = INFO_OBJ_SECOND_OFFSET;
+    second.paletteOffset = INFO_OBJ_PALETTE * ICON_PALETTE_BYTES;
+    Display_LoadGraphics(&second);
+    File_Free(second.handle);
+}
+
+// Keep the coordinates as separate arguments to load X before the attribute mask.
+static inline void CardInfo_SetObjPosition(GXOamAttr *obj, s32 x, s32 y)
+{
+    obj->attr01 = (obj->attr01 & ~OBJ_POSITION_MASK) | (y & 0xFF) | ((x & 0x1FF) << 16);
+}
+
+void CardInfo_DrawInfoSprite(s32 index)
+{
+    s32 frames[] = { 0, 1, 2 };
+    GXOamAttr obj;
+
+    CardInfo_InitObj(&obj, 0, 0, 0, 0, 0, 0, INFO_OBJ_16X16, 0, 0, INFO_OBJ_PALETTE, 0);
+    CardInfo_SetObjPosition(&obj, sCardInfoPositions[index].x, sCardInfoPositions[index].y);
+    CardInfo_SetObjTile(&obj, (INFO_OBJ_OFFSET + frames[index] * ICON_BYTES) / CARD_INFO_OBJ_MAPPING_UNIT);
+    NNS_G2dEntryOamManagerOam(sCardInfoSprites.oamManager, &obj, 1);
+}
+
+// The draw loop checks for a nonzero key before requesting this separate BG icon.
+void CardInfo_LoadExtraIcon(void)
+{
+    if (sCardInfoSprites.useSprites) {
+        char path[ICON_PATH_SIZE];
+        ScriptLoadTarget target;
+        u16 *map = Display_GetScreenBase(sCardInfoPanel.layer) + EXTRA_ICON_Y * MAP_WIDTH + EXTRA_ICON_X;
+        s32 key = sCardInfoPanel.extraIcon;
+
+        if (key <= CARD_INFO_ATTRIBUTE_COUNT) {
+            OS_SPrintf(path, sCardInfoIconPaths.attribute, sCardInfoAttributeNames[key - 1]);
+        } else if (key <= CARD_INFO_ATTRIBUTE_COUNT + CARD_INFO_RACE_COUNT) {
+            OS_SPrintf(path, sCardInfoIconPaths.race, sCardInfoRaceNames[key - CARD_INFO_ATTRIBUTE_COUNT - 1]);
+        }
+        Display_InitLoadTarget(&target);
+        target.handle = File_Load(path, 4, 0);
+        target.layer = sCardInfoPanel.layer;
+        target.charOffset = EXTRA_ICON_TILE * ICON_TILE_BYTES;
+        target.screenDest = -1;
+        target.paletteOffset = EXTRA_ICON_PALETTE * ICON_PALETTE_BYTES;
+        Display_LoadGraphics(&target);
+        File_Free(target.handle);
+
+        map[0] = (EXTRA_ICON_PALETTE << 12) | EXTRA_ICON_TILE;
+        map[1] = (EXTRA_ICON_PALETTE << 12) | (EXTRA_ICON_TILE + 1);
+        map[MAP_WIDTH] = (EXTRA_ICON_PALETTE << 12) | (EXTRA_ICON_TILE + 2);
+        map[MAP_WIDTH + 1] = (EXTRA_ICON_PALETTE << 12) | (EXTRA_ICON_TILE + 3);
+    }
 }

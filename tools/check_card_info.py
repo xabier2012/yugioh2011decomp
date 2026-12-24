@@ -6,6 +6,7 @@ from pathlib import Path
 
 import lz
 import pac
+from check_card_info_icons import check_panel_icons
 from check_card_info_pages import check_panel_updates
 from check_card_info_text import check_panel_text
 from check_display_cells import ARGS, FILES, SCRATCH, Machine, expect
@@ -394,6 +395,7 @@ def run(root):
                 setup.setup(layer, mode, enabled)
     expect("page and link paths", len(setup.paths), 6)
     files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
+    paths = check_panel_icons(root, files)
     check_panel_text(root, files)
     m = Panel(root, assets(root, setup.paths, files))
     del files
@@ -409,7 +411,7 @@ def run(root):
           "128 cursor checks, 128 page checks, 32 overlay 8 calls, "
           "6 caller cases, 48 scroll writes or skips, 2 icon sequences, "
           "7 names, 20 description cases, 324 indicator ticks, 16 OBJ modes, "
-          "missing rarity bitmap confirmed")
+          f"{paths} icon paths, missing rarity bitmap confirmed")
 
 
 if __name__ == "__main__":

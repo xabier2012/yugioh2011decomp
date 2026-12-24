@@ -222,15 +222,25 @@ the sprite state and the nine shared words move out of sequence. With
 IPA disabled, reverse declaration order gives a single 0x650-byte BSS
 section. The [original code](dsd_fixes.md#card-panel-paths-and-animation-slots)
 also reaches the first animation's alpha from the sprite state base, so
-the distance between the arrays matters.
+the distance between the arrays matters. The 92 initialized bytes
+in this unit follow the same reverse order. The three coordinate pairs
+come first, followed by the texture sizes and then the path formats.
+
+Check equal-sized tables in the link map when extending an object.
+With the two new suffix pointer tables in
+[card_info_resources.c](../src/main/card_info_resources.c), mwcc emits
+the two 48-byte texture tables in reverse declaration order. Both
+tables can match individually in objdiff even when their addresses
+are swapped. The quad renderer at 0x020202ac expects widths at
+0x0209b870 and heights at 0x0209b8a0. Check both symbols and the
+module checksum.
 
 The card units show how section alignment interacts with size ordering. With the project
 flags, mwcc packs the small file-local constant tables below 64 bytes into one section per
 unit (0x27A and 0x8FE bytes). Each larger table gets a section of its own. The linker's
 `ALIGNALL(4)` aligns each *section*, even when the elements are halfwords. This accounts
 for six two-byte gaps at 0x0209bc8a, 0x0209be9a, 0x0209bf0e, 0x0209c116, 0x0209ce6a
-and 0x0209ceae. No explicit padding is needed in the arrays. Keep declaration order for
-equal-sized tables. The otherwise unreferenced table at 0x0209bacc is retained with a
+and 0x0209ceae. No explicit padding is needed in the arrays. The equal-sized tables in these units keep declaration order. The otherwise unreferenced table at 0x0209bacc is retained with a
 discarded expression in `card_lists.c`. It emits no instructions or relocations.
 
 The save unit pools initialized and uninitialized scalars separately. The five
@@ -684,6 +694,14 @@ the function. Scope `#pragma optimize_for_size off` to this routine
 and reset it before `CardInfo_SetObjTile`. The indicator immediately
 before it must still call both functions. All three are in the same
 unit with file IPA.
+
+In `CardInfo_LoadRaceIcon` and its two neighbors, computing the
+character address separately in both branches lets mwcc merge the
+tail while keeping the result of `Display_GetCharBase` in r0. Selecting
+the layer first adds a copy to r2 and four bytes including alignment.
+In `CardInfo_DrawInfoSprite` the inline position setter takes both
+coordinates as arguments. A single expression using the same two
+array fields changes the load order and the literal pool.
 
 ## Build flow (dsd)
 

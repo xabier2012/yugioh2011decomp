@@ -485,6 +485,36 @@ integer division by 32 and the bit with the low five bits of the number.
 In BYYP, 3,910 cards have at least one flag. Only bits 0–44 occur.
 The meanings of the individual flags are open.
 
+The [card panel](../arm9_main.md#card-panel-icons) scans only 35
+of the 64 bits. In background mode, read 35 little-endian words at
+0x0209b984. For each set bit, the **position** of that word plus two
+selects the `eff16` filename. Stop after six icons. In sprite mode
+this part of the function sets slots 7 and 8 instead.
+
+A separate Unicorn replay ran 0x020220a6–0x020221a8 in
+`CardInfo_DrawStats` with the CID in r5. It used the linked
+`Card_GetGenres` and supplied the eight requested bytes at
+`File_ReadPart`. It compared each loader request and the two map rows
+starting at screen offset 0x500, including the cleared unused cells.
+Individual probes of all 64 bits and a sweep of 4,305 CIDs gave the
+same result on the base, `shift` and `shift-ov003` links. Across the
+real records, 467 cards select no icons, 24 exceed the six-slot limit
+and the loop makes 8,278 requests covering every file from 02 to 36.
+
+For a reproducible edit, add bit 2 to internal ID 3598 (CID 0x215B).
+In the exported CSV, replace the row with the following one.
+
+```csv
+3598,0x215B,2 1 10 20 33 37 39 40 41 42 43 44
+```
+
+This changes one byte at offset 0x7070 in `card_genre.bin`.
+In the same three links, running the loop with the actual icon loader
+changed the six `eff16` numbers from 05, 08, 09, 19, 31, 32 to
+02, 05, 08, 09, 19, 31. The six tile and palette destinations stayed
+fixed. Removing the added bit and repacking reproduced the original
+99-member `bin2.pac`. These checks cover the isolated loop in memory.
+
 **Links.** Keep one row per `index` from 0 to 1902. The game scans a fixed
 number of records. Sorting the CSV preserves the original lookup order.
 The source `cid` and any direct target CID must exist in the ID table.

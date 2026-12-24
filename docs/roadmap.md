@@ -53,14 +53,19 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 1. SDK headers written by hand from what the binary shows (`libs/*/include/`).
 2. All game code of ARM9 main (0x02000c5c-0x020310e4), in contiguous stretches, one source file
    at a time. Work includes archives, decks, scripts, cards and saves
-   ([arm9_main.md](arm9_main.md)). Forty-one [card panel functions](arm9_main.md#card-information-panel)
+   ([arm9_main.md](arm9_main.md)). Forty-eight [card panel functions](arm9_main.md#card-information-panel)
    link from C. Tests cover three layer pairs, four link modes, card changes,
    queued pictures, cursor changes and page turns through the overlay 8 caller.
    [Name and indicator checks](arm9_main.md#card-names-and-page-indicators)
    compare Japanese reading pixels, line breaks, background tiles and
-   sprite attributes. Next, match the race, icon and attribute
-   graphics helpers at 0x02021970–0x02021b9c. The card update, translucent quad renderer
-   and main panel draw loop remain delinked.
+   sprite attributes. The [icon replay](arm9_main.md#card-panel-icons)
+   follows 74 Duel2D paths through the PAC lookup, LZ decoder and CPU
+   transfers. A separate [genre check](formats/cards.md#edit-genres-and-links)
+   covers the six slots across all 4,305 cards. Next, match the full
+   `CardInfo_DrawStats` at 0x02021e04–0x020222f0 and verify the level
+   and attack and defense displays.
+   The card update, translucent quad renderer and main panel draw loop
+   remain delinked.
 3. [Code ownership](code_progress.md) covers the main game and library
    ranges and [43 transition callers](code_progress.md#transition-callers) across 23 overlays.
    The map includes [55 title functions in overlay 31](code_progress.md#overlay-31-title-menu).

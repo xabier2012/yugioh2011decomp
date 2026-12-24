@@ -10,6 +10,11 @@
 #define CARD_INFO_BACK_ID          1
 #define CARD_INFO_NO_MASK          (-1)
 #define CARD_INFO_SLOT_COUNT       9
+#define CARD_INFO_SLOT_ATTRIBUTE   4
+#define CARD_INFO_SLOT_TYPE        5
+#define CARD_INFO_RACE_COUNT       22
+#define CARD_INFO_ATTRIBUTE_COUNT  9
+#define CARD_INFO_SPELL_TRAP_COUNT 6
 #define CARD_INFO_ANIMATION_COUNT  3
 #define CARD_INFO_TEXT_START       1
 #define CARD_INFO_TEXT_OFFSET      0x28A0
@@ -40,9 +45,9 @@ typedef struct {
     /* 0x1C */ BOOL continueText;
     /* 0x20 */ s32 page;
     /* 0x24 */ BOOL wrapPage;
-    /* 0x28 */ s32 unk_28;
-    /* 0x2C */ s32 unk_2C;
-    /* 0x30 */ s32 unk_30;
+    /* 0x28 */ s32 attribute;
+    /* 0x2C */ s32 typeIcon;
+    /* 0x30 */ s32 extraIcon;
     /* 0x34 */ BOOL hasCard;
     /* 0x38 */ s32 displayMode;
     /* 0x3C */ BOOL refresh;
@@ -62,6 +67,56 @@ typedef struct {
     /* 0x38 */ s32 savedTextState;
     /* 0x3C */ s32 unk_3C;
 } CardInfoDescription;
+
+// Suffixes are word-aligned, with "god" shared by two tables.
+typedef struct {
+    /* 0x000 */ char god[4];
+    /* 0x004 */ char dino[8];
+    /* 0x00C */ char bird[8];
+    /* 0x014 */ char wind[8];
+    /* 0x01C */ char aqua[8];
+    /* 0x024 */ char fish[8];
+    /* 0x02C */ char rock[8];
+    /* 0x034 */ char dark[8];
+    /* 0x03C */ char fire[8];
+    /* 0x044 */ char trap[8];
+    /* 0x04C */ char equip[8];
+    /* 0x054 */ char quick[8];
+    /* 0x05C */ char beast[8];
+    /* 0x064 */ char light[8];
+    /* 0x06C */ char frame[8];
+    /* 0x074 */ char water[8];
+    /* 0x07C */ char plant[8];
+    /* 0x084 */ char earth[8];
+    /* 0x08C */ char angel[8];
+    /* 0x094 */ char magic[8];
+    /* 0x09C */ char devil[8];
+    /* 0x0A4 */ char field[8];
+    /* 0x0AC */ char ritual[8];
+    /* 0x0B4 */ char dragon[8];
+    /* 0x0BC */ char undead[8];
+    /* 0x0C4 */ char kairyu[8];
+    /* 0x0CC */ char insect[8];
+    /* 0x0D4 */ char beastw[8];
+    /* 0x0DC */ char wizard[8];
+    /* 0x0E4 */ char machine[8];
+    /* 0x0EC */ char warrior[8];
+    /* 0x0F4 */ char thunder[8];
+    /* 0x0FC */ char reptile[8];
+    /* 0x104 */ char psychic[8];
+    /* 0x10C */ char counter[8];
+    /* 0x114 */ char permanent[12];
+} CardInfoSuffixes;
+
+typedef struct {
+    /* 0x00 */ s16 x;
+    /* 0x02 */ s16 y;
+} CardInfoPosition;
+
+extern CardInfoSuffixes sCardInfoSuffixes;
+extern CardInfoPosition sCardInfoPositions[3];
+extern const char *const sCardInfoIconNames[CARD_INFO_SPELL_TRAP_COUNT];
+extern const char *const sCardInfoAttributeNames[CARD_INFO_ATTRIBUTE_COUNT];
 
 extern CardInfoPanel sCardInfoPanel;
 extern CardInfoDescription sCardInfoDescription;
@@ -108,6 +163,14 @@ void CardInfo_BeginPage(BOOL continueText);
 void CardInfo_DrawPageIndicator(BOOL visible);
 void CardInfo_InitObj(GXOamAttr *obj, s32 x, s32 y, s32 priority, s32 mode, s32 mosaic, s32 effect, u32 shape, s32 colorMode, s32 tile, s32 palette, s32 affineIndex);
 void CardInfo_SetObjTile(GXOamAttr *obj, s32 tile);
+
+void CardInfo_LoadRaceIcon(s32 race);
+void CardInfo_LoadSpellTrapIcon(s32 icon);
+void CardInfo_LoadAttributeIcon(s32 attribute);
+void CardInfo_LoadGenreIcon(s32 slot, s32 index);
+void CardInfo_LoadInfoSprites(void);
+void CardInfo_DrawInfoSprite(s32 index);
+void CardInfo_LoadExtraIcon(void);
 
 void CardInfo_DrawLinkIcon(void);
 void CardInfo_SetDuelMode(s32 mode);

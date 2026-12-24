@@ -1084,6 +1084,48 @@ the stack by `CardInfo_DrawPageIndicator`. Its only reference is the
 literal at 0x02021884. Use the compiler's local name in `symbols.txt`
 as described in [the data rules](../CONTRIBUTING.md).
 
+### Card panel icon data
+
+The seven [icon functions](arm9_main.md#card-panel-icons) use three
+tables of pointers, one array of pairs of signed coordinates and
+six paths. Inspect the literal at 0x02021d34 and compare its indexed
+load with 0x02021d2c. They read Y and X with the same four-byte stride.
+The two literals for `attr16` refer to the same format string.
+
+| Base symbol in main | Address | Size | Original references |
+| --- | --- | ---: | --- |
+| `sCardInfoSuffixes` | 0x020aaff8 | 288 | 37 pointers at 0x0209b834, 0x0209b84c and 0x0209b92c |
+| `sCardInfoPositions` | 0x020ab118 | 12 | X at +0, Y at +2 |
+| `sCardInfoIconPaths` | 0x020ab248 | 156 | Eight loads in 0x02021970–0x02021e04 |
+
+After naming the three bases, fold the remaining 41 interior symbols
+into them. This rewrites 42 loads and preserves all their targets.
+For the suffixes, the first string occupies four bytes and the next
+34 occupy eight each. The last string starts at +0x114. To reproduce
+from the separate field symbols, run the following from the repository
+root with `-n` first, then repeat without it after inspecting the output.
+
+```python
+import subprocess
+import sys
+
+groups = [
+    ("sCardInfoSuffixes", range(0x020AB10C, 0x020AAFF8, -8)),
+    ("sCardInfoPositions", [0x020AB11A]),
+    ("sCardInfoIconPaths", [0x020AB2C8, 0x020AB2AC, 0x020AB290, 0x020AB278, 0x020AB260]),
+]
+for base, addresses in groups:
+    for address in addresses:
+        subprocess.run([sys.executable, "tools/dsd_fix.py", "-n", "fold-symbol",
+                        "main", f"data_{address:08x}", base], check=True)
+```
+
+Mark `sCardInfoRaceNames` and `sCardInfoIconPaths` local. The three
+frame numbers at 0x0209b8d0 are the local initializer copied by
+`CardInfo_DrawInfoSprite`. Use the compiler's local names for this
+initializer and the one at 0x0209b8dc. The [resource order](toolchain.md#data-verified-with-dsi12p1-and-the-flags-above)
+also affects the quad renderer in the intervening original object.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

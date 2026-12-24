@@ -31,6 +31,15 @@ static struct {
     "%s.LZncer", "%s.LZnanr", "%s.LZncbr", "%s.LZnclr"
 };
 
+// These share the path block's unit while the quad renderer is delinked.
+// With file IPA off the linker sees the positions before the texture sizes.
+s32 sCardInfoTextureSizes[8] = { 8, 16, 32, 64, 128, 256, 512, 1024 };
+CardInfoPosition sCardInfoPositions[3] = {
+    { 0, 138 },
+    { 48, 138 },
+    { 76, 40 },
+};
+
 // This part of the panel also owns the nine words used by CardInfo_GetSlot.
 // Without file IPA, mwcc emits these BSS arrays in reverse declaration order.
 GXOamAttr sCardInfoObjects[CARD_INFO_OBJECT_COUNT];

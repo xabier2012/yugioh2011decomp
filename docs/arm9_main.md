@@ -259,7 +259,7 @@ and `libs/msl/include/`.
 | 0x0201ef98-0x020202a4 | [Script sprites](code_progress.md#script-sprites) | Type 5 pool at 0x02111570, 22 sprite commands, queued OBJ graphics and shared animation banks. | [All 21 functions in C](shift.md#script-sprites-on-both-engines), including OBJ drawing and brightness |
 | 0x020202a4-0x020208b0 | [Card panel resources](../src/main/card_info_resources.c) and [animations](../src/main/card_info_animation.c) | Release queued files, manage three animations, set texture coordinates and control both background engines. | [Nine functions in C](#card-information-panel), original quad renderer at 0x020202ac-0x020204fc |
 | 0x020208b0-0x02020cdc | [Card panel setup](../src/main/card_info_panel.c) | Initialize the panel, select background or sprite graphics, load link icons and request a refresh. | Nine functions in C, 1,068 code bytes, 172 path bytes, 180 BSS bytes and 72 relocations |
-| 0x02021140-0x02021970 | [Card panel pages](../src/main/card_info_pages.c) | Card, field cursor, name and description rendering, page controls, indicator and sprite attributes. | [16 functions in C](#card-names-and-page-indicators), 2,096 code bytes, 80 frame bytes, 49 calls and 29 data references |
+| 0x02021140-0x02021e04 | [Card panel pages and icons](../src/main/card_info_pages.c) | Card, field cursor, name and description rendering, page controls, indicator, sprite attributes and [icons](#card-panel-icons). | [23 functions in C](#card-names-and-page-indicators), 3,268 code bytes, 336 data bytes, 92 calls and 60 data references in the code |
 | 0x02022bf4-0x02022d70 | [Card panel helpers](../src/main/card_info.c) | Link icon, animation cleanup, description mask and access to nine shared words at 0x021115b8. | Seven functions in C, original file boundary open |
 | 0x02022d70-0x02023750 | `src/main/card_lists.c` | Frames, types, artworks, names, summoning conditions, Spell Speeds, turn counts, level-up lines and Speed Spells. The 39 tables occupy 0x0209ba10-0x0209c56c. No caller for the 12 cids at 0x0209bacc has been found. The preceding function at 0x02022d08 shares globals with 0x02022cec and 0x02022cb8, and the preceding table at 0x0209b984 is used at 0x02022180 | verified code and data, original file boundary likely |
 | 0x02023750-0x020240f0 | `src/main/card_archetype.c` | The archetypes: 112 tests reached by number through `Card_IsInArchetype` (table `sArchetypeChecks`) and eight more functions outside the table, nearly all a binary search of one list of cids (`.rodata` 0x0209c56c-0x0209d298). `include/card_archetype.h` labels 105 of the 112 (`ARCHETYPE_*`) | verified (code); names from the lists, see Names |
@@ -473,7 +473,7 @@ buffer and intercepted file releases. Actual screen output remains open.
 
 #### Card names and page indicators
 
-The [page unit](../src/main/card_info_pages.c) extends through 0x02021970.
+The [page unit](../src/main/card_info_pages.c) continues into the [icon loaders](#card-panel-icons) at 0x02021970.
 The [text page](../include/text_page.h) occupies 0x58 bytes. The name
 uses `gTextPage`, while the description uses [panel +0x40](dsd_fixes.md#card-panel-fields-and-the-text-page).
 The next string pointer at page +0x44 is inside the page even though
@@ -522,26 +522,74 @@ combination of visibility and sprite mode, plus all 16 combinations
 of affine and object mode. OAM submission is intercepted. These checks
 cover tile and attribute memory, leaving final screen composition open.
 
-**Graphics after the indicator.** Three adjacent helpers still use
-the original object. In `CardInfo_DrawStats`, trace `Card_GetRace`
-to 0x02021970, `Card_GetIcon` to 0x02021a28 and `Card_GetAttribute`
-to 0x02021ae4. For a nonzero argument, index the suffix table by the
-argument minus one. The following counts are table lengths. Callers
-must supply a valid index.
+#### Card panel icons
+
+Seven [icon helpers](../src/main/card_info_pages.c) at 0x02021970–0x02021e04
+link from C. They add 1,172 code bytes with 43 calls and 31 data
+references. The [path and suffix records](dsd_fixes.md#card-panel-icon-data)
+include 37 pointers to 36 strings. Race 22 and attribute 7 share `god`.
+
+**Main icons.** In `CardInfo_DrawStats`, trace the calls at 0x02021f5a,
+0x02021f0a and 0x02021e34 back to `Card_GetRace`, `Card_GetIcon` and
+`Card_GetAttribute`. There is a second spell/trap icon call at 0x0202204c.
+A nonzero argument indexes the suffix table by the argument minus one.
+The following counts are table lengths. Callers must supply a valid index.
 
 | Helper | Suffix table | Duel2D filename | Panel key | OBJ request | BG character offset |
 | --- | --- | --- | --- | --- | --- |
-| 0x02021970 | 0x0209b92c (22) | `type16_%s.LZ5bg` | +0x2c, race | slot 5 | 0x22a0 |
-| 0x02021a28 | 0x0209b834 (6) | `icon16_%s.LZ5bg` | +0x2c, icon + 23 | slot 5 | 0x22a0 |
-| 0x02021ae4 | 0x0209b84c (9) | `attr16_%s.LZ5bg` | +0x28, attribute | slot 4 | 0x2220 |
+| `CardInfo_LoadRaceIcon` at 0x02021970 | 0x0209b92c (22) | `type16_%s.LZ5bg` | +0x2c, race | slot 5 | 0x22a0 |
+| `CardInfo_LoadSpellTrapIcon` at 0x02021a28 | 0x0209b834 (6) | `icon16_%s.LZ5bg` | +0x2c, icon + 23 | slot 5 | 0x22a0 |
+| `CardInfo_LoadAttributeIcon` at 0x02021ae4 | 0x0209b84c (9) | `attr16_%s.LZ5bg` | +0x28, attribute | slot 4 | 0x2220 |
 
-All 37 paths resolve in `duel2d.pac`. On the base and shift links,
-isolated calls with BG2/BG3 used the second layer. The palette offsets
-were 64, 64 and 32 bytes respectively. In sprite mode on the sub
-engine, the calls set the indicated slot instead. Repeating the same
-key skipped both actions. A change to zero cleared 128 bytes at the
-given offset on the first layer in sprite mode or the second layer
-otherwise. The probe intercepted file reads, upload and release.
+Enabling the panel resets both keys to −1. A repeated key skips the
+whole operation. On a change, a nonzero selection loads tiles on the
+second layer in BG mode or sets the indicated request in sprite mode.
+Palette offsets are 64, 64 and 32 bytes respectively. Changing to zero
+clears 128 bytes on the first layer in sprite mode or the second layer
+otherwise. The spell/trap key for this empty state is 23.
+
+**Genre icons.** The loop at 0x020220d2 tests [genre bits](formats/cards.md#edit-genres-and-links) from `Card_GetGenres`
+in the order of the 35 words at 0x0209b984. It passes the number of
+icons already drawn and the loop index to `CardInfo_LoadGenreIcon` at
+0x02021b9c. The caller stops after six hits. Index 0 selects
+`eff16_02.LZ5bg`, index 34 selects `eff16_36.LZ5bg` and an index above
+34 falls back to 0. Each slot advances four tiles from 0x119 and one
+palette from bank 3. The loop in `CardInfo_DrawStats` runs in BG mode.
+Direct calls also check the first-layer path in sprite mode. A
+[palette edit](formats/ntbg.md#card-panel-palette-replay) traces four
+CSV changes into graphics memory.
+
+**Additional icon.** At 0x02022ba4 the draw loop tests slot 6. With
+a nonzero panel key at +0x30 it calls `CardInfo_LoadExtraIcon` at
+0x02021d3c. The helper requires sprite mode but writes to the first
+background. Keys 1–9 select attributes and 10–31 select races. The
+four entries at column 27, row 17 use bank 11 and tiles 0x131–0x134.
+The helper assumes a valid key. Its caller clears slot 6 afterward.
+
+**Info sprites.** Overlay 3 calls `CardInfo_LoadInfoSprites` at
+0x0214a898 and 0x02174294. The two sheets `info_icons_3.LZ5bg` and
+`info_icons_31.LZ5bg` occupy 384 and 3,968 bytes at sub OBJ offsets
+0x200 and 0x380. Both write palette 14. The calls at 0x02022b92 and
+0x02022b9a submit entries 0 and 1 through `CardInfo_DrawInfoSprite`.
+The position table also has a third entry, tested by direct call only.
+
+**Replay.** Run the [panel test](../tools/check_card_info.py) with
+Unicorn installed. The [icon cases](../tools/check_card_info_icons.py)
+exercise all 74 paths in `duel2d.pac`. They supply filesystem and
+cartridge reads, scratch allocations and cache operations. The linked
+PAC lookup, LZ decoder and [NTBG transfers](formats/ntbg.md#bgdt-tiles-and-dfpl)
+run with the CPU copy path. The test compares tiles and palettes before
+release, checks the extra icon's full map and intercepts OAM submission.
+It uses main BG2/BG3 and sub BG2/BG3. Final composition in play remains open.
+
+```sh
+python tools/check_card_info.py build/eur build/eur/shift
+```
+
+Ten individual memory changes were rejected on the base, `shift` and
+`shift-ov003` links. They replaced the first pointer in each suffix
+table, changed a Y coordinate, the key bias, the genre limit or the
+extra map tile, or skipped one of three graphics transfers.
 
 ### Names
 

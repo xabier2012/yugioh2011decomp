@@ -639,6 +639,34 @@ with a single map bank matching DFPL. Nine use a different bank, two
 use multiple banks and 143 are unreferenced. DFPL is therefore useful
 for a preview. Its runtime role remains open.
 
+#### Card panel palette replay
+
+The [card panel test](../arm9_main.md#card-panel-icons) checks 72
+2 × 2 BGDT icons and two OBJD sheets in `duel2d.pac`. Each icon
+has an eight-byte map and 128 tile bytes. Its loader sets the screen
+destination to −1 and transfers only characters and palette. The
+extra icon helper writes its own four map entries after the load.
+
+For a separate [CSV edit](#edit-colors), set the red channel at
+index 1 to the value below and leave green and blue at zero.
+Rebuild all four files with the original LZ templates, then repack
+the archive. Read a halfword at the indicated address immediately
+after the call. Use main BG2/BG3 for the first three calls.
+
+| Duel2D member | Red | Call | Palette address |
+| --- | ---: | --- | --- |
+| `type16_dragon.lz5bg` | 1 | `CardInfo_LoadRaceIcon(1)` | 0x05000042 |
+| `attr16_light.lz5bg` | 2 | `CardInfo_LoadAttributeIcon(1)` | 0x05000022 |
+| `eff16_36.lz5bg` | 3 | `CardInfo_LoadGenreIcon(5, 34)` | 0x05000102 |
+| `info_icons_31.lz5bg` | 4 | `CardInfo_LoadInfoSprites()` | 0x050007c2 |
+
+With the edited archive supplied at the cartridge boundary, the
+base, `shift` and `shift-ov003` links produced 1, 2, 3 and 4 in
+Unicorn. The last call loads two sheets into the same palette bank.
+The second sheet supplies the final value. Restoring the four CSV
+rows reproduced the four compressed members and all 2,110,976 bytes
+of the 745-member PAC. This experiment checks memory before display.
+
 ### Mapless BGDT bitmap
 
 In `duel2d/battlebgext.lz5bg`, bytes +8 and +9 are 0x10 and 1.

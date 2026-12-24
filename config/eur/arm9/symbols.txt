@@ -1215,13 +1215,13 @@ CardInfo_BeginPage kind:function(thumb,size=0x58) addr:0x0202174c
 CardInfo_DrawPageIndicator kind:function(thumb,size=0xf8) addr:0x020217a4
 CardInfo_InitObj kind:function(thumb,size=0xc4) addr:0x0202189c
 CardInfo_SetObjTile kind:function(thumb,size=0x10) addr:0x02021960
-func_02021970 kind:function(thumb,size=0xb8) addr:0x02021970
-func_02021a28 kind:function(thumb,size=0xbc) addr:0x02021a28
-func_02021ae4 kind:function(thumb,size=0xb8) addr:0x02021ae4
-func_02021b9c kind:function(thumb,size=0x90) addr:0x02021b9c
-func_02021c2c kind:function(thumb,size=0x80) addr:0x02021c2c
-func_02021cac kind:function(thumb,size=0x90) addr:0x02021cac
-func_02021d3c kind:function(thumb,size=0xc8) addr:0x02021d3c
+CardInfo_LoadRaceIcon kind:function(thumb,size=0xb8) addr:0x02021970
+CardInfo_LoadSpellTrapIcon kind:function(thumb,size=0xbc) addr:0x02021a28
+CardInfo_LoadAttributeIcon kind:function(thumb,size=0xb8) addr:0x02021ae4
+CardInfo_LoadGenreIcon kind:function(thumb,size=0x90) addr:0x02021b9c
+CardInfo_LoadInfoSprites kind:function(thumb,size=0x80) addr:0x02021c2c
+CardInfo_DrawInfoSprite kind:function(thumb,size=0x90) addr:0x02021cac
+CardInfo_LoadExtraIcon kind:function(thumb,size=0xc8) addr:0x02021d3c
 CardInfo_DrawStats kind:function(thumb,size=0x4ec) addr:0x02021e04
 func_020222f0 kind:function(thumb,size=0x38) addr:0x020222f0
 func_02022328 kind:function(thumb,size=0x56) addr:0x02022328
@@ -5420,13 +5420,13 @@ gDeckNameIds286To300 kind:data(word[15]) addr:0x0209b724
 sDeckPairs kind:data(any) addr:0x0209b760 local
 data_0209b824 kind:data(any) addr:0x0209b824
 data_0209b828 kind:data(any) addr:0x0209b828
-data_0209b834 kind:data(any) addr:0x0209b834
-data_0209b84c kind:data(any) addr:0x0209b84c
+sCardInfoIconNames kind:data(any) addr:0x0209b834
+sCardInfoAttributeNames kind:data(any) addr:0x0209b84c
 sCardInfoTextureWidths kind:data(any) addr:0x0209b870
 sCardInfoTextureHeights kind:data(any) addr:0x0209b8a0
-data_0209b8d0 kind:data(any) addr:0x0209b8d0
-@983 kind:data(any) addr:0x0209b8dc local
-data_0209b92c kind:data(any) addr:0x0209b92c
+@1204 kind:data(any) addr:0x0209b8d0 local
+@1005 kind:data(any) addr:0x0209b8dc local
+sCardInfoRaceNames kind:data(any) addr:0x0209b92c local
 data_0209b984 kind:data(any) addr:0x0209b984
 data_0209ba10 kind:data(any) addr:0x0209ba10 local
 sSpecialSummonKind3Cids kind:data(any) addr:0x0209ba12 local
@@ -6548,55 +6548,14 @@ sPaletteBits kind:data(any) addr:0x020aac30 local
 sOpaqueIndex kind:data(any) addr:0x020aac50 local
 sExpandedPairs kind:data(any) addr:0x020aad50 local
 sSpriteGraphics kind:data(any) addr:0x020aaf50 local
-data_020aaff8 kind:data(any) addr:0x020aaff8
-data_020aaffc kind:data(any) addr:0x020aaffc
-data_020ab004 kind:data(any) addr:0x020ab004
-data_020ab00c kind:data(any) addr:0x020ab00c
-data_020ab014 kind:data(any) addr:0x020ab014
-data_020ab01c kind:data(any) addr:0x020ab01c
-data_020ab024 kind:data(any) addr:0x020ab024
-data_020ab02c kind:data(any) addr:0x020ab02c
-data_020ab034 kind:data(any) addr:0x020ab034
-data_020ab03c kind:data(any) addr:0x020ab03c
-data_020ab044 kind:data(any) addr:0x020ab044
-data_020ab04c kind:data(any) addr:0x020ab04c
-data_020ab054 kind:data(any) addr:0x020ab054
-data_020ab05c kind:data(any) addr:0x020ab05c
-data_020ab064 kind:data(any) addr:0x020ab064
-data_020ab06c kind:data(any) addr:0x020ab06c
-data_020ab074 kind:data(any) addr:0x020ab074
-data_020ab07c kind:data(any) addr:0x020ab07c
-data_020ab084 kind:data(any) addr:0x020ab084
-data_020ab08c kind:data(any) addr:0x020ab08c
-data_020ab094 kind:data(any) addr:0x020ab094
-data_020ab09c kind:data(any) addr:0x020ab09c
-data_020ab0a4 kind:data(any) addr:0x020ab0a4
-data_020ab0ac kind:data(any) addr:0x020ab0ac
-data_020ab0b4 kind:data(any) addr:0x020ab0b4
-data_020ab0bc kind:data(any) addr:0x020ab0bc
-data_020ab0c4 kind:data(any) addr:0x020ab0c4
-data_020ab0cc kind:data(any) addr:0x020ab0cc
-data_020ab0d4 kind:data(any) addr:0x020ab0d4
-data_020ab0dc kind:data(any) addr:0x020ab0dc
-data_020ab0e4 kind:data(any) addr:0x020ab0e4
-data_020ab0ec kind:data(any) addr:0x020ab0ec
-data_020ab0f4 kind:data(any) addr:0x020ab0f4
-data_020ab0fc kind:data(any) addr:0x020ab0fc
-data_020ab104 kind:data(any) addr:0x020ab104
-data_020ab10c kind:data(any) addr:0x020ab10c
-data_020ab118 kind:data(any) addr:0x020ab118
-data_020ab11a kind:data(any) addr:0x020ab11a
+sCardInfoSuffixes kind:data(any) addr:0x020aaff8
+sCardInfoPositions kind:data(any) addr:0x020ab118
 sCardInfoTextureSizes kind:data(any) addr:0x020ab124
 sCardInfoPaths kind:data(any) addr:0x020ab144 local
 sCardInfoGraphics kind:data(any) addr:0x020ab174 local
 data_020ab220 kind:data(any) addr:0x020ab220
 data_020ab234 kind:data(any) addr:0x020ab234
-data_020ab248 kind:data(any) addr:0x020ab248
-data_020ab260 kind:data(any) addr:0x020ab260
-data_020ab278 kind:data(any) addr:0x020ab278
-data_020ab290 kind:data(any) addr:0x020ab290
-data_020ab2ac kind:data(any) addr:0x020ab2ac
-data_020ab2c8 kind:data(any) addr:0x020ab2c8
+sCardInfoIconPaths kind:data(any) addr:0x020ab248 local
 data_020ab2e4 kind:data(any) addr:0x020ab2e4
 data_020ab2f0 kind:data(any) addr:0x020ab2f0
 data_020ab2f8 kind:data(any) addr:0x020ab2f8

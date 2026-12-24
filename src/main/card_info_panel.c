@@ -96,8 +96,8 @@ void CardInfo_SetEnabled(BOOL enabled)
     }
 
     if (sCardInfoPanel.enabled) {
-        sCardInfoPanel.unk_28 = -1;
-        sCardInfoPanel.unk_2C = -1;
+        sCardInfoPanel.attribute = -1;
+        sCardInfoPanel.typeIcon = -1;
         if (sCardInfoSprites.useSprites) {
             GXS_SetGraphicsMode(0);
             CardInfo_SetSubBg2Control(0, 0, 18, 0);

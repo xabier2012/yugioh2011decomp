@@ -136,20 +136,26 @@ def build_table(data: bytes, texture: "Texture", stream: TextIO) -> bytes:
     return bytes(output)
 
 
-def preview(data: bytes, texture: "Texture") -> Image.Image:
+def preview(
+    data: bytes, texture: "Texture", *, rpg_frame: bool = False
+) -> Image.Image:
     """Approximate the four local colors per block without changing the editable PNG."""
     palette = []
     for offset in ntbg.color_offsets(data).values():
         color = WORD.unpack_from(data, offset)[0]
         palette.append(tuple((color >> shift) & 31 for shift in (0, 5, 10)))
-    return render(data, texture, palette)
+    return render(data, texture, palette, rpg_frame=rpg_frame)
 
 
 def render(
-    data: bytes, texture: "Texture", palette: list[tuple[int, ...]]
+    data: bytes,
+    texture: "Texture",
+    palette: list[tuple[int, ...]],
+    *,
+    rpg_frame: bool = False,
 ) -> Image.Image:
-    def mix(a, b, weight):
-        return tuple((x * weight + y * (8 - weight)) // 8 for x, y in zip(a, b))
+    def mix(a, b, left, right):
+        return tuple((x * left + y * right) // 8 for x, y in zip(a, b))
 
     image = Image.new("RGBA", texture.size)
     columns = texture.size[0] // 4
@@ -157,9 +163,10 @@ def render(
         colors = palette[base : base + COLORS[mode]]
         a, b = colors[:2]
         if mode == 1:
-            colors.append(mix(a, b, 4))
+            colors.append(mix(a, b, 4, 4))
         elif mode == 3:
-            colors.extend([mix(a, b, 5), mix(a, b, 3)])
+            # The software decoder at 0x02173980 uses 3*A + 4*B for index 3.
+            colors.extend([mix(a, b, 5, 3), mix(a, b, 3, 4 if rpg_frame else 5)])
         rgba = [tuple(c * 255 // 31 for c in color) + (255,) for color in colors]
         if mode in (0, 1):
             rgba.append((0, 0, 0, 0))

@@ -5,6 +5,7 @@
     python tools/nttx.py export --blocks extract/eur_pac/maps extract/eur_pac/Data_arc_pac extract/eur_pac/tiles
     python tools/nttx.py export source.lz5tx source.lz5tx.png
     python tools/nttx.py build source.lz5tx source.lz5tx.png build/edited.lz5tx
+    python tools/nttx.py preview --rpg-frame build/edited.lz5tx build/frame.png
 
 PNG indices encode the original texels, including alpha for format 1.
 Edit colors in the PALT CSV. See docs/formats/ntbg.md for the supported formats.
@@ -200,6 +201,11 @@ def main() -> None:
     )
     preview.add_argument("source", type=Path)
     preview.add_argument("output", type=Path)
+    preview.add_argument(
+        "--rpg-frame",
+        action="store_true",
+        help="use the software color blend from RPG card rewards",
+    )
     build = commands.add_parser("build", help="recompress an edited texture")
     build.add_argument("template", type=Path)
     build.add_argument("source", type=Path)
@@ -211,7 +217,7 @@ def main() -> None:
         export(args.source, args.output, args.blocks)
     elif args.command == "preview":
         data = decompress(args.source.read_bytes())
-        image = txblocks.preview(data, block_layout(data))
+        image = txblocks.preview(data, block_layout(data), rpg_frame=args.rpg_frame)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with args.output.open("xb") as stream:
             image.save(stream, format="PNG")

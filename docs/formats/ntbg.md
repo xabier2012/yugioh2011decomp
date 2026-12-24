@@ -295,6 +295,21 @@ python tools/nttx.py build source.lz5tx indices.png build/edited.lz5tx --blocks 
 python tools/nttx.py preview build/edited.lz5tx build/preview.png
 ```
 
+### Preview an RPG reward frame
+
+For the eight `RPG2D_BU/rpgcard_frame128_*.lz5tx` members, use the
+[software decoder's blend](rpg_ws.md#reward-graphics-in-command-0x556).
+Mode 3, index 3 uses **(3A+4B)/8** for each channel. The other entries
+follow the table above. This option only affects preview colors.
+
+```sh
+python tools/nttx.py preview --rpg-frame extract/eur_pac/Data_arc_pac/RPG2D_BU/rpgcard_frame128_sync.lz5tx build/frame.png
+```
+
+All 16,384 pixels per frame matched the decoded bitmap after conversion
+to RGBA. The two preview modes differ at 643 pixels in `sync` and 897
+in `mahou`. Keep the default preview for the separate 3D texture path.
+
 ## Verified layout
 
 All 4,509 members in 40 BYYP archives start with a 16-byte header after

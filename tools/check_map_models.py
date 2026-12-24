@@ -72,6 +72,7 @@ class MapModels:
         cpu, addr, word = replay.cpu, replay.addr, replay.word
         self.heads = tuple(addr["data_ov031_021c" + suffix] for suffix in ("698c", "6990", "6980"))
         self.release_calls = []
+        self.vblanks = self.direct_frees = 0
         release = addr["func_ov031_02171a0c"]
         cpu.hook_add(UC_HOOK_CODE, self.observe_release, begin=release, end=release)
         cpu.mem_map(0x04000000, 0x1000)
@@ -113,8 +114,9 @@ class MapModels:
             pc = addr[name] + delta
             cpu.hook_add(UC_HOOK_CODE, self.observe, name, begin=pc, end=pc)
 
-    @staticmethod
-    def skip(cpu, pc, size, user):
+    def skip(self, cpu, pc, size, user):
+        if pc == self.replay.addr["OS_WaitVBlankIntr"]:
+            self.vblanks += 1
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
     def heap_blocks(self):
@@ -164,6 +166,7 @@ class MapModels:
         resources = {story.word(story.state + offset) for offset in (0x6B0, 0x6B4, 0x6B8)} - {0}
         self.baseline = self.blocks | resources
         self.script_count = len(resources)
+        self.direct_frees = 0
         self.check_heap(self.baseline)
         self.release_calls.clear()
         self.live = []
@@ -181,6 +184,7 @@ class MapModels:
         )]
         releases = len(story.releases)
         live = self.live.copy()
+        direct_frees = self.direct_frees
         try:
             yield
         finally:
@@ -188,6 +192,7 @@ class MapModels:
                 cpu.mem_write(site, data)
             del story.releases[releases:]
             self.live = live
+            self.direct_frees = direct_frees
 
     def load(self, label, index, slot, names, model, animation, *, kind):
         story = self.replay
@@ -369,7 +374,8 @@ class MapModels:
                 check("layer node owner", word(node + 8), slot + 0x14 + 0x10 * i)
                 check("layer node ordinal", cpu.mem_read(node + 12, 1)[0], original.index(node))
                 check("layer node group", word(node + 0x10), 0)
-        check("overlay count with maps", word(story.local + 4), count)
+        # A direct Heap_Free releases the block but bypasses the overlay decrement.
+        check("overlay count with maps", word(story.local + 4), count + self.direct_frees)
         self.check_heap(self.baseline.union(*(item.blocks for item in remaining)))
 
     def check_layers(self, label, index, slot, layers, animation, before):

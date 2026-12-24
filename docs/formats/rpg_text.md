@@ -221,7 +221,7 @@ string and does not identify each script's selection.
 
 ### Card names in system message 505
 
-**Verified in overlay 31.** In [the two reward scripts](rpg_ws.md#card-and-dp-rewards)
+**Verified in overlay 31.** In [three reward scripts](rpg_ws.md#card-and-dp-rewards)
 command 0x889 supplies a CID at caption +0x10C before 0x882 opens the
 message. The speaker argument 0x812C selects system speaker 300 and a
 system body. In particular, `dae05` has its own entry 505 but reads

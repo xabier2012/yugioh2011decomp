@@ -33,7 +33,8 @@ WRAPPERS = {
     0x81: (0x1C4, 0x1D3), 0x84: (0x264, 0x289), 0x108: (0x48A, 0x4D6),
     0x308: (0xABF, 0xB01),
     0x30C: (0xBE0, 0xC22), 0x400: (0x1686, 0x1695), 0x480: (0x16A0, 0x16AF),
-    0x557: (0x1877, 0x1890), 0x882: (0x1AFD, 0x1AF0), 0x889: (0x1B15, 0x1B24),
+    0x556: (0x1853, 0x186C), 0x557: (0x1877, 0x1890),
+    0x882: (0x1AFD, 0x1AF0), 0x889: (0x1B15, 0x1B24),
     0x900: (0x1D41, 0x1D5A), 0x901: (0x1D65, 0x1D74),
     0xA01: (0x1F39, 0x1F48),
 }
@@ -74,16 +75,17 @@ class StoryBranches:
         self.loads = self.transforms = self.waits = 0
         self.minimaps = self.dialogues = self.resumed = 0
         self.local_captions = self.caption_ticks = 0
-        self.card_captions = self.repeat_rewards = 0
+        self.displays = self.card_captions = self.repeat_rewards = 0
         self.cpu.mem_map(0x06600000, 0x20000)
-        self.cpu.mem_map(0x068A0000, 0x1000)
+        self.cpu.mem_map(0x068A0000, 0x4000)
         self.cpu.mem_map(0x04001000, 0x1000)
         self.cpu.mem_map(0x05000000, 0x1000)
         self.cpu.mem_map(0x06200000, 0x21000)
 
     def report(self, root):
         if self.card_captions:
-            print(f"{root} rewards: {self.card_captions} card caption returns, {self.repeat_rewards} DP caption returns")
+            print(f"{root} rewards: {self.displays} card displays, {self.card_captions} card caption returns, "
+                  f"{self.repeat_rewards} DP caption returns")
         if self.local_captions:
             print(f"{root} local captions: {self.local_captions} script returns, {self.caption_ticks} wait ticks")
         if self.gates or self.missing:
@@ -172,7 +174,7 @@ class StoryBranches:
                 if self.maps.release_calls:
                     raise SystemExit(f"{label}: unexpected release {self.maps.release_calls}")
                 if self.story.trace:
-                    print(f"{label} OK, {self.story.word(self.story.local + 4)} overlay allocations")
+                    print(f"{label} OK, overlay counter {self.story.word(self.story.local + 4)}")
             finally:
                 for hook in hooks:
                     cpu.hook_del(hook)

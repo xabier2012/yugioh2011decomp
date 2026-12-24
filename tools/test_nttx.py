@@ -2,6 +2,7 @@
 
 import itertools
 import struct
+import sys
 from io import StringIO
 
 import nclr
@@ -163,6 +164,25 @@ def test_block_order_and_preview():
     assert preview.getpixel((11, 0)) == (0, 0, 255, 255)
     assert preview.getpixel((14, 0)) == (90, 0, 0, 255)
     assert preview.getpixel((15, 0)) == (156, 0, 0, 255)
+
+
+def test_rpg_frame_preview(tmp_path, monkeypatch):
+    data = block_texture()
+    source = tmp_path / "frame.lz5tx"
+    source.write_bytes(compress(data, LZ10))
+    output = tmp_path / "frame.png"
+    args = ["nttx.py", "preview", "--rpg-frame", str(source), str(output)]
+    monkeypatch.setattr(sys, "argv", args)
+    nttx.main()
+    reference = txblocks.preview(data, nttx.block_layout(data))
+    with Image.open(output) as image:
+        # Only index 3 in mode 3 changes. The test palette has A=black, B=red.
+        for y in range(0, 16, 4):
+            reference.putpixel((15, y), (123, 0, 0, 255))
+        assert image.mode == "RGBA" and image.tobytes() == reference.tobytes()
+    with pytest.raises(FileExistsError):
+        nttx.main()
+    assert decompress(source.read_bytes()) == data
 
 
 @pytest.mark.parametrize(

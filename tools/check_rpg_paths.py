@@ -24,6 +24,7 @@ from check_pac_io import PacArchives
 from check_shift import check, overlays
 from check_story_branches import StoryBranches, background_payloads
 from check_story_dialogue import check_name_ids
+from check_story_rewards import check_reward_frames
 from check_story_text import load_caption_fonts
 from message_text import LANGUAGES
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
@@ -232,7 +233,7 @@ class StoryReplay(Replay):
     def __init__(self, root, files, *, trace=False):
         super().__init__(root)
         folders = ("RPG_SCRIPT_J", "RPG3D_MAP", "RPG3D_MAP_ANIM", "RPG2D", "bin", "RPG2D_RA",
-                   "RPG_SCRIPT_MES_IDX", "RPG_SCRIPT_MES_TXT", "LCFont", "bin2", "card")
+                   "RPG_SCRIPT_MES_IDX", "RPG_SCRIPT_MES_TXT", "LCFont", "bin2", "card", "RPG2D_BU")
         self.archives = PacArchives(self, files, folders)
         self.caption_fonts = load_caption_fonts(self)
         self.members = self.archives.members["RPG_SCRIPT_J"]
@@ -1412,6 +1413,9 @@ def verify_story(root, files, trace=()):
         print(f"{root} map scenes: {maps.scenes} scripts, {maps.scene_slots} slot releases, "
               f"{maps.scene_models} models, {maps.scene_nodes} layer nodes")
     replay.branches.report(root)
+    if replay.branches.displays:
+        count = check_reward_frames(replay, SOURCE, SCRIPT_DATA)
+        print(f"{root} reward bitmaps: {count} frame textures OK")
     for path in sorted(set(maps.missing)):
         print(f"  lookup failed before decompression: {path}")
 

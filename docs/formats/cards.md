@@ -182,6 +182,12 @@ identical. This held in the base, `shift-ov003` and `shift-handoff`
 links. Reapplying the original CSV restores the record exactly.
 On-screen display of the edit in a live duel remains untested.
 
+The [story reward replay](rpg_ws.md#reward-graphics-in-command-0x556)
+checks both 512-byte copies of the picture palette into sub OBJ bank I.
+It follows edits to records 3344 and 3420 through tile expansion. In
+this path a pixel with index 208 (bank 13, local color zero) becomes
+transparent index zero in OBJ memory.
+
 **Other card texture paths.** The strings at 0x020AB874 and 0x020AB888
 name `card/CARD_5tx64.bin` and `card/CARD_5tx32.bin`. They are referenced
 by `Card_LoadTexture64` and `Card_LoadTexture32`. Neither filename occurs

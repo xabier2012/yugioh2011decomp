@@ -1537,7 +1537,7 @@ Run the [reward check](../../tools/check_story_rewards.py) through the
 story interpreter with the scripts and tables from the same ROM.
 
 ```sh
-python tools/check_rpg_paths.py build/eur build/eur/shift-ov031 --trace-story dae05 --trace-story bad09
+python tools/check_rpg_paths.py build/eur build/eur/shift-ov031 --trace-story dae05 --trace-story bad09 --trace-story car02
 ```
 
 **Verified in controlled execution.** The test starts at 0x7AC2 in
@@ -1554,7 +1554,7 @@ restores the flags after each run.
 | `dae05`, set | 10 DP | 520 | 0x7C6E | 0x7C71 | 0x888 at 0x1D36 (0) |
 | `bad09` | CID 0x2098, index 3420 | 503 | 0x3539 | 0x353C | 0x554 at 0x182E (0, 3) |
 
-The card paths load SI at 0x7AC3 and 0x34E6 respectively. Commands
+The two fixed rewards load SI at 0x7AC3 and 0x34E6 respectively. Commands
 0x556 and 0x557 receive that CID before the setter at 0x1B15. On
 the repeat path neither command runs. All three messages use speaker
 0x812C and pass −1 as the third argument so the selection survives.
@@ -1574,12 +1574,12 @@ acquisition the card flags change from 0x22 to 0x2B, setting both
 the acquired and new bits. Existing cards keep 0x23. The test compares
 the entire collection and restores it before continuing the scene.
 
-The test runs the flag handlers, grant, selector, reward messages and
-original file loaders. It supplies the cartridge bytes and returns zero
-for earlier conversations, sound, waits, actor changes and the card
-display command 0x556 after checking their arguments. The card image,
-DP balance, persistence after saving and on-screen result during play
-remain open.
+The test runs the flag handlers, [card display](#reward-graphics-in-command-0x556),
+grant, selector, reward messages and original file loaders. It supplies
+the cartridge bytes and skips the hardware waits and sound update.
+It checks arguments and returns zero for surrounding scene commands
+including 0x550, 0x552 and 0x554. Sprite placement, the DP balance,
+persistence after saving and the on-screen result in play remain open.
 
 **Reproduce a localized edit.** Export the [Spanish card text](cards.md#edit-card-names-and-descriptions).
 Use an empty directory for the export.
@@ -1614,6 +1614,117 @@ The probes skipped the selector store at 0x021648F4, digit reads at
 0x02175DF4 and 0x02175DF8. One changed the CID load at 0x02175DE0
 to read the message ID instead. The last two requested two copies at
 0x02173F24 or skipped the call to `Card_AddCopies` at 0x02173F28.
+
+##### Reward graphics in command 0x556
+
+The dispatcher call at 0x02166518 passes the arguments through 0x0216437C
+to 0x02173DC4. The following calls reach the wrapper at 0x1853 and
+dispatch at 0x186C. Addresses in this section are for the base link.
+
+| Script | Call | Slot | CID source | Frame | Picture index |
+| --- | --- | ---: | --- | --- | ---: |
+| `dae05` | 0x7BE3 | 0 | SI = 0x2044 | 10, `sync` | 3344 |
+| `bad09` | 0x34FB | 0 | SI = 0x2098 | 7, `mahou` | 3420 |
+| `car02` | 0x384E | 1 | Story variable 48 | `sync` or `mahou` | 3344 or 3420 in the test |
+
+**Second slot.** Start `car02` at 0x487A. The read at 0x487D
+skips the call at 0x4884 for zero and dispatches command 1 with
+argument zero. For each of the two test CIDs the call enters 0x37FE.
+The read at 0x3804 loads the CID into SI. The script grants one
+copy at 0x386E, selects the CID at 0x387F and opens system message
+505 at 0x388D. It resumes at 0x3890 and dispatches 0x554 with
+arguments 1 and 3. The test supplies variable 48. Across the 97 scripts
+the [direct variable calls](#find-save-variable-reads-and-writes)
+show only these two reads and two writes of zero at 0x38C5 and
+0x38DF, all in `car02`.
+
+**A writer in overlay 8.** At 0x02159234 the game calls `Save_SetVariable`
+for variable 48 (`gStorySave + 0x84`). To check the selection loop in
+isolation, supply the property and internal ID tables and enter at
+0x021591CC. Set R1 to the candidate index, R4 to one, R5 to the
+74-entry exclusion list at 0x02173188, R6 to zero and R8 to the old
+CID. Using 0x2044 and 0x2098 in both directions gave these results
+in 19 links.
+
+- The same CID and the first exclusion (3400) branch back to 0x021591BC
+  with the collection and variable unchanged.
+- The other CID reaches the call to `Card_RemoveCopies` at 0x0215921C. With one
+  old copy, its count falls to zero and the variable receives the new CID.
+- Entering the empty branch at 0x0215922C writes zero without removing a copy.
+
+These probes stop before the next candidate or at 0x02159238. The
+transition from this writer to the script is still unverified.
+
+**Frame.** The handler allocates 0x8000 bytes aligned to 16, registers
+the card table at 0x021C98A4 and loads the same ten tables used for
+the grant and name. `Card_GetFrame` and 0x02173C68 select
+`/RPG2D_BU/rpgcard_frame128_<stem>.LZ5tx`. The loader reads the
+four-byte header, then the whole member. At 0x02173980 the CPU
+expands the format 5 texture into 128×128 little-endian BGR555 words
+in scanline order. Bit 15 marks opaque pixels. A transparent pixel
+is zero. See [RPG preview colors](ntbg.md#preview-an-rpg-reward-frame)
+for the fourth color in mode 3. A separate direct call compares all
+eight decoded frames with the model, including the six outside the
+two selected paths.
+
+**Transfers.** The test counts the call to `OS_WaitVBlankIntr` and
+the increment at `gGameState + 0x38`. It runs the linked halfword
+copy to `0x06600000 + 0xE000 * slot`. Then 0x02173D14 calls
+`Card_LoadPicture64` for one [0xB04-byte record](cards.md#fixed-size-picture-records).
+This sets the picture bit in the isolated collection before 0x557.
+The flags go from 0x20 to 0x22 for a first acquisition or 0x21 to
+0x23 for an existing card. No copy count changes here.
+
+The first palette load and `Display_LoadExpandedGraphics` both request
+a 512-byte DMA from record +28 to 0x068A1E00 (sub OBJ palette 15).
+The test copies those bytes at the DMA boundary and checks both
+waits. The linked tile expansion writes 4,096 indices immediately
+after the frame, at slot offset 0x8000. Both slots share the palette.
+The other slot's pixels and ready word must stay unchanged.
+
+**Cleanup.** The handler frees 15 allocations, including the ten
+tables, two texture buffers, load target, picture and frame bitmap.
+The exact set of live heap blocks returns to its starting state.
+The overlay 28 counter at 0x0215B924 increases by one. The loader
+increments it at 0x0214C9B0, but the direct `Heap_Free` at 0x02173E48
+bypasses the decrement at 0x0214C954. Only the bitmap goes through
+that release wrapper. Finally the handler sets the word at
+`0x021C987C + 4 * slot` to one. The replay checks the counter and
+heap independently and restores the initial state between cases.
+
+**Reproduce the graphics edits.** Export the [large pictures](cards.md#edit-64x64-card-pictures)
+and copy just `3344.png`, `3344.csv`, `3420.png` and `3420.csv` into
+a fresh `extract/demo/cards` directory. Export these two frames.
+
+```sh
+python tools/nttx.py export extract/eur_pac/Data_arc_pac/RPG2D_BU/rpgcard_frame128_sync.lz5tx extract/demo/tiles/RPG2D_BU/rpgcard_frame128_sync.lz5tx.png
+python tools/nttx.py export extract/eur_pac/Data_arc_pac/RPG2D_BU/rpgcard_frame128_mahou.lz5tx extract/demo/tiles/RPG2D_BU/rpgcard_frame128_mahou.lz5tx.png
+```
+
+| Input | Change | Expected result |
+| --- | --- | --- |
+| Both frame PNGs | Pixel (9, 6) from 3 to 2 | Frame word 0x0000 becomes 0x8000 |
+| `3344.png` | Pixel (0, 0) from 69 to 70 | First tile byte becomes 70 |
+| `3420.png` | Pixel (0, 0) from 209 to 208 | First tile byte becomes transparent zero |
+| `3344.csv` | Color 70, red from 15 to 14 | Palette byte 140 loses bit 0 |
+| `3420.csv` | Color 209, red from 7 to 6 | Palette byte 418 loses bit 0 |
+
+```sh
+python tools/configure.py eur --card-pictures64 extract/demo/cards --tiles extract/demo/tiles
+ninja pac
+python tools/check_rpg_paths.py build/eur build/eur/shift-ov031 --rom build/eur/pac/yugioh2011_eur.nds --trace-story dae05 --trace-story bad09 --trace-story car02
+python tools/configure.py eur
+ninja pac-sha1
+```
+
+Only the two frame members and `card_5bg64x64.bin` changed. The
+edited ROM passed both links with 28 card displays, grants and
+caption returns and seven DP caption returns per link. Restoring
+the default inputs reproduced the unedited ROM. In separate runs,
+15 faults per slot and link were rejected. They covered frame,
+picture, palette, guard, adjacent slot, both ready words, profile
+bit, VBlank wait, tick, DMA sequence, file offset, allocation, release
+and overlay counter.
 
 #### Gate models in crs01
 

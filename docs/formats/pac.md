@@ -356,9 +356,9 @@ accepts distance one. The writer emits zeroes in unused flag bits.
 ## How the game reads them
 
 [RomFile_Lookup](../../src/main/pac_init.c) and `Pac_Init` link from C
-in one 368-byte unit. The [cache](../arm9_main.md) still uses the original
-ARM9 objects for `Pac_GetIndex` and `Pac_TakeBlock`. The replay below
-exercises all four routines together.
+in a unit with 368 bytes of code and the [cache storage](#cache-storage-and-replacement).
+`Pac_GetIndex` and `Pac_TakeBlock` still use the original ARM9 objects.
+The replay below exercises all four routines together.
 
 - A path is normalized first (`Pac_NormalizePath`): at most 0x7F characters, lower case (the
   MSL map, ASCII only), `\` turned into `/`, no leading or trailing `/`.
@@ -380,6 +380,47 @@ exercises all four routines together.
   in table block `n / 63`, slot `n % 63`. On a hit, the game increments
   the cache counter and copies it into the index's `lastUse` field.
 
+## Cache storage and replacement
+
+The [cache declarations](../../include/pac.h) describe the four objects
+that [pac_init.c](../../src/main/pac_init.c) contributes to ARM9 BSS.
+Their 33,556 bytes are reserved in RAM. They add no bytes to the PACs.
+
+| Object | Base address | Bytes | Effect of `Pac_Init` |
+| --- | --- | ---: | --- |
+| `sPacCache` | 0x02112488 | 20 | Zero the counter at +0 and set the pool pointer at +8 |
+| `sPacBlockUsed` | 0x0211249C | 256 | Clear 64 word-sized flags |
+| `sPacIndexes` | 0x0211259C | 512 | Write 0xFFFFFFFF to the first word of each of 32 records |
+| `sPacBlocks` | 0x0211279C | 32,768 | Keep the previous contents |
+
+In the main `shift` build all four addresses increase by 128 bytes.
+Changing one bit in each of the 17 cache pointers, one at a time,
+triggered the static check in all 17 shifted builds.
+The two references to `sPacCache` in the compiled unit, at text offsets
++0x34 and +0x16C, target the start of its BSS section. The cache words
+at +4, +12 and +16 have no confirmed role.
+
+`Pac_TakeBlock` at 0x020241E4 takes the lowest free block. When the pool
+is full it chooses the occupied slot with the smallest unsigned `lastUse`,
+releases **both** chains, invalidates the hash and clears the other
+three fields. It then searches for a free block again. Unused slots
+after initialization can therefore contain stale pointers. Check the
+hash before interpreting them.
+
+Three direct calls to `Pac_TakeBlock` in a full test pool checked the
+comparison at 0x0202421E. With the other timestamps above 0x80000000,
+equal minima in slots 5 and 9 selected slot 5. The value 0x7FFFFFFF
+won over 0x80000000. With the counter set to zero, a timestamp of zero
+won over 0xFFFFFFFE. The comparison uses the stored numbers directly.
+These synthetic cases passed on the base, `shift` and `shift-handoff`
+links. They do not establish that the counter wraps in normal play.
+
+A shared on-disk block occupies two separate [pool blocks](../../src/main/pac_block.c).
+The first holds the name area. The copy at 0x02024406 moves the suffix
+starting at `used_bytes` into the second block, leaving its last
+`used_bytes` bytes unchanged. The name link is a halfword and the
+table link is a byte. Both use 0xFF for the last block.
+
 ## Verify the linked index cache
 
 Build the desired links, then run [the index replay](../../tools/check_pac_io.py)
@@ -389,7 +430,7 @@ with Unicorn available.
 python tools/check_pac_io.py build/eur build/eur/mod build/eur/shift
 ```
 
-The replay runs `Pac_Init` once per link. The game reads 512-byte index
+The archive sweep runs `Pac_Init` once per link. The game reads 512-byte index
 blocks from the built archives through simulated SDK file calls. Each PAC
 has a distinct test cartridge base. For every path, `RomFile_Lookup` must
 return that base plus the index size and the aligned sizes of all previous
@@ -430,6 +471,35 @@ the two output fields.
 
 The [background replay](../shift.md#script-backgrounds-on-both-engines)
 follows two of these reads through decompression and graphics transfers.
+
+### Cache checks
+
+The replay prefills all four objects with 0xA5. It compares all 33,556
+bytes after initialization, after each archive and after reloading the
+first. Expected locations come from the archive headers, member counts
+and a separate first-free allocator. The comparison includes the bytes
+left behind by evicted indexes. On the 73 original archives, 13 share
+one disk block between names and offsets. The sweep and reload evict
+70 indexes. A direct `Pac_GetIndex` hit returns the predicted slot
+without changing its timestamp. A successful member lookup updates it.
+
+A separate run starts with a fresh cache and synthetic archives.
+
+1. Fill all 32 slots using one shared disk block per archive. Read slot
+   zero again, then load a new archive ending in a full table of 63
+   entries. Slot one is evicted first, even though zero was loaded first.
+2. Load 240 members with 110-byte names. Four names fit per block.
+   The 60 name blocks and four table blocks replace every resident
+   index. The last member must still resolve to the right ROM offset.
+3. Reopen the first small archive. Both chains of the large index must
+   be released, leaving just two occupied blocks.
+
+Across the two runs each link checks 112 complete cache snapshots.
+On the base, `shift` and `shift-handoff` links, the capacity test also
+detected 13 individual instruction changes per link. These included
+skipping initialization stores, dropping chain terminators, relocating
+only 62 entries in a continuation block and leaving a stale timestamp
+on eviction. These are controlled ARM9 calls with simulated SDK I/O.
 
 ## Notes
 

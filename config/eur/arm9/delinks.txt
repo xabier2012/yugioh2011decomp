@@ -243,6 +243,7 @@ src/main/pac_path.c:
 src/main/pac_init.c:
     complete
     .text       start:0x02024558 end:0x020246c8
+    .bss        start:0x02112488 end:0x0211a79c
 
 src/main/rom_file.c:
     complete

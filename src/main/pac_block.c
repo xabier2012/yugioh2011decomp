@@ -50,27 +50,27 @@ s32 Pac_StrAppend(char *dest, s32 size, const char *src) {
 void *Pac_AllocBlock(void) {
     u8 index = Pac_TakeBlock();
 
-    return sPacCache.blocks + index * PAC_BLOCK_SIZE;
+    return &sPacCache.blocks[index];
 }
 
 void Pac_FreeNameBlock(PacNameBlock *block) {
-    sPacBlockUsed[((u8 *)block - sPacCache.blocks) / PAC_BLOCK_SIZE] = FALSE;
+    sPacBlockUsed[(PacBlock *)block - sPacCache.blocks] = FALSE;
 }
 
 void Pac_FreeTableBlock(PacTableBlock *block) {
-    sPacBlockUsed[((u8 *)block - sPacCache.blocks) / PAC_BLOCK_SIZE] = FALSE;
+    sPacBlockUsed[(PacBlock *)block - sPacCache.blocks] = FALSE;
 }
 
 PacNameBlock *Pac_NextNameBlock(PacNameBlock *block) {
     if (block->next == PAC_BLOCK_NONE) {
         return NULL;
     }
-    return (PacNameBlock *)(sPacCache.blocks + block->next * PAC_BLOCK_SIZE);
+    return &sPacCache.blocks[block->next].names;
 }
 
 PacTableBlock *Pac_NextTableBlock(PacTableBlock *block) {
     if (block->next == PAC_BLOCK_NONE) {
         return NULL;
     }
-    return (PacTableBlock *)(sPacCache.blocks + block->next * PAC_BLOCK_SIZE);
+    return &sPacCache.blocks[block->next].table;
 }

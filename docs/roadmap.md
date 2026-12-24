@@ -272,9 +272,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    from the extracted files. `ninja pac-sha1` verifies the resulting ROM.
    The [linked index check](formats/pac.md#verify-the-linked-index-cache)
    verifies all member offsets and sizes, including nested archive paths.
-   [`RomFile_Lookup`](../src/main/pac_init.c) links from C. Match the cache
-   loader `Pac_GetIndex` and the block allocator `Pac_TakeBlock` next.
-   Preserve lookup order, the per-index timestamp and eviction on reload.
+   [`RomFile_Lookup`](../src/main/pac_init.c) and all four [cache objects](formats/pac.md#cache-storage-and-replacement)
+   link from C. Match the loader `Pac_GetIndex` and block allocator
+   `Pac_TakeBlock` next. Preserve the [cache snapshots](formats/pac.md#cache-checks)
+   across the archive sweep and full-pool replacement.
 2. [Card properties](formats/cards.md#edit-card-properties-in-csv),
    [pack slots and passwords](formats/cards.md#edit-pack-slots-and-card-passwords),
    [genres and links](formats/cards.md#edit-genres-and-links) can be edited in CSV.

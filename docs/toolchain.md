@@ -242,9 +242,12 @@ separate scalar and check all the data sections when changing declaration order.
 - At `-O4,s`, the PAC search loops stayed out of line with `static inline`
   and the tested `-inline` modes. `#pragma always_inline on` before the
   helpers and caller inlined both searches in `Pac_GetIndex` and the
-  name comparison in `RomFile_Lookup`. The first search in `Pac_GetIndex`
-  still computes the slot pointer before the hash comparison. BYYP
-  computes it on a hit.
+  name comparison in `RomFile_Lookup`. In a two-call probe, both
+  inlined loops compute the slot pointer before comparing the hash.
+  The out-of-line helper adds the offset only on a hit, as both BYYP
+  loops do. At `-O1,s` the probe keeps that order when inlined, but
+  the complete loader still differs. Passing the result through an
+  output parameter at `-O4,s` did not change the inlined loops.
 - [RomFile_Lookup](../src/main/pac_init.c) matches with two nested
   inline helpers. Keeping the record cursor in `FindEntry` and the byte
   index in `HasNamePrefix` places them in r3 and r2. Inlining only the
@@ -272,6 +275,60 @@ separate scalar and check all the data sections when changing declaration order.
 - With `-inline off` (or `none`), 85 of the 86 functions matched at the time still matched;
   `Display_AllocCellAnimations` (then written with `for`) changed its loop shape (test at the top instead of
   a jump to the test). The project keeps `noauto`.
+
+#### A trailing pragma can change an earlier call
+
+With `-ipa file`, check the complete translation unit when combining
+previously separate files. In this two-call probe the final setting
+of `always_inline` affects the earlier definition of `Probe`.
+
+Save this as `probe.c` in the repository's parent directory. From
+the repository run `python tools/mwcc_scan.py ../probe.c --asm`.
+
+```c
+#pragma thumb on
+#pragma always_inline on
+
+typedef struct {
+    unsigned hash;
+    unsigned stamp;
+    void *names;
+    void *table;
+} Slot;
+
+extern Slot slots[32];
+
+static inline Slot *Find(unsigned key) {
+    int i;
+
+    for (i = 0; i < 32; i++) {
+        if (slots[i].hash == key) {
+            return &slots[i];
+        }
+    }
+    return 0;
+}
+
+Slot *Probe(unsigned key) {
+    Slot *slot = Find(key);
+
+    if (slot == 0) {
+        slot = Find(-1);
+    }
+    return slot;
+}
+```
+
+| Lines appended after `Probe` | Output with the project flags |
+| --- | --- |
+| None | One 0x40-byte `Probe` containing two loops |
+| `#pragma always_inline reset` | A 0x14-byte `Probe` with two calls and a 0x24-byte `Find` |
+| The reset followed by `#pragma always_inline on` | One 0x40-byte `Probe` again |
+
+Adding `--flags="-ipa off"` for this experiment gives the 0x40-byte
+version in all three cases. With no trailing pragma and
+`--flags="-O1,s"`, `Probe` grows to 0x44 bytes and computes each slot
+pointer after the comparison. Neither change is part of the build.
 
 ### Statements, arguments and addresses (verified with dsi/1.2p1 and the flags above)
 

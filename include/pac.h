@@ -51,16 +51,23 @@ typedef struct {
     /* 0xC */ PacTableBlock *table;
 } PacIndex;
 
+// Each pool slot holds either a name block or an offset table.
+typedef union {
+    /* 0x0 */ PacNameBlock names;
+    /* 0x0 */ PacTableBlock table;
+} PacBlock;
+
 typedef struct {
     /* 0x0 */ u32 useCounter; // bumped on every use of an index, for the LRU
     /* 0x4 */ u32 unk_04;
-    /* 0x8 */ u8 *blocks; // sPacBlocks
+    /* 0x8 */ PacBlock *blocks; // sPacBlocks
+    /* 0xC */ u8 unk_0C[8]; // End of the cache symbol, untouched by Pac_Init.
 } PacCache;
 
 extern PacCache sPacCache;
 extern BOOL sPacBlockUsed[PAC_BLOCK_COUNT]; // block in use
 extern PacIndex sPacIndexes[PAC_INDEX_COUNT];
-extern u8 sPacBlocks[PAC_BLOCK_COUNT * PAC_BLOCK_SIZE];
+extern PacBlock sPacBlocks[PAC_BLOCK_COUNT];
 
 s32 Pac_StrCopy(char *dest, s32 size, const char *src);
 s32 Pac_StrAppend(char *dest, s32 size, const char *src);

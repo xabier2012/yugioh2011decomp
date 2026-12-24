@@ -16,6 +16,92 @@ from unicorn.arm_const import (
     UC_ARM_REG_R2,
 )
 
+SLOT = struct.Struct("<4I")
+SLOT_COUNT = 32
+FREE_HASH = 0xFFFFFFFF
+LAST_BLOCK = 0xFF
+FILL = 0xA5
+
+
+def directory_hash(folder):
+    """Predict Pac_HashDir for the ASCII directory names in the archive sweep."""
+    value = FREE_HASH
+    for i, byte in enumerate(folder.lower().encode("ascii")):
+        value ^= byte << (7 * i % 24)
+    return value
+
+
+class IndexCache:
+    """Predict first-free placement and all four BSS objects from the archive bytes."""
+
+    def __init__(self, base):
+        self.base = base
+        self.free = set(range(pac.INDEX_BLOCKS))
+        self.owners = {}
+        self.evictions = 0
+        # Pac_Init invalidates the hashes without clearing the rest of each record.
+        stale = int.from_bytes(bytes([FILL]) * 4, "little")
+        self.slots = [(FREE_HASH, stale, stale, stale)] * SLOT_COUNT
+        self.blocks = [bytearray([FILL]) * pac.CHUNK for _ in range(pac.INDEX_BLOCKS)]
+
+    def take(self):
+        if not self.free:
+            # Release the whole oldest index before choosing the lowest free block.
+            victim = min(self.owners, key=lambda i: (self.slots[i][1], i))
+            self.free.update(self.owners.pop(victim))
+            self.slots[victim] = (FREE_HASH, 0, 0, 0)
+            self.evictions += 1
+        number = min(self.free)
+        self.free.remove(number)
+        return number
+
+    def load(self, folder, archive, members, last_use):
+        """Allocate one cold index. A shared disk block still takes two pool slots."""
+        base, data = archive
+        used, names = pac.NAME_HEADER.unpack_from(data)
+        names = names or 1
+        tables = (members + pac.PAIRS_PER_CHUNK - 1) // pac.PAIRS_PER_CHUNK
+        if names + tables > pac.INDEX_BLOCKS:
+            raise ValueError(f"{folder} exceeds the PAC cache")
+        numbers = [self.take() for _ in range(names + tables)]
+        for i, number in enumerate(numbers[:names]):
+            block = self.blocks[number]
+            block[:] = data[i * pac.CHUNK:(i + 1) * pac.CHUNK]
+            struct.pack_into("<H", block, 0, numbers[i + 1] if i + 1 < names else LAST_BLOCK)
+        start = (1 if used else names + tables) * pac.CHUNK
+        for i, number in enumerate(numbers[names:]):
+            block = self.blocks[number]
+            offset = used or (names + i) * pac.CHUNK
+            # The shared case copies only the suffix. Bytes after it stay untouched.
+            source = data[offset:offset + pac.CHUNK - used]
+            block[:len(source)] = source
+            block[0] = numbers[names + i + 1] if i + 1 < tables else LAST_BLOCK
+            for j in range(min(members - i * pac.PAIRS_PER_CHUNK, pac.PAIRS_PER_CHUNK)):
+                pos = pac.TABLE_HEADER.size + j * pac.ENTRY.size
+                struct.pack_into("<I", block, pos, base + start + pac.u32(block, pos))
+        slot = next(i for i in range(SLOT_COUNT) if i not in self.owners)
+        self.owners[slot] = numbers
+        name_head = self.base + numbers[0] * pac.CHUNK
+        table_head = self.base + numbers[names] * pac.CHUNK
+        self.slots[slot] = (directory_hash(folder), last_use, name_head, table_head)
+        return slot
+
+    def objects(self, uses):
+        control = bytearray([FILL]) * 20
+        struct.pack_into("<I", control, 0, uses)
+        struct.pack_into("<I", control, 8, self.base)
+        yield "sPacCache", control
+        yield "sPacBlockUsed", b"".join(struct.pack("<I", i not in self.free) for i in range(pac.INDEX_BLOCKS))
+        yield "sPacIndexes", b"".join(SLOT.pack(*slot) for slot in self.slots)
+        yield "sPacBlocks", b"".join(self.blocks)
+
+    def verify(self, replay, label, uses):
+        for name, expected in self.objects(uses):
+            actual = replay.cpu.mem_read(replay.addr[name], len(expected))
+            if actual != expected:
+                pos = next(i for i, byte in enumerate(expected) if actual[i] != byte)
+                check(f"{label} {name}+{pos:#x}", actual[pos], expected[pos])
+
 
 class PacArchives:
     """Supply index blocks to the game and check the resulting cartridge reads."""
@@ -94,17 +180,66 @@ def short_query(members):
 def check_last_use(replay, folder, expected):
     replay.cpu.mem_write(SOURCE, folder.lower().encode("ascii") + b"\0")
     key = replay.call("Pac_HashDir", SOURCE)
-    slots = replay.cpu.mem_read(replay.addr["sPacIndexes"], 32 * 16)
+    check(folder + " directory hash", key, directory_hash(folder))
+    slots = replay.cpu.mem_read(replay.addr["sPacIndexes"], SLOT_COUNT * SLOT.size)
     uses = [last for value, last in struct.iter_unpack("<II8x", slots) if value == key]
     expect(folder + " last use", uses, [expected])
+    return key
+
+
+def start_cache(root, files, folders):
+    replay = Machine(root, duel=False, hooks=())
+    cache = IndexCache(replay.addr["sPacBlocks"])
+    for name, data in cache.objects(0):
+        replay.cpu.mem_write(replay.addr[name], bytes([FILL]) * len(data))
+    archives = PacArchives(replay, files, folders)
+    cache.verify(replay, "Pac_Init", 0)
+    return replay, archives, cache
+
+
+def check_capacity(root):
+    """Distinguish LRU from FIFO, then replace the entire pool with a single index."""
+    small = [f"small{i}" for i in range(SLOT_COUNT)]
+    groups = {name: [("item", b"x")] for name in small}
+    groups["final"] = [(f"f{i:02}", b"y") for i in range(63)]
+    # Four names per block, 60 name blocks and four offset tables.
+    groups["full"] = [(f"{i:03}" + "a" * 107, b"z") for i in range(240)]
+    files = {f"Data_arc_pac/{name}.pac": pac.pack_pac(items) for name, items in groups.items()}
+    replay, archives, cache = start_cache(root, files, groups)
+    uses = 0
+
+    def load(folder, index_blocks):
+        nonlocal uses
+        archive = archives.archives[f"data_arc_pac/{folder}.pac"]
+        items = groups[folder]
+        path = f"/{folder}/{items[-1][0]}"
+        lookup(replay, path, (archive[0] + (index_blocks + len(items) - 1) * pac.CHUNK, 1))
+        uses += 2
+        check(folder + " index bytes", archives.cursor, index_blocks * pac.CHUNK)
+        slot = cache.load(folder, archive, len(items), uses)
+        cache.verify(replay, path, uses)
+        return slot
+
+    for i, folder in enumerate(small):
+        check("sequential slot", load(folder, 1), i)
+    # Touch slot zero. Slot one must now be the first victim.
+    base, _ = archives.archives["data_arc_pac/small0.pac"]
+    lookup(replay, "/small0/item", (base + pac.CHUNK, 1))
+    uses += 1
+    key, _, names, table = cache.slots[0]
+    cache.slots[0] = (key, uses, names, table)
+    cache.verify(replay, "refresh first slot", uses)
+    check("full final table", load("final", 2), 1)
+    check("64-block index", load("full", 64), 0)
+    check("release both chains", load(small[0], 1), 0)
+    check("capacity evictions", cache.evictions, SLOT_COUNT + 2)
 
 
 def check_indexes(root):
     files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
     folders = [name.removeprefix("Data_arc_pac/").removesuffix(".pac") for name in files
                if name.startswith("Data_arc_pac/") and name.endswith(".pac")]
-    replay = Machine(root, duel=False, hooks=())
-    archives = PacArchives(replay, files, folders)
+    replay, archives, cache = start_cache(root, files, folders)
     counter = replay.addr["sPacCache"]
     # The shift in Pac_HashDir repeats after 24 bytes. Two identical cycles
     # cancel out, leaving the free-slot marker. A free slot also looks like
@@ -156,29 +291,38 @@ def check_indexes(root):
         uses = total + 2 * number  # All members, one load and one suffix hit per archive.
         check_last_use(replay, folder, uses - 1)
         lookup(replay, prefix + "!!", (base + start, len(payload)))
-        check_last_use(replay, folder, uses)
-        check(key + " use counter", pac.u32(replay.cpu.mem_read(counter, 4), 0), uses)
+        directory = check_last_use(replay, folder, uses)
+        slot = cache.load(folder, archives.archives[key], len(members), uses)
+        # check_last_use left the normalized directory at SOURCE. A cache hit
+        # by itself must not refresh the timestamp or increment the counter.
+        index = replay.call("Pac_GetIndex", SOURCE, directory)
+        check(key + " cache hit", index, replay.addr["sPacIndexes"] + slot * SLOT.size)
+        cache.verify(replay, key, uses)
 
     expected = [f"Data_arc_pac/{folder}.pac".lower() for folder in folders]
     expect("one open per archive", archives.opens, expected)
     if not shortened:
         raise ValueError("expected at least one shorter query with a matching XOR")
     # More than 32 distinct archives evict the oldest index. Its next use must reopen it.
-    if first is None or len(folders) <= 32:
+    if first is None or len(folders) <= SLOT_COUNT:
         raise ValueError("expected enough archives to exercise index eviction")
     lookup(replay, *first)
     expect("reload first archive", archives.opens, expected + expected[:1])
-    check("reloaded PAC use counter", pac.u32(replay.cpu.mem_read(counter, 4), 0), total + 2 * len(folders) + 2)
-    return len(folders), total, shortened
+    uses = total + 2 * len(folders) + 2
+    cache.load(folders[0], archives.archives[expected[0]], len(archives.members[folders[0]]), uses)
+    cache.verify(replay, "reloaded first archive", uses)
+    return len(folders), total, shortened, cache.evictions
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("roots", nargs="+", type=Path, help="linked BYYP build directories")
     for root in parser.parse_args().roots:
-        count, total, shortened = check_indexes(root)
+        check_capacity(root)
+        count, total, shortened, evictions = check_indexes(root)
         print(f"{root}: {count} PACs, {total} member offsets and sizes, {shortened} short queries, "
-              "reserved hash, reversed names, suffixes, last use and index reload OK")
+              f"{evictions} evictions, reserved hash, reversed names, suffixes, last use, index reload "
+              "and 64-block replacement OK")
 
 
 if __name__ == "__main__":

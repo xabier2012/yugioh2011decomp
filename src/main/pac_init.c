@@ -5,6 +5,12 @@
 #include "rom_file.h"
 #include "string.h"
 
+PacCache sPacCache;
+BOOL sPacBlockUsed[PAC_BLOCK_COUNT];
+PacIndex sPacIndexes[PAC_INDEX_COUNT];
+PacBlock sPacBlocks[PAC_BLOCK_COUNT];
+
+// A free slot is identified by its hash. The other fields and block contents survive a reset.
 void Pac_Init(void) {
     s32 i;
 

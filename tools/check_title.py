@@ -135,7 +135,7 @@ class TitleWarning:
 
     STUBS = (
         "File_Load", "File_Free", "Display_LoadPalette", "Display_LoadBackground",
-        "func_02003368", "TextPage_Init", "TextPage_DrawOutlined", "TextPage_FillTilemap",
+        "TextPage_BuildPalette", "TextPage_Init", "TextPage_DrawOutlined", "TextPage_FillTilemap",
         "func_ov031_0217b734", "func_ov031_0217b640", "Save_InvalidateBackup", "Save_InitProfile",
     )
     PANEL = 0x02310000

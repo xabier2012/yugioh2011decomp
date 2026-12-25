@@ -1062,6 +1062,12 @@ the next counter at panel +0x98. The panel BSS now ends just before
 the buffer at 0x02111c7c. The default page also contains its color pair,
 written by `TextPage_SetColors` at 0x020033fc.
 
+The [text page unit](../src/main/text_page.c) owns just the 0x58 bytes
+of BSS at 0x020B2534. Keep both references at 0x0200340C and 0x02003434
+as `gTextPage + 0x40`. The three literals at 0x02003410, 0x02003428
+and 0x02003480 address the external `gTextState` at 0x020B2468.
+Preserve the independent `gTextSingleByte` symbol at 0x020B2470.
+
 The [description copy](arm9_main.md#description-fragments) in
 `CardInfo_DrawPanel` spans two BSS symbols. The literal at 0x02022A0C
 addresses `sCardInfoDescriptionText` at 0x02111C7C. The next literal

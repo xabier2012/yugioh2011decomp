@@ -530,6 +530,16 @@ function would go; and the same setter for the sub screen's `WININ` is inlined i
 `-O4,p` also inlines functions with loops. `#pragma optimize_for_size off`
 alone did not inline the search in `Pac_GetIndex`. See [Inlining](#inlining-verified-with-dsi12p1-and-the-flags-above).
 
+The [text page unit](../src/main/text_page.c) uses
+`#pragma optimize_for_size off` from `TextPage_BuildPalette` through
+`TextPage_SetTilemapPalette`. With the size setting, the palette loop,
+the sign test for the space advance and the two tilemap prologues
+change. Reset before `TextPage_SetMargins`. In `TextPage_GetPen`,
+keep the page parameter mutable. The store through the first output
+can alias the page's Y coordinate. At 0x020034B2 the store precedes
+the load at 0x020034B4. The [page test](../tools/check_text_page.py)
+exercises that order.
+
 The [card panel](../src/main/card_info_panel.c) has two more examples
 of this pattern. The BG2 and BG3 control setters at 0x02020bb0 and
 0x02020bd4 each save r3–r6 and return with `bx lr`. Reset the option

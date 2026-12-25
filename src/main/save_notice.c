@@ -43,7 +43,6 @@
 
 void Font_Reset(void);
 void Font_LoadMask(s32 mask);
-void Font_SetLanguage(s32 language);
 void Link_Cleanup(void);
 
 // The original repeats the setup and wait sequences at each call site.

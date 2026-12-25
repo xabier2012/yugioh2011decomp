@@ -6,16 +6,24 @@
 // TextPage_Init clears 0x58 bytes. The dimensions are in tiles, the pen is in pixels.
 typedef struct {
     /* 0x00 */ u32 width;
-    /* 0x04 */ u32 unk_04;
+    /* 0x04 */ u32 wrapWidth;
     /* 0x08 */ u32 height;
     /* 0x0C */ u32 x;
     /* 0x10 */ u32 y;
-    /* 0x14 */ u8 unk_14[4];
+    /* 0x14 */ s32 language;
     /* 0x18 */ u32 glyphAdvance;
     /* 0x1C */ u32 lineAdvance;
-    /* 0x20 */ u8 unk_20[0x12];
+    /* 0x20 */ u32 spaceAdvance;
+    /* 0x24 */ u8 unk_24[4];
+    /* 0x28 */ u8 resumeMode;
+    /* 0x29 */ u8 unk_29[9];
     /* 0x32 */ u16 full;
-    /* 0x34 */ u8 unk_34[0x0C];
+    /* 0x34 */ u16 singleLine;
+    /* 0x36 */ u16 useSpaceAdvance;
+    /* 0x38 */ u16 indent;
+    /* 0x3A */ u16 rightMargin;
+    /* 0x3C */ u16 bottomMargin;
+    /* 0x3E */ u16 unk_3E;
     /* 0x40 */ u16 color;
     /* 0x42 */ u16 shadow;
     /* 0x44 */ char *next;
@@ -24,13 +32,25 @@ typedef struct {
 
 extern TextPage gTextPage;
 
-void TextPage_SetAdvances(TextPage *page, s32 glyph, s32 line);
+void TextPage_BuildPalette(u16 *palette, s32 foreground, s32 background);
+void TextPage_SetColors(s32 color, s32 shadow);
+void TextPage_SetPageColors(TextPage *page, s32 color, s32 shadow);
+s32 TextPage_GetColor(void);
 void TextPage_Init(TextPage *page, s32 width, s32 height);
+void Font_SetLanguage(s32 language);
+void TextPage_SetAdvances(TextPage *page, s32 glyph, s32 line);
+void TextPage_SetSpaceAdvance(TextPage *page, s32 advance);
+void TextPage_SetWrapWidth(TextPage *page, u32 width);
+void TextPage_GetPen(TextPage *page, u32 *x, u32 *y);
+char *TextPage_GetNext(const TextPage *page);
+BOOL TextPage_IsAtEnd(const TextPage *page);
+BOOL TextPage_IsFull(const TextPage *page);
 void TextPage_FillTilemap(TextPage *page, u16 *map, s32 firstTile, s32 palette);
+void TextPage_SetTilemapPalette(TextPage *page, u16 *map, s32 width, s32 height, s32 palette);
+void TextPage_SetMargins(TextPage *page, s32 right, s32 bottom);
 void TextPage_Draw(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);
 void TextPage_DrawOutlined(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);
 void TextPage_DrawSinglePass(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);
-void TextPage_SetColors(s32 color, s32 shadow);
 BOOL Text_CannotStartLine(const char *text);
 
 #endif // TEXT_PAGE_H

@@ -214,6 +214,7 @@ and `libs/msl/include/`.
 
 | Range | Unit | What it is | Certainty |
 | --- | --- | --- | --- |
+| 0x02003368-0x02003568 | [`src/main/text_page.c`](../src/main/text_page.c) | [Text pages](#text-page-helpers), RGB555 interpolation, language selection and tilemaps. | verified code, BSS and six relocations |
 | 0x02014ff0-0x020150d4 | [`src/main/overlay_callbacks.c`](../src/main/overlay_callbacks.c) | Install the overlay entry point, reset [stage state](code_progress.md#overlay-2-startup-logos) and update the VBlank and [scanline callbacks](code_progress.md#main-frame-helpers). | verified code and 17 relocations |
 | 0x020150d4-0x02015134 | [`src/main/display_reset.c`](../src/main/display_reset.c) | Reset eleven bank assignments, graphics modes and both engines' scroll offsets. | verified code and 13 relocations |
 | 0x02015134-0x0201526c | [`src/main/array.c`](../src/main/array.c) | Find the first equal record, compact adjacent duplicates using `MI_CpuCopy8` and count set bits at 0x02015210. | verified code and two relocations |
@@ -287,6 +288,43 @@ if the file is absent. Its letters at 0x020a9cd8 are `j`, `e`, `g`, `f`, `i`, `s
 0x0212406c and 0x2438, through `SaveProfile` in `include/save.h`. The deck code reaches
 the field through a smaller view at +0x2400 with +0x38 in the load
 ([address generation](toolchain.md#statements-arguments-and-addresses-verified-with-dsi12p1-and-the-flags-above)).
+
+### Text page helpers
+
+The [sixteen helpers](../src/main/text_page.c) link from C along
+with the default [page](../include/text_page.h) at 0x020B2534.
+The unit has 496 code bytes, 16 bytes of alignment and 88 bytes
+of BSS. `TextPage_Init` clears the page, narrows the tile dimensions
+to 16 bits, sets the color to 15 and writes 0xFF at +0x28.
+The loop at 0x02006274 uses the pixel width at +4 when nonzero,
+otherwise eight times the tile width. A negative space advance
+disables the override at +0x36 but preserves the width at +0x20.
+The end test accepts both a null pointer and a pointer to NUL.
+The full test returns the halfword at +0x32 unchanged.
+
+`Font_SetLanguage` selects two-byte text for Japanese (0) and
+Korean (6). The [color setters](dsd_fixes.md#card-panel-fields-and-the-text-page)
+write halfwords at page +0x40 and +0x42 and full words to the
+renderer at 0x020B2468 + 0x18 and +0x28. `TextPage_BuildPalette`
+copies the background to slot 0 and foreground to slot 15, including
+bit 15. For slots 1 through 14, each five-bit channel is
+`(background * (16 - i) + foreground * i + 8) / 16` with integer
+division. The card panel loads a separate [fixed palette](#overlay-8-page-turns).
+
+The [helper replay](../tools/check_text_page.py) checks 35 color
+pairs, page fields, overlapping pen outputs, both end conditions
+and five tilemaps. Filling advances the tile number across rows of
+a 32-column map. Recoloring uses its own rectangle and preserves
+the tile number and flip bits. Run with Unicorn 2.1.4 after linking.
+
+```sh
+python tools/check_text_page.py build/eur build/eur/shift
+```
+
+On the base, `shift-ov003` and `shift-handoff` links the checks caught
+four separate changes in memory. They removed the rounding bias,
+read both coordinates before either store, kept the space override
+enabled or wrote both margins to the same field.
 
 ### Card information panel
 
@@ -646,8 +684,19 @@ zero if a prompt is active. The terminating NUL forces a fresh lookup.
 
 Ten cases across all eight text tables use non-monster records 1207,
 2294 and 3598. The last one's Japanese text with readings occupies
-four background pages or six sprite pages. The replay compares 130
-line starts, ink values and interior pixel strips across 39 pages.
+four background pages or six sprite pages. These cases account
+for 39 pages and 130 line draws per mode.
+
+Twelve more cases cover 78 monster pages across the same tables.
+For record 4065 with mask 5, the Japanese heading occupies 24 pixels
+without readings and 40 with them. With readings the body takes
+5, 7, 7, 7 and 2 lines on the background. In sprite mode it takes
+3, 5, 5, 5, 5 and 5. The Korean pen can advance by 12 or 13 pixels.
+Italian record 3906 and Korean record 239 have empty bodies. Both
+enter the renderer once and leave the heading and pen Y intact.
+
+The replay compares 404 pairs of line starts, ink values and
+interior pixel strips over 117 pages, including the two empty draws.
 It skips the first and last pixel row of each strip because the
 adjacent outline can change at a page break. It also checks the
 tilemap, line count per tick, page clears, busy input and wrap.
@@ -658,8 +707,40 @@ They forced the ordinary lookup, halved the copy, forced a reload
 on continuation, displaced the tilemap, skipped ink restoration,
 raised either page limit, skipped the language switch or its
 restoration, changed the tuner label or duplicated the first sprite.
-The full draw entry still comes from the original object. In-game
-palette selection, animated panels and full monster pages remain open.
+The full draw entry still comes from the original object.
+
+##### Overlay 8 page turns
+
+The [overlay replay](../tools/check_card_info_palette.py) activates
+the panel at 0x0216BED0, updates it at 0x0216BE2C and draws it at
+0x0216BEB0. It uses record 4065 in English and Japanese with readings.
+It supplies file data, cached labels, heap space and key state and
+intercepts cache maintenance and sound. Linked code sets up the
+layers, copies graphics by CPU and draws the name, statistics and
+description. Run with Unicorn 2.1.4 after linking.
+
+```sh
+python tools/check_card_info_palette.py build/eur build/eur/shift-ov003
+```
+
+* BG3 uses screen base 0x06007800. All 361 entries starting at
+  offset 0xD8 select bank 0, loaded from `gTextGrayPalette`.
+  Each completed page uses every four-bit index.
+* BG2 uses screen base 0x06007000. The animated prompt selects
+  bank 13 at 0x050001A0. Its 90 tiles at 0x060055C0 come from
+  `/Duel2D/page_lr.LZ5bg`. The replay compares the sheet, palette
+  and [frame entries](#card-names-and-page-indicators).
+* Bit 11 of the halfword at `gDuelSetup + 0x54` advances a ready
+  page. The same key during drawing and bit 10 on a finished page
+  both leave the page number unchanged. Across 100 ticks the eight
+  accepted turns include two wraps. Each wrap repeats the first
+  page byte for byte.
+
+Corrupting either palette bank or changing the input mask from
+0x800 to 0x400 failed the replay on the base, `shift-ov003` and
+`shift-handoff` links. This checks video memory in a controlled
+call sequence. Final screen composition and selection of the
+palette in other scenes remain open.
 
 #### Card panel icons
 

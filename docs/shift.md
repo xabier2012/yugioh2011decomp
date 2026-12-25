@@ -257,6 +257,12 @@ bit in each literal separately failed all 272 checks across the 17
 layouts. The [test](../tools/test_shift.py) also exercises each site
 with synthetic input.
 
+The [text page unit](arm9_main.md#text-page-helpers) adds four
+checks alongside the language pointer at 0x02003480. Two literals
+point to the default page's color pair and three to the renderer
+state. Both targets move by 96 bytes in `shift`. All 85 single-bit
+changes to these five literals failed across the 17 layouts.
+
 The [page break replay](formats/rpg_ws.md#page-breaks-in-dae05) also
 checks the preserved prefix of sub BG memory and the cursor across
 confirmation. With a 255-byte edit that fills the last page, all

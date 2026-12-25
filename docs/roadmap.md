@@ -288,9 +288,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [draw replay](shift.md#field-and-effect-in-one-frame) runs the linked
    timer, effect, idle dialogue, BG0 and field calls on all 51 ticks of
    command 44. It checks transient BG0 writes, timer queries, thumbnails,
-   markers, stat tiles, rotation indices and both OAM transfers in 54
-   summons per build. Next, trace the control input update and the live
-   countdown, then verify the other effects and check both cards in play.
+   markers, stat tiles, rotation indices and both OAM transfers in 62
+   summons per build. The [input and clock checks](shift.md#summon-controls-and-countdown)
+   follow touch release, cancellation, SELECT and eight running countdowns.
+   Verify the timeout path, the other effects and both cards in play.
    Check whether a full queue is reachable in play. The producer of
    notification 46 is still unknown.
    Verify attacks, playable responses and a full turn in game.

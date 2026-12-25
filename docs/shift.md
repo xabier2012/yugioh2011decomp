@@ -3728,8 +3728,8 @@ corresponding check.
 
 ##### Field and effect in one frame
 
-The [preview test](../tools/check_card_preview.py) runs 54 summons per
-build. Each player's seven manual cases run with touch, buttons and
+The [preview test](../tools/check_card_preview.py) runs 54 summons plus
+[eight countdown cases](#summon-controls-and-countdown) per build. Each player's seven manual cases run with touch, buttons and
 playback. Three automatic cases run with fresh input and playback.
 On all 51 ticks of command 44 the [frame check](../tools/check_summon_controls.py)
 enters the linked ARM caller at 0x02146104. It pauses at each return
@@ -3797,16 +3797,23 @@ thumbnail ID and tiles, level tiles, an affine coefficient, a rotation
 index, the sub buffer, the main reset, the flash palette and the ring.
 Final composition and blending in a live duel remain open.
 
-**Call targets.** A separate check scanned ten ARM functions in
-overlay 3. Use the sizes in [symbols.txt](../config/eur/arm9/overlays/ov003/symbols.txt)
-for 0x02145FC0, 0x0214F0C4, 0x0214F478, 0x021688DC, 0x0216E41C,
-0x0216E444, 0x0216FB74, 0x0217023C, 0x021706C8 and 0x0217B758.
-Decode the word-aligned BL and immediate BLX instructions in the base
-image and compare their sites, destinations and owners with
-[relocs.txt](../config/eur/arm9/overlays/ov003/relocs.txt). All 204 BL
-and 29 BLX sites had entries. Two calls target ITCM, 54 target main
-and 177 stay in overlay 3. The 233 calls and 61 recorded address
-loads reached the expected targets in all 17 shift layouts.
+**Call targets.** The [shift check](../tools/check_shift.py) scans
+16 ARM functions covering the frame, field, effect, controls and clock.
+The original ranges in `DUEL_FRAME_RANGES` combine adjacent entries
+from [symbols.txt](../config/eur/arm9/overlays/ov003/symbols.txt).
+The scan decodes 284 BL and 77 immediate BLX instructions. Two calls
+target ITCM, 98 target main and 261 stay in overlay 3. It follows
+positive and negative PC-relative LDR offsets to 97 literal words
+pointing into main RAM. Of these, 21 point into main and 76 into
+overlay 3. This interpretation of address-like constants applies to
+the inspected ranges only.
+
+Each site must have the expected kind, target including any addend
+and owner in [relocs.txt](../config/eur/arm9/overlays/ov003/relocs.txt).
+For example, the word at 0x0217B508 is `gGameState + 0x1200`.
+Omitting any one of the 458 entries from the in-memory table failed
+the check, including calls whose source and target shift together.
+All targets also passed the displacement checks in the 17 layouts.
 
 **BG0 controls.** The draw replay isolates BG0 at 0x06031000 and
 initializes the panel at 0x02296DF8 with 0x02179E8C. The idle dialogue
@@ -3857,9 +3864,8 @@ queries poll 54 then 55. On playback the active player's mode is
 4 at 0x0229911C + 4 × player. Its query polls only 54. In the first
 automatic case on the base link, returning zero immediately from
 the poll lost that write and left palette 3 in place of palette 2.
-The automated replay keeps these queries and the queue live. It still
-supplies the clock values. Natural countdown, control input updates
-and the final screen image need an in-game check.
+These cases supply time values for the draw only. The [countdown
+cases](#summon-controls-and-countdown) run the clock update itself.
 
 **Negative checks.** In emulated memory, replace one instruction at
 a time with an ARM NOP. Skipping any of the five calls fails the
@@ -3869,6 +3875,58 @@ the store at 0x021789E4. The write of 0x70A9 to 0x0603107A disappears
 even though 0x0217903C later writes 0x70AF there. The tick 0 write
 trace detects the missing halfword. All seven changes failed their
 respective checks on the base, `shift-ov003` and `shift-handoff` links.
+
+##### Summon controls and countdown
+
+The [frame test](../tools/check_summon_controls.py) starts with
+the dispatch and draw at tick 0. On ticks 1–50 it executes the call at
+0x02146054 to 0x0217A6F8 between the field and view updates. It checks
+the owner at 0x02296DF8, return address, stack and graphics writes.
+The test supplies the outer delay decrement, button snapshot and raw
+touch samples. The linked `Touch_Update` handles contact and release.
+
+With fresh input the saved cursor at panel +0x0C starts at 0x3E.
+Playback starts at zero. In automatic placement with a fresh input,
+tick 1 copies the field selection into the panel and sets the delay
+to one. The call at 0x0217A9FC reaches 0x02179D18, which copies
+`gTextGrayPalette` to 0x05000260 before the icon reload. The check
+accounts for exactly those 32 extra bytes. Manual placement and
+playback keep their cursors and skip the copy.
+
+**Input.** The test leaves the layout bits clear. Control 5 occupies
+X 232–255 and Y 0–21. In these cases the draw at 0x0217C5CC highlights
+control 3 when the press is active or profile bit 13 is set. Only a
+change in the highlight redraws its nine tiles after tick 0.
+
+| Ticks | Input and expected result |
+| --- | --- |
+| 12–14 | Hold (240, 12) for two samples. Release toggles bit 13 at 0x0217AAC8. |
+| 16–18 | Press SELECT and hold for one more tick. The edge at `gDuelSetup + 0x54` restores the option at 0x0217AB30. Holding and releasing leave it unchanged. |
+| 20–22 | Press (232, 21), drag left to (229, 21) and release. The option stays unchanged. The automatic panel retains target 5 at +0x74 with +0x80 clear. The manual panel reports −1. |
+
+**Clock.** Eight additional summons cross both players, fresh input
+and playback with two clock setups. Start mode 1 with the display
+enabled and both player counters at 10,800. The test enters the
+call at 0x02145FDC to 0x02143268 before each of the 50 updates,
+then checks the [timer objects](#duel-timer-sprites) on all 51 draws.
+The busy command queue blocks both players' queries during each update.
+Both counters stay at 10,800. On the final draw the queue is already
+idle, so the player queries reach the notification polls.
+
+The overall limit at `gGameState + 0xBB8` loses one plus the word at
++0x2C per update. Automatic placement starts at the [mode 1 limit](formats/rpg_ws.md#deck-selection-in-0xa81)
+of 144,000 and ends at 143,950. Manual placement starts at 43 and
+uses a step of two. It reaches one at tick 21 and stays there. The
+word at 0x0229DC94 + 0xC4 is zero. Expiry with that word at 0xFFFF,
+the full frame loop and the final screen in play remain open.
+
+**Negative checks.** In emulated memory, independently skip the
+control call, cursor store, delay store, palette copy, either toggle
+or the drag comparison branch. Also read held buttons instead of edges
+or drop the active press from the highlight. For the clock, skip the
+call, force a step of one, skip the decrement store or skip the clamp.
+All 13 changes failed checks on the base, `shift-ov003` and
+`shift-handoff` links.
 
 #### Hand card previews
 

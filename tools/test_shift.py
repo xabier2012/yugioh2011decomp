@@ -8,6 +8,7 @@ from check_shift import (
     Layout,
     check_callbacks,
     check_caption_pointers,
+    check_duel_frame_relocations,
     check_gx_dma,
     check_main_indices,
     check_main_oam,
@@ -42,6 +43,43 @@ def test_secure_crc_with_opaque_prefix():
 ])
 def test_branch_destination(kind, address, instruction, target):
     assert destination(kind, address, instruction) == target
+
+
+def test_duel_frame_requires_calls_and_ram_literals():
+    start = 0x02141700
+    image = struct.pack(
+        "<8I",
+        0xEBFFFFFE,  # BL to self
+        0xFB000000,  # BLX to start + 14
+        0xE59F0008,  # LDR from start + 24
+        0xE59F0008,  # LDR from start + 28 (I/O constant)
+        0xE51F0004,  # LDR from start + 20
+        0x02142000, 0x020B8E8C, 0x04000000,
+    )
+    ranges = [(start, start + 20)]
+    records = {
+        start: ("arm_call", start, "overlay(3)"),
+        start + 4: ("arm_call_thumb", start + 14, "overlay(3)"),
+        start + 20: ("load", 0x02142000, "overlay(3)"),
+        start + 24: ("load", 0x020B8E8C, "main"),
+    }
+    check_duel_frame_relocations(start, image, records, ranges)
+    for site, (kind, target, owner) in records.items():
+        broken = records.copy()
+        del broken[site]
+        for replacement in (None, ("arm_branch", target, owner), (kind, target + 4, owner),
+                            (kind, target, "overlay(5)")):
+            if replacement:
+                broken[site] = replacement
+            with pytest.raises(SystemExit, match=f"ov003 duel frame {site:#010x}"):
+                check_duel_frame_relocations(start, image, broken, ranges)
+
+
+def test_duel_frame_rejects_literal_before_overlay():
+    start = 0x02141700
+    image = struct.pack("<I", 0xE51F000C)
+    with pytest.raises(SystemExit, match="literal outside overlay"):
+        check_duel_frame_relocations(start, image, {}, [(start, start + 4)])
 
 
 def test_main_packed_indices_move_without_relocation():

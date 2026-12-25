@@ -165,7 +165,7 @@ class HandSelection(HandChecks):
             steps = (1,) + (2,) * (10 if code == 62 else 50)
         for tick, step in enumerate(steps):
             if moving:
-                self.display.animation.update(tick, summon=code == 44)
+                self.display.animation.update(tick, frame=self.display.frame if code == 44 else None)
                 self.display.polls = []
             busy = int(tick + 1 < len(steps))
             check("dispatch", m.call("func_ov003_021c4028"), busy)
@@ -602,11 +602,12 @@ class HandSelection(HandChecks):
         advance(10, queued=1)
         check("field ready cleared", m.read32(q + 0x58), 0)
         dest = 0x4000 | slot << 1 | side | position << 15
-        self.dispatch(
-            (44 | side << 15, dest | 0x40, side, paid),
-            (26, 0x20000 | side, 22 | side, dest), (38, 0, 0, 0), (57, dest, side, 0),
-            summon=side,
-        )
+        with self.display.frame.inputs():
+            self.dispatch(
+                (44 | side << 15, dest | 0x40, side, paid),
+                (26, 0x20000 | side, 22 | side, dest), (38, 0, 0, 0), (57, dest, side, 0),
+                summon=side,
+            )
         self.messages.clear()
         stats(False)
         advance(12)

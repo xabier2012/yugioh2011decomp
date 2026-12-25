@@ -17,7 +17,7 @@ from check_hand_selection import HandSelection
 from check_lesson_phase import PhaseButtons
 from check_response_window import ResponseWindow
 from check_shift import check
-from check_summon_controls import SummonProbe
+from check_summon_controls import DuelClock, SummonProbe
 from check_turn_display import mix_palette
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
@@ -434,7 +434,18 @@ def release(ptr):
     return [("free", ptr), ("callback", ptr + 0xC00), ("free", ptr + 0xC00)]
 
 
+def check_summon_clock(root, bin2, files, pictures):
+    for viewer in (0, 1):
+        for clock, slot in ((DuelClock(144000, 0), None), (DuelClock(43, 1), 3)):
+            probe = SummonProbe(clock=clock)
+            record = None
+            for _ in range(2):
+                hand = HandSelection(PaymentPreview(root, bin2, files, pictures))
+                record = hand.cannon(viewer, 3, 2, 1, 0, slot, playback=record, probe=probe)
+
+
 def check_card_preview(root, bin2, files, pictures):
+    check_summon_clock(root, bin2, files, pictures)
     HandChecks(Preview(root, bin2, files, pictures)).run(CARDS, 0xF3C)
     hand_cards = [card for card in CARDS if card[0] != 0xF3C] * 2
     for viewer in (0, 1):
@@ -487,7 +498,7 @@ if __name__ == "__main__":
     pictures = dict(pac.parse_pac(archives["Data_arc_pac/card.pac"]))
     for root in args.links:
         check_card_preview(root, bin2, files, pictures)
-        print(f"{root} hand previews OK: transfers, markers, both cursors, release, playback, hand costs, Machina Cannon prompts, position, field notices, cursor, touch and button placement, summon waits, combined field and effect OAM, timer queries and BG0 controls, ATK, Fengsheng Mirror, 8 frames, queue wrap, replacement, rejection and 24 palette transfers")
+        print(f"{root} hand previews OK: transfers, markers, both cursors, release, playback, hand costs, Machina Cannon prompts, position, field notices, cursor, touch and button placement, summon waits, combined field and effect OAM, timer queries and BG0 controls, touch and SELECT toggles, 8 live countdowns, ATK, Fengsheng Mirror, 8 frames, queue wrap, replacement, rejection and 24 palette transfers")
         if args.all_cards:
             count = Preview(root, bin2, files, pictures).all_cards(bin2)
             print(f"{root} all {count} hand pictures OK")

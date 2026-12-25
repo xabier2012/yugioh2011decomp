@@ -1894,6 +1894,49 @@ def check_hand_calls(start: int, original: bytes, calls: dict[int, int]) -> None
             check(f"ov003 hand BL {site:#010x}", calls.get(site, 0), target)
 
 
+# Original overlay 3 ranges for the duel frame, clock, field, effect and controls.
+# The decoded calls and RAM literals in these ranges have been checked against BYYP.
+DUEL_FRAME_RANGES = (
+    (0x02143268, 0x021434FC), (0x02145FC0, 0x02146240),
+    (0x0214F0C4, 0x0214F138), (0x0214F478, 0x0214FB9C),
+    (0x021688DC, 0x021695A0), (0x0216E41C, 0x0216E574),
+    (0x0216FB74, 0x0216FC74), (0x0217023C, 0x02170F24),
+    (0x02179780, 0x02179BB0), (0x02179D18, 0x02179E8C),
+    (0x0217A6F8, 0x0217B51C), (0x0217B758, 0x0217C820),
+)
+
+
+def check_duel_frame_relocations(start, image, records, ranges=DUEL_FRAME_RANGES):
+    """Require each immediate BL/BLX and each PC-relative RAM pointer, even for zero displacement."""
+    for lo, hi in ranges:
+        for pc in range(lo, hi, 4):
+            opcode = word(image, pc - start)
+            site = pc
+            if opcode & 0xFE000000 == 0xFA000000:
+                kind = "arm_call_thumb"
+            elif opcode & 0x0F000000 == 0x0B000000:
+                kind = "arm_call"
+            elif opcode & 0x0F7F0000 == 0x051F0000:
+                # Check the literal pool entry addressed by the LDR.
+                offset = opcode & 0xFFF
+                site = pc + 8 + (offset if opcode & 0x800000 else -offset)
+                if not start <= site <= start + len(image) - 4:
+                    sys.exit(f"ov003 duel frame {pc:#010x}: literal outside overlay")
+                pointer = word(image, site - start)
+                if not 0x02000000 <= pointer < 0x02400000:
+                    continue
+                kind = "load"
+            else:
+                continue
+            target = destination(kind, pc, word(image, site - start))
+            owner = "overlay(3)"
+            if target < start:
+                owner = "itcm" if target < 0x02000000 else "main"
+            actual = records.get(site)
+            if actual != (kind, target, owner):
+                sys.exit(f"ov003 duel frame {site:#010x}: expected {kind} to {target:#010x} in {owner}, got {actual}")
+
+
 def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
     module = "main" if folder.name == "arm9" else folder.name
     stem = "arm9" if module == "main" else module
@@ -1914,12 +1957,16 @@ def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
         check_main_indices(start, original, shifted, layout)
     count = 0
     calls = {}
+    frame_records = {}
     for line in (folder / "relocs.txt").read_text().splitlines():
         if not line.startswith("from:"):
             continue
         fields = dict(item.split(":", 1) for item in line.split())
         address = int(fields["from"], 0)
         kind = fields["kind"]
+        if module == "ov003" and kind in ("arm_call", "arm_call_thumb", "load"):
+            target = int(fields["to"], 0) + int(fields.get("add", "0"), 0)
+            frame_records[address] = kind, target, fields.get("module", "main")
         if module == "ov003" and kind == "thumb_call":
             callee = int(fields["to"], 0)
             if fields.get("module") == ("main" if callee < start else "overlay(3)"):
@@ -1958,6 +2005,7 @@ def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
         count += 1
     if module == "ov003":
         check_hand_calls(start, original, calls)
+        check_duel_frame_relocations(start, original, frame_records)
     return count
 
 

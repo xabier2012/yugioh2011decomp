@@ -84,12 +84,16 @@ class SummonAnimation:
             48: list(phase_transfers(0, m.files, False, restore_only=True)),
         }
 
-    def update(self, tick, *, summon):
-        if summon and tick >= 3:
+    def update(self, tick, *, frame):
+        if frame and tick:
+            frame.sample_input(tick)
+        if frame and tick >= 3:
             self.begin(self.transfers.get(tick, ()))
         if tick:
             self.m.arm("func_ov003_02168820", self.owner)
             self.m.arm("func_ov003_0216d624", self.m.field)
+            if frame:
+                frame.update_controls(tick)
             self.m.arm("func_ov003_0218d324", self.view)
 
     def observe(self, cpu, pc, size, data):

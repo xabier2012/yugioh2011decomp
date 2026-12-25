@@ -89,7 +89,7 @@ class SummonDisplay:
             self.events = len(m.events)
             self.writes = len(m.writes)
 
-    def icons(self):
+    def icons(self, control_writes=()):
         m = self.m
         expect("card info slots", struct.unpack("<9I", m.cpu.mem_read(self.slots, 36)),
                (1, 0, 0, 0, 1, 1, 0, 0, 1))
@@ -110,6 +110,7 @@ class SummonDisplay:
                 writes.extend(range(dest, dest + len(data)))
                 copies[dest] = data  # Both palettes go to the same bank.
         expect("icon loads", m.events[self.events:], events)
+        writes.extend(control_writes)
         actual = [a for a in m.writes[self.writes:] if a < BG or a >= SUB[SUB_OBJ]]
         if sorted(actual) != sorted(writes):
             raise SystemExit("unexpected sub-screen icon or palette writes")
@@ -173,7 +174,7 @@ class SummonDisplay:
             check("display graveyard", m.read32(self.grave + 80), 0x401C | side | len(paid) << 16)
         effect = self.animation.owner + 0xCE8
         if tick == 1:
-            self.icons()
+            self.icons(self.frame.palette_writes)
             expect("summon effect", struct.unpack("<2I", m.cpu.mem_read(effect, 8)), (6, 4))
             expect("summon view", struct.unpack("<2I", m.cpu.mem_read(self.view, 8)), (1, 1))
         check("view active", m.read32(self.view), int(1 <= tick < 50))

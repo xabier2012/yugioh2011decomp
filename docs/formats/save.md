@@ -226,6 +226,47 @@ written sections or the other profile. One changed the transfer order.
 Four replaced the normal balance, retry balance, retry halfword or
 story marker after loading.
 
+### Story actors and variable 1
+
+The [save prompt replay](rpg_ws.md#purchases-and-the-save-prompt)
+enters the linked 0x800 handler through the VM. The call at 0x021665CC
+reaches 0x021644D8 in overlay 31. Before calling `Save_CommitStory`
+at 0x02164530, the handler runs 0x02164ED0 with argument 1.
+
+| Source in each 0x3F4-byte actor at 0x021BD348 | Destination in `gStorySave` for actor i (0–19) |
+| --- | --- |
+| +0x00, +0x04, +0x08, three position words | +0x390 + 12 × i |
+| +0x0C, one angle halfword | +0x480 + 2 × i |
+
+The copy sets variable 1 at +0x26 to one. The writer includes that
+value in the story CRC and writes the profile, story and directory.
+The call at 0x02164558 then clears variable 1 in RAM. The test
+compares the entire emulated cartridge, clears the live story and
+runs `Save_Load`. The loaded bytes include the original one at +0x26.
+
+**Restoration.** The test calls 0x0216AFBC separately after loading.
+Its two callers are at 0x0216B33C and 0x0216BCE8. A nonzero variable 1
+enables 0x02164F40 to copy the 20 positions and angles back. Both the
+helper and its caller clear the variable. The caller also copies the
+position to +0x24 of each model referenced at actor +0x98. Overlay 28
+at 0x0215162C drops the low four angle bits before looking up sine
+and cosine for the Y rotation at model +0x30. Finally actor 0 gets
+a second copy of its position at +0x100.
+
+Four synthetic model buffers on actors 0, 1, 2 and 19 exercise the
+four quarter turns. The other model pointers are null. A second call
+with variable 1 clear leaves a changed coordinate intact. The replay
+uses the same in-memory cartridge as the [direct save test](#duel-points-across-saves-and-retries)
+and skips scene, card and text setup and cleanup. It does not render
+models or run a complete scene transition.
+
+**Negative checks.** On the base, `shift-ov031` and `shift-handoff`
+links the test rejected three independent script changes in `bik01`.
+They saved on cancellation, changed 0x800 to 0x801 or requested a
+save in place of the first wait after paying. It also rejected 13
+single ARM instruction omissions per link covering dispatch, capture,
+commit, variable updates, actor restoration and model updates.
+
 ## Packed decks
 
 `Save_PackDeck` (0x0202e66c) sorts the main, extra and side cards together by

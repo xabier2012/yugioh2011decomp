@@ -38,7 +38,7 @@ WRAPPERS = {
     0x552: (0x178C, 0x17CA), 0x554: (0x1815, 0x182E),
     0x556: (0x1853, 0x186C), 0x557: (0x1877, 0x1890),
     0x600: (0x18B5, 0x18C4), 0x601: (0x18CF, 0x18EE), 0x603: (0x1913, 0x1932),
-    0x882: (0x1AFD, 0x1AF0), 0x886: (0x1C18, 0x1C77),
+    0x800: (0x1A1A, 0x1A20), 0x882: (0x1AFD, 0x1AF0), 0x886: (0x1C18, 0x1C77),
     0x888: (0x1D27, 0x1D36), 0x889: (0x1B15, 0x1B24),
     0x900: (0x1D41, 0x1D5A), 0x901: (0x1D65, 0x1D74),
     0x980: (0x1DA3, 0x1DB2), 0xA01: (0x1F39, 0x1F48),
@@ -199,10 +199,10 @@ class StoryBranches:
                 cpu.mem_write(flags, profile_flags)
                 resume()
 
-    def expect(self, call, command, *args, resume=None, start=None, entry=None):
+    def expect(self, call, command, *args, resume=None, start=None, entry=None, argument=0):
         self.ips, self.results = [], []
         if start is not None:
-            self.story.start_map_window(start, self.data)
+            self.story.start_map_window(start, self.data, argument)
         else:
             self.story.until(self.story.addr[resume] if resume else self.returned, self.dispatch)
         actual, ip = self.story.command(self.label, self.script.code, self.vm, self.data)

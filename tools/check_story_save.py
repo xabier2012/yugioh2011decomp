@@ -7,6 +7,7 @@ The script never opens a save file.
 import argparse
 import struct
 import zlib
+from contextlib import ExitStack
 from pathlib import Path
 
 from check_display_cells import expect
@@ -35,11 +36,12 @@ ARGUMENT = 0x02320000
 BUFFERS = (0x02330000, 0x02331000)
 
 
-class StorySave(Replay):
+class StorySave:
     """Run the linked save code with synchronous reads, writes and two directory buffers."""
 
-    def __init__(self, root):
-        super().__init__(root)
+    def __init__(self, replay, hooks):
+        self.replay = replay
+        self.cpu, self.addr = replay.cpu, replay.addr
         self.profile = self.addr["gSaveProfile"]
         self.story = self.addr["gStorySave"]
         self.backup = bytearray([0xFF]) * 65536
@@ -52,7 +54,8 @@ class StorySave(Replay):
             "Save_UpdateMilestones", "Save_RefreshDeckBits", "Save_CheckLimitLists",
         ):
             pc = self.addr[name]
-            self.cpu.hook_add(UC_HOOK_CODE, self.intercept, name, begin=pc, end=pc)
+            hook = self.cpu.hook_add(UC_HOOK_CODE, self.intercept, name, begin=pc, end=pc)
+            hooks.callback(self.cpu.hook_del, hook)
 
     def transfer(self, source, dest, length, flags):
         cpu = self.cpu
@@ -106,22 +109,31 @@ class StorySave(Replay):
         self.cpu.reg_write(UC_ARM_REG_LR, RETURN)
         for reg, arg in zip(ARGS, args):
             self.cpu.reg_write(reg, arg)
-        self.run(self.addr[name] | int(thumb), RETURN, limit=2000000)
+        self.replay.run(self.addr[name] | int(thumb), RETURN, limit=2000000)
+        self.check_io(name)
+        return self.cpu.reg_read(UC_ARM_REG_R0)
+
+    def check_io(self, name):
         check(name + " I/O error", self.word(self.addr["gSaveIoError"]), 0)
         if self.allocated or self.locked:
             raise SystemExit(f"{name} left a buffer or lock in use")
-        return self.cpu.reg_read(UC_ARM_REG_R0)
 
-    def commit(self, step, delta, amount):
-        index = (step + 1) & 1
+    def mark(self, step):
         # Distinguish adjacent profile halfwords and the story in each generation.
         self.store(self.story + 0x24, 100 + step)
         self.store(self.profile + 0xD4, (200 + step) | ((800 + step) << 16))
+
+    def commit(self, step, delta, amount):
+        self.mark(step)
         self.cpu.mem_write(ARGUMENT, struct.pack("<i", delta))
         self.call("func_ov031_02165678", 0x601, ARGUMENT, thumb=False)
         check("before commit", self.word(self.profile + DUEL_POINTS), amount)
         before = self.backup.copy()
         check("story commit error", self.call("Save_CommitStory"), 0)
+        self.check_commit(step, amount, before)
+
+    def check_commit(self, step, amount, before, *, saved_story=None):
+        index = (step + 1) & 1
         blocks = (
             (PROFILES[index], self.profile, PROFILE_SIZE, b"SYS_"),
             (STORIES[index], self.story, STORY_SIZE, b"RPG_"),
@@ -129,16 +141,16 @@ class StorySave(Replay):
         )
         expect("commit", self.transfers, [("read", 0, 4)] + [("write", p, n) for p, _, n, _ in blocks])
         for offset, site, length, tag in blocks:
-            image = self.cpu.mem_read(site, length)
+            image = saved_story if site == self.story and saved_story is not None else self.cpu.mem_read(site, length)
             expect("section tag", bytes(image[:4]), tag)
             if length != DIR_SIZE:
-                check("section CRC", self.word(site + length - 4), zlib.crc32(image[:-4]))
+                check("section CRC", struct.unpack_from("<I", image, length - 4)[0], zlib.crc32(image[:-4]))
             before[offset:offset + length] = image
         if self.backup != before:
             raise SystemExit(f"unexpected cartridge contents after commit {step}")
         check("stored DP", struct.unpack_from("<I", self.backup, PROFILES[index] + DUEL_POINTS)[0], amount)
 
-    def load(self, step, amount, retry):
+    def load(self, step, amount, retry, *, variable1=0):
         index = (step + 1) & 1
         self.store(self.addr["gSaveMode"], int(retry))
         self.store(self.addr["gSaveLoadState"], 0)
@@ -158,7 +170,7 @@ class StorySave(Replay):
         check("loaded DP", self.word(self.profile + DUEL_POINTS), 789 if retry else amount)
         check("adjacent halfword", self.word(self.profile + 0xD4) & 0xFFFF, 200 + step)
         check("preserved halfword", self.word(self.profile + 0xD6) & 0xFFFF, 3333 if retry else 800 + step)
-        check("story marker", self.word(self.story + 0x24), 456 if retry else 100 + step)
+        check("story marker", self.word(self.story + 0x24), 456 if retry else (100 + step) | (variable1 << 16))
         if self.backup != frozen:
             raise SystemExit("load modified cartridge contents")
 
@@ -186,5 +198,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     for link in parser.parse_args().links:
-        StorySave(link).verify()
+        with ExitStack() as hooks:
+            StorySave(Replay(link), hooks).verify()
         print(f"{link} DP saves OK: 4 story commits, 4 retries, 4 normal loads and 3 interrupted commits")

@@ -723,10 +723,10 @@ class StoryReplay(Replay):
             print(f"{label} model[{index}]={model} animation={animation}")
         return self.maps.load(label, index, slot, names, model, animation, kind=kind)
 
-    def start_map_window(self, ip, data):
+    def start_map_window(self, ip, data, argument=0):
         check("pending map command", self.word(data), 0)
         self.cpu.reg_write(UC_ARM_REG_R0, ip)
-        self.cpu.reg_write(UC_ARM_REG_R1, 0)
+        self.cpu.reg_write(UC_ARM_REG_R1, argument)
         self.cpu.reg_write(UC_ARM_REG_R2, 0)
         self.cpu.reg_write(UC_ARM_REG_SP, STACK)
         self.cpu.reg_write(UC_ARM_REG_LR, RETURN)

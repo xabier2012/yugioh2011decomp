@@ -482,10 +482,13 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     It checks two more menu results at each site. The
     [save test](formats/save.md#duel-points-across-saves-and-retries)
     covers alternating copies, retries and interruptions before the
-    directory write. Trace the retained animator after 0x551 and
-    variable 48 from the overlay 8 writer to `car02`. Trace the live
-    choice menu and the save request after payment. Check the edited
-    prices and persistence in play.
+    directory write. Four purchases return without saving. A separate
+    [save prompt](formats/rpg_ws.md#purchases-and-the-save-prompt) in
+    five scripts reaches the writer. [Loading and restoring actors](formats/save.md#story-actors-and-variable-1)
+    recovers 20 positions and angles. Trace the live choice menu and
+    verify the edited balance and scene in play. Trace the retained
+    animator after 0x551 and variable 48 from the overlay 8 writer to
+    `car02`.
     The French `tow04` message 61 has only been checked in a separate text
     box. Find its caller.
     Verify which entries run in play before interpreting missing paths

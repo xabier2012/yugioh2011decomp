@@ -1975,8 +1975,57 @@ price and 126 refusals one DP short. In 18 more cases, start 27 bytes
 before the menu call and supply 1 or 10 with sufficient funds. Both
 results skip the comparison and reach 0x600 (3) without writing the
 profile. The checks cover the base, mod and 17 shifted layouts.
-Rendering the choice menu, selecting an option in play and saving
-after the purchase remain open.
+
+##### Purchases and the save prompt
+
+In `bik01`, `bik02`, `car01` and `car02` the purchase returns to
+the caller without saving. A separate action asks whether to save. The
+[linked replay](../../tools/check_story_save_menu.py) runs each script
+from its registered entry twice, first to buy and then to open that
+prompt. In `bar01` it tests only the prompt.
+
+```sh
+python tools/check_story_save_menu.py build/eur build/eur/shift-ov031 build/eur/shift-handoff
+python tools/check_story_save_menu.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+| Script | Target in slots 12 and 20 | Buy (AX) | Return from purchase | Save (AX) |
+| --- | --- | ---: | --- | ---: |
+| `bar01` | 0x608C | — | — | 4 |
+| `bik01` | 0x49F7 | 5 | 0x3EF7 | 6 |
+| `bik02` | 0x49ED | 5 | 0x3EDF | 6 |
+| `car01` | 0x4933 | 4 | 0x3E40 | 5 |
+| `car02` | 0x48EF | 4 | 0x4066 | 5 |
+
+**Purchase.** Start with 100 DP, flag 0x27E0 clear and variable 13
+zero. Overlay 31 copies the action argument into VM register AX.
+For example, in `bik01`, 0x4A33 reads the flag and 0x4A3D jumps to
+0x383E. Choosing zero at 0x388A leads to the comparison at 0x38AD
+and the deduction at 0x38C9. The next call requests a 90-tick wait.
+The script reads variable 13 at 0x3957 and the flag again at 0x3E75.
+It exits with 50 DP in memory and no cartridge transfers.
+
+**Save.** In all five scripts, the call at 0x33B2 requests 0x886 with
+arguments `0, 302, 350, 351, -1, -1, -1, 16`. Results 1 and 10
+return at 0x33D9 without changing the story or the cartridge. Zero
+takes the call at 0x33C1 to 0x1A1A. The first halfword store triggers
+0x800 at IP 0x1A20. After the [story commit](save.md#story-actors-and-variable-1)
+the script requests 0x980 (92) and 0x882 (`0xFFFF812C, 635, -1, 0, 0`).
+
+**Coverage.** Static decoding with [rpg_ws.py](../../tools/rpg_ws.py)
+found one direct call to the 0x800 wrapper in each of 97 scripts.
+In 95 the call is at 0x33C1. In `debug_map_o` and `debug_bustup_test`
+it is at 0x2FC6 and the wrapper starts at 0x19F6. This count does
+not establish which actions are reachable in play.
+
+The replay uses the linked interpreter, flag reads and DP handlers.
+It supplies action IDs, scene returns and menu results. It checks
+12 paid routes, ten exits without saving and five saves with normal
+loads per link across the base, mod and 17 shifted layouts. With the
+[75 DP edit](#prices-in-dialogue) the reloaded balance in `bik01` was
+25 on the base, `shift-ov028`, `shift-ov031` and `shift-handoff`.
+Rendering the choices, selecting them through live input and loading
+the edited scene in play remain open.
 
 #### Gate models in crs01
 

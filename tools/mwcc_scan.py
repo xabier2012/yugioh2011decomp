@@ -8,11 +8,11 @@ they hold addresses that only the linker fills in.
 
 Usage:
     python tools/mwcc_scan.py func.c func_ov005_022c66d8
-    python tools/mwcc_scan.py func.c func_02012a04 --compilers dsi/1.2p1 2.0/sp2p3 --flags "-O4,s"
+    python tools/mwcc_scan.py func.c func_02012a04 --compilers dsi/1.2p1 2.0/sp2p3 --flags=-O4,s
     python tools/mwcc_scan.py func.c func_02012a04 --show dsi/1.2p1     # aligned listing
     python tools/mwcc_scan.py ctor.cpp func_ov003_0214d51c --symbol _ZN3ObjC1Ev   # C++ name
     python tools/mwcc_scan.py tries.c Text_ReadDialog --variants [--only v2 v5]   # several forms
-    python tools/mwcc_scan.py test.c --asm [--flags "-O1"]              # no target: the listing
+    python tools/mwcc_scan.py test.c --asm [--flags=-O1]              # no target: the listing
 
 The C file must define a function with the target's name, or pass --symbol with the object's
 (mangled) name. `.cpp` files are compiled as C++. Thumb targets are compiled with `-thumb`
@@ -25,7 +25,8 @@ identical unmasked bytes. Check relocation types, symbols and addends separately
 `shape a/b` counts instructions whose mnemonic lines up once insertions are
 allowed for. A low `same` with a high `shape` means the structure is already right and the
 registers differ (one extra instruction shifts every offset after it); a low `shape` means the
-statements or the blocks themselves differ. --show prints the listing aligned the same way.
+statements or the blocks themselves differ. --show prints the listing aligned the same way,
+including the byte offset and destination of each relocation.
 
 --variants: the source holds several attempts. Each starts at a line `//--- name`; the text
 before the first one (includes, declarations) is common to all. Every attempt is compiled and
@@ -44,9 +45,12 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import NamedTuple
 
 import capstone
+from capstone.arm import ARM_INS_B, ARM_INS_BL, ARM_INS_BLX
 from elftools.elf.elffile import ELFFile
+from elftools.elf.enums import ENUM_RELOC_TYPE_ARM
 from elftools.elf.relocation import RelocationSection
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -67,9 +71,15 @@ MAPPING_SYMBOLS = ("$a", "$t", "$d")  # ARM code, Thumb code and data, as mwcc m
 Instruction = tuple[str, str]  # mnemonic, operands
 
 
+class Reference(NamedTuple):
+    name: str
+    literal: bool
+
+
 class Target:
     def __init__(self, name: str, mode: str, address: int, code: bytes, masked: set[int]):
         self.name, self.mode, self.address, self.code, self.masked = name, mode, address, code, masked
+        self.references: dict[int, Reference] = {}
 
     @property
     def thumb(self) -> bool:
@@ -81,8 +91,10 @@ class Function:
     `code_size`; `relocs` gives the symbol each relocated offset refers to, as `name` or
     `name+0x10`."""
 
-    def __init__(self, name: str, thumb: bool, code: bytes, code_size: int, relocs: dict[int, str]):
-        self.name, self.thumb, self.code, self.code_size, self.relocs = name, thumb, code, code_size, relocs
+    def __init__(self, name: str, thumb: bool, code: bytes, code_size: int, references: dict[int, Reference]):
+        self.name, self.thumb, self.code, self.code_size = name, thumb, code, code_size
+        self.references = references
+        self.relocs = {offset: ref.name for offset, ref in references.items()}
 
     @property
     def masked(self) -> set[int]:
@@ -108,8 +120,49 @@ def module_image(version: str, module_dir: Path) -> tuple[bytes, int]:
     return path.read_bytes(), base
 
 
+def module_names(config: Path, module: str) -> dict[int, str]:
+    """Resolve each destination in its own module. Overlays can share a load address."""
+    overlay = re.fullmatch(r"overlay\((\d+)\)", module)
+    if overlay:
+        folder = config / "overlays" / f"ov{int(overlay[1]):03}"
+    elif module in ("main", "itcm", "dtcm"):
+        folder = config if module == "main" else config / module
+    else:
+        return {}
+    symbols = folder / "symbols.txt"
+    if not symbols.is_file():
+        return {}
+    names = {}
+    for line in symbols.read_text().splitlines():
+        match = re.match(r"^(\S+) .*?\baddr:(0x[0-9a-fA-F]+)", line)
+        if match:
+            name, address = match[1], int(match[2], 16)
+            names[address] = name
+            # A pointer to Thumb code includes the mode bit. Odd data addresses are exact.
+            if "kind:function(thumb," in line:
+                names.setdefault(address | 1, name)
+    return names
+
+
+def target_reference(config: Path, line: str, names: dict[str, dict[int, str]]) -> Reference:
+    fields = dict(token.split(":", 1) for token in line.split() if ":" in token)
+    kind = fields["kind"]
+    if kind.startswith("link_time_const") or kind == "overlay_id":
+        return Reference(fields.get("module", kind), True)
+    module = fields["module"]
+    if module not in names:
+        names[module] = module_names(config, module)
+    address = int(fields["to"], 16)
+    name = names[module].get(address, f"{module}:{address:#010x}")
+    addend = int(fields.get("add", "0"), 0)
+    if addend:
+        name += f"{addend:+#x}"
+    return Reference(name, kind == "load")
+
+
 def find_target(version: str, name: str) -> Target:
-    for symbols in sorted((ROOT / "config" / version / "arm9").rglob("symbols.txt")):
+    config = ROOT / "config" / version / "arm9"
+    for symbols in sorted(config.rglob("symbols.txt")):
         for line in symbols.read_text().splitlines():
             m = SYMBOL_RE.match(line)
             if not m or m.group("name") != name:
@@ -117,13 +170,15 @@ def find_target(version: str, name: str) -> Target:
             address, size = int(m.group("addr"), 16), int(m.group("size"), 16)
             image, base = module_image(version, symbols.parent)
             code = image[address - base : address - base + size]
-            masked = set()
+            target = Target(name, m.group("mode"), address, code, set())
+            names = {}
             for reloc in (symbols.parent / "relocs.txt").read_text().splitlines():
                 r = RELOC_RE.match(reloc)
                 if r and address <= int(r.group("from"), 16) < address + size:
                     offset = int(r.group("from"), 16) - address
-                    masked.update(range(offset, offset + 4))
-            return Target(name, m.group("mode"), address, code, masked)
+                    target.masked.update(range(offset, offset + 4))
+                    target.references[offset] = target_reference(config, reloc, names)
+            return target
     sys.exit(f"{name}: not found in config/{version}/arm9/**/symbols.txt")
 
 
@@ -163,15 +218,18 @@ def object_functions(obj: Path) -> list[Function]:
     with obj.open("rb") as f:
         elf = ELFFile(f)
         symbols = list(elf.get_section_by_name(".symtab").iter_symbols())
-        relocs: dict[int, dict[int, str]] = {}  # section index -> offset -> symbol name
+        relocs: dict[int, dict[int, Reference]] = {}  # section index -> offset -> reference
         for section in elf.iter_sections():
             if isinstance(section, RelocationSection):
                 names = relocs.setdefault(section["sh_info"], {})
                 symtab = elf.get_section(section["sh_link"])
                 for rel in section.iter_relocations():
                     addend = rel["r_addend"] if rel.is_RELA() else 0
-                    names[rel["r_offset"]] = symtab.get_symbol(rel["r_info_sym"]).name + (
-                        f"+{addend:#x}" if addend > 0 else "")
+                    literal = rel["r_info_type"] == ENUM_RELOC_TYPE_ARM["R_ARM_ABS32"]
+                    name = symtab.get_symbol(rel["r_info_sym"]).name
+                    if addend > 0 or (literal and addend < 0):
+                        name += f"{addend:+#x}"
+                    names[rel["r_offset"]] = Reference(name, literal)
         for sym in symbols:
             index = sym["st_shndx"]
             if sym["st_info"]["type"] != "STT_FUNC" or not isinstance(index, int) or sym.name in MAPPING_SYMBOLS:
@@ -185,7 +243,7 @@ def object_functions(obj: Path) -> list[Function]:
             functions.append((index, start, Function(
                 sym.name, thumb, elf.get_section(index).data()[start : start + size],
                 (pool[0] - start) if pool else size,
-                {offset - start: name for offset, name in relocs.get(index, {}).items()
+                {offset - start: ref for offset, ref in relocs.get(index, {}).items()
                  if start <= offset < start + size})))
     return [function for _, _, function in sorted(functions, key=lambda item: item[:2])]
 
@@ -217,18 +275,26 @@ def disassembler(thumb: bool) -> capstone.Cs:
     return md
 
 
-def instructions(code: bytes, address: int, thumb: bool, masked: set[int]) -> list[Instruction]:
-    """The instructions of a function. One that a relocation covers keeps only what the linker
-    does not fill in: a call is ("bl", ""), whether it ends up as bl or blx, and a literal pool
-    word is (".word", "")."""
+def instructions(code: bytes, address: int, thumb: bool, masked: set[int],
+                 references: dict[int, Reference] | None = None) -> list[Instruction]:
+    """Keep each relocated word intact, even inside a Thumb instruction stream."""
     result = []
-    for ins in disassembler(thumb).disasm(code, address):
-        offset = ins.address - address
-        if any(k in masked for k in range(offset, offset + ins.size)):
-            branch = ins.mnemonic.startswith("b") and not ins.mnemonic.startswith("bic")
-            result.append((("bl" if ins.mnemonic == "blx" else ins.mnemonic) if branch else ".word", ""))
-        else:
-            result.append((ins.mnemonic, ins.op_str))
+    md = disassembler(thumb)
+    start = 0
+    # Callers with only the byte mask still need one row per four bytes,
+    # including consecutive relocations with no gap between them.
+    offsets = sorted(references) if references is not None else sorted(masked)[::4]
+    for offset in offsets:
+        result.extend((ins.mnemonic, ins.op_str) for ins in md.disasm(code[start:offset], address + start))
+        ref = references.get(offset) if references else None
+        mnemonic = ".word"
+        if not ref or not ref.literal:
+            branch = next(md.disasm(code[offset:offset + 4], address + offset), None)
+            if branch and branch.size == 4 and branch.id in (ARM_INS_B, ARM_INS_BL, ARM_INS_BLX):
+                mnemonic = "bl" if branch.id == ARM_INS_BLX else branch.mnemonic
+        result.append((mnemonic, f"+{offset:#x} {ref.name}" if ref else ""))
+        start = offset + 4
+    result.extend((ins.mnemonic, ins.op_str) for ins in md.disasm(code[start:], address + start))
     return result
 
 
@@ -241,7 +307,8 @@ def align(left: list[Instruction], right: list[Instruction]) -> tuple[int, int, 
 
 
 def listing(left: list[Instruction], right: list[Instruction], opcodes: list) -> None:
-    print(f"{'original':40s}   compiled")
+    width = max(40, max((len(m) + 1 + len(op) for m, op in left), default=0))
+    print(f"{'original':{width}}   compiled")
     for tag, a0, a1, b0, b1 in opcodes:
         for k in range(max(a1 - a0, b1 - b0)):
             a = " ".join(left[a0 + k]).strip() if a0 + k < a1 else ""
@@ -254,8 +321,8 @@ def listing(left: list[Instruction], right: list[Instruction], opcodes: list) ->
                 mark = "<"
             else:
                 mark = "*"
-            print(f"{a:40s} {mark} {b}")
-    print("| same   ~ same instruction, other operands   * other instruction   < > only on one side")
+            print(f"{a:{width}} {mark} {b}")
+    print("| same   ~ same mnemonic, different operands or reference   * other instruction   < > only on one side")
 
 
 def one_line(function: Function) -> str:
@@ -364,8 +431,8 @@ def main() -> int:
                     continue
                 masked = found.masked
                 same, total, exact = compare(target, found.code, masked)
-                left = instructions(target.code, target.address, target.thumb, target.masked)
-                right = instructions(found.code, target.address, target.thumb, masked)
+                left = instructions(target.code, target.address, target.thumb, target.masked, target.references)
+                right = instructions(found.code, target.address, target.thumb, masked, found.references)
                 lined_up, longest, opcodes = align(left, right)
                 size_note = "" if len(found.code) == len(target.code) else f" (size {len(found.code):#x})"
                 result = "MATCH" if exact else f"shape {lined_up}/{longest}"

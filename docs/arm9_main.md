@@ -689,6 +689,47 @@ cross products and decimal operands. Changing the high word of the
 multiplier from zero to one leaves the printed digits intact. The
 argument trace still catches the change.
 
+#### Formatter arguments
+
+The four entry points agree on a sequence of four-byte argument
+slots. The [test](../tools/check_format.py) records r0–r3 on entry
+to `OS_VSNPrintf` and every load from the argument list. SP in the
+table is the caller's stack pointer before entering the wrapper.
+
+| Entry | First slot | Capacity passed to the parser |
+| --- | --- | --- |
+| `OS_VSNPrintf` | Supplied in r3 | r1 |
+| `OS_VSPrintf` | Supplied in r2 | 0x7FFFFFFF |
+| `OS_SNPrintf` | Saved r3 at SP − 4 | r1 |
+| `OS_SPrintf` | Saved r2 at SP − 8, then saved r3 at SP − 4 | 0x7FFFFFFF |
+
+The load width depends on the conversion. Each of the two wide
+integer paths reads consecutive words, low first. In `%i:%lld:%llu:%d`
+the first wide value starts four bytes into the list. There is no
+extra alignment between arguments.
+
+| Conversion | Load addresses | Bytes per load |
+| --- | --- | ---: |
+| `%hhd`, `%hd` | 0x02007AB4, 0x02007AC8 | 1, 2 |
+| `%hhu`, `%hu` | 0x02007A22, 0x02007A36 | 1, 2 |
+| `%lld` | 0x02007ADC, 0x02007AE2 | 4, 4 |
+| `%llu` | 0x02007A4A, 0x02007A50 | 4, 4 |
+
+In `%.*c/%*q:%x` the precision and width consume one word each,
+even though both conversions stay literal. With arguments 1, 2 and
+1234 the result is `%.*c/%*q:4d2`. The count test observes a halfword
+for `%hn`, one word each for `%n` and `%ln`, and two words for `%lln`.
+These stores still occur at zero output capacity.
+
+Five input lists give 40 traces per link. Both bounded entries run
+at capacities 0, 3 and 63. The other two run once per input. All
+19 links passed. The base, `shift` and `shift-handoff` each caught
+11 changes to loads, count stores and wrapper arguments in Unicorn.
+For instance, changing the byte load at 0x02007A22 to a halfword
+load still prints `128` for `%hhu` with 0xA5A50080. The trace detects
+the extra byte. See the [compiler comparison](toolchain.md#testing-a-compiler-or-a-flag)
+for how to check the code and relocation sites independently.
+
 ### Card information panel
 
 The [setup unit](../src/main/card_info_panel.c) owns the 180-byte

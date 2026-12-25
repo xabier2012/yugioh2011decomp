@@ -110,7 +110,22 @@ Moving a Thumb call by two bytes can hide a neighboring instruction.
 `MATCH` also requires the same size and the same set of relocated bytes.
 `--show` identifies the first offset covered on only one side. A full
 score with differing coverage also prints this diagnostic without `--show`.
-Use objdiff to check relocation types, destinations and addends before linking.
+
+In the aligned listing, each reference carries its byte offset from the
+function start and the destination name. For example, the default
+`Display_AllocCellAnimations` listing shows `bl +0x14 Heap_Alloc` on
+both sides. A difference in offset or label marks the pair with `~`.
+An absolute pointer occupies one `.word` row, even in the middle of
+Thumb code. This keeps the [formatter's](arm9_main.md#formatted-output)
+`gTextState` reference at +0x2C0 together and the instructions after it
+aligned. The `shape` denominator can therefore differ from older scans.
+
+The original column looks up symbols in the destination module and
+recognizes Thumb function pointers with bit zero set. The compiler
+column uses ELF symbols. Section names such as `.bss` can refer to
+the same storage as a named variable in the original. The labels
+do not affect the byte score or `MATCH`. Use objdiff to check relocation
+types, destinations and addends before linking.
 
 For large switches, check the lowest case even when it returns the
 default value. [`DeckList_GetParticipantRow`](../src/main/deck_participants.c)

@@ -4,7 +4,16 @@ import argparse
 import struct
 from pathlib import Path
 
-from check_display_cells import ARGS, BUFFER, DEST, SCRATCH, SOURCE, Machine, expect
+from check_display_cells import (
+    ARGS,
+    BUFFER,
+    DEST,
+    SCRATCH,
+    SOURCE,
+    STACK,
+    Machine,
+    expect,
+)
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import UC_ARM_REG_LR
 
@@ -138,6 +147,81 @@ def check_decimal(m):
     for hook in hooks:
         cpu.hook_del(hook)
     return len(values)
+
+
+def check_arguments(m):
+    """Trace each argument slot through the Thumb parser and all three ARM wrappers."""
+    cpu = m.cpu
+    entries = []
+    reads = []
+    stores = []
+
+    def record_entry(cpu, pc, size, data):
+        entries.append(tuple(cpu.reg_read(reg) for reg in ARGS))
+
+    def record_read(cpu, access, address, size, value, data):
+        if entries and base <= address < base + len(GUARD):
+            reads.append((address - base, size))
+
+    def record_count(cpu, access, address, size, value, data):
+        stores.append((address - COUNTS, size, value))
+
+    # The widths below describe individual loads. Both halves of a long long
+    # occupy consecutive words, even at an odd word index.
+    cases = (
+        (b"%hhd:%hd:%hhu:%hu:%u", (0xAAAAAA80, 0xFACE8001, 0xA5A50080, 0xFACE8001, 17),
+         (1, 2, 1, 2, 4), b"-128:-32767:128:32769:17"),
+        (b"%i:%lld:%llu:%d", (0xFFFFFFFB, 0, 0x80000000, WORD_MASK, 1, 7),
+         (4, 4, 4, 4, 4, 4), b"-5:-9223372036854775808:8589934591:7"),
+        (b"%*.*s%c%x%ld", (0xFFFFFFFA, 2, SCRATCH, 65, 123, 245),
+         (4, 4, 4, 4, 4, 4), b"AB    A7b245"),
+        # Both stars consume words, even when the conversion stays literal.
+        (b"%.*c/%*q:%x", (1, 2, 1234), (4, 4, 4), b"%.*c/%*q:4d2"),
+        # %hhn consumes no pointer. %ln writes the same width as %n.
+        (b"a%hhnX%hnYZ%n.%lln:AB%lnZ%u", (COUNTS, COUNTS + 4, COUNTS + 8, COUNTS + 16, 321),
+         (4, 4, 4, 4, 4), b"aXYZ.:ABZ321"),
+    )
+    count_stores = [(0, 2, 2), (4, 4, 4), (8, 4, 5), (12, 4, 0), (16, 4, 8)]
+    cpu.mem_write(SCRATCH, b"ABC\0")
+    checks = 0
+    pc = m.addr["OS_VSNPrintf"]
+    hooks = [
+        cpu.hook_add(UC_HOOK_CODE, record_entry, begin=pc, end=pc),
+        cpu.hook_add(UC_HOOK_MEM_WRITE, record_count, begin=COUNTS - 1, end=COUNTS + len(GUARD) - 1),
+    ]
+    for start in (BUFFER, STACK - 8):
+        hooks.append(cpu.hook_add(UC_HOOK_MEM_READ, record_read, begin=start, end=start + len(GUARD) + 7))
+    cpu.ctl_flush_tb()
+    for fmt, args, widths, expected in cases:
+        cpu.mem_write(SOURCE, fmt + b"\0")
+        cpu.mem_write(BUFFER, struct.pack(f"<{len(args)}I", *args) + GUARD)
+        # SPrintf spills r2 and r3 before the stack arguments. SNPrintf spills r3.
+        for name, base, tail in (
+            ("OS_VSNPrintf", BUFFER, (BUFFER,)),
+            ("OS_VSPrintf", BUFFER, (BUFFER,)),
+            ("OS_SNPrintf", STACK - 4, args),
+            ("OS_SPrintf", STACK - 8, args),
+        ):
+            bounded = name in ("OS_VSNPrintf", "OS_SNPrintf")
+            for capacity in ((0, 3, len(GUARD) - 1) if bounded else (0x7FFFFFFF,)):
+                cpu.mem_write(DEST - 1, GUARD)
+                cpu.mem_write(COUNTS, GUARD)
+                entries.clear()
+                reads.clear()
+                stores.clear()
+                params = (DEST, capacity, SOURCE) if bounded else (DEST, SOURCE)
+                result = m.call(name, *params, *tail, thumb=name == "OS_VSNPrintf")
+                label = f"{name} {fmt!r} capacity {capacity}"
+                expect(label + " parser entry", entries, [(DEST, capacity, SOURCE, base)])
+                expect(label + " argument reads", reads, [(4 * i, width) for i, width in enumerate(widths)])
+                expect(label + " length", result, len(expected))
+                out = expected[:capacity - 1] + b"\0" if capacity else b""
+                expect(label + " output", cpu.mem_read(DEST - 1, len(GUARD)), GUARD[:1] + out + GUARD[1 + len(out):])
+                expect(label + " count stores", stores, count_stores if b"%hn" in fmt else [])
+                checks += 1
+    for hook in hooks:
+        cpu.hook_del(hook)
+    return checks
 
 
 def check_helpers(m):
@@ -298,12 +382,13 @@ def main():
         expect("initial single-byte flag", m.cpu.mem_read(m.addr["gTextState"] + 8, 4), bytes(4))
         arithmetic = check_runtime(m)
         decimals = check_decimal(m)
+        arguments = check_arguments(m)
         helpers = check_helpers(m)
         checks = check_parser(m)
         check_paths(m)
         print(f"{root} OK: {helpers} helper cases, {checks} format calls, "
               f"{sum(map(len, CALLS.values()))} output sites, 7 languages, 8 font paths, "
-              f"{arithmetic} arithmetic cases, {decimals} decimal traces")
+              f"{arithmetic} arithmetic cases, {decimals} decimal traces, {arguments} argument traces")
 
 
 if __name__ == "__main__":

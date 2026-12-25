@@ -4187,7 +4187,7 @@ python tools/check_duel_notice_link.py build/eur build/eur/shift-ov003
 The [two-instance test](../tools/check_duel_notice_link.py) relays
 the bytes passed to `Link_Send` and `Link_Receive` in memory. It runs
 each instance separately and controls when each message arrives.
-The test supplies two connected players in slots 1 and 3, their local
+The first cases supply two connected players in slots 1 and 3, their local
 slot IDs and a successful link status. It sets the flag at
 0x0229DD14 + 0x64. Setup at 0x0214CBBC reads the player count and
 slot list through the [overlay session](../src/main/overlay_session.c).
@@ -4214,16 +4214,48 @@ reply. The classifier at 0x0219F004 maps message 5 to class 1 and
 message 6 to class 2. These select the broadcast and reply routes
 at 0x0214C9A8 and the corresponding receive states at 0x0214CA48.
 
-Each build runs four exchanges, eight windows and 1,996 command
-polls. The shift check adds 22 Thumb and 22 ARM sites, including the
+These four late replies cover eight windows and 1,996 command
+polls per build. The shift check adds 22 Thumb and 22 ARM sites, including the
 separate slot selector at 0x0214CB6C for class 3. The latter is
 covered statically. Each missing record failed independently. Eight
 instruction changes per build failed on the base, `shift-ov003` and
 `shift-handoff`, including a short payload, a misdirected reply and
 an early release.
 
-The test stops at release. The transport, clock synchronization,
-disconnects and a live multiplayer duel remain untested.
+**Reply before local close.** Reverse the three touch samples to
+hold the sender open. On poll 248 the receiver's type 6 message
+reaches 0x0219EB08 inside the duel update at 0x0219D470. The sender
+records the reply and clears the balance. The command at 0x021C4028
+still returns one through poll 250. On poll 251 it returns zero,
+clears the transmit step and lets the update call 0x0219D320 through
+the pointer at 0x0226D2B0. The step at 0x0229DD14 + 0x78 advances
+from zero to one. The check observes both returns and the turn entry
+on every update.
+
+Two further cases configure slots (1, 3, 0) and (1, 3, 2, 0).
+They reuse the receiver's reply for the extra slots. At 0x0214CA48
+the word at 0x022949F8 + 0x0C + 4 × slot records each reply.
+A duplicate from slot 3 on poll 249 leaves the other reply words clear.
+The scan skips the local player. Only the last required slot clears
+all four words and passes the message to the acknowledgement handler.
+Five touch samples delay the local close to poll 253.
+
+**Changed player count.** Start a two-slot session, close the sender
+and withhold the reply. An empty receive normally lets the update poll
+the command. When `Link_GetPlayerCount` reports one or three,
+0x0214CC10 returns zero. The reader sets 0x0229DD14 + 0x68 to one.
+The update returns one without dispatching, even on the next empty
+receive with two players again. A direct call to 0x021C4028 still
+waits at two players and releases at the mismatched count, leaving
+the acknowledgement clear. This last call isolates the inner wait
+that the update skipped.
+
+Each link covers ten exchanges, two count changes, 22 windows and
+5,490 command polls. On the base, `shift-ov003` and `shift-handoff`
+links the checks rejected eight more instruction changes per link,
+including a premature turn step, a missing slot reset and a lost
+connection flag. The transport, clock synchronization, actual loss of
+a player and a live multiplayer duel remain untested.
 
 #### Hand card previews
 

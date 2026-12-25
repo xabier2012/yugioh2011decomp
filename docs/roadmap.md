@@ -307,9 +307,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    399 and the next turn. Command 9 also draws 397 from a supplied
    action and 398 from a supplied command in seven languages. Two
    [isolated instances](shift.md#linked-duel-notices) exchange both
-   notices, wait for closure and resume after the reply. Find the
-   original producers for 397 and 398. Check an early reply, player
-   loss and the return to the turn loop.
+   notices. An early reply allows the first turn step only after
+   the local window closes. Duplicate replies and changes in the
+   reported player count have separate controls. Trace the exit
+   after the count changes and find the producers for 397 and 398.
    Verify the timeout, other effects and both cards in play.
    Check whether a full queue is reachable in play. The producer of
    notification 46 is still unknown.

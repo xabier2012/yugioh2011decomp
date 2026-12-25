@@ -298,9 +298,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    The [expiry check](shift.md#overall-duel-clock-expiry) follows
    the opening queue and first timeout request in four modes.
    The [opening draw](shift.md#opening-draw-and-clock-request) checks
-   the ten cards, command 9 and notification 65 in mode 1. Follow
-   that notification through the display handler and verify the
-   resulting screen, the other effects and both cards in play.
+   the ten cards, command 9 and notification 65 in mode 1. The
+   [timeout test](shift.md#duel-timeout-notices) draws message 396,
+   checks the wait and resumes the turn. It also draws 397–399 from
+   direct notifications in seven languages. Follow command 9 from
+   mode 2 setup to 399, then find the normal callers for 397–398.
+   Verify the timeout, other effects and both cards in play.
    Check whether a full queue is reachable in play. The producer of
    notification 46 is still unknown.
    Verify attacks, playable responses and a full turn in game.

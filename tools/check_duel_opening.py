@@ -157,7 +157,7 @@ class Opening(DuelClock):
         ])
         return total
 
-    def play(self, decks, side, *, first, seed, expired, fast=False, replacement=0):
+    def prepare(self, decks, side, *, first, seed, expired, fast, replacement):
         self.expired = expired
         self.replacement = replacement
         for address, deck in zip(("02299140", "02299200"), decks, strict=True):
@@ -175,6 +175,9 @@ class Opening(DuelClock):
         self.store(self.game + 0xF54, int(fast))
         self.events.clear()
         self.observe()
+
+    def play(self, decks, side, *, first, seed, expired, fast=False, replacement=0):
+        self.prepare(decks, side, first=first, seed=seed, expired=expired, fast=fast, replacement=replacement)
         total = 30 if expired else 28
         for _ in range(total // (5 if fast else 1)):
             self.run_arm(self.frame + 0xE8, self.frame + 0x114, limit=2000000)
@@ -207,16 +210,21 @@ def run(root, cards, decks):
     print(f"{root} opening OK: 24 deals, 6 empty deck controls, {updates} dispatcher calls")
 
 
+def read_opening(rom):
+    files = pac.nitrofs_files(rom.read_bytes())
+    cards = dict(pac.parse_pac(files["Data_arc_pac/bin2.pac"]))
+    members = dict(pac.parse_pac(files["Data_arc_pac/deck.pac"]))
+    decks = [bytes(expected_deck(members[name])) for name in DECKS]
+    return files, cards, decks
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--rom", type=Path, help="deck and card source, defaults to the first link")
     args = parser.parse_args()
     rom = args.rom or args.links[0] / "yugioh2011_eur.nds"
-    files = pac.nitrofs_files(rom.read_bytes())
-    cards = dict(pac.parse_pac(files["Data_arc_pac/bin2.pac"]))
-    members = dict(pac.parse_pac(files["Data_arc_pac/deck.pac"]))
-    decks = [bytes(expected_deck(members[name])) for name in DECKS]
+    _, cards, decks = read_opening(rom)
     for root in args.links:
         run(root, cards, decks)
 

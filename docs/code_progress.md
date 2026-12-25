@@ -121,6 +121,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x02195B6C–0x02195BC0, 0x0219AAC4–0x0219AAF0, 0x02239EF0–0x0223A1C4 | Game | The [field check prompt](shift.md#field-check-prompt) connects the lesson answer gate, notification 54 and the empty-field response handler. These three functions cover 852 bytes. |
 | Overlay 3 | 0x0223A1C4–0x0223A2A8 | Game | The call at 0x021D6D82 selects [which player responds](shift.md#response-order-after-the-banner) and waits for each answer. This function covers 228 bytes. |
 | Overlay 3 | 0x0216C000–0x0216CE30, 0x021792F0–0x0217930C, 0x0217A55C–0x0217A5D8 | Game | The [field inspection replay](shift.md#leaving-field-inspection) follows B from the field input handler through the selection check and the action 6 call. These three functions cover 3,784 bytes. |
+| Overlay 3 | 0x02142444–0x02142578 | Game | Two ARM functions, 308 bytes. [Duel track selection](#duel-track-selection) reads both players' LP, the previous track and the guard changed by command 9. |
 | Overlay 3 | 0x0219B020–0x0219B34C, 0x0219CEE0–0x0219CF38, 0x0219EFCC–0x0219F004 | Game | Ten Thumb functions, 950 code bytes. [Duel setup and clock expiry](shift.md#overall-duel-clock-expiry) enqueue opening commands, set the turn and gate the first timeout request. Six bytes of Thumb alignment are excluded. |
 | Overlay 3 | 0x0219C964–0x0219C99C, 0x0219D230–0x0219D320, 0x021A1F9C–0x021A1FAC, 0x021A7B7C–0x021A7BC4, 0x021A804C–0x021A82B0, 0x021C0E08–0x021C102C, 0x021C18B4–0x021C192C | Game | Nine Thumb functions, 1,660 code bytes excluding four bytes of alignment. The [opening replay](shift.md#opening-draw-and-clock-request) covers random draws, deck setup, swaps, shuffling, the result stage and commands 5 and 9. The four-byte return at 0x0219D31C is identified statically by its caller at 0x0219D470 when setup +8 equals 3. |
 | Overlay 3 | 0x0219AF50–0x0219B020, 0x0219B39C–0x0219B3F0, 0x0219B47C–0x0219B4D0, 0x0219B550–0x0219C430, 0x021C3BC8–0x021C3C1C | Game | [Field setup](formats/ydq.md#verification-and-limits) clears duel buffers, initializes both sides, sets the phase, reads YDQ records and appends four halfwords per queued command. |
@@ -1339,6 +1340,26 @@ destination skips just that transfer. The loader walks the declared
 blocks, flushes each enabled payload and returns zero. The caller
 releases the file and clears the handle. The [queue replay](formats/ntbg.md#texture-transfers)
 checks the contents of both texture planes for format 5.
+
+## Duel track selection
+
+Overlay 3 stores the selected track at 0x022943F8 + 0x128. The
+[timeout replay](shift.md#duel-timeout-notices) probes 0x02142444
+using both local sides. The selector subtracts local LP from opposing
+LP, reading the two records at 0x0229AC94 with stride 0xB3C. In mode 1
+with guard 0x0000FFFF the result depends on the previous track.
+
+| Previous track | Select 17 at or below | Select 18 at or above |
+| --- | --- | --- |
+| 17 | −1,000 | +3,000 |
+| 18 | −3,000 | +1,000 |
+| Other | −3,000 | +3,000 |
+
+Between the thresholds the result is the configured track at
+`gGameState + 0xBCC`. The helper at 0x02142540 returns 1 for track
+17, −1 for 18 and zero otherwise. A different guard, including
+0x0001FFFF, selects 18. Mode 2 also selects 18. Modes 8–12 return
+the configured track before reading LP.
 
 ## Overlay 3 phase display
 

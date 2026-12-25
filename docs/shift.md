@@ -4049,8 +4049,83 @@ use 41 Thumb BL calls (five to main), six BLX calls to ARM and 39
 distinct RAM literals. Removing each record in turn failed all 86
 checks. The replay rejected 13 changes in memory on each of the base,
 `shift-ov003` and `shift-handoff` links, including either missing
-guard store and either missing reason store. Notifications are
-intercepted at 0x0219C99C. Rendering and continuous play remain open.
+guard store and either missing reason store. The opening replay intercepts
+notifications at 0x0219C99C. The [timeout replay](#duel-timeout-notices)
+keeps the display path for notification 65.
+
+#### Duel timeout notices
+
+```sh
+python tools/check_duel_timeout.py build/eur build/eur/shift-ov003
+```
+
+The [timeout replay](../tools/check_duel_timeout.py) continues the
+mode 1 opening after ten draws. The local side and first player
+differ. The wrapper at 0x0219C99C forwards `(65, 0, 396, 0)` to
+0x02148AA0. At 0x0214B204 the dispatcher clears the positive limit
+at `gGameState + 0xBB8` only for subcode zero. It opens window type
+1 at 0x022952E4 with the third argument as the dialogue ID and
+0xFFFFFFFF as the last argument.
+
+The constructor at 0x02153E70 reads the localized index and text from
+`bin2.pac`. It sets the timer at window +0x64 to 240 for IDs 396–399.
+For 397–399 the test supplies notification 65 directly, with subcodes
+1–3 and a live limit of seven. Each leaves that limit intact.
+
+| Dialogue | Meaning | Border rows in J, E, G, F, I, S, K order |
+| --- | --- | --- |
+| 396 | Time expired, extra turns pending | 7, 6, 7, 9, 7, 7, 4 |
+| 397 | Extra turns begin | 9, 9, 12, 10, 9, 10, 4 |
+| 398 | Sudden death begins | 7, 9, 10, 9, 9, 10, 4 |
+| 399 | Extra duel begins | 9, 9, 12, 10, 9, 10, 4 |
+
+The test checks the border from `dialog_base_2011.LZ5bg`, all 468
+BG2 map entries and 29,952 bytes of 8bpp text at 0x06002040. It
+paints the [FW glyphs](formats/fw_font.md) independently, using
+the observed line breaks, the Latin width table and six pixels per
+space. Three outline passes use intensity 1 wherever the source
+reaches 4, covering three adjacent columns. The foreground starts
+one pixel to the right and down. Escapes `@0`, `@2` and `@3` choose
+banks 15, 13 and 12. The four Korean entries start with a zero byte.
+The linked code draws the frame and leaves the text blank.
+
+**Waiting and cleanup.** For ID 396 the test runs the delay, window
+update, command and draw blocks in frame order. The first draw occurs
+on the notification frame. Opacity grows by three up to 16. At nine
+the window loads `btn_cur_2011.LZ5bg` but submits no cursor sprite.
+The countdown at 0x0215B540 pauses on touch contact. Three A presses
+do not dismiss the notice. The last decrement requests closure,
+disables the controls and raises the UI delay to eight. Opacity falls
+by two on each draw. The update after the transparent frame restores
+`thinking_bg.LZ5bg` and clears the active flag.
+
+Each poll from 0x021C190E runs the check at 0x0214B6A4. Command 2
+enters the queue on poll 248, or 251 with three contact samples.
+The test continues through command 10 and notifications 5 and 38.
+With the five-update flag set, the constructor returns at 0x02154024.
+The limit still clears and the first poll releases command 9.
+
+**Track selection.** The opening setup at 0x021456F4 and the timeout
+at 0x0214B21C both call 0x02142444. With equal LP, the opening uses
+the supplied track at `gGameState + 0xBCC`. Clearing the guard selects
+18. The dispatcher calls 0x02034DF4 even if 18 was already selected.
+Only a change adds calls to 0x02035474 for the old and new tracks.
+See [selection thresholds](code_progress.md#duel-track-selection).
+
+**Scope.** Each link runs 28 notice draws, 1,745 command polls in
+the seven timed replays, two fast deals and 212 separate selection
+checks. The [shift check](../tools/check_shift.py) requires 24 ARM
+BL calls, ten ARM BLX calls, one Thumb BLX call and 19 RAM literals
+in the added ranges. Removing any one record failed the check.
+Sixteen mutations per link failed on the base, `shift-ov003` and
+`shift-handoff`, including a premature poll return, a wrong tile byte
+and omitted timer, control, track and restore operations. Invalidate
+translated blocks before testing changes to instructions already run.
+
+The replay supplies input samples, uncompressed graphics and font
+reads. It checks SDK transfers and audio requests at their call sites.
+Other notifications, full frame scheduling, sound playback, the
+natural paths to 397–399 and a timed duel in game remain open.
 
 #### Hand card previews
 

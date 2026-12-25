@@ -4366,6 +4366,59 @@ The check compares the text, pen, tile CRC32, palette and map. Over
 then enters stage 2 at 0x021477E0. Each link checked ten LC08 prefixes,
 100 graphics loads and 170 ticks, including one edited Korean prompt.
 
+**Replay decisions.** The [input and save check](../tools/check_replay_choice.py)
+continues the same ten cases. At 0x021477E0 the words at
+`gDuelSetup + 0x68`, +0x6C and +0x70 hold the exit counter, prompt
+and selection or remaining delay.
+
+| Prompt | Input and result |
+| --- | --- |
+| 0, OK | A at +0x54 alone has no effect. A at +0x52 starts the fade. |
+| 1, Yes or No | A on the first choice tests capacity. Left or right toggles the cursor before A is considered. B or A on No calls `Save_Reload`. |
+| 2, saved | The counter at +0x70 starts at 90. Its last tick draws level zero of the exit fade. |
+| 3, insufficient space | A on the first choice preserves the log and requests (7, 43, 0x0214D814) after the fade. The second choice clears the request and log. |
+
+For prompt 1, the contact and release handlers at 0x02146C00 and
+0x02146CE0 use inclusive rectangles at x = 60–102 or 156–198 and
+y = 96–120. The test touches just outside each button before hitting
+the edge and releasing. In prompt 3 the second button includes
+(214, 132). With one tick left in prompt 1, no input produces cues
+0x68 and 0x4B and follows the cancellation path. The ten cases check
+both engines at levels 0 through 16. Nine continue through
+`Card_FreeAll` and return to `DuelSetup_Update`. The remaining case
+stops on the transition request.
+
+**Replay storage.** The check supplies synthetic log bytes after the
+length word, fixed clock readings and a private 64 KiB cartridge.
+It uses the [linked list writer](../src/main/save.c) to fill space
+before the prompt. After `Save_ResetDirectory` there are 190 available
+128-byte blocks, excluding the reserve. The test leaves these capacities.
+
+| Replay bytes | Blocks needed | Available before selection | Result |
+| --- | --- | --- | --- |
+| 0x238 | 5 | 190 | First entry |
+| 0x238 | 5 | 5 | Eighth entry |
+| 0xEF8 | 30 | 30 | Seventh entry |
+| 0x238 | 5 | 4 | GAME 2954, manage space or cancel |
+
+The check at 0x02146B38 rounds the length plus four bytes up to
+blocks. Insufficient space sets the low two bytes at
+`gGameState + 0x1C6C` to 5 and the number needed. A successful
+selection blends for nine ticks. On tick ten the game fills the
+four words at log +0x224 with month, day, hour and minute, then
+calls `Save_WriteList5` with the current count, log, length and tag
+zero. It clears the pending length and shows GAME 1839.
+
+After the return to setup, the test resets the in-memory directory
+and lists, reads and checks the published directory, runs
+`Save_RepairDirectory` and reads every record through `Save_ReadList5`.
+It compares all bytes and tags, including those of the older records,
+and checks that reload leaves the cartridge unchanged. Each link
+covers three prompt writes and 16 record reads. The other seven
+decisions perform no cartridge transfers after the fixture is ready.
+The test uses save mode zero, where `Save_Reload` clears the timer
+flag without loading a profile.
+
 **Overlay return.** The other nine cases start with physical overlay 3,
 no second overlay, the normal heap and overlay 41 active. It runs
 `Overlay_ApplyTransition`. Overlay 3 unloads, DMA channel 2 is selected
@@ -4391,11 +4444,13 @@ file open. Each link checked 18 overlay loads, 72 card buffers and
 
 The base, `shift-ov003` and `shift-handoff` checks each detected
 13 further changes in the loader, log dispatcher and returning
-callbacks and nine in GAME lookup, prompt drawing and fading.
-The phases and log are fixtures. The replay uses CPU graphics copies.
-Overlay file I/O, constructors, touch hardware and the wireless link
-are outside this test. Prompt input, writing a replay, the remaining
-return callbacks and a real disconnect remain open.
+callbacks and nine in GAME lookup, prompt drawing and fading. Each
+also caught 12 changes to the log, timestamp, tag, directory, cues,
+space management and fade. The phases and log are fixtures. The
+replay uses CPU graphics copies. Overlay file I/O, constructors,
+touch hardware and the wireless link are outside this test. Playback
+of an actual duel, the space management screen, the remaining return
+callbacks and a real disconnect remain open.
 
 #### Hand card previews
 

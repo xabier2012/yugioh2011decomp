@@ -102,7 +102,14 @@ The edit opens `LC_KOR10.bin` three times, moves the pen from (3, 8)
 to (33, 8) and changes the CRC32 of the 8 KiB at 0x06010020 from
 0xD8F49994 to 0x1B6EC6E4. The English button fallback stays in effect.
 Rebuilding the original rows against the changed archive restores
-the entire PAC byte for byte. This test ends before input or saving.
+the entire PAC byte for byte.
+
+The [decision check](../shift.md#duel-cleanup-and-return-to-setup)
+also runs the edited prompt with one block less than needed. Accepting
+the first prompt selects GAME 2954 and opens `Alart_popupBG.LZ5bg`.
+Releasing the stylus on the second button discards the pending replay.
+When the save succeeds, the game selects GAME 1839 and opens
+`MojiWaku.LZ5bg` for the confirmation.
 
 ### New Game warning
 

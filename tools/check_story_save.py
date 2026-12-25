@@ -39,7 +39,7 @@ BUFFERS = (0x02330000, 0x02331000)
 class StorySave:
     """Run the linked save code with synchronous reads, writes and two directory buffers."""
 
-    def __init__(self, replay, hooks):
+    def __init__(self, replay, hooks, *, cartridge_only=False):
         self.replay = replay
         self.cpu, self.addr = replay.cpu, replay.addr
         self.profile = self.addr["gSaveProfile"]
@@ -48,11 +48,14 @@ class StorySave:
         self.transfers = []
         self.allocated = set()
         self.locked = False
-        for name in (
+        cartridge = (
             "func_0207fce8", "func_0207f3f4", "OS_GetTick", "CARD_LockBackup", "CARD_UnlockBackup",
+        )
+        story = (
             "Heap_Alloc", "Heap_Free", "Card_ArePropsLoaded", "Card_AreInternalIdsLoaded",
             "Save_UpdateMilestones", "Save_RefreshDeckBits", "Save_CheckLimitLists",
-        ):
+        )
+        for name in cartridge if cartridge_only else cartridge + story:
             pc = self.addr[name]
             hook = self.cpu.hook_add(UC_HOOK_CODE, self.intercept, name, begin=pc, end=pc)
             hooks.callback(self.cpu.hook_del, hook)

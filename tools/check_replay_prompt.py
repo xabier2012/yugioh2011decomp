@@ -98,8 +98,8 @@ def show_prompt(path, length, *, edited=False):
         else:
             drawings.append((name, *args))
 
-    for name in ("GameText_Get", "Display_LoadGraphics", "TextPage_DrawOutlined", "TextPage_FillTilemap"):
-        path.hook(name, observe)
+    names = ("GameText_Get", "Display_LoadGraphics", "TextPage_DrawOutlined", "TextPage_FillTilemap")
+    hooks = [path.hook(name, observe) for name in names]
     # Use the CPU copy path and back both sub-engine VRAM windows.
     m.store(m.addr["gGxDmaChannel"], -1)
     cpu.mem_map(0x06200000, 0x20000)
@@ -112,6 +112,9 @@ def show_prompt(path, length, *, edited=False):
         for display in (0x04000000, 0x04001000):
             expect("blend targets", m.word(display + 0x50) & 0xFFFF, 0xBF if tick == 16 else 0xFF)
             expect("blend level", m.word(display + 0x54), 16 - tick)
+    # Later messages reuse the same drawing functions with different text.
+    for hook in hooks:
+        cpu.hook_del(hook)
     expect("replay length", m.word(m.word(m.game + 0x1C74)), length)
     expect("timer", m.word(m.game + 0x1C68), 10800 if m.phase == 0 else 0)
     expect("timed prompt", m.word(m.game + 0x1C6C), 1 << 16 if recorded and m.phase == 0 else 0)

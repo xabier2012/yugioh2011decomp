@@ -29,7 +29,7 @@ class ReturnPath:
 
     def hook(self, name, handler):
         pc = self.m.addr[name]
-        self.cpu.hook_add(UC_HOOK_CODE, handler, name, begin=pc, end=pc)
+        return self.cpu.hook_add(UC_HOOK_CODE, handler, name, begin=pc, end=pc)
 
     def read(self, cpu, pc, size, name):
         a, b, c = (cpu.reg_read(reg) for reg in ARGS[:3])

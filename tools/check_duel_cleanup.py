@@ -10,6 +10,7 @@ from check_duel_notice_exit import DISPATCH, NoticeFrame
 from check_duel_return import ReturnPath
 from check_duel_timeout import read_notices
 from check_lesson import overlay
+from check_replay_choice import choose_replay
 from check_replay_prompt import edited_game, show_prompt
 from check_shift import overlays
 from message_text import LANGUAGES
@@ -218,6 +219,8 @@ def main():
                  for after in (count, 2)]
         cases.extend([(2, 3, 2, 17, 0), (1, 1, 2, 19, 0)])
         cases.extend((mode, 1, 1, 18, length) for mode in (2, 3) for length in (0, 0x238))
+        # Reuse the seven languages and both timer modes for distinct decisions.
+        choices = ("save", "no", "back", "timeout", "manage", "touch-save", "touch-no")
         links = logs = special = 0
         for mode, count, after, phase, length in cases:
             machine = Cleanup(root, cards, files, mode, count, phase, length)
@@ -231,6 +234,7 @@ def main():
             if recorded:
                 path.start_log()
                 show_prompt(path, machine.word(LOG))
+                choose_replay(path, choices[logs])
                 logs += 1
             else:
                 alternate = phase in (17, 19)
@@ -241,8 +245,8 @@ def main():
                 else:
                     links += 1
         # The last aligned cursor below 0xEFC keeps the log. At 0xEFC it is discarded.
-        extra = [(0xEF8, 1, archives), (0xEFC, 1, archives), (0x238, 6, edited)]
-        for cursor, language, source in extra:
+        extra = [(0xEF8, 1, archives, "append"), (0xEFC, 1, archives, "ok"), (0x238, 6, edited, "decline")]
+        for cursor, language, source, choice in extra:
             machine = Cleanup(root, cards, files, 1, 1, 0, cursor=cursor)
             machine.store(machine.addr["gSaveProfile"] + 0x2438, language << 8)
             machine.run_cleanup()
@@ -250,6 +254,7 @@ def main():
             path = ReturnPath(machine, source, language)
             path.start_log()
             show_prompt(path, machine.word(LOG), edited=source is edited)
+            choose_replay(path, choice)
             logs += 1
         expect("return paths", (links, logs, special), (7, 10, 2))
         exits = len(cases) + len(extra)
@@ -257,7 +262,8 @@ def main():
         print(f"{root} OK: {exits} exits, {16 * exits} cleanup frames, "
               f"{10 * exits} heap releases, {links} link returns, {logs} logs, {special} special returns, "
               f"{2 * returns} loaded overlays, {8 * returns} card buffers, {2 * returns} GAME buffers, "
-              f"{logs} LC08 prefixes, {10 * logs} graphics loads, {17 * logs} fade ticks, 1 edited prompt")
+              f"{logs} LC08 prefixes, {10 * logs} graphics loads, {17 * logs} fade ticks, 1 edited prompt, "
+              "10 decisions, 3 replay writes, 16 record reads, 2 space warnings, 1 timeout, 170 exit ticks")
 
 
 if __name__ == "__main__":

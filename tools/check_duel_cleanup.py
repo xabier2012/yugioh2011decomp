@@ -1,13 +1,17 @@
-"""Run overlay 3 cleanup and the first duel setup tick after a missing notice reply."""
+"""Run overlay 3 cleanup and the first callbacks after a missing notice reply."""
 
 import argparse
 from pathlib import Path
 
+import pac
 from check_card_tables import FILES, IDS, PROPS
 from check_display_cells import ARGS, expect
 from check_duel_notice_exit import DISPATCH, NoticeFrame
+from check_duel_return import ReturnPath
 from check_duel_timeout import read_notices
 from check_lesson import overlay
+from check_shift import overlays
+from message_text import LANGUAGES
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
 
@@ -108,7 +112,7 @@ class Cleanup(NoticeFrame):
             self.stage3.append(name)
 
     def allocate(self):
-        heap = self.call("NNS_FndCreateExpHeapEx", HEAP, 0x10000, 0)
+        heap = self.call("NNS_FndCreateExpHeapEx", HEAP, 0x3C000, 0)
         expect("new heap", heap, HEAP)
         self.store(self.overlay + 0x2C, heap)
         blocks = [self.call("Heap_Alloc", 32, 4, 0) for _ in range(4)]
@@ -200,18 +204,40 @@ def main():
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--rom", type=Path)
     args = parser.parse_args()
-    cards, _, files = read_notices(args.rom or args.links[0] / "yugioh2011_eur.nds")
+    source = args.rom or args.links[0] / "yugioh2011_eur.nds"
+    cards, _, files = read_notices(source)
+    archives = pac.nitrofs_files(source.read_bytes())
     for root in args.links:
+        table = overlays((root / "yugioh2011_eur.nds").read_bytes())
         cases = [(mode, count, after, 0, 0) for mode, count in ((1, 1), (1, 3), (2, 1), (2, 3), (3, 1))
                  for after in (count, 2)]
         cases.extend([(2, 3, 2, 17, 0), (1, 1, 2, 19, 0)])
         cases.extend((mode, 1, 1, 18, length) for mode in (2, 3) for length in (0, 0x238))
+        links = logs = special = 0
         for mode, count, after, phase, length in cases:
             machine = Cleanup(root, cards, files, mode, count, phase, length)
+            # Cover all seven profile languages on both the link and log paths.
+            recorded = (after == 2 and phase == 0) or (phase == 18 and length != 0)
+            language = (logs if recorded else links) % len(LANGUAGES)
+            machine.store(machine.addr["gSaveProfile"] + 0x2438, language << 8)
             machine.run_cleanup()
             machine.resume(after)
+            path = ReturnPath(machine, archives, language)
+            if recorded:
+                path.start_log()
+                logs += 1
+            else:
+                alternate = phase in (17, 19)
+                path.install(root, table, alternate)
+                path.load_cards(alternate)
+                if alternate:
+                    special += 1
+                else:
+                    links += 1
+        expect("return paths", (links, logs, special), (7, 7, 2))
         print(f"{root} OK: {len(cases)} exits, {16 * len(cases)} cleanup frames, "
-              f"{10 * len(cases)} heap releases, 7 link returns, 7 logs, 2 special returns")
+              f"{10 * len(cases)} heap releases, {links} link returns, {logs} logs, {special} special returns, "
+              f"{2 * (links + special)} loaded overlays, {8 * (links + special)} card buffers, {logs} LC08 prefixes")
 
 
 if __name__ == "__main__":

@@ -4295,6 +4295,7 @@ All 19 links checked 12 sessions, 30 frames and 12 transitions each.
 The base, `shift-ov003` and `shift-handoff` checks each detected nine
 in-memory changes, including a lost reply, one fewer update and a
 missing timer reset. The selected records are controlled inputs.
+
 #### Duel cleanup and return to setup
 
 The [cleanup check](../tools/check_duel_cleanup.py) continues from a
@@ -4334,8 +4335,38 @@ All 19 links checked 16 exits, 256 cleanup frames and 160 heap
 releases each. The base, `shift-ov003` and `shift-handoff` checks
 each rejected 13 changes in memory, including one fewer optional
 slot, a duplicate palette clear and a reversed log-length test.
-The phases and log are fixtures. The next overlay load, log processing
-and a real wireless disconnect remain open.
+The [return check](../tools/check_duel_return.py) runs in the same command.
+The seven phase 18 cases call 0x02148628. Its first table entry at
+0x02146DFC sets the VBlank handler to 0x021425D8, resets touch state,
+selects the profile language and binds the card files at 0x02294408.
+The test compares all 4,096 bytes of the group 2 LC08 prefix with the
+[decompressed sheet](formats/lcfont.md) after the dispatcher advances
+to stage 1. The next entry is 0x02147050.
+
+For the other nine cases the test starts with physical overlay 3,
+no second overlay, the normal heap and overlay 41 active. It runs
+`Overlay_ApplyTransition`. Overlay 3 unloads, DMA channel 2 is selected
+before each load and the group 3 allocation survives on the same heap.
+The replay supplies both linked images, clears their BSS and discards
+translated code at the reused addresses. It then calls the installed
+callback and stops at `GameText_Load` after `Card_LoadAll`.
+
+| Path | Physical overlays | Object and card files in the original link |
+| --- | --- | --- |
+| Link modes 1 and 3 | 6, 0 | A 0x20C0-byte object in separate slots at 0x021D4C80 + 4 or + 0x20. Byte +0x20B6 distinguishes the modes. Files at 0x02257308. |
+| Link mode 2 | 6, 0 | A 0x1524-byte object at the pointer in 0x02259248 and a tag of 2 at `gGameState + 0x1C11`. Files at 0x02259250. |
+| Phases 17 and 19 | 1, 46 | Touch state cleared and files at 0x02150D0C. |
+
+The eight buffers cover card properties, internal IDs, the small
+picture index, localized index, names and sort data plus the dialogue
+index and text for messages 500–578. All 19 links checked 18 overlay
+loads, 72 buffers and seven LC08 prefixes each, covering all seven
+languages. The base, `shift-ov003` and `shift-handoff` checks each
+detected 13 additional changes in memory across the loader, log
+dispatcher and returning callbacks. The phases and log are fixtures.
+Overlay file I/O, constructors, touch hardware and the wireless link
+are outside this test. Later log processing and a real disconnect
+remain open.
 
 #### Hand card previews
 

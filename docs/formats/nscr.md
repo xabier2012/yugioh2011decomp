@@ -75,7 +75,41 @@ NCLR contains only banks 0 and 1. The writer lets a cell retain its
 original bank when the local palette lacks it. It rejects assigning
 a missing bank to another cell. In `RPG2D_TI/title_reset` the NCGR uses
 4-bit tiles and the NCLR holds one 256-color bank. All cells select
-bank 0. Runtime palette selection in these two cases remains open.
+bank 0. Runtime palette selection in `title_reset` remains open.
+
+## Message layers on field return
+
+On [return from the exchange menu](rpg_ws.md#card-exchange-and-scene-cleanup)
+the field loads three sets of NCLR, NCGR and NSCR files. The
+[graphics check](../../tools/check_field_graphics.py) compares the
+decoded tiles, maps and palette bytes in the following locations.
+
+| Set | Tiles | Map | Palette |
+| --- | --- | --- | --- |
+| `message` | 0x06200000 | 0x0620D800 | 12 consecutive banks from 0x05000400 |
+| `mess_w` | 0x06208000 | 0x0620E000 | Overwrites the first two banks at 0x05000400 |
+| `select_p02` | 0x06000000 | 0x06003800 | Three banks at 0x05000000 |
+
+At this point sub BG1 control reads 0x1C09. The loader saves the
+first five columns of the first three `mess_w` rows in column order
+at 0x021BCB24 + 0x7BC and clears those cells in VRAM. All twelve bank-3
+cells reference transparent tiles in the original NCGR. The cell at
+(1, 1) is among the fifteen saved cells.
+
+Run `python tools/check_exchange_return.py build/eur build/eur/shift-ov031`
+on stock builds with Unicorn installed. One English case makes two CSV
+edits in memory, repacks `RPG2D.pac` and loads the edited layers.
+
+| File under RPG2D | Original row | Edited row |
+| --- | --- | --- |
+| `mess_w.lznscr.map.csv` | `17,15,17,0,0,3` | `17,15,35,0,0,3` |
+| `message.lznclr.csv` | `3,2,2,8,6` | `3,2,31,0,0` |
+
+The cell changes from 0x3011 to 0x3023. The first pixel of tile 35
+selects color 2. The value at 0x05000464 changes from 0x1902 to
+0x001F, confirming that bank 3 still comes from `message`. Rebuilding
+with the original rows restores the entire PAC byte for byte. This
+checks VRAM before screen composition.
 
 ## Panel order
 

@@ -16,6 +16,9 @@ ninja pac-sha1
 Open a `.lznclr.csv` file, change the colors and run `ninja pac`. For example,
 `RPG2D/message.lznclr.csv` contains 12 banks. Its fifth stored bank has the
 number 8. Use the existing bank numbers even when there are gaps.
+On [return to the field](nscr.md#message-layers-on-field-return),
+the loader copies these banks in stored order before replacing the
+first two with the palette from `mess_w`.
 
 | Column | Meaning |
 | --- | --- |

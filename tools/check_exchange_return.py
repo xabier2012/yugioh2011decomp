@@ -1,4 +1,4 @@
-"""Follow the exchange result from overlay 8 to the first field dispatcher tick."""
+"""Follow the exchange result from overlay 8 to the second field dispatcher tick."""
 
 import argparse
 import struct
@@ -7,18 +7,19 @@ from pathlib import Path
 import fw_font
 import lcfont
 import pac
-from check_display_cells import ARGS, expect
+from check_display_cells import ARGS, STACK, expect
 from check_exchange_menu import COLLECTION_SIZE, FADE, FILES, WORK, ExchangeMenu
+from check_field_graphics import FieldGraphics, edited_field
+from check_map_models import math_result
 from check_shift import overlays
-from unicorn import UC_HOOK_CODE
-from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
 
 MENU = "func_ov008_0215096c"
 FIELD = "func_ov031_0215f568"
 # Keep the stage table, screen reset, manager allocations and step initialization live.
 SKIP_INIT = (
     "NNS_G3dInit", "func_ov031_0215e708", "func_ov031_0215f3b8",
-    "func_ov028_0214fcac", "func_ov031_02168204",
 )
 
 
@@ -106,7 +107,7 @@ class ReturnMenu(ExchangeMenu):
         cpu.reg_write(ARGS[0], 1)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    def enter(self, root, table, trade):
+    def enter(self, root, table, trade, files, edited):
         self.root, self.table, self.io = root, table, []
         cpu, addr = self.cpu, self.addr
         state = addr["gOverlayState"]
@@ -130,13 +131,43 @@ class ReturnMenu(ExchangeMenu):
         cpu.mem_map(0x027E0000, 0x4000)
         for name in SKIP_INIT:
             self.watch(name, self.transfer)
-        expect("field tick", self.call_entry(self.word(addr["gGameState"]), limit=1000000), 0)
+        for port in (0x040002B4, 0x040002A0):
+            cpu.hook_add(UC_HOOK_MEM_READ, math_result, begin=port, end=port)
+        graphics = FieldGraphics(self, files)
+        expect("field tick", self.call_entry(self.word(addr["gGameState"]), limit=3000000), 0)
         expect("field initialization", self.io, [(name,) for name in SKIP_INIT])
         expect("field stage", self.word(addr["gDuelSetup"] + 0x64), 1)
         managers = self.words(addr["data_ov031_021982f0"], 4, 0)
         scene, step = self.words(addr["data_ov031_021982f8"], 4, 8)
         expect("field allocations", [self.word(p - 12) for p in (*managers, scene, step)], [1600, 1600, 420, 8])
         expect("first field step", self.word(step), 2)
+        self.check_payment(trade)
+        field = self.word(addr["data_ov031_021bcb24"])
+        expect("field context", self.word(field - 12), 420)
+        blocks = {*managers, scene, field, step}
+        for context in (scene, field):
+            sizes = ((100, 0x664), (100, 0x64), (300, 0x20), (100, 0x18))
+            for pool, (count, stride) in zip(self.words(context, 0x2C, 0x30, 0x34, 0x38), sizes):
+                first = self.word(pool + 4)
+                expect("pool size", self.word(pool), count)
+                expect("array header", self.words(first, -8, -4), (stride, count))
+                blocks.update((pool, first - 8))
+        expect("distinct managers, step, contexts and pool blocks", len(blocks), 21)
+        expect("live field allocations", self.word(state + 0x28), 27)
+        expect("shared allocator and callback", self.words(addr["data_ov028_0215c650"], 0, 4),
+               (field + 0x1C, addr["func_ov031_021681b4"]))
+        graphics.verify(edited)
+
+        # Step 2 loads overlay 47 and installs the initial view before requesting the map.
+        self.io.clear()
+        stop = addr["func_ov031_0216b9d8"]
+        cpu.reg_write(UC_ARM_REG_SP, STACK)
+        cpu.ctl_flush_tb()
+        cpu.emu_start(self.word(addr["gGameState"]), stop, count=500000)
+        expect("step 2 stop", cpu.reg_read(UC_ARM_REG_PC), stop)
+        expect("temporary overlay", self.io, [("load", 47)])
+        expect("field parameters", self.words(field, 0x50, 0x54, 0x58), (0x19A, 0x3E8000, 0x1000))
+        expect("step 2 pending", self.word(step), 2)
         self.check_payment(trade)
 
 
@@ -147,9 +178,12 @@ def main():
     files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
     cards = dict(pac.parse_pac(files["Data_arc_pac/bin2.pac"]))
     fonts = tuple(dict(pac.parse_pac(files[path])) for path in (fw_font.ARCHIVE, lcfont.ARCHIVE))
+    changed = edited_field(files)
     for root in args.links:
         table = overlays((root / "yugioh2011_eur.nds").read_bytes())
-        for lang, enabled in (("j", False), ("j", True), ("e", True), ("g", True)):
+        cases = (("j", False, files), ("j", True, files), ("e", True, files),
+                 ("g", True, files), ("e", True, changed))
+        for lang, enabled, source in cases:
             old, seed = (0x2098, 1464) if lang == "e" else (0x2044, 940)
             menu = ReturnMenu(root, cards, fonts, lang, old, seed, empty=lang == "g")
             menu.open()
@@ -162,8 +196,9 @@ def main():
             trade = menu.close(0, [0x4A], cid)
             menu.leave(trade, enabled)
             if enabled:
-                menu.enter(root, table, trade)
-        print(f"{root} OK: 4 menu exits, 1 disabled return, 3 field transitions, 3 field starts")
+                menu.enter(root, table, trade, source, source is changed)
+        print(f"{root} OK: 5 menu exits, 1 disabled return, 4 field transitions, 4 field starts, "
+              "32 model pools, 36 RPG2D members, 1 edited screen, 4 overlay 47 loads")
 
 
 if __name__ == "__main__":

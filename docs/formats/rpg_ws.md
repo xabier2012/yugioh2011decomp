@@ -1920,10 +1920,22 @@ With the halfword set, the callback requests indices 31 and 28.
 The linked loader drops overlay 41, queries 31 and 47, rebuilds the
 heap at the end of 31 and replaces overlays 1 and 8 with 31 and 28.
 The test supplies the images, clears BSS and runs 0x0215F568. The
-first tick leaves two 1,600-byte managers, a 420-byte context and
-an eight-byte step buffer set to 2. The CID and paid collection
-survive. This check intercepts file I/O, graphics setup and the final
-call at 0x02168204. It stops before the field resumes the script.
+first tick leaves two 1,600-byte managers, two 420-byte contexts and
+an eight-byte step buffer set to 2. Both contexts call 0x0214FCAC to
+create four model pools each. The initializer
+at 0x02168204 binds its own allocator and callback and loads three
+[message layers](nscr.md#message-layers-on-field-return) from RPG2D.
+
+The following tick calls 0x0216BB10 from 0x0215F4CC. It loads overlay 47
+and writes 0x19A, 0x3E8000 and 0x1000 at field context offsets +0x50,
++0x54 and +0x58. The CID and paid collection survive through the call
+to 0x0216B9D8. The replay stops at its entry, before the script resumes.
+It supplies overlay images, cartridge reads and hardware arithmetic,
+uses CPU copies and skips the initial 3D and two setup calls. All 19
+links checked five menu exits, one disabled return and four field starts
+each, including an edited English case. The base, `shift-ov028` and
+`shift-ov031` checks each rejected seven changes to the palette, maps,
+tiles, cached cells and field parameters.
 
 In a separate overlay 31 instance, the test copies variable 48 and
 the paid collection from the prompt replay before loading `car02`.

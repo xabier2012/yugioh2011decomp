@@ -3462,7 +3462,7 @@ window update 0x0215A820 requests closure. Each draw subtracts two
 from the opacity until zero. The following update clears the window
 and its type. The parent clears the ready word at 0x02268DEA.
 
-**Placement sprites.** The [field check](../tools/check_summon_display.py)
+**Placement sprites.** The [field check](../tools/check_summon_field.py)
 supplies the last two sheets from the loop at 0x021450DC,
 `mini_num_obj` and `icon_pal16`. The draw at 0x02146138 reserves the
 two quarter turns and reaches 0x0216FB74. Its first call to 0x0217023C
@@ -3513,7 +3513,7 @@ link.
 Side 1 placing the card in slot 4 records `83 0B 41`. A four-byte
 action 1 can also reach slot 2 on playback. For each player the test
 compares seven pairs of manual records spanning all five slots, then
-checks two automatic cases. A fresh instance replays each distinct input
+checks three automatic cases. A fresh instance replays each distinct input
 stream with controller mode 4. It skips the prompts and must reproduce
 the discards, action count, final cursor and field state.
 
@@ -3644,13 +3644,8 @@ in reverse sequence order. It computes the sprite centers from the
 forward transforms and the texture coordinates from the inverse scales
 and rotations. A hardware division hook supplies the result register
 for `FX_Inv`. The linked renderer submits 90 double-size affine objects
-across the 43 frames. The draw at 0x02146120 precedes the field
-pass at 0x02146138. With only the effect objects submitted, the
-two field rotations at 0x0214F0C4 take indices N and N + 1, where
-N is the current effect object count. The check reads back both
-indices at 0x02295140.
-The test compares all 1,024 bytes uploaded to main OAM and the software
-buffer after reset, including stale words of hidden sprites.
+across the 43 frames. Each draw shares the main OAM buffer with the
+[field pass](#field-and-effect-in-one-frame).
 
 The following counts use the transferred 4bpp tiles and the checked
 object transforms. Count each screen pixel once if any effect object
@@ -3729,6 +3724,96 @@ corresponding check.
 | 0x0215A820 | Notice close request |
 | 0x0216CC24 | Confirmation after releasing A |
 | 0x0215E9B4 | Blend coefficients |
+
+##### Field and effect in one frame
+
+The [preview test](../tools/check_card_preview.py) runs 54 summons per
+build. Each player's seven manual cases run with touch, buttons and
+playback. Three automatic cases run with fresh input and playback.
+On all 51 ticks of command 44 the test draws the effect at 0x02146120
+and calls [the field renderer](../tools/check_summon_field.py) at
+0x02146138. It omits the intervening dialogue and BG0 control draws.
+
+The effect writes N objects directly into the main buffer. The field
+then reserves rotations N and N + 1 at 0x0214F0C4. The test reads the
+indices at 0x02295140 and checks each subsequent submission, both
+1,024-byte uploads and both resets. The sub engine has no objects in
+this setup. Unused attributes and matrix words survive reset.
+
+| Tick | Field objects |
+| --- | --- |
+| 0 | Cannon still draws at the old hand coordinates. Its indicator has the destination zone's tile number. |
+| 1–47 | The pointer and ring disappear. Hand, graveyard and monster indicators move down one priority. In defense the card references matrix N + 1. |
+| 26–36 | The monster indicator disappears. Cannon's picture uses palette 15 and keeps its thumbnail slot. |
+| 48–50 | The pointer and ring return. In defense the ring also rotates. |
+
+Manual placement caches Cannon first. Automatic placement and playback
+start with an empty thumbnail cache, so the two hands and graveyard
+draw before Cannon takes slot 3. Repeated CIDs share one thumbnail.
+The test compares file reads, allocations, the cache and graphics
+writes, including both cursor colors. It rebuilds the hand indicators
+and the level 8 monster's tiles from the two object sheets. The tiles
+encode 0 ATK or 2,200 DEF here. The ATK bonus activates later.
+
+With automatic placement the mask at field +0x8B0 + 4 × player still
+contains the last Machine choices. For three Machines and one payment,
+bits 18–20 remain set. The compacted hand has four cards. The loop
+at 0x021705DC visits indices 3 and 2 in that order and skips index 4.
+Playback leaves the mask clear. These are sprite submissions. The
+automatic path does not load the placement cursor in this test.
+
+A separate sweep used three Machines, one payment and language 4.
+Vary the player, position and slot independently, using buttons in
+odd slots and touch in even slots. Each of the 20 cases per build
+produced 915 field objects and 90 effect objects. The field contributed
+20 objects on four ticks, 18 on 36 ticks and 17 on eleven ticks.
+
+To test the matrix index, call `HandSelection.cannon(1, 3, 1, 1, 1)`
+on a fresh preview. Automatic placement picks slot 2. At tick 4 four
+effect objects precede the field and the last object's attribute 1
+is 0x8A70. Flip bit 11 in the main software buffer after the field
+draw. This selects matrix 1 in place of matrix 5 and fails the upload
+comparison. This case and eleven other one-bit changes failed their
+respective checks in the base, `shift-ov003` and `shift-handoff`
+builds. The other changes targeted the hand mask, cursor palette,
+thumbnail ID and tiles, level tiles, an affine coefficient, a rotation
+index, the sub buffer, the main reset, the flash palette and the ring.
+Final composition and blending in a live duel remain open.
+
+**Call targets.** A separate check scanned ten ARM functions in
+overlay 3. Use the sizes in [symbols.txt](../config/eur/arm9/overlays/ov003/symbols.txt)
+for 0x02145FC0, 0x0214F0C4, 0x0214F478, 0x021688DC, 0x0216E41C,
+0x0216E444, 0x0216FB74, 0x0217023C, 0x021706C8 and 0x0217B758.
+Decode the word-aligned BL and immediate BLX instructions in the base
+image and compare their sites, destinations and owners with
+[relocs.txt](../config/eur/arm9/overlays/ov003/relocs.txt). All 204 BL
+and 29 BLX sites had entries. Two calls target ITCM, 54 target main
+and 177 stay in overlay 3. The 233 calls and 61 recorded address
+loads reached the expected targets in all 17 shift layouts.
+
+**Intervening draws.** A second experiment added the timer draw
+before the effect and the idle dialogue and BG0 controls before the
+field. Use mode 0, leave the timer disabled, isolate BG0 at 0x06031000
+and initialize the panel at 0x02296DF8 with 0x02179E8C. Record halfword
+stores during 0x0217B758. Two independent inputs affect the result.
+
+* With the first panel word clear, the delay at 0x02296DE4 reaches
+  ten on tick 9. Control 0 then writes 0x7082–0x7093 into the first
+  three columns of rows 1–6. With the word set to 1, the delay stays
+  at zero. On tick 0 the game writes 0x706F in columns 29–31 of rows
+  3–5 before drawing control 3 over the first of those rows.
+* Bit 13 at `gSaveProfile + 0x2438` selects the second pattern for
+  [control 3](#tutorial-bg0-controls). With the bit set, tick 0 writes
+  both patterns in sequence. Reading only the final map misses the first.
+
+To separate the inputs, invert either, both or neither for the duration
+of each control draw and restore them before the field pass. Fresh
+automatic placement starts with the panel word set and bit 13 clear.
+Manual placement and playback start with the opposite pair. Four cases
+covering both players, both positions and one to three payments ran
+with fresh input and playback in the base, `shift-ov003` and
+`shift-handoff` builds. All 96 runs preserved the field and effect
+checks across 51 ticks. This experiment excludes the control input update.
 
 #### Hand card previews
 

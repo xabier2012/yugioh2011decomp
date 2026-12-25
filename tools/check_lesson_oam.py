@@ -197,34 +197,46 @@ class LessonOam:
         check(f"OAM engine {engine} submission index", index, len(self.sprites[engine]))
         self.sprites[engine].append(struct.unpack("<3H", self.cpu.mem_read(source, 6)))
 
-    def observe(self, name, manager):
+    def capture_affine(self, count):
+        """Read the renderer's direct submissions before the field uses the batch API."""
+        manager = self.handles[0]
+        check("objects before effect", len(self.sprites[0]), 0)
+        for offset in (8, 14):
+            check("effect OAM index", struct.unpack("<H", self.cpu.mem_read(manager + offset, 2))[0], count)
+        for i in range(count):
+            self.sprites[0].append(struct.unpack("<3H", self.cpu.mem_read(self.buffers[0] + 8 * i, 6)))
+
+    def observe(self, name, manager, effect_count=0):
         """Observe the linked calls before the manager uploads and hides its objects."""
         engine = self.handles.index(manager)
         count = len(self.sprites[engine])
         index = struct.unpack("<H", self.cpu.mem_read(manager + 8, 2))[0]
         check(f"OAM engine {engine} next object before {name}", index, count)
         matrices = struct.unpack("<H", self.cpu.mem_read(manager + 14, 2))[0]
-        check(f"OAM engine {engine} matrices before {name}", matrices, 2 if engine == 0 else 0)
+        check(f"OAM engine {engine} matrices before {name}", matrices, 2 + effect_count if engine == 0 else 0)
         self.calls.append((name, engine))
 
-    def upload(self, arm, main, sub):
+    def upload(self, arm, main, sub, *, effects=()):
         for name in FRAME:
             for manager in self.handles:
-                self.observe(name, manager)
+                self.observe(name, manager, len(effects))
                 arm(name, manager)
-        self.check_frame(main, sub)
+        self.check_frame(main, sub, effects=effects)
 
-    def check_frame(self, dialogue, timers):
+    def check_frame(self, dialogue, timers, *, effects=()):
         if self.calls != [(name, engine) for name in FRAME for engine in range(2)]:
             raise SystemExit(f"tutorial OAM frame order: {self.calls}")
         for engine, (manager, buffer) in enumerate(zip(self.handles, self.buffers)):
             expected = timers if engine else dialogue
+            if engine == 0 and effects:
+                expected = [attrs for attrs, _ in effects] + dialogue
             if self.sprites[engine] != expected:
                 raise SystemExit(f"OAM engine {engine} submissions {self.sprites[engine]}, expected {expected}")
             image = self.images[engine]
             if engine == 0:
                 # The fourth halfword of four consecutive objects holds one matrix.
-                for i, coefficient in enumerate(ROTATIONS):
+                coefficients = [value for _, matrix in effects for value in matrix]
+                for i, coefficient in enumerate((*coefficients, *ROTATIONS)):
                     struct.pack_into("<h", image, 8 * i + 6, coefficient)
             for i, attributes in enumerate(expected):
                 struct.pack_into("<3H", image, 8 * i, *attributes)

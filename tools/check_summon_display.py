@@ -10,6 +10,7 @@ from check_duel_hand import BG, TEMP
 from check_phase_display import SUB_OBJ, SUB_PALETTE, phase_transfers
 from check_shift import check
 from check_summon_animation import DRAW, SummonAnimation
+from check_summon_field import SummonField
 from unicorn import UC_HOOK_CODE
 
 COUNT_TILES = BG + 0x4C40
@@ -18,7 +19,7 @@ UPDATE_FIELD = "func_ov003_0216d624"
 
 
 class SummonDisplay:
-    def __init__(self, machine, viewer, cannon, language):
+    def __init__(self, machine, viewer, cannon, language, *, automatic):
         self.m = m = machine
         self.viewer = viewer
         self.cannon = cannon
@@ -28,6 +29,7 @@ class SummonDisplay:
         m.cpu.mem_map(0x05000000, 0x1000)
         m.cpu.mem_map(SUB[SUB_OBJ], 0x20000)
         self.animation = SummonAnimation(m, language)
+        self.field = SummonField(m, viewer, cannon, automatic)
         self.polls = None
         # Read r0 immediately after the dispatcher's poll and the four command polls.
         for caller, offsets in (
@@ -64,44 +66,6 @@ class SummonDisplay:
                     location = 0x16 | side | i << 6 | (side == self.viewer) << 14
                     expect("hand location and CID", struct.unpack("<HI", m.cpu.mem_read(entry + 10, 6)),
                            (location, cards[i] & 0x3FFF))
-
-    def draw_placement(self, hands, grave, tick, target, zone, held, accepted):
-        """Draw the field after the notice, then check both OAM uploads and resets."""
-        m = self.m
-        check("placement field tick", m.read32(m.field + 0x8A4), tick)
-        m.arm("func_ov003_0216e444", m.field)
-        objects = []
-        pictures = {}
-
-        def picture(card):
-            # An empty cache on the first draw. Repeated CIDs keep their first slot.
-            return 0x3800 + 8 * pictures.setdefault(card & 0x3FFF, len(pictures))
-
-        for side, cards in enumerate(hands):
-            for i, card in enumerate(cards):
-                dx = 12 * (2 * i + 1 - len(cards))
-                if side == self.viewer:
-                    x = 112 + dx
-                    objects.append((0x40A6, 0x4000 | x, 0xB5FC + 7 * side + i))
-                    objects.append((0x20A6, 0x8000 | x, picture(card)))
-                else:
-                    objects.append((0x20F2, 0xB000 | (112 - dx), 0x3990 + 8 * side))
-
-        # The pointer and ring follow the cursor even on an ineligible row.
-        own = target == self.viewer
-        x = 62 + 33 * (zone if own else 4 - zone)
-        y = 123 if own else 69
-        objects.append((y - 16, 0x8000 | (x + 3), 0x17D8))
-        objects.append((y - 32, 0xC000 | (x - 32), 0x0A0D))
-        if not accepted:
-            # One 32x32 4bpp frame spans four 128-byte OBJ character units.
-            for i in range(5):
-                frame = (tick if i == held else tick // 2) & 3
-                objects.append((107, 0x8000 | (46 + 33 * i), 0xABB + 4 * frame))
-            expect("placement cursor tiles", m.cpu.mem_read(0x06415D80, 0x800), m.dialogue.cursor_tiles)
-        objects.append((0x4068, 0x40CF, 0xB60C))
-        objects.append((0x2068, 0x80CF, picture(grave[-1])))
-        m.managers.upload(m.arm, objects, [])
 
     def before(self, code, hands):
         m = self.m
@@ -218,7 +182,17 @@ class SummonDisplay:
             check("summon view clock", m.read32(self.view + 16), tick - 3)
             check("summon effect clock", m.read32(effect + 8), tick - 3)
         check("effect before draw", m.read32(effect), 6 if 1 <= tick <= 2 else 19 if 3 <= tick <= 48 else 0)
-        self.animation.draw(tick, slot)
+        effects = self.animation.draw(tick, slot)
+        if tick == 0:
+            # Notification 26 may touch the main BG. The first field pass can
+            # load thumbnails before notification 38 reloads the sub icons.
+            expect("before field draw", m.events[self.events:], [])
+            if any(not BG <= a < 0x06400000 for a in m.writes[self.writes:]):
+                raise SystemExit("unexpected graphics before the summon field draw")
+        self.field.draw_summon(hands, paid, tick, slot, bool(dest & 0x8000), effects)
+        if tick == 0:
+            self.events = len(m.events)
+            self.writes = len(m.writes)
         if tick == 48:
             check("effect after restore", m.read32(effect), 0)
 

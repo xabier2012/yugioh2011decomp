@@ -58,9 +58,6 @@ class SummonAnimation:
         for engine, name in enumerate(("data_ov003_0229444c", "data_ov003_02294468")):
             check("OAM reservation", m.arm(oam.INIT[1], m.addr[name], 0, 128, 0, 32, engine), 1)
         m.managers = oam.LessonOam(m.cpu, m.addr)
-        self.manager = m.managers.handles[0]
-        # Reuse the hidden objects left by manual field selection.
-        self.image = m.managers.images[0]
         m.cpu.hook_add(UC_HOOK_MEM_WRITE, divide, self.divisors, begin=0x04000298, end=0x04000298)
         pc = m.addr["func_ov003_0215f9b8"]
         m.cpu.hook_add(UC_HOOK_CODE, self.observe, begin=pc, end=pc)
@@ -199,31 +196,11 @@ class SummonAnimation:
         self.submissions.clear()
         objects = self.objects(frame, x) if visible else []
         self.divisors.clear()
-        check("summon sprite count", m.read32(self.manager + 8) & 0xFFFF, len(objects))
-        # The draw at 0x02146120 precedes the field pass at 0x02146138.
-        # Its two quarter turns must follow all the effect matrices.
-        m.arm("func_ov003_0214f0c4")
-        indices = m.addr["data_ov003_02295140"]
-        expect("field rotations after summon", struct.unpack("<2I", m.cpu.mem_read(indices, 8)),
-               (len(objects), len(objects) + 1))
-        check("summon matrix count", m.read32(self.manager + 12) >> 16, 2 + len(objects))
-        for i, value in enumerate(oam.ROTATIONS):
-            struct.pack_into("<h", self.image, len(objects) * 32 + i * 8 + 6, value)
-        for index, (attrs, matrix) in enumerate(objects):
-            struct.pack_into("<3H", self.image, index * 8, *attrs)
-            for i, value in enumerate(matrix):
-                struct.pack_into("<h", self.image, index * 32 + i * 8 + 6, value)
-        for op in oam.FRAME:
-            m.arm(op, self.manager)
-        if m.cpu.mem_read(0x07000000, 1024) != self.image:
-            raise SystemExit(f"summon OAM upload at tick {tick}, slot {slot}")
-        for i in range(len(objects)):
-            self.image[i * 8:i * 8 + 2] = oam.HIDDEN
-        if m.cpu.mem_read(m.managers.buffers[0], 1024) != self.image:
-            raise SystemExit(f"summon OAM reset at tick {tick}")
+        m.managers.capture_affine(len(objects))
         if tick >= 3:
             self.finish()
         counts = {0: (1063, 1066, 1066, 1066, 1061)[slot], 8: 112, 17: 292, 24: 277, 42: 1183}
         if frame in counts:
             tiles = bytes(m.cpu.mem_read(VRAM + TILE_OFFSET, 8192))
             check("summon opaque pixels", opaque_pixels(tiles, tuple(objects)), counts[frame])
+        return objects

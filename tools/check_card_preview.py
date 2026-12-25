@@ -393,6 +393,7 @@ class PaymentPreview(Preview):
     def __init__(self, root, bin2, files, pictures):
         super().__init__(root, bin2, files, pictures)
         self.members["bin2/CARD_Genre.bin"] = bin2["card_genre.bin"]
+        self.records = {cid: i for i, cid in enumerate(card_prop.cids_by_index(bin2["card_intid.bin"]))}
         self.cpu.mem_map(0x01FF8000, 0x8000)
         self.cpu.mem_write(0x01FF8000, (root / "build/itcm.bin").read_bytes())
         self.cpu.mem_map(BG + 0x10000, 0x30000)
@@ -441,7 +442,7 @@ def check_card_preview(root, bin2, files, pictures):
         for available, paid, language, position, slot in (
             (1, 1, 0, 0, None), (2, 1, 0, 1, 0), (2, 2, 1, 0, 1), (3, 2, 2, 1, 2),
             (3, 3, 3, 0, 3), (3, 1, 4, 0, 4), (3, 2, 5, 0, 0), (3, 3, 6, 1, 4),
-            (3, 2, 1, 1, None),
+            (3, 2, 1, 1, None), (3, 1, 4, 0, None),
         ):
             hand = HandSelection(PaymentPreview(root, bin2, files, pictures))
             record = hand.cannon(viewer, available, paid, language, position, slot)
@@ -479,7 +480,7 @@ if __name__ == "__main__":
     pictures = dict(pac.parse_pac(archives["Data_arc_pac/card.pac"]))
     for root in args.links:
         check_card_preview(root, bin2, files, pictures)
-        print(f"{root} hand previews OK: transfers, markers, both cursors, release, playback, hand costs, Machina Cannon prompts, position, field notices, cursor, touch and button placement, field OAM, summon waits and sprites, ATK, Fengsheng Mirror, 8 frames, queue wrap, replacement, rejection and 24 palette transfers")
+        print(f"{root} hand previews OK: transfers, markers, both cursors, release, playback, hand costs, Machina Cannon prompts, position, field notices, cursor, touch and button placement, summon waits, combined field and effect OAM, ATK, Fengsheng Mirror, 8 frames, queue wrap, replacement, rejection and 24 palette transfers")
         if args.all_cards:
             count = Preview(root, bin2, files, pictures).all_cards(bin2)
             print(f"{root} all {count} hand pictures OK")

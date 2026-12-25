@@ -280,9 +280,13 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    digits, field movement, icon reloads and 800 ATK per payment.
    Each payment waits for field movement. The summon waits for view 1
    through the handoff from effect 6 to effect 19. The test checks the
-   43 draws of Effect017, 90 affine objects and the final background
-   restoration. Next, draw the field and the summon effect in the same
-   frame, then verify the other effects and check both cards in play.
+   43 draws of Effect017 and the final background restoration. The
+   [field pass](shift.md#field-and-effect-in-one-frame) shares both OAM
+   transfers with the effect throughout command 44. It checks thumbnail
+   loads, hand markers, stat tiles and rotation indices in 54 summons
+   per build. Next, integrate the separate BG0 experiment and test
+   control input, then verify the other effects and check both cards
+   in play.
    Check whether a full queue is reachable in play. The producer of
    notification 46 is still unknown.
    Verify attacks, playable responses and a full turn in game.

@@ -315,7 +315,7 @@ class HandSelection(HandChecks):
         check("cost job callback", m.read32(row + 4), m.addr[COST_JOB] | 1)
         hands = [[CANNON, 0xED9] + [0x1145] * (available if s == viewer else 3) + [0xD48] for s in (0, 1)]
         self.deal(viewer, hands)
-        self.display = SummonDisplay(m, viewer, CANNON, language)
+        self.display = SummonDisplay(m, viewer, CANNON, language, automatic=slot is None and playback is None)
         output = TEMP + 0x200
         cursor = m.addr["data_020b9904"]
         # Three selections, two answers, position and slot use at most 21 bytes.
@@ -414,7 +414,6 @@ class HandSelection(HandChecks):
     def place(self, side, slot, cursor, start, *, buttons):
         """Run the window and field updates, then both draws in overlay 3 order."""
         m = self.m
-        m.load_object_sheets()
         # One initial field update and ten more per completed payment.
         field_tick = 1 + 10 * len(self.graves[side])
         mask = m.field + 0x8B0
@@ -431,7 +430,7 @@ class HandSelection(HandChecks):
 
         def draw(opacity, target, zone, held, accepted):
             m.arm("func_ov003_0215da58", owner)
-            self.display.draw_placement(self.hands, self.graves[side], field_tick, target, zone, held, accepted)
+            self.display.field.draw_placement(self.hands, self.graves[side], field_tick, target, zone, held, accepted)
             check("field notice opacity", m.read32(owner + 0x40), opacity)
             check("field notice blend", m.read32(0x04000050) >> 16, opacity | (16 - opacity) << 8)
             check("field notice layers", m.read32(0x04000000) & 0xC00, 0xC00 if opacity >= 8 else 0x800)

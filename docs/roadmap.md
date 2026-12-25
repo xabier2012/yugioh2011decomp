@@ -507,11 +507,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     [save prompt](formats/rpg_ws.md#purchases-and-the-save-prompt) in
     five scripts now runs from the localized labels through key and
     touch input to the writer or either exit. [Loading and restoring actors](formats/save.md#story-actors-and-variable-1)
-    recovers 20 positions and angles. Follow the choice cursor through
-    scene cleanup, then verify the edited balance, cursor, save
-    prompt and scene in play. Trace the retained
-    animator after 0x551 and variable 48 from the overlay 8 writer to
-    `car02`.
+    recovers 20 positions and angles. The [field exit](formats/rpg_ws.md#purchase-menu-exit)
+    follows the slot 1 portrait controller after 0x551 and the cursor
+    through the heap change. Check the same path with active models
+    and the portrait drawn, then verify the edited balance, button,
+    cursor and save prompt in play. Trace the reward controller in
+    slot 0 and variable 48 from the overlay 8 writer to `car02`.
     The French `tow04` message 61 has only been checked in a separate text
     box. Find its caller.
     Verify which entries run in play before interpreting missing paths

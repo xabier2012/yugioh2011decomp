@@ -53,6 +53,14 @@ class Cursor(StoryReplay):
         self.owner = self.addr["data_ov031_021c9eac"]
         self.manager = self.addr["data_ov031_021b83e4"]
 
+    def queue_sprite(self, members):
+        """Queue packed reads at the path buffer in the sprite loader's own frame."""
+        buffer = self.cpu.reg_read(UC_ARM_REG_SP) - 0x240 + 0x114
+        expect("initial file queue", self.requests, [])
+        for path, blob in members.items():
+            for kind in GraphicsReplay.PACKED:
+                self.requests.append((kind, path, blob, buffer))
+
     def load(self):
         """Observe the original call from 0x021772EC. Keep the loader and the SDK transfers."""
         cpu, addr = self.cpu, self.addr
@@ -62,10 +70,7 @@ class Cursor(StoryReplay):
                (addr["data_ov031_0218772c"], self.owner + 0x30, self.owner + 0x34, self.owner + 8))
         expect("cursor stack", struct.unpack("<6I", cpu.mem_read(sp, 24)),
                (self.owner + 0x14, self.owner + 12, 0x2F80, 0x100, 1, 1))
-        expect("initial file queue", self.requests, [])
-        for path, blob in self.members_by_path.items():
-            for kind in GraphicsReplay.PACKED:
-                self.requests.append((kind, path, blob, sp - 0x240 + 0x114))
+        self.queue_sprite(self.members_by_path)
         self.start_reads = len(self.reads)
         self.previous = None
         self.draws = 0
@@ -135,12 +140,15 @@ class Cursor(StoryReplay):
                     if answer:
                         branch.expect(0x3F37, 0x600, 3, resume=RESUME)
 
-    def verify(self, root):
+    def prepare(self):
         self.cpu.mem_map(0x06000000, 0x20000)
         self.cpu.mem_map(0x06400000, 0x40000)
         self.cpu.mem_write(self.addr["gGxDmaChannel"], b"\xFF" * 4)  # GX CPU copy path.
         self.resources()
         self.loads = self.uploads = self.total_draws = 0
+
+    def verify(self, root):
+        self.prepare()
         self.story_requests("bar01", False)
         expect("cursor loads", self.loads, len(LANGUAGES) * 3)
         print(f"{root} cursor OK: {self.loads} menus, {self.period} ticks per loop, "

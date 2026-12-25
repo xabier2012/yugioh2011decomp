@@ -82,7 +82,9 @@ class MapModels:
         # cache maintenance and the SDK resource setup and release calls.
         for name in ("Sound_Update", "OS_WaitVBlankIntr", "DC_StoreAll", "func_0204ac10", "func_0204ae50"):
             pc = addr[name]
-            cpu.hook_add(UC_HOOK_CODE, self.skip, begin=pc, end=pc)
+            handle = cpu.hook_add(UC_HOOK_CODE, self.skip, begin=pc, end=pc)
+            if name == "Sound_Update":
+                self.sound_hook = handle  # Scene exits run the countdown after the menu closes.
 
         # 0x0215F484 calls this initializer. Stop before unrelated graphics loads.
         start = addr["func_ov031_02168204"]

@@ -2161,10 +2161,80 @@ the 30-tick loop. Restoring the original CSVs and running
 `ninja pac-sha1` reproduced the ROM. Run `python tools/configure.py eur`
 to return to the default configuration.
 
-**Open.** These cases use sampled input and the GX CPU copy path.
-They intercept audio and interrupt waits. The harness restores the
-heap between independent menus. Cursor cleanup on scene exit, DMA,
-display composition and the edited menu in play remain unverified.
+These cases use sampled input and the GX CPU copy path. They
+intercept audio and interrupt waits and restore the heap between
+independent menus. The next test keeps allocations live through
+the change of scene.
+
+#### Purchase menu exit
+
+Run the [exit replay](../../tools/check_story_exit.py) with Unicorn.
+It reads the script and graphics from the first link or from
+`--rom`. Each link supplies its own code and overlay table.
+
+```sh
+python tools/check_story_exit.py build/eur build/eur/shift-ov031
+```
+
+**Declining the offer.** In `bar01`, enter the action at 0x3E24
+with variable 3 set to 989 and flag 0x276D set. The call at 0x322E
+loads `data/npc22_bu01_R` into slot 1 from `RPG2D_BU`. The two
+0x552 calls at 0x3240 and 0x335C select sequences 0 and 3. Starting
+at the menu alone misses the first load and leaves the second
+selection without a cell bank.
+
+The test checks the six dialogue requests for speaker 22 and
+supplies immediate completion for each. It runs both 20-tick
+portrait waits, the DP commands and the localized menu at 0x3EBB.
+Tapping the second row or pressing B takes the branch through
+0x3F37. At 0x3300 the script calls 0x551, which frees the portrait
+cell and animation banks and leaves the 88-byte controller live.
+The script clears variable 3, writes one to flag 0x276D and
+returns at 0x4441. The VM stops with IP 0x4442.
+
+**Leaving the field.** The replay then supplies a separate exit
+request. The mode 9 button at 0x0217D740 draws the first two
+objects of `menu_button_jp` on the main engine. It starts 40 pixels
+below its final position and moves up four pixels after each draw.
+From the next call it accepts X or a sampled tap with x > 224
+and y > 160. The test checks both edges, the input block at
+`0x021BCB24 + 0x77C` and the sound requests. For modes 10–12 it
+calls the three request handlers directly.
+
+| Step | Live resources and releases |
+| --- | --- |
+| Field delay | 0x0215F49C changes step 3 to 5 when the counter goes from 0 to −1 on call 21. Mode 9 then waits for 30 updates of the sound timer. |
+| Field cleanup | 0x0216C1C0 calls 0x0216AB44, runs script slot 2 at 0x5FC3 and releases the script. The DP plate and button lose both banks. Two calls to 0x0217736C check the star banks at offsets 0x1C and 0x20 of 0x021C9EAC. Only the first can free them. |
+| Pending transition | 0x0215F398 frees the two 1,600-byte managers. The 4,096-byte menu map, cursor banks at offsets 0x30 and 0x34 and cursor controller at 0x0C remain allocated. |
+| Overlay change | `Heap_FreeTransitionGroups` releases the map, the cursor and the remaining group 0 controllers, including the portrait controller. The four group 3 model arrays survive until the old heap is destroyed. |
+
+Mode 9 requests indices 7 and 18, which load overlay IDs 1 and
+18. Modes 10–12 request 31 and 28 with different callbacks. The
+test runs the heap change and checks the order of the file calls,
+the new heap boundary and the installed callback. It intercepts
+overlay I/O, overlay 41 callback changes and audio output.
+
+**Editing the button.** Use the [cursor export steps](#purchase-menu-cursor)
+with `menu_button_jp.lzncer` and `menu_button_jp.lznclr` in
+`RPG2D`. In a repacked copy, moving cell 0 object 0 from (95, 63)
+to (92, 60) moved its final OAM position from (223, 159) to
+(220, 156). Changing bank 0 color 3 from (7, 6, 6) to (12, 17, 31)
+changed the halfword at 0x05000286 from 0x18C7 to 0x7E2C. The hit
+test still uses the original constants. The edited copy passed
+with `--rom` on the base, `shift-ov028`, `shift-ov031` and
+`shift-handoff`. Restoring the two CSVs reproduced the original ROM.
+
+Each of the 19 links passes seven menus in seven languages,
+four timed exits and seven transitions with 102 group releases
+in total. Twenty mutations per link failed on the base,
+`shift-ov031` and `shift-handoff`. These include a missing
+sequence selection, stale slot pointers, changes to both touch
+bounds, a shorter timer and skipped frees.
+
+**Open.** This replay starts inside field initialization with
+empty model slots. It runs the portrait commands without drawing
+the portrait. DMA, the full scene, overlay entry after the callback
+change and the edited menu in play still need verification.
 
 #### Gate models in crs01
 

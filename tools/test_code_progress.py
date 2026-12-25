@@ -161,7 +161,8 @@ def test_title_menu_range():
     assert cp.ownership("ov031", cp.Symbol(0x0217957C), 0x38) == "game"
     dispatcher = cp.Symbol(0x0217D094, size=0x124, transition=True)
     assert cp.ownership("ov031", dispatcher, dispatcher.size) == "game"
-    assert cp.ownership("ov031", cp.Symbol(0x0217D1B8), 4) == "unclassified"
+    assert cp.ownership("ov031", cp.Symbol(0x0217D1B8), 0x70C) == "game"
+    assert cp.ownership("ov031", cp.Symbol(0x0217D8C4), 4) == "unclassified"
     assert cp.ownership("ov006", cp.Symbol(0x0217957C), 4) == "unclassified"
 
 
@@ -345,6 +346,7 @@ def test_title_menu_range():
     ("ov031", 0x02164B54, 0x02164B7C),
     ("ov031", 0x02164DA4, 0x02164E04),
     ("ov031", 0x02164FEC, 0x02165160),
+    ("ov031", 0x021653AC, 0x02165448),
     ("ov031", 0x02165678, 0x02166AC4),
     ("ov031", 0x02166B24, 0x02167A5C),
     ("ov031", 0x02167C50, 0x02167DA4),
@@ -356,11 +358,10 @@ def test_title_menu_range():
     ("ov031", 0x021690B4, 0x021690E4),
     ("ov031", 0x02169864, 0x02169AFC),
     ("ov031", 0x02169E64, 0x0216A0F4),
-    ("ov031", 0x0216AB88, 0x0216AC08),
+    ("ov031", 0x0216AB44, 0x0216AC08),
     ("ov031", 0x0216AC20, 0x0216AEE4),
     ("ov031", 0x0216B044, 0x0216B424),
-    ("ov031", 0x0216BB10, 0x0216C1C0),
-    ("ov031", 0x0216C214, 0x0216C308),
+    ("ov031", 0x0216BB10, 0x0216C308),
     ("ov031", 0x0216C328, 0x0216C3B0),
     ("ov031", 0x0216CB38, 0x0216CB68),
     ("ov031", 0x0216D3A0, 0x0216D45C),
@@ -384,8 +385,7 @@ def test_title_menu_range():
     ("ov031", 0x02175C60, 0x02175E28),
     ("ov031", 0x02175FF8, 0x021763D4),
     ("ov031", 0x02176820, 0x02176D2C),
-    ("ov031", 0x02176E50, 0x021771BC),
-    ("ov031", 0x021772EC, 0x021774BC),
+    ("ov031", 0x02176E50, 0x021774BC),
     ("ov031", 0x02178E18, 0x02179440),
     ("ov035", 0x0215DD60, 0x0215E4B4),
     ("ov035", 0x0215E6F0, 0x0215E770),

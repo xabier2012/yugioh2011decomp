@@ -10,10 +10,8 @@ import rpg_text
 import rpg_ws
 from check_display_cells import ARGS, expect
 from check_exchange_menu import COLLECTION_SIZE, FLAGS, VARIABLE
-from check_reward_exit import verify_trade_save
 from check_story_dialogue import message
 from check_story_rewards import CARDS
-from check_story_save import STORY_SIZE
 
 REPLY = "Let's trade again!"
 KEYS = (VARIABLE, 0x272E, 0x2730)
@@ -159,5 +157,4 @@ class FieldReward:
             expected[FLAGS + index] = 0x23 if cid == 0x2044 else 0x2B
         collection = bytes(cpu.mem_read(m.collection, COLLECTION_SIZE))
         expect("post-reward collection", collection == expected, True)
-        story = bytes(cpu.mem_read(addr["gStorySave"], STORY_SIZE))
-        verify_trade_save(m.root, self.trade, collection, story, cid)
+        return collection

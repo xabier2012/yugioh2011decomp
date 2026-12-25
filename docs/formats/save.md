@@ -226,6 +226,69 @@ written sections or the other profile. One changed the transfer order.
 Four replaced the normal balance, retry balance, retry halfword or
 story marker after loading.
 
+### Card exchange and directory publication
+
+Run the [exchange replay](../../tools/check_exchange_return.py) with
+Unicorn. The [save check](../../tools/check_exchange_save.py) starts
+with a blank 64 KiB cartridge and calls `Save_CommitStory` once before
+the offer. That writes copy 1 with the original collection, variable
+48 set to 123 and flags 0x272E and 0x2730 set to one. The menu,
+[reward](rpg_ws.md#card-exchange-and-scene-cleanup) and save run on
+the same CPU with the same cartridge.
+
+```sh
+python tools/check_exchange_return.py build/eur build/eur/shift-handoff
+```
+
+**Finding the prompt.** The script returns at 0x19 without writing.
+From player position (−61440, 0, 98304) in raw field units, hold
+Right for 43 field ticks and Down for 27. Release for one tick and
+press A. The player at (42347, 1023, 164670) is within the 0xF000
+interaction radius of actor 5 at (86016, 0, 159744). In overlay 31,
+0x0216EF40 selects a target. The player record at +0x134 holds
+0xC8 + 5. The code at 0x02169744 consumes the request at +0x138
+and reads slot 12 at 0x021BCB78 + 12 × 4. The call at 0x021697F4
+starts action (0x48EF, 5, 1). The replay supplies buttons through
+KEYINPUT and observes the slot read and action arguments.
+
+Command 0x886 at script offset 0x1C77 opens the choice. B returns
+at 0x33DA with the story, cards and cartridge intact. Press A again
+after releasing B, then confirm with A when the menu reaches phase 4.
+Command 0x800 at 0x1A20 calls the [actor save handler](#story-actors-and-variable-1).
+The call at 0x02164530 reaches `Save_CommitStory`. Commands 0x980
+and 0x882 follow. The replay checks system message 635 in the selected
+language and dismisses it with A.
+
+**Publication.** After a four-byte read at zero the writer makes three
+transfers. The check compares the section tags, both data CRCs and
+the entire cartridge, taking a snapshot after each complete write.
+Only the cartridge image passes to a separate load replay.
+
+| Last write to copy 0 | Offset | Size | What a normal load reads |
+| --- | ---: | ---: | --- |
+| Profile | 0x8500 | 0x3338 | Copy 1 of both sections |
+| Story | 0xF680 | 0x4AC | Copy 1 of both sections |
+| Directory | 0x80 | 0x600 | Copy 0 of both sections |
+
+After publication, a retry reads the new collection and keeps the
+supplied story variable 48 at 321. A normal load restores the full
+saved story, including 20 positions and angles, variable 1 set to one
+and variable 48 cleared. Both trade flags clear on a grant and stay
+set for the empty German list. All four loads compare the entire
+collection and leave the cartridge unchanged.
+
+Across 19 links, each of the four walks covers a refusal, a confirmed
+save, two interrupted loads, a retry and a normal load. The writer
+runs the linked milestone update. The base, `shift-ov031` and
+`shift-handoff` checks each rejected ten injected faults. Four changed
+loaded cards, three changed the story, one replaced variable 48 on
+retry and two substituted the published image for an earlier snapshot.
+
+The reader uses the same stubs as the
+[DP check](#duel-points-across-saves-and-retries). The replay covers
+interruptions between transfers. Partial device writes and resuming
+the exchange in a playable session remain untested.
+
 ### Story actors and variable 1
 
 The [save prompt replay](rpg_ws.md#purchases-and-the-save-prompt)

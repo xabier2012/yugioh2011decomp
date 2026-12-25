@@ -549,9 +549,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     31 and 28 checks [three RPG2D layers](formats/nscr.md#message-layers-on-field-return),
     loads and unloads overlay 47 and runs `car02` through the reward and
     [both captions](formats/rpg_text.md#card-names-in-system-message-505).
-    The save check transfers the resulting collection and story to a
-    private cartridge simulation. Trace the save request after the
-    grant and verify the exchange, save and reload in play.
+    The [field save replay](formats/save.md#card-exchange-and-directory-publication)
+    walks to actor 5, cancels and then saves. Loads after the first two
+    writes recover the old collection until the directory selects the
+    new one. Check actor restoration after this load and verify the
+    exchange, save and reload in play.
     The French `tow04` message 61 has only been checked in a separate text
     box. Find its caller.
     Verify which entries run in play before interpreting missing paths

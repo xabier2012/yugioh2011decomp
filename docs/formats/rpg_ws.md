@@ -1985,8 +1985,9 @@ The replay presses A through KEYINPUT only when map state +0xC8 is
 14 and the caption at +0x3DC is in mode 2. It checks system message
 505, the inserted card name and [the reply from NPC 47](rpg_text.md#card-names-in-system-message-505).
 After the return at 0x19 it checks the collection, the three variables
-and the neighboring halfwords. It passes the resulting story and
-collection to the same isolated save check described below.
+and the neighboring halfwords. It then walks to actor 5 and uses
+the [field save prompt](save.md#card-exchange-and-directory-publication)
+on the same machine. The test declines once and then confirms.
 
 The replay supplies overlay images, cartridge reads, integer square
 roots and signed division. The projection uses a 32-bit denominator.
@@ -2039,7 +2040,9 @@ For each of 19 links the return check builds five collections, makes
 four offers, cancels one selection and rejects one additional card.
 It checks five menu exits, one disabled return and four field starts,
 including an edited English case. It checks three grants, one empty
-list, six captions and four save cycles. On the base, `shift-handoff`
+list, six captions, four walks, four declined saves and four confirmed
+saves. The cartridge snapshots yield eight interrupted loads, four
+retries and four normal loads. On the base, `shift-handoff`
 and `shift-ov031`, each replay caught 15 changes to the rows, totals,
 header tiles, input gate, cursor, submenu, requests, collection,
 variable 48 and warning. The base, `shift-ov028` and `shift-ov031` checks each
@@ -2057,10 +2060,9 @@ of collection or story RAM after the three kinds of load.
 The return replay supplies the profile, story path, card tables and
 inputs. It runs the cursor setup at 0x0215DA9C separately from the
 list drawing routine. It skips card previews, submenu art, frame
-graphics loads, sound playback and the milestone update. The save
-test still transfers RAM to a separate cartridge simulation. The
-save request after the grant and the exchange through reload in play
-remain open.
+graphics loads and sound playback. Only the separate scene exit
+check transfers story and collection RAM before saving. Checking
+the full exchange through reload in play remains open.
 
 ##### DP prices and deductions
 

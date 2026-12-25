@@ -153,8 +153,8 @@ class StorySave:
             raise SystemExit(f"unexpected cartridge contents after commit {step}")
         check("stored DP", struct.unpack_from("<I", self.backup, PROFILES[index] + DUEL_POINTS)[0], amount)
 
-    def load(self, step, amount, retry, *, variable1=0):
-        index = (step + 1) & 1
+    def load_copy(self, index, amount, retry):
+        """Check the selected cartridge copy without requiring synthetic story markers."""
         self.store(self.addr["gSaveMode"], int(retry))
         self.store(self.addr["gSaveLoadState"], 0)
         self.cpu.mem_write(self.profile, bytes(PROFILE_SIZE))
@@ -171,11 +171,14 @@ class StorySave:
         check("load state", self.word(self.addr["gSaveLoadState"]), 1)
         check("retry cleared", self.word(self.addr["gSaveRetry"]), 0)
         check("loaded DP", self.word(self.profile + DUEL_POINTS), 789 if retry else amount)
+        if self.backup != frozen:
+            raise SystemExit("load modified cartridge contents")
+
+    def load(self, step, amount, retry, *, variable1=0):
+        self.load_copy((step + 1) & 1, amount, retry)
         check("adjacent halfword", self.word(self.profile + 0xD4) & 0xFFFF, 200 + step)
         check("preserved halfword", self.word(self.profile + 0xD6) & 0xFFFF, 3333 if retry else 800 + step)
         check("story marker", self.word(self.story + 0x24), 456 if retry else (100 + step) | (variable1 << 16))
-        if self.backup != frozen:
-            raise SystemExit("load modified cartridge contents")
 
     def verify(self):
         self.store(self.addr["gSaveLockId"], LOCK)

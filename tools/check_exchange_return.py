@@ -2,6 +2,7 @@
 
 import argparse
 import struct
+from contextlib import ExitStack
 from pathlib import Path
 
 import fw_font
@@ -10,6 +11,7 @@ import pac
 from check_display_cells import ARGS, expect
 from check_exchange_menu import COLLECTION_SIZE, FADE, FILES
 from check_exchange_offer import INDEX, NAMES, SORT, OfferMenu, edited_header
+from check_exchange_save import ExchangeSave
 from check_field_graphics import FieldGraphics, edited_field
 from check_field_reward import FieldReward, edited_dialogue
 from check_map_models import math_result
@@ -108,7 +110,7 @@ class ReturnMenu(OfferMenu):
         cpu.reg_write(ARGS[0], 1)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    def enter(self, root, table, trade, files, edited):
+    def enter(self, root, table, trade, files, edited, save):
         self.root, self.table, self.io = root, table, []
         cpu, addr = self.cpu, self.addr
         # Overlay 31 reuses menu addresses even in the middle of functions.
@@ -188,7 +190,8 @@ class ReturnMenu(OfferMenu):
                [("load", 47), ("unload", 0, 47)])
         expect("map ready", self.word(step), 3)
         self.check_payment(trade)
-        reward.play(edited)
+        collection = reward.play(edited)
+        save.verify(reward, collection)
 
 
 def main():
@@ -216,23 +219,26 @@ def main():
             menu.cpu.mem_write(menu.addr["gStorySave"] + 4, b"data/car02.ws\0")
             for key in (0x272E, 0x2730):
                 menu.call("Save_SetVariable", key, 1)
-            menu.calls.clear()
-            menu.choose(menu_cards, limits, reject_second=not enabled, edited=source is changed)
-            menu.open()
-            draw, cid = {"j": (3420, 0x2098), "e": (3344, 0x2044), "g": (None, 0)}[lang]
-            if lang == "e":
-                menu.tick(touch=(92, 120, True))
-                menu.tick(touch=(92, 120, False), draw=draw)
-            else:
-                menu.tick(1, draw=draw)
-            trade = menu.close(0, [0x4A], cid)
-            menu.leave(trade, enabled)
-            if enabled:
-                menu.enter(root, table, trade, source, source is changed)
+            with ExitStack() as hooks:
+                save = ExchangeSave(menu, hooks) if enabled else None
+                menu.calls.clear()
+                menu.choose(menu_cards, limits, reject_second=not enabled, edited=source is changed)
+                menu.open()
+                draw, cid = {"j": (3420, 0x2098), "e": (3344, 0x2044), "g": (None, 0)}[lang]
+                if lang == "e":
+                    menu.tick(touch=(92, 120, True))
+                    menu.tick(touch=(92, 120, False), draw=draw)
+                else:
+                    menu.tick(1, draw=draw)
+                trade = menu.close(0, [0x4A], cid)
+                menu.leave(trade, enabled)
+                if enabled:
+                    menu.enter(root, table, trade, source, source is changed, save)
         print(f"{root} OK: 5 sorted collections, 4 offers, 1 cancellation, 1 rejected second offer, "
               "1 edited header, 5 menu exits, 1 disabled return, 4 field transitions, 4 field starts, "
               "32 model pools, 36 RPG2D members, 1 edited screen, 4 overlay 47 loads, "
-              "4 car02 returns, 3 grants, 1 empty list, 6 captions, 1 edited reply, 4 save checks")
+              "4 car02 returns, 3 grants, 1 empty list, 6 captions, 1 edited reply, 4 walks, "
+              "4 declined saves, 4 field saves, 8 interrupted loads, 4 retries, 4 normal loads")
 
 
 if __name__ == "__main__":

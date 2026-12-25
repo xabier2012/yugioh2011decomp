@@ -2087,17 +2087,84 @@ See [editing the labels](rpg_text.md#save-prompt-labels). With the
 
 The test supplies action IDs, scene returns and sampled key and
 touch data. It intercepts the cursor resource loader and records
-sound requests. Checking the sprite, physical input and the edited
-scene in play remains open.
+sound requests. The [cursor test](#purchase-menu-cursor) runs the
+loader separately during a purchase.
 
-**Cursor resources (static).** The call from 0x021772EC to 0x02167008
-passes the stem `data/select_cursor29` at 0x0218772C, with 0x2F80
-and 0x100 on the stack. The loader references `/RPG2D/`. Both
-`RPG2D.pac` and `MenuCommon.pac` contain four members with this
-stem. After decompression, their NANR and NCLR match. The NCER
-sizes are 198 and 162 bytes respectively and the NCGR sizes are
-4,144 and 5,168. Check the archive as well as the filename when
-tracing the cell and tile data.
+#### Purchase menu cursor
+
+The [cursor replay](../../tools/check_story_cursor.py) follows the
+first `bar01` purchase menu, at 0x3EBB. For each of the seven languages
+it chooses both rows and cancels with B. The script, label checks
+and menu state machine are shared with the [price replay](#prices-in-dialogue).
+
+**Verified resources.** The call from 0x021772EC to 0x02167008
+passes `data/select_cursor29` at 0x0218772C with 0x2F80 and 0x100
+on the stack. The loader requests NCER, NANR, NCGR and NCLR in
+that order from `/RPG2D/`. The test checks both reads per member,
+two waits and the three retained allocations. The owner at 0x021C9EAC
+holds the cell and animation files at +0x30 and +0x34, their unpacked
+banks at +8 and +0x14 and the animator at +0x0C.
+
+The same stem exists in `MenuCommon.pac`. After decompression, NANR
+and NCLR match between the archives. The NCER sizes are 198 bytes
+in RPG2D and 162 in MenuCommon. The NCGR sizes are 4,144 and 5,168
+bytes respectively. The replay compares 4,096 tile bytes at 0x06402F80
+and 32 palette bytes at 0x05000300, including guards on both sides.
+
+**Verified draw.** The call at 0x02176BB0 passes 10 or 14 to
+0x0217742C. The cell origin is (19, 81) or (19, 113). The seven
+objects have a local y of −4, giving screen y values 77 and 109.
+The draw at 0x02167960 adds tile base 95 in 128-byte units and
+palette bank 8, with priority zero. The game draws before advancing
+the animator. Sequence 0 uses cell 0 for 18 draws, then cell 1
+for 18, returning to cell 0 on draw 37.
+
+Each tick calls 0x02167CC8 for the main engine. The test compares
+the seven visible entries with [NCER](ncer.md) and [NANR](nanr.md)
+and checks that every unused object is hidden. Entering phase 4
+starts drawing on the next tick. Confirmation still draws the
+selected row in phase 7. Cancellation sets row 10 and hides the
+cursor immediately. Each of the 19 links passes 21 menus, 973
+cursor draws and 1,302 OAM uploads. Eleven mutations per link
+failed on the base, `shift-ov031` and `shift-handoff`, including
+the other archive's cell file, a changed frame duration and writes
+outside the tile and palette buffers.
+
+**Edit and replay.** With extracted members and a fresh output
+directory, run these commands from the repository root.
+
+```sh
+python tools/ncer.py export extract/eur_pac/Data_arc_pac/RPG2D/select_cursor29.lzncer build/eur/cursor/RPG2D/select_cursor29.lzncer.csv
+python tools/nanr.py export extract/eur_pac/Data_arc_pac/RPG2D/select_cursor29.lznanr build/eur/cursor/RPG2D/select_cursor29.lznanr.csv
+python tools/nclr.py export extract/eur_pac/Data_arc_pac/RPG2D/select_cursor29.lznclr build/eur/cursor/RPG2D/select_cursor29.lznclr.csv
+python tools/ncgr.py export extract/eur_pac/Data_arc_pac/RPG2D/select_cursor29.lzncgr build/eur/cursor/RPG2D/select_cursor29.lzncgr.png
+python tools/configure.py eur --animations build/eur/cursor --palettes build/eur/cursor --cells build/eur/cursor --tiles build/eur/cursor
+ninja pac-sha1 shift-transitions
+python tools/check_story_cursor.py build/eur build/eur/shift-ov031
+```
+
+These three edits change only the indicated members of `RPG2D.pac`.
+
+| CSV | Edit | Observed result |
+| --- | --- | --- |
+| NCER | Set x of cell 0, object 0 from 167 to 166 | First object moves from x = 186 to 185. |
+| NANR | Set sequence 0, frame 0 duration from 18 to 12 | Cell 1 starts on draw 13. Cell 0 returns on draw 31. |
+| NCLR | Change bank 0, color 1 from (0, 18, 24) to (31, 18, 0) | The halfword at 0x05000302 changes from 0x6240 to 0x025F. |
+
+```sh
+ninja pac
+python tools/check_story_cursor.py build/eur build/eur/shift-ov028 build/eur/shift-ov031 build/eur/shift-handoff --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+The four links each passed 847 draws and 1,176 OAM uploads with
+the 30-tick loop. Restoring the original CSVs and running
+`ninja pac-sha1` reproduced the ROM. Run `python tools/configure.py eur`
+to return to the default configuration.
+
+**Open.** These cases use sampled input and the GX CPU copy path.
+They intercept audio and interrupt waits. The harness restores the
+heap between independent menus. Cursor cleanup on scene exit, DMA,
+display composition and the edited menu in play remain unverified.
 
 #### Gate models in crs01
 

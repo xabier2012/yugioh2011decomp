@@ -65,7 +65,7 @@ def choice_pixels(story, labels, language):
 
 
 def play_choice(story, language, answer, *, call, entries, flags, start=None, argument=0,
-                save=None, from_frame=False):
+                save=None, from_frame=False, sprites=None):
     """Continue at dispatch return or enter an action with start and argument."""
     b = story.branches
     cpu, addr, word = story.cpu, story.addr, story.word
@@ -91,6 +91,9 @@ def play_choice(story, language, answer, *, call, entries, flags, start=None, ar
             expect("menu lookup", (dest, pos, count), (addr["data_ov031_021ca054"], offset, length))
             story.requests.append(("File_Load", path, blob, a))
             return  # Keep the whole-file load and range copy.
+        if name == "func_ov031_02167008" and sprites is not None:
+            sprites.load()
+            return
         if name == "func_ov031_0217796c":
             sounds.append(uc.reg_read(UC_ARM_REG_R0))
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
@@ -105,6 +108,8 @@ def play_choice(story, language, answer, *, call, entries, flags, start=None, ar
         # Run the map's state dispatch, input, and the menu draw in that order.
         story.until(frame + 0x164, frame + 0x334, limit=2000000)
         check("menu stack", cpu.reg_read(UC_ARM_REG_SP), STACK)
+        if sprites is not None:
+            sprites.frame(phase, cursor)
         expect("menu phase, cursor and action", (word(menu), word(state + 0x69C), word(menu + 0x20)),
                (phase, cursor, closing))
         expect("paused script", (word(b.vm + 0x14), word(b.vm + 0x48) & 0xFFFF, word(b.data)), (2, 0x1C77, 0))
@@ -131,6 +136,9 @@ def play_choice(story, language, answer, *, call, entries, flags, start=None, ar
         if pixels != want:
             pos = next(i for i, (a, b) in enumerate(zip(pixels, want, strict=True)) if a != b)
             raise SystemExit(f"{language} menu pixels at byte {pos}: got {pixels[pos]}, expected {want[pos]}")
+        if sprites is not None:
+            for _ in range(sprites.period + 1):
+                tick(4, 0)
         for point in ((15, 80), (241, 136), (16, 79), (240, 105), (16, 111), (240, 137)):
             tick(4, 0, tap=point)
         expect("no sound outside options", sounds, [])
@@ -170,7 +178,7 @@ def play_choice(story, language, answer, *, call, entries, flags, start=None, ar
             pc = addr[name]
             hook = cpu.hook_add(UC_HOOK_CODE, boundary, name, begin=pc, end=pc)
             hooks.callback(cpu.hook_del, hook)
-        # Use the same inactive actor as the caption replay. The cursor sprite loader is stubbed.
+        # Use the same inactive actor as the caption replay. Only the cursor replay runs the sprite loader.
         cpu.mem_write(state + 0x18, struct.pack("<I", story.HEAP + story.HEAP_SIZE))
         cpu.mem_write(b.settings, struct.pack("<I", (word(b.settings) & ~0x700) | lang << 8))
         b.expect(call, 0x886, 0, *entries, *([0xFFFFFFFF] * 3), flags, start=start, argument=argument)
@@ -180,7 +188,7 @@ def play_choice(story, language, answer, *, call, entries, flags, start=None, ar
         stack = bytes(cpu.mem_read(sp, STACK - sp))
         story.call("Font_SetLanguage", lang, thumb=True)
         cpu.mem_write(0x06003000, MAPS)
-        story.call("func_ov031_02176250", menu)
+        story.call("func_ov031_02176250", menu, limit=500000)
         baseline = story.maps.heap_blocks()
         cpu.mem_write(sp, stack)
         cpu.context_restore(context)

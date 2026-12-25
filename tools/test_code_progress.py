@@ -347,9 +347,8 @@ def test_title_menu_range():
     ("ov031", 0x02164DA4, 0x02164E04),
     ("ov031", 0x02164FEC, 0x02165160),
     ("ov031", 0x02165678, 0x02166AC4),
-    ("ov031", 0x02166B24, 0x02167960),
-    ("ov031", 0x02167C8C, 0x02167CA8),
-    ("ov031", 0x02167CB8, 0x02167DA4),
+    ("ov031", 0x02166B24, 0x02167A5C),
+    ("ov031", 0x02167C50, 0x02167DA4),
     ("ov031", 0x02167E08, 0x021684FC),
     ("ov031", 0x02168898, 0x021688B4),
     ("ov031", 0x021688DC, 0x021688F8),
@@ -416,6 +415,11 @@ def test_hand_command_wrappers(first, end):
     assert cp.ownership("ov003", cp.Symbol(end), 2) == "unclassified"
     with pytest.raises(ValueError, match="crosses"):
         cp.ownership("ov003", cp.Symbol(end - 2), 4)
+
+
+def test_story_cursor_helpers():
+    for start, size in ((0x02167960, 0xFC), (0x02167C50, 0x3C), (0x02167CA8, 0x10)):
+        assert cp.ownership("ov031", cp.Symbol(start), size) == "game"
 
 
 def test_crossing_boundary():

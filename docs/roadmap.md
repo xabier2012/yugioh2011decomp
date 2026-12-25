@@ -493,7 +493,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     all nine from the caption to payment or refusal in seven languages.
     All 378 choices per link check rendered labels, key presses and
     touch input. [Edited English and Korean labels](formats/rpg_text.md#purchase-menu-labels)
-    also reach the purchase menu. The
+    also reach the purchase menu. The [cursor replay](formats/rpg_ws.md#purchase-menu-cursor)
+    checks 21 menus per link, including the seven objects in each
+    visible frame. Edits to position, animation timing and palette
+    reach main OAM and palette memory. The
     [save test](formats/save.md#duel-points-across-saves-and-retries)
     covers alternating copies, retries and interruptions before the
     directory write. Four purchases return without saving. A separate
@@ -501,7 +504,7 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     five scripts now runs from the localized labels through key and
     touch input to the writer or either exit. [Loading and restoring actors](formats/save.md#story-actors-and-variable-1)
     recovers 20 positions and angles. Follow the choice cursor through
-    sprite loading and drawing, then verify the edited balance, save
+    scene cleanup, then verify the edited balance, cursor, save
     prompt and scene in play. Trace the retained
     animator after 0x551 and variable 48 from the overlay 8 writer to
     `car02`.

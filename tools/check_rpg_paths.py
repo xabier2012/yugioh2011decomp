@@ -275,12 +275,12 @@ class StoryReplay(Replay):
     def word(self, site):
         return struct.unpack("<I", self.cpu.mem_read(site, 4))[0]
 
-    def call(self, name, *args, thumb=False):
+    def call(self, name, *args, thumb=False, limit=20000):
         self.cpu.reg_write(UC_ARM_REG_SP, STACK)
         self.cpu.reg_write(UC_ARM_REG_LR, RETURN)
         for reg, value in zip((UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2), args):
             self.cpu.reg_write(reg, value)
-        self.run(self.addr[name] | int(thumb), RETURN)
+        self.run(self.addr[name] | int(thumb), RETURN, limit=limit)
         return self.cpu.reg_read(UC_ARM_REG_R0)
 
     def sizes(self, cpu, pc, size, data):

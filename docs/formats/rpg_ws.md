@@ -1582,7 +1582,7 @@ scene commands, including the earlier NPC portrait in `dae05`, it checks
 arguments and supplies a zero result. Persistence after saving and the
 on-screen result in play remain open.
 
-**Repeat reward in memory.** A separate probe continued past
+**Repeat reward in memory.** The [DP check](../../tools/check_story_dp.py) continues past
 [system message 520](rpg_text.md#numbers-in-system-message-520) in
 `dae05`. The selector at 0x7C60 provides the number for the caption.
 The balance remains unchanged through 0x888 at 0x7C73. The script then
@@ -1591,10 +1591,10 @@ wrapper combines the two halfwords and dispatches 0x601 at 0x18EE.
 
 At 0x02166554 the dispatcher calls 0x021643C8, which adds the
 argument to `gSaveProfile + 0x28` and caps the result at 9,999,999.
-This is the word initialized to 1,500 in [save.c](../../src/main/save.c).
-To reproduce the probe, seed the word before entering the repeat
-branch and compare all 0x3338 profile bytes immediately before and
-after 0x601. Only the balance could change in these cases.
+This is [SaveProfile.duelPoints](save.md#duel-points-across-saves-and-retries).
+The test seeds the balance before the repeat branch, checks it again
+after closing the caption and compares all 0x3338 profile bytes before
+and after 0x601. Only the balance can change.
 
 | Starting DP | DP after closing the message and running 0x601 |
 | ---: | ---: |
@@ -1602,11 +1602,18 @@ after 0x601. Only the balance could change in these cases.
 | 9,999,988 | 9,999,998 |
 | 9,999,989, 9,999,990, 9,999,999 | 9,999,999 |
 
-The base, `shift-ov031` and `shift-handoff` gave the same seven results,
-one starting balance per language in script order. Direct dispatches
-of 0x602 returned the balance. Command 0x603 returned one for thresholds
+All 19 builds gave the same seven results, one starting balance per
+language in script order. Direct calls to 0x602 at 0x021643F4 returned
+the balance. Command 0x603 at 0x0216440C returned one for thresholds
 one below and equal to the balance, and zero for one above. Both wrote
 the result at VM data +0x104 and preserved the profile.
+
+The addition first stores the 32-bit sum. A second store applies the
+cap only if the signed sum exceeds 9,999,999. The comparison in 0x603
+is also signed. Twelve synthetic cases exercise the two stores,
+negative values and wraparound. Zero plus −1 leaves 0xFFFFFFFF.
+The [scripted payments](#dp-prices-and-deductions) check the balance
+before deducting points.
 
 **Reproduce a localized edit.** Export the [Spanish card text](cards.md#edit-card-names-and-descriptions).
 Use an empty directory for the export.
@@ -1840,6 +1847,63 @@ the default inputs reproduced the unedited ROM. In separate runs,
 picture, palette, guard, adjacent slot, both ready words, profile
 bit, VBlank wait, tick, DMA sequence, file offset, allocation, release
 and overlay counter.
+
+##### DP prices and deductions
+
+Run the [DP check](../../tools/check_story_dp.py) through the interpreter.
+It includes the repeat reward, twelve synthetic boundary cases and both
+branches at all nine payment sites.
+
+```sh
+python tools/check_rpg_paths.py build/eur --trace-story dae05 --trace-story bar01 --trace-story bik01 --trace-story bik02 --trace-story car01 --trace-story car02
+```
+
+**Static coverage.** In each of the 97 scripts locate the two stores
+of the command and zero at VM data offsets 0 and 2. For 0x601 and
+0x603 the wrapper begins 25 bytes before the first store. For 0x602
+it starts at the store itself. Decode the [16-bit instructions](#loader-and-instruction-boundaries)
+and count direct calls to each entry. There are 227 calls to 0x601,
+none to 0x602 and nine to 0x603. Of the 227 additions, 190 add 30
+or 50 to a computed value before the call. Another four use register
+or memory values. The remaining 33 use literals, including fourteen
+additions of 10 and nine negative amounts. Reachability in play remains open.
+
+| Script | Price | Call to 0x603 | Call to 0x601 | Insufficient funds |
+| --- | ---: | --- | --- | --- |
+| `bar01` | 100 | 0x3ED8 | 0x3EF1 | 0x3F1D |
+| `bar01` | 100 | 0x3FB7 | 0x3FD0 | 0x3FFC |
+| `bar01` | 100 | 0x4096 | 0x40AF | 0x40E9 |
+| `bar01` | 100 | 0x4197 | 0x41B0 | 0x4214 |
+| `bar01` | 100 | 0x42D0 | 0x42EC | 0x436B |
+| `bik01` | 50 | 0x38AD | 0x38C9 | 0x3E99 |
+| `bik02` | 50 | 0x3895 | 0x38B1 | 0x3E81 |
+| `car01` | 50 | 0x37F6 | 0x3812 | 0x3DE2 |
+| `car02` | 50 | 0x3A1C | 0x3A38 | 0x4008 |
+
+**Execution in Unicorn.** Start six bytes before each comparison call.
+With a balance of zero or one DP below the price the profile stays unchanged.
+`bar01` requests message 179 from speaker 22. The four other scripts
+call 0x31DC and issue 0x550 from 0x1730 with slot 1. At the exact
+price, one above it and the cap, the test checks requests 0xA01 (30)
+and 0x980 (199) and supplies zero returns for both. It then runs the
+deduction and stops at 0xA01 (45 in `bar01`, 90 elsewhere). In each
+of 19 builds the test observed 27 payments and 18 refusals.
+
+**Edit a price.** In the [exported code.csv](#edit-script-operands-and-data)
+for `bik01.lzws`, change the value of `mov ax, imm16` at 0x38A7 from
+0x32 to 0x4B and at 0x38C3 from 0xFFCE to 0xFFB5. Leave BX at 0 and
+0xFFFF respectively. The two pairs now encode 75 and −75. For any
+positive 16-bit price P, the second low halfword is 65536 − P.
+Changing only the comparison or only the deduction fails the check.
+
+A separate round trip set the nine prices in table order to 125, 1,
+255, 256, 65535, 75, 51, 32768 and 32767. The base, `shift-ov031`
+and `shift-handoff` builds each received all 45 comparisons and 27
+deductions from the rebuilt PAC. In `bik01` the test rejected a zero
+price, an inconsistent comparison or deduction and a wrong upper
+halfword on either operand. Restoring the CSVs reproduced all five
+compressed scripts and the entire 194-member PAC. Check the displayed
+price and the surrounding scene separately in play.
 
 #### Gate models in crs01
 

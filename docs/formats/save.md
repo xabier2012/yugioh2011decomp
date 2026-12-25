@@ -147,6 +147,7 @@ The in-memory `SYS_` copy starts at 0x0212406c. See
 | Offset | Use |
 | ---: | --- |
 | 0x0022–0x0026 | Five [evaluation weights](../code_progress.md#duel-profile-weights-and-status-reads) initialized to 20. [EvalPlayer](evalplayer.md) adjusts all five together if the new values stay in 5–40. |
+| 0x0028 | [Duel Points](#duel-points-across-saves-and-retries), a four-byte balance initialized to 1,500 |
 | 0x00EC, 0x01C8 | Two `NamedDeck` records selected by mode |
 | 0x0906, 0x116F | [Collection counts and per-card flags](cards.md#collection-and-text-lookups) |
 | 0x23B4 | List flags, including bit 2 set by the collection check |
@@ -177,6 +178,53 @@ It does not write to the cartridge.
 from 2000 and a 10-bit order in bits 14-23. `Save_InitProfile` sets the order
 to 0x3FF for unused entries. These short histories are separate from the two
 `HIST` sections on the cartridge.
+
+### Duel Points across saves and retries
+
+Run the [save check](../../tools/check_story_save.py) with Unicorn.
+
+```sh
+python tools/check_story_save.py build/eur build/eur/shift-ov031 build/eur/shift-handoff
+```
+
+[Save_InitProfile](../../src/main/save.c) initializes `duelPoints` to
+1,500. Starting with that balance and an empty directory, the test
+dispatches [0x601](rpg_ws.md#card-and-dp-rewards) in overlay 31, calls
+`Save_CommitStory`, then loads the result twice. Each normal load supplies
+the starting balance for the next operation.
+
+| Change | Stored DP | Profile, story and directory copy |
+| ---: | ---: | ---: |
+| +10 | 1,510 | 1 |
+| −100 | 1,410 | 0 |
+| +9,999,999 | 9,999,999 | 1 |
+| −9,999,999 | 0 | 0 |
+
+**Observed in all 19 builds.** The writer reads four bytes at offset
+zero, then writes the profile, story and directory in that order. The
+test checks every transfer, the section tags, the profile and story
+CRC32 values and the entire 64 KiB image. Starting at the second commit,
+a separate load uses the new data with the previous directory bytes.
+All three snapshots still select the previous profile and story. This
+models an interruption between complete transfers.
+
+Both load paths read the two directories and the selected profile.
+With mode 1, `Save_Reload` switches to mode 0 and sets `gSaveRetry` for
+the call to `Save_Load`. The test supplies 789 DP and 3,333 at profile
++0xD6. Those values survive the retry while the halfword at +0xD4
+comes from the saved copy. The retry skips the story read. A direct
+`Save_Load` in mode 0 restores the saved DP, both halfwords and the
+story marker at +0x24. Neither path writes to the backup.
+
+The test uses a memory buffer for the cartridge and supplies successful
+locks, readiness, ticks and heap allocations. It skips milestone,
+deck and limit list updates and reports the card tables as loaded.
+It does not simulate a partial device write or run a playable scene.
+The test caught nine injected faults per build in the base,
+`shift-ov031` and `shift-handoff` builds. Four changed a byte in the
+written sections or the other profile. One changed the transfer order.
+Four replaced the normal balance, retry balance, retry halfword or
+story marker after loading.
 
 ## Packed decks
 

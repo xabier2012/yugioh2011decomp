@@ -47,7 +47,7 @@ typedef struct {
     /* 0x000D */ char playerName[21];
     /* 0x0022 */ u8 evaluationWeights[PROFILE_WEIGHT_COUNT];
     /* 0x0027 */ u8 unk_27;
-    /* 0x0028 */ u32 unk_28;
+    /* 0x0028 */ u32 duelPoints;
     /* 0x002C */ u8 unk_2C[2];
     /* 0x002E */ u8 options[10];
     /* 0x0038 */ u8 unk_38[0x54 - 0x38];

@@ -1,7 +1,7 @@
-"""Follow the BYYP card reward scripts through localized table loads and caption return."""
+"""Follow BYYP reward scripts through card grants, captions and the repeat DP bonus."""
 
 import struct
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 import bgtiles
 import card_picture64
@@ -14,6 +14,7 @@ from card_prop import CID_FIRST, INDEX_MASK, RECORD_COUNT
 from check_reward_sprites import RESUME, RewardSprites
 from check_shift import check
 from check_story_dialogue import check_dialogue
+from check_story_dp import REWARD_STARTS, balance, repeat_bonus
 from check_story_text import play_caption
 from message_text import LANGUAGES
 from unicorn import UC_HOOK_CODE
@@ -452,7 +453,8 @@ def reward_cases(branch, stem):
         index = CARDS[cid][0]
         for language, lang in enumerate(LANGUAGES):
             label = f"{stem} reward {lang} " + ("10 DP" if repeat else f"CID {cid:#x}")
-            with branch.case(label, variables):
+            points = balance(branch, REWARD_STARTS[language]) if repeat else nullcontext()
+            with branch.case(label, variables), points:
                 branch.cpu.mem_write(branch.settings, struct.pack("<I", 0xA5A5F85A | language << 8))
                 sprites = select_reward(branch, stem, cid, repeat, lang, index)
                 check("reward selection", story.word(story.state + 0x4E8), 10 if repeat else cid)
@@ -464,6 +466,7 @@ def reward_cases(branch, stem):
                         raise SystemExit("unexpected repeat reward")
                     play_caption(branch, lang, text, profile_bit=0, number=10,
                                  continuation=(0x7C71, 0x888, 0x1D36, (0,)))
+                    repeat_bonus(branch, REWARD_STARTS[language])
                     continue
                 with card_tables(story, lang, cid, index) as name:
                     play_caption(branch, lang, text, profile_bit=0, card=name, continuation=(call + 3, *following))

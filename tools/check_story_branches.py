@@ -15,6 +15,7 @@ import rpg_refs
 import rpg_ws
 from check_shift import check
 from check_story_dialogue import CAPTIONS, caption_cases, dialogue_cases
+from check_story_dp import PAYMENTS, check_bounds, check_payments
 from check_story_rewards import REWARDS, reward_cases
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import (
@@ -36,9 +37,10 @@ WRAPPERS = {
     0x550: (0x1763, 0x174B), 0x551: (0x1772, 0x1781),
     0x552: (0x178C, 0x17CA), 0x554: (0x1815, 0x182E),
     0x556: (0x1853, 0x186C), 0x557: (0x1877, 0x1890),
+    0x601: (0x18CF, 0x18EE), 0x603: (0x1913, 0x1932),
     0x882: (0x1AFD, 0x1AF0), 0x889: (0x1B15, 0x1B24),
     0x900: (0x1D41, 0x1D5A), 0x901: (0x1D65, 0x1D74),
-    0xA01: (0x1F39, 0x1F48),
+    0x980: (0x1DA3, 0x1DB2), 0xA01: (0x1F39, 0x1F48),
 }
 
 # The English fallback has its own string in both branches.
@@ -79,6 +81,7 @@ class StoryBranches:
         self.local_captions = self.caption_ticks = 0
         self.displays = self.card_captions = self.repeat_rewards = 0
         self.reward_frames = self.reward_releases = 0
+        self.dp_rewards = self.dp_limits = self.dp_paid = self.dp_refused = 0
         self.cpu.mem_map(0x07000000, 0x1000)
         self.cpu.mem_map(0x06600000, 0x20000)
         self.cpu.mem_map(0x068A0000, 0x4000)
@@ -91,6 +94,9 @@ class StoryBranches:
             print(f"{root} rewards: {self.displays} card displays, {self.card_captions} card caption returns, "
                   f"{self.repeat_rewards} DP caption returns, {self.reward_frames} sprite frames, "
                   f"{self.reward_releases} sprite releases")
+        if self.dp_rewards or self.dp_paid:
+            print(f"{root} DP: {self.dp_rewards} rewards, {self.dp_limits} boundary cases, "
+                  f"{self.dp_paid} payments, {self.dp_refused} refusals")
         if self.local_captions:
             print(f"{root} local captions: {self.local_captions} script returns, {self.caption_ticks} wait ticks")
         if self.gates or self.missing:
@@ -109,7 +115,7 @@ class StoryBranches:
         self.data = self.story.word(self.vm + 0x24)
 
     def captions(self, stem, script):
-        if stem not in CAPTIONS and stem not in REWARDS:
+        if stem not in CAPTIONS and stem not in REWARDS and stem not in PAYMENTS:
             return
         self.bind(script)
         with self.maps.isolated():
@@ -117,6 +123,10 @@ class StoryBranches:
                 caption_cases(self, stem)
             if stem in REWARDS:
                 reward_cases(self, stem)
+            if stem == "dae05":
+                check_bounds(self)
+            if stem in PAYMENTS:
+                check_payments(self, stem)
 
     def check(self, stem, script):
         if stem not in ("crs01", "dae05"):
@@ -188,7 +198,7 @@ class StoryBranches:
                 cpu.mem_write(flags, profile_flags)
                 resume()
 
-    def expect(self, call, command, *args, resume=None, start=None):
+    def expect(self, call, command, *args, resume=None, start=None, entry=None):
         self.ips, self.results = [], []
         if start is not None:
             self.story.start_map_window(start, self.data)
@@ -196,6 +206,8 @@ class StoryBranches:
             self.story.until(self.story.addr[resume] if resume else self.returned, self.dispatch)
         actual, ip = self.story.command(self.label, self.script.code, self.vm, self.data)
         wrapper, expected_ip = WRAPPERS[command]
+        if entry is not None:
+            wrapper = entry
         check(self.label + " command", actual, command)
         check(self.label + " IP", ip, expected_ip)
         # A jump also advances past its displacement. Require the actual CALL

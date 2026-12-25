@@ -1548,7 +1548,7 @@ BOOL Save_Load(void) {
                     copy = 1;
                 }
             }
-            points = SAVE_PROFILE->unk_28;
+            points = SAVE_PROFILE->duelPoints;
             saved = PROFILE_WORDS_C0[11];
             // Fall back to the profile referenced by the other directory.
             for (i = 0; i < 2; i++, copy ^= 1) {
@@ -1566,7 +1566,7 @@ BOOL Save_Load(void) {
                 }
             }
             if (gSaveRetry && gSaveLoadState == 1) {
-                SAVE_PROFILE->unk_28 = points;
+                SAVE_PROFILE->duelPoints = points;
                 PROFILE_WORDS_C0[11] = saved;
             }
             if (found) {
@@ -1890,7 +1890,7 @@ void Save_InitProfile(void) {
     for (i = 0; i < 8; i++) {
         SAVE_PROFILE->unk_3327[i] = 0;
     }
-    SAVE_PROFILE->unk_28 = 1500;
+    SAVE_PROFILE->duelPoints = 1500;
     SAVE_PROFILE->language = language;
     SAVE_PROFILE->playerName[0] = 0;
     SaveProfile *profile = SAVE_PROFILE;

@@ -2176,6 +2176,12 @@ It reads the script and graphics from the first link or from
 python tools/check_story_exit.py build/eur build/eur/shift-ov031
 ```
 
+**Map setup.** The slot 0 entry of `bar01` starts at 0x5CC0. Run the
+command window at 0x5CC8 through the call at 0x5CEB. Command 0x80
+loads four layers in slot 0. The test stops as the VM clears that
+command and keeps the model and object records, buffers and layer
+lists in memory across the purchase action.
+
 **Declining the offer.** In `bar01`, enter the action at 0x3E24
 with variable 3 set to 989 and flag 0x276D set. The call at 0x322E
 loads `data/npc22_bu01_R` into slot 1 from `RPG2D_BU`. The two
@@ -2192,6 +2198,24 @@ cell and animation banks and leaves the 88-byte controller live.
 The script clears variable 3, writes one to flag 0x276D and
 returns at 0x4441. The VM stops with IP 0x4442.
 
+**Portrait drawing.** The first sequence uses cell 0 with nine
+objects. On exit, sequence 3 uses cell 3 with thirteen. Both are
+single-frame loops. The replay compares 21 draws per slide, including
+the dispatch frame. During the menu, the call at 0x0216C088 draws
+the portrait while the cursor uses the other engine. The replay
+transfers the queued objects with 0x02167CC8 and argument one. It
+compares all 1,024 bytes at 0x07000400 and checks the manager reset.
+
+At 0x02174034 the slot 1 X offset at 0x021C99D4 starts at 272.
+The draw uses the previous position. Four calls to 0x02173FAC each
+move it by at most eight pixels toward zero or back to 272.
+The cell renderer at 0x02167960 adds the NCER offsets to a clamped
+origin. At the outer edge, 128 + 272 becomes 384 before adding
+the object's X. The Y origin is 96. Slot 1 adds 0x1C0 to tile
+indices and one to palette banks. The object priority is three.
+The check also compares tile data at 0x0660E000 and the extended
+palette at 0x068A0200.
+
 **Leaving the field.** The replay then supplies a separate exit
 request. The mode 9 button at 0x0217D740 draws the first two
 objects of `menu_button_jp` on the main engine. It starts 40 pixels
@@ -2204,7 +2228,7 @@ calls the three request handlers directly.
 | Step | Live resources and releases |
 | --- | --- |
 | Field delay | 0x0215F49C changes step 3 to 5 when the counter goes from 0 to −1 on call 21. Mode 9 then waits for 30 updates of the sound timer. |
-| Field cleanup | 0x0216C1C0 calls 0x0216AB44, runs script slot 2 at 0x5FC3 and releases the script. The DP plate and button lose both banks. Two calls to 0x0217736C check the star banks at offsets 0x1C and 0x20 of 0x021C9EAC. Only the first can free them. |
+| Field cleanup | The map sweep frees the layer nodes in order 1, 3, 2 and releases all 20 map blocks including those nodes. 0x0216C1C0 calls 0x0216AB44, runs script slot 2 at 0x5FC3 and releases the script. The DP plate and button lose both banks. Two calls to 0x0217736C check the star banks at offsets 0x1C and 0x20 of 0x021C9EAC. Only the first can free them. |
 | Pending transition | 0x0215F398 frees the two 1,600-byte managers. The 4,096-byte menu map, cursor banks at offsets 0x30 and 0x34 and cursor controller at 0x0C remain allocated. |
 | Overlay change | `Heap_FreeTransitionGroups` releases the map, the cursor and the remaining group 0 controllers, including the portrait controller. The four group 3 model arrays survive until the old heap is destroyed. |
 
@@ -2213,6 +2237,22 @@ Mode 9 requests indices 7 and 18, which load overlay IDs 1 and
 test runs the heap change and checks the order of the file calls,
 the new heap boundary and the installed callback. It intercepts
 overlay I/O, overlay 41 callback changes and audio output.
+
+**Editing the portrait.** Follow the [cursor export steps](#purchase-menu-cursor)
+using `RPG2D_BU/npc22_bu01_r` for the cell, animation and palette
+CSVs. In a separate copy of the ROM, repacking all three edits together
+gave the following results in the linked code.
+
+| File | Edit | Observed result |
+| --- | --- | --- |
+| [NCER](ncer.md) | Move cell 0 object 0 from (64, 0) to (60, 2) | At rest, (192, 96) became (188, 98) in sub OAM. |
+| [NANR](nanr.md) | Change sequence 3 frame 0 from cell 3 to cell 5 | The first four tile indices changed from 612, 620, 622, 626 to 627, 635, 637, 641. |
+| [NCLR](nclr.md) | Set bank 0 color 1 to (25, 4, 19) | The halfword at 0x068A0202 changed from zero to 0x4C99. |
+
+Cells 1 and 3 have identical object attributes, so swapping those two
+does not distinguish the animations here. The edited copy passed
+with `--rom` on the base, `shift-ov028`, `shift-ov031` and
+`shift-handoff`. Restoring the three CSVs reproduced the original ROM.
 
 **Editing the button.** Use the [cursor export steps](#purchase-menu-cursor)
 with `menu_button_jp.lzncer` and `menu_button_jp.lznclr` in
@@ -2224,17 +2264,17 @@ test still uses the original constants. The edited copy passed
 with `--rom` on the base, `shift-ov028`, `shift-ov031` and
 `shift-handoff`. Restoring the two CSVs reproduced the original ROM.
 
-Each of the 19 links passes seven menus in seven languages,
-four timed exits and seven transitions with 102 group releases
-in total. Twenty mutations per link failed on the base,
-`shift-ov031` and `shift-handoff`. These include a missing
-sequence selection, stale slot pointers, changes to both touch
-bounds, a shorter timer and skipped frees.
+Each of the 19 links passes seven menus in seven languages, 732
+sub OAM uploads, four timed exits and seven transitions with 102
+group releases. The base, `shift-ov031` and `shift-handoff` checks
+each rejected 29 instruction changes, including a different X clamp,
+a missing draw, a skipped manager reset and a shorter slot sweep.
 
-**Open.** This replay starts inside field initialization with
-empty model slots. It runs the portrait commands without drawing
-the portrait. DMA, the full scene, overlay entry after the callback
-change and the edited menu in play still need verification.
+**Open.** The replay enters selected map and purchase commands
+separately. It checks resident map layers and uses CPU copies for
+OAM. The full actor setup, DMA, screen composition, overlay entry
+after the callback change and the edited menu in play still need
+verification.
 
 #### Gate models in crs01
 

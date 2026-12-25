@@ -1,4 +1,4 @@
-"""Follow bar01's menu resources through field cleanup and a pending overlay transition."""
+"""Follow bar01 map layers, portraits and menu resources through a field exit."""
 
 import argparse
 import struct
@@ -6,13 +6,16 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import lz
+import nanr
 import ncer
 import ncgr
 import nclr
 import pac
 import rpg_refs
+import rpg_ws
 from check_display_cells import ARGS, expect
 from check_overlay18 import MENU_ROUTES
+from check_reward_sprites import EMPTY, RESET, SUB_OAM
 from check_rpg_paths import RETURN, STACK
 from check_shift import overlays
 from check_story_choice import RESUME, play_choice
@@ -300,6 +303,63 @@ class Exit(Cursor):
         expect("active sequence", self.word(self.addr["data_ov031_021c99f0"] + 16), sequence)
         expect("playing portrait", self.word(self.portrait_animator + 12), 1)
 
+    def portrait_objects(self, members):
+        cells, animation, tiles, colors = (lz.decompress(blob) for blob in members.values())
+        ncer.export_csv(cells, tiles)
+        sheet = ncgr.layout(tiles)
+        pix = tiles[0x30:0x30 + sheet.byte_count]
+        colors = b"".join(colors[p:p + 2] for p in nclr.color_offsets(colors).values())
+        expect("portrait tiles", self.cpu.mem_read(0x0660E000, len(pix)) == pix, True)
+        expect("portrait colors", self.cpu.mem_read(0x068A0200, len(colors)) == colors, True)
+        mapping, offsets = ncer.layout(cells)
+        expect("portrait mapping and depth", (mapping, sheet.depth), (2, 8))
+        sequences, _ = nanr.parse(animation, ncer.cell_count(cells))
+        self.portraits = {}
+        for seq in (0, 3):
+            anim = sequences[seq]
+            expect("static portrait loop", (anim.mode, anim.playback, len(anim.frames)), (nanr.CELL, 2, 1))
+            cell = int.from_bytes(anim.frames[0][1], "little")
+            self.portraits[seq] = [struct.unpack_from("<3H", cells, off)
+                                   for (index, _), off in offsets.items() if index == cell]
+        self.sub_manager = self.addr["data_ov031_021b8400"]
+        self.sub_buffer = self.addr["data_02129820"] + 0x640
+        self.portrait_x = 272
+        expect("initial portrait X", self.word(self.addr["data_ov031_021c99d0"] + 4), self.portrait_x)
+        self.portrait_frames = 0
+
+    def transfer_portrait(self, sequence, target):
+        cpu = self.cpu
+        count = self.sub_manager + 8
+        objects = self.portraits[sequence]
+        expect("sub object count", self.word(count) & 0xFFFF, len(objects))
+        saved = cpu.context_save()
+        try:
+            self.call("func_ov031_02167cc8", 1)
+        finally:
+            cpu.context_restore(saved)
+        expected = bytearray(RESET if self.portrait_frames else EMPTY)
+        # The draw origin is clamped before the NCER offsets are applied.
+        origin = min(384, self.portrait_x + 128)
+        for i, (a, b, c) in enumerate(objects):
+            attr0 = (a & 0xFF00) | ((a + 96) & 255)
+            attr1 = (b & 0xFE00) | ((b + origin) & 511)
+            attr2 = ((c + 0x1C0) & 0x3FF) | 0xC00 | ((c + 0x1000) & 0xF000)
+            struct.pack_into("<3H", expected, i * 8, attr0, attr1, attr2)
+        actual = cpu.mem_read(SUB_OAM, 1024)
+        if actual != expected:
+            i = next(i for i, (u, v) in enumerate(zip(actual, expected)) if u != v)
+            raise SystemExit(f"portrait frame {self.portrait_frames} byte {i}: got {actual[i]}, expected {expected[i]}")
+        expect("sub manager reset", self.word(count) & 0xFFFF, 0)
+        expect("sub buffer reset", cpu.mem_read(self.sub_buffer, 1024) == RESET, True)
+        self.portrait_x += max(-32, min(32, target - self.portrait_x))
+        expect("portrait X", self.word(self.addr["data_ov031_021c99d0"] + 4), self.portrait_x)
+        expect("portrait Y", self.word(self.addr["data_ov031_021c99e0"] + 4), 0)
+        self.portrait_frames += 1
+
+    def frame(self, phase, cursor):
+        super().frame(phase, cursor)
+        self.transfer_portrait(0, 0)
+
     def portrait_slide(self, call, mode):
         b = self.branches
         b.expect(call, 0x554, 1, mode)
@@ -307,7 +367,16 @@ class Exit(Cursor):
         expect("portrait slide mode", self.word(self.addr["data_ov031_021c99b0"] + 4), mode)
         b.expect(0x326B if mode == 2 else 0x32F6, 0xA01, 20)
         self.until(b.dispatch, RETURN)
-        self.maps.check_wait(b.vm, 20)
+        sequence, target = (0, 0) if mode == 2 else (3, 272)
+
+        def draw():
+            self.call("func_ov031_02174034")
+            self.transfer_portrait(sequence, target)
+
+        # The dispatch frame draws once before the 20 unblocked wait ticks.
+        draw()
+        self.maps.check_wait(b.vm, 20, draw=draw)
+        expect("slide target", self.portrait_x, target)
         self.cpu.reg_write(UC_ARM_REG_SP, STACK)
         self.cpu.reg_write(UC_ARM_REG_LR, RETURN)
 
@@ -326,8 +395,9 @@ class Exit(Cursor):
         stem = "data/npc22_bu01_R"
         expect("bar01 portrait", cpu.mem_read(b.base + 0x261A, len(stem) + 1), stem.encode() + b"\0")
         before = self.maps.heap_blocks()
-        with self.packed(stem, "RPG2D_BU"):
+        with self.packed(stem, "RPG2D_BU") as members:
             b.finish(limit=5000000)
+        self.portrait_objects(members)
         banks = [self.word(cells), self.word(anim)]
         self.portrait_animator = self.word(controller)
         expect("portrait blocks", self.maps.heap_blocks() - before, {*banks, self.portrait_animator})
@@ -369,16 +439,48 @@ class Exit(Cursor):
         expect("variable after decline", self.call("Save_GetVariable", 3, thumb=True), 0)
         expect("flag after decline", self.call("Save_GetVariable", 0x276D, thumb=True), 1)
 
+    def load_bar(self, script, rows):
+        """Keep all four map layers live while the separate purchase action runs."""
+        b, addr = self.branches, self.addr
+        target = next(row.target for row in rows if row.slot == 0)
+        load, = rpg_ws.map_loads(script.code, target)
+        expect("bar01 map window", (target, load.start, load.call, load.slot), (0x5CC0, 0x5CC8, 0x5CEB, 0))
+        b.expect(load.call, 0x80, load.slot, *load.arguments, start=load.start)
+        self.check_model("bar01", script, b.dispatch, b.base, b.data, expected_slot=0, kind="scene")
+        # Let the VM clear 0x80, then stop before it interprets the next command.
+        self.until(addr["func_ov031_02162c88"] + 0x10C, b.returned + 12)
+        self.cpu.reg_write(UC_ARM_REG_SP, STACK)
+        self.cpu.reg_write(UC_ARM_REG_LR, RETURN)
+        layer, = self.maps.live
+        expect("map layers, nodes and blocks", (layer.count, sum(bool(n) for n in layer.nodes), len(layer.blocks)),
+               (4, 3, 20))
+        return layer
+
+    def check_bar_release(self, layer):
+        released = self.releases[self.release_start:self.release_start + len(layer.blocks)]
+        expect("layer list sweep", released[:3], [layer.nodes[i] for i in (0, 2, 1)])
+        expect("released map blocks", set(released), layer.blocks)
+        expect("empty layer lists", [self.word(head) for head in self.maps.heads], [0, 0, 0])
+        for i in range(layer.first, layer.first + layer.count):
+            for base, stride in ((self.maps.objects, 0x664), (self.maps.models, 0x64)):
+                expect("free model or object", self.cpu.mem_read(base + i * stride + 4, 1)[0], 0)
+        self.release_start += len(released)
+
     def check_entries(self, stem, script, rows):
         b, addr = self.branches, self.addr
         language, answer, mode, touch, stars = self.case
         b.bind(script)
         with self.maps.isolated(), b.case(f"{stem} exit {language}", {3: 989, 0x276D: 1}):
+            layer = self.load_bar(script, rows)
             self.call("func_ov031_02166b24")
             self.prepare_scene()
             plate, _ = self.asset("func_ov031_0217d1b8", "data/DP_plate", self.dp, (12, 16, 4), 0x1480, 0x60)
             button, cells = self.asset("func_ov031_0217d53c", "data/menu_button_JP", self.button, (12, 16, 4), 0x1F80, 0x80)
             self.decline(language, answer)
+            expect("wait and menu frames", self.portrait_frames, 42 + self.uploads)
+            for site, data in layer.records.items():
+                if self.cpu.mem_read(site, len(data)) != data:
+                    raise SystemExit(f"bar01 changed a live map record at {site:#x}")
             self.cursor = self.words(self.owner, 0x30, 0x34, 12)
             self.menu_map = self.word(self.state + 0x5A8)
             expect("menu map size", self.word(self.menu_map - 12), 4096)
@@ -411,7 +513,7 @@ class Exit(Cursor):
             }
             script_blocks = self.words(self.state, 0x6B4, 0x6B0)
             direct = [block for pair in widgets for block in pair[:2]] + list(script_blocks)
-            self.maps.check_heap(self.retained | self.survivors | set(self.managers) | set(direct))
+            self.maps.check_heap(self.retained | self.survivors | set(self.managers) | set(direct) | layer.blocks)
             if mode == 9:
                 self.menu_input(cells, touch)
             else:
@@ -425,6 +527,7 @@ class Exit(Cursor):
             expect("bar01 slot 2", self.entries_seen, [(0x5FC3, 0, 0)])
             expect("exit script command", self.commands, [1])
             expect("script stopped", (self.word(b.vm + 0x14), self.word(b.vm + 0x48) & 0xFFFF), (0, 0x19))
+            self.check_bar_release(layer)
             expect("scene releases", self.releases[self.release_start:], direct)
             for widget in (self.dp, self.button):
                 expect("cleared widget banks", self.words(widget, 12, 16), (0, 0))
@@ -455,12 +558,14 @@ def main():
     routes = [(9, False), (9, True), (9, True), (9, False), (10, False), (11, False), (12, False)]
     for root in args.links:
         table = overlays((root / "yugioh2011_eur.nds").read_bytes())
-        count = 0
+        count = frames = 0
         for i, (language, (mode, touch)) in enumerate(zip(LANGUAGES, routes, strict=True)):
             case = language, (1, 10)[i % 2], mode, touch, i % 2 == 0
-            count += Exit(root, files).verify_exit(root, table, case)
+            replay = Exit(root, files)
+            count += replay.verify_exit(root, table, case)
+            frames += replay.portrait_frames
         print(f"{root} story exit OK: 7 portrait releases, 7 menus, 4 sound countdowns, "
-              f"7 transitions, {count} group releases")
+              f"7 transitions, {count} group releases, {frames} sub OAM uploads, 28 map layers")
 
 
 if __name__ == "__main__":

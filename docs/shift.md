@@ -3815,6 +3815,30 @@ with fresh input and playback in the base, `shift-ov003` and
 `shift-handoff` builds. All 96 runs preserved the field and effect
 checks across 51 ticks. This experiment excludes the control input update.
 
+**Timer highlight on the last draw.** The same 96 cases also ran
+with [timer sprites](#duel-timer-sprites) enabled during 0x0216E41C.
+The guard at 0x0228FA60 starts at 9 even though `gGameState + 0xB80`
+starts at zero. Keep the guard and both queue flags live. For each
+draw, set `gGameState + 0x38` to the tick and use the eight time
+triples from [the timer check](../tools/check_lesson_oam.py) in a
+cycle. Enable the timer, use mode 2 on ticks 12, 28 and 44 and mode 1
+otherwise. Set 0x022956C4 + 0xCE8 to 3 when bit 1 of the tick is set
+and to zero otherwise. Inject 1 at 0x022943F8 + 0x154 before each
+timer draw and restore the changed fields before drawing the effect.
+
+On ticks 0–49 the word at 0x0229A360 + 0x0C is 1. Both player queries
+at 0x021BAD9C return early and the injected word keeps the left timer
+highlighted. On tick 50 the queue has cleared. The first call to
+0x0214B490 clears the word at 0x022943F8 + 0x154 at 0x0214B4A0,
+so the left timer uses palette 2. With fresh input both player
+queries poll 54 then 55. On playback the active player's mode is
+4 at 0x0229911C + 4 × player. Its query polls only 54. In the first
+automatic case on the base link, returning zero immediately from
+the poll lost that write and left palette 3 in place of palette 2.
+The two OAM images were checked after each field draw. This
+experiment supplies the clock values and leaves natural countdown
+and control input for an in-game check.
+
 #### Hand card previews
 
 ```sh

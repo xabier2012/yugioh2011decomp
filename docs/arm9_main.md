@@ -36,7 +36,7 @@ handler; what the device is, and whether the block is a library, is open.
 | 0x02000000-0x02000c5c | ARM, Thumb | Startup (`Entry` at 0x02000800) and the `[SDK+...]` library tags (0x02000bab-0x02000c50) | ROM header entry point; strings | verified |
 | 0x02000c5c-0x02009cc4 | Thumb, some ARM | Game code including [FW advances and glyph lookup](formats/fw_font.md) at 0x02002328 and 0x02002478 | strings and ARM9 reader checks | likely |
 | about 0x02009cc4-0x0200ca40 | Thumb | `kt_net_adhoc.c`, `kt_net_adhoc_call.c`, `kt_net_adhoc_wmapi.c`: an ad-hoc wireless module that keeps its source file names for error reports | 52 of the 101 functions from 0x02009cc4 to 0x0200c9cc load one of the three names; the exact ends are open | likely |
-| 0x0200ca40-0x020310e4 | Thumb | Game code: GameSpy keys and ranking queries (0x020106a0, 0x02014990), deck and enemy files (0x02018108, 0x0201ae84), 2D duel graphics (0x02017bf8-0x02021e04), card data loaders for `bin2/CARD_*.bin` (0x020297c4-0x0202bb2c), cartridge saves and shared overlay state (0x0202bb90-0x020310e4) | strings, callers and matched code | verified for the functions named |
+| 0x0200ca40-0x020310e4 | Thumb | Game code: GameSpy keys and ranking queries (0x020106a0, 0x02014990), deck and enemy files (0x02018108, 0x0201ae84), 2D duel graphics and card information (0x02017bf8-0x02022d70), card data loaders for `bin2/CARD_*.bin` (0x020297c4-0x0202bb2c), cartridge saves and shared overlay state (0x0202bb90-0x020310e4) | strings, callers and matched code | verified for the functions named |
 | 0x020310e4-0x0203c324 | ARM | First library; refers to the sound archive `ds_data_hed.sdat` (0x020316e4) | strings | open |
 | 0x0203c324-0x0205334c | ARM, some Thumb | TwlSDK FX math (`MTX_*`, `VEC_*`, 0x0203c33c-0x0203ddc8 at least), NitroSystem G2D, G3D and its VRAM managers (`NNS_G3dInit` at 0x0204abe8, `NNS_Gfd*` at 0x0204f308-0x0204f6e8), and at the end TwlSDK OS (lock IDs and the `OS_SPrintf` family at 0x02050868-0x02050958) | the functions named below; IO register constants for the rest | verified for the functions named; the limits between the libraries are open |
 | 0x0205334c-0x0206fac0 | Thumb | Nintendo Wi-Fi Connection: DWC (`nas.nintendowifi.net`, `dwc_*` match keys, `gamestats`), GameSpy SDK, HTTP client | strings | verified for the functions named |
@@ -189,6 +189,7 @@ name also rests on its neighbours or on how it is called. Sorted by address.
 | 0x0208be8c | `TP_GetCalibratedPoint` | TwlSDK TP | Preserves contact and validity, transforms both axes and clamps to 0–255 and 0–191 when calibration is enabled. | verified |
 | 0x0208c43c | `PM_GoSleepMode` | TwlSDK PM | Runs callbacks around the wait, saves interrupt state and passes the trigger flags and combined key logic and mask to 0x0208C168. The lid handlers and notice loops pass (12, 0, 0). | verified behavior, likely name and parameter roles |
 | 0x0208c988 | `STD_CopyString` | TwlSDK STD | `(dest, src)`: copies up to the terminator and returns `dest`. The first of a block of string functions (up to 0x0208cd20) that has size-limited copies and concatenations returning the length of the source; the SDK's FS code uses them for its paths | likely |
+| 0x0208cac4 | `STD_GetStringLength` | TwlSDK STD | Counts bytes up to the first NUL. Aligns the pointer and tests words using 0x7f7f7f7f. Called by four neighbors in this block and twice by the [marker search](#card-panel-statistics). | verified behavior, likely name |
 | 0x0208cbbc | `STD_CompareString` | TwlSDK STD | `(a, b)`: compares a word at a time once aligned and returns the difference of the first two bytes that differ. Same block | likely |
 | 0x02093124, 0x02093170 | `memcpy`, `memset` | MSL | Copy bytes or fill with the low byte of the value (helper at 0x020931ec). Both return the original destination | verified |
 | 0x020949c4, 0x020949ec | `rand`, `srand` | MSL | `seed = seed * 1103515245 + 12345`, returning `(seed >> 16) & 0x7FFF`; and the store of the seed | verified |
@@ -260,6 +261,7 @@ and `libs/msl/include/`.
 | 0x020202a4-0x020208b0 | [Card panel resources](../src/main/card_info_resources.c) and [animations](../src/main/card_info_animation.c) | Release queued files, manage three animations, set texture coordinates and control both background engines. | [Nine functions in C](#card-information-panel), original quad renderer at 0x020202ac-0x020204fc |
 | 0x020208b0-0x02020cdc | [Card panel setup](../src/main/card_info_panel.c) | Initialize the panel, select background or sprite graphics, load link icons and request a refresh. | Nine functions in C, 1,068 code bytes, 172 path bytes, 180 BSS bytes and 72 relocations |
 | 0x02021140-0x02021e04 | [Card panel pages and icons](../src/main/card_info_pages.c) | Card, field cursor, name and description rendering, page controls, indicator, sprite attributes and [icons](#card-panel-icons). | [23 functions in C](#card-names-and-page-indicators), 3,268 code bytes, 336 data bytes, 92 calls and 60 data references in the code |
+| 0x02021e04-0x02022380 | [Card panel statistics](../src/main/card_info_stats.c) | [Statistics, timers and description marker search](#card-panel-statistics). | Three functions in C, 1,402 code bytes plus two bytes of alignment, 208 data bytes, 67 calls and 17 data references |
 | 0x02022bf4-0x02022d70 | [Card panel helpers](../src/main/card_info.c) | Link icon, animation cleanup, description mask and access to nine shared words at 0x021115b8. | Seven functions in C, original file boundary open |
 | 0x02022d70-0x02023750 | `src/main/card_lists.c` | Frames, types, artworks, names, summoning conditions, Spell Speeds, turn counts, level-up lines and Speed Spells. The 39 tables occupy 0x0209ba10-0x0209c56c. No caller for the 12 cids at 0x0209bacc has been found. The preceding function at 0x02022d08 shares globals with 0x02022cec and 0x02022cb8, and the preceding table at 0x0209b984 is used at 0x02022180 | verified code and data, original file boundary likely |
 | 0x02023750-0x020240f0 | `src/main/card_archetype.c` | The archetypes: 112 tests reached by number through `Card_IsInArchetype` (table `sArchetypeChecks`) and eight more functions outside the table, nearly all a binary search of one list of cids (`.rodata` 0x0209c56c-0x0209d298). `include/card_archetype.h` labels 105 of the 112 (`ARCHETYPE_*`) | verified (code); names from the lists, see Names |
@@ -484,8 +486,8 @@ writes only 31 columns of each map row, or 29 with a link. The other
 columns retain their previous contents. The width is the pen's final
 x plus 12, rounded down to eight pixels. A fitting name starts at
 half the spare width in whole tiles. In sprite mode the routine sets
-slot 3 to 1. Both paths reset the counter at panel +0x10. The update
-at 0x020222f0 wraps this counter at the name width plus 96.
+slot 3 to 1. Both paths reset the counter at panel +0x10. [CardInfo_UpdateTimers](#card-panel-statistics)
+wraps this counter at the name width plus 96.
 
 Japanese names come from a writable copy returned by `Card_GetRubyName`.
 For a `$Rbase(reading)` tag, the two runs are counted in two-byte steps
@@ -590,6 +592,72 @@ Ten individual memory changes were rejected on the base, `shift` and
 `shift-ov003` links. They replaced the first pointer in each suffix
 table, changed a Y coordinate, the key bias, the genre limit or the
 extra map tile, or skipped one of three graphics transfers.
+
+### Card panel statistics
+
+[CardInfo_DrawStats](../src/main/card_info_stats.c) runs at 0x02021e04.
+The three calls in `CardInfo_UpdateCard` are at 0x02020daa, 0x02020dde
+and 0x02020e12. In mode 1 only the background panel receives CID zero.
+The sprite panel keeps the incoming CID even while the stored ID is zero.
+
+**Background.** The second layer gets the [genre icons](#card-panel-icons)
+on rows 20 and 21 and the attribute and statistics on rows 22 and 23.
+Bit 15 of the internal ID selects ATK and DEF. The two strings start
+at x = 1 and 71 in a 17 × 2 tile page. Each value uses four characters,
+with a question mark for the unknown value. With bit 15 clear, the same
+columns hold a two-tile-wide icon and a 15 × 2 page for the icon label.
+
+For levels, `/trunk/info_icon.LZ5bg` supplies seven tiles at 0x13e
+and palette 12. Tile 0x140 goes on row 6 in column 8 for levels of
+at least ten. A smaller level moves the star right one tile and fills
+the three exposed positions with the cleared tile 0x13e. The 3 × 3
+number starts one row above and one column right of the star.
+
+`TextPage_SetAdvances` at 0x02003484 stores the low bytes of its
+arguments in words at +0x18 and +0x1c. The text loop at 0x02006274
+uses them for the glyph and line steps when nonzero. ATK and DEF
+use an eight-pixel step. The numeric runs temporarily set
+`gTextSingleByte` at 0x020b2470, also read as `gTextState[2]`.
+
+**Sprites.** The first layer still receives the attribute and type
+map entries. Bit 15 or a cursor zone below 5 selects the race and
+sets slot 0. Otherwise the panel requests a spell/trap icon. Both
+paths mark slots 4, 7 and 8 and leave the level tiles untouched.
+
+**Timers and markers.** Overlays 6, 8, 10 and 11 call
+`CardInfo_UpdateTimers` at 0x020222f0. It increments the indicator
+timer only while enabled. The name timer also requires a card.
+The draw loop at 0x02022380 calls `CardInfo_FindDescriptionMarker`
+at 0x02022834, 0x0202286e and 0x020228a4. It searches by byte,
+using one byte if the second key byte is zero and two otherwise.
+It returns the first matching address or NULL. The caller's first
+key is `81 9c` at 0x020ab350.
+
+**Replay.** The [statistics cases](../tools/check_card_info_stats.py)
+use the linked card lookups, formatting, tilemap writes, PAC lookup,
+decompression and CPU transfers. The test supplies card tables,
+English labels, genre and font reads and graphics I/O. For background
+records it compares the rendered tiles against the [FW glyphs](formats/fw_font.md#itcm-glyph-drawing),
+including outlines and the blank space after each page. The synthetic
+masks and caller probes compare text arguments at the renderer entry.
+The caller probes skip name drawing and stop when the statistics
+routine returns. Composition in a duel remains open.
+
+```sh
+python tools/check_card_info.py build/eur build/eur/shift-ov003 --all-cards
+```
+
+This checks all 4,305 background records plus the empty record on
+both links. The default sample includes levels 9 and 10 and all four
+known/unknown ATK and DEF combinations. Both runs also check all
+three calls in both background and sprite mode, eight sprite cases, 66 genre
+masks, 16 timer states and 28 marker searches at four alignments.
+In separate Unicorn runs on the base, `shift` and `shift-ov003`,
+the checks rejected ten changes in memory. Eight altered the DEF
+position, genre cap, level threshold, timer period, marker branch,
+first genre bit, unknown ATK string and DEF field width. Returning
+early from either the foreground or the outline routine in ITCM
+also caused a pixel mismatch.
 
 ### Names
 

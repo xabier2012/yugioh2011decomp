@@ -1126,6 +1126,29 @@ frame numbers at 0x0209b8d0 are the local initializer copied by
 initializer and the one at 0x0209b8dc. The [resource order](toolchain.md#data-verified-with-dsi12p1-and-the-flags-above)
 also affects the quad renderer in the intervening original object.
 
+### Card panel statistics strings
+
+The [statistics unit](../src/main/card_info_stats.c) owns the genre
+order at 0x0209b984 and the six writable strings at 0x020ab2e4.
+The literal loads at 0x0202216c–0x02022178 reference the ATK and DEF
+strings. The loads at 0x020222dc and 0x020222e8 select the star path
+and level format. Preserve the word alignment of each string in the
+68-byte structure. Preview these folds with `-n` before `fold-symbol`
+on the original labels.
+
+```sh
+python tools/dsd_fix.py fold-symbol main data_020ab2f0 data_020ab2e4
+python tools/dsd_fix.py fold-symbol main data_020ab2f8 data_020ab2e4
+python tools/dsd_fix.py fold-symbol main data_020ab304 data_020ab2e4
+python tools/dsd_fix.py fold-symbol main data_020ab30c data_020ab2e4
+python tools/dsd_fix.py fold-symbol main data_020ab324 data_020ab2e4
+```
+
+Name the bases `sCardInfoGenreBits` and `sCardInfoStats` and mark
+both local. Keep `gTextSingleByte` at 0x020b2470 as a separate symbol.
+The statistics code loads this address directly at 0x02022164 and
+0x020222e4. Access through the base at 0x020b2468 changes the code.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

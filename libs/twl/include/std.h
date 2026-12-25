@@ -7,8 +7,9 @@
 
 #include "types.h"
 
-// strcpy and strcmp.
+// strcpy, strcmp and strlen.
 char *STD_CopyString(char *dest, const char *src);
 s32 STD_CompareString(const char *a, const char *b);
+s32 STD_GetStringLength(const char *text);
 
 #endif // TWL_STD_H

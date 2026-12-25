@@ -1,50 +1,73 @@
 #!/usr/bin/env python3
-"""Check FW glyph pointers and cached advances with the linked ARM9 readers."""
+"""Check the linked ARM9 font readers and ITCM glyph drawing routines."""
 
 import argparse
-import re
 import struct
 from pathlib import Path
 
 import fw_font
 import pac
+from check_display_cells import Machine
 from check_shift import check
-from unicorn import UC_ARCH_ARM, UC_MODE_ARM, Uc
-from unicorn.arm_const import (
-    UC_ARM_REG_LR,
-    UC_ARM_REG_PC,
-    UC_ARM_REG_R0,
-    UC_ARM_REG_R1,
-    UC_ARM_REG_SP,
-)
 
 BASE = 0x02200000
-RETURN = 0x023F8000
+
+
+def check_glyph_draws(machine):
+    """Call the seven ITCM glyph routines with a four-bit ramp and a blank background."""
+    src, dest = BASE, BASE + 0x1000
+    cpu = machine.cpu
+    columns = 8
+    buf_size = columns * 8 * 32
+    draws = 0
+    for name, linear, bank, threshold, span in (
+        ("func_01ff8000", False, None, False, 1),
+        ("func_01ff8244", False, None, True, 1),
+        ("func_01ff8520", False, None, True, 3),
+        ("func_01ff884c", False, 7, False, 1),
+        ("func_01ff8dac", False, 7, True, 3),
+        ("func_01ff93bc", True, None, False, 1),
+        ("func_01ff95ec", True, None, True, 1),
+    ):
+        for size in (8, 10, 12, 14):
+            ramp = bytes((x + 3 * y) % 16 for y in range(size) for x in range(size))
+            cpu.mem_write(src, fw_font.pack(ramp) + bytes(8))
+            for x in range(8):
+                y = 7
+                expected = bytearray(buf_size * 2)
+                for i, nibble in enumerate(ramp):
+                    value = int(nibble >= 4) if threshold else nibble
+                    if not value:
+                        continue
+                    py = y + i // size
+                    for dx in range(span):
+                        px = x + i % size + dx
+                        if linear:
+                            index = py * columns * 8 + px
+                        else:
+                            index = (py // 8 * columns + px // 8) * 64 + py % 8 * 8 + px % 8
+                        expected[index] = value if bank is None else bank * 16 + value
+                image = fw_font.pack(expected) if bank is None else bytes(expected[:buf_size])
+                cpu.mem_write(dest - 4, b"ZZZZ" + bytes(buf_size) + b"ZZZZ")
+                args = (columns, dest, size // 2)
+                if bank is not None:
+                    args = (bank, *args)
+                machine.call(name, src, x, y, size, *args, limit=20000)
+                actual = cpu.mem_read(dest - 4, buf_size + 8)
+                check(f"{name} size {size} x={x}", actual == b"ZZZZ" + image + b"ZZZZ", True)
+                draws += 1
+    return draws
 
 
 def verify(root, members):
-    symbols = (root / "arm9.o.xMAP").read_text()
-    addresses = {
-        name: int(addr, 16)
-        for addr, name in re.findall(
-            r"^\s*([0-9A-F]{8}) [0-9A-F]{8} \.(?:text|bss)\s+(\w+)\s", symbols, re.M
-        )
-    }
-    cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
-    cpu.mem_map(0x02000000, 0x400000)
-    cpu.mem_write(0x02000000, (root / "build/arm9.bin").read_bytes())
+    machine = Machine(root, duel=False, hooks=[])
+    addresses = machine.addr
+    cpu = machine.cpu
+    cpu.mem_map(0x01FF8000, 0x8000)
+    cpu.mem_write(0x01FF8000, (root / "build/itcm.bin").read_bytes())
 
     def word(address, value):
         cpu.mem_write(address, struct.pack("<I", value))
-
-    def call(name, code, size):
-        cpu.reg_write(UC_ARM_REG_R0, code)
-        cpu.reg_write(UC_ARM_REG_R1, size)
-        cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
-        cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
-        cpu.emu_start(addresses[name] | 1, RETURN, count=500)
-        check(name, cpu.reg_read(UC_ARM_REG_PC), RETURN)
-        return cpu.reg_read(UC_ARM_REG_R0)
 
     state = addresses["gTextState"]
     word(state + 0x24, 0)
@@ -65,13 +88,14 @@ def verify(root, members):
         for slot, code in enumerate(codes):
             label = f"{name} {code:#x}"
             check(label, fw_font.locate(font, code)[0], slot)
-            pointer = call("func_02002478", code, font.size)
+            pointer = machine.call("func_02002478", code, font.size, limit=500)
             check(label, pointer, BASE + font.offset(slot))
             pointers += 1
             if font.latin:
-                check(label, call("func_02002328", code, font.size), advances[slot])
+                check(label, machine.call("func_02002328", code, font.size, limit=500), advances[slot])
                 widths += 1
-    print(f"{root} OK: {pointers} FW glyph pointers, {widths} Latin advances")
+    draws = check_glyph_draws(machine)
+    print(f"{root} OK: {pointers} FW glyph pointers, {widths} Latin advances, {draws} ITCM glyph draws")
 
 
 def main():

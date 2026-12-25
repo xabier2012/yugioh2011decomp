@@ -153,6 +153,7 @@ typedef struct {
 extern const u16 gTextGrayPalette[16];
 extern const s16 data_0209d568[]; // 4096 {sin, cos} pairs, 1.3.12 fixed point (0x1000 = 1.0)
 extern s32 gTextState[]; // The text renderer also accesses later words through this base.
+extern BOOL gTextSingleByte; // Also accessed as gTextState[2].
 extern GameState gGameState;
 extern DuelSetup gDuelSetup;
 extern DisplayTransfer gDisplayTransfers[DISPLAY_TRANSFER_COUNT]; // gGameState.transfers

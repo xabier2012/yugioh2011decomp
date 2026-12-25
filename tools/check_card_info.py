@@ -8,6 +8,7 @@ import lz
 import pac
 from check_card_info_icons import check_panel_icons
 from check_card_info_pages import check_panel_updates
+from check_card_info_stats import check_panel_stats
 from check_card_info_text import check_panel_text
 from check_display_cells import ARGS, FILES, SCRATCH, Machine, expect
 from check_pac_io import lookup, start_cache
@@ -387,7 +388,7 @@ def gates(m):
         cpu.hook_del(handle)
 
 
-def run(root):
+def run(root, all_cards=False):
     setup = PanelSetup(root)
     for layer in (1, 2, 7):
         for mode in range(4):
@@ -397,6 +398,7 @@ def run(root):
     files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
     paths = check_panel_icons(root, files)
     check_panel_text(root, files)
+    records = check_panel_stats(root, files, all_cards)
     m = Panel(root, assets(root, setup.paths, files))
     del files
     gates(m)
@@ -411,11 +413,14 @@ def run(root):
           "128 cursor checks, 128 page checks, 32 overlay 8 calls, "
           "6 caller cases, 48 scroll writes or skips, 2 icon sequences, "
           "7 names, 20 description cases, 324 indicator ticks, 16 OBJ modes, "
-          f"{paths} icon paths, missing rarity bitmap confirmed")
+          f"{paths} Duel2D paths, {records} BG pixel checks including blank, 8 sprite cases, 6 statistics calls, "
+          "66 genre masks, 16 timer checks, 28 marker searches, missing rarity bitmap confirmed")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("roots", type=Path, nargs="+", help="linked BYYP builds to check")
-    for root in parser.parse_args().roots:
-        run(root)
+    parser.add_argument("--all-cards", action="store_true", help="check BG statistics for every card")
+    args = parser.parse_args()
+    for root in args.roots:
+        run(root, args.all_cards)

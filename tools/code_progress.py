@@ -23,7 +23,10 @@ RANGES = {
         (0x0200CA40, 0x020310E4, "game"),
         (0x020310E4, 0x0209B288, "library"),
     ),
-    "itcm": ((0x01FF9B54, 0x01FF9C64, "library"),),
+    "itcm": (
+        (0x01FF8000, 0x01FF98C4, "game"),
+        (0x01FF9B54, 0x01FF9C64, "library"),
+    ),
     "ov000": (
         (0x02141700, 0x02142034, "game"),
         (0x02145F58, 0x0214600C, "game"),

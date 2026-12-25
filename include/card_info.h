@@ -22,6 +22,17 @@
 #define CARD_INFO_BG_TEXT_SIZE     0x2D20
 #define CARD_INFO_OBJ_MAPPING_UNIT 128
 
+#define CARD_INFO_ICON_TILE_BYTES     32
+#define CARD_INFO_ICON_TILES          4
+#define CARD_INFO_ICON_PALETTE_BYTES  32
+#define CARD_INFO_ATTRIBUTE_TILE      0x111
+#define CARD_INFO_ATTRIBUTE_PALETTE   1
+#define CARD_INFO_TYPE_TILE           0x115
+#define CARD_INFO_TYPE_PALETTE        2
+#define CARD_INFO_GENRE_FIRST_TILE    0x119
+#define CARD_INFO_GENRE_FIRST_PALETTE 3
+#define CARD_INFO_GENRE_ICON_COUNT    35
+
 typedef struct {
     /* 0x00 */ BOOL useSprites;
     /* 0x04 */ BOOL drawAnimations;
@@ -171,6 +182,9 @@ void CardInfo_LoadGenreIcon(s32 slot, s32 index);
 void CardInfo_LoadInfoSprites(void);
 void CardInfo_DrawInfoSprite(s32 index);
 void CardInfo_LoadExtraIcon(void);
+void CardInfo_DrawStats(s32 cid);
+BOOL CardInfo_UpdateTimers(void);
+char *CardInfo_FindDescriptionMarker(const char *key, char *text);
 
 void CardInfo_DrawLinkIcon(void);
 void CardInfo_SetDuelMode(s32 mode);

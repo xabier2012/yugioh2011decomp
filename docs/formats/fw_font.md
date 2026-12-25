@@ -75,6 +75,40 @@ non-Korean wide mode and calls the linked Thumb routines for all
 22,517 slots and 1,024 advances. The base, mod and 17 shift links
 agreed. This bypasses file loading and screen rendering.
 
+### ITCM glyph drawing
+
+The same command runs 224 direct draws in the linked ITCM. The
+[ownership map](../code_progress.md#current-map) groups these seven
+Thumb routines with the game's text renderer. Each call receives a
+packed four-bit glyph, x, y and size, followed by the palette bank
+for eight-bit output, page width in tiles, destination and source
+row stride in bytes. The two banked routines use a value taken from
+`gTextState + 0x18` by their callers.
+
+| Entry | Calls from main | Destination | Nonzero output on a cleared page |
+| --- | --- | --- | --- |
+| 0x01FF8000 | 0x02005CEA, 0x02005E66 | Tiled 4 bpp | Glyph value |
+| 0x01FF8244 | 0x02005ECA | Tiled 4 bpp | Mask |
+| 0x01FF8520 | 0x02005EFA | Tiled 4 bpp | Mask widened to three pixels |
+| 0x01FF884C | 0x02005F30, 0x02005F7C | Tiled 8 bpp | Bank × 16 plus glyph value |
+| 0x01FF8DAC | 0x02005FE4 | Tiled 8 bpp | Bank × 16 plus widened mask |
+| 0x01FF93BC | 0x02006016 | Linear 4 bpp | Glyph value |
+| 0x01FF95EC | 0x02006046 | Linear 4 bpp | Mask |
+
+The mask is 1 for values 4–15. The widened mask covers x through
+x + 2. The check draws a ramp of all 16 values at y = 7 and x = 0–7
+for each supported size, then compares the entire output buffer and the four bytes on either side. Eight-bit probes use bank 7.
+
+The [statistics replay](../arm9_main.md#card-panel-statistics) exercises
+the tiled four-bit foreground and widened mask together. For each
+outlined run, 0x02006EDC draws the widened mask at x − 1 and three
+successive rows starting at y − 1. It then draws the original glyphs
+at x, y. Leading spaces in the level format disappear, while the
+spaces within ATK and DEF advance by eight pixels. The English panel
+uses 12-pixel labels and stats and 10-pixel level digits.
+
+### Editing checks
+
 A separate base-link experiment called 0x02005EA4 with 0x46 for Latin
 and 0x82A0 for wide sheets. Start with a cleared four-tile-wide buffer,
 draw at (0, 7) and (7, 7), and sweep the pixel at relative (1, 1) from

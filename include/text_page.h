@@ -10,7 +10,10 @@ typedef struct {
     /* 0x08 */ u32 height;
     /* 0x0C */ u32 x;
     /* 0x10 */ u32 y;
-    /* 0x14 */ u8 unk_14[0x1E];
+    /* 0x14 */ u8 unk_14[4];
+    /* 0x18 */ u32 glyphAdvance;
+    /* 0x1C */ u32 lineAdvance;
+    /* 0x20 */ u8 unk_20[0x12];
     /* 0x32 */ u16 full;
     /* 0x34 */ u8 unk_34[0x0C];
     /* 0x40 */ u16 color;
@@ -21,6 +24,7 @@ typedef struct {
 
 extern TextPage gTextPage;
 
+void TextPage_SetAdvances(TextPage *page, s32 glyph, s32 line);
 void TextPage_Init(TextPage *page, s32 width, s32 height);
 void TextPage_FillTilemap(TextPage *page, u16 *map, s32 firstTile, s32 palette);
 void TextPage_Draw(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);

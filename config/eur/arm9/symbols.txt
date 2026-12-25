@@ -81,7 +81,7 @@ func_02003414 kind:function(thumb,size=0x18) addr:0x02003414
 func_0200342c kind:function(thumb,size=0xc) addr:0x0200342c
 TextPage_Init kind:function(thumb,size=0x2e) addr:0x02003438
 Font_SetLanguage kind:function(thumb,size=0x1c) addr:0x02003468
-func_02003484 kind:function(thumb,size=0xe) addr:0x02003484
+TextPage_SetAdvances kind:function(thumb,size=0xe) addr:0x02003484
 func_02003494 kind:function(thumb,size=0x16) addr:0x02003494
 func_020034ac kind:function(thumb,size=0x4) addr:0x020034ac
 func_020034b0 kind:function(thumb,size=0xa) addr:0x020034b0
@@ -1223,8 +1223,8 @@ CardInfo_LoadInfoSprites kind:function(thumb,size=0x80) addr:0x02021c2c
 CardInfo_DrawInfoSprite kind:function(thumb,size=0x90) addr:0x02021cac
 CardInfo_LoadExtraIcon kind:function(thumb,size=0xc8) addr:0x02021d3c
 CardInfo_DrawStats kind:function(thumb,size=0x4ec) addr:0x02021e04
-func_020222f0 kind:function(thumb,size=0x38) addr:0x020222f0
-func_02022328 kind:function(thumb,size=0x56) addr:0x02022328
+CardInfo_UpdateTimers kind:function(thumb,size=0x38) addr:0x020222f0
+CardInfo_FindDescriptionMarker kind:function(thumb,size=0x56) addr:0x02022328
 func_02022380 kind:function(thumb,size=0x874) addr:0x02022380
 .L_02022bce kind:label(thumb) addr:0x02022bce
 CardInfo_DrawLinkIcon kind:function(thumb,size=0xc4) addr:0x02022bf4
@@ -4997,7 +4997,7 @@ STD_CopyString kind:function(thumb,size=0x28) addr:0x0208c988
 func_0208c9b0 kind:function(thumb,size=0x32) addr:0x0208c9b0
 func_0208c9e4 kind:function(thumb,size=0xa8) addr:0x0208c9e4
 func_0208ca8c kind:function(thumb,size=0x38) addr:0x0208ca8c
-func_0208cac4 kind:function(thumb,size=0x54) addr:0x0208cac4
+STD_GetStringLength kind:function(thumb,size=0x54) addr:0x0208cac4
 func_0208cb18 kind:function(thumb,size=0x5c) addr:0x0208cb18
 func_0208cb74 kind:function(thumb,size=0x16) addr:0x0208cb74
 func_0208cb8c kind:function(thumb,size=0x2e) addr:0x0208cb8c
@@ -5427,7 +5427,7 @@ sCardInfoTextureHeights kind:data(any) addr:0x0209b8a0
 @1204 kind:data(any) addr:0x0209b8d0 local
 @1005 kind:data(any) addr:0x0209b8dc local
 sCardInfoRaceNames kind:data(any) addr:0x0209b92c local
-data_0209b984 kind:data(any) addr:0x0209b984
+sCardInfoGenreBits kind:data(any) addr:0x0209b984 local
 data_0209ba10 kind:data(any) addr:0x0209ba10 local
 sSpecialSummonKind3Cids kind:data(any) addr:0x0209ba12 local
 sExtraDeckKind3Cids kind:data(any) addr:0x0209ba18 local
@@ -6556,12 +6556,7 @@ sCardInfoGraphics kind:data(any) addr:0x020ab174 local
 data_020ab220 kind:data(any) addr:0x020ab220
 data_020ab234 kind:data(any) addr:0x020ab234
 sCardInfoIconPaths kind:data(any) addr:0x020ab248 local
-data_020ab2e4 kind:data(any) addr:0x020ab2e4
-data_020ab2f0 kind:data(any) addr:0x020ab2f0
-data_020ab2f8 kind:data(any) addr:0x020ab2f8
-data_020ab304 kind:data(any) addr:0x020ab304
-data_020ab30c kind:data(any) addr:0x020ab30c
-data_020ab324 kind:data(any) addr:0x020ab324
+sCardInfoStats kind:data(any) addr:0x020ab2e4 local
 data_020ab328 kind:data(any) addr:0x020ab328
 data_020ab32c kind:data(any) addr:0x020ab32c
 data_020ab330 kind:data(any) addr:0x020ab330
@@ -7247,7 +7242,7 @@ data_020b0af0 kind:bss addr:0x020b0af0
 data_020b22f0 kind:bss addr:0x020b22f0
 data_020b22f8 kind:bss addr:0x020b22f8
 gTextState kind:bss addr:0x020b2468
-data_020b2470 kind:bss addr:0x020b2470
+gTextSingleByte kind:bss addr:0x020b2470
 data_020b2474 kind:bss addr:0x020b2474
 data_020b2494 kind:bss addr:0x020b2494
 data_020b24b4 kind:bss addr:0x020b24b4

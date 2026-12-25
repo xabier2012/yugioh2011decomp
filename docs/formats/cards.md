@@ -501,6 +501,10 @@ same result on the base, `shift` and `shift-ov003` links. Across the
 real records, 467 cards select no icons, 24 exceed the six-slot limit
 and the loop makes 8,278 requests covering every file from 02 to 36.
 
+The [full statistics replay](../arm9_main.md#card-panel-statistics)
+now follows these requests through the actual loaders. It also checks
+the entire map, level tiles, text arguments and sprite slots.
+
 For a reproducible edit, add bit 2 to internal ID 3598 (CID 0x215B).
 In the exported CSV, replace the row with the following one.
 

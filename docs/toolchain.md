@@ -703,6 +703,21 @@ In `CardInfo_DrawInfoSprite` the inline position setter takes both
 coordinates as arguments. A single expression using the same two
 array fields changes the load order and the literal pool.
 
+[CardInfo_DrawStats](../src/main/card_info_stats.c) also computes
+the complete tile address in each branch. Selecting just the layer
+duplicates the addition of 0x1820. Keep the final level tile address
+in a local before the text call. Inlining it changes which register
+holds the stack buffer across formatting. The two race tests compare
+against 4 with an inclusive bound. An exclusive bound of 5 changes
+both the immediate and the branch condition.
+
+With file IPA the 68-byte statistics strings precede the 156-byte
+icon paths when both belong to the same translation unit, in either
+declaration order. Objdiff matched the functions and data individually
+but the linked addresses were reversed. A separate unit for the
+statistics restores both addresses and the ARM9 checksum. This
+constrains the build layout. The original source boundary is open.
+
 ## Build flow (dsd)
 
 `python tools/configure.py eur` writes `build.ninja`, which runs:

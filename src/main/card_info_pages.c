@@ -407,19 +407,11 @@ void CardInfo_SetObjTile(GXOamAttr *obj, s32 tile)
 }
 
 #define ICON_PATH_SIZE         32
-#define ICON_TILE_BYTES        32
-#define ICON_TILES             4
-#define ICON_BYTES             (ICON_TILES * ICON_TILE_BYTES)
-#define ICON_PALETTE_BYTES     32
-#define ATTRIBUTE_OFFSET       0x2220
-#define ATTRIBUTE_PALETTE      1
-#define TYPE_OFFSET            0x22A0
-#define TYPE_PALETTE           2
+#define ICON_BYTES             (CARD_INFO_ICON_TILES * CARD_INFO_ICON_TILE_BYTES)
+#define ATTRIBUTE_OFFSET       (CARD_INFO_ATTRIBUTE_TILE * CARD_INFO_ICON_TILE_BYTES)
+#define TYPE_OFFSET            (CARD_INFO_TYPE_TILE * CARD_INFO_ICON_TILE_BYTES)
 #define SPELL_TRAP_KEY_BASE    (CARD_INFO_RACE_COUNT + 1)
-#define GENRE_FIRST_TILE       0x119
-#define GENRE_FIRST_PALETTE    3
 #define GENRE_FIRST_FILE       2
-#define GENRE_ICON_COUNT       35
 #define INFO_OBJ_16X16         (1 << 30)
 #define INFO_OBJ_PALETTE       14
 #define INFO_OBJ_OFFSET        0x200
@@ -476,7 +468,7 @@ static const char *const sCardInfoRaceNames[CARD_INFO_RACE_COUNT] = {
     (target).layer = sCardInfoPanel.secondLayer;                                                    \
     (target).charOffset = (offset);                                                                 \
     (target).screenDest = -1;                                                                       \
-    (target).paletteOffset = (palette) * ICON_PALETTE_BYTES;                                        \
+    (target).paletteOffset = (palette) * CARD_INFO_ICON_PALETTE_BYTES;                              \
     Display_LoadGraphics(&(target));                                                                \
     File_Free((target).handle);                                                                     \
 }
@@ -493,7 +485,7 @@ void CardInfo_LoadRaceIcon(s32 race)
                 char path[ICON_PATH_SIZE];
 
                 OS_SPrintf(path, sCardInfoIconPaths.race, sCardInfoRaceNames[race - 1]);
-                LOAD_ICON_TILES(target, path, TYPE_OFFSET, TYPE_PALETTE);
+                LOAD_ICON_TILES(target, path, TYPE_OFFSET, CARD_INFO_TYPE_PALETTE);
             }
         } else {
             CLEAR_ICON(TYPE_OFFSET);
@@ -514,7 +506,7 @@ void CardInfo_LoadSpellTrapIcon(s32 icon)
                 char path[ICON_PATH_SIZE];
 
                 OS_SPrintf(path, sCardInfoIconPaths.icon, sCardInfoIconNames[icon - 1]);
-                LOAD_ICON_TILES(target, path, TYPE_OFFSET, TYPE_PALETTE);
+                LOAD_ICON_TILES(target, path, TYPE_OFFSET, CARD_INFO_TYPE_PALETTE);
             }
         } else {
             CLEAR_ICON(TYPE_OFFSET);
@@ -535,7 +527,7 @@ void CardInfo_LoadAttributeIcon(s32 attribute)
                 ScriptLoadTarget target;
 
                 OS_SPrintf(path, sCardInfoIconPaths.attribute, sCardInfoAttributeNames[attribute - 1]);
-                LOAD_ICON_TILES(target, path, ATTRIBUTE_OFFSET, ATTRIBUTE_PALETTE);
+                LOAD_ICON_TILES(target, path, ATTRIBUTE_OFFSET, CARD_INFO_ATTRIBUTE_PALETTE);
             }
         } else {
             CLEAR_ICON(ATTRIBUTE_OFFSET);
@@ -552,7 +544,7 @@ void CardInfo_LoadGenreIcon(s32 slot, s32 index)
     char path[ICON_PATH_SIZE];
     ScriptLoadTarget target;
 
-    if (index > GENRE_ICON_COUNT - 1) {
+    if (index > CARD_INFO_GENRE_ICON_COUNT - 1) {
         index = 0;
     }
     OS_SPrintf(path, sCardInfoIconPaths.genre, index + GENRE_FIRST_FILE);
@@ -564,8 +556,8 @@ void CardInfo_LoadGenreIcon(s32 slot, s32 index)
         target.layer = sCardInfoPanel.secondLayer;
     }
     target.screenDest = -1;
-    target.charOffset = (GENRE_FIRST_TILE + slot * ICON_TILES) * ICON_TILE_BYTES;
-    target.paletteOffset = (slot + GENRE_FIRST_PALETTE) * ICON_PALETTE_BYTES;
+    target.charOffset = (CARD_INFO_GENRE_FIRST_TILE + slot * CARD_INFO_ICON_TILES) * CARD_INFO_ICON_TILE_BYTES;
+    target.paletteOffset = (slot + CARD_INFO_GENRE_FIRST_PALETTE) * CARD_INFO_ICON_PALETTE_BYTES;
     Display_LoadGraphics(&target);
     File_Free(target.handle);
 }
@@ -578,7 +570,7 @@ void CardInfo_LoadInfoSprites(void)
     first.handle = File_Load(sCardInfoIconPaths.info, 4, 0);
     first.layer = DISPLAY_SUB_OBJ;
     first.charOffset = INFO_OBJ_OFFSET;
-    first.paletteOffset = INFO_OBJ_PALETTE * ICON_PALETTE_BYTES;
+    first.paletteOffset = INFO_OBJ_PALETTE * CARD_INFO_ICON_PALETTE_BYTES;
     Display_LoadGraphics(&first);
     File_Free(first.handle);
 
@@ -586,7 +578,7 @@ void CardInfo_LoadInfoSprites(void)
     second.handle = File_Load(sCardInfoIconPaths.info31, 4, 0);
     second.layer = DISPLAY_SUB_OBJ;
     second.charOffset = INFO_OBJ_SECOND_OFFSET;
-    second.paletteOffset = INFO_OBJ_PALETTE * ICON_PALETTE_BYTES;
+    second.paletteOffset = INFO_OBJ_PALETTE * CARD_INFO_ICON_PALETTE_BYTES;
     Display_LoadGraphics(&second);
     File_Free(second.handle);
 }
@@ -625,9 +617,9 @@ void CardInfo_LoadExtraIcon(void)
         Display_InitLoadTarget(&target);
         target.handle = File_Load(path, 4, 0);
         target.layer = sCardInfoPanel.layer;
-        target.charOffset = EXTRA_ICON_TILE * ICON_TILE_BYTES;
+        target.charOffset = EXTRA_ICON_TILE * CARD_INFO_ICON_TILE_BYTES;
         target.screenDest = -1;
-        target.paletteOffset = EXTRA_ICON_PALETTE * ICON_PALETTE_BYTES;
+        target.paletteOffset = EXTRA_ICON_PALETTE * CARD_INFO_ICON_PALETTE_BYTES;
         Display_LoadGraphics(&target);
         File_Free(target.handle);
 

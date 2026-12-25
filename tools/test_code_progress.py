@@ -1,6 +1,7 @@
 """Synthetic code totals for the ARM9 ownership report."""
 
 import struct
+from itertools import pairwise
 
 import code_progress as cp
 import pytest
@@ -133,6 +134,13 @@ def test_overlapping_addresses_and_incomplete_units(capsys):
 )
 def test_main_boundaries(address, group):
     assert cp.ownership("main", cp.Symbol(address), 4) == group
+
+
+def test_itcm_glyph_range():
+    boundaries = (0x01FF8000, 0x01FF8244, 0x01FF8520, 0x01FF884C, 0x01FF8DAC, 0x01FF93BC, 0x01FF95EC, 0x01FF98C4)
+    for start, end in pairwise(boundaries):
+        assert cp.ownership("itcm", cp.Symbol(start), end - start) == "game"
+    assert cp.ownership("itcm", cp.Symbol(0x01FF98C4), 0xD8) == "unclassified"
 
 
 def test_itcm_dma_range():

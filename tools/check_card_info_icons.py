@@ -23,10 +23,10 @@ ATTRIBUTES = ("light", "dark", "water", "fire", "earth", "wind", "god", "magic",
 
 
 class PanelIcons(Machine):
-    def __init__(self, root, files):
+    def __init__(self, root, files, *, folders=("duel2d",), hooks=()):
         super().__init__(root, duel=False, hooks=[
             "RomFile_Read", "File_Load", "File_Free", "Heap_Alloc", "Heap_Free", "func_0207c488",
-            "DC_FlushRange", "DC_StoreRange", "DC_StoreAll", "NNS_G2dEntryOamManagerOam",
+            "DC_FlushRange", "DC_StoreRange", "DC_StoreAll", "NNS_G2dEntryOamManagerOam", *hooks,
         ])
         self.panel = self.addr["sCardInfoPanel"]
         self.sprites = self.addr["sCardInfoSprites"]
@@ -35,7 +35,7 @@ class PanelIcons(Machine):
         for base in (MAIN, SUB, OBJ):
             self.cpu.mem_map(base, 0x20000)
         # Keep the linked PAC lookup, LZ decoder and CPU copies to both engines.
-        self.pacs = PacArchives(self, files, ("duel2d",))
+        self.pacs = PacArchives(self, files, folders)
         self.write(self.addr["gGxDmaChannel"], 0xFFFFFFFF)
         self.paths = set()
         self.pending = []
@@ -92,18 +92,19 @@ class PanelIcons(Machine):
         cpu.reg_write(ARGS[0], result)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    def request(self, stem, dest, palette, frames=None):
-        path = f"/Duel2D/{stem}.LZ5bg"
-        packed = self.pacs.members["duel2d"][f"{stem}.lz5bg"]
+    def request(self, stem, dest, palette, frames=None, *, folder="Duel2D", shape=(2, 2)):
+        path = f"/{folder}/{stem}.LZ5bg"
+        packed = self.pacs.members[folder.lower()][f"{stem}.lz5bg"]
         image = ntbg.decode(packed)
         blocks = ntbg.blocks(image)
         colors, size = blocks[b"PALT"]
         expect("icon palette payload", size, 36)
         if frames is None:
             pos, size = blocks[b"BGDT"]
+            tiles = shape[0] * shape[1]
+            tile_bytes = 32 * tiles
             expect("icon BG map, dimensions and tile bytes", struct.unpack_from("<I4HI", image, pos + 4),
-                   (8, 2, 2, 2, 2, 128))
-            tile_bytes = 128
+                   (tiles * 2, *shape, *shape, tile_bytes))
         else:
             pos, size = blocks[b"OBJD"]
             tile_bytes = 128 * frames
@@ -114,9 +115,9 @@ class PanelIcons(Machine):
         self.expected.extend(["File_Load", (0, 4), (0, len(packed)), ("Heap_Free", WORK),
                               "File_Free", ("Heap_Free", IMAGE)])
 
-    def run(self, name, *args):
+    def run(self, name, *args, limit=200000):
         self.events.clear()
-        self.call(name, *args)
+        self.call(name, *args, limit=limit)
         expect(name, self.events, self.expected)
         expect("all requests consumed", len(self.pending), 0)
         self.expected.clear()

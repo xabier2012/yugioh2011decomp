@@ -324,9 +324,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    or a switch to the next pair of overlays with eight card buffers and
    both GAME tables. The [replay check](shift.md#duel-cleanup-and-return-to-setup)
    drives the buttons, touch and timeout, reads back the type 5 list
-   and follows the low-space prompt up to the request for overlays 7
-   and 43. Follow that request, the calls from `Font_Reset` onwards
-   and playback of a recorded duel. Find the producers for 397 and 398.
+   and follows the low-space prompt into physical overlays 1 and 43.
+   All three return paths load FW sheets and set the profile language.
+   Follow the callbacks after `Font_SetLanguage`, check the space
+   management UI and play back a recorded duel. Find the producers
+   for 397 and 398.
    Verify the timeout, other effects and both cards in play.
    Check whether a full queue is reachable in play. The producer of
    notification 46 is still unknown.

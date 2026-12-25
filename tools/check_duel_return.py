@@ -1,7 +1,10 @@
 """Follow the callbacks installed by the duel cleanup replay in check_duel_cleanup.py."""
 
+import struct
+
 import lz
 from check_display_cells import ARGS, RETURN, STACK, expect
+from check_font_loads import FW
 from check_lesson import overlay
 from check_pac_io import PacArchives
 from message_text import LANGUAGES
@@ -20,8 +23,8 @@ class ReturnPath:
         self.cpu.mem_map(0x07000000, 0x1000)
         self.cpu.mem_map(0x06800000, 0xA4000)
         self.cpu.mem_write(machine.addr["gTouch"], b"\xA5" * 60)
-        folders = (("bin2", "card") if machine.word(machine.overlay + 0x20)
-                   else ("LCFont", "duel2d", "ReplaySave", "bin2", "font"))
+        folders = (("bin2", "card", "font") if machine.word(machine.overlay + 0x20)
+                   else ("LCFont", "duel2d", "ReplaySave", "bin2", "font", "card"))
         self.pacs = PacArchives(machine, archives, folders)
         self.members = {folder.lower(): data for folder, data in self.pacs.members.items()}
         for name in ("TP_Init", "DC_FlushRange", "DC_StoreRange", "RomFile_Open", "RomFile_Read", "Card_LoadAll"):
@@ -92,9 +95,9 @@ class ReturnPath:
         cpu.reg_write(ARGS[0], 1)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    def install(self, root, table, special):
+    def install(self, root, table, second):
         m, state = self.m, self.m.overlay
-        self.root, self.table = root, table
+        self.root, self.table, self.second = root, table, second
         for name in ("FS_LoadOverlayInfo", "FS_UnloadOverlay", "func_02036d28", "FS_SetDefaultDMA",
                      "DC_StoreAll", "NNS_FndDestroyExpHeap"):
             self.hook(name, self.transfer)
@@ -105,10 +108,12 @@ class ReturnPath:
         for offset, value in ((0x10, 3), (0x14, -1), (0x1C, 1), (0x34, 1), (0x48, 1)):
             m.store(state + offset, value)
         callback = m.word(state + 0x24)
-        first, second = (1, 46) if special else (6, 0)
+        first = 1 if second else 6
+        # The space warning still owns the group 2 LC08 prefix at this point.
+        releases = [m.word(m.addr["gFontSheets"] + 44)] if second == 43 else []
         m.stage3.clear()
         m.call("Overlay_ApplyTransition", limit=500000)
-        expect("transition", m.stage3, ["Heap_FreeTransitionGroups", "Overlay_ClearVBlankCallback",
+        expect("transition", m.stage3, ["Heap_FreeTransitionGroups", *releases, "Overlay_ClearVBlankCallback",
                                         "Overlay_SetCallback"])
         expect("load order", self.io, [("unload", 0, 3), ("dma", 2), ("load", first),
                                        ("dma", 2), ("load", second), ("store",)])
@@ -119,18 +124,28 @@ class ReturnPath:
         expect("installed callback", m.word(m.game), callback)
         expect("reset counters", self.cpu.mem_read(m.config + 0x64, 16), bytes(16))
 
-    def load_text(self, special):
-        """Follow the return callback through Card_LoadAll and GameText_Load."""
+    def load_text(self):
+        """Check the card, GAME and font loads in the installed callback."""
+        second = self.second
         m, addr = self.m, self.m.addr
         cpu = m.cpu
+        if second == 43:
+            expect("pending replay", m.word(m.word(m.game + 0x1C74)), 0x238)
+            expect("space request", m.word(m.game + 0x1C6C), 0x10505)
+            self.paths.clear()
+        cpu.ctl_flush_tb()
         cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
         cpu.reg_write(UC_ARM_REG_SP, STACK)
         cpu.emu_start(m.word(m.game), addr["GameText_Load"], count=2000000)
         expect("next loader", cpu.reg_read(UC_ARM_REG_PC), addr["GameText_Load"])
         expect("text language", cpu.reg_read(ARGS[0]), self.language)
         expect("card language", self.loads, [self.language])
-        if special:
-            files = addr["data_ov046_02150d0c"]
+        if second:
+            files = addr["data_ov046_02150d0c"] if second == 46 else addr["data_ov043_02150b04"] + 0x14
+            if second == 43:
+                expect("management context", m.word(addr["data_ov043_02150b00"]), addr["data_ov043_02150b5c"])
+                expect("initial brightness", [m.word(port) & 0xFFFF for port in (0x0400006C, 0x0400106C)],
+                       [0x8010, 0x8010])
             expect("touch reset", cpu.mem_read(addr["gTouch"], 60), bytes(60))
         elif m.mode == 2:
             files = addr["data_ov006_02259250"]
@@ -170,6 +185,50 @@ class ReturnPath:
             raw = self.members["bin2"][path.split("/")[1].lower()]
             ptr = m.word(files + offset)
             expect(path, cpu.mem_read(ptr, len(raw)) == raw, True)
+        self.load_fonts()
+        reads = self.paths.copy()
         index, text = (m.word(files + offset) for offset in (0x1C, 0x20))
         expect("resident GAME row", m.call("GameText_Get", 1838), text + m.word(index + 1838 * 4))
-        expect("no additional reads", self.paths, paths + game_paths)
+        expect("no additional reads", self.paths, reads)
+
+    def load_fonts(self):
+        m, cpu, addr = self.m, self.cpu, self.m.addr
+        # The storage belongs to the incoming overlay. Its base can move
+        # independently of the caller and the font table in main.
+        buffer, capacity, mask = {
+            0: ("data_ov006_021d54bc", 0x80000, 4),
+            43: ("data_ov043_02152894", 0xD7000, 6),
+            46: ("data_ov046_02151518", 0xD7000, 6),
+        }[self.second]
+        dest = addr[buffer]
+        start = len(self.paths)
+        cpu.ctl_flush_tb()
+        cpu.emu_start(addr["Font_Reset"] | 1, addr["Font_LoadInto"], count=2000000)
+        expect("font loader", cpu.reg_read(UC_ARM_REG_PC), addr["Font_LoadInto"])
+        expect("caller buffer", tuple(cpu.reg_read(reg) for reg in ARGS[:3]), (mask, dest, capacity))
+        expect("reset sheets", cpu.mem_read(addr["gFontSheets"], 96), bytes(96))
+        cpu.ctl_flush_tb()
+        cpu.emu_start(addr["Font_LoadInto"] | 1, addr["Font_SetLanguage"], count=15000000)
+        expect("set language", cpu.reg_read(UC_ARM_REG_PC), addr["Font_SetLanguage"])
+        expect("language argument", cpu.reg_read(ARGS[0]), self.language)
+        expected = [0] * 24
+        paths = []
+        cursor = dest
+        for slot in (1, 2):
+            if not (mask & 1 << slot):
+                continue
+            for side, path in enumerate(FW[slot]):
+                paths.extend([path, path])  # Existence check, then File_LoadInto.
+                raw = self.members["font"][path.split("/")[-1]]
+                expected[slot * 2 + side] = cursor
+                expect(path, cpu.mem_read(cursor, len(raw)) == raw, True)
+                cursor += (len(raw) + 3) & ~3
+        expect("font capacity", cursor <= dest + capacity, True)
+        expect("font paths", self.paths[start:], paths)
+        expect("loaded sheets", struct.unpack("<24I", cpu.mem_read(addr["gFontSheets"], 96)), tuple(expected))
+        resume = cpu.reg_read(UC_ARM_REG_LR)
+        cpu.ctl_flush_tb()
+        cpu.emu_start(addr["Font_SetLanguage"] | 1, resume, count=100)
+        expect("language return", cpu.reg_read(UC_ARM_REG_PC), resume)
+        expect("profile language", m.word(addr["gTextState"] + 36), self.language)
+        expect("single byte", m.word(addr["gTextState"] + 8), int(self.language not in (0, 6)))

@@ -235,11 +235,14 @@ def main():
                 path.start_log()
                 show_prompt(path, machine.word(LOG))
                 choose_replay(path, choices[logs])
+                if choices[logs] == "manage":
+                    path.install(root, table, 43)
+                    path.load_text()
                 logs += 1
             else:
                 alternate = phase in (17, 19)
-                path.install(root, table, alternate)
-                path.load_text(alternate)
+                path.install(root, table, 46 if alternate else 0)
+                path.load_text()
                 if alternate:
                     special += 1
                 else:
@@ -258,12 +261,13 @@ def main():
             logs += 1
         expect("return paths", (links, logs, special), (7, 10, 2))
         exits = len(cases) + len(extra)
-        returns = links + special
+        returns = links + special + 1  # Includes the space management request.
         print(f"{root} OK: {exits} exits, {16 * exits} cleanup frames, "
               f"{10 * exits} heap releases, {links} link returns, {logs} logs, {special} special returns, "
               f"{2 * returns} loaded overlays, {8 * returns} card buffers, {2 * returns} GAME buffers, "
               f"{logs} LC08 prefixes, {10 * logs} graphics loads, {17 * logs} fade ticks, 1 edited prompt, "
-              "10 decisions, 3 replay writes, 16 record reads, 2 space warnings, 1 timeout, 170 exit ticks")
+              "10 decisions, 3 replay writes, 16 record reads, 2 space warnings, 1 timeout, 170 exit ticks, "
+              "1 management return, 26 FW sheets")
 
 
 if __name__ == "__main__":

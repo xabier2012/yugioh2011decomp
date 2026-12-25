@@ -80,6 +80,10 @@ The check runs the file-backed cases below, then preloads the font
 pointers and advance table for all 22,517 slots and 1,024 advances.
 The base, mod and 17 shift links agree.
 
+The [duel return check](../shift.md#duel-cleanup-and-return-to-setup)
+covers resident sheets in overlays 6, 43 and 46. It checks the Latin
+and wide files in the caller's buffer before looking up text again.
+
 ### File-backed glyphs
 
 [`Font_GetFWGlyph`](../../src/main/text_page.c) at 0x02002478 delegates

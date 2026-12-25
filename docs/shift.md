@@ -4386,7 +4386,7 @@ the edge and releasing. In prompt 3 the second button includes
 0x68 and 0x4B and follows the cancellation path. The ten cases check
 both engines at levels 0 through 16. Nine continue through
 `Card_FreeAll` and return to `DuelSetup_Update`. The remaining case
-stops on the transition request.
+continues into space management.
 
 **Replay storage.** The check supplies synthetic log bytes after the
 length word, fixed clock readings and a private 64 KiB cartridge.
@@ -4419,19 +4419,27 @@ decisions perform no cartridge transfers after the fixture is ready.
 The test uses save mode zero, where `Save_Reload` clears the timer
 flag without loading a profile.
 
-**Overlay return.** The other nine cases start with physical overlay 3,
-no second overlay, the normal heap and overlay 41 active. It runs
-`Overlay_ApplyTransition`. Overlay 3 unloads, DMA channel 2 is selected
-before each load and the group 3 allocation survives on the same heap.
-The replay supplies both linked images, clears their BSS and discards
-translated code at the reused addresses. It then calls the installed
-callback through `Card_LoadAll` and `GameText_Load` and stops at `Font_Reset`.
+**Overlay return.** The [return check](../tools/check_duel_return.py)
+applies ten transitions from physical overlay 3 with no second overlay,
+the normal heap and overlay 41 active. On the way to space management,
+`Heap_FreeTransitionGroups` releases the group 2 LC08 prefix at
+`gFontSheets + 44` (byte offset). In all ten cases the group 3 allocation
+survives on the same heap. `Overlay_ApplyTransition` unloads overlay 3
+and selects DMA channel 2 before each load. The test supplies both
+linked images, clears their BSS and discards translated code at the
+reused addresses. It then runs the installed callback.
 
 | Path | Physical overlays | Object and card files in the original link |
 | --- | --- | --- |
 | Link modes 1 and 3 | 6, 0 | A 0x20C0-byte object in separate slots at 0x021D4C80 + 4 or + 0x20. Byte +0x20B6 distinguishes the modes. Files at 0x02257308. |
 | Link mode 2 | 6, 0 | A 0x1524-byte object at the pointer in 0x02259248 and a tag of 2 at `gGameState + 0x1C11`. Files at 0x02259250. |
 | Phases 17 and 19 | 1, 46 | Touch state cleared and files at 0x02150D0C. |
+| Replay space management | 1, 43 | Touch state cleared, files at 0x02150B18 and the context pointer at 0x02150B00 set to 0x02150B5C. |
+
+For the last row, logical index 7 selects physical overlay 1. Before
+the callback at 0x0214D814 runs, the pending log still starts with
+length 0x238 and `gGameState + 0x1C6C` holds 0x10505. At the call to
+`GameText_Load` both master brightness registers read 0x8010.
 
 The eight buffers cover card properties, internal IDs, the small
 picture index, localized index, names and sort data plus the dialogue
@@ -4439,18 +4447,39 @@ index and text for messages 500–578. `GameText_Load` adds the full
 localized GAME index and text at file table offsets +0x1C and +0x20.
 The test compares both buffers with the PAC and calls `GameText_Get`
 for row 1838. The result points into the resident text without another
-file open. Each link checked 18 overlay loads, 72 card buffers and
-18 GAME buffers across all seven languages.
+file open. Each link checked 20 overlay loads, 80 card buffers and
+20 GAME buffers across all seven languages.
+
+After `Font_Reset` clears the 24 sheet pointers, the callbacks pass
+the following buffers to `Font_LoadInto`. Addresses are for the
+original link. The test resolves each buffer in the incoming overlay.
+
+| Overlay | Cases | Mask | Buffer | Capacity | [FW pairs](formats/fw_font.md#storage-and-lookup) |
+| --- | --- | --- | --- | --- | --- |
+| 6 | 7 | 4 | 0x021D54BC | 0x80000 | 12 × 12 |
+| 43 | 1 | 6 | 0x02152894 | 0xD7000 | 10 × 10 and 12 × 12 |
+| 46 | 2 | 6 | 0x02151518 | 0xD7000 | 10 × 10 and 12 × 12 |
+
+For each pair the game checks and loads the Latin sheet before the
+wide one. The next address advances by the file size rounded up to
+four bytes. Each link checks all 26 sheets against the PAC, including
+the read order, occupied and empty pointers and buffer bounds.
+The check stops after `Font_SetLanguage` returns with the profile
+language and the single-byte flag set for that language.
 
 The base, `shift-ov003` and `shift-handoff` checks each detected
 13 further changes in the loader, log dispatcher and returning
 callbacks and nine in GAME lookup, prompt drawing and fading. Each
 also caught 12 changes to the log, timestamp, tag, directory, cues,
-space management and fade. The phases and log are fixtures. The
-replay uses CPU graphics copies. Overlay file I/O, constructors,
-touch hardware and the wireless link are outside this test. Playback
-of an actual duel, the space management screen, the remaining return
-callbacks and a real disconnect remain open.
+space management and fade. Six more checks per link caught changes
+to the pending length, request flags, overlay 43 context, wide sheet
+bytes, sheet pointers and profile language.
+
+The phases and log are fixtures. The replay uses CPU graphics copies.
+Overlay file I/O, constructors, touch hardware and the wireless link
+are outside this test. Playback of an actual duel, interaction with
+the space management screen, the rest of each return callback and
+a real disconnect remain open.
 
 #### Hand card previews
 

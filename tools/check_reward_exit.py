@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pac
 from check_display_cells import ARGS, Machine, expect
+from check_exchange_menu import OFFSET, VARIABLE, WORK, bind_cards, verify_menu
 from check_rpg_paths import RETURN, STACK
 from check_shift import overlays
 from check_story_choice import RESUME
@@ -23,10 +24,6 @@ from unicorn.arm_const import (
     UC_ARM_REG_SP,
 )
 
-FILES = 0x02300000
-WORK = 0x02340000
-VARIABLE = 48
-OFFSET = 0x84  # Halfword in gStorySave.
 ENGLISH = 1
 
 
@@ -34,16 +31,7 @@ def exchange(root, cards):
     """Supply one selected card and run the actual random draws, rejections and save writes."""
     m = Machine(root, duel=False, hooks=[])
     cpu, addr = m.cpu, m.addr
-    cpu.mem_write(addr["func_ov008_0214c840"], (root / "build/arm9_ov008.bin").read_bytes())
-    m.call("Card_InitFiles", FILES)
-    for field, base, name in ((0x38, FILES + 0x1000, "card_prop.bin"), (0x3C, FILES + 0x20000, "card_intid.bin")):
-        cpu.mem_write(FILES + field, struct.pack("<I", base))
-        cpu.mem_write(base, cards[name])
-    expect("candidate count", cpu.mem_read(addr["gCardCount"], 4), struct.pack("<I", 4306))
-    expect("first exclusion", cpu.mem_read(addr["data_ov008_02173188"], 4), struct.pack("<I", 3400))
-    table = addr["data_ov008_021fe2c4"]
-    # Select the second list. Its first record is read at +0x1B860 by 0x021527EC.
-    cpu.mem_write(addr["data_ov008_0217c9b4"], struct.pack("<I", 1))
+    table = bind_cards(m, root, cards)
     start = addr["func_ov008_02158c70"] + 0x4F0
     variable = addr["gStorySave"] + OFFSET
     events = []
@@ -222,11 +210,13 @@ def main():
     cards = dict(pac.parse_pac(files["Data_arc_pac/bin2.pac"]))
     for root in args.links:
         table = overlays((root / "yugioh2011_eur.nds").read_bytes())
-        results = exchange(root, cards)
+        direct = exchange(root, cards)
+        results = verify_menu(root, files, cards)
+        expect("prompt and direct draws", results, {cid: direct[cid] for cid in (0, *CARDS)})
         swept = RewardExit(root, files).verify_reward(root, table, "bad09", 0x2098, struct.pack("<H", 123))
         for cid in (0, *CARDS):
             swept += RewardExit(root, files).verify_reward(root, table, "car02", cid, results[cid])
-        print(f"{root} OK: 6 exchange cases, 4 exits, 3 cards, 2 portraits, {swept} group releases")
+        print(f"{root} OK: 6 exchange cases, 7 prompts, 1 edited prompt, 4 exits, 3 cards, 2 portraits, {swept} group releases")
 
 
 if __name__ == "__main__":

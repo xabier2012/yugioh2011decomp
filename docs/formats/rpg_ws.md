@@ -1852,14 +1852,47 @@ and overlay counter.
 
 ##### Card exchange and scene cleanup
 
-The [exchange check](../../tools/check_reward_exit.py) starts in overlay
-8 at 0x02159160, after the menu has selected a list. It supplies
+The [menu replay](../../tools/check_exchange_menu.py) runs the overlay 8
+selection frame at 0x02158908 in stage 1, mode 7. It supplies a
+selected list. A B press at timer 11 leaves the request empty. At 12
+the frame enables input and the same press reaches 0x0215D94C through
+0x02158C70. It queues (6, 43, 0) at +0x178. The next frame consumes
+the request at 0x0215D074 and opens prompt 43 at 0x0216FFC8.
+
+The prompt uses GAME 1212, the stock font files and four passes of
+the [text renderer](../arm9_main.md#text-layout-and-wrapping). For all
+seven languages the test checks the pen, maximum line end, tile map
+and CRC32 of the entire text buffer before composition. The Japanese
+page has 21 × 6 tiles. The others have 24 × 6. The maximum in French
+reaches 195 pixels on the 192-pixel page. The period is drawn at
+x = 186 and the following space advances the pen before wrapping.
+The observed writes for these seven labels stayed inside their buffers.
+The [Spanish edit](game_text.md#card-exchange-prompt) also checks a
+shorter message at a different offset.
+
+At 0x0216FC9C, A accepts the current column. Left wraps column 0 to
+1 and B returns −1. A touch must start and finish on the same button.
+The replay uses (92, 120) and (164, 120) on the wider prompt. Releasing
+over the other button moves the cursor and keeps the prompt open.
+Column 1 and B close the prompt without removing a card or writing
+variable 48. Only column 0 reaches the exchange at 0x02159160.
+After a confirmed selection the type 7 handler at 0x02157E50 waits
+four ticks and darkens both screens over eight. The caller sets bit
+0 of script variable 0, enters stage 2 and returns one on the next tick.
+
+The generator advances once per selection frame before any draw.
+With initial state 940, B, an idle frame and A produce index 3420
+and CID 0x2098 in the Japanese case. With 1464, B, an idle frame,
+touch down and release produce index 3344 and CID 0x2044 in English.
+An empty list writes zero. The [exchange check](../../tools/check_reward_exit.py)
+compares all three results with direct entries at 0x02159160 before
+passing the menu results to the story script. The direct check supplies
 the second list, its first card, the count at 0x021FE2C4 + 0x12954
 and a generator state at R9 + 0x6F0. The game reads the old CID at
 +0x1B860 through 0x021527EC. Each call to 0x021615D0 updates the
 generator, and 0x021591C8 takes the remainder modulo 4,306.
 
-| Initial CID | Seed | Candidate indices in order | Variable 48 |
+| Initial CID | State at 0x02159160 | Candidate indices in order | Variable 48 |
 | --- | ---: | --- | --- |
 | 0x2044 | 6310 | 3420 | 0x2098 |
 | 0x2098 | 2331 | 3344 | 0x2044 |
@@ -1897,13 +1930,16 @@ Group 3 survives until the old heap is destroyed.
 python tools/check_reward_exit.py build/eur build/eur/shift-ov031
 ```
 
-All 19 links checked six selections, four exits and 33 group releases
-each. The base, `shift-ov031` and `shift-handoff` checks each rejected
-11 changes in memory across the selection, bank releases, variable
-clear and group sweep. The replay uses an isolated collection,
-a supplied story path and controlled overlay I/O. The original menu
-input, the live switch between overlays 8 and 31, persistence of the
-exchanged collection and the next scene in play remain open.
+All 19 links checked six direct selections, seven stock prompts, one
+edited prompt, four exits and 33 group releases each. The base, `shift-ov031` and `shift-handoff`
+checks each rejected 14 changes in the menu and fade, in addition to
+11 earlier changes across the direct selection, bank releases,
+variable clear and group sweep. The replay uses an isolated collection,
+a supplied story path and controlled overlay I/O. It skips unrelated
+card and list updates, two frame graphics loads and sound playback.
+Choosing the original list, switching between overlays 8 and 31,
+saving and reloading the collection and reaching the next scene
+in play remain open.
 
 ##### DP prices and deductions
 

@@ -60,6 +60,27 @@ type and icon are 500, 530, 550 and 570. See the [constants](../../include/card.
 and `Card_GetTypeText` for the type remapping. `Text_Get(1)` composes
 a message from tokens supplied by overlay 3.
 
+### Card exchange prompt
+
+The [confirmation in overlay 8](rpg_ws.md#card-exchange-and-scene-cleanup)
+uses GAME 1212. To reproduce the [in-memory test](../../tools/check_exchange_menu.py)
+in `game_s.jsonl`, prefix the text of ID 1211 with `[TEST]` and two
+spaces. Replace the next row with this one.
+
+```json
+{"id": 1212, "text": "¿Confirmar el canje?"}
+```
+
+With the stock index and text from `bin2.pac`, the message occupies bytes
+14,060 through 14,099 inclusive. Rebuilding the edited rows moves it to
+bytes 14,068 through 14,091 inclusive. The linked renderer ends at (139, 10)
+on the first line instead of (77, 22) on the second. The CRC32 of
+the 24 × 6 tiles at 0x06210040 changes from 0x9911B2E1 to 0x2F2EC915.
+Confirming with A still yields 0x2098 in the controlled draw. Rebuilding
+the original rows against the edited pair restores both members
+byte for byte. Run the replay on a stock ROM. It supplies the edited
+tables in memory and checks the text before screen composition.
+
 ### New Game warning
 
 The [title warning](../shift.md#existing-profile-warning) uses two

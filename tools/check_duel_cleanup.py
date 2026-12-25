@@ -1,0 +1,218 @@
+"""Run overlay 3 cleanup and the first duel setup tick after a missing notice reply."""
+
+import argparse
+from pathlib import Path
+
+from check_card_tables import FILES, IDS, PROPS
+from check_display_cells import ARGS, expect
+from check_duel_notice_exit import DISPATCH, NoticeFrame
+from check_duel_timeout import read_notices
+from check_lesson import overlay
+from unicorn import UC_HOOK_CODE
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
+
+HEAP = 0x023B0000
+LOG = 0x02374000
+DISPLAYS = (0x04000000, 0x04001000)
+ACTIVE = {1: "func_0200f184", 2: "func_0200fc48", 3: "func_02011b38"}
+RETURN_TO = {1: "func_ov006_02151fb8", 2: "func_ov006_021a369c", 3: "func_ov006_02152150"}
+
+
+class Cleanup(NoticeFrame):
+    def __init__(self, root, cards, files, mode, count, phase, length=0):
+        super().__init__(root, cards, files, False)
+        self.mode = mode
+        self.phase = phase
+        self.length = length
+        self.overlay = self.addr["gOverlayState"]
+        self.config = self.addr["gDuelSetup"]
+        self.resources = self.addr["data_ov003_022943e0"]
+        self.slots_base = self.state + 0x1A4
+        self.brightness = self.addr["data_020b9130"]
+        self.stage3 = []
+        self.network = []
+        for name in (*ACTIVE.values(), "NNS_FndFreeToExpHeap", "Overlay_ClearVBlankCallback",
+                     "Script_Exit", "Card_FreeAll", "Font_Reset", "Display_ClearTransfers",
+                     "Heap_FreeTransitionGroups", "Overlay_SetCallback", "Overlay_RequestTransition"):
+            pc = self.addr[name]
+            self.cpu.hook_add(UC_HOOK_CODE, self.observe, name, begin=pc, end=pc)
+
+        # The previous setup tick requested index 2 with no second overlay.
+        self.store(self.overlay, 2)
+        self.store(self.overlay + 4, -1)
+        self.store(self.game, self.addr[DISPATCH])
+        self.store(self.config + 0xA8, 3)
+        self.store(self.addr["data_020b4bf0"], mode)
+        expect("link mode", self.call("Link_GetMode"), mode)
+        expect("duel mode", self.word(self.config + 0x80), 1)
+        self.set_count(count)
+        self.advance(count)
+        queries = ["func_02010170", "Link_GetPlayerCount"]
+        if mode == 3:
+            queries.append(ACTIVE[mode])
+        expect("stage 2 connection tests", self.network, queries)
+        self.steps.clear()
+        expect("before fade", self.stage3, [])
+
+        self.cpu.mem_map(0x04001000, 0x1000)
+        self.cpu.mem_map(0x02FFF000, 0x1000)
+        for display in DISPLAYS:
+            self.store(display, 0x1FF00)
+            self.cpu.mem_write(display + 0x10, b"\xA7" * 16)
+        self.cpu.mem_write(0x05000000, b"\x27" * 0x1000)
+        self.store(0x04000210, 0x80)
+        for i in range(3):
+            self.store(self.game + 4 + 4 * i, 0x02000001 + 4 * i)
+        for offset in range(0x64, 0x74, 4):
+            self.store(self.config + offset, offset)
+        self.store(self.config + 0x84, phase)
+        self.store(self.game + 0x12A0, 0x21)
+        self.store(LOG, length)
+        self.store(self.game + 0x1C74, LOG)
+        self.store(self.game + 0x1C78, LOG + 0x238)
+        self.store(self.duel + 0x40, 99)
+        self.store(self.setup + 0x28, 27)
+        self.store(self.setup + 0x330, 9)
+        self.allocate()
+
+    def hook(self, cpu, pc, size, name):
+        if hasattr(self, "network"):
+            if name in ("Link_GetPlayerCount", "func_02010170"):
+                self.network.append(name)
+                if name == "Link_GetPlayerCount":
+                    return  # Keep the linked count routine, including the slot scan.
+            if name == "Heap_Free":
+                pointer = cpu.reg_read(ARGS[0])
+                if pointer not in (PROPS, IDS):
+                    return  # Only the two fixture tables live outside the expandable heap.
+                self.stage3.append(("table", pointer))
+        super().hook(cpu, pc, size, name)
+
+    def set_count(self, count):
+        self.player_count = count
+        for i in range(4):
+            self.store(self.addr["data_020b69b0"] + 4 + i * 4, int(i in (1, 3, 2)[:count]))
+        expect("reported players", self.call("Link_GetPlayerCount"), count)
+        self.network.clear()
+
+    def observe(self, cpu, pc, size, name):
+        if name in ACTIVE.values():
+            # Mode 3 uses the same predicate for connectivity and for its one/two count.
+            self.network.append(name)
+            cpu.reg_write(ARGS[0], int(self.mode != 3 or self.player_count == 2))
+            cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+        elif name == "NNS_FndFreeToExpHeap":
+            expect("heap handle", cpu.reg_read(ARGS[0]), HEAP)
+            self.stage3.append(cpu.reg_read(ARGS[1]))
+        else:
+            self.stage3.append(name)
+
+    def allocate(self):
+        heap = self.call("NNS_FndCreateExpHeapEx", HEAP, 0x10000, 0)
+        expect("new heap", heap, HEAP)
+        self.store(self.overlay + 0x2C, heap)
+        blocks = [self.call("Heap_Alloc", 32, 4, 0) for _ in range(4)]
+        for offset, pointer in zip((0, 4, 8, 16), blocks):
+            self.store(self.resources + offset, pointer)
+        sparse = [self.call("Heap_Alloc", 44, 4, 0) for _ in range(3)]
+        for index, pointer in zip((0, 2, 4), sparse):
+            self.store(self.slots_base + index * 4, pointer)
+        group0, group1, group2, self.held = [self.call("Heap_Alloc", 24, 4, i) for i in range(4)]
+        expect("allocations", self.word(self.overlay + 0x28), 11)
+        expect("fixture tables", (self.word(FILES + 0x38), self.word(FILES + 0x3C)), (PROPS, IDS))
+        self.cleanup_order = [
+            "Overlay_ClearVBlankCallback", blocks[2], blocks[1], blocks[0], blocks[3], *sparse,
+            "Script_Exit", "Card_FreeAll", ("table", PROPS), ("table", IDS), "Font_Reset", group2,
+            "Display_ClearTransfers", "Heap_FreeTransitionGroups", group0, group1, "Overlay_SetCallback",
+        ]
+
+    def run_cleanup(self):
+        for tick in range(1, 17):
+            entry = self.word(self.game)
+            expect("dispatcher", entry, self.addr[DISPATCH])
+            expect("frame result", self.call_entry(entry, limit=3000000), 0)
+            expect("stage and timer", (self.word(self.state), self.word(self.state + 4)), (3, tick))
+            expect("stage returns", self.steps, [("stage", 0)] * tick)
+            amount = tick % 16
+            expect("brightness pair", self.word(self.brightness), (-amount & 0xFFFF) * 0x10001)
+            for display in DISPLAYS:
+                expect("master brightness", self.word(display + 0x6C), 0x8000 | amount if amount else 0)
+            if tick < 16:
+                expect("no early releases", self.stage3, [])
+                expect("live blocks", self.word(self.overlay + 0x28), 11)
+                expect("no early record", self.word(LOG + 0x234), 0)
+                expect("VBlank still set", self.word(self.game + 4), 0x02000001)
+        expect("cleanup order", self.stage3, self.cleanup_order)
+        expect("cleared slots", self.cpu.mem_read(self.slots_base, 20), bytes(20))
+        expect("live count", self.word(self.overlay + 0x28), 1)
+        expect("group 3 alone", (self.word(HEAP + 0x2C), self.word(HEAP + 0x30)), (self.held - 16,) * 2)
+        expect("VBlank slots", [self.word(self.game + i) for i in (4, 8, 12)], [0, 0x02000005, 0x02000009])
+        expect("interrupt mask", self.word(0x04000210), 0x81)
+        expect("palette clear", self.cpu.mem_read(0x05000000, 0x1000), bytes(0x800) + b"\x27" * 0x800)
+        for i, display in enumerate(DISPLAYS):
+            expect("display mode", self.word(display), (0x10008, 0x10000)[i])
+            expect("scroll", self.cpu.mem_read(display + 0x10, 16), (b"\xA7" * 4 + bytes(12), bytes(16))[i])
+            expect("blend", (self.word(display + 0x50) & 0xFFFF, self.word(display + 0x54)), (0xFF, 16))
+
+        expect("setup tick", self.word(self.game), self.addr["DuelSetup_Update"] | 1)
+        expect("overlay counters", self.cpu.mem_read(self.config + 0x64, 16), bytes(16))
+        expect("result fields", [self.word(self.game + i) for i in (0xF88, 0x1290, 0x1294, 0x12A0)],
+               [27, 9, 9, 0])
+        expect("log tail", self.word(LOG + 0x234), 0 if self.phase == 17 else 99)
+        expect("result flag", self.word(self.game + 0x34), int(self.phase not in (17, 19)))
+        expect("setup stage", self.word(self.config + 0xA8), 3)
+        expect("no pending request", self.word(self.overlay + 0x20), 0)
+
+    def resume(self, count):
+        self.set_count(count)
+        self.stage3.clear()
+        expect("first callback", self.call_entry(self.word(self.game)), 0)
+        queries = [ACTIVE[self.mode]]
+        if self.mode != 3 or count == 2:
+            queries.extend(["func_02010170", "Link_GetPlayerCount"])
+            if self.mode == 3:
+                queries.append(ACTIVE[self.mode])
+        expect("connection tests", self.network, queries)
+        state = [self.word(self.overlay + i) for i in (0, 4, 0x20, 0x24)]
+        setup = (self.word(self.config + 0x84), self.word(self.config + 0xA8))
+        if (count == 2 and self.phase == 0) or (self.phase == 18 and self.length):
+            expect("finish log", self.stage3, ["Overlay_SetCallback"])
+            expect("log length", self.word(LOG), 0x238)
+            timer = (10800, 1 << 16) if self.phase == 0 else (0, 0)
+            expect("log timer", (self.word(self.game + 0x1C68), self.word(self.game + 0x1C6C)), timer)
+            expect("next log phase", setup, (18, 3))
+            expect("log callback", self.word(self.game), self.addr[overlay(0x02148628)])
+            expect("no transition", state, [2, 0xFFFFFFFF, 0, 0])
+        else:
+            expect("request", self.stage3, ["Overlay_RequestTransition"])
+            expect("previous index", self.word(self.addr["gOverlayContext"] + 4), 2)
+            expect("no log length", self.word(LOG), 0)
+            if count != 2:
+                expect("restart", setup, (self.phase, 0))
+                expect("link return", state, [6, 1, 1, self.addr[RETURN_TO[self.mode]]])
+            else:
+                expect("reset phase", setup, (0, 3))
+                expect("special return", state, [7, 46, 1, self.addr["func_ov046_0214d0e4"]])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("links", type=Path, nargs="+")
+    parser.add_argument("--rom", type=Path)
+    args = parser.parse_args()
+    cards, _, files = read_notices(args.rom or args.links[0] / "yugioh2011_eur.nds")
+    for root in args.links:
+        cases = [(mode, count, after, 0, 0) for mode, count in ((1, 1), (1, 3), (2, 1), (2, 3), (3, 1))
+                 for after in (count, 2)]
+        cases.extend([(2, 3, 2, 17, 0), (1, 1, 2, 19, 0)])
+        cases.extend((mode, 1, 1, 18, length) for mode in (2, 3) for length in (0, 0x238))
+        for mode, count, after, phase, length in cases:
+            machine = Cleanup(root, cards, files, mode, count, phase, length)
+            machine.run_cleanup()
+            machine.resume(after)
+        print(f"{root} OK: {len(cases)} exits, {16 * len(cases)} cleanup frames, "
+              f"{10 * len(cases)} heap releases, 7 link returns, 7 logs, 2 special returns")
+
+
+if __name__ == "__main__":
+    main()

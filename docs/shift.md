@@ -4294,7 +4294,47 @@ All 19 links checked 12 sessions, 30 frames and 12 transitions each.
 The base, `shift-ov003` and `shift-handoff` checks each detected nine
 in-memory changes, including a lost reply, one fewer update and a
 missing timer reset. The selected records are controlled inputs.
-Stage 3 cleanup and a real network disconnect remain open.
+#### Duel cleanup and return to setup
+
+The [cleanup check](../tools/check_duel_cleanup.py) continues from a
+missing reply. It changes the slot flags at 0x020B69B0 + 4 in link
+modes 1 and 2. Mode 3 uses a single connection predicate and reports
+either one or two players. The replay supplies the transport, active
+predicates and error status. The linked count routine runs in both
+the last stage 2 frame and the setup path when reached.
+
+```sh
+python tools/check_duel_cleanup.py build/eur build/eur/shift-ov003
+```
+
+At 0x021462A0, ticks 1 through 15 set both master brightness values
+to the negative tick number. Tick 16 clears the first VBlank slot,
+releases four buffers and scans all five optional slots. The test
+populates slots 0, 2 and 4. It checks the seven frees in order, two
+intercepted table releases and the three further heap releases in
+groups 2, 0 and 1. Only the group 3 allocation remains. Both palettes
+clear, the scroll registers reset except for main BG0, the blend
+brightness magnitude reaches 16 and both master values return to zero.
+The stage still reads 3 with timer 16. The dispatcher returns zero
+and the game callback now points to `DuelSetup_Update` in Thumb mode.
+
+The replay calls that pointer. With duel mode 1, setup stage 3 and
+a log cursor at +0x238, the next action depends on the new count
+and the phase at `gDuelSetup + 0x84`.
+
+| Conditions | First setup tick |
+| --- | --- |
+| Still missing or extra player, phase 0 or phase 18 with a zero length | Reset the setup stage and request indices 6 and 1. Link modes 1, 2 and 3 select 0x02151FB8, 0x021A369C and 0x02152150 in overlay 6, respectively. |
+| Two players again, phase 0 | Write length 0x238, set the timer to 10,800 and enter phase 18 with callback 0x02148628. |
+| Still one player, phase 18 with length 0x238 | Keep that callback and leave the timer untouched, even if the mode 3 predicate failed. |
+| Two players again, phase 17 or 19 | Clear the phase and request indices 7 and 46 with callback 0x0214D0E4. Phase 17 alone skipped the log tail write at +0x234 during cleanup. |
+
+All 19 links checked 16 exits, 256 cleanup frames and 160 heap
+releases each. The base, `shift-ov003` and `shift-handoff` checks
+each rejected 13 changes in memory, including one fewer optional
+slot, a duplicate palette clear and a reversed log-length test.
+The phases and log are fixtures. The next overlay load, log processing
+and a real wireless disconnect remain open.
 
 #### Hand card previews
 

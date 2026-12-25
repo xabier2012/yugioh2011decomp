@@ -314,8 +314,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    the local window closes. Duplicate replies and changes in the
    reported player count have separate controls. A [frame replay](shift.md#duel-exit-after-a-player-count-change)
    checks stage 2 through the transition to stage 3 with missing,
-   simultaneous and late replies. Follow the stage 3 cleanup and
-   find the producers for 397 and 398.
+   simultaneous and late replies. The [stage 3 check](shift.md#duel-cleanup-and-return-to-setup)
+   follows cleanup to the first setup callback, including the phase 18
+   exception for a nonempty log. Trace the next overlay load and log
+   processing and find the producers for 397 and 398.
    Verify the timeout, other effects and both cards in play.
    Check whether a full queue is reachable in play. The producer of
    notification 46 is still unknown.

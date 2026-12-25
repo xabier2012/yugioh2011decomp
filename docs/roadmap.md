@@ -519,8 +519,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     checks both portrait slides and sub OAM during the choice with
     four map layers loaded. The cursor and slot 1 portrait controller
     survive until the heap change. Verify the edited portrait, balance,
-    button, cursor and save prompt in play. Trace the reward controller in
-    slot 0 and variable 48 from the overlay 8 writer to `car02`.
+    button, cursor and save prompt in play. The [card exchange check](formats/rpg_ws.md#card-exchange-and-scene-cleanup)
+    follows both reward controllers through the group sweep and passes
+    variable 48 from overlay 8 to an isolated replay of `car02`. Verify
+    the live overlay switch and the exchanged collection across a save.
     The French `tow04` message 61 has only been checked in a separate text
     box. Find its caller.
     Verify which entries run in play before interpreting missing paths

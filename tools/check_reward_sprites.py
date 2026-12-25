@@ -196,7 +196,9 @@ class RewardSprites:
         check("retained animator", story.word(self.field(0x021C989C)), self.controller)
         story.maps.sprite_blocks.difference_update((self.cells, self.anim))
         story.maps.check_live(story.maps.live)
-        # A second slide request for the empty slot must leave its mode unchanged.
-        check("empty reward slot", story.call("func_ov031_02173904", self.slot, 2), 0)
-        check("empty slot mode", story.word(self.field(0x021C99B0)), 3)
         branch.reward_releases += 1
+
+    def check_empty_slot(self):
+        # A second slide request for the empty slot must leave its mode unchanged.
+        check("empty reward slot", self.story.call("func_ov031_02173904", self.slot, 2), 0)
+        check("empty slot mode", self.story.word(self.field(0x021C99B0)), 3)

@@ -1707,8 +1707,9 @@ After the last wait the VM calls 0x1772 from 0x315F or 0x3179.
 Command 0x551 frees the two banks at 0x021737C4 and clears their
 pointers. The controller at `0x021C989C + 4 * slot` remains allocated.
 A separate mode 2 request on this empty slot returns zero and leaves
-mode 3 intact. The test restores the heap between cases. The lifetime
-of the controller beyond this point in play remains open.
+mode 3 intact. The test restores the heap between cases. The
+[scene exit replay](#card-exchange-and-scene-cleanup) follows the
+controller through the group sweep.
 
 **Timing edit.** In separate copies of [code.csv](#edit-script-operands-and-data),
 change the following `mov ax, imm16` operands. Each edit changes one
@@ -1773,8 +1774,9 @@ in 19 links.
   old copy, its count falls to zero and the variable receives the new CID.
 - Entering the empty branch at 0x0215922C writes zero without removing a copy.
 
-These probes stop before the next candidate or at 0x02159238. The
-transition from this writer to the script is still unverified.
+These probes stop before the next candidate or at 0x02159238. A
+[longer replay](#card-exchange-and-scene-cleanup) starts before the
+first draw and transfers the resulting variable into the script.
 
 **Frame.** The handler allocates 0x8000 bytes aligned to 16, registers
 the card table at 0x021C98A4 and loads the same ten tables used for
@@ -1847,6 +1849,61 @@ the default inputs reproduced the unedited ROM. In separate runs,
 picture, palette, guard, adjacent slot, both ready words, profile
 bit, VBlank wait, tick, DMA sequence, file offset, allocation, release
 and overlay counter.
+
+##### Card exchange and scene cleanup
+
+The [exchange check](../../tools/check_reward_exit.py) starts in overlay
+8 at 0x02159160, after the menu has selected a list. It supplies
+the second list, its first card, the count at 0x021FE2C4 + 0x12954
+and a generator state at R9 + 0x6F0. The game reads the old CID at
++0x1B860 through 0x021527EC. Each call to 0x021615D0 updates the
+generator, and 0x021591C8 takes the remainder modulo 4,306.
+
+| Initial CID | Seed | Candidate indices in order | Variable 48 |
+| --- | ---: | --- | --- |
+| 0x2044 | 6310 | 3420 | 0x2098 |
+| 0x2098 | 2331 | 3344 | 0x2044 |
+| 0x2044 | 2331 | 3344 (same), 1666 | 0x1843 |
+| 0x2044 | 5263 | 1 (excluded CID 3400), 1790 | 0x18DC |
+| 0x2044 | 1307 | 0 (zero CID), 1040 | 0x150B |
+| Empty list | 6310 | No draw | 0 |
+
+An accepted draw removes one old copy. The empty list preserves it.
+The test copies just the two bytes of variable 48 from the resulting
+save buffer into a separate overlay 31 instance before loading
+`car02`. It checks zero and both sample CIDs. Zero skips the grant
+and keeps flags 0x272E and 0x2730 set. Both nonzero cases reach the
+[card display and grant](#reward-graphics-in-command-0x556).
+
+After releasing the card banks, `car02` loads `data/npc47_bu01_R`
+into slot 1 at 0x322E. The new controller replaces the slot pointer.
+The old 88-byte block stays allocated. Sequence 3 succeeds at 0x3240,
+skipping the fallback to sequence 0 at 0x3259. The test compares
+42 sub OAM uploads for the two slides and supplies completion for
+the intervening dialogue request (47, 10). The release at 0x3300
+frees the portrait banks. The script clears variable 48 at 0x38C5
+and the two flags at 0x38CD and 0x38D5. In `bad09`, the slot 0 card
+controller survives the script return at 0x3557 and the unrelated
+variable stays unchanged.
+
+Each case requests field exit 10. The dispatcher calls slot 2 at
+0x4CE0 in `bad09` or 0x47DC in `car02`. The two script buffers and
+then the two VRAM managers are freed before the group sweep.
+`Heap_FreeTransitionGroups` releases seven blocks with no reward,
+eight with the slot 0 card, and nine with the slot 1 card and portrait.
+Group 3 survives until the old heap is destroyed.
+
+```sh
+python tools/check_reward_exit.py build/eur build/eur/shift-ov031
+```
+
+All 19 links checked six selections, four exits and 33 group releases
+each. The base, `shift-ov031` and `shift-handoff` checks each rejected
+11 changes in memory across the selection, bank releases, variable
+clear and group sweep. The replay uses an isolated collection,
+a supplied story path and controlled overlay I/O. The original menu
+input, the live switch between overlays 8 and 31, persistence of the
+exchanged collection and the next scene in play remain open.
 
 ##### DP prices and deductions
 

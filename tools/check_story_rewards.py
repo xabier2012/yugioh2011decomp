@@ -471,3 +471,4 @@ def reward_cases(branch, stem):
                 with card_tables(story, lang, cid, index) as name:
                     play_caption(branch, lang, text, profile_bit=0, card=name, continuation=(call + 3, *following))
                 sprites.dismiss()
+                sprites.check_empty_slot()

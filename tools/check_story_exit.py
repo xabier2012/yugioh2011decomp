@@ -245,7 +245,7 @@ class Exit(Cursor):
         expect("timer after release", self.words(self.timer, 0, 4), (NONE, 0 if mode == 9 else NONE))
         expect("stop expired cue", self.audio[2:] if mode == 9 else self.audio, [("stop", CUE, 0)] if mode == 9 else [])
 
-    def transition(self, mode):
+    def transition(self, mode, *, menu=True):
         addr, state = self.addr, self.overlay
         first, second, callback = MENU_ROUTES[mode]
         expect("next request", self.words(state, 0, 4, 0x24), (first, second, addr[callback]))
@@ -256,8 +256,9 @@ class Exit(Cursor):
         for group, blocks in ((0, self.retained), (3, self.survivors)):
             for block in blocks:
                 expect("block group", self.call("NNS_FndGetGroupIDForMBlockExpHeap", block, thumb=True), group)
-        expect("live cursor", self.words(self.owner, 0x30, 0x34, 12), self.cursor)
-        expect("live map buffer", self.word(self.state + 0x5A8), self.menu_map)
+        if menu:
+            expect("live cursor", self.words(self.owner, 0x30, 0x34, 12), self.cursor)
+            expect("live map buffer", self.word(self.state + 0x5A8), self.menu_map)
         boundary = 49 if mode == 9 else 31
         heap = sum(self.table[f"ov{boundary:03}"][1:4])
         high = self.HEAP + self.HEAP_SIZE
@@ -267,8 +268,9 @@ class Exit(Cursor):
         self.call("Overlay_ApplyTransition", thumb=True, limit=1000000)
         released = self.releases[start:]
         expect("group releases", sorted(released), sorted(self.retained))
-        expect("cursor and backing map order", [p for p in released if p in (*self.cursor, self.menu_map)],
-               [self.menu_map, *self.cursor])
+        if menu:
+            expect("cursor and backing map order", [p for p in released if p in (*self.cursor, self.menu_map)],
+                   [self.menu_map, *self.cursor])
         expected = [("groups",), ("loader",)]
         if mode == 9:
             expected.append(("info", 49))
@@ -303,7 +305,7 @@ class Exit(Cursor):
         expect("active sequence", self.word(self.addr["data_ov031_021c99f0"] + 16), sequence)
         expect("playing portrait", self.word(self.portrait_animator + 12), 1)
 
-    def portrait_objects(self, members):
+    def portrait_objects(self, members, *, after_reward=False):
         cells, animation, tiles, colors = (lz.decompress(blob) for blob in members.values())
         ncer.export_csv(cells, tiles)
         sheet = ncgr.layout(tiles)
@@ -326,6 +328,7 @@ class Exit(Cursor):
         self.portrait_x = 272
         expect("initial portrait X", self.word(self.addr["data_ov031_021c99d0"] + 4), self.portrait_x)
         self.portrait_frames = 0
+        self.initial_oam = RESET if after_reward else EMPTY
 
     def transfer_portrait(self, sequence, target):
         cpu = self.cpu
@@ -337,7 +340,7 @@ class Exit(Cursor):
             self.call("func_ov031_02167cc8", 1)
         finally:
             cpu.context_restore(saved)
-        expected = bytearray(RESET if self.portrait_frames else EMPTY)
+        expected = bytearray(RESET if self.portrait_frames else self.initial_oam)
         # The draw origin is clamped before the NCER offsets are applied.
         origin = min(384, self.portrait_x + 128)
         for i, (a, b, c) in enumerate(objects):
@@ -360,14 +363,14 @@ class Exit(Cursor):
         super().frame(phase, cursor)
         self.transfer_portrait(0, 0)
 
-    def portrait_slide(self, call, mode):
+    def portrait_slide(self, call, mode, *, incoming=0):
         b = self.branches
         b.expect(call, 0x554, 1, mode)
         b.finish(1)
         expect("portrait slide mode", self.word(self.addr["data_ov031_021c99b0"] + 4), mode)
         b.expect(0x326B if mode == 2 else 0x32F6, 0xA01, 20)
         self.until(b.dispatch, RETURN)
-        sequence, target = (0, 0) if mode == 2 else (3, 272)
+        sequence, target = (incoming, 0) if mode == 2 else (3, 272)
 
         def draw():
             self.call("func_ov031_02174034")
@@ -466,6 +469,26 @@ class Exit(Cursor):
                 expect("free model or object", self.cpu.mem_read(base + i * stride + 4, 1)[0], 0)
         self.release_start += len(released)
 
+    def observe_exit(self):
+        addr = self.addr
+        self.cleanups, self.entries_seen, self.commands = [], [], []
+        for name in ("func_ov031_0217736c", "func_ov031_02162b4c", "func_ov031_02165678",
+                     "NNS_FndDestroyExpHeap", "NNS_FndCreateExpHeapEx", "Heap_FreeTransitionGroups",
+                     "Overlay_LoadRequested"):
+            self.hook(name, self.observe)
+        for name in ("FS_LoadOverlayInfo", "FS_UnloadOverlay", "func_02036d28", "FS_SetDefaultDMA",
+                     "Overlay_Install41Callbacks", "Overlay_Clear41Callbacks", "func_02032894",
+                     "func_02033b5c", "func_020358b8", "func_0203641c", "func_ov031_0217796c"):
+            self.hook(name, self.boundary)
+        # Match the active pair and heap policy of a running story field.
+        for offset, value in ((0, 31), (4, 28), (16, 31), (20, 28), (28, 1), (52, 1)):
+            self.store(self.overlay + offset, value)
+        self.store(addr["gFileSettings"] + 4, 1)
+
+        self.release_start = len(self.releases)
+        self.survivors = {self.word(self.word(self.maps.context + offset) + 4) - 8
+                          for offset in range(0x2C, 0x3C, 4)}
+
     def check_entries(self, stem, script, rows):
         b, addr = self.branches, self.addr
         language, answer, mode, touch, stars = self.case
@@ -490,23 +513,7 @@ class Exit(Cursor):
                 star, _ = self.asset("func_ov031_021771bc", "data/star", self.owner, (0x1C, 0x20, 4),
                                      0x1400, 0x40, STACK + 0x100)
                 widgets.append(star)
-            self.cleanups, self.entries_seen, self.commands = [], [], []
-            for name in ("func_ov031_0217736c", "func_ov031_02162b4c", "func_ov031_02165678",
-                         "NNS_FndDestroyExpHeap", "NNS_FndCreateExpHeapEx", "Heap_FreeTransitionGroups",
-                         "Overlay_LoadRequested"):
-                self.hook(name, self.observe)
-            for name in ("FS_LoadOverlayInfo", "FS_UnloadOverlay", "func_02036d28", "FS_SetDefaultDMA",
-                         "Overlay_Install41Callbacks", "Overlay_Clear41Callbacks", "func_02032894",
-                         "func_02033b5c", "func_020358b8", "func_0203641c", "func_ov031_0217796c"):
-                self.hook(name, self.boundary)
-            # Match the active pair and heap policy of a running story field.
-            for offset, value in ((0, 31), (4, 28), (16, 31), (20, 28), (28, 1), (52, 1)):
-                self.store(self.overlay + offset, value)
-            self.store(addr["gFileSettings"] + 4, 1)
-
-            self.release_start = len(self.releases)
-            self.survivors = {self.word(self.word(self.maps.context + offset) + 4) - 8
-                              for offset in range(0x2C, 0x3C, 4)}
+            self.observe_exit()
             self.retained = (self.maps.blocks - self.survivors) | {
                 self.word(self.scene + 4), self.step, self.menu_map, *self.cursor,
                 self.portrait_animator, *(w[2] for w in widgets),

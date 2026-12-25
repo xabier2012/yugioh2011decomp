@@ -67,6 +67,23 @@ def test_duel_clock_checks_thumb_calls_and_shared_literals():
         check_duel_clock_relocations(start, image[:-1], records, ranges)
 
 
+def test_duel_clock_switches_to_arm_and_calls_main():
+    start = 0x02141700
+    image = struct.pack("<5H", 0x4770, 0xF000, 0xE800, 0xF7FF, 0xFFF9)
+    ranges = [(start, start + len(image))]
+    records = {start + 2: ("thumb_call_arm", start + 4, "overlay(3)"),
+               start + 6: ("thumb_call", start - 4, "main")}
+    check_duel_clock_relocations(start, image, records, ranges)
+    for site, replacement in ((start + 2, ("thumb_call", start + 6, "overlay(3)")),
+                              (start + 6, ("thumb_call", start - 4, "overlay(3)"))):
+        with pytest.raises(SystemExit, match=f"duel clock {site:#010x}"):
+            check_duel_clock_relocations(start, image, {**records, site: replacement}, ranges)
+    with pytest.raises(SystemExit, match="truncated Thumb call"):
+        check_duel_clock_relocations(start, image, records, [(start, start + 4)])
+    with pytest.raises(SystemExit, match="invalid Thumb call"):
+        check_duel_clock_relocations(start, image[:-2] + bytes(2), records, ranges)
+
+
 def test_duel_frame_requires_calls_and_ram_literals():
     start = 0x02141700
     image = struct.pack(

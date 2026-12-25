@@ -3987,8 +3987,8 @@ following steps.
 The 16 setups and 52 updates include a disabled clock, nonpositive
 limits, a two-tick step, a guard of 0x1FFFF, both player indices and
 independent blockers. The test watches the calls and stores, including
-the intermediate decrement before the clamp. It stops before the
-consumer of the flag. It does not simulate an entire timed duel.
+the intermediate decrement before the clamp. The [opening replay](#opening-draw-and-clock-request)
+continues from the flag to the display notification in mode 1.
 
 **Relocations and negative tests.** The ten Thumb functions add 38
 calls and 26 distinct RAM literals to the [shift check](../tools/check_shift.py).
@@ -3998,6 +3998,59 @@ in memory per link. They skipped either guard store, bypassed the
 guard comparison, skipped either Thumb call or the counter store,
 changed the player mode or sum input, reversed the flag test or
 suppressed the final flag store.
+
+#### Opening draw and clock request
+
+```sh
+python tools/check_duel_opening.py build/eur build/eur/shift-ov003
+```
+
+The [opening replay](../tools/check_duel_opening.py) supplies two
+40-card decks from [deck.pac](formats/cards.md), `rpg001_0_syoki.ydc`
+and `wcs053_sinparadox.ydc`, and the card property and ID tables
+from `bin2.pac`. It runs the mode 1 setup for both local sides,
+both first turns and seeds 0 and 0x12345678. The test checks the
+post-shuffle seed and every hand and deck slot used by these draws
+after each update. It models one initial random step, then 40 swaps
+per player, starting with the turn player. For each remaining length
+`n` the index is `(random15 * n) >> 15`, including the step at n = 1.
+
+The ARM block at 0x021460A8–0x021460D4 calls 0x0219D470 once per
+pass, or five times with `gGameState + 0xF54` set. That update runs
+the command dispatcher at 0x021C4028. The replay compares a disabled
+clock with a request raised by two [clock updates](#overall-duel-clock-expiry).
+It checks both speeds for the pending request.
+
+| Update, counting from 1 | Pending request |
+| --- | --- |
+| 1–23 | Notification 1 and ten draws (notification 26), five for each player. No read of 0x0229DD50. |
+| 24 | 0x0219D3E8 reads one at 0x0229DD14 + 0x3C. With the guard still 0xFFFF, 0x0219D3F0 copies +0x40 to +0x44 and queues command 9 with three zero arguments. |
+| 25 | The handler at 0x021C18B4 repeats the guard store at 0x021C18DC and issues notification `(65, 0, 396, 0)`. |
+| 26–30 | Commands 2 and 10 carry the first turn in bit 15. Notifications 5 and 38 follow. The flag stays set but the guard prevents another request. |
+
+Command 9 here uses the local side at setup +4 in bit 15, even
+when the other player goes first. The replay checks the normal
+replacement value of zero and injects two in selected fast cases
+to distinguish a copy from a clear. With the clock disabled the
+reads at updates 24, 25, 26 and 28 all return zero. The game skips
+command 9 and reaches the same stage in 28 updates.
+
+**Empty deck controls.** With either deck absent the update returns
+one after 20 calls. With both absent it takes ten. Command 5 reports
+1 if the local side wins, 2 if the other wins and 3 if both draws
+fail. At 0x021C0FBA the command writes reason 2 to 0x02299414 + 0x34.
+The final update writes the result at +0x30 and repeats the reason
+store. The request remains unread in all six cases.
+
+**Coverage.** Each of 19 links runs 24 deals and six controls, or
+804 updates. The [shift check](../tools/check_shift.py) also requires
+the pointers at 0x0226D2B4 and 0x0226D2BC. The new instruction ranges
+use 41 Thumb BL calls (five to main), six BLX calls to ARM and 39
+distinct RAM literals. Removing each record in turn failed all 86
+checks. The replay rejected 13 changes in memory on each of the base,
+`shift-ov003` and `shift-handoff` links, including either missing
+guard store and either missing reason store. Notifications are
+intercepted at 0x0219C99C. Rendering and continuous play remain open.
 
 #### Hand card previews
 

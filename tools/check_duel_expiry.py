@@ -70,17 +70,18 @@ class DuelClock(Machine):
         else:
             self.events.append(name)
 
-    def run_arm(self, start, end):
+    def run_arm(self, start, end, *, limit=500000):
         self.cpu.reg_write(UC_ARM_REG_SP, STACK)
-        self.cpu.emu_start(start, end, count=500000)
+        self.cpu.emu_start(start, end, count=limit)
         expect("caller return", self.cpu.reg_read(UC_ARM_REG_PC), end)
         expect("caller stack", self.cpu.reg_read(UC_ARM_REG_SP), STACK)
 
-    def initialize(self, side, setup):
+    def initialize(self, side, setup, *, expire=True, turn=None):
         mode, paired, flag, extra, guarded, extra_decks = setup
         self.side = side
         self.store(self.setup + 4, side)
-        turn = side ^ int(mode in (3, 4))
+        if turn is None:
+            turn = side ^ int(mode in (3, 4))
         self.store(self.setup + 0x28, turn)
         self.store(self.game + 0xB80, mode)
         self.store(self.game + 0xBBC, paired)
@@ -104,6 +105,8 @@ class DuelClock(Machine):
         expect("command order", list(struct.iter_unpack("<4H", records)), expected)
         expect("initial clock", [self.word(a) for a in (self.limit, self.game + 0xBB4, self.counter,
                                                         self.pending, self.pending + 0x38, self.duel + 0x64)], [0] * 6)
+        if not expire:
+            return
         self.store(self.game + 0xBB4, 1)
         self.store(self.limit, 1)
         self.tick(1, poll=guarded, request=guarded, accept=guarded)

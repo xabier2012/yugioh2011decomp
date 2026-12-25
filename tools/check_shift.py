@@ -758,7 +758,10 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             *[(site, "ov003") for site in range(0x0219D44C, 0x0219D464, 4)],
             (0x0219D46C, "ov003"),
             *[(site, "ov003") for site in range(0x0219DAFC, 0x0219DB04, 4)],
+            # Turn loop and duel result, followed by the initial phase handler.
             (0x0226D2B0, "ov003"),
+            (0x0226D2B4, "ov003"),
+            (0x0226D2BC, "ov003"),
             # Stage 1 draw handler and its two literal pools.
             (0x0226D2C0, "ov003"),
             (0x02253D0C, "ov003"),
@@ -1938,24 +1941,37 @@ def check_duel_frame_relocations(start, image, records, ranges=DUEL_FRAME_RANGES
                 sys.exit(f"ov003 duel frame {site:#010x}: expected {kind} to {target:#010x} in {owner}, got {actual}")
 
 
-# Thumb setup and expiry functions, stopping before each literal pool.
+# Thumb duel setup, expiry and opening functions, stopping before each literal pool.
 DUEL_CLOCK_CODE = (
     (0x0219B020, 0x0219B17C), (0x0219B1AC, 0x0219B1BA),
     (0x0219B1BC, 0x0219B210), (0x0219B21C, 0x0219B258),
     (0x0219B264, 0x0219B2AC), (0x0219B2C4, 0x0219B2D6),
     (0x0219B2D8, 0x0219B330), (0x0219B33C, 0x0219B34A),
-    (0x0219CEE0, 0x0219CF28), (0x0219EFCC, 0x0219EFF8),
+    (0x0219C964, 0x0219C97C), (0x0219C98C, 0x0219C99A),
+    (0x0219CEE0, 0x0219CF28), (0x0219D230, 0x0219D304),
+    (0x0219D320, 0x0219D44C), (0x0219D470, 0x0219D508),
+    (0x0219EFCC, 0x0219EFF8), (0x021A7B7C, 0x021A7BB8),
+    (0x021A804C, 0x021A8284), (0x021C0E08, 0x021C1004),
+    (0x021C18B4, 0x021C1920),
+    # Dispatch entries for commands 5 and 9.
+    (0x021C3D48, 0x021C3D4C), (0x021C3D60, 0x021C3D64),
 )
 
 
 def check_duel_clock_relocations(start, image, records, ranges=DUEL_CLOCK_CODE):
-    """Require the Thumb calls and overlay-local data pointers used to set up and expire the clock."""
+    """Require the Thumb calls and RAM pointers used during setup, expiry and the opening deal."""
     for lo, hi in ranges:
         for pc in range(lo, hi, 2):
             opcode, = struct.unpack_from("<H", image, pc - start)
             if opcode & 0xF800 == 0xF000:
+                if pc + 4 > hi:
+                    sys.exit(f"ov003 duel clock {pc:#010x}: truncated Thumb call")
+                second, = struct.unpack_from("<H", image, pc + 2 - start)
+                suffix = second & 0xF800
+                if suffix not in (0xE800, 0xF800):
+                    sys.exit(f"ov003 duel clock {pc:#010x}: invalid Thumb call")
                 site = pc
-                kind = "thumb_call"
+                kind = "thumb_call_arm" if suffix == 0xE800 else "thumb_call"
             elif opcode & 0xF800 == 0x4800:
                 site = ((pc + 4) & ~3) + (opcode & 0xFF) * 4
                 if site + 4 > start + len(image):
@@ -1966,8 +1982,9 @@ def check_duel_clock_relocations(start, image, records, ranges=DUEL_CLOCK_CODE):
             else:
                 continue
             target = destination(kind, site, word(image, site - start))
-            if records.get(site) != (kind, target, "overlay(3)"):
-                sys.exit(f"ov003 duel clock {site:#010x}: expected {kind} to {target:#010x} in overlay 3")
+            owner = "main" if target < start else "overlay(3)"
+            if records.get(site) != (kind, target, owner):
+                sys.exit(f"ov003 duel clock {site:#010x}: expected {kind} to {target:#010x} in {owner}")
 
 
 def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
@@ -1997,7 +2014,7 @@ def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
         fields = dict(item.split(":", 1) for item in line.split())
         address = int(fields["from"], 0)
         kind = fields["kind"]
-        if module == "ov003" and kind in ("arm_call", "arm_call_thumb", "thumb_call", "load"):
+        if module == "ov003" and kind in ("arm_call", "arm_call_thumb", "thumb_call", "thumb_call_arm", "load"):
             target = int(fields["to"], 0) + int(fields.get("add", "0"), 0)
             frame_records[address] = kind, target, fields.get("module", "main")
         if module == "ov003" and kind == "thumb_call":

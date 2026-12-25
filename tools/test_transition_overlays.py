@@ -843,6 +843,8 @@ def test_duel_dispatcher_and_cleanup(variant, base, data, main):
         0x0219DAFC: (0x0229DD94, base + data),
         0x0219DB00: (0x0229911C, base + data),
         0x0226D2B0: (0x0219D321, base),
+        0x0226D2B4: (0x0219D231, base),
+        0x0226D2BC: (0x022567A9, base),
         0x0226D2C0: (0x02253A05, base),
         0x02253D0C: (0x0229DD14, base + data),
         0x02253D14: (0x0229ADB4, base + data),

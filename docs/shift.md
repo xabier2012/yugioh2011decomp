@@ -4258,6 +4258,44 @@ including a premature turn step, a missing slot reset and a lost
 connection flag. The transport, clock synchronization, actual loss of
 a player and a live multiplayer duel remain untested.
 
+#### Duel exit after a player count change
+
+Run the [stage 2 check](../tools/check_duel_notice_exit.py) after building
+the links. It follows the dispatcher at 0x0214651C through the return
+from the frame at 0x02145FC0. Each case starts with two players and
+a closed 398 window waiting for an acknowledgement. The transport is
+simulated. The clock, script update, receive, command and exit checks run
+in the linked code. The replay skips unrelated visual and OAM calls.
+
+```sh
+python tools/check_duel_notice_exit.py build/eur build/eur/shift-ov003
+```
+
+With the early result path disabled by setting `gGameState + 0xBA4`
+to one, the frame runs one update or five if +0xF54 is set. It ignores
+the first four results at 0x021460C0 and saves the final result at
+0x021460D0. A zero increments 0x022943F8 + 0x13C. A one skips this
+increment and reaches the exit tests after drawing.
+
+| Input | Observed result |
+| --- | --- |
+| No reply, count changes to one or three | Each empty scan sets 0x0229DD14 + 0x68. The command still awaits its reply when the stage advances to 3. |
+| Type 6 reply on the first scan with the changed count | The command completes and the turn advances. At normal speed the next frame sees the first empty scan. At high speed the second scan in the same frame already sets the flag. |
+| Reply after the flag is set, count restored to two | The reply allows one turn step. The flag stays set. The next empty scan returns zero from receive and one from the update. |
+
+At 0x021461D8 a missing record gives −1 and ends the stage. To hold the
+stage through a late reply the replay populates slot zero at 0x0212746C
+with a record at 0x021278A0. Its ID 5 selects three-byte row 5 and
+then ten-byte record 3 in two test tables. The low nibble of byte 1
+reaches 0x021461EC. Values 0 and 2 hold the stage, while 1 ends it.
+On exit the dispatcher advances 2 to 3 and clears the stage timer.
+
+All 19 links checked 12 sessions, 30 frames and 12 transitions each.
+The base, `shift-ov003` and `shift-handoff` checks each detected nine
+in-memory changes, including a lost reply, one fewer update and a
+missing timer reset. The selected records are controlled inputs.
+Stage 3 cleanup and a real network disconnect remain open.
+
 #### Hand card previews
 
 ```sh

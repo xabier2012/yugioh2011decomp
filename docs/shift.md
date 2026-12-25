@@ -1884,8 +1884,9 @@ another load request. The 19-link test substitutes allocation, file I/O,
 card and script initialization, and engine notifications at 0x0219C99C
 during setup. The [phase replay](#phase-display-notifications) runs two
 notifications separately.
-Card queries, the effect call at 0x0218C758 and the update at
-0x02022380 are controlled. The test also substitutes 0x02034B80.
+Card queries, the effect call at 0x0218C758 and `CardInfo_DrawPanel`
+at 0x02022380 are controlled. A [separate replay](arm9_main.md#card-description-pages)
+executes the panel entry. The tutorial test also substitutes 0x02034B80.
 Hardware input, visible rendering and duel play remain open.
 
 #### Tutorial dialogue sprites

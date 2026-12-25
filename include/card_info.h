@@ -73,7 +73,8 @@ typedef struct {
 } CardInfoPanel;
 
 typedef struct {
-    /* 0x00 */ u8 unk_00[0x34];
+    // The 0x800-byte copy from the card text buffer ends immediately before the mask.
+    /* 0x00 */ char textTail[0x34];
     /* 0x34 */ s32 descriptionMask;
     /* 0x38 */ s32 savedTextState;
     /* 0x3C */ s32 unk_3C;

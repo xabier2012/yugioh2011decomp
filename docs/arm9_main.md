@@ -262,6 +262,7 @@ and `libs/msl/include/`.
 | 0x020208b0-0x02020cdc | [Card panel setup](../src/main/card_info_panel.c) | Initialize the panel, select background or sprite graphics, load link icons and request a refresh. | Nine functions in C, 1,068 code bytes, 172 path bytes, 180 BSS bytes and 72 relocations |
 | 0x02021140-0x02021e04 | [Card panel pages and icons](../src/main/card_info_pages.c) | Card, field cursor, name and description rendering, page controls, indicator, sprite attributes and [icons](#card-panel-icons). | [23 functions in C](#card-names-and-page-indicators), 3,268 code bytes, 336 data bytes, 92 calls and 60 data references in the code |
 | 0x02021e04-0x02022380 | [Card panel statistics](../src/main/card_info_stats.c) | [Statistics, timers and description marker search](#card-panel-statistics). | Three functions in C, 1,402 code bytes plus two bytes of alignment, 208 data bytes, 67 calls and 17 data references |
+| 0x02022380-0x02022bf4 | `CardInfo_DrawPanel` | [Monster headings, description selection and page updates](#card-description-pages). | Original Thumb object, 0x874 bytes, six callers across five overlays |
 | 0x02022bf4-0x02022d70 | [Card panel helpers](../src/main/card_info.c) | Link icon, animation cleanup, description mask and access to nine shared words at 0x021115b8. | Seven functions in C, original file boundary open |
 | 0x02022d70-0x02023750 | `src/main/card_lists.c` | Frames, types, artworks, names, summoning conditions, Spell Speeds, turn counts, level-up lines and Speed Spells. The 39 tables occupy 0x0209ba10-0x0209c56c. No caller for the 12 cids at 0x0209bacc has been found. The preceding function at 0x02022d08 shares globals with 0x02022cec and 0x02022cb8, and the preceding table at 0x0209b984 is used at 0x02022180 | verified code and data, original file boundary likely |
 | 0x02023750-0x020240f0 | `src/main/card_archetype.c` | The archetypes: 112 tests reached by number through `Card_IsInArchetype` (table `sArchetypeChecks`) and eight more functions outside the table, nearly all a binary search of one list of cids (`.rodata` 0x0209c56c-0x0209d298). `include/card_archetype.h` labels 105 of the 112 (`ARCHETYPE_*`) | verified (code); names from the lists, see Names |
@@ -447,8 +448,8 @@ released file pointer store failed the check. Changing the 64-pixel size
 or the height code for a large square also failed. All five changes were
 tested independently in memory on the base, shift and shift-handoff links.
 
-The seven functions at 0x02022bf4 share state with the draw loop at
-0x02022380. With language 0 and bit 14 set at `gSaveProfile + 0x2438`,
+The seven functions at 0x02022bf4 share state with `CardInfo_DrawPanel`
+at 0x02022380. With language 0 and bit 14 set at `gSaveProfile + 0x2438`,
 it calls `Card_GetRubyDesc` at 0x02022792. Otherwise it calls
 `Card_GetDesc` at 0x020227A0. When the mask at 0x02112448 + 0x34
 is nonnegative, the [fragment loop](#description-fragments) at 0x02022952
@@ -461,7 +462,8 @@ the mask at 0x02173d74.
 mask and when switching from a nonnegative mask to -1. In sprite mode
 it also clears 0x2140 bytes at character base + 0x28a0. Other negative
 transitions only store the new mask. The display fields at 0x02111c48
-belong to the panel. The separate state at 0x02112448 remains external.
+belong to the panel. The [description buffer and mask](dsd_fixes.md#card-panel-fields-and-the-text-page)
+remain in the original BSS object.
 
 The link icon occupies the upper right 16 × 16 pixels. In background mode
 its four map entries start at column 30 with palette 14. In sprite mode
@@ -552,17 +554,24 @@ and sprite paths. It compares the final 72-byte [FW glyph](formats/fw_font.md)
 and the first seven rows of LC08 pixels, including two adjacent spans
 that switch the tag in either direction. The eighth row can overlap
 the main outline. These checks pass on the base, mod and 17 shifted
-layouts. The remaining step is to follow the full loop at 0x02022380
-from the description lookup through page changes.
+layouts. The [draw loop](#card-description-pages) carries that state
+across lines and pages.
 
 ##### Description fragments
 
 **Verified in Unicorn.** The [fragment replay](../tools/check_card_fragments.py)
-starts at the 2,048-byte copy at 0x020227AC and stops at 0x020229A2,
-before the tilemap update. It supplies the string, language, mask and
-heap storage. The linked code searches for markers, copies the prefix
-and pieces, inserts tags and releases each allocation. The test checks
-the calls, sizes, release order, final pointer and all 2,048 bytes.
+starts at 0x02022778 with a CID from `card_intid.bin` and stops at
+0x020229A2, before the tilemap update. For a record number *n*, the
+linked lookup reads 12 bytes at `8 * n + 4` in the index. The first and
+third words bound the description. A loaded index skips this read
+for ordinary text. Japanese with readings always uses the R files,
+even with the J index loaded. The file hook checks the path, destination,
+offset and size before supplying bytes from the linked ROM.
+
+The copy at 0x020227AC takes all 2,048 bytes of `sCardTextBuffer`,
+including any bytes left over after the read. The test checks each
+marker search, allocation size, release order, final pointer and the
+whole output up to the mask. Only expansion clears the unused tail.
 
 | Tables | Search call | Key bytes | Descriptions with a marker |
 | --- | --- | --- | ---: |
@@ -581,13 +590,76 @@ after the match, even for the one-byte key. Thus adjacent Western
 markers start only one piece. None of the 34,440 original descriptions
 contains adjacent markers or ends with a marker.
 
-The [panel check](../tools/check_card_info.py) adds 140 synthetic
-cases per link. Cross all seven languages with masks −1, 0, 1, 2 and
-3 and four strings with zero, one, two or adjacent markers. Changing
+The [panel check](../tools/check_card_info.py) also selects one
+unmarked record and one marked record with mask −1 per table. Running
+all 1,008 cases with and without a loaded index gives 2,016 lookups.
+Another 140 synthetic cases enter at the copy. They cross seven
+languages with masks −1, 0, 1, 2 and 3 and four strings with zero,
+one, two or adjacent markers. Changing
 the Western advance at 0x020228B0 from two to one caused an allocation
 size mismatch. Changing the set-bit tag or omitting the append at
 0x0202296E failed the buffer comparison. Each change was tested in
 emulated memory on the base, `shift-ov003` and `shift-handoff` links.
+
+##### Card description pages
+
+**Entry.** `CardInfo_DrawPanel` returns 0 when disabled or without a
+card. Its six calls are at 0x0218CC4C and 0x0219520C in overlay 3,
+0x02190AA0 in 6, 0x0216BEC0 in 8, 0x02151D18 in 10 and 0x0214288C in
+11. The [draw replay](../tools/check_card_info_draw.py) calls this
+Thumb entry once per tick with the panel already initialized. It
+supplies file reads, heap storage, link mode, OAM submissions and
+the page cue. The linked game code performs the lookups, formatting,
+drawing and page changes.
+
+**Headings.** Of 4,305 cards, 2,550 have internal ID bit 15 set.
+They enter the monster heading at 0x020225F4. With ordinary text,
+the panel formats the cached race and type labels between dialogue
+labels 525 and 526, followed by a newline. With Japanese readings,
+it temporarily sets the profile language to 7 to read the R labels
+through `Text_Get`. It restores the language before calling
+`CardInfo_DrawRubyDescription(FALSE)`. Race zero produces `?`.
+Types 15 and 16 share the tuner suffix at 561. Types 17–19 use
+562–564. A normal monster has no suffix.
+
+The test selects one record for each of the 16 observed monster
+types and a second token with race zero. English and Japanese with
+readings in both display modes give 68 checks of the formatted
+heading, restored settings, sprite pair and start of the body.
+The cursor zone is 5, so the two info sprites depend on bit 15.
+
+**Pages.** Phase 1 advances to setup. Phase 2 starts a 19-column
+page at Y = 4 with 19 rows in background mode or Y = 2 with 14 rows
+in sprite mode. A continuation with a nonzero next byte skips both
+the heading and the lookup. The tilemap starts at screen base + 0xD8
+with tile 0x145. Phase 3 draws one line per tick on the background,
+or a whole page per tick with sprites. Japanese readings add eight to
+the pen Y before testing the limit of 140 or 100 respectively. Plain
+text also checks the page-full flag. The end of the string takes
+priority over either limit.
+
+At a page break the prompt stays active. The sprite path saves
+`gTextState[0]` at 0x02112480 and clears the live word between pages.
+It restores the word at 0x020229D8. The background keeps it live.
+On a final page the wrap flag sends the next advance back to page
+zero if a prompt is active. The terminating NUL forces a fresh lookup.
+
+Ten cases across all eight text tables use non-monster records 1207,
+2294 and 3598. The last one's Japanese text with readings occupies
+four background pages or six sprite pages. The replay compares 130
+line starts, ink values and interior pixel strips across 39 pages.
+It skips the first and last pixel row of each strip because the
+adjacent outline can change at a page break. It also checks the
+tilemap, line count per tick, page clears, busy input and wrap.
+
+**Negative checks.** On the base, `shift-ov003` and `shift-handoff`
+links, each of eleven changes in emulated memory failed a check.
+They forced the ordinary lookup, halved the copy, forced a reload
+on continuation, displaced the tilemap, skipped ink restoration,
+raised either page limit, skipped the language switch or its
+restoration, changed the tuner label or duplicated the first sprite.
+The full draw entry still comes from the original object. In-game
+palette selection, animated panels and full monster pages remain open.
 
 #### Card panel icons
 

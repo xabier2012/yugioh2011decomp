@@ -7,6 +7,7 @@ from pathlib import Path
 import lz
 import pac
 from check_card_fragments import check_fragments
+from check_card_info_draw import check_draw
 from check_card_info_icons import check_panel_icons
 from check_card_info_pages import check_panel_updates
 from check_card_info_stats import check_panel_stats
@@ -400,6 +401,7 @@ def run(root, all_cards=False):
     paths = check_panel_icons(root, files)
     check_panel_text(root, files)
     fragments = check_fragments(root, files)
+    pages, lines, headings = check_draw(root, files)
     records = check_panel_stats(root, files, all_cards)
     m = Panel(root, assets(root, setup.paths, files))
     del files
@@ -414,7 +416,8 @@ def run(root, all_cards=False):
     print(f"{root}: card panel OK, 24 setups, {updates} updates, {queued} queued pictures, "
           "128 cursor checks, 128 page checks, 32 overlay 8 calls, "
           "6 caller cases, 48 scroll writes or skips, 2 icon sequences, "
-          f"7 names, 20 description cases, {fragments} fragment checks, 324 indicator ticks, 16 OBJ modes, "
+          f"7 names, 20 description cases, {fragments} fragment checks, "
+          f"{pages} pages, {lines} paired lines, {headings} headings, 324 indicator ticks, 16 OBJ modes, "
           f"{paths} Duel2D paths, {records} BG pixel checks including blank, 8 sprite cases, 6 statistics calls, "
           "66 genre masks, 16 timer checks, 28 marker searches, missing rarity bitmap confirmed")
 

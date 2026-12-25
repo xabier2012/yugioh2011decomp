@@ -64,10 +64,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    follows all three calls from the card update and checks the background
    tiles and [text pixels](formats/fw_font.md#itcm-glyph-drawing) for all 4,305 cards.
    The [fragment check](arm9_main.md#description-fragments) follows
-   all 992 descriptions with markers from the copy to the tagged buffer.
-   Next, run the draw loop at 0x02022380–0x02022bf4 from the original
-   card lookup through the page and sprite updates. That loop, the card
-   update and the translucent quad renderer remain delinked.
+   all 992 marked descriptions from the CID through the original lookup
+   with and without a loaded index. The [draw replay](arm9_main.md#card-description-pages)
+   checks 68 monster headings and 39 non-monster pages in both display modes.
+   Next, follow the body after the monster heading and check the palette
+   in play. `CardInfo_DrawPanel`, the card update and the translucent
+   quad renderer remain delinked.
 3. [Code ownership](code_progress.md) covers the main game and library
    ranges and [43 transition callers](code_progress.md#transition-callers) across 23 overlays.
    The map includes [55 title functions in overlay 31](code_progress.md#overlay-31-title-menu).

@@ -18,10 +18,10 @@ LC08 = 0x02320000
 
 
 class PanelText(Machine):
-    def __init__(self, root, files):
+    def __init__(self, root, files, *, hooks=()):
         super().__init__(root, duel=False, hooks=[
             "File_ReadPart", "Link_GetMode", "TextPage_DrawOutlined", "TextPage_DrawSinglePass",
-            "NNS_G2dEntryOamManagerOam",
+            "NNS_G2dEntryOamManagerOam", *hooks,
         ])
         self.panel = self.addr["sCardInfoPanel"]
         self.sprites = self.addr["sCardInfoSprites"]
@@ -37,7 +37,8 @@ class PanelText(Machine):
         self.cpu.mem_write(SCRATCH + 0x100, self.files["bin2/card_intid.bin"])
         self.write(SCRATCH + 0x3C, SCRATCH + 0x100)
         # Preload the Japanese half of font slot 5. The 12px glyphs use File_ReadPart.
-        self.sheet = lz.decompress(dict(pac.parse_pac(files["Data_arc_pac/LCFont.pac"]))["lc08.lzbin"])
+        self.files.update({"lcfont/" + name: data for name, data in pac.parse_pac(files["Data_arc_pac/LCFont.pac"])})
+        self.sheet = lz.decompress(self.files["lcfont/lc08.lzbin"])
         self.cpu.mem_write(LC08, self.sheet)
         self.write(self.addr["data_020b258c"] + 0x2C, LC08)
         self.layers(0)
@@ -57,7 +58,11 @@ class PanelText(Machine):
         result = 0
         if name == "File_ReadPart":
             path = bytes(cpu.mem_read(a, 32)).split(b"\0")[0].decode("ascii").lower().lstrip("/")
-            data = self.files[path.replace("#", "e")]
+            if "#" in path:
+                lang = cpu.mem_read(self.addr["gSaveProfile"] + 0x2439, 1)[0] & 7
+                pointer, = struct.unpack("<I", cpu.mem_read(self.addr["gFileSettings"] + 12 + lang * 4, 4))
+                path = path.replace("#", bytes(cpu.mem_read(pointer, 1)).decode("ascii").lower())
+            data = self.files[path]
             expect("panel read in bounds", 0 < d <= len(data) - c, True)
             cpu.mem_write(b, data[c:c + d])
         elif name == "Link_GetMode":

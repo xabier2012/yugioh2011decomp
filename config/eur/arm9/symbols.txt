@@ -1225,7 +1225,7 @@ CardInfo_LoadExtraIcon kind:function(thumb,size=0xc8) addr:0x02021d3c
 CardInfo_DrawStats kind:function(thumb,size=0x4ec) addr:0x02021e04
 CardInfo_UpdateTimers kind:function(thumb,size=0x38) addr:0x020222f0
 CardInfo_FindDescriptionMarker kind:function(thumb,size=0x56) addr:0x02022328
-func_02022380 kind:function(thumb,size=0x874) addr:0x02022380
+CardInfo_DrawPanel kind:function(thumb,size=0x874) addr:0x02022380
 .L_02022bce kind:label(thumb) addr:0x02022bce
 CardInfo_DrawLinkIcon kind:function(thumb,size=0xc4) addr:0x02022bf4
 CardInfo_SetDuelMode kind:function(thumb,size=0xc) addr:0x02022cb8
@@ -7398,7 +7398,7 @@ sCardInfoImages kind:bss addr:0x02111654
 sCardInfoPlayers kind:bss addr:0x021116c0
 sCardInfoObjects kind:bss addr:0x021117c8
 sCardInfoPanel kind:bss addr:0x02111bc8
-data_02111c7c kind:bss addr:0x02111c7c
+sCardInfoDescriptionText kind:bss addr:0x02111c7c
 sCardInfoDescription kind:bss addr:0x02112448
 sPacCache kind:bss addr:0x02112488
 sPacBlockUsed kind:bss addr:0x0211249c

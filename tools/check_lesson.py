@@ -925,7 +925,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
         0x02158A64, 0x02153000, 0x02153260, 0x02153420, 0x0215359C, 0x0215D098,
     )}
     observed = linked | {overlay(a) for a in (*UPDATES, *DRAWS, 0x0214586C, 0x021459B0)} | {"Script_Update"}
-    observed.update(("func_02022380", overlay(0x0218C758)))
+    observed.update(("CardInfo_DrawPanel", overlay(0x0218C758)))
     observed.add("func_02034b80")
     io = ("RomFile_Init", "RomFile_Open", "RomFile_Seek", "RomFile_Read", "RomFile_Close")
     hooks = []
@@ -1086,7 +1086,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
             if lesson == "effect then message":
                 expected.append(overlay(0x0218C758))
             if lesson == "waiting":
-                expected.append("func_02022380")
+                expected.append("CardInfo_DrawPanel")
             if opening:
                 expected.append(overlay(0x02158904))
             expected.append(overlay(0x0219D470))

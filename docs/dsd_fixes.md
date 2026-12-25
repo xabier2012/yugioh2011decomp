@@ -378,7 +378,7 @@ python tools/dsd_fix.py merge-function main 0x02026b40 0x0202771c   # 20 relocs 
 
 Other functions in main with such relocations (from `relocs.txt`, a call whose target is
 inside the calling function): `func_02002478` (1), `func_02003fc0` (3), `func_0200496c` (3),
-`func_02005318` (3), `func_02006274` (9), `func_02022380` (1),
+`func_02005318` (3), `func_02006274` (9), `CardInfo_DrawPanel` (1),
 `func_020614bc` (3), `func_02063714` (18). Apply the same command when one of them is
 decompiled.
 
@@ -1061,6 +1061,16 @@ panel +0x80. Its +4 field is the resume pointer, at page +0x44.
 the next counter at panel +0x98. The panel BSS now ends just before
 the buffer at 0x02111c7c. The default page also contains its color pair,
 written by `TextPage_SetColors` at 0x020033fc.
+
+The [description copy](arm9_main.md#description-fragments) in
+`CardInfo_DrawPanel` spans two BSS symbols. The literal at 0x02022A0C
+addresses `sCardInfoDescriptionText` at 0x02111C7C. The next literal
+addresses `sCardInfoDescription` at 0x02112448. Its first 0x34 bytes
+complete the 0x800-byte window, starting 0x7CC bytes into the copy.
+The mask follows at 0x0211247C. The replay checks the entire window
+and guards the mask and the two words after it. Both symbols remain
+in one delinked object. Preserve their adjacency when moving the BSS
+to source.
 
 The sprite path in `CardInfo_DrawName` stores 1 at sprite state +0x4c,
 which is slot 3 of the nine words reached from 0x021115b8. Represent

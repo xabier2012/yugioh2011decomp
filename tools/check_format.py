@@ -4,7 +4,7 @@ import argparse
 import struct
 from pathlib import Path
 
-from check_display_cells import BUFFER, DEST, SCRATCH, SOURCE, Machine, expect
+from check_display_cells import ARGS, BUFFER, DEST, SCRATCH, SOURCE, Machine, expect
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import UC_ARM_REG_LR
 
@@ -17,6 +17,127 @@ CALLS = {
 
 GUARD = b"\xA5" * 64
 COUNTS = SCRATCH + 0x100
+
+WORD_MASK = (1 << 32) - 1
+LONG_MASK = (1 << 64) - 1
+
+# Include decimal conversion, seconds per day and both sides of the 32-bit cutoffs.
+OPERANDS = (
+    0, 1, 2, 10, 86400, 0x7FFFFFFF, 0x80000000, WORD_MASK, 1 << 32, (1 << 32) + 1,
+    0x0123456789ABCDEF, (1 << 63) - 1, 1 << 63, -(1 << 31) - 1, -(1 << 31),
+    -(1 << 31) + 1, -10, -1,
+)
+
+
+def words(value):
+    return value & WORD_MASK, (value >> 32) & WORD_MASK
+
+
+def as_signed64(value):
+    return value - (1 << 64) if value >= (1 << 63) else value
+
+
+def signed_divmod(a, b):
+    """Truncate toward zero, then account for the narrow division path in BYYP."""
+    if not b:
+        # Both entry points return with the dividend still in r0 and r1.
+        return a, a
+    quotient = abs(a) // abs(b)
+    if (a < 0) != (b < 0):
+        quotient = -quotient
+    remainder = a - quotient * b
+    if a == -(1 << 31) and b == -1:
+        # _s32_div_f returns 0x80000000 and the caller sign-extends it.
+        quotient = a
+    return quotient, remainder
+
+
+def check_runtime(m):
+    """Execute the five ARM entries, including the two alternate entry points."""
+    narrow_calls = []
+
+    def record(cpu, pc, size, name):
+        narrow_calls.append((name, cpu.reg_read(ARGS[0]), cpu.reg_read(ARGS[1])))
+
+    hooks = []
+    # The unsigned path skips the helper's two-instruction zero check.
+    for name, offset in (("_s32_div_f", 0), ("_u32_div_f", 8)):
+        pc = m.addr[name] + offset
+        hooks.append(m.cpu.hook_add(UC_HOOK_CODE, record, name, begin=pc, end=pc))
+    m.cpu.ctl_flush_tb()
+    cases = 0
+    for left in OPERANDS:
+        for right in OPERANDS:
+            a, b = left & LONG_MASK, right & LONG_MASK
+            quotient, remainder = divmod(a, b) if b else (a, a)
+            x, y = as_signed64(a), as_signed64(b)
+            signed_q, signed_r = signed_divmod(x, y)
+            narrow_signed = -(1 << 31) <= x < (1 << 31) and -(1 << 31) <= y < (1 << 31)
+            narrow_unsigned = max(a, b) <= WORD_MASK
+            for name, result in (
+                ("_ll_udiv", quotient),
+                ("_ull_mod", remainder),
+                ("_ll_sdiv", signed_q),
+                ("_ll_mod", signed_r),
+                ("_ull_mul", a * b),
+            ):
+                narrow_calls.clear()
+                lo = m.call(name, *words(a), *words(b), thumb=False)
+                hi = m.cpu.reg_read(ARGS[1])
+                label = f"{name}({a:#x}, {b:#x})"
+                expect(label, (lo, hi), words(result))
+                expected = []
+                if b and narrow_signed and name in ("_ll_sdiv", "_ll_mod"):
+                    expected.append(("_s32_div_f", a & WORD_MASK, b & WORD_MASK))
+                if b and narrow_unsigned and name in ("_ll_udiv", "_ull_mod"):
+                    expected.append(("_u32_div_f", a, b))
+                expect(label + " 32-bit calls", narrow_calls, expected)
+                cases += 1
+    for hook in hooks:
+        m.cpu.hook_del(hook)
+    return cases
+
+
+def check_decimal(m):
+    """Trace the formatter's choice of arithmetic and each quotient passed to multiply."""
+    cpu = m.cpu
+    calls = []
+
+    def record(cpu, pc, size, name):
+        site = (cpu.reg_read(UC_ARM_REG_LR) & ~1) - 4
+        args = ARGS[:2] if name == "_u32_div_f" else ARGS
+        calls.append((site - m.addr["OS_VSNPrintf"], name, *(cpu.reg_read(r) for r in args)))
+
+    hooks = []
+    for name in ("_u32_div_f", "_ll_udiv", "_ull_mul"):
+        pc = m.addr[name]
+        hooks.append(cpu.hook_add(UC_HOOK_CODE, record, name, begin=pc, end=pc))
+    cpu.ctl_flush_tb()
+    values = (0, 1, WORD_MASK, 1 << 32, (1 << 32) + 1, 1 << 63, LONG_MASK)
+    for value in values:
+        calls.clear()
+        cpu.mem_write(SOURCE, b"%llu\0")
+        cpu.mem_write(BUFFER, struct.pack("<Q", value))
+        cpu.mem_write(DEST, GUARD)
+        length = m.call("OS_VSNPrintf", DEST, len(GUARD), SOURCE, BUFFER)
+        text = str(value).encode()
+        expect(f"{value} length", length, len(text))
+        expect(f"{value} output", cpu.mem_read(DEST, length + 1), text + b"\0")
+        expected = []
+        number = value
+        while number:
+            quotient = number // 10
+            # A wide input stays on the wide path through its last digit.
+            if value > WORD_MASK:
+                expected.append((0x548, "_ll_udiv", *words(number), 10, 0))
+                expected.append((0x554, "_ull_mul", *words(quotient), 10, 0))
+            else:
+                expected.append((0x51C, "_u32_div_f", number, 10))
+            number = quotient
+        expect(f"{value} decimal calls", calls, expected)
+    for hook in hooks:
+        cpu.hook_del(hook)
+    return len(values)
 
 
 def check_helpers(m):
@@ -175,11 +296,14 @@ def main():
     for root in parser.parse_args().roots:
         m = Machine(root, duel=False, hooks=[])
         expect("initial single-byte flag", m.cpu.mem_read(m.addr["gTextState"] + 8, 4), bytes(4))
+        arithmetic = check_runtime(m)
+        decimals = check_decimal(m)
         helpers = check_helpers(m)
         checks = check_parser(m)
         check_paths(m)
         print(f"{root} OK: {helpers} helper cases, {checks} format calls, "
-              f"{sum(map(len, CALLS.values()))} call sites, 7 languages, 8 font paths")
+              f"{sum(map(len, CALLS.values()))} output sites, 7 languages, 8 font paths, "
+              f"{arithmetic} arithmetic cases, {decimals} decimal traces")
 
 
 if __name__ == "__main__":

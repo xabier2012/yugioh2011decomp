@@ -95,6 +95,22 @@ The compiler also calls `__clear` (formerly `func_0209a080`) to initialize the t
 `BOOL` values in `Save_Load` at 0x0202d84a. This Thumb helper checks the destination
 and length and clears one byte per iteration.
 
+The [64-bit operations](arm9_main.md#64-bit-integer-arithmetic) use
+[the names emitted by mwcc](toolchain.md#integer-runtime-symbols).
+The two inner entries stay ARM labels so the shared code remains in
+the original objects. No function boundary or relocation changed.
+For a map that still uses the original names, the input to
+`python tools/rename_symbol.py -n --map ../runtime.txt` is below.
+Remove `-n` after checking the five changes.
+
+```text
+func_0209877c _ll_mod
+.L_0209878c _ll_sdiv
+func_0209893c _ll_udiv
+.L_02098948 _ull_mod
+func_02098984 _ull_mul
+```
+
 The two function-local buffers of `src/main/deck_list.c` were renamed from
 `data_021110f4` and `data_02111114` to the compiler's names (`_ZZ20DeckList_GetFilePathiE4path`,
 `_ZZ13func_020181f8iE4name`) and marked `local`; see CONTRIBUTING.md, "Data owned by a

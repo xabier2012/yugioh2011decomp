@@ -5303,11 +5303,11 @@ func_0209860c kind:function(arm,size=0x5c) addr:0x0209860c
 func_02098668 kind:function(arm,size=0x84) addr:0x02098668
 func_020986ec kind:function(arm,size=0x48) addr:0x020986ec
 func_02098734 kind:function(arm,size=0x48) addr:0x02098734
-func_0209877c kind:function(arm,size=0x1c0) addr:0x0209877c
-.L_0209878c kind:label(arm) addr:0x0209878c
-func_0209893c kind:function(arm,size=0x48) addr:0x0209893c
-.L_02098948 kind:label(arm) addr:0x02098948
-func_02098984 kind:function(arm,size=0x20) addr:0x02098984
+_ll_mod kind:function(arm,size=0x1c0) addr:0x0209877c
+_ll_sdiv kind:label(arm) addr:0x0209878c
+_ll_udiv kind:function(arm,size=0x48) addr:0x0209893c
+_ull_mod kind:label(arm) addr:0x02098948
+_ull_mul kind:function(arm,size=0x20) addr:0x02098984
 _s32_div_f kind:function(arm,size=0x20c) addr:0x020989a4
 _u32_div_f kind:function(arm,size=0x1e4) addr:0x02098bb0
 .L_02098bb8 kind:label(arm) addr:0x02098bb8

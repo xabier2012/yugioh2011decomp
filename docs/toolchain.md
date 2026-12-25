@@ -141,6 +141,32 @@ function of a file on one line, with calls and literal pool loads by name. It is
 experiments, in a file without the project's headers, that isolate one behaviour of the
 compiler; the entries under "Statements, arguments and addresses" below were found that way.
 
+### Integer runtime symbols
+
+Save this probe as `../wide.c` outside the repository and run
+`python tools/mwcc_scan.py ../wide.c --asm` with the project compiler.
+Separate functions keep the six calls visible in the object.
+
+```c
+#pragma thumb on
+typedef unsigned long long U64;
+typedef long long S64;
+
+U64 WideDivide(U64 a, U64 b) { return a / b; }
+U64 WideRemainder(U64 a, U64 b) { return a % b; }
+U64 WideMultiply(U64 a, U64 b) { return a * b; }
+S64 SignedDivide(S64 a, S64 b) { return a / b; }
+S64 SignedRemainder(S64 a, S64 b) { return a % b; }
+S64 SignedMultiply(S64 a, S64 b) { return a * b; }
+```
+
+With `dsi/1.2p1` each function is eight bytes with a single call
+at +2. In source order the targets are `_ll_udiv`, `_ull_mod`,
+`_ull_mul`, `_ll_sdiv`, `_ll_mod` and `_ll_mul`. In particular the
+unsigned quotient and remainder have different prefixes. See the
+[linked ARM entries](arm9_main.md#64-bit-integer-arithmetic) for the
+evidence behind the names in this ROM.
+
 ## Flags
 
 ```text

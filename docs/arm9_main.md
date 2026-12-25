@@ -42,7 +42,7 @@ handler; what the device is, and whether the block is a library, is open.
 | 0x0205334c-0x0206fac0 | Thumb | Nintendo Wi-Fi Connection: DWC (`nas.nintendowifi.net`, `dwc_*` match keys, `gamestats`), GameSpy SDK, HTTP client | strings | verified for the functions named |
 | 0x0206fac0-0x02091b98 | Thumb, some ARM | TwlSDK and remaining libraries: NitroSystem foundation (`NNS_Fnd*` heaps, allocators and archives, about 0x0207c0bc-0x0207c8b8), card/PXI registers around 0x0207c000, FS (0x02080970-0x02082340 at least), GX, G2, G3 and G3X (0x0208272c-0x02083bfc at least), DMA and PXI around 0x02088000, MI memory functions (0x02089494-0x02089bc4, ARM), power around 0x0208c000, STD strings (0x0208c988-0x0208cd20) | the functions named below; IO register constants for the rest | verified for the functions named |
 | 0x02091e68-0x02097634 | Thumb | Slot-2 checks followed by C library code (MSL), including `rand` and `srand` (0x020949c4), strings (0x02094b00-0x02094de0) and number formatting (`152587890625` at 0x02095db4) | 0x02091F6C reads 0x080000B2 and compares cartridge data with 0x02FFFC30. See the [startup ID checks](code_progress.md#overlay-2-startup-logos). | verified for the named functions, boundary open |
-| 0x02097634-0x0209a080 | ARM | Runtime helpers including `_s32_div_f` at 0x020989a4 and `_u32_div_f` at 0x02098bb0 | called by name from compiled game code | verified for `_s32_div_f` |
+| 0x02097634-0x0209a080 | ARM | [64-bit integer arithmetic](#64-bit-integer-arithmetic), `_s32_div_f` at 0x020989a4 and `_u32_div_f` at 0x02098bb0 | Compiler symbols, direct calls and register traces | verified for these operations |
 | 0x0209a080-0x0209b288 | Thumb | C++ runtime: exception handling (`.exception`/`.exceptix` follow at 0x0209b288), calls into the game's `operator new`/`delete` | call graph | likely |
 | 0x0209b45c-0x0209b47c | Thumb | `.init`: two `__sinit` functions (the second sets up font names such as `LC_KOR14`, `fw_r1010a`) | strings | verified |
 
@@ -202,6 +202,11 @@ name also rests on its neighbours or on how it is called. Sorted by address.
 | 0x02094cc8, 0x02094cf0 | `strchr`, `strrchr` | MSL | First and last occurrence of a byte; looking for 0 finds the terminator | verified |
 | 0x02094d20 | `strcspn` | MSL | Builds a 256-bit set from the second string and counts the leading bytes of the first that are not in it | verified |
 | 0x02094d9c | `strstr` | MSL | First occurrence of the second string in the first; NULL when there is none | verified |
+| 0x0209877c | `_ll_mod` | ARM runtime | Signed remainder. The RTC caller at 0x0208AAE6 takes seconds within a day using divisor 86,400. | verified |
+| 0x0209878c | `_ll_sdiv` | ARM runtime | Signed quotient. The same caller divides by 86,400 at 0x0208AAFA and passes the day count to `RTC_ConvertDayToDate`. | verified |
+| 0x0209893c | `_ll_udiv` | ARM runtime | Unsigned quotient. The game formatter divides a magnitude by ten at 0x02007BD8. | verified |
+| 0x02098948 | `_ull_mod` | ARM runtime | Unsigned remainder. The library formatter takes a digit at 0x02093820 and the quotient at 0x0209382E. | verified |
+| 0x02098984 | `_ull_mul` | ARM runtime | Low 64 bits of a product. The game formatter multiplies the quotient by ten at 0x02007BE4. See [the symbol choice](#64-bit-integer-arithmetic). | verified operation |
 
 The three `CARD_` names rest on the calling pattern in `RomFile_Read` (get a lock ID, lock,
 read, unlock, release), which is how a ROM read is done with the SDK, and the `FS_` names on
@@ -209,6 +214,37 @@ calling sequences too (init, open, read, close). The game calls both the C libra
 functions and the SDK's (`strcmp` in `pac_path.c`, `STD_CompareString` in `script_obj3d.c`).
 Prototypes, written by hand from the above, are in `libs/twl/include/`, `libs/nnsys/include/`
 and `libs/msl/include/`.
+
+### 64-bit integer arithmetic
+
+The five ARM entries above share three delinked functions. The signed
+pair selects a remainder or quotient with bit 0 of r4 and keeps the
+result sign in bit 31. The unsigned pair sets r4 to zero for division
+or one for remainder. Both pairs reach the same long division loop at
+0x02098800. Each takes the dividend in r0:r1 and the divisor in r2:r3,
+low word first, and returns both words in r0:r1. A zero divisor leaves
+the dividend intact at all four entries.
+
+When both operands fit in 32 bits the signed pair calls `_s32_div_f`
+and sign-extends the result. For −2,147,483,648 divided by −1 this
+returns **−2,147,483,648**. The adjacent inputs −2,147,483,649 and
+−2,147,483,647 give positive quotients. The former goes through long
+division. The unsigned pair calls `_u32_div_f` + 8 when both high words
+are zero, skipping its zero check.
+
+The multiply uses `umull` for the low words and two `mla` instructions
+for the cross products. Signed and unsigned multiplication give the
+same low 64 bits. [Thumb compiler probes](toolchain.md#integer-runtime-symbols)
+distinguish the names. The map uses `_ull_mul` for the formatter's
+unsigned quotient. Whether the original linker also exposed `_ll_mul`
+at that address remains open.
+
+The [linked check](../tools/check_format.py) runs 18 × 18 operand pairs
+at each entry. It checks both result words and records the 32-bit calls
+with their arguments. The five entries have 191 direct calls in the
+relocation files for main and overlays 6, 14, 29, 31 and 32. The check
+executes the entries directly and follows [decimal conversion](#formatted-output)
+through the game formatter. Other callers above were inspected statically.
 
 ### Game code
 
@@ -637,6 +673,21 @@ independent changes to cursor arithmetic, remaining capacity,
 copying, the lead-byte test, termination and the return count.
 These are controlled calls. They do not establish which unusual
 format strings occur in play.
+
+Seven additional `%llu` traces check the arguments and call sites
+for every digit. Zero bypasses division. An initial high word of zero
+selects `_u32_div_f` at +0x51C. Otherwise the formatter keeps using
+`_ll_udiv` at +0x548 and `_ull_mul` at +0x554 even after the quotient
+fits in 32 bits. Subtracting ten times that quotient gives the digit.
+This accounts for all 20 relocations in the parser together with the
+16 output calls and the `gTextState` pointer at +0x2C0.
+
+The [arithmetic checks](#64-bit-integer-arithmetic) and decimal traces
+passed on all 19 links. On the base, `shift` and `shift-handoff`, each
+check run caught ten changes in memory to operation selection, sign,
+cross products and decimal operands. Changing the high word of the
+multiplier from zero to one leaves the printed digits intact. The
+argument trace still catches the change.
 
 ### Card information panel
 

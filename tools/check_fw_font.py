@@ -170,6 +170,24 @@ def expand_korean(raw, height, shift):
     return result
 
 
+def check_expansion(machine):
+    """Cover both halves of each row, including word crossings and set padding bits."""
+    glyph = BASE + 4
+    cpu = machine.cpu
+    guard = b"\x75\xE3\x91\xD4"
+    cases = 0
+    for height in (10, 12, 14):
+        for bit in range(16):
+            rows = b"".join((0x8000 >> ((bit + y) % 16)).to_bytes(2, "big") for y in range(height))
+            cpu.mem_write(glyph - 4, guard + rows.ljust(128, b"\xA5") + guard)
+            machine.call("Font_ExpandKoreanGlyph", height, glyph)
+            expected = guard + expand_korean(rows, height, 0) + guard
+            if cpu.mem_read(glyph - 4, len(expected)) != expected:
+                raise SystemExit(f"Korean expansion or guard mismatch at height {height}, starting bit {bit}")
+            cases += 1
+    return cases
+
+
 def check_glyph_draws(machine):
     """Call the seven ITCM glyph routines with a four-bit ramp and a blank background."""
     src, dest = BASE, BASE + 0x1000
@@ -178,13 +196,13 @@ def check_glyph_draws(machine):
     buf_size = columns * 8 * 32
     draws = 0
     for name, linear, bank, threshold, span in (
-        ("func_01ff8000", False, None, False, 1),
-        ("func_01ff8244", False, None, True, 1),
-        ("func_01ff8520", False, None, True, 3),
-        ("func_01ff884c", False, 7, False, 1),
-        ("func_01ff8dac", False, 7, True, 3),
-        ("func_01ff93bc", True, None, False, 1),
-        ("func_01ff95ec", True, None, True, 1),
+        ("Font_BlitFW4bpp", False, None, False, 1),
+        ("Font_BlitFWMask", False, None, True, 1),
+        ("Font_BlitFWWideMask", False, None, True, 3),
+        ("Font_BlitFW8bpp", False, 7, False, 1),
+        ("Font_BlitFW8bppWideMask", False, 7, True, 3),
+        ("Font_BlitFWLinear", True, None, False, 1),
+        ("Font_BlitFWLinearMask", True, None, True, 1),
     ):
         for size in (8, 10, 12, 14):
             ramp = bytes((x + 3 * y) % 16 for y in range(size) for x in range(size))
@@ -284,9 +302,10 @@ def verify(root, members, korean):
             if font.latin:
                 check(label, machine.call("Font_GetFWLatinAdvance", code, font.size, limit=500), advances[slot])
                 widths += 1
+    expansions = check_expansion(machine)
     draws = check_glyph_draws(machine)
     print(f"{root} OK: {pointers} FW glyph pointers, {widths} Latin advances, {draws} ITCM glyph draws, "
-          f"{copies} FW copies, {reads} glyph reads, {hits} cache hits")
+          f"{copies} FW copies, {reads} glyph reads, {hits} cache hits, {expansions} Korean expansions")
 
 
 def main():

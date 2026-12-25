@@ -215,6 +215,8 @@ and `libs/msl/include/`.
 | Range | Unit | What it is | Certainty |
 | --- | --- | --- | --- |
 | 0x02002328-0x02003568 | [`src/main/text_page.c`](../src/main/text_page.c) | [Glyph preparation and font sheets](#font-sheet-loaders), [text pages](#text-page-helpers), RGB555 interpolation, language selection and tilemaps. | verified code, data and 120 relocations |
+| 0x02005cc4-0x0200608c | [FW glyph callbacks](../src/main/font_draw.c) | Expand Korean glyphs, call the [ITCM blitters](formats/fw_font.md#itcm-glyph-drawing) and compute the default advance. | verified code and 32 relocations |
+| 0x02006e44-0x02007418 | [Text drawing passes](../src/main/text_page_draw.c) | [Measure or draw](#text-drawing-passes) FW and LCFont text with optional shadows or outlines. | verified code and 96 relocations |
 | 0x02014ff0-0x020150d4 | [`src/main/overlay_callbacks.c`](../src/main/overlay_callbacks.c) | Install the overlay entry point, reset [stage state](code_progress.md#overlay-2-startup-logos) and update the VBlank and [scanline callbacks](code_progress.md#main-frame-helpers). | verified code and 17 relocations |
 | 0x020150d4-0x02015134 | [`src/main/display_reset.c`](../src/main/display_reset.c) | Reset eleven bank assignments, graphics modes and both engines' scroll offsets. | verified code and 13 relocations |
 | 0x02015134-0x0201526c | [`src/main/array.c`](../src/main/array.c) | Find the first equal record, compact adjacent duplicates using `MI_CpuCopy8` and count set bits at 0x02015210. | verified code and two relocations |
@@ -302,8 +304,10 @@ Together with the seven loaders and helpers from 0x020030C0 to
 link unit. The loader code precedes the page code, but the page
 precedes the sheets in BSS. Splitting them creates a link order cycle.
 The 31 functions account for 4,656 code bytes and 16 bytes of alignment.
-Their unit owns 304 bytes of writable data, 96 bytes of read-only data
+Their unit owns 304 bytes of writable data, 224 bytes of read-only data
 and 8,792 bytes of BSS. All 79 code and 41 data relocations match.
+The 128 bytes before `gFontNames` hold the four-bit masks at 0x0209B494,
+the fixed palette at 0x0209B4B4 and the eight-bit masks at 0x0209B4D4.
 Check the order of the equal-size tag arrays, 4 KiB buffers and path
 tables when changing declarations. The eight pointers at 0x020A27B0
 select five wide FW paths followed by Korean sizes 10, 12 and 14.
@@ -401,6 +405,47 @@ On the base, `shift-ov003` and `shift-handoff` links the checks caught
 four separate changes in memory. They removed the rounding bias,
 read both coordinates before either store, kept the space override
 enabled or wrote both margins to the same field.
+
+### Text drawing passes
+
+The [13 entry points](../src/main/text_page_draw.c) at 0x02006E44–0x02007418
+supply callbacks to `TextPage_Render` at 0x02006274. The entry points
+account for 1,492 bytes of C code. The [FW unit](../src/main/font_draw.c)
+adds 14 functions, 954 bytes of code and 14 bytes of alignment. The
+shared renderer, LCFont readers and blitters, and seven ITCM routines
+still come from the original objects.
+
+`TextPage_GetGlyphAdvance` at 0x02006050 checks the override at page
++0x18 first. Korean size 14 then takes 15 pixels. Otherwise wide text
+takes the requested size. Single-byte text takes half the size if
++0x3E is set or returns zero for proportional spacing. The four LCFont
+entry points set +0x3E before drawing.
+
+| Entry | Passes before the foreground | Final right and bottom margins |
+| --- | --- | --- |
+| `TextPage_Measure` | None. The only pass uses `Font_SkipGlyph` and a null destination. | Unchanged |
+| `TextPage_Draw`, `TextPage_DrawFW8bpp`, `TextPage_DrawLinear`, `TextPage_DrawSinglePass`, `TextPage_DrawLC8bpp` | None | Unchanged |
+| `TextPage_DrawShadowed`, `TextPage_DrawLCShadowed` | One at (+1, +1) | (1, 1) |
+| `TextPage_DrawOutlined`, `TextPage_DrawFWOutlined`, `TextPage_DrawFW8bppOutlined` | Three widened masks at x − 1 and y − 1, y, y + 1 | (1, 1) |
+| `TextPage_DrawLinearOutlined` | All eight neighbors, starting at (+1, +1) | (1, 1) |
+| `TextPage_DrawLCOutlined` | Three widened masks at the same offsets as FW, with margins (1, 2), (1, 1), (2, 1) | (2, 2) |
+
+Run the [drawing check](../tools/check_lcfont_draw.py) with Unicorn 2.1.4.
+It compares 64 advance decisions and intercepts the renderer to check
+35 calls, including the Thumb bit, destination, coordinates, margins
+and color state. A separate machine runs the original renderer and
+compares [LCFont output](formats/lcfont.md#drawing-into-tiles) on
+64 pages. These are tile buffers before screen composition.
+
+```sh
+python tools/check_lcfont_draw.py build/eur build/eur/shift
+```
+
+On the base, `shift` and `shift-handoff` links, the checks caught 16
+independent in-memory changes per link. These included redirecting the
+first callback to the measurement stub, dropping the LC outline's
+fixed spacing flag, reducing the size-14 Korean advance, shortening
+the Korean cache clear and changing a lane in each mask table.
 
 ### Card information panel
 

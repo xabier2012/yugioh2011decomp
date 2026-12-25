@@ -5,7 +5,14 @@
 
 #define TEXT_JAPANESE 0
 #define TEXT_KOREAN   6
-#define TEXT_LANGUAGE 9
+#define FW_GLYPH_SIZE 128
+
+// Word indices in gTextState.
+#define TEXT_SHADOW_PASS 1
+#define TEXT_SINGLE_BYTE 2
+#define TEXT_COLOR       6
+#define TEXT_LANGUAGE    9
+#define TEXT_SHADOW      10
 
 // Bits in the mask select rows in both tables.
 enum {
@@ -30,12 +37,15 @@ enum {
     FONT_SIDES
 };
 
+extern const u16 gFontMask4bpp[16];
+extern const u32 gFontMask8bpp[16];
 extern const char *const gFontNames[FONT_COUNT][FONT_SIDES];
 extern void *gFontSheets[FONT_COUNT][FONT_SIDES];
 
 s32 Font_GetFWLatinAdvance(s32 code, s32 height);
 const u8 *Font_GetFWLatinGlyph(s32 code, s32 height);
 void Font_ClearWideCodes(void);
+void Font_ExpandKoreanGlyph(s32 height, u8 *glyph);
 const u8 *Font_GetFWGlyph(s32 code, s32 height);
 u8 *Font_AdjustFWColors(u8 *glyph, s32 length);
 u8 *Font_CopyFWGlyph(s32 code, s32 height);

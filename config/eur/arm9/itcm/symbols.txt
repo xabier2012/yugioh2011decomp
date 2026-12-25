@@ -1,10 +1,10 @@
-func_01ff8000 kind:function(thumb,size=0x244) addr:0x01ff8000
-func_01ff8244 kind:function(thumb,size=0x2dc) addr:0x01ff8244
-func_01ff8520 kind:function(thumb,size=0x32c) addr:0x01ff8520
-func_01ff884c kind:function(thumb,size=0x560) addr:0x01ff884c
-func_01ff8dac kind:function(thumb,size=0x610) addr:0x01ff8dac
-func_01ff93bc kind:function(thumb,size=0x230) addr:0x01ff93bc
-func_01ff95ec kind:function(thumb,size=0x2d8) addr:0x01ff95ec
+Font_BlitFW4bpp kind:function(thumb,size=0x244) addr:0x01ff8000
+Font_BlitFWMask kind:function(thumb,size=0x2dc) addr:0x01ff8244
+Font_BlitFWWideMask kind:function(thumb,size=0x32c) addr:0x01ff8520
+Font_BlitFW8bpp kind:function(thumb,size=0x560) addr:0x01ff884c
+Font_BlitFW8bppWideMask kind:function(thumb,size=0x610) addr:0x01ff8dac
+Font_BlitFWLinear kind:function(thumb,size=0x230) addr:0x01ff93bc
+Font_BlitFWLinearMask kind:function(thumb,size=0x2d8) addr:0x01ff95ec
 func_01ff98c4 kind:function(arm,size=0xd8) addr:0x01ff98c4
 func_01ff999c kind:function(arm,size=0x58) addr:0x01ff999c
 func_01ff99f4 kind:function(arm,size=0x160) addr:0x01ff99f4

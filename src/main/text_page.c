@@ -19,9 +19,6 @@
 #define FONT_KOREAN_MIDDLE_DOT 0xA1A4
 
 #define MAP_WIDTH          32
-#define TEXT_SINGLE_BYTE   2
-#define TEXT_COLOR         6
-#define TEXT_SHADOW        10
 #define TEXT_DEFAULT_COLOR 15
 #define TEXT_NO_RESUME     0xFF
 
@@ -37,14 +34,12 @@ enum {
 #define TEXT_WIDE_NEXT   5
 #define FW_CACHE_SIZE    32
 #define FW_ADVANCE_BYTES 128
-#define FW_GLYPH_SIZE    128
 #define FW_FIRST_HEIGHT  8
 #define FW_KOREAN_PATH   5
 #define FONT_FORCE_WIDE  0x10000
 #define FONT_WIDE_STRIDE 188
 
 extern const u8 *Font_ShiftKoreanGlyph(s32 code, s32 height, const u8 *src, u8 *dest);
-extern void Font_ExpandKoreanGlyph(s32 height, u8 *glyph);
 
 extern const char sFontFWPath[]; // "/font/%s.bin"
 extern const char sFontLCPath[]; // "/LCFont/%s.LZbin"
@@ -77,29 +72,89 @@ const char *sFontWidePaths[] = {
 // The file stems occupy word-padded slots. The compiler sorts these and the
 // three independent path tables by size, including a tie between 12-byte entries.
 static char sFontLC12[8] = "LC12";
-static char sFontLC16[8] = "LC16";
 static char sFontLC08[8] = "LC08";
 static char sFontLC10[8] = "LC10";
-static char sFontLCLatin12[12] = "lc_latin12";
-static char sFontFWLatin12[12] = "fw_r1212l";
+static char sFontLC16[8] = "LC16";
 static char sFontLCLatin16[12] = "lc_latin16";
-static char sFontFWWide12[12] = "fw_r1212a";
-static const char *sFontBufferPaths[FONT_PATH_COUNT] = FONT_PATHS;
+static char sFontFWLatin12[12] = "fw_r1212l";
 static char sFontKorean10[12] = "LC_KOR10";
+static const char *sFontBufferPaths[FONT_PATH_COUNT] = FONT_PATHS;
+static char sFontFWLatin16[12] = "fw_r1616l";
 static const char *sFontMaskPaths[FONT_PATH_COUNT] = FONT_PATHS;
+static char sFontFWWide12[12] = "fw_r1212a";
+static char sFontKorean12[12] = "LC_KOR12";
+static char sFontFWWide08[12] = "fw_r0808a";
 static char sFontFWWide16[12] = "fw_r1616a";
+static char sFontKorean14[12] = "LC_KOR14";
 static const char *sFontPairPaths[FONT_PATH_COUNT] = FONT_PATHS;
 static char sFontFWLatin08[12] = "fw_r0808l";
+static char sFontLCLatin12[12] = "lc_latin12";
 static char sFontFWLatin14[12] = "fw_r1414l";
-static char sFontFWLatin16[12] = "fw_r1616l";
 static char sFontLCLatin08[12] = "lc_latin08";
 static char sFontFWWide10[12] = "fw_r1010a";
 static char sFontFWWide14[12] = "fw_r1414a";
 static char sFontLCLatin10[12] = "lc_latin10";
 static char sFontFWLatin10[12] = "fw_r1010l";
-static char sFontKorean12[12] = "LC_KOR12";
-static char sFontFWWide08[12] = "fw_r0808a";
-static char sFontKorean14[12] = "LC_KOR14";
+
+// LCFont stores the leftmost dot in the high bit. Expand each nibble
+// into four pixel lanes, then multiply by the selected palette index.
+const u16 gFontMask4bpp[16] = {
+    0x0000,
+    0x1000,
+    0x0100,
+    0x1100,
+    0x0010,
+    0x1010,
+    0x0110,
+    0x1110,
+    0x0001,
+    0x1001,
+    0x0101,
+    0x1101,
+    0x0011,
+    0x1011,
+    0x0111,
+    0x1111,
+};
+
+// The fixed palette keeps the high bit at indices 5 and 15.
+const u16 gTextGrayPalette[16] = {
+    0x0000,
+    0x0842,
+    0x1084,
+    0x18C6,
+    0x2108,
+    0xA94A,
+    0x318C,
+    0x39CE,
+    0x4210,
+    0x4A52,
+    0x52B4,
+    0x5AF6,
+    0x6338,
+    0x6B7A,
+    0x73BC,
+    0xFFFF,
+};
+
+const u32 gFontMask8bpp[16] = {
+    0x00000000,
+    0x01000000,
+    0x00010000,
+    0x01010000,
+    0x00000100,
+    0x01000100,
+    0x00010100,
+    0x01010100,
+    0x00000001,
+    0x01000001,
+    0x00010001,
+    0x01010001,
+    0x00000101,
+    0x01000101,
+    0x00010101,
+    0x01010101,
+};
 
 const char *const gFontNames[FONT_COUNT][FONT_SIDES] = {
     { sFontFWLatin08, sFontFWWide08 },

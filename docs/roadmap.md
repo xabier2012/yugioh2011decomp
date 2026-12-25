@@ -69,6 +69,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    checks 68 monster headings and 117 pages across both display modes.
    Eight glyph and cache helpers, seven [font loaders and helpers](arm9_main.md#font-sheet-loaders)
    and sixteen [text page helpers](arm9_main.md#text-page-helpers) link from C.
+   The [drawing code](arm9_main.md#text-drawing-passes) adds 13 text
+   entry points and 14 functions for glyph callbacks, Korean expansion
+   and spacing. Match the LCFont blitters and the common renderer next.
    The [overlay 8 replay](arm9_main.md#overlay-8-page-turns) verifies
    the text and prompt palettes through two wraps. Next, check the
    other scene callers and screen composition in play.
@@ -584,7 +587,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 64. [LCFont sheets](formats/lcfont.md) expose 39,124 glyph slots in all
     14 members. Alongside Latin and wide lookups, the
     [Korean reader](formats/lcfont.md#korean-lookup) verifies 2,350 Hangul
-    codes, 110 symbols and 607 CP932 codes at both heights. Trace the
+    codes, 110 symbols and 607 CP932 codes at both heights. The
+    [tile check](formats/lcfont.md#drawing-into-tiles) compares three
+    drawing modes on ten sheets and runs 64 full pages. Trace the
     remaining 330 slots per Korean sheet and the `_s` selection, then
     check edited glyphs in game.
 65. [Joint rotation matrices](formats/nsb.md#edit-joint-rotation-matrices)

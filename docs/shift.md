@@ -248,14 +248,15 @@ one-bit changes failed separately in all five layouts. The base and
 the glyph X position, color, A button, map state, clear range and
 interpreter call.
 
-The [caption pixel check](formats/rpg_ws.md#minimap-and-dialogue-in-dae05)
-also follows 16 literals in main from 0x0200382C to 0x02006E3C.
-In `shift` the instructions and two Thumb callbacks stay fixed.
-The table at 0x0209B494 moves by 64 bytes, the text and font state
-by 96 bytes and the profile at 0x0212406C by 128 bytes. Changing one
-bit in each literal separately failed all 272 checks across the 17
-layouts. The [test](../tools/test_shift.py) also exercises each site
-with synthetic input.
+The [static check](../tools/check_shift.py) tracks 81 literals from
+0x020030EC to 0x02007414 for the font loaders, page helpers and
+[drawing passes](arm9_main.md#text-drawing-passes). In `shift` all
+sites and the targets of 19 Thumb pointers stay fixed. The mask tables
+and font names move by 64 bytes, the paths, text state and sheet
+pointers by 96 bytes and the profile at 0x0212406C by 128 bytes.
+Changing one bit at each site separately failed all 1,377 checks
+across the 17 layouts. The [test](../tools/test_shift.py) also exercises
+every site with synthetic input.
 
 The [text page unit](arm9_main.md#text-page-helpers) adds four
 checks alongside the language pointer at 0x02003480. Two literals

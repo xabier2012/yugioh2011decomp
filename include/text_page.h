@@ -23,7 +23,7 @@ typedef struct {
     /* 0x38 */ u16 indent;
     /* 0x3A */ u16 rightMargin;
     /* 0x3C */ u16 bottomMargin;
-    /* 0x3E */ u16 unk_3E;
+    /* 0x3E */ u16 fixedLatinAdvance;
     /* 0x40 */ u16 color;
     /* 0x42 */ u16 shadow;
     /* 0x44 */ char *next;
@@ -48,9 +48,34 @@ BOOL TextPage_IsFull(const TextPage *page);
 void TextPage_FillTilemap(TextPage *page, u16 *map, s32 firstTile, s32 palette);
 void TextPage_SetTilemapPalette(TextPage *page, u16 *map, s32 width, s32 height, s32 palette);
 void TextPage_SetMargins(TextPage *page, s32 right, s32 bottom);
+
+void Font_DrawFW4bppSingle(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
+void Font_DrawFW4bppMixed(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
+void Font_DrawFW4bpp(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
+void Font_SkipGlyph(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
+void Font_DrawFWMask(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
+void Font_DrawFWWideMask(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
+void Font_DrawFW8bppLatin(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
+void Font_DrawFW8bppMixed(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
+void Font_DrawFW8bpp(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
+void Font_DrawFW8bppWideMask(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
+void Font_DrawFWLinear(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
+void Font_DrawFWLinearMask(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
+s32 TextPage_GetGlyphAdvance(const TextPage *page, s32 size);
+
 void TextPage_Draw(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);
+void TextPage_Measure(TextPage *page, const char *text, s32 x, s32 y, s32 size);
+void TextPage_DrawShadowed(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);
+void TextPage_DrawFWOutlined(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);
 void TextPage_DrawOutlined(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);
+void TextPage_DrawFW8bpp(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);
+void TextPage_DrawFW8bppOutlined(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);
+void TextPage_DrawLinear(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);
+void TextPage_DrawLinearOutlined(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);
 void TextPage_DrawSinglePass(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);
+void TextPage_DrawLCShadowed(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);
+void TextPage_DrawLCOutlined(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);
+void TextPage_DrawLC8bpp(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);
 BOOL Text_CannotStartLine(const char *text);
 
 #endif // TEXT_PAGE_H

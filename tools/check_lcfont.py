@@ -42,7 +42,7 @@ def check_metrics(machine):
     """Compare the low 16 bits of each code and both width calls in the text renderer."""
     cpu = machine.cpu
     language = machine.addr["gTextState"] + 0x24
-    text = machine.addr["func_02006274"]
+    text = machine.addr["TextPage_Render"]
     # Pairs of left shift and advance for 10, 12 and 14 pixels.
     metrics = {
         0x22: ((3, 5), (4, 5), (4, 7)),
@@ -108,9 +108,9 @@ def verify(root: Path, image: Path) -> None:
     state = addresses["gTextState"]
     word(state + 8, 0)
     word(state + 0x24, 6)
-    lookup = addresses["func_02003fc0"]
+    lookup = addresses["Font_DrawLC4bpp"]
     adjust = addresses["Font_ShiftKoreanGlyph"]
-    draw = addresses["func_02003568"]
+    draw = addresses["Font_BlitLC4bpp"]
     sources = []
 
     def capture(uc, pc, size, data):

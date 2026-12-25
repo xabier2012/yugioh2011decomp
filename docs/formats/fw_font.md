@@ -116,6 +116,14 @@ five advance table reads. The replay uses the available Korean heights
 10 and 12 and excludes the absent 14-pixel file. It stops before screen
 composition.
 
+[`Font_ExpandKoreanGlyph`](../../src/main/font_draw.c) at 0x02005CF4
+copies the packed rows aside before clearing the same 128-byte cache
+slot. Each set bit contributes a nibble of 15, with the leftmost dot
+in the low nibble. Rows advance by half the height in bytes. The
+[check](../../tools/check_fw_font.py) also uses 48 synthetic patterns
+at heights 10, 12 and 14 to exercise aligned and crossing writes,
+including nonzero padding bits and guards on each side.
+
 ### Glyph copy and palette indices
 
 The calls at 0x02005CD2 and 0x02005E4E use [Font_CopyFWGlyph](../../src/main/text_page.c)
@@ -139,7 +147,10 @@ out of the exported and rebuilt files.
 
 ### ITCM glyph drawing
 
-The same command runs 224 direct draws in the linked ITCM. The
+The [FW callbacks](../../src/main/font_draw.c) now link from C. The
+[pass check](../arm9_main.md#text-drawing-passes) follows their selection
+by the text entry points. The seven ITCM routines remain delinked.
+`check_fw_font.py` runs 224 direct draws in the linked ITCM. The
 [ownership map](../code_progress.md#current-map) groups these seven
 Thumb routines with the game's text renderer. Each call receives a
 packed four-bit glyph, x, y and size, followed by the palette bank

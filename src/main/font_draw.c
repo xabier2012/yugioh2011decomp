@@ -1,0 +1,166 @@
+// FW glyph callbacks for the text renderer. The ITCM blitters still link separately.
+#pragma thumb on
+
+#include <mi.h>
+
+#include "font.h"
+#include "text_page.h"
+#include "variables.h"
+
+extern void Font_BlitFW4bpp(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
+extern void Font_BlitFWMask(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
+extern void Font_BlitFWWideMask(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
+extern void Font_BlitFW8bpp(const u8 *glyph, s32 x, s32 y, s32 size, s32 bank, u32 width, u8 *tiles, s32 stride);
+extern void Font_BlitFW8bppWideMask(const u8 *glyph, s32 x, s32 y, s32 size, s32 bank, u32 width, u8 *tiles, s32 stride);
+extern void Font_BlitFWLinear(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
+extern void Font_BlitFWLinearMask(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
+
+#pragma optimize_for_size off
+
+void Font_DrawFW4bppSingle(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size)
+{
+    const u8 *glyph = Font_CopyFWGlyph(code, size);
+
+    Font_BlitFW4bpp(glyph, x, y, size, page->width, tiles, size / 2);
+}
+
+// Turn eight MSB-first dots into eight four-bit pixels. A row can span two words.
+static inline void Font_ExpandMask(u8 *dest, u8 dots)
+{
+    u32 value = (((dots >> 7) & 1) | (((dots >> 6) & 1) << 4)
+                    | (((dots >> 5) & 1) << 8) | (((dots >> 4) & 1) << 12)
+                    | (((dots >> 3) & 1) << 16) | (((dots >> 2) & 1) << 20)
+                    | (((dots >> 1) & 1) << 24) | ((dots & 1) << 28))
+        * 15u;
+    u32 shift = ((u32)dest & 3) * 8;
+    u32 *base = (u32 *)((u32)dest & ~3);
+
+    base[0] |= value << shift;
+#ifdef __MWERKS__
+    // CodeWarrior emits a register LSR. On ARM a count of 32 produces zero for aligned rows.
+    base[1] |= value >> (32 - shift);
+#else
+    base[1] |= ((u64)value << shift) >> 32;
+#endif
+}
+
+// Preserve the two-byte source rows before expanding them back into the same cache slot.
+void Font_ExpandKoreanGlyph(s32 height, u8 *glyph)
+{
+    u8 rows[32];
+    s32 i;
+
+    MI_CpuCopy8(glyph, rows, height * 2);
+    MIi_CpuClear32(0, glyph, FW_GLYPH_SIZE);
+    for (i = 0; i < height; i++) {
+        Font_ExpandMask(glyph, rows[i * 2]);
+        Font_ExpandMask(glyph + 4, rows[i * 2 + 1]);
+        glyph += height / 2;
+    }
+}
+
+void Font_DrawFW4bppMixed(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size)
+{
+    const u8 *glyph;
+
+    if (code < 128) {
+        Font_DrawFW4bppSingle(page, code, tiles, x, y, size);
+        return;
+    }
+    glyph = Font_CopyFWGlyph(code, size);
+
+    Font_BlitFW4bpp(glyph, x, y, size, page->width, tiles, size / 2);
+}
+
+void Font_DrawFW4bpp(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size)
+{
+    if (gTextState[TEXT_SINGLE_BYTE]) {
+        Font_DrawFW4bppSingle(page, code, tiles, x, y, size);
+    } else {
+        Font_DrawFW4bppMixed(page, code, tiles, x, y, size);
+    }
+}
+
+// Measuring a page still runs the renderer, with no writes to the tile buffer.
+void Font_SkipGlyph(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size)
+{
+}
+
+void Font_DrawFWMask(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size)
+{
+    const u8 *glyph = Font_GetFWGlyph(code, size);
+
+    Font_BlitFWMask(glyph, x, y, size, page->width, tiles, size / 2);
+}
+
+void Font_DrawFWWideMask(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size)
+{
+    const u8 *glyph = Font_GetFWGlyph(code, size);
+
+    Font_BlitFWWideMask(glyph, x, y, size, page->width, tiles, size / 2);
+}
+
+void Font_DrawFW8bppLatin(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size)
+{
+    const u8 *glyph = Font_GetFWLatinGlyph(code, size);
+
+    Font_BlitFW8bpp(glyph, x, y, size, gTextState[TEXT_COLOR], page->width, tiles, size / 2);
+}
+
+void Font_DrawFW8bppMixed(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size)
+{
+    const u8 *glyph;
+
+    if (code < 128) {
+        Font_DrawFW8bppLatin(page, code, tiles, x, y, size);
+        return;
+    }
+    glyph = Font_GetFWGlyph(code, size);
+
+    Font_BlitFW8bpp(glyph, x, y, size, gTextState[TEXT_COLOR], page->width, tiles, size / 2);
+}
+
+void Font_DrawFW8bpp(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size)
+{
+    if (gTextState[TEXT_SINGLE_BYTE]) {
+        Font_DrawFW8bppLatin(page, code, tiles, x, y, size);
+    } else {
+        Font_DrawFW8bppMixed(page, code, tiles, x, y, size);
+    }
+}
+
+void Font_DrawFW8bppWideMask(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size)
+{
+    const u8 *glyph = Font_GetFWGlyph(code, size);
+
+    Font_BlitFW8bppWideMask(glyph, x, y, size, gTextState[TEXT_COLOR], page->width, tiles, size / 2);
+}
+
+void Font_DrawFWLinear(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size)
+{
+    const u8 *glyph = Font_GetFWGlyph(code, size);
+
+    Font_BlitFWLinear(glyph, x, y, size, page->width, tiles, size / 2);
+}
+
+void Font_DrawFWLinearMask(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size)
+{
+    const u8 *glyph = Font_GetFWGlyph(code, size);
+
+    Font_BlitFWLinearMask(glyph, x, y, size, page->width, tiles, size / 2);
+}
+
+// A zero result lets the renderer pick a proportional width for the next byte.
+s32 TextPage_GetGlyphAdvance(const TextPage *page, s32 size)
+{
+    if (page->glyphAdvance) {
+        return page->glyphAdvance;
+    }
+    if (gTextState[TEXT_LANGUAGE] == TEXT_KOREAN && size == 14) {
+        return 15;
+    }
+    if (gTextState[TEXT_SINGLE_BYTE]) {
+        return page->fixedLatinAdvance ? size / 2 : 0;
+    }
+    return size;
+}

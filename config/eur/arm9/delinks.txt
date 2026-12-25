@@ -10,9 +10,17 @@
 src/main/text_page.c:
     complete
     .text       start:0x02002328 end:0x02003568
-    .rodata     start:0x0209b514 end:0x0209b574
+    .rodata     start:0x0209b494 end:0x0209b574
     .data       start:0x020a26a0 end:0x020a27d0
     .bss        start:0x020b2494 end:0x020b46ec
+
+src/main/font_draw.c:
+    complete
+    .text       start:0x02005cc4 end:0x0200608c
+
+src/main/text_page_draw.c:
+    complete
+    .text       start:0x02006e44 end:0x02007418
 
 src/main/overlay_callbacks.c:
     complete

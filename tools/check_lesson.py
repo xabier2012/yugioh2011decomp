@@ -1256,7 +1256,7 @@ def check_next_page(cpu, addresses, word, files, events, language, table, run_fr
         raise SystemExit("invalid two-page tutorial message 20")
     draw = overlay(0x0215DA58)
     border, advance = overlay(0x02155CE0), overlay(0x02157994)
-    expected = [draw, border, advance, "func_02006fec", "GX_LoadBGPltt"]
+    expected = [draw, border, advance, "TextPage_DrawFW8bppOutlined", "GX_LoadBGPltt"]
     calls = []
 
     def trace(uc, pc, size, name):
@@ -1275,7 +1275,7 @@ def check_next_page(cpu, addresses, word, files, events, language, table, run_fr
             check("continuation owner", arg, owner)
             check("continuation copy", word(owner + 0x84), MESSAGE_COPY)
             return
-        elif name == "func_02006fec":
+        elif name == "TextPage_DrawFW8bppOutlined":
             check("second layout", arg, page)
             check("first unread byte", second, MESSAGE_COPY + split)
             check("text tile destination", third, 0x06002040)

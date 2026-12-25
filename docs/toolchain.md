@@ -556,6 +556,15 @@ setup inside a positive enable test preserves the long branch from
 the initial guard. An early return after the release loop shortens
 the 612-byte function by four bytes.
 
+The [FW callbacks](../src/main/font_draw.c) and [drawing passes](../src/main/text_page_draw.c)
+also compile with size optimization off. In `Font_ExpandMask`, the target
+compiler emits a register shift to recover the high word of a shifted
+pixel mask. ARM logical right shift by 32 yields zero on a word-aligned
+row. ISO C does not define a 32-bit shift by 32. The non-Metrowerks
+branch uses a 64-bit intermediate for that reason. Using it under mwcc
+introduces a helper call. Run the [Korean expansion checks](formats/fw_font.md#file-backed-glyphs)
+when changing the expression or compiler.
+
 ### Script background control writes
 
 In `ScriptBg_Configure` the first switch ends with a single halfword
@@ -646,6 +655,12 @@ Compare the complete `.data` section before linking a unit. In
 arrays of ten colors each gave a full objdiff match, yet mwcc emitted
 rows 4, 3, 2, 1, 0, 5. A single `u16[6][10]` preserves the order of
 all 120 bytes and gives the [six expected relocation addends](dsd_fixes.md).
+
+In [text_page.c](../src/main/text_page.c), adding 128 bytes of read-only
+masks and palette data also changed the order of same-size writable
+stems and path tables. Compare the order of the 25 `.data` symbols
+against the delinked object, including the final wide path table.
+Reorder equal-size declarations and recheck all 17 data relocations.
 
 ### Preserve the tile copier's temporary sizes
 

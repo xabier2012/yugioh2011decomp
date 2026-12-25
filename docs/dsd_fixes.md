@@ -383,8 +383,8 @@ encodes that displacement directly. The call at 0x02002490 still
 relocates to `Font_GetFWLatinGlyph`.
 
 Other functions in main with internal call relocations include
-`func_02003fc0` (3), `func_0200496c` (3),
-`func_02005318` (3), `func_02006274` (9), `CardInfo_DrawPanel` (1),
+`Font_DrawLC4bpp` (3), `Font_DrawLCWideMask` (3),
+`Font_DrawLC8bpp` (3), `TextPage_Render` (9), `CardInfo_DrawPanel` (1),
 `func_020614bc` (3), `func_02063714` (18). Apply the same command when one of them is
 decompiled.
 

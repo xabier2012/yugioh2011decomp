@@ -213,14 +213,14 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
         commands.append((command, ip, word(branch.data + 4)))
 
     def boundary(uc, pc, size, name):
-        if name == "func_02006274":
+        if name == "TextPage_Render":
             check("caption font", uc.reg_read(UC_ARM_REG_R0), box + 0xA4)
             check("caption string", uc.reg_read(UC_ARM_REG_R1), glyph_buffer)
             check("caption destination", uc.reg_read(UC_ARM_REG_R2), SUB_BG)
             check("caption font mode", word(font), 1)
             y, height, lookup = struct.unpack("<III", uc.mem_read(uc.reg_read(UC_ARM_REG_SP), 12))
             check("caption height", height, 12)
-            check("caption glyph lookup", lookup, addr["func_02003fc0"] | 1)
+            check("caption glyph lookup", lookup, addr["Font_DrawLC4bpp"] | 1)
             glyph = bytes(uc.mem_read(glyph_buffer, 3)).partition(b"\0")[0]
             draws.append((glyph, uc.reg_read(UC_ARM_REG_R3), y, word(font - 8), word(box + 0xE4)))
             return
@@ -294,7 +294,7 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
         ):
             hooks.append(cpu.hook_add(UC_HOOK_CODE, control, name, begin=pc, end=pc))
         confirm = ["func_ov031_0217796c", "Sound_Update", "OS_WaitVBlankIntr"]
-        for name in ["func_02006274", *confirm]:
+        for name in ["TextPage_Render", *confirm]:
             pc = addr[name]
             hooks.append(cpu.hook_add(UC_HOOK_CODE, boundary, name, begin=pc, end=pc))
         cpu.mem_write(state + 0x18, struct.pack("<I", actor))

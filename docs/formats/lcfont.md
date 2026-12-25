@@ -171,6 +171,36 @@ width. Calls at 0x020069D2 and 0x02006A3C apply the overrides for
 language 6. Language 1 bypasses them. The test supplies nine pixels
 as the default to distinguish this fallback from the font height.
 
+## Drawing into tiles
+
+The [drawing check](../../tools/check_lcfont_draw.py) compares the linked
+blitters with a pixel reference that reads each source bit in MSB-first
+order. It starts with a patterned background and compares the entire
+buffer, including guards. A zero foreground index leaves the background
+alone. In all three modes a nonzero word at `gTextState + 4` selects
+the shadow at +0x28. Otherwise the foreground comes from +0x18, except
+for the [small reading color](../arm9_main.md#card-description-pages)
+in the plain four-bit path.
+
+| Reader | Blitter | Destination | Right edge |
+| --- | --- | --- | --- |
+| 0x02003FC0 | 0x02003568 | 4 bpp | Reaches a third tile when `(x & 7) + height > 16` |
+| 0x0200496C | 0x02003840 | 4 bpp widened mask | Reaches a third tile at equality too. Each dot covers three columns, clipped to 16 source columns before placement. |
+| 0x02005318 | 0x02003B48 | 8 bpp | At x offsets 5, 6 and 7 the first 3, 2 and 1 source columns disappear. Pixels in the following tiles retain their coordinates. |
+
+For the last case, 128 single-dot probes cover each of 16 source bits
+at all eight offsets. Raising the comparison at 0x02003B78 from 4 to 5
+changes the output at offset 5. The [page replay](../arm9_main.md#text-drawing-passes)
+exercises the same boundary with Latin A and wide 0x82A0 at x = 9 and 13
+for all four heights. It checks the pen position and final margins as
+well as the tiles.
+
+Per link, 2,880 synthetic draws cover four source alignments, eight x
+offsets, six heights including zero and −1, five color settings and
+three modes. A further 960 draws run through the three readers with
+four codes from each of ten sheets, including Korean 0xA1A4. This
+exercise uses resident pointers and leaves the four `_s` sheets open.
+
 ## Storage and evidence
 
 All glyphs are consecutive, with no header after decompression. Each

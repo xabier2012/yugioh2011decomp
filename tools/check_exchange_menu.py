@@ -121,10 +121,13 @@ class ExchangeMenu(FontCache):
         self.before = bytes(initial)
         cpu.mem_write(self.collection, self.before)
         cpu.mem_write(self.variable - 2, struct.pack("<3H", 7, 123, 8))
+        self.menu_hooks = []
         for name in (*SKIP, "TextPage_Render", "GameText_Get", "Script_Start", "Script_Stop",
                      "Card_GetCid", "Card_RemoveCopies", "Save_SetVariable"):
             pc = addr[name]
-            cpu.hook_add(UC_HOOK_CODE, self.observe, name, begin=pc, end=pc)
+            handle = cpu.hook_add(UC_HOOK_CODE, self.observe, name, begin=pc, end=pc)
+            if name.startswith("func_ov008_"):
+                self.menu_hooks.append(handle)
 
     def store(self, address, *values):
         self.cpu.mem_write(address, struct.pack(f"<{len(values)}I", *(v & 0xFFFFFFFF for v in values)))

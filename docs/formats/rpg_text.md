@@ -316,6 +316,21 @@ and numbers. Pass the actual bytes for a card whose name comes from
 [game text](game_text.md#which-file-to-edit). Those three cases remain
 untested in the reward scenes.
 
+On the [return from the exchange menu](rpg_ws.md#card-exchange-and-scene-cleanup)
+the game first opens system message 505. The next dialogue uses
+system speaker 47 and **body 10 from `car02`**. To test the latter,
+replace row 10 of `car02_e.jsonl` with the following line.
+
+```json
+{"id": 10, "text": "Let's trade again!"}
+```
+
+The [field check](../../tools/check_field_reward.py) rebuilds the two
+PACs in memory. Offsets through row 10 stay fixed and the rest move
+back 16 bytes. At the second confirmation the new body is in the
+caption buffer at 0x021C9CAC. Rebuilding with the original rows
+restores both archives byte for byte.
+
 ### Numbers in system message 520
 
 **Verified.** With the reward flag already set, `dae05` selects 10

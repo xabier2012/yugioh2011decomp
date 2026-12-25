@@ -1929,15 +1929,40 @@ at 0x02168204 binds its own allocator and callback and loads three
 The following tick calls 0x0216BB10 from 0x0215F4CC. It loads overlay 47
 and writes 0x19A, 0x3E8000 and 0x1000 at field context offsets +0x50,
 +0x54 and +0x58. The CID and paid collection survive through the call
-to 0x0216B9D8. The replay stops at its entry, before the script resumes.
-It supplies overlay images, cartridge reads and hardware arithmetic,
-uses CPU copies and skips the initial 3D and two setup calls. All 19
-links checked five menu exits, one disabled return and four field starts
-each, including an edited English case. The base, `shift-ov028` and
-`shift-ov031` checks each rejected seven changes to the palette, maps,
-tiles, cached cells and field parameters.
+to 0x0216B9D8. The [field replay](../../tools/check_field_reward.py) keeps
+the same CPU and save RAM from the prompt. Before opening it, set
+the story path to `data/car02.ws` and variables 0x272E and 0x2730 to
+one. Remove the overlay 8 intercepts at the transition. In particular,
+0x0215DD60 now falls inside a field routine.
 
-In a separate overlay 31 instance, the test copies variable 48 and
+The loader releases 47 and reads `car02.lzmes`. Its four-byte LZ
+header specifies zero expanded bytes. The field has a four-byte
+allocation and no message table. The loader expands `car02.lzws` to
+29,120 bytes and enters the VM at zero. Slot 0 at 0x43F1 loads
+`car01`, the three `sys_car01` layers and the radar. The map is in state 7 on return. Count ticks
+from zero at the next field update.
+
+| Tick | Observed action |
+| --- | --- |
+| 19 | The map advances to state 8. |
+| 20 | Slot 3 at 0x47ED reads variable 48. Zero returns without a grant. A nonzero CID produces a second read. |
+| 193 | For a nonzero CID, `Card_AddCopies(cid, 1)` sees the picture bit set with the old copy count. |
+
+The replay presses A through KEYINPUT only when map state +0xC8 is
+14 and the caption at +0x3DC is in mode 2. It checks system message
+505, the inserted card name and [the reply from NPC 47](rpg_text.md#card-names-in-system-message-505).
+After the return at 0x19 it checks the collection, the three variables
+and the neighboring halfwords. It passes the resulting story and
+collection to the same isolated save check described below.
+
+The replay supplies overlay images, cartridge reads, integer square
+roots and signed division. The projection uses a 32-bit denominator.
+VRAM bank setup and CPU transfers run in the linked code. The harness
+skips 3D initialization, the matrix stack reset, 0x0215F3B8, cache
+maintenance, audio and VBlank waits.
+
+The [scene exit check](../../tools/check_reward_exit.py) uses a
+separate overlay 31 instance. It copies variable 48 and
 the paid collection from the prompt replay before loading `car02`.
 Zero skips the grant and keeps flags 0x272E and 0x2730 set. Both
 nonzero cases reach the [card display and grant](#reward-graphics-in-command-0x556).
@@ -1977,9 +2002,15 @@ python tools/check_exchange_return.py build/eur build/eur/shift-ov031
 python tools/check_reward_exit.py build/eur build/eur/shift-ov031
 ```
 
-All 19 links checked four menu exits, three field starts, six direct
-selections, seven stock prompts, one edited prompt, four scene exits,
-33 group releases and six commits each. The base, `shift-ov031` and
+For each of 19 links the return check runs five menu exits, one
+disabled return and four field starts, including an edited English
+case. It checks three grants, one empty list, six captions and four
+save cycles. The base, `shift-ov028` and `shift-ov031` checks each
+rejected seven changes to the palette, maps, tiles, cached cells and
+field parameters. Each also caught 12 altered values in the map,
+script, exchange state and captions. The scene exit check adds six
+direct selections, seven stock prompts, one edited prompt, four
+scene exits, 33 group releases and six commits per link. The base, `shift-ov031` and
 `shift-handoff` checks each rejected five changes to panel and field
 calls, 14 changes in the menu and fade and 11 earlier changes across
 selection, bank releases, variable clearing and the group sweep.
@@ -1988,8 +2019,8 @@ of collection or story RAM after the three kinds of load.
 
 The replay supplies the list and story path. It skips unrelated card
 and list updates, two frame graphics loads, sound playback and the
-milestone update. Choosing the list, reaching `car02` directly from
-field step 2 and saving and reloading the exchange in play remain open.
+milestone update. Choosing the offered card and saving and reloading
+the exchange in play remain open.
 
 ##### DP prices and deductions
 

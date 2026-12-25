@@ -60,7 +60,10 @@ class FieldGraphics:
     def __init__(self, menu, files):
         self.menu = menu
         self.paths = []
-        self.pacs = PacArchives(menu, files, ("RPG2D",))
+        self.pacs = PacArchives(menu, files, (
+            "RPG2D", "RPG3D", "RPG", "LCFont", "RPG3D_MAP", "bin", "bin2", "card",
+            "RPG2D_BU", "RPG2D_RA", "RPG_SCRIPT_J", "RPG_SCRIPT_MES_IDX", "RPG_SCRIPT_MES_TXT",
+        ))
         self.members = self.pacs.members["RPG2D"]
         menu.store(menu.addr["gGxDmaChannel"], -1)
         for name in ("RomFile_Open", "RomFile_Read", "DC_StoreRange", "DC_FlushRange"):
@@ -73,7 +76,8 @@ class FieldGraphics:
             return
         if name == "RomFile_Read":
             path = self.paths[-1]
-            raw = self.members[path.split("/")[-1].lower()]
+            folder, member = path.lstrip("/").split("/")
+            raw = self.pacs.members[folder][member.lower()]
             _, data = self.pacs.read(cpu, a, path, raw, c)
             cpu.mem_write(b, data)
             cpu.reg_write(ARGS[0], c)

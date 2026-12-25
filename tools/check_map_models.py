@@ -26,8 +26,12 @@ def math_result(cpu, access, address, size, value, user):
         operand = int.from_bytes(cpu.mem_read(0x040002B8, 8), "little")
         cpu.mem_write(address, struct.pack("<I", math.isqrt(operand)))
     else:
-        check("64-bit division mode", cpu.mem_read(0x04000280, 1)[0], 2)
-        numerator, denominator = struct.unpack("<qq", cpu.mem_read(0x04000290, 16))
+        mode = cpu.mem_read(0x04000280, 1)[0]
+        if mode == 1:  # MTX_PerspectiveW uses a signed 32-bit denominator.
+            numerator, denominator = struct.unpack("<qi", cpu.mem_read(0x04000290, 12))
+        else:
+            check("64-bit division mode", mode, 2)
+            numerator, denominator = struct.unpack("<qq", cpu.mem_read(0x04000290, 16))
         magnitude = abs(numerator) // abs(denominator)
         quotient = -magnitude if (numerator < 0) != (denominator < 0) else magnitude
         cpu.mem_write(address, struct.pack("<q", quotient))

@@ -129,33 +129,45 @@ def refusal(branch, stem, target):
         raise SystemExit(f"{branch.label}: missed refusal at {target:#x}")
 
 
+def script_price(branch, stem, gate):
+    # MOV AX, price / MOV BX, 0. Check the actual debit independently below.
+    mov_ax, price, mov_bx, high = struct.unpack_from("<BHBH", branch.script.code, gate - 6)
+    if (mov_ax, mov_bx, high) != (0xB8, 0xBB, 0) or not price:
+        raise SystemExit(f"{stem}: expected a positive 16-bit price before {gate:#x}")
+    return price
+
+
+def payment(branch, stem, site, price, initial, *, start=None):
+    """Continue at dispatch return or enter the comparison directly at start."""
+    gate, debit, failure = site
+    enough = initial >= price
+    with transaction(branch, initial):
+        branch.expect(gate, 0x603, price, start=start)
+        branch.finish(int(enough))
+        if enough:
+            # Verify both scene requests but supply their return values.
+            branch.expect(debit - 15, 0xA01, 30)
+            branch.cpu.reg_write(UC_ARM_REG_R0, 0)
+            branch.expect(debit - 9, 0x980, 199)
+            branch.cpu.reg_write(UC_ARM_REG_R0, 0)
+            branch.expect(debit, 0x601, -price & MASK)
+        else:
+            refusal(branch, stem, failure)
+    if enough:
+        with transaction(branch, initial, -price):
+            branch.finish()
+            branch.expect(debit + 6, 0xA01, 45 if stem == "bar01" else 90)
+        branch.dp_paid += 1
+    else:
+        branch.dp_refused += 1
+
+
 def check_payments(branch, stem):
     """Run both sides of the nine direct comparisons. Allow matching price edits."""
-    for gate, debit, failure in PAYMENTS[stem]:
-        # MOV AX, price / MOV BX, 0. Check the actual debit independently below.
-        mov_ax, price, mov_bx, high = struct.unpack_from("<BHBH", branch.script.code, gate - 6)
-        if (mov_ax, mov_bx, high) != (0xB8, 0xBB, 0) or not price:
-            raise SystemExit(f"{stem}: expected a positive 16-bit price before {gate:#x}")
+    for site in PAYMENTS[stem]:
+        gate = site[0]
+        price = script_price(branch, stem, gate)
         for initial in (0, price - 1, price, price + 1, MAX_DP):
             label = f"{stem} {gate:#x} price {price} balance {initial}"
-            enough = initial >= price
             with branch.case(label, {}), balance(branch, initial):
-                with transaction(branch, initial):
-                    branch.expect(gate, 0x603, price, start=gate - 6)
-                    branch.finish(int(enough))
-                    if enough:
-                        # Verify both scene requests but supply their return values.
-                        branch.expect(debit - 15, 0xA01, 30)
-                        branch.cpu.reg_write(UC_ARM_REG_R0, 0)
-                        branch.expect(debit - 9, 0x980, 199)
-                        branch.cpu.reg_write(UC_ARM_REG_R0, 0)
-                        branch.expect(debit, 0x601, -price & MASK)
-                    else:
-                        refusal(branch, stem, failure)
-                if enough:
-                    with transaction(branch, initial, -price):
-                        branch.finish()
-                        branch.expect(debit + 6, 0xA01, 45 if stem == "bar01" else 90)
-                    branch.dp_paid += 1
-                else:
-                    branch.dp_refused += 1
+                payment(branch, stem, site, price, initial, start=gate - 6)

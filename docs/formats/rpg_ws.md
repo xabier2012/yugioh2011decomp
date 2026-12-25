@@ -1902,8 +1902,81 @@ and `shift-handoff` builds each received all 45 comparisons and 27
 deductions from the rebuilt PAC. In `bik01` the test rejected a zero
 price, an inconsistent comparison or deduction and a wrong upper
 halfword on either operand. Restoring the CSVs reproduced all five
-compressed scripts and the entire 194-member PAC. Check the displayed
-price and the surrounding scene separately in play.
+compressed scripts and the entire 194-member PAC.
+
+##### Prices in dialogue
+
+The offer comes from a localized message. Changing the two script
+operands alone leaves the old price on screen. All five hints in
+`bar01` share one message, so give them the same price to keep the
+text accurate. Each of the other four scripts has its own table.
+
+| Script | Speaker | Local message | Call to 0x1AFD | Call to 0x1C18 |
+| --- | ---: | ---: | --- | --- |
+| `bar01` | 22 | 178 | 0x3E92, 0x3F71, 0x4050, 0x414B, 0x4284 | 0x3EBB, 0x3F9A, 0x4079, 0x4174, 0x42AD |
+| `bik01` | 156 | 35 | 0x3859 | 0x388A |
+| `bik02` | 158 | 35 | 0x3841 | 0x3872 |
+| `car01` | 152 | 55 | 0x37A2 | 0x37D3 |
+| `car02` | 154 | 40 | 0x39C8 | 0x39F9 |
+
+**Verify a price edit.** Export the [scripts](#edit-script-operands-and-data)
+and [RPG messages](rpg_text.md#edit-a-message). Copy just the exported
+`RPG_SCRIPT_J/bik01.lzws/` directory, keeping its parent name, into
+`extract/eur_pac/offer/`. Put the seven `bik01_*.jsonl` files in
+`extract/eur_pac/offer_text/`. Check the unedited files first.
+
+```sh
+python tools/configure.py eur --rpg-ws extract/eur_pac/offer --rpg-text extract/eur_pac/offer_text
+ninja sha1 mod pac-sha1 shift-ov031
+python tools/check_story_prices.py build/eur build/eur/shift-ov031
+```
+
+Apply the [75 DP edit](#dp-prices-and-deductions) in the copied
+`code.csv`. In each JSONL file change just the amount in the `text`
+field of ID 35. Use `７５` in Japanese and `75` in the other six files.
+Keep the existing spacing before the unit. The replay reads the
+overlay table from the `mod` ROM and the scripts and texts from the
+ROM passed with `--rom`.
+
+```sh
+ninja pac
+python tools/check_story_prices.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+The [price check](../../tools/check_story_prices.py) expects a single
+ungrouped decimal amount followed by optional spaces and `DP`. It
+normalizes full-width characters for comparison and draws the original
+encoded bytes. The base Korean `bar01` entry has an empty body. The
+check counts it separately and checks the price if it is filled in.
+
+In an isolated build only `bik01.lzws` and the seven text members
+changed. The index PAC stayed identical. In separate replays of the
+rebuilt archives the confirmed text differed by 70 pixels in Japanese,
+61 in each Western language and 88 in Korean. Editing only the script,
+only the text or every file except Spanish failed the price comparison.
+Restore the CSV and all seven JSONL files and run `ninja pac-sha1`
+again to reproduce the original ROM.
+
+**Execution in Unicorn.** Start eleven bytes before each dialogue
+call. The VM issues 0x882. The test checks the name, body and caption
+pixels through confirmation. In `bar01` the next command is 0x888.
+The other scripts first issue 0x554 (1, 3) and 0xA01 (20). The replay
+supplies zero returns for those two requests. It runs 0x888, checks
+0x600 (2) and verifies all eight arguments of 0x886 at IP 0x1C77.
+The three system text IDs are 317, 350, 351 for the hints and 301,
+371, 356 for the other offers.
+
+Supply menu result zero at VM data +0x104. The script reaches the
+comparison and follows the same [payment checks](#dp-prices-and-deductions)
+as a direct entry. Across seven languages, both settings of profile
+bit 20 at +0x54 and two balances, each link checks 252 captions
+(232 quoted prices and 20 blank bodies), 126 payments at the exact
+price and 126 refusals one DP short. In 18 more cases, start 27 bytes
+before the menu call and supply 1 or 10 with sufficient funds. Both
+results skip the comparison and reach 0x600 (3) without writing the
+profile. The checks cover the base, mod and 17 shifted layouts.
+Rendering the choice menu, selecting an option in play and saving
+after the purchase remain open.
 
 #### Gate models in crs01
 

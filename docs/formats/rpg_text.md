@@ -48,6 +48,11 @@ and rebuilds the ROM. A JSON response file lists the replacements for
 each archive so all 581 pairs can be enabled on Windows. The original
 index supplies the entry count and per-entry size limits.
 
+For [story prices](rpg_ws.md#prices-in-dialogue), update the literal
+amount in each language as well as the script comparison and deduction.
+The five hint purchases in `bar01` share message 178. The original
+Korean entry is empty.
+
 ## Layout and reader evidence
 
 Each index is a sequence of little-endian 32-bit byte offsets into its

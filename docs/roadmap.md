@@ -473,11 +473,15 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     ahead of the centered frame. Edited pixels, colors and Spanish names
     reach the expected buffers. The [DP test](formats/rpg_ws.md#dp-prices-and-deductions)
     follows the repeat bonus through 0x601 and checks nine payment
-    sites. The [save test](formats/save.md#duel-points-across-saves-and-retries)
+    sites. The [price replay](formats/rpg_ws.md#prices-in-dialogue) follows
+    all nine from the caption to payment or refusal in seven languages.
+    It checks two more menu results at each site. The
+    [save test](formats/save.md#duel-points-across-saves-and-retries)
     covers alternating copies, retries and interruptions before the
     directory write. Trace the retained animator after 0x551 and
-    variable 48 from the overlay 8 writer to `car02`. Check price
-    text, edited scenes and persistence in play.
+    variable 48 from the overlay 8 writer to `car02`. Trace the live
+    choice menu and the save request after payment. Check the edited
+    prices and persistence in play.
     The French `tow04` message 61 has only been checked in a separate text
     box. Find its caller.
     Verify which entries run in play before interpreting missing paths

@@ -2,6 +2,7 @@
 
 import argparse
 import struct
+from itertools import product
 from pathlib import Path
 
 import card_picture64
@@ -16,6 +17,7 @@ from check_hand_selection import HandSelection
 from check_lesson_phase import PhaseButtons
 from check_response_window import ResponseWindow
 from check_shift import check
+from check_summon_controls import SummonProbe
 from check_turn_display import mix_palette
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
@@ -439,19 +441,24 @@ def check_card_preview(root, bin2, files, pictures):
         CursorChecks(Preview(root, bin2, files, pictures)).run(hand_cards[:10], viewer)
         HandSelection(Preview(root, bin2, files, pictures)).costs(viewer)
         # Keep the language fixed across successive prompts in one summon.
-        for available, paid, language, position, slot in (
+        cases = (
             (1, 1, 0, 0, None), (2, 1, 0, 1, 0), (2, 2, 1, 0, 1), (3, 2, 2, 1, 2),
             (3, 3, 3, 0, 3), (3, 1, 4, 0, 4), (3, 2, 5, 0, 0), (3, 3, 6, 1, 4),
             (3, 2, 1, 1, None), (3, 1, 4, 0, None),
-        ):
+        )
+        # Cover the three independent switches on both sides. Also check automatic
+        # placement with the original panel and option, with and without a timer.
+        combinations = (SummonProbe(*bits) for bits in product((False, True), repeat=3))
+        probes = (SummonProbe(), *combinations, SummonProbe(timer=True))
+        for (available, paid, language, position, slot), probe in zip(cases, probes, strict=True):
             hand = HandSelection(PaymentPreview(root, bin2, files, pictures))
-            record = hand.cannon(viewer, available, paid, language, position, slot)
+            record = hand.cannon(viewer, available, paid, language, position, slot, probe=probe)
             if slot is not None:
                 keys = HandSelection(PaymentPreview(root, bin2, files, pictures))
-                key_record = keys.cannon(viewer, available, paid, language, position, slot, buttons=True)
+                key_record = keys.cannon(viewer, available, paid, language, position, slot, buttons=True, probe=probe)
                 expect("keys and touch produce the same record", key_record, record)
             replay = HandSelection(PaymentPreview(root, bin2, files, pictures))
-            replay.cannon(viewer, available, paid, language, position, slot, playback=record)
+            replay.cannon(viewer, available, paid, language, position, slot, playback=record, probe=probe)
         for own in (False, True):
             HandSelection(Preview(root, bin2, files, pictures)).mirror(viewer, own)
     machine = Preview(root, bin2, files, pictures)
@@ -480,7 +487,7 @@ if __name__ == "__main__":
     pictures = dict(pac.parse_pac(archives["Data_arc_pac/card.pac"]))
     for root in args.links:
         check_card_preview(root, bin2, files, pictures)
-        print(f"{root} hand previews OK: transfers, markers, both cursors, release, playback, hand costs, Machina Cannon prompts, position, field notices, cursor, touch and button placement, summon waits, combined field and effect OAM, ATK, Fengsheng Mirror, 8 frames, queue wrap, replacement, rejection and 24 palette transfers")
+        print(f"{root} hand previews OK: transfers, markers, both cursors, release, playback, hand costs, Machina Cannon prompts, position, field notices, cursor, touch and button placement, summon waits, combined field and effect OAM, timer queries and BG0 controls, ATK, Fengsheng Mirror, 8 frames, queue wrap, replacement, rejection and 24 palette transfers")
         if args.all_cards:
             count = Preview(root, bin2, files, pictures).all_cards(bin2)
             print(f"{root} all {count} hand pictures OK")

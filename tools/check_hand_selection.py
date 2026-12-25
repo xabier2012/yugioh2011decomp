@@ -7,6 +7,7 @@ from check_display_cells import ARGS, expect
 from check_duel_hand import TEMP, HandChecks
 from check_lesson import tutorial_panel
 from check_shift import check
+from check_summon_controls import DEFAULT_PROBE
 from check_summon_display import SummonDisplay
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
@@ -306,7 +307,8 @@ class HandSelection(HandChecks):
         check("effect continuation", m.call(EFFECT, ctx), 0)
         self.discard(target, 4, 8 | target, 1)
 
-    def cannon(self, viewer, available, payments, language, position=0, slot=None, *, buttons=False, playback=None):
+    def cannon(self, viewer, available, payments, language, position=0, slot=None, *,
+               buttons=False, playback=None, probe=DEFAULT_PROBE):
         """Pay with one to three Machines, recording or replaying the complete input stream."""
         m, q = self.m, self.query
         ctx = m.addr["data_ov003_02298a28"]
@@ -315,7 +317,8 @@ class HandSelection(HandChecks):
         check("cost job callback", m.read32(row + 4), m.addr[COST_JOB] | 1)
         hands = [[CANNON, 0xED9] + [0x1145] * (available if s == viewer else 3) + [0xD48] for s in (0, 1)]
         self.deal(viewer, hands)
-        self.display = SummonDisplay(m, viewer, CANNON, language, automatic=slot is None and playback is None)
+        self.display = SummonDisplay(m, viewer, CANNON, language, automatic=slot is None and playback is None,
+                                     playback=playback is not None, probe=probe)
         output = TEMP + 0x200
         cursor = m.addr["data_020b9904"]
         # Three selections, two answers, position and slot use at most 21 bytes.

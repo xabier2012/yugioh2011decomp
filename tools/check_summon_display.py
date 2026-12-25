@@ -10,6 +10,7 @@ from check_duel_hand import BG, TEMP
 from check_phase_display import SUB_OBJ, SUB_PALETTE, phase_transfers
 from check_shift import check
 from check_summon_animation import DRAW, SummonAnimation
+from check_summon_controls import SummonFrame
 from check_summon_field import SummonField
 from unicorn import UC_HOOK_CODE
 
@@ -19,7 +20,7 @@ UPDATE_FIELD = "func_ov003_0216d624"
 
 
 class SummonDisplay:
-    def __init__(self, machine, viewer, cannon, language, *, automatic):
+    def __init__(self, machine, viewer, cannon, language, *, automatic, playback, probe):
         self.m = m = machine
         self.viewer = viewer
         self.cannon = cannon
@@ -30,6 +31,7 @@ class SummonDisplay:
         m.cpu.mem_map(SUB[SUB_OBJ], 0x20000)
         self.animation = SummonAnimation(m, language)
         self.field = SummonField(m, viewer, cannon, automatic)
+        self.frame = SummonFrame(m, viewer, automatic, playback, probe)
         self.polls = None
         # Read r0 immediately after the dispatcher's poll and the four command polls.
         for caller, offsets in (
@@ -182,14 +184,17 @@ class SummonDisplay:
             check("summon view clock", m.read32(self.view + 16), tick - 3)
             check("summon effect clock", m.read32(effect + 8), tick - 3)
         check("effect before draw", m.read32(effect), 6 if 1 <= tick <= 2 else 19 if 3 <= tick <= 48 else 0)
-        effects = self.animation.draw(tick, slot)
+        self.frame.draw_timer(tick)
+        self.frame.draw_effect()
+        effects = self.animation.check_draw(tick, slot)
         if tick == 0:
             # Notification 26 may touch the main BG. The first field pass can
             # load thumbnails before notification 38 reloads the sub icons.
             expect("before field draw", m.events[self.events:], [])
             if any(not BG <= a < 0x06400000 for a in m.writes[self.writes:]):
                 raise SystemExit("unexpected graphics before the summon field draw")
-        self.field.draw_summon(hands, paid, tick, slot, bool(dest & 0x8000), effects)
+        self.frame.draw_controls(tick)
+        self.field.draw_summon(hands, paid, tick, slot, bool(dest & 0x8000), effects, self.frame)
         if tick == 0:
             self.events = len(m.events)
             self.writes = len(m.writes)

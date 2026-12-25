@@ -186,10 +186,9 @@ class SummonAnimation:
         expect("summon scales", self.divisors, divisors)
         return objects
 
-    def draw(self, tick, slot):
+    def check_draw(self, tick, slot):
         m = self.m
         x = 62 + 33 * slot
-        m.arm(DRAW, self.owner)
         frame = tick - 4
         visible = 0 <= frame < 43
         expect("summon draws", self.submissions, [(x << 12, 123 << 12)] if visible else [])

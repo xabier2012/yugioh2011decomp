@@ -119,7 +119,7 @@ class SummonField:
         self.copies[VRAM + 0x10600] = bytes(128)
         self.draw()
 
-    def draw_summon(self, hands, paid, tick, slot, defense, effects):
+    def draw_summon(self, hands, paid, tick, slot, defense, effects, frame):
         self.begin()
         if self.clock is None:
             self.clock = 1 + 10 * len(paid)
@@ -159,13 +159,16 @@ class SummonField:
             self.objects.append((0x216A, 0x8000 | x | ((len(effects) + 1) << 9), picture))
         else:
             self.objects.append((0x2000 | y, 0x8000 | x, picture))
-        self.draw(effects)
+        self.draw(effects, frame)
 
-    def draw(self, effects=()):
+    def draw(self, effects=(), frame=None):
         m = self.m
         check("field clock", m.read32(m.field + 0x8A4), self.clock)
         events, writes = len(m.events), len(m.writes)
-        m.arm("func_ov003_0216e444", m.field)
+        if frame is None:
+            m.arm("func_ov003_0216e444", m.field)
+        else:
+            frame.draw_field()
         expect("field transfers", m.events[events:], self.events)
         for dest, data in self.copies.items():
             if m.cpu.mem_read(dest, len(data)) != data:
@@ -177,4 +180,4 @@ class SummonField:
         indices = m.addr["data_ov003_02295140"]
         expect("field rotations", struct.unpack("<2I", m.cpu.mem_read(indices, 8)),
                (len(effects), len(effects) + 1))
-        m.managers.upload(m.arm, self.objects, [], effects=effects)
+        m.managers.upload(m.arm, self.objects, frame.timers if frame else [], effects=effects)

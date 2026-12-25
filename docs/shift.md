@@ -3730,15 +3730,31 @@ corresponding check.
 The [preview test](../tools/check_card_preview.py) runs 54 summons per
 build. Each player's seven manual cases run with touch, buttons and
 playback. Three automatic cases run with fresh input and playback.
-On all 51 ticks of command 44 the test draws the effect at 0x02146120
-and calls [the field renderer](../tools/check_summon_field.py) at
-0x02146138. It omits the intervening dialogue and BG0 control draws.
+On all 51 ticks of command 44 the [frame check](../tools/check_summon_controls.py)
+enters the linked ARM caller at 0x02146104. It pauses at each return
+to verify the callee, first argument, return address and stack pointer.
+The caller keeps the field pointer in r7 across the middle three calls.
+
+| Call site | Target | First argument |
+| --- | --- | --- |
+| 0x02146118 | Timer at 0x0216E41C | 0x022963F8 |
+| 0x02146120 | Effect at 0x021688DC | 0x022956C4 |
+| 0x02146128 | Idle dialogue at 0x0215DA58 | 0x022952E4 |
+| 0x02146130 | BG0 controls at 0x0217B758 | 0x02296DF8 |
+| 0x02146138 | [Field](../tools/check_summon_field.py) at 0x0216E444 | 0x022963F8 |
+
+Addresses here refer to the base link. The normal path ends at
+0x0214613C, before the phase draw. Before each summon the check also
+sets the model state at `gOverlayState + 0x4C` to 1 and 2 in turn.
+Both skip the entire group and reach 0x02146144. The test restores
+the initial zero before the first tick.
 
 The effect writes N objects directly into the main buffer. The field
 then reserves rotations N and N + 1 at 0x0214F0C4. The test reads the
 indices at 0x02295140 and checks each subsequent submission, both
-1,024-byte uploads and both resets. The sub engine has no objects in
-this setup. Unused attributes and matrix words survive reset.
+1,024-byte uploads and both resets. The sub buffer contains the timer
+sprites in 26 summons and stays empty in the other 28. Unused
+attributes and matrix words survive reset.
 
 | Tick | Field objects |
 | --- | --- |
@@ -3791,11 +3807,11 @@ and 29 BLX sites had entries. Two calls target ITCM, 54 target main
 and 177 stay in overlay 3. The 233 calls and 61 recorded address
 loads reached the expected targets in all 17 shift layouts.
 
-**Intervening draws.** A second experiment added the timer draw
-before the effect and the idle dialogue and BG0 controls before the
-field. Use mode 0, leave the timer disabled, isolate BG0 at 0x06031000
-and initialize the panel at 0x02296DF8 with 0x02179E8C. Record halfword
-stores during 0x0217B758. Two independent inputs affect the result.
+**BG0 controls.** The draw replay isolates BG0 at 0x06031000 and
+initializes the panel at 0x02296DF8 with 0x02179E8C. The idle dialogue
+leaves graphics memory untouched. The test checks the seven panel
+counters, records every halfword store during 0x0217B758 and compares
+the resulting map. Two independent inputs affect the result.
 
 * With the first panel word clear, the delay at 0x02296DE4 reaches
   ten on tick 9. Control 0 then writes 0x7082–0x7093 into the first
@@ -3809,8 +3825,13 @@ stores during 0x0217B758. Two independent inputs affect the result.
 To separate the inputs, invert either, both or neither for the duration
 of each control draw and restore them before the field pass. Fresh
 automatic placement starts with the panel word set and bit 13 clear.
-Manual placement and playback start with the opposite pair. Four cases
-covering both players, both positions and one to three payments ran
+Manual placement and playback start with the opposite pair. For each
+player the test distributes all eight combinations of the two inversions
+and timer enable across the placement cases. Two more automatic cases
+preserve both inputs, one with the timer enabled and one without.
+
+An earlier experiment varied both inputs with the timer disabled.
+Four cases covering both players, both positions and one to three payments ran
 with fresh input and playback in the base, `shift-ov003` and
 `shift-handoff` builds. All 96 runs preserved the field and effect
 checks across 51 ticks. This experiment excludes the control input update.
@@ -3835,9 +3856,18 @@ queries poll 54 then 55. On playback the active player's mode is
 4 at 0x0229911C + 4 × player. Its query polls only 54. In the first
 automatic case on the base link, returning zero immediately from
 the poll lost that write and left palette 3 in place of palette 2.
-The two OAM images were checked after each field draw. This
-experiment supplies the clock values and leaves natural countdown
-and control input for an in-game check.
+The automated replay keeps these queries and the queue live. It still
+supplies the clock values. Natural countdown, control input updates
+and the final screen image need an in-game check.
+
+**Negative checks.** In emulated memory, replace one instruction at
+a time with an ARM NOP. Skipping any of the five calls fails the
+target check. Skipping the store at 0x0214B4A0 leaves the highlight
+set on tick 50. For a manual placement with the timer enabled, skip
+the store at 0x021789E4. The write of 0x70A9 to 0x0603107A disappears
+even though 0x0217903C later writes 0x70AF there. The tick 0 write
+trace detects the missing halfword. All seven changes failed their
+respective checks on the base, `shift-ov003` and `shift-handoff` links.
 
 #### Hand card previews
 

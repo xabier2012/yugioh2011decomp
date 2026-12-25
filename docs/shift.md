@@ -248,15 +248,16 @@ one-bit changes failed separately in all five layouts. The base and
 the glyph X position, color, A button, map state, clear range and
 interpreter call.
 
-The [static check](../tools/check_shift.py) tracks 90 literals from
-0x020030EC to 0x02007614 for the font loaders, page helpers,
+The [static check](../tools/check_shift.py) tracks 91 literals from
+0x020030EC to 0x02007950 for the font loaders, page helpers,
 [LCFont readers](formats/lcfont.md#drawing-into-tiles),
-[shared renderer](arm9_main.md#text-layout-and-wrapping), [drawing passes](arm9_main.md#text-drawing-passes) and
-[measurements](arm9_main.md#text-measurements-and-line-breaks). In `shift`
+[shared renderer](arm9_main.md#text-layout-and-wrapping), [drawing passes](arm9_main.md#text-drawing-passes),
+[measurements](arm9_main.md#text-measurements-and-line-breaks) and
+[formatted output](arm9_main.md#formatted-output). In `shift`
 all sites and the targets of 26 Thumb pointers stay fixed. The mask tables
 and font names move by 64 bytes, the paths, text state and sheet
 pointers by 96 bytes and the profile at 0x0212406C by 128 bytes.
-Changing one bit at each site separately failed all 1,530 checks
+Changing one bit at each site separately failed all 1,547 checks
 across the 17 layouts. The [test](../tools/test_shift.py) also exercises
 every site with synthetic input.
 

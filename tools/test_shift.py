@@ -162,7 +162,7 @@ def test_gx_dma_pointers_follow_main_data(module):
 
 def test_caption_literals_precede_main_growth():
     start = 0x020030EC
-    original = bytearray(0x02007618 - start)
+    original = bytearray(0x02007954 - start)
     shifted = original.copy()
     sites = {
         0x020030EC: (0x020B2468, 96), 0x02003188: (0x020A278C, 96),
@@ -210,6 +210,7 @@ def test_caption_literals_precede_main_growth():
         0x020074B0: (0x020B2468, 96), 0x020074FC: (0x02005EA1, 0),
         0x02007500: (0x020B2468, 96), 0x02007568: (0x02005EA1, 0),
         0x020075A4: (0x02005EA1, 0), 0x02007614: (0x0200608D, 0),
+        0x02007950: (0x020B2468, 96),
     }
     for site, (target, delta) in sites.items():
         struct.pack_into("<I", original, site - start, target)

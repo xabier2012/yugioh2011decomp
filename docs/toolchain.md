@@ -538,6 +538,14 @@ function would go; and the same setter for the sub screen's `WININ` is inlined i
 `-O4,p` also inlines functions with loops. `#pragma optimize_for_size off`
 alone did not inline the search in `Pac_GetIndex`. See [Inlining](#inlining-verified-with-dsi12p1-and-the-flags-above).
 
+The [formatter output loops](../src/main/format.c) show both effects.
+The size setting gives 42 and 44 bytes for `Format_Pad` and
+`Format_WriteString`. Each jumps to the comparison before entering
+the loop and returns with a pop into `pc`. Disabling size optimization
+gives 46 and 48 bytes, tests the length against zero before the first
+store and restores `bx lr`. Declare the index before the clipped
+length. Reversing the declarations swaps their registers in both loops.
+
 The [text page unit](../src/main/text_page.c) uses
 `#pragma optimize_for_size off` from `TextPage_BuildPalette` through
 `TextPage_SetTilemapPalette`. With the size setting, the palette loop,

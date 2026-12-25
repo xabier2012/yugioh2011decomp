@@ -22,6 +22,10 @@ src/main/text_page_draw.c:
     complete
     .text       start:0x02006274 end:0x02007618
 
+src/main/format.c:
+    complete
+    .text       start:0x02007618 end:0x02007690
+
 src/main/overlay_callbacks.c:
     complete
     .text       start:0x02014ff0 end:0x020150d4

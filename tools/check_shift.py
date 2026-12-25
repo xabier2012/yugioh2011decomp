@@ -1833,7 +1833,7 @@ def check_gx_dma(module, start, original, shifted, layout):
 
 
 def check_caption_pointers(start: int, original: bytes, shifted: bytes, layout: Layout) -> None:
-    """Track font state, sheet tables, the blitter and text callbacks across main growth."""
+    """Track font state, sheet tables, the blitter, text callbacks and formatter across main growth."""
     for site in (
         0x020030EC, 0x02003188, 0x0200318C, 0x02003190, 0x020031A4, 0x020031A8,
         0x02003258, 0x0200325C, 0x02003260, 0x020032A0, 0x020032A4, 0x02003334,
@@ -1850,6 +1850,7 @@ def check_caption_pointers(start: int, original: bytes, shifted: bytes, layout: 
         0x020072A4, 0x020072A8, 0x02007320, 0x02007324, 0x020073D8, 0x020073DC,
         0x020073E0, 0x02007410, 0x02007414, 0x02007420, 0x02007468, 0x020074AC,
         0x020074B0, 0x020074FC, 0x02007500, 0x02007568, 0x020075A4, 0x02007614,
+        0x02007950,
     ):
         target = word(original, site - start)
         moved = site - start + layout.offset("main", site)

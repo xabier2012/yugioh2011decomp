@@ -15,11 +15,11 @@ calls game code directly, so the end of the game code shows up in the call graph
     defines (0x02011ea4, 0x02011ebc);
   - `OS_VSPrintf` and `OS_SNPrintf` (0x02050918 and 0x02050930, ARM, in the SDK's OS code)
     both end in `OS_VSNPrintf` at 0x02007690 (Thumb, 0x692 bytes), and that one is game code:
-    it reads a game variable (the word at 0x020b2470, which game code at 0x02022164 and
-    0x020222e4 and overlay 3 also refer to) that switches off its handling of Shift-JIS lead
-    bytes, and its three helpers (0x02007618-0x02007690) sit right before it among the game's
-    Thumb functions. So the game defines the formatter itself and the SDK's `OS_SPrintf`
-    family uses it instead of the SDK's own (likely; see the SDK table).
+    it reads the single-byte flag at 0x020B2470 through the game's
+    `gTextState` pointer at 0x02007950. The [formatter check](#formatted-output)
+    follows this setting from `Font_SetLanguage` through the handling of Shift-JIS
+    lead bytes. Game code at 0x02022164 and 0x020222E4 and overlay 3 also
+    reference the flag.
 - Code just below 0x020310e4 is still called from all over the game area; 0x020310e4 is the
   first ARM function after 1675 Thumb functions in a row.
 
@@ -217,6 +217,7 @@ and `libs/msl/include/`.
 | 0x02002328-0x02003568 | [`src/main/text_page.c`](../src/main/text_page.c) | [Glyph preparation and font sheets](#font-sheet-loaders), [text pages](#text-page-helpers), RGB555 interpolation, language selection and tilemaps. | verified code, data and 120 relocations |
 | 0x02003568-0x02006274 | [LCFont blitters, LC and FW callbacks and line breaks](../src/main/font_draw.c) | [Select and draw LCFont glyphs](formats/lcfont.md#drawing-into-tiles), shift and expand Korean glyphs, call the [ITCM blitters](formats/fw_font.md#itcm-glyph-drawing), compute the default advance and check [line starts](#text-measurements-and-line-breaks). | verified code and 64 relocations |
 | 0x02006274-0x02007618 | [Text layout, drawing passes and metrics](../src/main/text_page_draw.c) | [Wrap words and process controls](#text-layout-and-wrapping), [draw](#text-drawing-passes) FW and LCFont text with optional shadows or outlines, [measure the result and resume a page](#text-measurements-and-line-breaks). | verified code and 144 relocations |
+| 0x02007618-0x02007690 | [Formatted output](../src/main/format.c) | [Write a byte, padding or a byte span](#formatted-output) and track the full output length. | verified code, 16 incoming calls and no outgoing relocations |
 | 0x02014ff0-0x020150d4 | [`src/main/overlay_callbacks.c`](../src/main/overlay_callbacks.c) | Install the overlay entry point, reset [stage state](code_progress.md#overlay-2-startup-logos) and update the VBlank and [scanline callbacks](code_progress.md#main-frame-helpers). | verified code and 17 relocations |
 | 0x020150d4-0x02015134 | [`src/main/display_reset.c`](../src/main/display_reset.c) | Reset eleven bank assignments, graphics modes and both engines' scroll offsets. | verified code and 13 relocations |
 | 0x02015134-0x0201526c | [`src/main/array.c`](../src/main/array.c) | Find the first equal record, compact adjacent duplicates using `MI_CpuCopy8` and count set bits at 0x02015210. | verified code and two relocations |
@@ -579,6 +580,63 @@ On the base, `shift` and `shift-handoff` links, the checks caught
 the Japanese comma case, changing the Korean language check, reducing
 the width to 127 tiles, changing both shifts used for packed results
 and writing the offset to +0x2E.
+
+### Formatted output
+
+The [three output helpers](../src/main/format.c) link from C. They
+account for 118 bytes of code and two alignment bytes before
+`Format_WriteString`. The 0x692-byte `OS_VSNPrintf` at 0x02007690
+still links from the original object. Its caller `OS_VSPrintf` loads
+a Thumb pointer at 0x0205092C and supplies capacity 0x7FFFFFFF.
+`OS_SNPrintf` passes the caller's capacity through a BLX at 0x02050948.
+
+The formatter keeps remaining capacity at SP + 0x30, the logical
+write address at +0x34 and the original destination at +0x38.
+Only the [first two words](../include/format.h) reach the helper
+loads and stores. Each helper advances the address by the full
+requested length even after the last available byte. Only bytes
+actually written reduce capacity.
+
+| Start | Helper | Calls from the formatter | Behavior |
+| --- | --- | --- | --- |
+| 0x02007618 | `Format_WriteByte` | 6 | Emit one byte if space remains. |
+| 0x02007630 | `Format_Pad` | 7 | Repeat a byte up to the remaining capacity. |
+| 0x02007660 | `Format_WriteString` | 3 | Copy a bounded byte span, including embedded zeros. |
+
+Both loops ignore nonpositive counts. At 0x02007CFA the parser
+writes a terminator at the cursor if space remains. If the buffer
+filled, it replaces the last byte. Capacity zero suppresses both
+stores. The return value and the counts written by `%n`, `%hn`
+and `%lln` still use the full length. `%hhn` skips the store and
+leaves the argument pointer unchanged.
+
+A few other cases distinguish this parser from a host formatter.
+
+- The flag loop at 0x02007706 accepts a plus only after a space.
+  With argument 12, `%+d` stays literal and `% +d` produces `+12`.
+  `%#x` stays literal as well. `%p` emits eight lowercase hex digits
+  and adds a leading `0x` only for a nonzero value.
+- In Japanese and Korean, bytes 0x81–0x9F and 0xE0–0xFC consume a
+  following nonzero byte literally. A final lead byte is copied
+  alone. The test puts a percent sign after each candidate byte
+  to expose the decision. For example, 81 25 73 stays unchanged
+  in these two languages. In the other five, an argument of `ABC`
+  gives 81 41 42 43. This is a parser probe using synthetic bytes.
+
+```sh
+python tools/check_format.py build/eur build/eur/mod build/eur/shift
+```
+
+The [Unicorn check](../tools/check_format.py) runs 54 helper cases
+and 4,078 format calls per link. It checks every output store,
+the return length, guards and the 16 call sites. It also builds
+eight paths through `OS_SPrintf` and `OS_VSPrintf` using the linked
+Latin font path and names. The base, mod and 17 shift links agree.
+The base, `shift` and `shift-handoff` checks each detected eight
+independent changes to cursor arithmetic, remaining capacity,
+copying, the lead-byte test, termination and the return count.
+These are controlled calls. They do not establish which unusual
+format strings occur in play.
 
 ### Card information panel
 

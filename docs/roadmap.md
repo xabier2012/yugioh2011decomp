@@ -77,9 +77,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    and the Korean row shift add 7,508 bytes of linked code. The three
    LCFont blitters add another 2,566 bytes, closing the gap between
    0x02003568 and 0x02003F70. The seven [ITCM blitters](formats/fw_font.md#itcm-glyph-drawing)
-   now link from C as well. Next, trace the three helpers at 0x02007618
-   and the formatter at 0x02007690. Check whether long words can exceed
-   a page in play.
+   now link from C as well. The [formatted output helpers](arm9_main.md#formatted-output)
+   extend the continuous block to 0x02007690. Match the parser there,
+   retaining its 16 calls to the helpers and checking the flag parser,
+   the 64-bit conversions and truncation with the linked test.
+   Check whether long words can exceed a page in play.
    The [overlay 8 replay](arm9_main.md#overlay-8-page-turns) verifies
    the text and prompt palettes through two wraps. Next, check the
    other scene callers and screen composition in play.

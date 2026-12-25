@@ -1,19 +1,22 @@
 // FW and LCFont sheets, tile-based text pages and font palette setup.
 #pragma thumb on
 
+#include "text_page.h"
+
 #include <mi.h>
 #include <os.h>
 
 #include "file.h"
 #include "font.h"
 #include "heap.h"
-#include "text_page.h"
 #include "variables.h"
 
-#define TEXT_ADVANCE_SIZE 8
-#define FONT_GROUP        2
-#define FONT_PREFIX_SIZE  0x1000
-#define FONT_PATH_SIZE    32
+#define TEXT_HALF_COLORS       0
+#define TEXT_ADVANCE_SIZE      8
+#define FONT_GROUP             2
+#define FONT_PREFIX_SIZE       0x1000
+#define FONT_PATH_SIZE         32
+#define FONT_KOREAN_MIDDLE_DOT 0xA1A4
 
 #define MAP_WIDTH          32
 #define TEXT_SINGLE_BYTE   2
@@ -29,6 +32,8 @@ enum {
     FONT_PATH_COUNT
 };
 
+extern const u8 *Font_GetFWGlyph(s32 code, s32 height);
+
 extern const char sFontFWPath[]; // "/font/%s.bin"
 extern const char sFontLCPath[]; // "/LCFont/%s.LZbin"
 extern const char sFontKoreanPath[]; // "/LCFont/%s.bin"
@@ -42,26 +47,26 @@ static char sFontLC16[8] = "LC16";
 static char sFontLC08[8] = "LC08";
 static char sFontLC12[8] = "LC12";
 static char sFontLC10[8] = "LC10";
+static char sFontFWWide16[12] = "fw_r1616a";
 static const char *sFontPairPaths[FONT_PATH_COUNT] = FONT_PATHS;
 static char sFontLCLatin16[12] = "lc_latin16";
 static char sFontLCLatin12[12] = "lc_latin12";
 static char sFontLCLatin10[12] = "lc_latin10";
 static char sFontLCLatin08[12] = "lc_latin08";
-static char sFontFWWide14[12] = "fw_r1414a";
 static char sFontFWWide10[12] = "fw_r1010a";
-static char sFontFWLatin12[12] = "fw_r1212l";
+static char sFontFWWide14[12] = "fw_r1414a";
+static const char *sFontBufferPaths[FONT_PATH_COUNT] = FONT_PATHS;
 static char sFontFWLatin10[12] = "fw_r1010l";
 static char sFontFWWide12[12] = "fw_r1212a";
 static char sFontFWWide08[12] = "fw_r0808a";
 static char sFontKorean14[12] = "LC_KOR14";
 static char sFontFWLatin08[12] = "fw_r0808l";
 static char sFontFWLatin14[12] = "fw_r1414l";
-static char sFontFWWide16[12] = "fw_r1616a";
-static const char *sFontBufferPaths[FONT_PATH_COUNT] = FONT_PATHS;
+static char sFontFWLatin12[12] = "fw_r1212l";
+static const char *sFontMaskPaths[FONT_PATH_COUNT] = FONT_PATHS;
 static char sFontKorean12[12] = "LC_KOR12";
 static char sFontKorean10[12] = "LC_KOR10";
 static char sFontFWLatin16[12] = "fw_r1616l";
-static const char *sFontMaskPaths[FONT_PATH_COUNT] = FONT_PATHS;
 
 const char *const gFontNames[FONT_COUNT][FONT_SIDES] = {
     { sFontFWLatin08, sFontFWWide08 },
@@ -80,10 +85,175 @@ const char *const gFontNames[FONT_COUNT][FONT_SIDES] = {
 
 TextPage gTextPage;
 void *gFontSheets[FONT_COUNT][FONT_SIDES];
+u8 sFontFWGlyph[128];
 
 #pragma optimize_for_size off
 
-s32 Font_RemapMask(s32 mask) {
+u8 *Font_AdjustFWColors(u8 *glyph, s32 length)
+{
+    s32 i;
+    u8 *p;
+
+    if (gTextState[TEXT_HALF_COLORS] != 0) {
+        p = glyph;
+        for (i = 0; i < length; i++, p++) {
+            u8 high = (*p & 0xF0) >> 4;
+            u8 low = *p & 0xF;
+
+            // Halve each palette index without carrying a bit into the next pixel.
+            *p = ((high >> 1) << 4) | (low >> 1);
+        }
+    }
+    return glyph;
+}
+
+u8 *Font_CopyFWGlyph(s32 code, s32 height)
+{
+    // Even the smaller fonts copy the full buffer. Only the leading rows are drawn.
+    MI_CpuCopy8(Font_GetFWGlyph(code, height), sFontFWGlyph, sizeof(sFontFWGlyph));
+    return Font_AdjustFWColors(sFontFWGlyph, sizeof(sFontFWGlyph));
+}
+
+s32 Font_GetKoreanShift(s32 code, s32 height)
+{
+    s32 pixels = 0;
+
+    switch ((u16)code) {
+    case '"':
+        switch (height) {
+        case 10:
+            pixels = 3;
+            break;
+        case 12:
+            pixels = 4;
+            break;
+        case 14:
+            pixels = 4;
+            break;
+        }
+        break;
+    case '.':
+        switch (height) {
+        case 10:
+            pixels = 4;
+            break;
+        case 12:
+            pixels = 5;
+            break;
+        case 14:
+            pixels = 3;
+            break;
+        }
+        break;
+    case ',':
+        switch (height) {
+        case 10:
+            pixels = 3;
+            break;
+        case 12:
+            pixels = 4;
+            break;
+        case 14:
+            pixels = 3;
+            break;
+        }
+        break;
+    case FONT_KOREAN_MIDDLE_DOT:
+        switch (height) {
+        case 10:
+            pixels = 3;
+            break;
+        case 12:
+            pixels = 4;
+            break;
+        case 14:
+            pixels = 4;
+            break;
+        }
+        break;
+    }
+    return pixels;
+}
+
+// Zero asks the caller to use the normal advance.
+s32 Font_GetKoreanAdvance(s32 code, s32 height)
+{
+    s32 pixels = 0;
+
+    switch ((u16)code) {
+    case '"':
+        switch (height) {
+        case 10:
+            pixels = 5;
+            break;
+        case 12:
+            pixels = 5;
+            break;
+        case 14:
+            pixels = 7;
+            break;
+        }
+        break;
+    case '.':
+        switch (height) {
+        case 10:
+            pixels = 3;
+            break;
+        case 12:
+            pixels = 3;
+            break;
+        case 14:
+            pixels = 4;
+            break;
+        }
+        break;
+    case ',':
+        switch (height) {
+        case 10:
+            pixels = 4;
+            break;
+        case 12:
+            pixels = 4;
+            break;
+        case 14:
+            pixels = 4;
+            break;
+        }
+        break;
+    case FONT_KOREAN_MIDDLE_DOT:
+        switch (height) {
+        case 10:
+            pixels = 5;
+            break;
+        case 12:
+            pixels = 5;
+            break;
+        case 14:
+            pixels = 7;
+            break;
+        }
+        break;
+    case '0':
+    case '1':
+    case '2':
+    case '3':
+    case '4':
+    case '5':
+    case '6':
+    case '7':
+    case '8':
+    case '9':
+    case '~':
+        if (height != 0) {
+            pixels = height;
+        }
+        break;
+    }
+    return pixels;
+}
+
+s32 Font_RemapMask(s32 mask)
+{
     if (gTextState[TEXT_LANGUAGE] == TEXT_KOREAN) {
         if (mask & (1 << FONT_LC10)) {
             mask &= ~(1 << FONT_LC10);
@@ -99,7 +269,8 @@ s32 Font_RemapMask(s32 mask) {
 
 // Both pair loaders try the raw LCFont path if the compressed member is missing.
 // Every requested member must exist in one of the formats.
-void Font_LoadPairs(s32 mask) {
+void Font_LoadPairs(s32 mask)
+{
     char path[FONT_PATH_SIZE];
     s32 slot, side, format;
     void *data;
@@ -127,13 +298,15 @@ void Font_LoadPairs(s32 mask) {
 }
 
 // Overlay 6 tests this bitwise intersection against zero.
-u32 Font_GetPairBits(s32 slot) {
+u32 Font_GetPairBits(s32 slot)
+{
     return (u32)gFontSheets[slot][FONT_LATIN] & (u32)gFontSheets[slot][FONT_WIDE];
 }
 
 // The caller must supply empty slots and enough storage for both sheets.
 // A populated slot makes the original retry the same pointer indefinitely.
-void Font_LoadInto(s32 mask, u8 *dest, s32 remaining) {
+void Font_LoadInto(s32 mask, u8 *dest, s32 remaining)
+{
     char path[FONT_PATH_SIZE];
     s32 slot, side, format, size;
 
@@ -162,7 +335,8 @@ void Font_LoadInto(s32 mask, u8 *dest, s32 remaining) {
     }
 }
 
-void Font_LoadLC08Prefix(void) {
+void Font_LoadLC08Prefix(void)
+{
     void *sheet;
 
     Font_Reset();
@@ -175,7 +349,8 @@ void Font_LoadLC08Prefix(void) {
 }
 
 // Unlike the pair loaders, this takes literal slot bits and loads just one side.
-void Font_LoadMask(s32 mask) {
+void Font_LoadMask(s32 mask)
+{
     char path[FONT_PATH_SIZE];
     s32 slot, format;
     void *data;
@@ -209,7 +384,8 @@ void Font_LoadMask(s32 mask) {
 }
 
 // Sheets in caller storage are forgotten here. Only group 2 is freed.
-void Font_Reset(void) {
+void Font_Reset(void)
+{
     Heap_FreeGroup(FONT_GROUP);
     MIi_CpuClear32(0, gFontSheets, sizeof(gFontSheets));
     gTextState[TEXT_ADVANCE_SIZE] = 0;
@@ -217,7 +393,8 @@ void Font_Reset(void) {
 
 // The two endpoints are exact. Intermediate colors use sixteenths, not fifteenths.
 
-void TextPage_BuildPalette(u16 *palette, s32 foreground, s32 background) {
+void TextPage_BuildPalette(u16 *palette, s32 foreground, s32 background)
+{
     s32 endpoints[2][3];
     s32 color[3];
     s32 i, channel;
@@ -238,25 +415,29 @@ void TextPage_BuildPalette(u16 *palette, s32 foreground, s32 background) {
     palette[i] = foreground;
 }
 
-void TextPage_SetColors(s32 color, s32 shadow) {
+void TextPage_SetColors(s32 color, s32 shadow)
+{
     gTextPage.color = color;
     gTextPage.shadow = shadow;
     gTextState[TEXT_COLOR] = color;
     gTextState[TEXT_SHADOW] = shadow;
 }
 
-void TextPage_SetPageColors(TextPage *page, s32 color, s32 shadow) {
+void TextPage_SetPageColors(TextPage *page, s32 color, s32 shadow)
+{
     page->color = color;
     page->shadow = shadow;
     gTextState[TEXT_COLOR] = color;
     gTextState[TEXT_SHADOW] = shadow;
 }
 
-s32 TextPage_GetColor(void) {
+s32 TextPage_GetColor(void)
+{
     return gTextPage.color;
 }
 
-void TextPage_Init(TextPage *page, s32 width, s32 height) {
+void TextPage_Init(TextPage *page, s32 width, s32 height)
+{
     MIi_CpuClear32(0, page, sizeof(TextPage));
     page->width = (u16)width;
     page->height = (u16)height;
@@ -264,18 +445,21 @@ void TextPage_Init(TextPage *page, s32 width, s32 height) {
     page->resumeMode = TEXT_NO_RESUME;
 }
 
-void Font_SetLanguage(s32 language) {
+void Font_SetLanguage(s32 language)
+{
     gTextState[TEXT_LANGUAGE] = language;
     gTextState[TEXT_SINGLE_BYTE] = language != TEXT_JAPANESE && language != TEXT_KOREAN;
 }
 
-void TextPage_SetAdvances(TextPage *page, s32 glyph, s32 line) {
+void TextPage_SetAdvances(TextPage *page, s32 glyph, s32 line)
+{
     page->glyphAdvance = (u8)glyph;
     page->lineAdvance = (u8)line;
 }
 
 // Negative values disable the override without changing its stored width.
-void TextPage_SetSpaceAdvance(TextPage *page, s32 advance) {
+void TextPage_SetSpaceAdvance(TextPage *page, s32 advance)
+{
     if (advance >= 0) {
         page->spaceAdvance = (u8)advance;
         page->useSpaceAdvance = TRUE;
@@ -284,28 +468,34 @@ void TextPage_SetSpaceAdvance(TextPage *page, s32 advance) {
     }
 }
 
-void TextPage_SetWrapWidth(TextPage *page, u32 width) {
+void TextPage_SetWrapWidth(TextPage *page, u32 width)
+{
     page->wrapWidth = width;
 }
 
-void TextPage_GetPen(TextPage *page, u32 *x, u32 *y) {
+void TextPage_GetPen(TextPage *page, u32 *x, u32 *y)
+{
     *x = page->x;
     *y = page->y;
 }
 
-char *TextPage_GetNext(const TextPage *page) {
+char *TextPage_GetNext(const TextPage *page)
+{
     return page->next;
 }
 
-BOOL TextPage_IsAtEnd(const TextPage *page) {
+BOOL TextPage_IsAtEnd(const TextPage *page)
+{
     return !(page->next && *page->next);
 }
 
-BOOL TextPage_IsFull(const TextPage *page) {
+BOOL TextPage_IsFull(const TextPage *page)
+{
     return page->full;
 }
 
-void TextPage_FillTilemap(TextPage *page, u16 *map, s32 firstTile, s32 palette) {
+void TextPage_FillTilemap(TextPage *page, u16 *map, s32 firstTile, s32 palette)
+{
     u32 row, column;
 
     for (row = 0; row < page->height; row++) {
@@ -317,7 +507,8 @@ void TextPage_FillTilemap(TextPage *page, u16 *map, s32 firstTile, s32 palette) 
 }
 
 // The rectangle has its own dimensions. Keep tile numbers and flip bits.
-void TextPage_SetTilemapPalette(TextPage *page, u16 *map, s32 width, s32 height, s32 palette) {
+void TextPage_SetTilemapPalette(TextPage *page, u16 *map, s32 width, s32 height, s32 palette)
+{
     s32 row, column;
 
     for (row = 0; row < height; row++) {
@@ -331,7 +522,8 @@ void TextPage_SetTilemapPalette(TextPage *page, u16 *map, s32 width, s32 height,
 
 #pragma optimize_for_size reset
 
-void TextPage_SetMargins(TextPage *page, s32 right, s32 bottom) {
+void TextPage_SetMargins(TextPage *page, s32 right, s32 bottom)
+{
     page->rightMargin = right;
     page->bottomMargin = bottom;
 }

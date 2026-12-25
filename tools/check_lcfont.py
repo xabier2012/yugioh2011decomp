@@ -2,25 +2,26 @@
 """Compare Korean LCFont slots and rows with the linked ARM9 text reader."""
 
 import argparse
-import re
 import struct
 from pathlib import Path
 
 import lcfont
 import pac
+from check_display_cells import STACK, Machine, expect
 from check_shift import check
-from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
+from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
     UC_ARM_REG_PC,
     UC_ARM_REG_R0,
     UC_ARM_REG_R1,
     UC_ARM_REG_R2,
+    UC_ARM_REG_R6,
+    UC_ARM_REG_R7,
     UC_ARM_REG_SP,
 )
 
 SHEET = 0x02200000
-STACK = 0x023F0000
 
 
 def korean_codes():
@@ -37,19 +38,69 @@ def korean_codes():
             yield lead * 256 + trail
 
 
+def check_metrics(machine):
+    """Compare the low 16 bits of each code and both width calls in the text renderer."""
+    cpu = machine.cpu
+    language = machine.addr["gTextState"] + 0x24
+    text = machine.addr["func_02006274"]
+    # Pairs of left shift and advance for 10, 12 and 14 pixels.
+    metrics = {
+        0x22: ((3, 5), (4, 5), (4, 7)),
+        0x2C: ((3, 4), (4, 4), (3, 4)),
+        0x2E: ((4, 3), (5, 3), (3, 4)),
+        0xA1A4: ((3, 5), (4, 5), (4, 7)),
+    }
+    sizes = (10, 12, 14)
+    cases = 0
+    for height in (0, 8, 10, 11, 12, 14, 16):
+        for code in (*range(128), 0xA1A3, 0xA1A4, 0xA1A5, 0xB0A1):
+            shift = width = 0
+            if code in metrics and height in sizes:
+                shift, width = metrics[code][sizes.index(height)]
+            elif 0x30 <= code <= 0x39 or code == 0x7E:
+                width = height
+            for value in (code, code | 0xCAFE0000):
+                label = f"Korean {value:#x} at height {height}"
+                check(label + " bitmap shift", machine.call("Font_GetKoreanShift", value, height), shift)
+                check(label + " advance", machine.call("Font_GetKoreanAdvance", value, height), width)
+                cases += 1
+
+    # Start at the lookahead reset (0x020068F6), stopping after the current width at 0x02006A4A.
+    # R6 supplies a distinct default to catch a fallback even for full-width digits.
+    runs = 0
+    for lang in (6, 1):
+        cpu.mem_write(language, struct.pack("<I", lang))
+        for height in sizes:
+            for token in metrics:
+                first = token.to_bytes(1 if token < 128 else 2, "big")
+                width = metrics[token][sizes.index(height)][1]
+                for data, widths in ((first + b"9A~", (width, height, 9, height)),
+                                     (b"A9~" + first, (9, height, height, width))):
+                    cpu.mem_write(SHEET, data + b"\0")
+                    cpu.mem_write(STACK, b"\xA5" * 0xA0)
+                    cpu.mem_write(STACK + 0x9C, struct.pack("<I", height))
+                    cpu.reg_write(UC_ARM_REG_R6, 9)
+                    cpu.reg_write(UC_ARM_REG_R7, SHEET)
+                    cpu.reg_write(UC_ARM_REG_SP, STACK)
+                    cpu.emu_start((text + 0x682) | 1, text + 0x7D6, count=1000)
+                    check("advance stop", cpu.reg_read(UC_ARM_REG_PC), text + 0x7D6)
+                    check("advance stack", cpu.reg_read(UC_ARM_REG_SP), STACK)
+                    label = f"language {lang} height {height} text {data!r}"
+                    expect(label + " lookahead", struct.unpack("<4I", cpu.mem_read(STACK + 0x74, 16)),
+                           widths if lang == 6 else (height,) * 4)
+                    check(label + " remaining width", int.from_bytes(cpu.mem_read(STACK + 0x40, 4), "little"),
+                          sum(widths[1:]) if lang == 6 else 0)
+                    check(label + " current width", int.from_bytes(cpu.mem_read(STACK + 0x1C, 4), "little"),
+                          widths[0] if lang == 6 else 9)
+                    runs += 1
+    return cases, runs
+
+
 def verify(root: Path, image: Path) -> None:
     archive = pac.nitrofs_files(image.read_bytes())[lcfont.ARCHIVE]
     members = dict(pac.parse_pac(archive))
-    symbols = (root / "arm9.o.xMAP").read_text(encoding="utf-8", errors="replace")
-    addresses = {
-        name: int(address, 16)
-        for address, name in re.findall(
-            r"^\s*([0-9A-F]{8}) [0-9A-F]{8} \.(?:text|bss)\s+(\w+)\s", symbols, re.MULTILINE
-        )
-    }
-    cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
-    cpu.mem_map(0x02000000, 0x400000)
-    cpu.mem_write(0x02000000, (root / "build/arm9.bin").read_bytes())
+    machine = Machine(root, duel=False, hooks=[])
+    cpu, addresses = machine.cpu, machine.addr
 
     def word(address, value):
         cpu.mem_write(address, struct.pack("<I", value))
@@ -109,7 +160,9 @@ def verify(root: Path, image: Path) -> None:
                     raise SystemExit(f"{label}: wrong glyph rows at draw entry")
     check("Korean LCFont lookups", checked, 12268)
     check("Korean LCFont fallbacks", fallbacks, 1440)
-    print(f"{root} OK: {checked} Korean LCFont lookups, {fallbacks} fallbacks")
+    metrics, runs = check_metrics(machine)
+    print(f"{root} OK: {checked} Korean LCFont lookups, {fallbacks} fallbacks, "
+          f"{metrics} metric pairs, {runs} width scans")
 
 
 def main():

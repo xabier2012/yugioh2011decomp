@@ -166,10 +166,11 @@ class PanelText(Machine):
         )
         # Exercise every packed pair, including odd high nibbles next to even low ones.
         packed = bytes(range(256))
-        for mode, count in product((0, 1, 2), (0, 128, 256)):
+        for mode, count in product((0, 1, 2), (-1, 0, 1, 127, 128, 129, 256)):
             self.write(self.addr["gTextState"], mode)
             self.cpu.mem_write(TEXT - 1, b"\xA5" + packed + b"\x5A")
-            self.call("func_02002f1c", TEXT, count)
+            expect("FW buffer", self.call("Font_AdjustFWColors", TEXT, count), TEXT)
+            count = max(0, count)
             prefix = bytes((value >> 1) & 0x77 for value in packed[:count]) if mode else packed[:count]
             expect("packed FW indices", self.cpu.mem_read(TEXT - 1, 258), b"\xA5" + prefix + packed[count:] + b"\x5A")
         for sprites in (0, 1):
@@ -215,7 +216,7 @@ class PanelText(Machine):
             self.cpu.mem_write(dest, bytes(0x2140))
             self.call("CardInfo_DrawRubyDescription", 0)
             expect("last tag", self.cpu.mem_read(state, 4), struct.pack("<I", tags[-1]))
-            expect("last FW glyph", self.cpu.mem_read(self.addr["data_020b25ec"], 72),
+            expect("last FW glyph", self.cpu.mem_read(self.addr["sFontFWGlyph"], 72),
                    reduced if tags[-1] else glyph)
             expect("reading positions", [(x, y) for _, _, x, y, size, _ in self.events if size == 8],
                    [(4 + 12 * i, 0) for i in range(len(tags))])

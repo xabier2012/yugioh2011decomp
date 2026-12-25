@@ -377,7 +377,7 @@ python tools/dsd_fix.py merge-function main 0x02026b40 0x0202771c   # 20 relocs 
 ```
 
 Other functions in main with such relocations (from `relocs.txt`, a call whose target is
-inside the calling function): `func_02002478` (1), `func_02003fc0` (3), `func_0200496c` (3),
+inside the calling function): `Font_GetFWGlyph` (1), `func_02003fc0` (3), `func_0200496c` (3),
 `func_02005318` (3), `func_02006274` (9), `CardInfo_DrawPanel` (1),
 `func_020614bc` (3), `func_02063714` (18). Apply the same command when one of them is
 decompiled.

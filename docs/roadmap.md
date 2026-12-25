@@ -67,8 +67,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    all 992 marked descriptions from the CID through the original lookup
    with and without a loaded index. The [draw replay](arm9_main.md#card-description-pages)
    checks 68 monster headings and 117 pages across both display modes.
-   Seven [font loaders and helpers](arm9_main.md#font-sheet-loaders) and
-   sixteen [text page helpers](arm9_main.md#text-page-helpers) link from C.
+   Four glyph helpers, seven [font loaders and helpers](arm9_main.md#font-sheet-loaders)
+   and sixteen [text page helpers](arm9_main.md#text-page-helpers) link from C.
    The [overlay 8 replay](arm9_main.md#overlay-8-page-turns) verifies
    the text and prompt palettes through two wraps. Next, check the
    other scene callers and screen composition in play.
@@ -610,9 +610,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 74. [FW fonts](formats/fw_font.md) expose all 22,517 glyph slots and
     1,024 Latin advances in `font.pac`. The linked ARM9 readers agree
     on every pointer and advance. The [loader check](arm9_main.md#font-sheet-loaders)
-    verifies all four pairs in heap and caller storage. Trace the scratch
-    copy at 0x02002F60, identify a screen using each series
-    and check the edited glyphs and spacing in game.
+    verifies all four pairs in heap and caller storage. The [copy check](formats/fw_font.md#glyph-copy-and-palette-indices)
+    covers 72 copies per link including the last glyph of each sheet.
+    Trace the allocation boundary for those reads. Check edited glyphs
+    and [Korean spacing](formats/lcfont.md#korean-shifts-and-advances) in game.
 75. [RPG minimaps](formats/rader_map.md) rebuild from 60 CSV rows.
     Overlay 31 reads the table and projects a marker for every key and
     the fallback. Check an edited origin on screen in the corresponding area.

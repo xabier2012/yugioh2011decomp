@@ -62,12 +62,12 @@ func_020022ec kind:function(thumb,size=0x3c) addr:0x020022ec
 func_02002328 kind:function(thumb,size=0x5c) addr:0x02002328
 func_02002384 kind:function(thumb,size=0xdc) addr:0x02002384
 func_02002460 kind:function(thumb,size=0x18) addr:0x02002460
-func_02002478 kind:function(thumb,size=0xaa4) addr:0x02002478
+Font_GetFWGlyph kind:function(thumb,size=0xaa4) addr:0x02002478
 .L_02002dc4 kind:label(thumb) addr:0x02002dc4
-func_02002f1c kind:function(thumb,size=0x44) addr:0x02002f1c
-func_02002f60 kind:function(thumb,size=0x20) addr:0x02002f60
-func_02002f80 kind:function(thumb,size=0x80) addr:0x02002f80
-func_02003000 kind:function(thumb,size=0xc0) addr:0x02003000
+Font_AdjustFWColors kind:function(thumb,size=0x44) addr:0x02002f1c
+Font_CopyFWGlyph kind:function(thumb,size=0x20) addr:0x02002f60
+Font_GetKoreanShift kind:function(thumb,size=0x80) addr:0x02002f80
+Font_GetKoreanAdvance kind:function(thumb,size=0xc0) addr:0x02003000
 Font_RemapMask kind:function(thumb,size=0x30) addr:0x020030c0
 Font_LoadPairs kind:function(thumb,size=0xa4) addr:0x020030f0
 Font_GetPairBits kind:function(thumb,size=0x18) addr:0x02003194
@@ -7250,7 +7250,7 @@ data_020b24d4 kind:bss addr:0x020b24d4
 data_020b24f4 kind:bss addr:0x020b24f4
 gTextPage kind:bss addr:0x020b2534
 gFontSheets kind:bss addr:0x020b258c
-data_020b25ec kind:bss addr:0x020b25ec
+sFontFWGlyph kind:bss addr:0x020b25ec
 data_020b266c kind:bss addr:0x020b266c
 data_020b26ec kind:bss addr:0x020b26ec
 data_020b36ec kind:bss addr:0x020b36ec

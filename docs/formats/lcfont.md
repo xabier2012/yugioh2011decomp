@@ -138,6 +138,35 @@ changes reached the draw entry in the base and `shift` readers.
 Restoring the 14 sheets reproduced the original ROM. The test stops
 before drawing. Edit slots outside the checked mappings by position.
 
+### Korean shifts and advances
+
+The [two helpers](../../src/main/text_page.c) use the low 16 bits of
+the code. `Font_GetKoreanShift` at 0x02002F80 returns a left shift in
+pixels. The caller at 0x02003F70 shifts each big-endian row into a
+temporary buffer or returns the original pointer for zero.
+`Font_GetKoreanAdvance` at 0x02003000 returns the pen advance.
+A zero advance selects the caller's default width.
+
+| Code | Shift at 10 / 12 / 14 | Advance at 10 / 12 / 14 |
+| --- | --- | --- |
+| 0x22 | 3 / 4 / 4 | 5 / 5 / 7 |
+| 0x2C | 3 / 4 / 3 | 4 / 4 / 4 |
+| 0x2E | 4 / 5 / 3 | 3 / 3 / 4 |
+| 0xA1A4 | 3 / 4 / 4 | 5 / 5 / 7 |
+
+Those four codes return zero for both metrics at other heights.
+Digits 0x30–0x39 and 0x7E have zero shift and advance by the requested
+height. Other codes return zero. The height 14 cases describe the
+functions even though the European archive lacks a Korean 14 sheet.
+
+The reader check calls both helpers for 1,848 code and height pairs,
+including high bits set and neighboring codes. It then runs the
+renderer from 0x020068F6 to 0x02006A4A. The 48 scans compare four
+lookahead widths, the sum after removing the first and the current
+width. Calls at 0x020069D2 and 0x02006A3C apply the overrides for
+language 6. Language 1 bypasses them. The test supplies nine pixels
+as the default to distinguish this fallback from the font height.
+
 ## Storage and evidence
 
 All glyphs are consecutive, with no header after decompression. Each

@@ -59,6 +59,37 @@ def check_glyph_draws(machine):
     return draws
 
 
+def check_glyph_copy(machine, raw, font, codes):
+    """Distinguish a fixed-size copy from a copy of the visible glyph alone."""
+    cpu = machine.cpu
+    buffer = machine.addr["sFontFWGlyph"]
+    state = machine.addr["gTextState"]
+    check("initial FW mode", bytes(cpu.mem_read(state, 4)), bytes(4))
+    # Supply a known tail for reads beyond the final glyph in a sheet.
+    padded = raw + bytes(range(128))
+    cpu.mem_write(BASE + len(raw), padded[len(raw):])
+    saved = bytes(cpu.mem_read(buffer - 4, 136))
+    copies = 0
+    try:
+        for slot in (0, font.count // 2, font.count - 1):
+            start = font.offset(slot)
+            source = padded[start:start + 128]
+            for mode in (0, 1, 2):
+                cpu.mem_write(state, struct.pack("<I", mode))
+                cpu.mem_write(buffer, b"\xA5" * 128)
+                result = machine.call("Font_CopyFWGlyph", codes[slot], font.size)
+                label = f"FW {font.size} Latin={font.latin} slot {slot} mode {mode}"
+                check(label + " copy address", result, buffer)
+                expected = bytes((value >> 1) & 0x77 for value in source) if mode else source
+                check(label + " copy and guards", cpu.mem_read(buffer - 4, 136) == saved[:4] + expected + saved[-4:], True)
+                check(label + " source unchanged", cpu.mem_read(BASE + start, 128) == source, True)
+                copies += 1
+    finally:
+        cpu.mem_write(state, bytes(4))
+        cpu.mem_write(buffer - 4, saved)
+    return copies
+
+
 def verify(root, members):
     machine = Machine(root, duel=False, hooks=[])
     addresses = machine.addr
@@ -71,7 +102,7 @@ def verify(root, members):
 
     state = addresses["gTextState"]
     word(state + 0x24, 0)
-    pointers = widths = 0
+    pointers = widths = copies = 0
     for name in fw_font.FONTS:
         raw = members[name]
         font = fw_font.layout(name, raw)
@@ -85,17 +116,19 @@ def verify(root, members):
             advances = fw_font.unpack(raw[:font.prefix])
         codes = range(256) if font.latin else list(fw_font.WIDE_CODES)[:font.count]
         check(name, len(codes), font.count)
+        copies += check_glyph_copy(machine, raw, font, codes)
         for slot, code in enumerate(codes):
             label = f"{name} {code:#x}"
             check(label, fw_font.locate(font, code)[0], slot)
-            pointer = machine.call("func_02002478", code, font.size, limit=500)
+            pointer = machine.call("Font_GetFWGlyph", code, font.size, limit=500)
             check(label, pointer, BASE + font.offset(slot))
             pointers += 1
             if font.latin:
                 check(label, machine.call("func_02002328", code, font.size, limit=500), advances[slot])
                 widths += 1
     draws = check_glyph_draws(machine)
-    print(f"{root} OK: {pointers} FW glyph pointers, {widths} Latin advances, {draws} ITCM glyph draws")
+    print(f"{root} OK: {pointers} FW glyph pointers, {widths} Latin advances, {draws} ITCM glyph draws, "
+          f"{copies} FW copies")
 
 
 def main():

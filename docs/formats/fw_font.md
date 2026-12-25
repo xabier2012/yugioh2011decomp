@@ -80,6 +80,27 @@ non-Korean wide mode and calls the linked Thumb routines for all
 22,517 slots and 1,024 advances. The base, mod and 17 shift links
 agreed. This bypasses file loading and screen rendering.
 
+### Glyph copy and palette indices
+
+The calls at 0x02005CD2 and 0x02005E4E use [Font_CopyFWGlyph](../../src/main/text_page.c)
+at 0x02002F60. It asks `Font_GetFWGlyph` at 0x02002478 for a source
+pointer, copies 128 bytes with `MI_CpuCopy8` and returns the address
+of `sFontFWGlyph` at 0x020B25EC. The draw uses the requested height
+and half that many bytes per row. The next glyph replaces this buffer.
+
+At 0x02002F1C, `Font_AdjustFWColors` leaves the bytes alone when
+`gTextState[0]` is zero. Otherwise it halves both palette indices
+independently, rounding down. The [card name replay](../arm9_main.md#card-names-and-page-indicators)
+checks every packed byte and the resulting pixels.
+
+The reader check above also tests the first, middle and last glyph
+of all eight sheets with modes 0, 1 and 2. These 72 copies per link
+check the return value, all 128 destination bytes, guards and the
+unchanged source. The last copy reads past the final glyph by 96,
+78, 56 or 30 bytes at heights 8, 10, 12 or 14 respectively. The
+test supplies a known tail outside the member. Keep that padding
+out of the exported and rebuilt files.
+
 ### ITCM glyph drawing
 
 The same command runs 224 direct draws in the linked ITCM. The

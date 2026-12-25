@@ -448,8 +448,10 @@ or the height code for a large square also failed. All five changes were
 tested independently in memory on the base, shift and shift-handoff links.
 
 The seven functions at 0x02022bf4 share state with the draw loop at
-0x02022380. The loop reads the card description at 0x0202279e. When
-the mask at 0x02112448 + 0x34 is nonnegative, the loop at 0x02022952
+0x02022380. With language 0 and bit 14 set at `gSaveProfile + 0x2438`,
+it calls `Card_GetRubyDesc` at 0x02022792. Otherwise it calls
+`Card_GetDesc` at 0x020227A0. When the mask at 0x02112448 + 0x34
+is nonnegative, the [fragment loop](#description-fragments) at 0x02022952
 tests up to 30 bits. It prefixes each populated fragment with `@T0`
 for a set bit or `@T1` for a clear bit. These tags select different
 [palette indices](#description-palette-indices). Overlay 3 passes
@@ -551,7 +553,41 @@ and the first seven rows of LC08 pixels, including two adjacent spans
 that switch the tag in either direction. The eighth row can overlap
 the main outline. These checks pass on the base, mod and 17 shifted
 layouts. The remaining step is to follow the full loop at 0x02022380
-from the mask and description fragments through page changes.
+from the description lookup through page changes.
+
+##### Description fragments
+
+**Verified in Unicorn.** The [fragment replay](../tools/check_card_fragments.py)
+starts at the 2,048-byte copy at 0x020227AC and stops at 0x020229A2,
+before the tilemap update. It supplies the string, language, mask and
+heap storage. The linked code searches for markers, copies the prefix
+and pieces, inserts tags and releases each allocation. The test checks
+the calls, sizes, release order, final pointer and all 2,048 bytes.
+
+| Tables | Search call | Key bytes | Descriptions with a marker |
+| --- | --- | --- | ---: |
+| Japanese and Japanese with readings | 0x02022834 | `81 9C` | 124 each |
+| Korean | 0x0202286E | `A1 DC` | 110 |
+| English | 0x020228A4 | `9D` | 131 |
+| German, French and Spanish | 0x020228A4 | `9D` | 126 each |
+| Italian | 0x020228A4 | `9D` | 125 |
+
+The 992 records above use mask 0x15555555 in the test. The original
+tables have at most six markers per description. A negative mask
+bypasses the searches. With no hit the original copy survives. On a
+hit, the prefix stays untagged and each piece starts with its marker.
+The tag goes immediately before it. The next search starts two bytes
+after the match, even for the one-byte key. Thus adjacent Western
+markers start only one piece. None of the 34,440 original descriptions
+contains adjacent markers or ends with a marker.
+
+The [panel check](../tools/check_card_info.py) adds 140 synthetic
+cases per link. Cross all seven languages with masks −1, 0, 1, 2 and
+3 and four strings with zero, one, two or adjacent markers. Changing
+the Western advance at 0x020228B0 from two to one caused an allocation
+size mismatch. Changing the set-bit tag or omitting the append at
+0x0202296E failed the buffer comparison. Each change was tested in
+emulated memory on the base, `shift-ov003` and `shift-handoff` links.
 
 #### Card panel icons
 

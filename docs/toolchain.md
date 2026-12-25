@@ -590,6 +590,18 @@ carry with the last two pixels of the first word before merging the
 other shifts. The six address literals refer to `gTextState` and
 the two pixel mask tables.
 
+In [ITCM](../src/itcm/font_blit.c) all seven FW blitters are optimized
+for speed. The final row stride and the ARM source address are both
+unsigned. With a pointer increment the compiler copies the stride into
+two different loop temporaries. Use the same unsigned arithmetic in
+both loops and declare the loop counter after the pixel shift in the
+shared inline helper. For the mask, OR the biased nibbles into the
+original pixels before isolating bit 3. Reversing the assignment
+changes the register allocation at 0x01FF8244. The layout and mask
+arguments are constants at each entry point. The resulting object
+contains no calls or relocations. The [row reader and four-bit blend](../include/font_blit.h)
+are also inlined into the LCFont code.
+
 The three LCFont readers each inline the [wide lookup](../include/font_wide.h)
 and call a different blitter directly. Separate the single-byte and
 wide address calculations. With `glyph += bytes * code` in the first

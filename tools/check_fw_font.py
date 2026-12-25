@@ -10,6 +10,7 @@ import lcfont
 import pac
 from check_display_cells import ARGS, Machine, expect
 from check_shift import check
+from unicorn import UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_MEM_READ
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
 
 BASE = 0x02200000
@@ -188,50 +189,127 @@ def check_expansion(machine):
     return cases
 
 
+BLITTERS = (
+    ("Font_BlitFW4bpp", False, None, False, 1),
+    ("Font_BlitFWMask", False, None, True, 1),
+    ("Font_BlitFWWideMask", False, None, True, 3),
+    ("Font_BlitFW8bpp", False, 7, False, 1),
+    ("Font_BlitFW8bppWideMask", False, 7, True, 3),
+    ("Font_BlitFWLinear", True, None, False, 1),
+    ("Font_BlitFWLinearMask", True, None, True, 1),
+)
+
+
+def glyph_image(background, ramp, size, x, y, columns, linear, bank, threshold, span):
+    """Expand pixels separately, preserving the destination under transparent pixels."""
+    expected = fw_font.unpack(background) if bank is None else bytearray(background)
+    for i, nibble in enumerate(ramp):
+        value = int(nibble >= 4) if threshold else nibble
+        if not value:
+            continue
+        py = y + i // size
+        for dx in range(span):
+            px = x + i % size + dx
+            if linear:
+                index = py * columns * 8 + px
+            else:
+                index = (py // 8 * columns + px // 8) * 64 + py % 8 * 8 + px % 8
+            expected[index] = value if bank is None else bank * 16 + value
+    return fw_font.pack(expected) if bank is None else bytes(expected)
+
+
 def check_glyph_draws(machine):
-    """Call the seven ITCM glyph routines with a four-bit ramp and a blank background."""
-    src, dest = BASE, BASE + 0x1000
+    """Compare blank tiles with unaligned, padded input on patterned tiles."""
+    dest = BASE + 0x1000
     cpu = machine.cpu
     columns = 8
     buf_size = columns * 8 * 32
-    draws = 0
-    for name, linear, bank, threshold, span in (
-        ("Font_BlitFW4bpp", False, None, False, 1),
-        ("Font_BlitFWMask", False, None, True, 1),
-        ("Font_BlitFWWideMask", False, None, True, 3),
-        ("Font_BlitFW8bpp", False, 7, False, 1),
-        ("Font_BlitFW8bppWideMask", False, 7, True, 3),
-        ("Font_BlitFWLinear", True, None, False, 1),
-        ("Font_BlitFWLinearMask", True, None, True, 1),
-    ):
+    guard = b"ZZZZ"
+    pattern = bytes(range(256)) * (buf_size // 256)
+    draws = padded = 0
+    for name, linear, default_bank, threshold, span in BLITTERS:
         for size in (8, 10, 12, 14):
             ramp = bytes((x + 3 * y) % 16 for y in range(size) for x in range(size))
-            cpu.mem_write(src, fw_font.pack(ramp) + bytes(8))
-            for x in range(8):
+            glyph = fw_font.pack(ramp)
+            for offset in range(5):
+                # The first case reproduces the aligned ramp with tight rows.
+                # Exercise every source alignment and a changing alignment across rows.
+                src = BASE + offset
+                pad = 1 if offset else 0
+                row = size // 2
+                stride = row + pad
+                raw = b"\xFF" * offset + b"".join(glyph[i:i + row] + b"\xFF" * pad
+                                                   for i in range(0, len(glyph), row)) + b"\xFF" * 8
+                cpu.mem_write(BASE, raw)
+                bank = (default_bank, 0, 1, 8, 15)[offset] if default_bank is not None else None
+                background = pattern if offset else bytes(buf_size)
                 y = 7
-                expected = bytearray(buf_size * 2)
-                for i, nibble in enumerate(ramp):
-                    value = int(nibble >= 4) if threshold else nibble
-                    if not value:
-                        continue
-                    py = y + i // size
-                    for dx in range(span):
-                        px = x + i % size + dx
-                        if linear:
-                            index = py * columns * 8 + px
-                        else:
-                            index = (py // 8 * columns + px // 8) * 64 + py % 8 * 8 + px % 8
-                        expected[index] = value if bank is None else bank * 16 + value
-                image = fw_font.pack(expected) if bank is None else bytes(expected[:buf_size])
-                cpu.mem_write(dest - 4, b"ZZZZ" + bytes(buf_size) + b"ZZZZ")
-                args = (columns, dest, size // 2)
-                if bank is not None:
-                    args = (bank, *args)
-                machine.call(name, src, x, y, size, *args, limit=20000)
-                actual = cpu.mem_read(dest - 4, buf_size + 8)
-                check(f"{name} size {size} x={x}", actual == b"ZZZZ" + image + b"ZZZZ", True)
-                draws += 1
-    return draws
+                for shift in range(8):
+                    x = 8 + shift if offset else shift
+                    image = glyph_image(background, ramp, size, x, y, columns, linear, bank, threshold, span)
+                    cpu.mem_write(dest - 4, guard + background + guard)
+                    args = (columns, dest, stride)
+                    if bank is not None:
+                        args = (bank, *args)
+                    machine.call(name, src, x, y, size, *args, limit=20000)
+                    actual = cpu.mem_read(dest - 4, buf_size + 8)
+                    label = f"{name} size {size} x={x} alignment={src % 4} bank={bank}"
+                    check(label, actual == guard + image + guard, True)
+                    if offset:
+                        padded += 1
+                    else:
+                        draws += 1
+                check(name + " unchanged source", cpu.mem_read(BASE, len(raw)) == raw, True)
+    return draws, padded
+
+
+def check_glyph_accesses(machine):
+    """Check all aligned reads and destination writes, including transparent words."""
+    cpu = machine.cpu
+    dest = BASE + 0x1000
+    reads, writes = [], []
+
+    def observe(uc, access, address, size, value, data):
+        (reads if access == UC_MEM_READ else writes).append((address, size))
+
+    handle = cpu.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, observe, begin=BASE - 4, end=dest + 0x800)
+    count = 0
+    try:
+        cpu.mem_write(BASE, bytes(160))
+        pattern = bytes(range(256)) * 8
+        cpu.mem_write(dest, pattern)
+        for name, linear, bank, _, span in BLITTERS:
+            step = 8 if bank is not None else 4
+            for size in (-1, 0, 8, 10, 12, 14):
+                stride = size // 2 if size > 0 else 4
+                for x in range(8):
+                    src = BASE + x % 4
+                    tiles = 3 if x + size + span - 1 > 16 else 2
+                    expected_reads, expected_writes = [], []
+                    for row in range(size):
+                        aligned = (src + row * stride) & ~3
+                        expected_reads.extend((aligned + i, 4) for i in (0, 4, 4, 8))
+                        y = row + 7
+                        for tile in range(tiles):
+                            index = y * 8 + tile if linear else (y // 8 * 8 + tile) * 8 + y % 8
+                            for byte in range(0, step, 4):
+                                word = (dest + index * step + byte, 4)
+                                expected_reads.append(word)
+                                expected_writes.append(word)
+                    reads.clear()
+                    writes.clear()
+                    args = (8, dest, stride)
+                    if bank is not None:
+                        args = (bank, *args)
+                    machine.call(name, src, x, 7, size, *args, limit=20000)
+                    label = f"{name} size {size} x={x}"
+                    expect(label + " reads", reads, expected_reads)
+                    expect(label + " writes", writes, expected_writes)
+                    expect(label + " transparency", cpu.mem_read(dest, len(pattern)) == pattern, True)
+                    count += 1
+        return count
+    finally:
+        cpu.hook_del(handle)
 
 
 def check_glyph_copy(machine, raw, font, codes):
@@ -303,9 +381,11 @@ def verify(root, members, korean):
                 check(label, machine.call("Font_GetFWLatinAdvance", code, font.size, limit=500), advances[slot])
                 widths += 1
     expansions = check_expansion(machine)
-    draws = check_glyph_draws(machine)
+    accesses = check_glyph_accesses(machine)
+    draws, padded = check_glyph_draws(machine)
     print(f"{root} OK: {pointers} FW glyph pointers, {widths} Latin advances, {draws} ITCM glyph draws, "
-          f"{copies} FW copies, {reads} glyph reads, {hits} cache hits, {expansions} Korean expansions")
+          f"{copies} FW copies, {reads} glyph reads, {hits} cache hits, {expansions} Korean expansions, "
+          f"{padded} padded draws, {accesses} row access checks")
 
 
 def main():

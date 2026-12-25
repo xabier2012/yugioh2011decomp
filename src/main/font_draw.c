@@ -4,42 +4,18 @@
 #include <mi.h>
 
 #include "font.h"
+#include "font_blit.h"
 #include "font_wide.h"
 #include "text_page.h"
 #include "variables.h"
 
-extern void Font_BlitFW4bpp(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
-extern void Font_BlitFWMask(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
-extern void Font_BlitFWWideMask(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
-extern void Font_BlitFW8bpp(const u8 *glyph, s32 x, s32 y, s32 size, s32 bank, u32 width, u8 *tiles, s32 stride);
-extern void Font_BlitFW8bppWideMask(const u8 *glyph, s32 x, s32 y, s32 size, s32 bank, u32 width, u8 *tiles, s32 stride);
-extern void Font_BlitFWLinear(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
-extern void Font_BlitFWLinearMask(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
-
 #pragma optimize_for_size off
 
-// ARM register shifts return zero for the out-of-range counts used below.
-// CodeWarrior emits those instructions directly. Check the range on other targets.
-#ifdef __MWERKS__
-#define FONT_LSL(word, count) ((word) << (count))
-#define FONT_LSR(word, count) ((word) >> (count))
-#else
-#define FONT_LSL(word, count) ((u32)(count) < 32 ? (word) << (count) : 0)
-#define FONT_LSR(word, count) ((u32)(count) < 32 ? (word) >> (count) : 0)
-#endif
-
-// A row can straddle aligned words. Keep only the one or two source bytes.
 static inline u16 Font_ReadLCRow(const u8 *src, s32 stride)
 {
-#ifdef __MWERKS__
-    s32 bits = ((u32)src & 3) * 8;
-    const u32 *words = (const u32 *)((u32)src & ~3);
-    u32 value = (words[0] >> bits) | FONT_LSL(words[1], 32 - bits);
+    u32 value = Font_ReadRowWord(src, stride);
 
     return value & (0xFFFF >> ((2 - stride) * 8));
-#else
-    return src[0] | (stride == 2 ? src[1] << 8 : 0);
-#endif
 }
 
 static inline u32 Font_ExpandLC4bpp(u8 dots, s32 color)
@@ -48,20 +24,6 @@ static inline u32 Font_ExpandLC4bpp(u8 dots, s32 color)
     u8 right = dots & 15;
 
     return (gFontMask4bpp[left] | (gFontMask4bpp[right] << 16)) * color;
-}
-
-// Set the high bit of each nonzero nibble, then expand the zeros to a
-// keep mask. Transparent pixels preserve the previous contents of the tile.
-static inline void Font_Blend4bpp(u32 *dest, u32 pixels)
-{
-    u32 clear = pixels & 0x77777777;
-
-    clear += 0x77777777;
-    clear = ((pixels | clear) & 0x88888888) >> 3;
-    clear += 0x77777777;
-    clear ^= 0x88888888;
-
-    *dest = (*dest & clear) | pixels;
 }
 
 static inline void Font_BlitRow4bpp(const u8 *src, s32 x, s32 *y, u32 width, u8 *tiles, s32 stride, BOOL wide, s32 shift, s32 color, BOOL thirdTile)

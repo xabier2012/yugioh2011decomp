@@ -476,7 +476,8 @@ and the renderer this unit covers 5,024 code bytes and four bytes
 of alignment. The [glyph unit](../src/main/font_draw.c) adds 22 functions,
 11,516 bytes of code and 16 bytes of alignment. The three LCFont
 blitters account for 2,566 bytes and six address literals. The seven
-FW blitters in ITCM still come from the original objects.
+[FW blitters in ITCM](../src/itcm/font_blit.c) add 6,340 code bytes.
+The nine calls from main retain their original Thumb targets.
 
 `TextPage_GetGlyphAdvance` at 0x02006050 checks the override at page
 +0x18 first. Korean size 14 then takes 15 pixels. Otherwise wide text

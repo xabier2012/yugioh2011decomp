@@ -149,8 +149,8 @@ out of the exported and rebuilt files.
 
 The [FW callbacks](../../src/main/font_draw.c) now link from C. The
 [pass check](../arm9_main.md#text-drawing-passes) follows their selection
-by the text entry points. The seven ITCM routines remain delinked.
-`check_fw_font.py` runs 224 direct draws in the linked ITCM. The
+by the text entry points. The seven [ITCM routines](../../src/itcm/font_blit.c)
+also link from C. The
 [ownership map](../code_progress.md#current-map) groups these seven
 Thumb routines with the game's text renderer. Each call receives a
 packed four-bit glyph, x, y and size, followed by the palette bank
@@ -169,8 +169,25 @@ row stride in bytes. The two banked routines use a value taken from
 | 0x01FF95EC | 0x02006046 | Linear 4 bpp | Mask |
 
 The mask is 1 for values 4–15. The widened mask covers x through
-x + 2. The check draws a ramp of all 16 values at y = 7 and x = 0–7
-for each supported size, then compares the entire output buffer and the four bytes on either side. Eight-bit probes use bank 7.
+x + 2. In eight-bit output, transparency depends on the low nibble
+alone. A zero glyph pixel leaves the destination byte untouched even
+when the bank is nonzero.
+
+The [FW check](../../tools/check_fw_font.py) compares the whole buffer
+and four guard bytes on either side. Its 224 original draws cover all
+16 values at y = 7 and x = 0–7 for each supported size. Eight-bit draws
+use bank 7. Another 896 draws at x = 8–15 use patterned destinations,
+all four source alignments, a padding byte of 0xFF after each row
+and banks 0, 1, 8 and 15. The source must stay unchanged.
+
+For 336 transparent cases the check records memory accesses. Zero
+and negative heights skip the loop. Each positive row reads four
+words at offsets 0, 4, 4 and 8 from the aligned source address.
+Provide readable padding beyond the final row when calling the ARM
+code directly. The third tile is touched only when the size plus
+x modulo 8 exceeds 16, counting two extra pixels for widened masks.
+Lowering the limit to 15 in any one of the seven routines failed the
+check on the base, `shift` and `shift-handoff` links.
 
 The [statistics replay](../arm9_main.md#card-panel-statistics) exercises
 the tiled four-bit foreground and widened mask together. For each

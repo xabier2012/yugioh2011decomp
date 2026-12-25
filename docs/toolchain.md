@@ -566,7 +566,7 @@ setup inside a positive enable test preserves the long branch from
 the initial guard. An early return after the release loop shortens
 the 612-byte function by four bytes.
 
-The [FW callbacks](../src/main/font_draw.c) and [drawing passes](../src/main/text_page_draw.c)
+The [LC and FW callbacks](../src/main/font_draw.c) and [drawing passes](../src/main/text_page_draw.c)
 also compile with size optimization off. In `Font_ExpandMask`, the target
 compiler emits a register shift to recover the high word of a shifted
 pixel mask. ARM logical right shift by 32 yields zero on a word-aligned
@@ -574,6 +574,14 @@ row. ISO C does not define a 32-bit shift by 32. The non-Metrowerks
 branch uses a 64-bit intermediate for that reason. Using it under mwcc
 introduces a helper call. Run the [Korean expansion checks](formats/fw_font.md#file-backed-glyphs)
 when changing the expression or compiler.
+
+The three LCFont readers each inline the [wide lookup](../include/font_wide.h)
+and call a different blitter directly. Separate the single-byte and
+wide address calculations. With `glyph += bytes * code` in the first
+branch, the compiler copies the byte count then multiplies before
+jumping to the common pointer addition. Reversing the operands moves
+the multiply past the jump and changes the offsets of the wide lookup.
+Check the [internal branches](dsd_fixes.md) before comparing relocations.
 
 ### Script background control writes
 

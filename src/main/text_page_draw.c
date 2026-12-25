@@ -17,10 +17,6 @@
 #define TEXT_LOOKAHEAD       4
 #define TEXT_PROFILE_VARIANT ((SAVE_PROFILE->appearance & 0x100000) >> 20)
 
-extern void Font_DrawLC4bpp(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
-extern void Font_DrawLCWideMask(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
-extern void Font_DrawLC8bpp(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
-
 #pragma optimize_for_size off
 
 // These expansions keep each wrap at its original decision point. A single

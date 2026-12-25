@@ -73,7 +73,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    entry points and 14 functions for glyph callbacks, Korean expansion
    and spacing. Ten [measurement, line break and resume functions](arm9_main.md#text-measurements-and-line-breaks)
    and the [shared renderer](arm9_main.md#text-layout-and-wrapping) now
-   link from C. Match the LCFont readers and blitters and check whether
+   link from C. The [three LCFont readers](formats/lcfont.md#drawing-into-tiles)
+   and the Korean row shift add 7,508 bytes of linked code. Match the
+   three LCFont blitters at 0x02003568–0x02003F6E and check whether
    long words can exceed a page in play.
    The [overlay 8 replay](arm9_main.md#overlay-8-page-turns) verifies
    the text and prompt palettes through two wraps. Next, check the

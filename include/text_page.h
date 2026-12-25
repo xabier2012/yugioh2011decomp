@@ -64,6 +64,9 @@ void TextPage_FillTilemap(TextPage *page, u16 *map, s32 firstTile, s32 palette);
 void TextPage_SetTilemapPalette(TextPage *page, u16 *map, s32 width, s32 height, s32 palette);
 void TextPage_SetMargins(TextPage *page, s32 right, s32 bottom);
 
+void Font_DrawLC4bpp(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
+void Font_DrawLCWideMask(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
+void Font_DrawLC8bpp(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
 void Font_DrawFW4bppSingle(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
 void Font_DrawFW4bppMixed(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
 void Font_DrawFW4bpp(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);

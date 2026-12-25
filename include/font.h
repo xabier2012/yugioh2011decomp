@@ -11,6 +11,7 @@
 #define TEXT_HALF_COLORS 0
 #define TEXT_SHADOW_PASS 1
 #define TEXT_SINGLE_BYTE 2
+#define TEXT_WIDE_LATIN  3
 #define TEXT_COLOR       6
 #define TEXT_MAX_X       7
 #define TEXT_LANGUAGE    9
@@ -51,6 +52,7 @@ void Font_ExpandKoreanGlyph(s32 height, u8 *glyph);
 const u8 *Font_GetFWGlyph(s32 code, s32 height);
 u8 *Font_AdjustFWColors(u8 *glyph, s32 length);
 u8 *Font_CopyFWGlyph(s32 code, s32 height);
+const u8 *Font_ShiftKoreanGlyph(s32 code, s32 height, const u8 *src, u8 *dest);
 s32 Font_GetKoreanShift(s32 code, s32 height);
 s32 Font_GetKoreanAdvance(s32 code, s32 height);
 s32 Font_RemapMask(s32 mask);

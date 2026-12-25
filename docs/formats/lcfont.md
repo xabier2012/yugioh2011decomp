@@ -146,8 +146,11 @@ before drawing. Edit slots outside the checked mappings by position.
 
 The [two helpers](../../src/main/text_page.c) use the low 16 bits of
 the code. `Font_GetKoreanShift` at 0x02002F80 returns a left shift in
-pixels. The caller `Font_ShiftKoreanGlyph` at 0x02003F70 shifts each big-endian row into a
-temporary buffer or returns the original pointer for zero.
+pixels. The [row shift](../../src/main/font_draw.c) at 0x02003F70 reads
+each two-byte row in big-endian order and discards bits shifted past
+the left edge. LCFont supplies a temporary buffer. The FW cache passes
+the same pointer twice. A zero shift returns the source pointer and
+leaves the destination untouched.
 `Font_GetKoreanAdvance` at 0x02003000 returns the pen advance.
 A zero advance selects the caller's default width.
 
@@ -173,6 +176,15 @@ as the default to distinguish this fallback from the font height.
 
 ## Drawing into tiles
 
+The three [LCFont readers](../../src/main/font_draw.c) link from C.
+Codes below 128 always use the single-byte side. Other codes follow
+the single-byte flag at `gTextState + 8`. The wide side uses the
+[same slot calculation](../../include/font_wide.h) as the Korean
+FW cache. Height 8 uses one byte per row on both sides. At 10, 12
+and 16 the wide side uses two. Language 6 switches both sides to
+the Korean pair only at 10 and 12. Unsupported heights, including
+14, and a missing sheet return before calling the blitter.
+
 The [drawing check](../../tools/check_lcfont_draw.py) compares the linked
 blitters with a pixel reference that reads each source bit in MSB-first
 order. It starts with a patterned background and compares the entire
@@ -194,6 +206,15 @@ changes the output at offset 5. The [page replay](../arm9_main.md#text-drawing-p
 exercises the same boundary with Latin A and wide 0x82A0 at x = 9 and 13
 for all four heights. It checks the pen position and final margins as
 well as the tiles.
+
+The check intercepts the three blitters for 216 reader calls per link.
+It varies the code, language, height and single-byte flag, including
+0x7F and 0x80. It removes one pointer at a time with all other sheets
+present and checks the selected address, row stride and destination
+arguments on successful calls. Another 30 probes check the row shift,
+return value and guard bytes with shared and separate buffers.
+The base and `shift` checks each rejected 15 individual changes in
+memory, including moving the 128 threshold in either direction.
 
 Per link, 2,880 synthetic draws cover four source alignments, eight x
 offsets, six heights including zero and −1, five color settings and

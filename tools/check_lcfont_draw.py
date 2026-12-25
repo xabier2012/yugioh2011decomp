@@ -132,6 +132,84 @@ def real(m, sheets):
     return count
 
 
+def check_shifts(m):
+    """FW passes the same buffer twice. LC supplies separate storage."""
+    cpu = m.cpu
+    rows = bytes((0xE3 + i * 41) & 255 for i in range(32))
+    guard = b"\xA5" * 4
+    src = guard + rows + guard
+    blank = b"\x69" * len(src)
+    count = 0
+    for height, code, in_place in product((8, 10, 12, 14, 16), (0x41, 0xA1A4, 0x1002E), (False, True)):
+        shift = 0
+        if code == 0xA1A4:
+            shift = {10: 3, 12: 4, 14: 4}.get(height, 0)
+        elif code == 0x1002E:
+            shift = {10: 4, 12: 5, 14: 3}.get(height, 0)
+        dest = SRC if in_place else DST
+        cpu.mem_write(SRC - 4, src)
+        cpu.mem_write(DST - 4, blank)
+        expected = bytearray(src if in_place else blank)
+        if shift:
+            for i in range(0, 2 * height, 2):
+                value = int.from_bytes(rows[i:i + 2], "big") << shift
+                expected[i + 4:i + 6] = (value & 0xFFFF).to_bytes(2, "big")
+        label = (height, code, in_place)
+        result = m.call("Font_ShiftKoreanGlyph", code, height, SRC, dest)
+        expect(label, result, dest if shift else SRC)
+        expect(label, cpu.mem_read(SRC - 4, len(src)), expected if in_place else src)
+        expect(label, cpu.mem_read(DST - 4, len(src)), blank if in_place else expected)
+        count += 1
+    return count
+
+
+def check_readers(m):
+    """Keep the other sheets resident when removing the expected pointer."""
+    cpu, state = m.cpu, m.addr["gTextState"]
+    calls = []
+
+    def observe(cpu, pc, size, name):
+        args = tuple(cpu.reg_read(reg) for reg in ARGS)
+        stack = struct.unpack("<III", cpu.mem_read(cpu.reg_read(UC_ARM_REG_SP), 12))
+        calls.append((name, *args, *stack))
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    for name, _, _ in MODES:
+        pc = m.addr[name]
+        cpu.hook_add(UC_HOOK_CODE, observe, name, begin=pc, end=pc)
+    cpu.mem_write(PAGE, struct.pack("<I", WIDTH))
+    cpu.mem_write(state, bytes(44))
+    count = 0
+    # Language, single-byte flag, input code, expected side and slot.
+    cases = ((0, 0, 0x7F, 0, 127), (1, 1, 0x80, 0, 128),
+             (0, 0, 0x82A0, 1, 283), (6, 0, 0x41, 0, 65),
+             (6, 0, 0x80, 1, 224), (6, 0, 0xB0A1, 1, 959))
+    for mode, height, case in product(MODES, (0, 8, 9, 10, 12, 14, 16, 17), cases):
+        language, single, code, side, index = case
+        cpu.mem_write(state + 8, struct.pack("<I", single))
+        cpu.mem_write(state + 36, struct.pack("<I", language))
+        sheet = {8: 5, 10: 6, 12: 7, 16: 8}.get(height)
+        if language == 6 and height in (10, 12):
+            sheet += 3
+        pointers = [SHEET + i * 0x10000 for i in range(24)]
+        for present in ((True, False) if sheet is not None else (True,)):
+            expected = []
+            if sheet is not None:
+                entry = 2 * sheet + side
+                if present:
+                    stride = 2 if side and height != 8 else 1
+                    glyph = pointers[entry] + index * height * stride
+                    expected.append((mode[0], glyph, 7, 11, height, WIDTH, DST, stride))
+                else:
+                    pointers[entry] = 0
+            cpu.mem_write(m.addr["gFontSheets"], struct.pack("<24I", *pointers))
+            calls.clear()
+            m.call(mode[1], PAGE, code, DST, 7, 11, height)
+            expect((mode[1], height, case, present), calls, expected)
+            count += 1
+    return count
+
+
 def single_dots(m):
     """Probe both sides of the 8 bpp boundary without a font table."""
     cpu = m.cpu
@@ -290,14 +368,17 @@ def main():
     for root in args.links:
         # Keep the renderer hook out of the machine that runs the full page.
         passes = check_passes(Machine(root, duel=False, hooks=[]))
+        readers = check_readers(Machine(root, duel=False, hooks=[]))
         m = Machine(root, duel=False, hooks=[])
+        shifts = check_shifts(m)
         probes = synthetic(m)
         draws = real(m, sheets)
         dots = single_dots(m)
         rendered = pages(m, sheets)
         widths = advances(m)
         print(f"{root} OK: {probes} controlled draws, {draws} draws from {len(sheets)} LCFont sheets, "
-              f"{dots} single dots, {rendered} pages, {widths} advances, {passes} drawing passes")
+              f"{dots} single dots, {rendered} pages, {widths} advances, {passes} drawing passes, "
+              f"{shifts} glyph shifts, {readers} reader calls")
 
 
 if __name__ == "__main__":

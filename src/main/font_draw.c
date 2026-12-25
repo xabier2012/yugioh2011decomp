@@ -1,12 +1,16 @@
-// FW glyph callbacks for the text renderer. The ITCM blitters still link separately.
+// LC and FW glyph callbacks for the text renderer. The blitters still link separately.
 #pragma thumb on
 
 #include <mi.h>
 
 #include "font.h"
+#include "font_wide.h"
 #include "text_page.h"
 #include "variables.h"
 
+extern void Font_BlitLC4bpp(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
+extern void Font_BlitLCWideMask(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
+extern void Font_BlitLC8bpp(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
 extern void Font_BlitFW4bpp(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
 extern void Font_BlitFWMask(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
 extern void Font_BlitFWWideMask(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
@@ -16,6 +20,96 @@ extern void Font_BlitFWLinear(const u8 *glyph, s32 x, s32 y, s32 size, u32 width
 extern void Font_BlitFWLinearMask(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
 
 #pragma optimize_for_size off
+
+// Bits run from left to right across the high byte first.
+static inline u16 Font_SwapRow(u16 row)
+{
+    return (u8)(row >> 8) | ((u8)row << 8);
+}
+
+// FW shifts in place. LC keeps the sheet intact and supplies a temporary buffer.
+const u8 *Font_ShiftKoreanGlyph(s32 code, s32 height, const u8 *src, u8 *dest)
+{
+    s32 i;
+    s32 shift = Font_GetKoreanShift(code, height);
+
+    if (!shift) {
+        return src;
+    }
+    for (i = 0; i < height; i++) {
+        u16 row = Font_SwapRow(((const u16 *)src)[i]);
+        row <<= shift;
+        ((u16 *)dest)[i] = Font_SwapRow(row);
+    }
+    return dest;
+}
+
+typedef void (*LCBlit)(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
+
+// The 8-pixel sheets always have one byte per row. Larger wide glyphs have two.
+static inline void Font_DrawLC(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size, LCBlit blit)
+{
+    s32 single = gTextState[TEXT_SINGLE_BYTE];
+    const u8 *glyph;
+    s32 bytes;
+    s32 stride;
+    u16 rows[16];
+
+    if (code < 128) {
+        single = TRUE;
+    }
+    switch (size) {
+    case 8:
+        stride = 1;
+        glyph = gFontSheets[FONT_LC08][1 - single];
+        bytes = 8;
+        break;
+    case 10:
+        glyph = gFontSheets[gTextState[TEXT_LANGUAGE] == TEXT_KOREAN ? FONT_KOR10 : FONT_LC10][1 - single];
+        bytes = 20 >> single;
+        stride = 2 >> single;
+        break;
+    case 12:
+        glyph = gFontSheets[gTextState[TEXT_LANGUAGE] == TEXT_KOREAN ? FONT_KOR12 : FONT_LC12][1 - single];
+        bytes = 24 >> single;
+        stride = 2 >> single;
+        break;
+    case 16:
+        glyph = gFontSheets[FONT_LC16][1 - single];
+        bytes = 32 >> single;
+        stride = 2 >> single;
+        break;
+    default:
+        return;
+    }
+    if (!glyph) {
+        return;
+    }
+    if (single) {
+        glyph += bytes * code;
+    } else {
+        glyph += Font_GetWideSlot(code) * bytes;
+    }
+    if (gTextState[TEXT_LANGUAGE] == TEXT_KOREAN) {
+        glyph = Font_ShiftKoreanGlyph(code, size, glyph, (u8 *)rows);
+    }
+    blit(glyph, x, y, size, page->width, tiles, stride);
+}
+
+void Font_DrawLC4bpp(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size)
+{
+    Font_DrawLC(page, code, tiles, x, y, size, Font_BlitLC4bpp);
+}
+
+void Font_DrawLCWideMask(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size)
+{
+    Font_DrawLC(page, code, tiles, x, y, size, Font_BlitLCWideMask);
+}
+
+void Font_DrawLC8bpp(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size)
+{
+    Font_DrawLC(page, code, tiles, x, y, size, Font_BlitLC8bpp);
+}
 
 void Font_DrawFW4bppSingle(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size)
 {

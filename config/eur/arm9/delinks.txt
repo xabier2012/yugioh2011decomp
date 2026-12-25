@@ -16,7 +16,7 @@ src/main/text_page.c:
 
 src/main/font_draw.c:
     complete
-    .text       start:0x02005cc4 end:0x02006274
+    .text       start:0x02003f70 end:0x02006274
 
 src/main/text_page_draw.c:
     complete

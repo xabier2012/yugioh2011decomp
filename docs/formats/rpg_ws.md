@@ -2018,14 +2018,52 @@ In 95 the call is at 0x33C1. In `debug_map_o` and `debug_bustup_test`
 it is at 0x2FC6 and the wrapper starts at 0x19F6. This count does
 not establish which actions are reachable in play.
 
-The replay uses the linked interpreter, flag reads and DP handlers.
-It supplies action IDs, scene returns and menu results. It checks
-12 paid routes, ten exits without saving and five saves with normal
-loads per link across the base, mod and 17 shifted layouts. With the
+**Menu input.** The [choice replay](../../tools/check_story_choice.py)
+initializes the menu at 0x021BD064 and dispatches 0x886 at 0x02164A58.
+The interpreter waits at IP 0x1C77. The field state at 0x021BCB24 + 0xC8
+changes to 2. The count at +0x698 is two and the cursor at +0x69C
+starts at zero. The menu copies system entries 0, 302, 350 and 351
+from the selected language. The last three supply the heading and rows.
+
+The replay runs the field update from 0x0216BEC4 up to 0x0216C094.
+After ten delay ticks and phases 5 and 6, phase 4 accepts input.
+It compares all 11,520 bytes of the 30 by 12 tile page at 0x06000400
+with glyphs from the ROM fonts. For these plain labels the first
+pixel column is `124 - 6 * (encoded_length // 2)`. The rows start at
+y = 2, 18 and 34. Up and Down wrap the cursor and redraw three rows
+of map entries per option. Distinct test entries expose which strip
+the game copies.
+
+| Input from the first row | Result | Script path |
+| --- | ---: | --- |
+| A | 0 | Commit the story, then test a normal load |
+| Tap (16, 112), release, then tap (240, 136) | 1 | Select the second row, then confirm and exit |
+| B | 10 | Cancel and exit |
+
+Touches at x = 15 or 241, above or below the rows and in the gap
+between them leave the menu open. At close, 0x02162BF4 stores the
+result once at VM data + 0x104. The field state returns to 1 and
+the linked interpreter resumes at 0x02162BCC.
+
+By default the test runs in English. Use all seven languages with
+
+```sh
+python tools/check_story_save_menu.py build/eur --all-languages
+```
+
+The base, mod and 17 shifted layouts each passed 105 prompts, including
+84 prior purchases, 70 exits without saving and 35 saves with normal
+loads. In-memory changes to label loading, centering, highlighting,
+cursor wrap, the left touch boundary, sound, cancel and the result
+store each failed on the base, `shift-ov031` and `shift-handoff`.
+See [editing the labels](rpg_text.md#save-prompt-labels). With the
 [75 DP edit](#prices-in-dialogue) the reloaded balance in `bik01` was
 25 on the base, `shift-ov028`, `shift-ov031` and `shift-handoff`.
-Rendering the choices, selecting them through live input and loading
-the edited scene in play remain open.
+
+The test supplies action IDs, scene returns, the earlier purchase
+decision and sampled key and touch data. It intercepts the cursor
+resource loader and records sound requests. Checking the sprite,
+physical input and the edited scene in play remains open.
 
 #### Gate models in crs01
 

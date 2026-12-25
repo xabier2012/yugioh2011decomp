@@ -1,4 +1,4 @@
-"""Follow four purchases and the save actions in five linked story scripts.
+"""Follow the purchases, rendered choices and saves in five linked story scripts.
 
 Run tools/check_story_save_menu.py build/eur build/eur/shift-handoff.
 The only cartridge writes are to a fresh in-memory buffer per case.
@@ -7,15 +7,18 @@ The only cartridge writes are to a fresh in-memory buffer per case.
 import argparse
 import struct
 from contextlib import ExitStack
+from itertools import product
 from pathlib import Path
 
 import pac
 from check_display_cells import expect
 from check_rpg_paths import RETURN, StoryReplay
 from check_shift import check
+from check_story_choice import RESUME, MenuSave, play_choice
 from check_story_dp import DUEL_POINTS, MASK, PAYMENTS, balance, payment, script_price
 from check_story_prices import OFFERS, menu_result
-from check_story_save import LOCK, STORY_SIZE, StorySave
+from check_story_save import LOCK, STORY_SIZE
+from message_text import LANGUAGES
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1
 
@@ -74,7 +77,7 @@ def restore_actors(save, live, events):
     actors = bytearray(21 * 0x3F4)
     actors[20 * 0x3F4:20 * 0x3F4 + 14] = b"\xCC" * 14
     models = bytearray([0xA5]) * 0x200
-    buffers = 0x02390000
+    buffers = 0x02381000  # Below the Latin menu font at 0x02390000.
     attached = {0: 0, 1: 1, 2: 2, 19: 3}
     for i, index in attached.items():
         struct.pack_into("<I", actors, i * 0x3F4 + 0x98, buffers + index * 0x80)
@@ -111,7 +114,12 @@ class SaveMenu(StoryReplay):
         self.cpu.mem_write(self.branches.data + 0x104, struct.pack("<I", result))
         self.cpu.reg_write(UC_ARM_REG_R0, 0)
 
-    def returned(self, ip):
+    def __init__(self, root, files, languages=("e",)):
+        super().__init__(root, files)
+        self.cpu.mem_map(0x06000000, 0x20000)
+        self.languages = languages
+
+    def returned(self, ip, resume=None):
         b = self.branches
         b.ips.clear()
 
@@ -121,7 +129,7 @@ class SaveMenu(StoryReplay):
 
         hook = self.cpu.hook_add(UC_HOOK_CODE, unexpected, begin=b.dispatch, end=b.dispatch)
         try:
-            self.until(b.returned, RETURN)
+            self.until(self.addr[resume] if resume else b.returned, RETURN)
         finally:
             self.cpu.hook_del(hook)
         check("last script IP", b.ips[-1], ip)
@@ -156,18 +164,17 @@ class SaveMenu(StoryReplay):
         self.returned(failure + 0x5F)
         return initial - price
 
-    def prompt(self, target, key, answer):
+    def prompt(self, save, target, key, language, answer):
         b = self.branches
-        b.expect(0x33B2, 0x886, 0, 302, 350, 351, MASK, MASK, MASK, 16, start=target, argument=key)
-        self.answer(answer)
+        play_choice(self, save, target, key, language, answer)
         if answer == 0:
-            b.expect(0x33C1, 0x800)
+            b.expect(0x33C1, 0x800, resume=RESUME)
             b.finish(limit=2000000)
             b.expect(0x33C7, 0x980, 92)
             self.answer()
             b.expect(0x33D4, 0x882, 0xFFFF812C, 635, MASK, 0, 0)
             self.answer()
-        self.returned(0x33DA)
+        self.returned(0x33DA, RESUME if answer else None)
 
     def check_entries(self, stem, script, rows):
         b = self.branches
@@ -177,10 +184,10 @@ class SaveMenu(StoryReplay):
         expect(stem + " action slots", (slots[12], slots[20]), (target, target))
         price = 0 if read is None else script_price(b, stem, PAYMENTS[stem][0][0])
         initial = max(100, price)
-        for answer in (1, 10, 0):
-            label = f"{stem} save result {answer}"
+        for language, answer in product(self.languages, (1, 10, 0)):
+            label = f"{stem} {language} save result {answer}"
             with self.maps.isolated(), b.case(label, {13: 0, 0x27E0: 0}), balance(b, initial), ExitStack() as hooks:
-                save = StorySave(self, hooks)
+                save = MenuSave(self, hooks)
                 save.store(self.addr["gSaveLockId"], LOCK)
                 save.call("Save_ResetDirectory")
                 save.mark(0)
@@ -191,7 +198,7 @@ class SaveMenu(StoryReplay):
                 expect("no automatic save", (events, save.transfers), ([], []))
                 story_before = self.cpu.mem_read(save.story, STORY_SIZE)
                 story = seed_actors(save, story_before)
-                self.prompt(target, key, answer)
+                self.prompt(save, target, key, language, answer)
                 save.check_io(label)
                 check("DP after save prompt", self.word(save.profile + DUEL_POINTS), amount)
                 if answer:
@@ -221,15 +228,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--rom", type=Path, help="script source, defaults to the first build")
+    parser.add_argument("--all-languages", action="store_true", help="repeat the save actions in all seven languages")
     args = parser.parse_args()
+    languages = LANGUAGES if args.all_languages else ("e",)
     rom = args.rom or args.links[0] / "yugioh2011_eur.nds"
     files = pac.nitrofs_files(rom.read_bytes())
     for link in args.links:
-        replay = SaveMenu(link, files)
+        replay = SaveMenu(link, files, languages)
         for stem in ACTIONS:
             replay.story_requests(stem, False)
-        print(f"{link} save menus OK: 12 purchases, 10 exits, 5 saves and normal loads, "
-              "20 actors and 4 model matrices per save")
+        n = len(languages)
+        print(f"{link} save menus OK: {12 * n} purchases, {10 * n} exits, {5 * n} saves and normal loads, "
+              f"{15 * n} rendered prompts, 20 actors and 4 model matrices per save")
 
 
 if __name__ == "__main__":

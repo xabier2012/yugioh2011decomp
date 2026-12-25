@@ -490,9 +490,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     covers alternating copies, retries and interruptions before the
     directory write. Four purchases return without saving. A separate
     [save prompt](formats/rpg_ws.md#purchases-and-the-save-prompt) in
-    five scripts reaches the writer. [Loading and restoring actors](formats/save.md#story-actors-and-variable-1)
-    recovers 20 positions and angles. Trace the live choice menu and
-    verify the edited balance and scene in play. Trace the retained
+    five scripts now runs from the localized labels through key and
+    touch input to the writer or either exit. [Loading and restoring actors](formats/save.md#story-actors-and-variable-1)
+    recovers 20 positions and angles. Trace the earlier purchase menu at
+    0x388A in `bik01`, then verify the edited balance, save prompt and
+    scene in play. Trace the retained
     animator after 0x551 and variable 48 from the overlay 8 writer to
     `car02`.
     The French `tow04` message 61 has only been checked in a separate text

@@ -229,7 +229,10 @@ story marker after loading.
 ### Story actors and variable 1
 
 The [save prompt replay](rpg_ws.md#purchases-and-the-save-prompt)
-enters the linked 0x800 handler through the VM. The call at 0x021665CC
+checks three exits from the linked choice menu. Confirming the first
+option with A enters the 0x800 handler through the VM. Tapping the
+second option twice or pressing B leaves both the story and backup
+unchanged. The call at 0x021665CC
 reaches 0x021644D8 in overlay 31. Before calling `Save_CommitStory`
 at 0x02164530, the handler runs 0x02164ED0 with argument 1.
 

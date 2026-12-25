@@ -53,6 +53,28 @@ amount in each language as well as the script comparison and deduction.
 The five hint purchases in `bar01` share message 178. The original
 Korean entry is empty.
 
+### Save prompt labels
+
+To test the [save prompt](rpg_ws.md#purchases-and-the-save-prompt),
+put a copy of `system_e.jsonl` alone in a fresh directory and configure
+with that directory as the argument to `--rpg-text`. Change only the
+`text` fields of 302, 350 and 351 to `Save?`, `SAVE` and `LATER`.
+Use short, plain labels on one line. These system strings can be shared
+with other menus.
+
+```sh
+ninja pac
+python tools/check_story_save_menu.py build/eur build/eur/shift-ov028 build/eur/shift-ov031 build/eur/shift-handoff --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+With those values, only `system_idx_e.bin` and `system_txt_e.bin`
+changed. The text member grew from 122,388 to 122,396 bytes. The
+replay checked the new glyphs and all three exits in five scripts on
+each link. To restore the original ROM, save the original rows again
+and run `ninja pac-sha1`. Copying back a file with its old timestamp
+can leave Ninja using the edited binaries. If that happens, save the
+restored JSONL again and check for the `RPG TEXT` step in the build.
+
 ## Layout and reader evidence
 
 Each index is a sequence of little-endian 32-bit byte offsets into its

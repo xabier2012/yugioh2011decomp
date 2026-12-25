@@ -333,9 +333,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    The [space management menu](shift.md#replay-space-management)
    checks six categories and the requested space in link modes 1–3.
    It follows button and touch input to the replay list request or
-   back to setup. Follow the list callback at 0x0214D1A4 in overlay 46,
-   the remaining return paths and playback of a recorded duel. Find
-   the producers for 397 and 398.
+   back to setup. The [overlay 46 list](shift.md#replay-list-in-overlay-46)
+   loads zero, six and seven records, scrolls and exits without
+   changing the cartridge. Automate the separate deletion check and
+   follow the pending save back through overlay 43. Verify timer expiry and playback
+   of a recorded duel. Find the producers for 397 and 398.
    Verify the timeout, other effects and both cards in play.
    Check whether a full queue is reachable in play. The producer of
    notification 46 is still unknown.

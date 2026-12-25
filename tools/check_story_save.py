@@ -39,13 +39,14 @@ BUFFERS = (0x02330000, 0x02331000)
 class StorySave:
     """Run the linked save code with synchronous reads, writes and two directory buffers."""
 
-    def __init__(self, replay, hooks, *, cartridge_only=False):
+    def __init__(self, replay, hooks, *, cartridge_only=False, allow_empty_reads=False):
         self.replay = replay
         self.cpu, self.addr = replay.cpu, replay.addr
         self.profile = self.addr["gSaveProfile"]
         self.story = self.addr["gStorySave"]
         self.backup = bytearray([0xFF]) * 65536
         self.transfers = []
+        self.allow_empty_reads = allow_empty_reads
         self.allocated = set()
         self.locked = False
         cartridge = (
@@ -63,14 +64,16 @@ class StorySave:
     def transfer(self, source, dest, length, flags):
         cpu = self.cpu
         tail = struct.unpack("<5I", cpu.mem_read(cpu.reg_read(UC_ARM_REG_SP), 20))
-        if not self.locked or not 0 < length <= PROFILE_SIZE or flags:
+        empty_read = self.allow_empty_reads and length == 0 and tail == (0, 0, 6, 1, 0)
+        if not self.locked or flags or not (0 < length <= PROFILE_SIZE or empty_read):
             raise SystemExit("invalid or unlocked cartridge transfer")
         if tail == (0, 0, 8, 10, 2) and dest + length <= len(self.backup):
             self.transfers.append(("write", dest, length))
             self.backup[dest:dest + length] = cpu.mem_read(source, length)
         elif tail == (0, 0, 6, 1, 0) and source + length <= len(self.backup):
             self.transfers.append(("read", source, length))
-            cpu.mem_write(dest, bytes(self.backup[source:source + length]))
+            if length:
+                cpu.mem_write(dest, bytes(self.backup[source:source + length]))
         else:
             raise SystemExit(f"unexpected backup request {source:#x} -> {dest:#x}, {length}, {tail}")
 

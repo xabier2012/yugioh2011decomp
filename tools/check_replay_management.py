@@ -190,7 +190,7 @@ class Management:
         expect("exit timer", m.word(self.work + 0x54), self.timer if self.timed else 0xFFFFFFFF)
         self.tick()
         cpu.hook_del(sound)
-        request = ((7, 46, 1, m.addr["func_ov046_0214d1a4"]) if select
+        request = ((7, 46, 1, m.addr["ReplayList_UpdateFromManager"]) if select
                    else (2, 0xFFFFFFFF, 1, m.addr["DuelSetup_Update"] | 1))
         expect("management destination", tuple(m.word(m.overlay + off) for off in (0, 4, 0x20, 0x24)), request)
         expect("exit save mode", m.word(m.addr["gSaveMode"]), (1 if select else 2) if self.timed else 0)

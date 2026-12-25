@@ -38,12 +38,12 @@ BOOL Save_WriteHistoryB(u8 *data);
 BOOL Save_ReadList4(s32 index, void *buffer, u8 *tag);
 BOOL Save_WriteList4(s32 index, const void *buffer, s32 size, s32 tag);
 BOOL Save_DeleteList4(s32 index);
-s32 Save_GetList4Id(s32 index);
+s32 Save_GetList4EntrySize(s32 index);
 u8 Save_GetList4Count(void);
 BOOL Save_ReadList5(s32 index, void *buffer, u8 *tag);
 BOOL Save_WriteList5(s32 index, const void *buffer, s32 size, s32 tag);
 BOOL Save_DeleteList5(s32 index);
-s32 Save_GetList5Id(s32 index);
+s32 Save_GetList5EntrySize(s32 index);
 s32 func_0202f6a4(void);
 
 #endif // SAVE_LISTS_H

@@ -136,6 +136,19 @@ seconds for a timed request. The six category names use 2754, 2755,
 and a block count (2758). The help text in 1878 takes the selected
 name as a string argument.
 
+The [replay list](../shift.md#replay-list-in-overlay-46) also uses
+2756. `ReplayList_DrawLabels` appends a space and a two-digit
+one-based number. The English manager page shows Replay 01–06.
+In the Spanish phase 19 case, the visible numbers change from
+02–07 to 01–06. Each label starts at X = 10 and Y = 20 + 24 × row.
+
+The empty Spanish list selects 1835. In the two-player display path
+the game requests 1832, 1833 and 1834 for the opponent heading,
+date and turn count. The test records put the second player's
+language at +0x11 and name at +0x4E. The four words at +0x224
+supply month, day, hour and minute. The Spanish formatter swaps
+month and day. The displayed turn is the word at +0x234 plus one.
+
 ### New Game warning
 
 The [title warning](../shift.md#existing-profile-warning) uses two

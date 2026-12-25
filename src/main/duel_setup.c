@@ -31,7 +31,7 @@ s32 func_ov003_02148628(void);
 s32 func_ov007_0214cf58(void);
 s32 func_ov008_0214d860(void);
 s32 func_ov040_0214dc9c(void);
-s32 func_ov046_0214d0e4(void);
+s32 ReplayList_Update(void);
 BOOL func_0200ff68(void);
 BOOL func_02010170(void);
 s32 func_ov006_02151fb8(void);
@@ -360,7 +360,7 @@ s32 DuelSetup_Update(void) {
         } else if (gDuelSetup.unk_084 == 17 || gDuelSetup.unk_084 == 19) {
             gDuelSetup.unk_084 = 0;
             data_020b990c = 1;
-            Overlay_RequestTransition(7, 46, func_ov046_0214d0e4);
+            Overlay_RequestTransition(7, 46, ReplayList_Update);
             return 0;
         }
 

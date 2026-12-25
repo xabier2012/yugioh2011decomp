@@ -1216,6 +1216,39 @@ both local. Keep `gTextSingleByte` at 0x020b2470 as a separate symbol.
 The statistics code loads this address directly at 0x02022164 and
 0x020222e4. Access through the base at 0x020b2468 changes the code.
 
+## Replay list symbols
+
+The two size queries use `Save_GetListEntrySize`. The old names
+suggested directory IDs. See the [payload boundary checks](formats/save.md#replay-records)
+and the [overlay 46 dispatch and list checks](shift.md#replay-list-in-overlay-46).
+These are symbol changes only. The addresses, object boundaries and
+relocation targets are unchanged.
+
+Save the following pairs in `names.txt` outside the repository.
+
+```text
+Save_GetList4Id Save_GetList4EntrySize
+Save_GetList5Id Save_GetList5EntrySize
+func_ov046_0214d0e4 ReplayList_Update
+func_ov046_0214d1a4 ReplayList_UpdateFromManager
+func_ov046_0214ea78 ReplayList_InitScroll
+func_ov046_0214f15c ReplayList_DrawLabel
+func_ov046_0214f208 ReplayList_DrawLabels
+func_ov046_0214f308 ReplayList_DrawDetails
+func_ov046_0214f634 ReplayList_LoadRecords
+func_ov046_0214f728 ReplayList_FreeRecords
+```
+
+From the repository root, pass the path to the list and include
+the Python callers explicitly.
+
+```sh
+python tools/rename_symbol.py -n --map ../names.txt --also tools/check_duel_cleanup.py --also tools/check_link_duel.py --also tools/check_overlay18.py --also tools/check_replay_list.py --also tools/check_replay_management.py
+```
+
+Review the preview and remove `-n` to apply the names to an older
+checkout with the original symbols. Run `ninja sha1 check` afterwards.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

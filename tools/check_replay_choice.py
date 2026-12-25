@@ -4,7 +4,7 @@ import struct
 from contextlib import ExitStack
 
 from check_display_cells import ARGS, expect
-from check_story_save import LOCK, StorySave
+from check_story_save import LOCK
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
 
 READBACK = 0x02360000
@@ -14,13 +14,30 @@ SOUND = "func_02034b80"
 TIME = "func_0208a510"
 
 
+def seed_replays(m, sizes):
+    """Write distinct, displayable list entries through the linked save code."""
+    records = []
+    for i, size in enumerate(sizes):
+        # The list reads the second name, its language, a timestamp and a zero-based turn.
+        record = bytearray(size)
+        struct.pack_into("<I", record, 0, size)
+        record[0x11] = 1
+        record[0x4E:0x54] = f"Guest{i + 1}".encode("ascii")
+        struct.pack_into("<5I", record, 0x224, 12, 10 + i, 18, 52, i)
+        record[0x240:] = bytes([i + 1]) * (size - 0x240)
+        m.cpu.mem_write(READBACK, bytes(record))
+        expect("previous record", m.call("Save_WriteList5", i, READBACK, size, 3, limit=5000000), 1)
+        records.append((bytes(record), 3))
+    return records
+
+
 class ReplayChoice:
-    def __init__(self, path, hooks):
+    def __init__(self, path, hooks, save):
         self.m, self.cpu = m, cpu = path.m, path.cpu
         self.path = path
         self.log = m.word(m.game + 0x1C74)
         self.length = m.word(self.log)
-        self.save = StorySave(m, hooks, cartridge_only=True)
+        self.save = save
         self.events = []
         self.sounds = []
         self.rows = []
@@ -86,13 +103,7 @@ class ReplayChoice:
             "manage": [30] * 6 + ([] if length == 0xEF8 else [6]),
             "decline": [30] * 6 + [6],
         }.get(choice, [])
-        self.records = []
-        for i, blocks in enumerate(sizes):
-            size = blocks * 128 - 8
-            record = struct.pack("<I", size) + bytes([i + 1]) * (size - 4)
-            cpu.mem_write(READBACK, record)
-            expect("previous record", m.call("Save_WriteList5", i, READBACK, size, 3, limit=5000000), 1)
-            self.records.append((record, 3))
+        self.records = seed_replays(m, (blocks * 128 - 8 for blocks in sizes))
         self.available = 190 - sum(sizes)
         expect("available blocks", m.call("Save_CountAvailableBlocks"), self.available)
         expect("existing replays", m.call("Save_CountType5"), len(sizes))
@@ -230,11 +241,11 @@ class ReplayChoice:
         expect("reload preserved cartridge", self.save.backup == frozen, True)
 
 
-def choose_replay(path, choice):
+def choose_replay(path, choice, save):
     with ExitStack() as hooks:
-        replay = ReplayChoice(path, hooks)
+        replay = ReplayChoice(path, hooks, save)
         replay.prepare(choice)
         replay.select(choice)
         replay.finish(choice)
         if choice == "manage":
-            return replay.data
+            return replay

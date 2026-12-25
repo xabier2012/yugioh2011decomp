@@ -1,6 +1,7 @@
 """Run overlay 3 cleanup and the first callbacks after a missing notice reply."""
 
 import argparse
+from contextlib import ExitStack
 from pathlib import Path
 
 import pac
@@ -11,8 +12,11 @@ from check_duel_return import ReturnPath
 from check_duel_timeout import read_notices
 from check_lesson import overlay
 from check_replay_choice import choose_replay
+from check_replay_list import ReplayList, direct_list
+from check_replay_management import Management
 from check_replay_prompt import edited_game, show_prompt
 from check_shift import overlays
+from check_story_save import StorySave
 from message_text import LANGUAGES
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
@@ -86,8 +90,9 @@ class Cleanup(NoticeFrame):
         if hasattr(self, "network"):
             if name == "File_ReadPart" and self.word(self.game) in (
                 self.addr[overlay(0x02148628)], self.addr["func_ov043_0214d814"],
+                self.addr["ReplayList_Update"], self.addr["ReplayList_UpdateFromManager"],
             ):
-                return  # Keep the linked readers in both replay screens.
+                return  # Keep the linked readers in all replay screens.
             if name in ("Link_GetPlayerCount", "func_02010170"):
                 self.network.append(name)
                 if name == "Link_GetPlayerCount":
@@ -203,18 +208,25 @@ class Cleanup(NoticeFrame):
                 expect("link return", state, [6, 1, 1, self.addr[RETURN_TO[self.mode]]])
             else:
                 expect("reset phase", setup, (0, 3))
-                expect("special return", state, [7, 46, 1, self.addr["func_ov046_0214d0e4"]])
+                expect("special return", state, [7, 46, 1, self.addr["ReplayList_Update"]])
 
 
 def replay(path, root, table, choice, *, edited=False):
     path.start_log()
     show_prompt(path, path.m.word(LOG), edited=edited)
-    pending = choose_replay(path, choice)
-    if choice == "manage":
+    with ExitStack() as hooks:
+        save = StorySave(path.m, hooks, cartridge_only=True)
+        pending = choose_replay(path, choice, save)
+        if pending is None:
+            return 0
         path.install(root, table, 43)
-        path.load_text(pending)
+        manager = Management(path, pending.data)
+        manager.check_request()
+        path.load_text(manager)
+        if path.m.mode == 1:
+            path.transition(46, (1, 43))
+            path.load_text(ReplayList(path, save, pending.records, manager))
         return 1
-    return 0
 
 
 def main():
@@ -240,6 +252,8 @@ def main():
             # Cover all seven profile languages on both the link and log paths.
             recorded = (after == 2 and phase == 0) or (phase == 18 and length != 0)
             language = (logs if recorded else links) % len(LANGUAGES)
+            if phase in (17, 19):
+                language = LANGUAGES.index("s")  # Keep both direct list checks in Spanish.
             machine.store(machine.addr["gSaveProfile"] + 0x2438, language << 8)
             machine.run_cleanup()
             machine.resume(after)
@@ -248,12 +262,12 @@ def main():
                 managed += replay(path, root, table, choices[logs])
                 logs += 1
             else:
-                alternate = phase in (17, 19)
-                path.install(root, table, 46 if alternate else 0)
-                path.load_text()
-                if alternate:
+                if phase in (17, 19):
+                    direct_list(path, root, table)
                     special += 1
                 else:
+                    path.install(root, table, 0)
+                    path.load_text()
                     links += 1
         # The last aligned cursor below 0xEFC keeps the log. At 0xEFC it is discarded.
         extra = (
@@ -274,14 +288,15 @@ def main():
             logs += 1
         expect("return paths", (links, logs, special, managed), (7, 12, 2, 3))
         exits = len(cases) + len(extra)
-        returns = links + special + managed
+        returns = links + special + managed + 1  # The manager also reloads overlay 1 with 46.
         print(f"{root} OK: {exits} exits, {16 * exits} cleanup frames, "
               f"{10 * exits} heap releases, {links} link returns, {logs} logs, {special} special returns, "
               f"{2 * returns} loaded overlays, {8 * returns} card buffers, {2 * returns} GAME buffers, "
               f"{logs} LC08 prefixes, {10 * logs} graphics loads, {17 * logs} fade ticks, 1 edited prompt, "
               "12 decisions, 3 replay writes, 16 record reads, 4 space warnings, 1 timeout, 204 exit ticks, "
-              "3 management returns, 34 FW sheets, 18 usage queries, 11 menu graphics, "
-              "1 replay list request, 2 returns to setup")
+              "3 management returns, 38 FW sheets, 18 usage queries, 11 menu graphics, "
+              "1 replay list request, 2 returns to setup, 3 lists, 13 list records, 236 backup reads, "
+              "18 labels, 1 scroll, 3 list exits")
 
 
 if __name__ == "__main__":

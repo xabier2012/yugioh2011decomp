@@ -393,6 +393,8 @@ def test_title_menu_range():
     ("ov035", 0x021650C8, 0x0216518C),
     ("ov044", 0x0214EE3C, 0x0214FB0C),
     ("ov045", 0x0214EE14, 0x0214FAA0),
+    ("ov046", 0x0214CF84, 0x0214D25C),
+    ("ov046", 0x0214DD68, 0x0214FABC),
     ("ov003", 0x0225B160, 0x0225B298),
 ])
 def test_menu_destinations(module, first, end):

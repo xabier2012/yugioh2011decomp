@@ -2755,7 +2755,7 @@ BOOL Save_DeleteList4(s32 index) {
     return FALSE;
 }
 
-s32 Save_GetList4Id(s32 index) {
+s32 Save_GetList4EntrySize(s32 index) {
     s32 result;
 
     if (index < Save_CountEntries(SAVE_KIND_4, NULL, NULL)) {
@@ -2818,7 +2818,7 @@ BOOL Save_DeleteList5(s32 index) {
     return FALSE;
 }
 
-s32 Save_GetList5Id(s32 index) {
+s32 Save_GetList5EntrySize(s32 index) {
     s32 list = SAVE_KIND_5;
 
     if (index >= Save_CountEntries(SAVE_KIND_5, NULL, NULL)) {

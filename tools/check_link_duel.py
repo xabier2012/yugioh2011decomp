@@ -388,7 +388,7 @@ def check_link_duel(root, addresses, table):
         prepare(3, phase=phase)
         store(context + 0x78, RESULT + 8)
         store(addresses["data_020b990c"], 0)
-        update(3, (7, 46, addresses["func_ov046_0214d0e4"]))
+        update(3, (7, 46, addresses["ReplayList_Update"]))
         word(setup + 0x84, 0)
         word(addresses["data_020b990c"], 1)
         word(RESULT, 0x13572468)

@@ -185,6 +185,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 35 | 0x0215DD60–0x0215E4B4, 0x0215E6F0–0x0215E770, 0x02164184–0x0216421C, 0x021650C8–0x0216518C | Game | [Menu destination](shift.md#main-menu-destinations) that returns to overlay 18 and its four local stage calls. |
 | Overlay 44 | 0x0214EE3C–0x0214FB0C | Game | [Deck diagnosis](formats/deck_diagnosis.md#linked-readers) opens the score table, searches by CID and updates two groups of weighted counters. |
 | Overlay 45 | 0x0214EE14–0x0214FAA0 | Game | [Deck diagnosis](formats/deck_diagnosis.md#linked-readers) uses the same records and maintains a second copy of the first group's counters during accumulation. |
+| Overlay 46 | 0x0214CF84–0x0214D25C, 0x0214DD68–0x0214FABC | Game | The [replay list](shift.md#replay-list-in-overlay-46) uses five dispatch and stage functions and 29 functions for the records, display, input and timer. The 8,236 bytes include the 184-byte transition caller at 0x0214D02C. The touch branches are identified from their linked calls and work offsets. All 34 functions remain delinked. |
 
 Outside the ranges and direct callers below, functions default to unclassified. DTCM and overlays
 9, 12, 22, 24, 26, 27, 48 and 49 have no reported functions.

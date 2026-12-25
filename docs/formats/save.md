@@ -137,7 +137,41 @@ Kinds 0, 1 and 2 hold decks, [limit lists](cards.md#forbidden-and-limited-lists)
 and downloads. Kinds 1, 3, 4 and 5 also have ordered lists of directory indices.
 `Save_RepairDirectory` (0x0202d4d4) removes invalid entries, unreferenced links
 and duplicate or missing indices. It recovers orphaned records of kind 3 and
-discards orphans of kinds 1, 4 and 5. The meaning of kinds 3-5 is still open.
+discards orphans of kinds 1, 4 and 5. Kinds 3 and 4 remain open.
+
+### Replay records
+
+Kind 5 holds duel replays. The [save prompt](../shift.md#duel-cleanup-and-return-to-setup)
+passes the log to `Save_WriteList5`. The [list](../shift.md#replay-list-in-overlay-46)
+uses `Save_GetList5EntrySize` (0x0202F680) to allocate each buffer.
+The corresponding kind 4 routine at 0x0202F508 also returns the
+payload length. Both call `Save_GetListEntrySize` and return zero at
+the end of the list. Overlay 17 at 0x0214CA9C passes the result to
+`Save_WriteList4` as its byte count. Overlay 40 at 0x0214E44C uses it
+for allocation.
+
+The list check keeps the six 3,832-byte managed records and writes
+seven separate test records for phase 19. The following three sizes
+exercise the boundary where the checksum moves to another block.
+
+| Payload bytes | Blocks charged | Payload requests after four full blocks | Final 128-byte checksum read |
+| ---: | ---: | --- | --- |
+| 636 | 5 | 124 bytes from block 5 | Block 5 |
+| 637 | 6 | 125 bytes from block 5 | Block 6 |
+| 640 | 6 | 128 bytes from block 5, zero bytes from block 6 | Block 6 |
+
+Block numbers in the table start at one within each record. With
+640 bytes the last link is 0xFFFE and the tail size is zero.
+`Save_ReadEntryData` still calls `Save_ReadBackup` for that tail. The
+test counts the request and treats it as a successful no-op. It
+checks every subsequent byte and transfer. Hardware behavior for
+a zero-length request remains unverified.
+
+The other four payloads have 760, 764, 884 and 900 bytes. Each link
+checks 186 reads from the manager cartridge and 50 from phase 19.
+An empty list in phase 17 makes no reads. These synthetic records
+test storage and display. Their contents do not represent playable
+duels.
 
 ## Profile
 

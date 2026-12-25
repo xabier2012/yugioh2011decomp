@@ -4448,8 +4448,9 @@ index and text for messages 500–578. `GameText_Load` adds the full
 localized GAME index and text at file table offsets +0x1C and +0x20.
 The test compares both buffers with the PAC and calls `GameText_Get`
 for row 1838. The result points into the resident text without another
-file open. Each link checked 24 overlay loads, 96 card buffers and
-24 GAME buffers across all seven languages.
+file open. Including the extra [manager to list transition](#replay-list-in-overlay-46),
+each link checks 26 overlay loads, 104 card buffers and 26 GAME
+buffers across all seven languages.
 
 After `Font_Reset` clears the 24 sheet pointers, the callbacks pass
 the following buffers to `Font_LoadInto`. Addresses are for the
@@ -4459,14 +4460,14 @@ original link. The test resolves each buffer in the incoming overlay.
 | --- | --- | --- | --- | --- | --- |
 | 6 | 7 | 4 | 0x021D54BC | 0x80000 | 12 × 12 |
 | 43 | 3 | 6 | 0x02152894 | 0xD7000 | 10 × 10 and 12 × 12 |
-| 46 | 2 | 6 | 0x02151518 | 0xD7000 | 10 × 10 and 12 × 12 |
+| 46 | 3 | 6 | 0x02151518 | 0xD7000 | 10 × 10 and 12 × 12 |
 
 For each pair the game checks and loads the Latin sheet before the
 wide one. The next address advances by the file size rounded up to
-four bytes. Each link checks all 34 sheets against the PAC, including
+four bytes. Each link checks all 38 sheets against the PAC, including
 the read order, occupied and empty pointers and buffer bounds.
 The check verifies the profile language and single-byte flag after
-`Font_SetLanguage`. The callbacks in overlays 6 and 46 stop there.
+`Font_SetLanguage`. The overlay 6 check stops there.
 
 The base, `shift-ov003` and `shift-handoff` checks each detected
 13 further changes in the loader, log dispatcher and returning
@@ -4525,17 +4526,81 @@ and `shift-handoff` checks each detected 16 changes to the request,
 payload, usage, icon flag, brightness, input, timer, save mode, font
 release and destination.
 
-The next entry in overlay 46 writes one to 0x02150D04 + 0x4C and
-dispatches through 0x02150AE0. Static inspection of 0x0214F634
-shows `Save_CountType5` and a loop with `Save_ReadList5`. It stores
-the count at +0x470 of its argument and a block count for each
-record at +0x300. The replay stops at the transition request.
+#### Replay list in overlay 46
 
-The phases and log are fixtures. The replay uses CPU graphics copies.
-Overlay file I/O, constructors, touch hardware and the wireless link
-are outside this test. Follow the replay list in overlay 46, timer
-expiry in the manager and the remaining callbacks. Playback of an
-actual duel and a real disconnect remain open.
+Run the [list check](../tools/check_replay_list.py) with
+`python tools/check_duel_cleanup.py build/eur build/eur/shift-ov003`.
+The manager unloads physical overlays 1 and 43 and loads 1 and 46
+on the same heap. Its original cartridge, pending log, request and
+timer stay live. Phases 17 and 19 come directly from overlay 3 and
+use separate test cartridges. All three visits reload eight card
+buffers, both GAME tables and four FW sheets.
+
+| Entry | Callback | Records | Remembered index | First visible index and selected row |
+| --- | --- | ---: | ---: | --- |
+| Management, mode 1 | `ReplayList_UpdateFromManager` at 0x0214D1A4 | 6 | 0 | 0, 0 |
+| Phase 17, mode 2 | `ReplayList_Update` at 0x0214D0E4 | 0 | 6 | 0, 0 |
+| Phase 19, mode 1 | `ReplayList_Update` at 0x0214D0E4 | 7 | 6 | 1, 5 |
+
+Both callbacks dispatch through 0x02150AE0. The manager entry sets
+0x02150D04 + 0x4C to one. The direct entry clears it. The call at
+0x0214DDF4 passes the 0x4A8-byte work area at 0x02228524 to
+`ReplayList_LoadRecords`. It counts [kind 5 records](formats/save.md#replay-records),
+asks for each payload size, allocates a four-byte aligned buffer
+and calls `Save_ReadList5`. The loader ignores its return value.
+
+| Work offset | Meaning |
+| --- | --- |
+| +8 + 4 × i | Pointer to the complete payload for record i |
+| +0x300 + i | Block count including four checksum bytes |
+| +0x470 | Record count |
+| +0x474 and +0x478 | First visible index and selected row, both zero-based |
+| +0x4A0 and +0x4A4 | Initial brightness for the two screens, +16 from the manager and −16 from the direct cases |
+
+An out-of-range byte at `gGameState + 0x1C7C` resets to zero. With
+seven entries, `ReplayList_InitScroll` calls overlay 1 at 0x02141708.
+The control at 0x0214C22C receives first index 1, maximum first
+index 1, page size 6 and row 5. The other visits skip this call.
+After the opening fade, Down selects the second managed entry.
+Six Up presses in phase 19 move from the last entry to the first.
+Only the sixth changes the page. The test checks the [labels and
+selected name](formats/game_text.md#replay-save-prompt) and compares
+the main detail tiles and sub BG window before and after navigation.
+
+B fades both screens to white. The call at 0x0214E260 stores the
+absolute index, removes the VBlank callback and frees the record
+buffers in order. Only the group 3 allocation remains. The manager
+path requests (7, 43, 0x0214D814) with 10,779 ticks left and save
+mode 1. The direct paths make no request and return one on the next
+dispatch. The list never writes to the cartridge in these cases.
+
+A separate experiment on the base, `shift-ov003` and `shift-handoff`
+used the initial selection after the opening fade. In the manager,
+pressing A and releasing it left the list active. In both nonempty
+lists, Y opened GAME 7350. Pressing A 25 ticks later started a 40-tick
+countdown. At tick 65, `Save_DeleteList5` removed the selected entry.
+
+| Visit | Entry removed | Save mode | Records and free blocks in RAM | Backup transfers | Records and free blocks after reload |
+| --- | ---: | ---: | --- | ---: | --- |
+| Manager | 0 | 1 | 5 and 40 | 0 | 6 and 10 |
+| Phase 19 | 6 | 0 | 6 and 154 | 9 | 6 and 154 |
+
+For this reload, the experiment set save mode to zero, reset the
+directory in RAM, read copy 0 explicitly, then checked and repaired
+it. All six payloads and tags on each cartridge matched the first
+six original records. The experiment stopped before the manager
+could resume the pending save. Normal boot selection of a directory
+copy was outside this check.
+
+The base, `shift-ov003` and `shift-handoff` checks each detected 18
+changes to the buffer and block tables, read requests and errors,
+text, VRAM, pending log, timer, exit state and cartridge contents.
+
+The phases and log bytes are fixtures. The test uses CPU graphics
+copies and supplies overlay images and button states. It skips
+constructors, touch hardware, audio and wireless communication.
+The automated check stops after B. Timer expiry, resuming the pending
+save, playback of a recorded duel and a real disconnect remain open.
 
 #### Hand card previews
 

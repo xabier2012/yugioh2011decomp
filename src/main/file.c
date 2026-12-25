@@ -150,7 +150,8 @@ void File_Free(void *ptr) {
 }
 
 // Read into caller storage and return the expanded byte count, or zero on open failure.
-s32 File_LoadInto(const char *path, void *result) {
+// Both callers pass a byte count. The reader never checks it before writing.
+s32 File_LoadInto(const char *path, void *result, s32 capacity) {
     char buffer[FILE_PATH_SIZE];
     RomFile file;
     void **heap;

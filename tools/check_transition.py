@@ -1930,7 +1930,7 @@ def check_tutorial_duel(cpu, addresses, lesson, call, word, store, events, files
     calls.clear()
     result = 0
     init_calls = (
-        *oam.INIT, "func_02003264", "Font_SetLanguage",
+        *oam.INIT, "Font_LoadLC08Prefix", "Font_SetLanguage",
         "Card_InitFiles", "Card_LoadWithCache", "Script_Init", "Script_SetOption",
         "Script_SetInitArg", "Script_SetInitArg", "Card_ClearNewFlags", "func_ov003_0214cbbc", "func_ov003_0214656c",
     )

@@ -39,7 +39,7 @@ STUBS = (
     "Heap_Alloc",
     "func_ov028_0214fcac",
     "GameText_Load",
-    "func_02003264",
+    "Font_LoadLC08Prefix",
     "Font_SetLanguage",
     "func_ov028_0214c8e4",
     "func_ov031_0217b54c",

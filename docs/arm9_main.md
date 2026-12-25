@@ -214,7 +214,7 @@ and `libs/msl/include/`.
 
 | Range | Unit | What it is | Certainty |
 | --- | --- | --- | --- |
-| 0x02003368-0x02003568 | [`src/main/text_page.c`](../src/main/text_page.c) | [Text pages](#text-page-helpers), RGB555 interpolation, language selection and tilemaps. | verified code, BSS and six relocations |
+| 0x020030c0-0x02003568 | [`src/main/text_page.c`](../src/main/text_page.c) | [Font sheets](#font-sheet-loaders), [text pages](#text-page-helpers), RGB555 interpolation, language selection and tilemaps. | verified code, data and 75 relocations |
 | 0x02014ff0-0x020150d4 | [`src/main/overlay_callbacks.c`](../src/main/overlay_callbacks.c) | Install the overlay entry point, reset [stage state](code_progress.md#overlay-2-startup-logos) and update the VBlank and [scanline callbacks](code_progress.md#main-frame-helpers). | verified code and 17 relocations |
 | 0x020150d4-0x02015134 | [`src/main/display_reset.c`](../src/main/display_reset.c) | Reset eleven bank assignments, graphics modes and both engines' scroll offsets. | verified code and 13 relocations |
 | 0x02015134-0x0201526c | [`src/main/array.c`](../src/main/array.c) | Find the first equal record, compact adjacent duplicates using `MI_CpuCopy8` and count set bits at 0x02015210. | verified code and two relocations |
@@ -289,12 +289,78 @@ if the file is absent. Its letters at 0x020a9cd8 are `j`, `e`, `g`, `f`, `i`, `s
 the field through a smaller view at +0x2400 with +0x38 in the load
 ([address generation](toolchain.md#statements-arguments-and-addresses-verified-with-dsi12p1-and-the-flags-above)).
 
+### Font sheet loaders
+
+The [seven Thumb functions](../src/main/text_page.c) from 0x020030C0
+to 0x02003368 and the [page helpers](#text-page-helpers) form one
+link unit. The loader code precedes the page code, but the page
+precedes the sheets in BSS. Splitting them creates a link order cycle.
+Together they account for 1,176 code bytes, 16 bytes of alignment,
+272 bytes of writable data, 96 bytes of read-only data and 184 bytes
+of BSS. All 42 code and 33 data relocations match.
+
+Each mask bit selects one [row](../include/font.h). The two columns
+of `gFontNames` at 0x0209B514 select the Latin and wide stems.
+The [sheet table](dsd_fixes.md#card-panel-fields-and-the-text-page)
+at 0x020B258C holds the corresponding pointers. The path templates
+at 0x020A278C, 0x020A2798 and 0x020A27A4 select the same three
+formats in this order.
+
+| Rows | Members | Pair loader lookup |
+| --- | --- | --- |
+| 0–4 | [FW](formats/fw_font.md) heights 8, 10, 12, 14 and 16 | Start with `/font/%s.bin` |
+| 5–8 | [LCFont](formats/lcfont.md) heights 8, 10, 12 and 16 | Start with `/LCFont/%s.LZbin` |
+| 9–11 | LC Latin and Korean | The wide member falls through to `/LCFont/%s.bin` |
+
+The pair loaders remap bits 6 and 7 to 9 and 10 for Korean. They
+try the next format on a miss without checking the end of the array.
+The European PACs lack the FW16 pair and LC_KOR14. Row 11 shares
+its Latin name with row 7. Avoid requesting unavailable pairs.
+
+* `Font_LoadPairs` clears the table and allocates both sides in heap
+  group 2. `Font_LoadInto` keeps existing entries and writes both sides
+  into caller storage. Each destination and the deduction from the
+  remaining capacity round up to a multiple of four. The requested
+  slots must be empty. An occupied slot loops at 0x020031F4 before
+  formatting the path. The [file reader](code_progress.md#localized-file-loading)
+  receives the remaining byte count but never checks it.
+* `Font_GetPairBits` returns the bitwise AND of both addresses.
+  Two callers in overlay 6 test row 2 against zero. Two nonzero
+  values with disjoint bits still give zero.
+* `Font_LoadMask` uses literal bits, with one file per row and no
+  existence probe. It chooses the wide side only for Korean in
+  rows 9–11. The save notices request row 2 or 3.
+* `Font_LoadLC08Prefix` allocates 4,096 bytes, loads LC08, copies
+  the prefix into the retained block and frees the full sheet.
+  The title and duel setup call this path.
+* `Font_Reset` releases group 2 on the primary heap, clears all
+  24 pointers and invalidates the cached advance size at
+  `gTextState + 0x20`. The current language survives.
+
+Run the [loader check](../tools/check_font_loads.py) with Unicorn
+and the linked ROMs.
+
+```sh
+python tools/check_font_loads.py build/eur build/eur/shift
+```
+
+Per link it checks 4,096 masks in English and again in Korean, then
+16 loading cases including all ten available pairs with each storage
+method. The linked path formatting, PAC lookup, decompressor and
+heap run against the ROM. The test supplies cartridge bytes and
+intercepts cache maintenance. It compares all loaded bytes, guards,
+pointer slots, file arguments and live heap blocks through reset.
+The base, mod and 17 shifted layouts passed. Ten changes in emulated
+memory per link were detected on the base, `shift` and `shift-handoff`,
+including wrong mask shifts, group IDs, capacity updates and copy size.
+This check stops before drawing.
+
 ### Text page helpers
 
 The [sixteen helpers](../src/main/text_page.c) link from C along
 with the default [page](../include/text_page.h) at 0x020B2534.
-The unit has 496 code bytes, 16 bytes of alignment and 88 bytes
-of BSS. `TextPage_Init` clears the page, narrows the tile dimensions
+These helpers account for 496 code bytes, 16 bytes of alignment and
+88 bytes of BSS. `TextPage_Init` clears the page, narrows the tile dimensions
 to 16 bits, sets the color to 15 and writes 0xFF at +0x28.
 The loop at 0x02006274 uses the pixel width at +4 when nonzero,
 otherwise eight times the tile width. A negative space advance

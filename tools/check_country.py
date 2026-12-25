@@ -68,7 +68,7 @@ STUBS = (
     "Display_AllocSprite",
     "Touch_Init",
     "Font_Reset",
-    "func_020031ac",
+    "Font_LoadInto",
     "Font_SetLanguage",
     "TextPage_SetPageColors",
     "func_ov001_02143f78",

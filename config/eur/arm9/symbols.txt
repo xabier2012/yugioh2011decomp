@@ -68,11 +68,11 @@ func_02002f1c kind:function(thumb,size=0x44) addr:0x02002f1c
 func_02002f60 kind:function(thumb,size=0x20) addr:0x02002f60
 func_02002f80 kind:function(thumb,size=0x80) addr:0x02002f80
 func_02003000 kind:function(thumb,size=0xc0) addr:0x02003000
-func_020030c0 kind:function(thumb,size=0x30) addr:0x020030c0
-func_020030f0 kind:function(thumb,size=0xa4) addr:0x020030f0
-func_02003194 kind:function(thumb,size=0x18) addr:0x02003194
-func_020031ac kind:function(thumb,size=0xb8) addr:0x020031ac
-func_02003264 kind:function(thumb,size=0x44) addr:0x02003264
+Font_RemapMask kind:function(thumb,size=0x30) addr:0x020030c0
+Font_LoadPairs kind:function(thumb,size=0xa4) addr:0x020030f0
+Font_GetPairBits kind:function(thumb,size=0x18) addr:0x02003194
+Font_LoadInto kind:function(thumb,size=0xb8) addr:0x020031ac
+Font_LoadLC08Prefix kind:function(thumb,size=0x44) addr:0x02003264
 Font_LoadMask kind:function(thumb,size=0x9c) addr:0x020032a8
 Font_Reset kind:function(thumb,size=0x24) addr:0x02003344
 TextPage_BuildPalette kind:function(thumb,size=0x92) addr:0x02003368
@@ -5407,7 +5407,7 @@ data_0209b47c kind:data(any) addr:0x0209b47c
 data_0209b494 kind:data(any) addr:0x0209b494
 gTextGrayPalette kind:data(any) addr:0x0209b4b4
 data_0209b4d4 kind:data(any) addr:0x0209b4d4
-data_0209b514 kind:data(any) addr:0x0209b514
+gFontNames kind:data(any) addr:0x0209b514
 data_0209b574 kind:data(any) addr:0x0209b574
 data_0209b5b4 kind:data(any) addr:0x0209b5b4
 data_0209b5f4 kind:data(any) addr:0x0209b5f4
@@ -5710,34 +5710,34 @@ data_020a2670 kind:data(any) addr:0x020a2670
 data_020a2680 kind:data(any) addr:0x020a2680
 .p__sinit_0209b45c kind:data(word) addr:0x020a2688
 .p__sinit_0209b46c kind:data(word) addr:0x020a268c
-data_020a26a0 kind:data(any) addr:0x020a26a0
-data_020a26a8 kind:data(any) addr:0x020a26a8
-data_020a26b0 kind:data(any) addr:0x020a26b0
-data_020a26b8 kind:data(any) addr:0x020a26b8
-data_020a26c0 kind:data(any) addr:0x020a26c0
-data_020a26cc kind:data(any) addr:0x020a26cc
-data_020a26d8 kind:data(any) addr:0x020a26d8
-data_020a26e4 kind:data(any) addr:0x020a26e4
-data_020a26f0 kind:data(any) addr:0x020a26f0
-data_020a26fc kind:data(any) addr:0x020a26fc
-data_020a2708 kind:data(any) addr:0x020a2708
-data_020a2714 kind:data(any) addr:0x020a2714
-data_020a2720 kind:data(any) addr:0x020a2720
-data_020a272c kind:data(any) addr:0x020a272c
-data_020a2738 kind:data(any) addr:0x020a2738
-data_020a2744 kind:data(any) addr:0x020a2744
-data_020a2750 kind:data(any) addr:0x020a2750
-data_020a275c kind:data(any) addr:0x020a275c
-data_020a2768 kind:data(any) addr:0x020a2768
-data_020a2774 kind:data(any) addr:0x020a2774
-data_020a2780 kind:data(any) addr:0x020a2780
-data_020a278c kind:data(any) addr:0x020a278c
-data_020a2798 kind:data(any) addr:0x020a2798
-data_020a27a4 kind:data(any) addr:0x020a27a4
+sFontLC12 kind:data(any) addr:0x020a26a0 local
+sFontLC10 kind:data(any) addr:0x020a26a8 local
+sFontLC08 kind:data(any) addr:0x020a26b0 local
+sFontLC16 kind:data(any) addr:0x020a26b8 local
+sFontKorean14 kind:data(any) addr:0x020a26c0 local
+sFontKorean12 kind:data(any) addr:0x020a26cc local
+sFontKorean10 kind:data(any) addr:0x020a26d8 local
+sFontFWLatin14 kind:data(any) addr:0x020a26e4 local
+sFontFWLatin16 kind:data(any) addr:0x020a26f0 local
+sFontFWLatin08 kind:data(any) addr:0x020a26fc local
+sFontFWWide16 kind:data(any) addr:0x020a2708 local
+sFontFWWide08 kind:data(any) addr:0x020a2714 local
+sFontFWWide12 kind:data(any) addr:0x020a2720 local
+sFontFWLatin10 kind:data(any) addr:0x020a272c local
+sFontFWWide10 kind:data(any) addr:0x020a2738 local
+sFontFWLatin12 kind:data(any) addr:0x020a2744 local
+sFontFWWide14 kind:data(any) addr:0x020a2750 local
+sFontLCLatin08 kind:data(any) addr:0x020a275c local
+sFontLCLatin10 kind:data(any) addr:0x020a2768 local
+sFontLCLatin12 kind:data(any) addr:0x020a2774 local
+sFontLCLatin16 kind:data(any) addr:0x020a2780 local
+sFontPairPaths kind:data(any) addr:0x020a278c local
+sFontBufferPaths kind:data(any) addr:0x020a2798 local
+sFontMaskPaths kind:data(any) addr:0x020a27a4 local
 data_020a27b0 kind:data(any) addr:0x020a27b0
-data_020a27d0 kind:data(any) addr:0x020a27d0
-data_020a27e0 kind:data(any) addr:0x020a27e0
-data_020a27f0 kind:data(any) addr:0x020a27f0
+sFontFWPath kind:data(any) addr:0x020a27d0
+sFontKoreanPath kind:data(any) addr:0x020a27e0
+sFontLCPath kind:data(any) addr:0x020a27f0
 data_020a2804 kind:data(any) addr:0x020a2804
 data_020a2818 kind:data(any) addr:0x020a2818
 data_020a282c kind:data(any) addr:0x020a282c
@@ -5747,7 +5747,7 @@ data_020a2868 kind:data(any) addr:0x020a2868
 data_020a287c kind:data(any) addr:0x020a287c
 data_020a2890 kind:data(any) addr:0x020a2890
 data_020a28a4 kind:data(any) addr:0x020a28a4
-data_020a28b0 kind:data(any) addr:0x020a28b0
+sFontLC08Path kind:data(any) addr:0x020a28b0
 data_020a28d0 kind:data(any) addr:0x020a28d0
 data_020a28d4 kind:data(any) addr:0x020a28d4
 data_020a3d80 kind:data(any) addr:0x020a3d80
@@ -7249,10 +7249,7 @@ data_020b24b4 kind:bss addr:0x020b24b4
 data_020b24d4 kind:bss addr:0x020b24d4
 data_020b24f4 kind:bss addr:0x020b24f4
 gTextPage kind:bss addr:0x020b2534
-data_020b258c kind:bss addr:0x020b258c
-data_020b2590 kind:bss addr:0x020b2590
-data_020b25b4 kind:bss addr:0x020b25b4
-data_020b25cc kind:bss addr:0x020b25cc
+gFontSheets kind:bss addr:0x020b258c
 data_020b25ec kind:bss addr:0x020b25ec
 data_020b266c kind:bss addr:0x020b266c
 data_020b26ec kind:bss addr:0x020b26ec

@@ -1,24 +1,219 @@
-// Tile-based text pages and font palette setup.
+// FW and LCFont sheets, tile-based text pages and font palette setup.
 #pragma thumb on
 
 #include <mi.h>
+#include <os.h>
 
+#include "file.h"
+#include "font.h"
+#include "heap.h"
 #include "text_page.h"
 #include "variables.h"
 
+#define TEXT_ADVANCE_SIZE 8
+#define FONT_GROUP        2
+#define FONT_PREFIX_SIZE  0x1000
+#define FONT_PATH_SIZE    32
+
 #define MAP_WIDTH          32
-#define TEXT_JAPANESE      0
-#define TEXT_KOREAN        6
 #define TEXT_SINGLE_BYTE   2
 #define TEXT_COLOR         6
-#define TEXT_LANGUAGE      9
 #define TEXT_SHADOW        10
 #define TEXT_DEFAULT_COLOR 15
 #define TEXT_NO_RESUME     0xFF
 
+enum {
+    FONT_PATH_FW,
+    FONT_PATH_LZ,
+    FONT_PATH_RAW,
+    FONT_PATH_COUNT
+};
+
+extern const char sFontFWPath[]; // "/font/%s.bin"
+extern const char sFontLCPath[]; // "/LCFont/%s.LZbin"
+extern const char sFontKoreanPath[]; // "/LCFont/%s.bin"
+extern const char sFontLC08Path[]; // "/LCFont/LC08.LZbin"
+
+#define FONT_PATHS { sFontFWPath, sFontLCPath, sFontKoreanPath }
+
+// The file stems occupy word-padded slots. The compiler sorts these and the
+// three independent path tables by size, including a tie between 12-byte entries.
+static char sFontLC16[8] = "LC16";
+static char sFontLC08[8] = "LC08";
+static char sFontLC12[8] = "LC12";
+static char sFontLC10[8] = "LC10";
+static const char *sFontPairPaths[FONT_PATH_COUNT] = FONT_PATHS;
+static char sFontLCLatin16[12] = "lc_latin16";
+static char sFontLCLatin12[12] = "lc_latin12";
+static char sFontLCLatin10[12] = "lc_latin10";
+static char sFontLCLatin08[12] = "lc_latin08";
+static char sFontFWWide14[12] = "fw_r1414a";
+static char sFontFWWide10[12] = "fw_r1010a";
+static char sFontFWLatin12[12] = "fw_r1212l";
+static char sFontFWLatin10[12] = "fw_r1010l";
+static char sFontFWWide12[12] = "fw_r1212a";
+static char sFontFWWide08[12] = "fw_r0808a";
+static char sFontKorean14[12] = "LC_KOR14";
+static char sFontFWLatin08[12] = "fw_r0808l";
+static char sFontFWLatin14[12] = "fw_r1414l";
+static char sFontFWWide16[12] = "fw_r1616a";
+static const char *sFontBufferPaths[FONT_PATH_COUNT] = FONT_PATHS;
+static char sFontKorean12[12] = "LC_KOR12";
+static char sFontKorean10[12] = "LC_KOR10";
+static char sFontFWLatin16[12] = "fw_r1616l";
+static const char *sFontMaskPaths[FONT_PATH_COUNT] = FONT_PATHS;
+
+const char *const gFontNames[FONT_COUNT][FONT_SIDES] = {
+    { sFontFWLatin08, sFontFWWide08 },
+    { sFontFWLatin10, sFontFWWide10 },
+    { sFontFWLatin12, sFontFWWide12 },
+    { sFontFWLatin14, sFontFWWide14 },
+    { sFontFWLatin16, sFontFWWide16 },
+    { sFontLCLatin08, sFontLC08 },
+    { sFontLCLatin10, sFontLC10 },
+    { sFontLCLatin12, sFontLC12 },
+    { sFontLCLatin16, sFontLC16 },
+    { sFontLCLatin10, sFontKorean10 },
+    { sFontLCLatin12, sFontKorean12 },
+    { sFontLCLatin12, sFontKorean14 },
+};
+
 TextPage gTextPage;
+void *gFontSheets[FONT_COUNT][FONT_SIDES];
 
 #pragma optimize_for_size off
+
+s32 Font_RemapMask(s32 mask) {
+    if (gTextState[TEXT_LANGUAGE] == TEXT_KOREAN) {
+        if (mask & (1 << FONT_LC10)) {
+            mask &= ~(1 << FONT_LC10);
+            mask |= 1 << FONT_KOR10;
+        }
+        if (mask & (1 << FONT_LC12)) {
+            mask &= ~(1 << FONT_LC12);
+            mask |= 1 << FONT_KOR12;
+        }
+    }
+    return mask;
+}
+
+// Both pair loaders try the raw LCFont path if the compressed member is missing.
+// Every requested member must exist in one of the formats.
+void Font_LoadPairs(s32 mask) {
+    char path[FONT_PATH_SIZE];
+    s32 slot, side, format;
+    void *data;
+
+    Font_Reset();
+    mask = Font_RemapMask(mask);
+    for (slot = 0; slot < FONT_COUNT; slot++) {
+        if ((mask >> slot) & 1) {
+            for (side = 0; side < FONT_SIDES; side++) {
+                format = slot >= FONT_LC08 ? FONT_PATH_LZ : FONT_PATH_FW;
+                for (;;) {
+                    OS_SPrintf(path, sFontPairPaths[format], gFontNames[slot][side]);
+                    if (RomFile_Exists(path)) {
+                        data = File_Load(path, 4, FONT_GROUP);
+                        if (data) {
+                            gFontSheets[slot][side] = data;
+                        }
+                        break;
+                    }
+                    format++;
+                }
+            }
+        }
+    }
+}
+
+// Overlay 6 tests this bitwise intersection against zero.
+u32 Font_GetPairBits(s32 slot) {
+    return (u32)gFontSheets[slot][FONT_LATIN] & (u32)gFontSheets[slot][FONT_WIDE];
+}
+
+// The caller must supply empty slots and enough storage for both sheets.
+// A populated slot makes the original retry the same pointer indefinitely.
+void Font_LoadInto(s32 mask, u8 *dest, s32 remaining) {
+    char path[FONT_PATH_SIZE];
+    s32 slot, side, format, size;
+
+    mask = Font_RemapMask(mask);
+    for (slot = 0; slot < FONT_COUNT; slot++) {
+        if ((mask >> slot) & 1) {
+            for (side = 0; side < FONT_SIDES; side++) {
+                format = slot >= FONT_LC08 ? FONT_PATH_LZ : FONT_PATH_FW;
+                for (;;) {
+                    if (gFontSheets[slot][side]) {
+                        continue;
+                    }
+                    OS_SPrintf(path, sFontBufferPaths[format], gFontNames[slot][side]);
+                    if (RomFile_Exists(path)) {
+                        size = File_LoadInto(path, dest, remaining);
+                        gFontSheets[slot][side] = dest;
+                        dest += size;
+                        dest = (u8 *)(((u32)dest + 3) & ~3);
+                        remaining -= (size + 3) & ~3;
+                        break;
+                    }
+                    format++;
+                }
+            }
+        }
+    }
+}
+
+void Font_LoadLC08Prefix(void) {
+    void *sheet;
+
+    Font_Reset();
+    if (!gFontSheets[FONT_LC08][FONT_WIDE]) {
+        gFontSheets[FONT_LC08][FONT_WIDE] = Heap_Alloc(FONT_PREFIX_SIZE, 4, FONT_GROUP);
+        sheet = File_Load(sFontLC08Path, 4, FONT_GROUP);
+        MIi_CpuCopyFast(sheet, gFontSheets[FONT_LC08][FONT_WIDE], FONT_PREFIX_SIZE);
+        Heap_Free(sheet);
+    }
+}
+
+// Unlike the pair loaders, this takes literal slot bits and loads just one side.
+void Font_LoadMask(s32 mask) {
+    char path[FONT_PATH_SIZE];
+    s32 slot, format;
+    void *data;
+
+    Font_Reset();
+    for (slot = 0; slot < FONT_COUNT; slot++) {
+        if ((mask >> slot) & 1) {
+            format = FONT_PATH_FW;
+            if (slot >= FONT_KOR10) {
+                format = FONT_PATH_RAW;
+            } else if (slot >= FONT_LC08) {
+                format = FONT_PATH_LZ;
+            }
+            if (gTextState[TEXT_LANGUAGE] == TEXT_KOREAN && slot >= FONT_KOR10) {
+                OS_SPrintf(path, sFontMaskPaths[format], gFontNames[slot][FONT_WIDE]);
+            } else {
+                OS_SPrintf(path, sFontMaskPaths[format], gFontNames[slot][FONT_LATIN]);
+            }
+            data = File_Load(path, 4, FONT_GROUP);
+            if (gTextState[TEXT_LANGUAGE] == TEXT_KOREAN && slot >= FONT_KOR10) {
+                if (data) {
+                    gFontSheets[slot][FONT_WIDE] = data;
+                }
+            } else {
+                if (data) {
+                    gFontSheets[slot][FONT_LATIN] = data;
+                }
+            }
+        }
+    }
+}
+
+// Sheets in caller storage are forgotten here. Only group 2 is freed.
+void Font_Reset(void) {
+    Heap_FreeGroup(FONT_GROUP);
+    MIi_CpuClear32(0, gFontSheets, sizeof(gFontSheets));
+    gTextState[TEXT_ADVANCE_SIZE] = 0;
+}
 
 // The two endpoints are exact. Intermediate colors use sixteenths, not fifteenths.
 

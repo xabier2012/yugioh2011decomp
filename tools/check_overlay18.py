@@ -31,7 +31,7 @@ STUBS = (
     "Save_StoreDownload", "func_ov018_021575bc", "Display_FreeBuffer", "GameText_Free",
     "Card_FreeAll", "Heap_FreeTransitionGroups", "func_ov018_0214ed90",
     "Display_AllocBuffers", "Touch_Init", "Card_LoadAll", "GameText_Load",
-    "Font_Reset", "func_020031ac", "Font_SetLanguage", "func_ov018_0214ed00",
+    "Font_Reset", "Font_LoadInto", "Font_SetLanguage", "func_ov018_0214ed00",
     "func_ov018_0215b14c", "func_ov018_0215a544", "func_ov018_0215a9e8",
     "func_ov018_0215aaa0", "func_ov018_0215ab44", "func_ov018_0215b64c",
     "func_ov018_0215ad84", "func_ov018_0215adc0", "func_ov018_0215b094",
@@ -268,7 +268,7 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
             freed.append(arg)
         elif name in ("GameText_Free", "Card_FreeAll", "Heap_FreeTransitionGroups"):
             cleanup.append(name)
-        elif name == "func_020031ac":
+        elif name == "Font_LoadInto":
             check("arena", uc.reg_read(UC_ARM_REG_R1), addresses["data_ov018_0215f348"])
             check("arena size", uc.reg_read(UC_ARM_REG_R2), 0xD7000)
         elif name == "func_ov018_0215173c":

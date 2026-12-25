@@ -32,10 +32,10 @@ KOREAN = "lc_kor12.bin"
 def load_caption_fonts(story):
     """Place decoded height-12 sheets between the story heap and the replay stack."""
     members = story.archives.members["LCFont"]
-    base = story.addr["data_020b2590"]
+    base = story.addr["gFontSheets"]
     sheets = {}
     for name, offset, site in (
-        (LATIN, 0x34, 0x02390000), (JAPANESE, 0x38, 0x023A0000), (KOREAN, 0x50, 0x023D0000),
+        (LATIN, 0x38, 0x02390000), (JAPANESE, 0x3C, 0x023A0000), (KOREAN, 0x54, 0x023D0000),
     ):
         data = members[name]
         if name.endswith(".lzbin"):
@@ -162,7 +162,7 @@ def check_caption_fonts(story, language):
     """Compare the live group 2 allocations with the independently decoded sheets."""
     if story.requests or story.pending_lookup:
         raise SystemExit("unfinished caption font requests")
-    table = story.addr["data_020b258c"]
+    table = story.addr["gFontSheets"]
     offset, wide = (0x50, KOREAN) if language == 6 else (0x38, JAPANESE)
     for i, name in enumerate((LATIN, wide)):
         data = story.caption_fonts[name]
@@ -194,7 +194,7 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
     actor = story.HEAP + story.HEAP_SIZE
     # The outer case already saves the heap, overlay BSS and game state.
     saved = [(site, bytes(cpu.mem_read(site, count))) for site, count in (
-        (addr["data_020b258c"], 0x60), (font - 8, 0x28),
+        (addr["gFontSheets"], 0x60), (font - 8, 0x28),
         (keys, 2), (profile, 4), (flag, 4), (identity, 5), (actor + 0x5B, 1),
         (scratch + 8, 3), (addr["data_ov031_021868b0"] + 0x10, 8),
         (0x04001000, 4), (0x04001050, 4), (SUB_BG, PAGE_BYTES + 4),
@@ -290,7 +290,7 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
         for name, pc in (
             ("tag", addr["func_ov031_0217579c"] + 0xB0),
             ("name tag", addr["func_ov031_02174738"] + 0x64),
-            ("loader", addr["func_020030f0"]),
+            ("loader", addr["Font_LoadPairs"]),
         ):
             hooks.append(cpu.hook_add(UC_HOOK_CODE, control, name, begin=pc, end=pc))
         confirm = ["func_ov031_0217796c", "Sound_Update", "OS_WaitVBlankIntr"]

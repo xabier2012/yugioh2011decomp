@@ -19,7 +19,7 @@ void *File_Load(const char *path, s32 align, s32 group);
 void File_ReadPart(const char *path, void *dest, s32 offset, s32 size);
 void File_CopyPart(const char *path, void *dest, s32 offset, s32 size);
 void File_Free(void *ptr);
-s32 File_LoadInto(const char *path, void *result);
+s32 File_LoadInto(const char *path, void *result, s32 capacity);
 s32 File_GetStoredSize(const char *path);
 s32 File_GetExpandedSize(const char *path);
 s32 Str_Length(const char *str);

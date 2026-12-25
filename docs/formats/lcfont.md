@@ -154,10 +154,11 @@ Storage width and character advance can differ.
 | `lc_korHH.bin` | 10, 12 | 2 | 3,312 |
 
 The 12 compressed templates select LZ10 or LZ11. Both Korean files are
-uncompressed. In ARM9, 0x020031AC and 0x020032A8 use the name pairs
-at 0x0209B514 and path patterns at 0x020A2798 and 0x020A27A4.
-0x02003264 copies only 0x1000 bytes from the loaded LC08 buffer.
-The name table mentions LC_KOR14 but this PAC has no such member.
+uncompressed. The [ARM9 loaders](../arm9_main.md#font-sheet-loaders)
+use the pairs at 0x0209B514. The pair loaders try the compressed
+path first for Korean too. The single-sheet loader uses the raw
+path for rows 9–11. The LC08 prefix loader retains just the first
+0x1000 expanded bytes. This PAC has no LC_KOR14 member.
 The four `_s` sheets each have 523 nonempty slots under this layout.
 Their use by the game is unconfirmed.
 

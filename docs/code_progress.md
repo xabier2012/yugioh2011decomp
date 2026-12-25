@@ -298,7 +298,11 @@ precede the overlay request table, while the LZ marker immediately follows it.
 `RomFile_Exists` and `File_GetStoredSize` use the literal path.
 `File_OpenLocalized` copies paths containing `#`, replaces the first marker
 using the profile language and retries with `e` on failure. `File_LoadInto`
-returns zero if opening fails. The allocating loader assumes a valid path.
+returns zero if opening fails. The [font loader](arm9_main.md#font-sheet-loaders)
+at 0x02003218 passes the remaining capacity in r2. Overlay 3 at
+0x02145378 passes the stored file size. The reader ignores that third
+argument. Size the destination for the full expanded data. The
+allocating loader assumes a valid path.
 Both loaders use the upper 24 bits of the LZ header for the expanded size.
 If the compressed file fits, they reread it from offset zero. Otherwise
 they feed the decoder chunks starting just after the four-byte header.

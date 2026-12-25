@@ -1062,11 +1062,19 @@ the next counter at panel +0x98. The panel BSS now ends just before
 the buffer at 0x02111c7c. The default page also contains its color pair,
 written by `TextPage_SetColors` at 0x020033fc.
 
-The [text page unit](../src/main/text_page.c) owns just the 0x58 bytes
-of BSS at 0x020B2534. Keep both references at 0x0200340C and 0x02003434
+The [text page unit](../src/main/text_page.c) owns the 0x58-byte page
+at 0x020B2534 and the adjacent 0x60-byte font sheet table.
+Keep both references at 0x0200340C and 0x02003434
 as `gTextPage + 0x40`. The three literals at 0x02003410, 0x02003428
 and 0x02003480 address the external `gTextState` at 0x020B2468.
 Preserve the independent `gTextSingleByte` symbol at 0x020B2470.
+
+The [font loaders](arm9_main.md#font-sheet-loaders) clear 12 pairs
+of pointers at 0x020B258C. Fold the wide pointer of row 0 and
+the Latin pointers of rows 5 and 8 into `gFontSheets`. The eight
+references keep offsets +4, +0x28 and +0x40. Mark the 21 word-padded
+stems and three path tables from 0x020A26A0 to 0x020A27B0 local.
+Keep `gFontNames` visible to the earlier FW readers.
 
 The [description copy](arm9_main.md#description-fragments) in
 `CardInfo_DrawPanel` spans two BSS symbols. The literal at 0x02022A0C
@@ -1093,6 +1101,9 @@ python tools/dsd_fix.py fold-symbol main sCardInfoCells sCardInfoSprites
 python tools/dsd_fix.py fold-symbol main sCardInfoDisplay sCardInfoPanel
 python tools/dsd_fix.py fold-symbol main data_02111c08 sCardInfoPanel
 python tools/dsd_fix.py fold-symbol main data_020b2574 gTextPage
+python tools/dsd_fix.py fold-symbol main data_020b2590 gFontSheets
+python tools/dsd_fix.py fold-symbol main data_020b25b4 gFontSheets
+python tools/dsd_fix.py fold-symbol main data_020b25cc gFontSheets
 ```
 
 The 80 bytes at 0x0209b8dc are the local frame initializer copied to

@@ -67,7 +67,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    all 992 marked descriptions from the CID through the original lookup
    with and without a loaded index. The [draw replay](arm9_main.md#card-description-pages)
    checks 68 monster headings and 117 pages across both display modes.
-   Sixteen [text page helpers](arm9_main.md#text-page-helpers) link from C.
+   Seven [font loaders and helpers](arm9_main.md#font-sheet-loaders) and
+   sixteen [text page helpers](arm9_main.md#text-page-helpers) link from C.
    The [overlay 8 replay](arm9_main.md#overlay-8-page-turns) verifies
    the text and prompt palettes through two wraps. Next, check the
    other scene callers and screen composition in play.
@@ -604,7 +605,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     consumers of the field spell flag.
 74. [FW fonts](formats/fw_font.md) expose all 22,517 glyph slots and
     1,024 Latin advances in `font.pac`. The linked ARM9 readers agree
-    on every pointer and advance. Identify a screen using each series
+    on every pointer and advance. The [loader check](arm9_main.md#font-sheet-loaders)
+    verifies all four pairs in heap and caller storage. Trace the scratch
+    copy at 0x02002F60, identify a screen using each series
     and check the edited glyphs and spacing in game.
 75. [RPG minimaps](formats/rader_map.md) rebuild from 60 CSV rows.
     Overlay 31 reads the table and projects a marker for every key and

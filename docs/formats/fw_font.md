@@ -63,6 +63,11 @@ these readers depends on the text mode and the caller.
 
 ## Verification
 
+The [linked loader replay](../arm9_main.md#font-sheet-loaders) reads
+all four pairs directly from this archive and checks both storage
+methods through reset. Row 4 names two 16-pixel files absent from
+the European archive.
+
 With Unicorn installed, run [check_fw_font.py](../../tools/check_fw_font.py)
 against a link directory and a ROM containing the desired archive.
 

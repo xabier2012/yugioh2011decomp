@@ -381,7 +381,7 @@ class TrunkBackgrounds(Backgrounds):
             # PAC paths are normalized, but the loader looks for the literal ".LZ".
             self.cpu.mem_write(NAME, self.path.lower().encode() + b"\0")
             self.reads.clear()
-            check("raw path size", self.call("File_LoadInto", NAME, self.WORK), len(self.packed))
+            check("raw path size", self.call("File_LoadInto", NAME, self.WORK, len(self.packed)), len(self.packed))
             expect("raw path reads", self.reads, [(0, len(self.packed))])
             expect("raw path data", self.cpu.mem_read(self.WORK, len(self.packed)) == self.packed, True)
             self.cpu.mem_write(NAME, self.path.encode() + b"\0")

@@ -40,7 +40,7 @@ class PanelText(Machine):
         self.files.update({"lcfont/" + name: data for name, data in pac.parse_pac(files["Data_arc_pac/LCFont.pac"])})
         self.sheet = lz.decompress(self.files["lcfont/lc08.lzbin"])
         self.cpu.mem_write(LC08, self.sheet)
-        self.write(self.addr["data_020b258c"] + 0x2C, LC08)
+        self.write(self.addr["gFontSheets"] + 0x2C, LC08)
         self.layers(0)
         self.link = 0
 

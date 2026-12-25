@@ -77,7 +77,7 @@ def verify(root, members):
         font = fw_font.layout(name, raw)
         cpu.mem_write(BASE, raw)
         word(state + 8, int(font.latin))
-        table = addresses["data_020b258c" if font.latin else "data_020b2590"]
+        table = addresses["gFontSheets"] + (0 if font.latin else 4)
         word(table + (font.size // 2 - 4) * 8, BASE)
         if font.latin:
             word(state + 0x20, font.size)

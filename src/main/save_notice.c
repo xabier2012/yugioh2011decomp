@@ -6,6 +6,7 @@
 
 #include "card.h"
 #include "display_reset.h"
+#include "font.h"
 #include "functions.h"
 #include "gx.h"
 #include "mi.h"
@@ -41,8 +42,6 @@
 #define SAVE_NOTICE_WIFI          10000
 #define SAVE_NOTICE_CUE           0x08F00004
 
-void Font_Reset(void);
-void Font_LoadMask(s32 mask);
 void Link_Cleanup(void);
 
 // The original repeats the setup and wait sequences at each call site.
@@ -98,7 +97,7 @@ static inline void SetupScreen(CardFiles *files)
 
     // Round the margin up to a whole tile before subtracting it from the page width.
     TextPage_Init(&gTextPage, SAVE_SCREEN_WIDTH / 8 - (((LeftMargin() + 7) & ~7u) >> 3), SAVE_SCREEN_HEIGHT / 8);
-    Font_LoadMask(SAVE_PROFILE->language == SAVE_TEXT_LANGUAGE_KOREAN ? (1 << 2) : (1 << 3));
+    Font_LoadMask(SAVE_PROFILE->language == SAVE_TEXT_LANGUAGE_KOREAN ? (1 << FONT_FW12) : (1 << FONT_FW14));
     Font_SetLanguage(SAVE_PROFILE->language);
     Card_InitFiles(files);
     GX_LoadBGPltt(gTextGrayPalette, SAVE_TEXT_PALETTE * sizeof(gTextGrayPalette), sizeof(gTextGrayPalette));

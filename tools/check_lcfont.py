@@ -73,7 +73,7 @@ def verify(root: Path, image: Path) -> None:
         font = lcfont.layout(name, raw)
         stride = font.row_bytes * height
         cpu.mem_write(SHEET, raw)
-        word(addresses["data_020b2590"] + entry * 8, SHEET)
+        word(addresses["gFontSheets"] + entry * 8 + 4, SHEET)
         word(STACK + 4, height)
         for alternate in (False, True):
             word(state + 0x0C, int(alternate))

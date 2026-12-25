@@ -163,12 +163,12 @@ def check_files(cpu, addresses, word, store, call):
         hooks.append(cpu.hook_add(UC_HOOK_CODE, stub, name, begin=pc, end=pc))
     cpu.mem_write(path, b"missing.bin\0")
     check("missing file", call("RomFile_Exists", path), 0)
-    check("missing load", call("File_LoadInto", path, dest), 0)
+    check("missing load", call("File_LoadInto", path, dest, 0), 0)
     cpu.mem_write(path, b"sample_#.bin\0")
     for language, letter in enumerate(b"jegfiskr"):
         store(profile, language << 8)
         requests.clear()
-        check("raw file size", call("File_LoadInto", path, dest), len(raw))
+        check("raw file size", call("File_LoadInto", path, dest, len(raw)), len(raw))
         expected = [b"sample_%c.bin" % letter]
         if language != 1:
             expected.append(b"sample_e.bin")
@@ -185,7 +185,8 @@ def check_files(cpu, addresses, word, store, call):
                 output = call("File_Load", path, 4, 0)
             else:
                 cpu.mem_write(dest, bytes(len(raw)))
-                check("decoded size", call("File_LoadInto", path, dest), len(raw))
+                # The output allocation is large enough even when the reported capacity is one byte short.
+                check("decoded size", call("File_LoadInto", path, dest, len(raw) - 1), len(raw))
                 output = dest
             expected = [(0, 4)]
             if capacity == len(packed):

@@ -1852,9 +1852,42 @@ and overlay counter.
 
 ##### Card exchange and scene cleanup
 
-The [menu replay](../../tools/check_exchange_menu.py) runs the overlay 8
-selection frame at 0x02158908 in stage 1, mode 7. It supplies a
-selected list. A B press at timer 11 leaves the request empty. At 12
+The [offer replay](../../tools/check_exchange_offer.py) starts from
+a controlled collection with empty decks. In overlay 8 the callback
+at 0x0215096C uses 0x0214C840(0) for the list IDs and 0x02151E20
+to build the lists at 0x021FE2C4. The replay observes two scans of
+internal IDs 1 through 4,305 and a load of `Bin/limit201009.bin`.
+The Japanese case also loads `/bin2/CARD_Kana1_J.bin` five times
+at initialization and twice when the two affected lists are sorted
+again. Each record has a little-endian CID, a count byte and a byte
+that stays zero here.
+
+| Language | Sorted CIDs at +0x16D18 | Initial copies | Action |
+| --- | --- | ---: | --- |
+| Japanese | 0x2044, 0x2099, 0x2045 | 11 | Offer the first card |
+| English | 0x2099, 0x2045, 0x2044, 0x2098 | 19 | Press Down three times and offer the last card |
+| German | 0x2044, 0x2045, 0x2099 | 11 | Open the first card and cancel with B |
+
+As in 0x02150DC8, call 0x021581E8 in mode 7. After 15 selection
+frames the timer is 12 in stage 1. A opens submenu 33 for the CID
+at +0x94 of 0x02221C34. A second press queues (1, 1, 0) in the work
+area at 0x0221BC1C + 0x178. The next frame takes the request through
+0x0215D344 and 0x021538D0. The collection row stays in both the
+original and sorted lists (+0xDA00 and +0x16D18) with count zero.
+The offer gains one copy at +0x1B460 and +0x1B860. The five row counts
+at +0x12948 and copy totals at +0x12952 change independently. The
+original totals at +0x1295C, saved collection and variable 48 remain intact.
+
+The [header](game_text.md#card-exchange-prompt) redraws after the
+transfer. Trying to add 0x2099 to the Japanese offer queues
+(6, 44, 0x2099). The next frame displays GAME 1213. Dismissing it
+with B keeps the original offer. B from the list returns to the
+toolbar. The draw generator runs from menu entry with seeds 2163
+in Japanese, 5566 with the extra rejection and 6048 in English.
+
+The [prompt-only replay](../../tools/check_exchange_menu.py) starts
+the selection frame at 0x02158908 in stage 1, mode 7 with the list
+already supplied. A B press at timer 11 leaves the request empty. At 12
 the frame enables input and the same press reaches 0x0215D94C through
 0x02158C70. It queues (6, 43, 0) at +0x178. The next frame consumes
 the request at 0x0215D074 and opens prompt 43 at 0x0216FFC8.
@@ -1908,11 +1941,11 @@ neighbor count of five in the upper nibble and bit 5 in the flags.
 Payment changes only the lower nibble for the offered card, from one
 to zero. Declining or submitting an empty list leaves every byte intact.
 
-The [return replay](../../tools/check_exchange_return.py) puts the
-finished selection in the work area at 0x0221BC1C. It supplies the
-second panel in stage 1 with its exit request set by the selection.
+The [return replay](../../tools/check_exchange_return.py) keeps the
+same work area from selection through exit. It supplies the second
+panel in stage 1 with its exit request set by the selection.
 The outer callback at 0x0215096C waits for both panels, then advances
-through stages 3, 1 and 5. The four fixed GAME and card buffers are
+through stages 3, 1 and 5. The seven fixed GAME and card buffers are
 released in order. With selector 8 and the adjacent halfword at
 0x020B908C + 0xAE clear, the next tick returns one without a request.
 With the halfword set, the callback requests indices 31 and 28.
@@ -1930,7 +1963,7 @@ The following tick calls 0x0216BB10 from 0x0215F4CC. It loads overlay 47
 and writes 0x19A, 0x3E8000 and 0x1000 at field context offsets +0x50,
 +0x54 and +0x58. The CID and paid collection survive through the call
 to 0x0216B9D8. The [field replay](../../tools/check_field_reward.py) keeps
-the same CPU and save RAM from the prompt. Before opening it, set
+the same CPU and save RAM from selection. Before entering the menu, set
 the story path to `data/car02.ws` and variables 0x272E and 0x2730 to
 one. Remove the overlay 8 intercepts at the transition. In particular,
 0x0215DD60 now falls inside a field routine.
@@ -2002,10 +2035,14 @@ python tools/check_exchange_return.py build/eur build/eur/shift-ov031
 python tools/check_reward_exit.py build/eur build/eur/shift-ov031
 ```
 
-For each of 19 links the return check runs five menu exits, one
-disabled return and four field starts, including an edited English
-case. It checks three grants, one empty list, six captions and four
-save cycles. The base, `shift-ov028` and `shift-ov031` checks each
+For each of 19 links the return check builds five collections, makes
+four offers, cancels one selection and rejects one additional card.
+It checks five menu exits, one disabled return and four field starts,
+including an edited English case. It checks three grants, one empty
+list, six captions and four save cycles. On the base, `shift-handoff`
+and `shift-ov031`, each replay caught 15 changes to the rows, totals,
+header tiles, input gate, cursor, submenu, requests, collection,
+variable 48 and warning. The base, `shift-ov028` and `shift-ov031` checks each
 rejected seven changes to the palette, maps, tiles, cached cells and
 field parameters. Each also caught 12 altered values in the map,
 script, exchange state and captions. The scene exit check adds six
@@ -2017,10 +2054,13 @@ selection, bank releases, variable clearing and the group sweep.
 The base, `shift` and `shift-ov031` checks each detected 21 corruptions
 of collection or story RAM after the three kinds of load.
 
-The replay supplies the list and story path. It skips unrelated card
-and list updates, two frame graphics loads, sound playback and the
-milestone update. Choosing the offered card and saving and reloading
-the exchange in play remain open.
+The return replay supplies the profile, story path, card tables and
+inputs. It runs the cursor setup at 0x0215DA9C separately from the
+list drawing routine. It skips card previews, submenu art, frame
+graphics loads, sound playback and the milestone update. The save
+test still transfers RAM to a separate cartridge simulation. The
+save request after the grant and the exchange through reload in play
+remain open.
 
 ##### DP prices and deductions
 

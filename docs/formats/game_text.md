@@ -62,8 +62,25 @@ a message from tokens supplied by overlay 3.
 
 ### Card exchange prompt
 
+The [selection screen](../../tools/check_exchange_offer.py) uses GAME
+1209 in Japanese with an empty offer and 1210 after reserving a copy.
+For other languages 0x0215ED70 selects 1211 regardless of the count.
+To reproduce the English edit, replace row 1211 in `game_e.jsonl`.
+
+```json
+{"id": 1211, "text": "Pick one"}
+```
+
+With the stock pair from `bin2.pac`, the offset of 1211 stays at
+12,600. The next two offsets move from 12,616 and 12,644 to 12,612
+and 12,640. The edited BG3 header ends at (186, 4) on both draws.
+The original ends at (201, 4). The CRC32 of 64 tiles at 0x06218040
+changes from 0xECFD4775 to 0x0F77DF16. The return replay checks the
+unchanged confirmation at its new offset and restores both files
+byte for byte from the original rows.
+
 The [confirmation in overlay 8](rpg_ws.md#card-exchange-and-scene-cleanup)
-uses GAME 1212. To reproduce the [in-memory test](../../tools/check_exchange_menu.py)
+uses GAME 1212. To reproduce the [Spanish test](../../tools/check_exchange_menu.py)
 in `game_s.jsonl`, prefix the text of ID 1211 with `[TEST]` and two
 spaces. Replace the next row with this one.
 

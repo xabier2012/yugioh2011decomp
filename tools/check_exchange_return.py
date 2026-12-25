@@ -8,12 +8,13 @@ import fw_font
 import lcfont
 import pac
 from check_display_cells import ARGS, expect
-from check_exchange_menu import COLLECTION_SIZE, FADE, FILES, WORK, ExchangeMenu
+from check_exchange_menu import COLLECTION_SIZE, FADE, FILES
+from check_exchange_offer import INDEX, NAMES, SORT, OfferMenu, edited_header
 from check_field_graphics import FieldGraphics, edited_field
 from check_field_reward import FieldReward, edited_dialogue
 from check_map_models import math_result
 from check_shift import overlays
-from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ
+from unicorn import UC_HOOK_MEM_READ
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
 
 MENU = "func_ov008_0215096c"
@@ -24,7 +25,7 @@ SKIP_INIT = (
 )
 
 
-class ReturnMenu(ExchangeMenu):
+class ReturnMenu(OfferMenu):
     in_field = False
 
     def hook(self, cpu, pc, size, name):
@@ -32,13 +33,6 @@ class ReturnMenu(ExchangeMenu):
         # through the same PAC reader as all the complete file loads.
         if not self.in_field:
             super().hook(cpu, pc, size, name)
-
-    def watch(self, name, handler):
-        pc = self.addr[name]
-        return self.cpu.hook_add(UC_HOOK_CODE, handler, name, begin=pc, end=pc)
-
-    def words(self, base, *offsets):
-        return tuple(self.word(base + off) for off in offsets)
 
     def check_payment(self, trade):
         expect("pending CID", self.cpu.mem_read(self.variable, 2), trade.variable)
@@ -49,9 +43,6 @@ class ReturnMenu(ExchangeMenu):
         outer = addr["data_ov008_021fd138"]
         side = addr["data_ov008_0221cbb4"]
         overlay = addr["gOverlayState"]
-        # The selection replay uses isolated work RAM. Resume with its state in
-        # the slot used by the outer dispatcher and the other panel still live.
-        cpu.mem_write(addr["data_ov008_0221bc1c"], bytes(cpu.mem_read(WORK, 0x720)))
         self.store(FADE + 0xDC, -1)
         self.store(outer, 4, 119, 0, 9)
         expect("panel exit requested", self.word(side + 0x34), 1)
@@ -63,8 +54,8 @@ class ReturnMenu(ExchangeMenu):
         for offset, value in ((0x10, 1), (0x14, 8), (0x1C, 1), (0x34, 1), (0x48, 1)):
             self.store(overlay + offset, value)
         self.call("Overlay_SetCallback", addr[MENU])
-        # These four tables came from fixed RAM in bind_cards and ExchangeMenu.
-        tables = [0x02280000, 0x02290000, FILES + 0x1000, FILES + 0x20000]
+        # The replay supplies these seven tables in fixed RAM.
+        tables = [0x02280000, 0x02290000, FILES + 0x1000, FILES + 0x20000, INDEX, NAMES, SORT]
         released = []
 
         def free(uc, pc, size, name):
@@ -207,19 +198,26 @@ def main():
     files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
     cards = dict(pac.parse_pac(files["Data_arc_pac/bin2.pac"]))
     fonts = tuple(dict(pac.parse_pac(files[path])) for path in (fw_font.ARCHIVE, lcfont.ARCHIVE))
+    limits = dict(pac.parse_pac(files["Data_arc_pac/bin.pac"]))["limit201009.bin"]
+    edited_cards = edited_header(cards)
     changed = edited_dialogue(edited_field(files))
     for root in args.links:
         table = overlays((root / "yugioh2011_eur.nds").read_bytes())
         cases = (("j", False, files), ("j", True, files), ("e", True, files),
                  ("g", True, files), ("e", True, changed))
         for lang, enabled, source in cases:
-            old, seed = (0x2098, 1464) if lang == "e" else (0x2044, 940)
-            menu = ReturnMenu(root, cards, fonts, lang, old, seed, empty=lang == "g")
+            # Seed before entering the menu. Movement and the extra rejected offer
+            # consume frames before the draw, as does releasing the touch screen.
+            menu_cards = edited_cards if source is changed else cards
+            seed = {"j": 2163 if enabled else 5566, "e": 6048, "g": 940}[lang]
+            old = 0x2098 if lang == "e" else 0x2044
+            menu = ReturnMenu(root, menu_cards, fonts, lang, old, seed, empty=lang == "g")
             # Keep the story path and both exchange flags live from before the prompt.
             menu.cpu.mem_write(menu.addr["gStorySave"] + 4, b"data/car02.ws\0")
             for key in (0x272E, 0x2730):
                 menu.call("Save_SetVariable", key, 1)
             menu.calls.clear()
+            menu.choose(menu_cards, limits, reject_second=not enabled, edited=source is changed)
             menu.open()
             draw, cid = {"j": (3420, 0x2098), "e": (3344, 0x2044), "g": (None, 0)}[lang]
             if lang == "e":
@@ -231,7 +229,8 @@ def main():
             menu.leave(trade, enabled)
             if enabled:
                 menu.enter(root, table, trade, source, source is changed)
-        print(f"{root} OK: 5 menu exits, 1 disabled return, 4 field transitions, 4 field starts, "
+        print(f"{root} OK: 5 sorted collections, 4 offers, 1 cancellation, 1 rejected second offer, "
+              "1 edited header, 5 menu exits, 1 disabled return, 4 field transitions, 4 field starts, "
               "32 model pools, 36 RPG2D members, 1 edited screen, 4 overlay 47 loads, "
               "4 car02 returns, 3 grants, 1 empty list, 6 captions, 1 edited reply, 4 save checks")
 

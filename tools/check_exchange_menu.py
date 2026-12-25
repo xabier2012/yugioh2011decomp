@@ -64,10 +64,10 @@ def bind_cards(m, root, cards):
         cpu.mem_write(base, cards[name])
     expect("candidate count", cpu.mem_read(addr["gCardCount"], 4), struct.pack("<I", 4306))
     expect("first exclusion", cpu.mem_read(addr["data_ov008_02173188"], 4), struct.pack("<I", 3400))
-    table = addr["data_ov008_021fe2c4"]
-    # Select the second list. Its first record is read at +0x1B860 by 0x021527EC.
-    cpu.mem_write(addr["data_ov008_0217c9b4"], struct.pack("<I", 1))
-    return table
+    m.call("func_ov008_0214c840", 0, thumb=False)
+    expect("exchange list IDs", struct.unpack("<6I", cpu.mem_read(addr["data_ov008_0217c9a0"], 24)),
+           (0, 0, 4, 3, 2, 1))
+    return addr["data_ov008_021fe2c4"]
 
 
 def advance(seed):
@@ -75,6 +75,10 @@ def advance(seed):
 
 
 class ExchangeMenu(FontCache):
+    preselected = True
+    layers = 0
+    skip = SKIP
+
     def __init__(self, root, cards, fonts, lang, old, seed, *, empty=False, early=False):
         super().__init__(root, *fonts)
         cpu, addr = self.cpu, self.addr
@@ -104,11 +108,13 @@ class ExchangeMenu(FontCache):
         self.store(addr["gGxDmaChannel"], -1)
         self.store(addr["data_ov008_0221bc0c"], FADE)
         self.store(FADE, 7)
-        self.store(WORK + 0x104, 1, 11 if early else 12, 7, 9)
-        self.store(WORK + 0x11C, 1)
-        self.store(WORK + 0x6F0, seed)
-        cpu.mem_write(table + 0x12954, struct.pack("<H", int(not empty)))
-        cpu.mem_write(table + 0x1B860, struct.pack("<H", old))
+        self.work = addr["data_ov008_0221bc1c"]
+        if self.preselected:
+            self.store(self.work + 0x104, 1, 11 if early else 12, 7, 9)
+            self.store(self.work + 0x11C, 1)
+            self.store(self.work + 0x6F0, seed)
+            cpu.mem_write(table + 0x12954, struct.pack("<H", int(not empty)))
+            cpu.mem_write(table + 0x1B860, struct.pack("<H", old))
         # Both selected cards have even indices. Use nonzero neighbors and an
         # unrelated flag bit to detect writes outside the card being changed.
         self.collection = addr["gSaveProfile"] + COLLECTION
@@ -122,7 +128,7 @@ class ExchangeMenu(FontCache):
         cpu.mem_write(self.collection, self.before)
         cpu.mem_write(self.variable - 2, struct.pack("<3H", 7, 123, 8))
         self.menu_hooks = []
-        for name in (*SKIP, "TextPage_Render", "GameText_Get", "Script_Start", "Script_Stop",
+        for name in (*self.skip, "TextPage_Render", "GameText_Get", "Script_Start", "Script_Stop",
                      "Card_GetCid", "Card_RemoveCopies", "Save_SetVariable"):
             pc = addr[name]
             handle = cpu.hook_add(UC_HOOK_CODE, self.observe, name, begin=pc, end=pc)
@@ -136,7 +142,7 @@ class ExchangeMenu(FontCache):
         return int.from_bytes(self.cpu.mem_read(address, 4), "little")
 
     def observe(self, cpu, pc, size, name):
-        if name in SKIP:
+        if name in self.skip:
             if name == SOUND:
                 self.cues.append(cpu.reg_read(ARGS[0]))
             cpu.reg_write(ARGS[0], 1)
@@ -156,32 +162,33 @@ class ExchangeMenu(FontCache):
             self.store(finger + 0x28, int(down), int(down), int(not down))
         else:
             self.store(finger + 0x28, 0, 0, 0)
-        expect("selection frame", self.call("func_ov008_02158908", WORK, thumb=False, limit=3000000), int(done))
+        expect("selection frame", self.call("func_ov008_02158908", self.work, thumb=False, limit=3000000),
+               int(done))
         self.seed = advance(self.seed)
         if draw is not None:
             self.seed = advance(self.seed)
             expect("draw index", ((self.seed >> 16) & 0x7FFF) % 4306, draw)
-        expect("generator state", self.word(WORK + 0x6F0), self.seed)
+        expect("generator state", self.word(self.work + 0x6F0), self.seed)
 
     def open(self, *, expected_label=None):
-        if self.word(WORK + 0x108) == 11:
+        if self.word(self.work + 0x108) == 11:
             self.tick(2)
-            expect("before input", (self.word(WORK + 0x160), self.word(WORK + 0x178), self.cues), (0, 0, []))
+            expect("before input", (self.word(self.work + 0x160), self.word(self.work + 0x178), self.cues), (0, 0, []))
         self.tick(2)
-        expect("request enabled", self.word(WORK + 0x160), 1)
-        expect("deferred prompt", [self.word(WORK + off) for off in (0x178, 0x17C, 0x180)], [6, 43, 0])
+        expect("request enabled", self.word(self.work + 0x160), 1)
+        expect("deferred prompt", [self.word(self.work + off) for off in (0x178, 0x17C, 0x180)], [6, 43, 0])
         expect("no instant prompt", (self.word(self.prompt), self.calls, self.cues), (0, [], [0x51]))
         self.tick()
         p = self.prompt
         self.script = self.word(p)
         expect("live prompt script", self.word(self.script + 4), self.addr["data_ov008_0217a5f0"])
         expect("script entries", self.word(self.script + 0x14), 3)
-        expect("request consumed", self.cpu.mem_read(WORK + 0x178, 12), bytes(12))
+        expect("request consumed", self.cpu.mem_read(self.work + 0x178, 12), bytes(12))
         expect("dialogue and script", self.calls, [
             ("GameText_Get", 1212), ("Script_Start", self.addr["data_ov008_0217a5f0"]),
         ])
         self.calls.clear()
-        expect("prompt layers", self.word(0x04001000), 0x600)
+        expect("prompt layers", self.word(0x04001000), self.layers | 0x600)
         width = 21 if self.lang == "j" else 24
         expect("prompt columns", [self.word(p + i) for i in (0x70, 0x7C, 0x80, 0x84, 0x8C)],
                [43, width + 1, 11, 2, 0])
@@ -200,7 +207,7 @@ class ExchangeMenu(FontCache):
         p = self.prompt
         expect("choice", self.word(p + 0x6C), choice & 0xFFFFFFFF)
         expect("stopped script", (self.word(self.script + 4), self.word(self.script + 0x14)), (0, 0))
-        expect("closed prompt", (self.word(p), self.word(0x04001000)), (0, 0))
+        expect("closed prompt", (self.word(p), self.word(0x04001000)), (0, self.layers))
         expect("sounds", self.cues, [0x51, *cues])
         calls = [("Script_Stop", self.script)]
         if choice == 0:
@@ -216,8 +223,8 @@ class ExchangeMenu(FontCache):
         if choice == 0 and not self.empty:
             expected[CARDS[self.old][0] // 2] -= 1
         expect("paid collection", self.cpu.mem_read(self.collection, COLLECTION_SIZE) == expected, True)
-        expect("fade requested", self.word(WORK + 0x154), int(choice == 0))
-        expect("exit route", self.word(WORK + 0x110), 0 if choice == 0 else 9)
+        expect("fade requested", self.word(self.work + 0x154), int(choice == 0))
+        expect("exit route", self.word(self.work + 0x110), 0 if choice == 0 else 9)
         if choice != 0:
             return
 
@@ -227,7 +234,7 @@ class ExchangeMenu(FontCache):
             self.tick()
             brightness = 0 if frame <= 4 else 0x8000 | (frame - 4) * 2
             expect("both screens", (self.word(0x0400006C), self.word(0x0400106C)), (brightness,) * 2)
-            expect("selection stage", self.word(WORK + 0x104), 1 if frame < 12 else 2)
+            expect("selection stage", self.word(self.work + 0x104), 1 if frame < 12 else 2)
             expect("script flag", self.call("ScriptState_GetVar", 0), int(frame == 12))
         self.tick(done=True)
         expect("single trade", self.calls, calls)

@@ -16,11 +16,11 @@ src/main/text_page.c:
 
 src/main/font_draw.c:
     complete
-    .text       start:0x02005cc4 end:0x0200608c
+    .text       start:0x02005cc4 end:0x02006274
 
 src/main/text_page_draw.c:
     complete
-    .text       start:0x02006e44 end:0x02007418
+    .text       start:0x02006e44 end:0x02007618
 
 src/main/overlay_callbacks.c:
     complete

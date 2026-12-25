@@ -89,7 +89,7 @@ STUBS = (
     "TextPage_DrawOutlined",
     "NNS_G2dTickCellAnimation",
     "Display_DrawCellAnimation",
-    "func_02007418",
+    "Text_MeasureWidth",
     "TextPage_Draw",
     "func_ov013_0214d0e4",
     "Display_FlushSprites",
@@ -251,7 +251,7 @@ def check_country(
                 store(gender + 0x20, 1)
             paths = word(uc.reg_read(UC_ARM_REG_SP) + 8)
             cursors.extend(path(word(paths + i * 4)) for i in range(4))
-        elif name == "func_02007418":
+        elif name == "Text_MeasureWidth":
             check("setup text size", uc.reg_read(UC_ARM_REG_R1), 12)
             if word(setup) == 4:
                 name_glyphs.append(uc.mem_read(arg, 1)[0])

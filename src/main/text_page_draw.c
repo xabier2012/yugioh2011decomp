@@ -5,6 +5,9 @@
 #include "text_page.h"
 #include "variables.h"
 
+#define MEASURE_WIDTH_TILES  128
+#define MEASURE_HEIGHT_TILES 2
+
 typedef void (*DrawGlyph)(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
 
 extern void TextPage_Render(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size, DrawGlyph draw);
@@ -188,4 +191,97 @@ void TextPage_DrawLC8bpp(TextPage *page, const char *text, u8 *tiles, s32 x, s32
     gTextState[TEXT_COLOR] = page->color;
     page->fixedLatinAdvance = TRUE;
     TextPage_Render(page, text, tiles, x, y, size, Font_DrawLC8bpp);
+}
+
+// The width helpers return the final pen x, even when the input spans multiple lines.
+s32 Text_MeasureWidth(const char *text, s32 size)
+{
+    return Text_MeasureWidthWithAdvance(text, 0, size);
+}
+
+s32 Text_MeasureWidthWithAdvance(const char *text, s32 advance, s32 size)
+{
+    TextPage page;
+
+    if (!text) {
+        return 0;
+    }
+    TextPage_Init(&page, MEASURE_WIDTH_TILES, MEASURE_HEIGHT_TILES);
+    TextPage_SetAdvances(&page, advance, size);
+    TextPage_Render(&page, text, NULL, 0, 0, size, Font_SkipGlyph);
+    return page.x;
+}
+
+// Track the furthest x across lines in the high half and the final y in the low half.
+u32 Text_MeasureBounds(const char *text, s32 width, s32 height, s32 advance, s32 line, s32 x, s32 y, s32 size)
+{
+    TextPage page;
+
+    TextPage_Init(&page, width, height);
+    TextPage_SetAdvances(&page, advance, line);
+    TextPage_Render(&page, text, NULL, x, y, size, Font_SkipGlyph);
+    return page.y | ((u32)gTextState[TEXT_MAX_X] << 16);
+}
+
+// Add the last x above the maximum x. Widths over 255 carry into the top byte.
+u32 Text_MeasurePackedPen(const char *text, s32 width, s32 height, s32 advance, s32 line, s32 x, s32 y, s32 size)
+{
+    TextPage page;
+
+    TextPage_Init(&page, width, height);
+    TextPage_SetAdvances(&page, advance, line);
+    TextPage_Render(&page, text, NULL, x, y, size, Font_SkipGlyph);
+    return ((gTextState[TEXT_MAX_X] + (page.x << 8)) << 16) | page.y;
+}
+
+s32 Text_MeasureLineIndex(const char *text, s32 width, s32 height, s32 advance, s32 line, s32 x, s32 y, s32 size)
+{
+    return (u16)Text_MeasureBounds(text, width, height, advance, line, x, y, size) / line;
+}
+
+s32 Text_MeasureFixedWidth(const char *text, s32 size, s32 advance)
+{
+    TextPage page;
+
+    TextPage_Init(&page, MEASURE_WIDTH_TILES, MEASURE_HEIGHT_TILES);
+    TextPage_SetAdvances(&page, advance, 0);
+    TextPage_Render(&page, text, NULL, 0, 0, size, Font_SkipGlyph);
+    return page.x;
+}
+
+s32 Text_MeasureWidthWithSpace(const char *text, s32 size, s32 space)
+{
+    TextPage page;
+
+    TextPage_Init(&page, MEASURE_WIDTH_TILES, MEASURE_HEIGHT_TILES);
+    TextPage_SetSpaceAdvance(&page, space);
+    TextPage_Render(&page, text, NULL, 0, 0, size, Font_SkipGlyph);
+    return page.x;
+}
+
+BOOL TextPage_Resume(TextPage *page)
+{
+    BOOL done = FALSE;
+
+    if (!page->next) {
+        return TRUE;
+    }
+    if (page->resumeCountdown-- == 0) {
+        page->resumeCountdown = page->resumeDelay;
+        if (page->resumeDraw) {
+            page->resumeDraw(page, page->next, page->resumeTiles, page->resumeX, page->y, page->resumeSize);
+            page->resumeOffset = page->x - page->resumeX;
+            if (!*page->next) {
+                page->next = NULL;
+                // Only the next call reports completion. mwcc keeps this explicit result across the callback.
+                done = FALSE;
+            }
+        }
+    }
+    return done;
+}
+
+BOOL Text_CannotStartLine(const char *text)
+{
+    return Text_IsProhibitedLineStart(text);
 }

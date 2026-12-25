@@ -1848,7 +1848,8 @@ def check_caption_pointers(start: int, original: bytes, shifted: bytes, layout: 
         0x02006E7C, 0x02006ED4, 0x02006ED8, 0x02006FA4, 0x02006FA8, 0x02006FE4,
         0x02006FE8, 0x020070B4, 0x020070B8, 0x020070D4, 0x02007270, 0x02007274,
         0x020072A4, 0x020072A8, 0x02007320, 0x02007324, 0x020073D8, 0x020073DC,
-        0x020073E0, 0x02007410, 0x02007414,
+        0x020073E0, 0x02007410, 0x02007414, 0x02007420, 0x02007468, 0x020074AC,
+        0x020074B0, 0x020074FC, 0x02007500, 0x02007568, 0x020075A4, 0x02007614,
     ):
         target = word(original, site - start)
         moved = site - start + layout.offset("main", site)

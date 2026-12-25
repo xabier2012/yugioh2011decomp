@@ -71,7 +71,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    and sixteen [text page helpers](arm9_main.md#text-page-helpers) link from C.
    The [drawing code](arm9_main.md#text-drawing-passes) adds 13 text
    entry points and 14 functions for glyph callbacks, Korean expansion
-   and spacing. Match the LCFont blitters and the common renderer next.
+   and spacing. Ten [measurement, line break and resume functions](arm9_main.md#text-measurements-and-line-breaks)
+   cover both sides of the common renderer at 0x02006274. Match the
+   renderer and LCFont blitters next.
    The [overlay 8 replay](arm9_main.md#overlay-8-page-turns) verifies
    the text and prompt palettes through two wraps. Next, check the
    other scene callers and screen composition in play.

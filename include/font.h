@@ -11,6 +11,7 @@
 #define TEXT_SHADOW_PASS 1
 #define TEXT_SINGLE_BYTE 2
 #define TEXT_COLOR       6
+#define TEXT_MAX_X       7
 #define TEXT_LANGUAGE    9
 #define TEXT_SHADOW      10
 

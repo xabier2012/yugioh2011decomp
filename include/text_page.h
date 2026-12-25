@@ -4,7 +4,10 @@
 #include "types.h"
 
 // TextPage_Init clears 0x58 bytes. The dimensions are in tiles, the pen is in pixels.
-typedef struct {
+typedef struct TextPage TextPage;
+typedef void (*TextPageDraw)(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);
+
+struct TextPage {
     /* 0x00 */ u32 width;
     /* 0x04 */ u32 wrapWidth;
     /* 0x08 */ u32 height;
@@ -15,8 +18,12 @@ typedef struct {
     /* 0x1C */ u32 lineAdvance;
     /* 0x20 */ u32 spaceAdvance;
     /* 0x24 */ u8 unk_24[4];
-    /* 0x28 */ u8 resumeMode;
-    /* 0x29 */ u8 unk_29[9];
+    /* 0x28 */ u8 resumeDelay; // 0xFF draws the whole page
+    /* 0x29 */ u8 resumeCountdown;
+    /* 0x2A */ u16 resumeX;
+    /* 0x2C */ u16 resumeOffset;
+    /* 0x2E */ u16 unk_2E;
+    /* 0x30 */ u16 resumeSize;
     /* 0x32 */ u16 full;
     /* 0x34 */ u16 singleLine;
     /* 0x36 */ u16 useSpaceAdvance;
@@ -27,8 +34,10 @@ typedef struct {
     /* 0x40 */ u16 color;
     /* 0x42 */ u16 shadow;
     /* 0x44 */ char *next;
-    /* 0x48 */ u8 unk_48[0x10];
-} TextPage;
+    /* 0x48 */ u8 *resumeTiles;
+    /* 0x4C */ TextPageDraw resumeDraw;
+    /* 0x50 */ u8 unk_50[8];
+};
 
 extern TextPage gTextPage;
 
@@ -62,6 +71,7 @@ void Font_DrawFW8bppWideMask(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, 
 void Font_DrawFWLinear(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
 void Font_DrawFWLinearMask(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
 s32 TextPage_GetGlyphAdvance(const TextPage *page, s32 size);
+BOOL Text_IsProhibitedLineStart(const char *text);
 
 void TextPage_Draw(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);
 void TextPage_Measure(TextPage *page, const char *text, s32 x, s32 y, s32 size);
@@ -76,6 +86,14 @@ void TextPage_DrawSinglePass(TextPage *page, const char *text, u8 *tiles, s32 x,
 void TextPage_DrawLCShadowed(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);
 void TextPage_DrawLCOutlined(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);
 void TextPage_DrawLC8bpp(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);
+s32 Text_MeasureWidth(const char *text, s32 size);
+s32 Text_MeasureWidthWithAdvance(const char *text, s32 advance, s32 size);
+u32 Text_MeasureBounds(const char *text, s32 width, s32 height, s32 advance, s32 line, s32 x, s32 y, s32 size);
+u32 Text_MeasurePackedPen(const char *text, s32 width, s32 height, s32 advance, s32 line, s32 x, s32 y, s32 size);
+s32 Text_MeasureLineIndex(const char *text, s32 width, s32 height, s32 advance, s32 line, s32 x, s32 y, s32 size);
+s32 Text_MeasureFixedWidth(const char *text, s32 size, s32 advance);
+s32 Text_MeasureWidthWithSpace(const char *text, s32 size, s32 space);
+BOOL TextPage_Resume(TextPage *page);
 BOOL Text_CannotStartLine(const char *text);
 
 #endif // TEXT_PAGE_H

@@ -215,8 +215,8 @@ and `libs/msl/include/`.
 | Range | Unit | What it is | Certainty |
 | --- | --- | --- | --- |
 | 0x02002328-0x02003568 | [`src/main/text_page.c`](../src/main/text_page.c) | [Glyph preparation and font sheets](#font-sheet-loaders), [text pages](#text-page-helpers), RGB555 interpolation, language selection and tilemaps. | verified code, data and 120 relocations |
-| 0x02005cc4-0x0200608c | [FW glyph callbacks](../src/main/font_draw.c) | Expand Korean glyphs, call the [ITCM blitters](formats/fw_font.md#itcm-glyph-drawing) and compute the default advance. | verified code and 32 relocations |
-| 0x02006e44-0x02007418 | [Text drawing passes](../src/main/text_page_draw.c) | [Measure or draw](#text-drawing-passes) FW and LCFont text with optional shadows or outlines. | verified code and 96 relocations |
+| 0x02005cc4-0x02006274 | [FW glyph callbacks and line breaks](../src/main/font_draw.c) | Expand Korean glyphs, call the [ITCM blitters](formats/fw_font.md#itcm-glyph-drawing), compute the default advance and check [line starts](#text-measurements-and-line-breaks). | verified code and 33 relocations |
+| 0x02006e44-0x02007618 | [Text drawing passes and metrics](../src/main/text_page_draw.c) | [Draw](#text-drawing-passes) FW and LCFont text with optional shadows or outlines, [measure the result and resume a page](#text-measurements-and-line-breaks). | verified code and 122 relocations |
 | 0x02014ff0-0x020150d4 | [`src/main/overlay_callbacks.c`](../src/main/overlay_callbacks.c) | Install the overlay entry point, reset [stage state](code_progress.md#overlay-2-startup-logos) and update the VBlank and [scanline callbacks](code_progress.md#main-frame-helpers). | verified code and 17 relocations |
 | 0x020150d4-0x02015134 | [`src/main/display_reset.c`](../src/main/display_reset.c) | Reset eleven bank assignments, graphics modes and both engines' scroll offsets. | verified code and 13 relocations |
 | 0x02015134-0x0201526c | [`src/main/array.c`](../src/main/array.c) | Find the first equal record, compact adjacent duplicates using `MI_CpuCopy8` and count set bits at 0x02015210. | verified code and two relocations |
@@ -409,9 +409,11 @@ enabled or wrote both margins to the same field.
 ### Text drawing passes
 
 The [13 entry points](../src/main/text_page_draw.c) at 0x02006E44–0x02007418
-supply callbacks to `TextPage_Render` at 0x02006274. The entry points
-account for 1,492 bytes of C code. The [FW unit](../src/main/font_draw.c)
-adds 14 functions, 954 bytes of code and 14 bytes of alignment. The
+supply callbacks to `TextPage_Render` at 0x02006274. With the nine
+[measurement, resume and wrapping helpers](#text-measurements-and-line-breaks)
+this unit covers 2,000 code bytes and four bytes of alignment. The
+[FW unit](../src/main/font_draw.c) adds 15 functions, 1,442 bytes of
+code and 14 bytes of alignment. The
 shared renderer, LCFont readers and blitters, and seven ITCM routines
 still come from the original objects.
 
@@ -446,6 +448,75 @@ independent in-memory changes per link. These included redirecting the
 first callback to the measurement stub, dropping the LC outline's
 fixed spacing flag, reducing the size-14 Korean advance, shortening
 the Korean cache clear and changing a lane in each mask table.
+
+### Text measurements and line breaks
+
+The [line start test](../src/main/font_draw.c) at 0x0200608C reads two
+bytes even for a single-byte character. The page renderer calls it
+at six sites between 0x02006AD4 and 0x02006D5C. Card descriptions use
+the wrapper at 0x02007610. All seven languages reject 34 Shift JIS
+pairs, including Japanese punctuation and small kana. Korean also
+rejects eight ASCII bytes (`! ) , - . / ? ~`) regardless of the next
+byte. At two eight-pixel cells per row, three ordinary wide glyphs end
+at x = 8 on row two. Replacing the third with a Japanese comma moves
+the second glyph to the next row with it, so they end at x = 16.
+
+The [seven measurement helpers](../src/main/text_page_draw.c) at
+0x02007418–0x020075A8 run the shared renderer with `Font_SkipGlyph`.
+The four width functions return the final x on a 128 × 2 tile page.
+Only `Text_MeasureWidth` and `Text_MeasureWidthWithAdvance` check for
+a null string before rendering. For multi-line text the renderer
+clears `gTextState[7]` at 0x0200630E and tracks the maximum glyph x
+at 0x02006DFA. The other helpers use caller-supplied dimensions.
+
+| Function | Result |
+| --- | --- |
+| `Text_MeasureBounds` | Maximum x in the upper half, final y in the lower half. |
+| `Text_MeasurePackedPen` | Adds the final x shifted by 24 bits to the bounds. A maximum x of 264 carries one into the upper byte. Overlay 19 tests that byte at 0x02154D68. |
+| `Text_MeasureLineIndex` | Low 16 bits of y divided by the caller's line advance. Overlay 19 distinguishes zero and one at 0x021541C4. |
+
+`TextPage_Resume` at 0x020075A8 returns true only if the next pointer
+is null on entry. It decrements the byte at +0x29 and reloads it
+from +0x28 when the old count was zero. In that case the optional
+callback at +0x4C receives the page, next text, tiles, starting x,
+current y and size. The routine saves the horizontal offset at +0x2C
+and clears the next pointer if it now points at NUL. The last draw
+therefore still returns false. The default +0x28 value of 0xFF lets
+the renderer process the whole page. Other values select the page's
+language and resume from the saved offset.
+
+Run the [metrics check](../tools/check_text_metrics.py) with Unicorn
+2.1.4. The full sweep tries all 65,536 pairs in Japanese and Korean
+and a smaller set in each other language. Each link also runs 53
+measurements and seven ticks, including a real two-letter draw with
+the 8-pixel Latin LCFont sheet. The test seeds the callback fields
+directly and compares tiles, pen positions, language restoration and
+the idle result. It covers the page in memory before screen composition.
+
+A separate machine intercepts the glyph and marker callbacks for
+13 control strings. The renderer recognizes the marker byte at page
++0x54 at a token boundary. With a callback at +0x50, `##A` reports
+the position of A twice for both FW draws. The LCFont single pass
+consumes the markers without calling back. In a Latin word, `A#B`
+draws all three characters. A marker at the end of `A #` has no
+following glyph to trigger it.
+
+With x = 2, eight-pixel advances and a 32-pixel line, `AB` followed
+by two spaces reaches x = 34 before wrapping. The page stores 34 at
++0x24 and the global maximum stays at 18. The check also covers tab
+indentation, carriage return, the extra pixel on a size-12 Korean
+line break, profile bit 20 at +0x54 for `@M` and `@F`, color controls
+and language changes through `@J`, `@K` and `@O`.
+
+```sh
+python tools/check_text_metrics.py build/eur build/eur/shift --all-pairs
+```
+
+On the base, `shift` and `shift-handoff` links, the checks caught
+14 independent changes in memory per link. These included redirecting
+the Japanese comma case, changing the Korean language check, reducing
+the width to 127 tiles, changing both shifts used for packed results
+and writing the offset to +0x2E.
 
 ### Card information panel
 

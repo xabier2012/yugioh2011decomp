@@ -1137,7 +1137,7 @@ void TextPage_Init(TextPage *page, s32 width, s32 height)
     page->width = (u16)width;
     page->height = (u16)height;
     page->color = TEXT_DEFAULT_COLOR;
-    page->resumeMode = TEXT_NO_RESUME;
+    page->resumeDelay = TEXT_NO_RESUME;
 }
 
 void Font_SetLanguage(s32 language)

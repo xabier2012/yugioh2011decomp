@@ -164,3 +164,59 @@ s32 TextPage_GetGlyphAdvance(const TextPage *page, s32 size)
     }
     return size;
 }
+
+// Check the next pair of bytes before wrapping. Korean also checks single-byte punctuation.
+BOOL Text_IsProhibitedLineStart(const char *text)
+{
+    switch (((u8)text[0] << 8) | (u8)text[1]) {
+    case 0x8141:
+    case 0x8142:
+    case 0x8145:
+    case 0x8148:
+    case 0x8149:
+    case 0x815B:
+    case 0x815D:
+    case 0x815E:
+    case 0x8160:
+    case 0x8163:
+    case 0x816A:
+    case 0x8176:
+    case 0x8178:
+    case 0x817A:
+    case 0x829F:
+    case 0x82A1:
+    case 0x82A3:
+    case 0x82A5:
+    case 0x82A7:
+    case 0x82C1:
+    case 0x82E1:
+    case 0x82E3:
+    case 0x82E5:
+    case 0x8340:
+    case 0x8342:
+    case 0x8344:
+    case 0x8346:
+    case 0x8348:
+    case 0x8362:
+    case 0x8383:
+    case 0x8385:
+    case 0x8387:
+    case 0x8395:
+    case 0x8396:
+        return TRUE;
+    }
+    if (gTextState[TEXT_LANGUAGE] == TEXT_KOREAN && !(text[0] & 0x80)) {
+        switch (text[0]) {
+        case '!':
+        case ')':
+        case ',':
+        case '-':
+        case '.':
+        case '/':
+        case '?':
+        case '~':
+            return TRUE;
+        }
+    }
+    return FALSE;
+}

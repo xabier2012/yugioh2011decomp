@@ -9,7 +9,7 @@ import lcfont
 import lz
 import pac
 from check_display_cells import ARGS, Machine, expect
-from unicorn import UC_HOOK_CODE
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_MEM_READ
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
 
 SRC = 0x02200020
@@ -55,6 +55,51 @@ def check_image(cpu, image, label):
     if result != image:
         i = next(i for i, (v, w) in enumerate(zip(result, image)) if v != w)
         raise SystemExit(f"{label} byte {i:#x}: got {result[i]:#04x}, expected {image[i]:#04x}")
+
+
+def check_row_accesses(m):
+    """Check the memory touched even when every input dot is transparent."""
+    cpu = m.cpu
+    reads, writes = [], []
+
+    def observe(uc, access, address, size, value, data):
+        (reads if access == UC_MEM_READ else writes).append((address, size))
+
+    # Capture both the aligned source reads and destination read/modify/write pairs.
+    handle = cpu.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, observe, begin=SRC - 4, end=DST + len(FILL) - 1)
+    count = 0
+    try:
+        cpu.mem_write(DST, FILL)
+        cpu.mem_write(SRC - 4, bytes(48))
+        for mode, offset, height, stride in product(MODES, range(8), (-1, 0, 8, 10, 12, 16), (1, 2)):
+            src = SRC + (offset & 3)
+            bits = mode[2]
+            if mode == BYTE:
+                words = 6 if offset > 4 else 5
+            else:
+                words = 3 if height + offset >= (16 if mode == WIDE else 17) else 2
+            expected_reads, expected_writes = [], []
+            for row in range(height):
+                base = (src + row * stride) & ~3
+                expected_reads.extend([(base, 4), (base + 4, 4)])
+                y = 7 + row
+                tile = 1 + (y // 8) * WIDTH
+                for word in range(words):
+                    column, part = divmod(word, bits // 4)
+                    address = DST + (tile + column) * 8 * bits + (y % 8) * bits + 4 * part
+                    expected_reads.append((address, 4))
+                    expected_writes.append((address, 4))
+            reads.clear()
+            writes.clear()
+            m.call(mode[0], src, offset, 7, height, WIDTH, DST + 8 * bits, stride)
+            case = f"{mode[0]} x={offset} height={height} stride={stride}"
+            expect(case + " reads", reads, expected_reads)
+            expect(case + " writes", writes, expected_writes)
+            check_image(cpu, FILL, case)
+            count += 1
+        return count
+    finally:
+        cpu.hook_del(handle)
 
 
 def synthetic(m):
@@ -370,6 +415,7 @@ def main():
         passes = check_passes(Machine(root, duel=False, hooks=[]))
         readers = check_readers(Machine(root, duel=False, hooks=[]))
         m = Machine(root, duel=False, hooks=[])
+        accesses = check_row_accesses(m)
         shifts = check_shifts(m)
         probes = synthetic(m)
         draws = real(m, sheets)
@@ -378,7 +424,7 @@ def main():
         widths = advances(m)
         print(f"{root} OK: {probes} controlled draws, {draws} draws from {len(sheets)} LCFont sheets, "
               f"{dots} single dots, {rendered} pages, {widths} advances, {passes} drawing passes, "
-              f"{shifts} glyph shifts, {readers} reader calls")
+              f"{shifts} glyph shifts, {readers} reader calls, {accesses} row access checks")
 
 
 if __name__ == "__main__":

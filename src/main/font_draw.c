@@ -1,4 +1,4 @@
-// LC and FW glyph callbacks for the text renderer. The blitters still link separately.
+// LCFont tile drawing and LC and FW glyph callbacks for the text renderer.
 #pragma thumb on
 
 #include <mi.h>
@@ -8,9 +8,6 @@
 #include "text_page.h"
 #include "variables.h"
 
-extern void Font_BlitLC4bpp(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
-extern void Font_BlitLCWideMask(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
-extern void Font_BlitLC8bpp(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
 extern void Font_BlitFW4bpp(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
 extern void Font_BlitFWMask(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
 extern void Font_BlitFWWideMask(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
@@ -20,6 +17,183 @@ extern void Font_BlitFWLinear(const u8 *glyph, s32 x, s32 y, s32 size, u32 width
 extern void Font_BlitFWLinearMask(const u8 *glyph, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride);
 
 #pragma optimize_for_size off
+
+// ARM register shifts return zero for the out-of-range counts used below.
+// CodeWarrior emits those instructions directly. Check the range on other targets.
+#ifdef __MWERKS__
+#define FONT_LSL(word, count) ((word) << (count))
+#define FONT_LSR(word, count) ((word) >> (count))
+#else
+#define FONT_LSL(word, count) ((u32)(count) < 32 ? (word) << (count) : 0)
+#define FONT_LSR(word, count) ((u32)(count) < 32 ? (word) >> (count) : 0)
+#endif
+
+// A row can straddle aligned words. Keep only the one or two source bytes.
+static inline u16 Font_ReadLCRow(const u8 *src, s32 stride)
+{
+#ifdef __MWERKS__
+    s32 bits = ((u32)src & 3) * 8;
+    const u32 *words = (const u32 *)((u32)src & ~3);
+    u32 value = (words[0] >> bits) | FONT_LSL(words[1], 32 - bits);
+
+    return value & (0xFFFF >> ((2 - stride) * 8));
+#else
+    return src[0] | (stride == 2 ? src[1] << 8 : 0);
+#endif
+}
+
+static inline u32 Font_ExpandLC4bpp(u8 dots, s32 color)
+{
+    u8 left = (dots & 0xF0) >> 4;
+    u8 right = dots & 15;
+
+    return (gFontMask4bpp[left] | (gFontMask4bpp[right] << 16)) * color;
+}
+
+// Set the high bit of each nonzero nibble, then expand the zeros to a
+// keep mask. Transparent pixels preserve the previous contents of the tile.
+static inline void Font_Blend4bpp(u32 *dest, u32 pixels)
+{
+    u32 clear = pixels & 0x77777777;
+
+    clear += 0x77777777;
+    clear = ((pixels | clear) & 0x88888888) >> 3;
+    clear += 0x77777777;
+    clear ^= 0x88888888;
+
+    *dest = (*dest & clear) | pixels;
+}
+
+static inline void Font_BlitRow4bpp(const u8 *src, s32 x, s32 *y, u32 width, u8 *tiles, s32 stride, BOOL wide, s32 shift, s32 color, BOOL thirdTile)
+{
+    u16 row = Font_ReadLCRow(src, stride);
+    u32 first = Font_ExpandLC4bpp(row, color);
+    u32 second = Font_ExpandLC4bpp(row >> 8, color);
+    u32 *dest;
+
+    // Widen each dot by two pixels to the right, clipping at the end of the source row.
+    if (wide) {
+        u32 carry = first >> 24;
+
+        carry |= (second << 8) | (second << 4) | second | (first >> 28);
+        first |= (first << 8) | (first << 4);
+        second = carry;
+    }
+    dest = (u32 *)tiles + ((x >> 3) + width * (*y >> 3)) * 8 + (*y & 7);
+    (*y)++;
+    Font_Blend4bpp(dest, first << shift);
+    Font_Blend4bpp(dest + 8, FONT_LSR(first, 32 - shift) | (second << shift));
+    if (thirdTile) {
+        Font_Blend4bpp(dest + 16, FONT_LSR(second, 32 - shift));
+    }
+}
+
+static inline void Font_BlitRows4bpp(const u8 *src, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride, BOOL wide)
+{
+    s32 offset;
+    s32 shift;
+    s32 i;
+    s32 color;
+
+    color = gTextState[TEXT_SHADOW_PASS] ? gTextState[TEXT_SHADOW] : (!wide && gTextState[TEXT_HALF_COLORS] ? 1 : gTextState[TEXT_COLOR]);
+
+    offset = x & 7;
+    shift = offset * 4;
+    // Only the wide mask touches the third tile at exactly 16 pixels.
+    if (wide ? size + offset >= 16 : size + offset > 16) {
+        for (i = 0; i < size; i++) {
+            Font_BlitRow4bpp(src, x, &y, width, tiles, stride, wide, shift, color, TRUE);
+            src += stride;
+        }
+    } else {
+        for (i = 0; i < size; i++) {
+            Font_BlitRow4bpp(src, x, &y, width, tiles, stride, wide, shift, color, FALSE);
+            src += stride;
+        }
+    }
+}
+
+void Font_BlitLC4bpp(const u8 *src, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride)
+{
+    Font_BlitRows4bpp(src, x, y, size, width, tiles, stride, FALSE);
+}
+
+void Font_BlitLCWideMask(const u8 *src, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride)
+{
+    Font_BlitRows4bpp(src, x, y, size, width, tiles, stride, TRUE);
+}
+
+// The same transparency test works on four bytes at a time.
+static inline void Font_Blend8bpp(u32 *dest, u32 pixels)
+{
+    u32 clear = pixels & 0x7F7F7F7F;
+
+    clear += 0x7F7F7F7F;
+    clear = ((clear | pixels) & 0x80808080) >> 7;
+    clear += 0x7F7F7F7F;
+    clear ^= 0x80808080;
+
+    *dest = (*dest & clear) | pixels;
+}
+
+static inline void Font_BlitRow8bpp(const u8 *src, s32 x, s32 *y, u32 width, u8 *tiles, s32 stride, s32 shift, s32 color, BOOL lastWord)
+{
+    u16 row = Font_ReadLCRow(src, stride);
+    u8 left = row;
+    u8 right = row >> 8;
+    // Each group of four dots expands to one word of palette indices.
+    u32 first = gFontMask8bpp[(u8)((left & 0xF0) >> 4)] * color;
+    u32 second = gFontMask8bpp[(u8)(left & 15)] * color;
+    u32 third = gFontMask8bpp[(u8)((right & 0xF0) >> 4)] * color;
+    u32 fourth = gFontMask8bpp[(u8)(right & 15)] * color;
+    u32 *dest = (u32 *)tiles + ((x >> 3) + width * (*y >> 3)) * 16 + (*y & 7) * 2;
+
+    (*y)++;
+    Font_Blend8bpp(dest, FONT_LSL(first, shift));
+    Font_Blend8bpp(dest + 1, FONT_LSR(first, 32 - shift) | FONT_LSL(second, shift));
+    if (lastWord) {
+        // At x offsets 5, 6 and 7 the original shifts discard the first 3, 2 and 1 dots.
+        Font_Blend8bpp(dest + 16, FONT_LSR(first, 64 - shift) | (second << (shift - 32)) | FONT_LSL(third, shift));
+        Font_Blend8bpp(dest + 17, FONT_LSR(second, 64 - shift) | (third << (shift - 32)) | FONT_LSL(fourth, shift));
+        Font_Blend8bpp(dest + 32, FONT_LSR(third, 64 - shift) | (fourth << (shift - 32)));
+        Font_Blend8bpp(dest + 33, FONT_LSR(fourth, 64 - shift));
+    } else {
+        Font_Blend8bpp(dest + 16, FONT_LSR(first, 64 - shift) | FONT_LSR(second, 32 - shift) | FONT_LSL(third, shift));
+        Font_Blend8bpp(dest + 17, FONT_LSR(second, 64 - shift) | FONT_LSR(third, 32 - shift) | FONT_LSL(fourth, shift));
+        Font_Blend8bpp(dest + 32, FONT_LSR(third, 64 - shift) | FONT_LSR(fourth, 32 - shift));
+    }
+}
+
+void Font_BlitLC8bpp(const u8 *src, s32 x, s32 y, s32 size, u32 width, u8 *tiles, s32 stride)
+{
+    s32 color;
+    s32 offset;
+    s32 shift;
+    s32 i;
+
+    if (gTextState[TEXT_SHADOW_PASS]) {
+        color = gTextState[TEXT_SHADOW];
+    } else {
+        color = gTextState[TEXT_COLOR];
+    }
+
+    offset = x & 7;
+    shift = offset * 8;
+    if (offset <= 4) {
+        for (i = 0; i < size; i++) {
+            Font_BlitRow8bpp(src, x, &y, width, tiles, stride, shift, color, FALSE);
+            src += stride;
+        }
+    } else {
+        for (i = 0; i < size; i++) {
+            Font_BlitRow8bpp(src, x, &y, width, tiles, stride, shift, color, TRUE);
+            src += stride;
+        }
+    }
+}
+
+#undef FONT_LSL
+#undef FONT_LSR
 
 // Bits run from left to right across the high byte first.
 static inline u16 Font_SwapRow(u16 row)

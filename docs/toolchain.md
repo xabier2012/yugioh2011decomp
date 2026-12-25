@@ -575,6 +575,21 @@ branch uses a 64-bit intermediate for that reason. Using it under mwcc
 introduces a helper call. Run the [Korean expansion checks](formats/fw_font.md#file-backed-glyphs)
 when changing the expression or compiler.
 
+In the [LCFont blitters](formats/lcfont.md#drawing-into-tiles), an
+aligned source row gives a left shift of 32 for the second word.
+The eight-bit path also shifts by 32–64 bits or uses a negative
+count in the first tile. The ARM register shifts give zero for all
+these counts. The source checks the range on other compilers and
+reads only the requested source bytes there.
+
+To reproduce the three Thumb functions, compute the high bit of each
+nonzero pixel before shifting it down. Keep the final addition and
+exclusive OR separate. Combining them in the byte path changes the
+registers used for the destination loads. In the wide path start the
+carry with the last two pixels of the first word before merging the
+other shifts. The six address literals refer to `gTextState` and
+the two pixel mask tables.
+
 The three LCFont readers each inline the [wide lookup](../include/font_wide.h)
 and call a different blitter directly. Separate the single-byte and
 wide address calculations. With `glyph += bytes * code` in the first

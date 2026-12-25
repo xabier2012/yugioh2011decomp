@@ -176,7 +176,7 @@ as the default to distinguish this fallback from the font height.
 
 ## Drawing into tiles
 
-The three [LCFont readers](../../src/main/font_draw.c) link from C.
+The three [LCFont readers and blitters](../../src/main/font_draw.c) link from C.
 Codes below 128 always use the single-byte side. Other codes follow
 the single-byte flag at `gTextState + 8`. The wide side uses the
 [same slot calculation](../../include/font_wide.h) as the Korean
@@ -206,6 +206,18 @@ changes the output at offset 5. The [page replay](../arm9_main.md#text-drawing-p
 exercises the same boundary with Latin A and wide 0x82A0 at x = 9 and 13
 for all four heights. It checks the pen position and final margins as
 well as the tiles.
+
+For transparent rows, comparing tile bytes alone cannot distinguish
+a skipped store from writing the original value back. The replay logs
+288 cases per link with blank input and patterned destination tiles.
+For each positive-height row it checks the two aligned source reads
+and every destination word read and written in tile order. Negative
+and zero heights skip both. At 4 bpp there are two or three words per
+row. At 8 bpp there are five at offsets 0–4 and six at offsets 5–7.
+Lowering the comparison at 0x02003B78 to 3 adds a write at offset 4
+even when the rendered pixels are identical. The base, `shift` and
+`shift-handoff` checks each rejected seven changes in memory to the
+comparisons or source alignment.
 
 The check intercepts the three blitters for 216 reader calls per link.
 It varies the code, language, height and single-byte flag, including

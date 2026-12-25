@@ -3,6 +3,7 @@
 import struct
 from itertools import product
 
+import fw_font
 import lcfont
 import lz
 import pac
@@ -72,24 +73,26 @@ class PanelText(Machine):
         cpu.reg_write(UC_ARM_REG_R0, result)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    def readings(self, tiles):
+    def readings(self, tiles, *, width=512, top=1, colors=None):
         # Compare the seven rows above the first possible outline pixel.
-        expected = bytearray(7 * 512)
+        expected = bytearray(7 * width)
+        inks = iter(colors) if colors is not None else None
         for _, _, x, _, size, text in self.events:
             if size != 8:
                 continue
+            ink = 15 if inks is None else next(inks)
             for code, in struct.iter_unpack(">H", text):
                 slot, _, _ = lcfont.locate("lc08.lzbin", code)
                 for y, row in enumerate(self.sheet[8 * slot:8 * slot + 7]):
                     for bit in range(8):
                         if row & (0x80 >> bit):
-                            expected[512 * y + x + bit] = 15
+                            expected[width * y + x + bit] = ink
                 x += 8
-        actual = bytes((tiles[(x // 8) * 32 + (y + 1) * 4 + x % 8 // 2] >> (x % 2 * 4)) & 15
-                       for y in range(7) for x in range(512))
+        actual = bytes((tiles[(x // 8) * 32 + (y + top) * 4 + x % 8 // 2] >> (x % 2 * 4)) & 15
+                       for y in range(7) for x in range(width))
         for offset, (pixel, want) in enumerate(zip(actual, expected, strict=True)):
             if pixel != want:
-                expect(f"LC08 at {offset % 512},{1 + offset // 512}", pixel, want)
+                expect(f"LC08 at {offset % width},{top + offset // width}", pixel, want)
 
     def names(self):
         for link, (language, cid, width, positions) in product((0, 2), (
@@ -156,6 +159,14 @@ class PanelText(Machine):
             (tag * 12 + wide, 113, 0, 0, 2, 133, 96, 1, 12),
             (b"@T1" + tag + wide, 0, 0, 0, 38, 0, 20, 0, 2),
         )
+        # Exercise every packed pair, including odd high nibbles next to even low ones.
+        packed = bytes(range(256))
+        for mode, count in product((0, 1, 2), (0, 128, 256)):
+            self.write(self.addr["gTextState"], mode)
+            self.cpu.mem_write(TEXT - 1, b"\xA5" + packed + b"\x5A")
+            self.call("func_02002f1c", TEXT, count)
+            prefix = bytes((value >> 1) & 0x77 for value in packed[:count]) if mode else packed[:count]
+            expect("packed FW indices", self.cpu.mem_read(TEXT - 1, 258), b"\xA5" + prefix + packed[count:] + b"\x5A")
         for sprites in (0, 1):
             self.layers(sprites)
             dest = (0x06200000 if sprites else BG + 0x18000) + 0x28A0
@@ -178,6 +189,33 @@ class PanelText(Machine):
                 expect("drawn readings", sum(e[4] == 8 for e in self.events), split)
                 for page, tiles, *_ in self.events:
                     expect("description destination", (page, tiles), (self.page, dest))
+            self.description_ink(dest)
+
+    def description_ink(self, dest):
+        """Check the main glyph and its reading independently across tag changes."""
+        state = self.addr["gTextState"]
+        font = fw_font.FONTS["fw_r1212a.bin"]
+        offset = font.offset(fw_font.WIDE_CODES[0x82A0])
+        glyph = self.files["font/fw_r1212a.bin"][offset:offset + 72]
+        reduced = bytes((value >> 1) & 0x77 for value in glyph)
+        ruby = b"$R\x82\xa0(\x82\xa0)"
+        for tags in ((0,), (1,), (2,), (0, 1), (1, 0)):
+            self.events.clear()
+            self.write(state, int(tags[0] == 0))
+            self.call("TextPage_Init", self.page, 19, 19)
+            self.write(self.page + 12, 2, 0)
+            self.write(self.page + 0x44, TEXT)
+            message = b"".join(f"@T{value}".encode() + ruby for value in tags)
+            self.cpu.mem_write(TEXT, message + b"\0\0")
+            self.cpu.mem_write(dest, bytes(0x2140))
+            self.call("CardInfo_DrawRubyDescription", 0)
+            expect("last tag", self.cpu.mem_read(state, 4), struct.pack("<I", tags[-1]))
+            expect("last FW glyph", self.cpu.mem_read(self.addr["data_020b25ec"], 72),
+                   reduced if tags[-1] else glyph)
+            expect("reading positions", [(x, y) for _, _, x, y, size, _ in self.events if size == 8],
+                   [(4 + 12 * i, 0) for i in range(len(tags))])
+            self.readings(self.cpu.mem_read(dest, 19 * 32), width=152, top=0,
+                          colors=[1 if value else 15 for value in tags])
 
     def indicators(self):
         for sprites, visible, tick in product((0, 1), (0, 1), range(81)):

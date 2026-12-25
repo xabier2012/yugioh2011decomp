@@ -57,8 +57,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    link from C. Tests cover three layer pairs, four link modes, card changes,
    queued pictures, cursor changes and page turns through the overlay 8 caller.
    [Name and indicator checks](arm9_main.md#card-names-and-page-indicators)
-   compare Japanese reading pixels, line breaks, background tiles and
-   sprite attributes. The [icon replay](arm9_main.md#card-panel-icons)
+   compare Japanese reading pixels, [description palette indices](arm9_main.md#description-palette-indices),
+   line breaks, background tiles and sprite attributes. The [icon replay](arm9_main.md#card-panel-icons)
    follows 74 Duel2D paths through the PAC lookup, LZ decoder and CPU
    transfers. The [statistics check](arm9_main.md#card-panel-statistics)
    follows all three calls from the card update and checks the background

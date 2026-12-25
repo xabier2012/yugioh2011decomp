@@ -451,8 +451,9 @@ The seven functions at 0x02022bf4 share state with the draw loop at
 0x02022380. The loop reads the card description at 0x0202279e. When
 the mask at 0x02112448 + 0x34 is nonnegative, the loop at 0x02022952
 tests up to 30 bits. It prefixes each populated fragment with `@T0`
-for a set bit or `@T1` for a clear bit. The visual meaning of the tags
-is open. Overlay 3 passes the mask at 0x02173d74.
+for a set bit or `@T1` for a clear bit. These tags select different
+[palette indices](#description-palette-indices). Overlay 3 passes
+the mask at 0x02173d74.
 
 `CardInfo_SetDescriptionMask` restarts text rendering for every nonnegative
 mask and when switching from a nonnegative mask to -1. In sprite mode
@@ -523,6 +524,34 @@ a full page, a deferred tag and punctuation. Check 81 ticks for each
 combination of visibility and sprite mode, plus all 16 combinations
 of affine and object mode. OAM submission is intercepted. These checks
 cover tile and attribute memory, leaving final screen composition open.
+
+##### Description palette indices
+
+**Verified in Unicorn.** In Japanese descriptions, `@T0` preserves
+the main glyph's four-bit indices. With `@T1` or `@T2`, the game halves
+each index, rounding down. The small reading above the glyph switches
+from index 15 to 1 in the panel setup below. The visible colors still
+depend on the palette loaded by the scene.
+
+* The digit goes into `gTextState[0]`. At 0x02002F60 the game copies
+  128 bytes to 0x020B25EC. The call at 0x02002F74 reaches 0x02002F1C,
+  which leaves the buffer intact for zero. Otherwise each byte becomes
+  `(value >> 1) & 0x77`. The mask prevents the high nibble's low bit
+  from crossing into the other pixel.
+* For the reading, 0x02003568 checks the word at `gTextState + 4`
+  (byte offsets). If set, it uses the word at +0x28. With that override
+  clear, the load at 0x0200358A selects index 1 for a nonzero tag and
+  the word at +0x18 for zero. The test starts with 15 at +0x18.
+
+The [panel replay](../tools/check_card_info_text.py) tests all 256
+packed bytes with lengths 0, 128 and 256 and guards at both ends.
+It then draws code 0x82A0 as both base and reading on the background
+and sprite paths. It compares the final 72-byte [FW glyph](formats/fw_font.md)
+and the first seven rows of LC08 pixels, including two adjacent spans
+that switch the tag in either direction. The eighth row can overlap
+the main outline. These checks pass on the base, mod and 17 shifted
+layouts. The remaining step is to follow the full loop at 0x02022380
+from the mask and description fragments through page changes.
 
 #### Card panel icons
 

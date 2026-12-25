@@ -3923,8 +3923,9 @@ The overall limit at `gGameState + 0xBB8` loses one plus the word at
 +0x2C per update. Automatic placement starts at the [mode 1 limit](formats/rpg_ws.md#deck-selection-in-0xa81)
 of 144,000 and ends at 143,950. Manual placement starts at 43 and
 uses a step of two. It reaches one at tick 21 and stays there. The
-word at 0x0229DC94 + 0xC4 is zero. Expiry with that word at 0xFFFF,
-the full frame loop and the final screen in play remain open.
+word at 0x0229DC94 + 0xC4 is zero. A [separate replay](#overall-duel-clock-expiry)
+checks the expiry path when initialization leaves 0xFFFF there.
+The full frame loop and the final screen in play remain open.
 
 **Negative checks.** In emulated memory, independently skip the
 control call, cursor store, delay store, palette copy, either toggle
@@ -3933,6 +3934,70 @@ or drop the active press from the highlight. For the clock, skip the
 call, force a step of one, skip the decrement store or skip the clamp.
 All 13 changes failed checks on the base, `shift-ov003` and
 `shift-handoff` links.
+
+#### Overall duel clock expiry
+
+```sh
+python tools/check_duel_expiry.py build/eur build/eur/shift-ov003
+```
+
+The [replay](../tools/check_duel_expiry.py) starts in the ARM setup
+branch at 0x021453C8 and stops at 0x021455D4. It supplies the mode,
+player fields and empty deck buffers. It intercepts the six display
+notifications at 0x0219C99C and checks the two initial life totals of
+8,000 and the arguments of the other four notifications. The game writes
+the opening queue. Command 1 precedes two draws of five cards, one
+for each side, with the turn player first. Each row runs for both
+players. In modes 3 and 4 the test assigns the first turn to the
+other player.
+
+| Mode at `gGameState + 0xB80` | Input | Thumb entry | Commands after both draws | Guard |
+| --- | --- | --- | --- | --- |
+| 1 | +0xBBC clear | 0x0219B1AC | None | 0xFFFF |
+| 1 | +0xBBC set | 0x0219B21C | None | 0xFFFF |
+| 2 | Player byte clear | 0x0219B1BC | 9 | 0 |
+| 2 | Player byte set | 0x0219B2D8 | 0x43, 0x8043, 0x13, 9 | 0 |
+| 3 and 4 | +0xBBC clear | 0x0219B2C4 | 0x43, 0x8043, 0x13 | 0xFFFF |
+| 3 and 4 | +0xBBC set | 0x0219B33C | 0x43, 0x8043, 0x13 | 0xFFFF |
+
+The player byte is at `gDuelSetup + 0x2D0 + side`. Command 9 carries
+the turn player in bit 15. The two 0x43 commands and 0x13 reference
+CID 0x0D48. The word at 0x0229DC94 + 0xC4 is also 0x0229DD14 + 0x44.
+The store at 0x0219B0C8 sets it to 0xFFFF. Both mode 2 paths clear
+it after the shared setup.
+
+**Clock updates.** Enable the clock with one tick left and call from
+0x02145FDC twice per setup. The opening queue blocks both player
+queries. At 0x02143474 a positive overall limit loses the frame step.
+A result of one or less is clamped to one. The game then takes the
+following steps.
+
+1. For a guard of exactly 0x0000FFFF, call 0x0219EFCC. It adds one
+   to the value read at 0x02298E58 + 0x38 if 0x0229DD14 + 0x64 is
+   nonzero and the word at 0x0229911C indexed by the player at
+   0x0229DD14 + 0x38 equals 2. A positive sum stops the request.
+2. When 0x0219EFCC returns zero, raise the signed counter at
+   0x022943F8 + 0x124 to at least one and call 0x0219CEE0.
+3. That call checks the word at 0x02298E58, the same guard and the
+   request flag at 0x0229DD14 + 0x3C. If the guard still equals
+   0xFFFF and the other two words are zero, 0x0219CF00 writes one
+   to the flag. The second update reaches the helper but leaves
+   the flag alone.
+
+The 16 setups and 52 updates include a disabled clock, nonpositive
+limits, a two-tick step, a guard of 0x1FFFF, both player indices and
+independent blockers. The test watches the calls and stores, including
+the intermediate decrement before the clamp. It stops before the
+consumer of the flag. It does not simulate an entire timed duel.
+
+**Relocations and negative tests.** The ten Thumb functions add 38
+calls and 26 distinct RAM literals to the [shift check](../tools/check_shift.py).
+Removing each record separately failed all 64 checks. On the base,
+`shift-ov003` and `shift-handoff` links the replay rejected ten changes
+in memory per link. They skipped either guard store, bypassed the
+guard comparison, skipped either Thumb call or the counter store,
+changed the player mode or sum input, reversed the flag test or
+suppressed the final flag store.
 
 #### Hand card previews
 

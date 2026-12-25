@@ -294,7 +294,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    markers, stat tiles, rotation indices and both OAM transfers in 62
    summons per build. The [input and clock checks](shift.md#summon-controls-and-countdown)
    follow touch release, cancellation, SELECT and eight running countdowns.
-   Verify the timeout path, the other effects and both cards in play.
+   The [expiry check](shift.md#overall-duel-clock-expiry) follows
+   the opening queue and first timeout request in four modes.
+   Trace the consumer of the request and verify the resulting
+   screen, the other effects and both cards in play.
    Check whether a full queue is reachable in play. The producer of
    notification 46 is still unknown.
    Verify attacks, playable responses and a full turn in game.

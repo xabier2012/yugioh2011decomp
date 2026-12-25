@@ -1938,6 +1938,38 @@ def check_duel_frame_relocations(start, image, records, ranges=DUEL_FRAME_RANGES
                 sys.exit(f"ov003 duel frame {site:#010x}: expected {kind} to {target:#010x} in {owner}, got {actual}")
 
 
+# Thumb setup and expiry functions, stopping before each literal pool.
+DUEL_CLOCK_CODE = (
+    (0x0219B020, 0x0219B17C), (0x0219B1AC, 0x0219B1BA),
+    (0x0219B1BC, 0x0219B210), (0x0219B21C, 0x0219B258),
+    (0x0219B264, 0x0219B2AC), (0x0219B2C4, 0x0219B2D6),
+    (0x0219B2D8, 0x0219B330), (0x0219B33C, 0x0219B34A),
+    (0x0219CEE0, 0x0219CF28), (0x0219EFCC, 0x0219EFF8),
+)
+
+
+def check_duel_clock_relocations(start, image, records, ranges=DUEL_CLOCK_CODE):
+    """Require the Thumb calls and overlay-local data pointers used to set up and expire the clock."""
+    for lo, hi in ranges:
+        for pc in range(lo, hi, 2):
+            opcode, = struct.unpack_from("<H", image, pc - start)
+            if opcode & 0xF800 == 0xF000:
+                site = pc
+                kind = "thumb_call"
+            elif opcode & 0xF800 == 0x4800:
+                site = ((pc + 4) & ~3) + (opcode & 0xFF) * 4
+                if site + 4 > start + len(image):
+                    sys.exit(f"ov003 duel clock {pc:#010x}: literal outside overlay")
+                if not 0x02000000 <= word(image, site - start) < 0x02400000:
+                    continue
+                kind = "load"
+            else:
+                continue
+            target = destination(kind, site, word(image, site - start))
+            if records.get(site) != (kind, target, "overlay(3)"):
+                sys.exit(f"ov003 duel clock {site:#010x}: expected {kind} to {target:#010x} in overlay 3")
+
+
 def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
     module = "main" if folder.name == "arm9" else folder.name
     stem = "arm9" if module == "main" else module
@@ -1965,7 +1997,7 @@ def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
         fields = dict(item.split(":", 1) for item in line.split())
         address = int(fields["from"], 0)
         kind = fields["kind"]
-        if module == "ov003" and kind in ("arm_call", "arm_call_thumb", "load"):
+        if module == "ov003" and kind in ("arm_call", "arm_call_thumb", "thumb_call", "load"):
             target = int(fields["to"], 0) + int(fields.get("add", "0"), 0)
             frame_records[address] = kind, target, fields.get("module", "main")
         if module == "ov003" and kind == "thumb_call":
@@ -2007,6 +2039,7 @@ def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
     if module == "ov003":
         check_hand_calls(start, original, calls)
         check_duel_frame_relocations(start, original, frame_records)
+        check_duel_clock_relocations(start, original, frame_records)
     return count
 
 

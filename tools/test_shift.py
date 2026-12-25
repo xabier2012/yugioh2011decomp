@@ -8,6 +8,7 @@ from check_shift import (
     Layout,
     check_callbacks,
     check_caption_pointers,
+    check_duel_clock_relocations,
     check_duel_frame_relocations,
     check_gx_dma,
     check_main_indices,
@@ -43,6 +44,27 @@ def test_secure_crc_with_opaque_prefix():
 ])
 def test_branch_destination(kind, address, instruction, target):
     assert destination(kind, address, instruction) == target
+
+
+def test_duel_clock_checks_thumb_calls_and_shared_literals():
+    start = 0x02141700
+    # Two Thumb LDRs at different alignments share +12. The last LDR reads a constant.
+    image = struct.pack("<6H2I", 0x4802, 0xF000, 0xF800, 0x4901, 0x4A01, 0x4770, 0x0229DD14, 0xFFFF)
+    ranges = [(start, start + 12)]
+    records = {start + 2: ("thumb_call", start + 6, "overlay(3)"),
+               start + 12: ("load", 0x0229DD14, "overlay(3)")}
+    check_duel_clock_relocations(start, image, records, ranges)
+    for site, (kind, target, owner) in records.items():
+        for replacement in (None, (kind, target + 4, owner), (kind, target, "main"), ("arm_call", target, owner)):
+            broken = records.copy()
+            if replacement is None:
+                del broken[site]
+            else:
+                broken[site] = replacement
+            with pytest.raises(SystemExit, match=f"duel clock {site:#010x}"):
+                check_duel_clock_relocations(start, image, broken, ranges)
+    with pytest.raises(SystemExit, match="literal outside overlay"):
+        check_duel_clock_relocations(start, image[:-1], records, ranges)
 
 
 def test_duel_frame_requires_calls_and_ram_literals():

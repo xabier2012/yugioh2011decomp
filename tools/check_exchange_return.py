@@ -1,0 +1,170 @@
+"""Follow the exchange result from overlay 8 to the first field dispatcher tick."""
+
+import argparse
+import struct
+from pathlib import Path
+
+import fw_font
+import lcfont
+import pac
+from check_display_cells import ARGS, expect
+from check_exchange_menu import COLLECTION_SIZE, FADE, FILES, WORK, ExchangeMenu
+from check_shift import overlays
+from unicorn import UC_HOOK_CODE
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
+
+MENU = "func_ov008_0215096c"
+FIELD = "func_ov031_0215f568"
+# Keep the stage table, screen reset, manager allocations and step initialization live.
+SKIP_INIT = (
+    "NNS_G3dInit", "func_ov031_0215e708", "func_ov031_0215f3b8",
+    "func_ov028_0214fcac", "func_ov031_02168204",
+)
+
+
+class ReturnMenu(ExchangeMenu):
+    def watch(self, name, handler):
+        pc = self.addr[name]
+        self.cpu.hook_add(UC_HOOK_CODE, handler, name, begin=pc, end=pc)
+
+    def words(self, base, *offsets):
+        return tuple(self.word(base + off) for off in offsets)
+
+    def check_payment(self, trade):
+        expect("pending CID", self.cpu.mem_read(self.variable, 2), trade.variable)
+        expect("paid collection", self.cpu.mem_read(self.collection, COLLECTION_SIZE) == trade.paid, True)
+
+    def leave(self, trade, enabled):
+        cpu, addr = self.cpu, self.addr
+        outer = addr["data_ov008_021fd138"]
+        side = addr["data_ov008_0221cbb4"]
+        overlay = addr["gOverlayState"]
+        # The selection replay uses isolated work RAM. Resume with its state in
+        # the slot used by the outer dispatcher and the other panel still live.
+        cpu.mem_write(addr["data_ov008_0221bc1c"], bytes(cpu.mem_read(WORK, 0x720)))
+        self.store(FADE + 0xDC, -1)
+        self.store(outer, 4, 119, 0, 9)
+        expect("panel exit requested", self.word(side + 0x34), 1)
+        self.store(side, 1, 16)
+        self.store(addr["data_020b908c"] + 0xAC, 8 | int(enabled) << 16)
+        self.store(overlay, 7, 8)
+        self.store(addr["gOverlayContext"], self.word(overlay + 0x2C))
+        self.store(addr["gFileSettings"] + 4, 0)
+        for offset, value in ((0x10, 1), (0x14, 8), (0x1C, 1), (0x34, 1), (0x48, 1)):
+            self.store(overlay + offset, value)
+        self.call("Overlay_SetCallback", addr[MENU])
+        # These four tables came from fixed RAM in bind_cards and ExchangeMenu.
+        tables = [0x02280000, 0x02290000, FILES + 0x1000, FILES + 0x20000]
+        released = []
+
+        def free(uc, pc, size, name):
+            ptr = uc.reg_read(ARGS[0])
+            if ptr in tables:
+                released.append(ptr)
+                uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+        self.watch("Heap_Free", free)
+        cpu.ctl_flush_tb()
+        states = [(4, 119, 9), (3, 0, 9), (1, 0, 1), (5, 0, 1)]
+        for stage, counter, flag in states:
+            expect("menu tick", self.call_entry(self.word(addr["gGameState"]), limit=3000000), 0)
+            expect("outer menu", self.words(outer, 0, 4, 12), (stage, counter, flag))
+            expect("panel state", self.words(side, 0, 4), (2, 1))
+            self.check_payment(trade)
+            if stage != 5:
+                expect("no early request", self.words(overlay, 0, 4, 0x20, 0x24), (7, 8, 0, 0))
+        expect("released menu tables", released, tables)
+        request = (31, 28, 1, addr[FIELD]) if enabled else (7, 8, 0, 0)
+        expect("return request", self.words(overlay, 0, 4, 0x20, 0x24), request)
+        if enabled:
+            expect("previous menu", self.word(addr["gOverlayContext"] + 4), 7)
+        else:
+            expect("end of menu table", self.call_entry(addr[MENU]), 1)
+            self.call("Overlay_ApplyTransition")
+            expect("unchanged callback", self.word(addr["gGameState"]), addr[MENU])
+            self.check_payment(trade)
+
+    def transfer(self, cpu, pc, size, name):
+        a, b, c = (cpu.reg_read(reg) for reg in ARGS[:3])
+        if name == "FS_LoadOverlayInfo":
+            self.io.append(("info", b, c))
+            cpu.mem_write(a, struct.pack("<4I", *self.table[f"ov{c:03}"][:4]))
+        elif name == "func_02036d28":
+            self.io.append(("load", a))
+            module = f"ov{a:03}"
+            start, length, bss = self.table[module][1:4]
+            image = (self.root / f"build/arm9_{module}.bin").read_bytes()
+            expect(module + " length", len(image), length)
+            cpu.mem_write(start, image + bytes(bss))
+            cpu.ctl_remove_cache(start, start + length + bss)
+        elif name == "FS_UnloadOverlay":
+            self.io.append(("unload", a, b))
+        elif name == "FS_SetDefaultDMA":
+            self.io.append(("dma", a))
+        else:
+            self.io.append((name,))
+        cpu.reg_write(ARGS[0], 1)
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    def enter(self, root, table, trade):
+        self.root, self.table, self.io = root, table, []
+        cpu, addr = self.cpu, self.addr
+        state = addr["gOverlayState"]
+        self.store(0x02FFFDC4, 0x02390000)  # Main arena high.
+        for name in ("Overlay_Clear41Callbacks", "FS_LoadOverlayInfo", "FS_UnloadOverlay",
+                     "func_02036d28", "FS_SetDefaultDMA", "DC_StoreAll"):
+            self.watch(name, self.transfer)
+        self.call("Overlay_ApplyTransition", limit=500000)
+        expect("load order", self.io, [
+            ("Overlay_Clear41Callbacks",), ("unload", 0, 41), ("info", 0, 31), ("info", 0, 47),
+            ("unload", 0, 1), ("unload", 0, 8), ("dma", 2), ("load", 31), ("dma", 2),
+            ("load", 28), ("DC_StoreAll",),
+        ])
+        expect("loaded IDs", self.words(state, 0x10, 0x14, 0x1C, 0x20, 0x24, 0x48), (31, 28, 1, 0, 0, 0))
+        heap = sum(table["ov031"][1:4])
+        expect("new field heap", (self.word(state + 0x2C), self.word(addr["gOverlayContext"])), (heap, heap))
+        expect("field callback", self.word(addr["gGameState"]), addr[FIELD])
+        self.check_payment(trade)
+        self.io.clear()
+        cpu.mem_map(0x06800000, 0xA4000)
+        cpu.mem_map(0x027E0000, 0x4000)
+        for name in SKIP_INIT:
+            self.watch(name, self.transfer)
+        expect("field tick", self.call_entry(self.word(addr["gGameState"]), limit=1000000), 0)
+        expect("field initialization", self.io, [(name,) for name in SKIP_INIT])
+        expect("field stage", self.word(addr["gDuelSetup"] + 0x64), 1)
+        managers = self.words(addr["data_ov031_021982f0"], 4, 0)
+        scene, step = self.words(addr["data_ov031_021982f8"], 4, 8)
+        expect("field allocations", [self.word(p - 12) for p in (*managers, scene, step)], [1600, 1600, 420, 8])
+        expect("first field step", self.word(step), 2)
+        self.check_payment(trade)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("links", type=Path, nargs="+")
+    args = parser.parse_args()
+    files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
+    cards = dict(pac.parse_pac(files["Data_arc_pac/bin2.pac"]))
+    fonts = tuple(dict(pac.parse_pac(files[path])) for path in (fw_font.ARCHIVE, lcfont.ARCHIVE))
+    for root in args.links:
+        table = overlays((root / "yugioh2011_eur.nds").read_bytes())
+        for lang, enabled in (("j", False), ("j", True), ("e", True), ("g", True)):
+            old, seed = (0x2098, 1464) if lang == "e" else (0x2044, 940)
+            menu = ReturnMenu(root, cards, fonts, lang, old, seed, empty=lang == "g")
+            menu.open()
+            draw, cid = {"j": (3420, 0x2098), "e": (3344, 0x2044), "g": (None, 0)}[lang]
+            if lang == "e":
+                menu.tick(touch=(92, 120, True))
+                menu.tick(touch=(92, 120, False), draw=draw)
+            else:
+                menu.tick(1, draw=draw)
+            trade = menu.close(0, [0x4A], cid)
+            menu.leave(trade, enabled)
+            if enabled:
+                menu.enter(root, table, trade)
+        print(f"{root} OK: 4 menu exits, 1 disabled return, 3 field transitions, 3 field starts")
+
+
+if __name__ == "__main__":
+    main()

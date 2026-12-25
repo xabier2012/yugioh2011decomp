@@ -3,11 +3,13 @@
 import json
 import struct
 import zlib
+from dataclasses import dataclass
 
 import fw_font
 import game_text
 import lcfont
 import pac
+from card_prop import RECORD_COUNT
 from check_display_cells import ARGS, expect
 from check_fw_font import FontCache
 from check_story_rewards import CARDS
@@ -39,6 +41,18 @@ LABELS = {
     "s": (77, 22, 187, 0x9911B2E1),
     "k": (80, 23, 143, 0x1293C6FE),
 }
+
+
+COLLECTION = 0x906
+FLAGS = RECORD_COUNT // 2
+COLLECTION_SIZE = FLAGS + RECORD_COUNT
+
+
+@dataclass(frozen=True)
+class Trade:
+    variable: bytes
+    before: bytes
+    paid: bytes
 
 
 def bind_cards(m, root, cards):
@@ -95,7 +109,17 @@ class ExchangeMenu(FontCache):
         self.store(WORK + 0x6F0, seed)
         cpu.mem_write(table + 0x12954, struct.pack("<H", int(not empty)))
         cpu.mem_write(table + 0x1B860, struct.pack("<H", old))
-        self.call("Card_SetOwnedCount", old, 1)
+        # Both selected cards have even indices. Use nonzero neighbors and an
+        # unrelated flag bit to detect writes outside the card being changed.
+        self.collection = addr["gSaveProfile"] + COLLECTION
+        initial = bytearray(COLLECTION_SIZE)
+        for cid, (index, _, _) in CARDS.items():
+            expect("even card index", index % 2, 0)
+            count = 1 if cid == old else (8 if lang == "e" else 0)
+            initial[index // 2] = 0x50 | count
+            initial[FLAGS + index] = 0x21 if count else 0x20
+        self.before = bytes(initial)
+        cpu.mem_write(self.collection, self.before)
         cpu.mem_write(self.variable - 2, struct.pack("<3H", 7, 123, 8))
         for name in (*SKIP, "TextPage_Render", "GameText_Get", "Script_Start", "Script_Stop",
                      "Card_GetCid", "Card_RemoveCopies", "Save_SetVariable"):
@@ -185,6 +209,10 @@ class ExchangeMenu(FontCache):
         expect("copies retained", self.call("Card_GetOwnedCount", self.old), int(choice != 0 or self.empty))
         expect("save field", self.cpu.mem_read(self.variable - 2, 6),
                struct.pack("<3H", 7, new if choice == 0 else 123, 8))
+        expected = bytearray(self.before)
+        if choice == 0 and not self.empty:
+            expected[CARDS[self.old][0] // 2] -= 1
+        expect("paid collection", self.cpu.mem_read(self.collection, COLLECTION_SIZE) == expected, True)
         expect("fade requested", self.word(WORK + 0x154), int(choice == 0))
         expect("exit route", self.word(WORK + 0x110), 0 if choice == 0 else 9)
         if choice != 0:
@@ -200,7 +228,9 @@ class ExchangeMenu(FontCache):
             expect("script flag", self.call("ScriptState_GetVar", 0), int(frame == 12))
         self.tick(done=True)
         expect("single trade", self.calls, calls)
-        return bytes(self.cpu.mem_read(self.variable, 2))
+        paid = bytes(self.cpu.mem_read(self.collection, COLLECTION_SIZE))
+        expect("collection after fade", paid == expected, True)
+        return Trade(bytes(self.cpu.mem_read(self.variable, 2)), self.before, paid)
 
 
 def edited_prompt(root, cards, fonts):

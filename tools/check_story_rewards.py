@@ -243,23 +243,25 @@ class RewardDisplay:
             print(f"{branch.label}: {self.path}, {len(self.tiles)} picture bytes, two palette copies")
 
 
-def collect_card(branch, stem, lang, cid, index, sprites):
-    """Run 0x556 and 0x557 with one isolated collection and a nonzero neighboring count."""
+def collect_card(branch, stem, lang, cid, index, sprites, *, keep_collection):
+    """Run 0x556 and 0x557 with a seeded collection or the one left by the exchange."""
     story, cpu = branch.story, branch.cpu
     start = story.addr["gSaveProfile"] + 0x906
     saved = bytes(cpu.mem_read(start, RECORD_COUNT // 2 + RECORD_COUNT))
     # Both sample cards have even indices. Preserve the high nibble and
     # exercise first acquisition, repeat acquisition and the nine-copy limit.
-    count = (0, 1, 8, 9)[LANGUAGES.index(lang) % 4]
     check("even reward index", index % 2, 0)
     copies = index // 2
     flags = RECORD_COUNT // 2 + index
     expected = bytearray(saved)
-    expected[copies] = 0xA0 | count
-    # Seed unrelated bits, with the acquired bit set only for existing copies.
-    expected[flags] = 0x21 if count else 0x20
+    if not keep_collection:
+        count = (0, 1, 8, 9)[LANGUAGES.index(lang) % 4]
+        expected[copies] = 0xA0 | count
+        expected[flags] = 0x21 if count else 0x20
+    count = expected[copies] & 15
     try:
-        cpu.mem_write(start, bytes(expected))
+        if not keep_collection:
+            cpu.mem_write(start, bytes(expected))
         slot, show, grant, _ = CARD_CALLS[stem]
         branch.expect(show, 0x556, slot, cid)
         display = RewardDisplay(story, cid, slot)
@@ -272,15 +274,18 @@ def collect_card(branch, stem, lang, cid, index, sprites):
         branch.expect(grant, 0x557, cid, 1, resume=RESUME)
         with card_tables(story, lang, cid, index, grant=True):
             branch.finish()
-        expected[copies] = 0xA0 | min(count + 1, 9)
-        expected[flags] = 0x23 if count else 0x2B
+        expected[copies] = (expected[copies] & 0xF0) | min(count + 1, 9)
+        if not (expected[flags] & 1):
+            expected[flags] |= 8
+        expected[flags] |= 1
         if cpu.mem_read(start, len(expected)) != expected:
             raise SystemExit(f"unexpected collection change for {cid:#x} with {count} copies")
     finally:
-        cpu.mem_write(start, saved)
+        if not keep_collection:
+            cpu.mem_write(start, saved)
 
 
-def select_reward(branch, stem, cid, repeat, lang, index):
+def select_reward(branch, stem, cid, repeat, lang, index, *, keep_collection=False):
     """Follow SI from the script prologue through the display, grant and text selector."""
     if stem == "dae05":
         branch.expect(0x7AC9, 0x901, 0x29CB, start=0x7AC2)
@@ -315,7 +320,7 @@ def select_reward(branch, stem, cid, repeat, lang, index):
 
     sprites = RewardSprites(branch, stem, CARD_CALLS[stem][0])
     sprites.load()
-    collect_card(branch, stem, lang, cid, index, sprites)
+    collect_card(branch, stem, lang, cid, index, sprites, keep_collection=keep_collection)
     presentation(branch, (0x980, 0x1AB if stem == "bad09" else 0x1AA))
     selector = CARD_CALLS[stem][3]
     sprites.wait(selector - 5, 60, 0)

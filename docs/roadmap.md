@@ -527,10 +527,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     survive until the heap change. Verify the edited portrait, balance,
     button, cursor and save prompt in play. The [card exchange check](formats/rpg_ws.md#card-exchange-and-scene-cleanup)
     renders the confirmation prompt in seven languages and checks
-    cancellation, touch and button input. It passes variable 48 from
-    overlay 8 to an isolated replay of `car02` and follows both reward
-    controllers through the group sweep. Verify
-    the live overlay switch and the exchanged collection across a save.
+    cancellation, touch and button input. The return through overlays
+    31 and 28 reaches field step 2. A separate `car02` replay checks
+    the collection through the grant, cleanup and interrupted, retry
+    and normal loads. Follow the field callback from step 2 to the
+    script and confirm the exchange and save in play.
     The French `tow04` message 61 has only been checked in a separate text
     box. Find its caller.
     Verify which entries run in play before interpreting missing paths

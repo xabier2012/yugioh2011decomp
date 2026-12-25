@@ -1902,11 +1902,33 @@ generator, and 0x021591C8 takes the remainder modulo 4,306.
 | Empty list | 6310 | No draw | 0 |
 
 An accepted draw removes one old copy. The empty list preserves it.
-The test copies just the two bytes of variable 48 from the resulting
-save buffer into a separate overlay 31 instance before loading
-`car02`. It checks zero and both sample CIDs. Zero skips the grant
-and keeps flags 0x272E and 0x2730 set. Both nonzero cases reach the
-[card display and grant](#reward-graphics-in-command-0x556).
+The [menu replay](../../tools/check_exchange_menu.py) compares all
+6,459 collection bytes at profile offsets 0x906–0x2240. It seeds a
+neighbor count of five in the upper nibble and bit 5 in the flags.
+Payment changes only the lower nibble for the offered card, from one
+to zero. Declining or submitting an empty list leaves every byte intact.
+
+The [return replay](../../tools/check_exchange_return.py) puts the
+finished selection in the work area at 0x0221BC1C. It supplies the
+second panel in stage 1 with its exit request set by the selection.
+The outer callback at 0x0215096C waits for both panels, then advances
+through stages 3, 1 and 5. The four fixed GAME and card buffers are
+released in order. With selector 8 and the adjacent halfword at
+0x020B908C + 0xAE clear, the next tick returns one without a request.
+With the halfword set, the callback requests indices 31 and 28.
+
+The linked loader drops overlay 41, queries 31 and 47, rebuilds the
+heap at the end of 31 and replaces overlays 1 and 8 with 31 and 28.
+The test supplies the images, clears BSS and runs 0x0215F568. The
+first tick leaves two 1,600-byte managers, a 420-byte context and
+an eight-byte step buffer set to 2. The CID and paid collection
+survive. This check intercepts file I/O, graphics setup and the final
+call at 0x02168204. It stops before the field resumes the script.
+
+In a separate overlay 31 instance, the test copies variable 48 and
+the paid collection from the prompt replay before loading `car02`.
+Zero skips the grant and keeps flags 0x272E and 0x2730 set. Both
+nonzero cases reach the [card display and grant](#reward-graphics-in-command-0x556).
 
 After releasing the card banks, `car02` loads `data/npc47_bu01_R`
 into slot 1 at 0x322E. The new controller replaces the slot pointer.
@@ -1926,20 +1948,36 @@ then the two VRAM managers are freed before the group sweep.
 eight with the slot 0 card, and nine with the slot 1 card and portrait.
 Group 3 survives until the old heap is destroyed.
 
+After the sweep, the Japanese selection gives the first copy of
+0x2098 with flags 0x2B. The English selection gives the ninth copy
+of 0x2044 with flags 0x23. The empty German list leaves the collection
+intact. For each case the test transfers the collection and story to
+the [save replay](../../tools/check_story_save.py) with a private
+64 KiB cartridge image. It commits the initial and final states.
+Restoring the old directory after the second write recovers the
+original collection, variable 48 and both flags. Publishing the new
+directory lets the retry path load the new collection while leaving
+a story marker untouched. A normal load restores the new collection
+and the script's final variables.
+
 ```sh
+python tools/check_exchange_return.py build/eur build/eur/shift-ov031
 python tools/check_reward_exit.py build/eur build/eur/shift-ov031
 ```
 
-All 19 links checked six direct selections, seven stock prompts, one
-edited prompt, four exits and 33 group releases each. The base, `shift-ov031` and `shift-handoff`
-checks each rejected 14 changes in the menu and fade, in addition to
-11 earlier changes across the direct selection, bank releases,
-variable clear and group sweep. The replay uses an isolated collection,
-a supplied story path and controlled overlay I/O. It skips unrelated
-card and list updates, two frame graphics loads and sound playback.
-Choosing the original list, switching between overlays 8 and 31,
-saving and reloading the collection and reaching the next scene
-in play remain open.
+All 19 links checked four menu exits, three field starts, six direct
+selections, seven stock prompts, one edited prompt, four scene exits,
+33 group releases and six commits each. The base, `shift-ov031` and
+`shift-handoff` checks each rejected five changes to panel and field
+calls, 14 changes in the menu and fade and 11 earlier changes across
+selection, bank releases, variable clearing and the group sweep.
+The base, `shift` and `shift-ov031` checks each detected 21 corruptions
+of collection or story RAM after the three kinds of load.
+
+The replay supplies the list and story path. It skips unrelated card
+and list updates, two frame graphics loads, sound playback and the
+milestone update. Choosing the list, reaching `car02` directly from
+field step 2 and saving and reloading the exchange in play remain open.
 
 ##### DP prices and deductions
 

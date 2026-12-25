@@ -2,17 +2,28 @@
 
 import argparse
 import struct
+from contextlib import ExitStack
 from pathlib import Path
 
 import pac
 from check_display_cells import ARGS, Machine, expect
-from check_exchange_menu import OFFSET, VARIABLE, WORK, bind_cards, verify_menu
-from check_rpg_paths import RETURN, STACK
+from check_exchange_menu import (
+    COLLECTION,
+    COLLECTION_SIZE,
+    FLAGS,
+    OFFSET,
+    VARIABLE,
+    WORK,
+    bind_cards,
+    verify_menu,
+)
+from check_rpg_paths import RETURN, STACK, Replay
 from check_shift import overlays
 from check_story_choice import RESUME
 from check_story_dialogue import check_dialogue
 from check_story_exit import NONE, REQUESTS, Exit
 from check_story_rewards import CARDS, REWARDS, card_tables, presentation, select_reward
+from check_story_save import DIR_SIZE, DIRECTORIES, LOCK, STORY_SIZE, StorySave
 from check_story_text import play_caption
 from message_text import LANGUAGES
 from unicorn import UC_HOOK_CODE
@@ -76,19 +87,66 @@ def exchange(root, cards):
     return results
 
 
+def verify_trade_save(root, trade, collection, story, cid):
+    """Use a fresh cartridge for each exchange, including the empty list."""
+    with ExitStack() as hooks:
+        save = StorySave(Replay(root), hooks)
+        save.store(save.addr["gSaveLockId"], LOCK)
+        save.call("Save_ResetDirectory")
+        copies = save.profile + COLLECTION
+        keys = (VARIABLE, 0x272E, 0x2730)
+
+        def commit(step, expected):
+            save.mark(step)
+            before = save.backup.copy()
+            expect("commit trade", save.call("Save_CommitStory"), 0)
+            save.check_commit(step, 0, before)
+            expect("unchanged collection", save.cpu.mem_read(copies, COLLECTION_SIZE) == expected, True)
+
+        def load(step, retry, expected, variables):
+            # Retry reads the profile only. Distinguish stale story RAM from a normal load.
+            save.cpu.mem_write(save.story, bytes(STORY_SIZE))
+            save.call("Save_SetVariable", VARIABLE, 321)
+            save.load(step, 0, retry)
+            expect("loaded collection", save.cpu.mem_read(copies, COLLECTION_SIZE) == expected, True)
+            expect("loaded story", [save.call("Save_GetVariable", key) for key in keys], variables)
+
+        save.cpu.mem_write(copies, trade.before)
+        for key, value in zip(keys, (123, 1, 1)):
+            save.call("Save_SetVariable", key, value)
+        commit(0, trade.before)
+        # Snapshot between writing the second profile and publishing its directory.
+        directory = DIRECTORIES[0]
+        old = save.backup[directory:directory + DIR_SIZE]
+        save.cpu.mem_write(copies, collection)
+        save.cpu.mem_write(save.story, story)
+        commit(1, collection)
+        new = save.backup[directory:directory + DIR_SIZE]
+        save.backup[directory:directory + DIR_SIZE] = old
+        load(0, False, trade.before, [123, 1, 1])
+        save.backup[directory:directory + DIR_SIZE] = new
+        load(1, True, collection, [321, 0, 0])
+        load(1, False, collection, [0, int(not cid), int(not cid)])
+
+
 class RewardExit(Exit):
     """Run the card and portrait commands, then request the field exit without a menu."""
 
-    def verify_reward(self, root, table, stem, cid, value):
+    def verify_reward(self, root, table, stem, cid, value, *, trade=None):
         self.table = table
         self.cid = cid
         self.owner = self.addr["data_ov031_021c9eac"]
         self.cpu.mem_map(0x01FF8000, 0x8000)
         self.cpu.mem_write(0x01FF8000, (root / "build/itcm.bin").read_bytes())
         self.cpu.mem_map(0x02FFF000, 0x1000)
-        # Separate machines stand in for the overlay switch. Transfer just the two save bytes.
+        # The overlay switch is still modeled by passing the two persistent fields.
+        self.trade = trade
+        if trade:
+            self.cpu.mem_write(self.addr["gSaveProfile"] + COLLECTION, trade.paid)
         self.cpu.mem_write(self.addr["gStorySave"] + OFFSET, value)
         self.story_requests(stem, False)
+        if trade:
+            verify_trade_save(root, trade, self.collection, self.saved_story, cid)
         return self.swept
 
     def portrait(self, sprites):
@@ -131,7 +189,7 @@ class RewardExit(Exit):
 
         index = CARDS[cid][0]
         body, call, following = REWARDS[stem]
-        sprites = select_reward(b, stem, cid, False, lang, index)
+        sprites = select_reward(b, stem, cid, False, lang, index, keep_collection=self.trade is not None)
         b.expect(call, 0x882, 0xFFFF812C, body, NONE, 0, 1)
         text = check_dialogue(b, ENGLISH, caption=("system", 0x812C, body))
         with card_tables(self, lang, cid, index) as name:
@@ -199,6 +257,16 @@ class RewardExit(Exit):
             expect("manager releases", self.releases[self.release_start:], script_blocks + list(self.managers))
             self.swept = self.transition(10, menu=False)
             expect("group releases", self.swept, 7 + len(controllers))
+            if self.trade:
+                expected = bytearray(self.trade.paid)
+                if self.cid:
+                    index = CARDS[self.cid][0]
+                    # The English prompt gives a ninth copy. The Japanese one gives the first.
+                    expected[index // 2] = 0x59 if self.cid == 0x2044 else 0x51
+                    expected[FLAGS + index] = 0x23 if self.cid == 0x2044 else 0x2B
+                self.collection = bytes(self.cpu.mem_read(addr["gSaveProfile"] + COLLECTION, COLLECTION_SIZE))
+                expect("collection after exit", self.collection == expected, True)
+                self.saved_story = bytes(self.cpu.mem_read(addr["gStorySave"], STORY_SIZE))
 
 
 def main():
@@ -212,11 +280,13 @@ def main():
         table = overlays((root / "yugioh2011_eur.nds").read_bytes())
         direct = exchange(root, cards)
         results = verify_menu(root, files, cards)
-        expect("prompt and direct draws", results, {cid: direct[cid] for cid in (0, *CARDS)})
+        expect("prompt and direct draws", {cid: t.variable for cid, t in results.items()},
+               {cid: direct[cid] for cid in (0, *CARDS)})
         swept = RewardExit(root, files).verify_reward(root, table, "bad09", 0x2098, struct.pack("<H", 123))
         for cid in (0, *CARDS):
-            swept += RewardExit(root, files).verify_reward(root, table, "car02", cid, results[cid])
-        print(f"{root} OK: 6 exchange cases, 7 prompts, 1 edited prompt, 4 exits, 3 cards, 2 portraits, {swept} group releases")
+            swept += RewardExit(root, files).verify_reward(root, table, "car02", cid, results[cid].variable, trade=results[cid])
+        print(f"{root} OK: 6 exchange cases, 7 prompts, 1 edited prompt, 4 exits, 3 cards, 2 portraits, {swept} group releases, "
+              "6 commits, 3 interrupted loads, 3 retries, 3 normal loads")
 
 
 if __name__ == "__main__":

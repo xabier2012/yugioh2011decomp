@@ -6,11 +6,168 @@ import struct
 from pathlib import Path
 
 import fw_font
+import lcfont
 import pac
-from check_display_cells import Machine
+from check_display_cells import ARGS, Machine, expect
 from check_shift import check
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
 
 BASE = 0x02200000
+
+
+class FontCache(Machine):
+    """Run the linked file-backed readers with only the final file read intercepted."""
+
+    def __init__(self, root, members, korean):
+        super().__init__(root, duel=False, hooks=["File_ReadPart"])
+        self.files = {f"font/{name}": raw for name, raw in members.items()}
+        self.files.update({f"lcfont/{name}": raw for name, raw in korean.items()})
+        self.state = self.addr["gTextState"]
+        self.next = {"Latin": 0, "Wide": 0}
+        self.slots = {"Latin": [None] * 32, "Wide": [None] * 32}
+        self.reads = self.hits = 0
+
+    def hook(self, cpu, pc, size, name):
+        path, dest, offset, length = (cpu.reg_read(reg) for reg in ARGS)
+        path = bytes(cpu.mem_read(path, 32)).split(b"\0")[0].decode("ascii")
+        raw = self.files[path.lower()]
+        expect(path + " read in bounds", 0 < length <= len(raw) - offset, True)
+        self.events.append((path, dest, offset, length))
+        cpu.mem_write(dest, raw[offset:offset + length])
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    def advances(self):
+        for height in (8, 10, 12, 14, 8):
+            path = f"font/fw_r{height:02}{height:02}l.bin"
+            prefix = self.files[path][:128]
+            self.events.clear()
+            for code in (0, 1, 254, 255):
+                value = self.call("Font_GetFWLatinAdvance", code, height)
+                check(path + " advance", value, fw_font.unpack(prefix)[code])
+            expect(path + " prefix", self.events, [(path, self.addr["sFontLatinAdvances"], 0, 128)])
+            check(path + " height", int.from_bytes(self.cpu.mem_read(self.state + 32, 4), "little"), height)
+
+    def clear_wide(self):
+        # The overlay 31 caller clears codes only. Check both rings, including the next slots.
+        start = self.addr["sFontWideTags"]
+        end = self.addr["sFontLatinGlyphs"] + 32 * 128
+        before = self.cpu.mem_read(start, end - start)
+        codes = self.addr["sFontWideCodes"] - start
+        before[codes:codes + 64] = bytes(64)
+        self.call("Font_ClearWideCodes")
+        expect("wide code invalidation", self.cpu.mem_read(start, end - start) == before, True)
+        self.slots["Wide"] = [None] * 32
+        self.check_cursors()
+
+    def check_cursors(self):
+        expect("independent cursors", struct.unpack("<II", self.cpu.mem_read(self.state + 16, 8)),
+               (self.next["Latin"], self.next["Wide"]))
+
+    def glyph(self, code, height, language, *, korean_slot=None, shift=0):
+        self.call("Font_SetLanguage", language)
+        latin = language not in (0, 6) or code < 128
+        side = "Latin" if latin else "Wide"
+        key = code & 0xFFFF
+        tag = language << 4 | height
+        slots = self.slots[side]
+        if (key, tag) in slots:
+            index = slots.index((key, tag))
+            miss = False
+        else:
+            index = self.next[side]
+            self.next[side] = (index + 1) % 32
+            slots[index] = (key, tag)
+            miss = True
+        dest = self.addr[f"sFont{side}Glyphs"] + index * 128
+        if korean_slot is None:
+            name = f"fw_r{height:02}{height:02}{'l' if latin else 'a'}.bin"
+            path = "font/" + name
+            font = fw_font.FONTS[name]
+            start = font.offset(code if latin else fw_font.WIDE_CODES[code])
+            length = height * height // 2
+        else:
+            path = f"lcfont/LC_KOR{height}.bin"
+            length = height * 2
+            start = korean_slot * length
+        label = f"{path} {code:#x} language {language}"
+        raw = self.files[path.lower()][start:start + length]
+        if korean_slot is None:
+            # Partial reads preserve the stale tail of a reused slot.
+            expected = raw + self.cpu.mem_read(dest + length, 128 - length)
+        else:
+            expected = expand_korean(raw, height, shift)
+        self.events.clear()
+        check(label + " pointer", self.call("Font_GetFWGlyph", code, height), dest)
+        expect(label + " reads", self.events, [(path, dest, start, length)] if miss else [])
+        expect(label + " pixels", bytes(self.cpu.mem_read(dest, 128)), bytes(expected))
+        self.reads += int(miss)
+        self.hits += int(not miss)
+        self.check_cursors()
+        width = 1 if latin else 2
+        address = self.addr[f"sFont{side}Codes"] + index * width
+        check(label + " key", int.from_bytes(self.cpu.mem_read(address, width), "little"), key)
+        check(label + " tag", self.cpu.mem_read(self.addr[f"sFont{side}Tags"] + index, 1)[0], tag)
+
+    def verify(self):
+        expect("initial reader state", any(self.cpu.mem_read(self.state, 40)), False)
+        self.advances()
+        for code in range(33):
+            self.glyph(code + 32, 14, 1)
+            self.glyph(code + 0x8140, 14, 0)
+        # Revisit the newest, second-oldest and evicted code. Hits never change the cursor.
+        for code in (32, 2, 0):
+            self.glyph(code + 32, 14, 1)
+            self.glyph(code + 0x8140, 14, 0)
+        for height in (8, 10, 12, 14):
+            for language in (0, 1, 2, 6):
+                self.glyph(65, height, language)
+            self.glyph(255, height, 1)
+            for code in (0x8140, 0x817E, 0x8180, 0x83D6, 0x8754, 0x875D, 0x889F):
+                self.glyph(code, height, 0)
+            if height != 8:
+                for code in (0x9FFC, 0xE040, 0xEAA4):
+                    self.glyph(code, height, 0)
+        self.clear_wide()
+        self.glyph(255, 14, 1)
+        self.glyph(0xEAA4, 14, 0)
+        self.korean()
+        return self.reads, self.hits
+
+    def korean(self):
+        for height in (10, 12):
+            # A resident non-Korean FW sheet cannot satisfy a Korean request.
+            self.cpu.mem_write(self.addr["gFontSheets"] + (height // 2 - 4) * 8 + 4, struct.pack("<I", BASE))
+            for alternate in (False, True):
+                self.cpu.mem_write(self.state + 12, struct.pack("<I", alternate))
+                self.clear_wide()
+                for code in lcfont.KOREAN_SYMBOLS:
+                    shift = (3 if height == 10 else 4) if code == 0xA1A4 else 0
+                    self.glyph(code, height, 6, korean_slot=lcfont.korean_slot(code, alternate), shift=shift)
+                for first, last, _ in lcfont.KOREAN_WIDE_RANGES:
+                    for code in (first, last):
+                        self.glyph(code, height, 6, korean_slot=lcfont.korean_slot(code, alternate))
+                for code, slot in ((0xB0A1, 959), (0xB0FE, 1052), (0xB1A1, 1053), (0xC8FE, 3308),
+                                   (0x1007E, 384), (0x2026, 387), (0xA1A3, 360)):
+                    self.glyph(code, height, 6, korean_slot=slot)
+                self.glyph(0x1002E, height, 6, korean_slot=78, shift=4 if height == 10 else 5)
+                self.glyph(0x1B0A1, height, 6, korean_slot=959)
+                self.glyph(0xA3B0, height, 6, korean_slot=499 if alternate else 80)
+                # The alternate flag is absent from the key. It takes invalidation to refresh a digit.
+                self.cpu.mem_write(self.state + 12, struct.pack("<I", not alternate))
+                self.glyph(0xA3B0, height, 6, korean_slot=499 if alternate else 80)
+                self.clear_wide()
+                self.glyph(0xA3B0, height, 6, korean_slot=80 if alternate else 499)
+
+
+def expand_korean(raw, height, shift):
+    """Expand big-endian monochrome rows to the reader's four-bit pixel buffer."""
+    result = bytearray(128)
+    for y, (row,) in enumerate(struct.iter_unpack(">H", raw)):
+        for x in range(16):
+            if (row << shift) & (0x8000 >> x):
+                pixel = y * height + x
+                result[pixel // 2] |= 15 << (4 * (pixel % 2))
+    return result
 
 
 def check_glyph_draws(machine):
@@ -90,7 +247,8 @@ def check_glyph_copy(machine, raw, font, codes):
     return copies
 
 
-def verify(root, members):
+def verify(root, members, korean):
+    reads, hits = FontCache(root, members, korean).verify()
     machine = Machine(root, duel=False, hooks=[])
     addresses = machine.addr
     cpu = machine.cpu
@@ -112,7 +270,7 @@ def verify(root, members):
         word(table + (font.size // 2 - 4) * 8, BASE)
         if font.latin:
             word(state + 0x20, font.size)
-            cpu.mem_write(addresses["data_020b266c"], raw[:font.prefix])
+            cpu.mem_write(addresses["sFontLatinAdvances"], raw[:font.prefix])
             advances = fw_font.unpack(raw[:font.prefix])
         codes = range(256) if font.latin else list(fw_font.WIDE_CODES)[:font.count]
         check(name, len(codes), font.count)
@@ -124,21 +282,21 @@ def verify(root, members):
             check(label, pointer, BASE + font.offset(slot))
             pointers += 1
             if font.latin:
-                check(label, machine.call("func_02002328", code, font.size, limit=500), advances[slot])
+                check(label, machine.call("Font_GetFWLatinAdvance", code, font.size, limit=500), advances[slot])
                 widths += 1
     draws = check_glyph_draws(machine)
     print(f"{root} OK: {pointers} FW glyph pointers, {widths} Latin advances, {draws} ITCM glyph draws, "
-          f"{copies} FW copies")
+          f"{copies} FW copies, {reads} glyph reads, {hits} cache hits")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="link directory, e.g. build/eur")
-    parser.add_argument("--rom", type=Path, help="read font.pac from this ROM")
+    parser.add_argument("--rom", type=Path, help="read font.pac and LCFont.pac from this ROM")
     args = parser.parse_args()
     rom = args.rom or args.root / "yugioh2011_eur.nds"
-    archive = pac.nitrofs_files(rom.read_bytes())[fw_font.ARCHIVE]
-    verify(args.root, dict(pac.parse_pac(archive)))
+    files = pac.nitrofs_files(rom.read_bytes())
+    verify(args.root, dict(pac.parse_pac(files[fw_font.ARCHIVE])), dict(pac.parse_pac(files[lcfont.ARCHIVE])))
 
 
 if __name__ == "__main__":

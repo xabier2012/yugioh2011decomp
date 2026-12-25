@@ -43,8 +43,9 @@ at 0x02005EA4 passes a half-side byte stride to 0x01FF8244.
 
 * Each Latin (`l`) file starts with 128 bytes of advances. Even byte
   codes use the low nibble. The 256 glyphs follow in byte code order.
-  The size-specific cache at 0x020B266C holds the prefix for the reader
-  at 0x02002328. The Latin pointer calculation at 0x02002384 skips it.
+  The size-specific cache at 0x020B266C holds the prefix for
+  `Font_GetFWLatinAdvance` at 0x02002328. `Font_GetFWLatinGlyph` at
+  0x02002384 skips it.
 * Wide (`a`) files start directly with glyphs. The non-Korean path at
   0x02002DC4 accounts for the discontinuities below. The 8-pixel file
   ends at slot 690 (0x897C). The other three end at 6,933.
@@ -75,10 +76,45 @@ against a link directory and a ROM containing the desired archive.
 python tools/check_fw_font.py build/eur --rom build/eur/pac/yugioh2011_eur.nds
 ```
 
-The check preloads the font pointers and cache, selects Latin or
-non-Korean wide mode and calls the linked Thumb routines for all
-22,517 slots and 1,024 advances. The base, mod and 17 shift links
-agreed. This bypasses file loading and screen rendering.
+The check runs the file-backed cases below, then preloads the font
+pointers and advance table for all 22,517 slots and 1,024 advances.
+The base, mod and 17 shift links agree.
+
+### File-backed glyphs
+
+[`Font_GetFWGlyph`](../../src/main/text_page.c) at 0x02002478 delegates
+to the Latin reader in single-byte mode or for codes below 0x80.
+For Latin and non-Korean wide glyphs, a resident sheet gives a direct
+pointer. Otherwise the game reads one glyph into a 128-byte slot.
+Only the bytes occupied by the glyph change on a normal FW read.
+The Latin advance table reloads separately on a height change.
+
+| Storage in main | Latin | Wide |
+| --- | --- | --- |
+| Next slot in `gTextState` | +0x10 | +0x14 |
+| Codes | 0x020B24B4, bytes | 0x020B24F4, halfwords |
+| Tags | 0x020B24D4 | 0x020B2494 |
+| 32 glyphs | 0x020B36EC | 0x020B26EC |
+
+Each tag holds the low four bits of the language above the low four
+bits of the height. Hits leave the next slot unchanged. Misses advance
+it modulo 32. Overlay 31 calls `Font_ClearWideCodes` at 0x0217DB28
+after selecting the language. This clears only the 32 wide codes.
+
+Korean wide requests use the same wide ring even with a resident FW
+sheet. Bit 16 lets a low code pass the Latin test and is stripped
+before lookup. On a miss, the reader selects a [Korean LCFont slot](lcfont.md#korean-lookup),
+reads two bytes per row, shifts punctuation and expands each bit to
+a four-bit pixel. The alternate digit flag is absent from the key.
+For 0xA3B0 the old pixels persist across a flag change until invalidation
+or eviction. The two possible slots are 80 and 499.
+
+The check intercepts only `File_ReadPart` for these cases. It compares
+paths, ranges, returned pointers, both cursors, keys, tags and all 128
+bytes of each slot. Each link has 781 glyph reads and 22 hits, plus
+five advance table reads. The replay uses the available Korean heights
+10 and 12 and excludes the absent 14-pixel file. It stops before screen
+composition.
 
 ### Glyph copy and palette indices
 

@@ -362,6 +362,14 @@ Found with `mwcc_scan.py --asm` probes while matching the text getters of `src/m
   compiler: with `u32 offset` reading a `u32` it is a plain copy, the variable goes back to
   one definition, and the first form returns; with `s32 offset` it does not. No optimization
   level, `-opt` switch or compiler version changes this; only the source does.
+- **The index type can change stack slots.** In [Font_GetFWGlyph](../src/main/text_page.c)
+  the language and FW file index occupy `sp + 0` and `sp + 4`. Using the
+  signed file index for both tables swaps them at six instructions.
+  Casting just the sheet index to `u32` reproduces all 1,362 halfwords
+  with the same relocation sites. In `Font_GetFWLatinGlyph`, computing
+  `size * code + FW_ADVANCE_BYTES` together keeps the prefix adjustment
+  before the sheet test. Adding it in a separate statement moves the
+  addition into both branches.
 - **An argument's operands are evaluated before the call's arguments are set up, its outermost
   operation at the argument's own place.** That is why the forwarded product above ends up
   after the load of the path.

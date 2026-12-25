@@ -33,6 +33,10 @@ enum {
 extern const char *const gFontNames[FONT_COUNT][FONT_SIDES];
 extern void *gFontSheets[FONT_COUNT][FONT_SIDES];
 
+s32 Font_GetFWLatinAdvance(s32 code, s32 height);
+const u8 *Font_GetFWLatinGlyph(s32 code, s32 height);
+void Font_ClearWideCodes(void);
+const u8 *Font_GetFWGlyph(s32 code, s32 height);
 u8 *Font_AdjustFWColors(u8 *glyph, s32 length);
 u8 *Font_CopyFWGlyph(s32 code, s32 height);
 s32 Font_GetKoreanShift(s32 code, s32 height);

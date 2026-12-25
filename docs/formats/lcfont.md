@@ -75,6 +75,10 @@ the following 12 codes. Use `--alternate` for the nonzero case.
 | 0xA3CC | 108 | 520 |
 | 0xA3D0 | 112 | 524 |
 
+The [file-backed FW reader](fw_font.md#file-backed-glyphs) also uses
+these mappings. A cache hit can still return the previous digit after
+the flag changes. Clear the wide codes when testing the new mapping.
+
 Across `card_name_k.bin`, `card_desc_k.bin`, `dlg_text_k.bin`,
 `game_text_k.bin` and the text portion of `tuto_text_k.bin`, 1,059
 distinct double-byte values round-trip through CP949. Of these, 999
@@ -142,7 +146,7 @@ before drawing. Edit slots outside the checked mappings by position.
 
 The [two helpers](../../src/main/text_page.c) use the low 16 bits of
 the code. `Font_GetKoreanShift` at 0x02002F80 returns a left shift in
-pixels. The caller at 0x02003F70 shifts each big-endian row into a
+pixels. The caller `Font_ShiftKoreanGlyph` at 0x02003F70 shifts each big-endian row into a
 temporary buffer or returns the original pointer for zero.
 `Font_GetKoreanAdvance` at 0x02003000 returns the pen advance.
 A zero advance selects the caller's default width.

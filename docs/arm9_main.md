@@ -214,7 +214,7 @@ and `libs/msl/include/`.
 
 | Range | Unit | What it is | Certainty |
 | --- | --- | --- | --- |
-| 0x02002f1c-0x02003568 | [`src/main/text_page.c`](../src/main/text_page.c) | [Glyph preparation and font sheets](#font-sheet-loaders), [text pages](#text-page-helpers), RGB555 interpolation, language selection and tilemaps. | verified code, data and 80 relocations |
+| 0x02002328-0x02003568 | [`src/main/text_page.c`](../src/main/text_page.c) | [Glyph preparation and font sheets](#font-sheet-loaders), [text pages](#text-page-helpers), RGB555 interpolation, language selection and tilemaps. | verified code, data and 120 relocations |
 | 0x02014ff0-0x020150d4 | [`src/main/overlay_callbacks.c`](../src/main/overlay_callbacks.c) | Install the overlay entry point, reset [stage state](code_progress.md#overlay-2-startup-logos) and update the VBlank and [scanline callbacks](code_progress.md#main-frame-helpers). | verified code and 17 relocations |
 | 0x020150d4-0x02015134 | [`src/main/display_reset.c`](../src/main/display_reset.c) | Reset eleven bank assignments, graphics modes and both engines' scroll offsets. | verified code and 13 relocations |
 | 0x02015134-0x0201526c | [`src/main/array.c`](../src/main/array.c) | Find the first equal record, compact adjacent duplicates using `MI_CpuCopy8` and count set bits at 0x02015210. | verified code and two relocations |
@@ -291,18 +291,23 @@ the field through a smaller view at +0x2400 with +0x38 in the load
 
 ### Font sheet loaders
 
-Four [glyph helpers](../src/main/text_page.c) at 0x02002F1C–0x020030C0
+Four [FW readers and cache helpers](formats/fw_font.md#file-backed-glyphs)
+at 0x02002328–0x02002F1C handle advance widths, single-byte and wide
+glyphs and cache invalidation. The next four [glyph helpers](../src/main/text_page.c)
+at 0x02002F1C–0x020030C0
 prepare [FW copies](formats/fw_font.md#glyph-copy-and-palette-indices)
 and compute [Korean spacing](formats/lcfont.md#korean-shifts-and-advances).
 Together with the seven loaders and helpers from 0x020030C0 to
 0x02003368 and the [page helpers](#text-page-helpers) they form one
 link unit. The loader code precedes the page code, but the page
 precedes the sheets in BSS. Splitting them creates a link order cycle.
-The 27 functions account for 1,596 code bytes and 16 bytes of alignment.
-Their unit owns 272 bytes of writable data, 96 bytes of read-only data
-and 312 bytes of BSS. All 47 code and 33 data relocations match.
-Adding the glyph buffer changes how the compiler orders equal-size
-objects. Check the three path table offsets as well as the functions.
+The 31 functions account for 4,656 code bytes and 16 bytes of alignment.
+Their unit owns 304 bytes of writable data, 96 bytes of read-only data
+and 8,792 bytes of BSS. All 79 code and 41 data relocations match.
+Check the order of the equal-size tag arrays, 4 KiB buffers and path
+tables when changing declarations. The eight pointers at 0x020A27B0
+select five wide FW paths followed by Korean sizes 10, 12 and 14.
+The path strings themselves still come from the original object.
 
 Each mask bit selects one [row](../include/font.h). The two columns
 of `gFontNames` at 0x0209B514 select the Latin and wide stems.

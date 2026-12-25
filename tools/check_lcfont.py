@@ -109,7 +109,7 @@ def verify(root: Path, image: Path) -> None:
     word(state + 8, 0)
     word(state + 0x24, 6)
     lookup = addresses["func_02003fc0"]
-    adjust = addresses["func_02003f70"]
+    adjust = addresses["Font_ShiftKoreanGlyph"]
     draw = addresses["func_02003568"]
     sources = []
 

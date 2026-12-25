@@ -59,9 +59,9 @@ func_02002250 kind:function(thumb,size=0x24) addr:0x02002250
 func_02002274 kind:function(thumb,size=0x3c) addr:0x02002274
 func_020022b0 kind:function(thumb,size=0x3c) addr:0x020022b0
 func_020022ec kind:function(thumb,size=0x3c) addr:0x020022ec
-func_02002328 kind:function(thumb,size=0x5c) addr:0x02002328
-func_02002384 kind:function(thumb,size=0xdc) addr:0x02002384
-func_02002460 kind:function(thumb,size=0x18) addr:0x02002460
+Font_GetFWLatinAdvance kind:function(thumb,size=0x5c) addr:0x02002328
+Font_GetFWLatinGlyph kind:function(thumb,size=0xdc) addr:0x02002384
+Font_ClearWideCodes kind:function(thumb,size=0x18) addr:0x02002460
 Font_GetFWGlyph kind:function(thumb,size=0xaa4) addr:0x02002478
 .L_02002dc4 kind:label(thumb) addr:0x02002dc4
 Font_AdjustFWColors kind:function(thumb,size=0x44) addr:0x02002f1c
@@ -94,7 +94,7 @@ TextPage_SetMargins kind:function(thumb,size=0x6) addr:0x02003560
 func_02003568 kind:function(thumb,size=0x2d8) addr:0x02003568
 func_02003840 kind:function(thumb,size=0x308) addr:0x02003840
 func_02003b48 kind:function(thumb,size=0x426) addr:0x02003b48
-func_02003f70 kind:function(thumb,size=0x50) addr:0x02003f70
+Font_ShiftKoreanGlyph kind:function(thumb,size=0x50) addr:0x02003f70
 func_02003fc0 kind:function(thumb,size=0x9ac) addr:0x02003fc0
 .L_02004880 kind:label(thumb) addr:0x02004880
 .L_02004902 kind:label(thumb) addr:0x02004902
@@ -108,7 +108,7 @@ func_02005318 kind:function(thumb,size=0x9ac) addr:0x02005318
 .L_02005c5a kind:label(thumb) addr:0x02005c5a
 .L_02005c8c kind:label(thumb) addr:0x02005c8c local
 func_02005cc4 kind:function(thumb,size=0x2e) addr:0x02005cc4
-func_02005cf4 kind:function(thumb,size=0x138) addr:0x02005cf4
+Font_ExpandKoreanGlyph kind:function(thumb,size=0x138) addr:0x02005cf4
 func_02005e2c kind:function(thumb,size=0x42) addr:0x02005e2c
 func_02005e70 kind:function(thumb,size=0x30) addr:0x02005e70
 func_02005ea0 kind:function(thumb,size=0x2) addr:0x02005ea0
@@ -5734,19 +5734,19 @@ sFontLCLatin16 kind:data(any) addr:0x020a2780 local
 sFontPairPaths kind:data(any) addr:0x020a278c local
 sFontBufferPaths kind:data(any) addr:0x020a2798 local
 sFontMaskPaths kind:data(any) addr:0x020a27a4 local
-data_020a27b0 kind:data(any) addr:0x020a27b0
+sFontWidePaths kind:data(any) addr:0x020a27b0
 sFontFWPath kind:data(any) addr:0x020a27d0
 sFontKoreanPath kind:data(any) addr:0x020a27e0
 sFontLCPath kind:data(any) addr:0x020a27f0
-data_020a2804 kind:data(any) addr:0x020a2804
-data_020a2818 kind:data(any) addr:0x020a2818
-data_020a282c kind:data(any) addr:0x020a282c
-data_020a2840 kind:data(any) addr:0x020a2840
-data_020a2854 kind:data(any) addr:0x020a2854
-data_020a2868 kind:data(any) addr:0x020a2868
-data_020a287c kind:data(any) addr:0x020a287c
-data_020a2890 kind:data(any) addr:0x020a2890
-data_020a28a4 kind:data(any) addr:0x020a28a4
+sFontWidePath08 kind:data(any) addr:0x020a2804
+sFontWidePath10 kind:data(any) addr:0x020a2818
+sFontWidePath12 kind:data(any) addr:0x020a282c
+sFontWidePath14 kind:data(any) addr:0x020a2840
+sFontWidePath16 kind:data(any) addr:0x020a2854
+sFontKoreanPath12 kind:data(any) addr:0x020a2868
+sFontKoreanPath10 kind:data(any) addr:0x020a287c
+sFontKoreanPath14 kind:data(any) addr:0x020a2890
+sFontLatinPath kind:data(any) addr:0x020a28a4
 sFontLC08Path kind:data(any) addr:0x020a28b0
 data_020a28d0 kind:data(any) addr:0x020a28d0
 data_020a28d4 kind:data(any) addr:0x020a28d4
@@ -7244,16 +7244,16 @@ data_020b22f8 kind:bss addr:0x020b22f8
 gTextState kind:bss addr:0x020b2468
 gTextSingleByte kind:bss addr:0x020b2470
 data_020b2474 kind:bss addr:0x020b2474
-data_020b2494 kind:bss addr:0x020b2494
-data_020b24b4 kind:bss addr:0x020b24b4
-data_020b24d4 kind:bss addr:0x020b24d4
-data_020b24f4 kind:bss addr:0x020b24f4
+sFontWideTags kind:bss addr:0x020b2494
+sFontLatinCodes kind:bss addr:0x020b24b4
+sFontLatinTags kind:bss addr:0x020b24d4
+sFontWideCodes kind:bss addr:0x020b24f4
 gTextPage kind:bss addr:0x020b2534
 gFontSheets kind:bss addr:0x020b258c
 sFontFWGlyph kind:bss addr:0x020b25ec
-data_020b266c kind:bss addr:0x020b266c
-data_020b26ec kind:bss addr:0x020b26ec
-data_020b36ec kind:bss addr:0x020b36ec
+sFontLatinAdvances kind:bss addr:0x020b266c
+sFontWideGlyphs kind:bss addr:0x020b26ec
+sFontLatinGlyphs kind:bss addr:0x020b36ec
 data_020b46ec kind:bss addr:0x020b46ec
 data_020b46f0 kind:bss addr:0x020b46f0
 data_020b4704 kind:bss addr:0x020b4704

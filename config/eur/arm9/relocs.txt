@@ -152,7 +152,6 @@ from:0x02002458 kind:load to:0x0209b514 module:main
 from:0x0200245c kind:load to:0x020a28a4 module:main
 from:0x02002474 kind:load to:0x020b24f4 module:main
 from:0x02002490 kind:thumb_call to:0x02002384 module:main
-from:0x020024a0 kind:thumb_call to:0x02002dc4 module:main
 from:0x02002738 kind:load to:0x020b2468 module:main
 from:0x02002d9e kind:thumb_call to:0x02016a48 module:main
 from:0x02002dae kind:thumb_call to:0x02003f70 module:main

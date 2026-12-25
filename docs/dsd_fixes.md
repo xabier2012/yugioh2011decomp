@@ -374,10 +374,16 @@ internal relocations:
 
 ```sh
 python tools/dsd_fix.py merge-function main 0x02026b40 0x0202771c   # 20 relocs dropped
+python tools/dsd_fix.py merge-function main 0x02002478 0x02002f1c   # 1 reloc dropped
 ```
 
-Other functions in main with such relocations (from `relocs.txt`, a call whose target is
-inside the calling function): `Font_GetFWGlyph` (1), `func_02003fc0` (3), `func_0200496c` (3),
+In `Font_GetFWGlyph`, the jump at 0x020024A0 reaches the non-Korean
+wide lookup at 0x02002DC4 in the same function. The compiled object
+encodes that displacement directly. The call at 0x02002490 still
+relocates to `Font_GetFWLatinGlyph`.
+
+Other functions in main with internal call relocations include
+`func_02003fc0` (3), `func_0200496c` (3),
 `func_02005318` (3), `func_02006274` (9), `CardInfo_DrawPanel` (1),
 `func_020614bc` (3), `func_02063714` (18). Apply the same command when one of them is
 decompiled.

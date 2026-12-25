@@ -250,7 +250,7 @@ interpreter call.
 
 The [static check](../tools/check_shift.py) tracks 90 literals from
 0x020030EC to 0x02007614 for the font loaders, page helpers,
-[drawing passes](arm9_main.md#text-drawing-passes) and
+[shared renderer](arm9_main.md#text-layout-and-wrapping), [drawing passes](arm9_main.md#text-drawing-passes) and
 [measurements](arm9_main.md#text-measurements-and-line-breaks). In `shift`
 all sites and the targets of 26 Thumb pointers stay fixed. The mask tables
 and font names move by 64 bytes, the paths, text state and sheet

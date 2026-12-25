@@ -3,9 +3,13 @@
 
 #include "types.h"
 
+#define TEXT_NO_RESUME 0xFF
+
 // TextPage_Init clears 0x58 bytes. The dimensions are in tiles, the pen is in pixels.
 typedef struct TextPage TextPage;
 typedef void (*TextPageDraw)(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);
+
+typedef void (*DrawGlyph)(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s32 size);
 
 struct TextPage {
     /* 0x00 */ u32 width;
@@ -17,7 +21,7 @@ struct TextPage {
     /* 0x18 */ u32 glyphAdvance;
     /* 0x1C */ u32 lineAdvance;
     /* 0x20 */ u32 spaceAdvance;
-    /* 0x24 */ u8 unk_24[4];
+    /* 0x24 */ s32 maxLineX;
     /* 0x28 */ u8 resumeDelay; // 0xFF draws the whole page
     /* 0x29 */ u8 resumeCountdown;
     /* 0x2A */ u16 resumeX;
@@ -36,7 +40,9 @@ struct TextPage {
     /* 0x44 */ char *next;
     /* 0x48 */ u8 *resumeTiles;
     /* 0x4C */ TextPageDraw resumeDraw;
-    /* 0x50 */ u8 unk_50[8];
+    /* 0x50 */ void (*onMarker)(s32 x, s32 y);
+    /* 0x54 */ char marker;
+    /* 0x55 */ u8 unk_55[3];
 };
 
 extern TextPage gTextPage;
@@ -73,6 +79,7 @@ void Font_DrawFWLinearMask(TextPage *page, s32 code, u8 *tiles, s32 x, s32 y, s3
 s32 TextPage_GetGlyphAdvance(const TextPage *page, s32 size);
 BOOL Text_IsProhibitedLineStart(const char *text);
 
+void TextPage_Render(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size, DrawGlyph draw);
 void TextPage_Draw(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);
 void TextPage_Measure(TextPage *page, const char *text, s32 x, s32 y, s32 size);
 void TextPage_DrawShadowed(TextPage *page, const char *text, u8 *tiles, s32 x, s32 y, s32 size);

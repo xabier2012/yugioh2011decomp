@@ -214,6 +214,110 @@ def controls(m):
     return count
 
 
+def wrapping(m):
+    """Observe glyph requests without writing past the tile area in the long-word case."""
+    cpu, state = m.cpu, m.addr["gTextState"]
+    events = []
+    count = 0
+
+    def observe(uc, pc, length, user):
+        page, code, dst, x = (uc.reg_read(reg) for reg in ARGS)
+        y, size = struct.unpack("<II", uc.mem_read(uc.reg_read(UC_ARM_REG_SP), 8))
+        expect("draw arguments", (page, dst), (PAGE, DST))
+        events.append((code, x, y, size))
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    pc = m.addr["Font_DrawFW4bpp"]
+    cpu.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc)
+
+    def probe(data, width, glyphs, pen, *, language=1, size=8, height=12,
+              margins=(0, 0), single=False, used=None, full=False):
+        nonlocal count
+        events.clear()
+        cpu.mem_write(state, bytes(44))
+        cpu.mem_write(SRC, data + bytes(8))
+        m.call("Font_SetLanguage", language)
+        m.call("TextPage_Init", PAGE, 10, height)
+        m.call("TextPage_SetWrapWidth", PAGE, width)
+        m.call("TextPage_SetAdvances", PAGE, 8, 12)
+        m.call("TextPage_SetMargins", PAGE, *margins)
+        cpu.mem_write(PAGE + 0x34, struct.pack("<H", single))
+        m.call("TextPage_Draw", PAGE, SRC, DST, 0, 0, size)
+        label = f"{data!r} in {width}x{height * 8}, margins {margins}, single={single}"
+        expect(label + " glyphs", events, [(*g, size) for g in glyphs])
+        x, y = struct.unpack("<II", cpu.mem_read(PAGE + 12, 8))
+        line_x = int.from_bytes(cpu.mem_read(PAGE + 0x24, 4), "little")
+        maximum = int.from_bytes(cpu.mem_read(state + 28, 4), "little")
+        expect(label + " pen and maxima", (x, y, line_x, maximum), pen)
+        expect(label + " next", m.call("TextPage_GetNext", PAGE) - SRC, len(data) if used is None else used)
+        expect(label + " full", int.from_bytes(cpu.mem_read(PAGE + 0x32, 2), "little"), int(full))
+        count += 1
+
+    def row(data, y, start=0):
+        return [(code, start + 8 * i, y) for i, code in enumerate(data)]
+
+    a = row(b"A", 0)
+    for word in (b"Wi-Fi", b"x.com", b"x.nin", b"B...)"):
+        probe(b"A " + word, 40, a + row(word, 12), (40, 12, 40, 40))
+    probe(b"A Wi-Fo", 40, a + row(b"Wi-", 0, 16) + row(b"Fo", 12), (16, 12, 40, 40))
+    probe(b"A x.org", 40, a + row(b"x.", 0, 16) + row(b"org", 12), (24, 12, 32, 32))
+    probe(b"A B(a)", 40, a + row(b"B(a)", 12), (32, 12, 32, 32))
+    probe(b"A B(ab)", 40, a + row(b"B", 0, 16) + row(b"(ab)", 12), (32, 12, 32, 32))
+    for punct in b"!:;?":
+        word = b"B " + bytes([punct])
+        probe(b"A " + word, 32, a + row(word, 12), (24, 12, 24, 24))
+    # Signed first byte, unsigned lookahead.
+    probe(b"A \x85BC", 24, a + row(b"\x85BC", 12), (24, 12, 24, 24))
+    probe(b"A B\x85C", 32, a + row(b"B\x85", 0, 16) + row(b"C", 12), (8, 12, 32, 32))
+    probe(b"A B@3C@2D", 32, a + row(b"BCD", 12), (24, 12, 24, 24))
+
+    kana, paren, quote, comma = 0x82A0, 0x8169, 0x8175, 0x8141
+    first = row([kana], 0)
+    for text, tail in (
+        ("（あ", [paren, kana]),
+        ("「あ", [quote, kana]),
+        ("あ@4、", [kana, comma]),
+        ("（あ、", [paren, kana, comma]),
+        ("あ、、", [kana, comma, comma]),
+        ("「あ、、", [quote, kana, comma, comma]),
+    ):
+        width = 8 * len(tail)
+        probe(("あ" + text).encode("shift_jis"), width, first + row(tail, 12), (width, 12, 8, width), language=0)
+    probe("あ@x（あ".encode("shift_jis"), 16, row([kana, paren], 0) + row([kana], 12),
+          (8, 12, 16, 16), language=0)
+    probe("あ（あ、あ".encode("shift_jis"), 32, row([kana, paren, kana, comma], 0) + row([kana], 12),
+          (8, 12, 32, 32), language=0)
+    probe("あ（".encode("shift_jis"), 24, row([kana, paren], 0), (16, 0, 0, 16), language=0)
+
+    hangul = 0xB0A1
+    k = row([hangul], 0)
+    for text, width, tail in (
+        ("가가", 24, [hangul, hangul]),
+        ("가@3가", 24, [hangul, hangul]),
+        ("[가]", 32, [0x1005B, hangul, 0x1005D]),
+        ("가가가가가", 48, [hangul] * 5),
+    ):
+        x = len(tail) * 8
+        probe(("가 " + text).encode("euc_kr"), width, k + row(tail, 13), (x, 13, 16, x), language=6, size=12)
+    probe("가 가1.".encode("euc_kr"), 32, k + [(hangul, 0, 13), (0x10031, 8, 13), (0x1002E, 20, 13)],
+          (23, 13, 16, 23), language=6, size=12)
+    probe("가 가-가".encode("euc_kr"), 32, k + row([hangul, 0x1002D], 0, 16) + row([hangul], 13),
+          (8, 13, 32, 32), language=6, size=12)
+
+    # Check the unread byte as well as the full flag. Single-line stops are separate.
+    ab = row(b"AB", 0)
+    probe(b"AB CD", 32, ab, (0, 12, 24, 16), single=True, used=3)
+    probe(b"AB CD", 32, ab, (0, 12, 24, 16), height=3, margins=(0, 1), used=3, full=True)
+    probe(b"AB C", 32, ab + row(b"C", 12), (8, 12, 24, 16), margins=(1, 0))
+    probe(b"B    ", 32, row(b"B", 0), (0, 12, 40, 8), single=True, used=4)
+    probe(b"A\nB", 32, a, (0, 12, 8, 8), single=True, used=2)
+    probe(b"ABCDE", 16, [], (0, 0, 0, 0), height=2, used=0, full=True)
+    probe(b"ABCDE", 16, ab, (0, 12, 16, 0), height=3, single=True, used=2)
+    # Once the two-line test succeeds the inner loop never checks height again.
+    probe(b"ABCDE", 16, ab + row(b"CD", 12) + row(b"E", 24), (8, 24, 16, 8), height=3)
+    return count
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
@@ -228,8 +332,9 @@ def main():
         measurements = measure(m)
         ticks = resume(m, sheet)
         layouts = controls(Machine(root, duel=False, hooks=[]))
+        wraps = wrapping(Machine(root, duel=False, hooks=[]))
         print(f"{root} OK: {starts} line starts, {measurements} measurements, "
-              f"{ticks} resume ticks, {layouts} control strings")
+              f"{ticks} resume ticks, {layouts} control strings, {wraps} wrap cases")
 
 
 if __name__ == "__main__":

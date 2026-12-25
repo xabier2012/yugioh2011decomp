@@ -375,6 +375,7 @@ internal relocations:
 ```sh
 python tools/dsd_fix.py merge-function main 0x02026b40 0x0202771c   # 20 relocs dropped
 python tools/dsd_fix.py merge-function main 0x02002478 0x02002f1c   # 1 reloc dropped
+python tools/dsd_fix.py merge-function main 0x02006274 0x02006e44   # 9 relocs dropped
 ```
 
 In `Font_GetFWGlyph`, the jump at 0x020024A0 reaches the non-Korean
@@ -382,9 +383,17 @@ wide lookup at 0x02002DC4 in the same function. The compiled object
 encodes that displacement directly. The call at 0x02002490 still
 relocates to `Font_GetFWLatinGlyph`.
 
+In [TextPage_Render](arm9_main.md#text-layout-and-wrapping), seven
+branches target the loop test at 0x02006E0A. The one at 0x020063E4
+goes to the exit at 0x02006E16. The back edge at 0x02006E12 goes
+to 0x02006328. All nine four-byte displacements match the compiled
+object before linking. Its 16 external calls and six address literals
+retain their relocations. The [shift checks](shift.md#repeat-the-relocation-test)
+now cover 160,320 relocations per layout.
+
 Other functions in main with internal call relocations include
 `Font_DrawLC4bpp` (3), `Font_DrawLCWideMask` (3),
-`Font_DrawLC8bpp` (3), `TextPage_Render` (9), `CardInfo_DrawPanel` (1),
+`Font_DrawLC8bpp` (3), `CardInfo_DrawPanel` (1),
 `func_020614bc` (3), `func_02063714` (18). Apply the same command when one of them is
 decompiled.
 

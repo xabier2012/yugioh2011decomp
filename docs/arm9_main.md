@@ -216,7 +216,7 @@ and `libs/msl/include/`.
 | --- | --- | --- | --- |
 | 0x02002328-0x02003568 | [`src/main/text_page.c`](../src/main/text_page.c) | [Glyph preparation and font sheets](#font-sheet-loaders), [text pages](#text-page-helpers), RGB555 interpolation, language selection and tilemaps. | verified code, data and 120 relocations |
 | 0x02005cc4-0x02006274 | [FW glyph callbacks and line breaks](../src/main/font_draw.c) | Expand Korean glyphs, call the [ITCM blitters](formats/fw_font.md#itcm-glyph-drawing), compute the default advance and check [line starts](#text-measurements-and-line-breaks). | verified code and 33 relocations |
-| 0x02006e44-0x02007618 | [Text drawing passes and metrics](../src/main/text_page_draw.c) | [Draw](#text-drawing-passes) FW and LCFont text with optional shadows or outlines, [measure the result and resume a page](#text-measurements-and-line-breaks). | verified code and 122 relocations |
+| 0x02006274-0x02007618 | [Text layout, drawing passes and metrics](../src/main/text_page_draw.c) | [Wrap words and process controls](#text-layout-and-wrapping), [draw](#text-drawing-passes) FW and LCFont text with optional shadows or outlines, [measure the result and resume a page](#text-measurements-and-line-breaks). | verified code and 144 relocations |
 | 0x02014ff0-0x020150d4 | [`src/main/overlay_callbacks.c`](../src/main/overlay_callbacks.c) | Install the overlay entry point, reset [stage state](code_progress.md#overlay-2-startup-logos) and update the VBlank and [scanline callbacks](code_progress.md#main-frame-helpers). | verified code and 17 relocations |
 | 0x020150d4-0x02015134 | [`src/main/display_reset.c`](../src/main/display_reset.c) | Reset eleven bank assignments, graphics modes and both engines' scroll offsets. | verified code and 13 relocations |
 | 0x02015134-0x0201526c | [`src/main/array.c`](../src/main/array.c) | Find the first equal record, compact adjacent duplicates using `MI_CpuCopy8` and count set bits at 0x02015210. | verified code and two relocations |
@@ -406,15 +406,75 @@ four separate changes in memory. They removed the rounding bias,
 read both coordinates before either store, kept the space override
 enabled or wrote both margins to the same field.
 
+### Text layout and wrapping
+
+The [renderer](../src/main/text_page_draw.c) at 0x02006274 links
+from C. The drawing and measurement functions in this unit
+supply a glyph callback at 36 call sites. The renderer advances
+through the input, sets
+`page->next` to the first unread byte and restores the previous
+language and encoding. The [nine long jumps](dsd_fixes.md#7-long-jump-bl-relocations-inside-one-function-verified)
+in this loop all stay within its 3,024 bytes.
+
+**Latin words.** At 0x02006534 the first byte is signed. The scan
+at 0x02006564 reads unsigned bytes, so 0x85 can end a word during
+lookahead but never takes the initial ellipsis case. Commas, hyphens,
+periods and slashes usually break after the punctuation. Exceptions
+include `-Fi`, `.nin`, `.com` and punctuation before a double quote,
+closing parenthesis or period. A space before `!`, `:`, `;` or `?`
+stays in the run and reaches the glyph callback. An opening parenthesis
+before one byte and a closing parenthesis stays in the word, too.
+At a control between `@0` and `@Z` the width scan can continue past
+the control even though drawing stops before it.
+
+**Wide text.** The lookahead at 0x02006A4A uses up to four positions.
+The following examples use an eight-pixel advance, x = 0 and the
+Japanese setting. The two opening codes are 0x8169 and 0x8175.
+
+| Line width | Input | First line | Second line |
+| ---: | --- | --- | --- |
+| 16 | `あ（あ` | `あ` | `（あ` |
+| 16 | `あ@x（あ` | `あ（` | `あ` |
+| 16 | `ああ@4、` | `あ` | `あ、` |
+| 24 | `ああ、、` | `あ` | `あ、、` |
+| 32 | `あ「あ、、` | `あ` | `「あ、、` |
+
+`@x` toggles permission for an opening mark in the last position.
+The test for a prohibited next character still runs first. Lookahead
+skips two bytes for each `@` pair. In Korean, the renderer also sums
+the rest of the word, including characters after the first four.
+The glyph callback receives ASCII with bit 16 set. At size 12 the
+period and digit in `가1.` advance three and twelve pixels respectively,
+even with the eight-pixel default advance in this test.
+
+**Page limits.** A single-line stop can leave an unread byte and a
+clear full flag. For a Latin word wider than the whole line,
+0x020067A4 checks that two lines fit. Once drawing begins, each
+additional wrap inside that word skips the height check. With a
+16-pixel wrap width, 12-pixel lines and 24 pixels of height, `ABCDE`
+requests E at (0, 24) and leaves the full flag clear. With only 16
+pixels of height, the same word draws nothing and sets the flag.
+
+The [metrics check](../tools/check_text_metrics.py) intercepts the
+FW glyph callback for these 38 wrap cases. It compares codes, positions,
+pen and width fields, continuation and the full flag. This establishes
+the request at the page boundary. Whether a screen reaches it in play
+or writes beyond its tile allocation remains open.
+
+The 19 links pass all 38 cases. On the base, `shift` and
+`shift-handoff` links, the wrap and control tests traversed all nine
+internal long jumps and all six punctuation calls. The wrap cases
+rejected 19 separate changes in memory per link, including a changed
+result at each of those six calls.
+
 ### Text drawing passes
 
 The [13 entry points](../src/main/text_page_draw.c) at 0x02006E44–0x02007418
 supply callbacks to `TextPage_Render` at 0x02006274. With the nine
 [measurement, resume and wrapping helpers](#text-measurements-and-line-breaks)
-this unit covers 2,000 code bytes and four bytes of alignment. The
-[FW unit](../src/main/font_draw.c) adds 15 functions, 1,442 bytes of
-code and 14 bytes of alignment. The
-shared renderer, LCFont readers and blitters, and seven ITCM routines
+and the renderer this unit covers 5,024 code bytes and four bytes
+of alignment. The [FW unit](../src/main/font_draw.c) adds 15 functions, 1,442 bytes of
+code and 14 bytes of alignment. The LCFont readers and blitters and seven ITCM routines
 still come from the original objects.
 
 `TextPage_GetGlyphAdvance` at 0x02006050 checks the override at page
@@ -435,7 +495,7 @@ entry points set +0x3E before drawing.
 Run the [drawing check](../tools/check_lcfont_draw.py) with Unicorn 2.1.4.
 It compares 64 advance decisions and intercepts the renderer to check
 35 calls, including the Thumb bit, destination, coordinates, margins
-and color state. A separate machine runs the original renderer and
+and color state. A separate machine runs the linked renderer and
 compares [LCFont output](formats/lcfont.md#drawing-into-tiles) on
 64 pages. These are tile buffers before screen composition.
 

@@ -11,7 +11,6 @@
 #include "heap.h"
 #include "variables.h"
 
-#define TEXT_HALF_COLORS       0
 #define TEXT_ADVANCE_SIZE      8
 #define FONT_GROUP             2
 #define FONT_PREFIX_SIZE       0x1000
@@ -20,7 +19,6 @@
 
 #define MAP_WIDTH          32
 #define TEXT_DEFAULT_COLOR 15
-#define TEXT_NO_RESUME     0xFF
 
 enum {
     FONT_PATH_FW,

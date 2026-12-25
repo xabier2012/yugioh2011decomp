@@ -548,6 +548,16 @@ can alias the page's Y coordinate. At 0x020034B2 the store precedes
 the load at 0x020034B4. The [page test](../tools/check_text_page.py)
 exercises that order.
 
+The [shared text renderer](../src/main/text_page_draw.c) uses the
+speed setting too. It clears the four lookahead widths with four
+stores. In the first size-optimized version the initializer emitted
+a call to `__clear`. Keeping the default space width unsigned, like
+the page's space and glyph advances, places it at SP + 0x34.
+With a signed local the conversion moves its slot to SP + 0x1C
+and shifts six other locals. Inlining the step past one glyph and
+its following controls keeps the separate lookahead loops at
+0x02006B92 and 0x02006BBC.
+
 The [card panel](../src/main/card_info_panel.c) has two more examples
 of this pattern. The BG2 and BG3 control setters at 0x02020bb0 and
 0x02020bd4 each save r3–r6 and return with `bx lr`. Reset the option

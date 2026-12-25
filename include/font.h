@@ -8,6 +8,7 @@
 #define FW_GLYPH_SIZE 128
 
 // Word indices in gTextState.
+#define TEXT_HALF_COLORS 0
 #define TEXT_SHADOW_PASS 1
 #define TEXT_SINGLE_BYTE 2
 #define TEXT_COLOR       6

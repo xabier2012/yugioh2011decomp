@@ -1966,15 +1966,40 @@ supplies zero returns for those two requests. It runs 0x888, checks
 The three system text IDs are 317, 350, 351 for the hints and 301,
 371, 356 for the other offers.
 
-Supply menu result zero at VM data +0x104. The script reaches the
-comparison and follows the same [payment checks](#dp-prices-and-deductions)
-as a direct entry. Across seven languages, both settings of profile
-bit 20 at +0x54 and two balances, each link checks 252 captions
-(232 quoted prices and 20 blank bodies), 126 payments at the exact
-price and 126 refusals one DP short. In 18 more cases, start 27 bytes
-before the menu call and supply 1 or 10 with sufficient funds. Both
-results skip the comparison and reach 0x600 (3) without writing the
-profile. The checks cover the base, mod and 17 shifted layouts.
+The replay presses A on the first row and resumes the interpreter
+at 0x02162BCC. The script reaches the comparison and follows the
+same [payment checks](#dp-prices-and-deductions) as a direct entry.
+Across seven languages, both settings of profile bit 20 at +0x54
+and two balances, each link checks 252 captions (232 quoted prices
+and 20 blank bodies), 126 payments at the exact price and 126 refusals
+one DP short. After caption confirmation the interpreter returns
+to the field loop at 0x0216C078. Preserve its stack across menu setup.
+
+For another 126 choices, enter 27 bytes before each menu call with
+sufficient funds. In all seven languages, two taps on the second
+row return 1 and B returns 10. Both paths skip the price check and
+reach 0x600 (3) without writing the profile. All 378 menus per link
+use the [same input and pixel checks](#purchases-and-the-save-prompt)
+as the save prompt. The base, mod and 17 shifted layouts pass.
+
+**Last argument of 0x886.** The helper at 0x02176F74 tests bits
+0x10, 0x20 and 0x40 in that order. The first matching bit selects
+the word at 0x021BD064 + 0x24. The test at 0x0216993C checks whether
+this word is nonzero before handling B.
+
+| Argument | Store | Value | Effect of B |
+| --- | --- | ---: | --- |
+| 16 (save) | 0x02177030 | 1 | Cancel |
+| 32 (offer) | 0x02177044 | 2 | Cancel |
+| 64 (injected) | 0x02177054 | 0 | Stay in phase 4 |
+
+For the last row only, replace 32 at VM data +0x20 with 64 just
+before dispatch. In English and Korean at `bik01` 0x388A and `bar01`
+0x3EBB, B produced no sound or result and A still confirmed. This
+control ran on the base, `shift-ov031` and `shift-handoff` links.
+The same three links rejected ten changes in memory each, including
+changing the offer mode to 1 and doubling the space advance.
+See [editing the offer labels](rpg_text.md#purchase-menu-labels).
 
 ##### Purchases and the save prompt
 
@@ -2000,7 +2025,7 @@ python tools/check_story_save_menu.py build/eur/mod --rom build/eur/pac/yugioh20
 **Purchase.** Start with 100 DP, flag 0x27E0 clear and variable 13
 zero. Overlay 31 copies the action argument into VM register AX.
 For example, in `bik01`, 0x4A33 reads the flag and 0x4A3D jumps to
-0x383E. Choosing zero at 0x388A leads to the comparison at 0x38AD
+0x383E. Pressing A at 0x388A leads to the comparison at 0x38AD
 and the deduction at 0x38C9. The next call requests a 90-tick wait.
 The script reads variable 13 at 0x3957 and the flag again at 0x3E75.
 It exits with 50 DP in memory and no cartridge transfers.
@@ -2051,19 +2076,28 @@ By default the test runs in English. Use all seven languages with
 python tools/check_story_save_menu.py build/eur --all-languages
 ```
 
-The base, mod and 17 shifted layouts each passed 105 prompts, including
-84 prior purchases, 70 exits without saving and 35 saves with normal
-loads. In-memory changes to label loading, centering, highlighting,
+The base, mod and 17 shifted layouts each passed 84 purchase menus
+and 105 save prompts. The prompts led to 70 exits without saving and
+35 saves with normal loads. In-memory changes to label loading, centering, highlighting,
 cursor wrap, the left touch boundary, sound, cancel and the result
 store each failed on the base, `shift-ov031` and `shift-handoff`.
 See [editing the labels](rpg_text.md#save-prompt-labels). With the
 [75 DP edit](#prices-in-dialogue) the reloaded balance in `bik01` was
 25 on the base, `shift-ov028`, `shift-ov031` and `shift-handoff`.
 
-The test supplies action IDs, scene returns, the earlier purchase
-decision and sampled key and touch data. It intercepts the cursor
-resource loader and records sound requests. Checking the sprite,
-physical input and the edited scene in play remains open.
+The test supplies action IDs, scene returns and sampled key and
+touch data. It intercepts the cursor resource loader and records
+sound requests. Checking the sprite, physical input and the edited
+scene in play remains open.
+
+**Cursor resources (static).** The call from 0x021772EC to 0x02167008
+passes the stem `data/select_cursor29` at 0x0218772C, with 0x2F80
+and 0x100 on the stack. The loader references `/RPG2D/`. Both
+`RPG2D.pac` and `MenuCommon.pac` contain four members with this
+stem. After decompression, their NANR and NCLR match. The NCER
+sizes are 198 and 162 bytes respectively and the NCGR sizes are
+4,144 and 5,168. Check the archive as well as the filename when
+tracing the cell and tile data.
 
 #### Gate models in crs01
 

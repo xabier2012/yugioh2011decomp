@@ -137,12 +137,12 @@ def script_price(branch, stem, gate):
     return price
 
 
-def payment(branch, stem, site, price, initial, *, start=None):
-    """Continue at dispatch return or enter the comparison directly at start."""
+def payment(branch, stem, site, price, initial, *, start=None, resume=None):
+    """Continue at dispatch return, resume after a choice or enter the comparison directly."""
     gate, debit, failure = site
     enough = initial >= price
     with transaction(branch, initial):
-        branch.expect(gate, 0x603, price, start=start)
+        branch.expect(gate, 0x603, price, start=start, resume=resume)
         branch.finish(int(enough))
         if enough:
             # Verify both scene requests but supply their return values.

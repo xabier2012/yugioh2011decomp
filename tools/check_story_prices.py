@@ -1,4 +1,4 @@
-"""Compare linked story price captions with their DP comparisons and deductions.
+"""Follow linked story price captions and menu input through DP comparisons and deductions.
 
     python tools/check_story_prices.py build/eur build/eur/shift-ov031
     python tools/check_story_prices.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
@@ -6,7 +6,6 @@
 
 import argparse
 import re
-import struct
 import unicodedata
 from itertools import product
 from pathlib import Path
@@ -14,6 +13,7 @@ from pathlib import Path
 import pac
 from check_rpg_paths import StoryReplay
 from check_shift import check
+from check_story_choice import RESUME, play_choice
 from check_story_dialogue import check_dialogue
 from check_story_dp import MASK, PAYMENTS, balance, payment, script_price, transaction
 from check_story_text import play_caption
@@ -43,15 +43,13 @@ def check_amount(label, stem, lang, body, price):
     return True
 
 
-def menu_result(branch, stem, menu, result, *, start=None):
-    """Verify all eight arguments and supply the word read by the menu wrapper."""
+def play_offer(branch, stem, menu, lang, answer, *, start=None, save=None, from_frame=False):
     options = (317, 350, 351) if stem == "bar01" else (301, 371, 356)
-    branch.expect(menu, 0x886, 0, *options, MASK, MASK, MASK, 32, start=start)
-    branch.cpu.mem_write(branch.data + 0x104, struct.pack("<I", result))
-    branch.cpu.reg_write(UC_ARM_REG_R0, 0)
+    play_choice(branch.story, lang, answer, call=menu, entries=options, flags=32,
+                start=start, save=save, from_frame=from_frame)
 
 
-def accept_offer(branch, stem, call, menu):
+def accept_offer(branch, stem, call, menu, lang):
     """Follow the script from the first request after confirmation up to the menu return."""
     branch.results = []
     if stem != "bar01":
@@ -63,7 +61,7 @@ def accept_offer(branch, stem, call, menu):
     branch.finish()
     branch.expect(menu - 30, 0x600, 2)
     branch.cpu.reg_write(UC_ARM_REG_R0, 0)
-    menu_result(branch, stem, menu, 0)
+    play_offer(branch, stem, menu, lang, 0, from_frame=True)
 
 
 class PriceReplay(StoryReplay):
@@ -78,11 +76,11 @@ class PriceReplay(StoryReplay):
             for (call, menu, alternate), site in zip(calls, PAYMENTS[stem], strict=True):
                 price = script_price(branch, stem, site[0])
                 # Enter at the first push argument setup with enough DP to pay.
-                for answer in (1, 10):
-                    label = f"{stem} menu {menu:#x} result {answer}"
+                for lang, answer in product(LANGUAGES, (1, 10)):
+                    label = f"{stem} {lang} menu {menu:#x} result {answer}"
                     with branch.case(label, {}), balance(branch, price), transaction(branch, price):
-                        menu_result(branch, stem, menu, answer, start=menu - 27)
-                        branch.expect(alternate + 3, 0x600, 3)
+                        play_offer(branch, stem, menu, lang, answer, start=menu - 27)
+                        branch.expect(alternate + 3, 0x600, 3, resume=RESUME)
                         if alternate not in branch.ips or site[0] in branch.ips or site[0] - 6 in branch.ips:
                             raise SystemExit(f"{label}: expected the exit at {alternate:#x} without a price check")
                         self.exits += 1
@@ -96,10 +94,11 @@ class PriceReplay(StoryReplay):
                             self.quoted += 1
                         play_caption(branch, lang, body, profile_bit=profile, continuation=(call + 3, *after))
                         with transaction(branch, initial):
-                            accept_offer(branch, stem, call, menu)
-                        payment(branch, stem, site, price, initial)
+                            accept_offer(branch, stem, call, menu, lang)
+                        payment(branch, stem, site, price, initial, resume=RESUME)
 
     def verify(self, root):
+        self.cpu.mem_map(0x06000000, 0x20000)
         self.quoted = self.exits = 0
         for stem in PAYMENTS:
             self.story_requests(stem, False)
@@ -107,9 +106,10 @@ class PriceReplay(StoryReplay):
         check("offer script returns", branch.local_captions, 252)
         check("offer payments", branch.dp_paid, 126)
         check("offer refusals", branch.dp_refused, 126)
-        check("alternate menu returns", self.exits, 18)
+        check("alternate menu returns", self.exits, 126)
         print(f"{root} DP offers OK: {self.quoted} prices, {branch.local_captions - self.quoted} blank, "
-              f"{branch.dp_paid} payments, {branch.dp_refused} refusals, {self.exits} menu exits")
+              f"{branch.dp_paid} payments, {branch.dp_refused} refusals, {self.exits} menu exits, "
+              f"{branch.local_captions + self.exits} rendered choices")
 
 
 def main():

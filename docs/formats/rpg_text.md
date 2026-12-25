@@ -53,6 +53,41 @@ amount in each language as well as the script comparison and deduction.
 The five hint purchases in `bar01` share message 178. The original
 Korean entry is empty.
 
+### Purchase menu labels
+
+To edit the [nine offers](rpg_ws.md#prices-in-dialogue), copy just
+`system_e.jsonl` and `system_k.jsonl` from the export to a fresh
+directory. Pass that directory to `--rpg-text`. Change the English
+`text` fields below. The five hint offers share entry 317 and the
+same two options as the save prompt. The four fortune menus use
+301, 371 and 356.
+
+| ID | Replacement |
+| ---: | --- |
+| 301 | Choose a service. |
+| 317 | Would you like a clue? |
+| 356 | Return to the map |
+| 371 | Ask about your future |
+
+In Korean entry 317 change the single space to two spaces. The
+menu renderer at 0x02006394 skips glyph lookup for a space. At
+0x020063B8 it adds six pixels to the pen even in Korean. The test
+compares the full tile page, including the space before the next glyph.
+
+```sh
+ninja pac
+python tools/check_story_prices.py build/eur --rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_story_save_menu.py build/eur --all-languages --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+Only three PAC members changed. The English text grew from 122,388
+to 122,404 bytes and its index changed. The extra space fit in the
+Korean entry's padding. Its text changed at the same size of 52,192
+bytes and the Korean index stayed identical. Both checks passed on
+the base, `shift-ov028`, `shift-ov031` and `shift-handoff` links.
+Save both original JSONL files again and run `ninja pac-sha1`.
+Check that both language pairs rebuild.
+
 ### Save prompt labels
 
 To test the [save prompt](rpg_ws.md#purchases-and-the-save-prompt),

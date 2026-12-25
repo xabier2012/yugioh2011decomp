@@ -16,7 +16,7 @@ from check_rpg_paths import RETURN, StoryReplay
 from check_shift import check
 from check_story_choice import RESUME, MenuSave, play_choice
 from check_story_dp import DUEL_POINTS, MASK, PAYMENTS, balance, payment, script_price
-from check_story_prices import OFFERS, menu_result
+from check_story_prices import OFFERS, play_offer
 from check_story_save import LOCK, STORY_SIZE
 from message_text import LANGUAGES
 from unicorn import UC_HOOK_CODE
@@ -144,8 +144,8 @@ class SaveMenu(StoryReplay):
             check(b.label + " scene command", actual, expected)
             self.answer()
 
-    def purchase(self, stem, target, key, read, initial, price):
-        """Run to RET without jumping past any command. Supply zero for scene and menu results."""
+    def purchase(self, stem, target, key, read, initial, price, save, language):
+        """Run to RET without jumping past any command. Supply zero for scene results."""
         b = self.branches
         site, = PAYMENTS[stem]
         _, debit, failure = site
@@ -153,8 +153,8 @@ class SaveMenu(StoryReplay):
         b.expect(read, 0x901, 0x27E0, start=target, argument=key)
         b.finish(0)
         self.scene(*INTRO, 0x600)
-        menu_result(b, stem, menu, 0)
-        payment(b, stem, site, price, initial)
+        play_offer(b, stem, menu, language, 0, save=save)
+        payment(b, stem, site, price, initial, resume=RESUME)
         self.answer()  # The first wait after the debit.
         self.scene(0x600, 0xA01, *INTRO, 0x980, 0x501, 0xA01, 0x983, 0x500, 0xA01, 0x980, *INTRO[:5])
         b.read(debit + 0x8E, 13, 0)
@@ -166,7 +166,8 @@ class SaveMenu(StoryReplay):
 
     def prompt(self, save, target, key, language, answer):
         b = self.branches
-        play_choice(self, save, target, key, language, answer)
+        play_choice(self, language, answer, call=0x33B2, entries=(302, 350, 351), flags=16,
+                    start=target, argument=key, save=save)
         if answer == 0:
             b.expect(0x33C1, 0x800, resume=RESUME)
             b.finish(limit=2000000)
@@ -193,7 +194,9 @@ class SaveMenu(StoryReplay):
                 save.mark(0)
                 events = watch_save(save, hooks)
                 before = save.backup.copy()
-                amount = initial if read is None else self.purchase(stem, target, key - 1, read, initial, price)
+                amount = initial if read is None else self.purchase(
+                    stem, target, key - 1, read, initial, price, save, language,
+                )
                 check("DP before save prompt", self.word(save.profile + DUEL_POINTS), amount)
                 expect("no automatic save", (events, save.transfers), ([], []))
                 story_before = self.cpu.mem_read(save.story, STORY_SIZE)
@@ -239,7 +242,7 @@ def main():
             replay.story_requests(stem, False)
         n = len(languages)
         print(f"{link} save menus OK: {12 * n} purchases, {10 * n} exits, {5 * n} saves and normal loads, "
-              f"{15 * n} rendered prompts, 20 actors and 4 model matrices per save")
+              f"{15 * n} save prompts, 20 actors and 4 model matrices per save")
 
 
 if __name__ == "__main__":

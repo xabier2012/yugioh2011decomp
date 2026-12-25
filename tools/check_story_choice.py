@@ -1,4 +1,4 @@
-"""Run a story save prompt from the menu command to the script result store."""
+"""Run a story choice from the menu command to the script result store."""
 
 import struct
 from collections import deque
@@ -52,6 +52,11 @@ def choice_pixels(story, labels, language):
         offset = 0
         while offset < len(text):
             glyph, width = caption_glyph(text, offset, lang)
+            if glyph == b" ":
+                # 0x02006394 skips the glyph lookup, including in the Korean reader.
+                x += 6
+                offset += 1
+                continue
             bitmap = caption_bitmap(story.caption_fonts, language, glyph)
             draw_caption_glyph(page, bitmap, x, 2 + 16 * row, 15)
             offset += width
@@ -59,7 +64,9 @@ def choice_pixels(story, labels, language):
     return b"".join(page[pos:pos + 30 * 32] for pos in range(0, len(page), 32 * 32))
 
 
-def play_choice(story, save, target, key, language, answer):
+def play_choice(story, language, answer, *, call, entries, flags, start=None, argument=0,
+                save=None, from_frame=False):
+    """Continue at dispatch return or enter an action with start and argument."""
     b = story.branches
     cpu, addr, word = story.cpu, story.addr, story.word
     state = story.state
@@ -71,7 +78,7 @@ def play_choice(story, save, target, key, language, answer):
     lang = LANGUAGES.index(language)
     calls, sounds = deque(), []
     labels = []
-    for index in (0, 302, 350, 351):
+    for index in (0, *entries):
         text, reads = message(story.archives, language, index)
         calls.extend(reads)
         labels.append(text)
@@ -154,33 +161,43 @@ def play_choice(story, save, target, key, language, answer):
         expect("closed menu", any(cpu.mem_read(TILES, SIZE)), False)
 
     with ExitStack() as hooks:
-        save.menu_active = True
-        hooks.callback(setattr, save, "menu_active", False)
-        for site, count in ((keys, 2), (touch, 32), (addr["gTextState"], 44)):
+        if save is not None:
+            save.menu_active = True
+            hooks.callback(setattr, save, "menu_active", False)
+        for site, count in ((keys, 2), (touch, 32), (addr["gTextState"], 44), (b.settings, 4)):
             hooks.callback(cpu.mem_write, site, bytes(cpu.mem_read(site, count)))
         for name in ("File_CopyPart", "func_ov031_02167008", "func_ov031_0217796c"):
             pc = addr[name]
             hook = cpu.hook_add(UC_HOOK_CODE, boundary, name, begin=pc, end=pc)
             hooks.callback(cpu.hook_del, hook)
         # Use the same inactive actor as the caption replay. The cursor sprite loader is stubbed.
-        save.store(state + 0x18, story.HEAP + story.HEAP_SIZE)
-        save.store(b.settings, (word(b.settings) & ~0x700) | lang << 8)
+        cpu.mem_write(state + 0x18, struct.pack("<I", story.HEAP + story.HEAP_SIZE))
+        cpu.mem_write(b.settings, struct.pack("<I", (word(b.settings) & ~0x700) | lang << 8))
+        b.expect(call, 0x886, 0, *entries, *([0xFFFFFFFF] * 3), flags, start=start, argument=argument)
+        # Menu setup uses the same stack as the interpreter suspended inside 0x886.
+        context = cpu.context_save()
+        sp = cpu.reg_read(UC_ARM_REG_SP)
+        stack = bytes(cpu.mem_read(sp, STACK - sp))
         story.call("Font_SetLanguage", lang, thumb=True)
         cpu.mem_write(0x06003000, MAPS)
         story.call("func_ov031_02176250", menu)
         baseline = story.maps.heap_blocks()
-        save.store(b.data + 0x104, 0xFFFFFFFF)
-        b.expect(0x33B2, 0x886, 0, 302, 350, 351, *([0xFFFFFFFF] * 3), 16,
-                 start=target, argument=key)
+        cpu.mem_write(sp, stack)
+        cpu.context_restore(context)
+        cpu.mem_write(b.data + 0x104, bytes([0xFF]) * 4)
         b.finish(limit=4000000)
-        story.until(b.returned, RETURN)
+        # After a caption, return to the field loop join at 0x0216C078.
+        story.until(b.returned, frame + 0x318 if from_frame else RETURN)
+        check("menu entry stack", cpu.reg_read(UC_ARM_REG_SP), STACK)
         story.maps.check_heap(baseline)
         if calls or story.requests or story.pending_lookup:
             raise SystemExit("unfinished menu reads")
         for i, label in enumerate([*labels, b"", b"", b""]):
             address = word(menu + 4 + 4 * i)
             expect("localized menu text", cpu.mem_read(address, len(label) + 1), label + b"\0")
-        expect("menu layout", (word(state + 0x698), word(state + 0x6A0), word(menu + 0x24)), (2, 80, 1))
+        # The two observed script flags select different values at 0x02177030 and 0x02177044.
+        mode = {16: 1, 32: 2}[flags]
+        expect("menu layout", (word(state + 0x698), word(state + 0x6A0), word(menu + 0x24)), (2, 80, mode))
         controls()
         check("menu result", word(b.data + 0x104), answer)
     cpu.reg_write(UC_ARM_REG_LR, RETURN)

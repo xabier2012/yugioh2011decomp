@@ -488,16 +488,18 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     follows the repeat bonus through 0x601 and checks nine payment
     sites. The [price replay](formats/rpg_ws.md#prices-in-dialogue) follows
     all nine from the caption to payment or refusal in seven languages.
-    It checks two more menu results at each site. The
+    All 378 choices per link check rendered labels, key presses and
+    touch input. [Edited English and Korean labels](formats/rpg_text.md#purchase-menu-labels)
+    also reach the purchase menu. The
     [save test](formats/save.md#duel-points-across-saves-and-retries)
     covers alternating copies, retries and interruptions before the
     directory write. Four purchases return without saving. A separate
     [save prompt](formats/rpg_ws.md#purchases-and-the-save-prompt) in
     five scripts now runs from the localized labels through key and
     touch input to the writer or either exit. [Loading and restoring actors](formats/save.md#story-actors-and-variable-1)
-    recovers 20 positions and angles. Trace the earlier purchase menu at
-    0x388A in `bik01`, then verify the edited balance, save prompt and
-    scene in play. Trace the retained
+    recovers 20 positions and angles. Follow the choice cursor through
+    sprite loading and drawing, then verify the edited balance, save
+    prompt and scene in play. Trace the retained
     animator after 0x551 and variable 48 from the overlay 8 writer to
     `car02`.
     The French `tow04` message 61 has only been checked in a separate text

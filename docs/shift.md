@@ -4069,7 +4069,7 @@ at `gGameState + 0xBB8` only for subcode zero. It opens window type
 
 The constructor at 0x02153E70 reads the localized index and text from
 `bin2.pac`. It sets the timer at window +0x64 to 240 for IDs 396–399.
-For 397–399 the test supplies notification 65 directly, with subcodes
+The direct controls for 397–399 supply notification 65 with subcodes
 1–3 and a live limit of seven. Each leaves that limit intact.
 
 | Dialogue | Meaning | Border rows in J, E, G, F, I, S, K order |
@@ -4106,15 +4106,13 @@ With the five-update flag set, the constructor returns at 0x02154024.
 The limit still clears and the first poll releases command 9.
 
 **Track selection.** The opening setup at 0x021456F4 and the timeout
-at 0x0214B21C both call 0x02142444. With equal LP, the opening uses
+at 0x0214B21C both call 0x02142444. With equal LP in mode 1, the opening uses
 the supplied track at `gGameState + 0xBCC`. Clearing the guard selects
 18. The dispatcher calls 0x02034DF4 even if 18 was already selected.
 Only a change adds calls to 0x02035474 for the old and new tracks.
 See [selection thresholds](code_progress.md#duel-track-selection).
 
-**Scope.** Each link runs 28 notice draws, 1,745 command polls in
-the seven timed replays, two fast deals and 212 separate selection
-checks. The [shift check](../tools/check_shift.py) requires 24 ARM
+**Mode 1 checks.** The [shift check](../tools/check_shift.py) requires 24 ARM
 BL calls, ten ARM BLX calls, one Thumb BLX call and 19 RAM literals
 in the added ranges. Removing any one record failed the check.
 Sixteen mutations per link failed on the base, `shift-ov003` and
@@ -4122,10 +4120,109 @@ Sixteen mutations per link failed on the base, `shift-ov003` and
 and omitted timer, control, track and restore operations. Invalidate
 translated blocks before testing changes to instructions already run.
 
+**Extra duel from setup.** Both mode 2 paths in the [opening queue](#overall-duel-clock-expiry)
+put command 9, subcode 3, after the draw requests. The test varies
+the local side and first player independently. The turn player
+occupies bit 15 of command 9. The byte indexed by the local side
+selects the path.
+
+| Player byte | Setup call | After the ten draws | Update that sends `(65, 3, 399, 0)` |
+| --- | --- | --- | --- |
+| Clear | 0x021454E0 to 0x0219B1BC | Command 9 | 25 |
+| Set | 0x021454D8 to 0x0219B2D8 | 0x43, 0x8043, 0x13, then 9 | 29 |
+
+Each 0x43 takes one update and sends notifications 29 and 38.
+The arguments to 29 are `(0x4014, 0x0D48, 90)` and
+`(0x4015, 0x0D48, 107)`. Command 0x13 takes two updates, sending 7
+then 38. Both routes keep LP at 8,000 each. The two clock updates
+leave the limit at one and the request flag and guard at zero.
+During dispatch the game neither reads that flag nor writes the
+guard. Both the setup and the window select track 18 with track 5
+configured. Without touch input, poll 248 releases the window.
+The replay follows commands 2 and 10 through notifications 5 and 38.
+
+**Extra turns and sudden death.** For 397 the replay supplies action
+16 to 0x0219E59C. It records a single byte, 0x10 or 0x90 depending on
+the side. The test rewinds the cursor at 0x020B9904 and sets
+0x02299114 + 8 to four for playback. The reader at 0x0219E684 leaves
+the byte pending for the opposite side or mode 1. With the same
+side and mode 16 it consumes the byte once and queues command 9,
+subcode 1. For 398 the test supplies subcode 2 directly to the
+command writer at 0x021C3BC8.
+
+In both cases 0x021C4028 dispatches the command and leaves it waiting
+for the window. The limit stays at seven. For 397 the handler at
+0x021C18B4 copies the word at 0x0229DD14 + 0x40 minus one into the
+guard at +0x44. Inputs zero and seven give 0xFFFFFFFF and six. No
+second record appears. Track 18 plays. For 398 the guard stays at
+0xFFFF and the game requests the configured track, 5.
+
+The four direct calls found to 0x0219E684 pass modes 1, 8, 9 and 14.
+Reaching its mode 16 branch in play and finding the source of subcode
+2 remain open.
+
+**Coverage.** Each link retains the 28 original draws, 1,745 polls
+for 396, two fast deals and 212 track checks. The command paths add
+14 draws for 397–398 and 14 complete waits for 399 in seven languages.
+That makes 56 draws and 5,217 polls per link. The [shift check](../tools/check_shift.py)
+covers the earlier 54 sites and 48 more across action recording,
+playback and dispatch. The latter comprise 16 Thumb BL calls, 21
+Thumb BLX calls and 11 RAM literals, skipping five jump tables.
+Removing each new record separately failed the check. Eight more
+mutations per link failed on the same three builds, including changes
+to the action length, side, subcodes and guard decrement.
+
 The replay supplies input samples, uncompressed graphics and font
 reads. It checks SDK transfers and audio requests at their call sites.
-Other notifications, full frame scheduling, sound playback, the
-natural paths to 397–399 and a timed duel in game remain open.
+Full frame scheduling, sound playback and a timed duel in game remain
+open.
+
+#### Linked duel notices
+
+```sh
+python tools/check_duel_notice_link.py build/eur build/eur/shift-ov003
+```
+
+The [two-instance test](../tools/check_duel_notice_link.py) relays
+the bytes passed to `Link_Send` and `Link_Receive` in memory. It runs
+each instance separately and controls when each message arrives.
+The test supplies two connected players in slots 1 and 3, their local
+slot IDs and a successful link status. It sets the flag at
+0x0229DD14 + 0x64. Setup at 0x0214CBBC reads the player count and
+slot list through the [overlay session](../src/main/overlay_session.c).
+Each instance starts with 8,000 LP per side and a live limit of seven.
+
+The sender uses the same [inputs for 397 and 398](#duel-timeout-notices).
+For each notice the test runs English to Italian and German to Spanish,
+reversing the sender slot and command side. The two instances render
+their own text, frame and background. The receiver obtains the command
+only through the message reader.
+
+| Step | Observed behavior |
+| --- | --- |
+| Broadcast | 0x021C4028 passes the active command to 0x0219EA84. The type 5 payload to slot 4 (all peers) is five little-endian halfwords, `5, 9 \| (side << 15), subcode, 0, 0`. |
+| Receive | 0x0219EB08 scans slots through 0x0214CBD0. The branch at 0x0219EF50 copies four halfwords through 0x021C3C1C to 0x02298E58 + 0x3C. It sets +8 to one and clears +0x44. |
+| Display | 0x021C3FB8 copies eight bytes to the active command at 0x02299B60. Both sides dispatch 9 and send notification 65. The receiver records one byte for 397 and none for 398. |
+| Local close | After 248 polls, the local command clears its busy word. The sender stays at step two at 0x0229DE14 + 0x14 for three further dispatches with no reply. |
+| Remote close | Three touch samples extend the wait to 251 polls. The receiver sends `6, 0, 0, 0` to the original slot, also with type 5. The pending flag clears. |
+| Release | The reply sets 0x02298E58 + 0x0C. The next local dispatch returns zero and clears the transmit step. |
+
+The word at 0x02298E58 + 0x38 goes from zero to one on the sender
+and to 0xFFFFFFFF on the receiver. Both return to zero after the
+reply. The classifier at 0x0219F004 maps message 5 to class 1 and
+message 6 to class 2. These select the broadcast and reply routes
+at 0x0214C9A8 and the corresponding receive states at 0x0214CA48.
+
+Each build runs four exchanges, eight windows and 1,996 command
+polls. The shift check adds 22 Thumb and 22 ARM sites, including the
+separate slot selector at 0x0214CB6C for class 3. The latter is
+covered statically. Each missing record failed independently. Eight
+instruction changes per build failed on the base, `shift-ov003` and
+`shift-handoff`, including a short payload, a misdirected reply and
+an early release.
+
+The test stops at release. The transport, clock synchronization,
+disconnects and a live multiplayer duel remain untested.
 
 #### Hand card previews
 

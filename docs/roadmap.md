@@ -300,9 +300,13 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    The [opening draw](shift.md#opening-draw-and-clock-request) checks
    the ten cards, command 9 and notification 65 in mode 1. The
    [timeout test](shift.md#duel-timeout-notices) draws message 396,
-   checks the wait and resumes the turn. It also draws 397–399 from
-   direct notifications in seven languages. Follow command 9 from
-   mode 2 setup to 399, then find the normal callers for 397–398.
+   checks the wait and resumes the turn. Both mode 2 setups reach
+   399 and the next turn. Command 9 also draws 397 from a supplied
+   action and 398 from a supplied command in seven languages. Two
+   [isolated instances](shift.md#linked-duel-notices) exchange both
+   notices, wait for closure and resume after the reply. Find the
+   original producers for 397 and 398. Check an early reply, player
+   loss and the return to the turn loop.
    Verify the timeout, other effects and both cards in play.
    Check whether a full queue is reachable in play. The producer of
    notification 46 is still unknown.

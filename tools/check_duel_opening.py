@@ -82,16 +82,13 @@ class Opening(DuelClock):
         fields = struct.unpack("<4H", self.cpu.mem_read(self.commands, 8))
         expect("next command", fields, (code | (self.side if code in (5, 9) else self.first) << 15, *args))
 
-    def after_update(self, cpu, pc, size, data):
-        n = self.updates
-        self.updates += 1
-        expect("duel update", cpu.reg_read(ARGS[0]), 0)
-        events = []
+    def draw_step(self, n, events):
+        """Check the turn-player-first deal, before any follow-up commands."""
         if n == 0:
             events.append((1, 0, 0, 0))
         if n < 2:
             queue = (2, 1 - n, 1)
-        elif n < 23:
+        else:
             second = n >= 13
             side = self.first ^ second
             progress = n - (13 if second else 2)
@@ -101,6 +98,25 @@ class Opening(DuelClock):
                 slot = self.piles[side][index] >> 23
                 self.drawn[side] += 1
                 events.append((26, slot * 2 + side, 26 + side, 22 + side + 64 * index))
+        return queue
+
+    def turn_step(self, step, events):
+        queue = ((1, 0, 1 if self.expired else 2), (0, 0, 0), (1, 0, 0), (0, 1, 1), (0, 0, 1))[step]
+        if step in (0, 2):
+            self.command(2 if step == 0 else 10, 0, 0, 0)
+        if step == 3:
+            events.append((5, self.first, 0, 0))
+        if step == 4:
+            events.append((38, 0, 0, 1))
+        return queue
+
+    def after_update(self, cpu, pc, size, data):
+        n = self.updates
+        self.updates += 1
+        expect("duel update", cpu.reg_read(ARGS[0]), 0)
+        events = []
+        if n < 23:
+            queue = self.draw_step(n, events)
         elif self.expired and n < 25:
             if n == 23:
                 queue = (1, 0, 2)
@@ -110,13 +126,7 @@ class Opening(DuelClock):
                 events.append((65, 0, 396, 0))
         else:
             step = n - (25 if self.expired else 23)
-            queue = ((1, 0, 1 if self.expired else 2), (0, 0, 0), (1, 0, 0), (0, 1, 1), (0, 0, 1))[step]
-            if step in (0, 2):
-                self.command(2 if step == 0 else 10, 0, 0, 0)
-            if step == 3:
-                events.append((5, self.first, 0, 0))
-            if step == 4:
-                events.append((38, 0, 0, 1))
+            queue = self.turn_step(step, events)
         expect(f"queue at update {n}", tuple(self.word(self.queue + i) for i in (8, 12, 16)), queue)
         expect(f"notifications at update {n}", self.events, events)
         self.events.clear()
@@ -157,14 +167,14 @@ class Opening(DuelClock):
         ])
         return total
 
-    def prepare(self, decks, side, *, first, seed, expired, fast, replacement):
+    def prepare(self, decks, side, *, first, seed, expired, fast, replacement, setup=MODE):
         self.expired = expired
         self.replacement = replacement
         for address, deck in zip(("02299140", "02299200"), decks, strict=True):
             self.cpu.mem_write(self.addr["data_ov003_" + address], deck)
         self.store(self.setup, seed)
         self.first = first
-        self.initialize(side, MODE, expire=expired, turn=self.first)
+        self.initialize(side, setup, expire=expired, turn=self.first)
         final, self.piles = shuffled(decks, self.first, seed)
         self.drawn = [0, 0]
         self.hands()

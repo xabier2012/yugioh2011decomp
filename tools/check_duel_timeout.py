@@ -1,4 +1,4 @@
-"""Follow the first mode 1 timeout from the opening deal to the next turn command."""
+"""Follow the mode 1 timeout and mode 2 extra duel from the deal to the next turn."""
 
 import argparse
 import struct
@@ -9,7 +9,7 @@ import pac
 from check_card_preview import duel_fonts
 from check_display_cells import ARGS, expect
 from check_draw_icon import LANGUAGES
-from check_duel_expiry import NOTIFY
+from check_duel_expiry import NOTIFY, Setup
 from check_duel_opening import Opening, read_opening
 from check_lesson import check_background, dialogue_graphics, dialogue_sprites
 from check_response_window import BORDER, LAYOUT, ResponseWindow, prompt_parts
@@ -95,6 +95,10 @@ class NoSprites:
 
 
 class Timeout(Opening):
+    notice = 396
+    notice_update = 25
+    final_clock = (0, 1, 0)
+
     def __init__(self, root, cards, files):
         super().__init__(root, cards)
         self.cpu.mem_map(0x01FF8000, 0x8000)
@@ -137,7 +141,7 @@ class Timeout(Opening):
             super().hook(cpu, pc, size, name)
 
     def after_update(self, cpu, pc, size, data):
-        if self.updates == 25 and self.word(self.owner):
+        if self.updates == self.notice_update and self.word(self.owner):
             expect("waiting queue", [self.word(self.queue + i) for i in (8, 12, 16)], [0, 1, 1])
             expect("no duplicate notices", self.events, [])
             expect("busy result", cpu.reg_read(ARGS[0]), 0)
@@ -155,10 +159,9 @@ class Timeout(Opening):
         expect("fast expiry", (self.word(self.limit), self.word(self.track)), (0, 18))
         expect("fast playback", self.audio, [(ADJUST, 0, 0xFFFFFFFF), (PLAY, 18, 1, 0, 0xFFFFFFFF), (ADJUST, 18, 0)])
 
-    def deal(self, decks, side, track):
-        self.prepare(decks, side, first=1 - side, seed=0x12345678, expired=True, fast=False, replacement=0)
+    def start_track(self, requested, track):
         expect("opening LP", [self.word(self.players + stride) for stride in (0, 0xB3C)], [8000, 8000])
-        self.store(self.game + 0xBCC, track)
+        self.store(self.game + 0xBCC, requested)
         self.cpu.reg_write(UC_ARM_REG_R5, self.state)
         self.cpu.reg_write(UC_ARM_REG_R8, self.game)
         self.cpu.reg_write(UC_ARM_REG_R11, 0)
@@ -167,6 +170,10 @@ class Timeout(Opening):
         expect("initial track", self.word(self.track), track)
         expect("initial playback", self.audio, [(PLAY, track, 1, 0, 0xFFFFFFFF), (ADJUST, track, 0)])
         self.audio.clear()
+
+    def deal(self, decks, side, track):
+        self.prepare(decks, side, first=1 - side, seed=0x12345678, expired=True, fast=False, replacement=0)
+        self.start_track(track, track)
         for _ in range(24):
             self.update()
         expect("dealt hands", self.drawn, [5, 5])
@@ -174,7 +181,50 @@ class Timeout(Opening):
         expect("initial window", self.word(self.owner), 0)
         self.writes.clear()
 
-    def open(self, language, track, key=396):
+    def replay_extra_turn(self, side):
+        # Supply action 16 through the writer, then rewind the one-byte record.
+        base = 0x02350020
+        cursor = self.addr["data_020b9904"]
+        count = self.state + 0x1A0
+        self.store(self.addr["data_020b9900"], base)
+        self.store(cursor, base)
+        self.cpu.mem_write(base - 1, b"\xA5\xCC\x5A")
+        self.call("func_ov003_0219e59c", 16, side, 0, 0)
+        record = bytes((0xA5, 16 | side << 7, 0x5A))
+        expect("recorded action", self.cpu.mem_read(base - 1, 3), record)
+        expect("record cursor", (self.word(cursor), self.word(count)), (base + 1, 1))
+        self.store(self.setup + 8, 4)
+        self.store(cursor, base)
+        self.store(count, 0)
+        for player, mode in ((side ^ 1, 16), (side, 1), (side, 16)):
+            consumed = int(player == side and mode == 16)
+            expect("extra turn playback", self.call("func_ov003_0219e684", player, mode), 0)
+            expect("playback progress", (self.word(cursor), self.word(count), self.word(self.queue + 8)),
+                   (base + consumed, consumed, consumed))
+            expect("playback bytes", self.cpu.mem_read(base - 1, 3), record)
+        return cursor, count
+
+    def queue_sibling(self, key, side):
+        command = (9 | side << 15, key - 396, 0, 0)
+        replacement = self.word(self.duel + 0x40)
+        if key == 397:
+            cursor, count = self.replay_extra_turn(side)
+            after = self.word(cursor)
+        else:
+            # No local producer established for sudden death. Enter at the command writer.
+            self.call("func_ov003_021c3bc8", *command)
+        expect("single pending notice", self.word(self.queue + 8), 1)
+        expect("notice command", struct.unpack("<4H", self.cpu.mem_read(self.commands, 8)), command)
+        expect("active notice", self.call("func_ov003_021c4028", limit=3000000), 1)
+        expect("notice dispatched", self.events, [(65, key - 396, key, 0)])
+        expect("notice held", tuple(self.word(self.queue + i) for i in (8, 12, 16)), (0, 1, 1))
+        if key == 397:
+            expect("extra turn guard", self.word(self.guard), (replacement - 1) & 0xFFFFFFFF)
+            expect("no second record", (self.word(cursor), self.word(count)), (after, 1))
+        else:
+            expect("sudden death guard", self.word(self.guard), 0xFFFF)
+
+    def open(self, language, track, key=396, *, queued_side=None):
         letter = LANGUAGES[language]
         parts, message = prompt_parts(self.dialogue.cards, letter, (key,))
         breaks = BREAKS[key][language]
@@ -193,15 +243,21 @@ class Timeout(Opening):
             localized_files(self, (), language, parts=parts),
             dialogue_graphics(self.cpu, self.addr, self.word, files, self.buffers, rows + 1, order, observe),
         ):
-            if key == 396:
+            if key == self.notice:
                 self.update()
             else:
-                # Supply the sibling events directly. They must leave a live clock alone.
+                # Exercise the sibling commands with a live clock.
                 self.store(self.game + 0xB80, 1)
                 self.store(self.limit, 7)
                 self.store(self.track, track)
-                result = self.call(NOTIFY, 65, key - 396, key, 0, limit=3000000)
-                expect("notification result", result, 1)
+                if queued_side is not None:
+                    self.store(self.game + 0xBCC, 5)
+                    self.store(self.duel + 0x40, 7 if queued_side else 0)
+                    self.store(self.guard, 0xFFFF)
+                    self.queue_sibling(key, queued_side)
+                else:
+                    result = self.call(NOTIFY, 65, key - 396, key, 0, limit=3000000)
+                    expect("notification result", result, 1)
                 expect("remaining time", self.word(self.limit), 7)
         expect("opening sequence", self.trace, [
             (SHOW, self.owner, 1, key, 0xFFFFFFFF), (LAYOUT, self.owner, key),
@@ -211,11 +267,13 @@ class Timeout(Opening):
                [1, 1, 0xFFFFFFFF, rows, 0, 240, 0])
         stores = [(self.limit, 4, 0)] if key == 396 else []
         expect("limit and delay writes", self.writes, [*stores, (self.counter, 4, 8)])
-        audio = [(PLAY, 18, 1, 0, 0xFFFFFFFF)]
-        if track != 18:
-            audio = [(ADJUST, track, 0xFFFFFFFF), *audio, (ADJUST, 18, 0)]
-        expect("expiry playback", self.audio, audio)
-        expect("new track", self.word(self.track), 18)
+        # With the guard still at 0xFFFF, subcode 2 selects the configured track.
+        selected = 5 if queued_side is not None and key == 398 else 18
+        audio = [(PLAY, selected, 1, 0, 0xFFFFFFFF)]
+        if track != selected:
+            audio = [(ADJUST, track, 0xFFFFFFFF), *audio, (ADJUST, selected, 0)]
+        expect("notice playback", self.audio, audio)
+        expect("new track", self.word(self.track), selected)
         self.audio.clear()
         text = self.addr["sCardTextBuffer"]
         expect("notice", self.cpu.mem_read(text, len(message)), message)
@@ -238,7 +296,7 @@ class Timeout(Opening):
         self.run_arm(self.frame + 0x78, self.frame + 0x80)
         self.update()
 
-    def wait(self, rows, contact):
+    def fade(self, rows, contact):
         files = self.dialogue.files
         keys = self.addr["gDuelSetup"] + 0x50
         touch = self.addr["gTouch"] + 0x24
@@ -274,14 +332,77 @@ class Timeout(Opening):
         check_background(self.cpu, self.addr, files, self.buffers, self.word, self.store, self.tick_window, closing=False)
         expect("window closed", (self.word(self.owner), self.word(self.owner + 4)), (0, 0))
         expect("planes disabled", self.word(0x04000000) & 0xC00, 0)
-        expect("command 2 queued", self.updates, 26)
+        expect("window polls", self.polls, end + 8)
+        return self.polls
+
+    def wait(self, rows, contact):
+        polls = self.fade(rows, contact)
+        expect("command 2 queued", self.updates, self.notice_update + 1)
         for _ in range(4):
             self.update()
-        expect("turn reached", (self.updates, self.polls), (30, end + 8))
+        expect("turn reached", (self.updates, self.polls), (self.notice_update + 5, polls))
         expect("unchanged hands", self.drawn, [5, 5])
         expect("no further playback", self.audio, [])
-        expect("limit, latch and guard", [self.word(i) for i in (self.limit, self.latch, self.guard)], [0, 1, 0])
+        expect("limit, latch and guard", tuple(self.word(i) for i in (self.limit, self.latch, self.guard)), self.final_clock)
         return self.polls
+
+
+class ExtraDuel(Timeout):
+    """Mode 2 queues command 9 during setup, before either player draws."""
+
+    notice = 399
+    final_clock = (1, 0, 0)
+
+    def start(self, decks, side, first, flag):
+        self.extra = flag
+        self.notice_update = 29 if flag else 25
+        setup = Setup(2, 0, int(flag), flag, False, 0)
+        self.prepare(decks, side, first=first, seed=0x12345678, expired=True, fast=False, replacement=0, setup=setup)
+        expect("mode 2 request blocked", self.word(self.latch), 0)
+        expect("mode 2 setup clock", self.writes, [(self.limit, 4, 0), (self.limit, 4, 1)])
+        self.writes.clear()
+        self.start_track(5, 18)
+        for _ in range(self.notice_update - 1):
+            self.update()
+        expect("no early window", (self.word(self.owner), self.trace, self.audio), (0, [], []))
+        expect("no early timer writes", self.writes, [])
+
+    def after_update(self, cpu, pc, size, data):
+        expect("mode 2 update", cpu.reg_read(ARGS[0]), 0)
+        n = self.updates
+        events = []
+        waiting = n == self.notice_update and self.word(self.owner)
+        if n < 23:
+            count, busy, step = self.draw_step(n, events)
+            queue = (count + (4 if self.extra else 1), busy, step)
+        elif n == 23:
+            queue = (4 if self.extra else 1, 0, 2)
+        elif n < self.notice_update - 1:
+            # The two 0x43 commands each finish in one update. Command 0x13 takes two.
+            index = n - 24
+            queue = ((3, 0, 0), (2, 0, 0), (1, 1, 1), (1, 0, 1))[index]
+            if index < 2:
+                events.append((29, 0x4014 + index, 0x0D48, (90, 107)[index]))
+            events.append((7, 0x0D48, 0, 0) if index == 2 else (38, 0, 0, 0))
+        elif n == self.notice_update - 1 or waiting:
+            queue = (0, 1, 1)
+            if not waiting:
+                events.append((65, 3, 399, 0))
+        else:
+            queue = self.turn_step(n - self.notice_update, events)
+        if 23 <= n < self.notice_update - 1:
+            commands = ((0x43, 0x4014, 0x0D48, 0), (0x8043, 0x4015, 0x0D48, 0),
+                        (0x13, 0x0D48, 1, 0), (9 | self.first << 15, 3, 0, 0))
+            index = min(n - 23, 3) if self.extra else 3
+            expect("extra duel command", struct.unpack("<4H", self.cpu.mem_read(self.commands, 8)), commands[index])
+        expect(f"mode 2 queue at update {n}", tuple(self.word(self.queue + i) for i in (8, 12, 16)), queue)
+        expect(f"mode 2 notifications at update {n}", self.events, events)
+        self.events.clear()
+        expect("mode 2 LP", [self.word(self.players + stride) for stride in (0, 0xB3C)], [8000, 8000])
+        expect("no clock expiry", tuple(self.word(i) for i in (self.limit, self.latch, self.guard)), self.final_clock)
+        if not waiting:
+            self.updates += 1
+            self.hands()
 
 
 def check_tracks(m):
@@ -317,7 +438,7 @@ def check_tracks(m):
 
 
 def run(root, cards, decks, files):
-    polls = 0
+    polls = extra_polls = 0
     for language in range(len(LANGUAGES)):
         replay = Timeout(root, cards, files)
         track = 18 if language & 1 else 5
@@ -326,11 +447,28 @@ def run(root, cards, decks, files):
         polls += replay.wait(rows, {10, 11, 242} if language & 1 else set())
         for key in (397, 398, 399):
             Timeout(root, cards, files).open(language, track, key)
+        for key in (397, 398):
+            Timeout(root, cards, files).open(language, track, key, queued_side=language & 1)
+        for flag in (False, True):
+            extra = ExtraDuel(root, cards, files)
+            # Vary local side and first turn independently across the seven languages.
+            extra.start(decks, language & 1, (language >> 1) & 1, flag)
+            rows = extra.open(language, 18, extra.notice)
+            extra_polls += extra.wait(rows, set())
+            expect("no expiry consumption or guard write", extra.accesses, [])
     for side in (0, 1):
         Timeout(root, cards, files).fast_deal(decks, side)
     tracks = check_tracks(replay)
     print(f"{root} timeout OK: {len(LANGUAGES) * len(BREAKS)} localized notices, {polls} command polls, "
-          f"2 fast deals, {tracks} track selections")
+          f"2 fast deals, {tracks} track selections, {2 * len(LANGUAGES)} queued siblings, "
+          f"{2 * len(LANGUAGES)} extra duels, {extra_polls} extra duel polls")
+
+
+def read_notices(rom):
+    archives, cards, decks = read_opening(rom)
+    files = {"/duel2d/" + name: raw for name, raw in pac.parse_pac(archives["Data_arc_pac/duel2d.pac"])}
+    files.update(duel_fonts(archives))
+    return cards, decks, files
 
 
 def main():
@@ -338,9 +476,7 @@ def main():
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--rom", type=Path, help="deck, dialogue and graphic source, defaults to the first link")
     args = parser.parse_args()
-    archives, cards, decks = read_opening(args.rom or args.links[0] / "yugioh2011_eur.nds")
-    files = {"/duel2d/" + name: raw for name, raw in pac.parse_pac(archives["Data_arc_pac/duel2d.pac"])}
-    files.update(duel_fonts(archives))
+    cards, decks, files = read_notices(args.rom or args.links[0] / "yugioh2011_eur.nds")
     for root in args.links:
         run(root, cards, decks, files)
 

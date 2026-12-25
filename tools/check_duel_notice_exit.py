@@ -36,9 +36,10 @@ class NoticeFrame(Sender):
         self.updates_per_frame = 5 if fast else 1
         self.frames = 0
         self.acknowledged = False
+        self.frame_hooks = []
         for name in (*VISUALS, *OAM):
             pc = self.addr[name]
-            self.cpu.hook_add(UC_HOOK_CODE, self.skip, name, begin=pc, end=pc)
+            self.frame_hooks.append(self.cpu.hook_add(UC_HOOK_CODE, self.skip, name, begin=pc, end=pc))
         for pc, label in (
             (self.frame + 0x100, "extra"),
             (self.frame + 0x110, "last"),
@@ -46,7 +47,14 @@ class NoticeFrame(Sender):
             (self.frame + 0x22C, "kind"),
             (self.addr[DISPATCH] + 0x20, "stage"),
         ):
-            self.cpu.hook_add(UC_HOOK_CODE, self.observe_step, label, begin=pc, end=pc)
+            self.frame_hooks.append(self.cpu.hook_add(UC_HOOK_CODE, self.observe_step, label, begin=pc, end=pc))
+
+    def remove_frame_hooks(self):
+        # The overlay 3 update at 0x0214EFC4 overlaps the overlay 43 cursor callback.
+        for handle in self.frame_hooks:
+            self.cpu.hook_del(handle)
+        self.frame_hooks.clear()
+        self.cpu.ctl_flush_tb()
 
     def skip(self, cpu, pc, size, name):
         self.skipped.append(name)

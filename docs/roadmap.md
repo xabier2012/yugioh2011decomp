@@ -328,9 +328,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    drives the buttons, touch and timeout, reads back the type 5 list
    and follows the low-space prompt into physical overlays 1 and 43.
    All three return paths load FW sheets and set the profile language.
-   Follow the callbacks after `Font_SetLanguage`, check the space
-   management UI and play back a recorded duel. Find the producers
-   for 397 and 398.
+   The [space management menu](shift.md#replay-space-management)
+   checks six categories and the requested space in link modes 1–3.
+   It follows button and touch input to the replay list request or
+   back to setup. Follow the list callback at 0x0214D1A4 in overlay 46,
+   the remaining return paths and playback of a recorded duel. Find
+   the producers for 397 and 398.
    Verify the timeout, other effects and both cards in play.
    Check whether a full queue is reachable in play. The producer of
    notification 46 is still unknown.

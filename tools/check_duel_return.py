@@ -7,6 +7,7 @@ from check_display_cells import ARGS, RETURN, STACK, expect
 from check_font_loads import FW
 from check_lesson import overlay
 from check_pac_io import PacArchives
+from check_replay_management import Management
 from message_text import LANGUAGES
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
@@ -24,7 +25,7 @@ class ReturnPath:
         self.cpu.mem_map(0x06800000, 0xA4000)
         self.cpu.mem_write(machine.addr["gTouch"], b"\xA5" * 60)
         folders = (("bin2", "card", "font") if machine.word(machine.overlay + 0x20)
-                   else ("LCFont", "duel2d", "ReplaySave", "bin2", "font", "card"))
+                   else ("LCFont", "duel2d", "ReplaySave", "bin2", "font", "card", "SavedataMenu", "MenuCommon"))
         self.pacs = PacArchives(machine, archives, folders)
         self.members = {folder.lower(): data for folder, data in self.pacs.members.items()}
         for name in ("TP_Init", "DC_FlushRange", "DC_StoreRange", "RomFile_Open", "RomFile_Read", "Card_LoadAll"):
@@ -98,6 +99,7 @@ class ReturnPath:
     def install(self, root, table, second):
         m, state = self.m, self.m.overlay
         self.root, self.table, self.second = root, table, second
+        m.remove_frame_hooks()
         for name in ("FS_LoadOverlayInfo", "FS_UnloadOverlay", "func_02036d28", "FS_SetDefaultDMA",
                      "DC_StoreAll", "NNS_FndDestroyExpHeap"):
             self.hook(name, self.transfer)
@@ -124,14 +126,14 @@ class ReturnPath:
         expect("installed callback", m.word(m.game), callback)
         expect("reset counters", self.cpu.mem_read(m.config + 0x64, 16), bytes(16))
 
-    def load_text(self):
+    def load_text(self, pending=None):
         """Check the card, GAME and font loads in the installed callback."""
         second = self.second
         m, addr = self.m, self.m.addr
         cpu = m.cpu
         if second == 43:
-            expect("pending replay", m.word(m.word(m.game + 0x1C74)), 0x238)
-            expect("space request", m.word(m.game + 0x1C6C), 0x10505)
+            screen = Management(self, pending)
+            screen.check_request()
             self.paths.clear()
         cpu.ctl_flush_tb()
         cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
@@ -186,10 +188,15 @@ class ReturnPath:
             ptr = m.word(files + offset)
             expect(path, cpu.mem_read(ptr, len(raw)) == raw, True)
         self.load_fonts()
+        # Continue with the live stack before calling the lookup in isolation.
+        if second == 43:
+            screen.open()
         reads = self.paths.copy()
         index, text = (m.word(files + offset) for offset in (0x1C, 0x20))
         expect("resident GAME row", m.call("GameText_Get", 1838), text + m.word(index + 1838 * 4))
         expect("no additional reads", self.paths, reads)
+        if second == 43:
+            screen.choose()
 
     def load_fonts(self):
         m, cpu, addr = self.m, self.cpu, self.m.addr

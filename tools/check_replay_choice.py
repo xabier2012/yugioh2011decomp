@@ -77,12 +77,13 @@ class ReplayChoice:
         self.data = struct.pack("<I", length) + bytes((i * 37 + 5) & 255 for i in range(length - 4))
         cpu.mem_write(self.log + 4, self.data[4:])
         self.needed = (length + 4 + 127) // 128
+        self.request = 5 | self.needed << 8 | (int(m.phase == 0) << 16)
         # A fresh directory has 190 available blocks. Fill it through the
         # linked writer, including the list metadata and directory copies.
         sizes = {
             "touch-save": [30] * 6 + [5],
             "append": [30] * 5 + [10],
-            "manage": [30] * 6 + [6],
+            "manage": [30] * 6 + ([] if length == 0xEF8 else [6]),
             "decline": [30] * 6 + [6],
         }.get(choice, [])
         self.records = []
@@ -132,7 +133,7 @@ class ReplayChoice:
         if choice in ("decline", "manage"):
             expect("no space", self.state(), (2, 0, 3, 0))
             expect("pending replay", m.word(self.log), self.length)
-            expect("list and requested blocks", m.word(m.game + 0x1C6C), 0x10005 | self.needed << 8)
+            expect("list and requested blocks", m.word(m.game + 0x1C6C), self.request)
             expect("warning", self.rows, [2954])
             expect("popup", self.path.paths[-1], "/ReplaySave/Alart_popupBG.LZ5bg")
             if choice == "manage":
@@ -188,7 +189,7 @@ class ReplayChoice:
         cue = 0x4B if choice in ("back", "touch-no") else 0x4A
         expect("button sounds", self.sounds, sounds.get(choice, [cue]))
         expect("remaining length", m.word(self.log), self.length if manage else 0)
-        expect("remaining flags", m.word(m.game + 0x1C6C), (0x10005 | self.needed << 8) if manage else 0)
+        expect("remaining flags", m.word(m.game + 0x1C6C), self.request if manage else 0)
         # The decision or last hold tick has already drawn brightness zero.
         for level in range(17):
             if level:
@@ -235,3 +236,5 @@ def choose_replay(path, choice):
         replay.prepare(choice)
         replay.select(choice)
         replay.finish(choice)
+        if choice == "manage":
+            return replay.data

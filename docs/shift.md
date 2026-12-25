@@ -4332,13 +4332,13 @@ and the phase at `gDuelSetup + 0x84`.
 | Still one player, phase 18 with length 0x238 | Keep that callback and leave the timer untouched, even if the mode 3 predicate failed. |
 | Two players again, phase 17 or 19 | Clear the phase and request indices 7 and 46 with callback 0x0214D0E4. Phase 17 alone skipped the log tail write at +0x234 during cleanup. |
 
-All 19 links checked 19 exits, 304 cleanup frames and 190 heap
+All 19 links checked 21 exits, 336 cleanup frames and 210 heap
 releases each. The base, `shift-ov003` and `shift-handoff` checks
 each rejected 13 changes in memory, including one fewer optional
 slot, a duplicate palette clear and a reversed log-length test.
 
 **Replay prompt.** The [return check](../tools/check_duel_return.py)
-runs in the same command. Ten cases enter phase 18 and call 0x02148628.
+runs in the same command. Twelve cases reach phase 18 and call 0x02148628.
 Its first table entry at 0x02146DFC sets the VBlank handler to
 0x021425D8, resets touch state, selects the profile language and
 binds the card files at 0x02294408. The test compares all 4,096 bytes
@@ -4354,7 +4354,7 @@ returns in phase 0, the cursor determines which prompt appears.
 | 0xEFC | 0 | 1837 | OK |
 
 At the cutoff, the timer still reads 10,800 but the prompt clears
-bit 16 at `gGameState + 0x1C6C`. The two cases starting in phase 18
+bit 16 at `gGameState + 0x1C6C`. The three prompts starting in phase 18
 keep a zero timer and flags. The check compares all ten decompressed
 graphics at `Display_LoadGraphics`. Mode 2 opens the `wf` icons and
 the others use `wl`. Korean tries its own button files before falling
@@ -4364,11 +4364,11 @@ The prompt calls `GameText_Get` on demand, draws at 0x06010020 and
 fills a 30 × 8 map at 0x06001A02 with a stride of 32 entries.
 The check compares the text, pen, tile CRC32, palette and map. Over
 17 ticks both engines go from blend level 16 to 0. The dispatcher
-then enters stage 2 at 0x021477E0. Each link checked ten LC08 prefixes,
-100 graphics loads and 170 ticks, including one edited Korean prompt.
+then enters stage 2 at 0x021477E0. Each link checked 12 LC08 prefixes,
+120 graphics loads and 204 ticks, including one edited Korean prompt.
 
 **Replay decisions.** The [input and save check](../tools/check_replay_choice.py)
-continues the same ten cases. At 0x021477E0 the words at
+continues the same twelve cases. At 0x021477E0 the words at
 `gDuelSetup + 0x68`, +0x6C and +0x70 hold the exit counter, prompt
 and selection or remaining delay.
 
@@ -4384,10 +4384,10 @@ For prompt 1, the contact and release handlers at 0x02146C00 and
 y = 96–120. The test touches just outside each button before hitting
 the edge and releasing. In prompt 3 the second button includes
 (214, 132). With one tick left in prompt 1, no input produces cues
-0x68 and 0x4B and follows the cancellation path. The ten cases check
+0x68 and 0x4B and follows the cancellation path. The twelve cases check
 both engines at levels 0 through 16. Nine continue through
-`Card_FreeAll` and return to `DuelSetup_Update`. The remaining case
-continues into space management.
+`Card_FreeAll` and return to `DuelSetup_Update`. Three continue
+into space management.
 
 **Replay storage.** The check supplies synthetic log bytes after the
 length word, fixed clock readings and a private 64 KiB cartridge.
@@ -4401,6 +4401,7 @@ before the prompt. After `Save_ResetDirectory` there are 190 available
 | 0x238 | 5 | 5 | Eighth entry |
 | 0xEF8 | 30 | 30 | Seventh entry |
 | 0x238 | 5 | 4 | GAME 2954, manage space or cancel |
+| 0xEF8 | 30 | 10 | GAME 2954, manage space |
 
 The check at 0x02146B38 rounds the length plus four bytes up to
 blocks. Insufficient space sets the low two bytes at
@@ -4415,16 +4416,16 @@ and lists, reads and checks the published directory, runs
 `Save_RepairDirectory` and reads every record through `Save_ReadList5`.
 It compares all bytes and tags, including those of the older records,
 and checks that reload leaves the cartridge unchanged. Each link
-covers three prompt writes and 16 record reads. The other seven
+covers three prompt writes and 16 record reads. The other nine
 decisions perform no cartridge transfers after the fixture is ready.
-The test uses save mode zero, where `Save_Reload` clears the timer
+The prompt uses save mode zero, where `Save_Reload` clears the timer
 flag without loading a profile.
 
 **Overlay return.** The [return check](../tools/check_duel_return.py)
-applies ten transitions from physical overlay 3 with no second overlay,
+applies twelve transitions from physical overlay 3 with no second overlay,
 the normal heap and overlay 41 active. On the way to space management,
 `Heap_FreeTransitionGroups` releases the group 2 LC08 prefix at
-`gFontSheets + 44` (byte offset). In all ten cases the group 3 allocation
+`gFontSheets + 44` (byte offset). In all twelve cases the group 3 allocation
 survives on the same heap. `Overlay_ApplyTransition` unloads overlay 3
 and selects DMA channel 2 before each load. The test supplies both
 linked images, clears their BSS and discards translated code at the
@@ -4437,10 +4438,9 @@ reused addresses. It then runs the installed callback.
 | Phases 17 and 19 | 1, 46 | Touch state cleared and files at 0x02150D0C. |
 | Replay space management | 1, 43 | Touch state cleared, files at 0x02150B18 and the context pointer at 0x02150B00 set to 0x02150B5C. |
 
-For the last row, logical index 7 selects physical overlay 1. Before
-the callback at 0x0214D814 runs, the pending log still starts with
-length 0x238 and `gGameState + 0x1C6C` holds 0x10505. At the call to
-`GameText_Load` both master brightness registers read 0x8010.
+For the last row, logical index 7 selects physical overlay 1. At
+the call to `GameText_Load` both master brightness registers read
+0x8010. The log and request survive the transition.
 
 The eight buffers cover card properties, internal IDs, the small
 picture index, localized index, names and sort data plus the dialogue
@@ -4448,8 +4448,8 @@ index and text for messages 500–578. `GameText_Load` adds the full
 localized GAME index and text at file table offsets +0x1C and +0x20.
 The test compares both buffers with the PAC and calls `GameText_Get`
 for row 1838. The result points into the resident text without another
-file open. Each link checked 20 overlay loads, 80 card buffers and
-20 GAME buffers across all seven languages.
+file open. Each link checked 24 overlay loads, 96 card buffers and
+24 GAME buffers across all seven languages.
 
 After `Font_Reset` clears the 24 sheet pointers, the callbacks pass
 the following buffers to `Font_LoadInto`. Addresses are for the
@@ -4458,15 +4458,15 @@ original link. The test resolves each buffer in the incoming overlay.
 | Overlay | Cases | Mask | Buffer | Capacity | [FW pairs](formats/fw_font.md#storage-and-lookup) |
 | --- | --- | --- | --- | --- | --- |
 | 6 | 7 | 4 | 0x021D54BC | 0x80000 | 12 × 12 |
-| 43 | 1 | 6 | 0x02152894 | 0xD7000 | 10 × 10 and 12 × 12 |
+| 43 | 3 | 6 | 0x02152894 | 0xD7000 | 10 × 10 and 12 × 12 |
 | 46 | 2 | 6 | 0x02151518 | 0xD7000 | 10 × 10 and 12 × 12 |
 
 For each pair the game checks and loads the Latin sheet before the
 wide one. The next address advances by the file size rounded up to
-four bytes. Each link checks all 26 sheets against the PAC, including
+four bytes. Each link checks all 34 sheets against the PAC, including
 the read order, occupied and empty pointers and buffer bounds.
-The check stops after `Font_SetLanguage` returns with the profile
-language and the single-byte flag set for that language.
+The check verifies the profile language and single-byte flag after
+`Font_SetLanguage`. The callbacks in overlays 6 and 46 stop there.
 
 The base, `shift-ov003` and `shift-handoff` checks each detected
 13 further changes in the loader, log dispatcher and returning
@@ -4476,11 +4476,66 @@ space management and fade. Six more checks per link caught changes
 to the pending length, request flags, overlay 43 context, wide sheet
 bytes, sheet pointers and profile language.
 
+#### Replay space management
+
+The [management check](../tools/check_replay_management.py) continues
+the same command in overlay 43. Remove the overlay 3 frame intercepts
+before loading the new images. In the original link the old update
+at 0x0214EFC4 now falls inside the cursor callback at 0x0214EFB8.
+Resume the first call to 0x0214D814 on its live stack before calling
+`GameText_Get` separately.
+
+At 0x0214D5A8 the initializer copies bits 8–15 of the request at
+`gGameState + 0x1C6C` to the low byte of 0x02150B04 + 8. This is
+the number of blocks needed for the entire pending replay. Bit 8 in
+the destination enables the link icon in modes 1 and 2. At 0x0214F12C
+six callbacks from 0x021509D0 + 0x1C, stride 32, fill the count and
+block pairs at 0x022298A0 + 0x20. The sum goes to +0x50. The private
+directory holds only replays.
+
+| Mode | Log size | Request | Result at +8 | Records | Blocks used of 190 | Missing | Icon |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 0xEF8 | 0x11E05 | 0x11E | 6 | 180 | 20 | `wl` |
+| 2 | 0x238 | 0x00505 | 0x105 | 7 | 186 | 1 | `wf` |
+| 3 | 0x238 | 0x10505 | 0x005 | 7 | 186 | 1 | None |
+
+Request bit 16 selects the timer independently of the link icon.
+The timed cases start with 10,800 ticks at +0x54 and set save mode 1.
+The untimed case starts with −1 and leaves save mode zero. The test
+checks the [GAME rows and format arguments](formats/game_text.md#replay-save-prompt),
+11 graphics loads across the three cases, the two sprite resource
+sets per case and CRC32 of both engines' BG and OBJ windows. The
+first callback leaves 23 allocations. The first four updates hold
+brightness at −16 and the next eight raise it to zero.
+
+* In mode 1, Up wraps from category 0 to 4. Right selects 5. A fades
+  both engines to white and requests (7, 46, 0x0214D1A4) with 10,783
+  ticks left. This entry differs from the phase 17 and 19 callback.
+* In mode 2, contact at (255, 190) misses Back. Moving to (254, 190)
+  selects it. Releasing there fades both engines to black.
+* In mode 3, B also fades to black. The timer returns to
+  `gGameState + 0x1C68` with 10,787 ticks left and save mode becomes 2.
+  Both Back paths request (2, −1, `DuelSetup_Update`).
+
+In all three cases 13 allocations remain after the menu fade. The
+next tick releases the display, font and card resources, leaving
+only the original group 3 block. The test compares the full pending
+log and its flags before and after the request. The base, `shift-ov003`
+and `shift-handoff` checks each detected 16 changes to the request,
+payload, usage, icon flag, brightness, input, timer, save mode, font
+release and destination.
+
+The next entry in overlay 46 writes one to 0x02150D04 + 0x4C and
+dispatches through 0x02150AE0. Static inspection of 0x0214F634
+shows `Save_CountType5` and a loop with `Save_ReadList5`. It stores
+the count at +0x470 of its argument and a block count for each
+record at +0x300. The replay stops at the transition request.
+
 The phases and log are fixtures. The replay uses CPU graphics copies.
 Overlay file I/O, constructors, touch hardware and the wireless link
-are outside this test. Playback of an actual duel, interaction with
-the space management screen, the rest of each return callback and
-a real disconnect remain open.
+are outside this test. Follow the replay list in overlay 46, timer
+expiry in the manager and the remaining callbacks. Playback of an
+actual duel and a real disconnect remain open.
 
 #### Hand card previews
 

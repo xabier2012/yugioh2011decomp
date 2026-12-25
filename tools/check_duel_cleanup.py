@@ -84,8 +84,10 @@ class Cleanup(NoticeFrame):
 
     def hook(self, cpu, pc, size, name):
         if hasattr(self, "network"):
-            if name == "File_ReadPart" and self.word(self.game) == self.addr[overlay(0x02148628)]:
-                return  # Keep the linked GAME and font readers in the replay-save prompt.
+            if name == "File_ReadPart" and self.word(self.game) in (
+                self.addr[overlay(0x02148628)], self.addr["func_ov043_0214d814"],
+            ):
+                return  # Keep the linked readers in both replay screens.
             if name in ("Link_GetPlayerCount", "func_02010170"):
                 self.network.append(name)
                 if name == "Link_GetPlayerCount":
@@ -204,6 +206,17 @@ class Cleanup(NoticeFrame):
                 expect("special return", state, [7, 46, 1, self.addr["func_ov046_0214d0e4"]])
 
 
+def replay(path, root, table, choice, *, edited=False):
+    path.start_log()
+    show_prompt(path, path.m.word(LOG), edited=edited)
+    pending = choose_replay(path, choice)
+    if choice == "manage":
+        path.install(root, table, 43)
+        path.load_text(pending)
+        return 1
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
@@ -221,7 +234,7 @@ def main():
         cases.extend((mode, 1, 1, 18, length) for mode in (2, 3) for length in (0, 0x238))
         # Reuse the seven languages and both timer modes for distinct decisions.
         choices = ("save", "no", "back", "timeout", "manage", "touch-save", "touch-no")
-        links = logs = special = 0
+        links = logs = special = managed = 0
         for mode, count, after, phase, length in cases:
             machine = Cleanup(root, cards, files, mode, count, phase, length)
             # Cover all seven profile languages on both the link and log paths.
@@ -232,12 +245,7 @@ def main():
             machine.resume(after)
             path = ReturnPath(machine, archives, language)
             if recorded:
-                path.start_log()
-                show_prompt(path, machine.word(LOG))
-                choose_replay(path, choices[logs])
-                if choices[logs] == "manage":
-                    path.install(root, table, 43)
-                    path.load_text()
+                managed += replay(path, root, table, choices[logs])
                 logs += 1
             else:
                 alternate = phase in (17, 19)
@@ -248,26 +256,32 @@ def main():
                 else:
                     links += 1
         # The last aligned cursor below 0xEFC keeps the log. At 0xEFC it is discarded.
-        extra = [(0xEF8, 1, archives, "append"), (0xEFC, 1, archives, "ok"), (0x238, 6, edited, "decline")]
-        for cursor, language, source, choice in extra:
-            machine = Cleanup(root, cards, files, 1, 1, 0, cursor=cursor)
+        extra = (
+            (1, 0, 0xEF8, 1, archives, "append"),
+            (1, 0, 0xEFC, 1, archives, "ok"),
+            (1, 0, 0x238, 6, edited, "decline"),
+            # Supplement the short timed request in mode 3.
+            (1, 0, 0xEF8, 1, archives, "manage"),
+            (2, 18, 0x238, 1, archives, "manage"),
+        )
+        for mode, phase, cursor, language, source, choice in extra:
+            machine = Cleanup(root, cards, files, mode, 1, phase, cursor if phase else 0, cursor=cursor)
             machine.store(machine.addr["gSaveProfile"] + 0x2438, language << 8)
             machine.run_cleanup()
-            machine.resume(2)
+            machine.resume(1 if phase else 2)
             path = ReturnPath(machine, source, language)
-            path.start_log()
-            show_prompt(path, machine.word(LOG), edited=source is edited)
-            choose_replay(path, choice)
+            managed += replay(path, root, table, choice, edited=source is edited)
             logs += 1
-        expect("return paths", (links, logs, special), (7, 10, 2))
+        expect("return paths", (links, logs, special, managed), (7, 12, 2, 3))
         exits = len(cases) + len(extra)
-        returns = links + special + 1  # Includes the space management request.
+        returns = links + special + managed
         print(f"{root} OK: {exits} exits, {16 * exits} cleanup frames, "
               f"{10 * exits} heap releases, {links} link returns, {logs} logs, {special} special returns, "
               f"{2 * returns} loaded overlays, {8 * returns} card buffers, {2 * returns} GAME buffers, "
               f"{logs} LC08 prefixes, {10 * logs} graphics loads, {17 * logs} fade ticks, 1 edited prompt, "
-              "10 decisions, 3 replay writes, 16 record reads, 2 space warnings, 1 timeout, 170 exit ticks, "
-              "1 management return, 26 FW sheets")
+              "12 decisions, 3 replay writes, 16 record reads, 4 space warnings, 1 timeout, 204 exit ticks, "
+              "3 management returns, 34 FW sheets, 18 usage queries, 11 menu graphics, "
+              "1 replay list request, 2 returns to setup")
 
 
 if __name__ == "__main__":

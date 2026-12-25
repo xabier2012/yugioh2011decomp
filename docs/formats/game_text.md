@@ -128,6 +128,14 @@ Releasing the stylus on the second button discards the pending replay.
 When the save succeeds, the game selects GAME 1839 and opens
 `MojiWaku.LZ5bg` for the confirmation.
 
+The first button in the warning opens [space management](../shift.md#replay-space-management).
+Overlay 43 formats GAME 2752 with the number of blocks still missing
+and 2759 with the used and total blocks. GAME 2753 shows minutes and
+seconds for a timed request. The six category names use 2754, 2755,
+1376, 3083, 3015 and 2756 in that order. Each has an item count (2757)
+and a block count (2758). The help text in 1878 takes the selected
+name as a string argument.
+
 ### New Game warning
 
 The [title warning](../shift.md#existing-profile-warning) uses two

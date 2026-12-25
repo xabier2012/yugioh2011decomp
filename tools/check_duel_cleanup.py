@@ -10,24 +10,26 @@ from check_duel_notice_exit import DISPATCH, NoticeFrame
 from check_duel_return import ReturnPath
 from check_duel_timeout import read_notices
 from check_lesson import overlay
+from check_replay_prompt import edited_game, show_prompt
 from check_shift import overlays
 from message_text import LANGUAGES
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
 
-HEAP = 0x023B0000
-LOG = 0x02374000
+HEAP = 0x02378000
+LOG = 0x02376000
 DISPLAYS = (0x04000000, 0x04001000)
 ACTIVE = {1: "func_0200f184", 2: "func_0200fc48", 3: "func_02011b38"}
 RETURN_TO = {1: "func_ov006_02151fb8", 2: "func_ov006_021a369c", 3: "func_ov006_02152150"}
 
 
 class Cleanup(NoticeFrame):
-    def __init__(self, root, cards, files, mode, count, phase, length=0):
+    def __init__(self, root, cards, files, mode, count, phase, length=0, cursor=0x238):
         super().__init__(root, cards, files, False)
         self.mode = mode
         self.phase = phase
         self.length = length
+        self.cursor = cursor
         self.overlay = self.addr["gOverlayState"]
         self.config = self.addr["gDuelSetup"]
         self.resources = self.addr["data_ov003_022943e0"]
@@ -73,7 +75,7 @@ class Cleanup(NoticeFrame):
         self.store(self.game + 0x12A0, 0x21)
         self.store(LOG, length)
         self.store(self.game + 0x1C74, LOG)
-        self.store(self.game + 0x1C78, LOG + 0x238)
+        self.store(self.game + 0x1C78, LOG + cursor)
         self.store(self.duel + 0x40, 99)
         self.store(self.setup + 0x28, 27)
         self.store(self.setup + 0x330, 9)
@@ -81,6 +83,8 @@ class Cleanup(NoticeFrame):
 
     def hook(self, cpu, pc, size, name):
         if hasattr(self, "network"):
+            if name == "File_ReadPart" and self.word(self.game) == self.addr[overlay(0x02148628)]:
+                return  # Keep the linked GAME and font readers in the replay-save prompt.
             if name in ("Link_GetPlayerCount", "func_02010170"):
                 self.network.append(name)
                 if name == "Link_GetPlayerCount":
@@ -112,7 +116,7 @@ class Cleanup(NoticeFrame):
             self.stage3.append(name)
 
     def allocate(self):
-        heap = self.call("NNS_FndCreateExpHeapEx", HEAP, 0x3C000, 0)
+        heap = self.call("NNS_FndCreateExpHeapEx", HEAP, 0x74000, 0)
         expect("new heap", heap, HEAP)
         self.store(self.overlay + 0x2C, heap)
         blocks = [self.call("Heap_Alloc", 32, 4, 0) for _ in range(4)]
@@ -181,7 +185,7 @@ class Cleanup(NoticeFrame):
         setup = (self.word(self.config + 0x84), self.word(self.config + 0xA8))
         if (count == 2 and self.phase == 0) or (self.phase == 18 and self.length):
             expect("finish log", self.stage3, ["Overlay_SetCallback"])
-            expect("log length", self.word(LOG), 0x238)
+            expect("log length", self.word(LOG), self.cursor if self.cursor < 0xEFC else 0)
             timer = (10800, 1 << 16) if self.phase == 0 else (0, 0)
             expect("log timer", (self.word(self.game + 0x1C68), self.word(self.game + 0x1C6C)), timer)
             expect("next log phase", setup, (18, 3))
@@ -207,6 +211,7 @@ def main():
     source = args.rom or args.links[0] / "yugioh2011_eur.nds"
     cards, _, files = read_notices(source)
     archives = pac.nitrofs_files(source.read_bytes())
+    edited = edited_game(archives)
     for root in args.links:
         table = overlays((root / "yugioh2011_eur.nds").read_bytes())
         cases = [(mode, count, after, 0, 0) for mode, count in ((1, 1), (1, 3), (2, 1), (2, 3), (3, 1))
@@ -225,19 +230,34 @@ def main():
             path = ReturnPath(machine, archives, language)
             if recorded:
                 path.start_log()
+                show_prompt(path, machine.word(LOG))
                 logs += 1
             else:
                 alternate = phase in (17, 19)
                 path.install(root, table, alternate)
-                path.load_cards(alternate)
+                path.load_text(alternate)
                 if alternate:
                     special += 1
                 else:
                     links += 1
-        expect("return paths", (links, logs, special), (7, 7, 2))
-        print(f"{root} OK: {len(cases)} exits, {16 * len(cases)} cleanup frames, "
-              f"{10 * len(cases)} heap releases, {links} link returns, {logs} logs, {special} special returns, "
-              f"{2 * (links + special)} loaded overlays, {8 * (links + special)} card buffers, {logs} LC08 prefixes")
+        # The last aligned cursor below 0xEFC keeps the log. At 0xEFC it is discarded.
+        extra = [(0xEF8, 1, archives), (0xEFC, 1, archives), (0x238, 6, edited)]
+        for cursor, language, source in extra:
+            machine = Cleanup(root, cards, files, 1, 1, 0, cursor=cursor)
+            machine.store(machine.addr["gSaveProfile"] + 0x2438, language << 8)
+            machine.run_cleanup()
+            machine.resume(2)
+            path = ReturnPath(machine, source, language)
+            path.start_log()
+            show_prompt(path, machine.word(LOG), edited=source is edited)
+            logs += 1
+        expect("return paths", (links, logs, special), (7, 10, 2))
+        exits = len(cases) + len(extra)
+        returns = links + special
+        print(f"{root} OK: {exits} exits, {16 * exits} cleanup frames, "
+              f"{10 * exits} heap releases, {links} link returns, {logs} logs, {special} special returns, "
+              f"{2 * returns} loaded overlays, {8 * returns} card buffers, {2 * returns} GAME buffers, "
+              f"{logs} LC08 prefixes, {10 * logs} graphics loads, {17 * logs} fade ticks, 1 edited prompt")
 
 
 if __name__ == "__main__":

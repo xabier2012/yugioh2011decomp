@@ -4331,25 +4331,48 @@ and the phase at `gDuelSetup + 0x84`.
 | Still one player, phase 18 with length 0x238 | Keep that callback and leave the timer untouched, even if the mode 3 predicate failed. |
 | Two players again, phase 17 or 19 | Clear the phase and request indices 7 and 46 with callback 0x0214D0E4. Phase 17 alone skipped the log tail write at +0x234 during cleanup. |
 
-All 19 links checked 16 exits, 256 cleanup frames and 160 heap
+All 19 links checked 19 exits, 304 cleanup frames and 190 heap
 releases each. The base, `shift-ov003` and `shift-handoff` checks
 each rejected 13 changes in memory, including one fewer optional
 slot, a duplicate palette clear and a reversed log-length test.
-The [return check](../tools/check_duel_return.py) runs in the same command.
-The seven phase 18 cases call 0x02148628. Its first table entry at
-0x02146DFC sets the VBlank handler to 0x021425D8, resets touch state,
-selects the profile language and binds the card files at 0x02294408.
-The test compares all 4,096 bytes of the group 2 LC08 prefix with the
-[decompressed sheet](formats/lcfont.md) after the dispatcher advances
-to stage 1. The next entry is 0x02147050.
 
-For the other nine cases the test starts with physical overlay 3,
+**Replay prompt.** The [return check](../tools/check_duel_return.py)
+runs in the same command. Ten cases enter phase 18 and call 0x02148628.
+Its first table entry at 0x02146DFC sets the VBlank handler to
+0x021425D8, resets touch state, selects the profile language and
+binds the card files at 0x02294408. The test compares all 4,096 bytes
+of the group 2 LC08 prefix with the [decompressed sheet](formats/lcfont.md).
+
+The [next stage](../tools/check_replay_prompt.py) at 0x02147050
+reads the length at the start of the log. When the second player
+returns in phase 0, the cursor determines which prompt appears.
+
+| Cursor from log start | Stored length | GAME row | Button graphics |
+| --- | --- | --- | --- |
+| 0x238 or 0xEF8 | Cursor offset | 1838 | Yes and No |
+| 0xEFC | 0 | 1837 | OK |
+
+At the cutoff, the timer still reads 10,800 but the prompt clears
+bit 16 at `gGameState + 0x1C6C`. The two cases starting in phase 18
+keep a zero timer and flags. The check compares all ten decompressed
+graphics at `Display_LoadGraphics`. Mode 2 opens the `wf` icons and
+the others use `wl`. Korean tries its own button files before falling
+back to English. Its original [GAME row is blank](formats/game_text.md#replay-save-prompt).
+
+The prompt calls `GameText_Get` on demand, draws at 0x06010020 and
+fills a 30 × 8 map at 0x06001A02 with a stride of 32 entries.
+The check compares the text, pen, tile CRC32, palette and map. Over
+17 ticks both engines go from blend level 16 to 0. The dispatcher
+then enters stage 2 at 0x021477E0. Each link checked ten LC08 prefixes,
+100 graphics loads and 170 ticks, including one edited Korean prompt.
+
+**Overlay return.** The other nine cases start with physical overlay 3,
 no second overlay, the normal heap and overlay 41 active. It runs
 `Overlay_ApplyTransition`. Overlay 3 unloads, DMA channel 2 is selected
 before each load and the group 3 allocation survives on the same heap.
 The replay supplies both linked images, clears their BSS and discards
 translated code at the reused addresses. It then calls the installed
-callback and stops at `GameText_Load` after `Card_LoadAll`.
+callback through `Card_LoadAll` and `GameText_Load` and stops at `Font_Reset`.
 
 | Path | Physical overlays | Object and card files in the original link |
 | --- | --- | --- |
@@ -4359,14 +4382,20 @@ callback and stops at `GameText_Load` after `Card_LoadAll`.
 
 The eight buffers cover card properties, internal IDs, the small
 picture index, localized index, names and sort data plus the dialogue
-index and text for messages 500–578. All 19 links checked 18 overlay
-loads, 72 buffers and seven LC08 prefixes each, covering all seven
-languages. The base, `shift-ov003` and `shift-handoff` checks each
-detected 13 additional changes in memory across the loader, log
-dispatcher and returning callbacks. The phases and log are fixtures.
+index and text for messages 500–578. `GameText_Load` adds the full
+localized GAME index and text at file table offsets +0x1C and +0x20.
+The test compares both buffers with the PAC and calls `GameText_Get`
+for row 1838. The result points into the resident text without another
+file open. Each link checked 18 overlay loads, 72 card buffers and
+18 GAME buffers across all seven languages.
+
+The base, `shift-ov003` and `shift-handoff` checks each detected
+13 further changes in the loader, log dispatcher and returning
+callbacks and nine in GAME lookup, prompt drawing and fading.
+The phases and log are fixtures. The replay uses CPU graphics copies.
 Overlay file I/O, constructors, touch hardware and the wireless link
-are outside this test. Later log processing and a real disconnect
-remain open.
+are outside this test. Prompt input, writing a replay, the remaining
+return callbacks and a real disconnect remain open.
 
 #### Hand card previews
 

@@ -81,6 +81,29 @@ the original rows against the edited pair restores both members
 byte for byte. Run the replay on a stock ROM. It supplies the edited
 tables in memory and checks the text before screen composition.
 
+### Replay save prompt
+
+After a [duel disconnect](../shift.md#duel-cleanup-and-return-to-setup),
+overlay 3 selects ID 1838 for a nonempty replay or 1837 when the
+log is too long. Both rows in `game_k.jsonl` are empty in the stock
+tables. To test a visible prompt, replace the second row as follows.
+
+```json
+{"id": 1838, "text": "저장?"}
+```
+
+Run `python tools/check_duel_cleanup.py build/eur` on a stock build
+with Unicorn installed. The [test](../../tools/check_replay_prompt.py)
+makes this edit in memory, repacks `bin2.pac` and supplies it to the
+linked reader. The CP949 record grows from four zero bytes to
+`C0 FA C0 E5 3F 00 00 00`. It starts at 20,052 and moves row 1839
+from 20,056 to 20,060. The original renders a blank tile buffer.
+The edit opens `LC_KOR10.bin` three times, moves the pen from (3, 8)
+to (33, 8) and changes the CRC32 of the 8 KiB at 0x06010020 from
+0xD8F49994 to 0x1B6EC6E4. The English button fallback stays in effect.
+Rebuilding the original rows against the changed archive restores
+the entire PAC byte for byte. This test ends before input or saving.
+
 ### New Game warning
 
 The [title warning](../shift.md#existing-profile-warning) uses two

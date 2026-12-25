@@ -20,8 +20,10 @@ class ReturnPath:
         self.cpu.mem_map(0x07000000, 0x1000)
         self.cpu.mem_map(0x06800000, 0xA4000)
         self.cpu.mem_write(machine.addr["gTouch"], b"\xA5" * 60)
-        folders = ("bin2", "card") if machine.word(machine.overlay + 0x20) else ("LCFont",)
+        folders = (("bin2", "card") if machine.word(machine.overlay + 0x20)
+                   else ("LCFont", "duel2d", "ReplaySave", "bin2", "font"))
         self.pacs = PacArchives(machine, archives, folders)
+        self.members = {folder.lower(): data for folder, data in self.pacs.members.items()}
         for name in ("TP_Init", "DC_FlushRange", "DC_StoreRange", "RomFile_Open", "RomFile_Read", "Card_LoadAll"):
             self.hook(name, self.read)
 
@@ -40,7 +42,7 @@ class ReturnPath:
         if name == "RomFile_Read":
             path = self.paths[-1]
             folder, member = path.lstrip("/").rsplit("/", 1)
-            raw = self.pacs.members[folder][member.lower()]
+            raw = self.members[folder.lower()][member.lower()]
             _, data = self.pacs.read(cpu, a, path, raw, c)
             cpu.mem_write(b, data)
             cpu.reg_write(ARGS[0], c)
@@ -117,8 +119,8 @@ class ReturnPath:
         expect("installed callback", m.word(m.game), callback)
         expect("reset counters", self.cpu.mem_read(m.config + 0x64, 16), bytes(16))
 
-    def load_cards(self, special):
-        """Stop at GameText_Load, immediately after the synchronous card loads."""
+    def load_text(self, special):
+        """Follow the return callback through Card_LoadAll and GameText_Load."""
         m, addr = self.m, self.m.addr
         cpu = m.cpu
         cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
@@ -157,3 +159,17 @@ class ReturnPath:
         for offset, expected, path in zip((0x38, 0x3C, 0x30, 8, 4, 12, 0x14, 0x18), buffers, paths):
             ptr = m.word(files + offset)
             expect(path, cpu.mem_read(ptr, len(expected)) == expected, True)
+
+        # Font_Reset also ran on the way out. Re-translate with that entry as the stop address.
+        cpu.ctl_flush_tb()
+        cpu.emu_start(addr["GameText_Load"] | 1, addr["Font_Reset"], count=1000000)
+        expect("after GAME load", cpu.reg_read(UC_ARM_REG_PC), addr["Font_Reset"])
+        game_paths = [f"bin2/GAME_{name}_{suffix}.bin" for name in ("Indx", "Text")]
+        expect("localized GAME files", self.paths, paths + game_paths)
+        for offset, path in zip((0x1C, 0x20), game_paths):
+            raw = self.members["bin2"][path.split("/")[1].lower()]
+            ptr = m.word(files + offset)
+            expect(path, cpu.mem_read(ptr, len(raw)) == raw, True)
+        index, text = (m.word(files + offset) for offset in (0x1C, 0x20))
+        expect("resident GAME row", m.call("GameText_Get", 1838), text + m.word(index + 1838 * 4))
+        expect("no additional reads", self.paths, paths + game_paths)

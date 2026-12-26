@@ -9,6 +9,8 @@ typedef struct FormatBuffer {
     /* 0x04 */ u32 cursor;
 } FormatBuffer;
 
+s32 OS_VSNPrintf(char *dest, u32 capacity, const char *format, char *args);
+
 void Format_WriteByte(FormatBuffer *out, char value);
 void Format_Pad(FormatBuffer *out, char value, s32 count);
 void Format_WriteString(FormatBuffer *out, const char *text, s32 count);

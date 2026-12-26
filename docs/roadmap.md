@@ -77,17 +77,17 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    and the Korean row shift add 7,508 bytes of linked code. The three
    LCFont blitters add another 2,566 bytes, closing the gap between
    0x02003568 and 0x02003F70. The seven [ITCM blitters](formats/fw_font.md#itcm-glyph-drawing)
-   now link from C as well. The [formatted output helpers](arm9_main.md#formatted-output)
-   extend the continuous block to 0x02007690. Match the parser there,
-   preserving the positions of all 20 relocations. Check the [argument
-   loads](arm9_main.md#formatter-arguments) through all three wrappers.
-   Reproduce the byte and halfword reads while advancing one word per
-   short argument. Compare the first `%c` output call at +0x224
-   and the inline pointer at +0x2C0 with [the compiler listing](toolchain.md#testing-a-compiler-or-a-flag).
-   The linked test also covers the 16 output calls, flag parsing,
+   now link from C as well. The [game formatter and its helpers](arm9_main.md#formatted-output)
+   extend the continuous block to 0x02007D24. All 20 references match.
+   The linked checks cover [argument loads](arm9_main.md#formatter-arguments)
+   through three SDK wrappers, [all ten conversion table entries](arm9_main.md#formatter-dispatch),
    truncation and the three arithmetic calls for decimal digits.
    The [five 64-bit runtime entries](arm9_main.md#64-bit-integer-arithmetic)
    stay in their original objects.
+   Next, classify the 39 ARM functions at 0x02007D24–0x020096B8.
+   Trace the callers and accesses to 0x020A8484 around the
+   [GBA slot operations](arm9_main.md#game-code-and-libraries)
+   before assigning the block to the game or a library.
    Check whether long words can exceed a page in play.
    The [overlay 8 replay](arm9_main.md#overlay-8-page-turns) verifies
    the text and prompt palettes through two wraps. Next, check the

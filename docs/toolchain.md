@@ -127,6 +127,29 @@ the same storage as a named variable in the original. The labels
 do not affect the byte score or `MATCH`. Use objdiff to check relocation
 types, destinations and addends before linking.
 
+To inspect a Thumb switch and the following code, run
+
+```sh
+python tools/mwcc_scan.py src/main/format.c OS_VSNPrintf --show dsi/1.2p1
+python tools/mwcc_scan.py src/main/format.c OS_VSNPrintf --asm
+python tools/check_thumb_switches.py
+```
+
+The [conversion table](arm9_main.md#formatter-dispatch) runs from
+`.short [0] +0x1cc -> +0x1e0` to `.short [9] +0x1de -> +0x344`.
+The listing recognizes immediate bounds checks followed by a
+PC-relative load and branch. Byte entries are unsigned and may need
+a padding byte. Halfwords are signed. Both use the address of the
+table plus two as their base. The compact listing resumes at the
+next ELF code marker after an inline data region.
+
+The [Unicorn check](../tools/check_thumb_switches.py) runs the six
+dispatch instructions after each recognized range check in the
+extracted European images. Across 379 functions, all 4,100 indices
+gave the expected load address, width and branch destination in
+121 byte tables and 329 halfword tables. Other switch patterns and
+the code at the destinations are outside this check.
+
 For large switches, check the lowest case even when it returns the
 default value. [`DeckList_GetParticipantRow`](../src/main/deck_participants.c)
 tests zero directly. Omitting `case 0` makes mwcc subtract seven
@@ -586,6 +609,14 @@ the loop and returns with a pop into `pc`. Disabling size optimization
 gives 46 and 48 bytes, tests the length against zero before the first
 store and restores `bx lr`. Declare the index before the clipped
 length. Reversing the declarations swaps their registers in both loops.
+
+Keep the same override through `OS_VSNPrintf`. Testing the first
+byte through `const s8 *` preserves the separate load after the
+language check. For a signed conversion, testing bit 31 of
+`value >> 32` saves four bytes compared with masking bit 63
+directly. Select the length flag before merging it with the other
+flags. This places the first `%c` output call at +0x224.
+The parser matches all 841 halfwords with the project flags.
 
 The [text page unit](../src/main/text_page.c) uses
 `#pragma optimize_for_size off` from `TextPage_BuildPalette` through

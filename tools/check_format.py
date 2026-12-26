@@ -15,7 +15,12 @@ from check_display_cells import (
     expect,
 )
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
-from unicorn.arm_const import UC_ARM_REG_LR
+from unicorn.arm_const import (
+    UC_ARM_REG_LR,
+    UC_ARM_REG_R7,
+    UC_ARM_REG_R12,
+    UC_ARM_REG_SP,
+)
 
 # Byte offsets of Thumb calls within OS_VSNPrintf.
 CALLS = {
@@ -224,6 +229,90 @@ def check_arguments(m):
     return checks
 
 
+def check_dispatch(m):
+    """Trace the two shared flag updates and all ten slots of the conversion switch."""
+    cpu = m.cpu
+    start = m.addr["OS_VSNPrintf"]
+    # Offsets from the parser entry. 'q', 'r', 't', 'v' and 'w' take the literal path.
+    targets = (0x1E0, 0x1F4, 0x336, 0x336, 0x25E, 0x336, 0x1E8, 0x336, 0x336, 0x344)
+    events = []
+
+    def step(cpu, pc, size, data):
+        offset = pc - start
+        if offset in (0x180, 0x34A):
+            # r1 holds the selected length mask or the unsigned bit.
+            events.append((offset, cpu.reg_read(ARGS[1])))
+        elif offset in (0x186, 0x350):
+            precision, width, flags = struct.unpack("<iiI", cpu.mem_read(cpu.reg_read(UC_ARM_REG_SP) + 0x18, 12))
+            events.append((offset, cpu.reg_read(UC_ARM_REG_R7) - SOURCE, precision, width, flags,
+                           cpu.reg_read(UC_ARM_REG_R12)))
+        else:
+            events.append(offset)
+
+    def read(cpu, access, address, size, value, data):
+        events.append(("read", address - start, size))
+
+    hooks = [cpu.hook_add(UC_HOOK_CODE, step, begin=start + offset, end=start + offset)
+             for offset in {*targets, 0x180, 0x186, 0x34A, 0x350}]
+    hooks.append(cpu.hook_add(UC_HOOK_MEM_READ, read, begin=start + 0x1CC, end=start + 0x1DF))
+    cpu.ctl_flush_tb()
+    cpu.mem_write(SCRATCH, b"ABC\0")
+    checks = 0
+
+    def run(fmt, args, expected, trace):
+        nonlocal checks
+        events.clear()
+        cpu.mem_write(SOURCE, fmt + b"\0")
+        cpu.mem_write(BUFFER, struct.pack(f"<{len(args)}I", *args) + GUARD)
+        cpu.mem_write(DEST - 1, GUARD)
+        size = m.call("OS_VSNPrintf", DEST, len(GUARD) - 1, SOURCE, BUFFER)
+        expect(f"{fmt!r} dispatch", events, trace)
+        expect(f"{fmt!r} length", size, len(expected))
+        expect(f"{fmt!r} output", cpu.mem_read(DEST - 1, len(GUARD)),
+               GUARD[:1] + expected + b"\0" + GUARD[size + 2:])
+        checks += 1
+
+    def unsigned(cursor, precision, width, flags, base):
+        return [(0x34A, 0x1000), (0x350, cursor, precision, width, flags | 0x1000, base)]
+
+    plain = [(0x186, 1, -1, 0, 0, 10)]
+    cpu.mem_write(COUNTS, GUARD)
+    run(b"%n", (COUNTS,), b"", plain)
+    expect("lower neighbor count", cpu.mem_read(COUNTS, len(GUARD)), bytes(4) + GUARD[4:])
+    expected = {b"%o": b"52", b"%p": b"0x0000002a", b"%s": b"ABC", b"%u": b"42", b"%x": b"2a"}
+    for index, target in enumerate(targets):
+        fmt = bytes((ord("%"), ord("o") + index))
+        trace = [*plain, ("read", 0x1CC + 2 * index, 2), target]
+        if fmt == b"%p":
+            trace += [0x344, *unsigned(1, 8, 0, 4, 16)]
+        elif fmt in (b"%o", b"%u", b"%x"):
+            trace += unsigned(1, -1, 0, 0, {b"%o": 8, b"%u": 10, b"%x": 16}[fmt])
+        run(fmt, (SCRATCH if fmt == b"%s" else 42,), expected.get(fmt, fmt), trace)
+    run(b"%y", (42,), b"%y", [*plain, 0x336])
+
+    # The modifiers combine with the existing space, plus and zero flags.
+    # A third h or l starts an unsupported conversion and leaves the text intact.
+    args = (7, 3, 0xABCD01A5, 1)
+    for modifier, mask, result in (
+        (b"", 0, b"abcd01a5"), (b"h", 0x40, b"    1a5"), (b"hh", 0x100, b"    0a5"),
+        (b"l", 0x20, b"abcd01a5"), (b"ll", 0x80, b"1abcd01a5"),
+    ):
+        prefix = b"% +0*.*" + modifier
+        cursor, flags = len(prefix), 0x13 | mask
+        trace = [(0x180, mask)] if mask else []
+        trace.append((0x186, cursor, 3, 7, flags, 10))
+        run(prefix + b"x", args, result,
+            [*trace, ("read", 0x1DE, 2), 0x344, *unsigned(cursor, 3, 7, flags, 16)])
+        if len(modifier) == 2:
+            for tail in (b"", modifier[:1] + b"x"):
+                run(prefix + tail, args, prefix + tail, [*trace, 0x336])
+    run(b"%X", (42,), b"2A", [*plain, 0x344, *unsigned(1, -1, 0, 0, 16)])
+    run(b"%d", (42,), b"42", [*plain, (0x350, 1, -1, 0, 0, 10)])
+    for hook in hooks:
+        cpu.hook_del(hook)
+    return checks
+
+
 def check_helpers(m):
     """Check the cursor, remaining space, reads and writes before any terminator."""
     cpu = m.cpu
@@ -383,12 +472,14 @@ def main():
         arithmetic = check_runtime(m)
         decimals = check_decimal(m)
         arguments = check_arguments(m)
+        dispatches = check_dispatch(m)
         helpers = check_helpers(m)
         checks = check_parser(m)
         check_paths(m)
         print(f"{root} OK: {helpers} helper cases, {checks} format calls, "
               f"{sum(map(len, CALLS.values()))} output sites, 7 languages, 8 font paths, "
-              f"{arithmetic} arithmetic cases, {decimals} decimal traces, {arguments} argument traces")
+              f"{arithmetic} arithmetic cases, {decimals} decimal traces, {arguments} argument traces, "
+              f"{dispatches} dispatch traces")
 
 
 if __name__ == "__main__":

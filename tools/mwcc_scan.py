@@ -26,7 +26,8 @@ identical unmasked bytes. Check relocation types, symbols and addends separately
 allowed for. A low `same` with a high `shape` means the structure is already right and the
 registers differ (one extra instruction shifts every offset after it); a low `shape` means the
 statements or the blocks themselves differ. --show prints the listing aligned the same way,
-including the byte offset and destination of each relocation.
+including the byte offset and destination of each relocation. Recognized Thumb switches
+show one data row per slot with the destination offset relative to the function start.
 
 --variants: the source holds several attempts. Each starts at a line `//--- name`; the text
 before the first one (includes, declarations) is common to all. Every attempt is compiled and
@@ -41,6 +42,7 @@ import argparse
 import difflib
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -87,12 +89,12 @@ class Target:
 
 
 class Function:
-    """A function of a compiled object. `code` includes its literal pool, which starts at
-    `code_size`; `relocs` gives the symbol each relocated offset refers to, as `name` or
-    `name+0x10`."""
+    """A compiled function. `spans` excludes ELF data regions from the compact listing.
+    `relocs` gives the symbol at each relocated offset as `name` or `name+0x10`."""
 
-    def __init__(self, name: str, thumb: bool, code: bytes, code_size: int, references: dict[int, Reference]):
-        self.name, self.thumb, self.code, self.code_size = name, thumb, code, code_size
+    def __init__(self, name: str, thumb: bool, code: bytes, spans: list[tuple[int, int]],
+                 references: dict[int, Reference]):
+        self.name, self.thumb, self.code, self.spans = name, thumb, code, spans
         self.references = references
         self.relocs = {offset: ref.name for offset, ref in references.items()}
 
@@ -212,6 +214,22 @@ def compile_function(compiler: str, source: Path, flags: str, out_dir: Path,
     return obj, ""
 
 
+def code_spans(size: int, marks: list[tuple[int, str]]) -> list[tuple[int, int]]:
+    """ELF mapping symbols can switch back to code after an inline literal pool."""
+    start = 0
+    spans = []
+    for offset, kind in marks:
+        if kind == "$d":
+            if start is not None and start < offset:
+                spans.append((start, offset))
+            start = None
+        elif start is None:
+            start = offset
+    if start is not None and start < size:
+        spans.append((start, size))
+    return spans
+
+
 def object_functions(obj: Path) -> list[Function]:
     """Every function defined in the object, in address order."""
     functions = []
@@ -239,10 +257,10 @@ def object_functions(obj: Path) -> list[Function]:
                            if s["st_shndx"] == index and s.name in MAPPING_SYMBOLS)
             before = [name for value, name in marks if value <= start and name != "$d"]
             thumb = bool(sym["st_value"] & 1) or (bool(before) and before[-1] == "$t")
-            pool = [value for value, name in marks if name == "$d" and start < value < start + size]
+            local = [(value - start, name) for value, name in marks if start < value < start + size]
             functions.append((index, start, Function(
                 sym.name, thumb, elf.get_section(index).data()[start : start + size],
-                (pool[0] - start) if pool else size,
+                code_spans(size, local),
                 {offset - start: ref for offset, ref in relocs.get(index, {}).items()
                  if start <= offset < start + size})))
     return [function for _, _, function in sorted(functions, key=lambda item: item[:2])]
@@ -275,17 +293,102 @@ def disassembler(thumb: bool) -> capstone.Cs:
     return md
 
 
+class JumpTable(NamedTuple):
+    offset: int
+    width: int
+    targets: tuple[int, ...]
+
+    @property
+    def end(self) -> int:
+        return (self.offset + self.width * len(self.targets) + 1) & ~1
+
+
+def thumb_tables(code: bytes, masked: set[int], calls: set[int] | None = None) -> list[JumpTable]:
+    """Recognize mwcc's bounded, PC-relative byte and halfword switches."""
+    tables = []
+    for pos in range(16, len(code), 2):
+        if code[pos - 1] != 0x44 or (tables and pos < tables[-1].end + 16):
+            continue
+        # The final ADD pc, Rm identifies the scratch register. Check that the
+        # preceding ADD Rm, pc, load and sign extension all use that register.
+        cmp, branch, scale, add, load, left, right, jump = struct.unpack_from("<8H", code, pos - 16)
+        reg = (jump >> 3) & 7
+        pair = reg << 3 | reg
+        if jump != (0x4487 | reg << 3) or add != (0x4478 | reg):
+            continue
+        if left != (0x0400 | pair) or right != (0x1400 | pair):
+            continue
+        # CMP index, #last followed by BHI default, or BLS dispatch
+        # followed by a short or long branch to the default case.
+        guard = pos - 16
+        if cmp == 0xD900 and branch >> 11 == 0x1C:
+            guard -= 2
+        elif cmp >> 11 == 0x1E and branch >> 11 == 0x1F and guard >= 4 and code[guard - 2:guard] == b"\x01\xd9":
+            guard -= 4
+        elif branch >> 8 != 0xD8:
+            continue
+        if guard < (tables[-1].end if tables else 0):
+            continue
+        cmp, = struct.unpack_from("<H", code, guard)
+        if cmp >> 11 != 5:
+            continue
+        index = (cmp >> 8) & 7
+        count = (cmp & 255) + 1
+        if scale == (0x1C00 | index << 3 | reg) and load == (0x7980 | pair):
+            # ADDS Rm, index, #0 and LDRB [Rm, #6] zero-extend a byte.
+            width, fmt = 1, "B"
+        elif scale == (0x1800 | index << 6 | index << 3 | reg) and load == (0x88C0 | pair):
+            # ADDS Rm, index, index and LDRH [Rm, #6] select a halfword.
+            width, fmt = 2, "h"
+        else:
+            continue
+        end = (pos + count * width + 1) & ~1
+        if end > len(code):
+            continue
+        overlap = masked.intersection(range(guard, end))
+        # A BLS can skip a relocated BL to the default case. The BL's
+        # displacement contributes neither to the index nor to the table.
+        long_call = guard == pos - 20 and calls and pos - 16 in calls
+        if overlap and not (long_call and overlap == set(range(pos - 16, pos - 12))):
+            continue
+        offsets = struct.unpack_from(f"<{count}{fmt}", code, pos)
+        targets = tuple(pos + 2 + delta for delta in offsets)
+        if all(0 <= dst <= len(code) - 2 and dst % 2 == 0 and not pos <= dst < end for dst in targets):
+            tables.append(JumpTable(pos, width, targets))
+    return tables
+
+
+def decode_span(md: capstone.Cs, code: bytes, address: int, start: int, end: int, tables: list[JumpTable]):
+    """Resume at the first instruction after each table, including an odd byte count."""
+    for table in tables:
+        if not start <= table.offset < end or table.end > end:
+            continue
+        for pc, _, mnemonic, operands in md.disasm_lite(code[start:table.offset], address + start):
+            yield pc - address, mnemonic, operands
+        start = table.offset
+        for slot, target in enumerate(table.targets):
+            yield start, ".byte" if table.width == 1 else ".short", f"[{slot}] +{start:#x} -> +{target:#x}"
+            start += table.width
+        if start < table.end:
+            yield start, ".byte", f"+{start:#x} {code[start]:#04x} (padding)"
+            start += 1
+    for pc, _, mnemonic, operands in md.disasm_lite(code[start:end], address + start):
+        yield pc - address, mnemonic, operands
+
+
 def instructions(code: bytes, address: int, thumb: bool, masked: set[int],
                  references: dict[int, Reference] | None = None) -> list[Instruction]:
     """Keep each relocated word intact, even inside a Thumb instruction stream."""
     result = []
     md = disassembler(thumb)
+    calls = {offset for offset, ref in (references or {}).items() if not ref.literal}
+    tables = thumb_tables(code, masked, calls) if thumb else []
     start = 0
     # Callers with only the byte mask still need one row per four bytes,
     # including consecutive relocations with no gap between them.
     offsets = sorted(references) if references is not None else sorted(masked)[::4]
     for offset in offsets:
-        result.extend((ins.mnemonic, ins.op_str) for ins in md.disasm(code[start:offset], address + start))
+        result.extend((op, args) for _, op, args in decode_span(md, code, address, start, offset, tables))
         ref = references.get(offset) if references else None
         mnemonic = ".word"
         if not ref or not ref.literal:
@@ -294,7 +397,7 @@ def instructions(code: bytes, address: int, thumb: bool, masked: set[int],
                 mnemonic = "bl" if branch.id == ARM_INS_BLX else branch.mnemonic
         result.append((mnemonic, f"+{offset:#x} {ref.name}" if ref else ""))
         start = offset + 4
-    result.extend((ins.mnemonic, ins.op_str) for ins in md.disasm(code[start:], address + start))
+    result.extend((op, args) for _, op, args in decode_span(md, code, address, start, len(code), tables))
     return result
 
 
@@ -328,20 +431,24 @@ def listing(left: list[Instruction], right: list[Instruction], opcodes: list) ->
 def one_line(function: Function) -> str:
     """The function's code on one line, with calls and literal pool loads by name."""
     parts = []
-    for ins in disassembler(function.thumb).disasm(function.code[: function.code_size], 0):
-        text = f"{ins.mnemonic} {ins.op_str}".strip()
-        load = POOL_LOAD_RE.match(ins.op_str) if ins.mnemonic == "ldr" else None
-        if ins.address in function.relocs:
-            text = f"{ins.mnemonic} {function.relocs[ins.address]}"
-        elif load:
-            base = ((ins.address + 4) & ~3) if function.thumb else ins.address + 8
-            word = base + int(load.group("imm") or "0", 0)
-            value = int.from_bytes(function.code[word : word + 4], "little") if word + 4 <= len(function.code) else 0
-            if word in function.relocs:  # without an addend of its own, the word holds the offset
-                text = f"ldr {load.group('reg')}, ={function.relocs[word]}" + (f"+{value:#x}" if value else "")
-            elif word + 4 <= len(function.code):
-                text = f"ldr {load.group('reg')}, ={value:#x}"
-        parts.append(text)
+    md = disassembler(function.thumb)
+    calls = {offset for offset, ref in function.references.items() if not ref.literal}
+    tables = thumb_tables(function.code, function.masked, calls) if function.thumb else []
+    for start, end in function.spans:
+        for offset, mnemonic, operands in decode_span(md, function.code, 0, start, end, tables):
+            text = f"{mnemonic} {operands}".strip()
+            load = POOL_LOAD_RE.match(operands) if mnemonic == "ldr" else None
+            if offset in function.relocs:
+                text = f"{mnemonic} {function.relocs[offset]}"
+            elif load:
+                base = ((offset + 4) & ~3) if function.thumb else offset + 8
+                word = base + int(load.group("imm") or "0", 0)
+                value = int.from_bytes(function.code[word : word + 4], "little") if word + 4 <= len(function.code) else 0
+                if word in function.relocs:  # without an addend of its own, the word holds the offset
+                    text = f"ldr {load.group('reg')}, ={function.relocs[word]}" + (f"+{value:#x}" if value else "")
+                elif word + 4 <= len(function.code):
+                    text = f"ldr {load.group('reg')}, ={value:#x}"
+            parts.append(text)
     mode = "thumb" if function.thumb else "arm"
     return f"{function.name} ({mode}, {len(function.code):#x}): " + "; ".join(parts)
 

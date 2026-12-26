@@ -63,7 +63,7 @@ name also rests on its neighbours or on how it is called. Sorted by address.
 
 | Address | Name | Library | Evidence | Certainty |
 | --- | --- | --- | --- | --- |
-| 0x02007690 | `OS_VSNPrintf` | game code, in place of the SDK's | `(dest, size, format, args)`: the formatter that `OS_VSPrintf` and `OS_SNPrintf` end in. The name is the symbol those SDK functions must be linked against; the function itself is the game's (see "Game code and libraries") | likely |
+| 0x02007690 | `OS_VSNPrintf` | game code, in place of the SDK's | `(dest, size, format, args)` implements the [bounded formatter](#formatted-output) called by `OS_VSPrintf` and `OS_SNPrintf`. | verified code and calls |
 | 0x0203c33c, 0x0203c390 | `MTX_ScaleApply22`, `MTX_Concat22` | TwlSDK FX | Scale each row of a 2×2 matrix by a separate 20.12 value. Multiply two such matrices, allowing the result to replace the right operand as at 0x0201d2a6. | verified behavior, likely API names |
 | 0x0203c558, 0x0203c574, 0x0203c590 | `MTX_RotX33_`, `MTX_RotY33_`, `MTX_RotZ33_` | TwlSDK FX | `(mtx, sin, cos)`: write the 3x3 rotation matrix around X, Y or Z (1.0 on the axis, the sine, its negative and the cosine twice elsewhere) | verified |
 | 0x0203c968 | `MTX_Transpose43` | TwlSDK FX | `(src, dest)`: writes the transposed 3x3 part and zeroes the fourth row of a 12-word destination | likely |
@@ -253,7 +253,7 @@ through the game formatter. Other callers above were inspected statically.
 | 0x02002328-0x02003568 | [`src/main/text_page.c`](../src/main/text_page.c) | [Glyph preparation and font sheets](#font-sheet-loaders), [text pages](#text-page-helpers), RGB555 interpolation, language selection and tilemaps. | verified code, data and 120 relocations |
 | 0x02003568-0x02006274 | [LCFont blitters, LC and FW callbacks and line breaks](../src/main/font_draw.c) | [Select and draw LCFont glyphs](formats/lcfont.md#drawing-into-tiles), shift and expand Korean glyphs, call the [ITCM blitters](formats/fw_font.md#itcm-glyph-drawing), compute the default advance and check [line starts](#text-measurements-and-line-breaks). | verified code and 64 relocations |
 | 0x02006274-0x02007618 | [Text layout, drawing passes and metrics](../src/main/text_page_draw.c) | [Wrap words and process controls](#text-layout-and-wrapping), [draw](#text-drawing-passes) FW and LCFont text with optional shadows or outlines, [measure the result and resume a page](#text-measurements-and-line-breaks). | verified code and 144 relocations |
-| 0x02007618-0x02007690 | [Formatted output](../src/main/format.c) | [Write a byte, padding or a byte span](#formatted-output) and track the full output length. | verified code, 16 incoming calls and no outgoing relocations |
+| 0x02007618-0x02007D24 | [Formatted output](../src/main/format.c) | [Parse the format string](#formatted-output), write bounded output and track the full length. | verified code and 20 relocations |
 | 0x02014ff0-0x020150d4 | [`src/main/overlay_callbacks.c`](../src/main/overlay_callbacks.c) | Install the overlay entry point, reset [stage state](code_progress.md#overlay-2-startup-logos) and update the VBlank and [scanline callbacks](code_progress.md#main-frame-helpers). | verified code and 17 relocations |
 | 0x020150d4-0x02015134 | [`src/main/display_reset.c`](../src/main/display_reset.c) | Reset eleven bank assignments, graphics modes and both engines' scroll offsets. | verified code and 13 relocations |
 | 0x02015134-0x0201526c | [`src/main/array.c`](../src/main/array.c) | Find the first equal record, compact adjacent duplicates using `MI_CpuCopy8` and count set bits at 0x02015210. | verified code and two relocations |
@@ -619,10 +619,12 @@ and writing the offset to +0x2E.
 
 ### Formatted output
 
-The [three output helpers](../src/main/format.c) link from C. They
-account for 118 bytes of code and two alignment bytes before
-`Format_WriteString`. The 0x692-byte `OS_VSNPrintf` at 0x02007690
-still links from the original object. Its caller `OS_VSPrintf` loads
+The [formatter and its three output helpers](../src/main/format.c)
+link from C. The helpers account for 118 bytes and `OS_VSNPrintf`
+at 0x02007690 adds 1,682 bytes. Two alignment bytes precede
+`Format_WriteString` and two follow the parser. All 20 references
+match in offset, type, symbol and addend. The SDK wrappers still
+link from their original objects. `OS_VSPrintf` loads
 a Thumb pointer at 0x0205092C and supplies capacity 0x7FFFFFFF.
 `OS_SNPrintf` passes the caller's capacity through a BLX at 0x02050948.
 
@@ -729,6 +731,34 @@ For instance, changing the byte load at 0x02007A22 to a halfword
 load still prints `128` for `%hhu` with 0xA5A50080. The trace detects
 the extra byte. See the [compiler comparison](toolchain.md#testing-a-compiler-or-a-flag)
 for how to check the code and relocation sites independently.
+
+#### Formatter dispatch
+
+After subtracting the code for `o`, the parser compares the unsigned
+index with nine. It reads a signed halfword at +0x1CC + twice the
+index and adds it to +0x1CE. All offsets are from the parser entry.
+
+| Conversion | First target | Behavior |
+| --- | --- | --- |
+| `o` | +0x1E0 | Select base eight. |
+| `p` | +0x1F4 | Set the prefix flag and precision eight, then take the `x` path. |
+| `q`, `r`, `t`, `v`, `w` | +0x336 | Keep the text literal. |
+| `s` | +0x25E | Read the string pointer. |
+| `u` | +0x1E8 | Keep base ten and select unsigned output. |
+| `x` | +0x344 | Select base sixteen. |
+
+The neighboring `n` and `y` skip the table. Uppercase `X` reaches
++0x344 after changing the digit offset. The [test](../tools/check_format.py)
+checks the load and first destination as well as the final string.
+With `% +0*.*` the starting flags are 0x13. The `h`, `hh`, `l` and
+`ll` paths supply 0x40, 0x100, 0x20 and 0x80 to the same update at
++0x180. The unsigned paths merge 0x1000 at +0x34A.
+
+All 19 links passed 23 dispatch traces each, including incomplete
+and repeated modifiers. In Unicorn the base, `shift` and
+`shift-handoff` each caught 20 independent edits to the entries,
+bound, flags, precision and base. See the [compiler listing](toolchain.md#testing-a-compiler-or-a-flag)
+to compare the slots and the code on both sides of the literal pool.
 
 ### Card information panel
 

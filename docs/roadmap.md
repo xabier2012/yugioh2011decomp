@@ -502,8 +502,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     files loaded in slots 1 and 2. Two save flags control a
     [release in dae05](formats/rpg_ws.md#a-conditional-release-in-dae05).
     The [variable index](formats/rpg_ws.md#find-save-variable-reads-and-writes)
-    locates direct reads and writes. The replay covers all four flag
-    pairs through the region read and the background load. In
+    distinguishes direct reads and writes from [milestones](formats/rpg_ws.md#story-milestones).
+    The VM check covers all 87 milestone calls in 31 scripts. The
+    `dae05` replay covers all four flag pairs through the region read
+    and the background load. In
     [crs01](formats/rpg_ws.md#gate-models-in-crs01), 14 of 16 gate loads
     complete. Editing two KR suffixes to KO loads the remaining models.
     In [dae05](formats/rpg_ws.md#background-selection-in-dae05), variable
@@ -555,8 +557,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     four map layers loaded. The cursor and slot 1 portrait controller
     survive until the heap change. Verify the edited portrait, balance,
     button, cursor and save prompt in play.
-    [Helio's trade menu](formats/rpg_ws.md#opening-the-trade-menu)
-    checks the roll in `black01`, all four flag combinations in
+    The [route to 0x27E0](formats/rpg_ws.md#how-pit01-sets-0x27e0)
+    covers seven slot 3 decisions and the corresponding scene endings
+    in separate runs. The [trade menu check](formats/rpg_ws.md#opening-the-trade-menu)
+    covers the roll in `black01`, all four flag combinations in
     `car02` and an [edited question](formats/rpg_text.md#helios-trade-question)
     through the overlay 8 load. The [card exchange check](formats/rpg_ws.md#card-exchange-and-scene-cleanup)
     builds sorted lists from a controlled collection, reserves one
@@ -575,9 +579,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     [Continue in melonDS](formats/save.md#continue-in-melonds) loads a
     controlled English save and reaches the save prompt without walking.
     A [trade in melonDS](formats/save.md#trading-with-helio-in-melonds)
-    starts beside Helio and checks payment and reward in the first
-    field save. Follow the unlock from a new game, earn a collection
-    and resume that trade's save in play.
+    starts beside Helio and checks payment and reward across two
+    boots and two field saves. Follow the unlock from a new game,
+    earn the cards in play and reach the trade without supplying flags.
     The French `tow04` message 61 has only been checked in a separate text
     box. Find its caller.
     Verify which entries run in play before interpreting missing paths

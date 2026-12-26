@@ -82,28 +82,35 @@ the BX immediate. A blank offset means the instruction has no editable
 immediate. In particular, XOR can supply zero. The listing prints signed
 values in decimal. Use their unsigned 16-bit encoding in `code.csv`.
 
-| Group | Decimal IDs | Direct reads | Direct writes |
-| --- | --- | ---: | ---: |
-| `variable` | 0–79 | 1,042 | 831 |
-| `story_flag` | 10,000–11,279 | 3,345 | 1,459 |
-| `profile_flag` | 20,000–20,249 | 150 | 360 |
-| Total | | 4,537 | 2,650 |
+The `access` column distinguishes a plain `write` from a `milestone`.
+Both take a value in BX. Replacing a milestone with a plain write
+can lose a dated event even if the story bit ends up the same.
+
+| Group | Decimal IDs | Reads (0x901) | Writes (0x900) | Milestones (0x902) |
+| --- | --- | ---: | ---: | ---: |
+| `variable` | 0–79 | 1,042 | 831 | 24 |
+| `story_flag` | 10,000–11,279 | 3,345 | 1,459 | 63 |
+| `profile_flag` | 20,000–20,249 | 150 | 360 | 0 |
+| Total | | 4,537 | 2,650 | 87 |
 
 **Verified statically.** Across 97 scripts the [scanner](../../tools/rpg_ws.py)
-finds the adjacent 0x900 and 0x901 wrappers by their stores, including
-the alignment prefix. The entry points are 0x1D41 and 0x1D65 in 95
-scripts, 0x1D1D and 0x1D41 in `debug_bustup_test` and `debug_map_o`.
-Both wrappers sign-extend AX. The setter also sign-extends BX. The
-scanner resolves direct near calls modulo 65536 at instruction boundaries.
-It follows a literal ID saved across a call with PUSH AX and POP AX.
-An independent pass over the ROM checked the call targets and all
-6,997 ID immediates against the instructions at the reported offsets.
-The other 190 calls clear AX with XOR. Of the 2,650 writes, 1,943
-use an immediate value, 559 clear BX with XOR and 148 have a
-computed value. The index describes local instruction
-sequences. It does not establish which calls execute or trace indirect
-accesses. In particular, flag 0x28C0 has reads but no direct write in
-this index.
+finds three adjacent wrappers by their stores, including the alignment
+prefix. Commands 0x900–0x902 start at 0x1D41, 0x1D65 and 0x1D7F in
+95 scripts. In `debug_bustup_test` and `debug_map_o` they start 36 bytes
+earlier. All three sign-extend AX. The two taking a value also
+sign-extend BX. The scanner resolves direct near calls modulo 65536
+at instruction boundaries and follows a literal ID saved across a
+call with PUSH AX and POP AX.
+
+A separate pass over the ROM checked all 7,274 call targets and
+7,084 ID immediates at the reported offsets. The other 190 calls
+clear AX with XOR. Of the 2,650 plain writes, 1,943 use an immediate
+value, 559 clear BX with XOR and 148 have a computed value. The
+87 milestones include 64 immediate values and 23 increments of
+variable 46. The index cannot establish which branches execute or
+find indirect accesses. For example, searching only for `write` would
+miss both sites that set 0x28C0, at 0x4C41 in `por01` and 0x5A7C in
+`s_0010`.
 
 **Verified in the linked VM.** Overlay 31 sends command 0x900 at
 0x02164B54 to [Save_SetVariable](../../src/main/save_variables.c).
@@ -120,6 +127,89 @@ the setter, the stored halfword becomes −2. With `0x8000` it keeps the
 previous value because the setter accepts −32767 through 32767.
 In both edits only code bytes 0x9A0F and 0x9A10 changed. Restore
 `0x15` and run `ninja pac-sha1` after undoing the other edits.
+
+### Story milestones
+
+Run the [milestone check](../../tools/check_story_milestones.py) with
+Unicorn 2.1.4. The first ROM supplies the scripts for all links.
+
+```sh
+python tools/check_story_milestones.py build/eur build/eur/shift-ov031
+```
+
+Overlay 31 dispatches 0x902 to 0x02164B7C. The table at 0x02180AF8
+contains 31 story flag IDs followed by 46. The handler clears bit 15
+of each table entry before comparing it with the requested ID.
+
+* For a matching story flag that is clear, the handler updates event
+  266 plus the zero-based table index before calling `Save_SetVariable`.
+  It skips both operations if the flag is already set. For 0x27E0
+  it also sets bit 0 at profile +0xDD and tries to append event 318
+  between updating event 296 and setting the flag.
+* Entry 31 writes variable 46 directly. In 23 places a script reads
+  this variable, increments BX and passes the result to 0x902.
+  The other call, at 0x7ADF in `s_0010`, assigns five.
+* Even an unknown ID reaches the final test. If variable 46 is at
+  least 22 and bit 2 at profile +0xDF is clear, the handler updates
+  event 297, sets the bit and tries to append event 336.
+
+The replay starts at the argument setup for each of the 87 calls in
+31 scripts. It supplies January 2, 2000 to `RTC_GetDate` and checks
+the linked [event routines](../../src/main/save.c) against all 665
+three-byte stamps, starting with unset entries. Seven more cases
+change operands or initial state in memory. Setting 0x27E0 when the
+counter is already 22 records events 296, 318, 297 and 336 in that
+order. A set threshold bit prevents another pair at 23.
+
+#### How pit01 sets 0x27E0
+
+The first condition for [Helio's trade menu](#opening-the-trade-menu)
+is story bit 208, bit 0 at `gStorySave + 0xDE`. The table shows one
+route through slot 3. Each row requires the previous flag set and
+the new flag clear. The first row starts with 0x2959 set.
+
+| Script | Slot 3 | Scene call → entry | New flag | Write call | Next script |
+| --- | ---: | --- | ---: | ---: | --- |
+| `std04` | 0x9399 | 0x9618 → 0x6A41 | 0x295A | 0x6AB2 | `dae05` |
+| `dae05` | 0xB8D8 | 0xBAA2 → 0x7773 | 0x295B | 0x77CA | `sta01` |
+| `sta01` | 0x61F5 | 0x6254 → 0x4017 | 0x295C | 0x4465 | `std03` |
+| `std03` | 0x5E84 | 0x616C → 0x47CA | 0x295D | 0x488B | `pit01` |
+| `pit01` | 0x92AF | 0x94DE → 0x5341 | 0x295E | 0x5507 | `std03` |
+| `std03` | 0x5E84 | 0x6185 → 0x489A | 0x295F | 0x4A42 | `pit01` |
+| `pit01` | 0x92AF | 0x94F7 → 0x5516 | 0x2960 | 0x561A | — |
+
+The check runs all four flag combinations from each registered entry
+with unrelated branches disabled. It stops at the next command after
+the decision. A separate run starts at each scene's final writes.
+The first six issue 0x280 with the path and argument 1. In loader
+state 4 the handler copies the new path to `gStorySave + 4`, clears
+0x2720–0x2724 and preserves the adjacent flags. In the last scene
+0x5623 issues 0x902 with 0x27E0 and 1. Plain writes then set 0x2C0F,
+0x4E83, 0x4E7D, 0x4E2F and 0x4E70 and put 51 in variable 13.
+
+The checks pass on 19 links. Separate runs on the base, `shift-handoff`
+and `shift-ov031` builds each rejected eleven changes in RAM
+to the branch inputs, call target, path, counter increment and
+write operands. The intervening scenes, map transitions and the
+connection to the `black01` roll remain untested in continuous play.
+
+**Editing the milestone.** Three separate tests changed one row of
+`RPG_SCRIPT_J/pit01.lzws/code.csv`, rebuilt the script and supplied the repacked
+`RPG_SCRIPT_J.pac` to the linked VM. Start at 0x5614 with the target
+flags clear, variable 46 at 21 and an empty event list. The stock
+check above expects the original operands.
+
+| Row | Replacement | Flag set by the call at 0x5623 | Events recorded |
+| --- | --- | --- | --- |
+| 0x561D, ID | `0x28c0` | 0x28C0 | 287 |
+| 0x561D, ID | `0x27e1` | None | None |
+| 0x5623, call target | `0x1d41` | 0x27E0 | None |
+
+The last edit calls the plain setter and leaves profile +0xDD
+unchanged. All three kept the surrounding writes through 0x5659
+on the base, `shift`, `shift-handoff` and `shift-ov031` builds.
+Restoring the original row reproduced the compressed script and the
+entire PAC byte for byte.
 
 ## Edit background names
 
@@ -1900,13 +1990,13 @@ IDs 31 and 28 and loads **IDs 1 and 8**. The check supplies overlay
 transfers and stops at callback installation. Both menu flags are
 still set, variable 48 is zero and the collection is unchanged.
 
-Across the 97 scripts the direct writes found by `variable_calls`
-include 19 sites that set 0x2711. The only literal set of 0x27E0 is
-at 0x7C67 in `s_0010`. There the result of command 0x884 at the call
-at 0x7C4B selects between branches. Zero sets 0x27E0 and passes
-`data/__kishida_test.ws` to 0x280. Two sets 0x2711 and passes
-`data/black01.ws` instead. Neither branch establishes how a normal
-playthrough opens the menu.
+The [milestone route](#how-pit01-sets-0x27e0) in `pit01` sets
+0x27E0. Two calls in `s_0010` also use 0x902 to set it, at 0x6463
+and 0x6517. The only plain write of one to that flag is at 0x7C67
+in `s_0010`. There the result of command 0x884 at 0x7C4B selects
+between branches. Zero sets 0x27E0 and passes `data/__kishida_test.ws`
+to 0x280. Two sets 0x2711 and passes `data/black01.ws` instead.
+The latter is one of 19 sites that set 0x2711.
 
 Separate runs on the base, `shift`, `shift-handoff` and `shift-ov031`
 builds each detected four changes to the roll and eight to the field

@@ -77,25 +77,50 @@ def press(user, hwnd, button, duration):
         raise ct.WinError(ct.get_last_error())
 
 
-def play(root, trade):
+def resumed_radar(screen):
+    # Walking for a fixed time can move the saved player by a frame. Check
+    # the static part of car02 and the pink player marker near actor 5.
+    if zlib.crc32(screen.crop((153, 11, 245, 76)).tobytes()) != 0xF6BABA3B:
+        return None
+    for x in range(204, 209):
+        for y in range(81, 86):
+            if all(screen.getpixel((x + dx, y + dy)) == (251, 65, 227) for dx in (0, 1) for dy in (0, 1)):
+                return x, y
+    return None
+
+
+def play(root, trade, resume):
+    # On a second boot the unlocks are already saved. Continue goes to the menu.
     steps = TRADE_STEPS if trade else STEPS
+    if resume:
+        steps = (STEPS[0], *STEPS[4:])
     step = 0
     last = 0
+    marker = None
 
     def inspect(user, hwnd, image):
-        nonlocal step, last
+        nonlocal step, last, marker
         label, box, expected, button = steps[step]
         screen = image.crop((0, image.height - 2 * HEIGHT, WIDTH, image.height)).convert("RGB")
 
         def matches(rect, crc):
             return zlib.crc32(screen.crop(rect).tobytes()) == crc
 
-        if not matches(box, expected):
-            # B can leave the collection visible. Retry only while the offer
-            # is still present and the confirmation has not opened.
-            if box == EXIT and time.monotonic() - last > 2.2 and matches(OFFER, 0xFBDBC748):
-                press(user, hwnd, "B", 0.18)
-                last = time.monotonic()
+        if resume and box == RADAR:
+            position = resumed_radar(screen)
+            if position is None or marker is not None and marker != position:
+                return
+            marker = position
+        elif not matches(box, expected):
+            # During a fade the first press can be ignored. Retry only on
+            # the previous screen, never during the random card animation.
+            if time.monotonic() - last > 2.2:
+                if box == EXIT and matches(OFFER, 0xFBDBC748):
+                    press(user, hwnd, "B", 0.18)
+                    last = time.monotonic()
+                elif label == "You received" and matches(EXIT, 0x1BE6C7AB):
+                    press(user, hwnd, "A", 0.18)
+                    last = time.monotonic()
             return
         # The last notification can still cover the menu title when the icon returns.
         if box == STORY and not matches((55, 197, 196, 211), 0x515D3645):
@@ -125,21 +150,22 @@ def play(root, trade):
         step += 1
         last = time.monotonic()
 
-    if not run_window(root, 130 if trade else 60, inspect):
+    if not run_window(root, 180 if trade else 60, inspect):
         raise SystemExit(f"timed out waiting for {steps[step][0]}")
 
 
 @contextmanager
-def field_save(emulator, link, backup, *, trade):
-    """Sign the fixture and load the field save published after the menu's own profile write."""
+def field_save(emulator, link, backup, *, trade, resume=False):
+    """Sign a fixture or reuse the emulator's bytes unchanged, then load the new field save."""
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
         cart.store(cart.addr["gSaveLockId"], LOCK)
         # Save_InitBackup invalidates the section tags if the signature is absent.
         cart.backup[:] = backup
-        expect("write signature", cart.call("Save_WriteSignature"), 0)
-        expect("signature transfers", cart.transfers, [("read", 0, 4), ("write", 0, 16)])
-        expect("signed sections", cart.backup[16:] == backup[16:], True)
+        if not resume:
+            expect("write signature", cart.call("Save_WriteSignature"), 0)
+            expect("signature transfers", cart.transfers, [("read", 0, 4), ("write", 0, 16)])
+            expect("signed sections", cart.backup[16:] == backup[16:], True)
         with tempfile.TemporaryDirectory(prefix="byyp-exchange-") as tmp:
             root = Path(tmp)
             shutil.copyfile(emulator, root / "melonDS.exe")
@@ -152,22 +178,28 @@ def field_save(emulator, link, backup, *, trade):
             )
             path = root / "test.sav"
             path.write_bytes(cart.backup)
-            play(root, trade)
+            play(root, trade, resume)
             output = path.read_bytes()
         expect("save length", len(output), len(cart.backup))
         expect("cartridge changed", output != cart.backup, True)
-        # The menu publishes profile 1 after the notices. The field then
-        # publishes profile 0 with story 1. Reject a return to the original copy.
-        for offset, generation, profile, story in ((DIRECTORIES[1], 3, 1, 0), (DIRECTORIES[0], 4, 0, 1)):
+        # First boot publishes a menu profile and a field save. On the next
+        # boot only the field save advances, leaving generation 4 intact.
+        versions = ((3, 1, 0), (4, 0, 1)) if not resume else ((4, 0, 1), (5, 1, 0))
+        for generation, profile, story in versions:
+            offset = DIRECTORIES[generation % 2]
             word = int.from_bytes(output[offset + 4:offset + 8], "little")
             expect("published directory", (word >> 20 & 15, word >> 24 & 1, word >> 27 & 1),
                    (generation, profile, story))
+        if resume:
+            for start, size in ((DIRECTORIES[0], DIR_SIZE), (PROFILES[0], PROFILE_SIZE), (STORIES[1], STORY_SIZE)):
+                expect("previous copy intact", output[start:start + size] == backup[start:start + size], True)
+        _, profile, story = versions[-1]
         cart.backup[:] = output
         expect("read emulator save", cart.call("Save_Load"), 1)
         expect("valid emulator profile", cart.word(cart.addr["gSaveLoadState"]), 1)
         expect("emulator save reads", cart.transfers, [
             ("read", DIRECTORIES[0], DIR_SIZE), ("read", DIRECTORIES[1], DIR_SIZE),
-            ("read", PROFILES[0], PROFILE_SIZE), ("read", STORIES[1], STORY_SIZE),
+            ("read", PROFILES[profile], PROFILE_SIZE), ("read", STORIES[story], STORY_SIZE),
         ])
         yield cart
 
@@ -206,4 +238,9 @@ def check_trade(emulator, link, backup, collection):
         expect("saved map", cart.cpu.mem_read(cart.story + 4, 14), b"data/car02.ws\0")
         keys = (1, 48, 0x27E0, 0x272E, 0x2730)
         expect("saved trade flags", [cart.call("Save_GetVariable", key) for key in keys], [1, 0, 1, 0, 0])
-    print(f"{link} melonDS trade OK: Helio, one offer, reward index {received}, field save and normal load")
+        saved = cart.cpu.mem_read(cart.story, STORY_SIZE)
+        output = bytes(cart.backup)
+    with field_save(emulator, link, output, trade=False, resume=True) as cart:
+        expect("resumed collection", cart.cpu.mem_read(cart.profile + COLLECTION, COLLECTION_SIZE) == actual, True)
+        expect("resumed story", cart.cpu.mem_read(cart.story, STORY_SIZE) == saved, True)
+    print(f"{link} melonDS trade OK: Helio, one offer, reward index {received}, two boots, two field saves")

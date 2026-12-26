@@ -438,7 +438,7 @@ bad story CRC and two changes with valid CRCs (cards and angle).
 
 #### Trading with Helio in melonDS
 
-To play the offer and the first field save in the emulator, run
+To trade, save, restart the emulator and save again, run
 
 ```sh
 python tools/check_exchange_entry.py build/eur build/eur/shift-handoff build/eur/shift-ov031 --melonds path/to/melonDS.exe
@@ -465,8 +465,26 @@ the acquisition flags and allows only the picture bit to be set on
 other cards. Story 1 names `data/car02.ws`. Variables 1 and 0x27E0
 are set while 48, 0x272E and 0x2730 are clear.
 
-This checks the first save from a prepared collection. Playing from
-a new game and using Continue on this particular output remain open.
+The second boot uses those same 64 KiB without signing them again.
+Continue goes to the menu without repeating the three notices.
+Select the story icon. Walking time can change the player's position
+slightly, so the check compares the upper part of the radar and
+locates the pink marker near actor 5. Decline the save with B and
+check that the marker returns to the same pixel. Press A to open
+the prompt again and confirm.
+
+The second field save publishes generation 5 in directory 1. The
+reader selects profile 1 and story 0. The generation 4 directory and
+both sections it selects remain intact. All 6,459 collection bytes
+and 0x4AC story bytes match the first field save. There is no second
+payment or reward. This still starts with a prepared collection and
+both menu flags set.
+
+Replaying a captured pair of saves through the reader on the base,
+`shift-handoff` and `shift-ov031` builds rejected nine faults per link.
+They included a missing second save, a wrong generation, changes to
+each of the three older sections, a bad story checksum and changes to
+the payment, a story flag and the player angle with valid checksums.
 
 ### Story actors and variable 1
 

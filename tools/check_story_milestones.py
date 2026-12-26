@@ -1,0 +1,234 @@
+"""Replay the route to flag 0x27E0 and all direct milestone calls in the linked story VM.
+
+Run with Unicorn 2.1.4, for example
+    python tools/check_story_milestones.py build/eur build/eur/shift-ov031
+"""
+
+import argparse
+import struct
+from collections import Counter
+from contextlib import contextmanager
+from pathlib import Path
+
+import pac
+import rpg_ws
+from check_display_cells import expect
+from check_rpg_paths import StoryReplay
+from unicorn import UC_HOOK_CODE
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0
+
+# Script, slot 3, prerequisite read, scene call and target, final write, next script argument.
+STAGES = (
+    ("std04", 0x9399, 0x9607, 0x9618, 0x6A41, 0x6AB2, 0x33B0),
+    ("dae05", 0xB8D8, 0xBA91, 0xBAA2, 0x7773, 0x77CA, 0x2B8E),
+    ("sta01", 0x61F5, 0x6243, 0x6254, 0x4017, 0x4465, 0x2560),
+    ("std03", 0x5E84, 0x615B, 0x616C, 0x47CA, 0x488B, 0x27F4),
+    ("pit01", 0x92AF, 0x94CD, 0x94DE, 0x5341, 0x5507, 0x29A8),
+    ("std03", 0x5E84, 0x6174, 0x6185, 0x489A, 0x4A42, 0x291C),
+    ("pit01", 0x92AF, 0x94E6, 0x94F7, 0x5516, 0x561A, None),
+)
+
+GATE = 0x27E0
+COUNT = 46
+FLAGS = (
+    0x27E9, 0x27EC, 0x27F2, 0x27FA, 0x2817, 0x281C, 0x281F, 0x2837, 0x2840, 0x2846,
+    0x2860, 0x2867, 0x2868, 0x286D, 0x2870, 0x2888, 0x288D, 0x2896, 0x289A, 0x28B0,
+    0x28B5, 0x28C0, 0x28C8, 0x28CB, 0x28EF, 0x2901, 0x291A, 0x292A, 0x293A, 0x2954, GATE,
+)
+EMPTY = b"\x00\xc0\xff" * 0x299
+
+
+def fixed_date(cpu, pc, size, user):
+    # Sunday, January 2, 2000. Keep the linked date conversion and event ordering.
+    cpu.mem_write(cpu.reg_read(UC_ARM_REG_R0), struct.pack("<4I", 0, 1, 2, 0))
+    cpu.reg_write(UC_ARM_REG_R0, 0)
+    cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+
+class Milestones(StoryReplay):
+    def verify(self, sites):
+        self.profile = self.addr["gSaveProfile"]
+        self.stamps = self.profile + 0x2ACC
+        date = self.addr["RTC_GetDate"]
+        self.cpu.hook_add(UC_HOOK_CODE, fixed_date, begin=date, end=date)
+        table = self.cpu.mem_read(self.addr["data_ov031_02180af8"], 128)
+        expect("command 0x902 keys", struct.unpack("<32I", table), (*FLAGS, COUNT))
+        expect("unset stamp", self.call("SaveEvent_OnDay", 1023, 0xFFFFFFFF, thumb=True) & 0xFFFFFF, 0xFFC000)
+
+        self.sites = sites
+        for stem in sorted(set(sites) | {stage[0] for stage in STAGES}):
+            self.story_requests(stem, False)
+
+    def check_entries(self, stem, script, rows):
+        b = self.branches
+        b.bind(script)
+        with self.maps.isolated():
+            for i, stage in enumerate(STAGES):
+                if stage[0] == stem:
+                    expect(f"{stem} slot 3", [row.target for row in rows if row.slot == 3], [stage[1]])
+                    self.select(i)
+                    self.ending(i)
+            for site in self.sites.get(stem, ()):
+                self.milestone(stem, site)
+            if stem == "pit01":
+                self.boundaries()
+
+    def select(self, index):
+        """Start at slot 3. Stop at the first command in the scene or on the path around it."""
+        stem, slot, read, call, scene, _, _ = STAGES[index]
+        key = 0x295A + index
+        b = self.branches
+        tests = [r for r in rpg_ws.variable_calls(b.script.code) if slot <= r.call <= read + 10]
+        expect(f"{stem} gate", [(r.call, r.key) for r in tests[-2:]], [(read, key - 1), (read + 10, key)])
+        for previous, done in ((0, 0), (1, 0), (1, 1), (0, 1)):
+            flags = dict.fromkeys(range(0x2959, key - 1), 1)
+            flags.update({key - 1: previous, key: done})
+            with b.case(f"{stem} {key:#x} gate {previous}/{done}", flags):
+                # Each earlier pair tests its completion bit only if the prerequisite is set.
+                for i, test in enumerate(tests):
+                    if i % 2 and not flags.get(tests[i - 1].key):
+                        continue
+                    b.expect(test.call, 0x901, test.key, start=slot if not i else None)
+                    b.finish(flags.get(test.key, 0))
+                self.until(b.returned, b.dispatch)
+                taken = (call + 3, scene) in zip(b.ips, b.ips[1:])
+                expect(b.label + " scene", taken, previous == 1 and done == 0)
+                if not taken:
+                    # Intermediate branches also skip a short jump after the call.
+                    skip = call + (5 if key in (0x295B, 0x295D, 0x295E) else 3)
+                    source = call if previous else read + 7
+                    expect(b.label + " skip", (source, skip) in zip(b.ips, b.ips[1:]), True)
+
+    def ending(self, index):
+        """Restart after the cutscene, keeping the final write and next map request together."""
+        stem, _, _, _, _, call, path = STAGES[index]
+        key = 0x295A + index
+        b = self.branches
+        flags = dict.fromkeys(range(0x271F, 0x2726), 1)
+        flags.update({key - 1: 1, key: 0, GATE: 0, COUNT: 0})
+        with self.event_case(f"{stem} {key:#x} ending", flags):
+            b.expect(call, 0x900, key, 1, start=call - 6)
+            b.finish()
+            if path is not None:
+                name = f"data/{STAGES[index + 1][0]}.ws\0".encode("ascii")
+                expect("script path", self.cpu.mem_read(b.base + path, len(name)), name)
+                b.expect(call + 9, 0x280, path, 1)
+                b.finish()
+                expect("requested path", self.cpu.mem_read(b.story_save + 4, len(name)), name)
+                expect("map request", self.word(self.state + 0x77C), 1)
+                self.variables({**flags, **dict.fromkeys(range(0x2720, 0x2725), 0), key: 1})
+                self.events(())
+            else:
+                b.expect(0x5623, 0x902, GATE, 1)
+                b.finish()
+                writes = {0x2C0F: 1, 0x4E83: 1, 0x4E7D: 1, 0x4E2F: 1, 0x4E70: 1, 13: 51}
+                for i, (dest, value) in enumerate(writes.items()):
+                    b.expect(0x562C + 9 * i, 0x900, dest, value)
+                    b.finish()
+                self.variables({**flags, key: 1, GATE: 1, **writes})
+                self.events((296, 318))
+
+    def variables(self, values):
+        for key, value in values.items():
+            expect(f"{self.branches.label} variable {key:#x}", self.call("Save_GetVariable", key, thumb=True), value)
+
+    @contextmanager
+    def event_case(self, label, flags, *, unlocked=False):
+        # The standard branch fixture restores variable flags but not event history.
+        with self.branches.case(label, flags):
+            saved = bytes(self.cpu.mem_read(self.profile, 0x3338))
+            try:
+                self.cpu.mem_write(self.stamps, EMPTY)
+                self.cpu.mem_write(self.profile + 0xDD, bytes((0xB2, 0xEE, 0xA7 if unlocked else 0xA3)))
+                yield
+            finally:
+                self.cpu.mem_write(self.profile, saved)
+
+    def events(self, indices, *, unlocked=False):
+        want = bytearray(EMPTY)
+        for order, event in enumerate(indices):
+            want[event * 3:event * 3 + 3] = (1 | order << 14).to_bytes(3, "little")
+        bits = bytes((0xB2 | (318 in indices), 0xEE, 0xA7 if unlocked or 336 in indices else 0xA3))
+        expect(self.branches.label + " profile bits", self.cpu.mem_read(self.profile + 0xDD, 3), bits)
+        expect(self.branches.label + " stamps", self.cpu.mem_read(self.stamps, len(want)) == want, True)
+
+    def milestone(self, stem, site):
+        b = self.branches
+        key = site.key
+        flags = {GATE: 0, COUNT: 21, 0x27E1: 1}
+        if key != COUNT:
+            flags[key] = 0
+        with self.event_case(f"{stem} {site.call:#x}", flags):
+            if site.value is None:
+                expect("counter", key, COUNT)
+                b.expect(site.call - 7, 0x901, COUNT, start=site.key_offset)
+                b.finish(21)
+                b.expect(site.call, 0x902, COUNT, 22)
+                value, events = 22, (297, 336)
+            else:
+                value = 5 if key == COUNT else 1
+                b.expect(site.call, 0x902, key, value, start=site.key_offset)
+                events = () if key == COUNT else (266 + FLAGS.index(key),)
+                if key == GATE:
+                    events += (318,)
+            b.finish()
+            self.variables({**flags, key: value})
+            self.events(events)
+
+    def boundaries(self):
+        # Change only the two literal operands in the loaded pit01 code buffer.
+        # An unknown key still tests the counter. A set flag ignores even a clear.
+        b = self.branches
+        code = self.word(b.vm + 0x30)
+        for key, value, gate, count, unlocked, events in (
+            (GATE, 0, 1, 21, False, ()),
+            (GATE, 1, 1, 22, False, (297, 336)),
+            (GATE, 1, 0, 22, False, (296, 318, 297, 336)),
+            (0x27E1, 1, 0, 21, False, ()),
+            (0x27E1, 1, 0, 22, False, (297, 336)),
+            (COUNT, 21, 0, 20, False, ()),
+            (COUNT, 23, 0, 22, True, ()),
+        ):
+            flags = {GATE: gate, COUNT: count, 0x27E1: 0}
+            label = f"pit01 {key:#x}={value}, gate {gate}, count {count}"
+            with self.event_case(label, flags, unlocked=unlocked):
+                self.cpu.mem_write(code + 0x561E, struct.pack("<H", key))
+                self.cpu.mem_write(code + 0x5621, struct.pack("<H", value))
+                b.expect(0x5623, 0x902, key, value, start=0x561D)
+                b.finish()
+                if key in (GATE, COUNT):
+                    flags[key] = value if key == COUNT else 1
+                self.variables(flags)
+                self.events(events, unlocked=unlocked)
+
+
+def find_sites(files):
+    sites = {}
+    counts = Counter()
+    for name, blob in pac.parse_pac(files["Data_arc_pac/RPG_SCRIPT_J.pac"]):
+        if not name.endswith(".lzws"):
+            continue
+        calls = [r for r in rpg_ws.variable_calls(rpg_ws.parse(blob).code) if r.milestone]
+        if calls:
+            sites[name[:-5]] = calls
+            counts.update((r.key, r.value) for r in calls)
+    expected = Counter({(flag, 1): 2 for flag in FLAGS})
+    expected.update({(GATE, 1): 1, (COUNT, 5): 1, (COUNT, None): 23})
+    expect("milestone scripts", len(sites), 31)
+    expect("milestone operands", counts, expected)
+    return sites
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("links", type=Path, nargs="+")
+    args = parser.parse_args()
+    files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
+    sites = find_sites(files)
+    for root in args.links:
+        Milestones(root, files).verify(sites)
+        print(f"{root} OK: 28 slot 3 branches, 7 scene endings, 87 milestones in 31 scripts, 7 boundary cases")
+
+
+if __name__ == "__main__":
+    main()

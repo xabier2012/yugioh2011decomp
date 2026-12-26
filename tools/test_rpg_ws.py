@@ -75,17 +75,22 @@ def test_short_registration_block():
 
 def variable_code(start=0x100):
     code = bytearray(b"\x90" * (start + 0x84))
-    # Two real-mode wrappers with a four-byte data prefix. Keep the fixture
+    # Three real-mode wrappers with a four-byte data prefix. Keep the fixture
     # independent of the signature builder and include forward and wrapped calls.
     code[0x40:0x64] = bytes.fromhex(
         "5299 a30800 89160a00 8bc399 a30c00 89160e00 c70604000009 c70606000000 a10801 5ac3"
     )
     code[0x64:0x7E] = bytes.fromhex("5299 a30800 89160a00 c70604000109 c70606000000 a10801 5ac3")
+    code[0x7E:0xA2] = bytes.fromhex(
+        "5299 a30800 89160a00 8bc399 a30c00 89160e00 c70604000209 c70606000000 a10801 5ac3"
+    )
     code[0:5] = bytes.fromhex("33c0 e85f00")
     code[start:start + 6] = bytes.fromhex("b8b928 bbffff")
     struct.pack_into("<BH", code, start + 6, 0xE8, (0x40 - start - 9) & 0xFFFF)
     code[start + 9:start + 14] = bytes.fromhex("b8204e 33db")
     struct.pack_into("<BH", code, start + 14, 0xE8, (0x40 - start - 17) & 0xFFFF)
+    code[start + 17:start + 23] = bytes.fromhex("b8e027 bb0100")
+    struct.pack_into("<BH", code, start + 23, 0xE8, (0x7E - start - 26) & 0xFFFF)
     return code
 
 
@@ -95,6 +100,7 @@ def test_variable_calls(start):
         ws.VariableCall(2, False, 0, None),
         ws.VariableCall(start + 6, True, 0x28B9, start, -1, start + 3),
         ws.VariableCall(start + 14, True, 20000, start + 9, 0, None),
+        ws.VariableCall(start + 23, True, 0x27E0, start + 17, 1, start + 20, milestone=True),
     ]
 
 
@@ -108,6 +114,7 @@ def test_variable_listing_and_edit(tmp_path):
         "test,0x0002,read,0x0,variable,,,",
         "test,0x0106,write,0x28b9,story_flag,0x0100,-1,0x0103",
         "test,0x010e,write,0x4e20,profile_flag,0x0109,0,",
+        "test,0x0117,milestone,0x27e0,story_flag,0x0111,1,0x0114",
     ]
     code = ws.parse(source.read_bytes()).code
     instructions = ws.instructions(code)
@@ -124,24 +131,36 @@ def test_computed_variable_write(tmp_path):
     code = variable_code()
     # Push destination 78, read variable 3, increment the result in BX and write back.
     code[0x120:0x131] = bytes.fromhex("b84e00 50 b80300 e83aff 8bd8 43 58 e80fff")
+    # The same sequence for milestone 46 reads its own previous value.
+    code[0x140:0x151] = bytes.fromhex("b82e00 50 b82e00 e81aff 8bd8 43 58 e82dff")
     source = tmp_path / "test.lzws"
     source.write_bytes(ws.Script(SCRIPT.source, 0, bytes(code), SCRIPT.data).pack())
     stream = io.StringIO()
     ws.list_variables(source, stream)
-    assert stream.getvalue().splitlines()[-2:] == [
+    assert stream.getvalue().splitlines()[-4:] == [
         "test,0x0127,read,0x3,variable,0x0124,,",
         "test,0x012e,write,0x4e,variable,0x0120,computed,",
+        "test,0x0147,read,0x2e,variable,0x0144,,",
+        "test,0x014e,milestone,0x2e,variable,0x0140,computed,",
     ]
 
 
 @pytest.mark.parametrize("pos,byte,error", [
     (0x54, 1, "wrappers"), (0x70, 1, "wrappers"), (0x100, 0xB9, "unknown variable ID"),
+    (0x92, 0, "wrappers"), (0x88, 0xC2, "wrappers"), (0x111, 0xB9, "unknown variable ID"),
     (0x183, 0xE8, "boundaries"), (0x3F, 0xB8, "boundaries"),
 ])
 def test_bad_variable_calls(pos, byte, error):
     code = variable_code()
     code[pos] = byte
     with pytest.raises(ValueError, match=error):
+        ws.variable_calls(bytes(code))
+
+
+def test_duplicate_variable_wrappers():
+    code = variable_code()
+    code[0x181:0x181] = code[0x40:0xA2] + bytes(14)
+    with pytest.raises(ValueError, match="wrappers"):
         ws.variable_calls(bytes(code))
 
 

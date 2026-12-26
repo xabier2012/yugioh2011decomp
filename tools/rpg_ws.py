@@ -155,6 +155,13 @@ class VariableCall:
     key_offset: int | None
     value: int | None = None
     value_offset: int | None = None
+    milestone: bool = False
+
+    @property
+    def access(self) -> str:
+        if self.milestone:
+            return "milestone"
+        return "write" if self.write else "read"
 
     @property
     def group(self) -> str:
@@ -172,10 +179,13 @@ def variable_calls(code: bytes) -> list[VariableCall]:
     prefix = (len(code) + 1) & 14
     setter = ax_wrapper(prefix, 0x900, bx=True)
     pair = setter + ax_wrapper(prefix, 0x901)
-    write = code.find(pair)
-    if write < 0 or code.find(pair, write + 1) >= 0:
-        raise ValueError("expected one pair of save variable wrappers")
+    signature = pair + ax_wrapper(prefix, 0x902, bx=True)
+    write = code.find(signature)
+    if write < 0 or code.find(signature, write + 1) >= 0:
+        raise ValueError("expected one set of save variable wrappers")
     read = write + len(setter)
+    milestone = write + len(pair)
+    targets = {write, read, milestone}
     wrappers = set()
     rows = []
     end = 0
@@ -183,15 +193,15 @@ def variable_calls(code: bytes) -> list[VariableCall]:
     for pc, size, mnemonic, operands in Cs(CS_ARCH_X86, CS_MODE_16).disasm_lite(code, 0):
         end = pc + size
         ins = code[pc:end]
-        if pc in (read, write):
+        if pc in targets:
             wrappers.add(pc)
         if size == 3 and ins[0] == 0xE8:
             target = (end + int.from_bytes(ins[1:], "little")) & 0xFFFF
-            if target in (read, write):
+            if target in targets:
                 if ax is None:
                     raise ValueError(f"unknown variable ID before call at {pc:#x}")
-                value = bx if target == write and bx is not None else (None, None)
-                rows.append(VariableCall(pc, target == write, *ax, *value))
+                value = bx if target != read and bx is not None else (None, None)
+                rows.append(VariableCall(pc, target != read, *ax, *value, milestone=target == milestone))
             # A caller can save the destination ID across a call, move its
             # result to BX, optionally increment BX and pop AX.
             ax = bx = None
@@ -219,7 +229,7 @@ def variable_calls(code: bytes) -> list[VariableCall]:
             ax = None
         else:
             ax = bx = saved = None
-    if end != len(code) or wrappers != {read, write}:
+    if end != len(code) or wrappers != targets:
         raise ValueError("invalid instruction boundaries for save variable calls")
     return rows
 
@@ -236,7 +246,7 @@ def list_variables(source: Path, stream: TextIO) -> None:
     for path in paths:
         for row in variable_calls(parse(path.read_bytes()).code):
             value = "computed" if row.write and row.value is None else row.value
-            writer.writerow([path.stem, offset(row.call), "write" if row.write else "read", hex(row.key),
+            writer.writerow([path.stem, offset(row.call), row.access, hex(row.key),
                              row.group, offset(row.key_offset), value, offset(row.value_offset)])
 
 

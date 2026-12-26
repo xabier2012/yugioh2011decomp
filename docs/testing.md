@@ -1,0 +1,59 @@
+# BYYP regression checks
+
+Run these commands from the repository root in the [project environment](../INSTALL.md).
+Install `tools/requirements.txt` there, including Unicorn 2.1.4. The Python tests include
+a file alias test that needs permission to create hard links in the temporary directory.
+
+## Quick check
+
+```sh
+ninja sha1
+python tools/run_regressions.py
+```
+
+This runs the Python tests, Thumb switch checks, story command dispatch and Last Turn
+on the matching build. Use the [editing guide](editing.md) to find the test for the
+actual change. For example, the Last Turn replay check alone cannot show whether a
+new activation condition is enforced during play.
+
+## Full matrix
+
+Start from an unmodified build with [PAC members extracted](formats/pac.md#build-a-rom-from-the-extracted-members).
+Preserve any local edits before running a baseline. Never extract over edited files.
+Finish all Ninja targets before starting the runner. Keep inputs stable until it exits.
+
+```sh
+ninja check report check-progress mod shift shift-duel shift-aliases shift-transitions pac-sha1
+python tools/run_regressions.py --suite full --list
+python tools/run_regressions.py --suite full --emulator C:/tools/melonDS.exe --logs ../test-logs
+```
+
+Substitute the path to standalone Windows melonDS 1.1. Its drivers use private copies
+and isolated saves. Use `--suite cpu` without an emulator to run just the Python and
+ARM checks. Use `--suite melonds` with `--emulator` for the emulator checks alone.
+
+| Group | Coverage |
+| --- | --- |
+| Python and ARM | 333 jobs including pytest, Thumb switches and the checks across the reference link, mod and 17 [shift layouts](../tools/link_layout.py). Selected transitions and replay startup paths run on subsets. Scenes, credits and maps use all seven script languages. |
+| melonDS | 11 serial jobs covering boots, title selection, replay deletion, decks, turns, Last Turn, trade, map edits, credits and Continue. |
+
+The full matrix covers these recurring checks. It does not run every specialized script
+under `tools/` or exercise edits in the separate PAC ROM. Also run the affected format,
+link and behavior checks, including negative cases. A green run cannot prove that
+every game system tolerates growth.
+
+## Reproduce a failure
+
+```sh
+python tools/run_regressions.py --suite cpu --only story_dispatch.shift-ov031
+python tools/run_regressions.py --suite full --emulator C:/tools/melonDS.exe --first last-turn
+```
+
+Use the names from `--list`. Repeat `--only` to select several jobs. `--first` moves
+one job to the front of its queue while keeping the rest. The default is six CPU
+workers (`--jobs`) and one serial emulator worker. The default timeout is 1,800 seconds
+per job (`--timeout`). Each invocation creates a new log directory under `--logs` or
+the system temporary directory. Inspect `results.tsv` and the individual logs there.
+A timeout, unexpected pytest skip, failed command or missing required result fails
+the run. No previous successes are reused. After a fix, repeat the affected checks
+on rebuilt inputs and run the complete matrix for the final game build.

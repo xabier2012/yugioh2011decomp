@@ -15,6 +15,22 @@ The progress figures of `ninja report` only measure the first part, and they inc
 code. [Check the README metrics](code_progress.md#reading-the-counts) against the current
 report and ownership map when publishing new totals.
 
+## From a trace to an editable feature
+
+Use the [editing guide](editing.md) to choose a behavior. Follow its callers,
+recover the contiguous source unit or typed data, and build an intentional edit.
+Prioritize shared dependencies and well-understood game logic in parallel.
+A change is reproducible when someone can find the named input, predict what
+will happen, test the boundary and an unaffected case, and restore the original
+ROM. Track growth, isolated ARM execution and in-game results separately.
+Keep the [regression matrix](testing.md) current as these checks become repeatable.
+
+The first duel example is the [Last Turn eligibility test](shift.md#last-turn-and-the-replay-result).
+Compare the original and edited thresholds through the caller. A second example
+is a [deck redirect](formats/cards.md#deck-filename-index) verified during play.
+For story scripts, grow a [command sequence](formats/rpg_ws.md#edit-script-operands-and-data)
+and verify jumps and save behavior. Each example still has an open step.
+
 ## Phase 0 — Groundwork (done)
 
 - Base ROM identified (`BYYP`) and verified against No-Intro.

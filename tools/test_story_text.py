@@ -1,8 +1,5 @@
 """Independent examples for story caption pixels."""
 
-import pytest
-
-pytest.importorskip("unicorn")
 from check_story_text import (
     KOREAN,
     LATIN,

@@ -3,10 +3,8 @@
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-import pytest
-
-pytest.importorskip("unicorn")
 import check_melonds_replays as replays
+import pytest
 
 
 @pytest.mark.parametrize("count", [0, 2, 4])

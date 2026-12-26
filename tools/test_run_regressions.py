@@ -1,0 +1,72 @@
+"""Check regression coverage and failure handling without a game image."""
+
+from pathlib import Path
+
+import pytest
+import run_regressions as runs
+
+
+def test_full_matrix():
+    jobs = runs.plan("full", "emu")
+    assert len(runs.LINKS) == len(set(runs.LINKS)) == 19
+    assert len(jobs) == 344
+    assert len({job.args for job in jobs}) == len(jobs)
+    assert sum(job.emulator for job in jobs) == 11
+    for check in (*runs.BATCHED, *runs.SINGLE):
+        group = [job for job in jobs if job.name.startswith(check + ".")]
+        assert [link for job in group for link in job.links] == list(runs.LINKS)
+        if check in runs.LANGUAGES:
+            assert all("--all-languages" in job.args for job in group)
+    for check in ("replay_start", "replay_expiry", "exchange_return", "rpg_paths"):
+        assert {job.links[0] for job in jobs if job.name.startswith(check + ".")} == set(runs.PLAY)
+    assert {job.links[0] for job in jobs if job.name.startswith("transition.")} == set(runs.TRANSITIONS)
+    assert {job.links[0] for job in jobs if job.name.startswith("maps.")} == set(runs.STORY)
+
+
+def test_select_and_prioritize():
+    full = runs.plan("full", "emu", first="last-turn")
+    assert full[0].name == "last-turn"
+    assert set(full) == set(runs.plan("cpu", "emu") + runs.plan("melonds", "emu"))
+    assert set(runs.plan("smoke", "emu")) < set(full)
+    assert runs.plan("full", "emu", ["last-turn"]) == full[:1]
+    with pytest.raises(ValueError, match="unknown"):
+        runs.plan("cpu", "emu", ["boot"])
+    with pytest.raises(ValueError, match="outside"):
+        runs.plan("full", "emu", ["tests"], "boot")
+
+
+def test_missing_artifact(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(ValueError, match="missing"):
+        runs.preflight(runs.plan("smoke", None), None)
+
+
+def test_incomplete_results():
+    jobs = {job.name: job for job in runs.plan("full", "emu")}
+    assert not runs.output_error(jobs["tests"], "12 passed")
+    for result in ("", "0 passed", "12 passed, 1 skipped", "SKIPPED module\n12 passed"):
+        assert runs.output_error(jobs["tests"], result)
+    assert runs.output_error(jobs["boot"], "first save matches\n" * 2)
+    assert not runs.output_error(jobs["boot"], "first save matches\n" * 3)
+    assert runs.output_error(jobs["story_scenes.eur"], "build/eur OK (e): 49 scenes, 287 pages")
+    batch = jobs["tasks.eur"]
+    lines = [f"{Path(link)} OK: done" for link in batch.links]
+    assert not runs.output_error(batch, "\n".join(lines))
+    assert runs.output_error(batch, "\n".join(lines[1:]))
+    assert runs.output_error(batch, "\n".join([*lines, "Traceback (most recent call last)"]))
+
+
+def test_job_failure_and_fresh_logs(tmp_path):
+    good = runs.Job("probe", ("-c", "print('done')"))
+    bad = runs.Job("probe", ("-c", "raise SystemExit(7)"))
+    assert runs.run([good], 1, 15, tmp_path) == 0
+    assert runs.run([bad], 1, 15, tmp_path) == 1
+    results = [path.read_text("utf-8") for path in tmp_path.glob("*/results.tsv")]
+    assert len(results) == 2
+    assert any("exit 7" in result for result in results)
+
+
+def test_timeout(tmp_path):
+    job = runs.Job("slow", ("-c", "import time; time.sleep(20)"))
+    _, error = runs.run_job(job, tmp_path, 0.1)
+    assert "timeout" in error

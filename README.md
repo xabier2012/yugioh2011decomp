@@ -16,6 +16,10 @@
   <a href="https://github.com/encounter/objdiff"><code>objdiff</code></a>.
 </p>
 
+[Find a gameplay change](docs/editing.md) and see which rules, resources and
+scripts can be edited today. [Run the regression checks](docs/testing.md)
+to compare behavior across builds.
+
 ## Progress
 
 Run [`ninja check-progress`](docs/code_progress.md#reading-the-counts) to

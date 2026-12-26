@@ -2,6 +2,7 @@ requests
 pyelftools
 pyperclip
 pytest
+unicorn==2.1.4
 ruff
 capstone
 Pillow

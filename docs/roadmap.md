@@ -592,15 +592,16 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     covers [41 dialogues](formats/rpg_ws.md#playing-the-seven-scenes)
     in seven languages and an edited wait and message in `pit01`.
     The [six map changes](formats/rpg_ws.md#six-map-changes-and-four-background-edits)
-    run separately from slot 3 through the first background on the
-    next map. The [ending check](formats/rpg_ws.md#credits-and-the-return-to-the-title)
+    run separately from slot 3 through map setup and the first command
+    of the next scene. The [dispatcher check](formats/rpg_ws.md#script-command-dispatch)
+    covers all 177 command destinations. The [ending check](formats/rpg_ws.md#credits-and-the-return-to-the-title)
     runs the field teardown, credits and automatic save through the
     title request. In [melonDS](formats/save.md#ending-and-continue-in-melonds)
     a prepared `std04` save follows all six changes in sequence with
-    original and edited backgrounds, reaches the credits and returns
+    the original and edited maps, reaches the credits and returns
     to `dae05` through Continue. Reach `std04` from the preceding duel,
-    connect the remaining field setup to slot 3 in the VM and find
-    which writes to 0x2711 reach the roll during play.
+    follow actor updates through the next scene with the same live
+    objects and find which writes to 0x2711 reach the roll during play.
     The [trade menu check](formats/rpg_ws.md#opening-the-trade-menu)
     follows [all 19 direct writes](formats/rpg_ws.md#routes-to-the-black01-roll)
     into the roll using the saved story record. It covers all four flag combinations in

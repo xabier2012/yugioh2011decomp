@@ -351,21 +351,9 @@ def test_title_menu_range():
     ("ov028", 0x0215086C, 0x02150988),
     ("ov028", 0x0215161C, 0x02151664),
     ("ov028", 0x021517F0, 0x0215185C),
-    ("ov031", 0x0215CD6C, 0x0215CD7C),
+    ("ov031", 0x0215CD6C, 0x0215CED8),
     ("ov031", 0x0215E708, 0x0215F804),
-    ("ov031", 0x021629E8, 0x02162E10),
-    ("ov031", 0x021638A4, 0x021638D4),
-    ("ov031", 0x021639F0, 0x02163A0C),
-    ("ov031", 0x02164178, 0x021641D4),
-    ("ov031", 0x021642DC, 0x021642F8),
-    ("ov031", 0x0216437C, 0x021643B8),
-    ("ov031", 0x02164748, 0x02164900),
-    ("ov031", 0x02164A58, 0x02164AEC),
-    ("ov031", 0x02164B54, 0x02164B7C),
-    ("ov031", 0x02164DA4, 0x02164E04),
-    ("ov031", 0x02164FEC, 0x02165160),
-    ("ov031", 0x021653AC, 0x02165448),
-    ("ov031", 0x02165678, 0x02166AC4),
+    ("ov031", 0x021629E8, 0x02166AC4),
     ("ov031", 0x02166B24, 0x02167A5C),
     ("ov031", 0x02167C50, 0x02167DA4),
     ("ov031", 0x02167E08, 0x021687D0),
@@ -374,17 +362,13 @@ def test_title_menu_range():
     ("ov031", 0x02168920, 0x0216893C),
     ("ov031", 0x02168F24, 0x02168F34),
     ("ov031", 0x021690B4, 0x021690E4),
-    ("ov031", 0x02169864, 0x02169AFC),
+    ("ov031", 0x02169824, 0x02169AFC),
     ("ov031", 0x02169E64, 0x0216A0F4),
     ("ov031", 0x0216AB44, 0x0216AC08),
     ("ov031", 0x0216AC20, 0x0216AEE4),
     ("ov031", 0x0216B044, 0x0216B424),
-    ("ov031", 0x0216BB10, 0x0216C308),
-    ("ov031", 0x0216C328, 0x0216C3B0),
-    ("ov031", 0x0216CB38, 0x0216CB68),
-    ("ov031", 0x0216D3A0, 0x0216D45C),
-    ("ov031", 0x0216D48C, 0x0216D4E0),
-    ("ov031", 0x0216D694, 0x0216D6C4),
+    ("ov031", 0x0216BB10, 0x0216C3B0),
+    ("ov031", 0x0216CB38, 0x0216D7EC),
     ("ov031", 0x021704E4, 0x02170568),
     ("ov031", 0x021714A4, 0x0217157C),
     ("ov031", 0x0217173C, 0x02171AD0),
@@ -419,6 +403,10 @@ def test_menu_destinations(module, first, end):
     assert cp.ownership(module, cp.Symbol(first - 4), 4) == "unclassified"
     assert cp.ownership(module, cp.Symbol(first), end - first) == "game"
     assert cp.ownership(module, cp.Symbol(end), 4) == "unclassified"
+    with pytest.raises(ValueError, match="crosses"):
+        cp.ownership(module, cp.Symbol(first - 4), 8)
+    with pytest.raises(ValueError, match="crosses"):
+        cp.ownership(module, cp.Symbol(end - 4), 8)
 
 
 @pytest.mark.parametrize("first,end", [

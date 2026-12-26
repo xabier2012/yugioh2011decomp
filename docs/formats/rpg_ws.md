@@ -305,9 +305,8 @@ The heap check keeps any surviving caption allocations separate.
 **Entering the next map.** After script registration the state reaches
 5 and +0x77C clears. Slots 0 and 1 share a target in all five scripts.
 The check verifies both the selector argument and its result before
-checking the call from 0x0216B304. The new script loads its models
-and runs to the first command after the background load. In `std03`
-and `pit01`, command 0x84 changes object fields +0x2A0 and +0x2A4 from
+checking the call from 0x0216B304. The new script loads its models.
+In `std03` and `pit01`, command 0x84 changes +0x2A0 and +0x2A4 from
 (0, 2) to (1, 0). Index the pointer table at 0x021C7ACC by the
 command argument. Object allocation order differs between maps.
 
@@ -322,20 +321,66 @@ The CSV row is a data offset. The call site is a code offset.
 | `std03` | 0x4A91 | 0x2972 | `bg16` | `bg38` | 0x901, 0x27D8 |
 | `pit01` | 0x7250 | 0x340E | `bg72` | `bg00` | 0x480, 0x341E |
 
-Only the four name fields change in the decoded scripts. The check
+Only the requested name fields change in the decoded scripts. The check
 repacks `RPG_SCRIPT_J.pac`, runs the six cases again and compares
 the palette, tile bytes and 768 sub BG3 cells to the original load
 of each requested background. The linked handler decompresses the
 graphics. A hook checks the DMA requests and copies the data.
-Restoring the CSV files reproduces each compressed script and the
+
+**After the first background.** In `dae05`, the VM waits 180 ticks,
+plays system caption 451 and loads `bg73`. The [entry check](../../tools/check_story_entry.py)
+follows the minimap load in `dae05`, `sta01` and both `pit01` visits.
+It verifies the marker, palette, tiles, screen, transform and field
+bounds. Both visits to `std03` use command 0x10A to write 0x199,
+0x7D0000 and 0x800 to view offsets +0x50, +0x54 and +0x58.
+Only the second visit requests `std03_E_card_J.LZnsbmd` in slot 1.
+The check intercepts the sound request for track 39 before playback.
+
+**Editing actor resources.** The same temporary build swaps two
+model paths and two animation paths in `paths.csv`. The following
+offsets refer to the uncompressed data section. The VM uses offsets
+from the script base, eight bytes earlier in `sta01` and ten in `pit01`.
+
+| Script | CSV row | Original | Replacement | Effect at command 0x302 |
+| --- | ---: | --- | --- | --- |
+| `sta01` | 0x2CFA | `data/npc202.nsbmd` | `data/npc203.nsbmd` | Actor 5 model |
+| `sta01` | 0x2D0C | `data/npc203.nsbmd` | `data/npc202.nsbmd` | Actor 6 model |
+| `pit01` | 0x1106 | `data/fA04.nsbca` | `data/fA03.nsbca` | Actor 3, second motion on both visits |
+| `pit01` | 0x1116 | `data/fA03.nsbca` | `data/fA04.nsbca` | Actor 3, third motion on both visits |
+
+The six destinations issue 29 calls to 0x302 in total. The handler
+at 0x0216375C resolves the model and up to four animation pointers,
+then passes the slot, model, animation array and shadow selector to
+0x0216CE30. The cases here use zero, one or three animations. Selector
+1 loads `shadow_cha_M` and selector 3 loads `shadow_Dw_S`. Each check
+compares the expanded RPG3D bytes before binding. For actor i at
+`0x021BD348 + i * 0x3F4`, +0x98 and +0xB8 point to the model and
+shadow objects. The main object's animation slots at +0x184, +0x188
+and +0x18C point to the same records as actor +0xD4, +0xD8 and +0xDC.
+An unused slot stays zero. Each live animation record holds the
+corresponding buffer at +0x18 and a reference count of two at +0x1C.
+
+In `sta01`, command 0x304 removes actors 10 and 11 before actors
+5 and 6 take their object and animation slots. Each removal clears
+both object pointers and all three animation pointers. Nine of ten
+heap blocks disappear. A 20-byte node still points to actor +0x39C.
+Restoring both CSVs reproduces all four compressed scripts and the
 whole PAC byte for byte.
+
+**Entering the next scene.** After command 1, the VM stops and
+the map loader returns in state 6. Updates 1–20 leave it in state
+7. Update 21 reaches 8 and update 22 calls slot 3 from 0x0216B3C8
+with state +0x48 already zero. The test follows the live flag reads
+to the first command and arguments of the next scene. Each pair starts
+independently. The [melonDS test](save.md#ending-and-continue-in-melonds)
+follows all six changes continuously from a prepared save.
 
 Separate runs on the base, `shift-ov031` and `shift-handoff` builds
 each caught eleven changes in RAM to the map request, fade, update
-count, slot selection, script release and object writes. The six cases
-start independently. The check stops before the new map runs slot 3.
-The [melonDS test](save.md#ending-and-continue-in-melonds) follows
-all six changes continuously with both sets of backgrounds.
+count, slot selection, script release and object writes. Fourteen
+further checks per build caught changes to the minimap pointer and
+name, bounds, view, model name, object and shadow pointers, animation
+slot and buffer, release, position, camera, fade and next slot.
 
 #### Credits and the return to the title
 
@@ -928,6 +973,50 @@ on instruction starts within their own script. The editor also checks
 208,560 other immediate operands. Rebuilding the original CSVs and
 data sections reproduces all 97 compressed scripts byte for byte.
 Instructions outside the tested paths and the role of unk_34 remain open.
+
+## Script command dispatch
+
+From the repository root, run the [dispatcher check](../../tools/check_story_dispatch.py)
+with Unicorn 2.1.4 after building the requested images.
+
+```sh
+python tools/check_story_dispatch.py build/eur build/eur/shift-ov031 build/eur/shift-handoff
+```
+
+Overlay 31 calls 0x02165678 at 0x02162B90 with the command in R0
+and a pointer to the arguments in R1. The check tries each value
+from 0 through 0xFFFF. This covers the low halfword used by these
+script wrappers. The dispatcher takes a full word.
+
+| Inputs | Count | Observed path |
+| --- | ---: | --- |
+| Recognized commands with a handler | 177 | Pass the argument pointer in R0 to a distinct handler |
+| 1 | 1 | Clear the interpreter state at 0x02198318 without calling a handler |
+| Remaining values | 65,358 | Return zero and leave the interpreter state alone |
+
+For the first two rows, the common exit at 0x02166850 copies R4
+to R0. The interpreter keeps the address of the script data pointer
+in R4 and compares R0 with 1 on return. The check supplies that
+address, intercepts each handler and makes it return 1 to distinguish
+the two values. It checks the destination, argument, state, return
+value, stack and R4. It does not interpret every handler's arguments
+or establish which commands a player can reach.
+
+The [handler list](../../tools/check_story_dispatch.py) follows ROM
+address order. In particular 0x340 follows 0x308, 0x559 follows
+0x552 and 0x889 follows 0x883. Four functions in the same interval
+are helpers. Command 0x100 calls 0x02163168 five times to format
+view diagnostics. Commands 0x280 and 0x281 call 0x021634A8 to request
+a map change. The check separately executes 0x02164ED0 and 0x02164F40
+on [20 distinct actor positions and angles](save.md#story-actors-and-variable-1).
+Passing 37 to the first helper sets variable 1 to 37. The second
+restores exactly 14 bytes per actor and clears that variable.
+
+On each of the three builds above, the check caught six independent
+changes in RAM. Removing the 0x302 call, dropping the stop store
+or changing either return path failed the command sweep. Limiting
+the save loop to 19 actors or skipping the angle store failed the
+position check.
 
 ## Startup registrations
 

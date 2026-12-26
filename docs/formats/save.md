@@ -415,7 +415,7 @@ private desktop. By default it starts at `data/pit01.ws` and supplies flags
 0x2959–0x295F and 0x271F–0x2725. It checks that 0x2960 and 0x27E0
 are clear before boot. The emulator runs the unedited script.
 
-To start at `std04` and compare the two sets of backgrounds, run
+To start at `std04` and compare the original and edited maps, run
 
 ```powershell
 python tools/check_melonds_credits.py C:\tools\melonDS.exe build/eur build/eur/shift-ov031 build/eur/shift-handoff --map-changes
@@ -423,7 +423,7 @@ python tools/check_melonds_credits.py C:\tools\melonDS.exe build/eur build/eur/s
 
 This option sets only 0x2959 in the range 0x2959–0x2960 and keeps
 0x271F–0x2725 set. Each build runs twice with separate saves. The
-second run applies the [four CSV edits](rpg_ws.md#six-map-changes-and-four-background-edits)
+second run applies [four background and four actor path edits](rpg_ws.md#six-map-changes-and-four-background-edits)
 to a temporary ROM copy. The rebuilt script PAC has the same size
 and replaces the original at its existing offset.
 
@@ -448,6 +448,9 @@ blank frame. For each view it compares the upper left 40 × 80 pixels of
 the top screen to the background decoded from `RPG2D.pac`. The two
 `std03` visits share a camera angle. The two pit visits use different
 angles. The opening `std04` background stays the same in both runs.
+These regions identify the views and backgrounds. The separate
+[VM check](rpg_ws.md#six-map-changes-and-four-background-edits)
+verifies individual model and animation bindings.
 Removing a view, changing a lower screen checksum or substituting
 another background broke the sequence in captured frames. The check
 also rejected a changed time caption and single-pixel changes at

@@ -5386,11 +5386,14 @@ The call at 0x0217E510 queues (31, 28) again, this time with
 `Overlay31_RunThreeStages` at 0x0217D094. This last request remains
 pending while the test checks the save with a normal load.
 The [map check](formats/rpg_ws.md#six-map-changes-and-four-background-edits)
-runs each of the six earlier changes through the next background load.
+runs each of the six earlier changes through the first command of the
+next scene. The [dispatcher check](formats/rpg_ws.md#script-command-dispatch)
+compares all 177 handler targets with the linked addresses.
 The [melonDS run](formats/save.md#ending-and-continue-in-melonds)
 follows all six in sequence, then checks the ending and Continue
 into `dae05` on the base, `shift-ov031` and `shift-handoff` builds.
-Use `--map-changes` to compare the original and edited backgrounds.
+Use `--map-changes` to apply the background, model and animation
+edits together in the second run.
 
 ## Runtime checks and limits
 

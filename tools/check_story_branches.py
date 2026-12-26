@@ -406,23 +406,23 @@ class StoryBranches:
         self.minimap()
         self.resumed += 1
 
-    def minimap(self):
+    def load_minimap(self, minimap, pointer):
+        """Check the pending 0x480 command and leave its marker live."""
         story, cpu = self.story, self.cpu
-        self.expect(0x9A56, 0x480, 0x3700)
         state = story.addr["data_ov031_021bca08"]
         sp = cpu.reg_read(UC_ARM_REG_SP)
         stack = bytes(cpu.mem_read(sp, self.maps.stack - sp))
-        stem = bytes(cpu.mem_read(self.base + 0x3700, 12))
-        if stem != b"dae05_rader\0":
+        stem = bytes(cpu.mem_read(self.base + pointer, len(minimap) + 1))
+        if stem != minimap.encode("ascii") + b"\0":
             raise ValueError(f"{self.label}: unexpected minimap name {stem!r}")
 
         # The marker is fixed. The table lookup compares seven bytes and
         # the background loader uses the whole script string.
         table = story.archives.members["bin"]["rader_map.bin"]
         rows = {key: (scale, x, z) for key, scale, x, z in rader_map.decode(table)}
-        scale, x, z = rows.get("dae05_r", (100, 0, 0))
+        scale, x, z = rows.get(minimap[:7], (100, 0, 0))
         paths = [*rpg_refs.sprite_requests("data/rader_pc"), "/bin/rader_map.bin",
-                 *(f"/RPG2D_RA/dae05_rader.LZ{suffix}" for suffix in ("NCLR", "NCGR", "NSCR"))]
+                 *(f"/RPG2D_RA/{minimap}.LZ{suffix}" for suffix in ("NCLR", "NCGR", "NSCR"))]
         reads, raw = [], []
         for path, depth in zip(paths, (0x19C,) * 4 + (0, 0x1C0, 0x1C0, 0x1B0), strict=True):
             folder, key = path[1:].split("/")
@@ -498,6 +498,16 @@ class StoryBranches:
         check("retained marker allocations", story.word(story.local + 4), count + 3)
         for site, ptr in zip((0x44, 0x4C), retained[:2], strict=True):
             check("unpacked marker bank", story.word(state + site), ptr + 0x18)
+        if story.trace:
+            print(f"{self.label} minimap: divisor {scale}, origin ({x}, {z}), {len(copies)} transfers")
+        return retained
+
+    def minimap(self):
+        story, cpu = self.story, self.cpu
+        self.expect(0x9A56, 0x480, 0x3700)
+        state = story.addr["data_ov031_021bca08"]
+        live = self.maps.heap_blocks()
+        retained = self.load_minimap("dae05_rader", 0x3700)
         self.expect(0x9A75, 0x108, 0xFFFE7000, 0xFFFEF000, 0x17000, 0xD000)
 
         # The zero argument hides the minimap without freeing its marker.
@@ -512,8 +522,6 @@ class StoryBranches:
         if story.releases[released:] != retained:
             raise SystemExit("unexpected minimap marker release order")
         self.minimaps += 1
-        if story.trace:
-            print(f"{self.label} minimap: divisor {scale}, origin ({x}, {z}), {len(copies)} transfers")
 
     def read_region(self, first, second, region, value, left, right):
         self.cpu.mem_write(self.region, struct.pack("<I", region))

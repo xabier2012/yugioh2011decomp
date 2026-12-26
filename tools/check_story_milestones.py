@@ -89,7 +89,7 @@ class Milestones(StoryReplay):
         expect(f"{stem} gate", [(r.call, r.key) for r in tests[-2:]], [(read, key - 1), (read + 10, key)])
         return tests
 
-    def enter(self, index, tests, flags):
+    def enter(self, index, tests, flags, *, pending=False):
         """Start at slot 3 and stop at the first command on the selected path."""
         _, slot, _, call, scene, _, _ = STAGES[index]
         key = 0x295A + index
@@ -98,7 +98,12 @@ class Milestones(StoryReplay):
         for i, test in enumerate(tests):
             if i % 2 and not flags.get(tests[i - 1].key):
                 continue
-            b.expect(test.call, 0x901, test.key, start=slot if not i else None)
+            if pending and not i:
+                # The map loader already started slot 3. Preserve the live VM frame.
+                b.results = []
+                b.pending(test.call, 0x901, test.key)
+            else:
+                b.expect(test.call, 0x901, test.key, start=slot if not i else None)
             b.finish(flags.get(test.key, 0))
         self.until(b.returned, b.dispatch)
         taken = (call + 3, scene) in zip(b.ips, b.ips[1:])

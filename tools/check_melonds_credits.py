@@ -1,7 +1,7 @@
 """Run the story ending and Continue into dae05 on a private Windows melonDS 1.1 desktop.
 
 Use tools/check_melonds_credits.py path/to/melonDS.exe build/eur build/eur/shift-ov031.
-Add --map-changes to start at std04 and run both original and edited backgrounds.
+Add --map-changes to start at std04 and run the original and edited maps.
 All emulator files, including the English save, are temporary.
 """
 
@@ -27,7 +27,7 @@ from check_melonds_title import (
     run_window,
 )
 from check_rpg_paths import SCRIPT_DATA, STACK, Replay
-from check_story_maps import edit_backgrounds
+from check_story_maps import edit_maps
 from check_story_save import (
     DIR_SIZE,
     DIRECTORIES,
@@ -242,12 +242,12 @@ def verify(link, data, map_changes=False):
                    (generation, generation % 2, 0))
 
 
-def swap_backgrounds(rom):
+def swap_map_resources(rom):
     """Replace the single, equal-size script archive in a temporary ROM image."""
     files = pac.nitrofs_files(rom)
     name = "Data_arc_pac/RPG_SCRIPT_J.pac"
     before = files[name]
-    after = edit_backgrounds(files)[name]
+    after = edit_maps(files)[name]
     expect("script archive length", len(after), len(before))
     expect("unique script archive", rom.count(before), 1)
     result = rom.replace(before, after, 1)
@@ -258,7 +258,7 @@ def swap_backgrounds(rom):
 def check(emulator, link, *, map_changes=False, edited=False):
     rom = (link / "yugioh2011_eur.nds").read_bytes()
     if edited:
-        rom = swap_backgrounds(rom)
+        rom = swap_map_resources(rom)
     images = backgrounds(rom, map_changes)
     with tempfile.TemporaryDirectory(prefix="byyp-credits-") as tmp:
         root = Path(tmp)
@@ -274,7 +274,7 @@ def check(emulator, link, *, map_changes=False, edited=False):
         verify(link, path.read_bytes(), map_changes)
     route = "pit01"
     if map_changes:
-        route = "std04 to pit01, 7 views, " + ("edited" if edited else "original") + " backgrounds"
+        route = "std04 to pit01, 7 views, " + ("edited backgrounds and actor paths" if edited else "original backgrounds")
     print(f"{link} melonDS OK: {route}, pages {pages}, both logos, automatic save, Continue and dae05")
 
 

@@ -63,7 +63,11 @@ def test_incomplete_results():
     assert not runs.output_error(jobs["boot"], "first save matches\n" * 3)
     assert runs.output_error(jobs["story_scenes.eur"], "build/eur OK (e): 49 scenes, 287 pages")
     assert runs.output_error(jobs["race"], "Toru, course 1, rider advanced 16 pixels")
-    assert runs.output_error(jobs["story_race.eur"], "build/eur OK")
+    races = jobs["story_race.eur"]
+    result = "crs01 courses 1 and 2, no and cancel skip the race, return path preserved"
+    assert runs.output_error(races, "\n".join(f"{link} OK: {result}" for link in races.links))
+    result += ", 180 s and 7 s displayed and expired"
+    assert not runs.output_error(races, "\n".join(f"{link} OK: {result}" for link in races.links))
     decks = jobs["deck_redirect.eur"]
     result = "4 story deals, row 22 redirected, player and row 23 unchanged"
     report = "\n".join(f"{link} OK: {result}" for link in decks.links)

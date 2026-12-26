@@ -16,7 +16,7 @@ from check_melonds_exchange import KEYS, NOTICE, STEPS, STORY, YES, press
 from check_melonds_title import FIRMWARE, HEIGHT, WIDTH, run_window
 from check_race_edge import make_edits
 from check_rpg_paths import Replay
-from check_story_race import change_course
+from check_story_race import change_race
 from check_story_save import LOCK, StorySave
 
 # The area above the moving rider marker is fixed during the first straight.
@@ -61,14 +61,32 @@ def dark_pixels(pixels, left):
     return count
 
 
-def play(root, course, moved):
+def mask_crc(image, test):
+    rgb = iter(image.tobytes())
+    return zlib.crc32(bytes(test(r, g, b) for r, g, b in zip(rgb, rgb, rgb)))
+
+
+def elapsed(screen, *, whole=False):
+    """Match the blue digits even as the screen fades after expiry."""
+    crop = screen.crop((206, 1, 236 if whole else 256, 12))
+    peak = crop.getextrema()[2][1]
+    return mask_crc(crop, lambda r, g, b: 4 * b > 3 * peak and 3 * g > 2 * peak)
+
+
+def check_limit(screen, seconds):
+    orange = mask_crc(screen.crop((206, 15, 256, 26)), lambda r, g, b: r >= 190 and g >= 90 and b < 40)
+    expect("time limit", orange, {180: 0x6B848569, 7: 0x1DAB28F5}[seconds])
+
+
+def play(root, course, moved, seconds):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
     left = right = 0
+    distance = 0
     notices = {step[2] for step in STEPS[1:4]}
 
     def inspect(user, hwnd, image):
-        nonlocal phase, last, left, right
+        nonlocal phase, last, left, right, distance
         screen = image.crop((0, image.height - HEIGHT * 2, WIDTH, image.height)).convert("RGB")
 
         def crc(rect):
@@ -109,10 +127,33 @@ def play(root, course, moved):
                 phase = "starting line"
         elif phase == "starting line":
             if crc(MAP) == outline and rider(screen.load()) == start_x:
+                if seconds:
+                    check_limit(screen, seconds)
                 key, scan = KEYS["A"]
                 if not user.PostMessageW(hwnd, 0x100, key, (scan << 16) | 1):
                     raise ct.WinError(ct.get_last_error())
                 phase = "driving"
+        elif phase == "eight seconds":
+            if crc(MAP) == outline and elapsed(screen, whole=True) == 0x6C96FF7D:
+                check_limit(screen, 180)
+                return distance
+        elif phase == "timeout":
+            # 00:07:00 on the upper clock and the pink expiry message.
+            if elapsed(screen) == 0xAAD981B8 and mask_crc(
+                screen.crop((38, 70, 224, 124)),
+                lambda r, g, b: b >= 35 and b * 10 > g * 11 and r * 10 > g * 11,
+            ) == 0x7549EDA5:
+                phase = "Toru after timeout"
+        elif phase == "Toru after timeout":
+            # The next day is common to both outcomes. Require loss line 104 first.
+            if crc((6, 136, 188, 183)) == 0xA47041FB:
+                advance(0.5)
+                phase = "next day"
+        elif phase == "next day":
+            if crc((6, 136, 188, 183)) == 0xA2EF45B5:
+                return distance
+            if time.monotonic() - last > 0.8:
+                advance(0.1)
         elif crc(MAP) == outline:
             pixels = screen.load()
             x = rider(pixels)
@@ -128,7 +169,10 @@ def play(root, course, moved):
                 key, scan = KEYS["A"]
                 if not user.PostMessageW(hwnd, 0x101, key, (scan << 16) | 0xC0000001):
                     raise ct.WinError(ct.get_last_error())
-                return travel
+                if not seconds:
+                    return travel
+                distance = travel
+                phase = "timeout" if seconds == 7 else "eight seconds"
 
     travel = run_window(root, 110, inspect)
     if travel is None:
@@ -138,7 +182,7 @@ def play(root, course, moved):
     return travel, left, right
 
 
-def check(emulator, link, rom, course, moved=False):
+def check(emulator, link, rom, course, moved=False, seconds=None):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -148,8 +192,10 @@ def check(emulator, link, rom, course, moved=False):
             f"[Instance0.Firmware]\nLanguage = {FIRMWARE.index('EN')}\n", encoding="ascii",
         )
         (root / "test.sav").write_bytes(start(link))
-        travel, left, right = play(root, course, moved)
+        travel, left, right = play(root, course, moved, seconds)
     patch = f", patch pixels left {left}, right {right}" if course == 1 else ""
+    if seconds:
+        patch += ", 7 s timeout, loss dialogue and next day" if seconds == 7 else ", 180 s limit, still racing at 8 s"
     print(f"{link} melonDS OK: Toru, course {course}, rider advanced {travel} pixels{patch}", flush=True)
 
 
@@ -160,6 +206,7 @@ def main():
     edits = parser.add_mutually_exclusive_group()
     edits.add_argument("--road-rom", type=Path, help="also drive with the widened road and relocated object")
     edits.add_argument("--course-rom", type=Path, help="also drive with the crs01 selector set to course 2")
+    edits.add_argument("--limit-rom", type=Path, help="compare 180 seconds with a seven-second timeout")
     args = parser.parse_args()
     base = args.link / "yugioh2011_eur.nds"
     files = pac.nitrofs_files(base.read_bytes())
@@ -171,8 +218,12 @@ def main():
         actual = pac.nitrofs_files(args.road_rom.read_bytes())
         expect("combined road and object edit", actual == {**files, archive: road}, True)
     elif args.course_rom:
-        change_course(files, args.course_rom.read_bytes())
-    check(args.emulator, args.link, base, 1)
+        change_race(files, args.course_rom.read_bytes())
+    elif args.limit_rom:
+        change_race(files, args.limit_rom.read_bytes(), timer=True)
+    check(args.emulator, args.link, base, 1, seconds=180 if args.limit_rom else None)
+    if args.limit_rom:
+        check(args.emulator, args.link, args.limit_rom, 1, seconds=7)
     if args.road_rom:
         check(args.emulator, args.link, args.road_rom, 1, moved=True)
     if args.course_rom:

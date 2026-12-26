@@ -34,8 +34,9 @@ in melonDS. A [road edit](formats/race.md#widen-a-road-and-move-an-object)
 now lets the ARM constructor place an object beyond the original edge.
 The [opening straight](formats/race.md#drive-the-opening-straight) shows the
 relocated object in melonDS. [Toru's race](formats/rpg_ws.md#change-a-story-race)
-can also start on course 2. Next, test whether the fourth race parameter
-controls the time limit and follow expiry back to the story.
+can also start on course 2. A [seven-second time limit](formats/rpg_ws.md#change-a-story-time-limit)
+ends the original race and leads through the loss dialogue to the next
+day in melonDS. Check a successful finish and later saves separately.
 
 ## Phase 0 — Groundwork (done)
 

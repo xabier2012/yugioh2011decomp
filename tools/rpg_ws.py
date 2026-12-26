@@ -27,6 +27,8 @@ HEADER = struct.Struct("<32s6I456s")
 ALIGNMENT = 64
 FIELDS = ["offset", "instruction", "value"]
 COURSE_FIELDS = ["call", "record", "original", "course"]
+LIMIT_FIELDS = ["call", "record", "original", "seconds"]
+MAX_RACE_SECONDS = 59 * 60 + 59  # The elapsed clock saturates before one hour.
 WRITE_FIELDS = ["call", "variable", "value"]
 PATH_FIELDS = ["offset", "capacity", "original", "replacement"]
 BACKGROUND = re.compile(rb"([A-Za-z0-9_]{1,240})\x00")
@@ -380,33 +382,65 @@ def race_calls(code: bytes, data: bytes) -> dict[int, tuple[int, int]]:
     return result
 
 
-def build_courses(script: Script, code: bytes, data: bytes, stream: TextIO) -> bytes:
+def race_limits(data: bytes, calls: dict[int, tuple[int, int]]) -> dict[int, tuple[int, int]]:
+    """Expose the fourth word only for time trials (mode and third word both zero)."""
+    limits = {}
+    for call, (offset, course) in calls.items():
+        mode, extra, seconds = struct.unpack_from("<3I", data, offset + 4)
+        # Courses 5 and 6 override the requested mode during setup.
+        if course <= 4 and mode == extra == 0:
+            limits[call] = offset, seconds
+    return limits
+
+
+def build_race_table(script: Script, code: bytes, data: bytes, stream: TextIO, *, limits: bool) -> bytes:
+    name = "race_limits.csv" if limits else "race_courses.csv"
+    fields = LIMIT_FIELDS if limits else COURSE_FIELDS
     reader = csv.reader(stream, strict=True)
-    if next(reader, None) != COURSE_FIELDS:
-        raise ValueError(f"expected CSV header {','.join(COURSE_FIELDS)}")
+    if next(reader, None) != fields:
+        raise ValueError(f"expected CSV header {','.join(fields)}")
     calls = race_calls(script.code, script.data)
     if not calls or (code != script.code and race_calls(code, script.data) != calls):
         raise ValueError("race calls differ from the template")
+    if limits:
+        calls = race_limits(script.data, calls)
+        if not calls:
+            raise ValueError("no timed race calls")
     result = bytearray(data)
     for line, row in enumerate(reader, 2):
         try:
             if len(row) != 4:
                 raise ValueError("expected four columns")
-            call, record, original, course = (int(cell, 0) for cell in row)
+            call, record, original, value = (int(cell, 0) for cell in row)
             if calls.pop(call, None) != (record, original):
                 raise ValueError("unknown, duplicate or changed race reference")
-            if not 1 <= course <= 6:
-                raise ValueError("expected course 1..6")
-            if course != original:
-                current = struct.unpack_from("<I", data, record)[0]
-                if current not in (original - 1, course - 1):
-                    raise ValueError("conflicting course in data.bin")
-                struct.pack_into("<I", result, record, course - 1)
+            if limits:
+                if not 1 <= value <= MAX_RACE_SECONDS:
+                    raise ValueError(f"expected seconds 1..{MAX_RACE_SECONDS}")
+                course, mode, extra = struct.unpack_from("<3I", data, record)
+                if value != original and (course >= 4 or mode or extra):
+                    raise ValueError("conflicting race parameters in data.bin")
+                offset = record + 12
+            else:
+                if not 1 <= value <= 6:
+                    raise ValueError("expected course 1..6")
+                offset = record
+                original -= 1
+                value -= 1
+            if value != original:
+                current = struct.unpack_from("<I", data, offset)[0]
+                if current not in (original, value):
+                    raise ValueError(f"conflicting {fields[-1]} in data.bin")
+                struct.pack_into("<I", result, offset, value)
         except ValueError as error:
-            raise ValueError(f"race_courses.csv line {line}: {error}") from error
+            raise ValueError(f"{name} line {line}: {error}") from error
     if calls:
         raise ValueError("missing race call")
     return bytes(result)
+
+
+def build_courses(script: Script, code: bytes, data: bytes, stream: TextIO) -> bytes:
+    return build_race_table(script, code, data, stream, limits=False)
 
 
 def wait_sites(code: bytes) -> tuple[int, int, set[int]]:
@@ -765,7 +799,8 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
            backgrounds_only: bool = False) -> None:
     tree = source.is_dir()
     supplemental = paths_only or labels_only or backgrounds_only
-    files = ("code.csv", "data.bin", "paths.csv", "label.csv", "backgrounds.csv", "before_wait.csv", "race_courses.csv")
+    files = ("code.csv", "data.bin", "paths.csv", "label.csv", "backgrounds.csv", "before_wait.csv",
+             "race_courses.csv", "race_limits.csv")
     if paths_only:
         files = ("paths.csv",)
     elif labels_only:
@@ -807,12 +842,16 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
                 csv.writer(stream, lineterminator="\n").writerow(WRITE_FIELDS)
             with (folder / "data.bin").open("xb") as stream:
                 stream.write(script.data)
-        if races:
-            with (folder / "race_courses.csv").open("x", encoding="utf-8", newline="") as stream:
-                writer = csv.writer(stream, lineterminator="\n")
-                writer.writerow(COURSE_FIELDS)
-                for call, (offset, course) in races.items():
-                    writer.writerow([f"0x{call:04x}", f"0x{offset:04x}", course, course])
+        for name, fields, rows in (
+            ("race_courses.csv", COURSE_FIELDS, races),
+            ("race_limits.csv", LIMIT_FIELDS, race_limits(script.data, races)),
+        ):
+            if rows:
+                with (folder / name).open("x", encoding="utf-8", newline="") as stream:
+                    writer = csv.writer(stream, lineterminator="\n")
+                    writer.writerow(fields)
+                    for call, (offset, value) in rows.items():
+                        writer.writerow([f"0x{call:04x}", f"0x{offset:04x}", value, value])
         if "paths.csv" in files:
             with (folder / "paths.csv").open("x", encoding="utf-8", newline="") as stream:
                 export_paths(script.data, stream)
@@ -835,7 +874,8 @@ def build(template: Path, folder: Path, output: Path) -> None:
     backgrounds = folder / "backgrounds.csv"
     writes = folder / "before_wait.csv"
     courses = folder / "race_courses.csv"
-    inputs = (template, listing, binary, paths, label, backgrounds, writes, courses)
+    limits = folder / "race_limits.csv"
+    inputs = (template, listing, binary, paths, label, backgrounds, writes, courses, limits)
     if output.exists() and any(output.samefile(p) for p in inputs if p.exists()):
         raise ValueError("output would overwrite an input")
     script = parse(template.read_bytes())
@@ -856,6 +896,9 @@ def build(template: Path, folder: Path, output: Path) -> None:
     if courses.exists():
         with courses.open(encoding="utf-8-sig", newline="") as stream:
             data = build_courses(script, code, data, stream)
+    if limits.exists():
+        with limits.open(encoding="utf-8-sig", newline="") as stream:
+            data = build_race_table(script, code, data, stream, limits=True)
     if writes.exists():
         with writes.open(encoding="utf-8-sig", newline="") as stream:
             code = insert_writes(script.code, code, stream)

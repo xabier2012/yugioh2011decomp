@@ -165,7 +165,9 @@ To try a different track, [change the course in the story script](rpg_ws.md#chan
 with the original road and object files. The `--course-rom` comparison
 checks a different minimap and rider movement on course 2. Both edited
 examples require a clean base and reject unrelated NitroFS changes.
-Neither run checks the finish, the race result or the next story event.
+To follow a timeout back to the story, use the separate
+[seven-second example](rpg_ws.md#change-a-story-time-limit) with
+`--limit-rom`. A successful finish remains untested.
 
 ## Edit gimmick tables
 

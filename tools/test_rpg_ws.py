@@ -441,12 +441,72 @@ def race_script():
     return ws.Script(SCRIPT.source, 0, bytes(code), b"xy" + struct.pack("<4I", 0, 3, 13, 180) + b"abtest\0")
 
 
+def timed_script():
+    script = race_script()
+    return ws.Script(script.source, 0, script.code, b"xy" + struct.pack("<4I", 0, 0, 0, 180) + b"abtest\0")
+
+
+def test_race_limits(tmp_path):
+    source, edits, out = tmp_path / "source.lzws", tmp_path / "edit", tmp_path / "output"
+    script = timed_script()
+    source.write_bytes(script.pack())
+    ws.export(source, edits)
+    limits = edits / "race_limits.csv"
+    header = b"call,record,original,seconds\n"
+    original = limits.read_bytes()
+    assert original == header + b"0x0006,0x0002,180,180\n"
+    with pytest.raises(ValueError, match="overwrite"):
+        ws.build(source, edits, limits)
+    courses = edits / "race_courses.csv"
+    for course in (1, 4, 5, 6):
+        courses.write_bytes(f"call,record,original,course\n6,2,1,{course}\n".encode())
+        for seconds in (1, 7, 180, 3599):
+            limits.write_bytes(header + f"6,2,180,{seconds}\n".encode())
+            if course > 4 and seconds != 180:
+                with pytest.raises(ValueError, match="conflicting"):
+                    ws.build(source, edits, out)
+                continue
+            ws.build(source, edits, out)
+            assert ws.parse(out.read_bytes()).data == (
+                b"xy" + struct.pack("<4I", course - 1, 0, 0, seconds) + b"abtest\0"
+            )
+    limits.unlink()
+    courses.unlink()
+    ws.build(source, edits, out)
+    assert out.read_bytes() == source.read_bytes()
+
+
+@pytest.mark.parametrize("row, error", [
+    ("6,2,180,0", "seconds"), ("6,2,180,3600", "seconds"), ("6,2,180,-1", "seconds"),
+    ("6,2,180,1.5", "invalid literal"), ("", "missing"), ("6,2,180,1\n6,2,180,2", "duplicate"),
+    ("6,2,179,1", "changed"), ("6,3,180,1", "changed"), ("5,2,180,1", "unknown"),
+])
+def test_bad_limit_row(row, error):
+    script = timed_script()
+    stream = io.StringIO("call,record,original,seconds\n" + row)
+    with pytest.raises(ValueError, match=error):
+        ws.build_race_table(script, script.code, script.data, stream, limits=True)
+
+
+@pytest.mark.parametrize("index, value", [(0, 4), (0, 5), (1, 3), (2, 13), (3, 60)])
+def test_conflicting_limit_edits(index, value):
+    script = timed_script()
+    data = bytearray(script.data)
+    struct.pack_into("<I", data, 2 + 4 * index, value)
+    if index != 3:
+        assert not ws.race_limits(data, ws.race_calls(script.code, data))
+    stream = io.StringIO("call,record,original,seconds\n6,2,180,7\n")
+    with pytest.raises(ValueError, match="conflicting"):
+        ws.build_race_table(script, script.code, data, stream, limits=True)
+
+
 def test_race_course_files(tmp_path):
     source = tmp_path / "source.lzws"
     script = race_script()
     source.write_bytes(script.pack())
     edits, out = tmp_path / "edit", tmp_path / "edited.lzws"
     ws.export(source, edits)
+    assert not (edits / "race_limits.csv").exists()
     courses = edits / "race_courses.csv"
     header = b"call,record,original,course\n"
     original = courses.read_bytes()

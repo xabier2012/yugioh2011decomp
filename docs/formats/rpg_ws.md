@@ -32,6 +32,8 @@ for recognized labels, backgrounds and race calls.
   paths while keeping the binary data file intact.
 * [`race_courses.csv`](#change-a-story-race) selects the track for seven
   story race calls across six scripts.
+* [`race_limits.csv`](#change-a-story-time-limit) edits the time limit for
+  five calls across four scripts.
 * [`label.csv`](#edit-script-labels) edits the string copied by command 3
   when the interpreter enters slot zero in 96 scripts.
 * [`backgrounds.csv`](#edit-background-names) edits 197 literal background
@@ -3196,6 +3198,74 @@ switches from a dirt road to a paved road with a different minimap.
 The other six call sites have static coverage. Check the starting
 position, race rules and return scene before using another combination.
 
+## Change a story time limit
+
+Toru's first race normally allows three minutes. To make it last seven
+seconds, start from the [clean script export](#edit-script-operands-and-data).
+Keep the original course and edit just **seconds** in
+`RPG_SCRIPT_J/crs01.lzws/race_limits.csv`.
+
+```csv
+call,record,original,seconds
+0x4bd5,0x24f6,180,7
+```
+
+```sh
+ninja mod pac
+python tools/check_story_race.py build/eur/mod --limit-rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --limit-rom build/eur/pac/yugioh2011_eur.nds
+```
+
+The checks require exactly this edit in NitroFS. Restore **seconds** to
+180 and run `ninja pac-sha1`. For an older export, copy the new table
+from a clean export of the same script and rerun configure with the same
+options. An absent table preserves the existing workflow.
+
+**Supported rows.** Use whole seconds from 1 to 3599. Keep each original
+row once. The [editor](../../tools/rpg_ws.py) identifies five direct calls
+in four scripts, all originally set to 180 seconds. These are `crs01`,
+both calls in `lan01`, `s_0010` and `tow04`. The table addresses the
+same [records as the course selector](#change-a-story-race). It changes
+only the fourth little-endian word. In this example the byte at offset
+0x2502 in the uncompressed data changes from 0xB4 to 7.
+
+The two middle words must be zero for this edit. The effective course
+must be 1–4, including any change in `race_courses.csv`. Overlay 29 at
+0x021666A0 overrides the mode for courses 5 and 6. This excludes `lan03`
+(course 5). The `pss01` record requests mode 3. Their course selectors
+remain available. A conflicting change to the same word in `data.bin`
+also fails the build.
+
+**Verified in linked ARM code.** The [check](../../tools/check_story_race.py)
+takes the settings produced by [command 0xA82](#commands-0xa81-and-0xa82)
+after accepting Toru's offer. No and Cancel skip the request. The test
+supplies the menu replies, carries the settings into a separate overlay 29
+instance and supplies the story flag. It intercepts resource setup, the
+system clock and two frame callbacks. It prepares the rider and race
+context in memory.
+
+* 0x0216A43C copies 0x2B4 bytes to the race settings at 0x02180180.
+  The limit at +0x18 is 94,262 elapsed units for 180 seconds and 3,670
+  for seven seconds. The check reads all eight digit and separator
+  indices written by 0x02166AC0.
+* During state 3, 0x02166834 subtracts the start and paused time from
+  the system tick count and divides by 1,000. One system tick before
+  the threshold the rider is still racing. At the threshold or one
+  elapsed unit later, 0x02167E14 clamps elapsed time to the limit,
+  sets result 61 and marks the rider. The caller advances to state 4.
+* With `--limit-rom`, the first link also tests the display and these
+  three boundaries for every supported duration by varying the copied
+  limit in RAM. Zero converts to four units. At 3,600 seconds the clock
+  saturates at 1,885,162 units, short of the required 1,885,167.
+
+**Verified in melonDS.** The [isolated gate save](race.md#drive-the-opening-straight)
+starts the same dirt course twice. The original shows `03:00:00` and
+continues past eight seconds. The edited race shows `00:07:00`, stops
+at that reading and displays the timeout message. The check requires
+Toru's loss dialogue (line 104) before advancing to the next day. The
+next scene alone cannot distinguish the two outcomes. This run covers
+one timeout, leaving victory, later saves and the other events open.
+
 ## Commands 0xA81 and 0xA82
 
 **Verified.** All 97 scripts contain one pair of 16-bit stores per
@@ -3234,7 +3304,8 @@ directly. The following results use controlled arguments.
   fetches +4, +12 and +8 in order. The first and last results go to
   0x020B6D90 +4 and +0x78. The middle result is multiplied by 1000
   and incremented by 9 with 32-bit wraparound, then multiplied by
-  0x82EA and divided by 0xFA00 for the field at +0x18.
+  0x82EA and divided by 0xFA00 for the [time limit](#change-a-story-time-limit)
+  at +0x18.
 
 ### Deck selection in 0xA81
 
@@ -3321,6 +3392,6 @@ with deck 90 to 89 or the mode 9 store to 4 failed the linked replay.
 
 **Open.** The replay controls cache, card and text initialization,
 flag queries, text lookup, final deck loading and cleanup. The stores
-in the script files establish instruction locations. Which paths run
-in a playthrough, the purpose of the special modes and the meaning of the 0xA82
-fields remain open.
+in the script files establish instruction locations. The [Toru example](#change-a-story-time-limit)
+checks one race in play. Other routes, the special modes and the full
+meaning of the third word of 0xA82 remain open.

@@ -157,7 +157,8 @@ def output_error(job, output):
             return "missing Continue after map changes"
     elif job.links:
         markers = {
-            "story_race": "crs01 courses 1 and 2, no and cancel skip the race, return path preserved",
+            "story_race": "crs01 courses 1 and 2, no and cancel skip the race, return path preserved, "
+                          "180 s and 7 s displayed and expired",
             "race_edge": "slot 5 row 35, off-road rejection, row 10 after widening, 42 links",
             "story_writes": "variable 79 restored from the credits save",
             "deck_redirect": "4 story deals, row 22 redirected, player and row 23 unchanged",

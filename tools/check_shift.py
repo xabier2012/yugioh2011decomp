@@ -1964,6 +1964,11 @@ def check_duel_frame_relocations(start, image, records, ranges=DUEL_FRAME_RANGES
 
 # Thumb duel setup, expiry and opening functions, stopping before each literal pool.
 DUEL_CLOCK_CODE = (
+    # Dialogue poll, list constructor, selection limits and ranked entries.
+    (0x0219AF00, 0x0219AF48), (0x0219C430, 0x0219C49C),
+    (0x0219C4B0, 0x0219C500), (0x0219C504, 0x0219C50C),
+    (0x0219C510, 0x0219C520), (0x0219C88C, 0x0219C8B0),
+    (0x0219C8B8, 0x0219C8C4), (0x0219C908, 0x0219C934),
     (0x0219B020, 0x0219B17C), (0x0219B1AC, 0x0219B1BA),
     (0x0219B1BC, 0x0219B210), (0x0219B21C, 0x0219B258),
     (0x0219B264, 0x0219B2AC), (0x0219B2C4, 0x0219B2D6),
@@ -1977,7 +1982,7 @@ DUEL_CLOCK_CODE = (
     (0x0219E59C, 0x0219E5D8), (0x0219E5EA, 0x0219E65E),
     (0x0219E662, 0x0219E67C), (0x0219E684, 0x0219E6E2),
     (0x0219E6F4, 0x0219E704), (0x0219E714, 0x0219E858),
-    (0x0219E868, 0x0219E95C),
+    (0x0219E868, 0x0219E95C), (0x0219E964, 0x0219EA20),
     # Turn stage zero, adjacent card check and the stage's tail-call wrapper.
     (0x022567A8, 0x022568AC), (0x022568C0, 0x0225693A),
     (0x0226B93C, 0x0226B944),

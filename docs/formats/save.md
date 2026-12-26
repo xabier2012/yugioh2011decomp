@@ -226,6 +226,31 @@ past the recorded length if a malformed stream prompts another request.
 A parser should bound each action by both the entry size and the stored
 length. Exclude the heap padding added by the list copy.
 
+The [five-turn recording](../shift.md#five-turns-and-the-duel-clock)
+uses the same two decks. It ends at 883 bytes with a zero-based turn of
+4 and 51 actions in 103 bytes. Each tagged action has the player's
+index in bit 7 of the first byte. The end marker here is always 0x12.
+
+| Action | Count | Bytes per action | Payload in this recording |
+| ---: | ---: | ---: | --- |
+| 8 | 42 | 2 | Zero declines inspection |
+| 7 | 4 | 2 | Slot 5 ends the turn |
+| 16 | 1 | 1 | Extra Turns at the start of turn 2 |
+| 1 | 2 | 4 | Request 11, then the little-endian position 0x0116 or 0x0117 for index 4 in hand |
+| 17 | 1 | 1 | Surrender |
+| 18 | 1 | 1 | End marker |
+
+The [list controls](../shift.md#recorded-list-choices) produce the
+following separate sequence for player 0. For player 1 only the tag
+bytes change. Indices are zero-based, ranks start at one.
+
+| Bytes | Result in request mode 9 |
+| --- | --- |
+| `09 03` | Row 3 is selected and has rank 1. |
+| `0A 03 0B 07 0C 05` | Rows 3, 7 and 5 have ranks 1, 2 and 3. Action 12 closes the list. |
+| `06` | The selection count is zero. |
+| `0D 1E 15` | The answer is the little-endian CID 0x151E. |
+
 #### Publishing a replay deletion
 
 The [deletion cases](../shift.md#replay-deletion-and-return-to-the-duel)

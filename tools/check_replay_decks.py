@@ -203,7 +203,7 @@ class Recorder(Machine):
         cpu.reg_write(ARGS[0], result)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    def header(self, slots, mode=1, flag=0, override=0, *, turn=27):
+    def header(self, slots, mode=1, flag=0, override=0, *, turn=27, profile=None):
         cpu = self.cpu
         self.store(self.config + 0x80, mode)
         self.store(self.config + 0xBC, int(len(slots) == 4))
@@ -247,6 +247,10 @@ class Recorder(Machine):
                 data = bytes([1] * 4) + b"".join(f"Guest{i}".encode("ascii").ljust(58, b"\0") for i in range(6, 10))
             elif dest == 0xFC:
                 data = b"\x01\x01" + b"".join(f"Team{i}".encode("ascii").ljust(58, b"\0") for i in range(2))
+            elif profile is not None:
+                # The sentinel pattern tests restoration but is unsafe as a set of portrait IDs.
+                expect("appearance and options size", len(profile), size)
+                data = profile
             cpu.mem_write(self.config + field, data)
             expected[dest:dest + size] = data
         # A nonzero even second word distinguishes the paired name
@@ -315,7 +319,8 @@ class RecordedReplay(StartReplay):
 
     def windows(self, end):
         # The selected row now shows the RTC stamp and turn from cleanup.
-        details = 0x775F8ADF if len(self.slots) == 4 else 0x2E2BAA1D
+        turn, = struct.unpack_from("<I", self.records[self.index][0], 0x234)
+        details = {(2, 4): 0x8A55E99A, (2, 99): 0x2E2BAA1D, (4, 99): 0x775F8ADF}[len(self.slots), turn]
         super().windows(end, expected=(details, 0x7A9B58AF))
 
     def setup(self):
@@ -327,16 +332,16 @@ class RecordedReplay(StartReplay):
         expect("no cartridge I/O during playback", self.save.transfers, [])
 
 
-def save_record(root, cards, files, archives, record, *, choice="append"):
+def save_record(root, cards, files, archives, record, *, choice="append", turn=99):
     language = LANGUAGES.index("e" if choice == "save" else "s")
-    m = Cleanup(root, cards, files, 1, 1, 0, cursor=len(record))
+    m = Cleanup(root, cards, files, 1, 1, 0, cursor=len(record), turn=turn)
     m.store(m.addr["gSaveProfile"] + 0x2438, language << 8)
     m.cpu.mem_write(m.log, record)
     m.run_cleanup()
     m.resume(2)
     finished = bytearray(record)
     struct.pack_into("<I", finished, 0, len(record))
-    struct.pack_into("<I", finished, 0x234, 99)
+    struct.pack_into("<I", finished, 0x234, turn)
     check_log(m, finished)
     path = ReturnPath(m, archives, language)
     path.start_log()
@@ -354,8 +359,8 @@ def save_record(root, cards, files, archives, record, *, choice="append"):
         return bytes(save.backup), prompt.records
 
 
-def from_list(root, cards, files, archives, slots, record, *, play=playback):
-    cartridge = save_record(root, cards, files, archives, record)
+def from_list(root, cards, files, archives, slots, record, *, play=playback, turn=99):
+    cartridge = save_record(root, cards, files, archives, record, turn=turn)
     table = overlays((root / "yugioh2011_eur.nds").read_bytes())
     language = LANGUAGES.index("s")
     m = Cleanup(root, cards, files, 1, 1, 19)

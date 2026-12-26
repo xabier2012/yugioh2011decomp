@@ -4837,13 +4837,92 @@ the check varies the guard at +0x44 and the flag at +0x54.
 | 2, 3 or 5 | 0 | None |
 | 4 | 0 or 1 | Subcode 2, notification 65 with text 398 |
 
-These are controlled counter values. Following the clock across
-turns, playing a complete recorded duel in melonDS and observing
-the return to the list remain open.
+These are controlled counter values. The [five-turn check](#five-turns-and-the-duel-clock)
+follows both counters from the deal through a timed duel.
 
 On the base, `shift-ov003` and `shift-handoff` links, the check
 caught eleven individual changes per link, including the mode,
 surrender reason, byte count, retry result and guard arithmetic.
+
+#### Five turns and the duel clock
+
+Run the [turn check](../tools/check_replay_turns.py) with Unicorn 2.1.4.
+
+```sh
+python tools/check_replay_turns.py build/eur build/eur/shift-ov003 build/eur/shift-handoff
+```
+
+With each starting player, the engine deals five cards per side
+from the [two packed decks](#recording-and-reading-replay-decks).
+The check acknowledges display notifications. It answers the input
+requests for Draw, End and discard through the game's handlers.
+It leaves the empty-field inspection answers at zero. Each side
+discards hand index 4 when holding seven cards on its second End
+Phase. The check compares both remaining hands with the shuffled
+decks. At the fifth Main Phase 1 prompt, the check closes the
+query and calls 0x0219CF38 for the turn player.
+
+The recording enables the clock with three ticks remaining after
+the deal and calls the [clock update](#overall-duel-clock-expiry)
+twice. The turn counter and guard are never supplied. Offsets below
+are relative to 0x0229DD14. Updates count from one after setup.
+
+| Event | Recording | Playback | Observation |
+| --- | ---: | ---: | --- |
+| Limit reaches one | After 24 | — | 0x0219CF00 sets +0x3C. The store at 0x0219D3F0 writes zero to +0x44 on the next update. |
+| Text 396 | 26 | — | Command 9, subcode 0. No recording action. |
+| Turn counter becomes 1 | 87 | 83 | 0x021C1054 increments +0x40 on each turn change. |
+| Text 397 | 89 | 85 | Subcode 1 stores the current counter minus one at +0x44. This is the first guard write in playback. |
+| Counter becomes 2, 3 and 4 | 149, 221, 293 | 143, 212, 281 | One increment per change. Both runs reach 4 with the guard still zero. |
+| Text 398 | 295 | 283 | Subcode 2 follows the difference of four. No action is needed here. |
+| Result | 339 | 325 | Notification 2 gives the opponent the win with reason 13. The engine returns at updates 342 and 328. |
+
+The linked writer produces [103 action bytes](formats/save.md#decks-and-actions-in-a-replay).
+Cleanup takes the final zero-based turn from the engine and uses a
+controlled timestamp. A fresh CPU loads the cartridge and opens the
+seventh entry. The 883-byte record copies as 884 bytes, followed by
+four unchanged guard bytes. In another engine, request mode 16 reads
+action 16 at update 84 with +0x44 still 0xFFFF. This explains how the
+replay reaches Extra Turns without first showing the expiry message.
+The cursor advances by 102 bytes in 50 actions and stops at action 18.
+
+#### Recorded list choices
+
+The [same check](../tools/check_replay_turns.py) exercises the list
+protocol separately after the deal. The dialogue poll at 0x0219AF00
+waits for notification 54 to clear. It calls 0x0219E964 with the
+responding player. With playback controller 4, query types 2–11
+request mode 8 and types above 20 request mode 9. The type is at
+0x0229DD94 +0x2C and the answer at +0x34. A zero return from the
+dispatcher clears the type.
+
+The call at 0x02256DD8 passes list kind 6 and CID 0x151E (Last Turn)
+to 0x0219C430. The test enters the constructor directly and uses
+the same filter for other list kinds as controls. The constructor
+sets the type to 15 plus the kind. The test checks the candidates
+against the remaining monsters in deck order for these two decks.
+The local path sends notification 55. Playback omits it.
+
+* Kind 6 takes a single visible row. The ARM handler at 0x0215C0C4
+  stores the selected index and rank. The reader restores both.
+* For kind 38 the check submits three unchecked rows through
+  0x0215C00C, then confirms. The writer emits three actions in one
+  poll. The reader needs three polls and keeps the query open on
+  the first two. An empty confirmation clears the answer.
+* Kind 76 supplies a CID through the visible card table. The
+  handler resolves the base CID and the reader restores a halfword.
+
+A different player leaves the first action untouched and closes the
+query. A zero byte after the last choice keeps the query open. The
+tests supply the window rows and cursor. Activating Last Turn and
+opening these lists through playable effects remain open.
+
+The static check covers 14 calls and 17 RAM literals in the poll,
+list helpers and dispatcher. Removing each relocation separately
+failed the check. The turn and list checks also rejected 13 changes
+in memory per link on the base, `shift-ov003` and `shift-handoff`
+builds. These included a changed mode, selection count, player check,
+retry result, turn increment and guard write.
 
 #### Deleting a replay in melonDS
 
@@ -4896,6 +4975,36 @@ Records, the linked reader opens the resulting save, checks
 generation 3, profile 0 and story 1 and compares every byte of the
 entry and its tag. This covers display and retention in the emulator.
 The action dispatcher runs separately in Unicorn.
+
+#### Playing five turns in melonDS
+
+```sh
+python tools/check_melonds_replays.py path/to/melonDS.exe build/eur build/eur/shift-ov003 build/eur/shift-handoff --turns
+```
+
+This Windows check writes the [first player's recording](#five-turns-and-the-duel-clock)
+to its own signed save. The header uses NPC appearances 7 and 8 and
+one-based selectors. The byte pattern used to test copying setup
++0x38C in the deck check left a black screen when starting playback.
+An all-zero block reached the field but stalled before the deal.
+Keep those data controls separate from the playable fixture.
+
+In English, the only entry shows Guest6, five turns and seven blocks.
+The check selects it with A. It sends no input during playback. Native
+screen crops must show the five turn numbers in order, Extra Turns
+on turn 2, the sudden-death message on turn 5, zero LP on the right
+and YOU WIN. The same row and details must reappear before B returns
+to Records. The linked reader then checks the tag, record, directory
+generation and 183 free blocks.
+
+On the base, `shift-ov003` and `shift-handoff` builds, melonDS 1.1
+played the duel and returned to the list. In a separate check with
+captured frames, omitting each of the eleven playback checkpoints
+or changing one pixel in its crop prevented completion.
+
+The linked engine recorded the input sequence under Unicorn. Recording
+a duel through the emulator controls and timing out in the list after
+playback remain open.
 
 #### Hand card previews
 

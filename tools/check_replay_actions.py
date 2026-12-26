@@ -53,12 +53,13 @@ class Duel(Opening):
         self.store(self.game + 0xB84, source.word(source.config + 0x84))
         self.store(self.game + 0x1C74, self.log)
         self.store(self.game + 0x1C78, self.log + START)
-        self.cpu.mem_write(self.log, bytes(read(source.log, START + 8)))
+        # Transfer the whole buffer, including padding and the guard after the list copy.
+        self.cpu.mem_write(self.log, bytes(read(source.log, 0xEFC)))
         if stream is not None:
             self.cpu.mem_write(self.log + START, stream)
         if life is not None:
             self.cpu.mem_write(self.log + 0x220, struct.pack("<HH", *life))
-        self.initial = self.cpu.mem_read(self.log, START + 8)
+        self.initial = self.cpu.mem_read(self.log, 0xEFC)
         self.initialize(side, MODE._replace(flag=side), turn=self.first, expire=False)
         final, self.piles = shuffled(decks, self.first, seed)
         expect("post-shuffle seed", self.word(self.duel + 0x28), final)

@@ -1,4 +1,4 @@
-"""Check deletion and recorded deck details in English Records on Windows melonDS 1.1."""
+"""Check deletion, recorded deck details and five turns of playback in English Records on Windows melonDS 1.1."""
 
 import argparse
 import ctypes as ct
@@ -54,8 +54,30 @@ DELETE = (
 RECORDED = {2: ("Guest6", 0xC47C9EBC, 0xC7E6D251), 4: ("Team1", 0xCB5ADB7B, 0xB38022A6)}
 
 
-def play(root, count):
-    if count:
+# Native RGB crops from an English two-player replay. Require the turn digits
+# in order, both clock messages and the result before accepting the list again.
+TURN = (176, 159, 192, 173)
+NOTICE = (21, 267, 232, 321)
+FIVE_TURNS = (
+    ("five-turn replay", DETAIL, 0xB0640B81, "A"),
+    ("turn 1", TURN, 0x18E6AF73, None),
+    ("turn 2", TURN, 0x4AAD5953, None),
+    ("Extra Turns", NOTICE, 0x9FDEBF14, None),
+    ("turn 3", TURN, 0x1CD58F4A, None),
+    ("turn 4", TURN, 0x53164BC5, None),
+    ("turn 5", TURN, 0xCD0BACFE, None),
+    ("Sudden-death playoff", NOTICE, 0x10949F53, None),
+    ("zero LP", (225, 152, 256, 164), 0xFC7B74CC, None),
+    ("YOU WIN", (68, 264, 188, 309), 0x99B7E934, None),
+    ("replay list after the duel", DETAIL, 0xB0640B81, "B"),
+)
+
+
+def play(root, count, turns=False):
+    if turns:
+        actions = FIVE_TURNS
+        row = RECORDED[count][2]
+    elif count:
         name, details, row = RECORDED[count]
         actions = ((name, DETAIL, details, "B"),)
     else:
@@ -81,6 +103,8 @@ def play(root, count):
 
         current = step
         if not visible(current):
+            if turns and len(OPEN) < step < len(steps) - 1:
+                return  # Do not send input during the duel, even when a frame repeats.
             # During a fade a menu can be visible before it accepts input.
             # Only repeat on the previous screen, never during deletion.
             if not step or time.monotonic() - last < 3 or steps[step - 1][1] == QUESTION:
@@ -99,7 +123,10 @@ def play(root, count):
             if zlib.crc32(screen.crop(area).tobytes()) != rows:
                 return
         if button is None:
-            return True
+            if current == len(steps) - 1:
+                return True
+            step += 1
+            return
         key, scan = KEYS[button]
         time.sleep(2 if current == 0 or button == "Down" else 0.9)
         if not user.PostMessageW(hwnd, 0x100, key, (scan << 16) | 1):
@@ -110,7 +137,7 @@ def play(root, count):
         step = current + 1
         last = time.monotonic()
 
-    if not run_window(root, 120, inspect):
+    if not run_window(root, 210 if turns else 120, inspect):
         raise SystemExit(f"timed out waiting for {steps[step][0]}")
 
 
@@ -125,9 +152,14 @@ def cartridge(link, hooks):
     return machine, cart
 
 
-def initial_save(link, count):
+def initial_save(link, count, turns=False):
     if count:
         cards, files, archives, slots = read_slots(link / "yugioh2011_eur.nds")
+        if turns:
+            from check_replay_turns import capture
+
+            record, turn = capture(link, cards, slots[:2], 0)
+            return save_record(link, cards, files, archives, record, choice="save", turn=turn)
         record = Recorder(link, cards).record(slots[:count])
         return save_record(link, cards, files, archives, record, choice="save")
     with ExitStack() as hooks:
@@ -140,8 +172,8 @@ def initial_save(link, count):
         return bytes(cart.backup), records
 
 
-def check_replays(emulator, link, count=0):
-    saved, records = initial_save(link, count)
+def check_replays(emulator, link, count=0, *, turns=False):
+    saved, records = initial_save(link, count, turns)
     with tempfile.TemporaryDirectory(prefix="byyp-replays-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -153,7 +185,7 @@ def check_replays(emulator, link, count=0):
         )
         path = root / "test.sav"
         path.write_bytes(saved)
-        play(root, count)
+        play(root, count, turns)
         output = path.read_bytes()
     expect("save length", len(output), len(saved))
     with ExitStack() as hooks:
@@ -184,6 +216,8 @@ def check_replays(emulator, link, count=0):
         expect("unchanged after load", cart.backup == output, True)
         cart.check_io("read emulator save")
     result = f"{count} decks, {RECORDED[count][0]}, turn 100" if count else "Y B, Y A, Guest2 through Guest6"
+    if turns:
+        result = "turns 1-5, Extra Turns, Sudden-death playoff, YOU WIN and replay list"
     print(f"{link} melonDS OK: Continue, Records, {result}, {free} free blocks")
 
 
@@ -191,11 +225,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("emulator", type=Path)
     parser.add_argument("links", type=Path, nargs="+")
-    parser.add_argument("--decks", action="store_true", help="show two recorded layouts instead of deleting a row")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--turns", action="store_true", help="play a five-turn duel and verify the return")
+    group.add_argument("--decks", action="store_true", help="show two recorded layouts instead of deleting a row")
     args = parser.parse_args()
     for link in args.links:
-        for count in ((2, 4) if args.decks else (0,)):
-            check_replays(args.emulator, link, count)
+        counts = (2, 4) if args.decks else (2 if args.turns else 0,)
+        for count in counts:
+            check_replays(args.emulator, link, count, turns=args.turns)
 
 
 if __name__ == "__main__":

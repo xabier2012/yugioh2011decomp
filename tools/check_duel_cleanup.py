@@ -29,7 +29,7 @@ RETURN_TO = {1: "func_ov006_02151fb8", 2: "func_ov006_021a369c", 3: "func_ov006_
 
 
 class Cleanup(NoticeFrame):
-    def __init__(self, root, cards, files, mode, count, phase, length=0, cursor=0x238):
+    def __init__(self, root, cards, files, mode, count, phase, length=0, cursor=0x238, *, turn=99):
         super().__init__(root, cards, files, False)
         self.mode = mode
         self.phase = phase
@@ -84,7 +84,8 @@ class Cleanup(NoticeFrame):
         self.prepare_record()
         self.store(self.log, length)
         self.store(self.game + 0x1C78, self.log + cursor)
-        self.store(self.duel + 0x40, 99)
+        self.turn = turn
+        self.store(self.duel + 0x40, turn)
         self.store(self.setup + 0x28, 27)
         self.store(self.setup + 0x330, 9)
         self.allocate()
@@ -180,7 +181,7 @@ class Cleanup(NoticeFrame):
         expect("overlay counters", self.cpu.mem_read(self.config + 0x64, 16), bytes(16))
         expect("result fields", [self.word(self.game + i) for i in (0xF88, 0x1290, 0x1294, 0x12A0)],
                [27, 9, 9, 0])
-        expect("log tail", self.word(self.log + 0x234), 0 if self.phase == 17 else 99)
+        expect("log tail", self.word(self.log + 0x234), 0 if self.phase == 17 else self.turn)
         expect("result flag", self.word(self.game + 0x34), int(self.phase not in (17, 19)))
         expect("setup stage", self.word(self.config + 0xA8), 3)
         expect("no pending request", self.word(self.overlay + 0x20), 0)

@@ -7207,7 +7207,7 @@ from:0x0202aa8c kind:thumb_call to:0x0202a7c4 module:main
 from:0x0202aaa4 kind:load to:0x02121c94 module:main
 from:0x0202aab0 kind:load to:0x0229ac94 module:overlay(3)
 from:0x0202aab4 kind:load to:0x020ab840 module:main
-from:0x0202aacc kind:load to:0x0229dd94 module:overlay(3)
+from:0x0202aacc kind:load to:0x0229ac94 add:0x3100 module:overlay(3)
 from:0x0202aad4 kind:load to:0x02122118 module:main
 from:0x0202aafc kind:load to:0x020ab844 module:main
 from:0x0202ab00 kind:load to:0x02121a5c module:main

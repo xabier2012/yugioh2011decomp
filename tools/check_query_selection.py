@@ -6,6 +6,7 @@ from pathlib import Path
 
 from check_display_cells import ARGS, Machine, expect
 from check_shift import check
+from duel_state import query_state
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
 
@@ -19,7 +20,7 @@ def check_selection(root):
     # compute them here and supply only the query's per-position callback.
     m = Machine(root, hooks=())
     cpu, addr = m.cpu, m.addr
-    query = addr["data_ov003_0229dd94"]
+    query = query_state(addr)
     response = addr["data_ov003_0229de14"]
     field = addr["data_ov003_022963f8"]
     control = addr["data_ov003_02296df8"]
@@ -58,7 +59,7 @@ def check_selection(root):
         m.call("func_ov003_0215201c", hand, side, thumb=False)
         store(hand + 0x11C, 10)
         store(hand + 0x120, 3)
-        store(addr["data_ov003_0229ac94"] + side * 0xB3C + 0xC, 10)
+        store(addr["gDuelState"] + side * 0xB3C + 0xC, 10)
 
     def notify(flags, state, callback=CALLBACK):
         calls.clear()

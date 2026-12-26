@@ -32,6 +32,7 @@ from check_tasks import initial_state
 from check_title import TitleWarning, check_labels, check_overlay18, check_title
 from check_title_ex import RESET as ON_EXIT_ONE
 from check_title_ex import ExWarning
+from duel_state import turn_state
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
     UC_ARM_REG_CPSR,
@@ -1838,11 +1839,11 @@ def check_lesson_setup(cpu, addresses, index, call, word, events, files, heap, l
     values = dict(line.split(b"=", 1) for line in field.splitlines() if b"=" in line)
     # The text reader selects 5 for End. No spelling selects phase 4.
     phase = {b"D": 0, b"S": 1, b"M": 2, b"B": 3, b"E": 5}[values[b"Phase"][:1]]
-    check("starting phase", word(addresses["data_ov003_0229dd14"] + 0x48), phase)
+    check("starting phase", word(turn_state(addresses) + 0x48), phase)
     hands = []
     for player in range(2):
         lp = int(values[f"PlayerLP{player}".encode()])
-        check("starting LP", word(addresses["data_ov003_0229ac94"] + 0xB3C * player), lp)
+        check("starting LP", word(addresses["gDuelState"] + 0xB3C * player), lp)
         # Use the indexed entries. Field 26 declares four but supplies five.
         prefix = f"CardInHand{player}_".encode()
         hands.append(sum(key.startswith(prefix) for key in values))

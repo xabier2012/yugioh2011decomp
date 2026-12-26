@@ -22,6 +22,7 @@ from check_replay_decks import (
     read_slots,
     restore,
 )
+from duel_state import query_state
 from unicorn import UC_HOOK_MEM_WRITE
 from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_R9
 
@@ -55,7 +56,7 @@ def actions(first):
 class Turns(Duel):
     def __init__(self, root, cards, source, *, replay, life=None):
         super().__init__(root, cards, source, replay=replay, life=life)
-        self.query = self.addr["data_ov003_0229dd94"]
+        self.query = query_state(self.addr)
         # The remaining monsters in these two decks all pass the Last Turn filter.
         types = {x & 0x3FFF: x >> 33 & 31 for x, in struct.iter_unpack("<Q", cards["card_prop.bin"])}
         self.rows = [[c for c in pile[5:] if types[c & 0x3FFF] not in (13, 14)] for pile in self.piles]

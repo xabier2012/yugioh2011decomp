@@ -25,11 +25,11 @@ will happen, test the boundary and an unaffected case, and restore the original
 ROM. Track growth, isolated ARM execution and in-game results separately.
 Keep the [regression matrix](testing.md) current as these checks become repeatable.
 
-The first duel example is the [Last Turn eligibility test](shift.md#last-turn-and-the-replay-result).
-Compare the original and edited thresholds through the caller. A second example
-is a [deck redirect](formats/cards.md#deck-filename-index) verified during play.
-For story scripts, grow a [command sequence](formats/rpg_ws.md#edit-script-operands-and-data)
-and verify jumps and save behavior. Each example still has an open step.
+[Last Turn](shift.md#change-the-last-turn-lp-limit) now has a named LP limit in C.
+The field controller accepts the trap at 1,500 LP in the edited link and leaves
+it set in the original. Next, verify a [deck redirect](formats/cards.md#deck-filename-index)
+during play. For story scripts, grow a [command sequence](formats/rpg_ws.md#edit-script-operands-and-data)
+and verify jumps and save behavior.
 
 ## Phase 0 — Groundwork (done)
 
@@ -394,8 +394,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    The [melonDS check](shift.md#playing-five-turns-in-melonds)
    plays the five-turn recording to the result and returns to the list.
    [Last Turn playback](shift.md#last-turn-playback-and-lp-in-melonds)
-   covers the attacker's win and the difference between the engine
-   and displayed LP. Check the defender's win and draw in melonDS.
+   covers the attacker's win at the original and modified limits and
+   the difference between the engine and displayed LP. Check the
+   defender's win and draw in melonDS.
    Record a duel using the emulator controls and check the timed return.
    Verify the timeout, other effects and both cards in play.
    Check whether a full queue is reachable in play. The producer of

@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from check_display_cells import ARGS, STACK, Machine, expect
+from duel_state import turn_state
 from unicorn import UC_HOOK_MEM_WRITE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -35,7 +36,7 @@ class DuelClock(Machine):
         super().__init__(root, hooks=[NOTIFY, POLL, REQUEST, PLAYER])
         self.game = self.addr["gGameState"]
         self.state = self.addr["data_ov003_022943f8"]
-        self.duel = self.addr["data_ov003_0229dd14"]
+        self.duel = turn_state(self.addr)
         self.setup = self.addr["data_ov003_02299114"]
         self.modes = self.addr["data_ov003_0229911c"]
         self.queue = self.addr["data_ov003_0229a360"]

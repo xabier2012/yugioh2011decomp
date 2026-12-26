@@ -1327,9 +1327,34 @@ relocations.
 
 The two new entries add 48 bytes to the report. The explicit extents
 at 0x021DE730 and 0x02214EE4 each add two bytes to the previous
-inferred sizes. All five functions still link from the original object.
+inferred sizes. [The LP check](../src/ov003/duel_last_turn.c) now links
+from C. The other four still use the original objects.
 See the [linked execution check](shift.md#last-turn-and-the-replay-result)
 for the observed stages and the limits of the supplied request.
+
+### Shared duel state
+
+The LP load indexes `gDuelState` (0x0229AC94) by side with a stride of
+0xB3C. The turn comparison uses a literal for base + 0x3080 and a load
+at +0x34. Accessing `activeSide` at 0x30B4 in the [shared declaration](../include/variables.h)
+reproduces both offsets. The same block contains the token count at
+0x3138 and the tokens at 0x313C, read by `Text_Get` in main.
+
+On the original split symbols, preview each command with `-n` before
+the subcommand. Use the current base name if it has already been renamed.
+
+```sh
+python tools/dsd_fix.py fold-symbol ov003 data_ov003_0229dd14 data_ov003_0229ac94
+python tools/dsd_fix.py fold-symbol ov003 data_ov003_0229dd94 data_ov003_0229ac94
+python tools/dsd_fix.py fold-symbol ov003 data_ov003_0229ddd0 data_ov003_0229ac94
+```
+
+The new addends are 0x3080, 0x3100 and 0x313C. All 1,283 loads retain
+their destinations and module ownership, including 935 in overlay 3,
+347 in overlay 5 and one in main. The callback object has three absolute
+relocations at +0x38, +0x40 and +0x44, to `gDuelResponse`, `gDuelState`
+and `gDuelState + 0x3080`. The 0xB3C stride at +0x3C stays a literal.
+The block's full extent and token capacity remain open.
 
 ## Frame task manager
 

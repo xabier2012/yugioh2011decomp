@@ -10,6 +10,7 @@ from check_display_cells import RETURN, STACK
 from check_draw_icon import LANGUAGES, LOADER, draw_scans, icon_load
 from check_shift import check
 from check_turn_display import INPUT, localized_files
+from duel_state import query_state
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -112,7 +113,7 @@ class ResponseWindow:
         # takes no arguments and reads the active player's input state itself.
         tick = addr["func_ov003_02143268"]
         game = addr["gGameState"]
-        query = addr["data_ov003_0229dd94"]
+        query = query_state(addr)
         viewer = word(addr["data_ov003_02299114"] + 4) & 1
         check("lesson clock disabled", word(game + 0xBB4), 0)
         buttons.call(tick)
@@ -357,7 +358,7 @@ class ResponseWindow:
         if calls != order or self.events != releases:
             raise SystemExit(f"response operations {calls}, releases {self.events}")
         self.events.clear()
-        query = addr["data_ov003_0229dd94"]
+        query = query_state(addr)
         fields = struct.unpack("<8I", cpu.mem_read(query + 0x2C, 32))
         # Reopening leaves the previous Yes in place until the new selection commits.
         tokens = (3, 0x10000000 | messages[0], 0x20000000, 0x100000CE, 0) if kind == 3 else (0,) * 5
@@ -396,7 +397,7 @@ class ResponseWindow:
         store(delay, 0)
         restored = []
         answers = []
-        answer = addr["data_ov003_0229dd94"] + 0x34
+        answer = query_state(addr) + 0x34
         position = word(window + 4) == 8
         key = 1 if position or slot == 0 else 2
         result = slot if position else 1 - slot
@@ -452,7 +453,7 @@ class ResponseWindow:
         cpu, addr, word, store = buttons.cpu, buttons.addresses, buttons.word, buttons.store
         keys = addr["gDuelSetup"] + 0x50
         lesson = addr["gGameState"] + 0xB88
-        query = addr["data_ov003_0229dd94"]
+        query = query_state(addr)
         controls = addr["data_ov003_02296df8"]
         delay = addr["data_ov003_022943f8"] + 0x124
         saved = bytes(cpu.mem_read(keys, 8))
@@ -492,7 +493,7 @@ class ResponseWindow:
         """Decline immediately or inspect the field and decline on return."""
         buttons = self.buttons
         cpu, addr, word = buttons.cpu, buttons.addresses, buttons.word
-        query = addr["data_ov003_0229dd94"]
+        query = query_state(addr)
         state = addr["data_ov003_0229abfc"]
         step = state + 0x58
         # The World runs both responses from its own state machine.
@@ -550,7 +551,7 @@ class ResponseWindow:
             check("response order", word(counter), order)
             check("response enabled", word(state + 0x60), int(not effect))
             check("response selector", word(addr["data_ov003_0229ab9c"] + 0x18) & 0xFF, selector)
-            check("response pair active", word(addr["data_ov003_0229ab7c"] + 0x30), int(not effect))
+            check("response pair active", word(addr["gDuelResponse"] + 0x30), int(not effect))
             if effect:
                 check("ordinary responses complete", word(state + 0x5C), 4)
             log(*prior)

@@ -17,3 +17,7 @@ src/ov003/duel_hand_markers.c:
     complete
     .text       start:0x021711e0 end:0x0217139c
     .data       start:0x02291c90 end:0x02291cb0
+
+src/ov003/duel_last_turn.c:
+    complete
+    .text       start:0x021f59d4 end:0x021f5a1c

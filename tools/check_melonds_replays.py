@@ -74,7 +74,7 @@ FIVE_TURNS = (
 
 
 # Use the row-0 recording. The two LP labels still show 8000 even
-# though the recorder saved 1000 for the defender. Check those pixels
+# though the defender starts at a lower value. Check those pixels
 # separately from the LP words verified by the engine test.
 LAST_TURN = (
     ("two-turn replay", DETAIL, 0xA69AFABA, "A"),
@@ -170,13 +170,13 @@ def cartridge(link, hooks):
     return machine, cart
 
 
-def initial_save(link, count, playback=None):
+def initial_save(link, count, playback=None, *, lp=1000):
     if count:
         cards, files, archives, slots = read_slots(link / "yugioh2011_eur.nds")
         if playback == "battle":
             from check_last_turn_battle import CASES, battle_slots, record_battle
 
-            record, turn = record_battle(link, cards, battle_slots(cards, archives, slots), CASES[0])
+            record, turn = record_battle(link, cards, battle_slots(cards, archives, slots), CASES[0], lp=lp)
         elif playback:
             from check_replay_turns import capture
 
@@ -194,8 +194,8 @@ def initial_save(link, count, playback=None):
         return bytes(cart.backup), records
 
 
-def check_replays(emulator, link, count=0, *, playback=None):
-    saved, records = initial_save(link, count, playback)
+def check_replays(emulator, link, count=0, *, playback=None, lp=1000):
+    saved, records = initial_save(link, count, playback, lp=lp)
     with tempfile.TemporaryDirectory(prefix="byyp-replays-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -239,7 +239,7 @@ def check_replays(emulator, link, count=0, *, playback=None):
         cart.check_io("read emulator save")
     result = f"{count} decks, {RECORDED[count][0]}, turn 100" if count else "Y B, Y A, Guest2 through Guest6"
     if playback == "battle":
-        result = "turns 1-2, Last Turn, 1900 vs 1800, YOU LOSE and replay list"
+        result = f"turns 1-2, Last Turn, {lp} LP in log, 1900 vs 1800, YOU LOSE and replay list"
     elif playback:
         result = "turns 1-5, Extra Turns, Sudden-death playoff, YOU WIN and replay list"
     print(f"{link} melonDS OK: Continue, Records, {result}, {free} free blocks")
@@ -255,11 +255,14 @@ def main():
     group.add_argument("--last-turn", dest="playback", action="store_const", const="battle",
                        help="play a two-turn duel with a set trap and a battle")
     group.add_argument("--decks", action="store_true", help="show two recorded layouts instead of deleting a row")
+    parser.add_argument("--last-turn-lp", type=int, help="defender LP in the prepared Last Turn recording")
     args = parser.parse_args()
+    if args.last_turn_lp is not None and (args.playback != "battle" or not 1 <= args.last_turn_lp <= 32767):
+        parser.error("--last-turn-lp requires --last-turn and a value from 1 to 32767")
     for link in args.links:
         counts = (2, 4) if args.decks else (2 if args.playback else 0,)
         for count in counts:
-            check_replays(args.emulator, link, count, playback=args.playback)
+            check_replays(args.emulator, link, count, playback=args.playback, lp=args.last_turn_lp or 1000)
 
 
 if __name__ == "__main__":

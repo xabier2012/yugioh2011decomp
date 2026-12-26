@@ -255,4 +255,22 @@ typedef struct {
 
 extern OverlayState gOverlayState;
 
+// Overlay 3. The first two records have the same stride. Text_Get in main
+// reads the composed message further into this same block of duel state.
+typedef struct {
+    /* 0x000 */ s32 lifePoints;
+    /* 0x004 */ u8 unk_004[0xB3C - 0x004];
+} DuelPlayerState; // size 0xB3C
+
+typedef struct {
+    /* 0x0000 */ DuelPlayerState players[2];
+    /* 0x1678 */ u8 unk_1678[0x30B4 - 0x1678];
+    /* 0x30B4 */ s32 activeSide;
+    /* 0x30B8 */ u8 unk_30B8[0x3138 - 0x30B8];
+    /* 0x3138 */ s32 textTokenCount;
+    /* 0x313C */ u32 textTokens[1]; // extent unknown
+} DuelState;
+
+extern DuelState gDuelState;
+
 #endif // VARIABLES_H

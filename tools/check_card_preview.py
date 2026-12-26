@@ -147,7 +147,7 @@ class Preview(CardPictures):
         self.store(hand + 0x118, side)
         self.store(hand + 0x11C, len(CARDS))
         for i, (cid, *_) in enumerate(CARDS):
-            source = self.addr["data_ov003_0229ac94"] + side * 0xB3C + 0x124 + i * 4
+            source = self.addr["gDuelState"] + side * 0xB3C + 0x124 + i * 4
             self.store(source, cid | side << 14 | i << 23)
             self.store(self.addr["data_ov003_0229c33c"] + (2 * i + side) * 8, cid)
         check("empty setup hook", self.arm("func_ov003_021514f4", hand), hand)
@@ -297,7 +297,7 @@ class Preview(CardPictures):
             if kind >= len(by_type) or by_type[kind] is None:
                 raise SystemExit(f"unexpected BYYP type {kind} for CID {cid:#x}")
             frame = by_type[kind]
-            self.store(self.addr["data_ov003_0229ac94"] + 0x124, cid)
+            self.store(self.addr["gDuelState"] + 0x124, cid)
             self.store(self.addr["data_ov003_0229c33c"], cid)
             self.arm(WINDOW, hand, 0, 1)
             # Apply frees both allocations on each iteration. Poison the

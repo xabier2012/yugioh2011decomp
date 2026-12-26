@@ -13,8 +13,9 @@ python tools/run_regressions.py
 
 This runs the Python tests, Thumb switch checks, story command dispatch and Last Turn
 on the matching build. Use the [editing guide](editing.md) to find the test for the
-actual change. For example, the Last Turn replay check alone cannot show whether a
-new activation condition is enforced during play.
+actual change. For example, the [Last Turn limit check](shift.md#change-the-last-turn-lp-limit)
+uses a set trap and verifies whether the controller offers activation. The quick
+check supplies an effect request directly and therefore bypasses this decision.
 
 ## Full matrix
 

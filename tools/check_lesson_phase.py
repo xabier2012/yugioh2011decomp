@@ -9,6 +9,7 @@ from check_phase_display import display_transfers, phase_display
 from check_response_window import ResponseWindow, response_record
 from check_shift import check
 from check_turn_display import turn_display
+from duel_state import query_state, turn_state
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -209,8 +210,8 @@ class PhaseButtons:
         """Replay a controlled empty field before the dialogue hooks skip the phase update."""
         cpu, addr, word, store = self.cpu, self.addresses, self.word, self.store
         state = addr["data_ov003_022943f8"]
-        duel = addr["data_ov003_0229dd14"]
-        query = addr["data_ov003_0229dd94"]
+        duel = turn_state(addr)
+        query = query_state(addr)
         lesson = addr["data_ov003_022985f4"]
         controls = addr["data_ov003_02296df8"]
         field = addr["data_ov003_022963f8"]
@@ -458,7 +459,7 @@ class PhaseButtons:
     def touch_phase(self, panel, calls, player, slot, accepted=True):
         cpu, addr, word = self.cpu, self.addresses, self.word
         controls = addr["data_ov003_02296df8"]
-        query = addr["data_ov003_0229dd94"]
+        query = query_state(addr)
         calls.clear()
         with panel(cpu, addr, self.call, self.store) as sample:
             x = 2 + 44 * slot
@@ -479,8 +480,8 @@ class PhaseButtons:
                            *, seed_lists, response, inspect):
         """Let the duel update open its own query and dispatch the resulting command."""
         cpu, addr, word, store = self.cpu, self.addresses, self.word, self.store
-        duel = addr["data_ov003_0229dd14"]
-        query = addr["data_ov003_0229dd94"]
+        duel = turn_state(addr)
+        query = query_state(addr)
         lesson = addr["data_ov003_022985f4"]
         control = addr["data_ov003_0229a360"]
         queue = addr["data_ov003_02299b68"]
@@ -523,7 +524,7 @@ class PhaseButtons:
 
         # A zero LP total takes the end-of-duel branch before the phase handler.
         for side in (0, 1):
-            store(addr["data_ov003_0229ac94"] + side * 0xB3C, 8000)
+            store(addr["gDuelState"] + side * 0xB3C, 8000)
         store(addr["gGameState"] + 0xB80, 9)
         store(self.player, player)
         store(lesson, 3)
@@ -696,7 +697,7 @@ class PhaseButtons:
             phase_prompt(self, update, player, phase, files, events)
             self.touch_phase(panel, calls, player, 5)
         update(3, 30, phase=phase, expected=(("action", 7, player, 5),) if replay else ())
-        check("End request", self.word(self.addresses["data_ov003_0229dd94"] + 0x6C), 18)
+        check("End request", self.word(query_state(self.addresses) + 0x6C), 18)
 
     def check_main_two(self, update, respond, player, files, events):
         """Close Battle, wait for the opposing response and display Main Phase 2."""
@@ -711,7 +712,7 @@ class PhaseButtons:
                 ("field", 1, ((0, 4, 0),), (0, 0, player, 0xFFFFFFFF)),
                 ("notify", 38, 0, 0, 0),
             ))
-        check("close Battle query type", self.word(self.addresses["data_ov003_0229dd94"] + 4), 10)
+        check("close Battle query type", self.word(query_state(self.addresses) + 4), 10)
         respond(3, 22, 3, player ^ 1, 24, 3, full=True)
         for _ in range(3):
             update(3, 22, phase=3)
@@ -728,7 +729,7 @@ class PhaseButtons:
 
     def check_draw_query(self, update, player, replay, files, events):
         """Follow stage 1 from the end of the banner to the first draw request."""
-        query = self.addresses["data_ov003_0229dd94"]
+        query = query_state(self.addresses)
         for step in (2, 4, 7):
             expected = ()
             if step == 7 and replay:
@@ -757,7 +758,7 @@ class PhaseButtons:
         cpu, addr, word, store = self.cpu, self.addresses, self.word, self.store
         field = addr["data_ov003_022963f8"]
         controls = addr["data_ov003_02296df8"]
-        query = addr["data_ov003_0229dd94"]
+        query = query_state(addr)
         lesson = addr["gGameState"] + 0xB88
         local, index = word(self.player), word(lesson)
         store(self.player, player)
@@ -802,7 +803,7 @@ class PhaseButtons:
         addr, word, store = self.addresses, self.word, self.store
         queue = addr["data_ov003_02299b68"]
         active = addr["data_ov003_02299b60"]
-        players = addr["data_ov003_0229ac94"]
+        players = addr["gDuelState"]
         side = players + player * 0xB3C
         other = players + (player ^ 1) * 0xB3C
         opcode = 0x56 | player << 15
@@ -854,11 +855,11 @@ class PhaseButtons:
     def check_draw_responses(self, update, respond, player, field, output, count, cursor, files, events, verify_cards):
         """Follow both paths from the draw to the next Main Phase 1 request."""
         addr, word = self.addresses, self.word
-        query = addr["data_ov003_0229dd94"]
+        query = query_state(addr)
         queue = addr["data_ov003_02299b68"]
         other = player ^ 1
         pending = addr["data_ov003_0229a9fc"] + 0x54
-        window = addr["data_ov003_0229ab7c"] + 0x18
+        window = addr["gDuelResponse"] + 0x18
         check("initial draw effect", word(pending), 0)
 
         def passes(stage, step, first, *, effect=False):
@@ -879,7 +880,7 @@ class PhaseButtons:
                 check("draw pass cursor", word(cursor), output + 2 * (first + i + 1))
             update(stage, step, phase=phase)
             check("draw response disabled", word(addr["data_ov003_0229abfc"] + 0x60), 0)
-            check("draw response pair closed", word(addr["data_ov003_0229ab7c"] + 0x30), 0)
+            check("draw response pair closed", word(addr["gDuelResponse"] + 0x30), 0)
 
         passes(1, 8, 4)
         verify_cards()
@@ -887,7 +888,7 @@ class PhaseButtons:
         triggered = False
         if field:
             slot, value, flags = field
-            flag_word = addr["data_ov003_0229ac94"] + other * 0xB3C + slot * 0x14 + 0x44
+            flag_word = addr["gDuelState"] + other * 0xB3C + slot * 0x14 + 0x44
             check("before field effect", word(flag_word), flags)
             if not flags:
                 expected = (("effect", other, slot, 1, 0),)
@@ -950,7 +951,7 @@ class PhaseButtons:
 
     def check_end_lists(self, update, player, seed_lists):
         """Command 3 marks the counted entries of two lists on each side before Draw."""
-        players = self.addresses["data_ov003_0229ac94"]
+        players = self.addresses["gDuelState"]
         expected = {}
         for side in range(2):
             base = players + side * 0xB3C
@@ -988,12 +989,12 @@ class PhaseButtons:
         respond(stage, step, slot, player ^ 1, slot + 1, 3)
         update(stage, step, phase=slot)
         check("finished response pair", self.word(state + 0x60), 0)
-        check("response pair inactive", self.word(self.addresses["data_ov003_0229ab7c"] + 0x30), 0)
+        check("response pair inactive", self.word(self.addresses["gDuelResponse"] + 0x30), 0)
 
     def check_after_responses(self, update, player, slot, seed_lists):
         """Run the next command with its own icon transfers."""
         addr, word = self.addresses, self.word
-        query = addr["data_ov003_0229dd94"]
+        query = query_state(addr)
         queue = addr["data_ov003_02299b68"]
         active = addr["data_ov003_02299b60"]
 

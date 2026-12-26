@@ -26,6 +26,7 @@ from check_replay_prompt import show_prompt
 from check_replay_start import StartReplay
 from check_shift import overlays
 from check_story_save import StorySave
+from duel_state import query_state, turn_state
 from message_text import LANGUAGES
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
 
@@ -148,9 +149,9 @@ def playback(m, slots, record):
     position(m, offset, 0)
     # Enter the playback branch of the linked phase dispatcher.
     m.store(m.setup + 8, 4)
-    query = m.addr["data_ov003_0229dd94"]
+    query = query_state(m.addr)
     for i, (side, slot) in enumerate(ACTIONS):
-        m.store(m.addr["data_ov003_0229dd14"] + 0x34, side)
+        m.store(turn_state(m.addr) + 0x34, side)
         fields = (0x4C, 0x58, 0x6C, 0x74)
         pending = (2, 1, 0xFF, side ^ 1)
         for field, value in zip(fields, pending, strict=True):
@@ -266,7 +267,7 @@ class Recorder(Machine):
     def record(self, slots, mode=1, flag=0, override=0):
         expected, offset = self.header(slots, mode, flag, override)
         for n, (side, slot) in enumerate(ACTIONS, 1):
-            self.store(self.addr["data_ov003_0229dd14"] + 0x34, side)
+            self.store(turn_state(self.addr) + 0x34, side)
             self.call("func_ov003_0224c4cc", slot)
             expected[offset:offset + 2] = bytes([7 | side << 7, slot])
             offset += 2

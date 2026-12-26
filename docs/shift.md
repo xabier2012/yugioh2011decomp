@@ -4944,13 +4944,17 @@ change, which is outside the action stream.
 five optional Thumb callbacks per row. The four sorted runs start at
 0x02275C04, 0x02279D74, 0x0227E64C and 0x022860D4. They contain 698,
 777, 1,307 and 1,334 rows respectively. Repeated CIDs are valid.
-The third run holds Last Turn at zero-based index 365. The callback
-at 0x021F59D4 returns 2 when the source differs from the active side
+The third run holds Last Turn at zero-based index 365. Its entry at
+0x02280890 points to `Duel_CheckLastTurnActivation` at 0x021F59D4.
+The callback returns 2 when the source differs from the active side
 and its LP plus the signed adjustment at 0x0229AB88 is at most 1000.
-Otherwise it returns 0. The wrapper at 0x0224AD94 converts positive
-results to 1. The check covers both sides, 999, 1000 and 1001 LP and
-adjustments of either sign. These checks are independent of requesting
-the effect. Even at 8000 LP the packed request can create the entry.
+Otherwise it returns 0. The caller `Duel_CheckEffectActivation` at
+0x0224AD94 only tries the next check for a return value of 1. Here it
+accepts 2 directly and reports 1 to its own caller. Only the player
+index uses the low bit of the source side. The turn comparison uses
+the full byte. See [the state layout](dsd_fixes.md#shared-duel-state).
+Even at 8000 LP the packed request can create the entry. It bypasses
+the eligibility check.
 
 **Resolution.** The request creates one 36-byte entry at 0x0229A7FC.
 The dispatcher at 0x021D49D4 makes it current and initializes stage
@@ -4996,6 +5000,61 @@ the base, `shift-ov003` and `shift-handoff` builds. These changed
 LP eligibility, the player test, callback result, discard stages,
 registration type, message, list kind, summon parameters, the
 no-battle branch or removal parameter.
+
+#### Change the Last Turn LP limit
+
+Use an unmodified checkout with [the build configured](../INSTALL.md). First run
+the reference check. Keep its artifacts in `build/eur`.
+
+```sh
+ninja sha1
+python tools/check_last_turn_battle.py build/eur --lp-limit 1000
+```
+
+In [duel_last_turn.c](../src/ov003/duel_last_turn.c), set
+`LAST_TURN_LP_LIMIT` to `1500` and rebuild the mod link. The option below
+specifies the expected limit for the test. Only the C edit changes the rule.
+
+```sh
+ninja mod
+python tools/check_last_turn_battle.py build/eur/mod --lp-limit 1500
+```
+
+The check runs the linked predicate and its dispatcher for both turn owners,
+both source sides and adjustments of −1, 0 and +1. It then uses the
+[set trap route](#last-turn-with-a-defender). These are the observed results
+with side 1 defending on side 0's turn and no LP adjustment.
+
+| Defender LP | Original | Edited |
+| --- | --- | --- |
+| 999 and 1000 | Activates | Activates |
+| 1001, 1499 and 1500 | Stays set | Activates |
+| 1501 | Stays set | Stays set |
+
+For a blocked trap, the test checks the unavailable response, the absence
+of a registration and the occupied slot at Standby. For an accepted trap,
+it follows the battle and replays the actions. With the same choices, only
+the two-byte LP field at 0x222 can vary in the recording. Both wins and the
+draw were checked at each build's limit. Swapping the expected limits made
+each build fail at 1000 LP with a +1 adjustment.
+
+On Windows, use standalone melonDS 1.1 and a prepared, isolated save to
+[play the recording](#last-turn-playback-and-lp-in-melonds).
+
+```sh
+python tools/check_melonds_replays.py C:/tools/melonDS.exe build/eur/mod --last-turn --last-turn-lp 1500
+```
+
+The edited link played the 1,500 LP recording to YOU LOSE, returned to
+the replay list and then Records. The save reader recovered the same
+record and 183 free blocks. Both on-screen labels still showed 8000.
+The ARM check verifies the actual LP in the recording. The emulator
+check covers playback, with the original inputs supplied by the test.
+
+Restore `LAST_TURN_LP_LIMIT` to `1000` and run `ninja sha1 mod` again. Both
+versions of this callback occupied 72 bytes. The two linked overlay images
+differed only inside the callback. This example does not test arbitrary
+growth of the surrounding effect code.
 
 #### Last Turn with a defender
 

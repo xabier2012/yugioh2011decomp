@@ -98,7 +98,7 @@ def check_selection(buttons, invoke):
         check("selection poll", invoke(addr["func_ov003_0214b490"], 24), 1)
         check("held pulse", invoke(pulse, field), 0)
         # Slot 2 plus subindex 1 selects the 20-byte record for slot 3.
-        record = addr["data_ov003_0229ac94"] + 0xB3C * side + 0x34 + 20 * 3
+        record = addr["gDuelState"] + 0xB3C * side + 0x34 + 20 * 3
         for flag in (0, 1):
             store(record + 8, flag)
             for card in (0, 0x1DA5, 0x5DA5):
@@ -107,7 +107,7 @@ def check_selection(buttons, invoke):
                 check("selected side", invoke(addr["func_ov003_0216b170"], field), expected)
 
         # The three readers drop the subindex when the sum exceeds slot 10.
-        row = addr["data_ov003_0229ac94"] + 0xB3C * side + 0x34
+        row = addr["gDuelState"] + 0xB3C * side + 0x34
         for slot in (9, 10):
             entry = row + 20 * slot
             store(entry, 0xC000 | (0x1230 + slot))
@@ -321,7 +321,7 @@ def check_field_lists(buttons, files, releases, overlay, internal_ids):
         # was already there, the display selection has subindex one.
         target = side | (0 if slot else 0x40)
         destination = field + 0x1B8 * side + (0 if slot else 40)
-        row = addr["data_ov003_0229ac94"] + 0xB3C * side + 0x34
+        row = addr["gDuelState"] + 0xB3C * side + 0x34
         source = place(index, 0x1DA5)
         update()
         poll(0)
@@ -360,7 +360,7 @@ def check_field_lists(buttons, files, releases, overlay, internal_ids):
             # must stop at step 1 even though the previous command has ended.
             other = 0 if side else 1
             player, other_slot, _ = CARDS[other]
-            other_row = addr["data_ov003_0229ac94"] + 0xB3C * player + 0x34
+            other_row = addr["gDuelState"] + 0xB3C * player + 0x34
             store(other_row + 20 * other_slot, records[other])
             submit(0x4A, other)
             submit(0x4B, other, deferred=True)
@@ -572,7 +572,7 @@ def check_field_lists(buttons, files, releases, overlay, internal_ids):
         gate = addr["func_ov003_021945d8"]
         for side in range(2):
             for slot in range(6):
-                status = addr["data_ov003_0229ac94"] + 0xB3C * side + 0x44 + 20 * slot
+                status = addr["gDuelState"] + 0xB3C * side + 0x44 + 20 * slot
                 store(status, 1 << 26)
                 check("view record bit", invoke(gate, view), int(slot < 5))
                 store(status, 0)
@@ -647,7 +647,7 @@ def check_field_lists(buttons, files, releases, overlay, internal_ids):
         records = []
         for side, slot, position in CARDS:
             record = 0x1DA5 | (position & 1) << 14 | (position >> 1) << 23
-            store(addr["data_ov003_0229ac94"] + 0xB3C * side + 0x34 + 20 * slot, record)
+            store(addr["gDuelState"] + 0xB3C * side + 0x34 + 20 * slot, record)
             records.append(record)
 
         for index in range(3):
@@ -702,7 +702,7 @@ def check_field_lists(buttons, files, releases, overlay, internal_ids):
         counts(3, 3, 0)
         # Position 13 has left the field since the insert. The command rebuilds
         # its record from the low 14 ID bits in the eight-byte lookup table.
-        store(addr["data_ov003_0229ac94"] + 0xB3C + 0x34 + 20 * 4, 0)
+        store(addr["gDuelState"] + 0xB3C + 0x34 + 20 * 4, 0)
         store(addr["data_ov003_0229c33c"] + 8 * 13, 0xDEAD1234)
         records[1] = 0x03005234
         store(field + 0x8E8, 1)

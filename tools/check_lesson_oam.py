@@ -3,6 +3,7 @@
 import struct
 
 from check_shift import check
+from duel_state import query_state
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2
 
 INIT = ("func_0203f000", "func_0203f0d4", "func_0203f0d4")
@@ -102,7 +103,7 @@ class TimerDraw:
         set_word(self.addresses["data_ov003_02299114"] + 4, player)
         for i in range(2):
             set_word(self.addresses["data_ov003_0229911c"] + 4 * i, 0)
-        selection = self.addresses["data_ov003_0229dd94"]
+        selection = query_state(self.addresses)
         set_word(selection + 0x4C, int(bool(tick & 4)))
         set_word(selection + 0x74, (tick >> 1) & 1)
         override = tick % 8 == 3

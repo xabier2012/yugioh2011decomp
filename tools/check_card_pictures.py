@@ -221,7 +221,7 @@ class CardPictures(Machine):
         self.stat = self.base_stat if populated else 0
         self.level = (props >> 42) & 15 if populated else 0
         if populated:
-            row = self.addr["data_ov003_0229ac94"] + 0xB3C + 0x34 + 20 * 4
+            row = self.addr["gDuelState"] + 0xB3C + 0x34 + 20 * 4
             cpu.mem_write(row, struct.pack("<I", cid | 1 << 14 | defense << 15 | 6 << 23))
         cpu.mem_write(self.addr["data_ov003_0229c33c"] + 8 * 13, struct.pack("<I", cid))
         self.call("func_ov003_0219c99c", 29, 0x4009 | defense << 15, 0, 13)

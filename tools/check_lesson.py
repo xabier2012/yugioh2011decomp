@@ -9,6 +9,7 @@ import check_lesson_oam as oam
 import check_lesson_phase as phase
 import ntbg
 from check_shift import check
+from duel_state import turn_state
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -1129,7 +1130,7 @@ def check_lesson_frames(cpu, addresses, index, call, word, store, files, events,
 
     def check_phase():
         check("queued phase command", word(active) & 0xFFFF, 12)
-        check("main phase", word(addresses["data_ov003_0229dd14"] + 0x48), 2)
+        check("main phase", word(turn_state(addresses) + 0x48), 2)
 
     def read_message(record, *, effect=False):
         opcode, message, style, _ = struct.unpack("<4H", cpu.mem_read(commands + record * 8, 8))

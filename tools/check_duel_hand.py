@@ -6,6 +6,7 @@ from check_card_pictures import CACHE
 from check_display_cells import ARGS, expect
 from check_lesson import tutorial_panel
 from check_shift import check
+from duel_state import query_state
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
 
@@ -38,7 +39,7 @@ class HandChecks:
 
     def backing(self, cards):
         for i, cid in enumerate(cards):
-            source = self.m.addr["data_ov003_0229ac94"] + self.side * 0xB3C + 0x124 + i * 4
+            source = self.m.addr["gDuelState"] + self.side * 0xB3C + 0x124 + i * 4
             self.m.store(source, cid | self.side << 14 | i << 23)
             self.m.store(self.m.addr["data_ov003_0229c33c"] + (2 * i + self.side) * 8, cid)
 
@@ -594,7 +595,7 @@ class CursorChecks(HandChecks):
         self.viewer = viewer
         self.queries, self.sounds = [], []
         self.control = control = m.addr["data_ov003_02296df8"]
-        self.query = query = m.addr["data_ov003_0229dd94"]
+        self.query = query = query_state(m.addr)
         self.result = m.addr["data_ov003_0229de14"] + 4
         self.answers = []
         answer = m.addr["func_ov003_0224c28c"]
@@ -610,7 +611,7 @@ class CursorChecks(HandChecks):
             self.side, self.hand = side, m.field + 0x610 + 0x144 * side
             m.arm("func_ov003_0215201c", self.hand, side)
             self.reset(cards)
-            m.store(m.addr["data_ov003_0229ac94"] + 0xB3C * side + 0xC, len(cards))
+            m.store(m.addr["gDuelState"] + 0xB3C * side + 0xC, len(cards))
             m.store(m.field + 0x8B0 + side * 4, 0xFFFF0000 | self.LOW[side])
 
         for enabled in (0, 1):

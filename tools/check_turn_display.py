@@ -17,6 +17,7 @@ from check_phase_display import (
     phase_transfers,
 )
 from check_shift import check
+from duel_state import query_state, turn_state
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -228,8 +229,8 @@ def turn_scans(buttons, other):
     cpu, addr, word = buttons.cpu, buttons.addresses, buttons.word
     scan = addr["func_ov003_022481c0"]
     table = addr["data_ov003_02275510"]
-    duel = addr["data_ov003_0229dd14"]
-    pending = addr["data_ov003_0229dd94"] + 0x18
+    duel = turn_state(addr)
+    pending = query_state(addr) + 0x18
     visits = []
 
     def observe(uc, pc, size, data):
@@ -273,7 +274,7 @@ def turn_display(buttons, update, files, events, player, language):
 def play_banner(buttons, update, files, events, player, language):
     cpu, addr, word = buttons.cpu, buttons.addresses, buttons.word
     hud = addr["data_ov003_022972d4"]
-    duel = addr["data_ov003_0229dd14"]
+    duel = turn_state(addr)
     queue = addr["data_ov003_02299b68"]
     active = addr["data_ov003_02299b60"]
     other = player ^ 1

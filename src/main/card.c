@@ -54,18 +54,6 @@ extern UnkStruct_ov003_0229c33c data_ov003_0229c33c[];
 extern const char sTextNewline[]; // "\n"
 extern const char gEmptyString[]; // ""
 
-// A large struct of overlay 3 (0x0229ac94, purpose open), of which this file reads only the
-// list of tokens that make up a composed text (Text_Get). dsd cut it into several symbols: the
-// count is reached through data_ov003_0229dd94 (+0x3100) and overlay 3 reaches the tokens
-// through data_ov003_0229ddd0 (+0x313C).
-typedef struct {
-    /* 0x0000 */ u8 unk_0000[0x3138];
-    /* 0x3138 */ s32 textTokenCount;
-    /* 0x313C */ u32 textTokens[1]; // how many is not known yet
-} UnkStruct_ov003_0229ac94;
-
-extern UnkStruct_ov003_0229ac94 data_ov003_0229ac94;
-
 // A token: the kind in bits 28-31, a value in bits 0-27.
 #define TEXT_TOKEN_KIND(token) ((token) >> 28)
 #define TEXT_TOKEN_VALUE(token) ((token) & 0x0FFFFFFF)
@@ -1088,8 +1076,8 @@ const char *Text_Get(s32 id) {
 
     if (id == TEXT_ID_COMPOSED) {
         sComposedText[0] = '\0';
-        for (i = 0; i < data_ov003_0229ac94.textTokenCount; i++) {
-            token = data_ov003_0229ac94.textTokens[i];
+        for (i = 0; i < gDuelState.textTokenCount; i++) {
+            token = gDuelState.textTokens[i];
             switch (TEXT_TOKEN_KIND(token)) {
             case TEXT_TOKEN_DLG:
                 Text_Append(sComposedText, Text_ReadDialog(TEXT_TOKEN_VALUE(token)));
@@ -1105,7 +1093,7 @@ const char *Text_Get(s32 id) {
                 // The original reads the token again here, after the copy.
                 Text_Copy(copy, sComposedText);
                 Text_StripCodes(stripped,
-                                Text_ReadDialog(TEXT_TOKEN_VALUE(data_ov003_0229ac94.textTokens[i])));
+                                Text_ReadDialog(TEXT_TOKEN_VALUE(gDuelState.textTokens[i])));
                 Text_FormatString(sComposedText, copy, stripped);
                 break;
             case TEXT_TOKEN_CARD_NAME:

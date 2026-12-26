@@ -21,6 +21,7 @@ from check_replay_decks import (
     read_slots,
     restore,
 )
+from duel_state import query_state
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_MEM_READ
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -205,7 +206,7 @@ def phase(make, first):
             expect("peek only", (m.reads, m.writers), (peeks, []))
             continue
         position(m, START + 2, 1)
-        query = m.addr["data_ov003_0229dd94"]
+        query = query_state(m.addr)
         expect("phase result", (m.word(query + 0x6C), m.word(query + 0x74)), (18, first))
         while m.updates < 67:
             m.step()

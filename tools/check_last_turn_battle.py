@@ -1,6 +1,7 @@
 """Run a second-turn Last Turn battle in both directions and to a draw.
 
     python tools/check_last_turn_battle.py build/eur build/eur/shift-ov003
+    python tools/check_last_turn_battle.py build/eur/mod --lp-limit 1500
 
 Use an in-memory deck edit and a starting LP override. Set the trap,
 activate it on the next turn and replay the recorded actions.
@@ -13,7 +14,15 @@ from pathlib import Path
 import card_prop
 import deck
 from check_display_cells import ARGS, expect
-from check_last_turn import GATE, HANDLER, STRIDE, answer_prompt, instance
+from check_last_turn import (
+    GATE,
+    HANDLER,
+    STRIDE,
+    answer_prompt,
+    boundary_points,
+    eligibility,
+    instance,
+)
 from check_replay_actions import START
 from check_replay_decks import (
     NAMES,
@@ -65,6 +74,7 @@ def actions(row):
 class Battle(Turns):
     def __init__(self, root, cards, source, case, *, replay, lp=1000):
         super().__init__(root, cards, source, replay=replay, life=(8000, lp))
+        self.lp = lp
         self.row, self.attack, self.winner, self.reason, end, self.count = case
         self.end = end - 11 if replay else end
         self.replay = replay
@@ -84,7 +94,7 @@ class Battle(Turns):
 
     def observe_call(self, cpu, pc, size, name):
         if name == GATE:
-            expect("eligibility caller", cpu.reg_read(UC_ARM_REG_LR), self.addr["func_ov003_0224ad94"] + 0x7F)
+            expect("eligibility caller", cpu.reg_read(UC_ARM_REG_LR), self.addr["Duel_CheckEffectActivation"] + 0x7F)
             self.gate_calls.append(self.updates)
         elif name == HANDLER:
             self.stages.append(self.word(self.addr["data_ov003_0229aafc"] + 0x70))
@@ -163,7 +173,7 @@ class Battle(Turns):
                         self.check_attack()
         expect("turn changes", self.changes_of_turn, 1)
         if blocked:
-            expect("unavailable at 1001 LP", self.gate_calls, [138, 144])
+            expect(f"unavailable at {self.lp} LP", self.gate_calls, [138, 144])
             expect("no activation", (self.registrations, self.notices, self.stages), ([], [], []))
             expect("Standby Phase", self.events, [(5, 0, 1, 0)])
             expect("trap still set", self.word(self.players + STRIDE + 0xC0), self.trap)
@@ -201,37 +211,70 @@ class Battle(Turns):
             notices.append((63, 2 - self.winner, 6, 0))
         expect("battle and result", self.notices, notices + [(2, self.winner, self.reason, 0)])
         expect("duel result", (self.word(self.result + 0x30), self.word(self.result + 0x34)), (self.winner, self.reason))
-        expect("no battle damage", (self.word(self.players), self.word(self.players + STRIDE)), (8000, 1000))
+        expect("no battle damage", (self.word(self.players), self.word(self.players + STRIDE)), (8000, self.lp))
         position(self, START + len(actions(self.row)) - self.replay, self.count - self.replay)
         if self.replay:
             check_log(self, self.initial)
 
 
-def record_battle(root, cards, slots, case):
+def record_battle(root, cards, slots, case, *, lp=1000):
     source = Recorder(root, cards)
     expected, offset = source.header(slots, turn=1, profile=PROFILE)
     expect("action start", offset, START)
-    m = Battle(root, cards, source, case, replay=False)
+    m = Battle(root, cards, source, case, replay=False, lp=lp)
     m.run()
     stream = actions(m.row)
-    struct.pack_into("<HH", expected, 0x220, 8000, 1000)
+    struct.pack_into("<HH", expected, 0x220, 8000, lp)
     expected[START:START + len(stream)] = stream
     check_log(m, expected)
     data = bytes(m.cpu.mem_read(m.log, START + len(stream)))
     source.cpu.mem_write(source.log, data)
     source.store(source.config + 0x80, 13)
     restore(source, slots, data)
-    Battle(root, cards, source, case, replay=True).run()
+    Battle(root, cards, source, case, replay=True, lp=lp).run()
     return data, m.word(m.duel + 0x40)
+
+
+def check_limit(root, cards, slots, limit):
+    """Exercise the dispatcher first, then let the field controller offer the trap."""
+    for first in (0, 1):
+        source = Recorder(root, cards)
+        source.header(slots, turn=first, profile=PROFILE)
+        eligibility(Turns(root, cards, source, replay=False), limit)
+
+    control = None
+    for lp in boundary_points(limit):
+        if lp > limit:
+            source = Recorder(root, cards)
+            source.header(slots, turn=1, profile=PROFILE)
+            Battle(root, cards, source, CASES[0], replay=False, lp=lp).run(blocked=True)
+            print(f"{root} {lp} LP: unavailable, trap still set")
+            continue
+        data, _ = record_battle(root, cards, slots, CASES[0], lp=lp)
+        # With the same shuffle and answers, only the defender's LP may differ.
+        fixed = data[:0x222] + data[0x224:]
+        if control is None:
+            control = fixed
+        expect("same header and actions apart from LP", fixed == control, True)
+        print(f"{root} {lp} LP: activation, battle and playback")
+    for case in CASES[1:]:
+        record_battle(root, cards, slots, case, lp=limit)
+    print(f"{root} OK: both turns, signed adjustments, both wins and draw at {limit} LP")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
+    parser.add_argument("--lp-limit", type=int, help="check the expected source limit and both sides of each boundary")
     args = parser.parse_args()
+    if args.lp_limit is not None and not 2 <= args.lp_limit <= 32766:
+        parser.error("the limit and both neighbors must fit positive signed LP halfwords")
     cards, _, archives, slots = read_slots(args.links[0] / "yugioh2011_eur.nds")
     slots = battle_slots(cards, archives, slots)
     for root in args.links:
+        if args.lp_limit is not None:
+            check_limit(root, cards, slots, args.lp_limit)
+            continue
         source = Recorder(root, cards)
         source.header(slots, turn=1, profile=PROFILE)
         Battle(root, cards, source, CASES[0], replay=False, lp=1001).run(blocked=True)

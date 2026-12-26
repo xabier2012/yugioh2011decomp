@@ -27,7 +27,7 @@ from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
 
 STRIDE = 0xB3C
-GATE = "func_ov003_021f59d4"
+GATE = "Duel_CheckLastTurnActivation"
 HANDLER = "func_ov003_02214ee4"
 REGISTER = "func_ov003_0219f190"
 LIST = "func_ov003_0219c430"
@@ -56,9 +56,14 @@ def answer_prompt(m, yes):
     expect("window answer", m.word(m.query + 0x34), int(yes))
 
 
-def eligibility(m):
+def boundary_points(limit):
+    """Cover both documented builds and the requested limit independently."""
+    return sorted({lp + delta for lp in (1000, 1500, limit) for delta in (-1, 0, 1)})
+
+
+def eligibility(m, limit=1000):
     """Test the callback separately. The packed request assumes prior validation."""
-    adjust = m.addr["data_ov003_0229ab7c"] + 12
+    adjust = m.addr["gDuelResponse"] + 12
     expect("LP adjustment", m.word(adjust), 0)
     for player in (m.first, m.first ^ 1):
         m.cpu.mem_write(WINDOW, struct.pack("<HBB8xH22x", LAST_TURN, player, 7, 3))
@@ -68,12 +73,14 @@ def eligibility(m):
                (LAST_TURN, m.addr[HANDLER] + 1, m.addr["func_ov003_021de730"] + 1, m.addr[GATE] + 1, 0, 0))
         lp = m.players + player * STRIDE
         initial = m.word(lp)
-        for points, delta in ((999, 0), (1000, 0), (1001, 0), (999, 1), (1000, 1), (1001, -1)):
+        for points in boundary_points(limit):
             m.store(lp, points)
-            m.store(adjust, delta)
-            allowed = player != m.first and points + delta <= 1000
-            expect("LP and turn test", m.call(GATE, WINDOW), 2 if allowed else 0)
-            expect("callback dispatcher", m.call("func_ov003_0224ad94", WINDOW, 0), int(allowed))
+            for delta in (-1, 0, 1):
+                m.store(adjust, delta)
+                allowed = player != m.first and points + delta <= limit
+                label = f"turn {m.first}, side {player}, {points} LP {delta:+d}"
+                expect(f"callback at {label}", m.call(GATE, WINDOW, 0), 2 if allowed else 0)
+                expect(f"dispatcher at {label}", m.call("Duel_CheckEffectActivation", WINDOW, 0), int(allowed))
         m.store(lp, initial)
         m.store(adjust, 0)
 
@@ -113,7 +120,7 @@ class LastTurn(Turns):
             expect("resolved callback", (args[0], lr), (self.entry, self.addr["func_ov003_0224aeb8"] + 0x4B))
             self.stages.append((self.updates, self.word(self.dispatch + 0x70)))
         elif name == GATE:
-            expect("gate caller", lr, self.addr["func_ov003_0224ad94"] + 0x7F)
+            expect("gate caller", lr, self.addr["Duel_CheckEffectActivation"] + 0x7F)
             self.trace.append((self.updates, name))
         elif name == REGISTER:
             if args[3] == LAST_TURN:

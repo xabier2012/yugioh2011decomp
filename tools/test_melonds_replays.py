@@ -7,6 +7,31 @@ import check_melonds_replays as replays
 import pytest
 
 
+@pytest.mark.parametrize("extra", [[], ["--turns"], ["--decks"]])
+def test_last_turn_lp_requires_battle(monkeypatch, extra):
+    monkeypatch.setattr("sys.argv", ["check", "emu", "link", *extra, "--last-turn-lp", "1500"])
+    with pytest.raises(SystemExit) as exc:
+        replays.main()
+    assert exc.value.code == 2
+
+
+@pytest.mark.parametrize("lp", [0, -1, 32768])
+def test_reject_invalid_story_lp(monkeypatch, lp):
+    monkeypatch.setattr("sys.argv", ["check", "emu", "link", "--last-turn", "--last-turn-lp", str(lp)])
+    with pytest.raises(SystemExit) as exc:
+        replays.main()
+    assert exc.value.code == 2
+
+
+@pytest.mark.parametrize(("extra", "expected"), [([], 1000), (["--last-turn-lp", "1500"], 1500)])
+def test_last_turn_passes_defender_lp(monkeypatch, extra, expected):
+    run = Mock()
+    monkeypatch.setattr(replays, "check_replays", run)
+    monkeypatch.setattr("sys.argv", ["check", "emu", "link", "--last-turn", *extra])
+    replays.main()
+    run.assert_called_once_with(replays.Path("emu"), replays.Path("link"), 2, playback="battle", lp=expected)
+
+
 @pytest.mark.parametrize("count", [0, 2, 4])
 def test_last_unlock_can_cover_the_story_menu(monkeypatch, count):
     user = Mock()

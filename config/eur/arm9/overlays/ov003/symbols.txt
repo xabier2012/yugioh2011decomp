@@ -2696,7 +2696,7 @@ func_ov003_021f58b9_unk kind:function(thumb,size=0x0,unknown) addr:0x021f58b8
 func_ov003_021f58d1_unk kind:function(thumb,size=0x0,unknown) addr:0x021f58d0
 func_ov003_021f591d_unk kind:function(thumb,size=0x0,unknown) addr:0x021f591c
 func_ov003_021f596d_unk kind:function(thumb,size=0x0,unknown) addr:0x021f596c
-func_ov003_021f59d4 kind:function(thumb,size=0x48) addr:0x021f59d4
+Duel_CheckLastTurnActivation kind:function(thumb,size=0x48) addr:0x021f59d4
 func_ov003_021f5a1d_unk kind:function(thumb,size=0x0,unknown) addr:0x021f5a1c
 func_ov003_021f5a71_unk kind:function(thumb,size=0x0,unknown) addr:0x021f5a70
 func_ov003_021f5aa9_unk kind:function(thumb,size=0x0,unknown) addr:0x021f5aa8
@@ -5233,7 +5233,7 @@ func_ov003_0224abf4 kind:function(thumb,size=0x60) addr:0x0224abf4
 func_ov003_0224ac54 kind:function(thumb,size=0x7c) addr:0x0224ac54
 func_ov003_0224acd0 kind:function(thumb,size=0x50) addr:0x0224acd0
 func_ov003_0224ad20 kind:function(thumb,size=0x74) addr:0x0224ad20
-func_ov003_0224ad94 kind:function(thumb,size=0xbc) addr:0x0224ad94
+Duel_CheckEffectActivation kind:function(thumb,size=0xbc) addr:0x0224ad94
 func_ov003_0224ae50 kind:function(thumb,size=0x20) addr:0x0224ae50
 func_ov003_0224ae70 kind:function(thumb,size=0x12) addr:0x0224ae70
 func_ov003_0224ae84 kind:function(thumb,size=0x20) addr:0x0224ae84
@@ -6786,7 +6786,7 @@ data_ov003_0229a9fc kind:bss addr:0x0229a9fc
 data_ov003_0229aa18 kind:bss addr:0x0229aa18
 data_ov003_0229aa58 kind:bss addr:0x0229aa58
 data_ov003_0229aafc kind:bss addr:0x0229aafc
-data_ov003_0229ab7c kind:bss addr:0x0229ab7c
+gDuelResponse kind:bss addr:0x0229ab7c
 data_ov003_0229ab9c kind:bss addr:0x0229ab9c
 data_ov003_0229abb3 kind:bss addr:0x0229abb3
 data_ov003_0229abd0 kind:bss addr:0x0229abd0
@@ -6794,7 +6794,7 @@ data_ov003_0229abd4 kind:bss addr:0x0229abd4
 data_ov003_0229abfc kind:bss addr:0x0229abfc
 data_ov003_0229ac7c kind:bss addr:0x0229ac7c
 data_ov003_0229ac80 kind:bss addr:0x0229ac80
-data_ov003_0229ac94 kind:bss addr:0x0229ac94
+gDuelState kind:bss addr:0x0229ac94
 data_ov003_0229ac98 kind:bss addr:0x0229ac98
 data_ov003_0229ac9c kind:bss addr:0x0229ac9c
 data_ov003_0229aca0 kind:bss addr:0x0229aca0
@@ -6837,13 +6837,10 @@ data_ov003_0229d33c kind:bss addr:0x0229d33c
 data_ov003_0229d33e kind:bss addr:0x0229d33e
 data_ov003_0229d344 kind:bss addr:0x0229d344
 data_ov003_0229dc94 kind:bss addr:0x0229dc94
-data_ov003_0229dd14 kind:bss addr:0x0229dd14
 data_ov003_0229dd54 kind:bss addr:0x0229dd54
 data_ov003_0229dd5c kind:bss addr:0x0229dd5c
 data_ov003_0229dd64 kind:bss addr:0x0229dd64
 data_ov003_0229dd68 kind:bss addr:0x0229dd68
-data_ov003_0229dd94 kind:bss addr:0x0229dd94
-data_ov003_0229ddd0 kind:bss addr:0x0229ddd0
 data_ov003_0229ddf4 kind:bss addr:0x0229ddf4
 data_ov003_0229de14 kind:bss addr:0x0229de14
 data_ov003_0229de34 kind:bss addr:0x0229de34

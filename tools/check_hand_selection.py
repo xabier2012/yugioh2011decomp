@@ -9,6 +9,7 @@ from check_lesson import tutorial_panel
 from check_shift import check
 from check_summon_controls import DEFAULT_PROBE
 from check_summon_display import SummonDisplay
+from duel_state import query_state
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
 
@@ -36,8 +37,8 @@ class HandSelection(HandChecks):
     def __init__(self, machine):
         super().__init__(machine)
         addr = machine.addr
-        self.players = addr["data_ov003_0229ac94"]
-        self.query = addr["data_ov003_0229dd94"]
+        self.players = addr["gDuelState"]
+        self.query = query_state(addr)
         self.response = addr["data_ov003_0229de14"]
         self.result = addr["data_ov003_0229de94"]
         self.queue = addr["data_ov003_0229a360"] + 8

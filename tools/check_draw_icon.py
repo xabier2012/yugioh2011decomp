@@ -6,6 +6,7 @@ import bgtiles
 import ntbg
 from check_phase_display import MAIN_OBJ, MAIN_PALETTE
 from check_shift import check
+from duel_state import query_state
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -164,7 +165,7 @@ def phase_prompt(buttons, update, player, phase, files, events):
     """Main and Battle clear the field masks without selecting another zone."""
     cpu, addr, word, store = buttons.cpu, buttons.addresses, buttons.word, buttons.store
     controls = addr["data_ov003_02296df8"]
-    query = addr["data_ov003_0229dd94"]
+    query = query_state(addr)
     field = addr["data_ov003_022963f8"]
     state = addr["data_ov003_022943f8"]
     kind, step, mask = {2: (2, 3, 0x28), 3: (3, 22, 0x30), 4: (2, 3, 0x20)}[phase]
@@ -222,13 +223,13 @@ def draw_prompt(buttons, update, player, files, events):
     """Let notification 4 enable the controls, load the icon and select the new player's deck."""
     addr, word, store = buttons.addresses, buttons.word, buttons.store
     controls = addr["data_ov003_02296df8"]
-    query = addr["data_ov003_0229dd94"] + 0x4C
+    query = query_state(addr) + 0x4C
     field = addr["data_ov003_022963f8"]
     expected = (("notify", 4, 1, 0, 0xFFFFFFFF), *draw_scans(buttons, player))
     check("controls before draw", word(controls), 0)
     # With a nonempty zone 12 the query returns bit 1 alone. The field must
     # discard that bit before deciding which position gets the cursor.
-    count = addr["data_ov003_0229ac94"] + player * 0xB3C + 0x18
+    count = addr["gDuelState"] + player * 0xB3C + 0x18
     check("initial zone 12 count", word(count), 0)
     seen = []
 

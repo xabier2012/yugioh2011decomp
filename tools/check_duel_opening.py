@@ -52,7 +52,7 @@ class Opening(DuelClock):
         self.frame = self.addr["func_ov003_02145fc0"]
         self.stage = self.addr["func_ov003_0219d320"]
         self.commands = self.addr["data_ov003_02299b68"]
-        self.players = self.addr["data_ov003_0229ac94"]
+        self.players = self.addr["gDuelState"]
         self.updates = 0
         self.accesses = []
 

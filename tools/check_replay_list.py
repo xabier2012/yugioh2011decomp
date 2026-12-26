@@ -21,7 +21,7 @@ WINDOWS = {
 }
 
 
-def direct_list(path, root, table):
+def direct_list(path, root, table, *, deletion=None):
     """Cover an invalid remembered index and the last of seven records."""
     m = path.m
     # The direct paths skipped the earlier prompt and its CPU graphics setup.
@@ -32,12 +32,15 @@ def direct_list(path, root, table):
         save = StorySave(m, hooks, cartridge_only=True, allow_empty_reads=m.phase == 19)
         m.store(m.addr["gSaveLockId"], LOCK)
         m.call("Save_ResetDirectory")
+        if deletion:
+            expect("initial story", m.call("Save_CommitStory", limit=5000000), 0)
         records = seed_replays(m, SIZES if m.phase == 19 else ())
         save.check_io("seed list")
         save.transfers.clear()
         m.cpu.mem_write(m.game + 0x1C7C, b"\x06")
         path.install(root, table, 46)
-        path.load_text(ReplayList(path, save, records))
+        screen = deletion or ReplayList
+        path.load_text(screen(path, save, records))
 
 
 class ReplayList:
@@ -144,7 +147,7 @@ class ReplayList:
 
     def tick(self, key=0):
         m = self.m
-        self.cpu.mem_write(m.config + 0x52, struct.pack("<3H", key, key & 3, key & 0xF0))
+        self.cpu.mem_write(m.config + 0x52, struct.pack("<3H", key, key & 0x803, key & 0xF0))
         expect("list tick", m.call_entry(m.word(m.game), limit=5000000), 0)
 
     def brightness(self, expected):
@@ -167,16 +170,7 @@ class ReplayList:
                 self.brightness(0 if amount <= 0 else (0x4000 if self.manager else 0x8000) | amount)
                 expect("list input gate", self.words(self.work, 0, 4), (1, int(frame == 12)))
             self.windows(0)
-            if self.manager:
-                self.tick(0x80)  # Down selects the second row.
-                self.tick()
-            elif m.phase == 19:
-                for index in reversed(range(6)):
-                    self.tick(0x40)  # Up scrolls only after reaching row zero.
-                    top = int(index > 0)
-                    expect("scroll position", self.words(self.work, 0x474, 0x478), (top, index - top))
-                    self.tick()
-            self.windows(1)
+            self.navigate(hooks)
             self.tick(2)
             self.check_display()
             expect("back", self.words(self.work, 0, 4), (2, 1))
@@ -188,6 +182,23 @@ class ReplayList:
             m.stage3.clear()
             self.tick()
         self.check_exit()
+
+    def navigate(self, hooks):
+        m = self.m
+        if self.manager:
+            self.tick(0x80)  # Down selects the second row.
+            self.tick()
+        elif m.phase == 19:
+            for index in reversed(range(6)):
+                self.tick(0x40)  # Up scrolls only after reaching row zero.
+                top = int(index > 0)
+                expect("scroll position", self.words(self.work, 0x474, 0x478), (top, index - top))
+                self.tick()
+        else:
+            self.tick(0x800)  # Y on an empty list must not open the dialog.
+            self.tick()
+            expect("empty list remains active", self.words(self.work, 0, 4), (1, 1))
+        self.windows(1)
 
     def check_display(self):
         phase = self.m.phase
@@ -203,10 +214,11 @@ class ReplayList:
         expect("visible replays", self.labels,
                [(title + f" {first + i:02}".encode("ascii"), 10, 20 + i * 24) for first in pages for i in range(6)])
 
-    def check_exit(self):
+    def check_exit(self, *, row=None, elapsed=4):
         m = self.m
         expect("list closed", self.words(self.state, 0, 4), (3, 0))
-        expect("remembered row", m.word(m.game + 0x1C7C) & 255, int(bool(self.manager)))
+        expect("remembered row", m.word(m.game + 0x1C7C) & 255,
+               int(bool(self.manager)) if row is None else row)
         expect("list VBlank cleared", m.word(m.game + 4), 0)
         expect("released replay buffers", [p for p in m.stage3 if p in self.buffers], self.buffers)
         expect("list survivor", m.word(m.overlay + 0x28), 1)
@@ -215,7 +227,7 @@ class ReplayList:
         request = self.words(m.overlay, 0, 4, 0x20, 0x24)
         if self.manager:
             expect("back to manager", request, (7, 43, 1, m.addr["func_ov043_0214d814"]))
-            self.manager.timer -= 4
+            self.manager.timer -= elapsed
             self.manager.check_request()
         else:
             expect("no list transition", request, (7, 46, 0, 0))

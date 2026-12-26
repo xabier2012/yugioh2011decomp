@@ -4574,33 +4574,71 @@ path requests (7, 43, 0x0214D814) with 10,779 ticks left and save
 mode 1. The direct paths make no request and return one on the next
 dispatch. The list never writes to the cartridge in these cases.
 
-A separate experiment on the base, `shift-ov003` and `shift-handoff`
-used the initial selection after the opening fade. In the manager,
-pressing A and releasing it left the list active. In both nonempty
-lists, Y opened GAME 7350. Pressing A 25 ticks later started a 40-tick
-countdown. At tick 65, `Save_DeleteList5` removed the selected entry.
+#### Replay deletion and return to the duel
 
-| Visit | Entry removed | Save mode | Records and free blocks in RAM | Backup transfers | Records and free blocks after reload |
-| --- | ---: | ---: | --- | ---: | --- |
-| Manager | 0 | 1 | 5 and 40 | 0 | 6 and 10 |
-| Phase 19 | 6 | 0 | 6 and 154 | 9 | 6 and 154 |
+The same command runs [three additional cases](../tools/check_replay_delete.py)
+on separate cartridges. Y has no effect on the empty list. Pressing
+and releasing A leaves the managed list active. On each nonempty list, Y
+(bit 0x800 in both input halfwords at +0x52 and +0x54) opens GAME
+7350. The dialog at 0x022289D8 tracks activity at +0x60, selection
+at +0x68 and the counter at +0x74. With Y at tick zero, the opening
+counter stops at eight. B at tick 25 closes the dialog at tick 33
+without changing the list or cartridge. The check opens it again
+and presses A at tick 25. The 40-tick countdown ends at tick 65.
 
-For this reload, the experiment set save mode to zero, reset the
-directory in RAM, read copy 0 explicitly, then checked and repaired
-it. All six payloads and tags on each cartridge matched the first
-six original records. The experiment stopped before the manager
-could resume the pending save. Normal boot selection of a directory
-copy was outside this check.
+The call at 0x0214F790 passes the absolute index to
+`Save_DeleteList5` (0x0202F63C). The list frees the selected buffer,
+compacts the pointer and block tables and redraws the details.
+Phase 19 removes index 6, moves the page back to (0, 5) and
+selects Guest6. The manager removes index 0 and selects Guest2
+at (0, 0). The [cartridge checks](formats/save.md#publishing-a-replay-deletion)
+distinguish the immediate directory write from the pending change.
+
+Both managed cases spend 104 ticks in the list and request overlay
+43 with 10,679 left. The loader replaces 1 and 46 with 1 and 43.
+The manager shows GAME 2761, occupancy 150/190 and 2:58. The
+formatter at 0x0214F018 rounds the remaining ticks up to seconds.
+B requests physical overlay 3 alone with 10,666 ticks left.
+`DuelSetup_Update` resumes phase 18 at stage 3. The second prompt
+uses GAME 1838 and reads one FW sheet. B restores the original
+list. A saves the pending log after the five surviving entries.
+Both return to setup with normal save mode and no retry flag.
 
 The base, `shift-ov003` and `shift-handoff` checks each detected 18
 changes to the buffer and block tables, read requests and errors,
 text, VRAM, pending log, timer, exit state and cartridge contents.
+Each also detected 28 changes to the deletion checks, including
+the publication order, generation, capacity, payloads, tags,
+selected names, messages and sounds.
 
 The phases and log bytes are fixtures. The test uses CPU graphics
 copies and supplies overlay images and button states. It skips
 constructors, touch hardware, audio and wireless communication.
-The automated check stops after B. Timer expiry, resuming the pending
-save, playback of a recorded duel and a real disconnect remain open.
+Timer expiry in the list and manager, playback of a recorded duel
+and a real disconnect remain open.
+
+#### Deleting a replay in melonDS
+
+On Windows with melonDS 1.1, Unicorn and Pillow, run the
+[Records menu check](../tools/check_melonds_replays.py) from the
+repository root. Each link needs a built ROM.
+
+```sh
+python tools/check_melonds_replays.py path/to/melonDS.exe build/eur build/eur/shift-ov003 build/eur/shift-handoff
+```
+
+The check signs an isolated save with six synthetic replays and
+opens Continue in English on a private desktop. It keeps the frame
+limiter on to avoid cursor auto-repeat. It accepts three
+unlock notices, selects Records and opens View Replays. After Y
+and B, Guest1 and all six rows remain visible. After Y and A,
+Guest2 appears first and the sixth slot is empty. The check exits
+to Records and reads the resulting save on a fresh CPU. Generation
+9 selects profile 0 and story 1. All five remaining records and
+their tags match Guest2 through Guest6 and 40 blocks are free.
+
+This exercises direct deletion from the menu. The managed return
+to a pending duel save is covered by the linked-code checks above.
 
 #### Hand card previews
 

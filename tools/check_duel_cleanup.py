@@ -12,6 +12,7 @@ from check_duel_return import ReturnPath
 from check_duel_timeout import read_notices
 from check_lesson import overlay
 from check_replay_choice import choose_replay
+from check_replay_delete import DeleteReplay
 from check_replay_list import ReplayList, direct_list
 from check_replay_management import Management
 from check_replay_prompt import edited_game, show_prompt
@@ -211,12 +212,12 @@ class Cleanup(NoticeFrame):
                 expect("special return", state, [7, 46, 1, self.addr["ReplayList_Update"]])
 
 
-def replay(path, root, table, choice, *, edited=False):
+def replay(path, root, table, choice, *, edited=False, resume=None):
     path.start_log()
     show_prompt(path, path.m.word(LOG), edited=edited)
     with ExitStack() as hooks:
         save = StorySave(path.m, hooks, cartridge_only=True)
-        pending = choose_replay(path, choice, save)
+        pending = choose_replay(path, choice, save, seed_story=resume is not None)
         if pending is None:
             return 0
         path.install(root, table, 43)
@@ -225,7 +226,11 @@ def replay(path, root, table, choice, *, edited=False):
         path.load_text(manager)
         if path.m.mode == 1:
             path.transition(46, (1, 43))
-            path.load_text(ReplayList(path, save, pending.records, manager))
+            if resume is None:
+                path.load_text(ReplayList(path, save, pending.records, manager))
+            else:
+                path.load_text(DeleteReplay(path, save, pending.records, manager))
+                DeleteReplay.resume(manager, pending, resume)
         return 1
 
 
@@ -287,6 +292,18 @@ def main():
             managed += replay(path, root, table, choice, edited=source is edited)
             logs += 1
         expect("return paths", (links, logs, special, managed), (7, 12, 2, 3))
+        # Add separate cartridges so all three read-only list exits stay covered.
+        for phase, answer in ((19, None), (0, "back"), (0, "save")):
+            language = LANGUAGES.index("s" if phase else "e")
+            machine = Cleanup(root, cards, files, 1, 1, phase, cursor=0x238 if phase else 0xEF8)
+            machine.store(machine.addr["gSaveProfile"] + 0x2438, language << 8)
+            machine.run_cleanup()
+            machine.resume(2)
+            path = ReturnPath(machine, archives, language)
+            if phase:
+                direct_list(path, root, table, deletion=DeleteReplay)
+            else:
+                expect("managed deletion", replay(path, root, table, "manage", resume=answer), 1)
         exits = len(cases) + len(extra)
         returns = links + special + managed + 1  # The manager also reloads overlay 1 with 46.
         print(f"{root} OK: {exits} exits, {16 * exits} cleanup frames, "
@@ -296,7 +313,8 @@ def main():
               "12 decisions, 3 replay writes, 16 record reads, 4 space warnings, 1 timeout, 204 exit ticks, "
               "3 management returns, 38 FW sheets, 18 usage queries, 11 menu graphics, "
               "1 replay list request, 2 returns to setup, 3 lists, 13 list records, 236 backup reads, "
-              "18 labels, 1 scroll, 3 list exits")
+              "18 labels, 1 scroll, 3 list exits, plus 3 deletion cases, 3 refusals, 3 deletions, "
+              "2 manager revisits, 1 rollback, 1 replacement, 5 normal loads")
 
 
 if __name__ == "__main__":

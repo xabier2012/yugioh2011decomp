@@ -33,23 +33,27 @@ def seed_replays(m, sizes):
 
 class ReplayChoice:
     def __init__(self, path, hooks, save):
-        self.m, self.cpu = m, cpu = path.m, path.cpu
+        self.m = m = path.m
+        self.cpu = path.cpu
         self.path = path
         self.log = m.word(m.game + 0x1C74)
         self.length = m.word(self.log)
         self.save = save
+        self.watch(hooks)
+        m.store(m.addr["gSaveLockId"], LOCK)
+        m.call("Save_ResetDirectory")
+        expect("normal save mode", m.word(m.addr["gSaveMode"]), 0)
+        expect("decision", self.state(), (2, 0, int(self.length != 0), 0))
+
+    def watch(self, hooks):
         self.events = []
         self.sounds = []
         self.rows = []
         self.writes = []
         for name in (SOUND, "RTC_GetDate", TIME, "GameText_Get", "Save_CountAvailableBlocks",
                      "Save_CountType5", "Save_WriteList5", "Save_Reload"):
-            hooks.callback(cpu.hook_del, path.hook(name, self.observe))
-        cpu.ctl_flush_tb()
-        m.store(m.addr["gSaveLockId"], LOCK)
-        m.call("Save_ResetDirectory")
-        expect("normal save mode", m.word(m.addr["gSaveMode"]), 0)
-        expect("decision", self.state(), (2, 0, int(self.length != 0), 0))
+            hooks.callback(self.cpu.hook_del, self.path.hook(name, self.observe))
+        self.cpu.ctl_flush_tb()
 
     def observe(self, cpu, pc, size, name):
         args = tuple(cpu.reg_read(reg) for reg in ARGS)
@@ -186,7 +190,7 @@ class ReplayChoice:
             expect("confirmation hold", self.state(), (2, 0, 2, remaining))
             self.tick()
 
-    def finish(self, choice):
+    def finish(self, choice, *, resumed=False):
         m = self.m
         writing = choice in ("save", "touch-save", "append")
         manage = choice == "manage"
@@ -216,6 +220,9 @@ class ReplayChoice:
             self.tick()
             expect("return to setup", m.word(m.game), m.addr["DuelSetup_Update"] | 1)
             expect("release and return", m.stage3[-2:], ["Card_FreeAll", "Overlay_SetCallback"])
+        # The resumed prompt checks the complete transfer sequence and a fresh Save_Load.
+        if resumed:
+            return
         if not writing:
             expect("no cartridge I/O", self.save.transfers, [])
             expect("unchanged cartridge", self.save.backup == self.before, True)
@@ -241,9 +248,11 @@ class ReplayChoice:
         expect("reload preserved cartridge", self.save.backup == frozen, True)
 
 
-def choose_replay(path, choice, save):
+def choose_replay(path, choice, save, *, seed_story=False):
     with ExitStack() as hooks:
         replay = ReplayChoice(path, hooks, save)
+        if seed_story:
+            expect("initial story", path.m.call("Save_CommitStory", limit=5000000), 0)
         replay.prepare(choice)
         replay.select(choice)
         replay.finish(choice)

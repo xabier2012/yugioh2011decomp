@@ -173,6 +173,36 @@ An empty list in phase 17 makes no reads. These synthetic records
 test storage and display. Their contents do not represent playable
 duels.
 
+#### Publishing a replay deletion
+
+The [deletion cases](../shift.md#replay-deletion-and-return-to-the-duel)
+start with `Save_CommitStory` so that a fresh `Save_Load` can validate
+the profile, story and both directory copies. Each case uses a new
+cartridge. The addresses below are offsets for these fixtures.
+
+| Action | Transfers | Latest directory | Records | Free blocks |
+| --- | ---: | --- | ---: | ---: |
+| Delete the last of seven in phase 19 | 9 | Copy 1, generation 9 | 6 | 154 |
+| Delete the first of six in the manager | 0 | Copy 1, generation 7 | 6 | 10 |
+| Decline the pending save | 199 reads | Copy 1, generation 7 | 6 | 10 |
+| Accept the pending save | 40 | Copy 0, generation 8 | 6 | 10 |
+
+Each publication probes the signature with a four-byte read. The
+direct case writes four blocks of list metadata at 0x3100, updates
+the checksum at +508 and writes three dirty directory ranges.
+In save mode 1 the deletion only changes RAM. Returning to the duel
+puts the save in mode 2. B runs `Save_Reload`, which keeps the live
+story and restores the original six records. A calls `Save_WriteList5`
+from 0x02148224 in overlay 3. It writes 30 blocks at 0x7300 and
+their checksum, then four list blocks at 0x8200 and their checksum,
+then three directory ranges. The first five records retain tag 3.
+The new last record has tag 0.
+
+A fresh reader loads profile 1 and story 1 in all five checks
+(after the direct deletion and before and after each pending
+decision). It checks the repaired list, each payload and tag,
+the byte beyond each buffer and the absence of repair writes.
+
 ## Profile
 
 The in-memory `SYS_` copy starts at 0x0212406c. See

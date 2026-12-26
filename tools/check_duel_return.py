@@ -117,7 +117,7 @@ class ReturnPath:
         self.transition(second, (3,))
 
     def transition(self, second, outgoing):
-        """Use the installed loader hooks again when the manager opens the list."""
+        """Use the installed loader hooks again between the manager, list and duel."""
         m, state = self.m, self.m.overlay
         self.second = second
         self.io.clear()
@@ -125,18 +125,20 @@ class ReturnPath:
         self.paths.clear()
         heap = m.word(state + 0x2C)
         callback = m.word(state + 0x24)
-        first = 1 if second else 6
+        first = 3 if second == -1 else (1 if second else 6)
         # The space warning still owns the group 2 LC08 prefix at this point.
-        releases = [m.word(m.addr["gFontSheets"] + 44)] if second == 43 else []
+        releases = [m.word(m.addr["gFontSheets"] + 44)] if second == 43 and outgoing == (3,) else []
         m.stage3.clear()
         m.call("Overlay_ApplyTransition", limit=500000)
         expect("transition", m.stage3, ["Heap_FreeTransitionGroups", *releases, "Overlay_ClearVBlankCallback",
                                         "Overlay_SetCallback"])
         unloads = [("unload", 0, module) for module in outgoing]
-        expect("load order", self.io, [*unloads, ("dma", 2), ("load", first),
-                                       ("dma", 2), ("load", second), ("store",)])
+        loads = [("dma", 2), ("load", first)]
+        if second != -1:
+            loads.extend([("dma", 2), ("load", second)])
+        expect("load order", self.io, [*unloads, *loads, ("store",)])
         expect("loaded IDs", [m.word(state + i) for i in (0x10, 0x14, 0x1C, 0x20, 0x24)],
-               [first, second, 1, 0, 0])
+               [first, second & 0xFFFFFFFF, 1, 0, 0])
         expect("same heap", m.word(state + 0x2C), heap)
         expect("survivor", (m.word(heap + 0x2C), m.word(heap + 0x30)), (m.held - 16,) * 2)
         expect("installed callback", m.word(m.game), callback)

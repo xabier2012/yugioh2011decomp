@@ -69,7 +69,7 @@ def graphics(mode, suffix, recorded):
     return paths, [path for path in paths if not path.endswith("_k.LZ5bg")]
 
 
-def show_prompt(path, length, *, edited=False):
+def show_prompt(path, length, *, edited=False, remaining=None):
     m, cpu = path.m, path.cpu
     suffix = LANGUAGES[path.language]
     recorded = length != 0
@@ -102,8 +102,11 @@ def show_prompt(path, length, *, edited=False):
     hooks = [path.hook(name, observe) for name in names]
     # Use the CPU copy path and back both sub-engine VRAM windows.
     m.store(m.addr["gGxDmaChannel"], -1)
-    cpu.mem_map(0x06200000, 0x20000)
-    cpu.mem_map(0x06600000, 0x20000)
+    resumed = remaining is not None
+    if not resumed:
+        cpu.mem_map(0x06200000, 0x20000)
+        cpu.mem_map(0x06600000, 0x20000)
+        remaining = 10800 if m.phase == 0 else 0
     for tick in range(17):
         expect("fade result", m.call_entry(m.word(m.game), limit=3000000), 0)
         stage = (2, 0) if tick == 16 else (1, tick + 1)
@@ -116,7 +119,7 @@ def show_prompt(path, length, *, edited=False):
     for hook in hooks:
         cpu.hook_del(hook)
     expect("replay length", m.word(m.word(m.game + 0x1C74)), length)
-    expect("timer", m.word(m.game + 0x1C68), 10800 if m.phase == 0 else 0)
+    expect("timer", m.word(m.game + 0x1C68), remaining)
     expect("timed prompt", m.word(m.game + 0x1C6C), 1 << 16 if recorded and m.phase == 0 else 0)
     expect("live allocations", m.word(m.overlay + 0x28), 2)
     expect("graphics", loaded, loads)
@@ -131,6 +134,9 @@ def show_prompt(path, length, *, edited=False):
     else:
         font = "font/fw_r1010a.bin" if suffix == "j" else "font/fw_r1010l.bin"
         count = (18, 18, 20, 21, 18, 20)[path.language] if recorded else 19
+        if resumed:
+            # One Latin sheet read remains on the second English prompt.
+            count = 1
         fonts = [font] * count
     expect("prompt files", path.paths, files + fonts)
 

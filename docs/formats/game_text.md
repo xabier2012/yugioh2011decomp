@@ -149,6 +149,13 @@ language at +0x11 and name at +0x4E. The four words at +0x224
 supply month, day, hour and minute. The Spanish formatter swaps
 month and day. The displayed turn is the word at +0x234 plus one.
 
+Y on a nonempty list opens GAME 7350. The [deletion check](../shift.md#replay-deletion-and-return-to-the-duel)
+observes `TextPage_DrawOutlined` at destination 0x06214700 with
+“Delete this?” in English and “¿Borrar?” in Spanish. After the
+manager recovers enough space, overlay 43 uses 2761 in place of
+2752. Entry 2761 takes no block counts. Entry 2759 still shows
+the occupied and total blocks.
+
 ### New Game warning
 
 The [title warning](../shift.md#existing-profile-warning) uses two

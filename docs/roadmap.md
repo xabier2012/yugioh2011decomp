@@ -339,10 +339,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    checks six categories and the requested space in link modes 1–3.
    It follows button and touch input to the replay list request or
    back to setup. The [overlay 46 list](shift.md#replay-list-in-overlay-46)
-   loads zero, six and seven records, scrolls and exits without
-   changing the cartridge. Automate the separate deletion check and
-   follow the pending save back through overlay 43. Verify timer expiry and playback
-   of a recorded duel. Find the producers for 397 and 398.
+   loads zero, six and seven records and checks scrolling and exit.
+   The [deletion check](shift.md#replay-deletion-and-return-to-the-duel)
+   follows the pending save through overlays 43 and 3. It verifies
+   both rollback and replacement on a fresh load. Test timer expiry
+   in the list and manager, then playback of a recorded duel.
+   Find the producers for 397 and 398.
    Verify the timeout, other effects and both cards in play.
    Check whether a full queue is reachable in play. The producer of
    notification 46 is still unknown.

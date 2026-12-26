@@ -25,7 +25,7 @@ CHECKSUMS = {
 
 
 class Management:
-    def __init__(self, path, pending):
+    def __init__(self, path, pending, *, remaining=None):
         self.path = path
         self.m = m = path.m
         self.cpu = m.cpu
@@ -36,7 +36,11 @@ class Management:
         self.timed = m.phase == 0
         self.blocks = 30 if m.mode == 1 else 5
         self.count, self.used = (6, 180) if m.mode == 1 else (7, 186)
+        self.returning = remaining is not None
         self.timer = 10800 if self.timed else 0
+        if self.returning:
+            self.timer = remaining
+            self.count, self.used = 5, 150
         self.rows = []
         self.usage = []
         self.graphics = []
@@ -108,7 +112,7 @@ class Management:
         fonts = ["font/fw_r1010l.bin", "font/fw_r1212l.bin"]
         paths = [*graphics[:2], fonts[1], *graphics[2:], *cells, *(fonts * 6)]
         expect("management resources", self.path.paths[start:], paths)
-        rows = [0xAC0, 0xAC7]
+        rows = [0xAC9 if self.returning else 0xAC0, 0xAC7]
         for label in LABELS:
             rows.extend([label, 0xAC5, 0xAC6])
         rows.extend([0x756, LABELS[0]])
@@ -116,16 +120,20 @@ class Management:
             rows.append(0xAC1)
         expect("usage and timer rows", self.rows, rows)
         free = 190 - self.used
-        expect("shortfall and occupancy", self.formats[:2], [
-            (m.word(index + 4 * 0xAC0), self.blocks - free, free), (m.word(index + 4 * 0xAC7), self.used, 190),
-        ])
+        if self.returning:
+            # GAME 2761 has no arguments. The unused argument registers vary.
+            expect("enough space", self.formats[0][0], m.word(index + 4 * 0xAC9))
+        else:
+            expect("shortfall", self.formats[0], (m.word(index + 4 * 0xAC0), self.blocks - free, free))
+        expect("occupancy", self.formats[1], (m.word(index + 4 * 0xAC7), self.used, 190))
         counts = [count for _, count, _ in self.formats[2:14]]
         expect("six formatted pairs", counts, [0] * 10 + [self.count, self.used])
         if self.timed:
-            expect("initial timer format", self.formats[-1], (m.word(index + 4 * 0xAC1), 3, 0))
+            expect("initial timer format", self.formats[-1],
+                   (m.word(index + 4 * 0xAC1), *divmod((self.timer + 59) // 60, 60)))
         expect("first cursor update", self.cursors, 1)
         expect("management windows", tuple(zlib.crc32(cpu.mem_read(base, size)) for base, size in WINDOWS),
-               CHECKSUMS[m.mode])
+               (0x3AC7CDF1, 0x51C4AEC5, 0xD335A699, 0x98437626) if self.returning else CHECKSUMS[m.mode])
         expect("management allocations", m.word(m.overlay + 0x28), 23)
 
     def tick(self, key=0, touch=None):
@@ -145,7 +153,7 @@ class Management:
 
     def choose(self):
         m, cpu = self.m, self.cpu
-        select = m.mode == 1
+        select = m.mode == 1 and not self.returning
         sound = self.path.hook(SOUND, self.observe)
         cpu.ctl_flush_tb()
         # The opening callback already consumed the first delay tick.

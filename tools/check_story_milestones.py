@@ -15,7 +15,13 @@ import rpg_ws
 from check_display_cells import expect
 from check_rpg_paths import StoryReplay
 from unicorn import UC_HOOK_CODE
-from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0
+from unicorn.arm_const import (
+    UC_ARM_REG_LR,
+    UC_ARM_REG_PC,
+    UC_ARM_REG_R0,
+    UC_ARM_REG_R1,
+    UC_ARM_REG_R2,
+)
 
 # Script, slot 3, prerequisite read, scene call and target, final write, next script argument.
 STAGES = (
@@ -73,27 +79,40 @@ class Milestones(StoryReplay):
             if stem == "pit01":
                 self.boundaries()
 
-    def select(self, index):
-        """Start at slot 3. Stop at the first command in the scene or on the path around it."""
-        stem, slot, read, call, scene, _, _ = STAGES[index]
+    def gate_tests(self, index):
+        stem, slot, read, _, _, _, _ = STAGES[index]
         key = 0x295A + index
         b = self.branches
         tests = [r for r in rpg_ws.variable_calls(b.script.code) if slot <= r.call <= read + 10]
         expect(f"{stem} gate", [(r.call, r.key) for r in tests[-2:]], [(read, key - 1), (read + 10, key)])
+        return tests
+
+    def enter(self, index, tests, flags):
+        """Start at slot 3 and stop at the first command on the selected path."""
+        _, slot, _, call, scene, _, _ = STAGES[index]
+        key = 0x295A + index
+        b = self.branches
+        # Each earlier pair tests its completion bit only if the prerequisite is set.
+        for i, test in enumerate(tests):
+            if i % 2 and not flags.get(tests[i - 1].key):
+                continue
+            b.expect(test.call, 0x901, test.key, start=slot if not i else None)
+            b.finish(flags.get(test.key, 0))
+        self.until(b.returned, b.dispatch)
+        taken = (call + 3, scene) in zip(b.ips, b.ips[1:])
+        expect(b.label + " scene", taken, flags[key - 1] == 1 and flags[key] == 0)
+        return taken
+
+    def select(self, index):
+        stem, _, read, call, _, _, _ = STAGES[index]
+        key = 0x295A + index
+        b = self.branches
+        tests = self.gate_tests(index)
         for previous, done in ((0, 0), (1, 0), (1, 1), (0, 1)):
             flags = dict.fromkeys(range(0x2959, key - 1), 1)
             flags.update({key - 1: previous, key: done})
             with b.case(f"{stem} {key:#x} gate {previous}/{done}", flags):
-                # Each earlier pair tests its completion bit only if the prerequisite is set.
-                for i, test in enumerate(tests):
-                    if i % 2 and not flags.get(tests[i - 1].key):
-                        continue
-                    b.expect(test.call, 0x901, test.key, start=slot if not i else None)
-                    b.finish(flags.get(test.key, 0))
-                self.until(b.returned, b.dispatch)
-                taken = (call + 3, scene) in zip(b.ips, b.ips[1:])
-                expect(b.label + " scene", taken, previous == 1 and done == 0)
-                if not taken:
+                if not self.enter(index, tests, flags):
                     # Intermediate branches also skip a short jump after the call.
                     skip = call + (5 if key in (0x295B, 0x295D, 0x295E) else 3)
                     source = call if previous else read + 7
@@ -101,32 +120,72 @@ class Milestones(StoryReplay):
 
     def ending(self, index):
         """Restart after the cutscene, keeping the final write and next map request together."""
-        stem, _, _, _, _, call, path = STAGES[index]
+        stem, _, _, _, _, call, _ = STAGES[index]
         key = 0x295A + index
         b = self.branches
         flags = dict.fromkeys(range(0x271F, 0x2726), 1)
         flags.update({key - 1: 1, key: 0, GATE: 0, COUNT: 0})
         with self.event_case(f"{stem} {key:#x} ending", flags):
-            b.expect(call, 0x900, key, 1, start=call - 6)
+            b.ips, b.results = [], []
+            self.start_map_window(call - 6, b.data)
+            self.complete(index, flags)
+
+    def complete(self, index, flags):
+        """The first completion write must already be pending at the dispatcher."""
+        _, _, _, _, _, call, path = STAGES[index]
+        key = 0x295A + index
+        b = self.branches
+        b.pending(call, 0x900, key, 1)
+        b.finish()
+        if path is not None:
+            name = f"data/{STAGES[index + 1][0]}.ws\0".encode("ascii")
+            expect("script path", self.cpu.mem_read(b.base + path, len(name)), name)
+            b.expect(call + 9, 0x280, path, 1)
             b.finish()
-            if path is not None:
-                name = f"data/{STAGES[index + 1][0]}.ws\0".encode("ascii")
-                expect("script path", self.cpu.mem_read(b.base + path, len(name)), name)
-                b.expect(call + 9, 0x280, path, 1)
+            expect("requested path", self.cpu.mem_read(b.story_save + 4, len(name)), name)
+            expect("map request", self.word(self.state + 0x77C), 1)
+            self.variables({**flags, **dict.fromkeys(range(0x2720, 0x2725), 0), key: 1})
+            self.events(())
+        else:
+            b.expect(0x5623, 0x902, GATE, 1)
+            b.finish()
+            writes = {0x2C0F: 1, 0x4E83: 1, 0x4E7D: 1, 0x4E2F: 1, 0x4E70: 1, 13: 51}
+            for i, (dest, value) in enumerate(writes.items()):
+                b.expect(0x562C + 9 * i, 0x900, dest, value)
                 b.finish()
-                expect("requested path", self.cpu.mem_read(b.story_save + 4, len(name)), name)
-                expect("map request", self.word(self.state + 0x77C), 1)
-                self.variables({**flags, **dict.fromkeys(range(0x2720, 0x2725), 0), key: 1})
-                self.events(())
-            else:
-                b.expect(0x5623, 0x902, GATE, 1)
-                b.finish()
-                writes = {0x2C0F: 1, 0x4E83: 1, 0x4E7D: 1, 0x4E2F: 1, 0x4E70: 1, 13: 51}
-                for i, (dest, value) in enumerate(writes.items()):
-                    b.expect(0x562C + 9 * i, 0x900, dest, value)
-                    b.finish()
-                self.variables({**flags, key: 1, GATE: 1, **writes})
-                self.events((296, 318))
+            self.post_duel()
+            self.variables({**flags, key: 1, GATE: 1, **writes})
+            self.events((296, 318))
+
+    def post_duel(self):
+        """Follow the last pit01 request through the mode 11 setter and VM suspension."""
+        b = self.branches
+        mode = self.addr["data_020b910c"] + 0x2C
+        signal = self.addr["data_ov031_021bca0c"]
+        path = self.cpu.mem_read(b.story_save + 4, 32)
+        saved = bytes(self.cpu.mem_read(mode, 4))
+        try:
+            self.cpu.mem_write(mode, b"\xA5" * 4)
+            expect("initial transition signal", self.word(signal), 0)
+            b.expect(0x5660, 0xA8B, 0, 0)
+            b.finish()
+            self.until(b.returned, b.maps.return_pc)
+            expect("post-duel mode and alternate overlay", self.word(mode), 0x1000B)
+            expect("transition signal", self.word(signal), 1)
+            expect("unchanged story path", self.cpu.mem_read(b.story_save + 4, 32), path)
+            expect("VM suspended", self.word(b.vm + 0x14), 2)
+            expect("paused IP", self.word(b.vm + 0x48) & 0xFFFF, 0x21DA)
+            expect("cleared command", self.word(b.data), 0)
+
+            # Reuse the live selector at the field dispatcher's exit switch.
+            # Skip field teardown and stop before the transition touches the overlay queue.
+            field = self.addr["func_ov031_0215f568"]
+            self.until(field + 0x78, self.addr["Overlay_RequestTransition"])
+            args = tuple(self.cpu.reg_read(reg) for reg in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
+            expect("field exit caller", self.cpu.reg_read(UC_ARM_REG_LR), field + 0x188)
+            expect("field exit destination", args, (31, 28, self.addr["func_ov031_0217e474"]))
+        finally:
+            self.cpu.mem_write(mode, saved)
 
     def variables(self, values):
         for key, value in values.items():
@@ -227,7 +286,7 @@ def main():
     sites = find_sites(files)
     for root in args.links:
         Milestones(root, files).verify(sites)
-        print(f"{root} OK: 28 slot 3 branches, 7 scene endings, 87 milestones in 31 scripts, 7 boundary cases")
+        print(f"{root} OK: 28 slot 3 branches, 7 scene endings, mode 11, 87 milestones in 31 scripts, 7 boundary cases")
 
 
 if __name__ == "__main__":

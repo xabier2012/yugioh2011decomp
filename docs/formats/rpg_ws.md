@@ -190,8 +190,7 @@ state 4 the handler copies the new path to `gStorySave + 4`, clears
 The checks pass on 19 links. Separate runs on the base, `shift-handoff`
 and `shift-ov031` builds each rejected eleven changes in RAM
 to the branch inputs, call target, path, counter increment and
-write operands. The intervening scenes, map transitions and the
-connection to the `black01` roll remain untested in continuous play.
+write operands.
 
 **Editing the milestone.** Three separate tests changed one row of
 `RPG_SCRIPT_J/pit01.lzws/code.csv`, rebuilt the script and supplied the repacked
@@ -210,6 +209,73 @@ unchanged. All three kept the surrounding writes through 0x5659
 on the base, `shift`, `shift-handoff` and `shift-ov031` builds.
 Restoring the original row reproduced the compressed script and the
 entire PAC byte for byte.
+
+#### Playing the seven scenes
+
+Run the [scene check](../../tools/check_story_scenes.py) with Unicorn 2.1.4.
+Omit `--all-languages` for English only.
+
+```sh
+python tools/check_story_scenes.py build/eur build/eur/shift-ov031 --all-languages
+```
+
+Each case loads the script from the PAC, supplies the preceding flags
+and enters the registered slot 3. The VM runs from the prerequisite
+reads to the map request or the final suspension. Across the seven scenes
+it checks 279 requests between the slot tests and the completion
+writes. For 152 of these, including portrait and actor commands, it
+checks the arguments and supplies a successful return in place of
+the handler. The cases start independently, so the test does not load the
+next map as part of the previous scene.
+
+| New flag | Local messages in order | Waits (0xA01) | Countdown ticks |
+| --- | --- | ---: | ---: |
+| 0x295A | `std04` 343–346 | 2 | 40 |
+| 0x295B | `dae05` 480–482 | 3 | 60 |
+| 0x295C | `sta01` 100–118 | 26 | 1,085 |
+| 0x295D | `std03` 120–124 | 3 | 60 |
+| 0x295E | `pit01` 270–272 | 5 | 180 |
+| 0x295F | `std03` 130–133 | 10 | 1,375 |
+| 0x2960 | `pit01` 280–282 | 9 | 430 |
+
+The 3,230 ticks exclude delays inside captions. Each wait first
+holds for one update, then counts down to state 1. For all 41 calls
+to 0x882 the check compares the localized name and message reads,
+renders the text with the LC fonts, checks the page pixels and
+confirms the return to the instruction after the call. In `std03`,
+variable 14 is zero, so 0x889 selects system entry 169 before
+message 124. In both `pit01` scenes, 0x104 reads the camera mask
+twice. The script ORs in 1 and then 2. The linked handlers store
+**1 and 3** at field state +0x6E4. Commands 0x105 and 0x106 write
+the two vectors at +0x71C and +0x728 and the up vector at +0x734.
+
+After the final writes, 0x5660 calls 0x21C2 with two zero arguments.
+Command 0xA8B at 0x21D4 reaches 0x021653E0 and
+[`Story_SetPostDuelMode11`](../../src/main/story_duel.c). The path
+stays `data/pit01.ws`, the halfwords at 0x020B9138 become 11 and 1,
+and the word at 0x021BCA0C becomes 1. The VM pauses at 0x21DA in
+state 2 with the command cleared. Starting separately at the
+[field exit switch](../shift.md#main-menu-destinations) at 0x0215F5E0
+with that selector reaches `Overlay_RequestTransition(31, 28, 0x0217E474)`.
+The check stops at the call. It skips field teardown. Flags 0x2711
+and 0x2730 stay clear in these cases. Reaching the `black01` roll
+from this exit and unlocking Trade still need a playthrough.
+
+**Editing the last scene.** The same check exports `pit01.lzws` in a
+temporary directory, changes the two operands below in `code.csv` and
+repacks `RPG_SCRIPT_J.pac`. It checks that only two bytes of decoded
+code change and replays the edited archive through the same exit.
+
+| Row | Original | Edited | Effect |
+| --- | ---: | ---: | --- |
+| 0x5518, `mov ax, imm16` | 0x3C | 1 | The initial wait takes one tick. Total waits drop to 371 ticks. |
+| 0x5535, `mov bx, imm16` | 0x118 | 0x119 | Speaker 203 now delivers messages 281, 281 and 282. |
+
+Restoring the CSV reproduces the compressed script and the complete
+PAC byte for byte. Separate runs on the base, `shift-ov031` and
+`shift-handoff` builds each rejected ten changes in RAM to the wait,
+speaker, message, actor, camera mask and vector, next caption,
+milestone, variable 13 and exit callback.
 
 ## Edit background names
 
@@ -1954,7 +2020,8 @@ Unicorn 2.1.4 and Pillow.
 python tools/check_exchange_entry.py build/eur build/eur/shift-handoff
 ```
 
-The check runs two scripts separately.
+The check first [traces requests for `black01`](#routes-to-the-black01-roll).
+It then tests the roll and the `car02` menu separately.
 
 1. In `black01`, slot 3 starts at 0x4807 and waits one tick. With the
    earlier branches clear, 0x491E reads 0x2711. Zero preserves 0x2730
@@ -2004,6 +2071,43 @@ script. They covered both menu conditions, the Trade and question
 rows, the return flag and value, the script pointer and the command.
 The [melonDS trade](save.md#trading-with-helio-in-melonds) starts
 with both menu flags supplied.
+
+##### Routes to the black01 roll
+
+The [entry check](../../tools/check_exchange_entry.py) scans all 97
+scripts for direct writes of one to 0x2711. It starts six bytes
+before each of the 19 calls, at the instruction that loads the flag
+number. All 17 scripts request `data/black01.ws` with argument 1.
+Five sites go straight to the map request. The other 14 set a second
+flag first.
+
+| Second flag | Scripts |
+| --- | --- |
+| None | `bad02`, `pss01`, `s_0010` (three sites) |
+| 0x274C | `dae02`, `dae03` |
+| 0x274E | `min01` |
+| 0x274F | `crs01`, `crs04`, `crs05` |
+| 0x2750 | `pop01` |
+| 0x2751 | `tow04` |
+| 0x2752 | `lan01` |
+| 0x2753 | `nbd01`, `nbd02`, `nbd03` |
+| 0x2754 | `por01` |
+| 0x2755 | `std01` |
+
+For each call, combine both initial values of 0x27E0 with seeds 1
+and 3. Start with 0x2711 and the second flag clear and 0x2730
+opposite the expected roll. After 0x280, copy the entire 0x4AC-byte
+[`SaveStory`](../../include/save.h) record into the separately loaded
+`black01` case. Run slot 3 without setting flags on arrival. All 76
+cases consume 0x2711, take exactly one draw, write its parity to
+0x2730 and preserve 0x27E0 and any second flag. Earlier
+branches in `black01` are clear. The choice of route in play and
+the map loader between scripts remain outside this test.
+
+Separate runs on the base, `shift-handoff` and `shift-ov031` builds
+rejected changes to the first value, second key, path offset and
+destination string in `crs01`, and to each of the four flags in
+the saved record.
 
 ##### Card exchange and scene cleanup
 

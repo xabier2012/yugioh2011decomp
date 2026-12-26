@@ -115,7 +115,7 @@ def dialogue_reads(story, lang, parts, buffer):
             raise SystemExit(f"missing dialogue range {expected}")
 
 
-def check_dialogue(branch, language, *, alternate=None, caption=None):
+def check_dialogue(branch, language, *, alternate=None, caption=None, return_pc=None):
     """Run the pending 0x882 command or an isolated 0x883 call with the same stack."""
     story, cpu = branch.story, branch.cpu
     state = story.state
@@ -170,7 +170,7 @@ def check_dialogue(branch, language, *, alternate=None, caption=None):
     if alternate:
         for i, value in enumerate((third, third, fourth, fourth)):
             check("choice value", story.word(state + 0x4EC + 4 * i), value)
-    story.until(branch.returned, branch.maps.return_pc)
+    story.until(branch.returned, branch.maps.return_pc if return_pc is None else return_pc)
     check("dialogue wait", story.word(branch.vm + 0x14), 2)
     check("paused dialogue IP", story.word(branch.vm + 0x48) & 0xFFFF, 0x1AF0)
     check("cleared dialogue command", story.word(branch.data), 0)

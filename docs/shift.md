@@ -5014,6 +5014,12 @@ RAM copies of `shift-menu`, applying 35's shift to the self-reference in
 Testing the last update's result instead of the first at 0x021652F8
 failed the stage check.
 
+The [last `pit01` scene](formats/rpg_ws.md#playing-the-seven-scenes)
+provides the selector for route 11. Command 0xA8B sets the halfword
+to 11. Resuming at the exit switch with that value reaches the
+request for (31, 28) with the relocated callback at 0x0217E474.
+Field teardown between these two steps remains untested on this route.
+
 ## Runtime checks and limits
 
 On Windows, compare fresh saves with the standalone melonDS 1.1 executable.

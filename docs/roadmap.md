@@ -565,9 +565,15 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     survive until the heap change. Verify the edited portrait, balance,
     button, cursor and save prompt in play.
     The [route to 0x27E0](formats/rpg_ws.md#how-pit01-sets-0x27e0)
-    covers seven slot 3 decisions and the corresponding scene endings
-    in separate runs. The [trade menu check](formats/rpg_ws.md#opening-the-trade-menu)
-    covers the roll in `black01`, all four flag combinations in
+    now covers each [scene](formats/rpg_ws.md#playing-the-seven-scenes)
+    from slot 3 to its map request or the mode 11 suspension. The VM
+    checks 41 dialogues in seven languages and an edited wait and
+    message in `pit01`. Follow the field teardown and the callback at
+    0x0217E474. Connect the map changes and determine which writes
+    to 0x2711 reach the roll during play.
+    The [trade menu check](formats/rpg_ws.md#opening-the-trade-menu)
+    follows [all 19 direct writes](formats/rpg_ws.md#routes-to-the-black01-roll)
+    into the roll using the saved story record. It covers all four flag combinations in
     `car02` and an [edited question](formats/rpg_text.md#helios-trade-question)
     through the overlay 8 load. The [card exchange check](formats/rpg_ws.md#card-exchange-and-scene-cleanup)
     builds sorted lists from a controlled collection, reserves one

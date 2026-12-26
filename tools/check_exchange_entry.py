@@ -1,4 +1,4 @@
-"""Trace the black01 roll and Helio's trade option through the overlay 8 load.
+"""Trace 19 routes to the black01 roll and Helio's trade option through the overlay 8 load.
 
 Run with Unicorn 2.1.4 and a linked build, for example
     python tools/check_exchange_entry.py build/eur build/eur/shift-handoff
@@ -12,6 +12,7 @@ from pathlib import Path
 import fw_font
 import lcfont
 import pac
+import rpg_ws
 from check_display_cells import ARGS, expect
 from check_exchange_menu import COLLECTION_SIZE, VARIABLE, Trade
 from check_exchange_return import FIELD, MENU, ReturnMenu
@@ -36,47 +37,134 @@ MODE8 = 0xA89
 NONE = 0xFFFFFFFF
 
 
+# Direct calls that set 0x2711. Each row gives the next flag (if any),
+# followed by pairs of write call and path argument for command 0x280.
+ROLL_SOURCES = {
+    "bad02": (None, ((0x5493, 0x26F4),)),
+    "crs01": (0x274F, ((0x8654, 0x30C4),)),
+    "crs04": (0x274F, ((0x4031, 0x2416),)),
+    "crs05": (0x274F, ((0x458A, 0x267A),)),
+    "dae02": (0x274C, ((0x43B0, 0x25A0),)),
+    "dae03": (0x274C, ((0x6448, 0x2C56),)),
+    "lan01": (0x2752, ((0x55A1, 0x293C),)),
+    "min01": (0x274E, ((0x4006, 0x2404),)),
+    "nbd01": (0x2753, ((0x4503, 0x2658),)),
+    "nbd02": (0x2753, ((0x3AA1, 0x234E),)),
+    "nbd03": (0x2753, ((0x3D60, 0x2372),)),
+    "pop01": (0x2750, ((0x55F8, 0x2B1A),)),
+    "por01": (0x2754, ((0x6127, 0x2A0E),)),
+    "pss01": (None, ((0x6711, 0x2BA0),)),
+    "s_0010": (None, ((0x7C98, 0x2FC4), (0x8143, 0x339E), (0x81A0, 0x33AE))),
+    "std01": (0x2755, ((0x4E1D, 0x2978),)),
+    "tow04": (0x2751, ((0x6C82, 0x2AC0),)),
+}
+SEEDS = ((1, 16838, 5758), (3, 17747, 7107))
+
+
+def check_roll_sources(files):
+    sites = {}
+    for name, blob in pac.parse_pac(files["Data_arc_pac/RPG_SCRIPT_J.pac"]):
+        if name.endswith(".lzws"):
+            calls = [r.call for r in rpg_ws.variable_calls(rpg_ws.parse(blob).code)
+                     if r.write and r.key == ROLL_PENDING and r.value == 1]
+            if calls:
+                sites[name[:-5]] = calls
+    expected = {stem: [call for call, _ in rows] for stem, (_, rows) in ROLL_SOURCES.items()}
+    expect("direct writes of one to 0x2711", sites, expected)
+
+
 class TradeRoll(StoryReplay):
-    """Run slot 3 with unrelated story branches clear. Stop before the next scene."""
+    """Carry the story save from each map request to the black01 slot 3 tests."""
+
+    def verify(self):
+        self.arrivals = []
+        for stem in ROLL_SOURCES:
+            self.story_requests(stem, False)
+        expect("map requests", len(self.arrivals), 19 * 2 * len(SEEDS))
+        self.story_requests("black01", False)
+
+    def flags(self, expected):
+        for key, value in expected.items():
+            actual = self.call("Save_GetVariable", key, thumb=True)
+            expect(f"{self.branches.label} flag {key:#x}", actual, value)
+
+    def capture_requests(self, stem):
+        b = self.branches
+        extra, sites = ROLL_SOURCES[stem]
+        path = b"data/black01.ws\0"
+        for (call, offset), gate, draw in product(sites, (0, 1), SEEDS):
+            label = f"{stem} {call:#x}, gate {gate}, seed {draw[0]}"
+            flags = {ROLL_PENDING: 0, FIRST_GATE: gate, TRADE_AVAILABLE: 1 - draw[1] % 2}
+            if extra is not None:
+                flags[extra] = 0
+            with self.maps.isolated(), b.case(label, flags):
+                b.expect(call, SET, ROLL_PENDING, 1, start=call - 6)
+                b.finish()
+                flags[ROLL_PENDING] = 1
+                if extra is not None:
+                    b.expect(call + 9, SET, extra, 1)
+                    b.finish()
+                    flags[extra] = 1
+                expect(label + " path", self.cpu.mem_read(b.base + offset, len(path)), path)
+                b.expect(call + (18 if extra is not None else 9), 0x280, offset, 1)
+                b.finish()
+                expect(label + " request", self.word(self.state + 0x77C), 1)
+                expect(label + " destination", self.cpu.mem_read(b.story_save + 4, len(path)), path)
+                self.flags(flags)
+                saved = bytes(self.cpu.mem_read(b.story_save, 0x4AC))
+                self.arrivals.append((label, saved, flags, draw))
 
     def check_entries(self, stem, script, rows):
         b = self.branches
         b.bind(script)
+        if stem != "black01":
+            self.capture_requests(stem)
+            return
         expect("black01 slot 3", [row.target for row in rows if row.slot == 3], [0x4807])
-        # Each seed has a different first and second result. Check consumption
-        # even when the outcome would agree with the old value of the flag.
-        for pending, (seed, first, second) in product((0, 1), ((1, 16838, 5758), (3, 17747, 7107))):
+        # Include the no-roll cases and two isolated positive controls.
+        for pending, (seed, first, second) in product((0, 1), SEEDS):
             self.call("srand", seed, thumb=True)
-            previous = 1 - first % 2
-            flags = {ROLL_PENDING: pending, TRADE_AVAILABLE: previous}
+            flags = {ROLL_PENDING: pending, TRADE_AVAILABLE: 1 - first % 2}
             with self.maps.isolated(), b.case(f"black01 pending {pending}, seed {seed}", flags):
-                b.expect(0x480A, 0xA01, 1, start=0x4807)
-                self.until(b.dispatch, RETURN)
-                self.maps.check_wait(b.vm, 1)
-                self.cpu.reg_write(UC_ARM_REG_SP, self.maps.stack)
-                self.cpu.reg_write(UC_ARM_REG_LR, RETURN)
-                b.expect(0x4810, GET, 0x27D8, resume="func_ov031_02162bcc")
-                b.finish(0)
-                for call, key in (
-                    (0x482A, 0x27FA), (0x4843, 0x281F), (0x485C, 0x2846), (0x4875, 0x2870),
-                    (0x488E, 0x289A), (0x48A7, 0x28CB), (0x48BE, 0x2786), (0x48EC, 0x2728),
-                    (0x48F6, 0x2729), (0x491E, ROLL_PENDING),
-                ):
-                    b.read(call, key, pending if key == ROLL_PENDING else 0)
-                if pending:
-                    b.expect(0x492A, SET, ROLL_PENDING, 0)
-                    b.finish()
-                    b.expect(0x33DE, 0xA00, 2)
-                    b.finish(first % 2)
-                    b.expect(0x493A, SET, TRADE_AVAILABLE, first % 2)
-                    b.finish()
-                    b.expect(0x4572, 0x985, 20)
-                else:
-                    self.until(b.returned, RETURN)
-                    expect("no roll", (b.ips[-1], self.word(b.vm + 0x14), self.word(b.data)), (0x19, 0, 0))
-                actual = [self.call("Save_GetVariable", key, thumb=True) for key in flags]
-                expect("roll flags", actual, [0, first % 2 if pending else previous])
-                expect("next random number", self.call("rand", thumb=True), second if pending else first)
+                self.roll(flags, first, second)
+        for label, saved, flags, (seed, first, second) in self.arrivals:
+            self.call("srand", seed, thumb=True)
+            with self.maps.isolated(), b.case(label, {}):
+                # Restore the complete record. Do not set any flags on arrival.
+                self.cpu.mem_write(b.story_save, saved)
+                self.flags(flags)
+                self.roll(flags, first, second)
+
+    def roll(self, flags, first, second):
+        b = self.branches
+        pending = flags[ROLL_PENDING]
+        b.expect(0x480A, 0xA01, 1, start=0x4807)
+        self.until(b.dispatch, RETURN)
+        self.maps.check_wait(b.vm, 1)
+        self.cpu.reg_write(UC_ARM_REG_SP, self.maps.stack)
+        self.cpu.reg_write(UC_ARM_REG_LR, RETURN)
+        b.expect(0x4810, GET, 0x27D8, resume="func_ov031_02162bcc")
+        b.finish(0)
+        for call, key in (
+            (0x482A, 0x27FA), (0x4843, 0x281F), (0x485C, 0x2846), (0x4875, 0x2870),
+            (0x488E, 0x289A), (0x48A7, 0x28CB), (0x48BE, 0x2786), (0x48EC, 0x2728),
+            (0x48F6, 0x2729), (0x491E, ROLL_PENDING),
+        ):
+            b.read(call, key, pending if key == ROLL_PENDING else 0)
+        if pending:
+            b.expect(0x492A, SET, ROLL_PENDING, 0)
+            b.finish()
+            b.expect(0x33DE, 0xA00, 2)
+            b.finish(first % 2)
+            b.expect(0x493A, SET, TRADE_AVAILABLE, first % 2)
+            b.finish()
+            b.expect(0x4572, 0x985, 20)
+        else:
+            self.until(b.returned, RETURN)
+            expect("no roll", (b.ips[-1], self.word(b.vm + 0x14), self.word(b.data)), (0x19, 0, 0))
+        available = first % 2 if pending else flags[TRADE_AVAILABLE]
+        self.flags({**flags, ROLL_PENDING: 0, TRADE_AVAILABLE: available})
+        expect("next random number", self.call("rand", thumb=True), second if pending else first)
 
 
 class TradeEntry(ExchangeSave):
@@ -288,8 +376,9 @@ def main():
     cards = dict(pac.parse_pac(files["Data_arc_pac/bin2.pac"]))
     fonts = tuple(dict(pac.parse_pac(files[path])) for path in (fw_font.ARCHIVE, lcfont.ARCHIVE))
     changed = edited_dialogue(files, row=9, replacement=QUESTION, shift=-76)
+    check_roll_sources(files)
     for root in args.links:
-        TradeRoll(root, files).story_requests("black01", False)
+        TradeRoll(root, files).verify()
         table = overlays((root / "yugioh2011_eur.nds").read_bytes())
         stock, backup = enter(root, table, files, cards, fonts, make_save=bool(args.melonds))
         edited, _ = enter(root, table, changed, cards, fonts, edited=True)
@@ -298,7 +387,8 @@ def main():
             from check_melonds_exchange import check_trade
 
             check_trade(args.melonds, root, *backup)
-        print(f"{root} OK: 4 black01 cases, 4 cancellations, 2 walks, 2 questions, 2 overlay 8 loads")
+        print(f"{root} OK: 19 routes to black01, 76 arrivals, 4 roll controls, "
+              "4 cancellations, 2 walks, 2 questions, 2 overlay 8 loads")
 
 
 if __name__ == "__main__":

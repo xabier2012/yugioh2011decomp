@@ -42,7 +42,7 @@ WRAPPERS = {
     0x888: (0x1D27, 0x1D36), 0x889: (0x1B15, 0x1B24),
     0x900: (0x1D41, 0x1D5A), 0x901: (0x1D65, 0x1D74), 0x902: (0x1D7F, 0x1D98),
     0x980: (0x1DA3, 0x1DB2), 0x985: (0x1E43, 0x1E52),
-    0xA00: (0x1F0D, 0x1F2C), 0xA01: (0x1F39, 0x1F48),
+    0xA00: (0x1F0D, 0x1F2C), 0xA01: (0x1F39, 0x1F48), 0xA8B: (0x21C2, 0x21DA),
 }
 
 # The English fallback has its own string in both branches.
@@ -206,6 +206,9 @@ class StoryBranches:
             self.story.start_map_window(start, self.data, argument)
         else:
             self.story.until(self.story.addr[resume] if resume else self.returned, self.dispatch)
+        self.pending(call, command, *args, entry=entry)
+
+    def pending(self, call, command, *args, entry=None):
         actual, ip = self.story.command(self.label, self.script.code, self.vm, self.data)
         wrapper, expected_ip = WRAPPERS[command]
         if entry is not None:

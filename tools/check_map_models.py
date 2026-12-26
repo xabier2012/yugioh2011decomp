@@ -166,11 +166,11 @@ class MapModels:
                 self.payloads.append((story.path, result, result + section + pac.u32(raw, entries + 4)))
 
     @contextmanager
-    def isolated(self):
-        """Restore partial failures and only reset heap state between independent replays."""
+    def isolated(self, *, retained=frozenset()):
+        """Keep any resources carried over from the previous scene in the heap checks."""
         story = self.replay
         resources = {story.word(story.state + offset) for offset in (0x6B0, 0x6B4, 0x6B8)} - {0}
-        self.baseline = self.blocks | resources
+        self.baseline = self.blocks | resources | retained
         self.script_count = len(resources)
         self.direct_frees = 0
         self.check_heap(self.baseline)

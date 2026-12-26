@@ -411,13 +411,53 @@ python tools/check_melonds_credits.py C:\tools\melonDS.exe build/eur build/eur/s
 ```
 
 The test creates a signed English save in a temporary directory on a
-private desktop. It sets the path to `data/pit01.ws` and supplies flags
+private desktop. By default it starts at `data/pit01.ws` and supplies flags
 0x2959–0x295F and 0x271F–0x2725. It checks that 0x2960 and 0x27E0
 are clear before boot. The emulator runs the unedited script.
 
-After Continue the test responds to the unlock notices still visible,
-selects Story and waits for Misaki's full last caption. It stops sending keys
-during the credits. The test compares both logos and at least two
+To start at `std04` and compare the two sets of backgrounds, run
+
+```powershell
+python tools/check_melonds_credits.py C:\tools\melonDS.exe build/eur build/eur/shift-ov031 build/eur/shift-handoff --map-changes
+```
+
+This option sets only 0x2959 in the range 0x2959–0x2960 and keeps
+0x271F–0x2725 set. Each build runs twice with separate saves. The
+second run applies the [four CSV edits](rpg_ws.md#six-map-changes-and-four-background-edits)
+to a temporary ROM copy. The rebuilt script PAC has the same size
+and replaces the original at its existing offset.
+
+**Why the rider matters.** Leaving the model index at zero gives two
+black screens in `std04`. The call at 0x9320 supplies actor 4 and a
+model name to command 0x303. Overlay 31 calls 0x0216CE84 in the
+handler at 0x021637C0. For this actor the branch at 0x0216D154 takes
+the profile path through overlay 28 at 0x02152408. Profile byte
++0x2E indexes the pointer table at 0x02158704. A separate replay
+checks the argument to 0x02151B98 for indices 0, 1 and 2. They give
+a null pointer, `DwA.nsbmd` and `DwA2.nsbmd`, respectively. Changing
+the name in the script alone left the screens black. Setting the
+byte to 1 in the prepared save makes the rider visible with the
+original script.
+
+**Checking the route.** The test follows
+`std04 → dae05 → sta01 → std03 → pit01 → std03 → pit01`
+without loading another save. It identifies the rider in a 12 × 16
+area of the lower screen and checks the first 44 rows for the later
+views. The time caption distinguishes the first `dae05` view from a
+blank frame. For each view it compares the upper left 40 × 80 pixels of
+the top screen to the background decoded from `RPG2D.pac`. The two
+`std03` visits share a camera angle. The two pit visits use different
+angles. The opening `std04` background stays the same in both runs.
+Removing a view, changing a lower screen checksum or substituting
+another background broke the sequence in captured frames. The check
+also rejected a changed time caption and single-pixel changes at
+three positions in each reference area.
+
+After Continue the test dismisses any remaining unlock notices and
+selects Story. For Misaki's final portrait it waits for each complete
+page before pressing A. Advancing while the last character is still
+printing can skip the full caption between samples. The test stops
+sending keys during the credits. The test compares both logos and at least two
 different pages in order against complete 256 × 192 RGB555 images
 decoded from the ROM. It samples pages 01–07 because the later pages
 scroll. It checks the outline of the saving notice while its color
@@ -434,9 +474,10 @@ reference images also failed the full-screen comparison.
 The linked save reader opens the emulator's 64 KiB output. Generation 3
 selects profile 1 and story 0. Generation 4 keeps story 0 and selects
 profile 0 after the menu unlocks. The loaded story points to `dae05`,
-with 0x295F, 0x2960 and 0x27E0 set, variable 13 at 51 and 0x2711
-and 0x2730 clear. This covers the ending from a prepared checkpoint.
-It leaves the route to that checkpoint open.
+with 0x2959–0x2960 and 0x27E0 set, variable 13 at 51 and 0x2711
+and 0x2730 clear. The longer route also checks the saved rider
+model. Both runs begin from prepared saves. Reaching `std04` by
+playing the preceding duels remains open.
 
 ### Card exchange and directory publication
 

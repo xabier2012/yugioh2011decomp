@@ -576,15 +576,18 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     survive until the heap change. Verify the edited portrait, balance,
     button, cursor and save prompt in play.
     The [route to 0x27E0](formats/rpg_ws.md#how-pit01-sets-0x27e0)
-    now covers each [scene](formats/rpg_ws.md#playing-the-seven-scenes)
-    from slot 3 to its map request or the mode 11 suspension. The VM
-    checks 41 dialogues in seven languages and an edited wait and
-    message in `pit01`. The [ending check](formats/rpg_ws.md#credits-and-the-return-to-the-title)
+    covers [41 dialogues](formats/rpg_ws.md#playing-the-seven-scenes)
+    in seven languages and an edited wait and message in `pit01`.
+    The [six map changes](formats/rpg_ws.md#six-map-changes-and-four-background-edits)
+    run separately from slot 3 through the first background on the
+    next map. The [ending check](formats/rpg_ws.md#credits-and-the-return-to-the-title)
     runs the field teardown, credits and automatic save through the
     title request. In [melonDS](formats/save.md#ending-and-continue-in-melonds)
-    a prepared `pit01` save reaches the credits, title and Continue into
-    `dae05`. Connect the six earlier map changes and determine which
-    writes to 0x2711 reach the roll during play.
+    a prepared `std04` save follows all six changes in sequence with
+    original and edited backgrounds, reaches the credits and returns
+    to `dae05` through Continue. Reach `std04` from the preceding duel,
+    connect the remaining field setup to slot 3 in the VM and find
+    which writes to 0x2711 reach the roll during play.
     The [trade menu check](formats/rpg_ws.md#opening-the-trade-menu)
     follows [all 19 direct writes](formats/rpg_ws.md#routes-to-the-black01-roll)
     into the roll using the saved story record. It covers all four flag combinations in

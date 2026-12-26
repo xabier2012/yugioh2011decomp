@@ -278,6 +278,65 @@ PAC byte for byte. Separate runs on the base, `shift-ov031` and
 speaker, message, actor, camera mask and vector, next caption,
 milestone, variable 13 and exit callback.
 
+#### Six map changes and four background edits
+
+Run the [map check](../../tools/check_story_maps.py) with Unicorn 2.1.4.
+It follows each of the first six scenes above into the next script.
+Omit `--all-languages` for English only.
+
+```sh
+python tools/check_story_maps.py build/eur build/eur/shift-ov031 --all-languages
+```
+
+**Leaving a map.** Each case loads the source models through slot 0,
+then supplies case 8 to the field loader at 0x0216B0BC. The loader
+clears field state +0x48 before calling slot 3. Starting the scene
+with case 4 still active also copies the path but misses the fade.
+The scene uses the same dialogue and presentation checks as above.
+Command 0x280 sets +0x77C and +0x48 to 1. The VM stops at IP 0x19.
+
+Each update calls 0x0215CD7C and 0x02169824. The state stays at 2
+for updates 1–20 and reaches 3 on update 21. Update 22 runs slot 2,
+clears 25 model slots, releases each live map allocation once and
+leaves state 4. The next loader call releases the old script before
+0x0216AC20 reads the message and script pair named by the saved path.
+The heap check keeps any surviving caption allocations separate.
+
+**Entering the next map.** After script registration the state reaches
+5 and +0x77C clears. Slots 0 and 1 share a target in all five scripts.
+The check verifies both the selector argument and its result before
+checking the call from 0x0216B304. The new script loads its models
+and runs to the first command after the background load. In `std03`
+and `pit01`, command 0x84 changes object fields +0x2A0 and +0x2A4 from
+(0, 2) to (1, 0). Index the pointer table at 0x021C7ACC by the
+command argument. Object allocation order differs between maps.
+
+**Changing the backgrounds.** The check exports each destination
+script and sets the replacement column in `backgrounds.csv` as follows.
+The CSV row is a data offset. The call site is a code offset.
+
+| Script | Call | CSV row | Original | Replacement | Next command and first argument |
+| --- | ---: | ---: | --- | --- | --- |
+| `dae05` | 0x9A2B | 0x36EA | `bg00` | `bg72` | 0xA01, 180 |
+| `sta01` | 0x5AB0 | 0x2B9C | `bg38` | `bg16` | 0x480, 0x2BAA |
+| `std03` | 0x4A91 | 0x2972 | `bg16` | `bg38` | 0x901, 0x27D8 |
+| `pit01` | 0x7250 | 0x340E | `bg72` | `bg00` | 0x480, 0x341E |
+
+Only the four name fields change in the decoded scripts. The check
+repacks `RPG_SCRIPT_J.pac`, runs the six cases again and compares
+the palette, tile bytes and 768 sub BG3 cells to the original load
+of each requested background. The linked handler decompresses the
+graphics. A hook checks the DMA requests and copies the data.
+Restoring the CSV files reproduces each compressed script and the
+whole PAC byte for byte.
+
+Separate runs on the base, `shift-ov031` and `shift-handoff` builds
+each caught eleven changes in RAM to the map request, fade, update
+count, slot selection, script release and object writes. The six cases
+start independently. The check stops before the new map runs slot 3.
+The [melonDS test](save.md#ending-and-continue-in-melonds) follows
+all six changes continuously with both sets of backgrounds.
+
 #### Credits and the return to the title
 
 Run the [credits check](../../tools/check_story_credits.py) with Unicorn 2.1.4.

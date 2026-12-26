@@ -5210,9 +5210,12 @@ It follows the installed callback through the staff roll and the
 The call at 0x0217E510 queues (31, 28) again, this time with
 `Overlay31_RunThreeStages` at 0x0217D094. This last request remains
 pending while the test checks the save with a normal load.
+The [map check](formats/rpg_ws.md#six-map-changes-and-four-background-edits)
+runs each of the six earlier changes through the next background load.
 The [melonDS run](formats/save.md#ending-and-continue-in-melonds)
-checks the same route through Continue into `dae05` on the base,
-`shift-ov031` and `shift-handoff` builds.
+follows all six in sequence, then checks the ending and Continue
+into `dae05` on the base, `shift-ov031` and `shift-handoff` builds.
+Use `--map-changes` to compare the original and edited backgrounds.
 
 ## Runtime checks and limits
 

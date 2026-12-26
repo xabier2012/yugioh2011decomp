@@ -384,6 +384,8 @@ class StoryBranches:
         if story.trace:
             print(f"{self.label} call {call:#x}: {stem}, {len(tiles)} tile bytes, {len(screen) // 2} cells")
 
+        return tuple(bytes(cpu.mem_read(site, len(data))) for site, data in payloads.items())
+
     def background_wait(self):
         self.expect(0x9A31, 0xA01, 180)
         story, cpu = self.story, self.cpu

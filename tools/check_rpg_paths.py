@@ -328,7 +328,7 @@ class StoryReplay(Replay):
         cpu.reg_write(UC_ARM_REG_R0, result)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    def load_pair(self, stem, reader, message, script):
+    def load_pair(self, stem, reader, message, script, *, retained=frozenset()):
         cpu = self.cpu
         mes = self.members[stem + ".lzmes"]
         ws = self.members[stem + ".lzws"]
@@ -370,7 +370,7 @@ class StoryReplay(Replay):
         if self.releases[2:] != [p for p in (source, table, code) if p]:
             raise SystemExit(f"{stem}: unexpected releases {self.releases}")
         check("remaining story allocations", self.word(self.local + 4), 0)
-        self.maps.check_heap(self.maps.blocks)
+        self.maps.check_heap(self.maps.blocks | retained)
         if cpu.mem_read(self.state + 0x6B0, 12) != bytes(12):
             raise SystemExit(f"{stem}: story pointers still set after cleanup")
 
@@ -446,7 +446,7 @@ class StoryReplay(Replay):
             cpu.hook_add(UC_HOOK_MEM_WRITE, observe, begin=slots, end=slots + len(expected) - 1),
         ]
         try:
-            self.run(addr["func_ov031_02162b4c"], addr["func_ov031_0216ad84"] + 0x118, limit=500000)
+            self.until(addr["func_ov031_02162b4c"], addr["func_ov031_0216ad84"] + 0x118)
         finally:
             for hook in hooks:
                 cpu.hook_del(hook)

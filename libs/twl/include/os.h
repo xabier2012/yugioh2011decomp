@@ -2,7 +2,7 @@
 #define TWL_OS_H
 
 // TwlSDK OS functions, declared from what the binary shows (docs/arm9_main.md). Only the ones
-// that decompiled code calls.
+// used by game code or exercised in the linked checks.
 
 #include "types.h"
 
@@ -21,6 +21,10 @@ u32 OS_RestoreInterrupts(u32 mask);
 // free.
 s32 OS_GetLockID(void);
 void OS_ReleaseLockID(u16 lockId);
+
+// Slot-2 cartridge bus. Unlock returns -2 for a different owner.
+s32 OS_LockCartridge(u16 lockId);
+s32 OS_UnlockCartridge(u16 lockId);
 
 // sprintf. The formatter behind it is the game's own OS_VSNPrintf (0x02007690), not the SDK's.
 s32 OS_SPrintf(char *dest, const char *format, ...);

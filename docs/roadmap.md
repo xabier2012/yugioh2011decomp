@@ -84,10 +84,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    truncation and the three arithmetic calls for decimal digits.
    The [five 64-bit runtime entries](arm9_main.md#64-bit-integer-arithmetic)
    stay in their original objects.
-   Next, classify the 39 ARM functions at 0x02007D24–0x020096B8.
-   Trace the callers and accesses to 0x020A8484 around the
-   [GBA slot operations](arm9_main.md#game-code-and-libraries)
-   before assigning the block to the game or a library.
+   All 39 [Slot-2 serial and KT_NET_SIO entries](arm9_main.md#slot-2-serial-link)
+   have behavioral names and execute in the linked check. They remain
+   in the original objects pending evidence of their origin. The next
+   Thumb stretch starts with task list setup at 0x020096B8. Trace the
+   12 list pairs through startup and `Task_RunFrame` before defining the unit.
    Check whether long words can exceed a page in play.
    The [overlay 8 replay](arm9_main.md#overlay-8-page-turns) verifies
    the text and prompt palettes through two wraps. Next, check the

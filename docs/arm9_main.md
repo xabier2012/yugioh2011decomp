@@ -23,18 +23,21 @@ calls game code directly, so the end of the game code shows up in the call graph
 - Code just below 0x020310e4 is still called from all over the game area; 0x020310e4 is the
   first ARM function after 1675 Thumb functions in a row.
 
-**Game code: 0x02000c5c-0x020310e4** (verified as above). It is almost all Thumb, except
-0x02007d24-0x020096b8 (39 ARM functions, open). The first seven of them (up to 0x02007f24)
-talk to a device in the GBA slot: they lock the cartridge bus, switch its access timing in
-`EXMEMCNT`, read and write bytes at 0x0A000001-0x0A000002 and install a cartridge interrupt
-handler; what the device is, and whether the block is a library, is open.
+**Game and network code: 0x02000C5C–0x020310E4**. Most functions use Thumb.
+The [Slot-2 serial link](#slot-2-serial-link) accounts for all 39 ARM
+entries between the formatter and the task lists. The call graph locates
+these entries before the SDK. It leaves their ownership and that of the
+ad-hoc network module [open](code_progress.md#current-map).
 
 ## Regions
 
 | Range | Mode | Contents | Evidence | Certainty |
 | --- | --- | --- | --- | --- |
 | 0x02000000-0x02000c5c | ARM, Thumb | Startup (`Entry` at 0x02000800) and the `[SDK+...]` library tags (0x02000bab-0x02000c50) | ROM header entry point; strings | verified |
-| 0x02000c5c-0x02009cc4 | Thumb, some ARM | Game code including [FW advances and glyph lookup](formats/fw_font.md) at 0x02002328 and 0x02002478 | strings and ARM9 reader checks | likely |
+| 0x02000C5C–0x02007D24 | Thumb | Game entry, [FW advances and glyph lookup](formats/fw_font.md) and [formatted output](#formatted-output) | strings, callers and matched units | verified for named functions |
+| 0x02007D24–0x020080B0 | ARM | [Slot-2 serial driver](#serial-registers-and-interrupts) | cartridge lock, byte registers and IRQ 13 | verified behavior, ownership open |
+| 0x020080B0–0x020096B8 | ARM | [KT_NET_SIO packets](#packet-exchange) | diagnostic strings, callbacks and linked exchange | verified behavior, ownership open |
+| 0x020096B8–0x02009CC4 | Thumb | Task lists and game helpers | startup initializes twelve pairs of lists at 0x020096C4, then a separate list | likely |
 | about 0x02009cc4-0x0200ca40 | Thumb | `kt_net_adhoc.c`, `kt_net_adhoc_call.c`, `kt_net_adhoc_wmapi.c`: an ad-hoc wireless module that keeps its source file names for error reports | 52 of the 101 functions from 0x02009cc4 to 0x0200c9cc load one of the three names; the exact ends are open | likely |
 | 0x0200ca40-0x020310e4 | Thumb | Game code: GameSpy keys and ranking queries (0x020106a0, 0x02014990), deck and enemy files (0x02018108, 0x0201ae84), 2D duel graphics and card information (0x02017bf8-0x02022d70), card data loaders for `bin2/CARD_*.bin` (0x020297c4-0x0202bb2c), cartridge saves and shared overlay state (0x0202bb90-0x020310e4) | strings, callers and matched code | verified for the functions named |
 | 0x020310e4-0x0203c324 | ARM | First library; refers to the sound archive `ds_data_hed.sdat` (0x020316e4) | strings | open |
@@ -93,6 +96,7 @@ name also rests on its neighbours or on how it is called. Sorted by address.
 | 0x0204abe8 | `NNS_G3dInit` | NitroSystem G3D | Calls `G3X_Init` and an init function of its own, then sets the geometry FIFO interrupt condition (GXSTAT bits 30-31 = 2) | likely |
 | 0x0204f308 | `NNS_GfdInitFrmTexVramManager` | NitroSystem GFD | `(slotCount, useAsDefault)`: resets a table of texture VRAM regions of 0x20000 and 0x10000 bytes; with the flag it installs its allocate function (0x0204f408, which returns a key: address >> 3, size >> 4 from bit 16, bit 31 for 4x4-compressed textures) and a free function that does nothing | likely |
 | 0x0204f578 | `NNS_GfdInitFrmPlttVramManager` | NitroSystem GFD | `(size, useAsDefault)`: resets a head and a tail over `size` bytes of palette VRAM; with the flag it installs its allocate function (0x0204f5c4: 8- or 16-byte alignment, 4-color palettes below 0x10000) and a free function that does nothing | likely |
+| 0x0205075C, 0x0205077C | `OS_LockCartridge`, `OS_UnlockCartridge` | TwlSDK OS | Use the lock at 0x02FFFFE8 and callbacks at 0x020507C8 and 0x020507E0 to clear and set EXMEMCNT bit 7. A wrong owner gets −2 on unlock and the lock stays held. See the [serial test](#serial-registers-and-interrupts). | verified behavior, likely API names |
 | 0x02050868 | `OS_GetLockID` | TwlSDK OS | Takes the first free bit of the lock-ID masks at 0x02FFFFB0/0x02FFFFB4 and returns 0x40-0x7F, or -3 when none is left | verified |
 | 0x020508c0 | `OS_ReleaseLockID` | TwlSDK OS | Sets the bit of an ID 0x40-0x7F back in the same masks | verified |
 | 0x020508f0 | `OS_SPrintf` | TwlSDK OS | `(dest, format, ...)`: variadic wrapper of `OS_VSPrintf`. Right after `OS_ReleaseLockID`; code that keeps a list sorted by a priority field follows the three (0x02050970) | likely |
@@ -245,6 +249,112 @@ with their arguments. The five entries have 191 direct calls in the
 relocation files for main and overlays 6, 14, 29, 31 and 32. The check
 executes the entries directly and follows [decimal conversion](#formatted-output)
 through the game formatter. Other callers above were inspected statically.
+
+### Slot-2 serial link
+
+The 39 ARM entries between the formatter and the Thumb task lists form
+two adjacent layers. The ten `Slot2Serial_` functions occupy 908 bytes
+at 0x02007D24–0x020080B0. The 29 `KtNetSio_` functions occupy 5,640 bytes
+at 0x020080B0–0x020096B8. All ends are exclusive. **Verified** describes the
+behavior below. The names describe the operations. The exact accessory,
+original API names and ownership of both layers remain **open**.
+
+The split follows the relocations in [main](../config/eur/arm9/relocs.txt).
+Twelve loads in the driver reference `sSlot2Serial`. Eleven in the packet
+layer reference `sKtNetSio`. Only the packet layer calls the driver, at
+nine sites. It also loads 43 distinct diagnostic strings at 0x020A8494
+through 0x020A8B38, 38 with the `KT_NET_SIO:` prefix. The variadic
+`KtNetSio_Log` stub saves and discards its arguments. The strings describe
+send and receive phases, ACKs and retries even though the stub prints nothing.
+
+Ten Thumb calls and one function pointer from outside this stretch reach
+seven entries. No overlay relocation targets the stretch directly.
+
+| Target | Sites in main | Effect |
+| --- | --- | --- |
+| `KtNetSio_GetContext` | 0x02011B52 | Returns the pointer in `sKtNetSio` at 0x020B46EC. The caller writes error 1 when bit 0 of its own flags is set. |
+| `KtNetSio_Init` | 0x02011A68 | Allocates 0x3D0 bytes, retains four callbacks and selects mode 3 through 0x0200CEE0. Duplicate initialization returns −1. A failed probe frees the new context. |
+| `KtNetSio_TryClose` | 0x020118F2 | Can return zero while waiting for the close exchange. On completion it releases the driver lock ID, frees the context, selects mode 0 and returns one. |
+| `KtNetSio_RequestSend` | 0x020117D2 | Accepts a ready sender's buffer up to 768 bytes and records its address. Rejects a null pointer, a busy or closed session and a larger size. |
+| `KtNetSio_IsSendable` | 0x0201179C | Checks the serial flag before reading the ready word at context +0x3A8. |
+| `KtNetSio_Update` | 0x02011806, 0x020118CA, 0x020118EE and pointer at 0x020118E4 | Resumes a deferred transmission and tests elapsed time. |
+| `KtNetSio_GetError` | 0x020101AC, 0x02011B5C | Reads the first context word, returning zero for a null pointer. |
+
+#### Serial registers and interrupts
+
+The [startup gate](code_progress.md#overlay-2-startup-logos) and this
+link use the same Slot-2 probes. `KtNetSio_Init` checks presence through
+0x02091F14. The probe compares the module word at 0x02FFFC30 with the
+halfword at 0x080000BE if byte 0x080000B2 is 0x96, or 0x0801FFFE otherwise.
+A mismatch sets bit 1 of 0x02FFFC35. `Slot2Serial_Init` then passes 0x18
+to 0x02091ECC. Bits 8–12 select the primary ID. Bit 15 blocks the three
+alternate IDs, even when all three equal 0x18. Zero and 0xFFFF are invalid
+module words.
+
+The 16 bytes at 0x020A8484 hold the callback, queued byte count, saved
+timing, 16-bit lock ID and 16-bit initialized flag. Only the ID starts
+nonzero (0xFFFD). The driver acquires the cartridge bus, saves the low
+two bits of `EXMEMCNT` and sets them to 2. Each access in the check holds
+the lock at 0x02FFFFE8. Unlock restores the timing and returns bus ownership
+to the other processor. Configuration writes the following bytes in order.
+
+| Offset from 0x0A000000 | 3 | 0 | 1 | 3 | 2 | 4 | 1 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Value | 0x83 | 1 | 0 | 3 | 0xC7 | 0x22 | 7 |
+
+The driver installs `Slot2Serial_HandleIrq` in IRQ slot 13. It reads offset
+2 until the cause is outside the three values below, then calls 0x02092380.
+The packet callback at 0x02008108 ignores a missing context or a nonzero
+error. Release runs the configuration sequence again and returns the ID.
+The initialized flag and IRQ vector survive release.
+
+| Cause | Driver | Packet callback |
+| --- | --- | --- |
+| 0xC2 | Clears the queued count and passes 0 | Writes the remaining bytes at offset 0, up to 16 queued bytes. Asks for another packet when the previous one is exhausted. |
+| 0xC4 | Passes 1 | Enables receive interrupts with 7 at offset 1. Reads at most 32 bytes while bit 0 at offset 5 is set. |
+| 0xCC | Writes 6 at offset 1 before passing 1 | Follows the same receive path, including the write of 7. |
+
+#### Packet exchange
+
+`KtNetSio_BuildPacket` clears 16 bytes. The little-endian first halfword
+packs the index in bits 0–9, kind in 10–11 and payload length in 12–15.
+Up to 12 data bytes follow. The final halfword is the complemented CRC
+of the first 14 bytes, including zero padding. Both packet construction
+and validation call 0x0200ED38 with start 0 and end 14. The calculation
+starts at 0xFFFF and uses polynomial 0x1021.
+
+* Kind 0 carries a fragment at offset `12 * index` in the receive buffer.
+  The two 32-bit flag words cover up to 64 fragments.
+* Kind 1 carries two 16-bit range limits and those two flag words.
+  With fragments 31, 32 and 63 omitted from a 768-byte message, the
+  receiver reports indices 0 through 62 and words 0x7FFFFFFF and 0x7FFFFFFE.
+  The retry copies just the flags, retaining the sender's range 0 through 63.
+  Only those three fragments are sent again.
+* Kind 2 uses a four-byte payload. Command 3 signals readiness, 1 ends
+  the data phase, 2 releases the completed message to the receive callback
+  and 0 starts closure. A complete ACK alone does not deliver the message.
+
+Run the [linked check](../tools/check_slot2_serial.py) with Unicorn 2.1.4.
+
+```sh
+ninja sha1 shift
+python tools/check_slot2_serial.py build/eur build/eur/shift
+```
+
+The check reaches all 39 entries. It exercises 13 module combinations,
+allocation failure, five initialization guards, a wrong lock owner and
+the FIFO limits. Two isolated ARM9 instances exchange 31 and 768 bytes.
+Both use the IRQ vector installed by the linked OS code and the callback
+pointers loaded from 0x02011AA4. The test supplies cartridge bytes, serial
+register inputs, IRQ invocations, clock values and heap storage. It stops
+at the game's message and event callbacks. Physical signaling, the accessory
+model and an in-game session remain untested.
+
+The sixteenth consecutive invalid packet sets error 3. A valid Ready
+packet clears the preceding count. Eight incomplete ACKs for the same
+missing fragment set error 4. With the default timeout of 5,000, the
+linked tick conversion keeps the session open at 2,618,281 elapsed ticks
+and sets error 2 one tick later in receive phase 0.
 
 ### Game code
 

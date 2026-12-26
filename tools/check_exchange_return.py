@@ -1,4 +1,4 @@
-"""Follow the exchange result from overlay 8 through the field reward and save."""
+"""Follow the exchange result from overlay 8 through the field reward, save and restart."""
 
 import argparse
 import struct
@@ -9,7 +9,7 @@ import fw_font
 import lcfont
 import pac
 from check_display_cells import ARGS, expect
-from check_exchange_menu import COLLECTION_SIZE, FADE, FILES
+from check_exchange_menu import COLLECTION_SIZE, FADE, FILES, Trade
 from check_exchange_offer import INDEX, NAMES, SORT, OfferMenu, edited_header
 from check_exchange_save import ExchangeSave
 from check_field_graphics import FieldGraphics, edited_field
@@ -40,6 +40,17 @@ class ReturnMenu(OfferMenu):
         expect("pending CID", self.cpu.mem_read(self.variable, 2), trade.variable)
         expect("paid collection", self.cpu.mem_read(self.collection, COLLECTION_SIZE) == trade.paid, True)
 
+    def prepare_exit(self, enabled):
+        addr = self.addr
+        overlay = addr["gOverlayState"]
+        self.store(addr["data_020b908c"] + 0xAC, 8 | int(enabled) << 16)
+        self.store(overlay, 7, 8)
+        self.store(addr["gOverlayContext"], self.word(overlay + 0x2C))
+        self.store(addr["gFileSettings"] + 4, 0)
+        for offset, value in ((0x10, 1), (0x14, 8), (0x1C, 1), (0x34, 1), (0x48, 1)):
+            self.store(overlay + offset, value)
+        self.call("Overlay_SetCallback", addr[MENU])
+
     def leave(self, trade, enabled):
         cpu, addr = self.cpu, self.addr
         outer = addr["data_ov008_021fd138"]
@@ -49,13 +60,7 @@ class ReturnMenu(OfferMenu):
         self.store(outer, 4, 119, 0, 9)
         expect("panel exit requested", self.word(side + 0x34), 1)
         self.store(side, 1, 16)
-        self.store(addr["data_020b908c"] + 0xAC, 8 | int(enabled) << 16)
-        self.store(overlay, 7, 8)
-        self.store(addr["gOverlayContext"], self.word(overlay + 0x2C))
-        self.store(addr["gFileSettings"] + 4, 0)
-        for offset, value in ((0x10, 1), (0x14, 8), (0x1C, 1), (0x34, 1), (0x48, 1)):
-            self.store(overlay + offset, value)
-        self.call("Overlay_SetCallback", addr[MENU])
+        self.prepare_exit(enabled)
         # The replay supplies these seven tables in fixed RAM.
         tables = [0x02280000, 0x02290000, FILES + 0x1000, FILES + 0x20000, INDEX, NAMES, SORT]
         released = []
@@ -110,7 +115,7 @@ class ReturnMenu(OfferMenu):
         cpu.reg_write(ARGS[0], 1)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    def enter(self, root, table, trade, files, edited, save):
+    def enter(self, root, table, trade, files, edited, save, *, saved=None):
         self.root, self.table, self.io = root, table, []
         cpu, addr = self.cpu, self.addr
         # Overlay 31 reuses menu addresses even in the middle of functions.
@@ -182,6 +187,7 @@ class ReturnMenu(OfferMenu):
         self.watch("func_ov031_0216b9d8", view)
         for name in ("func_02034df4", "Sound_Update", "OS_WaitVBlankIntr"):
             self.watch(name, self.transfer)
+        save.watch_restore(saved)
         reward = FieldReward(self, graphics, trade)
         cpu.ctl_flush_tb()
         expect("map load", self.call_entry(addr[FIELD], limit=40000000), 0)
@@ -191,12 +197,13 @@ class ReturnMenu(OfferMenu):
         expect("map ready", self.word(step), 3)
         self.check_payment(trade)
         collection = reward.play(edited)
-        save.verify(reward, collection)
+        return save.verify(reward, collection)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
+    parser.add_argument("--melonds", type=Path, help="resume the stock English save in standalone Windows melonDS 1.1")
     args = parser.parse_args()
     files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
     cards = dict(pac.parse_pac(files["Data_arc_pac/bin2.pac"]))
@@ -214,13 +221,16 @@ def main():
             menu_cards = edited_cards if source is changed else cards
             seed = {"j": 2163 if enabled else 5566, "e": 6048, "g": 940}[lang]
             old = 0x2098 if lang == "e" else 0x2044
-            menu = ReturnMenu(root, menu_cards, fonts, lang, old, seed, empty=lang == "g")
+            inputs = root, menu_cards, fonts, lang, old, seed
+            menu = ReturnMenu(*inputs, empty=lang == "g")
             # Keep the story path and both exchange flags live from before the prompt.
             menu.cpu.mem_write(menu.addr["gStorySave"] + 4, b"data/car02.ws\0")
             for key in (0x272E, 0x2730):
                 menu.call("Save_SetVariable", key, 1)
             with ExitStack() as hooks:
-                save = ExchangeSave(menu, hooks) if enabled else None
+                if enabled:
+                    save = ExchangeSave(menu, hooks)
+                    save.seed()
                 menu.calls.clear()
                 menu.choose(menu_cards, limits, reject_second=not enabled, edited=source is changed)
                 menu.open()
@@ -232,13 +242,31 @@ def main():
                     menu.tick(1, draw=draw)
                 trade = menu.close(0, [0x4A], cid)
                 menu.leave(trade, enabled)
-                if enabled:
-                    menu.enter(root, table, trade, source, source is changed, save)
+                if not enabled:
+                    continue
+                collection, saved = menu.enter(root, table, trade, source, source is changed, save)
+
+            # Exercise the normal load on a fresh machine, then request the field
+            # directly. The title menu and its Continue selection are outside this replay.
+            fresh = ReturnMenu(*inputs, empty=lang == "g")
+            with ExitStack() as hooks:
+                reader = ExchangeSave(fresh, hooks)
+                reader.reload(save, collection, saved)
+                fresh.prepare_exit(True)
+                fresh.call("Overlay_RequestTransition", 31, 28, fresh.addr[FIELD])
+                cleared = Trade(bytes(2), collection, collection)
+                fresh.enter(root, table, cleared, source, source is changed, reader, saved=saved)
+                expect("cartridge after restart", reader.backup == save.backup, True)
+            if args.melonds and lang == "e" and source is files:
+                from check_melonds_exchange import check_exchange
+
+                check_exchange(args.melonds, root, save.backup, collection, saved)
         print(f"{root} OK: 5 sorted collections, 4 offers, 1 cancellation, 1 rejected second offer, "
-              "1 edited header, 5 menu exits, 1 disabled return, 4 field transitions, 4 field starts, "
-              "32 model pools, 36 RPG2D members, 1 edited screen, 4 overlay 47 loads, "
+              "1 edited header, 5 menu exits, 1 disabled return, 8 field transitions, 8 field starts, "
+              "64 model pools, 72 RPG2D members, 2 edited screen loads, 8 overlay 47 loads, "
               "4 car02 returns, 3 grants, 1 empty list, 6 captions, 1 edited reply, 4 walks, "
-              "4 declined saves, 4 field saves, 8 interrupted loads, 4 retries, 4 normal loads")
+              "4 declined saves, 4 field saves, 8 interrupted loads, 4 retries, 4 normal loads, "
+              "4 car02 restarts, 80 actors, 28 models, 4 more refusals, no duplicate grants")
 
 
 if __name__ == "__main__":

@@ -313,15 +313,82 @@ collection and leave the cartridge unchanged.
 
 Across 19 links, each of the four walks covers a refusal, a confirmed
 save, two interrupted loads, a retry and a normal load. The writer
-runs the linked milestone update. The base, `shift-ov031` and
-`shift-handoff` checks each rejected ten injected faults. Four changed
-loaded cards, three changed the story, one replaced variable 48 on
-retry and two substituted the published image for an earlier snapshot.
+runs the linked milestone update. The reader runs the allocator,
+deck and limit checks with the card tables loaded. Each case keeps
+the current language through the profile read. The checks cover
+interruptions between transfers. Partial device writes remain untested.
 
-The reader uses the same stubs as the
-[DP check](#duel-points-across-saves-and-retries). The replay covers
-interruptions between transfers. Partial device writes and resuming
-the exchange in a playable session remain untested.
+The base, `shift-ov031` and `shift-handoff` checks each rejected ten
+injected faults. Four changed loaded cards, three changed the story,
+one replaced variable 48 on retry and two substituted the published
+image for an earlier snapshot.
+
+### Restarting car02 after a trade
+
+After the normal load the replay requests overlays 31 and 28 directly
+on the reader's CPU. It runs the field callback through map setup and
+the first script dispatch. Both this path and the initial return from
+the exchange call [the restore routine](#story-actors-and-variable-1)
+at 0x0216AFBC from 0x0216BCE8. The call at 0x0216B33C belongs to a
+map change. On the first visit variable 1 is zero and the routine
+leaves the player at the exchange return point.
+
+| Loaded case | Player before restoration | Actor 2 angle before restoration | Flags 0x272E and 0x2730 |
+| --- | --- | ---: | --- |
+| Card granted | (0, 0, 0) | 0xC000 | Both clear |
+| Empty offer list | (−61440, 0, 98304) | 0 | Both set |
+
+Both cases restore the player to (42347, 1023, 164670) with angle
+17520. The test compares all 20 positions and angles with the saved
+story, the second copy of the player position and seven model
+transforms on actors 0 and 2 through 7. Two writes clear variable 1.
+The rest of the story stays intact. At tick 20, slot 3 reads variable
+48 once and returns without adding a card or opening a caption.
+A reaches actor 5 without walking. B closes the prompt without a
+cartridge transfer.
+
+All four restarts pass on 19 links. On the base, `shift-ov031` and
+`shift-handoff`, ten further faults per link tested the restore checks.
+These changed the player position, actor 2 angle, last record, model
+position or matrix, player position copy, either of two story variables
+or the entry gate, or skipped one of the two clears in emulated RAM.
+
+#### Continue in melonDS
+
+On Windows with standalone melonDS 1.1, Pillow and Unicorn, run
+
+```sh
+python tools/check_exchange_return.py build/eur build/eur/shift-handoff build/eur/shift-ov031 --melonds path/to/melonDS.exe
+```
+
+The [emulator check](../../tools/check_melonds_exchange.py) takes the
+stock English case. It calls `Save_WriteSignature` on a copy before
+booting. With the first 16 bytes still erased, `Save_InitBackup`
+invalidates the section tags and the title offers New Game only.
+The emulator, ROM and save use a temporary directory on a private
+desktop. The check matches RGB rectangles before sending each button.
+Wait for the selected story icon and the 5D's Story title together.
+The icon alone can appear during the menu's automatic save.
+
+Continue opens three unlock notices. After dismissing them, select
+5D's Story. The check waits for the radar, presses A without moving,
+declines the save with B, opens it again and confirms. After the
+Data saved message it checks both directory headers and runs
+`Save_Load` on the resulting 64 KiB image.
+
+| Generation | Directory | Profile | Story |
+| --- | ---: | ---: | ---: |
+| 2, input to melonDS | 0 | 0 | 0 |
+| 3, menu update | 1 | 1 | 0 |
+| 4, field save | 0 | 0 | 1 |
+
+The reader selects profile 0 and story 1. The entire collection and
+all 0x4AC story bytes match the original field save. Other profile
+fields change during play. Six negative checks on the base build
+rejected an unchanged cartridge, two incorrect directory fields, a
+bad story CRC and two changes with valid CRCs (cards and angle).
+The offer and first save still use a controlled collection in Unicorn.
+A playthrough from a new game to the trade remains open.
 
 ### Story actors and variable 1
 

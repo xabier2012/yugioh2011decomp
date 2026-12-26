@@ -1,28 +1,38 @@
 """Follow the car02 walk, save decision and cartridge publication in check_exchange_return.py."""
 
 import struct
-from contextlib import ExitStack
 
 from check_display_cells import ARGS, expect
 from check_exchange_menu import COLLECTION, COLLECTION_SIZE, VARIABLE
-from check_rpg_paths import Replay
 from check_story_dialogue import message
 from check_story_save import LOCK, PROFILES, STORIES, STORY_SIZE, StorySave
-from unicorn import UC_HOOK_MEM_READ
+from message_text import LANGUAGES
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ
 from unicorn.arm_const import UC_ARM_REG_LR
 
 ACTOR_SIZE = 0x3F4
+START = (-61440, 0, 98304)
+SAVED = (42347, 1023, 164670)
 A, B, RIGHT, DOWN = 1, 2, 16, 128
 
 
 class ExchangeSave(StorySave):
-    """Use one live cartridge from before the offer through the field save."""
+    """Run the linked save and load routines with only the cartridge hooks installed."""
 
     def __init__(self, menu, hooks):
         super().__init__(menu, hooks, cartridge_only=True)
         self.menu = menu
         self.snapshots = []
         self.store(self.addr["gSaveLockId"], LOCK)
+
+    def call(self, name, *args, thumb=True):
+        self.transfers.clear()
+        result = self.menu.call(name, *args, thumb=thumb, limit=5000000)
+        self.check_io(name)
+        return result
+
+    def seed(self):
+        menu = self.menu
         menu.call("Save_ResetDirectory")
         before = self.backup.copy()
         expect("initial save", menu.call("Save_CommitStory", limit=5000000), 0)
@@ -44,10 +54,61 @@ class ExchangeSave(StorySave):
         callback = self.word(self.addr["gGameState"])
         expect("field save tick", self.menu.call_entry(callback, limit=12000000), 0)
 
+    def watch_restore(self, saved):
+        self.actors = self.addr["data_ov031_021bd348"]
+        self.saved = saved
+        self.restore = []
+        self.menu.watch("func_ov031_0216afbc", self.on_restore)
+        self.menu.watch("Save_SetVariable", self.on_restore)
+        self.after = self.addr["func_ov031_0216bb10"] + 0x1DC
+        self.cpu.hook_add(UC_HOOK_CODE, self.on_restore, "return", begin=self.after, end=self.after)
+
+    def on_restore(self, cpu, pc, size, name):
+        if name == "Save_SetVariable":
+            if cpu.reg_read(ARGS[0]) == 1:
+                self.restore.append(("clear", cpu.reg_read(ARGS[1])))
+            return
+        if name != "return":
+            expect("field startup caller", cpu.reg_read(UC_ARM_REG_LR), self.after)
+            expect("restore gate", cpu.mem_read(self.story + 0x26, 2), struct.pack("<H", int(self.saved is not None)))
+            self.restore.append("start")
+            if self.saved is not None:
+                # The empty list retains the two exchange flags and starts at the menu return point.
+                self.position("before restore", 0, START if self.menu.empty else (0, 0, 0))
+                npc_angle = self.word(self.actors + 2 * ACTOR_SIZE + 12) & 0xFFFF
+                expect("actor 2 before restore", npc_angle, 0 if self.menu.empty else 0xC000)
+            return
+        self.restore.append("return")
+        if self.saved is None:
+            self.position("menu return", 0, START)
+            return
+        expected = bytearray(self.saved)
+        struct.pack_into("<H", expected, 0x26, 0)
+        expect("restore consumed only variable 1", cpu.mem_read(self.story, STORY_SIZE) == expected, True)
+        expect("saved player angle", struct.unpack_from("<H", expected, 0x480)[0], 17520)
+        models = {}
+        for i in range(20):
+            actor = self.actors + i * ACTOR_SIZE
+            pos, angle = 0x390 + i * 12, 0x480 + i * 2
+            xyz = expected[pos:pos + 12]
+            expect(f"actor {i}", cpu.mem_read(actor, 14), xyz + expected[angle:angle + 2])
+            model = self.word(actor + 0x98)
+            if model:
+                models[i] = model
+                turn = struct.unpack_from("<H", expected, angle)[0] >> 4
+                table = self.addr["data_0209d568"] + 4 * turn
+                sine, cosine = struct.unpack("<hh", cpu.mem_read(table, 4))
+                matrix = struct.pack("<9i", cosine, 0, -sine, 0, 4096, 0, sine, 0, cosine)
+                expect(f"model {i}", cpu.mem_read(model + 0x24, 48), xyz + matrix)
+        expect("attached actors", list(models), [0, 2, 3, 4, 5, 6, 7])
+        expect("distinct models", len(set(models.values())), 7)
+        expect("player position copy", cpu.mem_read(self.actors + 0x100, 12), expected[0x390:0x39C])
+
     def verify(self, reward, collection):
+        clears = [("clear", 0)] * 2 if self.saved is not None else []
+        expect("restore sequence", self.restore, ["start", *clears, "return"])
         self.state = reward.state
         self.vm = reward.vm
-        self.actors = self.addr["data_ov031_021bd348"]
         self.slots = []
         self.actions = []
         self.events = []
@@ -59,14 +120,21 @@ class ExchangeSave(StorySave):
             self.menu.watch(name, self.observe)
         self.cpu.ctl_flush_tb()
 
-        # Walk from the exchange return point to within actor 5's interaction radius.
-        self.position("start", 0, (-61440, 0, 98304))
         self.position("save actor", 5, (86016, 0, 159744))
+        if self.saved is not None:
+            self.position("resumed player", 0, SAVED)
+            self.prompt(B)
+            expect("resumed prompt", (self.events, self.transfers, reward.grants), ([], [], []))
+            self.menu.check_payment(reward.trade)
+            return
+
+        # Walk from the exchange return point to within actor 5's interaction radius.
+        self.position("start", 0, START)
         expect("interaction radius", self.word(self.actors + 5 * ACTOR_SIZE + 0x68), 0xF000)
         for key, frames in ((RIGHT, 43), (DOWN, 27)):
             for _ in range(frames):
                 self.tick(key)
-        self.position("after walk", 0, (42347, 1023, 164670))
+        self.position("after walk", 0, SAVED)
         expect("no automatic save", (self.events, self.transfers, self.commands), ([], [], []))
         story = self.cpu.mem_read(self.story, STORY_SIZE)
         self.prompt(B)
@@ -80,7 +148,7 @@ class ExchangeSave(StorySave):
             ("Save_WriteDirectory", 3), ("Save_SetVariable", 1, 0, 4),
         ])
         self.check_io("save after exchange")
-        self.finish(reward, story, collection)
+        return self.finish(reward, story, collection)
 
     def position(self, name, actor, expected):
         expect(name, struct.unpack("<3i", self.cpu.mem_read(self.actors + actor * ACTOR_SIZE, 12)), expected)
@@ -166,28 +234,28 @@ class ExchangeSave(StorySave):
         self.tick()
         self.returned()
         expect("no further transfers", len(self.transfers), 4)
-        self.reload(collection, saved, reward.cid)
+        return collection, saved
 
-    def reload(self, collection, saved, cid):
-        # Only the backup image crosses to the load replay. Use stale story RAM for retry.
-        with ExitStack() as hooks:
-            reader = StorySave(Replay(self.menu.root), hooks)
-            reader.store(reader.addr["gSaveLockId"], LOCK)
-            for image, index, retry in (
-                (self.snapshots[0], 1, False), (self.snapshots[1], 1, False),
-                (self.backup, 0, True), (self.backup, 0, False),
-            ):
-                reader.backup[:] = image
-                reader.cpu.mem_write(reader.story, bytes(STORY_SIZE))
-                reader.call("Save_SetVariable", VARIABLE, 321)
-                reader.load_copy(index, 0, retry)
-                cards = self.menu.before if index else collection
-                expect("loaded cards", reader.cpu.mem_read(reader.profile + COLLECTION, COLLECTION_SIZE) == cards, True)
-                if retry:
-                    expected = (321, 0, 0, 0)
-                else:
-                    story = self.original_story if index else saved
-                    expect("loaded story", reader.cpu.mem_read(reader.story, STORY_SIZE) == story, True)
-                    expected = (123, 1, 1, 0) if index else (0, int(not cid), int(not cid), 1)
-                keys = (VARIABLE, 0x272E, 0x2730, 1)
-                expect("loaded exchange variables", tuple(reader.call("Save_GetVariable", k) for k in keys), expected)
+    def reload(self, writer, collection, saved):
+        # Start with a new CPU. Only the cartridge images supply game state.
+        language = LANGUAGES.index(self.menu.lang)
+        for image, index, retry in (
+            (writer.snapshots[0], 1, False), (writer.snapshots[1], 1, False),
+            (writer.backup, 0, True), (writer.backup, 0, False),
+        ):
+            self.backup[:] = image
+            self.cpu.mem_write(self.story, bytes(STORY_SIZE))
+            self.call("Save_SetVariable", VARIABLE, 321)
+            self.load_copy(index, 0, retry, language=language)
+            cards = writer.menu.before if index else collection
+            expect("loaded cards", self.cpu.mem_read(self.profile + COLLECTION, COLLECTION_SIZE) == cards, True)
+            expect("loaded language", self.word(self.profile + 0x2438) >> 8 & 7, language)
+            if retry:
+                expected = (321, 0, 0, 0)
+            else:
+                story = writer.original_story if index else saved
+                expect("loaded story", self.cpu.mem_read(self.story, STORY_SIZE) == story, True)
+                flag = int(self.menu.empty)
+                expected = (123, 1, 1, 0) if index else (0, flag, flag, 1)
+            keys = (VARIABLE, 0x272E, 0x2730, 1)
+            expect("loaded exchange variables", tuple(self.call("Save_GetVariable", k) for k in keys), expected)

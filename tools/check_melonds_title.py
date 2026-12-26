@@ -350,7 +350,8 @@ def find_window(user, desktop, pid):
     return found[0] if found else None
 
 
-def capture(root, expected, poses, rows, seconds, hidden=None):
+def run_window(root, seconds, inspect):
+    """Pass native frames to inspect until it returns a result or the timeout expires."""
     user = ct.WinDLL("user32", use_last_error=True)
     kernel = ct.WinDLL("kernel32", use_last_error=True)
     name = "byyp-" + uuid.uuid4().hex
@@ -372,8 +373,6 @@ def capture(root, expected, poses, rows, seconds, hidden=None):
         hwnd = None
         try:
             deadline = time.monotonic() + seconds
-            best = len(expected)
-            frames = {}
             while time.monotonic() < deadline:
                 if kernel.WaitForSingleObject(process, 120) != 258:  # WAIT_TIMEOUT
                     code = wt.DWORD()
@@ -384,27 +383,12 @@ def capture(root, expected, poses, rows, seconds, hidden=None):
                     if hwnd:
                         user.ShowWindow(hwnd, 4)  # SW_SHOWNOACTIVATE on the private desktop
                     continue
-                image = ImageGrab.grab(window=hwnd)
-                screen = image.crop((0, image.height - HEIGHT, WIDTH, image.height))
-                errors = mismatches(screen, expected)
-                best = min(errors, best)
-                if errors == 0:
-                    pixels = screen.load()
-                    for index, pose in enumerate(poses):
-                        counts = bike_counts(pixels, expected, pose)
-                        if counts:
-                            background = check_background(pixels, expected, pose, rows)
-                            if background:
-                                frames[index] = (counts, *background)
-                                break
-                    if len(frames) == 3:
-                        if hidden is not None:
-                            blinks, levels = selection_samples(confirm(user, hwnd), expected, hidden)
-                            print(f"New Game: {blinks} blinks, fade {levels}, both screens black", flush=True)
-                        return list(frames.values())
+                result = inspect(user, hwnd, ImageGrab.grab(window=hwnd))
+                if result is not None:
+                    return result
             if not hwnd:
                 raise SystemExit("no native-size melonDS window on the private desktop")
-            raise SystemExit(f"only {len(frames)} matching bike poses, best menu mismatch count {best}")
+            return None
         finally:
             if hwnd:
                 user.PostMessageW(hwnd, 0x10, 0, 0)  # WM_CLOSE
@@ -412,6 +396,36 @@ def capture(root, expected, poses, rows, seconds, hidden=None):
                 kernel.TerminateProcess(process, 1)
                 kernel.WaitForSingleObject(process, 5000)
             kernel.CloseHandle(process)
+
+
+def capture(root, expected, poses, rows, seconds, hidden=None):
+    best = len(expected)
+    frames = {}
+
+    def inspect(user, hwnd, image):
+        nonlocal best
+        screen = image.crop((0, image.height - HEIGHT, WIDTH, image.height))
+        errors = mismatches(screen, expected)
+        best = min(errors, best)
+        if errors == 0:
+            pixels = screen.load()
+            for index, pose in enumerate(poses):
+                counts = bike_counts(pixels, expected, pose)
+                if counts:
+                    background = check_background(pixels, expected, pose, rows)
+                    if background:
+                        frames[index] = (counts, *background)
+                        break
+            if len(frames) == 3:
+                if hidden is not None:
+                    blinks, levels = selection_samples(confirm(user, hwnd), expected, hidden)
+                    print(f"New Game: {blinks} blinks, fade {levels}, both screens black", flush=True)
+                return list(frames.values())
+
+    result = run_window(root, seconds, inspect)
+    if result is None:
+        raise SystemExit(f"only {len(frames)} matching bike poses, best menu mismatch count {best}")
+    return result
 
 
 def check_title(emulator, rom, languages, seconds, *, select=False):

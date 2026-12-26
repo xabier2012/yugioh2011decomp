@@ -62,6 +62,7 @@ class FieldReward:
             if a != 0xFFFF:
                 self.entries.append((self.tick, a))
         elif name == "Card_AddCopies":
+            expect("grant requires a pending CID", bool(self.cid), True)
             # The display command has already set the picture flag, before ownership changes.
             expected = bytearray(self.trade.paid)
             expected[FLAGS + CARDS[self.cid][0]] |= 2
@@ -149,7 +150,7 @@ class FieldReward:
         ] if cid else [])
         expect("script return", (m.word(self.vm + 0x48) & 0xFFFF, m.word(self.state + 0xC8)), (0x19, 0))
         expect("CID and neighbors", cpu.mem_read(m.variable - 2, 6), struct.pack("<3H", 7, 0, 8))
-        expect("exchange flags", [m.call("Save_GetVariable", key) for key in KEYS[1:]], [int(not cid)] * 2)
+        expect("exchange flags", [m.call("Save_GetVariable", key) for key in KEYS[1:]], [int(m.empty)] * 2)
         expected = bytearray(self.trade.paid)
         if cid:
             index = CARDS[cid][0]

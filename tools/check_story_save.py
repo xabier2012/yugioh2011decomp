@@ -156,11 +156,13 @@ class StorySave:
             raise SystemExit(f"unexpected cartridge contents after commit {step}")
         check("stored DP", struct.unpack_from("<I", self.backup, PROFILES[index] + DUEL_POINTS)[0], amount)
 
-    def load_copy(self, index, amount, retry):
+    def load_copy(self, index, amount, retry, *, language=0):
         """Check the selected cartridge copy without requiring synthetic story markers."""
         self.store(self.addr["gSaveMode"], int(retry))
         self.store(self.addr["gSaveLoadState"], 0)
         self.cpu.mem_write(self.profile, bytes(PROFILE_SIZE))
+        # Save_Load preserves the current language across the profile read.
+        self.store(self.profile + 0x2438, language << 8)
         self.store(self.profile + DUEL_POINTS, 789)
         self.store(self.profile + 0xD4, 2222 | (3333 << 16))
         self.store(self.story + 0x24, 456)

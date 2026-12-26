@@ -1988,6 +1988,10 @@ After the return at 0x19 it checks the collection, the three variables
 and the neighboring halfwords. It then walks to actor 5 and uses
 the [field save prompt](save.md#card-exchange-and-directory-publication)
 on the same machine. The test declines once and then confirms.
+After a [normal load](save.md#restarting-car02-after-a-trade), the
+same dispatcher reaches slot 3 again. Variable 48 is zero in all
+four cases. Check the two exchange flags separately to distinguish
+a completed grant from an empty offer list.
 
 The replay supplies overlay images, cartridge reads, integer square
 roots and signed division. The projection uses a 32-bit denominator.

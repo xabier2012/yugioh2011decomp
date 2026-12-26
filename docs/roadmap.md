@@ -559,8 +559,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     The [field save replay](formats/save.md#card-exchange-and-directory-publication)
     walks to actor 5, cancels and then saves. Loads after the first two
     writes recover the old collection until the directory selects the
-    new one. Check actor restoration after this load and verify the
-    exchange, save and reload in play.
+    new one. [Field restarts](formats/save.md#restarting-car02-after-a-trade)
+    restore 20 actors and seven model transforms with no duplicate grant.
+    [Continue in melonDS](formats/save.md#continue-in-melonds) loads a
+    controlled English save and reaches the save prompt without walking.
+    Verify a trade from a collection earned during play, including
+    the first save and reload.
     The French `tow04` message 61 has only been checked in a separate text
     box. Find its caller.
     Verify which entries run in play before interpreting missing paths

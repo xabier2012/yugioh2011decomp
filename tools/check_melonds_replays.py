@@ -1,4 +1,4 @@
-"""Check a direct deletion in the English Records menu on Windows melonDS 1.1."""
+"""Check deletion and recorded deck details in English Records on Windows melonDS 1.1."""
 
 import argparse
 import ctypes as ct
@@ -13,6 +13,7 @@ from check_display_cells import Machine, expect
 from check_melonds_exchange import STEPS as CONTINUE
 from check_melonds_title import FIRMWARE, HEIGHT, WIDTH, run_window
 from check_replay_choice import READBACK, TAG, seed_replays
+from check_replay_decks import Recorder, read_slots, save_record
 from check_story_save import (
     DIR_SIZE,
     DIRECTORIES,
@@ -34,23 +35,32 @@ HELP = (10, 137, 231, 165)
 DETAIL = (10, 137, 175, 179)
 ROWS = (15, 263, 110, 346)
 QUESTION = (15, 263, 110, 278)
-STEPS = (
+OPEN = (
     *CONTINUE[:4],  # Continue, pack, structure deck and duel disk.
     ("5D's Story", TITLE, 0x515D3645, "Down"),
     ("Duelist Menu", TITLE, 0x738047C9, "Right"),
     ("Records", TITLE, 0x9C4131C7, "A"),
     ("Duel Statistics", HELP, 0xF3034ACE, "Up"),
     ("View Replays", HELP, 0x9AD98FE5, "A"),
+)
+DELETE = (
     ("Guest1", DETAIL, 0xD4B6C42B, "Y"),
     ("cancel deletion", QUESTION, 0x1325190C, "B"),
     ("Guest1", DETAIL, 0xD4B6C42B, "Y"),
     ("confirm deletion", QUESTION, 0x1325190C, "A"),
     ("Guest2", DETAIL, 0xF3AB01B5, "B"),
-    ("return to Records", HELP, 0x9AD98FE5, None),
 )
+# Detail pane and list pixels, including the seven or eight blocks in row one.
+RECORDED = {2: ("Guest6", 0xC47C9EBC, 0xC7E6D251), 4: ("Team1", 0xCB5ADB7B, 0xB38022A6)}
 
 
-def play(root):
+def play(root, count):
+    if count:
+        name, details, row = RECORDED[count]
+        actions = ((name, DETAIL, details, "B"),)
+    else:
+        actions = DELETE
+    steps = (*OPEN, *actions, ("return to Records", HELP, 0x9AD98FE5, None))
     step = 0
     last = 0
 
@@ -58,17 +68,17 @@ def play(root):
         nonlocal step, last
         screen = image.crop((0, image.height - 2 * HEIGHT, WIDTH, image.height)).convert("RGB")
         current = step
-        _, box, expected, _ = STEPS[current]
+        _, box, expected, _ = steps[current]
         if zlib.crc32(screen.crop(box).tobytes()) != expected:
             # During a fade a menu can be visible before it accepts input.
             # Only repeat on the previous screen, never during deletion.
-            if not step or time.monotonic() - last < 3 or STEPS[step - 1][1] == QUESTION:
+            if not step or time.monotonic() - last < 3 or steps[step - 1][1] == QUESTION:
                 return
             current -= 1
-            _, box, expected, _ = STEPS[current]
+            _, box, expected, _ = steps[current]
             if zlib.crc32(screen.crop(box).tobytes()) != expected:
                 return
-        label, box, _, button = STEPS[current]
+        label, box, _, button = steps[current]
         if button == "Down":
             # The menu title can reappear while the game is still saving the unlocks.
             _, icon, selected, _ = CONTINUE[4]
@@ -77,8 +87,11 @@ def play(root):
         if box == DETAIL:
             # The top screen stays visible behind the question. Wait for the
             # uncovered bottom rows, including the sixth slot after deletion.
-            rows = 0xAB10737C if label == "Guest1" else 0xE2B6FEF2
-            if zlib.crc32(screen.crop(ROWS).tobytes()) != rows:
+            if count:
+                area, rows = (15, 211, 217, 346), row
+            else:
+                area, rows = ROWS, 0xAB10737C if label == "Guest1" else 0xE2B6FEF2
+            if zlib.crc32(screen.crop(area).tobytes()) != rows:
                 return
         if button is None:
             return True
@@ -93,7 +106,7 @@ def play(root):
         last = time.monotonic()
 
     if not run_window(root, 120, inspect):
-        raise SystemExit(f"timed out waiting for {STEPS[step][0]}")
+        raise SystemExit(f"timed out waiting for {steps[step][0]}")
 
 
 def cartridge(link, hooks):
@@ -107,7 +120,11 @@ def cartridge(link, hooks):
     return machine, cart
 
 
-def check_replays(emulator, link):
+def initial_save(link, count):
+    if count:
+        cards, files, archives, slots = read_slots(link / "yugioh2011_eur.nds")
+        record = Recorder(link, cards).record(slots[:count])
+        return save_record(link, cards, files, archives, record, choice="save")
     with ExitStack() as hooks:
         machine, cart = cartridge(link, hooks)
         machine.call("Save_ResetDirectory")
@@ -115,7 +132,11 @@ def check_replays(emulator, link):
         records = seed_replays(machine, [3832] * 6)
         expect("write signature", machine.call("Save_WriteSignature"), 0)
         cart.check_io("initial save")
-        saved = bytes(cart.backup)
+        return bytes(cart.backup), records
+
+
+def check_replays(emulator, link, count=0):
+    saved, records = initial_save(link, count)
     with tempfile.TemporaryDirectory(prefix="byyp-replays-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -127,7 +148,7 @@ def check_replays(emulator, link):
         )
         path = root / "test.sav"
         path.write_bytes(saved)
-        play(root)
+        play(root, count)
         output = path.read_bytes()
     expect("save length", len(output), len(saved))
     with ExitStack() as hooks:
@@ -135,16 +156,18 @@ def check_replays(emulator, link):
         cart.backup[:] = output
         expect("normal load", machine.call("Save_Load", limit=5000000), 1)
         expect("valid profile", cart.word(cart.addr["gSaveLoadState"]), 1)
-        # The menu saves the unlocks first. The list publishes a new directory only.
-        expect("generation", cart.word(cart.addr["gSaveDirectoryGeneration"]) & 0xFFFF, 9)
+        # The menu saves the unlocks first. Deletion publishes one more directory.
+        expect("generation", cart.word(cart.addr["gSaveDirectoryGeneration"]) & 0xFFFF, 3 if count else 9)
         expect("selected copies", cart.transfers[:4], [
             ("read", DIRECTORIES[0], DIR_SIZE), ("read", DIRECTORIES[1], DIR_SIZE),
             ("read", PROFILES[0], PROFILE_SIZE), ("read", STORIES[1], STORY_SIZE),
         ])
-        expect("load reads", len(cart.transfers), 169)
-        expect("replay count", machine.call("Save_CountType5"), 5)
-        expect("free blocks", machine.call("Save_CountAvailableBlocks"), 40)
-        for i, (record, tag) in enumerate(records[1:]):
+        reads, free = {0: (169, 40), 2: (22, 183), 4: (23, 182)}[count]
+        retained = records if count else records[1:]
+        expect("load reads", len(cart.transfers), reads)
+        expect("replay count", machine.call("Save_CountType5"), len(retained))
+        expect("free blocks", machine.call("Save_CountAvailableBlocks"), free)
+        for i, (record, tag) in enumerate(retained):
             expect("payload size", machine.call("Save_GetList5EntrySize", i), len(record))
             machine.cpu.mem_write(TAG, b"\xFF")
             machine.cpu.mem_write(READBACK, b"\xA5" * (len(record) + 1))
@@ -155,16 +178,19 @@ def check_replays(emulator, link):
         expect("reads only", all(kind == "read" for kind, _, _ in cart.transfers), True)
         expect("unchanged after load", cart.backup == output, True)
         cart.check_io("read emulator save")
-    print(f"{link} melonDS OK: Continue, Records, Y B, Y A, Guest2 through Guest6, 40 free blocks")
+    result = f"{count} decks, {RECORDED[count][0]}, turn 100" if count else "Y B, Y A, Guest2 through Guest6"
+    print(f"{link} melonDS OK: Continue, Records, {result}, {free} free blocks")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("emulator", type=Path)
     parser.add_argument("links", type=Path, nargs="+")
+    parser.add_argument("--decks", action="store_true", help="show two recorded layouts instead of deleting a row")
     args = parser.parse_args()
     for link in args.links:
-        check_replays(args.emulator, link)
+        for count in ((2, 4) if args.decks else (0,)):
+            check_replays(args.emulator, link, count)
 
 
 if __name__ == "__main__":

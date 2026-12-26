@@ -180,6 +180,43 @@ For the first one, filling the three padding bytes in the allocated
 buffer with 0x69 makes all three visible in the log. The stored
 length stays 637. The padding comes from RAM outside the payload.
 
+#### Decks and actions in a replay
+
+The [overlay 3 check](../shift.md#recording-and-reading-replay-decks)
+uses offsets from the **start of the record**, including its length
+word. The list detail routine at 0x0214F308 instead adds four to the
+record pointer before reading fields. Integers are little-endian.
+
+| Offset | Size | Contents |
+| --- | ---: | --- |
+| 0x000 | 4 | Length written by `DuelSetup_Update` after the duel |
+| 0x004 | 4 | Offset to the first action, relative to this word |
+| 0x008 | 4 | Bytes from game state +0xF58 and +0xF88, then the halfword at +0x12AA |
+| 0x00C | 4 | Original duel mode |
+| 0x010 | 0xEC | Four languages and four 58-byte player names from setup +0xF8 |
+| 0x0FC | 0x76 | Two languages and two 58-byte team names from setup +0x314 |
+| 0x174 | 0xA4 | Setup +0x38C through +0x42F |
+| 0x218 | 8 | First two words of the initial duel state |
+| 0x224 | 16 | Month, day, hour and minute, each a word |
+| 0x234 | 4 | Zero-based turn at cleanup |
+| 0x238 | 8 | Four unsigned 16-bit lengths, one per deck slot |
+| 0x240 | Variable | [Packed decks](#packed-decks) in slot order, with no gaps between them |
+
+If the lengths sum to *n*, the word at +0x004 is 0x23F + *n*.
+The first action therefore starts at +0x243 + *n*. Three zero
+bytes separate the packed decks from the actions, even when the
+first action is unaligned. For lengths 93, 108, 105 and 108 the
+first action is at +0x3E1. Two two-byte phase changes bring the
+length to 997 bytes. The two-player example uses just the first
+two lengths and reaches 784 bytes. The list rounds the 997-byte
+copy to 1,000 bytes in memory.
+
+The list counts nonzero lengths. With at most two it shows the
+second player for a zero word at +0x21C and the first otherwise.
+With more than two it shows the second team for an even value and
+the first for an odd value. These selectors use the stored header,
+independently of the names inside the compressed decks.
+
 #### Publishing a replay deletion
 
 The [deletion cases](../shift.md#replay-deletion-and-return-to-the-duel)
@@ -544,9 +581,13 @@ bit first, with trailing zero bytes omitted. The writer rounds lengths 125-127
 up to 128. `Save_UnpackDeck` (0x0202e968) puts non-side Fusion and Synchro
 cards in the extra deck.
 
-The original writes a zero-based marker but subtracts one from a nonzero marker
-when reading it. It also reads the first index when packing an empty deck. Both
-behaviors are preserved in the reconstruction.
+The pairwise swaps can reorder a main and a side copy with the same
+index. This affects the bitmap. The writer stores the last matching
+zero-based position for the marker. For a nonzero marker the reader
+returns the property index at the **previous** position.
+A zero marker decodes as zero. The writer also reads the first index
+when packing an empty deck. The [replay writer](#decks-and-actions-in-a-replay)
+skips a slot whose main deck is empty.
 
 ## Downloads
 

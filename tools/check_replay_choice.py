@@ -18,7 +18,7 @@ def seed_replays(m, sizes):
     """Write distinct, displayable list entries through the linked save code."""
     records = []
     for i, size in enumerate(sizes):
-        # The list reads the second name, its language, a timestamp and a zero-based turn.
+        # A zero at +0x21C and no packed decks select the second player name.
         record = bytearray(size)
         struct.pack_into("<I", record, 0, size)
         record[0x11] = 1
@@ -90,20 +90,26 @@ class ReplayChoice:
             cpu.mem_write(finger + 0x24, struct.pack("<4I", down, down, down, not down))
         expect("prompt dispatcher", m.call_entry(m.word(m.game), limit=5000000), 0)
 
-    def prepare(self, choice):
+    def prepare(self, choice, *, record=None):
         m, cpu = self.m, self.cpu
         # Keep the actual length from cleanup. Use a distinct synthetic payload
         # to catch a shifted copy or damage outside the timestamp.
         length = self.length
-        self.data = struct.pack("<I", length) + bytes((i * 37 + 5) & 255 for i in range(length - 4))
-        cpu.mem_write(self.log + 4, self.data[4:])
+        captured = record is not None
+        if not captured:
+            record = struct.pack("<I", length) + bytes((i * 37 + 5) & 255 for i in range(length - 4))
+            cpu.mem_write(self.log + 4, record[4:])
+        else:
+            expect("captured replay", cpu.mem_read(self.log, length) == record, True)
+        self.data = record
         self.needed = (length + 4 + 127) // 128
         self.request = 5 | self.needed << 8 | (int(m.phase == 0) << 16)
         # A fresh directory has 190 available blocks. Fill it through the
         # linked writer, including the list metadata and directory copies.
         sizes = {
             "touch-save": [30] * 6 + [5],
-            "append": [30] * 5 + [10],
+            # Leave room for overlay 46's map scratch buffer on the test heap.
+            "append": [6] * 6 if captured else [30] * 5 + [10],
             "manage": [30] * 6 + ([] if length == 0xEF8 else [6]),
             "decline": [30] * 6 + [6],
         }.get(choice, [])
@@ -220,7 +226,7 @@ class ReplayChoice:
             self.tick()
             expect("return to setup", m.word(m.game), m.addr["DuelSetup_Update"] | 1)
             expect("release and return", m.stage3[-2:], ["Card_FreeAll", "Overlay_SetCallback"])
-        # The resumed prompt checks the complete transfer sequence and a fresh Save_Load.
+        # When the caller also saved a story, it checks a fresh Save_Load itself.
         if resumed:
             return
         if not writing:

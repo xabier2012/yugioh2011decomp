@@ -347,8 +347,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    follows expiry in the manager and list, including the last tick
    that can cancel a deletion. [Starting playback](shift.md#starting-a-replay-from-the-list)
    follows three copies through mode 13 and the overlay 3 load.
-   Verify the deck and action stream of a recorded duel and the
-   timed return after an actual duel.
+   The [deck check](shift.md#recording-and-reading-replay-decks)
+   records two or four decks, reloads the cartridge and replays
+   two phase changes. Follow the remaining action types, playback
+   termination and the timed return after a full duel in game.
    Find the producers for 397 and 398.
    Verify the timeout, other effects and both cards in play.
    Check whether a full queue is reachable in play. The producer of

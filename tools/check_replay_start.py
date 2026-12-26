@@ -28,6 +28,9 @@ class StartReplay(ReplayList):
         self.index = index
         self.events = []
 
+    def visible_name(self):
+        return f"@xGuest{self.index + 1}".encode("ascii")
+
     def observe_start(self, cpu, pc, size, name):
         m = self.m
         a, b, c = (cpu.reg_read(reg) for reg in ARGS[:3])
@@ -55,7 +58,7 @@ class StartReplay(ReplayList):
                     self.tick(0x40)
                     self.tick()
                 expect("page and row", self.words(self.work, 0x474, 0x478), (1, self.index - 1))
-                expect("visible name", self.names[-1], f"@xGuest{self.index + 1}".encode("ascii"))
+                expect("visible name", self.names[-1], self.visible_name())
             for name in ("Save_GetList5EntrySize", "MIi_CpuCopyFast", "DuelSetup_ResetStory", "Overlay_SetCallback"):
                 hooks.callback(cpu.hook_del, self.path.hook(name, self.observe_start))
             cpu.ctl_flush_tb()
@@ -80,8 +83,8 @@ class StartReplay(ReplayList):
         size = len(record)
         padded = (size + 3) & ~3
         ptr = self.buffers[self.index]
-        # Distinguish the three bytes of heap padding after Guest2 from
-        # the guard in the shared log. Never change the cartridge payload.
+        # Distinguish heap padding after an odd-length entry from the
+        # guard in the shared log. Never change the cartridge payload.
         tail = b"\x69" * (padded - size)
         if tail:
             cpu.mem_write(ptr + size, tail)

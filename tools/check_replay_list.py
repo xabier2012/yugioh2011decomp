@@ -21,7 +21,7 @@ WINDOWS = {
 }
 
 
-def direct_list(path, root, table, *, deletion=None):
+def direct_list(path, root, table, *, deletion=None, cartridge=None):
     """Cover an invalid remembered index and the last of seven records."""
     m = path.m
     # The direct paths skipped the earlier prompt and its CPU graphics setup.
@@ -32,9 +32,19 @@ def direct_list(path, root, table, *, deletion=None):
         save = StorySave(m, hooks, cartridge_only=True, allow_empty_reads=m.phase == 19)
         m.store(m.addr["gSaveLockId"], LOCK)
         m.call("Save_ResetDirectory")
-        if deletion:
-            expect("initial story", m.call("Save_CommitStory", limit=5000000), 0)
-        records = seed_replays(m, SIZES if m.phase == 19 else ())
+        if cartridge is None:
+            if deletion:
+                expect("initial story", m.call("Save_CommitStory", limit=5000000), 0)
+            records = seed_replays(m, SIZES if m.phase == 19 else ())
+        else:
+            image, records = cartridge
+            save.backup[:] = image
+            expect("load cartridge", m.call("Save_Load", limit=15000000), 1)
+            expect("valid profile", m.word(m.addr["gSaveLoadState"]), 1)
+            expect("directory generation", m.word(m.addr["gSaveDirectoryGeneration"]) & 0xFFFF, 1 + len(records))
+            expect("replay count", m.call("Save_CountType5"), len(records))
+            expect("no repair writes", all(kind == "read" for kind, _, _ in save.transfers), True)
+            expect("immutable cartridge", save.backup == image, True)
         save.check_io("seed list")
         save.transfers.clear()
         m.cpu.mem_write(m.game + 0x1C7C, b"\x06")
@@ -153,10 +163,10 @@ class ReplayList:
     def brightness(self, expected):
         expect("list brightness", self.words(0x0400006C, 0, 0x1000), (expected, expected))
 
-    def windows(self, end):
+    def windows(self, end, *, expected=None):
         regions = ((0x06014040, 0x1A80), (0x06200000, 0x20000))
         actual = tuple(zlib.crc32(self.cpu.mem_read(base, size)) for base, size in regions)
-        expect("list windows", actual, WINDOWS[self.m.phase][end])
+        expect("list windows", actual, expected or WINDOWS[self.m.phase][end])
 
     def choose(self):
         m = self.m

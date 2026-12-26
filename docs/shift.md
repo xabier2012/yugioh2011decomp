@@ -4715,6 +4715,56 @@ three links the check rejected nine changes per link, including a
 wrong index, missing alignment, a reversed manager check, changes
 to the copy and guard, and a lost log during the transition.
 
+#### Recording and reading replay decks
+
+```sh
+python tools/check_replay_decks.py build/eur build/eur/shift-ov003 build/eur/shift-handoff
+```
+
+The [deck check](../tools/check_replay_decks.py) takes four decks
+from the first ROM and runs the linked overlay 3 code for each
+build. It checks the first two targets of the table at 0x0228FAA8.
+The sections at 0x02142CF8–0x0214303C and 0x02144D40–0x02145030
+handle the [deck stream and header](formats/save.md#decks-and-actions-in-a-replay).
+The end addresses are exclusive. Both sections skip modes 8–12.
+They also skip flags 1 and 3 at game state +0xF58 when the halfword
+at +0x12AA is zero. The first leaves the log intact. The second
+clears both pointers and preserves the action count.
+
+For recording, setup +0xBC selects two or four slots. An empty main
+deck contributes no bytes. The check compares all 0xEFC bytes with
+a Python encoder, including repeated cards in both main and side,
+the side bitmap and the three bytes before the actions. It checks
+the sorted live decks separately. Mode 13 reads all four lengths.
+An empty slot keeps its original deck and only three or four nonzero
+lengths set +0xBC. The second section restores the original mode,
+sets phase 17 and resets the cursor and action count.
+
+Five layouts cover full and sparse slots. Each records two
+[phase changes](#phase-selection-and-playback) through 0x0224C4CC
+and reads them through 0x0219E684. The wrong player or request
+mode leaves the cursor stationary. The matching request consumes
+two bytes, increments the count and applies the slot to the current
+player. The resulting four bytes are `07 01 87 02`.
+
+The two complete layouts also pass through the linked cleanup and
+save prompt. The check supplies a turn count and clock, commits a
+story and appends the captured log after six shorter entries. A new
+CPU runs `Save_Load` on that cartridge and opens the Spanish list
+at the seventh row. It checks the displayed player or team, the
+[mode 13 handoff](#starting-a-replay-from-the-list), both decks or
+all four, and the two actions again. This path uses the linked heap
+and card file readers. The isolated encoder checks use a test heap
+and supply the card tables at file load. These are controlled
+snapshots with simulated backup transfers. They skip rendering the
+duel, playing a full turn and the intervening network traffic.
+
+On the base, `shift-ov003` and `shift-handoff` links, the checks
+rejected 24 mutations each. These included a changed length, bitmap,
+padding, initial word, cursor, table target, marker, phase slot and
+player bit. Damage to a stored deck also made the list lose the entry
+during directory repair.
+
 #### Deleting a replay in melonDS
 
 On Windows with melonDS 1.1, Unicorn and Pillow, run the
@@ -4737,6 +4787,29 @@ their tags match Guest2 through Guest6 and 40 blocks are free.
 
 This exercises direct deletion from the menu. The managed return
 to a pending duel save is covered by the linked-code checks above.
+
+#### Recorded deck details in melonDS
+
+```sh
+python tools/check_melonds_replays.py path/to/melonDS.exe build/eur build/eur/shift-ov003 build/eur/shift-handoff --decks
+```
+
+This option creates a separate signed save for each of the two
+[recorded layouts](#recording-and-reading-replay-decks). Each
+contains just the captured replay. On Windows with melonDS 1.1 the
+check opens Continue → Records → View Replays in English. It checks
+the detail panel and the visible rows against base ROM pixels.
+
+| Decks | Displayed name | Blocks | Free after returning to Records |
+| ---: | --- | ---: | ---: |
+| 2 | Opponent's Name, Guest6 | 7 | 183 |
+| 4 | Tag Team Name, Team1 | 8 | 182 |
+
+Both entries show 12/25 18:52 and turn 100. After B returns to
+Records, the linked reader opens the resulting save, checks
+generation 3, profile 0 and story 1 and compares every byte of the
+entry and its tag. This covers display and retention in the emulator.
+The action dispatcher runs separately in Unicorn.
 
 #### Hand card previews
 

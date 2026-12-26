@@ -2,7 +2,6 @@
 """Run the BYYP road and gimmick loaders in Unicorn against a link and test ROM."""
 
 import argparse
-import math
 import re
 import struct
 from pathlib import Path
@@ -11,6 +10,7 @@ import lz
 import pac
 import race_gimmick
 import race_road
+from check_map_models import math_result
 from check_shift import check, overlays
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
@@ -22,6 +22,45 @@ from unicorn.arm_const import (
     UC_ARM_REG_R3,
     UC_ARM_REG_SP,
 )
+
+
+def road_at(cpu, addresses, loaded, point):
+    """Run the vertical segment test and return the table and row, or None on a miss."""
+    scratch = 0x022F0000
+    sentinel = 0xDEADBEEF
+    cpu.mem_write(scratch, struct.pack("<3iII", *point, sentinel, sentinel))
+    cpu.reg_write(UC_ARM_REG_R0, scratch)
+    cpu.reg_write(UC_ARM_REG_R1, scratch + 12)
+    cpu.reg_write(UC_ARM_REG_R2, scratch + 16)
+    cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
+    cpu.reg_write(UC_ARM_REG_LR, 0x023F8001)
+    cpu.emu_start(addresses["func_ov029_0215d414"], 0x023F8000, count=3000000)
+    check("road lookup return", cpu.reg_read(UC_ARM_REG_PC), 0x023F8000)
+    descriptor, row = struct.unpack("<II", cpu.mem_read(scratch + 12, 8))
+    if not cpu.reg_read(UC_ARM_REG_R0):
+        check("untouched descriptor", descriptor, sentinel)
+        check("untouched row", row, sentinel)
+        return None
+    check("road lookup success", cpu.reg_read(UC_ARM_REG_R0), 1)
+    table, remainder = divmod(descriptor - addresses["data_ov029_0217deec"], 0x6C)
+    if remainder or not 0 <= table < len(loaded) or row + 1 >= race_road.row_count(loaded[table][2]):
+        raise SystemExit(f"invalid road hit at {point}: descriptor {descriptor:#x}, row {row}")
+    return table, row
+
+
+def placements(cpu, addresses, loaded, course, tables):
+    """Include every random candidate and the final lookup point of each polygon."""
+    path = f"/race/racegimmickdata{course}.lzbin"
+    slots = race_gimmick.decode(lz.decompress(tables[path]))
+    hits = {}
+    for slot, objects in slots.items():
+        for index, obj in enumerate(objects):
+            point = obj[-1] if slot == "0" else obj
+            hit = road_at(cpu, addresses, loaded, point)
+            if hit is None:
+                raise SystemExit(f"{path} slot {slot} point {index} {point}: no road found")
+            hits[int(slot), index] = hit
+    return hits
 
 
 def successors(tables, index):
@@ -155,11 +194,10 @@ def check_gimmicks(cpu, addresses, word, state, loaded, tables):
     return total
 
 
-def run(root: Path, image: Path) -> int:
-    # The optional image supplies only the data. Code and addresses must
-    # both come from the selected link, even when overlays have moved.
+def check_archive(root, archive, *, verify_points=False, first_course=None, locate=None, image=None):
+    # The archive supplies only the data. Code and addresses must both
+    # come from the selected link, even when overlays have moved.
     table = overlays((root / "yugioh2011_eur.nds").read_bytes())
-    archive = pac.nitrofs_files(image.read_bytes())[race_road.ARCHIVE]
     tables_by_path = {
         "/race/" + name: blob
         for name, blob in pac.parse_pac(archive)
@@ -186,11 +224,9 @@ def run(root: Path, image: Path) -> int:
     def word(address):
         return struct.unpack("<I", cpu.mem_read(address, 4))[0]
 
-    def square_root(uc, access, address, size, value, user_data):
-        operand = int.from_bytes(uc.mem_read(0x040002B8, 8), "little")
-        uc.mem_write(address, struct.pack("<I", math.isqrt(operand)))
-
-    cpu.hook_add(UC_HOOK_MEM_READ, square_root, begin=0x040002B4, end=0x040002B4)
+    # The low-word read supplies both halves of the signed quotient.
+    for port in (0x040002B4, 0x040002A0):
+        cpu.hook_add(UC_HOOK_MEM_READ, math_result, begin=port, end=port)
 
     def hook(uc, pc, size, user_data):
         nonlocal cursor
@@ -221,6 +257,7 @@ def run(root: Path, image: Path) -> int:
     entries = addresses["data_ov029_0217deec"]
     total = 0
     links = 0
+    points = 0
     visited = set()
     for course in range(1, 7):
         cursor = 0x02300000
@@ -249,25 +286,51 @@ def run(root: Path, image: Path) -> int:
             for slot in (0, 1):
                 target = entries + targets[slot] * 0x6C if slot < len(targets) else 0
                 check(f"{path} successor {slot}", word(entry + 0x10 + 4 * slot), target)
+        if verify_points:
+            hits = placements(cpu, addresses, loaded, course, tables_by_path)
+            points += len(hits)
+        if locate and course == locate[0]:
+            hit = road_at(cpu, addresses, loaded, locate[1:])
+            if hit is None:
+                raise SystemExit(f"course {course} at {locate[1:]}: no road found")
+            table_index, index = hit
+            print(f"{root} at {locate[1:]}: {course:02}_{table_index:02} row {index}")
+        if course == 1 and first_course:
+            first_course(cpu, addresses, loaded)
+    if verify_points:
+        print(f"{root} OK: {points} placement points on roads across six courses")
     expected = visited | {f"/race/racegimmickdata{i}.lzbin" for i in range(7)}
     if expected != tables_by_path.keys():
         raise SystemExit(f"unexpected race tables: {expected ^ tables_by_path.keys()}")
     cursor = 0x02300000
     objects = check_gimmicks(cpu, addresses, word, state, loaded, tables_by_path)
     print(f"{root} OK: 7 gimmick tables, {objects} objects with fixed random input")
+    source = f"{root} with {image}" if image else root
     print(
-        f"{root} with {image} OK: 6 courses, {len(visited)} road tables, "
+        f"{source} OK: 6 courses, {len(visited)} road tables, "
         f"{total} records, {links} links"
     )
     return links
+
+
+def run(root: Path, image: Path, *, verify_points=False, locate=None) -> int:
+    archive = pac.nitrofs_files(image.read_bytes())[race_road.ARCHIVE]
+    return check_archive(root, archive, verify_points=verify_points, locate=locate, image=image)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="linked build directory")
     parser.add_argument("--rom", type=Path, help="use PAC data from an edited ROM")
+    parser.add_argument("--placements", action="store_true", help="check every point against the loaded roads")
+    parser.add_argument("--locate", nargs=4, type=int, metavar=("COURSE", "X", "Y", "Z"),
+                        help="report the road table and row for a signed integer position")
     args = parser.parse_args()
-    run(args.root, args.rom or args.root / "yugioh2011_eur.nds")
+    if args.locate and (
+        not 1 <= args.locate[0] <= 6 or not all(-(1 << 31) <= v < 1 << 31 for v in args.locate[1:])
+    ):
+        parser.error("expected a course from 1 to 6 and three signed 32-bit coordinates")
+    run(args.root, args.rom or args.root / "yugioh2011_eur.nds", verify_points=args.placements, locate=args.locate)
 
 
 if __name__ == "__main__":

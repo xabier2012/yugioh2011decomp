@@ -9,7 +9,7 @@ import run_regressions as runs
 def test_full_matrix():
     jobs = runs.plan("full", "emu")
     assert len(runs.LINKS) == len(set(runs.LINKS)) == 19
-    assert len(jobs) == 350
+    assert len(jobs) == 355
     writes, = [job for job in jobs if job.name == "story_writes"]
     assert writes.links == runs.STORY and "--all-languages" in writes.args
     assert runs.output_error(writes, "\n".join(f"{link} OK (jegfisk)" for link in writes.links))
@@ -42,6 +42,16 @@ def test_missing_artifact(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     with pytest.raises(ValueError, match="missing"):
         runs.preflight(runs.plan("smoke", None), None)
+
+
+def test_race_edge_requires_both_placement_checks():
+    job = next(job for job in runs.cpu_jobs() if job.name == "race_edge.eur")
+    rows = []
+    for link in job.links:
+        rows.append(f"{link} OK: slot 5 row 35, off-road rejection, row 10 after widening, 42 links")
+        rows.extend([f"{link} OK: 81 placement points on roads across six courses"] * 2)
+    assert not runs.output_error(job, "\n".join(rows))
+    assert runs.output_error(job, "\n".join(rows[:-1]))
 
 
 def test_incomplete_results():

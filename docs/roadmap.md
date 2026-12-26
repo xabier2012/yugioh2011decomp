@@ -30,8 +30,9 @@ The field controller accepts the trap at 1,500 LP in the edited link and leaves
 it set in the original. A [deck redirect](formats/cards.md#change-narumis-opening-hand)
 changes Narumi's opening hand in ARM. A [new story command](formats/rpg_ws.md#insert-a-write-before-a-wait)
 grows the final scene by 16 bytes. Its variable survives the credits save
-in melonDS. Next, test how a [road edit](formats/race.md#edit-a-road)
-affects placement on a connected course.
+in melonDS. A [road edit](formats/race.md#widen-a-road-and-move-an-object)
+now lets the ARM constructor place an object beyond the original edge.
+Next, identify a playable route to the first course and verify the object in a race.
 
 ## Phase 0 — Groundwork (done)
 
@@ -732,7 +733,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     successor links.
 67. [Race gimmick tables](formats/race.md#edit-gimmick-tables) expose
     all seven files, including the three empty tables and the nested
-    polygons in course 1. Test placements and road edits during a race.
+    polygons in course 1. The [placement check](formats/race.md#check-a-position)
+    tests all 81 lookup points, including random candidates. Test the
+    combined road and object edit during a race.
 68. The [RPG font editor](formats/rpg_font.md) maps all 3,563 codes
     in overlay 31 to a PNG sheet. The ARM loader accepts a changed glyph.
     Trace the drawing routine and verify the result on screen.

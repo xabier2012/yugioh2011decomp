@@ -27,7 +27,7 @@ STORY = (BASE, f"{BASE}/shift-ov031", f"{BASE}/shift-handoff")
 LANGUAGES = ("story_scenes", "story_credits", "story_maps")
 BATCHED = (
     "tasks", "adhoc", "slot2_serial", "save_notices", "format", "duel_notice_exit",
-    "duel_notice_link", "story_save", "story_save_menu", "replay_decks", "deck_redirect",
+    "duel_notice_link", "story_save", "story_save_menu", "replay_decks", "deck_redirect", "race_edge",
 )
 SINGLE = (
     "last_turn_battle", "replay_lp", "last_turn", "replay_turns", "replay_actions",
@@ -154,6 +154,7 @@ def output_error(job, output):
             return "missing Continue after map changes"
     elif job.links:
         markers = {
+            "race_edge": "slot 5 row 35, off-road rejection, row 10 after widening, 42 links",
             "story_writes": "variable 79 restored from the credits save",
             "deck_redirect": "4 story deals, row 22 redirected, player and row 23 unchanged",
             "adhoc": "receive queue wrap", "transition": "50 indices", "duel_cleanup": "3 deletion cases",
@@ -169,6 +170,8 @@ def output_error(job, output):
             if not any(line.startswith(link + " ") and marker in line and markers.get(check, "") in line
                        for line in lines):
                 return f"missing result for {link}"
+            if check == "race_edge" and lines.count(f"{link} OK: 81 placement points on roads across six courses") != 2:
+                return f"missing original or edited road placements for {link}"
             if "--all-languages" in job.args and not any(
                 line.startswith(link + " OK (jegfisk)") for line in lines
             ):

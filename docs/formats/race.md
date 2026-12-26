@@ -32,8 +32,8 @@ the stored integers, including small differences from an ideal midpoint.
 | Offset | CSV prefix | Evidence |
 | --- | --- | --- |
 | 0x00, 0x0C, 0x18 | `axis0`, `axis1`, `axis2` | The first nine values resemble fixed-point basis vectors with 4096 as one. Their precise orientation and scale are open. |
-| 0x24, 0x30 | `edge_a`, `edge_b` | The loader compares components X and Z at each edge to find the next table. Which side each edge represents in play is open. |
-| 0x3C | `center` | Across all 29,073 components, A + B − 2 × center ranges from −4 to +2. Its exact use during a race is open. |
+| 0x24, 0x30 | `edge_a`, `edge_b` | The loader compares components X and Z at each edge to find the next table. [Road lookup](#check-a-position) also uses both edges to place objects. Which side each edge represents in play is open. |
+| 0x3C | `center` | Across all 29,073 components, A + B − 2 × center ranges from −4 to +2. The [type 4 constructor](#widen-a-road-and-move-an-object) subtracts the selected center from the object position. |
 
 In overlay 29, 0x0215CC44 formats
 `Data_arc_pac2/race/raceRoadDataTbl%02d_%02d.bin`. Overlay 28 at
@@ -67,6 +67,75 @@ last row of `raceroaddatatbl01_00.lzbin.csv` removes the link to
 `shift-handoff` builds. Restoring the value restores the link.
 This checks the loader in isolation. Driving an edited course in
 melonDS remains open.
+
+## Check a position
+
+Use the [linked road lookup](../../tools/check_race.py) before moving an
+object. Give `--locate` a course number (1–6) and signed X, Y, Z integers
+in the same units as the [gimmick JSON](#edit-gimmick-tables).
+
+```sh
+python tools/check_race.py build/eur --placements --locate 1 -2944496 1310721 18726991
+```
+
+This point resolves to table `01_00`, row 35 in the original game.
+A miss exits with `no road found`. Use `--placements` to test every
+ordinary point, including candidates the random selection can skip, and
+the last point of each slot 0 polygon. The original has 81 such positions
+across the six courses. This count excludes the remaining polygon points
+and file 0, which has no corresponding road tables. The separate loader
+test selects 73 objects with a fixed random input.
+
+**Verified in ARM.** The function at 0x0215D414 in overlay 29 looks for a
+road under a vertical segment from Y + 0x14000 to Y − 0x14000. For each
+table, 0x0216D3F0 calls 0x0216D05C on consecutive rows. The first hit
+writes the descriptor and zero-based index of the first row in the pair.
+A miss returns zero without overwriting either output. The check runs
+these functions with the linked road data, supplying file reads, hardware
+square root and signed division. A hit checks placement only. It cannot
+establish vehicle handling, object collisions or clearance.
+
+## Widen a road and move an object
+
+The following example moves one fixed object into a strip that originally
+falls outside the road. It changes two files in `RACE.pac`.
+
+| Input | Change |
+| --- | --- |
+| `roads/raceroaddatatbl01_00.lzbin.csv` | On rows with index 10 and 11, set `edge_a_z` from 19210240 to 19218432. Leave the centers and the opposite edge unchanged. |
+| `gimmicks/racegimmickdata1.lzbin.json` | Replace the first point of `slots["5"]` with `[-862550, 1310721, 19214336]`. Keep the other points in order. |
+
+Start with [clean PAC inputs](pac.md#build-a-rom-from-the-extracted-members).
+Use a new directory. The [example](../../tools/check_race_edge.py) writes
+both edited files for you. It also checks the original, the object moved
+alone and the combined edit in memory. **Keep the object-only case out of
+play.** The game reaches a call to `OS_Terminate` if this lookup fails.
+
+```sh
+ninja mod pac-sha1
+python tools/check_race_edge.py build/eur/mod --export extract/eur_pac/wider
+python tools/configure.py eur --race-roads extract/eur_pac/wider/roads --race-gimmicks extract/eur_pac/wider/gimmicks
+ninja pac
+python tools/check_race.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --placements --locate 1 -862550 1310721 19214336
+python tools/check_race_edge.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+Expect row **10** on `01_00`, 81 successful lookups and all 42 successor
+links. The last command requires exactly the example edits in NitroFS.
+For other edits, use the general `--placements` check. To restore a clean
+configuration, run `python tools/configure.py eur` followed by
+`ninja pac-sha1`. Reapply any previous editor options you want to keep.
+
+**Evidence and limits.** The test starts the object loader at 0x021751C8,
+checks the request for `race_gim10.lznsbmd` and follows the first type 4
+object into its constructor at 0x02174194. Model creation and the first six
+ordinary objects are intercepted. The call at 0x0217420C uses the actual road
+lookup. On success, the test follows the descriptor and index through the
+subtraction of the selected center at 0x02174258. On failure it stops before
+the termination call at 0x02174218. At the midpoint of rows 10 and 11 the
+new edge passes and one unit farther fails. Rows 3 and 20, edge B and two
+out-of-height probes serve as controls. The edited course still needs a
+driving test in melonDS.
 
 ## Edit gimmick tables
 
@@ -113,7 +182,7 @@ a 32-bit count. The type table at 0x0217DC80 maps slot N to N − 1.
   point, which repeats the first in all three groups, and uses the final
   point for road lookup. The editor preserves these independently.
 
-The ARM test fixes `rand` at 99, substitutes resource setup, road lookup,
+The slot traversal test fixes `rand` at 99, substitutes resource setup, road lookup,
 intersection and ordinary object construction, and checks polygon data,
 constructor arguments and total counts. It observed 73 objects across
 the original tables and 74 after the insertion in both the base and

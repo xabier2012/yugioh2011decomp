@@ -35,8 +35,12 @@ ARM checks. Use `--suite melonds` with `--emulator` for the emulator checks alon
 
 | Group | Coverage |
 | --- | --- |
-| Python and ARM | 339 jobs including pytest, Thumb switches and the checks across the reference link, mod and 17 [shift layouts](../tools/link_layout.py). Selected transitions and replay startup paths run on subsets. Scenes, credits and maps use all seven script languages. |
+| Python and ARM | 344 jobs including pytest, Thumb switches and the checks across the reference link, mod and 17 [shift layouts](../tools/link_layout.py). Selected transitions and replay startup paths run on subsets. Scenes, credits and maps use all seven script languages. |
 | melonDS | 11 serial jobs covering boots, title selection, replay deletion, decks, turns, Last Turn, trade, map edits, credits and Continue. |
+
+Use `--first race_edge.eur` for the first of five [race placement](formats/race.md#widen-a-road-and-move-an-object)
+batches. All 19 links check the original and widened roads, plus the failure
+path when only the object moves. Test the separate PAC build with `--rom`.
 
 Use `--first story_writes` to prioritize the [new script command](formats/rpg_ws.md#insert-a-write-before-a-wait).
 This job checks the write and credits save in seven languages on the reference,

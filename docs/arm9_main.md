@@ -39,7 +39,7 @@ ad-hoc network module [open](code_progress.md#current-map).
 | 0x020080B0–0x020096B8 | ARM | [KT_NET_SIO packets](#packet-exchange) | diagnostic strings, callbacks and linked exchange | verified behavior, ownership open |
 | 0x020096B8–0x02009A78 | Thumb | [Frame task manager](#frame-task-manager) | startup, four registration callers and two overlay 6 cleanup sites | verified |
 | 0x02009A78–0x02009CC4 | Thumb | [Ad-hoc wireless helpers](#ad-hoc-wireless-helpers) | 145 direct calls and four `ADHOC:` diagnostics | verified use, ownership open |
-| about 0x02009cc4-0x0200ca40 | Thumb | `kt_net_adhoc.c`, `kt_net_adhoc_call.c`, `kt_net_adhoc_wmapi.c`: an ad-hoc wireless module that keeps its source file names for error reports | 52 of the 101 functions from 0x02009cc4 to 0x0200c9cc load one of the three names; the exact ends are open | likely |
+| 0x02009CC4–0x0200CA40 | Thumb | [Parent startup and peer events](#parent-startup-and-peer-events) in the wireless module | 52 filename loads, request callbacks and separate context getters at the boundary | verified use, ownership open |
 | 0x0200ca40-0x020310e4 | Thumb | Game code: GameSpy keys and ranking queries (0x020106a0, 0x02014990), deck and enemy files (0x02018108, 0x0201ae84), 2D duel graphics and card information (0x02017bf8-0x02022d70), card data loaders for `bin2/CARD_*.bin` (0x020297c4-0x0202bb2c), cartridge saves and shared overlay state (0x0202bb90-0x020310e4) | strings, callers and matched code | verified for the functions named |
 | 0x020310e4-0x0203c324 | ARM | First library; refers to the sound archive `ds_data_hed.sdat` (0x020316e4) | strings | open |
 | 0x0203c324-0x0205334c | ARM, some Thumb | TwlSDK FX math (`MTX_*`, `VEC_*`, 0x0203c33c-0x0203ddc8 at least), NitroSystem G2D, G3D and its VRAM managers (`NNS_G3dInit` at 0x0204abe8, `NNS_Gfd*` at 0x0204f308-0x0204f6e8), and at the end TwlSDK OS (lock IDs and the `OS_SPrintf` family at 0x02050868-0x02050958) | the functions named below; IO register constants for the rest | verified for the functions named; the limits between the libraries are open |
@@ -462,6 +462,53 @@ Without an initialized SDK, or with a channel mask of zero or 0x8000,
 the outgoing calls at 0x0208DC2C and 0x0208DBB8 and supplies the
 measurement replies. Radio traffic and a session between consoles
 remain untested.
+
+#### Parent startup and peer events
+
+The same check follows the installed callbacks for requests 7, 8
+and 14. It runs both measured starts and the fixed-channel start.
+It supplies SDK state 7 before request 14, buffers and reply records.
+All sends stop inside the emulator.
+
+| Callback | Input | Result |
+| --- | --- | --- |
+| 0x0200B314 | Success for 7, target 3 | Clear the pending word, then issue request 8 with one argument equal to 1. A changed target cancels this step. |
+| 0x0200B498 | Success for 8, event 0 at +8 | Set current and last status to 3, then call 0x0200C5F8 to issue request 14. |
+| 0x0200BBA8 | Success for 14, subtype 10 at +4 | Clear the pending word, set +0x0C to 1 and set both +0x38 and +0x3C to 1 with +0x34 clear. |
+
+The SDK writes 64 bytes for request 14. The first five words are
+14, the buffer at +0x100, half the size at +0xF8, the buffer at
++0xFC and the size at +0xF4. With sizes 0x500 and 0x180 the record
+contains 0x280 and 0x180. After seven zero words come 3, two
+identical halfwords and eight zero bytes. The halfwords are 1 when
+parent parameters +0x16 is zero and 0 when it is one.
+
+Reply error 3 at any of the three steps triggers user event 9
+with the request and error packed into one word. It preserves
+target 3 and sets current status 5. Leaving the SDK in state 2
+instead of 7 rejects request 14 locally. The error word at +0x1C
+distinguishes the cases (−21008 for the replies, −11008 locally).
+
+Request 8 keeps its callback for later events. Event 7 sets the
+bit selected by the halfword at reply +0x10 in the mask at context
++0x20. When +0x104 points to a table, 0x0200A038 sets the first byte
+of that 32-byte slot to 1, preserves the second byte and copies six
+bytes from reply +0x0A and 24 from +0x14. Event 9 clears the bit and
+only the first slot byte. Both paths notify the user callback, with
+event 0 or 1 respectively, then call the optional handler. The check
+uses slots 1 and 15 with and without a table. Event 2 decrements
++0x110 if nonzero. On reaching zero it sends user event 8 and
+reloads from +0x114.
+
+The last helper at 0x0200C9CC calls the SDK for request 15. Its
+last literal at 0x0200CA3C points to `kt_net_adhoc_wmapi.c`. The
+three filenames `kt_net_adhoc.c`, `kt_net_adhoc_call.c` and
+`kt_net_adhoc_wmapi.c` have 11, 21 and 20 address loads in main.
+The getter at 0x0200CA40 reads 0x020B4BE8, independent of the
+wireless context at 0x020B4BE4 read by 0x0200A4D4. All 16 direct
+Thumb calls to the new getter come from 0x0200EE02–0x02012848.
+These observations support the [boundary](code_progress.md#current-map)
+at 0x0200CA40. They leave the authorship of the preceding block open.
 
 ### Game code
 

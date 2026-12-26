@@ -1,4 +1,4 @@
-"""Check ad-hoc wireless helpers and channel selection on linked BYYP ARM9 images.
+"""Check channel selection, parent startup and peer events on linked BYYP ARM9 images.
 
 Run with Unicorn 2.1.4 after building the requested links:
     python tools/check_adhoc.py build/eur build/eur/shift
@@ -19,6 +19,9 @@ WIRELESS = 0x02329000
 STATE = 0x0232A000
 ORIGINAL = 0x0232B000
 PARENT = 0x0232B100
+PEERS = 0x0232E000
+SEND = 0x02330000
+RECEIVE = 0x02330400
 SEED = 0x02FFFC3C
 CHANNELS = 0x02FFFCFA
 SLOTS = (0xDC, 0xE0, 0xE4, 0xE8, 0xEC, 0xF0, 0xFC, 0x100, 0x104)
@@ -34,8 +37,7 @@ class Wireless(Machine):
         self.context = self.addr["data_020b4be4"]
         self.selector = self.addr["data_020b4bf0"]
         self.alloc = BUFFER
-        # Stop at the outgoing request. The SDK builds the measurement record
-        # and installs both callbacks in its own table before reaching these calls.
+        # Stop at outgoing requests, after the SDK installs its callbacks.
         for name in ("func_0208dc2c", "func_0208dbb8"):
             pc = self.addr[name]
             self.cpu.hook_add(UC_HOOK_CODE, self.callback, begin=pc, end=pc)
@@ -50,8 +52,11 @@ class Wireless(Machine):
         a, b = (cpu.reg_read(reg) for reg in ARGS[:2])
         result = 0
         if pc == self.addr["func_0208dc2c"]:
-            expect("measurement size", b, 10)
-            self.events.append(("measure", *struct.unpack("<5H", cpu.mem_read(a, b))))
+            if b == 64:
+                self.events.append(("packet", *self.words(a, 16)))
+            else:
+                expect("measurement size", b, 10)
+                self.events.append(("measure", *struct.unpack("<5H", cpu.mem_read(a, b))))
         elif pc == self.addr["func_0208dbb8"]:
             self.events.append(("parent", a, b, cpu.reg_read(ARGS[2])))
         elif pc | 1 == ALLOCATE:
@@ -130,6 +135,22 @@ class Wireless(Machine):
             for site in [*(CONTEXT + off for off in SLOTS), self.context, self.selector]:
                 expect("cleared pointer", self.words(site, 1), (0,))
 
+    def boundary(self):
+        # The last parent send helper and the following getter reference different contexts.
+        helper = self.addr["func_0200c9cc"]
+        getter = self.addr["func_0200ca40"]
+        expect("last wireless literal", self.words(helper + 0x70, 1), (self.addr["data_020a9208"],))
+        expect("wireless filename", self.cpu.mem_read(self.addr["data_020a9208"], 21), b"kt_net_adhoc_wmapi.c\0")
+        expect("next entry", getter, helper + 0x74)
+        following = self.addr["data_020b4be8"]
+        expect("next context", self.words(getter + 8, 1), (following,))
+        for here, there in ((CONTEXT, 0), (0, PARENT), (CONTEXT, PARENT)):
+            self.store(self.context, here)
+            self.store(following, there)
+            expect("wireless getter", self.call("func_0200a4d4"), here)
+            expect("following getter", self.call("func_0200ca40"), there)
+        self.store(following, 0)
+
     def channel_failures(self):
         # The SDK returns 0x8000 before initialization. The wrapper maps
         # that value to zero even when it comes from the actual mask.
@@ -158,7 +179,8 @@ class Wireless(Machine):
         self.cpu.mem_write(ORIGINAL, bytes(64))
         self.cpu.mem_write(PARENT, b"\xA5" * 64)
         self.cpu.mem_write(ORIGINAL + 0x32, struct.pack("<H", fixed))
-        self.store(WIRELESS + 0x34, 0)
+        self.store(WIRELESS + 0x34, 0, 0)
+        self.store(WIRELESS + 0x50, 0)
         self.cpu.mem_write(CHANNELS, struct.pack("<H", 0x44B))
         self.store(SEED, 0x123454)
         # Success for callback 2, with target state 3 (parent).
@@ -175,6 +197,102 @@ class Wireless(Machine):
         expect("parent parameters", self.cpu.mem_read(PARENT, 64), expected)
         expect("next TGID", self.cpu.mem_read(CONTEXT + 0x2A, 2), b"\x20\x00")
         expect("pending", self.words(CONTEXT + 16, 1), (2,))
+
+    def reply(self, request, *, error=0, subtype=0, event=0, peer=0):
+        name = {7: "func_0200b314", 8: "func_0200b498", 14: "func_0200bba8"}[request]
+        callback, = self.words(WIRELESS + 0x18 + 4 * request, 1)
+        expect("installed callback", callback, self.addr[name] | 1)
+        data = struct.pack("<5H", request, error, subtype, 0, event)
+        data += bytes(range(10, 16)) + struct.pack("<HH", peer, 0) + bytes(range(24))
+        self.cpu.mem_write(BUFFER, data)
+        self.cpu.reg_write(ARGS[0], BUFFER)
+        self.call_entry(callback)
+
+    def start_parent(self):
+        self.reply(7)
+        self.check_events(("parent", 8, 1, 1))
+        expect("parent pending", self.words(CONTEXT, 5), (2, 3, 2, 0, 2))
+        expect("no data request yet", self.words(WIRELESS + 0x50, 1), (0,))
+        self.store(CONTEXT + 0xF4, 0x180, 0x500, SEND, RECEIVE)
+        self.store(CONTEXT + 0x2F3C, OPTIONAL)
+
+    def data_request(self, *, flag=0):
+        # Supply the SDK state seen by the linked request validator.
+        self.cpu.mem_write(PARENT + 0x16, struct.pack("<H", flag))
+        self.store(STATE, 7)
+        self.reply(8)
+        option = 0 if flag else 0x10001
+        self.check_events(("packet", 14, RECEIVE, 0x280, SEND, 0x180, *([0] * 7), 3, option, 0, 0))
+        expect("data pending", self.words(CONTEXT, 5), (3, 3, 3, 0, 2))
+        expect("not ready", self.words(CONTEXT + 0x38, 2), (0, 0))
+
+    def ready(self, *, flag=0):
+        self.start_parent()
+        self.data_request(flag=flag)
+        self.reply(14, subtype=10)
+        self.check_events(("optional", BUFFER))
+        expect("data ready", self.words(CONTEXT, 5), (3, 3, 3, 1, 0))
+        expect("ready flags", self.words(CONTEXT + 0x38, 2), (1, 1))
+
+    def parent_errors(self):
+        # A change in the requested role cancels the follow-up to 7.
+        self.begin(7)
+        self.parent(7)
+        self.store(CONTEXT + 4, 4)
+        self.reply(7)
+        self.check_events()
+        expect("role changed", self.words(CONTEXT, 5), (2, 4, 2, 0, 0))
+        expect("no follow-up", self.words(WIRELESS + 0x38, 1), (0,))
+        for request in (7, 8, 14):
+            self.begin(7)
+            self.parent(7)
+            if request != 7:
+                self.start_parent()
+            if request == 14:
+                self.data_request()
+            self.reply(request, error=3, subtype=10 if request == 14 else 0)
+            self.check_events(("callback", 9, 3 << 16 | request))
+            last = 3 if request == 14 else 2
+            expect("parent error", self.words(CONTEXT, 8), (5, 3, last, 0, 0, 4, 1, (-21008) & 0xFFFFFFFF))
+            expect("not ready", self.words(CONTEXT + 0x38, 2), (0, 0))
+        # A successful reply without the matching SDK state fails locally.
+        self.begin(7)
+        self.parent(7)
+        self.start_parent()
+        self.reply(8)
+        self.check_events(("callback", 9, 3 << 16 | 14))
+        expect("local error", self.words(CONTEXT, 8), (5, 3, 3, 0, 0, 4, 1, (-11008) & 0xFFFFFFFF))
+        expect("no request", self.words(WIRELESS + 0x50, 1), (0,))
+
+    def peers(self, with_table):
+        # Events 7 and 9 use the same persistent callback as parent start.
+        self.store(CONTEXT + 0x104, PEERS if with_table else 0)
+        expected = bytearray(b"\xA5" * (16 * 32 + 2))
+        self.cpu.mem_write(PEERS - 1, bytes(expected))
+        mask = 0
+        for event, slot in ((7, 1), (7, 15), (9, 1), (9, 15)):
+            self.reply(8, event=event, peer=slot)
+            self.check_events(("callback", int(event == 9), 8), ("optional", BUFFER))
+            offset = 1 + 32 * slot
+            if event == 7:
+                mask |= 1 << slot
+                if with_table:
+                    expected[offset:offset + 32] = b"\1\xA5" + bytes(range(10, 16)) + bytes(range(24))
+            else:
+                mask &= ~(1 << slot)
+                if with_table:
+                    expected[offset] = 0
+            expect("peer mask", self.words(CONTEXT + 0x20, 1), (mask,))
+            expect("peer table and guards", self.cpu.mem_read(PEERS - 1, len(expected)) == expected, True)
+        self.store(CONTEXT + 0x110, 2, 3)
+        for count in (1, 3, 2, 1, 3):
+            self.reply(8, event=2)
+            self.check_events(*([("callback", 8, 8)] if count == 3 else []))
+            expect("periodic event", self.words(CONTEXT + 0x110, 2), (count, 3))
+        self.store(CONTEXT + 0x110, 0)
+        self.reply(8, event=2)
+        self.check_events()
+        expect("disabled event", self.words(CONTEXT + 0x110, 2), (0, 3))
 
     def measure(self, fixed):
         self.begin(fixed)
@@ -207,14 +325,22 @@ def main():
         m = Wireless(root)
         m.status()
         m.memory()
+        m.boundary()
         m.channel_failures()
         m.begin(7)
         m.parent(7)
+        m.ready()
+        m.peers(True)
         m.measure(0)
+        m.ready(flag=1)
+        m.peers(False)
         m.measure(6)  # Channel 6 is outside the mask of allowed channels.
+        m.ready()
+        m.parent_errors()
         print(
             f"{root} OK: 9 helpers, 5 status changes, 5 errors, 6 allocations, 3 cleanup cases, "
-            "4 channel failures, 1 fixed channel, 10 measurements and 34 selections"
+            "4 channel failures, 10 measurements, 34 selections, 3 parent starts, 5 parent controls, "
+            "8 peer changes and 12 timer events"
         )
 
 

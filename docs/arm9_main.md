@@ -39,7 +39,7 @@ ad-hoc network module [open](code_progress.md#current-map).
 | 0x020080B0–0x020096B8 | ARM | [KT_NET_SIO packets](#packet-exchange) | diagnostic strings, callbacks and linked exchange | verified behavior, ownership open |
 | 0x020096B8–0x02009A78 | Thumb | [Frame task manager](#frame-task-manager) | startup, four registration callers and two overlay 6 cleanup sites | verified |
 | 0x02009A78–0x02009CC4 | Thumb | [Ad-hoc wireless helpers](#ad-hoc-wireless-helpers) | 145 direct calls and four `ADHOC:` diagnostics | verified use, ownership open |
-| 0x02009CC4–0x0200CA40 | Thumb | [Parent startup and peer events](#parent-startup-and-peer-events) in the wireless module | 52 filename loads, request callbacks and separate context getters at the boundary | verified use, ownership open |
+| 0x02009CC4–0x0200CA40 | Thumb | [Parent startup](#parent-startup-and-peer-events), [child discovery](#child-discovery-and-selection) and [shutdown](#connection-and-task-retirement) | 52 filename loads, request callbacks and separate context getters at the boundary | verified use, ownership open |
 | 0x0200ca40-0x020310e4 | Thumb | Game code: GameSpy keys and ranking queries (0x020106a0, 0x02014990), deck and enemy files (0x02018108, 0x0201ae84), 2D duel graphics and card information (0x02017bf8-0x02022d70), card data loaders for `bin2/CARD_*.bin` (0x020297c4-0x0202bb2c), cartridge saves and shared overlay state (0x0202bb90-0x020310e4) | strings, callers and matched code | verified for the functions named |
 | 0x020310e4-0x0203c324 | ARM | First library; refers to the sound archive `ds_data_hed.sdat` (0x020316e4) | strings | open |
 | 0x0203c324-0x0205334c | ARM, some Thumb | TwlSDK FX math (`MTX_*`, `VEC_*`, 0x0203c33c-0x0203ddc8 at least), NitroSystem G2D, G3D and its VRAM managers (`NNS_G3dInit` at 0x0204abe8, `NNS_Gfd*` at 0x0204f308-0x0204f6e8), and at the end TwlSDK OS (lock IDs and the `OS_SPrintf` family at 0x02050868-0x02050958) | the functions named below; IO register constants for the rest | verified for the functions named; the limits between the libraries are open |
@@ -196,6 +196,12 @@ name also rests on its neighbours or on how it is called. Sorted by address.
 | 0x0208c988 | `STD_CopyString` | TwlSDK STD | `(dest, src)`: copies up to the terminator and returns `dest`. The first of a block of string functions (up to 0x0208cd20) that has size-limited copies and concatenations returning the length of the source; the SDK's FS code uses them for its paths | likely |
 | 0x0208cac4 | `STD_GetStringLength` | TwlSDK STD | Counts bytes up to the first NUL. Aligns the pointer and tests words using 0x7f7f7f7f. Called by four neighbors in this block and twice by the [marker search](#card-panel-statistics). | verified behavior, likely name |
 | 0x0208cbbc | `STD_CompareString` | TwlSDK STD | `(a, b)`: compares a word at a time once aligned and returns the difference of the first two bytes that differ. Same block | likely |
+| 0x0208e4dc, 0x0208e528 | `WM_Enable`, `WM_Disable` | TwlSDK WM | The first wrapper passes zero as the extra argument to 0x0208E4E8. The two paths issue requests 3 and 4. Names at 0x020A91FC and 0x020A9220. | verified |
+| 0x0208e550, 0x0208e578, 0x0208e5f0 | `WM_PowerOn`, `WM_PowerOff`, `WM_Reset` | TwlSDK WM | Requests 5, 6 and 1 with no extra arguments. Names at 0x020A922C, 0x020A9238 and 0x020A9248. | verified |
+| 0x0208e640 | `WM_SetParentParameter` | TwlSDK WM | The call at 0x0200C306 submits the parent parameters as request 7. Its callback starts the parent on success. | verified behavior, likely name |
+| 0x0208e73c, 0x0208e748 | `WM_StartParent`, `WM_EndParent` | TwlSDK WM | Requests 8 and 9. The start wrapper selects argument 1. Names at 0x020A927C and 0x020A92FC. | verified |
+| 0x0208e770, 0x0208e8c8 | `WM_StartScan`, `WM_EndScan` | TwlSDK WM | Requests 10 and 11. The first accepts states 2, 3 and 5 and checks the channel against 1–14. Names at 0x020A928C and 0x020A929C. | verified |
+| 0x0208e974, 0x0208ecc4 | `WM_Disconnect`, `WM_EndMP` | TwlSDK WM | Requests 13 and 16. The [child shutdown path](#connection-and-task-retirement) sends 16 first, then 13 with mask 1. Names at 0x020A92C8 and 0x020A92F0. | verified |
 | 0x02093124, 0x02093170 | `memcpy`, `memset` | MSL | Copy bytes or fill with the low byte of the value (helper at 0x020931ec). Both return the original destination | verified |
 | 0x020949c4, 0x020949ec | `rand`, `srand` | MSL | `seed = seed * 1103515245 + 12345`, returning `(seed >> 16) & 0x7FFF`; and the store of the seed | verified |
 | 0x02094b00 | `strlen` | MSL | Counts the bytes before the terminator | verified |
@@ -441,9 +447,12 @@ python tools/check_adhoc.py build/eur build/eur/shift
 
 The check covers all nine entries, including allocation failures,
 cleanup with empty and partially populated slots and the two scan
-result bytes at +0xC0. It supplies a context and the callback result
-at 0x0200B1C0 for target state 3. The path through 0x0200A398 reads
-the requested channel from +0x32 of the original parent parameters.
+result bytes at +0xC0. Starting with an initialized but disabled
+SDK and a supplied context, it follows requests 3 and 5 through
+the callbacks at 0x0200B0F0 and 0x0200B1C0. The latter is entry 2 of
+`sKtNetAdHocCallbacks` at 0x020A9098. Its SDK slot is 5. For target
+state 3, 0x0200A398 reads the requested channel from +0x32 of the
+original parent parameters.
 With mask 0x044B at 0x02FFFCFA, channel 7 goes straight to setup.
 Channel 0 or the unavailable channel 6 triggers measurement.
 
@@ -509,6 +518,94 @@ wireless context at 0x020B4BE4 read by 0x0200A4D4. All 16 direct
 Thumb calls to the new getter come from 0x0200EE02–0x02012848.
 These observations support the [boundary](code_progress.md#current-map)
 at 0x0200CA40. They leave the authorship of the preceding block open.
+
+#### Child discovery and selection
+
+The [same check](../tools/check_adhoc.py) exercises 91 of the 110
+functions between 0x02009A78 and 0x0200CA40, eleven `Link_` functions
+and twelve WM entries. These names describe observed behavior. All
+114 functions still link from the original objects. In the base
+link, main has 525 direct Thumb calls and 18 pointer loads targeting
+these entries. Overlay 6 adds ten Thumb calls to WM and an ARM call
+at 0x0215879C to `Link_CopyAdHocParentData`.
+
+For target 4, 0x0200C42C selects entry 11 of the callback table.
+The SDK installs its value, 0x0200B5F5, for request 10. The 16-byte
+request contains two halfwords (10 and the channel), a descriptor
+pointer, a time limit and a six-byte address. Event 4 advances the
+channel. The calls at 0x0200B5DA and 0x0200B5E6 send another scan
+or end it with request 11, according to the byte at context +0xC0.
+
+With mask 0x044B and a limit of one at +0x2F14, the check observes
+channels 1, 2, 4, 7, 11, 1, 2, 4 and 7. Only skipped bits increment
+the halfword at +0x22. After 16 skips it resets and the remaining
+count at +0x2F10 drops to zero. A zero initial count allows repeated
+scans until cancellation. A zero **override mask** behaves differently.
+Channel 1 survives initialization. On the first advance the code
+reports error −32011 and sends one more scan. The next reply produces
+no request. Channel 14 passes the SDK check and 15 and 16 fail.
+
+Event 5 searches the 32 slots by the six address bytes at reply +0x0A.
+The check supplies separate reply and descriptor buffers and emulates
+DMA channel 0. For a new address, the length at +0x36 must be nonzero
+and the group at +0x3C must match the local group. A local value of
+0xFFFFFFFF bypasses both conditions. The low bit at +0x43 still has
+to be set. A matching address can refresh its slot even after a group
+change. The refresh preserves the field at context +0x264 and the
+32-byte name at +0x2A4, updates the length and 128-byte payload at
++0x6A4 and +0x700 and copies the 192-byte descriptor to +0x1700
+plus 192 times the slot index. A withdrawal reduces a live timer to 14.
+
+Bit 3 at +0x2F00 enables automatic selection of a new result, subject
+to the optional filter at +0x2F18. A refresh skips the filter. The
+mode 1 path at 0x02010290 calls `Link_StartAdHocScan`, which clears
+this bit. The task then drives the manual list through `Task_RunFrame`.
+
+| Frames since insertion | Timer | Result of a 16-byte read via 0x0200F074 |
+| --- | --- | --- |
+| 1 | 299 | Payload bytes 16–31 |
+| 285 | 15 | Payload bytes 16–31 |
+| 286 | 14 | Zeroes |
+| 300 | 0 | Zeroes. The caller at 0x02010304 rejects the selection. |
+
+`KtNetAdHoc_UpdateScanResults` decrements before testing visibility.
+User event 2 reports the XOR of the old and new **16-bit** masks.
+Removing slot 0 from a full list reports 1. Removing slots 1–30
+then reports 0xFFFE. The caller at 0x020101C4 still returns 32
+because `Link_GetAdHocListSize` returns the highest available index
+plus one. Removing slot 31 drops the result to zero without an event.
+
+#### Connection and task retirement
+
+For manual selection of slot 1 through 0x02010304, the test suspends
+the caller at `KtNetAdHoc_WaitForIdle` and runs the installed
+callbacks on a separate stack. It resumes the caller only after the
+pending request clears. Automatic selection of slot 0 leads to the
+same requests. Both paths use synthetic SDK replies.
+
+| Request | Observation |
+| --- | --- |
+| 11 | User event 3 carries the halfword 0 for a selection or 1 for cancellation. Only a selection proceeds to request 12. |
+| 12 | The 40-byte record points to the chosen descriptor. Event 6 leaves the operation pending. Event 7 with association ID 3 sets status 4, sets the peer mask to 1 and delivers user event 4. |
+| 14 | SDK state 8 accepts the same 64-byte layout as the parent in state 7. State 9 rejects it locally. Subtype 10 sets the active role to 2 for the child and 1 for the parent. |
+
+The controls also cover event 26 clearing the pending request and
+event 9 before and after the child is ready. Losing the connection
+clears the peer mask, delivers events 5 and 9 and records −32100.
+For both roles the installed port handlers forward a packet and an
+empty read on ports 13 and 4. The parent sees peer 3 and the child
+sees peer 0. A disconnect notifies both handlers.
+
+A normal close starts with request 16. The parent then sends 9.
+The child sends 13 followed by 1. A separate case requests task
+retirement at 0x0200F2B4 while the simulated child is active.
+On the next frame, `Link_UpdateAdHocTask` retires the task and
+`Link_EndAdHocTask` waits through reset, power off and disable
+(requests 1, 6 and 4). The check removes the SDK callback node as
+the dispatcher would on successful disable. It observes one release
+for each of the six supplied allocations and the task, an empty
+retirement queue and no further calls on the next frame. Actual
+radio traffic and teardown between consoles remain unverified.
 
 ### Game code
 

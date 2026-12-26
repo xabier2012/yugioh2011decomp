@@ -1,4 +1,4 @@
-"""Check channel selection, parent startup and peer events on linked BYYP ARM9 images.
+"""Check ad-hoc discovery, peer events and connections on linked BYYP ARM9 images.
 
 Run with Unicorn 2.1.4 after building the requested links:
     python tools/check_adhoc.py build/eur build/eur/shift
@@ -8,13 +8,13 @@ import argparse
 import struct
 from pathlib import Path
 
-from check_display_cells import ARGS, Machine, expect
+from check_display_cells import ARGS, RETURN, STACK, Machine, expect
 from unicorn import UC_HOOK_CODE
-from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
 
 CONTEXT = 0x02320000
 BUFFER = 0x02325000
-ALLOCATE, RELEASE, USER, OPTIONAL = range(0x02328001, 0x02328011, 4)
+ALLOCATE, RELEASE, USER, OPTIONAL, FILTER, PORT_A, PORT_B = range(0x02328001, 0x0232801D, 4)
 WIRELESS = 0x02329000
 STATE = 0x0232A000
 ORIGINAL = 0x0232B000
@@ -26,17 +26,46 @@ SEED = 0x02FFFC3C
 CHANNELS = 0x02FFFCFA
 SLOTS = (0xDC, 0xE0, 0xE4, 0xE8, 0xEC, 0xF0, 0xFC, 0x100, 0x104)
 ERROR = 0xFFFF82F5
+DESCRIPTOR = 0x0232C000
+OPTIONS = CONTEXT + 0x2F00
+SELECTED = CONTEXT + 0x1700
+RESULT = b"\x60\0" + bytes(range(2, 192))
+GROUP = 0x44332211
+TASK = 0x02334000
+SCAN_END = ("request", 11, 0)
+COPY = ("dma", 0, DESCRIPTOR, SELECTED, 192)
+# Request ID -> (index in the game table, expected Thumb callback).
+CALLBACKS = {
+    1: (5, "KtNetAdHoc_OnReset"),
+    3: (0, "KtNetAdHoc_OnEnable"),
+    4: (1, "KtNetAdHoc_OnDisable"),
+    5: (2, "KtNetAdHoc_OnPowerOn"),
+    6: (3, "KtNetAdHoc_OnPowerOff"),
+    7: (6, "KtNetAdHoc_OnSetParentParams"),
+    8: (9, "KtNetAdHoc_OnStartParent"),
+    9: (17, "KtNetAdHoc_OnEndParent"),
+    10: (11, "KtNetAdHoc_OnScan"),
+    11: (12, "KtNetAdHoc_OnEndScan"),
+    12: (13, "KtNetAdHoc_OnConnect"),
+    13: (14, "KtNetAdHoc_OnDisconnect"),
+    14: (10, "KtNetAdHoc_OnStartMP"),
+    16: (16, "KtNetAdHoc_OnEndMP"),
+    30: (8, "KtNetAdHoc_OnMeasureChannel"),
+}
 
 
 class Wireless(Machine):
     def __init__(self, root):
         super().__init__(root, duel=False, hooks=[])
         self.cpu.mem_map(0x02FFF000, 0x1000)
-        self.cpu.hook_add(UC_HOOK_CODE, self.callback, begin=ALLOCATE - 1, end=OPTIONAL)
+        self.cpu.hook_add(UC_HOOK_CODE, self.callback, begin=ALLOCATE - 1, end=PORT_B)
         self.radio = self.addr["data_0214005c"]
-        self.context = self.addr["data_020b4be4"]
+        self.context = self.addr["sKtNetAdHocContext"]
         self.selector = self.addr["data_020b4bf0"]
         self.alloc = BUFFER
+        self.accept = True
+        pc = self.addr["func_02088f58"]
+        self.cpu.hook_add(UC_HOOK_CODE, self.callback, begin=pc, end=pc)
         # Stop at outgoing requests, after the SDK installs its callbacks.
         for name in ("func_0208dc2c", "func_0208dbb8"):
             pc = self.addr[name]
@@ -51,35 +80,71 @@ class Wireless(Machine):
     def callback(self, cpu, pc, size, data):
         a, b = (cpu.reg_read(reg) for reg in ARGS[:2])
         result = 0
-        if pc == self.addr["func_0208dc2c"]:
-            if b == 64:
+        if pc == self.addr["func_02088f58"]:
+            dst, size = (cpu.reg_read(reg) for reg in ARGS[2:])
+            wait, = self.words(cpu.reg_read(UC_ARM_REG_SP), 1)
+            expect("descriptor DMA", (a, b, size, wait), (0, DESCRIPTOR, 192, 1))
+            expect("descriptor slot", dst in range(SELECTED, SELECTED + 32 * 192, 192), True)
+            self.events.append(("dma", a, b, dst, size))
+            cpu.mem_write(dst, bytes(cpu.mem_read(b, size)))
+        elif pc == self.addr["func_0208dc2c"]:
+            if b == 16:
+                self.events.append(("scan", *struct.unpack("<HHIH6s", cpu.mem_read(a, b))))
+            elif b == 40:
+                # The SDK leaves padding at +2 and +36.
+                self.events.append(("connect", *struct.unpack("<H2xI24sI2xH", cpu.mem_read(a, b))))
+            elif b == 64:
                 self.events.append(("packet", *self.words(a, 16)))
             else:
                 expect("measurement size", b, 10)
                 self.events.append(("measure", *struct.unpack("<5H", cpu.mem_read(a, b))))
         elif pc == self.addr["func_0208dbb8"]:
-            self.events.append(("parent", a, b, cpu.reg_read(ARGS[2])))
+            expect("request arguments", b in (0, 1, 4), True)
+            args = [cpu.reg_read(reg) for reg in ARGS[2:2 + b]]
+            if b == 4:
+                args.extend(self.words(cpu.reg_read(UC_ARM_REG_SP), 2))
+            self.events.append(("request", a, b, *args))
         elif pc | 1 == ALLOCATE:
             self.events.append(("allocate", a, b))
             result = self.alloc
         elif pc | 1 == USER:
-            self.events.append(("callback", a, self.words(b, 1)[0]))
+            # Events 2 and 3 supply a halfword on the stack, not a full word.
+            value = int.from_bytes(cpu.mem_read(b, 2 if a in (2, 3) else 4), "little")
+            self.events.append(("callback", a, value))
+        elif pc | 1 in (PORT_A, PORT_B):
+            self.events.append(("receive", pc | 1, a, b, cpu.reg_read(ARGS[2])))
+        elif pc | 1 == FILTER:
+            self.events.append(("filter", a))
+            result = int(self.accept)
         else:
             event = {RELEASE: "release", OPTIONAL: "optional"}[pc | 1]
             self.events.append((event, a))
         cpu.reg_write(ARGS[0], result)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
+    def unregister(self):
+        # The SDK normally removes this node at 0x0208DDFC on a successful
+        # disable. These tests enter the installed callbacks directly.
+        self.call("func_0208e058")
+        expect("callback unlinked", self.words(self.addr["data_02140030"], 1), (0,))
+
     def reset(self):
+        # Some controls intentionally stop before shutdown.
+        if self.words(self.addr["data_02140030"], 1)[0]:
+            self.unregister()
         self.events.clear()
         self.cpu.mem_write(CONTEXT, bytes(0x3000))
         self.store(self.context, CONTEXT)
-        self.store(CONTEXT + 0xC8, ALLOCATE, RELEASE, USER)
+        self.store(CONTEXT + 0xC8, ALLOCATE, RELEASE)
+        self.call("KtNetAdHoc_SetUserCallback", CONTEXT, USER)
         # Make the SDK state check read 2 through its work pointer.
         self.store(self.radio, 1, WIRELESS)
         self.store(WIRELESS + 4, STATE)
         self.store(STATE, 2)
-        self.store(WIRELESS + 0x90, 0)
+        self.cpu.mem_write(WIRELESS + 0x18, bytes(31 * 4))
+        self.store(STATE + 12, 0)
+        self.store(WIRELESS + 0xDC, 0)
+        self.store(WIRELESS + 0x100, 0)
 
     def check_events(self, *expected):
         expect("callbacks", self.events, list(expected))
@@ -89,7 +154,7 @@ class Wireless(Machine):
         for state in (0, 4, 5, 6, 0xFFFFFFFF):
             self.reset()
             self.store(CONTEXT, 9, 10, 11)
-            self.call("func_02009a78", CONTEXT, state, 0x67)
+            self.call("KtNetAdHoc_SetStatus", CONTEXT, state, 0x67)
             expect("current and last", self.words(CONTEXT, 3), (state, 10, 11 if state in (5, 6) else state))
         # Only a new type 3 error changes both status and target to 5.
         for status, error, kind, current, target in (
@@ -98,30 +163,30 @@ class Wireless(Machine):
             self.reset()
             self.store(CONTEXT, status, 2, 3)
             self.store(CONTEXT + 0x14, error, kind)
-            self.call("func_02009aa4", CONTEXT, 0x10203, 0x10405)
+            self.call("KtNetAdHoc_NotifyError", CONTEXT, 0x10203, 0x10405)
             expect("error state", self.words(CONTEXT, 3), (current, target, 3))
             self.check_events(("callback", 9, 0x04050203))
         self.store(CONTEXT + 0xD0, 0)
-        self.call("func_02009b1c", CONTEXT, 9, 0)
+        self.call("KtNetAdHoc_NotifyUser", CONTEXT, 9, 0)
         self.check_events()
         self.store(CONTEXT + 0xC0, 0xA5A5A5A5)
-        self.call("func_02009c60", CONTEXT, 0x123)
+        self.call("KtNetAdHoc_MarkScanEnding", CONTEXT, 0x123)
         expect("scan end", self.words(CONTEXT + 0xC0, 1), (0xA5A52302,))
 
     def memory(self):
         self.reset()
         self.store(self.context, 0)
-        self.call("func_02009b44", 8)
+        self.call("KtNetAdHoc_CallOptionalHandler", 8)
         self.store(self.context, CONTEXT)
-        self.call("func_02009b44", 9)
+        self.call("KtNetAdHoc_CallOptionalHandler", 9)
         self.store(CONTEXT + 0x2F3C, OPTIONAL)
-        self.call("func_02009b44", 10)
+        self.call("KtNetAdHoc_CallOptionalHandler", 10)
         self.check_events(("optional", 10))
         for size in (1, 17, 512):
             for allocation in (BUFFER, 0):
                 self.alloc = allocation
                 self.cpu.mem_write(BUFFER - 1, b"\xA5" * (size + 2))
-                expect("allocation", self.call("func_02009c90", CONTEXT, size, 32), self.alloc)
+                expect("allocation", self.call("KtNetAdHoc_AllocCleared", CONTEXT, size, 32), self.alloc)
                 self.check_events(("allocate", size, 32))
                 value = bytes(size) if self.alloc else b"\xA5" * size
                 expect("zeroed allocation", self.cpu.mem_read(BUFFER - 1, size + 2) == b"\xA5" + value + b"\xA5", True)
@@ -130,7 +195,7 @@ class Wireless(Machine):
             self.store(self.selector, 7)
             for slot in populated:
                 self.store(CONTEXT + slot, BUFFER + slot)
-            self.call("func_02009b64", CONTEXT)
+            self.call("KtNetAdHoc_FreeContext", CONTEXT)
             self.check_events(*[("release", BUFFER + off) for off in populated], ("release", CONTEXT))
             for site in [*(CONTEXT + off for off in SLOTS), self.context, self.selector]:
                 expect("cleared pointer", self.words(site, 1), (0,))
@@ -147,7 +212,7 @@ class Wireless(Machine):
         for here, there in ((CONTEXT, 0), (0, PARENT), (CONTEXT, PARENT)):
             self.store(self.context, here)
             self.store(following, there)
-            expect("wireless getter", self.call("func_0200a4d4"), here)
+            expect("wireless getter", self.call("KtNetAdHoc_GetContext"), here)
             expect("following getter", self.call("func_0200ca40"), there)
         self.store(following, 0)
 
@@ -161,36 +226,49 @@ class Wireless(Machine):
             self.store(self.radio, initialized)
             self.store(CONTEXT + 16, busy)
             self.cpu.mem_write(CHANNELS, struct.pack("<H", mask))
-            expect("channel mask", self.call("func_02009cb0"), 0 if result == -2 else mask)
-            expect("measurement status", self.call("func_02009cc4", CONTEXT), result & 0xFFFFFFFF)
+            expect("channel mask", self.call("KtNetAdHoc_GetAllowedChannels"), 0 if result == -2 else mask)
+            expect("measurement status", self.call("KtNetAdHoc_StartMeasureChannel", CONTEXT), result & 0xFFFFFFFF)
             expect("unavailable", self.words(CONTEXT, 3), (5, 5, 0))
             expect("error record", self.words(CONTEXT + 0x14, 3), (2, 3, ERROR))
             expect("channel range", self.words(CONTEXT + 0x24, 1), (0x650000,))
             self.check_events(("callback", 9, 0xFF))
+
+    def power_on(self):
+        # The SDK is initialized but disabled. Follow its callback slots,
+        # independently of the indices used in the game's callback table.
+        self.store(STATE, 0)
+        self.store(WIRELESS, WIRELESS + 0x200)
+        self.store(WIRELESS + 0x10, WIRELESS + 0x800)
+        expect("enable", self.call("KtNetAdHoc_RequestEnable", CONTEXT), 0)
+        self.check_events(("request", 3, 4, WIRELESS + 0x200, STATE, WIRELESS + 0x800, 0))
+        expect("SDK callback list", self.words(self.addr["data_02140030"], 1), (self.addr["data_02140064"],))
+        self.step(3, 0, state=1)
+        self.check_events(("request", 5, 0))
+        expect("enabled", self.words(CONTEXT, 1), (1,))
+        self.step(5, 0, state=2)
 
     def begin(self, fixed):
         self.reset()
         self.store(CONTEXT + 4, 3)
         self.store(CONTEXT + 0xC4, ORIGINAL)
         self.store(CONTEXT + 0xE0, PARENT)
+        self.parent_options(fixed)
+        self.power_on()
+        expect("state", self.words(CONTEXT, 3), (2, 3, 2))
+
+    def parent_options(self, fixed):
         self.store(CONTEXT + 0x108, 1, 100)
         self.store(self.addr["data_020aec70"], 31)
         self.cpu.mem_write(CONTEXT + 0x2A, struct.pack("<H", 0x1234))
         self.cpu.mem_write(ORIGINAL, bytes(64))
         self.cpu.mem_write(PARENT, b"\xA5" * 64)
         self.cpu.mem_write(ORIGINAL + 0x32, struct.pack("<H", fixed))
-        self.store(WIRELESS + 0x34, 0, 0)
-        self.store(WIRELESS + 0x50, 0)
         self.cpu.mem_write(CHANNELS, struct.pack("<H", 0x44B))
         self.store(SEED, 0x123454)
-        # Success for callback 2, with target state 3 (parent).
-        self.store(BUFFER, 2)
-        self.call("func_0200b1c0", BUFFER)
-        expect("state", self.words(CONTEXT, 3), (2, 3, 2))
 
     def parent(self, selected):
-        self.check_events(("parent", 7, 1, PARENT))
-        expect("parent callback", self.words(WIRELESS + 0x34, 1), (self.addr["func_0200b314"] | 1,))
+        self.check_events(("request", 7, 1, PARENT))
+        expect("parent callback", self.words(WIRELESS + 0x34, 1), (self.addr["KtNetAdHoc_OnSetParentParams"] | 1,))
         expected = bytearray(64)
         for offset, value in ((12, 0x1234), (24, 100), (50, selected)):
             struct.pack_into("<H", expected, offset, value)
@@ -198,10 +276,16 @@ class Wireless(Machine):
         expect("next TGID", self.cpu.mem_read(CONTEXT + 0x2A, 2), b"\x20\x00")
         expect("pending", self.words(CONTEXT + 16, 1), (2,))
 
-    def reply(self, request, *, error=0, subtype=0, event=0, peer=0):
-        name = {7: "func_0200b314", 8: "func_0200b498", 14: "func_0200bba8"}[request]
+    def installed(self, request):
+        index, name = CALLBACKS[request]
+        entry, = self.words(self.addr["sKtNetAdHocCallbacks"] + index * 4, 1)
+        expect("callback table", entry, self.addr[name] | 1)
         callback, = self.words(WIRELESS + 0x18 + 4 * request, 1)
-        expect("installed callback", callback, self.addr[name] | 1)
+        expect("installed callback", callback, entry)
+        return callback
+
+    def reply(self, request, *, error=0, subtype=0, event=0, peer=0):
+        callback = self.installed(request)
         data = struct.pack("<5H", request, error, subtype, 0, event)
         data += bytes(range(10, 16)) + struct.pack("<HH", peer, 0) + bytes(range(24))
         self.cpu.mem_write(BUFFER, data)
@@ -210,7 +294,7 @@ class Wireless(Machine):
 
     def start_parent(self):
         self.reply(7)
-        self.check_events(("parent", 8, 1, 1))
+        self.check_events(("request", 8, 1, 1))
         expect("parent pending", self.words(CONTEXT, 5), (2, 3, 2, 0, 2))
         expect("no data request yet", self.words(WIRELESS + 0x50, 1), (0,))
         self.store(CONTEXT + 0xF4, 0x180, 0x500, SEND, RECEIVE)
@@ -302,8 +386,7 @@ class Wireless(Machine):
         ):
             self.check_events(("measure", 30, 3, 17, number, 30))
             expect("awaiting callback", self.words(CONTEXT + 16, 1), (2,))
-            callback, = self.words(WIRELESS + 0x90, 1)
-            expect("measurement callback", callback, self.addr["func_0200b374"] | 1)
+            callback = self.installed(30)
             self.cpu.mem_write(BUFFER, struct.pack("<6H", 30, 0, 0, 0, number, score))
             self.cpu.reg_write(ARGS[0], BUFFER)
             self.call_entry(callback)
@@ -313,9 +396,430 @@ class Wireless(Machine):
         self.parent(11)
         for start, selected in enumerate((2, 2, 4, 4, 11, 11, 11, 11, 11, 11, 11, 2, 2, 2, 2, 2)):
             self.store(SEED, 0x123450 | start)
-            expect("preferred channel", self.call("func_02009d24", CONTEXT), selected)
+            expect("preferred channel", self.call("KtNetAdHoc_ChooseBestChannel", CONTEXT), selected)
         self.store(CONTEXT + 0x24, 0)
-        expect("no preference", self.call("func_02009d24", CONTEXT), 0)
+        expect("no preference", self.call("KtNetAdHoc_ChooseBestChannel", CONTEXT), 0)
+
+    def start(self, flags=6, mask=1, loops=1, *, manual=False):
+        self.reset()
+        self.store(CONTEXT + 4, 2 if manual else 4)
+        self.store(CONTEXT + 0xC4, ORIGINAL)
+        self.store(CONTEXT + 0xE0, PARENT, PARENT + 0x100, DESCRIPTOR)
+        self.cpu.mem_write(PARENT, bytes(0x140))
+        self.store(ORIGINAL + 8, GROUP)
+        self.call("KtNetAdHoc_InitScanResults", CONTEXT)
+        self.call("KtNetAdHoc_InitScanOptions", CONTEXT)
+        expect("default options", self.words(OPTIONS, 4), (0, 0xFFFF0001, 0xFFFFFFFF, 0))
+        expect("empty slots", self.words(CONTEXT + 0x120, 17), (32 << 16, *([0] * 16)))
+        self.call("KtNetAdHoc_SetScanCapacity", CONTEXT, 32 if manual else 2)
+        self.cpu.mem_write(DESCRIPTOR, RESULT)
+        self.cpu.mem_write(BUFFER, bytes(192))
+        if manual:
+            self.store(self.selector, 1)
+            self.store(SEED, 2)
+            self.cpu.mem_write(CHANNELS - 6, bytes(6))
+            self.store(self.addr["sLinkAdHocTask"], TASK)
+            self.cpu.mem_write(TASK, bytes(0x5C))
+            self.call("Task_Init")
+            self.call("Task_SetFree", RELEASE)
+            self.call("Task_Register", TASK, 0x200000, 0x5000000,
+                      self.addr["Link_UpdateAdHocTask"] | 1, self.addr["Link_EndAdHocTask"] | 1)
+        else:
+            self.store(OPTIONS, flags, 0x23120001, 0x67453456, mask | (44 << 16), 0, loops)
+        self.cpu.mem_write(CHANNELS, struct.pack("<H", 0x44B))
+        self.power_on()
+
+    def step(self, req=10, event=4, *, error=0, state=None):
+        callback = self.installed(req)
+        self.store(STATE, state if state is not None else {10: 5, 11: 2, 12: 8}[req])
+        self.cpu.mem_write(BUFFER, struct.pack("<4HI", req, error, 0, 0, event))
+        self.cpu.reg_write(ARGS[0], BUFFER)
+        self.call_entry(callback)
+
+    def found(self, group=GROUP, avail=1, *, slot=0, stamp=0, length=128):
+        # Distinguish the scanned address by its last byte. The SDK response
+        # and the 192-byte descriptor are independent synthetic inputs.
+        self.cpu.mem_write(BUFFER + 10, bytes(range(10, 184)))
+        self.cpu.mem_write(BUFFER + 15, bytes([15 + slot]))
+        if stamp:
+            for offset in (0x10, 0x14, 0x16, 0x48):
+                self.cpu.mem_write(BUFFER + offset, bytes([stamp]))
+        self.store(BUFFER + 0x3C, group)
+        self.cpu.mem_write(BUFFER + 0x43, bytes([avail]))
+        self.cpu.mem_write(BUFFER + 0x36, struct.pack("<H", length))
+        self.step(event=5 | 0x0B0A0000)
+
+    def channel(self, channel=1, skipped=0, loops=1, address=b"\xff" * 6):
+        self.check_events(("scan", 10, channel, DESCRIPTOR, 44, address))
+        expect("misses", self.words(CONTEXT + 0x20, 1)[0] >> 16, skipped)
+        expect("remaining", self.words(OPTIONS + 0x10, 1), (loops,))
+        expect("scan active", self.words(CONTEXT + 0xC0, 1), (1,))
+
+    def expiry(self):
+        for flags, address in ((7, bytes.fromhex("122356344567")), (4, b"\xff" * 6)):
+            # The default channel is 1. Choose a different first bit in the
+            # ignored mask so using bit 2 instead of bit 1 is observable.
+            self.start(flags, 0x44B if flags == 7 else 2)
+            for i, (channel, count) in enumerate((
+                (1, 0), (2, 0), (4, 1), (7, 3), (11, 6), (1, 11), (2, 11), (4, 12), (7, 14),
+            )):
+                self.channel(channel, count, address=address)
+                expect("pending", self.words(CONTEXT + 16, 1), (2 if not i else 0,))
+                self.step()
+            self.check_events(SCAN_END)
+            expect("expired", self.words(OPTIONS + 0x10, 1), (0,))
+            expect("end state", self.words(CONTEXT + 0xC0, 1), (0x102,))
+            self.step(11, 0)
+            self.check_events(("callback", 3, 1))
+            expect("stopped", self.words(CONTEXT, 5), (2, 2, 2, 0, 0))
+            expect("stop result", self.words(CONTEXT + 0xC0, 1), (0x100,))
+        self.start(loops=0)
+        for count in (0, 15, 0, 15, 0):
+            self.channel(1, count, 0)
+            self.step()
+        self.channel(1, 15, 0)
+        expect("cancel", self.call("KtNetAdHoc_CancelScan", CONTEXT), 0)
+        self.step()
+        self.check_events(SCAN_END)
+        self.step(11, 0)
+        self.check_events(("callback", 3, 1))
+
+    def select(self):
+        self.start(14)
+        self.channel()
+        self.found()
+        self.check_events(COPY, SCAN_END)
+        expect("slot", self.words(CONTEXT + 0x124, 1), (300,))
+        for dst, src, length in (
+            (0x164, 10, 6), (0x224, 16, 2), (0x264, 20, 2),
+            (0x2A4, 22, 32), (0x6A4, 54, 2), (0x700, 56, 128),
+        ):
+            expect("slot data", self.cpu.mem_read(CONTEXT + dst, length), self.cpu.mem_read(BUFFER + src, length))
+        expect("saved descriptor", self.cpu.mem_read(SELECTED, 192), RESULT)
+        expect("selected", self.words(OPTIONS + 0x1C, 3), (SELECTED, 0x4948, 0))
+        self.step(11, 0)
+        self.check_events(("callback", 3, 0), ("connect", 12, SELECTED, bytes(24), 1, 0))
+
+    def connect(self, sdk=8, *, missed=0):
+        self.store(CONTEXT + 0xF4, 0x180, 0x500, SEND, RECEIVE)
+        self.store(CONTEXT + 0x2F3C, OPTIONAL)
+        self.step(12, 6)
+        self.check_events()
+        self.step(12, 7 | 3 << 16, state=sdk)
+        if sdk == 9:
+            self.check_events(("callback", 4, 12), ("callback", 9, 3 << 16 | 14))
+            expect("rejected", self.words(CONTEXT, 5), (5, 4, 4, 0, 0))
+            return
+        self.check_events(("callback", 4, 12),
+                          ("packet", 14, RECEIVE, 0x280, SEND, 0x180, *([0] * 7), 3, 0x10001, 0, 0))
+        expect("connecting", self.words(CONTEXT, 5), (4, 4, 4, 0, 2))
+        self.reply(14, subtype=10)
+        self.check_events(("optional", BUFFER))
+        expect("client ready", self.words(CONTEXT, 5), (4, 4, 4, 2, 0))
+        expect("client flags", self.words(CONTEXT + 0x20, 8), (1 | missed << 16, 0, 3, 0, 1, 0, 1, 1))
+
+    def controls(self):
+        # A zero override leaves channel 1 in place. The error on the
+        # first advance prevents cancellation, so one last scan goes out.
+        self.start(mask=0)
+        self.channel()
+        self.step()
+        self.check_events(("callback", 9, 0xFF),
+                          ("scan", 10, 1, DESCRIPTOR, 44, b"\xff" * 6))
+        expect("empty channel mask", self.words(CONTEXT, 8), (5, 5, 2, 0, 0, 8, 3, ERROR))
+        expect("counter exhausted", self.words(OPTIONS + 0x10, 1), (0,))
+        self.step()
+        self.check_events()
+
+        self.start(mask=0x2000)
+        self.channel(14)
+        for mask in (0x4000, 0x8000):
+            self.start(mask=mask)
+            self.check_events(("callback", 9, 6 << 16 | 10))
+            expect("invalid channel", self.words(CONTEXT, 8), (5, 5, 2, 0, 0, 5, 3, (-11003) & 0xFFFFFFFF))
+        for group, avail, length in ((GROUP + 1, 1, 128), (GROUP, 2, 128), (GROUP, 1, 0)):
+            self.start(14)
+            self.channel()
+            self.found(group, avail, length=length)
+            self.channel(1, 15)
+            expect("filtered", self.words(CONTEXT + 0x124, 1), (0,))
+        # Only the local wildcard bypasses the length and group checks.
+        self.start(14)
+        self.channel()
+        self.store(ORIGINAL + 8, 0xFFFFFFFF)
+        self.found(GROUP + 1, 2, length=0)
+        self.channel(1, 15)
+        self.found(GROUP + 1, 3, length=0)
+        self.check_events(COPY, SCAN_END)
+        expect("wildcard match", self.words(CONTEXT + 0x124, 1), (300,))
+        for req in (10, 11):
+            self.start()
+            self.channel()
+            if req == 11:
+                self.step()
+                self.channel(1, 15)
+                self.step()
+                self.check_events(SCAN_END)
+            self.step(req, 0, error=3)
+            self.check_events(("callback", 9, 3 << 16 | req))
+            expect("scan error", self.words(CONTEXT, 8),
+                   (5, 4 if req == 10 else 2, 2, 0, 0, 4, 1, (-21008) & 0xFFFFFFFF))
+
+    def wait(self, name, arg=0):
+        """Pause the calling task at the wait loop. Give callbacks a separate stack."""
+        cpu = self.cpu
+        cpu.reg_write(UC_ARM_REG_SP, STACK - 0x1000)
+        cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
+        cpu.reg_write(ARGS[0], arg)
+        pc = self.addr["KtNetAdHoc_WaitForIdle"]
+        stop = cpu.hook_add(UC_HOOK_CODE, lambda machine, *_: machine.emu_stop(), begin=pc, end=pc)
+        try:
+            cpu.emu_start(self.addr[name] | 1, RETURN, count=200000)
+        finally:
+            cpu.hook_del(stop)
+        expect("waiting for reply", cpu.reg_read(UC_ARM_REG_PC), pc)
+        saved = cpu.context_save()
+        expect("busy", self.call("KtNetAdHoc_IsIdle", CONTEXT), 0)
+        return saved
+
+    def resume(self, saved, result=0):
+        expect("operation complete", self.call("KtNetAdHoc_IsIdle", CONTEXT), 1)
+        cpu = self.cpu
+        cpu.context_restore(saved)
+        cpu.emu_start(cpu.reg_read(UC_ARM_REG_PC) | 1, RETURN, count=200000)
+        expect("return from wait", cpu.reg_read(UC_ARM_REG_PC), RETURN)
+        expect("caller stack", cpu.reg_read(UC_ARM_REG_SP), STACK - 0x1000)
+        if result is not None:
+            expect("caller result", cpu.reg_read(ARGS[0]), result)
+
+    def start_manual(self):
+        self.start(manual=True)
+        expect("idle", self.words(CONTEXT, 5), (2, 2, 2, 0, 0))
+        # Deliberately enable automatic connection. The mode 1 caller disables it.
+        self.store(OPTIONS, 8)
+        saved = self.wait("func_02010290")
+        expect("manual selection", self.words(OPTIONS, 1), (0,))
+        self.check_events(("scan", 10, 1, DESCRIPTOR, 36, b"\xff" * 6))
+        self.step()
+        self.check_events(("scan", 10, 2, DESCRIPTOR, 36, b"\xff" * 6))
+        self.resume(saved)
+
+    def check_slot(self, index, available, first_byte=0x48):
+        expect("selectable", self.call("Link_IsAdHocParentAvailable", index), int(available))
+        self.cpu.mem_write(SEND, b"\xA5" * 18)
+        self.call("Link_CopyAdHocParentData", SEND + 1, 16, index)
+        data = bytes([first_byte, *range(0x49, 0x58)]) if available else bytes(16)
+        expect("display data", self.cpu.mem_read(SEND, 18), b"\xA5" + data + b"\xA5")
+
+    def manual(self, *, age=True):
+        self.start_manual()
+        self.found()
+        self.check_events(COPY, ("scan", 10, 2, DESCRIPTOR, 36, b"\xff" * 6))
+        if age:
+            self.age()
+            self.found(slot=1)
+            self.check_events(COPY, ("scan", 10, 2, DESCRIPTOR, 36, b"\xff" * 6))
+        self.found(slot=2)
+        self.check_events(("dma", 0, DESCRIPTOR, SELECTED + 192, 192),
+                          ("scan", 10, 2, DESCRIPTOR, 36, b"\xff" * 6))
+        self.call("Task_RunFrame")
+        self.check_events(("callback", 2, 3))
+        saved = self.wait("func_02010304", 1)
+        self.check_events()
+        expect("queued choice", self.words(OPTIONS + 0x1C, 3), (SELECTED + 192, 0x4948, 0))
+        expect("scan ending", self.words(CONTEXT + 0xC0, 1), (2,))
+        self.step()
+        self.check_events(SCAN_END)
+        self.step(11, 0)
+        self.check_events(("callback", 3, 0), ("connect", 12, SELECTED + 192, bytes(24), 1, 0))
+        self.connect(missed=1)
+        self.resume(saved)
+
+    def age(self):
+        # The task decrements before testing for a visible result.
+        for frame in range(1, 301):
+            self.call("Task_RunFrame")
+            visible = frame <= 285
+            expect("visible mask and lifetime", self.words(CONTEXT + 0x120, 2),
+                   (32 << 16 | int(visible), 300 - frame))
+            if frame in (1, 285, 286, 300):
+                self.check_slot(0, visible)
+                expect("list size", self.call("func_020101c4"), int(visible))
+        self.check_events(("callback", 2, 1), ("callback", 2, 1))
+        expect("expired choice", self.call("func_02010304", 0), 0xFFFFFFFF)
+        self.check_events()
+
+    def results(self):
+        self.start_manual()
+        for index in range(32):
+            self.found(slot=index)
+            self.check_events(("dma", 0, DESCRIPTOR, SELECTED + 192 * index, 192),
+                              ("scan", 10, 2, DESCRIPTOR, 36, b"\xff" * 6))
+        self.found(slot=32)
+        self.check_events(("scan", 10, 4, DESCRIPTOR, 36, b"\xff" * 6))
+        expect("full table", self.call("func_020101c4"), 32)
+        self.call("Task_RunFrame")
+        self.check_events(("callback", 2, 0xFFFF))
+        expect("32 lifetimes", self.words(CONTEXT + 0x124, 16), (0x012B012B,) * 16)
+        # Withdraw all but the last. The event mask is only 16 bits wide.
+        for index in range(31):
+            self.found(slot=index, avail=0)
+            expect("one scan per withdrawal", len(self.events), 1)
+            expect("next scan", self.events.pop()[:2], ("scan", 10))
+            if index == 0:
+                # The event reports changed bits even when others stay set.
+                self.call("Task_RunFrame")
+                self.check_events(("callback", 2, 1))
+        self.call("Task_RunFrame")
+        self.check_events(("callback", 2, 0xFFFE))
+        expect("visible high slot", self.call("func_020101c4"), 32)
+        self.check_slot(30, False)
+        self.check_slot(31, True)
+        expect("visible mask", self.words(CONTEXT + 0x120, 1), (32 << 16,))
+        self.found(slot=31, avail=0)
+        self.check_events(("scan", 10, 11, DESCRIPTOR, 36, b"\xff" * 6))
+        self.call("Task_RunFrame")
+        self.check_events()
+        expect("no high-slot event", self.call("func_020101c4"), 0)
+
+    def refresh(self):
+        self.start(14, loops=0)
+        self.channel(loops=0)
+        self.store(OPTIONS + 0x18, FILTER)
+        self.accept = False
+        self.found()
+        scan = ("scan", 10, 1, DESCRIPTOR, 44, b"\xff" * 6)
+        self.check_events(COPY, ("filter", DESCRIPTOR), scan)
+        self.accept = True
+        self.found(avail=0)
+        self.check_events(scan)
+        expect("withdrawn", self.words(CONTEXT + 0x124, 1), (14,))
+        # A known address bypasses both filters, including the group check.
+        self.cpu.mem_write(DESCRIPTOR + 0x48, b"\x23\x01")
+        self.found(group=GROUP + 1, stamp=0x62, length=64)
+        self.check_events(COPY, scan)
+        expect("renewed", self.words(CONTEXT + 0x124, 1), (300,))
+        expect("new data", self.words(CONTEXT + 0x224, 1), (0x1162,))
+        expect("first length", self.words(CONTEXT + 0x264, 1), (0x1514,))
+        expect("first name", self.cpu.mem_read(CONTEXT + 0x2A4, 32), bytes(range(0x16, 0x36)))
+        expect("updated length", self.words(CONTEXT + 0x6A4, 1), (64,))
+        expect("updated payload", self.cpu.mem_read(CONTEXT + 0x700, 128), self.cpu.mem_read(BUFFER + 56, 128))
+        expect("updated descriptor", self.cpu.mem_read(SELECTED, 192), self.cpu.mem_read(DESCRIPTOR, 192))
+        self.check_slot(0, True, 0x62)
+        self.found(slot=1)
+        self.check_events(("dma", 0, DESCRIPTOR, SELECTED + 192, 192), ("filter", DESCRIPTOR), SCAN_END)
+        expect("new choice", self.words(OPTIONS + 0x1C, 3), (SELECTED + 192, 0x123, 0))
+
+    def close(self, *, child):
+        self.store(STATE, 10 if child else 9, 0, 0, 1)
+        self.call("KtNetAdHoc_SetSendBuffer", CONTEXT, SEND, 32)
+        expect("ready role", self.call("KtNetAdHoc_GetActiveRole", CONTEXT), 2 if child else 1)
+        saved = self.wait("Link_EndAdHocChild" if child else "Link_EndAdHocParent")
+        self.check_events(("request", 16, 0))
+        self.step(16, 0, state=8 if child else 7)
+        expect("no role", self.call("KtNetAdHoc_GetActiveRole", CONTEXT), 0)
+        if child:
+            self.check_events(("request", 13, 1, 1))
+            self.step(13, 1 | 1 << 16, state=2)
+            self.check_events(("request", 1, 0), ("callback", 6, 13))
+            self.step(1, 0, state=2)
+            self.check_events(("optional", BUFFER))
+        else:
+            self.check_events(("request", 9, 0))
+            self.step(9, 0, state=2)
+            self.check_events()
+        self.resume(saved, 1)
+        expect("closed", self.words(CONTEXT, 5), (2, 2, 2, 0, 0))
+        expect("cleared send", self.words(OPTIONS + 0x28, 2), (0, 0))
+        expect("cleared ID", self.call("KtNetAdHoc_GetAssociationId", CONTEXT), 0)
+
+    def client_errors(self):
+        for error, code in ((1, -32002), (3, -21008)):
+            self.select()
+            self.step(12, 0, error=error)
+            self.check_events(("callback", 9, 0xFF if error == 1 else 3 << 16 | 12))
+            expect("connect error", self.words(CONTEXT, 8),
+                   (5, 4, 2, 0, 0, 2 if error == 1 else 4, 1, code & 0xFFFFFFFF))
+        self.select()
+        self.step(12, 6)
+        expect("pending", self.words(CONTEXT + 16, 1), (2,))
+        self.step(12, 26)
+        self.check_events()
+        expect("cleared pending", self.words(CONTEXT + 16, 1), (0,))
+        expect("event 26", self.words(CONTEXT + 0x30, 1), (1,))
+        for ready in (False, True):
+            self.select()
+            if ready:
+                self.connect()
+            self.step(12, 9)
+            self.check_events(("callback", 5, 12), ("callback", 9, 0xFF))
+            expect("connection lost", self.words(CONTEXT, 8),
+                   (5, 4, 4 if ready else 2, 2 if ready else 0, 0, 2, 1, (-32100) & 0xFFFFFFFF))
+            expect("lost peer", self.call("KtNetAdHoc_GetPeerMask", CONTEXT), 0)
+            expect("inactive role", self.call("KtNetAdHoc_GetActiveRole", CONTEXT), 0)
+            details = SEND + 0x200
+            expect("error", self.call("KtNetAdHoc_GetError", CONTEXT, details, details + 4), 2)
+            expect("type and code", self.words(details, 2), (1, (-32100) & 0xFFFFFFFF))
+            self.call("KtNetAdHoc_ClearError", CONTEXT)
+            expect("cleared error", self.call("KtNetAdHoc_GetError", CONTEXT, 0, 0), 0)
+
+    def start_manual_parent(self):
+        self.start(manual=True)
+        self.parent_options(7)
+        saved = self.wait("Link_StartAdHocParent")
+        self.parent(7)
+        self.ready()
+        self.resume(saved)
+
+    def ports(self, *, child):
+        self.call("KtNetAdHoc_SetReceiveCallback", CONTEXT, PORT_A)
+        self.store(CONTEXT + 0x2F38, PORT_B)
+        peer = 0 if child else 3
+        expect("association ID", self.call("KtNetAdHoc_GetAssociationId", CONTEXT), 3 if child else 0)
+        expect("peer mask", self.call("KtNetAdHoc_GetPeerMask", CONTEXT), int(child))
+        expect("send ready", self.call("KtNetAdHoc_GetSendReady", CONTEXT), 1)
+        for port, target, offset in ((13, PORT_A, 0x40), (4, PORT_B, 0x80)):
+            callback, = self.words(WIRELESS + 0xCC + 4 * port, 1)
+            expect("installed port callback", callback, self.addr["KtNetAdHoc_OnPortEvent"] | 1)
+            for ptr, length in ((RECEIVE, 61), (0, 0)):
+                self.store(BUFFER, 0x82, port << 16 | 21, 0, ptr, 3 << 16 | length)
+                self.cpu.reg_write(ARGS[0], BUFFER)
+                self.call_entry(callback)
+                self.check_events(("receive", target, peer, ptr, length))
+                expect("receive flag", self.words(CONTEXT + offset + peer * 4, 1), (int(bool(ptr)),))
+        self.store(BUFFER + 4, 9)
+        self.cpu.reg_write(ARGS[0], BUFFER)
+        self.call_entry(callback)
+        self.check_events(("receive", PORT_A, peer, 0, 0), ("receive", PORT_B, peer, 0, 0))
+
+    def retire(self):
+        # Start a second connection and retire without first requesting EndMP.
+        self.manual(age=False)
+        self.store(STATE, 10, 0, 0, 1)
+        self.call("Link_RequestAdHocTaskEnd")
+        expect("retirement requested", self.words(TASK + 0x38, 1), (1,))
+        saved = self.wait("Task_RunFrame")
+        self.check_events(("request", 1, 0))
+        expect("task id removed", self.words(TASK + 0x10, 2), (0, 0))
+        expect("shutdown target", self.words(CONTEXT + 4, 1), (0,))
+        self.step(1, 0, state=2)
+        self.check_events(("optional", BUFFER), ("request", 6, 0))
+        self.step(6, 0, state=1)
+        self.check_events(("request", 4, 0))
+        self.unregister()
+        self.step(4, 0, state=0)
+        self.check_events()
+        expect("disabled", self.words(CONTEXT, 5), (0,) * 5)
+        self.resume(saved, None)
+        released = (PARENT, PARENT + 0x100, DESCRIPTOR, SEND, RECEIVE, CONTEXT, TASK)
+        self.check_events(*[("release", item) for item in released])
+        expect("released SDK", self.words(self.radio, 2), (0, 0))
+        expect("cleared context", self.words(self.context, 1), (0,))
+        expect("cleared task", self.words(self.addr["sLinkAdHocTask"], 1), (0,))
+        retired = self.addr["sTasks"] + 0x4C4
+        expect("empty retirement queue", self.words(retired, 2), (retired, retired))
+        self.call("Task_RunFrame")
+        self.check_events()
 
 
 def main():
@@ -336,11 +840,26 @@ def main():
         m.peers(False)
         m.measure(6)  # Channel 6 is outside the mask of allowed channels.
         m.ready()
+        m.start_manual_parent()
+        m.ports(child=False)
+        m.close(child=False)
         m.parent_errors()
+        m.expiry()
+        m.controls()
+        m.results()
+        m.refresh()
+        m.manual()
+        m.ports(child=True)
+        m.close(child=True)
+        m.retire()
+        m.client_errors()
+        m.select()
+        m.connect(sdk=9)
         print(
             f"{root} OK: 9 helpers, 5 status changes, 5 errors, 6 allocations, 3 cleanup cases, "
-            "4 channel failures, 10 measurements, 34 selections, 3 parent starts, 5 parent controls, "
-            "8 peer changes and 12 timer events"
+            "4 channel failures, 10 measurements, 34 selections, 4 parent starts, 5 parent controls, "
+            "8 peer changes, 12 timer events, 32 scan slots, 300 frames, "
+            "manual and automatic selection, two ports, both shutdown paths and task retirement"
         )
 
 

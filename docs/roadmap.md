@@ -90,11 +90,14 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [frame task manager](arm9_main.md#frame-task-manager) links from C
    through 0x02009A78. Its four registration callers run with the game
    heap. The [next nine Thumb functions](arm9_main.md#ad-hoc-wireless-helpers)
-   belong to the ad-hoc path. The [parent check](arm9_main.md#parent-startup-and-peer-events)
-   follows requests 7, 8 and 14, peer events and the change of context
-   at 0x0200CA40. Trace the scan callback at 0x0200B5F4 through the
-   connection request and check which routines the two roles share.
-   Exercise task retirement during a live network session.
+   belong to the ad-hoc path. With simulated replies, the
+   [parent](arm9_main.md#parent-startup-and-peer-events) and
+   [child](arm9_main.md#child-discovery-and-selection) reach the
+   same request 14. The check covers both ports, both shutdown paths
+   and [task retirement](arm9_main.md#connection-and-task-retirement).
+   Trace initialization from 0x0200EED0 through 0x0200A708 and error
+   recovery at 0x0200A660. Identify the remaining 19 functions before
+   the context change at 0x0200CA40. Verify retirement in a live session.
    Check whether long words can exceed a page in play.
    The [overlay 8 replay](arm9_main.md#overlay-8-page-turns) verifies
    the text and prompt palettes through two wraps. Next, check the

@@ -67,23 +67,28 @@ def play(root, count):
     def inspect(user, hwnd, image):
         nonlocal step, last
         screen = image.crop((0, image.height - 2 * HEIGHT, WIDTH, image.height)).convert("RGB")
+
+        def visible(index):
+            _, box, expected, button = steps[index]
+            if zlib.crc32(screen.crop(box).tobytes()) != expected:
+                return False
+            if button == "Down":
+                # The story title is visible behind the last unlock notice.
+                # Wait for the selected icon before leaving the notice step.
+                _, icon, selected, _ = CONTINUE[4]
+                return zlib.crc32(screen.crop(icon).tobytes()) == selected
+            return True
+
         current = step
-        _, box, expected, _ = steps[current]
-        if zlib.crc32(screen.crop(box).tobytes()) != expected:
+        if not visible(current):
             # During a fade a menu can be visible before it accepts input.
             # Only repeat on the previous screen, never during deletion.
             if not step or time.monotonic() - last < 3 or steps[step - 1][1] == QUESTION:
                 return
             current -= 1
-            _, box, expected, _ = steps[current]
-            if zlib.crc32(screen.crop(box).tobytes()) != expected:
+            if not visible(current):
                 return
         label, box, _, button = steps[current]
-        if button == "Down":
-            # The menu title can reappear while the game is still saving the unlocks.
-            _, icon, selected, _ = CONTINUE[4]
-            if zlib.crc32(screen.crop(icon).tobytes()) != selected:
-                return
         if box == DETAIL:
             # The top screen stays visible behind the question. Wait for the
             # uncovered bottom rows, including the sixth slot after deletion.

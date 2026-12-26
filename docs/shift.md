@@ -4782,8 +4782,14 @@ python tools/check_melonds_replays.py path/to/melonDS.exe build/eur build/eur/sh
 The check signs an isolated save with six synthetic replays and
 opens Continue in English on a private desktop. It keeps the frame
 limiter on to avoid cursor auto-repeat. It accepts three
-unlock notices, selects Records and opens View Replays. After Y
-and B, Guest1 and all six rows remain visible. After Y and A,
+unlock notices, selects Records and opens View Replays. The story
+title is already visible behind the last notice. The check waits for
+the selected story icon too. If the duel disk notice is still visible
+after three seconds, it retries A. It never retries an answer to a
+deletion question. A [timing test](../tools/test_melonds_replays.py)
+covers the overlapping screens with each save layout.
+
+After Y and B, Guest1 and all six rows remain visible. After Y and A,
 Guest2 appears first and the sixth slot is empty. The check exits
 to Records and reads the resulting save on a fresh CPU. Generation
 9 selects profile 0 and story 1. All five remaining records and

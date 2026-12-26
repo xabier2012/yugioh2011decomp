@@ -32,7 +32,10 @@ changes Narumi's opening hand in ARM. A [new story command](formats/rpg_ws.md#in
 grows the final scene by 16 bytes. Its variable survives the credits save
 in melonDS. A [road edit](formats/race.md#widen-a-road-and-move-an-object)
 now lets the ARM constructor place an object beyond the original edge.
-Next, identify a playable route to the first course and verify the object in a race.
+The [opening straight](formats/race.md#drive-the-opening-straight) shows the
+relocated object in melonDS. [Toru's race](formats/rpg_ws.md#change-a-story-race)
+can also start on course 2. Next, test whether the fourth race parameter
+controls the time limit and follow expiry back to the story.
 
 ## Phase 0 — Groundwork (done)
 
@@ -734,8 +737,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 67. [Race gimmick tables](formats/race.md#edit-gimmick-tables) expose
     all seven files, including the three empty tables and the nested
     polygons in course 1. The [placement check](formats/race.md#check-a-position)
-    tests all 81 lookup points, including random candidates. Test the
-    combined road and object edit during a race.
+    tests all 81 lookup points, including random candidates. The opening
+    straight has a driving test. Collision behavior is still open.
 68. The [RPG font editor](formats/rpg_font.md) maps all 3,563 codes
     in overlay 31 to a PNG sheet. The ARM loader accepts a changed glyph.
     Trace the drawing routine and verify the result on screen.

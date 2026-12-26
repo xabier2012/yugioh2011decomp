@@ -9,12 +9,12 @@ import run_regressions as runs
 def test_full_matrix():
     jobs = runs.plan("full", "emu")
     assert len(runs.LINKS) == len(set(runs.LINKS)) == 19
-    assert len(jobs) == 355
+    assert len(jobs) == 361
     writes, = [job for job in jobs if job.name == "story_writes"]
     assert writes.links == runs.STORY and "--all-languages" in writes.args
     assert runs.output_error(writes, "\n".join(f"{link} OK (jegfisk)" for link in writes.links))
     assert len({job.args for job in jobs}) == len(jobs)
-    assert sum(job.emulator for job in jobs) == 11
+    assert sum(job.emulator for job in jobs) == 12
     for check in (*runs.BATCHED, *runs.SINGLE):
         group = [job for job in jobs if job.name.startswith(check + ".")]
         assert [link for job in group for link in job.links] == list(runs.LINKS)
@@ -62,6 +62,8 @@ def test_incomplete_results():
     assert runs.output_error(jobs["boot"], "first save matches\n" * 2)
     assert not runs.output_error(jobs["boot"], "first save matches\n" * 3)
     assert runs.output_error(jobs["story_scenes.eur"], "build/eur OK (e): 49 scenes, 287 pages")
+    assert runs.output_error(jobs["race"], "Toru, course 1, rider advanced 16 pixels")
+    assert runs.output_error(jobs["story_race.eur"], "build/eur OK")
     decks = jobs["deck_redirect.eur"]
     result = "4 story deals, row 22 redirected, player and row 23 unchanged"
     report = "\n".join(f"{link} OK: {result}" for link in decks.links)

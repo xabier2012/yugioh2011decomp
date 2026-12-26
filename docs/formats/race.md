@@ -65,8 +65,8 @@ The original has 42 successor links. Adding one to `edge_b_x` on the
 last row of `raceroaddatatbl01_00.lzbin.csv` removes the link to
 `01_02`. The loader reports 41 links in both the base and
 `shift-handoff` builds. Restoring the value restores the link.
-This checks the loader in isolation. Driving an edited course in
-melonDS remains open.
+This checks the loader in isolation. Keep this disconnected example
+out of the [driving test](#drive-the-opening-straight).
 
 ## Check a position
 
@@ -134,8 +134,38 @@ lookup. On success, the test follows the descriptor and index through the
 subtraction of the selected center at 0x02174258. On failure it stops before
 the termination call at 0x02174218. At the midpoint of rows 10 and 11 the
 new edge passes and one unit farther fails. Rows 3 and 20, edge B and two
-out-of-height probes serve as controls. The edited course still needs a
-driving test in melonDS.
+out-of-height probes serve as controls. The [driving test](#drive-the-opening-straight)
+compares the two positions on screen.
+
+## Drive the opening straight
+
+Use standalone Windows melonDS 1.1 with the [combined edit](#widen-a-road-and-move-an-object)
+still built. This comparison checks the original and the edited ROM with
+separate temporary saves.
+
+```sh
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --road-rom build/eur/pac/yugioh2011_eur.nds
+```
+
+The [driver](../../tools/check_melonds_race.py) signs an English save with
+the path `data/crs01.ws`, story variable 0 set to 200, flag 0x2835 set and
+the model byte at profile +0x2E set to 1. It selects Continue and Story,
+walks right from the Crash Town gate, talks to Toru and accepts the race.
+The fixture bypasses earlier story progression.
+
+With A held from the starting line, the check compares the fixed part of
+the minimap and tracks the rider marker for at least 16 pixels. On the
+original dirt straight, a dark surface patch passes on the right. With
+the widened road and relocated object it passes earlier on the left.
+The test counts dark, near-neutral pixels in separate lane regions at
+two ranges of marker travel. The changed road and point were tested
+together. The result does not isolate a change in collision behavior.
+
+To try a different track, [change the course in the story script](rpg_ws.md#change-a-story-race)
+with the original road and object files. The `--course-rom` comparison
+checks a different minimap and rider movement on course 2. Both edited
+examples require a clean base and reject unrelated NitroFS changes.
+Neither run checks the finish, the race result or the next story event.
 
 ## Edit gimmick tables
 
@@ -190,6 +220,6 @@ the original tables and 74 after the insertion in both the base and
 in the first polygon of file 1 and in slot 8 of file 2. Only those
 three members changed. Reverting the JSON restored the exact ROM.
 
-**Open questions.** The visual identity of each type, pool capacity
-and valid placements in a live race remain unverified. Keep counts
+**Open questions.** The other object types, pool capacity and collision
+behavior still need in-game checks. Keep counts
 unchanged for gameplay experiments until those limits are known.

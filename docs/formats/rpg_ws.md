@@ -16,8 +16,8 @@ ninja pac-sha1
 ```
 
 Open a directory such as `extract/eur_pac/rpg_ws/RPG_SCRIPT_J/bad01.lzws/`.
-Each new export includes four files per script. Two additional
-tables appear when the script has a recognized label or background.
+Each new export includes four files per script. Additional tables appear
+for recognized labels, backgrounds and race calls.
 
 * `code.csv` lists instructions at byte offsets from the start of the
   code. Edit the **value** column. Keep every offset exactly once with its
@@ -30,6 +30,8 @@ tables appear when the script has a recognized label or background.
   but cannot check the meaning of individual data references.
 * [`paths.csv`](#edit-resource-paths) lets you redirect individual resource
   paths while keeping the binary data file intact.
+* [`race_courses.csv`](#change-a-story-race) selects the track for seven
+  story race calls across six scripts.
 * [`label.csv`](#edit-script-labels) edits the string copied by command 3
   when the interpreter enters slot zero in 96 scripts.
 * [`backgrounds.csv`](#edit-background-names) edits 197 literal background
@@ -3138,6 +3140,61 @@ test, also set the slot 2 operand at 0x87C6 in `crs01` to 0x6A00 and
 0x83C0 in `s_0010` to 0x8261. Rebuild and repeat the trace. Case 3 now
 issues command 3 at IP 0x00DD. Slots 1 and 3 keep their original targets
 in both tests. Restore all four values and run `ninja pac-sha1`.
+
+## Change a story race
+
+To change the course Toru offers at the Crash Town gate, start with
+[a fresh export](#edit-script-operands-and-data) and a clean `ninja pac-sha1`.
+Open `RPG_SCRIPT_J/crs01.lzws/race_courses.csv`. Change only **course**
+from 1 to 2.
+
+```csv
+call,record,original,course
+0x4bd5,0x24f6,1,2
+```
+
+The selector uses the [road table numbers](race.md#edit-a-road), 1–6.
+Keep each row once. The first two columns identify the call in `code.csv`
+and its record in `data.bin`. The latter excludes the prefix before the
+data section. The builder checks the command wrapper and literal arguments,
+rejects changed references and conflicting binary edits, and writes the
+zero-based course to the first word. The other three words stay independent.
+For older exports, add the table from a fresh export of the same script
+and rerun configure with the same options.
+
+```sh
+ninja mod pac
+python tools/check_story_race.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --course-rom build/eur/pac/yugioh2011_eur.nds
+```
+
+The checks require exactly this edit in NitroFS. Restore **course** to 1
+and run `ninja pac-sha1`. Rebuilding cannot undo changes to a player save.
+
+**Verified in BYYP.** Six scripts contain seven direct calls to
+[command 0xA82](#commands-0xa81-and-0xa82). These are the original values.
+
+| Script | Call offsets | Course |
+| --- | --- | --- |
+| `crs01` | 0x4BD5 | 1 |
+| `lan01` | 0x3921, 0x3A19 | 4 |
+| `lan03` | 0x47BB | 5 |
+| `pss01` | 0x460A | 2 |
+| `s_0010` | 0x7B52 | 2 |
+| `tow04` | 0x454D | 3 |
+
+The [ARM replay](../../tools/check_story_race.py) starts at the shared
+entry for slots 12 and 20 with actor 8. It supplies the three responses
+to menu 0x886 and acknowledges presentation commands. Only Yes reaches
+0xA82. The script sets flags 0x2788, 0x2737 and 0x2836. The handler
+selects course 2 instead of 1, retains `data/crs01.ws` as the return
+path and preserves the other race parameters. The corresponding table
+entry at +0x2AC changes from 0 to 1.
+
+In [melonDS](race.md#drive-the-opening-straight), the same interaction
+switches from a dirt road to a paved road with a different minimap.
+The other six call sites have static coverage. Check the starting
+position, race rules and return scene before using another combination.
 
 ## Commands 0xA81 and 0xA82
 

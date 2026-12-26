@@ -28,6 +28,7 @@ LANGUAGES = ("story_scenes", "story_credits", "story_maps")
 BATCHED = (
     "tasks", "adhoc", "slot2_serial", "save_notices", "format", "duel_notice_exit",
     "duel_notice_link", "story_save", "story_save_menu", "replay_decks", "deck_redirect", "race_edge",
+    "story_race",
 )
 SINGLE = (
     "last_turn_battle", "replay_lp", "last_turn", "replay_turns", "replay_actions",
@@ -74,6 +75,7 @@ def emulator_jobs(exe):
     def job(name, check, links, *flags):
         return Job(name, (f"tools/check_melonds_{check}.py", exe, *links, *flags), links, True)
 
+    yield job("race", "race", (BASE,))
     yield job("delete", "replays", (BASE,))
     yield job("decks", "replays", PLAY, "--decks")
     yield job("turns", "replays", PLAY, "--turns")
@@ -138,6 +140,7 @@ def output_error(job, output):
             "boot": ("first save matches",),
             "title": ("9579 menu pixels", "New Game:"),
             "trade": ("19 routes to black01", "one offer, reward index", "two boots, two field saves"),
+            "race": ("Toru, course 1, rider advanced", "patch pixels left"),
             "delete": ("Guest2 through Guest6",),
             "decks": ("turn 100",),
             "last-turn": ("YOU LOSE and replay list",),
@@ -154,6 +157,7 @@ def output_error(job, output):
             return "missing Continue after map changes"
     elif job.links:
         markers = {
+            "story_race": "crs01 courses 1 and 2, no and cancel skip the race, return path preserved",
             "race_edge": "slot 5 row 35, off-road rejection, row 10 after widening, 42 links",
             "story_writes": "variable 79 restored from the credits save",
             "deck_redirect": "4 story deals, row 22 redirected, player and row 23 unchanged",

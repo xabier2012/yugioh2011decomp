@@ -432,6 +432,67 @@ def test_empty_or_wrong_compression(blob):
         ws.parse(blob)
 
 
+def race_script():
+    code = bytearray(b"\x90" * 0x7C)
+    code[0:9] = bytes.fromhex("b80e00 bb2000 e81700")
+    code[0x20:0x47] = bytes.fromhex(
+        "5299 a31000 89161200 33c0 891e1400 a31600 c7060c00820a c7060e000000 a11001 8b1e1201 5ac3"
+    )
+    return ws.Script(SCRIPT.source, 0, bytes(code), b"xy" + struct.pack("<4I", 0, 3, 13, 180) + b"abtest\0")
+
+
+def test_race_course_files(tmp_path):
+    source = tmp_path / "source.lzws"
+    script = race_script()
+    source.write_bytes(script.pack())
+    edits, out = tmp_path / "edit", tmp_path / "edited.lzws"
+    ws.export(source, edits)
+    courses = edits / "race_courses.csv"
+    header = b"call,record,original,course\n"
+    original = courses.read_bytes()
+    assert original == header + b"0x0006,0x0002,1,1\n"
+    with pytest.raises(ValueError, match="overwrite"):
+        ws.build(source, edits, courses)
+    courses.write_bytes(header + b"6,2,1,6\n")
+    ws.build(source, edits, out)
+    changed = ws.parse(out.read_bytes())
+    assert changed.code == script.code
+    assert changed.data == b"xy\x05" + script.data[3:]
+    courses.write_bytes(original)
+    ws.build(source, edits, out)
+    assert out.read_bytes() == source.read_bytes()
+    courses.unlink()
+    ws.build(source, edits, out)
+    assert out.read_bytes() == source.read_bytes()
+
+
+@pytest.mark.parametrize("row, error", [
+    ("6,2,1,7", "course 1..6"), ("6,2,1,0", "course 1..6"), ("", "missing"),
+    ("6,2,1,2\n6,2,1,3", "duplicate"), ("6,2,2,3", "changed"), ("6,1,1,2", "changed"),
+    ("5,2,1,2", "unknown"), ("6,2,1", "four columns"),
+])
+def test_bad_race_row(row, error):
+    script = race_script()
+    with pytest.raises(ValueError, match=error):
+        ws.build_courses(script, script.code, script.data, io.StringIO("call,record,original,course\n" + row))
+
+
+def test_conflicting_race_edits():
+    script = race_script()
+
+    def table():
+        return io.StringIO("call,record,original,course\n6,2,1,2\n")
+
+    with pytest.raises(ValueError, match="conflicting"):
+        ws.build_courses(script, script.code, b"xy\x03" + script.data[3:], table())
+    with pytest.raises(ValueError, match="differ"):
+        ws.build_courses(script, script.code[:7] + b"\x18" + script.code[8:], script.data, table())
+    with pytest.raises(ValueError, match="race record"):
+        ws.race_calls(script.code, script.data[:17])
+    with pytest.raises(ValueError, match="header"):
+        ws.build_courses(script, script.code, script.data, io.StringIO("course\n"))
+
+
 def wait_code():
     code = variable_code()
     code[0xC0:0xDA] = ws.ax_wrapper(4, 0xA01)

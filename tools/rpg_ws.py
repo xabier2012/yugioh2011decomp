@@ -26,6 +26,7 @@ SIGNATURE = b"(C)2005 WILL CO.LTD. SCRIPT DATA"
 HEADER = struct.Struct("<32s6I456s")
 ALIGNMENT = 64
 FIELDS = ["offset", "instruction", "value"]
+COURSE_FIELDS = ["call", "record", "original", "course"]
 WRITE_FIELDS = ["call", "variable", "value"]
 PATH_FIELDS = ["offset", "capacity", "original", "replacement"]
 BACKGROUND = re.compile(rb"([A-Za-z0-9_]{1,240})\x00")
@@ -340,6 +341,72 @@ def instructions(code: bytes) -> dict[int, Instruction]:
         if ins.relative and ins.value not in result:
             raise ValueError(f"invalid original branch target at {ins.offset:#x}")
     return result
+
+
+def race_calls(code: bytes, data: bytes) -> dict[int, tuple[int, int]]:
+    """Map literal 0xA82 calls to data.bin offsets and one-based road numbers."""
+    prefix = (len(code) + 1) & 14
+    signature = (
+        struct.pack("<3sHHH", b"\x52\x99\xa3", prefix + 4, 0x1689, prefix + 6)
+        + struct.pack("<4sHBH", b"\x33\xc0\x89\x1e", prefix + 8, 0xA3, prefix + 10)
+        + struct.pack("<6HBH2sH2s", 0x06C7, prefix, 0xA82, 0x06C7, prefix + 2, 0, 0xA1,
+                      prefix + 0x104, b"\x8b\x1e", prefix + 0x106, b"\x5a\xc3")
+    )
+    wrapper = code.find(signature)
+    if wrapper < 0:
+        return {}
+    if code.find(signature, wrapper + 1) >= 0:
+        raise ValueError("ambiguous race command wrapper")
+    result = {}
+    starts = set()
+    for pc, size, _, _ in Cs(CS_ARCH_X86, CS_MODE_16).disasm_lite(code, 0):
+        starts.add(pc)
+        if size != 3 or code[pc] != 0xE8:
+            continue
+        target = (pc + 3 + struct.unpack_from("<H", code, pc + 1)[0]) & 0xFFFF
+        if target != wrapper:
+            continue
+        if pc - 6 not in starts or pc - 3 not in starts or code[pc - 6] != 0xB8 or code[pc - 3] != 0xBB:
+            raise ValueError(f"expected literal race arguments at {pc:#x}")
+        offset = struct.unpack_from("<H", code, pc - 5)[0] - prefix
+        if not 0 <= offset <= len(data) - 16:
+            raise ValueError(f"invalid race record at {pc:#x}")
+        course = struct.unpack_from("<I", data, offset)[0] + 1
+        if not 1 <= course <= 6 or any(abs(offset - other) < 16 for other, _ in result.values()):
+            raise ValueError(f"invalid or overlapping race record at {pc:#x}")
+        result[pc] = offset, course
+    if wrapper not in starts:
+        raise ValueError("race wrapper is not an instruction")
+    return result
+
+
+def build_courses(script: Script, code: bytes, data: bytes, stream: TextIO) -> bytes:
+    reader = csv.reader(stream, strict=True)
+    if next(reader, None) != COURSE_FIELDS:
+        raise ValueError(f"expected CSV header {','.join(COURSE_FIELDS)}")
+    calls = race_calls(script.code, script.data)
+    if not calls or (code != script.code and race_calls(code, script.data) != calls):
+        raise ValueError("race calls differ from the template")
+    result = bytearray(data)
+    for line, row in enumerate(reader, 2):
+        try:
+            if len(row) != 4:
+                raise ValueError("expected four columns")
+            call, record, original, course = (int(cell, 0) for cell in row)
+            if calls.pop(call, None) != (record, original):
+                raise ValueError("unknown, duplicate or changed race reference")
+            if not 1 <= course <= 6:
+                raise ValueError("expected course 1..6")
+            if course != original:
+                current = struct.unpack_from("<I", data, record)[0]
+                if current not in (original - 1, course - 1):
+                    raise ValueError("conflicting course in data.bin")
+                struct.pack_into("<I", result, record, course - 1)
+        except ValueError as error:
+            raise ValueError(f"race_courses.csv line {line}: {error}") from error
+    if calls:
+        raise ValueError("missing race call")
+    return bytes(result)
 
 
 def wait_sites(code: bytes) -> tuple[int, int, set[int]]:
@@ -698,7 +765,7 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
            backgrounds_only: bool = False) -> None:
     tree = source.is_dir()
     supplemental = paths_only or labels_only or backgrounds_only
-    files = ("code.csv", "data.bin", "paths.csv", "label.csv", "backgrounds.csv", "before_wait.csv")
+    files = ("code.csv", "data.bin", "paths.csv", "label.csv", "backgrounds.csv", "before_wait.csv", "race_courses.csv")
     if paths_only:
         files = ("paths.csv",)
     elif labels_only:
@@ -722,10 +789,11 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
         script = parse(path.read_bytes())
         label = startup_label(script) if "label.csv" in files else None
         stems = background_stems(script) if "backgrounds.csv" in files else {}
-        tables[folder] = script, label, stems
+        races = race_calls(script.code, script.data) if "race_courses.csv" in files else {}
+        tables[folder] = script, label, stems, races
     if not tables:
         raise ValueError(f"no matching scripts in {source} for {output}")
-    for folder, (script, label, stems) in tables.items():
+    for folder, (script, label, stems, races) in tables.items():
         folder.mkdir(parents=True, exist_ok=True)
         if "code.csv" in files:
             listing = instructions(script.code)
@@ -739,6 +807,12 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
                 csv.writer(stream, lineterminator="\n").writerow(WRITE_FIELDS)
             with (folder / "data.bin").open("xb") as stream:
                 stream.write(script.data)
+        if races:
+            with (folder / "race_courses.csv").open("x", encoding="utf-8", newline="") as stream:
+                writer = csv.writer(stream, lineterminator="\n")
+                writer.writerow(COURSE_FIELDS)
+                for call, (offset, course) in races.items():
+                    writer.writerow([f"0x{call:04x}", f"0x{offset:04x}", course, course])
         if "paths.csv" in files:
             with (folder / "paths.csv").open("x", encoding="utf-8", newline="") as stream:
                 export_paths(script.data, stream)
@@ -760,9 +834,9 @@ def build(template: Path, folder: Path, output: Path) -> None:
     label = folder / "label.csv"
     backgrounds = folder / "backgrounds.csv"
     writes = folder / "before_wait.csv"
-    if output.exists() and any(
-        output.samefile(p) for p in (template, listing, binary, paths, label, backgrounds, writes) if p.exists()
-    ):
+    courses = folder / "race_courses.csv"
+    inputs = (template, listing, binary, paths, label, backgrounds, writes, courses)
+    if output.exists() and any(output.samefile(p) for p in inputs if p.exists()):
         raise ValueError("output would overwrite an input")
     script = parse(template.read_bytes())
     data = binary.read_bytes()
@@ -779,6 +853,9 @@ def build(template: Path, folder: Path, output: Path) -> None:
             data = build_label(script, data, stream)
     with listing.open(encoding="utf-8-sig", newline="") as stream:
         code = build_code(script.code, stream)
+    if courses.exists():
+        with courses.open(encoding="utf-8-sig", newline="") as stream:
+            data = build_courses(script, code, data, stream)
     if writes.exists():
         with writes.open(encoding="utf-8-sig", newline="") as stream:
             code = insert_writes(script.code, code, stream)

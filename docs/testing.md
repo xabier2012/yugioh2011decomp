@@ -35,8 +35,14 @@ ARM checks. Use `--suite melonds` with `--emulator` for the emulator checks alon
 
 | Group | Coverage |
 | --- | --- |
-| Python and ARM | 344 jobs including pytest, Thumb switches and the checks across the reference link, mod and 17 [shift layouts](../tools/link_layout.py). Selected transitions and replay startup paths run on subsets. Scenes, credits and maps use all seven script languages. |
-| melonDS | 11 serial jobs covering boots, title selection, replay deletion, decks, turns, Last Turn, trade, map edits, credits and Continue. |
+| Python and ARM | 349 jobs including pytest, Thumb switches and the checks across the reference link, mod and 17 [shift layouts](../tools/link_layout.py). Selected transitions and replay startup paths run on subsets. Scenes, credits and maps use all seven script languages. |
+| melonDS | 12 serial jobs covering the opening race straight, boots, title selection, replay deletion, decks, turns, Last Turn, trade, map edits, credits and Continue. |
+
+Use `--first story_race.eur` for the [story course selector](formats/rpg_ws.md#change-a-story-race)
+on the first four links. The five batches cover all 19 links. The
+`race` job [drives the opening straight](formats/race.md#drive-the-opening-straight)
+on the original build. Test the separate course and object edits with
+`--course-rom` and `--road-rom` respectively.
 
 Use `--first race_edge.eur` for the first of five [race placement](formats/race.md#widen-a-road-and-move-an-object)
 batches. All 19 links check the original and widened roads, plus the failure

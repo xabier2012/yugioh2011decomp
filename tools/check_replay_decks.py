@@ -118,7 +118,7 @@ def check_log(m, expected):
         raise SystemExit(f"log +{first:#x}: got {actual[first]:#04x}, expected {expected[first]:#04x}")
 
 
-def playback(m, slots, record):
+def restore(m, slots, record):
     expect("playback", m.word(m.config + 0x80), 13)
     # A missing entry must leave the entire deck untouched.
     read = m.cpu.mem_read
@@ -140,6 +140,10 @@ def playback(m, slots, record):
     expect("turn", (m.word(m.game + 0xF88), m.word(m.setup + 0x28)), (record[9], record[9]))
     expect("setup halfword", read(m.game + 0x12AA, 2), record[10:12])
     expect("initial words", read(m.setup, 8), record[0x218:0x220])
+
+
+def playback(m, slots, record):
+    restore(m, slots, record)
     offset = len(record) - 2 * len(ACTIONS)
     position(m, offset, 0)
     # Enter the playback branch of the linked phase dispatcher.
@@ -199,13 +203,13 @@ class Recorder(Machine):
         cpu.reg_write(ARGS[0], result)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    def record(self, slots, mode=1, flag=0, override=0):
+    def header(self, slots, mode=1, flag=0, override=0, *, turn=27):
         cpu = self.cpu
         self.store(self.config + 0x80, mode)
         self.store(self.config + 0xBC, int(len(slots) == 4))
         cpu.mem_write(self.game + 0x12AA, struct.pack("<H", override))
         cpu.mem_write(self.game + 0xF58, bytes([flag]))
-        self.store(self.game + 0xF88, 27)
+        self.store(self.game + 0xF88, turn)
         if len(slots) == 2:
             # Even a populated third slot is ignored when the pair flag is off.
             self.store(self.config + 0x48C + 2 * 192, 1)
@@ -236,7 +240,7 @@ class Recorder(Machine):
             if slot:
                 slot.verify(self, i, False)
 
-        struct.pack_into("<BBHI", expected, 8, flag, 27, override, mode)
+        struct.pack_into("<BBHI", expected, 8, flag, turn, override, mode)
         for dest, field, size in FIELDS:
             data = bytes((n * 17 + dest) % 256 for n in range(size))
             if dest == 0x10:
@@ -253,6 +257,10 @@ class Recorder(Machine):
         run_stage(self, 1)
         check_log(self, expected)
         position(self, offset, 0)
+        return expected, offset
+
+    def record(self, slots, mode=1, flag=0, override=0):
+        expected, offset = self.header(slots, mode, flag, override)
         for n, (side, slot) in enumerate(ACTIONS, 1):
             self.store(self.addr["data_ov003_0229dd14"] + 0x34, side)
             self.call("func_ov003_0224c4cc", slot)
@@ -260,7 +268,7 @@ class Recorder(Machine):
             offset += 2
             position(self, offset, n)
             check_log(self, expected)
-        return bytes(cpu.mem_read(self.log, offset))
+        return bytes(self.cpu.mem_read(self.log, offset))
 
     def replay(self, slots, record):
         self.events.clear()
@@ -297,9 +305,10 @@ class Recorder(Machine):
 
 
 class RecordedReplay(StartReplay):
-    def __init__(self, path, save, records, *, slots):
+    def __init__(self, path, save, records, *, slots, play):
         super().__init__(path, save, records, index=6)
         self.slots = slots
+        self.play = play
 
     def visible_name(self):
         return b"@xTeam1" if len(self.slots) == 4 else b"@xGuest6"
@@ -313,7 +322,7 @@ class RecordedReplay(StartReplay):
         super().setup()
         m = self.m
         before = m.word(m.overlay + 0x28)
-        playback(m, self.slots, self.records[self.index][0])
+        self.play(m, self.slots, self.records[self.index][0])
         expect("released tables and decks", m.word(m.overlay + 0x28), before)
         expect("no cartridge I/O during playback", self.save.transfers, [])
 
@@ -345,7 +354,7 @@ def save_record(root, cards, files, archives, record, *, choice="append"):
         return bytes(save.backup), prompt.records
 
 
-def from_list(root, cards, files, archives, slots, record):
+def from_list(root, cards, files, archives, slots, record, *, play=playback):
     cartridge = save_record(root, cards, files, archives, record)
     table = overlays((root / "yugioh2011_eur.nds").read_bytes())
     language = LANGUAGES.index("s")
@@ -354,7 +363,7 @@ def from_list(root, cards, files, archives, slots, record):
     m.run_cleanup()
     m.resume(2)
     path = ReturnPath(m, archives, language)
-    direct_list(path, root, table, deletion=partial(RecordedReplay, slots=slots), cartridge=cartridge)
+    direct_list(path, root, table, deletion=partial(RecordedReplay, slots=slots, play=play), cartridge=cartridge)
 
 
 def read_slots(source):

@@ -354,9 +354,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    follows three copies through mode 13 and the overlay 3 load.
    The [deck check](shift.md#recording-and-reading-replay-decks)
    records two or four decks, reloads the cartridge and replays
-   two phase changes. Follow the remaining action types, playback
-   termination and the timed return after a full duel in game.
-   Find the producers for 397 and 398.
+   two phase changes. The [first turn check](shift.md#first-replay-actions-and-the-end-of-the-log)
+   follows a recorded surrender to the result, tests the padding at
+   the end of the log and identifies the turn code for 397 and 398.
+   Follow the other actions and the clock across turns. Check playback
+   and the timed return after a full duel in game.
    Verify the timeout, other effects and both cards in play.
    Check whether a full queue is reachable in play. The producer of
    notification 46 is still unknown.

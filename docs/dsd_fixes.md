@@ -415,7 +415,7 @@ goes to the exit at 0x02006E16. The back edge at 0x02006E12 goes
 to 0x02006328. All nine four-byte displacements match the compiled
 object before linking. Its 16 external calls and six address literals
 retain their relocations. The [shift checks](shift.md#repeat-the-relocation-test)
-now cover 160,311 relocations per layout.
+now cover 160,324 relocations per layout.
 
 Other functions in main with internal call relocations include
 `CardInfo_DrawPanel` (1),
@@ -1248,6 +1248,49 @@ python tools/rename_symbol.py -n --map ../names.txt --also tools/check_duel_clea
 
 Review the preview and remove `-n` to apply the names to an older
 checkout with the original symbols. Run `ninja sha1 check` afterwards.
+
+## Overlay 3 turn start
+
+The [replay check](shift.md#first-replay-actions-and-the-end-of-the-log)
+reaches a fifth direct call to 0x0219E684. The original turn table
+at 0x0226D2BC points to 0x022567A9. The Thumb function starts at
+0x022567A8 and returns at 0x022568AA, followed by five literal words.
+The next function returns at 0x02256938 and has four literals after
+alignment. Preview the changes, then repeat without `-n`.
+
+```sh
+python tools/dsd_fix.py -n merge-function ov003 0x022567a8 0x022568c0
+python tools/dsd_fix.py -n merge-function ov003 0x022568c0 0x0225694c
+```
+
+Insert the missing target of 0x022567F8 between the two adjacent
+functions in `ov003/symbols.txt`. It loads three literals and jumps
+to 0x0214C1D4 to clear 0x279C4 bytes starting at 0x0229DEAC.
+
+```text
+func_ov003_0226b93c kind:function(thumb,size=0x14) addr:0x0226b93c
+```
+
+Use the [Thumb BL scan](#overlay-3-hand-selection) over the first
+two bodies and add these 13 `thumb_call` records to `ov003/relocs.txt`
+in address order. All targets belong to `overlay(3)`.
+
+| Call site | Destination |
+| --- | --- |
+| 0x022567EA, 0x0225687A, 0x022568A4 | 0x021C3BC8 |
+| 0x022567F8 | 0x0226B93C |
+| 0x02256810, 0x0225681E, 0x022568D6 | 0x021A1430 |
+| 0x0225682C | 0x021D29E8 |
+| 0x02256842 | 0x0219E684 |
+| 0x022568FC | 0x021ACF68 |
+| 0x0225690A | 0x021AE4AC |
+| 0x0225691C | 0x021B22B4 |
+| 0x0225692A | 0x021AC0C8 |
+
+Keep the seven existing RAM literals. The shift check scans all
+three bodies up to the start of their pools or alignment. Deleting
+any one of the 20 records fails the check. Moving the entire overlay
+together preserves the relative calls even when the records are absent.
 
 ## Frame task manager
 

@@ -1978,6 +1978,9 @@ DUEL_CLOCK_CODE = (
     (0x0219E662, 0x0219E67C), (0x0219E684, 0x0219E6E2),
     (0x0219E6F4, 0x0219E704), (0x0219E714, 0x0219E858),
     (0x0219E868, 0x0219E95C),
+    # Turn stage zero, adjacent card check and the stage's tail-call wrapper.
+    (0x022567A8, 0x022568AC), (0x022568C0, 0x0225693A),
+    (0x0226B93C, 0x0226B944),
     # Linked command and acknowledgement. Skip the message type tables and unrelated handlers.
     (0x0219EA68, 0x0219EACA), (0x0219EAEA, 0x0219EB04),
     (0x0219EB08, 0x0219EB5E), (0x0219EB9E, 0x0219EBBA),

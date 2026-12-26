@@ -4165,9 +4165,10 @@ guard at +0x44. Inputs zero and seven give 0xFFFFFFFF and six. No
 second record appears. Track 18 plays. For 398 the guard stays at
 0xFFFF and the game requests the configured track, 5.
 
-The four direct calls found to 0x0219E684 pass modes 1, 8, 9 and 14.
-Reaching its mode 16 branch in play and finding the source of subcode
-2 remain open.
+The [first turn check](#first-replay-actions-and-the-end-of-the-log)
+reaches mode 16 at 0x02256842. The other four direct calls pass
+modes 1, 8, 9 and 14. The same turn handler issues subcodes 1 and
+2 under different counter conditions.
 
 **Coverage.** Each link retains the 28 original draws, 1,745 polls
 for 396, two fast deals and 212 track checks. The command paths add
@@ -4768,6 +4769,81 @@ rejected 24 mutations each. These included a changed length, bitmap,
 padding, initial word, cursor, table target, marker, phase slot and
 player bit. Damage to a stored deck also made the list lose the entry
 during directory repair.
+
+#### First replay actions and the end of the log
+
+Run the [action check](../tools/check_replay_actions.py) on linked
+images with Unicorn 2.1.4.
+
+```sh
+python tools/check_replay_actions.py build/eur build/eur/shift-ov003
+```
+
+The two-deck case above starts its actions at +0x30C. With either
+player going first, the check transfers the header, sorted decks,
+seed and cursor to a fresh engine. It skips display setup and
+acknowledges notifications. It runs the initialization code through
+0x021456A8, then calls the update through the ARM frame at 0x021460A8.
+It verifies the shuffled piles and both five-card hands. After update
+24 it calls 0x0219CF38 for the turn player to represent a surrender.
+Command 0x22 records action 17 on update 26. Command 5 records action
+18 on update 30. The result on update 33 has reason 13.
+
+The two 782-byte logs end in `11 12` and `91 12`. Each goes through
+the [cartridge and list path](#recording-and-reading-replay-decks),
+including the controlled cleanup time and turn. The list copies 784
+bytes, with two distinct regions beyond the record, `69 69` from the
+heap and four untouched `A5` bytes in the destination. The replay
+engine starts from the restored setup snapshot. Phase 17 sets all
+four controllers to 4 and reads the two LP halfwords at +0x220.
+The test supplies neither a current player nor a pending phase query.
+
+The first entry of the turn table at 0x0226D2BC points to
+[0x022567A8](dsd_fixes.md#overlay-3-turn-start). On update 25 the
+call at 0x02256842 passes the turn player and mode 16 to 0x0219E684.
+The mode-independent action 17 consumes one byte, clears the query
+and calls 0x0219CF38 for the **requesting** player. Reversing bit 7
+and restoring different LP values (4,300 and 7,500) preserves that
+choice. The writers run at updates 26 and 30 without appending data.
+The replay produces the same result at update 33 with the cursor
+still pointing at 0x12. The initial byte read and the copy routine's
+halfword read both start at +0x30C. No later read starts at +0x30D.
+
+**Boundary controls.** These change only the in-memory copy or cursor.
+
+| Input at +0x30C | Observed requests and reads |
+| --- | --- |
+| Null cursor or byte zero | Mode 16 retries at updates 25–30. Only the non-null case reads a byte each time. |
+| 0x12, 0x92 or 0x69 | Mode 16 advances without consuming a byte. Six mode 8 requests and a mode 1 request through update 63 leave it in place. |
+| Action 7 for the turn player, slot 5 | Mode 1 consumes two bytes on update 63 and selects phase value 18. Mode 8 peeks at the first padding byte on update 67. |
+| Same action, then action 17 for the other player in padding | Mode 8 consumes a third byte. That player's surrender leads to reason 13 on update 75. |
+
+The ARM peek at 0x0214C040 and copy at 0x0214C05C use the cursor
+without testing the recorded length. In the last two controls the
+length stays 782. The latter is a malformed replay. Do not rely on
+padding to terminate a stream. The reader explicitly returns zero
+for action 18 after masking bit 7. A raw zero returns one instead.
+
+**Clock controls.** With the matching player, action 16 in mode 16
+queues command 9 with subcode 1. The opposite bit leaves the byte
+pending. The same turn function has two further paths after the
+reader returns zero. With the word at 0x0229DD14 +0x40 set to 7,
+the check varies the guard at +0x44 and the flag at +0x54.
+
+| Difference between +0x40 and +0x44 | Flag | Command 9 |
+| ---: | --- | --- |
+| 1 | 0 | Subcode 1, notification 65 with text 397 |
+| 1 | 1 | None |
+| 2, 3 or 5 | 0 | None |
+| 4 | 0 or 1 | Subcode 2, notification 65 with text 398 |
+
+These are controlled counter values. Following the clock across
+turns, playing a complete recorded duel in melonDS and observing
+the return to the list remain open.
+
+On the base, `shift-ov003` and `shift-handoff` links, the check
+caught eleven individual changes per link, including the mode,
+surrender reason, byte count, retry result and guard arithmetic.
 
 #### Deleting a replay in melonDS
 

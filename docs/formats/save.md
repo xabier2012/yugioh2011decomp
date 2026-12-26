@@ -196,7 +196,8 @@ record pointer before reading fields. Integers are little-endian.
 | 0x010 | 0xEC | Four languages and four 58-byte player names from setup +0xF8 |
 | 0x0FC | 0x76 | Two languages and two 58-byte team names from setup +0x314 |
 | 0x174 | 0xA4 | Setup +0x38C through +0x42F |
-| 0x218 | 8 | First two words of the initial duel state |
+| 0x218 | 8 | Initial seed and player selector, each a word |
+| 0x220 | 4 | Initial LP of players 0 and 1, each an unsigned halfword |
 | 0x224 | 16 | Month, day, hour and minute, each a word |
 | 0x234 | 4 | Zero-based turn at cleanup |
 | 0x238 | 8 | Four unsigned 16-bit lengths, one per deck slot |
@@ -216,6 +217,14 @@ second player for a zero word at +0x21C and the first otherwise.
 With more than two it shows the second team for an even value and
 the first for an odd value. These selectors use the stored header,
 independently of the names inside the compressed decks.
+
+In the two-player [surrender example](../shift.md#first-replay-actions-and-the-end-of-the-log),
+the first action is at +0x30C and the length is 782. The game writes
+`11 12` for player 0 or `91 12` for player 1. Playback consumes the
+surrender but leaves action 18 at the cursor. The reader can continue
+past the recorded length if a malformed stream prompts another request.
+A parser should bound each action by both the entry size and the stored
+length. Exclude the heap padding added by the list copy.
 
 #### Publishing a replay deletion
 

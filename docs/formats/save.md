@@ -352,6 +352,67 @@ written sections or the other profile. One changed the transfer order.
 Four replaced the normal balance, retry balance, retry halfword or
 story marker after loading.
 
+### Automatic save after the credits
+
+The [credits check](rpg_ws.md#credits-and-the-return-to-the-title)
+starts with an empty directory on a 64 KiB memory cartridge. The
+ending loads the panel from `Common.pac`, requests GAME entry 46 in
+the profile language and installs the VBlank callback at 0x0217D8C8.
+The check calls it once per update from the panel's appearance through
+the title request. It checks the 64-tick color cycle at 0x05000424
+against the starting RGB555 value 0x28C0.
+
+The panel moves from offset 120 to zero in steps of four. At zero,
+the call at 0x0217E314 runs [Save_CommitStory](../../src/main/save.c)
+once. The card tables and GAME files load again for the commit.
+The linked code writes the profile at 0xB838, story at 0xFB2C and
+directory at 0x680. The check compares all three sections, the two
+payload CRCs and every other cartridge byte. It then clears the
+story in RAM and runs a normal `Save_Load`.
+
+All 1,196 story bytes return, including the path `data/dae05.ws`,
+flags 0x2960 and 0x27E0 and variable 13 set to 51. Profile events
+296 and 318 retain their order. Flags 0x2711 and 0x2730 stay clear
+in this fixture. The test supplies the date, cartridge transfers,
+lock calls, readiness and ticks. It does not open a player's save.
+
+#### Ending and Continue in melonDS
+
+On Windows run the [ending test](../../tools/check_melonds_credits.py)
+with standalone melonDS 1.1, Pillow and Unicorn 2.1.4.
+
+```powershell
+python tools/check_melonds_credits.py C:\tools\melonDS.exe build/eur build/eur/shift-ov031 build/eur/shift-handoff
+```
+
+The test creates a signed English save in a temporary directory on a
+private desktop. It sets the path to `data/pit01.ws` and supplies flags
+0x2959–0x295F and 0x271F–0x2725. It checks that 0x2960 and 0x27E0
+are clear before boot. The emulator runs the unedited script.
+
+After Continue the test responds to the unlock notices still visible,
+selects Story and waits for Misaki's full last caption. It stops sending keys
+during the credits. The test compares both logos and at least two
+different pages in order against complete 256 × 192 RGB555 images
+decoded from the ROM. It samples pages 01–07 because the later pages
+scroll. It checks the outline of the saving notice while its color
+changes, then selects Continue on the title screen with New Game EX
+available. The field background and Toru's name confirm arrival in
+`dae05`.
+
+Replaying sampled frames with skipped or repeated notices still
+reached the final check. Removing the last caption, second logo,
+save notice, second Continue screen or Toru frame failed the check.
+Changing one color component at three positions in each of six
+reference images also failed the full-screen comparison.
+
+The linked save reader opens the emulator's 64 KiB output. Generation 3
+selects profile 1 and story 0. Generation 4 keeps story 0 and selects
+profile 0 after the menu unlocks. The loaded story points to `dae05`,
+with 0x295F, 0x2960 and 0x27E0 set, variable 13 at 51 and 0x2711
+and 0x2730 clear. This covers the ending from a prepared checkpoint.
+It leaves the route to that checkpoint open.
+
 ### Card exchange and directory publication
 
 Run the [exchange replay](../../tools/check_exchange_return.py) with

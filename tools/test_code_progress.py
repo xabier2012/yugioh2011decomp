@@ -169,7 +169,8 @@ def test_title_menu_range():
     dispatcher = cp.Symbol(0x0217D094, size=0x124, transition=True)
     assert cp.ownership("ov031", dispatcher, dispatcher.size) == "game"
     assert cp.ownership("ov031", cp.Symbol(0x0217D1B8), 0x70C) == "game"
-    assert cp.ownership("ov031", cp.Symbol(0x0217D8C4), 4) == "unclassified"
+    assert cp.ownership("ov031", cp.Symbol(0x0217D8C4), 0xDA0) == "game"
+    assert cp.ownership("ov031", cp.Symbol(0x0217E664), 4) == "unclassified"
     assert cp.ownership("ov006", cp.Symbol(0x0217957C), 4) == "unclassified"
 
 
@@ -357,7 +358,7 @@ def test_title_menu_range():
     ("ov031", 0x02165678, 0x02166AC4),
     ("ov031", 0x02166B24, 0x02167A5C),
     ("ov031", 0x02167C50, 0x02167DA4),
-    ("ov031", 0x02167E08, 0x021684FC),
+    ("ov031", 0x02167E08, 0x021687D0),
     ("ov031", 0x02168898, 0x021688B4),
     ("ov031", 0x021688DC, 0x021688F8),
     ("ov031", 0x02168920, 0x0216893C),

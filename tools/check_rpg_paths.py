@@ -230,11 +230,11 @@ class StoryReplay(Replay):
     HEAP = 0x02280000
     HEAP_SIZE = 0x100000
 
-    def __init__(self, root, files, *, trace=False):
+    def __init__(self, root, files, *, trace=False, extra_archives=()):
         super().__init__(root)
         folders = ("RPG_SCRIPT_J", "RPG3D_MAP", "RPG3D_MAP_ANIM", "RPG2D", "bin", "RPG2D_RA",
                    "RPG_SCRIPT_MES_IDX", "RPG_SCRIPT_MES_TXT", "LCFont", "bin2", "card", "RPG2D_BU")
-        self.archives = PacArchives(self, files, folders)
+        self.archives = PacArchives(self, files, (*folders, *extra_archives))
         self.caption_fonts = load_caption_fonts(self)
         self.members = self.archives.members["RPG_SCRIPT_J"]
         self.local = self.addr["data_ov028_0215b920"]

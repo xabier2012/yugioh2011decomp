@@ -147,21 +147,26 @@ def bike_counts(pixels, menu, pose):
 def background_rows(members):
     """Expand the two 32 × 24 NSCR panels to one row-major RGB555 image."""
     screen, graphics, palette = (members["rpg2d_ti/title_bg01.lz" + ext] for ext in ("nscr", "ncgr", "nclr"))
+    return opaque_background(screen, graphics, palette, 2)
+
+
+def opaque_background(screen, graphics, palette, panels):
+    """Expand one or two 32 × 24 NSCR panels to row-major RGB555 pixels."""
     grid = nscr.layout(screen, graphics, palette)
-    if (grid.width, grid.height, grid.banks) != (64, 24, {0}) or len(graphics) != 0x30 + 64 * grid.tiles:
-        raise ValueError("expected the wide 8-bit title background")
+    if (grid.width, grid.height, grid.banks) != (32 * panels, 24, {0}) or len(graphics) != 0x30 + 64 * grid.tiles:
+        raise ValueError("expected an 8-bit background with one palette bank")
     colors = struct.unpack_from("<256H", palette, 0x28)
-    rows = [[0] * (2 * WIDTH) for _ in range(HEIGHT)]
+    rows = [[0] * (panels * WIDTH) for _ in range(HEIGHT)]
     for cell in range(grid.width * grid.height):
         tile, = struct.unpack_from("<H", screen, grid.offset(cell))
         if tile >> 12 or (tile & 1023) >= grid.tiles:
-            raise ValueError(f"invalid title background cell {cell}")
+            raise ValueError(f"invalid background cell {cell}")
         y, x = divmod(cell, grid.width)
         start = 0x30 + 64 * (tile & 1023)
         for i, index in enumerate(graphics[start:start + 64]):
             dy, dx = divmod(i, 8)
             if not index:
-                raise ValueError("transparent title background needs a backdrop color")
+                raise ValueError("transparent background needs a backdrop color")
             rows[8 * y + (7 - dy if tile & 2048 else dy)][8 * x + (7 - dx if tile & 1024 else dx)] = colors[index]
     return rows
 

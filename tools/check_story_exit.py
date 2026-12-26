@@ -245,7 +245,7 @@ class Exit(Cursor):
         expect("timer after release", self.words(self.timer, 0, 4), (NONE, 0 if mode == 9 else NONE))
         expect("stop expired cue", self.audio[2:] if mode == 9 else self.audio, [("stop", CUE, 0)] if mode == 9 else [])
 
-    def transition(self, mode, *, menu=True):
+    def transition(self, mode, *, menu=True, fonts=frozenset()):
         addr, state = self.addr, self.overlay
         first, second, callback = MENU_ROUTES[mode]
         expect("next request", self.words(state, 0, 4, 0x24), (first, second, addr[callback]))
@@ -253,7 +253,7 @@ class Exit(Cursor):
         expect("old IDs", self.words(state, 0x10, 0x14, 0x1C), (31, 28, 1))
         self.maps.check_heap(self.retained | self.survivors)
         # Group 3 model arrays must survive the group sweep, up to destruction of the old heap.
-        for group, blocks in ((0, self.retained), (3, self.survivors)):
+        for group, blocks in ((0, self.retained - fonts), (2, fonts), (3, self.survivors)):
             for block in blocks:
                 expect("block group", self.call("NNS_FndGetGroupIDForMBlockExpHeap", block, thumb=True), group)
         if menu:
@@ -442,24 +442,24 @@ class Exit(Cursor):
         expect("variable after decline", self.call("Save_GetVariable", 3, thumb=True), 0)
         expect("flag after decline", self.call("Save_GetVariable", 0x276D, thumb=True), 1)
 
-    def load_bar(self, script, rows):
-        """Keep all four map layers live while the separate purchase action runs."""
+    def load_layers(self, stem, script, rows, window, blocks):
+        """Keep the four layers from slot 0 live during a separate script action."""
         b, addr = self.branches, self.addr
         target = next(row.target for row in rows if row.slot == 0)
         load, = rpg_ws.map_loads(script.code, target)
-        expect("bar01 map window", (target, load.start, load.call, load.slot), (0x5CC0, 0x5CC8, 0x5CEB, 0))
+        expect(f"{stem} map window", (target, load.start, load.call, load.slot), (*window, 0))
         b.expect(load.call, 0x80, load.slot, *load.arguments, start=load.start)
-        self.check_model("bar01", script, b.dispatch, b.base, b.data, expected_slot=0, kind="scene")
+        self.check_model(stem, script, b.dispatch, b.base, b.data, expected_slot=0, kind="scene")
         # Let the VM clear 0x80, then stop before it interprets the next command.
         self.until(addr["func_ov031_02162c88"] + 0x10C, b.returned + 12)
         self.cpu.reg_write(UC_ARM_REG_SP, STACK)
         self.cpu.reg_write(UC_ARM_REG_LR, RETURN)
         layer, = self.maps.live
         expect("map layers, nodes and blocks", (layer.count, sum(bool(n) for n in layer.nodes), len(layer.blocks)),
-               (4, 3, 20))
+               (4, 3, blocks))
         return layer
 
-    def check_bar_release(self, layer):
+    def check_layer_release(self, layer):
         released = self.releases[self.release_start:self.release_start + len(layer.blocks)]
         expect("layer list sweep", released[:3], [layer.nodes[i] for i in (0, 2, 1)])
         expect("released map blocks", set(released), layer.blocks)
@@ -468,6 +468,25 @@ class Exit(Cursor):
             for base, stride in ((self.maps.objects, 0x664), (self.maps.models, 0x64)):
                 expect("free model or object", self.cpu.mem_read(base + i * stride + 4, 1)[0], 0)
         self.release_start += len(released)
+
+    def finish_field(self, mode, layer, target, direct, *, stars=(0, 0)):
+        vm = self.branches.vm
+        self.countdown(mode)
+        expect("release all model slots", self.maps.release_calls,
+               [(i, self.addr["func_ov031_0217150c"] + 0x10) for i in range(25)])
+        self.maps.release_calls.clear()
+        expect("star cleanup", self.cleanups, [stars, (0, 0)])
+        expect("exit slot 2", self.entries_seen, [(target, 0, 0)])
+        expect("exit script command", self.commands, [1])
+        expect("script stopped", (self.word(vm + 0x14), self.word(vm + 0x48) & 0xFFFF), (0, 0x19))
+        self.check_layer_release(layer)
+        expect("scene releases", self.releases[self.release_start:], direct)
+        for widget in (self.dp, self.button):
+            expect("cleared widget banks", self.words(widget, 12, 16), (0, 0))
+        expect("cleared script", self.words(self.state, 0x6B0, 0x6B4, 0x6B8), (0, 0, 0))
+        self.maps.check_heap(self.retained | self.survivors | set(self.managers))
+        self.frame_step(3)
+        expect("manager releases", self.releases[self.release_start:], direct + list(self.managers))
 
     def observe_exit(self):
         addr = self.addr
@@ -490,11 +509,11 @@ class Exit(Cursor):
                           for offset in range(0x2C, 0x3C, 4)}
 
     def check_entries(self, stem, script, rows):
-        b, addr = self.branches, self.addr
+        b = self.branches
         language, answer, mode, touch, stars = self.case
         b.bind(script)
         with self.maps.isolated(), b.case(f"{stem} exit {language}", {3: 989, 0x276D: 1}):
-            layer = self.load_bar(script, rows)
+            layer = self.load_layers(stem, script, rows, (0x5CC0, 0x5CC8, 0x5CEB), 20)
             self.call("func_ov031_02166b24")
             self.prepare_scene()
             plate, _ = self.asset("func_ov031_0217d1b8", "data/DP_plate", self.dp, (12, 16, 4), 0x1480, 0x60)
@@ -526,22 +545,7 @@ class Exit(Cursor):
             else:
                 self.call(REQUESTS[mode])
             expect("exit selected", (self.word(self.selector) & 0xFFFF, self.word(self.field + 4)), (mode, 1))
-            self.countdown(mode)
-            expect("release all model slots", self.maps.release_calls,
-                   [(i, addr["func_ov031_0217150c"] + 0x10) for i in range(25)])
-            self.maps.release_calls.clear()
-            expect("star cleanup", self.cleanups, [star[:2] if stars else (0, 0), (0, 0)])
-            expect("bar01 slot 2", self.entries_seen, [(0x5FC3, 0, 0)])
-            expect("exit script command", self.commands, [1])
-            expect("script stopped", (self.word(b.vm + 0x14), self.word(b.vm + 0x48) & 0xFFFF), (0, 0x19))
-            self.check_bar_release(layer)
-            expect("scene releases", self.releases[self.release_start:], direct)
-            for widget in (self.dp, self.button):
-                expect("cleared widget banks", self.words(widget, 12, 16), (0, 0))
-            expect("cleared script", self.words(self.state, 0x6B0, 0x6B4, 0x6B8), (0, 0, 0))
-            self.maps.check_heap(self.retained | self.survivors | set(self.managers))
-            self.frame_step(3)
-            expect("manager releases", self.releases[self.release_start:], direct + list(self.managers))
+            self.finish_field(mode, layer, 0x5FC3, direct, stars=star[:2] if stars else (0, 0))
             self.swept = self.transition(mode)
 
     def verify_exit(self, root, table, case):

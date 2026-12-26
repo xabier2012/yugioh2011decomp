@@ -5079,7 +5079,7 @@ at 0x020B9138. Each replay starts just before finishing stage 2.
 | 6, 7 | Request 32 alone or (25, 7) |
 | 8, 13 | Request (7, 8) with different callbacks |
 | 9 | Request (7, 18) with the alternate callback at 0x0214E1F4 |
-| 10–12 | Request (31, 28) for the title, 0x0217E474 or this dispatcher |
+| 10–12 | Request (31, 28) for the title, credits or this dispatcher |
 | 14 | No request, stage remains at 3 |
 
 The test consumes each request and checks the physical IDs and callback.
@@ -5090,11 +5090,20 @@ RAM copies of `shift-menu`, applying 35's shift to the self-reference in
 Testing the last update's result instead of the first at 0x021652F8
 failed the stage check.
 
-The [last `pit01` scene](formats/rpg_ws.md#playing-the-seven-scenes)
-provides the selector for route 11. Command 0xA8B sets the halfword
-to 11. Resuming at the exit switch with that value reaches the
-request for (31, 28) with the relocated callback at 0x0217E474.
-Field teardown between these two steps remains untested on this route.
+The [credits check](formats/rpg_ws.md#credits-and-the-return-to-the-title)
+takes route 11 from the last `pit01` scene. Command 0xA8B supplies
+the selector. After field teardown the call at 0x0215F6EC queues
+(31, 28) with the credits callback at 0x0217E474. The check runs
+`Overlay_ApplyTransition`, copies the linked images into RAM at their
+new addresses and clears both BSS regions at the loader boundary.
+It follows the installed callback through the staff roll and the
+[automatic save](formats/save.md#automatic-save-after-the-credits).
+The call at 0x0217E510 queues (31, 28) again, this time with
+`Overlay31_RunThreeStages` at 0x0217D094. This last request remains
+pending while the test checks the save with a normal load.
+The [melonDS run](formats/save.md#ending-and-continue-in-melonds)
+checks the same route through Continue into `dae05` on the base,
+`shift-ov031` and `shift-handoff` builds.
 
 ## Runtime checks and limits
 

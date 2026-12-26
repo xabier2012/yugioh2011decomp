@@ -571,9 +571,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     now covers each [scene](formats/rpg_ws.md#playing-the-seven-scenes)
     from slot 3 to its map request or the mode 11 suspension. The VM
     checks 41 dialogues in seven languages and an edited wait and
-    message in `pit01`. Follow the field teardown and the callback at
-    0x0217E474. Connect the map changes and determine which writes
-    to 0x2711 reach the roll during play.
+    message in `pit01`. The [ending check](formats/rpg_ws.md#credits-and-the-return-to-the-title)
+    runs the field teardown, credits and automatic save through the
+    title request. In [melonDS](formats/save.md#ending-and-continue-in-melonds)
+    a prepared `pit01` save reaches the credits, title and Continue into
+    `dae05`. Connect the six earlier map changes and determine which
+    writes to 0x2711 reach the roll during play.
     The [trade menu check](formats/rpg_ws.md#opening-the-trade-menu)
     follows [all 19 direct writes](formats/rpg_ws.md#routes-to-the-black01-roll)
     into the roll using the saved story record. It covers all four flag combinations in

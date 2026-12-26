@@ -128,8 +128,10 @@ class Scenes(Milestones):
 
     def check_entries(self, stem, script, rows):
         stages = [i for i, stage in enumerate(STAGES) if stage[0] == stem and (not self.edited or i == 6)]
-        if not stages:
-            return
+        if stages:
+            self.check_scenes(stem, script, rows, stages)
+
+    def check_scenes(self, stem, script, rows, stages):
         self.branches.bind(script)
         calls = [ins for ins in rpg_ws.instructions(script.code).values()
                  if ins.text == "call target16" and ins.value == WRAPPERS[0x882][0]]
@@ -150,13 +152,17 @@ class Scenes(Milestones):
                 flags.update({key: 0, GATE: 0, COUNT: 0, 14: 0, 0x2711: 0, 0x2730: 0})
                 label = f"{stem} {lang} {key:#x}"
                 with self.maps.isolated(), self.event_case(label, flags):
-                    self.call("func_ov031_0216b044", self.state + 0x500)
-                    expect(label + " group", self.cpu.mem_read(self.state + 0x500, len(stem) + 1), stem.encode() + b"\0")
-                    self.enter(index, tests, flags)
-                    self.play(stem, lang, requests, iter(resumes))
-                    self.complete(index, flags)
-                    self.maps.check_live([])
+                    self.play_scene(index, lang, flags, tests, requests, resumes)
                     self.cases += 1
+
+    def play_scene(self, index, lang, flags, tests, requests, resumes):
+        stem, label = STAGES[index][0], self.branches.label
+        self.call("func_ov031_0216b044", self.state + 0x500)
+        expect(label + " group", self.cpu.mem_read(self.state + 0x500, len(stem) + 1), stem.encode() + b"\0")
+        self.enter(index, tests, flags)
+        self.play(stem, lang, requests, iter(resumes))
+        self.complete(index, flags)
+        self.maps.check_live(self.maps.live)
 
     def play(self, stem, lang, requests, resumes):
         b = self.branches
@@ -222,6 +228,8 @@ class Scenes(Milestones):
         # Player name tags load a pair of LC sheets. The caption fixture restores
         # the previous sheet table but these allocations live until the scene ends.
         added = self.maps.heap_blocks() - self.maps.baseline
+        for layer in self.maps.live:
+            added.difference_update(layer.blocks)
         if added:
             expect("name tag", b"\\Na" in text, True)
             expect("caption font count", len(added), 2)
@@ -230,7 +238,7 @@ class Scenes(Milestones):
                 expect(name + " size", self.word(ptr - 12), len(sheet))
                 expect(name + " pixels", self.cpu.mem_read(ptr, len(sheet)) == sheet, True)
             self.maps.baseline.update(added)
-        self.maps.check_live([])
+        self.maps.check_live(self.maps.live)
 
 
 def edit_pit01(files):

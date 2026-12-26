@@ -257,7 +257,8 @@ and the word at 0x021BCA0C becomes 1. The VM pauses at 0x21DA in
 state 2 with the command cleared. Starting separately at the
 [field exit switch](../shift.md#main-menu-destinations) at 0x0215F5E0
 with that selector reaches `Overlay_RequestTransition(31, 28, 0x0217E474)`.
-The check stops at the call. It skips field teardown. Flags 0x2711
+The scene check stops at the call. The [credits check](#credits-and-the-return-to-the-title)
+runs the intervening field teardown. Flags 0x2711
 and 0x2730 stay clear in these cases. Reaching the `black01` roll
 from this exit and unlocking Trade still need a playthrough.
 
@@ -276,6 +277,63 @@ PAC byte for byte. Separate runs on the base, `shift-ov031` and
 `shift-handoff` builds each rejected ten changes in RAM to the wait,
 speaker, message, actor, camera mask and vector, next caption,
 milestone, variable 13 and exit callback.
+
+#### Credits and the return to the title
+
+Run the [credits check](../../tools/check_story_credits.py) with Unicorn 2.1.4.
+It replays the original and edited scripts. Omit `--all-languages` for English only.
+
+```sh
+python tools/check_story_credits.py build/eur build/eur/shift-ov031 --all-languages
+```
+
+The check loads the four layers from the slot 0 map call at 0x70C7.
+It enters the last slot 3 scene separately, with the prerequisite flags
+set. The layers stay live across all three captions. The linked field
+dispatcher consumes the signal from 0xA8B, counts from 20 down to −1 in
+21 updates and runs slot 2 at 0x929E. The only exit command is 1.
+Cleanup visits all 25 model slots and frees 24 map blocks, the message
+and script buffers and both VRAM managers.
+
+The transition frees seven group 0 blocks. Message 280 contains a
+`\Na` name tag in six languages, so the original scene also frees
+two group 2 font sheets. Korean omits that tag. The edited sequence
+skips message 280 in every language and needs neither sheet. Four
+group 3 pool arrays survive until the heap is destroyed.
+
+The [mode 11 transition](../shift.md#main-menu-destinations) installs
+the credits dispatcher. The table counts calls to that dispatcher
+from zero, independently of the scene's 430 or 371 wait ticks.
+
+| Update | Result on BYYP |
+| ---: | --- |
+| 0 | Main BG3 gets `end_title_logo_EN`. Sub BG3 gets `staffroll_bg00_EN`. Both screens start at brightness −16. |
+| 328–2,624 | Pages 01–08 load at intervals of 328 updates. |
+| 2,688 | The scrolling step starts. Each 192-pixel page takes 576 updates. |
+| 3,264–8,448 | Pages 09–18 alternate between sub BG2 and BG3. |
+| 9,024 | The last scroll ends. |
+| 9,260 | Main BG3 gets `end_KDE_logo_EN`. The two sound stop requests follow on the next update. |
+| 9,628 | The save panel opens and the story path changes to `data/dae05.ws`. |
+| 9,658 | The [automatic save](save.md#automatic-save-after-the-credits) publishes the story. |
+| 9,807–9,808 | The panel finishes closing, the managers are freed and the title request is queued. |
+
+Region 2 selects the `_EN` graphics in all seven languages. The check
+compares tiles, screen cells and extended palettes in VRAM against the
+three decompressed RPG2D members for each of the 21 uploads. The step
+record and the 15 buffers for pages 09, 11, 13, 15 and 17 are still
+allocated at the title request.
+
+In separate RAM copies of the base, `shift-ov031` and `shift-handoff`
+builds the test rejected eleven changes each. They affected the exit
+counter, credits callback, page timer, extended palette, tiles, map,
+save path, title callback, pending bit, VBlank color or saved story.
+
+This run supplies field startup state, acknowledges presentation calls
+as in the [scene check](#playing-the-seven-scenes) and substitutes
+overlay file transfers, 3D initialization and audio services. It ends
+before the title loads. A separate [melonDS check](save.md#ending-and-continue-in-melonds)
+follows the unedited ending through the title and Continue into
+`dae05` from a prepared English save.
 
 ## Edit background names
 

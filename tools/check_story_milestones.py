@@ -52,7 +52,7 @@ def fixed_date(cpu, pc, size, user):
 
 
 class Milestones(StoryReplay):
-    def verify(self, sites):
+    def prepare_events(self):
         self.profile = self.addr["gSaveProfile"]
         self.stamps = self.profile + 0x2ACC
         date = self.addr["RTC_GetDate"]
@@ -61,6 +61,8 @@ class Milestones(StoryReplay):
         expect("command 0x902 keys", struct.unpack("<32I", table), (*FLAGS, COUNT))
         expect("unset stamp", self.call("SaveEvent_OnDay", 1023, 0xFFFFFFFF, thumb=True) & 0xFFFFFF, 0xFFC000)
 
+    def verify(self, sites):
+        self.prepare_events()
         self.sites = sites
         for stem in sorted(set(sites) | {stage[0] for stage in STAGES}):
             self.story_requests(stem, False)
@@ -157,25 +159,29 @@ class Milestones(StoryReplay):
             self.variables({**flags, key: 1, GATE: 1, **writes})
             self.events((296, 318))
 
-    def post_duel(self):
+    def suspend(self):
         """Follow the last pit01 request through the mode 11 setter and VM suspension."""
         b = self.branches
         mode = self.addr["data_020b910c"] + 0x2C
         signal = self.addr["data_ov031_021bca0c"]
         path = self.cpu.mem_read(b.story_save + 4, 32)
+        expect("initial transition signal", self.word(signal), 0)
+        b.expect(0x5660, 0xA8B, 0, 0)
+        b.finish()
+        self.until(b.returned, b.maps.return_pc)
+        expect("post-duel mode and alternate overlay", self.word(mode), 0x1000B)
+        expect("transition signal", self.word(signal), 1)
+        expect("unchanged story path", self.cpu.mem_read(b.story_save + 4, 32), path)
+        expect("VM suspended", self.word(b.vm + 0x14), 2)
+        expect("paused IP", self.word(b.vm + 0x48) & 0xFFFF, 0x21DA)
+        expect("cleared command", self.word(b.data), 0)
+
+    def post_duel(self):
+        mode = self.addr["data_020b910c"] + 0x2C
         saved = bytes(self.cpu.mem_read(mode, 4))
         try:
             self.cpu.mem_write(mode, b"\xA5" * 4)
-            expect("initial transition signal", self.word(signal), 0)
-            b.expect(0x5660, 0xA8B, 0, 0)
-            b.finish()
-            self.until(b.returned, b.maps.return_pc)
-            expect("post-duel mode and alternate overlay", self.word(mode), 0x1000B)
-            expect("transition signal", self.word(signal), 1)
-            expect("unchanged story path", self.cpu.mem_read(b.story_save + 4, 32), path)
-            expect("VM suspended", self.word(b.vm + 0x14), 2)
-            expect("paused IP", self.word(b.vm + 0x48) & 0xFFFF, 0x21DA)
-            expect("cleared command", self.word(b.data), 0)
+            self.suspend()
 
             # Reuse the live selector at the field dispatcher's exit switch.
             # Skip field teardown and stop before the transition touches the overlay queue.

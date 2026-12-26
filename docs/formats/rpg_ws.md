@@ -1850,6 +1850,71 @@ picture, palette, guard, adjacent slot, both ready words, profile
 bit, VBlank wait, tick, DMA sequence, file offset, allocation, release
 and overlay counter.
 
+##### Opening the trade menu
+
+In `car02`, Helio offers Trade only if **both 0x27E0 and 0x2730 are
+set**. The first read at 0x351A can skip the second at 0x3527.
+Variable 0x272E has a different role. Startup reads it at 0x455E to
+select the return position. It is clear when walking up to Helio.
+
+Run the [entry check](../../tools/check_exchange_entry.py) with
+Unicorn 2.1.4 and Pillow.
+
+```sh
+python tools/check_exchange_entry.py build/eur build/eur/shift-handoff
+```
+
+The check runs two scripts separately.
+
+1. In `black01`, slot 3 starts at 0x4807 and waits one tick. With the
+   earlier branches clear, 0x491E reads 0x2711. Zero preserves 0x2730
+   and consumes no random number. Otherwise 0x492A clears 0x2711 and
+   command 0xA00 at 0x33DE takes argument 2. The handler at 0x02164D84
+   takes the remainder of `rand()` divided by two. The call at 0x493A
+   writes that result to 0x2730. Seeds 1 and 3 give 16838 and 17747
+   respectively. Start with the opposite flag and check the next draw
+   as well. Stop before command 0x985 at 0x4572 on this branch.
+2. In `car02`, start at the origin with variable 48 clear. Hold Left
+   for 24 field ticks, Down for five and release for one. A selects
+   actor 2 and runs slot 12 at 0x48EF. The jump at 0x490D leads to
+   0x3513. Both menus use command 0x886 with system row 301.
+
+| Call | Conditions | System rows in order |
+| --- | --- | --- |
+| 0x365F | Either flag clear | 358 Talk, 359 Duel, 391 Duel Statistics |
+| 0x354C | Both set | 358 Talk, 359 Duel, 379 Trade, 391 Duel Statistics |
+
+The check follows the English file reads and the cursor down two rows.
+B returns 10 and reaches 0x3713 without changing the flags, collection
+or transition in all four cases. With both flags set, A on Trade
+opens portrait slot 1 and [Helio's question](rpg_text.md#helios-trade-question).
+Confirming releases the portrait. The script sets 0x272E at 0x3623,
+then calls 0x2174 at 0x362C. Command 0xA89 passes a record at data
+offset 0x220C and `data/car02.ws` at 0x2256 through 0x02165360 to
+`Story_SetPostDuelMode8`. The two halfwords at 0x020B908C + 0xAC
+change from zero to 8 and 1.
+
+After slot 2 exits, 0x0215F6EC queues indices 7 and 8 with callback
+0x0215096C. `Overlay_ApplyTransition` reinstalls overlay 41, unloads
+IDs 31 and 28 and loads **IDs 1 and 8**. The check supplies overlay
+transfers and stops at callback installation. Both menu flags are
+still set, variable 48 is zero and the collection is unchanged.
+
+Across the 97 scripts the direct writes found by `variable_calls`
+include 19 sites that set 0x2711. The only literal set of 0x27E0 is
+at 0x7C67 in `s_0010`. There the result of command 0x884 at the call
+at 0x7C4B selects between branches. Zero sets 0x27E0 and passes
+`data/__kishida_test.ws` to 0x280. Two sets 0x2711 and passes
+`data/black01.ws` instead. Neither branch establishes how a normal
+playthrough opens the menu.
+
+Separate runs on the base, `shift`, `shift-handoff` and `shift-ov031`
+builds each detected four changes to the roll and eight to the field
+script. They covered both menu conditions, the Trade and question
+rows, the return flag and value, the script pointer and the command.
+The [melonDS trade](save.md#trading-with-helio-in-melonds) starts
+with both menu flags supplied.
+
 ##### Card exchange and scene cleanup
 
 The [offer replay](../../tools/check_exchange_offer.py) starts from
@@ -2065,8 +2130,9 @@ The return replay supplies the profile, story path, card tables and
 inputs. It runs the cursor setup at 0x0215DA9C separately from the
 list drawing routine. It skips card previews, submenu art, frame
 graphics loads and sound playback. Only the separate scene exit
-check transfers story and collection RAM before saving. Checking
-the full exchange through reload in play remains open.
+check transfers story and collection RAM before saving. The
+[melonDS trade](save.md#trading-with-helio-in-melonds) checks the
+offer through the field save with a prepared collection.
 
 ##### DP prices and deductions
 

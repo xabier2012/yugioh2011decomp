@@ -331,6 +331,24 @@ back 16 bytes. At the second confirmation the new body is in the
 caption buffer at 0x021C9CAC. Rebuilding with the original rows
 restores both archives byte for byte.
 
+### Helio's trade question
+
+On [selecting Trade](rpg_ws.md#opening-the-trade-menu), the call at
+0x360D in `car02` passes speaker 47 and body 9 to command 0x882.
+Replace row 9 of `car02_e.jsonl` with
+
+```json
+{"id": 9, "text": "Choose a card."}
+```
+
+The [entry check](../../tools/check_exchange_entry.py) rebuilds the
+index and text PACs in memory. Offsets through row 9 stay fixed.
+Row 10 and later offsets move back 76 bytes. The field code loads
+the edited string into 0x021C9CAC. From selection to the complete
+page the wait drops from 287 to 69 field ticks. Both versions take
+the same route into overlay 8. Restoring the original rows reproduces
+both PACs byte for byte.
+
 ### Numbers in system message 520
 
 **Verified.** With the reward flag already set, `dae05` selects 10

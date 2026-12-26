@@ -549,7 +549,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     checks both portrait slides and sub OAM during the choice with
     four map layers loaded. The cursor and slot 1 portrait controller
     survive until the heap change. Verify the edited portrait, balance,
-    button, cursor and save prompt in play. The [card exchange check](formats/rpg_ws.md#card-exchange-and-scene-cleanup)
+    button, cursor and save prompt in play.
+    [Helio's trade menu](formats/rpg_ws.md#opening-the-trade-menu)
+    checks the roll in `black01`, all four flag combinations in
+    `car02` and an [edited question](formats/rpg_text.md#helios-trade-question)
+    through the overlay 8 load. The [card exchange check](formats/rpg_ws.md#card-exchange-and-scene-cleanup)
     builds sorted lists from a controlled collection, reserves one
     copy and checks cancellation and a rejected second offer. It tests
     the [edited selection header](formats/game_text.md#card-exchange-prompt)
@@ -565,8 +569,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     restore 20 actors and seven model transforms with no duplicate grant.
     [Continue in melonDS](formats/save.md#continue-in-melonds) loads a
     controlled English save and reaches the save prompt without walking.
-    Verify a trade from a collection earned during play, including
-    the first save and reload.
+    A [trade in melonDS](formats/save.md#trading-with-helio-in-melonds)
+    starts beside Helio and checks payment and reward in the first
+    field save. Follow the unlock from a new game, earn a collection
+    and resume that trade's save in play.
     The French `tow04` message 61 has only been checked in a separate text
     box. Find its caller.
     Verify which entries run in play before interpreting missing paths

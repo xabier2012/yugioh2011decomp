@@ -17,8 +17,8 @@ REPLY = "Let's trade again!"
 KEYS = (VARIABLE, 0x272E, 0x2730)
 
 
-def edited_dialogue(files):
-    """Shorten car02 row 10 and check the rebuilt index and text archives in both directions."""
+def edited_dialogue(files, *, row=10, replacement=REPLY, shift=-16):
+    """Edit one English car02 row and check the index and text archives in both directions."""
     paths = [f"Data_arc_pac/{folder}.pac" for folder in (rpg_text.INDEX, rpg_text.TEXT)]
     names = ("car02_idx_e.bin", "car02_txt_e.bin")
     originals = [files[p] for p in paths]
@@ -33,11 +33,11 @@ def edited_dialogue(files):
 
     rows = message_text.export_lines("e", *pair(originals))
     changed = rows.copy()
-    changed[10] = json.dumps({"id": 10, "text": REPLY})
+    changed[row] = json.dumps({"id": row, "text": replacement})
     updated = write(originals, changed)
-    expect("only car02 reply changed", message_text.export_lines("e", *pair(updated)) == changed, True)
+    expect("only selected car02 row changed", message_text.export_lines("e", *pair(updated)) == changed, True)
     before, after = [message_text.offsets(pair(archives)[0]) for archives in (originals, updated)]
-    expect("relocated text offsets", after, before[:11] + [offset - 16 for offset in before[11:]])
+    expect("relocated text offsets", after, before[:row + 1] + [offset + shift for offset in before[row + 1:]])
     expect("restored dialogue PACs", write(updated, rows) == originals, True)
     return {**files, **dict(zip(paths, updated))}
 

@@ -1,15 +1,15 @@
-"""Resume the English exchange save on an isolated Windows melonDS 1.1 desktop."""
+"""Trade with Helio or resume after a trade on an isolated Windows melonDS 1.1 desktop."""
 
 import ctypes as ct
 import shutil
 import tempfile
 import time
 import zlib
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from check_display_cells import expect
-from check_exchange_menu import COLLECTION, COLLECTION_SIZE
+from check_exchange_menu import COLLECTION, COLLECTION_SIZE, FLAGS
 from check_melonds_title import FIRMWARE, HEIGHT, WIDTH, run_window
 from check_rpg_paths import Replay
 from check_story_save import (
@@ -43,37 +43,95 @@ STEPS = (
 )
 
 
-def play(root):
-    # Wait for each screen before sending a button. No movement keys are mapped.
+# The field menu animates the option borders. Check the title and the
+# highlighted row's interior separately. The reward name varies by draw.
+CHOICES = (53, 198, 200, 209)
+EXIT = (36, 252, 205, 272)
+OFFER = (104, 360, 219, 383)
+TRADE_STEPS = (
+    *STEPS[:5],
+    ("Helio radar", RADAR, 0xD02A3685, "A"),
+    ("Talk", CHOICES, 0xD63A9E37, "Down"),
+    ("Duel", CHOICES, 0xD63A9E37, "Down"),
+    ("Trade", CHOICES, 0xD63A9E37, "A"),
+    ("trade question", (5, 136, 188, 183), 0x1BD7BDA9, "A"),
+    ("Card Selection", (53, 192, 207, 218), 0x7E6DD2FA, "A"),
+    ("To selected card", (3, 192, 104, 210), 0xC7872FDF, "A"),
+    ("one offered card", OFFER, 0xFBDBC748, "B"),
+    ("Exit Card Selection", EXIT, 0x1BE6C7AB, "A"),
+    ("You received", (5, 136, 84, 150), 0x20860B82, "A"),
+    ("Helio reply", (5, 136, 203, 150), 0x2E06C87A, "A"),
+    ("field return", (42, 223, 174, 257), 0x827DB957, "walk"),
+    ("confirm save", YES, 0x9DE305A1, "A"),
+    STEPS[-1],
+)
+KEYS = {"A": (88, 0x2D), "B": (90, 0x2C), "Down": (83, 0x1F), "Right": (68, 0x20)}
+
+
+def press(user, hwnd, button, duration):
+    key, scan = KEYS[button]
+    if not user.PostMessageW(hwnd, 0x100, key, (scan << 16) | 1):
+        raise ct.WinError(ct.get_last_error())
+    time.sleep(duration)
+    if not user.PostMessageW(hwnd, 0x101, key, (scan << 16) | 0xC0000001):
+        raise ct.WinError(ct.get_last_error())
+
+
+def play(root, trade):
+    steps = TRADE_STEPS if trade else STEPS
     step = 0
+    last = 0
 
     def inspect(user, hwnd, image):
-        nonlocal step
-        _, box, expected, button = STEPS[step]
+        nonlocal step, last
+        label, box, expected, button = steps[step]
         screen = image.crop((0, image.height - 2 * HEIGHT, WIDTH, image.height)).convert("RGB")
-        if zlib.crc32(screen.crop(box).tobytes()) != expected:
+
+        def matches(rect, crc):
+            return zlib.crc32(screen.crop(rect).tobytes()) == crc
+
+        if not matches(box, expected):
+            # B can leave the collection visible. Retry only while the offer
+            # is still present and the confirmation has not opened.
+            if box == EXIT and time.monotonic() - last > 2.2 and matches(OFFER, 0xFBDBC748):
+                press(user, hwnd, "B", 0.18)
+                last = time.monotonic()
             return
         # The last notification can still cover the menu title when the icon returns.
-        if box == STORY and zlib.crc32(screen.crop((55, 197, 196, 211)).tobytes()) != 0x515D3645:
+        if box == STORY and not matches((55, 197, 196, 211), 0x515D3645):
             return
-        if box == YES and zlib.crc32(screen.crop((43, 198, 193, 210)).tobytes()) != 0xCDD14662:
+        if box == YES and not matches((43, 198, 193, 210), 0xCDD14662):
             return
+        if box == CHOICES:
+            row = ("Talk", "Duel", "Trade").index(label)
+            if screen.getpixel((60, 250 + 32 * row)) != (0, 113, 154):
+                return
         if button is None:
             return True
-        key, scan = (88, 0x2D) if button == "A" else (90, 0x2C)
-        time.sleep(1.25 if box == STORY else 0.7)
-        if not user.PostMessageW(hwnd, 0x100, key, (scan << 16) | 1):
-            raise ct.WinError(ct.get_last_error())
-        time.sleep(0.09)
-        if not user.PostMessageW(hwnd, 0x101, key, (scan << 16) | 0xC0000001):
-            raise ct.WinError(ct.get_last_error())
+        if trade:
+            # Wait through fades, the menu save and the rest of the random card name.
+            time.sleep(3 if label == "You received" else 2 if step == 0 or box in (STORY, RADAR) or button == "walk"
+                       else 0.85)
+        else:
+            time.sleep(1.25 if box == STORY else 0.7)
+        if button == "walk":
+            # The same two directions as the linked walk, with the emulator capped at 60 fps.
+            press(user, hwnd, "Right", 43 / 60)
+            press(user, hwnd, "Down", 27 / 60)
+            time.sleep(0.5)
+            press(user, hwnd, "A", 0.13)
+        else:
+            press(user, hwnd, button, 0.15 if trade and button != "Down" else 0.09)
         step += 1
+        last = time.monotonic()
 
-    if not run_window(root, 60, inspect):
-        raise SystemExit(f"timed out waiting for {STEPS[step][0]}")
+    if not run_window(root, 130 if trade else 60, inspect):
+        raise SystemExit(f"timed out waiting for {steps[step][0]}")
 
 
-def check_exchange(emulator, link, backup, collection, saved):
+@contextmanager
+def field_save(emulator, link, backup, *, trade):
+    """Sign the fixture and load the field save published after the menu's own profile write."""
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
         cart.store(cart.addr["gSaveLockId"], LOCK)
@@ -86,13 +144,15 @@ def check_exchange(emulator, link, backup, collection, saved):
             root = Path(tmp)
             shutil.copyfile(emulator, root / "melonDS.exe")
             shutil.copyfile(link / "yugioh2011_eur.nds", root / "test.nds")
+            keys = KEYS if trade else {k: KEYS[k] for k in ("A", "B")}
+            keyboard = "".join(f"{button} = {key}\n" for button, (key, _) in keys.items())
             (root / "melonDS.toml").write_text(
-                "LimitFPS = false\n[Instance0]\n[Instance0.Keyboard]\nA = 88\nB = 90\n"
+                f"LimitFPS = {str(trade).lower()}\n[Instance0]\n[Instance0.Keyboard]\n{keyboard}"
                 f"[Instance0.Firmware]\nLanguage = {FIRMWARE.index('EN')}\n", encoding="ascii",
             )
             path = root / "test.sav"
             path.write_bytes(cart.backup)
-            play(root)
+            play(root, trade)
             output = path.read_bytes()
         expect("save length", len(output), len(cart.backup))
         expect("cartridge changed", output != cart.backup, True)
@@ -109,8 +169,41 @@ def check_exchange(emulator, link, backup, collection, saved):
             ("read", DIRECTORIES[0], DIR_SIZE), ("read", DIRECTORIES[1], DIR_SIZE),
             ("read", PROFILES[0], PROFILE_SIZE), ("read", STORIES[1], STORY_SIZE),
         ])
+        yield cart
+
+
+def check_exchange(emulator, link, backup, collection, saved):
+    with field_save(emulator, link, backup, trade=False) as cart:
         actual = cart.cpu.mem_read(cart.profile + COLLECTION, COLLECTION_SIZE)
         expect("collection after emulator save", actual == collection, True)
         story = cart.cpu.mem_read(cart.story, STORY_SIZE)
         expect("story after emulator save", story == saved, True)
     print(f"{link} melonDS OK: Continue, three notices, car02, B then A, Data saved, collection and story")
+
+
+def check_trade(emulator, link, backup, collection):
+    with field_save(emulator, link, backup, trade=True) as cart:
+        actual = cart.cpu.mem_read(cart.profile + COLLECTION, COLLECTION_SIZE)
+        # The first English row in this collection is Hydro Pressure Cannon.
+        offered = 3421
+        changes = {}
+        for index in range(FLAGS * 2):
+            shift = 4 * (index % 2)
+            before = collection[index // 2] >> shift & 15
+            after = actual[index // 2] >> shift & 15
+            if before != after:
+                changes[index] = (before, after)
+        expect("one payment", changes.pop(offered, None), (5, 4))
+        expect("one reward", len(changes), 1)
+        received, (before, after) = changes.popitem()
+        expect("new copy", (received > 0, after), (True, before + 1))
+        for index, (old, new) in enumerate(zip(collection[FLAGS:], actual[FLAGS:], strict=True)):
+            if index == received:
+                # The picture flag, acquired bit and first-acquisition marker.
+                expect("reward flags", new, old | 3 | (0 if old & 1 else 8))
+            elif old != new:
+                expect("picture flag only", new, old | 2)
+        expect("saved map", cart.cpu.mem_read(cart.story + 4, 14), b"data/car02.ws\0")
+        keys = (1, 48, 0x27E0, 0x272E, 0x2730)
+        expect("saved trade flags", [cart.call("Save_GetVariable", key) for key in keys], [1, 0, 1, 0, 0])
+    print(f"{link} melonDS trade OK: Helio, one offer, reward index {received}, field save and normal load")

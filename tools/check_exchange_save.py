@@ -19,6 +19,8 @@ A, B, RIGHT, DOWN = 1, 2, 16, 128
 class ExchangeSave(StorySave):
     """Run the linked save and load routines with only the cartridge hooks installed."""
 
+    start = START
+
     def __init__(self, menu, hooks):
         super().__init__(menu, hooks, cartridge_only=True)
         self.menu = menu
@@ -80,7 +82,7 @@ class ExchangeSave(StorySave):
             return
         self.restore.append("return")
         if self.saved is None:
-            self.position("menu return", 0, START)
+            self.position("initial position", 0, self.start)
             return
         expected = bytearray(self.saved)
         struct.pack_into("<H", expected, 0x26, 0)

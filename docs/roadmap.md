@@ -95,9 +95,15 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [child](arm9_main.md#child-discovery-and-selection) reach the
    same request 14. The check covers both ports, both shutdown paths
    and [task retirement](arm9_main.md#connection-and-task-retirement).
-   Trace initialization from 0x0200EED0 through 0x0200A708 and error
-   recovery at 0x0200A660. Identify the remaining 19 functions before
-   the context change at 0x0200CA40. Verify retirement in a live session.
+   [Three game units](arm9_main.md#ad-hoc-game-code-in-c) link from C.
+   All 110 wireless functions before 0x0200CA40 have behavioral names.
+   [Registration and recovery](arm9_main.md#task-registration-and-error-recovery)
+   cover both roles. Follow the empty-mask case at 0x0200F240 from
+   0x020103AE and reconstruct the [receive queue](arm9_main.md#sending-and-peer-disconnection)
+   at 0x0200CD10–0x0200CEE0. Follow 0x020127DE through 0x02011D7C
+   into the duel message parser. Check mode 3 separately at 0x0201197C.
+   Verify the wait after a failed scan and
+   retirement with two live peers.
    Check whether long words can exceed a page in play.
    The [overlay 8 replay](arm9_main.md#overlay-8-page-turns) verifies
    the text and prompt palettes through two wraps. Next, check the

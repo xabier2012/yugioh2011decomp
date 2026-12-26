@@ -32,6 +32,20 @@ src/main/task.c:
     .data       start:0x020a8b64 end:0x020a8b70
     .bss        start:0x020b46f0 end:0x020b4be4
 
+src/main/link_adhoc.c:
+    complete
+    .text       start:0x0200eff8 end:0x0200f234
+
+src/main/link_adhoc_control.c:
+    complete
+    .text       start:0x0200f278 end:0x0200f3c0
+
+src/main/link_adhoc_params.c:
+    complete
+    .text       start:0x0200f3c0 end:0x0200f404
+    .data       start:0x020a9310 end:0x020a9350
+    .bss        start:0x020b4cc0 end:0x020b4d30
+
 src/main/overlay_callbacks.c:
     complete
     .text       start:0x02014ff0 end:0x020150d4

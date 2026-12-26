@@ -426,6 +426,14 @@ Found with `mwcc_scan.py --asm` probes while matching the text getters of `src/m
   compiler: with `u32 offset` reading a `u32` it is a plain copy, the variable goes back to
   one definition, and the first form returns; with `s32 offset` it does not. No optimization
   level, `-opt` switch or compiler version changes this; only the source does.
+- **Repeated reads of the same pointer can survive two field stores.**
+  In [Link_ConnectToAdHocParent and Link_StartAdHocParent](../src/main/link_adhoc.c),
+  binding the task pointer once keeps it in r1 for stores at +0x48
+  and +0x34. Accessing the global for both stores reloads it between
+  them. In the same file, a switch on the wait result in
+  `Link_CancelAdHocScan` emits the two return paths at 0x0200F22A
+  and 0x0200F22E. An if with the same returns computes a negated
+  boolean and uses one epilogue.
 - **The index type can change stack slots.** In [Font_GetFWGlyph](../src/main/text_page.c)
   the language and FW file index occupy `sp + 0` and `sp + 4`. Using the
   signed file index for both tables swaps them at six instructions.

@@ -1356,6 +1356,19 @@ Apply without `-n`. The eight targets retain their original addresses.
 Verify the [group and retirement links](arm9_main.md#frame-task-manager)
 in both the base and shifted builds.
 
+## Ad-hoc parent data
+
+The two literals at 0x0200F3C4 and 0x0200F400 point to the 64-byte
+parent parameters at 0x020A9310. Their first word and the literal
+at 0x0200F3FC point to the 112-byte buffer at 0x020B4CC0. Keep
+both symbols local to [link_adhoc_params.c](../src/main/link_adhoc_params.c).
+The code ends at 0x0200F404, the initialized data at 0x020A9350 and
+the buffer at 0x020B4D30. All seven relocations agree, including
+the pointer in the initializer. The separate send buffer starts at
+0x020B4C40. Keep the task pointer at 0x020B4C2C visible to the
+[separate control and discovery units](arm9_main.md#ad-hoc-game-code-in-c).
+These changes need no relocation edits.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

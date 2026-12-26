@@ -7,8 +7,10 @@
 // Sorted by address.
 
 #include "deck.h"
+#include "link_adhoc.h"
 #include "overlay.h"
 #include "save.h"
+#include "task.h"
 #include "types.h"
 
 #define DUEL_NAME_LENGTH 56
@@ -154,6 +156,22 @@ extern const u16 gTextGrayPalette[16];
 extern const s16 data_0209d568[]; // 4096 {sin, cos} pairs, 1.3.12 fixed point (0x1000 = 1.0)
 extern s32 gTextState[]; // The text renderer also accesses later words through this base.
 extern BOOL gTextSingleByte; // Also accessed as gTextState[2].
+typedef struct LinkAdHocTask {
+    /* 0x00 */ Task task;
+    /* 0x30 */ u32 unk_30;
+    /* 0x34 */ BOOL disconnected;
+    /* 0x38 */ BOOL endRequested;
+    /* 0x3C */ BOOL sendReady;
+    /* 0x40 */ u32 unk_40;
+    /* 0x44 */ BOOL listChanged;
+    /* 0x48 */ BOOL parent;
+    /* 0x4C */ BOOL sendPaused;
+    /* 0x50 */ u8 packetOption;
+    /* 0x54 */ LinkAdHocCallback onConnect;
+    /* 0x58 */ LinkAdHocCallback onDisconnect;
+} LinkAdHocTask;
+
+extern LinkAdHocTask *sLinkAdHocTask;
 extern GameState gGameState;
 extern DuelSetup gDuelSetup;
 extern DisplayTransfer gDisplayTransfers[DISPLAY_TRANSFER_COUNT]; // gGameState.transfers

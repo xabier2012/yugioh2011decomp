@@ -166,7 +166,7 @@ class Tasks(Machine):
         self.call("Task_SetFree", self.addr["Game_FreeCallback"] | 1)
         # Caller, offset after Task_Register, allocation size, update and end.
         cases = (
-            ("func_0200eed0", 0x40, 0x5C, "Link_UpdateAdHocTask", "Link_EndAdHocTask"),
+            ("Link_CreateAdHocTask", 0x40, 0x5C, "Link_UpdateAdHocTask", "Link_EndAdHocTask"),
             ("func_0200f91c", 0x42, 0x4B4, "func_0200f814", "func_0200f8c0"),
             ("func_020119d0", 0x30, 0x87C, "func_02011750", "func_0201191c"),
             ("func_02014830", 0x3E, 0x4828, "func_02014204", "func_0201431c"),

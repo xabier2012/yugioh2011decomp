@@ -12,6 +12,9 @@
 #include "heap.h"
 #include "types.h"
 
+typedef struct KtNetAdHocContext KtNetAdHocContext;
+KtNetAdHocContext *KtNetAdHoc_GetContext(void);
+s32 KtNetAdHoc_WaitForIdle(KtNetAdHocContext *ctx);
 s32 Link_GetMode(void);
 BOOL func_02011b84(void);
 void Buttons_Update(void);

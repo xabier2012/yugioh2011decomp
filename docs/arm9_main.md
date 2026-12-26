@@ -196,12 +196,18 @@ name also rests on its neighbours or on how it is called. Sorted by address.
 | 0x0208c988 | `STD_CopyString` | TwlSDK STD | `(dest, src)`: copies up to the terminator and returns `dest`. The first of a block of string functions (up to 0x0208cd20) that has size-limited copies and concatenations returning the length of the source; the SDK's FS code uses them for its paths | likely |
 | 0x0208cac4 | `STD_GetStringLength` | TwlSDK STD | Counts bytes up to the first NUL. Aligns the pointer and tests words using 0x7f7f7f7f. Called by four neighbors in this block and twice by the [marker search](#card-panel-statistics). | verified behavior, likely name |
 | 0x0208cbbc | `STD_CompareString` | TwlSDK STD | `(a, b)`: compares a word at a time once aligned and returns the difference of the first two bytes that differ. Same block | likely |
+| 0x0208e00c | `WM_GetConnectedAIDs` | TwlSDK WM | Reads the low 16 bits of SDK work +0x14C with interrupts disabled. The send path passes this mask to request 15. | verified behavior, likely name |
+| 0x0208e070 | `WM_SetIndCallback` | TwlSDK WM | Installs callback 4 at SDK work +0xC8. The dispatch at 0x0208DD50 selects that pointer for indication 0x80. | verified behavior, likely name |
 | 0x0208e4dc, 0x0208e528 | `WM_Enable`, `WM_Disable` | TwlSDK WM | The first wrapper passes zero as the extra argument to 0x0208E4E8. The two paths issue requests 3 and 4. Names at 0x020A91FC and 0x020A9220. | verified |
 | 0x0208e550, 0x0208e578, 0x0208e5f0 | `WM_PowerOn`, `WM_PowerOff`, `WM_Reset` | TwlSDK WM | Requests 5, 6 and 1 with no extra arguments. Names at 0x020A922C, 0x020A9238 and 0x020A9248. | verified |
 | 0x0208e640 | `WM_SetParentParameter` | TwlSDK WM | The call at 0x0200C306 submits the parent parameters as request 7. Its callback starts the parent on success. | verified behavior, likely name |
 | 0x0208e73c, 0x0208e748 | `WM_StartParent`, `WM_EndParent` | TwlSDK WM | Requests 8 and 9. The start wrapper selects argument 1. Names at 0x020A927C and 0x020A92FC. | verified |
 | 0x0208e770, 0x0208e8c8 | `WM_StartScan`, `WM_EndScan` | TwlSDK WM | Requests 10 and 11. The first accepts states 2, 3 and 5 and checks the channel against 1–14. Names at 0x020A928C and 0x020A929C. | verified |
 | 0x0208e974, 0x0208ecc4 | `WM_Disconnect`, `WM_EndMP` | TwlSDK WM | Requests 13 and 16. The [child shutdown path](#connection-and-task-retirement) sends 16 first, then 13 with mask 1. Names at 0x020A92C8 and 0x020A92F0. | verified |
+| 0x0208e9fc | `WM_DisconnectChildren` | TwlSDK WM | The name at 0x020A92D8 and the call at 0x0200C80C agree. Accepts states 7 and 9 and submits request 13 with a peer mask. | verified |
+| 0x0208ebf4 | `WM_SetMPDataToPortEx` | TwlSDK WM | Checks states 9 and 10, validates the buffer and length, flushes the range and issues [request 15](#sending-and-peer-disconnection) with seven arguments. | verified behavior, likely name |
+| 0x0208ee34 | `WM_StartDataSharing` | TwlSDK WM | Clears 0x820 bytes and sets up the port, player mask and ring of shared packets. Called from main at 0x0200C992 and overlay 6 at 0x021BDBE2. | verified behavior, likely name |
+| 0x0208f840 | `WM_SetEntry` | TwlSDK WM | The `KT_NET_ADHOC_SetEntryState` diagnostic at 0x020A9058 leads to request 33 with a single argument and callback 7. | verified behavior, likely name |
 | 0x02093124, 0x02093170 | `memcpy`, `memset` | MSL | Copy bytes or fill with the low byte of the value (helper at 0x020931ec). Both return the original destination | verified |
 | 0x020949c4, 0x020949ec | `rand`, `srand` | MSL | `seed = seed * 1103515245 + 12345`, returning `(seed >> 16) & 0x7FFF`; and the store of the seed | verified |
 | 0x02094b00 | `strlen` | MSL | Counts the bytes before the terminator | verified |
@@ -439,7 +445,19 @@ at 0x02009AA4 loads target and API error formats at 0x02009B14 and
 which loads the user callback format at 0x02009B40 and calls the
 function at +0xD0 when present.
 
-Run the [linked check](../tools/check_adhoc.py) with Unicorn 2.1.4.
+The [linked check](../tools/check_adhoc.py) exercises all 110 functions
+between 0x02009A78 and 0x0200CA40, 38 game functions from 0x0200ED48
+through 0x0200F404 and 18 WM entries. The wireless block and WM
+remain in their original objects. Of the 38 game functions, [26 link
+from C](#ad-hoc-game-code-in-c). In main, 583 Thumb calls and 31
+pointers target the 166 entries. Overlay 6 adds twelve Thumb calls
+to WM and ARM calls at 0x02157108 and 0x0215879C to the parent data
+writer and reader. These counts agree with the extracted instructions
+and pointers. Callback table entries 18 and 21 have no observed
+request site. Direct probes verify their error handling and the
+optional handler call from entry 21.
+
+Run with Unicorn 2.1.4 after building the requested links.
 
 ```sh
 python tools/check_adhoc.py build/eur build/eur/shift
@@ -521,14 +539,6 @@ at 0x0200CA40. They leave the authorship of the preceding block open.
 
 #### Child discovery and selection
 
-The [same check](../tools/check_adhoc.py) exercises 91 of the 110
-functions between 0x02009A78 and 0x0200CA40, eleven `Link_` functions
-and twelve WM entries. These names describe observed behavior. All
-114 functions still link from the original objects. In the base
-link, main has 525 direct Thumb calls and 18 pointer loads targeting
-these entries. Overlay 6 adds ten Thumb calls to WM and an ARM call
-at 0x0215879C to `Link_CopyAdHocParentData`.
-
 For target 4, 0x0200C42C selects entry 11 of the callback table.
 The SDK installs its value, 0x0200B5F5, for request 10. The 16-byte
 request contains two halfwords (10 and the channel), a descriptor
@@ -607,6 +617,132 @@ for each of the six supplied allocations and the task, an empty
 retirement queue and no further calls on the next frame. Actual
 radio traffic and teardown between consoles remain unverified.
 
+#### Ad-hoc game code in C
+
+The [game interface](../include/link_adhoc.h) links from three C units.
+The first two are separated by a single 68-byte function. In the
+following table, counts exclude six bytes of alignment in the first
+unit and include the data pointer relocation in the third.
+
+| Range | Unit | Functions | Code bytes | Relocations |
+| --- | --- | ---: | ---: | ---: |
+| 0x0200EFF8–0x0200F234 | [Discovery and recovery](../src/main/link_adhoc.c) | 15 | 566 | 43 |
+| 0x0200F278–0x0200F3C0 | [Task controls and shutdown](../src/main/link_adhoc_control.c) | 9 | 328 | 30 |
+| 0x0200F3C0–0x0200F404 | [Parent parameters](../src/main/link_adhoc_params.c) | 2 | 68 | 7 |
+
+The original and compiled objects agree at all 80 sites, including
+type, symbol and addend. `Link_DisconnectAllAdHocPeers` still uses the
+original object. At 0x0200F240, an empty mask branches straight to
+the comparison of r5 at 0x0200F264. Only the nonempty path assigns
+r5. With incoming values 0 and 1 the linked code returns 0 and −1
+respectively and issues no request. The test deliberately sets the
+register for this control. The caller at 0x020103AE needs a separate
+reachability check before giving this path a C meaning.
+
+The parent parameters include a pointer to a 112-byte buffer.
+`Link_AdvertiseAdHocParentData` accepts a nonnull pointer with length
+112. Length 113 reaches `OS_Terminate` before the copy. A three-byte
+update copies four bytes via `MIi_CpuCopy16`, leaves the rest intact
+and advertises three. A nonnull pointer with length zero leaves the
+buffer intact. A null pointer clears the entire buffer, even with
+length 113. On the other side, `Link_CopyAdHocParentData` skips the
+first 16 bytes of a 128-byte scan payload. The test exercises the
+two interfaces separately.
+
+#### Task registration and error recovery
+
+`Link_CreateAdHocTask` at 0x0200EED0 registers a 0x5C-byte task.
+The check uses the game allocator with a 64 KiB expandable heap.
+It starts with PXI initialized, supplies bit 10 of the ARM7 readiness
+mask at 0x02FFFF8C and seeds the counter at 0x020AEC70 with 0x1234.
+It models the zero fill of the 0xF00-byte SDK work area on DMA 0.
+The transport boundary is the outgoing SDK request. Replies are
+synthetic and run on a separate stack.
+
+| Allocation | Size in bytes | Count |
+| --- | ---: | ---: |
+| Task | 92 | 1 |
+| Peer records | 1,932 | 4 |
+| Queue headers and receive buffer | 24, 4,096, 24 | 3 |
+| Context allocated by `KtNetAdHoc_Init` at 0x0200A708 | 12,100 | 1 |
+| SDK work, parameters, scan buffers and transfer buffers | 3,840, 64, 32, 192, 160, 896 | 6 |
+
+All 15 allocations use heap group 3. Without the ready bit, seven
+blocks are freed immediately and eight on the next frame. On success
+a second registration returns the same task ID without allocating.
+The task installs `Link_FlushAdHocSend` as the second VBlank callback.
+The handlers passed at 0x0200FEDA and 0x0200FEE0 run for events 0 and
+4, and 1 and 5, respectively. Events 1 and 5 set task +0x34, event 2
+sets +0x44 and event 9 alone sets neither.
+
+A failed parent measurement reaches `Link_RecoverAdHocError` through
+0x0200FFBC in mode 1. `KtNetAdHoc_RecoverError` at 0x0200A660 reads
+the recovery type before clearing the three error words. The check
+records the target on entry to `KtNetAdHoc_EndComm` because that call
+can overwrite it. An independent event 5 also tests clearing +0x34.
+
+| Error in reply 30 | Context +0x14, +0x18, +0x1C | Requests during recovery |
+| --- | --- | --- |
+| 3 | 4, 1, −21008 | Reset (1) with target 2 |
+| 15 | 3, 2, −23009 | None |
+| 1 | 5, 3, −21002 | Target 0, reset (1), power off (6), disable (4) |
+
+The child wrapper at 0x02010290 returns zero even if power on fails.
+Error 1 in reply 5 causes disable during recovery. Error 15 defers
+disable until retirement. Both release 15 distinct blocks, task
+last. A second frame frees nothing.
+
+Scan cancellation depends on a further reply. After a successful
+channel 1 scan, channel 2 is outstanding. Cancelling marks byte
++0xC0 as 2. The channel 2 reply issues request 11, whose reply
+allows the caller to return. By contrast, errors 3, 15 and 1 on
+the first scan issue no second scan. With error 1 the recovery
+itself waits. With errors 3 and 15 recovery returns and retirement
+waits. In all three cases the pending word at +0x10 is zero, yet
+`KtNetAdHoc_IsIdle` checks the ending byte as well. The check stops
+after 16 polls with no further request or release. Whether hardware
+can supply another callback at this point remains open.
+
+#### Sending and peer disconnection
+
+`Link_PrepareAdHocSend` checks the connection mask and task +0x4C.
+The paused case still sets task +0x3C. With data explicitly queued
+through `KtNetAdHoc_SetSendBuffer`, the VBlank handler reaches
+`KtNetAdHoc_FlushSendBuffer` at 0x0200B094. The parent tests the
+halfword at its active parameters +0x34. The child uses the original
+parameters +0x36. With limits set to 40 and 32, the exact limit passes
+and one extra byte is rejected. An empty SDK mask suppresses transmission.
+
+Request 15 carries seven arguments including the mask, port 13,
+priority 2 and callback 19. A second flush before completion consumes
+the queued pointer and length without sending. The callback restores
+the send gate at +0x38 and reports event 7 on success or 9 on error 3.
+The alternate branch at 0x0200BBFE uses an explicit sharing buffer.
+With four child slots and 32 bytes per player it builds a 164-byte
+packet for port 12. Values 1 and 2 at +0x2C cause two initial sends
+and one, respectively. This is a separate configuration probe.
+
+For a parent, `Link_SetAdHocEntryState` passes 0 and 1 to request
+33 through callback 7. Both single and multiple child disconnection
+use request 13 with callback 15. Starting at mask 0x18, removing
+peer 3 leaves 0x10 before the reply. `Link_CountAdHocPeers` now
+returns zero because it checks only bits 0–3. The full mask still
+makes `Link_IsAdHocConnected` true. Disconnecting the remaining
+mask clears that predicate. A child instead uses callback 14 and
+mask 1, clears its active role and follows with reset.
+
+For incoming data the test also starts a parent from the real task,
+measures five channels and reaches the installed port 13 handler.
+`Link_ReceiveAdHocPacket` feeds the allocated 4,096-byte queue.
+A 13-byte packet from peer 3 occupies 20 bytes including its four-byte
+header and alignment. A null read adds nothing. A five-byte packet, 30 packets of 128
+bytes and one of 88 bytes bring both cursors to 4,084. The next 13-byte
+packet leaves a wrap marker at 4,084 and starts at zero. The reader
+skips the marker, checks the payload and drains the queue to offset 20.
+This covers the queue boundary with simulated input. Delivery through
+the [duel message parser](code_progress.md#link-duel-messages) and
+traffic between consoles remain open.
+
 ### Game code
 
 | Range | Unit | What it is | Certainty |
@@ -616,6 +752,7 @@ radio traffic and teardown between consoles remain unverified.
 | 0x02006274-0x02007618 | [Text layout, drawing passes and metrics](../src/main/text_page_draw.c) | [Wrap words and process controls](#text-layout-and-wrapping), [draw](#text-drawing-passes) FW and LCFont text with optional shadows or outlines, [measure the result and resume a page](#text-measurements-and-line-breaks). | verified code and 144 relocations |
 | 0x02007618-0x02007D24 | [Formatted output](../src/main/format.c) | [Parse the format string](#formatted-output), write bounded output and track the full length. | verified code and 20 relocations |
 | 0x020096B8-0x02009A78 | [Frame task manager](../src/main/task.c) | [Register, dispatch and retire tasks](#frame-task-manager) with parent and sibling links. | verified code, data and 38 relocations |
+| 0x0200EFF8–0x0200F234, 0x0200F278–0x0200F404 | [Ad-hoc game interface](#ad-hoc-game-code-in-c) | Search, connection, error recovery, task controls, shutdown and parent data. | verified code, data and 80 relocations |
 | 0x02014ff0-0x020150d4 | [`src/main/overlay_callbacks.c`](../src/main/overlay_callbacks.c) | Install the overlay entry point, reset [stage state](code_progress.md#overlay-2-startup-logos) and update the VBlank and [scanline callbacks](code_progress.md#main-frame-helpers). | verified code and 17 relocations |
 | 0x020150d4-0x02015134 | [`src/main/display_reset.c`](../src/main/display_reset.c) | Reset eleven bank assignments, graphics modes and both engines' scroll offsets. | verified code and 13 relocations |
 | 0x02015134-0x0201526c | [`src/main/array.c`](../src/main/array.c) | Find the first equal record, compact adjacent duplicates using `MI_CpuCopy8` and count set bits at 0x02015210. | verified code and two relocations |

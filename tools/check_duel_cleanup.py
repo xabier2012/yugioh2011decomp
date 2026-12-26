@@ -24,7 +24,7 @@ from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
 
 HEAP = 0x02378000
 DISPLAYS = (0x04000000, 0x04001000)
-ACTIVE = {1: "func_0200f184", 2: "func_0200fc48", 3: "func_02011b38"}
+ACTIVE = {1: "Link_IsAdHocConnected", 2: "func_0200fc48", 3: "func_02011b38"}
 RETURN_TO = {1: "func_ov006_02151fb8", 2: "func_ov006_021a369c", 3: "func_ov006_02152150"}
 
 

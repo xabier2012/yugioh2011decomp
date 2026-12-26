@@ -35,8 +35,12 @@ ARM checks. Use `--suite melonds` with `--emulator` for the emulator checks alon
 
 | Group | Coverage |
 | --- | --- |
-| Python and ARM | 333 jobs including pytest, Thumb switches and the checks across the reference link, mod and 17 [shift layouts](../tools/link_layout.py). Selected transitions and replay startup paths run on subsets. Scenes, credits and maps use all seven script languages. |
+| Python and ARM | 338 jobs including pytest, Thumb switches and the checks across the reference link, mod and 17 [shift layouts](../tools/link_layout.py). Selected transitions and replay startup paths run on subsets. Scenes, credits and maps use all seven script languages. |
 | melonDS | 11 serial jobs covering boots, title selection, replay deletion, decks, turns, Last Turn, trade, map edits, credits and Continue. |
+
+Five batches check the [deck redirect](formats/cards.md#change-narumis-opening-hand)
+in memory across all 19 links. Use `--first deck_redirect.eur` to prioritize
+the first batch. Use the example's `--rom` command to check an actual CSV build.
 
 The full matrix covers these recurring checks. It does not run every specialized script
 under `tools/` or exercise edits in the separate PAC ROM. Also run the affected format,

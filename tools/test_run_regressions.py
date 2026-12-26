@@ -9,7 +9,7 @@ import run_regressions as runs
 def test_full_matrix():
     jobs = runs.plan("full", "emu")
     assert len(runs.LINKS) == len(set(runs.LINKS)) == 19
-    assert len(jobs) == 344
+    assert len(jobs) == 349
     assert len({job.args for job in jobs}) == len(jobs)
     assert sum(job.emulator for job in jobs) == 11
     for check in (*runs.BATCHED, *runs.SINGLE):
@@ -49,6 +49,11 @@ def test_incomplete_results():
     assert runs.output_error(jobs["boot"], "first save matches\n" * 2)
     assert not runs.output_error(jobs["boot"], "first save matches\n" * 3)
     assert runs.output_error(jobs["story_scenes.eur"], "build/eur OK (e): 49 scenes, 287 pages")
+    decks = jobs["deck_redirect.eur"]
+    result = "4 story deals, row 22 redirected, player and row 23 unchanged"
+    report = "\n".join(f"{link} OK: {result}" for link in decks.links)
+    assert not runs.output_error(decks, report)
+    assert runs.output_error(decks, report.replace("row 23 unchanged", "done", 1))
     batch = jobs["tasks.eur"]
     lines = [f"{Path(link)} OK: done" for link in batch.links]
     assert not runs.output_error(batch, "\n".join(lines))

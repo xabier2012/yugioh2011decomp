@@ -278,7 +278,8 @@ uses two literal YDC paths independent of the filename index. It checks
 the number of copies requested for each card across both decks.
 Changing rows 0 and 252 in a combined build with `--decks` changed only
 the two filename members. Restoring them reproduced the original ROM.
-The effect during a duel remains open.
+The [Narumi example](#change-narumis-opening-hand) follows a different
+row through the first ten draws.
 
 **Caller limits.** `DeckList_GetCount` returns 301. There are also 301
 12-byte records in [`bin.pac/enemystatus.bin`](opponents.md), each starting with its
@@ -302,6 +303,61 @@ Index 277 maps to zero. Indices 280 and 281 skip file lookup. The other
 30 reach the path function with their original indices. The test stops
 at function entry before reading a filename. It remains open whether
 normal play supplies any of these 30 indices. Keep them out of the CSV.
+
+#### Change Narumi's opening hand
+
+Start from an unmodified [deck filename index](#deck-filename-index) CSV
+with `--deck-index` configured and `ninja pac-sha1` passing. Change only
+`22,RPG024_8_Narumi` to `22,WCS053_SinParadox`. This redirects every use of
+row 22. The card contents in `deck.pac` and the opponent profile stay intact.
+
+```sh
+ninja pac
+python tools/check_deck_index.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_deck_redirect.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+The [deal check](../../tools/check_deck_redirect.py) compares the original
+link with the edited NitroFS files. It rejects the original ROM as the edit,
+a different target and any other file change. The longer stem adds two
+bytes to `deck_filename.bin`. It also moves the offsets for row 23 onward
+in `deck_fileidx.bin`. The control checks the next row after that move.
+
+| Side | Original opening CIDs | Edited opening CIDs |
+| --- | --- | --- |
+| Player in both encounters | 8682, 8029, 8314, 6117, 8453 | unchanged |
+| Narumi, row 22 | 9139, 8563, 8398, 8397, 6822 | 9232, 9041, 9041, 9041, 4930 |
+| Salida Noula, row 23 | 7821, 6278, 6129, 5799, 5323 | unchanged |
+
+For a second example set row 22 to `22,RPG026_8_Sarida`, run `ninja pac`
+and add `--stem RPG026_8_Sarida` to the deal check. Both opponents now
+draw the same hand. This test assumes 40 main cards, no alternate artwork
+and a changed opening under the fixed seed. The CSV editor supports more
+decks than this particular test. Restore the original row, run
+`ninja pac-sha1`, then restore your original configuration options.
+
+**What runs in ARM.** Both encounters start in `car01` just after a menu
+choice. The VM writes variable 3 and requests `duel01`. The test passes
+the story save to the registered slot 18 and follows its branch to
+[command 0xA81](rpg_ws.md#deck-selection-in-0xa81). The linked code reads
+the player deck from a prepared profile, resolves the opponent, loads the
+status and filename tables and reads the selected YDC through the PAC index.
+The test supplies cartridge bytes and skips a cache sweep. It compares all
+192 bytes per deck and checks that every other byte of the captured setup
+stays the same, including the opponent and deck labels.
+
+In overlay 3 the [recording stages](../shift.md#recording-and-reading-replay-decks)
+pack and sort the decks by internal index before the shuffle. The check
+compares that order and the full 0x338-byte setup copy. It follows 28
+updates through ten draws and the start of the first turn, checking
+both hands and remaining piles at each step. For a quick run without a PAC build,
+`python tools/check_deck_redirect.py build/eur` makes the edit in memory.
+
+**Limits.** The player profile uses `rpg003_4_uryu.ydc` in memory. The test
+supplies the script entry points, transfers snapshots between stages and
+sets seed `0x12345678` with the player going first. It skips menu input,
+graphics setup and parts of the overlay transition. Reaching the encounters
+through normal play in melonDS and testing AI choices remain open.
 
 ## Edit card properties in CSV
 

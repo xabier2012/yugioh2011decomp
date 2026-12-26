@@ -3151,6 +3151,19 @@ changed the calls for index 21. Shifting the first language field
 one extra bit failed the name check. Changing the mode 5 result for
 flag 0x2735 to 7 and shortening the pair scan to 48 also failed.
 
+**Two story encounters.** The [deck redirect check](cards.md#change-narumis-opening-hand)
+executes both of these paths in the linked VM. In `car01`, command 0x900
+sets variable 3, then 0x280 requests `data/duel01.ws`. In `duel01` slot 18
+at 0x6511 clears 0x2712, sets 0x2728 and reads variable 3. Both paths jump
+to the 0xA81 wrapper at 0x203C. The record and return path offsets
+include the eight-byte prefix before the data in `duel01`. Both records select mode 0, player slot 0 and
+two participants. The return script is `data/car01.ws`.
+
+| car01 write / request | Variable 3 | Record / return path | Row / participant |
+| --- | --- | --- | --- |
+| 0x4142 / 0x414B | 760 | 0x2A04 / 0x42BC | 22 / 31 |
+| 0x42E1 / 0x42EA | 770 | 0x2A40 / 0x42CA | 23 / 1031 |
+
 ### Special duel setup paths
 
 **Verified with controlled inputs.** Kind at setup +0x458 and mode

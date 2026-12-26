@@ -27,7 +27,7 @@ STORY = (BASE, f"{BASE}/shift-ov031", f"{BASE}/shift-handoff")
 LANGUAGES = ("story_scenes", "story_credits", "story_maps")
 BATCHED = (
     "tasks", "adhoc", "slot2_serial", "save_notices", "format", "duel_notice_exit",
-    "duel_notice_link", "story_save", "story_save_menu", "replay_decks",
+    "duel_notice_link", "story_save", "story_save_menu", "replay_decks", "deck_redirect",
 )
 SINGLE = (
     "last_turn_battle", "replay_lp", "last_turn", "replay_turns", "replay_actions",
@@ -153,6 +153,7 @@ def output_error(job, output):
             return "missing Continue after map changes"
     elif job.links:
         markers = {
+            "deck_redirect": "4 story deals, row 22 redirected, player and row 23 unchanged",
             "adhoc": "receive queue wrap", "transition": "50 indices", "duel_cleanup": "3 deletion cases",
             "last_turn": "12 Last Turn records and replays", "last_turn_battle": "3 Last Turn battles and replays",
             "replay_lp": "4 LP headers", "replay_turns": "8 list answers", "replay_actions": "18 notice cases",

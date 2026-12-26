@@ -27,8 +27,9 @@ Keep the [regression matrix](testing.md) current as these checks become repeatab
 
 [Last Turn](shift.md#change-the-last-turn-lp-limit) now has a named LP limit in C.
 The field controller accepts the trap at 1,500 LP in the edited link and leaves
-it set in the original. Next, verify a [deck redirect](formats/cards.md#deck-filename-index)
-during play. For story scripts, grow a [command sequence](formats/rpg_ws.md#edit-script-operands-and-data)
+it set in the original. A [deck redirect](formats/cards.md#change-narumis-opening-hand)
+changes Narumi's opening hand in ARM. Next, grow a
+[story command sequence](formats/rpg_ws.md#edit-script-operands-and-data)
 and verify jumps and save behavior.
 
 ## Phase 0 — Groundwork (done)
@@ -421,7 +422,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
 4. [All 305 decks](formats/cards.md#edit-decks) can be edited in JSON Lines.
    The [253 filename references](formats/cards.md#deck-filename-index)
    rebuild from CSV. ARM9 checks cover the referenced decks and 49 pairs.
-   Trace the remaining callers and verify a redirected deck in a duel.
+   The [opening hand check](formats/cards.md#change-narumis-opening-hand) covers
+   two story encounters. Follow the menu choice into a duel in melonDS.
 5. [All six Forbidden and Limited Lists](formats/cards.md#edit-a-list)
    can be edited in JSON.
 6. [LZ10 and LZ11 members](formats/pac.md#edit-compressed-members) can be

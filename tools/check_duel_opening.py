@@ -167,14 +167,17 @@ class Opening(DuelClock):
         ])
         return total
 
-    def prepare(self, decks, side, *, first, seed, expired, fast, replacement, setup=MODE):
-        self.expired = expired
-        self.replacement = replacement
+    def start_deal(self, decks, side, first, seed, expired, setup):
         for address, deck in zip(("02299140", "02299200"), decks, strict=True):
             self.cpu.mem_write(self.addr["data_ov003_" + address], deck)
         self.store(self.setup, seed)
+        self.initialize(side, setup, expire=expired, turn=first)
+
+    def prepare(self, decks, side, *, first, seed, expired, fast, replacement, setup=MODE):
+        self.expired = expired
+        self.replacement = replacement
         self.first = first
-        self.initialize(side, setup, expire=expired, turn=self.first)
+        self.start_deal(decks, side, first, seed, expired, setup)
         final, self.piles = shuffled(decks, self.first, seed)
         self.drawn = [0, 0]
         self.hands()

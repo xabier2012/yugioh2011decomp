@@ -78,8 +78,7 @@ class DuelClock(Machine):
         expect("caller stack", self.cpu.reg_read(UC_ARM_REG_SP), STACK)
 
     def initialize(self, side, setup, *, expire=True, turn=None):
-        mode, paired, flag, extra, guarded, extra_decks = setup
-        self.side = side
+        mode, paired, flag = setup[:3]
         self.store(self.setup + 4, side)
         if turn is None:
             turn = side ^ int(mode in (3, 4))
@@ -88,6 +87,12 @@ class DuelClock(Machine):
         self.store(self.game + 0xBBC, paired)
         # Give the two players opposite flags so the wrong index selects a different path.
         self.cpu.mem_write(self.addr["gDuelSetup"] + 0x2D0, bytes(flag ^ side ^ i for i in range(2)))
+        self.start_setup(side, turn, setup, expire=expire)
+
+    def start_setup(self, side, turn, setup, *, expire, expected_limit=0):
+        """Start the linked branch without overwriting an existing story setup."""
+        self.side = side
+        extra, guarded, extra_decks = setup[3:]
         self.cpu.reg_write(UC_ARM_REG_R6, self.setup)
         self.cpu.reg_write(UC_ARM_REG_R8, self.game)
         stage = self.addr["func_ov003_02144d40"]
@@ -104,8 +109,8 @@ class DuelClock(Machine):
         expect("queued commands", (self.word(self.queue + 8), self.word(self.queue + 12)), (len(expected), 0))
         records = self.cpu.mem_read(self.addr["data_ov003_02299b68"], len(expected) * 8)
         expect("command order", list(struct.iter_unpack("<4H", records)), expected)
-        expect("initial clock", [self.word(a) for a in (self.limit, self.game + 0xBB4, self.counter,
-                                                        self.pending, self.pending + 0x38, self.duel + 0x64)], [0] * 6)
+        clocks = (self.limit, self.game + 0xBB4, self.counter, self.pending, self.pending + 0x38, self.duel + 0x64)
+        expect("initial clock", [self.word(a) for a in clocks], [expected_limit, 0, 0, 0, 0, 0])
         if not expire:
             return
         self.store(self.game + 0xBB4, 1)

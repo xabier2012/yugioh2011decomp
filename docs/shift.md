@@ -4614,8 +4614,106 @@ selected names, messages and sounds.
 The phases and log bytes are fixtures. The test uses CPU graphics
 copies and supplies overlay images and button states. It skips
 constructors, touch hardware, audio and wireless communication.
-Timer expiry in the list and manager, playback of a recorded duel
-and a real disconnect remain open.
+Playback of a recorded duel and a real disconnect remain open.
+
+#### Replay timer expiry
+
+Run the [expiry check](../tools/check_replay_expiry.py) with Unicorn
+2.1.4. Use the same built links as for the cleanup check.
+
+```sh
+python tools/check_replay_expiry.py build/eur build/eur/shift-ov003
+```
+
+All seven cases use the timed mode 1 request for 30 blocks. The
+test runs the start of 0x02144D40 in overlay 3 through the stores
+at 0x02144EFC and 0x02144F00. The record pointer and cursor at
+`gGameState + 0x1C74` and +0x1C78 both start at 0x020B6D90.
+This matters on timeout. Overlay 43 writes the length through the
+buffer symbol and `DuelSetup_Update` reads it through the pointer.
+The test supplies the final cursor, duel results and log contents.
+
+**In the list.** Opening the input gate consumes one of the 10,783
+ticks from the manager. The test shortens the timer at
+`gGameState + 0x1C68` just before Y. The calls at 0x0214E660
+(navigation) and 0x0214DEE4 (dialog) share 0x0214FA60. It checks the
+manager entry flag and request bit 16. The decrement from one to
+zero still allows input. The next decrement clamps the timer to
+zero and signals expiry.
+
+Y is tick 0. If the dialog is still open, send A at tick 25.
+
+| Ticks before Y | Effect on GAME 7350 | First forced No | Automatic Back |
+| ---: | --- | ---: | ---: |
+| 0 | Navigation exits before opening the question | — | 0 |
+| 1 | Opening completes at tick 8 | 9 | 17 |
+| 25 | Expiry takes priority over A | 25 | 33 |
+| 26 | A starts a 40-tick countdown | 26 | 66 |
+| 57 | Last tick that can change Yes to No | 57 | 66 |
+| 58 | Delete index 0 in RAM at tick 65 | — | 66 |
+
+The call at 0x0214DEF4 forces No only in dialog phase 1. At tick 57
+the update at 0x021501E0 moves to phase 2 with eight ticks left.
+Expiry one tick later cannot change the selection. In that case the
+list shows Guest2 first and reports 40 free blocks. In the other five
+cases Guest1 stays first and only ten blocks are free. All six return
+to overlay 43 with zero time, save mode 1, the full pending log and
+the original cartridge.
+
+**In the manager.** The seventh case stays in overlay 43. Set the
+local counter at 0x022298A0 + 0x54 to one after the first active
+tick, then wait one tick. The shared counter still reads 10,800.
+In all seven cases pressing A with the local counter at zero reaches
+the timeout branch at 0x021500BC. It selects [GAME 1631](formats/game_text.md#replay-save-prompt),
+clears the log length and shared timer and calls `Save_Reload` at
+0x02150140. The [retry](formats/save.md#publishing-a-replay-deletion)
+restores all six records, including the deferred deletion.
+
+Action 4 holds for 180 ticks before the 12-tick fade. The manager
+requests (2, −1, `DuelSetup_Update`). Phase 18 sees a zero length,
+skips the second save question and requests (6, 1, 0x02151FB8).
+The check follows physical overlays 6 and 0 through font setup.
+The timer runs in the linked code with simulated input and cartridge
+transfers. The separate melonDS check below covers the Records menu.
+
+In separate base runs, the manager idled for 10,798 updates after
+the first active tick and the list idled for 10,724 after the input
+gate. These reached one and 58 ticks respectively without setting
+the timer manually. The manager timeout and deferred deletion
+followed the same paths as in the shortened tests. The base,
+`shift-ov003` and `shift-handoff` checks each rejected 19 changes
+to the clock, forced selection, log, list display and retry.
+
+#### Starting a replay from the list
+
+```sh
+python tools/check_replay_start.py build/eur build/eur/shift-ov003
+```
+
+The [start check](../tools/check_replay_start.py) follows A from the
+Spanish phase 19 list. It keeps first index 1 and selects rows 0, 1
+and 5 in separate runs. The empty phase 17 list ignores A. The
+[managed list](#replay-deletion-and-return-to-the-duel) also ignores
+A on a record because 0x02150D04 + 0x4C is set.
+
+For a direct selection, 0x0214EA00 calls `Save_GetList5EntrySize`
+with the absolute index. The call at 0x0214EA24 copies that buffer
+to the [shared log](#replay-timer-expiry). The test checks the
+[rounded length](formats/save.md#replay-records) and four untouched
+bytes after the copy. The list sets +0x50, plays sound 0x4A and
+fades both screens to black. It remembers the absolute index and
+frees all seven buffers.
+
+At 0x0214D0A8 the exit calls `DuelSetup_ResetStory`. It sets mode 13
+and stage zero and installs `DuelSetup_Update`. With link mode 1
+and two reported players, setup reaches stage 3 and requests
+(2, −1, 0x0214651C). Physical overlay 3 replaces 1 and 46. The copy
+survives the transition. There are no more cartridge transfers after
+the list loads. The check stops at callback installation because the
+synthetic records lack playable decks and actions. On the same
+three links the check rejected nine changes per link, including a
+wrong index, missing alignment, a reversed manager check, changes
+to the copy and guard, and a lost log during the transition.
 
 #### Deleting a replay in melonDS
 

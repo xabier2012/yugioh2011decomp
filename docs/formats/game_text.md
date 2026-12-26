@@ -152,9 +152,11 @@ month and day. The displayed turn is the word at +0x234 plus one.
 Y on a nonempty list opens GAME 7350. The [deletion check](../shift.md#replay-deletion-and-return-to-the-duel)
 observes `TextPage_DrawOutlined` at destination 0x06214700 with
 “Delete this?” in English and “¿Borrar?” in Spanish. After the
-manager recovers enough space, overlay 43 uses 2761 in place of
-2752. Entry 2761 takes no block counts. Entry 2759 still shows
-the occupied and total blocks.
+manager recovers enough space with time left, overlay 43 uses
+2761 in place of 2752. With [zero time](../shift.md#replay-timer-expiry)
+it selects 1631 (“Time up.” in English) even when enough blocks
+are free. Neither 2761 nor 1631 takes block counts. Entry 2759
+still shows the occupied and total blocks.
 
 ### New Game warning
 

@@ -23,7 +23,6 @@ from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
 
 HEAP = 0x02378000
-LOG = 0x02376000
 DISPLAYS = (0x04000000, 0x04001000)
 ACTIVE = {1: "func_0200f184", 2: "func_0200fc48", 3: "func_02011b38"}
 RETURN_TO = {1: "func_ov006_02151fb8", 2: "func_ov006_021a369c", 3: "func_ov006_02152150"}
@@ -79,13 +78,19 @@ class Cleanup(NoticeFrame):
             self.store(self.config + offset, offset)
         self.store(self.config + 0x84, phase)
         self.store(self.game + 0x12A0, 0x21)
-        self.store(LOG, length)
-        self.store(self.game + 0x1C74, LOG)
-        self.store(self.game + 0x1C78, LOG + cursor)
+        # The manager clears the length through this symbol, while setup
+        # follows the record pointer. They must refer to the same buffer.
+        self.log = self.addr["data_020b6d90"]
+        self.prepare_record()
+        self.store(self.log, length)
+        self.store(self.game + 0x1C78, self.log + cursor)
         self.store(self.duel + 0x40, 99)
         self.store(self.setup + 0x28, 27)
         self.store(self.setup + 0x330, 9)
         self.allocate()
+
+    def prepare_record(self):
+        self.store(self.game + 0x1C74, self.log)
 
     def hook(self, cpu, pc, size, name):
         if hasattr(self, "network"):
@@ -157,7 +162,7 @@ class Cleanup(NoticeFrame):
             if tick < 16:
                 expect("no early releases", self.stage3, [])
                 expect("live blocks", self.word(self.overlay + 0x28), 11)
-                expect("no early record", self.word(LOG + 0x234), 0)
+                expect("no early record", self.word(self.log + 0x234), 0)
                 expect("VBlank still set", self.word(self.game + 4), 0x02000001)
         expect("cleanup order", self.stage3, self.cleanup_order)
         expect("cleared slots", self.cpu.mem_read(self.slots_base, 20), bytes(20))
@@ -175,7 +180,7 @@ class Cleanup(NoticeFrame):
         expect("overlay counters", self.cpu.mem_read(self.config + 0x64, 16), bytes(16))
         expect("result fields", [self.word(self.game + i) for i in (0xF88, 0x1290, 0x1294, 0x12A0)],
                [27, 9, 9, 0])
-        expect("log tail", self.word(LOG + 0x234), 0 if self.phase == 17 else 99)
+        expect("log tail", self.word(self.log + 0x234), 0 if self.phase == 17 else 99)
         expect("result flag", self.word(self.game + 0x34), int(self.phase not in (17, 19)))
         expect("setup stage", self.word(self.config + 0xA8), 3)
         expect("no pending request", self.word(self.overlay + 0x20), 0)
@@ -194,7 +199,7 @@ class Cleanup(NoticeFrame):
         setup = (self.word(self.config + 0x84), self.word(self.config + 0xA8))
         if (count == 2 and self.phase == 0) or (self.phase == 18 and self.length):
             expect("finish log", self.stage3, ["Overlay_SetCallback"])
-            expect("log length", self.word(LOG), self.cursor if self.cursor < 0xEFC else 0)
+            expect("log length", self.word(self.log), self.cursor if self.cursor < 0xEFC else 0)
             timer = (10800, 1 << 16) if self.phase == 0 else (0, 0)
             expect("log timer", (self.word(self.game + 0x1C68), self.word(self.game + 0x1C6C)), timer)
             expect("next log phase", setup, (18, 3))
@@ -203,7 +208,7 @@ class Cleanup(NoticeFrame):
         else:
             expect("request", self.stage3, ["Overlay_RequestTransition"])
             expect("previous index", self.word(self.addr["gOverlayContext"] + 4), 2)
-            expect("no log length", self.word(LOG), 0)
+            expect("no log length", self.word(self.log), 0)
             if count != 2:
                 expect("restart", setup, (self.phase, 0))
                 expect("link return", state, [6, 1, 1, self.addr[RETURN_TO[self.mode]]])
@@ -214,7 +219,7 @@ class Cleanup(NoticeFrame):
 
 def replay(path, root, table, choice, *, edited=False, resume=None):
     path.start_log()
-    show_prompt(path, path.m.word(LOG), edited=edited)
+    show_prompt(path, path.m.word(path.m.log), edited=edited)
     with ExitStack() as hooks:
         save = StorySave(path.m, hooks, cartridge_only=True)
         pending = choose_replay(path, choice, save, seed_story=resume is not None)

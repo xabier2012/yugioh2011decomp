@@ -170,8 +170,7 @@ class ReplayList:
                 self.brightness(0 if amount <= 0 else (0x4000 if self.manager else 0x8000) | amount)
                 expect("list input gate", self.words(self.work, 0, 4), (1, int(frame == 12)))
             self.windows(0)
-            self.navigate(hooks)
-            self.tick(2)
+            self.leave(hooks)
             self.check_display()
             expect("back", self.words(self.work, 0, 4), (2, 1))
             for frame in range(1, 14):
@@ -182,6 +181,10 @@ class ReplayList:
             m.stage3.clear()
             self.tick()
         self.check_exit()
+
+    def leave(self, hooks):
+        self.navigate(hooks)
+        self.tick(2)
 
     def navigate(self, hooks):
         m = self.m

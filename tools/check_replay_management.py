@@ -41,6 +41,8 @@ class Management:
         if self.returning:
             self.timer = remaining
             self.count, self.used = 5, 150
+        self.banner = 0xAC9 if self.returning else 0xAC0
+        self.windows = (0x3AC7CDF1, 0x51C4AEC5, 0xD335A699, 0x98437626) if self.returning else CHECKSUMS[m.mode]
         self.rows = []
         self.usage = []
         self.graphics = []
@@ -112,7 +114,7 @@ class Management:
         fonts = ["font/fw_r1010l.bin", "font/fw_r1212l.bin"]
         paths = [*graphics[:2], fonts[1], *graphics[2:], *cells, *(fonts * 6)]
         expect("management resources", self.path.paths[start:], paths)
-        rows = [0xAC9 if self.returning else 0xAC0, 0xAC7]
+        rows = [self.banner, 0xAC7]
         for label in LABELS:
             rows.extend([label, 0xAC5, 0xAC6])
         rows.extend([0x756, LABELS[0]])
@@ -120,9 +122,9 @@ class Management:
             rows.append(0xAC1)
         expect("usage and timer rows", self.rows, rows)
         free = 190 - self.used
-        if self.returning:
-            # GAME 2761 has no arguments. The unused argument registers vary.
-            expect("enough space", self.formats[0][0], m.word(index + 4 * 0xAC9))
+        if self.banner != 0xAC0:
+            # Both the timeout and enough-space messages have no arguments.
+            expect("management banner", self.formats[0][0], m.word(index + 4 * self.banner))
         else:
             expect("shortfall", self.formats[0], (m.word(index + 4 * 0xAC0), self.blocks - free, free))
         expect("occupancy", self.formats[1], (m.word(index + 4 * 0xAC7), self.used, 190))
@@ -133,7 +135,7 @@ class Management:
                    (m.word(index + 4 * 0xAC1), *divmod((self.timer + 59) // 60, 60)))
         expect("first cursor update", self.cursors, 1)
         expect("management windows", tuple(zlib.crc32(cpu.mem_read(base, size)) for base, size in WINDOWS),
-               (0x3AC7CDF1, 0x51C4AEC5, 0xD335A699, 0x98437626) if self.returning else CHECKSUMS[m.mode])
+               self.windows)
         expect("management allocations", m.word(m.overlay + 0x28), 23)
 
     def tick(self, key=0, touch=None):
@@ -151,17 +153,20 @@ class Management:
     def brightness(self, expected):
         expect("both displays", [self.m.word(port) for port in (0x0400006C, 0x0400106C)], [expected] * 2)
 
-    def choose(self):
-        m, cpu = self.m, self.cpu
-        select = m.mode == 1 and not self.returning
-        sound = self.path.hook(SOUND, self.observe)
-        cpu.ctl_flush_tb()
+    def wait_for_input(self):
         # The opening callback already consumed the first delay tick.
         self.brightness(0x8010)
         for frame in range(1, 13):
             self.tick()
             self.brightness(0 if frame >= 11 else 0x8000 | min(16, 2 * (11 - frame)))
-            expect("wait for fade", m.word(self.work), int(frame == 12))
+            expect("wait for fade", self.m.word(self.work), int(frame == 12))
+
+    def choose(self):
+        m, cpu = self.m, self.cpu
+        select = m.mode == 1 and not self.returning
+        sound = self.path.hook(SOUND, self.observe)
+        cpu.ctl_flush_tb()
+        self.wait_for_input()
         if select:
             # Wrap up from category 0, move right to replays and accept.
             for key, cursor in ((0x40, 4), (0x10, 5)):

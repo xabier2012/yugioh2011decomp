@@ -173,6 +173,13 @@ An empty list in phase 17 makes no reads. These synthetic records
 test storage and display. Their contents do not represent playable
 duels.
 
+When [starting playback](../shift.md#starting-a-replay-from-the-list),
+overlay 46 rounds the payload size up to a multiple of four. The
+three test copies are 637 → 640, 640 → 640 and 900 → 900 bytes.
+For the first one, filling the three padding bytes in the allocated
+buffer with 0x69 makes all three visible in the log. The stored
+length stays 637. The padding comes from RAM outside the payload.
+
 #### Publishing a replay deletion
 
 The [deletion cases](../shift.md#replay-deletion-and-return-to-the-duel)
@@ -202,6 +209,15 @@ A fresh reader loads profile 1 and story 1 in all five checks
 (after the direct deletion and before and after each pending
 decision). It checks the repaired list, each payload and tag,
 the byte beyond each buffer and the absence of repair writes.
+
+On [timer expiry](../shift.md#replay-timer-expiry), overlay 43 calls
+`Save_Reload` in mode 1 before returning to setup. The retry clears
+bit 16 of the request, leaving 0x1E05 (type 5, 30 blocks). It resets
+the save mode to zero and sets `gSaveRetry` only during `Save_Load`.
+The 199 reads skip the story. Even if the list already removed the
+first entry in RAM, the retry restores all six with ten free blocks.
+All seven cartridges remain byte-identical. Fresh loads select
+generation 7 and recover the original records and tags.
 
 ## Profile
 

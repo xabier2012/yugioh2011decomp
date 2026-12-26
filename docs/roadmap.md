@@ -28,9 +28,10 @@ Keep the [regression matrix](testing.md) current as these checks become repeatab
 [Last Turn](shift.md#change-the-last-turn-lp-limit) now has a named LP limit in C.
 The field controller accepts the trap at 1,500 LP in the edited link and leaves
 it set in the original. A [deck redirect](formats/cards.md#change-narumis-opening-hand)
-changes Narumi's opening hand in ARM. Next, grow a
-[story command sequence](formats/rpg_ws.md#edit-script-operands-and-data)
-and verify jumps and save behavior.
+changes Narumi's opening hand in ARM. A [new story command](formats/rpg_ws.md#insert-a-write-before-a-wait)
+grows the final scene by 16 bytes. Its variable survives the credits save
+in melonDS. Next, test how a [road edit](formats/race.md#edit-a-road)
+affects placement on a connected course.
 
 ## Phase 0 — Groundwork (done)
 
@@ -486,6 +487,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     all 97 compressed lists, including 325 records across four scripts.
 32. [RPG script containers](formats/rpg_ws.md) rebuild all 97 scripts
     with editable immediate operands, branch targets and binary data.
+    [Wait calls](formats/rpg_ws.md#insert-a-write-before-a-wait) accept one new
+    variable assignment each. The editor lists 3,513 sites.
     [Background tables](formats/rpg_ws.md#edit-background-names) expose
     197 literal names in 95 scripts. Both file modes resolve all 100
     distinct resource sets in the linked dispatcher.

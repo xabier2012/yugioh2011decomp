@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Edit fixed-width operands and data in BYYP RPG scripts.
+"""Edit operands, insert variable writes and change data in BYYP RPG scripts.
 
 Usage:
     python tools/rpg_ws.py map-loads extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/crs01.lzws
@@ -26,6 +26,7 @@ SIGNATURE = b"(C)2005 WILL CO.LTD. SCRIPT DATA"
 HEADER = struct.Struct("<32s6I456s")
 ALIGNMENT = 64
 FIELDS = ["offset", "instruction", "value"]
+WRITE_FIELDS = ["call", "variable", "value"]
 PATH_FIELDS = ["offset", "capacity", "original", "replacement"]
 BACKGROUND = re.compile(rb"([A-Za-z0-9_]{1,240})\x00")
 RESOURCE = re.compile(rb"(data/[A-Za-z0-9_]+(?:\.[a-z0-9]+)?)\x00")
@@ -341,6 +342,69 @@ def instructions(code: bytes) -> dict[int, Instruction]:
     return result
 
 
+def wait_sites(code: bytes) -> tuple[int, int, set[int]]:
+    """Locate the original command wrappers and direct near calls to the wait."""
+    listing = instructions(code)
+    prefix = (len(code) + 1) & 14
+
+    def wrapper(command, *, bx=False):
+        signature = ax_wrapper(prefix, command, bx=bx)
+        pc = code.find(signature)
+        if pc not in listing or code.find(signature, pc + 1) >= 0:
+            raise ValueError(f"expected a unique command {command:#x} wrapper")
+        return pc
+
+    setter = wrapper(0x900, bx=True)
+    wait = wrapper(0xA01)
+    if listing[next(reversed(listing))].text not in ("jmp target16", "jmp target8", "ret"):
+        raise ValueError("script could fall through into appended code")
+    sites = {pc for pc, ins in listing.items() if ins.text == "call target16"
+             and ins.value == wait and ins.end == pc + 3 and code[pc] == 0xE8}
+    return setter, wait, sites
+
+
+def insert_writes(template: bytes, code: bytes, stream: TextIO) -> bytes:
+    """Append one 16-byte stub per wait. Preserve the data prefix and original return IP."""
+    reader = csv.reader(stream, strict=True)
+    if next(reader, None) != WRITE_FIELDS:
+        raise ValueError(f"expected CSV header {','.join(WRITE_FIELDS)}")
+    rows = list(reader)
+    if not rows:
+        return code
+    if len(code) + 16 * len(rows) > 0x10000:
+        raise ValueError("before_wait.csv exceeds the 16-bit code segment")
+    setter, wait, sites = wait_sites(template)
+    if code != template:
+        new_setter, new_wait, edited = wait_sites(code)
+        if (setter, wait) != (new_setter, new_wait):
+            raise ValueError("command wrappers moved in code.csv")
+        sites &= edited
+
+    result = bytearray(code)
+    for line, row in enumerate(rows, 2):
+        try:
+            if len(row) != 3:
+                raise ValueError("expected three columns")
+            call, key, value = (int(cell, 0) for cell in row)
+            if call not in sites:
+                raise ValueError(f"expected an unchanged, non-duplicate wait call at {call:#x}")
+            sites.remove(call)
+            if not 0 <= key < 80 or not -32767 <= value <= 32767:
+                raise ValueError("expected variable 0..79 and value -32767..32767")
+        except ValueError as error:
+            raise ValueError(f"before_wait.csv line {line}: {error}") from error
+
+        # Redirect CALL. Save AX (duration) and BX, set the variable, restore BX/AX
+        # and jump to the wait wrapper. Its RET still resumes after the original CALL.
+        start = len(result)
+        struct.pack_into("<H", result, call + 1, (start - call - 3) & 0xFFFF)
+        result.extend(struct.pack(
+            "<3sHBhBH3sH", b"\x50\x53\xb8", key, 0xBB, value, 0xE8,
+            (setter - start - 11) & 0xFFFF, b"\x5b\x58\xe9", (wait - start - 16) & 0xFFFF,
+        ))
+    return bytes(result)
+
+
 def build_code(code: bytes, stream: TextIO) -> bytes:
     reader = csv.reader(stream, strict=True)
     if next(reader, None) != FIELDS:
@@ -634,7 +698,7 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
            backgrounds_only: bool = False) -> None:
     tree = source.is_dir()
     supplemental = paths_only or labels_only or backgrounds_only
-    files = ("code.csv", "data.bin", "paths.csv", "label.csv", "backgrounds.csv")
+    files = ("code.csv", "data.bin", "paths.csv", "label.csv", "backgrounds.csv", "before_wait.csv")
     if paths_only:
         files = ("paths.csv",)
     elif labels_only:
@@ -671,6 +735,8 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
                 writer = csv.writer(stream, lineterminator="\n")
                 writer.writerow(FIELDS)
                 writer.writerows(ins.row() for ins in listing.values())
+            with (folder / "before_wait.csv").open("x", encoding="utf-8", newline="") as stream:
+                csv.writer(stream, lineterminator="\n").writerow(WRITE_FIELDS)
             with (folder / "data.bin").open("xb") as stream:
                 stream.write(script.data)
         if "paths.csv" in files:
@@ -693,8 +759,9 @@ def build(template: Path, folder: Path, output: Path) -> None:
     paths = folder / "paths.csv"
     label = folder / "label.csv"
     backgrounds = folder / "backgrounds.csv"
+    writes = folder / "before_wait.csv"
     if output.exists() and any(
-        output.samefile(p) for p in (template, listing, binary, paths, label, backgrounds) if p.exists()
+        output.samefile(p) for p in (template, listing, binary, paths, label, backgrounds, writes) if p.exists()
     ):
         raise ValueError("output would overwrite an input")
     script = parse(template.read_bytes())
@@ -712,6 +779,9 @@ def build(template: Path, folder: Path, output: Path) -> None:
             data = build_label(script, data, stream)
     with listing.open(encoding="utf-8-sig", newline="") as stream:
         code = build_code(script.code, stream)
+    if writes.exists():
+        with writes.open(encoding="utf-8-sig", newline="") as stream:
+            code = insert_writes(script.code, code, stream)
     blob = Script(script.source, script.unk_34, code, data).pack()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(blob)
@@ -730,6 +800,8 @@ def main() -> None:
     releases.add_argument("source", type=Path)
     variables = commands.add_parser("variables", help="index save variable reads and writes in a script or tree")
     variables.add_argument("source", type=Path)
+    waits = commands.add_parser("waits", help="list direct wait calls for before_wait.csv")
+    waits.add_argument("source", type=Path)
     dump = commands.add_parser("export", help="split one script or a directory tree")
     dump.add_argument("source", type=Path)
     dump.add_argument("output", type=Path)
@@ -762,6 +834,11 @@ def main() -> None:
         list_map_releases(args.source, sys.stdout)
     elif args.command == "variables":
         list_variables(args.source, sys.stdout)
+    elif args.command == "waits":
+        _, _, calls = wait_sites(parse(args.source.read_bytes()).code)
+        print("call")
+        for call in sorted(calls):
+            print(f"0x{call:04x}")
     elif args.command == "export":
         export(args.source, args.output, paths_only=args.paths_only, labels_only=args.labels_only,
                backgrounds_only=args.backgrounds_only)

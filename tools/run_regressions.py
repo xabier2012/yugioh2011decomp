@@ -51,6 +51,7 @@ def cpu_jobs(smoke=False):
             yield Job(f"{check}.eur", (f"tools/check_{check}.py", BASE), (BASE,))
         return
 
+    yield Job("story_writes", ("tools/check_story_writes.py", *STORY, "--all-languages"), STORY)
     for start in range(0, len(LINKS), 4):
         batch = LINKS[start:start + 4]
         for check in BATCHED:
@@ -153,6 +154,7 @@ def output_error(job, output):
             return "missing Continue after map changes"
     elif job.links:
         markers = {
+            "story_writes": "variable 79 restored from the credits save",
             "deck_redirect": "4 story deals, row 22 redirected, player and row 23 unchanged",
             "adhoc": "receive queue wrap", "transition": "50 indices", "duel_cleanup": "3 deletion cases",
             "last_turn": "12 Last Turn records and replays", "last_turn_battle": "3 Last Turn battles and replays",

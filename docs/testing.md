@@ -35,8 +35,13 @@ ARM checks. Use `--suite melonds` with `--emulator` for the emulator checks alon
 
 | Group | Coverage |
 | --- | --- |
-| Python and ARM | 338 jobs including pytest, Thumb switches and the checks across the reference link, mod and 17 [shift layouts](../tools/link_layout.py). Selected transitions and replay startup paths run on subsets. Scenes, credits and maps use all seven script languages. |
+| Python and ARM | 339 jobs including pytest, Thumb switches and the checks across the reference link, mod and 17 [shift layouts](../tools/link_layout.py). Selected transitions and replay startup paths run on subsets. Scenes, credits and maps use all seven script languages. |
 | melonDS | 11 serial jobs covering boots, title selection, replay deletion, decks, turns, Last Turn, trade, map edits, credits and Continue. |
+
+Use `--first story_writes` to prioritize the [new script command](formats/rpg_ws.md#insert-a-write-before-a-wait).
+This job checks the write and credits save in seven languages on the reference,
+`shift-ov031` and `shift-handoff` links. Use the example's `--write-rom` command
+to compare the edited and original saves in melonDS.
 
 Five batches check the [deck redirect](formats/cards.md#change-narumis-opening-hand)
 in memory across all 19 links. Use `--first deck_redirect.eur` to prioritize

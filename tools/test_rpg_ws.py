@@ -432,6 +432,67 @@ def test_empty_or_wrong_compression(blob):
         ws.parse(blob)
 
 
+def wait_code():
+    code = variable_code()
+    code[0xC0:0xDA] = ws.ax_wrapper(4, 0xA01)
+    code[0x140:0x14C] = bytes.fromhex("b83c00 e87aff b81400 e874ff")
+    code[-1] = 0xC3
+    return bytes(code)
+
+
+def writes(rows):
+    return io.StringIO("call,variable,value\n" + rows)
+
+
+def test_insert_before_two_waits():
+    code = wait_code()
+    assert ws.wait_sites(code) == (0x40, 0xC0, {0x143, 0x149})
+    # An independent duration change in code.csv should survive both insertions.
+    edited = code[:0x141] + b"\x01" + code[0x142:]
+    result = ws.insert_writes(code, edited, writes("0x149,79,32767\n0x143,0,-32767\n"))
+    assert len(result) == len(code) + 32
+    assert (len(result) + 1) & 14 == 4
+    listing = ws.instructions(result)
+    assert listing[0x140].value == 1
+    for call, start, key, value in ((0x149, 0x184, 79, 32767), (0x143, 0x194, 0, -32767)):
+        assert listing[call].value == start
+        assert result[start:start + 2] == b"\x50\x53"
+        assert listing[start + 2].value == key
+        assert listing[start + 5].value == value & 0xFFFF
+        assert listing[start + 8].value == 0x40
+        assert result[start + 11:start + 14] == b"\x5b\x58\xe9"
+        assert listing[start + 13].value == 0xC0
+
+
+@pytest.mark.parametrize("row, error", [
+    ("0x143,1", "three columns"), ("0x143,1,2,3", "three columns"),
+    ("0x143,1,2\n323,1,3", "duplicate"), ("0x144,1,2", "wait call"),
+    ("0x106,1,2", "wait call"), ("0x143,-1,0", "variable"), ("0x143,80,0", "variable"),
+    ("0x143,79,-32768", "value"), ("0x143,79,32768", "value"),
+])
+def test_bad_before_wait_rows(row, error):
+    code = wait_code()
+    with pytest.raises(ValueError, match=error):
+        ws.insert_writes(code, code, writes(row))
+
+
+def test_wait_conflicts_and_bounds():
+    code = wait_code()
+    changed = code[:0x144] + b"\xfa" + code[0x145:]  # Retarget the wait to the setter.
+    for original, updated in ((code, changed), (changed, code)):
+        with pytest.raises(ValueError, match="unchanged"):
+            ws.insert_writes(original, updated, writes("0x143,1,1"))
+    for pos in (0x40, 0xC0):
+        with pytest.raises(ValueError, match="wrapper"):
+            ws.insert_writes(code, code[:pos] + b"\x53" + code[pos + 1:], writes("0x143,1,1"))
+    with pytest.raises(ValueError, match="fall through"):
+        ws.wait_sites(code[:-1] + b"\x90")
+    with pytest.raises(ValueError, match="header"):
+        ws.insert_writes(code, code, io.StringIO("variable,value,call\n"))
+    with pytest.raises(ValueError, match="16-bit"):
+        ws.insert_writes(code, code, writes("0x143,1,1\n" * 4096))
+
+
 def test_directory_and_pac_rebuild(tmp_path):
     root = tmp_path / "extract"
     source = root / "RPG_SCRIPT_J" / "test.lzws"
@@ -451,9 +512,12 @@ def test_directory_and_pac_rebuild(tmp_path):
     data.write_bytes(b"xyz")
     with pytest.raises(ValueError, match="overwrite"):
         ws.export(root, edits)
-    for path in (source, table, data):
+    writes_csv = folder / "before_wait.csv"
+    assert writes_csv.read_bytes() == b"call,variable,value\n"
+    for path in (source, table, data, writes_csv):
         with pytest.raises(ValueError, match="overwrite"):
             ws.build(source, folder, path)
+    writes_csv.unlink()  # Existing exports have no insertion table.
     ws.build(source, folder, output)
     template = tmp_path / "source.pac"
     template.write_bytes(pac.pack_pac([(source.name, source.read_bytes())]))

@@ -16,13 +16,15 @@ ninja pac-sha1
 ```
 
 Open a directory such as `extract/eur_pac/rpg_ws/RPG_SCRIPT_J/bad01.lzws/`.
-Each new export includes three files per script. Two additional
+Each new export includes four files per script. Two additional
 tables appear when the script has a recognized label or background.
 
 * `code.csv` lists instructions at byte offsets from the start of the
   code. Edit the **value** column. Keep every offset exactly once with its
   original instruction text. Row order is free. The tool uses the
   extracted script as a template for the encoding of each instruction.
+* [`before_wait.csv`](#insert-a-write-before-a-wait) adds story variable
+  writes at selected waits. An empty table leaves the code unchanged.
 * `data.bin` contains the separate data section, with no header or
   alignment bytes. Keep its size unchanged. The tool preserves offsets
   but cannot check the meaning of individual data references.
@@ -61,11 +63,76 @@ add or remove directories. Combine `--rpg-ws` with `--rpg-mes` to
 edit the companion messages. A raw override cannot also supply the
 same script.
 
-The editor keeps instruction widths, register choices, addressing
-modes and the unknown word at 0x34 fixed. The disassembly uses
+The editor preserves the widths, registers and addressing modes of all
+original instructions. It also keeps the unknown header word at 0x34. The disassembly uses
 Capstone's 16-bit x86 notation. The build checks instruction boundaries
 and operand ranges. It cannot establish whether a change is valid for
 the game interpreter. Test edited scripts in the game.
+
+## Insert a write before a wait
+
+Use a separate save. This example adds a command to the last scene in
+`pit01`. It writes 0x5A3C to story variable 79 before the 60-tick wait.
+The script keeps the same dialogue, delays and destination.
+
+1. Follow [the export and clean build](#edit-script-operands-and-data).
+   List the original direct wait calls with the command below. In an
+   older export, create `before_wait.csv` in the script directory and
+   rerun configure with the same options so Ninja sees the new file.
+
+   ```sh
+   python tools/rpg_ws.py waits extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/pit01.lzws
+   ```
+
+2. Set `RPG_SCRIPT_J/pit01.lzws/before_wait.csv` to the following two lines.
+   The address is the CALL in `code.csv`, three bytes after the duration
+   load at 0x5518. Keep the original operands for this test.
+
+   ```csv
+   call,variable,value
+   0x551b,79,0x5a3c
+   ```
+
+3. Build and verify this single edit. The last command requires standalone
+   Windows melonDS 1.1. It runs both images with temporary English saves.
+
+   ```sh
+   ninja mod pac
+   python tools/check_story_writes.py build/eur/mod --all-languages --rom build/eur/pac/yugioh2011_eur.nds
+   python tools/check_melonds_credits.py C:/tools/melonDS.exe build/eur/mod --write-rom build/eur/pac/yugioh2011_eur.nds
+   ```
+
+4. Delete the data row, leave the header and run `ninja pac-sha1`.
+   Restoring the ROM does not undo a change already written to a save.
+
+**Limits.** Supply at most one row per direct wait call. Use decimal or
+`0x` numbers, IDs 0–79 and values −32767 through 32767 as accepted by
+[Save_SetVariable](../../src/main/save_variables.c). Flags are excluded.
+The [variable index](#find-save-variable-reads-and-writes) found no direct
+use of 79 among 7,274 original accesses. Indirect accesses or native code
+could still use it. Check the surrounding scene before choosing a variable.
+
+The builder checks both the original and edited call and requires unique
+wrappers for 0x900 and 0xA01. Each row redirects one CALL to a 16-byte
+block appended after the final jump. The block saves AX and BX, calls
+the setter, restores both registers and jumps to the wait. Its RET uses
+the original return address. In this example the new block starts at
+0x9859, jumps to 0x1F39 and resumes at 0x551E. Growth keeps the data
+prefix length and all original code offsets stable. Bytes preceding
+the data can change. Code may occupy at most 65,536 bytes.
+
+**Evidence.** A static test added a write at every listed site across
+97 scripts (3,513 calls), repacked each script and checked its branch
+targets, data and startup registrations. Only the example above has
+gameplay coverage. The [ARM check](../../tools/check_story_writes.py)
+matches the entire NitroFS against the expected edit when given `--rom`.
+It checks three skipped paths, the exact variable write, three dialogue
+pages, 430 wait ticks and a reload after the credits in seven languages.
+It uses the [credits replay](#credits-and-the-return-to-the-title) with
+intercepted drivers. In [melonDS](../../tools/check_melonds_credits.py),
+both versions reached the credits, saved and continued into `dae05`.
+Loading each resulting save with the linked game code returned 0 for
+the original and 0x5A3C for the edit.
 
 ## Find save variable reads and writes
 

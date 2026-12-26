@@ -38,6 +38,7 @@ from check_story_save import (
     STORY_SIZE,
     StorySave,
 )
+from check_story_writes import KEY, VALUE, edit_script
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_SP
 
 # The two std03 visits use the same camera. The two pit visits use
@@ -216,19 +217,21 @@ def play(root, images, *, edited=False):
     return result
 
 
-def verify(link, data, map_changes=False):
+def verify(link, data, map_changes=False, *, write=False):
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
         cart.store(cart.addr["gSaveLockId"], LOCK)
         cart.store(cart.profile + 0x2438, 1 << 8)
         expect("save length", len(data), len(cart.backup))
         cart.backup[:] = data
+        cart.call("Save_SetVariable", KEY, 123)
         expect("game save", cart.call("Save_Load"), 1)
         expect("cartridge reads", cart.transfers, [
             ("read", DIRECTORIES[0], DIR_SIZE), ("read", DIRECTORIES[1], DIR_SIZE),
             ("read", PROFILES[0], PROFILE_SIZE), ("read", STORIES[0], STORY_SIZE),
         ])
         expect("normal load", cart.word(cart.addr["gSaveLoadState"]), 1)
+        expect("saved pit01 variable", cart.call("Save_GetVariable", KEY), VALUE if write else 0)
         if map_changes:
             expect("saved model", cart.cpu.mem_read(cart.profile + 0x2E, 1), b"\x01")
         expect("new location", cart.cpu.mem_read(cart.story + 4, 14), b"data/dae05.ws\0")
@@ -255,8 +258,12 @@ def swap_map_resources(rom):
     return result
 
 
-def check(emulator, link, *, map_changes=False, edited=False):
+def check(emulator, link, *, map_changes=False, edited=False, write_rom=None):
     rom = (link / "yugioh2011_eur.nds").read_bytes()
+    if write_rom:
+        replacement = write_rom.read_bytes()
+        edit_script(pac.nitrofs_files(rom), replacement)
+        rom = replacement
     if edited:
         rom = swap_map_resources(rom)
     images = backgrounds(rom, map_changes)
@@ -271,8 +278,8 @@ def check(emulator, link, *, map_changes=False, edited=False):
         path = root / "test.sav"
         path.write_bytes(start(link, map_changes))
         pages = play(root, images, edited=edited)
-        verify(link, path.read_bytes(), map_changes)
-    route = "pit01"
+        verify(link, path.read_bytes(), map_changes, write=bool(write_rom))
+    route = "pit01 with saved variable 79 = 0x5a3c" if write_rom else "pit01"
     if map_changes:
         route = "std04 to pit01, 7 views, " + ("edited backgrounds and actor paths" if edited else "original backgrounds")
     print(f"{link} melonDS OK: {route}, pages {pages}, both logos, automatic save, Continue and dae05")
@@ -282,9 +289,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("emulator", type=Path)
     parser.add_argument("links", type=Path, nargs="+")
-    parser.add_argument("--map-changes", action="store_true", help="check the original and edited route from std04")
+    edits = parser.add_mutually_exclusive_group()
+    edits.add_argument("--write-rom", type=Path, help="also check a pit01 before_wait.csv ROM from ninja pac")
+    edits.add_argument("--map-changes", action="store_true", help="check the original and edited route from std04")
     args = parser.parse_args()
+    if args.write_rom and len(args.links) != 1:
+        parser.error("--write-rom requires one matching original link")
     for link in args.links:
+        if args.write_rom:
+            check(args.emulator, link, write_rom=args.write_rom)
         if args.map_changes:
             check_rider(link)
         check(args.emulator, link, map_changes=args.map_changes)

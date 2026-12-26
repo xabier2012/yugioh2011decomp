@@ -1059,7 +1059,7 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                         folder = Path(paths[0])
                         generated = (directory / "rpg_ws" / folder.name).as_posix()
                         sources = [(folder / file).as_posix() for file in ("code.csv", "data.bin")]
-                        for optional in ("paths.csv", "label.csv", "backgrounds.csv"):
+                        for optional in ("paths.csv", "label.csv", "backgrounds.csv", "before_wait.csv"):
                             if (folder / optional).is_file():
                                 sources.append((folder / optional).as_posix())
                         n.build(generated, "rpg_ws", [original, paths[0]],

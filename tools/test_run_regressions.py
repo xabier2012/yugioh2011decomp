@@ -9,7 +9,10 @@ import run_regressions as runs
 def test_full_matrix():
     jobs = runs.plan("full", "emu")
     assert len(runs.LINKS) == len(set(runs.LINKS)) == 19
-    assert len(jobs) == 349
+    assert len(jobs) == 350
+    writes, = [job for job in jobs if job.name == "story_writes"]
+    assert writes.links == runs.STORY and "--all-languages" in writes.args
+    assert runs.output_error(writes, "\n".join(f"{link} OK (jegfisk)" for link in writes.links))
     assert len({job.args for job in jobs}) == len(jobs)
     assert sum(job.emulator for job in jobs) == 11
     for check in (*runs.BATCHED, *runs.SINGLE):

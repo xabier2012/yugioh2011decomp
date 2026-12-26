@@ -10,6 +10,7 @@ from check_shift import (
     check_caption_pointers,
     check_duel_clock_relocations,
     check_duel_frame_relocations,
+    check_effect_tables,
     check_gx_dma,
     check_main_indices,
     check_main_oam,
@@ -44,6 +45,27 @@ def test_secure_crc_with_opaque_prefix():
 ])
 def test_branch_destination(kind, address, instruction, target):
     assert destination(kind, address, instruction) == target
+
+
+def test_effect_tables_check_sorted_ids_and_all_five_callback_columns():
+    start = 0x02140000
+    base = start + 64
+    tables = [(base, 2)]
+    target = start + 1
+    row = struct.pack("<6I", 7, target, 0, target, 0, target)
+    image = bytes(64) + row * 2
+    records = {base + i: ("load", target, "overlay(3)") for i in (4, 12, 20, 28, 36, 44)}
+    check_effect_tables(start, image, records, tables)  # Multiple effects may share a CID.
+    for bad in (0, 6, 0x4000):
+        with pytest.raises(SystemExit, match="CID"):
+            check_effect_tables(start, image[:-24] + struct.pack("<I", bad) + row[4:], records, tables)
+    for entry in (None, ("load", target, "main"), ("load", target + 2, "overlay(3)")):
+        with pytest.raises(SystemExit, match="Thumb load"):
+            check_effect_tables(start, image, {**records, base + 44: entry}, tables)
+    for bad in (target - 1, start - 1, base + 1):
+        replacement = {base + 44: ("load", bad, "overlay(3)")}
+        with pytest.raises(SystemExit, match="Thumb load"):
+            check_effect_tables(start, image[:-4] + struct.pack("<I", bad), records | replacement, tables)
 
 
 def test_duel_clock_checks_thumb_calls_and_shared_literals():

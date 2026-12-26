@@ -145,9 +145,9 @@ next ELF code marker after an inline data region.
 
 The [Unicorn check](../tools/check_thumb_switches.py) runs the six
 dispatch instructions after each recognized range check in the
-extracted European images. Across 379 functions, all 4,100 indices
+extracted European images. Across 380 functions, all 4,106 indices
 gave the expected load address, width and branch destination in
-121 byte tables and 329 halfword tables. Other switch patterns and
+121 byte tables and 330 halfword tables. Other switch patterns and
 the code at the destinations are outside this check.
 
 For large switches, check the lowest case even when it returns the

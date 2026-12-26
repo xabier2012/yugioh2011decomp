@@ -61,7 +61,7 @@ def main():
                 expect(label + " load", reads, [(address + table.offset + slot * table.width, table.width)])
                 expect(label + " destination", cpu.reg_read(UC_ARM_REG_PC), address + target)
                 cases += 1
-    expect("European Thumb switches", (functions, counts[1], counts[2], pads, cases), (379, 121, 329, 54, 4100))
+    expect("European Thumb switches", (functions, counts[1], counts[2], pads, cases), (380, 121, 330, 54, 4106))
     print(f"{functions} functions, {counts[1]} byte tables, {counts[2]} halfword tables, "
           f"{pads} padding bytes, {cases} loads and destinations OK")
 

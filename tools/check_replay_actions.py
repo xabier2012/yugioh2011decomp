@@ -57,8 +57,8 @@ class Duel(Opening):
         self.cpu.mem_write(self.log, bytes(read(source.log, 0xEFC)))
         if stream is not None:
             self.cpu.mem_write(self.log + START, stream)
-        if life is not None:
-            self.cpu.mem_write(self.log + 0x220, struct.pack("<HH", *life))
+            if life is not None:
+                self.cpu.mem_write(self.log + 0x220, struct.pack("<HH", *life))
         self.initial = self.cpu.mem_read(self.log, 0xEFC)
         self.initialize(side, MODE._replace(flag=side), turn=self.first, expire=False)
         final, self.piles = shuffled(decks, self.first, seed)
@@ -69,7 +69,17 @@ class Duel(Opening):
         self.cpu.reg_write(UC_ARM_REG_R5, self.game + 0x12AA)
         self.cpu.reg_write(UC_ARM_REG_R11, 0)
         stage = self.addr["func_ov003_02144d40"]
+        # A live duel consumes the nonzero story LP halfwords once.
+        # With an intact recording the reader must get both values from the log.
+        if life and not replay:
+            override = self.addr["gStorySave"] + 0x2E
+            points = tuple(lp if lp != 8000 else 0 for lp in life)
+            self.cpu.mem_write(override, struct.pack("<hh", *points))
+            before = len(self.events)
         self.run_arm(stage + 0x894, stage + 0x968)
+        if life and not replay:
+            expect("consumed story LP", self.cpu.mem_read(override, 4), bytes(4))
+            expect("LP notifications", self.events[before:], [(15, i, lp, 0) for i, lp in enumerate(points) if lp])
         expect("controllers", [self.word(self.modes + i * 4) for i in range(4)], [4 if replay else 0] * 4)
         expected = life or (8000, 8000)
         expect("initial LP", tuple(self.word(self.players + i * 0xB3C) for i in range(2)), expected)

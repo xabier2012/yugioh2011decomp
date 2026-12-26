@@ -364,10 +364,17 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    The [five-turn check](shift.md#five-turns-and-the-duel-clock)
    follows expiry, two discards, Extra Turns and sudden death.
    [List choices](shift.md#recorded-list-choices) cover single and
-   multiple rows, an empty list answer and a CID. The [melonDS check](shift.md#playing-five-turns-in-melonds)
-   plays the engine recording to the result and returns to the list.
-   Record a duel using the emulator controls, check the timed return
-   and link list choices to playable effects.
+   multiple rows, an empty list answer and a CID. The [Last Turn check](shift.md#last-turn-and-the-replay-result)
+   follows a packed request through ten discards, selection, placement
+   and the End Phase result on both controllers. A [second-turn battle](shift.md#last-turn-with-a-defender)
+   sets the trap from the hand, tests the 1000 LP threshold, activates
+   it after the draw and covers wins for both sides and a draw.
+   The [melonDS check](shift.md#playing-five-turns-in-melonds)
+   plays the five-turn recording to the result and returns to the list.
+   [Last Turn playback](shift.md#last-turn-playback-and-lp-in-melonds)
+   covers the attacker's win and the difference between the engine
+   and displayed LP. Check the defender's win and draw in melonDS.
+   Record a duel using the emulator controls and check the timed return.
    Verify the timeout, other effects and both cards in play.
    Check whether a full queue is reachable in play. The producer of
    notification 46 is still unknown.

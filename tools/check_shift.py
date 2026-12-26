@@ -1964,6 +1964,19 @@ def check_duel_frame_relocations(start, image, records, ranges=DUEL_FRAME_RANGES
 
 # Thumb duel setup, expiry and opening functions, stopping before each literal pool.
 DUEL_CLOCK_CODE = (
+    # Last Turn callbacks, effect lookup, field scans and selected card.
+    # Skip the inline switch tables and the lookup's two internal literal pools.
+    (0x021CF75C, 0x021CF768), (0x021D2FC4, 0x021D3148),
+    (0x021D32A0, 0x021D340A), (0x021DE730, 0x021DE73A),
+    (0x021F59D4, 0x021F5A0A), (0x02214EE4, 0x02214F04),
+    (0x02214F10, 0x02214FEC), (0x0224A118, 0x0224A134),
+    (0x0224A13C, 0x0224A396), (0x0224A3E0, 0x0224A6A8),
+    (0x0224A6BC, 0x0224A86E), (0x0224AD94, 0x0224AE48),
+    (0x0224AEB8, 0x0224AF08), (0x0224B094, 0x0224B16A),
+    (0x0224BA34, 0x0224BA4E),
+    (0x02256CA0, 0x02256CE6), (0x02256CF4, 0x02256D3A),
+    (0x02256D4C, 0x02256D68), (0x02256D7C, 0x02256F0E),
+    (0x0226925C, 0x0226930C),
     # Dialogue poll, list constructor, selection limits and ranked entries.
     (0x0219AF00, 0x0219AF48), (0x0219C430, 0x0219C49C),
     (0x0219C4B0, 0x0219C500), (0x0219C504, 0x0219C50C),
@@ -2027,6 +2040,26 @@ def check_duel_clock_relocations(start, image, records, ranges=DUEL_CLOCK_CODE):
             owner = "main" if target < start else "overlay(3)"
             if records.get(site) != (kind, target, owner):
                 sys.exit(f"ov003 duel clock {site:#010x}: expected {kind} to {target:#010x} in {owner}")
+
+
+EFFECT_TABLES = ((0x02275C04, 698), (0x02279D74, 777), (0x0227E64C, 1307), (0x022860D4, 1334))
+
+
+def check_effect_tables(start, image, records, tables=EFFECT_TABLES):
+    """Check all four sorted CID ranges selected by the lookup at 0x0224A118."""
+    for base, count in tables:
+        previous = 0
+        for row in range(base, base + count * 24, 24):
+            cid = word(image, row - start)
+            if not previous <= cid < 0x4000 or not cid:
+                sys.exit(f"ov003 effect row {row:#010x}: invalid or out-of-order CID {cid:#x}")
+            previous = cid
+            for site in range(row + 4, row + 24, 4):
+                target = word(image, site - start)
+                if not target:
+                    continue
+                if not (target & 1 and start <= target < base) or records.get(site) != ("load", target, "overlay(3)"):
+                    sys.exit(f"ov003 effect pointer {site:#010x}: expected Thumb load to {target:#010x}")
 
 
 def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
@@ -2099,6 +2132,7 @@ def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
         check_hand_calls(start, original, calls)
         check_duel_frame_relocations(start, original, frame_records)
         check_duel_clock_relocations(start, original, frame_records)
+        check_effect_tables(start, original, frame_records)
     return count
 
 

@@ -53,8 +53,8 @@ def actions(first):
 
 
 class Turns(Duel):
-    def __init__(self, root, cards, source, *, replay):
-        super().__init__(root, cards, source, replay=replay)
+    def __init__(self, root, cards, source, *, replay, life=None):
+        super().__init__(root, cards, source, replay=replay, life=life)
         self.query = self.addr["data_ov003_0229dd94"]
         # The remaining monsters in these two decks all pass the Last Turn filter.
         types = {x & 0x3FFF: x >> 33 & 31 for x, in struct.iter_unpack("<Q", cards["card_prop.bin"])}
@@ -205,6 +205,10 @@ def open_list(m, kind, player, replay):
     m.events.clear()
     m.call("func_ov003_0219c430", player, kind, LAST_TURN, 0, limit=3000000)
     expect("list notification", m.events, [] if replay else [(55, player, kind, 0)])
+    check_list(m, kind, player)
+
+
+def check_list(m, kind, player):
     expect("list request", (m.word(m.query + 0x2C), m.word(m.query + 0x30)), (kind + 15, player))
     info = m.addr["data_ov003_0229944c"]
     rows = m.rows[player]

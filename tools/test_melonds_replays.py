@@ -46,3 +46,47 @@ def test_last_unlock_can_cover_the_story_menu(monkeypatch, count):
 
     monkeypatch.setattr(replays, "run_window", window)
     replays.play(None, count)
+
+
+@pytest.mark.parametrize("playback, sequence", [("turns", replays.FIVE_TURNS), ("battle", replays.LAST_TURN)])
+def test_playback_requires_each_frame_without_sending_duel_input(monkeypatch, playback, sequence):
+    user = Mock()
+    image = Mock(height=384)
+    screen = image.crop.return_value.convert.return_value
+    monkeypatch.setattr(replays, "time", SimpleNamespace(monotonic=lambda: 0, sleep=lambda _: None))
+    monkeypatch.setattr(replays, "zlib", SimpleNamespace(crc32=lambda value: value))
+
+    def window(root, seconds, inspect):
+        def frame(step, *, corrupt=False):
+            _, box, crc, _ = step
+            regions = {box: crc ^ int(corrupt)}
+            if box == replays.DETAIL:
+                regions[(15, 211, 217, 346)] = replays.RECORDED[2][2]
+            if step[3] == "Down":
+                _, icon, selected, _ = replays.CONTINUE[4]
+                regions[icon] = selected
+            screen.crop.side_effect = lambda rect: Mock(tobytes=lambda: regions.get(rect))
+            user.reset_mock()
+            done = inspect(user, 1, image)
+            keys = [call.args[2] for call in user.PostMessageW.call_args_list if call.args[1] == 0x100]
+            return done, keys
+
+        for step in replays.OPEN:
+            assert frame(step)[1] == [replays.KEYS[step[3]][0]]
+        for index, step in enumerate(sequence):
+            if index == damaged:
+                assert frame(step, corrupt=True) == (None, [])
+                break
+            button = step[3]
+            assert frame(step) == (None, [replays.KEYS[button][0]] if button else [])
+        done, keys = frame(replays.OPEN[-1])
+        assert keys == []
+        return done
+
+    monkeypatch.setattr(replays, "run_window", window)
+    damaged = None
+    replays.play(None, 2, playback)
+    for damaged, step in enumerate(sequence):
+        with pytest.raises(SystemExit) as exc:
+            replays.play(None, 2, playback)
+        assert str(exc.value) == f"timed out waiting for {step[0]}"

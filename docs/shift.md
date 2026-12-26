@@ -4914,8 +4914,8 @@ The local path sends notification 55. Playback omits it.
 
 A different player leaves the first action untouched and closes the
 query. A zero byte after the last choice keeps the query open. The
-tests supply the window rows and cursor. Activating Last Turn and
-opening these lists through playable effects remain open.
+tests supply the window rows and cursor. The [Last Turn check](#last-turn-and-the-replay-result)
+below opens kind 6 through the effect itself.
 
 The static check covers 14 calls and 17 RAM literals in the poll,
 list helpers and dispatcher. Removing each relocation separately
@@ -4924,6 +4924,139 @@ in memory per link on the base, `shift-ov003` and `shift-handoff`
 builds. These included a changed mode, selection count, player check,
 retry result, turn increment and guard write.
 
+#### Last Turn and the replay result
+
+Run the [Last Turn check](../tools/check_last_turn.py) with Unicorn 2.1.4.
+
+```sh
+python tools/check_last_turn.py build/eur build/eur/shift-ov003 build/eur/shift-handoff
+```
+
+The test deals five cards per player, changes the non-turn player's LP
+from 8000 to 1000 and supplies a packed effect request to 0x021D32A0.
+It uses CID 0x151E, that player's side in bit 31, slot 7, instance 3
+and a final argument of zero. These are the fields passed at 0x0224B154.
+The input bypasses the activation menu. The source trap is absent from
+the field. Both instances start with the same setup, including the LP
+change, which is outside the action stream.
+
+**Lookup and eligibility.** The search at 0x0224A118 reads a CID and
+five optional Thumb callbacks per row. The four sorted runs start at
+0x02275C04, 0x02279D74, 0x0227E64C and 0x022860D4. They contain 698,
+777, 1,307 and 1,334 rows respectively. Repeated CIDs are valid.
+The third run holds Last Turn at zero-based index 365. The callback
+at 0x021F59D4 returns 2 when the source differs from the active side
+and its LP plus the signed adjustment at 0x0229AB88 is at most 1000.
+Otherwise it returns 0. The wrapper at 0x0224AD94 converts positive
+results to 1. The check covers both sides, 999, 1000 and 1001 LP and
+adjustments of either sign. These checks are independent of requesting
+the effect. Even at 8000 LP the packed request can create the entry.
+
+**Resolution.** The request creates one 36-byte entry at 0x0229A7FC.
+The dispatcher at 0x021D49D4 makes it current and initializes stage
+0x80 at 0x0229AAFC + 0x70. The indirect call at 0x0224AF00 reaches
+the [six-way switch](dsd_fixes.md#overlay-3-last-turn-callbacks).
+The counts below include the 24 deal updates.
+
+| Update while recording | Result |
+| --- | --- |
+| 28–42 | Notifications 71, 34, 51 and 52 identify the supplied source. Both players pass. |
+| 45–46 | With an empty field, stage 0x80 returns 0x7D and 0x7D returns 0x7C. |
+| 48–78 | Command 62 moves five cards from each hand to its graveyard in deal order, turn player first. Only the eleventh call at 0x7C returns 0x7B. |
+| 79–80 | Command 53 carries 0x10B, the CID and instance 3. On the next update 0x0219F190 links effect 1 to slot 11 of the turn player. |
+| 91–94 | The turn handler at 0x02256D4C requests message 285 and opens a kind 6 list. It passes the selected row to 0x0226925C with 0x151E0000 on the stack. |
+| 96–101 | Command 97 carries the instance with bit 15 set. A type 7 prompt selects a slot. Command 44 transfers the exact instance from deck to field. |
+| 102–114 | The engine registers the slot effect, skips battle on the first turn and removes the slot effect with command 54. The selected card remains on the field. |
+| 116–167 | The engine draws the next remaining card. The local controller selects End in Main Phase 1. Both players pass again. |
+| 170–179 | The game displays Last Turn, registers effect 5 and declares the controller of the only monster the winner with reason 6. |
+
+**Recording and playback.** Each player goes first in six cases.
+Rows 0–3 use the corresponding slots. Rows 0 and 3 also use slot 4.
+The two decks supply different monsters. The test checks the deck
+order and every monster slot after the transfer and after the draw.
+The file hook serves the selected card's eight-byte genre record from
+the ROM. CID 0x1C16 makes no such request in these runs.
+
+For side 1, row 3 and slot 4, the selection and placement bytes are
+`89 03 83 0B 41`. They follow four passes. Each recording takes
+38 bytes for 19 actions. A fresh reader gets the actual recorded
+bytes, skips the local prompts and reaches the same result at update
+176. It consumes 37 bytes for 18 actions. The final callback for
+action 18 leaves the last byte unread. The full log remains intact.
+The check supplies local cursor and button choices and intercepts
+display notifications. The [battle check](#last-turn-with-a-defender)
+sets the trap and activates it with a defending monster in play.
+
+**Regression checks.** The static check requires 12,037 non-null
+callback relocations across the four runs. It also checks 71 calls
+and 45 pointer loads in the new code ranges. Removing any one of
+these 116 records or one of the three Last Turn pointers failed
+validation. Twelve separate in-memory changes per link failed on
+the base, `shift-ov003` and `shift-handoff` builds. These changed
+LP eligibility, the player test, callback result, discard stages,
+registration type, message, list kind, summon parameters, the
+no-battle branch or removal parameter.
+
+#### Last Turn with a defender
+
+```sh
+python tools/check_last_turn_battle.py build/eur build/eur/shift-ov003 build/eur/shift-handoff
+```
+
+The [battle check](../tools/check_last_turn_battle.py) edits a copy
+of `rtlr009.ydc` in memory. It sorts the main deck by internal index,
+replaces CIDs 0x1C74, 0x1C75 and one 0x1C76 with 0x1518, 0x0DE7 and
+0x151E, then uses the normal recorder and shuffle. Side 1 opens with
+Last Turn, draws 0x1C76, summons it in slot 2, sets the trap in slot 7
+and ends the turn. No trap request or field entries are supplied.
+
+**Starting LP.** At 0x02145618 the setup code checks signed halfwords
+at `gStorySave` + 0x2E and +0x30 when the setup halfword at game state
++0x12AA is zero. It applies each nonzero value, sends notification 15
+and clears that halfword. Set the second value to 1000 for the recording.
+The game writes 8000 and 1000 at log offsets 0x220 and 0x222. Phase 17
+loads them directly from the recording on playback.
+
+**Activation.** After side 0 draws, the test at 0x021F59D4 runs at
+update 138. Notification 54 has arguments (3, 1, 1). At 1001 LP the
+last word is zero and passing leaves the trap set at the Standby Phase.
+At 1000 LP the test answers Yes through the window callback. The load
+at 0x0215C4A8 reads the answer at window offset 0x20 separately from
+the cursor at +0x14. Field query 4 takes slot 7 and action 3.
+The engine rechecks eligibility at update 143. The call at 0x0224B154
+passes 0x8007151E, instance 33 and zero to 0x021D32A0. Playback makes
+the two eligibility checks at updates 131 and 135 with no local input.
+
+**Battle.** On the first turn 0x0224CD84 returns zero when
+0x0229DD14 + 0x40 is zero and +0x54 differs from 4. A defender
+alone cannot enable combat. On the second turn stage 0x80 reaches
+0x7F and field query 9. Side 1 keeps slot 2. Stages 0x7E and 0x7D
+mark that slot and exclude it from the field sweep. Side 0 loses six
+hand cards. Side 1 loses the trap and four hand cards. Side 0 then
+selects a monster from its deck and places it in slot 4. The stat
+reader at 0x021B44B4 supplies current and base ATK for both monsters
+at notification 12.
+
+| Row | Attacker CID | ATK against 1800 | Winner, reason | Bytes, actions | Final update, recording / playback |
+| ---: | --- | ---: | --- | --- | --- |
+| 0 | 0x22BD | 1900 | Side 0, 6 | 111, 52 | 369 / 358 |
+| 3 | 0x1DAB | 200 | Side 1, 6 | 113, 53 | 377 / 366 |
+| 6 | 0x2399 | 1800 | Draw, 0 | 112, 53 | 399 / 388 |
+
+Notification 13 reports 0x200, 2 or 0x202 respectively. Notification
+32 identifies each lost instance. Each follows the discarded cards
+in its owner's graveyard. LP stay at 8000 and 1000. Notification 63
+names the surviving side only in the two wins. The check compares
+the complete recording with the expected actions, restores the decks
+and verifies the same field, graveyard, winner and reason on playback.
+The tie includes a one-byte action 6. All three readers stop before
+the final action 18.
+
+Ten separate changes to the recording for row 3 failed the check
+on the base, `shift-ov003` and `shift-handoff` builds. These altered
+the summoned card, the defender's position, the set command or slot,
+the Yes answer, the activation slot, the monster kept, the candidate
+row (0 or 6) or the attacker's position.
 #### Deleting a replay in melonDS
 
 On Windows with melonDS 1.1, Unicorn and Pillow, run the
@@ -5005,6 +5138,48 @@ or changing one pixel in its crop prevented completion.
 The linked engine recorded the input sequence under Unicorn. Recording
 a duel through the emulator controls and timing out in the list after
 playback remain open.
+
+#### Last Turn playback and LP in melonDS
+
+```sh
+python tools/check_replay_lp.py build/eur build/eur/shift-ov003 build/eur/shift-handoff
+python tools/check_melonds_replays.py path/to/melonDS.exe build/eur build/eur/shift-ov003 build/eur/shift-handoff --last-turn
+```
+
+The [LP check](../tools/check_replay_lp.py) stops before the deal.
+It compares the same header on the recording and playback paths
+with starting totals of 8000/8000, 8000/1000, 1000/8000 and 4300/7500.
+It forwards notification 15 through the Thumb wrapper at 0x0219C99C
+and the ARM dispatcher at 0x02148AA0. Case 15 calls 0x02184C70 with
+0x022972D4, the side and the new total. The handler subtracts the
+current value at +0x24 or +0x28 and stores the signed difference at
++0x64 or +0x68. Both current words start at zero. A separate control
+sets them to 3500 and 7500 through 0x02184C94, then requests 4300 and
+1000. The differences are +800 and −6500.
+
+**The displayed LP can disagree with the engine.** Both paths send
+8000 for each side during initialization. In the 8000/1000 recording
+the story override sends a third notification for 1000. In playback
+the stores at 0x02145680 and 0x02145684 restore both totals from the
+log without another notification. The pending display values remain
+8000 and 8000. This difference is present in the base build.
+
+The [Windows check](../tools/check_melonds_replays.py) uses the
+[row 0 battle](#last-turn-with-a-defender) in a signed save. In
+English Records, Guest6 has a two-turn replay in seven blocks. After
+selecting the row, the check sends no input until the list returns.
+It checks the turn numbers, the Last Turn title, the activation
+dialogue and both 8000 labels. The battle shows 1900 against 1800.
+Side 0 wins, so the local side 1 sees YOU LOSE. B returns to Records.
+The linked reader verifies the record, tag, directory and 183 free
+blocks. The check covers playback of a controlled recording. The
+initial LP and the edited deck come from the recording setup.
+
+The base, `shift-ov003` and `shift-handoff` builds all reached the
+result, replay list and Records in melonDS 1.1. Changing each of the
+eleven expected checksums separately prevented the captured frames
+from passing the check. The defender's win and draw have only been
+checked in the linked engine.
 
 #### Hand card previews
 

@@ -1,0 +1,244 @@
+"""Run a second-turn Last Turn battle in both directions and to a draw.
+
+    python tools/check_last_turn_battle.py build/eur build/eur/shift-ov003
+
+Use an in-memory deck edit and a starting LP override. Set the trap,
+activate it on the next turn and replay the recorded actions.
+"""
+
+import argparse
+import struct
+from pathlib import Path
+
+import card_prop
+import deck
+from check_display_cells import ARGS, expect
+from check_last_turn import GATE, HANDLER, STRIDE, answer_prompt, instance
+from check_replay_actions import START
+from check_replay_decks import (
+    NAMES,
+    Recorder,
+    Slot,
+    check_log,
+    position,
+    read_slots,
+    restore,
+)
+from check_replay_turns import LAST_TURN, PROFILE, WINDOW, Turns, check_list, confirm
+from unicorn import UC_HOOK_CODE
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
+
+# Candidate row, ATK, result code, reason, last recording update, actions.
+CASES = ((0, 1900, 2, 6, 369, 52), (3, 200, 1, 6, 377, 53), (6, 1800, 3, 0, 399, 53))
+
+
+def battle_slots(cards, archives, slots):
+    cids = card_prop.cids_by_index(cards["card_intid.bin"])
+    _, rows = deck.read_decks(archives["Data_arc_pac/deck.pac"], {f"0x{v:04X}" for v in cids})
+    indices = {v: i for i, v in enumerate(cids)}
+    row = next(r for r in rows if r["name"] == NAMES[1])
+    # Put Last Turn at sorted index 15, with 0x1C76 at 16. The normal
+    # shuffle deals the trap first and puts the defender on top of the deck.
+    pile = sorted((int(c, 16) for c in row["main"]), key=indices.get)
+    expect("three replaced cards", pile[13:16], [0x1C74, 0x1C75, 0x1C76])
+    pile[13:16] = [0x1518, 0x0DE7, LAST_TURN]
+    row["main"] = [f"0x{v:04X}" for v in pile]
+    return [slots[0], Slot(1, row, indices)]
+
+
+def actions(row):
+    first, second = bytes([0x88, 0, 8, 0]), bytes([8, 0, 0x88, 0])
+    summon = bytes([0x81, 4, 0x57, 1, 0x83, 11, 0x21])
+    set_trap = bytes([0x83, 7, 0xB1, 0x83, 11, 0x71])
+    opening = first * 3 + summon + first + set_trap + first + bytes([0x87, 5, 8, 0]) + first
+    activate = bytes([8, 0, 0x88, 1, 0x83, 3, 0x71])
+    selection = second + bytes([0x83, 11, 0x21]) + second + bytes([9, row, 3, 11, 0x40])
+    after_battle = {
+        0: second + bytes([0x88, 0]),
+        3: second + bytes([0x88, 0]) * 2,
+        6: bytes([6]) + first + bytes([0x88, 0]),
+    }
+    end = second * 2 + bytes([7, 5, 0x88, 0]) + second + bytes([18])
+    return opening + activate + selection + second * 6 + after_battle[row] + end
+
+
+class Battle(Turns):
+    def __init__(self, root, cards, source, case, *, replay, lp=1000):
+        super().__init__(root, cards, source, replay=replay, life=(8000, lp))
+        self.row, self.attack, self.winner, self.reason, end, self.count = case
+        self.end = end - 11 if replay else end
+        self.replay = replay
+        self.trap, self.defender = self.piles[1][0], self.piles[1][5]
+        expect("opening trap and drawn monster", (self.trap & 0x3FFF, self.defender & 0x3FFF), (LAST_TURN, 0x1C76))
+        self.gate_calls = []
+        self.changes_of_turn = 0
+        self.attacker = self.rows[0][self.row]
+        self.notices = []
+        self.inputs = []
+        self.stages = []
+        self.registrations = []
+        self.genres = cards["card_genre.bin"]
+        for name in ("File_ReadPart", GATE, HANDLER, "func_ov003_021d32a0"):
+            pc = self.addr[name]
+            self.cpu.hook_add(UC_HOOK_CODE, self.observe_call, name, begin=pc, end=pc)
+
+    def observe_call(self, cpu, pc, size, name):
+        if name == GATE:
+            expect("eligibility caller", cpu.reg_read(UC_ARM_REG_LR), self.addr["func_ov003_0224ad94"] + 0x7F)
+            self.gate_calls.append(self.updates)
+        elif name == HANDLER:
+            self.stages.append(self.word(self.addr["data_ov003_0229aafc"] + 0x70))
+        elif name == "func_ov003_021d32a0":
+            args = tuple(cpu.reg_read(r) for r in ARGS[:3])
+            if args[0] & 0xFFFF == LAST_TURN:
+                self.registrations.append((cpu.reg_read(UC_ARM_REG_LR), args))
+        else:
+            path, dest, offset, length = (cpu.reg_read(r) for r in ARGS)
+            expect("battle file", cpu.mem_read(path, 20), b"bin2/CARD_Genre.bin\0")
+            data = self.genres[offset:offset + length]
+            expect("genre record", (offset % 8, length, len(data)), (0, 8, 8))
+            cpu.mem_write(dest, data)
+            cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    def check_turn(self):
+        self.changes_of_turn += 1
+        expect("turn index", self.word(self.duel + 0x40), 1)
+        player = self.players + STRIDE
+        expect("summoned defender", (self.word(player + 0x5C), self.word(player + 0x6C)),
+               (self.defender, 0x410100))
+        expect("set trap", (self.word(player + 0xC0), self.word(player + 0xD0)), (self.trap, 0x100000))
+        expect("hand size", self.word(player + 12), 4)
+        expect("remaining hand", self.cpu.mem_read(player + 0x124, 16), struct.pack("<4I", *self.piles[1][1:5]))
+
+    def respond(self, kind):
+        player = self.word(self.query + 0x74)
+        self.inputs.append((self.updates, player, kind))
+        if self.replay:
+            raise SystemExit("unexpected local input on playback")
+        if kind == 1:
+            self.call("func_ov003_0224c28c", player, 13, 0, 12)
+        elif kind == 2:
+            if self.updates == 64:
+                self.call("func_ov003_0224c28c", player, 11, 5, 4)
+            elif self.updates == 89:
+                self.call("func_ov003_0224c28c", player, 11, 0, 7)
+            else:
+                self.call("func_ov003_0224c4cc", 5)
+        elif kind == 4:
+            self.call("func_ov003_0224c28c", player, 7, 0, 3)
+        else:
+            expect("field input", kind in (7, 9), True)
+            slot = 7 if self.updates == 92 else (2 if player else 4)
+            self.call("func_ov003_0224c28c", player, slot, 0, 11)
+
+    def check_attack(self):
+        for player, slot, card, atk in ((0, 4, self.attacker, self.attack), (1, 2, self.defender, 1800)):
+            field = self.players + STRIDE * player + 0x34
+            expect("battle monster", self.word(field + 20 * slot), card)
+            status = WINDOW + 0x800
+            self.call("func_ov003_021b44b4", player, slot, status)
+            expect("current and base ATK", (self.word(status + 16), self.word(status + 24)), (atk, atk))
+
+    def run(self, *, blocked=False):
+        stop = 150 if blocked else self.end
+        while self.updates < stop:
+            self.step(end=self.updates + 1 == self.end)
+            if not self.replay and self.updates == 138:
+                expect("trap availability", self.events, [(54, 3, 1, int(not blocked))])
+                expect("defender prompt", (self.word(self.query + 0x2C), self.word(self.query + 0x30)), (3, 1))
+            if not self.replay and self.word(self.query + 0x2C) == 3:
+                answer_prompt(self, self.updates == 138 and not blocked)
+            if self.word(self.query + 0x2C) == 21:
+                check_list(self, 6, 0)
+                if not self.replay:
+                    confirm(self, 6, (self.row,))
+            for event in list(self.events):
+                if event[0] == 4:
+                    self.respond(event[1])
+                elif event == (6, 0, 0, 0):
+                    self.check_turn()
+                elif event[0] in (12, 13, 32, 63, 2, 75) or event[:3] in ((51, 1, 7), (52, 1, 7)):
+                    self.notices.append(event)
+                    if event[0] == 12:
+                        self.check_attack()
+        expect("turn changes", self.changes_of_turn, 1)
+        if blocked:
+            expect("unavailable at 1001 LP", self.gate_calls, [138, 144])
+            expect("no activation", (self.registrations, self.notices, self.stages), ([], [], []))
+            expect("Standby Phase", self.events, [(5, 0, 1, 0)])
+            expect("trap still set", self.word(self.players + STRIDE + 0xC0), self.trap)
+        else:
+            self.check_result()
+
+    def check_result(self):
+        prompts = [(31, 1, 1), (64, 1, 2), (69, 1, 7), (89, 1, 2), (92, 1, 7), (104, 1, 2),
+                   (132, 0, 1), (141, 1, 4), (168, 1, 9), (225, 0, 7), (self.end - 26, 0, 2)]
+        expect("eligibility tests", self.gate_calls, [131, 135] if self.replay else [138, 143])
+        expect("packed request", self.registrations, [
+            (self.addr["func_ov003_0224b094"] + 0xC5, (0x80070000 | LAST_TURN, instance(self.trap), 0)),
+        ])
+        expect("local inputs", self.inputs, [] if self.replay else prompts)
+        expect("defender selection", self.stages, [0x80, 0x7F, 0x7E, 0x7D] + [0x7C] * 11 + [0x7B])
+        expect("phase order", self.phases, [(1, p, 0) for p in (0, 1, 2, 5)] + [(0, p, 0) for p in (0, 3, 0, 1, 2, 5)])
+        lost = [self.attack <= 1800, self.attack >= 1800]
+        notices = [(75, 1, 7, 1), (51, 1, 7, 1), (52, 1, 7, 1)]
+        notices += [(12, 0x400, 1, 2), (13, 0, 0, 2 * lost[0] + 512 * lost[1])]
+        for player, slot, card in ((0, 4, self.attacker), (1, 2, self.defender)):
+            base = self.players + player * STRIDE
+            expect("surviving monster", self.word(base + 0x34 + 20 * slot), 0 if lost[player] else card)
+            discards = self.piles[1][:5] if player else self.piles[0][:6]
+            grave = base + 0x55C
+            for i, discarded in enumerate(discards):
+                expect("discard order", self.word(grave + i * 4), discarded)
+            next_card = self.word(grave + len(discards) * 4)
+            if lost[player]:
+                notices.append((32, player, slot, instance(card)))
+                expect("battle loss after discards", next_card, card | 0x1C0000)
+            else:
+                expect("survivor stayed out of graveyard", next_card, 0)
+        expect("trap left slot 7", self.word(self.players + STRIDE + 0xC0), 0)
+        if self.winner != 3:
+            notices.append((63, 2 - self.winner, 6, 0))
+        expect("battle and result", self.notices, notices + [(2, self.winner, self.reason, 0)])
+        expect("duel result", (self.word(self.result + 0x30), self.word(self.result + 0x34)), (self.winner, self.reason))
+        expect("no battle damage", (self.word(self.players), self.word(self.players + STRIDE)), (8000, 1000))
+        position(self, START + len(actions(self.row)) - self.replay, self.count - self.replay)
+        if self.replay:
+            check_log(self, self.initial)
+
+
+def record_battle(root, cards, slots, case):
+    source = Recorder(root, cards)
+    expected, offset = source.header(slots, turn=1, profile=PROFILE)
+    expect("action start", offset, START)
+    m = Battle(root, cards, source, case, replay=False)
+    m.run()
+    stream = actions(m.row)
+    struct.pack_into("<HH", expected, 0x220, 8000, 1000)
+    expected[START:START + len(stream)] = stream
+    check_log(m, expected)
+    data = bytes(m.cpu.mem_read(m.log, START + len(stream)))
+    source.cpu.mem_write(source.log, data)
+    source.store(source.config + 0x80, 13)
+    restore(source, slots, data)
+    Battle(root, cards, source, case, replay=True).run()
+    return data, m.word(m.duel + 0x40)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("links", type=Path, nargs="+")
+    args = parser.parse_args()
+    cards, _, archives, slots = read_slots(args.links[0] / "yugioh2011_eur.nds")
+    slots = battle_slots(cards, archives, slots)
+    for root in args.links:
+        source = Recorder(root, cards)
+        source.header(slots, turn=1, profile=PROFILE)
+        Battle(root, cards, source, CASES[0], replay=False, lp=1001).run(blocked=True)
+        for case in CASES:
+            record_battle(root, cards, slots, case)
+        print(f"{root} OK: 3 Last Turn battles and replays, both wins and draw, trap blocked at 1001 LP")
+
+
+if __name__ == "__main__":
+    main()

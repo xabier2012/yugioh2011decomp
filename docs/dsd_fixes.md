@@ -415,7 +415,7 @@ goes to the exit at 0x02006E16. The back edge at 0x02006E12 goes
 to 0x02006328. All nine four-byte displacements match the compiled
 object before linking. Its 16 external calls and six address literals
 retain their relocations. The [shift checks](shift.md#repeat-the-relocation-test)
-now cover 160,324 relocations per layout.
+now cover 160,333 relocations per layout.
 
 Other functions in main with internal call relocations include
 `CardInfo_DrawPanel` (1),
@@ -1291,6 +1291,45 @@ Keep the seven existing RAM literals. The shift check scans all
 three bodies up to the start of their pools or alignment. Deleting
 any one of the 20 records fails the check. Moving the entire overlay
 together preserves the relative calls even when the records are absent.
+
+## Overlay 3 Last Turn callbacks
+
+The lookup at 0x0224A118 searches tables of 24-byte records. The row at
+0x02280884 holds CID 0x151E, three Thumb pointers and two nulls. The
+pointers led to three zero-size placeholders. The following ranges
+include the literal pools and end at the next function.
+
+```sh
+python tools/dsd_fix.py merge-function ov003 0x021de730 0x021de740
+python tools/dsd_fix.py merge-function ov003 0x021f59d4 0x021f5a1c
+python tools/dsd_fix.py merge-function ov003 0x02214ee4 0x0221500c
+```
+
+The first callback in table order, 0x02214EE4, skips blocked entries
+and dispatches stages 0x7B through 0x80. The six halfwords starting at
+0x02214F04 are signed offsets from 0x02214F06. Instructions resume at
+0x02214F10. The common return ends at 0x02214FEC, followed by eight
+words. The call at 0x02214FC4 already had a relocation.
+
+| Missing Thumb call sites | Destinations in the same order |
+| --- | --- |
+| 0x02214F20, 0x02214F2C, 0x02214F38, 0x02214F44 | 0x0224AA94, 0x0219A818, 0x0224BA34, 0x0224BBB0 |
+| 0x02214F70, 0x02214F90, 0x02214FE0 | 0x021C479C, 0x021CF75C, 0x021D2584 |
+| 0x021CF762, 0x021DE734 | 0x021CDD4C, 0x021D6E40 |
+
+Two destinations had no symbol. The 12 bytes at 0x021CF75C pass 14
+and 0 as the last two arguments before returning. The 36 bytes at
+0x0224BA34 set up field query 9 and end with the two existing pointer
+loads at 0x0224BA50 and 0x0224BA54. The callback at 0x021DE730
+passes 0x811 to 0x021D6E40. The third callback at 0x021F59D4 compares
+adjusted LP and the active side. Its three RAM pointers already had
+relocations.
+
+The two new entries add 48 bytes to the report. The explicit extents
+at 0x021DE730 and 0x02214EE4 each add two bytes to the previous
+inferred sizes. All five functions still link from the original object.
+See the [linked execution check](shift.md#last-turn-and-the-replay-result)
+for the observed stages and the limits of the supplied request.
 
 ## Frame task manager
 

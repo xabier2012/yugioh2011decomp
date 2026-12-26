@@ -55,8 +55,9 @@ These are working boundaries, subject to revision as units are identified.
 
 | Module | Range | Group | Evidence |
 | --- | --- | --- | --- |
-| Main | 0x02000C5C–0x02007D24, 0x020096B8–0x02009CC4, 0x0200CA40–0x020310E4 | Game | Game entry point, file paths, callers and matched units. Excludes the ARM cartridge block and the approximate ad-hoc wireless range. |
+| Main | 0x02000C5C–0x02007D24, 0x020096B8–0x02009A78, 0x0200CA40–0x020310E4 | Game | Game entry point, [frame task manager](arm9_main.md#frame-task-manager), file paths, callers and matched units. Excludes the ARM cartridge block and the approximate ad-hoc wireless range. |
 | Main | 0x02007D24–0x020080B0, 0x020080B0–0x020096B8 | Unclassified | [Slot-2 serial driver and KT_NET_SIO](arm9_main.md#slot-2-serial-link). All 39 entries execute in the linked test. The diagnostic prefix identifies the protocol but leaves the origin of these 6,548 bytes open. |
+| Main | 0x02009A78–0x0200CA40 | Unclassified | [Ad-hoc wireless helpers](arm9_main.md#ad-hoc-wireless-helpers) and the modules with `kt_net_adhoc` source paths. The first nine functions have 138 direct calls from the rest of the block. The far boundary remains provisional. |
 | Main | 0x020310E4–0x0209B288 | Library | Change of instruction mode and calling pattern, SDK and runtime functions. Internal library boundaries remain open. |
 | ITCM | 0x01FF8000–0x01FF98C4 | Game | Seven [glyph drawing routines](formats/fw_font.md#itcm-glyph-drawing) link from a [single C unit](../src/itcm/font_blit.c) of 6,340 bytes. All nine direct calls come from the game's [text callbacks](../src/main/font_draw.c) between 0x02005CC4 and 0x02006050. The eight-bit callbacks also read the palette bank at `gTextState + 0x18`. The next entry switches to ARM and has a caller in the library range at 0x0203A798. Its ownership remains open. |
 | ITCM | 0x01FF9B54–0x01FF9C64 | Library | The [DMA register writer](formats/nclr.md#title-dma) serves both GX and MI. The next function splits [geometry FIFO requests](formats/narc.md) at 472 bytes. The two Thumb functions occupy 272 bytes. The ARM routine at 0x01FF9C64 reads overlay 31 data and stays outside this range. |
@@ -1213,7 +1214,8 @@ The direct poll at 0x0201DDE4 also resolves opposite directions, but
 tests A before testing the lid. Both Wi-Fi paths have a
 [controlled replay](shift.md#save-notice-input-and-display).
 
-`Task_RunFrame` at 0x02009954 visits twelve lists at a stride of 0x64.
+`Task_RunFrame` at 0x02009954 activates pending tasks, visits twelve
+groups at a stride of 0x64 and drains the [retirement list](arm9_main.md#frame-task-manager).
 `Link_Cleanup` at 0x020104D0 checks the same selector as `Link_GetMode`
 and calls 0x0200FB40 and 0x0201481C for mode 2. The ARM sound call at
 0x02033B5C is also used by [the sound timer](#sound-initialization-and-timer).

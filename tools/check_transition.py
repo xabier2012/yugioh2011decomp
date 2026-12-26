@@ -28,6 +28,7 @@ from check_overlay18 import check_menu_destination, check_overlay18_menu
 from check_portrait import check_portrait
 from check_save_variables import check_save_variables
 from check_shift import check, overlays
+from check_tasks import initial_state
 from check_title import TitleWarning, check_labels, check_overlay18, check_title
 from check_title_ex import RESET as ON_EXIT_ONE
 from check_title_ex import ExWarning
@@ -935,7 +936,7 @@ def check_game_init(cpu, addresses, call, store, word):
     """Run the main startup path with a synthetic cartridge header and save state."""
     state = addresses["gGameState"]
     request = addresses["gOverlayState"]
-    callbacks = addresses["data_020b46f0"]
+    manager = addresses["sTasks"]
     language = addresses["gSaveProfile"] + 0x2438
     vram = 0x06800000
     # The frame poll already intercepts the wait at 0x02052F50.
@@ -944,7 +945,7 @@ def check_game_init(cpu, addresses, call, store, word):
         "func_0208a1dc", "func_0208a418", "func_02092158", "func_020920f0",
         "Touch_Init", "func_0208254c", "OS_GetArenaLo", "OS_GetArenaHi",
         "OS_GetLockID", "Sound_Init", "Overlay_Init", "Pac_Init",
-        "func_02010124", "func_020096c4", "OS_GetOwnerInfo", "Save_InitBackup",
+        "func_02010124", "OS_GetOwnerInfo", "Save_InitBackup",
         "Save_InitProfile", "func_0204a90c", "SaveNotice_WaitForWifiAcknowledgement", "Save_IsProfileCorrupt",
         "SaveNotice_RecoverCorruptData", "func_02011b84",
     )
@@ -977,8 +978,7 @@ def check_game_init(cpu, addresses, call, store, word):
         cpu.mem_write(request, b"\xA5" * 0x28)
         cpu.mem_write(vram, b"\xA5" * 0xA4000)
         store(state + 0x1C98, 0xCAFE)
-        store(callbacks + 12, 0)
-        store(callbacks + 16, 0)
+        cpu.mem_write(manager, b"\xA5" * 0x4F4)
         store(addresses["gSaveLockId"], 0)
         store(addresses["data_0212e7e0"] + 4, ord(letter))
         store(addresses["gFrameState"] + 16, 0)
@@ -995,8 +995,8 @@ def check_game_init(cpu, addresses, call, store, word):
         check("power control", word(0x04000304), 0xCAFE021F)
         check("save lock", word(addresses["gSaveLockId"]), 0x4A)
         check("startup copy", word(addresses["gFrameState"] + 16), ord(letter))
-        check("allocation callback", word(callbacks + 12), addresses["Game_AllocCallback"] | 1)
-        check("free callback", word(callbacks + 16), addresses["Game_FreeCallback"] | 1)
+        tasks = initial_state(manager, addresses["Game_AllocCallback"] | 1, addresses["Game_FreeCallback"] | 1)
+        check("task lists, masks and callbacks", cpu.mem_read(manager, len(tasks)) == tasks, True)
         if cpu.mem_read(vram, 0xA4000) != bytes(0xA4000):
             raise ValueError("startup did not clear all VRAM banks")
         check("status handler", calls.count("SaveNotice_WaitForWifiAcknowledgement"), int(status == 3))
@@ -2710,7 +2710,7 @@ def run(root: Path, filter_rom: Path | None = None, scan_filters: bool = False) 
         check("consumed request", word(state + 32), 0)
         check("preserved callback", word(current), installed)
     print(
-        f"{root} OK: IRQ setup, VBlank dispatch, lid handling, heap callbacks, duel records, 10 post-duel cases, "
+        f"{root} OK: IRQ setup, VBlank dispatch, lid handling, heap callbacks, 25 task lists, duel records, 10 post-duel cases, "
         "deck limits and paired checks, 80 save variables and 1530 flags, "
         "display targets and OBJ shifts, sound initialization and timer, "
         "frame poll, transfer queue, "

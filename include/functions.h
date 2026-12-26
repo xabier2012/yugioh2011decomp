@@ -12,7 +12,6 @@
 #include "heap.h"
 #include "types.h"
 
-void Task_RunFrame(void);
 s32 Link_GetMode(void);
 BOOL func_02011b84(void);
 void Buttons_Update(void);

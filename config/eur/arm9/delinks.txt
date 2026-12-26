@@ -26,6 +26,12 @@ src/main/format.c:
     complete
     .text       start:0x02007618 end:0x02007d24
 
+src/main/task.c:
+    complete
+    .text       start:0x020096b8 end:0x02009a78
+    .data       start:0x020a8b64 end:0x020a8b70
+    .bss        start:0x020b46f0 end:0x020b4be4
+
 src/main/overlay_callbacks.c:
     complete
     .text       start:0x02014ff0 end:0x020150d4

@@ -700,9 +700,9 @@ from:0x020096d6 kind:thumb_call to:0x020096b8 module:main
 from:0x020096de kind:thumb_call to:0x020096b8 module:main
 from:0x020096f0 kind:thumb_call to:0x020096b8 module:main
 from:0x020096fc kind:load to:0x020b46f0 module:main
-from:0x02009704 kind:load to:0x020b4704 module:main
+from:0x02009704 kind:load to:0x020b46f0 add:0x14 module:main
 from:0x02009708 kind:load to:0x020a8b64 module:main
-from:0x0200970c kind:load to:0x020b4bb4 module:main
+from:0x0200970c kind:load to:0x020b46f0 add:0x4c4 module:main
 from:0x02009718 kind:load to:0x020b46f0 module:main
 from:0x02009724 kind:load to:0x020b46f0 module:main
 from:0x02009788 kind:thumb_call to:0x020098d8 module:main
@@ -713,25 +713,25 @@ from:0x020097e2 kind:thumb_call_arm to:0x02053208 module:main
 from:0x0200982e kind:thumb_call to:0x020097c4 module:main
 from:0x0200984c kind:thumb_call_arm to:0x02053208 module:main
 from:0x02009878 kind:thumb_call to:0x020097e8 module:main
-from:0x02009884 kind:load to:0x020b4704 module:main
+from:0x02009884 kind:load to:0x020b46f0 add:0x14 module:main
 from:0x02009888 kind:load to:0x020b46f0 module:main
 from:0x020098e8 kind:thumb_call to:0x020097a4 module:main
 from:0x020098f6 kind:thumb_call to:0x0200988c module:main
 from:0x02009922 kind:thumb_call to:0x020097e8 module:main
 from:0x02009938 kind:load to:0x020b46f0 module:main
-from:0x0200993c kind:load to:0x020b4bb4 module:main
+from:0x0200993c kind:load to:0x020b46f0 add:0x4c4 module:main
 from:0x02009940 kind:load to:0x020098d9 module:main
 from:0x02009950 kind:load to:0x020b46f0 module:main
 from:0x0200995c kind:thumb_call to:0x020099f8 module:main
-from:0x020099e8 kind:load to:0x020b4704 module:main
+from:0x020099e8 kind:load to:0x020b46f0 add:0x14 module:main
 from:0x020099ec kind:load to:0x020b46f0 module:main
-from:0x020099f0 kind:load to:0x020b4b70 module:main
-from:0x020099f4 kind:load to:0x020b4bb4 module:main
+from:0x020099f0 kind:load to:0x020b46f0 add:0x480 module:main
+from:0x020099f4 kind:load to:0x020b46f0 add:0x4c4 module:main
 from:0x02009a10 kind:thumb_call to:0x020097c4 module:main
 from:0x02009a1c kind:thumb_call to:0x020096b8 module:main
 from:0x02009a36 kind:thumb_call to:0x020099f8 module:main
 from:0x02009a56 kind:thumb_call to:0x020098d8 module:main
-from:0x02009a70 kind:load to:0x020b4704 module:main
+from:0x02009a70 kind:load to:0x020b46f0 add:0x14 module:main
 from:0x02009a74 kind:load to:0x020b46f0 module:main
 from:0x02009a8a kind:thumb_call to:0x02009a9c module:main
 from:0x02009a98 kind:load to:0x020a8bac module:main

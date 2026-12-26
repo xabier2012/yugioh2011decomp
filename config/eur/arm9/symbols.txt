@@ -191,21 +191,21 @@ KtNetSio_RequestSend kind:function(arm,size=0x1a4) addr:0x02009364
 KtNetSio_IsSendable kind:function(arm,size=0x24) addr:0x02009508
 KtNetSio_Update kind:function(arm,size=0x170) addr:0x0200952c
 KtNetSio_GetError kind:function(arm,size=0x1c) addr:0x0200969c
-func_020096b8 kind:function(thumb,size=0xc) addr:0x020096b8
-func_020096c4 kind:function(thumb,size=0x4c) addr:0x020096c4
-func_02009710 kind:function(thumb,size=0xc) addr:0x02009710
-func_0200971c kind:function(thumb,size=0xc) addr:0x0200971c
-func_02009728 kind:function(thumb,size=0x7c) addr:0x02009728
-func_020097a4 kind:function(thumb,size=0x20) addr:0x020097a4
-func_020097c4 kind:function(thumb,size=0x24) addr:0x020097c4
-func_020097e8 kind:function(thumb,size=0xe) addr:0x020097e8
-func_020097f8 kind:function(thumb,size=0x94) addr:0x020097f8
-func_0200988c kind:function(thumb,size=0x4a) addr:0x0200988c
-func_020098d8 kind:function(thumb,size=0x6c) addr:0x020098d8
-func_02009944 kind:function(thumb,size=0x10) addr:0x02009944
+Task_InitList kind:function(thumb,size=0xc) addr:0x020096b8
+Task_Init kind:function(thumb,size=0x4c) addr:0x020096c4
+Task_SetAlloc kind:function(thumb,size=0xc) addr:0x02009710
+Task_SetFree kind:function(thumb,size=0xc) addr:0x0200971c
+Task_Send kind:function(thumb,size=0x7c) addr:0x02009728
+Task_SendChildren kind:function(thumb,size=0x20) addr:0x020097a4
+Task_InsertSorted kind:function(thumb,size=0x24) addr:0x020097c4
+Task_InsertBefore kind:function(thumb,size=0xe) addr:0x020097e8
+Task_Register kind:function(thumb,size=0x94) addr:0x020097f8
+Task_Detach kind:function(thumb,size=0x4a) addr:0x0200988c
+Task_Retire kind:function(thumb,size=0x6c) addr:0x020098d8
+Task_Alloc kind:function(thumb,size=0x10) addr:0x02009944
 Task_RunFrame kind:function(thumb,size=0xa4) addr:0x02009954
-func_020099f8 kind:function(thumb,size=0x32) addr:0x020099f8
-func_02009a2c kind:function(thumb,size=0x4c) addr:0x02009a2c
+Task_Activate kind:function(thumb,size=0x32) addr:0x020099f8
+Task_RetireThrough kind:function(thumb,size=0x4c) addr:0x02009a2c
 func_02009a78 kind:function(thumb,size=0x24) addr:0x02009a78
 func_02009a9c kind:function(thumb,size=0x6) addr:0x02009a9c
 func_02009aa4 kind:function(thumb,size=0x78) addr:0x02009aa4
@@ -665,7 +665,7 @@ func_02011b70 kind:function(thumb,size=0x8) addr:0x02011b70
 func_02011b78 kind:function(thumb,size=0xc) addr:0x02011b78
 func_02011b84 kind:function(thumb,size=0x20) addr:0x02011b84
 func_02011ba4 kind:function(thumb,size=0xc) addr:0x02011ba4
-func_02011bb0 kind:function(thumb,size=0x1e) addr:0x02011bb0
+Memory_ClearWithIrqDisabled kind:function(thumb,size=0x1e) addr:0x02011bb0
 func_02011bd0 kind:function(thumb,size=0x8) addr:0x02011bd0
 func_02011bd8 kind:function(thumb,size=0x1e) addr:0x02011bd8
 func_02011bf8 kind:function(thumb,size=0x1e) addr:0x02011bf8
@@ -6230,7 +6230,7 @@ data_020a8ae0 kind:data(any) addr:0x020a8ae0
 data_020a8afc kind:data(any) addr:0x020a8afc
 data_020a8b10 kind:data(any) addr:0x020a8b10
 data_020a8b38 kind:data(any) addr:0x020a8b38
-data_020a8b64 kind:data(any) addr:0x020a8b64
+sTaskMasks kind:data(any) addr:0x020a8b64 local
 data_020a8b70 kind:data(any) addr:0x020a8b70
 data_020a8b8c kind:data(any) addr:0x020a8b8c
 data_020a8bac kind:data(any) addr:0x020a8bac
@@ -7255,10 +7255,7 @@ sFontLatinAdvances kind:bss addr:0x020b266c
 sFontWideGlyphs kind:bss addr:0x020b26ec
 sFontLatinGlyphs kind:bss addr:0x020b36ec
 sKtNetSio kind:bss addr:0x020b46ec
-data_020b46f0 kind:bss addr:0x020b46f0
-data_020b4704 kind:bss addr:0x020b4704
-data_020b4b70 kind:bss addr:0x020b4b70
-data_020b4bb4 kind:bss addr:0x020b4bb4
+sTasks kind:bss addr:0x020b46f0 local
 data_020b4be4 kind:bss addr:0x020b4be4
 data_020b4be8 kind:bss addr:0x020b4be8
 data_020b4bec kind:bss addr:0x020b4bec

@@ -86,9 +86,14 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    stay in their original objects.
    All 39 [Slot-2 serial and KT_NET_SIO entries](arm9_main.md#slot-2-serial-link)
    have behavioral names and execute in the linked check. They remain
-   in the original objects pending evidence of their origin. The next
-   Thumb stretch starts with task list setup at 0x020096B8. Trace the
-   12 list pairs through startup and `Task_RunFrame` before defining the unit.
+   in the original objects pending evidence of their origin. The
+   [frame task manager](arm9_main.md#frame-task-manager) links from C
+   through 0x02009A78. Its four registration callers run with the game
+   heap. The [next nine Thumb functions](arm9_main.md#ad-hoc-wireless-helpers)
+   belong to the ad-hoc path. The channel check reaches parent setup.
+   Trace the reply at 0x0200B314, follow the scan callbacks and check
+   the far boundary at 0x0200CA40.
+   Exercise task retirement during a live network session.
    Check whether long words can exceed a page in play.
    The [overlay 8 replay](arm9_main.md#overlay-8-page-turns) verifies
    the text and prompt palettes through two wraps. Next, check the

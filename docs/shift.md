@@ -383,12 +383,16 @@ request, replacing event 0x142 with 0x143 left the stamp unset, and
 changing the second index from 42 to 41 failed the destination check.
 
 The startup test runs `Game_Init` with synthetic J, E, P, K and unknown
-region bytes. It runs the ROM header accessor, interrupt setup, heap
-callback setters, language mapping, VRAM clear and transition request.
-It checks the state boundary, neighboring profile bits and both request
-indices. The signature error case must skip the profile probe. Hardware
-initializers, owner data, backup operations, error handlers and the
-region-zero probe use test doubles. These cases check routing only.
+region bytes. It runs the ROM header accessor, interrupt setup,
+[task initialization](arm9_main.md#frame-task-manager), heap callback
+setters, language mapping, VRAM clear and transition request. Each case
+overwrites the 0x4F4 bytes of task state with 0xA5 before startup and
+compares the full result, including 25 list heads, twelve masks and
+both relocated heap callbacks. It also checks the state boundary,
+neighboring profile bits and both request indices. The signature error
+case must skip the profile probe. Hardware initializers, owner data,
+backup operations, error handlers and the region-zero probe use test
+doubles. These cases check routing only.
 Four separate changes in copies of the base ARM9 failed the test as
 expected. They assigned P to region 3 at 0x02015F02, inverted the branch
 at 0x02015F56, shortened the clear by four bytes at 0x02015F94 and

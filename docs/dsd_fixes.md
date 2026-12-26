@@ -1249,6 +1249,31 @@ python tools/rename_symbol.py -n --map ../names.txt --also tools/check_duel_clea
 Review the preview and remove `-n` to apply the names to an older
 checkout with the original symbols. Run `ninja sha1 check` afterwards.
 
+## Frame task manager
+
+`Task_Init` clears 0x4F4 bytes starting at 0x020B46F0. The loop
+initializes twelve groups at offset 0x14 with a stride of 0x64.
+The final list head follows at 0x4C4. The literal at 0x020099F0
+points to offset 0x480. The next load adds 0x48 to reach the
+`next` field of that final head. Keep the two offsets separate
+to reproduce the instruction and the relocation.
+
+On a checkout with the original split symbols, name the base
+`sTasks` and the twelve bytes at 0x020A8B64 `sTaskMasks`. Both are
+local to [task.c](../src/main/task.c). Preview the three folds
+after naming the base.
+
+```sh
+python tools/dsd_fix.py -n fold-symbol main data_020b4704 sTasks
+python tools/dsd_fix.py -n fold-symbol main data_020b4b70 sTasks
+python tools/dsd_fix.py -n fold-symbol main data_020b4bb4 sTasks
+```
+
+Check for four loads at +0x14, one at +0x480 and three at +0x4C4.
+Apply without `-n`. The eight targets retain their original addresses.
+Verify the [group and retirement links](arm9_main.md#frame-task-manager)
+in both the base and shifted builds.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

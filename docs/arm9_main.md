@@ -37,7 +37,8 @@ ad-hoc network module [open](code_progress.md#current-map).
 | 0x02000C5C–0x02007D24 | Thumb | Game entry, [FW advances and glyph lookup](formats/fw_font.md) and [formatted output](#formatted-output) | strings, callers and matched units | verified for named functions |
 | 0x02007D24–0x020080B0 | ARM | [Slot-2 serial driver](#serial-registers-and-interrupts) | cartridge lock, byte registers and IRQ 13 | verified behavior, ownership open |
 | 0x020080B0–0x020096B8 | ARM | [KT_NET_SIO packets](#packet-exchange) | diagnostic strings, callbacks and linked exchange | verified behavior, ownership open |
-| 0x020096B8–0x02009CC4 | Thumb | Task lists and game helpers | startup initializes twelve pairs of lists at 0x020096C4, then a separate list | likely |
+| 0x020096B8–0x02009A78 | Thumb | [Frame task manager](#frame-task-manager) | startup, four registration callers and two overlay 6 cleanup sites | verified |
+| 0x02009A78–0x02009CC4 | Thumb | [Ad-hoc wireless helpers](#ad-hoc-wireless-helpers) | 145 direct calls and four `ADHOC:` diagnostics | verified use, ownership open |
 | about 0x02009cc4-0x0200ca40 | Thumb | `kt_net_adhoc.c`, `kt_net_adhoc_call.c`, `kt_net_adhoc_wmapi.c`: an ad-hoc wireless module that keeps its source file names for error reports | 52 of the 101 functions from 0x02009cc4 to 0x0200c9cc load one of the three names; the exact ends are open | likely |
 | 0x0200ca40-0x020310e4 | Thumb | Game code: GameSpy keys and ranking queries (0x020106a0, 0x02014990), deck and enemy files (0x02018108, 0x0201ae84), 2D duel graphics and card information (0x02017bf8-0x02022d70), card data loaders for `bin2/CARD_*.bin` (0x020297c4-0x0202bb2c), cartridge saves and shared overlay state (0x0202bb90-0x020310e4) | strings, callers and matched code | verified for the functions named |
 | 0x020310e4-0x0203c324 | ARM | First library; refers to the sound archive `ds_data_hed.sdat` (0x020316e4) | strings | open |
@@ -356,6 +357,112 @@ missing fragment set error 4. With the default timeout of 5,000, the
 linked tick conversion keeps the session open at 2,618,281 elapsed ticks
 and sets error 2 one tick later in receive phase 0.
 
+### Frame task manager
+
+All 15 Thumb functions in [task.c](../src/main/task.c) link from C.
+The 0x3C0-byte range includes 954 bytes of code and three two-byte
+alignment gaps. The object also supplies the twelve masks at 0x020A8B64
+and the 0x4F4 bytes of task state at 0x020B46F0. The [eight interior loads](dsd_fixes.md#frame-task-manager)
+are part of the 38 matching code relocations.
+
+`Game_Init` installs the game's heap callbacks after `Task_Init` clears
+the manager and sets the serial to 1. Each of the twelve groups has
+two [0x30-byte list heads](../include/task.h) and a pause mask.
+A separate list collects retired tasks. The main loop and the
+[save notices](code_progress.md#save-and-wi-fi-notices) call `Task_RunFrame`.
+
+All four direct callers pass the same 64-bit options in r1 and r2
+to `Task_Alloc` and `Task_Register`. Only the size reaches the heap.
+The high byte selects a one-based group. Zero also selects group 7.
+The two level bits start at bit 20.
+
+| Caller | Bytes | Group | Level | Update | End |
+| --- | --- | --- | --- | --- | --- |
+| 0x0200EED0 | 0x5C | 5 | 2 | 0x0200EE3C | 0x0200EE78 |
+| 0x0200F91C | 0x4B4 | 5 | 2 | 0x0200F814 | 0x0200F8C0 |
+| 0x020119D0 | 0x87C | 5 | 2 | 0x02011750 | 0x0201191C |
+| 0x02014830 | 0x4828 | 7 | 0 | 0x02014204 | 0x0201431C |
+
+Registration normally queues the task and assigns
+`(serial << 28) | (address >> 4)` as its 64-bit ID. Bit 32 inserts it
+immediately and keeps its previous ID. Before dispatch, the manager
+moves pending tasks into ascending order by the high byte of the flags.
+New entries precede older ties. A paused group still receives pending
+tasks. A task with either bit in 0x30 set skips its update.
+
+Overlay 6 calls `Task_RetireThrough` at 0x02152080 and 0x021A3A58.
+This retires tasks at or below the requested level. A child can refuse
+event 0xFFFF0000 and leave its parent to retry on the next update.
+The wildcard handler only sees ordinary events. Once the last child
+has detached, retirement clears the ID and queues the task for release.
+At the end of the frame, flag 0x8000 lets the end callback postpone
+release by returning 1. Flag 0x4000 keeps the storage after removal.
+
+Run the [linked check](../tools/check_tasks.py) with Unicorn 2.1.4.
+
+```sh
+python tools/check_tasks.py build/eur build/eur/shift
+```
+
+The check compares all 25 heads and their guards, six pause settings,
+callback order, serial wrap, message propagation and deferred retirement.
+It runs all four callers up to the instruction after registration with
+the linked heap. With an exhausted heap all four return zero. The allocation
+counter still advances while the serial stays unchanged.
+The test substitutes the network end callbacks and executes the original
+free callback. Network setup, live traffic and the field at task offset
+0x28 remain open.
+
+### Ad-hoc wireless helpers
+
+The ad-hoc block starts at 0x02009A78, before the first reference to
+`kt_net_adhoc.c`. In [main's relocations](../config/eur/arm9/relocs.txt)
+the nine entries through 0x02009CB0 have 145 direct Thumb calls.
+Seven come from the nine functions themselves. The other 138 come
+from 0x02009CC4–0x0200CA40. The linked branch instructions agree with
+all 145 targets. The nine functions account for 584 bytes plus four
+alignment bytes. Their authorship remains open.
+
+The literal at 0x02009A98 points to the `ADHOC:STATUS` format at
+0x020A8BAC. The function writes the requested status at offset 0
+and copies it to +8 for signed values below 5. The diagnostic sink
+at 0x02009A9C has 96 call sites. It saves the argument
+registers on the stack and returns without printing. The error path
+at 0x02009AA4 loads target and API error formats at 0x02009B14 and
+0x02009B18. It passes event 9 and two halfwords to 0x02009B1C,
+which loads the user callback format at 0x02009B40 and calls the
+function at +0xD0 when present.
+
+Run the [linked check](../tools/check_adhoc.py) with Unicorn 2.1.4.
+
+```sh
+python tools/check_adhoc.py build/eur build/eur/shift
+```
+
+The check covers all nine entries, including allocation failures,
+cleanup with empty and partially populated slots and the two scan
+result bytes at +0xC0. It supplies a context and the callback result
+at 0x0200B1C0 for target state 3. The path through 0x0200A398 reads
+the requested channel from +0x32 of the original parent parameters.
+With mask 0x044B at 0x02FFFCFA, channel 7 goes straight to setup.
+Channel 0 or the unavailable channel 6 triggers measurement.
+
+The SDK records the callback at 0x0200B374 and prepares request 30
+for channels 1, 2, 4, 7 and 11 in order. With synthetic readings
+89, 27, 27, 42 and 27 the minimum at +0x26 falls from 101 to 27.
+The channel mask at +0x24 ends at 0x040A. The selector at 0x02009D24
+starts at the low nibble of 0x02FFFC3C, scans set bits with wraparound
+and returns a one-based channel. Starting at bit 4 picks channel 11.
+The check compares all 64 bytes of the resulting parent parameters
+and the callback installed for request 7.
+
+Without an initialized SDK, or with a channel mask of zero or 0x8000,
+0x02009CC4 returns −2. A pending operation with a usable mask returns
+−1. Both paths record the error and deliver event 9. The test stops
+the outgoing calls at 0x0208DC2C and 0x0208DBB8 and supplies the
+measurement replies. Radio traffic and a session between consoles
+remain untested.
+
 ### Game code
 
 | Range | Unit | What it is | Certainty |
@@ -364,6 +471,7 @@ and sets error 2 one tick later in receive phase 0.
 | 0x02003568-0x02006274 | [LCFont blitters, LC and FW callbacks and line breaks](../src/main/font_draw.c) | [Select and draw LCFont glyphs](formats/lcfont.md#drawing-into-tiles), shift and expand Korean glyphs, call the [ITCM blitters](formats/fw_font.md#itcm-glyph-drawing), compute the default advance and check [line starts](#text-measurements-and-line-breaks). | verified code and 64 relocations |
 | 0x02006274-0x02007618 | [Text layout, drawing passes and metrics](../src/main/text_page_draw.c) | [Wrap words and process controls](#text-layout-and-wrapping), [draw](#text-drawing-passes) FW and LCFont text with optional shadows or outlines, [measure the result and resume a page](#text-measurements-and-line-breaks). | verified code and 144 relocations |
 | 0x02007618-0x02007D24 | [Formatted output](../src/main/format.c) | [Parse the format string](#formatted-output), write bounded output and track the full length. | verified code and 20 relocations |
+| 0x020096B8-0x02009A78 | [Frame task manager](../src/main/task.c) | [Register, dispatch and retire tasks](#frame-task-manager) with parent and sibling links. | verified code, data and 38 relocations |
 | 0x02014ff0-0x020150d4 | [`src/main/overlay_callbacks.c`](../src/main/overlay_callbacks.c) | Install the overlay entry point, reset [stage state](code_progress.md#overlay-2-startup-logos) and update the VBlank and [scanline callbacks](code_progress.md#main-frame-helpers). | verified code and 17 relocations |
 | 0x020150d4-0x02015134 | [`src/main/display_reset.c`](../src/main/display_reset.c) | Reset eleven bank assignments, graphics modes and both engines' scroll offsets. | verified code and 13 relocations |
 | 0x02015134-0x0201526c | [`src/main/array.c`](../src/main/array.c) | Find the first equal record, compact adjacent duplicates using `MI_CpuCopy8` and count set bits at 0x02015210. | verified code and two relocations |
@@ -1432,6 +1540,7 @@ beyond what the code proves.
 
 | Name | Address | Evidence | Certainty |
 | --- | --- | --- | --- |
+| `Memory_ClearWithIrqDisabled` | 0x02011BB0 | Ten calls in main, including [task initialization](#frame-task-manager) and all four registration callers. It saves the result of `OS_DisableInterrupts`, runs `MI_CpuFill8(dest, 0, size)` and passes the saved value to `OS_RestoreInterrupts`. | verified |
 | `Overlay_Install41Callbacks`, `Overlay_Clear41Callbacks` | 0x02011C9C, 0x02011CF0 | Called after requesting overlay 41 and before unloading it. The first passes three Thumb pointers to 0x0208FCDC, which stores them at offsets 4, 0 and 8. The second passes three zeros. | verified call order and stores, callback purpose open |
 | [Overlay callbacks](../src/main/overlay_callbacks.c) | 0x02014ff0–0x020150d4 | The handler at 0x02015fcc, registered for bit 0 at 0x02015c64, calls non-null slots at +12, +8 and +4 in that order. A separate polling loop at 0x0201627a uses +16. | verified |
 | `Display_ResetBanksAndScroll` | 0x020150d4 | Resets VRAM assignments and graphics modes, then zeros four words of BG scroll registers at 0x04000010 and again at 0x04001010. | verified |

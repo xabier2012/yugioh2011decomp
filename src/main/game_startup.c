@@ -20,6 +20,7 @@
 #include "save_notice.h"
 #include "script.h"
 #include "sound.h"
+#include "task.h"
 #include "touch.h"
 #include "variables.h"
 
@@ -138,9 +139,6 @@ void Game_RequestPostDuelTransition(void) {
     }
 }
 
-void func_020096c4(void);
-void func_02009710(void *(*alloc)(s32 size));
-void func_0200971c(void (*free)(void *ptr));
 s32 func_02010124(void);
 void func_02010130(void);
 void func_0203e158(void);
@@ -191,9 +189,9 @@ void Game_Init(void) {
     Pac_Init();
     status = func_02010124();
     func_02010130();
-    func_020096c4();
-    func_02009710(Game_AllocCallback);
-    func_0200971c(Game_FreeCallback);
+    Task_Init();
+    Task_SetAlloc(Game_AllocCallback);
+    Task_SetFree(Game_FreeCallback);
 
     switch (func_0207f41c()[GAME_CODE_REGION_OFFSET]) {
     case 'J':

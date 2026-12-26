@@ -19,7 +19,7 @@ GROUPS = ("game", "library", "unclassified", "metadata")
 RANGES = {
     "main": (
         (0x02000C5C, 0x02007D24, "game"),
-        (0x020096B8, 0x02009CC4, "game"),
+        (0x020096B8, 0x02009A78, "game"),
         (0x0200CA40, 0x020310E4, "game"),
         (0x020310E4, 0x0209B288, "library"),
     ),

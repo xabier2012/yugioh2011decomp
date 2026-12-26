@@ -16,6 +16,7 @@
 #include "registers.h"
 #include "save.h"
 #include "sound.h"
+#include "task.h"
 #include "text_page.h"
 #include "touch.h"
 #include "variables.h"

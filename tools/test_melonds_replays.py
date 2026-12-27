@@ -71,6 +71,13 @@ def test_last_unlock_can_cover_the_story_menu(monkeypatch, count):
     replays.play(None, count)
 
 
+def test_reverse_discards_requires_last_turn(monkeypatch):
+    monkeypatch.setattr("sys.argv", ["check", "emu", "link", "--turns", "--reverse-discards"])
+    with pytest.raises(SystemExit) as exc:
+        replays.main()
+    assert exc.value.code == 2
+
+
 def test_reverse_requires_coin_replay(monkeypatch):
     monkeypatch.setattr("sys.argv", ["check", "emu", "link", "--drop-off", "--reverse-coin"])
     with pytest.raises(SystemExit) as exc:
@@ -88,7 +95,8 @@ def test_coin_reversal_preserves_the_call(reply, reverse, banish):
 
 
 @pytest.mark.parametrize("playback, sequence", [
-    ("turns", replays.FIVE_TURNS), ("battle", replays.LAST_TURN), ("drop", replays.DROP_OFF),
+    ("turns", replays.FIVE_TURNS), ("battle", replays.battle_steps(False)), ("drop", replays.DROP_OFF),
+    ("battle-reverse", replays.battle_steps(True)),
     *((coin, coin.steps()) for coin in (replays.CoinReplay(0, False), replays.CoinReplay(1, False))),
 ])
 def test_playback_requires_each_frame_without_sending_duel_input(monkeypatch, playback, sequence):
@@ -107,7 +115,10 @@ def test_playback_requires_each_frame_without_sending_duel_input(monkeypatch, pl
                 regions[(15, 211, 217, 346)] = 0xB38022A6 if coin else replays.RECORDED[2][2]
             if step[0] == "resolved piles":
                 regions.update(playback.pile_checks())
-            if step[0] == "resolved piles" and damaged_box in regions:
+            if step[0] in replays.HAND_CHECKS:
+                bottom, expected = replays.HAND_CHECKS[step[0]][2:]
+                regions[bottom] = expected
+            if damaged is not None and step == sequence[damaged] and damaged_box in regions:
                 regions[damaged_box] ^= 1
             if step[3] == "Down":
                 _, icon, selected, _ = replays.CONTINUE[4]
@@ -137,6 +148,11 @@ def test_playback_requires_each_frame_without_sending_duel_input(monkeypatch, pl
         with pytest.raises(SystemExit) as exc:
             replays.play(None, 2, playback)
         assert str(exc.value) == f"timed out waiting for {step[0]}"
+    if playback in ("battle", "battle-reverse"):
+        for damaged in (7, 8, 9):
+            damaged_box = replays.HAND_CHECKS[sequence[damaged][0]][2]
+            with pytest.raises(SystemExit, match=f"timed out waiting for {sequence[damaged][0]}"):
+                replays.play(None, 2, playback)
     if isinstance(playback, replays.CoinReplay):
         damaged = len(sequence) - 3
         for damaged_box, _ in playback.pile_checks():

@@ -27,7 +27,7 @@ class Peer(Timeout):
         self.slot = slot
         self.other = SLOTS[1 - SLOTS.index(slot)]
         self.link = self.addr["data_ov003_022949f8"]
-        self.stage_word = self.addr["data_ov003_0229de14"] + 0x14
+        self.stage_word = self.addr["gDuelFieldSelection"] + 0x14
         self.sent = []
         self.delivery = None
         self.probes = []

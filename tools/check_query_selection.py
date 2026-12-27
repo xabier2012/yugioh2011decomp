@@ -21,7 +21,7 @@ def check_selection(root):
     m = Machine(root, hooks=())
     cpu, addr = m.cpu, m.addr
     query = query_state(addr)
-    response = addr["data_ov003_0229de14"]
+    response = addr["gDuelFieldSelection"]
     field = addr["data_ov003_022963f8"]
     control = addr["data_ov003_02296df8"]
     settings = addr["data_0212606c"] + 0x438

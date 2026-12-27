@@ -42,6 +42,7 @@ def main():
     functions = cases = pads = 0
     counts = Counter()
     fiend_targets = []
+    last_turn_targets = []
     for name, address, code, tables in switches():
         functions += 1
         # Overlays reuse addresses. Discard translated blocks from previous images.
@@ -63,10 +64,15 @@ def main():
                 expect(label + " destination", cpu.reg_read(UC_ARM_REG_PC), address + target)
                 if name == "Duel_ResolveFiendComedian":
                     fiend_targets.append(cpu.reg_read(UC_ARM_REG_PC))
+                elif name == "Duel_ResolveLastTurn":
+                    last_turn_targets.append(cpu.reg_read(UC_ARM_REG_PC))
                 cases += 1
     # Stages 0x7C through 0x80 use five signed halfwords at 0x02214E02.
     expect("Fiend Comedian stages", fiend_targets,
            [0x02214EBA, 0x02214E50, 0x02214E48, 0x02214E32, 0x02214E0C])
+    # Stages 0x7B through 0x80 use six signed halfwords at 0x02214F04.
+    expect("Last Turn stages", last_turn_targets,
+           [0x02214FD6, 0x02214F98, 0x02214F78, 0x02214F60, 0x02214F44, 0x02214F10])
     expect("European Thumb switches", (functions, counts[1], counts[2], pads, cases), (381, 121, 331, 54, 4111))
     print(f"{functions} functions, {counts[1]} byte tables, {counts[2]} halfword tables, "
           f"{pads} padding bytes, {cases} loads and destinations OK")

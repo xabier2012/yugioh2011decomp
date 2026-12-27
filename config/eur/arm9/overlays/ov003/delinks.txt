@@ -24,4 +24,4 @@ src/ov003/duel_last_turn.c:
 
 src/ov003/duel_traps.c:
     complete
-    .text       start:0x02214dc0 end:0x02214ee4
+    .text       start:0x02214dc0 end:0x0221500c

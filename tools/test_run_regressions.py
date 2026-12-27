@@ -55,6 +55,25 @@ def test_race_edge_requires_both_placement_checks():
     assert runs.output_error(job, "\n".join(rows[:-1]))
 
 
+def test_last_turn_requires_the_original_order_on_each_link():
+    jobs = {job.name: job for job in runs.plan("full", "emu")}
+    job = jobs["last-turn"]
+    marker = "Last Turn, active side first, 1000 LP in log, 1900 vs 1800, YOU LOSE and replay list"
+    lines = [f"{link} melonDS OK: Continue, Records, turns 1-2, {marker}" for link in runs.PLAY]
+    output = "\n".join(lines)
+    assert not runs.output_error(job, output)
+    assert runs.output_error(job, output.replace("active side", "trap owner", 1))
+    assert runs.output_error(job, output.replace(lines[2], lines[1]))
+    for name, result, original, edited in (
+        ("last_turn", "12 Last Turn records and replays, 10 discards, active side first", "active", "inactive"),
+        ("last_turn_battle", "3 Last Turn battles and replays, 6 then 4 discards", "6 then 4", "4 then 6"),
+    ):
+        arm = jobs[name + ".eur"]
+        line = f"build/eur OK: {result}"
+        assert not runs.output_error(arm, line)
+        assert runs.output_error(arm, line.replace(original, edited))
+
+
 def test_coin_replays_require_both_calls_and_original_effects():
     job, = runs.plan("melonds", "emu", ["fiend-comedian"])
     assert job.links == (runs.BASE,) and "--fiend-comedian" in job.args

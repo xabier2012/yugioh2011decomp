@@ -1305,7 +1305,7 @@ python tools/dsd_fix.py merge-function ov003 0x021f59d4 0x021f5a1c
 python tools/dsd_fix.py merge-function ov003 0x02214ee4 0x0221500c
 ```
 
-The first callback in table order, 0x02214EE4, skips blocked entries
+The first callback in table order, 0x02214EE4, skips nonzero effect kinds
 and dispatches stages 0x7B through 0x80. The six halfwords starting at
 0x02214F04 are signed offsets from 0x02214F06. Instructions resume at
 0x02214F10. The common return ends at 0x02214FEC, followed by eight
@@ -1327,8 +1327,13 @@ relocations.
 
 The two new entries add 48 bytes to the report. The explicit extents
 at 0x021DE730 and 0x02214EE4 each add two bytes to the previous
-inferred sizes. [The LP check](../src/ov003/duel_last_turn.c) now links
-from C. The other four still use the original objects.
+inferred sizes. [The LP check](../src/ov003/duel_last_turn.c) and
+[resolver](../src/ov003/duel_traps.c) link from C. The other three still
+use original objects. The resolver adds 296 bytes to the preceding unit,
+ending at 0x0221500C. Its eight Thumb calls and seven address literals
+match the delinked object. The last word, 0xB3C, is a stride. The Thumb
+pointers at 0x02280888 (effect row 365) and 0x0226DDEC (index 75 from
+0x0226DCC0) both point to `Duel_ResolveLastTurn` with bit zero set.
 See the [linked execution check](shift.md#last-turn-and-the-replay-result)
 for the observed stages and the limits of the supplied request.
 
@@ -1354,7 +1359,20 @@ their destinations and module ownership, including 935 in overlay 3,
 347 in overlay 5 and one in main. The callback object has three absolute
 relocations at +0x38, +0x40 and +0x44, to `gDuelResponse`, `gDuelState`
 and `gDuelState + 0x3080`. The 0xB3C stride at +0x3C stays a literal.
-The block's full extent and token capacity remain open.
+The block's full extent and token capacity remain open. The next
+observed field after the tokens is the query kind at +0x314C. The
+declaration spans four words between these offsets. No bounds check
+is implied. The selection handler at 0x0224C314 stores the zone at
++0x317C and the index at `gDuelFieldSelection` (+0x3180 from the base).
+
+The Last Turn resolver reads flags at +0x1678 through a load at
++0x78 from an interior pointer. Preview this fold with `-n` on the
+old symbols. It preserves 110 destinations in overlay 3 and three
+in overlay 5. The resulting literal at 0x02214FF0 has addend 0x1600.
+
+```sh
+python tools/dsd_fix.py fold-symbol ov003 data_ov003_0229c294 gDuelState
+```
 
 ### Drop Off and Fiend Comedian
 
@@ -1371,7 +1389,7 @@ starts at 0x02214DC0 with `Duel_ResolveDropOff` (38 bytes, two calls).
 Two alignment bytes precede `Duel_ResolveFiendComedian` at 0x02214DE8
 (252 bytes, seven calls and five address literals). All 14 relocations
 match the delinked object. The next resolver, Last Turn, starts at
-0x02214EE4 and remains in the original object. The 150 graveyard words
+0x02214EE4 and now shares this unit. The 150 graveyard words
 in the player layout span +0x55C up to the banished pile at +0x7B4.
 That spacing alone does not establish a gameplay limit.
 

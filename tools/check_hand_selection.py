@@ -39,7 +39,7 @@ class HandSelection(HandChecks):
         addr = machine.addr
         self.players = addr["gDuelState"]
         self.query = query_state(addr)
-        self.response = addr["data_ov003_0229de14"]
+        self.response = addr["gDuelFieldSelection"]
         self.result = addr["gDuelSelectionResult"]
         self.queue = addr["data_ov003_0229a360"] + 8
         self.commands = addr["data_ov003_02299b68"]

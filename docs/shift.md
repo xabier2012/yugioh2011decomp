@@ -5241,6 +5241,57 @@ versions of this callback occupied 72 bytes. The two linked overlay images
 differed only inside the callback. This example does not test arbitrary
 growth of the surrounding effect code.
 
+#### Reverse the Last Turn discard order
+
+[The resolver](../src/ov003/duel_traps.c) empties one hand at a time
+in `Duel_ResolveLastTurn`, case `LAST_DISCARD`. It checks the active
+side first on every call. When a hand has cards, it sends the first
+card and repeats the stage. To make the other side discard first,
+visit the two sides in reverse order. Keep the active player and
+the order of cards within each hand unchanged.
+
+1. Run `ninja sha1` and the [battle check](#last-turn-with-a-defender).
+   For the original replay, use the [melonDS command](#last-turn-playback-and-lp-in-melonds)
+   with the path to standalone Windows melonDS 1.1.
+2. In `LAST_DISCARD` alone, change `s32 i = 0;` to `s32 i = 1;` and
+   `for (; i < 2; i++)` to `for (; i >= 0; i--)`. Keep `i` signed.
+3. Build and check the edited link. The option only selects the
+   expected order in the tests.
+
+```sh
+ninja mod
+python tools/check_last_turn.py build/eur/mod --reverse-discards
+python tools/check_last_turn_battle.py build/eur/mod --reverse-discards
+python tools/check_melonds_replays.py C:/tools/melonDS.exe build/eur/mod --last-turn --reverse-discards
+python tools/check_traps.py build/eur/mod
+```
+
+4. Restore the original loop, run `ninja mod sha1` and repeat
+   `python tools/check_last_turn_battle.py build/eur/mod` without the option.
+
+| Check | Original | Edited |
+| --- | --- | --- |
+| Empty field, either starting side | Active player discards five, then the other player discards five | Inactive player discards five first |
+| Battle after the draw | Side 0 discards six, then side 1 discards four | Side 1 discards four, then side 0 discards six |
+| At 1001 LP | No discard, trap stays set | Same |
+
+Both ARM checks reject the opposite expectation on both builds.
+The first checks command 62 and notification 26. The battle checks
+the order of all ten transfers on recording and playback. The trap
+itself has already moved to its owner's graveyard. Checking the final
+piles alone would miss the edit. The three recordings, update counts,
+final piles and winners are unchanged. Drop Off and Fiend Comedian
+still pass. Six bytes change in the decompressed overlay. This tests
+a fixed-size edit, not growth across the next function.
+
+In the row 0 replay, watch the hands after activation. In the original
+the top hand starts shrinking while all four lower cards remain. With
+the edit, the lower hand starts shrinking while all six upper cards
+remain. The driver compares both hands in the same frame. It checks
+full strips before and after the discards and the receding edge against
+the unchanged hand in between. The ARM checks establish the card
+identities. The replay uses a prepared save and recorded inputs.
+
 #### Last Turn with a defender
 
 ```sh
@@ -5413,16 +5464,17 @@ The [Windows check](../tools/check_melonds_replays.py) uses the
 English Records, Guest6 has a two-turn replay in seven blocks. After
 selecting the row, the check sends no input until the list returns.
 It checks the turn numbers, the Last Turn title, the activation
-dialogue and both 8000 labels. The battle shows 1900 against 1800.
+dialogue, both 8000 labels and the [discard order](#reverse-the-last-turn-discard-order).
+The battle shows 1900 against 1800.
 Side 0 wins, so the local side 1 sees YOU LOSE. B returns to Records.
 The linked reader verifies the record, tag, directory and 183 free
 blocks. The check covers playback of a controlled recording. The
 initial LP and the edited deck come from the recording setup.
 
 The base, `shift-ov003` and `shift-handoff` builds all reached the
-result, replay list and Records in melonDS 1.1. Changing each of the
-eleven expected checksums separately prevented the captured frames
-from passing the check. The defender's win and draw have only been
+result, replay list and Records in melonDS 1.1. The simulated window
+test corrupts each expected step separately and checks both hand
+regions for each discard step. The defender's win and draw have only been
 checked in the linked engine.
 
 #### Hand card previews

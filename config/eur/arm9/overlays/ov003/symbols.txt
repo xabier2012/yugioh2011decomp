@@ -835,7 +835,7 @@ func_ov003_0219a798 kind:function(thumb,size=0x20) addr:0x0219a798
 func_ov003_0219a7b8 kind:function(thumb,size=0x20) addr:0x0219a7b8
 func_ov003_0219a7d8 kind:function(thumb,size=0x20) addr:0x0219a7d8
 func_ov003_0219a7f8 kind:function(thumb,size=0x20) addr:0x0219a7f8
-func_ov003_0219a818 kind:function(thumb,size=0x2c) addr:0x0219a818
+Duel_ShowSelectionPrompt kind:function(thumb,size=0x2c) addr:0x0219a818
 func_ov003_0219a844 kind:function(thumb,size=0x13c) addr:0x0219a844
 func_ov003_0219a980 kind:function(thumb,size=0x34) addr:0x0219a980
 func_ov003_0219a9b4 kind:function(thumb,size=0x3c) addr:0x0219a9b4
@@ -1546,7 +1546,7 @@ func_ov003_021c3c3c kind:function(thumb,size=0x37c) addr:0x021c3c3c
 func_ov003_021c3fb8 kind:function(thumb,size=0x70) addr:0x021c3fb8
 func_ov003_021c4028 kind:function(thumb,size=0x12c) addr:0x021c4028
 func_ov003_021c4154 kind:function(thumb,size=0x98) addr:0x021c4154
-func_ov003_021c479c kind:function(thumb,size=0x30) addr:0x021c479c
+Duel_QueueSlotEffect kind:function(thumb,size=0x30) addr:0x021c479c
 func_ov003_021c4814 kind:function(thumb,size=0x3c) addr:0x021c4814
 func_ov003_021c4850 kind:function(thumb,size=0x56) addr:0x021c4850
 func_ov003_021c48a8 kind:function(thumb,size=0x32) addr:0x021c48a8
@@ -1576,7 +1576,7 @@ func_ov003_021c6d90 kind:function(thumb,size=0x24) addr:0x021c6d90
 func_ov003_021c6db4 kind:function(thumb,size=0x22) addr:0x021c6db4
 func_ov003_021c6dd8 kind:function(thumb,size=0x74) addr:0x021c6dd8
 func_ov003_021c6e4c kind:function(thumb,size=0x10) addr:0x021c6e4c
-func_ov003_021c6e5c kind:function(thumb,size=0x18) addr:0x021c6e5c
+Duel_SendHandCardToGraveyard kind:function(thumb,size=0x18) addr:0x021c6e5c
 func_ov003_021c6e74 kind:function(thumb,size=0x22) addr:0x021c6e74
 func_ov003_021c6e98 kind:function(thumb,size=0x22) addr:0x021c6e98
 func_ov003_021c6ebc kind:function(thumb,size=0x24) addr:0x021c6ebc
@@ -1682,7 +1682,7 @@ func_ov003_021cf5c8 kind:function(thumb,size=0x4a) addr:0x021cf5c8
 func_ov003_021cf658 kind:function(thumb,size=0x32) addr:0x021cf658
 func_ov003_021cf68c kind:function(thumb,size=0x2c) addr:0x021cf68c
 func_ov003_021cf6e0 kind:function(thumb,size=0x4a) addr:0x021cf6e0
-func_ov003_021cf75c kind:function(thumb,size=0xc) addr:0x021cf75c
+Duel_SendFieldMaskToGraveyard kind:function(thumb,size=0xc) addr:0x021cf75c
 func_ov003_021cf768 kind:function(thumb,size=0x14) addr:0x021cf768
 func_ov003_021cf79c kind:function(thumb,size=0x38) addr:0x021cf79c
 func_ov003_021cf7d4 kind:function(thumb,size=0x60) addr:0x021cf7d4
@@ -1719,7 +1719,7 @@ func_ov003_021d2478 kind:function(thumb,size=0x18) addr:0x021d2478
 func_ov003_021d2490 kind:function(thumb,size=0x24) addr:0x021d2490
 func_ov003_021d24b4 kind:function(thumb,size=0x24) addr:0x021d24b4
 func_ov003_021d24d8 kind:function(thumb,size=0xac) addr:0x021d24d8
-func_ov003_021d2584 kind:function(thumb,size=0x14) addr:0x021d2584
+Duel_QueuePlayerEffect kind:function(thumb,size=0x14) addr:0x021d2584
 func_ov003_021d2598 kind:function(thumb,size=0x24) addr:0x021d2598
 func_ov003_021d25e4 kind:function(thumb,size=0x40) addr:0x021d25e4
 func_ov003_021d2624 kind:function(thumb,size=0x3c) addr:0x021d2624
@@ -3823,7 +3823,7 @@ func_ov003_02214c35_unk kind:function(thumb,size=0x0,unknown) addr:0x02214c34
 func_ov003_02214d69_unk kind:function(thumb,size=0x0,unknown) addr:0x02214d68
 Duel_ResolveDropOff kind:function(thumb,size=0x26) addr:0x02214dc0
 Duel_ResolveFiendComedian kind:function(thumb,size=0xfc) addr:0x02214de8
-func_ov003_02214ee4 kind:function(thumb,size=0x128) addr:0x02214ee4
+Duel_ResolveLastTurn kind:function(thumb,size=0x128) addr:0x02214ee4
 func_ov003_0221500d_unk kind:function(thumb,size=0x0,unknown) addr:0x0221500c
 func_ov003_02215109_unk kind:function(thumb,size=0x0,unknown) addr:0x02215108
 func_ov003_0221513d_unk kind:function(thumb,size=0x0,unknown) addr:0x0221513c
@@ -5225,12 +5225,12 @@ func_ov003_0224a118 kind:function(thumb,size=0x75c) addr:0x0224a118
 func_ov003_0224a874 kind:function(thumb,size=0x2c) addr:0x0224a874
 func_ov003_0224a8a1_unk kind:function(thumb,size=0x0,unknown) addr:0x0224a8a0
 func_ov003_0224a8c1_unk kind:function(thumb,size=0x0,unknown) addr:0x0224a8c0
-func_ov003_0224a924 kind:function(thumb,size=0x64) addr:0x0224a924
+Duel_CheckEffectTarget kind:function(thumb,size=0x64) addr:0x0224a924
 func_ov003_0224a988 kind:function(thumb,size=0x64) addr:0x0224a988
 func_ov003_0224a9ec kind:function(thumb,size=0x34) addr:0x0224a9ec
 func_ov003_0224aa21_unk kind:function(thumb,size=0x0,unknown) addr:0x0224aa20
 func_ov003_0224aa54 kind:function(thumb,size=0x40) addr:0x0224aa54
-func_ov003_0224aa94 kind:function(thumb,size=0xa4) addr:0x0224aa94
+Duel_CountEffectTargets kind:function(thumb,size=0xa4) addr:0x0224aa94
 func_ov003_0224ab38 kind:function(thumb,size=0xc) addr:0x0224ab38
 func_ov003_0224ab45_unk kind:function(thumb,size=0x0,unknown) addr:0x0224ab44
 func_ov003_0224abf4 kind:function(thumb,size=0x60) addr:0x0224abf4
@@ -5261,11 +5261,11 @@ func_ov003_0224b95c kind:function(thumb,size=0x14) addr:0x0224b95c
 func_ov003_0224b970 kind:function(thumb,size=0x58) addr:0x0224b970
 DuelQuery_SetType8 kind:function(thumb,size=0x24) addr:0x0224b9f0
 func_ov003_0224ba14 kind:function(thumb,size=0x20) addr:0x0224ba14
-func_ov003_0224ba34 kind:function(thumb,size=0x24) addr:0x0224ba34
+Duel_RequestFieldTarget kind:function(thumb,size=0x24) addr:0x0224ba34
 func_ov003_0224ba59_unk kind:function(thumb,size=0x0,unknown) addr:0x0224ba58
 func_ov003_0224baec kind:function(thumb,size=0x18) addr:0x0224baec
 func_ov003_0224bb05_unk kind:function(thumb,size=0x0,unknown) addr:0x0224bb04
-func_ov003_0224bbb0 kind:function(thumb,size=0x1c) addr:0x0224bbb0
+Duel_HasFieldSelection kind:function(thumb,size=0x1c) addr:0x0224bbb0
 func_ov003_0224bc11_unk kind:function(thumb,size=0x0,unknown) addr:0x0224bc10
 func_ov003_0224bc15_unk kind:function(thumb,size=0x0,unknown) addr:0x0224bc14
 func_ov003_0224bc40 kind:function(thumb,size=0x64c) addr:0x0224bc40
@@ -6831,7 +6831,6 @@ data_ov003_0229b804 kind:bss addr:0x0229b804
 data_ov003_0229b894 kind:bss addr:0x0229b894
 data_ov003_0229b8d4 kind:bss addr:0x0229b8d4
 data_ov003_0229bc94 kind:bss addr:0x0229bc94
-data_ov003_0229c294 kind:bss addr:0x0229c294
 data_ov003_0229c30c kind:bss addr:0x0229c30c
 data_ov003_0229c314 kind:bss addr:0x0229c314
 data_ov003_0229c33c kind:bss addr:0x0229c33c
@@ -6845,7 +6844,7 @@ data_ov003_0229dd5c kind:bss addr:0x0229dd5c
 data_ov003_0229dd64 kind:bss addr:0x0229dd64
 data_ov003_0229dd68 kind:bss addr:0x0229dd68
 data_ov003_0229ddf4 kind:bss addr:0x0229ddf4
-data_ov003_0229de14 kind:bss addr:0x0229de14
+gDuelFieldSelection kind:bss addr:0x0229de14
 data_ov003_0229de34 kind:bss addr:0x0229de34
 data_ov003_0229de54 kind:bss addr:0x0229de54
 data_ov003_0229de78 kind:bss addr:0x0229de78

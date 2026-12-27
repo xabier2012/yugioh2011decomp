@@ -149,7 +149,8 @@ extracted European images. Across 381 functions, all 4,111 indices
 gave the expected load address, width and branch destination in
 121 byte tables and 331 halfword tables. The five destinations for
 [Fiend Comedian](dsd_fixes.md#drop-off-and-fiend-comedian) are checked
-separately against the stage order. Other switch patterns and
+separately against the stage order, as are the six destinations for
+[Last Turn](dsd_fixes.md#overlay-3-last-turn-callbacks). Other switch patterns and
 the code at the destinations are outside this check.
 
 For large switches, check the lowest case even when it returns the

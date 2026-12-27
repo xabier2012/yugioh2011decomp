@@ -93,6 +93,25 @@ LAST_TURN = (
 )
 
 
+# The left edge of each hand clears as the remaining cards recenter.
+# Require both strips from one frame before, during and after the discards.
+TOP_HAND = (56, 192, 200, 208)
+BOTTOM_HAND = (78, 366, 178, 384)
+HAND_CHECKS = {
+    "six and four cards": (TOP_HAND, 0x2876F502, BOTTOM_HAND, 0x4A6D54F4),
+    "active side first": ((56, 192, 67, 197), 0x8C0BDE79, BOTTOM_HAND, 0x4A6D54F4),
+    "trap owner first": (TOP_HAND, 0x2876F502, (80, 370, 90, 384), 0x219A4469),
+    "both hands cleared": (TOP_HAND, 0xFF43B8E9, BOTTOM_HAND, 0xCD6FDDF5),
+}
+
+
+def battle_steps(reverse):
+    order = "trap owner first" if reverse else "active side first"
+    hands = ("six and four cards", order, "both hands cleared")
+    checks = tuple((name, *HAND_CHECKS[name][:2], None) for name in hands)
+    return LAST_TURN[:7] + checks + LAST_TURN[7:]
+
+
 # The first title appears while setting the trap. Require it again after
 # the sixth card and the activation line, before the opponent's hand shrinks.
 DROP_OFF = (
@@ -149,7 +168,10 @@ def play(root, count, playback=None):
         actions = playback.steps()
         row = EIGHT_BLOCK_ROW
     elif playback:
-        actions = {"battle": LAST_TURN, "drop": DROP_OFF, "turns": FIVE_TURNS}[playback]
+        if playback in ("battle", "battle-reverse"):
+            actions = battle_steps(playback == "battle-reverse")
+        else:
+            actions = {"drop": DROP_OFF, "turns": FIVE_TURNS}[playback]
         row = RECORDED[count][2]
     elif count:
         name, details, row = RECORDED[count]
@@ -169,6 +191,9 @@ def play(root, count, playback=None):
             label, box, expected, button = steps[index]
             if zlib.crc32(screen.crop(box).tobytes()) != expected:
                 return False
+            if label in HAND_CHECKS:
+                bottom, crc = HAND_CHECKS[label][2:]
+                return zlib.crc32(screen.crop(bottom).tobytes()) == crc
             if label == "resolved piles":
                 return all(zlib.crc32(screen.crop(area).tobytes()) == crc for area, crc in playback.pile_checks())
             if button == "Down":
@@ -245,10 +270,11 @@ def cartridge(link, hooks):
 def initial_save(link, count, playback=None, *, lp=1000):
     if count:
         cards, files, archives, slots = read_slots(link / "yugioh2011_eur.nds")
-        if playback == "battle":
+        if playback in ("battle", "battle-reverse"):
             from check_last_turn_battle import CASES, battle_slots, record_battle
 
-            record, turn = record_battle(link, cards, battle_slots(cards, archives, slots), CASES[0], lp=lp)
+            record, turn = record_battle(link, cards, battle_slots(cards, archives, slots), CASES[0],
+                                         lp=lp, reverse=playback == "battle-reverse")
         elif playback == "drop" or isinstance(playback, CoinReplay):
             import check_traps
             from check_last_turn_battle import battle_slots
@@ -327,8 +353,9 @@ def check_replays(emulator, link, count=0, *, playback=None, lp=1000):
         expect("unchanged after load", cart.backup == output, True)
         cart.check_io("read emulator save")
     result = f"{count} decks, {RECORDED[count][0]}, turn 100" if count else "Y B, Y A, Guest2 through Guest6"
-    if playback == "battle":
-        result = f"turns 1-2, Last Turn, {lp} LP in log, 1900 vs 1800, YOU LOSE and replay list"
+    if playback in ("battle", "battle-reverse"):
+        order = "trap owner first" if playback == "battle-reverse" else "active side first"
+        result = f"turns 1-2, Last Turn, {order}, {lp} LP in log, 1900 vs 1800, YOU LOSE and replay list"
     elif playback == "drop":
         result = "turns 1-2, Drop Off, six to five cards, YOU WIN and replay list"
     elif isinstance(playback, CoinReplay):
@@ -352,10 +379,15 @@ def main():
     group.add_argument("--fiend-comedian", action="store_true", help="play both calls after a hand-limit discard")
     parser.add_argument("--reverse-coin", action="store_true", help="expect the edited rule with --fiend-comedian")
     group.add_argument("--decks", action="store_true", help="show two recorded layouts instead of deleting a row")
+    parser.add_argument("--reverse-discards", action="store_true", help="expect the trap owner first with --last-turn")
     parser.add_argument("--last-turn-lp", type=int, help="defender LP in the prepared Last Turn recording")
     args = parser.parse_args()
     if args.last_turn_lp is not None and (args.playback != "battle" or not 1 <= args.last_turn_lp <= 32767):
         parser.error("--last-turn-lp requires --last-turn and a value from 1 to 32767")
+    if args.reverse_discards:
+        if args.playback != "battle":
+            parser.error("--reverse-discards requires --last-turn")
+        args.playback = "battle-reverse"
     if args.reverse_coin and not args.fiend_comedian:
         parser.error("--reverse-coin requires --fiend-comedian")
     for link in args.links:

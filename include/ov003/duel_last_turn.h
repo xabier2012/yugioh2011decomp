@@ -8,7 +8,10 @@ typedef struct {
     /* 0x02 */ u8 side;
     /* 0x03 */ u8 slot;
     /* 0x04 */ u8 event;
-    /* 0x05 */ u8 unk_05[0x20 - 5];
+    /* 0x05 */ u8 effectKind;
+    /* 0x06 */ u8 unk_06[6];
+    /* 0x0C */ u16 instance;
+    /* 0x0E */ u8 unk_0E[0x20 - 0x0E];
     /* 0x20 */ struct {
         u32 instance : 9;
         u32 side : 1;

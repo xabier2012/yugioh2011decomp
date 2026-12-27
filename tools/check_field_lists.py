@@ -666,7 +666,7 @@ def check_field_lists(buttons, files, releases, overlay, internal_ids):
                 raise SystemExit("field swap with the last position failed")
             finish(False, 1, extend=extend)
 
-        state = addr["data_ov003_0229de14"] + 0x78
+        state = addr["gDuelFieldSelection"] + 0x78
         store(state, 2)
         check("field reset result", invoke(addr["func_ov003_0225b160"] | 1, 0, 0, 0, 0), 0)
         expect((43, 0, 0, 0), 1)

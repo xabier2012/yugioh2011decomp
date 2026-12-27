@@ -148,7 +148,7 @@ def output_error(job, output):
             "race": ("Toru, course 1, rider advanced", "patch pixels left"),
             "delete": ("Guest2 through Guest6",),
             "decks": ("turn 100",),
-            "last-turn": ("YOU LOSE and replay list",),
+            "last-turn": ("Last Turn, active side first, 1000 LP in log, 1900 vs 1800, YOU LOSE and replay list",),
             "fiend-comedian": (
                 "turns 1-5, Fiend Comedian, heads, banished, deck 32, YOU LOSE and replay list, 182 free blocks",
                 "turns 1-5, Fiend Comedian, tails, retained, deck 31, YOU LOSE and replay list, 182 free blocks",
@@ -163,6 +163,11 @@ def output_error(job, output):
         for marker in markers[check]:
             if output.count(marker) != expected:
                 return f"expected {expected} results with {marker!r}"
+        if check == "last-turn":
+            lines = output.replace("\\", "/").splitlines()
+            for link in job.links:
+                if not any(line.startswith(link + " melonDS OK: ") and markers[check][0] in line for line in lines):
+                    return f"missing Last Turn playback for {link}"
         if check == "maps" and output.count("both logos, automatic save, Continue and dae05") != 2:
             return "missing Continue after map changes"
     elif job.links:
@@ -174,7 +179,8 @@ def output_error(job, output):
             "deck_redirect": "6 story deals, row 22 redirected, player and row 23 unchanged, "
                              "shop cancellation, full intro, A and touch skips, value 1333 preserves hands",
             "adhoc": "receive queue wrap", "transition": "50 indices", "duel_cleanup": "3 deletion cases",
-            "last_turn": "12 Last Turn records and replays", "last_turn_battle": "3 Last Turn battles and replays",
+            "last_turn": "12 Last Turn records and replays, 10 discards, active side first",
+            "last_turn_battle": "3 Last Turn battles and replays, 6 then 4 discards",
             "traps": "Drop Off discard and replay, 4 Fiend Comedian decisions, reserve 0, "
                      "both coin faces and choices, 2 five-turn Fiend Comedian replays, banish on match",
             "replay_lp": "4 LP headers", "replay_turns": "8 list answers", "replay_actions": "18 notice cases",

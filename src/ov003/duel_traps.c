@@ -1,5 +1,4 @@
-// Resolution callbacks for Drop Off and Fiend Comedian in the third effect table.
-// Last Turn follows at 0x02214EE4 and still uses the original object.
+// Resolution callbacks for Drop Off, Fiend Comedian and Last Turn in the third effect table.
 #pragma thumb on
 
 #include "ov003/duel_traps.h"
@@ -10,6 +9,7 @@
 typedef struct {
     /* 0x00 */ u8 unk_00[0x70];
     /* 0x70 */ s32 stage;
+    /* 0x74 */ s32 keptSlot;
 } DuelEffectDispatch;
 
 typedef struct {
@@ -27,6 +27,25 @@ extern void Duel_BeginEffectBatch(void);
 extern void Duel_EndEffectBatch(void);
 extern BOOL Duel_BanishGraveyardCard(DuelEffectSource *source, u32 *card, u32 flags);
 extern void Duel_SendDeckToGraveyard(DuelEffectSource *source, s32 side, u32 count);
+
+typedef BOOL (*DuelTargetFilter)(DuelEffectSource *source, s32 side, s32 slot);
+
+typedef struct {
+    /* 0x00 */ s32 selectedIndex;
+    /* 0x04 */ u8 unk_04[8];
+    /* 0x0C */ DuelTargetFilter filter;
+} DuelFieldSelection;
+
+extern DuelFieldSelection gDuelFieldSelection;
+extern s32 Duel_CountEffectTargets(DuelEffectSource *source);
+extern void Duel_ShowSelectionPrompt(s32 side, s32 message);
+extern BOOL Duel_CheckEffectTarget(DuelEffectSource *source, s32 side, s32 slot);
+extern void Duel_RequestFieldTarget(s32 side, s32 cid, s32 flags, DuelTargetFilter filter);
+extern BOOL Duel_HasFieldSelection(void);
+extern void Duel_QueueSlotEffect(s32 side, s32 slot, s32 cid, s32 effect, s32 instance);
+extern void Duel_SendFieldMaskToGraveyard(DuelEffectSource *source, u32 mask);
+extern BOOL Duel_SendHandCardToGraveyard(s32 side, const u32 *card, u32 flags);
+extern void Duel_QueuePlayerEffect(s32 side, s32 cid, s32 effect, s32 instance);
 
 #define FIEND_COIN_PROMPT 56
 
@@ -83,6 +102,73 @@ s32 Duel_ResolveFiendComedian(DuelEffectSource *source, const void *context) {
     case FIEND_FINISH:
         Duel_EndEffectBatch();
         return EFFECT_DONE;
+    }
+    return EFFECT_DONE;
+}
+
+enum {
+    LAST_REGISTER = 0x7B,
+    LAST_DISCARD,
+    LAST_CLEAR,
+    LAST_KEEP,
+    LAST_CONFIRM,
+    LAST_CHOOSE,
+    NO_SLOT = 16,
+    LAST_TURN_PROMPT = 124,
+};
+
+s32 Duel_ResolveLastTurn(DuelEffectSource *source, const void *context) {
+    if (source->effectKind == 0) {
+        switch (gDuelEffectDispatch.stage) {
+        case LAST_CHOOSE:
+            if (gDuelState.fieldFlags & 1) {
+                return EFFECT_DONE;
+            }
+            gDuelEffectDispatch.keptSlot = NO_SLOT;
+            if (Duel_CountEffectTargets(source)) {
+                Duel_ShowSelectionPrompt(source->side, LAST_TURN_PROMPT);
+                Duel_RequestFieldTarget(source->side, source->cid, 0, Duel_CheckEffectTarget);
+                return LAST_CONFIRM;
+            }
+            return LAST_CLEAR;
+        case LAST_CONFIRM:
+            if (Duel_HasFieldSelection()) {
+                gDuelEffectDispatch.keptSlot = gDuelState.selectedZone + gDuelFieldSelection.selectedIndex;
+                return LAST_KEEP;
+            }
+            return LAST_CHOOSE;
+        case LAST_KEEP:
+            if (gDuelEffectDispatch.keptSlot <= 4) {
+                Duel_QueueSlotEffect(source->side, gDuelEffectDispatch.keptSlot, source->cid, 1, source->instance);
+            }
+            return LAST_CLEAR;
+        case LAST_CLEAR: {
+            // Keep the selected monster. Each player occupies 16 bits of the mask.
+            u32 mask = ~0u;
+            if (gDuelEffectDispatch.keptSlot != NO_SLOT) {
+                mask &= ~(1u << (gDuelEffectDispatch.keptSlot + source->side * 16));
+            }
+            Duel_SendFieldMaskToGraveyard(source, mask);
+            return LAST_DISCARD;
+        }
+        case LAST_DISCARD: {
+            // Empty one hand before the other, starting with the active player.
+            s32 i = 0;
+            s32 first = gDuelState.activeSide;
+
+            for (; i < 2; i++) {
+                s32 side = first ^ i;
+                if (gDuelState.players[side & 1].handCount != 0) {
+                    Duel_SendHandCardToGraveyard(side, gDuelState.players[side & 1].hand, 0);
+                    return LAST_DISCARD;
+                }
+            }
+            return LAST_REGISTER;
+        }
+        case LAST_REGISTER:
+            Duel_QueuePlayerEffect(1 - source->side, source->cid, 1, source->instance);
+            return EFFECT_DONE;
+        }
     }
     return EFFECT_DONE;
 }

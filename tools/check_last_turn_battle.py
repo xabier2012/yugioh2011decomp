@@ -2,6 +2,7 @@
 
     python tools/check_last_turn_battle.py build/eur build/eur/shift-ov003
     python tools/check_last_turn_battle.py build/eur/mod --lp-limit 1500
+    python tools/check_last_turn_battle.py build/eur/mod --reverse-discards
 
 Use an in-memory deck edit and a starting LP override. Set the trap,
 activate it on the next turn and replay the recorded actions.
@@ -165,7 +166,8 @@ class Battle(TrapDuel):
             self.call("func_ov003_021b44b4", player, slot, status)
             expect("current and base ATK", (self.word(status + 16), self.word(status + 24)), (atk, atk))
 
-    def run(self, *, blocked=False):
+    def run(self, *, blocked=False, reverse=False):
+        transfers = []
         stop = 150 if blocked else self.end
         while self.updates < stop:
             self.step(end=self.updates + 1 == self.end)
@@ -183,17 +185,28 @@ class Battle(TrapDuel):
                     self.respond(event[1])
                 elif event == (6, 0, 0, 0):
                     self.check_turn()
+                elif event[0] == 26 and event[2] in (22, 23):
+                    transfers.append(event)
                 elif event[0] in (12, 13, 32, 63, 2, 75) or event[:3] in ((51, 1, 7), (52, 1, 7)):
                     self.notices.append(event)
                     if event[0] == 12:
                         self.check_attack()
         expect("turn changes", self.changes_of_turn, 1)
+        expect("set trap from hand", transfers[:1], [(26, 1 << 18 | instance(self.trap), 23, 15)])
         if blocked:
+            expect("no discards", transfers[1:], [])
             expect(f"unavailable at {self.lp} LP", self.gate_calls, [138, 144])
             expect("no activation", (self.registrations, self.notices, self.stages), ([], [], []))
             expect("Standby Phase", self.events, [(5, 0, 1, 0)])
             expect("trap still set", self.word(self.players + STRIDE + 0xC0), self.trap)
         else:
+            # The trap already occupies entry zero in its owner's graveyard.
+            hands = (self.piles[0][:6], self.piles[1][1:5])
+            order = (1, 0) if reverse else (0, 1)
+            expect("hand transfers", transfers[1:], [
+                (26, instance(card), 22 + side, 0x401C + side + 64 * (index + side))
+                for side in order for index, card in enumerate(hands[side])
+            ])
             self.check_result()
 
     def check_result(self):
@@ -233,12 +246,12 @@ class Battle(TrapDuel):
             check_log(self, self.initial)
 
 
-def record_battle(root, cards, slots, case, *, lp=1000):
+def record_battle(root, cards, slots, case, *, lp=1000, reverse=False):
     source = Recorder(root, cards)
     expected, offset = source.header(slots, turn=1, profile=PROFILE)
     expect("action start", offset, START)
     m = Battle(root, cards, source, case, replay=False, lp=lp)
-    m.run()
+    m.run(reverse=reverse)
     stream = actions(m.row)
     struct.pack_into("<HH", expected, 0x220, 8000, lp)
     expected[START:START + len(stream)] = stream
@@ -247,11 +260,11 @@ def record_battle(root, cards, slots, case, *, lp=1000):
     source.cpu.mem_write(source.log, data)
     source.store(source.config + 0x80, 13)
     restore(source, slots, data)
-    Battle(root, cards, source, case, replay=True, lp=lp).run()
+    Battle(root, cards, source, case, replay=True, lp=lp).run(reverse=reverse)
     return data, m.word(m.duel + 0x40)
 
 
-def check_limit(root, cards, slots, limit):
+def check_limit(root, cards, slots, limit, reverse=False):
     """Exercise the dispatcher first, then let the field controller offer the trap."""
     for first in (0, 1):
         source = Recorder(root, cards)
@@ -266,7 +279,7 @@ def check_limit(root, cards, slots, limit):
             Battle(root, cards, source, CASES[0], replay=False, lp=lp).run(blocked=True)
             print(f"{root} {lp} LP: unavailable, trap still set")
             continue
-        data, _ = record_battle(root, cards, slots, CASES[0], lp=lp)
+        data, _ = record_battle(root, cards, slots, CASES[0], lp=lp, reverse=reverse)
         # With the same shuffle and answers, only the defender's LP may differ.
         fixed = data[:0x222] + data[0x224:]
         if control is None:
@@ -274,7 +287,7 @@ def check_limit(root, cards, slots, limit):
         expect("same header and actions apart from LP", fixed == control, True)
         print(f"{root} {lp} LP: activation, battle and playback")
     for case in CASES[1:]:
-        record_battle(root, cards, slots, case, lp=limit)
+        record_battle(root, cards, slots, case, lp=limit, reverse=reverse)
     print(f"{root} OK: both turns, signed adjustments, both wins and draw at {limit} LP")
 
 
@@ -282,6 +295,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--lp-limit", type=int, help="check the expected source limit and both sides of each boundary")
+    parser.add_argument("--reverse-discards", action="store_true", help="expect the trap owner to discard first")
     args = parser.parse_args()
     if args.lp_limit is not None and not 2 <= args.lp_limit <= 32766:
         parser.error("the limit and both neighbors must fit positive signed LP halfwords")
@@ -289,14 +303,15 @@ def main():
     slots = battle_slots(cards, archives, slots)
     for root in args.links:
         if args.lp_limit is not None:
-            check_limit(root, cards, slots, args.lp_limit)
+            check_limit(root, cards, slots, args.lp_limit, args.reverse_discards)
             continue
         source = Recorder(root, cards)
         source.header(slots, turn=1, profile=PROFILE)
         Battle(root, cards, source, CASES[0], replay=False, lp=1001).run(blocked=True)
         for case in CASES:
-            record_battle(root, cards, slots, case)
-        print(f"{root} OK: 3 Last Turn battles and replays, both wins and draw, trap blocked at 1001 LP")
+            record_battle(root, cards, slots, case, reverse=args.reverse_discards)
+        order = "4 then 6" if args.reverse_discards else "6 then 4"
+        print(f"{root} OK: 3 Last Turn battles and replays, {order} discards, both wins and draw, trap blocked at 1001 LP")
 
 
 if __name__ == "__main__":

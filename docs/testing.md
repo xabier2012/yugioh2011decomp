@@ -38,6 +38,12 @@ ARM checks. Use `--suite melonds` with `--emulator` for the emulator checks alon
 | Python and ARM | 368 jobs including pytest, Thumb switches and the checks across the reference link, mod and 17 [shift layouts](../tools/link_layout.py). Selected transitions and replay startup paths run on subsets. Scenes, credits and maps use all seven script languages. |
 | melonDS | 15 serial jobs covering a shop duel, the opening race straight, boots, title selection, replay deletion, decks, turns, Last Turn, Drop Off, Fiend Comedian, trade, map edits, credits and Continue. |
 
+Use `--first last-turn` to check the [discard order](shift.md#reverse-the-last-turn-discard-order)
+in melonDS on the reference, shift-ov003 and shift-handoff links.
+On all 19 links, `last_turn` tests both turn owners with five cards each.
+`last_turn_battle` checks six discards followed by four across both wins
+and a draw. Use `--reverse-discards` separately with the edited build.
+
 Use `--first traps.eur` to prioritize [Drop Off and Fiend Comedian](shift.md#change-the-fiend-comedian-deck-requirement).
 All 19 links check the discard and replay, four activation decisions and
 both coin faces with both answers. Each link also records and replays

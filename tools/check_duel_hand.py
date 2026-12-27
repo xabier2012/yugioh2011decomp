@@ -596,7 +596,7 @@ class CursorChecks(HandChecks):
         self.queries, self.sounds = [], []
         self.control = control = m.addr["data_ov003_02296df8"]
         self.query = query = query_state(m.addr)
-        self.result = m.addr["data_ov003_0229de14"] + 4
+        self.result = m.addr["gDuelFieldSelection"] + 4
         self.answers = []
         answer = m.addr["func_ov003_0224c28c"]
         self.cpu.hook_add(UC_HOOK_CODE, self.observe_answer, begin=answer, end=answer)
@@ -606,7 +606,7 @@ class CursorChecks(HandChecks):
         m.store(m.addr["data_ov003_02299114"] + 4, viewer)
         m.store(query + 0x4C, 7)
         m.store(query + 0x74, viewer)
-        m.store(m.addr["data_ov003_0229de14"] + 0xC, callback)
+        m.store(m.addr["gDuelFieldSelection"] + 0xC, callback)
         for side in (0, 1):
             self.side, self.hand = side, m.field + 0x610 + 0x144 * side
             m.arm("func_ov003_0215201c", self.hand, side)

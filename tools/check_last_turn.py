@@ -1,6 +1,7 @@
 """Follow a controlled Last Turn activation request through the replay reader.
 
     python tools/check_last_turn.py build/eur build/eur/shift-ov003
+    python tools/check_last_turn.py build/eur/mod --reverse-discards
 
 Supply the packed effect after the deal. The linked resolver clears the hands,
 registers the effect and asks for a monster. No trap is set on the field, so
@@ -28,7 +29,7 @@ from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
 
 STRIDE = 0xB3C
 GATE = "Duel_CheckLastTurnActivation"
-HANDLER = "func_ov003_02214ee4"
+HANDLER = "Duel_ResolveLastTurn"
 REGISTER = "func_ov003_0219f190"
 LIST = "func_ov003_0219c430"
 SELECT = "func_ov003_0226925c"
@@ -68,6 +69,7 @@ def eligibility(m, limit=1000):
     for player in (m.first, m.first ^ 1):
         m.cpu.mem_write(WINDOW, struct.pack("<HBB8xH22x", LAST_TURN, player, 7, 3))
         table = m.call("func_ov003_0224a118", WINDOW)
+        expect("second resolver pointer", m.word(m.addr["data_ov003_0226dcc0"] + 75 * 4), m.addr[HANDLER] + 1)
         expect("effect row", table, m.addr["data_ov003_0227e64c"] + 365 * 24)
         expect("CID and callbacks", struct.unpack("<6I", m.cpu.mem_read(table, 24)),
                (LAST_TURN, m.addr[HANDLER] + 1, m.addr["func_ov003_021de730"] + 1, m.addr[GATE] + 1, 0, 0))
@@ -86,9 +88,10 @@ def eligibility(m, limit=1000):
 
 
 class LastTurn(Turns):
-    def __init__(self, root, cards, source, *, replay, row, slot):
+    def __init__(self, root, cards, source, *, replay, row, slot, reverse=False):
         super().__init__(root, cards, source, replay=replay)
         self.replay = replay
+        self.reverse = reverse
         self.row, self.slot = row, slot
         self.card = self.rows[self.first][row]
         cid = self.card & 0x3FFF
@@ -141,12 +144,25 @@ class LastTurn(Turns):
             eligibility(self)
             phase = self.dispatch + 0x70
             expect("initial stage", self.word(phase), 0)
-            for stage, blocked in ((0x7A, 0), (0x81, 0), (0x7B, 1)):
+            for stage, kind in ((0x7A, 0), (0x81, 0), (0x7B, 1), (0x7B, 2), (0x7B, 3), (0x7B, 255)):
                 self.store(phase, stage)
-                self.cpu.mem_write(WINDOW + 5, bytes([blocked]))
+                self.cpu.mem_write(WINDOW + 5, bytes([kind]))
                 expect("inactive callback", self.call(HANDLER, WINDOW), 0)
                 expect("no new command", self.word(self.queue + 8), 1)
                 self.command(2, 0, 0, 0)
+            # Probe the first stage on an empty field. Only bit zero blocks resolution.
+            self.cpu.mem_write(WINDOW, struct.pack("<HBB8xH22x", LAST_TURN, side, 7, 3))
+            field = self.players + 0x1678
+            flags, kept = self.word(field), self.word(phase + 4)
+            self.store(phase, 0x80)
+            for value in (0, 1, 2, 0x80000000, 0xFFFFFFFF):
+                self.store(field, value)
+                self.store(phase + 4, 3)
+                expect("field flag", self.call(HANDLER, WINDOW, 0), 0 if value & 1 else 0x7D)
+                expect("kept slot", self.word(phase + 4), 3 if value & 1 else 16)
+                self.command(2, 0, 0, 0)
+            self.store(field, flags)
+            self.store(phase + 4, kept)
             self.store(phase, 0)
         for name in (HANDLER, GATE, REGISTER, LIST, SELECT, "File_ReadPart"):
             pc = self.addr[name]
@@ -189,7 +205,7 @@ class LastTurn(Turns):
             expect("source notice", self.events, [event])
         expect("current effect", self.word(self.effects + 0x50), self.entry)
         for n in range(10):
-            player, index = self.first ^ (n // 5), n % 5
+            player, index = self.first ^ int(self.reverse) ^ (n // 5), n % 5
             card = self.piles[player][index]
             self.advance(48 + 3 * n)
             expect("discard command", struct.unpack("<4H", self.cpu.mem_read(self.commands, 8)),
@@ -330,10 +346,10 @@ class LastTurn(Turns):
         self.finish_effect()
 
 
-def run(root, cards, slots, first, row, slot):
+def run(root, cards, slots, first, row, slot, reverse=False):
     source = Recorder(root, cards)
     expected, _ = source.header(slots, turn=first, profile=PROFILE)
-    m = LastTurn(root, cards, source, replay=False, row=row, slot=slot)
+    m = LastTurn(root, cards, source, replay=False, row=row, slot=slot, reverse=reverse)
     m.run()
     struct.pack_into("<HH", expected, 0x220, 8000, 8000)
     expected[START:START + 38] = expected_actions(first, row, slot)
@@ -342,19 +358,21 @@ def run(root, cards, slots, first, row, slot):
     source.cpu.mem_write(source.log, data)
     source.store(source.config + 0x80, 13)
     restore(source, slots, data)
-    LastTurn(root, cards, source, replay=True, row=row, slot=slot).run()
+    LastTurn(root, cards, source, replay=True, row=row, slot=slot, reverse=reverse).run()
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
+    parser.add_argument("--reverse-discards", action="store_true", help="expect the inactive player to discard first")
     args = parser.parse_args()
     cards, _, _, slots = read_slots(args.links[0] / "yugioh2011_eur.nds")
     for root in args.links:
         for first in (0, 1):
             for row, slot in ((0, 0), (1, 1), (2, 2), (3, 3), (3, 4), (0, 4)):
-                run(root, cards, slots[:2], first, row, slot)
-        print(f"{root} OK: 12 Last Turn records and replays, 10 discards, 38 bytes and reason 6 each")
+                run(root, cards, slots[:2], first, row, slot, args.reverse_discards)
+        order = "inactive" if args.reverse_discards else "active"
+        print(f"{root} OK: 12 Last Turn records and replays, 10 discards, {order} side first, 38 bytes and reason 6 each")
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import check_last_turn_battle as battle
 import check_melonds_replays as replays
 import pytest
 
@@ -29,7 +30,45 @@ def test_last_turn_passes_defender_lp(monkeypatch, extra, expected):
     monkeypatch.setattr(replays, "check_replays", run)
     monkeypatch.setattr("sys.argv", ["check", "emu", "link", "--last-turn", *extra])
     replays.main()
-    run.assert_called_once_with(replays.Path("emu"), replays.Path("link"), 2, playback="battle", lp=expected)
+    run.assert_called_once_with(replays.Path("emu"), replays.Path("link"), 2,
+                                playback=replays.BattleReplay(battle.CASES[0]), lp=expected, rom=None)
+
+
+@pytest.mark.parametrize("extra", [
+    ["--last-turn-row", "0"], ["--rom", "edited.nds"], ["--garnet-atk", "1800"],
+    ["--last-turn", "--last-turn-row", "1"],
+    ["--last-turn", "--garnet-atk", "1800", "--last-turn-row", "3"],
+    ["--last-turn", "--garnet-atk", "1790"], ["other", "--last-turn", "--rom", "edited.nds"],
+])
+def test_battle_options_reject_wrong_mode_or_row(monkeypatch, extra):
+    monkeypatch.setattr("sys.argv", ["check", "emu", "link", *extra])
+    with pytest.raises(SystemExit) as exc:
+        replays.main()
+    assert exc.value.code == 2
+
+
+def test_card_edit_keeps_the_garnet_choice(monkeypatch):
+    run = Mock()
+    monkeypatch.setattr(replays, "check_replays", run)
+    monkeypatch.setattr("sys.argv", ["check", "emu", "link", "--last-turn", "--rom", "edited.nds",
+                                    "--garnet-atk", "1800", "--reverse-discards"])
+    replays.main()
+    assert run.call_args.kwargs["rom"] == replays.Path("edited.nds")
+    replay = run.call_args.kwargs["playback"]
+    assert replay.reverse
+    assert replay.case == (0, 1800, 3, 0, 375, 52)
+    assert replay.blocks == 7
+    assert replay.steps()[-2][0] == "Draw"
+    assert battle.actions(0, 3) == battle.actions(0, 2)
+    assert battle.actions(0, 3) != battle.actions(6, 3)
+
+
+@pytest.mark.parametrize("atk,winner,size", [(1790, 1, 113), (1800, 3, 111), (1810, 2, 111)])
+def test_garnet_neighbors_leave_other_rows_alone(atk, winner, size):
+    case, *controls = battle.battle_cases(atk)
+    assert case.row == 0 and case.attack == atk and case.winner == winner
+    assert len(battle.actions(case.row, case.winner)) == size
+    assert tuple(controls) == battle.CASES[1:]
 
 
 @pytest.mark.parametrize("count", [0, 2, 4])
@@ -95,8 +134,11 @@ def test_coin_reversal_preserves_the_call(reply, reverse, banish):
 
 
 @pytest.mark.parametrize("playback, sequence", [
-    ("turns", replays.FIVE_TURNS), ("battle", replays.battle_steps(False)), ("drop", replays.DROP_OFF),
-    ("battle-reverse", replays.battle_steps(True)),
+    ("turns", replays.FIVE_TURNS), ("drop", replays.DROP_OFF),
+    *((game, game.steps()) for game in (
+        *(replays.BattleReplay(case) for case in battle.CASES),
+        replays.BattleReplay(battle.CASES[0], True), replays.BattleReplay(battle.battle_cases(1800)[0]),
+    )),
     *((coin, coin.steps()) for coin in (replays.CoinReplay(0, False), replays.CoinReplay(1, False))),
 ])
 def test_playback_requires_each_frame_without_sending_duel_input(monkeypatch, playback, sequence):
@@ -109,10 +151,14 @@ def test_playback_requires_each_frame_without_sending_duel_input(monkeypatch, pl
     def window(root, seconds, inspect):
         def frame(step, *, corrupt=False):
             _, box, crc, _ = step
-            coin = isinstance(playback, replays.CoinReplay)
+            eight = isinstance(playback, replays.CoinReplay) or (
+                isinstance(playback, replays.BattleReplay) and playback.case.row == 3
+            )
             regions = {box: crc ^ int(corrupt)}
             if box == replays.DETAIL:
-                regions[(15, 211, 217, 346)] = 0xB38022A6 if coin else replays.RECORDED[2][2]
+                regions[(15, 211, 217, 346)] = 0xB38022A6 if eight else replays.RECORDED[2][2]
+            if box == replays.ATTACKER_ATK:
+                regions[replays.DEFENDER_ATK] = 0x013101FA
             if step[0] == "resolved piles":
                 regions.update(playback.pile_checks())
             if step[0] in replays.HAND_CHECKS:
@@ -148,7 +194,11 @@ def test_playback_requires_each_frame_without_sending_duel_input(monkeypatch, pl
         with pytest.raises(SystemExit) as exc:
             replays.play(None, 2, playback)
         assert str(exc.value) == f"timed out waiting for {step[0]}"
-    if playback in ("battle", "battle-reverse"):
+    if isinstance(playback, replays.BattleReplay):
+        for damaged, damaged_box in [(0, (15, 211, 217, 346)), (len(sequence) - 1, (15, 211, 217, 346)),
+                                     (len(sequence) - 3, replays.DEFENDER_ATK)]:
+            with pytest.raises(SystemExit, match=f"timed out waiting for {sequence[damaged][0]}"):
+                replays.play(None, 2, playback)
         for damaged in (7, 8, 9):
             damaged_box = replays.HAND_CHECKS[sequence[damaged][0]][2]
             with pytest.raises(SystemExit, match=f"timed out waiting for {sequence[damaged][0]}"):
@@ -204,4 +254,4 @@ def test_retry_start_only_while_the_same_replay_is_selected(monkeypatch, left_li
         return True
 
     monkeypatch.setattr(replays, "run_window", window)
-    replays.play(None, 2, "battle")
+    replays.play(None, 2, replays.BattleReplay(battle.CASES[0]))

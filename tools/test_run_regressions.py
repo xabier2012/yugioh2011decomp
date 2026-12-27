@@ -9,12 +9,12 @@ import run_regressions as runs
 def test_full_matrix():
     jobs = runs.plan("full", "emu")
     assert len(runs.LINKS) == len(set(runs.LINKS)) == 19
-    assert len(jobs) == 383
+    assert len(jobs) == 385
     writes, = [job for job in jobs if job.name == "story_writes"]
     assert writes.links == runs.STORY and "--all-languages" in writes.args
     assert runs.output_error(writes, "\n".join(f"{link} OK (jegfisk)" for link in writes.links))
     assert len({job.args for job in jobs}) == len(jobs)
-    assert sum(job.emulator for job in jobs) == 15
+    assert sum(job.emulator for job in jobs) == 17
     assert jobs[-1].name == "trade"
     for check in (*runs.BATCHED, *runs.SINGLE):
         group = [job for job in jobs if job.name.startswith(check + ".")]
@@ -58,15 +58,27 @@ def test_race_edge_requires_both_placement_checks():
 def test_last_turn_requires_the_original_order_on_each_link():
     jobs = {job.name: job for job in runs.plan("full", "emu")}
     job = jobs["last-turn"]
-    marker = "Last Turn, active side first, 1000 LP in log, 1900 vs 1800, YOU LOSE and replay list"
-    lines = [f"{link} melonDS OK: Continue, Records, turns 1-2, {marker}" for link in runs.PLAY]
+    prefix = "melonDS OK: Continue, Records, turns 1-2, Last Turn, active side first, 1000 LP in log"
+    marker = "row 0, 1900 vs 1800, YOU LOSE and replay list, 183 free blocks"
+    lines = [f"{link} {prefix}, {marker}" for link in runs.PLAY]
     output = "\n".join(lines)
     assert not runs.output_error(job, output)
     assert runs.output_error(job, output.replace("active side", "trap owner", 1))
     assert runs.output_error(job, output.replace(lines[2], lines[1]))
+    for name, row, attack, label, free in (("win", 3, 200, "YOU WIN", 182), ("draw", 6, 1800, "Draw", 183)):
+        extra = jobs["last-turn-" + name]
+        assert extra.args[-2:] == ("--last-turn-row", str(row))
+        line = f"{runs.BASE} {prefix}, row {row}, {attack} vs 1800, {label} and replay list, {free} free blocks"
+        assert not runs.output_error(extra, line)
+        assert runs.output_error(extra, lines[0])
+        assert runs.output_error(extra, line.replace(label, "YOU LOSE"))
+        assert runs.output_error(extra, line.replace(str(free), "184"))
+        assert runs.output_error(extra, line + "\n" + line)
     for name, result, original, edited in (
         ("last_turn", "12 Last Turn records and replays, 10 discards, active side first", "active", "inactive"),
-        ("last_turn_battle", "3 Last Turn battles and replays, 6 then 4 discards", "6 then 4", "4 then 6"),
+        ("last_turn_battle", ("3 Last Turn battles and replays, 6 then 4 discards, "
+                              "Garnet 1900 vs 1800: attacker wins, Ryko loses, Ranshin draws, trap blocked at 1001 LP"),
+         "6 then 4", "4 then 6"),
     ):
         arm = jobs[name + ".eur"]
         line = f"build/eur OK: {result}"

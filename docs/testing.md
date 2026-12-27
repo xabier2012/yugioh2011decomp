@@ -36,10 +36,15 @@ ARM checks. Use `--suite melonds` with `--emulator` for the emulator checks alon
 | Group | Coverage |
 | --- | --- |
 | Python and ARM | 368 jobs including pytest, Thumb switches and the checks across the reference link, mod and 17 [shift layouts](../tools/link_layout.py). Selected transitions and replay startup paths run on subsets. Scenes, credits and maps use all seven script languages. |
-| melonDS | 15 serial jobs covering a shop duel, the opening race straight, boots, title selection, replay deletion, decks, turns, Last Turn, Drop Off, Fiend Comedian, trade, map edits, credits and Continue. |
+| melonDS | 17 serial jobs covering a shop duel, the opening race straight, boots, title selection, replay deletion, decks, turns, Last Turn, Drop Off, Fiend Comedian, trade, map edits, credits and Continue. |
 
 Use `--first last-turn` to check the [discard order](shift.md#reverse-the-last-turn-discard-order)
 in melonDS on the reference, shift-ov003 and shift-handoff links.
+On the reference ROM, `last-turn-win` and `last-turn-draw` play
+[rows 3 and 6](shift.md#last-turn-playback-and-lp-in-melonds). They
+check the outcome and the different block counts. Run the
+[Garnet edit](formats/cards.md#change-a-battle-result-with-one-atk-edit)
+separately with the PAC ROM.
 On all 19 links, `last_turn` tests both turn owners with five cards each.
 `last_turn_battle` checks six discards followed by four across both wins
 and a draw. Use `--reverse-discards` separately with the edited build.

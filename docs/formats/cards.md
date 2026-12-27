@@ -435,6 +435,58 @@ Edit the UTF-8 CSV and run `ninja pac`. The output ROM is
 **Verified on BYYP.** Exporting and rebuilding the complete table produced
 the original 34,448 bytes, and the repacked ROM passed SHA-1.
 
+### Change a battle result with one ATK edit
+
+In the [Last Turn battle](../shift.md#last-turn-with-a-defender), row 0
+summons Gem-Knight Garnet (CID `0x22BD`, internal ID 3894). Its 1900 ATK
+beats the local player's 1800 ATK defender. Lowering Garnet to 1800
+changes **YOU LOSE** to **Draw** with the same signed save.
+
+1. With the original build options, run `ninja sha1 mod`. Follow
+   [the CSV steps](#edit-card-properties-in-csv) through `ninja pac-sha1`.
+   Use a fresh CSV path if you already have edits. Keep the unmodified
+   `build/eur/mod` link for the ARM code and the control ROM.
+2. Run the control. Use the path to standalone Windows melonDS 1.1.
+
+```sh
+python tools/check_last_turn_battle.py build/eur/mod
+python tools/check_melonds_replays.py C:/tools/melonDS.exe build/eur/mod --last-turn
+```
+
+3. In the exported CSV, change only `atk` from `1900` to `1800` on
+   the row with CID `0x22BD`. Keep the IDs and all other columns intact.
+
+```sh
+ninja pac
+python tools/check_last_turn_battle.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --garnet-atk 1800
+python tools/check_melonds_replays.py C:/tools/melonDS.exe build/eur/mod --last-turn --rom build/eur/pac/yugioh2011_eur.nds --garnet-atk 1800
+```
+
+4. Restore 1900, run `ninja pac-sha1` and repeat the ARM check with
+   `--rom` and without `--garnet-atk`. Restore your previous configure
+   options and run `ninja pac-sha1` again on the original inputs.
+
+`--rom` selects the card and deck data for recording and the ROM to play.
+`--garnet-atk` sets the expected value. Omitting it on the edited build
+fails at the current and base ATK check. The emulator test compares
+the entire 65,536-byte save against the one prepared with the control
+ROM before opening Records. Both recordings are 891 bytes. This makes
+the example sensitive to the rules and data of the playback ROM.
+
+| Garnet ATK | Winner against 1800 | Recording updates | Verified in |
+| ---: | --- | ---: | --- |
+| 1790 | Defender | 377 | ARM |
+| 1800 | Draw | 375 | ARM and melonDS |
+| 1810 | Attacker | 369 | ARM |
+| 1900 | Attacker | 369 | ARM and melonDS |
+
+To try the adjacent values, rebuild after each CSV edit and use the
+same value for the ARM check. The screen check supports 1900 and 1800
+for Garnet. Ryko still loses and Ranshin still draws in both control
+battles. The 1800 edit changed only bytes `0x79B1` and `0x79B2` of
+`card_prop.bin` in the ROM. It did not rebuild the sort order.
+The test supplies the choices and deck setup. It does not test AI play.
+
 ## Edit pack slots and card passwords
 
 The same converter reads `card_intid.bin` next to the input table to supply

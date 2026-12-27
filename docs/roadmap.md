@@ -33,8 +33,10 @@ shows the discard in melonDS. The [Fiend Comedian edit](shift.md#reverse-the-fie
 swaps the effects of a hit and a miss. [Two five-turn replays](shift.md#replay-fiend-comedian-in-melonds)
 show the change in melonDS after a hand-limit discard. The adjacent
 [Last Turn resolver](shift.md#reverse-the-last-turn-discard-order)
-controls which player discards first. Check the defender's win and draw
-in melonDS next.
+controls which player discards first. Both wins and a draw now play
+in melonDS. [Changing Garnet's ATK](formats/cards.md#change-a-battle-result-with-one-atk-edit)
+changes the outcome with the same signed save. Follow a choice made by
+a computer opponent next.
 A [deck redirect](formats/cards.md#change-narumis-opening-hand)
 changes Narumi's opening hand in ARM. Her [shop duel](formats/cards.md#duel-narumi-from-the-shop)
 shows the changed extra deck on turn 1 in melonDS. A [new story command](formats/rpg_ws.md#insert-a-write-before-a-wait)
@@ -410,9 +412,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    The [melonDS check](shift.md#playing-five-turns-in-melonds)
    plays the five-turn recording to the result and returns to the list.
    [Last Turn playback](shift.md#last-turn-playback-and-lp-in-melonds)
-   covers the attacker's win at the original and modified limits and
-   the difference between the engine and displayed LP. Check the
-   defender's win and draw in melonDS.
+   covers the attacker's win at the original and modified limits,
+   the defender's win and draw at the original limit, and the difference
+   between the engine and displayed LP.
    Record a duel using the emulator controls and check the timed return.
    Verify the timeout, other effects and both cards in play.
    Check whether a full queue is reachable in play. The producer of

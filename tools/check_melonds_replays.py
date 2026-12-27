@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from check_display_cells import Machine, expect
+from check_last_turn_battle import BattleCase, battle_cases, battle_slots, record_battle
 from check_melonds_exchange import STEPS as CONTINUE
 from check_melonds_title import FIRMWARE, HEIGHT, WIDTH, run_window
 from check_replay_choice import READBACK, TAG, seed_replays
@@ -75,9 +76,8 @@ FIVE_TURNS = (
 )
 
 
-# Use the row-0 recording. The two LP labels still show 8000 even
-# though the defender starts at a lower value. Check those pixels
-# separately from the LP words verified by the engine test.
+# The two LP labels still show 8000 even though the defender starts at a lower
+# value. Check those pixels separately from the LP words in the engine test.
 LAST_TURN = (
     ("two-turn replay", DETAIL, 0xA69AFABA, "A"),
     ("turn 1", TURN, 0x18E6AF73, None),
@@ -86,11 +86,17 @@ LAST_TURN = (
     ("trap activation", (48, 116, 188, 144), 0x22A82A1F, None),
     ("left LP label", (8, 152, 40, 164), 0x62DAE1BD, None),
     ("right LP label", (225, 152, 256, 164), 0xE678E39F, None),
-    ("1900 ATK", (155, 82, 254, 92), 0x860CA1E6, None),
-    ("1800 ATK", (4, 97, 103, 109), 0x013101FA, None),
-    ("YOU LOSE", (68, 264, 188, 309), 0x756A96C1, None),
-    ("replay list after the duel", DETAIL, 0xA69AFABA, "B"),
 )
+BACK_TO_LIST = ("replay list after the duel", DETAIL, 0xA69AFABA, "B")
+ATTACKER_ATK = (155, 82, 254, 92)
+DEFENDER_ATK = (4, 97, 103, 109)
+ATK_CRC = {1900: 0x860CA1E6, 200: 0x3EC741D7, 1800: 0x853BFF57}
+# The local player is the defender.
+RESULTS = {
+    1: ("YOU WIN", 0x99B7E934),
+    2: ("YOU LOSE", 0x756A96C1),
+    3: ("Draw", 0xA5A32C9C),
+}
 
 
 # The left edge of each hand clears as the remaining cards recenter.
@@ -105,11 +111,34 @@ HAND_CHECKS = {
 }
 
 
-def battle_steps(reverse):
-    order = "trap owner first" if reverse else "active side first"
-    hands = ("six and four cards", order, "both hands cleared")
-    checks = tuple((name, *HAND_CHECKS[name][:2], None) for name in hands)
-    return LAST_TURN[:7] + checks + LAST_TURN[7:]
+@dataclass(frozen=True)
+class BattleReplay:
+    case: BattleCase
+    reverse: bool = False
+
+    @property
+    def order(self):
+        return "trap owner first" if self.reverse else "active side first"
+
+    @property
+    def blocks(self):
+        return 8 if self.case.winner == 1 else 7
+
+    def steps(self):
+        hands = ("six and four cards", self.order, "both hands cleared")
+        checks = tuple((name, *HAND_CHECKS[name][:2], None) for name in hands)
+        label, crc = RESULTS[self.case.winner]
+        return (
+            *LAST_TURN, *checks,
+            (f"{self.case.attack} vs 1800", ATTACKER_ATK, ATK_CRC[self.case.attack], None),
+            (label, (68, 264, 188, 309), crc, None),
+            BACK_TO_LIST,
+        )
+
+    def result(self, lp):
+        label = RESULTS[self.case.winner][0]
+        return (f"turns 1-2, Last Turn, {self.order}, {lp} LP in log, row {self.case.row}, "
+                f"{self.case.attack} vs 1800, {label} and replay list")
 
 
 # The first title appears while setting the trap. Require it again after
@@ -125,7 +154,7 @@ DROP_OFF = (
     ("five cards", (55, 189, 201, 211), 0x676D2A43, None),
     ("trap in graveyard", (211, 293, 236, 328), 0x0A63E1DF, None),
     ("YOU WIN", (68, 264, 188, 309), 0x99B7E934, None),
-    LAST_TURN[-1],
+    BACK_TO_LIST,
 )
 
 
@@ -148,7 +177,7 @@ class CoinReplay:
             ("Fiend Comedian activated", (80, 3, 179, 20), 0x9C88CF7A, None),
             (choice[0], (0, 362, 31, 383), choice[1], None),
             ("resolved piles", (212, 298, 235, 325), 0x7C310057 if self.banish else 0x92DD9130, None),
-            LAST_TURN[-2], FIVE_TURNS[-1],
+            ("YOU LOSE", (68, 264, 188, 309), 0x756A96C1, None), FIVE_TURNS[-1],
         )
 
     def pile_checks(self):
@@ -167,11 +196,11 @@ def play(root, count, playback=None):
     if isinstance(playback, CoinReplay):
         actions = playback.steps()
         row = EIGHT_BLOCK_ROW
+    elif isinstance(playback, BattleReplay):
+        actions = playback.steps()
+        row = EIGHT_BLOCK_ROW if playback.blocks == 8 else RECORDED[count][2]
     elif playback:
-        if playback in ("battle", "battle-reverse"):
-            actions = battle_steps(playback == "battle-reverse")
-        else:
-            actions = {"drop": DROP_OFF, "turns": FIVE_TURNS}[playback]
+        actions = {"drop": DROP_OFF, "turns": FIVE_TURNS}[playback]
         row = RECORDED[count][2]
     elif count:
         name, details, row = RECORDED[count]
@@ -191,6 +220,8 @@ def play(root, count, playback=None):
             label, box, expected, button = steps[index]
             if zlib.crc32(screen.crop(box).tobytes()) != expected:
                 return False
+            if box == ATTACKER_ATK:
+                return zlib.crc32(screen.crop(DEFENDER_ATK).tobytes()) == 0x013101FA
             if label in HAND_CHECKS:
                 bottom, crc = HAND_CHECKS[label][2:]
                 return zlib.crc32(screen.crop(bottom).tobytes()) == crc
@@ -267,17 +298,16 @@ def cartridge(link, hooks):
     return machine, cart
 
 
-def initial_save(link, count, playback=None, *, lp=1000):
+def initial_save(link, count, playback=None, *, lp=1000, rom=None):
     if count:
-        cards, files, archives, slots = read_slots(link / "yugioh2011_eur.nds")
-        if playback in ("battle", "battle-reverse"):
-            from check_last_turn_battle import CASES, battle_slots, record_battle
-
-            record, turn = record_battle(link, cards, battle_slots(cards, archives, slots), CASES[0],
-                                         lp=lp, reverse=playback == "battle-reverse")
+        cards, files, archives, slots = read_slots(rom or link / "yugioh2011_eur.nds")
+        if isinstance(playback, BattleReplay):
+            record, turn = record_battle(link, cards, battle_slots(cards, archives, slots), playback.case,
+                                         lp=lp, reverse=playback.reverse)
+            size = 893 if playback.blocks == 8 else 892 if playback.case.row == 6 else 891
+            expect("battle record length", len(record), size)
         elif playback == "drop" or isinstance(playback, CoinReplay):
             import check_traps
-            from check_last_turn_battle import battle_slots
 
             if isinstance(playback, CoinReplay):
                 pair = battle_slots(cards, archives, slots, check_traps.FIEND)
@@ -303,12 +333,19 @@ def initial_save(link, count, playback=None, *, lp=1000):
         return bytes(cart.backup), records
 
 
-def check_replays(emulator, link, count=0, *, playback=None, lp=1000):
-    saved, records = initial_save(link, count, playback, lp=lp)
+def check_replays(emulator, link, count=0, *, playback=None, lp=1000, rom=None):
+    reference = link / "yugioh2011_eur.nds"
+    rom = rom or reference
+    saved, records = initial_save(link, count, playback, lp=lp, rom=rom)
+    if (rom != reference and isinstance(playback, BattleReplay)
+            and playback.case.row == 0 and playback.case.attack == 1800):
+        control = BattleReplay(battle_cases(1900)[0], playback.reverse)
+        original, _ = initial_save(link, count, control, lp=lp)
+        expect("same signed save for Garnet's win and draw", saved == original, True)
     with tempfile.TemporaryDirectory(prefix="byyp-replays-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
-        shutil.copyfile(link / "yugioh2011_eur.nds", root / "test.nds")
+        shutil.copyfile(rom, root / "test.nds")
         keyboard = "".join(f"{button} = {key}\n" for button, (key, _) in KEYS.items())
         (root / "melonDS.toml").write_text(
             f"LimitFPS = true\n[Instance0]\n[Instance0.Keyboard]\n{keyboard}"
@@ -330,11 +367,18 @@ def check_replays(emulator, link, count=0, *, playback=None, lp=1000):
             ("read", DIRECTORIES[0], DIR_SIZE), ("read", DIRECTORIES[1], DIR_SIZE),
             ("read", PROFILES[0], PROFILE_SIZE), ("read", STORIES[1], STORY_SIZE),
         ])
-        # A long two-deck duel uses eight blocks, just like the four-deck fixture.
         if count:
-            blocks = (len(records[0][0]) + 4 + 127) // 128
-            expect("replay blocks", blocks, 8 if count == 4 or isinstance(playback, CoinReplay) else 7)
-            reads, free = 15 + blocks, 190 - blocks
+            size = len(records[0][0])
+            blocks = (size + 4 + 127) // 128
+            expected = 8 if count == 4 or isinstance(playback, CoinReplay) else 7
+            if isinstance(playback, BattleReplay):
+                expected = playback.blocks
+                # Save_ReadEntryData always reads the checksum separately, even
+                # when it shares the last payload block at 891 or 892 bytes.
+                expect("last payload read", cart.transfers[10], ("read", 0x1000, size - 6 * 128))
+                expect("checksum read", cart.transfers[11], ("read", 0x1080 if expected == 8 else 0x1000, 128))
+            expect("replay blocks", blocks, expected)
+            reads, free = 15 + (size + 127) // 128, 190 - blocks
         else:
             reads, free = 169, 40
         retained = records if count else records[1:]
@@ -353,9 +397,8 @@ def check_replays(emulator, link, count=0, *, playback=None, lp=1000):
         expect("unchanged after load", cart.backup == output, True)
         cart.check_io("read emulator save")
     result = f"{count} decks, {RECORDED[count][0]}, turn 100" if count else "Y B, Y A, Guest2 through Guest6"
-    if playback in ("battle", "battle-reverse"):
-        order = "trap owner first" if playback == "battle-reverse" else "active side first"
-        result = f"turns 1-2, Last Turn, {order}, {lp} LP in log, 1900 vs 1800, YOU LOSE and replay list"
+    if isinstance(playback, BattleReplay):
+        result = playback.result(lp)
     elif playback == "drop":
         result = "turns 1-2, Drop Off, six to five cards, YOU WIN and replay list"
     elif isinstance(playback, CoinReplay):
@@ -381,13 +424,21 @@ def main():
     group.add_argument("--decks", action="store_true", help="show two recorded layouts instead of deleting a row")
     parser.add_argument("--reverse-discards", action="store_true", help="expect the trap owner first with --last-turn")
     parser.add_argument("--last-turn-lp", type=int, help="defender LP in the prepared Last Turn recording")
+    parser.add_argument("--last-turn-row", type=int, choices=(0, 3, 6), help="attacker row for --last-turn (default 0)")
+    parser.add_argument("--rom", type=Path, help="use one PAC build for recording and playback with --last-turn")
+    parser.add_argument("--garnet-atk", type=int, choices=(1800, 1900), help="expected row 0 ATK (default 1900)")
     args = parser.parse_args()
     if args.last_turn_lp is not None and (args.playback != "battle" or not 1 <= args.last_turn_lp <= 32767):
         parser.error("--last-turn-lp requires --last-turn and a value from 1 to 32767")
-    if args.reverse_discards:
-        if args.playback != "battle":
-            parser.error("--reverse-discards requires --last-turn")
-        args.playback = "battle-reverse"
+    if args.playback == "battle":
+        if args.rom and len(args.links) != 1:
+            parser.error("--rom requires one matching code link")
+        if args.garnet_atk and args.last_turn_row:
+            parser.error("--garnet-atk requires row 0")
+        cases = {case.row: case for case in battle_cases(args.garnet_atk or 1900)}
+        args.playback = BattleReplay(cases[args.last_turn_row or 0], args.reverse_discards)
+    elif args.reverse_discards or args.rom or args.last_turn_row is not None or args.garnet_atk:
+        parser.error("--reverse-discards, --rom, --last-turn-row and --garnet-atk require --last-turn")
     if args.reverse_coin and not args.fiend_comedian:
         parser.error("--reverse-coin requires --fiend-comedian")
     for link in args.links:
@@ -397,7 +448,7 @@ def main():
             continue
         counts = (2, 4) if args.decks else (2 if args.playback else 0,)
         for count in counts:
-            check_replays(args.emulator, link, count, playback=args.playback, lp=args.last_turn_lp or 1000)
+            check_replays(args.emulator, link, count, playback=args.playback, lp=args.last_turn_lp or 1000, rom=args.rom)
 
 
 if __name__ == "__main__":

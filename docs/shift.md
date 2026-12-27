@@ -5344,14 +5344,17 @@ in its owner's graveyard. LP stay at 8000 and 1000. Notification 63
 names the surviving side only in the two wins. The check compares
 the complete recording with the expected actions, restores the decks
 and verifies the same field, graveyard, winner and reason on playback.
-The tie includes a one-byte action 6. All three readers stop before
-the final action 18.
+The row 6 tie includes a one-byte action 6. All three readers stop
+before the final action 18. The [Garnet edit](formats/cards.md#change-a-battle-result-with-one-atk-edit)
+also produces a tie, but keeps the original row 0 actions. The final
+update moves to 375 for recording and 364 for playback.
 
 Ten separate changes to the recording for row 3 failed the check
 on the base, `shift-ov003` and `shift-handoff` builds. These altered
 the summoned card, the defender's position, the set command or slot,
 the Yes answer, the activation slot, the monster kept, the candidate
 row (0 or 6) or the attacker's position.
+
 #### Deleting a replay in melonDS
 
 On Windows with melonDS 1.1, Unicorn and Pillow, run the
@@ -5474,8 +5477,30 @@ initial LP and the edited deck come from the recording setup.
 The base, `shift-ov003` and `shift-handoff` builds all reached the
 result, replay list and Records in melonDS 1.1. The simulated window
 test corrupts each expected step separately and checks both hand
-regions for each discard step. The defender's win and draw have only been
-checked in the linked engine.
+regions for each discard step. The driver requires both ATK values
+in one frame and checks the list both before and after the duel.
+
+For the other two outcomes on the reference ROM, select the attacker
+by its zero-based position in the monster list.
+
+```sh
+python tools/check_melonds_replays.py C:/tools/melonDS.exe build/eur --last-turn --last-turn-row 3
+python tools/check_melonds_replays.py C:/tools/melonDS.exe build/eur --last-turn --last-turn-row 6
+```
+
+| Row | ATK against 1800 | Local result | Record bytes | Blocks used / free |
+| ---: | ---: | --- | ---: | ---: |
+| 0 | 1900 | YOU LOSE | 891 | 7 / 183 |
+| 3 | 200 | YOU WIN | 893 | 8 / 182 |
+| 6 | 1800 | Draw | 892 | 7 / 183 |
+
+All three saves require 22 reads on reload. The payload ends in
+the seventh block. [Save_ReadEntryData](../src/main/save.c) reads the
+checksum block separately. At 893 bytes, the last 125 payload bytes
+leave only three bytes, so the four-byte checksum moves to the next
+block. The extra allocation changes the list and free count without
+adding a read. For a draw with the original row 0 save, try
+[editing Garnet's ATK](formats/cards.md#change-a-battle-result-with-one-atk-edit).
 
 #### Hand card previews
 

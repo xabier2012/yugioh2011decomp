@@ -3,6 +3,7 @@
     python tools/check_last_turn_battle.py build/eur build/eur/shift-ov003
     python tools/check_last_turn_battle.py build/eur/mod --lp-limit 1500
     python tools/check_last_turn_battle.py build/eur/mod --reverse-discards
+    python tools/check_last_turn_battle.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --garnet-atk 1800
 
 Use an in-memory deck edit and a starting LP override. Set the trap,
 activate it on the next turn and replay the recorded actions.
@@ -11,6 +12,7 @@ activate it on the next turn and replay the recorded actions.
 import argparse
 import struct
 from pathlib import Path
+from typing import NamedTuple
 
 import card_prop
 import deck
@@ -38,8 +40,34 @@ from check_replay_turns import LAST_TURN, PROFILE, WINDOW, Turns, check_list, co
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
 
-# Candidate row, ATK, result code, reason, last recording update, actions.
-CASES = ((0, 1900, 2, 6, 369, 52), (3, 200, 1, 6, 377, 53), (6, 1800, 3, 0, 399, 53))
+
+class BattleCase(NamedTuple):
+    row: int
+    attack: int
+    winner: int
+    reason: int
+    last_update: int
+    action_count: int
+
+
+ATTACKERS = {0: 0x22BD, 3: 0x1DAB, 6: 0x2399}
+CASES = (
+    BattleCase(0, 1900, 2, 6, 369, 52),
+    BattleCase(3, 200, 1, 6, 377, 53),
+    BattleCase(6, 1800, 3, 0, 399, 53),
+)
+
+
+def battle_cases(garnet_atk):
+    """A tie with Garnet keeps the row 0 inputs, unlike Ranshin's longer draw."""
+    garnet, ryko, ranshin = CASES
+    if garnet_atk < 1800:
+        garnet = ryko._replace(row=0, attack=garnet_atk)
+    elif garnet_atk == 1800:
+        garnet = BattleCase(0, 1800, 3, 0, 375, 52)
+    else:
+        garnet = garnet._replace(attack=garnet_atk)
+    return garnet, ryko, ranshin
 
 
 def battle_slots(cards, archives, slots, trap=LAST_TURN):
@@ -68,16 +96,15 @@ def trap_opening():
     return set_opening() + bytes([8, 0, 0x88, 1, 0x83, 3, 0x71])
 
 
-def actions(row):
+def actions(row, winner):
     first, second = bytes([0x88, 0, 8, 0]), bytes([8, 0, 0x88, 0])
     selection = second + bytes([0x83, 11, 0x21]) + second + bytes([9, row, 3, 11, 0x40])
-    after_battle = {
-        0: second + bytes([0x88, 0]),
-        3: second + bytes([0x88, 0]) * 2,
-        6: bytes([6]) + first + bytes([0x88, 0]),
-    }
+    if row == 6:
+        after_battle = bytes([6]) + first + bytes([0x88, 0])
+    else:
+        after_battle = second + bytes([0x88, 0]) * (2 if winner == 1 else 1)
     end = second * 2 + bytes([7, 5, 0x88, 0]) + second + bytes([18])
-    return trap_opening() + selection + second * 6 + after_battle[row] + end
+    return trap_opening() + selection + second * 6 + after_battle + end
 
 
 class TrapDuel(Turns):
@@ -157,6 +184,7 @@ class Battle(TrapDuel):
         self.row, self.attack, self.winner, self.reason, end, self.count = case
         self.end = end - 11 if replay else end
         self.attacker = self.rows[0][self.row]
+        expect("attacker CID", self.attacker & 0x3FFF, ATTACKERS[self.row])
 
     def check_attack(self):
         for player, slot, card, atk in ((0, 4, self.attacker, self.attack), (1, 2, self.defender, 1800)):
@@ -241,7 +269,7 @@ class Battle(TrapDuel):
         expect("battle and result", self.notices, notices + [(2, self.winner, self.reason, 0)])
         expect("duel result", (self.word(self.result + 0x30), self.word(self.result + 0x34)), (self.winner, self.reason))
         expect("no battle damage", (self.word(self.players), self.word(self.players + STRIDE)), (8000, self.lp))
-        position(self, START + len(actions(self.row)) - self.replay, self.count - self.replay)
+        position(self, START + len(actions(self.row, self.winner)) - self.replay, self.count - self.replay)
         if self.replay:
             check_log(self, self.initial)
 
@@ -252,7 +280,7 @@ def record_battle(root, cards, slots, case, *, lp=1000, reverse=False):
     expect("action start", offset, START)
     m = Battle(root, cards, source, case, replay=False, lp=lp)
     m.run(reverse=reverse)
-    stream = actions(m.row)
+    stream = actions(m.row, m.winner)
     struct.pack_into("<HH", expected, 0x220, 8000, lp)
     expected[START:START + len(stream)] = stream
     check_log(m, expected)
@@ -264,7 +292,7 @@ def record_battle(root, cards, slots, case, *, lp=1000, reverse=False):
     return data, m.word(m.duel + 0x40)
 
 
-def check_limit(root, cards, slots, limit, reverse=False):
+def check_limit(root, cards, slots, cases, limit, reverse=False):
     """Exercise the dispatcher first, then let the field controller offer the trap."""
     for first in (0, 1):
         source = Recorder(root, cards)
@@ -276,19 +304,19 @@ def check_limit(root, cards, slots, limit, reverse=False):
         if lp > limit:
             source = Recorder(root, cards)
             source.header(slots, turn=1, profile=PROFILE)
-            Battle(root, cards, source, CASES[0], replay=False, lp=lp).run(blocked=True)
+            Battle(root, cards, source, cases[0], replay=False, lp=lp).run(blocked=True)
             print(f"{root} {lp} LP: unavailable, trap still set")
             continue
-        data, _ = record_battle(root, cards, slots, CASES[0], lp=lp, reverse=reverse)
+        data, _ = record_battle(root, cards, slots, cases[0], lp=lp, reverse=reverse)
         # With the same shuffle and answers, only the defender's LP may differ.
         fixed = data[:0x222] + data[0x224:]
         if control is None:
             control = fixed
         expect("same header and actions apart from LP", fixed == control, True)
         print(f"{root} {lp} LP: activation, battle and playback")
-    for case in CASES[1:]:
+    for case in cases[1:]:
         record_battle(root, cards, slots, case, lp=limit, reverse=reverse)
-    print(f"{root} OK: both turns, signed adjustments, both wins and draw at {limit} LP")
+    print(f"{root} OK: both turns, signed adjustments, three battles at {limit} LP")
 
 
 def main():
@@ -296,22 +324,29 @@ def main():
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--lp-limit", type=int, help="check the expected source limit and both sides of each boundary")
     parser.add_argument("--reverse-discards", action="store_true", help="expect the trap owner to discard first")
+    parser.add_argument("--rom", type=Path, help="read the card tables and decks from the PAC build")
+    parser.add_argument("--garnet-atk", type=int, default=1900, help="expected ATK of CID 0x22BD in row 0")
     args = parser.parse_args()
+    if not 0 <= args.garnet_atk <= 5100 or args.garnet_atk % 10:
+        parser.error("--garnet-atk must be a multiple of 10 from 0 to 5100")
     if args.lp_limit is not None and not 2 <= args.lp_limit <= 32766:
         parser.error("the limit and both neighbors must fit positive signed LP halfwords")
-    cards, _, archives, slots = read_slots(args.links[0] / "yugioh2011_eur.nds")
-    slots = battle_slots(cards, archives, slots)
+    cases = battle_cases(args.garnet_atk)
     for root in args.links:
+        cards, _, archives, slots = read_slots(args.rom or root / "yugioh2011_eur.nds")
+        slots = battle_slots(cards, archives, slots)
         if args.lp_limit is not None:
-            check_limit(root, cards, slots, args.lp_limit, args.reverse_discards)
+            check_limit(root, cards, slots, cases, args.lp_limit, args.reverse_discards)
             continue
         source = Recorder(root, cards)
         source.header(slots, turn=1, profile=PROFILE)
-        Battle(root, cards, source, CASES[0], replay=False, lp=1001).run(blocked=True)
-        for case in CASES:
+        Battle(root, cards, source, cases[0], replay=False, lp=1001).run(blocked=True)
+        for case in cases:
             record_battle(root, cards, slots, case, reverse=args.reverse_discards)
         order = "4 then 6" if args.reverse_discards else "6 then 4"
-        print(f"{root} OK: 3 Last Turn battles and replays, {order} discards, both wins and draw, trap blocked at 1001 LP")
+        result = {1: "defender wins", 2: "attacker wins", 3: "draw"}[cases[0].winner]
+        print(f"{root} OK: 3 Last Turn battles and replays, {order} discards, "
+              f"Garnet {args.garnet_atk} vs 1800: {result}, Ryko loses, Ranshin draws, trap blocked at 1001 LP")
 
 
 if __name__ == "__main__":

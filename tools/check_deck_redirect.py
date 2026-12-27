@@ -350,7 +350,7 @@ class StoryOpening(Opening):
         self.start_setup(side, first, setup._replace(mode=0), expire=expired, expected_limit=0xFFFFFFFF)
 
 
-def encounter_hands(root, files, encounter, stem):
+def prepare_encounter(root, files, encounter, stem, first):
     story = StoryDuel(root, files, extra_archives=("deck",))
     decks = story.select(encounter, stem)
     cards = story.archives.members["bin2"]
@@ -366,17 +366,23 @@ def encounter_hands(root, files, encounter, stem):
     expect("sorted decks", recorder.cpu.mem_read(source + 0x2C, 2 * DECK_SIZE) == b"".join(ordered), True)
     # The intervening seed and first-turn selection are outside these slices.
     recorder.store(source, SEED)
-    recorder.store(source + 0x28, 0)
+    recorder.store(source + 0x28, first)
+    recorder.store(recorder.game + 0xF88, first)
     run_stage(recorder, 1)
     read = recorder.cpu.mem_read
     expect("overlay setup copy", read(source, 0x338) == read(recorder.setup, 0x338), True)
-    duel = StoryOpening(root, cards, recorder)
+    return story.config, recorder, ordered
+
+
+def encounter_hands(root, files, encounter, stem):
+    config, recorder, ordered = prepare_encounter(root, files, encounter, stem, first=0)
+    duel = StoryOpening(root, recorder.cards, recorder)
     duel.play(ordered, 0, first=0, seed=SEED, expired=False)
     hands = []
     for side in (0, 1):
         packed = duel.cpu.mem_read(duel.players + side * 0xB3C + 0x124, 20)
         hands.append(tuple(value & 0x3FFF for value, in struct.iter_unpack("<I", packed)))
-    return story.config, hands
+    return config, hands
 
 
 def check_redirect(root, files, changed, replacement, status):

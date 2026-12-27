@@ -415,7 +415,7 @@ goes to the exit at 0x02006E16. The back edge at 0x02006E12 goes
 to 0x02006328. All nine four-byte displacements match the compiled
 object before linking. Its 16 external calls and six address literals
 retain their relocations. The [shift checks](shift.md#repeat-the-relocation-test)
-now cover 160,355 relocations per layout.
+now cover 160,382 relocations per layout.
 
 Other functions in main with internal call relocations include
 `CardInfo_DrawPanel` (1),
@@ -1291,6 +1291,58 @@ Keep the seven existing RAM literals. The shift check scans all
 three bodies up to the start of their pools or alignment. Deleting
 any one of the 20 records fails the check. Moving the entire overlay
 together preserves the relative calls even when the records are absent.
+
+## Overlay 3 main phase controller
+
+The turn table entry at 0x0226D2C8 points to Thumb code at
+0x0225694C. The controller checks for player mode 1 at 0x02256A60,
+calls 0x0226A444 and can [choose a hand card](shift.md#change-narumis-first-hand-choice)
+before displaying a local query. Recover its full extent with a preview,
+then repeat without `-n`.
+
+```sh
+python tools/dsd_fix.py -n merge-function ov003 0x0225694c 0x02256c9c
+```
+
+The eleven signed halfwords at 0x0225699A follow the dispatch at
+0x02256998. Skip them and resume decoding at 0x022569B0. The branch at
+0x02256C22 skips nine words and resumes at 0x02256C48. The last return
+at 0x02256C96 precedes one literal. Keep the table pointer odd.
+
+Insert the missing functions in address order in `ov003/symbols.txt`.
+The first saves two query fields and restores both after testing the
+action mask. The second compares the phase with 6. The third handles
+values 3 and 5, writing step 21 or 30 when its check passes.
+
+```text
+func_ov003_0224bbcc kind:function(thumb,size=0x44) addr:0x0224bbcc
+func_ov003_02256f24 kind:function(thumb,size=0x14) addr:0x02256f24
+func_ov003_02256f38 kind:function(thumb,size=0x44) addr:0x02256f38
+```
+
+Run the [Thumb BL scan](#overlay-3-hand-selection) over the controller
+and these three functions. Add 27 `thumb_call` records in address order
+in `ov003/relocs.txt`, all targeting `overlay(3)`. The shift check
+excludes the pools and the switch offsets from its instruction scan.
+It also checks the existing loads at 0x0224BC08, 0x0224BC0C and 0x02256F34.
+
+| Call site | Destination |
+| --- | --- |
+| 0x0224BBEC | 0x0224BC40 |
+| 0x02256972 | 0x021A1430 |
+| 0x02256A0E, 0x02256A32, 0x02256BEE, 0x02256C10 | 0x021C3BC8 |
+| 0x02256A6A | 0x0226A444 |
+| 0x02256A8A | 0x0224B970 |
+| 0x02256AA0 | 0x0224BBCC |
+| 0x02256ABC, 0x02256B2C | 0x02256F38 |
+| 0x02256ACA, 0x02256AFE, 0x02256F5E | 0x0224CFDC |
+| 0x02256AD8, 0x02256B0C, 0x02256B92, 0x02256F44 | 0x0224CD6C |
+| 0x02256AF0, 0x02256B1C | 0x0219AC90 |
+| 0x02256B58, 0x02256C5A | 0x022391CC |
+| 0x02256B78, 0x02256C7A | 0x0219A980 |
+| 0x02256BAA | 0x02253834 |
+| 0x02256BC0 | 0x021AC204 |
+| 0x02256BCE | 0x021CF898 |
 
 ## Overlay 3 Last Turn callbacks
 

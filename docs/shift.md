@@ -4924,6 +4924,69 @@ in memory per link on the base, `shift-ov003` and `shift-handoff`
 builds. These included a changed mode, selection count, player check,
 retry result, turn increment and guard write.
 
+#### Change Narumi's first hand choice
+
+In [duel_ai_candidate.c](../src/ov005/duel_ai_candidate.c), the opponent
+tries a rule for a particular card. `Duel_FindHandName` looks up the
+first matching name. If the slot and the next two checks pass, the rule
+can submit an action from zone 11. Restrict this path to slots 0 through
+3 to make Narumi pass over Fossil Dig and play Jurassic World instead.
+
+Start with an unmodified European link and its original card and deck files.
+
+```sh
+ninja sha1
+python tools/check_duel_ai.py build/eur
+```
+
+In `DuelAI_TryHandCard`, replace only `index >= 0` with
+`(u32)index < 4`. Converting to unsigned keeps a missing card (−1)
+outside the limit. A signed upper bound alone would admit it.
+
+```sh
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --hand-slots 4
+```
+
+Raise the limit from 4 to 5 and rebuild.
+
+```sh
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --hand-slots 5
+```
+
+Restore `index >= 0` and check both links.
+
+```sh
+ninja mod sha1
+python tools/check_duel_ai.py build/eur build/eur/mod
+```
+
+The [check](../tools/check_duel_ai.py) follows story row 22 through
+deck setup, fixes the seed at 0x12345678 and gives Narumi the first turn.
+Her hand after drawing is 2176, 1FA2, 2030, 1AA7, 20A0, 20CD (hex CIDs).
+The local control gets the same hand, confirms the draw and waits for
+query 2. Under computer control, the linked code chooses and records
+the action without an input from the test.
+
+| Allowed slots in this helper | First activation | Action bytes at update 89 | Notice 72 | Notice 51 |
+| --- | --- | --- | --- | --- |
+| Original or 0–4 | Fossil Dig, slot 4 | `81 03 17 01` | Update 95 | Zone 7 |
+| 0–3 | Jurassic World, slot 3 | `81 03 D7 00` | Update 92 | Zone 10 |
+
+Both versions try the rule for Fossil Dig. Only the four-slot version
+continues to the second rule. Checking that build with the original
+expectation fails at the choice, as does expecting Jurassic World with
+five slots. The edit uses the two alignment bytes at the end of the
+unit. It leaves the following function at 0x023468E4. No hand size or
+deck data changes. Other AI paths can still use higher slots.
+
+This runs ARM and Thumb code with intercepted display calls and genre
+file reads. The [shop route](formats/cards.md#duel-narumi-from-the-shop)
+also reached turn 1 in melonDS with the four-slot build, nine opposing
+extra cards and trophy value 1330. That run lets the game decide turn
+order and shuffle. It does not confirm the same activation on screen.
+
 #### Change the Fiend Comedian deck requirement
 
 The [three adjacent checks](../src/ov003/duel_last_turn.c) run when

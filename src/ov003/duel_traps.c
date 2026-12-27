@@ -44,7 +44,7 @@ extern void Duel_RequestFieldTarget(s32 side, s32 cid, s32 flags, DuelTargetFilt
 extern BOOL Duel_HasFieldSelection(void);
 extern void Duel_QueueSlotEffect(s32 side, s32 slot, s32 cid, s32 effect, s32 instance);
 extern void Duel_SendFieldMaskToGraveyard(DuelEffectSource *source, u32 mask);
-extern BOOL Duel_SendHandCardToGraveyard(s32 side, const u32 *card, u32 flags);
+extern BOOL Duel_SendHandCardToGraveyard(s32 side, const DuelHandEntry *card, u32 flags);
 extern void Duel_QueuePlayerEffect(s32 side, s32 cid, s32 effect, s32 instance);
 
 #define FIEND_COIN_PROMPT 56

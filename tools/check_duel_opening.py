@@ -43,11 +43,14 @@ def shuffled(decks, first, seed):
 
 
 class Opening(DuelClock):
+    card_buffers = FILES, PROPS, IDS
+
     def __init__(self, root, cards):
         super().__init__(root)
-        self.call("Card_InitFiles", FILES)
-        for offset, base, name in ((0x38, PROPS, "card_prop.bin"), (0x3C, IDS, "card_intid.bin")):
-            self.store(FILES + offset, base)
+        files, props, ids = self.card_buffers
+        self.call("Card_InitFiles", files)
+        for offset, base, name in ((0x38, props, "card_prop.bin"), (0x3C, ids, "card_intid.bin")):
+            self.store(files + offset, base)
             self.cpu.mem_write(base, cards[name])
         self.frame = self.addr["func_ov003_02145fc0"]
         self.stage = self.addr["func_ov003_0219d320"]

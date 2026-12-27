@@ -73,7 +73,7 @@ def main():
     # Stages 0x7B through 0x80 use six signed halfwords at 0x02214F04.
     expect("Last Turn stages", last_turn_targets,
            [0x02214FD6, 0x02214F98, 0x02214F78, 0x02214F60, 0x02214F44, 0x02214F10])
-    expect("European Thumb switches", (functions, counts[1], counts[2], pads, cases), (381, 121, 331, 54, 4111))
+    expect("European Thumb switches", (functions, counts[1], counts[2], pads, cases), (382, 121, 332, 54, 4122))
     print(f"{functions} functions, {counts[1]} byte tables, {counts[2]} halfword tables, "
           f"{pads} padding bytes, {cases} loads and destinations OK")
 

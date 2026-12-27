@@ -27,7 +27,7 @@ STORY = (BASE, f"{BASE}/shift-ov031", f"{BASE}/shift-handoff")
 LANGUAGES = ("story_scenes", "story_credits", "story_maps")
 BATCHED = (
     "tasks", "adhoc", "slot2_serial", "save_notices", "format", "duel_notice_exit",
-    "duel_notice_link", "story_save", "story_save_menu", "replay_decks", "deck_redirect", "race_edge",
+    "duel_notice_link", "story_save", "story_save_menu", "replay_decks", "deck_redirect", "duel_ai", "race_edge",
     "story_race",
 )
 SINGLE = (
@@ -184,6 +184,7 @@ def output_error(job, output):
                           "180 s and 7 s displayed and expired",
             "race_edge": "slot 5 row 35, off-road rejection, row 10 after widening, 42 links",
             "story_writes": "variable 79 restored from the credits save",
+            "duel_ai": "Narumi activates Fossil Dig from slot 4, local side waits, hand searches and signed levels",
             "deck_redirect": "6 story deals, row 22 redirected, player and row 23 unchanged, "
                              "shop cancellation, full intro, A and touch skips, value 1333 preserves hands",
             "adhoc": "receive queue wrap", "transition": "50 indices", "duel_cleanup": "3 deletion cases",

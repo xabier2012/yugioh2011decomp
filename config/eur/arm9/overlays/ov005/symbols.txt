@@ -430,7 +430,7 @@ func_ov005_022dac5c kind:function(thumb,size=0x26) addr:0x022dac5c
 func_ov005_022dac84 kind:function(thumb,size=0x36) addr:0x022dac84
 func_ov005_022dacbc kind:function(thumb,size=0x18) addr:0x022dacbc
 func_ov005_022dacd4 kind:function(thumb,size=0xf4) addr:0x022dacd4
-func_ov005_022dadc8 kind:function(thumb,size=0x40) addr:0x022dadc8
+DuelAI_CheckHandSize kind:function(thumb,size=0x40) addr:0x022dadc8
 func_ov005_022dae08 kind:function(thumb,size=0x4) addr:0x022dae08
 func_ov005_022dae0c kind:function(thumb,size=0x3c) addr:0x022dae0c
 func_ov005_022dae48 kind:function(thumb,size=0x3c) addr:0x022dae48
@@ -2213,10 +2213,10 @@ func_ov005_023440b0 kind:function(thumb,size=0x22ac) addr:0x023440b0
 .L_0234632a kind:label(thumb) addr:0x0234632a
 .L_0234632c kind:label(thumb) addr:0x0234632c
 func_ov005_0234635c kind:function(thumb,size=0x164) addr:0x0234635c
-func_ov005_023464c0 kind:function(thumb,size=0x178) addr:0x023464c0
-func_ov005_023466c8 kind:function(thumb,size=0x190) addr:0x023466c8
-func_ov005_02346858 kind:function(thumb,size=0x34) addr:0x02346858
-func_ov005_0234688c kind:function(thumb,size=0x56) addr:0x0234688c
+DuelAI_PrepareCandidate kind:function(thumb,size=0x178) addr:0x023464c0
+DuelAI_EvaluateCandidate kind:function(thumb,size=0x190) addr:0x023466c8
+DuelAI_TryCandidate kind:function(thumb,size=0x34) addr:0x02346858
+DuelAI_TryHandCard kind:function(thumb,size=0x56) addr:0x0234688c
 func_ov005_023468e4 kind:function(thumb,size=0x2a8) addr:0x023468e4
 func_ov005_02346b8c kind:function(thumb,size=0x114) addr:0x02346b8c
 func_ov005_02346ca0 kind:function(thumb,size=0xc4) addr:0x02346ca0

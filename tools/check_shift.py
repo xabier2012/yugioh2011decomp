@@ -694,6 +694,9 @@ def check_callbacks(module: str, start: int, original: bytes, shifted: bytes, la
             *[(site, "ov003") for site in range(0x021C2890, 0x021C28A0, 4)],
             (0x021C28B0, "ov003"),
             (0x0224BBC8, "ov003"),
+            (0x0224BC08, "ov003"),
+            (0x0224BC0C, "ov003"),
+            (0x02256F34, "ov003"),
             *[(site, "ov003") for site in range(0x0225B27C, 0x0225B290, 4)],
             (0x0225B294, "ov003"),
             (0x02179308, "ov003"),
@@ -2005,6 +2008,9 @@ DUEL_CLOCK_CODE = (
     # Turn stage zero, adjacent card check and the stage's tail-call wrapper.
     (0x022567A8, 0x022568AC), (0x022568C0, 0x0225693A),
     (0x0226B93C, 0x0226B944),
+    # Main phase controller. Skip eleven switch offsets and the literal island.
+    (0x0225694C, 0x0225699A), (0x022569B0, 0x02256C24), (0x02256C48, 0x02256C98),
+    (0x0224BBCC, 0x0224BC06), (0x02256F24, 0x02256F34), (0x02256F38, 0x02256F74),
     # Linked command and acknowledgement. Skip the message type tables and unrelated handlers.
     (0x0219EA68, 0x0219EACA), (0x0219EAEA, 0x0219EB04),
     (0x0219EB08, 0x0219EB5E), (0x0219EB9E, 0x0219EBBA),

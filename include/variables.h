@@ -255,6 +255,11 @@ typedef struct {
 
 extern OverlayState gOverlayState;
 
+typedef struct {
+    /* 0x0 */ u32 cid : 14;
+    /* 0x0 */ u32 unk_0_14 : 18;
+} DuelHandEntry; // size 4
+
 // Overlay 3. The first two records have the same stride. Text_Get in main
 // reads the composed message further into this same block of duel state.
 typedef struct {
@@ -264,7 +269,7 @@ typedef struct {
     /* 0x010 */ u32 deckCount;
     /* 0x014 */ u32 graveyardCount;
     /* 0x018 */ u8 unk_018[0x124 - 0x018];
-    /* 0x124 */ u32 hand[120]; // Storage before the deck, not the hand limit.
+    /* 0x124 */ DuelHandEntry hand[120]; // Storage before the deck, not the hand limit.
     /* 0x304 */ u8 unk_304[0x55C - 0x304];
     /* 0x55C */ u32 graveyard[150];
     /* 0x7B4 */ u8 unk_7B4[0xB3C - 0x7B4];

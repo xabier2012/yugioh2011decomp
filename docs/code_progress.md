@@ -125,7 +125,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x02194F38–0x02195228 | Game | The [lesson loader](formats/tutorial.md#evidence-from-overlay-3), the alternative puzzle loader using `puzzle/null.ydq` and the update routine share state at 0x022985F4. The calls at 0x02145460, 0x02145524 and 0x021460A4 identify their respective stages. |
 | Overlay 3 | 0x0214C1C8–0x0214C1D4, 0x021958EC–0x021959D4, 0x0219D320–0x0219D520, 0x021C3C3C–0x021C4154 | Game | The [duel frame](shift.md#tutorial-frames-and-first-dialogue) calls the lesson state handler through 0x0214C1D0. The duel update dispatches queued field commands and calls turn handlers through the tables at 0x0226D2B0 and 0x0226D2BC. |
 | Overlay 3 | 0x0219D06C–0x0219D230, 0x0219DAA4–0x0219DB04, 0x0224B970–0x0224B9C8 | Game | Before accepting [phase input](shift.md#phase-command-dispatch), the duel checks both players for end conditions. The query handler enables local input or reads the recorded action for the selected side. |
-| Overlay 3 | 0x022564EC–0x02256CA0, 0x0226B93C–0x0226B950, 0x02253834–0x02253864, 0x0224E12C–0x0224E200, 0x021C115C–0x021C1228 | Game | [Turn start](dsd_fixes.md#overlay-3-turn-start) clears a work area for controller 1, checks slot 11 and reads replay actions. The adjacent function checks CID 0x14FF and the player's hand count. The later [turn handlers](shift.md#phase-command-dispatch) issue commands 13 and 15. Six wrappers share the phase setter. The entries at 0x022564EC, 0x0225694C, 0x0224E12C and 0x021C115C have inferred sizes. |
+| Overlay 3 | 0x022564EC–0x02256CA0, 0x0226B93C–0x0226B950, 0x02253834–0x02253864, 0x0224E12C–0x0224E200, 0x021C115C–0x021C1228 | Game | [Turn start](dsd_fixes.md#overlay-3-turn-start) clears a work area for controller 1, checks slot 11 and reads replay actions. The adjacent function checks CID 0x14FF and the player's hand count. The later [turn handlers](shift.md#phase-command-dispatch) issue commands 13 and 15. Six wrappers share the phase setter. The entries at 0x022564EC, 0x0224E12C and 0x021C115C have inferred sizes. The [main phase controller](dsd_fixes.md#overlay-3-main-phase-controller) at 0x0225694C spans 0x350 bytes. |
 | Overlay 3 | 0x02195BC0–0x02196510 | Game | [Lesson interpreter](formats/tutorial.md#opening-commands), eight-byte cursor, command handlers, dialogue reader and readiness checks. The message path selects a language and reads from `tutorial.pac`. |
 | Overlay 3 | 0x02195B6C–0x02195BC0, 0x0219AAC4–0x0219AAF0, 0x02239EF0–0x0223A1C4 | Game | The [field check prompt](shift.md#field-check-prompt) connects the lesson answer gate, notification 54 and the empty-field response handler. These three functions cover 852 bytes. |
 | Overlay 3 | 0x0223A1C4–0x0223A2A8 | Game | The call at 0x021D6D82 selects [which player responds](shift.md#response-order-after-the-banner) and waits for each answer. This function covers 228 bytes. |
@@ -147,6 +147,9 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x02189DA8–0x0218A8C0 | Game | [Character offsets](formats/opponents.md) for both sides of the duel. The two calls to the participant mapper at 0x0218A578 and 0x0218A7F0 index the same member. |
 | Overlay 3 | 0x0218B95C–0x0218BD34, 0x0218BF24–0x0218C038, 0x0218C38C–0x0218C448 | Game | [Battle effects](formats/battle_effect.md) resolve the field CID, read one byte and select a graphics group. The loader finds a free slot and formats six asset paths using the stored code. |
 | Overlay 3 | 0x0218C384–0x0218C38C, 0x0218C448–0x0218C580 | Game | The [battle monster selector](formats/monbattle_index.md#graphics-selection) calls a constant-zero helper, probes side-specific and standalone paths, and formats the fallback name. |
+| Overlay 3 | 0x021B2424–0x021B2538, 0x021B945C–0x021B9514, 0x0224BBCC–0x0224BC10, 0x02256F24–0x02256F7C | Game | [Hand searches](#hand-searches-and-ai-candidates), hand card check and three phase and action checks. |
+| Overlay 3 | 0x02269614–0x022696DC, 0x0226A444–0x0226A4F4, 0x0226AA04–0x0226ABA4 | Game | Submit an action, check phase and flags, handle computer decisions and placement. |
+| Overlay 5 | 0x022DADC8–0x022DAE08, 0x023464C0–0x02346638, 0x023466C8–0x02346B8C | Game | Hand size check, candidate preparation and evaluation, [two linked helpers](#hand-searches-and-ai-candidates) and their rule loop. |
 | Overlay 6 | 0x02156B88–0x02156E90, 0x02159C70–0x02159C9C, 0x02159CC4–0x02159CE4, 0x02164D18–0x02164FD4 | Game | [Duelist export](#duelist-transfers), record and deck tables and slot indices. |
 | Overlay 6 | 0x021574E4–0x02157FA8, 0x0215A350–0x0215ADFC, 0x021883C4–0x0218861C | Game | [Paired and profile deck checks](shift.md#deck-checks-in-overlay-6) call the list validator from three ARM functions. |
 | Overlay 7 | 0x0215AD70–0x0215AF8C | Game | [Duelist import](#duelist-transfers) with an optional named deck. |
@@ -1775,6 +1778,33 @@ two marker flags at +0x970 and the repeat timer at +0x978.
 `DuelField_UpdateHandMarkers` decrements a positive timer and restores
 the arrows when contact ends. Its single-arrow drawing helper at
 0x0217111C still links from the original object.
+
+## Hand searches and AI candidates
+
+[duel_hand_search.c](../src/ov003/duel_hand_search.c) links four Thumb
+functions in 276 bytes. The engine selects a player with the low bit of
+the side and reads the low 14 bits of each four-byte hand entry. The
+remaining bits stay opaque. `Duel_FindHandName` returns the first slot
+in the requested name ring or −1. Monster counts use internal ID bit 15.
+A minimum of zero includes level zero. The upper-bound helper excludes
+it even when the maximum is positive.
+
+[duel_ai_candidate.c](../src/ov005/duel_ai_candidate.c) links the first
+two C functions in overlay 5. Their 138 bytes occupy 140 bytes with
+alignment. `DuelAI_TryHandCard` looks up a positive CID, checks the hand
+size and the card, then submits the matching index in zone 11.
+`DuelAI_TryCandidate` returns −1 if preparation fails, 0 for a nonpositive
+evaluation or 1 for a positive one. The candidate and rule types remain
+opaque. Preparation, evaluation and the caller at 0x023468E4 still link
+from the original objects.
+
+The [main phase controller](dsd_fixes.md#overlay-3-main-phase-controller)
+can call 0x0226A444 before the local query. The [Narumi test](shift.md#change-narumis-first-hand-choice)
+observes the evaluator calling 0x02269614, then 0x0224C28C with
+`(1, 11, 4, 3)`. For Fossil Dig, query 7 and 0x0226AA04 follow the
+choice and precede the zone 7 placement. The local control waits at
+query 2. Run the same check across both overlay shifts to test the
+cross-overlay calls and the AI rule pointers.
 
 ## Overlay 3 profile adjustments
 

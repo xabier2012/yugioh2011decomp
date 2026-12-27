@@ -35,8 +35,14 @@ ARM checks. Use `--suite melonds` with `--emulator` for the emulator checks alon
 
 | Group | Coverage |
 | --- | --- |
-| Python and ARM | 368 jobs including pytest, Thumb switches and the checks across the reference link, mod and 17 [shift layouts](../tools/link_layout.py). Selected transitions and replay startup paths run on subsets. Scenes, credits and maps use all seven script languages. |
+| Python and ARM | 373 jobs including pytest, Thumb switches and the checks across the reference link, mod and 17 [shift layouts](../tools/link_layout.py). Selected transitions and replay startup paths run on subsets. Scenes, credits and maps use all seven script languages. |
 | melonDS | 17 serial jobs covering a shop duel, the opening race straight, boots, title selection, replay deletion, decks, turns, Last Turn, Drop Off, Fiend Comedian, trade, map edits, credits and Continue. |
+
+Use `--first duel_ai.eur` to prioritize the first batch of
+[Narumi decisions](shift.md#change-narumis-first-hand-choice).
+Across all 19 links, the computer plays Fossil Dig and the local
+control waits for input. Test the temporary four-slot edit separately
+before restoring the unmodified ROMs for the full suite.
 
 Use `--first last-turn` to check the [discard order](shift.md#reverse-the-last-turn-discard-order)
 in melonDS on the reference, shift-ov003 and shift-handoff links.

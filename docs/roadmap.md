@@ -25,6 +25,13 @@ will happen, test the boundary and an unaffected case, and restore the original
 ROM. Track growth, isolated ARM execution and in-game results separately.
 Keep the [regression matrix](testing.md) current as these checks become repeatable.
 
+[Narumi's first hand choice](shift.md#change-narumis-first-hand-choice)
+connects the story decks to a decision in overlay 5. Restricting the
+matching slot in C changes the first activation with the same deal.
+Next, recover the rule loop and evaluator so the priority of a card
+can be changed independently of hand order. Reproduce the same play
+on screen with a controlled deal.
+
 [Last Turn](shift.md#change-the-last-turn-lp-limit) now has a named LP limit in C.
 The field controller accepts the trap at 1,500 LP in the edited link and leaves
 it set in the original. Two [neighboring conditions](shift.md#change-the-fiend-comedian-deck-requirement)

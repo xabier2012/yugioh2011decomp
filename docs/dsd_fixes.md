@@ -415,7 +415,7 @@ goes to the exit at 0x02006E16. The back edge at 0x02006E12 goes
 to 0x02006328. All nine four-byte displacements match the compiled
 object before linking. Its 16 external calls and six address literals
 retain their relocations. The [shift checks](shift.md#repeat-the-relocation-test)
-now cover 160,333 relocations per layout.
+now cover 160,355 relocations per layout.
 
 Other functions in main with internal call relocations include
 `CardInfo_DrawPanel` (1),
@@ -1355,6 +1355,50 @@ their destinations and module ownership, including 935 in overlay 3,
 relocations at +0x38, +0x40 and +0x44, to `gDuelResponse`, `gDuelState`
 and `gDuelState + 0x3080`. The 0xB3C stride at +0x3C stays a literal.
 The block's full extent and token capacity remain open.
+
+### Drop Off and Fiend Comedian
+
+Rows 363 and 364 of the third effect table (0x02280854 and 0x0228086C)
+hold CIDs 0x151C and 0x151D. Each has a resolver at +4, zero at +8
+and an activation callback at +12. A callback result of 1 allows a second
+check if one exists. Neither row has one. Last Turn has one but returns
+2 on success. The [three conditions](../src/ov003/duel_last_turn.c) now
+link in one 256-byte unit with nine relocations. The original source
+file boundary is unknown.
+
+The four callbacks below had zero-size Thumb placeholders. On the old
+symbols preview these commands with `-n` before the subcommand.
+
+```sh
+python tools/dsd_fix.py merge-function ov003 0x021f591c 0x021f596c
+python tools/dsd_fix.py merge-function ov003 0x021f596c 0x021f59d4
+python tools/dsd_fix.py merge-function ov003 0x02214dc0 0x02214de6
+python tools/dsd_fix.py merge-function ov003 0x02214de8 0x02214ee4
+python tools/dsd_fix.py fold-symbol ov003 data_ov003_0229aca4 gDuelState
+python tools/dsd_fix.py fold-symbol ov003 data_ov003_0229aca8 gDuelState
+```
+
+The two fields at +0x10 and +0x14 count the player's deck and graveyard.
+The folds preserve 171 loads in overlay 3 and 77 in overlay 5. The hand
+search at 0x021A25A0 returns the index or −1. The checks at 0x021BAC00
+and 0x021BA9AC test field restrictions on removing cards from the graveyard
+and sending cards from the deck. The second receives a side but ignores it.
+
+Five additional Thumb callees start at 0x021C7098, 0x021D2094, 0x021D2138,
+0x021D2148 and 0x02259B88. The first takes a graveyard entry. The middle
+three include two wrappers around the same deck transfer. The last packs
+the slot and two nibbles for selection 17. Their sizes are 108, 164, 14,
+32 and 64 bytes. These new symbols and the resolver boundaries add 384
+bytes to the report's coverage. The rebuilt image retains its original size.
+
+[The shift checker](../tools/check_shift.py) validates 22 additional Thumb
+calls, three in the two conditions, eight in the resolvers and eleven in
+the five callees. It skips the five signed offsets at 0x02214E02 and
+stops before the literal pools. Removing any one of the new records fails
+the check. The [play test](shift.md#change-the-fiend-comedian-deck-requirement)
+uses a same-size edit. Moving the whole overlay would preserve internal
+branch distances even if a relocation were missing. Arbitrary growth
+inside this unit still needs checks for calls crossing it from other code.
 
 ## Frame task manager
 

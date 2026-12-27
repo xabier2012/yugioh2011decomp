@@ -27,7 +27,10 @@ Keep the [regression matrix](testing.md) current as these checks become repeatab
 
 [Last Turn](shift.md#change-the-last-turn-lp-limit) now has a named LP limit in C.
 The field controller accepts the trap at 1,500 LP in the edited link and leaves
-it set in the original. A [deck redirect](formats/cards.md#change-narumis-opening-hand)
+it set in the original. Two [neighboring conditions](shift.md#change-the-fiend-comedian-deck-requirement)
+also link from C. The controller discards the drawn card with Drop Off and
+checks the deck requirement for Fiend Comedian. Follow the latter through
+both coin outcomes next. A [deck redirect](formats/cards.md#change-narumis-opening-hand)
 changes Narumi's opening hand in ARM. Her [shop duel](formats/cards.md#duel-narumi-from-the-shop)
 shows the changed extra deck on turn 1 in melonDS. A [new story command](formats/rpg_ws.md#insert-a-write-before-a-wait)
 grows the final scene by 16 bytes. Its variable survives the credits save

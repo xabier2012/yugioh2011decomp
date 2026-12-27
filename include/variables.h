@@ -259,7 +259,11 @@ extern OverlayState gOverlayState;
 // reads the composed message further into this same block of duel state.
 typedef struct {
     /* 0x000 */ s32 lifePoints;
-    /* 0x004 */ u8 unk_004[0xB3C - 0x004];
+    /* 0x004 */ u8 unk_004[8];
+    /* 0x00C */ u32 handCount;
+    /* 0x010 */ u32 deckCount;
+    /* 0x014 */ u32 graveyardCount;
+    /* 0x018 */ u8 unk_018[0xB3C - 0x018];
 } DuelPlayerState; // size 0xB3C
 
 typedef struct {

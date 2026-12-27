@@ -97,21 +97,35 @@ def play(root, trade, resume):
     step = 0
     last = 0
     marker = None
+    started = time.monotonic()
+    retried_story = False
+    last_crc = None
 
     def inspect(user, hwnd, image):
-        nonlocal step, last, marker
+        nonlocal step, last, marker, retried_story, last_crc
         label, box, expected, button = steps[step]
         screen = image.crop((0, image.height - 2 * HEIGHT, WIDTH, image.height)).convert("RGB")
 
         def matches(rect, crc):
             return zlib.crc32(screen.crop(rect).tobytes()) == crc
 
+        last_crc = zlib.crc32(screen.crop(box).tobytes())
+        # A fade can consume the menu press. Retry once only if both parts
+        # of the selected Story screen are still visible before the first radar.
+        if (box == RADAR and steps[step - 1][1] == STORY and not retried_story
+                and time.monotonic() - last > 2.2 and matches(STORY, STEPS[4][2])
+                and matches((55, 197, 196, 211), 0x515D3645)):
+            retried_story = True
+            print("Story still selected, retrying A", flush=True)
+            press(user, hwnd, "A", 0.18)
+            return
+
         if resume and box == RADAR:
             position = resumed_radar(screen)
             if position is None or marker is not None and marker != position:
                 return
             marker = position
-        elif not matches(box, expected):
+        elif last_crc != expected:
             # During a fade the first press can be ignored. Retry only on
             # the previous screen, never during the random card animation.
             if time.monotonic() - last > 2.2:
@@ -131,6 +145,7 @@ def play(root, trade, resume):
             row = ("Talk", "Duel", "Trade").index(label)
             if screen.getpixel((60, 250 + 32 * row)) != (0, 113, 154):
                 return
+        print(f"{time.monotonic() - started:.1f}s {label}", flush=True)
         if button is None:
             return True
         if trade:
@@ -151,7 +166,7 @@ def play(root, trade, resume):
         last = time.monotonic()
 
     if not run_window(root, 180 if trade else 60, inspect):
-        raise SystemExit(f"timed out waiting for {steps[step][0]}")
+        raise SystemExit(f"timed out waiting for {steps[step][0]}, last rectangle CRC {last_crc!r}, marker {marker}")
 
 
 @contextmanager

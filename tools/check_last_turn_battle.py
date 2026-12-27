@@ -41,16 +41,16 @@ from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
 CASES = ((0, 1900, 2, 6, 369, 52), (3, 200, 1, 6, 377, 53), (6, 1800, 3, 0, 399, 53))
 
 
-def battle_slots(cards, archives, slots):
+def battle_slots(cards, archives, slots, trap=LAST_TURN):
     cids = card_prop.cids_by_index(cards["card_intid.bin"])
     _, rows = deck.read_decks(archives["Data_arc_pac/deck.pac"], {f"0x{v:04X}" for v in cids})
     indices = {v: i for i, v in enumerate(cids)}
     row = next(r for r in rows if r["name"] == NAMES[1])
-    # Put Last Turn at sorted index 15, with 0x1C76 at 16. The normal
+    # Put the trap at sorted index 15, with 0x1C76 at 16. The normal
     # shuffle deals the trap first and puts the defender on top of the deck.
     pile = sorted((int(c, 16) for c in row["main"]), key=indices.get)
     expect("three replaced cards", pile[13:16], [0x1C74, 0x1C75, 0x1C76])
-    pile[13:16] = [0x1518, 0x0DE7, LAST_TURN]
+    pile[13:16] = [0x1518, 0x0DE7, trap]
     row["main"] = [f"0x{v:04X}" for v in pile]
     return [slots[0], Slot(1, row, indices)]
 
@@ -71,36 +71,35 @@ def actions(row):
     return opening + activate + selection + second * 6 + after_battle[row] + end
 
 
-class Battle(Turns):
-    def __init__(self, root, cards, source, case, *, replay, lp=1000):
-        super().__init__(root, cards, source, replay=replay, life=(8000, lp))
-        self.lp = lp
-        self.row, self.attack, self.winner, self.reason, end, self.count = case
-        self.end = end - 11 if replay else end
+class TrapDuel(Turns):
+    """Draw a defender, summon it and set the opening trap through the field controller."""
+
+    def __init__(self, root, cards, source, *, replay, life, cid, gate, handler):
+        super().__init__(root, cards, source, replay=replay, life=life)
+        self.cid, self.gate, self.handler = cid, gate, handler
         self.replay = replay
         self.trap, self.defender = self.piles[1][0], self.piles[1][5]
-        expect("opening trap and drawn monster", (self.trap & 0x3FFF, self.defender & 0x3FFF), (LAST_TURN, 0x1C76))
+        expect("opening trap and drawn monster", (self.trap & 0x3FFF, self.defender & 0x3FFF), (self.cid, 0x1C76))
         self.gate_calls = []
         self.changes_of_turn = 0
-        self.attacker = self.rows[0][self.row]
         self.notices = []
         self.inputs = []
         self.stages = []
         self.registrations = []
         self.genres = cards["card_genre.bin"]
-        for name in ("File_ReadPart", GATE, HANDLER, "func_ov003_021d32a0"):
+        for name in ("File_ReadPart", self.gate, self.handler, "func_ov003_021d32a0"):
             pc = self.addr[name]
             self.cpu.hook_add(UC_HOOK_CODE, self.observe_call, name, begin=pc, end=pc)
 
     def observe_call(self, cpu, pc, size, name):
-        if name == GATE:
+        if name == self.gate:
             expect("eligibility caller", cpu.reg_read(UC_ARM_REG_LR), self.addr["Duel_CheckEffectActivation"] + 0x7F)
             self.gate_calls.append(self.updates)
-        elif name == HANDLER:
+        elif name == self.handler:
             self.stages.append(self.word(self.addr["data_ov003_0229aafc"] + 0x70))
         elif name == "func_ov003_021d32a0":
             args = tuple(cpu.reg_read(r) for r in ARGS[:3])
-            if args[0] & 0xFFFF == LAST_TURN:
+            if args[0] & 0xFFFF == self.cid:
                 self.registrations.append((cpu.reg_read(UC_ARM_REG_LR), args))
         else:
             path, dest, offset, length = (cpu.reg_read(r) for r in ARGS)
@@ -140,6 +139,15 @@ class Battle(Turns):
             expect("field input", kind in (7, 9), True)
             slot = 7 if self.updates == 92 else (2 if player else 4)
             self.call("func_ov003_0224c28c", player, slot, 0, 11)
+
+class Battle(TrapDuel):
+    def __init__(self, root, cards, source, case, *, replay, lp=1000):
+        super().__init__(root, cards, source, replay=replay, life=(8000, lp),
+                         cid=LAST_TURN, gate=GATE, handler=HANDLER)
+        self.lp = lp
+        self.row, self.attack, self.winner, self.reason, end, self.count = case
+        self.end = end - 11 if replay else end
+        self.attacker = self.rows[0][self.row]
 
     def check_attack(self):
         for player, slot, card, atk in ((0, 4, self.attacker, self.attack), (1, 2, self.defender, 1800)):

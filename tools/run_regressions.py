@@ -31,7 +31,7 @@ BATCHED = (
     "story_race",
 )
 SINGLE = (
-    "last_turn_battle", "replay_lp", "last_turn", "replay_turns", "replay_actions",
+    "traps", "last_turn_battle", "replay_lp", "last_turn", "replay_turns", "replay_actions",
     "duel_cleanup", "story_dispatch", "story_milestones", "story_exit", "reward_exit", *LANGUAGES,
 )
 
@@ -168,6 +168,7 @@ def output_error(job, output):
                              "shop cancellation, full intro, A and touch skips, value 1333 preserves hands",
             "adhoc": "receive queue wrap", "transition": "50 indices", "duel_cleanup": "3 deletion cases",
             "last_turn": "12 Last Turn records and replays", "last_turn_battle": "3 Last Turn battles and replays",
+            "traps": "Drop Off discarded the draw, 4 Fiend Comedian decisions, reserve 0",
             "replay_lp": "4 LP headers", "replay_turns": "8 list answers", "replay_actions": "18 notice cases",
             "story_scenes": "49 scenes, 287 pages", "story_maps": "42 original and 42 edited map changes",
             "story_credits": "14 exits", "story_dispatch": "177 handlers, one stop, 20 actor positions and angles",

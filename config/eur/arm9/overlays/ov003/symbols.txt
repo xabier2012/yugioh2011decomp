@@ -1049,7 +1049,7 @@ func_ov003_021a2480 kind:function(thumb,size=0x48) addr:0x021a2480
 func_ov003_021a24c8 kind:function(thumb,size=0x48) addr:0x021a24c8
 func_ov003_021a2510 kind:function(thumb,size=0x48) addr:0x021a2510
 func_ov003_021a2558 kind:function(thumb,size=0x48) addr:0x021a2558
-func_ov003_021a25a0 kind:function(thumb,size=0x48) addr:0x021a25a0
+Duel_FindHandInstance kind:function(thumb,size=0x48) addr:0x021a25a0
 func_ov003_021a25e8 kind:function(thumb,size=0x2e) addr:0x021a25e8
 func_ov003_021a2618 kind:function(thumb,size=0x1e) addr:0x021a2618
 func_ov003_021a2638 kind:function(thumb,size=0x190) addr:0x021a2638
@@ -1414,7 +1414,7 @@ func_ov003_021ba82c kind:function(thumb,size=0xc0) addr:0x021ba82c
 func_ov003_021ba8ec kind:function(thumb,size=0x24) addr:0x021ba8ec
 func_ov003_021ba910 kind:function(thumb,size=0x3c) addr:0x021ba910
 func_ov003_021ba94c kind:function(thumb,size=0x60) addr:0x021ba94c
-func_ov003_021ba9ac kind:function(thumb,size=0x18) addr:0x021ba9ac
+Duel_CanSendDeckToGraveyard kind:function(thumb,size=0x18) addr:0x021ba9ac
 func_ov003_021ba9c4 kind:function(thumb,size=0x68) addr:0x021ba9c4
 func_ov003_021baa2c kind:function(thumb,size=0x44) addr:0x021baa2c
 func_ov003_021baab0 kind:function(thumb,size=0x64) addr:0x021baab0
@@ -1423,7 +1423,7 @@ func_ov003_021bab50 kind:function(thumb,size=0xc) addr:0x021bab50
 func_ov003_021bab5c kind:function(thumb,size=0x5c) addr:0x021bab5c
 func_ov003_021babb8 kind:function(thumb,size=0x30) addr:0x021babb8
 func_ov003_021babe8 kind:function(thumb,size=0x18) addr:0x021babe8
-func_ov003_021bac00 kind:function(thumb,size=0x32) addr:0x021bac00
+Duel_CanBanishFromGraveyard kind:function(thumb,size=0x32) addr:0x021bac00
 func_ov003_021bac34 kind:function(thumb,size=0x13c) addr:0x021bac34
 func_ov003_021bad70 kind:function(thumb,size=0x2c) addr:0x021bad70
 func_ov003_021bad9c kind:function(thumb,size=0x94) addr:0x021bad9c
@@ -1582,6 +1582,7 @@ func_ov003_021c6e98 kind:function(thumb,size=0x22) addr:0x021c6e98
 func_ov003_021c6ebc kind:function(thumb,size=0x24) addr:0x021c6ebc
 func_ov003_021c6ee0 kind:function(thumb,size=0x158) addr:0x021c6ee0
 func_ov003_021c7038 kind:function(thumb,size=0x30) addr:0x021c7038
+func_ov003_021c7098 kind:function(thumb,size=0x6c) addr:0x021c7098
 func_ov003_021c7104 kind:function(thumb,size=0x12) addr:0x021c7104
 func_ov003_021c7118 kind:function(thumb,size=0x140) addr:0x021c7118
 func_ov003_021c7258 kind:function(thumb,size=0x22) addr:0x021c7258
@@ -1707,6 +1708,9 @@ func_ov003_021d1300 kind:function(thumb,size=0xaac) addr:0x021d1300
 func_ov003_021d1dac kind:function(thumb,size=0x19c) addr:0x021d1dac
 func_ov003_021d1f48 kind:function(thumb,size=0x3c) addr:0x021d1f48
 func_ov003_021d1f84 kind:function(thumb,size=0x110) addr:0x021d1f84
+func_ov003_021d2094 kind:function(thumb,size=0xa4) addr:0x021d2094
+func_ov003_021d2138 kind:function(thumb,size=0xe) addr:0x021d2138
+func_ov003_021d2148 kind:function(thumb,size=0x20) addr:0x021d2148
 func_ov003_021d219c kind:function(thumb,size=0x14) addr:0x021d219c
 func_ov003_021d21b0 kind:function(thumb,size=0x1a) addr:0x021d21b0
 func_ov003_021d2264 kind:function(thumb,size=0xb0) addr:0x021d2264
@@ -2694,8 +2698,8 @@ func_ov003_021f57b9_unk kind:function(thumb,size=0x0,unknown) addr:0x021f57b8
 func_ov003_021f57f5_unk kind:function(thumb,size=0x0,unknown) addr:0x021f57f4
 func_ov003_021f58b9_unk kind:function(thumb,size=0x0,unknown) addr:0x021f58b8
 func_ov003_021f58d1_unk kind:function(thumb,size=0x0,unknown) addr:0x021f58d0
-func_ov003_021f591d_unk kind:function(thumb,size=0x0,unknown) addr:0x021f591c
-func_ov003_021f596d_unk kind:function(thumb,size=0x0,unknown) addr:0x021f596c
+Duel_CheckDropOffActivation kind:function(thumb,size=0x50) addr:0x021f591c
+Duel_CheckFiendComedianActivation kind:function(thumb,size=0x68) addr:0x021f596c
 Duel_CheckLastTurnActivation kind:function(thumb,size=0x48) addr:0x021f59d4
 func_ov003_021f5a1d_unk kind:function(thumb,size=0x0,unknown) addr:0x021f5a1c
 func_ov003_021f5a71_unk kind:function(thumb,size=0x0,unknown) addr:0x021f5a70
@@ -3817,8 +3821,8 @@ func_ov003_02214c01_unk kind:function(thumb,size=0x0,unknown) addr:0x02214c00
 func_ov003_02214c1d_unk kind:function(thumb,size=0x0,unknown) addr:0x02214c1c
 func_ov003_02214c35_unk kind:function(thumb,size=0x0,unknown) addr:0x02214c34
 func_ov003_02214d69_unk kind:function(thumb,size=0x0,unknown) addr:0x02214d68
-func_ov003_02214dc1_unk kind:function(thumb,size=0x0,unknown) addr:0x02214dc0
-func_ov003_02214de9_unk kind:function(thumb,size=0x0,unknown) addr:0x02214de8
+func_ov003_02214dc0 kind:function(thumb,size=0x26) addr:0x02214dc0
+func_ov003_02214de8 kind:function(thumb,size=0xfc) addr:0x02214de8
 func_ov003_02214ee4 kind:function(thumb,size=0x128) addr:0x02214ee4
 func_ov003_0221500d_unk kind:function(thumb,size=0x0,unknown) addr:0x0221500c
 func_ov003_02215109_unk kind:function(thumb,size=0x0,unknown) addr:0x02215108
@@ -5461,6 +5465,7 @@ func_ov003_02259a64 kind:function(thumb,size=0x20) addr:0x02259a64
 func_ov003_02259a84 kind:function(thumb,size=0x16) addr:0x02259a84
 func_ov003_02259ac0 kind:function(thumb,size=0x32) addr:0x02259ac0
 func_ov003_02259b20 kind:function(thumb,size=0x16) addr:0x02259b20
+func_ov003_02259b88 kind:function(thumb,size=0x40) addr:0x02259b88
 func_ov003_02259bc8 kind:function(thumb,size=0x28) addr:0x02259bc8
 func_ov003_02259c4c kind:function(thumb,size=0x10c) addr:0x02259c4c
 func_ov003_02259d58 kind:function(thumb,size=0xc) addr:0x02259d58
@@ -6798,8 +6803,6 @@ gDuelState kind:bss addr:0x0229ac94
 data_ov003_0229ac98 kind:bss addr:0x0229ac98
 data_ov003_0229ac9c kind:bss addr:0x0229ac9c
 data_ov003_0229aca0 kind:bss addr:0x0229aca0
-data_ov003_0229aca4 kind:bss addr:0x0229aca4
-data_ov003_0229aca8 kind:bss addr:0x0229aca8
 data_ov003_0229acac kind:bss addr:0x0229acac
 data_ov003_0229acb0 kind:bss addr:0x0229acb0
 data_ov003_0229acb4 kind:bss addr:0x0229acb4

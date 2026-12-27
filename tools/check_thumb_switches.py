@@ -41,6 +41,7 @@ def main():
     cpu.hook_add(UC_HOOK_MEM_READ, read)
     functions = cases = pads = 0
     counts = Counter()
+    fiend_targets = []
     for name, address, code, tables in switches():
         functions += 1
         # Overlays reuse addresses. Discard translated blocks from previous images.
@@ -60,8 +61,13 @@ def main():
                 label = f"{name} +{table.offset:#x} slot {slot}"
                 expect(label + " load", reads, [(address + table.offset + slot * table.width, table.width)])
                 expect(label + " destination", cpu.reg_read(UC_ARM_REG_PC), address + target)
+                if name == "func_ov003_02214de8":
+                    fiend_targets.append(cpu.reg_read(UC_ARM_REG_PC))
                 cases += 1
-    expect("European Thumb switches", (functions, counts[1], counts[2], pads, cases), (380, 121, 330, 54, 4106))
+    # Stages 0x7C through 0x80 use five signed halfwords at 0x02214E02.
+    expect("Fiend Comedian stages", fiend_targets,
+           [0x02214EBA, 0x02214E50, 0x02214E48, 0x02214E32, 0x02214E0C])
+    expect("European Thumb switches", (functions, counts[1], counts[2], pads, cases), (381, 121, 331, 54, 4111))
     print(f"{functions} functions, {counts[1]} byte tables, {counts[2]} halfword tables, "
           f"{pads} padding bytes, {cases} loads and destinations OK")
 

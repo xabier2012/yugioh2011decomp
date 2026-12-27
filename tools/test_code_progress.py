@@ -252,7 +252,7 @@ def test_title_menu_range():
     ("ov003", 0x021A1430, 0x021A1460),
     ("ov003", 0x021A1F9C, 0x021A1FAC),
     ("ov003", 0x021A220C, 0x021A241C),
-    ("ov003", 0x021A25E8, 0x021A2616),
+    ("ov003", 0x021A25A0, 0x021A2616),
     ("ov003", 0x021A32B4, 0x021A3320),
     ("ov003", 0x021A36EC, 0x021A3800),
     ("ov003", 0x021A7B7C, 0x021A7BC4),
@@ -263,6 +263,8 @@ def test_title_menu_range():
     ("ov003", 0x021B1FA4, 0x021B2094),
     ("ov003", 0x021B22F8, 0x021B2338),
     ("ov003", 0x021B93CC, 0x021B945C),
+    ("ov003", 0x021BA9AC, 0x021BA9C4),
+    ("ov003", 0x021BAC00, 0x021BAC32),
     ("ov003", 0x021BB0DC, 0x021BB128),
     ("ov003", 0x021BC224, 0x021BC254),
     ("ov003", 0x021BC4B8, 0x021BC918),
@@ -281,6 +283,7 @@ def test_title_menu_range():
     ("ov003", 0x021C2760, 0x021C28B4),
     ("ov003", 0x021C3BC8, 0x021C4154),
     ("ov003", 0x021C479C, 0x021C47CC),
+    ("ov003", 0x021C7098, 0x021C7104),
     ("ov003", 0x021C7600, 0x021C7626),
     ("ov003", 0x021CF75C, 0x021CF768),
     ("ov003", 0x021CF834, 0x021CF898),
@@ -292,10 +295,9 @@ def test_title_menu_range():
     ("ov003", 0x021D3E78, 0x021D6CA4),
     ("ov003", 0x021D6D34, 0x021D6D98),
     ("ov003", 0x021DE730, 0x021DE740),
-    ("ov003", 0x021F59D4, 0x021F5A1C),
+    ("ov003", 0x021F591C, 0x021F5A1C),
     ("ov003", 0x021FDFCC, 0x021FE01C),
     ("ov003", 0x02214860, 0x02214904),
-    ("ov003", 0x02214EE4, 0x0221500C),
     ("ov003", 0x02239EF0, 0x0223A2A8),
     ("ov003", 0x02243A9C, 0x02243AA8),
     ("ov003", 0x02243B9C, 0x0224401C),
@@ -315,6 +317,7 @@ def test_title_menu_range():
     ("ov003", 0x02258FA8, 0x02258FD0),
     ("ov003", 0x0225965C, 0x02259878),
     ("ov003", 0x02259A0C, 0x02259A4E),
+    ("ov003", 0x02259B88, 0x02259BC8),
     ("ov003", 0x0225A238, 0x0225A8B4),
     ("ov003", 0x0225BF24, 0x0225BF30),
     ("ov003", 0x0225C1F0, 0x0225C25C),
@@ -414,8 +417,12 @@ def test_menu_destinations(module, first, end):
     (0x021C6D90, 0x021C6DD6),
     (0x021C6DD8, 0x021C6E96),
     (0x021C6E98, 0x021C6EBA),
+    (0x02214DE8, 0x0221500C),
+    (0x02214DC0, 0x02214DE6),
+    (0x021D2148, 0x021D2168),
+    (0x021D2094, 0x021D2146),
 ])
-def test_hand_command_wrappers(first, end):
+def test_thumb_ranges_with_halfword_padding(first, end):
     # Only one halfword of alignment separates adjacent Thumb ranges.
     assert cp.ownership("ov003", cp.Symbol(first - 2), 2) == "unclassified"
     assert cp.ownership("ov003", cp.Symbol(first), end - first) == "game"

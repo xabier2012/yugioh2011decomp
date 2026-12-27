@@ -1964,6 +1964,12 @@ def check_duel_frame_relocations(start, image, records, ranges=DUEL_FRAME_RANGES
 
 # Thumb duel setup, expiry and opening functions, stopping before each literal pool.
 DUEL_CLOCK_CODE = (
+    # Drop Off and Fiend Comedian. Skip Fiend Comedian's five signed switch offsets.
+    (0x021C7098, 0x021C7100), (0x021D2094, 0x021D212A),
+    (0x021D2138, 0x021D2146), (0x021D2148, 0x021D2168),
+    (0x021F591C, 0x021F5966), (0x021F596C, 0x021F59C8),
+    (0x02214DC0, 0x02214DE6), (0x02214DE8, 0x02214E02),
+    (0x02214E0C, 0x02214EC6), (0x02259B88, 0x02259BC8),
     # Last Turn callbacks, effect lookup, field scans and selected card.
     # Skip the inline switch tables and the lookup's two internal literal pools.
     (0x021CF75C, 0x021CF768), (0x021D2FC4, 0x021D3148),

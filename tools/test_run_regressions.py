@@ -9,7 +9,7 @@ import run_regressions as runs
 def test_full_matrix():
     jobs = runs.plan("full", "emu")
     assert len(runs.LINKS) == len(set(runs.LINKS)) == 19
-    assert len(jobs) == 362
+    assert len(jobs) == 381
     writes, = [job for job in jobs if job.name == "story_writes"]
     assert writes.links == runs.STORY and "--all-languages" in writes.args
     assert runs.output_error(writes, "\n".join(f"{link} OK (jegfisk)" for link in writes.links))
@@ -57,6 +57,11 @@ def test_race_edge_requires_both_placement_checks():
 
 def test_incomplete_results():
     jobs = {job.name: job for job in runs.plan("full", "emu")}
+    traps = jobs["traps.eur"]
+    result = "build/eur OK: Drop Off discarded the draw, 4 Fiend Comedian decisions, reserve 0"
+    assert not runs.output_error(traps, result)
+    assert runs.output_error(traps, result.replace("reserve 0", "reserve 1"))
+    assert runs.output_error(traps, result.replace("Drop Off discarded the draw, ", ""))
     assert not runs.output_error(jobs["tests"], "12 passed")
     for result in ("", "0 passed", "12 passed, 1 skipped", "SKIPPED module\n12 passed"):
         assert runs.output_error(jobs["tests"], result)

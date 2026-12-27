@@ -35,8 +35,12 @@ ARM checks. Use `--suite melonds` with `--emulator` for the emulator checks alon
 
 | Group | Coverage |
 | --- | --- |
-| Python and ARM | 349 jobs including pytest, Thumb switches and the checks across the reference link, mod and 17 [shift layouts](../tools/link_layout.py). Selected transitions and replay startup paths run on subsets. Scenes, credits and maps use all seven script languages. |
+| Python and ARM | 368 jobs including pytest, Thumb switches and the checks across the reference link, mod and 17 [shift layouts](../tools/link_layout.py). Selected transitions and replay startup paths run on subsets. Scenes, credits and maps use all seven script languages. |
 | melonDS | 13 serial jobs covering a shop duel, the opening race straight, boots, title selection, replay deletion, decks, turns, Last Turn, trade, map edits, credits and Continue. |
+
+Use `--first traps.eur` to prioritize [Drop Off and Fiend Comedian](shift.md#change-the-fiend-comedian-deck-requirement).
+All 19 links check the discard and four activation decisions with the
+original rule. Test the stricter comparison separately with `--reserve 1`.
 
 Use `--first story_race.eur` for the [story course selector](formats/rpg_ws.md#change-a-story-race)
 and [clock](formats/rpg_ws.md#change-a-story-time-limit) on the first four
@@ -90,3 +94,8 @@ The trade check uses timed inputs to walk to a save point. It runs last in
 the default emulator queue to reduce overlap with CPU jobs. If it times out,
 keep the failure log and use the isolated command above to check all three
 links again. Compare the last completed link and the screen that timed out.
+The log gives elapsed seconds per screen on each boot. While waiting for
+the first radar, the driver can press A once more if both parts of the
+selected Story menu remain visible after 2.2 seconds. It still requires
+the radar and both saved copies. A timeout reports the last rectangle
+checksum and the resumed marker if detected.

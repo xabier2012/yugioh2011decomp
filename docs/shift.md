@@ -4924,6 +4924,80 @@ in memory per link on the base, `shift-ov003` and `shift-handoff`
 builds. These included a changed mode, selection count, player check,
 retry result, turn increment and guard write.
 
+#### Change the Fiend Comedian deck requirement
+
+The [three adjacent checks](../src/ov003/duel_last_turn.c) run when
+the field controller tests a trap for activation. Fiend Comedian
+(CID 0x151D) needs at least one card in the opposing graveyard. The
+original rule allows the player's deck to run out if the effect sends
+as many cards as there are in that graveyard. To require a spare card,
+change the final comparison in `Duel_CheckFiendComedianActivation`.
+
+1. Start with a [configured checkout](../INSTALL.md). Run `ninja sha1`
+   and `python tools/check_traps.py build/eur`.
+2. Change `deckCount >=` to `deckCount >` in that one function. Leave
+   the empty graveyard and field checks in place.
+3. Run the following commands. The option tells the test what to expect.
+   The compiled C comparison determines the result.
+
+```sh
+ninja mod
+python tools/check_traps.py build/eur/mod --reserve 1
+python tools/check_last_turn_battle.py build/eur/mod
+```
+
+| Cards in own deck | Cards in opposing graveyard | Original | With one card in reserve |
+| --- | --- | --- | --- |
+| 1 | 0 | Stays set | Stays set |
+| 1 | 1 | Activates | Stays set |
+| 2 | 1 | Activates | Activates |
+| 1 | 2 | Stays set | Stays set |
+
+4. Restore the original `>=`. Run `ninja mod sha1` and
+   `python tools/check_traps.py build/eur/mod`. The unmodified build
+   fails the reserve-one check and the edited build fails the default
+   check. The edit changed one byte in decompressed overlay 3, at the
+   branch at 0x021F59C0. This example keeps the code size fixed.
+
+**What the test exercises.** The [ARM check](../tools/check_traps.py)
+uses the same field inputs as the [Last Turn battle](#last-turn-with-a-defender).
+Side 1 summons a defender and sets the trap in slot 7. At the turn change
+the test moves cards from the ends of the decks to their owners' empty
+graveyards to set up the four cases. It preserves draw order and card
+instances. The controller checks the trap at update 138. When available,
+the test accepts the prompt and chooses the slot. The controller rechecks
+eligibility, then submits the request at update 144. When unavailable,
+the trap stays set through Standby and no request is submitted.
+
+Separate checks supply the field and the effect source to both the
+callback and dispatcher. They cover both sides, both turn owners,
+unsigned count limits and field restrictions. Imperial Iron Wall or
+Dimension Fortress Weapon on either side blocks activation. Kycoo
+blocks it on the opposing side. Necrovalley blocks it unless the opponent
+has Gravekeeper's Chief. These observations refer to the tested field
+states. The controller test stops before the coin toss.
+
+#### Drop Off and the drawn card
+
+[Drop Off](../src/ov003/duel_last_turn.c) (CID 0x151C) uses the same
+opening with a different trap. The controller draws the sixth card on
+side 0's turn without staging either pile. The response queue records
+event 27 and a packed value. The low nine bits identify the instance,
+bit 9 gives the side and bit 10 must be clear. Notification 26 reports
+the transfer. It is separate from the event number used by the condition.
+
+At update 135 the test checks the draw, the queued event and the new
+hand entry. It accepts the response and selects the trap. At update 169
+the original five cards remain in order and the drawn instance is in
+the graveyard. The condition itself checks for an instance in hand.
+Supplying an older card's instance can also pass that check. The draw
+path supplies the specific card.
+
+Both tests run linked code with in-memory decks, supplied player inputs
+and intercepted genre file reads. They do not prove an emulator playthrough
+or the AI's choice. For the callback addresses and relocation checks see
+[the overlay 3 fixes](dsd_fixes.md#drop-off-and-fiend-comedian).
+
 #### Last Turn and the replay result
 
 Run the [Last Turn check](../tools/check_last_turn.py) with Unicorn 2.1.4.

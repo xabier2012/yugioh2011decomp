@@ -36,11 +36,15 @@ ARM checks. Use `--suite melonds` with `--emulator` for the emulator checks alon
 | Group | Coverage |
 | --- | --- |
 | Python and ARM | 368 jobs including pytest, Thumb switches and the checks across the reference link, mod and 17 [shift layouts](../tools/link_layout.py). Selected transitions and replay startup paths run on subsets. Scenes, credits and maps use all seven script languages. |
-| melonDS | 13 serial jobs covering a shop duel, the opening race straight, boots, title selection, replay deletion, decks, turns, Last Turn, trade, map edits, credits and Continue. |
+| melonDS | 14 serial jobs covering a shop duel, the opening race straight, boots, title selection, replay deletion, decks, turns, Last Turn, Drop Off, trade, map edits, credits and Continue. |
 
 Use `--first traps.eur` to prioritize [Drop Off and Fiend Comedian](shift.md#change-the-fiend-comedian-deck-requirement).
-All 19 links check the discard and four activation decisions with the
-original rule. Test the stricter comparison separately with `--reserve 1`.
+All 19 links check the discard and replay, four activation decisions and
+both coin faces with both answers. Test the stricter activation check with
+`--reserve 1` and the [reversed outcomes](shift.md#reverse-the-fiend-comedian-coin-outcomes)
+with `--reverse-coin` on their respective edited links.
+Use `--first drop-off` for the [saved replay](shift.md#drop-off-and-the-drawn-card)
+on the reference, shift-ov003 and shift-handoff links in melonDS.
 
 Use `--first story_race.eur` for the [story course selector](formats/rpg_ws.md#change-a-story-race)
 and [clock](formats/rpg_ws.md#change-a-story-time-limit) on the first four

@@ -4975,7 +4975,67 @@ unsigned count limits and field restrictions. Imperial Iron Wall or
 Dimension Fortress Weapon on either side blocks activation. Kycoo
 blocks it on the opposing side. Necrovalley blocks it unless the opponent
 has Gravekeeper's Chief. These observations refer to the tested field
-states. The controller test stops before the coin toss.
+states. The four activation cases stop before the toss. A separate set
+of duels checks the effect itself.
+
+#### Reverse the Fiend Comedian coin outcomes
+
+In [duel_traps.c](../src/ov003/duel_traps.c), `Duel_ResolveFiendComedian`
+uses a count of correct guesses. To banish cards on a miss, change only
+`gDuelSelectionResult.coinMatchCount != 0` to
+`gDuelSelectionResult.coinMatchCount == 0`. Keep the activation rule
+and the coin toss unchanged.
+
+1. Before editing, run `ninja sha1` and `python tools/check_traps.py build/eur`.
+2. Make the edit above, then run these commands from the configured checkout.
+
+```sh
+ninja mod
+python tools/check_traps.py build/eur/mod --reverse-coin
+python tools/check_last_turn_battle.py build/eur/mod
+```
+
+3. Restore `!= 0`, run `ninja mod sha1` and repeat
+   `python tools/check_traps.py build/eur/mod` without the option.
+
+| Guess | Original effect | Edited effect |
+| --- | --- | --- |
+| Correct | Banish all three opposing graveyard cards | Send the top three cards of your deck to your graveyard |
+| Incorrect | Send the top three cards of your deck to your graveyard | Banish all three opposing graveyard cards |
+
+The option changes the expected transfers only. Each build fails the
+other build's check. The edit changes one byte of the Thumb branch at
+0x02214E56 in overlay 3. Drop Off and the separate Last Turn battle
+still pass. This does not test growing the resolver.
+
+The [ARM test](../tools/check_traps.py) sets up four cards in the
+player's deck and three in the opposing graveyard at the turn change.
+Seeds 0xABC123 and 0x2199 keep the same opening play and produce faces
+0 and 1 respectively. Try both answers with each seed. At update 167
+the window callback reads the choice at +0x20 for query 9, prompt 56.
+The answer reaches `gDuelState.queryAnswer` (+0x3134). The game records
+actions 8 and 14 and makes one random draw with bound 2. The test
+observes the call without substituting a result. The halfwords at
+`gDuelSelectionResult` +6 and +8 give the face and the match count
+for this single toss.
+
+The resolver steps from 128 down to 124. Stage 125 repeats for each
+banished card, taking the last entry first and setting bit 19.
+The other path sends cards in draw order. The test checks the transfer
+events and both players' decks, graveyards and banished cards, including
+the spent trap. Standby starts at update 218 after banishing or 211
+after sending. This setup supplies player choices and stages piles.
+
+**Five-turn replay experiment.** On the original link, leave the trap
+set and end each Main Phase without playing another card. The opponent
+draws a seventh card on turn four. Discard hand index 4 at the hand
+limit, then activate the trap after the next draw. With seed 0xABC123
+this later toss gives face 1. In two separate melonDS replays, calling
+heads moved the discarded card to the banished pile. Calling tails
+left it in the graveyard and reduced the trap owner's deck from 32 to
+31. The 63 actions take 135 bytes. The saved replay occupies eight
+blocks. The automated test above covers the earlier, staged scenario.
+The reversed rule still needs an emulator check.
 
 #### Drop Off and the drawn card
 
@@ -4993,9 +5053,29 @@ the graveyard. The condition itself checks for an instance in hand.
 Supplying an older card's instance can also pass that check. The draw
 path supplies the specific card.
 
-Both tests run linked code with in-memory decks, supplied player inputs
-and intercepted genre file reads. They do not prove an emulator playthrough
-or the AI's choice. For the callback addresses and relocation checks see
+[Duel_ResolveDropOff](../src/ov003/duel_traps.c) looks up the same
+instance again before discarding it. The ARM test ends the duel by
+surrender at Main Phase 1 and records 31 actions in 66 bytes. Automatic
+playback consumes 30 actions in 65 bytes. It draws at update 128,
+activates at 136, discards at 161 and reports the result at 207.
+
+To see the discard in standalone Windows melonDS 1.1, substitute the
+path to the emulator and use a restored build.
+
+```sh
+python tools/check_melonds_replays.py C:/tools/melonDS.exe build/eur/mod --drop-off
+```
+
+The driver puts the recording in an isolated English save and opens
+Continue → Records → View Replays. It checks the title when the trap is
+set and again after the sixth card and the activation notice. The hand
+shrinks to five, the trap reaches the graveyard and YOU WIN precedes
+the return to the replay list. The screen does not identify the hidden
+card. The ARM check establishes its instance.
+
+These ARM tests use in-memory decks, supplied player inputs and
+intercepted genre file reads. Neither tests the AI's choice.
+For the callback addresses and relocation checks see
 [the overlay 3 fixes](dsd_fixes.md#drop-off-and-fiend-comedian).
 
 #### Last Turn and the replay result

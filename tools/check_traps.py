@@ -2,9 +2,10 @@
 
     python tools/check_traps.py build/eur build/eur/shift-ov003
     python tools/check_traps.py build/eur/mod --reserve 1
+    python tools/check_traps.py build/eur/mod --reverse-coin
 
 Use the field controller to set both traps. Drop Off runs through the discard.
-For Fiend Comedian, stage the pile sizes on turn two and stop before the toss.
+For Fiend Comedian, stage the pile sizes on turn two and follow both coin choices.
 Separate direct checks supply the source and field to test boundary conditions.
 """
 
@@ -15,16 +16,18 @@ from pathlib import Path
 from check_display_cells import ARGS, expect
 from check_duel_opening import Opening
 from check_last_turn import STRIDE, answer_prompt, instance
-from check_last_turn_battle import TrapDuel, battle_slots
-from check_replay_decks import Recorder, read_slots
+from check_last_turn_battle import TrapDuel, battle_slots, trap_opening
+from check_replay_actions import START
+from check_replay_decks import Recorder, check_log, position, read_slots, restore
 from check_replay_turns import PROFILE, WINDOW
 from unicorn import UC_HOOK_CODE
+from unicorn.arm_const import UC_ARM_REG_LR
 
 DROP_OFF, FIEND = 0x151C, 0x151D
 WALL, KYCOO, VALLEY, CHIEF, FORTRESS = 0x1EB2, 0x1480, 0x159D, 0x158B, 0x1F5C
 CALLBACKS = {
-    DROP_OFF: ("Duel_CheckDropOffActivation", "func_ov003_02214dc0"),
-    FIEND: ("Duel_CheckFiendComedianActivation", "func_ov003_02214de8"),
+    DROP_OFF: ("Duel_CheckDropOffActivation", "Duel_ResolveDropOff"),
+    FIEND: ("Duel_CheckFiendComedianActivation", "Duel_ResolveFiendComedian"),
 }
 
 
@@ -136,9 +139,126 @@ def seed(m, side, keep):
         m.store(base + 20, n)
 
 
-def play(root, cards, slots, cid, *, deck=None, grave=None, reserve=0):
-    source = Recorder(root, cards)
-    source.header(slots, turn=1, profile=PROFILE)
+def resolve_fiend(m, reply, deck, grave, reverse, face):
+    """Choose a face through the window callback. The linked game rolls the coin."""
+    result = m.addr["gDuelSelectionResult"]
+    tosses, moves = [], []
+
+    def observe(cpu, pc, size, data):
+        caller = cpu.reg_read(UC_ARM_REG_LR) - m.addr["func_ov003_02259120"]
+        tosses.append((m.updates, caller, cpu.reg_read(ARGS[0])))
+
+    pc = m.addr["func_ov003_0219c98c"]
+    m.cpu.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc)
+    while m.updates < 260:
+        m.step()
+        if m.updates == 167:
+            expect("coin prompt", m.events, [(54, 9, 56, 0)])
+            expect("choice and player", (m.word(m.query + 0x2C), m.word(m.query + 0x30)), (9, 1))
+            m.cpu.mem_write(WINDOW, bytes(1024))
+            m.store(WINDOW + 4, 9)
+            m.store(WINDOW + 0x14, 1 - reply)
+            m.store(WINDOW + 0x20, reply)
+            m.call("func_ov003_0215c0c4", WINDOW, thumb=False)
+            expect("recorded answer", m.word(m.query + 0x34), reply)
+        if m.updates == 169:
+            expect("one random draw with bound 2", tosses, [(169, 0xC7, 2)])
+            expect("choice and toss actions", m.writers[-2:], [(168, 8, 1), (169, 14, 0)])
+        if m.updates == 170:
+            expect("coin notice", m.events, [(60, 79 | reply << 14, FIEND, face)])
+        if m.updates == 172:
+            expect("face and match count", struct.unpack("<HH", m.cpu.mem_read(result + 6, 4)),
+                   (face, int(reply == face)))
+        if m.word(m.query + 0x2C) == 3:
+            answer_prompt(m, False)
+        moves.extend((m.updates, *event[1:]) for event in m.events if event[0] == 26)
+        if m.events == [(5, 0, 1, 0)]:
+            break
+    else:
+        raise SystemExit("Fiend Comedian did not reach Standby")
+
+    banish = (reply == face) != reverse
+    expect("Standby update", m.updates, 203 + 5 * grave if banish else 202 + 3 * grave)
+    own = m.piles[1][6:6 + deck]
+    previous = m.piles[1][6 + deck:]
+    other = m.piles[0][-grave:]
+    if banish:
+        removed = [card | 1 << 19 for card in reversed(other)]
+        sent = []
+        expected = [(178 + i * 5, instance(card), 16412 + (grave - 1 - i) * 64, 16414 + i * 64)
+                    for i, card in enumerate(removed)]
+        stages = [128, 127, 126] + [125] * (grave + 1) + [124]
+    else:
+        removed = []
+        sent = own[:grave]
+        expected = [(177 + i * 3, instance(card), 27, 16413 + (len(previous) + i) * 64)
+                    for i, card in enumerate(sent)]
+        stages = [128, 127, 126, 125, 124]
+    expected.append((m.updates - 19, instance(m.trap), 16399, 16413 + (len(previous) + len(sent)) * 64))
+    expect("card transfers", moves, expected)
+    expect("resolver stages", m.stages, stages)
+
+    def pile(side, count, offset, expected):
+        p = m.players + side * STRIDE
+        n = len(expected)
+        expect("pile size", m.word(p + count), n)
+        if n:
+            expect("packed entries", m.cpu.mem_read(p + offset, 4 * n), struct.pack(f"<{n}I", *expected))
+
+    pile(0, 16, 0x304, m.piles[0][6:-grave])
+    pile(0, 20, 0x55C, [] if removed else other)
+    pile(0, 28, 0x7B4, removed)
+    pile(1, 16, 0x304, own[len(sent):])
+    pile(1, 20, 0x55C, previous + sent + [m.trap])
+    pile(1, 28, 0x7B4, [])
+
+
+def record_drop_off(m, source, slots, header):
+    """Finish with a surrender at Main Phase 1 and replay the recorded actions."""
+    while m.updates < 211:
+        m.step()
+        if m.word(m.query + 0x2C) == 3:
+            answer_prompt(m, False)
+    expect("main phase input", m.events, [(4, 2, 0, 0)])
+    expect("surrendering player", m.word(m.query + 0x74), 0)
+    m.call("func_ov003_0224c4f4")
+    m.call("func_ov003_0219cf38", 0)
+    m.finish(0)
+    actions = trap_opening() + bytes([8, 0, 0x88, 0]) * 4 + bytes([17, 18])
+    struct.pack_into("<HH", header, 0x220, 8000, 8000)
+    header[START:START + len(actions)] = actions
+    check_log(m, header)
+    position(m, START + 66, 31)
+    data = bytes(m.cpu.mem_read(m.log, START + len(actions)))
+    source.cpu.mem_write(source.log, data)
+    source.store(source.config + 0x80, 13)
+    restore(source, slots, data)
+    return data, m.word(m.duel + 0x40)
+
+
+def replay_drop_off(root, cards, source, drawn, trap):
+    gate, handler = CALLBACKS[DROP_OFF]
+    m = TrapDuel(root, cards, source, replay=True, life=None, cid=DROP_OFF, gate=gate, handler=handler)
+    notices = []
+    while m.updates < 210:
+        m.step(end=m.updates == 209)
+        if m.updates > 120:
+            notices.extend((m.updates, event) for event in m.events if event[0] in (26, 75, 2))
+    expect("draw, activation, discard, trap and result", notices, [
+        (128, (26, drawn, 26, 342)), (136, (75, 1, 7, 1)), (161, (26, drawn, 342, 16412)),
+        (169, (26, trap, 16399, 16413)), (207, (2, 1, 13, 0)),
+    ])
+    position(m, START + 65, 30)
+    expect("remaining hand", m.cpu.mem_read(m.players + 0x124, 20), struct.pack("<5I", *m.piles[0][:5]))
+    expect("discard in graveyard", instance(m.word(m.players + 0x55C)), drawn)
+    check_log(m, m.initial)
+
+
+def play(root, cards, slots, cid, *, deck=None, grave=None, reserve=0, reply=None, reverse=False, face=0):
+    # Both shuffles place the trap first and the defender sixth. The coin lands on different faces.
+    source = Recorder(root, cards, seed=(0xABC123, 0x2199)[face])
+    header, offset = source.header(slots, turn=1, profile=PROFILE)
+    expect("action start", offset, START)
     gate, handler = CALLBACKS[cid]
     m = TrapDuel(root, cards, source, replay=False, life=None, cid=cid, gate=gate, handler=handler)
     drop = cid == DROP_OFF
@@ -188,6 +308,11 @@ def play(root, cards, slots, cid, *, deck=None, grave=None, reserve=0):
         expect("original hand", m.cpu.mem_read(m.players + 0x124, 20), struct.pack("<5I", *m.piles[0][:5]))
         expect("hand and graveyard", (m.word(m.players + 12), m.word(m.players + 20)), (5, 1))
         expect("discarded instance", instance(m.word(m.players + 0x55C)), instance(sixth))
+        record = record_drop_off(m, source, slots, header)
+        replay_drop_off(root, cards, source, instance(sixth), instance(m.trap))
+        return record
+    if reply is not None:
+        resolve_fiend(m, reply, deck, grave, reverse, face)
 
 
 def main():
@@ -195,6 +320,7 @@ def main():
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--reserve", type=int, choices=(0, 1), default=0,
                         help="minimum cards left in the deck if Fiend Comedian sends cards")
+    parser.add_argument("--reverse-coin", action="store_true", help="expect the edited rule that banishes on a miss")
     args = parser.parse_args()
     cards, _, archives, slots = read_slots(args.links[0] / "yugioh2011_eur.nds")
     drop = battle_slots(cards, archives, slots, DROP_OFF)
@@ -205,7 +331,13 @@ def main():
         play(root, cards, drop, DROP_OFF)
         for deck, grave in ((1, 0), (1, 1), (2, 1), (1, 2)):
             play(root, cards, fiend, FIEND, deck=deck, grave=grave, reserve=args.reserve)
-        print(f"{root} OK: Drop Off discarded the draw, 4 Fiend Comedian decisions, reserve {args.reserve}")
+        for face in (0, 1):
+            for reply in (0, 1):
+                play(root, cards, fiend, FIEND, deck=4, grave=3, reserve=args.reserve,
+                     reply=reply, reverse=args.reverse_coin, face=face)
+        outcome = "miss" if args.reverse_coin else "match"
+        print(f"{root} OK: Drop Off discard and replay, 4 Fiend Comedian decisions, reserve {args.reserve}, "
+              f"both coin faces and choices, banish on {outcome}")
 
 
 if __name__ == "__main__":

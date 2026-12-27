@@ -98,7 +98,7 @@ class LastTurn(Turns):
         self.genre_reads = []
         self.entry = self.addr["data_ov003_0229a7fc"]
         self.effects = self.addr["data_ov003_0229a9fc"]
-        self.dispatch = self.addr["data_ov003_0229aafc"]
+        self.dispatch = self.addr["gDuelEffectDispatch"]
         self.head = self.addr["data_ov003_0229acd2"] + 20 * 11 + STRIDE * self.first
         self.trace = []
         self.stages = []

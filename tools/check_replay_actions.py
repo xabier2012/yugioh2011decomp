@@ -42,7 +42,9 @@ class Duel(Opening):
         read = source.cpu.mem_read
         self.first = source.word(source.setup + 0x28)
         seed, side = struct.unpack("<2I", read(source.setup, 8))
-        expect("initial setup", (seed, side, self.first), (0xABC123, 1, source.word(source.game + 0xF88)))
+        # Both live recordings and replays opened from Records have a verified header.
+        recorded_seed = source.word(source.log + 0x218)
+        expect("initial setup", (seed, side, self.first), (recorded_seed, 1, source.word(source.game + 0xF88)))
         expect("mode and phase", (source.word(source.config + 0x80), source.word(source.config + 0x84)),
                (1, 17 if replay else 0))
         expect("player flags", read(source.config + 0x2D0, 2), b"\0\1")

@@ -865,7 +865,7 @@ class PhaseButtons:
         def passes(stage, step, first, *, effect=False):
             phase = stage - 1
             if effect:
-                check("initial effect response step", word(addr["data_ov003_0229aafc"] + 0x60), 11)
+                check("initial effect response step", word(addr["gDuelEffectDispatch"] + 0x60), 11)
             for i, side in enumerate((player, other)):
                 check("before draw pass", word(count), first + i)
                 prefix = ()

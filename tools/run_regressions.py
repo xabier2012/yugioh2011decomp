@@ -84,6 +84,7 @@ def emulator_jobs(exe):
     title = ("tools/check_melonds_title.py", exe, *(f"{link}/{ROM}" for link in PLAY), "--select")
     yield Job("title", title, PLAY, True)
     yield job("last-turn", "replays", PLAY, "--last-turn")
+    yield job("drop-off", "replays", PLAY, "--drop-off")
     for link in STORY:
         yield job(f"maps.{Path(link).name}", "credits", (link,), "--map-changes")
     yield job("credits", "credits", STORY)
@@ -147,6 +148,7 @@ def output_error(job, output):
             "delete": ("Guest2 through Guest6",),
             "decks": ("turn 100",),
             "last-turn": ("YOU LOSE and replay list",),
+            "drop-off": ("turns 1-2, Drop Off, six to five cards, YOU WIN and replay list",),
             "turns": ("YOU WIN and replay list",),
             "credits": ("pit01, pages", "both logos, automatic save, Continue and dae05"),
             "maps": ("7 views, original backgrounds", "7 views, edited backgrounds and actor paths"),
@@ -168,7 +170,8 @@ def output_error(job, output):
                              "shop cancellation, full intro, A and touch skips, value 1333 preserves hands",
             "adhoc": "receive queue wrap", "transition": "50 indices", "duel_cleanup": "3 deletion cases",
             "last_turn": "12 Last Turn records and replays", "last_turn_battle": "3 Last Turn battles and replays",
-            "traps": "Drop Off discarded the draw, 4 Fiend Comedian decisions, reserve 0",
+            "traps": "Drop Off discard and replay, 4 Fiend Comedian decisions, reserve 0, "
+                     "both coin faces and choices, banish on match",
             "replay_lp": "4 LP headers", "replay_turns": "8 list answers", "replay_actions": "18 notice cases",
             "story_scenes": "49 scenes, 287 pages", "story_maps": "42 original and 42 edited map changes",
             "story_credits": "14 exits", "story_dispatch": "177 handlers, one stop, 20 actor positions and angles",

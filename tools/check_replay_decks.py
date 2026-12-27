@@ -165,8 +165,9 @@ def playback(m, slots, record):
 
 
 class Recorder(Machine):
-    def __init__(self, root, cards):
+    def __init__(self, root, cards, *, seed=0xABC123):
         super().__init__(root, hooks=["File_Load", "Heap_Free", "Heap_Alloc", "Save_PackDeck", "Save_UnpackDeck"])
+        self.seed = seed
         self.cards = cards
         self.game = self.addr["gGameState"]
         self.config = self.addr["gDuelSetup"]
@@ -256,7 +257,7 @@ class Recorder(Machine):
             expected[dest:dest + size] = data
         # A nonzero even second word distinguishes the paired name
         # selector (parity) from the two-player selector (zero test).
-        expected[0x218:0x220] = struct.pack("<2I", 0xABC123, 2 if count == 4 else 1)
+        expected[0x218:0x220] = struct.pack("<2I", self.seed, 2 if count == 4 else 1)
         cpu.mem_write(self.addr["data_020b8bec"], bytes(expected[0x218:0x220]))
         self.store(self.state + 0x1A0, 123)
         run_stage(self, 1)

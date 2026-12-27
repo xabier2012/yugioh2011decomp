@@ -22,6 +22,8 @@ void Buttons_Update(void);
 void func_0205ad48(const void *source, u32 *identity);
 // Loads an ARM9 overlay through the file reader at 0x02036C3C.
 BOOL func_02036d28(s32 id);
+s32 Duel_FindHandInstance(s32 side, u32 instance);
+BOOL Duel_CanBanishFromGraveyard(s32 side, s32 owner);
 s32 Overlay31_RunThreeStages(void);
 
 #endif // FUNCTIONS_H

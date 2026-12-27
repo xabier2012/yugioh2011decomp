@@ -40,7 +40,7 @@ class HandSelection(HandChecks):
         self.players = addr["gDuelState"]
         self.query = query_state(addr)
         self.response = addr["data_ov003_0229de14"]
-        self.result = addr["data_ov003_0229de94"]
+        self.result = addr["gDuelSelectionResult"]
         self.queue = addr["data_ov003_0229a360"] + 8
         self.commands = addr["data_ov003_02299b68"]
         self.scans = []
@@ -278,7 +278,7 @@ class HandSelection(HandChecks):
         target = viewer if own else viewer ^ 1
         cards = [0x1DA5, 0xD48, 0x14FD, 0xED9, 0x14FE, 0x110E, 0x1CCB, 0x1504, 0xDC0, 0xF08]
         self.deal(viewer, (cards, cards), first=3)
-        ctx, stage = TEMP + 0x800, m.addr["data_ov003_0229aafc"] + 0x70
+        ctx, stage = TEMP + 0x800, m.addr["gDuelEffectDispatch"] + 0x70
         m.store(ctx, MIRROR | viewer << 16)
         m.store(stage, 128)
         if own:

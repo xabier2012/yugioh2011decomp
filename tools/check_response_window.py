@@ -497,7 +497,7 @@ class ResponseWindow:
         state = addr["data_ov003_0229abfc"]
         step = state + 0x58
         # The World runs both responses from its own state machine.
-        counter = addr["data_ov003_0229aafc"] + 0x60 if effect else state + 0x5C
+        counter = addr["gDuelEffectDispatch"] + 0x60 if effect else state + 0x5C
         count = addr["data_ov003_022943f8"] + 0x1A0
         cursor = addr["data_020b9904"]
         record = response_record(side, inspect)

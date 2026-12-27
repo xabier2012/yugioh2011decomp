@@ -263,14 +263,17 @@ typedef struct {
     /* 0x00C */ u32 handCount;
     /* 0x010 */ u32 deckCount;
     /* 0x014 */ u32 graveyardCount;
-    /* 0x018 */ u8 unk_018[0xB3C - 0x018];
+    /* 0x018 */ u8 unk_018[0x55C - 0x018];
+    /* 0x55C */ u32 graveyard[150];
+    /* 0x7B4 */ u8 unk_7B4[0xB3C - 0x7B4];
 } DuelPlayerState; // size 0xB3C
 
 typedef struct {
     /* 0x0000 */ DuelPlayerState players[2];
     /* 0x1678 */ u8 unk_1678[0x30B4 - 0x1678];
     /* 0x30B4 */ s32 activeSide;
-    /* 0x30B8 */ u8 unk_30B8[0x3138 - 0x30B8];
+    /* 0x30B8 */ u8 unk_30B8[0x3134 - 0x30B8];
+    /* 0x3134 */ u32 queryAnswer;
     /* 0x3138 */ s32 textTokenCount;
     /* 0x313C */ u32 textTokens[1]; // extent unknown
 } DuelState;

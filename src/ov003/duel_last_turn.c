@@ -3,6 +3,7 @@
 #pragma thumb on
 
 #include "ov003/duel_last_turn.h"
+#include "functions.h"
 #include "variables.h"
 
 #define DROP_OFF_EVENT 27
@@ -15,8 +16,6 @@ typedef struct {
 
 extern DuelResponseState gDuelResponse;
 
-extern s32 Duel_FindHandInstance(s32 side, u32 instance);
-extern BOOL Duel_CanBanishFromGraveyard(s32 side, s32 owner);
 extern BOOL Duel_CanSendDeckToGraveyard(s32 side);
 
 // A return value of 1 lets the dispatcher run a second check if present.

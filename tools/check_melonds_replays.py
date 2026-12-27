@@ -91,9 +91,26 @@ LAST_TURN = (
 )
 
 
+# The first title appears while setting the trap. Require it again after
+# the sixth card and the activation line, before the opponent's hand shrinks.
+DROP_OFF = (
+    LAST_TURN[0],
+    LAST_TURN[1],
+    ("Drop Off set", (97, 3, 155, 20), 0x29EEE33F, None),
+    LAST_TURN[3],
+    ("six cards", (56, 189, 200, 211), 0x8D691773, None),
+    LAST_TURN[4],
+    ("Drop Off activated", (97, 3, 155, 20), 0x29EEE33F, None),
+    ("five cards", (55, 189, 201, 211), 0x676D2A43, None),
+    ("trap in graveyard", (211, 293, 236, 328), 0x0A63E1DF, None),
+    ("YOU WIN", (68, 264, 188, 309), 0x99B7E934, None),
+    LAST_TURN[-1],
+)
+
+
 def play(root, count, playback=None):
     if playback:
-        actions = LAST_TURN if playback == "battle" else FIVE_TURNS
+        actions = {"battle": LAST_TURN, "drop": DROP_OFF, "turns": FIVE_TURNS}[playback]
         row = RECORDED[count][2]
     elif count:
         name, details, row = RECORDED[count]
@@ -177,6 +194,12 @@ def initial_save(link, count, playback=None, *, lp=1000):
             from check_last_turn_battle import CASES, battle_slots, record_battle
 
             record, turn = record_battle(link, cards, battle_slots(cards, archives, slots), CASES[0], lp=lp)
+        elif playback == "drop":
+            import check_traps
+            from check_last_turn_battle import battle_slots
+
+            cid = check_traps.DROP_OFF
+            record, turn = check_traps.play(link, cards, battle_slots(cards, archives, slots, cid), cid)
         elif playback:
             from check_replay_turns import capture
 
@@ -240,6 +263,8 @@ def check_replays(emulator, link, count=0, *, playback=None, lp=1000):
     result = f"{count} decks, {RECORDED[count][0]}, turn 100" if count else "Y B, Y A, Guest2 through Guest6"
     if playback == "battle":
         result = f"turns 1-2, Last Turn, {lp} LP in log, 1900 vs 1800, YOU LOSE and replay list"
+    elif playback == "drop":
+        result = "turns 1-2, Drop Off, six to five cards, YOU WIN and replay list"
     elif playback:
         result = "turns 1-5, Extra Turns, Sudden-death playoff, YOU WIN and replay list"
     print(f"{link} melonDS OK: Continue, Records, {result}, {free} free blocks")
@@ -254,6 +279,8 @@ def main():
                        help="play a five-turn duel and verify the return")
     group.add_argument("--last-turn", dest="playback", action="store_const", const="battle",
                        help="play a two-turn duel with a set trap and a battle")
+    group.add_argument("--drop-off", dest="playback", action="store_const", const="drop",
+                       help="play a two-turn duel through the draw, discard and surrender")
     group.add_argument("--decks", action="store_true", help="show two recorded layouts instead of deleting a row")
     parser.add_argument("--last-turn-lp", type=int, help="defender LP in the prepared Last Turn recording")
     args = parser.parse_args()

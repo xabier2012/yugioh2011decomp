@@ -114,7 +114,7 @@ def resolve_draw_effect(buttons, update, passes, player, slot, files, events):
     active = addr["data_ov003_02299b60"]
     control = addr["data_ov003_0229a360"]
     effects = addr["data_ov003_0229a9fc"]
-    dispatch = addr["data_ov003_0229aafc"]
+    dispatch = addr["gDuelEffectDispatch"]
     entry = addr["data_ov003_0229a7fc"]
     window = addr["gDuelResponse"] + 0x18
     table = addr["data_ov003_0229d33c"]

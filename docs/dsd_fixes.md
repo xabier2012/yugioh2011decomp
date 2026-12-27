@@ -1366,6 +1366,15 @@ check if one exists. Neither row has one. Last Turn has one but returns
 link in one 256-byte unit with nine relocations. The original source
 file boundary is unknown.
 
+The [resolvers](../src/ov003/duel_traps.c) also link from C. The unit
+starts at 0x02214DC0 with `Duel_ResolveDropOff` (38 bytes, two calls).
+Two alignment bytes precede `Duel_ResolveFiendComedian` at 0x02214DE8
+(252 bytes, seven calls and five address literals). All 14 relocations
+match the delinked object. The next resolver, Last Turn, starts at
+0x02214EE4 and remains in the original object. The 150 graveyard words
+in the player layout span +0x55C up to the banished pile at +0x7B4.
+That spacing alone does not establish a gameplay limit.
+
 The four callbacks below had zero-size Thumb placeholders. On the old
 symbols preview these commands with `-n` before the subcommand.
 

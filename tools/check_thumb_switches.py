@@ -61,7 +61,7 @@ def main():
                 label = f"{name} +{table.offset:#x} slot {slot}"
                 expect(label + " load", reads, [(address + table.offset + slot * table.width, table.width)])
                 expect(label + " destination", cpu.reg_read(UC_ARM_REG_PC), address + target)
-                if name == "func_ov003_02214de8":
+                if name == "Duel_ResolveFiendComedian":
                     fiend_targets.append(cpu.reg_read(UC_ARM_REG_PC))
                 cases += 1
     # Stages 0x7C through 0x80 use five signed halfwords at 0x02214E02.

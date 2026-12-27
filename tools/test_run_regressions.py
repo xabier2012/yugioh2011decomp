@@ -9,12 +9,12 @@ import run_regressions as runs
 def test_full_matrix():
     jobs = runs.plan("full", "emu")
     assert len(runs.LINKS) == len(set(runs.LINKS)) == 19
-    assert len(jobs) == 381
+    assert len(jobs) == 382
     writes, = [job for job in jobs if job.name == "story_writes"]
     assert writes.links == runs.STORY and "--all-languages" in writes.args
     assert runs.output_error(writes, "\n".join(f"{link} OK (jegfisk)" for link in writes.links))
     assert len({job.args for job in jobs}) == len(jobs)
-    assert sum(job.emulator for job in jobs) == 13
+    assert sum(job.emulator for job in jobs) == 14
     assert jobs[-1].name == "trade"
     for check in (*runs.BATCHED, *runs.SINGLE):
         group = [job for job in jobs if job.name.startswith(check + ".")]
@@ -58,10 +58,17 @@ def test_race_edge_requires_both_placement_checks():
 def test_incomplete_results():
     jobs = {job.name: job for job in runs.plan("full", "emu")}
     traps = jobs["traps.eur"]
-    result = "build/eur OK: Drop Off discarded the draw, 4 Fiend Comedian decisions, reserve 0"
+    result = ("build/eur OK: Drop Off discard and replay, 4 Fiend Comedian decisions, reserve 0, "
+              "both coin faces and choices, banish on match")
     assert not runs.output_error(traps, result)
     assert runs.output_error(traps, result.replace("reserve 0", "reserve 1"))
-    assert runs.output_error(traps, result.replace("Drop Off discarded the draw, ", ""))
+    assert runs.output_error(traps, result.replace("Drop Off discard and replay, ", ""))
+    assert runs.output_error(traps, result.replace("on match", "on miss"))
+    drop = jobs["drop-off"]
+    assert drop.links == runs.PLAY and "--drop-off" in drop.args
+    output = "\n".join(f"{link} turns 1-2, Drop Off, six to five cards, YOU WIN and replay list" for link in drop.links)
+    assert not runs.output_error(drop, output)
+    assert runs.output_error(drop, output.replace("six to five cards", "", 1))
     assert not runs.output_error(jobs["tests"], "12 passed")
     for result in ("", "0 passed", "12 passed, 1 skipped", "SKIPPED module\n12 passed"):
         assert runs.output_error(jobs["tests"], result)

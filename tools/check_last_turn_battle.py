@@ -55,12 +55,18 @@ def battle_slots(cards, archives, slots, trap=LAST_TURN):
     return [slots[0], Slot(1, row, indices)]
 
 
-def actions(row):
-    first, second = bytes([0x88, 0, 8, 0]), bytes([8, 0, 0x88, 0])
+def trap_opening():
+    """Summon a defender, set slot 7, end the turn and activate on the draw."""
+    first = bytes([0x88, 0, 8, 0])
     summon = bytes([0x81, 4, 0x57, 1, 0x83, 11, 0x21])
     set_trap = bytes([0x83, 7, 0xB1, 0x83, 11, 0x71])
     opening = first * 3 + summon + first + set_trap + first + bytes([0x87, 5, 8, 0]) + first
     activate = bytes([8, 0, 0x88, 1, 0x83, 3, 0x71])
+    return opening + activate
+
+
+def actions(row):
+    first, second = bytes([0x88, 0, 8, 0]), bytes([8, 0, 0x88, 0])
     selection = second + bytes([0x83, 11, 0x21]) + second + bytes([9, row, 3, 11, 0x40])
     after_battle = {
         0: second + bytes([0x88, 0]),
@@ -68,7 +74,7 @@ def actions(row):
         6: bytes([6]) + first + bytes([0x88, 0]),
     }
     end = second * 2 + bytes([7, 5, 0x88, 0]) + second + bytes([18])
-    return opening + activate + selection + second * 6 + after_battle[row] + end
+    return trap_opening() + selection + second * 6 + after_battle[row] + end
 
 
 class TrapDuel(Turns):
@@ -96,7 +102,7 @@ class TrapDuel(Turns):
             expect("eligibility caller", cpu.reg_read(UC_ARM_REG_LR), self.addr["Duel_CheckEffectActivation"] + 0x7F)
             self.gate_calls.append(self.updates)
         elif name == self.handler:
-            self.stages.append(self.word(self.addr["data_ov003_0229aafc"] + 0x70))
+            self.stages.append(self.word(self.addr["gDuelEffectDispatch"] + 0x70))
         elif name == "func_ov003_021d32a0":
             args = tuple(cpu.reg_read(r) for r in ARGS[:3])
             if args[0] & 0xFFFF == self.cid:

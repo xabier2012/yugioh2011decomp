@@ -30,8 +30,9 @@ The field controller accepts the trap at 1,500 LP in the edited link and leaves
 it set in the original. Two [neighboring conditions](shift.md#change-the-fiend-comedian-deck-requirement)
 and their resolvers also link from C. A [Drop Off replay](shift.md#drop-off-and-the-drawn-card)
 shows the discard in melonDS. The [Fiend Comedian edit](shift.md#reverse-the-fiend-comedian-coin-outcomes)
-swaps the effects of a hit and a miss in ARM. Next, add a five-turn
-replay to the regression suite and check the edited outcome in melonDS.
+swaps the effects of a hit and a miss. [Two five-turn replays](shift.md#replay-fiend-comedian-in-melonds)
+show the change in melonDS after a hand-limit discard. Next, recover
+the adjacent Last Turn resolver and test which player discards first.
 A [deck redirect](formats/cards.md#change-narumis-opening-hand)
 changes Narumi's opening hand in ARM. Her [shop duel](formats/cards.md#duel-narumi-from-the-shop)
 shows the changed extra deck on turn 1 in melonDS. A [new story command](formats/rpg_ws.md#insert-a-write-before-a-wait)

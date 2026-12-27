@@ -7,6 +7,7 @@ import tempfile
 import time
 import zlib
 from contextlib import ExitStack
+from dataclasses import dataclass
 from pathlib import Path
 
 from check_display_cells import Machine, expect
@@ -51,7 +52,8 @@ DELETE = (
     ("Guest2", DETAIL, 0xF3AB01B5, "B"),
 )
 # Detail pane and list pixels, including the seven or eight blocks in row one.
-RECORDED = {2: ("Guest6", 0xC47C9EBC, 0xC7E6D251), 4: ("Team1", 0xCB5ADB7B, 0xB38022A6)}
+EIGHT_BLOCK_ROW = 0xB38022A6
+RECORDED = {2: ("Guest6", 0xC47C9EBC, 0xC7E6D251), 4: ("Team1", 0xCB5ADB7B, EIGHT_BLOCK_ROW)}
 
 
 # Native RGB crops from an English two-player replay. Require the turn digits
@@ -108,8 +110,45 @@ DROP_OFF = (
 )
 
 
+@dataclass(frozen=True)
+class CoinReplay:
+    reply: int
+    reverse: bool
+
+    @property
+    def banish(self):
+        # The fifth turn toss lands on heads in both builds.
+        return (self.reply == 1) != self.reverse
+
+    def steps(self):
+        choice = ("HEADS", 0x1FFFF98F) if self.reply else ("TAILS", 0x811D9BF2)
+        return (
+            FIVE_TURNS[0], FIVE_TURNS[1], FIVE_TURNS[2], *FIVE_TURNS[4:7],
+            ("discard in opposing graveyard", (21, 248, 45, 279), 0x00FDA93B, None),
+            LAST_TURN[4],
+            ("Fiend Comedian activated", (80, 3, 179, 20), 0x9C88CF7A, None),
+            (choice[0], (0, 362, 31, 383), choice[1], None),
+            ("resolved piles", (212, 298, 235, 325), 0x7C310057 if self.banish else 0x92DD9130, None),
+            LAST_TURN[-2], FIVE_TURNS[-1],
+        )
+
+    def pile_checks(self):
+        # Check both sides in the same frame as the spent trap.
+        if self.banish:
+            return (((0, 253, 19, 277), 0xAE51BB38), ((221, 345, 234, 356), 0x425D3BC2))
+        return (((21, 248, 45, 279), 0x00FDA93B), ((221, 345, 234, 356), 0xC263D2B8))
+
+    def result(self):
+        call = "heads" if self.reply else "tails"
+        effect = "banished, deck 32" if self.banish else "retained, deck 31"
+        return f"turns 1-5, Fiend Comedian, {call}, {effect}, YOU LOSE and replay list"
+
+
 def play(root, count, playback=None):
-    if playback:
+    if isinstance(playback, CoinReplay):
+        actions = playback.steps()
+        row = EIGHT_BLOCK_ROW
+    elif playback:
         actions = {"battle": LAST_TURN, "drop": DROP_OFF, "turns": FIVE_TURNS}[playback]
         row = RECORDED[count][2]
     elif count:
@@ -120,15 +159,18 @@ def play(root, count, playback=None):
     steps = (*OPEN, *actions, ("return to Records", HELP, 0x9AD98FE5, None))
     step = 0
     last = 0
+    retry_start = False
 
     def inspect(user, hwnd, image):
-        nonlocal step, last
+        nonlocal step, last, retry_start
         screen = image.crop((0, image.height - 2 * HEIGHT, WIDTH, image.height)).convert("RGB")
 
         def visible(index):
-            _, box, expected, button = steps[index]
+            label, box, expected, button = steps[index]
             if zlib.crc32(screen.crop(box).tobytes()) != expected:
                 return False
+            if label == "resolved piles":
+                return all(zlib.crc32(screen.crop(area).tobytes()) == crc for area, crc in playback.pile_checks())
             if button == "Down":
                 # The story title is visible behind the last unlock notice.
                 # Wait for the selected icon before leaving the notice step.
@@ -137,9 +179,17 @@ def play(root, count, playback=None):
             return True
 
         current = step
+        retrying = False
         if not visible(current):
             if playback and len(OPEN) < step < len(steps) - 1:
-                return  # Do not send input during the duel, even when a frame repeats.
+                # The menu can swallow A during its opening fade. Once the detail
+                # pane disappears, never resend it, even if the list returns.
+                if step != len(OPEN) + 1 or not retry_start:
+                    return
+                if not visible(len(OPEN)):
+                    retry_start = False
+                    return
+                retrying = True
             # During a fade a menu can be visible before it accepts input.
             # Only repeat on the previous screen, never during deletion.
             if not step or time.monotonic() - last < 3 or steps[step - 1][1] == QUESTION:
@@ -163,7 +213,12 @@ def play(root, count, playback=None):
             step += 1
             return
         key, scan = KEYS[button]
-        time.sleep(2 if current == 0 or button == "Down" else 0.9)
+        if playback and current == len(OPEN):
+            retry_start = not retrying
+        if retrying:
+            print("Replay list still visible before turn 1, retrying A once", flush=True)
+        else:
+            time.sleep(2 if current == 0 or button == "Down" else 0.9)
         if not user.PostMessageW(hwnd, 0x100, key, (scan << 16) | 1):
             raise ct.WinError(ct.get_last_error())
         time.sleep(0.09 if button in ("Down", "Right", "Up") else 0.17)
@@ -194,12 +249,17 @@ def initial_save(link, count, playback=None, *, lp=1000):
             from check_last_turn_battle import CASES, battle_slots, record_battle
 
             record, turn = record_battle(link, cards, battle_slots(cards, archives, slots), CASES[0], lp=lp)
-        elif playback == "drop":
+        elif playback == "drop" or isinstance(playback, CoinReplay):
             import check_traps
             from check_last_turn_battle import battle_slots
 
-            cid = check_traps.DROP_OFF
-            record, turn = check_traps.play(link, cards, battle_slots(cards, archives, slots, cid), cid)
+            if isinstance(playback, CoinReplay):
+                pair = battle_slots(cards, archives, slots, check_traps.FIEND)
+                record, turn = check_traps.record_fiend(link, cards, pair, playback.reply, playback.reverse)
+                expect("eight-block coin recording", len(record), 915)
+            else:
+                cid = check_traps.DROP_OFF
+                record, turn = check_traps.play(link, cards, battle_slots(cards, archives, slots, cid), cid)
         elif playback:
             from check_replay_turns import capture
 
@@ -244,7 +304,13 @@ def check_replays(emulator, link, count=0, *, playback=None, lp=1000):
             ("read", DIRECTORIES[0], DIR_SIZE), ("read", DIRECTORIES[1], DIR_SIZE),
             ("read", PROFILES[0], PROFILE_SIZE), ("read", STORIES[1], STORY_SIZE),
         ])
-        reads, free = {0: (169, 40), 2: (22, 183), 4: (23, 182)}[count]
+        # A long two-deck duel uses eight blocks, just like the four-deck fixture.
+        if count:
+            blocks = (len(records[0][0]) + 4 + 127) // 128
+            expect("replay blocks", blocks, 8 if count == 4 or isinstance(playback, CoinReplay) else 7)
+            reads, free = 15 + blocks, 190 - blocks
+        else:
+            reads, free = 169, 40
         retained = records if count else records[1:]
         expect("load reads", len(cart.transfers), reads)
         expect("replay count", machine.call("Save_CountType5"), len(retained))
@@ -265,6 +331,8 @@ def check_replays(emulator, link, count=0, *, playback=None, lp=1000):
         result = f"turns 1-2, Last Turn, {lp} LP in log, 1900 vs 1800, YOU LOSE and replay list"
     elif playback == "drop":
         result = "turns 1-2, Drop Off, six to five cards, YOU WIN and replay list"
+    elif isinstance(playback, CoinReplay):
+        result = playback.result()
     elif playback:
         result = "turns 1-5, Extra Turns, Sudden-death playoff, YOU WIN and replay list"
     print(f"{link} melonDS OK: Continue, Records, {result}, {free} free blocks")
@@ -281,12 +349,20 @@ def main():
                        help="play a two-turn duel with a set trap and a battle")
     group.add_argument("--drop-off", dest="playback", action="store_const", const="drop",
                        help="play a two-turn duel through the draw, discard and surrender")
+    group.add_argument("--fiend-comedian", action="store_true", help="play both calls after a hand-limit discard")
+    parser.add_argument("--reverse-coin", action="store_true", help="expect the edited rule with --fiend-comedian")
     group.add_argument("--decks", action="store_true", help="show two recorded layouts instead of deleting a row")
     parser.add_argument("--last-turn-lp", type=int, help="defender LP in the prepared Last Turn recording")
     args = parser.parse_args()
     if args.last_turn_lp is not None and (args.playback != "battle" or not 1 <= args.last_turn_lp <= 32767):
         parser.error("--last-turn-lp requires --last-turn and a value from 1 to 32767")
+    if args.reverse_coin and not args.fiend_comedian:
+        parser.error("--reverse-coin requires --fiend-comedian")
     for link in args.links:
+        if args.fiend_comedian:
+            for reply in (0, 1):
+                check_replays(args.emulator, link, 2, playback=CoinReplay(reply, args.reverse_coin))
+            continue
         counts = (2, 4) if args.decks else (2 if args.playback else 0,)
         for count in counts:
             check_replays(args.emulator, link, count, playback=args.playback, lp=args.last_turn_lp or 1000)

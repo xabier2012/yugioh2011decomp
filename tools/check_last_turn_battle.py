@@ -55,14 +55,16 @@ def battle_slots(cards, archives, slots, trap=LAST_TURN):
     return [slots[0], Slot(1, row, indices)]
 
 
-def trap_opening():
-    """Summon a defender, set slot 7, end the turn and activate on the draw."""
+def set_opening():
+    """Summon a defender, set slot 7 and end the turn."""
     first = bytes([0x88, 0, 8, 0])
     summon = bytes([0x81, 4, 0x57, 1, 0x83, 11, 0x21])
     set_trap = bytes([0x83, 7, 0xB1, 0x83, 11, 0x71])
-    opening = first * 3 + summon + first + set_trap + first + bytes([0x87, 5, 8, 0]) + first
-    activate = bytes([8, 0, 0x88, 1, 0x83, 3, 0x71])
-    return opening + activate
+    return first * 3 + summon + first + set_trap + first + bytes([0x87, 5, 8, 0]) + first
+
+
+def trap_opening():
+    return set_opening() + bytes([8, 0, 0x88, 1, 0x83, 3, 0x71])
 
 
 def actions(row):

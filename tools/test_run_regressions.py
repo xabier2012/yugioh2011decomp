@@ -9,12 +9,12 @@ import run_regressions as runs
 def test_full_matrix():
     jobs = runs.plan("full", "emu")
     assert len(runs.LINKS) == len(set(runs.LINKS)) == 19
-    assert len(jobs) == 382
+    assert len(jobs) == 383
     writes, = [job for job in jobs if job.name == "story_writes"]
     assert writes.links == runs.STORY and "--all-languages" in writes.args
     assert runs.output_error(writes, "\n".join(f"{link} OK (jegfisk)" for link in writes.links))
     assert len({job.args for job in jobs}) == len(jobs)
-    assert sum(job.emulator for job in jobs) == 14
+    assert sum(job.emulator for job in jobs) == 15
     assert jobs[-1].name == "trade"
     for check in (*runs.BATCHED, *runs.SINGLE):
         group = [job for job in jobs if job.name.startswith(check + ".")]
@@ -55,15 +55,26 @@ def test_race_edge_requires_both_placement_checks():
     assert runs.output_error(job, "\n".join(rows[:-1]))
 
 
+def test_coin_replays_require_both_calls_and_original_effects():
+    job, = runs.plan("melonds", "emu", ["fiend-comedian"])
+    assert job.links == (runs.BASE,) and "--fiend-comedian" in job.args
+    heads = "turns 1-5, Fiend Comedian, heads, banished, deck 32, YOU LOSE and replay list, 182 free blocks"
+    tails = "turns 1-5, Fiend Comedian, tails, retained, deck 31, YOU LOSE and replay list, 182 free blocks"
+    assert not runs.output_error(job, heads + "\n" + tails)
+    for result in (heads, tails, heads + heads, heads + tails.replace("31", "32"), heads.replace("182", "183") + tails):
+        assert runs.output_error(job, result)
+
+
 def test_incomplete_results():
     jobs = {job.name: job for job in runs.plan("full", "emu")}
     traps = jobs["traps.eur"]
     result = ("build/eur OK: Drop Off discard and replay, 4 Fiend Comedian decisions, reserve 0, "
-              "both coin faces and choices, banish on match")
+              "both coin faces and choices, 2 five-turn Fiend Comedian replays, banish on match")
     assert not runs.output_error(traps, result)
     assert runs.output_error(traps, result.replace("reserve 0", "reserve 1"))
     assert runs.output_error(traps, result.replace("Drop Off discard and replay, ", ""))
     assert runs.output_error(traps, result.replace("on match", "on miss"))
+    assert runs.output_error(traps, result.replace("2 five-turn Fiend Comedian replays, ", ""))
     drop = jobs["drop-off"]
     assert drop.links == runs.PLAY and "--drop-off" in drop.args
     output = "\n".join(f"{link} turns 1-2, Drop Off, six to five cards, YOU WIN and replay list" for link in drop.links)

@@ -71,7 +71,26 @@ def test_last_unlock_can_cover_the_story_menu(monkeypatch, count):
     replays.play(None, count)
 
 
-@pytest.mark.parametrize("playback, sequence", [("turns", replays.FIVE_TURNS), ("battle", replays.LAST_TURN)])
+def test_reverse_requires_coin_replay(monkeypatch):
+    monkeypatch.setattr("sys.argv", ["check", "emu", "link", "--drop-off", "--reverse-coin"])
+    with pytest.raises(SystemExit) as exc:
+        replays.main()
+    assert exc.value.code == 2
+
+
+@pytest.mark.parametrize("reply,reverse,banish", [(1, False, True), (0, False, False), (1, True, False), (0, True, True)])
+def test_coin_reversal_preserves_the_call(reply, reverse, banish):
+    coin = replays.CoinReplay(reply, reverse)
+    assert coin.banish is banish
+    assert coin.steps()[-4][0] == ("HEADS" if reply else "TAILS")
+    assert coin.steps()[-3][2] == (0x7C310057 if banish else 0x92DD9130)
+    assert coin.pile_checks()[1][1] == (0x425D3BC2 if banish else 0xC263D2B8)
+
+
+@pytest.mark.parametrize("playback, sequence", [
+    ("turns", replays.FIVE_TURNS), ("battle", replays.LAST_TURN), ("drop", replays.DROP_OFF),
+    *((coin, coin.steps()) for coin in (replays.CoinReplay(0, False), replays.CoinReplay(1, False))),
+])
 def test_playback_requires_each_frame_without_sending_duel_input(monkeypatch, playback, sequence):
     user = Mock()
     image = Mock(height=384)
@@ -82,9 +101,14 @@ def test_playback_requires_each_frame_without_sending_duel_input(monkeypatch, pl
     def window(root, seconds, inspect):
         def frame(step, *, corrupt=False):
             _, box, crc, _ = step
+            coin = isinstance(playback, replays.CoinReplay)
             regions = {box: crc ^ int(corrupt)}
             if box == replays.DETAIL:
-                regions[(15, 211, 217, 346)] = replays.RECORDED[2][2]
+                regions[(15, 211, 217, 346)] = 0xB38022A6 if coin else replays.RECORDED[2][2]
+            if step[0] == "resolved piles":
+                regions.update(playback.pile_checks())
+            if step[0] == "resolved piles" and damaged_box in regions:
+                regions[damaged_box] ^= 1
             if step[3] == "Down":
                 _, icon, selected, _ = replays.CONTINUE[4]
                 regions[icon] = selected
@@ -98,7 +122,7 @@ def test_playback_requires_each_frame_without_sending_duel_input(monkeypatch, pl
             assert frame(step)[1] == [replays.KEYS[step[3]][0]]
         for index, step in enumerate(sequence):
             if index == damaged:
-                assert frame(step, corrupt=True) == (None, [])
+                assert frame(step, corrupt=damaged_box is None) == (None, [])
                 break
             button = step[3]
             assert frame(step) == (None, [replays.KEYS[button][0]] if button else [])
@@ -107,9 +131,61 @@ def test_playback_requires_each_frame_without_sending_duel_input(monkeypatch, pl
         return done
 
     monkeypatch.setattr(replays, "run_window", window)
-    damaged = None
+    damaged = damaged_box = None
     replays.play(None, 2, playback)
     for damaged, step in enumerate(sequence):
         with pytest.raises(SystemExit) as exc:
             replays.play(None, 2, playback)
         assert str(exc.value) == f"timed out waiting for {step[0]}"
+    if isinstance(playback, replays.CoinReplay):
+        damaged = len(sequence) - 3
+        for damaged_box, _ in playback.pile_checks():
+            with pytest.raises(SystemExit, match="timed out waiting for resolved piles"):
+                replays.play(None, 2, playback)
+
+
+@pytest.mark.parametrize("left_list", [False, True])
+def test_retry_start_only_while_the_same_replay_is_selected(monkeypatch, left_list):
+    user = Mock()
+    image = Mock(height=384)
+    screen = image.crop.return_value.convert.return_value
+    now = 0
+    monkeypatch.setattr(replays, "time", SimpleNamespace(monotonic=lambda: now, sleep=lambda _: None))
+    monkeypatch.setattr(replays, "zlib", SimpleNamespace(crc32=lambda value: value))
+
+    def window(root, seconds, inspect):
+        nonlocal now
+
+        def frame(step, row=None):
+            _, box, crc, _ = step
+            regions = {box: crc, (15, 211, 217, 346): row}
+            if step[3] == "Down":
+                _, icon, selected, _ = replays.CONTINUE[4]
+                regions[icon] = selected
+            screen.crop.side_effect = lambda rect: Mock(tobytes=lambda: regions.get(rect))
+            user.reset_mock()
+            inspect(user, 1, image)
+            return [call.args[2] for call in user.PostMessageW.call_args_list if call.args[1] == 0x100]
+
+        start, first = replays.LAST_TURN[:2]
+        row = replays.RECORDED[2][2]
+        accept = [replays.KEYS["A"][0]]
+        for step in replays.OPEN:
+            frame(step)
+        assert frame(start, row) == accept
+        now = 2.9
+        assert frame(start, row) == []
+        if left_list:
+            assert frame(replays.LAST_TURN[3]) == []
+        now = 3
+        assert frame(start, row ^ 1) == []
+        assert frame(start, row) == ([] if left_list else accept)
+        now = 7
+        assert frame(start, row) == []
+        assert frame(first) == []
+        now = 11
+        assert frame(start, row) == []
+        return True
+
+    monkeypatch.setattr(replays, "run_window", window)
+    replays.play(None, 2, "battle")

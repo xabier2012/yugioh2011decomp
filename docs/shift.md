@@ -4995,7 +4995,9 @@ python tools/check_traps.py build/eur/mod --reverse-coin
 python tools/check_last_turn_battle.py build/eur/mod
 ```
 
-3. Restore `!= 0`, run `ninja mod sha1` and repeat
+3. To check the edited build in melonDS, run the second command in the
+   [replay guide](#replay-fiend-comedian-in-melonds) before restoring.
+4. Restore `!= 0`, run `ninja mod sha1` and repeat
    `python tools/check_traps.py build/eur/mod` without the option.
 
 | Guess | Original effect | Edited effect |
@@ -5026,16 +5028,45 @@ events and both players' decks, graveyards and banished cards, including
 the spent trap. Standby starts at update 218 after banishing or 211
 after sending. This setup supplies player choices and stages piles.
 
-**Five-turn replay experiment.** On the original link, leave the trap
-set and end each Main Phase without playing another card. The opponent
-draws a seventh card on turn four. Discard hand index 4 at the hand
-limit, then activate the trap after the next draw. With seed 0xABC123
-this later toss gives face 1. In two separate melonDS replays, calling
-heads moved the discarded card to the banished pile. Calling tails
-left it in the graveyard and reduced the trap owner's deck from 32 to
-31. The 63 actions take 135 bytes. The saved replay occupies eight
-blocks. The automated test above covers the earlier, staged scenario.
-The reversed rule still needs an emulator check.
+#### Replay Fiend Comedian in melonDS
+
+Use standalone Windows melonDS 1.1 and substitute its path below. The
+first command checks the reference link. Run the second with the
+[coin rule reversed](#reverse-the-fiend-comedian-coin-outcomes) in
+`build/eur/mod`. Each command plays two separate duels.
+
+```sh
+python tools/check_melonds_replays.py C:/tools/melonDS.exe build/eur --fiend-comedian
+python tools/check_melonds_replays.py C:/tools/melonDS.exe build/eur/mod --fiend-comedian --reverse-coin
+```
+
+The [recording code](../tools/check_traps.py) sets the trap and leaves
+it on the field. The opponent draws a seventh card on turn four and
+discards hand index 4 at the hand limit. This fills the graveyard
+through play. Activate the trap on the next draw. With seed 0xABC123
+the fifth-turn toss lands on heads. The two calls differ only at
+action byte offset 115. For a given call the entire 915-byte recording
+before saving is identical across the original and edited builds.
+The rule in C determines the transfers during playback.
+
+| Call | Original | Reversed |
+| --- | --- | --- |
+| Heads | Banish the discarded card. Keep 32 cards in the deck. | Leave it in the graveyard. Send one card from the deck. |
+| Tails | Leave it in the graveyard. Send one card from the deck. | Banish the discarded card. Keep 32 cards in the deck. |
+
+The ARM check compares the exact instances, the transfer order and
+the contents of six piles. Recording writes 63 actions in 135 bytes.
+Playback consumes 62 in 134. The [emulator driver](../tools/check_melonds_replays.py)
+opens the eight-block recording in an isolated English save via
+Continue → Records → View Replays. It checks the opposing graveyard,
+activation, card title and call in order. In one frame it then checks
+the trap owner's graveyard and deck count together with the location
+of the opponent's card. Sending a card leaves 31 in the deck. The trap
+owner surrenders in both cases. The test requires YOU LOSE, a return
+to the list and an intact recording after reload.
+
+The driver sends no controls during playback. These are recorded
+choices, so this test does not show how an AI would call the coin.
 
 #### Drop Off and the drawn card
 

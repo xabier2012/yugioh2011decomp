@@ -36,7 +36,7 @@ ARM checks. Use `--suite melonds` with `--emulator` for the emulator checks alon
 | Group | Coverage |
 | --- | --- |
 | Python and ARM | 349 jobs including pytest, Thumb switches and the checks across the reference link, mod and 17 [shift layouts](../tools/link_layout.py). Selected transitions and replay startup paths run on subsets. Scenes, credits and maps use all seven script languages. |
-| melonDS | 12 serial jobs covering the opening race straight, boots, title selection, replay deletion, decks, turns, Last Turn, trade, map edits, credits and Continue. |
+| melonDS | 13 serial jobs covering a shop duel, the opening race straight, boots, title selection, replay deletion, decks, turns, Last Turn, trade, map edits, credits and Continue. |
 
 Use `--first story_race.eur` for the [story course selector](formats/rpg_ws.md#change-a-story-race)
 and [clock](formats/rpg_ws.md#change-a-story-time-limit) on the first four
@@ -57,8 +57,12 @@ This job checks the write and credits save in seven languages on the reference,
 to compare the edited and original saves in melonDS.
 
 Five batches check the [deck redirect](formats/cards.md#change-narumis-opening-hand)
-in memory across all 19 links. Use `--first deck_redirect.eur` to prioritize
-the first batch. Use the example's `--rom` command to check an actual CSV build.
+and [opponent status](formats/opponents.md#change-the-number-beside-narumis-trophy)
+in memory across all 19 links. Use `--first deck_redirect.eur` for the
+first batch or `--first shop` to play the original shop duel first.
+The [shop example](formats/cards.md#duel-narumi-from-the-shop) uses Rossi's
+deck with `--rom`. The separate trophy value edit uses `--status-rom`.
+These two checks need independent PAC builds.
 
 The full matrix covers these recurring checks. It does not run every specialized script
 under `tools/` or exercise edits in the separate PAC ROM. Also run the affected format,
@@ -70,6 +74,7 @@ every game system tolerates growth.
 ```sh
 python tools/run_regressions.py --suite cpu --only story_dispatch.shift-ov031
 python tools/run_regressions.py --suite full --emulator C:/tools/melonDS.exe --first last-turn
+python tools/run_regressions.py --suite melonds --emulator C:/tools/melonDS.exe --only trade
 ```
 
 Use the names from `--list`. Repeat `--only` to select several jobs. `--first` moves
@@ -80,3 +85,8 @@ the system temporary directory. Inspect `results.tsv` and the individual logs th
 A timeout, unexpected pytest skip, failed command or missing required result fails
 the run. No previous successes are reused. After a fix, repeat the affected checks
 on rebuilt inputs and run the complete matrix for the final game build.
+
+The trade check uses timed inputs to walk to a save point. It runs last in
+the default emulator queue to reduce overlap with CPU jobs. If it times out,
+keep the failure log and use the isolated command above to check all three
+links again. Compare the last completed link and the screen that timed out.

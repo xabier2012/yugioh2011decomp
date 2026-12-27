@@ -3348,9 +3348,9 @@ flag 0x2735 to 7 and shortening the pair scan to 48 also failed.
 
 **Two story encounters.** The [deck redirect check](cards.md#change-narumis-opening-hand)
 executes both of these paths in the linked VM. In `car01`, command 0x900
-sets variable 3, then 0x280 requests `data/duel01.ws`. In `duel01` slot 18
-at 0x6511 clears 0x2712, sets 0x2728 and reads variable 3. Both paths jump
-to the 0xA81 wrapper at 0x203C. The record and return path offsets
+sets variable 3, then 0x280 requests `data/duel01.ws`. The normal
+presentation and its shortcut both jump to the 0xA81 wrapper at
+0x203C. The record and return path offsets
 include the eight-byte prefix before the data in `duel01`. Both records select mode 0, player slot 0 and
 two participants. The return script is `data/car01.ws`.
 
@@ -3358,6 +3358,31 @@ two participants. The return script is `data/car01.ws`.
 | --- | --- | --- | --- |
 | 0x4142 / 0x414B | 760 | 0x2A04 / 0x42BC | 22 / 31 |
 | 0x42E1 / 0x42EA | 770 | 0x2A40 / 0x42CA | 23 / 1031 |
+
+### The shop duel presentation
+
+In `car01` the actor interaction starts at 0x4933. With flag 0x27E0 set,
+actor 3 reaches menu 0x408A and actor 4 reaches 0x426A. System message
+359 (Duel) is option 2 for Narumi and 1 for Salida Noula, counting from
+zero. The [linked check](../../tools/check_deck_redirect.py) supplies
+these answers and also checks cancellation (10). It verifies speaker
+and line pairs (31, 40) and (152, 50) before the event write.
+
+In `duel01`, loader case 8 selects slot 3 at 0x64A9. The script calls
+0x34E3 and waits five ticks. Both events set 0x2712 at 0x351C. Without
+a skip, the waits inside this window last 25, 30, 30, 60, 30 and 35 ticks.
+The script clears 0x2712 at 0x35EB, waits five ticks and reaches 0x35FD.
+
+At 0x0216C128 in overlay 31, the field update checks 0x2712 before
+testing input. During the first five ticks A and a tap together do
+nothing. During the 25-tick wait A or a tap separately selects slot 18
+at 0x6511. No input and B with touch byte 1 preserve the suspended VM.
+The shortcut clears 0x2712 and also reaches 0x35FD. Both paths set
+0x2728, read variable 3 and dispatch the same record and return path.
+The ARM check runs the linked countdown and selector with controlled
+input. Graphics and sound commands are acknowledged. The
+[melonDS comparison](cards.md#duel-narumi-from-the-shop) follows
+Narumi's full presentation.
 
 ### Special duel setup paths
 

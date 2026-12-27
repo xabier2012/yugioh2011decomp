@@ -3,10 +3,11 @@
     python tools/check_deck_redirect.py build/eur
     python tools/check_deck_redirect.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
 
-Without --rom, rebuild bin.pac in memory. With --rom, require exactly the
-same NitroFS edit in that image and use its files for the second run.
+Compare two independent edits to bin.pac: a deck redirect and a status change.
+Each defaults to an in-memory edit. With --rom or --status-rom, require the
+corresponding NitroFS edit and use that image for the check.
 The story VM, deck lookup, recording and deal execute in linked ARM code.
-The profile, entry points, transitions, seed and starting player are controlled.
+The profile, menu replies, presentation, seed and starting player are controlled.
 """
 
 import argparse
@@ -16,19 +17,28 @@ from typing import NamedTuple
 
 import card_prop
 import deck_index
+import opponents
 import pac
 from check_deck_index import expected_deck
 from check_display_cells import ARGS, expect
 from check_duel_opening import Opening
 from check_replay_decks import Recorder, Slot, run_stage
-from check_rpg_paths import StoryReplay
+from check_rpg_paths import RETURN, STACK, StoryReplay
+from check_story_entry import ENTRY, LOADER
 from unicorn import UC_HOOK_CODE
-from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
+from unicorn.arm_const import (
+    UC_ARM_REG_LR,
+    UC_ARM_REG_PC,
+    UC_ARM_REG_R0,
+    UC_ARM_REG_R4,
+    UC_ARM_REG_SP,
+)
 
 BIN = "Data_arc_pac/bin.pac"
 DECK = "Data_arc_pac/deck.pac"
 PLAYER = "rpg003_4_uryu.ydc"
 REPLACEMENT = "WCS053_SinParadox"
+ROSSI = "RPG023_4_Rossi"
 SEED = 0x12345678
 SETUP_SIZE = 0x7E8
 DECK_START = 0x48C
@@ -72,6 +82,21 @@ def redirect(files, stem, edited=None):
     return edited
 
 
+def change_value(files, edited=None):
+    """Require only the row 22 halfword change in the second, independent image."""
+    tables = dict(pac.parse_pac(files[BIN]))
+    status = bytearray(tables[opponents.STATUS])
+    offset = NARUMI.row * opponents.RECORD.size + 2
+    expect("Narumi status", struct.unpack_from("<H", status, offset)[0], 1330)
+    struct.pack_into("<H", status, offset, 1333)
+    tables[opponents.STATUS] = bytes(status)
+    expected = {**files, BIN: pac.pack_pac(list(tables.items()))}
+    if edited is not None:
+        expect("only Narumi status value changed in NitroFS", edited == expected, True)
+        return edited
+    return expected
+
+
 class StoryDuel(StoryReplay):
     """Run the two original scripts, including the 0xA81 handler and PAC lookups."""
 
@@ -102,48 +127,172 @@ class StoryDuel(StoryReplay):
         count = {"Story_PrepareDuel": 2, "DuelSetup_SetDeck": 2, "DuelSetup_SetOpponentFromRow": 3}[name]
         self.calls.append((name, *(cpu.reg_read(reg) for reg in ARGS[:count])))
 
+    def menu(self, slots, cancel):
+        """Enter the actor interaction and supply the menu reply, not the event ID."""
+        e, b = self.encounter, self.branches
+        if e == NARUMI:
+            actor, gate, prompt, row, line = 3, 0x496E, 0x408A, 2, (31, 40)
+            options = (301, 369, 358, 359, 391)
+        else:
+            actor, gate, prompt, row, line = 4, 0x497E, 0x426A, 1, (152, 50)
+            options = (301, 358, 359, 370, 391)
+        expect("interaction slots", (slots[12], slots[20]), (0x4933, 0x4933))
+        b.expect(gate, 0x901, 0x27E0, start=slots[12], argument=actor)
+        b.finish(1)
+        b.expect(prompt, 0x886, 0, *options, 0xFFFFFFFF, 32)
+        self.cpu.mem_write(b.data + 0x104, struct.pack("<I", 10 if cancel else row))
+        self.cpu.reg_write(UC_ARM_REG_R0, 0)
+        if cancel:
+            before = bytes(self.cpu.mem_read(b.story_save, 0x4AC))
+            self.until(b.returned, RETURN)
+            expect("cancelled story unchanged", self.cpu.mem_read(b.story_save, 0x4AC) == before, True)
+            expect("no map change", self.word(self.state + 0x77C), 0)
+            return
+        # Acknowledge the portrait, caption and waits before the event write.
+        for command in (0x550, 0x552, 0x554, 0xA01, 0x882, 0x554, 0xA01, 0x888):
+            self.until(b.returned, b.dispatch)
+            actual, _ = self.command(b.label, b.script.code, b.vm, b.data)
+            expect("invitation", actual, command)
+            if command == 0x882:
+                expect("speaker and line", (self.word(b.data + 4), self.word(b.data + 8)), line)
+            self.cpu.mem_write(b.data + 0x104, bytes(4))
+            self.cpu.reg_write(UC_ARM_REG_R0, 0)
+        b.expect(e.write, 0x900, 3, e.event)
+        b.finish()
+        b.expect(e.write + 9, 0x280, e.path, 1)
+        b.finish()
+        self.story = bytes(self.cpu.mem_read(b.story_save, 0x4AC))
+        expect("requested script", self.story[4:19], b"data/duel01.ws\0")
+        expect("map request", self.word(self.state + 0x77C), 1)
+
+    def skip_input(self, target, key, touch, *, skip):
+        """Run the skip test at the end of the field frame with a suspended VM."""
+        b, cpu = self.branches, self.cpu
+        frame = self.addr["func_ov031_0216bd60"]
+        cpu.mem_write(self.addr["data_ov028_0215b928"], struct.pack("<H", key))
+        cpu.mem_write(self.addr["data_ov031_02198118"] + 0x1C, bytes([touch]))
+        cpu.reg_write(UC_ARM_REG_R4, self.state)
+        cpu.reg_write(UC_ARM_REG_SP, STACK)
+        b.ips, b.results = [], []
+        if not skip:
+            before = self.word(self.state + 0xE4)
+            self.until(frame + 0x3C8, frame + 0x420)
+            expect("no new entry", b.ips, [])
+            expect("still waiting", self.word(b.vm + 0x14), 2)
+            expect("wait state", self.word(self.state + 0xC8), 5)
+            expect("unchanged countdown", self.word(self.state + 0xE4), before)
+            return
+        selector = self.word(self.state + 0x7A0)
+        self.until(frame + 0x3C8, selector)
+        expect("skip slot", cpu.reg_read(UC_ARM_REG_R0), 18)
+        self.until(selector, self.addr[ENTRY])
+        expect("skip target", cpu.reg_read(UC_ARM_REG_R0), target)
+        expect("frame caller", cpu.reg_read(UC_ARM_REG_LR), frame + 0x420)
+        self.until(self.addr[ENTRY], b.dispatch)
+        b.pending(0x6516, 0x900, 0x2712, 0)
+        b.finish()
+        b.expect(0x3603, 0x900, 0x2728, 1)
+
+    def intro(self, slots, skip):
+        """Run loader case 8, including the timed window for the skip input."""
+        b, cpu = self.branches, self.cpu
+        cpu.mem_write(self.state + 0x48, struct.pack("<I", 8))
+        cpu.reg_write(UC_ARM_REG_SP, STACK)
+        cpu.reg_write(UC_ARM_REG_LR, RETURN)
+        b.ips, b.results = [], []
+        self.until(self.addr[LOADER], self.addr[ENTRY])
+        expect("normal slot", cpu.reg_read(UC_ARM_REG_R0), slots[3])
+        self.until(self.addr[ENTRY], b.dispatch)
+        stop = self.addr[LOADER] + 0x310
+        waits = []
+        writes = []
+        for _ in range(32):
+            command, _ = self.command(b.label, b.script.code, b.vm, b.data)
+            arg = self.word(b.data + 4)
+            if command == 0xA01:
+                self.until(b.dispatch, stop)
+                waits.append(arg)
+                if len(waits) == 1:
+                    expect("before skip window", arg, 5)
+                    self.skip_input(slots[18], 1, 2, skip=False)
+                if len(waits) == 2:
+                    expect("skip window", (arg, writes), (25, [(0x2712, 1)]))
+                    self.skip_input(slots[18], 0, 0, skip=False)
+                    self.skip_input(slots[18], 2, 1, skip=False)
+                    if skip:
+                        self.skip_input(slots[18], *skip, skip=True)
+                        return
+                self.maps.check_wait(b.vm, arg)
+                stop = RETURN
+                cpu.reg_write(UC_ARM_REG_SP, STACK)
+                cpu.reg_write(UC_ARM_REG_LR, RETURN)
+                b.ips, b.results = [], []
+                self.until(self.addr["func_ov031_02162bcc"], b.dispatch)
+                continue
+            if command == 0x900:
+                if arg == 0x2728:
+                    b.pending(0x3603, 0x900, 0x2728, 1)
+                    expect("intro waits", waits, [5, 25, 30, 30, 60, 30, 35, 5])
+                    expect("skip window", writes, [(0x2712, 1), (0x2712, 0)])
+                    return
+                writes.append((arg, self.word(b.data + 8)))
+                b.finish()
+            elif command == 0x901:
+                expect("event variable", arg, 3)
+                b.finish(self.encounter.event)
+            elif command in (0x318, 0x980, 0x102, 0x31C):
+                cpu.mem_write(b.data + 0x104, bytes(4))
+                cpu.reg_write(UC_ARM_REG_R0, 0)
+            else:
+                raise SystemExit(f"unexpected intro command {command:#x}")
+            b.ips, b.results = [], []
+            self.until(b.returned, b.dispatch)
+        raise SystemExit("duel intro did not finish")
+
     def check_entries(self, stem, script, rows):
         b = self.branches
         e = self.encounter
         b.bind(script)
-        with self.maps.isolated(), b.case(stem, {}):
-            if stem == "car01":
-                # Start just after the menu choice, at the two argument loads.
-                b.expect(e.write, 0x900, 3, e.event, start=e.write - 6)
-                b.finish()
-                b.expect(e.write + 9, 0x280, e.path, 1)
-                b.finish()
-                self.story = bytes(self.cpu.mem_read(b.story_save, 0x4AC))
-                expect("requested script", self.story[4:19], b"data/duel01.ws\0")
-                expect("map request", self.word(self.state + 0x77C), 1)
-                return
+        slots = {r.slot: r.target for r in rows}
+        if stem == "car01":
+            for cancel in (True, False):
+                with self.maps.isolated(), b.case(stem, {0x27E0: 1, 3: 0}):
+                    self.menu(slots, cancel)
+            return
 
-            self.cpu.mem_write(b.story_save, self.story)
-            expect("duel entry", [r.target for r in rows if r.slot == 18], [0x6511])
-            b.expect(0x6516, 0x900, 0x2712, 0, start=0x6511)
-            b.finish()
-            b.expect(0x3603, 0x900, 0x2728, 1)
-            b.finish()
-            b.read(0x3609, 3, e.event)
-            # This wrapper is reached by JMP, not the CALL checked by b.expect.
-            b.results = []
-            self.until(b.returned, b.dispatch)
-            expect("duel command and IP", self.command(stem, script.code, b.vm, b.data), (0xA81, 0x2054))
-            expect("record and return path", (self.word(b.data + 4), self.word(b.data + 8)), (e.record, e.return_path))
-            self.paths, self.transfers, self.calls = [], [], []
-            for name in ("func_02051aac", "Story_PrepareDuel", "DuelSetup_SetDeck", "DuelSetup_SetOpponentFromRow"):
-                pc = self.addr[name]
-                self.cpu.hook_add(UC_HOOK_CODE, self.trace_setup, name, begin=pc, end=pc)
-            self.reading_decks = True
-            b.finish(limit=6000000)
-            self.reading_decks = False
-            expect("duel setup calls", self.calls, [
-                ("Story_PrepareDuel", b.base + e.record, b.base + e.return_path),
-                ("DuelSetup_SetDeck", 0, self.addr["gSaveProfile"] + 0xEC),
-                ("DuelSetup_SetOpponentFromRow", 1, e.participant, e.row),
-            ])
-            expect("return script", self.cpu.mem_read(b.story_save + 4, 14), b"data/car01.ws\0")
-            self.config = bytes(self.cpu.mem_read(self.addr["gDuelSetup"], SETUP_SIZE))
+        # Stop both shortcuts at the same dispatch as the unskipped scene.
+        # Execute the full handler once after comparing the requests.
+        expect("duel slots", (slots[3], slots[18]), (0x64A9, 0x6511))
+        for skip in ((1, 0), (0, 2), None):
+            with self.maps.isolated(), b.case(stem, {}):
+                self.cpu.mem_write(b.story_save, self.story)
+                self.intro(slots, skip)
+                b.finish()
+                b.read(0x3609, 3, e.event)
+                # The wrapper is reached by JMP, not the CALL checked by b.expect.
+                b.results = []
+                self.until(b.returned, b.dispatch)
+                expect("duel command and IP", self.command(stem, script.code, b.vm, b.data), (0xA81, 0x2054))
+                expect("record and return path", (self.word(b.data + 4), self.word(b.data + 8)),
+                       (e.record, e.return_path))
+                if not skip:
+                    self.load_decks(b, e)
+
+    def load_decks(self, b, e):
+        self.paths, self.transfers, self.calls = [], [], []
+        for name in ("func_02051aac", "Story_PrepareDuel", "DuelSetup_SetDeck", "DuelSetup_SetOpponentFromRow"):
+            pc = self.addr[name]
+            self.cpu.hook_add(UC_HOOK_CODE, self.trace_setup, name, begin=pc, end=pc)
+        self.reading_decks = True
+        b.finish(limit=6000000)
+        self.reading_decks = False
+        expect("duel setup calls", self.calls, [
+            ("Story_PrepareDuel", b.base + e.record, b.base + e.return_path),
+            ("DuelSetup_SetDeck", 0, self.addr["gSaveProfile"] + 0xEC),
+            ("DuelSetup_SetOpponentFromRow", 1, e.participant, e.row),
+        ])
+        expect("return script", self.cpu.mem_read(b.story_save + 4, 14), b"data/car01.ws\0")
+        self.config = bytes(self.cpu.mem_read(self.addr["gDuelSetup"], SETUP_SIZE))
 
     def select(self, encounter, stem):
         self.encounter = encounter
@@ -230,11 +379,18 @@ def encounter_hands(root, files, encounter, stem):
     return story.config, hands
 
 
-def check_redirect(root, files, changed, replacement):
+def check_redirect(root, files, changed, replacement, status):
     for encounter in (NARUMI, CONTROL):
         original, before = encounter_hands(root, files, encounter, encounter.stem)
         stem = replacement if encounter == NARUMI else encounter.stem
         updated, after = encounter_hands(root, changed, encounter, stem)
+        rated, hands = encounter_hands(root, status, encounter, encounter.stem)
+        want = bytearray(original)
+        if encounter == NARUMI:
+            expect("original values[1]", struct.unpack_from("<H", original, 0x2DE)[0], 1330)
+            struct.pack_into("<H", want, 0x2DE, 1333)
+        expect("status edit in setup", rated == want, True)
+        expect("unchanged hands after status edit", hands, before)
         expect("profile hand", before[0], (8682, 8029, 8314, 6117, 8453))
         expect("same player hand", after[0], before[0])
         if encounter == CONTROL:
@@ -249,8 +405,11 @@ def check_redirect(root, files, changed, replacement):
         expect("different opening hand", after[1] != before[1], True)
         if replacement == REPLACEMENT:
             expect("edited opponent hand", after[1], (9232, 9041, 9041, 9041, 4930))
+        elif replacement == ROSSI:
+            expect("Rossi opening hand", after[1], (8358, 6999, 6999, 6642, 4965))
         print(f"{root} row 22, {stem}: {before[1]} -> {after[1]}")
-    print(f"{root} OK: 4 story deals, row 22 redirected, player and row 23 unchanged")
+    print(f"{root} OK: 6 story deals, row 22 redirected, player and row 23 unchanged, "
+          "shop cancellation, full intro, A and touch skips, value 1333 preserves hands")
 
 
 def main():
@@ -258,6 +417,7 @@ def main():
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--rom", type=Path, help="read the redirected PAC from this edited ROM")
     parser.add_argument("--stem", default=REPLACEMENT, help="new row 22 stem with a 40-card main deck")
+    parser.add_argument("--status-rom", type=Path, help="separate image with only row 22 value_02 set to 1333")
     args = parser.parse_args()
     files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
     edited = pac.nitrofs_files(args.rom.read_bytes()) if args.rom else None
@@ -265,9 +425,10 @@ def main():
         changed = redirect(files, args.stem, edited)
     except ValueError as exc:
         parser.error(str(exc))
+    status = change_value(files, pac.nitrofs_files(args.status_rom.read_bytes()) if args.status_rom else None)
     print("Reading", args.rom or "in-memory bin.pac")
     for root in args.links:
-        check_redirect(root, files, changed, args.stem)
+        check_redirect(root, files, changed, args.stem, status)
 
 
 if __name__ == "__main__":

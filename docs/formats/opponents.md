@@ -30,6 +30,33 @@ The check reports an offset of −32 and a value of 1381 for row 3.
 Restore both CSV values and run `ninja pac-sha1` again. To switch back
 to the extracted binary inputs, run `python tools/configure.py eur`.
 
+## Change the number beside Narumi's trophy
+
+Start from the [clean opponents CSV](#edit-and-rebuild). Keep the original
+deck index and change only `value_02` in row 22 from 1330 to 1333.
+
+```csv
+22,1,1333,70,60,40,65,60,60,8577
+```
+
+```sh
+ninja mod pac
+python tools/check_opponents.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --scan-ids
+python tools/check_deck_redirect.py build/eur/mod --status-rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --status-rom build/eur/pac/yugioh2011_eur.nds
+```
+
+Restore 1330 and run `ninja pac-sha1`. The two `--status-rom` checks
+require exactly this change in NitroFS. The [linked setter](../../src/main/duel_slot.c)
+copies the halfword to `gDuelSetup.values[1]` at +0x2DE. The rest of the
+captured setup, both opening hands under the fixed seed and the neighboring
+encounter at row 23 are unchanged.
+
+The [shop route in melonDS](cards.md#duel-narumi-from-the-shop) checks
+the four digits beside the trophy before the duel. Narumi now shows
+1333. Her name, deck label and nine extra cards remain visible. This
+identifies one use of the field. Its effect on AI choices is unknown.
+
 ## CSV fields
 
 Use unsigned decimal values. The limits on offsets and selectors follow
@@ -39,7 +66,7 @@ the European tables. The readers do not enforce those limits.
 | --- | --- | --- |
 | `row` | Status +0, u16 | Equals the zero-based row in every original record. |
 | `offset_steps` | Character byte | 0–6. Overlay 3 multiplies the byte by −16. |
-| `value_02` | Status +2, u16 | Copied by both readers. A nonzero halfword at `gDuelSetup + 0x7AA` can trigger a second lookup via 0x0201ADA8 for mapped rows ≥113. |
+| `value_02` | Status +2, u16 | Shown [beside the trophy](#change-the-number-beside-narumis-trophy) for Narumi. Copied by both readers. A nonzero halfword at `gDuelSetup + 0x7AA` can trigger a second lookup via 0x0201ADA8 for mapped rows ≥113. |
 | `selector_04` | Status +4, u8 | Zero on rows 0, 1 and 277. Use 1–176 elsewhere. The two readers handle it differently. |
 | `value_05` through `value_09` | Status +5 through +9, u8 each | Five bytes copied in order. Their individual meanings remain open. |
 | `cid_0a` | Status +10, u16 | All nonzero values resolve in the [card ID table](cards.md#edit-internal-ids-and-flags). The editor checks this against the active mapping, including `--card-ids`. The exact use of this reference is open. |

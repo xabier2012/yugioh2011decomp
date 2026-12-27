@@ -75,6 +75,7 @@ def emulator_jobs(exe):
     def job(name, check, links, *flags):
         return Job(name, (f"tools/check_melonds_{check}.py", exe, *links, *flags), links, True)
 
+    yield job("shop", "shop", (BASE,))
     yield job("race", "race", (BASE,))
     yield job("delete", "replays", (BASE,))
     yield job("decks", "replays", PLAY, "--decks")
@@ -82,11 +83,12 @@ def emulator_jobs(exe):
     yield job("boot", "boot", (BASE, f"{BASE}/shift", f"{BASE}/shift-setup", PLAY[2]))
     title = ("tools/check_melonds_title.py", exe, *(f"{link}/{ROM}" for link in PLAY), "--select")
     yield Job("title", title, PLAY, True)
-    yield Job("trade", ("tools/check_exchange_entry.py", *PLAY, "--melonds", exe), PLAY, True)
     yield job("last-turn", "replays", PLAY, "--last-turn")
     for link in STORY:
         yield job(f"maps.{Path(link).name}", "credits", (link,), "--map-changes")
     yield job("credits", "credits", STORY)
+    # Leave the timed walk to the save point until CPU load is likely to be lower.
+    yield Job("trade", ("tools/check_exchange_entry.py", *PLAY, "--melonds", exe), PLAY, True)
 
 
 def plan(suite, exe, only=(), first=None):
@@ -140,6 +142,7 @@ def output_error(job, output):
             "boot": ("first save matches",),
             "title": ("9579 menu pixels", "New Game:"),
             "trade": ("19 routes to black01", "one offer, reward index", "two boots, two field saves"),
+            "shop": ("Narumi from car01, turn 1 after both hands, 9 opposing extra cards, trophy value 1330",),
             "race": ("Toru, course 1, rider advanced", "patch pixels left"),
             "delete": ("Guest2 through Guest6",),
             "decks": ("turn 100",),
@@ -161,7 +164,8 @@ def output_error(job, output):
                           "180 s and 7 s displayed and expired",
             "race_edge": "slot 5 row 35, off-road rejection, row 10 after widening, 42 links",
             "story_writes": "variable 79 restored from the credits save",
-            "deck_redirect": "4 story deals, row 22 redirected, player and row 23 unchanged",
+            "deck_redirect": "6 story deals, row 22 redirected, player and row 23 unchanged, "
+                             "shop cancellation, full intro, A and touch skips, value 1333 preserves hands",
             "adhoc": "receive queue wrap", "transition": "50 indices", "duel_cleanup": "3 deletion cases",
             "last_turn": "12 Last Turn records and replays", "last_turn_battle": "3 Last Turn battles and replays",
             "replay_lp": "4 LP headers", "replay_turns": "8 list answers", "replay_actions": "18 notice cases",

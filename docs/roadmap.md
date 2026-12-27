@@ -28,7 +28,8 @@ Keep the [regression matrix](testing.md) current as these checks become repeatab
 [Last Turn](shift.md#change-the-last-turn-lp-limit) now has a named LP limit in C.
 The field controller accepts the trap at 1,500 LP in the edited link and leaves
 it set in the original. A [deck redirect](formats/cards.md#change-narumis-opening-hand)
-changes Narumi's opening hand in ARM. A [new story command](formats/rpg_ws.md#insert-a-write-before-a-wait)
+changes Narumi's opening hand in ARM. Her [shop duel](formats/cards.md#duel-narumi-from-the-shop)
+shows the changed extra deck on turn 1 in melonDS. A [new story command](formats/rpg_ws.md#insert-a-write-before-a-wait)
 grows the final scene by 16 bytes. Its variable survives the credits save
 in melonDS. A [road edit](formats/race.md#widen-a-road-and-move-an-object)
 now lets the ARM constructor place an object beyond the original edge.
@@ -429,7 +430,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    The [253 filename references](formats/cards.md#deck-filename-index)
    rebuild from CSV. ARM9 checks cover the referenced decks and 49 pairs.
    The [opening hand check](formats/cards.md#change-narumis-opening-hand) covers
-   two story encounters. Follow the menu choice into a duel in melonDS.
+   two story encounters. The shop test reaches turn 1 against Narumi.
+   Check the second opponent and the return to the shop after the duel.
 5. [All six Forbidden and Limited Lists](formats/cards.md#edit-a-list)
    can be edited in JSON.
 6. [LZ10 and LZ11 members](formats/pac.md#edit-compressed-members) can be
@@ -777,8 +779,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     adjustments. The overlay 3 reader links from C. Trace the source of
     the selector and verify how the five fields appear in game.
 77. [Opponent tables](formats/opponents.md) rebuild character offsets
-    and enemy status together from 301 CSV rows. Verify the effect on
-    screen and trace the five middle bytes and final halfword to their consumers.
+    and enemy status together from 301 CSV rows. Row 22 changes the
+    [number beside the trophy](formats/opponents.md#change-the-number-beside-narumis-trophy)
+    in melonDS. Trace the five middle bytes and final halfword to their consumers.
 78. [Battle effects](formats/battle_effect.md) rebuild all 5,648 CID slots.
     The linked reader and resource paths agree for all 19 graphics groups.
     Test an edited effect in a duel and check the timing of the animation.

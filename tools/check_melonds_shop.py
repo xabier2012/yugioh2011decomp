@@ -1,0 +1,160 @@
+"""Start Narumi's duel from an isolated English shop save in Windows melonDS 1.1."""
+
+import argparse
+import shutil
+import struct
+import tempfile
+import time
+import zlib
+from contextlib import ExitStack
+from pathlib import Path
+
+import pac
+from check_deck_index import expected_deck
+from check_deck_redirect import DECK, PLAYER, ROSSI, change_value, redirect
+from check_display_cells import expect
+from check_melonds_exchange import CHOICES, KEYS, NOTICE, STEPS, STORY, press
+from check_melonds_title import FIRMWARE, HEIGHT, WIDTH, run_window
+from check_rpg_paths import Replay
+from check_story_save import LOCK, StorySave
+
+CAPTION = (6, 136, 188, 183)
+EXTRA = (211, 215, 234, 248)
+# Verify both the card back and its counter, or the empty zone.
+EXTRA_CRC = {9: 0x39722EE4, 0: 0x53302D8D}
+
+
+def start(link, deck):
+    """Sign and reload a story save at the return from shopping."""
+    with ExitStack() as hooks:
+        cart = StorySave(Replay(link), hooks)
+        cart.store(cart.addr["gSaveLockId"], LOCK)
+        cart.store(cart.profile + 0x2438, 1 << 8)
+        cart.call("Save_ResetDirectory")
+        cart.call("Save_InitAppearance")
+        cart.call("func_0202df98")
+        cart.cpu.mem_write(cart.profile + 0x0C, b"\x01Test\0")
+        marker, = struct.unpack_from("<H", deck, 12)
+        named = struct.pack("<B21sHB3x", 1, b"My Deck", marker, 0) + deck
+        cart.cpu.mem_write(cart.profile + 0xEC, named)
+        cart.cpu.mem_write(cart.story + 4, b"data/car01.ws\0")
+        for key in (0x27E0, 0x2797):
+            cart.call("Save_SetVariable", key, 1)
+        before = cart.backup.copy()
+        expect("commit", cart.call("Save_CommitStory"), 0)
+        cart.check_commit(0, 0, before)
+        expect("signature", cart.call("Save_WriteSignature"), 0)
+        cart.load_copy(1, 0, False, language=1)
+        expect("saved deck", cart.cpu.mem_read(cart.profile + 0xEC, len(named)) == named, True)
+        for key, value in ((0x27E0, 1), (0x2797, 1), (3, 0), (0x2728, 0)):
+            expect("shop flags", cart.call("Save_GetVariable", key), value)
+        return bytes(cart.backup)
+
+
+def play(root, count, value):
+    phase, row = "Continue", 0
+    notices = {step[2] for step in STEPS[1:4]}
+
+    def inspect(user, hwnd, image):
+        nonlocal phase, row
+        screen = image.crop((0, image.height - HEIGHT * 2, WIDTH, image.height)).convert("RGB")
+
+        def crc(rect):
+            return zlib.crc32(screen.crop(rect).tobytes())
+
+        def advance(delay, key="A"):
+            time.sleep(delay)
+            press(user, hwnd, key, 0.13)
+
+        if phase == "Continue":
+            if crc(STEPS[0][1]) == STEPS[0][2]:
+                advance(1.5)
+                phase = "Story"
+        elif phase == "Story":
+            if crc(NOTICE) in notices:
+                advance(0.7)
+            elif crc(STORY) == STEPS[4][2] and crc((55, 197, 196, 211)) == 0x515D3645:
+                advance(1.5)
+                phase = "shop return"
+        elif phase == "shop return":
+            if crc(CAPTION) == 0x36E03D51:
+                advance(0.6)
+                phase = "shop counter"
+        elif phase == "shop counter":
+            if crc(CAPTION) == 0xB921E3DE:
+                advance(0.8)
+                phase = "shop menu"
+        elif phase == "shop menu":
+            if crc(CHOICES) == 0xD63A9E37 and screen.getpixel((60, 250 + 32 * row)) == (0, 113, 154):
+                if row < 2:
+                    advance(0.8, "Down")
+                    row += 1
+                elif crc((114, 312, 146, 320)) == 0xA932DC3E:
+                    advance(0.6)
+                    phase = "invitation"
+        elif phase == "invitation":
+            if crc(CAPTION) == 0xAC0C5A72:
+                advance(0.6)
+                phase = "Narumi"
+        elif phase == "Narumi":
+            # Let the turn order contest time out without sending any inputs.
+            if crc((86, 43, 173, 71)) == 0xC1FA9A0A:
+                # Read four seven-pixel digits beside the trophy, independently
+                # of the name and deck label used to identify this screen.
+                digits = {0x0E3755A3: "1", 0xACC19CDF: "3", 0x3218D092: "0"}
+                shown = "".join(digits.get(crc((x, 77, x + 6, 84)), "?") for x in (87, 94, 101, 108))
+                expect("Narumi trophy value", shown, str(value))
+                phase = "duel field"
+        elif phase == "duel field":
+            # Turn 1 after both opening hands. Also allow Narumi's first draw.
+            piles = crc((25, 215, 44, 246)), crc((211, 327, 234, 356))
+            if crc((176, 159, 192, 173)) == 0x18E6AF73 and piles in (
+                (0x3F098603, 0xB513F646), (0xFEC341C5, 0xB513F646),
+            ):
+                expect("opponent extra deck", crc(EXTRA), EXTRA_CRC[count])
+                return True
+
+    if not run_window(root, 155, inspect):
+        raise SystemExit(f"timeout waiting for {phase} with {count} extra cards")
+
+
+def check(emulator, link, rom, save, count, value):
+    with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
+        root = Path(tmp)
+        shutil.copyfile(emulator, root / "melonDS.exe")
+        shutil.copyfile(rom, root / "test.nds")
+        keyboard = "".join(f"{button} = {key}\n" for button, (key, _) in KEYS.items())
+        (root / "melonDS.toml").write_text(
+            f"LimitFPS = true\n[Instance0]\n[Instance0.Keyboard]\n{keyboard}"
+            f"[Instance0.Firmware]\nLanguage = {FIRMWARE.index('EN')}\n", encoding="ascii",
+        )
+        (root / "test.sav").write_bytes(save)
+        play(root, count, value)
+    print(f"{link} melonDS OK: Narumi from car01, turn 1 after both hands, {count} opposing extra cards, "
+          f"trophy value {value}", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("emulator", type=Path)
+    parser.add_argument("link", type=Path)
+    parser.add_argument("--rom", type=Path, help="also check a row 22 redirect to RPG023_4_Rossi")
+    parser.add_argument("--status-rom", type=Path, help="also check a separate row 22 value_02 change to 1333")
+    args = parser.parse_args()
+    base = args.link / "yugioh2011_eur.nds"
+    files = pac.nitrofs_files(base.read_bytes())
+    if args.rom:
+        redirect(files, ROSSI, pac.nitrofs_files(args.rom.read_bytes()))
+    if args.status_rom:
+        change_value(files, pac.nitrofs_files(args.status_rom.read_bytes()))
+    decks = {k.lower(): v for k, v in pac.parse_pac(files[DECK])}
+    save = start(args.link, bytes(expected_deck(decks[PLAYER])))
+    check(args.emulator, args.link, base, save, 9, 1330)
+    if args.rom:
+        check(args.emulator, args.link, args.rom, save, 0, 1330)
+    if args.status_rom:
+        check(args.emulator, args.link, args.status_rom, save, 9, 1333)
+
+
+if __name__ == "__main__":
+    main()

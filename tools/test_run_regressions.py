@@ -9,12 +9,13 @@ import run_regressions as runs
 def test_full_matrix():
     jobs = runs.plan("full", "emu")
     assert len(runs.LINKS) == len(set(runs.LINKS)) == 19
-    assert len(jobs) == 361
+    assert len(jobs) == 362
     writes, = [job for job in jobs if job.name == "story_writes"]
     assert writes.links == runs.STORY and "--all-languages" in writes.args
     assert runs.output_error(writes, "\n".join(f"{link} OK (jegfisk)" for link in writes.links))
     assert len({job.args for job in jobs}) == len(jobs)
-    assert sum(job.emulator for job in jobs) == 12
+    assert sum(job.emulator for job in jobs) == 13
+    assert jobs[-1].name == "trade"
     for check in (*runs.BATCHED, *runs.SINGLE):
         group = [job for job in jobs if job.name.startswith(check + ".")]
         assert [link for job in group for link in job.links] == list(runs.LINKS)
@@ -68,8 +69,15 @@ def test_incomplete_results():
     assert runs.output_error(races, "\n".join(f"{link} OK: {result}" for link in races.links))
     result += ", 180 s and 7 s displayed and expired"
     assert not runs.output_error(races, "\n".join(f"{link} OK: {result}" for link in races.links))
+    shop = jobs["shop"]
+    assert runs.output_error(shop, "Narumi from car01")
+    report = "Narumi from car01, turn 1 after both hands, 9 opposing extra cards, trophy value 1330"
+    assert not runs.output_error(shop, report)
+    assert runs.output_error(shop, report.replace("9 opposing", "0 opposing"))
     decks = jobs["deck_redirect.eur"]
-    result = "4 story deals, row 22 redirected, player and row 23 unchanged"
+    result = "6 story deals, row 22 redirected, player and row 23 unchanged"
+    assert runs.output_error(decks, "\n".join(f"{link} OK: {result}" for link in decks.links))
+    result += ", shop cancellation, full intro, A and touch skips, value 1333 preserves hands"
     report = "\n".join(f"{link} OK: {result}" for link in decks.links)
     assert not runs.output_error(decks, report)
     assert runs.output_error(decks, report.replace("row 23 unchanged", "done", 1))

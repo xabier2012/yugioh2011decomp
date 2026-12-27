@@ -336,10 +336,13 @@ and a changed opening under the fixed seed. The CSV editor supports more
 decks than this particular test. Restore the original row, run
 `ninja pac-sha1`, then restore your original configuration options.
 
-**What runs in ARM.** Both encounters start in `car01` just after a menu
-choice. The VM writes variable 3 and requests `duel01`. The test passes
-the story save to the registered slot 18 and follows its branch to
-[command 0xA81](rpg_ws.md#deck-selection-in-0xa81). The linked code reads
+**What runs in ARM.** Both encounters start at the actor interaction
+in `car01`. The VM checks flag 0x27E0. The test supplies Cancel or Duel
+to the menu and acknowledges presentation commands. Cancel leaves the
+story save unchanged. Duel writes variable 3 and requests `duel01`.
+The [presentation and its shortcuts](rpg_ws.md#the-shop-duel-presentation)
+lead to the same [command 0xA81](rpg_ws.md#deck-selection-in-0xa81).
+The full presentation path runs the handler. The linked code reads
 the player deck from a prepared profile, resolves the opponent, loads the
 status and filename tables and reads the selected YDC through the PAC index.
 The test supplies cartridge bytes and skips a cache sweep. It compares all
@@ -356,8 +359,48 @@ both hands and remaining piles at each step. For a quick run without a PAC build
 **Limits.** The player profile uses `rpg003_4_uryu.ydc` in memory. The test
 supplies the script entry points, transfers snapshots between stages and
 sets seed `0x12345678` with the player going first. It skips menu input,
-graphics setup and parts of the overlay transition. Reaching the encounters
-through normal play in melonDS and testing AI choices remain open.
+graphics setup and parts of the overlay transition.
+
+#### Duel Narumi from the shop
+
+This example makes the deck change visible without fixing the shuffle.
+Start with the [deck filename index](#deck-filename-index) configured
+and a clean `ninja pac-sha1`. Change only row 22 from `22,RPG024_8_Narumi`
+to `22,RPG023_4_Rossi`. The two decks have 40 main cards each, with no
+main card IDs in common. Narumi normally has nine extra cards. Rossi has
+none.
+
+```sh
+ninja mod pac
+python tools/check_deck_redirect.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --stem RPG023_4_Rossi
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+With the ARM check's fixed seed, row 22 now opens with 8358, 6999, 6999,
+6642 and 4965. The player's hand and row 23 stay unchanged. Restore the
+original row and run `ninja pac-sha1` after the comparison.
+
+**Verified in standalone Windows melonDS 1.1.** The [driver](../../tools/check_melonds_shop.py)
+signs an isolated English save at the return from shopping in `car01`.
+It runs the appearance and option initializers, names the player and
+installs the same player deck as the ARM test. Flags 0x27E0 and 0x2797
+are set. Variable 3 and flag 0x2728 are clear. This bypasses earlier
+story progression.
+
+1. Choose Continue and Story. Close the shopkeeper's line with A.
+2. Press A at the counter, move down twice to Duel and accept Narumi's
+   invitation. Allow the pre-duel button challenge to finish without input.
+3. Check Narumi's name, deck label and the number 1330 beside the trophy.
+   On turn 1 after both opening hands, the upper-right extra deck on the
+   lower screen shows a card back with a 9 in the original. The edited
+   field shows an empty zone. The test requires the turn indicator and
+   both main piles after the deal.
+   A stall during field setup fails the test.
+
+The live check leaves the seed and first turn to the game. It does not
+identify hidden cards, verify an AI decision or finish the duel. To
+change the trophy number independently, use the
+[opponent status example](opponents.md#change-the-number-beside-narumis-trophy).
 
 ## Edit card properties in CSV
 

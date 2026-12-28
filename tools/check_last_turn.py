@@ -72,7 +72,7 @@ def eligibility(m, limit=1000):
         expect("second resolver pointer", m.word(m.addr["data_ov003_0226dcc0"] + 75 * 4), m.addr[HANDLER] + 1)
         expect("effect row", table, m.addr["data_ov003_0227e64c"] + 365 * 24)
         expect("CID and callbacks", struct.unpack("<6I", m.cpu.mem_read(table, 24)),
-               (LAST_TURN, m.addr[HANDLER] + 1, m.addr["func_ov003_021de730"] + 1, m.addr[GATE] + 1, 0, 0))
+               (LAST_TURN, m.addr[HANDLER] + 1, m.addr["Duel_CheckLastTurnTarget"] + 1, m.addr[GATE] + 1, 0, 0))
         lp = m.players + player * STRIDE
         initial = m.word(lp)
         for points in boundary_points(limit):

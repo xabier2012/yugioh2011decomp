@@ -1454,8 +1454,11 @@ relocations.
 The two new entries add 48 bytes to the report. The explicit extents
 at 0x021DE730 and 0x02214EE4 each add two bytes to the previous
 inferred sizes. [The LP check](../src/ov003/duel_last_turn.c) and
-[resolver](../src/ov003/duel_traps.c) link from C. The other three still
-use original objects. The resolver adds 296 bytes to the preceding unit,
+[resolver](../src/ov003/duel_traps.c) link from C. The [target filter](../src/ov003/duel_last_turn_target.c)
+now links from C as well. The Thumb pointer at 0x0228088C selects it.
+Its call at 0x021DE734 matches the single relocation at offset 4. The
+literal at 0x021DE73C is the [target mask](shift.md#change-the-last-turn-target-filter).
+The two helpers still use original objects. The resolver adds 296 bytes to the preceding unit,
 ending at 0x0221500C. Its eight Thumb calls and seven address literals
 match the delinked object. The last word, 0xB3C, is a stride. The Thumb
 pointers at 0x02280888 (effect row 365) and 0x0226DDEC (index 75 from

@@ -22,6 +22,7 @@ typedef struct {
 
 s32 Duel_CheckDropOffActivation(const DuelEffectSource *source, const void *context);
 s32 Duel_CheckFiendComedianActivation(const DuelEffectSource *source, const void *context);
+s32 Duel_CheckLastTurnTarget(const DuelEffectSource *source, s32 side, s32 slot);
 s32 Duel_CheckLastTurnActivation(const DuelEffectSource *source, const void *context);
 
 #endif // OV003_DUEL_LAST_TURN_H

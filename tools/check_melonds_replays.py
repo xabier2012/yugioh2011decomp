@@ -11,7 +11,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from check_display_cells import Machine, expect
-from check_last_turn_battle import BattleCase, battle_cases, battle_slots, record_battle
+from check_last_turn_battle import (
+    NO_DEFENDER,
+    BattleCase,
+    battle_cases,
+    battle_slots,
+    record_battle,
+)
 from check_melonds_exchange import STEPS as CONTINUE
 from check_melonds_title import FIRMWARE, HEIGHT, WIDTH, run_window
 from check_replay_choice import READBACK, TAG, seed_replays
@@ -128,17 +134,20 @@ class BattleReplay:
         hands = ("six and four cards", self.order, "both hands cleared")
         checks = tuple((name, *HAND_CHECKS[name][:2], None) for name in hands)
         label, crc = RESULTS[self.case.winner]
-        return (
-            *LAST_TURN, *checks,
+        battle = () if self.case.no_defender else (
             (f"{self.case.attack} vs 1800", ATTACKER_ATK, ATK_CRC[self.case.attack], None),
+        )
+        return (
+            *LAST_TURN, *checks, *battle,
             (label, (68, 264, 188, 309), crc, None),
             BACK_TO_LIST,
         )
 
     def result(self, lp):
         label = RESULTS[self.case.winner][0]
+        matchup = "no defender" if self.case.no_defender else f"{self.case.attack} vs 1800"
         return (f"turns 1-2, Last Turn, {self.order}, {lp} LP in log, row {self.case.row}, "
-                f"{self.case.attack} vs 1800, {label} and replay list")
+                f"{matchup}, {label} and replay list")
 
 
 # The first title appears while setting the trap. Require it again after
@@ -305,6 +314,8 @@ def initial_save(link, count, playback=None, *, lp=1000, rom=None):
             record, turn = record_battle(link, cards, battle_slots(cards, archives, slots), playback.case,
                                          lp=lp, reverse=playback.reverse)
             size = 893 if playback.blocks == 8 else 892 if playback.case.row == 6 else 891
+            if playback.case.no_defender:
+                size = 862
             expect("battle record length", len(record), size)
         elif playback == "drop" or isinstance(playback, CoinReplay):
             import check_traps
@@ -417,6 +428,8 @@ def main():
                        help="play a five-turn duel and verify the return")
     group.add_argument("--last-turn", dest="playback", action="store_const", const="battle",
                        help="play a two-turn duel with a set trap and a battle")
+    group.add_argument("--last-turn-no-defender", dest="playback", action="store_const", const="no-defender",
+                       help="play Ryko against the edited Last Turn target filter")
     group.add_argument("--drop-off", dest="playback", action="store_const", const="drop",
                        help="play a two-turn duel through the draw, discard and surrender")
     group.add_argument("--fiend-comedian", action="store_true", help="play both calls after a hand-limit discard")
@@ -439,6 +452,8 @@ def main():
         args.playback = BattleReplay(cases[args.last_turn_row or 0], args.reverse_discards)
     elif args.reverse_discards or args.rom or args.last_turn_row is not None or args.garnet_atk:
         parser.error("--reverse-discards, --rom, --last-turn-row and --garnet-atk require --last-turn")
+    if args.playback == "no-defender":
+        args.playback = BattleReplay(NO_DEFENDER)
     if args.reverse_coin and not args.fiend_comedian:
         parser.error("--reverse-coin requires --fiend-comedian")
     for link in args.links:

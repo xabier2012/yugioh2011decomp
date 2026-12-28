@@ -45,8 +45,9 @@ shows the discard in melonDS. The [Fiend Comedian edit](shift.md#reverse-the-fie
 swaps the effects of a hit and a miss. [Two five-turn replays](shift.md#replay-fiend-comedian-in-melonds)
 show the change in melonDS after a hand-limit discard. The adjacent
 [Last Turn resolver](shift.md#reverse-the-last-turn-discard-order)
-controls which player discards first. Both wins and a draw now play
-in melonDS. [Changing Garnet's ATK](formats/cards.md#change-a-battle-result-with-one-atk-edit)
+controls which player discards first. The [target filter](shift.md#change-the-last-turn-target-filter)
+can exclude the summoned defender. Ryko then wins without a battle.
+Trace the remaining target masks and field state tests in the shared helper. [Changing Garnet's ATK](formats/cards.md#change-a-battle-result-with-one-atk-edit)
 changes the outcome with the same signed save. Follow a choice made by
 a computer opponent next.
 A [deck redirect](formats/cards.md#change-narumis-opening-hand)

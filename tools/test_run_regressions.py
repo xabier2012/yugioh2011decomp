@@ -77,13 +77,16 @@ def test_last_turn_requires_the_original_order_on_each_link():
     for name, result, original, edited in (
         ("last_turn", "12 Last Turn records and replays, 10 discards, active side first", "active", "inactive"),
         ("last_turn_battle", ("3 Last Turn battles and replays, 6 then 4 discards, "
-                              "Garnet 1900 vs 1800: attacker wins, Ryko loses, Ranshin draws, trap blocked at 1001 LP"),
+                              "Garnet 1900 vs 1800: attacker wins, Ryko loses, Ranshin draws, trap blocked at 1001 LP, "
+                              "both target sides and veto"),
          "6 then 4", "4 then 6"),
     ):
         arm = jobs[name + ".eur"]
         line = f"build/eur OK: {result}"
         assert not runs.output_error(arm, line)
         assert runs.output_error(arm, line.replace(original, edited))
+        if name == "last_turn_battle":
+            assert runs.output_error(arm, line.removesuffix(", both target sides and veto"))
 
 
 def test_coin_replays_require_both_calls_and_original_effects():

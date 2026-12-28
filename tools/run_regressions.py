@@ -195,7 +195,8 @@ def output_error(job, output):
             "adhoc": "receive queue wrap", "transition": "50 indices", "duel_cleanup": "3 deletion cases",
             "last_turn": "12 Last Turn records and replays, 10 discards, active side first",
             "last_turn_battle": "3 Last Turn battles and replays, 6 then 4 discards, "
-                                "Garnet 1900 vs 1800: attacker wins, Ryko loses, Ranshin draws, trap blocked at 1001 LP",
+                                "Garnet 1900 vs 1800: attacker wins, Ryko loses, Ranshin draws, trap blocked at 1001 LP, "
+                                "both target sides and veto",
             "traps": "Drop Off discard and replay, 4 Fiend Comedian decisions, reserve 0, "
                      "both coin faces and choices, 2 five-turn Fiend Comedian replays, banish on match",
             "replay_lp": "4 LP headers", "replay_turns": "8 list answers", "replay_actions": "18 notice cases",

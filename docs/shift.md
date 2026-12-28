@@ -5548,6 +5548,53 @@ full strips before and after the discards and the receding edge against
 the unchanged hand in between. The ARM checks establish the card
 identities. The replay uses a prepared save and recorded inputs.
 
+#### Change the Last Turn target filter
+
+The trap owner normally keeps one monster. To make the summoned defender
+in the [two-turn test](#last-turn-with-a-defender) ineligible, add
+`| 0x008` to the mask in [Duel_CheckLastTurnTarget](../src/ov003/duel_last_turn_target.c).
+This changes 0x811 to 0x819 without changing the size of the function.
+Use a fresh recording for each build. The edit removes a choice from the log.
+
+```sh
+ninja mod
+python tools/check_last_turn_battle.py build/eur/mod --no-defender
+python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --last-turn-no-defender
+```
+
+At 1,000 LP the trap still activates. The only defender has a nonzero
+halfword at field record +8. The extra bit requires zero. The resolver
+goes directly from 0x80 to 0x7D, skipping field query 9. The defender
+enters the graveyard before the trap and the four hand cards. Side 0
+still picks Ryko from row 3. With no battle, Ryko survives and side 0
+wins by reason 6. The 862-byte recording contains 38 actions and ends
+at update 290 (280 on playback). In melonDS check the activation,
+both hands emptying, **YOU LOSE** and the return to Records.
+
+Remove the extra bit and compare the same opening and attacker.
+
+```sh
+ninja mod sha1
+python tools/check_last_turn_battle.py build/eur/mod
+python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --last-turn --last-turn-row 3
+```
+
+The defender now wins 1,800 to 200 and the screen shows **YOU WIN**.
+At 1,001 LP both builds leave the trap set. The ARM check also exercises
+a separate fixture with three occupied monster zones on each side.
+It checks halfwords 0, 1 and 0x100, both values of source byte +6, an empty slot, occupied slot 5
+and the veto in bit 21 of the flags at field record +16.
+
+**Scope.** The pointer at 0x0228088C in effect row 365 leads to the
+filter at 0x021DE730. During this duel `Duel_CountEffectTargets` calls
+it on slots 0 through 10 of each side. The counter and
+`Duel_CheckEffectTarget` both skip flagged slots before the callback.
+For 0x811 the shared routine at 0x021D6E40 compares the candidate side
+with source byte +2 XOR byte +6, requires an occupied slot below 5
+and bypasses the check at 0x021AFCBC. The full meaning of the field
+halfword and the other masks remains open. This test changes neither
+the opponent's deck filter nor the LP threshold.
+
 #### Last Turn with a defender
 
 ```sh

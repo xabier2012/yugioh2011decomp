@@ -3,6 +3,7 @@
     python tools/check_last_turn_battle.py build/eur build/eur/shift-ov003
     python tools/check_last_turn_battle.py build/eur/mod --lp-limit 1500
     python tools/check_last_turn_battle.py build/eur/mod --reverse-discards
+    python tools/check_last_turn_battle.py build/eur/mod --no-defender
     python tools/check_last_turn_battle.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --garnet-atk 1800
 
 Use an in-memory deck edit and a starting LP override. Set the trap,
@@ -48,8 +49,10 @@ class BattleCase(NamedTuple):
     reason: int
     last_update: int
     action_count: int
+    no_defender: bool = False
 
 
+NO_DEFENDER = BattleCase(3, 200, 2, 6, 290, 38, True)
 ATTACKERS = {0: 0x22BD, 3: 0x1DAB, 6: 0x2399}
 CASES = (
     BattleCase(0, 1900, 2, 6, 369, 52),
@@ -96,8 +99,11 @@ def trap_opening():
     return set_opening() + bytes([8, 0, 0x88, 1, 0x83, 3, 0x71])
 
 
-def actions(row, winner):
+def actions(row, winner, no_defender=False):
     first, second = bytes([0x88, 0, 8, 0]), bytes([8, 0, 0x88, 0])
+    if no_defender:
+        return (trap_opening() + second * 2 + bytes([9, row, 3, 11, 0x40])
+                + second * 3 + bytes([7, 5, 0x88, 0]) + second + bytes([18]))
     selection = second + bytes([0x83, 11, 0x21]) + second + bytes([9, row, 3, 11, 0x40])
     if row == 6:
         after_battle = bytes([6]) + first + bytes([0x88, 0])
@@ -176,15 +182,52 @@ class TrapDuel(Turns):
             slot = 7 if self.updates == 92 else (2 if player else 4)
             self.call("func_ov003_0224c28c", player, slot, 0, 11)
 
+
+def check_targets(m, restricted):
+    """Probe the callback, dispatcher and counter in a disposable duel before dealing."""
+    m.cpu.mem_write(WINDOW, struct.pack("<HBB32x", LAST_TURN, 1, 7))
+    for side in (0, 1):
+        field = m.players + STRIDE * side + 0x34
+        for slot, state in ((2, 1), (3, 0x100), (4, 0), (5, 0)):
+            card = m.piles[side][slot]
+            m.cpu.mem_write(field + slot * 20, struct.pack("<I4xH10x", card, state))
+    for flip in (0, 1):
+        m.cpu.mem_write(WINDOW + 6, bytes([flip]))
+        owner = 1 ^ flip
+        for side in (0, 1):
+            for slot in (0, 2, 3, 4, 5):
+                allowed = side == owner and (slot == 4 or (slot in (2, 3) and not restricted))
+                for name in ("Duel_CheckLastTurnTarget", "Duel_CheckEffectTarget"):
+                    expect(f"{name} flip {flip}, side {side}, slot {slot}",
+                           m.call(name, WINDOW, side, slot), int(allowed))
+        expect("eligible monster count", m.call("Duel_CountEffectTargets", WINDOW), 1 if restricted else 3)
+        flags = m.players + STRIDE * owner + 0x44 + 4 * 20
+        m.store(flags, 1 << 21)
+        expect("raw occupied slot", m.call("Duel_CheckLastTurnTarget", WINDOW, owner, 4), 1)
+        expect("dispatcher veto", m.call("Duel_CheckEffectTarget", WINDOW, owner, 4), 0)
+        expect("counter veto", m.call("Duel_CountEffectTargets", WINDOW), 0 if restricted else 2)
+        m.store(flags, 0)
+
+
 class Battle(TrapDuel):
     def __init__(self, root, cards, source, case, *, replay, lp=1000):
         super().__init__(root, cards, source, replay=replay, life=(8000, lp),
                          cid=LAST_TURN, gate=GATE, handler=HANDLER)
         self.lp = lp
-        self.row, self.attack, self.winner, self.reason, end, self.count = case
-        self.end = end - 11 if replay else end
+        self.row, self.attack, self.winner, self.reason, end, self.count, self.no_defender = case
+        self.end = end - (10 if self.no_defender else 11) if replay else end
+        self.targets = []
+        pc = self.addr["Duel_CheckLastTurnTarget"]
+        self.cpu.hook_add(UC_HOOK_CODE, self.observe_target, begin=pc, end=pc)
         self.attacker = self.rows[0][self.row]
         expect("attacker CID", self.attacker & 0x3FFF, ATTACKERS[self.row])
+
+    def observe_target(self, cpu, pc, size, data):
+        source, side, slot = (cpu.reg_read(r) for r in ARGS[:3])
+        expect("target source", self.word(source) & 0xFFFF, LAST_TURN)
+        if side == 1 and slot == 2:
+            expect("defender field state", self.word(self.players + STRIDE + 0x64) & 0xFFFF, 1)
+        self.targets.append((side, slot))
 
     def check_attack(self):
         for player, slot, card, atk in ((0, 4, self.attacker, self.attack), (1, 2, self.defender, 1800)):
@@ -222,38 +265,49 @@ class Battle(TrapDuel):
         expect("turn changes", self.changes_of_turn, 1)
         expect("set trap from hand", transfers[:1], [(26, 1 << 18 | instance(self.trap), 23, 15)])
         if blocked:
+            expect("no target search", self.targets, [])
             expect("no discards", transfers[1:], [])
             expect(f"unavailable at {self.lp} LP", self.gate_calls, [138, 144])
             expect("no activation", (self.registrations, self.notices, self.stages), ([], [], []))
             expect("Standby Phase", self.events, [(5, 0, 1, 0)])
             expect("trap still set", self.word(self.players + STRIDE + 0xC0), self.trap)
         else:
-            # The trap already occupies entry zero in its owner's graveyard.
+            # The trap follows the defender in the graveyard when the filter rejects it.
+            occupied = 2 if self.no_defender else 1
             hands = (self.piles[0][:6], self.piles[1][1:5])
             order = (1, 0) if reverse else (0, 1)
             expect("hand transfers", transfers[1:], [
-                (26, instance(card), 22 + side, 0x401C + side + 64 * (index + side))
+                (26, instance(card), 22 + side, 0x401C + side + 64 * (index + side * occupied))
                 for side in order for index, card in enumerate(hands[side])
             ])
             self.check_result()
 
     def check_result(self):
         prompts = [(31, 1, 1), (64, 1, 2), (69, 1, 7), (89, 1, 2), (92, 1, 7), (104, 1, 2),
-                   (132, 0, 1), (141, 1, 4), (168, 1, 9), (225, 0, 7), (self.end - 26, 0, 2)]
+                   (132, 0, 1), (141, 1, 4)]
+        prompts += [(224, 0, 7)] if self.no_defender else [(168, 1, 9), (225, 0, 7)]
+        prompts.append((self.end - 26, 0, 2))
+        expect("full target search", self.targets, [(p, s) for p in (0, 1) for s in range(11)])
         expect("eligibility tests", self.gate_calls, [131, 135] if self.replay else [138, 143])
         expect("packed request", self.registrations, [
             (self.addr["func_ov003_0224b094"] + 0xC5, (0x80070000 | LAST_TURN, instance(self.trap), 0)),
         ])
         expect("local inputs", self.inputs, [] if self.replay else prompts)
-        expect("defender selection", self.stages, [0x80, 0x7F, 0x7E, 0x7D] + [0x7C] * 11 + [0x7B])
-        expect("phase order", self.phases, [(1, p, 0) for p in (0, 1, 2, 5)] + [(0, p, 0) for p in (0, 3, 0, 1, 2, 5)])
-        lost = [self.attack <= 1800, self.attack >= 1800]
+        selection = [] if self.no_defender else [0x7F, 0x7E]
+        expect("defender selection", self.stages, [0x80] + selection + [0x7D] + [0x7C] * 11 + [0x7B])
+        phases = (0, 1, 2, 5) if self.no_defender else (0, 3, 0, 1, 2, 5)
+        expect("phase order", self.phases, [(1, p, 0) for p in (0, 1, 2, 5)] + [(0, p, 0) for p in phases])
+        lost = [False, False] if self.no_defender else [self.attack <= 1800, self.attack >= 1800]
         notices = [(75, 1, 7, 1), (51, 1, 7, 1), (52, 1, 7, 1)]
-        notices += [(12, 0x400, 1, 2), (13, 0, 0, 2 * lost[0] + 512 * lost[1])]
+        if not self.no_defender:
+            notices += [(12, 0x400, 1, 2), (13, 0, 0, 2 * lost[0] + 512 * lost[1])]
         for player, slot, card in ((0, 4, self.attacker), (1, 2, self.defender)):
             base = self.players + player * STRIDE
-            expect("surviving monster", self.word(base + 0x34 + 20 * slot), 0 if lost[player] else card)
+            cleared = self.no_defender and player == 1
+            expect("surviving monster", self.word(base + 0x34 + 20 * slot), 0 if cleared or lost[player] else card)
             discards = self.piles[1][:5] if player else self.piles[0][:6]
+            if cleared:
+                discards = [self.defender, *discards]
             grave = base + 0x55C
             for i, discarded in enumerate(discards):
                 expect("discard order", self.word(grave + i * 4), discarded)
@@ -269,7 +323,7 @@ class Battle(TrapDuel):
         expect("battle and result", self.notices, notices + [(2, self.winner, self.reason, 0)])
         expect("duel result", (self.word(self.result + 0x30), self.word(self.result + 0x34)), (self.winner, self.reason))
         expect("no battle damage", (self.word(self.players), self.word(self.players + STRIDE)), (8000, self.lp))
-        position(self, START + len(actions(self.row, self.winner)) - self.replay, self.count - self.replay)
+        position(self, START + len(actions(self.row, self.winner, self.no_defender)) - self.replay, self.count - self.replay)
         if self.replay:
             check_log(self, self.initial)
 
@@ -280,7 +334,7 @@ def record_battle(root, cards, slots, case, *, lp=1000, reverse=False):
     expect("action start", offset, START)
     m = Battle(root, cards, source, case, replay=False, lp=lp)
     m.run(reverse=reverse)
-    stream = actions(m.row, m.winner)
+    stream = actions(m.row, m.winner, m.no_defender)
     struct.pack_into("<HH", expected, 0x220, 8000, lp)
     expected[START:START + len(stream)] = stream
     check_log(m, expected)
@@ -324,6 +378,7 @@ def main():
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--lp-limit", type=int, help="check the expected source limit and both sides of each boundary")
     parser.add_argument("--reverse-discards", action="store_true", help="expect the trap owner to discard first")
+    parser.add_argument("--no-defender", action="store_true", help="expect the edited target filter against Ryko")
     parser.add_argument("--rom", type=Path, help="read the card tables and decks from the PAC build")
     parser.add_argument("--garnet-atk", type=int, default=1900, help="expected ATK of CID 0x22BD in row 0")
     args = parser.parse_args()
@@ -331,22 +386,32 @@ def main():
         parser.error("--garnet-atk must be a multiple of 10 from 0 to 5100")
     if args.lp_limit is not None and not 2 <= args.lp_limit <= 32766:
         parser.error("the limit and both neighbors must fit positive signed LP halfwords")
+    if args.no_defender and (args.lp_limit is not None or args.garnet_atk != 1900):
+        parser.error("--no-defender tests Ryko at 1000 LP")
     cases = battle_cases(args.garnet_atk)
     for root in args.links:
         cards, _, archives, slots = read_slots(args.rom or root / "yugioh2011_eur.nds")
         slots = battle_slots(cards, archives, slots)
+        source = Recorder(root, cards)
+        source.header(slots, turn=1, profile=PROFILE)
+        check_targets(Turns(root, cards, source, replay=False), args.no_defender)
         if args.lp_limit is not None:
             check_limit(root, cards, slots, cases, args.lp_limit, args.reverse_discards)
             continue
         source = Recorder(root, cards)
         source.header(slots, turn=1, profile=PROFILE)
         Battle(root, cards, source, cases[0], replay=False, lp=1001).run(blocked=True)
+        if args.no_defender:
+            record_battle(root, cards, slots, NO_DEFENDER, reverse=args.reverse_discards)
+            print(f"{root} OK: Ryko wins without battle, defender cleared before discards, trap blocked at 1001 LP")
+            continue
         for case in cases:
             record_battle(root, cards, slots, case, reverse=args.reverse_discards)
         order = "4 then 6" if args.reverse_discards else "6 then 4"
         result = {1: "defender wins", 2: "attacker wins", 3: "draw"}[cases[0].winner]
         print(f"{root} OK: 3 Last Turn battles and replays, {order} discards, "
-              f"Garnet {args.garnet_atk} vs 1800: {result}, Ryko loses, Ranshin draws, trap blocked at 1001 LP")
+              f"Garnet {args.garnet_atk} vs 1800: {result}, Ryko loses, Ranshin draws, trap blocked at 1001 LP, "
+              "both target sides and veto")
 
 
 if __name__ == "__main__":

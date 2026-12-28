@@ -78,6 +78,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x0219DA5C–0x0219DAA4, 0x021B22F8–0x021B2338, 0x021C7600–0x021C7626, 0x021D2D40–0x021D2D78, 0x02214860–0x02214904, 0x0225BF24–0x0225BF30 | Game | [Fengsheng Mirror](shift.md#choosing-a-spirit-monster) checks the redirect and the target hand. The two counters visit positions or pass CIDs. The effect uses the choice for commands 40 and 62. The branch for stage 100 calls the thunk at 0x0225BF24. |
 | Overlay 3 | 0x0224B9F0–0x0224BA14, 0x0225965C–0x02259878, 0x02259A0C–0x02259A4E, 0x0225A238–0x0225A8B4 | Game | The type 8 setter, selection dispatcher, job setup and the predicates and updates for jobs 6 and 7. See the [recovered Thumb calls](dsd_fixes.md#overlay-3-hand-selection). |
 | Overlay 3 | 0x021AC620–0x021AC798, 0x021B1EE8–0x021B1F7C | Game | [Field order](../src/ov003/duel_field_order.c) and [graveyard race](../src/ov003/duel_graveyard_race.c) use both players’ slots. The active card check at 0x021ABFA8 also links from C. |
+| Overlay 3 | 0x02231E08–0x02231F50 | Game | [Four fusion lookups](#fusion-materials), 328 bytes and 11 relocations. |
 | Overlay 3 | 0x022345F4–0x02234634, 0x02236618–0x022366A8, 0x0225BE1C–0x0225BE2C | Game | [Store choices](../src/ov003/duel_effect_choice.c), [select a type](../src/ov003/duel_effect_race.c) and [request the prompt](../src/ov003/duel_race_request.c). Three units with ten relocations. |
 | Overlay 3 | 0x021B88F0–0x021B8D78 | Game | Resolve the base type, field sources and linked effects. [Piaano](shift.md#change-the-type-registered-by-piaano) wins at equal order. The resolver remains delinked. |
 | Overlay 3 | 0x022078FC–0x02207A06, 0x022087B4–0x02208848 | Game | [Filter choices or scan both fields](../src/ov003/duel_choice_queue.c) and [resolve the effect value](../src/ov003/duel_choice_effect.c). |
@@ -1963,6 +1964,32 @@ zero path at 0x0236842A. The clamp prevents the first six from
 reaching it through the rule callback. The [Salida example](shift.md#change-the-effect-mode-for-one-card)
 uses 39 to reject one specific row. The remaining mode semantics
 and the evaluator itself still need work.
+
+## Fusion materials
+
+[Overlay 3](../src/ov003/duel_fusion.c) stores five long recipes
+at 0x02270B58 and 161 short recipes at 0x02270B94. The two tables
+occupy 1,348 bytes. Each starts its own sorted sequence of fusion CIDs.
+`CardTable_Find` searches the short rows first. A positive final
+halfword adds one to the base count of two or four. The material
+reader expects a valid zero-based index. An unknown fusion returns
+zero from both readers.
+
+`Duel_ListFusionsForMaterial` skips key zero and lists a fusion once
+even when the key repeats. It writes into a caller-provided array
+without a capacity argument. `Duel_IsVariableMaterialFusion` checks
+the active CID at 0x0229ABFC + 0x68 against 6734, 7403 and 8413.
+The table count alone does not establish how many cards these
+effects can use. The precise meanings of the low material codes
+are still open.
+
+[Change a material](shift.md#change-a-fusion-material) to follow
+Arcana Knight Joker from the AI's projected choice to the actual
+graveyard. The trial state is cleared after the evaluator returns.
+During resolution, the CID, instance and count are at offsets
+0x68, 0x6C and 0x70. The three codes at 0x0229AC80 are consumed
+as the AI selects cards. The [ARM check](../tools/check_salida.py)
+also compares all forward and reverse lookups with a linear scan.
 
 ## AI fusion checks
 

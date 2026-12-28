@@ -9,13 +9,16 @@ import check_melonds_shop as shop
 import pytest
 
 
-@pytest.mark.parametrize(("spell", "salida"), [
-    ("fossil", False), ("jurassic", False), ("reinforcement", True), ("fusion", True),
+@pytest.mark.parametrize(("spell", "salida", "top"), [
+    ("fossil", False, None), ("jurassic", False, None), ("reinforcement", True, None),
+    ("fusion", True, None), ("fusion", True, "queen"), ("fusion", True, "king"),
 ])
-def test_first_spell_uses_opponent_fixture(tmp_path, monkeypatch, spell, salida):
+def test_first_spell_uses_opponent_fixture(tmp_path, monkeypatch, spell, salida, top):
     base = tmp_path / "yugioh2011_eur.nds"
     base.write_bytes(b"fixture")
     flags = ["--salida"] if salida else []
+    if top:
+        flags += ["--fusion-top", top]
     monkeypatch.setattr("sys.argv", ["check", "emu", str(tmp_path), "--first-spell", spell, *flags])
     monkeypatch.setattr(shop.pac, "nitrofs_files", lambda data: {shop.DECK: b"archive"})
     monkeypatch.setattr(shop.pac, "parse_pac", lambda data: [(shop.PLAYER, b"deck")])
@@ -29,10 +32,13 @@ def test_first_spell_uses_opponent_fixture(tmp_path, monkeypatch, spell, salida)
     check.assert_called_once()
     assert check.call_args.args[2:7] == (base, b"save", 3 if salida else 9, 1240 if salida else 1330, spell)
     assert check.call_args.kwargs.get("salida", False) == salida
+    assert check.call_args.kwargs.get("fusion_top") == top
 
 
 @pytest.mark.parametrize("flags", [
     ["--first-spell", "fusion"],
+    ["--salida", "--fusion-top", "king"],
+    ["--salida", "--first-spell", "reinforcement", "--fusion-top", "queen"],
     ["--salida", "--first-spell", "fossil"],
     ["--salida", "--first-spell", "reinforcement", "--rom", "other.nds"],
     ["--after-win", "memory", "--first-spell", "fusion"],

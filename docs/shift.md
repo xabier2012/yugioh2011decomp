@@ -5195,6 +5195,69 @@ If skipping melonDS, run just the reverse `--prefer` edit. Restore
 both story reads if changed, run `ninja mod sha1` and check
 `python tools/check_salida.py build/eur/mod` without any edit options.
 
+#### Change a fusion material
+
+[Overlay 3](../src/ov003/duel_fusion.c) stores fusion recipes shared
+by both players. Start with the [priority swap](#try-future-fusion-first)
+and the original story settings. Salida has three copies of Arcana
+Knight Joker in her extra deck. The test changes which monsters go
+to the graveyard while keeping the fusion monster, hand and deck fixed.
+
+```sh
+python tools/check_salida.py build/eur/mod --fusion-first
+```
+
+In `gDuelFusionShort`, find the row for 6454. Replace the first
+material, Queen's Knight (5503), with Dark Blade (5581).
+
+```c
+    { 6454, 5581, 5559, 5558 },
+```
+
+Keep the rows sorted by fusion CID. The remaining fields are material
+codes. The last may be zero for shorter recipes. Small codes can
+represent groups, so use a known CID for this edit. The card description
+and artwork are separate resources and stay unchanged.
+
+```sh
+ninja mod
+python tools/check_salida.py build/eur/mod --fusion-first --dark-blade
+```
+
+The [ARM test](../tools/check_salida.py) declines the response to
+Future Fusion and leaves target selection to the AI. On update 124
+the selected fusion is 6454, instance 83. The engine sends three
+cards on updates 143, 147 and 151. The transfer order differs from
+the recipe order.
+
+| First material | Deck slots before resolution | Graveyard from bottom to top |
+| --- | --- | --- |
+| Queen's Knight | 6, 19, 21 | Jack's Knight, King's Knight, Queen's Knight |
+| Dark Blade | 6, 0, 19 | Jack's Knight, Dark Blade, King's Knight |
+
+Both runs leave 31 cards in the deck, five in hand and three in the
+extra deck. The test compares the exact copies moved and the remaining
+deck. Omitting `--dark-blade` on the edited build must fail on the
+selected materials.
+
+For melonDS only, use the [fixed deal](#confirm-the-first-spell-in-melonds)
+with first turn 1 and seed 201. Keep the priority swap. Run the first
+check with Dark Blade. Restore 5503, rebuild and run the second check.
+
+```sh
+ninja mod
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --salida --first-spell fusion --fusion-top king
+# Restore 5503 in the recipe.
+ninja mod
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --salida --first-spell fusion --fusion-top queen
+```
+
+The screen test checks the reveal, the deck and graveyard counts,
+the top card and the player's hand. It stops before the later summon.
+Restore the story reads, the original recipe and the original rule
+order as in the previous section. Run `ninja mod sha1` and
+`python tools/check_salida.py build/eur/mod`.
+
 #### Change the target minimum
 
 Keep the original rule order and decks. In row 34, the third field is

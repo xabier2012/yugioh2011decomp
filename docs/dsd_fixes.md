@@ -1837,6 +1837,27 @@ the pointer in the initializer. The separate send buffer starts at
 [separate control and discovery units](arm9_main.md#ad-hoc-game-code-in-c).
 These changes need no relocation edits.
 
+## Overlay 3 fusion recipes
+
+The Thumb entry at 0x02231ECC scans both tables, writes each matching
+fusion CID once and returns the count. The call at 0x0236AD26 in
+overlay 5 already targets it. The two literals at 0x02231F48 and
+0x02231F4C end immediately before the next function. Give the
+placeholder its full extent before naming it `Duel_ListFusionsForMaterial`.
+
+```sh
+python tools/dsd_fix.py merge-function ov003 0x02231ecc 0x02231f50
+```
+
+After naming the short table `gDuelFusionShort`, fold the unreferenced
+label at byte 0x447. It lands in the high byte of the final halfword
+of zero-based row 136, whose values are 7616, 6315, 26 and 26.
+The linked table has no separate object there.
+
+```sh
+python tools/dsd_fix.py fold-symbol ov003 data_ov003_02270fdb gDuelFusionShort
+```
+
 ## Overlay 5 fusion calls
 
 Restore the two zero-size entries in overlay 5 before renaming them.

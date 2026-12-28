@@ -70,6 +70,11 @@ src/ov003/duel_traps.c:
     complete
     .text       start:0x02214dc0 end:0x0221500c
 
+src/ov003/duel_fusion.c:
+    complete
+    .text       start:0x02231e08 end:0x02231f50
+    .rodata     start:0x02270b58 end:0x0227109c
+
 src/ov003/duel_effect_choice.c:
     complete
     .text       start:0x022345f4 end:0x02234634

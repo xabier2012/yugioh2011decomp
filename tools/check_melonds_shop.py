@@ -153,12 +153,14 @@ RAVINE_TARGETS = {0x4C47456A: "darkspear", 0x277477B7: "dux"}
 
 
 def play(root, count, value, first_spell=None, fossil_target=None, ravine_target=None, *, salida=False,
-         after_win=None, memory_stars=1, prize_row=None, collect=False, clear_pairs=None):
+         after_win=None, memory_stars=1, prize_row=None, collect=False, clear_pairs=None,
+         fusion_top=None):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     spells = SALIDA_SPELLS if salida else SPELLS
     hand = 0x8467F71F if salida else 0xC5932C4E
     phase, row = "Continue", 0
+    stable_top = None
     replay_retry = None
     selected_spell = None
     pair = 0
@@ -167,7 +169,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
     last_phase = None
 
     def inspect(user, hwnd, image):
-        nonlocal phase, row, last_phase, selected_spell, pair, replay_retry
+        nonlocal phase, row, last_phase, selected_spell, pair, replay_retry, stable_top
         if collect and phase != last_phase:
             print(f"Memory test: {phase}", flush=True)
             last_phase = phase
@@ -258,6 +260,19 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
             title = {0x4BBDB6CB: "Arcana Knight Joker", 0x031F4C37: "Reinforcement of the Army"}.get(crc((0, 0, 180, 18)))
             if title:
                 expect("card after Salida's announcement", title, revealed)
+                expect("unchanged player hand", crc((68, 362, 187, 383)), hand)
+                if not fusion_top:
+                    return True
+                phase = "fusion materials"
+        elif phase == "fusion materials":
+            # The counters can reach 31 and 3 while the second card is still visible.
+            top = {0x45B3F03D: "queen", 0xD5A76647: "king"}.get(crc((22, 255, 42, 266)))
+            if not top or crc((33, 232, 43, 241)) != 0x5A937222 or crc((38, 271, 41, 276)) != 0x4557FE7D:
+                stable_top = None
+            elif stable_top is None or stable_top[0] != top:
+                stable_top = (top, time.monotonic())
+            elif time.monotonic() - stable_top[1] >= 0.5:
+                expect("top of Salida's graveyard", top, fusion_top)
                 expect("unchanged player hand", crc((68, 362, 187, 383)), hand)
                 return True
         elif phase in ("spell announcement", "first spell"):
@@ -432,7 +447,8 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
 
 
 def check(emulator, link, rom, save, count, value, first_spell=None, fossil_target=None, ravine_target=None, *,
-          salida=False, after_win=None, memory_stars=1, prize_row=None, board=None, multiplier=1, clear_pairs=None):
+          salida=False, after_win=None, memory_stars=1, prize_row=None, board=None, multiplier=1, clear_pairs=None,
+          fusion_top=None):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -446,7 +462,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
         (root / "test.sav").write_bytes(save)
         play(root, count, value, first_spell, fossil_target, ravine_target, salida=salida,
              after_win=after_win, memory_stars=memory_stars, prize_row=prize_row, collect=board is not None,
-             clear_pairs=clear_pairs)
+             clear_pairs=clear_pairs, fusion_top=fusion_top)
         if board is not None and not clear_pairs:
             verify_collection(link, (root / "test.sav").read_bytes(), board, multiplier)
     if after_win:
@@ -465,6 +481,8 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
         return
     if first_spell:
         result = f", revealed {fossil_target}, deck 33 and six cards" if fossil_target else ""
+        if fusion_top:
+            result = f", deck 31, graveyard 3, top {fusion_top}"
         name = "Salida Noula" if salida else "Narumi"
         print(f"{link} melonDS OK: {name} from car01, fixed hand, first spell {first_spell}{result}", flush=True)
         return
@@ -491,7 +509,10 @@ def main():
                         help="check side 1 with seed 44967 for Narumi or 201 with --salida")
     parser.add_argument("--fossil-target", choices=FOSSIL_TARGETS.values(), help="check the reveal and return to six cards")
     parser.add_argument("--ravine-target", choices=(*RAVINE_TARGETS.values(), "graveyard"), help="check the seed 43 redirect in --rom")
+    parser.add_argument("--fusion-top", choices=("queen", "king"), help="check the graveyard after Future Fusion")
     args = parser.parse_args()
+    if args.fusion_top and args.first_spell != "fusion":
+        parser.error("--fusion-top requires --salida --first-spell fusion")
     if args.memory_stars is not None and args.after_win != "memory":
         parser.error("--memory-stars requires --after-win memory")
     if args.multiplier is not None and not args.collect:
@@ -543,7 +564,7 @@ def main():
     decks = {k.lower(): v for k, v in pac.parse_pac(files[DECK])}
     save = start(args.link, bytes(expected_deck(decks[PLAYER])), salida=args.salida)
     if args.salida:
-        check(args.emulator, args.link, base, save, 3, 1240, args.first_spell, salida=True)
+        check(args.emulator, args.link, base, save, 3, 1240, args.first_spell, salida=True, fusion_top=args.fusion_top)
         if args.rom:
             check(args.emulator, args.link, args.rom, save, 0, 1240, salida=True)
         return

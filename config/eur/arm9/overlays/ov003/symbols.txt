@@ -4500,10 +4500,10 @@ func_ov003_0223163d_unk kind:function(thumb,size=0x0,unknown) addr:0x0223163c
 func_ov003_02231895_unk kind:function(thumb,size=0x0,unknown) addr:0x02231894
 func_ov003_022319ed_unk kind:function(thumb,size=0x0,unknown) addr:0x022319ec
 func_ov003_02231a74 kind:function(thumb,size=0x392) addr:0x02231a74
-func_ov003_02231e08 kind:function(thumb,size=0x54) addr:0x02231e08
-func_ov003_02231e5c kind:function(thumb,size=0x30) addr:0x02231e5c
-func_ov003_02231e8c kind:function(thumb,size=0x40) addr:0x02231e8c
-func_ov003_02231ecd_unk kind:function(thumb,size=0x0,unknown) addr:0x02231ecc
+Duel_GetFusionMaterialCount kind:function(thumb,size=0x54) addr:0x02231e08
+Duel_IsVariableMaterialFusion kind:function(thumb,size=0x30) addr:0x02231e5c
+Duel_GetFusionMaterial kind:function(thumb,size=0x40) addr:0x02231e8c
+Duel_ListFusionsForMaterial kind:function(thumb,size=0x84) addr:0x02231ecc
 func_ov003_02231f50 kind:function(thumb,size=0x5c) addr:0x02231f50
 func_ov003_02231fac kind:function(thumb,size=0x98) addr:0x02231fac
 func_ov003_02232044 kind:function(thumb,size=0x194) addr:0x02232044
@@ -5904,9 +5904,8 @@ data_ov003_02270230 kind:data(any) addr:0x02270230
 data_ov003_02270260 kind:data(any) addr:0x02270260
 data_ov003_022704a4 kind:data(any) addr:0x022704a4
 data_ov003_02270798 kind:data(any) addr:0x02270798
-data_ov003_02270b58 kind:data(any) addr:0x02270b58
-data_ov003_02270b94 kind:data(any) addr:0x02270b94
-data_ov003_02270fdb kind:data(any) addr:0x02270fdb
+gDuelFusionLong kind:data(any) addr:0x02270b58
+gDuelFusionShort kind:data(any) addr:0x02270b94
 data_ov003_0227109c kind:data(any) addr:0x0227109c
 data_ov003_022710b2 kind:data(any) addr:0x022710b2
 data_ov003_022710ca kind:data(any) addr:0x022710ca

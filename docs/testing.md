@@ -286,6 +286,10 @@ code. For [the two swapped rules](shift.md#try-future-fusion-first),
 use `--fusion-first` instead. It checks both callbacks and the earlier
 activation. In melonDS use `--salida --first-spell reinforcement` or
 `--salida --first-spell fusion` on the corresponding seed 201 link.
+To [test a fusion recipe](shift.md#change-a-fusion-material), use
+`--fusion-first` before the edit and add `--dark-blade` afterward.
+The ARM check follows the three transfers. In melonDS append
+`--fusion-top queen` or `--fusion-top king` respectively.
 
 For the [post-duel route](formats/rpg_ws.md#return-to-the-shop-after-a-win),
 run `python tools/check_shop_return.py build/eur` and use `--after-win memory`

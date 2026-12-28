@@ -7,6 +7,8 @@ LAYOUT = """        OV003_TEXT_START = .;
         duel_field_race.o(.text)
         duel_slot_effect.o(.text)
         duel_field_targets.o(.text)
+        duel_destruction.o(.text)
+        duel_destruction_callbacks.o(.text)
         duel_choice_queue.o(.text)
         duel_choice_effect.o(.text)
         duel_effect_choice.o(.text)

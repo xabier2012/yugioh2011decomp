@@ -331,6 +331,12 @@ Add `--set-only` to that command and both De-Spell response checks
 after restricting Typhoon. The ARM duel has no legal target. In melonDS
 the AI sets a second card, so Typhoon can still activate.
 
+For [returning a selected target](shift.md#return-only-the-selected-spell-to-hand),
+start with the original filters. Run
+`python tools/check_destruction.py build/eur/mod --return-target`
+and add `--return-target` to both De-Spell response checks. The two
+Typhoon edits are separate test cases.
+
 For the [post-duel route](formats/rpg_ws.md#return-to-the-shop-after-a-win),
 run `python tools/check_shop_return.py build/eur` and use `--after-win memory`
 with the shop driver. The `shop` and `reply` variants require the corresponding

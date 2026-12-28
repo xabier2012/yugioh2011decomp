@@ -74,7 +74,7 @@ def choose(duel, current, event, draw, activate, inputs, set_only):
         duel.call(ANSWER, side, 2, 0, 11)
 
 
-def check_reply(duel, draw, activate, set_only):
+def check_reply(duel, draw, activate, set_only, return_target):
     """Use local controls after Salida has registered the three materials and Joker."""
     player = duel.players
     rival = player + 0xB3C
@@ -104,8 +104,8 @@ def check_reply(duel, draw, activate, set_only):
 
     expected = [(2, (26, 12, 26, 342))]
     if activate:
-        destroy = draw == TYPHOON
-        expect("spell placement and targeting", inputs, [2, 7, 9] if destroy else [2, 7])
+        destroy = draw == TYPHOON and not return_target
+        expect("spell placement and targeting", inputs, [2, 7, 9] if draw == TYPHOON else [2, 7])
         expected.extend([
             (2, (26, 0x3000C, 16726, 16398)),
             (2, (34, 16398, draw, 12)),
@@ -116,8 +116,11 @@ def check_reply(duel, draw, activate, set_only):
         expect("empty monster zones", duel.cpu.mem_read(field, 100), bytes(100))
         expect("spent spell", pile(duel, player, 0x55C, 20), [(draw, 12)])
         expect("returned Future Fusion", (SPELL, 71) in pile(duel, rival, 0x124, 12), not destroy)
-        # Trunade gives Salida a seventh card on turn 3. Discard slot 4 at the hand limit.
-        materials.append((SPELL, 71) if destroy else (5799, 61))
+        # Returning the spell gives Salida a seventh card on turn 3. Discard slot 4 at the hand limit.
+        if destroy:
+            materials.append((SPELL, 71))
+        else:
+            materials.append((5323, 21) if return_target else (5799, 61))
     else:
         expect("pass after the draw", inputs, [2])
         expected.extend([

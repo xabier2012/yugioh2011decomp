@@ -283,10 +283,12 @@ def main():
     deck.add_argument("--reply-rom", type=Path, help="PAC build with the player's turn 2 spell")
     parser.add_argument("--prefer-dragon", action="store_true", help="expect the Future Fusion score bonus")
     parser.add_argument("--summon-turn", type=int, choices=(3, 5), help="check the delayed summon and cancellation")
-    parser.add_argument("--set-only", action="store_true", help="expect no legal target for Typhoon")
+    typhoon = parser.add_mutually_exclusive_group()
+    typhoon.add_argument("--set-only", action="store_true", help="expect no legal target for Typhoon")
+    typhoon.add_argument("--return-target", action="store_true", help="expect Typhoon to return its target to hand")
     args = parser.parse_args()
-    if args.set_only and not args.reply_rom:
-        parser.error("--set-only requires --reply-rom")
+    if (args.set_only or args.return_target) and not args.reply_rom:
+        parser.error("Typhoon edits require --reply-rom")
     if args.summon_turn and not args.fusion_rom:
         parser.error("--summon-turn requires --fusion-rom")
     if args.summon_turn == 3 and not args.prefer_dragon:
@@ -304,15 +306,17 @@ def main():
     hand = (6782, 5328, 5323, 5503, 5323, 5799)
     if args.reply_rom:
         files, draw = reply_files(files, rom, args.reply_rom)
-        if args.set_only and draw == TRUNADE:
-            parser.error("--set-only requires the Typhoon draw")
+        if (args.set_only or args.return_target) and draw == TRUNADE:
+            parser.error("Typhoon edits require the Typhoon draw")
         for activate in ((False,) if args.set_only else (False, True)):
             check_activation(args.link, rom, files, SALIDA.stem, hand, slot, tick, 69, fusion_first=True,
-                             reply=(draw, activate, args.set_only))
+                             reply=(draw, activate, args.set_only, args.return_target))
         if args.set_only:
             print("Future Fusion OK: Typhoon cannot activate, Joker on turn 5")
             return
         result = "Giant Trunade returned it to hand" if draw == TRUNADE else "Mystical Space Typhoon destroyed it"
+        if args.return_target:
+            result = "Mystical Space Typhoon returned it to hand"
         print(f"Future Fusion OK: Joker on turn 5 when passing, no summon after {result}")
         return
     edited = pac.nitrofs_files(args.rom.read_bytes()) if args.rom else None

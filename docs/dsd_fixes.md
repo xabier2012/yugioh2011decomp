@@ -1587,6 +1587,35 @@ The existing 25 Thumb pointers include 23 effect rows and two literals
 at 0x021D985C and 0x021DE4FC. Preserve them when the
 [unit grows](shift.md#limit-typhoon-to-set-cards).
 
+## Overlay 3 destruction callbacks
+
+The two effect callbacks end with a Thumb return and two bytes of
+alignment each. Exclude padding from the function sizes and include
+it in the 24-byte unit.
+
+```sh
+python tools/dsd_fix.py merge-function ov003 0x02204898 0x022048a2
+python tools/dsd_fix.py merge-function ov003 0x022048a4 0x022048ae
+```
+
+Add the missing Thumb symbols at 0x02204674 (0x44 bytes), 0x022046B8
+(0x6C) and 0x021CF388 (0x18), including their literal pools. The first
+two form the target selection and transfer unit. The last still uses
+the original object. Restore 53 Thumb calls within overlay 3.
+
+| Destination | Sites |
+| --- | --- |
+| 0x02204898 and 0x022048A4 | 12 and 6 direct calls in [CALLS](../tools/check_destruction.py) |
+| 0x02204674 and 0x022046B8 | 25 and 2 other direct calls in the same list, plus 0x0220489A and 0x022048A6 respectively |
+| 0x022349B0 | 0x02204682 and 0x022046C8 |
+| 0x0224A924 | 0x022046A0 and 0x022046E8 |
+| 0x021CF388 and 0x021CDD4C | 0x022046AE and 0x02204714 respectively |
+
+Keep the existing 206 table pointers and the two comparisons at
+0x021A8C94 and 0x021A8C98. Overlay 5 also loads the single-target
+callback at 0x02315274. Check that literal after
+[growing overlay 3](shift.md#return-only-the-selected-spell-to-hand).
+
 ## Overlay 3 Last Turn callbacks
 
 The lookup at 0x0224A118 searches tables of 24-byte records. The row at

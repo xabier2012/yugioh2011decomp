@@ -5539,6 +5539,69 @@ the original callback and follow the
 Run `python tools/check_field_targets.py build/eur/mod` without
 `--set-only` to check the original masks.
 
+#### Return only the selected spell to hand
+
+Keep the original [field filters](#limit-typhoon-to-set-cards). Change
+the **result** of Mystical Space Typhoon without changing the legal
+targets. In [duel_destruction.c](../src/ov003/duel_destruction.c),
+replace the call to `Duel_QueueTargetDestruction` inside
+`Duel_DestroyFirstTarget` with this block.
+
+```c
+if (source->cid == 4909) {
+    Duel_QueueFieldTransfer(source, 1u << (side * 16 + slot), 11, 0);
+} else {
+    Duel_QueueTargetDestruction(source, side, slot);
+}
+```
+
+The check above this block reads the selected instance again and
+reapplies the target filter. Leave both checks in place. The transfer
+uses one bit per slot, with the other player's bits starting at 16.
+Destination 11 and flags 0 return the card to hand. Destruction uses
+14 and `0x10000002`. Keep the CID guard, since Breaker and many other
+effects use the same path.
+
+```sh
+ninja mod
+python tools/check_destruction.py build/eur/mod --return-target
+```
+
+The edited unit grows from 176 to 212 bytes. The [ARM check](../tools/check_destruction.py)
+follows 45 direct calls and checks the callback pointers in four
+tables and the AI overlay. It checks the pending request for Typhoon,
+Breaker and a multiple-target effect (CID 8977). A replaced instance
+must be skipped. With two choices the single-target path uses only the
+first, while the multiple-target path keeps each valid target.
+
+For a duel, follow the [turn 2 setup](#interrupt-future-fusion-on-turn-2)
+with De-Spell and the priority swap. Leave the story reads alone for
+the first command after building.
+
+```sh
+ninja mod pac
+python tools/check_salida.py build/eur/mod --fusion-first --reply-rom build/eur/pac/yugioh2011_eur.nds --return-target
+```
+
+The player still selects Future Fusion in slot 7. Salida gets instance
+71 back. Typhoon goes to the player's graveyard and Joker stays in the
+Extra Deck through turn 5. Passing still summons Joker. The ARM duel
+uses local inputs for both sides after the material selection.
+
+For melonDS set first turn 1 and seed 201, then rebuild.
+
+```sh
+ninja mod pac
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --salida --first-spell fusion --reply-rom build/eur/pac/yugioh2011_eur.nds --return-target
+```
+
+On turn 2 Salida's hand grows from three to four cards. Her graveyard
+stays at four. The middle zone empties and the set card stays on the
+field. Giant Trunade would return both cards. Restore the original
+destruction call and [undo the other changes](#interrupt-future-fusion-on-turn-2).
+Run `python tools/check_destruction.py build/eur/mod` without the flag
+to verify both original paths.
+
 #### Change the target minimum
 
 Keep the original rule order and decks. In row 34, the third field is

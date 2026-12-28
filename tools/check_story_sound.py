@@ -35,7 +35,45 @@ def expected_cue(cue, enabled=True):
     ]
 
 
-def touch_cases(replay):
+def check_buttons(replay, run):
+    cpu, addr = replay.cpu, replay.addr
+    buttons = addr["gStoryButtons"]
+    cpu.mem_write(buttons, bytes(56))
+
+    def apply(keys):
+        run("StoryButtons_ApplySample", keys, buttons)
+        return struct.unpack("<4H", cpu.mem_read(buttons, 8))
+
+    # Each key has an independent timer. The first repeat is 24 frames
+    # after the press, then 16, 15, ... down to four frames.
+    pulses = []
+    for frame in range(1, 161):
+        held, pressed, released, repeat = apply(1)
+        expect("A edges", (held, pressed, released), (1, int(frame == 1), 0))
+        if repeat:
+            expect("A repeat", repeat, 1)
+            pulses.append(frame)
+    expect("button repeat frames", pulses, [1, 25, 41, 56, 70, 83, 95, 106, 116, 125, 133, 140, 146, 151, 155, 159])
+    expect("add B while holding A", apply(3), (3, 2, 0, 2))
+    expect("release A", apply(2), (2, 0, 1, 0))
+    expect("release B", apply(0), (0, 0, 2, 0))
+    for mask in (0x30, 0xC0, 0xF0):
+        expect("opposite directions", apply(mask | 1), (0, 0, 0, 0))
+    expect("last button timer", apply(0x800), (0x800, 0x800, 0, 0x800))
+    expect("last button release", apply(0), (0, 0, 0x800, 0))
+
+    # With touch disabled the ITCM caller reads the active-low key registers
+    # without requesting a sample. Left and Up win before the button filter.
+    cpu.mem_map(0x04000000, 0x1000)
+    cpu.mem_map(0x02FFF000, 0x1000)
+    cpu.mem_write(0x04000130, struct.pack("<H", 0x3FF ^ 0xF1))
+    cpu.mem_write(0x02FFFFA8, struct.pack("<H", 0x2C00))
+    cpu.mem_write(addr["gStoryTouch"], bytes(32))
+    expect("field input update", run("StoryInput_Update"), 1)
+    expect("filtered buttons", struct.unpack("<4H", cpu.mem_read(buttons, 8)), (0x61, 0x61, 0, 0x61))
+
+
+def touch_cases(replay, hold):
     """Feed calibrated points to the ITCM filter and save its records for confirmation."""
     cpu, addr = replay.cpu, replay.addr
     touch = addr["gStoryTouch"]
@@ -59,15 +97,16 @@ def touch_cases(replay):
     def sample(x, y, contact, validity, pressed):
         raw = struct.pack("<4H", x, y, contact, validity)
         cpu.mem_write(point, raw)
-        run("func_01ff9e6c", point, touch)
+        run("StoryTouch_ApplySample", point, touch)
         expect("current sample", bytes(cpu.mem_read(touch, 8)), raw)
         for index in (-1, 0, 3):
             expect("press", run("StoryTouch_WasPressed", index), pressed)
         for name, value in zip(("X", "Y", "Contact", "Validity"), (x, y, contact, validity)):
             expect(name, run("StoryTouch_Get" + name, -1, 0), value)
             expect(name + " unknown selector", run("StoryTouch_Get" + name, -1, 3), 0)
-        return bytes(cpu.mem_read(touch, 32)), pressed
+        return bytes(cpu.mem_read(touch, 32)), pressed and not hold
 
+    check_buttons(replay, run)
     expect("shared touch", run("StoryTouch_UsesSlots"), 0)
     cpu.mem_write(addr["gStoryTouchSlots"], b"\xFF" * 128)
     for x, y, validity, pressed in (
@@ -89,21 +128,55 @@ def touch_cases(replay):
             expect("history " + name, run("StoryTouch_Get" + name, -1, selector), 0)
     yield sample(132, 100, 0, 0, False)
     yield sample(132, 100, 1, 0, True)
+    # Movement compares against the saved history coordinates, which
+    # still point to the first sample on the third update.
+    reset()
+    sample(4, 4, 1, 0, True)
+    record, _ = sample(132, 100, 1, 0, False)
+    expect("inclusive jump", record[30:], b"\x02\x00")
+    record, _ = sample(133, 100, 1, 0, False)
+    expect("rejected jump", record[28:], b"\x05\x00\x00\x00")
+    reset()
+    sample(4, 4, 1, 0, True)
+    record, _ = sample(4, 101, 1, 0, False)
+    expect("rejected Y jump", record[28:], b"\x05\x00\x00\x00")
+    reset()
+    sample(128, 96, 1, 1, False)
+    record, _ = sample(128, 96, 1, 0, False)
+    expect("valid after invalid contact", record[28], 0x19)
+
+    reset()
+    pulses = (1, 42, 75) if hold else (1, 26, 43, 60, 77)
+    for frame in range(1, 79):
+        record, pressed = sample(128, 96, 1, 0, frame == 1)
+        expect(f"touch repeat at {frame}", bool(record[28] & 8), frame in pulses)
+        expect("contact frames", int.from_bytes(record[30:], "little"), frame)
+        if frame in pulses or frame + 1 in pulses or frame - 1 in pulses:
+            yield record, (frame in pulses and frame > 1) if hold else pressed
+    cpu.mem_write(touch + 30, b"\xFF\xFF")
+    record, _ = sample(128, 96, 1, 0, False)
+    expect("saturated contact frames", record[30:], b"\xFF\xFF")
+    record, _ = sample(128, 96, 0, 0, False)
+    expect("release clears timers", record[28:], b"\x05\x00\x00\x00")
+    record, _ = sample(128, 96, 1, 0, True)
+    expect("press retains release bit", record[28], 0x1F)
+    yield record, not hold
     expect("unused slots", bytes(cpu.mem_read(addr["gStoryTouchSlots"], 128)), b"\xFF" * 128)
 
 
-def check(root, header, cue, *, buttons_only):
+def check(root, header, cue, *, buttons_only, hold):
     replay = Replay(root)
     cpu, addr = replay.cpu, replay.addr
     cpu.mem_map(SUB_BG, 0x10000)
     cpu.mem_map(0x01FF8000, 0x8000)
     cpu.mem_write(0x01FF8000, (root / "build/itcm.bin").read_bytes())
-    inputs = [(0, record, pressed and not buttons_only) for record, pressed in touch_cases(replay)]
+    inputs = [(0, record, pressed and not buttons_only) for record, pressed in touch_cases(replay, hold)]
     # An invalid point with a press flag cannot come from the filter.
     # Inject it to isolate the validity test and the button overrides.
     invalid = bytearray(32)
     invalid[6] = 1
-    invalid[0x1C] = 2
+    invalid[0x1C] = 0x0A
+    invalid[0x1E] = 42
     for keys in (0, 4, 1, 2):
         for record in (bytes(32), bytes(invalid)):
             inputs.append((keys, record, keys in (1, 2)))
@@ -180,7 +253,7 @@ def check(root, header, cue, *, buttons_only):
                 begin = TEXT_START if more else 0
                 expected = dirty[:begin] + bytes(PAGE_BYTES - begin) + dirty[-4:] if active else dirty
                 expect("cleared tiles and guard", cpu.mem_read(SUB_BG, len(dirty)) == expected, True)
-    control = "A/B only" if buttons_only else "A/B and touch"
+    control = "A/B only" if buttons_only else "A/B and hold" if hold else "A/B and touch"
     print(f"{root} OK: caption {cue:#x}, {control}, two page exits, sound gate and adjacent cues")
 
 
@@ -188,11 +261,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", nargs="+", type=Path)
     parser.add_argument("--menu-cue", action="store_true", help="expect cue 0x4A for dialogue confirmation")
-    parser.add_argument("--buttons-only", action="store_true", help="expect touch to leave the caption waiting")
+    controls = parser.add_mutually_exclusive_group()
+    controls.add_argument("--hold", action="store_true", help="expect hold confirmation and delays of 40 and 32")
+    controls.add_argument("--buttons-only", action="store_true", help="expect touch to leave the caption waiting")
     args = parser.parse_args()
     for root in args.links:
         files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
-        check(root, files["sound/ds_data_hed.sdat"], 0x4A if args.menu_cue else 0x105, buttons_only=args.buttons_only)
+        check(root, files["sound/ds_data_hed.sdat"], 0x4A if args.menu_cue else 0x105,
+              buttons_only=args.buttons_only, hold=args.hold)
 
 
 if __name__ == "__main__":

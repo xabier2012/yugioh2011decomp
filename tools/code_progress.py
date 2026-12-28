@@ -26,7 +26,7 @@ RANGES = {
     "itcm": (
         (0x01FF8000, 0x01FF98C4, "game"),
         (0x01FF9B54, 0x01FF9C64, "library"),
-        (0x01FF9DA4, 0x01FFA044, "game"),
+        (0x01FF9C8C, 0x01FFA044, "game"),
     ),
     "ov000": (
         (0x02141700, 0x02142034, "game"),

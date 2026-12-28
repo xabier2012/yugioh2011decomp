@@ -863,7 +863,7 @@ def check_menu_destination(cpu, addresses, module, call, consume, word, store):
     if module == 31:
         stages = ("func_ov031_0215f3cc", "func_ov031_0215f49c", "func_ov031_0215f558")
         context = addresses["data_ov031_021982f8"]
-        update = (before, "func_01ff9da4", stages[1])
+        update = (before, "StoryInput_Update", stages[1])
     else:
         stages = ("func_ov035_0215dd60", "func_ov035_0215e6f0", "func_ov035_02164184")
         context = addresses["data_ov035_02167b0c"]

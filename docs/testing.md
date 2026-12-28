@@ -204,6 +204,9 @@ compare `--confirm-caption tap` on the original with
 `--confirm-caption buttons-only` on the edit. The latter requires the
 line to survive the tap before pressing A. The ARM sound check accepts
 `--buttons-only` and also checks the touch filter and button overrides.
+For [hold confirmation](formats/rpg_ws.md#hold-the-stylus-to-advance-dialogue),
+use `--hold` in the ARM check and `--confirm-caption hold` in melonDS.
+The latter checks a brief tap and a sustained touch in one conversation.
 
 Use `--first story_writes` to prioritize the [new script command](formats/rpg_ws.md#insert-a-write-before-a-wait).
 This job checks the write and credits save in seven languages on the reference,

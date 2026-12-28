@@ -1429,7 +1429,7 @@ data_ov031_0219802e kind:bss addr:0x0219802e
 data_ov031_0219809e kind:bss addr:0x0219809e
 data_ov031_02198108 kind:bss addr:0x02198108
 gStoryTouch kind:bss addr:0x02198118
-data_ov031_02198158 kind:bss addr:0x02198158
+gStoryButtons kind:bss addr:0x02198158
 gStoryTouchSlots kind:bss addr:0x02198190
 gStoryTouchSlotCurrentY kind:bss addr:0x02198192
 gStoryTouchSlotCurrentContact kind:bss addr:0x02198194

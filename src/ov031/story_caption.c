@@ -15,6 +15,7 @@
 #define CAPTION_CONFIRM_CUE 0x105
 #define CAPTION_FIRST_ROW   17
 #define CAPTION_TOUCH_ENABLED TRUE
+#define CAPTION_REQUIRE_HOLD  FALSE
 
 enum {
     FIELD_RUNNING = 1,
@@ -34,10 +35,22 @@ typedef struct {
 extern StoryFieldState data_ov031_021bcb24;
 extern u16 data_ov028_0215b928;
 
+static inline BOOL CaptionTouchReady(void)
+{
+    if (!CAPTION_TOUCH_ENABLED) {
+        return FALSE;
+    }
+    if (CAPTION_REQUIRE_HOLD) {
+        // Skip the immediate pulse. Further pulses can advance consecutive pages.
+        return gStoryTouch.frames > 1 && gStoryTouch.repeat;
+    }
+    return StoryTouch_WasPressed(STORY_TOUCH_DEFAULT);
+}
+
 void StoryCaption_Confirm(StoryCaption *box)
 {
     if (!(data_ov028_0215b928 & KEY_A) && !(data_ov028_0215b928 & KEY_B)
-        && (!CAPTION_TOUCH_ENABLED || !StoryTouch_WasPressed(STORY_TOUCH_DEFAULT)
+        && (!CaptionTouchReady()
             || StoryTouch_GetValidity(STORY_TOUCH_DEFAULT, STORY_TOUCH_CURRENT) != TP_VALID)) {
         return;
     }

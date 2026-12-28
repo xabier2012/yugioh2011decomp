@@ -1840,6 +1840,62 @@ edit read the new transform in 72 cases and the new strings in 168.
 Restoring the CSV and JSONL files and running `ninja pac-sha1`
 reproduced the base ROM.
 
+#### Hold the stylus to advance dialogue
+
+A brief tap normally advances a waiting field caption. To require a
+hold instead, leave `CAPTION_TOUCH_ENABLED` on and set
+`CAPTION_REQUIRE_HOLD` to `TRUE` in
+[story_caption.c](../../src/ov031/story_caption.c). A and B still work.
+The option ignores the first pulse and accepts later pulses while
+the caption waits. Keeping the stylus down can advance more than one
+page. Other field menus still read the initial press.
+
+To reproduce the timing below, also change `TOUCH_FIRST_DELAY` from
+24 to 40 and `TOUCH_NEXT_DELAY` from 16 to 32 in
+[story_touch_filter.c](../../src/itcm/story_touch_filter.c).
+These two counters control the shared field pulse. The original caption
+ignores repeat pulses, so changing only the delays leaves it unchanged.
+
+| Continuous contact, counting from 1 | Original | Edited |
+| --- | --- | --- |
+| New press | 1 | 1 |
+| First three repeat flags, including the initial pulse | 1, 26, 43 | 1, 42, 75 |
+| Samples accepted by a waiting caption through sample 78 | 1 | 42, 75 |
+
+The filter checks the counter before decrementing it. Each delay
+therefore counts the samples skipped between pulses. These are sample
+numbers, independent of the emulator's wall clock.
+
+```sh
+ninja sha1
+python tools/check_story_sound.py build/eur
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur --confirm-caption tap
+# Enable hold confirmation and set the delays to 40 and 32.
+ninja mod
+python tools/check_story_sound.py build/eur/mod --hold
+python tools/check_story_cursor.py build/eur/mod
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --confirm-caption hold
+```
+
+On Windows the original tap dismisses Klaus's line 52. With the edit,
+a 0.13-second tap leaves it visible for at least 1.5 seconds. A two-second
+hold at the same spot then returns to the map. This checks one caption.
+The ARM replay supplies calibrated samples, checks the pulse boundaries
+and feeds the records into both page exits. Restore `FALSE` and 24/16,
+run `ninja mod sha1` and repeat the ARM check without `--hold`.
+
+The field [button filter](../../src/itcm/story_buttons.c) has separate
+timers. Holding A triggers a pulse at sample 1, then 25, 41 and 56.
+The gap drops by one after each subsequent repeat down to four.
+The replay also checks simultaneous keys, releases and opposite
+directions.
+
+In this build the confirmation code grows from 188 to 204 bytes.
+The aligned touch record moves from 0x02198118 to 0x02198138.
+The two delay bytes and five references into overlay 31 account
+for every changed byte of the ITCM image. The separate filter called
+by overlay 35 is unchanged.
+
 #### Require a button to advance dialogue
 
 To keep an accidental tap from advancing a waiting caption, set

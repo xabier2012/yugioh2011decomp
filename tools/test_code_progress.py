@@ -151,6 +151,7 @@ def test_itcm_glyph_range():
 
 
 def test_itcm_field_input():
+    assert cp.ownership("itcm", cp.Symbol(0x01FF9C8C), 0x118) == "game"
     assert cp.ownership("itcm", cp.Symbol(0x01FF9DA4), 0xC8) == "game"
     assert cp.ownership("itcm", cp.Symbol(0x01FF9E6C), 0x1D8) == "game"
     assert cp.ownership("itcm", cp.Symbol(0x01FFA044), 4) == "unclassified"

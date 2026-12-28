@@ -5,24 +5,6 @@
 
 #include "ov031/story_touch.h"
 
-typedef struct {
-    /* 0x00 */ TPData current;
-    /* 0x08 */ TPData start;
-    /* 0x10 */ TPData previous;
-    /* 0x18 */ u8 left;
-    /* 0x19 */ u8 top;
-    /* 0x1A */ u8 right;
-    /* 0x1B */ u8 bottom;
-    /* 0x1C */ u8 enabled : 1;
-    /* 0x1C */ u8 pressed : 1;
-    /* 0x1C */ u8 released : 1;
-    /* 0x1C */ u8 repeat : 1;
-    /* 0x1C */ u8 repeating : 1;
-    /* 0x1D */ u8 delay;
-    /* 0x1E */ u16 frames;
-} StoryTouchState;
-
-extern StoryTouchState gStoryTouch;
 extern StoryTouchState gStoryTouchSlots[4];
 
 // Each indexed load has its own symbol at the field offset in slot zero.

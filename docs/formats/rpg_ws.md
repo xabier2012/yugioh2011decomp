@@ -4074,8 +4074,8 @@ three distinct prizes from the pool, only the Surrender Card revealed
 and one copy of each earned card. The second deal remains random.
 The check then passes this same save to the linked board initializer
 in ARM, with the one-star setup and graphics calls intercepted. It
-compares each tile with the stored deal. This skips playing another
-duel in melonDS.
+compares each tile with the stored deal. Add the option below to
+play another duel in melonDS.
 
 To combine both edits in ARM, also apply the two-pair change above,
 run `ninja mod` and use `--clear-pairs 2 --fixed-surrender` with
@@ -4085,6 +4085,64 @@ Remove the two-pair change before restoring the original layout.
 Remove the added local and swap block, retain the original deal call,
 run `ninja sha1 mod`, then repeat the ARM test on `build/eur/mod`
 without `--fixed-surrender`.
+
+### Resume the saved board after another duel
+
+Use the [top-left Surrender Card edit](#place-the-surrender-card-and-save-the-next-board)
+with the original three-pair rule. Add `--resume-next pairs` to the
+`--save-next` command to play a second duel in melonDS. The test
+starts a second emulator process in the same temporary directory.
+It loads the field save, walks back to the counter and wins against
+Salida with the five cards already in the saved deck.
+
+The second win should show a gap in the top left and eight card backs.
+The driver reads the positions of kinds 14, 15 and 16 from the previous
+save, taps those pairs and checks that the counter falls from three to
+zero. It stops at the clear message. It does not save the second payout.
+
+### Give a new board a three-card hint
+
+A one-star deal contains kind 3, which grants another try. To replace it
+with a timed hint, insert this loop **inside** the `if (fresh)` block
+in the [Surrender Card example](#place-the-surrender-card-and-save-the-next-board),
+after the swap loop. The original saved board keeps its extra try.
+The new deal keeps its random pair locations and prize list.
+
+```c
+        for (i = 0; i < MEMORY_TILE_COUNT; i++) {
+            if (game->tiles[i].kind == 3) {
+                game->tiles[i].kind = 5;
+                MemoryTile_LoadFace(&game->tiles[i]);
+                break;
+            }
+        }
+```
+
+Set `MEMORY_REVEAL_TICKS` to 90 in
+[memory_tiles.c](../../src/ov042/memory_tiles.c). Keep the original
+level calculation and clear threshold. The two loops grow
+`MemoryGame_StartBoard` from 420 to 596 bytes.
+
+```sh
+ninja mod
+python tools/check_memory_game.py build/eur/mod --ticks 90
+python tools/check_shop_return.py build/eur/mod --clear-pairs 3 --fixed-surrender --hint-ticks 90
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --after-win memory --clear-pairs 3 --save-next --resume-next hint
+```
+
+The [ARM check](../../tools/check_memory_prizes.py) uses a controlled
+draw for each shop rival, including retries on unavailable tiles.
+After reloading the second deal it plays kind 5. Three hidden tiles
+receive 90 ticks. Each calls the face renderer on 45 odd ticks and
+returns to its ordinary back at zero. The low-level sprite calls are
+intercepted. No prizes are marked or added to the collection.
+
+In melonDS the [shop driver](../../tools/check_melonds_shop.py) uses
+the saved position of kind 5 after the second victory. It checks three
+simultaneous hints, the return of the card backs and all three matches.
+Frame sampling cannot measure the exact duration. Use the ARM command
+for that. Restore the 180-tick constant, remove both loops and the
+`fresh` local, and run `ninja sha1 mod`.
 
 ### Change the memory game level and hints
 
@@ -4141,7 +4199,8 @@ retries and checks every byte of the tile array. The separate return
 check covers both opponents and all six replies. In melonDS, the
 opening win against Salida shows two lit stars and three dark ones
 with the bonus. This test stops at the board. It does not time the
-hint animation or claim a prize.
+hint animation or claim a prize. Use the [three-card hint check](#give-a-new-board-a-three-card-hint)
+to follow a hint through expiration.
 
 Remove `+ 1`, restore 180 ticks and run `ninja sha1 mod`. Repeat
 `python tools/check_memory_game.py build/eur/mod` without flags.

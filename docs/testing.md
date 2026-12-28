@@ -55,6 +55,11 @@ check the 100th clear, saturation and resuming the second sheet.
 For the [top-left surrender edit](formats/rpg_ws.md#place-the-surrender-card-and-save-the-next-board),
 add `--fixed-surrender` to the ARM command and `--save-next` to the
 melonDS command. Use the one-star level for this save test.
+Only add [`--resume-next pairs`](formats/rpg_ws.md#resume-the-saved-board-after-another-duel)
+when checking a second boot and win. This requires three pairs.
+For the [three-card hint](formats/rpg_ws.md#give-a-new-board-a-three-card-hint)
+use `--resume-next hint` instead and add `--hint-ticks 90` to the
+ARM check with `--fixed-surrender`.
 For [quantity edits](formats/rpg_ws.md#change-the-memory-reward-multiplier),
 pass the expected `--multiplier` to both checks on `build/eur/mod`.
 Add `--rom` only for the combined prize CSV example. Both checks

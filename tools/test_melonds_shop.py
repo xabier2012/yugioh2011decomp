@@ -99,6 +99,9 @@ def test_tile_taps_keep_their_screen_coordinates(monkeypatch):
     ["--clear-pairs", "1"],
     ["--clear-pairs", "4"],
     ["--save-next"],
+    ["--resume-next", "pairs"],
+    ["--clear-pairs", "3", "--resume-next", "hint"],
+    ["--clear-pairs", "2", "--save-next", "--resume-next", "pairs"],
     ["--save-next", "--collect"],
     ["--clear-pairs", "3", "--save-next", "--memory-stars", "2"],
 ])
@@ -124,6 +127,8 @@ def test_collection_requires_memory(monkeypatch, route):
     (["--clear-pairs", "2"], True, True),
     (["--clear-pairs", "3"], True, True),
     (["--clear-pairs", "3", "--save-next"], True, True),
+    (["--clear-pairs", "3", "--save-next", "--resume-next", "pairs"], True, True),
+    (["--clear-pairs", "3", "--save-next", "--resume-next", "hint"], True, True),
     (["--collect", "--multiplier", "2"], True, True),
 ])
 def test_board_options_resume_a_board(tmp_path, monkeypatch, flags, show, resume):
@@ -142,6 +147,7 @@ def test_board_options_resume_a_board(tmp_path, monkeypatch, flags, show, resume
     save_next = "--save-next" in flags
     assert start.call_args.kwargs == {"salida": True, "show_prizes": show, "board": expected, "save_next": save_next}
     assert check.call_args.kwargs["save_next"] == save_next
+    assert check.call_args.kwargs["resume_next"] == (flags[-1] if "--resume-next" in flags else None)
     assert check.call_args.kwargs["board"] == expected
     assert check.call_args.kwargs["clear_pairs"] == (int(flags[1]) if "--clear-pairs" in flags else None)
     assert check.call_args.kwargs["multiplier"] == (2 if "--multiplier" in flags else 1)
@@ -193,6 +199,49 @@ def test_saved_pair_requires_exact_reward(monkeypatch, cid, index, shift, multip
         verify()
 
 
+@pytest.mark.parametrize(("mode", "special"), [("pairs", 3), ("hint", 5)])
+def test_resume_uses_the_same_field_save(tmp_path, monkeypatch, mode, special):
+    fixture = tmp_path / "fixture"
+    fixture.write_bytes(b"fixture")
+    kinds = (8, 14, 13, 15, 16, 14, 16, 15, special)
+    boots = []
+
+    def play(root, *args, **kwargs):
+        save = root / "test.sav"
+        boots.append((save.read_bytes(), kwargs.get("resume")))
+        if kwargs.get("save_next"):
+            save.write_bytes(b"field save")
+
+    verify = Mock(return_value=kinds)
+    monkeypatch.setattr(shop, "play", play)
+    monkeypatch.setattr(shop, "verify_collection", verify)
+    shop.check(fixture, tmp_path, fixture, b"start", 3, 1240, salida=True, after_win="memory",
+               board=b"board", clear_pairs=3, save_next=True, resume_next=mode)
+    verify.assert_called_once_with(tmp_path, b"field save", b"board", next_sheet=3, resume_next=mode)
+    assert boots == [(b"start", None), (b"field save", kinds)]
+
+
+def test_tile_hints_exclude_the_spy_card_and_blank_frames():
+    kinds = (8, 15, 13, 14, 15, 16, 5, 16, 14)
+    centers = [shop.EMPTY_CENTER] + [shop.CARD_BACK] * 8
+    centers[6] = 123
+    centers[5] = centers[7] = 456
+    assert not shop.visible_hints(centers, kinds)
+    centers[8] = shop.EMPTY_CENTER
+    assert not shop.visible_hints(centers, kinds)
+    centers[8] = 789
+    assert shop.visible_hints(centers, kinds) == (5, 7, 8)
+    centers[2] = 321
+    assert not shop.visible_hints(centers, kinds)
+
+
+def test_saved_pairs_follow_the_random_positions():
+    kinds = (8, 14, 13, 15, 16, 14, 16, 15, 5)
+    assert shop.saved_pairs(kinds) == ((1, 5), (3, 7), (4, 6))
+    with pytest.raises(SystemExit, match="distinct pairs"):
+        shop.saved_pairs((*kinds[:6], 14, 15, 5))
+
+
 @pytest.mark.parametrize("pairs", (2, 3))
 def test_next_sheet_requires_new_snapshot_and_one_payout(pairs):
     board = struct.pack("<4H", 11, 5389, 7202, 6963)
@@ -205,7 +254,15 @@ def test_next_sheet_requires_new_snapshot_and_one_payout(pairs):
     data[0x906 + 1042 // 2] = 1
     data[0x906 + 2403 // 2] = 16
     data[0x906 + 2221 // 2] = 16 if pairs == 3 else 0
-    shop.verify_next_sheet(cart, board, pairs)
+    kinds = shop.verify_next_sheet(cart, board, pairs)
+    assert shop.saved_pairs(kinds) == ((3, 4), (5, 6), (7, 8))
+    with pytest.raises(SystemExit, match="fresh deal"):
+        shop.verify_next_sheet(cart, board, pairs, hint=True)
+    data[0x28BC] = 5
+    assert shop.verify_next_sheet(cart, board, pairs, hint=True)[1] == 5
+    with pytest.raises(SystemExit, match="fresh deal"):
+        shop.verify_next_sheet(cart, board, pairs)
+    data[0x28BC] = 3
 
     for offset, value, label in (
         (0x28B0, 99, "clear count"), (0x28B2, 10, "rival"), (0xE0, 0, "flag"),

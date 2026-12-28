@@ -79,7 +79,7 @@ def finish(root, recorder, decks, result):
     return fields
 
 
-def transition(story, fields, memory, bonus, prizes, multiplier, clear_pairs, fixed):
+def transition(story, fields, memory, bonus, prizes, multiplier, clear_pairs, fixed, hint_ticks):
     cpu, addr = story.cpu, story.addr
     state = addr["gOverlayState"]
     setup = addr["gDuelSetup"]
@@ -103,7 +103,7 @@ def transition(story, fields, memory, bonus, prizes, multiplier, clear_pairs, fi
         cpu.mem_write(start, image)
         cpu.ctl_remove_cache(start, start + len(image))
         if prizes is not None:
-            check_board(story, prizes, multiplier, clear_pairs, fixed)
+            check_board(story, prizes, multiplier, clear_pairs, fixed, hint_ticks)
         cpu.mem_write(state + 0x20, bytes(8))
         # Resume at the transition decision after the memory game's cleanup.
         cpu.reg_write(UC_ARM_REG_R7, 0)
@@ -160,7 +160,7 @@ class Counter(StoryReplay):
 
 
 
-def check(root, files, opponent, route, bonus, prizes=None, multiplier=1, clear_pairs=None, fixed=False):
+def check(root, files, opponent, route, bonus, prizes=None, multiplier=1, clear_pairs=None, fixed=False, hint_ticks=None):
     story = Encounter(root, files, extra_archives=("deck",))
     decks = story.select(opponent, opponent.stem)
     _, recorder, decks = record_encounter(root, story, decks, 0, SEED)
@@ -179,7 +179,7 @@ def check(root, files, opponent, route, bonus, prizes=None, multiplier=1, clear_
         story.cpu.mem_write(story.addr["gDuelSetup"], story.config)
         fields = finish(root, recorder, decks, result)
         counter.outcomes[result] = transition(story, fields, not direct and result == 1, bonus, prizes,
-                                              multiplier, clear_pairs, fixed)
+                                              multiplier, clear_pairs, fixed, hint_ticks)
     counter.story_requests("car01", False)
 
 
@@ -192,7 +192,10 @@ def main():
     parser.add_argument("--multiplier", type=int, choices=range(1, 10), help="expected base reward with --prizes")
     parser.add_argument("--clear-pairs", type=int, choices=(2, 3), help="check the payout and next deal after N pairs")
     parser.add_argument("--fixed-surrender", action="store_true", help="expect the top-left surrender edit on a new sheet")
+    parser.add_argument("--hint-ticks", type=int, help="check the new three-card hint after resuming the second sheet")
     args = parser.parse_args()
+    if args.hint_ticks is not None and (not args.fixed_surrender or args.hint_ticks < 1):
+        parser.error("--hint-ticks requires --fixed-surrender and a positive duration")
     if args.fixed_surrender and not args.clear_pairs:
         parser.error("--fixed-surrender requires --clear-pairs")
     if args.clear_pairs:
@@ -209,7 +212,10 @@ def main():
     expect("memory overlay size", len(image), size)
     for opponent in (NARUMI, SALIDA):
         check(args.link, files, opponent, args.route, (start, image + bytes(bss)),
-              args.rom is not None if args.prizes else None, args.multiplier or 1, args.clear_pairs, args.fixed_surrender)
+              args.rom is not None if args.prizes else None, args.multiplier or 1, args.clear_pairs, args.fixed_surrender,
+              args.hint_ticks)
+    if args.hint_ticks:
+        print(f"Memory OK: three hints, {args.hint_ticks} ticks each and return to hidden cards")
     if args.clear_pairs:
         print(f"Memory OK: both opponents, {args.clear_pairs} pairs, single payout, clear 100 and second sheet resume")
     if args.prizes:

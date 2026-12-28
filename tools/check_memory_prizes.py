@@ -60,7 +60,7 @@ def init_memory_cards(story, game, cards):
         cpu.mem_write(db + delta, cards[name])
 
 
-def check_board(story, edited, multiplier, clear_pairs=None, fixed=False):
+def check_board(story, edited, multiplier, clear_pairs=None, fixed=False, hint_ticks=None):
     """Use the linked script's candidates and the real card database."""
     cpu, addr = story.cpu, story.addr
     profile = addr["gSaveProfile"]
@@ -150,10 +150,43 @@ def check_board(story, edited, multiplier, clear_pairs=None, fixed=False):
     # intact for the caller and exercise malformed boards on a separate copy.
     check_payouts(story, game, prizes[3:], multiplier)
     if clear_pairs is not None:
-        check_progression(story, game, prizes[3:], multiplier, clear_pairs, draws, notices, fixed)
+        check_progression(story, game, prizes[3:], multiplier, clear_pairs, draws, notices, fixed, hint_ticks)
 
 
-def check_progression(story, game, prizes, multiplier, pairs, draws, notices, fixed):
+def check_hint(story, game, tiles, slot, draws, ticks):
+    """Flip a three-card hint and follow all three countdowns through the first normal draw."""
+    cpu, addr = story.cpu, story.addr
+    cpu.mem_write(game + 4, struct.pack("<I", slot))
+    # Retry the spent Surrender Card, the hint itself and a duplicate prize.
+    draws.extend([0, slot, 3, 3, 5, 7])
+    story.call("func_ov042_0215f834", game)
+    expect("hint draws", draws, [])
+    selected = (3, 5, 7)
+    expect("hint timers", [story.word(t + 0x18) for t in tiles],
+           [ticks if i in selected else 0 for i in range(9)])
+    expect("hidden including hints", story.call("MemoryGame_CountHidden", game, 1), 7)
+    expect("hidden without hints", story.call("MemoryGame_CountHidden", game, 0), 4)
+    faces = []
+
+    def observe(uc, pc, size, data):
+        faces.append(uc.reg_read(UC_ARM_REG_R0))
+
+    draw = addr["func_ov042_02161b50"]
+    watch = cpu.hook_add(UC_HOOK_CODE, observe, begin=draw, end=draw)
+    try:
+        for left in range(ticks, -1, -1):
+            faces.clear()
+            for i in selected:
+                story.call("func_ov042_02161c5c", tiles[i])
+                expect(f"tile {i} timer", story.word(tiles[i] + 0x18), max(0, left - 1))
+            expect(f"face draws at {left}", faces, [tiles[i] for i in selected] if left & 1 else [])
+    finally:
+        cpu.hook_del(watch)
+    expect("hints still hidden", story.call("MemoryGame_CountHidden", game, 0), 7)
+    expect("unclaimed prizes", story.call("MemoryGame_CountUnmarkedPrizes", game), 6)
+
+
+def check_progression(story, game, prizes, multiplier, pairs, draws, notices, fixed, hint_ticks):
     """Press A on a resumed board, then follow the clear and redeal through the linked update."""
     cpu, addr = story.cpu, story.addr
     profile = addr["gSaveProfile"]
@@ -289,7 +322,8 @@ def check_progression(story, game, prizes, multiplier, pairs, draws, notices, fi
 
     # Surrender on the new level-zero deal. The controlled draws put type 8
     # in slot 1 before the optional top-left edit.
-    kinds = (8, 3, 13, 14, 14, 15, 15, 16, 16) if fixed else (3, 8, 13, 14, 14, 15, 15, 16, 16)
+    special = 5 if hint_ticks else 3
+    kinds = (8, special, 13, 14, 14, 15, 15, 16, 16) if fixed else (3, 8, 13, 14, 14, 15, 15, 16, 16)
     tiles = [game + 0x470 + i * 0xA4 for i in range(9)]
     expect("second layout", tuple(map(story.word, tiles)), kinds)
     fresh = tuple(story.word(addr["gGameState"] + 0x14C8 + i * 4) for i in range(3))
@@ -326,6 +360,9 @@ def check_progression(story, game, prizes, multiplier, pairs, draws, notices, fi
     expect("resumed layout", tuple(map(story.word, tiles)), kinds)
     expect("used surrender removed", tuple(story.word(t + 4) for t in tiles),
            tuple(int(i != slot) for i in range(9)))
+    if hint_ticks:
+        check_hint(story, game, tiles, kinds.index(5), draws, hint_ticks)
+        expect("no new payout from hints", inventory(), awarded)
     cpu.mem_write(profile, before)
     cpu.mem_write(inputs, keys)
 

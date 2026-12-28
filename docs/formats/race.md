@@ -138,10 +138,57 @@ because the radius exceeds the distance from the patch to the center.
 The [driving test](#drive-the-opening-straight)
 uses the same interval for both lanes, 6 through 12 pixels of minimap
 travel. The dark patch switches sides in melonDS. This checks placement
-and appearance. The effect on handling in melonDS remains untested.
+and appearance. To compare rider progress, [move the patch farther left](#keep-the-center-line-clear).
 
 The last two commands restore the default configuration and check the
 rebuilt ROM. Reapply any previous editor options you want to keep.
+
+## Keep the center line clear
+
+To avoid the first slowdown when riding straight, set the Z coordinate
+of `slots["5"][0]` in `racegimmickdata1.lzbin.json` to **19128320**.
+The patch stays on row 35, now 245760 units left of center. This leaves
+57344 units between the center line and the contact boundary. The
+[mirror edit](#move-a-patch-across-the-straight) moves the visible patch
+to the left too, but its contact area still crosses the center line.
+
+Use [clean PAC inputs](pac.md#build-a-rom-from-the-extracted-members),
+the default build options and a new export directory. The first check
+writes the edited JSON. Both ROM checks reject unrelated NitroFS edits.
+
+```sh
+ninja mod pac-sha1
+python tools/check_race_edge.py build/eur/mod --clear-center --export extract/eur_pac/clear
+python tools/configure.py eur --race-gimmicks extract/eur_pac/clear
+ninja pac
+python tools/check_race_edge.py build/eur/mod --clear-center --rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --clear-rom build/eur/pac/yugioh2011_eur.nds
+python tools/configure.py eur
+ninja pac-sha1
+```
+
+The last two commands restore the default configuration and check the
+rebuilt ROM. Reapply any previous editor options you want to keep.
+
+**In melonDS**, the [driver](#drive-the-opening-straight) holds A without
+steering through 32 pixels of minimap travel. It records the rider on
+either side of each clock change. At two seconds, before the patch,
+both runs covered 5–6 pixels. At eight seconds the original covered
+20–21 pixels and the edited run covered 27–28. These are sample ranges.
+The test requires overlapping ranges at two seconds and a clear lead
+for the edit at eight. Missing clock transitions, backward steps or
+gaps over two pixels at the measurement points invalidate the comparison.
+
+**In ARM**, the [test](../../tools/check_race_edge.py) uses a controlled
+rider at the center line, with graphics calls intercepted. It passes
+the contact flags to the speed update at 0x0217049C, then runs the
+movement step at 0x0216DEF8 without steering, acceleration or drag.
+With bit 0 set at rider +0x74C and speed above 0x2000, the update
+multiplies speed by 3686/4096 with rounding. At 0x2000 there is no
+reduction. The test checks 0x2001 too. Starting at 0x5000, one step
+moves the rider 0x47FE units on the original and mirrored layouts
+and 0x5000 on the clear path. This isolates one update. The emulator
+comparison measures cumulative travel on course 1.
 
 ## Widen a road and move an object
 

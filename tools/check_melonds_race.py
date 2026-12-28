@@ -8,6 +8,7 @@ import tempfile
 import time
 import zlib
 from contextlib import ExitStack
+from itertools import pairwise
 from pathlib import Path
 
 import pac
@@ -15,7 +16,7 @@ import race_road
 from check_display_cells import expect
 from check_melonds_exchange import KEYS, NOTICE, STEPS, STORY, YES, press
 from check_melonds_title import FIRMWARE, HEIGHT, WIDTH, run_window
-from check_race_edge import check_mirror, make_edits
+from check_race_edge import CLEAR, MIRRORED, check_patch, make_edits
 from check_rpg_paths import Replay
 from check_story_home import home_reply
 from check_story_lines import HOME, WEST, new_reply
@@ -95,6 +96,27 @@ def elapsed(screen, *, whole=False):
     return mask_crc(crop, lambda r, g, b: 4 * b > 3 * peak and 3 * g > 2 * peak)
 
 
+def travel_at(samples, before, after):
+    """Bracket minimap travel between adjacent samples at a game clock transition."""
+    for (first, low), (second, high) in pairwise(samples):
+        if first == before and second == after:
+            if not 0 <= high - low <= 2:
+                raise SystemExit(f"unreliable rider samples: {low}, {high}")
+            return low, high
+    raise SystemExit(f"missing clock transition {before:#x} to {after:#x}")
+
+
+def check_travel(original, edited):
+    # Use the game timer. Sampling frequency depends on the host.
+    start = [travel_at(run, 0x854AFAED, 0x7E6047CF) for run in (original, edited)]
+    end = [travel_at(run, 0xEFBAC4E4, 0x6C96FF7D) for run in (original, edited)]
+    if max(low for low, _ in start) > min(high for _, high in start):
+        raise SystemExit(f"riders already differ at two seconds: {start}")
+    if end[0][1] >= end[1][0]:
+        raise SystemExit(f"no clear lead at eight seconds: {end}")
+    print(f"Original and edited minimap travel at 2 s: {start}, at 8 s: {end}")
+
+
 def check_limit(screen, seconds):
     orange = mask_crc(screen.crop((206, 15, 256, 26)), lambda r, g, b: r >= 190 and g >= 90 and b < 40)
     expect("time limit", orange, {180: 0x6B848569, 7: 0x1DAB28F5}[seconds])
@@ -160,11 +182,14 @@ def tap(user, hwnd, duration=0.13):
 
 
 def play(root, course, moved, seconds, finish, *, save=False, resume=False, reply=None, nearby=False,
-         language="EN", west=103, confirm_caption=None, compare_patch=False):
+         language="EN", west=103, confirm_caption=None, compare_patch=False, samples=None):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
     left = right = 0
     distance = 0
+    stop_at = 36 if finish is False else 16
+    if samples is not None:
+        stop_at = 32
     if language == "SP":
         menu, title = 0x88E3EAAE, 0xC0D37F4E
         notices = {0xC68BB9B0, 0x2A06D983, 0x37BBE199}
@@ -318,7 +343,9 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                 return None
             travel = start_x - x
             if course == 1:
-                # The mirror keeps the original row. Sample both lanes at the
+                if samples is not None:
+                    samples.append((elapsed(screen, whole=True), travel))
+                # Both patch edits keep the original row. Sample both lanes at the
                 # same distance, unlike the earlier patch on the widened road.
                 left_window = (6, 12) if compare_patch else (1, 4)
                 if left_window[0] <= travel <= left_window[1]:
@@ -329,7 +356,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                 distance = max(distance, travel)
                 if distance >= 36:
                     raise SystemExit("rider passed the expected finish")
-            elif travel >= (36 if finish is False else 16):
+            elif travel >= stop_at:
                 key, scan = KEYS["A"]
                 if not user.PostMessageW(hwnd, 0x101, key, (scan << 16) | 0xC0000001):
                     raise ct.WinError(ct.get_last_error())
@@ -351,7 +378,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
 
 def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *,
           saved_value=None, reply_rom=None, home_value=None, language="EN", west=103, confirm_caption=None,
-          compare_patch=False):
+          compare_patch=False, samples=None):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -371,7 +398,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
             return
         save = saved_value is not None
         travel, left, right = play(root, course, moved, seconds, finish, save=save, west=west,
-                                   compare_patch=compare_patch)
+                                   compare_patch=compare_patch, samples=samples)
         if save:
             verify_save(link, (root / "test.sav").read_bytes(), saved_value)
             reply = None
@@ -397,6 +424,7 @@ def main():
     parser.add_argument("emulator", type=Path)
     parser.add_argument("link", type=Path)
     edits = parser.add_mutually_exclusive_group()
+    edits.add_argument("--clear-rom", type=Path, help="compare center-line travel with the patch farther left")
     edits.add_argument("--patch-rom", type=Path, help="compare a mirrored patch on the original course 1 road")
     edits.add_argument("--road-rom", type=Path, help="also drive with the widened road and relocated object")
     edits.add_argument("--course-rom", type=Path, help="also drive with the crs01 selector set to course 2")
@@ -418,10 +446,15 @@ def main():
         check(args.emulator, args.link, base, 1, home_value=0, confirm_caption=args.confirm_caption)
         return
     files = pac.nitrofs_files(base.read_bytes())
-    if args.patch_rom:
-        check_mirror(files, pac.nitrofs_files(args.patch_rom.read_bytes()))
-        check(args.emulator, args.link, base, 1, compare_patch=True)
-        check(args.emulator, args.link, args.patch_rom, 1, moved=True, compare_patch=True)
+    if args.patch_rom or args.clear_rom:
+        edited = args.clear_rom or args.patch_rom
+        target = CLEAR if args.clear_rom else MIRRORED
+        check_patch(files, pac.nitrofs_files(edited.read_bytes()), target)
+        original_run, edited_run = ([], []) if args.clear_rom else (None, None)
+        check(args.emulator, args.link, base, 1, compare_patch=True, samples=original_run)
+        check(args.emulator, args.link, edited, 1, moved=True, compare_patch=True, samples=edited_run)
+        if args.clear_rom:
+            check_travel(original_run, edited_run)
         return
     # The row 10 example needs the wider road. Reject a partial edit
     # before the game reaches OS_Terminate during construction.

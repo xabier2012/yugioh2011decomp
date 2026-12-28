@@ -96,6 +96,8 @@ The [opening straight](formats/race.md#drive-the-opening-straight) shows the
 relocated object in melonDS. [Changing only Z](formats/race.md#move-a-patch-across-the-straight)
 switches the patch to the opposite side on the original road. The ARM
 contact test still triggers at the center line in both layouts.
+[Moving the patch beyond the contact radius](formats/race.md#keep-the-center-line-clear)
+preserves speed in ARM and puts the rider ahead at eight seconds in melonDS.
 [Toru's race](formats/rpg_ws.md#change-a-story-race)
 can also start on course 2. A [seven-second time limit](formats/rpg_ws.md#change-a-story-time-limit)
 ends the original race and leads through the loss dialogue to the next

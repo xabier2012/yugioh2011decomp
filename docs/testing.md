@@ -256,7 +256,8 @@ batches. All 19 links check the original and widened roads, plus the failure
 path when the row 10 edit lacks the wider road. Test the separate PAC build with `--rom`.
 For [the single-coordinate edit](formats/race.md#move-a-patch-across-the-straight),
 run `check_race_edge.py --mirror` on the affected link and use `--patch-rom`
-in the melonDS driver. The standard batches omit this example.
+in the melonDS driver. For [the center-line speed comparison](formats/race.md#keep-the-center-line-clear),
+use `--clear-center` and `--clear-rom` instead. The standard batches omit both examples.
 
 For a [dialogue confirmation edit](formats/rpg_ws.md#change-the-dialogue-confirmation-sound),
 run `tools/check_story_sound.py` on the affected links. Use

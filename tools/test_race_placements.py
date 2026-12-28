@@ -4,6 +4,7 @@ import json
 import struct
 import sys
 
+import check_melonds_race as driver
 import check_race
 import check_race_edge as edge
 import lz
@@ -58,20 +59,38 @@ def patch_files(point):
     return {race_road.ARCHIVE: archive, "other": b"unchanged"}
 
 
-def test_mirror_only_moves_one_point(tmp_path):
+@pytest.mark.parametrize("target, z", [(edge.MIRRORED, 19038129), (edge.CLEAR, 19128320)])
+def test_patch_only_moves_one_point(tmp_path, target, z):
     base = patch_files(edge.ORIGINAL)
     export = tmp_path / "mirror"
-    expected = patch_files((-2944496, 1310721, 19038129))
-    edge.check_mirror(base, expected, export)
+    expected = patch_files((-2944496, 1310721, z))
+    edge.check_patch(base, expected, target, export)
     path = export / (edge.OBJECTS + ".json")
-    assert json.loads(path.read_bytes())["slots"]["5"] == [[-2944496, 1310721, 19038129], [7, 8, 9]]
+    assert json.loads(path.read_bytes())["slots"]["5"] == [[-2944496, 1310721, z], [7, 8, 9]]
     with pytest.raises(FileExistsError):
-        edge.check_mirror(base, expected, export)
+        edge.check_patch(base, expected, target, export)
 
 
-def test_mirror_rejects_other_edits():
+@pytest.mark.parametrize("target, wrong", [(edge.MIRRORED, edge.CLEAR), (edge.CLEAR, edge.MIRRORED)])
+def test_patch_rejects_other_edits(target, wrong):
     base = patch_files(edge.ORIGINAL)
-    other = {**patch_files(edge.MIRRORED), "other": b"changed"}
-    for actual in (base, patch_files(edge.MOVED), other):
-        with pytest.raises(SystemExit, match="only the mirrored patch"):
-            edge.check_mirror(base, actual)
+    other = {**patch_files(target), "other": b"changed"}
+    for actual in (base, patch_files(edge.MOVED), patch_files(wrong), other):
+        with pytest.raises(SystemExit, match="only the selected patch"):
+            edge.check_patch(base, actual, target)
+
+
+def test_compare_rider_at_clock_transitions():
+    def samples(start, end):
+        return [(0x854AFAED, start), (0x7E6047CF, start + 1), (0xEFBAC4E4, end), (0x6C96FF7D, end + 1)]
+
+    original = samples(5, 20)
+    driver.check_travel(original, samples(5, 25))
+    with pytest.raises(SystemExit, match="already differ"):
+        driver.check_travel(original, samples(7, 25))
+    with pytest.raises(SystemExit, match="no clear lead"):
+        driver.check_travel(original, samples(5, 21))
+    with pytest.raises(SystemExit, match="missing clock"):
+        driver.check_travel(original, samples(5, 25)[:-1])
+    with pytest.raises(SystemExit, match="unreliable rider"):
+        driver.check_travel(original, samples(5, 25)[:-1] + [(0x6C96FF7D, 28)])

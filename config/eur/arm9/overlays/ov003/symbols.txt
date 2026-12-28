@@ -1022,7 +1022,7 @@ func_ov003_021a1690 kind:function(thumb,size=0x50) addr:0x021a1690
 func_ov003_021a16e0 kind:function(thumb,size=0x48) addr:0x021a16e0
 func_ov003_021a1728 kind:function(thumb,size=0x88) addr:0x021a1728
 func_ov003_021a17b0 kind:function(thumb,size=0x2d4) addr:0x021a17b0
-func_ov003_021a1a84 kind:function(thumb,size=0x5c) addr:0x021a1a84
+Duel_CountBits kind:function(thumb,size=0x5c) addr:0x021a1a84
 func_ov003_021a1ae0 kind:function(thumb,size=0x40) addr:0x021a1ae0
 func_ov003_021a1b20 kind:function(thumb,size=0x38) addr:0x021a1b20
 func_ov003_021a1b58 kind:function(thumb,size=0x84) addr:0x021a1b58
@@ -1370,11 +1370,11 @@ func_ov003_021b8051_unk kind:function(thumb,size=0x0,unknown) addr:0x021b8050
 func_ov003_021b8064 kind:function(thumb,size=0xc) addr:0x021b8064
 func_ov003_021b8070 kind:function(thumb,size=0xc) addr:0x021b8070
 func_ov003_021b807c kind:function(thumb,size=0x874) addr:0x021b807c
-func_ov003_021b88f0 kind:function(thumb,size=0x488) addr:0x021b88f0
-func_ov003_021b8d79_unk kind:function(thumb,size=0x0,unknown) addr:0x021b8d78
-func_ov003_021b8d84 kind:function(thumb,size=0xc) addr:0x021b8d84
-func_ov003_021b8d90 kind:function(thumb,size=0xa0) addr:0x021b8d90
-func_ov003_021b8e30 kind:function(thumb,size=0x18) addr:0x021b8e30
+Duel_ResolveFieldRace kind:function(thumb,size=0x488) addr:0x021b88f0
+Duel_GetFieldRace kind:function(thumb,size=0xc) addr:0x021b8d78
+Duel_GetFieldBaseRace kind:function(thumb,size=0xc) addr:0x021b8d84
+Duel_GetFieldRaceMask kind:function(thumb,size=0xa0) addr:0x021b8d90
+Duel_HasFieldRace kind:function(thumb,size=0x18) addr:0x021b8e30
 func_ov003_021b8e48 kind:function(thumb,size=0x45c) addr:0x021b8e48
 func_ov003_021b92a4 kind:function(thumb,size=0xc) addr:0x021b92a4
 func_ov003_021b92b0 kind:function(thumb,size=0xc) addr:0x021b92b0
@@ -6816,7 +6816,6 @@ data_ov003_0229acc4 kind:bss addr:0x0229acc4
 data_ov003_0229acc8 kind:bss addr:0x0229acc8
 data_ov003_0229accc kind:bss addr:0x0229accc
 data_ov003_0229acce kind:bss addr:0x0229acce
-data_ov003_0229acd0 kind:bss addr:0x0229acd0
 data_ov003_0229acd2 kind:bss addr:0x0229acd2
 data_ov003_0229ad14 kind:bss addr:0x0229ad14
 data_ov003_0229ad94 kind:bss addr:0x0229ad94

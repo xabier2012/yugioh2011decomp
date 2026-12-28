@@ -4,6 +4,7 @@ import pytest
 from link_layout import MOVABLE_TEXT, move_resized_text
 
 LAYOUT = """        OV003_TEXT_START = .;
+        duel_field_race.o(.text)
         duel_effect_choice.o(.text)
         duel_effect_race.o(.text)
         duel_race_request.o(.text)
@@ -35,7 +36,7 @@ def test_combined_growth_preserves_code_order():
     for name, (_, size) in MOVABLE_TEXT.items():
         linked = move_resized_text(linked, name, size + 16)
     before, after = linked.split("original.o(.text)")
-    assert before.count(". = . +") == 3
+    assert before.count(". = . +") == len(MOVABLE_TEXT)
     assert [line.strip() for line in after.splitlines() if ".o(" in line] == [
         f"{name}(.text)" for name in MOVABLE_TEXT
     ]

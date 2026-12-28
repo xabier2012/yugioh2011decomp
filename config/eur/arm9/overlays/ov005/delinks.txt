@@ -19,6 +19,10 @@ src/ov005/duel_ai_targets.c:
     complete
     .text       start:0x02310888 end:0x023108d8
 
+src/ov005/duel_ai_rivalry.c:
+    complete
+    .text       start:0x02320b38 end:0x02320bbc
+
 src/ov005/duel_ai_rules.c:
     complete
     .text       start:0x02335830 end:0x02335a84

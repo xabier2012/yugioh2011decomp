@@ -415,7 +415,7 @@ goes to the exit at 0x02006E16. The back edge at 0x02006E12 goes
 to 0x02006328. All nine four-byte displacements match the compiled
 object before linking. Its 16 external calls and six address literals
 retain their relocations. The [shift checks](shift.md#repeat-the-relocation-test)
-now cover 160,755 relocations per layout.
+now cover 160,882 relocations per layout.
 
 Other functions in main with internal call relocations include
 `CardInfo_DrawPanel` (1),
@@ -1637,9 +1637,36 @@ a resized choice unit and places its code before `OV003_TEXT_END`.
 The edited callback starts at 0x0226C210 when it is the only change.
 The following routine stays at 0x022366A8. This costs the full size
 of the moved unit. The reference and shift links keep the original
-ordering. Only the three units above are eligible. Check incoming
+ordering. The [field type readers](#field-type-readers-and-rivalry) also
+use this layout. Check incoming
 calls, pointers, control flow across both boundaries and section
 alignment before adding other units.
+
+### Field type readers and Rivalry
+
+On the original symbols, preview each command with `-n` before the
+subcommand. Keep the final two alignment bytes in the overlay 5 unit,
+outside the 130-byte function. Ending the unit at 0x02320BBA moves the
+next entry from 0x02320BBC to 0x02320BBE.
+
+```sh
+python tools/dsd_fix.py merge-function ov003 0x021b8d78 0x021b8d84
+python tools/dsd_fix.py fold-symbol ov003 data_ov003_0229acd0 gDuelState
+python tools/dsd_fix.py merge-function ov005 0x02320b38 0x02320bba
+```
+
+The position halfword at +0x3C has 237 loads in overlay 3 and 141
+in overlay 5. Restore 2, 3, 18 and 101 Thumb calls in overlay 3 to
+0x021B88F0, 0x021B8D78, 0x021B8D90 and 0x021B8E30 respectively.
+In overlay 5, 0x02320B4E calls 0x023511FC. The calls at 0x02320B5C
+and 0x02320B90 target 0x022C6474.
+
+The [field test](../tools/check_field_race.py) decodes 187 references
+to the four readers in overlay 3 and 16 in overlay 5. These include
+an ARM BLX at 0x02173268 and a pointer at 0x02379AD0. In the
+[combined edit](shift.md#let-laquari-count-as-a-machine) the readers
+start at 0x0226C210 and the choice callback follows at 0x0226C2EC.
+The Rivalry callback moves from 0x02320B38 to 0x02320CB8.
 
 ### Field value commands
 

@@ -263,7 +263,9 @@ typedef struct {
 typedef struct {
     /* 0x00 */ u32 card;
     /* 0x04 */ u16 order;
-    /* 0x06 */ u8 unk_06[6];
+    /* 0x06 */ u8 unk_06[2];
+    /* 0x08 */ u16 position;
+    /* 0x0A */ u16 effectHead;
     /* 0x0C */ s32 effectValue;
     /* 0x10 */ u32 flags;
 } DuelFieldSlot; // size 0x14

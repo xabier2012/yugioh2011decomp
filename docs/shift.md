@@ -5559,6 +5559,64 @@ Look for the message selecting the send effect, 33 cards left in the
 deck and two in the graveyard. The ARM check identifies both instances.
 Restore the constant, story setup, CSV row and build options as above.
 
+#### Let Laquari count as a Machine
+
+A monster can satisfy more than one type check. Try giving Gladiator
+Beast Laquari (0x1C76) Machine membership while keeping its printed
+Beast-Warrior type. This changes every caller of the field mask,
+including the [Rivalry of Warlords rule](code_progress.md#field-types-and-rivalry-of-warlords).
+Start with the unmodified sources.
+
+```sh
+ninja mod
+python tools/check_field_race.py build/eur/mod
+```
+
+Add one case in [Duel_GetFieldRaceMask](../src/ov003/duel_field_race.c).
+Keep the eligibility checks and the return expression unchanged.
+
+```diff
+         case 0x0E6B:
++        case 0x1C76: // Gladiator Beast Laquari
+             return (1u << (u8)race) | (1u << CARD_RACE_MACHINE);
+```
+
+```sh
+ninja mod
+python tools/check_field_race.py build/eur/mod --laquari-machine
+```
+
+The [ARM test](../tools/check_field_race.py) checks both players and
+both branches of the AI callback. It supplies a controlled field and
+AI summary after a deal. With one monster on the opposing side and
+a zero summary, phase rule 455 gives these results.
+
+| Monster | Original mask | Edited mask | Original rule | Edited rule |
+| --- | ---: | ---: | ---: | ---: |
+| Laquari | 0x1000 | 0x1080 | 0 | 1 |
+| Darius | 0x1000 | 0x1000 | 0 | 0 |
+
+A separate duel summons Laquari and sets DNA Surgery. The extra bit is
+present before activation. Declaring Dragon leaves only Dragon. The
+test also checks the six original keys, four blocking flags and the
+precedence of a change in the monster's effect list. The [melonDS
+replay](#change-the-type-declared-by-dna-surgery) with `--dna-surgery`
+checks playback with the Machine declaration. Neither a type mask nor
+the AI rule result is visible on the card panel.
+
+To test two growing units, keep this case and apply the [Machine to
+Zombie edit](#change-the-type-declared-by-dna-surgery) below.
+
+```sh
+ninja mod
+python tools/check_field_race.py build/eur/mod --laquari-machine --machine-zombie
+```
+
+The two code units grow from 208 to 220 and from 144 to 168 bytes.
+The [mod layout](dsd_fixes.md#field-type-readers-and-rivalry) places
+both at the end of overlay 3 code. Remove both edits, repeat the first
+check and run `ninja sha1`.
+
 #### Change the type declared by DNA Surgery
 
 [The choice callback](../src/ov003/duel_effect_race.c) runs after the
@@ -5591,7 +5649,7 @@ python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --dna-su
 ```
 
 The [ARM test](../tools/check_dna_surgery.py) prepares a deck and
-supplies field inputs. The first player summons Gladiator Beast Darius
+supplies field inputs. The first player summons Gladiator Beast Laquari
 and sets DNA Surgery in slot 7. After the other player draws, the
 controller registers the effect and opens selection 6. The test supplies
 the cursor to the window handler, then replays the duel without input.
@@ -5603,10 +5661,10 @@ The same 844-byte recording carries Machine (7) in both builds.
 | Machine (7) | Machine | Zombie (2) |
 | Divine-Beast (22) | Divine-Beast | Divine-Beast |
 
-The ARM check reads the field type and bit mask for Darius. Its printed
+The ARM check reads the field type and bit mask for Laquari. Its printed
 type stays Beast-Warrior (12). In melonDS, look for the second turn,
 the trap activation, the DNA Surgery and Darius titles, YOU WIN and the
-return to Records. These screens confirm playback. The displayed card
+return to Records. Darius is still in hand when Laquari is on the field. These screens confirm playback. The displayed card
 description alone cannot distinguish the two effective types.
 
 The edit grows the callback from 144 to 168 bytes. The [mod layout](dsd_fixes.md#resized-duel-choices)

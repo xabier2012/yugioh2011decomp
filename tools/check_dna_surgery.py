@@ -4,6 +4,7 @@ import argparse
 import struct
 from pathlib import Path
 
+import card_prop
 from check_display_cells import expect
 from check_duel_opening import Opening
 from check_field_value import DNA, OVERRIDE, check_selection, command
@@ -14,6 +15,15 @@ from check_replay_decks import Recorder, check_log, position, read_slots, restor
 from check_replay_turns import PROFILE, WINDOW
 
 MACHINE, ZOMBIE = 7, 2
+LAQUARI, DARIUS = 0x1C76, 0x1D08
+
+
+def check_card_names(cards):
+    for cid, name in ((LAQUARI, b"Gladiator Beast Laquari"), (DARIUS, b"Gladiator Beast Darius")):
+        record = struct.unpack_from("<H", cards["card_intid.bin"], 2 * (cid - card_prop.CID_FIRST))[0]
+        offset = 8 * (record & card_prop.INDEX_MASK)
+        start, _, end = struct.unpack_from("<III", cards["card_indx_e.bin"], offset)
+        expect("English name", cards["card_name_e.bin"][start:end].rstrip(b"\0"), name)
 
 
 def check_shared_rows(m):
@@ -60,7 +70,7 @@ def select_race(m, race):
     expect("recorded answer", m.word(m.query + 0x34), race)
 
 
-def run_duel(m, choice, effective):
+def run_duel(m, choice, effective, laquari_machine):
     # Playback skips the local prompts. The gap is eight updates at activation.
     offset = 8 if m.replay else 0
     while m.updates < (202 if m.replay else 203):
@@ -74,6 +84,11 @@ def run_duel(m, choice, effective):
             for event in list(m.events):
                 if event == (6, 0, 0, 0):
                     m.check_turn()
+                    player = m.players + STRIDE
+                    expect("Laquari on field", m.call("Duel_GetFieldCid", 1, 2), LAQUARI)
+                    expect("Darius still in hand", m.word(player + 0x124 + 8) & 0x3FFF, DARIUS)
+                    if laquari_machine is not None:
+                        expect("before activation", m.call("Duel_HasFieldRace", 1, 2, MACHINE), int(laquari_machine))
                 if event[0] == 4 and tick < 203:
                     m.respond(event[1])
         if tick == 144:
@@ -94,9 +109,10 @@ def run_duel(m, choice, effective):
             expect("same trap", m.word(player + 0xC0), m.trap)
             expect("stored race", m.word(player + 0xCC), effective)
             expect("still active", m.call("Duel_IsFieldCardActive", 1, 7, DNA), 1)
-            expect("printed Beast-Warrior", m.call("Card_GetRace", 0x1C76), 12)
-            expect("effective field race", m.call("func_ov003_021b8d79_unk", 1, 2), effective)
-            expect("field race mask", m.call("func_ov003_021b8d90", 1, 2), 1 << effective)
+            expect("printed Beast-Warrior", m.call("Card_GetRace", LAQUARI), 12)
+            expect("base race", m.call("Duel_GetFieldBaseRace", 1, 2), 12)
+            expect("effective field race", m.call("Duel_GetFieldRace", 1, 2), effective)
+            expect("field race mask", m.call("Duel_GetFieldRaceMask", 1, 2), 1 << effective)
         elif tick == 207 and m.replay:
             expect("surrender result", m.events, [(2, 1, 13, 0)])
     if not m.replay:
@@ -107,7 +123,8 @@ def run_duel(m, choice, effective):
         m.finish(0)
 
 
-def record_dna(root, cards, archives, slots, choice, effective):
+def record_dna(root, cards, archives, slots, choice, effective, *, laquari_machine=None):
+    check_card_names(cards)
     # Keep the trap at index 15 after sorting and preserve both packed deck lengths.
     pair = battle_slots(cards, archives, slots, DNA, fillers=(0x0D49, 0x10DF, 0x0D48, 0x0DE7))
     source = Recorder(root, cards)
@@ -115,7 +132,7 @@ def record_dna(root, cards, archives, slots, choice, effective):
     expect("first action", offset, START)
     for replay in (False, True):
         m = TrapDuel(root, cards, source, replay=replay, life=None, cid=DNA, gate=None, handler="Duel_SelectEffectRace")
-        run_duel(m, choice, effective)
+        run_duel(m, choice, effective, laquari_machine)
         if replay:
             position(m, START + 63, 29)
             check_log(m, m.initial)

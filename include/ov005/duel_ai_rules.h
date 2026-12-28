@@ -27,6 +27,7 @@ struct DuelAIRule {
 
 extern const DuelAIRule gDuelAIMainRules[1240];
 
+extern DuelAIRuleCallback DuelAI_CheckRivalry;
 extern DuelAIRuleCallback DuelAI_HasEnoughEffectTargets;
 extern DuelAIRuleCallback DuelAI_HasEnoughEffectOptions;
 s32 DuelAI_RunRule(DuelAICandidate *card, const DuelAICandidate *other, const DuelAIRule *rule);

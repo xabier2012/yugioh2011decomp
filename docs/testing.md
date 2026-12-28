@@ -124,6 +124,13 @@ in melonDS. The ARM test checks both players, ties, flags and masked
 slots in a separate controller. The emulator checks the effect message,
 the deck and the graveyard count. Keep the scoring code unchanged.
 
+For [field type masks and Rivalry](shift.md#let-laquari-count-as-a-machine),
+run `python tools/check_field_race.py build/eur/mod`. Add
+`--laquari-machine` for the extra type and `--machine-zombie` when
+also editing DNA Surgery. The test decodes 203 references from the two
+linked overlays, checks membership and order, calls the phase rule and
+replays a duel. The rule test supplies the field and AI summary.
+
 For [DNA Surgery on the field](shift.md#change-the-type-declared-by-dna-surgery),
 use `python tools/check_dna_surgery.py build/eur/mod` and
 `python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --dna-surgery`.

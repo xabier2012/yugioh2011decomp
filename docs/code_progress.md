@@ -79,6 +79,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x0224B9F0–0x0224BA14, 0x0225965C–0x02259878, 0x02259A0C–0x02259A4E, 0x0225A238–0x0225A8B4 | Game | The type 8 setter, selection dispatcher, job setup and the predicates and updates for jobs 6 and 7. See the [recovered Thumb calls](dsd_fixes.md#overlay-3-hand-selection). |
 | Overlay 3 | 0x021AC620–0x021AC798, 0x021B1EE8–0x021B1F7C | Game | [Field order](../src/ov003/duel_field_order.c) and [graveyard race](../src/ov003/duel_graveyard_race.c) use both players’ slots. The active card check at 0x021ABFA8 also links from C. |
 | Overlay 3 | 0x022345F4–0x02234634, 0x02236618–0x022366A8, 0x0225BE1C–0x0225BE2C | Game | [Store choices](../src/ov003/duel_effect_choice.c), [select a type](../src/ov003/duel_effect_race.c) and [request the prompt](../src/ov003/duel_race_request.c). Three units with ten relocations. |
+| Overlay 3 | 0x021B8D78–0x021B8E48 | Game | [Field type readers](../src/ov003/duel_field_race.c), the mask and membership test. Four functions in 208 bytes. |
 | Overlay 3 | 0x021BE254–0x021BE2D8, 0x021C7CAC–0x021C7D10 | Game | The [handler](../src/ov003/duel_field_value.c) and [two producers](../src/ov003/duel_field_value_queue.c) of command 57 set or add to the effect value of a field slot. |
 | Overlay 3 | 0x021B104C–0x021B109C, 0x021B2010–0x021B2094, 0x021B93CC–0x021B940C, 0x021BC4B8–0x021BC918, 0x021BE63C–0x021BE83C, 0x021C1C38–0x021C1CF0 | Game | Commands 62, 40 and 83 move a card, identify a choice or change hand visibility. Helpers append to the graveyard, compact a hand and set or clear player flags. |
 | Overlay 3 | 0x021C6B00–0x021C6D8E, 0x021C6D90–0x021C6DD6, 0x021C6DD8–0x021C6E96, 0x021C6E98–0x021C6EBA, 0x022625A4–0x022628B8 | Game | Card movement command builder, its eight wrappers and three cost callbacks. [Machina Cannon](shift.md#paying-for-machina-cannon) uses 0x021C6E74. The last callback is shared by thirteen CIDs. |
@@ -153,6 +154,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x0218C384–0x0218C38C, 0x0218C448–0x0218C580 | Game | The [battle monster selector](formats/monbattle_index.md#graphics-selection) calls a constant-zero helper, probes side-specific and standalone paths, and formats the fallback name. |
 | Overlay 3 | 0x021B2424–0x021B2538, 0x021B945C–0x021B9514, 0x0224BBCC–0x0224BC10, 0x02256F24–0x02256F7C | Game | [Hand searches](#hand-searches-and-ai-candidates), hand card check and three phase and action checks. |
 | Overlay 3 | 0x02269614–0x022696DC, 0x0226A444–0x0226A4F4, 0x0226AA04–0x0226ABA4 | Game | Submit an action, check phase and flags, handle computer decisions and placement. |
+| Overlay 5 | 0x02320B38–0x02320BBA | Game | [Rivalry of Warlords](../src/ov005/duel_ai_rivalry.c) combines field type masks. |
 | Overlay 5 | 0x022DADC8–0x022DAE08, 0x023464C0–0x02346638, 0x023466C8–0x02346B8C | Game | Hand size check, candidate preparation and evaluation, [two linked helpers](#hand-searches-and-ai-candidates) and their rule loop. |
 | Overlay 5 | 0x022DA6EC–0x022DA7EC, 0x022DBF2C–0x022DBF40, 0x02347DD4–0x02347E18, 0x023481BC–0x023481D4, 0x0235A9D8–0x0235AA3C, 0x023629E8–0x02362A5C | Game | [Priority target selection](#priority-target-selection), 13 functions with 578 code bytes and six alignment bytes. |
 | Overlay 5 | 0x0235C2DC–0x0235C390, 0x0235DDD4–0x0235DFB0, 0x023628E0–0x023629E8 | Game | [AI target scoring and fallback](#ai-target-scoring-and-fallback), 11 functions with 908 code bytes and 12 alignment bytes. |
@@ -1856,6 +1858,29 @@ the next rule. At 0x02346EE6 it tries the row through 0x02346CA0 and
 0x023468E4. The calls at 0x02346B48 and 0x023468D6 enter the two linked
 candidate helpers. Logical index 222 selects physical row 34, and 1396
 selects row 1208. The two indices address rules independently of hand order.
+
+## Field types and Rivalry of Warlords
+
+The [field readers](../src/ov003/duel_field_race.c) call
+`Duel_ResolveFieldRace` at 0x021B88F0. Mode -3 returns the base type
+before the field and list scans. Mode -1 returns the effective type.
+Mode -2 packs the type in the low byte and marks a nonzero winning
+order in the high byte. The resolver still comes from the original object.
+
+With that high byte clear, the mask can also include Machine. The slot
+must have a nonzero halfword at +8 and none of flag bits 6, 1, 21 or 26.
+The six original cases 0x0E66–0x0E6B have zero card index in BYYP.
+The [Laquari example](shift.md#let-laquari-count-as-a-machine) adds a
+playable case. In a separate controlled check, a list entry for
+Symphonic Warrior Piaano at the same order as DNA Surgery wins the tie.
+
+[Rivalry of Warlords](../src/ov005/duel_ai_rivalry.c) is phase rule 455
+(zero-based) at 0x023944DC. With a second candidate it returns zero.
+Otherwise the side is the XOR of candidate bytes +2 and +6. A positive
+summary from 0x023511FC selects that side and requires exactly one bit
+across the five monster slots. Other values select the opponent and
+require more than one bit. The test controls the summary and calls
+`DuelAI_RunRule`. A full AI turn can also depend on other callbacks.
 
 ## AI target counts
 

@@ -81,6 +81,7 @@ def link_layout(script: str, shift: str | None) -> str:
 # and fallthrough. Keep other code in place until the remaining calls
 # across these units have relocations. This applies only to mod links.
 MOVABLE_TEXT = {
+    "duel_field_race.o": ("OV003", 0xD0),
     "duel_effect_choice.o": ("OV003", 0x40),
     "duel_effect_race.o": ("OV003", 0x90),
     "duel_race_request.o": ("OV003", 0x10),

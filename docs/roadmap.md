@@ -53,6 +53,9 @@ all 34 entries and skips scoring at level 2. Next, identify the meaning
 of condition 26 and recover the mode handlers. A [Dragon Ravine
 example](shift.md#change-dragon-ravine-scoring) now tests a second deck
 and a mode 1 exception after a discard. The shop opponent is still Narumi.
+[Field order and graveyard race](shift.md#change-the-field-spell-that-sets-graveyard-race)
+also link from C. Identify the writer of effect key 0x0EB4 and how it
+sets the race value before assigning it a card name.
 
 [Last Turn](shift.md#change-the-last-turn-lp-limit) now has a named LP limit in C.
 The field controller accepts the trap at 1,500 LP in the edited link and leaves

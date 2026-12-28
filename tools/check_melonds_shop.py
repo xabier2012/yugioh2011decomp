@@ -121,7 +121,15 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
         elif phase == "Ravine activation":
             if (crc((0, 0, 180, 18)) == 0xB04CC689 and crc((25, 215, 44, 246)) == 0xFEC341C5
                     and crc((82, 173, 172, 184)) == 0x625382AC):
-                phase = "Ravine reveal"
+                phase = "Ravine send" if ravine_target == "graveyard" else "Ravine reveal"
+        elif phase == "Ravine send":
+            # "Send 1 designated card to the Graveyard from your Deck."
+            if crc((23, 275, 232, 315)) == 0xA026F4F9:
+                phase = "Ravine graveyard"
+        elif phase == "Ravine graveyard":
+            if crc((33, 232, 43, 241)) == 0x0448C6A7 and crc((32, 267, 43, 278)) == 0x62ACA77D:
+                expect("player hand", crc((68, 362, 187, 383)), 0x6B717B03)
+                return True
         elif phase == "Ravine reveal":
             # A Darkspear also goes to the graveyard. Wait for 33 left in the deck.
             title = RAVINE_TARGETS.get(crc((0, 0, 180, 18)))
@@ -202,7 +210,8 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
         (root / "test.sav").write_bytes(save)
         play(root, count, value, first_spell, fossil_target, ravine_target)
     if ravine_target:
-        print(f"{link} melonDS OK: Dragon Ravine, revealed {ravine_target}, deck 33", flush=True)
+        result = "send to graveyard, pile 2" if ravine_target == "graveyard" else f"revealed {ravine_target}"
+        print(f"{link} melonDS OK: Dragon Ravine, {result}, deck 33", flush=True)
         return
     if first_spell:
         result = f", revealed {fossil_target}, deck 33 and six cards" if fossil_target else ""
@@ -220,7 +229,7 @@ def main():
     parser.add_argument("--status-rom", type=Path, help="also check a separate row 22 value_02 change to 1333")
     parser.add_argument("--first-spell", choices=SPELLS.values(), help="check the fixed 44967 deal and side 1")
     parser.add_argument("--fossil-target", choices=FOSSIL_TARGETS.values(), help="check the reveal and return to six cards")
-    parser.add_argument("--ravine-target", choices=RAVINE_TARGETS.values(), help="check the seed 43 redirect in --rom")
+    parser.add_argument("--ravine-target", choices=(*RAVINE_TARGETS.values(), "graveyard"), help="check the seed 43 redirect in --rom")
     args = parser.parse_args()
     if args.ravine_target and (not args.rom or args.first_spell or args.status_rom):
         parser.error("--ravine-target requires --rom alone")

@@ -8,7 +8,6 @@ from check_shift import (
     AI_SCORE_POINTERS,
     GX_DMA_SITES,
     Layout,
-    check_ai_list_calls,
     check_ai_score_calls,
     check_callbacks,
     check_caption_pointers,
@@ -20,6 +19,7 @@ from check_shift import (
     check_main_oam,
     check_module,
     check_target_rules,
+    check_thumb_call_counts,
     destination,
     expected_layout,
 )
@@ -98,17 +98,18 @@ def test_target_rules_include_duplicate_ids_and_both_special_keys():
             verify(pointers={**records, site: ("load", callback, "main")})
 
 
-def test_ai_list_calls():
+@pytest.mark.parametrize("owner", ["overlay(3)", "overlay(5)"])
+def test_thumb_call_counts(owner):
     site = 0x02340002
     image = struct.pack("<HHH", 0, 0xF000, 0xF800)
     counts = {site + 4: 1}
-    records = {site: ("thumb_call", site + 4, "overlay(5)")}
-    check_ai_list_calls(site - 2, image, records, counts)
+    records = {site: ("thumb_call", site + 4, owner)}
+    check_thumb_call_counts(site - 2, image, records, counts, owner)
     for bad in ({}, {site: ("thumb_call", site + 4, "main")}):
         with pytest.raises(SystemExit, match=f"{site:#010x}"):
-            check_ai_list_calls(site - 2, image, bad, counts)
-    with pytest.raises(SystemExit, match="AI list calls"):
-        check_ai_list_calls(site - 2, bytes(6), records, counts)
+            check_thumb_call_counts(site - 2, image, bad, counts, owner)
+    with pytest.raises(SystemExit, match="calls to"):
+        check_thumb_call_counts(site - 2, bytes(6), records, counts, owner)
 
 
 @pytest.mark.parametrize("growth,wrapper_growth", [(24, 0), (20, 20)])

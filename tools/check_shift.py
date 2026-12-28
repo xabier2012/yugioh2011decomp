@@ -2182,8 +2182,14 @@ AI_LIST_CALL_COUNTS = {
 }
 
 
-def check_ai_list_calls(start, image, records, counts=AI_LIST_CALL_COUNTS):
-    """Check Thumb calls in the original ov005 text, including calls within a moved block."""
+FIELD_CALL_COUNTS = {
+    0x021ABFA8: 114, 0x021AC620: 4, 0x021AC720: 2, 0x021AC72C: 4,
+    0x021AC75C: 2, 0x021AC768: 5, 0x021B1EE8: 34,
+}
+
+
+def check_thumb_call_counts(start, image, records, counts, owner):
+    """Check original Thumb calls, including ones whose displacement stays constant."""
     seen = dict.fromkeys(counts, 0)
     for offset in range(0, len(image) - 2, 2):
         pair = word(image, offset)
@@ -2192,11 +2198,11 @@ def check_ai_list_calls(start, image, records, counts=AI_LIST_CALL_COUNTS):
         site = start + offset
         target = destination("thumb_call", site, pair)
         if target in seen:
-            if records.get(site) != ("thumb_call", target, "overlay(5)"):
-                sys.exit(f"ov005 list {site:#010x}: expected call to {target:#010x}")
+            if records.get(site) != ("thumb_call", target, owner):
+                sys.exit(f"{owner} {site:#010x}: expected call to {target:#010x}")
             seen[target] += 1
     for target, count in counts.items():
-        check(f"AI list calls to {target:#010x}", seen[target], count)
+        check(f"{owner} calls to {target:#010x}", seen[target], count)
 
 
 def check_ai_rules(start, image, records, tables=AI_TABLES):
@@ -2292,9 +2298,12 @@ def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
         check_duel_clock_relocations(start, original, frame_records)
         check_effect_tables(start, original, frame_records)
         check_target_rules(start, original, frame_records)
+        check_thumb_call_counts(start, original[:0x0226C210 - start], frame_records, FIELD_CALL_COUNTS, "overlay(3)")
     elif module == "ov005":
         check_ai_rules(start, original, frame_records)
-        check_ai_list_calls(start, original[:0x023914B8 - start], frame_records)
+        text = original[:0x023914B8 - start]
+        check_thumb_call_counts(start, text, frame_records, AI_LIST_CALL_COUNTS, "overlay(5)")
+        check_thumb_call_counts(start, text, frame_records, {0x021ABFA8: 23, 0x021B1EE8: 34}, "overlay(3)")
     return count
 
 

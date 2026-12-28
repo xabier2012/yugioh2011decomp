@@ -415,7 +415,7 @@ goes to the exit at 0x02006E16. The back edge at 0x02006E12 goes
 to 0x02006328. All nine four-byte displacements match the compiled
 object before linking. Its 16 external calls and six address literals
 retain their relocations. The [shift checks](shift.md#repeat-the-relocation-test)
-now cover 160,616 relocations per layout.
+now cover 160,682 relocations per layout.
 
 Other functions in main with internal call relocations include
 `CardInfo_DrawPanel` (1),
@@ -1526,6 +1526,31 @@ from:0x02362a2a kind:thumb_call to:0x023481bc module:overlay(5)
 calls to the scoring function and both callback pointers. Moving the
 entire overlay preserves the relative distance of internal calls.
 The 24-byte insertion tests the change in distance across this cut.
+
+## Overlay 3 field slots and graveyard race
+
+The first slot starts at `gDuelState + 0x34`. Its flags at +0x10 and
+the disabled zone mask at +0x1680 had separate symbols inside the
+state. To reproduce the folds on a tree with the old symbols, preview
+both commands with `-n`, then repeat without it.
+
+```sh
+python tools/dsd_fix.py -n fold-symbol ov003 data_ov003_0229acd8 gDuelState
+python tools/dsd_fix.py -n fold-symbol ov003 data_ov003_0229c314 gDuelState
+```
+
+The first fold redirects 359 loads in overlay 3 and 121 in overlay 5.
+The second redirects 179 and 13. All 672 retain their original
+destinations including any existing addends.
+
+[check_shift.py](../tools/check_shift.py) scans the original Thumb
+calls as well as checking relocated destinations. A call within a
+block can keep its displacement even when its relocation is missing.
+Of 165 calls in overlay 3, 66 needed records. These comprise 46 to
+`Duel_IsFieldCardActive`, two each to `Duel_GetLastFieldOrderOnSide`
+and `Duel_GetLastFieldOrder`, and 16 to `Duel_GetGraveyardRace`.
+Overlay 5 already had all 23 calls to the active card check and 34
+to the race reader.
 
 ## Overlay 3 target rules
 

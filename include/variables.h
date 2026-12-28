@@ -260,6 +260,14 @@ typedef struct {
     /* 0x0 */ u32 unk_0_14 : 18;
 } DuelHandEntry; // size 4
 
+typedef struct {
+    /* 0x00 */ u32 card;
+    /* 0x04 */ u16 order;
+    /* 0x06 */ u8 unk_06[6];
+    /* 0x0C */ s32 effectValue;
+    /* 0x10 */ u32 flags;
+} DuelFieldSlot; // size 0x14
+
 // Overlay 3. The first two records have the same stride. Text_Get in main
 // reads the composed message further into this same block of duel state.
 typedef struct {
@@ -268,7 +276,9 @@ typedef struct {
     /* 0x00C */ u32 handCount;
     /* 0x010 */ u32 deckCount;
     /* 0x014 */ u32 graveyardCount;
-    /* 0x018 */ u8 unk_018[0x124 - 0x018];
+    /* 0x018 */ u8 unk_018[0x34 - 0x018];
+    /* 0x034 */ DuelFieldSlot field[11];
+    /* 0x110 */ u8 unk_110[0x124 - 0x110];
     /* 0x124 */ DuelHandEntry hand[120]; // Storage before the deck, not the hand limit.
     /* 0x304 */ u8 unk_304[0x55C - 0x304];
     /* 0x55C */ u32 graveyard[150];
@@ -278,7 +288,9 @@ typedef struct {
 typedef struct {
     /* 0x0000 */ DuelPlayerState players[2];
     /* 0x1678 */ u32 fieldFlags;
-    /* 0x167C */ u8 unk_167C[0x30B4 - 0x167C];
+    /* 0x167C */ u8 unk_167C[4];
+    /* 0x1680 */ u32 disabledZones;
+    /* 0x1684 */ u8 unk_1684[0x30B4 - 0x1684];
     /* 0x30B4 */ s32 activeSide;
     /* 0x30B8 */ u8 unk_30B8[0x30C8 - 0x30B8];
     /* 0x30C8 */ s32 phase;

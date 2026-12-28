@@ -1064,10 +1064,10 @@ func_ov003_021a3054 kind:function(thumb,size=0x5c) addr:0x021a3054
 func_ov003_021a30b0 kind:function(thumb,size=0x20) addr:0x021a30b0
 func_ov003_021a30d0 kind:function(thumb,size=0x1a) addr:0x021a30d0
 func_ov003_021a30ec kind:function(thumb,size=0x1c8) addr:0x021a30ec
-func_ov003_021a32b4 kind:function(thumb,size=0x6c) addr:0x021a32b4
+Duel_IsFieldEffectEnabled kind:function(thumb,size=0x6c) addr:0x021a32b4
 func_ov003_021a3320 kind:function(thumb,size=0x2c4) addr:0x021a3320
 func_ov003_021a35e4 kind:function(thumb,size=0x108) addr:0x021a35e4
-func_ov003_021a36ec kind:function(thumb,size=0xc) addr:0x021a36ec
+Duel_GetFieldCid kind:function(thumb,size=0xc) addr:0x021a36ec
 func_ov003_021a36f8 kind:function(thumb,size=0xe0) addr:0x021a36f8
 func_ov003_021a37d8 kind:function(thumb,size=0x28) addr:0x021a37d8
 func_ov003_021a3800 kind:function(thumb,size=0x10) addr:0x021a3800
@@ -1164,7 +1164,7 @@ func_ov003_021abdbc kind:function(thumb,size=0x90) addr:0x021abdbc
 func_ov003_021abe4c kind:function(thumb,size=0x80) addr:0x021abe4c
 func_ov003_021abecc kind:function(thumb,size=0x94) addr:0x021abecc
 func_ov003_021abf60 kind:function(thumb,size=0x48) addr:0x021abf60
-func_ov003_021abfa8 kind:function(thumb,size=0x5c) addr:0x021abfa8
+Duel_IsFieldCardActive kind:function(thumb,size=0x5c) addr:0x021abfa8
 func_ov003_021ac004 kind:function(thumb,size=0x90) addr:0x021ac004
 func_ov003_021ac094 kind:function(thumb,size=0x34) addr:0x021ac094
 func_ov003_021ac0c8 kind:function(thumb,size=0x13c) addr:0x021ac0c8
@@ -1174,11 +1174,11 @@ func_ov003_021ac494 kind:function(thumb,size=0x42) addr:0x021ac494
 func_ov003_021ac4d8 kind:function(thumb,size=0x44) addr:0x021ac4d8
 func_ov003_021ac51c kind:function(thumb,size=0x8c) addr:0x021ac51c
 func_ov003_021ac5a8 kind:function(thumb,size=0x78) addr:0x021ac5a8
-func_ov003_021ac620 kind:function(thumb,size=0x100) addr:0x021ac620
-func_ov003_021ac720 kind:function(thumb,size=0xc) addr:0x021ac720
-func_ov003_021ac72c kind:function(thumb,size=0x30) addr:0x021ac72c
-func_ov003_021ac75c kind:function(thumb,size=0xc) addr:0x021ac75c
-func_ov003_021ac768 kind:function(thumb,size=0x30) addr:0x021ac768
+Duel_FindFieldOrder kind:function(thumb,size=0x100) addr:0x021ac620
+Duel_GetFirstFieldOrderOnSide kind:function(thumb,size=0xc) addr:0x021ac720
+Duel_GetFirstFieldOrder kind:function(thumb,size=0x30) addr:0x021ac72c
+Duel_GetLastFieldOrderOnSide kind:function(thumb,size=0xc) addr:0x021ac75c
+Duel_GetLastFieldOrder kind:function(thumb,size=0x30) addr:0x021ac768
 func_ov003_021ac798 kind:function(thumb,size=0x10c) addr:0x021ac798
 func_ov003_021ac8a4 kind:function(thumb,size=0x12c) addr:0x021ac8a4
 func_ov003_021ac9d0 kind:function(thumb,size=0xc) addr:0x021ac9d0
@@ -1327,7 +1327,7 @@ func_ov003_021b1be8 kind:function(thumb,size=0x220) addr:0x021b1be8
 func_ov003_021b1e08 kind:function(thumb,size=0x30) addr:0x021b1e08
 func_ov003_021b1e38 kind:function(thumb,size=0x30) addr:0x021b1e38
 func_ov003_021b1e68 kind:function(thumb,size=0x80) addr:0x021b1e68
-func_ov003_021b1ee8 kind:function(thumb,size=0x94) addr:0x021b1ee8
+Duel_GetGraveyardRace kind:function(thumb,size=0x94) addr:0x021b1ee8
 func_ov003_021b1f7c kind:function(thumb,size=0x28) addr:0x021b1f7c
 func_ov003_021b1fa4 kind:function(thumb,size=0x6c) addr:0x021b1fa4
 func_ov003_021b2010 kind:function(thumb,size=0x84) addr:0x021b2010
@@ -6817,7 +6817,6 @@ data_ov003_0229acce kind:bss addr:0x0229acce
 data_ov003_0229acd0 kind:bss addr:0x0229acd0
 data_ov003_0229acd2 kind:bss addr:0x0229acd2
 data_ov003_0229acd4 kind:bss addr:0x0229acd4
-data_ov003_0229acd8 kind:bss addr:0x0229acd8
 data_ov003_0229ad14 kind:bss addr:0x0229ad14
 data_ov003_0229ad94 kind:bss addr:0x0229ad94
 data_ov003_0229ad98 kind:bss addr:0x0229ad98
@@ -6834,7 +6833,6 @@ data_ov003_0229b894 kind:bss addr:0x0229b894
 data_ov003_0229b8d4 kind:bss addr:0x0229b8d4
 data_ov003_0229bc94 kind:bss addr:0x0229bc94
 data_ov003_0229c30c kind:bss addr:0x0229c30c
-data_ov003_0229c314 kind:bss addr:0x0229c314
 data_ov003_0229c33c kind:bss addr:0x0229c33c
 data_ov003_0229c340 kind:bss addr:0x0229c340
 data_ov003_0229d33c kind:bss addr:0x0229d33c

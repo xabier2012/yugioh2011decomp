@@ -118,6 +118,12 @@ controller. For melonDS, supply the rebuilt PAC ROM via `--rom` and
 `--ravine-target darkspear` or `--ravine-target dux` with turn 1 and
 seed 43. The title must appear with 33 cards left.
 
+For the [graveyard race edit](shift.md#change-the-field-spell-that-sets-graveyard-race),
+use `--ravine-world` in the ARM test and `--ravine-target graveyard`
+in melonDS. The ARM test checks both players, ties, flags and masked
+slots in a separate controller. The emulator checks the effect message,
+the deck and the graveyard count. Keep the scoring code unchanged.
+
 Use `--first last-turn` to check the [discard order](shift.md#reverse-the-last-turn-discard-order)
 in melonDS on the reference, shift-ov003 and shift-handoff links.
 On the reference ROM, `last-turn-win` and `last-turn-draw` play

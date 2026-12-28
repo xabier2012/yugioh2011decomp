@@ -18,6 +18,18 @@ src/ov003/duel_hand_markers.c:
     .text       start:0x021711e0 end:0x0217139c
     .data       start:0x02291c90 end:0x02291cb0
 
+src/ov003/duel_field_active.c:
+    complete
+    .text       start:0x021abfa8 end:0x021ac004
+
+src/ov003/duel_field_order.c:
+    complete
+    .text       start:0x021ac620 end:0x021ac798
+
+src/ov003/duel_graveyard_race.c:
+    complete
+    .text       start:0x021b1ee8 end:0x021b1f7c
+
 src/ov003/duel_hand_search.c:
     complete
     .text       start:0x021b2424 end:0x021b2538

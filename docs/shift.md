@@ -5511,6 +5511,54 @@ monster after the deck falls to 33. Restore the scoring and story
 sources and row 22. Run `ninja mod pac-sha1`, then restore the original
 configuration and run `ninja sha1`.
 
+#### Change the field spell that sets graveyard race
+
+[Duel_GetGraveyardRace](../src/ov003/duel_graveyard_race.c) checks
+both sides of the field. For a monster, Zombie World wins if its order
+is higher than the order of effect key `0x0EB4`. A positive tie goes
+to the latter. Without either effect the function reads the printed
+race. A non-monster always uses the card table.
+
+Try making Dragon Ravine take Zombie World's place in this calculation.
+Keep the original scoring code, turn and seed reads. Run the first
+check, then change just the following constant.
+
+```sh
+ninja mod
+python tools/check_dragon_ravine.py build/eur/mod
+```
+
+```diff
+-#define ZOMBIE_WORLD_CID        0x1EB1
++#define ZOMBIE_WORLD_CID        0x2359
+```
+
+```sh
+ninja mod
+python tools/check_dragon_ravine.py build/eur/mod --ravine-world
+```
+
+The same deal now leads to a different effect. Narumi discards Dragunity
+Arma Leyvaten and sends Red-Eyes Darkness Metal Dragon from the deck
+to the graveyard. The ARM check declines a response, checks that nine
+cards qualify, then follows instance 35 from deck slot 8 to the
+second graveyard slot. The four cards in hand stay there. This edit
+affects every caller of the graveyard function, including the AI.
+Other Zombie World rules and the printed card data stay intact.
+
+To compare in melonDS, restore the constant, follow the
+[turn, seed and CSV setup](#watch-dragon-ravine-in-melonds) and run
+the Darkspear check. Apply only the constant change on top of that setup.
+
+```sh
+ninja mod pac
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --ravine-target graveyard
+```
+
+Look for the message selecting the send effect, 33 cards left in the
+deck and two in the graveyard. The ARM check identifies both instances.
+Restore the constant, story setup, CSV row and build options as above.
+
 #### Change the attack bonus
 
 Use the [same four candidates](#change-the-target-scoring-inputs)

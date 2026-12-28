@@ -5155,6 +5155,46 @@ python tools/ai_priority.py --effect-mode 0x14D0 0 --write
 ninja mod sha1
 ```
 
+#### Try Future Fusion first
+
+To change Salida's first spell without changing either effect mode,
+exchange the two complete rows in the [main rules](../src/ov005/duel_ai_main_rules.c).
+This also changes their order relative to the intervening cards for
+every opponent using this list. Start with the original story settings
+and both rule parameters at zero.
+
+```sh
+ninja sha1
+python tools/check_salida.py build/eur
+python tools/ai_priority.py --prefer 0x1A7E 0x14D0
+python tools/ai_priority.py --prefer 0x1A7E 0x14D0 --write
+ninja mod
+python tools/check_salida.py build/eur/mod --fusion-first
+```
+
+With seed 201, only the eight-byte rows at 0x0239471C and 0x0239487C
+trade places in overlay 5. The first successful rule is still row 40.
+It now runs [the fusion callback](code_progress.md#ai-fusion-checks)
+on slot 0. The AI records `83 03 B1` on update 85 and activates
+Future Fusion on update 99. The [mode 39 edit](#change-the-effect-mode-for-one-card)
+takes one more update because the AI first tries Reinforcement.
+The player hand, Salida's six cards and the Rossi control stay the same.
+
+For a screen check, keep the swapped rows and use the fixed first turn
+and seed 201 from the previous section only for melonDS. Run `ninja mod`
+before the first check. Restore the rows with the reversed arguments.
+
+```sh
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --salida --first-spell fusion
+python tools/ai_priority.py --prefer 0x14D0 0x1A7E --write
+ninja mod
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --salida --first-spell reinforcement
+```
+
+If skipping melonDS, run just the reverse `--prefer` edit. Restore
+both story reads if changed, run `ninja mod sha1` and check
+`python tools/check_salida.py build/eur/mod` without any edit options.
+
 #### Change the target minimum
 
 Keep the original rule order and decks. In row 34, the third field is

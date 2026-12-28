@@ -47,7 +47,56 @@ def check_modes(duel):
         expect("no lookup or clamp", seen, [("func_ov005_023685b0", 1 ^ flip, 5, cid, 42)])
 
 
-def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, mode=0):
+def check_fusion(duel):
+    """Probe the linked callbacks after the real duel. Stop at the two external calls."""
+    card = RETURN - 0x100
+    other = card + 0x30
+    cursor = other + 0x30
+    state = duel.addr["data_ov003_0229abfc"] + 0x74
+    counts = duel.addr["data_ov003_0229acac"]
+    duel.store(duel.addr["data_ov003_022c572c"] + 0x70, cursor)
+    duel.store(state, 0xABCD)
+    seen = []
+
+    def observe(cpu, pc, size, name):
+        if name == "func_ov003_022325b5_unk":
+            seen.append(("lookup", cpu.reg_read(ARGS[0]), duel.word(state)))
+            value = 7
+        else:
+            seen.append(("evaluate", *(cpu.reg_read(reg) for reg in ARGS[:3]), duel.word(state)))
+            value = result
+        cpu.reg_write(ARGS[0], value)
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    for name in ("func_ov003_022325b5_unk", "func_ov005_023139d1_unk"):
+        pc = duel.addr[name]
+        duel.cpu.hook_add(UC_HOOK_CODE, observe, name, begin=pc, end=pc)
+
+    # Check the one-based cursor, the per-side bound and the independent limit of 16.
+    for indexed, flip, index, count, result, after in (
+        (False, 0, 9, 3, 5, 9),
+        (True, 0, 0, 3, 0, 2),
+        (True, 1, 2, 3, 0, 3),
+        (True, 1, 3, 3, 0, 0),
+        (True, 0, 15, 20, 0, 16),
+        (True, 0, 16, 20, 0, 0),
+        (True, 0, 2, 3, 5, 0),
+    ):
+        seen.clear()
+        name = "DuelAI_CheckIndexedFusion" if indexed else "DuelAI_CheckFusion"
+        cid = 0x1F06 if indexed else 0x1A7E
+        duel.cpu.mem_write(card, struct.pack("<HBB2xB29x", cid, 1, 11, flip))
+        duel.store(counts + flip * 0xB3C, 0)
+        duel.store(counts + (1 ^ flip) * 0xB3C, count)
+        duel.cpu.mem_write(cursor + 6, struct.pack("<H", index))
+        flags = (0x10000000 | (max(1, index) - 1)) if indexed else 0
+        expect("fusion result", duel.call(name, card, other, 17), result)
+        expect("fusion arguments", seen, [("lookup", cid, 0xABCD), ("evaluate", card, other, flags, 7)])
+        expect("restored fusion state", duel.word(state), 0xABCD)
+        expect("fusion cursor", duel.cpu.mem_read(cursor + 6, 2), struct.pack("<H", after))
+
+
+def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, mode=0, fusion_first=False):
     _, recorder, decks = prepare_encounter(root, files, SALIDA, stem, first=1, seed=SEED)
     lengths = struct.unpack("<2H", recorder.cpu.mem_read(recorder.log + 0x238, 4))
     expect("packed player and opponent lengths", lengths, (67, packed_size))
@@ -64,7 +113,11 @@ def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, m
         words = tuple(duel.word(player + 0x124 + 4 * i) for i in range(len(cards)))
         expect("cards after draw", tuple(word & 0x3FFF for word in words), cards)
     if stem == SALIDA.stem:
-        row = duel.addr["gDuelAIMainRules"] + 40 * 8
+        rules = duel.addr["gDuelAIMainRules"]
+        row = rules + (84 if fusion_first else 40) * 8
+        fusion = rules + (40 if fusion_first else 84) * 8
+        expect("Future Fusion rule", duel.word(fusion), 6782 | (15 << 14))
+        expect("fusion callback", duel.word(fusion + 4), duel.addr["DuelAI_CheckFusion"] | 1)
         expect("Reinforcement rule", duel.word(row), 5328 | (15 << 14) | (mode << 18))
         expect("mode callback", duel.word(row + 4), duel.addr["DuelAI_CheckEffectMode"] | 1)
     cid = hand[slot]
@@ -75,7 +128,7 @@ def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, m
     expect("evaluated spells", [row for row in duel.trace if row[0] == "evaluate"],
            [("evaluate", spell, 2) for spell in spells])
     if stem == SALIDA.stem:
-        callbacks = [("callback", 5328, 40)]
+        callbacks = [("callback", 6782 if fusion_first else 5328, 40)]
         if mode == 39:
             callbacks.append(("callback", 6782, 84))
         expect("main rules in order", [row for row in duel.trace if row[0] == "callback"], callbacks)
@@ -89,24 +142,29 @@ def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, m
     expect("first activation", [(t, e[:3]) for t, e in events if e[0] == 34], [(tick + 14, (34, 16399, cid))])
     if stem == SALIDA.stem:
         check_modes(duel)
+        check_fusion(duel)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("link", type=Path)
     parser.add_argument("--rom", type=Path, help="PAC build with only row 23 redirected to Rossi")
-    parser.add_argument("--mode", type=int, choices=(0, 6, 39), default=0, help="expected Reinforcement rule mode")
+    edit = parser.add_mutually_exclusive_group()
+    edit.add_argument("--mode", type=int, choices=(0, 6, 39), default=0, help="expected Reinforcement rule mode")
+    edit.add_argument("--fusion-first", action="store_true", help="expect main rules 40 and 84 swapped")
     args = parser.parse_args()
     rom = (args.link / "yugioh2011_eur.nds").read_bytes()
     files = pac.nitrofs_files(rom)
     edited = pac.nitrofs_files(args.rom.read_bytes()) if args.rom else None
     changed = redirect(files, ROSSI, edited, target=SALIDA)
-    slot, tick = (0, 86) if args.mode == 39 else (1, 85)
+    slot = 0 if args.fusion_first or args.mode == 39 else 1
+    tick = 86 if args.mode == 39 else 85
     check_activation(args.link, rom, files, SALIDA.stem, (6782, 5328, 5323, 5503, 5323, 5799),
-                     slot, tick, 69, mode=args.mode)
+                     slot, tick, 69, mode=args.mode, fusion_first=args.fusion_first)
     check_activation(args.link, rom, changed, ROSSI, (7425, 5355, 5355, 5537, 4965, 6642), 3, 76, 68)
-    spell = "Future Fusion" if args.mode == 39 else "Reinforcement of the Army"
-    print(f"{args.link} OK: Salida Noula, seed 201, mode {args.mode}, {spell}, Rossi control Terraforming, same player hand")
+    spell = "Future Fusion" if slot == 0 else "Reinforcement of the Army"
+    print(f"{args.link} OK: Salida Noula, seed 201, mode {args.mode}, {spell} on update {tick + 14}, "
+          "Rossi control Terraforming, same player hand")
 
 
 if __name__ == "__main__":

@@ -279,7 +279,9 @@ Use `python tools/check_salida.py build/eur` for the first AI activation
 with seed 201. It also accepts `--rom` for the edited image. The regular
 `shop` job remains on Narumi. For [effect modes](shift.md#change-the-effect-mode-for-one-card),
 use `--mode 39` with the ARM check before fixing the turn in the story
-code. In melonDS use `--salida --first-spell reinforcement` or
+code. For [the two swapped rules](shift.md#try-future-fusion-first),
+use `--fusion-first` instead. It checks both callbacks and the earlier
+activation. In melonDS use `--salida --first-spell reinforcement` or
 `--salida --first-spell fusion` on the corresponding seed 201 link.
 
 For the [post-duel route](formats/rpg_ws.md#return-to-the-shop-after-a-win),

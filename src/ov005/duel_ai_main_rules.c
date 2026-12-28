@@ -46,8 +46,6 @@ extern DuelAIRuleCallback func_ov005_02313311_unk;
 extern DuelAIRuleCallback func_ov005_0231332d_unk;
 extern DuelAIRuleCallback func_ov005_02313349_unk;
 extern DuelAIRuleCallback func_ov005_02313365_unk;
-extern DuelAIRuleCallback func_ov005_02313c28;
-extern DuelAIRuleCallback func_ov005_02313c35_unk;
 extern DuelAIRuleCallback func_ov005_02313c99_unk;
 extern DuelAIRuleCallback func_ov005_02314029_unk;
 extern DuelAIRuleCallback func_ov005_023140d5_unk;
@@ -547,24 +545,24 @@ const DuelAIRule gDuelAIMainRules[] = {
     { 0x1CBE, 0xF, 0, func_ov005_023107d9_unk },
     { 0x131F, 0xF, 0, func_ov005_0231ba05_unk },
     { 0x248A, 0xF, 0, func_ov005_023123b0 },
-    { 0x1A7E, 0xF, 0, func_ov005_02313c28 },
-    { 0x1A7F, 0xF, 0, func_ov005_02313c28 },
-    { 0x1921, 0xF, 0, func_ov005_02313c28 },
-    { 0x1CD5, 0xF, 0, func_ov005_02313c28 },
-    { 0x1F06, 0xF, 0, func_ov005_02313c35_unk },
-    { 0x1920, 0xF, 0, func_ov005_02313c35_unk },
-    { 0x231C, 0xF, 0, func_ov005_02313c35_unk },
-    { 0x0EA4, 0xF, 0, func_ov005_02313c28 },
-    { 0x1D15, 0xF, 0, func_ov005_02313c28 },
-    { 0x1A5C, 0xF, 0, func_ov005_02313c28 },
-    { 0x1C5E, 0xF, 0, func_ov005_02313c28 },
-    { 0x22D6, 0xF, 0, func_ov005_02313c28 },
-    { 0x24B7, 0xF, 0, func_ov005_02313c28 },
-    { 0x12E5, 0xF, 0, func_ov005_02313c28 },
-    { 0x1303, 0xF, 0, func_ov005_02313c28 },
-    { 0x18FE, 0xF, 0, func_ov005_02313c28 },
-    { 0x149C, 0x3, 0, func_ov005_02313c28 },
-    { 0x0EA3, 0xF, 0, func_ov005_02313c28 },
+    { 0x1A7E, 0xF, 0, DuelAI_CheckFusion },
+    { 0x1A7F, 0xF, 0, DuelAI_CheckFusion },
+    { 0x1921, 0xF, 0, DuelAI_CheckFusion },
+    { 0x1CD5, 0xF, 0, DuelAI_CheckFusion },
+    { 0x1F06, 0xF, 0, DuelAI_CheckIndexedFusion },
+    { 0x1920, 0xF, 0, DuelAI_CheckIndexedFusion },
+    { 0x231C, 0xF, 0, DuelAI_CheckIndexedFusion },
+    { 0x0EA4, 0xF, 0, DuelAI_CheckFusion },
+    { 0x1D15, 0xF, 0, DuelAI_CheckFusion },
+    { 0x1A5C, 0xF, 0, DuelAI_CheckFusion },
+    { 0x1C5E, 0xF, 0, DuelAI_CheckFusion },
+    { 0x22D6, 0xF, 0, DuelAI_CheckFusion },
+    { 0x24B7, 0xF, 0, DuelAI_CheckFusion },
+    { 0x12E5, 0xF, 0, DuelAI_CheckFusion },
+    { 0x1303, 0xF, 0, DuelAI_CheckFusion },
+    { 0x18FE, 0xF, 0, DuelAI_CheckFusion },
+    { 0x149C, 0x3, 0, DuelAI_CheckFusion },
+    { 0x0EA3, 0xF, 0, DuelAI_CheckFusion },
     { 0x1D2A, 0xF, 0, func_ov005_0232a5f5_unk },
     { 0x23C7, 0x4, 0, func_ov005_02334e31_unk },
     { 0x1247, 0xF, 1, func_ov005_02313c99_unk },

@@ -1837,6 +1837,31 @@ the pointer in the initializer. The separate send buffer starts at
 [separate control and discovery units](arm9_main.md#ad-hoc-game-code-in-c).
 These changes need no relocation edits.
 
+## Overlay 5 fusion calls
+
+Restore the two zero-size entries in overlay 5 before renaming them.
+
+```sh
+python tools/dsd_fix.py merge-function ov005 0x02313bfc 0x02313c28
+python tools/dsd_fix.py merge-function ov005 0x02313c34 0x02313c98
+```
+
+Add the Thumb entry `func_ov005_023139d1_unk` at 0x023139D0 with
+`size=0x0,unknown`. Decoding the Thumb BL pairs gives three missing
+`thumb_call` records in `overlays/ov005/relocs.txt`, all in module
+`overlay(5)`.
+
+| Site | Destination |
+| --- | --- |
+| 0x02313C18 | 0x023139D0 |
+| 0x02313C52 | 0x02313BFC |
+| 0x02331D18 | 0x02313C28 |
+
+The call at 0x02345EA4 already targets 0x02313C28. Keep the odd
+Thumb pointer at 0x02313C30 to 0x02313BFD. The [shift check](../tools/check_shift.py)
+scans the original text for all four direct calls, including both callers
+of the ordinary callback in the [fusion unit](code_progress.md#ai-fusion-checks).
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

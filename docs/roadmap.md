@@ -31,6 +31,9 @@ matching slot in C changes the first activation with the same deal.
 The [main rule list](code_progress.md#ai-rule-lists) now links from C.
 [Changing one effect mode](shift.md#change-the-effect-mode-for-one-card)
 makes Salida play Future Fusion with the same opening hand.
+[Swapping two rows](shift.md#try-future-fusion-first) gets the same
+spell one update earlier. Next, recover the evaluator at 0x023139D0
+and check how it selects the fusion monster and materials.
 [Reordering two spells](shift.md#change-ai-rule-priority) changes their
 priority in both hand orders, and the [shop check](shift.md#confirm-the-first-spell-in-melonds)
 shows the first spell on screen for a controlled deal. With the original

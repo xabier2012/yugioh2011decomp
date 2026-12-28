@@ -157,6 +157,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x021B2424–0x021B2538, 0x021B945C–0x021B9514, 0x0224BBCC–0x0224BC10, 0x02256F24–0x02256F7C | Game | [Hand searches](#hand-searches-and-ai-candidates), hand card check and three phase and action checks. |
 | Overlay 3 | 0x02269614–0x022696DC, 0x0226A444–0x0226A4F4, 0x0226AA04–0x0226ABA4 | Game | Submit an action, check phase and flags, handle computer decisions and placement. |
 | Overlay 5 | 0x02310888–0x02310918 | Game | [Target counts](#ai-target-counts) and [effect modes](#ai-effect-modes) in four linked Thumb functions. |
+| Overlay 5 | 0x023139D0–0x02313C98 | Game | [Fusion checks](#ai-fusion-checks) with three linked callbacks and helpers. The inner evaluator still uses the original object. |
 | Overlay 5 | 0x02320B38–0x02320BBA | Game | [Rivalry of Warlords](../src/ov005/duel_ai_rivalry.c) combines field type masks. |
 | Overlay 5 | 0x022DADC8–0x022DAE08, 0x023464C0–0x02346638, 0x023466C8–0x02346B8C | Game | Hand size check, candidate preparation and evaluation, [two linked helpers](#hand-searches-and-ai-candidates) and their rule loop. |
 | Overlay 5 | 0x022DA6EC–0x022DA7EC, 0x022DBF2C–0x022DBF40, 0x02347DD4–0x02347E18, 0x023481BC–0x023481D4, 0x0235A9D8–0x0235AA3C, 0x023629E8–0x02362A5C | Game | [Priority target selection](#priority-target-selection), 13 functions with 578 code bytes and six alignment bytes. |
@@ -1962,6 +1963,34 @@ zero path at 0x0236842A. The clamp prevents the first six from
 reaching it through the rule callback. The [Salida example](shift.md#change-the-effect-mode-for-one-card)
 uses 39 to reject one specific row. The remaining mode semantics
 and the evaluator itself still need work.
+
+## AI fusion checks
+
+[Three Thumb functions](../src/ov005/duel_ai_fusion.c) at
+0x02313BFC–0x02313C98 link 156 bytes with seven relocations.
+`DuelAI_EvaluateFusion` saves the word at 0x0229ABFC + 0x74,
+sets it from a CID lookup at 0x022325B4, calls the original evaluator
+at 0x023139D0, then restores the word. The evaluator contains a
+Future Fusion branch at 0x02313A6A. The common path at 0x02313AF2
+calls [effect mode 6](#ai-effect-modes) with the address of the flags.
+
+| Callback | Main rows | Flags |
+| --- | ---: | --- |
+| `DuelAI_CheckFusion` | 15 | Zero, even with a nonzero rule parameter |
+| `DuelAI_CheckIndexedFusion` | 3 | Bit 28 plus a zero-based index |
+
+The indexed callback starts its cursor at 1. Success resets it to
+zero. Failure advances it, resetting if the next index exceeds 16
+or the count at player offset 0x18. The [ARM check](../tools/check_salida.py)
+tests both callbacks with intercepted lookup and evaluator calls
+after the real decision. It covers both sides, the two bounds and
+restoration of the saved word. The [priority edit](shift.md#try-future-fusion-first)
+runs the ordinary callback with the actual evaluator.
+
+The [new call target](dsd_fixes.md#overlay-5-fusion-calls) adds one
+entry and 554 inferred bytes to the report denominator. Those bytes
+are classified as game code and still come from the original object.
+The measured growth in linked C is 156 bytes.
 
 ## Duel target lists
 

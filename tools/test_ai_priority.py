@@ -5,6 +5,30 @@ import check_shift
 import pytest
 
 
+def test_extra_priority(tmp_path):
+    lines = ai_priority.EXTRA.read_text("utf8").splitlines(keepends=True)
+    labels = {0x202E: "Ptera", 0x20CE: "Stauriko", 0x0DB0: "Shift Down"}
+    for cid in (0x20CE, 0x0DB0):
+        edited = ai_priority.replace_target(lines, 0x202E, cid, labels)
+        assert ai_priority.replace_target(edited, cid, 0x202E, labels) == lines
+    for old, new in ((0x20CE, 0x0DB0), (0x202E, 0x217A), (0x202E, 0xFFFF), (0x202E, 0x1234)):
+        with pytest.raises(ValueError):
+            ai_priority.replace_target(lines, old, new, labels)
+    pos = lines.index("    0x202E,\n")
+    for bad in ([], [lines[pos - 1]], ["    0x217B,\n"], ["    OTHER,\n"]):
+        with pytest.raises(ValueError, match="expected"):
+            ai_priority.replace_target(lines[:pos] + bad + lines[pos + 1:], 0x202E, 0x20CE, labels)
+    path = tmp_path / "list.c"
+    raw = "".join(lines).replace("\n", "\r\n").encode()
+    path.write_bytes(raw)
+    ai_priority.apply_preview(path, raw, "\r\n", edited, "replace target", False)
+    assert path.read_bytes() == raw
+    ai_priority.apply_preview(path, raw, "\r\n", edited, "replace target", True)
+    assert path.read_bytes() == "".join(edited).replace("\n", "\r\n").encode()
+    with pytest.raises(ValueError, match="source changed"):
+        ai_priority.apply_preview(path, raw, "\r\n", lines, "replace target", True)
+
+
 def test_main_rules():
     lines = ai_priority.SOURCE.read_text("utf8").splitlines(keepends=True)
     rules = ai_priority.parse(lines)

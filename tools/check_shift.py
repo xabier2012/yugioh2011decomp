@@ -2167,6 +2167,29 @@ def check_ai_hand_calls(start, image, growth):
         check(f"AI hand destination at {site:#010x}", destination("thumb_call", site, pair), target)
 
 
+AI_LIST_CALL_COUNTS = {
+    0x022DBF2C: 43, 0x02347DD4: 133, 0x02347DF4: 5,
+    0x0235A9D8: 3, 0x0235A9EC: 4, 0x0235AA14: 2,
+}
+
+
+def check_ai_list_calls(start, image, records, counts=AI_LIST_CALL_COUNTS):
+    """Check Thumb calls in the original ov005 text, including calls within a moved block."""
+    seen = dict.fromkeys(counts, 0)
+    for offset in range(0, len(image) - 2, 2):
+        pair = word(image, offset)
+        if pair & 0xF800F800 != 0xF800F000:
+            continue
+        site = start + offset
+        target = destination("thumb_call", site, pair)
+        if target in seen:
+            if records.get(site) != ("thumb_call", target, "overlay(5)"):
+                sys.exit(f"ov005 list {site:#010x}: expected call to {target:#010x}")
+            seen[target] += 1
+    for target, count in counts.items():
+        check(f"AI list calls to {target:#010x}", seen[target], count)
+
+
 def check_ai_rules(start, image, records, tables=AI_TABLES):
     """Same-overlay calls can keep their displacement even with a missing relocation."""
     check_ai_hand_calls(start, image, 0)
@@ -2262,6 +2285,7 @@ def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
         check_target_rules(start, original, frame_records)
     elif module == "ov005":
         check_ai_rules(start, original, frame_records)
+        check_ai_list_calls(start, original[:0x023914B8 - start], frame_records)
     return count
 
 

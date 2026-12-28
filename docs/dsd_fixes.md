@@ -415,7 +415,7 @@ goes to the exit at 0x02006E16. The back edge at 0x02006E12 goes
 to 0x02006328. All nine four-byte displacements match the compiled
 object before linking. Its 16 external calls and six address literals
 retain their relocations. The [shift checks](shift.md#repeat-the-relocation-test)
-now cover 160,457 relocations per layout.
+now cover 160,511 relocations per layout.
 
 Other functions in main with internal call relocations include
 `CardInfo_DrawPanel` (1),
@@ -1417,6 +1417,26 @@ The six opening deals exercised 20 sites. After the target minimum rose
 to 17, the retry on seed 282 exposed another 24. The check decodes
 the linked halfwords and requires the original relocation records.
 This list covers those paths only.
+
+## Overlay 5 AI list calls
+
+The six list helpers have 190 Thumb BL callers in the original code
+up to 0x023914B8. Decoding the branches and comparing their targets
+with the overlay 5 relocation records exposed 54 missing calls.
+
+| Destination | Address | Calls | Restored |
+| --- | --- | ---: | ---: |
+| `DuelAI_ResolveSpeedSpell` | 0x022DBF2C | 43 | 16 |
+| `DuelAI_CardListContains` | 0x02347DD4 | 133 | 35 |
+| `DuelAI_FindCardPair` | 0x02347DF4 | 5 | 2 |
+| `DuelAI_IsPrimaryDefenseCard` | 0x0235A9D8 | 3 | 0 |
+| `DuelAI_IsDefenseCard` | 0x0235A9EC | 4 | 1 |
+| `DuelAI_IsExtraPriorityCard` | 0x0235AA14 | 2 | 0 |
+
+[The check](../tools/check_shift.py) scans the original text again
+and requires a matching `thumb_call` record for every site. Moving
+the entire overlay preserves distances between callers and callees,
+so comparing only the shifted binary would miss these omissions.
 
 ## Overlay 5 target scoring calls
 

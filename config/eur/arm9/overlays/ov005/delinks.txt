@@ -7,6 +7,10 @@ src/ov005/duel_ai_priority_card.c:
     complete
     .text       start:0x022da7a8 end:0x022da7ec
 
+src/ov005/duel_ai_speed_spell.c:
+    complete
+    .text       start:0x022dbf2c end:0x022dbf40
+
 src/ov005/duel_ai_targets.c:
     complete
     .text       start:0x02310888 end:0x023108d8
@@ -19,9 +23,25 @@ src/ov005/duel_ai_candidate.c:
     complete
     .text       start:0x02346858 end:0x023468e4
 
+src/ov005/duel_ai_lists.c:
+    complete
+    .text       start:0x02347dd4 end:0x02347e18
+
 src/ov005/duel_ai_copy_limit.c:
     complete
     .text       start:0x023481bc end:0x023481d4
+
+src/ov005/duel_ai_primary_defense.c:
+    complete
+    .text       start:0x0235a9d8 end:0x0235a9ec
+
+src/ov005/duel_ai_defense.c:
+    complete
+    .text       start:0x0235a9ec end:0x0235aa14
+
+src/ov005/duel_ai_extra_priority.c:
+    complete
+    .text       start:0x0235aa14 end:0x0235aa28
 
 src/ov005/duel_ai_target_stats.c:
     complete
@@ -46,3 +66,11 @@ src/ov005/duel_ai_selection.c:
 src/ov005/duel_ai_main_rules.c:
     complete
     .rodata     start:0x023945dc end:0x02396c9c
+
+src/ov005/duel_ai_extra_priority_cids.c:
+    complete
+    .rodata     start:0x02397350 end:0x0239736c
+
+src/ov005/duel_ai_primary_defense_cids.c:
+    complete
+    .rodata     start:0x02397904 end:0x02397944

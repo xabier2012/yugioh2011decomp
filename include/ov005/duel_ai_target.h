@@ -25,7 +25,6 @@ typedef struct {
 } DuelAIFallback;
 
 s32 func_ov003_0219c5f8(s32 index);
-BOOL func_ov005_0235a9ec(s32 cid);
 s32 DuelAI_GetCopyLimit(s32 cid);
 BOOL DuelAI_IsPriorityCard(s32 cid, s32 param);
 s32 DuelAI_FindPriorityTarget(DuelAITargetWork *work, BOOL skipMonsters);

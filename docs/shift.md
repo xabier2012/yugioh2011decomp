@@ -5308,6 +5308,54 @@ python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --first-spe
 Restore `attack, defense`, the level 6 limit and the two story reads.
 Run `ninja mod sha1` to return to the original build.
 
+#### Change the extra priority list
+
+Keep Fossil Dig at its original level 6 limit. Narumi can take any
+of 15 monsters. To give Stauriko priority in place of Ptera, change
+one entry in the [extra list](../src/ov005/duel_ai_extra_priority_cids.c).
+This list is shared across decisions. The [earlier checks](code_progress.md#priority-target-selection)
+can still give priority to other cards.
+
+Start with the original story setup. Preview the two card names before
+writing. The editor keeps the 14 CIDs unique and sorted for binary search.
+
+```sh
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --resolve-fossil 6
+python tools/ai_priority.py --replace-target 0x202E 0x20CE
+python tools/ai_priority.py --replace-target 0x202E 0x20CE --write
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --resolve-fossil 6 --priority-stauriko
+python tools/ai_priority.py --replace-target 0x20CE 0x202E --write
+```
+
+Only byte 0x02397368 in overlay 5 changes, from 0x2E to 0xCE.
+With seed 44967 the ARM test sees the same 15 rows in order. The
+original check succeeds on Ptera. The edited check visits CIDs
+0x202E, 0x1FA1, 0x20CD, 0x1FA0, 0x2175 and 0x20CE. Both choices
+finish on update 125 without calling the fallback scorer.
+
+| Extra list | Row (zero-based) | Instance | Sixth card |
+| --- | ---: | ---: | --- |
+| Original | 1 | 47 | Jurrac Ptera |
+| Edited | 11 | 65 | Jurrac Stauriko |
+
+For the visible result, apply only the two [fixed turn and shuffle
+assignments](#confirm-the-first-spell-in-melonds). Keep the original
+spell order. Both runs show Fossil Dig first, then the named monster
+and six cards in hand with 33 left in the deck.
+
+```sh
+ninja mod
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --first-spell fossil --fossil-target ptera
+python tools/ai_priority.py --replace-target 0x202E 0x20CE --write
+ninja mod
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --first-spell fossil --fossil-target stauriko
+python tools/ai_priority.py --replace-target 0x20CE 0x202E --write
+```
+
+Restore the two story assignments and run `ninja mod sha1`.
+
 #### Change the attack bonus
 
 Use the [same four candidates](#change-the-target-scoring-inputs)

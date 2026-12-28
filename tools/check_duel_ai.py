@@ -285,11 +285,13 @@ def check_filter_boundaries(duel, level):
     expect("returned filter", duel.word(output), 0x48800002 | level << 18)
 
 
-def check_fossil_resolution(duel, level, defense_first, bonus_200):
+def check_fossil_resolution(duel, level, defense_first, bonus_200, priority_stauriko):
     """Continue the fixed 44967 duel from placement through the deck shuffle."""
     index, selected = (3, 0x11806174) if level == 2 else (1, 0x0B80602E)
     if defense_first:
         index, selected = 2, 0x100060CE
+    if priority_stauriko:
+        index, selected = 11, 0x100060CE
     if bonus_200 and level == 2:
         index, selected = 0, 0x12006175
     count = {2: 4, 5: 14, 6: 15}[level]
@@ -307,11 +309,15 @@ def check_fossil_resolution(duel, level, defense_first, bonus_200):
 
     calls = []
     fallback = []
+    extra = []
     scores = []
     results = []
 
     def observe(cpu, pc, size, name):
         args = tuple(cpu.reg_read(reg) for reg in ARGS)
+        if name == "DuelAI_IsExtraPriorityCard":
+            extra.append(args[0])
+            return
         if name == "DuelAI_StepTargetFallback":
             expect("fallback side, size and mode", args[:3], (1, 4, 1))
             fallback.append(duel.updates)
@@ -332,7 +338,7 @@ def check_fossil_resolution(duel, level, defense_first, bonus_200):
         calls.append((duel.updates, name))
 
     for name in ("Duel_BuildTargetList", "DuelAI_ChooseTarget", "Duel_SetTargetIndex",
-                 "DuelAI_StepTargetFallback", "DuelAI_ScoreTargetStats"):
+                 "DuelAI_StepTargetFallback", "DuelAI_ScoreTargetStats", "DuelAI_IsExtraPriorityCard"):
         pc = duel.addr[name]
         duel.cpu.hook_add(UC_HOOK_CODE, observe, name, begin=pc, end=pc)
     # The common epilogue still holds the raw score before caller weighting.
@@ -345,6 +351,12 @@ def check_fossil_resolution(duel, level, defense_first, bonus_200):
     expect("open list", (duel.word(query + 0x2C), duel.word(query + 0x34)), (21, 0))
     expect("target header", struct.unpack("<4H", duel.cpu.mem_read(info, 8)), (1, 6, 0, count))
     expect("eligible instance", duel.word(info + 12 + index * 4), selected)
+    if level == 6:
+        expect("same fifteen instances", struct.unpack("<15I", duel.cpu.mem_read(info + 12, 60)), (
+            0x11006173, 0x0B80602E, 0x09005FA1, 0x0F8060CD, 0x09805FA1,
+            0x08805FA0, 0x12006175, 0x0A805FA2, 0x08005FA0, 0x0C80602F,
+            0x12806175, 0x100060CE, 0x11806174, 0x13006176, 0x0F0060CD,
+        ))
     delay = int(level == 2)
     expected_scores = []
     if delay:
@@ -359,6 +371,9 @@ def check_fossil_resolution(duel, level, defense_first, bonus_200):
             expected_scores.append((row, defense, attack) if defense_first else (row, attack, defense))
         expect("answer pending", (duel.word(query + 0x2C), duel.word(query + 0x34)), (21, 0))
     expect("selection update", duel.advance(126 + delay), [])
+    if level == 6:
+        expected = [0x202E, 0x1FA1, 0x20CD, 0x1FA0, 0x2175, 0x20CE] if priority_stauriko else [0x202E]
+        expect("extra priority checks", extra, expected)
     steps = [(123, "Duel_BuildTargetList"), (125, "Duel_BuildTargetList"), (125, "DuelAI_ChooseTarget")]
     if delay:
         steps.append((126, "DuelAI_ChooseTarget"))
@@ -444,6 +459,40 @@ def check_stat_bands(duel, state, row, bonus_200):
             expect(f"LP score for {mode}/{attack}/{offset}", score, attack + bonus)
 
 
+def check_priority_lists(duel, state, stauriko):
+    """Probe the sorted tables and both lookup strides on a disposable controller."""
+    def read(name, count):
+        values = struct.unpack(f"<{count}h", duel.cpu.mem_read(duel.addr[name], count * 2))
+        expect(name, list(values), sorted(set(values)))
+        return set(values)
+
+    primary = read("gDuelAIPrimaryDefenseCids", 32)
+    defense = primary | read("gDuelAISecondaryDefenseCids", 26)
+    extra = read("gDuelAIExtraPriorityCids", 14)
+    expect("extra priority", (0x202E in extra, 0x20CE in extra), (not stauriko, stauriko))
+    for name, members in (("DuelAI_IsPrimaryDefenseCard", primary), ("DuelAI_IsDefenseCard", defense),
+                          ("DuelAI_IsExtraPriorityCard", extra)):
+        for cid in sorted({v + offset for v in members for offset in (-1, 0, 1)}):
+            expect(f"{name} {cid:#x}", duel.call(name, cid), int(cid in members))
+
+    table = state + 0x200
+    duel.cpu.mem_write(table, struct.pack("<6h", 1, 0x12EC, 1, -3, 0x12EC, 2))
+    expect("unmapped Speed Spell", duel.call("DuelAI_ResolveSpeedSpell", 0x0DAD), 0x0DAD)
+    expect("Shift Down", duel.call("DuelAI_ResolveSpeedSpell", 0x0DB0), 0x12EC)
+    for resolve, size, found in ((0, 4, 0), (1, 2, 0), (1, 4, 1)):
+        expect("CID lookup", duel.call("DuelAI_CardListContains", 0x0DB0, table, size, resolve), found)
+        pair = duel.call("DuelAI_FindCardPair", 0x0DB0, table + 4, 2 * size, resolve)
+        expect("pair lookup", pair, table + 8 if found else 0)
+
+    row = duel.addr["gDuelTargetList"] + 12
+    saved = duel.word(row)
+    duel.cpu.mem_write(state, struct.pack("<hH8xh10xh18x", 1, FOSSIL_DIG, FOSSIL_DIG, 500))
+    for cid, expected in ((0x1770, 110400), (0x2030, 110400), (0x202E, 1), (0x20CE, 1)):
+        duel.store(row, (saved & ~0x3FFF) | cid)
+        expect(f"defense score {cid:#x}", duel.call("DuelAI_ScoreTargetStats", 0, 1, state, 0, 0, 400), expected)
+    duel.store(row, saved)
+
+
 def check_score_scope(duel, state, count, defense_first, fossil_only, bonus_200):
     """Vary the mode and both card IDs independently on a fixed Stauriko row."""
     expect("restore targets", duel.call("Duel_BuildTargetList", 1, FOSSIL_DIG, 0), count)
@@ -477,7 +526,7 @@ def check_score_scope(duel, state, count, defense_first, fossil_only, bonus_200)
         check_priority_targets(duel, state)
 
 
-def resolve_fossil(root, rom, files, level, defense_first, fossil_only, bonus_200):
+def resolve_fossil(root, rom, files, level, defense_first, fossil_only, bonus_200, priority_stauriko):
     deal = next(d for d in DEALS if d.seed == 44967)
     _, recorder, decks = prepare_encounter(root, files, NARUMI, NARUMI.stem, first=1, seed=deal.seed)
     local = Decision(root, rom, recorder)
@@ -494,9 +543,12 @@ def resolve_fossil(root, rom, files, level, defense_first, fossil_only, bonus_20
         start = overlays(rom)["ov005"][1]
         check_ai_score_calls(start, (root / "build/arm9_ov005.bin").read_bytes(), 24)
     check_score_scope(local, state, count, defense_first, fossil_only, bonus_200)
+    if level == 6:
+        check_priority_lists(local, state, priority_stauriko)
     ai = Decision(root, rom, recorder)
     ai.decide(decks, deal._replace(targets=count))
-    selected = check_fossil_resolution(ai, level, level == 2 and (defense_first or fossil_only), bonus_200)
+    selected = check_fossil_resolution(ai, level, level == 2 and (defense_first or fossil_only),
+                                       bonus_200, priority_stauriko)
     print(f"{root} OK: 44967, {count} targets through level {level}, 0x{selected:04X} to hand, deck 34 to 33")
 
 
@@ -590,11 +642,14 @@ def main():
     edit.add_argument("--resolve-fossil", type=int, choices=(2, 5, 6), metavar="LEVEL",
                       help="check the card taken at level limit 2, 5 or 6 with the original AI minimum")
     scoring = parser.add_mutually_exclusive_group()
+    scoring.add_argument("--priority-stauriko", action="store_true", help="expect Stauriko instead of Ptera in the extra list")
     scoring.add_argument("--defense-first", action="store_true", help="expect globally swapped scoring inputs")
     scoring.add_argument("--bonus-200", action="store_true", help="restrict the 200000 bonus to 200 ATK")
     scoring.add_argument("--fossil-only", action="store_true", help="expect the 24-byte Fossil Dig scoring edit")
     parser.add_argument("--fossil-level", type=int, default=6, choices=(5, 6), help="expected maximum deck level")
     args = parser.parse_args()
+    if args.priority_stauriko and args.resolve_fossil != 6:
+        parser.error("--priority-stauriko requires --resolve-fossil 6")
     if args.bonus_200 and args.resolve_fossil not in (2, 6):
         parser.error("--bonus-200 requires --resolve-fossil 2 or 6")
     if args.fossil_only and args.resolve_fossil not in (2, 6):
@@ -612,7 +667,8 @@ def main():
             check_ai_hand_calls(start, (root / "build/arm9_ov005.bin").read_bytes(), 4)
         files = pac.nitrofs_files(rom)
         if args.resolve_fossil:
-            resolve_fossil(root, rom, files, args.resolve_fossil, args.defense_first, args.fossil_only, args.bonus_200)
+            resolve_fossil(root, rom, files, args.resolve_fossil, args.defense_first, args.fossil_only,
+                           args.bonus_200, args.priority_stauriko)
             continue
         for deal in DEALS:
             _, recorder, decks = prepare_encounter(root, files, NARUMI, NARUMI.stem, first=1, seed=deal.seed)

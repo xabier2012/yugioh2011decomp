@@ -457,7 +457,7 @@ func_ov005_022dbcc8 kind:function(thumb,size=0x2c) addr:0x022dbcc8
 func_ov005_022dbcf4 kind:function(thumb,size=0x178) addr:0x022dbcf4
 func_ov005_022dbe6c kind:function(thumb,size=0x70) addr:0x022dbe6c
 func_ov005_022dbedc kind:function(thumb,size=0x50) addr:0x022dbedc
-func_ov005_022dbf2c kind:function(thumb,size=0x14) addr:0x022dbf2c
+DuelAI_ResolveSpeedSpell kind:function(thumb,size=0x14) addr:0x022dbf2c
 func_ov005_022dbf40 kind:function(thumb,size=0x24) addr:0x022dbf40
 func_ov005_022dbf64 kind:function(thumb,size=0x22) addr:0x022dbf64
 func_ov005_022dbf88 kind:function(thumb,size=0x2c) addr:0x022dbf88
@@ -2249,8 +2249,8 @@ func_ov005_02347c1c kind:function(thumb,size=0x16) addr:0x02347c1c
 func_ov005_02347c34 kind:function(thumb,size=0x8) addr:0x02347c34
 func_ov005_02347c3c kind:function(thumb,size=0xac) addr:0x02347c3c
 func_ov005_02347ce8 kind:function(thumb,size=0x16) addr:0x02347ce8
-func_ov005_02347dd4 kind:function(thumb,size=0x1e) addr:0x02347dd4
-func_ov005_02347df4 kind:function(thumb,size=0x24) addr:0x02347df4
+DuelAI_CardListContains kind:function(thumb,size=0x1e) addr:0x02347dd4
+DuelAI_FindCardPair kind:function(thumb,size=0x24) addr:0x02347df4
 func_ov005_02347e18 kind:function(thumb,size=0x4c) addr:0x02347e18
 func_ov005_02347e64 kind:function(thumb,size=0x2e) addr:0x02347e64
 func_ov005_02347e94 kind:function(thumb,size=0x26) addr:0x02347e94
@@ -2573,9 +2573,9 @@ func_ov005_0235a694 kind:function(thumb,size=0x14) addr:0x0235a694
 func_ov005_0235a704 kind:function(thumb,size=0x14) addr:0x0235a704
 func_ov005_0235a718 kind:function(thumb,size=0x5c) addr:0x0235a718
 func_ov005_0235a774 kind:function(thumb,size=0x1b4) addr:0x0235a774
-func_ov005_0235a9d8 kind:function(thumb,size=0x14) addr:0x0235a9d8
-func_ov005_0235a9ec kind:function(thumb,size=0x28) addr:0x0235a9ec
-func_ov005_0235aa14 kind:function(thumb,size=0x14) addr:0x0235aa14
+DuelAI_IsPrimaryDefenseCard kind:function(thumb,size=0x14) addr:0x0235a9d8
+DuelAI_IsDefenseCard kind:function(thumb,size=0x28) addr:0x0235a9ec
+DuelAI_IsExtraPriorityCard kind:function(thumb,size=0x14) addr:0x0235aa14
 func_ov005_0235aa28 kind:function(thumb,size=0x14) addr:0x0235aa28
 func_ov005_0235aa3c kind:function(thumb,size=0x14) addr:0x0235aa3c
 func_ov005_0235aa50 kind:function(thumb,size=0x14) addr:0x0235aa50
@@ -3560,7 +3560,7 @@ data_ov005_023972e0 kind:data(any) addr:0x023972e0
 data_ov005_023972fc kind:data(any) addr:0x023972fc
 data_ov005_02397318 kind:data(any) addr:0x02397318
 data_ov005_02397334 kind:data(any) addr:0x02397334
-data_ov005_02397350 kind:data(any) addr:0x02397350
+gDuelAIExtraPriorityCids kind:data(any) addr:0x02397350
 data_ov005_0239736c kind:data(any) addr:0x0239736c
 data_ov005_0239738a kind:data(any) addr:0x0239738a
 data_ov005_023973a8 kind:data(any) addr:0x023973a8
@@ -3583,7 +3583,7 @@ data_ov005_02397630 kind:data(any) addr:0x02397630
 data_ov005_02397660 kind:data(any) addr:0x02397660
 data_ov005_02397692 kind:data(any) addr:0x02397692
 data_ov005_023976c6 kind:data(any) addr:0x023976c6
-data_ov005_023976fa kind:data(any) addr:0x023976fa
+gDuelAISecondaryDefenseCids kind:data(any) addr:0x023976fa
 data_ov005_0239772e kind:data(any) addr:0x0239772e
 data_ov005_02397762 kind:data(any) addr:0x02397762
 data_ov005_0239779a kind:data(any) addr:0x0239779a
@@ -3592,7 +3592,7 @@ data_ov005_0239780a kind:data(any) addr:0x0239780a
 data_ov005_02397846 kind:data(any) addr:0x02397846
 data_ov005_02397884 kind:data(any) addr:0x02397884
 data_ov005_023978c4 kind:data(any) addr:0x023978c4
-data_ov005_02397904 kind:data(any) addr:0x02397904
+gDuelAIPrimaryDefenseCids kind:data(any) addr:0x02397904
 data_ov005_02397944 kind:data(any) addr:0x02397944
 data_ov005_02397984 kind:data(any) addr:0x02397984
 data_ov005_023979c8 kind:data(any) addr:0x023979c8

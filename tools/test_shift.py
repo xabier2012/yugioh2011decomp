@@ -8,6 +8,7 @@ from check_shift import (
     AI_SCORE_POINTERS,
     GX_DMA_SITES,
     Layout,
+    check_ai_list_calls,
     check_ai_score_calls,
     check_callbacks,
     check_caption_pointers,
@@ -95,6 +96,19 @@ def test_target_rules_include_duplicate_ids_and_both_special_keys():
     for site in records:
         with pytest.raises(SystemExit, match="pointer"):
             verify(pointers={**records, site: ("load", callback, "main")})
+
+
+def test_ai_list_calls():
+    site = 0x02340002
+    image = struct.pack("<HHH", 0, 0xF000, 0xF800)
+    counts = {site + 4: 1}
+    records = {site: ("thumb_call", site + 4, "overlay(5)")}
+    check_ai_list_calls(site - 2, image, records, counts)
+    for bad in ({}, {site: ("thumb_call", site + 4, "main")}):
+        with pytest.raises(SystemExit, match=f"{site:#010x}"):
+            check_ai_list_calls(site - 2, image, bad, counts)
+    with pytest.raises(SystemExit, match="AI list calls"):
+        check_ai_list_calls(site - 2, bytes(6), records, counts)
 
 
 def test_ai_score_crossings():

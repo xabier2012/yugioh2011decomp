@@ -1,4 +1,4 @@
-"""Find main AI rules by card name or CID and preview a change in scan order or target count."""
+"""Find AI rules and preview changes to scan order, target counts or extra priority cards."""
 
 import argparse
 import re
@@ -9,6 +9,7 @@ import card_text
 from card_prop import cids_by_index
 
 SOURCE = Path("src/ov005/duel_ai_main_rules.c")
+EXTRA = Path("src/ov005/duel_ai_extra_priority_cids.c")
 CARDS = Path("extract/eur_pac/Data_arc_pac/bin2")
 HEADER = "const DuelAIRule gDuelAIMainRules[] = {"
 ROW = re.compile(
@@ -86,6 +87,37 @@ def preferred(lines, rules, first, second):
     return edited
 
 
+def replace_target(lines, old, new, labels):
+    """Replace one extra priority CID and preserve the binary search order."""
+    header = "const s16 gDuelAIExtraPriorityCids[] = {\n"
+    if lines.count(header) != 1:
+        raise ValueError("expected one extra priority list")
+    start = lines.index(header) + 1
+    end = lines.index("};\n", start)
+    rows = lines[start:end]
+    if len(rows) != 14 or not all(re.fullmatch(r"    0x[0-9A-F]{4},\n", line) for line in rows):
+        raise ValueError("expected 14 priority rows in the original format")
+    cids = [int(line.strip()[:-1], 16) for line in rows]
+    if sorted(set(cids)) != cids:
+        raise ValueError("expected unique ascending priority CIDs")
+    if old not in cids or new in cids:
+        raise ValueError("the list must contain OLD and exclude NEW")
+    if not 0 < new < 0x4000 or new not in labels or old not in labels:
+        raise ValueError("choose two known card IDs")
+    cids[cids.index(old)] = new
+    return lines[:start] + [f"    0x{cid:04X},\n" for cid in sorted(cids)] + lines[end:]
+
+
+def apply_preview(source, raw, newline, edited, preview, write):
+    if not write:
+        print(f"Would {preview}. Add --write to apply.")
+        return
+    if raw != source.read_bytes():
+        raise ValueError("source changed during preview")
+    source.write_bytes("".join(edited).replace("\n", newline).encode())
+    print(f"Updated {source}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group(required=True)
@@ -94,20 +126,29 @@ def main():
                         help="swap two unique rows only if FIRST follows SECOND")
     action.add_argument("--minimum", nargs=2, type=lambda s: int(s, 0), metavar=("CID", "COUNT"),
                         help="set the effect-target minimum for one unique row (0 also requires one)")
+    action.add_argument("--replace-target", nargs=2, type=lambda s: int(s, 0), metavar=("OLD", "NEW"),
+                        help="replace a CID in the shared extra priority list and sort it")
     parser.add_argument("--write", action="store_true", help="apply the preview to the C source")
     parser.add_argument("--language", choices=card_text.LANGUAGES, default="e")
     parser.add_argument("--cards", type=Path, default=CARDS)
     args = parser.parse_args()
     if args.write and args.find is not None:
-        parser.error("--write requires --prefer or --minimum")
+        parser.error("--write requires --prefer, --minimum or --replace-target")
     try:
-        raw = SOURCE.read_bytes()
+        source = EXTRA if args.replace_target else SOURCE
+        raw = source.read_bytes()
         newline = "\r\n" if b"\r\n" in raw else "\n"
         lines = raw.decode("utf8").replace("\r\n", "\n").splitlines(keepends=True)
         if "".join(lines).replace("\n", newline).encode() != raw:
             raise ValueError("mixed line endings")
-        rules = parse(lines)
         labels = names(args.cards, args.language)
+        if args.replace_target:
+            old, new = args.replace_target
+            edited = replace_target(lines, old, new, labels)
+            preview = f"replace {labels[old]} ({old:#06x}) with {labels[new]} ({new:#06x}) in the shared priority list"
+            apply_preview(source, raw, newline, edited, preview, args.write)
+            return
+        rules = parse(lines)
         query = (args.find or "").casefold()
         ids = args.minimum[:1] if args.minimum else args.prefer
         if query.startswith("0x"):
@@ -125,13 +166,8 @@ def main():
                 preview = "swap the two rows"
             if edited == lines:
                 print("Already at requested setting")
-            elif args.write:
-                if raw != SOURCE.read_bytes():
-                    raise ValueError("source changed during preview")
-                SOURCE.write_bytes("".join(edited).replace("\n", newline).encode())
-                print(f"Updated {SOURCE}")
             else:
-                print(f"Would {preview}. Add --write to apply.")
+                apply_preview(source, raw, newline, edited, preview, args.write)
     except (OSError, ValueError) as error:
         parser.error(str(error))
 

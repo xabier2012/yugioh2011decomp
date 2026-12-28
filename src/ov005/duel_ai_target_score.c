@@ -1,6 +1,7 @@
 // Scoring callback for the target search.
 #pragma thumb on
 
+#include "ov005/duel_ai_lists.h"
 #include "ov005/duel_ai_target.h"
 
 #include "card.h"
@@ -64,7 +65,7 @@ s32 DuelAI_ScoreTargetStats(s32 index, s32 mode, DuelAITargetWork *work, void *s
             score += 150000;
         } else if (work->referenceStat >= work->attackThreshold) {
             score += 120000;
-        } else if (defense >= 0 && func_ov005_0235a9ec(cid)) {
+        } else if (defense >= 0 && DuelAI_IsDefenseCard(cid)) {
             score = defense + 110000;
         } else if (defense >= 0 && defense >= work->attackThreshold) {
             score = defense + 100000;

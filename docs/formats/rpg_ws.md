@@ -3788,6 +3788,66 @@ The driver declines to save the replay. On the original route it stops
 at the Memory Mini Game. On each direct route it checks Salida's line,
 closes it, reopens the counter menu and highlights Duel again.
 
+### Change the memory game level and hints
+
+Overlay 42 reads the current opponent's result byte through
+[DuelRecords_GetCurrentResult](../../src/main/game_startup.c). In a
+four-player duel it uses the ordered pair. An unknown pair returns zero.
+[MemoryGame_GetLevel](../../src/ov042/memory_level.c) divides the byte
+by five, caps the result at four and caches it until the work area is
+reset to `-1`. The board generator at `0x0215D9FC` uses that level.
+The drawing loop at `0x02160460` lights one more star than the level.
+
+| Result byte | 0–4 | 5–9 | 10–14 | 15–19 | 20–255 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original stars | 1 | 2 | 3 | 4 | 5 |
+| With the bonus below | 2 | 3 | 4 | 5 | 5 |
+
+Start with the original memory route and build settings. Check the
+reference link before editing.
+
+```sh
+ninja sha1
+python tools/check_memory_game.py build/eur
+python tools/check_shop_return.py build/eur
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur --after-win memory
+```
+
+To start one level higher, replace the division line in
+`src/ov042/memory_level.c` with the following expression. Keep the cap
+because the board tables have five levels.
+
+```c
+    level = DuelRecords_GetCurrentResult() / MEMORY_RESULTS_PER_LEVEL + 1;
+```
+
+To halve hint duration, change `MEMORY_REVEAL_TICKS` from 180 to 90 in
+[memory_tiles.c](../../src/ov042/memory_tiles.c). Each hint can select
+only a hidden tile with a zero timer. The game caps the request at the
+number available and retries ineligible draws. A timed tile still counts
+as hidden. Prize counts use kinds 14 through 16 and test either hidden
+state or the separate mark, depending on the caller.
+
+```sh
+ninja mod
+python tools/check_memory_game.py build/eur/mod --bonus --ticks 90
+python tools/check_shop_return.py build/eur/mod
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --after-win memory --memory-stars 2
+```
+
+Omit `--bonus` and `--memory-stars 2` for the hint edit alone. Omit
+`--ticks 90` for the level edit alone. The [ARM check](../../tools/check_memory_game.py)
+covers all 256 byte values, the cache, pair order, both prize counters
+and selection across nine tiles. It intercepts only `rand` to force
+retries and checks every byte of the tile array. The separate return
+check covers both opponents and all six replies. In melonDS, the
+opening win against Salida shows two lit stars and three dark ones
+with the bonus. This test stops at the board. It does not time the
+hint animation or claim a prize.
+
+Remove `+ 1`, restore 180 ticks and run `ninja sha1 mod`. Repeat
+`python tools/check_memory_game.py build/eur/mod` without flags.
+
 ### Special duel setup paths
 
 **Verified with controlled inputs.** Kind at setup +0x458 and mode

@@ -39,6 +39,9 @@ listed script directly, for example
 [edit-specific flags](shift.md#change-the-fossil-dig-level-limit) when
 testing a modified build. The ordinary shop job uses the original turn
 selection. Use the fixed-deal shop test to compare the first spell.
+For [overlay 42](formats/rpg_ws.md#change-the-memory-game-level-and-hints),
+run `check_memory_game.py` on the affected link. Use `check_melonds_shop.py`
+with `--after-win memory` to check the stars after a win against Salida.
 
 For tool changes, run the relevant unit tests and affected workflows.
 For changes to shared code, follow callers across modules and check

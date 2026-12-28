@@ -40,9 +40,12 @@ ARM checks. Use `--suite melonds` with `--emulator` for the emulator checks alon
 
 Use `--first duel_ai.eur` to prioritize the first batch of
 [Narumi decisions](shift.md#change-narumis-first-hand-choice).
-Across all 19 links, the computer plays Fossil Dig and the local
-control waits for input. Test the temporary four-slot edit separately
-before restoring the unmodified ROMs for the full suite.
+Across all 19 links, five deals check both hand orders, both cases
+with just one of the two spells, and a local player waiting for input.
+Test the [rule priority edit](shift.md#change-ai-rule-priority), the
+four-slot limit and [fixed shop deal](shift.md#confirm-the-first-spell-in-melonds)
+separately. Restore the original order, slot check, turn and seed before
+running the full suite.
 
 Use `--first last-turn` to check the [discard order](shift.md#reverse-the-last-turn-discard-order)
 in melonDS on the reference, shift-ov003 and shift-handoff links.

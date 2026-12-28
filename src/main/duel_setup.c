@@ -45,11 +45,11 @@ void DuelSetup_Reset(void) {
     gDuelSetup.playerSlot = 0;
     if (Save_GetVariable(0x2733) == FALSE && Save_GetVariable(0x2734) == FALSE &&
         Save_GetVariable(0x2735) == FALSE) {
-        gDuelSetup.unk_488 = 2;
+        gDuelSetup.firstTurn = 2;
     }
     gDuelSetup.slotOptions[0] = 0;
     gDuelSetup.slotOptions[1] = 1;
-    gDuelSetup.unk_460 = 0;
+    gDuelSetup.shuffleSeed = 0;
     gDuelSetup.unk_78C = 0;
     gDuelSetup.fourPlayers = 0;
     gDuelSetup.unk_0C0 = 0;
@@ -87,7 +87,7 @@ void DuelSetup_InitMode8(void) {
     DuelSetup_Reset();
     DuelSetup_SetPlayer(0);
     DuelSetup_SetPlayer(1);
-    gDuelSetup.unk_488 = 0;
+    gDuelSetup.firstTurn = 0;
     gDuelSetup.duelStage = 0;
     gDuelSetup.mode = 8;
     gDuelSetup.unk_084 = 16;
@@ -97,7 +97,7 @@ void DuelSetup_InitMode10(void) {
     DuelSetup_Reset();
     DuelSetup_SetPlayer(0);
     DuelSetup_SetPlayer(1);
-    gDuelSetup.unk_488 = 0;
+    gDuelSetup.firstTurn = 0;
     gDuelSetup.duelStage = 0;
     gDuelSetup.mode = 10;
     gDuelSetup.unk_084 = 0;
@@ -107,7 +107,7 @@ void DuelSetup_InitMode11(void) {
     DuelSetup_Reset();
     DuelSetup_SetPlayer(0);
     DuelSetup_SetPlayer(1);
-    gDuelSetup.unk_488 = 0;
+    gDuelSetup.firstTurn = 0;
     gDuelSetup.duelStage = 0;
     gDuelSetup.mode = 11;
     gDuelSetup.unk_084 = 0;
@@ -117,7 +117,7 @@ void DuelSetup_InitMode12(void) {
     DuelSetup_Reset();
     DuelSetup_SetPlayer(0);
     DuelSetup_SetPlayer(1);
-    gDuelSetup.unk_488 = 0;
+    gDuelSetup.firstTurn = 0;
     gDuelSetup.duelStage = 0;
     gDuelSetup.mode = 12;
     gDuelSetup.unk_084 = 0;
@@ -166,7 +166,7 @@ void DuelSetup_InitStoryMode8(s32 arg, s32 param) {
         param = arg + 1;
     }
     DuelSetup_Reset();
-    gDuelSetup.unk_488 = 0;
+    gDuelSetup.firstTurn = 0;
     gDuelSetup.mode = 8;
     gDuelSetup.unk_088 = arg;
     gDuelSetup.unk_07C = 1;
@@ -193,7 +193,7 @@ void DuelSetup_InitStoryMode9(s32 arg, s32 mode) {
         DuelSetup_SetOpponentFromRow(3, id, DeckList_GetParticipantRow(id & 0x7FFFFFFF));
         gDuelSetup.fourPlayers = 1;
     }
-    gDuelSetup.unk_488 = 0;
+    gDuelSetup.firstTurn = 0;
     gDuelSetup.mode = 9;
     gDuelSetup.unk_088 = arg;
     gDuelSetup.unk_07C = 1;
@@ -230,7 +230,7 @@ void DuelSetup_InitLinkPair(s32 slot, s32 mode, s32 selector, s32 param) {
     } else if (Link_GetMode() == 3) {
         gDuelSetup.unk_0B8 = 54000;
     }
-    gDuelSetup.unk_460 = param;
+    gDuelSetup.shuffleSeed = param;
 }
 
 void DuelSetup_InitLinkFour(s32 slot, s32 mode, s32 selector, s32 param) {
@@ -246,7 +246,7 @@ void DuelSetup_InitLinkFour(s32 slot, s32 mode, s32 selector, s32 param) {
     gDuelSetup.unk_084 = 0;
     gDuelSetup.unk_07C = selector;
     gDuelSetup.unk_0B4 = 1;
-    gDuelSetup.unk_460 = param;
+    gDuelSetup.shuffleSeed = param;
 }
 
 void DuelSetup_RequestLinkReturn(void) {
@@ -298,8 +298,8 @@ s32 DuelSetup_Update(void) {
         // Initialize the round counters once, then enter the first duel.
         if (!Link_GetMode() && gDuelSetup.mode != 8 && gDuelSetup.mode != 9 &&
             gDuelSetup.mode != 10 && gDuelSetup.mode != 11 && gDuelSetup.mode != 12 &&
-            !gDuelSetup.unk_460) {
-            gDuelSetup.unk_460 = (u16)gGameState.unk_38;
+            !gDuelSetup.shuffleSeed) {
+            gDuelSetup.shuffleSeed = (u16)gGameState.unk_38;
         }
         gDuelSetup.roundIndex = 0;
         gDuelSetup.opponentScore = 0;
@@ -312,7 +312,7 @@ s32 DuelSetup_Update(void) {
         // fall through
     case 1:
         gDuelSetup.duelStage++;
-        if (gDuelSetup.unk_488 >= 2 && gDuelSetup.mode != 13 &&
+        if (gDuelSetup.firstTurn >= 2 && gDuelSetup.mode != 13 &&
             (gDuelSetup.unk_7AA || gDuelSetup.unk_458 != 3)) {
             Overlay_RequestTransition(7, 5, func_ov007_0214cf58);
             return 0;
@@ -416,7 +416,7 @@ s32 DuelSetup_Update(void) {
             if (!gDuelSetup.seriesResult) {
                 gDuelSetup.roundIndex++;
                 gDuelSetup.duelStage = 1;
-                gDuelSetup.unk_488 = 2;
+                gDuelSetup.firstTurn = 2;
                 if (gDuelSetup.unk_7AA) {
                     u16 id = (u16)gDuelSetup.appearances[1];
                     DuelSetup_SetOpponentFromRow(1, id, DeckList_GetParticipantRow(id & 0x7FFFFFFF));

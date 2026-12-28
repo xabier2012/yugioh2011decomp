@@ -90,11 +90,11 @@ typedef struct {
     /* 0x458 */ u8 unk_458;
     /* 0x459 */ u8 unk_459[3];
     /* 0x45C */ s32 unk_45C;
-    /* 0x460 */ s32 unk_460;
+    /* 0x460 */ s32 shuffleSeed;
     /* 0x464 */ s32 playerSlot;
     /* 0x468 */ s32 slotOptions[4];
     /* 0x478 */ u8 unk_478[0x488 - 0x478];
-    /* 0x488 */ s32 unk_488;
+    /* 0x488 */ s32 firstTurn; // 0 or 1 for a fixed player. Higher values can enter the order contest.
     /* 0x48C */ Deck decks[4];
     /* 0x78C */ s32 unk_78C;
     /* 0x790 */ s32 result;
@@ -280,7 +280,9 @@ typedef struct {
     /* 0x1678 */ u32 fieldFlags;
     /* 0x167C */ u8 unk_167C[0x30B4 - 0x167C];
     /* 0x30B4 */ s32 activeSide;
-    /* 0x30B8 */ u8 unk_30B8[0x3134 - 0x30B8];
+    /* 0x30B8 */ u8 unk_30B8[0x30C8 - 0x30B8];
+    /* 0x30C8 */ s32 phase;
+    /* 0x30CC */ u8 unk_30CC[0x3134 - 0x30CC];
     /* 0x3134 */ u32 queryAnswer;
     /* 0x3138 */ s32 textTokenCount;
     /* 0x313C */ u32 textTokens[4]; // Span before the query kind. Write limit unknown.

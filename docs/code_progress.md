@@ -150,6 +150,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x021B2424–0x021B2538, 0x021B945C–0x021B9514, 0x0224BBCC–0x0224BC10, 0x02256F24–0x02256F7C | Game | [Hand searches](#hand-searches-and-ai-candidates), hand card check and three phase and action checks. |
 | Overlay 3 | 0x02269614–0x022696DC, 0x0226A444–0x0226A4F4, 0x0226AA04–0x0226ABA4 | Game | Submit an action, check phase and flags, handle computer decisions and placement. |
 | Overlay 5 | 0x022DADC8–0x022DAE08, 0x023464C0–0x02346638, 0x023466C8–0x02346B8C | Game | Hand size check, candidate preparation and evaluation, [two linked helpers](#hand-searches-and-ai-candidates) and their rule loop. |
+| Overlay 5 | 0x02335830–0x02335A84, 0x02346CA0–0x02346FA8, 0x023804D0–0x0238059C | Game | [Rule lookup and callback dispatch](#ai-rule-lists), scanning and candidate stack operations. |
 | Overlay 6 | 0x02156B88–0x02156E90, 0x02159C70–0x02159C9C, 0x02159CC4–0x02159CE4, 0x02164D18–0x02164FD4 | Game | [Duelist export](#duelist-transfers), record and deck tables and slot indices. |
 | Overlay 6 | 0x021574E4–0x02157FA8, 0x0215A350–0x0215ADFC, 0x021883C4–0x0218861C | Game | [Paired and profile deck checks](shift.md#deck-checks-in-overlay-6) call the list validator from three ARM functions. |
 | Overlay 7 | 0x0215AD70–0x0215AF8C | Game | [Duelist import](#duelist-transfers) with an optional named deck. |
@@ -1794,9 +1795,10 @@ two C functions in overlay 5. Their 138 bytes occupy 140 bytes with
 alignment. `DuelAI_TryHandCard` looks up a positive CID, checks the hand
 size and the card, then submits the matching index in zone 11.
 `DuelAI_TryCandidate` returns −1 if preparation fails, 0 for a nonpositive
-evaluation or 1 for a positive one. The candidate and rule types remain
-opaque. Preparation, evaluation and the caller at 0x023468E4 still link
-from the original objects.
+evaluation or 1 for a positive one. The [candidate and rule types](../include/ov005/duel_ai_rules.h)
+now cover the fields used for [callback dispatch](#ai-rule-lists).
+Preparation, evaluation and the caller at 0x023468E4 still link from
+the original objects.
 
 The [main phase controller](dsd_fixes.md#overlay-3-main-phase-controller)
 can call 0x0226A444 before the local query. The [Narumi test](shift.md#change-narumis-first-hand-choice)
@@ -1805,6 +1807,44 @@ observes the evaluator calling 0x02269614, then 0x0224C28C with
 choice and precede the zone 7 placement. The local control waits at
 query 2. Run the same check across both overlay shifts to test the
 cross-overlay calls and the AI rule pointers.
+
+## AI rule lists
+
+[duel_ai_rules.c](../src/ov005/duel_ai_rules.c) links three Thumb
+functions in 596 bytes with 37 relocations. `DuelAI_CountRules` compares
+the list pointer with 15 tables. `DuelAI_GetRule` translates a zero-based
+index to an eight-byte row. Four lists join multiple physical ranges.
+The caller must check the count first. A count of zero can disable the
+whole list even when the underlying rows are present.
+
+| List address in BYYP | Physical row counts in traversal order | Total |
+| --- | --- | --- |
+| 0x023918E8 | 6 of its own, 5 at 0x023918C0, 188 at 0x0239286C | 199 |
+| 0x02391AA0 | 4 at 0x023918A0, 21 of its own | 25 |
+| 0x02391C20 | 487 at 0x023936A4, 28 of its own | 515 in phase 3, otherwise 0 |
+| 0x023945DC | 188 at 0x0239286C, 1,240 of its own | 1,428 |
+
+Only the [1,240 main rows](../src/ov005/duel_ai_main_rules.c) link
+from C. They contain 1,183 distinct card IDs and 460 different Thumb
+callbacks. Each row packs the CID in bits 0–13, four unresolved bits
+in 14–17 and a callback argument in 18–31. The second word is the
+callback. The original and compiled objects match in all 9,920 bytes
+and all 1,240 relocation records. [Reorder two spells](shift.md#change-ai-rule-priority)
+without changing their eligibility or the shared prefix.
+
+`DuelAI_RunRule` saves one 36-byte candidate, clears bytes at +7,
++0x12–0x13 and +0x14–0x1F, invokes the callback and restores the
+candidate. The stack holds up to 16. The call at 0x0233588A passes
+the candidate, the other candidate and the unsigned parameter. For
+adjacent candidates that pass 0x02352D34, the counter at 0x0229A9FC
++0x40 increases for the duration of the call. Its broader use is open.
+
+In the first main phase, [DuelAI_ScanWithSavedState](dsd_fixes.md#overlay-5-ai-scan)
+calls `DuelAI_ScanRules` in mode 2. At 0x02346EAE the scanner fetches
+the next rule. At 0x02346EE6 it tries the row through 0x02346CA0 and
+0x023468E4. The calls at 0x02346B48 and 0x023468D6 enter the two linked
+candidate helpers. Logical index 222 selects physical row 34, and 1396
+selects row 1208. The two indices address rules independently of hand order.
 
 ## Overlay 3 profile adjustments
 

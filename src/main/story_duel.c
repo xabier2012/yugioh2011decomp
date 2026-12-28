@@ -45,9 +45,9 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
     Card_LoadAll(SAVE_PROFILE->language);
     GameText_Load(SAVE_PROFILE->language);
     DuelSetup_ResetStory();
-    gDuelSetup.unk_488 = Bytes_ReadLE16(record + 0x12);
+    gDuelSetup.firstTurn = Bytes_ReadLE16(record + 0x12);
     gDuelSetup.unk_0B4 = Bytes_ReadLE16(record + 0x14);
-    gDuelSetup.unk_460 = Bytes_ReadLE16(record + 0x16);
+    gDuelSetup.shuffleSeed = Bytes_ReadLE16(record + 0x16);
     gDuelSetup.mode = Bytes_ReadLE16(record + 0x18);
     gDuelSetup.unk_088 = Bytes_ReadLE16(record + 0x1C);
 
@@ -190,7 +190,7 @@ void Story_PrepareDuel(const u8 *record, const char *name) {
                 break;
             }
         }
-        gDuelSetup.unk_488 = option;
+        gDuelSetup.firstTurn = option;
     } else if (gDuelSetup.unk_458 == 5) {
         Save_SetProfileMode(0);
         gDuelSetup.roundIndex = 0;

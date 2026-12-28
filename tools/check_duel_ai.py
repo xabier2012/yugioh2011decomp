@@ -8,6 +8,7 @@ the UI. No rule, candidate, draw or action is supplied to the AI.
 import argparse
 import struct
 from pathlib import Path
+from typing import NamedTuple
 
 import card_ids
 import card_prop
@@ -20,9 +21,30 @@ from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
 
 FOSSIL_DIG = 0x20A0
 JURASSIC_WORLD = 0x1AA7
-HANDS = (
-    (0x2226, 0x2137, 0x2130, 0x2130, 0x152B),
-    (0x2176, 0x1FA2, 0x2030, JURASSIC_WORLD, FOSSIL_DIG, 0x20CD),
+
+
+class Deal(NamedTuple):
+    seed: int
+    tick: int
+    player: tuple[int, ...]
+    opponent: tuple[int, ...]
+    fossil_instance: int | None
+    jurassic_instance: int | None
+
+
+# Two deals differ only in the order of the two spells on Narumi's side.
+# The last two test fallback when either of them is missing.
+DEALS = (
+    Deal(SEED, 89, (0x2226, 0x2137, 0x2130, 0x2130, 0x152B),
+         (0x2176, 0x1FA2, 0x2030, JURASSIC_WORLD, FOSSIL_DIG, 0x20CD), 57, 25),
+    Deal(44967, 93, (0x2146, 0x19C9, 0x2146, 0x2191, 0x2130),
+         (0x202F, FOSSIL_DIG, JURASSIC_WORLD, 0x1FA2, 0x2030, 0x2173), 55, 25),
+    Deal(10195, 93, (0x1F77, 0x2105, 0x2105, 0x207A, 0x1C1F),
+         (0x202F, JURASSIC_WORLD, FOSSIL_DIG, 0x1FA2, 0x2030, 0x2173), 57, 27),
+    Deal(2600, 95, (0x207A, 0x17E5, 0x132D, 0x2137, 0x21EA),
+         (0x2173, 0x202F, 0x1FA1, JURASSIC_WORLD, 0x20CD, 0x2176), None, 25),
+    Deal(282, 95, (0x132D, 0x1C1F, 0x1CB5, 0x17E5, 0x2226),
+         (0x2173, FOSSIL_DIG, 0x1FA2, 0x2176, 0x1FA1, 0x202F), 57, None),
 )
 DRAW = (1, 13, 0, 12)
 ANSWER = "func_ov003_0224c28c"
@@ -54,7 +76,7 @@ class Decision(StoryOpening):
         self.store(self.game + 0x1C78, self.cursor)
         self.trace = []
         for name in ("File_ReadPart", "DuelAI_TryHandCard", "DuelAI_TryCandidate",
-                     "DuelAI_EvaluateCandidate", "func_ov003_02269614", ANSWER):
+                     "DuelAI_EvaluateCandidate", "DuelAI_RunRule", "func_ov003_02269614", ANSWER):
             pc = self.addr[name]
             self.cpu.hook_add(UC_HOOK_CODE, self.observe_choice, name, begin=pc, end=pc)
 
@@ -76,6 +98,10 @@ class Decision(StoryOpening):
                 self.trace.append(("hand", c, self.word(cpu.reg_read(UC_ARM_REG_SP))))
         elif name == "DuelAI_EvaluateCandidate":
             self.trace.append(("evaluate", self.word(c) & 0x3FFF, d))
+        elif name == "DuelAI_RunRule":
+            row, offset = divmod(c - self.addr["gDuelAIMainRules"], 8)
+            expect("rule alignment", offset, 0)
+            self.trace.append(("callback", self.word(a) & 0xFFFF, row))
         else:
             self.trace.append((name, args))
 
@@ -95,51 +121,62 @@ class Decision(StoryOpening):
         expect("update count", self.updates, until)
         return events
 
-    def check_deal(self):
-        for side, expected in enumerate(HANDS):
+    def check_deal(self, deal):
+        for side, expected in enumerate((deal.player, deal.opponent)):
             base = self.players + side * 0xB3C
             count = self.word(base + 12)
             expect("hand size", count, len(expected))
             actual = tuple(self.word(base + 0x124 + i * 4) & 0x3FFF for i in range(count))
             expect("cards after draw", actual, expected)
 
-    def decide(self, decks, local, limited):
+    def decide(self, decks, deal, *, local=False, prefer_jurassic=False, slots=None):
         expect("story controllers", (self.word(self.modes), self.word(self.modes + 4)), (0, 1))
         if local:
             self.store(self.modes + 4, 0)
-        self.play(decks, 0, first=1, seed=SEED, expired=False)
+        self.play(decks, 0, first=1, seed=deal.seed, expired=False)
         if local:
             expect("local draw prompt", self.advance(31), [(31, (4, 1, 0, 0xFFFFFFFF))])
             self.call(ANSWER, *DRAW)
             events = self.advance(64)
-            self.check_deal()
+            self.check_deal(deal)
             expect("local main prompt", events[-1], (64, (4, 2, 0, 0)))
             expect("only the supplied draw", self.trace, [(ANSWER, DRAW)])
             return
 
-        events = self.advance(88)
-        self.check_deal()
+        events = self.advance(deal.tick - 1)
+        self.check_deal(deal)
         expect("automatic draw", self.trace, [(ANSWER, DRAW)])
-        events += self.advance(89)
-        slot = 3 if limited else 4
-        cid = HANDS[1][slot]
+        events += self.advance(deal.tick)
+        order = (JURASSIC_WORLD, FOSSIL_DIG) if prefer_jurassic else (FOSSIL_DIG, JURASSIC_WORLD)
+        rules = []
+        for cid in order:
+            rules.append(cid)
+            if cid in deal.opponent:
+                slot = deal.opponent.index(cid)
+                if slots is None or slot < slots:
+                    break
+        else:
+            raise ValueError(f"no expected play for {deal.seed}")
         choice = (1, 11, slot, 3)
-        rules = [FOSSIL_DIG, JURASSIC_WORLD] if limited else [FOSSIL_DIG]
-        expect("AI hand choice", self.trace, [
+        row = 34 if len(rules) == 1 else 1208
+        expect(f"AI hand choice for seed {deal.seed}", self.trace, [
             (ANSWER, DRAW), *(("rule", 1, card, card) for card in rules),
-            ("hand", 1, slot), ("evaluate", cid, 2), ("func_ov003_02269614", choice), (ANSWER, choice),
+            ("hand", 1, slot), ("evaluate", cid, 2), ("callback", cid, row),
+            ("func_ov003_02269614", choice), (ANSWER, choice),
         ])
         end = self.word(self.game + 0x1C78)
-        stream = bytes.fromhex("88018688000800") * 3 + bytes.fromhex("8103d700" if limited else "81031701")
+        stream = bytes.fromhex("88018688000800") * 3 + struct.pack("<HH", 0x0381, 0x17 + 64 * slot)
         expect("recorded length", end - self.cursor, len(stream))
         expect("recorded action", bytes(self.cpu.mem_read(self.cursor, len(stream))), stream)
-        events += self.advance(107)
+        if cid == FOSSIL_DIG:
+            tick, zone, target, instance = deal.tick + 6, 7, 16399, deal.fossil_instance
+        else:
+            tick, zone, target, instance = deal.tick + 3, 10, 16405, deal.jurassic_instance
+        events += self.advance(tick + 12)
         expect("no local prompts", [event for _, event in events if event[0] == 4], [])
-        notices = [(tick, event) for tick, event in events if event[0] in (72, 34, 51)]
+        notices = [(n, event) for n, event in events if event[0] in (72, 34, 51)]
         expect("activation and placement", notices, [
-            (92, (72, 1, cid, 1)), (100, (34, 16405, cid, 25)), (104, (51, 1, 10, 1)),
-        ] if limited else [
-            (95, (72, 1, cid, 1)), (103, (34, 16399, cid, 57)), (107, (51, 1, 7, 1)),
+            (tick, (72, 1, cid, 1)), (tick + 8, (34, target, cid, instance)), (tick + 12, (51, 1, zone, 1)),
         ])
 
 
@@ -147,7 +184,7 @@ def check_searches(duel, cards):
     """Probe the real hands, then replace one with an alias pair and an empty hand."""
     ids = card_ids.TABLE.unpack(cards["card_intid.bin"])
     props = cards["card_prop.bin"]
-    for side, hand in enumerate(HANDS):
+    for side, hand in enumerate((DEALS[0].player, DEALS[0].opponent)):
         words = [ids[cid - card_prop.CID_FIRST] for cid in hand]
         levels = [struct.unpack_from("<Q", props, 8 * (word & card_prop.INDEX_MASK))[0] >> 42 & 15
                   for word in words]
@@ -169,21 +206,68 @@ def check_searches(duel, cards):
     expect("empty count", duel.call("Duel_CountHandLevelAtLeast", 0, 0), 0)
 
 
+def check_rules(duel, prefer_jurassic):
+    """Check all four composite lists at both sides of each join."""
+    addr = duel.addr
+    count = "DuelAI_CountRules"
+    get = "DuelAI_GetRule"
+    main = addr["gDuelAIMainRules"]
+    prefix = addr["gDuelAIPrefixRules"]
+    suffix = addr["gDuelAIPhaseSuffix"]
+    phase = addr["gDuelAIPhaseRules"]
+    for phase_id in (2, 4, 3):
+        duel.store(duel.duel + 0x48, phase_id)
+        expect("phase-gated list", duel.call(count, 1, suffix, 0), 515 if phase_id == 3 else 0)
+    for name, length in (("data_ov005_023919b8", 12), ("data_ov005_02392e4c", 267)):
+        for enabled in (0, 1):
+            expect("optional list", duel.call(count, 1, addr[name], enabled), enabled * length)
+    short = addr["data_ov005_023918e8"]
+    tail = addr["data_ov005_02391aa0"]
+    for table, sections in (
+        (main, ((prefix, 188), (main, 1240))),
+        (suffix, ((phase, 487), (suffix, 28))),
+        (short, ((short, 6), (addr["data_ov005_023918c0"], 5), (prefix, 188))),
+        (tail, ((addr["data_ov005_023918a0"], 4), (tail, 21))),
+    ):
+        pos = 0
+        for start, n in sections:
+            for i in (0, n - 1):
+                expect("list boundary", duel.call(get, 1, table, pos + i), start + i * 8)
+            pos += n
+        expect("composite count", duel.call(count, 1, table, 0), pos)
+    for cid, callback, row in (
+        (FOSSIL_DIG, "func_ov005_02310888", 1208 if prefer_jurassic else 34),
+        (JURASSIC_WORLD, "func_ov005_02314029_unk", 34 if prefer_jurassic else 1208),
+    ):
+        rule = duel.call(get, 1, main, 188 + row)
+        expect("rule and Thumb callback", (duel.word(rule), duel.word(rule + 4)),
+               (0x3C000 | cid, addr[callback] | 1))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", nargs="+", type=Path)
-    parser.add_argument("--hand-slots", type=int, choices=(4, 5), help="expect the temporary C edit")
+    edit = parser.add_mutually_exclusive_group()
+    edit.add_argument("--hand-slots", type=int, choices=(4, 5), help="expect the temporary slot limit")
+    edit.add_argument("--prefer-jurassic", action="store_true", help="expect the two main rules exchanged")
     args = parser.parse_args()
-    limited = args.hand_slots == 4
     for root in args.links:
         rom = (root / "yugioh2011_eur.nds").read_bytes()
-        _, recorder, decks = prepare_encounter(root, pac.nitrofs_files(rom), NARUMI, NARUMI.stem, first=1)
-        local = Decision(root, rom, recorder)
-        local.decide(decks, True, limited)
-        check_searches(local, recorder.cards)
-        Decision(root, rom, recorder).decide(decks, False, limited)
-        card = "Jurassic World from slot 3" if limited else "Fossil Dig from slot 4"
-        print(f"{root} OK: Narumi activates {card}, local side waits, hand searches and signed levels", flush=True)
+        files = pac.nitrofs_files(rom)
+        for deal in DEALS:
+            _, recorder, decks = prepare_encounter(root, files, NARUMI, NARUMI.stem, first=1, seed=deal.seed)
+            local = Decision(root, rom, recorder)
+            local.decide(decks, deal, local=True)
+            if deal.seed == SEED:
+                check_searches(local, recorder.cards)
+                check_rules(local, args.prefer_jurassic)
+            ai = Decision(root, rom, recorder)
+            ai.decide(decks, deal, prefer_jurassic=args.prefer_jurassic, slots=args.hand_slots)
+        changed = args.hand_slots == 4 or args.prefer_jurassic
+        card = "Jurassic World from slot 3" if changed else "Fossil Dig from slot 4"
+        priority = "Jurassic World" if args.prefer_jurassic else "Fossil Dig"
+        print(f"{root} OK: Narumi activates {card}, local side waits, hand searches and signed levels, "
+              f"{priority} first in both hand orders, both single-spell controls", flush=True)
 
 
 if __name__ == "__main__":

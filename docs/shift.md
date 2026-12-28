@@ -4987,6 +4987,100 @@ also reached turn 1 in melonDS with the four-slot build, nine opposing
 extra cards and trophy value 1330. That run lets the game decide turn
 order and shuffle. It does not confirm the same activation on screen.
 
+#### Change AI rule priority
+
+[The main table](../src/ov005/duel_ai_main_rules.c) has 1,240 ordered
+rules. An earlier rule gets a chance to act first on this path. It can
+still fail. Move the entire row, including its callback and parameter.
+The list is shared, so this edit can affect other players and encounters.
+
+From the repo with [bin2 extracted](formats/pac.md#build-a-rom-from-the-extracted-members),
+look up a card by name or hexadecimal CID. The [editor](../tools/ai_priority.py)
+prints zero-based physical rows and source line numbers. Use `--language s`
+for Spanish names. The preview leaves the file alone. It refuses to reorder
+a missing CID, a CID with multiple rules, or the same card twice.
+
+```sh
+ninja sha1
+python tools/ai_priority.py --find "Fossil Dig"
+python tools/ai_priority.py --language s --find 0x1AA7
+python tools/ai_priority.py --prefer 0x1AA7 0x20A0
+python tools/ai_priority.py --prefer 0x1AA7 0x20A0 --write
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --prefer-jurassic
+```
+
+This swaps rows 34 and 1208. Repeating the same command leaves the
+order unchanged. The only changes in the linked overlay are the two
+eight-byte records. The 188 shared rules at the start of the logical
+list stay in place. See [rule lookup](code_progress.md#ai-rule-lists).
+
+The [linked check](../tools/check_duel_ai.py) gives Narumi the first
+turn with five fixed deals. The local control waits for the player in
+each case. Slots count from zero, including the first draw as slot 5.
+
+| Seed | Fossil Dig slot | Jurassic World slot | Original first play | Edited first play |
+| --- | --- | --- | --- | --- |
+| 0x12345678 | 4 | 3 | Fossil Dig | Jurassic World |
+| 44967 | 1 | 2 | Fossil Dig | Jurassic World |
+| 10195 | 2 | 1 | Fossil Dig | Jurassic World |
+| 2600 | absent | 3 | Jurassic World | Jurassic World |
+| 282 | 1 | absent | Fossil Dig | Fossil Dig |
+
+Seeds 44967 and 10195 swap just the two spells in Narumi's hand. The
+player's cards differ between seeds. Each comparison uses the same
+seed on both builds. A slot alone cannot identify the spell, so the
+test also checks the rule, callback, recorded bytes and notices 72,
+34 and 51. Under the [slot limit](#change-narumis-first-hand-choice)
+both spells still qualify in the paired deals. Fossil Dig wins both.
+
+To restore the original order after this example, run the reverse
+preference and verify the source and both builds.
+
+```sh
+python tools/ai_priority.py --prefer 0x20A0 0x1AA7 --write
+ninja mod sha1
+python tools/check_duel_ai.py build/eur build/eur/mod
+```
+
+#### Confirm the first spell in melonDS
+
+Use the original decks and rule order. For this test only, in
+[Story_PrepareDuel](../src/main/story_duel.c) replace the assignments
+that read offsets 0x12 and 0x16 with these two values. Keep the
+intervening read of 0x14 intact. This affects story duels that use
+these fields. It bypasses the turn order contest and fixes the shuffle.
+
+```c
+gDuelSetup.firstTurn = 1;
+gDuelSetup.shuffleSeed = 44967;
+```
+
+With Windows melonDS 1.1 at the path you supply, test the control
+first. Keep the same two assignments for the second build.
+
+```sh
+ninja mod
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --first-spell fossil
+python tools/ai_priority.py --prefer 0x1AA7 0x20A0 --write
+ninja mod
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --first-spell jurassic
+```
+
+The [shop driver](../tools/check_melonds_shop.py) starts from a temporary
+English save in car01. It follows the shop invitation, checks Narumi's
+name, both decks at 35, her nine extra cards and the player's five
+visible cards. Her draw leaves 34. In Main Phase 1 the first
+“Activate Spell!” announcement is followed by the title **Fossil Dig**
+on the original order and **Jurassic World** on the edited order. The
+player's hand stays the same. Neither check supplies a duel action.
+The hidden hand and callback identity are checked separately in ARM.
+
+Restore `gDuelSetup.firstTurn = Bytes_ReadLE16(record + 0x12);` and
+`gDuelSetup.shuffleSeed = Bytes_ReadLE16(record + 0x16);`. Undo the
+preference and verify both links as above. The ordinary shop check
+without `--first-spell` uses the turn contest again.
+
 #### Change the Fiend Comedian deck requirement
 
 The [three adjacent checks](../src/ov003/duel_last_turn.c) run when

@@ -415,7 +415,7 @@ goes to the exit at 0x02006E16. The back edge at 0x02006E12 goes
 to 0x02006328. All nine four-byte displacements match the compiled
 object before linking. Its 16 external calls and six address literals
 retain their relocations. The [shift checks](shift.md#repeat-the-relocation-test)
-now cover 160,382 relocations per layout.
+now cover 160,399 relocations per layout.
 
 Other functions in main with internal call relocations include
 `CardInfo_DrawPanel` (1),
@@ -1343,6 +1343,39 @@ It also checks the existing loads at 0x0224BC08, 0x0224BC0C and 0x02256F34.
 | 0x02256BAA | 0x02253834 |
 | 0x02256BC0 | 0x021AC204 |
 | 0x02256BCE | 0x021CF898 |
+
+## Overlay 5 AI scan
+
+Between the end of 0x02346F2C and the start of 0x02346FA8, the
+function at 0x02346F78 saves the pointer at 0x022C572C +0x70 and
+temporarily points it to 0x0229DEAC +0x278F4. It passes the caller's
+fifth argument as the rule list and a final argument of 0 or −1 to
+`DuelAI_ScanRules`. The return at 0x02346F9A precedes three literals.
+Keep the existing loads at 0x02346F9C and 0x02346FA0. The third word
+is a relative offset. Add this entry to `ov005/symbols.txt`.
+
+```text
+DuelAI_ScanWithSavedState kind:function(thumb,size=0x30) addr:0x02346f78
+```
+
+Recover the 17 missing `thumb_call` records in `ov005/relocs.txt` in
+address order. All targets are in `overlay(5)`. Decode the pairs of
+Thumb halfwords as in the [hand selection scan](#overlay-3-hand-selection).
+The callers set up the arguments before the call and test the result
+against zero or one.
+
+| Call sites | Target |
+| --- | --- |
+| 0x0233C03C, 0x0233C06C, 0x0233C0B6, 0x0233C322, 0x0233C608, 0x0233C650 | 0x02346F78 |
+| 0x023411E8, 0x02341206, 0x023422CA, 0x023430D0, 0x0234313E, 0x023431CC | 0x02346F78 |
+| 0x023432C6, 0x02343498, 0x02343562, 0x023877F8 | 0x02346F78 |
+| 0x02346F94 | 0x02346D64 |
+
+[check_shift.py](../tools/check_shift.py) requires all these records,
+including calls between sites that move by the same amount. It also
+checks all 2,472 callback relocations across the 15 [rule tables](code_progress.md#ai-rule-lists).
+The [priority example](shift.md#change-ai-rule-priority) changes order
+without moving any surrounding code or expanding a table.
 
 ## Overlay 3 Last Turn callbacks
 

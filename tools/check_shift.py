@@ -2074,6 +2074,36 @@ def check_effect_tables(start, image, records, tables=EFFECT_TABLES):
                     sys.exit(f"ov003 effect pointer {site:#010x}: expected Thumb load to {target:#010x}")
 
 
+# Physical tables consumed by DuelAI_CountRules and DuelAI_GetRule.
+AI_TABLES = (
+    (0x02391820, 2), (0x023918A0, 4), (0x023918C0, 5), (0x023918E8, 6),
+    (0x02391970, 9), (0x023919B8, 12), (0x02391AA0, 21), (0x02391B48, 27),
+    (0x02391C20, 28), (0x02391EE4, 75), (0x0239213C, 101), (0x0239286C, 188),
+    (0x02392E4C, 267), (0x023936A4, 487), (0x023945DC, 1240),
+)
+AI_SCAN_CALLERS = (
+    0x0233C03C, 0x0233C06C, 0x0233C0B6, 0x0233C322, 0x0233C608, 0x0233C650,
+    0x023411E8, 0x02341206, 0x023422CA, 0x023430D0, 0x0234313E, 0x023431CC,
+    0x023432C6, 0x02343498, 0x02343562, 0x023877F8,
+)
+
+
+def check_ai_rules(start, image, records, tables=AI_TABLES):
+    """Same-overlay calls can keep their displacement even with a missing relocation."""
+    for site in (*AI_SCAN_CALLERS, 0x02346F94):
+        target = 0x02346D64 if site == 0x02346F94 else 0x02346F78
+        if records.get(site) != ("thumb_call", target, "overlay(5)"):
+            sys.exit(f"ov005 scan {site:#010x}: expected call to {target:#010x}")
+        check("AI scan destination", destination("thumb_call", site, word(image, site - start)), target)
+    for base, count in tables:
+        for site in range(base + 4, base + 8 * count, 8):
+            callback = word(image, site - start)
+            if not (start <= callback < 0x023914B8 and callback & 1):
+                sys.exit(f"ov005 rule {site:#010x}: invalid Thumb callback")
+            if records.get(site) != ("load", callback, "overlay(5)"):
+                sys.exit(f"ov005 rule {site:#010x}: expected pointer to {callback:#010x}")
+
+
 def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
     module = "main" if folder.name == "arm9" else folder.name
     stem = "arm9" if module == "main" else module
@@ -2101,7 +2131,7 @@ def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
         fields = dict(item.split(":", 1) for item in line.split())
         address = int(fields["from"], 0)
         kind = fields["kind"]
-        if module == "ov003" and kind in ("arm_call", "arm_call_thumb", "thumb_call", "thumb_call_arm", "load"):
+        if module in ("ov003", "ov005") and kind in ("arm_call", "arm_call_thumb", "thumb_call", "thumb_call_arm", "load"):
             target = int(fields["to"], 0) + int(fields.get("add", "0"), 0)
             frame_records[address] = kind, target, fields.get("module", "main")
         if module == "ov003" and kind == "thumb_call":
@@ -2145,6 +2175,8 @@ def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
         check_duel_frame_relocations(start, original, frame_records)
         check_duel_clock_relocations(start, original, frame_records)
         check_effect_tables(start, original, frame_records)
+    elif module == "ov005":
+        check_ai_rules(start, original, frame_records)
     return count
 
 

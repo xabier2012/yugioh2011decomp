@@ -350,7 +350,7 @@ class StoryOpening(Opening):
         self.start_setup(side, first, setup._replace(mode=0), expire=expired, expected_limit=0xFFFFFFFF)
 
 
-def prepare_encounter(root, files, encounter, stem, first):
+def prepare_encounter(root, files, encounter, stem, first, *, seed=SEED):
     story = StoryDuel(root, files, extra_archives=("deck",))
     decks = story.select(encounter, stem)
     cards = story.archives.members["bin2"]
@@ -365,7 +365,7 @@ def prepare_encounter(root, files, encounter, stem, first):
     expect("setup block", source, recorder.addr["data_020b8bec"])
     expect("sorted decks", recorder.cpu.mem_read(source + 0x2C, 2 * DECK_SIZE) == b"".join(ordered), True)
     # The intervening seed and first-turn selection are outside these slices.
-    recorder.store(source, SEED)
+    recorder.store(source, seed)
     recorder.store(source + 0x28, first)
     recorder.store(recorder.game + 0xF88, first)
     run_stage(recorder, 1)

@@ -1,0 +1,33 @@
+#ifndef OV005_DUEL_AI_RULES_H
+#define OV005_DUEL_AI_RULES_H
+
+#include "ov005/duel_ai_candidate.h"
+
+struct DuelAICandidate {
+    /* 0x00 */ u16 cid;
+    /* 0x02 */ u8 side;
+    /* 0x03 */ u8 zone;
+    /* 0x04 */ u8 unk_04[3];
+    /* 0x07 */ u8 unk_07;
+    /* 0x08 */ u8 unk_08[0x12 - 0x08];
+    /* 0x12 */ u16 unk_12;
+    /* 0x14 */ u8 work[12];
+    /* 0x20 */ u8 unk_20[4];
+}; // size 0x24
+
+typedef s32 DuelAIRuleCallback(DuelAICandidate *card, const DuelAICandidate *other, u16 param);
+
+struct DuelAIRule {
+    /* 0x0 */ u32 cid : 14;
+    /* 0x0 */ u32 unk_0_14 : 4;
+    /* 0x0 */ u32 param : 14;
+    /* 0x4 */ DuelAIRuleCallback *callback;
+}; // size 8
+
+extern const DuelAIRule gDuelAIMainRules[1240];
+
+s32 DuelAI_RunRule(DuelAICandidate *card, const DuelAICandidate *other, const DuelAIRule *rule);
+s32 DuelAI_CountRules(s32 side, const DuelAIRule *rules, s32 arg2);
+const DuelAIRule *DuelAI_GetRule(s32 side, const DuelAIRule *rules, s32 index);
+
+#endif // OV005_DUEL_AI_RULES_H

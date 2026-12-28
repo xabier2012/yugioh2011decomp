@@ -51,7 +51,10 @@ def start(link, deck):
         return bytes(cart.backup)
 
 
-def play(root, count, value):
+SPELLS = {0x68E06A09: "fossil", 0x5865F895: "jurassic"}
+
+
+def play(root, count, value, first_spell=None):
     phase, row = "Continue", 0
     notices = {step[2] for step in STEPS[1:4]}
 
@@ -95,7 +98,30 @@ def play(root, count, value):
         elif phase == "invitation":
             if crc(CAPTION) == 0xAC0C5A72:
                 advance(0.6)
-                phase = "Narumi"
+                # A fixed starting side bypasses the turn order contest.
+                phase = "fixed deal" if first_spell else "Narumi"
+        elif phase == "fixed deal":
+            # Narumi, both opening piles at 35, five visible cards from seed 44967.
+            if (crc((0, 0, 180, 18)) == 0x79EFE1D0 and crc((25, 215, 44, 246)) == 0x3F098603
+                    and crc((211, 327, 234, 356)) == 0xB513F646 and crc((68, 362, 187, 383)) == 0xC5932C4E):
+                expect("opponent extra deck", crc(EXTRA), EXTRA_CRC[count])
+                phase = "first main phase"
+        elif phase == "first main phase":
+            # Draw to 34, Main Phase 1, Worm Bait selected in the player's hand.
+            if (crc((25, 215, 44, 246)) == 0xFEC341C5 and crc((82, 173, 172, 184)) == 0x625382AC
+                    and crc((0, 0, 180, 18)) == 0x7B7BEABF):
+                phase = "spell announcement"
+        elif phase in ("spell announcement", "first spell"):
+            # The card title can flash before "Activate Spell!". Reject a wrong
+            # title immediately, then require it after the first announcement.
+            title = SPELLS.get(crc((0, 0, 180, 18)))
+            if title:
+                expect("first spell", title, first_spell)
+                if phase == "first spell":
+                    expect("unchanged player hand", crc((68, 362, 187, 383)), 0xC5932C4E)
+                    return True
+            if crc((63, 120, 199, 147)) == 0x593ABF92:
+                phase = "first spell"
         elif phase == "Narumi":
             # Let the turn order contest time out without sending any inputs.
             if crc((86, 43, 173, 71)) == 0xC1FA9A0A:
@@ -118,7 +144,7 @@ def play(root, count, value):
         raise SystemExit(f"timeout waiting for {phase} with {count} extra cards")
 
 
-def check(emulator, link, rom, save, count, value):
+def check(emulator, link, rom, save, count, value, first_spell=None):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -129,7 +155,10 @@ def check(emulator, link, rom, save, count, value):
             f"[Instance0.Firmware]\nLanguage = {FIRMWARE.index('EN')}\n", encoding="ascii",
         )
         (root / "test.sav").write_bytes(save)
-        play(root, count, value)
+        play(root, count, value, first_spell)
+    if first_spell:
+        print(f"{link} melonDS OK: Narumi from car01, fixed hand, first spell {first_spell}", flush=True)
+        return
     print(f"{link} melonDS OK: Narumi from car01, turn 1 after both hands, {count} opposing extra cards, "
           f"trophy value {value}", flush=True)
 
@@ -140,7 +169,10 @@ def main():
     parser.add_argument("link", type=Path)
     parser.add_argument("--rom", type=Path, help="also check a row 22 redirect to RPG023_4_Rossi")
     parser.add_argument("--status-rom", type=Path, help="also check a separate row 22 value_02 change to 1333")
+    parser.add_argument("--first-spell", choices=SPELLS.values(), help="check the fixed 44967 deal and side 1")
     args = parser.parse_args()
+    if args.first_spell and (args.rom or args.status_rom):
+        parser.error("--first-spell requires the original opponent and deck")
     base = args.link / "yugioh2011_eur.nds"
     files = pac.nitrofs_files(base.read_bytes())
     if args.rom:
@@ -149,7 +181,7 @@ def main():
         change_value(files, pac.nitrofs_files(args.status_rom.read_bytes()))
     decks = {k.lower(): v for k, v in pac.parse_pac(files[DECK])}
     save = start(args.link, bytes(expected_deck(decks[PLAYER])))
-    check(args.emulator, args.link, base, save, 9, 1330)
+    check(args.emulator, args.link, base, save, 9, 1330, args.first_spell)
     if args.rom:
         check(args.emulator, args.link, args.rom, save, 0, 1330)
     if args.status_rom:

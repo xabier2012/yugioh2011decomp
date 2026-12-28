@@ -179,7 +179,7 @@ def check_send(root):
     payload = bytes(range(28))
     m.cpu.mem_write(BUFFER, payload)
     # Use the same no-op callback as the control message builder.
-    callback = m.addr["func_02012100"]
+    callback = m.addr["Link_IgnoreSendResult"]
     results = []
 
     def notify(cpu, pc, size, data):
@@ -214,6 +214,18 @@ def check_send(root):
     expect("clear without callback", len(results), 3)
     expect("empty lists", m.words(queue, 4), (3, 0, 0, 0))
     expect("only four nodes released", (len(m.freed), m.words(m.count, 1)), (4, (15,)))
+    # Queue a nonempty payload through the same writer as the assignment.
+    msg = m.addr["data_020b69b0"]
+    header = struct.pack("<4BH", 1, 5, 4, 2, 0x1234)
+    m.cpu.mem_write(BUFFER, header + payload[:3])
+    expect("message ID", m.call("Link_QueueMessage", msg, BUFFER, 11, BUFFER + 6, 3, 2, 0), 3)
+    m.cpu.mem_write(BUFFER, bytes(9))
+    pack(20, struct.pack("<HHHBB", 0x100B, 0, 9, 3, 5) + header + payload[:3] + bytes(3))
+    expect("message callback", results[-1], (1, 3, 11, 2))
+    expect("released message", m.words(m.count, 1), (15,))
+    m.cpu.mem_write(msg + 0x24, b"\xfe")
+    expect("last option", m.call("Link_NextPacketOption", msg), 255)
+    expect("skip option zero", m.call("Link_NextPacketOption", msg), 1)
     m.freed.clear()
     m.call("Link_RequestAdHocTaskEnd")
     m.call("Task_RunFrame")
@@ -246,18 +258,38 @@ class Sender(Registration):
         self.check_events()
         self.call("Link_PauseAdHocSend", 0)
 
+    def schedule(self, peer):
+        msg = self.addr["data_020b69b0"]
+        mask = 2 | (1 << peer)
+        if peer != 1:
+            self.store(self.sdk + 0x14C, mask)
+            self.cpu.mem_write(self.state + 0x182, struct.pack("<H", mask))
+            self.reply(8, event=7, peer=peer)
+            self.check_events()
+        self.call("func_02012bb0")  # Parent callback, including the connected-mask comparison.
+        expect("connected mask", self.words(msg + 0x1C, 1), (mask,))
+        pending = [1, peer] if peer in (2, 3) else [1]
+        expect("new peers", self.cpu.mem_read(msg + 0x28, 4), bytes(pending).ljust(4, b"\0"))
+        expect("pending count", self.cpu.mem_read(msg + 0x30, 1), bytes([len(pending)]))
+        if peer == 4:
+            # The scheduler scans slots 0..3. Only the test supplies target 4.
+            expect("synthetic target", self.call("Link_SendAssignment", msg, peer, 0, 2), 1)
+            return
+        index = pending.index(peer)
+        expect("first check", self.call("Link_IsAssignmentReady", msg, index), 0)
+        expect("second check", self.call("Link_IsAssignmentReady", msg, index), 1)
+        self.call("Link_AssignPendingPeer", msg, index)
+        expect("assigned mask", self.cpu.mem_read(msg + 0x27, 1), bytes([1 << peer]))
+        expect("peer option", self.call("Link_GetPeerOption", msg, peer), 2)
+
     def send(self, sequence, target):
         msg = self.addr["data_020b69b0"]
         queue = self.call("LinkSendQueue_Get")
         send = self.addr["data_020b4c40"]
         if sequence == 0:
-            expect("first target", target, 1)
-            self.call("func_02012a04", msg, target)
-            expect("first check", self.call("func_02012a50", msg, 0), 0)
-            expect("second check", self.call("func_02012a50", msg, 0), 1)
-            self.call("func_02012a74", msg, 0)
+            self.schedule(target)
         else:
-            expect("enqueue", self.call("func_02012338", msg, target, 0, 2), 1)
+            expect("enqueue", self.call("Link_SendAssignment", msg, target, 0, 2), 1)
         expect("transient allocations", self.sizes[15:], [(6, 4), (40, 4)] * (sequence + 1))
         first, last = self.words(queue + 8, 2)
         data, = self.words(first + 0x20, 1)
@@ -272,7 +304,8 @@ class Sender(Registration):
         vblank, = self.words(self.vblank, 1)
         self.call_entry(vblank)
         callback = self.table_entry(19, "KtNetAdHoc_OnSend")
-        self.check_events(("request", 15, 7, send, 16, 2, 13, 2, callback, 0))
+        mask = 2 | (1 << target) if sequence == 0 else 2
+        self.check_events(("request", 15, 7, send, 16, mask, 13, 2, callback, 0))
         payload = bytes(self.cpu.mem_read(send, 16))
         expect("message", payload, struct.pack("<3HBB4BHH", 0, 0, 6, 3, 2, 0x10, 2, target, 0, sequence, 0))
         self.deliver(callback, 15)
@@ -318,8 +351,8 @@ class Receiver(Registration):
         self.store(self.sdk + 0x14C, 1)
         self.cpu.mem_write(self.state + 0x188, b"\1\0")
         expect("mode", self.call("func_0200ceec"), 1)
-        expect("child", self.call("func_02010038"), 0)
-        expect("AID", self.call("func_02010064"), 1)
+        expect("child", self.call("Link_IsParent"), 0)
+        expect("AID", self.call("Link_GetLocalPeer"), 1)
         self.check_events()
 
     def receive(self, payload):
@@ -337,14 +370,46 @@ class Receiver(Registration):
         def observe(cpu, pc, size, event):
             trace.append((event, cpu.reg_read(UC_ARM_REG_R5), cpu.reg_read(ARGS[0])))
 
-        for name, delta, event in (("func_02010390", 0x1E, "call"), ("Link_DisconnectAllAdHocPeers", 0x30, "cmp"),
-                                   ("func_02010390", 0x22, "status"), ("func_02012384", 0x2C, "return")):
+        returns = set()
+
+        def watch_return(cpu, pc, size, data):
+            # Editing the target check moves the call inside Link_ReceiveAssignment.
+            site = cpu.reg_read(UC_ARM_REG_LR) & ~1
+            if site not in returns:
+                returns.add(site)
+                cpu.hook_add(UC_HOOK_CODE, observe, "return", begin=site, end=site)
+
+        start = self.addr["Link_DisconnectAllPeers"]
+        self.cpu.hook_add(UC_HOOK_CODE, watch_return, begin=start, end=start)
+        for name, delta, event in (("Link_DisconnectAllAdHocPeers", 0x30, "cmp"),
+                                   ("Link_DisconnectAllPeers", 0x22, "status")):
             site = self.addr[name] + delta
             self.cpu.hook_add(UC_HOOK_CODE, observe, event, begin=site, end=site)
         return trace
 
 
-def pair(root, target):
+def first_delivery(root, target, direct_only):
+    tx, rx = Sender(root), Receiver(root)
+    tx.register()
+    rx.register()
+    tx.begin_parent()
+    rx.begin_child()
+    msg = rx.addr["data_020b69b0"]
+    for peer in range(4):
+        for dest in range(6):
+            rx.cpu.mem_write(BUFFER, bytes([0x10, 2, dest, 0, 0, 0]))
+            expect("shared destination filter", rx.call("Link_IsMessageForPeer", BUFFER, peer),
+                   int(dest in (peer, 4)))
+    rx.receive(tx.send(0, target))
+    expect("record consumed", rx.call("func_02011d7c"), 16)
+    accepted = target == 1 or (target == 4 and not direct_only)
+    expect(f"target {target} at peer 1", rx.cpu.mem_read(msg + 0x25, 3), b"\2\0\1" if accepted else bytes(3))
+    expect("send pause and option", rx.words(rx.task + 0x4C, 2), (0, 2) if accepted else (1, 0))
+    tx.retire_task()
+    rx.retire_task()
+
+
+def pair(root, target, direct_only):
     tx, rx = Sender(root), Receiver(root)
     tx.register()
     rx.register()
@@ -372,10 +437,10 @@ def pair(root, target):
     expect("still pending", rx.words(queue, 2), (20, 60))
     rx.resume(saved, 32)
     expect("drained", rx.words(queue, 2), (60, 60))
-    expect("AID cleared", rx.call("func_02010064"), 0)
-    expected = [("call", msg, 6), ("cmp", 0, 0), ("status", msg, 0), ("return", msg, 0)]
-    if target == 4:
-        expected += [("call", msg, 6), ("cmp", msg, 0), ("status", msg, 0xFFFFFFFF), ("return", msg, 0xFFFFFFFF)]
+    expect("AID cleared", rx.call("Link_GetLocalPeer"), 0)
+    expected = [("cmp", 0, 0), ("status", msg, 0), ("return", msg, 0)]
+    if target == 4 and not direct_only:
+        expected += [("cmp", msg, 0), ("status", msg, 0xFFFFFFFF), ("return", msg, 0xFFFFFFFF)]
     expect("disconnect results", trace, expected)
     rx.check_events()
     tx.retire_task()
@@ -445,17 +510,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--guard", action="store_true", help="expect rejection at exact capacity with read at zero")
+    parser.add_argument("--direct-only", action="store_true", help="expect only addressed type 0x10 assignments")
     args = parser.parse_args()
     for root in args.links:
         check_send(root)
         check_serial(root)
         check_receive(root, args.guard)
         for target in (1, 4):
-            pair(root, target)
+            pair(root, target, args.direct_only)
+        for target in (2, 3, 4):
+            first_delivery(root, target, args.direct_only)
         full_ring(root, args.guard)
         result = "preserved" if args.guard else "hidden"
         print(f"{root} OK: send fragments, serial reassembly, receive wrap, two control targets, "
-              f"assignment {result} at exact capacity")
+              f"assignment {result} at exact capacity, "
+              f"targets 1..4 ({'direct only' if args.direct_only else 'broadcast accepted'})")
 
 
 if __name__ == "__main__":

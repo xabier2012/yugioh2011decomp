@@ -783,7 +783,7 @@ reassembles 29 bytes for tag 7. See also the [serial driver checks](#slot-2-seri
 
 **Control path.** Two ARM instances run the parent and child tasks
 with simulated SDK responses and DMA. The parent assigns peer 1.
-The builder at 0x02012A74 queues six bytes of type 0x10. The task
+`Link_AssignPendingPeer` calls `Link_SendAssignment` to queue six bytes of type 0x10. The task
 packs 16 bytes and VBlank submits them on port 13. The test delivers
 those bytes to the other instance's installed callback. The child
 consumes one 20-byte record and sets the assignment bytes at
@@ -794,6 +794,51 @@ The reader consumes 32 bytes. Target 1 is ignored after reset. Target
 4 reaches 0x020103AE with no peers and r5 still holding the message
 pointer. The [unmatched function](#ad-hoc-game-code-in-c) then returns
 −1. Whether normal play can generate this sequence remains open.
+
+#### Accept only addressed assignments
+
+The [six-byte header](../include/link_assignment.h) carries type, option,
+target, sender and a little-endian sequence number. Three Thumb units
+link from C. The ranges exclude the intervening original objects.
+
+| Range | Unit | Functions | Code bytes | Relocations |
+| --- | --- | ---: | ---: | ---: |
+| 0x02012100–0x0201217C | [Queue writer](../src/main/link_message.c) | 2 | 122 | 9 |
+| 0x02012324–0x020123F0 | [Assignment and destination filter](../src/main/link_assignment.c) | 4 | 196 | 9 |
+| 0x0201288C–0x02012B40 | [Peer state and scheduling](../src/main/link_peers.c) | 17 | 672 | 23 |
+
+`Link_ScheduleNewPeers` scans newly connected bits 0 through 3.
+The parent masks out bit 0 in `Link_GetConnectedPeerMask`. Zero marks
+an empty entry at state offset 0x28. The first readiness
+check decrements the delay and the next succeeds. The parent assigns
+an option from 1 through 255, wrapping to 1. In separate runs with
+peer 1 already connected, adding peer 2 or 3 schedules that peer in
+the second slot. Bit 4 adds no entry. The test supplies target 4
+directly to the sender to exercise the receiver's broadcast case.
+
+1. Run `ninja sha1` and `python tools/check_link_queue.py build/eur`.
+   A child with local ID 1 accepts targets 1 and 4 and ignores 2 and 3.
+2. In `Link_ReceiveAssignment`, replace the first condition with
+   `if (Link_IsParent() || header->target != Link_GetLocalPeer()) {`.
+   Leave `Link_IsMessageForPeer` intact. Other message handlers also
+   call it.
+3. Run `ninja mod` and
+   `python tools/check_link_queue.py build/eur/mod --direct-only`.
+   Only target 1 sets option 2 and resumes sending. For 2, 3 and 4 the
+   reader still consumes 16 bytes but sending stays paused. After the
+   repeated request to 1 resets the child, target 4 no longer triggers
+   a second disconnect. The shared filter still accepts 4 for all
+   four peer IDs. The queue also copies a three-byte payload intact.
+4. Restore the original condition, run `ninja sha1 mod`, then repeat
+   `python tools/check_link_queue.py build/eur build/eur/mod` without
+   the flag.
+
+These are linked ARM checks with simulated SDK responses. They do
+not establish that two consoles send broadcast assignments in play.
+`Link_DisconnectAllPeers` at 0x02010390 dispatches by mode. Mode 1
+calls the ad-hoc disconnect routine. Mode 2 reaches the return without
+setting r4. The receiver ignores the result. Both disconnect routines
+retain their original objects.
 
 #### Preserve unread messages at exact capacity
 
@@ -857,6 +902,7 @@ to rejection and actual wireless delivery remain unverified.
 | 0x02007618-0x02007D24 | [Formatted output](../src/main/format.c) | [Parse the format string](#formatted-output), write bounded output and track the full length. | verified code and 20 relocations |
 | 0x020096B8-0x02009A78 | [Frame task manager](../src/main/task.c) | [Register, dispatch and retire tasks](#frame-task-manager) with parent and sibling links. | verified code, data and 38 relocations |
 | 0x0200EFF8–0x0200F234, 0x0200F278–0x0200F404 | [Ad-hoc game interface](#ad-hoc-game-code-in-c) | Search, connection, error recovery, task controls, shutdown and parent data. | verified code, data and 80 relocations |
+| 0x02012100–0x0201217C, 0x02012324–0x020123F0, 0x0201288C–0x02012B40 | [Peer assignments](#accept-only-addressed-assignments) | Schedule new peers, queue messages and filter control destinations. | verified code and 41 relocations |
 | 0x02014ff0-0x020150d4 | [`src/main/overlay_callbacks.c`](../src/main/overlay_callbacks.c) | Install the overlay entry point, reset [stage state](code_progress.md#overlay-2-startup-logos) and update the VBlank and [scanline callbacks](code_progress.md#main-frame-helpers). | verified code and 17 relocations |
 | 0x020150d4-0x02015134 | [`src/main/display_reset.c`](../src/main/display_reset.c) | Reset eleven bank assignments, graphics modes and both engines' scroll offsets. | verified code and 13 relocations |
 | 0x02015134-0x0201526c | [`src/main/array.c`](../src/main/array.c) | Find the first equal record, compact adjacent duplicates using `MI_CpuCopy8` and count set bits at 0x02015210. | verified code and two relocations |

@@ -67,9 +67,13 @@ ARM checks. Use `--suite melonds` with `--emulator` for the emulator checks alon
 | Python and ARM | 378 jobs including pytest, Thumb switches and the checks across the reference link, mod and 17 [shift layouts](../tools/link_layout.py). Selected transitions and replay startup paths run on subsets. Scenes, credits and maps use all seven script languages. |
 | melonDS | 17 serial jobs covering a shop duel, the opening race straight, boots, title selection, replay deletion, decks, turns, Last Turn, Drop Off, Fiend Comedian, trade, map edits, credits and Continue. |
 
-Use `--first link_queue.eur` for the first of five batches covering the
-[link queues](arm9_main.md#link-message-queues) on all 19 links. The
-baseline expects unread messages to be hidden at exact capacity.
+For [link queues](arm9_main.md#link-message-queues), run
+`python tools/check_link_queue.py build/eur` and add only affected links.
+Use `--direct-only` on the [addressed assignment edit](arm9_main.md#accept-only-addressed-assignments)
+to compare recipients before and after a reset. In a full run,
+`--first link_queue.eur` only changes the order of the five batches
+covering 19 links. The baseline accepts broadcast assignments and
+expects unread messages to be hidden at exact capacity.
 Check the [alternate rule](arm9_main.md#preserve-unread-messages-at-exact-capacity)
 separately with `--guard` and restore the original rule before the full suite.
 

@@ -8,8 +8,8 @@ they hold addresses that only the linker fills in.
 
 Usage:
     python tools/mwcc_scan.py func.c func_ov005_022c66d8
-    python tools/mwcc_scan.py func.c func_02012a04 --compilers dsi/1.2p1 2.0/sp2p3 --flags=-O4,s
-    python tools/mwcc_scan.py func.c func_02012a04 --show dsi/1.2p1     # aligned listing
+    python tools/mwcc_scan.py src/main/link_peers.c Link_ScheduleAssignment --compilers dsi/1.2p1 2.0/sp2p3 --flags=-O4,s
+    python tools/mwcc_scan.py src/main/link_peers.c Link_ScheduleAssignment --show dsi/1.2p1     # aligned listing
     python tools/mwcc_scan.py ctor.cpp func_ov003_0214d51c --symbol _ZN3ObjC1Ev   # C++ name
     python tools/mwcc_scan.py tries.c Text_ReadDialog --variants [--only v2 v5]   # several forms
     python tools/mwcc_scan.py test.c --asm [--flags=-O1]              # no target: the listing

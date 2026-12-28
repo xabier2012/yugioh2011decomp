@@ -890,6 +890,12 @@ but the linked addresses were reversed. A separate unit for the
 statistics restores both addresses and the ARM9 checksum. This
 constrains the build layout. The original source boundary is open.
 
+In [Link_SendAssignment](../src/main/link_assignment.c), the empty
+payload begins just past the six-byte header on the stack. With
+`&header + 1`, mwcc recomputes the pointer from sp and adds two.
+With `(u8 *)&header + sizeof(header)` it reuses the saved address
+in r7 and adds six in one instruction, matching all 37 halfwords.
+
 ## Build flow (dsd)
 
 `python tools/configure.py eur` writes `build.ninja`, which runs:

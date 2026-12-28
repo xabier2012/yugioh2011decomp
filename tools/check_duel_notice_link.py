@@ -31,7 +31,7 @@ class Peer(Timeout):
         self.sent = []
         self.delivery = None
         self.probes = []
-        for name in ("Link_Send", "Link_Receive", "Link_GetPlayerCount", "func_02010170", "func_02010064"):
+        for name in ("Link_Send", "Link_Receive", "Link_GetPlayerCount", "func_02010170", "Link_GetLocalPeer"):
             pc = self.addr[name]
             self.cpu.hook_add(UC_HOOK_CODE, self.hook, name, begin=pc, end=pc)
         # Nonadjacent slots distinguish indices, local slots and the broadcast destination.
@@ -66,7 +66,7 @@ class Peer(Timeout):
             result = self.player_count
         elif name == "func_02010170":
             result = 0
-        elif name == "func_02010064":
+        elif name == "Link_GetLocalPeer":
             result = self.slot
         else:
             return super().hook(cpu, pc, size, name)

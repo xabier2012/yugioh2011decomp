@@ -17,6 +17,11 @@ typedef struct KtNetAdHocContext KtNetAdHocContext;
 KtNetAdHocContext *KtNetAdHoc_GetContext(void);
 s32 KtNetAdHoc_WaitForIdle(KtNetAdHocContext *ctx);
 s32 Link_GetMode(void);
+BOOL Link_IsParent(void);
+s32 Link_GetLocalPeer(void);
+u16 Link_GetConnectedPeerMask(void);
+void Link_SetPacketOption(u8 option);
+void Link_PauseSend(BOOL paused);
 BOOL func_02011b84(void);
 void Buttons_Update(void);
 // The library writes a twelve-byte identity from the profile block at +0x84.

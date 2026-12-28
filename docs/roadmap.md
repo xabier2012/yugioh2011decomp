@@ -191,6 +191,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    cover both roles. Two more units implement the [send and receive
    queues](arm9_main.md#link-message-queues). Paired ARM instances deliver
    a control assignment, and the serial reader joins two fragments.
+   Three more units schedule peers, queue messages and filter recipients.
+   [Restrict assignments to the addressed peer](arm9_main.md#accept-only-addressed-assignments)
+   and check whether live senders can ever supply target 4.
    [Change the exact-capacity check](arm9_main.md#preserve-unread-messages-at-exact-capacity)
    to preserve unread messages. Check if live traffic can fill the ring
    or reach the empty-mask case after reset. Follow a duel message

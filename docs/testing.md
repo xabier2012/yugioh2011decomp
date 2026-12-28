@@ -177,7 +177,11 @@ resume on the same edited ROM. Restore the C condition, time limit,
 For [new home dialogue](formats/rpg_text.md#add-new-dialogue-at-home),
 run the same two scripts with `build/eur` and `--new-rom`. The emulator
 uses two prepared saves and skips the race. Use this shorter test when
-only the new line and its condition change.
+only the new line and its condition change. Select Spanish with
+`--language SP` on the melonDS command. English is the default.
+For other translations or extra rows, [preview the table](formats/rpg_text.md#preview-a-translation-before-rebuilding)
+with the ARM check. It renders all seven languages and checks the
+original Spanish reply on the other branch.
 
 Use `--first race_edge.eur` for the first of five [race placement](formats/race.md#widen-a-road-and-move-an-object)
 batches. All 19 links check the original and widened roads, plus the failure

@@ -13,6 +13,8 @@ from check_display_cells import expect
 from check_rpg_paths import StoryReplay
 from check_story_dialogue import check_dialogue
 from check_story_race import KEY, VALUE, edit_script, victory_write
+from check_story_text import play_caption
+from PIL import Image
 from unicorn.arm_const import UC_ARM_REG_R0
 
 CALL = 0x3BE5
@@ -28,29 +30,39 @@ def new_reply(files, rom):
     with TemporaryDirectory() as tmp:
         table = Path(tmp) / rpg_text.HOME_TABLE
         table.write_text(EXAMPLE, encoding="utf-8")
-        lines = rpg_text.home_lines(table)[149]
-        changed = home_reply(files, extra=table)
+        return localized_reply(files, table, 149, rom)
+
+
+def localized_reply(files, table, message, rom=None):
+    """Route Klaus to one translation row, keeping all earlier IDs and the final sentinel."""
+    lines = rpg_text.home_lines(table)
+    if message not in lines:
+        raise ValueError(f"{table}: missing message {message}")
+    changed = home_reply(files, extra=table, replacement=message)
     for group in (rpg_text.INDEX, rpg_text.TEXT):
         path = f"Data_arc_pac/{group}.pac"
         members = dict(pac.parse_pac(files[path]))
-        for lang, block in lines.items():
-            idx = f"hom01_idx_{lang}.bin"
-            txt = f"hom01_txt_{lang}.bin"
+        for lang in rpg_text.LANGUAGES:
             if group == rpg_text.INDEX:
+                idx = f"hom01_idx_{lang}.bin"
                 expect("index entries", len(members[idx]), 600)
                 end = int.from_bytes(members[idx][-4:], "little")
-                members[idx] += (end + len(block)).to_bytes(4, "little")
+                offsets = bytearray()
+                for row in lines.values():
+                    end += len(row[lang])
+                    offsets.extend(end.to_bytes(4, "little"))
+                members[idx] += offsets
             else:
-                members[txt] += block
+                members[f"hom01_txt_{lang}.bin"] += b"".join(row[lang] for row in lines.values())
         changed[path] = pac.pack_pac(list(members.items()))
-    expect("only new hom01 lines and condition in NitroFS", pac.nitrofs_files(rom) == changed, True)
+    if rom is not None:
+        expect("only new hom01 lines and condition in NitroFS", pac.nitrofs_files(rom) == changed, True)
     return changed
 
 
-def home_reply(files, rom=None, *, extra=None):
+def home_reply(files, rom=None, *, extra=None, replacement=120):
     """Build the combined example and reject unrelated NitroFS changes."""
     header = b"call,speaker,message,variable,equals,replacement\n"
-    replacement = 149 if extra else 120
     row = f"{CALL:#x},0xc9,52,{KEY},{VALUE:#x},{replacement}\n".encode("ascii")
     inputs = files if extra else victory_write(files)
     changed, source, script = edit_script(inputs, rom, "message_if.csv", header, header + row,
@@ -64,17 +76,48 @@ def home_reply(files, rom=None, *, extra=None):
     return changed
 
 
+def row_advances(lang, text):
+    """Measure occupied rows of a plain caption, including trailing spaces and wide glyphs."""
+    widths = []
+    previous = 0
+    for _, column, _, _, glyph in rpg_text.caption_steps(lang, text):
+        if glyph:
+            if previous == 0:
+                widths.append(0)
+            widths[-1] = 6 * (previous + len(glyph))
+        previous = column
+    return widths
+
+
+def caption_image(tiles):
+    """Unpack the seven bottom rows of sub BG tiles with a high-contrast preview palette."""
+    pixels = bytearray()
+    for y in range(56):
+        for tile in range(32):
+            start = (y // 8 * 32 + tile) * 32 + y % 8 * 4
+            for pair in tiles[start:start + 4]:
+                pixels.extend((pair & 15, pair >> 4))
+    page = Image.frombytes("P", (256, 56), bytes(pixels))
+    palette = [(21, 54, 83)] + [(245, 249, 255)] * 15
+    palette[8] = (2, 12, 24)
+    page.putpalette(bytes(channel for color in palette for channel in color))
+    return page
+
+
 class Home(StoryReplay):
-    new_line = False
+    def __init__(self, root, files, *, message=None):
+        super().__init__(root, files)
+        self.message = message
+        self.pages = {}
 
     def check_entries(self, stem, script, rows):
         b = self.branches
         b.bind(script)
         expect("interaction slots", [r.slot for r in rows if r.target == 0x5570], [12, 20])
         edited = len(script.code) == BLOCK + 32
-        replacement = 149 if self.new_line else 120
+        replacement = self.message if self.message is not None else 120
         cases = [(value, None) for value in (0, VALUE, VALUE - 1, VALUE + 1)]
-        if self.new_line:
+        if self.message is not None:
             for language in range(len(rpg_text.LANGUAGES)):
                 with self.maps.isolated(), b.case(f"unchanged 120 {language}", {}):
                     self.call("func_ov031_0216b044", self.state + 0x500)
@@ -107,7 +150,19 @@ class Home(StoryReplay):
                 else:
                     b.expect(CALL, 0x882, *args)
                 if language is not None:
-                    check_dialogue(b, language, caption=(stem, 201, args[1]))
+                    text = check_dialogue(b, language, caption=(stem, 201, args[1]))
+                    lang = rpg_text.LANGUAGES[language]
+                    continuation = (CALL + 3, 0x554, 0x182E, (1, 3))
+                    if alternate:
+                        widths = row_advances(lang, text)
+                        pages = self.pages[lang] = []
+                        count = play_caption(b, lang, text, profile_bit=0, capture=pages.append,
+                                             continuation=continuation)
+                        expect("rendered pages", count, (len(widths) + 2) // 3)
+                        expect("captured pages", len(pages), count)
+                        print(f"{replacement} {lang}: {count} page(s), row advances in pixels {widths}")
+                    elif lang == "s":
+                        play_caption(b, lang, text, profile_bit=0, continuation=continuation)
                     continue
                 self.acknowledge(b)
                 self.presentation(b, (0x554, 0xA01), check_return=True)
@@ -135,13 +190,35 @@ def main():
     edits = parser.add_mutually_exclusive_group()
     edits.add_argument("--new-rom", type=Path, help="check the new localized Klaus line from ninja pac")
     edits.add_argument("--reply-rom", type=Path, help="check the combined crs01 and hom01 edits from ninja pac")
+    parser.add_argument("--table", type=Path, help="preview a hom01_extra.csv row without rebuilding the ROM")
+    parser.add_argument("--message", type=int, help="row to select with --table (default 149)")
+    parser.add_argument("--preview", type=Path, help="write the rendered pages to a new directory")
     args = parser.parse_args()
+    if args.message is not None and not args.table:
+        parser.error("--message requires --table")
+    if args.table and args.reply_rom:
+        parser.error("--table cannot be combined with --reply-rom")
+    if args.preview and not (args.table or args.new_rom):
+        parser.error("--preview requires --table or --new-rom")
+    if args.preview and args.preview.exists():
+        parser.error(f"choose a new preview directory, {args.preview} already exists")
     files = pac.nitrofs_files((args.link / "yugioh2011_eur.nds").read_bytes())
-    if args.new_rom:
-        home = Home(args.link, new_reply(files, args.new_rom.read_bytes()))
-        home.new_line = True
+    if args.table or args.new_rom:
+        message = 149 if args.message is None else args.message
+        rom = args.new_rom.read_bytes() if args.new_rom else None
+        try:
+            changed = localized_reply(files, args.table, message, rom) if args.table else new_reply(files, rom)
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
+        home = Home(args.link, changed, message=message)
         home.story_requests("hom01", False)
-        print(f"{args.link} OK: Klaus 52, 120 and 149 in seven languages, same return and story bytes")
+        if args.preview:
+            expect("preview languages", set(home.pages), set(rpg_text.LANGUAGES))
+            args.preview.mkdir(parents=True)
+            for lang, pages in home.pages.items():
+                for index, tiles in enumerate(pages, 1):
+                    caption_image(tiles).save(args.preview / f"hom01_{message}_{lang}_{index}.png")
+        print(f"{args.link} OK: Klaus 52, 120 and {message} in seven languages, same return and story bytes")
         return
     changed = home_reply(files, args.reply_rom.read_bytes() if args.reply_rom else None)
     for data in (files, changed):

@@ -173,7 +173,7 @@ consecutive IDs from 149 through 4999. Higher IDs can select system
 messages. Each row needs seven nonempty translations in header order.
 Use plain text without line breaks, `@` or backslashes. Keep each
 translation within 254 encoded bytes to leave room for the terminator
-and confirmation. Check screen width and glyphs separately. Only
+and confirmation. [Check wrapping and glyphs](#preview-a-translation-before-rebuilding) before packing. Only
 ordinary local speakers can use new IDs. The writer rejects speaker
 1 and speakers with bit 15 set for these additions.
 
@@ -188,9 +188,46 @@ at index offset 596. The Korean originals for 52 and 120 are empty.
 The [melonDS check](../../tools/check_melonds_race.py) uses the linked
 save writer to place the player west of Klaus. Continue shows the
 original English line with variable 79 at zero and “Great win!” with
-0x5A3C on the same ROM. This isolates the conversation. To verify the
+0x5A3C on the same ROM. Add `--language SP` to the melonDS command
+to check the original Spanish line and “¡Gran victoria!” instead.
+This isolates the conversation. To verify the
 race, the save point and Continue together with the existing line 120,
 use the [separate race example](rpg_ws.md#choose-a-line-by-saved-value).
+
+### Preview a translation before rebuilding
+
+With a matching link and the CSV from step 1 you can try a new line
+without editing the script or packing a ROM. Use a fresh output directory.
+
+```sh
+python tools/check_story_home.py build/eur --table extract/eur_pac/rpg_text/hom01_extra.csv --message 149 --preview ../klaus-preview
+```
+
+Open `hom01_149_s_1.png` for the first Spanish page. Each file shows
+the bottom 56 pixels of the text layer at native width. The preview
+uses a high-contrast palette and omits the portrait, frame and scenery.
+The command prints the horizontal advance of each row. Omit `--preview`
+to check wrapping without writing files.
+
+- Change the seven translations and rerun. To try another row, append
+  the next consecutive ID and select it with `--message`.
+- Each column advances six pixels. “¡Gran victoria!” advances 90.
+  A row wraps after reaching 40 columns and three rows fill a page.
+  With Latin letters, 120 fit on one page and 121 need two. The game
+  checks the limit **after** drawing. A wide glyph starting at column
+  39 can take the row to 246 pixels. Inspect that edge in the preview.
+- Once you choose a row, use the same ID in step 2. After `ninja pac`,
+  add `--new-rom build/eur/pac/yugioh2011_eur.nds` to the table command
+  to compare the entire NitroFS against those edits. The melonDS check
+  uses the exact example in step 1.
+
+The tool builds the condition and text archives in memory and temporary
+files. The linked ARM renderer reads the selected message, draws the
+glyphs and shadows, waits for confirmation and resumes at 0x3BE8.
+The check compares each draw with the font sheets and reads the tiled
+4bpp page before the game clears it. File transfers and unrelated map
+updates are intercepted. The advances measure cursor movement, which
+includes spaces, and can exceed the width of the visible ink.
 
 ## Dialogue names
 

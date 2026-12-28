@@ -174,7 +174,7 @@ def check_caption_fonts(story, language):
 
 
 def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), system=None, card=None,
-                 number=None, continuation=None):
+                 number=None, continuation=None, capture=None):
     """Execute states 14 and 1, skipping the unrelated world update and frame tail."""
     story, cpu = branch.story, branch.cpu
     addr, word = story.addr, story.word
@@ -360,6 +360,9 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
             check("caption blend", word(0x04001050), 0x031F1846)
             if story.trace:
                 pixels.append(sum(bool(b & 15) + bool(b >> 4) for b in page[TEXT_START:PAGE_BYTES]))
+
+            if capture is not None:
+                capture(bytes(cpu.mem_read(SUB_BG + TEXT_START, PAGE_BYTES - TEXT_START)))
 
             # A continuation clears only the bottom seven tile rows. Mark
             # the entire page so even an extra blank row is observable.

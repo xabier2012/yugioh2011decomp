@@ -1,4 +1,4 @@
-"""Drive the opening straight from a temporary English crs01 save in Windows melonDS 1.1."""
+"""Check the opening straight or a saved home conversation in Windows melonDS 1.1."""
 
 import argparse
 import ctypes as ct
@@ -35,11 +35,11 @@ MAP = (74, 213, 251, 320)
 ROADS = {1: (0x7D531A39, 172), 2: (0x2B0DBCEE, 199)}
 
 
-def start(link, *, home_value=None):
+def start(link, *, home_value=None, language=1):
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
         cart.store(cart.addr["gSaveLockId"], LOCK)
-        cart.store(cart.profile + 0x2438, 1 << 8)
+        cart.store(cart.profile + 0x2438, language << 8)
         cart.call("Save_ResetDirectory")
         cart.cpu.mem_write(cart.profile + 0x2E, b"\x01")
         if home_value is None:
@@ -57,7 +57,7 @@ def start(link, *, home_value=None):
         expect("fixture commit", cart.call("Save_CommitStory"), 0)
         cart.check_commit(0, 0, before)
         expect("signature", cart.call("Save_WriteSignature"), 0)
-        cart.load_copy(1, 0, False, language=1)
+        cart.load_copy(1, 0, False, language=language)
         if home_value is None:
             variables += ((0x2836, 0), (0x2837, 0))
         for key, value in variables:
@@ -129,16 +129,25 @@ def at_save_point(screen):
                for x in range(176, 186) for y in range(60, 69))
 
 
-# CRC of the English text area once Klaus's line has finished printing.
-REPLIES = {52: 0xFF578240, 120: 0x77B3FCF5, 149: 0xD63D0CC1}
+# The two home saves share the menu layout and radar. Their text depends on the firmware.
+REPLIES = {
+    "EN": {52: 0xFF578240, 120: 0x77B3FCF5, 149: 0xD63D0CC1},
+    "SP": {52: 0x1759D078, 149: 0x23018DDC},
+}
 
 
-def play(root, course, moved, seconds, finish, *, save=False, resume=False, reply=None, nearby=False):
+def play(root, course, moved, seconds, finish, *, save=False, resume=False, reply=None, nearby=False, language="EN"):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
     left = right = 0
     distance = 0
-    notices = {step[2] for step in STEPS[1:4]}
+    if language == "SP":
+        menu, title = 0x88E3EAAE, 0xC0D37F4E
+        notices = {0xC68BB9B0, 0x2A06D983, 0x37BBE199}
+    else:
+        menu, title = STEPS[0][2], 0x515D3645
+        notices = {step[2] for step in STEPS[1:4]}
+    replies = REPLIES[language]
 
     def inspect(user, hwnd, image):
         nonlocal phase, last, left, right, distance
@@ -154,13 +163,13 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
             last = time.monotonic()
 
         if phase == "Continue":
-            if crc(STEPS[0][1]) == STEPS[0][2]:
+            if crc(STEPS[0][1]) == menu:
                 advance(1.5)
                 phase = "Story"
         elif phase == "Story":
             if crc(NOTICE) in notices:
                 advance(0.7)
-            elif crc(STORY) == STEPS[4][2] and crc((55, 197, 196, 211)) == 0x515D3645:
+            elif crc(STORY) == STEPS[4][2] and crc((55, 197, 196, 211)) == title:
                 advance(1.5)
                 phase = "resume hom01" if resume else "Crash Town"
         elif phase == "Crash Town":
@@ -254,8 +263,8 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                 phase = "Klaus"
         elif phase == "Klaus":
             line = crc((6, 136, 188, 183))
-            if line in REPLIES.values():
-                expect("Klaus after Continue", line, REPLIES[reply])
+            if line in replies.values():
+                expect("Klaus after Continue", line, replies[reply])
                 return True
         elif crc(MAP) == outline:
             pixels = screen.load()
@@ -293,20 +302,20 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
 
 
 def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *,
-          saved_value=None, reply_rom=None, home_value=None):
+          saved_value=None, reply_rom=None, home_value=None, language="EN"):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
         shutil.copyfile(rom, root / "test.nds")
         (root / "melonDS.toml").write_text(
             "LimitFPS = true\n[Instance0]\n[Instance0.Keyboard]\nA = 88\nRight = 68\nDown = 83\nLeft = 74\n"
-            f"[Instance0.Firmware]\nLanguage = {FIRMWARE.index('EN')}\n", encoding="ascii",
+            f"[Instance0.Firmware]\nLanguage = {FIRMWARE.index(language)}\n", encoding="ascii",
         )
-        (root / "test.sav").write_bytes(start(link, home_value=home_value))
+        (root / "test.sav").write_bytes(start(link, home_value=home_value, language=FIRMWARE.index(language)))
         if home_value is not None:
             reply = 149 if home_value == VALUE else 52
-            play(root, course, moved, seconds, finish, resume=True, reply=reply, nearby=True)
-            print(f"{link} melonDS OK: prepared hom01 save, variable 79 = {home_value:#x}, Klaus line {reply}", flush=True)
+            play(root, course, moved, seconds, finish, resume=True, reply=reply, nearby=True, language=language)
+            print(f"{link} melonDS OK: prepared {language} hom01 save, variable 79 = {home_value:#x}, Klaus line {reply}", flush=True)
             return
         save = saved_value is not None
         travel, left, right = play(root, course, moved, seconds, finish, save=save)
@@ -343,7 +352,10 @@ def main():
     edits.add_argument("--new-rom", type=Path, help="check the new Klaus line with two prepared home saves")
     edits.add_argument("--reply-rom", type=Path, help="check the two Klaus replies after Save and Continue")
     edits.add_argument("--loss-rom", type=Path, help="save after losing with the same write and a seven-second timer")
+    parser.add_argument("--language", choices=REPLIES, default="EN", help="firmware language for --new-rom")
     args = parser.parse_args()
+    if args.language != "EN" and not args.new_rom:
+        parser.error("--language SP requires --new-rom")
     base = args.link / "yugioh2011_eur.nds"
     files = pac.nitrofs_files(base.read_bytes())
     # Reject partial examples before starting the emulator. Moving just the
@@ -360,7 +372,7 @@ def main():
     if args.new_rom:
         new_reply(files, args.new_rom.read_bytes())
         for value in (0, VALUE):
-            check(args.emulator, args.link, args.new_rom, 1, home_value=value)
+            check(args.emulator, args.link, args.new_rom, 1, home_value=value, language=args.language)
         return
     if args.reply_rom:
         home_reply(files, args.reply_rom.read_bytes())

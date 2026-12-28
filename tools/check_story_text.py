@@ -225,7 +225,7 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
             draws.append((glyph, uc.reg_read(UC_ARM_REG_R3), y, word(font - 8), word(box + 0xE4)))
             return
         else:
-            if name == "func_ov031_0217796c":
+            if name == "Story_PlayCue":
                 check("caption confirmation sound", uc.reg_read(UC_ARM_REG_R0), 0x105)
             events.append(name)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
@@ -293,7 +293,7 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
             ("loader", addr["Font_LoadPairs"]),
         ):
             hooks.append(cpu.hook_add(UC_HOOK_CODE, control, name, begin=pc, end=pc))
-        confirm = ["func_ov031_0217796c", "Sound_Update", "OS_WaitVBlankIntr"]
+        confirm = ["Story_PlayCue", "Sound_Update", "OS_WaitVBlankIntr"]
         for name in ["TextPage_Render", *confirm]:
             pc = addr[name]
             hooks.append(cpu.hook_add(UC_HOOK_CODE, boundary, name, begin=pc, end=pc))

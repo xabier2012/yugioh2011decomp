@@ -141,7 +141,7 @@ WEST_LINES = {103: 0x82F5690E, 278: 0x3DF5F0CF}
 
 
 def play(root, course, moved, seconds, finish, *, save=False, resume=False, reply=None, nearby=False,
-         language="EN", west=103):
+         language="EN", west=103, confirm_caption=False):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
     left = right = 0
@@ -272,6 +272,12 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
             line = crc((6, 136, 188, 183))
             if line in replies.values():
                 expect("Klaus after Continue", line, replies[reply])
+                if not confirm_caption:
+                    return True
+                advance(0.6)
+                phase = "return from Klaus"
+        elif phase == "return from Klaus":
+            if crc((153, 11, 245, 97)) == 0x68CB5AD6 and crc((6, 136, 188, 183)) == 0x8106278A:
                 return True
         elif crc(MAP) == outline:
             pixels = screen.load()
@@ -309,7 +315,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
 
 
 def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *,
-          saved_value=None, reply_rom=None, home_value=None, language="EN", west=103):
+          saved_value=None, reply_rom=None, home_value=None, language="EN", west=103, confirm_caption=False):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -321,8 +327,11 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
         (root / "test.sav").write_bytes(start(link, home_value=home_value, language=FIRMWARE.index(language)))
         if home_value is not None:
             reply = 149 if home_value == VALUE else 52
-            play(root, course, moved, seconds, finish, resume=True, reply=reply, nearby=True, language=language)
-            print(f"{link} melonDS OK: prepared {language} hom01 save, variable 79 = {home_value:#x}, Klaus line {reply}", flush=True)
+            play(root, course, moved, seconds, finish, resume=True, reply=reply, nearby=True,
+                 language=language, confirm_caption=confirm_caption)
+            result = " and return to map" if confirm_caption else ""
+            print(f"{link} melonDS OK: prepared {language} hom01 save, variable 79 = {home_value:#x}, "
+                  f"Klaus line {reply}{result}", flush=True)
             return
         save = saved_value is not None
         travel, left, right = play(root, course, moved, seconds, finish, save=save, west=west)
@@ -357,6 +366,7 @@ def main():
     edits.add_argument("--finish-link", type=Path, help="compare the original straight with a row 120 finish")
     edits.add_argument("--west-rom", type=Path, help="compare West's original and new lines with a row 120 finish")
     edits.add_argument("--victory-rom", type=Path, help="compare saves after two row 120 wins, with and without a write")
+    edits.add_argument("--confirm-caption", action="store_true", help="dismiss Klaus's original line and check the map")
     edits.add_argument("--new-rom", type=Path, help="check the new Klaus line with two prepared home saves")
     edits.add_argument("--reply-rom", type=Path, help="check the two Klaus replies after Save and Continue")
     edits.add_argument("--loss-rom", type=Path, help="save after losing with the same write and a seven-second timer")
@@ -365,6 +375,9 @@ def main():
     if args.language != "EN" and not args.new_rom:
         parser.error("--language SP requires --new-rom")
     base = args.link / "yugioh2011_eur.nds"
+    if args.confirm_caption:
+        check(args.emulator, args.link, base, 1, home_value=0, confirm_caption=True)
+        return
     files = pac.nitrofs_files(base.read_bytes())
     # Reject partial examples before starting the emulator. Moving just the
     # object would reach OS_Terminate during construction.

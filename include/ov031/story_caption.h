@@ -1,0 +1,22 @@
+#ifndef OV031_STORY_CAPTION_H
+#define OV031_STORY_CAPTION_H
+
+#include "types.h"
+
+typedef struct {
+    /* 0x00 */ s32 mode;
+    /* 0x04 */ u8 unk_04[0x10];
+    /* 0x14 */ const u8 *cursor;
+    /* 0x18 */ s32 column;
+    /* 0x1C */ s32 line;
+} StoryCaption; // Known prefix of the field message box.
+
+void StoryCaption_Confirm(StoryCaption *box);
+void StoryCaption_ClearPanel(void);
+void StoryCaption_ClearPage(void);
+void StoryCaption_ClearRows(StoryCaption *box, s32 firstRow);
+void Story_Clear16(s32 channel, void *dest, u16 fill, u32 size);
+void StoryCaption_PlayTick(void);
+void Story_PlayCue(s32 cue);
+
+#endif // OV031_STORY_CAPTION_H

@@ -94,7 +94,7 @@ def play_choice(story, language, answer, *, call, entries, flags, start=None, ar
         if name == "func_ov031_02167008" and sprites is not None:
             sprites.load()
             return
-        if name == "func_ov031_0217796c":
+        if name == "Story_PlayCue":
             sounds.append(uc.reg_read(UC_ARM_REG_R0))
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
@@ -174,7 +174,7 @@ def play_choice(story, language, answer, *, call, entries, flags, start=None, ar
             hooks.callback(setattr, save, "menu_active", False)
         for site, count in ((keys, 2), (touch, 32), (addr["gTextState"], 44), (b.settings, 4)):
             hooks.callback(cpu.mem_write, site, bytes(cpu.mem_read(site, count)))
-        for name in ("File_CopyPart", "func_ov031_02167008", "func_ov031_0217796c"):
+        for name in ("File_CopyPart", "func_ov031_02167008", "Story_PlayCue"):
             pc = addr[name]
             hook = cpu.hook_add(UC_HOOK_CODE, boundary, name, begin=pc, end=pc)
             hooks.callback(cpu.hook_del, hook)

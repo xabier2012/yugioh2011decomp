@@ -75,7 +75,7 @@ class Exit(Cursor):
             self.audio.append(("fade", a, b, c, d, self.word(cpu.reg_read(UC_ARM_REG_SP))))
         elif name == "func_02033b5c":
             self.audio.append(("stop", a, b))
-        elif name == "func_ov031_0217796c":
+        elif name == "Story_PlayCue":
             self.audio.append(("effect", a))
         elif name == "func_02032894":
             self.updates += 1
@@ -497,7 +497,7 @@ class Exit(Cursor):
             self.hook(name, self.observe)
         for name in ("FS_LoadOverlayInfo", "FS_UnloadOverlay", "func_02036d28", "FS_SetDefaultDMA",
                      "Overlay_Install41Callbacks", "Overlay_Clear41Callbacks", "func_02032894",
-                     "func_02033b5c", "func_020358b8", "func_0203641c", "func_ov031_0217796c"):
+                     "func_02033b5c", "func_020358b8", "func_0203641c", "Story_PlayCue"):
             self.hook(name, self.boundary)
         # Match the active pair and heap policy of a running story field.
         for offset, value in ((0, 31), (4, 28), (16, 31), (20, 28), (28, 1), (52, 1)):

@@ -193,6 +193,12 @@ Use `--first race_edge.eur` for the first of five [race placement](formats/race.
 batches. All 19 links check the original and widened roads, plus the failure
 path when only the object moves. Test the separate PAC build with `--rom`.
 
+For a [dialogue confirmation edit](formats/rpg_ws.md#change-the-dialogue-confirmation-sound),
+run `tools/check_story_sound.py` on the affected links. Use
+`--menu-cue` for the 0x4A example. Run `tools/check_melonds_race.py`
+with `--confirm-caption` to check the return from Klaus's line without
+driving a race. This checks pixels only.
+
 Use `--first story_writes` to prioritize the [new script command](formats/rpg_ws.md#insert-a-write-before-a-wait).
 This job checks the write and credits save in seven languages on the reference,
 `shift-ov031` and `shift-handoff` links. Use the example's `--write-rom` command

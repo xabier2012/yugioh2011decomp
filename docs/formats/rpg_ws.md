@@ -1840,6 +1840,50 @@ edit read the new transform in 72 cases and the new strings in 168.
 Restoring the CSV and JSONL files and running `ninja pac-sha1`
 reproduced the base ROM.
 
+#### Change the dialogue confirmation sound
+
+In [story_caption.c](../../src/ov031/story_caption.c), change
+`CAPTION_CONFIRM_CUE` from `0x105` to `0x4A` to request the same cue
+as a choice menu. This affects field dialogue throughout overlay 31.
+Leave [Story_PlayCue](../../src/ov031/story_sound.c) alone to preserve
+the other callers. No changes to the sound archive are needed.
+
+Run the first two commands before editing. Run the rest after editing.
+
+```sh
+ninja sha1
+python tools/check_story_sound.py build/eur
+# Change CAPTION_CONFIRM_CUE to 0x4A here.
+ninja mod
+python tools/check_story_sound.py build/eur/mod --menu-cue
+python tools/check_story_cursor.py build/eur/mod
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --confirm-caption
+```
+
+Restore `0x105`, run `ninja mod sha1` and repeat the ARM sound check
+on `build/eur/mod` without `--menu-cue`. The smaller constant saves a
+four-byte literal in the edited build. The replay follows symbols as
+the later code moves, including `Story_PlayCue` from 0x0217796C to
+0x02177968.
+
+At 0x02174A8C, A, B or an accepted touch can advance the dialogue.
+Only field mode 14 requests the cue. A nonzero next byte keeps the
+panel and restarts printing at line zero. The terminator closes the
+page and restores field mode 1. The ARM check also exercises idle,
+Select, blocked touch, a different field mode, panel and page clears,
+the character tick (0x104) and the cursor request (0x49).
+
+The replay supplies both lookup tables from `sound/ds_data_hed.sdat`.
+With bit 14 set at 0x021273E8 + 8, the first library call at
+0x02034B80 reaches 0x02034500 with 0x09300105 or 0x0930004A.
+With the bit clear it skips that dispatch. The four subsequent calls
+still receive the selected ID. The replay intercepts the dispatch,
+those four calls, sound update and VBlank. On Windows, the melonDS
+check resumes a temporary English save, verifies Klaus's line 52,
+presses A and checks the map and the cleared text area. These checks
+establish the request and the visual return. Audible output remains
+unverified.
+
 #### Page breaks in dae05
 
 **Verified in the linked code.** At 0x02174968 the reader advances

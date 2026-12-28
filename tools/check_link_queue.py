@@ -575,7 +575,104 @@ def check_prompts(root, skip_rematch):
     expect("no four-player prompt", (events, marker(), m.words(work + 0x96C, 2)), ([], 2, (0, 0)))
 
 
-def data_delivery(root, directed, strict):
+class TrophyDisplay:
+    """Keep the formatter, tilemap and tile clear live. Supply BG1 memory and stop at glyph drawing."""
+
+    def __init__(self, menu):
+        self.menu = menu
+        self.m = m = menu.machine
+        self.values = m.addr["gDuelSetup"] + 0x2DC
+        self.language = m.addr["gTextState"] + 9 * 4
+        self.events = []
+        self.maps = (0x02380000, 0x02381000)
+        self.tiles = (0x02384000, 0x02388000)
+        self.targets = {"G2S_GetBG1ScrPtr": self.maps[0], "G2_GetBG1ScrPtr": self.maps[1],
+                        "G2S_GetBG1CharPtr": self.tiles[0], "G2_GetBG1CharPtr": self.tiles[1]}
+        for name in (*self.targets, "TextPage_DrawOutlined"):
+            pc = m.addr[name]
+            m.cpu.hook_add(UC_HOOK_CODE, self.observe, name, begin=pc, end=pc)
+
+        for local in range(4):
+            m.store(m.addr["gDuelSetup"] + 0x464, local)
+            for player in range(4):
+                slot = m.call("DuelMenu_GetPlayerSlot", menu.work, player, thumb=False)
+                expect("menu slot", slot, player ^ (local & 1))
+                for name, targets in (("DuelMenu_GetPlayerTilemap", self.maps), ("DuelMenu_GetPlayerTiles", self.tiles)):
+                    expect(name, m.call(name, menu.work, player, thumb=False), targets[player & 1])
+
+        for invalid in (4, ERROR):
+            expect("out-of-range position", m.call("DuelMenu_GetPlayerSlot", menu.work, invalid, thumb=False), menu.work)
+
+        # Exercise both pairs, both screens and the alternate row for even players.
+        for player in range(4):
+            for alternate in (0, 1):
+                self.prepare(1, 0, 65535)
+                m.store(m.addr["data_ov007_0215faf0"] + 4, alternate)
+                m.call("DuelMenu_DrawTrophyValue", menu.work, player, thumb=False)
+                self.verify_draw(player, self.original[player ^ 1], alternate)
+        m.store(m.addr["data_ov007_0215faf0"] + 4, 0)
+
+    def observe(self, cpu, pc, size, name):
+        if name == "TextPage_DrawOutlined":
+            page, text, dest, x = (cpu.reg_read(reg) for reg in ARGS)
+            y, height = self.m.words(cpu.reg_read(UC_ARM_REG_SP), 2)
+            number = bytes(cpu.mem_read(text, 8)).split(b"\0", 1)[0]
+            self.events.append((page, number, dest, x, y, height, self.m.words(self.language, 1)[0]))
+        cpu.reg_write(ARGS[0], self.targets.get(name, 0))
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    def prepare(self, local, marker, old):
+        m = self.m
+        self.events.clear()
+        m.store(m.addr["gDuelSetup"] + 0x464, local)
+        m.cpu.mem_write(m.addr["gLinkRematchState"], bytes([marker]))
+        self.slot = local ^ 1
+        self.original = [111, 222, 333, 444]
+        self.original[self.slot] = old
+        m.cpu.mem_write(self.values, struct.pack("<4H", *self.original))
+        self.lang = 6 if local else 2
+        m.store(m.addr["gSaveProfile"] + 0x2438, self.lang << 8)
+        m.call("Font_SetLanguage", self.lang)
+        self.profile = bytes(m.cpu.mem_read(m.addr["gSaveProfile"], 0x3338))
+        for tilemap, tiles in zip(self.maps, self.tiles):
+            m.cpu.mem_write(tilemap, b"\xAA" * 0x800)
+            m.cpu.mem_write(tiles, b"\xAA" * 0x4000)
+
+    def verify(self, value, sync):
+        m = self.m
+        expected = self.original.copy()
+        redraw = sync and value != expected[self.slot]
+        if redraw:
+            expected[self.slot] = value
+        expect("duel values", struct.unpack("<4H", m.cpu.mem_read(self.values, 8)), tuple(expected))
+        self.verify_draw(1, value if redraw else None, 0)
+        m.cpu.mem_write(m.addr["gLinkRematchState"], b"\0")
+
+    def verify_draw(self, player, value, alternate):
+        m = self.m
+        events = []
+        engine = player & 1
+        first = 0x1B0 if player < 2 else 0x1D0
+        row = (9, 9, 19, 19)[player] + (2 if alternate and engine == 0 else 0)
+        if value is not None:
+            events.append((m.addr["gTextPage"], str(value).encode(), self.tiles[engine] + first * 32,
+                           6, 3, 12, 1 if self.lang == 6 else self.lang))
+        expect("trophy digits", self.events, events)
+        for side in range(2):
+            tilemap = bytearray(b"\xAA" * 0x800)
+            tiles = bytearray(b"\xAA" * 0x4000)
+            if value is not None and side == engine:
+                for line in range(2):
+                    start = first + line * 16
+                    struct.pack_into("<16H", tilemap, (row + line) * 64 + 20, *range(start, start + 16))
+                tiles[first * 32:first * 32 + 0x400] = bytes(0x400)
+            expect("BG1 map", m.cpu.mem_read(self.maps[side], len(tilemap)) == tilemap, True)
+            expect("BG1 clear", m.cpu.mem_read(self.tiles[side], len(tiles)) == tiles, True)
+        expect("restored language", m.words(self.language, 1), (self.lang,))
+        expect("unchanged profile", m.cpu.mem_read(m.addr["gSaveProfile"], len(self.profile)) == self.profile, True)
+
+
+def data_delivery(root, directed, strict, keep_on_decline):
     """Run a parent and two children through the duel API with simulated SDK port events."""
     tx, first, second = Sender(root), Receiver(root), Receiver(root)
     children = (first, second)
@@ -720,11 +817,34 @@ def data_delivery(root, directed, strict):
         expect("one broadcast", len(tails), 1)
         packed(4, 4, struct.pack("<3H", command, value, 0x7654) + tails.pop())
 
-    for selection in (0, 1):
+    # Each child is a separate two-player fixture. The wire value is
+    # the low halfword from the parent's profile, even on a decline.
+    displays = [TrophyDisplay(menu) for menu in menus]
+    for marker, selection, old in ((0, 0, 123), (1, 0, 123), (2, 0, 123), (9, 0, 123),
+                                   (9, 0, 0x7654), (9, 1, 123), (255, 1, 123)):
         parent.reply(selection)
         transfer(4, 1 - selection)
-        for peer, menu in enumerate(menus, 1):
-            menu.check_reply(1 - selection, not directed or peer == 2, strict)
+        for local, display in enumerate(displays):
+            delivered = not directed or local == 1
+            display.prepare(local, marker, old)
+            display.menu.check_reply(1 - selection, delivered, strict)
+            display.verify(0x7654, delivered and marker >= 2 and not (keep_on_decline and selection))
+
+    # Only reply zero is a decline. A choice carrying zero, a noncanonical
+    # reply and an unknown command all reach the original profile check.
+    for command, answer, number in ((1, 0, 0), (4, 2, 65535), (77, 0, 10000)):
+        send(4, 4, struct.pack("<4H", command, answer, number, 0))
+        expect("synthetic fourth halfword", tails.pop(), bytes(2))
+        for local, display in enumerate(displays):
+            delivered = not directed or local == 1
+            display.prepare(local, 9, 123)
+            menu = display.menu
+            if command == 4:
+                menu.check_reply(answer, delivered, strict)
+            else:
+                menu.reset()
+                expect("read data", menu.machine.call("DuelMenu_ReceiveMessages", menu.work, thumb=False), 1)
+            display.verify(number, delivered)
 
     for slot in (2, 1, 0):
         tx.store(tx.addr["gDuelSetup"] + 0x464, slot)
@@ -754,6 +874,7 @@ def data_delivery(root, directed, strict):
     first.store(first.addr["gDuelSetup"] + 0x464, 0)
     menu = menus[0]
     menu.reset()
+    displays[0].prepare(0, 9, 123)
     first.store(menu.state + 0x164, 0)
     for count, command in enumerate((4, 3, 3, 3)):
         send(1, 4, struct.pack("<4H", command, 1, 0, 0))
@@ -762,6 +883,7 @@ def data_delivery(root, directed, strict):
         expect("no reply flag", first.words(menu.state + 0x70, 1), (0,))
         expect("ready count", first.words(menu.state + 0x164, 1), (count,))
         expect("ready threshold", first.words(menu.state + 0x6C, 1), (int(count == 3),))
+    displays[0].verify(0, False)
     for machine in (tx, *children):
         machine.retire_task()
 
@@ -894,8 +1016,10 @@ def main():
     parser.add_argument("--duel-menu", action="store_true", help="run only duel message delivery and menu checks")
     parser.add_argument("--prompts-only", action="store_true", help="run only duel and rematch prompt selection")
     parser.add_argument("--no-mode2-rematch", action="store_true", help="expect link mode 2 to skip rematches")
+    parser.add_argument("--keep-on-decline", action="store_true", help="keep the previous trophy value on reply zero")
     args = parser.parse_args()
-    if args.prompts_only and (args.duel_menu or args.guard or args.direct_only or args.tag4_peer2 or args.strict_reply):
+    if args.prompts_only and (args.duel_menu or args.guard or args.direct_only or args.tag4_peer2 or
+                              args.strict_reply or args.keep_on_decline):
         parser.error("--prompts-only skips the queue and reply checks")
     if args.duel_menu and (args.guard or args.direct_only):
         parser.error("--duel-menu skips the capacity and assignment checks")
@@ -905,9 +1029,10 @@ def main():
             print(f"{root} OK: duel prompt, mode 2 rematch {'skipped' if args.no_mode2_rematch else 'offered'}")
             continue
         if args.duel_menu:
-            data_delivery(root, args.tag4_peer2, args.strict_reply)
+            data_delivery(root, args.tag4_peer2, args.strict_reply, args.keep_on_decline)
             print(f"{root} OK: duel menu, {'peer 2' if args.tag4_peer2 else 'both children'}, "
-                  f"{'strict' if args.strict_reply else 'original'} replies")
+                  f"{'strict' if args.strict_reply else 'original'} replies, "
+                  f"trophy {'kept on decline' if args.keep_on_decline else 'sync'}")
             continue
         check_send(root)
         check_serial(root)
@@ -917,7 +1042,7 @@ def main():
         for target in (2, 3, 4):
             first_delivery(root, target, args.direct_only)
         full_ring(root, args.guard)
-        data_delivery(root, args.tag4_peer2, args.strict_reply)
+        data_delivery(root, args.tag4_peer2, args.strict_reply, args.keep_on_decline)
         result = "preserved" if args.guard else "hidden"
         print(f"{root} OK: send fragments, serial reassembly, receive wrap, two control targets, "
               f"assignment {result} at exact capacity, "

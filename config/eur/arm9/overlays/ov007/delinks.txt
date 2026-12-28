@@ -8,3 +8,11 @@
 src/ov007/duel_messages.c:
     complete
     .text       start:0x021538d4 end:0x02153c38
+
+src/ov007/duel_trophy.c:
+    complete
+    .text       start:0x0215402c end:0x0215418c
+
+src/ov007/duel_players.c:
+    complete
+    .text       start:0x021545c4 end:0x021546a8

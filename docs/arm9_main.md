@@ -947,6 +947,50 @@ verify live peers, rendering or the rest of the return path.
 Restore the original three lines inside the condition, run `ninja sha1 mod`
 and repeat `python tools/check_link_queue.py build/eur/mod --prompts-only`.
 
+#### Keep the trophy value on a decline
+
+In the two-player menu, a message can change the number beside the
+opponent's trophy even if it declines a rematch. The receiver checks the
+third halfword before dispatching the command. It writes the opponent's
+slot in `gDuelSetup.values` and redraws only when the number changes.
+The sender takes the low 16 bits of its own profile word at +0xC4.
+This is the same display field used for [shop opponents](formats/opponents.md#change-the-number-beside-narumis-trophy).
+
+Start with `ninja sha1` and `python tools/check_link_queue.py build/eur --duel-menu`.
+In [DuelMenu_ReceiveMessages](../src/ov007/duel_messages.c), replace
+the opening line of the rematch state check with these two lines.
+
+```c
+        if (gLinkRematchState >= LINK_REMATCH_PENDING &&
+            !(data[0] == MENU_REPLY && data[1] == 0)) {
+```
+
+```sh
+ninja mod
+python tools/check_link_queue.py build/eur/mod --duel-menu --keep-on-decline
+```
+
+The example grows the receiver from 616 to 640 bytes. With marker 9
+and an old value of 123, the sender's 0xABCD7654 normally produces
+the decimal string `30292` on acceptance and refusal. The edit keeps
+123 on refusal and still requests GAME 1628. Acceptance still draws
+30292. A repeated value does not redraw. Markers 0 and 1 skip the
+update. A choice carrying zero, an unknown command, and a reply of 2
+still synchronize the number. The separate [strict reply check](#ignore-invalid-duel-replies)
+runs after this decision.
+
+The ARM test runs the queues, slot mapping, formatter, tilemap fill
+and tile clear. For position 1 it checks two rows of 16 entries starting
+at BG1 map offset 0x254, tiles 0x1B0–0x1CF, the 0x400-byte clear and
+the decimal string passed to the draw call. It also checks the temporary
+English font choice for Korean and the restored language. The local
+save profile stays unchanged. BG1 addresses are supplied by the test,
+glyph drawing is intercepted and the radio is simulated. This does
+not verify the rendered screen or a live multiplayer session.
+
+Restore the original condition, run `ninja sha1 mod`, then repeat
+`python tools/check_link_queue.py build/eur/mod --duel-menu`.
+
 #### Ignore invalid duel replies
 
 The prompt in overlay 7 asks about a duel (GAME 1627) or a rematch

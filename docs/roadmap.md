@@ -208,8 +208,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    and [filter duel replies](arm9_main.md#ignore-invalid-duel-replies)
    in overlay 7. [Skip the rematch](arm9_main.md#skip-rematches-in-link-mode-2)
    from main and check the initial invitation separately in ARM.
-   Next, recover the inner queue reader and check the
-   rematch prompt and departure notice in a live session.
+   [Keep the previous trophy value](arm9_main.md#keep-the-trophy-value-on-a-decline)
+   on a decline and check both display engines. Next, recover the
+   inner queue reader and check the rematch prompt, trophy digits and
+   departure notice in a live session.
    Verify the wait after a failed scan and
    retirement with two live peers.
    Check whether long words can exceed a page in play.

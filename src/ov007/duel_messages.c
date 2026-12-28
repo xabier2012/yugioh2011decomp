@@ -41,11 +41,6 @@ typedef struct {
 
 extern DuelMessages sDuelMessages;
 
-BOOL DuelMenu_IsLinked(DuelMenu *menu);
-BOOL DuelMenu_HasExpectedPlayers(DuelMenu *menu);
-s32 DuelMenu_GetPlayerSlot(DuelMenu *menu, s32 player);
-void func_ov007_0215402c(DuelMenu *menu, s32 player);
-
 BOOL DuelMenu_ReceiveMessages(DuelMenu *menu)
 {
     DuelMessages *messages;
@@ -119,7 +114,7 @@ BOOL DuelMenu_ReceiveMessages(DuelMenu *menu)
             value = data[2];
             if (value != gDuelSetup.values[DuelMenu_GetPlayerSlot(menu, 1)]) {
                 gDuelSetup.values[DuelMenu_GetPlayerSlot(menu, 1)] = value;
-                func_ov007_0215402c(menu, 1);
+                DuelMenu_DrawTrophyValue(menu, 1);
             }
         }
         switch (data[0]) {

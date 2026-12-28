@@ -168,7 +168,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x02335830–0x02335A84, 0x02346CA0–0x02346FA8, 0x023804D0–0x0238059C | Game | [Rule lookup and callback dispatch](#ai-rule-lists), scanning and candidate stack operations. |
 | Overlay 6 | 0x02156B88–0x02156E90, 0x02159C70–0x02159C9C, 0x02159CC4–0x02159CE4, 0x02164D18–0x02164FD4 | Game | [Duelist export](#duelist-transfers), record and deck tables and slot indices. |
 | Overlay 6 | 0x021574E4–0x02157FA8, 0x0215A350–0x0215ADFC, 0x021883C4–0x0218861C | Game | [Paired and profile deck checks](shift.md#deck-checks-in-overlay-6) call the list validator from three ARM functions. |
-| Overlay 7 | 0x0214EAB8–0x0214EF50, 0x021538D4–0x02153C38, 0x0215463C–0x02154660 | Game | [Duel menu update, message exchange and connection checks](#link-duel-messages). The receiver and two senders link from C. |
+| Overlay 7 | 0x0214EAB8–0x0214EF50, 0x021538D4–0x02153C38, 0x0215402C–0x0215418C, 0x021545C4–0x021546A8 | Game | [Duel menu update, messages, player ordering and trophy values](#link-duel-messages). Nine functions link from C. The menu update remains in an original object. |
 | Overlay 7 | 0x0215AD70–0x0215AF8C | Game | [Duelist import](#duelist-transfers) with an optional named deck. |
 | Overlay 13 | 0x0214EA58–0x0214EB28, 0x02151688–0x02151798 | Game | Gender selection and four preview routines read [duelist colors](#duelist-colors) for the profile and overlay 1. |
 | Overlay 16 | 0x02151B00–0x02151B20 | Game | The [transition entry point](../src/ov016/transition.c) passes game-specific overlay IDs and an overlay 31 callback to main. |
@@ -498,9 +498,20 @@ check the link mode and player count. With one player the message
 remains queued. With two players and `gGameState + 0xBBC` zero,
 the call at 0x02153A30 requests tag 4. For command 4, the halfword
 at payload offset 2 becomes the word at 0x0215F5D8 + 0x60. The word
-at +0x70 and the byte at work offset 0x9E5 become 1. The test keeps
-the byte `gLinkRematchState` at 0x02122918 zero and skips the optional
-profile update from offset 4, which requires a value of at least 2.
+at +0x70 and the byte at work offset 0x9E5 become 1. When
+`gLinkRematchState` at 0x02122918 is at least 2, the game first
+compares the value at payload offset 4 with the opponent's trophy
+number. See [how to limit updates](arm9_main.md#keep-the-trophy-value-on-a-decline).
+
+[Player ordering and BG1 selection](../src/ov007/duel_players.c)
+link 228 bytes with seven relocations. Positions 0–3 map to
+`position ^ (playerSlot & 1)`. The display engine follows position
+parity, independently of the slot. The [trophy renderer](../src/ov007/duel_trophy.c)
+links 352 bytes with 16 relocations. The direct ARM checks cover both
+pairs and both settings of the layout word at 0x0215FAF4. When set,
+it moves even positions down two rows. The game accesses it through
+the preceding symbol at 0x0215FAF0. The surrounding object is still opaque.
+
 The [menu receiver and two senders](../src/ov007/duel_messages.c)
 link 868 bytes with 19 relocations. The update at 0x0214EAB8 remains
 in an original object. With the local prompt closed, the branch at

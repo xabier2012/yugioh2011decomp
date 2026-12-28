@@ -99,6 +99,8 @@ For [rematch eligibility](arm9_main.md#skip-rematches-in-link-mode-2), run
 For [menu replies](arm9_main.md#ignore-invalid-duel-replies), use
 `python tools/check_link_queue.py build/eur --duel-menu` to skip
 unrelated queue tests. Add `--strict-reply` only on the edited link.
+The same test checks player slots and both BG1 maps. Add `--keep-on-decline`
+for the [trophy edit](arm9_main.md#keep-the-trophy-value-on-a-decline).
 In a full run,
 `--first link_queue.eur` only changes the order of the five batches
 covering 19 links. The baseline accepts broadcast assignments and

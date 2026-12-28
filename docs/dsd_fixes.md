@@ -1569,6 +1569,24 @@ ends at 0x022754E0. The comparison covers all 1,389 pointer relocations
 and the 12 relocations of the three functions at 0x02243F38–0x0224401C.
 The last word at 0x02244018 is the byte offset of the count field.
 
+## Overlay 3 field target filters
+
+The adjacent callbacks have zero sizes in the initial symbol list.
+Each ends with a mask literal. Set their bounds before splitting out
+`src/ov003/duel_field_targets.c`.
+
+```sh
+python tools/dsd_fix.py merge-function ov003 0x021db3bc 0x021db3cc
+python tools/dsd_fix.py merge-function ov003 0x021db3cc 0x021db3dc
+python tools/dsd_fix.py merge-function ov003 0x021db3dc 0x021db3ec
+```
+
+Add Thumb BL relocations at 0x021DB3C0, 0x021DB3D0 and 0x021DB3E0
+to `Duel_CheckFieldTargetMask` at 0x021D6E40 in the same overlay.
+The existing 25 Thumb pointers include 23 effect rows and two literals
+at 0x021D985C and 0x021DE4FC. Preserve them when the
+[unit grows](shift.md#limit-typhoon-to-set-cards).
+
 ## Overlay 3 Last Turn callbacks
 
 The lookup at 0x0224A118 searches tables of 24-byte records. The row at

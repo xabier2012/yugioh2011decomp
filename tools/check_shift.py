@@ -1973,6 +1973,8 @@ DUEL_CLOCK_CODE = (
     (0x021F591C, 0x021F5966), (0x021F596C, 0x021F59C8),
     (0x02214DC0, 0x02214DE6), (0x02214DE8, 0x02214E02),
     (0x02214E0C, 0x02214EC6), (0x02259B88, 0x02259BC8),
+    # Spell/trap destruction, spell/trap return and Major Riot. Each mask follows its callback.
+    (0x021DB3BC, 0x021DB3C6), (0x021DB3CC, 0x021DB3D6), (0x021DB3DC, 0x021DB3E6),
     # Last Turn callbacks, effect lookup, field scans and selected card.
     # Skip the inline switch tables and the lookup's two internal literal pools.
     (0x021CF75C, 0x021CF768), (0x021D2FC4, 0x021D3148),

@@ -17577,6 +17577,9 @@ from:0x021db1bc kind:load to:0x0229ac94 module:overlay(3)
 from:0x021db288 kind:thumb_call to:0x020230ac module:main
 from:0x021db2c4 kind:load to:0x0229ac94 module:overlay(3)
 from:0x021db2cc kind:load to:0x0229acce module:overlay(3)
+from:0x021db3c0 kind:thumb_call to:0x021d6e40 module:overlay(3)
+from:0x021db3d0 kind:thumb_call to:0x021d6e40 module:overlay(3)
+from:0x021db3e0 kind:thumb_call to:0x021d6e40 module:overlay(3)
 from:0x021db44a kind:thumb_call to:0x020230ac module:main
 from:0x021db474 kind:load to:0x0229ac94 module:overlay(3)
 from:0x021db4e4 kind:load to:0x0229ac94 add:0x44 module:overlay(3)

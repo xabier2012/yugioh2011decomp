@@ -41,6 +41,7 @@ def test_first_spell_uses_opponent_fixture(tmp_path, monkeypatch, spell, salida,
     ["--salida", "--first-spell", "fusion", "--reply-rom", "other.nds", "--fusion-rom", "two.nds"],
     ["--salida", "--first-spell", "fusion", "--reply-rom", "other.nds", "--prefer-dragon"],
     ["--salida", "--first-spell", "fusion", "--prefer-dragon"],
+    ["--salida", "--first-spell", "fusion", "--set-only"],
     ["--salida", "--first-spell", "fusion", "--fusion-rom", "other.nds", "--fusion-top", "queen"],
     ["--salida", "--first-spell", "reinforcement", "--fusion-rom", "other.nds"],
     ["--salida", "--fusion-top", "king"],
@@ -56,11 +57,12 @@ def test_first_spell_requires_correct_opponent(monkeypatch, flags):
     assert exc.value.code == 2
 
 
-def test_turn_two_uses_edited_player_deck(tmp_path, monkeypatch):
+@pytest.mark.parametrize("extra", [[], ["--set-only"]])
+def test_turn_two_uses_edited_player_deck(tmp_path, monkeypatch, extra):
     (tmp_path / "yugioh2011_eur.nds").write_bytes(b"fixture")
     edited = tmp_path / "edited.nds"
     monkeypatch.setattr("sys.argv", ["check", "emu", str(tmp_path), "--salida", "--first-spell", "fusion",
-                                    "--reply-rom", str(edited)])
+                                    "--reply-rom", str(edited), *extra])
     monkeypatch.setattr(shop.pac, "nitrofs_files", lambda data: {shop.DECK: b"original"})
     monkeypatch.setattr(shop, "reply_files", lambda *args: ({shop.DECK: b"changed"}, shop.TYPHOON))
     monkeypatch.setattr(shop.pac, "parse_pac", lambda data: [(shop.PLAYER, data)])
@@ -73,6 +75,7 @@ def test_turn_two_uses_edited_player_deck(tmp_path, monkeypatch):
     assert check.call_args.args[2] == edited
     assert check.call_args.kwargs["fusion_top"] == "queen"
     assert check.call_args.kwargs["reply"] == shop.TYPHOON
+    assert check.call_args.kwargs["set_only"] == bool(extra)
 
 
 def test_tile_taps_keep_their_screen_coordinates(monkeypatch):

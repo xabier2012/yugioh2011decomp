@@ -32,6 +32,7 @@ s32 Duel_FindHandInstance(s32 side, u32 instance);
 BOOL Duel_CanBanishFromGraveyard(s32 side, s32 owner);
 BOOL Duel_IsTargetProtectedFromSource(DuelEffectSource *source, s32 side, s32 slot);
 void func_ov003_021c3bc8(u16 command, u16 argument, u16 low, u16 high);
+s32 Duel_CheckFieldTargetMask(const DuelEffectSource *source, s32 side, s32 slot, u32 mask);
 BOOL Duel_CheckEffectTarget(DuelEffectSource *source, s32 side, s32 slot);
 s32 Overlay31_RunThreeStages(void);
 

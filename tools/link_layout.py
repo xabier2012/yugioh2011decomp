@@ -83,6 +83,7 @@ def link_layout(script: str, shift: str | None) -> str:
 MOVABLE_TEXT = {
     "duel_field_race.o": ("OV003", 0xD0),
     "duel_slot_effect.o": ("OV003", 0x78),
+    "duel_field_targets.o": ("OV003", 0x30),
     "duel_choice_queue.o": ("OV003", 0x10C),
     "duel_choice_effect.o": ("OV003", 0x94),
     "duel_effect_choice.o": ("OV003", 0x40),

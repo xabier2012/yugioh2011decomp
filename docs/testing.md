@@ -325,6 +325,11 @@ use `--reply-rom` instead of `--fusion-rom` with the original Salida
 deck and a single player deck edit. Keep the story reads unchanged
 for ARM. Fix the turn and seed only for melonDS, which checks the
 drawn spell, its activation and the resulting field and pile counts.
+For [Typhoon's target filter](shift.md#limit-typhoon-to-set-cards), run
+`python tools/check_field_targets.py build/eur/mod` on the original.
+Add `--set-only` to that command and both De-Spell response checks
+after restricting Typhoon. The ARM duel has no legal target. In melonDS
+the AI sets a second card, so Typhoon can still activate.
 
 For the [post-duel route](formats/rpg_ws.md#return-to-the-shop-after-a-win),
 run `python tools/check_shop_return.py build/eur` and use `--after-win memory`

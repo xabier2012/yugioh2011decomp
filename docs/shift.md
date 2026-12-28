@@ -5477,6 +5477,68 @@ python tools/configure.py eur
 python tools/check_salida.py build/eur/mod
 ```
 
+#### Limit Typhoon to set cards
+
+In [duel_field_targets.c](../src/ov003/duel_field_targets.c), replace
+the body of `Duel_CheckSpellTrapDestructionTarget` with the following.
+
+```c
+{
+    u32 mask = TARGET_SPELL_TRAP_ZONE | TARGET_EXCLUDE_SOURCE | TARGET_DESTROY_FLAGS;
+
+    if (source->cid == 4909) {
+        mask |= 0x008;
+    }
+    return Duel_CheckFieldTargetMask(source, side, slot, mask);
+}
+```
+
+The original mask is `0x21440`. Bit `0x008` requires a zero position
+halfword at field record offset 8. Test the source CID because 18 other
+effect rows share this filter, including Breaker the Magical Warrior.
+The separate return filter uses `0xA0040` and Major Riot uses `0x80010`.
+Keep the unknown mask bits intact.
+
+```sh
+ninja mod
+python tools/check_field_targets.py build/eur/mod --set-only
+```
+
+The unit grows from 48 to 64 bytes. All three functions move together.
+The [ARM test](../tools/check_field_targets.py) looks up all 23 effect
+rows and checks both the callbacks and the dispatcher for both players.
+It covers empty zones, the source instance, ordinary monster slots,
+Spell & Trap slots and the field slot. Special cards treated as traps
+in monster slots are outside this fixture.
+
+For a duel, use the [De-Spell replacement and priority swap](#interrupt-future-fusion-on-turn-2)
+with the original story reads. Keep the C edit above.
+
+```sh
+ninja mod pac
+python tools/check_salida.py build/eur/mod --fusion-first --reply-rom build/eur/pac/yugioh2011_eur.nds --set-only
+```
+
+With local inputs after the three Knights go to the graveyard, Future
+Fusion is the only spell on the field. Typhoon loses its activation
+command and stays in hand. Joker enters play on turn 5.
+
+For melonDS, set first turn 1 and seed 201 as in the previous example.
+The AI continues its turn and sets another card beside Future Fusion.
+
+```sh
+ninja mod pac
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --salida --first-spell fusion --reply-rom build/eur/pac/yugioh2011_eur.nds --set-only
+```
+
+On turn 2, the driver tries Future Fusion first, then the set card.
+Sakuretsu Armor becomes the fifth card in Salida's graveyard. Its
+zone empties and Future Fusion remains in the middle zone. Restore
+the original callback and follow the
+[deck, priority and story cleanup](#interrupt-future-fusion-on-turn-2).
+Run `python tools/check_field_targets.py build/eur/mod` without
+`--set-only` to check the original masks.
+
 #### Change the target minimum
 
 Keep the original rule order and decks. In row 34, the third field is

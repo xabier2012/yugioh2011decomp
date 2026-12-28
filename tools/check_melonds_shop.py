@@ -229,7 +229,7 @@ RAVINE_TARGETS = {0x4C47456A: "darkspear", 0x277477B7: "dux"}
 
 def play(root, count, value, first_spell=None, fossil_target=None, ravine_target=None, *, salida=False,
          after_win=None, memory_stars=1, prize_row=None, collect=False, clear_pairs=None, save_next=False,
-         fusion_top=None, prefer_dragon=False, reply=None):
+         fusion_top=None, prefer_dragon=False, reply=None, set_only=False):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     spells = SALIDA_SPELLS if salida else SPELLS
@@ -370,10 +370,10 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 phase = "drawn spell"
         elif phase == "drawn spell":
             title = 0xD9C1731A if reply == TYPHOON else 0xE25328D0
-            if crc((0, 0, 180, 18)) == title:
+            if crc((0, 0, 180, 18)) == title and (not set_only or crc((165, 319, 187, 342)) == 0xB0704F54):
                 expect("three cards in Salida's hand", crc((68, 193, 188, 208)), 0x21FBD678)
                 expect("Future Fusion in the middle zone", crc((117, 217, 138, 242)), 0x7DECBE08)
-                time.sleep(0.9)
+                time.sleep(1.2 if set_only else 0.9)
                 tap_screen(user, hwnd, 176, 139)
                 phase = "select opposing spell" if reply == TYPHOON else "return to hand"
         elif phase == "select opposing spell":
@@ -381,12 +381,22 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 tap_screen(user, hwnd, 126, 113)
                 time.sleep(0.65)
                 tap_screen(user, hwnd, 128, 37)
+                phase = "rejected face-up spell" if set_only else "fifth card in graveyard"
+        elif phase == "rejected face-up spell":
+            if crc((0, 0, 180, 18)) == 0x25079988:
+                time.sleep(1)
+                tap_screen(user, hwnd, 95, 37)
                 phase = "fifth card in graveyard"
         elif phase == "fifth card in graveyard":
             if crc((38, 271, 41, 276)) == 0xCB545F8D and crc((214, 305, 232, 318)) == 0xBE75D8E3:
                 time.sleep(0.7)
                 tap_screen(user, hwnd, 32, 70)
-                phase = "Future Fusion in graveyard"
+                phase = "Sakuretsu Armor in graveyard" if set_only else "Future Fusion in graveyard"
+        elif phase == "Sakuretsu Armor in graveyard":
+            if crc((0, 0, 180, 18)) == 0x6EE36B28 and crc((22, 255, 42, 266)) == 0xAE23B392:
+                expect("empty set zone", crc((81, 218, 108, 243)), 0x6DC8AAF2)
+                expect("Future Fusion still active", crc((117, 217, 138, 242)), 0x7DECBE08)
+                return True
         elif phase == "Future Fusion in graveyard":
             if crc((0, 0, 180, 18)) == 0x25079988 and crc((22, 255, 42, 266)) == 0x38654A3E:
                 return True
@@ -574,7 +584,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
 
 def check(emulator, link, rom, save, count, value, first_spell=None, fossil_target=None, ravine_target=None, *,
           salida=False, after_win=None, memory_stars=1, prize_row=None, board=None, multiplier=1, clear_pairs=None, save_next=False,
-          fusion_top=None, prefer_dragon=False, reply=None):
+          fusion_top=None, prefer_dragon=False, reply=None, set_only=False):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -588,7 +598,8 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
         (root / "test.sav").write_bytes(save)
         play(root, count, value, first_spell, fossil_target, ravine_target, salida=salida,
              after_win=after_win, memory_stars=memory_stars, prize_row=prize_row, collect=board is not None,
-             clear_pairs=clear_pairs, save_next=save_next, fusion_top=fusion_top, prefer_dragon=prefer_dragon, reply=reply)
+             clear_pairs=clear_pairs, save_next=save_next, fusion_top=fusion_top, prefer_dragon=prefer_dragon,
+             reply=reply, set_only=set_only)
         if save_next:
             verify_collection(link, (root / "test.sav").read_bytes(), board, next_sheet=clear_pairs)
         elif board is not None and not clear_pairs:
@@ -613,6 +624,8 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
         result = f", revealed {fossil_target}, deck 33 and six cards" if fossil_target else ""
         if prefer_dragon:
             result = ", Dark Blade the Dragon Knight, deck 32, graveyard 2, top Pitch-Dark Dragon"
+        elif set_only:
+            result = ", turn 2 Typhoon destroyed Sakuretsu Armor, Future Fusion stayed on the field"
         elif reply:
             result = ", turn 2 " + ("Typhoon destroyed Future Fusion" if reply == TYPHOON
                                     else "Giant Trunade cleared the spell zones")
@@ -650,7 +663,10 @@ def main():
     deck.add_argument("--fusion-rom", type=Path, help="PAC build with the two-target Salida deck")
     deck.add_argument("--reply-rom", type=Path, help="PAC build with the player's turn 2 spell")
     parser.add_argument("--prefer-dragon", action="store_true", help="expect Dark Blade the Dragon Knight")
+    parser.add_argument("--set-only", action="store_true", help="expect Typhoon to destroy the set card")
     args = parser.parse_args()
+    if args.set_only and not args.reply_rom:
+        parser.error("--set-only requires --reply-rom")
     if (args.fusion_rom or args.reply_rom) and (args.first_spell != "fusion" or args.fusion_top or args.rom):
         parser.error("deck edits require --salida --first-spell fusion without --fusion-top or --rom")
     if args.prefer_dragon and not args.fusion_rom:
@@ -704,6 +720,8 @@ def main():
     reply = None
     if args.reply_rom:
         files, reply = reply_files(files, link_rom, args.reply_rom)
+        if args.set_only and reply != TYPHOON:
+            parser.error("--set-only requires the Typhoon draw")
         base = args.reply_rom
     if args.fusion_rom:
         files, _ = fusion_files(files, link_rom, args.fusion_rom)
@@ -719,7 +737,7 @@ def main():
     if args.salida:
         check(args.emulator, args.link, base, save, 3, 1240, args.first_spell, salida=True,
               fusion_top="queen" if reply or (args.fusion_rom and not args.prefer_dragon) else args.fusion_top,
-              prefer_dragon=args.prefer_dragon, reply=reply)
+              prefer_dragon=args.prefer_dragon, reply=reply, set_only=args.set_only)
         if args.rom:
             check(args.emulator, args.link, args.rom, save, 0, 1240, salida=True)
         return

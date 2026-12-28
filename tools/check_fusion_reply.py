@@ -39,7 +39,7 @@ def pile(duel, player, offset, count):
     return [(card & 0x3FFF, instance(card)) for card in cards]
 
 
-def choose(duel, current, event, draw, activate, inputs):
+def choose(duel, current, event, draw, activate, inputs, set_only):
     side = duel.word(duel.query + 0x74)
     expect("active player", side, current % 2)
     kind = event[1]
@@ -48,7 +48,7 @@ def choose(duel, current, event, draw, activate, inputs):
     elif kind == 2:
         if current == 2 and not inputs:
             expect("turn 2 draw", pile(duel, duel.players, 0x124, 12)[5], (draw, 12))
-            expect("can activate from hand", duel.call("func_ov003_0224bc40", 0, 11, 5) & 8, 8)
+            expect("can activate from hand", duel.call("func_ov003_0224bc40", 0, 11, 5) & 8, 0 if set_only else 8)
             inputs.append(kind)
             if activate:
                 duel.call(ANSWER, 0, 11, 5, 3)
@@ -74,7 +74,7 @@ def choose(duel, current, event, draw, activate, inputs):
         duel.call(ANSWER, side, 2, 0, 11)
 
 
-def check_reply(duel, draw, activate):
+def check_reply(duel, draw, activate, set_only):
     """Use local controls after Salida has registered the three materials and Joker."""
     player = duel.players
     rival = player + 0xB3C
@@ -92,7 +92,7 @@ def check_reply(duel, draw, activate):
         current = duel.word(duel.duel + 0x40) + 1
         for _, event in step:
             if event[0] == 4:
-                choose(duel, current, event, draw, activate, inputs)
+                choose(duel, current, event, draw, activate, inputs, set_only)
             elif event[0] in (34, 37, 57) or (event[0] == 26 and event[1] & 0x7F in (12, 71, 85)):
                 events.append((current, event))
         if duel.word(duel.query + 0x2C) == 3:
@@ -119,7 +119,7 @@ def check_reply(duel, draw, activate):
         # Trunade gives Salida a seventh card on turn 3. Discard slot 4 at the hand limit.
         materials.append((SPELL, 71) if destroy else (5799, 61))
     else:
-        expect("pass with a legal response", inputs, [2])
+        expect("pass after the draw", inputs, [2])
         expected.extend([
             (3, (37, 0x701, 1, 71)), (5, (37, 0x701, 2, 71)),
             (5, (34, 15, SPELL, 71)), (5, (26, 0x20055, 25, 0x4005)), (5, (57, 0x4005, 85, 0)),

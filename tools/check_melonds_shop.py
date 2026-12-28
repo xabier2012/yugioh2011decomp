@@ -54,7 +54,12 @@ def start(link, deck):
 SPELLS = {0x68E06A09: "fossil", 0x5865F895: "jurassic"}
 
 
-FOSSIL_TARGETS = {0xCCA1D65B: "ptera", 0xFB07FD4A: "gallim", 0x2D6187A7: "stauriko"}
+FOSSIL_TARGETS = {
+    0xCCA1D65B: "ptera",
+    0xFB07FD4A: "gallim",
+    0x2D6187A7: "stauriko",
+    0xC9541D3C: "aeolo",
+}
 
 
 def play(root, count, value, first_spell=None, fossil_target=None):

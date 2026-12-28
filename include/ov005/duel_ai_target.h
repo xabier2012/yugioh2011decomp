@@ -8,7 +8,14 @@ typedef struct {
     /* 0x02 */ u16 cid;
     /* 0x04 */ u8 unk_04[8];
     /* 0x0C */ s16 originalCid;
-    /* 0x0E */ u8 unk_0E[0x2C - 0x0E];
+    /* 0x0E */ s16 referenceStat;
+    /* 0x10 */ u8 unk_10[6];
+    /* 0x16 */ s16 genreDamageOffset;
+    /* 0x18 */ s16 attackThreshold;
+    /* 0x1A */ s16 damageOffset;
+    /* 0x1C */ u8 unk_1C[2];
+    /* 0x1E */ s16 upperThreshold;
+    /* 0x20 */ u8 unk_20[0x2C - 0x20];
 } DuelAITargetWork;
 
 typedef struct {
@@ -17,6 +24,8 @@ typedef struct {
     /* 0x04 */ u8 unk_04[0x300 - 4];
 } DuelAIFallback;
 
+s32 func_ov003_0219c5f8(s32 index);
+BOOL func_ov005_0235a9ec(s32 cid);
 s32 DuelAI_GetCopyLimit(s32 cid);
 BOOL DuelAI_IsPriorityCard(s32 cid, s32 param);
 s32 DuelAI_FindPriorityTarget(DuelAITargetWork *work, BOOL skipMonsters);

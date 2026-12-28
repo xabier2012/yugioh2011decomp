@@ -29,7 +29,7 @@ src/ov005/duel_ai_target_stats.c:
 
 src/ov005/duel_ai_target_score.c:
     complete
-    .text       start:0x0235df74 end:0x0235dfb0
+    .text       start:0x0235ddd4 end:0x0235dfb0
 
 src/ov005/duel_ai_fallback.c:
     complete

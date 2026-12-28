@@ -98,9 +98,9 @@ def test_target_rules_include_duplicate_ids_and_both_special_keys():
 
 
 def test_ai_score_crossings():
-    start = 0x02362000
+    start = 0x0235E000
     growth = 24
-    image = bytearray(0x3000)
+    image = bytearray(0x7000)
     records = {}
     for site, target in AI_SCORE_CALLS:
         offset = site + growth - start

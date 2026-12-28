@@ -415,7 +415,7 @@ goes to the exit at 0x02006E16. The back edge at 0x02006E12 goes
 to 0x02006328. All nine four-byte displacements match the compiled
 object before linking. Its 16 external calls and six address literals
 retain their relocations. The [shift checks](shift.md#repeat-the-relocation-test)
-now cover 160,447 relocations per layout.
+now cover 160,457 relocations per layout.
 
 Other functions in main with internal call relocations include
 `CardInfo_DrawPanel` (1),
@@ -1417,6 +1417,28 @@ The six opening deals exercised 20 sites. After the target minimum rose
 to 17, the retry on seed 282 exposed another 24. The check decodes
 the linked halfwords and requires the original relocation records.
 This list covers those paths only.
+
+## Overlay 5 target scoring calls
+
+Ten Thumb calls after 0x0235DFB0 return to code before that boundary.
+They kept the right displacement in the original layout even without
+relocation records. Add the following entries to overlay 5 in source
+address order, all with kind `thumb_call` and module `overlay(5)`.
+
+| Callee | Target | Call sites |
+| --- | --- | --- |
+| `DuelAI_GetTargetStats` | 0x0235C344 | 0x0235EA90, 0x0236136A |
+| `DuelAI_ScoreTargetStats` | 0x0235DDD4 | 0x0235E034, 0x0235E992, 0x0235E9AA, 0x0236121A, 0x023613B0 |
+| `DuelAI_ScoreTarget` | 0x0235DF74 | 0x02361132, 0x02361502, 0x02361544 |
+
+Decode the two Thumb halfwords in the extracted overlay at each site.
+Check the instructions that set up the arguments. The evaluator takes
+two more stack arguments than its wrapper. At 0x0235E034 the second
+one is −1. The calls at 0x0235E992 and 0x0235E9AA both use mode 0.
+The [shift checker](../tools/check_shift.py) checks these destinations
+in the original layout. The [Fossil Dig experiment](shift.md#limit-the-scoring-change-to-fossil-dig)
+moves the callers by 24 bytes while the targets stay put. Other pairs
+of halfwords resembling calls still need instruction and target checks.
 
 ## Overlay 5 target priority calls
 

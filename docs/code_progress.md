@@ -1934,7 +1934,32 @@ The two single-stat wrappers pass a null pointer for the unused output.
 [The callback](../src/ov005/duel_ai_target_score.c) at 0x0235DF74
 reads the side from the signed low byte of the first halfword in
 `DuelAITargetWork` and passes both values to `DuelAI_ScoreTargetStats`.
-The original object still implements that evaluator.
+The [evaluator](../src/ov005/duel_ai_target_score.c) now links from C
+at 0x0235DDD4. It accounts for 416 bytes and seven relocations. Modes
+0 and 1 call 0x0235CEB0 and 0x0235D86C respectively. Each can change
+both estimates. A nonnegative return is final. Other modes return zero.
+The two mode handlers still link from the original object.
+
+For a negative return, start with ATK or, if negative, DEF. Add five
+for Gigaplant or one for Queen Angel of Roses. Mode 0 checks the
+opposing LP plus a nonnegative offset at +0x1A against positive ATK.
+A second comparison uses +0x16 and requires genre bit 16, except that
+Darklord Edeh Arae checks for zone 14 instead. Either success returns
+the running score plus 400,000. Otherwise the first matching row below
+applies. Offsets refer to signed halfwords in [DuelAITargetWork](../include/ov005/duel_ai_target.h).
+
+| Condition | Result |
+| --- | --- |
+| Positive ATK above +0x1E and +0x1E above +0x18 | Add 300,000 |
+| Positive ATK above +0x18 | [Add 200,000](shift.md#change-the-attack-bonus) |
+| Positive ATK equal to +0x18 | Add 150,000 |
+| +0x0E at least +0x18 | Add 120,000 |
+| Nonnegative DEF and 0x0235A9EC accepts the card | Replace with DEF + 110,000 |
+| Nonnegative DEF at least +0x18 | Replace with DEF + 100,000 |
+
+Clamp the result to at least one, including when no row matches.
+The exact sources of the comparison fields and the meaning of the
+genre bit remain open.
 
 [The fallback](../src/ov005/duel_ai_fallback.c) at 0x023628E0–0x023629E8
 clears 0x300 bytes on entry. Among available rows, finding a card

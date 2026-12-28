@@ -5308,6 +5308,68 @@ python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --first-spe
 Restore `attack, defense`, the level 6 limit and the two story reads.
 Run `ninja mod sha1` to return to the original build.
 
+#### Change the attack bonus
+
+Use the [same four candidates](#change-the-target-scoring-inputs)
+and leave ATK and DEF in their original order. In the
+[general evaluator](../src/ov005/duel_ai_target_score.c), find the
+branch that adds 200,000. Change only its first comparison.
+
+```diff
+-        } else if (attack > 0 && attack > work->attackThreshold) {
++        } else if (attack == 200 && attack > work->attackThreshold) {
+             score += 200000;
+```
+
+This restricts the bonus to **exactly 200 ATK** and keeps the threshold
+test. It applies to every effect using this part of the evaluator.
+The [earlier tiers](code_progress.md#ai-target-scoring-and-fallback)
+still take precedence. Overlay 5 changes at 0x0235DEE0 and 0x0235DEE3
+without moving any code.
+
+| Row | Card | ATK / DEF | Original score | Edited score |
+| ---: | --- | --- | ---: | ---: |
+| 0 | Aeolo | 200 / 200 | 200200 | **200200** |
+| 1 | Second Aeolo | 200 / 200 | Skipped | Skipped |
+| 2 | Stauriko | 500 / 400 | 200500 | 120500 |
+| 3 | Gallim | 1200 / 0 | **201200** | 121200 |
+
+The [ARM test](../tools/check_duel_ai.py) observes the scores before
+weighting and checks the chosen row, the transfer to the hand and the
+remaining deck. Separate probes use one Stauriko with controlled
+inputs of 199, 200 and 201 ATK. They also move the two thresholds
+across 500 ATK. The LP probes in modes 0 and 1 compare attacks
+at 7,999, 8,000 and 8,001 against 8,000 LP with offsets of zero,
+one and −1. Only mode 0 awards 400,000 when the active threshold
+is reached. A negative offset disables that comparison.
+Run with the original story settings and AI minimum.
+
+```sh
+# Set FOSSIL_DIG_MAX_LEVEL to 2 with the original bonus.
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --resolve-fossil 2
+# Apply the comparison above and keep the level limit at 2.
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --resolve-fossil 2 --bonus-200
+# Restore level 6 while keeping the bonus edit.
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --resolve-fossil 6 --bonus-200
+```
+
+At level 6 the immediate selection takes Ptera before scoring.
+For the screen check, set the limit to 2 and apply the
+[fixed deal assignments](#confirm-the-first-spell-in-melonds).
+Run `ninja mod` after each change. Use `--fossil-target gallim`
+with the original comparison. With the new comparison run
+
+```sh
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --first-spell fossil --fossil-target aeolo
+```
+
+Both searches return to six cards in hand and 33 in the deck.
+Restore the original comparison, level 6 and the two story reads.
+Run `ninja mod sha1`.
+
 #### Limit the scoring change to Fossil Dig
 
 The previous edit exchanges the inputs for every caller. To leave other
@@ -5359,7 +5421,9 @@ without the extra branch. Run `ninja mod sha1`.
 58 to 84 bytes. It consumes two alignment bytes, so later code moves
 24 bytes. The overlay image grows by 32 bytes including alignment.
 [Four missing calls](dsd_fixes.md#overlay-5-target-priority-calls)
-had to be relocated. The check covers the fixed deal and the named
+had to be relocated. The test also checks [ten calls to the stat
+reader and scorers](dsd_fixes.md#overlay-5-target-scoring-calls).
+The check covers the fixed deal and the named
 call sites. Other paths through the overlay may still contain calls
 that need relocation before this edit can be used there.
 

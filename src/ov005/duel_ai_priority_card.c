@@ -6,7 +6,6 @@
 #include "card.h"
 
 extern BOOL func_ov005_022da6ec(s32 cid, s32 param);
-extern BOOL func_ov005_0235a9ec(s32 cid);
 extern BOOL func_ov005_0235aa14(s32 cid);
 
 BOOL DuelAI_IsPriorityCard(s32 cid, s32 param)

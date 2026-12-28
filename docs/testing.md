@@ -91,6 +91,9 @@ compare the same four targets with and without `--defense-first` at
 level 2, then keep the flag for the level 6 control. For [the scoped edit](shift.md#limit-the-scoring-change-to-fossil-dig),
 use `--fossil-only` instead at both levels. The test checks the moved
 calls and varies both IDs and the mode independently.
+For the [attack bonus](shift.md#change-the-attack-bonus), use `--bonus-200`
+with `--resolve-fossil 2` and `--resolve-fossil 6`. Check the reveal
+with `--fossil-target aeolo` in the fixed level 2 shop duel.
 Restore the original order, target parameter, level limit, slot
 check, turn and seed before running the full suite.
 

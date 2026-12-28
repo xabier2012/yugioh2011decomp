@@ -42,8 +42,10 @@ keeps the first activation and changes the revealed monster from
 Jurrac Ptera to Jurrac Gallim. [Swapping the scoring inputs](shift.md#change-the-target-scoring-inputs)
 selects Stauriko from the same four targets that normally yield Gallim.
 [An effect-specific branch](shift.md#limit-the-scoring-change-to-fossil-dig)
-now changes that preference only for Fossil Dig in mode 1. Next, recover
-the remaining score adjustments and test another opponent.
+now changes that preference only for Fossil Dig in mode 1. The
+[general score calculation](code_progress.md#ai-target-scoring-and-fallback)
+also links from C. [Change its attack bonus](shift.md#change-the-attack-bonus)
+to select Aeolo. Next, recover the mode handlers and test another opponent.
 
 [Last Turn](shift.md#change-the-last-turn-lp-limit) now has a named LP limit in C.
 The field controller accepts the trap at 1,500 LP in the edited link and leaves

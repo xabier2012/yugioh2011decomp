@@ -2577,6 +2577,7 @@ BOOL Save_WriteRecords3(SaveRecord3 *records) {
     return success;
 }
 
+// The caller reads by slot. Replacement searches again by download code or identity.
 BOOL Save_StoreDownload(s32 unused, void *record, s32 unused2, u32 mode) {
     return Save_WriteDownload(record, 0, mode, FALSE);
 }
@@ -3503,9 +3504,9 @@ BOOL Save_WriteDownload(DuelistWithDeck *data, u8 tag, u32 mode, BOOL preserve) 
 
     if (replace) {
         if (preserve) {
-            data->duelist.retained[0] = saved->data.duelist.retained[0];
-            data->duelist.retained[1] = saved->data.duelist.retained[1];
-            data->duelist.retained[2] = saved->data.duelist.retained[2];
+            data->duelist.resultCounts[0] = saved->data.duelist.resultCounts[0];
+            data->duelist.resultCounts[1] = saved->data.duelist.resultCounts[1];
+            data->duelist.resultCounts[2] = saved->data.duelist.resultCounts[2];
         }
         if (tag == 0) {
             tag = saved->tag;

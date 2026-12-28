@@ -114,6 +114,10 @@ For the [rematch timer](arm9_main.md#shorten-the-rematch-deadline), run
 [shorter confirmation](arm9_main.md#shorten-the-choice-confirmation),
 use `--choice-blink 16` instead. The same check exercises the slide,
 a last-moment decline, notices and download counters with simulated I/O.
+To [reload the results](formats/save.md#limit-downloaded-duel-results), run
+`python tools/check_download_results.py build/eur/mod` on a clean link.
+Use `--limit 99` for the edited link. The check creates its own in-memory
+cartridge and tests both records after a normal and an interrupted write.
 For [menu replies](arm9_main.md#ignore-invalid-duel-replies), use
 `python tools/check_link_queue.py build/eur --duel-menu` to skip
 unrelated queue tests. Add `--strict-reply` only on the edited link.

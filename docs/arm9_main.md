@@ -1034,8 +1034,9 @@ A single-button notice still uses 32 blink updates. The save dialog
 consumes the one-based download request even on a failed read. For
 results 1, 2 and 3 it increments the corresponding byte at offsets
 0x5E through 0x60 in the downloaded duelist, stopping at 255. The check
-compares all 320 bytes passed to `Save_StoreDownload`. Persistence and
-timing between live peers remain unverified.
+compares all 320 bytes passed to `Save_StoreDownload`. A separate
+[download check](formats/save.md#limit-downloaded-duel-results) follows
+the write through a new load. Timing between live peers remains unverified.
 
 Restore 32, run `ninja sha1 mod` and repeat the timer check without
 `--choice-blink`.

@@ -31,7 +31,7 @@ void Duelist_BuildPlayer(Duelist *out) {
     out->unk_31 = SAVE_PROFILE->unk_DF;
     out->unk_32 = SAVE_PROFILE->unk_E0;
     out->unk_62 = SAVE_PROFILE->unk_3318;
-    out->retained[0] = out->retained[1] = out->retained[2] = 0;
+    out->resultCounts[0] = out->resultCounts[1] = out->resultCounts[2] = 0;
     out->unk_5C = 1;
     out->unk_5D = 0;
     out->generation = Save_NextGeneration();
@@ -72,7 +72,7 @@ void Duelist_BuildOpponentWithDeck(s32 participantId, DuelistWithDeck *out) {
     }
     deck->nameLanguage = PROFILE_OPTIONS->language;
     deck->markerCid = status.markerCid;
-    out->duelist.retained[0] = out->duelist.retained[1] = out->duelist.retained[2] = 0;
+    out->duelist.resultCounts[0] = out->duelist.resultCounts[1] = out->duelist.resultCounts[2] = 0;
     out->duelist.unk_5C = 1;
     out->duelist.unk_5D = 0;
 }

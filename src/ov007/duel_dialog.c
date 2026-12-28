@@ -27,6 +27,7 @@ enum {
 #define DIALOG_SLIDE_TICKS 8
 #define DIALOG_NOTICE_BLINK_TICKS 32
 #define DIALOG_CHOICE_BLINK_TICKS 32
+#define DIALOG_DOWNLOAD_COUNT_LIMIT 255
 #define DIALOG_BUTTON_PALETTE 13
 #define DIALOG_BUTTON_HEIGHT 24
 #define DIALOG_OPEN_CUE 92
@@ -95,18 +96,18 @@ BOOL DuelDialog_Update(DuelDialog *dialog)
                 if (*outcome != 0 && Save_ReadDownload((u16)slot, &record, TRUE)) {
                     switch (*outcome) {
                     case 1:
-                        if (record.duelist.retained[0] < 255) {
-                            record.duelist.retained[0]++;
+                        if (record.duelist.resultCounts[0] < DIALOG_DOWNLOAD_COUNT_LIMIT) {
+                            record.duelist.resultCounts[0]++;
                         }
                         break;
                     case 2:
-                        if (record.duelist.retained[1] < 255) {
-                            record.duelist.retained[1]++;
+                        if (record.duelist.resultCounts[1] < DIALOG_DOWNLOAD_COUNT_LIMIT) {
+                            record.duelist.resultCounts[1]++;
                         }
                         break;
                     case 3:
-                        if (record.duelist.retained[2] < 255) {
-                            record.duelist.retained[2]++;
+                        if (record.duelist.resultCounts[2] < DIALOG_DOWNLOAD_COUNT_LIMIT) {
+                            record.duelist.resultCounts[2]++;
                         }
                         break;
                     }

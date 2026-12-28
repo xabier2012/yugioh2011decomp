@@ -232,6 +232,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    from 600 updates to 300 and check simultaneous replies.
    [Shorten confirmation](arm9_main.md#shorten-the-choice-confirmation)
    from 40 updates to 24 while preserving B and single-button notices.
+   [Cap download counters](formats/save.md#limit-downloaded-duel-results)
+   in overlay 7 and reload two records from a simulated cartridge.
+   The overlay 18 dialog still uses 255. Recover its independent check.
+   Trace the live source of the download request and check for duplicate keys.
    [Keep the previous trophy value](arm9_main.md#keep-the-trophy-value-on-a-decline)
    on a decline and check both display engines. Next, recover the
    inner queue reader and check the rematch prompt, trophy digits and

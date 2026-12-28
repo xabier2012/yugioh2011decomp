@@ -739,3 +739,74 @@ stores an id at +0, an eight-byte expiry at +4, the 0x140-byte payload at +0xC
 and a tag at +0x14C. Modes 0 and 1 add 86,400 seconds to the current RTC time.
 Mode 2 leaves the expiry unchanged and mode 3 sets it to the last second of
 2099. Bit 31 of the word at payload +0x34 hides a record from normal listings.
+
+### Limit downloaded duel results
+
+To stop each counter at 99, change `DIALOG_DOWNLOAD_COUNT_LIMIT` from
+255 to 99 in [duel_dialog.c](../../src/ov007/duel_dialog.c). This affects
+the save dialog in overlay 7. The separate dialog in overlay 18 at
+0x02156DDC still increments 99 to 100 and 254 to 255. Existing counts
+above the new limit in overlay 7 stay intact. The three counters are
+bytes, so keep the limit within 0–255.
+
+```sh
+ninja mod
+python tools/check_download_results.py build/eur/mod --limit 99
+```
+
+The check supports the original limit and the example above. Each row
+below starts from the previous row's saved state. The three numbers are
+`Duelist.resultCounts` at payload offsets 0x5E through 0x60.
+
+| Result in `gDuelSetup` | Original | Limit 99 |
+| --- | --- | --- |
+| Starting record | 98, 99, 254 | 98, 99, 254 |
+| 1 | 99, 99, 254 | 99, 99, 254 |
+| 2 | 99, 100, 254 | 99, 99, 254 |
+| 3 | 99, 100, 255 | 99, 99, 254 |
+| 1 | 100, 100, 255 | 99, 99, 254 |
+| 3 | 100, 100, 255 | 99, 99, 254 |
+
+Only the immediate operands of three comparisons change in overlay 7,
+at 0x02154F10, 0x02154F24 and 0x02154F38 in the standard layout.
+Restore 255 and check the original behavior again.
+
+```sh
+ninja sha1 mod
+python tools/check_download_results.py build/eur/mod
+```
+
+#### Which download gets updated?
+
+`DuelDialog_Update` commits the profile and consumes the one-based
+`pendingDownload` request. It reads the requested ID with
+`Save_ReadDownload`. When it writes the changed record,
+[`Save_StoreDownload`](../../src/main/save.c) ignores its ID argument.
+It passes the payload to `Save_WriteDownload` with tag zero, mode 2
+and preservation of the old counters disabled.
+
+The writer scans IDs in ascending order. **The first matching record
+receives the entire payload, including the deck.** Its own tag and expiry
+survive. For example, when the request reads ID 1, the writer can still
+replace ID 0. Keep keys distinct when preparing test saves.
+
+| Incoming key from ID 1 | ID 0 | Destination |
+| --- | --- | --- |
+| Code 20 | Code 10, same identity key | ID 1 |
+| Code 20 | Code 20, different identity key | ID 0 |
+| Code zero | Code zero, different identity key | ID 1 |
+| Code zero | Code zero or 10, same identity key | ID 0 |
+
+These fixtures use type 3 identities. Bits 11–12 of the first word
+select the type. The comparator at 0x0205ADB0 compares the second word
+for this type, even when the third words differ. The test deliberately
+seeds duplicate keys through `Save_WriteFile`. It does not establish
+whether normal downloads can create duplicates.
+
+The ARM check starts at the active save dialog. It uses a simulated
+64 KiB cartridge and intercepts hardware and unrelated profile updates.
+After each result, a fresh CPU receives only the cartridge bytes.
+It runs `Save_Load` and checks both full records, including the other
+deck. Withholding the final directory update after the first result
+restores the previous counters on load. The live download route and
+physical cartridge writes remain untested.

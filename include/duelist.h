@@ -24,7 +24,7 @@ typedef struct {
     /* 0x58 */ u8 options[4];
     /* 0x5C */ u8 unk_5C;
     /* 0x5D */ u8 unk_5D;
-    /* 0x5E */ u8 retained[3]; // preserved when updating a download
+    /* 0x5E */ u8 resultCounts[3]; // indexed by duel result minus one
     /* 0x61 */ u8 unk_61;
     /* 0x62 */ u8 unk_62;
     /* 0x63 */ u8 unk_63;

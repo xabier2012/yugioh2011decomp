@@ -2,7 +2,7 @@
 
 Use the original decks for setup. Empty one or both before the opening draw
 to make the linked engine report a win, loss or draw. Presentation, the
-replay prompt and the memory game itself are outside this ARM check.
+replay prompt and cleanup are skipped. --prizes plays a controlled pair.
 """
 
 import argparse
@@ -22,6 +22,7 @@ from check_deck_redirect import (
 )
 from check_display_cells import ARGS, expect
 from check_duel_opening import MODE
+from check_memory_prizes import check_board, prize_files
 from check_rpg_paths import RETURN, STACK, StoryReplay
 from check_shift import overlays
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R7, UC_ARM_REG_R8, UC_ARM_REG_SP
@@ -78,7 +79,7 @@ def finish(root, recorder, decks, result):
     return fields
 
 
-def transition(story, fields, memory, bonus):
+def transition(story, fields, memory, bonus, prizes):
     cpu, addr = story.cpu, story.addr
     state = addr["gOverlayState"]
     setup = addr["gDuelSetup"]
@@ -101,6 +102,8 @@ def transition(story, fields, memory, bonus):
         start, image = bonus
         cpu.mem_write(start, image)
         cpu.ctl_remove_cache(start, start + len(image))
+        if prizes is not None:
+            check_board(story, prizes)
         cpu.mem_write(state + 0x20, bytes(8))
         # Resume at the transition decision after the memory game's cleanup.
         cpu.reg_write(UC_ARM_REG_R7, 0)
@@ -157,7 +160,7 @@ class Counter(StoryReplay):
 
 
 
-def check(root, files, opponent, route, bonus):
+def check(root, files, opponent, route, bonus, prizes=None):
     story = Encounter(root, files, extra_archives=("deck",))
     decks = story.select(opponent, opponent.stem)
     _, recorder, decks = record_encounter(root, story, decks, 0, SEED)
@@ -175,7 +178,7 @@ def check(root, files, opponent, route, bonus):
         story.cpu.mem_write(effects, saved)
         story.cpu.mem_write(story.addr["gDuelSetup"], story.config)
         fields = finish(root, recorder, decks, result)
-        counter.outcomes[result] = transition(story, fields, not direct and result == 1, bonus)
+        counter.outcomes[result] = transition(story, fields, not direct and result == 1, bonus, prizes)
     counter.story_requests("car01", False)
 
 
@@ -184,14 +187,21 @@ def main():
     parser.add_argument("link", type=Path)
     parser.add_argument("--route", choices=("memory", "shop", "reply"), default="memory")
     parser.add_argument("--rom", type=Path)
+    parser.add_argument("--prizes", action="store_true", help="play a pair, expecting Blue-Eyes for Salida with --rom")
     args = parser.parse_args()
+    if args.prizes and args.route != "memory":
+        parser.error("--prizes requires the memory route")
     rom = (args.link / "yugioh2011_eur.nds").read_bytes()
-    files = return_files(pac.nitrofs_files(rom), args.route, args.rom)
+    base = pac.nitrofs_files(rom)
+    files = prize_files(base, args.rom) if args.prizes else return_files(base, args.route, args.rom)
     start, size, bss = overlays(rom)["ov042"][1:4]
     image = (args.link / "build/arm9_ov042.bin").read_bytes()
     expect("memory overlay size", len(image), size)
     for opponent in (NARUMI, SALIDA):
-        check(args.link, files, opponent, args.route, (start, image + bytes(bss)))
+        check(args.link, files, opponent, args.route, (start, image + bytes(bss)),
+              args.rom is not None if args.prizes else None)
+    if args.prizes:
+        print("Memory OK: both deals, resume, pair, discovery and inventory, Salida", 4007 if args.rom else 5389)
     print(f"{args.link} OK: 2 shop opponents, 6 results and replies, Salida route {args.route}")
 
 

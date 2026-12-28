@@ -655,7 +655,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("race_gimmick", "$python tools/race_gimmick.py build $in $out", description="GIMMICK $out")
     n.rule("pack_pac", "$python tools/pac.py pack $in $directory $out $options", description="PACK $out")
     n.rule("narc", "$python tools/narc.py build $in $out", description="NARC $out")
-    n.rule("rpg_ws", "$python tools/rpg_ws.py build $in $out $extra_lines", description="RPG SCRIPT $out")
+    n.rule("rpg_ws", "$python tools/rpg_ws.py build $in $out $extra_lines $prize_ids", description="RPG SCRIPT $out")
     n.rule("rpg_refs", "$python tools/rpg_refs.py $in --base $baserom --csv $out --replace",
            description="RPG REFERENCES $out")
     n.rule("pack_lz", "$python tools/pac.py pack $in $directory $out $options --raw-list $out.rsp",
@@ -1078,6 +1078,10 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                             if (folder / optional).is_file():
                                 sources.append((folder / optional).as_posix())
                         script_options = {}
+                        prizes = folder / "memory_prizes.csv"
+                        if prizes.is_file():
+                            sources.extend([prizes.as_posix(), ids.as_posix(), "tools/card_prop.py"])
+                            script_options["prize_ids"] = f'--card-ids "{ids.as_posix()}"'
                         extra = extra_lines.get(folder.stem)
                         if extra:
                             sources.extend([extra, "tools/rpg_text.py", "tools/message_text.py",

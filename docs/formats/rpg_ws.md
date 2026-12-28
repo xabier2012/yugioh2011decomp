@@ -3788,6 +3788,68 @@ The driver declines to save the replay. On the original route it stops
 at the Memory Mini Game. On each direct route it checks Salida's line,
 closes it, reopens the counter menu and highlights Duel again.
 
+### Change a memory game prize
+
+**Use an isolated save with no unfinished board for that opponent.**
+Finish the board before changing the prize list or switching builds.
+The game resumes the three saved CIDs even if the script changes.
+On a match, `0x0215D724` searches the six current candidates. If a
+saved CID is missing, the branch at `0x0215D7C0` loops on itself.
+Discovery bits also stay with the slot when its card changes.
+
+In a fresh directory, export the two shop records and verify the
+original build. Use the [project environment](../../INSTALL.md)
+and substitute your path to standalone Windows melonDS 1.1.
+
+```sh
+python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/duel01.lzws ../prize-test/RPG_SCRIPT_J/duel01.lzws
+python tools/configure.py eur --rpg-ws ../prize-test
+ninja sha1 pac-sha1
+python tools/check_shop_return.py build/eur --prizes
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur --after-win memory --prizes
+```
+
+Open `../prize-test/RPG_SCRIPT_J/duel01.lzws/memory_prizes.csv`.
+Change only Salida Noula's `pool_1` from 5389 (Smoke Grenade of the
+Thief) to 4007 (Blue-Eyes White Dragon). Keep both routes on `memory`
+in [shop_duels.csv](#return-to-the-shop-after-a-win).
+
+```csv
+event,opponent,first,middle_1,middle_2,pool_1,pool_2,pool_3
+760,Narumi,5162,8435,8490,7220,5548,4969
+770,Salida Noula,7570,8187,8188,4007,7202,6963
+```
+
+```sh
+ninja pac
+python tools/check_shop_return.py build/eur --prizes --rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur --after-win memory --prizes --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+The six little-endian CIDs occupy record offsets `0x30–0x3B`.
+The dealer at `0x0215D9FC` rolls for the first candidate and then
+each middle candidate. It fills any unoccupied slots from the final
+pool without replacement. Changing a candidate does not guarantee
+a particular deal. Use six distinct collectible CIDs per row.
+Ninja supplies the active `card_intid.bin` to validate them. For
+standalone `rpg_ws.py build`, pass `--card-ids` with that binary
+when changing prizes. Older exports without the CSV still build.
+
+Both checks require the exact example edit when given `--rom`.
+The [ARM check](../../tools/check_memory_prizes.py) controls the
+random draws to select each group of three, snapshots and resumes
+the second deal, and flips a pair for each rival. One tile gives
+nothing. Matching both adds one copy, sets the discovery bit and
+updates the collection flags. The check compares the entire count
+and flag arrays. It skips audiovisual operations and resumes at the
+field transition after cleanup to verify both shop replies.
+
+The [melonDS check](../../tools/check_melonds_shop.py) marks Salida's
+six slots as discovered in a temporary save. After the opening win
+it checks the six displayed rows. Only the fourth name changes.
+It stops before choosing tiles. Restore 5389, run `ninja pac-sha1`
+and restore your previous configure options.
+
 ### Change the memory game level and hints
 
 Overlay 42 reads the current opponent's result byte through

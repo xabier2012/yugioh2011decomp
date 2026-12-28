@@ -507,7 +507,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [Select the route after a win](formats/rpg_ws.md#return-to-the-shop-after-a-win)
    and check Salida's reply and next menu in melonDS. Overlay 42 now
    links the [level and hint rules](formats/rpg_ws.md#change-the-memory-game-level-and-hints)
-   from C. Verify prize selection, collection and the return after a match.
+   from C. [Change a prize](formats/rpg_ws.md#change-a-memory-game-prize)
+   and check both opponents' rewards in ARM. Finish the board and verify the
+   return and saved prize in melonDS.
 5. [All six Forbidden and Limited Lists](formats/cards.md#edit-a-list)
    can be edited in JSON.
 6. [LZ10 and LZ11 members](formats/pac.md#edit-compressed-members) can be

@@ -23,6 +23,7 @@ from check_deck_redirect import (
 from check_display_cells import expect
 from check_melonds_exchange import CHOICES, KEYS, NOTICE, STEPS, STORY, press
 from check_melonds_title import FIRMWARE, HEIGHT, WIDTH, run_window
+from check_memory_prizes import prize_files
 from check_rpg_paths import Replay
 from check_shop_return import return_files
 from check_story_save import LOCK, StorySave
@@ -33,7 +34,7 @@ EXTRA = (211, 215, 234, 248)
 EXTRA_CRC = {9: 0x39722EE4, 3: 0x0B5EDCA8, 0: 0x53302D8D, 15: 0x0237233B}
 
 
-def start(link, deck, *, salida=False):
+def start(link, deck, *, salida=False, show_prizes=False):
     """Return from shopping for Narumi or from event 770 for Salida Noula."""
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
@@ -43,6 +44,9 @@ def start(link, deck, *, salida=False):
         cart.call("Save_InitAppearance")
         cart.call("func_0202df98")
         cart.cpu.mem_write(cart.profile + 0x0C, b"\x01Test\0")
+        if show_prizes:
+            # Mark all six slots of selector 11 as discovered in this private save.
+            cart.cpu.mem_write(cart.profile + 0x28DE + 8, b"\xfc")
         marker, = struct.unpack_from("<H", deck, 12)
         named = struct.pack("<B21sHB3x", 1, b"My Deck", marker, 0) + deck
         cart.cpu.mem_write(cart.profile + 0xEC, named)
@@ -77,7 +81,7 @@ RAVINE_TARGETS = {0x4C47456A: "darkspear", 0x277477B7: "dux"}
 
 
 def play(root, count, value, first_spell=None, fossil_target=None, ravine_target=None, *, salida=False,
-         after_win=None, memory_stars=1):
+         after_win=None, memory_stars=1, prize_row=None):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     phase, row = "Continue", 0
@@ -229,6 +233,10 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 # Five identical star slots, spaced 16 pixels apart on the touch screen.
                 stars = [crc((x, 206, x + 11, 218)) for x in range(22, 96, 16)]
                 expect("memory stars", stars, [0xFC0C105C] * memory_stars + [0x8FEFD83C] * (5 - memory_stars))
+                if prize_row is not None:
+                    rows = [crc((133, y, 233, y + 10)) for y in range(34, 116, 16)]
+                    expect("six prize names", rows, [0x1FEB6DF9, 0x7B457BD0, 0x0C414815,
+                                                     prize_row, 0x854ADC48, 0x893EAD79])
                 return True
         elif phase == "back at counter":
             if crc(CAPTION) == 0xB921E3DE:
@@ -255,7 +263,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
 
 
 def check(emulator, link, rom, save, count, value, first_spell=None, fossil_target=None, ravine_target=None, *,
-          salida=False, after_win=None, memory_stars=1):
+          salida=False, after_win=None, memory_stars=1, prize_row=None):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -267,9 +275,11 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
         )
         (root / "test.sav").write_bytes(save)
         play(root, count, value, first_spell, fossil_target, ravine_target, salida=salida,
-             after_win=after_win, memory_stars=memory_stars)
+             after_win=after_win, memory_stars=memory_stars, prize_row=prize_row)
     if after_win:
         detail = f", stars {memory_stars}" if after_win == "memory" else ""
+        if prize_row is not None:
+            detail += ", six known prizes"
         print(f"{link} melonDS OK: Salida Noula, opening win, no replay, route {after_win}{detail}", flush=True)
         return
     if ravine_target:
@@ -290,6 +300,7 @@ def main():
     parser.add_argument("emulator", type=Path)
     parser.add_argument("link", type=Path)
     parser.add_argument("--after-win", choices=("memory", "shop", "reply"), help="win against Salida with a five-card test deck")
+    parser.add_argument("--prizes", action="store_true", help="check the six known prizes, Blue-Eyes with --rom")
     parser.add_argument("--memory-stars", type=int, choices=range(1, 6), help="expected stars with --after-win memory")
     parser.add_argument("--salida", action="store_true", help="choose Salida Noula at the counter (row 23)")
     parser.add_argument("--rom", type=Path, help="redirect the selected row to Rossi or, with --ravine-target, WCS055_Levatein")
@@ -300,9 +311,11 @@ def main():
     args = parser.parse_args()
     if args.memory_stars is not None and args.after_win != "memory":
         parser.error("--memory-stars requires --after-win memory")
+    if args.prizes and args.after_win != "memory":
+        parser.error("--prizes requires --after-win memory")
     if args.after_win:
-        if bool(args.rom) != (args.after_win != "memory"):
-            parser.error("--after-win needs --rom exactly for shop and reply")
+        if not args.prizes and bool(args.rom) != (args.after_win != "memory"):
+            parser.error("shop and reply need --rom, memory accepts --rom only with --prizes")
         args.salida = True
     if args.salida and (args.status_rom or args.first_spell or args.fossil_target or args.ravine_target):
         parser.error("--salida supports only the base game and an optional --rom redirect to Rossi")
@@ -315,12 +328,17 @@ def main():
     base = args.link / "yugioh2011_eur.nds"
     files = pac.nitrofs_files(base.read_bytes())
     if args.after_win:
-        return_files(files, args.after_win, args.rom)
+        prize_row = None
+        if args.prizes:
+            prize_files(files, args.rom)
+            prize_row = 0xDC4E71E7 if args.rom else 0x375350A1
+        else:
+            return_files(files, args.after_win, args.rom)
         # A controlled opening hand, independent of the shuffle and first player.
         deck = struct.pack("<3I5H170x", 5, 0, 0, *range(4023, 4028))
-        save = start(args.link, deck, salida=True)
+        save = start(args.link, deck, salida=True, show_prizes=args.prizes)
         check(args.emulator, args.link, args.rom or base, save, 3, 1240, salida=True,
-              after_win=args.after_win, memory_stars=args.memory_stars or 1)
+              after_win=args.after_win, memory_stars=args.memory_stars or 1, prize_row=prize_row)
         return
     if args.rom:
         stem = "WCS055_Levatein" if args.ravine_target else ROSSI

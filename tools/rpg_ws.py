@@ -952,12 +952,59 @@ def build_shop_duels(script: Script, code: bytes, data: bytes, stream: TextIO) -
     return bytes(output)
 
 
+# Six discovery bits per opponent. Duplicate CIDs alias the first matching bit.
+PRIZE_FIELDS = ["event", "opponent", "first", "middle_1", "middle_2", "pool_1", "pool_2", "pool_3"]
+PRIZES = struct.Struct("<6H")
+# Card_AddCopies skips Speed World, Speed World 2 and the tokens in sUncollectibleCids.
+UNCOLLECTIBLE = {0xD48, 0xDAC, *range(0xF3C, 0xF58), 0xF59, 0xF5B, *range(0xF5D, 0xF80), *range(0xF81, 0xF88)}
+
+
+def build_memory_prizes(script: Script, code: bytes, data: bytes, stream: TextIO, ids: Path | None) -> bytes:
+    rows = shop_duels(script)
+    if not rows or any(code[ip:ip + 9] != script.code[ip:ip + 9] for _, _, ip, _, _ in SHOP_DUELS):
+        raise ValueError("shop duel calls differ from the template")
+    reader = csv.reader(stream, strict=True)
+    if next(reader, None) != PRIZE_FIELDS:
+        raise ValueError(f"expected CSV header {','.join(PRIZE_FIELDS)}")
+    allowed = None
+    if ids is not None:
+        from card_prop import cids_by_index
+
+        allowed = set(cids_by_index(ids.read_bytes())[1:]) - UNCOLLECTIBLE
+    output = bytearray(data)
+    for line, row in enumerate(reader, 2):
+        try:
+            event, name, *values = row
+            entry = rows.pop(int(event), None)
+            if entry is None or entry[0] != name:
+                raise ValueError("unknown, duplicate or changed shop opponent")
+            offset = entry[1] + 0x30
+            original = PRIZES.unpack_from(script.data, offset)
+            if PRIZES.unpack_from(data, offset) != original:
+                raise ValueError("conflicting memory prizes in data.bin")
+            prizes = tuple(map(int, values))
+            if len(prizes) != 6 or len(set(prizes)) != 6:
+                raise ValueError("expected six distinct prize CIDs")
+            if allowed is None:
+                if prizes != original:
+                    raise ValueError("edited prizes require --card-ids pointing to card_intid.bin")
+            elif not allowed.issuperset(prizes):
+                raise ValueError("unknown or uncollectible prize CID")
+            PRIZES.pack_into(output, offset, *prizes)
+        except ValueError as error:
+            raise ValueError(f"memory_prizes.csv line {line}: {error}") from error
+    if rows:
+        raise ValueError("missing shop opponent in memory_prizes.csv")
+    return bytes(output)
+
+
 def export(source: Path, output: Path, *, paths_only: bool = False, labels_only: bool = False,
            backgrounds_only: bool = False) -> None:
     tree = source.is_dir()
     supplemental = paths_only or labels_only or backgrounds_only
     files = ("code.csv", "data.bin", "paths.csv", "label.csv", "backgrounds.csv", "before_wait.csv",
-             "before_message.csv", "message_if.csv", "race_courses.csv", "race_limits.csv", "shop_duels.csv")
+             "before_message.csv", "message_if.csv", "race_courses.csv", "race_limits.csv",
+             "shop_duels.csv", "memory_prizes.csv")
     if paths_only:
         files = ("paths.csv",)
     elif labels_only:
@@ -1005,6 +1052,11 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
                     writer = csv.writer(stream, lineterminator="\n")
                     writer.writerow(SHOP_FIELDS)
                     writer.writerows((event, row[0], "memory") for event, row in shop.items())
+                with (folder / "memory_prizes.csv").open("x", encoding="utf-8", newline="") as stream:
+                    writer = csv.writer(stream, lineterminator="\n")
+                    writer.writerow(PRIZE_FIELDS)
+                    for event, (name, offset, _) in shop.items():
+                        writer.writerow((event, name, *PRIZES.unpack_from(script.data, offset + 0x30)))
             with (folder / "data.bin").open("xb") as stream:
                 stream.write(script.data)
         for name, fields, rows in (
@@ -1031,7 +1083,8 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
                 writer.writerow([f"0x{offset:04x}", len(raw), raw.decode("shift_jis"), ""])
 
 
-def build(template: Path, folder: Path, output: Path, *, extra: Path | None = None) -> None:
+def build(template: Path, folder: Path, output: Path, *, extra: Path | None = None,
+          card_ids: Path | None = None) -> None:
     listing = folder / "code.csv"
     binary = folder / "data.bin"
     paths = folder / "paths.csv"
@@ -1043,7 +1096,11 @@ def build(template: Path, folder: Path, output: Path, *, extra: Path | None = No
     courses = folder / "race_courses.csv"
     limits = folder / "race_limits.csv"
     shop = folder / "shop_duels.csv"
-    inputs = (template, listing, binary, paths, label, backgrounds, writes, messages, conditions, courses, limits, shop)
+    prizes = folder / "memory_prizes.csv"
+    inputs = (template, listing, binary, paths, label, backgrounds, writes, messages, conditions, courses, limits,
+              shop, prizes)
+    if card_ids is not None:
+        inputs += (card_ids,)
     added = ()
     if extra is not None:
         from rpg_text import EXTRA_START, extra_lines
@@ -1072,6 +1129,9 @@ def build(template: Path, folder: Path, output: Path, *, extra: Path | None = No
     if shop.exists():
         with shop.open(encoding="utf-8-sig", newline="") as stream:
             data = build_shop_duels(script, code, data, stream)
+    if prizes.exists():
+        with prizes.open(encoding="utf-8-sig", newline="") as stream:
+            data = build_memory_prizes(script, code, data, stream, card_ids)
     if courses.exists():
         with courses.open(encoding="utf-8-sig", newline="") as stream:
             data = build_courses(script, code, data, stream)
@@ -1133,6 +1193,7 @@ def main() -> None:
     writer.add_argument("folder", type=Path)
     writer.add_argument("output", type=Path)
     writer.add_argument("--extra-lines", "--home-lines", type=Path, help="allow new hom01 or crs01 messages")
+    writer.add_argument("--card-ids", type=Path, help="card_intid.bin for validating memory prizes")
     args = parser.parse_args()
     if args.command == "registrations":
         list_registrations(args.source, sys.stdout)
@@ -1156,7 +1217,7 @@ def main() -> None:
         export(args.source, args.output, paths_only=args.paths_only, labels_only=args.labels_only,
                backgrounds_only=args.backgrounds_only)
     else:
-        build(args.template, args.folder, args.output, extra=args.extra_lines)
+        build(args.template, args.folder, args.output, extra=args.extra_lines, card_ids=args.card_ids)
 
 
 if __name__ == "__main__":

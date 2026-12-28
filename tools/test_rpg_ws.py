@@ -4,6 +4,7 @@ import csv
 import io
 import struct
 
+import card_prop
 import lz
 import pac
 import pytest
@@ -795,7 +796,7 @@ def shop_template():
     data = bytearray(0x2A90)
     for ip, address, selector in ((0x3C08, 0x2A04, 10), (0x3C11, 0x2A40, 11)):
         struct.pack_into("<BH", code, ip, 0xB8, address)
-        struct.pack_into("<HH", data, address - 8 + 0x2E, selector, 123)
+        struct.pack_into("<7H", data, address - 8 + 0x2E, selector, *range(4010, 4016))
     return ws.Script(b"src\\duel01.ws", 0, bytes(code), bytes(data))
 
 
@@ -1111,3 +1112,74 @@ def test_add_paths_to_existing_subset_and_rebuild(tmp_path):
     assert (
         data.read_bytes() == binary and code_path.read_bytes() == listing_text.encode()
     )
+
+
+@pytest.fixture
+def prize_ids(tmp_path):
+    ids = tmp_path / "card_intid.bin"
+    table = bytearray((card_prop.CID_END - card_prop.CID_FIRST) * 2)
+    for index in range(1, card_prop.RECORD_COUNT):
+        struct.pack_into("<H", table, 2 * (index - 1), index)
+    ids.write_bytes(table)
+    return ids
+
+
+def test_memory_prizes_edit_and_roundtrip(tmp_path, prize_ids):
+    source = tmp_path / "duel01.lzws"
+    source.write_bytes(shop_template().pack())
+    folder = tmp_path / "script"
+    output = tmp_path / "output" / source.name
+    ws.export(source, folder)
+    table = folder / "memory_prizes.csv"
+    header, narumi, salida = table.read_text().splitlines()
+    assert header == "event,opponent,first,middle_1,middle_2,pool_1,pool_2,pool_3"
+    assert narumi == "760,Narumi,4010,4011,4012,4013,4014,4015"
+    assert salida == "770,Salida Noula,4010,4011,4012,4013,4014,4015"
+    ws.build(source, folder, output, card_ids=prize_ids)
+    assert source.read_bytes() == output.read_bytes()
+    table.write_text(f"{header}\n{salida.replace('4013', '4007')}\n{narumi}\n")
+    with pytest.raises(ValueError, match="require --card-ids"):
+        ws.build(source, folder, output)
+    with pytest.raises(ValueError, match="overwrite"):
+        ws.build(source, folder, prize_ids, card_ids=prize_ids)
+    with pytest.raises(ValueError, match="overwrite"):
+        ws.build(source, folder, table, card_ids=prize_ids)
+    routes = folder / "shop_duels.csv"
+    routes.write_text(routes.read_text().replace("Narumi,memory", "Narumi,shop"))
+    ws.build(source, folder, output, card_ids=prize_ids)
+    expected = bytearray(shop_template().data)
+    struct.pack_into("<H", expected, 0x2A6E, 4007)
+    expected[0x2A2A] = 0
+    assert ws.parse(output.read_bytes()).data == expected
+    table.unlink()
+    routes.unlink()
+    ws.build(source, folder, output)
+    assert output.read_bytes() == source.read_bytes()
+
+
+@pytest.mark.parametrize("bad", [0, -1, 65535, 65536, 0xD48, 0xDAC, 0xF40, 0xF87, 8100, 4012, "card"])
+def test_bad_prize_cid(prize_ids, bad):
+    script = shop_template()
+    rows = f"760,Narumi,4010,4011,4012,{bad},4014,4015\n"
+    with pytest.raises(ValueError, match="memory_prizes.csv line 2"):
+        ws.build_memory_prizes(script, script.code, script.data,
+                               io.StringIO(",".join(ws.PRIZE_FIELDS) + "\n" + rows), prize_ids)
+
+
+def test_prize_conflicts(prize_ids):
+    script = shop_template()
+    header = ",".join(ws.PRIZE_FIELDS) + "\n"
+    row = "760,Narumi,4010,4011,4012,4013,4014,4015\n"
+    for text, reason in (("bad", "header"), (header + row, "missing"), (header + row * 2, "duplicate"),
+                         (header + row.replace("Narumi", "other"), "opponent"),
+                         (header + row.replace(",4012", ""), "six distinct")):
+        with pytest.raises(ValueError, match=reason):
+            ws.build_memory_prizes(script, script.code, script.data, io.StringIO(text), prize_ids)
+    data = bytearray(script.data)
+    data[0x2A2C] ^= 1
+    with pytest.raises(ValueError, match="conflicting"):
+        ws.build_memory_prizes(script, script.code, data, io.StringIO(header + row), prize_ids)
+    code = bytearray(script.code)
+    code[0x3C12] ^= 1
+    with pytest.raises(ValueError, match="calls"):
+        ws.build_memory_prizes(script, code, script.data, io.StringIO(header + row), prize_ids)

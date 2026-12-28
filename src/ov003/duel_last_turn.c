@@ -9,13 +9,6 @@
 #define DROP_OFF_EVENT 27
 #define LAST_TURN_LP_LIMIT 1000
 
-typedef struct {
-    /* 0x00 */ u8 unk_00[0xC];
-    /* 0x0C */ s32 lpAdjustment;
-} DuelResponseState;
-
-extern DuelResponseState gDuelResponse;
-
 extern BOOL Duel_CanSendDeckToGraveyard(s32 side);
 
 // A return value of 1 lets the dispatcher run a second check if present.

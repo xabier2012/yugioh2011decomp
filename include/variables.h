@@ -303,6 +303,14 @@ typedef struct {
     /* 0x317C */ s32 selectedZone;
 } DuelState;
 
+typedef struct {
+    /* 0x00 */ s32 selectionStep;
+    /* 0x04 */ u8 unk_04[8];
+    /* 0x0C */ s32 lpAdjustment;
+} DuelResponseState;
+
+extern DuelResponseState gDuelResponse;
+
 extern DuelState gDuelState;
 
 #endif // VARIABLES_H

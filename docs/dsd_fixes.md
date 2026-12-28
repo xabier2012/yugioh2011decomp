@@ -415,7 +415,7 @@ goes to the exit at 0x02006E16. The back edge at 0x02006E12 goes
 to 0x02006328. All nine four-byte displacements match the compiled
 object before linking. Its 16 external calls and six address literals
 retain their relocations. The [shift checks](shift.md#repeat-the-relocation-test)
-now cover 160,728 relocations per layout.
+now cover 160,755 relocations per layout.
 
 Other functions in main with internal call relocations include
 `CardInfo_DrawPanel` (1),
@@ -1616,6 +1616,30 @@ pointers at 0x02280888 (effect row 365) and 0x0226DDEC (index 75 from
 0x0226DCC0) both point to `Duel_ResolveLastTurn` with bit zero set.
 See the [linked execution check](shift.md#last-turn-and-the-replay-result)
 for the observed stages and the limits of the supplied request.
+
+### Resized duel choices
+
+Size the shared callback with `dsd_fix.py merge-function ov003 0x02236618 0x022366a8`
+after previewing with `-n`. The two adjacent entry points in the symbol
+list start at 0x02236538 and 0x022366A8. Add the choice writer at
+0x022345F4 (64 bytes) and the request at 0x0225BE1C (16 bytes).
+Restore all 20 Thumb calls to the writer and four to the request.
+The calls at 0x0223461E and 0x0223668C target 0x021C3BC8. The call at
+0x0225BE26 targets 0x0225BD40. Six table pointers target the callback
+with the Thumb bit set. The [ARM check](../tools/check_dna_surgery.py)
+reads all six, including those outside the trap table.
+
+Growing the [callback](shift.md#change-the-type-declared-by-dna-surgery)
+in place by 24 bytes broke the opening deal. Many Thumb calls across
+this range still lack relocation records. For mod links only,
+[link_layout.py](../tools/link_layout.py) reserves the original span of
+a resized choice unit and places its code before `OV003_TEXT_END`.
+The edited callback starts at 0x0226C210 when it is the only change.
+The following routine stays at 0x022366A8. This costs the full size
+of the moved unit. The reference and shift links keep the original
+ordering. Only the three units above are eligible. Check incoming
+calls, pointers, control flow across both boundaries and section
+alignment before adding other units.
 
 ### Field value commands
 

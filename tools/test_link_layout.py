@@ -1,0 +1,41 @@
+"""Check mod-only placement of independent duel routines."""
+
+import pytest
+from link_layout import MOVABLE_TEXT, move_resized_text
+
+LAYOUT = """        OV003_TEXT_START = .;
+        duel_effect_choice.o(.text)
+        duel_effect_race.o(.text)
+        duel_race_request.o(.text)
+        original.o(.text)
+        . = ALIGN(4);
+        OV003_TEXT_END = .;
+        OV003_RODATA_START = .;
+"""
+
+
+@pytest.mark.parametrize("name", MOVABLE_TEXT)
+def test_resized_duel_text(name):
+    _, size = MOVABLE_TEXT[name]
+    assert move_resized_text(LAYOUT, name, size) == LAYOUT
+    selector = f"{name}(.text)"
+    for change in (-4, 24):
+        linked = move_resized_text(LAYOUT, name, size + change)
+        assert linked.count(selector) == 1
+        assert linked.index(f". = . + {size};") < linked.index("original.o")
+        assert linked.index("original.o") < linked.index(selector) < linked.index("OV003_TEXT_END")
+    with pytest.raises(ValueError):
+        move_resized_text(LAYOUT, name, 0)
+    with pytest.raises(ValueError):
+        move_resized_text(LAYOUT.replace(selector, "other.o(.text)"), name, size + 4)
+
+
+def test_combined_growth_preserves_code_order():
+    linked = LAYOUT
+    for name, (_, size) in MOVABLE_TEXT.items():
+        linked = move_resized_text(linked, name, size + 16)
+    before, after = linked.split("original.o(.text)")
+    assert before.count(". = . +") == 3
+    assert [line.strip() for line in after.splitlines() if ".o(" in line] == [
+        f"{name}(.text)" for name in MOVABLE_TEXT
+    ]

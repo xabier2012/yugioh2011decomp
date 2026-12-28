@@ -124,7 +124,14 @@ in melonDS. The ARM test checks both players, ties, flags and masked
 slots in a separate controller. The emulator checks the effect message,
 the deck and the graveyard count. Keep the scoring code unchanged.
 
-For [DNA Surgery](shift.md#apply-dna-surgery-to-the-graveyard), run
+For [DNA Surgery on the field](shift.md#change-the-type-declared-by-dna-surgery),
+use `python tools/check_dna_surgery.py build/eur/mod` and
+`python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --dna-surgery`.
+Add `--machine-zombie` to both commands for the edited callback.
+The ARM test checks declarations 1, 7 and 22, replays all three, and
+checks the other key 0x0EB4 separately. The emulator plays declaration 7.
+
+For [DNA Surgery in the graveyard](shift.md#apply-dna-surgery-to-the-graveyard), run
 `python tools/check_field_value.py build/eur/mod`. Add `--dna-graveyard`
 only with the edited key. The test checks command packing, carry, wrap,
 queue limits, both sides, a monster that skips the write, field order

@@ -73,7 +73,7 @@ def check_selection(duel, side, cid, trigger):
     table = "data_ov003_02279d74" if monster else "data_ov003_0227e64c"
     expect("effect row", row, duel.addr[table] + 24 * {OVERRIDE: 91, DNA: 230, VIRUS: 138}[cid])
     entry = duel.word(row + 20)
-    expect("race callback", entry, duel.addr["func_ov003_02236619_unk"] | 1)
+    expect("race callback", entry, duel.addr["Duel_SelectEffectRace"] | 1)
 
     def phase():
         duel.cpu.reg_write(ARGS[0], request)

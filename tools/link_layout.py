@@ -77,6 +77,32 @@ def link_layout(script: str, shift: str | None) -> str:
     return script
 
 
+# Only these units have been checked for external entries, incoming calls
+# and fallthrough. Keep other code in place until the remaining calls
+# across these units have relocations. This applies only to mod links.
+MOVABLE_TEXT = {
+    "duel_effect_choice.o": ("OV003", 0x40),
+    "duel_effect_race.o": ("OV003", 0x90),
+    "duel_race_request.o": ("OV003", 0x10),
+}
+
+
+def move_resized_text(script: str, name: str, size: int) -> str:
+    """Place a resized, independently callable unit at the end of its module's code."""
+    module, original = MOVABLE_TEXT[name]
+    if size == original:
+        return script
+    if not size:
+        raise ValueError(f"Missing code in {name}")
+    start = f"        {module}_TEXT_START = .;\n"
+    end = f"        {module}_TEXT_END = .;\n"
+    before, body = script.split(start)
+    body, after = body.split(end)
+    selector = f"        {name}(.text)\n"
+    body = replace_once(body, selector, f"        . = . + {original};\n")
+    return before + start + body + selector + "        . = ALIGN(4);\n" + end + after
+
+
 def include_new_sections(script: str, objects: Path) -> str:
     """Keep new globals in the same module as the compiled code that owns them."""
     from elftools.elf.elffile import ELFFile
@@ -88,7 +114,11 @@ def include_new_sections(script: str, objects: Path) -> str:
         if "delinks" in path.parts:
             continue
         with path.open("rb") as stream:
-            for section in ELFFile(stream).iter_sections():
+            elf = ELFFile(stream)
+            if path.name in MOVABLE_TEXT:
+                size = sum(s.data_size for s in elf.iter_sections() if s.name == ".text")
+                script = move_resized_text(script, path.name, size)
+            for section in elf.iter_sections():
                 if section.name not in (".rodata", ".data", ".bss") or not section.data_size:
                     continue
                 selector = f"{path.name}({section.name})"
@@ -135,7 +165,7 @@ def main() -> None:
     parser.add_argument("output", type=Path)
     parser.add_argument("--config", type=Path, help="generate an isolated variant from this config")
     parser.add_argument("--shift", choices=PROBES, nargs="?", const="shift")
-    parser.add_argument("--objects", type=Path, help="include new data sections in a mod link")
+    parser.add_argument("--objects", type=Path, help="lay out resized code and new data in a mod link")
     args = parser.parse_args()
     script = link_layout(args.lcf.read_text(encoding="utf-8"), args.shift)
     if args.objects:

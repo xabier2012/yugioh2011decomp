@@ -55,7 +55,9 @@ example](shift.md#change-dragon-ravine-scoring) now tests a second deck
 and a mode 1 exception after a discard. The shop opponent is still Narumi.
 [Field order and graveyard race](shift.md#change-the-field-spell-that-sets-graveyard-race)
 and [command 57](shift.md#apply-dna-surgery-to-the-graveyard) link
-from C. Trace a playable activation through the shared race callback.
+from C. [DNA Surgery](shift.md#change-the-type-declared-by-dna-surgery)
+now runs from the opening hand through the shared callback and a recorded
+duel. Recover the field type calculation at 0x021B88F0 and its wrappers.
 The writer is known for 0x0EB4, but its card index is zero. Keep the
 key separate from DNA Surgery until its source is established.
 

@@ -5559,6 +5559,60 @@ Look for the message selecting the send effect, 33 cards left in the
 deck and two in the graveyard. The ARM check identifies both instances.
 Restore the constant, story setup, CSV row and build options as above.
 
+#### Change the type declared by DNA Surgery
+
+[The choice callback](../src/ov003/duel_effect_race.c) runs after the
+player activates the trap. Try making a Machine declaration apply Zombie
+instead. Keep the six shared records, card tables and graveyard rule
+unchanged. Start with the original code.
+
+```sh
+ninja mod
+python tools/check_dna_surgery.py build/eur/mod
+python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --dna-surgery
+```
+
+Add this condition before the monster check in `Duel_SelectEffectRace`.
+It changes the field value, the stored choice and the announcement
+together. The CID guard keeps the other users of this callback intact.
+
+```diff
+     case 1:
++        if (source->cid == 0x1357 && data_ov003_0229de54.choice == CARD_RACE_MACHINE) {
++            data_ov003_0229de54.choice = CARD_RACE_ZOMBIE;
++        }
+         if (!Card_GetInternalIdBit15(source->cid)) {
+```
+
+```sh
+ninja mod
+python tools/check_dna_surgery.py build/eur/mod --machine-zombie
+python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --dna-surgery --machine-zombie
+```
+
+The [ARM test](../tools/check_dna_surgery.py) prepares a deck and
+supplies field inputs. The first player summons Gladiator Beast Darius
+and sets DNA Surgery in slot 7. After the other player draws, the
+controller registers the effect and opens selection 6. The test supplies
+the cursor to the window handler, then replays the duel without input.
+The same 844-byte recording carries Machine (7) in both builds.
+
+| Declaration | Original field type | Edited field type |
+| --- | --- | --- |
+| Dragon (1) | Dragon | Dragon |
+| Machine (7) | Machine | Zombie (2) |
+| Divine-Beast (22) | Divine-Beast | Divine-Beast |
+
+The ARM check reads the field type and bit mask for Darius. Its printed
+type stays Beast-Warrior (12). In melonDS, look for the second turn,
+the trap activation, the DNA Surgery and Darius titles, YOU WIN and the
+return to Records. These screens confirm playback. The displayed card
+description alone cannot distinguish the two effective types.
+
+The edit grows the callback from 144 to 168 bytes. The [mod layout](dsd_fixes.md#resized-duel-choices)
+moves this unit to the end of overlay 3 code. Remove the added condition,
+run the first checks again and verify the base with `ninja sha1`.
+
 #### Apply DNA Surgery to the graveyard
 
 Make [the graveyard reader](../src/ov003/duel_graveyard_race.c) use the

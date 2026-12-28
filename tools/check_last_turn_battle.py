@@ -73,7 +73,7 @@ def battle_cases(garnet_atk):
     return garnet, ryko, ranshin
 
 
-def battle_slots(cards, archives, slots, trap=LAST_TURN):
+def battle_slots(cards, archives, slots, trap=LAST_TURN, *, fillers=(0x1518, 0x0DE7)):
     cids = card_prop.cids_by_index(cards["card_intid.bin"])
     _, rows = deck.read_decks(archives["Data_arc_pac/deck.pac"], {f"0x{v:04X}" for v in cids})
     indices = {v: i for i, v in enumerate(cids)}
@@ -82,7 +82,7 @@ def battle_slots(cards, archives, slots, trap=LAST_TURN):
     # shuffle deals the trap first and puts the defender on top of the deck.
     pile = sorted((int(c, 16) for c in row["main"]), key=indices.get)
     expect("three replaced cards", pile[13:16], [0x1C74, 0x1C75, 0x1C76])
-    pile[13:16] = [0x1518, 0x0DE7, trap]
+    pile[15 - len(fillers):16] = [*fillers, trap]
     row["main"] = [f"0x{v:04X}" for v in pile]
     return [slots[0], Slot(1, row, indices)]
 
@@ -130,6 +130,8 @@ class TrapDuel(Turns):
         self.registrations = []
         self.genres = cards["card_genre.bin"]
         for name in ("File_ReadPart", self.gate, self.handler, "func_ov003_021d32a0"):
+            if name is None:
+                continue
             pc = self.addr[name]
             self.cpu.hook_add(UC_HOOK_CODE, self.observe_call, name, begin=pc, end=pc)
 

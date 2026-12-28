@@ -168,6 +168,19 @@ DROP_OFF = (
 
 
 @dataclass(frozen=True)
+class DnaReplay:
+    machine_zombie: bool
+
+    def steps(self):
+        return (
+            LAST_TURN[0], LAST_TURN[1], LAST_TURN[3], LAST_TURN[4],
+            ("DNA Surgery activated", (88, 3, 177, 20), 0xCFAF49DD, None),
+            ("Darius after activation", (88, 3, 177, 20), 0xD24353EC, None),
+            FIVE_TURNS[-2], BACK_TO_LIST,
+        )
+
+
+@dataclass(frozen=True)
 class CoinReplay:
     reply: int
     reverse: bool
@@ -205,6 +218,9 @@ def play(root, count, playback=None):
     if isinstance(playback, CoinReplay):
         actions = playback.steps()
         row = EIGHT_BLOCK_ROW
+    elif isinstance(playback, DnaReplay):
+        actions = playback.steps()
+        row = RECORDED[count][2]
     elif isinstance(playback, BattleReplay):
         actions = playback.steps()
         row = EIGHT_BLOCK_ROW if playback.blocks == 8 else RECORDED[count][2]
@@ -317,6 +333,12 @@ def initial_save(link, count, playback=None, *, lp=1000, rom=None):
             if playback.case.no_defender:
                 size = 862
             expect("battle record length", len(record), size)
+        elif isinstance(playback, DnaReplay):
+            from check_dna_surgery import MACHINE, ZOMBIE, record_dna
+
+            effective = ZOMBIE if playback.machine_zombie else MACHINE
+            record, turn = record_dna(link, cards, archives, slots, MACHINE, effective)
+            expect("DNA Surgery recording length", len(record), 844)
         elif playback == "drop" or isinstance(playback, CoinReplay):
             import check_traps
 
@@ -410,6 +432,8 @@ def check_replays(emulator, link, count=0, *, playback=None, lp=1000, rom=None):
     result = f"{count} decks, {RECORDED[count][0]}, turn 100" if count else "Y B, Y A, Guest2 through Guest6"
     if isinstance(playback, BattleReplay):
         result = playback.result(lp)
+    elif isinstance(playback, DnaReplay):
+        result = "turns 1-2, DNA Surgery, Darius, YOU WIN and replay list"
     elif playback == "drop":
         result = "turns 1-2, Drop Off, six to five cards, YOU WIN and replay list"
     elif isinstance(playback, CoinReplay):
@@ -432,6 +456,8 @@ def main():
                        help="play Ryko against the edited Last Turn target filter")
     group.add_argument("--drop-off", dest="playback", action="store_const", const="drop",
                        help="play a two-turn duel through the draw, discard and surrender")
+    group.add_argument("--dna-surgery", action="store_true", help="play the Machine declaration and surrender")
+    parser.add_argument("--machine-zombie", action="store_true", help="check the edited race in the ARM recording")
     group.add_argument("--fiend-comedian", action="store_true", help="play both calls after a hand-limit discard")
     parser.add_argument("--reverse-coin", action="store_true", help="expect the edited rule with --fiend-comedian")
     group.add_argument("--decks", action="store_true", help="show two recorded layouts instead of deleting a row")
@@ -456,6 +482,10 @@ def main():
         args.playback = BattleReplay(NO_DEFENDER)
     if args.reverse_coin and not args.fiend_comedian:
         parser.error("--reverse-coin requires --fiend-comedian")
+    if args.machine_zombie and not args.dna_surgery:
+        parser.error("--machine-zombie requires --dna-surgery")
+    if args.dna_surgery:
+        args.playback = DnaReplay(args.machine_zombie)
     for link in args.links:
         if args.fiend_comedian:
             for reply in (0, 1):

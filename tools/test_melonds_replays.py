@@ -39,6 +39,7 @@ def test_last_turn_passes_defender_lp(monkeypatch, extra, expected):
     ["--last-turn", "--last-turn-row", "1"],
     ["--last-turn-no-defender", "--last-turn-row", "0"],
     ["--last-turn-no-defender", "--last-turn"],
+    ["--machine-zombie"], ["--dna-surgery", "--drop-off"],
     ["--last-turn", "--garnet-atk", "1800", "--last-turn-row", "3"],
     ["--last-turn", "--garnet-atk", "1790"], ["other", "--last-turn", "--rom", "edited.nds"],
 ])
@@ -47,6 +48,19 @@ def test_battle_options_reject_wrong_mode_or_row(monkeypatch, extra):
     with pytest.raises(SystemExit) as exc:
         replays.main()
     assert exc.value.code == 2
+
+
+@pytest.mark.parametrize("edited", [False, True])
+def test_dna_surgery_uses_the_same_screens(monkeypatch, edited):
+    run = Mock()
+    monkeypatch.setattr(replays, "check_replays", run)
+    extra = ["--machine-zombie"] if edited else []
+    monkeypatch.setattr("sys.argv", ["check", "emu", "link", "--dna-surgery", *extra])
+    replays.main()
+    playback = run.call_args.kwargs["playback"]
+    assert playback.machine_zombie == edited
+    assert playback.steps() == replays.DnaReplay(False).steps()
+    assert playback.steps()[-1] == replays.BACK_TO_LIST
 
 
 def test_card_edit_keeps_the_garnet_choice(monkeypatch):

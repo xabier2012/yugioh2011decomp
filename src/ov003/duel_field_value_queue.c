@@ -3,7 +3,7 @@
 
 #include "ov003/duel_field_value.h"
 
-void func_ov003_021c3bc8(u16 command, u16 argument, u16 low, u16 high);
+#include "functions.h"
 
 void Duel_QueueFieldValue(s32 side, s32 zone, u32 value)
 {

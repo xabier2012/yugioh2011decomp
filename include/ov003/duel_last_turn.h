@@ -11,7 +11,9 @@ typedef struct {
     /* 0x05 */ u8 effectKind;
     /* 0x06 */ u8 unk_06[6];
     /* 0x0C */ u16 instance;
-    /* 0x0E */ u8 unk_0E[0x20 - 0x0E];
+    /* 0x0E */ u8 unk_0E[4];
+    /* 0x12 */ u16 choiceCount;
+    /* 0x14 */ u16 choices[6];
     /* 0x20 */ struct {
         u32 instance : 9;
         u32 side : 1;

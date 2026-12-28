@@ -99,6 +99,50 @@ these functions with the linked road data, supplying file reads, hardware
 square root and signed division. A hit checks placement only. It cannot
 establish vehicle handling, object collisions or clearance.
 
+## Move a patch across the straight
+
+On course 1, move the first dark patch from right to left without
+changing the road. In `racegimmickdata1.lzbin.json`, change only the
+last coordinate of `slots["5"][0]` from 18726991 to 19038129. The
+result is `[-2944496, 1310721, 19038129]`. Both positions are 155569
+units from the center Z of 18882560 on row 35 of road `01_00`.
+
+Start with [clean PAC inputs](pac.md#build-a-rom-from-the-extracted-members).
+The export command writes the edited JSON to a new directory. The two
+ROM checks require exactly this change in NitroFS.
+
+```sh
+ninja mod pac-sha1
+python tools/check_race_edge.py build/eur/mod --mirror --export extract/eur_pac/mirror
+python tools/configure.py eur --race-gimmicks extract/eur_pac/mirror
+ninja pac
+python tools/check_race_edge.py build/eur/mod --mirror --rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --patch-rom build/eur/pac/yugioh2011_eur.nds
+python tools/configure.py eur
+ninja pac-sha1
+```
+
+The [ARM check](../../tools/check_race_edge.py) verifies the same row
+in the constructor for both positions. With that state, the edge distance
+comparison at 0x02173460 returns 1 for the original object and 0 for
+the moved one. Graphics calls are intercepted.
+
+After the constructor returns, the test calls the type 4 handler at
+0x02176484 with a stationary test rider at the object's adjusted X and Y.
+The handler sets bits in four rider fields (+0x770, +0x74C, +0x764 and
++0x768) at the patch's own Z and leaves them clear at the opposite Z.
+Moving toward the other lane, an offset of 188415 still triggers contact.
+At 188416 it stops. **The center line triggers contact in both layouts**
+because the radius exceeds the distance from the patch to the center.
+
+The [driving test](#drive-the-opening-straight)
+uses the same interval for both lanes, 6 through 12 pixels of minimap
+travel. The dark patch switches sides in melonDS. This checks placement
+and appearance. The effect on handling in melonDS remains untested.
+
+The last two commands restore the default configuration and check the
+rebuilt ROM. Reapply any previous editor options you want to keep.
+
 ## Widen a road and move an object
 
 The following example moves one fixed object into a strip that originally
@@ -112,8 +156,8 @@ falls outside the road. It changes two files in `RACE.pac`.
 Start with [clean PAC inputs](pac.md#build-a-rom-from-the-extracted-members).
 Use a new directory. The [example](../../tools/check_race_edge.py) writes
 both edited files for you. It also checks the original, the object moved
-alone and the combined edit in memory. **Keep the object-only case out of
-play.** The game reaches a call to `OS_Terminate` if this lookup fails.
+alone and the combined edit in memory. **Do not drive with the row 10 edit
+unless you also widen the road.** The game reaches a call to `OS_Terminate` if this lookup fails.
 
 ```sh
 ninja mod pac-sha1

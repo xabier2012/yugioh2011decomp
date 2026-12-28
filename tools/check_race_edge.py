@@ -1,4 +1,4 @@
-"""Check a paired edit to a road edge and a race object in the linked ARM code."""
+"""Check a mirrored surface patch or a paired road and object edit in the linked ARM code."""
 
 import argparse
 import csv
@@ -31,12 +31,13 @@ ROAD = "raceroaddatatbl01_00.lzbin"
 OBJECTS = "racegimmickdata1.lzbin"
 ORIGINAL = (-2944496, 1310721, 18726991)
 MOVED = (-862550, 1310721, 19214336)
+MIRRORED = (-2944496, 1310721, 19038129)
 EDGE = 19210240
 WIDER = EDGE + 8192
 
 
-def construct(cpu, addresses, loaded, point, row):
-    """Stop at the first type 4 object's center subtraction or just before OS_Terminate."""
+def construct(cpu, addresses, loaded, point, row, mirror):
+    """Inspect the first type 4 object's center subtraction or stop before OS_Terminate."""
     context, fake_model = 0x02200000, 0x02220000
     constructor = addresses["func_ov029_02174194"]
     dest = context + 0x7428 + 9 * 0x3E0
@@ -49,6 +50,9 @@ def construct(cpu, addresses, loaded, point, row):
             ptr = uc.reg_read(UC_ARM_REG_R1)
             models.append(bytes(uc.mem_read(ptr, 80)).split(b"\0", 1)[0].lower())
             result = fake_model
+        elif name == "func_ov028_02150124":
+            # The constructor writes the model transform before setting the radius.
+            result = fake_model + 0x400
         elif name == "func_ov029_02174194":
             obj = uc.reg_read(UC_ARM_REG_R3)
             kind, = struct.unpack("<I", uc.mem_read(obj, 4))
@@ -99,6 +103,96 @@ def construct(cpu, addresses, loaded, point, row):
     delta = tuple(a - b for a, b in zip(point, center))
     sp = cpu.reg_read(UC_ARM_REG_SP)
     expect("offset from center", struct.unpack("<3i", cpu.mem_read(sp + 24, 12)), delta)
+    if mirror:
+        check_patch_contact(cpu, addresses, context, dest, constructor, point)
+
+
+def check_patch_contact(cpu, addresses, context, dest, constructor, point):
+    """Continue through positioning and radius selection, then probe a stationary rider."""
+    resume = addresses["func_ov029_021751c8"] + 0x3D0
+    # The loader already passed this return address for earlier objects.
+    hook = cpu.hook_add(UC_HOOK_CODE, lambda uc, *_: uc.emu_stop(), begin=resume, end=resume)
+    try:
+        cpu.emu_start(constructor + 0xC8, resume, count=200000)
+    finally:
+        cpu.hook_del(hook)
+    check("constructor returned", cpu.reg_read(UC_ARM_REG_PC), resume)
+    check("shape count", struct.unpack("<I", cpu.mem_read(dest + 0x78, 4))[0], 2)
+    x, y, z = struct.unpack("<3i", cpu.mem_read(dest + 12, 12))
+    expect("adjusted patch center", (x, y, z), (-2944481, 1310722, point[2]))
+    radius, = struct.unpack("<I", cpu.mem_read(dest + 0x48, 4))
+    check("type 4 radius", radius, 188416)
+
+    def call(name, arg):
+        cpu.reg_write(UC_ARM_REG_R0, context)
+        cpu.reg_write(UC_ARM_REG_R1, arg)
+        cpu.reg_write(UC_ARM_REG_R2, 0)
+        cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
+        cpu.reg_write(UC_ARM_REG_LR, 0x023F8001)
+        cpu.emu_start(addresses[name], 0x023F8000, count=10000)
+        check(name + " returned", cpu.reg_read(UC_ARM_REG_PC), 0x023F8000)
+        return cpu.reg_read(UC_ARM_REG_R0)
+
+    side = call("func_ov029_02173460", 9)
+    check("distance to A >= distance to B", side, int(point == ORIGINAL))
+    rider = 0x02230000
+    cpu.mem_write(context + 0x178, struct.pack("<I", rider))
+    # Probe the boundary toward the opposite lane to stay on the road.
+    direction = 1 if point == ORIGINAL else -1
+    for depth, hit in (
+        (ORIGINAL[2], point == ORIGINAL),
+        (MIRRORED[2], point == MIRRORED),
+        (18882560, True),
+        (z + direction * (radius - 1), True),
+        (z + direction * radius, False),
+    ):
+        cpu.mem_write(rider, bytes(0x800))
+        position = struct.pack("<3i", x, y, depth)
+        cpu.mem_write(rider + 0xC8, position)
+        cpu.mem_write(rider + 0xF8, position)
+        call("func_ov029_02176484", dest)
+        flags = tuple(struct.unpack("<I", cpu.mem_read(rider + offset, 4))[0]
+                      for offset in (0x770, 0x74C, 0x764, 0x768))
+        expect(f"contact at Z={depth}", flags, (1, 1, 256, 256) if hit else (0, 0, 0, 0))
+
+
+def mirror_patch(archive, export=None):
+    """Reflect just the first slot 5 point across the center of the original straight."""
+    members = pac.parse_pac(archive)
+    original = dict(members)
+    road = lz.decompress(original[ROAD])
+    for index in (35, 36):
+        a, b, center = struct.unpack_from("<i8xi8xi", road, 72 * index + 0x2C)
+        expect("straight edges and center", (a, b, center), (EDGE, 18554880, 18882560))
+        expect("opposite offsets", center - ORIGINAL[2], MIRRORED[2] - center)
+    with TemporaryDirectory() as temp:
+        template = Path(temp) / OBJECTS
+        template.write_bytes(original[OBJECTS])
+        path = template.with_suffix(".lzbin.json")
+        race_gimmick.export(template, path)
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        point = doc["slots"]["5"][0]
+        expect("original patch", tuple(point), ORIGINAL)
+        point[2] = MIRRORED[2]
+        path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8", newline="\n")
+        output = Path(temp) / "out" / OBJECTS
+        race_gimmick.rebuild(template, path, output)
+        changed = output.read_bytes()
+        expected = bytearray(lz.decompress(original[OBJECTS]))
+        struct.pack_into("<i", expected, 0x18C, MIRRORED[2])
+        expect("only the patch Z coordinate", lz.decompress(changed) == expected, True)
+        if export:
+            export.mkdir(parents=True, exist_ok=False)
+            with (export / path.name).open("xb") as stream:
+                stream.write(path.read_bytes())
+        return pac.pack_pac([(name, changed if name == OBJECTS else data) for name, data in members])
+
+
+def check_mirror(files, actual, export=None):
+    expected = mirror_patch(files[race_road.ARCHIVE], export)
+    if actual is not None:
+        expect("only the mirrored patch in NitroFS", actual == {**files, race_road.ARCHIVE: expected}, True)
+    return expected
 
 
 def make_edits(archive, export=None):
@@ -157,9 +251,9 @@ def make_edits(archive, export=None):
         return pack({OBJECTS: changed[OBJECTS]}), pack(changed)
 
 
-def check_course(cpu, addresses, loaded, point, row):
+def check_course(cpu, addresses, loaded, point, row, mirror=False):
     """Check both edges, height, unaffected rows and the placement made by the loader."""
-    for index in (3, 10, 20):
+    for index in (3, 10, 20, 35):
         centers = [struct.unpack_from("<3i", loaded[0][2], 72 * i + 60) for i in (index, index + 1)]
         x, y, z = (sum(pair) // 2 for pair in zip(*centers))
         edge = WIDER if index == 10 and row == 10 else EDGE
@@ -171,19 +265,30 @@ def check_course(cpu, addresses, loaded, point, row):
             actual = road_at(cpu, addresses, loaded, (x, height, depth))
             expect(f"row {index} at {height}, {depth}", actual, (0, index) if hit else None)
     expect("slot 5 lookup", road_at(cpu, addresses, loaded, point), (0, row) if row is not None else None)
-    construct(cpu, addresses, loaded, point, row)
+    construct(cpu, addresses, loaded, point, row, mirror)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
-    parser.add_argument("--rom", type=Path, help="check the combined edit from ninja pac")
-    parser.add_argument("--export", type=Path, help="write the example CSV and JSON in a new directory")
+    parser.add_argument("--rom", type=Path, help="check the selected edit from ninja pac")
+    parser.add_argument("--export", type=Path, help="write the example inputs in a new directory")
+    parser.add_argument("--mirror", action="store_true", help="move the patch across row 35 without changing the road")
     args = parser.parse_args()
     if args.export and args.export.exists():
         parser.error(f"choose a new export directory, {args.export} already exists")
     files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
     original = files[race_road.ARCHIVE]
+    if args.mirror:
+        actual = pac.nitrofs_files(args.rom.read_bytes()) if args.rom else None
+        mirrored = check_mirror(files, actual, args.export)
+        for root in args.links:
+            for archive, point in ((original, ORIGINAL), (mirrored, MIRRORED)):
+                verify = partial(check_course, point=point, row=35, mirror=True)
+                links = check_archive(root, archive, verify_points=True, first_course=verify)
+                check("successor count", links, 42)
+            print(f"{root} OK: mirrored slot 5 across row 35, original road, contact radius 188416, 42 links")
+        return
     moved, combined = make_edits(original, args.export)
     if args.rom:
         actual = pac.nitrofs_files(args.rom.read_bytes())

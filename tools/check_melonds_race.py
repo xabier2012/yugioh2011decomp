@@ -15,7 +15,7 @@ import race_road
 from check_display_cells import expect
 from check_melonds_exchange import KEYS, NOTICE, STEPS, STORY, YES, press
 from check_melonds_title import FIRMWARE, HEIGHT, WIDTH, run_window
-from check_race_edge import make_edits
+from check_race_edge import check_mirror, make_edits
 from check_rpg_paths import Replay
 from check_story_home import home_reply
 from check_story_lines import HOME, WEST, new_reply
@@ -160,7 +160,7 @@ def tap(user, hwnd, duration=0.13):
 
 
 def play(root, course, moved, seconds, finish, *, save=False, resume=False, reply=None, nearby=False,
-         language="EN", west=103, confirm_caption=None):
+         language="EN", west=103, confirm_caption=None, compare_patch=False):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
     left = right = 0
@@ -318,9 +318,12 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                 return None
             travel = start_x - x
             if course == 1:
-                if 1 <= travel <= 4:
+                # The mirror keeps the original row. Sample both lanes at the
+                # same distance, unlike the earlier patch on the widened road.
+                left_window = (6, 12) if compare_patch else (1, 4)
+                if left_window[0] <= travel <= left_window[1]:
                     left = max(left, dark_pixels(pixels, 0))
-                elif 6 <= travel <= 12:
+                if 6 <= travel <= 12:
                     right = max(right, dark_pixels(pixels, 155))
             if finish:
                 distance = max(distance, travel)
@@ -347,7 +350,8 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
 
 
 def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *,
-          saved_value=None, reply_rom=None, home_value=None, language="EN", west=103, confirm_caption=None):
+          saved_value=None, reply_rom=None, home_value=None, language="EN", west=103, confirm_caption=None,
+          compare_patch=False):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -366,7 +370,8 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
                   f"Klaus line {reply}{result}", flush=True)
             return
         save = saved_value is not None
-        travel, left, right = play(root, course, moved, seconds, finish, save=save, west=west)
+        travel, left, right = play(root, course, moved, seconds, finish, save=save, west=west,
+                                   compare_patch=compare_patch)
         if save:
             verify_save(link, (root / "test.sav").read_bytes(), saved_value)
             reply = None
@@ -392,6 +397,7 @@ def main():
     parser.add_argument("emulator", type=Path)
     parser.add_argument("link", type=Path)
     edits = parser.add_mutually_exclusive_group()
+    edits.add_argument("--patch-rom", type=Path, help="compare a mirrored patch on the original course 1 road")
     edits.add_argument("--road-rom", type=Path, help="also drive with the widened road and relocated object")
     edits.add_argument("--course-rom", type=Path, help="also drive with the crs01 selector set to course 2")
     edits.add_argument("--limit-rom", type=Path, help="compare 180 seconds with a seven-second timeout")
@@ -412,8 +418,13 @@ def main():
         check(args.emulator, args.link, base, 1, home_value=0, confirm_caption=args.confirm_caption)
         return
     files = pac.nitrofs_files(base.read_bytes())
-    # Reject partial examples before starting the emulator. Moving just the
-    # object would reach OS_Terminate during construction.
+    if args.patch_rom:
+        check_mirror(files, pac.nitrofs_files(args.patch_rom.read_bytes()))
+        check(args.emulator, args.link, base, 1, compare_patch=True)
+        check(args.emulator, args.link, args.patch_rom, 1, moved=True, compare_patch=True)
+        return
+    # The row 10 example needs the wider road. Reject a partial edit
+    # before the game reaches OS_Terminate during construction.
     if args.road_rom:
         archive = race_road.ARCHIVE
         _, road = make_edits(files[archive])

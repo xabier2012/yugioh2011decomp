@@ -93,7 +93,10 @@ grows the final scene by 16 bytes. Its variable survives the credits save
 in melonDS. A [road edit](formats/race.md#widen-a-road-and-move-an-object)
 now lets the ARM constructor place an object beyond the original edge.
 The [opening straight](formats/race.md#drive-the-opening-straight) shows the
-relocated object in melonDS. [Toru's race](formats/rpg_ws.md#change-a-story-race)
+relocated object in melonDS. [Changing only Z](formats/race.md#move-a-patch-across-the-straight)
+switches the patch to the opposite side on the original road. The ARM
+contact test still triggers at the center line in both layouts.
+[Toru's race](formats/rpg_ws.md#change-a-story-race)
 can also start on course 2. A [seven-second time limit](formats/rpg_ws.md#change-a-story-time-limit)
 ends the original race and leads through the loss dialogue to the next
 day in melonDS. [Move the finish to row 120](formats/race.md#finish-on-the-opening-straight)

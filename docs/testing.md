@@ -253,7 +253,10 @@ next day. The ARM check also covers timeout and result zero.
 
 Use `--first race_edge.eur` for the first of five [race placement](formats/race.md#widen-a-road-and-move-an-object)
 batches. All 19 links check the original and widened roads, plus the failure
-path when only the object moves. Test the separate PAC build with `--rom`.
+path when the row 10 edit lacks the wider road. Test the separate PAC build with `--rom`.
+For [the single-coordinate edit](formats/race.md#move-a-patch-across-the-straight),
+run `check_race_edge.py --mirror` on the affected link and use `--patch-rom`
+in the melonDS driver. The standard batches omit this example.
 
 For a [dialogue confirmation edit](formats/rpg_ws.md#change-the-dialogue-confirmation-sound),
 run `tools/check_story_sound.py` on the affected links. Use

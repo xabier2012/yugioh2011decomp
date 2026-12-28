@@ -129,6 +129,14 @@ def test_ai_score_crossings(growth, wrapper_growth):
         struct.pack_into("<I", image, site + growth - start, 0x0235DF75 + wrapper_growth)
         records[site] = ("load", 0x0235DF75, "overlay(5)")
     check_ai_score_calls(start, image, growth, records, wrapper_growth=wrapper_growth)
+    # Moving the whole overlay preserves relative calls but changes absolute callbacks.
+    delta = 0x80
+    with pytest.raises(SystemExit, match="AI scoring callback"):
+        check_ai_score_calls(start + delta, image, growth, records, wrapper_growth=wrapper_growth, base_delta=delta)
+    shifted = image.copy()
+    for site in AI_SCORE_POINTERS:
+        struct.pack_into("<I", shifted, site + growth - start, 0x0235DF75 + wrapper_growth + delta)
+    check_ai_score_calls(start + delta, shifted, growth, records, wrapper_growth=wrapper_growth, base_delta=delta)
     for site in records:
         with pytest.raises(SystemExit, match=f"ov005 scoring {site:#010x}"):
             check_ai_score_calls(start, image, growth, {k: v for k, v in records.items() if k != site},
@@ -151,6 +159,7 @@ def test_fusion_calls_crossing_score_growth():
         struct.pack_into("<HH", image, site - start, 0xF000 | ((delta >> 12) & 0x7FF), 0xF800 | ((delta >> 1) & 0x7FF))
         records[site] = ("thumb_call", target, "overlay(5)")
     check_ai_fusion_calls(start, image, 36, records)
+    check_ai_fusion_calls(start + 0x80, image, 36, records, base_delta=0x80)
     with pytest.raises(SystemExit, match="AI fusion destination at 0x02313adc"):
         check_ai_fusion_calls(start, image)
     del records[0x02313ADC]

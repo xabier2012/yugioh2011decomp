@@ -21,6 +21,7 @@ from check_fusion_choice import (
     fusion_files,
     observe_choice,
 )
+from check_future_fusion import PROMPT, check_summon
 from check_last_turn import answer_prompt, instance
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
@@ -80,7 +81,7 @@ def check_resolution(duel, tick, first, *, mixed=False, dragon=False):
     expect("response prompt", duel.advance(tick + 9)[-1], (tick + 9, (4, 5, 0, 0)))
     duel.call("func_ov003_0224c4cc", 5)
     expect("response", duel.advance(tick + 11), [(tick + 11, (54, 3, 1, 4))])
-    answer_prompt(duel, False)
+    answer_prompt(duel, False, window=PROMPT)
     duel.advance(tick + 25)
     state = duel.addr["data_ov003_0229abfc"]
     recipe = (5581, 5582) if dragon else (first, 5559, 5558)
@@ -90,7 +91,7 @@ def check_resolution(duel, tick, first, *, mixed=False, dragon=False):
     materials = duel.addr["data_ov003_0229ac80"]
     expect("selected materials", struct.unpack(f"<{count}I", duel.cpu.mem_read(materials, 4 * count)), recipe)
 
-    events = duel.advance(tick + 56)
+    events = duel.advance(tick + (48 if dragon else 56))
     if dragon:
         slots, expected = (31, 0), (5581, 5582)
     elif first == 5503:
@@ -206,7 +207,8 @@ def check_fusion(duel):
 
 
 def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, mode=0, fusion_first=False,
-                     first_material=5503, mixed=False, prefer_dragon=False, missing=False):
+                     first_material=5503, mixed=False, prefer_dragon=False, missing=False, summon_turn=None,
+                     cancel=False):
     _, recorder, decks = prepare_encounter(root, files, SALIDA, stem, first=1, seed=SEED)
     lengths = struct.unpack("<2H", recorder.cpu.mem_read(recorder.log + 0x238, 4))
     expect("packed player and opponent lengths", lengths, (67, packed_size))
@@ -256,6 +258,8 @@ def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, m
             check_resolution(duel, tick + 14, first_material, mixed=mixed, dragon=prefer_dragon and not missing)
             if mixed:
                 check_scores(trace, prefer_dragon, missing)
+                if summon_turn:
+                    check_summon(duel, prefer_dragon and not missing, 5 if missing else summon_turn, cancel=cancel)
         check_turtle(duel)
         check_materials(duel, first_material)
         check_modes(duel)
@@ -272,7 +276,12 @@ def main():
     parser.add_argument("--dark-blade", action="store_true", help="expect Dark Blade in place of Queen's Knight")
     parser.add_argument("--fusion-rom", type=Path, help="PAC build with the two-target Salida deck")
     parser.add_argument("--prefer-dragon", action="store_true", help="expect the Future Fusion score bonus")
+    parser.add_argument("--summon-turn", type=int, choices=(3, 5), help="check the delayed summon and cancellation")
     args = parser.parse_args()
+    if args.summon_turn and not args.fusion_rom:
+        parser.error("--summon-turn requires --fusion-rom")
+    if args.summon_turn == 3 and not args.prefer_dragon:
+        parser.error("turn 3 requires --prefer-dragon")
     if args.fusion_rom and (args.rom or args.dark_blade or not args.fusion_first):
         parser.error("--fusion-rom requires --fusion-first without --rom or --dark-blade")
     if args.prefer_dragon and not args.fusion_rom:
@@ -289,15 +298,22 @@ def main():
     if args.fusion_rom:
         check_growth(args.link, rom, args.prefer_dragon)
         both, missing = fusion_files(files, rom, args.fusion_rom)
-        for deck, absent in ((both, False), (missing, True)):
+        cases = [(both, False, False), (missing, True, False)]
+        if args.summon_turn:
+            cases.append((both, False, True))
+        for deck, absent, cancel in cases:
             check_activation(args.link, rom, deck, SALIDA.stem, hand, slot, tick, 69, fusion_first=True,
-                             mixed=True, prefer_dragon=args.prefer_dragon, missing=absent)
+                             mixed=True, prefer_dragon=args.prefer_dragon, missing=absent,
+                             summon_turn=args.summon_turn, cancel=cancel)
     else:
         check_activation(args.link, rom, files, SALIDA.stem, hand, slot, tick, 69, mode=args.mode,
                          fusion_first=args.fusion_first, first_material=5581 if args.dark_blade else 5503)
     check_activation(args.link, rom, changed, ROSSI, (7425, 5355, 5355, 5537, 4965, 6642), 3, 76, 68)
     if args.fusion_rom:
         target = "Dark Blade the Dragon Knight" if args.prefer_dragon else "Arcana Knight Joker"
+        if args.summon_turn:
+            print(f"Delayed summon OK: {target} on turn {args.summon_turn}, Joker control on turn 5, "
+                  "no summon after removing the registration")
         print(f"Two targets OK: {target}, Joker without Pitch-Dark Dragon")
     elif slot == 0:
         print("Arcana Knight Joker OK: three cards sent, top", "King's Knight" if args.dark_blade else "Queen's Knight")

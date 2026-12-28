@@ -5347,6 +5347,70 @@ python tools/configure.py eur
 python tools/check_salida.py build/eur/mod
 ```
 
+#### Summon Dragon Knight one standby earlier
+
+Start with the [two-target deck and priority swap](#choose-between-two-fusions)
+and the original story reads. Keep the two JSON replacements throughout.
+Before adding the score bonus, run the turn 5 check without
+`--prefer-dragon`. Then add the bonus, rebuild and repeat with the flag.
+
+```sh
+ninja mod pac
+python tools/check_salida.py build/eur/mod --fusion-first --fusion-rom build/eur/pac/yugioh2011_eur.nds --summon-turn 5
+# Add the Dragon Knight scoring bonus.
+ninja mod pac
+python tools/check_salida.py build/eur/mod --fusion-first --fusion-rom build/eur/pac/yugioh2011_eur.nds --prefer-dragon --summon-turn 5
+```
+
+In [Duel_QueueSlotEffect](../src/ov003/duel_slot_effect.c), insert this
+before the command writer. This rule affects either player using Future
+Fusion (6782) with Dark Blade the Dragon Knight (6204).
+
+```c
+    if (key == 6782 && effect == 0x41 && value == 6204) {
+        effect = 0x21;
+    }
+```
+
+```sh
+ninja mod pac
+python tools/check_salida.py build/eur/mod --fusion-first --fusion-rom build/eur/pac/yugioh2011_eur.nds --prefer-dragon --summon-turn 3
+```
+
+The spell registers the materials with effect 3, then the fusion CID
+with effect `0x41`. Bits 4 through 7 count down once per turn change.
+Keeping the low nibble and changing four to two makes the effect
+ready in Salida's first Standby Phase after activation. The field
+counter still increases by one each time. The scoring bonus chooses
+the monster independently of this timer.
+
+| Seed 201, Salida goes first | Materials sent | Monster placed | Turn |
+| --- | ---: | --- | ---: |
+| Two targets, original scores | 3 | Arcana Knight Joker | 5 |
+| Score bonus only | 2 | Dark Blade the Dragon Knight | 5 |
+| Bonus and shorter wait | 2 | Dark Blade the Dragon Knight | 3 |
+| Both edits, no Pitch-Dark Dragon | 3 | Arcana Knight Joker | 5 |
+
+The [ARM check](../tools/check_future_fusion.py) lets the AI select
+the monster and materials. It then switches both sides to local
+control, draws, passes, declines responses and places the monster in
+slot 2. It checks the countdown, activation, transfer, placement and
+remaining Extra Deck. Joker instance 85 is selected, but copy 87 is
+first in the Extra Deck when the delayed effect looks up the CID.
+Dragon Knight is instance 83 throughout.
+
+A separate run injects command 54 at the first phase choice after the
+materials leave the deck. It clears the effect list while keeping the
+spell on the field. No summon occurs by the expected Main Phase 1.
+This isolates the pending effect. Destruction by another card and the
+later turns in melonDS remain untested. The [shop test](#choose-between-two-fusions)
+checks the opening reveal and graveyard only.
+
+The edited queue function grows from 48 to 80 bytes. The mod link moves
+overlay 5 by 128 bytes in addition to the 36-byte score edit inside it.
+Remove the timer edit and repeat the turn 5 check with the bonus before
+[restoring the scores, deck and rule order](#choose-between-two-fusions).
+
 #### Change the target minimum
 
 Keep the original rule order and decks. In row 34, the third field is

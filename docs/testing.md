@@ -315,6 +315,10 @@ For [two eligible fusion monsters](shift.md#choose-between-two-fusions)
 use `--fusion-rom` with the PAC image in both scripts. Add
 `--prefer-dragon` only for the scoring bonus. The ARM check also
 removes one required material in memory and checks the fallback.
+For [delayed summons](shift.md#summon-dragon-knight-one-standby-earlier),
+add `--summon-turn 5` to the ARM command. Use `--summon-turn 3` with
+`--prefer-dragon` after the timer edit. Both runs also check the
+turn 5 fallback and cancellation by command 54.
 
 For the [post-duel route](formats/rpg_ws.md#return-to-the-shop-after-a-win),
 run `python tools/check_shop_return.py build/eur` and use `--after-win memory`

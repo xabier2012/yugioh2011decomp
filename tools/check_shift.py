@@ -2145,22 +2145,23 @@ AI_SCORE_CALLS = AI_PRIORITY_CALLS + (
 AI_SCORE_POINTERS = (0x02362564, 0x023628D0)
 
 
-def check_ai_score_calls(start, image, growth, records=None, *, wrapper_growth=0):
+def check_ai_score_calls(start, image, growth, records=None, *, wrapper_growth=0, base_delta=0):
     """Check Thumb calls and callback pointers after the scoring function grows."""
     for site, target in AI_SCORE_CALLS:
         if records is not None and records.get(site) != ("thumb_call", target, "overlay(5)"):
             sys.exit(f"ov005 scoring {site:#010x}: expected call to {target:#010x}")
-        moved = site + growth
+        moved = site + base_delta + growth
         pair = word(image, moved - start)
         check(f"AI scoring BL at {moved:#010x}", pair & 0xF800F800, 0xF800F000)
         # Editing the evaluator moves the wrapper too. Editing just the wrapper leaves its entry fixed.
         expected = target + wrapper_growth if target == 0x0235DF74 else target
-        check(f"AI scoring destination at {moved:#010x}", destination("thumb_call", moved, pair), expected)
+        check(f"AI scoring destination at {moved:#010x}", destination("thumb_call", moved, pair), expected + base_delta)
     for site in AI_SCORE_POINTERS:
         if records is not None and records.get(site) != ("load", 0x0235DF75, "overlay(5)"):
             sys.exit(f"ov005 scoring {site:#010x}: expected Thumb pointer")
-        check(f"AI scoring callback at {site + growth:#010x}", word(image, site + growth - start),
-              0x0235DF75 + wrapper_growth)
+        moved = site + base_delta + growth
+        check(f"AI scoring callback at {moved:#010x}", word(image, moved - start),
+              0x0235DF75 + base_delta + wrapper_growth)
 
 
 def check_ai_hand_calls(start, image, growth):
@@ -2184,15 +2185,16 @@ AI_FUSION_CALLS = (
 )
 
 
-def check_ai_fusion_calls(start, image, score_growth=0, records=None):
+def check_ai_fusion_calls(start, image, score_growth=0, records=None, *, base_delta=0):
     """The evaluator stays put when scoring grows. Three downstream callees move."""
     for site, target in AI_FUSION_CALLS:
         if records is not None and records.get(site) != ("thumb_call", target, "overlay(5)"):
             sys.exit(f"ov005 fusion {site:#010x}: expected call to {target:#010x}")
+        site += base_delta
         pair = word(image, site - start)
         check(f"AI fusion BL at {site:#010x}", pair & 0xF800F800, 0xF800F000)
         moved = target + score_growth if target >= 0x0235DF74 else target
-        check(f"AI fusion destination at {site:#010x}", destination("thumb_call", site, pair), moved)
+        check(f"AI fusion destination at {site:#010x}", destination("thumb_call", site, pair), moved + base_delta)
 
 
 AI_LIST_CALL_COUNTS = {

@@ -47,13 +47,13 @@ def expected_actions(first, row, slot):
     return passes * 2 + choice + passes * 4 + end + passes + bytes([18])
 
 
-def answer_prompt(m, yes):
+def answer_prompt(m, yes, *, window=WINDOW):
     """Supply the cursor and the separate answer read at 0x0215C4A8."""
-    m.cpu.mem_write(WINDOW, bytes(1024))
-    m.store(WINDOW + 4, 3)
-    m.store(WINDOW + 0x14, int(not yes))
-    m.store(WINDOW + 0x20, int(yes))
-    m.call("func_ov003_0215c0c4", WINDOW, thumb=False)
+    m.cpu.mem_write(window, bytes(1024))
+    m.store(window + 4, 3)
+    m.store(window + 0x14, int(not yes))
+    m.store(window + 0x20, int(yes))
+    m.call("func_ov003_0215c0c4", window, thumb=False)
     expect("window answer", m.word(m.query + 0x34), int(yes))
 
 

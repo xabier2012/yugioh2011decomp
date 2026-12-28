@@ -78,5 +78,7 @@ def check_growth(root, rom, prefer_dragon):
     start = overlays(rom)["ov005"][1]
     image = (root / "build/arm9_ov005.bin").read_bytes()
     growth = 36 if prefer_dragon else 0
-    check_ai_fusion_calls(start, image, growth)
-    check_ai_score_calls(start, image, growth, wrapper_growth=growth)
+    # Growing overlay 3 can move the entire AI overlay before its own score edit.
+    base_delta = start - 0x022C5900
+    check_ai_fusion_calls(start, image, growth, base_delta=base_delta)
+    check_ai_score_calls(start, image, growth, wrapper_growth=growth, base_delta=base_delta)

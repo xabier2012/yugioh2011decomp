@@ -36,7 +36,10 @@ spell one update earlier. The [fusion recipes](shift.md#change-a-fusion-material
 now link from C. Replacing Queen's Knight with Dark Blade changes
 which cards reach the graveyard. With [two legal targets](shift.md#choose-between-two-fusions),
 a scoring edit changes the revealed monster and the number of cards
-sent. Next, follow the delayed summon and its cancellation conditions.
+sent. [Shortening the wait](shift.md#summon-dragon-knight-one-standby-earlier)
+moves Dragon Knight's summon to turn 3 while Joker stays on turn 5.
+Clearing the pending effect prevents placement in the ARM check.
+Next, interrupt the spell with another card and verify the later turns in melonDS.
 [Reordering two spells](shift.md#change-ai-rule-priority) changes their
 priority in both hand orders, and the [shop check](shift.md#confirm-the-first-spell-in-melonds)
 shows the first spell on screen for a controlled deal. With the original

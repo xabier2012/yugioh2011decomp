@@ -260,6 +260,11 @@ Use `python tools/check_salida.py build/eur` for the first AI activation
 with seed 201. It also accepts `--rom` for the edited image. The regular
 `shop` job remains on Narumi.
 
+For the [post-duel route](formats/rpg_ws.md#return-to-the-shop-after-a-win),
+run `python tools/check_shop_return.py build/eur` and use `--after-win memory`
+with the shop driver. The `shop` and `reply` variants require the corresponding
+PAC image. Run the emulator comparisons one at a time.
+
 The full matrix covers these recurring checks. It does not run every specialized script
 under `tools/` or exercise edits in the separate PAC ROM. Also run the affected format,
 link and behavior checks, including negative cases. A green run cannot prove that

@@ -34,6 +34,8 @@ for recognized labels, backgrounds and race calls.
   but cannot check the meaning of individual data references.
 * [`paths.csv`](#edit-resource-paths) lets you redirect individual resource
   paths while keeping the binary data file intact.
+* [`shop_duels.csv`](#return-to-the-shop-after-a-win) selects the route
+  after beating either opponent at the shop.
 * [`race_courses.csv`](#change-a-story-race) selects the track for seven
   story race calls across six scripts.
 * [`race_limits.csv`](#change-a-story-time-limit) edits the time limit for
@@ -3701,6 +3703,90 @@ input. Graphics and sound commands are acknowledged. The
 [Narumi](cards.md#duel-narumi-from-the-shop) and
 [Salida Noula](cards.md#change-salida-noulas-deck-in-the-shop) checks
 follow both full presentations in melonDS from separate counter positions.
+
+### Return to the shop after a win
+
+Choose whether a win leads to the Memory Mini Game or straight back
+to the counter. This setting is independent for Narumi and Salida Noula.
+The [script editor](../../tools/rpg_ws.py) exports `shop_duels.csv` in
+`duel01.lzws`. An older export without that table still builds. To try
+the example without overwriting existing edits, start in a fresh directory
+with the two scripts below. Use the [project environment](../../INSTALL.md)
+and substitute the path to standalone Windows melonDS 1.1.
+
+```sh
+python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/duel01.lzws ../shop-test/RPG_SCRIPT_J/duel01.lzws
+python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/car01.lzws ../shop-test/RPG_SCRIPT_J/car01.lzws
+python tools/configure.py eur --rpg-ws ../shop-test
+ninja sha1 pac-sha1
+python tools/check_shop_return.py build/eur
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur --after-win memory
+```
+
+Change just the last field of the second opponent in
+`../shop-test/RPG_SCRIPT_J/duel01.lzws/shop_duels.csv`.
+
+```csv
+event,opponent,after_win
+760,Narumi,memory
+770,Salida Noula,shop
+```
+
+```sh
+ninja pac
+python tools/check_shop_return.py build/eur --route shop --rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur --after-win shop --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+**Change the reply separately.** Keep the direct route. In
+`../shop-test/RPG_SCRIPT_J/car01.lzws/code.csv` change the value of
+`mov bx, imm16` at 0x435C from `0x33` to `0x35`. Salida now uses
+her draw line after a win. The outcome and the movement before the
+message still follow the win branch.
+
+```sh
+ninja pac
+python tools/check_shop_return.py build/eur --route reply --rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur --after-win reply --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+Restore `0x33` and `memory`, run `ninja pac-sha1` and restore your
+previous configuration options. The comparison scripts reject unrelated
+NitroFS changes.
+
+**Result flow.** [Story_PrepareDuel](../../src/main/story_duel.c)
+copies the halfword at record +0x2E into the request for overlay 42.
+The original selectors are 10 and 11. The CSV writes zero for `shop`.
+Keep the adjacent key at +0x30 intact. In these mode 0 encounters
+[DuelSetup_Update](../../src/main/duel_setup.c) reaches
+[Game_RequestPostDuelTransition](../../src/main/game_startup.c),
+which stores the result in variable 4. A win with the original selector
+requests overlays 7 and 42. The direct route requests 31 and 28.
+Losses and draws already return directly.
+
+In `car01`, slot 3 at 0x4812 checks the event and flag 0x2728.
+It clears both before reading variable 4. The table shows the original
+dialogue numbers for a player win (1), loss (2) and draw (3).
+
+| Event | Speaker | Read of variable 4 | Win | Loss | Draw |
+| --- | --- | --- | ---: | ---: | ---: |
+| 760 | Narumi (31) | 0x4169 | 41 | 42 | 43 |
+| 770 | Salida Noula (152) | 0x430D | 51 | 52 | 53 |
+
+**What the checks cover.** The [ARM check](../../tools/check_shop_return.py)
+runs the shop selection and deck loader. It empties one or both decks
+before the first draw so the duel engine produces all three results.
+It passes the exported result fields to stage 3 and the story save to
+the return script. It skips the replay prompt and presentation, resuming
+at the exit decision for overlay 42. It checks all six responses and the
+cleared variables.
+
+The [melonDS check](../../tools/check_melonds_shop.py) uses a private
+English save and a five-card test deck containing the five Exodia pieces.
+The opening hand wins immediately. This bypasses normal deck construction.
+The driver declines to save the replay. On the original route it stops
+at the Memory Mini Game. On each direct route it checks Salida's line,
+closes it, reopens the counter menu and highlights Duel again.
 
 ### Special duel setup paths
 

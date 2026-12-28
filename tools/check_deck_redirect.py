@@ -354,6 +354,10 @@ class StoryOpening(Opening):
 def prepare_encounter(root, files, encounter, stem, first, *, seed=SEED):
     story = StoryDuel(root, files, extra_archives=("deck",))
     decks = story.select(encounter, stem)
+    return record_encounter(root, story, decks, first, seed)
+
+
+def record_encounter(root, story, decks, first, seed):
     cards = story.archives.members["bin2"]
     indices = {cid: i for i, cid in enumerate(card_prop.cids_by_index(cards["card_intid.bin"]))}
     ordered = [sorted_deck(raw, indices) for raw in decks]

@@ -790,6 +790,70 @@ def test_condition_on_new_line(tmp_path, group, first):
         ws.build(source.rename(tmp_path / "other.lzws"), folder, output, extra=extra)
 
 
+def shop_template():
+    code = bytearray(b"\xc3" * 0x3C28)
+    data = bytearray(0x2A90)
+    for ip, address, selector in ((0x3C08, 0x2A04, 10), (0x3C11, 0x2A40, 11)):
+        struct.pack_into("<BH", code, ip, 0xB8, address)
+        struct.pack_into("<HH", data, address - 8 + 0x2E, selector, 123)
+    return ws.Script(b"src\\duel01.ws", 0, bytes(code), bytes(data))
+
+
+def test_shop_routes_export_and_rebuild(tmp_path):
+    source = tmp_path / "duel01.lzws"
+    source.write_bytes(shop_template().pack())
+    folder = tmp_path / "script"
+    output = tmp_path / "output" / source.name
+    ws.export(source, folder)
+    table = folder / "shop_duels.csv"
+    header, narumi, salida = table.read_text().splitlines()
+    assert header == "event,opponent,after_win"
+    assert (narumi, salida) == ("760,Narumi,memory", "770,Salida Noula,memory")
+    ws.build(source, folder, output)
+    assert source.read_bytes() == output.read_bytes()
+    for first, second in (("shop", "memory"), ("memory", "shop"), ("shop", "shop")):
+        table.write_text(f"{header}\n770,Salida Noula,{second}\n760,Narumi,{first}\n")
+        ws.build(source, folder, output)
+        expected = bytearray(shop_template().data)
+        if first == "shop":
+            expected[0x2A2A] = 0
+        if second == "shop":
+            expected[0x2A66] = 0
+        assert ws.parse(output.read_bytes()).data == expected
+    with pytest.raises(ValueError, match="overwrite"):
+        ws.build(source, folder, table)
+    table.unlink()
+    ws.build(source, folder, output)
+    assert output.read_bytes() == source.read_bytes()
+
+
+@pytest.mark.parametrize("rows", [
+    "760,Narumi,shop",
+    "760,Narumi,shop\n760,Narumi,memory",
+    "760,Narumi,memory\n770,Salida Noula,off",
+    "760,Narumi,memory\n770,Narumi,shop",
+    "760,Narumi,memory\n771,Salida Noula,shop",
+])
+def test_shop_rejects_bad_rows(rows):
+    script = shop_template()
+    with pytest.raises(ValueError, match="shop"):
+        ws.build_shop_duels(script, script.code, script.data, io.StringIO("event,opponent,after_win\n" + rows))
+
+
+def test_shop_rejects_conflicting_edits():
+    script = shop_template()
+    rows = "event,opponent,after_win\n760,Narumi,memory\n770,Salida Noula,shop\n"
+    code = bytearray(script.code)
+    code[0x3C12] ^= 1
+    with pytest.raises(ValueError, match="calls"):
+        ws.build_shop_duels(script, code, script.data, io.StringIO(rows))
+    for offset, value, reason in ((0x2A2C, 0xFFFF, "key"), (0x2A66, 10, "selector")):
+        data = bytearray(script.data)
+        struct.pack_into("<H", data, offset, value)
+        with pytest.raises(ValueError, match=reason):
+            ws.build_shop_duels(script, script.code, data, io.StringIO(rows))
+
+
 def test_directory_and_pac_rebuild(tmp_path):
     root = tmp_path / "extract"
     source = root / "RPG_SCRIPT_J" / "test.lzws"

@@ -898,12 +898,66 @@ def build_label(script: Script, data: bytes, stream: TextIO) -> bytes:
     return data[:pos] + updated + data[end:]
 
 
+# Event, opponent, duel01 instruction, VM record address and memory game selector.
+SHOP_DUELS = (
+    (760, "Narumi", 0x3C08, 0x2A04, 10),
+    (770, "Salida Noula", 0x3C11, 0x2A40, 11),
+)
+SHOP_FIELDS = ["event", "opponent", "after_win"]
+
+
+def shop_duels(script: Script) -> dict[int, tuple[str, int, int]]:
+    """Recognize the two BYYP shop records without treating arbitrary data as a duel."""
+    if script.source != b"src\\duel01.ws":
+        return {}
+    rows = {}
+    prefix = (len(script.code) + len(script.code) % 2) % 16
+    for event, name, ip, address, selector in SHOP_DUELS:
+        offset = address - prefix
+        if (script.code[ip:ip + 3] != struct.pack("<BH", 0xB8, address)
+                or offset + 0x3C > len(script.data)
+                or struct.unpack_from("<H", script.data, offset + 0x2E)[0] != selector):
+            return {}
+        rows[event] = name, offset, selector
+    return rows
+
+
+def build_shop_duels(script: Script, code: bytes, data: bytes, stream: TextIO) -> bytes:
+    rows = shop_duels(script)
+    if not rows or any(code[ip:ip + 9] != script.code[ip:ip + 9] for _, _, ip, _, _ in SHOP_DUELS):
+        raise ValueError("shop duel calls differ from the template")
+    reader = csv.reader(stream, strict=True)
+    if next(reader, None) != SHOP_FIELDS:
+        raise ValueError(f"expected CSV header {','.join(SHOP_FIELDS)}")
+    output = bytearray(data)
+    for line, row in enumerate(reader, 2):
+        try:
+            event, name, route = row
+            entry = rows.pop(int(event), None)
+            if entry is None or entry[0] != name:
+                raise ValueError("unknown, duplicate or changed shop opponent")
+            _, offset, selector = entry
+            if route not in ("memory", "shop"):
+                raise ValueError("expected memory or shop")
+            if struct.unpack_from("<H", data, offset + 0x2E)[0] != selector:
+                raise ValueError("conflicting memory game selector in data.bin")
+            if route == "memory" and data[offset + 0x30:offset + 0x32] == b"\xff\xff":
+                raise ValueError("disabled memory game key in data.bin")
+            if route == "shop":
+                struct.pack_into("<H", output, offset + 0x2E, 0)
+        except ValueError as error:
+            raise ValueError(f"shop_duels.csv line {line}: {error}") from error
+    if rows:
+        raise ValueError("missing shop opponent")
+    return bytes(output)
+
+
 def export(source: Path, output: Path, *, paths_only: bool = False, labels_only: bool = False,
            backgrounds_only: bool = False) -> None:
     tree = source.is_dir()
     supplemental = paths_only or labels_only or backgrounds_only
     files = ("code.csv", "data.bin", "paths.csv", "label.csv", "backgrounds.csv", "before_wait.csv",
-             "before_message.csv", "message_if.csv", "race_courses.csv", "race_limits.csv")
+             "before_message.csv", "message_if.csv", "race_courses.csv", "race_limits.csv", "shop_duels.csv")
     if paths_only:
         files = ("paths.csv",)
     elif labels_only:
@@ -945,6 +999,12 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
                                  ("message_if.csv", CONDITION_FIELDS)):
                 with (folder / name).open("x", encoding="utf-8", newline="") as stream:
                     csv.writer(stream, lineterminator="\n").writerow(header)
+            shop = shop_duels(script)
+            if shop:
+                with (folder / "shop_duels.csv").open("x", encoding="utf-8", newline="") as stream:
+                    writer = csv.writer(stream, lineterminator="\n")
+                    writer.writerow(SHOP_FIELDS)
+                    writer.writerows((event, row[0], "memory") for event, row in shop.items())
             with (folder / "data.bin").open("xb") as stream:
                 stream.write(script.data)
         for name, fields, rows in (
@@ -982,7 +1042,8 @@ def build(template: Path, folder: Path, output: Path, *, extra: Path | None = No
     conditions = folder / "message_if.csv"
     courses = folder / "race_courses.csv"
     limits = folder / "race_limits.csv"
-    inputs = (template, listing, binary, paths, label, backgrounds, writes, messages, conditions, courses, limits)
+    shop = folder / "shop_duels.csv"
+    inputs = (template, listing, binary, paths, label, backgrounds, writes, messages, conditions, courses, limits, shop)
     added = ()
     if extra is not None:
         from rpg_text import EXTRA_START, extra_lines
@@ -1008,6 +1069,9 @@ def build(template: Path, folder: Path, output: Path, *, extra: Path | None = No
             data = build_label(script, data, stream)
     with listing.open(encoding="utf-8-sig", newline="") as stream:
         code = build_code(script.code, stream)
+    if shop.exists():
+        with shop.open(encoding="utf-8-sig", newline="") as stream:
+            data = build_shop_duels(script, code, data, stream)
     if courses.exists():
         with courses.open(encoding="utf-8-sig", newline="") as stream:
             data = build_courses(script, code, data, stream)

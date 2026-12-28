@@ -24,6 +24,7 @@ from check_display_cells import expect
 from check_melonds_exchange import CHOICES, KEYS, NOTICE, STEPS, STORY, press
 from check_melonds_title import FIRMWARE, HEIGHT, WIDTH, run_window
 from check_rpg_paths import Replay
+from check_shop_return import return_files
 from check_story_save import LOCK, StorySave
 
 CAPTION = (6, 136, 188, 183)
@@ -75,7 +76,8 @@ FOSSIL_TARGETS = {
 RAVINE_TARGETS = {0x4C47456A: "darkspear", 0x277477B7: "dux"}
 
 
-def play(root, count, value, first_spell=None, fossil_target=None, ravine_target=None, *, salida=False):
+def play(root, count, value, first_spell=None, fossil_target=None, ravine_target=None, *, salida=False,
+         after_win=None):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     phase, row = "Continue", 0
@@ -195,7 +197,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 # Salida Noula and Picture Musketeers. Read the digits separately.
                 digits = tuple(crc((x, 77, x + 6, 84)) for x in (87, 94, 101, 108))
                 expect("Salida trophy value 1240", digits, (0x31766F72, 0xD5523776, 0xCAE294D4, 0x3218D092))
-                phase = "duel field"
+                phase = "win" if after_win else "duel field"
             elif not salida and crc((86, 43, 173, 71)) == 0xC1FA9A0A:
                 # Read four seven-pixel digits beside the trophy, independently
                 # of the name and deck label used to identify this screen.
@@ -203,6 +205,35 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 shown = "".join(digits.get(crc((x, 77, x + 6, 84)), "?") for x in (87, 94, 101, 108))
                 expect("Narumi trophy value", shown, str(value))
                 phase = "duel field"
+        elif phase == "win":
+            if crc((40, 260, 216, 314)) == 0x92233A25:  # YOU WIN
+                phase = "result"
+        elif phase == "result":
+            if crc((94, 193, 166, 205)) == 0xBAB27389:
+                advance(0.5)
+            elif crc((10, 261, 218, 276)) == 0x7A9C8866 and crc((155, 287, 199, 314)) == 0xC4336E89:
+                advance(0.5)  # No replay.
+                phase = "reward"
+        elif phase == "reward":
+            if crc((10, 135, 124, 151)) == 0xC436D6B9:
+                expect("memory game", after_win, "memory")
+                expect("memory opponent", crc((133, 1, 232, 16)), 0x4865A63A)
+                return True
+            if crc((6, 114, 89, 130)) == 0x095C38B9 and crc(CAPTION) in (0x27E64354, 0xE7A30F81):
+                expect("direct return", after_win, "shop" if crc(CAPTION) == 0x27E64354 else "reply")
+                advance(0.6)
+                phase = "back at counter"
+        elif phase == "back at counter":
+            if crc(CAPTION) == 0xB921E3DE:
+                advance(0.8)
+                phase = "next interaction"
+        elif phase == "next interaction":
+            if crc(CHOICES) == 0xD63A9E37 and screen.getpixel((60, 250)) == (0, 113, 154):
+                advance(0.6, "Down")
+                phase = "next duel"
+        elif phase == "next duel":
+            if screen.getpixel((60, 282)) == (0, 113, 154) and crc((114, 280, 146, 288)) == 0xA932DC3E:
+                return True
         elif phase == "duel field":
             # Turn 1 after both opening hands. Also allow the opponent's first draw.
             piles = crc((25, 215, 44, 246)), crc((211, 327, 234, 356))
@@ -212,23 +243,26 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 expect("opponent extra deck", crc(EXTRA), EXTRA_CRC[count])
                 return True
 
-    if not run_window(root, 155, inspect):
+    if not run_window(root, 220 if after_win else 155, inspect):
         raise SystemExit(f"timeout waiting for {phase} with {count} extra cards")
 
 
 def check(emulator, link, rom, save, count, value, first_spell=None, fossil_target=None, ravine_target=None, *,
-          salida=False):
+          salida=False, after_win=None):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
         shutil.copyfile(rom, root / "test.nds")
         keyboard = "".join(f"{button} = {key}\n" for button, (key, _) in KEYS.items())
         (root / "melonDS.toml").write_text(
-            f"LimitFPS = true\n[Instance0]\n[Instance0.Keyboard]\n{keyboard}"
+            f"LimitFPS = {'false' if after_win else 'true'}\n[Instance0]\n[Instance0.Keyboard]\n{keyboard}"
             f"[Instance0.Firmware]\nLanguage = {FIRMWARE.index('EN')}\n", encoding="ascii",
         )
         (root / "test.sav").write_bytes(save)
-        play(root, count, value, first_spell, fossil_target, ravine_target, salida=salida)
+        play(root, count, value, first_spell, fossil_target, ravine_target, salida=salida, after_win=after_win)
+    if after_win:
+        print(f"{link} melonDS OK: Salida Noula, opening win, no replay, route {after_win}", flush=True)
+        return
     if ravine_target:
         result = "send to graveyard, pile 2" if ravine_target == "graveyard" else f"revealed {ravine_target}"
         print(f"{link} melonDS OK: Dragon Ravine, {result}, deck 33", flush=True)
@@ -246,6 +280,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("emulator", type=Path)
     parser.add_argument("link", type=Path)
+    parser.add_argument("--after-win", choices=("memory", "shop", "reply"), help="win against Salida with a five-card test deck")
     parser.add_argument("--salida", action="store_true", help="choose Salida Noula at the counter (row 23)")
     parser.add_argument("--rom", type=Path, help="redirect the selected row to Rossi or, with --ravine-target, WCS055_Levatein")
     parser.add_argument("--status-rom", type=Path, help="also check a separate row 22 value_02 change to 1333")
@@ -253,6 +288,10 @@ def main():
     parser.add_argument("--fossil-target", choices=FOSSIL_TARGETS.values(), help="check the reveal and return to six cards")
     parser.add_argument("--ravine-target", choices=(*RAVINE_TARGETS.values(), "graveyard"), help="check the seed 43 redirect in --rom")
     args = parser.parse_args()
+    if args.after_win:
+        if bool(args.rom) != (args.after_win != "memory"):
+            parser.error("--after-win needs --rom exactly for shop and reply")
+        args.salida = True
     if args.salida and (args.status_rom or args.first_spell or args.fossil_target or args.ravine_target):
         parser.error("--salida supports only the base game and an optional --rom redirect to Rossi")
     if args.ravine_target and (not args.rom or args.first_spell or args.status_rom):
@@ -263,6 +302,13 @@ def main():
         parser.error("--first-spell requires the original opponent and deck")
     base = args.link / "yugioh2011_eur.nds"
     files = pac.nitrofs_files(base.read_bytes())
+    if args.after_win:
+        return_files(files, args.after_win, args.rom)
+        # A controlled opening hand, independent of the shuffle and first player.
+        deck = struct.pack("<3I5H170x", 5, 0, 0, *range(4023, 4028))
+        save = start(args.link, deck, salida=True)
+        check(args.emulator, args.link, args.rom or base, save, 3, 1240, salida=True, after_win=args.after_win)
+        return
     if args.rom:
         stem = "WCS055_Levatein" if args.ravine_target else ROSSI
         redirect(files, stem, pac.nitrofs_files(args.rom.read_bytes()), target=SALIDA if args.salida else NARUMI)

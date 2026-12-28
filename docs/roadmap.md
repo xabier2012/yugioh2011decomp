@@ -504,7 +504,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    The [opening hand check](formats/cards.md#change-narumis-opening-hand) covers
    two story encounters. The shop test reaches turn 1 against Narumi and
    [Salida Noula](formats/cards.md#change-salida-noulas-deck-in-the-shop).
-   Follow the duel result back to the counter and check the next interaction.
+   [Select the route after a win](formats/rpg_ws.md#return-to-the-shop-after-a-win)
+   and check Salida's reply and next menu in melonDS. Trace the memory
+   game's prize selection and the return after claiming a card.
 5. [All six Forbidden and Limited Lists](formats/cards.md#edit-a-list)
    can be edited in JSON.
 6. [LZ10 and LZ11 members](formats/pac.md#edit-compressed-members) can be

@@ -38,7 +38,7 @@ class DuelClock(Machine):
         self.state = self.addr["data_ov003_022943f8"]
         self.duel = turn_state(self.addr)
         self.setup = self.addr["data_ov003_02299114"]
-        self.modes = self.addr["data_ov003_0229911c"]
+        self.modes = self.addr["gDuelControlModes"]
         self.queue = self.addr["data_ov003_0229a360"]
         self.pending = self.addr["data_ov003_02298e58"]
         self.limit = self.game + 0xBB8

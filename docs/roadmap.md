@@ -34,8 +34,11 @@ priority in both hand orders, and the [shop check](shift.md#confirm-the-first-sp
 shows the first spell on screen for a controlled deal. With the original
 priority, [raising the target minimum](shift.md#change-the-target-minimum)
 also changes that activation on screen. Another deal still has enough
-targets. Next, test this shared rule with a different opponent and
-recover how the engine builds the target list.
+targets. Overlay 3 now builds the [target lists](code_progress.md#duel-target-lists)
+from a table in C. [Lowering the level limit](shift.md#change-the-fossil-dig-level-limit)
+removes one Dinosaur and changes the first spell with the minimum held
+at 15. Next, follow the deck search from activation through selection
+and resolution, then test another opponent.
 
 [Last Turn](shift.md#change-the-last-turn-lp-limit) now has a named LP limit in C.
 The field controller accepts the trap at 1,500 LP in the edited link and leaves

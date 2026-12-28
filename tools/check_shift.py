@@ -2074,6 +2074,25 @@ def check_effect_tables(start, image, records, tables=EFFECT_TABLES):
                     sys.exit(f"ov003 effect pointer {site:#010x}: expected Thumb load to {target:#010x}")
 
 
+def check_target_rules(start, image, records, base=0x022713C4, count=1389):
+    """Duel_FindTargetRule searches sorted CIDs with two special trailing keys."""
+    previous = 0
+    for i in range(count):
+        row = base + 12 * i
+        cid = word(image, row - start) & 0xFFFF
+        if i >= count - 2:
+            if cid != 0x10000 - (count - i):
+                sys.exit(f"ov003 target rule {i}: invalid special key {cid:#x}")
+        elif not previous <= cid < 0x4000 or not cid:
+            sys.exit(f"ov003 target rule {i}: invalid or out-of-order CID {cid:#x}")
+        previous = cid
+        callback = word(image, row + 4 - start)
+        if not (start <= callback < 0x0226C210 and callback & 1):
+            sys.exit(f"ov003 target rule {i}: invalid Thumb callback")
+        if records.get(row + 4) != ("load", callback, "overlay(3)"):
+            sys.exit(f"ov003 target rule {i}: missing pointer to {callback:#010x}")
+
+
 # Physical tables consumed by DuelAI_CountRules and DuelAI_GetRule.
 AI_TABLES = (
     (0x02391820, 2), (0x023918A0, 4), (0x023918C0, 5), (0x023918E8, 6),
@@ -2210,6 +2229,7 @@ def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
         check_duel_frame_relocations(start, original, frame_records)
         check_duel_clock_relocations(start, original, frame_records)
         check_effect_tables(start, original, frame_records)
+        check_target_rules(start, original, frame_records)
     elif module == "ov005":
         check_ai_rules(start, original, frame_records)
     return count

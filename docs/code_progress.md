@@ -1867,8 +1867,41 @@ targets for that second card, even a zero parameter fails.
 
 `DuelAI_HasEnoughEffectOptions` calls 0x023687F4 instead. This counter
 tries successive argument indices and counts qualifying results.
-The counters, argument lookup and card-specific filters still link as
-original objects. The editor leaves the second predicate alone.
+The overlay 5 counters and argument lookup still use original objects.
+The editor leaves the second predicate alone.
+
+## Duel target lists
+
+The [overlay 3 dispatcher](../src/ov003/duel_target_list.c) and
+[rule table](../src/ov003/duel_target_rules.c) link from C. At
+0x02243F38, `Duel_DispatchTargetList` passes the rule, side and
+argument to the callback. When the output pointer is null and
+the side uses control mode 1, two helpers run around the callback.
+The dispatcher rechecks those conditions after the call.
+
+- `Duel_BuildTargetList` at 0x02243FA8 clears the signed count at
+  `gDuelTargetList` +6, even if lookup fails.
+- `Duel_CountListTargets` at 0x02243FE0 appends to the list and returns
+  the difference. It restores the previous count. The appended words
+  remain in memory. In the deck search the count saturates at 299.
+- With a non-null output at +8 the Fossil Dig callback returns its
+  filter through that pointer and adds no targets.
+
+The lookup at 0x02243B9C uses a sorted table of 1,389 twelve-byte
+records with 1,260 distinct keys and 350 callbacks. Keep repeated CIDs
+in order and the special keys 0xFFFE and 0xFFFF last. The [shift check](../tools/check_shift.py)
+verifies ordering and each Thumb relocation, including the
+[interior reference](dsd_fixes.md#overlay-3-target-rules) checked by the linker.
+The second halfword and final word depend on the callback. Many of
+these values are still opaque.
+
+For [Fossil Dig](shift.md#change-the-fossil-dig-level-limit), the callback
+at 0x0223CAD8 passes the row mask to the deck scan at 0x0223BC3C.
+Bit 1 tests internal ID bit 15. Bits 27–31 select race 9, Dinosaur.
+Bits 18–21 give the level and bit 23 selects the inclusive upper bound.
+These tests run in the original code at 0x0223BA24. This edit keeps
+the size and order of the table fixed. Adding rows would also require
+updating lookup bounds and checking references across the new layout.
 
 ## Overlay 3 profile adjustments
 

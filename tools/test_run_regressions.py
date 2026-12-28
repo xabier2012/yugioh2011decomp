@@ -45,6 +45,16 @@ def test_missing_artifact(tmp_path, monkeypatch):
         runs.preflight(runs.plan("smoke", None), None)
 
 
+def test_ai_requires_original_target_filter_on_every_link():
+    job = next(job for job in runs.cpu_jobs() if job.name == "duel_ai.eur")
+    rows = [f"{link} OK: Narumi activates Fossil Dig from slot 4, local side waits, hand searches and signed levels, "
+            "Fossil Dig first in both hand orders, both single-spell controls, "
+            "Fossil Dig parameter 0 across six deals, ordered deck targets through level 6" for link in job.links]
+    assert not runs.output_error(job, "\n".join(rows))
+    rows[-1] = rows[-1].replace("level 6", "level 5")
+    assert runs.output_error(job, "\n".join(rows))
+
+
 def test_race_edge_requires_both_placement_checks():
     job = next(job for job in runs.cpu_jobs() if job.name == "race_edge.eur")
     rows = []

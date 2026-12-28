@@ -423,7 +423,7 @@ class PhaseButtons:
                 key = 13 if i < 6 or i in (9, 10) else 14
                 check(f"response row {i} key", word(table + 16 * i + 4), key)
             for name, symbol in (
-                ("dispatch", "func_ov003_02243f38"),
+                ("dispatch", "Duel_DispatchTargetList"),
                 ("draw", "func_ov003_0224c28c"),
                 ("scan", "func_ov003_0224c820"),
                 ("speed", "Card_GetSpellSpeed"),
@@ -588,7 +588,7 @@ class PhaseButtons:
                 cpu.mem_write(start, pending)
                 store(cursor, output)
                 for side in (0, 1):
-                    store(addr["data_ov003_0229911c"] + 4 * side, 4)
+                    store(addr["gDuelControlModes"] + 4 * side, 4)
             expected = (("action", 7, player, slot),) if replay else ()
             update(3, 21 if slot == 3 else 30, expected=expected)
             check("resolved phase query", word(query + 0x4C), 0)

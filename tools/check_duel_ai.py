@@ -212,10 +212,80 @@ class Decision(StoryOpening):
         ])
 
 
-def check_target_counts(duel):
+def check_target_list(duel, cards, level):
+    """Compare every generated word with the remaining deck, including duplicate CIDs."""
+    build = "Duel_BuildTargetList"
+    count = "Duel_CountListTargets"
+    info = duel.addr["gDuelTargetList"]
+    table = duel.addr["gDuelTargetRules"]
+    callback = duel.addr["Duel_ListDeckTargets"] | 1
+    mask = 0x48800002 | level << 18
+    expect("Fossil Dig index", duel.call("Duel_FindTargetRule", FOSSIL_DIG, 0), 965)
+    expect("Fossil Dig rule", struct.unpack("<HhII", duel.cpu.mem_read(table + 965 * 12, 12)),
+           (FOSSIL_DIG, -1, callback, mask))
+    expect("shared generator", (duel.word(table + 9 * 12 + 4), duel.word(table + 9 * 12 + 8)), (callback, 2))
+
+    base = duel.players + 0xB3C
+    expect("deck after draw", duel.word(base + 0x10), 34)
+    deck = bytes(duel.cpu.mem_read(base + 0x304, 34 * 4))
+    ids = card_ids.TABLE.unpack(cards["card_intid.bin"])
+    monsters, targets = [], []
+    for word, in struct.iter_unpack("<I", deck):
+        cid = word & 0x3FFF
+        entry = ids[cid - card_prop.CID_FIRST]
+        if not entry & 0x8000:
+            continue
+        monsters.append(word)
+        prop, = struct.unpack_from("<Q", cards["card_prop.bin"], (entry & card_prop.INDEX_MASK) * 8)
+        if (prop >> 49 & 31) == 9 and (prop >> 42 & 15) <= level:
+            targets.append(word)
+
+    def check_rows(start, words):
+        expected = struct.pack(f"<{len(words)}I", *words)
+        expect("target order", duel.cpu.mem_read(info + 12 + start * 4, len(expected)), expected)
+
+    expect("all monsters", duel.call(build, 1, 0x0DBF, 0), len(monsters))
+    check_rows(0, monsters)
+    header = bytes(duel.cpu.mem_read(info, 12))
+    expect("append count", duel.call(count, 1, FOSSIL_DIG, 0), len(targets))
+    expect("restored list header", duel.cpu.mem_read(info, 12), header)
+    check_rows(0, monsters + targets)
+    expect("missing rule count", duel.call(count, 1, 0, 0), 0)
+    expect("preserved list", duel.cpu.mem_read(info, 12), header)
+    expect("replace count", duel.call(build, 1, FOSSIL_DIG, 0), len(targets))
+    check_rows(0, targets)
+    expect("deck unchanged", duel.cpu.mem_read(base + 0x304, len(deck)), deck)
+    expect("missing rule clears list", duel.call(build, 1, 0, 0), 0)
+    expect("cleared length", duel.word(info + 4) >> 16, 0)
+    return len(targets)
+
+
+def check_filter_boundaries(duel, level):
+    """Use a disposable local controller after the ordinary decision checks."""
+    info = duel.addr["gDuelTargetList"]
+    base = duel.players + 0xB3C
+    # Dinosaurs at levels 5 and 6, another race at 4, and the spell itself.
+    deck = (0x2043, 0x2176, 0x2191, FOSSIL_DIG)
+    duel.store(base + 0x10, len(deck))
+    duel.cpu.mem_write(base + 0x304, struct.pack("<4I", *deck))
+    expect("level and race boundary", duel.call("Duel_BuildTargetList", 1, FOSSIL_DIG, 0), level - 4)
+    expect("first target", duel.word(info + 12), 0x2043)
+    if level == 6:
+        expect("second target", duel.word(info + 16), 0x2176)
+    for previous in (298, 299):
+        duel.cpu.mem_write(info + 6, struct.pack("<h", previous))
+        expect("saturated count", duel.call("Duel_CountListTargets", 1, FOSSIL_DIG, 0), 299 - previous)
+        expect("saturated length restored", duel.word(info + 4) >> 16, previous)
+    output = RETURN - 0x100
+    duel.store(info + 8, output)
+    expect("mask request", duel.call("Duel_BuildTargetList", 1, FOSSIL_DIG, 0), 0)
+    expect("returned filter", duel.word(output), 0x48800002 | level << 18)
+
+
+def check_target_counts(duel, targets):
     """Probe synthetic candidates after the local control, outside the automatic decision."""
     card = RETURN - 0x100
-    for cid, count in ((FOSSIL_DIG, 15), (0x205A, 0)):
+    for cid, count in ((FOSSIL_DIG, targets), (0x205A, 0)):
         duel.cpu.mem_write(card, struct.pack("<HBB32x", cid, 1, 11))
         for param in (0, 1, 2, 15, 16, 16383):
             duel.trace.clear()
@@ -299,6 +369,7 @@ def main():
     edit.add_argument("--hand-slots", type=int, choices=(4, 5), help="expect the temporary slot limit")
     edit.add_argument("--prefer-jurassic", action="store_true", help="expect the two main rules exchanged")
     edit.add_argument("--minimum", type=int, default=0, help="expect this Fossil Dig target parameter")
+    parser.add_argument("--fossil-level", type=int, default=6, choices=(5, 6), help="expected maximum deck level")
     args = parser.parse_args()
     if not 0 <= args.minimum < 1 << 14:
         parser.error("--minimum must be in 0..16383")
@@ -312,6 +383,11 @@ def main():
             _, recorder, decks = prepare_encounter(root, files, NARUMI, NARUMI.stem, first=1, seed=deal.seed)
             local = Decision(root, rom, recorder)
             local.decide(decks, deal, local=True)
+            count = check_target_list(local, recorder.cards, args.fossil_level)
+            if deal.targets is not None:
+                removed = int(args.fossil_level == 5 and 0x2176 not in deal.opponent)
+                expect(f"Fossil Dig targets for seed {deal.seed}", count, deal.targets - removed)
+                deal = deal._replace(targets=count)
             if deal.seed == SEED:
                 if args.grown_hand:
                     expect("fixed candidate entry", local.addr["DuelAI_TryHandCard"], 0x0234688C)
@@ -319,16 +395,19 @@ def main():
                 check_searches(local, recorder.cards)
                 check_rules(local, args.prefer_jurassic, args.minimum)
             elif deal.seed == 44967:
-                check_target_counts(local)
+                check_target_counts(local, count)
+                check_filter_boundaries(local, args.fossil_level)
             ai = Decision(root, rom, recorder)
             ai.decide(decks, deal, prefer_jurassic=args.prefer_jurassic, slots=args.hand_slots,
                       minimum=args.minimum)
         changed = args.hand_slots == 4 or args.prefer_jurassic or args.minimum > 15
         card = "Jurassic World from slot 3" if changed else "Fossil Dig from slot 4"
-        priority = "Jurassic World" if args.prefer_jurassic or args.minimum > 15 else "Fossil Dig"
+        paired_count = 15 if args.fossil_level == 6 else 14
+        priority = "Jurassic World" if args.prefer_jurassic or args.minimum > paired_count else "Fossil Dig"
         print(f"{root} OK: Narumi activates {card}, local side waits, hand searches and signed levels, "
               f"{priority} first in both hand orders, both single-spell controls, "
-              f"Fossil Dig parameter {args.minimum} across six deals", flush=True)
+              f"Fossil Dig parameter {args.minimum} across six deals, "
+              f"ordered deck targets through level {args.fossil_level}", flush=True)
 
 
 if __name__ == "__main__":

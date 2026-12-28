@@ -102,7 +102,7 @@ class TimerDraw:
         player = tick & 1
         set_word(self.addresses["data_ov003_02299114"] + 4, player)
         for i in range(2):
-            set_word(self.addresses["data_ov003_0229911c"] + 4 * i, 0)
+            set_word(self.addresses["gDuelControlModes"] + 4 * i, 0)
         selection = query_state(self.addresses)
         set_word(selection + 0x4C, int(bool(tick & 4)))
         set_word(selection + 0x74, (tick >> 1) & 1)

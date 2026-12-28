@@ -1418,6 +1418,23 @@ to 17, the retry on seed 282 exposed another 24. The check decodes
 the linked halfwords and requires the original relocation records.
 This list covers those paths only.
 
+## Overlay 3 target rules
+
+The literal at 0x02243FA4 points to the first callback field at
+0x022713C8, four bytes into the [rule table](code_progress.md#duel-target-lists).
+The preceding literal points to the start of row zero. Fold the
+interior symbol before renaming the base to `gDuelTargetRules`.
+
+```sh
+python tools/dsd_fix.py fold-symbol ov003 data_ov003_022713c8 data_ov003_022713c4
+```
+
+Only the load at 0x02243FA4 changes to use addend 4. The relocation
+**from** 0x022713C8 stays a Thumb pointer to 0x0223CBEC. The table
+ends at 0x022754E0. The comparison covers all 1,389 pointer relocations
+and the 12 relocations of the three functions at 0x02243F38–0x0224401C.
+The last word at 0x02244018 is the byte offset of the count field.
+
 ## Overlay 3 Last Turn callbacks
 
 The lookup at 0x0224A118 searches tables of 24-byte records. The row at

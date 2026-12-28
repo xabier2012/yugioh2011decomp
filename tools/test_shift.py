@@ -15,6 +15,7 @@ from check_shift import (
     check_main_indices,
     check_main_oam,
     check_module,
+    check_target_rules,
     destination,
     expected_layout,
 )
@@ -66,6 +67,31 @@ def test_effect_tables_check_sorted_ids_and_all_five_callback_columns():
         replacement = {base + 44: ("load", bad, "overlay(3)")}
         with pytest.raises(SystemExit, match="Thumb load"):
             check_effect_tables(start, image[:-4] + struct.pack("<I", bad), records | replacement, tables)
+
+
+def test_target_rules_include_duplicate_ids_and_both_special_keys():
+    start = 0x02141700
+    base = start + 64
+    callback = start + 1
+    records = {base + 4 + 12 * i: ("load", callback, "overlay(3)") for i in range(4)}
+
+    def verify(keys=(7, 7, 0xFFFE, 0xFFFF), target=callback, pointers=records):
+        rows = b"".join(struct.pack("<HhII", cid, -1, target, 2) for cid in keys)
+        check_target_rules(start, bytes(64) + rows, pointers, base, 4)
+
+    verify()
+    for bad in (0, 6, 0x4000):
+        with pytest.raises(SystemExit, match="CID"):
+            verify((7, bad, 0xFFFE, 0xFFFF))
+    for keys in ((7, 7, 8, 0xFFFF), (7, 7, 0xFFFE, 0xFFFE)):
+        with pytest.raises(SystemExit, match="special key"):
+            verify(keys)
+    for bad in (start - 1, start, 0x0226C211):
+        with pytest.raises(SystemExit, match="Thumb"):
+            verify(target=bad)
+    for site in records:
+        with pytest.raises(SystemExit, match="pointer"):
+            verify(pointers={**records, site: ("load", callback, "main")})
 
 
 def test_duel_clock_checks_thumb_calls_and_shared_literals():

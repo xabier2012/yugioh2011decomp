@@ -33,3 +33,11 @@ src/ov003/duel_last_turn.c:
 src/ov003/duel_traps.c:
     complete
     .text       start:0x02214dc0 end:0x0221500c
+
+src/ov003/duel_target_list.c:
+    complete
+    .text       start:0x02243f38 end:0x0224401c
+
+src/ov003/duel_target_rules.c:
+    complete
+    .rodata     start:0x022713c4 end:0x022754e0

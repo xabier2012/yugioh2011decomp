@@ -17,6 +17,35 @@ actual change. For example, the [Last Turn limit check](shift.md#change-the-last
 uses a set trap and verifies whether the controller offers activation. The quick
 check supplies an effect request directly and therefore bypasses this decision.
 
+## Select checks for a change
+
+Trace the edited input to its consumers. Include the affected links, the
+behavior that should change, and a nearby control that must stay the same.
+Use the inventory to see the exact command behind each job.
+
+```sh
+python tools/run_regressions.py --suite full --list --only duel_ai.eur --only shop
+python tools/run_regressions.py --suite cpu --only last_turn_battle.eur
+```
+
+The first command lists two jobs without running them. The second runs
+one reference battle check. Repeat `--only` for additional jobs.
+`--first` changes the order but leaves the rest of the queue intact.
+Omitting all `--only` options runs the entire selected suite.
+
+A batch can span several links. For a narrower comparison, call the
+listed script directly, for example
+`python tools/check_duel_ai.py build/eur build/eur/mod`. Apply the
+[edit-specific flags](shift.md#change-the-fossil-dig-level-limit) when
+testing a modified build. The ordinary shop job uses the original turn
+selection. Use the fixed-deal shop test to compare the first spell.
+
+For tool changes, run the relevant unit tests and affected workflows.
+For changes to shared code, follow callers across modules and check
+the layouts that move the relevant sections. Expand coverage when a
+failure exposes another dependency. Report which checks ran. Reserve
+the complete matrix for project-wide changes and final verification.
+
 ## Full matrix
 
 Start from an unmodified build with [PAC members extracted](formats/pac.md#build-a-rom-from-the-extracted-members).
@@ -49,11 +78,12 @@ Use `--first duel_ai.eur` to prioritize the first batch of
 Across all 19 links, six deals check both hand orders, both cases
 with just one of the two spells, and a local player waiting for input.
 Test the [rule priority edit](shift.md#change-ai-rule-priority), the
-[target minimum](shift.md#change-the-target-minimum), the four-slot limit
+[target minimum](shift.md#change-the-target-minimum),
+[Fossil Dig level limit](shift.md#change-the-fossil-dig-level-limit), the four-slot limit
 and [fixed shop deal](shift.md#confirm-the-first-spell-in-melonds)
 separately. [Grow the hand check](shift.md#grow-the-hand-check) to test
 internal movement with and without a parameter edit.
-Restore the original order, target parameter, slot
+Restore the original order, target parameter, level limit, slot
 check, turn and seed before running the full suite.
 
 Use `--first last-turn` to check the [discard order](shift.md#reverse-the-last-turn-discard-order)

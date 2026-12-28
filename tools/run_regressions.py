@@ -187,7 +187,7 @@ def output_error(job, output):
             "story_writes": "variable 79 restored from the credits save",
             "duel_ai": "Narumi activates Fossil Dig from slot 4, local side waits, hand searches and signed levels, "
                        "Fossil Dig first in both hand orders, both single-spell controls, "
-                       "Fossil Dig parameter 0 across six deals",
+                       "Fossil Dig parameter 0 across six deals, ordered deck targets through level 6",
             "deck_redirect": "6 story deals, row 22 redirected, player and row 23 unchanged, "
                              "shop cancellation, full intro, A and touch skips, value 1333 preserves hands",
             "link_queue": "send fragments, serial reassembly, receive wrap, two control targets, "

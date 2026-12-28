@@ -5136,6 +5136,62 @@ ninja mod sha1
 python tools/check_duel_ai.py build/eur build/eur/mod
 ```
 
+#### Change the Fossil Dig level limit
+
+The [target table](../src/ov003/duel_target_rules.c) controls which cards
+the duel engine lists. The [AI rule](../src/ov005/duel_ai_main_rules.c)
+sets how many Narumi needs to activate Fossil Dig. These settings are
+independent. For a visible comparison, hold the AI minimum at 15 in
+both builds. Leave the two spells in their original order.
+
+```sh
+ninja sha1
+python tools/ai_priority.py --minimum 0x20A0 15 --write
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --minimum 15
+```
+
+Change `FOSSIL_DIG_MAX_LEVEL` from 6 to 5 in
+[duel_target_rules.c](../src/ov003/duel_target_rules.c). This affects
+users of the rule on either side. Keep the race and internal ID checks.
+
+```sh
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --minimum 15 --fossil-level 5
+```
+
+| Seed | Eligible at level 6 / 5 | First choice at minimum 15 |
+| --- | --- | --- |
+| 44967, 10195 | 15 / 14 | Fossil Dig changes to Jurassic World in both hand orders |
+| 7362 | 16 / 15 | Fossil Dig at both limits |
+| 0x12345678 | 15 / 15 | Fossil Dig at both limits, the level 6 monster is already in hand |
+| 282 | 14 / 14 | Neither list reaches 15 and Jurassic World is absent |
+| 2600 | Fossil Dig absent | Jurassic World at both limits |
+
+The only excluded monster in the paired deals is CID 0x2176.
+Row 965 changes from 0x48980002 to 0x48940002. Only the byte at
+0x0227410A differs in overlay 3. The other 65 rows sharing
+`Duel_ListDeckTargets` keep their masks. The [ARM check](../tools/check_duel_ai.py)
+compares the ordered list, including duplicate instances, with the
+remaining deck and card properties under local control. A separate
+automatic run checks the count, first command and activation.
+A synthetic deck isolates levels 5 and 6, another race and a spell.
+
+To see the change in melonDS, use the [fixed deal below](#confirm-the-first-spell-in-melonds)
+for both builds. Keep the minimum at 15. Run the shop check with
+`--first-spell fossil` at level 6 and `--first-spell jurassic` at level 5.
+Skip the priority swap. Restore the story turn and seed before running
+the ARM checks. The screen check ends after the first activation.
+The effect's subsequent resolution and other opponents remain untested.
+
+Restore the maximum to 6 and reset the AI minimum.
+
+```sh
+python tools/ai_priority.py --minimum 0x20A0 0 --write
+ninja mod sha1
+python tools/check_duel_ai.py build/eur/mod
+```
+
 #### Confirm the first spell in melonDS
 
 Use the original decks and rule order. For this test only, in

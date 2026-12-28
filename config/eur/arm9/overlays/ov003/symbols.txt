@@ -4689,7 +4689,7 @@ func_ov003_0223ca51_unk kind:function(thumb,size=0x0,unknown) addr:0x0223ca50
 func_ov003_0223ca71_unk kind:function(thumb,size=0x0,unknown) addr:0x0223ca70
 func_ov003_0223ca99_unk kind:function(thumb,size=0x0,unknown) addr:0x0223ca98
 func_ov003_0223cab5_unk kind:function(thumb,size=0x0,unknown) addr:0x0223cab4
-func_ov003_0223cad9_unk kind:function(thumb,size=0x0,unknown) addr:0x0223cad8
+Duel_ListDeckTargets kind:function(thumb,size=0x0,unknown) addr:0x0223cad8
 func_ov003_0223caf5_unk kind:function(thumb,size=0x0,unknown) addr:0x0223caf4
 func_ov003_0223cb19_unk kind:function(thumb,size=0x0,unknown) addr:0x0223cb18
 func_ov003_0223cb39_unk kind:function(thumb,size=0x0,unknown) addr:0x0223cb38
@@ -5112,10 +5112,10 @@ func_ov003_02243a71_unk kind:function(thumb,size=0x0,unknown) addr:0x02243a70
 func_ov003_02243a9d_unk kind:function(thumb,size=0x0,unknown) addr:0x02243a9c
 func_ov003_02243aa9_unk kind:function(thumb,size=0x0,unknown) addr:0x02243aa8
 func_ov003_02243b2d_unk kind:function(thumb,size=0x0,unknown) addr:0x02243b2c
-func_ov003_02243b9c kind:function(thumb,size=0x39c) addr:0x02243b9c
-func_ov003_02243f38 kind:function(thumb,size=0x70) addr:0x02243f38
-func_ov003_02243fa8 kind:function(thumb,size=0x38) addr:0x02243fa8
-func_ov003_02243fe0 kind:function(thumb,size=0x3c) addr:0x02243fe0
+Duel_FindTargetRule kind:function(thumb,size=0x39c) addr:0x02243b9c
+Duel_DispatchTargetList kind:function(thumb,size=0x70) addr:0x02243f38
+Duel_BuildTargetList kind:function(thumb,size=0x38) addr:0x02243fa8
+Duel_CountListTargets kind:function(thumb,size=0x3c) addr:0x02243fe0
 func_ov003_0224401d_unk kind:function(thumb,size=0x0,unknown) addr:0x0224401c
 func_ov003_02244031_unk kind:function(thumb,size=0x0,unknown) addr:0x02244030
 func_ov003_0224406c kind:function(thumb,size=0xb4) addr:0x0224406c
@@ -5922,8 +5922,7 @@ data_ov003_022712f4 kind:data(any) addr:0x022712f4
 data_ov003_02271304 kind:data(any) addr:0x02271304
 data_ov003_02271314 kind:data(any) addr:0x02271314
 data_ov003_0227134c kind:data(any) addr:0x0227134c
-data_ov003_022713c4 kind:data(any) addr:0x022713c4
-data_ov003_022713c8 kind:data(any) addr:0x022713c8
+gDuelTargetRules kind:data(any) addr:0x022713c4
 data_ov003_022754e0 kind:data(any) addr:0x022754e0
 data_ov003_022754f0 kind:data(any) addr:0x022754f0
 data_ov003_02275510 kind:data(any) addr:0x02275510
@@ -6767,7 +6766,7 @@ data_ov003_02298eac kind:bss addr:0x02298eac
 data_ov003_02298eb4 kind:bss addr:0x02298eb4
 data_ov003_02298ebc kind:bss addr:0x02298ebc
 data_ov003_02299114 kind:bss addr:0x02299114
-data_ov003_0229911c kind:bss addr:0x0229911c
+gDuelControlModes kind:bss addr:0x0229911c
 data_ov003_0229912c kind:bss addr:0x0229912c
 data_ov003_02299140 kind:bss addr:0x02299140
 data_ov003_02299148 kind:bss addr:0x02299148
@@ -6775,7 +6774,7 @@ data_ov003_0229914c kind:bss addr:0x0229914c
 data_ov003_02299194 kind:bss addr:0x02299194
 data_ov003_02299200 kind:bss addr:0x02299200
 data_ov003_02299414 kind:bss addr:0x02299414
-data_ov003_0229944c kind:bss addr:0x0229944c
+gDuelTargetList kind:bss addr:0x0229944c
 data_ov003_02299458 kind:bss addr:0x02299458
 data_ov003_02299908 kind:bss addr:0x02299908
 data_ov003_02299b60 kind:bss addr:0x02299b60

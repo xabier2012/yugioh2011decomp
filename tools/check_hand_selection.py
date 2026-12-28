@@ -328,7 +328,7 @@ class HandSelection(HandChecks):
         m.store(cursor, output)
         self.cpu.mem_write(output - 1, b"\xCC" + (playback or b"").ljust(22, b"\xCC"))
         if playback is not None:
-            m.store(m.addr["data_ov003_0229911c"] + 4 * viewer, 4)
+            m.store(m.addr["gDuelControlModes"] + 4 * viewer, 4)
         # Reproduce the hand command's caller with instance zero on the acting side.
         m.store(q + 0x78, viewer)
         m.store(q + 0x68, viewer)

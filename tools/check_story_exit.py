@@ -181,7 +181,7 @@ class Exit(Cursor):
         expect("button mapping", mapping, 2)
         objects = [struct.unpack_from("<3H", cells, offsets[0, i]) for i in range(2)]
         keys = addr["data_ov028_0215b928"]
-        screen = addr["data_ov031_02198118"]
+        screen = addr["gStoryTouch"]
         self.call("func_ov031_0217d638", 2)
         expect("initial button offset", self.word(self.button + 0x1C), 40)
 

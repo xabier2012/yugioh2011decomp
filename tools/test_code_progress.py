@@ -150,6 +150,12 @@ def test_itcm_glyph_range():
     assert cp.ownership("itcm", cp.Symbol(0x01FF98C4), 0xD8) == "unclassified"
 
 
+def test_itcm_field_input():
+    assert cp.ownership("itcm", cp.Symbol(0x01FF9DA4), 0xC8) == "game"
+    assert cp.ownership("itcm", cp.Symbol(0x01FF9E6C), 0x1D8) == "game"
+    assert cp.ownership("itcm", cp.Symbol(0x01FFA044), 4) == "unclassified"
+
+
 def test_itcm_dma_range():
     assert cp.ownership("itcm", cp.Symbol(0x01FF9B50), 4) == "unclassified"
     assert cp.ownership("itcm", cp.Symbol(0x01FF9B54), 0x98) == "library"
@@ -397,6 +403,7 @@ def test_title_menu_range():
     ("ov029", 0x02174194, 0x02174B48),
     ("ov029", 0x021751C8, 0x02175644),
     ("ov031", 0x0215CD6C, 0x0215CED8),
+    ("ov031", 0x0215D0A8, 0x0215D46C),
     ("ov031", 0x0215E708, 0x0215F804),
     ("ov031", 0x021629E8, 0x02166AC4),
     ("ov031", 0x02166B24, 0x02167A5C),

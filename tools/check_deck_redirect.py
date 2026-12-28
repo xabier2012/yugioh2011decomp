@@ -170,7 +170,7 @@ class StoryDuel(StoryReplay):
         b, cpu = self.branches, self.cpu
         frame = self.addr["func_ov031_0216bd60"]
         cpu.mem_write(self.addr["data_ov028_0215b928"], struct.pack("<H", key))
-        cpu.mem_write(self.addr["data_ov031_02198118"] + 0x1C, bytes([touch]))
+        cpu.mem_write(self.addr["gStoryTouch"] + 0x1C, bytes([touch]))
         cpu.reg_write(UC_ARM_REG_R4, self.state)
         cpu.reg_write(UC_ARM_REG_SP, STACK)
         b.ips, b.results = [], []

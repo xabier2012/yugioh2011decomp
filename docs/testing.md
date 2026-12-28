@@ -199,6 +199,12 @@ run `tools/check_story_sound.py` on the affected links. Use
 with `--confirm-caption` to check the return from Klaus's line without
 driving a race. This checks pixels only.
 
+For the [button-only edit](formats/rpg_ws.md#require-a-button-to-advance-dialogue),
+compare `--confirm-caption tap` on the original with
+`--confirm-caption buttons-only` on the edit. The latter requires the
+line to survive the tap before pressing A. The ARM sound check accepts
+`--buttons-only` and also checks the touch filter and button overrides.
+
 Use `--first story_writes` to prioritize the [new script command](formats/rpg_ws.md#insert-a-write-before-a-wait).
 This job checks the write and credits save in seven languages on the reference,
 `shift-ov031` and `shift-handoff` links. Use the example's `--write-rom` command

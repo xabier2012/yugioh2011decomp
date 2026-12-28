@@ -73,7 +73,7 @@ def play_choice(story, language, answer, *, call, entries, flags, start=None, ar
     menu = state + 0x540
     check("menu address", addr["data_ov031_021bd064"], menu)
     keys = addr["data_ov028_0215b928"]
-    touch = addr["data_ov031_02198118"]
+    touch = addr["gStoryTouch"]
     frame = addr["func_ov031_0216bd60"]
     lang = LANGUAGES.index(language)
     calls, sounds = deque(), []

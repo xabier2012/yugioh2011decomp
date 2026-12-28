@@ -140,8 +140,27 @@ REPLIES = {
 WEST_LINES = {103: 0x82F5690E, 278: 0x3DF5F0CF}
 
 
+def tap(user, hwnd):
+    # The bottom screen ends at the bottom of the unscaled client area.
+    rect = (ct.c_long * 4)()
+    if not user.GetClientRect(hwnd, ct.byref(rect)):
+        raise ct.WinError(ct.get_last_error())
+    point = WIDTH // 2 | ((rect[3] - HEIGHT // 2) << 16)
+
+    def send(message, buttons):
+        if not user.PostMessageW(hwnd, message, buttons, point):
+            raise ct.WinError(ct.get_last_error())
+
+    send(0x200, 0)  # WM_MOUSEMOVE
+    send(0x201, 1)  # WM_LBUTTONDOWN
+    try:
+        time.sleep(0.13)
+    finally:
+        send(0x202, 0)  # WM_LBUTTONUP
+
+
 def play(root, course, moved, seconds, finish, *, save=False, resume=False, reply=None, nearby=False,
-         language="EN", west=103, confirm_caption=False):
+         language="EN", west=103, confirm_caption=None):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
     left = right = 0
@@ -274,7 +293,17 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                 expect("Klaus after Continue", line, replies[reply])
                 if not confirm_caption:
                     return True
-                advance(0.6)
+                if confirm_caption == "button":
+                    advance(0.6)
+                else:
+                    time.sleep(0.6)
+                    tap(user, hwnd)
+                    last = time.monotonic()
+                phase = "hold Klaus" if confirm_caption == "buttons-only" else "return from Klaus"
+        elif phase == "hold Klaus":
+            expect("Klaus after ignored touch", crc((6, 136, 188, 183)), replies[reply])
+            if time.monotonic() - last >= 1.5:
+                advance(0)
                 phase = "return from Klaus"
         elif phase == "return from Klaus":
             if crc((153, 11, 245, 97)) == 0x68CB5AD6 and crc((6, 136, 188, 183)) == 0x8106278A:
@@ -315,7 +344,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
 
 
 def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *,
-          saved_value=None, reply_rom=None, home_value=None, language="EN", west=103, confirm_caption=False):
+          saved_value=None, reply_rom=None, home_value=None, language="EN", west=103, confirm_caption=None):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -329,7 +358,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
             reply = 149 if home_value == VALUE else 52
             play(root, course, moved, seconds, finish, resume=True, reply=reply, nearby=True,
                  language=language, confirm_caption=confirm_caption)
-            result = " and return to map" if confirm_caption else ""
+            result = f" and return to map ({confirm_caption})" if confirm_caption else ""
             print(f"{link} melonDS OK: prepared {language} hom01 save, variable 79 = {home_value:#x}, "
                   f"Klaus line {reply}{result}", flush=True)
             return
@@ -366,7 +395,8 @@ def main():
     edits.add_argument("--finish-link", type=Path, help="compare the original straight with a row 120 finish")
     edits.add_argument("--west-rom", type=Path, help="compare West's original and new lines with a row 120 finish")
     edits.add_argument("--victory-rom", type=Path, help="compare saves after two row 120 wins, with and without a write")
-    edits.add_argument("--confirm-caption", action="store_true", help="dismiss Klaus's original line and check the map")
+    edits.add_argument("--confirm-caption", nargs="?", const="button", choices=("button", "tap", "buttons-only"),
+                       help="dismiss Klaus's line with A, by touch, or with A after an ignored touch")
     edits.add_argument("--new-rom", type=Path, help="check the new Klaus line with two prepared home saves")
     edits.add_argument("--reply-rom", type=Path, help="check the two Klaus replies after Save and Continue")
     edits.add_argument("--loss-rom", type=Path, help="save after losing with the same write and a seven-second timer")
@@ -376,7 +406,7 @@ def main():
         parser.error("--language SP requires --new-rom")
     base = args.link / "yugioh2011_eur.nds"
     if args.confirm_caption:
-        check(args.emulator, args.link, base, 1, home_value=0, confirm_caption=True)
+        check(args.emulator, args.link, base, 1, home_value=0, confirm_caption=args.confirm_caption)
         return
     files = pac.nitrofs_files(base.read_bytes())
     # Reject partial examples before starting the emulator. Moving just the

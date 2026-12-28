@@ -1840,6 +1840,63 @@ edit read the new transform in 72 cases and the new strings in 168.
 Restoring the CSV and JSONL files and running `ninja pac-sha1`
 reproduced the base ROM.
 
+#### Require a button to advance dialogue
+
+To keep an accidental tap from advancing a waiting caption, set
+`CAPTION_TOUCH_ENABLED` to `FALSE` in
+[story_caption.c](../../src/ov031/story_caption.c). A and B still
+advance pages. The change applies to `StoryCaption_Confirm` in overlay
+31. It leaves touch available to the choice menu, the field exit and
+the shop introduction. Editing the shared touch bounds would affect
+those callers too.
+
+Run the two melonDS commands on Windows with the path to your copy of
+melonDS 1.1. Each uses a fresh English save next to Klaus in hom01.
+
+```sh
+ninja sha1
+python tools/check_story_sound.py build/eur
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur --confirm-caption tap
+# Set CAPTION_TOUCH_ENABLED to FALSE.
+ninja mod
+python tools/check_story_sound.py build/eur/mod --buttons-only
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --confirm-caption buttons-only
+python tools/check_story_cursor.py build/eur/mod
+python tools/check_story_exit.py build/eur/mod
+python tools/check_deck_redirect.py build/eur/mod
+```
+
+With touch enabled, a tap at (128, 96) dismisses line 52 and restores
+the map. In the edited ROM the same line stays visible for at least
+1.5 seconds after the tap. A then restores the map. The edit removes
+40 bytes from the confirmation function and moves the shared cue
+wrapper to 0x02177944. The ARM check without `--buttons-only` rejects
+the edit at the first valid tap. Restore `TRUE`, run `ninja mod sha1`
+and check `build/eur/mod` again without that flag.
+
+[StoryTouch](../../src/ov031/story_touch.c) uses a shared 32-byte
+record. The European slot selector returns false even for a nonnegative
+index. The indexed branches remain in the code. Their four slots are
+cleared at initialization. The ARM replay fills them with a different
+pattern to check that the shared record wins.
+
+| Offset | Meaning |
+| --- | --- |
+| 0x00 | Current TPData. Halfwords are X, Y, contact and validity. Zero validity means both coordinates are valid. |
+| 0x08, 0x10 | Start and previous samples. The filter updates only X and Y in these records. |
+| 0x18 | Inclusive left, top, right and bottom bounds. Defaults are 4, 4, 251 and 187. |
+| 0x1C | Bit 0 enables sampling. Bit 1 marks a new press. Holding the stylus does not keep this bit set. |
+| 0x1D, 0x1E | Repeat delay and contact frame counter. |
+
+Overlay 31 calls the ITCM input update at 0x01FF9DA4 from 0x0215F5AC.
+The ARM replay supplies calibrated samples to the filter at 0x01FF9E6C
+and passes its records to the linked caption code. It covers both
+corners, four points immediately outside the bounds, invalid samples,
+movement, release and a second press. An extra synthetic case combines
+a press flag with invalid coordinates to check the caption's own
+validity guard and the independent A/B paths. Calibration and physical
+stylus hardware are outside this replay.
+
 #### Change the dialogue confirmation sound
 
 In [story_caption.c](../../src/ov031/story_caption.c), change
@@ -1889,7 +1946,7 @@ unverified.
 **Verified in the linked code.** At 0x02174968 the reader advances
 the line and resets the column. A line ends at 40 columns, a literal
 LF or the two bytes `5C 6E` (printed as `\n`). When the line reaches
-3, the caption waits in mode 2. A or B at 0x02174A8C tests the byte
+3, the caption waits in mode 2. A, B or a valid new touch at 0x02174A8C tests the byte
 under the cursor at 0x02174AF0 without advancing it.
 
 | Next byte | Clear at 0x02174C1C | Result |

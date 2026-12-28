@@ -92,7 +92,8 @@ from CSV and check the English or Spanish result in melonDS. The
 [West example](formats/rpg_text.md#add-a-victory-line-for-west) now
 adds a line in a second group. More groups and a full lap with the
 original finish remain open. [Dialogue confirmation](formats/rpg_ws.md#change-the-dialogue-confirmation-sound)
-now links from C. The cue can change independently of the cursor and
+and [touch input](formats/rpg_ws.md#require-a-button-to-advance-dialogue)
+now link from C. The cue can change independently of the cursor and
 character tick. Playback beyond the library dispatch remains open.
 
 ## Phase 0 — Groundwork (done)

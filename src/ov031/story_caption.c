@@ -4,6 +4,7 @@
 #include <os.h>
 
 #include "ov031/story_caption.h"
+#include "ov031/story_touch.h"
 #include "save.h"
 #include "sound.h"
 
@@ -13,6 +14,7 @@
 #define KEY_B               (1 << 1)
 #define CAPTION_CONFIRM_CUE 0x105
 #define CAPTION_FIRST_ROW   17
+#define CAPTION_TOUCH_ENABLED TRUE
 
 enum {
     FIELD_RUNNING = 1,
@@ -31,13 +33,12 @@ typedef struct {
 
 extern StoryFieldState data_ov031_021bcb24;
 extern u16 data_ov028_0215b928;
-BOOL func_ov031_0215d188(s32 index);
-s32 func_ov031_0215d1bc(s32 index, s32 selector);
 
 void StoryCaption_Confirm(StoryCaption *box)
 {
     if (!(data_ov028_0215b928 & KEY_A) && !(data_ov028_0215b928 & KEY_B)
-        && (!func_ov031_0215d188(-1) || func_ov031_0215d1bc(-1, 0))) {
+        && (!CAPTION_TOUCH_ENABLED || !StoryTouch_WasPressed(STORY_TOUCH_DEFAULT)
+            || StoryTouch_GetValidity(STORY_TOUCH_DEFAULT, STORY_TOUCH_CURRENT) != TP_VALID)) {
         return;
     }
     if (data_ov031_021bcb24.mode == FIELD_CAPTION) {

@@ -138,8 +138,11 @@ separately with `--short-finish` in ARM and `--finish-link` in melonDS.
 The ARM jobs also run the [victory write](formats/rpg_ws.md#save-a-victory-variable)
 with three results for variable 8. Use `--victory-rom` and `--loss-rom`
 separately with the shortened race for the PAC comparisons, field saves
-and Continue in melonDS. Restore the C condition, time limit and
-`before_message.csv` before the full suite.
+and Continue in melonDS. For [Klaus's conditional reply](formats/rpg_ws.md#choose-a-line-by-saved-value),
+use `tools/check_story_home.py` in ARM and `tools/check_melonds_race.py`
+in melonDS with `--reply-rom` and the 180-second limit. Both saves
+resume on the same edited ROM. Restore the C condition, time limit,
+`before_message.csv` and `message_if.csv` after testing.
 
 Use `--first race_edge.eur` for the first of five [race placement](formats/race.md#widen-a-road-and-move-an-object)
 batches. All 19 links check the original and widened roads, plus the failure

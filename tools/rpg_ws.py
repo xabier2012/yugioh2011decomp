@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Edit operands, insert variable writes and change data in BYYP RPG scripts.
+"""Edit operands, story variables, conditional dialogue and data in BYYP RPG scripts.
 
 Usage:
     python tools/rpg_ws.py map-loads extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/crs01.lzws
@@ -31,6 +31,7 @@ LIMIT_FIELDS = ["call", "record", "original", "seconds"]
 MAX_RACE_SECONDS = 59 * 60 + 59  # The elapsed clock saturates before one hour.
 WRITE_FIELDS = ["call", "variable", "value"]
 MESSAGE_FIELDS = ["call", "speaker", "message", "variable", "value"]
+CONDITION_FIELDS = MESSAGE_FIELDS[:4] + ["equals", "replacement"]
 PATH_FIELDS = ["offset", "capacity", "original", "replacement"]
 BACKGROUND = re.compile(rb"([A-Za-z0-9_]{1,240})\x00")
 RESOURCE = re.compile(rb"(data/[A-Za-z0-9_]+(?:\.[a-z0-9]+)?)\x00")
@@ -553,6 +554,60 @@ def insert_writes(template: bytes, code: bytes, stream: TextIO, *, messages=Fals
     return bytes(result)
 
 
+def insert_conditions(template: bytes, code: bytes, stream: TextIO) -> bytes:
+    """Choose another existing line for the same speaker when a story variable matches."""
+    reader = csv.reader(stream, strict=True)
+    if next(reader, None) != CONDITION_FIELDS:
+        raise ValueError(f"expected CSV header {','.join(CONDITION_FIELDS)}")
+    rows = list(reader)
+    if not rows:
+        return code
+    if len(code) + 32 * len(rows) > 0x10000:
+        raise ValueError("message_if.csv exceeds the 16-bit code segment")
+
+    def calls(blob):
+        _, target, sites = write_sites(blob, messages=True)
+        signature = ax_wrapper((len(blob) + 1) & 14, 0x901)
+        getter = blob.find(signature)
+        if getter < 0 or blob.find(signature, getter + 1) >= 0 or getter not in instructions(blob):
+            raise ValueError("expected a unique command 0x901 wrapper")
+        return getter, target, sites
+
+    getter, target, sites = calls(template)
+    if code != template:
+        new_getter, new_target, edited = calls(code)
+        if (getter, target) != (new_getter, new_target):
+            raise ValueError("command wrappers moved in code.csv")
+        sites = {pc: args for pc, args in sites.items() if edited.get(pc) == args}
+    available = set(sites.values())
+    result = bytearray(code)
+    for line, row in enumerate(rows, 2):
+        try:
+            if len(row) != len(CONDITION_FIELDS):
+                raise ValueError("expected six columns")
+            call, speaker, message, key, value, replacement = (int(cell, 0) for cell in row)
+            if sites.pop(call, None) != (speaker, message):
+                raise ValueError(f"expected an unchanged, non-duplicate message call at {call:#x}")
+            if not 0 <= key < 80 or not -32767 <= value <= 32767:
+                raise ValueError("expected variable 0..79 and value -32767..32767")
+            if replacement == message or (speaker, replacement) not in available:
+                raise ValueError("expected another listed message for the same speaker")
+        except ValueError as error:
+            raise ValueError(f"message_if.csv line {line}: {error}") from error
+
+        # Preserve AX/BX/CX/DX around the getter. Both paths jump to the
+        # original wrapper with the caller's return address still on the stack.
+        start = len(result)
+        struct.pack_into("<H", result, call + 1, (start - call - 3) & 0xFFFF)
+        result.extend(struct.pack("<5sHBHBh", b"\x50\x53\x51\x52\xb8", key, 0xE8,
+                                  (getter - start - 10) & 0xFFFF, 0x3D, value))
+        result.extend(b"\x75\x0a")  # JNE to the original arguments.
+        restore = b"\x5a\x59\x5b\x58"
+        result.extend(restore + struct.pack("<BHBH", 0xBB, replacement, 0xE9, (target - start - 25) & 0xFFFF))
+        result.extend(restore + struct.pack("<BH", 0xE9, (target - start - 32) & 0xFFFF))
+    return bytes(result)
+
+
 def build_code(code: bytes, stream: TextIO) -> bytes:
     reader = csv.reader(stream, strict=True)
     if next(reader, None) != FIELDS:
@@ -847,7 +902,7 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
     tree = source.is_dir()
     supplemental = paths_only or labels_only or backgrounds_only
     files = ("code.csv", "data.bin", "paths.csv", "label.csv", "backgrounds.csv", "before_wait.csv",
-             "before_message.csv", "race_courses.csv", "race_limits.csv")
+             "before_message.csv", "message_if.csv", "race_courses.csv", "race_limits.csv")
     if paths_only:
         files = ("paths.csv",)
     elif labels_only:
@@ -885,7 +940,8 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
                 writer = csv.writer(stream, lineterminator="\n")
                 writer.writerow(FIELDS)
                 writer.writerows(ins.row() for ins in listing.values())
-            for name, header in (("before_wait.csv", WRITE_FIELDS), ("before_message.csv", MESSAGE_FIELDS)):
+            for name, header in (("before_wait.csv", WRITE_FIELDS), ("before_message.csv", MESSAGE_FIELDS),
+                                 ("message_if.csv", CONDITION_FIELDS)):
                 with (folder / name).open("x", encoding="utf-8", newline="") as stream:
                     csv.writer(stream, lineterminator="\n").writerow(header)
             with (folder / "data.bin").open("xb") as stream:
@@ -922,9 +978,10 @@ def build(template: Path, folder: Path, output: Path) -> None:
     backgrounds = folder / "backgrounds.csv"
     writes = folder / "before_wait.csv"
     messages = folder / "before_message.csv"
+    conditions = folder / "message_if.csv"
     courses = folder / "race_courses.csv"
     limits = folder / "race_limits.csv"
-    inputs = (template, listing, binary, paths, label, backgrounds, writes, messages, courses, limits)
+    inputs = (template, listing, binary, paths, label, backgrounds, writes, messages, conditions, courses, limits)
     if output.exists() and any(output.samefile(p) for p in inputs if p.exists()):
         raise ValueError("output would overwrite an input")
     script = parse(template.read_bytes())
@@ -954,6 +1011,9 @@ def build(template: Path, folder: Path, output: Path) -> None:
     if messages.exists():
         with messages.open(encoding="utf-8-sig", newline="") as stream:
             code = insert_writes(script.code, code, stream, messages=True)
+    if conditions.exists():
+        with conditions.open(encoding="utf-8-sig", newline="") as stream:
+            code = insert_conditions(script.code, code, stream)
     blob = Script(script.source, script.unk_34, code, data).pack()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(blob)

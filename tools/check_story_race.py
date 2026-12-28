@@ -30,22 +30,22 @@ KEY = 79
 VALUE = 0x5A3C
 
 
-def edit_script(files, rom, name, before, after):
-    """Apply one CSV edit to crs01 and verify the whole archive after undoing it."""
+def edit_script(files, rom, name, before, after, *, script=SCRIPT):
+    """Apply one CSV edit to a story script and verify the whole archive after undoing it."""
     members = pac.parse_pac(files[ARCHIVE])
-    original = dict(members)[SCRIPT]
+    original = dict(members)[script]
 
     def pack(blob):
-        return pac.pack_pac([(name, blob if name == SCRIPT else data) for name, data in members])
+        return pac.pack_pac([(name, blob if name == script else data) for name, data in members])
 
     with TemporaryDirectory() as temp:
-        template = Path(temp) / SCRIPT
+        template = Path(temp) / script
         template.write_bytes(original)
         folder = Path(temp) / "edits"
-        output = Path(temp) / "out" / SCRIPT
+        output = Path(temp) / "out" / script
         rpg_ws.export(template, folder)
         table = folder / name
-        expect(f"crs01 {name}", table.read_bytes(), before)
+        expect(f"{script} {name}", table.read_bytes(), before)
         table.write_bytes(after)
         rpg_ws.build(template, folder, output)
         edited = output.read_bytes()
@@ -54,7 +54,7 @@ def edit_script(files, rom, name, before, after):
         expect("restored archive", pack(output.read_bytes()) == files[ARCHIVE], True)
     changed = {**files, ARCHIVE: pack(edited)}
     if rom is not None:
-        expect("only the requested crs01 edits in NitroFS", pac.nitrofs_files(rom) == changed, True)
+        expect(f"only the requested {script} edits in NitroFS", pac.nitrofs_files(rom) == changed, True)
     return changed, rpg_ws.parse(original), rpg_ws.parse(edited)
 
 

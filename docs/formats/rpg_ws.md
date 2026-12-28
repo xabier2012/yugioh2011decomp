@@ -16,7 +16,7 @@ ninja pac-sha1
 ```
 
 Open a directory such as `extract/eur_pac/rpg_ws/RPG_SCRIPT_J/bad01.lzws/`.
-Each new export includes five files per script. Additional tables appear
+Each new export includes six files per script. Additional tables appear
 for recognized labels, backgrounds and race calls.
 
 * `code.csv` lists instructions at byte offsets from the start of the
@@ -27,6 +27,8 @@ for recognized labels, backgrounds and race calls.
   writes at selected waits. An empty table leaves the code unchanged.
 * [`before_message.csv`](#save-a-victory-variable) adds writes before
   selected lines of dialogue. Leave just the header to keep the original.
+* [`message_if.csv`](#choose-a-line-by-saved-value) chooses another line
+  for the same speaker when a story variable matches.
 * `data.bin` contains the separate data section, with no header or
   alignment bytes. Keep its size unchanged. The tool preserves offsets
   but cannot check the meaning of individual data references.
@@ -223,6 +225,74 @@ The variable itself is invisible in the scene.
 
 Only the line 103 example has in-game coverage for this table. It records
 a win without awarding a card or changing the next scene.
+
+## Choose a line by saved value
+
+Make Klaus respond to a previous win after Continue. The condition reads
+the current story variable each time the conversation runs. This example
+reuses line 120 to make the change visible. It keeps the original speaker,
+portrait and scene direction.
+
+1. Prepare the [victory write](#save-a-victory-variable) through step 3.
+   Keep the row 120 finish in C, the 180-second timer and the write to
+   variable 79 in `crs01.lzws`. You can skip the separate race tests
+   for this example. List the calls in the home script.
+
+   ```sh
+   python tools/rpg_ws.py messages extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/hom01.lzws
+   ```
+
+2. Put these lines in `RPG_SCRIPT_J/hom01.lzws/message_if.csv` in the
+   export. The first three fields select the call at 0x3BE5. The other
+   call to line 52 at 0x3BAF stays intact. The call at 0x3DC6 supplies
+   an example of line 120 for the same speaker.
+
+   ```csv
+   call,speaker,message,variable,equals,replacement
+   0x3be5,0xc9,52,79,0x5a3c,120
+   ```
+
+3. If you added the file to an older export, configure again with
+   `python tools/configure.py eur --rpg-ws extract/eur_pac/rpg_ws`.
+   Build the shortened race with and without the two script edits.
+
+   ```sh
+   ninja mod pac
+   python tools/check_story_home.py build/eur/mod --reply-rom build/eur/pac/yugioh2011_eur.nds
+   python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --reply-rom build/eur/pac/yugioh2011_eur.nds
+   ```
+
+4. Restore the original finish in C. Leave only the headers in
+   `before_message.csv` and `message_if.csv`. Run `ninja mod sha1 pac-sha1`.
+
+**Expected result.** The [melonDS check](../../tools/check_melonds_race.py)
+wins twice and saves at home. It verifies both saves with the ARM reader,
+then resumes each on the **same edited ROM** and walks right to Klaus.
+The English text area shows line 52 for the control save (variable 79
+equals zero) and line 120 for the save with 0x5A3C. Both players won.
+The saved value selects the line.
+
+**Limits.** Choose a variable from 0 to 79 and an exact value from
+−32767 to 32767. Use a different message listed for the same speaker
+in the same script. Both calls must still match the listing after other
+edits. A call can have one condition or one write. Each condition adds
+32 bytes within the 64 KiB code segment. Check computed branches,
+substitutions, portrait compatibility and translations separately.
+A static test found alternatives for 5,733 of 5,791 calls across 95
+scripts. It inserted those conditions, checked both exits and startup
+slots, and repacked the scripts. Only the Klaus example has in-game
+coverage.
+
+**ARM.** The [home check](../../tools/check_story_home.py) follows
+the handler at 0x5570 with argument 2, flag 0x2838 set and 0x27F9,
+0x27DB and 0x283A clear. The redirected call enters 0x56D2 and reads
+variable 79 via command 0x901. Both branches restore AX, BX, CX and
+DX. Only equality replaces BX before jumping to 0x1AFD. Command 0x882
+receives (201, 52 or 120, −1, 0, 1). The wrapper returns to 0x3BE8
+and the conversation reaches 0x888 at 0x3BF2 with the same 0x4AC
+story bytes. This check intercepts presentation and tests zero,
+0x5A3C and its two neighbors on both scripts. Omit `--reply-rom`
+to test the changes in memory on an unmodified link.
 
 ## Find save variable reads and writes
 

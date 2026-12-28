@@ -16,6 +16,7 @@ from check_melonds_exchange import KEYS, NOTICE, STEPS, STORY, YES, press
 from check_melonds_title import FIRMWARE, HEIGHT, WIDTH, run_window
 from check_race_edge import make_edits
 from check_rpg_paths import Replay
+from check_story_home import home_reply
 from check_story_race import KEY, VALUE, change_race, victory_write
 from check_story_save import (
     DIR_SIZE,
@@ -117,7 +118,11 @@ def at_save_point(screen):
                for x in range(176, 186) for y in range(60, 69))
 
 
-def play(root, course, moved, seconds, finish, *, save=False, resume=False):
+# CRC of the English text area once Klaus's line has finished printing.
+REPLIES = {52: 0xFF578240, 120: 0x77B3FCF5}
+
+
+def play(root, course, moved, seconds, finish, *, save=False, resume=False, reply=None):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
     left = right = 0
@@ -230,6 +235,16 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False):
                 return distance
         elif phase == "resume hom01":
             if at_save_point(screen):
+                if reply is None:
+                    return True
+                time.sleep(0.6)
+                press(user, hwnd, "Right", 1.6)
+                advance(0.75)
+                phase = "Klaus"
+        elif phase == "Klaus":
+            line = crc((6, 136, 188, 183))
+            if line in REPLIES.values():
+                expect("Klaus after Continue", line, REPLIES[reply])
                 return True
         elif crc(MAP) == outline:
             pixels = screen.load()
@@ -266,7 +281,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False):
     return travel, left, right
 
 
-def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *, saved_value=None):
+def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *, saved_value=None, reply_rom=None):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -280,7 +295,12 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
         travel, left, right = play(root, course, moved, seconds, finish, save=save)
         if save:
             verify_save(link, (root / "test.sav").read_bytes(), saved_value)
-            play(root, course, moved, seconds, finish, resume=True)
+            reply = None
+            if reply_rom is not None:
+                # Resume both saves on the same ROM, including the control won without the write.
+                shutil.copyfile(reply_rom, root / "test.nds")
+                reply = 120 if saved_value == VALUE else 52
+            play(root, course, moved, seconds, finish, resume=True, reply=reply)
     patch = f", patch pixels left {left}, right {right}" if course == 1 else ""
     if finish:
         patch += ", Toru and West victory dialogue and next day"
@@ -288,6 +308,8 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
         patch += ", 7 s timeout, loss dialogue and next day" if seconds == 7 else ", 180 s limit, still racing at 8 s"
     if save:
         patch += f", saved variable 79 = {saved_value:#x}, Continue at hom01 save point"
+        if reply is not None:
+            patch += f", Klaus line {reply}"
     print(f"{link} melonDS OK: Toru, course {course}, rider advanced {travel} pixels{patch}", flush=True)
 
 
@@ -301,6 +323,7 @@ def main():
     edits.add_argument("--limit-rom", type=Path, help="compare 180 seconds with a seven-second timeout")
     edits.add_argument("--finish-link", type=Path, help="compare the original straight with a row 120 finish")
     edits.add_argument("--victory-rom", type=Path, help="compare saves after two row 120 wins, with and without a write")
+    edits.add_argument("--reply-rom", type=Path, help="check the two Klaus replies after Save and Continue")
     edits.add_argument("--loss-rom", type=Path, help="save after losing with the same write and a seven-second timer")
     args = parser.parse_args()
     base = args.link / "yugioh2011_eur.nds"
@@ -316,6 +339,11 @@ def main():
         change_race(files, args.course_rom.read_bytes())
     elif args.limit_rom:
         change_race(files, args.limit_rom.read_bytes(), timer=True)
+    if args.reply_rom:
+        home_reply(files, args.reply_rom.read_bytes())
+        for rom, value in ((base, 0), (args.reply_rom, VALUE)):
+            check(args.emulator, args.link, rom, 1, seconds=180, finish=True, saved_value=value, reply_rom=args.reply_rom)
+        return
     if args.victory_rom:
         victory_write(files, args.victory_rom.read_bytes())
         check(args.emulator, args.link, base, 1, seconds=180, finish=True, saved_value=0)

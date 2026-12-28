@@ -688,6 +688,75 @@ def test_dialogue_conflicts(pos, change, error):
         ws.insert_writes(code, bytes(edited), messages("0x1b,219,103,79,1"), messages=True)
 
 
+def condition_code():
+    code = bytearray(dialogue_code())
+    code[0x21:0x23] = b"\xdb\x00"  # Same speaker for both calls.
+    code.extend(ws.ax_wrapper(4, 0x901) + b"\x90" * 5 + b"\xc3")
+    return bytes(code)
+
+
+def conditions(rows):
+    return io.StringIO("call,speaker,message,variable,equals,replacement\n" + rows)
+
+
+def test_conditional_dialogue(tmp_path):
+    code = condition_code()
+    source, folder, output = tmp_path / "test.lzws", tmp_path / "edit", tmp_path / "out"
+    source.write_bytes(ws.Script(SCRIPT.source, 0, code, SCRIPT.data).pack())
+    ws.export(source, folder)
+    table = folder / "message_if.csv"
+    header = table.read_bytes()
+    assert header == conditions("").getvalue().encode()
+    with pytest.raises(ValueError, match="overwrite"):
+        ws.build(source, folder, table)
+    table.write_bytes(header + b"0x1b,219,103,79,-32767,104\n0x2a,219,104,0,32767,103\n")
+    ws.build(source, folder, output)
+    edited = ws.parse(output.read_bytes()).code
+    listing = ws.instructions(edited)
+    assert len(edited) == len(code) + 64
+    assert ws.registrations(edited) == ws.registrations(code)
+    for i, (call, key, value, replacement) in enumerate(((0x1B, 79, -32767, 104), (0x2A, 0, 32767, 103))):
+        start = len(code) + i * 32
+        assert listing[call].value == start
+        assert listing[start + 4].value == key
+        assert listing[start + 7].value == len(code) - 32
+        assert listing[start + 10].value == value & 0xFFFF
+        assert listing[start + 13].value == start + 25
+        assert listing[start + 19].value == replacement
+        assert listing[start + 22].value == listing[start + 29].value == 0xBB
+    table.unlink()
+    ws.build(source, folder, output)
+    assert output.read_bytes() == source.read_bytes()
+
+
+@pytest.mark.parametrize("row, error", [
+    ("0x1b,219,103,79,1", "six columns"), ("27,219,103,0,1,104\n27,219,103,1,2,104", "duplicate"),
+    ("27,219,103,80,0,104", "variable"), ("27,219,103,79,-32768,104", "value"),
+    ("27,219,103,79,32768,104", "value"), ("27,219,103,0,1,103", "another listed"),
+    ("27,219,103,0,1,105", "another listed"), ("27,202,103,0,1,104", "message call"),
+])
+def test_bad_condition_rows(row, error):
+    code = condition_code()
+    with pytest.raises(ValueError, match=error):
+        ws.insert_conditions(code, code, conditions(row))
+
+
+def test_condition_conflicts():
+    code = condition_code()
+    row = "27,219,103,79,1,104"
+    conflict = ws.insert_writes(code, code, messages("27,219,103,79,1"), messages=True)
+    with pytest.raises(ValueError, match="message call"):
+        ws.insert_conditions(code, conflict, conditions(row))
+    with pytest.raises(ValueError, match="same speaker"):
+        ws.insert_conditions(code, code[:0x21] + b"\xca" + code[0x22:], conditions(row))
+    with pytest.raises(ValueError, match="0x901"):
+        ws.insert_conditions(code, code[:-32] + b"\x53" + code[-31:], conditions(row))
+    with pytest.raises(ValueError, match="16-bit"):
+        ws.insert_conditions(code, code, conditions((row + "\n") * 2048))
+    with pytest.raises(ValueError, match="header"):
+        ws.insert_conditions(code, code, messages(row))
+
+
 def test_directory_and_pac_rebuild(tmp_path):
     root = tmp_path / "extract"
     source = root / "RPG_SCRIPT_J" / "test.lzws"

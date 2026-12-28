@@ -13,8 +13,13 @@ import pac
 from check_shift import check, overlays
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
 from unicorn.arm_const import (
-    UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1,
-    UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP,
+    UC_ARM_REG_LR,
+    UC_ARM_REG_PC,
+    UC_ARM_REG_R0,
+    UC_ARM_REG_R1,
+    UC_ARM_REG_R2,
+    UC_ARM_REG_R3,
+    UC_ARM_REG_SP,
 )
 
 STATE = 0x023A0000
@@ -43,7 +48,7 @@ def verify(root, image):
     address = {
         name: int(addr, 16)
         for addr, name in re.findall(
-            r"^\s*([0-9A-F]{8}) [0-9A-F]{8} \.(?:text|bss|data)\s+(\w+)\s", symbols, re.M
+            r"^\s*([0-9A-F]{8}) [0-9A-F]{8} \.(?:text|bss|data)\s+(\w+)\s", symbols, re.MULTILINE
         )
     }
     cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
@@ -137,7 +142,7 @@ def verify(root, image):
         # A synthetic field slot points to an eight-byte record. Three CIDs
         # use its low 14 bits, even when the upper bits are set.
         position = 2
-        slot = address["data_ov003_0229acd4"] + side * 0xB3C + position * 20
+        slot = address["gDuelState"] + 0x40 + side * 0xB3C + position * 20
         store(slot, 3)
         store(address["data_ov003_0229c33c"] + 3 * 8, 0xC000 | effects.FIRST_CID)
         store(slot + 4, 1 << 10)

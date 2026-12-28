@@ -1458,7 +1458,7 @@ func_ov003_021be044 kind:function(thumb,size=0x70) addr:0x021be044
 func_ov003_021be0b4 kind:function(thumb,size=0x4c) addr:0x021be0b4
 func_ov003_021be100 kind:function(thumb,size=0xdc) addr:0x021be100
 func_ov003_021be1dc kind:function(thumb,size=0x78) addr:0x021be1dc
-func_ov003_021be254 kind:function(thumb,size=0x84) addr:0x021be254
+Duel_ApplyFieldValue kind:function(thumb,size=0x84) addr:0x021be254
 func_ov003_021be2d8 kind:function(thumb,size=0x260) addr:0x021be2d8
 func_ov003_021be538 kind:function(thumb,size=0x104) addr:0x021be538
 func_ov003_021be63c kind:function(thumb,size=0x200) addr:0x021be63c
@@ -1595,8 +1595,8 @@ func_ov003_021c7628 kind:function(thumb,size=0x2c) addr:0x021c7628
 func_ov003_021c76b4 kind:function(thumb,size=0x80) addr:0x021c76b4
 func_ov003_021c7734 kind:function(thumb,size=0x26) addr:0x021c7734
 func_ov003_021c775c kind:function(thumb,size=0x550) addr:0x021c775c
-func_ov003_021c7cac kind:function(thumb,size=0x30) addr:0x021c7cac
-func_ov003_021c7cdc kind:function(thumb,size=0x34) addr:0x021c7cdc
+Duel_QueueFieldValue kind:function(thumb,size=0x30) addr:0x021c7cac
+Duel_QueueFieldValueAdd kind:function(thumb,size=0x34) addr:0x021c7cdc
 func_ov003_021c7d10 kind:function(thumb,size=0x70) addr:0x021c7d10
 func_ov003_021c7d80 kind:function(thumb,size=0x1dc) addr:0x021c7d80
 func_ov003_021c7f70 kind:function(thumb,size=0x60) addr:0x021c7f70
@@ -6816,7 +6816,6 @@ data_ov003_0229accc kind:bss addr:0x0229accc
 data_ov003_0229acce kind:bss addr:0x0229acce
 data_ov003_0229acd0 kind:bss addr:0x0229acd0
 data_ov003_0229acd2 kind:bss addr:0x0229acd2
-data_ov003_0229acd4 kind:bss addr:0x0229acd4
 data_ov003_0229ad14 kind:bss addr:0x0229ad14
 data_ov003_0229ad94 kind:bss addr:0x0229ad94
 data_ov003_0229ad98 kind:bss addr:0x0229ad98

@@ -5559,6 +5559,46 @@ Look for the message selecting the send effect, 33 cards left in the
 deck and two in the graveyard. The ARM check identifies both instances.
 Restore the constant, story setup, CSV row and build options as above.
 
+#### Apply DNA Surgery to the graveyard
+
+Make [the graveyard reader](../src/ov003/duel_graveyard_race.c) use the
+type chosen for DNA Surgery. This replaces the original key for both
+players and all callers. Keep the field commands and AI scores intact.
+Run the reference check first.
+
+```sh
+ninja mod
+python tools/check_field_value.py build/eur/mod
+```
+
+```diff
+-#define GRAVEYARD_RACE_OVERRIDE 0x0EB4
++#define GRAVEYARD_RACE_OVERRIDE 0x1357
+```
+
+```sh
+ninja mod
+python tools/check_field_value.py build/eur/mod --dna-graveyard
+```
+
+The [ARM check](../tools/check_field_value.py) supplies an active slot,
+an effect request and a local answer of 7. Both records store 7 through
+[command 57](code_progress.md#ai-target-scoring-and-fallback). Only the configured
+key changes the race of Dragunity Darkspear in the graveyard. With DNA
+Surgery on the field the AI scores these two Dragon Ravine targets
+in the same order in both runs.
+
+| Build | Dux | Legionnaire | Choice |
+| --- | ---: | ---: | --- |
+| Original | 82,200 | 82,700 | Legionnaire |
+| Edited | 201,700 | 201,200 | Dux |
+
+The controlled 0x0EB4 case reverses those results. A newer Zombie
+World still wins. The spell's own race stays unchanged. The test
+intercepts display events and sets up the two candidates after the
+deal. It does not show a natural activation of 0x0EB4 or a melonDS
+playthrough. Restore the original constant and repeat the first check.
+
 #### Change the attack bonus
 
 Use the [same four candidates](#change-the-target-scoring-inputs)

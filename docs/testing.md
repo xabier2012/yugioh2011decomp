@@ -124,6 +124,12 @@ in melonDS. The ARM test checks both players, ties, flags and masked
 slots in a separate controller. The emulator checks the effect message,
 the deck and the graveyard count. Keep the scoring code unchanged.
 
+For [DNA Surgery](shift.md#apply-dna-surgery-to-the-graveyard), run
+`python tools/check_field_value.py build/eur/mod`. Add `--dna-graveyard`
+only with the edited key. The test checks command packing, carry, wrap,
+queue limits, both sides, a monster that skips the write, field order
+and the two AI scores. It supplies the selection through query memory.
+
 Use `--first last-turn` to check the [discard order](shift.md#reverse-the-last-turn-discard-order)
 in melonDS on the reference, shift-ov003 and shift-handoff links.
 On the reference ROM, `last-turn-win` and `last-turn-draw` play

@@ -34,6 +34,14 @@ src/ov003/duel_hand_search.c:
     complete
     .text       start:0x021b2424 end:0x021b2538
 
+src/ov003/duel_field_value.c:
+    complete
+    .text       start:0x021be254 end:0x021be2d8
+
+src/ov003/duel_field_value_queue.c:
+    complete
+    .text       start:0x021c7cac end:0x021c7d10
+
 src/ov003/duel_last_turn_target.c:
     complete
     .text       start:0x021de730 end:0x021de740

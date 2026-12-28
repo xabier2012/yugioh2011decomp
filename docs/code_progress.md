@@ -78,6 +78,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x0219DA5C–0x0219DAA4, 0x021B22F8–0x021B2338, 0x021C7600–0x021C7626, 0x021D2D40–0x021D2D78, 0x02214860–0x02214904, 0x0225BF24–0x0225BF30 | Game | [Fengsheng Mirror](shift.md#choosing-a-spirit-monster) checks the redirect and the target hand. The two counters visit positions or pass CIDs. The effect uses the choice for commands 40 and 62. The branch for stage 100 calls the thunk at 0x0225BF24. |
 | Overlay 3 | 0x0224B9F0–0x0224BA14, 0x0225965C–0x02259878, 0x02259A0C–0x02259A4E, 0x0225A238–0x0225A8B4 | Game | The type 8 setter, selection dispatcher, job setup and the predicates and updates for jobs 6 and 7. See the [recovered Thumb calls](dsd_fixes.md#overlay-3-hand-selection). |
 | Overlay 3 | 0x021AC620–0x021AC798, 0x021B1EE8–0x021B1F7C | Game | [Field order](../src/ov003/duel_field_order.c) and [graveyard race](../src/ov003/duel_graveyard_race.c) use both players’ slots. The active card check at 0x021ABFA8 also links from C. |
+| Overlay 3 | 0x021BE254–0x021BE2D8, 0x021C7CAC–0x021C7D10 | Game | The [handler](../src/ov003/duel_field_value.c) and [two producers](../src/ov003/duel_field_value_queue.c) of command 57 set or add to the effect value of a field slot. |
 | Overlay 3 | 0x021B104C–0x021B109C, 0x021B2010–0x021B2094, 0x021B93CC–0x021B940C, 0x021BC4B8–0x021BC918, 0x021BE63C–0x021BE83C, 0x021C1C38–0x021C1CF0 | Game | Commands 62, 40 and 83 move a card, identify a choice or change hand visibility. Helpers append to the graveyard, compact a hand and set or clear player flags. |
 | Overlay 3 | 0x021C6B00–0x021C6D8E, 0x021C6D90–0x021C6DD6, 0x021C6DD8–0x021C6E96, 0x021C6E98–0x021C6EBA, 0x022625A4–0x022628B8 | Game | Card movement command builder, its eight wrappers and three cost callbacks. [Machina Cannon](shift.md#paying-for-machina-cannon) uses 0x021C6E74. The last callback is shared by thirteen CIDs. |
 | Overlay 3 | 0x0225D430–0x0225D498, 0x02260E48–0x02260EB0, 0x02260F08–0x02261034, 0x022611F4–0x0226126C, 0x022612B4–0x02261324, 0x022651B8–0x02265470, 0x022693C4–0x02269614 | Game | Hand cost check, six predicates, predicate lookup and effect context save and restore. The [controlled cases](shift.md#choosing-a-spirit-monster) cover eight source CIDs. |
@@ -1959,7 +1960,21 @@ can change the decision before that discard. The BL at 0x021B1792
 uses the graveyard race reader while counting cards. At 0x0223C79A
 zone 14 takes the same path and other zones use `Card_GetRace`.
 The key 0x0EB4 has a record at 0x0227EED4 and shares a callback with
-DNA Surgery (0x1357). Its card index is zero. Its meaning remains open.
+DNA Surgery (0x1357, record at 0x0227FBDC). The index of 0x0EB4 is
+zero. Its normal activation path remains unknown.
+
+The Thumb callback at 0x02236618 requests selection 6. The query at
+0x0225CD44 returns the answer through 0x0229DE78. The callback appends
+it to the request and, for these two records, calls `Duel_QueueFieldValue`
+at 0x02236654. Tribe-Infecting Virus (0x161C) shares the callback but
+skips that command. All three queue command 8 with the choice.
+
+The dispatcher at 0x021C3E80 calls `Duel_ApplyFieldValue`. Bit 15 of
+the command selects the player. The next halfword holds the zone in
+its low byte. Any nonzero high byte selects addition. The last two
+halfwords form a 32-bit value, low half first. The handler writes it
+before refreshing the field and posting event 38. See the [DNA Surgery
+edit](shift.md#apply-dna-surgery-to-the-graveyard) for a downstream AI decision.
 
 Each player has eleven 20-byte field slots starting at +0x34.
 Order is a 16-bit value at +4. The search skips inactive effects and

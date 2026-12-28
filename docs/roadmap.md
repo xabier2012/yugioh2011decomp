@@ -54,8 +54,10 @@ of condition 26 and recover the mode handlers. A [Dragon Ravine
 example](shift.md#change-dragon-ravine-scoring) now tests a second deck
 and a mode 1 exception after a discard. The shop opponent is still Narumi.
 [Field order and graveyard race](shift.md#change-the-field-spell-that-sets-graveyard-race)
-also link from C. Identify the writer of effect key 0x0EB4 and how it
-sets the race value before assigning it a card name.
+and [command 57](shift.md#apply-dna-surgery-to-the-graveyard) link
+from C. Trace a playable activation through the shared race callback.
+The writer is known for 0x0EB4, but its card index is zero. Keep the
+key separate from DNA Surgery until its source is established.
 
 [Last Turn](shift.md#change-the-last-turn-lp-limit) now has a named LP limit in C.
 The field controller accepts the trap at 1,500 LP in the edited link and leaves

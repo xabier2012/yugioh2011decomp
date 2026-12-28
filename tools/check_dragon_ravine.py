@@ -171,6 +171,31 @@ def check_field(duel, trigger):
         expect("skip masked override when reading value", race(), 3)
 
 
+def check_pair_choice(duel, scores, spell, grave, special):
+    """Score a fixed pair with the current field and one card in the graveyard."""
+    player = duel.players + 0xB3C
+    work = RETURN - 0x900
+    duel.store(duel.addr["data_ov003_022c432c"] + 0x58, work + 0x500)
+    original = [duel.word(player + 0x304 + 4 * i) for i in range(3)]
+    duel.cpu.mem_write(work, bytes(0x700))
+    duel.store(player + 0x10, 2)
+    duel.store(player + 0x14, 1)
+    for i, cid in enumerate((DUX, LEGIONNAIRE, grave)):
+        word = (original[i] & ~0x3FFF) | cid
+        duel.store(player + 0x304 + 4 * i if i < 2 else player + 0x55C, word)
+        duel.store(duel.addr["data_ov003_0229c33c"] + instance(word) * 8, cid)
+    expect("pair count", duel.call("Duel_BuildTargetList", 1, spell, 0), 2)
+    for i, cid in enumerate((DUX, LEGIONNAIRE)):
+        expect("CID", duel.call("DuelAI_GetTargetCid", i), cid)
+        expect("CID after zone check", duel.call("DuelAI_GetTargetCidAfterFieldCheck", i), cid)
+        expect("owner", duel.call("DuelAI_GetTargetOwner", i), 1)
+        expect("instance", duel.call("DuelAI_GetTargetInstance", i), instance(original[i]))
+    scores.clear()
+    result = [duel.call("DuelAI_ChooseTarget", 1, spell, 0, 0, work) for _ in range(2)]
+    expect("pair choice", result, [0xFFFFFFFE, int(special)])
+    expect("pair scores", scores, [82200, 82700] if special else [201700, 201200])
+
+
 def check_pair(root, rom, files, general, ravine_world):
     """Use a separate local controller to vary the spell and the effective race in the graveyard."""
     deal = next(d for d in DEALS if d.seed == 44967)
@@ -178,10 +203,6 @@ def check_pair(root, rom, files, general, ravine_world):
     duel = Decision(root, rom, recorder)
     scores = observe_scores(duel)
     duel.decide(decks, deal, local=True)
-    player = duel.players + 0xB3C
-    work = RETURN - 0x900
-    duel.store(duel.addr["data_ov003_022c432c"] + 0x58, work + 0x500)
-    original = [duel.word(player + 0x304 + 4 * i) for i in range(3)]
     # The AI reads eight serial bits even though this deck uses only the low seven.
     row = duel.addr["gDuelTargetList"] + 12
     saved = duel.word(row)
@@ -197,27 +218,11 @@ def check_pair(root, rom, files, general, ravine_world):
         (RAVINE, DARKSPEAR, False), (SARCOPHAGUS, DARKSPEAR, False),
         (RAVINE, 0x2175, False), (RAVINE, DARKSPEAR, True),
     ):
-        duel.cpu.mem_write(work, bytes(0x700))
-        duel.store(player + 0x10, 2)
-        duel.store(player + 0x14, 1)
-        for i, cid in enumerate((DUX, LEGIONNAIRE, grave)):
-            word = (original[i] & ~0x3FFF) | cid
-            duel.store(player + 0x304 + 4 * i if i < 2 else player + 0x55C, word)
-            duel.store(duel.addr["data_ov003_0229c33c"] + instance(word) * 8, cid)
         if world:
             # Put the triggering spell in the other player's field zone.
             duel.cpu.mem_write(duel.players + 0x34 + 20 * 10, struct.pack("<5I", trigger, 6, 1, 0, 0))
-        expect("pair count", duel.call("Duel_BuildTargetList", 1, spell, 0), 2)
-        for i, cid in enumerate((DUX, LEGIONNAIRE)):
-            expect("CID", duel.call("DuelAI_GetTargetCid", i), cid)
-            expect("CID after zone check", duel.call("DuelAI_GetTargetCidAfterFieldCheck", i), cid)
-            expect("owner", duel.call("DuelAI_GetTargetOwner", i), 1)
-            expect("instance", duel.call("DuelAI_GetTargetInstance", i), instance(original[i]))
-        scores.clear()
-        result = [duel.call("DuelAI_ChooseTarget", 1, spell, 0, 0, work) for _ in range(2)]
         special = grave == DARKSPEAR and not world and not (general and spell == RAVINE)
-        expect("pair choice", result, [0xFFFFFFFE, int(special)])
-        expect("pair scores", scores, [82200, 82700] if special else [201700, 201200])
+        check_pair_choice(duel, scores, spell, grave, special)
     check_field(duel, trigger)
 
 

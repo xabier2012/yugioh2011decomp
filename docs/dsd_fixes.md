@@ -415,7 +415,7 @@ goes to the exit at 0x02006E16. The back edge at 0x02006E12 goes
 to 0x02006328. All nine four-byte displacements match the compiled
 object before linking. Its 16 external calls and six address literals
 retain their relocations. The [shift checks](shift.md#repeat-the-relocation-test)
-now cover 160,682 relocations per layout.
+now cover 160,728 relocations per layout.
 
 Other functions in main with internal call relocations include
 `CardInfo_DrawPanel` (1),
@@ -1616,6 +1616,23 @@ pointers at 0x02280888 (effect row 365) and 0x0226DDEC (index 75 from
 0x0226DCC0) both point to `Duel_ResolveLastTurn` with bit zero set.
 See the [linked execution check](shift.md#last-turn-and-the-replay-result)
 for the observed stages and the limits of the supplied request.
+
+### Field value commands
+
+Fold the first slot's value back into the player block. On the old
+symbols, preview with `-n` before the subcommand.
+
+```sh
+python tools/dsd_fix.py fold-symbol ov003 data_ov003_0229acd4 gDuelState
+```
+
+This preserves 88 loads in overlay 3 and 58 in overlay 5 with addend
+0x40. The command handler uses this literal at 0x021BE2D0. Scan Thumb
+BL pairs through the end of overlay 3 text at 0x0226C210. There is one
+call to 0x021BE254, 54 to 0x021C7CAC and five to 0x021C7CDC. Restore
+44 missing `thumb_call` records to the setter, including 0x02236654,
+and two to the adder. All target overlay 3. The [shift check](../tools/check_shift.py)
+compares the decoded sites with the relocation records.
 
 ### Shared duel state
 

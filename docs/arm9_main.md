@@ -947,6 +947,65 @@ verify live peers, rendering or the rest of the return path.
 Restore the original three lines inside the condition, run `ninja sha1 mod`
 and repeat `python tools/check_link_queue.py build/eur/mod --prompts-only`.
 
+#### Shorten the rematch deadline
+
+In a two-player link mode 2 menu, shorten the wait from 600 updates to
+300 when the rematch marker is open. Leave the first invitation at 600.
+This changes the time to **start** the automatic answer. Closing the
+dialog and broadcasting the answer take additional updates.
+
+Start with `ninja sha1 mod` and run the [timer check](../tools/check_rematch_timer.py)
+on the original link.
+
+```sh
+python tools/check_rematch_timer.py build/eur/mod
+```
+
+In [duel_timing.c](../src/ov007/duel_timing.c), include `"functions.h"`
+and `"variables.h"`. Insert the following at the start of
+`DuelMenu_ResetExitMode`, keeping the assignment to `exitMode`.
+
+```c
+    enum { REMATCH_TICKS = 300 };
+
+    if (menu->state == 1 && !menu->exiting && menu->phase == 8 &&
+        menu->replyState == 1 && menu->localPrompt && menu->promptActive &&
+        menu->timer == REMATCH_TICKS - 1 && gLinkRematchState == LINK_REMATCH_OPEN &&
+        !gDuelSetup.fourPlayers && Link_GetMode() == 2) {
+        menu->timer = 599;
+    }
+```
+
+```sh
+ninja mod
+python tools/check_rematch_timer.py build/eur/mod --rematch-ticks 300
+python tools/check_link_queue.py build/eur/mod --duel-menu
+```
+
+The phase dispatcher still lives in an original object. The menu calls
+this helper before receiving replies and dispatching phase 8. The edit
+advances the counter from 299 to 599 once. The original increment and
+comparison then trigger the normal timeout. The edited helper grows
+from 12 to 144 bytes. Marker 9 can persist if the question is reopened,
+so the rule follows the marker even if the text changes.
+
+| Input while the dialog is interactive | Expected result |
+| --- | --- |
+| First invitation, marker 0 | Update 600 selects yes and eventually sends command 4 with value 1. |
+| Open marker 9, no input | Update 300 selects no and eventually sends command 4 with value 0. |
+| A on yes one update before expiry | The choice is already closing and remains yes. |
+| A on yes and remote acceptance at expiry with marker 9 | The timeout wins locally and selects no. |
+| Remote decline at expiry | The departure notice takes priority. No local reply is sent on this update. |
+
+The ARM check starts with an open dialog, supplies radio responses and
+intercepts graphics, sound and touch calls. It runs the menu, dialog
+input, closing animation and outgoing command up to the broadcast call.
+It also checks the independent waiting pulse and both display engines'
+brightness registers. Live peer timing and rendering remain unverified.
+
+Remove the added lines, run `ninja sha1 mod` and repeat the original
+timer check without `--rematch-ticks`.
+
 #### Keep the trophy value on a decline
 
 In the two-player menu, a message can change the number beside the

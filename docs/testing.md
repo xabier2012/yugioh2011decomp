@@ -96,6 +96,9 @@ and two clients through the sender, queues and overlay 7 receiver.
 For [rematch eligibility](arm9_main.md#skip-rematches-in-link-mode-2), run
 `python tools/check_link_queue.py build/eur --prompts-only`. Use
 `--no-mode2-rematch` on the edited link only. This skips packet delivery.
+For the [rematch timer](arm9_main.md#shorten-the-rematch-deadline), run
+`python tools/check_rematch_timer.py build/eur/mod`. Add
+`--rematch-ticks 300` only for the shorter deadline.
 For [menu replies](arm9_main.md#ignore-invalid-duel-replies), use
 `python tools/check_link_queue.py build/eur --duel-menu` to skip
 unrelated queue tests. Add `--strict-reply` only on the edited link.

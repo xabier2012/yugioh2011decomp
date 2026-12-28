@@ -168,7 +168,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x02335830–0x02335A84, 0x02346CA0–0x02346FA8, 0x023804D0–0x0238059C | Game | [Rule lookup and callback dispatch](#ai-rule-lists), scanning and candidate stack operations. |
 | Overlay 6 | 0x02156B88–0x02156E90, 0x02159C70–0x02159C9C, 0x02159CC4–0x02159CE4, 0x02164D18–0x02164FD4 | Game | [Duelist export](#duelist-transfers), record and deck tables and slot indices. |
 | Overlay 6 | 0x021574E4–0x02157FA8, 0x0215A350–0x0215ADFC, 0x021883C4–0x0218861C | Game | [Paired and profile deck checks](shift.md#deck-checks-in-overlay-6) call the list validator from three ARM functions. |
-| Overlay 7 | 0x0214EAB8–0x0214EF50, 0x021538D4–0x02153C38, 0x0215402C–0x0215418C, 0x021545C4–0x021546A8 | Game | [Duel menu update, messages, player ordering and trophy values](#link-duel-messages). Nine functions link from C. The menu update remains in an original object. |
+| Overlay 7 | 0x0214E8A0–0x0214EA38, 0x0214EAB8–0x0214EF50, 0x021538D4–0x02153C38, 0x0215402C–0x0215418C, 0x021545C4–0x021546A8 | Game | [Duel menu update, messages, player ordering and trophy values](#link-duel-messages). Thirteen functions link from C. The menu update remains in an original object. |
 | Overlay 7 | 0x0215AD70–0x0215AF8C | Game | [Duelist import](#duelist-transfers) with an optional named deck. |
 | Overlay 13 | 0x0214EA58–0x0214EB28, 0x02151688–0x02151798 | Game | Gender selection and four preview routines read [duelist colors](#duelist-colors) for the profile and overlay 1. |
 | Overlay 16 | 0x02151B00–0x02151B20 | Game | The [transition entry point](../src/ov016/transition.c) passes game-specific overlay IDs and an overlay 31 callback to main. |
@@ -502,6 +502,12 @@ at +0x70 and the byte at work offset 0x9E5 become 1. When
 `gLinkRematchState` at 0x02122918 is at least 2, the game first
 compares the value at payload offset 4 with the opponent's trophy
 number. See [how to limit updates](arm9_main.md#keep-the-trophy-value-on-a-decline).
+
+The [menu timing helpers](../src/ov007/duel_timing.c) link 408 bytes
+with 12 relocations. The pre-dispatch helper sets exit mode 5 on each
+update. Phase 8 uses the same counter for the [question deadline](arm9_main.md#shorten-the-rematch-deadline)
+and the brightness pulse while waiting for the other player. The pulse
+runs over 64 ticks and selects BG1 or BG2 on both displays.
 
 [Player ordering and BG1 selection](../src/ov007/duel_players.c)
 link 228 bytes with seven relocations. Positions 0–3 map to

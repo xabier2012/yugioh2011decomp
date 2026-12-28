@@ -1,4 +1,4 @@
-"""Find main AI rules by card name or CID and preview a change in scan order."""
+"""Find main AI rules by card name or CID and preview a change in scan order or target count."""
 
 import argparse
 import re
@@ -12,7 +12,7 @@ SOURCE = Path("src/ov005/duel_ai_main_rules.c")
 CARDS = Path("extract/eur_pac/Data_arc_pac/bin2")
 HEADER = "const DuelAIRule gDuelAIMainRules[] = {"
 ROW = re.compile(
-    r"\s*\{\s*(0x[0-9A-Fa-f]+),\s*(0x[0-9A-Fa-f]+),\s*(\d+),\s*(\w+)\s*\},\s*(?://.*)?"
+    r"\s*\{\s*(0x[0-9A-Fa-f]+),\s*(0x[0-9A-Fa-f]+),\s*(0|[1-9][0-9]*),\s*(\w+)\s*\},\s*(?://.*)?"
 )
 
 
@@ -20,6 +20,7 @@ class Rule(NamedTuple):
     line: int
     cid: int
     callback: str
+    param: int
 
 
 def parse(lines, count=1240):
@@ -34,7 +35,7 @@ def parse(lines, count=1240):
         cid, flags, param, callback = match.groups()
         if int(cid, 16) >= 1 << 14 or int(flags, 16) >= 16 or int(param) >= 1 << 14:
             raise ValueError(f"field overflow on line {i + 1}")
-        rules.append(Rule(i, int(cid, 16), callback))
+        rules.append(Rule(i, int(cid, 16), callback, int(param)))
     if len(rules) != count:
         raise ValueError(f"expected {count} main rules, found {len(rules)}")
     return rules
@@ -54,16 +55,31 @@ def names(folder, language):
     return result
 
 
+def unique(rules, cid):
+    matches = [rule for rule in rules if rule.cid == cid]
+    if len(matches) != 1:
+        raise ValueError(f"CID {cid:#06x} has {len(matches)} main rules, expected exactly one")
+    return matches[0]
+
+
+def minimum(lines, rules, cid, count):
+    """Only the effect-target predicate is known to use this count here."""
+    rule = unique(rules, cid)
+    if rule.callback != "DuelAI_HasEnoughEffectTargets":
+        raise ValueError(f"CID {cid:#06x} does not use the effect-target predicate")
+    if not 0 <= count < 1 << 14:
+        raise ValueError("the target minimum must be in 0..16383")
+    line = lines[rule.line]
+    start, end = ROW.fullmatch(line.rstrip("\n")).span(3)
+    edited = lines.copy()
+    edited[rule.line] = line[:start] + str(count) + line[end:]
+    return edited
+
+
 def preferred(lines, rules, first, second):
     if first == second:
         raise ValueError("choose two different cards")
-    positions = []
-    for cid in (first, second):
-        matches = [rule.line for rule in rules if rule.cid == cid]
-        if len(matches) != 1:
-            raise ValueError(f"CID {cid:#06x} has {len(matches)} main rules, expected exactly one")
-        positions.append(matches[0])
-    a, b = positions
+    a, b = unique(rules, first).line, unique(rules, second).line
     edited = lines.copy()
     if a > b:
         edited[a], edited[b] = edited[b], edited[a]
@@ -76,12 +92,14 @@ def main():
     action.add_argument("--find", help="name substring or hexadecimal CID starting with 0x")
     action.add_argument("--prefer", nargs=2, type=lambda s: int(s, 0), metavar=("FIRST", "SECOND"),
                         help="swap two unique rows only if FIRST follows SECOND")
+    action.add_argument("--minimum", nargs=2, type=lambda s: int(s, 0), metavar=("CID", "COUNT"),
+                        help="set the effect-target minimum for one unique row (0 also requires one)")
     parser.add_argument("--write", action="store_true", help="apply the preview to the C source")
     parser.add_argument("--language", choices=card_text.LANGUAGES, default="e")
     parser.add_argument("--cards", type=Path, default=CARDS)
     args = parser.parse_args()
-    if args.write and not args.prefer:
-        parser.error("--write requires --prefer")
+    if args.write and args.find is not None:
+        parser.error("--write requires --prefer or --minimum")
     try:
         raw = SOURCE.read_bytes()
         newline = "\r\n" if b"\r\n" in raw else "\n"
@@ -91,24 +109,29 @@ def main():
         rules = parse(lines)
         labels = names(args.cards, args.language)
         query = (args.find or "").casefold()
-        ids = args.prefer
+        ids = args.minimum[:1] if args.minimum else args.prefer
         if query.startswith("0x"):
             ids = [int(query, 16)]
         for row, rule in enumerate(rules):
             name = labels.get(rule.cid, "")
             if (rule.cid in ids if ids else query in name.casefold()):
-                print(f"row {row:4}  line {rule.line + 1:4}  0x{rule.cid:04X}  {rule.callback}  {name}")
-        if args.prefer:
-            edited = preferred(lines, rules, *args.prefer)
+                print(f"row {row:4}  line {rule.line + 1:4}  0x{rule.cid:04X}  {rule.callback}  param={rule.param}  {name}")
+        if args.prefer or args.minimum:
+            if args.minimum:
+                edited = minimum(lines, rules, *args.minimum)
+                preview = f"set the target minimum to {args.minimum[1]}"
+            else:
+                edited = preferred(lines, rules, *args.prefer)
+                preview = "swap the two rows"
             if edited == lines:
-                print("Already in requested order")
+                print("Already at requested setting")
             elif args.write:
                 if raw != SOURCE.read_bytes():
                     raise ValueError("source changed during preview")
                 SOURCE.write_bytes("".join(edited).replace("\n", newline).encode())
                 print(f"Updated {SOURCE}")
             else:
-                print("Would swap the two rows. Add --write to apply.")
+                print(f"Would {preview}. Add --write to apply.")
     except (OSError, ValueError) as error:
         parser.error(str(error))
 

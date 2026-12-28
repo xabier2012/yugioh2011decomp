@@ -40,12 +40,15 @@ ARM checks. Use `--suite melonds` with `--emulator` for the emulator checks alon
 
 Use `--first duel_ai.eur` to prioritize the first batch of
 [Narumi decisions](shift.md#change-narumis-first-hand-choice).
-Across all 19 links, five deals check both hand orders, both cases
+Across all 19 links, six deals check both hand orders, both cases
 with just one of the two spells, and a local player waiting for input.
 Test the [rule priority edit](shift.md#change-ai-rule-priority), the
-four-slot limit and [fixed shop deal](shift.md#confirm-the-first-spell-in-melonds)
-separately. Restore the original order, slot check, turn and seed before
-running the full suite.
+[target minimum](shift.md#change-the-target-minimum), the four-slot limit
+and [fixed shop deal](shift.md#confirm-the-first-spell-in-melonds)
+separately. [Grow the hand check](shift.md#grow-the-hand-check) to test
+internal movement with and without a parameter edit.
+Restore the original order, target parameter, slot
+check, turn and seed before running the full suite.
 
 Use `--first last-turn` to check the [discard order](shift.md#reverse-the-last-turn-discard-order)
 in melonDS on the reference, shift-ov003 and shift-handoff links.

@@ -4987,6 +4987,44 @@ also reached turn 1 in melonDS with the four-slot build, nine opposing
 extra cards and trophy value 1330. That run lets the game decide turn
 order and shuffle. It does not confirm the same activation on screen.
 
+#### Grow the hand check
+
+Start with the unmodified hand search, rule order and decks. For
+`DuelAI_TryHandCard` in [duel_ai_candidate.c](../src/ov005/duel_ai_candidate.c),
+use `index >= 0 && index < 4` in place of `index >= 0`. Unlike the
+single unsigned comparison, the two signed comparisons move the next
+function by four bytes with the reference compiler. The start of the
+hand check stays at 0x0234688C. The rule table moves to 0x023945E0.
+
+```sh
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --hand-slots 4 --grown-hand
+```
+
+Raise the signed upper bound to 6 so all six opening slots qualify.
+Combine the expansion with [a higher target minimum](#change-the-target-minimum).
+
+```sh
+python tools/ai_priority.py --minimum 0x20A0 17 --write
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --minimum 17 --grown-hand
+```
+
+The check decodes [44 calls](dsd_fixes.md#overlay-5-hand-growth)
+across the split in both directions. The first edit skips slot 4.
+The second reaches that slot and rejects Fossil Dig by target count.
+Both play Jurassic World for seed 0x12345678. This is a bounded ARM
+test of internal movement. Other paths may still have missing calls.
+The parameter changes in place and the table keeps its size.
+
+Restore `index >= 0` and reset the parameter before testing other edits.
+
+```sh
+python tools/ai_priority.py --minimum 0x20A0 0 --write
+ninja mod sha1
+python tools/check_duel_ai.py build/eur build/eur/mod
+```
+
 #### Change AI rule priority
 
 [The main table](../src/ov005/duel_ai_main_rules.c) has 1,240 ordered
@@ -5016,7 +5054,7 @@ eight-byte records. The 188 shared rules at the start of the logical
 list stay in place. See [rule lookup](code_progress.md#ai-rule-lists).
 
 The [linked check](../tools/check_duel_ai.py) gives Narumi the first
-turn with five fixed deals. The local control waits for the player in
+turn with six fixed deals. The local control waits for the player in
 each case. Slots count from zero, including the first draw as slot 5.
 
 | Seed | Fossil Dig slot | Jurassic World slot | Original first play | Edited first play |
@@ -5024,6 +5062,7 @@ each case. Slots count from zero, including the first draw as slot 5.
 | 0x12345678 | 4 | 3 | Fossil Dig | Jurassic World |
 | 44967 | 1 | 2 | Fossil Dig | Jurassic World |
 | 10195 | 2 | 1 | Fossil Dig | Jurassic World |
+| 7362 | 1 | 2 | Fossil Dig | Jurassic World |
 | 2600 | absent | 3 | Jurassic World | Jurassic World |
 | 282 | 1 | absent | Fossil Dig | Fossil Dig |
 
@@ -5039,6 +5078,60 @@ preference and verify the source and both builds.
 
 ```sh
 python tools/ai_priority.py --prefer 0x20A0 0x1AA7 --write
+ninja mod sha1
+python tools/check_duel_ai.py build/eur build/eur/mod
+```
+
+#### Change the target minimum
+
+Keep the original rule order and decks. In row 34, the third field is
+the minimum number of targets for Fossil Dig. The
+[linked predicate](../src/ov005/duel_ai_targets.c) treats zero as one.
+The [editor](../tools/ai_priority.py) accepts a single matching row
+with `DuelAI_HasEnoughEffectTargets` and a value from 0 to 16383.
+Of the 49 rows using this predicate, 45 have a unique CID. The editor
+rejects the other four. Other predicates can interpret the same bits
+differently. This edit is shared by every user of the row. Only Narumi's
+main deck contains Fossil Dig in the original deck archive.
+
+With [bin2 extracted](formats/pac.md#build-a-rom-from-the-extracted-members),
+preview the change, then build each boundary separately.
+
+```sh
+ninja sha1
+python tools/ai_priority.py --minimum 0x20A0 15
+python tools/ai_priority.py --minimum 0x20A0 15 --write
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --minimum 15
+python tools/ai_priority.py --minimum 0x20A0 16 --write
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --minimum 16
+```
+
+With only the parameter changed, the first word of row 34 goes
+from `0x0003E0A0` to `0x003FE0A0` and then `0x0043E0A0`. The rest of
+overlay 5 stays identical. The ARM check reads the comparison operands
+after the target count, then follows the decision and recorded command.
+
+| Seed | Targets | Minimum 15 | Minimum 16 |
+| --- | --- | --- | --- |
+| 0x12345678, 44967, 10195 | 15 | Fossil Dig | Jurassic World |
+| 7362 | 16 | Fossil Dig | Fossil Dig |
+| 2600 | Fossil Dig absent | Jurassic World | Jurassic World |
+| 282 | 14 | Other command | Other command |
+
+With seed 44967, the higher minimum rejects Fossil Dig on update 93.
+Jurassic World passes on update 94 and the recording ends in
+`81 03 97 00`. Seed 7362 puts both spells in the same slots and still
+passes at 16. At 17 the AI also tries Jurrac Aeolo in slot 3 before
+choosing Jurassic World. Seed 282
+has no Jurassic World. After two failed attempts, Narumi sends command
+4 for slot 4 on update 171 (`81 04 17 01`).
+
+Restore the original zero even though one gives the same decision.
+
+```sh
+python tools/ai_priority.py --minimum 0x20A0 0 --write
 ninja mod sha1
 python tools/check_duel_ai.py build/eur build/eur/mod
 ```
@@ -5076,9 +5169,15 @@ on the original order and **Jurassic World** on the edited order. The
 player's hand stays the same. Neither check supplies a duel action.
 The hidden hand and callback identity are checked separately in ARM.
 
+To isolate the target minimum, keep the same fixed deal and the
+**original** order. Run `python tools/ai_priority.py --minimum 0x20A0 15 --write`
+before the first build and use `--minimum 0x20A0 16 --write` in place
+of the swap. The same two melonDS checks show Fossil Dig at 15 and
+Jurassic World at 16. Reset the parameter to zero afterwards.
+
 Restore `gDuelSetup.firstTurn = Bytes_ReadLE16(record + 0x12);` and
 `gDuelSetup.shuffleSeed = Bytes_ReadLE16(record + 0x16);`. Undo the
-preference and verify both links as above. The ordinary shop check
+preference if changed and verify both links as above. The ordinary shop check
 without `--first-spell` uses the turn contest again.
 
 #### Change the Fiend Comedian deck requirement

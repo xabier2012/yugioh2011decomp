@@ -2087,9 +2087,44 @@ AI_SCAN_CALLERS = (
     0x023432C6, 0x02343498, 0x02343562, 0x023877F8,
 )
 
+# Thumb calls across the end of duel_ai_candidate.c during Narumi's opening.
+AI_HAND_CALLS = (
+    (0x022E1E6C, 0x023539D4), (0x022E1EB4, 0x02347EF4), (0x022E1FAE, 0x02347F5C),
+    (0x022E2EB0, 0x0235A718), (0x022E3386, 0x02349EC4), (0x0230EB4A, 0x02355ED8),
+    (0x02314036, 0x023511FC), (0x02314092, 0x02352480), (0x0234189A, 0x0235B374),
+    (0x02342094, 0x02355D80), (0x02342296, 0x02384944), (0x023422A6, 0x023849C8),
+    (0x0234238E, 0x02347318), (0x02343272, 0x02355B68), (0x0234733A, 0x0230EC04),
+    (0x02347352, 0x0230EC04), (0x0234736A, 0x0230EC04), (0x02347382, 0x0230EC04),
+    (0x02356070, 0x022C5AA4), (0x023565FE, 0x022DBF88), (0x02356610, 0x0230EC04),
+    (0x02356632, 0x022C5A8C), (0x0235670E, 0x022CCA9C), (0x02384A18, 0x0230A4AC),
+    (0x02384D6A, 0x022D6F80), (0x02385506, 0x022DAB80), (0x02385560, 0x022DBF40),
+    (0x0238563A, 0x022D72B0), (0x0238576A, 0x022D72B0), (0x02386726, 0x023430B0),
+    (0x02386976, 0x023431AC), (0x02386994, 0x0234174C), (0x023869A6, 0x02341768),
+    (0x023869F2, 0x0230A4AC), (0x02386A6C, 0x022C5AA4), (0x0238715E, 0x0234174C),
+    (0x02387170, 0x02341768), (0x02387190, 0x023431AC), (0x023871A4, 0x02343260),
+    (0x023871B6, 0x0234326C), (0x0238720A, 0x02343260), (0x0238727C, 0x0234326C),
+    (0x023872AE, 0x0233F188), (0x02387878, 0x0230EB00),
+)
+
+
+def check_ai_hand_calls(start, image, growth):
+    """Check a size change just after the linked hand candidate unit."""
+    for site, target in AI_HAND_CALLS:
+        if site >= 0x023468E4:
+            site += growth
+        if target >= 0x023468E4:
+            target += growth
+        pair = word(image, site - start)
+        check(f"AI hand BL at {site:#010x}", pair & 0xF800F800, 0xF800F000)
+        check(f"AI hand destination at {site:#010x}", destination("thumb_call", site, pair), target)
+
 
 def check_ai_rules(start, image, records, tables=AI_TABLES):
     """Same-overlay calls can keep their displacement even with a missing relocation."""
+    check_ai_hand_calls(start, image, 0)
+    for site, target in AI_HAND_CALLS:
+        if records.get(site) != ("thumb_call", target, "overlay(5)"):
+            sys.exit(f"ov005 hand {site:#010x}: expected call to {target:#010x}")
     for site in (*AI_SCAN_CALLERS, 0x02346F94):
         target = 0x02346D64 if site == 0x02346F94 else 0x02346F78
         if records.get(site) != ("thumb_call", target, "overlay(5)"):

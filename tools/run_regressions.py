@@ -185,7 +185,8 @@ def output_error(job, output):
             "race_edge": "slot 5 row 35, off-road rejection, row 10 after widening, 42 links",
             "story_writes": "variable 79 restored from the credits save",
             "duel_ai": "Narumi activates Fossil Dig from slot 4, local side waits, hand searches and signed levels, "
-                       "Fossil Dig first in both hand orders, both single-spell controls",
+                       "Fossil Dig first in both hand orders, both single-spell controls, "
+                       "Fossil Dig parameter 0 across six deals",
             "deck_redirect": "6 story deals, row 22 redirected, player and row 23 unchanged, "
                              "shop cancellation, full intro, A and touch skips, value 1333 preserves hands",
             "adhoc": "receive queue wrap", "transition": "50 indices", "duel_cleanup": "3 deletion cases",

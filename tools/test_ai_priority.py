@@ -22,24 +22,60 @@ def test_main_rules():
 
 @pytest.mark.parametrize("a,b", [(1, 1), (0, 1), (1, 2)])
 def test_ambiguous_swap(a, b):
-    rules = [ai_priority.Rule(i, cid, "check") for i, cid in enumerate([1, 2, 2])]
+    rules = [ai_priority.Rule(i, cid, "check", 0) for i, cid in enumerate([1, 2, 2])]
     with pytest.raises(ValueError):
         ai_priority.preferred(["a", "b", "c"], rules, a, b)
 
 
-@pytest.mark.parametrize("entry", ["0x4000, 0x0, 0", "0x0, 0x10, 0", "0x0, 0x0, 16384", "..."])
+@pytest.mark.parametrize("entry", ["0x4000, 0x0, 0", "0x0, 0x10, 0", "0x0, 0x0, 16384", "0x0, 0x0, 010", "..."])
 def test_invalid_fields(entry):
     lines = [ai_priority.HEADER + "\n", "    { " + entry + ", check },\n", "};\n"]
     with pytest.raises(ValueError):
         ai_priority.parse(lines, 1)
 
 
+def test_shared_predicate():
+    lines = ai_priority.SOURCE.read_text("utf8").splitlines(keepends=True)
+    rules = ai_priority.parse(lines)
+    matching = [r for r in rules if r.callback == "DuelAI_HasEnoughEffectTargets"]
+    assert len(matching) == 49
+    editable = 0
+    for rule in matching:
+        if sum(r.cid == rule.cid for r in rules) > 1:
+            with pytest.raises(ValueError, match="2 main rules"):
+                ai_priority.minimum(lines, rules, rule.cid, 14)
+            continue
+        changed = ai_priority.minimum(lines, rules, rule.cid, 14)
+        parsed = ai_priority.parse(changed)
+        assert ai_priority.unique(parsed, rule.cid) == rule._replace(param=14)
+        assert ai_priority.minimum(changed, parsed, rule.cid, rule.param) == lines
+        editable += 1
+    assert editable == 45
+
+
+def test_target_minimum():
+    lines = ai_priority.SOURCE.read_text("utf8").splitlines(keepends=True)
+    rules = ai_priority.parse(lines)
+    for count in (1, 15, 16, 16383):
+        changed = ai_priority.minimum(lines, rules, 0x20A0, count)
+        new = ai_priority.parse(changed)
+        assert new == rules[:34] + [rules[34]._replace(param=count)] + rules[35:]
+        assert ai_priority.minimum(changed, new, 0x20A0, count) == changed
+        assert ai_priority.minimum(changed, new, 0x20A0, rules[34].param) == lines
+    for cid, count in [(0x20A0, -1), (0x20A0, 16384), (0x1AA7, 1), (0x2054, 1), (0, 1)]:
+        with pytest.raises(ValueError):
+            ai_priority.minimum(lines, rules, cid, count)
+    with pytest.raises(ValueError, match="2 main rules"):
+        ai_priority.minimum(lines, rules + [rules[34]], 0x20A0, 2)
+
+
 def test_scan_relocations():
     start = 0x022C5900
     image = bytearray(0x02396CA0 - start)
     records = {}
-    for site in (*check_shift.AI_SCAN_CALLERS, 0x02346F94):
-        target = 0x02346D64 if site == 0x02346F94 else 0x02346F78
+    calls = [(site, 0x02346F78) for site in check_shift.AI_SCAN_CALLERS]
+    calls.append((0x02346F94, 0x02346D64))
+    for site, target in calls + list(check_shift.AI_HAND_CALLS):
         delta = target - site - 4
         struct.pack_into("<HH", image, site - start, 0xF000 | (delta >> 12 & 2047), 0xF800 | (delta >> 1 & 2047))
         records[site] = "thumb_call", target, "overlay(5)"
@@ -48,7 +84,9 @@ def test_scan_relocations():
             struct.pack_into("<I", image, site - start, start + 1)
             records[site] = "load", start + 1, "overlay(5)"
     check_shift.check_ai_rules(start, image, records)
-    for site in (*check_shift.AI_SCAN_CALLERS, 0x02346F94, 0x023946F0, 0x02396BA0):
+    with pytest.raises(SystemExit, match="AI hand"):
+        check_shift.check_ai_hand_calls(start, image, 4)
+    for site in (0x02387878, 0x0234238E, *check_shift.AI_SCAN_CALLERS, 0x02346F94, 0x023946F0, 0x02396BA0):
         record = records.pop(site)
         with pytest.raises(SystemExit, match=f"{site:#010x}"):
             check_shift.check_ai_rules(start, image, records)

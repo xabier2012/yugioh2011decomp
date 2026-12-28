@@ -1846,6 +1846,28 @@ the next rule. At 0x02346EE6 it tries the row through 0x02346CA0 and
 candidate helpers. Logical index 222 selects physical row 34, and 1396
 selects row 1208. The two indices address rules independently of hand order.
 
+## AI target counts
+
+[Two predicates](../src/ov005/duel_ai_targets.c) at 0x02310888 and
+0x023108B4 link from C. The 80-byte span includes two bytes of alignment
+after each function. All 76 function bytes and three Thumb relocations
+match. Both use the candidate side XOR byte +6, and both require at
+least one choice even when the 14-bit parameter is zero.
+
+`DuelAI_HasEnoughEffectTargets` gets one argument from 0x0236A438
+and counts targets via 0x02368724. For Fossil Dig with seed 44967,
+0x02243FE0 receives side 1, CID 0x20A0 and argument 0. The count is
+15 after the draw. [Changing the minimum](shift.md#change-the-target-minimum)
+changes the decision without moving a rule. The same predicate serves
+Gottoms' Emergency Call at row 241 with parameter 2. A separate ARM
+probe supplies synthetic candidates after the local control. With no
+targets for that second card, even a zero parameter fails.
+
+`DuelAI_HasEnoughEffectOptions` calls 0x023687F4 instead. This counter
+tries successive argument indices and counts qualifying results.
+The counters, argument lookup and card-specific filters still link as
+original objects. The editor leaves the second predicate alone.
+
 ## Overlay 3 profile adjustments
 
 [Duel_ApplyPlayerEvaluation](../src/ov003/evalplayer.c) links from C

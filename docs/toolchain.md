@@ -145,13 +145,16 @@ next ELF code marker after an inline data region.
 
 The [Unicorn check](../tools/check_thumb_switches.py) runs the six
 dispatch instructions after each recognized range check in the
-extracted European images. Across 382 functions, all 4,122 indices
+extracted European images. Across 383 functions, all 4,128 indices
 gave the expected load address, width and branch destination in
-121 byte tables and 332 halfword tables. The five destinations for
+121 byte tables and 333 halfword tables. The five destinations for
 [Fiend Comedian](dsd_fixes.md#drop-off-and-fiend-comedian) are checked
 separately against the stage order, as are the six destinations for
-[Last Turn](dsd_fixes.md#overlay-3-last-turn-callbacks). Other switch patterns and
-the code at the destinations are outside this check.
+[Last Turn](dsd_fixes.md#overlay-3-last-turn-callbacks). The
+[overlay 5 dispatcher](dsd_fixes.md#overlay-5-hand-growth) at 0x0234326C
+also has six checked destinations. Its table at 0x02343296 contains
+offsets 10, 20, 76, 120, 178 and 210 from 0x02343298. Other switch
+patterns and the code at the destinations are outside this check.
 
 For large switches, check the lowest case even when it returns the
 default value. [`DeckList_GetParticipantRow`](../src/main/deck_participants.c)

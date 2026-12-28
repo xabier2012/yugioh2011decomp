@@ -415,7 +415,7 @@ goes to the exit at 0x02006E16. The back edge at 0x02006E12 goes
 to 0x02006328. All nine four-byte displacements match the compiled
 object before linking. Its 16 external calls and six address literals
 retain their relocations. The [shift checks](shift.md#repeat-the-relocation-test)
-now cover 160,399 relocations per layout.
+now cover 160,443 relocations per layout.
 
 Other functions in main with internal call relocations include
 `CardInfo_DrawPanel` (1),
@@ -1376,6 +1376,47 @@ including calls between sites that move by the same amount. It also
 checks all 2,472 callback relocations across the 15 [rule tables](code_progress.md#ai-rule-lists).
 The [priority example](shift.md#change-ai-rule-priority) changes order
 without moving any surrounding code or expanding a table.
+
+## Overlay 5 hand growth
+
+A four-byte expansion at the end of the candidate unit moves only one
+end of each of 44 Thumb calls on the tested paths. For example, the
+call at 0x02387878 used to move to 0x0238787C while retaining the old
+displacement. It entered 0x0230EB04, skipping the first two instructions
+of 0x0230EB00. The halfword read at 0x0230EB0A then faulted in the
+[opening decision test](shift.md#grow-the-hand-check). Moving the entire
+overlay together leaves that displacement valid and hides the omission.
+
+Add these function entries to `ov005/symbols.txt`. The start addresses
+are executed BL targets. The returns and final PC-relative literals
+bound each function. In particular 0x023430F8 and 0x023431F4 start
+other routines.
+
+| Address | Size including literals |
+| --- | --- |
+| 0x0230EB00 | 0x104 |
+| 0x0234174C | 0x1C |
+| 0x02341768 | 0x23C |
+| 0x023430B0 | 0x48 |
+| 0x023431AC | 0x48 |
+| 0x02343260 | 0x0C |
+| 0x0234326C | 0x144 |
+| 0x02347318 | 0x2E0 |
+| 0x02384944 | 0x84 |
+| 0x023849C8 | 0x164 |
+
+Use `func_ov005_0230eb00 kind:function(thumb,size=0x104) addr:0x0230eb00`
+as the pattern. Merge the following output in address order into
+`ov005/relocs.txt` from the repo root.
+
+```sh
+python -c "import sys; sys.path.insert(0, 'tools'); from check_shift import AI_HAND_CALLS; print('\n'.join(f'from:{a:#010x} kind:thumb_call to:{b:#010x} module:overlay(5)' for a,b in AI_HAND_CALLS))"
+```
+
+The six opening deals exercised 20 sites. After the target minimum rose
+to 17, the retry on seed 282 exposed another 24. The check decodes
+the linked halfwords and requires the original relocation records.
+This list covers those paths only.
 
 ## Overlay 3 Last Turn callbacks
 

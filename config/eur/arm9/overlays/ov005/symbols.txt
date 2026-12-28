@@ -1072,6 +1072,7 @@ func_ov005_0230e808 kind:function(thumb,size=0xc4) addr:0x0230e808
 func_ov005_0230e8cc kind:function(thumb,size=0x15c) addr:0x0230e8cc
 func_ov005_0230ea28 kind:function(thumb,size=0xc0) addr:0x0230ea28
 func_ov005_0230eae8 kind:function(thumb,size=0x18) addr:0x0230eae8
+func_ov005_0230eb00 kind:function(thumb,size=0x104) addr:0x0230eb00
 func_ov005_0230ec04 kind:function(thumb,size=0x26) addr:0x0230ec04
 func_ov005_0230ec2c kind:function(thumb,size=0x1e) addr:0x0230ec2c
 func_ov005_0230ec4c kind:function(thumb,size=0x1c) addr:0x0230ec4c
@@ -1108,8 +1109,8 @@ func_ov005_023107d9_unk kind:function(thumb,size=0x0,unknown) addr:0x023107d8
 func_ov005_023107f9_unk kind:function(thumb,size=0x0,unknown) addr:0x023107f8
 func_ov005_02310825_unk kind:function(thumb,size=0x0,unknown) addr:0x02310824
 func_ov005_0231084c kind:function(thumb,size=0x3c) addr:0x0231084c
-func_ov005_02310888 kind:function(thumb,size=0x2a) addr:0x02310888
-func_ov005_023108b4 kind:function(thumb,size=0x22) addr:0x023108b4
+DuelAI_HasEnoughEffectTargets kind:function(thumb,size=0x2a) addr:0x02310888
+DuelAI_HasEnoughEffectOptions kind:function(thumb,size=0x22) addr:0x023108b4
 func_ov005_023108d8 kind:function(thumb,size=0x2c) addr:0x023108d8
 func_ov005_02310904 kind:function(thumb,size=0x14) addr:0x02310904
 func_ov005_02310918 kind:function(thumb,size=0x20) addr:0x02310918
@@ -2179,6 +2180,8 @@ func_ov005_0233fcb4 kind:function(thumb,size=0x1220) addr:0x0233fcb4
 .L_02340b72 kind:label(thumb) addr:0x02340b72 local
 .L_02340e94 kind:label(thumb) addr:0x02340e94
 .L_02340e96 kind:label(thumb) addr:0x02340e96
+func_ov005_0234174c kind:function(thumb,size=0x1c) addr:0x0234174c
+func_ov005_02341768 kind:function(thumb,size=0x23c) addr:0x02341768
 func_ov005_023419a4 kind:function(thumb,size=0x574) addr:0x023419a4
 func_ov005_02341f18 kind:function(thumb,size=0xb0) addr:0x02341f18
 func_ov005_02341fc8 kind:function(thumb,size=0xa8) addr:0x02341fc8
@@ -2190,7 +2193,11 @@ func_ov005_02342490 kind:function(thumb,size=0xc20) addr:0x02342490
 .L_02343036 kind:label(thumb) addr:0x02343036 local
 .L_0234303c kind:label(thumb) addr:0x0234303c
 .L_02343064 kind:label(thumb) addr:0x02343064
+func_ov005_023430b0 kind:function(thumb,size=0x48) addr:0x023430b0
+func_ov005_023431ac kind:function(thumb,size=0x48) addr:0x023431ac
 func_ov005_023431f5_unk kind:function(thumb,size=0x0,unknown) addr:0x023431f4
+func_ov005_02343260 kind:function(thumb,size=0xc) addr:0x02343260
+func_ov005_0234326c kind:function(thumb,size=0x144) addr:0x0234326c
 func_ov005_023433b1_unk kind:function(thumb,size=0x0,unknown) addr:0x023433b0
 func_ov005_023435a4 kind:function(thumb,size=0x2e) addr:0x023435a4
 func_ov005_023435d4 kind:function(thumb,size=0xbc) addr:0x023435d4
@@ -2231,6 +2238,7 @@ func_ov005_0234719c kind:function(thumb,size=0x94) addr:0x0234719c
 func_ov005_02347230 kind:function(thumb,size=0x7c) addr:0x02347230
 func_ov005_023472ac kind:function(thumb,size=0x58) addr:0x023472ac
 func_ov005_02347304 kind:function(thumb,size=0x12) addr:0x02347304
+func_ov005_02347318 kind:function(thumb,size=0x2e0) addr:0x02347318
 func_ov005_023475f8 kind:function(thumb,size=0x1d4) addr:0x023475f8
 func_ov005_023477cc kind:function(thumb,size=0x30) addr:0x023477cc
 func_ov005_023477fc kind:function(thumb,size=0x390) addr:0x023477fc
@@ -2809,8 +2817,8 @@ func_ov005_02368615_unk kind:function(thumb,size=0x0,unknown) addr:0x02368614
 func_ov005_023686b4 kind:function(thumb,size=0xc) addr:0x023686b4
 func_ov005_023686c0 kind:function(thumb,size=0x44) addr:0x023686c0
 func_ov005_02368704 kind:function(thumb,size=0x20) addr:0x02368704
-func_ov005_02368724 kind:function(thumb,size=0xd0) addr:0x02368724
-func_ov005_023687f4 kind:function(thumb,size=0xe4) addr:0x023687f4
+DuelAI_CountEffectTargets kind:function(thumb,size=0xd0) addr:0x02368724
+DuelAI_CountEffectOptions kind:function(thumb,size=0xe4) addr:0x023687f4
 func_ov005_023688d8 kind:function(thumb,size=0x5c) addr:0x023688d8
 func_ov005_02368934 kind:function(thumb,size=0x16) addr:0x02368934
 func_ov005_0236894c kind:function(thumb,size=0x130) addr:0x0236894c
@@ -2821,7 +2829,7 @@ func_ov005_02368b40 kind:function(thumb,size=0x18f8) addr:0x02368b40
 .L_0236a086 kind:label(thumb) addr:0x0236a086 local
 .L_0236a404 kind:label(thumb) addr:0x0236a404 local
 .L_0236a406 kind:label(thumb) addr:0x0236a406 local
-func_ov005_0236a438 kind:function(thumb,size=0x64) addr:0x0236a438
+DuelAI_GetEffectArgument kind:function(thumb,size=0x64) addr:0x0236a438
 func_ov005_0236a49c kind:function(thumb,size=0x22) addr:0x0236a49c
 func_ov005_0236a4c0 kind:function(thumb,size=0x36) addr:0x0236a4c0
 func_ov005_0236a4f8 kind:function(thumb,size=0x52) addr:0x0236a4f8
@@ -3279,6 +3287,8 @@ func_ov005_02383e74 kind:function(thumb,size=0x368) addr:0x02383e74
 func_ov005_023841dc kind:function(thumb,size=0x1fc) addr:0x023841dc
 func_ov005_023843d8 kind:function(thumb,size=0x254) addr:0x023843d8
 func_ov005_0238462c kind:function(thumb,size=0x318) addr:0x0238462c
+func_ov005_02384944 kind:function(thumb,size=0x84) addr:0x02384944
+func_ov005_023849c8 kind:function(thumb,size=0x164) addr:0x023849c8
 func_ov005_02384b4d_unk kind:function(thumb,size=0x0,unknown) addr:0x02384b4c
 func_ov005_02384b59_unk kind:function(thumb,size=0x0,unknown) addr:0x02384b58
 func_ov005_02384b65_unk kind:function(thumb,size=0x0,unknown) addr:0x02384b64

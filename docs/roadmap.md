@@ -31,9 +31,11 @@ matching slot in C changes the first activation with the same deal.
 The [main rule list](code_progress.md#ai-rule-lists) now links from C.
 [Reordering two spells](shift.md#change-ai-rule-priority) changes their
 priority in both hand orders, and the [shop check](shift.md#confirm-the-first-spell-in-melonds)
-shows the first spell on screen for a controlled deal. Recover the
-scanner and the callbacks next. Change a card's eligibility independently
-of its place in the list and test a different opponent.
+shows the first spell on screen for a controlled deal. With the original
+priority, [raising the target minimum](shift.md#change-the-target-minimum)
+also changes that activation on screen. Another deal still has enough
+targets. Next, test this shared rule with a different opponent and
+recover how the engine builds the target list.
 
 [Last Turn](shift.md#change-the-last-turn-lp-limit) now has a named LP limit in C.
 The field controller accepts the trap at 1,500 LP in the edited link and leaves

@@ -2126,6 +2126,30 @@ AI_HAND_CALLS = (
 )
 
 
+# All these sites follow DuelAI_ScoreTarget and call back across its end.
+AI_PRIORITY_CALLS = (
+    (0x023629FC, 0x0235C464), (0x02362A06, 0x0235C2DC),
+    (0x02362A1C, 0x022DA7A8), (0x02362A2A, 0x023481BC),
+)
+AI_SCORE_CALLS = AI_PRIORITY_CALLS + ((0x02364F5E, 0x0235DF74), (0x02364F7E, 0x0235DF74))
+AI_SCORE_POINTERS = (0x02362564, 0x023628D0)
+
+
+def check_ai_score_calls(start, image, growth, records=None):
+    """Check Thumb calls and callback pointers after the scoring function grows."""
+    for site, target in AI_SCORE_CALLS:
+        if records is not None and records.get(site) != ("thumb_call", target, "overlay(5)"):
+            sys.exit(f"ov005 scoring {site:#010x}: expected call to {target:#010x}")
+        moved = site + growth
+        pair = word(image, moved - start)
+        check(f"AI scoring BL at {moved:#010x}", pair & 0xF800F800, 0xF800F000)
+        check(f"AI scoring destination at {moved:#010x}", destination("thumb_call", moved, pair), target)
+    for site in AI_SCORE_POINTERS:
+        if records is not None and records.get(site) != ("load", 0x0235DF75, "overlay(5)"):
+            sys.exit(f"ov005 scoring {site:#010x}: expected Thumb pointer")
+        check(f"AI scoring callback at {site + growth:#010x}", word(image, site + growth - start), 0x0235DF75)
+
+
 def check_ai_hand_calls(start, image, growth):
     """Check a size change just after the linked hand candidate unit."""
     for site, target in AI_HAND_CALLS:
@@ -2141,6 +2165,7 @@ def check_ai_hand_calls(start, image, growth):
 def check_ai_rules(start, image, records, tables=AI_TABLES):
     """Same-overlay calls can keep their displacement even with a missing relocation."""
     check_ai_hand_calls(start, image, 0)
+    check_ai_score_calls(start, image, 0, records)
     for site, target in AI_HAND_CALLS:
         if records.get(site) != ("thumb_call", target, "overlay(5)"):
             sys.exit(f"ov005 hand {site:#010x}: expected call to {target:#010x}")

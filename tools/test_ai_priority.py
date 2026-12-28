@@ -75,10 +75,13 @@ def test_scan_relocations():
     records = {}
     calls = [(site, 0x02346F78) for site in check_shift.AI_SCAN_CALLERS]
     calls.append((0x02346F94, 0x02346D64))
-    for site, target in calls + list(check_shift.AI_HAND_CALLS):
+    for site, target in (*calls, *check_shift.AI_HAND_CALLS, *check_shift.AI_SCORE_CALLS):
         delta = target - site - 4
         struct.pack_into("<HH", image, site - start, 0xF000 | (delta >> 12 & 2047), 0xF800 | (delta >> 1 & 2047))
         records[site] = "thumb_call", target, "overlay(5)"
+    for site in check_shift.AI_SCORE_POINTERS:
+        struct.pack_into("<I", image, site - start, 0x0235DF75)
+        records[site] = "load", 0x0235DF75, "overlay(5)"
     for base, count in check_shift.AI_TABLES:
         for site in range(base + 4, base + 8 * count, 8):
             struct.pack_into("<I", image, site - start, start + 1)

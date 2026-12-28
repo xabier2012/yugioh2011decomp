@@ -415,7 +415,7 @@ goes to the exit at 0x02006E16. The back edge at 0x02006E12 goes
 to 0x02006328. All nine four-byte displacements match the compiled
 object before linking. Its 16 external calls and six address literals
 retain their relocations. The [shift checks](shift.md#repeat-the-relocation-test)
-now cover 160,443 relocations per layout.
+now cover 160,447 relocations per layout.
 
 Other functions in main with internal call relocations include
 `CardInfo_DrawPanel` (1),
@@ -1417,6 +1417,33 @@ The six opening deals exercised 20 sites. After the target minimum rose
 to 17, the retry on seed 282 exposed another 24. The check decodes
 the linked halfwords and requires the original relocation records.
 This list covers those paths only.
+
+## Overlay 5 target priority calls
+
+The Thumb function at 0x023629E8 ends with a return at 0x02362A40.
+Replace the unknown-size record with
+`DuelAI_FindPriorityTarget kind:function(thumb,size=0x5a) addr:0x023629e8`.
+The two alignment bytes precede the entry points at 0x02362A44 and
+0x02362A50. Their loads at 0x02362A4C and 0x02362A58 point to
+0x023629E9 with the Thumb bit set.
+
+Four BL pairs in this function lacked records. All four call back
+across the end of [the scoring unit](shift.md#limit-the-scoring-change-to-fossil-dig).
+In the level 2 deal the monster filter reaches the first two. Calling
+the unrestricted entry point on the same list also reaches the last two.
+Merge these lines into `ov005/relocs.txt` in address order.
+
+```text
+from:0x023629fc kind:thumb_call to:0x0235c464 module:overlay(5)
+from:0x02362a06 kind:thumb_call to:0x0235c2dc module:overlay(5)
+from:0x02362a1c kind:thumb_call to:0x022da7a8 module:overlay(5)
+from:0x02362a2a kind:thumb_call to:0x023481bc module:overlay(5)
+```
+
+[The shift check](../tools/check_shift.py) also checks the two direct
+calls to the scoring function and both callback pointers. Moving the
+entire overlay preserves the relative distance of internal calls.
+The 24-byte insertion tests the change in distance across this cut.
 
 ## Overlay 3 target rules
 

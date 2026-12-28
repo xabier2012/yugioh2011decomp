@@ -88,7 +88,9 @@ use `--resolve-fossil 6` on the original link and on the links that move
 the overlay 3 data and overlay 5 code. This check also follows the
 transfer, rank and recorded row. For [the scoring edit](shift.md#change-the-target-scoring-inputs),
 compare the same four targets with and without `--defense-first` at
-level 2, then check level 6 while the scoring edit is still present.
+level 2, then keep the flag for the level 6 control. For [the scoped edit](shift.md#limit-the-scoring-change-to-fossil-dig),
+use `--fossil-only` instead at both levels. The test checks the moved
+calls and varies both IDs and the mode independently.
 Restore the original order, target parameter, level limit, slot
 check, turn and seed before running the full suite.
 

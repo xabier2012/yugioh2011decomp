@@ -3,6 +3,10 @@
     .ctor       start:0x0239a114 end:0x0239a114 kind:rodata align:4
     .bss        start:0x0239a120 end:0x0239a120 kind:bss align:32
 
+src/ov005/duel_ai_priority_card.c:
+    complete
+    .text       start:0x022da7a8 end:0x022da7ec
+
 src/ov005/duel_ai_targets.c:
     complete
     .text       start:0x02310888 end:0x023108d8
@@ -15,6 +19,10 @@ src/ov005/duel_ai_candidate.c:
     complete
     .text       start:0x02346858 end:0x023468e4
 
+src/ov005/duel_ai_copy_limit.c:
+    complete
+    .text       start:0x023481bc end:0x023481d4
+
 src/ov005/duel_ai_target_stats.c:
     complete
     .text       start:0x0235c344 end:0x0235c390
@@ -26,6 +34,10 @@ src/ov005/duel_ai_target_score.c:
 src/ov005/duel_ai_fallback.c:
     complete
     .text       start:0x023628e0 end:0x023629e8
+
+src/ov005/duel_ai_priority_target.c:
+    complete
+    .text       start:0x023629e8 end:0x02362a5c
 
 src/ov005/duel_ai_selection.c:
     complete

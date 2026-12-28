@@ -19562,7 +19562,11 @@ from:0x023629a4 kind:load to:0x0229ac94 add:0x3100 module:overlay(3)
 from:0x023629c0 kind:thumb_call to:0x0209a080 module:main
 from:0x023629d4 kind:thumb_call to:0x023628e0 module:overlay(5)
 from:0x023629ee kind:thumb_call to:0x0219c550 module:overlay(3)
+from:0x023629fc kind:thumb_call to:0x0235c464 module:overlay(5)
+from:0x02362a06 kind:thumb_call to:0x0235c2dc module:overlay(5)
 from:0x02362a10 kind:thumb_call to:0x02029e60 module:main
+from:0x02362a1c kind:thumb_call to:0x022da7a8 module:overlay(5)
+from:0x02362a2a kind:thumb_call to:0x023481bc module:overlay(5)
 from:0x02362a4c kind:load to:0x023629e9 module:overlay(5)
 from:0x02362a58 kind:load to:0x023629e9 module:overlay(5)
 from:0x02362b52 kind:thumb_call to:0x0209a080 module:main

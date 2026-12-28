@@ -41,8 +41,9 @@ at 15. With the original AI minimum, a [level 2 limit](shift.md#follow-the-fossi
 keeps the first activation and changes the revealed monster from
 Jurrac Ptera to Jurrac Gallim. [Swapping the scoring inputs](shift.md#change-the-target-scoring-inputs)
 selects Stauriko from the same four targets that normally yield Gallim.
-Next, isolate an effect-specific preference, recover the remaining
-score adjustments and test another opponent.
+[An effect-specific branch](shift.md#limit-the-scoring-change-to-fossil-dig)
+now changes that preference only for Fossil Dig in mode 1. Next, recover
+the remaining score adjustments and test another opponent.
 
 [Last Turn](shift.md#change-the-last-turn-lp-limit) now has a named LP limit in C.
 The field controller accepts the trap at 1,500 LP in the edited link and leaves

@@ -16,7 +16,7 @@ import pac
 from check_deck_redirect import NARUMI, SEED, StoryOpening, prepare_encounter
 from check_display_cells import ARGS, RETURN, expect
 from check_last_turn import answer_prompt, instance
-from check_shift import check_ai_hand_calls, overlays
+from check_shift import check_ai_hand_calls, check_ai_score_calls, overlays
 from duel_state import query_state
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R4, UC_ARM_REG_SP
@@ -375,7 +375,55 @@ def check_fossil_resolution(duel, level, defense_first):
     return selected & 0x3FFF
 
 
-def resolve_fossil(root, rom, files, level, defense_first):
+def check_priority_targets(duel, state):
+    """Use synthetic rows on the disposable local controller only."""
+    rows = duel.addr["gDuelTargetList"] + 12
+    any_card = "DuelAI_FindAnyPriorityTarget"
+    non_monster = "DuelAI_FindNonMonsterPriorityTarget"
+    expect("token default", duel.call("DuelAI_GetCopyLimit", 0x0F3C), 3)
+    expect("ordinary target", duel.call("DuelAI_IsPriorityCard", 0x20CE, 0), 0)
+    # Substitoad precedes Future Fusion. Preserve the instance bits in each word.
+    for index, cid in ((0, 0x1DB1), (2, 0x1A7E)):
+        address = rows + 4 * index
+        duel.store(address, (duel.word(address) & ~0x3FFF) | cid)
+    expect("first priority row", duel.call(any_card, state), 0)
+    expect("skip monsters", duel.call(non_monster, state), 2)
+    duel.call("Duel_SetTargetRank", 0, 1)
+    expect("skip ranked row", duel.call(any_card, state), 2)
+    duel.call("Duel_SetTargetRank", 2, 1)
+    expect("no priority row", duel.call(any_card, state), 0xFFFFFFFF)
+
+
+def check_score_scope(duel, state, count, defense_first, fossil_only):
+    """Vary the mode and both card IDs independently on a fixed Stauriko row."""
+    expect("restore targets", duel.call("Duel_BuildTargetList", 1, FOSSIL_DIG, 0), count)
+    rows = duel.addr["gDuelTargetList"] + 12
+    indices = [i for i in range(count) if duel.word(rows + i * 4) & 0x3FFF == 0x20CE]
+    expect("one Stauriko", len(indices), 1)
+    inputs = []
+
+    def observe(cpu, pc, size, data):
+        sp = cpu.reg_read(UC_ARM_REG_SP)
+        inputs.append((duel.word(sp), duel.word(sp + 4)))
+
+    pc = duel.addr["DuelAI_ScoreTargetStats"]
+    hook = duel.cpu.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc)
+    for mode in (0, 1, 2):
+        for cid in (FOSSIL_DIG, 0x0DBF):
+            for original in (FOSSIL_DIG, 0x0DBF):
+                duel.cpu.mem_write(state, struct.pack("<hH8xh30x", 1, cid, original))
+                inputs.clear()
+                score = duel.call("DuelAI_ScoreTarget", indices[0], mode, state, 0)
+                swap = defense_first or (fossil_only and mode == 1 and original == FOSSIL_DIG)
+                expected = (400, 500) if swap else (500, 400)
+                expect(f"score inputs {mode}/{cid:#x}/{original:#x}", inputs, [expected])
+                expect("Stauriko score", score, 0 if mode == 2 else 200000 + expected[0])
+    duel.cpu.hook_del(hook)
+    if count == 4:
+        check_priority_targets(duel, state)
+
+
+def resolve_fossil(root, rom, files, level, defense_first, fossil_only):
     deal = next(d for d in DEALS if d.seed == 44967)
     _, recorder, decks = prepare_encounter(root, files, NARUMI, NARUMI.stem, first=1, seed=deal.seed)
     local = Decision(root, rom, recorder)
@@ -386,9 +434,15 @@ def resolve_fossil(root, rom, files, level, defense_first):
     state = RETURN - 0x800
     local.cpu.mem_write(state, bytes(0x400))
     expect("empty target list", local.call("DuelAI_SelectOneTarget", 1, FOSSIL_DIG, 0, 0, state), 0xFFFFFFFF)
+    if fossil_only:
+        expect("fixed scoring entry", local.addr["DuelAI_ScoreTarget"], 0x0235DF74)
+        expect("priority search moved", local.addr["DuelAI_FindPriorityTarget"], 0x023629E8 + 24)
+        start = overlays(rom)["ov005"][1]
+        check_ai_score_calls(start, (root / "build/arm9_ov005.bin").read_bytes(), 24)
+    check_score_scope(local, state, count, defense_first, fossil_only)
     ai = Decision(root, rom, recorder)
     ai.decide(decks, deal._replace(targets=count))
-    selected = check_fossil_resolution(ai, level, defense_first)
+    selected = check_fossil_resolution(ai, level, level == 2 and (defense_first or fossil_only))
     print(f"{root} OK: 44967, {count} targets through level {level}, 0x{selected:04X} to hand, deck 34 to 33")
 
 
@@ -481,11 +535,15 @@ def main():
     edit.add_argument("--minimum", type=int, default=0, help="expect this Fossil Dig target parameter")
     edit.add_argument("--resolve-fossil", type=int, choices=(2, 5, 6), metavar="LEVEL",
                       help="check the card taken at level limit 2, 5 or 6 with the original AI minimum")
-    parser.add_argument("--defense-first", action="store_true", help="expect swapped scoring inputs at level 2")
+    scoring = parser.add_mutually_exclusive_group()
+    scoring.add_argument("--defense-first", action="store_true", help="expect globally swapped scoring inputs")
+    scoring.add_argument("--fossil-only", action="store_true", help="expect the 24-byte Fossil Dig scoring edit")
     parser.add_argument("--fossil-level", type=int, default=6, choices=(5, 6), help="expected maximum deck level")
     args = parser.parse_args()
-    if args.defense_first and args.resolve_fossil != 2:
-        parser.error("--defense-first requires --resolve-fossil 2")
+    if args.fossil_only and args.resolve_fossil not in (2, 6):
+        parser.error("--fossil-only requires --resolve-fossil 2 or 6")
+    if args.defense_first and args.resolve_fossil not in (2, 6):
+        parser.error("--defense-first requires --resolve-fossil 2 or 6")
     if args.resolve_fossil and (args.grown_hand or args.fossil_level != 6):
         parser.error("--resolve-fossil takes its own level and uses the original hand check")
     if not 0 <= args.minimum < 1 << 14:
@@ -497,7 +555,7 @@ def main():
             check_ai_hand_calls(start, (root / "build/arm9_ov005.bin").read_bytes(), 4)
         files = pac.nitrofs_files(rom)
         if args.resolve_fossil:
-            resolve_fossil(root, rom, files, args.resolve_fossil, args.defense_first)
+            resolve_fossil(root, rom, files, args.resolve_fossil, args.defense_first, args.fossil_only)
             continue
         for deal in DEALS:
             _, recorder, decks = prepare_encounter(root, files, NARUMI, NARUMI.stem, first=1, seed=deal.seed)

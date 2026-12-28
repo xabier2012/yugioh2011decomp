@@ -24,6 +24,7 @@ typedef struct {
 extern DuelTargetListHeader gDuelTargetList;
 extern const DuelTargetRule gDuelTargetRules[1389];
 
+s32 Duel_GetTargetCount(void);
 void Duel_SetTargetIndex(s32 index);
 void Duel_SetTargetRank(s32 index, s32 rank);
 void Duel_DispatchTargetList(s32 side, s32 cid, s32 argument, s32 index);

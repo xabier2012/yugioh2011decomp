@@ -4,8 +4,11 @@ import struct
 
 import pytest
 from check_shift import (
+    AI_SCORE_CALLS,
+    AI_SCORE_POINTERS,
     GX_DMA_SITES,
     Layout,
+    check_ai_score_calls,
     check_callbacks,
     check_caption_pointers,
     check_duel_clock_relocations,
@@ -92,6 +95,31 @@ def test_target_rules_include_duplicate_ids_and_both_special_keys():
     for site in records:
         with pytest.raises(SystemExit, match="pointer"):
             verify(pointers={**records, site: ("load", callback, "main")})
+
+
+def test_ai_score_crossings():
+    start = 0x02362000
+    growth = 24
+    image = bytearray(0x3000)
+    records = {}
+    for site, target in AI_SCORE_CALLS:
+        offset = site + growth - start
+        delta = target - (site + growth + 4)
+        struct.pack_into("<HH", image, offset, 0xF000 | ((delta >> 12) & 0x7FF), 0xF800 | ((delta >> 1) & 0x7FF))
+        records[site] = ("thumb_call", target, "overlay(5)")
+    for site in AI_SCORE_POINTERS:
+        struct.pack_into("<I", image, site + growth - start, 0x0235DF75)
+        records[site] = ("load", 0x0235DF75, "overlay(5)")
+    check_ai_score_calls(start, image, growth, records)
+    for site in records:
+        with pytest.raises(SystemExit, match=f"ov005 scoring {site:#010x}"):
+            check_ai_score_calls(start, image, growth, {k: v for k, v in records.items() if k != site})
+        broken = image.copy()
+        broken[site + growth - start] ^= 1
+        with pytest.raises(SystemExit, match="AI scoring"):
+            check_ai_score_calls(start, broken, growth, records)
+    with pytest.raises(SystemExit, match="AI scoring BL"):
+        check_ai_score_calls(start, image, 0)
 
 
 def test_duel_clock_checks_thumb_calls_and_shared_literals():

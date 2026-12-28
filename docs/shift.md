@@ -5294,7 +5294,7 @@ ninja mod
 python tools/check_duel_ai.py build/eur/mod --resolve-fossil 2 --defense-first
 # Restore level 6 with inputs still swapped
 ninja mod
-python tools/check_duel_ai.py build/eur/mod --resolve-fossil 6
+python tools/check_duel_ai.py build/eur/mod --resolve-fossil 6 --defense-first
 ```
 
 For melonDS use the [fixed deal assignments](#confirm-the-first-spell-in-melonds)
@@ -5307,6 +5307,61 @@ python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --first-spe
 
 Restore `attack, defense`, the level 6 limit and the two story reads.
 Run `ninja mod sha1` to return to the original build.
+
+#### Limit the scoring change to Fossil Dig
+
+The previous edit exchanges the inputs for every caller. To leave other
+effects alone, start with the original argument order and insert this
+branch just before the return in
+[DuelAI_ScoreTarget](../src/ov005/duel_ai_target_score.c).
+
+```c
+if (mode == 1 && work->originalCid == 0x20A0 /* Fossil Dig */) {
+    return DuelAI_ScoreTargetStats(index, mode, work, scores, defense, attack);
+}
+```
+
+The check uses the original effect ID at +0x0C. The ID at +2 can have
+been translated. Mode 1 belongs to the evaluator. The list kind is 6.
+
+With the original story settings and AI minimum, set
+`FOSSIL_DIG_MAX_LEVEL` to 2 for the first pair and 6 for the second.
+Keep the branch in both builds.
+
+```sh
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --resolve-fossil 2 --fossil-only
+# Restore the maximum of 6.
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --resolve-fossil 6 --fossil-only
+```
+
+The [test](../tools/check_duel_ai.py) varies both IDs independently
+between 0x20A0 and 0x0DBF in modes 0, 1 and 2 on a disposable local
+controller. Of these twelve probes, only the two matching the condition
+pass 400 then 500 for Stauriko. A separate controller plays the fixed
+deal. At level 2 the search takes Stauriko. At level 6 it takes Ptera
+before scoring. The global edit uses `--defense-first` instead.
+
+To see Stauriko in melonDS, keep the branch, use the level 2 limit
+and apply the [fixed deal assignments](#confirm-the-first-spell-in-melonds).
+
+```sh
+ninja mod
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --first-spell fossil --fossil-target stauriko
+```
+
+The shop duel reveals Stauriko, then returns to six cards with 33 in
+the deck. Restore the story settings, level 6 and the original function
+without the extra branch. Run `ninja mod sha1`.
+
+**Growth.** The scoring function stays at 0x0235DF74 and grows from
+58 to 84 bytes. It consumes two alignment bytes, so later code moves
+24 bytes. The overlay image grows by 32 bytes including alignment.
+[Four missing calls](dsd_fixes.md#overlay-5-target-priority-calls)
+had to be relocated. The check covers the fixed deal and the named
+call sites. Other paths through the overlay may still contain calls
+that need relocation before this edit can be used there.
 
 #### Confirm the first spell in melonDS
 

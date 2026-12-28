@@ -17,6 +17,12 @@ typedef struct {
     /* 0x04 */ u8 unk_04[0x300 - 4];
 } DuelAIFallback;
 
+s32 DuelAI_GetCopyLimit(s32 cid);
+BOOL DuelAI_IsPriorityCard(s32 cid, s32 param);
+s32 DuelAI_FindPriorityTarget(DuelAITargetWork *work, BOOL skipMonsters);
+s32 DuelAI_FindAnyPriorityTarget(DuelAITargetWork *work);
+s32 DuelAI_FindNonMonsterPriorityTarget(DuelAITargetWork *work);
+BOOL DuelAI_IsTargetAvailable(DuelAITargetWork *work, s32 index);
 s32 DuelAI_GetTargetCid(s32 index);
 void DuelAI_GetTargetStats(s32 side, s32 index, s32 mode, s32 *attack, s32 *defense);
 s32 DuelAI_StepTargetFallback(s32 side, s32 count, s32 mode, DuelAITargetWork *work, u32 param, s32 flags, DuelAIFallback *state);

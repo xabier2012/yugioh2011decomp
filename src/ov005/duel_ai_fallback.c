@@ -8,7 +8,6 @@
 #include "variables.h"
 
 extern void Duel_ClearMemory(void *dest, u32 size);
-extern BOOL DuelAI_IsTargetAvailable(DuelAITargetWork *work, s32 index);
 extern s32 func_ov005_02362048(s32 side, s32 count, s32 mode, DuelAITargetWork *work, u32 param, s32 flags, DuelAIFallback *state);
 extern s32 func_ov005_023627c8(s32 side, s32 count, s32 mode, DuelAITargetWork *work, u32 param, s32 flags, DuelAIFallback *state);
 

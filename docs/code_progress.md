@@ -150,6 +150,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x021B2424–0x021B2538, 0x021B945C–0x021B9514, 0x0224BBCC–0x0224BC10, 0x02256F24–0x02256F7C | Game | [Hand searches](#hand-searches-and-ai-candidates), hand card check and three phase and action checks. |
 | Overlay 3 | 0x02269614–0x022696DC, 0x0226A444–0x0226A4F4, 0x0226AA04–0x0226ABA4 | Game | Submit an action, check phase and flags, handle computer decisions and placement. |
 | Overlay 5 | 0x022DADC8–0x022DAE08, 0x023464C0–0x02346638, 0x023466C8–0x02346B8C | Game | Hand size check, candidate preparation and evaluation, [two linked helpers](#hand-searches-and-ai-candidates) and their rule loop. |
+| Overlay 5 | 0x022DA7A8–0x022DA7EC, 0x023481BC–0x023481D4, 0x023629E8–0x02362A5C | Game | [Priority target selection](#priority-target-selection), five functions with 204 code bytes and four alignment bytes. |
 | Overlay 5 | 0x0235C344–0x0235C390, 0x0235DF74–0x0235DFB0, 0x023628E0–0x023629E8 | Game | [AI target scoring and fallback](#ai-target-scoring-and-fallback), six functions with 396 code bytes and four alignment bytes. |
 | Overlay 5 | 0x02367A0C–0x02367AD8 | Game | [Single-target AI selection](#single-target-ai-selection) and its pending search, two functions and 204 bytes. |
 | Overlay 5 | 0x02335830–0x02335A84, 0x02346CA0–0x02346FA8, 0x023804D0–0x0238059C | Game | [Rule lookup and callback dispatch](#ai-rule-lists), scanning and candidate stack operations. |
@@ -1954,6 +1955,27 @@ keeps the largest adjusted value, with the first row winning ties.
 The swap changes two bytes in overlay 5 for this build. Calls at
 0x02364F5E and 0x02364F7E and the other callback reference at
 0x02362564 also use this function. Their behavior remains untested.
+
+## Priority target selection
+
+[The search](../src/ov005/duel_ai_priority_target.c) scans the list in
+order. It skips ranked or excluded rows. One entry point also skips
+cards with internal ID bit 15 set. Both return −1 if no row qualifies.
+
+[The priority predicate](../src/ov005/duel_ai_priority_card.c) accepts
+a copy limit below three or a positive result from one of three other
+checks. Those checks remain in original objects. [The copy limit
+helper](../src/ov005/duel_ai_copy_limit.c) returns three for tokens
+and otherwise reads the active limit. The search repeats the limit test
+after the predicate fails, as in the original code.
+
+With four level 2 or lower Dinosaurs in Narumi's search, the entry
+point that skips monsters finds no priority row. On a separate local
+controller the [test](../tools/check_duel_ai.py) puts Substitoad in row
+0 and Future Fusion in row 2. The unrestricted search returns 0 and
+the other returns 2. Ranking the first row makes both searches skip it.
+Ranking both leaves no priority row. These synthetic rows test the
+selector in isolation. They do not change the cards in the AI duel.
 
 ## Overlay 3 profile adjustments
 

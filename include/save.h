@@ -87,7 +87,8 @@ typedef struct {
     /* 0x285C */ u32 selectionFlags[10];
     /* 0x2884 */ u8 unk_2884[8];
     /* 0x288C */ s8 variableFlags[(SAVE_PROFILE_FLAG_COUNT + 7) / 8];
-    /* 0x28AC */ u8 unk_28AC[0x28B2 - 0x28AC];
+    /* 0x28AC */ u8 unk_28AC[0x28B0 - 0x28AC];
+    /* 0x28B0 */ u16 memoryClears; // Saturates at 9999.
     /* 0x28B2 */ u16 memoryBoard;
     /* 0x28B4 */ u16 memoryPrizes[3];
     /* 0x28BA */ u16 memoryKinds[9];

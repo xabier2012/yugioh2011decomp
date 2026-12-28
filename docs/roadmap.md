@@ -525,8 +525,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [Change the multiplier in C](formats/rpg_ws.md#change-the-memory-reward-multiplier)
    alongside the prize CSV and verify both edits in the saved collection.
    [Advance to another board](formats/rpg_ws.md#clear-a-memory-board-after-two-pairs)
-   after three pairs or shorten the round to two. Next, check a field
-   save after playing on the new board.
+   after three pairs or shorten the round to two.
+   [Move the Surrender Card](formats/rpg_ws.md#place-the-surrender-card-and-save-the-next-board)
+   and check the second board in a field save after clear 100. Next,
+   verify the hint duration on screen and the return to a saved board
+   through another duel.
 5. [All six Forbidden and Limited Lists](formats/cards.md#edit-a-list)
    can be edited in JSON.
 6. [LZ10 and LZ11 members](formats/pac.md#edit-compressed-members) can be

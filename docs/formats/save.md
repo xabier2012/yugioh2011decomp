@@ -305,6 +305,9 @@ The in-memory `SYS_` copy starts at 0x0212406c. See
 | 0x23F4 | Bit 0 selects a saved limit list |
 | 0x2438 | Language in bits 8-10 and Japanese furigana in bit 14 |
 | 0x2444 | Bit 0 records reaching the collection threshold in overlay 18 |
+| 0x28B0 | [Memory boards cleared](rpg_ws.md#place-the-surrender-card-and-save-the-next-board), a halfword capped at 9,999. Reaching 100 sets bit 2 at +0xE0 and requests event 344. |
+| 0x28B2, 0x28B4 | Pending memory board selector (0xFFFF when consumed) and three prize CIDs, all halfwords |
+| 0x28BA, 0x28CC | Nine tile kinds and nine packed states. Each state halfword stores the tile state in the low byte and the pair mark in the high byte. |
 | 0x29B4, 0x29CC | Two 20-entry histories, each followed by a word of base-three results |
 | 0x2AC2 | Ten-entry history |
 | 0x2ACC | 665 three-byte `EventStamp` values |

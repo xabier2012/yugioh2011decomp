@@ -4004,6 +4004,88 @@ for a field save after surrender.
 Remove the added check and run `ninja sha1 mod`, then repeat the ARM
 check on `build/eur/mod` with `--clear-pairs 3`.
 
+### Place the Surrender Card and save the next board
+
+To make the exit predictable on a new one-star board, move the Surrender
+Card to the upper left. Preserve the random draw and the displaced tile.
+Keep the order intact when resuming a saved board. Use a disposable save.
+
+```sh
+ninja sha1
+python tools/check_shop_return.py build/eur --clear-pairs 3
+```
+
+In [MemoryGame_StartBoard](../../src/ov042/memory_board.c), add the
+following local after `s32 slot;`. Read the selector before dealing
+because the dealer writes 0xFFFF on return.
+
+```c
+    BOOL fresh = data_0212686c[0xB2 / 2] == 0xFFFF;
+```
+
+Replace the single call to `MemoryGame_DealTiles` with this block.
+Reload both faces because the original deal already bound their
+graphics. A board without kind 8, one with that card already in the
+corner, or one with a pending selector keeps its layout.
+
+```c
+    MemoryGame_DealTiles(game);
+
+    if (fresh) {
+        for (i = 1; i < MEMORY_TILE_COUNT; i++) {
+            if (game->tiles[i].kind == MEMORY_SURRENDER_TILE) {
+                game->tiles[i].kind = game->tiles[0].kind;
+                game->tiles[0].kind = MEMORY_SURRENDER_TILE;
+                MemoryTile_LoadFace(&game->tiles[i]);
+                MemoryTile_LoadFace(&game->tiles[0]);
+                break;
+            }
+        }
+    }
+```
+
+```sh
+ninja mod
+python tools/check_shop_return.py build/eur/mod --clear-pairs 3 --fixed-surrender
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --after-win memory --clear-pairs 3 --save-next
+```
+
+The edit grows the initializer from 420 to 540 bytes. The ARM check
+uses both rivals and supplies draws that normally put the Surrender
+Card in the top middle. It checks the original saved pairs before the
+new deal, then plays the Surrender Card. Phase 24 requests GAME 4027
+without a second payout. With the timer at 60, the next update writes
+the selector, kinds and packed states. Reopening the board consumes
+the selector, removes the used special tile and keeps eight hidden
+tiles. Sound, graphics, text and random draws are intercepted.
+
+The [profile](save.md#profile) counts cleared boards separately from
+matches. At 99 clears, the next win sets bit 2 at +0xE0 and records
+event 344 at +0x2ED4. The ARM check supplies January 2, 2000 and runs
+the linked event writer. It checks both neighbors of 99, an existing
+stamp, the 9,999 cap and a synthetic starting count of 65,535.
+The threshold itself remains in the original overlay object.
+
+The melonDS run starts with 99 clears and Salida's saved board. Match
+the three pairs as above, then touch the upper left of the second
+sheet. After the field save, the check reloads the cartridge with
+`Save_Load`. It expects 100 clears, the flag and event, selector 11,
+three distinct prizes from the pool, only the Surrender Card revealed
+and one copy of each earned card. The second deal remains random.
+The check then passes this same save to the linked board initializer
+in ARM, with the one-star setup and graphics calls intercepted. It
+compares each tile with the stored deal. This skips playing another
+duel in melonDS.
+
+To combine both edits in ARM, also apply the two-pair change above,
+run `ninja mod` and use `--clear-pairs 2 --fixed-surrender` with
+`check_shop_return.py`. Check that the third prize stays unclaimed.
+Remove the two-pair change before restoring the original layout.
+
+Remove the added local and swap block, retain the original deal call,
+run `ninja sha1 mod`, then repeat the ARM test on `build/eur/mod`
+without `--fixed-surrender`.
+
 ### Change the memory game level and hints
 
 Overlay 42 reads the current opponent's result byte through

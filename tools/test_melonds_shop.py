@@ -62,6 +62,9 @@ def test_first_spell_requires_correct_opponent(monkeypatch, flags):
     ["--clear-pairs", "2", "--collect"],
     ["--clear-pairs", "1"],
     ["--clear-pairs", "4"],
+    ["--save-next"],
+    ["--save-next", "--collect"],
+    ["--clear-pairs", "3", "--save-next", "--memory-stars", "2"],
 ])
 def test_invalid_memory_options(monkeypatch, extra):
     monkeypatch.setattr("sys.argv", ["check", "emu", "link", "--after-win", "memory", *extra])
@@ -84,6 +87,7 @@ def test_collection_requires_memory(monkeypatch, route):
     (["--collect"], True, True),
     (["--clear-pairs", "2"], True, True),
     (["--clear-pairs", "3"], True, True),
+    (["--clear-pairs", "3", "--save-next"], True, True),
     (["--collect", "--multiplier", "2"], True, True),
 ])
 def test_board_options_resume_a_board(tmp_path, monkeypatch, flags, show, resume):
@@ -99,7 +103,9 @@ def test_board_options_resume_a_board(tmp_path, monkeypatch, flags, show, resume
     shop.main()
     assert deal.call_count == int(resume)
     expected = b"board" if resume else None
-    assert start.call_args.kwargs == {"salida": True, "show_prizes": show, "board": expected}
+    save_next = "--save-next" in flags
+    assert start.call_args.kwargs == {"salida": True, "show_prizes": show, "board": expected, "save_next": save_next}
+    assert check.call_args.kwargs["save_next"] == save_next
     assert check.call_args.kwargs["board"] == expected
     assert check.call_args.kwargs["clear_pairs"] == (int(flags[1]) if "--clear-pairs" in flags else None)
     assert check.call_args.kwargs["multiplier"] == (2 if "--multiplier" in flags else 1)
@@ -149,3 +155,32 @@ def test_saved_pair_requires_exact_reward(monkeypatch, cid, index, shift, multip
     data[0x906 + other // 2] = 1 << (4 - shift)
     with pytest.raises(SystemExit, match="copies of"):
         verify()
+
+
+@pytest.mark.parametrize("pairs", (2, 3))
+def test_next_sheet_requires_new_snapshot_and_one_payout(pairs):
+    board = struct.pack("<4H", 11, 5389, 7202, 6963)
+    data = bytearray(0x4000)
+    cart = SimpleNamespace(profile=0, cpu=SimpleNamespace(mem_read=lambda site, size: data[site:site + size]))
+    struct.pack_into("<23H", data, 0x28B0, 100, 11, 7570, 7202, 8188,
+                     8, 3, 13, 14, 14, 15, 15, 16, 16, 4, *([1] * 8))
+    data[0xE0] = 4
+    data[0x2ED4] = 1
+    data[0x906 + 1042 // 2] = 1
+    data[0x906 + 2403 // 2] = 16
+    data[0x906 + 2221 // 2] = 16 if pairs == 3 else 0
+    shop.verify_next_sheet(cart, board, pairs)
+
+    for offset, value, label in (
+        (0x28B0, 99, "clear count"), (0x28B2, 10, "rival"), (0xE0, 0, "flag"),
+        (0x2ED6, 0xFF, "event"), (0x28B4, 1, "pool"), (0x28BA, 14, "fresh deal"),
+        (0x28CC, 1, "only surrender"), (0x28CF, 1, "only surrender"),
+        (0x906 + 1042 // 2, 2, "copies"), (0x906 + 2221 // 2, 16 if pairs == 2 else 0, "copies"),
+    ):
+        old = data[:]
+        if label == "event":
+            data[0x2ED5] = 0xC0
+        data[offset] = value
+        with pytest.raises(SystemExit, match=label):
+            shop.verify_next_sheet(cart, board, pairs)
+        data[:] = old

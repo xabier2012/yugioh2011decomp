@@ -35,7 +35,13 @@ from check_melonds_exchange import (
     press,
 )
 from check_melonds_title import FIRMWARE, HEIGHT, WIDTH, run_window
-from check_memory_prizes import ARCHIVE, BLUE_EYES, ORIGINAL, prize_files
+from check_memory_prizes import (
+    ARCHIVE,
+    BLUE_EYES,
+    ORIGINAL,
+    init_memory_cards,
+    prize_files,
+)
 from check_rpg_paths import Replay
 from check_shop_return import return_files
 from check_story_save import LOCK, StorySave
@@ -81,7 +87,61 @@ def tap_tile(user, hwnd, index):
         send(0x202, 0)
 
 
-def verify_collection(link, data, board, multiplier=1):
+def verify_next_sheet(cart, board, pairs):
+    """Check the new random deal and the previous sheet's rewards after a field save."""
+    def read(offset, size):
+        return cart.cpu.mem_read(cart.profile + offset, size)
+
+    expect("clear count and rival", struct.unpack("<2H", read(0x28B0, 4)), (100, 11))
+    expect("100-board flag", read(0xE0, 1)[0] & 4, 4)
+    expect("100-board event", int.from_bytes(read(0x2ACC + 3 * 344, 3), "little") >> 14 != 1023, True)
+    prizes = struct.unpack_from("<3H", board, 2)
+    dealt = struct.unpack("<3H", read(0x28B4, 6))
+    expect("three different prizes", len(set(dealt)), 3)
+    expect("rival prize pool", set(dealt) <= {7570, 8187, 8188, *prizes}, True)
+    kinds = struct.unpack("<9H", read(0x28BA, 18))
+    expect("fresh deal", sorted(kinds), [3, 8, 13, 14, 14, 15, 15, 16, 16])
+    expect("surrender in upper left", kinds[0], 8)
+    expect("only surrender revealed", struct.unpack("<9H", read(0x28CC, 18)), (4, *([1] * 8)))
+    # BYYP CARD_IntID indices for Salida's six prizes and the Blue-Eyes edit.
+    for cid, index in ((7570, 2717), (8187, 3272), (8188, 3273), (ORIGINAL, 1042),
+                       (BLUE_EYES, 245), (7202, 2403), (6963, 2221)):
+        copies = read(0x906 + index // 2, 1)[0]
+        expect(f"first sheet copies of {cid}", (copies >> (4 * (index % 2))) & 15, int(cid in prizes[:pairs]))
+
+
+def resume_next_sheet(machine, cart, link, board):
+    """Run the board initializer on the cartridge just loaded, using Salida's one-star setup."""
+    from unicorn import UC_HOOK_CODE
+    from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0
+
+    cpu, addr = machine.cpu, machine.addr
+    cpu.mem_write(addr["func_ov042_0215ca40"], (link / "build/arm9_ov042.bin").read_bytes())
+    files = pac.nitrofs_files((link / "yugioh2011_eur.nds").read_bytes())
+    cards = {k.lower(): v for k, v in pac.parse_pac(files["Data_arc_pac/bin2.pac"])}
+    work = 0x02350000
+    init_memory_cards(machine, work, cards)
+    cpu.mem_write(work, bytes(0x1000))
+    cpu.mem_write(addr["gGameState"] + 0x14C4, struct.pack("<7I", 11, 7570, 8187, 8188,
+                                                          *struct.unpack_from("<3H", board, 2)))
+    snapshot = bytes(cpu.mem_read(cart.profile + 0x28B2, 44))
+
+    def stub(uc, pc, size, name):
+        uc.reg_write(UC_ARM_REG_R0, 0)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    for name in ("MemoryTile_LoadFace", "func_ov042_02161204", "Card_GetFrame",
+                 "MemoryTile_LoadCard", "func_ov042_02160e48"):
+        pc = addr[name]
+        cpu.hook_add(UC_HOOK_CODE, stub, name, begin=pc, end=pc)
+    expect("resume", machine.call("MemoryGame_StartBoard", work, thumb=False), 1)
+    expect("consumed selector only", cpu.mem_read(cart.profile + 0x28B2, 44), b"\xff\xff" + snapshot[2:])
+    for i, kind in enumerate(struct.unpack_from("<9H", snapshot, 8)):
+        tile = struct.unpack("<3I", cpu.mem_read(work + 0x470 + 0xA4 * i, 12))
+        expect(f"resumed tile {i}", tile, (kind, int(i != 0), 0))
+
+
+def verify_collection(link, data, board, multiplier=1, *, next_sheet=None):
     """Read the emulator's committed cartridge with the linked save and heap routines."""
     from check_melonds_replays import cartridge
 
@@ -92,6 +152,10 @@ def verify_collection(link, data, board, multiplier=1):
         expect("field load", machine.call("Save_Load", limit=5000000), 1)
         expect("valid profile", cart.word(cart.addr["gSaveLoadState"]), 1)
         expect("shop location", cart.cpu.mem_read(cart.story + 4, 14), b"data/car01.ws\0")
+        if next_sheet:
+            verify_next_sheet(cart, board, next_sheet)
+            resume_next_sheet(machine, cart, link, board)
+            return
         snapshot = cart.cpu.mem_read(cart.profile + 0x28B2, len(board))
         expect("resumed prizes and tiles", snapshot[:26], board[:26])
         expect("matched pair and surrender", struct.unpack_from("<9H", snapshot, 26),
@@ -104,7 +168,7 @@ def verify_collection(link, data, board, multiplier=1):
             expect(f"flags for {card}", flags & 9, 9 if cid == card else 0)
 
 
-def start(link, deck, *, salida=False, show_prizes=False, board=None):
+def start(link, deck, *, salida=False, show_prizes=False, board=None, save_next=False):
     """Return from shopping for Narumi or from event 770 for Salida Noula."""
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
@@ -119,6 +183,10 @@ def start(link, deck, *, salida=False, show_prizes=False, board=None):
             cart.cpu.mem_write(cart.profile + 0x28DE + 8, b"\xfc")
         if board is not None:
             cart.cpu.mem_write(cart.profile + 0x28B2, board)
+        if save_next:
+            cart.cpu.mem_write(cart.profile + 0x28B0, struct.pack("<H", 99))
+            cart.cpu.mem_write(cart.profile + 0x2ACC + 3 * 344, b"\x00\xc0\xff")
+            expect("initial milestone flag", cart.cpu.mem_read(cart.profile + 0xE0, 1)[0] & 4, 0)
         marker, = struct.unpack_from("<H", deck, 12)
         named = struct.pack("<B21sHB3x", 1, b"My Deck", marker, 0) + deck
         cart.cpu.mem_write(cart.profile + 0xEC, named)
@@ -154,7 +222,7 @@ RAVINE_TARGETS = {0x4C47456A: "darkspear", 0x277477B7: "dux"}
 
 
 def play(root, count, value, first_spell=None, fossil_target=None, ravine_target=None, *, salida=False,
-         after_win=None, memory_stars=1, prize_row=None, collect=False, clear_pairs=None,
+         after_win=None, memory_stars=1, prize_row=None, collect=False, clear_pairs=None, save_next=False,
          fusion_top=None, prefer_dragon=False):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
@@ -400,10 +468,14 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
         elif phase == "new sheet":
             # The counter resets before the nine card backs have all arrived.
             if crc((126, 220, 246, 378)) == 0x02CCF402 and crc((10, 357, 101, 374)) == 0xA76955BA:
-                return True
+                if not save_next:
+                    return True
+                time.sleep(1.45)
+                tap_tile(user, hwnd, 0)
+                phase = "surrender card"
         elif phase == "surrender card":
             if crc(CAPTION) == 0xBCE1A6B3:
-                phase = "prize delivery"
+                phase = "Salida after prize" if save_next else "prize delivery"
         elif phase == "prize delivery":
             if crc(CAPTION) == 0xC2DE6FFD:
                 phase = "Salida after prize"
@@ -454,7 +526,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
 
 
 def check(emulator, link, rom, save, count, value, first_spell=None, fossil_target=None, ravine_target=None, *,
-          salida=False, after_win=None, memory_stars=1, prize_row=None, board=None, multiplier=1, clear_pairs=None,
+          salida=False, after_win=None, memory_stars=1, prize_row=None, board=None, multiplier=1, clear_pairs=None, save_next=False,
           fusion_top=None, prefer_dragon=False):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
@@ -469,8 +541,10 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
         (root / "test.sav").write_bytes(save)
         play(root, count, value, first_spell, fossil_target, ravine_target, salida=salida,
              after_win=after_win, memory_stars=memory_stars, prize_row=prize_row, collect=board is not None,
-             clear_pairs=clear_pairs, fusion_top=fusion_top, prefer_dragon=prefer_dragon)
-        if board is not None and not clear_pairs:
+             clear_pairs=clear_pairs, save_next=save_next, fusion_top=fusion_top, prefer_dragon=prefer_dragon)
+        if save_next:
+            verify_collection(link, (root / "test.sav").read_bytes(), board, next_sheet=clear_pairs)
+        elif board is not None and not clear_pairs:
             verify_collection(link, (root / "test.sav").read_bytes(), board, multiplier)
     if after_win:
         detail = f", stars {memory_stars}" if after_win == "memory" else ""
@@ -478,6 +552,8 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
             detail += ", six known prizes"
         if clear_pairs:
             detail += f", cleared after {clear_pairs} pairs, next sheet dealt"
+            if save_next:
+                detail += ", saved surrender and clear 100"
         elif board is not None:
             detail += f", saved CID {struct.unpack_from('<H', board, 2)[0]} x{multiplier}"
         print(f"{link} melonDS OK: Salida Noula, opening win, no replay, route {after_win}{detail}", flush=True)
@@ -509,6 +585,7 @@ def main():
     play_board = parser.add_mutually_exclusive_group()
     play_board.add_argument("--collect", action="store_true", help="also play a pair and verify the saved prize")
     play_board.add_argument("--clear-pairs", type=int, choices=(2, 3), help="match N pairs and verify a new sheet")
+    parser.add_argument("--save-next", action="store_true", help="start at 99 clears and save after top-left surrender")
     parser.add_argument("--prizes", action="store_true", help="check the six known prizes, Blue-Eyes with --rom")
     parser.add_argument("--memory-stars", type=int, choices=range(1, 6), help="expected stars with --after-win memory")
     parser.add_argument("--salida", action="store_true", help="choose Salida Noula at the counter (row 23)")
@@ -532,6 +609,8 @@ def main():
         parser.error("--memory-stars requires --after-win memory")
     if args.multiplier is not None and not args.collect:
         parser.error("--multiplier requires --collect")
+    if args.save_next and (not args.clear_pairs or args.memory_stars not in (None, 1)):
+        parser.error("--save-next requires --clear-pairs and a one-star board")
     if args.collect or args.clear_pairs:
         args.prizes = True
     if args.prizes and args.after_win != "memory":
@@ -565,10 +644,10 @@ def main():
         del link_rom
         # A controlled opening hand, independent of the shuffle and first player.
         deck = struct.pack("<3I5H170x", 5, 0, 0, *range(4023, 4028))
-        save = start(args.link, deck, salida=True, show_prizes=args.prizes, board=board)
+        save = start(args.link, deck, salida=True, show_prizes=args.prizes, board=board, save_next=args.save_next)
         check(args.emulator, args.link, args.rom or base, save, 3, 1240, salida=True,
               after_win=args.after_win, memory_stars=args.memory_stars or 1, prize_row=prize_row, board=board,
-              multiplier=args.multiplier or 1, clear_pairs=args.clear_pairs)
+              multiplier=args.multiplier or 1, clear_pairs=args.clear_pairs, save_next=args.save_next)
         return
     if args.fusion_rom:
         files, _ = fusion_files(files, link_rom, args.fusion_rom)

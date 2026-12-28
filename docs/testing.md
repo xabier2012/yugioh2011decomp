@@ -50,7 +50,11 @@ affects delivery, resuming a board or saving the prize, replace
 It plays a pair, saves in the shop and checks the resulting cartridge.
 For [the next board](formats/rpg_ws.md#clear-a-memory-board-after-two-pairs),
 use `--clear-pairs 3` in both scripts instead of `--collect` or `--prizes`.
-Use `--clear-pairs 2` only on the shortened board.
+Use `--clear-pairs 2` only on the shortened board. Both ARM paths also
+check the 100th clear, saturation and resuming the second sheet.
+For the [top-left surrender edit](formats/rpg_ws.md#place-the-surrender-card-and-save-the-next-board),
+add `--fixed-surrender` to the ARM command and `--save-next` to the
+melonDS command. Use the one-star level for this save test.
 For [quantity edits](formats/rpg_ws.md#change-the-memory-reward-multiplier),
 pass the expected `--multiplier` to both checks on `build/eur/mod`.
 Add `--rom` only for the combined prize CSV example. Both checks

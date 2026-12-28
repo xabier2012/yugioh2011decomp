@@ -1975,6 +1975,9 @@ DUEL_CLOCK_CODE = (
     (0x02214E0C, 0x02214EC6), (0x02259B88, 0x02259BC8),
     # Spell/trap destruction, spell/trap return and Major Riot. Each mask follows its callback.
     (0x021DB3BC, 0x021DB3C6), (0x021DB3CC, 0x021DB3D6), (0x021DB3DC, 0x021DB3E6),
+    # Field transfer request and four single-slot wrappers. Exclude their literal pools.
+    (0x021CDD4C, 0x021CDD92), (0x021CF374, 0x021CF39C),
+    (0x021CF3A0, 0x021CF3DE), (0x021CF3E8, 0x021CF408),
     # Revalidate and queue one or more destruction targets, then the two table callbacks.
     (0x02204674, 0x022046B4), (0x022046B8, 0x0220471A),
     (0x02204898, 0x022048A2), (0x022048A4, 0x022048AE),

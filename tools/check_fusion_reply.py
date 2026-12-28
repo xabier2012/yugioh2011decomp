@@ -74,7 +74,7 @@ def choose(duel, current, event, draw, activate, inputs, set_only):
         duel.call(ANSWER, side, 2, 0, 11)
 
 
-def check_reply(duel, draw, activate, set_only, return_target):
+def check_reply(duel, draw, activate, set_only, return_target, banish_target):
     """Use local controls after Salida has registered the three materials and Joker."""
     player = duel.players
     rival = player + 0xB3C
@@ -104,23 +104,28 @@ def check_reply(duel, draw, activate, set_only, return_target):
 
     expected = [(2, (26, 12, 26, 342))]
     if activate:
-        destroy = draw == TYPHOON and not return_target
+        returned = draw == TRUNADE or return_target
+        transfer = (26, 0x50047, 16399, 16605)
+        if returned:
+            transfer = (26, 71, 16399, 343)
+        elif banish_target:
+            transfer = (26, 71, 16399, 16415)
         expect("spell placement and targeting", inputs, [2, 7, 9] if draw == TYPHOON else [2, 7])
         expected.extend([
             (2, (26, 0x3000C, 16726, 16398)),
             (2, (34, 16398, draw, 12)),
-            (2, (26, 0x50047, 16399, 16605) if destroy else (26, 71, 16399, 343)),
+            (2, transfer),
             (2, (26, 12, 16398, 16412)),
         ])
         expect("cleared spell and effect list", (duel.word(spell), duel.word(spell + 8) >> 16), (0, 0))
         expect("empty monster zones", duel.cpu.mem_read(field, 100), bytes(100))
         expect("spent spell", pile(duel, player, 0x55C, 20), [(draw, 12)])
-        expect("returned Future Fusion", (SPELL, 71) in pile(duel, rival, 0x124, 12), not destroy)
+        expect("returned Future Fusion", (SPELL, 71) in pile(duel, rival, 0x124, 12), returned)
         # Returning the spell gives Salida a seventh card on turn 3. Discard slot 4 at the hand limit.
-        if destroy:
-            materials.append((SPELL, 71))
-        else:
+        if returned:
             materials.append((5323, 21) if return_target else (5799, 61))
+        elif not banish_target:
+            materials.append((SPELL, 71))
     else:
         expect("pass after the draw", inputs, [2])
         expected.extend([
@@ -132,5 +137,10 @@ def check_reply(duel, draw, activate, set_only, return_target):
         expect("Future Fusion still active", duel.word(spell) & 0x3FFF, SPELL)
         expect("unused response", (draw, 12) in pile(duel, player, 0x124, 12), True)
     expect("turns and transfers", events, expected)
-    expect("materials and fourth card", pile(duel, rival, 0x55C, 20), materials)
+    removed = [(SPELL, 71)] if banish_target and activate else []
+    expect("Salida banished pile", pile(duel, rival, 0x7B4, 28), removed)
+    expect("player banished pile", pile(duel, player, 0x7B4, 28), [])
+    if removed:
+        expect("banished card bit", duel.word(rival + 0x7B4) & (1 << 19), 1 << 19)
+    expect("materials and discarded or destroyed cards", pile(duel, rival, 0x55C, 20), materials)
     expect("remaining Extra Deck", pile(duel, rival, 0x4E4, 24), copies)

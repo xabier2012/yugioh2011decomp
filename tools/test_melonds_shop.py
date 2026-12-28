@@ -43,6 +43,8 @@ def test_first_spell_uses_opponent_fixture(tmp_path, monkeypatch, spell, salida,
     ["--salida", "--first-spell", "fusion", "--prefer-dragon"],
     ["--salida", "--first-spell", "fusion", "--set-only"],
     ["--salida", "--first-spell", "fusion", "--return-target"],
+    ["--salida", "--first-spell", "fusion", "--banish-target"],
+    ["--salida", "--first-spell", "fusion", "--reply-rom", "other.nds", "--return-target", "--banish-target"],
     ["--salida", "--first-spell", "fusion", "--reply-rom", "other.nds", "--set-only", "--return-target"],
     ["--salida", "--first-spell", "fusion", "--fusion-rom", "other.nds", "--fusion-top", "queen"],
     ["--salida", "--first-spell", "reinforcement", "--fusion-rom", "other.nds"],
@@ -59,7 +61,7 @@ def test_first_spell_requires_correct_opponent(monkeypatch, flags):
     assert exc.value.code == 2
 
 
-@pytest.mark.parametrize("extra", [[], ["--set-only"], ["--return-target"]])
+@pytest.mark.parametrize("extra", [[], ["--set-only"], ["--return-target"], ["--banish-target"]])
 def test_turn_two_uses_edited_player_deck(tmp_path, monkeypatch, extra):
     (tmp_path / "yugioh2011_eur.nds").write_bytes(b"fixture")
     edited = tmp_path / "edited.nds"
@@ -79,6 +81,7 @@ def test_turn_two_uses_edited_player_deck(tmp_path, monkeypatch, extra):
     assert check.call_args.kwargs["reply"] == shop.TYPHOON
     assert check.call_args.kwargs["set_only"] == ("--set-only" in extra)
     assert check.call_args.kwargs["return_target"] == ("--return-target" in extra)
+    assert check.call_args.kwargs["banish_target"] == ("--banish-target" in extra)
 
 
 def test_tile_taps_keep_their_screen_coordinates(monkeypatch):

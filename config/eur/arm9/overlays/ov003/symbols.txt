@@ -1675,7 +1675,10 @@ func_ov003_021cde54 kind:function(thumb,size=0x14bc) addr:0x021cde54
 .L_021cf2e0 kind:label(thumb) addr:0x021cf2e0 local
 func_ov003_021cf31c kind:function(thumb,size=0x3e) addr:0x021cf31c
 func_ov003_021cf35c kind:function(thumb,size=0x18) addr:0x021cf35c
+Duel_QueueTargetToGraveyard kind:function(thumb,size=0x14) addr:0x021cf374
 Duel_QueueTargetDestruction kind:function(thumb,size=0x18) addr:0x021cf388
+Duel_QueueTargetToDeck kind:function(thumb,size=0x48) addr:0x021cf3a0
+Duel_QueueFieldSlotToGraveyard kind:function(thumb,size=0x24) addr:0x021cf3e8
 func_ov003_021cf40c kind:function(thumb,size=0x30) addr:0x021cf40c
 func_ov003_021cf518 kind:function(thumb,size=0xc) addr:0x021cf518
 func_ov003_021cf538 kind:function(thumb,size=0x4a) addr:0x021cf538
@@ -6851,7 +6854,6 @@ data_ov003_0229dd64 kind:bss addr:0x0229dd64
 data_ov003_0229dd68 kind:bss addr:0x0229dd68
 data_ov003_0229ddf4 kind:bss addr:0x0229ddf4
 gDuelFieldSelection kind:bss addr:0x0229de14
-data_ov003_0229de34 kind:bss addr:0x0229de34
 data_ov003_0229de54 kind:bss addr:0x0229de54
 data_ov003_0229de78 kind:bss addr:0x0229de78
 data_ov003_0229de90 kind:bss addr:0x0229de90

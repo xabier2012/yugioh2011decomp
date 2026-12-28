@@ -299,7 +299,7 @@ def test_title_menu_range():
     ("ov003", 0x021C7600, 0x021C7626),
     ("ov003", 0x021C7CAC, 0x021C7D10),
     ("ov003", 0x021CDD4C, 0x021CDDA8),
-    ("ov003", 0x021CF388, 0x021CF3A0),
+    ("ov003", 0x021CF374, 0x021CF40C),
     ("ov003", 0x021CF75C, 0x021CF768),
     ("ov003", 0x021CF834, 0x021CF898),
     ("ov003", 0x021D0950, 0x021D12F4),

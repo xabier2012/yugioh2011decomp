@@ -50,6 +50,14 @@ src/ov003/duel_field_value_queue.c:
     complete
     .text       start:0x021c7cac end:0x021c7d10
 
+src/ov003/duel_field_transfer.c:
+    complete
+    .text       start:0x021cdd4c end:0x021cdda8
+
+src/ov003/duel_target_transfer.c:
+    complete
+    .text       start:0x021cf374 end:0x021cf40c
+
 src/ov003/duel_field_targets.c:
     complete
     .text       start:0x021db3bc end:0x021db3ec

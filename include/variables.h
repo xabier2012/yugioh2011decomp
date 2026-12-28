@@ -9,6 +9,7 @@
 #include "deck.h"
 #include "link_adhoc.h"
 #include "overlay.h"
+#include "ov003/duel_last_turn.h"
 #include "save.h"
 #include "task.h"
 #include "types.h"
@@ -261,7 +262,8 @@ typedef struct {
 } DuelHandEntry; // size 4
 
 typedef struct {
-    /* 0x00 */ u32 card;
+    /* 0x00 */ u32 cid : 14;
+    /* 0x00 */ u32 unk_00_14 : 18;
     /* 0x04 */ u16 order;
     /* 0x06 */ u8 unk_06[2];
     /* 0x08 */ u16 position;
@@ -290,7 +292,7 @@ typedef struct {
 typedef struct {
     /* 0x0000 */ DuelPlayerState players[2];
     /* 0x1678 */ u32 fieldFlags;
-    /* 0x167C */ u8 unk_167C[4];
+    /* 0x167C */ u32 transferMask;
     /* 0x1680 */ u32 disabledZones;
     /* 0x1684 */ u8 unk_1684[0x1694 - 0x1684];
     /* 0x1694 */ u32 unk_1694;
@@ -312,7 +314,25 @@ typedef struct {
     /* 0x00 */ s32 selectionStep;
     /* 0x04 */ u8 unk_04[8];
     /* 0x0C */ s32 lpAdjustment;
+    /* 0x10 */ u8 unk_10[0x28 - 0x10];
+    /* 0x28 */ u32 unk_28;
 } DuelResponseState;
+
+typedef BOOL (*DuelTargetFilter)(DuelEffectSource *source, s32 side, s32 slot);
+
+typedef struct {
+    /* 0x00 */ s32 selectedIndex;
+    /* 0x04 */ u8 unk_04[8];
+    /* 0x0C */ DuelTargetFilter filter;
+    /* 0x10 */ u8 unk_10[8];
+    /* 0x18 */ BOOL transferPending;
+    /* 0x1C */ u8 unk_1C[4];
+    /* 0x20 */ DuelEffectSource transferSource;
+    /* 0x44 */ s32 destination;
+    /* 0x48 */ u32 transferFlags;
+} DuelFieldSelection;
+
+extern DuelFieldSelection gDuelFieldSelection;
 
 typedef struct {
     /* 0x00 */ u8 unk_00[6];

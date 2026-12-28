@@ -1600,8 +1600,8 @@ python tools/dsd_fix.py merge-function ov003 0x022048a4 0x022048ae
 
 Add the missing Thumb symbols at 0x02204674 (0x44 bytes), 0x022046B8
 (0x6C) and 0x021CF388 (0x18), including their literal pools. The first
-two form the target selection and transfer unit. The last still uses
-the original object. Restore 53 Thumb calls within overlay 3.
+two form the target selection and transfer unit. The last now links
+with the other [field transfers](#overlay-3-field-transfers). Restore 53 Thumb calls within overlay 3.
 
 | Destination | Sites |
 | --- | --- |
@@ -1615,6 +1615,41 @@ Keep the existing 206 table pointers and the two comparisons at
 0x021A8C94 and 0x021A8C98. Overlay 5 also loads the single-target
 callback at 0x02315274. Check that literal after
 [growing overlay 3](shift.md#return-only-the-selected-spell-to-hand).
+
+## Overlay 3 field transfers
+
+Add Thumb functions at 0x021CF374 (0x14 bytes), 0x021CF3A0 (0x48)
+and 0x021CF3E8 (0x24). Keep the existing 0x021CF388 symbol and the
+literal pools. These four functions form one unit ending at 0x021CF40C.
+The separate 0x021CDD4C function copies 36 bytes to the selection
+block at offset 0x20. Fold the interior label and preserve all eight
+references to the copied source.
+
+```sh
+python tools/dsd_fix.py fold-symbol ov003 data_ov003_0229de34 gDuelFieldSelection
+```
+
+The selection storage has other uses. Keep the existing aliases for
+race selection at 0x0229DE54 and response handling at 0x0229AB9C.
+
+Decode the Thumb BL pairs in the original overlay. For each of the
+following targets add the missing `thumb_call` records in module
+`overlay(3)`. The 86 additions bring these destinations to 100 calls.
+
+| Target | Total calls | Added |
+| --- | ---: | ---: |
+| 0x021CDD4C | 50 | 37 |
+| 0x021CF374 | 37 | 37 |
+| 0x021CF388 | 10 | 9 |
+| 0x021CF3A0 | 1 | 1 |
+| 0x021CF3E8 | 2 | 2 |
+
+[CALLS](../tools/check_destruction.py) lists the 94 sites outside
+resizable units. The other six are the four calls to 0x021CDD4C
+at 0x021CF382, 0x021CF396, 0x021CF3D8 and 0x021CF402, plus the
+two calls from the destruction unit at 0x022046AE and 0x02204714
+listed above. Verify the base, the main and overlay 3 shifts and
+[the resized target unit](shift.md#banish-the-selected-spell).
 
 ## Overlay 3 Last Turn callbacks
 

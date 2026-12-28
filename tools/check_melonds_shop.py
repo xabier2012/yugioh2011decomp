@@ -279,13 +279,14 @@ RAVINE_TARGETS = {0x4C47456A: "darkspear", 0x277477B7: "dux"}
 def play(root, count, value, first_spell=None, fossil_target=None, ravine_target=None, *, salida=False,
          after_win=None, memory_stars=1, prize_row=None, collect=False, clear_pairs=None, save_next=False,
          fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume=None,
-         hint_display=None):
+         hint_display=None, banish_target=False):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     spells = SALIDA_SPELLS if salida else SPELLS
     hand = 0x8467F71F if salida else 0xC5932C4E
     phase, row = "Continue", 0
     stable_top = None
+    collapsed_since = None
     replay_retry = None
     selected_spell = None
     pair = 0
@@ -296,7 +297,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
     last_phase = None
 
     def inspect(user, hwnd, image):
-        nonlocal phase, row, last_phase, selected_spell, pair, replay_retry, stable_top, hinted
+        nonlocal phase, row, last_phase, selected_spell, pair, replay_retry, stable_top, hinted, collapsed_since
         if collect and phase != last_phase:
             print(f"Memory test: {phase}", flush=True)
             last_phase = phase
@@ -432,8 +433,18 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 phase = "drawn spell"
         elif phase == "drawn spell":
             title = 0xD9C1731A if reply == TYPHOON else 0xE25328D0
-            check_icon = set_only or return_target
-            if crc((0, 0, 180, 18)) == title and (not check_icon or crc((165, 319, 187, 342)) == 0xB0704F54):
+            check_icon = set_only or return_target or banish_target
+            icon = crc((165, 319, 187, 342))
+            if check_icon and crc((0, 0, 180, 18)) == title and icon == 0xC596AAE4:
+                # The first touch can select the card without opening its action menu.
+                if collapsed_since is None:
+                    collapsed_since = time.monotonic()
+                elif time.monotonic() - collapsed_since > 1:
+                    tap_screen(user, hwnd, 185, 178)
+                    collapsed_since = None
+                return
+            collapsed_since = None
+            if crc((0, 0, 180, 18)) == title and (not check_icon or icon == 0xB0704F54):
                 expect("three cards in Salida's hand", crc((68, 193, 188, 208)), 0x21FBD678)
                 expect("Future Fusion in the middle zone", crc((117, 217, 138, 242)), 0x7DECBE08)
                 time.sleep(1.2 if check_icon else 0.9)
@@ -444,10 +455,24 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 tap_screen(user, hwnd, 126, 113)
                 time.sleep(0.65)
                 tap_screen(user, hwnd, 128, 37)
-                if return_target:
+                if banish_target:
+                    phase = "banish selected spell"
+                elif return_target:
                     phase = "return selected spell"
                 else:
                     phase = "rejected face-up spell" if set_only else "fifth card in graveyard"
+        elif phase == "banish selected spell":
+            if crc((214, 305, 232, 318)) == 0xBE75D8E3 and crc((68, 193, 188, 208)) == 0x21FBD678:
+                time.sleep(0.7)
+                tap_screen(user, hwnd, 9, 73)
+                phase = "Future Fusion banished"
+        elif phase == "Future Fusion banished":
+            if crc((0, 0, 180, 18)) == 0x25079988 and crc((117, 217, 138, 242)) == 0xE08D54A9:
+                expect("banished Future Fusion thumbnail", crc((0, 256, 12, 271)), 0x51DD93B2)
+                expect("set card still present", crc((81, 218, 108, 243)), 0xAB99787C)
+                expect("opposing graveyard", crc((38, 271, 41, 276)), 0xF37D2B30)
+                expect("three cards in hand", crc((68, 193, 188, 208)), 0x21FBD678)
+                return True
         elif phase == "return selected spell":
             if crc((214, 305, 232, 318)) == 0xBE75D8E3 and crc((68, 193, 188, 208)) == 0x81CB2C3D:
                 # Move the cursor off the empty zone before comparing both cards.
@@ -695,7 +720,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
 def check(emulator, link, rom, save, count, value, first_spell=None, fossil_target=None, ravine_target=None, *,
           salida=False, after_win=None, memory_stars=1, prize_row=None, board=None, multiplier=1, clear_pairs=None, save_next=False,
           fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume_next=None,
-          hint_display=None):
+          hint_display=None, banish_target=False):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -711,7 +736,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
              after_win=after_win, memory_stars=memory_stars, prize_row=prize_row, collect=board is not None,
              clear_pairs=clear_pairs, save_next=save_next, fusion_top=fusion_top, prefer_dragon=prefer_dragon,
              reply=reply, set_only=set_only, return_target=return_target,
-             resume=HINT_KINDS if hint_display else None, hint_display=hint_display)
+             resume=HINT_KINDS if hint_display else None, hint_display=hint_display, banish_target=banish_target)
         if hint_display:
             print(f"{link} melonDS OK: Salida Noula, {hint_display} display, three hints hidden again")
             return
@@ -745,6 +770,8 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
         result = f", revealed {fossil_target}, deck 33 and six cards" if fossil_target else ""
         if prefer_dragon:
             result = ", Dark Blade the Dragon Knight, deck 32, graveyard 2, top Pitch-Dark Dragon"
+        elif banish_target:
+            result = ", turn 2 Typhoon banished Future Fusion and left the set card in play"
         elif return_target:
             result = ", turn 2 Typhoon returned Future Fusion and left the set card in play"
         elif set_only:
@@ -790,9 +817,10 @@ def main():
     parser.add_argument("--prefer-dragon", action="store_true", help="expect Dark Blade the Dragon Knight")
     typhoon = parser.add_mutually_exclusive_group()
     typhoon.add_argument("--set-only", action="store_true", help="expect Typhoon to destroy the set card")
+    typhoon.add_argument("--banish-target", action="store_true", help="expect Typhoon to banish the selected spell")
     typhoon.add_argument("--return-target", action="store_true", help="expect Typhoon to return its target to hand")
     args = parser.parse_args()
-    if (args.set_only or args.return_target) and not args.reply_rom:
+    if (args.set_only or args.return_target or args.banish_target) and not args.reply_rom:
         parser.error("Typhoon edits require --reply-rom")
     if (args.fusion_rom or args.reply_rom) and (args.first_spell != "fusion" or args.fusion_top or args.rom):
         parser.error("deck edits require --salida --first-spell fusion without --fusion-top or --rom")
@@ -854,7 +882,7 @@ def main():
     reply = None
     if args.reply_rom:
         files, reply = reply_files(files, link_rom, args.reply_rom)
-        if (args.set_only or args.return_target) and reply != TYPHOON:
+        if (args.set_only or args.return_target or args.banish_target) and reply != TYPHOON:
             parser.error("Typhoon edits require the Typhoon draw")
         base = args.reply_rom
     if args.fusion_rom:
@@ -871,7 +899,8 @@ def main():
     if args.salida:
         check(args.emulator, args.link, base, save, 3, 1240, args.first_spell, salida=True,
               fusion_top="queen" if reply or (args.fusion_rom and not args.prefer_dragon) else args.fusion_top,
-              prefer_dragon=args.prefer_dragon, reply=reply, set_only=args.set_only, return_target=args.return_target)
+              prefer_dragon=args.prefer_dragon, reply=reply, set_only=args.set_only,
+              return_target=args.return_target, banish_target=args.banish_target)
         if args.rom:
             check(args.emulator, args.link, args.rom, save, 0, 1240, salida=True)
         return

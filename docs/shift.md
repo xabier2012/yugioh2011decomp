@@ -5549,7 +5549,7 @@ replace the call to `Duel_QueueTargetDestruction` inside
 
 ```c
 if (source->cid == 4909) {
-    Duel_QueueFieldTransfer(source, 1u << (side * 16 + slot), 11, 0);
+    Duel_QueueFieldTransfer(source, 1u << (side * 16 + slot), FIELD_TO_HAND, 0);
 } else {
     Duel_QueueTargetDestruction(source, side, slot);
 }
@@ -5568,7 +5568,7 @@ python tools/check_destruction.py build/eur/mod --return-target
 ```
 
 The edited unit grows from 176 to 212 bytes. The [ARM check](../tools/check_destruction.py)
-follows 45 direct calls and checks the callback pointers in four
+follows 139 fixed calls and checks the callback pointers in four
 tables and the AI overlay. It checks the pending request for Typhoon,
 Breaker and a multiple-target effect (CID 8977). A replaced instance
 must be skipped. With two choices the single-target path uses only the
@@ -5601,6 +5601,71 @@ field. Giant Trunade would return both cards. Restore the original
 destruction call and [undo the other changes](#interrupt-future-fusion-on-turn-2).
 Run `python tools/check_destruction.py build/eur/mod` without the flag
 to verify both original paths.
+
+#### Banish the selected spell
+
+Keep the original target filters and destruction callbacks. In
+[duel_target_transfer.c](../src/ov003/duel_target_transfer.c),
+replace the body of `Duel_QueueTargetDestruction` with the following.
+
+```c
+{
+    u32 mask = 1u << (side * 16 + slot);
+
+    if (source->cid == 4909) {
+        Duel_QueueFieldTransfer(source, mask, FIELD_TO_BANISHED, 0);
+    } else {
+        Duel_QueueFieldTransfer(source, mask, FIELD_TO_GRAVEYARD, DESTRUCTION_FLAGS);
+    }
+}
+```
+
+The CID belongs to the spell that caused the transfer. Its target
+can be any card accepted by the existing filter. Destination 15
+with flags 0 banishes the target in this duel. Other sources still
+use destination 14 with destruction flags. The unit grows from 152
+to 176 bytes and moves to 0x0226C210 with this edit alone.
+
+The [queue](../src/ov003/duel_field_transfer.c) copies the 36-byte
+effect source and combines the slot bits with the pending mask.
+An empty mask only resets two state words. A nonzero response word
+at +0x28 adds flag 0x08000000. Its wider meaning is still unknown.
+The [ARM check](../tools/check_destruction.py) tests both sides,
+the empty mask, the extra flag, the slot 10 boundary and the deck
+helper. Future Fusion requests the Main Deck (13), while Arcana
+Knight Joker requests the Extra Deck (12).
+
+```sh
+ninja mod
+python tools/check_destruction.py build/eur/mod --banish-target
+```
+
+For a full duel, follow the [turn 2 setup](#interrupt-future-fusion-on-turn-2)
+with De-Spell and the priority swap. Keep the original story reads for ARM.
+
+```sh
+ninja mod pac
+python tools/check_salida.py build/eur/mod --fusion-first --reply-rom build/eur/pac/yugioh2011_eur.nds --banish-target
+```
+
+Passing still summons Joker on turn 5. Activating Typhoon targets
+slot 7. Future Fusion (instance 71) ends up in Salida's banished pile,
+absent from her hand and graveyard. The three materials stay in her
+graveyard, Typhoon goes to the player's graveyard and all three Jokers
+remain in the Extra Deck through turn 5.
+
+For melonDS set first turn 1 and seed 201, then rebuild.
+
+```sh
+ninja mod pac
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --salida --first-spell fusion --reply-rom build/eur/pac/yugioh2011_eur.nds --banish-target
+```
+
+The turn 2 check selects the banished pile and reads Future Fusion's
+title. Salida keeps three cards in hand, four in the graveyard and
+the set card on the field. The middle zone is empty. Restore the
+original call, [undo the setup](#interrupt-future-fusion-on-turn-2)
+and rerun `python tools/check_destruction.py build/eur/mod`.
 
 #### Change the target minimum
 

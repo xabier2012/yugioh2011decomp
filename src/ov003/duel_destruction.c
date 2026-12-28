@@ -4,15 +4,8 @@
 #include "ov003/duel_destruction.h"
 
 #include "functions.h"
+#include "ov003/duel_field_transfer.h"
 #include "variables.h"
-
-enum {
-    FIELD_TO_GRAVEYARD = 14,
-    DESTRUCTION_FLAGS = 0x10000002,
-};
-
-void Duel_QueueTargetDestruction(DuelEffectSource *source, s32 side, s32 slot);
-void Duel_QueueFieldTransfer(DuelEffectSource *source, u32 mask, s32 destination, u32 flags);
 
 void Duel_DestroyFirstTarget(DuelEffectSource *source)
 {

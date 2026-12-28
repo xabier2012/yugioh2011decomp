@@ -46,8 +46,10 @@ Three field filters link from C. [Restricting Typhoon](shift.md#limit-typhoon-to
 keeps Future Fusion on the field while allowing destruction of a set card.
 Both destruction callbacks and their checks link from C. Typhoon can
 [return the selected spell](shift.md#return-only-the-selected-spell-to-hand)
-while the other card stays set. Next, recover the field transfer queue
-and verify delayed placement in melonDS.
+or [banish it](shift.md#banish-the-selected-spell) while the other card
+stays set. The field transfer queue and four single-slot helpers now
+link from C. Next, trace the flags used during resolution and verify
+delayed placement in melonDS.
 [Reordering two spells](shift.md#change-ai-rule-priority) changes their
 priority in both hand orders, and the [shop check](shift.md#confirm-the-first-spell-in-melonds)
 shows the first spell on screen for a controlled deal. With the original

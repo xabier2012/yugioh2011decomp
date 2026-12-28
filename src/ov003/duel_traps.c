@@ -22,15 +22,6 @@ extern void Duel_EndEffectBatch(void);
 extern BOOL Duel_BanishGraveyardCard(DuelEffectSource *source, u32 *card, u32 flags);
 extern void Duel_SendDeckToGraveyard(DuelEffectSource *source, s32 side, u32 count);
 
-typedef BOOL (*DuelTargetFilter)(DuelEffectSource *source, s32 side, s32 slot);
-
-typedef struct {
-    /* 0x00 */ s32 selectedIndex;
-    /* 0x04 */ u8 unk_04[8];
-    /* 0x0C */ DuelTargetFilter filter;
-} DuelFieldSelection;
-
-extern DuelFieldSelection gDuelFieldSelection;
 extern s32 Duel_CountEffectTargets(DuelEffectSource *source);
 extern void Duel_ShowSelectionPrompt(s32 side, s32 message);
 extern void Duel_RequestFieldTarget(s32 side, s32 cid, s32 flags, DuelTargetFilter filter);

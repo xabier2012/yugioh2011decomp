@@ -320,6 +320,12 @@ add `--summon-turn 5` to the ARM command. Use `--summon-turn 3` with
 `--prefer-dragon` after the timer edit. Both runs also check the
 turn 5 fallback and cancellation by command 54.
 
+To [interrupt Future Fusion on turn 2](shift.md#interrupt-future-fusion-on-turn-2),
+use `--reply-rom` instead of `--fusion-rom` with the original Salida
+deck and a single player deck edit. Keep the story reads unchanged
+for ARM. Fix the turn and seed only for melonDS, which checks the
+drawn spell, its activation and the resulting field and pile counts.
+
 For the [post-duel route](formats/rpg_ws.md#return-to-the-shop-after-a-win),
 run `python tools/check_shop_return.py build/eur` and use `--after-win memory`
 with the shop driver. The `shop` and `reply` variants require the corresponding

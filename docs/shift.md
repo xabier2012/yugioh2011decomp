@@ -5402,14 +5402,80 @@ Dragon Knight is instance 83 throughout.
 A separate run injects command 54 at the first phase choice after the
 materials leave the deck. It clears the effect list while keeping the
 spell on the field. No summon occurs by the expected Main Phase 1.
-This isolates the pending effect. Destruction by another card and the
-later turns in melonDS remain untested. The [shop test](#choose-between-two-fusions)
-checks the opening reveal and graveyard only.
+This isolates the pending effect. For a response from the player's
+hand, see [Interrupt Future Fusion on turn 2](#interrupt-future-fusion-on-turn-2).
 
 The edited queue function grows from 48 to 80 bytes. The mod link moves
 overlay 5 by 128 bytes in addition to the 36-byte score edit inside it.
 Remove the timer edit and repeat the turn 5 check with the bonus before
 [restoring the scores, deck and rule order](#choose-between-two-fusions).
+
+#### Interrupt Future Fusion on turn 2
+
+Change the player's first draw while keeping both opening hands and
+Salida's deck intact. Start with the original story reads, recipes,
+scores and timer. Use a fresh [deck export](formats/cards.md#edit-decks).
+In `rpg003_4_uryu.ydc`, replace `main[27]` (zero-based), originally
+`0x140B` Insect Imitation. Choose one row at a time.
+
+| Replacement | Draw on turn 2 | Result of activating it |
+| --- | --- | --- |
+| `0x12EB` De-Spell | Mystical Space Typhoon | Destroy Future Fusion in the middle spell zone. |
+| `0x132E` Giant Trunade | Giant Trunade | Return Future Fusion to Salida's hand. |
+
+The two test drivers copy this deck into a temporary player profile.
+Editing that YDC alone does not replace a deck in an existing save.
+The game sorts by internal card index before shuffling. With seed 201
+and Salida going first, the sixth sorted card is drawn on turn 2.
+Inserting De-Spell moves an existing copy of Typhoon into that position.
+
+[Swap the priority rows](#try-future-fusion-first) once. Run the last
+two commands again after changing the replacement.
+
+```sh
+ninja sha1
+python tools/configure.py eur --decks extract/eur_pac/decks.jsonl
+python tools/ai_priority.py --prefer 0x1A7E 0x14D0 --write
+ninja mod pac
+python tools/check_salida.py build/eur/mod --fusion-first --reply-rom build/eur/pac/yugioh2011_eur.nds
+```
+
+The [ARM check](../tools/check_fusion_reply.py) accepts only the single
+deck substitution relative to the mod ROM. After Salida chooses Joker
+and sends the three Knights, it controls both players. Passing with
+the drawn spell available lets Joker enter monster zone 2 on turn 5.
+Activating the spell leaves all three Jokers in the Extra Deck through
+Main Phase 1 of turn 5. The materials stay in the graveyard either way.
+Typhoon's targeting check rejects an empty zone next to Future Fusion.
+Giant Trunade needs no target. Salida keeps the returned card and
+discards another at the hand limit in this test.
+
+For [melonDS](testing.md), fix the two [story settings](#confirm-the-first-spell-in-melonds)
+to first turn 1 and seed **201**. Rebuild for each replacement.
+
+```sh
+ninja mod pac
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --salida --first-spell fusion --reply-rom build/eur/pac/yugioh2011_eur.nds
+```
+
+The shop driver plays through the response on turn 2. Here the AI
+continues playing after Future Fusion. It uses Reinforcement of the
+Army and sets a card. Typhoon puts Future Fusion on top of Salida's
+graveyard as the fifth card. Giant Trunade clears both spell zones,
+taking her hand from three cards to five with four in the graveyard.
+The turn 5 comparison runs only in ARM.
+
+Restore the two story reads and `main[27]`, then undo the priority
+swap and return to the original build options. Save the restored
+JSON Lines file again if copying a backup preserved an older timestamp.
+Otherwise Ninja can reuse the edited `deck.pac`.
+
+```sh
+python tools/ai_priority.py --prefer 0x14D0 0x1A7E --write
+ninja mod sha1 pac-sha1
+python tools/configure.py eur
+python tools/check_salida.py build/eur/mod
+```
 
 #### Change the target minimum
 

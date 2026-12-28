@@ -37,6 +37,9 @@ def test_first_spell_uses_opponent_fixture(tmp_path, monkeypatch, spell, salida,
 
 @pytest.mark.parametrize("flags", [
     ["--first-spell", "fusion"],
+    ["--salida", "--first-spell", "reinforcement", "--reply-rom", "other.nds"],
+    ["--salida", "--first-spell", "fusion", "--reply-rom", "other.nds", "--fusion-rom", "two.nds"],
+    ["--salida", "--first-spell", "fusion", "--reply-rom", "other.nds", "--prefer-dragon"],
     ["--salida", "--first-spell", "fusion", "--prefer-dragon"],
     ["--salida", "--first-spell", "fusion", "--fusion-rom", "other.nds", "--fusion-top", "queen"],
     ["--salida", "--first-spell", "reinforcement", "--fusion-rom", "other.nds"],
@@ -51,6 +54,33 @@ def test_first_spell_requires_correct_opponent(monkeypatch, flags):
     with pytest.raises(SystemExit) as exc:
         shop.main()
     assert exc.value.code == 2
+
+
+def test_turn_two_uses_edited_player_deck(tmp_path, monkeypatch):
+    (tmp_path / "yugioh2011_eur.nds").write_bytes(b"fixture")
+    edited = tmp_path / "edited.nds"
+    monkeypatch.setattr("sys.argv", ["check", "emu", str(tmp_path), "--salida", "--first-spell", "fusion",
+                                    "--reply-rom", str(edited)])
+    monkeypatch.setattr(shop.pac, "nitrofs_files", lambda data: {shop.DECK: b"original"})
+    monkeypatch.setattr(shop, "reply_files", lambda *args: ({shop.DECK: b"changed"}, shop.TYPHOON))
+    monkeypatch.setattr(shop.pac, "parse_pac", lambda data: [(shop.PLAYER, data)])
+    monkeypatch.setattr(shop, "expected_deck", lambda data: data)
+    start, check = Mock(return_value=b"save"), Mock()
+    monkeypatch.setattr(shop, "start", start)
+    monkeypatch.setattr(shop, "check", check)
+    shop.main()
+    start.assert_called_once_with(tmp_path, b"changed", salida=True)
+    assert check.call_args.args[2] == edited
+    assert check.call_args.kwargs["fusion_top"] == "queen"
+    assert check.call_args.kwargs["reply"] == shop.TYPHOON
+
+
+def test_tile_taps_keep_their_screen_coordinates(monkeypatch):
+    tap = Mock()
+    monkeypatch.setattr(shop, "tap_screen", tap)
+    for i in range(9):
+        shop.tap_tile(None, None, i)
+        tap.assert_called_with(None, None, 146 + 40 * (i % 3), 57 + 51 * (i // 3))
 
 
 @pytest.mark.parametrize("extra", [

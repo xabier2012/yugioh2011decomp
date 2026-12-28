@@ -24,6 +24,7 @@ from check_deck_redirect import (
 )
 from check_display_cells import expect
 from check_fusion_choice import fusion_files
+from check_fusion_reply import TYPHOON, reply_files
 from check_melonds_exchange import (
     CHOICES,
     KEYS,
@@ -70,10 +71,15 @@ def resumed_board(files):
 def tap_tile(user, hwnd, index):
     """Touch a tile in the three-by-three grid, in row-major order."""
     row, column = divmod(index, 3)
+    tap_screen(user, hwnd, 146 + 40 * column, 57 + 51 * row)
+
+
+def tap_screen(user, hwnd, x, y):
+    """Touch a point relative to the bottom screen."""
     rect = (ct.c_long * 4)()
     if not user.GetClientRect(hwnd, ct.byref(rect)):
         raise ct.WinError(ct.get_last_error())
-    point = (146 + 40 * column) | ((rect[3] - HEIGHT + 57 + 51 * row) << 16)
+    point = x | ((rect[3] - HEIGHT + y) << 16)
 
     def send(message, buttons):
         if not user.PostMessageW(hwnd, message, buttons, point):
@@ -223,7 +229,7 @@ RAVINE_TARGETS = {0x4C47456A: "darkspear", 0x277477B7: "dux"}
 
 def play(root, count, value, first_spell=None, fossil_target=None, ravine_target=None, *, salida=False,
          after_win=None, memory_stars=1, prize_row=None, collect=False, clear_pairs=None, save_next=False,
-         fusion_top=None, prefer_dragon=False):
+         fusion_top=None, prefer_dragon=False, reply=None):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     spells = SALIDA_SPELLS if salida else SPELLS
@@ -349,6 +355,47 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
             elif time.monotonic() - stable_top[1] >= 0.5:
                 expect("top of Salida's graveyard", top, "pitch-dark" if prefer_dragon else fusion_top)
                 expect("unchanged player hand", crc((68, 362, 187, 383)), hand)
+                if not reply:
+                    return True
+                phase = "second turn draw"
+        elif phase == "second turn draw":
+            if crc((0, 0, 180, 18)) == 0xFE851551 and crc((82, 173, 172, 184)) == 0xDCA782E8:
+                time.sleep(1.7)
+                tap_screen(user, hwnd, 223, 148)
+                phase = "turn 2 main phase"
+        elif phase == "turn 2 main phase":
+            if crc((0, 0, 180, 18)) == 0xB033419F and crc((82, 173, 172, 184)) == 0x625382AC:
+                time.sleep(1.4)
+                tap_screen(user, hwnd, 185, 178)
+                phase = "drawn spell"
+        elif phase == "drawn spell":
+            title = 0xD9C1731A if reply == TYPHOON else 0xE25328D0
+            if crc((0, 0, 180, 18)) == title:
+                expect("three cards in Salida's hand", crc((68, 193, 188, 208)), 0x21FBD678)
+                expect("Future Fusion in the middle zone", crc((117, 217, 138, 242)), 0x7DECBE08)
+                time.sleep(0.9)
+                tap_screen(user, hwnd, 176, 139)
+                phase = "select opposing spell" if reply == TYPHOON else "return to hand"
+        elif phase == "select opposing spell":
+            if crc((23, 274, 182, 290)) == 0x53B46923:
+                tap_screen(user, hwnd, 126, 113)
+                time.sleep(0.65)
+                tap_screen(user, hwnd, 128, 37)
+                phase = "fifth card in graveyard"
+        elif phase == "fifth card in graveyard":
+            if crc((38, 271, 41, 276)) == 0xCB545F8D and crc((214, 305, 232, 318)) == 0xBE75D8E3:
+                time.sleep(0.7)
+                tap_screen(user, hwnd, 32, 70)
+                phase = "Future Fusion in graveyard"
+        elif phase == "Future Fusion in graveyard":
+            if crc((0, 0, 180, 18)) == 0x25079988 and crc((22, 255, 42, 266)) == 0x38654A3E:
+                return True
+        elif phase == "return to hand":
+            # Both back-row cards leave play. The graveyard stays at four cards.
+            if crc((214, 305, 232, 318)) == 0x227203E8 and crc((68, 193, 188, 208)) == 0xF9138231:
+                expect("empty set zone", crc((81, 218, 108, 243)), 0x6DC8AAF2)
+                expect("empty middle zone", crc((117, 217, 138, 242)), 0xE08D54A9)
+                expect("opposing graveyard", crc((38, 271, 41, 276)), 0xF37D2B30)
                 return True
         elif phase in ("spell announcement", "first spell"):
             # The card title can flash before the announcement. Reject a wrong
@@ -520,14 +567,14 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 expect("opponent extra deck", crc(EXTRA), EXTRA_CRC[count])
                 return True
 
-    timeout = 270 if collect else 220 if after_win else 155
+    timeout = 270 if collect else 220 if after_win or reply else 155
     if not run_window(root, timeout, inspect):
         raise SystemExit(f"timeout waiting for {phase} with {count} extra cards")
 
 
 def check(emulator, link, rom, save, count, value, first_spell=None, fossil_target=None, ravine_target=None, *,
           salida=False, after_win=None, memory_stars=1, prize_row=None, board=None, multiplier=1, clear_pairs=None, save_next=False,
-          fusion_top=None, prefer_dragon=False):
+          fusion_top=None, prefer_dragon=False, reply=None):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -541,7 +588,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
         (root / "test.sav").write_bytes(save)
         play(root, count, value, first_spell, fossil_target, ravine_target, salida=salida,
              after_win=after_win, memory_stars=memory_stars, prize_row=prize_row, collect=board is not None,
-             clear_pairs=clear_pairs, save_next=save_next, fusion_top=fusion_top, prefer_dragon=prefer_dragon)
+             clear_pairs=clear_pairs, save_next=save_next, fusion_top=fusion_top, prefer_dragon=prefer_dragon, reply=reply)
         if save_next:
             verify_collection(link, (root / "test.sav").read_bytes(), board, next_sheet=clear_pairs)
         elif board is not None and not clear_pairs:
@@ -566,6 +613,9 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
         result = f", revealed {fossil_target}, deck 33 and six cards" if fossil_target else ""
         if prefer_dragon:
             result = ", Dark Blade the Dragon Knight, deck 32, graveyard 2, top Pitch-Dark Dragon"
+        elif reply:
+            result = ", turn 2 " + ("Typhoon destroyed Future Fusion" if reply == TYPHOON
+                                    else "Giant Trunade cleared the spell zones")
         elif fusion_top:
             result = f", deck 31, graveyard 3, top {fusion_top}"
         name = "Salida Noula" if salida else "Narumi"
@@ -596,11 +646,13 @@ def main():
     parser.add_argument("--fossil-target", choices=FOSSIL_TARGETS.values(), help="check the reveal and return to six cards")
     parser.add_argument("--ravine-target", choices=(*RAVINE_TARGETS.values(), "graveyard"), help="check the seed 43 redirect in --rom")
     parser.add_argument("--fusion-top", choices=("queen", "king"), help="check the graveyard after Future Fusion")
-    parser.add_argument("--fusion-rom", type=Path, help="PAC build with the two-target Salida deck")
+    deck = parser.add_mutually_exclusive_group()
+    deck.add_argument("--fusion-rom", type=Path, help="PAC build with the two-target Salida deck")
+    deck.add_argument("--reply-rom", type=Path, help="PAC build with the player's turn 2 spell")
     parser.add_argument("--prefer-dragon", action="store_true", help="expect Dark Blade the Dragon Knight")
     args = parser.parse_args()
-    if args.fusion_rom and (args.first_spell != "fusion" or args.fusion_top or args.rom):
-        parser.error("--fusion-rom requires --salida --first-spell fusion without --fusion-top or --rom")
+    if (args.fusion_rom or args.reply_rom) and (args.first_spell != "fusion" or args.fusion_top or args.rom):
+        parser.error("deck edits require --salida --first-spell fusion without --fusion-top or --rom")
     if args.prefer_dragon and not args.fusion_rom:
         parser.error("--prefer-dragon requires --fusion-rom")
     if args.fusion_top and args.first_spell != "fusion":
@@ -649,6 +701,10 @@ def main():
               after_win=args.after_win, memory_stars=args.memory_stars or 1, prize_row=prize_row, board=board,
               multiplier=args.multiplier or 1, clear_pairs=args.clear_pairs, save_next=args.save_next)
         return
+    reply = None
+    if args.reply_rom:
+        files, reply = reply_files(files, link_rom, args.reply_rom)
+        base = args.reply_rom
     if args.fusion_rom:
         files, _ = fusion_files(files, link_rom, args.fusion_rom)
         base = args.fusion_rom
@@ -662,8 +718,8 @@ def main():
     save = start(args.link, bytes(expected_deck(decks[PLAYER])), salida=args.salida)
     if args.salida:
         check(args.emulator, args.link, base, save, 3, 1240, args.first_spell, salida=True,
-              fusion_top="queen" if args.fusion_rom and not args.prefer_dragon else args.fusion_top,
-              prefer_dragon=args.prefer_dragon)
+              fusion_top="queen" if reply or (args.fusion_rom and not args.prefer_dragon) else args.fusion_top,
+              prefer_dragon=args.prefer_dragon, reply=reply)
         if args.rom:
             check(args.emulator, args.link, args.rom, save, 0, 1240, salida=True)
         return

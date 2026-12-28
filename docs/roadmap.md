@@ -39,7 +39,10 @@ a scoring edit changes the revealed monster and the number of cards
 sent. [Shortening the wait](shift.md#summon-dragon-knight-one-standby-earlier)
 moves Dragon Knight's summon to turn 3 while Joker stays on turn 5.
 Clearing the pending effect prevents placement in the ARM check.
-Next, interrupt the spell with another card and verify the later turns in melonDS.
+[Playing a spell on turn 2](shift.md#interrupt-future-fusion-on-turn-2)
+destroys Future Fusion or returns it to hand in melonDS. The ARM
+comparison follows both outcomes and a pass through turn 5.
+Next, verify the delayed placement in melonDS.
 [Reordering two spells](shift.md#change-ai-rule-priority) changes their
 priority in both hand orders, and the [shop check](shift.md#confirm-the-first-spell-in-melonds)
 shows the first spell on screen for a controlled deal. With the original

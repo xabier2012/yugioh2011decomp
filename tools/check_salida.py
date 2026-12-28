@@ -21,6 +21,7 @@ from check_fusion_choice import (
     fusion_files,
     observe_choice,
 )
+from check_fusion_reply import TRUNADE, check_reply, reply_files
 from check_future_fusion import PROMPT, check_summon
 from check_last_turn import answer_prompt, instance
 from unicorn import UC_HOOK_CODE
@@ -208,7 +209,7 @@ def check_fusion(duel):
 
 def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, mode=0, fusion_first=False,
                      first_material=5503, mixed=False, prefer_dragon=False, missing=False, summon_turn=None,
-                     cancel=False):
+                     cancel=False, reply=None):
     _, recorder, decks = prepare_encounter(root, files, SALIDA, stem, first=1, seed=SEED)
     lengths = struct.unpack("<2H", recorder.cpu.mem_read(recorder.log + 0x238, 4))
     expect("packed player and opponent lengths", lengths, (67, packed_size))
@@ -256,6 +257,9 @@ def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, m
     if stem == SALIDA.stem:
         if cid == 6782:
             check_resolution(duel, tick + 14, first_material, mixed=mixed, dragon=prefer_dragon and not missing)
+            if reply:
+                check_reply(duel, *reply)
+                return
             if mixed:
                 check_scores(trace, prefer_dragon, missing)
                 if summon_turn:
@@ -274,7 +278,9 @@ def main():
     edit.add_argument("--mode", type=int, choices=(0, 6, 39), default=0, help="expected Reinforcement rule mode")
     edit.add_argument("--fusion-first", action="store_true", help="expect main rules 40 and 84 swapped")
     parser.add_argument("--dark-blade", action="store_true", help="expect Dark Blade in place of Queen's Knight")
-    parser.add_argument("--fusion-rom", type=Path, help="PAC build with the two-target Salida deck")
+    deck = parser.add_mutually_exclusive_group()
+    deck.add_argument("--fusion-rom", type=Path, help="PAC build with the two-target Salida deck")
+    deck.add_argument("--reply-rom", type=Path, help="PAC build with the player's turn 2 spell")
     parser.add_argument("--prefer-dragon", action="store_true", help="expect the Future Fusion score bonus")
     parser.add_argument("--summon-turn", type=int, choices=(3, 5), help="check the delayed summon and cancellation")
     args = parser.parse_args()
@@ -282,19 +288,27 @@ def main():
         parser.error("--summon-turn requires --fusion-rom")
     if args.summon_turn == 3 and not args.prefer_dragon:
         parser.error("turn 3 requires --prefer-dragon")
-    if args.fusion_rom and (args.rom or args.dark_blade or not args.fusion_first):
-        parser.error("--fusion-rom requires --fusion-first without --rom or --dark-blade")
+    if (args.fusion_rom or args.reply_rom) and (args.rom or args.dark_blade or not args.fusion_first):
+        parser.error("the deck edit requires --fusion-first without --rom or --dark-blade")
     if args.prefer_dragon and not args.fusion_rom:
         parser.error("--prefer-dragon requires --fusion-rom")
     if args.dark_blade and not (args.fusion_first or args.mode == 39):
         parser.error("--dark-blade requires --fusion-first or --mode 39")
     rom = (args.link / "yugioh2011_eur.nds").read_bytes()
     files = pac.nitrofs_files(rom)
-    edited = pac.nitrofs_files(args.rom.read_bytes()) if args.rom else None
-    changed = redirect(files, ROSSI, edited, target=SALIDA)
     slot = 0 if args.fusion_first or args.mode == 39 else 1
     tick = 86 if args.mode == 39 else 85
     hand = (6782, 5328, 5323, 5503, 5323, 5799)
+    if args.reply_rom:
+        files, draw = reply_files(files, rom, args.reply_rom)
+        for activate in (False, True):
+            check_activation(args.link, rom, files, SALIDA.stem, hand, slot, tick, 69, fusion_first=True,
+                             reply=(draw, activate))
+        result = "Giant Trunade returned it to hand" if draw == TRUNADE else "Mystical Space Typhoon destroyed it"
+        print(f"Future Fusion OK: Joker on turn 5 when passing, no summon after {result}")
+        return
+    edited = pac.nitrofs_files(args.rom.read_bytes()) if args.rom else None
+    changed = redirect(files, ROSSI, edited, target=SALIDA)
     if args.fusion_rom:
         check_growth(args.link, rom, args.prefer_dragon)
         both, missing = fusion_files(files, rom, args.fusion_rom)

@@ -6,10 +6,8 @@
 // The original literal points into gSaveProfile at +0x2800.
 extern u16 data_0212686c[];
 
-void MemoryTile_SetOwner(MemoryTile *tile, MemoryGame *game, s32 index);
 void MemoryGame_DealTiles(MemoryGame *game);
 void MemoryGame_GetTilePosition(s32 index, s32 *x, s32 *y);
-void MemoryTile_Move(MemoryTile *tile, s32 x, s32 y, s32 toX, s32 toY, s32 ticks, s32 delay);
 void func_ov042_02161204(MemoryGame *game);
 void MemoryTile_LoadCard(MemoryTile *tile, s32 frame, s32 cid, s32 arg3, s32 arg4, s32 arg5);
 void func_ov042_02160e48(MemoryGame *game);

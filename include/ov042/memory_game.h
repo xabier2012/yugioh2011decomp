@@ -6,6 +6,7 @@
 #include <g2d.h>
 
 #define MEMORY_TILE_COUNT 9
+#define MEMORY_CURRENT_POSITION 10000
 #define MEMORY_TILE_HIDDEN 1
 #define MEMORY_TILE_REVEALED 4
 #define MEMORY_SURRENDER_TILE 8
@@ -30,10 +31,18 @@ typedef struct {
     /* 0x10 */ s32 y;
     /* 0x14 */ u8 unk_14[4];
     /* 0x18 */ s32 revealTicks;
-    /* 0x1C */ u8 unk_1C[0x40 - 0x1C];
+    /* 0x1C */ u8 unk_1C[4];
+    /* 0x20 */ BOOL moving;
+    /* 0x24 */ s32 moveDelay;
+    /* 0x28 */ s32 startX;
+    /* 0x2C */ s32 startY;
+    /* 0x30 */ s32 targetX;
+    /* 0x34 */ s32 targetY;
+    /* 0x38 */ s32 moveDuration;
+    /* 0x3C */ s32 moveTick;
     /* 0x40 */ MemoryGame *game;
     /* 0x44 */ s32 affineIndex;
-    /* 0x48 */ u8 unk_48[4];
+    /* 0x48 */ BOOL moveCuePlayed;
     /* 0x4C */ NNSG2dCellAnimation animation;
 } MemoryTile;
 
@@ -61,11 +70,16 @@ struct MemoryGame {
 
 s32 MemoryGame_GetLevel(MemoryGame *game);
 BOOL MemoryGame_StartBoard(MemoryGame *game);
+void MemoryTile_SetOwner(MemoryTile *tile, MemoryGame *game, s32 index);
+void MemoryTile_Move(MemoryTile *tile, s32 x, s32 y, s32 toX, s32 toY, s32 ticks, s32 delay);
+void MemoryTile_InitAnimation(MemoryTile *tile, s32 sequence);
+void MemoryTile_LoadFace(MemoryTile *tile);
+void MemoryTile_Update(MemoryTile *tile);
+void MemoryTile_UpdateMovement(MemoryTile *tile);
 void MemoryTile_Draw(MemoryTile *tile);
 void MemoryTile_DrawFace(MemoryTile *tile);
 void MemoryTile_DrawHidden(MemoryTile *tile);
 void MemoryTile_DrawFlip(MemoryTile *tile);
-void MemoryTile_LoadFace(MemoryTile *tile);
 BOOL MemoryGame_AwardPrizes(const MemoryGame *game);
 s32 MemoryGame_CountHidden(const MemoryGame *game, BOOL includeRevealed);
 s32 MemoryGame_CountHiddenPrizes(const MemoryGame *game);

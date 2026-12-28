@@ -23,4 +23,4 @@ src/ov042/memory_tiles.c:
 
 src/ov042/memory_draw.c:
     complete
-    .text       start:0x02161af8 end:0x02161d84
+    .text       start:0x02161904 end:0x02161d84

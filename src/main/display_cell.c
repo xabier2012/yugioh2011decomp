@@ -23,11 +23,11 @@ BOOL gWaitForCellPalette;
 void func_0201d094(void) {}
 
 BOOL Display_IsCellAnimationActive(const NNSG2dCellAnimation *animation) {
-    return animation->active;
+    return animation->controller.active;
 }
 
 void Display_SetCellAnimationActive(NNSG2dCellAnimation *animation, BOOL active) {
-    animation->active = active;
+    animation->controller.active = active;
 }
 
 void Display_SetCellFrame(NNSG2dCellAnimation *animation, u16 frame) {
@@ -35,11 +35,11 @@ void Display_SetCellFrame(NNSG2dCellAnimation *animation, u16 frame) {
 }
 
 void Display_SetCellFrameTime(NNSG2dCellAnimation *animation, s32 time) {
-    animation->frameTime = time;
+    animation->controller.frameTime = time;
 }
 
 u16 Display_GetCellFrameCount(const NNSG2dCellAnimation *animation) {
-    return animation->sequence->frameCount;
+    return animation->controller.sequence->frameCount;
 }
 
 s32 Display_GetObjectLayer(s32 display) {
@@ -123,9 +123,9 @@ DisplaySprite *Display_DrawCellAnimation(s32 display, NNSG2dCellAnimation *anima
     }
     count = NNS_G2dMakeCellToOams(gCellObjects, ARRAY_COUNT(gCellObjects), cell, matrix,
                                    position, affineIndex, doubleSize);
-    type = animation->sequence->type & 0xFF;
+    type = animation->controller.sequence->type & 0xFF;
     frame = NNS_G2dGetAnimCtrlCurrentElement(animation);
-    NNS_G2dInitSRTControl(animation->transform, 1);
+    NNS_G2dInitSRTControl(&animation->transform, 1);
     if (matrix != NULL) {
         MtxFx22 identity;
         fx32 sine = data_0209d568[0];

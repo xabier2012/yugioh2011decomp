@@ -1,4 +1,4 @@
-"""Run the linked Memory Mini Game level, tile rules and drawing with random and sprite calls intercepted."""
+"""Run memory game rules, movement and drawing with prepared slots and intercepted output calls."""
 
 import argparse
 import struct
@@ -11,7 +11,10 @@ from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_AR
 
 class Board(Machine):
     def __init__(self, root):
-        super().__init__(root, duel=False, hooks=["rand", "MemoryGame_DrawCell", "func_0203ed70"])
+        self.setup_hooks = ("MemoryGame_DealTiles", "func_ov042_02161204", "Card_GetFrame",
+                            "MemoryTile_LoadCard", "func_ov042_02160e48")
+        super().__init__(root, duel=False, hooks=["rand", "MemoryGame_DrawCell", "func_0203ed70",
+                                                "func_02034b80", "NNS_G2dInitCellAnimation", *self.setup_hooks])
         start, size, bss = overlays((root / "yugioh2011_eur.nds").read_bytes())["ov042"][1:4]
         image = (root / "build/arm9_ov042.bin").read_bytes()
         expect("overlay size", len(image), size)
@@ -19,7 +22,14 @@ class Board(Machine):
         self.draws = []
 
     def hook(self, cpu, pc, size, name):
-        if name == "MemoryGame_DrawCell":
+        if name in self.setup_hooks:
+            cpu.reg_write(UC_ARM_REG_R0, 0)
+        elif name == "NNS_G2dInitCellAnimation":
+            dest, seq, bank = (cpu.reg_read(reg) for reg in ARGS[:3])
+            self.events.append((dest, seq, bank, bytes(cpu.mem_read(dest, 0x58))))
+        elif name == "func_02034b80":
+            self.events.append(("cue", *(cpu.reg_read(reg) for reg in ARGS)))
+        elif name == "MemoryGame_DrawCell":
             stack = cpu.mem_read(cpu.reg_read(UC_ARM_REG_SP), 28)
             self.events.append((*[cpu.reg_read(reg) for reg in ARGS], *struct.unpack("<7I", stack)))
         elif name == "func_0203ed70":
@@ -94,6 +104,84 @@ def tiles(board, ticks):
     expect("hints do not flip tiles", board.run("CountHidden", 1), 5)
 
 
+def movement(board, order):
+    """Start with prepared slots. Run the linked position table, motion and draw dispatcher."""
+    cpu = board.cpu
+    start = SCRATCH + 0x470
+    back = SCRATCH + 0x2000
+    for missing in ((), (1, 6)):
+        cpu.mem_write(SCRATCH, bytes(0x1000))
+        cpu.mem_write(SCRATCH + 0x2FC, struct.pack("<I", back))
+        slots = [i for i in range(9) if i not in missing]
+        for i in slots:
+            cpu.mem_write(start + i * 0xA4 + 4, struct.pack("<I", 1))
+        expect("start board", board.run("StartBoard"), 1)
+        arrivals = slots if order == "forward" else slots[::-1]
+        for i in range(9):
+            tile = start + i * 0xA4
+            expect("owner and affine index", struct.unpack("<2I", cpu.mem_read(tile + 0x40, 8)), (SCRATCH, i))
+            move = struct.unpack("<8i", cpu.mem_read(tile + 0x20, 32))
+            if i in missing:
+                expect("no motion in the gap", move, (0,) * 8)
+                continue
+            x, y = 146 + i % 3 * 40, 56 + i // 3 * 51
+            delay = 10 * arrivals.index(i)
+            expect(f"deal slot {i}", move, (1, delay, 128, -64, x, y, 15, 0))
+
+        # State 10 skips the entire update. State 11 advances each tile before drawing it.
+        board.events.clear()
+        cpu.mem_write(SCRATCH + 0xA60, struct.pack("<I", 10))
+        board.call("func_ov042_02160294", SCRATCH, thumb=False)
+        expect("before entry", board.events, [])
+        cpu.mem_write(SCRATCH + 0xA60, struct.pack("<I", 11))
+        for tick in range(1, 10 * (len(slots) - 1) + 18):
+            board.events.clear()
+            board.call("func_ov042_02160294", SCRATCH, thumb=False)
+            events = []
+            for i in slots:
+                tile = start + i * 0xA4
+                elapsed = tick - 10 * arrivals.index(i)
+                if elapsed == 1:
+                    events.append(("cue", 98, 0xFFFFFFFF, 0, 1))
+                step = min(15, max(0, elapsed))
+                x = 128 + (18 + i % 3 * 40) * step // 15 if step else 0
+                y = -64 + (120 + i // 3 * 51) * step // 15 if step else 0
+                events.append((SCRATCH, 2, back, 0, x, y & 0xFFFFFFFF, 1, 1, 0, 2 << 9, i))
+                moving, wait = struct.unpack("<2i", cpu.mem_read(tile + 0x20, 8))
+                expect("delay and completion", (moving, wait), (int(elapsed <= 15), max(0, -elapsed)))
+            expect(f"entry tick {tick}", board.events, events)
+
+    # Move a settled tile again. X alone selects both current coordinates.
+    board.call("MemoryTile_Move", start, 10000, 0, 129, 25, 5, 0, thumb=False)
+    for tick in range(1, 7):
+        board.events.clear()
+        board.call("MemoryTile_Update", start, thumb=False)
+        expect("one new cue", board.events, [("cue", 98, 0xFFFFFFFF, 0, 1)] if tick == 1 else [])
+        step = min(5, tick)
+        expect("negative displacement truncates toward zero", struct.unpack("<2i", cpu.mem_read(start + 12, 8)),
+               (146 - 17 * step // 5, 56 - 31 * step // 5))
+
+
+def load_face(board):
+    """Inspect the copied animation at the SDK boundary, before its controller is reset."""
+    cpu = board.cpu
+    tile = SCRATCH + 0x470
+    bank, sequences, cells, face = (SCRATCH + 0x2000 + i * 0x100 for i in range(4))
+    data = bytes(range(0x58))
+    cpu.mem_write(face, data)
+    cpu.mem_write(bank, struct.pack("<HHI", 2, 0, sequences))
+    cpu.mem_write(SCRATCH + 0x2F4 + 14 * 20, struct.pack("<3I", bank, cells, face))
+    cpu.mem_write(tile, struct.pack("<I", 14))
+    board.call("MemoryTile_SetOwner", tile, SCRATCH, 3, thumb=False)
+    before = cpu.mem_read(tile, 0x4C)
+    board.events.clear()
+    board.call("MemoryTile_LoadFace", tile, thumb=False)
+    board.call("MemoryTile_InitAnimation", tile, 1, thumb=False)
+    expect("face and alternate sequence", board.events,
+           [(tile + 0x4C, sequences + i * 16, cells, data) for i in range(2)])
+    expect("unchanged tile state", cpu.mem_read(tile, 0x4C), before)
+
+
 def rendering(board, ticks, steady):
     """Check all arguments to the cell renderer, including the first back after a hint."""
     tile = SCRATCH + 0x470
@@ -150,6 +238,7 @@ def main():
     parser.add_argument("--bonus", action="store_true", help="expect one extra level before the cap")
     parser.add_argument("--ticks", type=int, default=180, help="expected positive reveal duration")
     parser.add_argument("--steady-hint", action="store_true", help="expect faces on every positive tick")
+    parser.add_argument("--deal-order", choices=("forward", "reverse"), default="forward")
     args = parser.parse_args()
     if not 0 < args.ticks <= 0x7FFFFFFF:
         parser.error("--ticks must be a positive signed word")
@@ -158,6 +247,9 @@ def main():
     tiles(board, args.ticks)
     if args.ticks > 1024:
         print("Long hint: sampling the first and last two drawing ticks")
+    load_face(board)
+    movement(board, args.deal_order)
+    print(f"Memory movement OK: {args.deal_order} deal, gaps, signed offsets and one cue per move")
     rendering(board, args.ticks, args.steady_hint)
     print(f"Memory drawing OK: flip, DP, three prizes, {'steady' if args.steady_hint else 'blinking'} hints and backs")
     print(f"{args.link} OK: 256 results, cache, ordered pair, three tile counts, "

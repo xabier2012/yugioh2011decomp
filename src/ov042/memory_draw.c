@@ -1,9 +1,11 @@
-// Memory board tile rendering and the timed hint on a hidden tile.
+// Memory board tile movement, animation and drawing.
 #pragma optimize_for_size off
 
 #include "ov042/memory_game.h"
 #include "display_sprites.h"
+#include "sound.h"
 
+#define MEMORY_MOVE_CUE 98
 #define MEMORY_BACK 0
 #define MEMORY_PRIZE_ART 2
 #define MEMORY_KEEP_FRAME (-1)
@@ -15,6 +17,84 @@ void MemoryGame_DrawCell(MemoryGame *game, s32 display, NNSG2dCellAnimation *ani
                          s32 x, s32 y, s32 bucket, s32 priority, s32 tileOffset, s32 paletteOffset,
                          s32 affineIndex);
 void func_0203ed70(NNSG2dCellAnimation *animation);
+
+void MemoryTile_SetOwner(MemoryTile *tile, MemoryGame *game, s32 index)
+{
+    tile->game = game;
+    tile->affineIndex = index;
+}
+
+void MemoryTile_Move(MemoryTile *tile, s32 x, s32 y, s32 toX, s32 toY, s32 ticks, s32 delay)
+{
+    if (x == MEMORY_CURRENT_POSITION) {
+        tile->startX = tile->x;
+        tile->startY = tile->y;
+    } else {
+        tile->startX = x;
+        tile->startY = y;
+    }
+    tile->targetX = toX;
+    tile->targetY = toY;
+    tile->moveDuration = ticks;
+    tile->moveTick = 0;
+    tile->moveDelay = delay;
+    tile->moving = TRUE;
+    tile->moveCuePlayed = FALSE;
+}
+
+__declspec(noinline) void MemoryTile_InitAnimation(MemoryTile *tile, s32 sequence)
+{
+    const NNSG2dCellDataBank *cells = tile->game->graphics[tile->kind].cellBank;
+    const NNSG2dAnimSequenceData *seq =
+        NNS_G2dGetAnimSequenceByIdx(tile->game->graphics[tile->kind].animBank, sequence);
+
+    NNS_G2dInitCellAnimation(&tile->animation, seq, cells);
+}
+
+void MemoryTile_LoadFace(MemoryTile *tile)
+{
+    const NNSG2dCellAnimation *face = tile->game->graphics[tile->kind].animation;
+
+    tile->animation.controller = face->controller;
+    tile->animation.cell = face->cell;
+    tile->animation.bank = face->bank;
+    tile->animation.unk_38 = face->unk_38;
+    tile->animation.transform = face->transform;
+    MemoryTile_InitAnimation(tile, 0);
+}
+
+void MemoryTile_Update(MemoryTile *tile)
+{
+    MemoryTile_UpdateMovement(tile);
+}
+
+__declspec(noinline) void MemoryTile_UpdateMovement(MemoryTile *tile)
+{
+    s32 dx;
+    s32 dy;
+
+    if (tile->moving != TRUE) {
+        return;
+    }
+    if (tile->moveDelay != 0) {
+        tile->moveDelay--;
+        return;
+    }
+    if (!tile->moveCuePlayed) {
+        func_02034b80(MEMORY_MOVE_CUE, -1, 0, 1);
+        tile->moveCuePlayed = TRUE;
+    }
+    dx = tile->targetX - tile->startX;
+    dy = tile->targetY - tile->startY;
+    // The target is drawn for one tick before the move finishes.
+    if (++tile->moveTick > tile->moveDuration) {
+        tile->moveTick = tile->moveDuration;
+        tile->moving = FALSE;
+    }
+
+    tile->x = dx * tile->moveTick / tile->moveDuration + tile->startX;
+    tile->y = dy * tile->moveTick / tile->moveDuration + tile->startY;
+}
 
 void MemoryTile_Draw(MemoryTile *tile)
 {

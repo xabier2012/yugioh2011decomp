@@ -113,6 +113,14 @@ def tile_centers(crc):
                  for y in (246, 297, 348) for x in (146, 186, 226))
 
 
+def check_deal_order(samples, order):
+    """Compare the two corners while the deal is still in progress."""
+    leads = [first for first, last in samples if first != last]
+    expect("at least two partial board samples", len(leads) >= 2, True)
+    expect("top left before bottom right", leads, [order == "forward"] * len(leads))
+    print(f"Memory test: {order} deal, {len(leads)} partial boards", flush=True)
+
+
 def visible_hints(centers, kinds):
     # During a blink the same three slots are empty instead of face up.
     changed = tuple(i for i in range(1, 9) if kinds[i] != 5 and centers[i] != CARD_BACK)
@@ -279,7 +287,7 @@ RAVINE_TARGETS = {0x4C47456A: "darkspear", 0x277477B7: "dux"}
 def play(root, count, value, first_spell=None, fossil_target=None, ravine_target=None, *, salida=False,
          after_win=None, memory_stars=1, prize_row=None, collect=False, clear_pairs=None, save_next=False,
          fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume=None,
-         hint_display=None, banish_target=False, summon_turn=None):
+         hint_display=None, banish_target=False, summon_turn=None, deal_order=None):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     spells = SALIDA_SPELLS if salida else SPELLS
@@ -309,6 +317,10 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
         def advance(delay, key="A"):
             time.sleep(delay)
             press(user, hwnd, key, 0.13)
+
+        if deal_order and phase in ("memory stars", "dealt board"):
+            centers = tile_centers(crc)
+            samples.append((centers[0] == CARD_BACK, centers[-1] == CARD_BACK))
 
         if phase == "Continue":
             if crc(STEPS[0][1]) == STEPS[0][2]:
@@ -664,6 +676,8 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 samples.append(tuple(centers[i] for i in hinted))
         elif phase == "dealt board":
             if crc((126, 220, 246, 378)) == 0x02CCF402 and crc((10, 357, 101, 374)) == 0xA76955BA:
+                if deal_order:
+                    check_deal_order(samples, deal_order)
                 time.sleep(1.45)
                 tap_tile(user, hwnd, slots[pair][0])
                 phase = "present card"
@@ -755,7 +769,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
 def check(emulator, link, rom, save, count, value, first_spell=None, fossil_target=None, ravine_target=None, *,
           salida=False, after_win=None, memory_stars=1, prize_row=None, board=None, multiplier=1, clear_pairs=None, save_next=False,
           fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume_next=None,
-          hint_display=None, banish_target=False, summon_turn=None):
+          hint_display=None, banish_target=False, summon_turn=None, deal_order=None):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -770,7 +784,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
         play(root, count, value, first_spell, fossil_target, ravine_target, salida=salida,
              after_win=after_win, memory_stars=memory_stars, prize_row=prize_row, collect=board is not None,
              clear_pairs=clear_pairs, save_next=save_next, fusion_top=fusion_top, prefer_dragon=prefer_dragon,
-             reply=reply, set_only=set_only, return_target=return_target, summon_turn=summon_turn,
+             reply=reply, set_only=set_only, return_target=return_target, summon_turn=summon_turn, deal_order=deal_order,
              resume=HINT_KINDS if hint_display else None, hint_display=hint_display, banish_target=banish_target)
         if hint_display:
             print(f"{link} melonDS OK: Salida Noula, {hint_display} display, three hints hidden again")
@@ -832,6 +846,7 @@ def main():
     parser.add_argument("link", type=Path)
     parser.add_argument("--after-win", choices=("memory", "shop", "reply"), help="win against Salida with a five-card test deck")
     parser.add_argument("--multiplier", type=int, choices=range(1, 10), help="expected base reward with --collect")
+    parser.add_argument("--deal-order", choices=("forward", "reverse"), help="check the first corner during --collect")
     play_board = parser.add_mutually_exclusive_group()
     play_board.add_argument("--hint-display", choices=("blink", "steady"), help="sample a prepared hint after one win")
     play_board.add_argument("--collect", action="store_true", help="also play a pair and verify the saved prize")
@@ -869,6 +884,8 @@ def main():
         parser.error("--fusion-top requires --salida --first-spell fusion")
     if args.memory_stars is not None and args.after_win != "memory":
         parser.error("--memory-stars requires --after-win memory")
+    if args.deal_order and not args.collect:
+        parser.error("--deal-order requires --collect")
     if args.multiplier is not None and not args.collect:
         parser.error("--multiplier requires --collect")
     if args.resume_next and (not args.save_next or args.clear_pairs != 3):
@@ -916,7 +933,7 @@ def main():
         check(args.emulator, args.link, args.rom or base, save, 3, 1240, salida=True,
               after_win=args.after_win, memory_stars=args.memory_stars or 1, prize_row=prize_row, board=board,
               multiplier=args.multiplier or 1, clear_pairs=args.clear_pairs, save_next=args.save_next,
-              resume_next=args.resume_next, hint_display=args.hint_display)
+              resume_next=args.resume_next, hint_display=args.hint_display, deal_order=args.deal_order)
         return
     reply = None
     if args.reply_rom:

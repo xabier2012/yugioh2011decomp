@@ -10,6 +10,7 @@
 #include "display_target.h"
 #include "file.h"
 #include "functions.h"
+#include "sound.h"
 #include "registers.h"
 #include "save.h"
 #include "variables.h"
@@ -37,9 +38,6 @@
 #define OBJ_AFFINE_DOUBLE     0x300
 #define OBJ_MODE_BITMAP       3
 #define OBJ_TILE_MASK         0x3FF
-
-// The sound driver still uses the original object.
-s32 func_02034b80(s32 cue, s32 channel, s32 arg2, s32 arg3);
 
 // The duel display reads a stored zero back as the card back ID.
 s32 CardInfo_GetCardId(void)

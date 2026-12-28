@@ -101,10 +101,18 @@ typedef struct {
     /* 0x18 */ u32 unk_18;
     /* 0x1C */ const NNSG2dAnimSequenceData *sequence;
     /* 0x20 */ u8 unk_20[0x10];
+} NNSG2dAnimController;
+
+typedef struct {
+    /* 0x00 */ u32 unk_00[7];
+} NNSG2dCellTransform;
+
+typedef struct {
+    /* 0x00 */ NNSG2dAnimController controller;
     /* 0x30 */ const NNSG2dCellData *cell;
     /* 0x34 */ const NNSG2dCellDataBank *bank;
     /* 0x38 */ u32 unk_38;
-    /* 0x3C */ u8 transform[0x1C];
+    /* 0x3C */ NNSG2dCellTransform transform;
 } NNSG2dCellAnimation;
 
 BOOL NNS_G2dGetUnpackedCellBank(void *file, NNSG2dCellDataBank **out);

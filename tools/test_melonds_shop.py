@@ -103,6 +103,16 @@ def test_summon_turn_requires_typhoon(tmp_path, monkeypatch, capsys):
     assert "require the Typhoon draw" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("order", ["forward", "reverse"])
+def test_deal_order_needs_consistent_partial_boards(order):
+    left = order == "forward"
+    lead, wrong = (left, not left), (not left, left)
+    shop.check_deal_order([(False, False), lead, lead, (True, True)], order)
+    for samples in ([(True, True)], [lead], [lead, wrong], [wrong, wrong]):
+        with pytest.raises(SystemExit):
+            shop.check_deal_order(samples, order)
+
+
 def test_tile_taps_keep_their_screen_coordinates(monkeypatch):
     tap = Mock()
     monkeypatch.setattr(shop, "tap_screen", tap)
@@ -112,6 +122,8 @@ def test_tile_taps_keep_their_screen_coordinates(monkeypatch):
 
 
 @pytest.mark.parametrize("extra", [
+    ["--deal-order", "forward"],
+    ["--deal-order", "reverse", "--clear-pairs", "3"],
     ["--multiplier", "2"],
     ["--prizes", "--multiplier", "2"],
     ["--collect", "--multiplier", "0"],
@@ -149,6 +161,8 @@ def test_collection_requires_memory(monkeypatch, route):
     ([], False, False),
     (["--prizes"], True, False),
     (["--collect"], True, True),
+    (["--collect", "--deal-order", "forward"], True, True),
+    (["--collect", "--deal-order", "reverse"], True, True),
     (["--hint-display", "steady"], True, True),
     (["--hint-display", "blink"], True, True),
     (["--clear-pairs", "2"], True, True),
@@ -170,6 +184,7 @@ def test_board_options_resume_a_board(tmp_path, monkeypatch, flags, show, resume
     monkeypatch.setattr(shop, "check", check)
     shop.main()
     assert deal.call_count == int(resume)
+    assert check.call_args.kwargs["deal_order"] == (flags[-1] if "--deal-order" in flags else None)
     assert check.call_args.kwargs["hint_display"] == (flags[1] if "--hint-display" in flags else None)
     if "--hint-display" in flags:
         assert deal.call_args.kwargs == {"hint": True}

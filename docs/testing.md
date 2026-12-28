@@ -42,6 +42,10 @@ selection. Use the fixed-deal shop test to compare the first spell.
 For [overlay 42](formats/rpg_ws.md#change-the-memory-game-level-and-hints),
 run `check_memory_game.py` on the affected link. Use `check_melonds_shop.py`
 with `--after-win memory` to check the stars after a win against Salida.
+For the [tile entrance](formats/rpg_ws.md#reverse-the-memory-tile-entrance),
+pass `--deal-order forward` or `--deal-order reverse` to both checks
+and add `--collect` in melonDS. ARM checks coordinates on each update.
+The emulator compares the two corners and verifies the saved prize.
 For [hint drawing](formats/rpg_ws.md#keep-memory-hints-visible-between-ticks),
 add `--hint-display blink` or `--hint-display steady` to the one-win
 melonDS check. Use `--steady-hint` in ARM when blinking is disabled.

@@ -4144,6 +4144,57 @@ Frame sampling cannot measure the exact duration. Use the ARM command
 for that. Restore the 180-tick constant, remove both loops and the
 `fresh` local, and run `ninja sha1 mod`.
 
+### Reverse the memory tile entrance
+
+The original board fills from the top left. To start at the bottom
+right, change the order in which the game schedules moves. Keep the
+tile assignments and the coordinates of the nine touch targets intact.
+
+Check the original first.
+
+```sh
+ninja sha1 mod
+python tools/check_memory_game.py build/eur/mod --deal-order forward
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --after-win memory --collect --deal-order forward
+```
+
+In [MemoryGame_StartBoard](../../src/ov042/memory_board.c), find the
+loop over `slot` immediately after `delay = 0`. Replace just the loop
+header with the following. Keep `slot` signed so it stops below zero.
+
+```c
+    for (slot = MEMORY_TILE_COUNT - 1; slot >= 0; slot--) {
+```
+
+```sh
+ninja mod
+python tools/check_memory_game.py build/eur/mod --deal-order reverse
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --after-win memory --collect --deal-order reverse
+```
+
+Both orders start at (128, −64). Each visible tile takes 15 updates
+to reach its target. The next one starts ten updates later, even on
+a resumed board with gaps. [MemoryTile_UpdateMovement](../../src/ov042/memory_draw.c)
+plays cue 98 once per move and clears the moving flag on the update
+after arrival. For moves that start on the board, passing
+`MEMORY_CURRENT_POSITION` as the starting x uses both current coordinates.
+
+The [ARM check](../../tools/check_memory_game.py) supplies occupied
+slots and intercepts the sound and drawing calls. It checks every
+position passed to the renderer on full and partial boards, then moves
+a tile back using signed division. Running the forward check on the
+reversed build should fail on the delay for slot 0.
+
+The [melonDS check](../../tools/check_melonds_shop.py) wins against
+Salida with a prepared hand and resumes the same nine tiles. It samples
+which of the two opposite corners fills first, waits for the full
+board, taps the original top-left pair and surrenders. Check the saved
+prize count in the output. Screen sampling distinguishes the two
+orders without measuring the exact duration of each move.
+
+Restore `for (slot = 0; slot < MEMORY_TILE_COUNT; slot++) {` and
+run `ninja sha1 mod` and the forward ARM check again.
+
 ### Keep memory hints visible between ticks
 
 In [memory_draw.c](../../src/ov042/memory_draw.c), change

@@ -4,6 +4,7 @@
 #include "ov003/duel_traps.h"
 
 #include "functions.h"
+#include "ov003/duel_field_value.h"
 #include "variables.h"
 
 typedef struct {
@@ -12,14 +13,7 @@ typedef struct {
     /* 0x74 */ s32 keptSlot;
 } DuelEffectDispatch;
 
-typedef struct {
-    /* 0x00 */ u8 unk_00[6];
-    /* 0x06 */ u16 coinBits;
-    /* 0x08 */ u16 coinMatchCount;
-} DuelSelectionResult;
-
 extern DuelEffectDispatch gDuelEffectDispatch;
-extern DuelSelectionResult gDuelSelectionResult;
 extern s32 Duel_DiscardHandCard(s32 side, s32 index, BOOL flag);
 extern void Duel_RequestChoice(s32 side, s32 cid, s32 kind);
 extern void Duel_RequestCoinToss(s32 side, s32 slot, s32 cid, s32 count, u32 answer);
@@ -39,10 +33,8 @@ typedef struct {
 extern DuelFieldSelection gDuelFieldSelection;
 extern s32 Duel_CountEffectTargets(DuelEffectSource *source);
 extern void Duel_ShowSelectionPrompt(s32 side, s32 message);
-extern BOOL Duel_CheckEffectTarget(DuelEffectSource *source, s32 side, s32 slot);
 extern void Duel_RequestFieldTarget(s32 side, s32 cid, s32 flags, DuelTargetFilter filter);
 extern BOOL Duel_HasFieldSelection(void);
-extern void Duel_QueueSlotEffect(s32 side, s32 slot, s32 cid, s32 effect, s32 instance);
 extern void Duel_SendFieldMaskToGraveyard(DuelEffectSource *source, u32 mask);
 extern BOOL Duel_SendHandCardToGraveyard(s32 side, const DuelHandEntry *card, u32 flags);
 extern void Duel_QueuePlayerEffect(s32 side, s32 cid, s32 effect, s32 instance);

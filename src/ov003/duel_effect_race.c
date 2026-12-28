@@ -11,9 +11,9 @@
 typedef struct {
     /* 0x00 */ u8 unk_00[0x24];
     /* 0x24 */ u16 choice;
-} DuelSelectionResult;
+} DuelRaceSelection;
 
-extern DuelSelectionResult data_ov003_0229de54;
+extern DuelRaceSelection data_ov003_0229de54;
 
 BOOL Duel_SelectEffectRace(DuelEffectSource *source)
 {

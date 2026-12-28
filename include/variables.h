@@ -311,6 +311,14 @@ typedef struct {
     /* 0x0C */ s32 lpAdjustment;
 } DuelResponseState;
 
+typedef struct {
+    /* 0x00 */ u8 unk_00[6];
+    /* 0x06 */ u16 coinBits;
+    /* 0x08 */ u16 coinMatchCount;
+} DuelSelectionResult;
+
+extern DuelSelectionResult gDuelSelectionResult;
+
 extern DuelResponseState gDuelResponse;
 
 extern DuelState gDuelState;

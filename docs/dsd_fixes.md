@@ -415,7 +415,7 @@ goes to the exit at 0x02006E16. The back edge at 0x02006E12 goes
 to 0x02006328. All nine four-byte displacements match the compiled
 object before linking. Its 16 external calls and six address literals
 retain their relocations. The [shift checks](shift.md#repeat-the-relocation-test)
-now cover 160,882 relocations per layout.
+now cover 161,234 relocations per layout.
 
 Other functions in main with internal call relocations include
 `CardInfo_DrawPanel` (1),
@@ -1616,6 +1616,30 @@ pointers at 0x02280888 (effect row 365) and 0x0226DDEC (index 75 from
 0x0226DCC0) both point to `Duel_ResolveLastTurn` with bit zero set.
 See the [linked execution check](shift.md#last-turn-and-the-replay-result)
 for the observed stages and the limits of the supplied request.
+
+### Field target effects and command 53
+
+Preview with `-n`, then run
+`python tools/dsd_fix.py merge-function ov003 0x022087b4 0x02208848`.
+The original placeholder covers a 148-byte Thumb callback including
+its literal pool. Add Thumb entries at 0x021C47CC (72 bytes),
+0x022078FC (10), 0x02207908 (192) and 0x022079C8 (62). Keep two
+bytes of padding after each short function ending at a halfword boundary.
+The three C units have 15 relocations, including the selection result
+at 0x02208844. The compiler and delinked objects agree on every target.
+
+The new records restore 352 Thumb calls in overlay 3. Scan the original
+text for calls to 0x021C479C, 0x021C47CC, 0x022078FC, 0x02207908,
+0x022079C8 and 0x022087B4. Including existing records, the counts
+are 362, 65, 10, 7, 5 and 1. Also check the outgoing calls in the
+three units. The [Piaano test](../tools/check_piaano.py) checks
+the direct call at 0x02209482, 27 table pointers and the literal
+at 0x02315294 in overlay 5 after moving the callback.
+
+For mod placement, round each input text section up to four bytes
+before summing. The three choice routines occupy 268 bytes rather
+than the 264 bytes of instructions. Ignoring either gap would move
+the unit even in an unedited mod.
 
 ### Resized duel choices
 

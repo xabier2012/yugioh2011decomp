@@ -124,6 +124,13 @@ in melonDS. The ARM test checks both players, ties, flags and masked
 slots in a separate controller. The emulator checks the effect message,
 the deck and the graveyard count. Keep the scoring code unchanged.
 
+For [Piaano and command 53](shift.md#change-the-type-registered-by-piaano),
+run `python tools/check_piaano.py build/eur/mod`. Use `--piaano-zombie` for
+the example edit. Include `shift-ov003` and `shift-ov005` when testing
+table and AI references. For shared queue changes also run
+`python tools/check_last_turn.py build/eur`. These checks use ARM with
+prepared inputs. The Last Turn replay does not exercise Piaano.
+
 For [field type masks and Rivalry](shift.md#let-laquari-count-as-a-machine),
 run `python tools/check_field_race.py build/eur/mod`. Add
 `--laquari-machine` for the extra type and `--machine-zombie` when

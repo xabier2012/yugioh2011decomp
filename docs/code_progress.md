@@ -79,6 +79,8 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x0224B9F0–0x0224BA14, 0x0225965C–0x02259878, 0x02259A0C–0x02259A4E, 0x0225A238–0x0225A8B4 | Game | The type 8 setter, selection dispatcher, job setup and the predicates and updates for jobs 6 and 7. See the [recovered Thumb calls](dsd_fixes.md#overlay-3-hand-selection). |
 | Overlay 3 | 0x021AC620–0x021AC798, 0x021B1EE8–0x021B1F7C | Game | [Field order](../src/ov003/duel_field_order.c) and [graveyard race](../src/ov003/duel_graveyard_race.c) use both players’ slots. The active card check at 0x021ABFA8 also links from C. |
 | Overlay 3 | 0x022345F4–0x02234634, 0x02236618–0x022366A8, 0x0225BE1C–0x0225BE2C | Game | [Store choices](../src/ov003/duel_effect_choice.c), [select a type](../src/ov003/duel_effect_race.c) and [request the prompt](../src/ov003/duel_race_request.c). Three units with ten relocations. |
+| Overlay 3 | 0x021B88F0–0x021B8D78 | Game | Resolve the base type, field sources and linked effects. [Piaano](shift.md#change-the-type-registered-by-piaano) wins at equal order. The resolver remains delinked. |
+| Overlay 3 | 0x022078FC–0x02207A06, 0x022087B4–0x02208848 | Game | [Filter choices or scan both fields](../src/ov003/duel_choice_queue.c) and [resolve the effect value](../src/ov003/duel_choice_effect.c). |
 | Overlay 3 | 0x021B8D78–0x021B8E48 | Game | [Field type readers](../src/ov003/duel_field_race.c), the mask and membership test. Four functions in 208 bytes. |
 | Overlay 3 | 0x021BE254–0x021BE2D8, 0x021C7CAC–0x021C7D10 | Game | The [handler](../src/ov003/duel_field_value.c) and [two producers](../src/ov003/duel_field_value_queue.c) of command 57 set or add to the effect value of a field slot. |
 | Overlay 3 | 0x021B104C–0x021B109C, 0x021B2010–0x021B2094, 0x021B93CC–0x021B940C, 0x021BC4B8–0x021BC918, 0x021BE63C–0x021BE83C, 0x021C1C38–0x021C1CF0 | Game | Commands 62, 40 and 83 move a card, identify a choice or change hand visibility. Helpers append to the graveyard, compact a hand and set or clear player flags. |
@@ -122,7 +124,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x0219C528–0x0219C534, 0x0219CA28–0x0219CAE4, 0x0219CBB8–0x0219CCBC, 0x021A220C–0x021A23E0, 0x021A25E8–0x021A2616 | Game | Five functions, 974 bytes. Resolve the saved record and locate a card by its encoded position, including the missing-card path. |
 | Overlay 3 | 0x021BF5E4–0x021BF884, 0x021C2580–0x021C2628, 0x021C2760–0x021C28B4, 0x0224BBB0–0x0224BBCC, 0x0225B160–0x0225B298 | Game | Six functions, 1,520 bytes. Commands 0x45, 0x49, 0x4A and 0x4B emit the insert and remove notifications. A separate state machine checks the duel query and emits 43. |
 | Overlay 3 | 0x021BFF88–0x021C01D0, 0x021C14C0–0x021C1520, 0x021C15B8–0x021C1794, 0x021CF834–0x021CF898 | Game | Queue the effect display and process commands 0x29, 0x2D and 0x10–0x12. The handler at 0x021BFF88 sends notifications 71 and 34. |
-| Overlay 3 | 0x0219F020–0x0219F03C, 0x0219F190–0x0219F230, 0x021BE044–0x021BE0B4, 0x021C479C–0x021C47CC, 0x021D2584–0x021D2598 | Game | Build and process command 0x35 for slot 11. Find a free ten-byte effect record and append it to the selected list. |
+| Overlay 3 | 0x0219F020–0x0219F03C, 0x0219F190–0x0219F230, 0x021BE044–0x021BE0B4, 0x021C479C–0x021C4814, 0x021D2584–0x021D2598 | Game | [Queue command 53](../src/ov003/duel_slot_effect.c) with or without a protection check and process it for slot 11. Find a free ten-byte effect record and append it to the selected list. |
 | Overlay 3 | 0x0224C46C–0x0224C4F4, 0x0224CD6C–0x0224D440, 0x02256C9C–0x02256CA0, 0x021A1238–0x021A1268, 0x021A1430–0x021A1460 | Game | [Phase availability](shift.md#phase-selection-and-playback) reads the duel state and tests the [slot 11 effect list](formats/cards.md#internal-ids). The phase 3 branch calls 0x02256C9C before enabling slot 5. |
 | Overlay 3 | 0x0216D23C–0x0216D24C, 0x0217A078–0x0217A0F4, 0x0217A664–0x0217A6F8, 0x02195254–0x02195598 | Game | Releasing a phase button calls the selector at 0x0217A664. It checks the lesson stage in mode 9 and resets the controls and field timers on acceptance. |
 | Overlay 3 | 0x0214C040–0x0214C1C8, 0x0219E59C–0x0219E964 | Game | The [duel action writer and reader](shift.md#phase-selection-and-playback) share a cursor and count. Replaying action 7 for the recorded player submits the same phase request. |
@@ -1873,6 +1875,15 @@ The six original cases 0x0E66–0x0E6B have zero card index in BYYP.
 The [Laquari example](shift.md#let-laquari-count-as-a-machine) adds a
 playable case. In a separate controlled check, a list entry for
 Symphonic Warrior Piaano at the same order as DNA Surgery wins the tie.
+
+[The choice test](../tools/check_piaano.py) starts at selection step 2
+with a field target. The second choice carries the type. The callback
+queues an effect for each valid target. Kinds below 6 use the card ID
+and normally check protection. From 6 up, the source must pass a field
+check and its packed field coordinates replace the card ID. The low
+nibble selects the path. Command 53 retains the full low byte of the
+effect in the high byte of its slot argument. The real queue registers
+Piaano as kind 3. The separate mask test uses a synthetic kind 1 node.
 
 [Rivalry of Warlords](../src/ov005/duel_ai_rivalry.c) is phase rule 455
 (zero-based) at 0x023944DC. With a second candidate it returns zero.

@@ -1,10 +1,13 @@
 """Check mod-only placement of independent duel routines."""
 
 import pytest
-from link_layout import MOVABLE_TEXT, move_resized_text
+from link_layout import MOVABLE_TEXT, move_resized_text, text_span
 
 LAYOUT = """        OV003_TEXT_START = .;
         duel_field_race.o(.text)
+        duel_slot_effect.o(.text)
+        duel_choice_queue.o(.text)
+        duel_choice_effect.o(.text)
         duel_effect_choice.o(.text)
         duel_effect_race.o(.text)
         duel_race_request.o(.text)
@@ -29,6 +32,13 @@ def test_resized_duel_text(name):
         move_resized_text(LAYOUT, name, 0)
     with pytest.raises(ValueError):
         move_resized_text(LAYOUT.replace(selector, "other.o(.text)"), name, size + 4)
+
+
+def test_choice_queue_alignment():
+    name = "duel_choice_queue.o"
+    assert text_span([10, 192, 62]) == MOVABLE_TEXT[name][1] == 268
+    assert move_resized_text(LAYOUT, name, text_span([10, 192, 62])) == LAYOUT
+    assert move_resized_text(LAYOUT, name, text_span([14, 192, 62])) != LAYOUT
 
 
 def test_combined_growth_preserves_code_order():

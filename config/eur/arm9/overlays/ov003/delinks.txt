@@ -42,6 +42,10 @@ src/ov003/duel_field_value.c:
     complete
     .text       start:0x021be254 end:0x021be2d8
 
+src/ov003/duel_slot_effect.c:
+    complete
+    .text       start:0x021c479c end:0x021c4814
+
 src/ov003/duel_field_value_queue.c:
     complete
     .text       start:0x021c7cac end:0x021c7d10
@@ -53,6 +57,14 @@ src/ov003/duel_last_turn_target.c:
 src/ov003/duel_last_turn.c:
     complete
     .text       start:0x021f591c end:0x021f5a1c
+
+src/ov003/duel_choice_queue.c:
+    complete
+    .text       start:0x022078fc end:0x02207a08
+
+src/ov003/duel_choice_effect.c:
+    complete
+    .text       start:0x022087b4 end:0x02208848
 
 src/ov003/duel_traps.c:
     complete

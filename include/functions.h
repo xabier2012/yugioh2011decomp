@@ -10,6 +10,7 @@
 
 #include "file.h"
 #include "heap.h"
+#include "ov003/duel_last_turn.h"
 #include "types.h"
 
 typedef struct KtNetAdHocContext KtNetAdHocContext;
@@ -24,7 +25,9 @@ void func_0205ad48(const void *source, u32 *identity);
 BOOL func_02036d28(s32 id);
 s32 Duel_FindHandInstance(s32 side, u32 instance);
 BOOL Duel_CanBanishFromGraveyard(s32 side, s32 owner);
+BOOL Duel_IsTargetProtectedFromSource(DuelEffectSource *source, s32 side, s32 slot);
 void func_ov003_021c3bc8(u16 command, u16 argument, u16 low, u16 high);
+BOOL Duel_CheckEffectTarget(DuelEffectSource *source, s32 side, s32 slot);
 s32 Overlay31_RunThreeStages(void);
 
 #endif // FUNCTIONS_H

@@ -58,7 +58,9 @@ and [command 57](shift.md#apply-dna-surgery-to-the-graveyard) link
 from C. [DNA Surgery](shift.md#change-the-type-declared-by-dna-surgery)
 now runs from the opening hand through the shared callback and a recorded
 duel. The [type mask and Rivalry rule](shift.md#let-laquari-count-as-a-machine)
-link from C. Recover the shared type calculation at 0x021B88F0 and
+link from C. [Piaano](shift.md#change-the-type-registered-by-piaano)
+now runs from the type prompt through command 53 to field checks.
+Recover the shared type calculation at 0x021B88F0 and
 trace how the AI updates the summary read at 0x023511FC.
 The writer is known for 0x0EB4, but its card index is zero. Keep the
 key separate from DNA Surgery until its source is established.

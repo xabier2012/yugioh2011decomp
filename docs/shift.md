@@ -5559,6 +5559,64 @@ Look for the message selecting the send effect, 33 cards left in the
 deck and two in the graveyard. The ARM check identifies both instances.
 Restore the constant, story setup, CSV row and build options as above.
 
+#### Change the type registered by Piaano
+
+Symphonic Warrior Piaano (0x246E) records a target and a type. You can
+change what the effect applies while keeping the player's answer intact.
+Start with the unmodified sources.
+
+```sh
+ninja mod
+python tools/check_piaano.py build/eur/mod
+```
+
+In [Duel_ResolveChoiceEffect](../src/ov003/duel_choice_effect.c),
+add the card header and separate Piaano from the other cases that use
+the second choice. Keep the original assignment for Drumss and its peers.
+
+```diff
++#include "card.h"
+ #include "variables.h"
+@@
+     case 0x246D: // Symphonic Warrior Drumss
++        value = source->choices[1];
++        break;
+     case 0x246E: // Symphonic Warrior Piaano
+         value = source->choices[1];
++        if (value == CARD_RACE_SEA_SERPENT) {
++            value = CARD_RACE_ZOMBIE;
++        }
+         break;
+```
+
+```sh
+ninja mod
+python tools/check_piaano.py build/eur/mod --piaano-zombie
+```
+
+The test starts on each side with a selected target and DNA Surgery
+set to Dragon at order 7. It supplies Sea Serpent through the local
+type prompt. The recorded answer and command 8 still contain 5.
+Command 53 now registers Zombie (2). The ten-byte list entry has
+kind 3 and the current order. A Machine answer still registers Machine.
+Drumss, Battle Tuned and Scrap Rage exercise the shared callback.
+
+| Order of Piaano | Original effective type | Edited effective type |
+| --- | --- | --- |
+| 0 or 6 | Dragon | Dragon |
+| 7 | Sea Serpent | Zombie |
+| 8 | Sea Serpent | Zombie |
+
+Piaano's base type stays Machine. Excluding field order 7 leaves the
+list value even at order 0. The comparison itself still comes from
+the original resolver. This ARM check exercises a prepared field and
+the real queue. Whether these effects can tie in a live duel is open.
+
+In the edited mod the callback grows from 148 to 160 bytes and moves
+to 0x0226C210. The next function stays at 0x02208848. The check without
+the flag now rejects command 53. Undo both edits, run `ninja mod sha1`
+and repeat the first check.
+
 #### Let Laquari count as a Machine
 
 A monster can satisfy more than one type check. Try giving Gladiator

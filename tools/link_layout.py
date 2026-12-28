@@ -82,6 +82,9 @@ def link_layout(script: str, shift: str | None) -> str:
 # across these units have relocations. This applies only to mod links.
 MOVABLE_TEXT = {
     "duel_field_race.o": ("OV003", 0xD0),
+    "duel_slot_effect.o": ("OV003", 0x78),
+    "duel_choice_queue.o": ("OV003", 0x10C),
+    "duel_choice_effect.o": ("OV003", 0x94),
     "duel_effect_choice.o": ("OV003", 0x40),
     "duel_effect_race.o": ("OV003", 0x90),
     "duel_race_request.o": ("OV003", 0x10),
@@ -104,6 +107,11 @@ def move_resized_text(script: str, name: str, size: int) -> str:
     return before + start + body + selector + "        . = ALIGN(4);\n" + end + after
 
 
+def text_span(sizes) -> int:
+    """MWLD aligns each Thumb function in these units to a four-byte boundary."""
+    return sum((size + 3) & ~3 for size in sizes)
+
+
 def include_new_sections(script: str, objects: Path) -> str:
     """Keep new globals in the same module as the compiled code that owns them."""
     from elftools.elf.elffile import ELFFile
@@ -117,7 +125,7 @@ def include_new_sections(script: str, objects: Path) -> str:
         with path.open("rb") as stream:
             elf = ELFFile(stream)
             if path.name in MOVABLE_TEXT:
-                size = sum(s.data_size for s in elf.iter_sections() if s.name == ".text")
+                size = text_span(s.data_size for s in elf.iter_sections() if s.name == ".text")
                 script = move_resized_text(script, path.name, size)
             for section in elf.iter_sections():
                 if section.name not in (".rodata", ".data", ".bss") or not section.data_size:

@@ -2006,6 +2006,21 @@ the old address and faulted during Salida's first decision.
 `check_ai_fusion_calls` checks the original records and the linked
 destinations after growth.
 
+### Duel result and pending download
+
+The [save dialog](arm9_main.md#shorten-the-choice-confirmation) reads
+two fields inside `gDuelSetup` at 0x020B878C. Fold both interior labels
+into the parent with `tools/dsd_fix.py fold-symbol main` and keep the
+field offsets as addends on all six loads.
+
+| Former label | Field | Load sites by overlay |
+| --- | --- | --- |
+| `data_020b8f6c` | `pendingDownload` (+0x7E0) | 7 at 0x0215527C, 18 at 0x021572C4 |
+| `data_020b8f1c` | `result` (+0x790) | 3 at 0x0214497C, 6 at 0x0215DF98, 7 at 0x02155280, 18 at 0x021572C8 |
+
+The main BSS layout stays the same. The dialog clears the pending
+request before testing the result or attempting to read a download.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

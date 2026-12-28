@@ -230,6 +230,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    from main and check the initial invitation separately in ARM.
    [Shorten the rematch wait](arm9_main.md#shorten-the-rematch-deadline)
    from 600 updates to 300 and check simultaneous replies.
+   [Shorten confirmation](arm9_main.md#shorten-the-choice-confirmation)
+   from 40 updates to 24 while preserving B and single-button notices.
    [Keep the previous trophy value](arm9_main.md#keep-the-trophy-value-on-a-decline)
    on a decline and check both display engines. Next, recover the
    inner queue reader and check the rematch prompt, trophy digits and

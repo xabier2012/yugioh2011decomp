@@ -861,8 +861,8 @@ from:0x02155158 kind:arm_call_thumb to:0x02015b80 module:main
 from:0x021551b4 kind:arm_call_thumb to:0x02015bbc module:main
 from:0x021551f0 kind:arm_call to:0x02034b80 module:main
 from:0x02155270 kind:load to:0x020b878c module:main
-from:0x0215527c kind:load to:0x020b8f6c module:main
-from:0x02155280 kind:load to:0x020b8f1c module:main
+from:0x0215527c kind:load to:0x020b878c add:0x7e0 module:main
+from:0x02155280 kind:load to:0x020b878c add:0x790 module:main
 from:0x02155284 kind:load to:0x020b6a88 module:main
 from:0x021552f8 kind:arm_call_thumb to:0x02015b80 module:main
 from:0x02155334 kind:arm_call_thumb to:0x02015bd4 module:main

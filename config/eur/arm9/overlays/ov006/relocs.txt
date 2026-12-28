@@ -1631,7 +1631,7 @@ from:0x0215df84 kind:load to:0x02258f6c module:overlay(6)
 from:0x0215df88 kind:load to:0x020b9132 module:main
 from:0x0215df8c kind:load to:0x020b9130 module:main
 from:0x0215df94 kind:load to:0x020b989f module:main
-from:0x0215df98 kind:load to:0x020b8f1c module:main
+from:0x0215df98 kind:load to:0x020b878c add:0x790 module:main
 from:0x0215dfa0 kind:load to:0x021d0e10 module:overlay(6)
 from:0x0215dfa4 kind:load to:0x020a2680 module:main
 from:0x0215dfb8 kind:arm_call to:0x02159d5c module:overlay(6)

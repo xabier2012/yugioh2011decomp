@@ -20,3 +20,7 @@ src/ov007/duel_trophy.c:
 src/ov007/duel_players.c:
     complete
     .text       start:0x021545c4 end:0x021546a8
+
+src/ov007/duel_dialog.c:
+    complete
+    .text       start:0x02154d44 end:0x02155288

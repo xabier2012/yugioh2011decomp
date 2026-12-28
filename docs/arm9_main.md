@@ -1006,6 +1006,40 @@ brightness registers. Live peer timing and rendering remain unverified.
 Remove the added lines, run `ninja sha1 mod` and repeat the original
 timer check without `--rematch-ticks`.
 
+#### Shorten the choice confirmation
+
+After a player chooses yes or no, the dialog blinks for 32 updates
+and slides away for eight. To send the answer sooner, open
+[duel_dialog.c](../src/ov007/duel_dialog.c) and change
+`DIALOG_CHOICE_BLINK_TICKS` from 32 to 16. This affects two-option
+questions handled by `DuelDialog_Update`, including both the initial
+invitation and rematches. Leave the notice and slide constants alone.
+A zero blink duration would skip the transition to the closing phase.
+
+```sh
+ninja mod
+python tools/check_rematch_timer.py build/eur/mod --choice-blink 16
+python tools/check_link_queue.py build/eur/mod --duel-menu
+```
+
+With A, a touch release or a timeout, the dialog now closes in 24
+updates after the choice. B still selects no and skips straight to the
+eight-update slide. The menu sends command 4 on the next update unless
+a remote decline takes priority. The 600-update deadline stays intact.
+The edited function grows from 1,280 to 1,288 bytes.
+
+The ARM check intercepts the radio, sound, touch input, button palette
+and save calls. It checks both scroll registers and both touch targets.
+A single-button notice still uses 32 blink updates. The save dialog
+consumes the one-based download request even on a failed read. For
+results 1, 2 and 3 it increments the corresponding byte at offsets
+0x5E through 0x60 in the downloaded duelist, stopping at 255. The check
+compares all 320 bytes passed to `Save_StoreDownload`. Persistence and
+timing between live peers remain unverified.
+
+Restore 32, run `ninja sha1 mod` and repeat the timer check without
+`--choice-blink`.
+
 #### Keep the trophy value on a decline
 
 In the two-player menu, a message can change the number beside the

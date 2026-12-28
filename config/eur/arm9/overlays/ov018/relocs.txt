@@ -1307,8 +1307,8 @@ from:0x021571e4 kind:arm_call_thumb to:0x02015bbc module:main
 from:0x02157220 kind:arm_call to:0x02034b80 module:main
 from:0x021572b4 kind:load to:0x020b878c module:main
 from:0x021572c0 kind:load to:0x02156db4 module:overlay(18)
-from:0x021572c4 kind:load to:0x020b8f6c module:main
-from:0x021572c8 kind:load to:0x020b8f1c module:main
+from:0x021572c4 kind:load to:0x020b878c add:0x7e0 module:main
+from:0x021572c8 kind:load to:0x020b878c add:0x790 module:main
 from:0x0215732c kind:arm_call_thumb to:0x02015b80 module:main
 from:0x02157358 kind:arm_call_thumb to:0x02015bd4 module:main
 from:0x02157374 kind:arm_call to:0x021574c8 module:overlay(18)

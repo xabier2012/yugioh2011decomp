@@ -110,7 +110,8 @@ typedef struct {
     /* 0x7B0 */ u32 unk_7B0;
     /* 0x7B4 */ u8 unk_7B4[0x7C4 - 0x7B4];
     /* 0x7C4 */ s32 requestOverlay31;
-    /* 0x7C8 */ u8 unk_7C8[0x7E4 - 0x7C8];
+    /* 0x7C8 */ u8 unk_7C8[0x7E0 - 0x7C8];
+    /* 0x7E0 */ s32 pendingDownload; // slot + 1, zero for none
     /* 0x7E4 */ s32 requestOverlay21;
 } DuelSetup; // at least 0x7E8 bytes
 

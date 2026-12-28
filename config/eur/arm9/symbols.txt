@@ -7308,7 +7308,6 @@ data_020b8bec kind:bss addr:0x020b8bec
 data_020b8c04 kind:bss addr:0x020b8c04
 data_020b8cd8 kind:bss addr:0x020b8cd8
 data_020b8ce4 kind:bss addr:0x020b8ce4
-data_020b8f1c kind:bss addr:0x020b8f1c
 data_020b8f36 kind:bss addr:0x020b8f36
 data_020b8f38 kind:bss addr:0x020b8f38
 data_020b8f3c kind:bss addr:0x020b8f3c
@@ -7320,7 +7319,6 @@ data_020b8f59 kind:bss addr:0x020b8f59
 data_020b8f5a kind:bss addr:0x020b8f5a
 data_020b8f5f kind:bss addr:0x020b8f5f
 data_020b8f60 kind:bss addr:0x020b8f60
-data_020b8f6c kind:bss addr:0x020b8f6c
 data_020b8f70 kind:bss addr:0x020b8f70
 data_020b8f8c kind:bss addr:0x020b8f8c
 data_020b8fd8 kind:bss addr:0x020b8fd8

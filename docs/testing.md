@@ -110,7 +110,10 @@ For [rematch eligibility](arm9_main.md#skip-rematches-in-link-mode-2), run
 `--no-mode2-rematch` on the edited link only. This skips packet delivery.
 For the [rematch timer](arm9_main.md#shorten-the-rematch-deadline), run
 `python tools/check_rematch_timer.py build/eur/mod`. Add
-`--rematch-ticks 300` only for the shorter deadline.
+`--rematch-ticks 300` only for the shorter deadline. For the
+[shorter confirmation](arm9_main.md#shorten-the-choice-confirmation),
+use `--choice-blink 16` instead. The same check exercises the slide,
+a last-moment decline, notices and download counters with simulated I/O.
 For [menu replies](arm9_main.md#ignore-invalid-duel-replies), use
 `python tools/check_link_queue.py build/eur --duel-menu` to skip
 unrelated queue tests. Add `--strict-reply` only on the edited link.

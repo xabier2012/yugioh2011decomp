@@ -502,8 +502,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    The [253 filename references](formats/cards.md#deck-filename-index)
    rebuild from CSV. ARM9 checks cover the referenced decks and 49 pairs.
    The [opening hand check](formats/cards.md#change-narumis-opening-hand) covers
-   two story encounters. The shop test reaches turn 1 against Narumi.
-   Check the second opponent and the return to the shop after the duel.
+   two story encounters. The shop test reaches turn 1 against Narumi and
+   [Salida Noula](formats/cards.md#change-salida-noulas-deck-in-the-shop).
+   Follow the duel result back to the counter and check the next interaction.
 5. [All six Forbidden and Limited Lists](formats/cards.md#edit-a-list)
    can be edited in JSON.
 6. [LZ10 and LZ11 members](formats/pac.md#edit-compressed-members) can be

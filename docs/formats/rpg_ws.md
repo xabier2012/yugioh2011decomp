@@ -3698,8 +3698,9 @@ The shortcut clears 0x2712 and also reaches 0x35FD. Both paths set
 0x2728, read variable 3 and dispatch the same record and return path.
 The ARM check runs the linked countdown and selector with controlled
 input. Graphics and sound commands are acknowledged. The
-[melonDS comparison](cards.md#duel-narumi-from-the-shop) follows
-Narumi's full presentation.
+[Narumi](cards.md#duel-narumi-from-the-shop) and
+[Salida Noula](cards.md#change-salida-noulas-deck-in-the-shop) checks
+follow both full presentations in melonDS from separate counter positions.
 
 ### Special duel setup paths
 

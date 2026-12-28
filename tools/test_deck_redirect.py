@@ -8,10 +8,10 @@ import pac
 import pytest
 
 
-def archive(row22, row23=redirect.CONTROL.stem):
+def archive(row22, row23=redirect.SALIDA.stem):
     names = ["Example"] * deck_index.COUNT
     names[22:24] = row22, row23
-    stems = ("Example", redirect.NARUMI.stem, redirect.CONTROL.stem, redirect.REPLACEMENT)
+    stems = ("Example", redirect.NARUMI.stem, redirect.SALIDA.stem, redirect.REPLACEMENT, redirect.ROSSI)
     decks = [(stem.lower() + ".ydc", b"fixture") for stem in stems]
     index, text = deck_index.pack(names, {name for name, _ in decks})
     return {
@@ -32,6 +32,20 @@ def test_only_the_requested_row_changes():
         redirect.redirect(base, redirect.REPLACEMENT, archive(redirect.REPLACEMENT, "Example"))
     with pytest.raises(SystemExit, match="only row 22"):
         redirect.redirect(base, "Example", edit)
+
+
+def test_salida_redirect_keeps_narumi_and_rejects_the_wrong_row():
+    base = archive(redirect.NARUMI.stem)
+    edit = archive(redirect.NARUMI.stem, redirect.ROSSI)
+    target = redirect.SALIDA
+    assert redirect.redirect(base, redirect.ROSSI, target=target) == edit
+    assert redirect.redirect(base, redirect.ROSSI, edit, target=target) is edit
+    for other in (archive(redirect.ROSSI), archive(redirect.ROSSI, redirect.ROSSI)):
+        with pytest.raises(SystemExit, match="only row 23"):
+            redirect.redirect(base, redirect.ROSSI, other, target=target)
+    with pytest.raises(ValueError, match="another deck"):
+        redirect.redirect(base, target.stem.lower(), target=target)
+    assert base == archive(redirect.NARUMI.stem)
 
 
 @pytest.mark.parametrize("key", [redirect.DECK, "unexpected.pac"])

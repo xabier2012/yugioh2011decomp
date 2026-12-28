@@ -402,6 +402,53 @@ identify hidden cards, verify an AI decision or finish the duel. To
 change the trophy number independently, use the
 [opponent status example](opponents.md#change-the-number-beside-narumis-trophy).
 
+#### Change Salida Noula's deck in the shop
+
+Start from the original [deck filename index](#deck-filename-index)
+with `--deck-index` enabled and `ninja pac-sha1` passing. Leave Narumi
+on row 22. Replace `23,RPG026_8_Sarida` with `23,RPG023_4_Rossi`.
+This affects every use of row 23. Both decks have 40 main cards with
+no main CIDs in common. Salida's original has three extra cards.
+Rossi's has none.
+
+```sh
+ninja pac
+python tools/check_deck_redirect.py build/eur --salida --rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_salida.py build/eur --rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur --salida --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+**Linked ARM check.** The [actor 4 menu](rpg_ws.md#the-shop-duel-presentation)
+selects event 770 and participant 1031. The shorter filename moves
+the start of row 24 from byte 387 to 386. Only the name and index
+tables change in `bin.pac`. The loader reads the new YDC from the
+original `deck.pac`. Only the opponent deck at `gDuelSetup + 0x54C`
+can differ in the 0x7E8-byte setup. With seed `0x12345678`, Salida's
+opening CIDs change from 7821, 6278, 6129, 5799, 5323 to 8358, 6999,
+6999, 6642, 4965. The player's hand and Narumi's complete setup and
+opening hand stay the same.
+
+**First AI activation in ARM.** The [decision check](../../tools/check_salida.py)
+gives Salida the first turn and fixes the seed to 201. After the draw
+the original hand contains Future Fusion in slot 0 and Reinforcement of
+the Army in slot 1. Salida activates Reinforcement of the Army. With
+Rossi's deck she activates Terraforming from slot 3. The test checks the
+six opponent cards, the same five player cards, the recorded choice and
+the first activation event. This compares decks under the same AI rules.
+
+**Windows melonDS 1.1.** The driver signs an isolated English save in
+`car01` with 0x27E0 and 0x2728 set, 0x2797 clear and variable 3 set to
+770. This starts at the counter facing Salida, bypassing the preceding
+duel. Choose Continue and Story. Press A, move down once to Duel and
+accept Salida's invitation. Let the turn order contest time out.
+Both versions show Salida Noula, Picture Musketeers and 1240 beside
+the trophy. On turn 1 the three-card extra deck becomes an empty zone.
+The game chooses the seed and starting side. The live test stops after
+the deal and cannot identify the hidden hand.
+
+Restore `23,RPG026_8_Sarida`, run `ninja pac-sha1` and restore your
+previous configuration options.
+
 ## Edit card properties in CSV
 
 Start with the [extracted PAC members](pac.md#build-a-rom-from-the-extracted-members).

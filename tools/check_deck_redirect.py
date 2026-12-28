@@ -4,6 +4,7 @@
     python tools/check_deck_redirect.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds
 
 Compare two independent edits to bin.pac: a deck redirect and a status change.
+With --salida redirect row 23 alone and check Narumi as the control.
 Each defaults to an in-memory edit. With --rom or --status-rom, require the
 corresponding NitroFS edit and use that image for the check.
 The story VM, deck lookup, recording and deal execute in linked ARM code.
@@ -59,26 +60,26 @@ class Encounter(NamedTuple):
 
 
 NARUMI = Encounter(22, 31, b"Narumi", "RPG024_8_Narumi", 760, 0x4142, 0x23D0, 0x2A04, 0x42BC, 7)
-CONTROL = Encounter(23, 1031, b"Salida Noula", "RPG026_8_Sarida", 770, 0x42E1, 0x246A, 0x2A40, 0x42CA, 5)
+SALIDA = Encounter(23, 1031, b"Salida Noula", "RPG026_8_Sarida", 770, 0x42E1, 0x246A, 0x2A40, 0x42CA, 5)
 
 
-def redirect(files, stem, edited=None):
+def redirect(files, stem, edited=None, *, target=NARUMI):
     """Build the expected archive independently of the CSV and Ninja invocation."""
     decks = deck_index.deck_names(files[DECK])
     tables = dict(pac.parse_pac(files[BIN]))
     names = deck_index.unpack(tables[deck_index.INDEX], tables[deck_index.NAMES], decks)
-    for encounter in (NARUMI, CONTROL):
+    for encounter in (NARUMI, SALIDA):
         expect(f"original row {encounter.row}", names[encounter.row], encounter.stem)
-    if stem.lower() == NARUMI.stem.lower():
+    if stem.lower() == target.stem.lower():
         raise ValueError("the replacement must select another deck")
-    names[NARUMI.row] = stem
+    names[target.row] = stem
     tables[deck_index.INDEX], tables[deck_index.NAMES] = deck_index.pack(names, decks)
     expected = pac.pack_pac(list(tables.items()))
     if edited is None:
         return {**files, BIN: expected}
     changed = {key for key in files.keys() | edited.keys() if files.get(key) != edited.get(key)}
     expect("changed NitroFS files", changed, {BIN})
-    expect(f"only row {NARUMI.row} redirected to {stem}", edited[BIN] == expected, True)
+    expect(f"only row {target.row} redirected to {stem}", edited[BIN] == expected, True)
     return edited
 
 
@@ -385,56 +386,68 @@ def encounter_hands(root, files, encounter, stem):
     return config, hands
 
 
-def check_redirect(root, files, changed, replacement, status):
-    for encounter in (NARUMI, CONTROL):
+def check_redirect(root, files, changed, replacement, status, *, target=NARUMI):
+    neighbor = SALIDA if target == NARUMI else NARUMI
+    for encounter in (NARUMI, SALIDA):
         original, before = encounter_hands(root, files, encounter, encounter.stem)
-        stem = replacement if encounter == NARUMI else encounter.stem
+        stem = replacement if encounter == target else encounter.stem
         updated, after = encounter_hands(root, changed, encounter, stem)
-        rated, hands = encounter_hands(root, status, encounter, encounter.stem)
-        want = bytearray(original)
-        if encounter == NARUMI:
-            expect("original values[1]", struct.unpack_from("<H", original, 0x2DE)[0], 1330)
-            struct.pack_into("<H", want, 0x2DE, 1333)
-        expect("status edit in setup", rated == want, True)
-        expect("unchanged hands after status edit", hands, before)
+        value = 1330 if encounter == NARUMI else 1240
+        expect("original values[1]", struct.unpack_from("<H", original, 0x2DE)[0], value)
+        if status is not None:
+            rated, hands = encounter_hands(root, status, encounter, encounter.stem)
+            want = bytearray(original)
+            if encounter == NARUMI:
+                struct.pack_into("<H", want, 0x2DE, 1333)
+            expect("status edit in setup", rated == want, True)
+            expect("unchanged hands after status edit", hands, before)
         expect("profile hand", before[0], (8682, 8029, 8314, 6117, 8453))
         expect("same player hand", after[0], before[0])
-        if encounter == CONTROL:
+        hand = (9139, 8563, 8398, 8397, 6822) if encounter == NARUMI else (7821, 6278, 6129, 5799, 5323)
+        expect("original opponent hand", before[1], hand)
+        if encounter == neighbor:
             expect("same neighboring setup", updated == original, True)
-            expect("neighboring hand", before[1], (7821, 6278, 6129, 5799, 5323))
             expect("same neighboring hand", after[1], before[1])
             continue
         start = DECK_START + DECK_SIZE
         end = start + DECK_SIZE
         expect("only opponent deck changed", updated[:start] + updated[end:] == original[:start] + original[end:], True)
-        expect("original opponent hand", before[1], (9139, 8563, 8398, 8397, 6822))
         expect("different opening hand", after[1] != before[1], True)
         if replacement == REPLACEMENT:
             expect("edited opponent hand", after[1], (9232, 9041, 9041, 9041, 4930))
         elif replacement == ROSSI:
             expect("Rossi opening hand", after[1], (8358, 6999, 6999, 6642, 4965))
-        print(f"{root} row 22, {stem}: {before[1]} -> {after[1]}")
-    print(f"{root} OK: 6 story deals, row 22 redirected, player and row 23 unchanged, "
-          "shop cancellation, full intro, A and touch skips, value 1333 preserves hands")
+        print(f"{root} row {target.row}, {stem}: {before[1]} -> {after[1]}")
+    deals = 6 if status is not None else 4
+    extra = ", value 1333 preserves hands" if status is not None else ""
+    print(f"{root} OK: {deals} story deals, row {target.row} redirected, player and row {neighbor.row} unchanged, "
+          f"shop cancellation, full intro, A and touch skips{extra}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--rom", type=Path, help="read the redirected PAC from this edited ROM")
-    parser.add_argument("--stem", default=REPLACEMENT, help="new row 22 stem with a 40-card main deck")
+    parser.add_argument("--salida", action="store_true", help="redirect Salida Noula (row 23) instead of Narumi")
+    parser.add_argument("--stem", help="40-card replacement, default SinParadox for Narumi or Rossi for Salida")
     parser.add_argument("--status-rom", type=Path, help="separate image with only row 22 value_02 set to 1333")
     args = parser.parse_args()
+    if args.salida and args.status_rom:
+        parser.error("--status-rom applies only to the Narumi comparison")
+    target = SALIDA if args.salida else NARUMI
+    stem = args.stem if args.stem is not None else (ROSSI if args.salida else REPLACEMENT)
     files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
     edited = pac.nitrofs_files(args.rom.read_bytes()) if args.rom else None
     try:
-        changed = redirect(files, args.stem, edited)
+        changed = redirect(files, stem, edited, target=target)
     except ValueError as exc:
         parser.error(str(exc))
-    status = change_value(files, pac.nitrofs_files(args.status_rom.read_bytes()) if args.status_rom else None)
+    status = None
+    if not args.salida:
+        status = change_value(files, pac.nitrofs_files(args.status_rom.read_bytes()) if args.status_rom else None)
     print("Reading", args.rom or "in-memory bin.pac")
     for root in args.links:
-        check_redirect(root, files, changed, args.stem, status)
+        check_redirect(root, files, changed, stem, status, target=target)
 
 
 if __name__ == "__main__":

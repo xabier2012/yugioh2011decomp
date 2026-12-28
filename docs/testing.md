@@ -252,6 +252,14 @@ The [shop example](formats/cards.md#duel-narumi-from-the-shop) uses Rossi's
 deck with `--rom`. The separate trophy value edit uses `--status-rom`.
 These two checks need independent PAC builds.
 
+For [Salida Noula](formats/cards.md#change-salida-noulas-deck-in-the-shop),
+pass `--salida` to the deck redirect and shop scripts. The ARM check reads row 23,
+using row 22 as the control. Without `--rom` it redirects row 23 in memory.
+The melonDS check uses the base game alone unless given the edited ROM.
+Use `python tools/check_salida.py build/eur` for the first AI activation
+with seed 201. It also accepts `--rom` for the edited image. The regular
+`shop` job remains on Narumi.
+
 The full matrix covers these recurring checks. It does not run every specialized script
 under `tools/` or exercise edits in the separate PAC ROM. Also run the affected format,
 link and behavior checks, including negative cases. A green run cannot prove that

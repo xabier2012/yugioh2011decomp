@@ -137,6 +137,7 @@ def start(link, deck, *, salida=False, show_prizes=False, board=None):
 
 
 SPELLS = {0x68E06A09: "fossil", 0x5865F895: "jurassic"}
+SALIDA_SPELLS = {0x031F4C37: "reinforcement", 0x25079988: "fusion"}
 
 
 FOSSIL_TARGETS = {
@@ -154,12 +155,15 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
          after_win=None, memory_stars=1, prize_row=None, collect=False):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
+    spells = SALIDA_SPELLS if salida else SPELLS
+    hand = 0x8467F71F if salida else 0xC5932C4E
     phase, row = "Continue", 0
+    selected_spell = None
     notices = {step[2] for step in STEPS[1:4]}
     last_phase = None
 
     def inspect(user, hwnd, image):
-        nonlocal phase, row, last_phase
+        nonlocal phase, row, last_phase, selected_spell
         if collect and phase != last_phase:
             print(f"Memory test: {phase}", flush=True)
             last_phase = phase
@@ -232,30 +236,46 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 expect("player hand", crc((68, 362, 187, 383)), 0x6B717B03)
                 return True
         elif phase == "fixed deal":
-            # Narumi, both opening piles at 35, five visible cards from seed 44967.
-            if (crc((0, 0, 180, 18)) == 0x79EFE1D0 and crc((25, 215, 44, 246)) == 0x3F098603
-                    and crc((211, 327, 234, 356)) == 0xB513F646 and crc((68, 362, 187, 383)) == 0xC5932C4E):
+            # Both piles at 35, five visible cards from seed 201 (Salida) or 44967 (Narumi).
+            opponent = 0xFF793AE1 if salida else 0x79EFE1D0
+            if (crc((0, 0, 180, 18)) == opponent and crc((25, 215, 44, 246)) == 0x3F098603
+                    and crc((211, 327, 234, 356)) == 0xB513F646 and crc((68, 362, 187, 383)) == hand):
                 expect("opponent extra deck", crc(EXTRA), EXTRA_CRC[count])
                 phase = "first main phase"
         elif phase == "first main phase":
-            # Draw to 34, Main Phase 1, Worm Bait selected in the player's hand.
+            # Draw to 34, Main Phase 1, Verdant Sanctuary or Worm Bait selected.
+            selected = 0xD2780957 if salida else 0x7B7BEABF
             if (crc((25, 215, 44, 246)) == 0xFEC341C5 and crc((82, 173, 172, 184)) == 0x625382AC
-                    and crc((0, 0, 180, 18)) == 0x7B7BEABF):
+                    and crc((0, 0, 180, 18)) == selected):
                 phase = "spell announcement"
+        elif phase == "Salida activation":
+            # Future Fusion immediately reveals the fusion monster instead of repeating its own title.
+            revealed = "Arcana Knight Joker" if first_spell == "fusion" else "Reinforcement of the Army"
+            title = {0x4BBDB6CB: "Arcana Knight Joker", 0x031F4C37: "Reinforcement of the Army"}.get(crc((0, 0, 180, 18)))
+            if title:
+                expect("card after Salida's announcement", title, revealed)
+                expect("unchanged player hand", crc((68, 362, 187, 383)), hand)
+                return True
         elif phase in ("spell announcement", "first spell"):
-            # The card title can flash before "Activate Spell!". Reject a wrong
+            # The card title can flash before the announcement. Reject a wrong
             # title immediately, then require it after the first announcement.
-            title = SPELLS.get(crc((0, 0, 180, 18)))
+            title = spells.get(crc((0, 0, 180, 18)))
             if title:
                 expect("first spell", title, first_spell)
+                selected_spell = title
                 if phase == "first spell":
-                    expect("unchanged player hand", crc((68, 362, 187, 383)), 0xC5932C4E)
+                    expect("unchanged player hand", crc((68, 362, 187, 383)), hand)
                     if not fossil_target:
                         return True
                     phase = "revealed monster"
                     return
-            if crc((63, 120, 199, 147)) == 0x593ABF92:
-                phase = "first spell"
+            announcement = 0x56D5D6D6 if salida else 0x593ABF92
+            if crc((63, 120, 199, 147)) == announcement:
+                if salida:
+                    expect("selected spell before announcement", selected_spell, first_spell)
+                    phase = "Salida activation"
+                else:
+                    phase = "first spell"
         elif phase == "revealed monster":
             title = crc((0, 0, 180, 18))
             if title in FOSSIL_TARGETS:
@@ -415,7 +435,8 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
         return
     if first_spell:
         result = f", revealed {fossil_target}, deck 33 and six cards" if fossil_target else ""
-        print(f"{link} melonDS OK: Narumi from car01, fixed hand, first spell {first_spell}{result}", flush=True)
+        name = "Salida Noula" if salida else "Narumi"
+        print(f"{link} melonDS OK: {name} from car01, fixed hand, first spell {first_spell}{result}", flush=True)
         return
     name = "Salida Noula" if salida else "Narumi"
     print(f"{link} melonDS OK: {name} from car01, turn 1 after both hands, {count} opposing extra cards, "
@@ -434,7 +455,8 @@ def main():
     parser.add_argument("--salida", action="store_true", help="choose Salida Noula at the counter (row 23)")
     parser.add_argument("--rom", type=Path, help="redirect the selected row to Rossi or, with --ravine-target, WCS055_Levatein")
     parser.add_argument("--status-rom", type=Path, help="also check a separate row 22 value_02 change to 1333")
-    parser.add_argument("--first-spell", choices=SPELLS.values(), help="check the fixed 44967 deal and side 1")
+    parser.add_argument("--first-spell", choices=(*SPELLS.values(), *SALIDA_SPELLS.values()),
+                        help="check side 1 with seed 44967 for Narumi or 201 with --salida")
     parser.add_argument("--fossil-target", choices=FOSSIL_TARGETS.values(), help="check the reveal and return to six cards")
     parser.add_argument("--ravine-target", choices=(*RAVINE_TARGETS.values(), "graveyard"), help="check the seed 43 redirect in --rom")
     args = parser.parse_args()
@@ -450,8 +472,10 @@ def main():
         if not args.prizes and bool(args.rom) != (args.after_win != "memory"):
             parser.error("shop and reply need --rom, memory accepts --rom only with --prizes")
         args.salida = True
-    if args.salida and (args.status_rom or args.first_spell or args.fossil_target or args.ravine_target):
-        parser.error("--salida supports only the base game and an optional --rom redirect to Rossi")
+    if args.first_spell and (args.after_win or args.salida != (args.first_spell in SALIDA_SPELLS.values())):
+        parser.error("use --salida for reinforcement or fusion only, without --after-win")
+    if args.salida and (args.status_rom or args.fossil_target or args.ravine_target):
+        parser.error("--salida does not support Narumi's trophy or target checks")
     if args.ravine_target and (not args.rom or args.first_spell or args.status_rom):
         parser.error("--ravine-target requires --rom alone")
     if args.fossil_target and args.first_spell != "fossil":
@@ -487,7 +511,7 @@ def main():
     decks = {k.lower(): v for k, v in pac.parse_pac(files[DECK])}
     save = start(args.link, bytes(expected_deck(decks[PLAYER])), salida=args.salida)
     if args.salida:
-        check(args.emulator, args.link, base, save, 3, 1240, salida=True)
+        check(args.emulator, args.link, base, save, 3, 1240, args.first_spell, salida=True)
         if args.rom:
             check(args.emulator, args.link, args.rom, save, 0, 1240, salida=True)
         return

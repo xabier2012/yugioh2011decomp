@@ -435,6 +435,7 @@ the Army in slot 1. Salida activates Reinforcement of the Army. With
 Rossi's deck she activates Terraforming from slot 3. The test checks the
 six opponent cards, the same five player cards, the recorded choice and
 the first activation event. This compares decks under the same AI rules.
+To keep the deck fixed and change the first spell, [edit the AI rule](../shift.md#change-the-effect-mode-for-one-card).
 
 **Windows melonDS 1.1.** The driver signs an isolated English save in
 `car01` with 0x27E0 and 0x2728 set, 0x2797 clear and variable 3 set to

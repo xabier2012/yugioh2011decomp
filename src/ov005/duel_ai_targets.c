@@ -3,7 +3,6 @@
 
 #include "ov005/duel_ai_rules.h"
 
-extern s32 DuelAI_GetEffectArgument(const DuelAICandidate *card);
 extern s32 DuelAI_CountEffectTargets(s32 side, s32 cid, s32 argument);
 extern s32 DuelAI_CountEffectOptions(s32 side, s32 cid);
 

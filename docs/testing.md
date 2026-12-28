@@ -271,7 +271,10 @@ using row 22 as the control. Without `--rom` it redirects row 23 in memory.
 The melonDS check uses the base game alone unless given the edited ROM.
 Use `python tools/check_salida.py build/eur` for the first AI activation
 with seed 201. It also accepts `--rom` for the edited image. The regular
-`shop` job remains on Narumi.
+`shop` job remains on Narumi. For [effect modes](shift.md#change-the-effect-mode-for-one-card),
+use `--mode 39` with the ARM check before fixing the turn in the story
+code. In melonDS use `--salida --first-spell reinforcement` or
+`--salida --first-spell fusion` on the corresponding seed 201 link.
 
 For the [post-duel route](formats/rpg_ws.md#return-to-the-shop-after-a-win),
 run `python tools/check_shop_return.py build/eur` and use `--after-win memory`

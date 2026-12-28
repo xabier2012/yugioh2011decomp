@@ -5082,6 +5082,79 @@ ninja mod sha1
 python tools/check_duel_ai.py build/eur build/eur/mod
 ```
 
+#### Change the effect mode for one card
+
+Keep both decks and the rule order intact. Salida Noula's first
+hand with seed 201 contains Future Fusion in slot 0 and Reinforcement
+of the Army in slot 1. The AI checks Reinforcement first because its
+main rule is at row 40, ahead of Future Fusion at row 84.
+
+The [effect-mode callback](../src/ov005/duel_ai_effect_mode.c) uses
+the third field as a mode selector. Values from 0 through 6 all reach
+mode 6. Mode 39 returns zero on entry to the evaluator, so this rule
+declines the card. Other rules can still consider it. The change
+applies to any opponent using this row.
+
+```sh
+ninja sha1
+python tools/check_salida.py build/eur
+python tools/ai_priority.py --effect-mode 0x14D0 39
+python tools/ai_priority.py --effect-mode 0x14D0 39 --write
+ninja mod
+python tools/check_salida.py build/eur/mod --mode 39
+```
+
+The editor accepts 0, 6 and 39 for unique CIDs using this callback.
+All 30 main rows that use it start at 0. Only the selected row
+changes. To check the explicit default, write 6 instead, rebuild
+and pass `--mode 6`. The check reads the linked rule before accepting
+the result.
+
+| Mode | Rules tried for these spells | Recorded hand choice | First activation |
+| --- | --- | --- | --- |
+| 0 or 6 | 40 | Slot 1 on update 85 | Reinforcement of the Army on update 99 |
+| 39 | 40, then 84 | Slot 0 on update 86 | Future Fusion on update 100 |
+
+In this deal the recorded activation changes from four bytes
+(`81 03 57 00`) to three (`83 03 B1`). The 21 preceding bytes
+stay identical. The [ARM check](../tools/check_salida.py) compares
+the entire stream from the first action. It fixes the seed and starting
+side, supplies file reads and observes the AI's own command and the
+first activation event. All eleven cards in the two hands stay the
+same across the edit. The [Rossi deck control](formats/cards.md#change-salida-noulas-deck-in-the-shop)
+still plays Terraforming. After the decision, separate probes intercept
+the argument lookup and evaluator to check the mode boundary, side
+selection and explicit argument path.
+
+**Check the first spell in Windows melonDS 1.1.** Run the ARM checks
+above first. They expect the original turn option in the story setup.
+For the emulator only, use the [fixed deal procedure](#confirm-the-first-spell-in-melonds)
+in `src/main/story_duel.c` with `firstTurn = 1` and **`shuffleSeed = 201`**.
+Keep the read at 0x14 intact. Use a temporary English save for each run.
+The driver prepares one at Salida's counter.
+
+```sh
+python tools/ai_priority.py --effect-mode 0x14D0 0 --write
+ninja mod
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --salida --first-spell reinforcement
+python tools/ai_priority.py --effect-mode 0x14D0 39 --write
+ninja mod
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --salida --first-spell fusion
+```
+
+Look for the same five visible cards, Salida's three extra cards and
+her draw from 35 to 34. In Main Phase 1, check the selected title before
+her spell announcement. Afterward the original deal shows Reinforcement
+again. The edit shows Arcana Knight Joker, the monster revealed by
+Future Fusion. The check stops there.
+
+Restore both original reads in `Story_PrepareDuel`, then restore the rule.
+
+```sh
+python tools/ai_priority.py --effect-mode 0x14D0 0 --write
+ninja mod sha1
+```
+
 #### Change the target minimum
 
 Keep the original rule order and decks. In row 34, the third field is

@@ -29,6 +29,8 @@ Keep the [regression matrix](testing.md) current as these checks become repeatab
 connects the story decks to a decision in overlay 5. Restricting the
 matching slot in C changes the first activation with the same deal.
 The [main rule list](code_progress.md#ai-rule-lists) now links from C.
+[Changing one effect mode](shift.md#change-the-effect-mode-for-one-card)
+makes Salida play Future Fusion with the same opening hand.
 [Reordering two spells](shift.md#change-ai-rule-priority) changes their
 priority in both hand orders, and the [shop check](shift.md#confirm-the-first-spell-in-melonds)
 shows the first spell on screen for a controlled deal. With the original

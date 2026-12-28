@@ -156,6 +156,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x0218C384–0x0218C38C, 0x0218C448–0x0218C580 | Game | The [battle monster selector](formats/monbattle_index.md#graphics-selection) calls a constant-zero helper, probes side-specific and standalone paths, and formats the fallback name. |
 | Overlay 3 | 0x021B2424–0x021B2538, 0x021B945C–0x021B9514, 0x0224BBCC–0x0224BC10, 0x02256F24–0x02256F7C | Game | [Hand searches](#hand-searches-and-ai-candidates), hand card check and three phase and action checks. |
 | Overlay 3 | 0x02269614–0x022696DC, 0x0226A444–0x0226A4F4, 0x0226AA04–0x0226ABA4 | Game | Submit an action, check phase and flags, handle computer decisions and placement. |
+| Overlay 5 | 0x02310888–0x02310918 | Game | [Target counts](#ai-target-counts) and [effect modes](#ai-effect-modes) in four linked Thumb functions. |
 | Overlay 5 | 0x02320B38–0x02320BBA | Game | [Rivalry of Warlords](../src/ov005/duel_ai_rivalry.c) combines field type masks. |
 | Overlay 5 | 0x022DADC8–0x022DAE08, 0x023464C0–0x02346638, 0x023466C8–0x02346B8C | Game | Hand size check, candidate preparation and evaluation, [two linked helpers](#hand-searches-and-ai-candidates) and their rule loop. |
 | Overlay 5 | 0x022DA6EC–0x022DA7EC, 0x022DBF2C–0x022DBF40, 0x02347DD4–0x02347E18, 0x023481BC–0x023481D4, 0x0235A9D8–0x0235AA3C, 0x023629E8–0x02362A5C | Game | [Priority target selection](#priority-target-selection), 13 functions with 578 code bytes and six alignment bytes. |
@@ -1915,6 +1916,23 @@ targets for that second card, even a zero parameter fails.
 tries successive argument indices and counts qualifying results.
 The overlay 5 counters and argument lookup still use original objects.
 The editor leaves the second predicate alone.
+
+## AI effect modes
+
+[Two Thumb functions](../src/ov005/duel_ai_effect_mode.c) occupy
+0x023108D8–0x02310918. The first forwards the candidate side XOR
+byte +6, the mode, CID and an optional argument to 0x023685B0.
+Without an explicit argument it calls `DuelAI_GetEffectArgument`.
+The second, at 0x02310904, tail-calls the first with the mode set
+to at least 6. The linked object matches both calls and the Thumb
+pointer at 0x02310914.
+
+The evaluator loops on negative returns from 0x023683E8.
+With a fresh work area, modes 0–5, 39, 73 and 75 take the immediate
+zero path at 0x0236842A. The clamp prevents the first six from
+reaching it through the rule callback. The [Salida example](shift.md#change-the-effect-mode-for-one-card)
+uses 39 to reject one specific row. The remaining mode semantics
+and the evaluator itself still need work.
 
 ## Duel target lists
 

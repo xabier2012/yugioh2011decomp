@@ -70,10 +70,24 @@ def minimum(lines, rules, cid, count):
         raise ValueError(f"CID {cid:#06x} does not use the effect-target predicate")
     if not 0 <= count < 1 << 14:
         raise ValueError("the target minimum must be in 0..16383")
+    return set_parameter(lines, rule, count)
+
+
+def effect_mode(lines, rules, cid, mode):
+    """Limit edits to the default, its explicit equivalent and the immediate rejection mode."""
+    rule = unique(rules, cid)
+    if rule.callback != "DuelAI_CheckEffectMode":
+        raise ValueError(f"CID {cid:#06x} does not use the effect-mode predicate")
+    if mode not in (0, 6, 39):
+        raise ValueError("supported effect modes are 0, 6 and 39")
+    return set_parameter(lines, rule, mode)
+
+
+def set_parameter(lines, rule, value):
     line = lines[rule.line]
     start, end = ROW.fullmatch(line.rstrip("\n")).span(3)
     edited = lines.copy()
-    edited[rule.line] = line[:start] + str(count) + line[end:]
+    edited[rule.line] = line[:start] + str(value) + line[end:]
     return edited
 
 
@@ -126,6 +140,8 @@ def main():
                         help="swap two unique rows only if FIRST follows SECOND")
     action.add_argument("--minimum", nargs=2, type=lambda s: int(s, 0), metavar=("CID", "COUNT"),
                         help="set the effect-target minimum for one unique row (0 also requires one)")
+    action.add_argument("--effect-mode", nargs=2, type=lambda s: int(s, 0), metavar=("CID", "MODE"),
+                        help="set one effect mode to 0 (default), 6 (equivalent) or 39 (reject this rule)")
     action.add_argument("--replace-target", nargs=2, type=lambda s: int(s, 0), metavar=("OLD", "NEW"),
                         help="replace a CID in the shared extra priority list and sort it")
     parser.add_argument("--write", action="store_true", help="apply the preview to the C source")
@@ -133,7 +149,7 @@ def main():
     parser.add_argument("--cards", type=Path, default=CARDS)
     args = parser.parse_args()
     if args.write and args.find is not None:
-        parser.error("--write requires --prefer, --minimum or --replace-target")
+        parser.error("--write requires --prefer, --minimum, --effect-mode or --replace-target")
     try:
         source = EXTRA if args.replace_target else SOURCE
         raw = source.read_bytes()
@@ -150,15 +166,19 @@ def main():
             return
         rules = parse(lines)
         query = (args.find or "").casefold()
-        ids = args.minimum[:1] if args.minimum else args.prefer
+        parameter = args.minimum or args.effect_mode
+        ids = parameter[:1] if parameter else args.prefer
         if query.startswith("0x"):
             ids = [int(query, 16)]
         for row, rule in enumerate(rules):
             name = labels.get(rule.cid, "")
             if (rule.cid in ids if ids else query in name.casefold()):
                 print(f"row {row:4}  line {rule.line + 1:4}  0x{rule.cid:04X}  {rule.callback}  param={rule.param}  {name}")
-        if args.prefer or args.minimum:
-            if args.minimum:
+        if args.prefer or parameter:
+            if args.effect_mode:
+                edited = effect_mode(lines, rules, *args.effect_mode)
+                preview = f"set the effect mode to {args.effect_mode[1]}"
+            elif args.minimum:
                 edited = minimum(lines, rules, *args.minimum)
                 preview = f"set the target minimum to {args.minimum[1]}"
             else:

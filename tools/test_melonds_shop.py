@@ -9,6 +9,41 @@ import check_melonds_shop as shop
 import pytest
 
 
+@pytest.mark.parametrize(("spell", "salida"), [
+    ("fossil", False), ("jurassic", False), ("reinforcement", True), ("fusion", True),
+])
+def test_first_spell_uses_opponent_fixture(tmp_path, monkeypatch, spell, salida):
+    base = tmp_path / "yugioh2011_eur.nds"
+    base.write_bytes(b"fixture")
+    flags = ["--salida"] if salida else []
+    monkeypatch.setattr("sys.argv", ["check", "emu", str(tmp_path), "--first-spell", spell, *flags])
+    monkeypatch.setattr(shop.pac, "nitrofs_files", lambda data: {shop.DECK: b"archive"})
+    monkeypatch.setattr(shop.pac, "parse_pac", lambda data: [(shop.PLAYER, b"deck")])
+    monkeypatch.setattr(shop, "expected_deck", lambda data: data)
+    start = Mock(return_value=b"save")
+    check = Mock()
+    monkeypatch.setattr(shop, "start", start)
+    monkeypatch.setattr(shop, "check", check)
+    shop.main()
+    start.assert_called_once_with(tmp_path, b"deck", salida=salida)
+    check.assert_called_once()
+    assert check.call_args.args[2:7] == (base, b"save", 3 if salida else 9, 1240 if salida else 1330, spell)
+    assert check.call_args.kwargs.get("salida", False) == salida
+
+
+@pytest.mark.parametrize("flags", [
+    ["--first-spell", "fusion"],
+    ["--salida", "--first-spell", "fossil"],
+    ["--salida", "--first-spell", "reinforcement", "--rom", "other.nds"],
+    ["--after-win", "memory", "--first-spell", "fusion"],
+])
+def test_first_spell_requires_correct_opponent(monkeypatch, flags):
+    monkeypatch.setattr("sys.argv", ["check", "emu", "link", *flags])
+    with pytest.raises(SystemExit) as exc:
+        shop.main()
+    assert exc.value.code == 2
+
+
 @pytest.mark.parametrize("extra", [
     ["--multiplier", "2"],
     ["--prizes", "--multiplier", "2"],

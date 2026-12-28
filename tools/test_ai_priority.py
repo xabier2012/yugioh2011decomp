@@ -58,6 +58,26 @@ def test_invalid_fields(entry):
         ai_priority.parse(lines, 1)
 
 
+def test_effect_modes():
+    lines = ai_priority.SOURCE.read_text("utf8").splitlines(keepends=True)
+    rules = ai_priority.parse(lines)
+    matching = [r for r in rules if r.callback == "DuelAI_CheckEffectMode"]
+    assert len(matching) == 30
+    for rule in matching:
+        for mode in (0, 6, 39):
+            changed = ai_priority.effect_mode(lines, rules, rule.cid, mode)
+            parsed = ai_priority.parse(changed)
+            assert parsed == [r._replace(param=mode) if r == rule else r for r in rules]
+            assert ai_priority.effect_mode(changed, parsed, rule.cid, rule.param) == lines
+    for cid, mode in [(0x14D0, -1), (0x14D0, 7), (0x14D0, 16384), (0x20A0, 39), (0, 39)]:
+        with pytest.raises(ValueError):
+            ai_priority.effect_mode(lines, rules, cid, mode)
+    with pytest.raises(ValueError, match="2 main rules"):
+        ai_priority.effect_mode(lines, rules + [matching[0]], matching[0].cid, 39)
+    with pytest.raises(ValueError, match="effect-target"):
+        ai_priority.minimum(lines, rules, 0x14D0, 39)
+
+
 def test_shared_predicate():
     lines = ai_priority.SOURCE.read_text("utf8").splitlines(keepends=True)
     rules = ai_priority.parse(lines)

@@ -78,7 +78,7 @@ def check_limit(screen, seconds):
     expect("time limit", orange, {180: 0x6B848569, 7: 0x1DAB28F5}[seconds])
 
 
-def play(root, course, moved, seconds):
+def play(root, course, moved, seconds, finish):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
     left = right = 0
@@ -133,6 +133,20 @@ def play(root, course, moved, seconds):
                 if not user.PostMessageW(hwnd, 0x100, key, (scan << 16) | 1):
                     raise ct.WinError(ct.get_last_error())
                 phase = "driving"
+        elif phase == "driving" and finish and distance >= 30 and crc(MAP) != outline:
+            key, scan = KEYS["A"]
+            if not user.PostMessageW(hwnd, 0x101, key, (scan << 16) | 0xC0000001):
+                raise ct.WinError(ct.get_last_error())
+            phase = "Toru after finish"
+        elif phase == "Toru after finish":
+            if crc((6, 136, 188, 183)) == 0x4EA731D8:
+                advance(0.5)
+                phase = "West"
+        elif phase == "West":
+            # Require victory line 103. Both outcomes reach the same next day.
+            if crc((6, 136, 188, 183)) == 0x82F5690E:
+                advance(0.5)
+                phase = "next day"
         elif phase == "eight seconds":
             if crc(MAP) == outline and elapsed(screen, whole=True) == 0x6C96FF7D:
                 check_limit(screen, 180)
@@ -165,7 +179,11 @@ def play(root, course, moved, seconds):
                     left = max(left, dark_pixels(pixels, 0))
                 elif 6 <= travel <= 12:
                     right = max(right, dark_pixels(pixels, 155))
-            if travel >= 16:
+            if finish:
+                distance = max(distance, travel)
+                if distance >= 36:
+                    raise SystemExit("rider passed the expected finish")
+            elif travel >= (36 if finish is False else 16):
                 key, scan = KEYS["A"]
                 if not user.PostMessageW(hwnd, 0x101, key, (scan << 16) | 0xC0000001):
                     raise ct.WinError(ct.get_last_error())
@@ -174,7 +192,7 @@ def play(root, course, moved, seconds):
                 distance = travel
                 phase = "timeout" if seconds == 7 else "eight seconds"
 
-    travel = run_window(root, 110, inspect)
+    travel = run_window(root, 150 if finish else 110, inspect)
     if travel is None:
         raise SystemExit(f"timeout waiting for {phase} on course {course}")
     if course == 1 and (left > 120, right > 120) != (moved, not moved):
@@ -182,7 +200,7 @@ def play(root, course, moved, seconds):
     return travel, left, right
 
 
-def check(emulator, link, rom, course, moved=False, seconds=None):
+def check(emulator, link, rom, course, moved=False, seconds=None, finish=None):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -192,9 +210,11 @@ def check(emulator, link, rom, course, moved=False, seconds=None):
             f"[Instance0.Firmware]\nLanguage = {FIRMWARE.index('EN')}\n", encoding="ascii",
         )
         (root / "test.sav").write_bytes(start(link))
-        travel, left, right = play(root, course, moved, seconds)
+        travel, left, right = play(root, course, moved, seconds, finish)
     patch = f", patch pixels left {left}, right {right}" if course == 1 else ""
-    if seconds:
+    if finish:
+        patch += ", Toru and West victory dialogue and next day"
+    elif seconds:
         patch += ", 7 s timeout, loss dialogue and next day" if seconds == 7 else ", 180 s limit, still racing at 8 s"
     print(f"{link} melonDS OK: Toru, course {course}, rider advanced {travel} pixels{patch}", flush=True)
 
@@ -207,6 +227,7 @@ def main():
     edits.add_argument("--road-rom", type=Path, help="also drive with the widened road and relocated object")
     edits.add_argument("--course-rom", type=Path, help="also drive with the crs01 selector set to course 2")
     edits.add_argument("--limit-rom", type=Path, help="compare 180 seconds with a seven-second timeout")
+    edits.add_argument("--finish-link", type=Path, help="compare the original straight with a row 120 finish")
     args = parser.parse_args()
     base = args.link / "yugioh2011_eur.nds"
     files = pac.nitrofs_files(base.read_bytes())
@@ -221,6 +242,12 @@ def main():
         change_race(files, args.course_rom.read_bytes())
     elif args.limit_rom:
         change_race(files, args.limit_rom.read_bytes(), timer=True)
+    if args.finish_link:
+        modified = args.finish_link / "yugioh2011_eur.nds"
+        expect("unchanged race files", pac.nitrofs_files(modified.read_bytes()) == files, True)
+        check(args.emulator, args.link, base, 1, finish=False)
+        check(args.emulator, args.finish_link, modified, 1, seconds=180, finish=True)
+        return
     check(args.emulator, args.link, base, 1, seconds=180 if args.limit_rom else None)
     if args.limit_rom:
         check(args.emulator, args.link, args.limit_rom, 1, seconds=7)

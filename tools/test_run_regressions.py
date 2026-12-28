@@ -122,6 +122,8 @@ def test_incomplete_results():
     result = "crs01 courses 1 and 2, no and cancel skip the race, return path preserved"
     assert runs.output_error(races, "\n".join(f"{link} OK: {result}" for link in races.links))
     result += ", 180 s and 7 s displayed and expired"
+    assert runs.output_error(races, "\n".join(f"{link} OK: {result}" for link in races.links))
+    result += ", row 120 continues, story outcomes 1 and 2"
     assert not runs.output_error(races, "\n".join(f"{link} OK: {result}" for link in races.links))
     shop = jobs["shop"]
     assert runs.output_error(shop, "Narumi from car01")

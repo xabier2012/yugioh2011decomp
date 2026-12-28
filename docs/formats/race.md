@@ -54,7 +54,7 @@ The optional [ARM test](../../tools/check_race.py) uses Unicorn 2.1.4.
 It runs the loader and link construction from the selected build.
 `--rom` supplies only the archive data. The test substitutes file reads,
 size queries and hardware square root. It checks paths, counts, record
-pointers and both successor slots for every table.
+pointers, the terminal pointer and both successor slots for every table.
 
 ```sh
 python tools/check_race.py build/eur
@@ -65,8 +65,12 @@ The original has 42 successor links. Adding one to `edge_b_x` on the
 last row of `raceroaddatatbl01_00.lzbin.csv` removes the link to
 `01_02`. The loader reports 41 links in both the base and
 `shift-handoff` builds. Restoring the value restores the link.
-This checks the loader in isolation. Keep this disconnected example
-out of the [driving test](#drive-the-opening-straight).
+With neither successor, the loader points descriptor +8 to the last
+row. The time trial checks that pointer as soon as the rider enters
+the table. An isolated ARM test therefore reports success even on
+row 1 of the disconnected road. Changing only `edge_b_y` by one
+keeps the link and leaves the race active. Keep the disconnected
+example out of the [driving test](#drive-the-opening-straight).
 
 ## Check a position
 
@@ -167,7 +171,82 @@ checks a different minimap and rider movement on course 2. Both edited
 examples require a clean base and reject unrelated NitroFS changes.
 To follow a timeout back to the story, use the separate
 [seven-second example](rpg_ws.md#change-a-story-time-limit) with
-`--limit-rom`. A successful finish remains untested.
+`--limit-rom`. To test the other outcome, [shorten the race](#finish-on-the-opening-straight).
+
+## Finish on the opening straight
+
+To shorten the course 1 time trial, edit the mode 0 branch of
+[Race_CheckFinish](../../src/ov029/race_finish.c). It runs after
+movement. Zero life ends the race first. At the exact time limit,
+timeout wins even if the rider has reached the goal. Otherwise the
+original rule accepts a completed lap or a road without a successor.
+
+Start with the original code and files. Verify the base before editing.
+
+```sh
+ninja sha1
+python tools/check_story_race.py build/eur
+```
+
+Replace the single `else if` line in case 0 with these two lines.
+
+```c
+        } else if (gRaceState.context->drivers[0]->laps > 0 || gRaceState.context->drivers[0]->road->end
+                   || (gRaceState.context->settings->course == 1 && gRaceState.context->drivers[0]->roadIndex >= 120)) {
+```
+
+This keeps the two original ways to finish. The extra condition applies
+to **every** mode 0 race on course 1. The index counts from zero within
+the current road table. On this route the
+rider starts on `01_00` and reaches row 120 before the first turn.
+The course, time limit and story scripts stay unchanged.
+
+```sh
+ninja mod
+python tools/check_story_race.py build/eur/mod --short-finish
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur --finish-link build/eur/mod
+```
+
+**ARM.** The [story check](../../tools/check_story_race.py) looks up
+midpoints of segments 119, 120 and 121 on the loaded road. It supplies
+the rider state to the linked frame update with movement and the clock
+intercepted. Only the edited build finishes on 120 and 121. Row 119
+and the course 2 selector stay active. The selector control reuses
+the first course geometry. The check calls the result exporter and
+[story transition](../../src/main/game_startup.c) separately, stopping
+at the request for overlays 31 and 28. See the [outcome checks](../code_progress.md#race-finish).
+
+**melonDS.** The [gate fixture](#drive-the-opening-straight) accelerates
+on the same straight twice. The original rider advances at least 36
+minimap pixels. In the edited race the rider advances 33 pixels, then
+the scene returns to Toru. The check requires Toru's line 100 and
+West's line 103 before the next day. The [timeout](rpg_ws.md#change-a-story-time-limit)
+instead leads to line 104. Reaching the next day alone cannot distinguish
+the results. This check covers the shortened race through the dialogue,
+leaving an unmodified full lap and later saving open.
+
+To check the timeout with the new finish still in place, use the
+[seven-second CSV edit](rpg_ws.md#change-a-story-time-limit) as well.
+After configuring with `--rpg-ws`, change only the `crs01` limit and run these checks.
+
+```sh
+ninja mod pac
+python tools/check_story_race.py build/eur/mod --short-finish --limit-rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --limit-rom build/eur/pac/yugioh2011_eur.nds
+```
+
+This comparison releases the accelerator after 16 pixels. The mod with
+180 seconds is still racing at eight seconds. The combined build times
+out at seven seconds and returns through Toru's loss dialogue. Restore
+`seconds` to 180 before checking the original ROM.
+
+To restore the game, remove the extra condition and close the original
+line with `) {` after `->end`.
+
+```sh
+ninja mod sha1 pac-sha1
+python tools/check_story_race.py build/eur build/eur/mod
+```
 
 ## Edit gimmick tables
 

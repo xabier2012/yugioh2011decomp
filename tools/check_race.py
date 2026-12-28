@@ -282,6 +282,7 @@ def check_archive(root, archive, *, verify_points=False, first_course=None, loca
             check("last record", word(entry + 4), ptr + (count - 1) * 72)
             check("road record count", word(entry + 12), count)
             targets = successors(tables, index)
+            check("terminal road", word(entry + 8), 0 if targets else word(entry + 4))
             links += len(targets)
             for slot in (0, 1):
                 target = entries + targets[slot] * 0x6C if slot < len(targets) else 0

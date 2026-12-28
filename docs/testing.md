@@ -87,6 +87,12 @@ on the original build. Test the separate course and object edits with
 with the seven-second edit to check the full clock range in ARM and
 the timeout and return to the story in melonDS.
 
+The same ARM jobs check the [finish rules](code_progress.md#race-finish)
+for all seven modes and both values of story variable 8 in the time trial.
+Test the [row 120 edit](formats/race.md#finish-on-the-opening-straight)
+separately with `--short-finish` in ARM and `--finish-link` in melonDS.
+Restore the C condition and any time limit edit before the full suite.
+
 Use `--first race_edge.eur` for the first of five [race placement](formats/race.md#widen-a-road-and-move-an-object)
 batches. All 19 links check the original and widened roads, plus the failure
 path when only the object moves. Test the separate PAC build with `--rom`.

@@ -59,7 +59,10 @@ The [opening straight](formats/race.md#drive-the-opening-straight) shows the
 relocated object in melonDS. [Toru's race](formats/rpg_ws.md#change-a-story-race)
 can also start on course 2. A [seven-second time limit](formats/rpg_ws.md#change-a-story-time-limit)
 ends the original race and leads through the loss dialogue to the next
-day in melonDS. Check a successful finish and later saves separately.
+day in melonDS. [Move the finish to row 120](formats/race.md#finish-on-the-opening-straight)
+in C to reach the victory dialogue on the opening straight. Both outcomes
+write story variable 8 and return to the same scene. Check saving and
+reloading on the next day and completing an unmodified lap separately.
 
 ## Phase 0 — Groundwork (done)
 

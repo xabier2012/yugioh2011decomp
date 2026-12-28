@@ -3264,7 +3264,8 @@ continues past eight seconds. The edited race shows `00:07:00`, stops
 at that reading and displays the timeout message. The check requires
 Toru's loss dialogue (line 104) before advancing to the next day. The
 next scene alone cannot distinguish the two outcomes. This run covers
-one timeout, leaving victory, later saves and the other events open.
+one timeout. [Moving the finish to the first straight](race.md#finish-on-the-opening-straight)
+reaches the victory branch. Other events and later saves remain open.
 
 ## Commands 0xA81 and 0xA82
 

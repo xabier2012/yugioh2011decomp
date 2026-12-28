@@ -88,7 +88,7 @@ func_ov029_021672c0 kind:function(arm,size=0x28) addr:0x021672c0
 func_ov029_021672e8 kind:function(arm,size=0x270) addr:0x021672e8
 func_ov029_02167558 kind:function(arm,size=0x28) addr:0x02167558
 func_ov029_02167580 kind:function(arm,size=0x894) addr:0x02167580
-func_ov029_02167e14 kind:function(arm,size=0x3e8) addr:0x02167e14
+Race_CheckFinish kind:function(arm,size=0x3e8) addr:0x02167e14
 func_ov029_021681fc kind:function(arm,size=0x4f0) addr:0x021681fc
 func_ov029_021686ec kind:function(arm,size=0x210) addr:0x021686ec
 func_ov029_021688fc kind:function(arm,size=0x230) addr:0x021688fc
@@ -612,7 +612,7 @@ data_ov029_0217f10c kind:bss addr:0x0217f10c
 data_ov029_0217f18c kind:bss addr:0x0217f18c
 data_ov029_0217f58c kind:bss addr:0x0217f58c
 data_ov029_0217f7a4 kind:bss addr:0x0217f7a4 ambiguous
-data_ov029_0218010c kind:bss addr:0x0218010c
+gRaceState kind:bss addr:0x0218010c
 data_ov029_02180134 kind:bss addr:0x02180134
 data_ov029_02180144 kind:bss addr:0x02180144
 data_ov029_02180154 kind:bss addr:0x02180154

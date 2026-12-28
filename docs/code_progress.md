@@ -165,6 +165,8 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 28 | 0x0214F9C0–0x0214FA80, 0x0214FCAC–0x0214FEC0, 0x021500F8–0x021501DC | Game | Seven functions, 952 bytes. The [map replay](formats/rpg_ws.md#map-loading-for-command-0x80) constructs four pools, registers the callback and requests an object with a model and optional animation. |
 | Overlay 28 | 0x021502E4–0x021504E0, 0x021504F4–0x021505A0, 0x0215086C–0x02150988, 0x021517F0–0x0215185C | Game | Twelve functions, 1,072 bytes. Load model and animation files, locate the first MDL0 entry, attach both records to the object, count references and release the last user. |
 | Overlay 28 | 0x0215161C–0x02151664 | Game | Two functions, 72 bytes. The [rotation adapters](formats/rpg_ws.md#map-layer-commands) look up the sine and cosine of a map angle and pass the matrix at object +0x30 to the SDK. |
+| Overlay 29 | 0x0215CC44–0x0215D188, 0x0215D414–0x0215D4E8, 0x02173E20–0x02174068, 0x02174194–0x02174B48, 0x021751C8–0x02175644 | Game | Six functions for [road loading, successor matching, row lookup and object construction](formats/race.md). |
+| Overlay 29 | 0x02163118–0x02163568, 0x0216618C–0x02166584, 0x02166834–0x021668D4, 0x02166AC0–0x02166C4C, 0x02167E14–0x021681FC, 0x02169290–0x02169FB8, 0x0216A43C–0x0216A5B4 | Game | Nine functions for rider setup, laps, [time limits](formats/rpg_ws.md#change-a-story-time-limit), frame updates and the [finish check](#race-finish). |
 | Overlay 31 | 0x0215E708–0x0215F760 | Game | [Display setup](#overlay-31-title-menu), [menu destination](shift.md#main-menu-destinations) with 14 routes and three direct stage handlers, followed by the script offset resolver at 0x0215F744. |
 | Overlay 31 | 0x0215F760–0x0215F804, 0x021629E8–0x02162B4C | Game | Nine functions, 520 bytes. The [story interpreter](formats/rpg_ws.md#startup-registrations) reads script data, fetches operands, accesses 16-bit values, initializes or enters the VM and dispatches opcodes. The last function is an empty return called during cleanup. |
 | Overlay 31 | 0x0215CD6C–0x0215CD7C, 0x02164DA4–0x02164E04, 0x0216C214–0x0216C24C | Game | Three functions, 168 bytes. [Command 0xA01](formats/rpg_ws.md#releasing-and-replacing-map-slots) reads the mode flag, suspends the VM and counts down before resuming the script. |
@@ -1910,6 +1912,45 @@ calls. A subsequent request with a null callback preserves the installed
 callback even when the first load fails. Three independent changes in
 base RAM shortened the substring loop, redirected the saved index or
 redirected the callback store. Each failed its corresponding check.
+
+## Race finish
+
+[Race_CheckFinish](../src/ov029/race_finish.c) links from C in overlay
+29 at 0x02167E14. All 1,000 bytes and the relocation at 0x021681F8
+match. The caller at 0x021696C8 checks the result after movement and
+advances from state 3 to 4 on a nonzero return. The
+[short course 1 edit](formats/race.md#finish-on-the-opening-straight)
+adds 20 bytes, moving the following routine from 0x021681FC to
+0x02168210. The shared state moves by 32 bytes to 0x0218012C.
+
+The clock is unsigned and 64 bits wide. In mode 0, zero life takes
+precedence over timeout, which takes precedence over finishing.
+The [ARM checks](../tools/check_story_race.py) also call the predicate
+directly with two synthetic riders. The table shows the observed
+result codes for nonzero life. The two position values are signed
+words at context +0x736C and +0x7370. Their units remain open.
+
+| Mode | First condition | Otherwise |
+| --- | --- | --- |
+| 0 | Expiry gives 61 and clamps elapsed time | Positive lap count or a terminal road gives −1 |
+| 1 | First position value greater than second gives 62 | First rider on a terminal road gives −1 |
+| 2 | First lap count above the configured limit gives −1 | Continue |
+| 3 | Either lap count above the limit gives −1 | Continue |
+| 4 | First position value less than second gives −1 | Second rider on a terminal road gives 63 |
+| 5 | Expiry gives −1 and clamps elapsed time | Continue |
+| 6 | Either rider on a terminal road gives −1 | Continue |
+
+Zero life returns immediately with code 60 except in mode 6, where
+it gives −1. For the other finishes, modes 0 and 5 mark the first
+rider with bit 7 at +0x56C. Modes 1, 4 and 6 mark both riders and
+copy their position values to +0x55C. Modes 2 and 3 set neither flag.
+
+For Toru's time trial, 0x02169A9C exports the outcome to main.
+Bit 1 at `data_020b910c` +0x34 is clear on success and set on failure.
+[Game_RequestPostDuelTransition](../src/main/game_startup.c) converts
+that bit to story variable 8. Value 1 selects lines 100 and 103 in
+`crs01`, while 2 selects lines 104 and 105. Both request overlays
+31 and 28. Only mode 0 has a verified in-game result here.
 
 ## Overlay 31 title menu
 

@@ -1,4 +1,4 @@
-"""Follow the crs01 race request into the course setup, clock and timeout checks."""
+"""Follow the crs01 race request through the clock, finish conditions and story result."""
 
 import argparse
 from dataclasses import replace
@@ -10,7 +10,7 @@ import pac
 import race_road
 import rpg_ws
 from check_display_cells import expect
-from check_race import check_archive
+from check_race import check_archive, road_at
 from check_story_milestones import Milestones
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
@@ -128,9 +128,11 @@ def ticks(seconds):
     return (seconds * 1000 + 9) * 0x82EA // 0xFA00
 
 
-def check_timer(cpu, addr, config, seconds, *, sweep):
+def check_timer(cpu, addr, loaded, config, seconds, *, sweep, short):
     """Run the linked ov029 setup, limit display and a controlled racing frame."""
-    state = addr["data_ov029_0218010c"]
+    state = addr["gRaceState"]
+    size = addr["func_ov029_021681fc"] - addr["Race_CheckFinish"]
+    expect("finish code size", size, 0x3FC if short else 0x3E8)
     options = addr["data_ov029_02180180"]
     source = addr["data_020b6d90"]
     context, driver = 0x02200000, 0x02210000
@@ -146,10 +148,10 @@ def check_timer(cpu, addr, config, seconds, *, sweep):
     def read(address, size=4):
         return int.from_bytes(cpu.mem_read(address, size), "little")
 
-    def call(name):
+    def call(name, *, thumb=False):
         cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
         cpu.reg_write(UC_ARM_REG_LR, stop)
-        cpu.emu_start(addr[name], stop, count=200000)
+        cpu.emu_start(addr[name] | int(thumb), stop, count=200000)
         expect(name, cpu.reg_read(UC_ARM_REG_PC), stop)
 
     def intercept(uc, pc, size, name):
@@ -177,7 +179,6 @@ def check_timer(cpu, addr, config, seconds, *, sweep):
     store(state + 12, context)
     store(context, options)
     store(context + 0x178, driver)
-    store(driver + 4, driver + 0x1000)
     store(driver + 0x540, 1)
     store(context + 0x1C, start, 8)
     store(context + 0x170, paused, 8)
@@ -202,6 +203,66 @@ def check_timer(cpu, addr, config, seconds, *, sweep):
             expect("result", read(context + 0x58), 61 if expired else 0)
             expect("driver", read(driver + 0x56C), 0x82 if expired else 2)
 
+    def check_story_result(won):
+        # The result exporter overwrites the configuration used on entry.
+        effects = addr["data_020b910c"]
+        state = addr["gOverlayState"]
+        store(effects + 0x2C, 0x10001)
+        store(effects + 0x34, 0x57 if won else 0x55)
+        call("func_ov029_02169a9c")
+        expect("race result bit", read(effects + 0x34), 0x55 if won else 0x57)
+        expect("returned course", read(source), 1)
+        expect("returned life", read(source + 0x10), read(driver + 0x540))
+        cpu.mem_write(state, bytes(0x28))
+        store(addr["gOverlayContext"], 0x02240000)
+        store(addr["gStorySave"] + 0x34, 0)
+        call("Game_RequestPostDuelTransition", thumb=True)
+        expect("story variable 8", read(addr["gStorySave"] + 0x34), 1 if won else 2)
+        expect("cleared alternate overlay", read(effects + 0x2C), 1)
+        expect("pending story request", [read(state + i) for i in (0, 4, 0x20, 0x24)],
+               [31, 28, 1, addr["func_ov031_0215f568"]])
+        cpu.mem_write(source, config)
+
+    road = addr["data_ov029_0217deec"]
+    expect("linked first road", read(road + 8), 0)
+    store(driver + 4, road)
+
+    def finish(row, result, *, course=1, life=1, laps=0, due=False):
+        nonlocal now
+        # Movement is intercepted. Locate a segment midpoint on the loaded road.
+        raw = loaded[0][2]
+        record = race_road.RECORD
+        a, b = [record.unpack_from(raw, i * record.size)[15:] for i in (row, row + 1)]
+        point = tuple((x + y) // 2 for x, y in zip(a, b, strict=True))
+        hit = road_at(cpu, addr, loaded, point)
+        expect("first straight", hit, (0, row))
+        store(driver, hit[1])
+        store(driver + 0x540, life)
+        store(driver + 0x544, laps)
+        store(driver + 0x56C, 2)
+        store(options, course)
+        store(context + 0x50, 3)
+        store(context + 0x58, 0)
+        now = start + paused + limit * 1000 - int(not due)
+        call("func_ov029_02169290")
+        expect("finish state", read(context + 0x50), 4 if result else 3)
+        expect("finish reason", read(context + 0x58), result & 0xFFFFFFFF)
+        expect("finish flags", read(driver + 0x56C), 0x82 if result and life else 2)
+        if result:
+            check_story_result(result == -1)
+
+    finish(119, 0)
+    finish(120, -1 if short else 0)
+    finish(121, -1 if short else 0)
+    finish(120, 0, course=2)  # Only the selector changes. No course 2 geometry here.
+    finish(119, -1, laps=1)
+    finish(120, 61, due=True)
+    finish(120, 61, laps=1, due=True)
+    finish(120, 60, laps=1, life=0, due=True)
+    store(driver, 1)
+    store(driver + 0x540, 1)
+    store(driver + 0x544, 0)
+
     check_duration(seconds, limit)
     if sweep:
         # Keep the linked settings for this course. Vary only the copied
@@ -222,6 +283,65 @@ def check_timer(cpu, addr, config, seconds, *, sweep):
         expect("unreachable timeout", read(context + 0x50), 3)
         print("ov029 OK: 1..3599 seconds displayed and expired, 3600 unreachable")
 
+    if seconds == 180:
+        check_modes(cpu, context, options, call, read, store)
+
+
+def check_modes(cpu, context, options, call, read, store):
+    """Call the predicate alone with two synthetic riders and independent road ends."""
+    drivers = (0x02210000, 0x02220000)
+    for i, pointer in enumerate(drivers):
+        store(context + 0x178 + 4 * i, pointer)
+        store(pointer, 1)
+        store(pointer + 4, pointer + 0x1000)
+    store(options + 0xC, 2)
+    store(options + 0x18, 1 << 32, 8)
+
+    def test(mode, reason=None, *, first=0, second=0, end=None, laps=(2, 2), life=1, elapsed=0):
+        store(context + 0x58, 0xAA)
+        store(options + 4, mode)
+        store(options + 0x10, elapsed, 8)
+        for i, pointer in enumerate(drivers):
+            store(context + 0x736C + i * 4, (first, second)[i])
+            store(pointer + 0x540, life if i == 0 else 1)
+            store(pointer + 0x544, laps[i])
+            store(pointer + 0x55C, 0xCC)
+            store(pointer + 0x56C, 2)
+            store(pointer + 0x1008, pointer if end == i else 0)
+
+        call("Race_CheckFinish")
+        done = reason is not None
+        expect("race done", cpu.reg_read(UC_ARM_REG_R0), int(done))
+        expect("reason", read(context + 0x58), reason & 0xFFFFFFFF if done else 0xAA)
+        both = done and life != 0 and mode in (1, 4, 6)
+        for i, pointer in enumerate(drivers):
+            marked = both or (i == 0 and done and life != 0 and mode in (0, 5))
+            expect("driver flags", read(pointer + 0x56C), 0x82 if marked else 2)
+            expect("driver position", read(pointer + 0x55C), (first, second)[i] if both else 0xCC)
+        expect("elapsed", read(options + 0x10, 8), min(elapsed, 1 << 32))
+
+    test(0, -1, laps=(0, 0), end=0)
+    test(0, laps=(0, 0), end=1)
+    test(1, first=4, second=4)
+    test(1, 62, first=5, second=4, end=0)
+    test(1, -1, first=4, second=5, end=0)
+    test(2, laps=(2, 3))
+    test(2, -1, laps=(3, 2))
+    test(3)
+    test(3, -1, laps=(2, 3))
+    test(3, -1, laps=(3, 2))
+    test(4, first=4, second=4, end=0)
+    test(4, -1, first=4, second=5, end=1)
+    test(4, 63, first=5, second=4, end=1)
+    test(5, elapsed=(1 << 32) - 1)
+    test(5, -1, elapsed=1 << 32)
+    test(5, -1, elapsed=(1 << 32) + 1)
+    test(6)
+    test(6, -1, end=0)
+    test(6, -1, end=1)
+    test(6, -1, life=0)
+    test(7)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -229,6 +349,7 @@ def main():
     edits = parser.add_mutually_exclusive_group()
     edits.add_argument("--rom", type=Path, help="check the course 2 edit from ninja pac")
     edits.add_argument("--limit-rom", type=Path, help="check the seven-second edit from ninja pac")
+    parser.add_argument("--short-finish", action="store_true", help="expect course 1 to finish at road index 120")
     args = parser.parse_args()
     files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
     changed = change_race(files, args.rom.read_bytes() if args.rom else None)
@@ -241,11 +362,12 @@ def main():
             sweep = args.limit_rom is not None and root == args.links[0] and seconds == 7
 
             def timer(cpu, addresses, loaded, config=config, seconds=seconds, sweep=sweep):
-                check_timer(cpu, addresses, config, seconds, sweep=sweep)
+                check_timer(cpu, addresses, loaded, config, seconds, sweep=sweep, short=args.short_finish)
 
             check_archive(root, settings[race_road.ARCHIVE], first_course=timer)
         print(f"{root} OK: crs01 courses 1 and 2, no and cancel skip the race, return path preserved, "
-              "180 s and 7 s displayed and expired")
+              "180 s and 7 s displayed and expired, "
+              f"row 120 {'finishes' if args.short_finish else 'continues'}, story outcomes 1 and 2")
 
 
 if __name__ == "__main__":

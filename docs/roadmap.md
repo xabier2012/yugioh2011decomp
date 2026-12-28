@@ -833,9 +833,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     [Korean reader](formats/lcfont.md#korean-lookup) verifies 2,350 Hangul
     codes, 110 symbols and 607 CP932 codes at both heights. The
     [tile check](formats/lcfont.md#drawing-into-tiles) compares three
-    drawing modes on ten sheets and runs 64 full pages. Trace the
-    remaining 330 slots per Korean sheet and the `_s` selection, then
-    check edited glyphs in game.
+    drawing modes on ten sheets and runs 64 full pages. A
+    [Latin font edit](formats/lcfont.md#preview-a-letter-in-dialogue)
+    changes four pixels in Klaus's caption in ARM and melonDS.
+    Trace the remaining 330 slots per Korean sheet and the `_s`
+    selection, then check edits to those sheets in game.
 65. [Joint rotation matrices](formats/nsb.md#edit-joint-rotation-matrices)
     expose 156,119 pivots and 359,011 two-row records in 847 animations.
     Verify interpolation and normalization before previewing joint motion.

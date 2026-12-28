@@ -143,6 +143,15 @@ def verify_save(link, data, expected):
         expect("saved victory variable", cart.call("Save_GetVariable", KEY), expected)
 
 
+def caption_matches(screen, page):
+    """Match the text and shadow indices from ARM, excluding the animated prompt."""
+    left, top, right, bottom = 6, 136, 208, 184
+    colors = {(251, 251, 251): 15, (0, 0, 0): 8}
+    pixels, indices = screen.load(), page.load()
+    return all(colors.get(pixels[x, y], 0) == indices[x, y - top]
+               for y in range(top, bottom) for x in range(left, right))
+
+
 def at_save_point(screen):
     """Allow a few frames of walking variance around the pink player marker."""
     if zlib.crc32(screen.crop((153, 11, 245, 48)).tobytes()) != 0x76C170F0:
@@ -182,7 +191,7 @@ def tap(user, hwnd, duration=0.13):
 
 
 def play(root, course, moved, seconds, finish, *, save=False, resume=False, reply=None, nearby=False,
-         language="EN", west=103, confirm_caption=None, compare_patch=False, samples=None):
+         language="EN", west=103, confirm_caption=None, compare_patch=False, samples=None, caption=None):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
     left = right = 0
@@ -313,9 +322,12 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                 advance(0.75)
                 phase = "Klaus"
         elif phase == "Klaus":
-            line = crc((6, 136, 188, 183))
-            if line in replies.values():
+            if caption is None:
+                line = crc((6, 136, 188, 183))
+                if line not in replies.values():
+                    return None
                 expect("Klaus after Continue", line, replies[reply])
+            if caption is None or caption_matches(screen, caption):
                 if not confirm_caption:
                     return True
                 if confirm_caption == "button":
@@ -378,7 +390,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
 
 def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *,
           saved_value=None, reply_rom=None, home_value=None, language="EN", west=103, confirm_caption=None,
-          compare_patch=False, samples=None):
+          compare_patch=False, samples=None, caption=None):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -391,7 +403,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
         if home_value is not None:
             reply = 149 if home_value == VALUE else 52
             play(root, course, moved, seconds, finish, resume=True, reply=reply, nearby=True,
-                 language=language, confirm_caption=confirm_caption)
+                 language=language, confirm_caption=confirm_caption, caption=caption)
             result = f" and return to map ({confirm_caption})" if confirm_caption else ""
             print(f"{link} melonDS OK: prepared {language} hom01 save, variable 79 = {home_value:#x}, "
                   f"Klaus line {reply}{result}", flush=True)

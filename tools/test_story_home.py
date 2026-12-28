@@ -1,7 +1,14 @@
 """Independent checks for the home dialogue preview."""
 
+import lcfont
+import lz
+import pac
 import pytest
+from check_melonds_race import caption_matches
+from check_story_font import changes, edit_font
 from check_story_lines import HOME, WEST, caption_image, localized_reply, row_advances
+from check_story_text import LATIN
+from PIL import Image
 
 
 @pytest.mark.parametrize("size,expected", [
@@ -39,3 +46,39 @@ def test_reject_missing_translation_row(tmp_path):
         localized_reply(HOME, {}, table, 150)
     with pytest.raises(ValueError, match="does not match dialogue group"):
         localized_reply(WEST, {}, table, 278)
+
+
+def test_latin_example_round_trip(tmp_path):
+    raw = bytearray(lcfont.FONTS[LATIN].length)
+    raw[1053] = 0x28
+    members = [(LATIN, lz.compress(bytes(raw), lz.LZ11)), ("other", b"unchanged")]
+    base = {lcfont.ARCHIVE: pac.pack_pac(members), "script": b"same"}
+    output = tmp_path / "example"
+    result = edit_font(base, export=output)
+    raw[1054] = 0x28
+    members[0] = LATIN, lz.compress(bytes(raw), lz.LZ11)
+    assert result == {**base, lcfont.ARCHIVE: pac.pack_pac(members)}
+    assert edit_font(base, sheet=output / (LATIN + ".png")) == result
+    with pytest.raises(FileExistsError):
+        edit_font(base, export=output)
+    with pytest.raises(SystemExit, match="original W"):
+        edit_font(result)
+
+
+def test_caption_foreground_and_shadow():
+    original = Image.new("P", (256, 56))
+    page = original.copy()
+    page.putpixel((10, 11), 15)
+    page.putpixel((11, 12), 8)
+    assert changes(original, page) == {(10, 147): (0, 15), (11, 148): (0, 8)}
+    screen = Image.new("RGB", (256, 384), (12, 52, 81))
+    screen.putpixel((10, 147), (251, 251, 251))
+    assert not caption_matches(screen, page)
+    screen.putpixel((11, 148), (0, 0, 0))
+    assert caption_matches(screen, page)
+    assert not caption_matches(screen, original)
+    # Keep the animated prompt outside the comparison, but catch stray text.
+    screen.putpixel((237, 175), (0, 0, 0))
+    assert caption_matches(screen, page)
+    screen.putpixel((200, 153), (0, 0, 0))
+    assert not caption_matches(screen, page)

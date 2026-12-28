@@ -20,9 +20,10 @@ def home_reply(files, rom=None):
 
 
 class Home(StoryReplay):
-    def __init__(self, root, files, *, message=None):
+    def __init__(self, root, files, *, message=None, original_language=None):
         super().__init__(root, files)
         self.message = message
+        self.original_language = original_language
         self.pages = {}
 
     def check_entries(self, stem, script, rows):
@@ -32,7 +33,10 @@ class Home(StoryReplay):
         edited = len(script.code) == BLOCK + 32
         replacement = self.message if self.message is not None else 120
         cases = [(value, None) for value in (0, VALUE, VALUE - 1, VALUE + 1)]
-        if self.message is not None:
+        if self.original_language is not None:
+            expect("original script", edited, False)
+            cases = [(0, rpg_text.LANGUAGES.index(self.original_language))]
+        elif self.message is not None:
             for language in range(len(rpg_text.LANGUAGES)):
                 with self.maps.isolated(), b.case(f"unchanged 120 {language}", {}):
                     self.call("func_ov031_0216b044", self.state + 0x500)
@@ -67,8 +71,8 @@ class Home(StoryReplay):
                 if language is not None:
                     text = check_dialogue(b, language, caption=(stem, 201, args[1]))
                     lang = rpg_text.LANGUAGES[language]
-                    if alternate:
-                        render(b, HOME, lang, text, self.pages, replacement)
+                    if alternate or self.original_language is not None:
+                        render(b, HOME, lang, text, self.pages, args[1])
                     elif lang == "s":
                         play_caption(b, lang, text, profile_bit=0, continuation=(CALL + 3, *HOME.continuation))
                     continue

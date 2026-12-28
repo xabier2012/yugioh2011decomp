@@ -47,6 +47,63 @@ These Latin and wide ranges cover stored slots, including blank ones.
 Which codes a particular screen accepts remains open. Edit the `_s`
 sheets by position until their mapping is known.
 
+## Preview a letter in dialogue
+
+Change the W at the start of Klaus's English line 52 in `hom01`.
+The [preview tool](../../tools/check_story_font.py) exports a modified
+`lc_latin12.lzbin.png` and renders the same message twice using the
+linked ARM code. The text, speaker and script stay unchanged. The
+sheet is shared, so the change also applies wherever this font draws W.
+
+Start with [clean PAC inputs](pac.md#build-a-rom-from-the-extracted-members)
+and the default configuration. Choose new output directories.
+
+```sh
+ninja mod pac-sha1
+python tools/lcfont.py locate lc_latin12.lzbin 0x57
+python tools/check_story_font.py build/eur/mod --export extract/eur_pac/klaus_font --preview ../klaus-pages
+```
+
+Open `original.png` and `edited.png` in the preview directory. The W
+occupies slot 87 starting at (56, 60). The example sets (58, 70) and
+(60, 70) to white, extending both lower tips. In the decompressed sheet
+only byte 1054 changes, from 0 to 0x28. In the caption, ink appears at
+(10, 147) and (12, 147) with shadows at (11, 148) and (13, 148).
+The next letter and every other pixel in the 256 × 56 tile area stay
+unchanged. The preview uses a high-contrast palette.
+
+For your own design, edit the exported PNG and use `--sheet` to preview
+it before building. The tool rejects edits with no visible effect on
+this message.
+
+```sh
+python tools/check_story_font.py build/eur/mod --sheet extract/eur_pac/klaus_font/lc_latin12.lzbin.png --preview ../my-pages
+```
+
+To test the two-pixel example in Windows melonDS 1.1, keep its PNG
+unchanged. The ROM check requires that exact edit in NitroFS. For a
+custom PNG, pass the same `--sheet` path to the ROM check too.
+
+```sh
+python tools/configure.py eur --fonts extract/eur_pac/klaus_font
+ninja pac
+python tools/check_story_font.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --emulator C:/tools/melonDS.exe
+python tools/configure.py eur
+ninja pac-sha1
+```
+
+The last two commands restore the default configuration and check the
+rebuilt ROM. Reapply any previous editor options you want to keep.
+
+The ARM replay supplies the loaded font sheets, intercepts presentation
+calls and follows the original dialogue through its return to the script.
+The [emulator driver](../../tools/check_melonds_race.py) uses two isolated
+saves next to Klaus. It compares ink, shadow and background classes in
+the 202 × 48 text area against each ARM page, excluding the animated
+prompt. A dismisses both versions and returns to the map. This test
+covers one English caption. Edits that change earlier menu or notice
+screens can also affect the driver's screen recognition.
+
 ## Korean lookup
 
 Use the two bytes of a Korean game code in file order. For example,

@@ -165,6 +165,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x02335830–0x02335A84, 0x02346CA0–0x02346FA8, 0x023804D0–0x0238059C | Game | [Rule lookup and callback dispatch](#ai-rule-lists), scanning and candidate stack operations. |
 | Overlay 6 | 0x02156B88–0x02156E90, 0x02159C70–0x02159C9C, 0x02159CC4–0x02159CE4, 0x02164D18–0x02164FD4 | Game | [Duelist export](#duelist-transfers), record and deck tables and slot indices. |
 | Overlay 6 | 0x021574E4–0x02157FA8, 0x0215A350–0x0215ADFC, 0x021883C4–0x0218861C | Game | [Paired and profile deck checks](shift.md#deck-checks-in-overlay-6) call the list validator from three ARM functions. |
+| Overlay 7 | 0x021538D4–0x02153B3C, 0x0215463C–0x02154660 | Game | [Duel message receiver and two connection checks](#link-duel-messages), 652 bytes in original objects. |
 | Overlay 7 | 0x0215AD70–0x0215AF8C | Game | [Duelist import](#duelist-transfers) with an optional named deck. |
 | Overlay 13 | 0x0214EA58–0x0214EB28, 0x02151688–0x02151798 | Game | Gender selection and four preview routines read [duelist colors](#duelist-colors) for the profile and overlay 1. |
 | Overlay 16 | 0x02151B00–0x02151B20 | Game | The [transition entry point](../src/ov016/transition.c) passes game-specific overlay IDs and an overlay 31 callback to main. |
@@ -478,6 +479,25 @@ mode 3 with and without a remote player. With the session slots set to
 to 16 bits. Mode 3 forwards the full word to 0x02011B70. The test
 substitutes the local peer ID and transport results. Delivery over
 a wireless connection remains unverified.
+
+The [data sender](../src/main/link_data_send.c) and [queue scan](../src/main/link_data_receive.c)
+now link from C. The scan starts at queue 0 and stops at the first
+nonzero result through queue 3. The inner reader still uses the original
+object. It removes messages for other destinations and messages from
+the local sender. A mismatch on the requested sender or tag leaves
+the message available. The reader copies the entire payload without
+clamping to the supplied capacity. Keep the output buffer large enough.
+
+The [three-instance test](arm9_main.md#route-one-duel-message-to-a-single-peer)
+passes the packed data to both children. Each then runs 0x021538D4 in
+its own two-player fixture. The helpers at 0x02154648 and 0x0215463C
+check the link mode and player count. With one player the message
+remains queued. With two players and `gGameState + 0xBBC` zero,
+the call at 0x02153A30 requests tag 4. For command 4, the halfword
+at payload offset 2 becomes the word at 0x0215F5D8 + 0x60. The word
+at +0x70 and the byte at work offset 0x9E5 become 1. The test keeps
+the byte at 0x02122918 zero and skips the optional update from offset 4.
+The meaning of the resulting fields in the interface is still open.
 
 ## Duel round progression
 

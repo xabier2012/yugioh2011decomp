@@ -198,8 +198,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    and check whether live senders can ever supply target 4.
    [Change the exact-capacity check](arm9_main.md#preserve-unread-messages-at-exact-capacity)
    to preserve unread messages. Check if live traffic can fill the ring
-   or reach the empty-mask case after reset. Follow a duel message
-   through the reader and the game parser.
+   or reach the empty-mask case after reset. [Redirect a duel broadcast](arm9_main.md#route-one-duel-message-to-a-single-peer)
+   and check its effect in overlay 7. Next, recover the inner queue
+   reader and follow the resulting state into the duel interface.
    Verify the wait after a failed scan and
    retirement with two live peers.
    Check whether long words can exceed a page in play.

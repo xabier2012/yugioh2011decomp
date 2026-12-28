@@ -116,8 +116,8 @@ def check_link_duel(root, addresses, table):
         store(link, raw)
         replies = {addresses["func_0200cef8"]: ("local", 3)}
         boundaries = {
-            addresses["func_0201217c"]: ("send", 6),
-            addresses["func_020127a0"]: ("receive", 6),
+            addresses["Link_SendData"]: ("send", 6),
+            addresses["Link_ReceiveData"]: ("receive", 6),
             addresses["func_02011b70"]: ("send", 3),
             addresses["func_02011b78"]: ("receive", 3),
         }

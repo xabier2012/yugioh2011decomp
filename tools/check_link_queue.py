@@ -1,4 +1,4 @@
-"""Exercise the linked send and receive queues with two ARM instances and synthetic SDK replies.
+"""Exercise the linked send and receive queues with paired and three-peer ARM instances and synthetic SDK replies.
 
 Run tools/check_link_queue.py build/eur after building the reference image.
 The first assignment uses the parent task. Subsequent requests and queue
@@ -325,7 +325,7 @@ class Receiver(Registration):
         cpu.mem_write(dst, bytes(cpu.mem_read(src, length)))
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    def begin_child(self):
+    def begin_child(self, peer=1):
         self.scan()
         group, = self.words(self.addr["sLinkAdHocParentParams"] + 8, 1)
         expect("group", group, 0x1540)
@@ -342,7 +342,7 @@ class Receiver(Registration):
         self.step(11, 0)
         self.check_events(("connect", 12, selected, bytes(24), 1, 0))
         self.step(12, 6)
-        self.step(12, 7 | 1 << 16)
+        self.step(12, 7 | peer << 16)
         send, receive = self.words(self.ctx + 0xFC, 2)
         self.check_events(("packet", 14, receive, 448, send, 160, *([0] * 7), 3, 0x10001, 0, 0))
         self.reply(14, subtype=10)
@@ -352,7 +352,7 @@ class Receiver(Registration):
         self.cpu.mem_write(self.state + 0x188, b"\1\0")
         expect("mode", self.call("func_0200ceec"), 1)
         expect("child", self.call("Link_IsParent"), 0)
-        expect("AID", self.call("Link_GetLocalPeer"), 1)
+        expect("AID", self.call("Link_GetLocalPeer"), peer)
         self.check_events()
 
     def receive(self, payload):
@@ -386,6 +386,135 @@ class Receiver(Registration):
             site = self.addr[name] + delta
             self.cpu.hook_add(UC_HOOK_CODE, observe, event, begin=site, end=site)
         return trace
+
+
+def data_delivery(root, directed):
+    """Run a parent and two children through the duel API with simulated SDK port events."""
+    tx, first, second = Sender(root), Receiver(root), Receiver(root)
+    children = (first, second)
+    for machine in (tx, *children):
+        machine.register()
+    tx.begin_parent()
+    for peer, rx in enumerate(children, 1):
+        rx.begin_child(peer)
+    msg = tx.addr["data_020b69b0"]
+    queue = tx.call("LinkSendQueue_Get")
+
+    def deliver(packet):
+        for rx in children:
+            rx.receive(packet)
+            expect("ring drained", rx.call("func_02011d7c"), len(packet))
+
+    def pack(expected, records):
+        size = tx.call("LinkSendQueue_Pack", queue, RECEIVE, 128, 0, 0)
+        expect("packed length", size, len(expected))
+        packet = bytes(tx.cpu.mem_read(RECEIVE, size))
+        expect("packed data", packet, expected)
+        expect("released messages", (len(tx.freed), len(set(tx.freed))), (2 * records, 2 * records))
+        tx.freed.clear()
+        expect("no transient allocations", tx.words(tx.count, 1), (15,))
+        deliver(packet)
+        return packet
+
+    deliver(tx.send(0, 1))
+    if directed:
+        tx.cpu.mem_write(BUFFER, bytes(8))
+        expect("absent peer 2", tx.call("LinkDuel_Broadcast", 4, BUFFER, 8), 0)
+        expect("no message for absent peer", tx.call("LinkSendQueue_HasPending", queue), 0)
+    # Peer 1 is already assigned. Only peer 2 should enter the pending list.
+    tx.store(tx.sdk + 0x14C, 6)
+    tx.cpu.mem_write(tx.state + 0x182, b"\x06\0")
+    tx.reply(8, event=7, peer=2)
+    tx.check_events()
+    tx.call("func_02012bb0")
+    expect("only peer 2 pending", tx.cpu.mem_read(msg + 0x28, 4), b"\2\0\0\0")
+    for ready in (0, 1):
+        expect("assignment delay", tx.call("Link_IsAssignmentReady", msg, 0), ready)
+    tx.call("Link_AssignPendingPeer", msg, 0)
+    pack(struct.pack("<3HBB4BHH", 0, 0, 6, 3, 3, 0x10, 3, 2, 0, 1, 0), 1)
+    for peer, rx in enumerate(children, 1):
+        expect("assigned option", rx.words(rx.task + 0x4C, 2), (0, peer + 1))
+        rx.store(rx.addr["sOverlaySession"] + 4, 2, 0, 3, 1)
+
+    sequence = 2
+
+    def send(target, tag, body):
+        nonlocal sequence
+        tx.cpu.mem_write(BUFFER, body)
+        if target == 4:
+            expect("duel broadcast", tx.call("LinkDuel_Broadcast", tag, BUFFER, len(body)), 1)
+        else:
+            expect("direct data", tx.call("Link_Send", target, tag, BUFFER, len(body)), 1)
+        # The queue owns a copy. Both children see the same packed buffer.
+        tx.cpu.mem_write(BUFFER, bytes(len(body)))
+        if directed and target == 4 and tag == 4:
+            target = 2
+        options = (2, 3) if target == 4 else (target + 1,)
+        expected = b""
+        for option in options:
+            expected += struct.pack("<3HBB4BH", tag, 0, 6 + len(body), 3, option, 2, option, target, 0, sequence)
+            expected += body + bytes(-(6 + len(body)) % 4)
+            sequence += 1
+        return pack(expected, len(options))
+
+    def read(rx, tag, expected, remaining, player=None):
+        rx.cpu.mem_write(BUFFER, b"\xA5" * 36)
+        if player is None:
+            size = rx.call("LinkDuel_ReceiveAny", tag, BUFFER, 32)
+        else:
+            size = rx.call("LinkDuel_ReceiveFromPlayer", player, tag, BUFFER, 32)
+        expect("payload length", size, len(expected))
+        expect("only payload copied", rx.cpu.mem_read(BUFFER, 36), expected.ljust(36, b"\xA5"))
+        expect("pending records", [rx.call("Link_CountQueuedRecords", i) for i in range(4)], [remaining, 0, 0, 0])
+
+    # Same tag and length as the overlay 7 send. The body is a test pattern.
+    payload = bytes(range(8))
+    send(4, 4, payload)
+    read(first, 4, b"" if directed else payload, 0)
+    read(second, 5, b"", 1)
+    read(second, 4, b"", 1, player=0)
+    read(second, 4, payload, 0, player=1)
+    read(second, 4, b"", 0)
+    send(4, 5, b"all five")
+    direct = send(1, 4, b"only one")
+    read(first, 4, b"only one", 1)
+    read(first, ERROR, b"all five", 0)
+    read(second, 4, b"", 1)
+    read(second, 5, b"all five", 0)
+    # Reuse the valid option to isolate the reader's destination and self-sender checks.
+    # These two headers are test inputs, not extra sends from the parent.
+    for target, sender in ((2, 0), (1, 1)):
+        altered = bytearray(direct)
+        altered[10:12] = bytes((target, sender))
+        deliver(bytes(altered))
+        expect("held before filtering", first.call("Link_CountQueuedRecords", 0), 1)
+        read(first, 4, b"", 0)
+
+    # Each client now runs the overlay 7 receiver in an isolated two-player setup.
+    # A missing partner blocks the parser without consuming the record.
+    send(4, 4, struct.pack("<4H", 4, 0x1234, 0, 0))
+    overlay = (root / "build/arm9_ov007.bin").read_bytes()
+    for peer, rx in enumerate(children, 1):
+        rx.cpu.mem_write(rx.addr["func_ov007_0214c840"], overlay)
+        rx.store(rx.addr["gDuelSetup"] + 0xBC, 0)
+        rx.store(rx.addr["data_02122918"], 0)
+        result = rx.addr["data_ov007_0215f5d8"]
+        work = BUFFER + 0x1000
+        rx.cpu.mem_write(work, bytes(0xA00))
+        rx.cpu.mem_write(result + 0x54, bytes(0x28))
+        rx.store(msg + 4, 1, 0, 0, 0)
+        pending = int(not directed or peer == 2)
+        expect("missing partner", rx.call("func_ov007_021538d4", work, thumb=False), 0)
+        expect("held record", rx.call("Link_CountQueuedRecords", 0), pending)
+        rx.store(msg + 4 + 4 * peer, 1)
+        expect("duel parser", rx.call("func_ov007_021538d4", work, thumb=False), 1)
+        expect("consumed", rx.call("Link_CountQueuedRecords", 0), 0)
+        expect("message flag", rx.cpu.mem_read(work + 0x9E5, 1), bytes([pending]))
+        fields = [0] * 10
+        fields[3], fields[7] = 0x1234 * pending, pending
+        expect("command 4 writes", rx.words(result + 0x54, 10), tuple(fields))
+    for machine in (tx, *children):
+        machine.retire_task()
 
 
 def first_delivery(root, target, direct_only):
@@ -511,6 +640,7 @@ def main():
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--guard", action="store_true", help="expect rejection at exact capacity with read at zero")
     parser.add_argument("--direct-only", action="store_true", help="expect only addressed type 0x10 assignments")
+    parser.add_argument("--tag4-peer2", action="store_true", help="expect parent tag 4 broadcasts only at peer 2")
     args = parser.parse_args()
     for root in args.links:
         check_send(root)
@@ -521,10 +651,12 @@ def main():
         for target in (2, 3, 4):
             first_delivery(root, target, args.direct_only)
         full_ring(root, args.guard)
+        data_delivery(root, args.tag4_peer2)
         result = "preserved" if args.guard else "hidden"
         print(f"{root} OK: send fragments, serial reassembly, receive wrap, two control targets, "
               f"assignment {result} at exact capacity, "
-              f"targets 1..4 ({'direct only' if args.direct_only else 'broadcast accepted'})")
+              f"targets 1..4 ({'direct only' if args.direct_only else 'broadcast accepted'}), "
+              f"duel tag 4 to {'peer 2' if args.tag4_peer2 else 'both children'}")
 
 
 if __name__ == "__main__":

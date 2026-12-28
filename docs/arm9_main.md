@@ -840,6 +840,66 @@ calls the ad-hoc disconnect routine. Mode 2 reaches the return without
 setting r4. The receiver ignores the result. Both disconnect routines
 retain their original objects.
 
+#### Route one duel message to a single peer
+
+The [data sender](../src/main/link_data_send.c) handles two different
+identifiers. The header type is 2 for data and 0x10 for assignments.
+The outer tag tells the game what to read. A duel broadcast with tag 4
+uses destination 4, meaning all peers. The receive API also uses 4 as
+a wildcard for the sender. These fields are independent.
+
+Start with `ninja sha1` and `python tools/check_link_queue.py build/eur`.
+In `Link_SendData`, replace the body of the parent broadcast branch
+with the following code. Keep the surrounding condition as shown.
+
+```c
+    if (Link_IsParent() && target == LINK_ALL_PEERS) {
+        if (tag != 4) {
+            return Link_BroadcastData(state, tag, payload, size, sender);
+        }
+        if (!(Link_GetConnectedPeerMask() & (1 << 2))) {
+            return FALSE;
+        }
+        target = 2;
+    }
+```
+
+```sh
+ninja mod
+python tools/check_link_queue.py build/eur/mod --tag4-peer2
+```
+
+This changes every parent broadcast with tag 4 on this transport.
+It assumes a connected peer has already received its packet option.
+Only use the example in a controlled session. An omitted recipient
+may wait for a message that never arrives.
+
+| Parent request | Original | Edited |
+| --- | --- | --- |
+| Broadcast tag 4 with peers 1 and 2 assigned | Both receive it | Only peer 2 receives it |
+| Broadcast tag 4 without peer 2 | Normal broadcast path | Fails without queueing anything |
+| Broadcast tag 5 | Both receive it | Both receive it |
+| Send tag 4 directly to peer 1 | Only peer 1 | Only peer 1 |
+
+The [queue test](../tools/check_link_queue.py) runs three ARM instances.
+The parent assigns options 2 and 3. With an eight-byte body, the normal
+broadcast builds two 24-byte records. The edit produces one record
+addressed to peer 2. Both children receive the same packed buffer via
+simulated SDK port events. The test checks the copied bytes, sender
+and tag filters, session slot mapping and queue removal. Additional
+test headers isolate the wrong destination and local sender cases.
+
+For the [overlay 7 check](code_progress.md#link-duel-messages), each
+client uses a separate two-player setup. A synthetic command 4 sets
+a value and a flag only on the receiving clients. No live radio,
+synchronized multiplayer session or visible menu change was tested.
+The example grows `Link_SendData` from 122 to 142 bytes. The receive
+loop moves 20 bytes and the overlay 7 handler moves 32 bytes.
+
+Restore the single `return Link_BroadcastData(state, tag, payload, size, sender);`
+inside the branch. Run `ninja sha1 mod` and repeat the original check
+on `build/eur/mod` without the flag.
+
 #### Preserve unread messages at exact capacity
 
 In the original ring, equal read and write positions mean empty.
@@ -903,6 +963,7 @@ to rejection and actual wireless delivery remain unverified.
 | 0x020096B8-0x02009A78 | [Frame task manager](../src/main/task.c) | [Register, dispatch and retire tasks](#frame-task-manager) with parent and sibling links. | verified code, data and 38 relocations |
 | 0x0200EFF8–0x0200F234, 0x0200F278–0x0200F404 | [Ad-hoc game interface](#ad-hoc-game-code-in-c) | Search, connection, error recovery, task controls, shutdown and parent data. | verified code, data and 80 relocations |
 | 0x02012100–0x0201217C, 0x02012324–0x020123F0, 0x0201288C–0x02012B40 | [Peer assignments](#accept-only-addressed-assignments) | Schedule new peers, queue messages and filter control destinations. | verified code and 41 relocations |
+| 0x0201217C–0x0201220C, 0x020127A0–0x020127D8 | [Data messages](#route-one-duel-message-to-a-single-peer) | Choose direct or broadcast delivery and scan four queues. | verified 194 code bytes and six relocations |
 | 0x02014ff0-0x020150d4 | [`src/main/overlay_callbacks.c`](../src/main/overlay_callbacks.c) | Install the overlay entry point, reset [stage state](code_progress.md#overlay-2-startup-logos) and update the VBlank and [scanline callbacks](code_progress.md#main-frame-helpers). | verified code and 17 relocations |
 | 0x020150d4-0x02015134 | [`src/main/display_reset.c`](../src/main/display_reset.c) | Reset eleven bank assignments, graphics modes and both engines' scroll offsets. | verified code and 13 relocations |
 | 0x02015134-0x0201526c | [`src/main/array.c`](../src/main/array.c) | Find the first equal record, compact adjacent duplicates using `MI_CpuCopy8` and count set bits at 0x02015210. | verified code and two relocations |

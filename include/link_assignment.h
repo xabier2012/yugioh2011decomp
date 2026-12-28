@@ -5,6 +5,7 @@
 
 #define LINK_PEER_COUNT       4
 #define LINK_ALL_PEERS        4
+#define LINK_DATA             0x02
 #define LINK_ASSIGNMENT       0x10
 #define LINK_ASSIGNMENT_DELAY 1
 
@@ -37,6 +38,10 @@ typedef struct {
 void Link_IgnoreSendResult(s32 result, u32 id, u16 tagLow, u16 tagHigh);
 s32 Link_QueueMessage(LinkMessageState *state, const LinkMessageHeader *header, u32 tag,
                       const void *payload, u32 size, u32 sender, u32 flags);
+
+BOOL Link_SendData(LinkMessageState *state, s32 target, u16 tag, const void *payload, u32 size, s32 sender);
+void Link_InitDataHeader(LinkMessageHeader *header, u8 type, u8 option, u8 target, u8 sender, u16 sequence);
+s32 Link_ReceiveData(LinkMessageState *state, s32 local, s32 sender, u32 tag, void *dest, u32 capacity);
 
 void Link_InitMessageHeader(LinkMessageHeader *header, u8 type, u8 option, u8 target, u8 sender, u16 sequence);
 BOOL Link_SendAssignment(LinkMessageState *state, s32 target, s32 sender, u8 option);

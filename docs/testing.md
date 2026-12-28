@@ -83,7 +83,10 @@ ARM checks. Use `--suite melonds` with `--emulator` for the emulator checks alon
 For [link queues](arm9_main.md#link-message-queues), run
 `python tools/check_link_queue.py build/eur` and add only affected links.
 Use `--direct-only` on the [addressed assignment edit](arm9_main.md#accept-only-addressed-assignments)
-to compare recipients before and after a reset. In a full run,
+to compare recipients before and after a reset. For the [duel data edit](arm9_main.md#route-one-duel-message-to-a-single-peer),
+use `--tag4-peer2` on the edited link only. The test drives one parent
+and two clients through the sender, queues and overlay 7 receiver.
+In a full run,
 `--first link_queue.eur` only changes the order of the five batches
 covering 19 links. The baseline accepts broadcast assignments and
 expects unread messages to be hidden at exact capacity.

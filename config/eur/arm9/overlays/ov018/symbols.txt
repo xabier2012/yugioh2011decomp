@@ -118,13 +118,13 @@ func_ov018_02156728 kind:function(arm,size=0x4) addr:0x02156728
 func_ov018_0215672c kind:function(arm,size=0x4) addr:0x0215672c
 func_ov018_02156730 kind:function(arm,size=0x150) addr:0x02156730
 func_ov018_02156880 kind:function(arm,size=0x4f0) addr:0x02156880
-func_ov018_02156d70 kind:function(arm,size=0x44) addr:0x02156d70
-func_ov018_02156db4 kind:function(arm,size=0x28) addr:0x02156db4
-func_ov018_02156ddc kind:function(arm,size=0x4f0) addr:0x02156ddc
+MainMenuDialog_Hide kind:function(arm,size=0x44) addr:0x02156d70
+MainMenuDialog_SaveVBlank kind:function(arm,size=0x28) addr:0x02156db4
+MainMenuDialog_Update kind:function(arm,size=0x4f0) addr:0x02156ddc
 func_ov018_021572cc kind:function(arm,size=0x1fc) addr:0x021572cc
 func_ov018_021574c8 kind:function(arm,size=0xf4) addr:0x021574c8
-func_ov018_021575bc kind:function(arm,size=0x160) addr:0x021575bc
-func_ov018_0215771c kind:function(arm,size=0x11c) addr:0x0215771c
+MainMenuDialog_UpdateButtonPalette kind:function(arm,size=0x160) addr:0x021575bc
+MainMenuDialog_PulseColor kind:function(arm,size=0x11c) addr:0x0215771c
 func_ov018_02157838 kind:function(arm,size=0x4) addr:0x02157838
 func_ov018_0215783c kind:function(arm,size=0x4) addr:0x0215783c
 func_ov018_02157840 kind:function(arm,size=0x2d8) addr:0x02157840
@@ -520,7 +520,7 @@ data_ov018_02236358 kind:bss addr:0x02236358
 data_ov018_02236364 kind:bss addr:0x02236364
 data_ov018_02236450 kind:bss addr:0x02236450
 data_ov018_02236d34 kind:bss addr:0x02236d34
-data_ov018_02236d40 kind:bss addr:0x02236d40
+gMainMenuDialog kind:bss addr:0x02236d40
 data_ov018_02236d74 kind:bss addr:0x02236d74
 data_ov018_02236d80 kind:bss addr:0x02236d80
 data_ov018_022370a4 kind:bss addr:0x022370a4

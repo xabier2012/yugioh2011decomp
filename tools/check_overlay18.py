@@ -1,12 +1,16 @@
 """Run overlay 18's menu stages on a private copy of the transition state."""
 
+import argparse
 import struct
+from pathlib import Path
 
 import card_prop
 import lz
+import pac
 from card_text import LANGUAGES
 from check_country import gradient
-from check_shift import check
+from check_display_cells import Machine
+from check_shift import check, overlays
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc, UcError
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -28,7 +32,7 @@ EXCLUDED = {
 STUBS = (
     "func_ov018_021538f8", "func_02034b80", "func_ov018_02153530", "OS_WaitVBlankIntr",
     "TextPage_Init", "TextPage_DrawOutlined", "Save_CommitProfile", "Save_ReadDownload",
-    "Save_StoreDownload", "func_ov018_021575bc", "Display_FreeBuffer", "GameText_Free",
+    "Save_StoreDownload", "MainMenuDialog_UpdateButtonPalette", "Display_FreeBuffer", "GameText_Free",
     "Card_FreeAll", "Heap_FreeTransitionGroups", "func_ov018_0214ed90",
     "Display_AllocBuffers", "Touch_Init", "Card_LoadAll", "GameText_Load",
     "Font_Reset", "Font_LoadInto", "Font_SetLanguage", "func_ov018_0214ed00",
@@ -150,7 +154,7 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
     menu = addresses["data_ov018_02236450"]
     keys = addresses["gDuelSetup"]
     touch = addresses["gTouch"]
-    dialog = addresses["data_ov018_02236d40"]
+    dialog = addresses["gMainMenuDialog"]
     tutorial = addresses["data_ov018_022370b0"]
     index_at, text_at = 0x02320000, 0x02380000
     state = addresses["data_ov018_0215e68c"]
@@ -260,6 +264,7 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
         elif name == "func_02034b80":
             sounds.append(arg)
         elif name == "Save_CommitProfile":
+            check("save callback", word(game + 4), addresses["MainMenuDialog_SaveVBlank"])
             commits.append(word(game + 0x34))
             result = 1
         elif name in ("Save_ReadDownload", "Save_StoreDownload"):
@@ -365,6 +370,7 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
             if saving:
                 tick()
                 check("save call", len(commits), 1)
+                check("save callback removed", word(game + 4), 0)
                 check("pending at save call", commits[0], 1)
             else:
                 tick(1)
@@ -929,3 +935,74 @@ def check_menu_destination(cpu, addresses, module, call, consume, word, store):
     for handle in hooks:
         cpu.hook_del(handle)
     cpu.mem_unmap(page, 0x1000)
+
+
+def check_menu_link(root):
+    """Start at the menu entry with the setup name and a pending profile save."""
+    rom = (root / "yugioh2011_eur.nds").read_bytes()
+    table = overlays(rom)
+    machine = Machine(root, duel=False, hooks=[])
+    cpu, addr = machine.cpu, machine.addr
+    for module in ("ov001", "ov018"):
+        cpu.mem_write(table[module][1], (root / f"build/arm9_{module}.bin").read_bytes())
+    game = addr["gGameState"]
+    profile = addr["gSaveProfile"]
+    cpu.mem_write(game, struct.pack("<I", addr["func_ov018_0214e104"]))
+    cpu.mem_write(game + 0x34, struct.pack("<I", 1))
+    cpu.mem_write(profile + 0x0D, b"Tes\0")
+    cpu.mem_write(profile + 0x2438, struct.pack("<I", 5 << 8))
+    cpu.mem_write(addr["gSoundTimer"] + 4, b"\xff" * 4)
+    archives = pac.nitrofs_files(rom)
+    messages = dict(pac.parse_pac(archives["Data_arc_pac/bin2.pac"]))
+    graphics = {
+        f"/{group.lower()}/{name}": data
+        for group in ("Common", "MainMenu")
+        for name, data in pac.parse_pac(archives[f"Data_arc_pac/{group}.pac"])
+        if name.endswith(".lz5bg")
+    }
+    check_overlay18_menu(cpu, addr, messages, graphics, table["ov001"][1] - 0x02000000)
+    check_save_indicator(machine)
+
+
+def check_save_indicator(machine):
+    """Drive the installed callback directly, once per simulated VBlank."""
+    cpu = machine.cpu
+    dialog = machine.addr["gMainMenuDialog"]
+    cpu.mem_map(0x05000000, 0x1000)
+    cpu.mem_write(0x050004A2, b"\xA5" * 6)
+    cpu.mem_write(dialog, bytes(0x34))
+    for tick in range(1, 65):
+        machine.call("MainMenuDialog_SaveVBlank", thumb=False)
+        amplitude = min(tick, 64 - tick)
+        color = sum((base + amplitude * step // 32) << shift
+                    for base, step, shift in ((0, 15, 0), (6, 12, 5), (10, 10, 10)))
+        expected = struct.pack("<3H", 0xA5A5, color, 0xA5A5)
+        if cpu.mem_read(0x050004A2, 6) != expected:
+            raise SystemExit(f"unexpected save indicator or adjacent color at tick {tick}")
+    check("pulse counter", struct.unpack("<I", cpu.mem_read(dialog + 0x24, 4))[0], 64)
+
+    # Use the pulse counter as a marker for the two one-shot actions.
+    cpu.mem_map(0x04001000, 0x1000)
+    action = machine.addr["MainMenuDialog_SaveVBlank"]
+    cpu.mem_write(dialog + 0x2C, struct.pack("<II", action, action))
+    cpu.mem_write(dialog + 0x10, struct.pack("<I", 64))
+    cpu.mem_write(dialog + 0x22, struct.pack("<H", 3))
+    for tick in range(8):
+        check("still opening", machine.call("MainMenuDialog_Update", dialog, thumb=False), 0)
+        check("open once", struct.unpack("<I", cpu.mem_read(dialog + 0x24, 4))[0], 65)
+    check("open action cleared", struct.unpack("<I", cpu.mem_read(dialog + 0x2C, 4))[0], 0)
+    # Skip the actual commit here. The cartridge test runs the active phase.
+    cpu.mem_write(dialog, struct.pack("<I", 2))
+    for tick in range(8):
+        done = machine.call("MainMenuDialog_Update", dialog, thumb=False)
+        check("close after eight updates", done, int(tick == 7))
+        check("close once", struct.unpack("<I", cpu.mem_read(dialog + 0x24, 4))[0], 65 + done)
+    check("close action cleared", struct.unpack("<I", cpu.mem_read(dialog + 0x30, 4))[0], 0)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("links", type=Path, nargs="+")
+    for link in parser.parse_args().links:
+        check_menu_link(link)
+        print(f"{link} OK: menu, notifications, tutorial prompts and 64 save indicator updates")

@@ -975,6 +975,16 @@ and closing updates. A confirms the first two notices. The last calls
 `Save_CommitProfile` once through a stub. Its closing callback clears
 `gGameState + 0x34`. The no-notice route issues no save call.
 
+Run `python tools/check_overlay18.py build/eur` to start at the menu
+with a synthetic setup profile. The [dialog](../src/ov018/menu_dialog.c)
+installs `MainMenuDialog_SaveVBlank` for the profile commit and clears it
+before closing. The check calls the handler directly for 64 updates.
+Palette entry 0x52 on the sub screen reaches 0x524F halfway through
+the cycle and returns to 0x28C0. Both adjacent colors stay unchanged.
+A separate check exercises the one-shot actions at the start of opening
+and end of closing. For the actual linked write and reload, use the
+[download test](formats/save.md#change-only-the-main-menu-limit).
+
 Left and right wrap between items 0 and 7. Up and down change rows by
 four. Y toggles the word at menu offset +0xA0. The touch test visits
 both corners of each inclusive 41 × 41 hit box, starting at (23, 51)

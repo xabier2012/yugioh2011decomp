@@ -7,6 +7,7 @@ from pathlib import Path
 
 from check_display_cells import expect
 from check_rpg_paths import STACK, Replay
+from check_shift import overlays
 from check_story_save import ARGUMENT, DIR_SIZE, DIRECTORIES, LOCK, StorySave
 
 DOWNLOAD = 2
@@ -51,8 +52,8 @@ def seed(save, records):
 
 def resolve(save, outcome, overlay):
     setup = save.addr["gDuelSetup"]
-    dialog = save.addr["sDuelMenuDialog" if overlay == 7 else "data_ov018_02236d40"]
-    update = "DuelDialog_Update" if overlay == 7 else "func_ov018_02156ddc"
+    dialog = save.addr["sDuelMenuDialog" if overlay == 7 else "gMainMenuDialog"]
+    update = "DuelDialog_Update" if overlay == 7 else "MainMenuDialog_Update"
     save.cpu.mem_write(dialog, bytes(0x34))
     save.store(dialog, 1)
     save.store(dialog + 4, 1)
@@ -86,12 +87,13 @@ def reload_records(root, image, records, generation):
         expect("unchanged cartridge on load", reader.backup == image, True)
 
 
-def scenario(root, limit, codes, identities, outcomes, target, *, interrupt=False, overlay=7):
+def scenario(root, table, limit, codes, identities, outcomes, target, *, interrupt=False, overlay=7):
     """The dialog reads ID 1. The writer looks up the destination independently."""
     with ExitStack() as hooks:
         save = cartridge(root, hooks)
         module = f"ov{overlay:03d}"
-        save.cpu.mem_write(save.addr[f"func_{module}_0214c840"], (root / f"build/arm9_{module}.bin").read_bytes())
+        # Growth probes insert padding before the first function in overlay 18.
+        save.cpu.mem_write(table[module][1], (root / f"build/arm9_{module}.bin").read_bytes())
         if overlay == 18:
             # This dialog installs a VBlank callback during the profile commit.
             save.cpu.mem_map(0x04000000, 0x1000)
@@ -120,25 +122,33 @@ def scenario(root, limit, codes, identities, outcomes, target, *, interrupt=Fals
             reload_records(root, save.backup, records, generation)
 
 
-def verify(root, limit):
+def verify(root, limit, menu_limit, menu_only):
+    table = overlays((root / "yugioh2011_eur.nds").read_bytes())
     # Same type 3 key, distinct codes. The 99 cap must leave 254 intact.
-    scenario(root, limit, (10, 20), (123, 123), (1, 2, 3, 1, 3), 1, interrupt=True)
-    # The other caller of Save_StoreDownload keeps its independent limit.
-    scenario(root, 255, (10, 20), (123, 123), (2, 3), 1, overlay=18)
+    keys = (10, 20), (123, 123)
+    outcomes = (1, 2, 3, 1, 3)
+    scenario(root, table, menu_limit, *keys, outcomes, 1, interrupt=True, overlay=18)
+    if menu_only:
+        return
+    scenario(root, table, limit, *keys, outcomes, 1, interrupt=True)
     # For incoming code zero, these type 3 identities compare only the second word.
-    scenario(root, limit, (0, 0), (123, 456), (1,), 1)
-    scenario(root, limit, (0, 0), (123, 123), (1,), 0)
+    scenario(root, table, limit, (0, 0), (123, 456), (1,), 1)
+    scenario(root, table, limit, (0, 0), (123, 123), (1,), 0)
     # A zero incoming code can even match a coded record by identity.
-    scenario(root, limit, (10, 0), (123, 123), (1,), 0)
+    scenario(root, table, limit, (10, 0), (123, 123), (1,), 0)
     # A duplicate nonzero code selects the lowest ID even for different identities.
-    scenario(root, limit, (20, 20), (123, 456), (1,), 0)
+    scenario(root, table, limit, (20, 20), (123, 456), (1,), 0)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
-    parser.add_argument("--limit", type=int, default=255, choices=(99, 255))
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--limit", type=int, default=255, choices=(99, 255), help="expected overlay 7 limit")
+    group.add_argument("--menu-only", action="store_true", help="only run the overlay 18 save and reload")
+    parser.add_argument("--menu-limit", type=int, default=255, choices=(99, 255), help="expected overlay 18 limit")
     args = parser.parse_args()
     for link in args.links:
-        verify(link, args.limit)
-        print(f"{link} OK: download results, overlay 7 cap {args.limit}, overlay 18 cap 255, interrupted write and duplicate keys")
+        verify(link, args.limit, args.menu_limit, args.menu_only)
+        extra = "" if args.menu_only else f", overlay 7 cap {args.limit} and duplicate keys"
+        print(f"{link} OK: download results, overlay 18 cap {args.menu_limit}, interrupted write{extra}")

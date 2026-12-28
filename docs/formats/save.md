@@ -776,11 +776,37 @@ ninja sha1 mod
 python tools/check_download_results.py build/eur/mod
 ```
 
+#### Change only the main menu limit
+
+The main menu in overlay 18 has its own save dialog. To change it
+independently, leave overlay 7 at 255 and set
+`DIALOG_DOWNLOAD_COUNT_LIMIT` in
+[menu_dialog.c](../../src/ov018/menu_dialog.c) to 99.
+
+```sh
+ninja mod
+python tools/check_download_results.py build/eur/mod --menu-limit 99
+python tools/check_overlay18.py build/eur/mod
+```
+
+The same table now applies with the roles reversed. After five results,
+the main menu reloads 99, 99, 254 and the duel dialog reloads
+100, 100, 255. Only three comparisons change in overlay 18, at 0x02156F74,
+0x02156F88 and 0x02156F9C in the standard layout. The main program
+and overlay 7 stay byte-identical. The
+[menu check](../shift.md#main-menu-input-and-exits) also runs the
+notification queue and the save indicator without a real download.
+
+Restore 255, run `ninja sha1 mod` and repeat the download check without
+`--menu-limit`. For a link that moves only the main menu, use
+`--menu-only` to skip overlay 7 and its duplicate-key cases.
+
 #### Which download gets updated?
 
-`DuelDialog_Update` commits the profile and consumes the one-based
-`pendingDownload` request. It reads the requested ID with
-`Save_ReadDownload`. When it writes the changed record,
+Both `DuelDialog_Update` and `MainMenuDialog_Update` commit the profile
+and consume the one-based
+`pendingDownload` request. They read the requested ID with
+`Save_ReadDownload`. When writing the changed record,
 [`Save_StoreDownload`](../../src/main/save.c) ignores its ID argument.
 It passes the payload to `Save_WriteDownload` with tag zero, mode 2
 and preservation of the old counters disabled.

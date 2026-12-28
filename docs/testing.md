@@ -116,8 +116,12 @@ use `--choice-blink 16` instead. The same check exercises the slide,
 a last-moment decline, notices and download counters with simulated I/O.
 To [reload the results](formats/save.md#limit-downloaded-duel-results), run
 `python tools/check_download_results.py build/eur/mod` on a clean link.
-Use `--limit 99` for the edited link. The check creates its own in-memory
-cartridge and tests both records after a normal and an interrupted write.
+Use `--limit 99` for overlay 7 or `--menu-limit 99` for the
+[main menu edit](formats/save.md#change-only-the-main-menu-limit).
+The test reloads both records after normal and interrupted writes to an
+in-memory cartridge. Add `--menu-only` to focus on overlay 18.
+Run `python tools/check_overlay18.py build/eur/mod` for menu input,
+notifications, tutorial prompts and the save indicator.
 For [menu replies](arm9_main.md#ignore-invalid-duel-replies), use
 `python tools/check_link_queue.py build/eur --duel-menu` to skip
 unrelated queue tests. Add `--strict-reply` only on the edited link.

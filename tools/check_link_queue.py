@@ -1,0 +1,462 @@
+"""Exercise the linked send and receive queues with two ARM instances and synthetic SDK replies.
+
+Run tools/check_link_queue.py build/eur after building the reference image.
+The first assignment uses the parent task. Subsequent requests and queue
+pressure are test inputs, including the target 4 parser case.
+"""
+
+import argparse
+import struct
+from pathlib import Path
+
+from check_adhoc import ARGS, BUFFER, RECEIVE, RESULT, Registration, expect
+from check_display_cells import RETURN, STACK
+from unicorn import UC_HOOK_CODE
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R5, UC_ARM_REG_SP
+
+ERROR = 0xFFFFFFFF
+
+
+def check_receive(root, guard):
+    m = Registration(root)
+    m.register()
+    queue = m.call("LinkReceiveQueue_Get")
+    data, = m.words(queue + 12, 1)
+    expect("queue size", m.words(queue, 3), (0, 0, 4096))
+    expect("callbacks", m.words(queue + 16, 2),
+           (m.addr["Link_AllocAdHocBuffer"] | 1, m.addr["Link_FreeAdHocBuffer"] | 1))
+    value = bytes((n * 7 + 3) & 255 for n in range(2048))
+    m.cpu.mem_write(BUFFER, value)
+    count = BUFFER + 2048
+
+    def write(size, peer=3):
+        return m.call("LinkReceiveQueue_Push", queue, peer, BUFFER, size)
+
+    def peek(offset, size, peer=3):
+        p = m.call("LinkReceiveQueue_Peek", queue, count)
+        expect("peek", p, data + offset + 4)
+        expect("peer and length", m.words(p - 4, 1), (peer | size << 16,))
+        expect("bytes", m.cpu.mem_read(p, size), value[:size])
+        expect("output length", m.words(count, 1), (size,))
+        expect("stable head", m.call("LinkReceiveQueue_Peek", queue, count), p)
+        m.call("LinkReceiveQueue_Pop", queue)
+
+    expect("null queue", m.call("LinkReceiveQueue_Push", 0, 3, BUFFER, 8), ERROR)
+    expect("null packet", m.call("LinkReceiveQueue_Push", queue, 3, 0, 8), 0)
+    expect("null peek", m.call("LinkReceiveQueue_Peek", 0, count), 0)
+    m.call("LinkReceiveQueue_Pop", 0)
+    m.call("LinkReceiveQueue_Pop", queue)
+    expect("empty", m.words(queue, 2), (0, 0))
+    m.store(count, 0x01020304)
+    expect("empty peek", m.call("LinkReceiveQueue_Peek", queue, count), 0)
+    expect("unchanged", m.words(count, 1), (0x01020304,))
+
+    # Body plus the four-byte header must fit twice.
+    expect("too long", write(2045), ERROR)
+    expect("still empty", m.words(queue, 2), (0, 0))
+    expect("largest", write(2044), 0)
+    expect("second largest", write(2044, 2), ERROR if guard else 0)
+    if guard:
+        expect("rejected exact end", m.words(queue, 2), (0, 2048))
+        peek(0, 2044)
+        expect("after reading first", write(2044, 2), 0)
+        peek(2048, 2044, 2)
+    expect("write at exact end", m.words(queue, 2), (0, 0))
+    expect("exact end aliases empty", m.call("LinkReceiveQueue_Peek", queue, count), 0)
+    # This time the reader advances before the second packet.
+    expect("largest again", write(2044), 0)
+    peek(0, 2044)
+    expect("second", write(2044, 2), 0)
+    expect("exact end with reader", m.words(queue, 2), (2048, 0))
+    peek(2048, 2044, 2)
+    expect("both wrapped", m.words(queue, 2), (0, 0))
+
+    # Walk near the end. Leave just one unconsumed packet and wrap.
+    for size, offset in ((60, 0), (2044, 64)):
+        expect("push before wrap", write(size), 0)
+        peek(offset, size)
+    expect("tail", write(1964, 1), 0)
+    expect("positions", m.words(queue, 2), (2112, 4080))
+    expect("wrap", write(2044, 2), 0)
+    expect("marker", m.words(data + 4080, 1), (0x100,))
+    expect("positions after wrap", m.words(queue, 2), (2112, 2048))
+    expect("would overwrite", write(60), ERROR)
+    expect("unmodified", m.words(queue, 2), (2112, 2048))
+    expect("leave four bytes", write(56), 0)
+    peek(2112, 1964, 1)
+    peek(0, 2044, 2)
+    peek(2048, 56)
+    expect("drained", m.words(queue, 2), (2108, 2108))
+    expect("zero payload", write(0), 0)
+    peek(2108, 0)
+    expect("empty after zero length", m.words(queue, 2), (2112, 2112))
+
+    expect("fill to end", write(1980), 0)
+    peek(2112, 1980)
+    expect("wrapped to start", m.words(queue, 2), (0, 0))
+
+    # A 124-byte payload fits the 128-byte ad-hoc limit. Keep the reader
+    # at zero for 32 sends to distinguish the boundary from an oversized test.
+    for index in range(31 if guard else 32):
+        expect("ordinary write", write(124), 0)
+        expect("write cursor", m.words(queue, 2), (0, ((index + 1) * 128) % 4096))
+    if guard:
+        expect("reject packet 32", write(124), ERROR)
+        for index in range(31):
+            peek(index * 128, 124)
+        expect("last packet after drain", write(124), 0)
+        peek(31 * 128, 124)
+    expect("empty after 32 packets", m.call("LinkReceiveQueue_Peek", queue, count), 0)
+
+    # Insufficient space at the front still leaves a wrap marker.
+    expect("first", write(2044), 0)
+    expect("second", write(2036, 2), 0)
+    expect("wrap blocked", write(16), ERROR)
+    expect("rejected positions", m.words(queue, 2), (0, 4088))
+    expect("marker written", m.words(data + 4088, 1), (0x100,))
+    peek(0, 2044)
+    peek(2048, 2036, 2)
+    expect("empty near end", m.words(queue, 2), (4088, 4088))
+    m.call("Link_RequestAdHocTaskEnd")
+    m.call("Task_RunFrame")
+    m.check_released()
+    expect("retired queue", m.call("LinkReceiveQueue_Get"), 0)
+
+
+def check_serial(root):
+    """Run the serial task up to the driver boundary and loop fragments back through the queues."""
+    m = Registration(root)
+    calls = []
+
+    def driver(cpu, pc, size, name):
+        calls.append(name)
+        cpu.reg_write(ARGS[0], int(name == "KtNetSio_TryClose"))
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    for name in ("KtNetSio_Init", "KtNetSio_Update", "KtNetSio_TryClose"):
+        addr = m.addr[name]
+        m.cpu.hook_add(UC_HOOK_CODE, driver, name, begin=addr, end=addr)
+    m.call("func_020119d0", limit=5000000)
+    tx = m.call("LinkSendQueue_Get")
+    rx = m.call("LinkReceiveQueue_Get")
+    expect("serial registration", calls, ["KtNetSio_Init"])
+    expect("serial queues", m.sizes[-3:], [(24, 4), (2048, 32), (24, 4)])
+    expect("serial capacity", m.words(rx, 3), (0, 0, 2048))
+    payload = bytes(range(29))
+    m.cpu.mem_write(BUFFER, payload)
+    expect("serial send", m.call("func_02011934", 7, BUFFER, len(payload)), 1)
+    # Copy the two packed fragments to the other queue instead of using a device.
+    for offset, size, flags in ((0, 16, 1), (16, 13, 2)):
+        expect("serial fragment", m.call("LinkSendQueue_Pack", tx, RECEIVE, 24, 0, 0), 24)
+        expected = struct.pack("<HHHBB", 7, offset, size, flags, 0) + payload[offset:offset + size]
+        expect("serial data", m.cpu.mem_read(RECEIVE, 24), expected.ljust(24, b"\0"))
+        expect("serial push", m.call("LinkReceiveQueue_Push", rx, 0, RECEIVE, 24), 0)
+    m.cpu.mem_write(BUFFER, b"\xA5" * 32)
+    expect("other tag", m.call("func_0201197c", 6, BUFFER), 0)
+    expect("still queued", m.words(rx, 2), (0, 56))
+    expect("untouched", m.cpu.mem_read(BUFFER, 32), b"\xA5" * 32)
+    expect("serial read", m.call("func_0201197c", 7, BUFFER), len(payload))
+    expect("joined message", m.cpu.mem_read(BUFFER, 32), payload + b"\xA5" * 3)
+    expect("serial drained", m.words(rx, 2), (56, 56))
+    expect("too long for serial", m.call("LinkReceiveQueue_Push", rx, 0, BUFFER, 1021), ERROR)
+    expect("serial maximum", m.call("LinkReceiveQueue_Push", rx, 0, BUFFER, 1020), 0)
+    m.call("LinkReceiveQueue_Pop", rx)
+    expect("serial positions", m.words(rx, 2), (1080, 1080))
+    m.call("func_020118e8")
+    expect("serial shutdown", calls, ["KtNetSio_Init", "KtNetSio_Update", "KtNetSio_TryClose"])
+    expect("serial queues released", (m.call("LinkSendQueue_Get"), m.call("LinkReceiveQueue_Get")), (0, 0))
+    expect("only task allocations left", m.words(m.count, 1), (5,))
+
+
+def check_send(root):
+    """Split a borrowed message, drop only an unsent one and pack two more in order."""
+    m = Registration(root)
+    m.register()
+    queue = m.call("LinkSendQueue_Get")
+    expect("new send queue", m.words(queue, 4), (0, 0, 0, 0))
+    expect("null queue", m.call("LinkSendQueue_HasPending", 0), 0)
+    m.store(queue, 0xFFFFFFFE)
+    payload = bytes(range(28))
+    m.cpu.mem_write(BUFFER, payload)
+    # Use the same no-op callback as the control message builder.
+    callback = m.addr["func_02012100"]
+    results = []
+
+    def notify(cpu, pc, size, data):
+        results.append(tuple(cpu.reg_read(reg) for reg in ARGS))
+
+    m.cpu.hook_add(UC_HOOK_CODE, notify, begin=callback, end=callback)
+
+    def push(tag, size, flags=3):
+        return m.call("LinkSendQueue_Push", queue, tag, 2, flags, 5, size, BUFFER, callback | 1)
+
+    def pack(capacity, expected, override=False):
+        m.cpu.mem_write(RECEIVE, b"\xA5" * 64)
+        expect("packed bytes", m.call("LinkSendQueue_Pack", queue, RECEIVE, capacity, override, 9), len(expected))
+        expect("fragments and guard", m.cpu.mem_read(RECEIVE, 64), expected.ljust(64, b"\xA5"))
+
+    expect("last usable ID", push(7, 13), 0xFFFFFFFE)
+    expect("skip reserved ID", push(8, 3), 0)
+    expect("pending", m.call("LinkSendQueue_HasPending", queue), 1)
+    pack(8, b"")
+    pack(16, struct.pack("<HHHBB", 0x1007, 0, 8, 1, 5) + payload[:8])
+    expect("partial message", results, [])
+    m.call("LinkSendQueue_DropUnsent", queue)
+    expect("dropped", results, [(2, 0, 8, 2)])
+    expect("new ID", push(9, 3, 1), 1)
+    m.call("LinkSendQueue_DropUnsent", queue)
+    pack(28, struct.pack("<HHHBB", 0x1007, 8, 5, 2, 9) + payload[8:13] + bytes(3)
+         + struct.pack("<HHHBB", 0x1009, 0, 3, 3, 9) + payload[:3] + bytes(1), override=True)
+    expect("finished in order", results[1:], [(1, 0xFFFFFFFE, 7, 2), (1, 1, 9, 2)])
+    expect("empty", m.call("LinkSendQueue_HasPending", queue), 0)
+    expect("clearable", push(10, 4), 2)
+    m.call("LinkSendQueue_Clear", queue)
+    expect("clear without callback", len(results), 3)
+    expect("empty lists", m.words(queue, 4), (3, 0, 0, 0))
+    expect("only four nodes released", (len(m.freed), m.words(m.count, 1)), (4, (15,)))
+    m.freed.clear()
+    m.call("Link_RequestAdHocTaskEnd")
+    m.call("Task_RunFrame")
+    m.check_released()
+    expect("retired sender", m.call("LinkSendQueue_Get"), 0)
+
+
+class Sender(Registration):
+    def begin_parent(self):
+        saved = self.enable(child=False)
+        self.step(5, 0, state=2)
+        for channel in (1, 2, 4, 7, 11):
+            self.check_events(("measure", 30, 3, 17, channel, 30))
+            self.step(30, channel | (channel + 10) << 16, state=2)
+        params, = self.words(self.ctx + 0xE0, 1)
+        self.check_events(("request", 7, 1, params))
+        expect("lowest score", self.cpu.mem_read(params + 50, 2), b"\x01\0")
+        self.step(7, 0, state=2)
+        self.check_events(("request", 8, 1, 1))
+        self.step(8, 0, state=7)
+        send, receive = self.words(self.ctx + 0xFC, 2)
+        self.check_events(("packet", 14, receive, 448, send, 160, *([0] * 7), 3, 0x10001, 0, 0))
+        self.store(self.state, 9, 0, 0, 1)
+        self.reply(14, subtype=10)
+        self.resume(saved)
+        self.check_events()
+        self.store(self.sdk + 0x14C, 2)
+        self.cpu.mem_write(self.state + 0x182, b"\x02\0")
+        self.reply(8, event=7, peer=1)
+        self.check_events()
+        self.call("Link_PauseAdHocSend", 0)
+
+    def send(self, sequence, target):
+        msg = self.addr["data_020b69b0"]
+        queue = self.call("LinkSendQueue_Get")
+        send = self.addr["data_020b4c40"]
+        if sequence == 0:
+            expect("first target", target, 1)
+            self.call("func_02012a04", msg, target)
+            expect("first check", self.call("func_02012a50", msg, 0), 0)
+            expect("second check", self.call("func_02012a50", msg, 0), 1)
+            self.call("func_02012a74", msg, 0)
+        else:
+            expect("enqueue", self.call("func_02012338", msg, target, 0, 2), 1)
+        expect("transient allocations", self.sizes[15:], [(6, 4), (40, 4)] * (sequence + 1))
+        first, last = self.words(queue + 8, 2)
+        data, = self.words(first + 0x20, 1)
+        expect("one queued message", first == last and data != first != 0, True)
+        expect("pending", self.call("LinkSendQueue_HasPending", queue), 1)
+        self.call("Task_RunFrame")
+        expect("consumed", self.words(queue, 4), (sequence + 1, 0, 0, 0))
+        expect("packet releases", self.freed, [data, first])
+        self.freed.clear()  # Addresses can be reused on the next send.
+        expect("heap count", self.words(self.count, 1), (15,))
+        expect("VBlank input", self.words(self.ctx + 0x2F28, 2), (send, 16))
+        vblank, = self.words(self.vblank, 1)
+        self.call_entry(vblank)
+        callback = self.table_entry(19, "KtNetAdHoc_OnSend")
+        self.check_events(("request", 15, 7, send, 16, 2, 13, 2, callback, 0))
+        payload = bytes(self.cpu.mem_read(send, 16))
+        expect("message", payload, struct.pack("<3HBB4BHH", 0, 0, 6, 3, 2, 0x10, 2, target, 0, sequence, 0))
+        self.deliver(callback, 15)
+        self.check_events()
+        return payload
+
+
+class Receiver(Registration):
+    def callback(self, cpu, pc, size, data):
+        if pc != self.addr["func_02088f58"]:
+            return super().callback(cpu, pc, size, data)
+        channel, src, dst, length = (cpu.reg_read(reg) for reg in ARGS)
+        wait, = self.words(cpu.reg_read(UC_ARM_REG_SP), 1)
+        descriptor, = self.words(self.ctx + 0xE8, 1)
+        expect("descriptor DMA", (channel, src, dst, length, wait), (0, descriptor, self.ctx + 0x1700, 192, 1))
+        self.events.append(("dma", channel, src, dst, length))
+        cpu.mem_write(dst, bytes(cpu.mem_read(src, length)))
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    def begin_child(self):
+        self.scan()
+        group, = self.words(self.addr["sLinkAdHocParentParams"] + 8, 1)
+        expect("group", group, 0x1540)
+        descriptor, = self.words(self.ctx + 0xE8, 1)
+        self.cpu.mem_write(descriptor, RESULT)
+        self.found(group)
+        selected = self.ctx + 0x1700
+        self.check_events(("dma", 0, descriptor, selected, 192), ("scan", 10, 2, descriptor, 36, b"\xff" * 6))
+        self.call("Task_RunFrame")
+        expect("visible result", self.call("func_020101c4"), 1)
+        saved = self.wait("func_02010304", 0)
+        self.step()
+        self.check_events(("request", 11, 0))
+        self.step(11, 0)
+        self.check_events(("connect", 12, selected, bytes(24), 1, 0))
+        self.step(12, 6)
+        self.step(12, 7 | 1 << 16)
+        send, receive = self.words(self.ctx + 0xFC, 2)
+        self.check_events(("packet", 14, receive, 448, send, 160, *([0] * 7), 3, 0x10001, 0, 0))
+        self.reply(14, subtype=10)
+        self.resume(saved)
+        self.store(self.state, 10, 0, 0, 1)
+        self.store(self.sdk + 0x14C, 1)
+        self.cpu.mem_write(self.state + 0x188, b"\1\0")
+        expect("mode", self.call("func_0200ceec"), 1)
+        expect("child", self.call("func_02010038"), 0)
+        expect("AID", self.call("func_02010064"), 1)
+        self.check_events()
+
+    def receive(self, payload):
+        callback, = self.words(self.sdk + 0xCC + 13 * 4, 1)
+        expect("receive callback", callback, self.table_entry(20, "KtNetAdHoc_OnPortEvent"))
+        self.cpu.mem_write(RECEIVE, payload)
+        self.store(BUFFER, 0x82, 13 << 16 | 21, 0, RECEIVE, len(payload))
+        self.cpu.reg_write(ARGS[0], BUFFER)
+        self.call_entry(callback)
+        self.check_events()
+
+    def trace(self):
+        trace = []
+
+        def observe(cpu, pc, size, event):
+            trace.append((event, cpu.reg_read(UC_ARM_REG_R5), cpu.reg_read(ARGS[0])))
+
+        for name, delta, event in (("func_02010390", 0x1E, "call"), ("Link_DisconnectAllAdHocPeers", 0x30, "cmp"),
+                                   ("func_02010390", 0x22, "status"), ("func_02012384", 0x2C, "return")):
+            site = self.addr[name] + delta
+            self.cpu.hook_add(UC_HOOK_CODE, observe, event, begin=site, end=site)
+        return trace
+
+
+def pair(root, target):
+    tx, rx = Sender(root), Receiver(root)
+    tx.register()
+    rx.register()
+    tx.begin_parent()
+    rx.begin_child()
+    trace = rx.trace()
+    msg = rx.addr["data_020b69b0"]
+    queue = rx.call("LinkReceiveQueue_Get")
+    rx.receive(tx.send(0, 1))
+    expect("ring", rx.words(queue, 2), (0, 20))
+    expect("one packet", rx.call("func_02011d7c"), 16)
+    expect("new cursor", rx.words(queue, 2), (20, 20))
+    expect("assignment", rx.cpu.mem_read(msg + 0x25, 3), b"\2\0\1")
+    expect("task flags", rx.words(rx.task + 0x4C, 2), (0, 2))
+    expect("no early call", trace, [])
+    rx.receive(tx.send(1, 1))
+    rx.receive(tx.send(2, target))
+    saved = rx.wait("func_02011d7c")
+    rx.check_events(("request", 13, 1, 1))
+    expect("both packets pending", rx.words(queue, 2), (20, 60))
+    rx.step(13, 1 | 1 << 16, state=2)
+    rx.check_events(("request", 1, 0))
+    rx.step(1, 0, state=2)
+    rx.check_events()
+    expect("still pending", rx.words(queue, 2), (20, 60))
+    rx.resume(saved, 32)
+    expect("drained", rx.words(queue, 2), (60, 60))
+    expect("AID cleared", rx.call("func_02010064"), 0)
+    expected = [("call", msg, 6), ("cmp", 0, 0), ("status", msg, 0), ("return", msg, 0)]
+    if target == 4:
+        expected += [("call", msg, 6), ("cmp", msg, 0), ("status", msg, 0xFFFFFFFF), ("return", msg, 0xFFFFFFFF)]
+    expect("disconnect results", trace, expected)
+    rx.check_events()
+    tx.retire_task()
+    rx.retire_task()
+
+
+def full_ring(root, guard):
+    """Replay the first delivery at the exact end of a deliberately congested ring."""
+    tx, rx = Sender(root), Receiver(root)
+    tx.register()
+    rx.register()
+    tx.begin_parent()
+    rx.begin_child()
+    queue = rx.call("LinkReceiveQueue_Get")
+    data, = rx.words(queue + 12, 1)
+    msg = rx.addr["data_020b69b0"]
+    original = bytes(rx.cpu.mem_read(msg + 0x25, 3))
+    expect("unassigned", original != b"\2\0\1", True)
+    payload = tx.send(0, 1)
+    rx.receive(payload)
+    # Delay the reader and supply synthetic traffic through the same port.
+    for size in [128] * 30 + [92]:
+        rx.receive(bytes(size))
+    expect("20 bytes left", rx.words(queue, 2), (0, 4076))
+    before = bytes(rx.cpu.mem_read(data, 4096))
+    expect("first assignment", before[4:20], payload)
+    expect("first record length", before[2:4], b"\x10\0")
+    returns = []
+
+    def observe(cpu, pc, size, data):
+        returns.append(cpu.reg_read(ARGS[0]))
+
+    site = rx.addr["Link_ReceiveAdHocPacket"] + 0x16
+    rx.cpu.hook_add(UC_HOOK_CODE, observe, begin=site, end=site)
+    rx.receive(payload)
+    expect("last push", returns, [ERROR if guard else 0])
+    expect("write position", rx.words(queue, 2), (0, 4076 if guard else 0))
+    expected = before if guard else before[:4076] + before[:20]
+    expect("ring contents", rx.cpu.mem_read(data, 4096) == expected, True)
+    # Start at the task's call to the reader. Stop before any synthetic
+    # filler reaches the parser, or on return if the ring looks empty.
+    caller = rx.addr["func_020127d8"]
+    reader = rx.addr["func_02011d7c"]
+    stops = []
+
+    def stop(cpu, pc, size, data):
+        stops.append(pc)
+        cpu.emu_stop()
+
+    for pc in (caller + 10, reader + 0x3E):
+        rx.cpu.hook_add(UC_HOOK_CODE, stop, begin=pc, end=pc)
+    rx.cpu.reg_write(UC_ARM_REG_SP, STACK)
+    rx.cpu.reg_write(ARGS[0], msg)
+    rx.cpu.emu_start(caller | 1, RETURN, count=200000)
+    expect("reader stop", stops, [reader + 0x3E if guard else caller + 10])
+    expect("head consumed", rx.words(queue, 2), (20, 4076) if guard else (0, 0))
+    expect("assignment under pressure", rx.cpu.mem_read(msg + 0x25, 3), b"\2\0\1" if guard else original)
+    if guard:
+        expect("assigned task", rx.words(rx.task + 0x4C, 2), (0, 2))
+    else:
+        expect("no bytes read", rx.cpu.reg_read(ARGS[0]), 0)
+    tx.retire_task()
+    rx.retire_task()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("links", type=Path, nargs="+")
+    parser.add_argument("--guard", action="store_true", help="expect rejection at exact capacity with read at zero")
+    args = parser.parse_args()
+    for root in args.links:
+        check_send(root)
+        check_serial(root)
+        check_receive(root, args.guard)
+        for target in (1, 4):
+            pair(root, target)
+        full_ring(root, args.guard)
+        result = "preserved" if args.guard else "hidden"
+        print(f"{root} OK: send fragments, serial reassembly, receive wrap, two control targets, "
+              f"assignment {result} at exact capacity")
+
+
+if __name__ == "__main__":
+    main()

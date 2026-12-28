@@ -9,7 +9,7 @@ import run_regressions as runs
 def test_full_matrix():
     jobs = runs.plan("full", "emu")
     assert len(runs.LINKS) == len(set(runs.LINKS)) == 19
-    assert len(jobs) == 390
+    assert len(jobs) == 395
     writes, = [job for job in jobs if job.name == "story_writes"]
     assert writes.links == runs.STORY and "--all-languages" in writes.args
     assert runs.output_error(writes, "\n".join(f"{link} OK (jegfisk)" for link in writes.links))
@@ -118,6 +118,11 @@ def test_incomplete_results():
     assert not runs.output_error(jobs["boot"], "first save matches\n" * 3)
     assert runs.output_error(jobs["story_scenes.eur"], "build/eur OK (e): 49 scenes, 287 pages")
     assert runs.output_error(jobs["race"], "Toru, course 1, rider advanced 16 pixels")
+    queues = jobs["link_queue.eur"]
+    message = "send fragments, serial reassembly, receive wrap, two control targets, assignment hidden at exact capacity"
+    report = "\n".join(f"{link} OK: {message}" for link in queues.links)
+    assert not runs.output_error(queues, report)
+    assert runs.output_error(queues, report.replace("hidden", "preserved", 1))
     races = jobs["story_race.eur"]
     result = "crs01 courses 1 and 2, no and cancel skip the race, return path preserved"
     assert runs.output_error(races, "\n".join(f"{link} OK: {result}" for link in races.links))

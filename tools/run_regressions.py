@@ -26,7 +26,7 @@ TRANSITIONS = (*PLAY, f"{BASE}/shift", f"{BASE}/shift-setup", f"{BASE}/shift-tra
 STORY = (BASE, f"{BASE}/shift-ov031", f"{BASE}/shift-handoff")
 LANGUAGES = ("story_scenes", "story_credits", "story_maps")
 BATCHED = (
-    "tasks", "adhoc", "slot2_serial", "save_notices", "format", "duel_notice_exit",
+    "tasks", "adhoc", "link_queue", "slot2_serial", "save_notices", "format", "duel_notice_exit",
     "duel_notice_link", "story_save", "story_save_menu", "replay_decks", "deck_redirect", "duel_ai", "race_edge",
     "story_race",
 )
@@ -190,6 +190,8 @@ def output_error(job, output):
                        "Fossil Dig parameter 0 across six deals",
             "deck_redirect": "6 story deals, row 22 redirected, player and row 23 unchanged, "
                              "shop cancellation, full intro, A and touch skips, value 1333 preserves hands",
+            "link_queue": "send fragments, serial reassembly, receive wrap, two control targets, "
+                          "assignment hidden at exact capacity",
             "adhoc": "receive queue wrap", "transition": "50 indices", "duel_cleanup": "3 deletion cases",
             "last_turn": "12 Last Turn records and replays, 10 discards, active side first",
             "last_turn_battle": "3 Last Turn battles and replays, 6 then 4 discards, "

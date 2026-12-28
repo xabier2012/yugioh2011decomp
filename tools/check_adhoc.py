@@ -207,17 +207,17 @@ class Wireless(Machine):
     def boundary(self):
         # The last send helper and the following getter reference different contexts.
         helper = self.addr["KtNetAdHoc_RequestSend"]
-        getter = self.addr["func_0200ca40"]
+        getter = self.addr["LinkSendQueue_Get"]
         expect("last wireless literal", self.words(helper + 0x70, 1), (self.addr["data_020a9208"],))
         expect("wireless filename", self.cpu.mem_read(self.addr["data_020a9208"], 21), b"kt_net_adhoc_wmapi.c\0")
         expect("next entry", getter, helper + 0x74)
-        following = self.addr["data_020b4be8"]
+        following = self.addr["sLinkSendQueue"]
         expect("next context", self.words(getter + 8, 1), (following,))
         for here, there in ((CONTEXT, 0), (0, PARENT), (CONTEXT, PARENT)):
             self.store(self.context, here)
             self.store(following, there)
             expect("wireless getter", self.call("KtNetAdHoc_GetContext"), here)
-            expect("following getter", self.call("func_0200ca40"), there)
+            expect("following getter", self.call("LinkSendQueue_Get"), there)
         self.store(following, 0)
 
     def channel_failures(self):
@@ -1273,7 +1273,7 @@ class Registration(Wireless):
         self.check_events()
         callback, = self.words(self.sdk + 0xCC + 13 * 4, 1)
         expect("port 13 callback", callback, self.table_entry(20, "KtNetAdHoc_OnPortEvent"))
-        queue, = self.words(self.addr["data_020b4bec"], 1)
+        queue, = self.words(self.addr["sLinkReceiveQueue"], 1)
         data, = self.words(queue + 12, 1)
         expect("empty receive queue", self.words(queue, 3), (0, 0, 4096))
         payload = bytes(range(128))
@@ -1286,12 +1286,12 @@ class Registration(Wireless):
             self.check_events()
 
         def consume(offset, size):
-            address = self.call("func_0200cda8", queue, BUFFER)
+            address = self.call("LinkReceiveQueue_Peek", queue, BUFFER)
             expect("payload pointer", address, data + offset + 4)
             expect("length", self.words(BUFFER, 1), (size,))
             expect("peer and length", self.cpu.mem_read(address - 4, 4), struct.pack("<BBH", 3, 0, size))
             expect("received bytes", self.cpu.mem_read(address, size), payload[:size])
-            self.call("func_0200cdfc", queue)
+            self.call("LinkReceiveQueue_Pop", queue)
 
         deliver(13)
         deliver(0)

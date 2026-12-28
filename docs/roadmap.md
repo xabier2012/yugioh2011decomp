@@ -149,10 +149,13 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [Three game units](arm9_main.md#ad-hoc-game-code-in-c) link from C.
    All 110 wireless functions before 0x0200CA40 have behavioral names.
    [Registration and recovery](arm9_main.md#task-registration-and-error-recovery)
-   cover both roles. Follow the empty-mask case at 0x0200F240 from
-   0x020103AE and reconstruct the [receive queue](arm9_main.md#sending-and-peer-disconnection)
-   at 0x0200CD10–0x0200CEE0. Follow 0x020127DE through 0x02011D7C
-   into the duel message parser. Check mode 3 separately at 0x0201197C.
+   cover both roles. Two more units implement the [send and receive
+   queues](arm9_main.md#link-message-queues). Paired ARM instances deliver
+   a control assignment, and the serial reader joins two fragments.
+   [Change the exact-capacity check](arm9_main.md#preserve-unread-messages-at-exact-capacity)
+   to preserve unread messages. Check if live traffic can fill the ring
+   or reach the empty-mask case after reset. Follow a duel message
+   through the reader and the game parser.
    Verify the wait after a failed scan and
    retirement with two live peers.
    Check whether long words can exceed a page in play.

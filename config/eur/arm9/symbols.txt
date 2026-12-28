@@ -316,24 +316,24 @@ KtNetAdHoc_RequestEndMP kind:function(thumb,size=0x8c) addr:0x0200c84c
 KtNetAdHoc_RequestEndParent kind:function(thumb,size=0x8c) addr:0x0200c8d8
 KtNetAdHoc_StartDataSharing kind:function(thumb,size=0x68) addr:0x0200c964
 KtNetAdHoc_RequestSend kind:function(thumb,size=0x74) addr:0x0200c9cc
-func_0200ca40 kind:function(thumb,size=0xc) addr:0x0200ca40
-func_0200ca4c kind:function(thumb,size=0x4c) addr:0x0200ca4c
-func_0200ca98 kind:function(thumb,size=0x16) addr:0x0200ca98
-func_0200cab0 kind:function(thumb,size=0x34) addr:0x0200cab0
-func_0200cae4 kind:function(thumb,size=0x30) addr:0x0200cae4
-func_0200cb14 kind:function(thumb,size=0x2c) addr:0x0200cb14
-func_0200cb40 kind:function(thumb,size=0x7c) addr:0x0200cb40
-func_0200cbbc kind:function(thumb,size=0xea) addr:0x0200cbbc
-func_0200cca8 kind:function(thumb,size=0x32) addr:0x0200cca8
-func_0200ccdc kind:function(thumb,size=0x1a) addr:0x0200ccdc
-func_0200ccf8 kind:function(thumb,size=0x16) addr:0x0200ccf8
-func_0200cd10 kind:function(thumb,size=0x18) addr:0x0200cd10
-func_0200cd28 kind:function(thumb,size=0x48) addr:0x0200cd28
-func_0200cd70 kind:function(thumb,size=0x38) addr:0x0200cd70
-func_0200cda8 kind:function(thumb,size=0x4c) addr:0x0200cda8
-func_0200cdf4 kind:function(thumb,size=0x8) addr:0x0200cdf4
-func_0200cdfc kind:function(thumb,size=0x40) addr:0x0200cdfc
-func_0200ce3c kind:function(thumb,size=0xa2) addr:0x0200ce3c
+LinkSendQueue_Get kind:function(thumb,size=0xc) addr:0x0200ca40
+LinkSendQueue_Remove kind:function(thumb,size=0x4c) addr:0x0200ca4c
+LinkSendQueue_Notify kind:function(thumb,size=0x16) addr:0x0200ca98
+LinkSendQueue_Alloc kind:function(thumb,size=0x34) addr:0x0200cab0
+LinkSendQueue_Init kind:function(thumb,size=0x30) addr:0x0200cae4
+LinkSendQueue_Destroy kind:function(thumb,size=0x2c) addr:0x0200cb14
+LinkSendQueue_Push kind:function(thumb,size=0x7c) addr:0x0200cb40
+LinkSendQueue_Pack kind:function(thumb,size=0xea) addr:0x0200cbbc
+LinkSendQueue_DropUnsent kind:function(thumb,size=0x32) addr:0x0200cca8
+LinkSendQueue_Clear kind:function(thumb,size=0x1a) addr:0x0200ccdc
+LinkSendQueue_HasPending kind:function(thumb,size=0x16) addr:0x0200ccf8
+LinkReceiveQueue_Get kind:function(thumb,size=0x18) addr:0x0200cd10
+LinkReceiveQueue_Init kind:function(thumb,size=0x48) addr:0x0200cd28
+LinkReceiveQueue_Destroy kind:function(thumb,size=0x38) addr:0x0200cd70
+LinkReceiveQueue_Peek kind:function(thumb,size=0x4c) addr:0x0200cda8
+LinkReceiveQueue_ReadHeader kind:function(thumb,size=0x8) addr:0x0200cdf4
+LinkReceiveQueue_Pop kind:function(thumb,size=0x40) addr:0x0200cdfc
+LinkReceiveQueue_Push kind:function(thumb,size=0xa2) addr:0x0200ce3c
 func_0200cee0 kind:function(thumb,size=0xc) addr:0x0200cee0
 func_0200ceec kind:function(thumb,size=0xc) addr:0x0200ceec
 func_0200cef8 kind:function(thumb,size=0x28) addr:0x0200cef8
@@ -7257,8 +7257,8 @@ sFontLatinGlyphs kind:bss addr:0x020b36ec
 sKtNetSio kind:bss addr:0x020b46ec
 sTasks kind:bss addr:0x020b46f0 local
 sKtNetAdHocContext kind:bss addr:0x020b4be4
-data_020b4be8 kind:bss addr:0x020b4be8
-data_020b4bec kind:bss addr:0x020b4bec
+sLinkSendQueue kind:bss addr:0x020b4be8 local
+sLinkReceiveQueue kind:bss addr:0x020b4bec local
 data_020b4bf0 kind:bss addr:0x020b4bf0
 data_020b4c0c kind:bss addr:0x020b4c0c
 data_020b4c1c kind:bss addr:0x020b4c1c

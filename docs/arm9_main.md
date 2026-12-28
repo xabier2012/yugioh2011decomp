@@ -40,7 +40,8 @@ ad-hoc network module [open](code_progress.md#current-map).
 | 0x020096B8–0x02009A78 | Thumb | [Frame task manager](#frame-task-manager) | startup, four registration callers and two overlay 6 cleanup sites | verified |
 | 0x02009A78–0x02009CC4 | Thumb | [Ad-hoc wireless helpers](#ad-hoc-wireless-helpers) | 145 direct calls and four `ADHOC:` diagnostics | verified use, ownership open |
 | 0x02009CC4–0x0200CA40 | Thumb | [Parent startup](#parent-startup-and-peer-events), [child discovery](#child-discovery-and-selection) and [shutdown](#connection-and-task-retirement) | 52 filename loads, request callbacks and separate context getters at the boundary | verified use, ownership open |
-| 0x0200ca40-0x020310e4 | Thumb | Game code: GameSpy keys and ranking queries (0x020106a0, 0x02014990), deck and enemy files (0x02018108, 0x0201ae84), 2D duel graphics and card information (0x02017bf8-0x02022d70), card data loaders for `bin2/CARD_*.bin` (0x020297c4-0x0202bb2c), cartridge saves and shared overlay state (0x0202bb90-0x020310e4) | strings, callers and matched code | verified for the functions named |
+| 0x0200CA40–0x0200CEE0 | Thumb | [Link message queues](#link-message-queues) | Packet fragmentation, control assignment and serial reassembly | verified |
+| 0x0200CEE0–0x020310E4 | Thumb | Game code: GameSpy keys and ranking queries (0x020106a0, 0x02014990), deck and enemy files (0x02018108, 0x0201ae84), 2D duel graphics and card information (0x02017bf8-0x02022d70), card data loaders for `bin2/CARD_*.bin` (0x020297c4-0x0202bb2c), cartridge saves and shared overlay state (0x0202bb90-0x020310e4) | strings, callers and matched code | verified for the functions named |
 | 0x020310e4-0x0203c324 | ARM | First library; refers to the sound archive `ds_data_hed.sdat` (0x020316e4) | strings | open |
 | 0x0203c324-0x0205334c | ARM, some Thumb | TwlSDK FX math (`MTX_*`, `VEC_*`, 0x0203c33c-0x0203ddc8 at least), NitroSystem G2D, G3D and its VRAM managers (`NNS_G3dInit` at 0x0204abe8, `NNS_Gfd*` at 0x0204f308-0x0204f6e8), and at the end TwlSDK OS (lock IDs and the `OS_SPrintf` family at 0x02050868-0x02050958) | the functions named below; IO register constants for the rest | verified for the functions named; the limits between the libraries are open |
 | 0x0205334c-0x0206fac0 | Thumb | Nintendo Wi-Fi Connection: DWC (`nas.nintendowifi.net`, `dwc_*` match keys, `gamestats`), GameSpy SDK, HTTP client | strings | verified for the functions named |
@@ -636,8 +637,8 @@ original object. At 0x0200F240, an empty mask branches straight to
 the comparison of r5 at 0x0200F264. Only the nonempty path assigns
 r5. With incoming values 0 and 1 the linked code returns 0 and −1
 respectively and issues no request. The test deliberately sets the
-register for this control. The caller at 0x020103AE needs a separate
-reachability check before giving this path a C meaning.
+register for this control. The [paired test](#link-message-queues)
+reaches 0x020103AE with extra messages supplied by the test.
 
 The parent parameters include a pointer to a 112-byte buffer.
 `Link_AdvertiseAdHocParentData` accepts a nonnull pointer with length
@@ -742,6 +743,109 @@ skips the marker, checks the payload and drains the queue to offset 20.
 This covers the queue boundary with simulated input. Delivery through
 the [duel message parser](code_progress.md#link-duel-messages) and
 traffic between consoles remain open.
+
+#### Link message queues
+
+The [shared declarations](../include/link_queue.h) and two Thumb units
+cover the queues between the game's communication tasks and the message
+readers. Addresses below refer to the unmodified European build. The
+function sizes exclude 12 bytes of alignment. Each unit also owns a
+four-byte pointer in BSS, referenced at three sites.
+
+| Code range | Unit | Functions | Code bytes | Pointer | Relocations |
+| --- | --- | ---: | ---: | --- | ---: |
+| 0x0200CA40–0x0200CD10 | [Send](../src/main/link_send_queue.c) | 11 | 710 | 0x020B4BE8 | 15 |
+| 0x0200CD10–0x0200CEE0 | [Receive](../src/main/link_receive_queue.c) | 7 | 462 | 0x020B4BEC | 23 |
+
+**Send.** `LinkSendQueue_Push` prepends a 40-byte node. The ID counter
+skips 0xFFFFFFFF, the failure result. Packing starts at the oldest node.
+A fragment has an eight-byte header and a payload padded to four bytes.
+The length excludes padding. Flag 1 marks the first fragment and flag 2
+the last. The tag combines the low argument with the high argument
+shifted left by 11. The upper bits select a reader context at 0x02011D7C.
+The precise meaning of the mask byte across all modes remains open.
+
+The [linked check](../tools/check_link_queue.py) splits 13 bytes across
+two fragments. After the first eight bytes, `LinkSendQueue_DropUnsent`
+discards a second, droppable message and keeps the partial one. The next
+pack finishes it and includes a third message. Callback result 1 means
+packed and 2 means dropped. Clearing the queue skips notification.
+Borrowed payloads survive removal. The normal control path allocates
+and frees both the payload and its node.
+
+**Receive.** `LinkReceiveQueue_Push` accepts records up to half the buffer,
+including the four-byte peer, flags and length header. Two initializers
+request 4,096 bytes, allowing 2,044 payload bytes. The serial task at
+0x020119D0 requests 2,048, allowing 1,020. The test intercepts the serial
+driver, then passes two fragments from the packer to the receive queue.
+The reader at 0x0201197C leaves the head untouched for tag 6 and
+reassembles 29 bytes for tag 7. See also the [serial driver checks](#slot-2-serial-link).
+
+**Control path.** Two ARM instances run the parent and child tasks
+with simulated SDK responses and DMA. The parent assigns peer 1.
+The builder at 0x02012A74 queues six bytes of type 0x10. The task
+packs 16 bytes and VBlank submits them on port 13. The test delivers
+those bytes to the other instance's installed callback. The child
+consumes one 20-byte record and sets the assignment bytes at
+0x020B69B0 + 0x25 to 2, 0, 1.
+
+Two extra requests injected by the test exercise disconnect and reset.
+The reader consumes 32 bytes. Target 1 is ignored after reset. Target
+4 reaches 0x020103AE with no peers and r5 still holding the message
+pointer. The [unmatched function](#ad-hoc-game-code-in-c) then returns
+−1. Whether normal play can generate this sequence remains open.
+
+#### Preserve unread messages at exact capacity
+
+In the original ring, equal read and write positions mean empty.
+If the reader is still at zero and the last record ends exactly at
+capacity, the writer also returns to zero. Two 2,044-byte payloads or
+32 of 124 bytes reproduce this with the 4,096-byte buffer.
+
+1. Run the baseline with the [project environment](../INSTALL.md).
+
+   ```sh
+   ninja sha1
+   python tools/check_link_queue.py build/eur
+   ```
+
+2. In [LinkReceiveQueue_Push](../src/main/link_receive_queue.c), insert
+   this check immediately after `next = offset + size;`. It rejects the
+   last record when wrapping would hide unread data. An exact fit is
+   still accepted if the reader has advanced.
+
+   ```c
+   if (next == queue->capacity && queue->read == 0) {
+       result = -1;
+       goto done;
+   }
+   ```
+
+3. Build the edit and repeat the check. The final command needs Windows
+   melonDS 1.1 and compares first saves in temporary directories.
+
+   ```sh
+   ninja mod
+   python tools/check_link_queue.py build/eur/mod --guard
+   python tools/check_melonds_boot.py C:/tools/melonDS.exe build/eur build/eur/mod
+   ```
+
+4. Remove the added check and run `ninja mod sha1 check`.
+
+The test delays the child after the first assignment. It delivers 30
+synthetic 128-byte payloads and one of 92 bytes, leaving 20 bytes free.
+Replaying the assignment fills the ring exactly. In the baseline the
+reader returns zero. With the edit, the writer returns −1, leaves all
+4,096 bytes intact and keeps the write position at 4,076. The reader
+enters through 0x020127DE, processes the original assignment and advances
+to 20. The test stops before parsing the filler. Ordinary delivery and
+the serial example pass with either build.
+
+The edited function grows from 162 to 176 bytes. The next function
+moves by 12 bytes because the original had two alignment bytes.
+The first 64 KiB save in melonDS stayed identical. The full queue is
+a controlled ARM test. Its frequency in play, the sender's response
+to rejection and actual wireless delivery remain unverified.
 
 ### Game code
 

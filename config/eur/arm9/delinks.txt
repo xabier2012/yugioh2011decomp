@@ -32,6 +32,16 @@ src/main/task.c:
     .data       start:0x020a8b64 end:0x020a8b70
     .bss        start:0x020b46f0 end:0x020b4be4
 
+src/main/link_send_queue.c:
+    complete
+    .text       start:0x0200ca40 end:0x0200cd10
+    .bss        start:0x020b4be8 end:0x020b4bec
+
+src/main/link_receive_queue.c:
+    complete
+    .text       start:0x0200cd10 end:0x0200cee0
+    .bss        start:0x020b4bec end:0x020b4bf0
+
 src/main/link_adhoc.c:
     complete
     .text       start:0x0200eff8 end:0x0200f234

@@ -3,6 +3,7 @@
 import argparse
 import ctypes as ct
 import shutil
+import struct
 import tempfile
 import time
 import zlib
@@ -16,7 +17,7 @@ from check_melonds_exchange import KEYS, NOTICE, STEPS, STORY, YES, press
 from check_melonds_title import FIRMWARE, HEIGHT, WIDTH, run_window
 from check_race_edge import make_edits
 from check_rpg_paths import Replay
-from check_story_home import home_reply
+from check_story_home import home_reply, new_reply
 from check_story_race import KEY, VALUE, change_race, victory_write
 from check_story_save import (
     DIR_SIZE,
@@ -34,23 +35,33 @@ MAP = (74, 213, 251, 320)
 ROADS = {1: (0x7D531A39, 172), 2: (0x2B0DBCEE, 199)}
 
 
-def start(link):
+def start(link, *, home_value=None):
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
         cart.store(cart.addr["gSaveLockId"], LOCK)
         cart.store(cart.profile + 0x2438, 1 << 8)
         cart.call("Save_ResetDirectory")
         cart.cpu.mem_write(cart.profile + 0x2E, b"\x01")
-        cart.cpu.mem_write(cart.story + 4, b"data/crs01.ws\0")
-        cart.call("Save_SetVariable", 0, 200)  # Spawn by the Crash Town gate.
-        cart.call("Save_SetVariable", 0x2835, 1)
+        if home_value is None:
+            cart.cpu.mem_write(cart.story + 4, b"data/crs01.ws\0")
+            variables = ((0, 200), (0x2835, 1))  # Spawn by the Crash Town gate.
+        else:
+            cart.cpu.mem_write(cart.story + 4, b"data/hom01.ws\0")
+            variables = ((1, 1), (0x2837, 1), (0x2838, 1), (KEY, home_value))
+            # Restore the player just west of Klaus. His position comes from hom01 command 0x308.
+            for actor, x in ((0, 0), (2, 0xA000)):
+                cart.cpu.mem_write(cart.story + 0x390 + 12 * actor, struct.pack("<iii", x, 0, 0xF000))
+        for key, value in variables:
+            cart.call("Save_SetVariable", key, value)
         before = cart.backup.copy()
         expect("fixture commit", cart.call("Save_CommitStory"), 0)
         cart.check_commit(0, 0, before)
         expect("signature", cart.call("Save_WriteSignature"), 0)
         cart.load_copy(1, 0, False, language=1)
-        for key, value in ((0, 200), (0x2835, 1), (0x2836, 0), (0x2837, 0)):
-            expect("gate variable", cart.call("Save_GetVariable", key), value)
+        if home_value is None:
+            variables += ((0x2836, 0), (0x2837, 0))
+        for key, value in variables:
+            expect("fixture variable", cart.call("Save_GetVariable", key), value)
         return bytes(cart.backup)
 
 
@@ -119,10 +130,10 @@ def at_save_point(screen):
 
 
 # CRC of the English text area once Klaus's line has finished printing.
-REPLIES = {52: 0xFF578240, 120: 0x77B3FCF5}
+REPLIES = {52: 0xFF578240, 120: 0x77B3FCF5, 149: 0xD63D0CC1}
 
 
-def play(root, course, moved, seconds, finish, *, save=False, resume=False, reply=None):
+def play(root, course, moved, seconds, finish, *, save=False, resume=False, reply=None, nearby=False):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
     left = right = 0
@@ -234,11 +245,11 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                 time.sleep(1.0)
                 return distance
         elif phase == "resume hom01":
-            if at_save_point(screen):
+            if (crc((153, 11, 245, 48)) == 0x76C170F0 if nearby else at_save_point(screen)):
                 if reply is None:
                     return True
                 time.sleep(0.6)
-                press(user, hwnd, "Right", 1.6)
+                press(user, hwnd, "Right", 0.7 if nearby else 1.6)
                 advance(0.75)
                 phase = "Klaus"
         elif phase == "Klaus":
@@ -281,7 +292,8 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
     return travel, left, right
 
 
-def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *, saved_value=None, reply_rom=None):
+def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *,
+          saved_value=None, reply_rom=None, home_value=None):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -290,7 +302,12 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
             "LimitFPS = true\n[Instance0]\n[Instance0.Keyboard]\nA = 88\nRight = 68\nDown = 83\nLeft = 74\n"
             f"[Instance0.Firmware]\nLanguage = {FIRMWARE.index('EN')}\n", encoding="ascii",
         )
-        (root / "test.sav").write_bytes(start(link))
+        (root / "test.sav").write_bytes(start(link, home_value=home_value))
+        if home_value is not None:
+            reply = 149 if home_value == VALUE else 52
+            play(root, course, moved, seconds, finish, resume=True, reply=reply, nearby=True)
+            print(f"{link} melonDS OK: prepared hom01 save, variable 79 = {home_value:#x}, Klaus line {reply}", flush=True)
+            return
         save = saved_value is not None
         travel, left, right = play(root, course, moved, seconds, finish, save=save)
         if save:
@@ -323,6 +340,7 @@ def main():
     edits.add_argument("--limit-rom", type=Path, help="compare 180 seconds with a seven-second timeout")
     edits.add_argument("--finish-link", type=Path, help="compare the original straight with a row 120 finish")
     edits.add_argument("--victory-rom", type=Path, help="compare saves after two row 120 wins, with and without a write")
+    edits.add_argument("--new-rom", type=Path, help="check the new Klaus line with two prepared home saves")
     edits.add_argument("--reply-rom", type=Path, help="check the two Klaus replies after Save and Continue")
     edits.add_argument("--loss-rom", type=Path, help="save after losing with the same write and a seven-second timer")
     args = parser.parse_args()
@@ -339,6 +357,11 @@ def main():
         change_race(files, args.course_rom.read_bytes())
     elif args.limit_rom:
         change_race(files, args.limit_rom.read_bytes(), timer=True)
+    if args.new_rom:
+        new_reply(files, args.new_rom.read_bytes())
+        for value in (0, VALUE):
+            check(args.emulator, args.link, args.new_rom, 1, home_value=value)
+        return
     if args.reply_rom:
         home_reply(files, args.reply_rom.read_bytes())
         for rom, value in ((base, 0), (args.reply_rom, VALUE)):

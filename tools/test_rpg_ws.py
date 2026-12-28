@@ -757,6 +757,35 @@ def test_condition_conflicts():
         ws.insert_conditions(code, code, messages(row))
 
 
+@pytest.mark.parametrize("speaker", [1, 0x80C9])
+def test_new_line_rejects_special_speakers(speaker):
+    code = bytearray(condition_code())
+    struct.pack_into("<H", code, 0x11, speaker)
+    with pytest.raises(ValueError, match="same speaker"):
+        ws.insert_conditions(bytes(code), bytes(code), conditions(f"27,{speaker},103,0,1,149"), added={149})
+
+
+def test_condition_on_new_home_line(tmp_path):
+    code = condition_code()
+    source = tmp_path / "hom01.lzws"
+    source.write_bytes(ws.Script(SCRIPT.source, 0, code, SCRIPT.data).pack())
+    folder, output = tmp_path / "edit", tmp_path / "out"
+    ws.export(source, folder)
+    table = folder / "message_if.csv"
+    extra = tmp_path / "hom01_extra.csv"
+    extra.write_text("id,j,e,g,f,i,s,k\n149,A,B,C,D,E,F,G\n", encoding="utf-8")
+    table.write_text(conditions("27,219,103,79,1,149").getvalue(), encoding="utf-8")
+    with pytest.raises(ValueError, match="same speaker"):
+        ws.build(source, folder, output)
+    ws.build(source, folder, output, extra=extra)
+    assert ws.instructions(ws.parse(output.read_bytes()).code)[len(code) + 19].value == 149
+    table.write_text(conditions("27,219,103,79,1,150").getvalue(), encoding="utf-8")
+    with pytest.raises(ValueError, match="same speaker"):
+        ws.build(source, folder, output, extra=extra)
+    with pytest.raises(ValueError, match="requires hom01"):
+        ws.build(source.rename(tmp_path / "other.lzws"), folder, output, extra=extra)
+
+
 def test_directory_and_pac_rebuild(tmp_path):
     root = tmp_path / "extract"
     source = root / "RPG_SCRIPT_J" / "test.lzws"

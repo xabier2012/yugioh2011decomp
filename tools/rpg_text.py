@@ -7,13 +7,21 @@ Usage:
 """
 
 import argparse
+import csv
 import re
 import sys
 from collections.abc import Iterable
 from itertools import pairwise
 from pathlib import Path
 
-from message_text import LANGUAGES, export_lines, offsets, pack_blocks, read_blocks
+from message_text import (
+    LANGUAGES,
+    encode_block,
+    export_lines,
+    offsets,
+    pack_blocks,
+    read_blocks,
+)
 
 INDEX = "RPG_SCRIPT_MES_IDX"
 TEXT = "RPG_SCRIPT_MES_TXT"
@@ -53,6 +61,34 @@ SYSTEM_LABELS = (
     605,
     607,
 )
+
+HOME_COUNT = 149
+HOME_TABLE = "hom01_extra.csv"
+
+
+def home_lines(path: Path) -> dict[int, dict[str, bytes]]:
+    """Encode new plain dialogue in every language before publishing any one pair."""
+    result = {}
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        reader = csv.reader(stream, strict=True)
+        if next(reader, None) != ["id", *LANGUAGES]:
+            raise ValueError(f"expected CSV header id,{','.join(LANGUAGES)}")
+        for number, row in enumerate(reader, 2):
+            index = HOME_COUNT + len(result)
+            if len(row) != 1 + len(LANGUAGES) or row[0] != str(index) or index >= 5000:
+                raise ValueError(f"{path} line {number}: expected consecutive ID {index} below 5000 and seven texts")
+            result[index] = {}
+            for lang, text in zip(LANGUAGES, row[1:]):
+                try:
+                    if not text.strip() or not text.isprintable() or "@" in text or "\\" in text:
+                        raise ValueError("expected one nonempty plain line without controls")
+                    block = encode_block(lang, text, BUFFER_SIZE)
+                    if len(block.rstrip(b"\0")) > BUFFER_SIZE - 2:
+                        raise ValueError("leave space for confirmation after the terminator")
+                    result[index][lang] = block
+                except ValueError as error:
+                    raise ValueError(f"{path} line {number}, language {lang}: {error}") from error
+    return result
 
 
 def filenames(source: Path) -> tuple[str, str, str]:
@@ -298,19 +334,29 @@ def export(source: Path, output: Path, language: str | None = None) -> None:
             stream.write("\n".join(lines) + "\n")
 
 
-def build(source: Path, template: Path, output: Path) -> None:
+def build(source: Path, template: Path, output: Path, *, extra: Path | None = None) -> None:
     idx, txt, lang = filenames(source)
     if template.name != idx:
         raise ValueError(f"expected template {idx} for {source}")
     paths = [output / idx, output / txt]
     for path in paths:
-        if path.exists() and (path.samefile(source) or path.samefile(template)):
+        if path.exists() and any(path.samefile(p) for p in (source, template, extra) if p is not None):
             raise ValueError(f"output would overwrite an input: {path}")
     try:
         with source.open(encoding="utf-8-sig") as stream:
             files = build_files(
                 lang, template.read_bytes(), stream, system=idx.startswith("system_")
             )
+        if extra is not None:
+            index, data = files
+            if idx != f"hom01_idx_{lang}.bin" or len(offsets(index)) != HOME_COUNT + 1:
+                raise ValueError("extra dialogue requires the original hom01 index")
+            extended = bytearray(index)
+            body = bytearray(data)
+            for row in home_lines(extra).values():
+                body.extend(row[lang])
+                extended.extend(len(body).to_bytes(4, "little"))
+            files = bytes(extended), bytes(body)
     except ValueError as error:
         raise ValueError(f"{source}: {error}") from error
     output.mkdir(parents=True, exist_ok=True)
@@ -331,11 +377,12 @@ def main() -> None:
     writer.add_argument("source", type=Path)
     writer.add_argument("template", type=Path)
     writer.add_argument("output", type=Path)
+    writer.add_argument("--home-lines", type=Path, help="append localized dialogue from hom01_extra.csv")
     args = parser.parse_args()
     if args.command == "export":
         export(args.source, args.output, args.language)
     else:
-        build(args.source, args.template, args.output)
+        build(args.source, args.template, args.output, extra=args.home_lines)
 
 
 if __name__ == "__main__":

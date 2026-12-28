@@ -30,7 +30,7 @@ KEY = 79
 VALUE = 0x5A3C
 
 
-def edit_script(files, rom, name, before, after, *, script=SCRIPT):
+def edit_script(files, rom, name, before, after, *, script=SCRIPT, extra=None):
     """Apply one CSV edit to a story script and verify the whole archive after undoing it."""
     members = pac.parse_pac(files[ARCHIVE])
     original = dict(members)[script]
@@ -47,7 +47,7 @@ def edit_script(files, rom, name, before, after, *, script=SCRIPT):
         table = folder / name
         expect(f"{script} {name}", table.read_bytes(), before)
         table.write_bytes(after)
-        rpg_ws.build(template, folder, output)
+        rpg_ws.build(template, folder, output, extra=extra)
         edited = output.read_bytes()
         table.write_bytes(before)
         rpg_ws.build(template, folder, output)

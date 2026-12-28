@@ -74,8 +74,8 @@ write story variable 8 and return to the same scene. [Record only the
 win](formats/rpg_ws.md#save-a-victory-variable) with a new command before
 West's line. Both paths reach the next day's save point and resume there
 in melonDS. [Choose Klaus's reply](formats/rpg_ws.md#choose-a-line-by-saved-value)
-by the saved value after Continue. A full lap with the original finish
-remains open.
+by the saved value after Continue or [add a new reply in seven languages](formats/rpg_text.md#add-new-dialogue-at-home).
+A full lap with the original finish remains open.
 
 ## Phase 0 — Groundwork (done)
 

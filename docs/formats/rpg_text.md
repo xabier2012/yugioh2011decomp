@@ -127,6 +127,71 @@ the text starting at the first offset for the difference between the
 two offsets. Overlay 37 uses the same calculation at `0x0214D504` for
 `system` messages.
 
+## Add new dialogue at home
+
+Give Klaus a new victory line without replacing any other conversation.
+This example reads [the saved race variable](rpg_ws.md#save-a-victory-variable)
+after Continue. The checks prepare two saves directly at home. Start
+from the original finish rule, timer and race script.
+
+1. [Export the RPG messages](#edit-a-message) and [export the scripts](rpg_ws.md#edit-script-operands-and-data).
+   Use existing exports if you already have them. The text directory
+   needs all seven `hom01_*.jsonl` files. Create `hom01_extra.csv` in
+   that directory with the following UTF-8 content.
+
+   ```csv
+   id,j,e,g,f,i,s,k
+   149,お見事！,Great win!,Toller Sieg!,Belle victoire !,Bella vittoria!,¡Gran victoria!,멋진 승리!
+   ```
+
+2. In the script export, put the following lines in
+   `RPG_SCRIPT_J/hom01.lzws/message_if.csv`. The [condition](rpg_ws.md#choose-a-line-by-saved-value)
+   keeps line 52 unless variable 79 equals 0x5A3C. It leaves the
+   original call to line 120 at 0x3DC6 alone.
+
+   ```csv
+   call,speaker,message,variable,equals,replacement
+   0x3be5,0xc9,52,79,0x5a3c,149
+   ```
+
+3. Configure both editors together after adding the files. Subsequent
+   row edits only need `ninja pac`. Run the following checks with the
+   exact example and no other edits.
+
+   ```sh
+   python tools/configure.py eur --rpg-text extract/eur_pac/rpg_text --rpg-ws extract/eur_pac/rpg_ws
+   ninja pac
+   python tools/check_story_home.py build/eur --new-rom build/eur/pac/yugioh2011_eur.nds
+   python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur --new-rom build/eur/pac/yugioh2011_eur.nds
+   ```
+
+4. Leave only the headers in both CSV files and run `ninja pac-sha1`.
+   Rerun configure if you remove a file.
+
+**Authoring limits.** The extra table is specific to `hom01`. Append
+consecutive IDs from 149 through 4999. Higher IDs can select system
+messages. Each row needs seven nonempty translations in header order.
+Use plain text without line breaks, `@` or backslashes. Keep each
+translation within 254 encoded bytes to leave room for the terminator
+and confirmation. Check screen width and glyphs separately. Only
+ordinary local speakers can use new IDs. The writer rejects speaker
+1 and speakers with bit 15 set for these additions.
+
+**Verification.** Each new message adds a four-byte end offset and
+a padded string per language. The first 600 index bytes and every
+original string stay intact in this example. The [ARM check](../../tools/check_story_home.py)
+compares all NitroFS files, follows both branches and runs the linked
+0x882 reader on 52, 120 and 149 in all seven languages with file
+transfers intercepted. For ID 149 the reader requests eight bytes
+at index offset 596. The Korean originals for 52 and 120 are empty.
+
+The [melonDS check](../../tools/check_melonds_race.py) uses the linked
+save writer to place the player west of Klaus. Continue shows the
+original English line with variable 79 at zero and “Great win!” with
+0x5A3C on the same ROM. This isolates the conversation. To verify the
+race, the save point and Continue together with the existing line 120,
+use the [separate race example](rpg_ws.md#choose-a-line-by-saved-value).
+
 ## Dialogue names
 
 **Verified in BYYP.** The [dialogue check](../../tools/check_story_dialogue.py)

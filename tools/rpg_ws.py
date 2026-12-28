@@ -554,8 +554,8 @@ def insert_writes(template: bytes, code: bytes, stream: TextIO, *, messages=Fals
     return bytes(result)
 
 
-def insert_conditions(template: bytes, code: bytes, stream: TextIO) -> bytes:
-    """Choose another existing line for the same speaker when a story variable matches."""
+def insert_conditions(template: bytes, code: bytes, stream: TextIO, *, added=()) -> bytes:
+    """Choose another listed or newly authored line when a story variable matches."""
     reader = csv.reader(stream, strict=True)
     if next(reader, None) != CONDITION_FIELDS:
         raise ValueError(f"expected CSV header {','.join(CONDITION_FIELDS)}")
@@ -590,7 +590,8 @@ def insert_conditions(template: bytes, code: bytes, stream: TextIO) -> bytes:
                 raise ValueError(f"expected an unchanged, non-duplicate message call at {call:#x}")
             if not 0 <= key < 80 or not -32767 <= value <= 32767:
                 raise ValueError("expected variable 0..79 and value -32767..32767")
-            if replacement == message or (speaker, replacement) not in available:
+            new_line = replacement in added and speaker != 1 and (speaker & 0x8000) == 0
+            if replacement == message or ((speaker, replacement) not in available and not new_line):
                 raise ValueError("expected another listed message for the same speaker")
         except ValueError as error:
             raise ValueError(f"message_if.csv line {line}: {error}") from error
@@ -970,7 +971,7 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
                 writer.writerow([f"0x{offset:04x}", len(raw), raw.decode("shift_jis"), ""])
 
 
-def build(template: Path, folder: Path, output: Path) -> None:
+def build(template: Path, folder: Path, output: Path, *, extra: Path | None = None) -> None:
     listing = folder / "code.csv"
     binary = folder / "data.bin"
     paths = folder / "paths.csv"
@@ -982,6 +983,14 @@ def build(template: Path, folder: Path, output: Path) -> None:
     courses = folder / "race_courses.csv"
     limits = folder / "race_limits.csv"
     inputs = (template, listing, binary, paths, label, backgrounds, writes, messages, conditions, courses, limits)
+    added = ()
+    if extra is not None:
+        from rpg_text import home_lines
+
+        if template.name != "hom01.lzws":
+            raise ValueError("extra dialogue requires hom01.lzws")
+        inputs += (extra,)
+        added = home_lines(extra).keys()
     if output.exists() and any(output.samefile(p) for p in inputs if p.exists()):
         raise ValueError("output would overwrite an input")
     script = parse(template.read_bytes())
@@ -1013,7 +1022,7 @@ def build(template: Path, folder: Path, output: Path) -> None:
             code = insert_writes(script.code, code, stream, messages=True)
     if conditions.exists():
         with conditions.open(encoding="utf-8-sig", newline="") as stream:
-            code = insert_conditions(script.code, code, stream)
+            code = insert_conditions(script.code, code, stream, added=added)
     blob = Script(script.source, script.unk_34, code, data).pack()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(blob)
@@ -1059,6 +1068,7 @@ def main() -> None:
     writer.add_argument("template", type=Path)
     writer.add_argument("folder", type=Path)
     writer.add_argument("output", type=Path)
+    writer.add_argument("--home-lines", type=Path, help="allow new hom01 lines from hom01_extra.csv")
     args = parser.parse_args()
     if args.command == "registrations":
         list_registrations(args.source, sys.stdout)
@@ -1082,7 +1092,7 @@ def main() -> None:
         export(args.source, args.output, paths_only=args.paths_only, labels_only=args.labels_only,
                backgrounds_only=args.backgrounds_only)
     else:
-        build(args.template, args.folder, args.output)
+        build(args.template, args.folder, args.output, extra=args.home_lines)
 
 
 if __name__ == "__main__":

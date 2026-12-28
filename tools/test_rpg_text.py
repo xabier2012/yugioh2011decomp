@@ -429,6 +429,61 @@ def test_bad_name(name):
         rpg.filenames(Path(name))
 
 
+HOME_HEADER = "id,j,e,g,f,i,s,k\n"
+
+
+def test_home_line_boundaries(tmp_path):
+    extra = tmp_path / rpg.HOME_TABLE
+    rows = [f"{i},A,B,C,D,E,F,G\n" for i in range(149, 5000)]
+    rows[0] = "149," + "あ" * 127 + ",B,C,D,E,F,G\n"
+    extra.write_text(HOME_HEADER + "".join(rows), encoding="utf-8")
+    lines = rpg.home_lines(extra)
+    assert len(lines[149]["j"]) == 256
+    assert lines[4999]["e"] == b"B\0\0\0"
+    with extra.open("a", encoding="utf-8") as stream:
+        stream.write("5000,A,B,C,D,E,F,G\n")
+    with pytest.raises(ValueError, match="below 5000"):
+        rpg.home_lines(extra)
+
+
+def test_append_home_lines(tmp_path):
+    extra = tmp_path / rpg.HOME_TABLE
+    original = [row(i, "Old") for i in range(149)]
+    source = tmp_path / "hom01_s.jsonl"
+    template = tmp_path / "hom01_idx_s.bin"
+    output = tmp_path / "build"
+    source.write_text("\n".join(original), encoding="utf-8")
+    index = struct.pack("<150I", *range(0, 600, 4))
+    template.write_bytes(index)
+    extra.write_text(HOME_HEADER + "149,あ,Win,A,B,C,¡Sí!,가\n150,X,X,X,X,X,X,X\n", encoding="utf-8")
+    rpg.build(source, template, output, extra=extra)
+    idx = (output / template.name).read_bytes()
+    txt = (output / "hom01_txt_s.bin").read_bytes()
+    assert idx == index + struct.pack("<II", 604, 608)
+    assert txt == b"Old\0" * 149 + b"\xa1S\xed!\0\0\0\0X\0\0\0"
+    extra.write_text(HOME_HEADER, encoding="utf-8")
+    rpg.build(source, template, output, extra=extra)
+    assert (output / template.name).read_bytes() == index
+    assert (output / "hom01_txt_s.bin").read_bytes() == b"Old\0" * 149
+    template.write_bytes(INDEX)
+    source.write_text("\n".join(original[:2]), encoding="utf-8")
+    with pytest.raises(ValueError, match="original hom01 index"):
+        rpg.build(source, template, output, extra=extra)
+
+
+@pytest.mark.parametrize("line", [
+    "148,A,B,C,D,E,F,G", "150,A,B,C,D,E,F,G", "149,A,B,C,D,E,F",
+    "149,A,B,C,D,E,F,", "149,A,B,C,D,E,F, ", "149,A,B,C,D,E,F,G\n149,A,B,C,D,E,F,G",
+    "149,A,あ,C,D,E,F,G", "149,A,B,@Mfoo,D,E,F,G", "149,A,B,C,D,E,F,\\n",
+    "149,A,B,C,D,E,F," + "A" * 255,
+])
+def test_bad_home_lines(tmp_path, line):
+    path = tmp_path / rpg.HOME_TABLE
+    path.write_text(HOME_HEADER + line, encoding="utf-8")
+    with pytest.raises(ValueError):
+        rpg.home_lines(path)
+
+
 def test_tree_export_and_build(tmp_path):
     source = tmp_path / "source"
     output = tmp_path / "edit"

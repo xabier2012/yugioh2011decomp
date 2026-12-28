@@ -144,6 +144,11 @@ in melonDS with `--reply-rom` and the 180-second limit. Both saves
 resume on the same edited ROM. Restore the C condition, time limit,
 `before_message.csv` and `message_if.csv` after testing.
 
+For [new home dialogue](formats/rpg_text.md#add-new-dialogue-at-home),
+run the same two scripts with `build/eur` and `--new-rom`. The emulator
+uses two prepared saves and skips the race. Use this shorter test when
+only the new line and its condition change.
+
 Use `--first race_edge.eur` for the first of five [race placement](formats/race.md#widen-a-road-and-move-an-object)
 batches. All 19 links check the original and widened roads, plus the failure
 path when only the object moves. Test the separate PAC build with `--rom`.

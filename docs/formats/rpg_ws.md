@@ -274,8 +274,8 @@ The saved value selects the line.
 
 **Limits.** Choose a variable from 0 to 79 and an exact value from
 −32767 to 32767. Use a different message listed for the same speaker
-in the same script. Both calls must still match the listing after other
-edits. A call can have one condition or one write. Each condition adds
+in the same script or [add a new line in hom01](rpg_text.md#add-new-dialogue-at-home).
+Existing calls must still match the listing after other edits. A call can have one condition or one write. Each condition adds
 32 bytes within the 64 KiB code segment. Check computed branches,
 substitutions, portrait compatibility and translations separately.
 A static test found alternatives for 5,733 of 5,791 calls across 95

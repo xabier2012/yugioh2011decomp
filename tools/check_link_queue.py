@@ -9,7 +9,7 @@ import argparse
 import struct
 from pathlib import Path
 
-from check_adhoc import ARGS, BUFFER, RECEIVE, RESULT, Registration, expect
+from check_adhoc import ARGS, BUFFER, RECEIVE, RESULT, Registration, Wireless, expect
 from check_display_cells import RETURN, STACK
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R5, UC_ARM_REG_SP
@@ -400,7 +400,7 @@ class DuelMenu:
         machine.cpu.mem_write(machine.addr["func_ov007_0214c840"], overlay)
         machine.cpu.mem_map(0x04001000, 0x1000)
         machine.store(machine.addr["gDuelSetup"] + 0xBC, 0)
-        machine.store(machine.addr["data_02122918"], 0)
+        machine.store(machine.addr["gLinkRematchState"], 0)
         for name in ("func_ov001_021436d4", "func_ov007_02154320", "func_ov007_0214f300",
                      "GameText_Get", "func_ov007_02154840"):
             pc = machine.addr[name]
@@ -458,6 +458,121 @@ class DuelMenu:
             expect("opponent left", self.events, [("text", 0x65C), ("open", self.dialog, 1, BUFFER)])
             expect("notice phase", m.words(self.work + 0x96C, 2), (1, 3))
             expect("notice dismissed", self.update(), 1)
+
+
+def check_prompts(root, skip_rematch):
+    """Keep the main callback and the menu's phase 7 live across a simulated scene change."""
+    m = Wireless(root)
+    m.cpu.mem_map(0x04001000, 0x1000)
+    m.cpu.mem_write(m.addr["func_ov007_0214c840"], (root / "build/arm9_ov007.bin").read_bytes())
+    setup = m.addr["gDuelSetup"]
+    state = m.addr["gLinkRematchState"]
+    overlay = m.addr["gOverlayState"]
+    work = m.addr["sDuelMenu"]
+    dialog = m.addr["sDuelMenuDialog"]
+    menu = m.addr["func_ov007_0214cf58"]
+    lobby = m.addr["func_ov006_021a369c"]
+    events = []
+    replies = {"func_0200ff68": 1, "func_02010170": 0, "Link_GetPlayerCount": 2, "GameText_Get": BUFFER,
+               "func_ov007_02154840": 0}
+
+    def marker():
+        return m.cpu.mem_read(state, 1)[0]
+
+    def intercept(cpu, pc, size, name):
+        if name == "GameText_Get":
+            events.append(("text", cpu.reg_read(ARGS[0])))
+        elif name == "func_ov007_02154840":
+            events.append(("open", *(cpu.reg_read(reg) for reg in ARGS[:3]), marker()))
+        cpu.reg_write(ARGS[0], replies[name])
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    for name in replies:
+        pc = m.addr[name]
+        m.cpu.hook_add(UC_HOOK_CODE, intercept, name, begin=pc, end=pc)
+
+    def prepare(stage, result, armed=1, flag=2, mode=2):
+        m.cpu.mem_write(setup, bytes(0x7E8))
+        m.store(setup + 0x80, 3)
+        m.store(setup + 0xA4, result, stage)
+        m.store(setup + 0xB0, 1)
+        m.store(setup + 0x488, 2)
+        m.store(m.selector, mode)
+        m.store(overlay + 0x20, 0, 0)
+        m.cpu.mem_write(m.addr["data_020b988c"] + 0x11, bytes([flag]))
+        m.cpu.mem_write(state, bytes([armed]))
+
+    def update(stage, expected, target=None):
+        expect("setup result", m.call("DuelSetup_Update"), 0)
+        expect("stage and marker", (m.words(setup + 0xA8, 1)[0], marker()), (stage, expected))
+        expect("transition", m.words(overlay + 0x20, 2), (int(target is not None), target or 0))
+        if target:
+            expect("overlay pair", m.words(overlay, 2), (7, 5) if target == menu else (6, 1))
+
+    def prompt(text, phase=8):
+        # Skip initialization and the fade up to tick 31. Preserve the callback's marker.
+        events.clear()
+        before = marker()
+        m.cpu.mem_write(work, bytes(0x9E8))
+        m.store(work + 0x9E0, 7)
+        m.store(work + 0x980, 31)
+        for timer, step in ((32, 7), (0, phase)):
+            expect("menu tick", m.call("func_ov007_0214f300", work, thumb=False), 0)
+            expect("fade", m.words(work + 0x980, 1), (timer,))
+            expect("phase", m.words(work + 0x9E0, 1), (step,))
+            opened = bool(text and timer == 0)
+            expected = [("text", text), ("open", dialog, 2, BUFFER, before)] if opened else []
+            expect("prompt", events, expected)
+            expect("dialog and wait", m.words(work + 0x96C, 2), (int(opened),) * 2)
+            expect("marker", marker(), 9 if opened and text == 7502 else before)
+
+    prepare(1, 0, armed=0)
+    update(2, 0, menu)
+    prompt(1627)
+    for result in (1, 2):
+        prepare(3, result)
+        if skip_rematch:
+            update(0, 0, lobby)
+        else:
+            update(10, 2)
+            update(2, 2, menu)
+            prompt(7502)
+            prompt(1627)  # Marker 9 no longer selects the rematch question.
+
+    prepare(3, 0)
+    update(4, 0)
+    expect("next round", m.words(setup + 0x8C, 1), (1,))
+    for armed, flag in ((0, 2), (1, 1), (1, 3), (2, 2)):
+        prepare(3, 1, armed, flag)
+        update(0, armed, lobby)
+    for mode in (1, 3):
+        prepare(3, 1, mode=mode)
+        update(10, 2)
+        update(2, 2, menu)
+        prompt(None)
+    prepare(3, 1, armed=2)
+    m.store(setup + 0xB0, 0)
+    prompt(None)
+    m.store(setup + 0xB0, 1)
+    m.store(setup + 0x454, 1)
+    prompt(7502, phase=32)
+
+    # The four-player branch continues into graphics loading after the prompt guard.
+    prepare(3, 1, armed=2)
+    m.store(setup + 0xBC, 1)
+    m.cpu.mem_write(setup + 0x458, b"\x06")
+    m.cpu.mem_write(work, bytes(0x9E8))
+    m.store(work + 0x9E0, 7)
+    m.store(work + 0x980, 32)
+    events.clear()
+    m.cpu.reg_write(ARGS[0], work)
+    m.cpu.reg_write(UC_ARM_REG_SP, STACK)
+    m.cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
+    stop = m.addr["Display_InitLoadTarget"]
+    m.cpu.emu_start(m.addr["func_ov007_0214f300"], stop, count=1000)
+    expect("four-player graphics", m.cpu.reg_read(UC_ARM_REG_PC), stop)
+    expect("four-player phase", m.words(work + 0x9E0, 1), (8,))
+    expect("no four-player prompt", (events, marker(), m.words(work + 0x96C, 2)), ([], 2, (0, 0)))
 
 
 def data_delivery(root, directed, strict):
@@ -777,10 +892,18 @@ def main():
     parser.add_argument("--tag4-peer2", action="store_true", help="expect parent tag 4 broadcasts only at peer 2")
     parser.add_argument("--strict-reply", action="store_true", help="ignore duel replies other than 0 and 1")
     parser.add_argument("--duel-menu", action="store_true", help="run only duel message delivery and menu checks")
+    parser.add_argument("--prompts-only", action="store_true", help="run only duel and rematch prompt selection")
+    parser.add_argument("--no-mode2-rematch", action="store_true", help="expect link mode 2 to skip rematches")
     args = parser.parse_args()
+    if args.prompts_only and (args.duel_menu or args.guard or args.direct_only or args.tag4_peer2 or args.strict_reply):
+        parser.error("--prompts-only skips the queue and reply checks")
     if args.duel_menu and (args.guard or args.direct_only):
         parser.error("--duel-menu skips the capacity and assignment checks")
     for root in args.links:
+        check_prompts(root, args.no_mode2_rematch)
+        if args.prompts_only:
+            print(f"{root} OK: duel prompt, mode 2 rematch {'skipped' if args.no_mode2_rematch else 'offered'}")
+            continue
         if args.duel_menu:
             data_delivery(root, args.tag4_peer2, args.strict_reply)
             print(f"{root} OK: duel menu, {'peer 2' if args.tag4_peer2 else 'both children'}, "

@@ -295,7 +295,7 @@ def check_link_duel(root, addresses, table):
     game = addresses["gGameState"]
     effects = addresses["data_020b910c"]
     override = addresses["data_020b4c1c"]
-    retry = addresses["data_02122918"]
+    retry = addresses["gLinkRematchState"]
     options = addresses["data_020b6d90"] + 0x44
     menu = addresses["func_ov007_0214cf58"]
     duel = addresses["func_ov003_0214651c"]

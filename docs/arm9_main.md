@@ -899,6 +899,54 @@ Restore the single `return Link_BroadcastData(state, tag, payload, size, sender)
 inside the branch. Run `ninja sha1 mod` and repeat the original check
 on `build/eur/mod` without the flag.
 
+#### Skip rematches in link mode 2
+
+To keep the initial invitation and return to the link menu after a
+completed series, edit stage 3 of [DuelSetup_Update](../src/main/duel_setup.c).
+First run `ninja sha1` and `python tools/check_link_queue.py build/eur --prompts-only`.
+Replace only the block that advances to stage 10 with this one.
+
+```c
+        if (gLinkRematchState == LINK_REMATCH_ARMED && data_020b988c.unk_11 == 2) {
+            if (Link_GetMode() != 2) {
+                gDuelSetup.duelStage = 10;
+                gLinkRematchState++; // LINK_REMATCH_PENDING
+                return 0;
+            }
+            gLinkRematchState = LINK_REMATCH_NONE;
+        }
+```
+
+```sh
+ninja mod
+python tools/check_link_queue.py build/eur/mod --prompts-only --no-mode2-rematch
+```
+
+| Input in the two-player fixture | Original | Edited |
+| --- | --- | --- |
+| First invitation in link mode 2 | Request GAME 1627 | Same |
+| Series result 0 | Increment round index and enter stage 4 | Same |
+| Result 1 or 2, state 1, context byte 2, link mode 2 | Enter stage 10, request overlays 7 and 5, then GAME 7502 in phase 7 | Clear the marker and return through overlays 6 and 1 |
+| Same inputs in link mode 1 or 3 | Enter stage 10 without either prompt in phase 7 | Same |
+
+The edit grows the callback by 16 bytes. The unmodified prompt selector
+at 0x0214F938 in overlay 7 waits until the timer exceeds 32. It requires
+link mode 2, a clear `fourPlayers` field and a nonzero setup word at
++0xB0. Only marker 2 selects GAME 7502. After requesting the dialog it
+writes 9, which selects GAME 1627 if the same phase runs again.
+Changing the marker just to change the wording can also affect the
+[profile update](code_progress.md#link-duel-messages).
+
+The test runs the linked callback and checks the requested transition.
+It skips scene loading, enters the phase dispatcher with the same marker
+and checks the text ID, dialog arguments and wait flags. It supplies link
+status and player count, intercepts text lookup and dialog opening, and
+stops the four-player control at the first graphics load. It does not
+verify live peers, rendering or the rest of the return path.
+
+Restore the original three lines inside the condition, run `ninja sha1 mod`
+and repeat `python tools/check_link_queue.py build/eur/mod --prompts-only`.
+
 #### Ignore invalid duel replies
 
 The prompt in overlay 7 asks about a duel (GAME 1627) or a rematch

@@ -89,6 +89,9 @@ Use `--direct-only` on the [addressed assignment edit](arm9_main.md#accept-only-
 to compare recipients before and after a reset. For the [duel data edit](arm9_main.md#route-one-duel-message-to-a-single-peer),
 use `--tag4-peer2` on the edited link only. The test drives one parent
 and two clients through the sender, queues and overlay 7 receiver.
+For [rematch eligibility](arm9_main.md#skip-rematches-in-link-mode-2), run
+`python tools/check_link_queue.py build/eur --prompts-only`. Use
+`--no-mode2-rematch` on the edited link only. This skips packet delivery.
 For [menu replies](arm9_main.md#ignore-invalid-duel-replies), use
 `python tools/check_link_queue.py build/eur --duel-menu` to skip
 unrelated queue tests. Add `--strict-reply` only on the edited link.

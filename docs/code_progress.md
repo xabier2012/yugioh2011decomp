@@ -499,7 +499,8 @@ remains queued. With two players and `gGameState + 0xBBC` zero,
 the call at 0x02153A30 requests tag 4. For command 4, the halfword
 at payload offset 2 becomes the word at 0x0215F5D8 + 0x60. The word
 at +0x70 and the byte at work offset 0x9E5 become 1. The test keeps
-the byte at 0x02122918 zero and skips the optional update from offset 4.
+the byte `gLinkRematchState` at 0x02122918 zero and skips the optional
+profile update from offset 4, which requires a value of at least 2.
 The [menu receiver and two senders](../src/ov007/duel_messages.c)
 link 868 bytes with 19 relocations. The update at 0x0214EAB8 remains
 in an original object. With the local prompt closed, the branch at
@@ -519,6 +520,11 @@ functions, 2,726 code bytes, six internal alignment bytes and 189 text
 relocations. The original Thumb pointer 0x02019359 occurs in 16 literal
 slots across overlays 3, 6, 7, 8, 18, 21, 23, 31, 40, 43 and 46. The
 literal at 0x02019640 reinstalls the callback after a mode 10 or 11 reset.
+
+In stage 3, a zero series result clears `gLinkRematchState`. With a
+nonzero result, state 1 and byte 2 at 0x020B988C + 0x11, the callback
+advances the state to 2. Stage 10 requests the menu and sets stage 2.
+See [how to skip this rematch](arm9_main.md#skip-rematches-in-link-mode-2).
 
 The callback uses setup +0xA8 for its stage, +0x8C for the round index
 and +0xA4 for the series result. With a zero result it increments the

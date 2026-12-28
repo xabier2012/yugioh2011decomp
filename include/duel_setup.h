@@ -3,6 +3,17 @@
 
 #include "types.h"
 
+// Overlay 6 arms the request. Overlay 7 changes PENDING to OPEN after
+// requesting GAME 7502. These are the states used by the duel path.
+enum {
+    LINK_REMATCH_NONE = 0,
+    LINK_REMATCH_ARMED = 1,
+    LINK_REMATCH_PENDING = 2,
+    LINK_REMATCH_OPEN = 9
+};
+
+extern u8 gLinkRematchState;
+
 void DuelSetup_Reset(void);
 void DuelSetup_InitMode0(s32 arg0, s32 arg1);
 void func_02018e90(s32 arg, s32 param);

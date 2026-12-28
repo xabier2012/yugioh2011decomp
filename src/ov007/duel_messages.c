@@ -3,6 +3,7 @@
 
 #include "ov007/duel_messages.h"
 
+#include "duel_setup.h"
 #include "link_duel.h"
 #include "variables.h"
 
@@ -39,7 +40,6 @@ typedef struct {
 } DuelMessages;
 
 extern DuelMessages sDuelMessages;
-extern u8 data_02122918[];
 
 BOOL DuelMenu_IsLinked(DuelMenu *menu);
 BOOL DuelMenu_HasExpectedPlayers(DuelMenu *menu);
@@ -115,7 +115,7 @@ BOOL DuelMenu_ReceiveMessages(DuelMenu *menu)
             return TRUE;
         }
         menu->received = TRUE;
-        if (data_02122918[0] >= 2) {
+        if (gLinkRematchState >= LINK_REMATCH_PENDING) {
             value = data[2];
             if (value != gDuelSetup.values[DuelMenu_GetPlayerSlot(menu, 1)]) {
                 gDuelSetup.values[DuelMenu_GetPlayerSlot(menu, 1)] = value;

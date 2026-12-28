@@ -7411,7 +7411,7 @@ sMonsterImageCache kind:bss addr:0x02121adc local
 sComposedText kind:bss addr:0x02121c94 local
 sLimitCache kind:bss addr:0x02121e94 local
 sCardTextBuffer kind:bss addr:0x02122118 local
-data_02122918 kind:bss addr:0x02122918
+gLinkRematchState kind:bss addr:0x02122918
 data_0212291c kind:bss addr:0x0212291c
 gSaveCount3 kind:bss addr:0x02122920
 gSaveBlockCount kind:bss addr:0x02122922

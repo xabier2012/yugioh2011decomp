@@ -21,7 +21,6 @@ typedef struct {
 extern s32 data_020b4c1c;
 extern u8 data_020b6d90[];
 extern s32 data_020b990c;
-extern u8 data_02122918;
 extern s32 data_02122994;
 extern const s32 data_020a9f0c[4];    // Opponent rows for selector 5.
 extern const s32 data_020a9f3c[2][3]; // Opponent rows for selector 4, selected by story flags.
@@ -402,11 +401,11 @@ s32 DuelSetup_Update(void) {
         }
 
         if (!gDuelSetup.seriesResult) {
-            data_02122918 = 0;
+            gLinkRematchState = LINK_REMATCH_NONE;
         }
-        if (data_02122918 == 1 && data_020b988c.unk_11 == 2) {
+        if (gLinkRematchState == LINK_REMATCH_ARMED && data_020b988c.unk_11 == 2) {
             gDuelSetup.duelStage = 10;
-            data_02122918++;
+            gLinkRematchState++; // LINK_REMATCH_PENDING
             return 0;
         }
 

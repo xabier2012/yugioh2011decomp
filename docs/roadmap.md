@@ -206,7 +206,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    to preserve unread messages. Check if live traffic can fill the ring
    or reach the empty-mask case after reset. [Redirect a duel broadcast](arm9_main.md#route-one-duel-message-to-a-single-peer)
    and [filter duel replies](arm9_main.md#ignore-invalid-duel-replies)
-   in overlay 7. Next, recover the inner queue reader and check the
+   in overlay 7. [Skip the rematch](arm9_main.md#skip-rematches-in-link-mode-2)
+   from main and check the initial invitation separately in ARM.
+   Next, recover the inner queue reader and check the
    rematch prompt and departure notice in a live session.
    Verify the wait after a failed scan and
    retirement with two live peers.

@@ -2,18 +2,19 @@
 #pragma thumb on
 
 #include "ov003/duel_target_list.h"
+#include "ov005/duel_ai_target.h"
 
 #include "variables.h"
 
 typedef struct {
     /* 0x00 */ s16 stage;
     /* 0x02 */ s16 count;
-    /* 0x04 */ s16 unk_04;
+    /* 0x04 */ s16 mode;
     /* 0x06 */ u8 unk_06[2];
     /* 0x08 */ u32 unk_08;
     /* 0x0C */ u8 unk_0C[0x30 - 0x0C];
-    /* 0x30 */ u8 work[0x5C - 0x30];
-    /* 0x5C */ u8 fallback[0x300]; // Cleared on the first fallback step.
+    /* 0x30 */ DuelAITargetWork work;
+    /* 0x5C */ DuelAIFallback fallback; // Cleared on the first fallback step.
 } DuelAITargetSearch;
 
 typedef struct {
@@ -29,7 +30,6 @@ enum {
 };
 
 extern s32 func_ov005_02363aac(s32 side, s32 cid, s32 argument, s32 flags, DuelAITargetSearch *search);
-extern s32 func_ov005_023628e0(s32 side, s32 count, s32 mode, void *work, u32 param, s32 flags, void *extra);
 
 s32 DuelAI_ChooseTarget(s32 side, s32 cid, s32 argument, s32 flags, DuelAITargetSearch *search)
 {
@@ -43,7 +43,7 @@ s32 DuelAI_ChooseTarget(s32 side, s32 cid, s32 argument, s32 flags, DuelAITarget
         search->stage++;
     }
     if (search->stage > 0) {
-        index = func_ov005_023628e0(side, search->count, search->unk_04, search->work, search->unk_08, flags, search->fallback);
+        index = DuelAI_StepTargetFallback(side, search->count, search->mode, &search->work, search->unk_08, flags, &search->fallback);
         if (index >= TARGET_NONE) {
             search->stage = 0;
         }

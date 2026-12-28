@@ -86,7 +86,9 @@ internal movement with and without a parameter edit.
 For [the search after activation](shift.md#follow-the-fossil-dig-search),
 use `--resolve-fossil 6` on the original link and on the links that move
 the overlay 3 data and overlay 5 code. This check also follows the
-transfer, rank and recorded row.
+transfer, rank and recorded row. For [the scoring edit](shift.md#change-the-target-scoring-inputs),
+compare the same four targets with and without `--defense-first` at
+level 2, then check level 6 while the scoring edit is still present.
 Restore the original order, target parameter, level limit, slot
 check, turn and seed before running the full suite.
 

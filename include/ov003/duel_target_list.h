@@ -15,7 +15,7 @@ struct DuelTargetRule {
 
 typedef struct {
     /* 0x0 */ u16 side;
-    /* 0x2 */ u16 kind;
+    /* 0x2 */ s16 kind;
     /* 0x4 */ s16 selectedIndex;
     /* 0x6 */ s16 count;
     /* 0x8 */ void *output;

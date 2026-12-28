@@ -150,6 +150,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x021B2424–0x021B2538, 0x021B945C–0x021B9514, 0x0224BBCC–0x0224BC10, 0x02256F24–0x02256F7C | Game | [Hand searches](#hand-searches-and-ai-candidates), hand card check and three phase and action checks. |
 | Overlay 3 | 0x02269614–0x022696DC, 0x0226A444–0x0226A4F4, 0x0226AA04–0x0226ABA4 | Game | Submit an action, check phase and flags, handle computer decisions and placement. |
 | Overlay 5 | 0x022DADC8–0x022DAE08, 0x023464C0–0x02346638, 0x023466C8–0x02346B8C | Game | Hand size check, candidate preparation and evaluation, [two linked helpers](#hand-searches-and-ai-candidates) and their rule loop. |
+| Overlay 5 | 0x0235C344–0x0235C390, 0x0235DF74–0x0235DFB0, 0x023628E0–0x023629E8 | Game | [AI target scoring and fallback](#ai-target-scoring-and-fallback), six functions with 396 code bytes and four alignment bytes. |
 | Overlay 5 | 0x02367A0C–0x02367AD8 | Game | [Single-target AI selection](#single-target-ai-selection) and its pending search, two functions and 204 bytes. |
 | Overlay 5 | 0x02335830–0x02335A84, 0x02346CA0–0x02346FA8, 0x023804D0–0x0238059C | Game | [Rule lookup and callback dispatch](#ai-rule-lists), scanning and candidate stack operations. |
 | Overlay 6 | 0x02156B88–0x02156E90, 0x02159C70–0x02159C9C, 0x02159CC4–0x02159CE4, 0x02164D18–0x02164FD4 | Game | [Duelist export](#duelist-transfers), record and deck tables and slot indices. |
@@ -1921,8 +1922,38 @@ chosen row at `gDuelTargetList` +4 and marks its rank as one.
 
 In [Narumi's fixed deal](shift.md#follow-the-fossil-dig-search), the
 first path chooses Ptera. With a level 2 limit the fallback takes two
-steps and selects Gallim. Both underlying evaluation routines remain
-in original objects. The ranking criteria and other opponents are open.
+steps and selects Gallim. The [fallback dispatcher](#ai-target-scoring-and-fallback) now links
+from C. The initial evaluation at 0x02363AAC remains in the original object.
+
+## AI target scoring and fallback
+
+[Target stats](../src/ov005/duel_ai_target_stats.c) at 0x0235C344–0x0235C390
+resolve the row's zone and card ID before reading the estimates.
+The two single-stat wrappers pass a null pointer for the unused output.
+[The callback](../src/ov005/duel_ai_target_score.c) at 0x0235DF74
+reads the side from the signed low byte of the first halfword in
+`DuelAITargetWork` and passes both values to `DuelAI_ScoreTargetStats`.
+The original object still implements that evaluator.
+
+[The fallback](../src/ov005/duel_ai_fallback.c) at 0x023628E0–0x023629E8
+clears 0x300 bytes on entry. Among available rows, finding a card
+with internal ID bit 15 set selects stage 2. Otherwise the search uses
+stage 1. With no available row, list kinds 40 through 71 return −1
+early when `queryAnswer` is nonzero. Pending results below −1 keep the
+stage. `DuelAI_RunTargetFallback` repeats the step with a local state
+until the search finishes.
+
+In the [level 2 experiment](shift.md#change-the-target-scoring-inputs),
+list kind 6 uses fallback mode 1. Update 125 enters stage 2 and
+leaves step 100 for update 126. The second Aeolo has bit 15 set in
+the row flags at 0x02299908, separate from the internal ID bit.
+The availability check also excludes rows with a positive rank.
+The three scored rows return 200200, 200500 and 201200 on the
+original link with this level edit. The comparison at 0x0235C5AC
+keeps the largest adjusted value, with the first row winning ties.
+The swap changes two bytes in overlay 5 for this build. Calls at
+0x02364F5E and 0x02364F7E and the other callback reference at
+0x02362564 also use this function. Their behavior remains untested.
 
 ## Overlay 3 profile adjustments
 

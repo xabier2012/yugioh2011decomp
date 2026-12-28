@@ -5252,6 +5252,62 @@ Restore both story assignments and the level 6 maximum, then run
 `ninja mod sha1`. The two test paths use different turn setup. Restore
 the story reads before running the ARM check again.
 
+#### Change the target scoring inputs
+
+With the level limit held at 2, change which monster Narumi takes
+without editing either deck, the eligible cards or their stats.
+Keep the original AI minimum and use the same seed as
+[the search test](#follow-the-fossil-dig-search).
+
+In [duel_ai_target_score.c](../src/ov005/duel_ai_target_score.c),
+swap the last two arguments of the call inside `DuelAI_ScoreTarget`.
+
+```c
+return DuelAI_ScoreTargetStats(index, mode, work, scores, defense, attack);
+```
+
+This changes every user of this callback. It exchanges the two inputs
+to the existing evaluator. It does not change the stored ATK or DEF.
+Other effects and opponents may respond differently.
+
+| Row | Monster | ATK / DEF | Original inputs | Swapped inputs |
+| ---: | --- | --- | --- | --- |
+| 0 | Jurrac Aeolo | 200 / 200 | 200, 200 | 200, 200 |
+| 1 | Jurrac Aeolo | 200 / 200 | Skipped | Skipped |
+| 2 | Jurrac Stauriko | 500 / 400 | 500, 400 | **400, 500** |
+| 3 | Jurrac Gallim | 1200 / 0 | **1200, 0** | 0, 1200 |
+
+The winning row is in bold. The [ARM check](../tools/check_duel_ai.py)
+compares all four instance words in order, reads the stats and checks
+the values passed to the evaluator. Both outcomes reach the hand on
+update 129. The instance changes from 71 to 65, with 33 cards left in
+the deck. At level 6 the immediate choice of Ptera bypasses this callback.
+
+Start with the original story settings and level limit 2.
+
+```sh
+# Original argument order
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --resolve-fossil 2
+# Swap the scoring inputs and keep the same limit
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --resolve-fossil 2 --defense-first
+# Restore level 6 with inputs still swapped
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --resolve-fossil 6
+```
+
+For melonDS use the [fixed deal assignments](#confirm-the-first-spell-in-melonds)
+and limit 2. Run `ninja mod` after each edit. With the original argument
+order use `--fossil-target gallim`. With swapped inputs run
+
+```sh
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --first-spell fossil --fossil-target stauriko
+```
+
+Restore `attack, defense`, the level 6 limit and the two story reads.
+Run `ninja mod sha1` to return to the original build.
+
 #### Confirm the first spell in melonDS
 
 Use the original decks and rule order. For this test only, in

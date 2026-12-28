@@ -285,9 +285,11 @@ def check_filter_boundaries(duel, level):
     expect("returned filter", duel.word(output), 0x48800002 | level << 18)
 
 
-def check_fossil_resolution(duel, level):
+def check_fossil_resolution(duel, level, defense_first):
     """Continue the fixed 44967 duel from placement through the deck shuffle."""
     index, selected = (3, 0x11806174) if level == 2 else (1, 0x0B80602E)
+    if defense_first:
+        index, selected = 2, 0x100060CE
     count = {2: 4, 5: 14, 6: 15}[level]
     query = duel.query
     info = duel.addr["gDuelTargetList"]
@@ -302,9 +304,22 @@ def check_fossil_resolution(duel, level):
     expect("placement", (duel.updates, duel.word(player + 12), duel.word(player + 16)), (111, 5, 34))
 
     calls = []
+    fallback = []
+    scores = []
 
     def observe(cpu, pc, size, name):
-        side, cid, argument, flags = (cpu.reg_read(reg) for reg in ARGS)
+        args = tuple(cpu.reg_read(reg) for reg in ARGS)
+        if name == "DuelAI_StepTargetFallback":
+            expect("fallback side, size and mode", args[:3], (1, 4, 1))
+            fallback.append(duel.updates)
+            return
+        if name == "DuelAI_ScoreTargetStats":
+            row, mode, work = args[:3]
+            expect("score mode and original CID", (mode, duel.word(work + 12) & 0xFFFF), (1, FOSSIL_DIG))
+            sp = cpu.reg_read(UC_ARM_REG_SP)
+            scores.append((row, duel.word(sp), duel.word(sp + 4)))
+            return
+        side, cid, argument, flags = args
         if name == "Duel_BuildTargetList":
             expect("search arguments", (side, cid, argument), (1, FOSSIL_DIG, 0))
         elif name == "DuelAI_ChooseTarget":
@@ -313,7 +328,8 @@ def check_fossil_resolution(duel, level):
             expect("chosen index", side, index)
         calls.append((duel.updates, name))
 
-    for name in ("Duel_BuildTargetList", "DuelAI_ChooseTarget", "Duel_SetTargetIndex"):
+    for name in ("Duel_BuildTargetList", "DuelAI_ChooseTarget", "Duel_SetTargetIndex",
+                 "DuelAI_StepTargetFallback", "DuelAI_ScoreTargetStats"):
         pc = duel.addr[name]
         duel.cpu.hook_add(UC_HOOK_CODE, observe, name, begin=pc, end=pc)
     expect("response window", duel.advance(113), [(113, (54, 3, 1, 0))])
@@ -323,13 +339,24 @@ def check_fossil_resolution(duel, level):
     expect("target header", struct.unpack("<4H", duel.cpu.mem_read(info, 8)), (1, 6, 0, count))
     expect("eligible instance", duel.word(info + 12 + index * 4), selected)
     delay = int(level == 2)
+    expected_scores = []
     if delay:
         expect("fallback update", duel.advance(126), [])
+        expect("same four instances", struct.unpack("<4I", duel.cpu.mem_read(info + 12, 16)),
+               (0x12006175, 0x12806175, 0x100060CE, 0x11806174))
+        # The second copy of Aeolo stays in the list but is unavailable for scoring.
+        expect("available rows", [duel.call("DuelAI_IsTargetAvailable", 0, i) for i in range(4)], [1, 0, 1, 1])
+        for row, attack, defense in ((0, 200, 200), (2, 500, 400), (3, 1200, 0)):
+            expect("attack", duel.call("DuelAI_GetTargetAttack", 1, row, 1), attack)
+            expect("defense", duel.call("DuelAI_GetTargetDefense", 1, row, 1), defense)
+            expected_scores.append((row, defense, attack) if defense_first else (row, attack, defense))
         expect("answer pending", (duel.word(query + 0x2C), duel.word(query + 0x34)), (21, 0))
     expect("selection update", duel.advance(126 + delay), [])
     steps = [(123, "Duel_BuildTargetList"), (125, "Duel_BuildTargetList"), (125, "DuelAI_ChooseTarget")]
     if delay:
         steps.append((126, "DuelAI_ChooseTarget"))
+    expect("fallback updates", fallback, [125, 126] if delay else [])
+    expect("scored rows and inputs", scores, expected_scores)
     expect("automatic choice", calls, steps + [(125 + delay, "Duel_SetTargetIndex")])
     expect("closed list", (duel.word(query + 0x2C), duel.word(query + 0x34)), (0, 1))
     expect("selected row", duel.word(info + 4) & 0xFFFF, index)
@@ -348,7 +375,7 @@ def check_fossil_resolution(duel, level):
     return selected & 0x3FFF
 
 
-def resolve_fossil(root, rom, files, level):
+def resolve_fossil(root, rom, files, level, defense_first):
     deal = next(d for d in DEALS if d.seed == 44967)
     _, recorder, decks = prepare_encounter(root, files, NARUMI, NARUMI.stem, first=1, seed=deal.seed)
     local = Decision(root, rom, recorder)
@@ -361,7 +388,7 @@ def resolve_fossil(root, rom, files, level):
     expect("empty target list", local.call("DuelAI_SelectOneTarget", 1, FOSSIL_DIG, 0, 0, state), 0xFFFFFFFF)
     ai = Decision(root, rom, recorder)
     ai.decide(decks, deal._replace(targets=count))
-    selected = check_fossil_resolution(ai, level)
+    selected = check_fossil_resolution(ai, level, defense_first)
     print(f"{root} OK: 44967, {count} targets through level {level}, 0x{selected:04X} to hand, deck 34 to 33")
 
 
@@ -454,8 +481,11 @@ def main():
     edit.add_argument("--minimum", type=int, default=0, help="expect this Fossil Dig target parameter")
     edit.add_argument("--resolve-fossil", type=int, choices=(2, 5, 6), metavar="LEVEL",
                       help="check the card taken at level limit 2, 5 or 6 with the original AI minimum")
+    parser.add_argument("--defense-first", action="store_true", help="expect swapped scoring inputs at level 2")
     parser.add_argument("--fossil-level", type=int, default=6, choices=(5, 6), help="expected maximum deck level")
     args = parser.parse_args()
+    if args.defense_first and args.resolve_fossil != 2:
+        parser.error("--defense-first requires --resolve-fossil 2")
     if args.resolve_fossil and (args.grown_hand or args.fossil_level != 6):
         parser.error("--resolve-fossil takes its own level and uses the original hand check")
     if not 0 <= args.minimum < 1 << 14:
@@ -467,7 +497,7 @@ def main():
             check_ai_hand_calls(start, (root / "build/arm9_ov005.bin").read_bytes(), 4)
         files = pac.nitrofs_files(rom)
         if args.resolve_fossil:
-            resolve_fossil(root, rom, files, args.resolve_fossil)
+            resolve_fossil(root, rom, files, args.resolve_fossil, args.defense_first)
             continue
         for deal in DEALS:
             _, recorder, decks = prepare_encounter(root, files, NARUMI, NARUMI.stem, first=1, seed=deal.seed)

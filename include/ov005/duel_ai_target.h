@@ -1,0 +1,24 @@
+#ifndef OV005_DUEL_AI_TARGET_H
+#define OV005_DUEL_AI_TARGET_H
+
+#include "types.h"
+
+typedef struct {
+    /* 0x00 */ s16 side;
+    /* 0x02 */ u16 cid;
+    /* 0x04 */ u8 unk_04[8];
+    /* 0x0C */ s16 originalCid;
+    /* 0x0E */ u8 unk_0E[0x2C - 0x0E];
+} DuelAITargetWork;
+
+typedef struct {
+    /* 0x00 */ s16 stage;
+    /* 0x02 */ s16 step;
+    /* 0x04 */ u8 unk_04[0x300 - 4];
+} DuelAIFallback;
+
+s32 DuelAI_GetTargetCid(s32 index);
+void DuelAI_GetTargetStats(s32 side, s32 index, s32 mode, s32 *attack, s32 *defense);
+s32 DuelAI_StepTargetFallback(s32 side, s32 count, s32 mode, DuelAITargetWork *work, u32 param, s32 flags, DuelAIFallback *state);
+
+#endif // OV005_DUEL_AI_TARGET_H

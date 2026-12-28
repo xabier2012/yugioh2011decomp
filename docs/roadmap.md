@@ -39,8 +39,10 @@ from a table in C. [Lowering the level limit](shift.md#change-the-fossil-dig-lev
 removes one Dinosaur and changes the first spell with the minimum held
 at 15. With the original AI minimum, a [level 2 limit](shift.md#follow-the-fossil-dig-search)
 keeps the first activation and changes the revealed monster from
-Jurrac Ptera to Jurrac Gallim. Next, recover the preference and
-fallback logic behind that choice and test another opponent.
+Jurrac Ptera to Jurrac Gallim. [Swapping the scoring inputs](shift.md#change-the-target-scoring-inputs)
+selects Stauriko from the same four targets that normally yield Gallim.
+Next, isolate an effect-specific preference, recover the remaining
+score adjustments and test another opponent.
 
 [Last Turn](shift.md#change-the-last-turn-lp-limit) now has a named LP limit in C.
 The field controller accepts the trap at 1,500 LP in the edited link and leaves

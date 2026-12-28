@@ -9,6 +9,19 @@ import check_melonds_shop as shop
 import pytest
 
 
+@pytest.mark.parametrize("extra", [
+    ["--multiplier", "2"],
+    ["--prizes", "--multiplier", "2"],
+    ["--collect", "--multiplier", "0"],
+    ["--collect", "--multiplier", "10"],
+])
+def test_multiplier_requires_collection(monkeypatch, extra):
+    monkeypatch.setattr("sys.argv", ["check", "emu", "link", "--after-win", "memory", *extra])
+    with pytest.raises(SystemExit) as exc:
+        shop.main()
+    assert exc.value.code == 2
+
+
 @pytest.mark.parametrize("route", [[], ["--after-win", "shop"], ["--after-win", "reply"]])
 def test_collection_requires_memory(monkeypatch, route):
     monkeypatch.setattr("sys.argv", ["check", "emu", "link", "--collect", *route])
@@ -21,6 +34,7 @@ def test_collection_requires_memory(monkeypatch, route):
     ([], False, False),
     (["--prizes"], True, False),
     (["--collect"], True, True),
+    (["--collect", "--multiplier", "2"], True, True),
 ])
 def test_only_collection_resumes_a_board(tmp_path, monkeypatch, flags, show, resume):
     (tmp_path / "yugioh2011_eur.nds").write_bytes(b"fixture")
@@ -37,6 +51,7 @@ def test_only_collection_resumes_a_board(tmp_path, monkeypatch, flags, show, res
     expected = b"board" if resume else None
     assert start.call_args.kwargs == {"salida": True, "show_prizes": show, "board": expected}
     assert check.call_args.kwargs["board"] == expected
+    assert check.call_args.kwargs["multiplier"] == (2 if "--multiplier" in flags else 1)
     assert (check.call_args.kwargs["prize_row"] is not None) == show
 
 
@@ -51,7 +66,8 @@ def test_resume_uses_the_selected_rom(monkeypatch, cid):
 
 
 @pytest.mark.parametrize(("cid", "index", "shift"), [(5389, 1042, 0), (4007, 245, 4)])
-def test_saved_pair_requires_exactly_one_new_copy(monkeypatch, cid, index, shift):
+@pytest.mark.parametrize("multiplier", [1, 2, 9])
+def test_saved_pair_requires_exact_reward(monkeypatch, cid, index, shift, multiplier):
     board = struct.pack("<22H", 11, cid, 7202, 6963, 14, 14, 8, 15, 15, 16, 16, 3, 13, *([1] * 9))
     data = bytearray(0x4000)
     data[0x3804:0x3812] = b"data/car01.ws\0"
@@ -64,16 +80,16 @@ def test_saved_pair_requires_exactly_one_new_copy(monkeypatch, cid, index, shift
     monkeypatch.setattr(replays, "cartridge", lambda link, hooks: (machine, cart))
 
     def verify():
-        shop.verify_collection(None, data, board)
+        shop.verify_collection(None, data, board, multiplier)
 
     with pytest.raises(SystemExit, match="matched pair"):
         verify()
     struct.pack_into("<3H", data, 0x28CC, 0x104, 0x104, 4)
-    for count in (0, 2):
+    for count in (0, 1 if multiplier != 1 else 2):
         data[0x906 + index // 2] = count << shift
         with pytest.raises(SystemExit, match="copies of"):
             verify()
-    data[0x906 + index // 2] = 1 << shift
+    data[0x906 + index // 2] = multiplier << shift
     with pytest.raises(SystemExit, match="flags for"):
         verify()
     data[0x116F + index] = 11

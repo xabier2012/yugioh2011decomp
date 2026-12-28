@@ -87,7 +87,12 @@ typedef struct {
     /* 0x285C */ u32 selectionFlags[10];
     /* 0x2884 */ u8 unk_2884[8];
     /* 0x288C */ s8 variableFlags[(SAVE_PROFILE_FLAG_COUNT + 7) / 8];
-    /* 0x28AC */ u8 unk_28AC[0x29B0 - 0x28AC];
+    /* 0x28AC */ u8 unk_28AC[0x28B2 - 0x28AC];
+    /* 0x28B2 */ u16 memoryBoard;
+    /* 0x28B4 */ u16 memoryPrizes[3];
+    /* 0x28BA */ u16 memoryKinds[9];
+    /* 0x28CC */ u16 memoryStates[9]; // State in the low byte, pair mark in the high byte.
+    /* 0x28DE */ u8 unk_28DE[0x29B0 - 0x28DE];
     /* 0x29B0 */ u8 flag0 : 1;
     /* 0x29B0 */ u8 flag1 : 1;
     /* 0x29B1 */ u8 unk_29B1[3];

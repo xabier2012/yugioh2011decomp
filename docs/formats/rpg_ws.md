@@ -3888,6 +3888,59 @@ This exercises a resumed deal and a voluntary exit. The separate
 [ARM check](../../tools/check_memory_prizes.py) covers candidate selection.
 Completing all three pairs can start another board.
 
+### Change the memory reward multiplier
+
+[MemoryGame_AwardPrizes](../../src/ov042/memory_award.c) sets the
+quantity for every opponent using overlay 42. The three card IDs
+come from the current board in [the save profile](../../include/save.h).
+Only revealed tiles (state 4) count. Exactly two tiles of kind 14,
+15 or 16 pay the corresponding card. Exactly one tile of kind 13
+pays the board's DP reward.
+
+Start with `ninja sha1` and run `python tools/check_shop_return.py build/eur --prizes`.
+In `src/ov042/memory_award.c`, change `#define MEMORY_REWARD_MULTIPLIER 1`
+to `#define MEMORY_REWARD_MULTIPLIER 2`. Test the code alone with the
+original prizes.
+
+```sh
+ninja mod
+python tools/check_shop_return.py build/eur/mod --prizes --multiplier 2
+```
+
+A pair now gives two copies. Flipping the double tile (kind 7)
+sets `doubleReward` to 1 and raises that to four. A 200 DP reward
+becomes 400 or 800 DP respectively. The caps remain nine copies per
+card and 9,999,999 DP. The function returns true for an eligible pair
+even when the player already has nine copies.
+
+The check accepts an expected base multiplier from 1 through 9.
+It runs both opponents in ARM with controlled draws and audiovisual
+calls intercepted. It also checks all three pairs together, the double
+tile, both caps and malformed boards. A third matching tile invalidates
+that pair. Two DP tiles pay nothing.
+
+To combine the edits, set up the [prize example](#change-a-memory-game-prize)
+**before** changing the C constant. Leave Salida's `pool_1` at 4007
+and build both targets after changing the multiplier.
+
+```sh
+ninja mod pac
+python tools/check_shop_return.py build/eur/mod --prizes --multiplier 2 --rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --after-win memory --collect --multiplier 2 --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+Both checks require the packed ROM to contain the same overlay 42
+as the selected link. In this example the function grows from 348
+to 352 bytes and the next function moves from 0x0215E978 to
+0x0215E97C. The [resumed board](#save-a-prize-after-a-match) in
+melonDS uses the ordinary pair. The field save must contain two
+copies of Blue-Eyes White Dragon and none of Smoke Grenade of the
+Thief. The double tile and DP limits are checked in ARM only.
+
+Restore the constant to 1 and run `ninja sha1 mod`. If you also
+changed the CSV, restore 5389, run `ninja pac-sha1` and restore your
+previous configure options.
+
 ### Change the memory game level and hints
 
 Overlay 42 reads the current opponent's result byte through

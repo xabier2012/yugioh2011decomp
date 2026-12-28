@@ -5,6 +5,8 @@
 
 #define MEMORY_TILE_COUNT 9
 #define MEMORY_TILE_HIDDEN 1
+#define MEMORY_TILE_REVEALED 4
+#define MEMORY_DP_TILE 13
 #define MEMORY_FIRST_PRIZE 14
 #define MEMORY_LAST_PRIZE 16
 
@@ -19,13 +21,18 @@ typedef struct {
 
 // Known prefix of the overlay work area.
 typedef struct {
-    /* 0x000 */ u8 unk_000[0x2CC];
+    /* 0x000 */ u8 unk_000[0x2C];
+    /* 0x02C */ BOOL doubleReward;
+    /* 0x030 */ u8 unk_030[0x2C4 - 0x30];
+    /* 0x2C4 */ s32 dpReward;
+    /* 0x2C8 */ u8 unk_2C8[4];
     /* 0x2CC */ s32 level;
     /* 0x2D0 */ u8 unk_2D0[0x470 - 0x2D0];
     /* 0x470 */ MemoryTile tiles[MEMORY_TILE_COUNT];
 } MemoryGame;
 
 s32 MemoryGame_GetLevel(MemoryGame *game);
+BOOL MemoryGame_AwardPrizes(const MemoryGame *game);
 s32 MemoryGame_CountHidden(const MemoryGame *game, BOOL includeRevealed);
 s32 MemoryGame_CountHiddenPrizes(const MemoryGame *game);
 s32 MemoryGame_CountUnmarkedPrizes(const MemoryGame *game);

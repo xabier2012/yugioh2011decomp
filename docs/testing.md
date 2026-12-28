@@ -48,6 +48,10 @@ checks both opponents and their inventory changes. When the change
 affects delivery, resuming a board or saving the prize, replace
 `--prizes` in the melonDS command with [`--collect`](formats/rpg_ws.md#save-a-prize-after-a-match).
 It plays a pair, saves in the shop and checks the resulting cartridge.
+For [quantity edits](formats/rpg_ws.md#change-the-memory-reward-multiplier),
+pass the expected `--multiplier` to both checks on `build/eur/mod`.
+Add `--rom` only for the combined prize CSV example. Both checks
+compare its packed memory overlay with the code link.
 
 For tool changes, run the relevant unit tests and affected workflows.
 For changes to shared code, follow callers across modules and check

@@ -510,8 +510,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    from C. [Change a prize](formats/rpg_ws.md#change-a-memory-game-prize)
    and check both opponents' rewards in ARM. The [collection check](formats/rpg_ws.md#save-a-prize-after-a-match)
    follows a pair through surrender and a field save in melonDS.
-   Recover the payout multiplier and verify the transition to another
-   board after all three pairs.
+   [Change the multiplier in C](formats/rpg_ws.md#change-the-memory-reward-multiplier)
+   alongside the prize CSV and verify both edits in the saved collection.
+   Next, verify the transition to another board after all three pairs.
 5. [All six Forbidden and Limited Lists](formats/cards.md#edit-a-list)
    can be edited in JSON.
 6. [LZ10 and LZ11 members](formats/pac.md#edit-compressed-members) can be

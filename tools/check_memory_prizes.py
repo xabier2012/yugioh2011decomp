@@ -9,6 +9,7 @@ import rpg_ws
 from check_deck_redirect import SALIDA
 from check_display_cells import expect
 from check_rpg_paths import STACK
+from check_shift import overlays
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -23,7 +24,15 @@ ORIGINAL = 5389
 BLUE_EYES = 4007
 
 
-def prize_files(files, rom):
+def memory_overlay(rom):
+    row = overlays(rom)["ov042"]
+    start, end = struct.unpack_from("<II", rom, pac.u32(rom, 0x48) + 8 * row[6])
+    if not start < end <= len(rom):
+        raise ValueError("invalid memory overlay extent")
+    return row, rom[start:end]
+
+
+def prize_files(files, rom, link_rom):
     """Independently require exactly the fourth Salida prize edit in NitroFS."""
     if rom is None:
         return files
@@ -33,12 +42,14 @@ def prize_files(files, rom):
     expect("original fourth prize", struct.unpack_from("<H", data, 0x2A6E), (ORIGINAL,))
     struct.pack_into("<H", data, 0x2A6E, BLUE_EYES)
     members["duel01.lzws"] = replace(script, data=bytes(data)).pack()
-    actual = pac.nitrofs_files(rom.read_bytes())
+    edited = rom.read_bytes()
+    expect("memory overlay matches link", memory_overlay(edited) == memory_overlay(link_rom), True)
+    actual = pac.nitrofs_files(edited)
     expect("only Salida prize in NitroFS", actual == {**files, ARCHIVE: pac.pack_pac(list(members.items()))}, True)
     return actual
 
 
-def check_board(story, edited):
+def check_board(story, edited, multiplier):
     """Use the linked script's candidates and the real card database."""
     cpu, addr = story.cpu, story.addr
     profile = addr["gSaveProfile"]
@@ -70,7 +81,7 @@ def check_board(story, edited):
     # Substitute only random draws, sound, text and sprite operations.
     for name in ("rand", "func_ov042_021619ac", "func_ov042_02161094", "func_02034b80",
                  "func_ov042_0215d4a0", "func_ov042_02160e48", "func_ov042_02161204",
-                 "func_ov042_021609a8", "func_0203ed70"):
+                 "func_ov042_021609a8", "func_0203ed70", "func_ov042_0215d418"):
         pc = addr[name]
         cpu.hook_add(UC_HOOK_CODE, intercept, name, begin=pc, end=pc)
 
@@ -117,9 +128,55 @@ def check_board(story, edited):
         expect("pairs", story.word(game + 0x20), pairs)
         expect("remaining flips", story.word(game + 0x28), 1 + pairs)
         expect("discovery", cpu.mem_read(discoveries, 1), bytes([pairs << (bit % 8)]))
-        expect("payout", story.call("func_ov042_0215e81c", game), pairs)
-        expect("owned", story.call("Card_GetOwnedCount", cid, thumb=True), pairs)
+        expect("payout", story.call("MemoryGame_AwardPrizes", game), pairs)
+        expect("owned", story.call("Card_GetOwnedCount", cid, thumb=True), pairs * multiplier)
         if pairs:
-            expected[index // 2] |= 1 << (4 * (index % 2))
+            expected[index // 2] |= multiplier << (4 * (index % 2))
             expected[0x116F - 0x906 + index] |= 9
         expect("only prize count and flags", cpu.mem_read(inventory, len(expected)) == expected, True)
+
+    # A real type 7 flip sets the double-reward flag. Keep the played pair
+    # intact for the caller and exercise malformed boards on a separate copy.
+    check_payouts(story, game, prizes[3:], multiplier)
+
+
+def check_payouts(story, game, prizes, multiplier):
+    cpu = story.cpu
+    profile = story.addr["gSaveProfile"]
+    snapshot = bytes(cpu.mem_read(profile, 0x3338))
+    work = game + 0x1000
+
+    def put(site, value):
+        cpu.mem_write(site, struct.pack("<I", value))
+
+    def case(label, kinds, expected, dp, *, double=0, initial=0, balance=0):
+        cpu.mem_write(work, bytes(0x1000))
+        put(work + 0x2C4, 200)
+        put(profile + 0x28, balance)
+        for cid in prizes:
+            story.call("Card_SetOwnedCount", cid, initial, thumb=True)
+        for i, kind in enumerate(kinds):
+            tile = work + 0x470 + i * 0xA4
+            put(tile, kind)
+            put(tile + 4, 4)
+        if double == 1:
+            put(work + 4, 8)
+            put(work + 0x470 + 8 * 0xA4, 7)
+            story.call("func_ov042_0215f834", work)
+            expect("double tile", story.word(work + 0x2C), 1)
+        else:
+            put(work + 0x2C, double)
+        result = story.call("MemoryGame_AwardPrizes", work)
+        expect(label + " eligible", result, int(any(expected) or dp != 0))
+        owned = tuple(story.call("Card_GetOwnedCount", cid, thumb=True) for cid in prizes)
+        expect(label + " copies", owned, tuple(min(9, initial + n) for n in expected))
+        expect(label + " points", story.word(profile + 0x28), min(9999999, balance + dp))
+
+    normal = multiplier
+    doubled = 2 * normal
+    case("all prizes", [14, 14, 15, 15, 16, 16, 13], (doubled,) * 3, 200 * doubled, double=1)
+    case("invalid counts", [14, 14, 14, 15, 16, 13, 13], (0, 0, 0), 0)
+    case("third duplicate", [14, 14, 14, 13], (0, 0, 0), 200 * normal, double=2)
+    case("both caps", [15, 15, 13], (0, doubled, 0), 200 * doubled, double=1, initial=8, balance=9999998)
+    case("already full", [16, 16], (0, 0, normal), 0, initial=9)
+    cpu.mem_write(profile, snapshot)

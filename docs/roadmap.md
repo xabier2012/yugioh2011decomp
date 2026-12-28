@@ -37,8 +37,10 @@ also changes that activation on screen. Another deal still has enough
 targets. Overlay 3 now builds the [target lists](code_progress.md#duel-target-lists)
 from a table in C. [Lowering the level limit](shift.md#change-the-fossil-dig-level-limit)
 removes one Dinosaur and changes the first spell with the minimum held
-at 15. Next, follow the deck search from activation through selection
-and resolution, then test another opponent.
+at 15. With the original AI minimum, a [level 2 limit](shift.md#follow-the-fossil-dig-search)
+keeps the first activation and changes the revealed monster from
+Jurrac Ptera to Jurrac Gallim. Next, recover the preference and
+fallback logic behind that choice and test another opponent.
 
 [Last Turn](shift.md#change-the-last-turn-lp-limit) now has a named LP limit in C.
 The field controller accepts the trap at 1,500 LP in the edited link and leaves

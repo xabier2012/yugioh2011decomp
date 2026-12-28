@@ -150,6 +150,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x021B2424–0x021B2538, 0x021B945C–0x021B9514, 0x0224BBCC–0x0224BC10, 0x02256F24–0x02256F7C | Game | [Hand searches](#hand-searches-and-ai-candidates), hand card check and three phase and action checks. |
 | Overlay 3 | 0x02269614–0x022696DC, 0x0226A444–0x0226A4F4, 0x0226AA04–0x0226ABA4 | Game | Submit an action, check phase and flags, handle computer decisions and placement. |
 | Overlay 5 | 0x022DADC8–0x022DAE08, 0x023464C0–0x02346638, 0x023466C8–0x02346B8C | Game | Hand size check, candidate preparation and evaluation, [two linked helpers](#hand-searches-and-ai-candidates) and their rule loop. |
+| Overlay 5 | 0x02367A0C–0x02367AD8 | Game | [Single-target AI selection](#single-target-ai-selection) and its pending search, two functions and 204 bytes. |
 | Overlay 5 | 0x02335830–0x02335A84, 0x02346CA0–0x02346FA8, 0x023804D0–0x0238059C | Game | [Rule lookup and callback dispatch](#ai-rule-lists), scanning and candidate stack operations. |
 | Overlay 6 | 0x02156B88–0x02156E90, 0x02159C70–0x02159C9C, 0x02159CC4–0x02159CE4, 0x02164D18–0x02164FD4 | Game | [Duelist export](#duelist-transfers), record and deck tables and slot indices. |
 | Overlay 6 | 0x021574E4–0x02157FA8, 0x0215A350–0x0215ADFC, 0x021883C4–0x0218861C | Game | [Paired and profile deck checks](shift.md#deck-checks-in-overlay-6) call the list validator from three ARM functions. |
@@ -1902,6 +1903,26 @@ Bits 18–21 give the level and bit 23 selects the inclusive upper bound.
 These tests run in the original code at 0x0223BA24. This edit keeps
 the size and order of the table fixed. Adding rows would also require
 updating lookup bounds and checking references across the new layout.
+
+## Single-target AI selection
+
+[Two Thumb functions](../src/ov005/duel_ai_selection.c) at
+0x02367A0C–0x02367AD8 link from C. The 204 bytes include five
+call relocations and two address loads. The load at 0x02367AD4
+uses `gDuelState` +0x3100. The store at offset 0x34 sets
+`queryAnswer` to one.
+
+`DuelAI_SelectOneTarget` returns −1 for an empty list. Otherwise it
+calls `DuelAI_ChooseTarget` with the search state at +0x10. On the first
+step the helper at 0x02363AAC can return a row directly. A result below
+−1 starts the fallback at 0x023628E0. The fallback can resume on the
+next update. The caller reports −2 while waiting, then records the
+chosen row at `gDuelTargetList` +4 and marks its rank as one.
+
+In [Narumi's fixed deal](shift.md#follow-the-fossil-dig-search), the
+first path chooses Ptera. With a level 2 limit the fallback takes two
+steps and selects Gallim. Both underlying evaluation routines remain
+in original objects. The ranking criteria and other opponents are open.
 
 ## Overlay 3 profile adjustments
 

@@ -54,7 +54,10 @@ def start(link, deck):
 SPELLS = {0x68E06A09: "fossil", 0x5865F895: "jurassic"}
 
 
-def play(root, count, value, first_spell=None):
+FOSSIL_TARGETS = {0xCCA1D65B: "ptera", 0xFB07FD4A: "gallim"}
+
+
+def play(root, count, value, first_spell=None, fossil_target=None):
     phase, row = "Continue", 0
     notices = {step[2] for step in STEPS[1:4]}
 
@@ -119,9 +122,25 @@ def play(root, count, value, first_spell=None):
                 expect("first spell", title, first_spell)
                 if phase == "first spell":
                     expect("unchanged player hand", crc((68, 362, 187, 383)), 0xC5932C4E)
-                    return True
+                    if not fossil_target:
+                        return True
+                    phase = "revealed monster"
+                    return
             if crc((63, 120, 199, 147)) == 0x593ABF92:
                 phase = "first spell"
+        elif phase == "revealed monster":
+            title = crc((0, 0, 180, 18))
+            if title in FOSSIL_TARGETS:
+                expect("Fossil Dig reveal", FOSSIL_TARGETS[title], fossil_target)
+                phase = "six cards after search"
+            elif title == 0x79EFE1D0 or SPELLS.get(title) == "jurassic":
+                raise SystemExit("missed the Fossil Dig reveal")
+        elif phase == "six cards after search":
+            # Narumi's portrait returns and the sixth card turns face down.
+            if (crc((0, 0, 180, 18)) == 0x79EFE1D0 and crc((56, 192, 200, 208)) == 0x2876F502
+                    and crc((33, 232, 43, 241)) == 0x0448C6A7):
+                expect("player hand after search", crc((68, 362, 187, 383)), 0xC5932C4E)
+                return True
         elif phase == "Narumi":
             # Let the turn order contest time out without sending any inputs.
             if crc((86, 43, 173, 71)) == 0xC1FA9A0A:
@@ -144,7 +163,7 @@ def play(root, count, value, first_spell=None):
         raise SystemExit(f"timeout waiting for {phase} with {count} extra cards")
 
 
-def check(emulator, link, rom, save, count, value, first_spell=None):
+def check(emulator, link, rom, save, count, value, first_spell=None, fossil_target=None):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -155,9 +174,10 @@ def check(emulator, link, rom, save, count, value, first_spell=None):
             f"[Instance0.Firmware]\nLanguage = {FIRMWARE.index('EN')}\n", encoding="ascii",
         )
         (root / "test.sav").write_bytes(save)
-        play(root, count, value, first_spell)
+        play(root, count, value, first_spell, fossil_target)
     if first_spell:
-        print(f"{link} melonDS OK: Narumi from car01, fixed hand, first spell {first_spell}", flush=True)
+        result = f", revealed {fossil_target}, deck 33 and six cards" if fossil_target else ""
+        print(f"{link} melonDS OK: Narumi from car01, fixed hand, first spell {first_spell}{result}", flush=True)
         return
     print(f"{link} melonDS OK: Narumi from car01, turn 1 after both hands, {count} opposing extra cards, "
           f"trophy value {value}", flush=True)
@@ -170,7 +190,10 @@ def main():
     parser.add_argument("--rom", type=Path, help="also check a row 22 redirect to RPG023_4_Rossi")
     parser.add_argument("--status-rom", type=Path, help="also check a separate row 22 value_02 change to 1333")
     parser.add_argument("--first-spell", choices=SPELLS.values(), help="check the fixed 44967 deal and side 1")
+    parser.add_argument("--fossil-target", choices=FOSSIL_TARGETS.values(), help="check the reveal and return to six cards")
     args = parser.parse_args()
+    if args.fossil_target and args.first_spell != "fossil":
+        parser.error("--fossil-target requires --first-spell fossil")
     if args.first_spell and (args.rom or args.status_rom):
         parser.error("--first-spell requires the original opponent and deck")
     base = args.link / "yugioh2011_eur.nds"
@@ -181,7 +204,7 @@ def main():
         change_value(files, pac.nitrofs_files(args.status_rom.read_bytes()))
     decks = {k.lower(): v for k, v in pac.parse_pac(files[DECK])}
     save = start(args.link, bytes(expected_deck(decks[PLAYER])))
-    check(args.emulator, args.link, base, save, 9, 1330, args.first_spell)
+    check(args.emulator, args.link, base, save, 9, 1330, args.first_spell, args.fossil_target)
     if args.rom:
         check(args.emulator, args.link, args.rom, save, 0, 1330)
     if args.status_rom:

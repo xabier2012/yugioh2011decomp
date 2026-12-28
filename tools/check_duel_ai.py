@@ -15,7 +15,9 @@ import card_prop
 import pac
 from check_deck_redirect import NARUMI, SEED, StoryOpening, prepare_encounter
 from check_display_cells import ARGS, RETURN, expect
+from check_last_turn import answer_prompt, instance
 from check_shift import check_ai_hand_calls, overlays
+from duel_state import query_state
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R4, UC_ARM_REG_SP
 
@@ -78,6 +80,7 @@ class Decision(StoryOpening):
         self.cpu.mem_write(recorder.log, bytes(recorder.cpu.mem_read(recorder.log, 0xEFC)))
         self.store(self.game + 0x1C74, recorder.log)
         self.store(self.game + 0x1C78, self.cursor)
+        self.query = query_state(self.addr)
         self.trace = []
         for name in ("File_ReadPart", "DuelAI_TryHandCard", "DuelAI_TryCandidate",
                      "DuelAI_EvaluateCandidate", "DuelAI_RunRule", "func_ov003_02269614", ANSWER):
@@ -282,6 +285,86 @@ def check_filter_boundaries(duel, level):
     expect("returned filter", duel.word(output), 0x48800002 | level << 18)
 
 
+def check_fossil_resolution(duel, level):
+    """Continue the fixed 44967 duel from placement through the deck shuffle."""
+    index, selected = (3, 0x11806174) if level == 2 else (1, 0x0B80602E)
+    count = {2: 4, 5: 14, 6: 15}[level]
+    query = duel.query
+    info = duel.addr["gDuelTargetList"]
+    player = duel.players + 0xB3C
+    deck = player + 0x304
+    hand = player + 0x124
+    before = bytes(duel.cpu.mem_read(hand, 20))
+    remaining = list(struct.unpack("<34I", duel.cpu.mem_read(deck, 34 * 4)))
+    expect("only one selected instance", remaining.count(selected), 1)
+    source = remaining.index(selected) << 6 | 27
+    remaining.remove(selected)
+    expect("placement", (duel.updates, duel.word(player + 12), duel.word(player + 16)), (111, 5, 34))
+
+    calls = []
+
+    def observe(cpu, pc, size, name):
+        side, cid, argument, flags = (cpu.reg_read(reg) for reg in ARGS)
+        if name == "Duel_BuildTargetList":
+            expect("search arguments", (side, cid, argument), (1, FOSSIL_DIG, 0))
+        elif name == "DuelAI_ChooseTarget":
+            expect("choice arguments", (side, cid, argument, flags), (1, FOSSIL_DIG, 0, 0))
+        elif name == "Duel_SetTargetIndex":
+            expect("chosen index", side, index)
+        calls.append((duel.updates, name))
+
+    for name in ("Duel_BuildTargetList", "DuelAI_ChooseTarget", "Duel_SetTargetIndex"):
+        pc = duel.addr[name]
+        duel.cpu.hook_add(UC_HOOK_CODE, observe, name, begin=pc, end=pc)
+    expect("response window", duel.advance(113), [(113, (54, 3, 1, 0))])
+    answer_prompt(duel, False)
+    expect("spell resolution", duel.advance(125), [(121, (52, 1, 7, 1))])
+    expect("open list", (duel.word(query + 0x2C), duel.word(query + 0x34)), (21, 0))
+    expect("target header", struct.unpack("<4H", duel.cpu.mem_read(info, 8)), (1, 6, 0, count))
+    expect("eligible instance", duel.word(info + 12 + index * 4), selected)
+    delay = int(level == 2)
+    if delay:
+        expect("fallback update", duel.advance(126), [])
+        expect("answer pending", (duel.word(query + 0x2C), duel.word(query + 0x34)), (21, 0))
+    expect("selection update", duel.advance(126 + delay), [])
+    steps = [(123, "Duel_BuildTargetList"), (125, "Duel_BuildTargetList"), (125, "DuelAI_ChooseTarget")]
+    if delay:
+        steps.append((126, "DuelAI_ChooseTarget"))
+    expect("automatic choice", calls, steps + [(125 + delay, "Duel_SetTargetIndex")])
+    expect("closed list", (duel.word(query + 0x2C), duel.word(query + 0x34)), (0, 1))
+    expect("selected row", duel.word(info + 4) & 0xFFFF, index)
+    expect("recorded row", duel.cpu.mem_read(duel.cursor + 35, 2), bytes((0x89, index)))
+    expect("selected target", duel.call("Duel_GetSelectedTarget"), info + 12 + index * 4)
+    for row in range(count):
+        expect("only one rank", duel.call("func_ov003_0219c8b8", row), int(row == index))
+    expect("transfer and shuffle", duel.advance(134 + delay), [
+        (128 + delay, (26, instance(selected), source, 343)),
+        (131 + delay, (19, 1, 5, 0)), (133 + delay, (21, 1, 0, 0)), (134 + delay, (22, 1, 13, 0)),
+    ])
+    expect("hand and deck sizes", (duel.word(player + 12), duel.word(player + 16)), (6, 33))
+    expect("sixth card", duel.cpu.mem_read(hand, 24), before + struct.pack("<I", selected))
+    after = struct.unpack("<33I", duel.cpu.mem_read(deck, 33 * 4))
+    expect("remaining deck", sorted(after), sorted(remaining))
+    return selected & 0x3FFF
+
+
+def resolve_fossil(root, rom, files, level):
+    deal = next(d for d in DEALS if d.seed == 44967)
+    _, recorder, decks = prepare_encounter(root, files, NARUMI, NARUMI.stem, first=1, seed=deal.seed)
+    local = Decision(root, rom, recorder)
+    local.decide(decks, deal, local=True)
+    count = check_target_list(local, recorder.cards, level)
+    expect("Fossil Dig candidates", count, {2: 4, 5: 14, 6: 15}[level])
+    # The missing rule above left an empty list. No row may be chosen.
+    state = RETURN - 0x800
+    local.cpu.mem_write(state, bytes(0x400))
+    expect("empty target list", local.call("DuelAI_SelectOneTarget", 1, FOSSIL_DIG, 0, 0, state), 0xFFFFFFFF)
+    ai = Decision(root, rom, recorder)
+    ai.decide(decks, deal._replace(targets=count))
+    selected = check_fossil_resolution(ai, level)
+    print(f"{root} OK: 44967, {count} targets through level {level}, 0x{selected:04X} to hand, deck 34 to 33")
+
+
 def check_target_counts(duel, targets):
     """Probe synthetic candidates after the local control, outside the automatic decision."""
     card = RETURN - 0x100
@@ -369,8 +452,12 @@ def main():
     edit.add_argument("--hand-slots", type=int, choices=(4, 5), help="expect the temporary slot limit")
     edit.add_argument("--prefer-jurassic", action="store_true", help="expect the two main rules exchanged")
     edit.add_argument("--minimum", type=int, default=0, help="expect this Fossil Dig target parameter")
+    edit.add_argument("--resolve-fossil", type=int, choices=(2, 5, 6), metavar="LEVEL",
+                      help="check the card taken at level limit 2, 5 or 6 with the original AI minimum")
     parser.add_argument("--fossil-level", type=int, default=6, choices=(5, 6), help="expected maximum deck level")
     args = parser.parse_args()
+    if args.resolve_fossil and (args.grown_hand or args.fossil_level != 6):
+        parser.error("--resolve-fossil takes its own level and uses the original hand check")
     if not 0 <= args.minimum < 1 << 14:
         parser.error("--minimum must be in 0..16383")
     for root in args.links:
@@ -379,6 +466,9 @@ def main():
             start = overlays(rom)["ov005"][1]
             check_ai_hand_calls(start, (root / "build/arm9_ov005.bin").read_bytes(), 4)
         files = pac.nitrofs_files(rom)
+        if args.resolve_fossil:
+            resolve_fossil(root, rom, files, args.resolve_fossil)
+            continue
         for deal in DEALS:
             _, recorder, decks = prepare_encounter(root, files, NARUMI, NARUMI.stem, first=1, seed=deal.seed)
             local = Decision(root, rom, recorder)

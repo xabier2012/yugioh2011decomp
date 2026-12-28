@@ -5182,7 +5182,8 @@ for both builds. Keep the minimum at 15. Run the shop check with
 `--first-spell fossil` at level 6 and `--first-spell jurassic` at level 5.
 Skip the priority swap. Restore the story turn and seed before running
 the ARM checks. The screen check ends after the first activation.
-The effect's subsequent resolution and other opponents remain untested.
+For the subsequent selection, use the original minimum and the test below.
+Other opponents remain untested.
 
 Restore the maximum to 6 and reset the AI minimum.
 
@@ -5191,6 +5192,65 @@ python tools/ai_priority.py --minimum 0x20A0 0 --write
 ninja mod sha1
 python tools/check_duel_ai.py build/eur/mod
 ```
+
+#### Follow the Fossil Dig search
+
+Keep the original AI minimum of zero. With seed 44967, Narumi casts
+Fossil Dig at all three limits below. Change `FOSSIL_DIG_MAX_LEVEL`
+in [duel_target_rules.c](../src/ov003/duel_target_rules.c) to 2 to
+exclude her usual choice. A limit of 5 removes a different monster
+and leaves her choice unchanged.
+
+| Level limit | Targets | Selected row | Added to hand | Instance | Transfer update |
+| ---: | ---: | ---: | --- | ---: | ---: |
+| 6 | 15 | 1 | Jurrac Ptera (0x202E) | 47 | 128 |
+| 5 | 14 | 1 | Jurrac Ptera (0x202E) | 47 | 128 |
+| 2 | 4 | 3 | Jurrac Gallim (0x2174) | 71 | 129 |
+
+**ARM.** Keep the original story settings. The test supplies the turn
+and shuffle after setup. Run each pair after setting its level in C.
+
+```sh
+ninja sha1
+python tools/check_duel_ai.py build/eur --resolve-fossil 6
+# Set the maximum to 5.
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --resolve-fossil 5
+# Set the maximum to 2.
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --resolve-fossil 2
+```
+
+The [check](../tools/check_duel_ai.py) passes on the local response
+window at update 113. It supplies no choice to Narumi. The resolver
+builds the list and requests kind 6. The AI builds it again. The
+[selected index](code_progress.md#single-target-ai-selection)
+appears after byte 0x89 in the recording. Only that row gets rank 1.
+The check follows the instance through notification 26 into hand slot
+5, then checks the other five cards and the 33 remaining deck entries
+after the shuffle. The ARM harness serves genre records from NitroFS.
+
+**melonDS.** Start with the maximum restored to 6. Apply only the two
+[fixed deal assignments](#confirm-the-first-spell-in-melonds). Keep
+the original rule order, decks and minimum. Run the first command pair,
+change the maximum to 2, then run the second pair.
+
+```sh
+ninja mod
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --first-spell fossil --fossil-target ptera
+ninja mod
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --first-spell fossil --fossil-target gallim
+```
+
+The isolated shop duel shows the same spell, then the named monster.
+Narumi's deck drops from 34 to 33 and her hand returns to six face-down
+cards. The display identifies the card name. Instance numbers and
+the extra update for Gallim come from the ARM run. The card's English
+description still says level 6 after the rule edit.
+
+Restore both story assignments and the level 6 maximum, then run
+`ninja mod sha1`. The two test paths use different turn setup. Restore
+the story reads before running the ARM check again.
 
 #### Confirm the first spell in melonDS
 

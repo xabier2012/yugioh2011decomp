@@ -15,6 +15,10 @@ src/ov005/duel_ai_candidate.c:
     complete
     .text       start:0x02346858 end:0x023468e4
 
+src/ov005/duel_ai_selection.c:
+    complete
+    .text       start:0x02367a0c end:0x02367ad8
+
 src/ov005/duel_ai_main_rules.c:
     complete
     .rodata     start:0x023945dc end:0x02396c9c

@@ -2806,8 +2806,8 @@ func_ov005_02363aac kind:function(thumb,size=0x3f60) addr:0x02363aac
 .L_023679d0 kind:label(thumb) addr:0x023679d0 local
 .L_023679d2 kind:label(thumb) addr:0x023679d2
 .L_023679d4 kind:label(thumb) addr:0x023679d4 local
-func_ov005_02367a0c kind:function(thumb,size=0x64) addr:0x02367a0c
-func_ov005_02367a70 kind:function(thumb,size=0x68) addr:0x02367a70
+DuelAI_ChooseTarget kind:function(thumb,size=0x64) addr:0x02367a0c
+DuelAI_SelectOneTarget kind:function(thumb,size=0x68) addr:0x02367a70
 func_ov005_02367ad8 kind:function(thumb,size=0x128) addr:0x02367ad8
 func_ov005_02367c00 kind:function(thumb,size=0x5dc) addr:0x02367c00
 func_ov005_023681dc kind:function(thumb,size=0x1d4) addr:0x023681dc

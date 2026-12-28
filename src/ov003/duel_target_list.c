@@ -3,19 +3,10 @@
 
 #include "ov003/duel_target_list.h"
 
-typedef struct {
-    /* 0x0 */ u16 side;
-    /* 0x2 */ u16 kind;
-    /* 0x4 */ u16 unk_04;
-    /* 0x6 */ s16 count;
-    /* 0x8 */ void *output;
-} DuelTargetListHeader;
-
 enum {
     DUEL_CONTROL_AI = 1
 };
 
-extern DuelTargetListHeader gDuelTargetList;
 extern s32 gDuelControlModes[];
 extern s32 Duel_FindTargetRule(u16 cid, s32 argument);
 extern BOOL func_ov003_0226b6c0(s32 side);

@@ -243,7 +243,7 @@ def answer(m, kind, choices):
         return
     if kind == 6:
         rows = m.addr["data_ov003_02299458"]
-        expect("selected card", m.call("func_ov003_0219c510"), rows + choices[0] * 4)
+        expect("selected card", m.call("Duel_GetSelectedTarget"), rows + choices[0] * 4)
     for row in range(len(m.rows[m.first])):
         rank = choices.index(row) + 1 if row in choices else 0
         expect("selection rank", m.call("func_ov003_0219c8b8", row), rank)

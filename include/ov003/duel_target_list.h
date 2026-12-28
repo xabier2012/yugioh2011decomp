@@ -13,8 +13,19 @@ struct DuelTargetRule {
     /* 0x8 */ u32 mask;
 }; // size 0xC
 
+typedef struct {
+    /* 0x0 */ u16 side;
+    /* 0x2 */ u16 kind;
+    /* 0x4 */ s16 selectedIndex;
+    /* 0x6 */ s16 count;
+    /* 0x8 */ void *output;
+} DuelTargetListHeader;
+
+extern DuelTargetListHeader gDuelTargetList;
 extern const DuelTargetRule gDuelTargetRules[1389];
 
+void Duel_SetTargetIndex(s32 index);
+void Duel_SetTargetRank(s32 index, s32 rank);
 void Duel_DispatchTargetList(s32 side, s32 cid, s32 argument, s32 index);
 s32 Duel_BuildTargetList(s32 side, s32 cid, s32 argument);
 s32 Duel_CountListTargets(s32 side, s32 cid, s32 argument);

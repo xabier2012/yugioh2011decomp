@@ -83,6 +83,10 @@ Test the [rule priority edit](shift.md#change-ai-rule-priority), the
 and [fixed shop deal](shift.md#confirm-the-first-spell-in-melonds)
 separately. [Grow the hand check](shift.md#grow-the-hand-check) to test
 internal movement with and without a parameter edit.
+For [the search after activation](shift.md#follow-the-fossil-dig-search),
+use `--resolve-fossil 6` on the original link and on the links that move
+the overlay 3 data and overlay 5 code. This check also follows the
+transfer, rank and recorded row.
 Restore the original order, target parameter, level limit, slot
 check, turn and seed before running the full suite.
 

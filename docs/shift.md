@@ -5356,6 +5356,71 @@ python tools/ai_priority.py --replace-target 0x20CE 0x202E --write
 
 Restore the two story assignments and run `ninja mod sha1`.
 
+#### Grow the conditional priority list
+
+Add Jurrac Stauriko to the [conditional check](code_progress.md#priority-target-selection)
+without removing any of its 34 cards. Unlike replacing Ptera in the
+[extra list](#change-the-extra-priority-list), this keeps the first
+choice at level 6. Use the original extra list, scoring and AI rules.
+
+Start with `ninja sha1`. Set `FOSSIL_DIG_MAX_LEVEL` to 2 in
+[duel_target_rules.c](../src/ov003/duel_target_rules.c). Run the control
+with the original story settings.
+
+```sh
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --resolve-fossil 2
+```
+
+Change the length of `gDuelAIConditionalCids` in
+[duel_ai_lists.h](../include/ov005/duel_ai_lists.h) from 34 to 35.
+Insert one line in [the array](../src/ov005/duel_ai_conditional_cids.c)
+in ascending CID order.
+
+```diff
+     0x2020, // Morphtronic Bind
++    0x20CE, // Jurrac Stauriko
+     0x21B2, // Reptilianne Servant
+```
+
+```sh
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --resolve-fossil 2 --grown-conditional
+# Restore the level limit to 6 and keep the new entry.
+ninja mod
+python tools/check_duel_ai.py build/eur/mod --resolve-fossil 6 --grown-conditional
+```
+
+With seed 44967 the four level 2 rows stay in order. The original
+check passes over Aeolo, Stauriko and Gallim. The fallback scores
+three rows and chooses Gallim on update 126. With the new entry the
+check accepts Stauriko on update 125 and skips scoring. The duplicate
+Aeolo stays in the list. At level 6 Ptera still wins before the
+search reaches Stauriko.
+
+The reader passes 70 bytes instead of 68. The entry and two bytes of
+padding move the next table from 0x02397A94 to 0x02397A98 and consume
+four bytes of final alignment. The [ARM check](../tools/check_duel_ai.py)
+compares all 63 affected pointers and every other byte of overlay 5
+with the expected result. The file stays the same size. This example
+tests one insertion in this layout.
+
+To watch the choice, set the limit back to 2 and apply only the
+[fixed turn and shuffle](#confirm-the-first-spell-in-melonds). Run
+the first command pair with the extra entry still present. Then undo
+both the insertion and the length change for the second pair.
+
+```sh
+ninja mod
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --first-spell fossil --fossil-target stauriko
+# Restore the 34-entry list and its declaration.
+ninja mod
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --first-spell fossil --fossil-target gallim
+```
+
+Both reveals end with six cards in hand and 33 in the deck. Restore
+the level limit to 6 and both story assignments. Run `ninja mod sha1`.
+
 #### Change the attack bonus
 
 Use the [same four candidates](#change-the-target-scoring-inputs)

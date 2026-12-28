@@ -415,7 +415,7 @@ func_ov005_022da4a4 kind:function(thumb,size=0x12) addr:0x022da4a4
 func_ov005_022da4b8 kind:function(thumb,size=0x94) addr:0x022da4b8
 func_ov005_022da54c kind:function(thumb,size=0x118) addr:0x022da54c
 func_ov005_022da664 kind:function(thumb,size=0x88) addr:0x022da664
-func_ov005_022da6ec kind:function(thumb,size=0xbc) addr:0x022da6ec
+DuelAI_HasConditionalPriority kind:function(thumb,size=0xbc) addr:0x022da6ec
 DuelAI_IsPriorityCard kind:function(thumb,size=0x42) addr:0x022da7a8
 func_ov005_022da7ec kind:function(thumb,size=0xdc) addr:0x022da7ec
 func_ov005_022da8c8 kind:function(thumb,size=0x98) addr:0x022da8c8
@@ -2576,7 +2576,7 @@ func_ov005_0235a774 kind:function(thumb,size=0x1b4) addr:0x0235a774
 DuelAI_IsPrimaryDefenseCard kind:function(thumb,size=0x14) addr:0x0235a9d8
 DuelAI_IsDefenseCard kind:function(thumb,size=0x28) addr:0x0235a9ec
 DuelAI_IsExtraPriorityCard kind:function(thumb,size=0x14) addr:0x0235aa14
-func_ov005_0235aa28 kind:function(thumb,size=0x14) addr:0x0235aa28
+DuelAI_InConditionalList kind:function(thumb,size=0x14) addr:0x0235aa28
 func_ov005_0235aa3c kind:function(thumb,size=0x14) addr:0x0235aa3c
 func_ov005_0235aa50 kind:function(thumb,size=0x14) addr:0x0235aa50
 func_ov005_0235aa64 kind:function(thumb,size=0x14) addr:0x0235aa64
@@ -3597,7 +3597,7 @@ data_ov005_02397944 kind:data(any) addr:0x02397944
 data_ov005_02397984 kind:data(any) addr:0x02397984
 data_ov005_023979c8 kind:data(any) addr:0x023979c8
 data_ov005_02397a0c kind:data(any) addr:0x02397a0c
-data_ov005_02397a50 kind:data(any) addr:0x02397a50
+gDuelAIConditionalCids kind:data(any) addr:0x02397a50
 data_ov005_02397a94 kind:data(any) addr:0x02397a94
 data_ov005_02397adc kind:data(any) addr:0x02397adc
 data_ov005_02397b28 kind:data(any) addr:0x02397b28

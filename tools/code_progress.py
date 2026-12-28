@@ -207,7 +207,7 @@ RANGES = {
         (0x0226B93C, 0x0226B950, "game"),
     ),
     "ov005": (
-        (0x022DA7A8, 0x022DA7EC, "game"),
+        (0x022DA6EC, 0x022DA7EC, "game"),
         (0x022DADC8, 0x022DAE08, "game"),
         (0x022DBF2C, 0x022DBF40, "game"),
         (0x0230EB00, 0x0230EC04, "game"),
@@ -223,7 +223,7 @@ RANGES = {
         (0x02347318, 0x023475F8, "game"),
         (0x02347DD4, 0x02347E18, "game"),
         (0x023481BC, 0x023481D4, "game"),
-        (0x0235A9D8, 0x0235AA28, "game"),
+        (0x0235A9D8, 0x0235AA3C, "game"),
         (0x0235C344, 0x0235C390, "game"),
         (0x0235DDD4, 0x0235DFB0, "game"),
         (0x023628E0, 0x02362A5C, "game"),

@@ -99,7 +99,14 @@ use `--resolve-fossil 6` on both links and add `--priority-stauriko`
 only for the edit. The test compares all 15 rows, the priority checks,
 the chosen instance and the deck after shuffling. Use the fixed shop
 duel with `--fossil-target ptera` and then `--fossil-target stauriko`.
-Restore the original priority list, order, target parameter, level limit, slot
+For [conditional priority](shift.md#grow-the-conditional-priority-list),
+start from `ninja sha1`. Build the modified link with `ninja mod` and
+use `--grown-conditional` with `--resolve-fossil 2` and then
+`--resolve-fossil 6`. Run these before fixing the turn and shuffle.
+The test compares the entire overlay with the reference, including
+the list size, padding and 63 pointers. In the fixed level 2 duel,
+compare `--fossil-target gallim` with `--fossil-target stauriko`.
+Restore the original priority lists, order, target parameter, level limit, slot
 check, turn and seed before running the full suite.
 
 Use `--first last-turn` to check the [discard order](shift.md#reverse-the-last-turn-discard-order)

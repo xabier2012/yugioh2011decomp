@@ -285,10 +285,10 @@ def check_filter_boundaries(duel, level):
     expect("returned filter", duel.word(output), 0x48800002 | level << 18)
 
 
-def check_fossil_resolution(duel, level, defense_first, bonus_200, priority_stauriko):
+def check_fossil_resolution(duel, level, defense_first, bonus_200, priority_stauriko, grown):
     """Continue the fixed 44967 duel from placement through the deck shuffle."""
     index, selected = (3, 0x11806174) if level == 2 else (1, 0x0B80602E)
-    if defense_first:
+    if defense_first or (level == 2 and grown):
         index, selected = 2, 0x100060CE
     if priority_stauriko:
         index, selected = 11, 0x100060CE
@@ -309,12 +309,16 @@ def check_fossil_resolution(duel, level, defense_first, bonus_200, priority_stau
 
     calls = []
     fallback = []
+    conditional = []
     extra = []
     scores = []
     results = []
 
     def observe(cpu, pc, size, name):
         args = tuple(cpu.reg_read(reg) for reg in ARGS)
+        if name == "DuelAI_HasConditionalPriority":
+            conditional.append(args[:2])
+            return
         if name == "DuelAI_IsExtraPriorityCard":
             extra.append(args[0])
             return
@@ -338,7 +342,8 @@ def check_fossil_resolution(duel, level, defense_first, bonus_200, priority_stau
         calls.append((duel.updates, name))
 
     for name in ("Duel_BuildTargetList", "DuelAI_ChooseTarget", "Duel_SetTargetIndex",
-                 "DuelAI_StepTargetFallback", "DuelAI_ScoreTargetStats", "DuelAI_IsExtraPriorityCard"):
+                 "DuelAI_StepTargetFallback", "DuelAI_ScoreTargetStats",
+                 "DuelAI_HasConditionalPriority", "DuelAI_IsExtraPriorityCard"):
         pc = duel.addr[name]
         duel.cpu.hook_add(UC_HOOK_CODE, observe, name, begin=pc, end=pc)
     # The common epilogue still holds the raw score before caller weighting.
@@ -357,12 +362,13 @@ def check_fossil_resolution(duel, level, defense_first, bonus_200, priority_stau
             0x08805FA0, 0x12006175, 0x0A805FA2, 0x08005FA0, 0x0C80602F,
             0x12806175, 0x100060CE, 0x11806174, 0x13006176, 0x0F0060CD,
         ))
-    delay = int(level == 2)
+    if level == 2:
+        expect("same four instances", struct.unpack("<4I", duel.cpu.mem_read(info + 12, 16)),
+               (0x12006175, 0x12806175, 0x100060CE, 0x11806174))
+    delay = int(level == 2 and not grown)
     expected_scores = []
     if delay:
         expect("fallback update", duel.advance(126), [])
-        expect("same four instances", struct.unpack("<4I", duel.cpu.mem_read(info + 12, 16)),
-               (0x12006175, 0x12806175, 0x100060CE, 0x11806174))
         # The second copy of Aeolo stays in the list but is unavailable for scoring.
         expect("available rows", [duel.call("DuelAI_IsTargetAvailable", 0, i) for i in range(4)], [1, 0, 1, 1])
         for row, attack, defense in ((0, 200, 200), (2, 500, 400), (3, 1200, 0)):
@@ -373,7 +379,12 @@ def check_fossil_resolution(duel, level, defense_first, bonus_200, priority_stau
     expect("selection update", duel.advance(126 + delay), [])
     if level == 6:
         expected = [0x202E, 0x1FA1, 0x20CD, 0x1FA0, 0x2175, 0x20CE] if priority_stauriko else [0x202E]
+        expect("conditional checks", conditional, [(cid, 0) for cid in expected])
         expect("extra priority checks", extra, expected)
+    if level == 2:
+        expected = [0x2175, 0x20CE] if grown else [0x2175, 0x20CE, 0x2174]
+        expect("conditional checks", conditional, [(cid, 0) for cid in expected])
+        expect("extra priority checks", extra, [0x2175] if grown else expected)
     steps = [(123, "Duel_BuildTargetList"), (125, "Duel_BuildTargetList"), (125, "DuelAI_ChooseTarget")]
     if delay:
         steps.append((126, "DuelAI_ChooseTarget"))
@@ -400,13 +411,77 @@ def check_fossil_resolution(duel, level, defense_first, bonus_200, priority_stau
     return selected & 0x3FFF
 
 
-def check_priority_targets(duel, state):
+def check_conditional_growth(root):
+    """Compare the isolated insertion with the reference link before fixing the story seed."""
+    start = 0x022C5900
+    original = (root.parent / "build/arm9_ov005.bin").read_bytes()
+    edited = (root / "build/arm9_ov005.bin").read_bytes()
+    expected = bytearray(original)
+    # The reader passes a byte count. The following tables move by a whole word.
+    expect("old list size", original[0x0235AA2E - start], 68)
+    expected[0x0235AA2E - start] = 70
+    records = Path("config/eur/arm9/overlays/ov005/relocs.txt")
+    moved = 0
+    for line in records.read_text().splitlines():
+        if "kind:load " not in line or "module:overlay(5)" not in line:
+            continue
+        site = int(line.split()[0].split(":")[1], 0) - start
+        target, = struct.unpack_from("<I", original, site)
+        if 0x02397A94 <= target < 0x0239A114:
+            struct.pack_into("<I", expected, site, target + 4)
+            moved += 1
+    expect("moved list pointers", moved, 63)
+    insert = 0x02397A90 - start
+    expected[insert:insert] = struct.pack("<H", 0x20CE)
+    expected[insert + 6:insert + 6] = bytes(2)
+    # The new entry and its padding consume four bytes of final alignment.
+    expect("overlay size", len(edited), len(original))
+    if edited != expected[:-4]:
+        offset = next(i for i, value in enumerate(edited) if value != expected[i])
+        raise SystemExit(f"unexpected conditional edit at {start + offset:#010x}")
+
+
+def check_conditional_priority(duel, grown):
+    """Check list membership separately from the exceptions and the later priority tests."""
+    count = 35 if grown else 34
+    table = duel.addr["gDuelAIConditionalCids"]
+    entries = struct.unpack(f"<{count}h", duel.cpu.mem_read(table, 2 * count))
+    expect("sorted conditional list", list(entries), sorted(set(entries)))
+    expect("conditional cards", (0x2020 in entries, 0x20CE in entries), (True, grown))
+    lookup = "DuelAI_InConditionalList"
+    predicate = "DuelAI_HasConditionalPriority"
+    for cid in sorted({v + offset for v in entries for offset in (-1, 0, 1)}):
+        expect(f"direct lookup {cid:#x}", duel.call(lookup, cid, 0), int(cid in entries))
+    expect("Speed Spell - Gold Sarcophagus", [duel.call(lookup, 0x0DF6, i) for i in (0, 1)], [0, 1])
+    expect("resolved priority", duel.call(predicate, 0x0DF6, 1), 1)
+    if grown:
+        following = duel.addr["data_ov005_02397a94"]
+        expect("aligned next table", following, table + 72)
+        expect("next table pointer", duel.word(0x0235AD20), following)
+
+    # Entry 26 has a valid bit and a result bit. Supply both results only on this local controller.
+    cache = duel.addr["data_ov003_0229deac"] + 0x262B4
+    saved = duel.word(cache)
+    for result in (0, 1):
+        duel.store(cache, (saved & ~(3 << 20)) | (1 << 20) | (result << 21))
+        for cid in (*entries, 0x24A6, 0x24E5):
+            for param in (0, 1, -1):
+                accept = cid in entries
+                if cid in (0x1466, 0x1522, 0x1645, 0x185C, 0x1CF1, 0x1CF2):
+                    accept &= param == 0
+                if cid in (0x1322, 0x1466, 0x1EDF):
+                    accept &= not result
+                expect(f"priority {cid:#x}/{param}/{result}", duel.call(predicate, cid, param), int(accept))
+    duel.store(cache, saved)
+
+
+def check_priority_targets(duel, state, grown):
     """Use synthetic rows on the disposable local controller only."""
     rows = duel.addr["gDuelTargetList"] + 12
     any_card = "DuelAI_FindAnyPriorityTarget"
     non_monster = "DuelAI_FindNonMonsterPriorityTarget"
     expect("token default", duel.call("DuelAI_GetCopyLimit", 0x0F3C), 3)
-    expect("ordinary target", duel.call("DuelAI_IsPriorityCard", 0x20CE, 0), 0)
+    expect("Stauriko priority", duel.call("DuelAI_IsPriorityCard", 0x20CE, 0), int(grown))
     # Substitoad precedes Future Fusion. Preserve the instance bits in each word.
     for index, cid in ((0, 0x1DB1), (2, 0x1A7E)):
         address = rows + 4 * index
@@ -522,11 +597,9 @@ def check_score_scope(duel, state, count, defense_first, fossil_only, bonus_200)
     saved = bytes(duel.cpu.mem_read(state, 0x2C))
     check_stat_bands(duel, state, indices[0], bonus_200)
     duel.cpu.mem_write(state, saved)
-    if count == 4:
-        check_priority_targets(duel, state)
 
 
-def resolve_fossil(root, rom, files, level, defense_first, fossil_only, bonus_200, priority_stauriko):
+def resolve_fossil(root, rom, files, level, defense_first, fossil_only, bonus_200, priority_stauriko, grown):
     deal = next(d for d in DEALS if d.seed == 44967)
     _, recorder, decks = prepare_encounter(root, files, NARUMI, NARUMI.stem, first=1, seed=deal.seed)
     local = Decision(root, rom, recorder)
@@ -543,12 +616,17 @@ def resolve_fossil(root, rom, files, level, defense_first, fossil_only, bonus_20
         start = overlays(rom)["ov005"][1]
         check_ai_score_calls(start, (root / "build/arm9_ov005.bin").read_bytes(), 24)
     check_score_scope(local, state, count, defense_first, fossil_only, bonus_200)
+    if grown:
+        check_conditional_growth(root)
+    check_conditional_priority(local, grown)
+    if count == 4:
+        check_priority_targets(local, state, grown)
     if level == 6:
         check_priority_lists(local, state, priority_stauriko)
     ai = Decision(root, rom, recorder)
     ai.decide(decks, deal._replace(targets=count))
     selected = check_fossil_resolution(ai, level, level == 2 and (defense_first or fossil_only),
-                                       bonus_200, priority_stauriko)
+                                       bonus_200, priority_stauriko, grown)
     print(f"{root} OK: 44967, {count} targets through level {level}, 0x{selected:04X} to hand, deck 34 to 33")
 
 
@@ -642,12 +720,15 @@ def main():
     edit.add_argument("--resolve-fossil", type=int, choices=(2, 5, 6), metavar="LEVEL",
                       help="check the card taken at level limit 2, 5 or 6 with the original AI minimum")
     scoring = parser.add_mutually_exclusive_group()
+    scoring.add_argument("--grown-conditional", action="store_true", help="expect Stauriko in a 35-entry conditional list")
     scoring.add_argument("--priority-stauriko", action="store_true", help="expect Stauriko instead of Ptera in the extra list")
     scoring.add_argument("--defense-first", action="store_true", help="expect globally swapped scoring inputs")
     scoring.add_argument("--bonus-200", action="store_true", help="restrict the 200000 bonus to 200 ATK")
     scoring.add_argument("--fossil-only", action="store_true", help="expect the 24-byte Fossil Dig scoring edit")
     parser.add_argument("--fossil-level", type=int, default=6, choices=(5, 6), help="expected maximum deck level")
     args = parser.parse_args()
+    if args.grown_conditional and args.resolve_fossil not in (2, 6):
+        parser.error("--grown-conditional requires --resolve-fossil 2 or 6")
     if args.priority_stauriko and args.resolve_fossil != 6:
         parser.error("--priority-stauriko requires --resolve-fossil 6")
     if args.bonus_200 and args.resolve_fossil not in (2, 6):
@@ -668,7 +749,7 @@ def main():
         files = pac.nitrofs_files(rom)
         if args.resolve_fossil:
             resolve_fossil(root, rom, files, args.resolve_fossil, args.defense_first, args.fossil_only,
-                           args.bonus_200, args.priority_stauriko)
+                           args.bonus_200, args.priority_stauriko, args.grown_conditional)
             continue
         for deal in DEALS:
             _, recorder, decks = prepare_encounter(root, files, NARUMI, NARUMI.stem, first=1, seed=deal.seed)

@@ -415,7 +415,7 @@ goes to the exit at 0x02006E16. The back edge at 0x02006E12 goes
 to 0x02006328. All nine four-byte displacements match the compiled
 object before linking. Its 16 external calls and six address literals
 retain their relocations. The [shift checks](shift.md#repeat-the-relocation-test)
-now cover 160,511 relocations per layout.
+now cover 160,520 relocations per layout.
 
 Other functions in main with internal call relocations include
 `CardInfo_DrawPanel` (1),
@@ -1437,6 +1437,15 @@ with the overlay 5 relocation records exposed 54 missing calls.
 and requires a matching `thumb_call` record for every site. Moving
 the entire overlay preserves distances between callers and callees,
 so comparing only the shifted binary would miss these omissions.
+
+The [conditional priority check](code_progress.md#priority-target-selection)
+at 0x022DA6EC has two callers. Its list reader at 0x0235AA28 has one.
+All three calls already had relocations. The outer predicate at
+0x022DA7A8 had only four of its 13 calls recorded. Restore Thumb calls
+at 0x0231F29E, 0x0231F2DA, 0x0231F3D0, 0x02321CBA, 0x0235E7CA,
+0x02362A70, 0x0236CE5A, 0x0236F2CA and 0x02388358. Eight callers
+compare the return value with zero. The one at 0x0236F2CA adds it to
+another score. The scan now covers 206 calls across nine entries.
 
 ## Overlay 5 target scoring calls
 

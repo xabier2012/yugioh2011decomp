@@ -47,8 +47,10 @@ now changes that preference only for Fossil Dig in mode 1. The
 also links from C. [Change its attack bonus](shift.md#change-the-attack-bonus)
 to select Aeolo. With all 15 legal targets, [replacing one priority
 card](shift.md#change-the-extra-priority-list) changes the immediate
-choice from Ptera to Stauriko. Next, recover the remaining priority
-check and mode handlers and test another opponent.
+choice from Ptera to Stauriko. The last priority check now links from C.
+[Adding Stauriko](shift.md#grow-the-conditional-priority-list) preserves
+all 34 entries and skips scoring at level 2. Next, identify the meaning
+of condition 26, recover the mode handlers and test another opponent.
 
 [Last Turn](shift.md#change-the-last-turn-lp-limit) now has a named LP limit in C.
 The field controller accepts the trap at 1,500 LP in the edited link and leaves

@@ -150,7 +150,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x021B2424–0x021B2538, 0x021B945C–0x021B9514, 0x0224BBCC–0x0224BC10, 0x02256F24–0x02256F7C | Game | [Hand searches](#hand-searches-and-ai-candidates), hand card check and three phase and action checks. |
 | Overlay 3 | 0x02269614–0x022696DC, 0x0226A444–0x0226A4F4, 0x0226AA04–0x0226ABA4 | Game | Submit an action, check phase and flags, handle computer decisions and placement. |
 | Overlay 5 | 0x022DADC8–0x022DAE08, 0x023464C0–0x02346638, 0x023466C8–0x02346B8C | Game | Hand size check, candidate preparation and evaluation, [two linked helpers](#hand-searches-and-ai-candidates) and their rule loop. |
-| Overlay 5 | 0x022DA7A8–0x022DA7EC, 0x022DBF2C–0x022DBF40, 0x02347DD4–0x02347E18, 0x023481BC–0x023481D4, 0x0235A9D8–0x0235AA28, 0x023629E8–0x02362A5C | Game | [Priority target selection](#priority-target-selection), five functions with 204 code bytes and four alignment bytes. |
+| Overlay 5 | 0x022DA6EC–0x022DA7EC, 0x022DBF2C–0x022DBF40, 0x02347DD4–0x02347E18, 0x023481BC–0x023481D4, 0x0235A9D8–0x0235AA3C, 0x023629E8–0x02362A5C | Game | [Priority target selection](#priority-target-selection), 13 functions with 578 code bytes and six alignment bytes. |
 | Overlay 5 | 0x0235C344–0x0235C390, 0x0235DF74–0x0235DFB0, 0x023628E0–0x023629E8 | Game | [AI target scoring and fallback](#ai-target-scoring-and-fallback), six functions with 396 code bytes and four alignment bytes. |
 | Overlay 5 | 0x02367A0C–0x02367AD8 | Game | [Single-target AI selection](#single-target-ai-selection) and its pending search, two functions and 204 bytes. |
 | Overlay 5 | 0x02335830–0x02335A84, 0x02346CA0–0x02346FA8, 0x023804D0–0x0238059C | Game | [Rule lookup and callback dispatch](#ai-rule-lists), scanning and candidate stack operations. |
@@ -1989,11 +1989,31 @@ cards with internal ID bit 15 set. Both return −1 if no row qualifies.
 
 [The priority predicate](../src/ov005/duel_ai_priority_card.c) accepts
 a copy limit below three or a positive result from one of three other
-checks. Only the first, at 0x022DA6EC, remains in an original object.
+checks. All three now link from C.
 [The copy limit
 helper](../src/ov005/duel_ai_copy_limit.c) returns three for tokens
 and otherwise reads the active limit. The search repeats the limit test
 after the predicate fails, as in the original code.
+
+[Conditional priority](../src/ov005/duel_ai_conditional_priority.c)
+requires a match in a [sorted list of 34 cards](../src/ov005/duel_ai_conditional_cids.c).
+The [lookup](../src/ov005/duel_ai_conditional_list.c) resolves Speed Spells
+when requested. For example, 0x0DF6 matches Gold Sarcophagus (0x1811)
+only with resolution enabled. The switch then uses the original CID.
+
+| Cards in the original list | Additional requirement |
+| --- | --- |
+| Dark Necrofear | Zero parameter and condition 26 clear |
+| Vampire Lord, Exodia Necross, Sacred Phoenix of Nephthys and both Yubel entries | Zero parameter |
+| Snatch Steal and Mark of the Rose | Condition 26 clear |
+| Remaining entries | None |
+
+Gusto Skwirl and Necro Fleur also have zero-parameter cases but miss
+the original list. The meaning of condition 26 remains open. On a
+separate controller the ARM check supplies both cached values and
+tries parameters 0, 1 and −1. The automatic duel uses the game's own
+state. [Adding a card](shift.md#grow-the-conditional-priority-list)
+can bypass both the later checks and the fallback scorer.
 
 [The defense check](../src/ov005/duel_ai_defense.c) accepts the union
 of the [32 primary CIDs](../src/ov005/duel_ai_primary_defense_cids.c)
@@ -2007,8 +2027,8 @@ changes the level 6 choice before the AI scores any rows.
 One searches sorted 16-bit CIDs. The other returns a pointer to a
 four-byte CID and value pair or null. Both can [resolve a Speed
 Spell](../src/ov005/duel_ai_speed_spell.c) to its source CID, keeping
-the original when no mapping exists. The three priority lists above
-use direct CIDs.
+the original when no mapping exists. Both defense lists and the extra
+priority list use direct CIDs.
 
 With four level 2 or lower Dinosaurs in Narumi's search, the entry
 point that skips monsters finds no priority row. On a separate local

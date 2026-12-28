@@ -8,6 +8,7 @@ typedef struct {
     /* 0x02 */ s16 value;
 } DuelAICardPair;
 
+extern const s16 gDuelAIConditionalCids[34];
 extern const s16 gDuelAIExtraPriorityCids[14];
 extern const s16 gDuelAISecondaryDefenseCids[26];
 extern const s16 gDuelAIPrimaryDefenseCids[32];
@@ -18,5 +19,7 @@ const DuelAICardPair *DuelAI_FindCardPair(s32 cid, const DuelAICardPair *table, 
 BOOL DuelAI_IsPrimaryDefenseCard(s32 cid);
 BOOL DuelAI_IsDefenseCard(s32 cid);
 BOOL DuelAI_IsExtraPriorityCard(s32 cid);
+BOOL DuelAI_InConditionalList(s32 cid, BOOL resolve);
+BOOL DuelAI_HasConditionalPriority(s32 cid, s32 param);
 
 #endif // OV005_DUEL_AI_LISTS_H

@@ -60,12 +60,13 @@ def resumed_board(files):
     return struct.pack("<22H", selector, *prizes[3:], *kinds, *([1] * 9))
 
 
-def tap_tile(user, hwnd, column):
-    """Touch the center of a top-row tile in the native client area."""
+def tap_tile(user, hwnd, index):
+    """Touch a tile in the three-by-three grid, in row-major order."""
+    row, column = divmod(index, 3)
     rect = (ct.c_long * 4)()
     if not user.GetClientRect(hwnd, ct.byref(rect)):
         raise ct.WinError(ct.get_last_error())
-    point = (146 + 40 * column) | ((rect[3] - HEIGHT + 57) << 16)
+    point = (146 + 40 * column) | ((rect[3] - HEIGHT + 57 + 51 * row) << 16)
 
     def send(message, buttons):
         if not user.PostMessageW(hwnd, message, buttons, point):
@@ -152,18 +153,21 @@ RAVINE_TARGETS = {0x4C47456A: "darkspear", 0x277477B7: "dux"}
 
 
 def play(root, count, value, first_spell=None, fossil_target=None, ravine_target=None, *, salida=False,
-         after_win=None, memory_stars=1, prize_row=None, collect=False):
+         after_win=None, memory_stars=1, prize_row=None, collect=False, clear_pairs=None):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     spells = SALIDA_SPELLS if salida else SPELLS
     hand = 0x8467F71F if salida else 0xC5932C4E
     phase, row = "Continue", 0
+    replay_retry = None
     selected_spell = None
+    pair = 0
+    slots = ((0, 1), (3, 4), (5, 6))
     notices = {step[2] for step in STEPS[1:4]}
     last_phase = None
 
     def inspect(user, hwnd, image):
-        nonlocal phase, row, last_phase, selected_spell
+        nonlocal phase, row, last_phase, selected_spell, pair, replay_retry
         if collect and phase != last_phase:
             print(f"Memory test: {phase}", flush=True)
             last_phase = phase
@@ -311,12 +315,18 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 advance(0.5)
             elif crc((10, 261, 218, 276)) == 0x7A9C8866 and crc((155, 287, 199, 314)) == 0xC4336E89:
                 advance(0.5)  # No replay.
+                replay_retry = time.monotonic() + 2.0
                 phase = "reward"
         elif phase == "reward":
             if crc((10, 135, 124, 151)) == 0xC436D6B9:
                 expect("memory game", after_win, "memory")
                 expect("memory opponent", crc((133, 1, 232, 16)), 0x4865A63A)
                 phase = "memory stars"
+            elif (replay_retry is not None and time.monotonic() >= replay_retry
+                  and crc((10, 261, 218, 276)) == 0x7A9C8866 and crc((155, 287, 199, 314)) == 0xC4336E89):
+                # A press during the transition can leave the No prompt open.
+                advance(0.5)
+                replay_retry = None
             elif crc((6, 114, 89, 130)) == 0x095C38B9 and crc(CAPTION) in (0x27E64354, 0xE7A30F81):
                 expect("direct return", after_win, "shop" if crc(CAPTION) == 0x27E64354 else "reply")
                 advance(0.6)
@@ -340,18 +350,35 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
         elif phase == "dealt board":
             if crc((126, 220, 246, 378)) == 0x02CCF402 and crc((10, 357, 101, 374)) == 0xA76955BA:
                 time.sleep(1.45)
-                tap_tile(user, hwnd, 0)
+                tap_tile(user, hwnd, slots[pair][0])
                 phase = "present card"
         elif phase == "present card":
             if crc(CAPTION) == 0xDD2FE3A5:
                 time.sleep(1.0)
-                tap_tile(user, hwnd, 1)
+                tap_tile(user, hwnd, slots[pair][1])
                 phase = "matched prize"
         elif phase == "matched prize":
-            if crc((10, 357, 101, 374)) == 0x44E8A134 and crc(CAPTION) == PRIZE_CAPTIONS[prize_row]:
-                time.sleep(1.0)
-                tap_tile(user, hwnd, 2)
-                phase = "surrender card"
+            captions = (PRIZE_CAPTIONS[prize_row], 0x3B64BE2C, 0xA3E30035)
+            remaining = (0x44E8A134, 0x051554B5, 0xE8E1F31A)
+            if crc((10, 357, 101, 374)) == remaining[pair] and crc(CAPTION) == captions[pair]:
+                pair += 1
+                if clear_pairs == pair:
+                    phase = "sheet clear"
+                elif clear_pairs:
+                    time.sleep(1.0)
+                    tap_tile(user, hwnd, slots[pair][0])
+                    phase = "present card"
+                else:
+                    time.sleep(1.0)
+                    tap_tile(user, hwnd, 2)
+                    phase = "surrender card"
+        elif phase == "sheet clear":
+            if crc(CAPTION) == 0x26E1913E:
+                phase = "new sheet"
+        elif phase == "new sheet":
+            # The counter resets before the nine card backs have all arrived.
+            if crc((126, 220, 246, 378)) == 0x02CCF402 and crc((10, 357, 101, 374)) == 0xA76955BA:
+                return True
         elif phase == "surrender card":
             if crc(CAPTION) == 0xBCE1A6B3:
                 phase = "prize delivery"
@@ -405,7 +432,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
 
 
 def check(emulator, link, rom, save, count, value, first_spell=None, fossil_target=None, ravine_target=None, *,
-          salida=False, after_win=None, memory_stars=1, prize_row=None, board=None, multiplier=1):
+          salida=False, after_win=None, memory_stars=1, prize_row=None, board=None, multiplier=1, clear_pairs=None):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -418,14 +445,17 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
         )
         (root / "test.sav").write_bytes(save)
         play(root, count, value, first_spell, fossil_target, ravine_target, salida=salida,
-             after_win=after_win, memory_stars=memory_stars, prize_row=prize_row, collect=board is not None)
-        if board is not None:
+             after_win=after_win, memory_stars=memory_stars, prize_row=prize_row, collect=board is not None,
+             clear_pairs=clear_pairs)
+        if board is not None and not clear_pairs:
             verify_collection(link, (root / "test.sav").read_bytes(), board, multiplier)
     if after_win:
         detail = f", stars {memory_stars}" if after_win == "memory" else ""
         if prize_row is not None:
             detail += ", six known prizes"
-        if board is not None:
+        if clear_pairs:
+            detail += f", cleared after {clear_pairs} pairs, next sheet dealt"
+        elif board is not None:
             detail += f", saved CID {struct.unpack_from('<H', board, 2)[0]} x{multiplier}"
         print(f"{link} melonDS OK: Salida Noula, opening win, no replay, route {after_win}{detail}", flush=True)
         return
@@ -449,7 +479,9 @@ def main():
     parser.add_argument("link", type=Path)
     parser.add_argument("--after-win", choices=("memory", "shop", "reply"), help="win against Salida with a five-card test deck")
     parser.add_argument("--multiplier", type=int, choices=range(1, 10), help="expected base reward with --collect")
-    parser.add_argument("--collect", action="store_true", help="also play a pair and verify the saved prize")
+    play_board = parser.add_mutually_exclusive_group()
+    play_board.add_argument("--collect", action="store_true", help="also play a pair and verify the saved prize")
+    play_board.add_argument("--clear-pairs", type=int, choices=(2, 3), help="match N pairs and verify a new sheet")
     parser.add_argument("--prizes", action="store_true", help="check the six known prizes, Blue-Eyes with --rom")
     parser.add_argument("--memory-stars", type=int, choices=range(1, 6), help="expected stars with --after-win memory")
     parser.add_argument("--salida", action="store_true", help="choose Salida Noula at the counter (row 23)")
@@ -464,10 +496,10 @@ def main():
         parser.error("--memory-stars requires --after-win memory")
     if args.multiplier is not None and not args.collect:
         parser.error("--multiplier requires --collect")
-    if args.collect:
+    if args.collect or args.clear_pairs:
         args.prizes = True
     if args.prizes and args.after_win != "memory":
-        parser.error("--prizes and --collect require --after-win memory")
+        parser.error("--prizes, --collect and --clear-pairs require --after-win memory")
     if args.after_win:
         if not args.prizes and bool(args.rom) != (args.after_win != "memory"):
             parser.error("shop and reply need --rom, memory accepts --rom only with --prizes")
@@ -489,7 +521,7 @@ def main():
         board = prize_row = None
         if args.prizes:
             actual = prize_files(files, args.rom, link_rom)
-            if args.collect:
+            if args.collect or args.clear_pairs:
                 board = resumed_board(actual)
             prize_row = 0xDC4E71E7 if args.rom else 0x375350A1
         else:
@@ -500,7 +532,7 @@ def main():
         save = start(args.link, deck, salida=True, show_prizes=args.prizes, board=board)
         check(args.emulator, args.link, args.rom or base, save, 3, 1240, salida=True,
               after_win=args.after_win, memory_stars=args.memory_stars or 1, prize_row=prize_row, board=board,
-              multiplier=args.multiplier or 1)
+              multiplier=args.multiplier or 1, clear_pairs=args.clear_pairs)
         return
     del link_rom
     if args.rom:

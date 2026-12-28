@@ -15,6 +15,7 @@ from unicorn.arm_const import (
     UC_ARM_REG_LR,
     UC_ARM_REG_PC,
     UC_ARM_REG_R0,
+    UC_ARM_REG_R1,
     UC_ARM_REG_R4,
     UC_ARM_REG_SP,
 )
@@ -49,7 +50,7 @@ def prize_files(files, rom, link_rom):
     return actual
 
 
-def check_board(story, edited, multiplier):
+def check_board(story, edited, multiplier, clear_pairs=None):
     """Use the linked script's candidates and the real card database."""
     cpu, addr = story.cpu, story.addr
     profile = addr["gSaveProfile"]
@@ -71,8 +72,11 @@ def check_board(story, edited, multiplier):
     expect("script prizes", struct.unpack("<7I", cpu.mem_read(addr["gGameState"] + 0x14C4, 28)),
            (selector, *prizes))
     draws = []
+    notices = []
 
     def intercept(cpu, pc, size, name):
+        if name == "func_ov042_02161094":
+            notices.append(cpu.reg_read(UC_ARM_REG_R1))
         if name == "rand" and not draws:
             raise SystemExit("extra draw in memory game")
         cpu.reg_write(UC_ARM_REG_R0, draws.pop(0) if name == "rand" else 0)
@@ -81,7 +85,8 @@ def check_board(story, edited, multiplier):
     # Substitute only random draws, sound, text and sprite operations.
     for name in ("rand", "func_ov042_021619ac", "func_ov042_02161094", "func_02034b80",
                  "func_ov042_0215d4a0", "func_ov042_02160e48", "func_ov042_02161204",
-                 "func_ov042_021609a8", "func_0203ed70", "func_ov042_0215d418"):
+                 "func_ov042_021609a8", "func_0203ed70", "func_ov042_0215d418",
+                 "Card_GetFrame", "MemoryTile_LoadCard"):
         pc = addr[name]
         cpu.hook_add(UC_HOOK_CODE, intercept, name, begin=pc, end=pc)
 
@@ -92,7 +97,7 @@ def check_board(story, edited, multiplier):
     def deal(random, expected):
         cpu.mem_write(game, bytes(0x1000))  # Level zero.
         draws.extend(random)
-        story.call("func_ov042_0215d9fc", game)
+        story.call("MemoryGame_DealTiles", game)
         expect("unused draws", draws, [])
         expect("tiles", tuple(map(story.word, tiles)), kinds)
         expect("hidden tiles", story.call("MemoryGame_CountHidden", game, 1), 9)
@@ -107,7 +112,7 @@ def check_board(story, edited, multiplier):
     # Run the profile snapshot loop, then resume without drawing new prizes.
     cpu.reg_write(UC_ARM_REG_R4, game)
     cpu.reg_write(UC_ARM_REG_SP, STACK)
-    update = addr["func_ov042_0215e978"]
+    update = addr["MemoryGame_UpdateBoard"]
     story.run(update + 0xC08, update + 0xC60)
     expect("board snapshot", struct.unpack("<22H", cpu.mem_read(saved, 44)), (selector, *prizes[3:], *kinds, *([1] * 9)))
     deal([50], prizes[3:])
@@ -138,6 +143,115 @@ def check_board(story, edited, multiplier):
     # A real type 7 flip sets the double-reward flag. Keep the played pair
     # intact for the caller and exercise malformed boards on a separate copy.
     check_payouts(story, game, prizes[3:], multiplier)
+    if clear_pairs is not None:
+        check_progression(story, game, prizes[3:], multiplier, clear_pairs, draws, notices)
+
+
+def check_progression(story, game, prizes, multiplier, pairs, draws, notices):
+    """Press A on a resumed board, then follow the clear and redeal through the linked update."""
+    cpu, addr = story.cpu, story.addr
+    profile = addr["gSaveProfile"]
+    saved = profile + 0x28B2
+    inputs = addr["gDuelSetup"] + 0x52
+    before = bytes(cpu.mem_read(profile, 0x3338))
+    keys = bytes(cpu.mem_read(inputs, 6))
+
+    def put(offset, value):
+        cpu.mem_write(game + offset, struct.pack("<I", value))
+
+    def update():
+        expect("board update", story.call("MemoryGame_UpdateBoard", game), 0)
+
+    def state(phase, ticks):
+        expect("phase and timer", (story.word(game + 0xA60), story.word(game + 0x26C)), (phase, ticks))
+
+    def inventory():
+        return tuple(story.call("Card_GetOwnedCount", cid, thumb=True) for cid in prizes)
+
+    def clears():
+        return struct.unpack("<H", cpu.mem_read(profile + 0x28B0, 2))[0]
+
+    for cid in prizes:
+        story.call("Card_SetOwnedCount", cid, 0, thumb=True)
+    layout = (14, 14, 8, 15, 15, 16, 16, 3, 13)
+    selector = 11 if story.encounter == SALIDA else 10
+    cpu.mem_write(saved, struct.pack("<22H", selector, *prizes, *layout, *([1] * 9)))
+    cpu.mem_write(game, bytes(0x1000))
+    put(0xA60, 8)
+    draws.append(50)
+    update()
+    state(11, 0)
+    update()
+    state(12, 0)
+    expect("consumed saved board", cpu.mem_read(saved, 2), b"\xff\xff")
+    initial = clears()
+    slots = (0, 1, 3, 4, 5, 6)[:2 * pairs]
+    for turn, slot in enumerate(slots, 1):
+        put(4, slot)
+        cpu.mem_write(inputs, struct.pack("<3H", 1, 1, 0))
+        update()
+        cpu.mem_write(inputs, struct.pack("<3H", 1, 0, 0))
+        tile = game + 0x470 + slot * 0xA4
+        story.call("func_ov042_02161af8", tile)
+        expect("flipped", story.word(tile + 4), 4)
+        expect("remaining flips", story.word(game + 0x28), 2 - turn % 2)
+        expect("no early award", inventory(), (0, 0, 0))
+        if turn == len(slots):
+            state(22, 0)
+        elif turn % 2:
+            state(12, 0)
+        else:
+            state(16, 0)
+            for _ in range(32):
+                update()
+            state(12, 0)
+
+    # With no attempts left the exit branch overrides a completed sheet.
+    # Run one update without pressing A, then restore the actual winning frame.
+    winning = bytes(cpu.mem_read(game, 0x1000))
+    if pairs == 2:
+        # Keep two tiles hidden but remove the second pair's marks.
+        for slot in slots[-2:]:
+            put(0x478 + 0xA4 * slot, 0)
+        expect("unmarked tiles block early clear", story.call("MemoryGame_CountHiddenPrizes", game), 2)
+        cpu.mem_write(game, winning)
+    put(0xA60, 12)
+    put(0x28, 0)
+    update()
+    state(24, 0)
+    expect("exit before payout", inventory(), (0, 0, 0))
+    cpu.mem_write(game, winning)
+
+    notices.clear()
+    for _ in range(60):
+        update()
+    state(22, 60)
+    expect("clear count before payout", clears(), initial)
+    expect("no early notice", notices, [])
+    update()
+    state(23, 0)
+    expect("board clear notice", notices, [0xFB9])
+    expect("clear count", clears(), initial + 1)
+    awarded = (multiplier,) * pairs + (0,) * (3 - pairs)
+    expect("matched prizes", inventory(), awarded)
+    for _ in range(240):
+        update()
+    state(23, 240)
+    draws.extend([0, 0, 1, 0, *range(2, 9), 50, 0, 0, 0])
+    update()
+    expect("fresh board draws", draws, [])
+    expect("all tiles hidden", story.call("MemoryGame_CountHidden", game, 1), 9)
+    expect("fresh prize tiles", story.call("MemoryGame_CountHiddenPrizes", game), 6)
+    expect("new flip budget", story.word(game + 0x28), 2)
+    for _ in range(61):
+        update()
+    state(11, 0)
+    update()
+    state(12, 0)
+    expect("no duplicate award", inventory(), awarded)
+    expect("single clear", clears(), initial + 1)
+    cpu.mem_write(profile, before)
+    cpu.mem_write(inputs, keys)
 
 
 def check_payouts(story, game, prizes, multiplier):

@@ -49,8 +49,12 @@ def test_first_spell_requires_correct_opponent(monkeypatch, flags):
     ["--prizes", "--multiplier", "2"],
     ["--collect", "--multiplier", "0"],
     ["--collect", "--multiplier", "10"],
+    ["--clear-pairs", "3", "--multiplier", "2"],
+    ["--clear-pairs", "2", "--collect"],
+    ["--clear-pairs", "1"],
+    ["--clear-pairs", "4"],
 ])
-def test_multiplier_requires_collection(monkeypatch, extra):
+def test_invalid_memory_options(monkeypatch, extra):
     monkeypatch.setattr("sys.argv", ["check", "emu", "link", "--after-win", "memory", *extra])
     with pytest.raises(SystemExit) as exc:
         shop.main()
@@ -69,9 +73,11 @@ def test_collection_requires_memory(monkeypatch, route):
     ([], False, False),
     (["--prizes"], True, False),
     (["--collect"], True, True),
+    (["--clear-pairs", "2"], True, True),
+    (["--clear-pairs", "3"], True, True),
     (["--collect", "--multiplier", "2"], True, True),
 ])
-def test_only_collection_resumes_a_board(tmp_path, monkeypatch, flags, show, resume):
+def test_board_options_resume_a_board(tmp_path, monkeypatch, flags, show, resume):
     (tmp_path / "yugioh2011_eur.nds").write_bytes(b"fixture")
     monkeypatch.setattr("sys.argv", ["check", "emu", str(tmp_path), "--after-win", "memory", *flags])
     monkeypatch.setattr(shop.pac, "nitrofs_files", lambda data: {})
@@ -86,6 +92,7 @@ def test_only_collection_resumes_a_board(tmp_path, monkeypatch, flags, show, res
     expected = b"board" if resume else None
     assert start.call_args.kwargs == {"salida": True, "show_prizes": show, "board": expected}
     assert check.call_args.kwargs["board"] == expected
+    assert check.call_args.kwargs["clear_pairs"] == (int(flags[1]) if "--clear-pairs" in flags else None)
     assert check.call_args.kwargs["multiplier"] == (2 if "--multiplier" in flags else 1)
     assert (check.call_args.kwargs["prize_row"] is not None) == show
 

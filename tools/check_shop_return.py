@@ -79,7 +79,7 @@ def finish(root, recorder, decks, result):
     return fields
 
 
-def transition(story, fields, memory, bonus, prizes, multiplier):
+def transition(story, fields, memory, bonus, prizes, multiplier, clear_pairs):
     cpu, addr = story.cpu, story.addr
     state = addr["gOverlayState"]
     setup = addr["gDuelSetup"]
@@ -103,7 +103,7 @@ def transition(story, fields, memory, bonus, prizes, multiplier):
         cpu.mem_write(start, image)
         cpu.ctl_remove_cache(start, start + len(image))
         if prizes is not None:
-            check_board(story, prizes, multiplier)
+            check_board(story, prizes, multiplier, clear_pairs)
         cpu.mem_write(state + 0x20, bytes(8))
         # Resume at the transition decision after the memory game's cleanup.
         cpu.reg_write(UC_ARM_REG_R7, 0)
@@ -160,7 +160,7 @@ class Counter(StoryReplay):
 
 
 
-def check(root, files, opponent, route, bonus, prizes=None, multiplier=1):
+def check(root, files, opponent, route, bonus, prizes=None, multiplier=1, clear_pairs=None):
     story = Encounter(root, files, extra_archives=("deck",))
     decks = story.select(opponent, opponent.stem)
     _, recorder, decks = record_encounter(root, story, decks, 0, SEED)
@@ -178,7 +178,8 @@ def check(root, files, opponent, route, bonus, prizes=None, multiplier=1):
         story.cpu.mem_write(effects, saved)
         story.cpu.mem_write(story.addr["gDuelSetup"], story.config)
         fields = finish(root, recorder, decks, result)
-        counter.outcomes[result] = transition(story, fields, not direct and result == 1, bonus, prizes, multiplier)
+        counter.outcomes[result] = transition(story, fields, not direct and result == 1, bonus, prizes,
+                                              multiplier, clear_pairs)
     counter.story_requests("car01", False)
 
 
@@ -189,7 +190,10 @@ def main():
     parser.add_argument("--rom", type=Path)
     parser.add_argument("--prizes", action="store_true", help="play a pair, expecting Blue-Eyes for Salida with --rom")
     parser.add_argument("--multiplier", type=int, choices=range(1, 10), help="expected base reward with --prizes")
+    parser.add_argument("--clear-pairs", type=int, choices=(2, 3), help="check the payout and next deal after N pairs")
     args = parser.parse_args()
+    if args.clear_pairs:
+        args.prizes = True
     if args.multiplier is not None and not args.prizes:
         parser.error("--multiplier requires --prizes")
     if args.prizes and args.route != "memory":
@@ -202,7 +206,9 @@ def main():
     expect("memory overlay size", len(image), size)
     for opponent in (NARUMI, SALIDA):
         check(args.link, files, opponent, args.route, (start, image + bytes(bss)),
-              args.rom is not None if args.prizes else None, args.multiplier or 1)
+              args.rom is not None if args.prizes else None, args.multiplier or 1, args.clear_pairs)
+    if args.clear_pairs:
+        print(f"Memory OK: both opponents, {args.clear_pairs} pairs, single payout and fresh board")
     if args.prizes:
         print(f"Memory OK: both deals, resume, pair, discovery and inventory, Salida {4007 if args.rom else 5389}, "
               f"multiplier {args.multiplier or 1}, double tile and both caps")

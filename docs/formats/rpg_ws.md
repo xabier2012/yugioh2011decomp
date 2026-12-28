@@ -3941,6 +3941,69 @@ Restore the constant to 1 and run `ninja sha1 mod`. If you also
 changed the CSV, restore 5389, run `ninja pac-sha1` and restore your
 previous configure options.
 
+### Clear a memory board after two pairs
+
+In a normal nine-tile deal, Salida's board contains three pairs.
+The [board initializer](../../src/ov042/memory_board.c) starts each
+deal with two flips. A prize tile costs one flip and a match adds
+two. With attempts left, the update at 0x0215EF28 checks
+`MemoryGame_CountHiddenPrizes`. Zero starts the clear sequence.
+Running out of flips takes the exit path instead.
+
+Use a separate save. This change affects every opponent sharing the
+minigame. The two-pair example skips the last prize and still counts
+a full clear. It leaves the visible counter showing the number of
+physical pairs left.
+
+```sh
+ninja sha1
+python tools/check_shop_return.py build/eur --clear-pairs 3
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur --after-win memory --clear-pairs 3
+```
+
+In [memory_tiles.c](../../src/ov042/memory_tiles.c), insert this check
+immediately before `return count;` in `MemoryGame_CountHiddenPrizes`.
+The mark check keeps two unmatched flips from counting as a pair.
+
+```c
+    if (count == 2 && MemoryGame_CountUnmarkedPrizes(game) == 2) {
+        return 0;
+    }
+```
+
+```sh
+ninja mod
+python tools/check_shop_return.py build/eur/mod --clear-pairs 2
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --after-win memory --clear-pairs 2
+```
+
+With this edit, the function grows from 72 to 96 bytes. In
+`build/eur/mod/arm9.o.xMAP`, the next hint routine
+`MemoryGame_RevealRandom` moves from 0x0215F7BC to 0x0215F7D4.
+Run `python tools/check_memory_game.py build/eur/mod` to check the
+tile counts and hint selection after the move.
+
+The [ARM check](../../tools/check_memory_prizes.py) resumes a board
+for both shop opponents. It sets the cursor and presses A through
+the linked input handler. It supplies random draws and intercepts
+sound, text and display calls. At update 61 of phase 22 the game
+requests GAME 4025, pays the matched cards and increments the
+halfword at profile +0x28B0. The redeal starts at timer 240 of
+phase 23. The test checks all nine hidden tiles, the new flip budget,
+the return to input and the absence of a second payout.
+
+The [melonDS check](../../tools/check_melonds_shop.py) uses a temporary
+English save and wins the duel against Salida. On the resumed sheet
+it taps positions 0 and 1, then 3 and 4, counting from the upper left.
+Only the original rule needs positions 5 and 6. Look for each reward
+caption, the sheet clear message, nine new card backs and three pairs
+remaining. The check stops before playing the random second sheet.
+Use [the collection test](#save-a-prize-after-a-match) separately
+for a field save after surrender.
+
+Remove the added check and run `ninja sha1 mod`, then repeat the ARM
+check on `build/eur/mod` with `--clear-pairs 3`.
+
 ### Change the memory game level and hints
 
 Overlay 42 reads the current opponent's result byte through

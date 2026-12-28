@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import check_melonds_replays as replays
 import check_melonds_shop as shop
 import pytest
+from check_fusion_reply import TRUNADE
 
 
 @pytest.mark.parametrize(("spell", "salida", "top"), [
@@ -41,6 +42,9 @@ def test_first_spell_uses_opponent_fixture(tmp_path, monkeypatch, spell, salida,
     ["--salida", "--first-spell", "fusion", "--reply-rom", "other.nds", "--fusion-rom", "two.nds"],
     ["--salida", "--first-spell", "fusion", "--reply-rom", "other.nds", "--prefer-dragon"],
     ["--salida", "--first-spell", "fusion", "--prefer-dragon"],
+    ["--salida", "--first-spell", "fusion", "--summon-turn", "5"],
+    ["--salida", "--first-spell", "fusion", "--reply-rom", "other.nds", "--summon-turn", "4"],
+    ["--salida", "--first-spell", "fusion", "--reply-rom", "other.nds", "--summon-turn", "3", "--set-only"],
     ["--salida", "--first-spell", "fusion", "--set-only"],
     ["--salida", "--first-spell", "fusion", "--return-target"],
     ["--salida", "--first-spell", "fusion", "--banish-target"],
@@ -61,7 +65,9 @@ def test_first_spell_requires_correct_opponent(monkeypatch, flags):
     assert exc.value.code == 2
 
 
-@pytest.mark.parametrize("extra", [[], ["--set-only"], ["--return-target"], ["--banish-target"]])
+@pytest.mark.parametrize("extra", [
+    [], ["--set-only"], ["--return-target"], ["--banish-target"], ["--summon-turn", "3"], ["--summon-turn", "5"],
+])
 def test_turn_two_uses_edited_player_deck(tmp_path, monkeypatch, extra):
     (tmp_path / "yugioh2011_eur.nds").write_bytes(b"fixture")
     edited = tmp_path / "edited.nds"
@@ -79,9 +85,22 @@ def test_turn_two_uses_edited_player_deck(tmp_path, monkeypatch, extra):
     assert check.call_args.args[2] == edited
     assert check.call_args.kwargs["fusion_top"] == "queen"
     assert check.call_args.kwargs["reply"] == shop.TYPHOON
+    assert check.call_args.kwargs["summon_turn"] == (int(extra[1]) if "--summon-turn" in extra else None)
     assert check.call_args.kwargs["set_only"] == ("--set-only" in extra)
     assert check.call_args.kwargs["return_target"] == ("--return-target" in extra)
     assert check.call_args.kwargs["banish_target"] == ("--banish-target" in extra)
+
+
+def test_summon_turn_requires_typhoon(tmp_path, monkeypatch, capsys):
+    (tmp_path / "yugioh2011_eur.nds").write_bytes(b"fixture")
+    monkeypatch.setattr("sys.argv", ["check", "emu", str(tmp_path), "--salida", "--first-spell", "fusion",
+                                    "--reply-rom", "other.nds", "--summon-turn", "5"])
+    monkeypatch.setattr(shop.pac, "nitrofs_files", lambda data: {})
+    monkeypatch.setattr(shop, "reply_files", lambda *args: ({}, TRUNADE))
+    with pytest.raises(SystemExit) as exc:
+        shop.main()
+    assert exc.value.code == 2
+    assert "require the Typhoon draw" in capsys.readouterr().err
 
 
 def test_tile_taps_keep_their_screen_coordinates(monkeypatch):

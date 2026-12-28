@@ -5463,7 +5463,8 @@ continues playing after Future Fusion. It uses Reinforcement of the
 Army and sets a card. Typhoon puts Future Fusion on top of Salida's
 graveyard as the fifth card. Giant Trunade clears both spell zones,
 taking her hand from three cards to five with four in the graveyard.
-The turn 5 comparison runs only in ARM.
+Only ARM follows these interruptions through turn 5. To leave Typhoon
+in hand in melonDS, see [Joker's timer](#summon-joker-one-standby-earlier).
 
 Restore the two story reads and `main[27]`, then undo the priority
 swap and return to the original build options. Save the restored
@@ -5476,6 +5477,59 @@ ninja mod sha1 pac-sha1
 python tools/configure.py eur
 python tools/check_salida.py build/eur/mod
 ```
+
+#### Summon Joker one Standby earlier
+
+Use the [turn 2 setup](#interrupt-future-fusion-on-turn-2) with De-Spell,
+the swapped priority rows and Salida's original three Jokers. Leave the
+story reads intact for ARM. Check the original delay first.
+
+```sh
+ninja mod pac
+python tools/check_salida.py build/eur/mod --fusion-first --reply-rom build/eur/pac/yugioh2011_eur.nds --summon-turn 5
+```
+
+For melonDS, [fix the story settings](#confirm-the-first-spell-in-melonds)
+to first turn 1 and seed 201, then run the following.
+
+```sh
+ninja mod pac
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --salida --first-spell fusion --reply-rom build/eur/pac/yugioh2011_eur.nds --summon-turn 5
+```
+
+Restore the story reads. In [Duel_QueueSlotEffect](../src/ov003/duel_slot_effect.c),
+add this before the command writer. This is a separate edit from the
+[Dragon Knight example](#summon-dragon-knight-one-standby-earlier).
+It changes the countdown from four turn changes to two for either
+player registering Future Fusion (6782) with Arcana Knight Joker (6454).
+The material records still use effect 3.
+
+```c
+    if (key == 6782 && effect == 0x41 && value == 6454) {
+        effect = 0x21;
+    }
+```
+
+Repeat both builds and checks with `--summon-turn 3`, fixing the story
+settings again only for melonDS. The ARM check takes control of both
+players after the materials reach the graveyard. Passing places copy
+85 in monster zone 2, leaving copies 87 and 83 in the Extra Deck.
+Activating Typhoon instead prevents placement through Main Phase 1
+of turn 5 with either timer.
+
+In melonDS the player passes with Typhoon and Salida keeps making
+decisions. Both runs show Joker's name on turn 1 when Salida reveals
+the card. Watch the Extra Deck count fall from three to two during
+Standby and look for the face-up monster with 3800 ATK in Main Phase 1.
+
+| Timer | Turn 3 | Turn 5 |
+| --- | --- | --- |
+| Original | One counter, three cards in the Extra Deck | Joker joins the other monsters on Salida's field. |
+| Shortened | Joker enters an empty monster zone. | The check ends on turn 3. |
+
+With the original delay, draw on turn 4, end the turn and discard
+the rightmost card at the hand limit. The driver handles these inputs.
+Remove the timer edit and [restore the story, deck, priorities and build options](#interrupt-future-fusion-on-turn-2).
 
 #### Limit Typhoon to set cards
 

@@ -333,6 +333,13 @@ use `--reply-rom` instead of `--fusion-rom` with the original Salida
 deck and a single player deck edit. Keep the story reads unchanged
 for ARM. Fix the turn and seed only for melonDS, which checks the
 drawn spell, its activation and the resulting field and pile counts.
+To [pass and wait for Joker](shift.md#summon-joker-one-standby-earlier),
+use the De-Spell replacement and add `--summon-turn 5` to both
+`--reply-rom` commands, or `--summon-turn 3` after the Joker timer edit.
+ARM checks both passing and destroying the spell. The emulator passes
+and follows Salida's AI through placement. Omit the option to play the
+drawn spell in melonDS.
+
 For [Typhoon's target filter](shift.md#limit-typhoon-to-set-cards), run
 `python tools/check_field_targets.py build/eur/mod` on the original.
 Add `--set-only` to that command and both De-Spell response checks

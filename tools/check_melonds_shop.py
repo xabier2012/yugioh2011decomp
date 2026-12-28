@@ -279,7 +279,7 @@ RAVINE_TARGETS = {0x4C47456A: "darkspear", 0x277477B7: "dux"}
 def play(root, count, value, first_spell=None, fossil_target=None, ravine_target=None, *, salida=False,
          after_win=None, memory_stars=1, prize_row=None, collect=False, clear_pairs=None, save_next=False,
          fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume=None,
-         hint_display=None, banish_target=False):
+         hint_display=None, banish_target=False, summon_turn=None):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     spells = SALIDA_SPELLS if salida else SPELLS
@@ -421,16 +421,51 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 if not reply:
                     return True
                 phase = "second turn draw"
-        elif phase == "second turn draw":
-            if crc((0, 0, 180, 18)) == 0xFE851551 and crc((82, 173, 172, 184)) == 0xDCA782E8:
+        elif phase in ("second turn draw", "turn 4 draw"):
+            if (crc((0, 0, 180, 18)) == 0xFE851551 and crc((82, 173, 172, 184)) == 0xDCA782E8
+                    and (phase == "second turn draw" or crc((179, 160, 188, 171)) == 0xFFEBBF32)):
                 time.sleep(1.7)
                 tap_screen(user, hwnd, 223, 148)
-                phase = "turn 2 main phase"
-        elif phase == "turn 2 main phase":
+                phase = "turn 2 main phase" if phase == "second turn draw" else "turn 4 main phase"
+        elif phase in ("turn 2 main phase", "turn 4 main phase"):
             if crc((0, 0, 180, 18)) == 0xB033419F and crc((82, 173, 172, 184)) == 0x625382AC:
                 time.sleep(1.4)
-                tap_screen(user, hwnd, 185, 178)
-                phase = "drawn spell"
+                if not summon_turn:
+                    tap_screen(user, hwnd, 185, 178)
+                    phase = "drawn spell"
+                elif phase == "turn 2 main phase":
+                    expect("Future Fusion in the middle zone", crc((117, 217, 138, 242)), 0x7DECBE08)
+                    expect("three cards before passing", crc((224, 236, 234, 244)), 0x28ECADD0)
+                    tap_screen(user, hwnd, 238, 96)
+                    phase = "turn 3 main phase" if summon_turn == 5 else "Joker placement"
+                else:
+                    expect("Future Fusion with one counter", crc((117, 217, 138, 242)), 0x78095B63)
+                    tap_screen(user, hwnd, 238, 96)
+                    phase = "discard seventh card"
+        elif phase == "turn 3 main phase":
+            if crc((179, 160, 188, 171)) == 0x0681B602 and crc((82, 173, 172, 184)) == 0x625382AC:
+                expect("three cards after the first Standby Phase", crc((224, 236, 234, 244)), 0x28ECADD0)
+                phase = "turn 4 draw"
+        elif phase == "discard seventh card":
+            if crc((23, 274, 182, 290)) == 0x8B60932D:
+                time.sleep(0.9)
+                tap_screen(user, hwnd, 201, 179)
+                phase = "Joker placement"
+        elif phase == "Joker placement":
+            # The turn 1 reveal has the same title. Wait for Standby of the requested turn.
+            turn = 0x0681B602 if summon_turn == 3 else 0x090B8266
+            if (crc((179, 160, 188, 171)) == turn and crc((82, 173, 172, 184)) == 0xE171F019
+                    and crc((0, 0, 180, 18)) == 0x4BBDB6CB):
+                phase = "Joker on the field"
+        elif phase == "Joker on the field":
+            # Let the AI pick the zone. Check the face and 3800 ATK together.
+            if (crc((179, 160, 188, 171)) == (0x0681B602 if summon_turn == 3 else 0x090B8266)
+                    and crc((82, 173, 172, 184)) == 0x625382AC
+                    and any(crc((x, 246, x + 29, 273)) == 0xA776A334 for x in range(49, 182, 33))):
+                expect("two cards after placement", crc((224, 236, 234, 244)), 0x6F504D36)
+                spell = 0x78095B63 if summon_turn == 3 else 0x7DECBE08
+                expect("Future Fusion still active", crc((117, 217, 138, 242)), spell)
+                return True
         elif phase == "drawn spell":
             title = 0xD9C1731A if reply == TYPHOON else 0xE25328D0
             check_icon = set_only or return_target or banish_target
@@ -720,7 +755,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
 def check(emulator, link, rom, save, count, value, first_spell=None, fossil_target=None, ravine_target=None, *,
           salida=False, after_win=None, memory_stars=1, prize_row=None, board=None, multiplier=1, clear_pairs=None, save_next=False,
           fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume_next=None,
-          hint_display=None, banish_target=False):
+          hint_display=None, banish_target=False, summon_turn=None):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -735,7 +770,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
         play(root, count, value, first_spell, fossil_target, ravine_target, salida=salida,
              after_win=after_win, memory_stars=memory_stars, prize_row=prize_row, collect=board is not None,
              clear_pairs=clear_pairs, save_next=save_next, fusion_top=fusion_top, prefer_dragon=prefer_dragon,
-             reply=reply, set_only=set_only, return_target=return_target,
+             reply=reply, set_only=set_only, return_target=return_target, summon_turn=summon_turn,
              resume=HINT_KINDS if hint_display else None, hint_display=hint_display, banish_target=banish_target)
         if hint_display:
             print(f"{link} melonDS OK: Salida Noula, {hint_display} display, three hints hidden again")
@@ -776,6 +811,8 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
             result = ", turn 2 Typhoon returned Future Fusion and left the set card in play"
         elif set_only:
             result = ", turn 2 Typhoon destroyed Sakuretsu Armor, Future Fusion stayed on the field"
+        elif summon_turn:
+            result = f", skipped Typhoon, Arcana Knight Joker on turn {summon_turn}, two cards left in Extra Deck"
         elif reply:
             result = ", turn 2 " + ("Typhoon destroyed Future Fusion" if reply == TYPHOON
                                     else "Giant Trunade cleared the spell zones")
@@ -816,11 +853,13 @@ def main():
     deck.add_argument("--reply-rom", type=Path, help="PAC build with the player's turn 2 spell")
     parser.add_argument("--prefer-dragon", action="store_true", help="expect Dark Blade the Dragon Knight")
     typhoon = parser.add_mutually_exclusive_group()
+    typhoon.add_argument("--summon-turn", type=int, choices=(3, 5), help="pass with Typhoon and check Joker on the field")
     typhoon.add_argument("--set-only", action="store_true", help="expect Typhoon to destroy the set card")
     typhoon.add_argument("--banish-target", action="store_true", help="expect Typhoon to banish the selected spell")
     typhoon.add_argument("--return-target", action="store_true", help="expect Typhoon to return its target to hand")
     args = parser.parse_args()
-    if (args.set_only or args.return_target or args.banish_target) and not args.reply_rom:
+    typhoon_test = args.set_only or args.return_target or args.banish_target or args.summon_turn
+    if typhoon_test and not args.reply_rom:
         parser.error("Typhoon edits require --reply-rom")
     if (args.fusion_rom or args.reply_rom) and (args.first_spell != "fusion" or args.fusion_top or args.rom):
         parser.error("deck edits require --salida --first-spell fusion without --fusion-top or --rom")
@@ -882,7 +921,7 @@ def main():
     reply = None
     if args.reply_rom:
         files, reply = reply_files(files, link_rom, args.reply_rom)
-        if (args.set_only or args.return_target or args.banish_target) and reply != TYPHOON:
+        if typhoon_test and reply != TYPHOON:
             parser.error("Typhoon edits require the Typhoon draw")
         base = args.reply_rom
     if args.fusion_rom:
@@ -900,7 +939,7 @@ def main():
         check(args.emulator, args.link, base, save, 3, 1240, args.first_spell, salida=True,
               fusion_top="queen" if reply or (args.fusion_rom and not args.prefer_dragon) else args.fusion_top,
               prefer_dragon=args.prefer_dragon, reply=reply, set_only=args.set_only,
-              return_target=args.return_target, banish_target=args.banish_target)
+              return_target=args.return_target, banish_target=args.banish_target, summon_turn=args.summon_turn)
         if args.rom:
             check(args.emulator, args.link, args.rom, save, 0, 1240, salida=True)
         return

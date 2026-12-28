@@ -48,8 +48,10 @@ Both destruction callbacks and their checks link from C. Typhoon can
 [return the selected spell](shift.md#return-only-the-selected-spell-to-hand)
 or [banish it](shift.md#banish-the-selected-spell) while the other card
 stays set. The field transfer queue and four single-slot helpers now
-link from C. Next, trace the flags used during resolution and verify
-delayed placement in melonDS.
+link from C. With Typhoon left in hand, [changing Joker's timer](shift.md#summon-joker-one-standby-earlier)
+moves its placement from turn 5 to turn 3 in melonDS. Trace the
+remaining transfer flags and check the two-target deck through
+placement with the AI still playing.
 [Reordering two spells](shift.md#change-ai-rule-priority) changes their
 priority in both hand orders, and the [shop check](shift.md#confirm-the-first-spell-in-melonds)
 shows the first spell on screen for a controlled deal. With the original

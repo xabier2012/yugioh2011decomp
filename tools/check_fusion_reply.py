@@ -39,7 +39,7 @@ def pile(duel, player, offset, count):
     return [(card & 0x3FFF, instance(card)) for card in cards]
 
 
-def choose(duel, current, event, draw, activate, inputs, set_only):
+def choose(duel, current, event, draw, activate, inputs, set_only, turn):
     side = duel.word(duel.query + 0x74)
     expect("active player", side, current % 2)
     kind = event[1]
@@ -70,11 +70,11 @@ def choose(duel, current, event, draw, activate, inputs, set_only):
                [1, SPELL, 71, 1, 7])
         inputs.append(kind)
     else:
-        expect("Joker placement", (current, event), (5, (4, 7, 85, 0xFFFFFFFF)))
+        expect("Joker placement", (current, event), (turn, (4, 7, 85, 0xFFFFFFFF)))
         duel.call(ANSWER, side, 2, 0, 11)
 
 
-def check_reply(duel, draw, activate, set_only, return_target, banish_target):
+def check_reply(duel, draw, activate, set_only, return_target, banish_target, turn):
     """Use local controls after Salida has registered the three materials and Joker."""
     player = duel.players
     rival = player + 0xB3C
@@ -82,25 +82,27 @@ def check_reply(duel, draw, activate, set_only, return_target, banish_target):
     spell = field + 7 * 20
     materials = [(5559, 47), (5558, 45), (5503, 31)]
     expect("materials before response", pile(duel, rival, 0x55C, 20), materials)
-    check_registration(duel, spell, JOKER, 4)
+    check_registration(duel, spell, JOKER, turn - 1)
     copies = [(JOKER, 85), (JOKER, 87), (JOKER, 83)]
     expect("three Jokers", pile(duel, rival, 0x4E4, 24), copies)
     duel.store(duel.modes + 4, 0)
     inputs, events = [], []
+    # Watch for a late summon even if the shortened timer was interrupted.
+    last_turn = 5 if activate else turn
     while duel.updates < 550:
         step = duel.advance(duel.updates + 1)
         current = duel.word(duel.duel + 0x40) + 1
         for _, event in step:
             if event[0] == 4:
-                choose(duel, current, event, draw, activate, inputs, set_only)
+                choose(duel, current, event, draw, activate, inputs, set_only, turn)
             elif event[0] in (34, 37, 57) or (event[0] == 26 and event[1] & 0x7F in (12, 71, 85)):
                 events.append((current, event))
         if duel.word(duel.query + 0x2C) == 3:
             answer_prompt(duel, False, window=PROMPT)
-        if current == 5 and any(event == (5, 1, 2, 0) for _, event in step):
+        if current == last_turn and any(event == (5, 1, 2, 0) for _, event in step):
             break
     else:
-        raise SystemExit("Future Fusion did not reach turn 5")
+        raise SystemExit(f"Future Fusion did not reach turn {last_turn}")
 
     expected = [(2, (26, 12, 26, 342))]
     if activate:
@@ -128,9 +130,9 @@ def check_reply(duel, draw, activate, set_only, return_target, banish_target):
             materials.append((SPELL, 71))
     else:
         expect("pass after the draw", inputs, [2])
+        expected.extend((n, (37, 0x701, n // 2, 71)) for n in range(3, turn + 1, 2))
         expected.extend([
-            (3, (37, 0x701, 1, 71)), (5, (37, 0x701, 2, 71)),
-            (5, (34, 15, SPELL, 71)), (5, (26, 0x20055, 25, 0x4005)), (5, (57, 0x4005, 85, 0)),
+            (turn, (34, 15, SPELL, 71)), (turn, (26, 0x20055, 25, 0x4005)), (turn, (57, 0x4005, 85, 0)),
         ])
         card = duel.word(field + 2 * 20)
         expect("Joker on field", (card & 0x3FFF, instance(card)), copies.pop(0))

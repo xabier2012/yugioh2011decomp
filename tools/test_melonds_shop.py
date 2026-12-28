@@ -99,6 +99,9 @@ def test_tile_taps_keep_their_screen_coordinates(monkeypatch):
     ["--clear-pairs", "1"],
     ["--clear-pairs", "4"],
     ["--save-next"],
+    ["--hint-display", "steady", "--memory-stars", "2"],
+    ["--hint-display", "blink", "--save-next"],
+    ["--hint-display", "steady", "--collect"],
     ["--resume-next", "pairs"],
     ["--clear-pairs", "3", "--resume-next", "hint"],
     ["--clear-pairs", "2", "--save-next", "--resume-next", "pairs"],
@@ -124,6 +127,8 @@ def test_collection_requires_memory(monkeypatch, route):
     ([], False, False),
     (["--prizes"], True, False),
     (["--collect"], True, True),
+    (["--hint-display", "steady"], True, True),
+    (["--hint-display", "blink"], True, True),
     (["--clear-pairs", "2"], True, True),
     (["--clear-pairs", "3"], True, True),
     (["--clear-pairs", "3", "--save-next"], True, True),
@@ -143,6 +148,9 @@ def test_board_options_resume_a_board(tmp_path, monkeypatch, flags, show, resume
     monkeypatch.setattr(shop, "check", check)
     shop.main()
     assert deal.call_count == int(resume)
+    assert check.call_args.kwargs["hint_display"] == (flags[1] if "--hint-display" in flags else None)
+    if "--hint-display" in flags:
+        assert deal.call_args.kwargs == {"hint": True}
     expected = b"board" if resume else None
     save_next = "--save-next" in flags
     assert start.call_args.kwargs == {"salida": True, "show_prizes": show, "board": expected, "save_next": save_next}
@@ -160,6 +168,8 @@ def test_resume_uses_the_selected_rom(monkeypatch, cid):
     monkeypatch.setattr(shop.pac, "parse_pac", lambda data: [("duel01.lzws", data)])
     monkeypatch.setattr(shop.rpg_ws, "parse", lambda data: data)
     monkeypatch.setattr(shop.rpg_ws, "shop_duels", lambda value: {770: ("Salida Noula", 0, 11)})
+    hint = shop.resumed_board({shop.ARCHIVE: script}, hint=True)
+    assert struct.unpack("<22H", hint) == (11, cid, 7202, 6963, 8, 5, 13, 14, 14, 15, 15, 16, 16, 4, *([1] * 8))
     board = shop.resumed_board({shop.ARCHIVE: script})
     assert struct.unpack("<22H", board) == (11, cid, 7202, 6963, 14, 14, 8, 15, 15, 16, 16, 3, 13, *([1] * 9))
 
@@ -219,6 +229,18 @@ def test_resume_uses_the_same_field_save(tmp_path, monkeypatch, mode, special):
                board=b"board", clear_pairs=3, save_next=True, resume_next=mode)
     verify.assert_called_once_with(tmp_path, b"field save", b"board", next_sheet=3, resume_next=mode)
     assert boots == [(b"start", None), (b"field save", kinds)]
+
+
+def test_hint_samples_require_distinct_blink_and_steady_patterns():
+    face = (1, 2, 3)
+    blank = (shop.EMPTY_CENTER,) * 3
+    shop.check_hint_samples([face] * 3, "steady")
+    shop.check_hint_samples([face, blank, face], "blink")
+    for samples, mode in (([face], "steady"), ([face] * 3, "blink"), ([face, blank, face], "steady"),
+                          ([blank] * 3, "blink"), ([face, face, (1, 3, 2)], "steady"),
+                          ([face, (1, shop.EMPTY_CENTER, 3), face], "blink")):
+        with pytest.raises(SystemExit):
+            shop.check_hint_samples(samples, mode)
 
 
 def test_tile_hints_exclude_the_spy_card_and_blank_frames():

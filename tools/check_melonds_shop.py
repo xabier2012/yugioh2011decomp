@@ -59,12 +59,18 @@ EXTRA_CRC = {9: 0x39722EE4, 3: 0x0B5EDCA8, 0: 0x53302D8D, 15: 0x0237233B}
 PRIZE_CAPTIONS = {0x375350A1: 0xC050EBA4, 0xDC4E71E7: 0x3FFAB41A}
 
 
-def resumed_board(files):
+HINT_KINDS = (8, 5, 13, 14, 14, 15, 15, 16, 16)
+
+
+def resumed_board(files, *, hint=False):
     """Resume a valid level-zero deal from the current ROM's final three candidates."""
     scripts = dict(pac.parse_pac(files[ARCHIVE]))
     script = rpg_ws.parse(scripts["duel01.lzws"])
     _, offset, selector = rpg_ws.shop_duels(script)[SALIDA.event]
     prizes = rpg_ws.PRIZES.unpack_from(script.data, offset + 0x30)
+    if hint:
+        # A used surrender and a Spy-Three-Cards tile, without a prior duel.
+        return struct.pack("<22H", selector, *prizes[3:], *HINT_KINDS, 4, *([1] * 8))
     # First two tiles match. The Surrender Card ends play without forfeiting the reward.
     kinds = (14, 14, 8, 15, 15, 16, 16, 3, 13)
     return struct.pack("<22H", selector, *prizes[3:], *kinds, *([1] * 9))
@@ -113,6 +119,18 @@ def visible_hints(centers, kinds):
     if len(changed) == 3 and all(centers[i] != EMPTY_CENTER for i in changed):
         return changed
     return ()
+
+
+def check_hint_samples(samples, mode):
+    """Distinguish a sampled blink from steady faces. ARM checks every tick."""
+    expect("at least three hint samples", len(samples) >= 3, True)
+    faces = [row for row in samples if EMPTY_CENTER not in row]
+    expect("visible hint faces", bool(faces), True)
+    expect("stable hint faces", all(row == faces[0] for row in faces), True)
+    blanks = samples.count((EMPTY_CENTER,) * 3)
+    expect("synchronous hint tiles", len(faces) + blanks, len(samples))
+    expect("hint blink", blanks > 0, mode == "blink")
+    print(f"Memory test: {len(faces)} face samples, {blanks} blank samples", flush=True)
 
 
 def at_save_point(screen):
@@ -260,7 +278,8 @@ RAVINE_TARGETS = {0x4C47456A: "darkspear", 0x277477B7: "dux"}
 
 def play(root, count, value, first_spell=None, fossil_target=None, ravine_target=None, *, salida=False,
          after_win=None, memory_stars=1, prize_row=None, collect=False, clear_pairs=None, save_next=False,
-         fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume=None):
+         fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume=None,
+         hint_display=None):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     spells = SALIDA_SPELLS if salida else SPELLS
@@ -270,12 +289,14 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
     replay_retry = None
     selected_spell = None
     pair = 0
+    samples = []
+    hinted = ()
     slots = saved_pairs(resume) if resume else ((0, 1), (3, 4), (5, 6))
     notices = {step[2] for step in STEPS[1:4]}
     last_phase = None
 
     def inspect(user, hwnd, image):
-        nonlocal phase, row, last_phase, selected_spell, pair, replay_retry, stable_top
+        nonlocal phase, row, last_phase, selected_spell, pair, replay_retry, stable_top, hinted
         if collect and phase != last_phase:
             print(f"Memory test: {phase}", flush=True)
             last_phase = phase
@@ -298,7 +319,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
             elif crc(STORY) == STEPS[4][2] and crc((55, 197, 196, 211)) == 0x515D3645:
                 advance(1.5)
                 phase = "shop counter" if salida else "shop return"
-                if resume:
+                if resume and not hint_display:
                     phase = "walk to counter"
         elif phase == "walk to counter":
             if at_save_point(screen):
@@ -562,17 +583,25 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                     tap_tile(user, hwnd, slots[pair][0])
                     phase = "present card"
         elif phase == "three hints":
-            changed = visible_hints(tile_centers(crc), resume)
+            centers = tile_centers(crc)
+            changed = visible_hints(centers, resume)
             if changed and crc(CAPTION) == 0xC0335002:
+                hinted = changed
+                samples.append(tuple(centers[i] for i in hinted))
                 print(f"Memory test: three hints in slots {changed}", flush=True)
                 phase = "hidden again"
         elif phase == "hidden again":
             centers = tile_centers(crc)
             if all(centers[i] == CARD_BACK for i in range(1, 9) if resume[i] != 5):
                 expect("three pairs after hints", crc((10, 357, 101, 374)), 0xA76955BA)
+                if hint_display:
+                    check_hint_samples(samples, hint_display)
+                    return True
                 time.sleep(2.0)
                 tap_tile(user, hwnd, slots[pair][0])
                 phase = "present card"
+            elif hint_display:
+                samples.append(tuple(centers[i] for i in hinted))
         elif phase == "dealt board":
             if crc((126, 220, 246, 378)) == 0x02CCF402 and crc((10, 357, 101, 374)) == 0xA76955BA:
                 time.sleep(1.45)
@@ -665,7 +694,8 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
 
 def check(emulator, link, rom, save, count, value, first_spell=None, fossil_target=None, ravine_target=None, *,
           salida=False, after_win=None, memory_stars=1, prize_row=None, board=None, multiplier=1, clear_pairs=None, save_next=False,
-          fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume_next=None):
+          fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume_next=None,
+          hint_display=None):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -680,7 +710,11 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
         play(root, count, value, first_spell, fossil_target, ravine_target, salida=salida,
              after_win=after_win, memory_stars=memory_stars, prize_row=prize_row, collect=board is not None,
              clear_pairs=clear_pairs, save_next=save_next, fusion_top=fusion_top, prefer_dragon=prefer_dragon,
-             reply=reply, set_only=set_only, return_target=return_target)
+             reply=reply, set_only=set_only, return_target=return_target,
+             resume=HINT_KINDS if hint_display else None, hint_display=hint_display)
+        if hint_display:
+            print(f"{link} melonDS OK: Salida Noula, {hint_display} display, three hints hidden again")
+            return
         if save_next:
             kinds = verify_collection(link, (root / "test.sav").read_bytes(), board,
                                       next_sheet=clear_pairs, resume_next=resume_next)
@@ -735,6 +769,7 @@ def main():
     parser.add_argument("--after-win", choices=("memory", "shop", "reply"), help="win against Salida with a five-card test deck")
     parser.add_argument("--multiplier", type=int, choices=range(1, 10), help="expected base reward with --collect")
     play_board = parser.add_mutually_exclusive_group()
+    play_board.add_argument("--hint-display", choices=("blink", "steady"), help="sample a prepared hint after one win")
     play_board.add_argument("--collect", action="store_true", help="also play a pair and verify the saved prize")
     play_board.add_argument("--clear-pairs", type=int, choices=(2, 3), help="match N pairs and verify a new sheet")
     parser.add_argument("--save-next", action="store_true", help="start at 99 clears and save after top-left surrender")
@@ -773,7 +808,9 @@ def main():
         parser.error("--resume-next requires --clear-pairs 3 --save-next")
     if args.save_next and (not args.clear_pairs or args.memory_stars not in (None, 1)):
         parser.error("--save-next requires --clear-pairs and a one-star board")
-    if args.collect or args.clear_pairs:
+    if args.hint_display and (args.after_win != "memory" or args.memory_stars not in (None, 1)):
+        parser.error("--hint-display requires --after-win memory and a one-star board")
+    if args.collect or args.clear_pairs or args.hint_display:
         args.prizes = True
     if args.prizes and args.after_win != "memory":
         parser.error("--prizes, --collect and --clear-pairs require --after-win memory")
@@ -798,7 +835,9 @@ def main():
         board = prize_row = None
         if args.prizes:
             actual = prize_files(files, args.rom, link_rom)
-            if args.collect or args.clear_pairs:
+            if args.hint_display:
+                board = resumed_board(actual, hint=True)
+            elif args.collect or args.clear_pairs:
                 board = resumed_board(actual)
             prize_row = 0xDC4E71E7 if args.rom else 0x375350A1
         else:
@@ -810,7 +849,7 @@ def main():
         check(args.emulator, args.link, args.rom or base, save, 3, 1240, salida=True,
               after_win=args.after_win, memory_stars=args.memory_stars or 1, prize_row=prize_row, board=board,
               multiplier=args.multiplier or 1, clear_pairs=args.clear_pairs, save_next=args.save_next,
-              resume_next=args.resume_next)
+              resume_next=args.resume_next, hint_display=args.hint_display)
         return
     reply = None
     if args.reply_rom:

@@ -550,7 +550,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    and check the second board in a field save after clear 100.
    [Resume it after another win](formats/rpg_ws.md#resume-the-saved-board-after-another-duel)
    and [show three hints](formats/rpg_ws.md#give-a-new-board-a-three-card-hint).
-   ARM checks the countdown and melonDS checks the visible tiles.
+   [Disable blinking](formats/rpg_ws.md#keep-memory-hints-visible-between-ticks) without changing the countdown.
+   ARM checks each draw and melonDS samples the visible tiles.
    The second payout still needs a field save check.
 5. [All six Forbidden and Limited Lists](formats/cards.md#edit-a-list)
    can be edited in JSON.

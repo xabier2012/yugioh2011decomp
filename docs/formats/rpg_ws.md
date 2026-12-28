@@ -4144,6 +4144,54 @@ Frame sampling cannot measure the exact duration. Use the ARM command
 for that. Restore the 180-tick constant, remove both loops and the
 `fresh` local, and run `ninja sha1 mod`.
 
+### Keep memory hints visible between ticks
+
+In [memory_draw.c](../../src/ov042/memory_draw.c), change
+`MEMORY_HINT_BLINK` from 1 to 0. This affects every hidden tile
+with a running hint, including DP tiles. Keep the deal and level
+unchanged. To compare both modes over the same 90 updates, first set
+`MEMORY_REVEAL_TICKS` to 90 in
+[memory_tiles.c](../../src/ov042/memory_tiles.c) with blinking still on.
+
+```sh
+ninja mod
+python tools/check_memory_game.py build/eur/mod --ticks 90
+```
+
+Now disable blinking and repeat with the steady display check.
+
+```sh
+ninja mod
+python tools/check_memory_game.py build/eur/mod --ticks 90 --steady-hint
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --after-win memory --hint-display steady
+```
+
+The [ARM test](../../tools/check_memory_game.py) goes through
+`MemoryTile_Draw`. With blinking on, only the 45 odd ticks draw
+the face. With blinking off, all 90 do. Both modes draw the back
+on the next call at zero. Omitting `--steady-hint` on the edited
+build must fail at 90. For durations above 1,024 ticks the test samples
+the first two and last two ticks. The edit shortens `MemoryTile_DrawHidden`
+by eight bytes and moves `MemoryTile_DrawFlip` with it.
+
+The test records calls to the lower-level cell renderer. Prize
+kinds 14 through 16 use a card layer and a face layer. Kind 13
+uses just the face. The test also checks the flip animation call,
+the transition to the revealed state and the absence of drawing
+for a removed tile.
+
+For a visual control, use `--hint-display blink` on `build/eur`.
+Both melonDS commands prepare a one-star board with a used Surrender
+Card and a three-card hint. They win once, tap the hint and sample
+the same three slots until their backs return. The steady check
+rejects blank samples. The blink check requires both faces and
+blanks. Screen sampling cannot count individual ticks. Use the
+[two-duel route](#give-a-new-board-a-three-card-hint) to test
+the actual deal and save instead.
+
+Restore `MEMORY_HINT_BLINK` to 1 and `MEMORY_REVEAL_TICKS` to 180.
+Run `ninja sha1 mod` and `python tools/check_memory_game.py build/eur/mod`.
+
 ### Change the memory game level and hints
 
 Overlay 42 reads the current opponent's result byte through
@@ -4194,8 +4242,9 @@ python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --after-wi
 Omit `--bonus` and `--memory-stars 2` for the hint edit alone. Omit
 `--ticks 90` for the level edit alone. The [ARM check](../../tools/check_memory_game.py)
 covers all 256 byte values, the cache, pair order, both prize counters
-and selection across nine tiles. It intercepts only `rand` to force
-retries and checks every byte of the tile array. The separate return
+and selection across nine tiles. It intercepts `rand` to force
+retries and checks every byte of the tile array. A separate drawing
+pass intercepts cell drawing and animation calls. The return
 check covers both opponents and all six replies. In melonDS, the
 opening win against Salida shows two lit stars and three dark ones
 with the bonus. This test stops at the board. It does not time the

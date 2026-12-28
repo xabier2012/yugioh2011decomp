@@ -90,7 +90,7 @@ def check_board(story, edited, multiplier, clear_pairs=None, fixed=False, hint_t
     # Substitute only random draws, sound, text and sprite operations.
     for name in ("rand", "MemoryTile_LoadFace", "func_ov042_02161094", "func_02034b80",
                  "func_ov042_0215d4a0", "func_ov042_02160e48", "func_ov042_02161204",
-                 "func_ov042_021609a8", "func_0203ed70", "func_ov042_0215d418",
+                 "MemoryGame_DrawCell", "func_0203ed70", "func_ov042_0215d418",
                  "Card_GetFrame", "MemoryTile_LoadCard", "func_ov042_0215d394",
                  "Sound_ResetTimer", "Sound_StartTimer"):
         pc = addr[name]
@@ -134,7 +134,7 @@ def check_board(story, edited, multiplier, clear_pairs=None, fixed=False, hint_t
     for slot, pairs in ((3, 0), (4, 1)):
         cpu.mem_write(game + 4, struct.pack("<I", slot))
         story.call("func_ov042_0215f834", game)
-        story.call("func_ov042_02161af8", tiles[slot])
+        story.call("MemoryTile_Draw", tiles[slot])
         expect("revealed tile", story.word(tiles[slot] + 4), 4)
         expect("pairs", story.word(game + 0x20), pairs)
         expect("remaining flips", story.word(game + 0x28), 1 + pairs)
@@ -171,13 +171,13 @@ def check_hint(story, game, tiles, slot, draws, ticks):
     def observe(uc, pc, size, data):
         faces.append(uc.reg_read(UC_ARM_REG_R0))
 
-    draw = addr["func_ov042_02161b50"]
+    draw = addr["MemoryTile_DrawFace"]
     watch = cpu.hook_add(UC_HOOK_CODE, observe, begin=draw, end=draw)
     try:
         for left in range(ticks, -1, -1):
             faces.clear()
             for i in selected:
-                story.call("func_ov042_02161c5c", tiles[i])
+                story.call("MemoryTile_DrawHidden", tiles[i])
                 expect(f"tile {i} timer", story.word(tiles[i] + 0x18), max(0, left - 1))
             expect(f"face draws at {left}", faces, [tiles[i] for i in selected] if left & 1 else [])
     finally:
@@ -231,7 +231,7 @@ def check_progression(story, game, prizes, multiplier, pairs, draws, notices, fi
         update()
         cpu.mem_write(inputs, struct.pack("<3H", 1, 0, 0))
         tile = game + 0x470 + slot * 0xA4
-        story.call("func_ov042_02161af8", tile)
+        story.call("MemoryTile_Draw", tile)
         expect("flipped", story.word(tile + 4), 4)
         expect("remaining flips", story.word(game + 0x28), 2 - turn % 2)
         expect("no early award", inventory(), (0, 0, 0))
@@ -333,7 +333,7 @@ def check_progression(story, game, prizes, multiplier, pairs, draws, notices, fi
     cpu.mem_write(inputs, struct.pack("<3H", 1, 1, 0))
     update()
     cpu.mem_write(inputs, bytes(6))
-    story.call("func_ov042_02161af8", tiles[slot])
+    story.call("MemoryTile_Draw", tiles[slot])
     state(17, 0)
     expect("surrender card", notices, [0xFB4])
     for _ in range(182):

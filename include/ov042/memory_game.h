@@ -3,6 +3,8 @@
 
 #include "types.h"
 
+#include <g2d.h>
+
 #define MEMORY_TILE_COUNT 9
 #define MEMORY_TILE_HIDDEN 1
 #define MEMORY_TILE_REVEALED 4
@@ -11,17 +13,32 @@
 #define MEMORY_FIRST_PRIZE 14
 #define MEMORY_LAST_PRIZE 16
 
+typedef struct MemoryGame MemoryGame;
+
+typedef struct {
+    /* 0x00 */ const NNSG2dAnimBankData *animBank;
+    /* 0x04 */ const NNSG2dCellDataBank *cellBank;
+    /* 0x08 */ NNSG2dCellAnimation *animation;
+    /* 0x0C */ void *files[2];
+} MemoryTileGraphics;
+
 typedef struct {
     /* 0x00 */ s32 kind;
     /* 0x04 */ s32 state;
     /* 0x08 */ s32 marked;
-    /* 0x0C */ u8 unk_0C[0x18 - 0x0C];
+    /* 0x0C */ s32 x;
+    /* 0x10 */ s32 y;
+    /* 0x14 */ u8 unk_14[4];
     /* 0x18 */ s32 revealTicks;
-    /* 0x1C */ u8 unk_1C[0xA4 - 0x1C];
+    /* 0x1C */ u8 unk_1C[0x40 - 0x1C];
+    /* 0x40 */ MemoryGame *game;
+    /* 0x44 */ s32 affineIndex;
+    /* 0x48 */ u8 unk_48[4];
+    /* 0x4C */ NNSG2dCellAnimation animation;
 } MemoryTile;
 
 // Known prefix of the overlay work area.
-typedef struct {
+struct MemoryGame {
     /* 0x000 */ u8 unk_000[0x1C];
     /* 0x01C */ s32 unk_01C;
     /* 0x020 */ s32 destination;
@@ -34,15 +51,20 @@ typedef struct {
     /* 0x2CC */ s32 level;
     /* 0x2D0 */ u8 unk_2D0[0x2EC - 0x2D0];
     /* 0x2EC */ s32 unk_2EC;
-    /* 0x2F0 */ u8 unk_2F0[0x470 - 0x2F0];
+    /* 0x2F0 */ u8 unk_2F0[4];
+    /* 0x2F4 */ MemoryTileGraphics graphics[19];
     /* 0x470 */ MemoryTile tiles[MEMORY_TILE_COUNT];
     /* 0xA34 */ MemoryTile extraTiles[4];
     /* 0xCC4 */ u8 unk_CC4[0xD68 - 0xCC4];
     /* 0xD68 */ MemoryTile prizes[3];
-} MemoryGame;
+};
 
 s32 MemoryGame_GetLevel(MemoryGame *game);
 BOOL MemoryGame_StartBoard(MemoryGame *game);
+void MemoryTile_Draw(MemoryTile *tile);
+void MemoryTile_DrawFace(MemoryTile *tile);
+void MemoryTile_DrawHidden(MemoryTile *tile);
+void MemoryTile_DrawFlip(MemoryTile *tile);
 void MemoryTile_LoadFace(MemoryTile *tile);
 BOOL MemoryGame_AwardPrizes(const MemoryGame *game);
 s32 MemoryGame_CountHidden(const MemoryGame *game, BOOL includeRevealed);

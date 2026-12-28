@@ -21,7 +21,7 @@ from check_story_save import LOCK, StorySave
 CAPTION = (6, 136, 188, 183)
 EXTRA = (211, 215, 234, 248)
 # Verify both the card back and its counter, or the empty zone.
-EXTRA_CRC = {9: 0x39722EE4, 0: 0x53302D8D}
+EXTRA_CRC = {9: 0x39722EE4, 0: 0x53302D8D, 15: 0x0237233B}
 
 
 def start(link, deck):
@@ -62,7 +62,10 @@ FOSSIL_TARGETS = {
 }
 
 
-def play(root, count, value, first_spell=None, fossil_target=None):
+RAVINE_TARGETS = {0x4C47456A: "darkspear", 0x277477B7: "dux"}
+
+
+def play(root, count, value, first_spell=None, fossil_target=None, ravine_target=None):
     phase, row = "Continue", 0
     notices = {step[2] for step in STEPS[1:4]}
 
@@ -108,6 +111,24 @@ def play(root, count, value, first_spell=None, fossil_target=None):
                 advance(0.6)
                 # A fixed starting side bypasses the turn order contest.
                 phase = "fixed deal" if first_spell else "Narumi"
+                if ravine_target:
+                    phase = "Ravine deal"
+        elif phase == "Ravine deal":
+            if (crc((0, 0, 180, 18)) == 0x79EFE1D0 and crc((25, 215, 44, 246)) == 0x3F098603
+                    and crc((68, 362, 187, 383)) == 0x6B717B03):
+                expect("opponent extra deck", crc(EXTRA), EXTRA_CRC[count])
+                phase = "Ravine activation"
+        elif phase == "Ravine activation":
+            if (crc((0, 0, 180, 18)) == 0xB04CC689 and crc((25, 215, 44, 246)) == 0xFEC341C5
+                    and crc((82, 173, 172, 184)) == 0x625382AC):
+                phase = "Ravine reveal"
+        elif phase == "Ravine reveal":
+            # A Darkspear also goes to the graveyard. Wait for 33 left in the deck.
+            title = RAVINE_TARGETS.get(crc((0, 0, 180, 18)))
+            if title and crc((33, 232, 43, 241)) == 0x0448C6A7:
+                expect("Dragon Ravine reveal", title, ravine_target)
+                expect("player hand", crc((68, 362, 187, 383)), 0x6B717B03)
+                return True
         elif phase == "fixed deal":
             # Narumi, both opening piles at 35, five visible cards from seed 44967.
             if (crc((0, 0, 180, 18)) == 0x79EFE1D0 and crc((25, 215, 44, 246)) == 0x3F098603
@@ -168,7 +189,7 @@ def play(root, count, value, first_spell=None, fossil_target=None):
         raise SystemExit(f"timeout waiting for {phase} with {count} extra cards")
 
 
-def check(emulator, link, rom, save, count, value, first_spell=None, fossil_target=None):
+def check(emulator, link, rom, save, count, value, first_spell=None, fossil_target=None, ravine_target=None):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -179,7 +200,10 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
             f"[Instance0.Firmware]\nLanguage = {FIRMWARE.index('EN')}\n", encoding="ascii",
         )
         (root / "test.sav").write_bytes(save)
-        play(root, count, value, first_spell, fossil_target)
+        play(root, count, value, first_spell, fossil_target, ravine_target)
+    if ravine_target:
+        print(f"{link} melonDS OK: Dragon Ravine, revealed {ravine_target}, deck 33", flush=True)
+        return
     if first_spell:
         result = f", revealed {fossil_target}, deck 33 and six cards" if fossil_target else ""
         print(f"{link} melonDS OK: Narumi from car01, fixed hand, first spell {first_spell}{result}", flush=True)
@@ -192,11 +216,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("emulator", type=Path)
     parser.add_argument("link", type=Path)
-    parser.add_argument("--rom", type=Path, help="also check a row 22 redirect to RPG023_4_Rossi")
+    parser.add_argument("--rom", type=Path, help="row 22 redirect to Rossi or, with --ravine-target, WCS055_Levatein")
     parser.add_argument("--status-rom", type=Path, help="also check a separate row 22 value_02 change to 1333")
     parser.add_argument("--first-spell", choices=SPELLS.values(), help="check the fixed 44967 deal and side 1")
     parser.add_argument("--fossil-target", choices=FOSSIL_TARGETS.values(), help="check the reveal and return to six cards")
+    parser.add_argument("--ravine-target", choices=RAVINE_TARGETS.values(), help="check the seed 43 redirect in --rom")
     args = parser.parse_args()
+    if args.ravine_target and (not args.rom or args.first_spell or args.status_rom):
+        parser.error("--ravine-target requires --rom alone")
     if args.fossil_target and args.first_spell != "fossil":
         parser.error("--fossil-target requires --first-spell fossil")
     if args.first_spell and (args.rom or args.status_rom):
@@ -204,11 +231,15 @@ def main():
     base = args.link / "yugioh2011_eur.nds"
     files = pac.nitrofs_files(base.read_bytes())
     if args.rom:
-        redirect(files, ROSSI, pac.nitrofs_files(args.rom.read_bytes()))
+        stem = "WCS055_Levatein" if args.ravine_target else ROSSI
+        redirect(files, stem, pac.nitrofs_files(args.rom.read_bytes()))
     if args.status_rom:
         change_value(files, pac.nitrofs_files(args.status_rom.read_bytes()))
     decks = {k.lower(): v for k, v in pac.parse_pac(files[DECK])}
     save = start(args.link, bytes(expected_deck(decks[PLAYER])))
+    if args.ravine_target:
+        check(args.emulator, args.link, args.rom, save, 15, 1330, ravine_target=args.ravine_target)
+        return
     check(args.emulator, args.link, base, save, 9, 1330, args.first_spell, args.fossil_target)
     if args.rom:
         check(args.emulator, args.link, args.rom, save, 0, 1330)

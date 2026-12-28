@@ -3,11 +3,13 @@
 
 #include "ov005/duel_ai_target.h"
 
+#include "ov003/duel_target_list.h"
+
 extern void func_ov005_022c66d8(s32 side, s32 zone, s32 cid, s32 mode, s32 *attack, s32 *defense);
 
 __declspec(noinline) void DuelAI_GetTargetStats(s32 side, s32 index, s32 mode, s32 *attack, s32 *defense)
 {
-    s32 zone = func_ov003_0219c5f8(index);
+    s32 zone = Duel_GetTargetZone(index);
     s32 cid = DuelAI_GetTargetCid(index);
 
     func_ov005_022c66d8(side, zone, cid, mode, attack, defense);

@@ -111,27 +111,29 @@ def test_ai_list_calls():
         check_ai_list_calls(site - 2, bytes(6), records, counts)
 
 
-def test_ai_score_crossings():
+@pytest.mark.parametrize("growth,wrapper_growth", [(24, 0), (20, 20)])
+def test_ai_score_crossings(growth, wrapper_growth):
     start = 0x0235E000
-    growth = 24
-    image = bytearray(0x7000)
+    image = bytearray(0x2C000)
     records = {}
     for site, target in AI_SCORE_CALLS:
         offset = site + growth - start
-        delta = target - (site + growth + 4)
+        destination_address = target + wrapper_growth if target == 0x0235DF74 else target
+        delta = destination_address - (site + growth + 4)
         struct.pack_into("<HH", image, offset, 0xF000 | ((delta >> 12) & 0x7FF), 0xF800 | ((delta >> 1) & 0x7FF))
         records[site] = ("thumb_call", target, "overlay(5)")
     for site in AI_SCORE_POINTERS:
-        struct.pack_into("<I", image, site + growth - start, 0x0235DF75)
+        struct.pack_into("<I", image, site + growth - start, 0x0235DF75 + wrapper_growth)
         records[site] = ("load", 0x0235DF75, "overlay(5)")
-    check_ai_score_calls(start, image, growth, records)
+    check_ai_score_calls(start, image, growth, records, wrapper_growth=wrapper_growth)
     for site in records:
         with pytest.raises(SystemExit, match=f"ov005 scoring {site:#010x}"):
-            check_ai_score_calls(start, image, growth, {k: v for k, v in records.items() if k != site})
+            check_ai_score_calls(start, image, growth, {k: v for k, v in records.items() if k != site},
+                                 wrapper_growth=wrapper_growth)
         broken = image.copy()
         broken[site + growth - start] ^= 1
         with pytest.raises(SystemExit, match="AI scoring"):
-            check_ai_score_calls(start, broken, growth, records)
+            check_ai_score_calls(start, broken, growth, records, wrapper_growth=wrapper_growth)
     with pytest.raises(SystemExit, match="AI scoring BL"):
         check_ai_score_calls(start, image, 0)
 

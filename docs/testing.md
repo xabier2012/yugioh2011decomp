@@ -109,6 +109,15 @@ compare `--fossil-target gallim` with `--fossil-target stauriko`.
 Restore the original priority lists, order, target parameter, level limit, slot
 check, turn and seed before running the full suite.
 
+For [Dragon Ravine](shift.md#change-dragon-ravine-scoring), run
+`python tools/check_dragon_ravine.py build/eur/mod` before editing the
+story setup. Use `--general` for the scoring change. This test redirects
+the deck in memory and observes two decisions, the discard, the transfer
+and the shuffled deck. Its two-candidate controls use a separate local
+controller. For melonDS, supply the rebuilt PAC ROM via `--rom` and
+`--ravine-target darkspear` or `--ravine-target dux` with turn 1 and
+seed 43. The title must appear with 33 cards left.
+
 Use `--first last-turn` to check the [discard order](shift.md#reverse-the-last-turn-discard-order)
 in melonDS on the reference, shift-ov003 and shift-handoff links.
 On the reference ROM, `last-turn-win` and `last-turn-draw` play

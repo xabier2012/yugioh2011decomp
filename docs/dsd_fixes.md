@@ -415,7 +415,7 @@ goes to the exit at 0x02006E16. The back edge at 0x02006E12 goes
 to 0x02006328. All nine four-byte displacements match the compiled
 object before linking. Its 16 external calls and six address literals
 retain their relocations. The [shift checks](shift.md#repeat-the-relocation-test)
-now cover 160,520 relocations per layout.
+now cover 160,616 relocations per layout.
 
 Other functions in main with internal call relocations include
 `CardInfo_DrawPanel` (1),
@@ -1446,6 +1446,37 @@ at 0x0231F29E, 0x0231F2DA, 0x0231F3D0, 0x02321CBA, 0x0235E7CA,
 0x02362A70, 0x0236CE5A, 0x0236F2CA and 0x02388358. Eight callers
 compare the return value with zero. The one at 0x0236F2CA adds it to
 another score. The scan now covers 206 calls across nine entries.
+
+## Overlay 5 target rows
+
+[Four row readers](code_progress.md#ai-target-scoring-and-fallback)
+have 144 Thumb callers. Decoding the original instructions recovered
+61 missing calls to 0x0235C2DC, four to 0x0235C310 and 20 to
+0x0235C320. The one call to 0x0235C2EC was present. The original
+text scan checks both the decoded destinations and relocation records.
+
+Growing the evaluator for [Dragon Ravine](shift.md#change-dragon-ravine-scoring)
+exposed a further 11 missing Thumb calls across 0x0235DFB0. The first
+failure was an invalid fetch during the trial choice on update 125.
+The reference run executed each site below. Without its relocation,
+a call from moved code would land 20 bytes beyond the intended entry.
+
+| Original sites | Destination |
+| --- | --- |
+| 0x0236CD48 | 0x022D7A8C |
+| 0x0236CE4C | 0x022D3D68 |
+| 0x0236CE74 | 0x022C9A34 |
+| 0x0236CEA2 | 0x02355F60 |
+| 0x02380F0C | 0x02347B8C |
+| 0x02382BFE | 0x022C5AA4 |
+| 0x02382C5C, 0x02382C90, 0x02382CA8 | 0x0230EC04 |
+| 0x02389CB6 | 0x022DAEF0 |
+| 0x02389D94 | 0x02310904 |
+
+The check accounts separately for growth of the evaluator and its
+wrapper. Only the former moves the wrapper's entry and both callback
+pointers. Other candidate crossings still need instruction and caller
+verification before arbitrary edits can be considered safe.
 
 ## Overlay 5 target scoring calls
 

@@ -60,7 +60,7 @@ class Decision(StoryOpening):
     # The usual card buffers overlap the AI overlay.
     card_buffers = 0x023A0000, 0x023B0000, 0x023C0000
 
-    def __init__(self, root, rom, recorder):
+    def __init__(self, root, rom, recorder, *, extra=9):
         cards = recorder.cards
         super().__init__(root, cards, recorder)
         start, length, bss = overlays(rom)["ov005"][1:4]
@@ -76,7 +76,7 @@ class Decision(StoryOpening):
 
         # Continue the story recording, including the header from both decks.
         self.cursor = recorder.word(recorder.game + 0x1C78)
-        expect("story cursor", self.cursor - recorder.log, 0x2D1)
+        expect("story cursor", self.cursor - recorder.log, 0x2C8 + extra)
         self.cpu.mem_write(recorder.log, bytes(recorder.cpu.mem_read(recorder.log, 0xEFC)))
         self.store(self.game + 0x1C74, recorder.log)
         self.store(self.game + 0x1C78, self.cursor)

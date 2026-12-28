@@ -5421,6 +5421,96 @@ python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --first-spe
 Both reveals end with six cards in hand and 33 in the deck. Restore
 the level limit to 6 and both story assignments. Run `ninja mod sha1`.
 
+#### Change Dragon Ravine scoring
+
+Use the general score for Dragon Ravine in mode 1. This bypasses the
+whole mode 1 handler for that effect, including the Dragunity adjustment.
+Other effects still call it. The [ARM test](../tools/check_dragon_ravine.py)
+uses Narumi with the game's `WCS055_Levatein` deck in slot 22, side 1
+first and seed 43. It substitutes the deck index in memory. Keep the
+original story setup and archives for this test.
+
+```sh
+ninja sha1 mod
+python tools/check_dragon_ravine.py build/eur/mod
+```
+
+In [DuelAI_ScoreTargetStats](../src/ov005/duel_ai_target_score.c), add
+a check of the original effect ID. A negative result selects the
+general comparison below the switch.
+
+```diff
+     case 1:
++        if (work->originalCid == 0x2359) { // Dragon Ravine
++            score = -1;
++            break;
++        }
+         score = DuelAI_ScoreMode1(index, mode, work, scores, &attack, &defense);
+```
+
+```sh
+ninja mod
+python tools/check_dragon_ravine.py build/eur/mod --general
+```
+
+The trial search on update 125 prefers Dux in both builds. Narumi
+discards Darkspear on update 144. With the same 11 candidates the
+second search scores four distinct cards on update 165.
+
+| Row | Monster | Before discard | Original after discard | Edited after discard |
+| ---: | --- | ---: | ---: | ---: |
+| 0 | Legionnaire | 201200 | 82700 | 201200 |
+| 1 | Phalanx | 200500 | 200500 | 200500 |
+| 3 | Dux | 201700 | 82200 | **201700** |
+| 4 | Darkspear | 201000 | **201000** | 201000 |
+
+With bit 0x40 at work offset 8 set, the handler at 0x0235D86C
+checks for a Dragunity monster of level 3 or lower with effective
+Dragon race in the graveyard. In this example it adds 500 to Dux's
+ATK and 1500 to Legionnaire's, then returns 80000 plus the adjusted
+value. Both scores fall below the general tier. The original game
+takes a second Darkspear (instance 53) after discarding instance 55.
+The edit takes Dux (instance 41). Both finish with five cards in hand
+and 33 in the deck.
+
+A separate two-card test isolates Dux and Legionnaire. With Darkspear
+in the graveyard the edit changes the winner to Dux. Gold Sarcophagus
+still selects Legionnaire. Substituting Aeolo for Darkspear or placing
+Zombie World on the field gives Dux the higher score in both builds.
+These controls use synthetic positions. The automatic duel uses the
+actual draws and choices. The edit grows overlay 5 code by 20 bytes.
+[The checked calls](dsd_fixes.md#overlay-5-target-rows) cover this route.
+
+##### Watch Dragon Ravine in melonDS
+
+Use the [deck filename index](formats/cards.md#deck-filename-index)
+with a fresh CSV. Start with the unmodified sources. Keep any existing
+build options when configuring the project.
+
+```sh
+python tools/deck_index.py export extract/eur_pac/Data_arc_pac/bin extract/eur/files/Data_arc_pac/deck.pac ../ravine.csv
+python tools/configure.py eur --deck-index ../ravine.csv
+ninja pac-sha1
+```
+
+Change only `22,RPG024_8_Narumi` to `22,WCS055_Levatein` in the CSV.
+In [Story_PrepareDuel](../src/main/story_duel.c), use
+`gDuelSetup.firstTurn = 1;` and `gDuelSetup.shuffleSeed = 43;` in
+place of the reads at offsets 0x12 and 0x16. Leave 0x14 intact.
+
+```sh
+ninja mod pac
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --ravine-target darkspear
+# Apply only the scoring change above.
+ninja mod pac
+python tools/check_melonds_shop.py path/to/melonDS.exe build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --ravine-target dux
+```
+
+The check verifies the deck redirect and looks for the revealed
+monster after the deck falls to 33. Restore the scoring and story
+sources and row 22. Run `ninja mod pac-sha1`, then restore the original
+configuration and run `ninja sha1`.
+
 #### Change the attack bonus
 
 Use the [same four candidates](#change-the-target-scoring-inputs)

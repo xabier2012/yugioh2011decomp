@@ -224,7 +224,7 @@ RANGES = {
         (0x02347DD4, 0x02347E18, "game"),
         (0x023481BC, 0x023481D4, "game"),
         (0x0235A9D8, 0x0235AA3C, "game"),
-        (0x0235C344, 0x0235C390, "game"),
+        (0x0235C2DC, 0x0235C390, "game"),
         (0x0235DDD4, 0x0235DFB0, "game"),
         (0x023628E0, 0x02362A5C, "game"),
         (0x02367A0C, 0x02367AD8, "game"),

@@ -151,7 +151,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x02269614–0x022696DC, 0x0226A444–0x0226A4F4, 0x0226AA04–0x0226ABA4 | Game | Submit an action, check phase and flags, handle computer decisions and placement. |
 | Overlay 5 | 0x022DADC8–0x022DAE08, 0x023464C0–0x02346638, 0x023466C8–0x02346B8C | Game | Hand size check, candidate preparation and evaluation, [two linked helpers](#hand-searches-and-ai-candidates) and their rule loop. |
 | Overlay 5 | 0x022DA6EC–0x022DA7EC, 0x022DBF2C–0x022DBF40, 0x02347DD4–0x02347E18, 0x023481BC–0x023481D4, 0x0235A9D8–0x0235AA3C, 0x023629E8–0x02362A5C | Game | [Priority target selection](#priority-target-selection), 13 functions with 578 code bytes and six alignment bytes. |
-| Overlay 5 | 0x0235C344–0x0235C390, 0x0235DF74–0x0235DFB0, 0x023628E0–0x023629E8 | Game | [AI target scoring and fallback](#ai-target-scoring-and-fallback), six functions with 396 code bytes and four alignment bytes. |
+| Overlay 5 | 0x0235C2DC–0x0235C390, 0x0235DDD4–0x0235DFB0, 0x023628E0–0x023629E8 | Game | [AI target scoring and fallback](#ai-target-scoring-and-fallback), 11 functions with 908 code bytes and 12 alignment bytes. |
 | Overlay 5 | 0x02367A0C–0x02367AD8 | Game | [Single-target AI selection](#single-target-ai-selection) and its pending search, two functions and 204 bytes. |
 | Overlay 5 | 0x02335830–0x02335A84, 0x02346CA0–0x02346FA8, 0x023804D0–0x0238059C | Game | [Rule lookup and callback dispatch](#ai-rule-lists), scanning and candidate stack operations. |
 | Overlay 6 | 0x02156B88–0x02156E90, 0x02159C70–0x02159C9C, 0x02159CC4–0x02159CE4, 0x02164D18–0x02164FD4 | Game | [Duelist export](#duelist-transfers), record and deck tables and slot indices. |
@@ -1928,6 +1928,13 @@ from C. The initial evaluation at 0x02363AAC remains in the original object.
 
 ## AI target scoring and fallback
 
+[Four row readers](../src/ov005/duel_ai_target_rows.c) at
+0x0235C2DC–0x0235C344 use the [packed row](../include/ov003/duel_target_list.h).
+Bits 0–13 hold the card ID, bit 14 selects the owner and bits 23–30
+hold the serial number. The AI doubles that number and adds the owner
+to distinguish copies. The other bits remain opaque here. One reader
+also calls 0x022C5A8C for field zones 0–10 before returning the card ID.
+
 [Target stats](../src/ov005/duel_ai_target_stats.c) at 0x0235C344–0x0235C390
 resolve the row's zone and card ID before reading the estimates.
 The two single-stat wrappers pass a null pointer for the unused output.
@@ -1939,6 +1946,9 @@ at 0x0235DDD4. It accounts for 416 bytes and seven relocations. Modes
 0 and 1 call 0x0235CEB0 and 0x0235D86C respectively. Each can change
 both estimates. A nonnegative return is final. Other modes return zero.
 The two mode handlers still link from the original object.
+[Dragon Ravine](shift.md#change-dragon-ravine-scoring) shows how the
+mode 1 handler can override the general score once a card reaches the
+graveyard. The caller can bypass the handler for a selected effect.
 
 For a negative return, start with ATK or, if negative, DEF. Add five
 for Gigaplant or one for Queen Angel of Roses. Mode 0 checks the

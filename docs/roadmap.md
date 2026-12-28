@@ -50,7 +50,9 @@ card](shift.md#change-the-extra-priority-list) changes the immediate
 choice from Ptera to Stauriko. The last priority check now links from C.
 [Adding Stauriko](shift.md#grow-the-conditional-priority-list) preserves
 all 34 entries and skips scoring at level 2. Next, identify the meaning
-of condition 26, recover the mode handlers and test another opponent.
+of condition 26 and recover the mode handlers. A [Dragon Ravine
+example](shift.md#change-dragon-ravine-scoring) now tests a second deck
+and a mode 1 exception after a discard. The shop opponent is still Narumi.
 
 [Last Turn](shift.md#change-the-last-turn-lp-limit) now has a named LP limit in C.
 The field controller accepts the trap at 1,500 LP in the edited link and leaves

@@ -51,6 +51,10 @@ src/ov005/duel_ai_conditional_list.c:
     complete
     .text       start:0x0235aa28 end:0x0235aa3c
 
+src/ov005/duel_ai_target_rows.c:
+    complete
+    .text       start:0x0235c2dc end:0x0235c344
+
 src/ov005/duel_ai_target_stats.c:
     complete
     .text       start:0x0235c344 end:0x0235c390

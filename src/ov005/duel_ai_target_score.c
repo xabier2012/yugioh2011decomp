@@ -4,13 +4,15 @@
 #include "ov005/duel_ai_lists.h"
 #include "ov005/duel_ai_target.h"
 
+#include "ov003/duel_target_list.h"
+
 #include "card.h"
 #include "variables.h"
 
 extern s32 func_ov005_0235ceb0(s32 index, s32 mode, DuelAITargetWork *work, void *scores,
                                s32 *attack, s32 *defense, s32 baseAttack, s32 baseDefense);
-extern s32 func_ov005_0235d86c(s32 index, s32 mode, DuelAITargetWork *work, void *scores,
-                               s32 *attack, s32 *defense);
+extern s32 DuelAI_ScoreMode1(s32 index, s32 mode, DuelAITargetWork *work, void *scores,
+                            s32 *attack, s32 *defense);
 
 // A nonnegative result from a mode handler overrides the general comparison.
 s32 DuelAI_ScoreTargetStats(s32 index, s32 mode, DuelAITargetWork *work, void *scores, s32 attack, s32 defense)
@@ -18,7 +20,7 @@ s32 DuelAI_ScoreTargetStats(s32 index, s32 mode, DuelAITargetWork *work, void *s
     s32 score = 0;
     s32 side = (s8)work->side;
     s32 cid = DuelAI_GetTargetCid(index);
-    s32 zone = func_ov003_0219c5f8(index);
+    s32 zone = Duel_GetTargetZone(index);
     s32 baseAttack = attack;
     s32 baseDefense = defense;
 
@@ -27,7 +29,7 @@ s32 DuelAI_ScoreTargetStats(s32 index, s32 mode, DuelAITargetWork *work, void *s
         score = func_ov005_0235ceb0(index, mode, work, scores, &attack, &defense, baseAttack, baseDefense);
         break;
     case 1:
-        score = func_ov005_0235d86c(index, mode, work, scores, &attack, &defense);
+        score = DuelAI_ScoreMode1(index, mode, work, scores, &attack, &defense);
         break;
     }
 

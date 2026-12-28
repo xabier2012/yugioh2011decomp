@@ -2136,11 +2136,16 @@ AI_SCORE_CALLS = AI_PRIORITY_CALLS + (
     (0x0235EA90, 0x0235C344), (0x02361132, 0x0235DF74), (0x0236121A, 0x0235DDD4),
     (0x0236136A, 0x0235C344), (0x023613B0, 0x0235DDD4), (0x02361502, 0x0235DF74),
     (0x02361544, 0x0235DF74), (0x02364F5E, 0x0235DF74), (0x02364F7E, 0x0235DF74),
+    # Calls across the same boundary during Dragon Ravine's first turn.
+    (0x0236CD48, 0x022D7A8C), (0x0236CE4C, 0x022D3D68), (0x0236CE74, 0x022C9A34),
+    (0x0236CEA2, 0x02355F60), (0x02380F0C, 0x02347B8C), (0x02382BFE, 0x022C5AA4),
+    (0x02382C5C, 0x0230EC04), (0x02382C90, 0x0230EC04), (0x02382CA8, 0x0230EC04),
+    (0x02389CB6, 0x022DAEF0), (0x02389D94, 0x02310904),
 )
 AI_SCORE_POINTERS = (0x02362564, 0x023628D0)
 
 
-def check_ai_score_calls(start, image, growth, records=None):
+def check_ai_score_calls(start, image, growth, records=None, *, wrapper_growth=0):
     """Check Thumb calls and callback pointers after the scoring function grows."""
     for site, target in AI_SCORE_CALLS:
         if records is not None and records.get(site) != ("thumb_call", target, "overlay(5)"):
@@ -2148,11 +2153,14 @@ def check_ai_score_calls(start, image, growth, records=None):
         moved = site + growth
         pair = word(image, moved - start)
         check(f"AI scoring BL at {moved:#010x}", pair & 0xF800F800, 0xF800F000)
-        check(f"AI scoring destination at {moved:#010x}", destination("thumb_call", moved, pair), target)
+        # Editing the evaluator moves the wrapper too. Editing just the wrapper leaves its entry fixed.
+        expected = target + wrapper_growth if target == 0x0235DF74 else target
+        check(f"AI scoring destination at {moved:#010x}", destination("thumb_call", moved, pair), expected)
     for site in AI_SCORE_POINTERS:
         if records is not None and records.get(site) != ("load", 0x0235DF75, "overlay(5)"):
             sys.exit(f"ov005 scoring {site:#010x}: expected Thumb pointer")
-        check(f"AI scoring callback at {site + growth:#010x}", word(image, site + growth - start), 0x0235DF75)
+        check(f"AI scoring callback at {site + growth:#010x}", word(image, site + growth - start),
+              0x0235DF75 + wrapper_growth)
 
 
 def check_ai_hand_calls(start, image, growth):
@@ -2170,6 +2178,7 @@ def check_ai_hand_calls(start, image, growth):
 AI_LIST_CALL_COUNTS = {
     0x022DA6EC: 2, 0x022DA7A8: 13, 0x022DBF2C: 43, 0x02347DD4: 133, 0x02347DF4: 5,
     0x0235A9D8: 3, 0x0235A9EC: 4, 0x0235AA14: 2, 0x0235AA28: 1,
+    0x0235C2DC: 109, 0x0235C2EC: 1, 0x0235C310: 11, 0x0235C320: 23,
 }
 
 

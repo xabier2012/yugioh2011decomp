@@ -21,9 +21,20 @@ typedef struct {
     /* 0x8 */ void *output;
 } DuelTargetListHeader;
 
+typedef struct {
+    /* 0x0 */ u32 cid : 14;
+    /* 0x0 */ u32 owner : 1;
+    /* 0x0 */ u32 unk_0_15 : 8;
+    /* 0x0 */ u32 serial : 8;
+    /* 0x0 */ u32 unk_0_31 : 1;
+} DuelTargetRow; // size 4
+
 extern DuelTargetListHeader gDuelTargetList;
 extern const DuelTargetRule gDuelTargetRules[1389];
 
+const DuelTargetRow *Duel_GetTargetRow(s32 index);
+s32 Duel_GetTargetZone(s32 index);
+s32 Duel_GetTargetSide(s32 index);
 s32 Duel_GetTargetCount(void);
 void Duel_SetTargetIndex(s32 index);
 void Duel_SetTargetRank(s32 index, s32 rank);

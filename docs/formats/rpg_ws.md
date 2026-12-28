@@ -16,7 +16,7 @@ ninja pac-sha1
 ```
 
 Open a directory such as `extract/eur_pac/rpg_ws/RPG_SCRIPT_J/bad01.lzws/`.
-Each new export includes four files per script. Additional tables appear
+Each new export includes five files per script. Additional tables appear
 for recognized labels, backgrounds and race calls.
 
 * `code.csv` lists instructions at byte offsets from the start of the
@@ -25,6 +25,8 @@ for recognized labels, backgrounds and race calls.
   extracted script as a template for the encoding of each instruction.
 * [`before_wait.csv`](#insert-a-write-before-a-wait) adds story variable
   writes at selected waits. An empty table leaves the code unchanged.
+* [`before_message.csv`](#save-a-victory-variable) adds writes before
+  selected lines of dialogue. Leave just the header to keep the original.
 * `data.bin` contains the separate data section, with no header or
   alignment bytes. Keep its size unchanged. The tool preserves offsets
   but cannot check the meaning of individual data references.
@@ -137,6 +139,90 @@ intercepted drivers. In [melonDS](../../tools/check_melonds_credits.py),
 both versions reached the credits, saved and continued into `dae05`.
 Loading each resulting save with the linked game code returned 0 for
 the original and 0x5A3C for the edit.
+
+## Save a victory variable
+
+Use an isolated save. This example writes 0x5A3C to story variable 79
+only when West gives victory line 103 after Toru's race. The timeout
+dialogue and the following day stay intact. The game saves the new
+value when you use the save point at home.
+
+1. [Export the scripts and check the clean build](#edit-script-operands-and-data).
+   In an older export, create `before_message.csv` in the `crs01.lzws`
+   directory and configure again with the same options. List eligible
+   dialogue calls in that script.
+
+   ```sh
+   python tools/rpg_ws.py messages extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/crs01.lzws
+   ```
+
+2. Copy the first three columns for the call at 0x4C3C. Put these two
+   lines in `RPG_SCRIPT_J/crs01.lzws/before_message.csv`.
+
+   ```csv
+   call,speaker,message,variable,value
+   0x4c3c,0xdb,103,79,0x5a3c
+   ```
+
+3. [Move the finish to row 120](race.md#finish-on-the-opening-straight)
+   in C to win without steering. Keep the 180-second limit. Compare
+   two wins, one with the original script and one with the extra write.
+
+   ```sh
+   ninja mod pac
+   python tools/check_story_race.py build/eur/mod --short-finish --victory-rom build/eur/pac/yugioh2011_eur.nds
+   python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --victory-rom build/eur/pac/yugioh2011_eur.nds
+   ```
+
+4. Keep both edits. [Set the limit to seven seconds](#change-a-story-time-limit)
+   in `race_limits.csv`. The timer expires before the rider reaches row 120.
+
+   ```sh
+   ninja pac
+   python tools/check_story_race.py build/eur/mod --short-finish --loss-rom build/eur/pac/yugioh2011_eur.nds
+   python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --loss-rom build/eur/pac/yugioh2011_eur.nds
+   ```
+
+5. Restore 180 seconds and the original C condition, remove the data
+   row from `before_message.csv` and run `ninja mod sha1 pac-sha1`.
+   Restoring the ROM leaves any existing saves untouched.
+
+**Limits.** Use the [same numeric ranges and precautions as for waits](#insert-a-write-before-a-wait).
+One write is allowed per listed call. Speaker and message are checks
+against the original and edited code. The tool recognizes the short
+0x882 wrapper and its five-argument helper. It checks the four register
+loads and excludes direct branches or startup entries into the middle
+of the setup. Computed targets and the meaning of individual messages
+still need review. A static test inserted writes at all 5,791 listed
+calls across 95 scripts, repacked them and checked targets, registrations
+and data. All 97 scripts also rebuilt byte for byte without edits.
+
+**ARM.** The [race check](../../tools/check_story_race.py) enters the
+post-race routine at 0x4BDD and intercepts presentation. Variable 8
+selects lines 100 and 103 for a win, 104 and 105 for a loss, or neither
+for the zero control. The added block at 0x880B preserves AX and BX
+around the setter, which preserves DX and leaves CX intact. Its jump
+to 0x1AFD delivers (219, 103, −1, 0, 1) to command 0x882. The wrapper
+returns to 0x4C3F. At the common exit only bytes 0xC2–0xC3 of the story
+record differ on victory. The other paths keep the seeded value 123.
+
+**melonDS.** The [English race test](../../tools/check_melonds_race.py)
+uses fresh temporary saves. It checks the victory or timeout dialogue,
+advances through the next morning, walks down and left to the save point
+in `hom01`, confirms Save and waits for Data saved. A second boot uses
+Continue and checks the player marker beside the same save point.
+A separate call to the linked ARM `Save_Load` reads each 64 KiB save
+and checks the map, the restore flag and story flags 0x2837 and 0x2838.
+The variable itself is invisible in the scene.
+
+| Script | Outcome | Variable 79 on load |
+| --- | --- | --- |
+| Original | Victory | 0 |
+| New write | Victory | 0x5A3C |
+| New write and seven-second limit | Timeout | 0 |
+
+Only the line 103 example has in-game coverage for this table. It records
+a win without awarding a card or changing the next scene.
 
 ## Find save variable reads and writes
 
@@ -3265,7 +3351,8 @@ at that reading and displays the timeout message. The check requires
 Toru's loss dialogue (line 104) before advancing to the next day. The
 next scene alone cannot distinguish the two outcomes. This run covers
 one timeout. [Moving the finish to the first straight](race.md#finish-on-the-opening-straight)
-reaches the victory branch. Other events and later saves remain open.
+reaches the victory branch. The [victory write](#save-a-victory-variable)
+checks both outcomes through Save and Continue. Other events remain open.
 
 ## Commands 0xA81 and 0xA82
 

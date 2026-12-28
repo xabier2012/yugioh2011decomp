@@ -65,7 +65,7 @@ TRADE_STEPS = (
     ("confirm save", YES, 0x9DE305A1, "A"),
     STEPS[-1],
 )
-KEYS = {"A": (88, 0x2D), "B": (90, 0x2C), "Down": (83, 0x1F), "Right": (68, 0x20)}
+KEYS = {"A": (88, 0x2D), "B": (90, 0x2C), "Down": (83, 0x1F), "Right": (68, 0x20), "Left": (74, 0x24)}
 
 
 def press(user, hwnd, button, duration):

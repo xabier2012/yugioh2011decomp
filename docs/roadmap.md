@@ -61,8 +61,10 @@ can also start on course 2. A [seven-second time limit](formats/rpg_ws.md#change
 ends the original race and leads through the loss dialogue to the next
 day in melonDS. [Move the finish to row 120](formats/race.md#finish-on-the-opening-straight)
 in C to reach the victory dialogue on the opening straight. Both outcomes
-write story variable 8 and return to the same scene. Check saving and
-reloading on the next day and completing an unmodified lap separately.
+write story variable 8 and return to the same scene. [Record only the
+win](formats/rpg_ws.md#save-a-victory-variable) with a new command before
+West's line. Both paths reach the next day's save point and resume there
+in melonDS. A full lap with the original finish remains open.
 
 ## Phase 0 — Groundwork (done)
 

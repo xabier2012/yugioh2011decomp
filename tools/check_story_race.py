@@ -25,10 +25,13 @@ ARCHIVE = "Data_arc_pac/RPG_SCRIPT_J.pac"
 SCRIPT = "crs01.lzws"
 CALL = 0x4BD5
 OFFSET = 0x24F6
+VICTORY = 0x4C3C
+KEY = 79
+VALUE = 0x5A3C
 
 
-def change_race(files, rom=None, *, timer=False):
-    """Edit one field, check the exact data bytes and undo the CSV change."""
+def edit_script(files, rom, name, before, after):
+    """Apply one CSV edit to crs01 and verify the whole archive after undoing it."""
     members = pac.parse_pac(files[ARCHIVE])
     original = dict(members)[SCRIPT]
 
@@ -41,35 +44,52 @@ def change_race(files, rom=None, *, timer=False):
         folder = Path(temp) / "edits"
         output = Path(temp) / "out" / SCRIPT
         rpg_ws.export(template, folder)
-        if timer:
-            table = folder / "race_limits.csv"
-            before = table.read_bytes()
-            expect("crs01 limit", before, b"call,record,original,seconds\n0x4bd5,0x24f6,180,180\n")
-            table.write_bytes(before[:-4] + b"7\n")
-        else:
-            table = folder / "race_courses.csv"
-            before = table.read_bytes()
-            expect("crs01 selector", before, b"call,record,original,course\n0x4bd5,0x24f6,1,1\n")
-            table.write_bytes(before[:-2] + b"2\n")
+        table = folder / name
+        expect(f"crs01 {name}", table.read_bytes(), before)
+        table.write_bytes(after)
         rpg_ws.build(template, folder, output)
         edited = output.read_bytes()
-        source = rpg_ws.parse(original)
-        data = bytearray(source.data)
-        data[OFFSET + 12 if timer else OFFSET] = 7 if timer else 1
-        expect("one race byte", rpg_ws.parse(edited) == replace(source, data=bytes(data)), True)
         table.write_bytes(before)
         rpg_ws.build(template, folder, output)
         expect("restored archive", pack(output.read_bytes()) == files[ARCHIVE], True)
     changed = {**files, ARCHIVE: pack(edited)}
     if rom is not None:
-        actual = pac.nitrofs_files(rom)
-        expect("only crs01 race limit in NitroFS" if timer else "only crs01 course 2 in NitroFS", actual == changed, True)
-        return actual
+        expect("only the requested crs01 edits in NitroFS", pac.nitrofs_files(rom) == changed, True)
+    return changed, rpg_ws.parse(original), rpg_ws.parse(edited)
+
+
+def change_race(files, rom=None, *, timer=False):
+    if timer:
+        before = b"call,record,original,seconds\n0x4bd5,0x24f6,180,180\n"
+        changed, source, script = edit_script(files, rom, "race_limits.csv", before, before[:-4] + b"7\n")
+    else:
+        before = b"call,record,original,course\n0x4bd5,0x24f6,1,1\n"
+        changed, source, script = edit_script(files, rom, "race_courses.csv", before, before[:-2] + b"2\n")
+    data = bytearray(source.data)
+    data[OFFSET + 12 if timer else OFFSET] = 7 if timer else 1
+    expect("one race byte", script == replace(source, data=bytes(data)), True)
+    return changed
+
+
+def victory_write(files, rom=None):
+    """Add a write before West's victory line, optionally on top of the timer edit."""
+    header = b"call,speaker,message,variable,value\n"
+    row = f"{VICTORY:#x},0xdb,103,{KEY},{VALUE:#x}\n".encode("ascii")
+    changed, source, script = edit_script(files, rom, "before_message.csv", header, header + row)
+    start = len(source.code)
+    expect("extension", (start, len(script.code)), (0x880B, start + 16))
+    expect("unchanged data and metadata", replace(script, code=source.code) == source, True)
+    expect("startup slots", rpg_ws.registrations(script.code), rpg_ws.registrations(source.code))
+    listing = rpg_ws.instructions(script.code)
+    for pc, ins in rpg_ws.instructions(source.code).items():
+        expect("original instruction", listing[pc], replace(ins, value=start) if pc == VICTORY else ins)
+    expect("setter and message", (listing[start + 8].value, listing[start + 13].value), (0x1D41, 0x1AFD))
     return changed
 
 
 class Race(Milestones):
-    def replay(self, course, seconds=180):
+    def replay(self, course, seconds=180, *, write=False):
+        self.write = write
         self.course = course
         self.seconds = seconds
         self.prepare_events()
@@ -84,6 +104,49 @@ class Race(Milestones):
             with self.maps.isolated(), b.case(f"crs01 choice {option}", {0x2835: 1, 0x2837: 0,
                                                                        0x2788: 0, 0x2737: 0, 0x2836: 0}):
                 self.choose(b, script, option)
+        for result in (1, 2, 0):
+            with self.maps.isolated(), b.case(f"crs01 result {result}", {8: result, KEY: 123, 0x2737: 1, 0x2C0F: 0}):
+                self.dialogue(b, script, result)
+
+    def dialogue(self, b, script, result):
+        """Enter the post-race routine. Acknowledge presentation and execute the variable commands."""
+        b.expect(0x4BE2, 0x901, 0x2C0F, start=0x4BDD)
+        b.finish(0)
+        b.expect(0x4BF6, 0x900, 0x2737, 0)
+        b.finish()
+        b.read(0x4BFC, 8, result)
+        before = bytes(self.cpu.mem_read(b.story_save, 0x4AC))
+        lines = {1: ((0x4C21, 100), (VICTORY, 103)), 2: ((0x4C59, 104), (0x4C74, 105)), 0: ()}
+        for speaker, (call, line) in zip((0xCA, 0xDB), lines[result]):
+            for expected in (0x550, 0x552, 0x554, 0xA01):
+                b.results, b.ips = [], []
+                self.until(b.returned, b.dispatch)
+                command, _ = self.command(b.label, script.code, b.vm, b.data)
+                expect("presentation", command, expected)
+                self.cpu.mem_write(b.data + 0x104, bytes(4))
+                self.cpu.reg_write(UC_ARM_REG_R0, 0)
+            args = (speaker, line, 0xFFFFFFFF, 0, 1)
+            if self.write and call == VICTORY:
+                start = len(script.code) - 16
+                b.expect(start + 8, 0x900, KEY, VALUE)
+                expect("redirected call", (call + 3, start) in pairwise(b.ips), True)
+                b.finish()
+                b.results = []
+                self.until(b.returned, b.dispatch)
+                expect("jump to message", (start + 16, 0x1AFD) in pairwise(b.ips), True)
+                b.pending(call, 0x882, *args, entry=start)
+            else:
+                b.expect(call, 0x882, *args)
+            self.cpu.mem_write(b.data + 0x104, bytes(4))
+            self.cpu.reg_write(UC_ARM_REG_R0, 0)
+        b.expect(0x4C79, 0x888, 0)
+        if result:
+            expect("return from West", (0x1B15, lines[result][-1][0] + 3) in pairwise(b.ips), True)
+        expected = bytearray(before)
+        if self.write and result == 1:
+            expected[0xC2:0xC4] = VALUE.to_bytes(2, "little")
+        expect("story bytes at common exit", self.cpu.mem_read(b.story_save, 0x4AC) == expected, True)
+        self.variables({KEY: VALUE if self.write and result == 1 else 123, 8: result, 0x2737: 0})
 
     def choose(self, b, script, option):
         b.expect(0x8762, 0x901, 0x2835, start=0x86E2, argument=8)
@@ -349,13 +412,19 @@ def main():
     edits = parser.add_mutually_exclusive_group()
     edits.add_argument("--rom", type=Path, help="check the course 2 edit from ninja pac")
     edits.add_argument("--limit-rom", type=Path, help="check the seven-second edit from ninja pac")
+    edits.add_argument("--victory-rom", type=Path, help="check the write before message 103")
+    edits.add_argument("--loss-rom", type=Path, help="check that write with the seven-second timer")
     parser.add_argument("--short-finish", action="store_true", help="expect course 1 to finish at road index 120")
     args = parser.parse_args()
     files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
     changed = change_race(files, args.rom.read_bytes() if args.rom else None)
     timed = change_race(files, args.limit_rom.read_bytes() if args.limit_rom else None, timer=True)
+    victory = victory_write(files, args.victory_rom.read_bytes() if args.victory_rom else None)
+    loss = victory_write(timed, args.loss_rom.read_bytes() if args.loss_rom else None)
     for root in args.links:
         Race(root, changed).replay(2)
+        Race(root, victory).replay(1, write=True)
+        Race(root, loss).replay(1, 7, write=True)
         for settings, seconds in ((files, 180), (timed, 7)):
             config = Race(root, settings).replay(1, seconds)
 
@@ -367,7 +436,8 @@ def main():
             check_archive(root, settings[race_road.ARCHIVE], first_course=timer)
         print(f"{root} OK: crs01 courses 1 and 2, no and cancel skip the race, return path preserved, "
               "180 s and 7 s displayed and expired, "
-              f"row 120 {'finishes' if args.short_finish else 'continues'}, story outcomes 1 and 2")
+              f"row 120 {'finishes' if args.short_finish else 'continues'}, story outcomes 1 and 2, "
+              "variable 79 changed only before victory line 103")
 
 
 if __name__ == "__main__":

@@ -30,6 +30,7 @@ COURSE_FIELDS = ["call", "record", "original", "course"]
 LIMIT_FIELDS = ["call", "record", "original", "seconds"]
 MAX_RACE_SECONDS = 59 * 60 + 59  # The elapsed clock saturates before one hour.
 WRITE_FIELDS = ["call", "variable", "value"]
+MESSAGE_FIELDS = ["call", "speaker", "message", "variable", "value"]
 PATH_FIELDS = ["offset", "capacity", "original", "replacement"]
 BACKGROUND = re.compile(rb"([A-Za-z0-9_]{1,240})\x00")
 RESOURCE = re.compile(rb"(data/[A-Za-z0-9_]+(?:\.[a-z0-9]+)?)\x00")
@@ -443,65 +444,111 @@ def build_courses(script: Script, code: bytes, data: bytes, stream: TextIO) -> b
     return build_race_table(script, code, data, stream, limits=False)
 
 
-def wait_sites(code: bytes) -> tuple[int, int, set[int]]:
-    """Locate the original command wrappers and direct near calls to the wait."""
+def message_wrappers(prefix: int) -> tuple[bytes, bytes]:
+    """The five-argument 0x882 command and its four-register shorthand."""
+    # Push BP, DX and SI. Store signed AX, BX, CX, saved DX and the stack argument.
+    full = bytearray.fromhex("55 8b ec 52 56 8b f2")
+    for index, load in enumerate(("", "8b c3", "8b c1", "8b c6", "8b 46 04"), 1):
+        offset = prefix + 4 * index
+        full.extend(bytes.fromhex(load))
+        full.extend(struct.pack("<2sHHH", b"\x99\xa3", offset, 0x1689, offset + 2))
+    result = prefix + 0x104
+    full.extend(struct.pack("<6HBH4s", 0x06C7, prefix, 0x882, 0x06C7, prefix + 2, 0,
+                            0xA1, result, b"\x5e\x5a\x5d\xc3"))
+    # Insert -1 between the line number and CX, pass DX on the stack, then call full.
+    short = bytes.fromhex("51 52 56 8b f1 52 b9 ff ff 8b d6 e8")
+    short += struct.pack("<h4sH4s", -len(full) - len(short) - 2, b"\x83\xc4\x02\xa1", result, b"\x5e\x5a\x59\xc3")
+    return bytes(full), short
+
+
+def write_sites(code: bytes, *, messages: bool) -> tuple[int, int, dict[int, tuple[int, ...]]]:
+    """Map eligible calls to the argument checks required in the insertion table."""
     listing = instructions(code)
     prefix = (len(code) + 1) & 14
 
-    def wrapper(command, *, bx=False):
-        signature = ax_wrapper(prefix, command, bx=bx)
+    def wrapper(signature, command):
         pc = code.find(signature)
         if pc not in listing or code.find(signature, pc + 1) >= 0:
             raise ValueError(f"expected a unique command {command:#x} wrapper")
         return pc
 
-    setter = wrapper(0x900, bx=True)
-    wait = wrapper(0xA01)
+    setter = wrapper(ax_wrapper(prefix, 0x900, bx=True), 0x900)
+    if messages:
+        full, short = message_wrappers(prefix)
+        target = wrapper(full + short, 0x882) + len(full)
+        entries = {row.target for row in registrations(code)}
+        entries.update(ins.value for ins in listing.values() if ins.relative)
+        previous = {ins.end: ins.offset for ins in listing.values()}
+    else:
+        target = wrapper(ax_wrapper(prefix, 0xA01), 0xA01)
     if listing[next(reversed(listing))].text not in ("jmp target16", "jmp target8", "ret"):
         raise ValueError("script could fall through into appended code")
-    sites = {pc for pc, ins in listing.items() if ins.text == "call target16"
-             and ins.value == wait and ins.end == pc + 3 and code[pc] == 0xE8}
-    return setter, wait, sites
+    sites = {}
+    for pc, ins in listing.items():
+        if ins.text != "call target16" or ins.value != target or ins.end != pc + 3 or code[pc] != 0xE8:
+            continue
+        if not messages:
+            sites[pc] = ()
+            continue
+        # A jump into the argument setup could use a different speaker or line.
+        pos = pc
+        for reg in ("dx", "cx", "bx", "ax"):
+            if pos in entries or pos not in previous:
+                break
+            pos = previous[pos]
+            if listing[pos].text == f"mov {reg}, imm16":
+                continue
+            if reg in ("ax", "bx") or listing[pos].text != f"xor {reg}, {reg}":
+                break
+        else:
+            sites[pc] = (listing[pos].value, listing[listing[pos].end].value)
+    return setter, target, sites
 
 
-def insert_writes(template: bytes, code: bytes, stream: TextIO) -> bytes:
-    """Append one 16-byte stub per wait. Preserve the data prefix and original return IP."""
+def wait_sites(code: bytes) -> tuple[int, int, set[int]]:
+    setter, wait, sites = write_sites(code, messages=False)
+    return setter, wait, set(sites)
+
+
+def insert_writes(template: bytes, code: bytes, stream: TextIO, *, messages=False) -> bytes:
+    """Append one 16-byte stub per call. Preserve the data prefix and original return IP."""
+    fields = MESSAGE_FIELDS if messages else WRITE_FIELDS
+    kind = "message" if messages else "wait"
     reader = csv.reader(stream, strict=True)
-    if next(reader, None) != WRITE_FIELDS:
-        raise ValueError(f"expected CSV header {','.join(WRITE_FIELDS)}")
+    if next(reader, None) != fields:
+        raise ValueError(f"expected CSV header {','.join(fields)}")
     rows = list(reader)
     if not rows:
         return code
     if len(code) + 16 * len(rows) > 0x10000:
-        raise ValueError("before_wait.csv exceeds the 16-bit code segment")
-    setter, wait, sites = wait_sites(template)
+        raise ValueError(f"before_{kind}.csv exceeds the 16-bit code segment")
+    setter, target, sites = write_sites(template, messages=messages)
     if code != template:
-        new_setter, new_wait, edited = wait_sites(code)
-        if (setter, wait) != (new_setter, new_wait):
+        new_setter, new_target, edited = write_sites(code, messages=messages)
+        if (setter, target) != (new_setter, new_target):
             raise ValueError("command wrappers moved in code.csv")
-        sites &= edited
+        sites = {pc: args for pc, args in sites.items() if edited.get(pc) == args}
 
     result = bytearray(code)
     for line, row in enumerate(rows, 2):
         try:
-            if len(row) != 3:
-                raise ValueError("expected three columns")
-            call, key, value = (int(cell, 0) for cell in row)
-            if call not in sites:
-                raise ValueError(f"expected an unchanged, non-duplicate wait call at {call:#x}")
-            sites.remove(call)
+            if len(row) != len(fields):
+                raise ValueError("expected five columns" if messages else "expected three columns")
+            call, *args, key, value = (int(cell, 0) for cell in row)
+            if sites.pop(call, None) != tuple(args):
+                raise ValueError(f"expected an unchanged, non-duplicate {kind} call at {call:#x}")
             if not 0 <= key < 80 or not -32767 <= value <= 32767:
                 raise ValueError("expected variable 0..79 and value -32767..32767")
         except ValueError as error:
-            raise ValueError(f"before_wait.csv line {line}: {error}") from error
+            raise ValueError(f"before_{kind}.csv line {line}: {error}") from error
 
-        # Redirect CALL. Save AX (duration) and BX, set the variable, restore BX/AX
-        # and jump to the wait wrapper. Its RET still resumes after the original CALL.
+        # The setter preserves DX and leaves CX alone. Save AX/BX, then tail
+        # jump to the original wrapper so its RET still resumes after the CALL.
         start = len(result)
         struct.pack_into("<H", result, call + 1, (start - call - 3) & 0xFFFF)
         result.extend(struct.pack(
             "<3sHBhBH3sH", b"\x50\x53\xb8", key, 0xBB, value, 0xE8,
-            (setter - start - 11) & 0xFFFF, b"\x5b\x58\xe9", (wait - start - 16) & 0xFFFF,
+            (setter - start - 11) & 0xFFFF, b"\x5b\x58\xe9", (target - start - 16) & 0xFFFF,
         ))
     return bytes(result)
 
@@ -800,7 +847,7 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
     tree = source.is_dir()
     supplemental = paths_only or labels_only or backgrounds_only
     files = ("code.csv", "data.bin", "paths.csv", "label.csv", "backgrounds.csv", "before_wait.csv",
-             "race_courses.csv", "race_limits.csv")
+             "before_message.csv", "race_courses.csv", "race_limits.csv")
     if paths_only:
         files = ("paths.csv",)
     elif labels_only:
@@ -838,8 +885,9 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
                 writer = csv.writer(stream, lineterminator="\n")
                 writer.writerow(FIELDS)
                 writer.writerows(ins.row() for ins in listing.values())
-            with (folder / "before_wait.csv").open("x", encoding="utf-8", newline="") as stream:
-                csv.writer(stream, lineterminator="\n").writerow(WRITE_FIELDS)
+            for name, header in (("before_wait.csv", WRITE_FIELDS), ("before_message.csv", MESSAGE_FIELDS)):
+                with (folder / name).open("x", encoding="utf-8", newline="") as stream:
+                    csv.writer(stream, lineterminator="\n").writerow(header)
             with (folder / "data.bin").open("xb") as stream:
                 stream.write(script.data)
         for name, fields, rows in (
@@ -873,9 +921,10 @@ def build(template: Path, folder: Path, output: Path) -> None:
     label = folder / "label.csv"
     backgrounds = folder / "backgrounds.csv"
     writes = folder / "before_wait.csv"
+    messages = folder / "before_message.csv"
     courses = folder / "race_courses.csv"
     limits = folder / "race_limits.csv"
-    inputs = (template, listing, binary, paths, label, backgrounds, writes, courses, limits)
+    inputs = (template, listing, binary, paths, label, backgrounds, writes, messages, courses, limits)
     if output.exists() and any(output.samefile(p) for p in inputs if p.exists()):
         raise ValueError("output would overwrite an input")
     script = parse(template.read_bytes())
@@ -902,6 +951,9 @@ def build(template: Path, folder: Path, output: Path) -> None:
     if writes.exists():
         with writes.open(encoding="utf-8-sig", newline="") as stream:
             code = insert_writes(script.code, code, stream)
+    if messages.exists():
+        with messages.open(encoding="utf-8-sig", newline="") as stream:
+            code = insert_writes(script.code, code, stream, messages=True)
     blob = Script(script.source, script.unk_34, code, data).pack()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(blob)
@@ -922,6 +974,8 @@ def main() -> None:
     variables.add_argument("source", type=Path)
     waits = commands.add_parser("waits", help="list direct wait calls for before_wait.csv")
     waits.add_argument("source", type=Path)
+    messages = commands.add_parser("messages", help="list literal dialogue calls for before_message.csv")
+    messages.add_argument("source", type=Path)
     dump = commands.add_parser("export", help="split one script or a directory tree")
     dump.add_argument("source", type=Path)
     dump.add_argument("output", type=Path)
@@ -954,6 +1008,11 @@ def main() -> None:
         list_map_releases(args.source, sys.stdout)
     elif args.command == "variables":
         list_variables(args.source, sys.stdout)
+    elif args.command == "messages":
+        _, _, calls = write_sites(parse(args.source.read_bytes()).code, messages=True)
+        print("call,speaker,message")
+        for call, (speaker, message) in calls.items():
+            print(f"0x{call:04x},{speaker:#x},{message}")
     elif args.command == "waits":
         _, _, calls = wait_sites(parse(args.source.read_bytes()).code)
         print("call")

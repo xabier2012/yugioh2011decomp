@@ -181,7 +181,8 @@ def output_error(job, output):
     elif job.links:
         markers = {
             "story_race": "crs01 courses 1 and 2, no and cancel skip the race, return path preserved, "
-                          "180 s and 7 s displayed and expired, row 120 continues, story outcomes 1 and 2",
+                          "180 s and 7 s displayed and expired, row 120 continues, story outcomes 1 and 2, "
+                          "variable 79 changed only before victory line 103",
             "race_edge": "slot 5 row 35, off-road rejection, row 10 after widening, 42 links",
             "story_writes": "variable 79 restored from the credits save",
             "duel_ai": "Narumi activates Fossil Dig from slot 4, local side waits, hand searches and signed levels, "

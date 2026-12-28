@@ -614,6 +614,80 @@ def test_wait_conflicts_and_bounds():
         ws.insert_writes(code, code, writes("0x143,1,1\n" * 4096))
 
 
+def dialogue_code():
+    code = bytearray(startup_code())
+    code[0x40:0x64] = ws.ax_wrapper(4, 0x900, bx=True)
+    code[0x70:0xD3] = bytes.fromhex(
+        "558bec52568bf2 99a3080089160a00 8bc399a30c0089160e00 8bc199a3100089161200 "
+        "8bc699a3140089161600 8b460499a3180089161a00 c70604008208 c70606000000 "
+        "a108015e5a5dc3 5152568bf152b9ffff8bd6e8a7ff83c402a108015e5a59c3"
+    )
+    code[0x10:0x1E] = bytes.fromhex("b8db00 bb6700 33c9 ba0100 e89d00")
+    code[0x20:0x2D] = bytes.fromhex("b8ca00 bb6800 33c9 33d2 e88e00")
+    code.extend(ws.ax_wrapper(4, 0xA01) + b"\x90" * 5 + b"\xc3")
+    code[0x30:0x36] = bytes.fromhex("b81000 e8ee00")
+    return bytes(code)
+
+
+def messages(rows):
+    return io.StringIO("call,speaker,message,variable,value\n" + rows)
+
+
+def test_combined_dialogue_and_wait(tmp_path):
+    code = dialogue_code()
+    assert ws.write_sites(code, messages=True) == (0x40, 0xBB, {0x1B: (219, 103), 0x2A: (202, 104)})
+    source, folder, output = tmp_path / "test.lzws", tmp_path / "edit", tmp_path / "out"
+    source.write_bytes(ws.Script(SCRIPT.source, 0, code, SCRIPT.data).pack())
+    ws.export(source, folder)
+    table = folder / "before_message.csv"
+    header = table.read_bytes()
+    assert header == b"call,speaker,message,variable,value\n"
+    with pytest.raises(ValueError, match="overwrite"):
+        ws.build(source, folder, table)
+    table.write_bytes(header + b"0x1b,0xdb,103,79,32767\n0x2a,202,104,0,-1\n")
+    wait = folder / "before_wait.csv"
+    wait.write_bytes(wait.read_bytes() + b"0x33,1,123\n")
+    ws.build(source, folder, output)
+    edited = ws.parse(output.read_bytes()).code
+    assert len(edited) == len(code) + 48
+    listing = ws.instructions(edited)
+    for i, (pc, target) in enumerate(((0x33, 0x124), (0x1B, 0xBB), (0x2A, 0xBB))):
+        start = len(code) + 16 * i
+        assert listing[pc].value == start
+        assert listing[start + 8].value == 0x40
+        assert listing[start + 13].value == target
+    table.unlink()
+    wait.unlink()
+    ws.build(source, folder, output)
+    assert source.read_bytes() == output.read_bytes()
+
+
+@pytest.mark.parametrize("row, error", [
+    ("0x1b,79,1", "five columns"), ("0x1b,219,103,79,1\n27,219,103,79,2", "duplicate"),
+    ("0x1b,219,105,79,1", "message call"), ("0x1b,218,103,79,1", "message call"),
+    ("0x33,219,103,79,1", "message call"), ("0x1b,219,103,80,1", "variable"),
+    ("0x1b,219,103,79,-32768", "value"),
+])
+def test_bad_before_message_rows(row, error):
+    code = dialogue_code()
+    with pytest.raises(ValueError, match=error):
+        ws.insert_writes(code, code, messages(row), messages=True)
+
+
+@pytest.mark.parametrize("pos, change, error", [
+    (0x14, "68", "unchanged"), (0x1C, "b500", "unchanged"),
+    (0x0C, "eb05", "unchanged"), (0x113, "1b00", "unchanged"),
+    (0xAC, "83", "wrapper"), (0xC2, "00", "wrapper"),
+])
+def test_dialogue_conflicts(pos, change, error):
+    code = dialogue_code()
+    edited = bytearray(code)
+    data = bytes.fromhex(change)
+    edited[pos:pos + len(data)] = data
+    with pytest.raises(ValueError, match=error):
+        ws.insert_writes(code, bytes(edited), messages("0x1b,219,103,79,1"), messages=True)
+
+
 def test_directory_and_pac_rebuild(tmp_path):
     root = tmp_path / "extract"
     source = root / "RPG_SCRIPT_J" / "test.lzws"

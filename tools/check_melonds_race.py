@@ -16,8 +16,17 @@ from check_melonds_exchange import KEYS, NOTICE, STEPS, STORY, YES, press
 from check_melonds_title import FIRMWARE, HEIGHT, WIDTH, run_window
 from check_race_edge import make_edits
 from check_rpg_paths import Replay
-from check_story_race import change_race
-from check_story_save import LOCK, StorySave
+from check_story_race import KEY, VALUE, change_race, victory_write
+from check_story_save import (
+    DIR_SIZE,
+    DIRECTORIES,
+    LOCK,
+    PROFILE_SIZE,
+    PROFILES,
+    STORIES,
+    STORY_SIZE,
+    StorySave,
+)
 
 # The area above the moving rider marker is fixed during the first straight.
 MAP = (74, 213, 251, 320)
@@ -78,7 +87,37 @@ def check_limit(screen, seconds):
     expect("time limit", orange, {180: 0x6B848569, 7: 0x1DAB28F5}[seconds])
 
 
-def play(root, course, moved, seconds, finish):
+def verify_save(link, data, expected):
+    """Load the field save in a fresh linked ARM instance with cartridge transfers intercepted."""
+    with ExitStack() as hooks:
+        cart = StorySave(Replay(link), hooks)
+        cart.store(cart.addr["gSaveLockId"], LOCK)
+        cart.store(cart.profile + 0x2438, 1 << 8)
+        expect("cartridge length", len(data), len(cart.backup))
+        cart.backup[:] = data
+        cart.call("Save_SetVariable", KEY, 123)
+        expect("load after race", cart.call("Save_Load"), 1)
+        expect("normal load", cart.word(cart.addr["gSaveLoadState"]), 1)
+        expect("field save reads", cart.transfers, [
+            ("read", DIRECTORIES[0], DIR_SIZE), ("read", DIRECTORIES[1], DIR_SIZE),
+            ("read", PROFILES[1], PROFILE_SIZE), ("read", STORIES[0], STORY_SIZE),
+        ])
+        expect("saved map", cart.cpu.mem_read(cart.story + 4, 14), b"data/hom01.ws\0")
+        for key in (1, 0x2837, 0x2838):
+            expect(f"field variable {key:#x}", cart.call("Save_GetVariable", key), 1)
+        expect("saved victory variable", cart.call("Save_GetVariable", KEY), expected)
+
+
+def at_save_point(screen):
+    """Allow a few frames of walking variance around the pink player marker."""
+    if zlib.crc32(screen.crop((153, 11, 245, 48)).tobytes()) != 0x76C170F0:
+        return False
+    pixels = screen.load()
+    return any(all(pixels[x + dx, y + dy] == (251, 65, 227) for dx in (0, 1) for dy in (0, 1))
+               for x in range(176, 186) for y in range(60, 69))
+
+
+def play(root, course, moved, seconds, finish, *, save=False, resume=False):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
     left = right = 0
@@ -107,7 +146,7 @@ def play(root, course, moved, seconds, finish):
                 advance(0.7)
             elif crc(STORY) == STEPS[4][2] and crc((55, 197, 196, 211)) == 0x515D3645:
                 advance(1.5)
-                phase = "Crash Town"
+                phase = "resume hom01" if resume else "Crash Town"
         elif phase == "Crash Town":
             if crc((0, 0, WIDTH, 110)) == 0x43F0B934:
                 time.sleep(0.7)
@@ -165,9 +204,33 @@ def play(root, course, moved, seconds, finish):
                 phase = "next day"
         elif phase == "next day":
             if crc((6, 136, 188, 183)) == 0xA2EF45B5:
-                return distance
-            if time.monotonic() - last > 0.8:
+                if not save:
+                    return distance
+                advance(0.5)
+                phase = "hom01"
+            elif time.monotonic() - last > 0.8:
                 advance(0.1)
+        elif phase == "hom01":
+            if crc((153, 11, 245, 97)) == 0x5630B6FD:
+                time.sleep(0.5)
+                press(user, hwnd, "Down", 20 / 60)
+                time.sleep(0.3)
+                press(user, hwnd, "Left", 30 / 60)
+                advance(0.5)
+                phase = "Save"
+            elif time.monotonic() - last > 1.0:
+                advance(0.1)
+        elif phase == "Save":
+            if crc((53, 198, 200, 209)) == 0xA3D6FE70 and crc(YES) == 0x9DE305A1:
+                advance(0.5)
+                phase = "Data saved"
+        elif phase == "Data saved":
+            if crc((10, 138, 72, 148)) == 0x1A7FC47A:
+                time.sleep(1.0)
+                return distance
+        elif phase == "resume hom01":
+            if at_save_point(screen):
+                return True
         elif crc(MAP) == outline:
             pixels = screen.load()
             x = rider(pixels)
@@ -192,30 +255,39 @@ def play(root, course, moved, seconds, finish):
                 distance = travel
                 phase = "timeout" if seconds == 7 else "eight seconds"
 
-    travel = run_window(root, 150 if finish else 110, inspect)
+    timeout = 210 if save else 150 if finish else 110
+    travel = run_window(root, timeout, inspect)
     if travel is None:
         raise SystemExit(f"timeout waiting for {phase} on course {course}")
+    if resume:
+        return
     if course == 1 and (left > 120, right > 120) != (moved, not moved):
         raise SystemExit(f"unexpected surface patch for moved={moved}: left {left}, right {right}")
     return travel, left, right
 
 
-def check(emulator, link, rom, course, moved=False, seconds=None, finish=None):
+def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *, saved_value=None):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
         shutil.copyfile(rom, root / "test.nds")
         (root / "melonDS.toml").write_text(
-            "LimitFPS = true\n[Instance0]\n[Instance0.Keyboard]\nA = 88\nRight = 68\n"
+            "LimitFPS = true\n[Instance0]\n[Instance0.Keyboard]\nA = 88\nRight = 68\nDown = 83\nLeft = 74\n"
             f"[Instance0.Firmware]\nLanguage = {FIRMWARE.index('EN')}\n", encoding="ascii",
         )
         (root / "test.sav").write_bytes(start(link))
-        travel, left, right = play(root, course, moved, seconds, finish)
+        save = saved_value is not None
+        travel, left, right = play(root, course, moved, seconds, finish, save=save)
+        if save:
+            verify_save(link, (root / "test.sav").read_bytes(), saved_value)
+            play(root, course, moved, seconds, finish, resume=True)
     patch = f", patch pixels left {left}, right {right}" if course == 1 else ""
     if finish:
         patch += ", Toru and West victory dialogue and next day"
     elif seconds:
         patch += ", 7 s timeout, loss dialogue and next day" if seconds == 7 else ", 180 s limit, still racing at 8 s"
+    if save:
+        patch += f", saved variable 79 = {saved_value:#x}, Continue at hom01 save point"
     print(f"{link} melonDS OK: Toru, course {course}, rider advanced {travel} pixels{patch}", flush=True)
 
 
@@ -228,6 +300,8 @@ def main():
     edits.add_argument("--course-rom", type=Path, help="also drive with the crs01 selector set to course 2")
     edits.add_argument("--limit-rom", type=Path, help="compare 180 seconds with a seven-second timeout")
     edits.add_argument("--finish-link", type=Path, help="compare the original straight with a row 120 finish")
+    edits.add_argument("--victory-rom", type=Path, help="compare saves after two row 120 wins, with and without a write")
+    edits.add_argument("--loss-rom", type=Path, help="save after losing with the same write and a seven-second timer")
     args = parser.parse_args()
     base = args.link / "yugioh2011_eur.nds"
     files = pac.nitrofs_files(base.read_bytes())
@@ -242,6 +316,15 @@ def main():
         change_race(files, args.course_rom.read_bytes())
     elif args.limit_rom:
         change_race(files, args.limit_rom.read_bytes(), timer=True)
+    if args.victory_rom:
+        victory_write(files, args.victory_rom.read_bytes())
+        check(args.emulator, args.link, base, 1, seconds=180, finish=True, saved_value=0)
+        check(args.emulator, args.link, args.victory_rom, 1, seconds=180, finish=True, saved_value=VALUE)
+        return
+    if args.loss_rom:
+        victory_write(change_race(files, timer=True), args.loss_rom.read_bytes())
+        check(args.emulator, args.link, args.loss_rom, 1, seconds=7, saved_value=0)
+        return
     if args.finish_link:
         modified = args.finish_link / "yugioh2011_eur.nds"
         expect("unchanged race files", pac.nitrofs_files(modified.read_bytes()) == files, True)

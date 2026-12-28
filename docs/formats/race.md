@@ -222,8 +222,9 @@ minimap pixels. In the edited race the rider advances 33 pixels, then
 the scene returns to Toru. The check requires Toru's line 100 and
 West's line 103 before the next day. The [timeout](rpg_ws.md#change-a-story-time-limit)
 instead leads to line 104. Reaching the next day alone cannot distinguish
-the results. This check covers the shortened race through the dialogue,
-leaving an unmodified full lap and later saving open.
+the results. To follow both outcomes through Save and Continue, try the
+[victory write](rpg_ws.md#save-a-victory-variable) with the shortened race.
+An unmodified full lap remains open.
 
 To check the timeout with the new finish still in place, use the
 [seven-second CSV edit](rpg_ws.md#change-a-story-time-limit) as well.

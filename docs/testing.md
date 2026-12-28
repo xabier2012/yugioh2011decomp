@@ -86,6 +86,9 @@ Use `--direct-only` on the [addressed assignment edit](arm9_main.md#accept-only-
 to compare recipients before and after a reset. For the [duel data edit](arm9_main.md#route-one-duel-message-to-a-single-peer),
 use `--tag4-peer2` on the edited link only. The test drives one parent
 and two clients through the sender, queues and overlay 7 receiver.
+For [menu replies](arm9_main.md#ignore-invalid-duel-replies), use
+`python tools/check_link_queue.py build/eur --duel-menu` to skip
+unrelated queue tests. Add `--strict-reply` only on the edited link.
 In a full run,
 `--first link_queue.eur` only changes the order of the five batches
 covering 19 links. The baseline accepts broadcast assignments and

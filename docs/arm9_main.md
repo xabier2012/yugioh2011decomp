@@ -890,15 +890,64 @@ and tag filters, session slot mapping and queue removal. Additional
 test headers isolate the wrong destination and local sender cases.
 
 For the [overlay 7 check](code_progress.md#link-duel-messages), each
-client uses a separate two-player setup. A synthetic command 4 sets
-a value and a flag only on the receiving clients. No live radio,
-synchronized multiplayer session or visible menu change was tested.
+client uses a separate two-player setup. Only the addressed client
+applies the [duel reply](#ignore-invalid-duel-replies). The radio is simulated.
 The example grows `Link_SendData` from 122 to 142 bytes. The receive
 loop moves 20 bytes and the overlay 7 handler moves 32 bytes.
 
 Restore the single `return Link_BroadcastData(state, tag, payload, size, sender);`
 inside the branch. Run `ninja sha1 mod` and repeat the original check
 on `build/eur/mod` without the flag.
+
+#### Ignore invalid duel replies
+
+The prompt in overlay 7 asks about a duel (GAME 1627) or a rematch
+(GAME 7502). The caller at 0x0214EE74 sends tag 4 and four halfwords.
+The first is command 4. The second is 1 minus the dialog selection,
+so 1 accepts and 0 declines. The third is the low half of the profile
+value at +0xC4. The sender leaves the fourth untouched.
+
+In the original two-player menu, any nonzero answer counts as acceptance.
+To leave the menu waiting for a valid reply, start with `ninja sha1` and
+`python tools/check_link_queue.py build/eur --duel-menu`. Change only
+the `MENU_REPLY` case in [DuelMenu_ReceiveMessages](../src/ov007/duel_messages.c).
+
+```c
+        case MENU_REPLY:
+            if (data[1] > 1) {
+                break;
+            }
+            messages->hasReply = TRUE;
+            messages->accepted = data[1];
+            break;
+```
+
+```sh
+ninja mod
+python tools/check_link_queue.py build/eur/mod --duel-menu --strict-reply
+```
+
+| Reply while waiting with the local prompt closed | Original | Edited |
+| --- | --- | --- |
+| 0 | Request the opponent departure notice (GAME 1628) on the next update | Same |
+| 1 | Clear the waiting state and timer | Same |
+| 2, 0x1234 or 0xFFFF | Clear the waiting state and timer | Consume the message and keep waiting |
+| Partner missing | Leave the message queued | Same |
+
+The test runs the sender, queues, receiver and decision in ARM. It
+intercepts rendering, the separate menu phase handler, text lookup
+and dialog opening. It checks the notice ID and arguments. There is
+no screen capture or live wireless session. The invalid values are
+synthetic. The guard does not validate packet lengths, prevent earlier
+profile updates or add a retry. A missing follow-up can leave the
+menu waiting indefinitely.
+
+The receiver grows from 616 to 620 bytes. To combine this with the
+[peer 2 edit](#route-one-duel-message-to-a-single-peer), apply both,
+run `ninja mod` and add `--tag4-peer2` to the edited check. The receiver
+moves from 0x021538D4 to 0x021538F4 and the first sender to 0x02153B60.
+Remove the guard and any routing edit, run `ninja sha1 mod` and repeat
+the check on `build/eur/mod` with only `--duel-menu`.
 
 #### Preserve unread messages at exact capacity
 

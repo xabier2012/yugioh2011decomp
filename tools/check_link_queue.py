@@ -388,7 +388,79 @@ class Receiver(Registration):
         return trace
 
 
-def data_delivery(root, directed):
+class DuelMenu:
+    """Run the menu's packet and decision paths without the rest of the scene."""
+
+    def __init__(self, machine, overlay):
+        self.machine = machine
+        self.work = machine.addr["sDuelMenu"]
+        self.dialog = machine.addr["sDuelMenuDialog"]
+        self.state = machine.addr["sDuelMessages"]
+        self.events = []
+        machine.cpu.mem_write(machine.addr["func_ov007_0214c840"], overlay)
+        machine.cpu.mem_map(0x04001000, 0x1000)
+        machine.store(machine.addr["gDuelSetup"] + 0xBC, 0)
+        machine.store(machine.addr["data_02122918"], 0)
+        for name in ("func_ov001_021436d4", "func_ov007_02154320", "func_ov007_0214f300",
+                     "GameText_Get", "func_ov007_02154840"):
+            pc = machine.addr[name]
+            machine.cpu.hook_add(UC_HOOK_CODE, self.stub, name, begin=pc, end=pc)
+
+    def stub(self, cpu, pc, size, name):
+        result = 0
+        if name == "GameText_Get":
+            self.events.append(("text", cpu.reg_read(ARGS[0])))
+            result = BUFFER
+        elif name == "func_ov007_02154840":
+            self.events.append(("open", *(cpu.reg_read(reg) for reg in ARGS[:3])))
+        cpu.reg_write(ARGS[0], result)
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    def reset(self):
+        m = self.machine
+        self.events.clear()
+        m.cpu.mem_write(self.work, bytes(0x9E8))
+        m.cpu.mem_write(self.state + 0x4C, bytes(0x38))
+        m.store(self.dialog + 4, 0)
+        m.store(self.work + 0x970, 1)
+        m.store(self.work + 0x980, 7)
+        m.store(self.work + 0x9DC, 1)
+
+    def update(self):
+        return self.machine.call("DuelMenu_Update", self.work, thumb=False)
+
+    def reply(self, selection):
+        self.reset()
+        m = self.machine
+        # Skip the phase dispatcher on the sender and complete its local prompt.
+        m.store(self.work + 0x9DC, 3)
+        m.store(self.dialog + 0xC, selection)
+        m.store(self.work + 0x96C, 1)
+        expect("local exit", self.update(), selection)
+        expect("local prompt consumed", m.words(self.work + 0x96C, 1), (0,))
+        expect("local acceptance", m.words(self.state + 0x4C, 1), (1 - selection,))
+
+    def check_reply(self, value, delivered, strict):
+        self.reset()
+        m = self.machine
+        applied = delivered and (not strict or value <= 1)
+        expect("update", self.update(), 0)
+        expect("queue drained", m.call("Link_CountQueuedRecords", 0), 0)
+        expect("received", m.cpu.mem_read(self.work + 0x9E5, 1), bytes([delivered]))
+        expect("reply", m.words(self.state + 0x60, 1), (value if applied else 0,))
+        expect("reply flag", m.words(self.state + 0x70, 1), (int(applied),))
+        phase = (0 if value else 2) if applied else 1
+        expect("menu phase", m.words(self.work + 0x970, 1), (phase,))
+        expect("wait timer", m.words(self.work + 0x980, 1), (0 if phase == 0 else 7,))
+        expect("no early dialog", self.events, [])
+        if phase == 2:
+            expect("notice", self.update(), 0)
+            expect("opponent left", self.events, [("text", 0x65C), ("open", self.dialog, 1, BUFFER)])
+            expect("notice phase", m.words(self.work + 0x96C, 2), (1, 3))
+            expect("notice dismissed", self.update(), 1)
+
+
+def data_delivery(root, directed, strict):
     """Run a parent and two children through the duel API with simulated SDK port events."""
     tx, first, second = Sender(root), Receiver(root), Receiver(root)
     children = (first, second)
@@ -439,7 +511,6 @@ def data_delivery(root, directed):
     sequence = 2
 
     def send(target, tag, body):
-        nonlocal sequence
         tx.cpu.mem_write(BUFFER, body)
         if target == 4:
             expect("duel broadcast", tx.call("LinkDuel_Broadcast", tag, BUFFER, len(body)), 1)
@@ -447,6 +518,10 @@ def data_delivery(root, directed):
             expect("direct data", tx.call("Link_Send", target, tag, BUFFER, len(body)), 1)
         # The queue owns a copy. Both children see the same packed buffer.
         tx.cpu.mem_write(BUFFER, bytes(len(body)))
+        return packed(target, tag, body)
+
+    def packed(target, tag, body):
+        nonlocal sequence
         if directed and target == 4 and tag == 4:
             target = 2
         options = (2, 3) if target == 4 else (target + 1,)
@@ -490,29 +565,88 @@ def data_delivery(root, directed):
         expect("held before filtering", first.call("Link_CountQueuedRecords", 0), 1)
         read(first, 4, b"", 0)
 
-    # Each client now runs the overlay 7 receiver in an isolated two-player setup.
-    # A missing partner blocks the parser without consuming the record.
-    send(4, 4, struct.pack("<4H", 4, 0x1234, 0, 0))
+    # Each child uses its own two-player setup. A missing partner blocks
+    # the parser without consuming the record.
     overlay = (root / "build/arm9_ov007.bin").read_bytes()
-    for peer, rx in enumerate(children, 1):
-        rx.cpu.mem_write(rx.addr["func_ov007_0214c840"], overlay)
-        rx.store(rx.addr["gDuelSetup"] + 0xBC, 0)
-        rx.store(rx.addr["data_02122918"], 0)
-        result = rx.addr["data_ov007_0215f5d8"]
-        work = BUFFER + 0x1000
-        rx.cpu.mem_write(work, bytes(0xA00))
-        rx.cpu.mem_write(result + 0x54, bytes(0x28))
+    parent = DuelMenu(tx, overlay)
+    menus = [DuelMenu(rx, overlay) for rx in children]
+    send(4, 4, struct.pack("<4H", 4, 0x1234, 0, 0))
+    for peer, menu in enumerate(menus, 1):
+        rx = menu.machine
+        menu.reset()
         rx.store(msg + 4, 1, 0, 0, 0)
         pending = int(not directed or peer == 2)
-        expect("missing partner", rx.call("func_ov007_021538d4", work, thumb=False), 0)
+        expect("missing partner", rx.call("DuelMenu_ReceiveMessages", menu.work, thumb=False), 0)
         expect("held record", rx.call("Link_CountQueuedRecords", 0), pending)
         rx.store(msg + 4 + 4 * peer, 1)
-        expect("duel parser", rx.call("func_ov007_021538d4", work, thumb=False), 1)
-        expect("consumed", rx.call("Link_CountQueuedRecords", 0), 0)
-        expect("message flag", rx.cpu.mem_read(work + 0x9E5, 1), bytes([pending]))
+        menu.check_reply(0x1234, pending, strict)
         fields = [0] * 10
-        fields[3], fields[7] = 0x1234 * pending, pending
-        expect("command 4 writes", rx.words(result + 0x54, 10), tuple(fields))
+        if not strict:
+            fields[3], fields[7] = 0x1234 * pending, pending
+        expect("command 4 writes", rx.words(menu.state + 0x54, 10), tuple(fields))
+
+    for value in (2, 0xFFFF):
+        send(4, 4, struct.pack("<4H", 4, value, 0, 0))
+        for peer, menu in enumerate(menus, 1):
+            menu.check_reply(value, not directed or peer == 2, strict)
+
+    # Capture the opaque fourth halfword at the broadcast boundary. It is
+    # part of the transfer even though these senders never initialize it.
+    tails = []
+
+    def observe(cpu, pc, size, data):
+        tails.append(bytes(cpu.mem_read(cpu.reg_read(ARGS[1]) + 6, 2)))
+
+    pc = tx.addr["LinkDuel_Broadcast"]
+    tx.cpu.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc)
+    tx.store(tx.addr["gSaveProfile"] + 0xC4, 0xABCD7654)
+
+    def transfer(command, value):
+        expect("one broadcast", len(tails), 1)
+        packed(4, 4, struct.pack("<3H", command, value, 0x7654) + tails.pop())
+
+    for selection in (0, 1):
+        parent.reply(selection)
+        transfer(4, 1 - selection)
+        for peer, menu in enumerate(menus, 1):
+            menu.check_reply(1 - selection, not directed or peer == 2, strict)
+
+    for slot in (2, 1, 0):
+        tx.store(tx.addr["gDuelSetup"] + 0x464, slot)
+        expect("choice", tx.call("DuelMenu_SendChoice", parent.work, 0, slot, thumb=False), 1)
+        if slot == 2:
+            expect("excluded slot", tx.call("LinkSendQueue_HasPending", queue), 0)
+            continue
+        transfer(1 + slot, 0)
+        for peer, menu in enumerate(menus, 1):
+            menu.reset()
+            rx = menu.machine
+            expect("read choice", rx.call("DuelMenu_ReceiveMessages", menu.work, thumb=False), 1)
+            received = int(not directed or peer == 2)
+            expect("inverted choice", rx.words(menu.state + 0x58, 1), (received,))
+            expect("confirmation", rx.words(menu.state + 0x68, 1), (slot * received,))
+    expect("ready", tx.call("DuelMenu_SendReady", parent.work, thumb=False), 1)
+    transfer(3, 0)
+    for peer, menu in enumerate(menus, 1):
+        rx = menu.machine
+        expect("read ready", rx.call("DuelMenu_ReceiveMessages", menu.work, thumb=False), 1)
+        expect("ready flag", rx.words(menu.state + 0x6C, 1), (int(not directed or peer == 2),))
+
+    # Synthetic roster only. Session slot 1 maps to peer 0, the parent.
+    # This branch counts ready records but does not apply two-player replies.
+    first.store(msg + 4, 1, 1, 1, 1)
+    first.store(first.addr["gDuelSetup"] + 0xBC, 1)
+    first.store(first.addr["gDuelSetup"] + 0x464, 0)
+    menu = menus[0]
+    menu.reset()
+    first.store(menu.state + 0x164, 0)
+    for count, command in enumerate((4, 3, 3, 3)):
+        send(1, 4, struct.pack("<4H", command, 1, 0, 0))
+        expect("roster parser", first.call("DuelMenu_ReceiveMessages", menu.work, thumb=False), 1)
+        expect("roster drained", first.call("Link_CountQueuedRecords", 0), 0)
+        expect("no reply flag", first.words(menu.state + 0x70, 1), (0,))
+        expect("ready count", first.words(menu.state + 0x164, 1), (count,))
+        expect("ready threshold", first.words(menu.state + 0x6C, 1), (int(count == 3),))
     for machine in (tx, *children):
         machine.retire_task()
 
@@ -641,8 +775,17 @@ def main():
     parser.add_argument("--guard", action="store_true", help="expect rejection at exact capacity with read at zero")
     parser.add_argument("--direct-only", action="store_true", help="expect only addressed type 0x10 assignments")
     parser.add_argument("--tag4-peer2", action="store_true", help="expect parent tag 4 broadcasts only at peer 2")
+    parser.add_argument("--strict-reply", action="store_true", help="ignore duel replies other than 0 and 1")
+    parser.add_argument("--duel-menu", action="store_true", help="run only duel message delivery and menu checks")
     args = parser.parse_args()
+    if args.duel_menu and (args.guard or args.direct_only):
+        parser.error("--duel-menu skips the capacity and assignment checks")
     for root in args.links:
+        if args.duel_menu:
+            data_delivery(root, args.tag4_peer2, args.strict_reply)
+            print(f"{root} OK: duel menu, {'peer 2' if args.tag4_peer2 else 'both children'}, "
+                  f"{'strict' if args.strict_reply else 'original'} replies")
+            continue
         check_send(root)
         check_serial(root)
         check_receive(root, args.guard)
@@ -651,12 +794,13 @@ def main():
         for target in (2, 3, 4):
             first_delivery(root, target, args.direct_only)
         full_ring(root, args.guard)
-        data_delivery(root, args.tag4_peer2)
+        data_delivery(root, args.tag4_peer2, args.strict_reply)
         result = "preserved" if args.guard else "hidden"
         print(f"{root} OK: send fragments, serial reassembly, receive wrap, two control targets, "
               f"assignment {result} at exact capacity, "
               f"targets 1..4 ({'direct only' if args.direct_only else 'broadcast accepted'}), "
-              f"duel tag 4 to {'peer 2' if args.tag4_peer2 else 'both children'}")
+              f"duel tag 4 to {'peer 2' if args.tag4_peer2 else 'both children'}, "
+              f"menu replies {'strict' if args.strict_reply else 'original'}")
 
 
 if __name__ == "__main__":

@@ -165,7 +165,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x02335830–0x02335A84, 0x02346CA0–0x02346FA8, 0x023804D0–0x0238059C | Game | [Rule lookup and callback dispatch](#ai-rule-lists), scanning and candidate stack operations. |
 | Overlay 6 | 0x02156B88–0x02156E90, 0x02159C70–0x02159C9C, 0x02159CC4–0x02159CE4, 0x02164D18–0x02164FD4 | Game | [Duelist export](#duelist-transfers), record and deck tables and slot indices. |
 | Overlay 6 | 0x021574E4–0x02157FA8, 0x0215A350–0x0215ADFC, 0x021883C4–0x0218861C | Game | [Paired and profile deck checks](shift.md#deck-checks-in-overlay-6) call the list validator from three ARM functions. |
-| Overlay 7 | 0x021538D4–0x02153B3C, 0x0215463C–0x02154660 | Game | [Duel message receiver and two connection checks](#link-duel-messages), 652 bytes in original objects. |
+| Overlay 7 | 0x0214EAB8–0x0214EF50, 0x021538D4–0x02153C38, 0x0215463C–0x02154660 | Game | [Duel menu update, message exchange and connection checks](#link-duel-messages). The receiver and two senders link from C. |
 | Overlay 7 | 0x0215AD70–0x0215AF8C | Game | [Duelist import](#duelist-transfers) with an optional named deck. |
 | Overlay 13 | 0x0214EA58–0x0214EB28, 0x02151688–0x02151798 | Game | Gender selection and four preview routines read [duelist colors](#duelist-colors) for the profile and overlay 1. |
 | Overlay 16 | 0x02151B00–0x02151B20 | Game | The [transition entry point](../src/ov016/transition.c) passes game-specific overlay IDs and an overlay 31 callback to main. |
@@ -460,7 +460,7 @@ at most 1, including −1. At 0x02150770 the result selects step 12 or 13.
 | --- | --- |
 | 0x0201AF30 | Overlay 7 at 0x0215395C and overlay 23 at 0x0214EC70 receive through the peer ID in `OverlaySession_GetSlot(player)`. Overlay 23 stores the returned length for each player. |
 | 0x0201AF48 | Overlay 7 at 0x02153A30 requests type 4 with a 32-byte buffer. The tail target at 0x02010110 supplies peer 4 to `Link_Receive`. |
-| 0x0201AF50 | Six calls from overlay 7 send through peer 4. At 0x0215016C the caller supplies type 4 and eight bytes on the stack. |
+| 0x0201AF50 | Six calls from overlay 7 send through peer 4. The eight-byte bodies at 0x0215016C and 0x0214EE74 both use tag 4 but carry commands 6 and 4 respectively. |
 | 0x0201AF64 | Main at 0x02019346 and overlay 23 at 0x0214EC24 require two players when setup +0xBC is zero and four otherwise. The pair and four-player initializers and story setup agree on this field. |
 | 0x0201AF90 | Tail call to [the exit predicate](shift.md#link-duel-return) used from overlays 3, 6 and 7. |
 
@@ -497,7 +497,16 @@ the call at 0x02153A30 requests tag 4. For command 4, the halfword
 at payload offset 2 becomes the word at 0x0215F5D8 + 0x60. The word
 at +0x70 and the byte at work offset 0x9E5 become 1. The test keeps
 the byte at 0x02122918 zero and skips the optional update from offset 4.
-The meaning of the resulting fields in the interface is still open.
+The [menu receiver and two senders](../src/ov007/duel_messages.c)
+link 868 bytes with 19 relocations. The update at 0x0214EAB8 remains
+in an original object. With the local prompt closed, the branch at
+0x0214ED84 checks +0x70 and uses +0x60 to [resume or request the
+departure notice](arm9_main.md#ignore-invalid-duel-replies). The check
+covers the local answer, the remote decision and the next dialog call.
+It also tests commands 1 and 2 (choice and confirmation) and 3 (ready).
+With a synthetic four-player roster, the parser consumes command 4
+without setting the reply flag. Three ready records from one sender
+set the ready flag. This tests a counter, not three distinct senders.
 
 ## Duel round progression
 

@@ -1,0 +1,84 @@
+"""Check the shop prize fixture and cartridge assertions without a ROM or native window."""
+
+import struct
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import check_melonds_replays as replays
+import check_melonds_shop as shop
+import pytest
+
+
+@pytest.mark.parametrize("route", [[], ["--after-win", "shop"], ["--after-win", "reply"]])
+def test_collection_requires_memory(monkeypatch, route):
+    monkeypatch.setattr("sys.argv", ["check", "emu", "link", "--collect", *route])
+    with pytest.raises(SystemExit) as exc:
+        shop.main()
+    assert exc.value.code == 2
+
+
+@pytest.mark.parametrize(("flags", "show", "resume"), [
+    ([], False, False),
+    (["--prizes"], True, False),
+    (["--collect"], True, True),
+])
+def test_only_collection_resumes_a_board(tmp_path, monkeypatch, flags, show, resume):
+    (tmp_path / "yugioh2011_eur.nds").write_bytes(b"fixture")
+    monkeypatch.setattr("sys.argv", ["check", "emu", str(tmp_path), "--after-win", "memory", *flags])
+    monkeypatch.setattr(shop.pac, "nitrofs_files", lambda data: {})
+    deal = Mock(return_value=b"board")
+    start = Mock(return_value=b"save")
+    check = Mock()
+    monkeypatch.setattr(shop, "resumed_board", deal)
+    monkeypatch.setattr(shop, "start", start)
+    monkeypatch.setattr(shop, "check", check)
+    shop.main()
+    assert deal.call_count == int(resume)
+    expected = b"board" if resume else None
+    assert start.call_args.kwargs == {"salida": True, "show_prizes": show, "board": expected}
+    assert check.call_args.kwargs["board"] == expected
+    assert (check.call_args.kwargs["prize_row"] is not None) == show
+
+
+@pytest.mark.parametrize("cid", [5389, 4007])
+def test_resume_uses_the_selected_rom(monkeypatch, cid):
+    script = SimpleNamespace(data=bytes(0x30) + struct.pack("<6H", 1, 2, 3, cid, 7202, 6963))
+    monkeypatch.setattr(shop.pac, "parse_pac", lambda data: [("duel01.lzws", data)])
+    monkeypatch.setattr(shop.rpg_ws, "parse", lambda data: data)
+    monkeypatch.setattr(shop.rpg_ws, "shop_duels", lambda value: {770: ("Salida Noula", 0, 11)})
+    board = shop.resumed_board({shop.ARCHIVE: script})
+    assert struct.unpack("<22H", board) == (11, cid, 7202, 6963, 14, 14, 8, 15, 15, 16, 16, 3, 13, *([1] * 9))
+
+
+@pytest.mark.parametrize(("cid", "index", "shift"), [(5389, 1042, 0), (4007, 245, 4)])
+def test_saved_pair_requires_exactly_one_new_copy(monkeypatch, cid, index, shift):
+    board = struct.pack("<22H", 11, cid, 7202, 6963, 14, 14, 8, 15, 15, 16, 16, 3, 13, *([1] * 9))
+    data = bytearray(0x4000)
+    data[0x3804:0x3812] = b"data/car01.ws\0"
+    data[0x28B2:0x28DE] = board
+    cart = SimpleNamespace(profile=0, story=0x3800, backup=bytearray(len(data)), addr={"gSaveLoadState": 0},
+                           word=lambda site: 1)
+    cart.cpu = SimpleNamespace(mem_read=lambda site, size: cart.backup[site:site + size])
+    machine = Mock()
+    machine.call.return_value = 1
+    monkeypatch.setattr(replays, "cartridge", lambda link, hooks: (machine, cart))
+
+    def verify():
+        shop.verify_collection(None, data, board)
+
+    with pytest.raises(SystemExit, match="matched pair"):
+        verify()
+    struct.pack_into("<3H", data, 0x28CC, 0x104, 0x104, 4)
+    for count in (0, 2):
+        data[0x906 + index // 2] = count << shift
+        with pytest.raises(SystemExit, match="copies of"):
+            verify()
+    data[0x906 + index // 2] = 1 << shift
+    with pytest.raises(SystemExit, match="flags for"):
+        verify()
+    data[0x116F + index] = 11
+    verify()
+    other = 245 if index == 1042 else 1042
+    data[0x906 + other // 2] = 1 << (4 - shift)
+    with pytest.raises(SystemExit, match="copies of"):
+        verify()

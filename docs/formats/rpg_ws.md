@@ -3847,8 +3847,46 @@ field transition after cleanup to verify both shop replies.
 The [melonDS check](../../tools/check_melonds_shop.py) marks Salida's
 six slots as discovered in a temporary save. After the opening win
 it checks the six displayed rows. Only the fourth name changes.
-It stops before choosing tiles. Restore 5389, run `ninja pac-sha1`
-and restore your previous configure options.
+It stops before choosing tiles. To test the award as well, continue
+with the [collection check](#save-a-prize-after-a-match). After testing,
+restore 5389, run `ninja pac-sha1` and restore your configure options.
+
+#### Save a prize after a match
+
+Run the following checks before restoring 5389 in the example above.
+Use `--collect` in place of `--prizes` when testing delivery and
+persistence. It includes the list check and runs at the normal frame
+rate for the walk to the save point.
+
+```sh
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur --after-win memory --collect
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur --after-win memory --collect --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+Each run creates a separate English save. It reads the three pool
+CIDs from that ROM's `duel01` and prepares a compatible unfinished
+board. This avoids reusing a saved prize across edits. The normal
+`--prizes` check leaves the deal to the game.
+
+| Top row, left to right | What to look for |
+| --- | --- |
+| Present Card | The game asks for a second copy of the card. |
+| Matching Present Card | The remaining pairs drop from three to two. The caption names Smoke Grenade of the Thief on the original ROM or Blue-Eyes White Dragon on the edited ROM. |
+| Surrender Card | The game ends the round, awards the pair and returns to Salida's win reply. |
+
+Returning to the shop leaves the cartridge with the earlier collection.
+The driver walks to the field save point, confirms the save and waits
+for the completion message. It then reads the emulator's save file
+with the linked `Save_Load` in a fresh ARM instance with cartridge
+transfers intercepted. The check requires the shop map, the same
+prize CIDs and tile kinds, both matched tiles, and the revealed
+Surrender Card. The selected card must have one copy and both the
+acquired and new flags. The other example card must still have zero
+copies and neither flag.
+
+This exercises a resumed deal and a voluntary exit. The separate
+[ARM check](../../tools/check_memory_prizes.py) covers candidate selection.
+Completing all three pairs can start another board.
 
 ### Change the memory game level and hints
 

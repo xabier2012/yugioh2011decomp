@@ -1,6 +1,7 @@
 """Start Narumi's or Salida Noula's duel from an isolated English shop save in Windows melonDS 1.1."""
 
 import argparse
+import ctypes as ct
 import shutil
 import struct
 import tempfile
@@ -10,6 +11,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 import pac
+import rpg_ws
 from check_deck_index import expected_deck
 from check_deck_redirect import (
     DECK,
@@ -21,9 +23,18 @@ from check_deck_redirect import (
     redirect,
 )
 from check_display_cells import expect
-from check_melonds_exchange import CHOICES, KEYS, NOTICE, STEPS, STORY, press
+from check_melonds_exchange import (
+    CHOICES,
+    KEYS,
+    NOTICE,
+    RADAR,
+    STEPS,
+    STORY,
+    YES,
+    press,
+)
 from check_melonds_title import FIRMWARE, HEIGHT, WIDTH, run_window
-from check_memory_prizes import prize_files
+from check_memory_prizes import ARCHIVE, BLUE_EYES, ORIGINAL, prize_files
 from check_rpg_paths import Replay
 from check_shop_return import return_files
 from check_story_save import LOCK, StorySave
@@ -34,7 +45,64 @@ EXTRA = (211, 215, 234, 248)
 EXTRA_CRC = {9: 0x39722EE4, 3: 0x0B5EDCA8, 0: 0x53302D8D, 15: 0x0237233B}
 
 
-def start(link, deck, *, salida=False, show_prizes=False):
+# Salida's fourth list row and the corresponding full match caption.
+PRIZE_CAPTIONS = {0x375350A1: 0xC050EBA4, 0xDC4E71E7: 0x3FFAB41A}
+
+
+def resumed_board(files):
+    """Resume a valid level-zero deal from the current ROM's final three candidates."""
+    scripts = dict(pac.parse_pac(files[ARCHIVE]))
+    script = rpg_ws.parse(scripts["duel01.lzws"])
+    _, offset, selector = rpg_ws.shop_duels(script)[SALIDA.event]
+    prizes = rpg_ws.PRIZES.unpack_from(script.data, offset + 0x30)
+    # First two tiles match. The Surrender Card ends play without forfeiting the reward.
+    kinds = (14, 14, 8, 15, 15, 16, 16, 3, 13)
+    return struct.pack("<22H", selector, *prizes[3:], *kinds, *([1] * 9))
+
+
+def tap_tile(user, hwnd, column):
+    """Touch the center of a top-row tile in the native client area."""
+    rect = (ct.c_long * 4)()
+    if not user.GetClientRect(hwnd, ct.byref(rect)):
+        raise ct.WinError(ct.get_last_error())
+    point = (146 + 40 * column) | ((rect[3] - HEIGHT + 57) << 16)
+
+    def send(message, buttons):
+        if not user.PostMessageW(hwnd, message, buttons, point):
+            raise ct.WinError(ct.get_last_error())
+
+    send(0x200, 0)
+    send(0x201, 1)
+    try:
+        time.sleep(0.12)
+    finally:
+        send(0x202, 0)
+
+
+def verify_collection(link, data, board):
+    """Read the emulator's committed cartridge with the linked save and heap routines."""
+    from check_melonds_replays import cartridge
+
+    with ExitStack() as hooks:
+        machine, cart = cartridge(link, hooks)
+        expect("cartridge size", len(data), len(cart.backup))
+        cart.backup[:] = data
+        expect("field load", machine.call("Save_Load", limit=5000000), 1)
+        expect("valid profile", cart.word(cart.addr["gSaveLoadState"]), 1)
+        expect("shop location", cart.cpu.mem_read(cart.story + 4, 14), b"data/car01.ws\0")
+        snapshot = cart.cpu.mem_read(cart.profile + 0x28B2, len(board))
+        expect("resumed prizes and tiles", snapshot[:26], board[:26])
+        expect("matched pair and surrender", struct.unpack_from("<9H", snapshot, 26),
+               (0x104, 0x104, 4, 1, 1, 1, 1, 1, 1))
+        cid, = struct.unpack_from("<H", board, 2)
+        for card, index in ((ORIGINAL, 1042), (BLUE_EYES, 245)):
+            copies = cart.cpu.mem_read(cart.profile + 0x906 + index // 2, 1)[0]
+            flags = cart.cpu.mem_read(cart.profile + 0x116F + index, 1)[0]
+            expect(f"copies of {card}", (copies >> (4 * (index % 2))) & 15, int(cid == card))
+            expect(f"flags for {card}", flags & 9, 9 if cid == card else 0)
+
+
+def start(link, deck, *, salida=False, show_prizes=False, board=None):
     """Return from shopping for Narumi or from event 770 for Salida Noula."""
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
@@ -47,6 +115,8 @@ def start(link, deck, *, salida=False, show_prizes=False):
         if show_prizes:
             # Mark all six slots of selector 11 as discovered in this private save.
             cart.cpu.mem_write(cart.profile + 0x28DE + 8, b"\xfc")
+        if board is not None:
+            cart.cpu.mem_write(cart.profile + 0x28B2, board)
         marker, = struct.unpack_from("<H", deck, 12)
         named = struct.pack("<B21sHB3x", 1, b"My Deck", marker, 0) + deck
         cart.cpu.mem_write(cart.profile + 0xEC, named)
@@ -81,14 +151,18 @@ RAVINE_TARGETS = {0x4C47456A: "darkspear", 0x277477B7: "dux"}
 
 
 def play(root, count, value, first_spell=None, fossil_target=None, ravine_target=None, *, salida=False,
-         after_win=None, memory_stars=1, prize_row=None):
+         after_win=None, memory_stars=1, prize_row=None, collect=False):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     phase, row = "Continue", 0
     notices = {step[2] for step in STEPS[1:4]}
+    last_phase = None
 
     def inspect(user, hwnd, image):
-        nonlocal phase, row
+        nonlocal phase, row, last_phase
+        if collect and phase != last_phase:
+            print(f"Memory test: {phase}", flush=True)
+            last_phase = phase
         screen = image.crop((0, image.height - HEIGHT * 2, WIDTH, image.height)).convert("RGB")
 
         def crc(rect):
@@ -235,8 +309,55 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 expect("memory stars", stars, [0xFC0C105C] * memory_stars + [0x8FEFD83C] * (5 - memory_stars))
                 if prize_row is not None:
                     rows = [crc((133, y, 233, y + 10)) for y in range(34, 116, 16)]
+                    # The fourth name scrolls. Wait for its leading characters to return.
+                    if rows[3] != prize_row:
+                        return
                     expect("six prize names", rows, [0x1FEB6DF9, 0x7B457BD0, 0x0C414815,
                                                      prize_row, 0x854ADC48, 0x893EAD79])
+                if not collect:
+                    return True
+                phase = "dealt board"
+        elif phase == "dealt board":
+            if crc((126, 220, 246, 378)) == 0x02CCF402 and crc((10, 357, 101, 374)) == 0xA76955BA:
+                time.sleep(1.45)
+                tap_tile(user, hwnd, 0)
+                phase = "present card"
+        elif phase == "present card":
+            if crc(CAPTION) == 0xDD2FE3A5:
+                time.sleep(1.0)
+                tap_tile(user, hwnd, 1)
+                phase = "matched prize"
+        elif phase == "matched prize":
+            if crc((10, 357, 101, 374)) == 0x44E8A134 and crc(CAPTION) == PRIZE_CAPTIONS[prize_row]:
+                time.sleep(1.0)
+                tap_tile(user, hwnd, 2)
+                phase = "surrender card"
+        elif phase == "surrender card":
+            if crc(CAPTION) == 0xBCE1A6B3:
+                phase = "prize delivery"
+        elif phase == "prize delivery":
+            if crc(CAPTION) == 0xC2DE6FFD:
+                phase = "Salida after prize"
+        elif phase == "Salida after prize":
+            if crc((6, 114, 89, 130)) == 0x095C38B9 and crc(CAPTION) == 0x27E64354:
+                advance(0.6)
+                phase = "field after prize"
+        elif phase == "field after prize":
+            if crc(RADAR) == 0x214D3769:
+                # The capped run starts facing the counter. Step away before turning.
+                time.sleep(1.6)
+                for key, frames in (("Down", 18), ("Right", 25), ("Down", 94)):
+                    press(user, hwnd, key, frames / 60)
+                    time.sleep(0.3)
+                advance(0.4)
+                phase = "confirm field save"
+        elif phase == "confirm field save":
+            if crc(YES) == 0x9DE305A1 and crc((43, 198, 193, 210)) == 0xCDD14662:
+                advance(0.8)
+                phase = "saved prize"
+        elif phase == "saved prize":
+            if crc(STEPS[-1][1]) == STEPS[-1][2]:
+                time.sleep(0.6)
                 return True
         elif phase == "back at counter":
             if crc(CAPTION) == 0xB921E3DE:
@@ -258,28 +379,34 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 expect("opponent extra deck", crc(EXTRA), EXTRA_CRC[count])
                 return True
 
-    if not run_window(root, 220 if after_win else 155, inspect):
+    timeout = 270 if collect else 220 if after_win else 155
+    if not run_window(root, timeout, inspect):
         raise SystemExit(f"timeout waiting for {phase} with {count} extra cards")
 
 
 def check(emulator, link, rom, save, count, value, first_spell=None, fossil_target=None, ravine_target=None, *,
-          salida=False, after_win=None, memory_stars=1, prize_row=None):
+          salida=False, after_win=None, memory_stars=1, prize_row=None, board=None):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
         shutil.copyfile(rom, root / "test.nds")
         keyboard = "".join(f"{button} = {key}\n" for button, (key, _) in KEYS.items())
+        limit_fps = not after_win or board is not None
         (root / "melonDS.toml").write_text(
-            f"LimitFPS = {'false' if after_win else 'true'}\n[Instance0]\n[Instance0.Keyboard]\n{keyboard}"
+            f"LimitFPS = {str(limit_fps).lower()}\n[Instance0]\n[Instance0.Keyboard]\n{keyboard}"
             f"[Instance0.Firmware]\nLanguage = {FIRMWARE.index('EN')}\n", encoding="ascii",
         )
         (root / "test.sav").write_bytes(save)
         play(root, count, value, first_spell, fossil_target, ravine_target, salida=salida,
-             after_win=after_win, memory_stars=memory_stars, prize_row=prize_row)
+             after_win=after_win, memory_stars=memory_stars, prize_row=prize_row, collect=board is not None)
+        if board is not None:
+            verify_collection(link, (root / "test.sav").read_bytes(), board)
     if after_win:
         detail = f", stars {memory_stars}" if after_win == "memory" else ""
         if prize_row is not None:
             detail += ", six known prizes"
+        if board is not None:
+            detail += f", saved one copy of {struct.unpack_from('<H', board, 2)[0]}"
         print(f"{link} melonDS OK: Salida Noula, opening win, no replay, route {after_win}{detail}", flush=True)
         return
     if ravine_target:
@@ -300,6 +427,7 @@ def main():
     parser.add_argument("emulator", type=Path)
     parser.add_argument("link", type=Path)
     parser.add_argument("--after-win", choices=("memory", "shop", "reply"), help="win against Salida with a five-card test deck")
+    parser.add_argument("--collect", action="store_true", help="also play a pair and verify the saved prize")
     parser.add_argument("--prizes", action="store_true", help="check the six known prizes, Blue-Eyes with --rom")
     parser.add_argument("--memory-stars", type=int, choices=range(1, 6), help="expected stars with --after-win memory")
     parser.add_argument("--salida", action="store_true", help="choose Salida Noula at the counter (row 23)")
@@ -311,8 +439,10 @@ def main():
     args = parser.parse_args()
     if args.memory_stars is not None and args.after_win != "memory":
         parser.error("--memory-stars requires --after-win memory")
+    if args.collect:
+        args.prizes = True
     if args.prizes and args.after_win != "memory":
-        parser.error("--prizes requires --after-win memory")
+        parser.error("--prizes and --collect require --after-win memory")
     if args.after_win:
         if not args.prizes and bool(args.rom) != (args.after_win != "memory"):
             parser.error("shop and reply need --rom, memory accepts --rom only with --prizes")
@@ -328,17 +458,19 @@ def main():
     base = args.link / "yugioh2011_eur.nds"
     files = pac.nitrofs_files(base.read_bytes())
     if args.after_win:
-        prize_row = None
+        board = prize_row = None
         if args.prizes:
-            prize_files(files, args.rom)
+            actual = prize_files(files, args.rom)
+            if args.collect:
+                board = resumed_board(actual)
             prize_row = 0xDC4E71E7 if args.rom else 0x375350A1
         else:
             return_files(files, args.after_win, args.rom)
         # A controlled opening hand, independent of the shuffle and first player.
         deck = struct.pack("<3I5H170x", 5, 0, 0, *range(4023, 4028))
-        save = start(args.link, deck, salida=True, show_prizes=args.prizes)
+        save = start(args.link, deck, salida=True, show_prizes=args.prizes, board=board)
         check(args.emulator, args.link, args.rom or base, save, 3, 1240, salida=True,
-              after_win=args.after_win, memory_stars=args.memory_stars or 1, prize_row=prize_row)
+              after_win=args.after_win, memory_stars=args.memory_stars or 1, prize_row=prize_row, board=board)
         return
     if args.rom:
         stem = "WCS055_Levatein" if args.ravine_target else ROSSI

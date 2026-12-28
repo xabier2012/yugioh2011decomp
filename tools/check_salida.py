@@ -13,6 +13,14 @@ import pac
 from check_deck_redirect import ROSSI, SALIDA, prepare_encounter, redirect
 from check_display_cells import ARGS, RETURN, expect
 from check_duel_ai import ANSWER, DRAW, Decision
+from check_fusion_choice import (
+    DRAGON,
+    JOKER,
+    check_growth,
+    check_scores,
+    fusion_files,
+    observe_choice,
+)
 from check_last_turn import answer_prompt, instance
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
@@ -61,7 +69,7 @@ def check_materials(duel, first):
     duel.store(active, saved)
 
 
-def check_resolution(duel, tick, first):
+def check_resolution(duel, tick, first, *, mixed=False, dragon=False):
     """Decline the response. Leave both target selection and material choice to the AI."""
     player = duel.players + 0xB3C
     deck = player + 0x304
@@ -75,22 +83,50 @@ def check_resolution(duel, tick, first):
     answer_prompt(duel, False)
     duel.advance(tick + 25)
     state = duel.addr["data_ov003_0229abfc"]
-    expect("fusion CID, instance and count", struct.unpack("<3I", duel.cpu.mem_read(state + 0x68, 12)), (6454, 83, 3))
+    recipe = (5581, 5582) if dragon else (first, 5559, 5558)
+    count = len(recipe)
+    target = (DRAGON, 83, 2) if dragon else (JOKER, 85 if mixed else 83, 3)
+    expect("fusion CID, instance and count", struct.unpack("<3I", duel.cpu.mem_read(state + 0x68, 12)), target)
     materials = duel.addr["data_ov003_0229ac80"]
-    expect("selected materials", struct.unpack("<3I", duel.cpu.mem_read(materials, 12)), (first, 5559, 5558))
+    expect("selected materials", struct.unpack(f"<{count}I", duel.cpu.mem_read(materials, 4 * count)), recipe)
 
     events = duel.advance(tick + 56)
-    slots = (6, 19, 21) if first == 5503 else (6, 0, 19)
+    if dragon:
+        slots, expected = (31, 0), (5581, 5582)
+    elif first == 5503:
+        slots, expected = (6, 19, 21), (5559, 5558, 5503)
+    else:
+        slots, expected = (6, 0, 19), (5559, 5581, 5558)
     sent = tuple(before[index] for index in slots)
-    expected = (5559, 5558, 5503) if first == 5503 else (5559, 5581, 5558)
     expect("cards sent", tuple(word & 0x3FFF for word in sent), expected)
+    first_move = 40 if dragon else 44
     expect("material moves", [(t - tick, e[1]) for t, e in events if e[0] == 26],
-           [(44 + 4 * i, instance(word)) for i, word in enumerate(sent)])
-    expect("graveyard", struct.unpack("<3I", duel.cpu.mem_read(player + 0x55C, 12)), sent)
-    expect("final counts", struct.unpack("<4I", duel.cpu.mem_read(counts, 16)), (5, 31, 3, 3))
+           [(first_move + 4 * i, instance(word)) for i, word in enumerate(sent)])
+    expect("graveyard", struct.unpack(f"<{count}I", duel.cpu.mem_read(player + 0x55C, 4 * count)), sent)
+    expect("final counts", struct.unpack("<4I", duel.cpu.mem_read(counts, 16)), (5, 34 - count, count, 3))
     expect("unchanged hand", duel.cpu.mem_read(player + 0x124, 20), hand)
-    expect("remaining deck", sorted(struct.unpack("<31I", duel.cpu.mem_read(deck, 124))),
+    left = 34 - count
+    expect("remaining deck", sorted(struct.unpack(f"<{left}I", duel.cpu.mem_read(deck, 4 * left))),
            sorted(word for i, word in enumerate(before) if i not in slots))
+
+
+def check_turtle(duel):
+    """Check all three entry points separately from the live choice."""
+    seen = []
+    side = RETURN - 0x100
+    duel.store(side, 1)
+
+    def capture(cpu, pc, size, data):
+        seen.append(tuple(cpu.reg_read(reg) for reg in ARGS[:3]))
+        cpu.reg_write(ARGS[0], 1)
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    pc = duel.addr["func_ov005_0230f1d5_unk"]
+    hook = duel.cpu.hook_add(UC_HOOK_CODE, capture, begin=pc, end=pc)
+    for name in ("DuelAI_CheckTurtleFusion", "DuelAI_CheckFusionWithoutTurtle", "DuelAI_CheckFusionWithoutGate"):
+        expect("Turtle result", duel.call(name, side), 1)
+    duel.cpu.hook_del(hook)
+    expect("Turtle flags", seen, [(side, 0, 0), (side, 1, 0), (side, 0, 1)])
 
 
 def check_modes(duel):
@@ -141,7 +177,7 @@ def check_fusion(duel):
         cpu.reg_write(ARGS[0], value)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    for name in ("func_ov003_022325b5_unk", "func_ov005_023139d1_unk"):
+    for name in ("func_ov003_022325b5_unk", "DuelAI_TryFusion"):
         pc = duel.addr[name]
         duel.cpu.hook_add(UC_HOOK_CODE, observe, name, begin=pc, end=pc)
 
@@ -170,7 +206,7 @@ def check_fusion(duel):
 
 
 def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, mode=0, fusion_first=False,
-                     first_material=5503):
+                     first_material=5503, mixed=False, prefer_dragon=False, missing=False):
     _, recorder, decks = prepare_encounter(root, files, SALIDA, stem, first=1, seed=SEED)
     lengths = struct.unpack("<2H", recorder.cpu.mem_read(recorder.log + 0x238, 4))
     expect("packed player and opponent lengths", lengths, (67, packed_size))
@@ -195,6 +231,7 @@ def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, m
         expect("Reinforcement rule", duel.word(row), 5328 | (15 << 14) | (mode << 18))
         expect("mode callback", duel.word(row + 4), duel.addr["DuelAI_CheckEffectMode"] | 1)
     cid = hand[slot]
+    trace = observe_choice(duel) if mixed else None
     events += duel.advance(tick)
     choice = (1, 11, slot, 3)
     expect("first hand decision", [row[1] for row in duel.trace if row[0] == ANSWER], [DRAW, choice])
@@ -216,7 +253,10 @@ def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, m
     expect("first activation", [(t, e[:3]) for t, e in events if e[0] == 34], [(tick + 14, (34, 16399, cid))])
     if stem == SALIDA.stem:
         if cid == 6782:
-            check_resolution(duel, tick + 14, first_material)
+            check_resolution(duel, tick + 14, first_material, mixed=mixed, dragon=prefer_dragon and not missing)
+            if mixed:
+                check_scores(trace, prefer_dragon, missing)
+        check_turtle(duel)
         check_materials(duel, first_material)
         check_modes(duel)
         check_fusion(duel)
@@ -230,7 +270,13 @@ def main():
     edit.add_argument("--mode", type=int, choices=(0, 6, 39), default=0, help="expected Reinforcement rule mode")
     edit.add_argument("--fusion-first", action="store_true", help="expect main rules 40 and 84 swapped")
     parser.add_argument("--dark-blade", action="store_true", help="expect Dark Blade in place of Queen's Knight")
+    parser.add_argument("--fusion-rom", type=Path, help="PAC build with the two-target Salida deck")
+    parser.add_argument("--prefer-dragon", action="store_true", help="expect the Future Fusion score bonus")
     args = parser.parse_args()
+    if args.fusion_rom and (args.rom or args.dark_blade or not args.fusion_first):
+        parser.error("--fusion-rom requires --fusion-first without --rom or --dark-blade")
+    if args.prefer_dragon and not args.fusion_rom:
+        parser.error("--prefer-dragon requires --fusion-rom")
     if args.dark_blade and not (args.fusion_first or args.mode == 39):
         parser.error("--dark-blade requires --fusion-first or --mode 39")
     rom = (args.link / "yugioh2011_eur.nds").read_bytes()
@@ -239,11 +285,21 @@ def main():
     changed = redirect(files, ROSSI, edited, target=SALIDA)
     slot = 0 if args.fusion_first or args.mode == 39 else 1
     tick = 86 if args.mode == 39 else 85
-    check_activation(args.link, rom, files, SALIDA.stem, (6782, 5328, 5323, 5503, 5323, 5799),
-                     slot, tick, 69, mode=args.mode, fusion_first=args.fusion_first,
-                     first_material=5581 if args.dark_blade else 5503)
+    hand = (6782, 5328, 5323, 5503, 5323, 5799)
+    if args.fusion_rom:
+        check_growth(args.link, rom, args.prefer_dragon)
+        both, missing = fusion_files(files, rom, args.fusion_rom)
+        for deck, absent in ((both, False), (missing, True)):
+            check_activation(args.link, rom, deck, SALIDA.stem, hand, slot, tick, 69, fusion_first=True,
+                             mixed=True, prefer_dragon=args.prefer_dragon, missing=absent)
+    else:
+        check_activation(args.link, rom, files, SALIDA.stem, hand, slot, tick, 69, mode=args.mode,
+                         fusion_first=args.fusion_first, first_material=5581 if args.dark_blade else 5503)
     check_activation(args.link, rom, changed, ROSSI, (7425, 5355, 5355, 5537, 4965, 6642), 3, 76, 68)
-    if slot == 0:
+    if args.fusion_rom:
+        target = "Dark Blade the Dragon Knight" if args.prefer_dragon else "Arcana Knight Joker"
+        print(f"Two targets OK: {target}, Joker without Pitch-Dark Dragon")
+    elif slot == 0:
         print("Arcana Knight Joker OK: three cards sent, top", "King's Knight" if args.dark_blade else "Queen's Knight")
     spell = "Future Fusion" if slot == 0 else "Reinforcement of the Army"
     print(f"{args.link} OK: Salida Noula, seed 201, mode {args.mode}, {spell} on update {tick + 14}, "

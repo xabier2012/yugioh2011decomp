@@ -2175,6 +2175,26 @@ def check_ai_hand_calls(start, image, growth):
         check(f"AI hand destination at {site:#010x}", destination("thumb_call", site, pair), target)
 
 
+AI_FUSION_CALLS = (
+    (0x02313A34, 0x02310CA8), (0x02313A40, 0x02310888), (0x02313A52, 0x0230EC04),
+    (0x02313A5E, 0x0230F2FC), (0x02313A74, 0x0230EC04), (0x02313A90, 0x022D72B0),
+    (0x02313AC4, 0x022DBF64), (0x02313AD2, 0x022DBF64), (0x02313ADC, 0x0238064C),
+    (0x02313AF2, 0x023108D8), (0x02313B7C, 0x02368724), (0x02313BA0, 0x02310A4C),
+    (0x02313BA6, 0x02380698),
+)
+
+
+def check_ai_fusion_calls(start, image, score_growth=0, records=None):
+    """The evaluator stays put when scoring grows. Three downstream callees move."""
+    for site, target in AI_FUSION_CALLS:
+        if records is not None and records.get(site) != ("thumb_call", target, "overlay(5)"):
+            sys.exit(f"ov005 fusion {site:#010x}: expected call to {target:#010x}")
+        pair = word(image, site - start)
+        check(f"AI fusion BL at {site:#010x}", pair & 0xF800F800, 0xF800F000)
+        moved = target + score_growth if target >= 0x0235DF74 else target
+        check(f"AI fusion destination at {site:#010x}", destination("thumb_call", site, pair), moved)
+
+
 AI_LIST_CALL_COUNTS = {
     0x022DA6EC: 2, 0x022DA7A8: 13, 0x022DBF2C: 43,
     0x023139D0: 1, 0x02313BFC: 1, 0x02313C28: 2,
@@ -2214,6 +2234,7 @@ def check_ai_rules(start, image, records, tables=AI_TABLES):
     """Same-overlay calls can keep their displacement even with a missing relocation."""
     check_ai_hand_calls(start, image, 0)
     check_ai_score_calls(start, image, 0, records)
+    check_ai_fusion_calls(start, image, records=records)
     for site, target in AI_HAND_CALLS:
         if records.get(site) != ("thumb_call", target, "overlay(5)"):
             sys.exit(f"ov005 hand {site:#010x}: expected call to {target:#010x}")

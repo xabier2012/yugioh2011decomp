@@ -5258,6 +5258,95 @@ Restore the story reads, the original recipe and the original rule
 order as in the previous section. Run `ninja mod sha1` and
 `python tools/check_salida.py build/eur/mod`.
 
+#### Choose between two fusions
+
+Give Salida a second legal target for Future Fusion, then change which
+one the AI prefers. Start with the original [fusion recipes](#change-a-fusion-material)
+and story settings. Use a fresh [deck export](formats/cards.md#edit-decks).
+In `rpg026_8_sarida.ydc`, make these two replacements in the JSON Lines
+file. The indices start at zero.
+
+| Field | Original | Replacement |
+| --- | --- | --- |
+| `main[9]` | `0x15CD` Dark Blade | `0x15CE` Pitch-Dark Dragon |
+| `extra[0]` | `0x1936` Arcana Knight Joker | `0x183C` Dark Blade the Dragon Knight |
+
+One Dark Blade remains. Keep the two copies of Joker and all three
+Knights. [Move Future Fusion ahead of Reinforcement](#try-future-fusion-first)
+and build the edited deck on the same link.
+
+```sh
+ninja sha1
+python tools/configure.py eur --decks extract/eur_pac/decks.jsonl
+python tools/ai_priority.py --prefer 0x1A7E 0x14D0 --write
+ninja mod pac
+python tools/check_salida.py build/eur/mod --fusion-first --fusion-rom build/eur/pac/yugioh2011_eur.nds
+```
+
+In [DuelAI_ScoreTargetStats](../src/ov005/duel_ai_target_score.c),
+insert this bonus immediately before `switch (cid)` inside the
+`score < 0` branch. It applies to mode 0 for Future Fusion and only
+to candidate 6204. Other opponents using the same combination also
+receive the bonus. The monster's ATK and DEF stay unchanged.
+
+```c
+        if (mode == 0 && work->originalCid == 6782 && cid == 6204) {
+            score += 2000;
+        }
+```
+
+```sh
+ninja mod pac
+python tools/check_salida.py build/eur/mod --fusion-first --fusion-rom build/eur/pac/yugioh2011_eur.nds --prefer-dragon
+```
+
+The [ARM check](../tools/check_fusion_choice.py) requires exactly the
+two deck edits relative to the mod ROM. The AI sees the Dragon Knight
+first and two copies of Joker next. It scores the first copy of each
+distinct CID in this deal. The same scores and selection appear during
+the initial evaluation and again during resolution.
+
+| Rule | Dragon Knight | Joker | Cards sent to the graveyard, in order |
+| --- | ---: | ---: | --- |
+| Original | 202,200 | 203,800 | Jack's Knight, King's Knight, Queen's Knight |
+| Bonus | 204,200 | 203,800 | Dark Blade, Pitch-Dark Dragon |
+
+Both runs use seed 201 and activate Future Fusion on update 99.
+The negative control keeps the edited extra deck but removes Pitch-Dark
+Dragon in memory. Only the two Joker copies remain eligible, even
+with the bonus. Rossi still plays Terraforming. The bonus adds 36
+bytes to the scoring function. Check the [calls across that change](dsd_fixes.md#calls-inside-the-fusion-evaluator)
+before trying a different edit.
+
+For melonDS only, use the [fixed deal](#confirm-the-first-spell-in-melonds)
+with first turn 1 and seed 201. Leave both decks, the priority swap
+and the recipes unchanged between runs. Remove just the bonus for
+the second run.
+
+```sh
+ninja mod pac
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --salida --first-spell fusion --fusion-rom build/eur/pac/yugioh2011_eur.nds --prefer-dragon
+# Remove the bonus.
+ninja mod pac
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --salida --first-spell fusion --fusion-rom build/eur/pac/yugioh2011_eur.nds
+```
+
+Check the revealed title and the deck and graveyard counters. The
+Dragon Knight leaves 32 and 2, with Pitch-Dark Dragon on top. Joker
+leaves 31 and 3, with Queen's Knight on top. The check stops before
+the delayed summon.
+
+Restore the two story reads, remove the bonus if still present, undo
+the two JSON edits and restore the original rule order. Keep any
+unrelated configuration options when returning to the normal build.
+
+```sh
+python tools/ai_priority.py --prefer 0x14D0 0x1A7E --write
+ninja mod sha1 pac-sha1
+python tools/configure.py eur
+python tools/check_salida.py build/eur/mod
+```
+
 #### Change the target minimum
 
 Keep the original rule order and decks. In row 34, the third field is

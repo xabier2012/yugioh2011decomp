@@ -23,6 +23,7 @@ from check_deck_redirect import (
     redirect,
 )
 from check_display_cells import expect
+from check_fusion_choice import fusion_files
 from check_melonds_exchange import (
     CHOICES,
     KEYS,
@@ -154,7 +155,7 @@ RAVINE_TARGETS = {0x4C47456A: "darkspear", 0x277477B7: "dux"}
 
 def play(root, count, value, first_spell=None, fossil_target=None, ravine_target=None, *, salida=False,
          after_win=None, memory_stars=1, prize_row=None, collect=False, clear_pairs=None,
-         fusion_top=None):
+         fusion_top=None, prefer_dragon=False):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     spells = SALIDA_SPELLS if salida else SPELLS
@@ -257,22 +258,28 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
         elif phase == "Salida activation":
             # Future Fusion immediately reveals the fusion monster instead of repeating its own title.
             revealed = "Arcana Knight Joker" if first_spell == "fusion" else "Reinforcement of the Army"
-            title = {0x4BBDB6CB: "Arcana Knight Joker", 0x031F4C37: "Reinforcement of the Army"}.get(crc((0, 0, 180, 18)))
+            if prefer_dragon:
+                revealed = "Dark Blade the Dragon Knight"
+            titles = {0x4BBDB6CB: "Arcana Knight Joker", 0x96E8F8FC: "Dark Blade the Dragon Knight",
+                      0x031F4C37: "Reinforcement of the Army"}
+            title = titles.get(crc((0, 0, 180, 18)))
             if title:
                 expect("card after Salida's announcement", title, revealed)
                 expect("unchanged player hand", crc((68, 362, 187, 383)), hand)
-                if not fusion_top:
+                if not (fusion_top or prefer_dragon):
                     return True
                 phase = "fusion materials"
         elif phase == "fusion materials":
-            # The counters can reach 31 and 3 while the second card is still visible.
-            top = {0x45B3F03D: "queen", 0xD5A76647: "king"}.get(crc((22, 255, 42, 266)))
-            if not top or crc((33, 232, 43, 241)) != 0x5A937222 or crc((38, 271, 41, 276)) != 0x4557FE7D:
+            # The counters can settle before the final material lands.
+            deck, grave = (0x4BCC780D, 0x4600D92A) if prefer_dragon else (0x5A937222, 0x4557FE7D)
+            tops = {0x45B3F03D: "queen", 0xD5A76647: "king", 0xE2344481: "pitch-dark"}
+            top = tops.get(crc((22, 255, 42, 266)))
+            if not top or crc((33, 232, 43, 241)) != deck or crc((38, 271, 41, 276)) != grave:
                 stable_top = None
             elif stable_top is None or stable_top[0] != top:
                 stable_top = (top, time.monotonic())
             elif time.monotonic() - stable_top[1] >= 0.5:
-                expect("top of Salida's graveyard", top, fusion_top)
+                expect("top of Salida's graveyard", top, "pitch-dark" if prefer_dragon else fusion_top)
                 expect("unchanged player hand", crc((68, 362, 187, 383)), hand)
                 return True
         elif phase in ("spell announcement", "first spell"):
@@ -448,7 +455,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
 
 def check(emulator, link, rom, save, count, value, first_spell=None, fossil_target=None, ravine_target=None, *,
           salida=False, after_win=None, memory_stars=1, prize_row=None, board=None, multiplier=1, clear_pairs=None,
-          fusion_top=None):
+          fusion_top=None, prefer_dragon=False):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -462,7 +469,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
         (root / "test.sav").write_bytes(save)
         play(root, count, value, first_spell, fossil_target, ravine_target, salida=salida,
              after_win=after_win, memory_stars=memory_stars, prize_row=prize_row, collect=board is not None,
-             clear_pairs=clear_pairs, fusion_top=fusion_top)
+             clear_pairs=clear_pairs, fusion_top=fusion_top, prefer_dragon=prefer_dragon)
         if board is not None and not clear_pairs:
             verify_collection(link, (root / "test.sav").read_bytes(), board, multiplier)
     if after_win:
@@ -481,7 +488,9 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
         return
     if first_spell:
         result = f", revealed {fossil_target}, deck 33 and six cards" if fossil_target else ""
-        if fusion_top:
+        if prefer_dragon:
+            result = ", Dark Blade the Dragon Knight, deck 32, graveyard 2, top Pitch-Dark Dragon"
+        elif fusion_top:
             result = f", deck 31, graveyard 3, top {fusion_top}"
         name = "Salida Noula" if salida else "Narumi"
         print(f"{link} melonDS OK: {name} from car01, fixed hand, first spell {first_spell}{result}", flush=True)
@@ -510,7 +519,13 @@ def main():
     parser.add_argument("--fossil-target", choices=FOSSIL_TARGETS.values(), help="check the reveal and return to six cards")
     parser.add_argument("--ravine-target", choices=(*RAVINE_TARGETS.values(), "graveyard"), help="check the seed 43 redirect in --rom")
     parser.add_argument("--fusion-top", choices=("queen", "king"), help="check the graveyard after Future Fusion")
+    parser.add_argument("--fusion-rom", type=Path, help="PAC build with the two-target Salida deck")
+    parser.add_argument("--prefer-dragon", action="store_true", help="expect Dark Blade the Dragon Knight")
     args = parser.parse_args()
+    if args.fusion_rom and (args.first_spell != "fusion" or args.fusion_top or args.rom):
+        parser.error("--fusion-rom requires --salida --first-spell fusion without --fusion-top or --rom")
+    if args.prefer_dragon and not args.fusion_rom:
+        parser.error("--prefer-dragon requires --fusion-rom")
     if args.fusion_top and args.first_spell != "fusion":
         parser.error("--fusion-top requires --salida --first-spell fusion")
     if args.memory_stars is not None and args.after_win != "memory":
@@ -555,6 +570,9 @@ def main():
               after_win=args.after_win, memory_stars=args.memory_stars or 1, prize_row=prize_row, board=board,
               multiplier=args.multiplier or 1, clear_pairs=args.clear_pairs)
         return
+    if args.fusion_rom:
+        files, _ = fusion_files(files, link_rom, args.fusion_rom)
+        base = args.fusion_rom
     del link_rom
     if args.rom:
         stem = "WCS055_Levatein" if args.ravine_target else ROSSI
@@ -564,7 +582,9 @@ def main():
     decks = {k.lower(): v for k, v in pac.parse_pac(files[DECK])}
     save = start(args.link, bytes(expected_deck(decks[PLAYER])), salida=args.salida)
     if args.salida:
-        check(args.emulator, args.link, base, save, 3, 1240, args.first_spell, salida=True, fusion_top=args.fusion_top)
+        check(args.emulator, args.link, base, save, 3, 1240, args.first_spell, salida=True,
+              fusion_top="queen" if args.fusion_rom and not args.prefer_dragon else args.fusion_top,
+              prefer_dragon=args.prefer_dragon)
         if args.rom:
             check(args.emulator, args.link, args.rom, save, 0, 1240, salida=True)
         return

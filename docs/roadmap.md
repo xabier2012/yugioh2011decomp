@@ -34,8 +34,9 @@ makes Salida play Future Fusion with the same opening hand.
 [Swapping two rows](shift.md#try-future-fusion-first) gets the same
 spell one update earlier. The [fusion recipes](shift.md#change-a-fusion-material)
 now link from C. Replacing Queen's Knight with Dark Blade changes
-which cards reach the graveyard. Next, give Salida two different
-legal fusion targets and trace the choice through 0x023139D0.
+which cards reach the graveyard. With [two legal targets](shift.md#choose-between-two-fusions),
+a scoring edit changes the revealed monster and the number of cards
+sent. Next, follow the delayed summon and its cancellation conditions.
 [Reordering two spells](shift.md#change-ai-rule-priority) changes their
 priority in both hand orders, and the [shop check](shift.md#confirm-the-first-spell-in-melonds)
 shows the first spell on screen for a controlled deal. With the original

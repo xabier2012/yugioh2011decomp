@@ -17,7 +17,7 @@ extern FusionCursor *data_ov003_022c572c[];
 // The count is at player offset 0x18. Keep the original symbol and stride.
 extern FusionCount data_ov003_0229acac[];
 extern s32 func_ov003_022325b5_unk(s32 cid);
-extern s32 func_ov005_023139d1_unk(DuelAICandidate *card, const DuelAICandidate *other, s32 flags);
+extern s32 DuelAI_TryFusion(DuelAICandidate *card, const DuelAICandidate *other, s32 flags);
 
 s32 DuelAI_EvaluateFusion(DuelAICandidate *card, const DuelAICandidate *other, s32 flags)
 {
@@ -25,7 +25,7 @@ s32 DuelAI_EvaluateFusion(DuelAICandidate *card, const DuelAICandidate *other, s
     s32 result;
 
     data_ov003_0229abfc[0x74 / 4] = func_ov003_022325b5_unk(card->cid);
-    result = func_ov005_023139d1_unk(card, other, flags);
+    result = DuelAI_TryFusion(card, other, flags);
     data_ov003_0229abfc[0x74 / 4] = saved;
     return result;
 }

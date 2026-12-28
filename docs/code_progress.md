@@ -157,6 +157,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x0218C384–0x0218C38C, 0x0218C448–0x0218C580 | Game | The [battle monster selector](formats/monbattle_index.md#graphics-selection) calls a constant-zero helper, probes side-specific and standalone paths, and formats the fallback name. |
 | Overlay 3 | 0x021B2424–0x021B2538, 0x021B945C–0x021B9514, 0x0224BBCC–0x0224BC10, 0x02256F24–0x02256F7C | Game | [Hand searches](#hand-searches-and-ai-candidates), hand card check and three phase and action checks. |
 | Overlay 3 | 0x02269614–0x022696DC, 0x0226A444–0x0226A4F4, 0x0226AA04–0x0226ABA4 | Game | Submit an action, check phase and flags, handle computer decisions and placement. |
+| Overlay 5 | 0x0230F2FC–0x0230F320 | Game | [Catapult Turtle checks](#ai-fusion-checks), three linked wrappers. |
 | Overlay 5 | 0x02310888–0x02310918 | Game | [Target counts](#ai-target-counts) and [effect modes](#ai-effect-modes) in four linked Thumb functions. |
 | Overlay 5 | 0x023139D0–0x02313C98 | Game | [Fusion checks](#ai-fusion-checks) with three linked callbacks and helpers. The inner evaluator still uses the original object. |
 | Overlay 5 | 0x02320B38–0x02320BBA | Game | [Rivalry of Warlords](../src/ov005/duel_ai_rivalry.c) combines field type masks. |
@@ -2014,10 +2015,15 @@ after the real decision. It covers both sides, the two bounds and
 restoration of the saved word. The [priority edit](shift.md#try-future-fusion-first)
 runs the ordinary callback with the actual evaluator.
 
-The [new call target](dsd_fixes.md#overlay-5-fusion-calls) adds one
-entry and 554 inferred bytes to the report denominator. Those bytes
-are classified as game code and still come from the original object.
-The measured growth in linked C is 156 bytes.
+The [inner evaluator](dsd_fixes.md#calls-inside-the-fusion-evaluator)
+at 0x023139D0 still uses the original object. Its full extent is 556
+bytes, two more than the earlier estimate. The Fusion Gate branch
+calls the first of [three Thumb wrappers](../src/ov005/duel_ai_turtle.c)
+at 0x0230F2FC. They pass the caller's state and two flags to the
+Catapult Turtle damage estimate at 0x0230F1D4. They link 36 bytes
+with three Thumb pointers. The ARM probe intercepts the estimate
+to check the flag combinations. The [two-target deal](shift.md#choose-between-two-fusions)
+uses the separate Future Fusion path and runs the real scoring code.
 
 ## Duel target lists
 

@@ -1,0 +1,43 @@
+"""Exercise the two-deck control and the scoring trace without a ROM."""
+
+import struct
+
+import pac
+import pytest
+from check_deck_redirect import DECK
+from check_fusion_choice import check_scores, fusion_files
+
+
+def test_fusion_rom_isolates_both_substitutions(tmp_path):
+    def archive(material, fusion):
+        data = bytearray(100)
+        struct.pack_into("<H", data, 8, 40)
+        struct.pack_into("<H", data, 28, material)
+        struct.pack_into("<4H", data, 90, 3, fusion, 6454, 6454)
+        return pac.pack_pac([("rpg026_8_sarida.ydc", bytes(data))])
+
+    files = {DECK: archive(5581, 6454)}
+    link = b"link" + files[DECK]
+    path = tmp_path / "edited.nds"
+    path.write_bytes(b"link" + archive(5582, 6204))
+    both, missing = fusion_files(files, link, path)
+    assert both[DECK] == archive(5582, 6204)
+    assert missing[DECK] == archive(5581, 6204)
+    assert files[DECK] == archive(5581, 6454)
+    for wrong in (link, b"link" + missing[DECK], b"edit" + both[DECK]):
+        path.write_bytes(wrong)
+        with pytest.raises(SystemExit, match="only Salida"):
+            fusion_files(files, link, path)
+
+
+def test_projection_and_resolution_must_agree():
+    trace = []
+    for tick in (84, 122):
+        trace.extend([(tick, "row", 0), (tick, "score", 204200), (tick, "row", 1), (tick, "score", 203800),
+                      (tick, "choice", 0, (0x1480583C, 0x15005936, 0x15805936))])
+    check_scores(trace, True, False)
+    with pytest.raises(SystemExit, match="Future Fusion"):
+        check_scores(trace, False, False)
+    trace[-1] = (122, "choice", 1, trace[-1][-1])
+    with pytest.raises(SystemExit, match="Future Fusion"):
+        check_scores(trace, True, False)

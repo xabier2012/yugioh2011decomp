@@ -1883,6 +1883,47 @@ Thumb pointer at 0x02313C30 to 0x02313BFD. The [shift check](../tools/check_shif
 scans the original text for all four direct calls, including both callers
 of the ordinary callback in the [fusion unit](code_progress.md#ai-fusion-checks).
 
+### Calls inside the fusion evaluator
+
+Set the full extent of `DuelAI_TryFusion` before naming it. The last
+literal is at 0x02313BF8. The previous unknown entry had an inferred
+size of 554 bytes. The exact span is 556.
+
+```sh
+python tools/dsd_fix.py merge-function ov005 0x023139d0 0x02313bfc
+```
+
+Record three 12-byte Thumb wrappers at 0x0230F2FC, 0x0230F308
+and 0x0230F314. Their literal loads already point to 0x0230F1D5.
+The separate routine at 0x0230F320 occupies 0x2C bytes including
+the literal at 0x0230F348. Keep it in the original object.
+
+The original BL instructions give these missing `thumb_call` records
+in overlay 5. All targets are in the same overlay.
+
+| Site | Destination |
+| --- | --- |
+| 0x02313A34 | 0x02310CA8 |
+| 0x02313A40 | 0x02310888 |
+| 0x02313A52 | 0x0230EC04 |
+| 0x02313A5E | 0x0230F2FC |
+| 0x02313A74 | 0x0230EC04 |
+| 0x02313A90 | 0x022D72B0 |
+| 0x02313AC4 | 0x022DBF64 |
+| 0x02313AD2 | 0x022DBF64 |
+| 0x02313ADC | 0x0238064C |
+| 0x02313AF2 | 0x023108D8 |
+| 0x02313B7C | 0x02368724 |
+| 0x02313BA0 | 0x02310A4C |
+| 0x02313BA6 | 0x02380698 |
+
+When [target scoring grows](shift.md#choose-between-two-fusions),
+the destinations of the calls at 0x02313ADC, 0x02313B7C and
+0x02313BA6 move. Before these corrections, the first call reached
+the old address and faulted during Salida's first decision.
+`check_ai_fusion_calls` checks the original records and the linked
+destinations after growth.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

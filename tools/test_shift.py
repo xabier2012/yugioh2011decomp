@@ -4,10 +4,12 @@ import struct
 
 import pytest
 from check_shift import (
+    AI_FUSION_CALLS,
     AI_SCORE_CALLS,
     AI_SCORE_POINTERS,
     GX_DMA_SITES,
     Layout,
+    check_ai_fusion_calls,
     check_ai_score_calls,
     check_callbacks,
     check_caption_pointers,
@@ -137,6 +139,23 @@ def test_ai_score_crossings(growth, wrapper_growth):
             check_ai_score_calls(start, broken, growth, records, wrapper_growth=wrapper_growth)
     with pytest.raises(SystemExit, match="AI scoring BL"):
         check_ai_score_calls(start, image, 0)
+
+
+def test_fusion_calls_crossing_score_growth():
+    start = 0x02313A00
+    image = bytearray(0x200)
+    records = {}
+    for site, target in AI_FUSION_CALLS:
+        moved = target + 36 if site in (0x02313ADC, 0x02313B7C, 0x02313BA6) else target
+        delta = moved - site - 4
+        struct.pack_into("<HH", image, site - start, 0xF000 | ((delta >> 12) & 0x7FF), 0xF800 | ((delta >> 1) & 0x7FF))
+        records[site] = ("thumb_call", target, "overlay(5)")
+    check_ai_fusion_calls(start, image, 36, records)
+    with pytest.raises(SystemExit, match="AI fusion destination at 0x02313adc"):
+        check_ai_fusion_calls(start, image)
+    del records[0x02313ADC]
+    with pytest.raises(SystemExit, match="ov005 fusion 0x02313adc"):
+        check_ai_fusion_calls(start, image, 36, records)
 
 
 def test_duel_clock_checks_thumb_calls_and_shared_literals():

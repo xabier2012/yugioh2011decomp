@@ -37,6 +37,9 @@ def test_first_spell_uses_opponent_fixture(tmp_path, monkeypatch, spell, salida,
 
 @pytest.mark.parametrize("flags", [
     ["--first-spell", "fusion"],
+    ["--salida", "--first-spell", "fusion", "--prefer-dragon"],
+    ["--salida", "--first-spell", "fusion", "--fusion-rom", "other.nds", "--fusion-top", "queen"],
+    ["--salida", "--first-spell", "reinforcement", "--fusion-rom", "other.nds"],
     ["--salida", "--fusion-top", "king"],
     ["--salida", "--first-spell", "reinforcement", "--fusion-top", "queen"],
     ["--salida", "--first-spell", "fossil"],

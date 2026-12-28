@@ -17,7 +17,8 @@ from check_melonds_exchange import KEYS, NOTICE, STEPS, STORY, YES, press
 from check_melonds_title import FIRMWARE, HEIGHT, WIDTH, run_window
 from check_race_edge import make_edits
 from check_rpg_paths import Replay
-from check_story_home import home_reply, new_reply
+from check_story_home import home_reply
+from check_story_lines import HOME, WEST, new_reply
 from check_story_race import KEY, VALUE, change_race, victory_write
 from check_story_save import (
     DIR_SIZE,
@@ -136,7 +137,11 @@ REPLIES = {
 }
 
 
-def play(root, course, moved, seconds, finish, *, save=False, resume=False, reply=None, nearby=False, language="EN"):
+WEST_LINES = {103: 0x82F5690E, 278: 0x3DF5F0CF}
+
+
+def play(root, course, moved, seconds, finish, *, save=False, resume=False, reply=None, nearby=False,
+         language="EN", west=103):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
     left = right = 0
@@ -207,8 +212,10 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                 advance(0.5)
                 phase = "West"
         elif phase == "West":
-            # Require victory line 103. Both outcomes reach the same next day.
-            if crc((6, 136, 188, 183)) == 0x82F5690E:
+            # Both outcomes reach the same next day. Check the actual line before advancing.
+            line = crc((6, 136, 188, 183))
+            if line in WEST_LINES.values():
+                expect("West after the race", line, WEST_LINES[west])
                 advance(0.5)
                 phase = "next day"
         elif phase == "eight seconds":
@@ -302,7 +309,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
 
 
 def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *,
-          saved_value=None, reply_rom=None, home_value=None, language="EN"):
+          saved_value=None, reply_rom=None, home_value=None, language="EN", west=103):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -318,7 +325,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
             print(f"{link} melonDS OK: prepared {language} hom01 save, variable 79 = {home_value:#x}, Klaus line {reply}", flush=True)
             return
         save = saved_value is not None
-        travel, left, right = play(root, course, moved, seconds, finish, save=save)
+        travel, left, right = play(root, course, moved, seconds, finish, save=save, west=west)
         if save:
             verify_save(link, (root / "test.sav").read_bytes(), saved_value)
             reply = None
@@ -329,7 +336,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
             play(root, course, moved, seconds, finish, resume=True, reply=reply)
     patch = f", patch pixels left {left}, right {right}" if course == 1 else ""
     if finish:
-        patch += ", Toru and West victory dialogue and next day"
+        patch += f", Toru and West victory line {west} and next day"
     elif seconds:
         patch += ", 7 s timeout, loss dialogue and next day" if seconds == 7 else ", 180 s limit, still racing at 8 s"
     if save:
@@ -348,6 +355,7 @@ def main():
     edits.add_argument("--course-rom", type=Path, help="also drive with the crs01 selector set to course 2")
     edits.add_argument("--limit-rom", type=Path, help="compare 180 seconds with a seven-second timeout")
     edits.add_argument("--finish-link", type=Path, help="compare the original straight with a row 120 finish")
+    edits.add_argument("--west-rom", type=Path, help="compare West's original and new lines with a row 120 finish")
     edits.add_argument("--victory-rom", type=Path, help="compare saves after two row 120 wins, with and without a write")
     edits.add_argument("--new-rom", type=Path, help="check the new Klaus line with two prepared home saves")
     edits.add_argument("--reply-rom", type=Path, help="check the two Klaus replies after Save and Continue")
@@ -369,8 +377,13 @@ def main():
         change_race(files, args.course_rom.read_bytes())
     elif args.limit_rom:
         change_race(files, args.limit_rom.read_bytes(), timer=True)
+    if args.west_rom:
+        new_reply(WEST, files, args.west_rom.read_bytes())
+        check(args.emulator, args.link, base, 1, seconds=180, finish=True)
+        check(args.emulator, args.link, args.west_rom, 1, seconds=180, finish=True, west=WEST.first)
+        return
     if args.new_rom:
-        new_reply(files, args.new_rom.read_bytes())
+        new_reply(HOME, files, args.new_rom.read_bytes())
         for value in (0, VALUE):
             check(args.emulator, args.link, args.new_rom, 1, home_value=value, language=args.language)
         return

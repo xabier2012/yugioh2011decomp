@@ -126,17 +126,7 @@ class Race(Milestones):
                 self.cpu.mem_write(b.data + 0x104, bytes(4))
                 self.cpu.reg_write(UC_ARM_REG_R0, 0)
             args = (speaker, line, 0xFFFFFFFF, 0, 1)
-            if self.write and call == VICTORY:
-                start = len(script.code) - 16
-                b.expect(start + 8, 0x900, KEY, VALUE)
-                expect("redirected call", (call + 3, start) in pairwise(b.ips), True)
-                b.finish()
-                b.results = []
-                self.until(b.returned, b.dispatch)
-                expect("jump to message", (start + 16, 0x1AFD) in pairwise(b.ips), True)
-                b.pending(call, 0x882, *args, entry=start)
-            else:
-                b.expect(call, 0x882, *args)
+            self.message_call(b, call, args)
             self.cpu.mem_write(b.data + 0x104, bytes(4))
             self.cpu.reg_write(UC_ARM_REG_R0, 0)
         b.expect(0x4C79, 0x888, 0)
@@ -147,6 +137,19 @@ class Race(Milestones):
             expected[0xC2:0xC4] = VALUE.to_bytes(2, "little")
         expect("story bytes at common exit", self.cpu.mem_read(b.story_save, 0x4AC) == expected, True)
         self.variables({KEY: VALUE if self.write and result == 1 else 123, 8: result, 0x2737: 0})
+
+    def message_call(self, b, call, args):
+        if self.write and call == VICTORY:
+            start = len(b.script.code) - 16
+            b.expect(start + 8, 0x900, KEY, VALUE)
+            expect("redirected call", (call + 3, start) in pairwise(b.ips), True)
+            b.finish()
+            b.results = []
+            self.until(b.returned, b.dispatch)
+            expect("jump to message", (start + 16, 0x1AFD) in pairwise(b.ips), True)
+            b.pending(call, 0x882, *args, entry=start)
+        else:
+            b.expect(call, 0x882, *args)
 
     def choose(self, b, script, option):
         b.expect(0x8762, 0x901, 0x2835, start=0x86E2, argument=8)

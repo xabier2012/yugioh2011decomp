@@ -446,6 +446,28 @@ def test_home_line_boundaries(tmp_path):
         rpg.home_lines(extra)
 
 
+def test_append_race_lines(tmp_path):
+    extra = tmp_path / "crs01_extra.csv"
+    source = tmp_path / "crs01_s.jsonl"
+    template = tmp_path / "crs01_idx_s.bin"
+    output = tmp_path / "build"
+    source.write_text("\n".join(row(i, "Old") for i in range(278)), encoding="utf-8")
+    index = struct.pack("<279I", *range(0, 1116, 4))
+    template.write_bytes(index)
+    extra.write_text(HOME_HEADER + "149,A,B,C,D,E,F,G\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="consecutive ID 278"):
+        rpg.build(source, template, output, extra=extra)
+    assert not output.exists()
+    extra.write_text(HOME_HEADER + "278,A,B,C,D,E,¡Sí!,G\n", encoding="utf-8")
+    rpg.build(source, template, output, extra=extra)
+    assert (output / template.name).read_bytes() == index + struct.pack("<I", 1120)
+    assert (output / "crs01_txt_s.bin").read_bytes() == b"Old\0" * 278 + b"\xa1S\xed!\0\0\0\0"
+    extra.write_text(HOME_HEADER, encoding="utf-8")
+    rpg.build(source, template, output, extra=extra)
+    assert (output / template.name).read_bytes() == index
+    assert (output / "crs01_txt_s.bin").read_bytes() == b"Old\0" * 278
+
+
 def test_append_home_lines(tmp_path):
     extra = tmp_path / rpg.HOME_TABLE
     original = [row(i, "Old") for i in range(149)]

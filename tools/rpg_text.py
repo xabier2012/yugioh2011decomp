@@ -62,19 +62,28 @@ SYSTEM_LABELS = (
     607,
 )
 
-HOME_COUNT = 149
+# First free local message IDs in the seven BYYP indexes for each verified group.
+EXTRA_START = {"hom01": 149, "crs01": 278}
 HOME_TABLE = "hom01_extra.csv"
 
 
 def home_lines(path: Path) -> dict[int, dict[str, bytes]]:
+    return extra_lines(path, "hom01")
+
+
+def extra_lines(path: Path, group: str) -> dict[int, dict[str, bytes]]:
     """Encode new plain dialogue in every language before publishing any one pair."""
+    if group not in EXTRA_START:
+        raise ValueError(f"unsupported dialogue group {group}")
+    if path.name.endswith("_extra.csv") and path.name != f"{group}_extra.csv":
+        raise ValueError(f"{path} does not match dialogue group {group}")
     result = {}
     with path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.reader(stream, strict=True)
         if next(reader, None) != ["id", *LANGUAGES]:
             raise ValueError(f"expected CSV header id,{','.join(LANGUAGES)}")
         for number, row in enumerate(reader, 2):
-            index = HOME_COUNT + len(result)
+            index = EXTRA_START[group] + len(result)
             if len(row) != 1 + len(LANGUAGES) or row[0] != str(index) or index >= 5000:
                 raise ValueError(f"{path} line {number}: expected consecutive ID {index} below 5000 and seven texts")
             result[index] = {}
@@ -349,11 +358,12 @@ def build(source: Path, template: Path, output: Path, *, extra: Path | None = No
             )
         if extra is not None:
             index, data = files
-            if idx != f"hom01_idx_{lang}.bin" or len(offsets(index)) != HOME_COUNT + 1:
-                raise ValueError("extra dialogue requires the original hom01 index")
+            group = idx.split("_")[0]
+            if group not in EXTRA_START or len(offsets(index)) != EXTRA_START[group] + 1:
+                raise ValueError(f"extra dialogue requires the original {group} index")
             extended = bytearray(index)
             body = bytearray(data)
-            for row in home_lines(extra).values():
+            for row in extra_lines(extra, group).values():
                 body.extend(row[lang])
                 extended.extend(len(body).to_bytes(4, "little"))
             files = bytes(extended), bytes(body)
@@ -377,12 +387,12 @@ def main() -> None:
     writer.add_argument("source", type=Path)
     writer.add_argument("template", type=Path)
     writer.add_argument("output", type=Path)
-    writer.add_argument("--home-lines", type=Path, help="append localized dialogue from hom01_extra.csv")
+    writer.add_argument("--extra-lines", "--home-lines", type=Path, help="append localized hom01 or crs01 lines")
     args = parser.parse_args()
     if args.command == "export":
         export(args.source, args.output, args.language)
     else:
-        build(args.source, args.template, args.output, extra=args.home_lines)
+        build(args.source, args.template, args.output, extra=args.extra_lines)
 
 
 if __name__ == "__main__":

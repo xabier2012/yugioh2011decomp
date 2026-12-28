@@ -765,23 +765,27 @@ def test_new_line_rejects_special_speakers(speaker):
         ws.insert_conditions(bytes(code), bytes(code), conditions(f"27,{speaker},103,0,1,149"), added={149})
 
 
-def test_condition_on_new_home_line(tmp_path):
+@pytest.mark.parametrize("group,first", [("hom01", 149), ("crs01", 278)])
+def test_condition_on_new_line(tmp_path, group, first):
     code = condition_code()
-    source = tmp_path / "hom01.lzws"
+    source = tmp_path / f"{group}.lzws"
     source.write_bytes(ws.Script(SCRIPT.source, 0, code, SCRIPT.data).pack())
     folder, output = tmp_path / "edit", tmp_path / "out"
     ws.export(source, folder)
     table = folder / "message_if.csv"
-    extra = tmp_path / "hom01_extra.csv"
-    extra.write_text("id,j,e,g,f,i,s,k\n149,A,B,C,D,E,F,G\n", encoding="utf-8")
-    table.write_text(conditions("27,219,103,79,1,149").getvalue(), encoding="utf-8")
+    extra = tmp_path / f"{group}_extra.csv"
+    extra.write_text(f"id,j,e,g,f,i,s,k\n{first},A,B,C,D,E,F,G\n", encoding="utf-8")
+    table.write_text(conditions(f"27,219,103,79,1,{first}").getvalue(), encoding="utf-8")
     with pytest.raises(ValueError, match="same speaker"):
         ws.build(source, folder, output)
     ws.build(source, folder, output, extra=extra)
-    assert ws.instructions(ws.parse(output.read_bytes()).code)[len(code) + 19].value == 149
-    table.write_text(conditions("27,219,103,79,1,150").getvalue(), encoding="utf-8")
+    assert ws.instructions(ws.parse(output.read_bytes()).code)[len(code) + 19].value == first
+    table.write_text(conditions(f"27,219,103,79,1,{first + 1}").getvalue(), encoding="utf-8")
     with pytest.raises(ValueError, match="same speaker"):
         ws.build(source, folder, output, extra=extra)
+    other = "crs01" if group == "hom01" else "hom01"
+    with pytest.raises(ValueError, match="does not match dialogue group"):
+        ws.build(source, folder, output, extra=tmp_path / f"{other}_extra.csv")
     with pytest.raises(ValueError, match="requires hom01"):
         ws.build(source.rename(tmp_path / "other.lzws"), folder, output, extra=extra)
 

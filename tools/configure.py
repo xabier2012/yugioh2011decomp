@@ -275,7 +275,7 @@ if args.game_text:
         parser.error(f"no game or dialogue files in {args.game_text}")
 
 rpg_sources = {}
-home_lines = None
+extra_lines = {}
 if args.rpg_text:
     for path in sorted(args.rpg_text.glob("*.jsonl")):
         if path.is_file():
@@ -286,12 +286,13 @@ if args.rpg_text:
             rpg_sources[idx] = (txt, path.as_posix())
     if not rpg_sources:
         parser.error(f"no RPG message files in {args.rpg_text}")
-    extra = args.rpg_text / rpg_text.HOME_TABLE
-    if extra.is_file():
-        for language in rpg_text.LANGUAGES:
-            if f"hom01_idx_{language}.bin" not in rpg_sources:
-                parser.error(f"{extra} requires hom01_{language}.jsonl")
-        home_lines = extra.as_posix()
+    for group in rpg_text.EXTRA_START:
+        extra = args.rpg_text / f"{group}_extra.csv"
+        if extra.is_file():
+            for language in rpg_text.LANGUAGES:
+                if f"{group}_idx_{language}.bin" not in rpg_sources:
+                    parser.error(f"{extra} requires {group}_{language}.jsonl")
+            extra_lines[group] = extra.as_posix()
 
 # Single-member editors with a template and one input per output.
 member_editors = []
@@ -634,7 +635,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("question", "$python tools/ydq.py build $in $out", description="QUESTION $out")
     n.rule("tutorial_text", "$python tools/tutorial_text.py build $language $in $out", description="TUTORIAL TEXT $language")
     n.rule("tutorial_cmd", "$python tools/tutorial_cmd.py build $in $out", description="TUTORIAL COMMANDS $out")
-    n.rule("rpg_text", "$python tools/rpg_text.py build $in $directory $home", description="RPG TEXT $out")
+    n.rule("rpg_text", "$python tools/rpg_text.py build $in $directory $extra_lines", description="RPG TEXT $out")
     n.rule("game_text", "$python tools/game_text.py build $in $bin2 $directory", description="GAME TEXT $out")
     n.rule("pack_text", "$python tools/pack_text.py build $language $in $directory", description="PACK TEXT $language")
     n.rule("talk", "$python tools/talk.py build $language $in $directory", description="TALK $language")
@@ -654,7 +655,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("race_gimmick", "$python tools/race_gimmick.py build $in $out", description="GIMMICK $out")
     n.rule("pack_pac", "$python tools/pac.py pack $in $directory $out $options", description="PACK $out")
     n.rule("narc", "$python tools/narc.py build $in $out", description="NARC $out")
-    n.rule("rpg_ws", "$python tools/rpg_ws.py build $in $out $home", description="RPG SCRIPT $out")
+    n.rule("rpg_ws", "$python tools/rpg_ws.py build $in $out $extra_lines", description="RPG SCRIPT $out")
     n.rule("rpg_refs", "$python tools/rpg_refs.py $in --base $baserom --csv $out --replace",
            description="RPG REFERENCES $out")
     n.rule("pack_lz", "$python tools/pac.py pack $in $directory $out $options --raw-list $out.rsp",
@@ -869,9 +870,10 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
             texts[txt] = (folder / txt).as_posix()
             deps = ["tools/rpg_text.py", "tools/message_text.py", "tools/card_text.py", "tools/card_prop.py"]
             variables = {"directory": folder.as_posix()}
-            if home_lines and idx.startswith("hom01_idx_"):
-                deps.append(home_lines)
-                variables["home"] = f'--home-lines "{home_lines}"'
+            extra = extra_lines.get(idx.split("_")[0])
+            if extra:
+                deps.append(extra)
+                variables["extra_lines"] = f'--extra-lines "{extra}"'
             n.build([indexes[idx], texts[txt]], "rpg_text", [text_path, template.as_posix()],
                     implicit=deps, variables=variables)
         rpg_files[f"Data_arc_pac/{rpg_text.INDEX}.pac"] = indexes
@@ -1075,10 +1077,11 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                             if (folder / optional).is_file():
                                 sources.append((folder / optional).as_posix())
                         script_options = {}
-                        if home_lines and folder.name == "hom01.lzws":
-                            sources.extend([home_lines, "tools/rpg_text.py", "tools/message_text.py",
+                        extra = extra_lines.get(folder.stem)
+                        if extra:
+                            sources.extend([extra, "tools/rpg_text.py", "tools/message_text.py",
                                             "tools/card_text.py", "tools/card_prop.py"])
-                            script_options["home"] = f'--home-lines "{home_lines}"'
+                            script_options["extra_lines"] = f'--extra-lines "{extra}"'
                         n.build(generated, "rpg_ws", [original, paths[0]],
                                 implicit=["tools/rpg_ws.py", "tools/lz.py", *sources], variables=script_options)
                         inputs.append(generated)

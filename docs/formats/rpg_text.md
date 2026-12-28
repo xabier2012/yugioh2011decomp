@@ -168,8 +168,9 @@ from the original finish rule, timer and race script.
 4. Leave only the headers in both CSV files and run `ninja pac-sha1`.
    Rerun configure if you remove a file.
 
-**Authoring limits.** The extra table is specific to `hom01`. Append
-consecutive IDs from 149 through 4999. Higher IDs can select system
+**Authoring limits.** Use a separate table per group. Append consecutive
+IDs from 149 in `hom01` or [278 in `crs01`](#add-a-victory-line-for-west)
+through 4999. Higher IDs can select system
 messages. Each row needs seven nonempty translations in header order.
 Use plain text without line breaks, `@` or backslashes. Keep each
 translation within 254 encoded bytes to leave room for the terminator
@@ -228,6 +229,78 @@ The check compares each draw with the font sheets and reads the tiled
 4bpp page before the game clears it. File transfers and unrelated map
 updates are intercepted. The advances measure cursor movement, which
 includes spaces, and can exceed the width of the visible ink.
+
+## Add a victory line for West
+
+Try a new line after Toru's race without replacing message 103.
+The seven `crs01` indexes each contain 278 messages and a final offset.
+The first new ID is 278. The table for Klaus starts at 149 and belongs
+to a different script. You can build both edits together. Each CSV
+feeds only its own seven index and text pairs and its own script.
+The single-scene ROM checks reject unrelated edits, so run those
+examples separately.
+
+1. With the [text export](#edit-a-message) and a matching build, create
+   `crs01_extra.csv` alongside all seven `crs01_*.jsonl` files.
+
+   ```csv
+   id,j,e,g,f,i,s,k
+   278,速いね！,What a finish!,Was für ein Finish!,Quelle arrivée !,Che finale!,¡Qué final!,멋진 결승이야!
+   ```
+
+2. [Preview](#preview-a-translation-before-rebuilding) the seven translations
+   before changing the script. Pick a fresh output directory. The Spanish
+   page is `crs01_278_s_1.png`.
+
+   ```sh
+   python tools/check_story_west.py build/eur --table extract/eur_pac/rpg_text/crs01_extra.csv --preview ../west-preview
+   ```
+
+3. In the [script export](rpg_ws.md#edit-script-operands-and-data), put
+   the following in `RPG_SCRIPT_J/crs01.lzws/message_if.csv`. Keep
+   `before_message.csv` empty apart from its header. The
+   [victory write](rpg_ws.md#save-a-victory-variable) uses the same call.
+
+   ```csv
+   call,speaker,message,variable,equals,replacement
+   0x4c3c,0xdb,103,8,1,278
+   ```
+
+4. For the emulator test only, apply the [row 120 finish](race.md#finish-on-the-opening-straight)
+   in C and leave the timer at 180 seconds. Start from otherwise unchanged
+   exports and keep your other build options. Run these commands with
+   the exact example.
+
+   ```sh
+   python tools/configure.py eur --rpg-text extract/eur_pac/rpg_text --rpg-ws extract/eur_pac/rpg_ws
+   ninja mod pac
+   python tools/check_story_west.py build/eur/mod --new-rom build/eur/pac/yugioh2011_eur.nds
+   python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --west-rom build/eur/pac/yugioh2011_eur.nds
+   ```
+
+   The emulator wins twice with temporary English saves. Toru speaks
+   first both times. West gives the original reply in the control and
+   “What a finish!” in the edited ROM. Both reach the next day.
+
+5. Restore the finish rule and leave just the headers in the two CSV
+   files. Run `ninja mod pac-sha1`. Restore your original configuration
+   and run `ninja sha1`.
+
+**What the condition tests.** Variable 8 already holds the outcome.
+A win (1) takes the call at 0x4C3C. The new block at 0x880B checks
+the result and supplies message 278 to speaker 0xDB. A timeout (2)
+bypasses this call altogether and still uses 104 and 105. Result 0
+skips both exchanges.
+
+The [ARM check](../../tools/check_story_west.py) starts before the
+result switch, checks the save bytes and follows the return to 0x4C3F
+on a win. It separately enters the call with a non-winning value to
+exercise the fallback to 103. It reads both messages in all seven
+languages and renders all seven new translations with file transfers
+intercepted. The original Korean 103 is empty. The reader fetches
+eight bytes at index offset 1112 for 278. The extended index occupies
+1120 bytes. The packed check compares the entire NitroFS with the three
+expected archive changes.
 
 ## Dialogue names
 

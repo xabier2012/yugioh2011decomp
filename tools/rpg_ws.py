@@ -985,12 +985,12 @@ def build(template: Path, folder: Path, output: Path, *, extra: Path | None = No
     inputs = (template, listing, binary, paths, label, backgrounds, writes, messages, conditions, courses, limits)
     added = ()
     if extra is not None:
-        from rpg_text import home_lines
+        from rpg_text import EXTRA_START, extra_lines
 
-        if template.name != "hom01.lzws":
-            raise ValueError("extra dialogue requires hom01.lzws")
+        if template.suffix != ".lzws" or template.stem not in EXTRA_START:
+            raise ValueError("extra dialogue requires hom01.lzws or crs01.lzws")
         inputs += (extra,)
-        added = home_lines(extra).keys()
+        added = extra_lines(extra, template.stem).keys()
     if output.exists() and any(output.samefile(p) for p in inputs if p.exists()):
         raise ValueError("output would overwrite an input")
     script = parse(template.read_bytes())
@@ -1068,7 +1068,7 @@ def main() -> None:
     writer.add_argument("template", type=Path)
     writer.add_argument("folder", type=Path)
     writer.add_argument("output", type=Path)
-    writer.add_argument("--home-lines", type=Path, help="allow new hom01 lines from hom01_extra.csv")
+    writer.add_argument("--extra-lines", "--home-lines", type=Path, help="allow new hom01 or crs01 messages")
     args = parser.parse_args()
     if args.command == "registrations":
         list_registrations(args.source, sys.stdout)
@@ -1092,7 +1092,7 @@ def main() -> None:
         export(args.source, args.output, paths_only=args.paths_only, labels_only=args.labels_only,
                backgrounds_only=args.backgrounds_only)
     else:
-        build(args.template, args.folder, args.output, extra=args.home_lines)
+        build(args.template, args.folder, args.output, extra=args.extra_lines)
 
 
 if __name__ == "__main__":

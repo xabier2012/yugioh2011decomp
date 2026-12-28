@@ -274,14 +274,16 @@ The saved value selects the line.
 
 **Limits.** Choose a variable from 0 to 79 and an exact value from
 −32767 to 32767. Use a different message listed for the same speaker
-in the same script or [add a new line in hom01](rpg_text.md#add-new-dialogue-at-home).
+in the same script or add a new line in
+[hom01](rpg_text.md#add-new-dialogue-at-home) or
+[crs01](rpg_text.md#add-a-victory-line-for-west).
 Existing calls must still match the listing after other edits. A call can have one condition or one write. Each condition adds
 32 bytes within the 64 KiB code segment. Check computed branches,
 substitutions, portrait compatibility and translations separately.
 A static test found alternatives for 5,733 of 5,791 calls across 95
 scripts. It inserted those conditions, checked both exits and startup
-slots, and repacked the scripts. Only the Klaus example has in-game
-coverage.
+slots, and repacked the scripts. The Klaus and West examples have
+in-game coverage.
 
 **ARM.** The [home check](../../tools/check_story_home.py) follows
 the handler at 0x5570 with argument 2, flag 0x2838 set and 0x27F9,

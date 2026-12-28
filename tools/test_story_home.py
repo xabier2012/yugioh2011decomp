@@ -1,7 +1,7 @@
 """Independent checks for the home dialogue preview."""
 
 import pytest
-from check_story_home import caption_image, localized_reply, row_advances
+from check_story_lines import HOME, WEST, caption_image, localized_reply, row_advances
 
 
 @pytest.mark.parametrize("size,expected", [
@@ -36,4 +36,6 @@ def test_reject_missing_translation_row(tmp_path):
     table = tmp_path / "hom01_extra.csv"
     table.write_text("id,j,e,g,f,i,s,k\n149,a,b,c,d,e,f,g\n", encoding="utf-8")
     with pytest.raises(ValueError, match="missing message 150"):
-        localized_reply({}, table, 150)
+        localized_reply(HOME, {}, table, 150)
+    with pytest.raises(ValueError, match="does not match dialogue group"):
+        localized_reply(WEST, {}, table, 278)

@@ -183,6 +183,12 @@ For other translations or extra rows, [preview the table](formats/rpg_text.md#pr
 with the ARM check. It renders all seven languages and checks the
 original Spanish reply on the other branch.
 
+For [West's new victory line](formats/rpg_text.md#add-a-victory-line-for-west),
+use `tools/check_story_west.py` with `--table` for the seven translations
+or `--new-rom` for the packed example. Use `--west-rom` with the row 120
+link in `tools/check_melonds_race.py` to compare two wins through the
+next day. The ARM check also covers timeout and result zero.
+
 Use `--first race_edge.eur` for the first of five [race placement](formats/race.md#widen-a-road-and-move-an-object)
 batches. All 19 links check the original and widened roads, plus the failure
 path when only the object moves. Test the separate PAC build with `--rom`.

@@ -64,6 +64,9 @@ add `--fixed-surrender` to the ARM command and `--save-next` to the
 melonDS command. Use the one-star level for this save test.
 Only add [`--resume-next pairs`](formats/rpg_ws.md#resume-the-saved-board-after-another-duel)
 when checking a second boot and win. This requires three pairs.
+For [the second payout](formats/rpg_ws.md#save-the-second-payout),
+add `--save-resumed` to that command. It continues through the next
+field save and checks the collection against the previous deal.
 For the [three-card hint](formats/rpg_ws.md#give-a-new-board-a-three-card-hint)
 use `--resume-next hint` instead and add `--hint-ticks 90` to the
 ARM check with `--fixed-surrender`.

@@ -4098,7 +4098,50 @@ Salida with the five cards already in the saved deck.
 The second win should show a gap in the top left and eight card backs.
 The driver reads the positions of kinds 14, 15 and 16 from the previous
 save, taps those pairs and checks that the counter falls from three to
-zero. It stops at the clear message. It does not save the second payout.
+zero. By default it stops at the clear message.
+
+#### Save the second payout
+
+Keep the same top-left Surrender Card edit, the one-star level, three
+pairs and the original reward multiplier. To check the saved collection
+after both wins, add `--save-resumed` to the two-duel route.
+
+```sh
+ninja mod
+python tools/check_shop_return.py build/eur/mod --clear-pairs 3 --fixed-surrender
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --after-win memory --clear-pairs 3 --save-next --resume-next pairs --save-resumed
+```
+
+The [shop driver](../../tools/check_melonds_shop.py) starts at 99 clears.
+It plays both duels in melonDS using the same temporary cartridge.
+Each time a new board appears, the driver turns over the Surrender Card
+and saves at the shop. A separate ARM instance reloads each field save
+with `Save_Load` and resumes the pending board with graphics calls
+intercepted.
+
+| Field save | Clears | Prizes already paid | Pending deal |
+| --- | --- | --- | --- |
+| First | 100 | Three from the prepared board | Second board |
+| Second | 101 | Three more from the second board | Third board |
+
+Read the second board's three CIDs at profile +0x28B4 **before** the
+second duel. After the second save those slots describe the third board.
+A CID on both completed boards must have two copies. The check compares
+all 2,153 packed collection bytes from +0x906, including the other
+card sharing each byte. Only the three earned counts may increase.
+Event 344 must keep its [recorded day](save.md#profile). Moving an
+earlier event to the end of the history can lower its sequence number.
+The acquired bit must be set on each of the three earned cards.
+
+In one run the first two boards both paid CIDs 5389, 7202 and 6963.
+Each count rose from one to two. The next board had the same prizes
+in a different layout. Event 555 moved from position 1 to 2 and
+event 344 moved from 2 to 1, both on day 9859.
+
+Use `--resume-next pairs` alone with `--save-next` for a shorter check
+of the resumed layout. The three-card hint route also stops at the clear
+message. Restore the original deal call and remove the `fresh` local
+and swap block before running `ninja sha1 mod`.
 
 ### Give a new board a three-card hint
 

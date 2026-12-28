@@ -8,6 +8,7 @@ import tempfile
 import time
 import zlib
 from contextlib import ExitStack
+from dataclasses import dataclass
 from pathlib import Path
 
 import pac
@@ -146,14 +147,32 @@ def at_save_point(screen):
     return any(screen.getpixel((x, y)) == (251, 65, 227) for x in range(206, 214) for y in range(74, 81))
 
 
-def verify_next_sheet(cart, board, pairs, *, hint=False):
+# BYYP CARD_IntID indices for Salida's six prizes and the Blue-Eyes edit.
+PRIZE_INDICES = {7570: 2717, 8187: 3272, 8188: 3273, ORIGINAL: 1042, BLUE_EYES: 245, 7202: 2403, 6963: 2221}
+
+
+@dataclass(frozen=True)
+class SavedSheet:
+    kinds: tuple[int, ...]
+    prizes: tuple[int, ...]
+    stamp: int
+    collection: bytes
+
+
+def verify_next_sheet(cart, board, pairs, *, hint=False, previous=None):
     """Check the new random deal and the previous sheet's rewards after a field save."""
     def read(offset, size):
         return cart.cpu.mem_read(cart.profile + offset, size)
 
-    expect("clear count and rival", struct.unpack("<2H", read(0x28B0, 4)), (100, 11))
+    clears = 101 if previous else 100
+    expect("clear count and rival", struct.unpack("<2H", read(0x28B0, 4)), (clears, 11))
     expect("100-board flag", read(0xE0, 1)[0] & 4, 4)
-    expect("100-board event", int.from_bytes(read(0x2ACC + 3 * 344, 3), "little") >> 14 != 1023, True)
+    stamp = int.from_bytes(read(0x2ACC + 3 * 344, 3), "little")
+    expect("100-board event", stamp >> 14 != 1023, True)
+    if previous:
+        # Moving an earlier event to the end can decrease the milestone's order.
+        expect("unchanged milestone day", stamp & 0x3FFF, previous.stamp & 0x3FFF)
+        expect("milestone was not appended again", stamp >> 14 <= previous.stamp >> 14, True)
     prizes = struct.unpack_from("<3H", board, 2)
     dealt = struct.unpack("<3H", read(0x28B4, 6))
     expect("three different prizes", len(set(dealt)), 3)
@@ -162,12 +181,22 @@ def verify_next_sheet(cart, board, pairs, *, hint=False):
     expect("fresh deal", sorted(kinds), [5 if hint else 3, 8, 13, 14, 14, 15, 15, 16, 16])
     expect("surrender in upper left", kinds[0], 8)
     expect("only surrender revealed", struct.unpack("<9H", read(0x28CC, 18)), (4, *([1] * 8)))
-    # BYYP CARD_IntID indices for Salida's six prizes and the Blue-Eyes edit.
-    for cid, index in ((7570, 2717), (8187, 3272), (8188, 3273), (ORIGINAL, 1042),
-                       (BLUE_EYES, 245), (7202, 2403), (6963, 2221)):
-        copies = read(0x906 + index // 2, 1)[0]
-        expect(f"first sheet copies of {cid}", (copies >> (4 * (index % 2))) & 15, int(cid in prizes[:pairs]))
-    return kinds
+    collection = bytes(read(0x906, 0x116F - 0x906))
+    earned = prizes[:pairs] + (previous.prizes if previous else ())
+    for cid, index in PRIZE_INDICES.items():
+        copies = (collection[index // 2] >> (4 * (index % 2))) & 15
+        expect(f"copies of {cid}", copies, earned.count(cid))
+    if previous:
+        # The pending deal now belongs to the third sheet. Pay the second sheet only.
+        expected = bytearray(previous.collection)
+        for cid in previous.prizes:
+            index = PRIZE_INDICES[cid]
+            expected[index // 2] += 1 << (4 * (index % 2))
+            expect(f"acquired {cid}", read(0x116F + index, 1)[0] & 1, 1)
+        expect("only the three earned copies changed", collection == expected, True)
+        print(f"Memory test: clear {clears}, saved prizes {previous.prizes}, next deal {dealt}, "
+              f"milestone order {previous.stamp >> 14} -> {stamp >> 14}", flush=True)
+    return SavedSheet(kinds, dealt, stamp, collection)
 
 
 def resume_next_sheet(machine, cart, link, board):
@@ -201,7 +230,7 @@ def resume_next_sheet(machine, cart, link, board):
         expect(f"resumed tile {i}", tile, (kind, int(i != 0), 0))
 
 
-def verify_collection(link, data, board, multiplier=1, *, next_sheet=None, resume_next=None):
+def verify_collection(link, data, board, multiplier=1, *, next_sheet=None, resume_next=None, previous=None):
     """Read the emulator's committed cartridge with the linked save and heap routines."""
     from check_melonds_replays import cartridge
 
@@ -213,12 +242,12 @@ def verify_collection(link, data, board, multiplier=1, *, next_sheet=None, resum
         expect("valid profile", cart.word(cart.addr["gSaveLoadState"]), 1)
         expect("shop location", cart.cpu.mem_read(cart.story + 4, 14), b"data/car01.ws\0")
         if next_sheet:
-            kinds = verify_next_sheet(cart, board, next_sheet, hint=resume_next == "hint")
+            sheet = verify_next_sheet(cart, board, next_sheet, hint=resume_next == "hint", previous=previous)
             if resume_next:
                 deck = struct.unpack("<3I5H", cart.cpu.mem_read(cart.profile + 0x108, 22))
                 expect("saved opening deck", deck, (5, 0, 0, *range(4023, 4028)))
             resume_next_sheet(machine, cart, link, board)
-            return kinds
+            return sheet
         snapshot = cart.cpu.mem_read(cart.profile + 0x28B2, len(board))
         expect("resumed prizes and tiles", snapshot[:26], board[:26])
         expect("matched pair and surrender", struct.unpack_from("<9H", snapshot, 26),
@@ -703,7 +732,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                     phase = "surrender card"
         elif phase == "sheet clear":
             if crc(CAPTION) == 0x26E1913E:
-                if resume:
+                if resume and not save_next:
                     return True
                 phase = "new sheet"
         elif phase == "new sheet":
@@ -769,7 +798,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
 def check(emulator, link, rom, save, count, value, first_spell=None, fossil_target=None, ravine_target=None, *,
           salida=False, after_win=None, memory_stars=1, prize_row=None, board=None, multiplier=1, clear_pairs=None, save_next=False,
           fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume_next=None,
-          hint_display=None, banish_target=False, summon_turn=None, deal_order=None):
+          hint_display=None, banish_target=False, summon_turn=None, deal_order=None, save_resumed=False):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -790,11 +819,15 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
             print(f"{link} melonDS OK: Salida Noula, {hint_display} display, three hints hidden again")
             return
         if save_next:
-            kinds = verify_collection(link, (root / "test.sav").read_bytes(), board,
+            sheet = verify_collection(link, (root / "test.sav").read_bytes(), board,
                                       next_sheet=clear_pairs, resume_next=resume_next)
             if resume_next:
                 # A second emulator process reads the same unmodified cartridge.
-                play(root, count, value, salida=True, after_win="memory", collect=True, clear_pairs=3, resume=kinds)
+                play(root, count, value, salida=True, after_win="memory", collect=True,
+                     clear_pairs=3, resume=sheet.kinds, save_next=save_resumed)
+                if save_resumed:
+                    verify_collection(link, (root / "test.sav").read_bytes(), board,
+                                      next_sheet=3, resume_next=resume_next, previous=sheet)
         elif board is not None and not clear_pairs:
             verify_collection(link, (root / "test.sav").read_bytes(), board, multiplier)
     if after_win:
@@ -807,6 +840,8 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
                 detail += ", saved surrender and clear 100"
                 if resume_next:
                     detail += ", second win and saved sheet cleared"
+                    if save_resumed:
+                        detail += ", second payout reloaded at clear 101"
         elif board is not None:
             detail += f", saved CID {struct.unpack_from('<H', board, 2)[0]} x{multiplier}"
         print(f"{link} melonDS OK: Salida Noula, opening win, no replay, route {after_win}{detail}", flush=True)
@@ -852,6 +887,7 @@ def main():
     play_board.add_argument("--collect", action="store_true", help="also play a pair and verify the saved prize")
     play_board.add_argument("--clear-pairs", type=int, choices=(2, 3), help="match N pairs and verify a new sheet")
     parser.add_argument("--save-next", action="store_true", help="start at 99 clears and save after top-left surrender")
+    parser.add_argument("--save-resumed", action="store_true", help="save and reload the second payout with --resume-next pairs")
     parser.add_argument("--resume-next", choices=("pairs", "hint"), help="win again and play the saved sheet")
     parser.add_argument("--prizes", action="store_true", help="check the six known prizes, Blue-Eyes with --rom")
     parser.add_argument("--memory-stars", type=int, choices=range(1, 6), help="expected stars with --after-win memory")
@@ -888,6 +924,8 @@ def main():
         parser.error("--deal-order requires --collect")
     if args.multiplier is not None and not args.collect:
         parser.error("--multiplier requires --collect")
+    if args.save_resumed and args.resume_next != "pairs":
+        parser.error("--save-resumed requires --resume-next pairs")
     if args.resume_next and (not args.save_next or args.clear_pairs != 3):
         parser.error("--resume-next requires --clear-pairs 3 --save-next")
     if args.save_next and (not args.clear_pairs or args.memory_stars not in (None, 1)):
@@ -933,7 +971,8 @@ def main():
         check(args.emulator, args.link, args.rom or base, save, 3, 1240, salida=True,
               after_win=args.after_win, memory_stars=args.memory_stars or 1, prize_row=prize_row, board=board,
               multiplier=args.multiplier or 1, clear_pairs=args.clear_pairs, save_next=args.save_next,
-              resume_next=args.resume_next, hint_display=args.hint_display, deal_order=args.deal_order)
+              resume_next=args.resume_next, hint_display=args.hint_display, deal_order=args.deal_order,
+              save_resumed=args.save_resumed)
         return
     reply = None
     if args.reply_rom:

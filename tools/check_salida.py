@@ -513,7 +513,7 @@ def check_fusion(duel):
 
 
 def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, mode=0, minimum=0, strict=False,
-                     cap=0, elemental=False, maximum=2, fusion_first=False,
+                     cap=0, elemental=False, maximum=2, position=2, fusion_first=False,
                      wait_for_fusion=False, require_materials=False, avoid_field=False, field_queen=False,
                      first_material=5503, mixed=False, prefer_dragon=False, missing=False, summon_turn=None,
                      cancel=False, reply=None, ai_placement=False):
@@ -607,7 +607,7 @@ def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, m
                 if summon_turn:
                     check_summon(duel, prefer_dragon and not missing, 5 if missing else summon_turn, cancel=cancel)
         if cid == 5328 and not (mode or wait_for_fusion or minimum):
-            check_dreadmaster(duel, cap, elemental, maximum)
+            check_dreadmaster(duel, cap, elemental, maximum, position)
         check_turtle(duel)
         check_materials(duel, first_material)
         check_deck_counts(duel)
@@ -623,6 +623,7 @@ def main():
     parser.add_argument("link", type=Path)
     parser.add_argument("--rom", type=Path, help="PAC build with only row 23 redirected to Rossi")
     edit = parser.add_mutually_exclusive_group()
+    parser.add_argument("--summon-position", type=int, choices=(0, 1, 2), help="0 or 1 for fixed, 2 for controller")
     parser.add_argument("--max-summons", type=int, choices=range(1, 6), help="expected Dreadmaster summon limit")
     parser.add_argument("--elemental-heroes", action="store_true", help="expect Dreadmaster to target Elemental Heroes")
     edit.add_argument("--flexible-cap", type=int, choices=(0, 1, 2), default=0,
@@ -667,7 +668,7 @@ def main():
         parser.error("--avoid-field-materials needs the original Queen's Knight recipe")
     require_materials = args.require_materials or args.avoid_field_materials
     wait_for_fusion = args.wait_for_fusion or require_materials
-    if (args.elemental_heroes or args.max_summons) and (
+    if (args.elemental_heroes or args.max_summons or args.summon_position is not None) and (
             args.mode or args.fusion_first or args.minimum_rows or wait_for_fusion):
         parser.error("Dreadmaster checks require the original Reinforcement opening")
     if args.strict_retry and wait_for_fusion:
@@ -721,6 +722,7 @@ def main():
     else:
         check_activation(args.link, rom, files, SALIDA.stem, hand, slot, tick, 69, mode=args.mode,
                          elemental=args.elemental_heroes, maximum=args.max_summons or 2,
+                         position=2 if args.summon_position is None else args.summon_position,
                          fusion_first=args.fusion_first, wait_for_fusion=wait_for_fusion,
                          minimum=args.minimum_rows, strict=args.strict_retry, cap=args.flexible_cap,
                          require_materials=require_materials, avoid_field=args.avoid_field_materials,
@@ -738,6 +740,8 @@ def main():
         print(f"Two targets OK: {target}, Joker without Pitch-Dark Dragon")
     elif slot == 0:
         print("Arcana Knight Joker OK: three cards sent, top", "King's Knight" if args.dark_blade else "Queen's Knight")
+    if args.summon_position is not None:
+        print(f"Dreadmaster OK: position mode {args.summon_position}, graveyard transfers and field instances")
     if args.max_summons:
         print(f"Dreadmaster OK: maximum {args.max_summons}, full field, lost zone, cancellation and AI requests")
     if args.elemental_heroes:

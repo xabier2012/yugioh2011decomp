@@ -1,11 +1,51 @@
-"""Graveyard selection and summon requests after the opening in check_salida.py."""
+"""Graveyard selection and monster placement after the opening in check_salida.py."""
 
 import struct
 
 from check_display_cells import RETURN, expect
+from check_last_turn import instance
 
 
-def check_dreadmaster(duel, cap, elemental, maximum):
+def place_target(duel, summon, card, graveyard, field, position):
+    """Run normal duel updates until the summon ends, including AI position and zone selection."""
+    player = duel.players + 0xB3C
+    tag = instance(card)
+    index = graveyard.index(card)
+    events = []
+    expect("active summon", duel.word(summon + 0x1E) & 0xFFFF, 1)
+    for _ in range(64):
+        step = duel.advance(duel.updates + 1, limit=48000000)
+        events.extend(event for _, event in step if event[0] in (26, 57))
+        if (duel.word(summon + 0x1E) & 0xFFFF) == 0:
+            break
+    else:
+        raise SystemExit(f"summon still active for instance {tag}")
+
+    expect("transfer and placement", [event[0] for event in events], [26, 57])
+    dest = events[0][3]
+    slot = (dest >> 1) & 0xF
+    expect("open monster zone", slot < 5 and not field[slot], True)
+    if position == 2:
+        position = dest >> 15
+        expect("AI position", position in (0, 1), True)
+    target = 0x4001 | slot << 1 | position << 15
+    source = 0x401D | index << 6
+    expect("graveyard transfer", events[0], (26, 0x20000 | tag, source, target))
+    expect("placed instance", events[1], (57, target, tag, 0))
+
+    graveyard.pop(index)
+    expect("remaining graveyard count", duel.word(player + 20), len(graveyard))
+    cards = [duel.word(player + 0x55C + j * 4) for j in range(len(graveyard) + 1)]
+    expect("compacted graveyard", cards, graveyard + [0])
+    field[slot] = card
+    cards = [duel.word(player + 0x34 + j * 20) for j in range(5)]
+    expect("field instances", cards, field)
+    expect("battle position", duel.word(player + 0x38 + slot * 20) >> 16 & 1, position)
+    expect("remaining zones", duel.call("Duel_CountAvailableMonsterZones", 1), field.count(0))
+    return slot, position
+
+
+def check_dreadmaster(duel, cap, elemental, maximum, position):
     """Supply graveyard cards after the deal. Run the linked filter, chooser and effect loop."""
     cpu = duel.cpu
     player = duel.players + 0xB3C
@@ -42,11 +82,11 @@ def check_dreadmaster(duel, cap, elemental, maximum):
         expect("selection order", ranks, (int(selected > 0), 2 if selected == 2 else 0))
         expect("exclude first row before second", duel.word(marks) & 0x80008000, 0x8000 if selected == 2 else 0)
     cpu.mem_write(player, saved)
-    check_graveyard_rules(duel, elemental, cap, maximum)
+    check_graveyard_rules(duel, elemental, cap, maximum, position)
 
 
-def check_graveyard_rules(duel, elemental, cap, maximum):
-    """Use two mixed graveyards and follow the ranked rows into Dreadmaster's summon requests."""
+def check_graveyard_rules(duel, elemental, cap, maximum, position):
+    """Use two mixed graveyards and follow ranked instances onto the field."""
     cpu = duel.cpu
     header = duel.addr["gDuelTargetList"]
     players = (duel.players, duel.players + 0xB3C)
@@ -56,6 +96,9 @@ def check_graveyard_rules(duel, elemental, cap, maximum):
     answer = duel.addr["gDuelState"] + 0x3134
     request = RETURN - 0x800
     summon = duel.addr["data_ov003_02298a28"]
+    handler = duel.addr["Duel_ResolveDreadmaster"]
+    expect("effect pointer", duel.word(duel.addr["data_ov003_0226d840"] + 0x18), handler | 1)
+    expect("second effect pointer", duel.word(duel.addr["data_ov003_022860d4"] + 0x3214), handler | 1)
 
     def supply(side, cids):
         base = players[side]
@@ -134,6 +177,8 @@ def check_graveyard_rules(duel, elemental, cap, maximum):
     rows("offer", eligible)
     duel.store(answer, 0)
     advance(0x7E, 0)
+    expect("declined summon", duel.word(summon + 0x1E) & 0xFFFF, 0)
+    expect("graveyard after refusal", duel.word(player + 20), len(own))
 
     # Controller 4 builds the list immediately without a window. Fill another
     # zone after the offer to check that acceptance uses the new field.
@@ -158,10 +203,19 @@ def check_graveyard_rules(duel, elemental, cap, maximum):
             cid = (6310, 6311, 6310)[i] if elemental else (6659, 6660, 6658)[i]
             card = (duel.word(pos) & ~0x3FFF) | cid
             duel.store(pos, 0)
-            duel.store(player + 0x55C + 4 * (len(own) + i), card)
+            duel.store(player + 0x55C + 4 * len(own), card)
             eligible.append(card)
+            own.append(card)
         duel.store(player + 16, size - (maximum - 2))
-        duel.store(player + 20, len(own) + maximum - 2)
+        duel.store(player + 20, len(own))
+
+    # The AI looks up the CID by instance again when choosing a position.
+    registry = duel.addr["data_ov003_0229c33c"]
+    originals = {}
+    for card in own + other:
+        addr = registry + 8 * instance(card)
+        originals[addr] = duel.word(addr)
+        duel.store(addr, (originals[addr] & ~0x3FFF) | (card & 0x3FFF))
     advance(0x7F, 0x7E)
     duel.store(answer, 1)
     advance(0x7E, 0x7D)
@@ -182,13 +236,22 @@ def check_graveyard_rules(duel, elemental, cap, maximum):
         order = eligible[::-1] if elemental else eligible
         expect("AI order", chosen, order[:count])
     advance(0x7D, 0x7C)
+    placed = [0] * 5
+    choices = []
     for i, card in enumerate(chosen):
         advance(0x7C, 0x7C)
         expect("summon cursor", struct.unpack("<HH", cpu.mem_read(request + 20, 4)), (i + 1, len(chosen)))
-        instance = ((card >> 23) & 255) * 2 + ((card >> 14) & 1)
         fields = struct.unpack("<7H", cpu.mem_read(summon + 6, 14))
-        expect("graveyard summon request", fields, (1, 2, 14, instance, card & 0x3FFF, 4, 6661))
+        expect("graveyard summon request", fields, (1, position, 14, instance(card), card & 0x3FFF, 4, 6661))
+        choices.append(place_target(duel, summon, card, own, placed, position))
+        expect("opposing graveyard size", duel.word(players[0] + 20), len(other))
+        expect("opposing graveyard", [duel.word(players[0] + 0x55C + j * 4) for j in range(len(other))], other)
     advance(0x7C, 0)
+    if maximum <= 2 and not elemental:
+        expected = [(2, 0), (3, 1)] if position == 2 else [(2, position), (3, position)]
+        expect("Salida's zones and positions", choices, expected[:count])
+    for addr, value in originals.items():
+        duel.store(addr, value)
 
     # Separate first-stage probe. Only Queen's Knight and Avian get transfer requests.
     occupy(5)

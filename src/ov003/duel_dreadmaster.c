@@ -8,6 +8,12 @@
 #include "variables.h"
 
 #define DREADMASTER_MAX_SUMMONS 2
+// 0 and 1 fix the position. The original value 2 lets the controller choose.
+#define DREADMASTER_POSITION 2
+
+#if DREADMASTER_POSITION < 0 || DREADMASTER_POSITION > 2
+#error DREADMASTER_POSITION must be between 0 and 2
+#endif
 
 #if DREADMASTER_MAX_SUMMONS < 1 || DREADMASTER_MAX_SUMMONS > 5
 #error DREADMASTER_MAX_SUMMONS must be between 1 and 5
@@ -71,8 +77,13 @@ s32 Duel_ResolveDreadmaster(DuelEffectSource *source, const void *context)
     case SUMMON_NEXT:
         if (source->choices[0] < source->choices[1]) {
             const DuelTargetRow *row = Duel_GetTargetByRank(source->choices[0] + 1);
+            u32 flags = (u32)source->cid << 16;
 
-            Duel_RequestTargetSummon(source->side, row, 1, (u32)source->cid << 16);
+            if (DREADMASTER_POSITION == 2) {
+                Duel_RequestTargetSummon(source->side, row, 1, flags);
+            } else {
+                Duel_RequestTargetSummonPosition(source->side, row, 1, DREADMASTER_POSITION, flags);
+            }
             source->choices[0]++;
             return SUMMON_NEXT;
         }

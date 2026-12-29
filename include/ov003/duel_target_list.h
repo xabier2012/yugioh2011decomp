@@ -39,12 +39,17 @@ DuelTargetCallback Duel_ListGraveyardArchetype;
 DuelTargetCallback Duel_ListBanishableTargets;
 DuelTargetCallback Duel_ListBanishableArchetype;
 
+extern s32 gDuelControlModes[];
 extern DuelTargetListHeader gDuelTargetList;
 extern const DuelTargetRule gDuelTargetRules[1389];
 
 const DuelTargetRow *Duel_GetTargetRow(s32 index);
 const DuelTargetRow *Duel_GetTargetByRank(s32 rank);
-void Duel_RequestTargetSummon(s32 side, const DuelTargetRow *row, s32 position, u32 flags);
+BOOL Duel_PollEffectSummon(void);
+void Duel_StartSummon(void);
+void Duel_StartReceivedSummon(void);
+void Duel_RequestTargetSummonPosition(s32 side, const DuelTargetRow *row, s32 faceUp, s32 position, u32 flags);
+void Duel_RequestTargetSummon(s32 side, const DuelTargetRow *row, s32 faceUp, u32 flags);
 s32 Duel_GetTargetZone(s32 index);
 s32 Duel_GetTargetSide(s32 index);
 s32 Duel_GetTargetCount(void);

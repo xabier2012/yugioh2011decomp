@@ -5724,7 +5724,7 @@ func_ov003_02265768 kind:function(thumb,size=0x590) addr:0x02265768
 func_ov003_02265cf8 kind:function(thumb,size=0x111c) addr:0x02265cf8
 func_ov003_02266e14 kind:function(thumb,size=0xc58) addr:0x02266e14
 .L_02267a3e kind:label(thumb) addr:0x02267a3e local
-func_ov003_02267a6c kind:function(thumb,size=0xd3c) addr:0x02267a6c
+Duel_UpdateEffectSummon kind:function(thumb,size=0xd3c) addr:0x02267a6c
 .L_02267b36 kind:label(thumb) addr:0x02267b36 local
 .L_02267bd8 kind:label(thumb) addr:0x02267bd8
 .L_0226873a kind:label(thumb) addr:0x0226873a
@@ -5733,16 +5733,16 @@ func_ov003_02267a6c kind:function(thumb,size=0xd3c) addr:0x02267a6c
 .L_0226879c kind:label(thumb) addr:0x0226879c local
 func_ov003_022687a9_unk kind:function(thumb,size=0x0,unknown) addr:0x022687a8
 func_ov003_02268918 kind:function(thumb,size=0x730) addr:0x02268918
-func_ov003_02269048 kind:function(thumb,size=0x3c) addr:0x02269048
-func_ov003_02269084 kind:function(thumb,size=0x54) addr:0x02269084
-func_ov003_022690d8 kind:function(thumb,size=0x18) addr:0x022690d8
+Duel_PollEffectSummon kind:function(thumb,size=0x3c) addr:0x02269048
+Duel_StartSummon kind:function(thumb,size=0x54) addr:0x02269084
+Duel_StartReceivedSummon kind:function(thumb,size=0x18) addr:0x022690d8
 func_ov003_022690f0 kind:function(thumb,size=0x8c) addr:0x022690f0
 func_ov003_0226917c kind:function(thumb,size=0x68) addr:0x0226917c
 func_ov003_022691e4 kind:function(thumb,size=0x78) addr:0x022691e4
-func_ov003_0226925c kind:function(thumb,size=0xb8) addr:0x0226925c
+Duel_RequestTargetSummonPosition kind:function(thumb,size=0xb8) addr:0x0226925c
 Duel_RequestTargetSummon kind:function(thumb,size=0xc) addr:0x02269314
 func_ov003_02269320 kind:function(thumb,size=0xa4) addr:0x02269320
-func_ov003_022693c4 kind:function(thumb,size=0x188) addr:0x022693c4
+Duel_PackSummonRequest kind:function(thumb,size=0x188) addr:0x022693c4
 func_ov003_0226954c kind:function(thumb,size=0xc8) addr:0x0226954c
 func_ov003_02269614 kind:function(thumb,size=0x60) addr:0x02269614
 func_ov003_02269674 kind:function(thumb,size=0x28) addr:0x02269674

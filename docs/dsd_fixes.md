@@ -1601,6 +1601,25 @@ ends at 0x022754E0. The comparison covers all 1,389 pointer relocations
 and the 12 relocations of the three functions at 0x02243F38–0x0224401C.
 The last word at 0x02244018 is the byte offset of the count field.
 
+## Overlay 3 summon requests
+
+The Thumb entry at 0x0226925C takes a face-up flag and a separate
+position. Its wrapper at 0x02269314 passes 2 for the position.
+Decoding the original overlay gives 35 Thumb calls to 0x0226925C.
+Only the Last Turn call at 0x02256DF6 and the wrapper at 0x0226931A
+already had relocations. The other 33 now have `thumb_call` records
+in overlay 3. The [linked request unit](../src/ov003/duel_summon_request.c)
+uses the existing relocations at 0x02269048–0x022690F0.
+
+The [position edit](shift.md#fix-dreadmasters-summon-position) grows
+the handler from 0x104 to 0x108 bytes. Moving subsequent code by four
+bytes breaks the opening deal. The preceding function returns before
+its pool. The only two pointers into the handler both target the Thumb
+entry, and no direct branches enter it. The [mod layout](../tools/link_layout.py)
+keeps the original space and places the resized handler at 0x0226C210
+when this is the only resized unit. The [ARM check](../tools/check_dreadmaster.py)
+verifies both pointers against the linked symbol.
+
 ## Overlay 3 Dreadmaster resolution
 
 Both 0x0226D858 and 0x022892E8 contain the Thumb pointer 0x022218B9.

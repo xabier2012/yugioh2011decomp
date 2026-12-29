@@ -472,12 +472,22 @@ disabled. Check list playback separately with
 `python tools/check_replay_turns.py build/eur build/eur/shift-ov003`
 when the shared limit changes.
 
+For [Dreadmaster's summon position](shift.md#fix-dreadmasters-summon-position),
+run `python tools/check_salida.py build/eur/mod --summon-position 1`
+after fixing the position to 1. The test checks both handler pointers,
+the transfer events and the resulting field. For changes to the
+[shared summon code](../src/ov003/duel_summon_request.c), run
+`python tools/check_summon_request.py build/eur build/eur/shift-ov003`.
+This [isolated check](../tools/check_summon_request.py) intercepts the
+outgoing transport. It covers controller 2, receipt without an echo
+and restoration of a saved request. It does not connect two consoles.
+
 For [Dreadmaster's summon limit](shift.md#set-dreadmasters-summon-limit),
 run `python tools/check_salida.py build/eur/mod --max-summons 1`
 with the limit set to 1. Use the edited value from 1 through 5.
 The default is 2. The ARM check supplies the prompt answer, counts
 free zones again and follows the queued AI selection through each
-summon request. It tests the field transfer separately.
+placement. It tests the initial field transfer separately.
 
 For [Dreadmaster's graveyard filter](shift.md#change-dreadmasters-graveyard-targets),
 run `python tools/check_salida.py build/eur/mod --elemental-heroes`

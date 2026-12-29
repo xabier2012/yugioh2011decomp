@@ -47,7 +47,7 @@ def test_flexible_cap_requires_original_opening(monkeypatch, flags):
 
 
 @pytest.mark.parametrize("flags", [["--mode", "39"], ["--minimum-rows", "13"], ["--fusion-first"], ["--wait-for-fusion"]])
-@pytest.mark.parametrize("probe", [["--elemental-heroes"], ["--max-summons", "1"]])
+@pytest.mark.parametrize("probe", [["--elemental-heroes"], ["--max-summons", "1"], ["--summon-position", "0"]])
 def test_dreadmaster_probe_requires_original_opening(monkeypatch, flags, probe):
     monkeypatch.setattr("sys.argv", ["check", "link", *probe, *flags])
     with pytest.raises(SystemExit) as exc:

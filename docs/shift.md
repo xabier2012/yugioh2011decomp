@@ -5415,6 +5415,51 @@ ARM test with supplied inputs.
 Restore minimum 0, retry 1 and both story reads. Run `ninja sha1 mod`
 and `python tools/check_salida.py build/eur/mod`.
 
+#### Fix Dreadmaster's summon position
+
+Change `DREADMASTER_POSITION` in
+[duel_dreadmaster.c](../src/ov003/duel_dreadmaster.c) to 1.
+Keep the original limit of two and the Destiny Hero filter.
+
+```sh
+ninja mod
+python tools/check_salida.py build/eur/mod --summon-position 1
+```
+
+The position belongs to the monster. The zone is the slot the AI
+chooses for it. In this fixed deal, the zones stay the same even
+when the position changes. Both numbers start at zero.
+
+| Setting | Diamond Dude in zone 2 | Doom Lord in zone 3 |
+| --- | --- | --- |
+| 2 (controller chooses) | Position 0 | Position 1 |
+| 0 | Position 0 | Position 0 |
+| 1 | Position 1 | Position 1 |
+
+Pass the matching number to `--summon-position`. For a negative
+control, expect 0 on the build with 1. The first request differs.
+To exercise all five zones, set the position to 0, the
+[limit](#set-dreadmasters-summon-limit) to 5 and the
+[filter](#change-dreadmasters-graveyard-targets) to Elemental Heroes.
+
+```sh
+ninja mod
+python tools/check_salida.py build/eur/mod --summon-position 0 --max-summons 5 --elemental-heroes
+```
+
+The [ARM test](../tools/check_dreadmaster.py) supplies graveyards
+after the opening and updates each instance's card ID for the AI.
+It steps the effect directly and supplies acceptance. Between targets
+it runs normal duel updates until the summon finishes. Event 26 must
+remove the chosen instance at its current graveyard index. Event 57
+must place it in the same zone reported by event 26. The test checks
+the field, the shortened pile and the opposing graveyard after every
+transfer. It catches a reused zone even for copies of the same card.
+The Clock Tower Prison trigger and the display in melonDS remain open.
+
+Restore position 2, limit 2 and `ARCHETYPE_DESTINY_HERO`. Run
+`ninja mod` and `python tools/check_salida.py build/eur/mod`.
+
 #### Set Dreadmaster's summon limit
 
 Set `DREADMASTER_MAX_SUMMONS` in
@@ -5540,7 +5585,7 @@ With no candidates, mode 41 fails and mode 72 succeeds. The test
 checks the order, number of picks and exclusion of the first row
 before the second pick. The graveyard and the calls for modes 8 and
 72 are test inputs. This part ends at the AI decision. The [mixed graveyard test](#change-dreadmasters-graveyard-targets)
-continues through the summon requests.
+continues through [placement on the field](#fix-dreadmasters-summon-position).
 
 Try 2 with `--flexible-cap 2` to keep both choices. A separate probe
 supplies three rows and chooser replies in mode 72 to distinguish a

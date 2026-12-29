@@ -32,7 +32,7 @@ GATE = "Duel_CheckLastTurnActivation"
 HANDLER = "Duel_ResolveLastTurn"
 REGISTER = "func_ov003_0219f190"
 LIST = "func_ov003_0219c430"
-SELECT = "func_ov003_0226925c"
+SELECT = "Duel_RequestTargetSummonPosition"
 
 
 def instance(card):

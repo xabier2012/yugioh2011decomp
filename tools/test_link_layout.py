@@ -15,6 +15,7 @@ LAYOUT = """        OV003_TEXT_START = .;
         duel_choice_effect.o(.text)
         duel_effect_choice.o(.text)
         duel_effect_race.o(.text)
+        duel_dreadmaster.o(.text)
         duel_race_request.o(.text)
         original.o(.text)
         . = ALIGN(4);

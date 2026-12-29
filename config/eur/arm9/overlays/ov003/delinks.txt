@@ -139,6 +139,10 @@ src/ov003/duel_race_request.c:
     complete
     .text       start:0x0225be1c end:0x0225be2c
 
+src/ov003/duel_summon_request.c:
+    complete
+    .text       start:0x02269048 end:0x022690f0
+
 src/ov003/duel_target_summon.c:
     complete
     .text       start:0x02269314 end:0x02269320

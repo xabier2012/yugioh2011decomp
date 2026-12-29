@@ -242,6 +242,7 @@ def test_title_menu_range():
     ("ov003", 0x02194F38, 0x021959D4),
     ("ov003", 0x02195B6C, 0x02196510),
     ("ov003", 0x0219AAC4, 0x0219AAF0),
+    ("ov003", 0x0219AD0C, 0x0219AD50),
     ("ov003", 0x0219AF00, 0x0219B34C),
     ("ov003", 0x0219B39C, 0x0219B3F0),
     ("ov003", 0x0219B47C, 0x0219B4D0),
@@ -354,6 +355,7 @@ def test_title_menu_range():
     ("ov003", 0x0225BE1C, 0x0225BE2C),
     ("ov003", 0x0225BF24, 0x0225BF30),
     ("ov003", 0x0225C1F0, 0x0225C25C),
+    ("ov003", 0x0225C81C, 0x0225C8F0),
     ("ov003", 0x0225D430, 0x0225D498),
     ("ov003", 0x02260E48, 0x02260EB0),
     ("ov003", 0x02260F08, 0x02261034),
@@ -508,6 +510,7 @@ def test_title_menu_range():
     ("ov046", 0x0214CF84, 0x0214D25C),
     ("ov046", 0x0214DD68, 0x0214FABC),
     ("ov003", 0x0225B160, 0x0225B298),
+    ("ov003", 0x0225B6A0, 0x0225B6FC),
 ])
 def test_menu_destinations(module, first, end):
     assert cp.ownership(module, cp.Symbol(first - 4), 4) == "unclassified"

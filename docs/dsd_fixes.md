@@ -1902,6 +1902,26 @@ use this layout. Check incoming
 calls, pointers, control flow across both boundaries and section
 alignment before adding other units.
 
+### Attribute selection and the field prompt
+
+Preview each command with `-n` after the script name.
+
+```sh
+python tools/dsd_fix.py merge-function ov003 0x0225c81c 0x0225c8f0
+python tools/rename_symbol.py func_ov003_0219ad0c Duel_RequestAttributes
+python tools/rename_symbol.py func_ov003_0225b6a0 DuelSelection_UpdateAttributes
+python tools/rename_symbol.py func_ov003_0225c81c DuelSelection_ChooseFieldAttribute
+```
+
+Recover the Thumb calls from 0x0225C882 and 0x0225C896 to
+`Duel_CountBits` at 0x021A1A84 and from 0x0225C8B6 to
+`Duel_RequestAttributes` at 0x0219AD0C. The table pointer at
+0x0228EFA0 already targets 0x0225C81D. The dispatcher calls
+0x0225B6A0 from 0x02259768. The three objects match all 16
+relocations. The [menu edit](shift.md#limit-dna-transplant-choices)
+grows the separate effect callback from 212 to 220 bytes and moves
+it to 0x0226C210 in the mod link.
+
 ### DNA Transplant and attribute requests
 
 Preview the following commands with `-n` after the script name. Before

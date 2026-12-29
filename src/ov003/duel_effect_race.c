@@ -8,13 +8,6 @@
 #include "ov003/duel_field_value.h"
 #include "variables.h"
 
-typedef struct {
-    /* 0x00 */ u8 unk_00[0x24];
-    /* 0x24 */ u16 choice;
-} DuelRaceSelection;
-
-extern DuelRaceSelection data_ov003_0229de54;
-
 BOOL Duel_SelectEffectRace(DuelEffectSource *source)
 {
     switch (gDuelResponse.selectionStep) {

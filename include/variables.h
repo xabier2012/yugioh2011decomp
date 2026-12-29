@@ -307,7 +307,9 @@ typedef struct {
     /* 0x30B4 */ s32 activeSide;
     /* 0x30B8 */ u8 unk_30B8[0x30C8 - 0x30B8];
     /* 0x30C8 */ s32 phase;
-    /* 0x30CC */ u8 unk_30CC[0x3134 - 0x30CC];
+    /* 0x30CC */ u8 unk_30CC[0x312C - 0x30CC];
+    /* 0x312C */ s32 queryType;
+    /* 0x3130 */ s32 querySide;
     /* 0x3134 */ u32 queryAnswer;
     /* 0x3138 */ s32 textTokenCount;
     /* 0x313C */ u32 textTokens[4]; // Span before the query kind. Write limit unknown.
@@ -336,13 +338,20 @@ typedef struct {
     /* 0x20 */ DuelEffectSource transferSource;
     /* 0x44 */ s32 destination;
     /* 0x48 */ u32 transferFlags;
+    /* 0x4C */ u8 unk_4C[0x5C - 0x4C];
+    /* 0x5C */ s32 choiceStep;
+    /* 0x60 */ u8 unk_60[0x78 - 0x60];
+    /* 0x78 */ s32 jobStep;
 } DuelFieldSelection;
 
 extern DuelFieldSelection gDuelFieldSelection;
 
 typedef struct {
     /* 0x00 */ u8 unk_00[6];
-    /* 0x06 */ u16 coinBits;
+    /* 0x06 */ union {
+        u16 coinBits;
+        u16 attributeMask;
+    };
     /* 0x08 */ union {
         u16 coinMatchCount;
         u16 attribute;

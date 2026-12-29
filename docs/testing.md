@@ -323,6 +323,14 @@ checks three declarations, the two other callback users and playback
 in ARM. The second checks the WATER recording in melonDS through the
 return to Records. Use the ARM check for the field value.
 
+For the separate [menu edit](shift.md#limit-dna-transplant-choices),
+use `--exclude-water build/eur` on both commands. Keep the unedited
+link at `build/eur`. The ARM test checks all seven cursor positions,
+the AI request and the field choices for Gozen Match and Battle of the
+Elements. It records LIGHT and DIVINE on the edited build. The WATER
+recording comes from the original build and plays on the edited one.
+The emulator check follows that last replay through the result screen.
+
 For [DNA Surgery on the field](shift.md#change-the-type-declared-by-dna-surgery),
 use `python tools/check_dna_surgery.py build/eur/mod` and
 `python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --dna-surgery`.

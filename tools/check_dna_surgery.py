@@ -5,7 +5,10 @@ import struct
 from pathlib import Path
 
 import card_prop
+import pac
+from check_deck_redirect import NARUMI, prepare_encounter
 from check_display_cells import RETURN, expect
+from check_duel_ai import DEALS, Decision
 from check_duel_opening import Opening
 from check_field_value import DNA, OVERRIDE, check_selection, command, slot
 from check_last_turn import STRIDE, answer_prompt, instance
@@ -13,6 +16,7 @@ from check_last_turn_battle import TrapDuel, battle_slots, trap_opening
 from check_replay_actions import START
 from check_replay_decks import Recorder, check_log, position, read_slots, restore
 from check_replay_turns import PROFILE, WINDOW
+from unicorn import UC_MEM_READ
 
 TRANSPLANT = 0x171F
 WATER, FIRE, WIND = 3, 4, 6
@@ -72,14 +76,16 @@ def select_race(m, race):
     expect("recorded answer", m.word(m.query + 0x34), race)
 
 
-def select_attribute(m, attribute):
-    expect("available attributes", m.events, [(54, 7, 242, 0xFF0001)])
+def select_attribute(m, attribute, mask):
+    expect("available attributes", m.events, [(54, 7, 242, mask << 16 | 1)])
     m.cpu.mem_write(WINDOW, bytes(1024))
     m.store(WINDOW + 4, 7)
     m.store(WINDOW + 8, m.events[0][3])
     m.store(WINDOW + 0x24, 7)
     m.store(WINDOW + 0x20, attribute - 1)
-    expect("enabled", m.call("func_ov003_02157c34", WINDOW, attribute - 1, thumb=False), 1)
+    enabled = [m.call("func_ov003_02157c34", WINDOW, i, thumb=False) for i in range(7)]
+    expect("seven cursors", enabled, [mask >> i & 1 for i in range(1, 8)])
+    expect("enabled", enabled[attribute - 1], 1)
     m.call("func_ov003_0215c0c4", WINDOW, thumb=False)
     expect("recorded attribute bit", m.word(m.query + 0x34), 1 << attribute)
     expect("cannot select twice", m.call("func_ov003_02157c34", WINDOW, attribute - 1, thumb=False), 0)
@@ -93,7 +99,69 @@ def check_transplant(m, effective):
     expect("still Beast-Warrior", m.call("Duel_GetFieldRace", 1, 2), 12)
 
 
-def check_attribute_rows(m, water_wind):
+def check_ai_request(root, mask):
+    """Initialize the AI with a deal, then inspect its queued request before it chooses."""
+    rom = (root / "yugioh2011_eur.nds").read_bytes()
+    deal = next(d for d in DEALS if d.seed == 44967)
+    _, recorder, decks = prepare_encounter(root, pac.nitrofs_files(rom), NARUMI, NARUMI.stem, first=1, seed=deal.seed)
+    m = Decision(root, rom, recorder)
+    m.decide(decks, deal, local=True)
+    m.events.clear()
+    request = RETURN - 0x900
+    m.store(m.addr["gDuelControlModes"] + 4, 1)
+    m.cpu.mem_write(request, struct.pack("<HBB8xH22x", TRANSPLANT, 1, 7, 1))
+    m.cpu.mem_write(slot(m, 1, 7), struct.pack("<5I", TRANSPLANT | 0x4000, 7, 1, 0, 0))
+    expect("start AI attribute job", m.call("Duel_SelectEffectAttribute", request), 0)
+    m.call("DuelSelection_Update")
+    work = m.addr["data_ov003_0229deac"] + 0x5104
+    expect("AI job, card, mask and count", tuple(m.word(work + i) for i in (0, 4, 44, 48)),
+           (0x3EC, TRANSPLANT, mask, 1))
+    expect("no AI window", m.events, [])
+
+
+def check_multiple_attributes(m):
+    """Supply two legal bits to job 12. It keeps both and reports the lowest index."""
+    m.call("DuelSelection_StartAttribute", 0, TRANSPLANT, 2, 0xC2)
+    m.call("DuelSelection_Update")
+    expect("two picks", m.events, [(54, 7, 242, 0xC20002)])
+    m.store(m.addr["gDuelState"] + 0x3134, 0xC0)
+    m.call("DuelSelection_Update")
+    result = m.addr["gDuelSelectionResult"] + 6
+    expect("WIND and DIVINE", struct.unpack("<2H", m.cpu.mem_read(result, 4)), (0xC0, WIND))
+
+
+def check_field_choices(m):
+    """The other caller filters single-attribute monsters before asking the player."""
+    state = m.addr["gDuelFieldSelection"] + 0x5C
+    result = m.addr["data_ov003_0229de54"] + 0x24
+    for side in (0, 1):
+        for cid in (0x1EFE, 0x20AD):  # Gozen Match and Battle of the Elements
+            for zone in range(5):
+                m.cpu.mem_write(slot(m, side, zone), bytes(20))
+            m.store(state, 0)
+            m.events.clear()
+            for zone, card, pose, flags in (
+                (0, 0x1E5A, 1, 0),  # Dark Simorgh has two attributes.
+                (1, LAQUARI, 0, 0),
+                (2, LAQUARI, 1, 1 << 21),
+            ):
+                m.cpu.mem_write(slot(m, side, zone), struct.pack("<5I", card, 1, pose, 0, flags))
+            for zone, expected in ((None, 0), (3, 1 << FIRE)):
+                if zone is not None:
+                    m.cpu.mem_write(slot(m, side, zone), struct.pack("<5I", LAQUARI, 1, 1, 0, 0))
+                m.cpu.mem_write(result, b"\xff\xff")
+                expect("automatic choice", m.call("DuelSelection_ChooseFieldAttribute", side, cid), 1)
+                expect("automatic mask", m.word(result) & 0xFFFF, expected)
+                expect("no window", m.events, [])
+            m.cpu.mem_write(slot(m, side, 4), struct.pack("<5I", 0x0FA7, 1, 1, 0, 0))  # LIGHT
+            expect("multiple choices", m.call("DuelSelection_ChooseFieldAttribute", side, cid), 0)
+            expect("LIGHT or FIRE", m.events, [(54, 7, 356, 0x00120001)])
+            m.store(m.addr["gDuelState"] + 0x3134, 1 << FIRE)
+            expect("accept FIRE", m.call("DuelSelection_ChooseFieldAttribute", side, cid), 1)
+            expect("chosen bit", m.word(result) & 0xFFFF, 1 << FIRE)
+
+
+def check_attribute_rows(m, water_wind, mask):
     request = RETURN - 0x900
     address = slot(m, 0, 5)
     for table, index, cid in (
@@ -115,6 +183,10 @@ def check_attribute_rows(m, water_wind):
         m.store(address + 16, 0)
         expect("matching nine-bit instance", m.call("Duel_SelectEffectAttribute", request), 0)
         expect("ready for reply", m.word(m.addr["gDuelResponse"]), 1)
+        allowed = mask if cid == TRANSPLANT else 0xFF
+        packed = m.word(m.addr["gDuelFieldSelection"] + 0x7C)
+        expect("request parameters", packed, allowed << 24 | 1 << 16 | cid)
+        # Supply a result independently of the cursor test to isolate the effect callback.
         m.store(m.addr["gDuelSelectionResult"] + 8, WATER)
         expect("process answer", m.call("Duel_SelectEffectAttribute", request), 0)
         value = WIND if water_wind and cid == TRANSPLANT else WATER
@@ -129,19 +201,21 @@ def check_attribute_rows(m, water_wind):
         m.store(m.queue + 8, 0)
 
 
-def run_duel(m, choice, effective, laquari_machine):
+def run_duel(m, choice, effective, laquari_machine, mask):
     transplant = m.cid == TRANSPLANT
     # Playback skips the local prompts. The gap is eight updates at activation.
     offset = 8 if m.replay else 0
     while m.updates < (202 if m.replay else 203):
         m.step(end=m.replay and m.updates == 201)
         tick = m.updates + offset
+        if m.replay and transplant:
+            expect("no attribute window on playback", [e for e in m.events if e[:2] == (54, 7)], [])
         if not m.replay:
             if m.word(m.query + 0x2C) == 3:
                 answer_prompt(m, tick == 138)
             if tick == 154:
                 if transplant:
-                    select_attribute(m, choice)
+                    select_attribute(m, choice, mask)
                 else:
                     select_race(m, choice)
             for event in list(m.events):
@@ -164,6 +238,9 @@ def run_duel(m, choice, effective, laquari_machine):
         elif tick == 151:
             expect("trap", m.events, [(34, 16399, m.cid, instance(m.trap))])
         elif tick == 156 and transplant:
+            result = m.addr["gDuelSelectionResult"] + 6
+            expect("reply mask and first attribute", struct.unpack("<2H", m.cpu.mem_read(result, 4)),
+                   (1 << choice, choice))
             expect("two commands", m.word(m.queue + 8), 2)
             expect("store and announce", struct.unpack("<8H", m.cpu.mem_read(m.commands, 16)),
                    (0x8039, 7, effective, 0, 0x8008, 4, effective, 0))
@@ -197,19 +274,23 @@ def run_duel(m, choice, effective, laquari_machine):
         m.finish(0)
 
 
-def record_dna(root, cards, archives, slots, choice, effective, *, laquari_machine=None, cid=DNA):
+def record_dna(root, cards, archives, slots, choice, effective, *, laquari_machine=None, cid=DNA,
+               mask=0xFF, record_root=None):
     check_card_names(cards)
     # Keep the trap at index 15 after sorting and preserve both packed deck lengths.
     pair = battle_slots(cards, archives, slots, cid, fillers=(0x0D49, 0x10DF, 0x0D48, 0x0DE7))
-    source = Recorder(root, cards)
+    source = Recorder(record_root or root, cards)
     header, offset = source.header(pair, turn=1, profile=PROFILE)
     expect("first action", offset, START)
     handler = "Duel_SelectEffectAttribute" if cid == TRANSPLANT else "Duel_SelectEffectRace"
     answer = 1 << choice if cid == TRANSPLANT else choice
     for replay in (False, True):
-        m = TrapDuel(root, cards, source, replay=replay, life=None, cid=cid, gate=None, handler=handler)
-        run_duel(m, choice, effective, laquari_machine)
+        link = root if replay else record_root or root
+        m = TrapDuel(link, cards, source, replay=replay, life=None, cid=cid, gate=None, handler=handler)
+        run_duel(m, choice, effective, laquari_machine, mask)
         if replay:
+            if cid == TRANSPLANT:
+                expect("consume declaration", (147, UC_MEM_READ, 48, 2) in m.reads, True)
             position(m, START + 63, 29)
             check_log(m, m.initial)
         else:
@@ -219,6 +300,10 @@ def record_dna(root, cards, archives, slots, choice, effective, *, laquari_machi
             header[START:START + len(actions)] = actions
             check_log(m, header)
             record = bytes(m.cpu.mem_read(m.log, START + len(actions)))
+            if record_root:
+                # Restore only the recorded bytes using the playback build.
+                source = Recorder(root, cards)
+                source.header(pair, turn=1, profile=PROFILE)
             source.cpu.mem_write(source.log, record)
             source.store(source.config + 0x80, 13)
             restore(source, pair, record)
@@ -230,19 +315,30 @@ def main():
     parser.add_argument("links", nargs="+", type=Path)
     parser.add_argument("--machine-zombie", action="store_true", help="expect DNA Surgery to map Machine to Zombie")
     parser.add_argument("--transplant", action="store_true", help="test DNA Transplant instead of DNA Surgery")
-    parser.add_argument("--water-wind", action="store_true", help="expect DNA Transplant to map WATER to WIND")
+    edits = parser.add_mutually_exclusive_group()
+    edits.add_argument("--exclude-water", type=Path, metavar="BASE",
+                       help="expect WATER disabled, then replay WATER recorded with BASE")
+    edits.add_argument("--water-wind", action="store_true", help="expect DNA Transplant to map WATER to WIND")
     args = parser.parse_args()
-    if args.water_wind and not args.transplant or args.transplant and args.machine_zombie:
-        parser.error("use --water-wind only with --transplant and --machine-zombie only with DNA Surgery")
+    if (args.water_wind or args.exclude_water) and not args.transplant:
+        parser.error("--water-wind and --exclude-water require --transplant")
+    if args.transplant and args.machine_zombie:
+        parser.error("--machine-zombie requires DNA Surgery")
     cards, _, archives, slots = read_slots(args.links[0] / "yugioh2011_eur.nds")
     for root in args.links:
         control = Opening(root, cards)
         if args.transplant:
-            check_attribute_rows(control, args.water_wind)
+            mask = 0xF7 if args.exclude_water else 0xFF
+            check_attribute_rows(control, args.water_wind, mask)
+            check_ai_request(root, mask)
+            check_multiple_attributes(Opening(root, cards))
+            check_field_choices(Opening(root, cards))
             effective = WIND if args.water_wind else WATER
-            for choice in (1, WATER, 7):
-                record_dna(root, cards, archives, slots, choice, effective if choice == WATER else choice, cid=TRANSPLANT)
-            print(f"{root} OK: DNA Transplant, attributes 1, 3 -> {effective}, 7 and three replays")
+            for choice in (1, 7):
+                record_dna(root, cards, archives, slots, choice, choice, cid=TRANSPLANT, mask=mask)
+            record_dna(root, cards, archives, slots, WATER, effective, cid=TRANSPLANT, record_root=args.exclude_water)
+            print(f"{root} OK: DNA Transplant, mask {mask:#x}, AI request, field choices, "
+                  f"LIGHT, DIVINE and WATER -> {effective} on playback")
             continue
         check_shared_rows(control)
         check_capacity(control)

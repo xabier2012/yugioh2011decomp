@@ -39,6 +39,7 @@ def test_last_turn_passes_defender_lp(monkeypatch, extra, expected):
     ["--last-turn", "--last-turn-row", "1"],
     ["--last-turn-no-defender", "--last-turn-row", "0"],
     ["--last-turn-no-defender", "--last-turn"],
+    ["--exclude-water", "base"], ["--dna-transplant", "--exclude-water", "base", "--water-wind"],
     ["--water-wind"], ["--dna-transplant", "--dna-surgery"], ["--dna-transplant", "--machine-zombie"],
     ["--machine-zombie"], ["--dna-surgery", "--drop-off"],
     ["--last-turn", "--garnet-atk", "1800", "--last-turn-row", "3"],
@@ -75,6 +76,15 @@ def test_transplant_replays_water(monkeypatch, edited):
     assert playback == replays.DnaReplay(transplant=True, water_wind=edited)
     assert playback.steps()[4][0] == "DNA Transplant activated"
     assert playback.steps()[5:] == replays.DnaReplay().steps()[5:]
+
+
+def test_transplant_replays_a_base_declaration(monkeypatch):
+    run = Mock()
+    monkeypatch.setattr(replays, "check_replays", run)
+    monkeypatch.setattr("sys.argv", ["check", "emu", "mod", "--dna-transplant", "--exclude-water", "base"])
+    replays.main()
+    assert run.call_args.args[1] == replays.Path("mod")
+    assert run.call_args.kwargs["playback"] == replays.DnaReplay(transplant=True, record_root=replays.Path("base"))
 
 
 def test_card_edit_keeps_the_garnet_choice(monkeypatch):

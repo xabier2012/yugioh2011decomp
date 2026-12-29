@@ -172,6 +172,7 @@ class DnaReplay:
     machine_zombie: bool = False
     transplant: bool = False
     water_wind: bool = False
+    record_root: Path | None = None
 
     def steps(self):
         return (
@@ -348,7 +349,8 @@ def initial_save(link, count, playback=None, *, lp=1000, rom=None):
 
             if playback.transplant:
                 effective = WIND if playback.water_wind else WATER
-                record, turn = record_dna(link, cards, archives, slots, WATER, effective, cid=TRANSPLANT)
+                record, turn = record_dna(link, cards, archives, slots, WATER, effective, cid=TRANSPLANT,
+                                          record_root=playback.record_root)
             else:
                 effective = ZOMBIE if playback.machine_zombie else MACHINE
                 record, turn = record_dna(link, cards, archives, slots, MACHINE, effective)
@@ -472,7 +474,10 @@ def main():
     group.add_argument("--drop-off", dest="playback", action="store_const", const="drop",
                        help="play a two-turn duel through the draw, discard and surrender")
     group.add_argument("--dna-transplant", action="store_true", help="play the WATER declaration and surrender")
-    parser.add_argument("--water-wind", action="store_true", help="check the edited attribute in the ARM recording")
+    transplant_edits = parser.add_mutually_exclusive_group()
+    transplant_edits.add_argument("--exclude-water", type=Path, metavar="BASE",
+                                  help="play a WATER declaration from BASE after disabling its cursor")
+    transplant_edits.add_argument("--water-wind", action="store_true", help="check the edited attribute in the ARM recording")
     group.add_argument("--dna-surgery", action="store_true", help="play the Machine declaration and surrender")
     parser.add_argument("--machine-zombie", action="store_true", help="check the edited race in the ARM recording")
     group.add_argument("--fiend-comedian", action="store_true", help="play both calls after a hand-limit discard")
@@ -501,10 +506,10 @@ def main():
         parser.error("--reverse-coin requires --fiend-comedian")
     if args.machine_zombie and not args.dna_surgery:
         parser.error("--machine-zombie requires --dna-surgery")
-    if args.water_wind and not args.dna_transplant:
-        parser.error("--water-wind requires --dna-transplant")
+    if (args.water_wind or args.exclude_water) and not args.dna_transplant:
+        parser.error("--water-wind and --exclude-water require --dna-transplant")
     if args.dna_transplant:
-        args.playback = DnaReplay(transplant=True, water_wind=args.water_wind)
+        args.playback = DnaReplay(transplant=True, water_wind=args.water_wind, record_root=args.exclude_water)
     if args.dna_surgery:
         args.playback = DnaReplay(args.machine_zombie)
     for link in args.links:

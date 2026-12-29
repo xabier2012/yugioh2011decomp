@@ -7112,6 +7112,48 @@ The [mod layout](dsd_fixes.md#field-type-readers-and-rivalry) places
 both at the end of overlay 3 code. Remove both edits, repeat the first
 check and run `ninja sha1`.
 
+#### Limit DNA Transplant choices
+
+To prevent new WATER declarations while keeping existing replays,
+change the allowed attributes when the effect starts. Begin with the
+original sources and keep the original link for recording.
+
+```sh
+ninja sha1 mod
+python tools/check_dna_surgery.py build/eur/mod --transplant
+```
+
+In [Duel_SelectEffectAttribute](../src/ov003/duel_effect_attribute.c)
+replace the request in step 0. Bit positions 1 through 7 correspond to
+LIGHT through DIVINE. Clearing bit 3 changes the mask from 0xFF to
+0xF7 for DNA Transplant alone. Leave at least one choice enabled.
+
+```diff
+-        DuelSelection_StartAttribute(source->side, source->cid, 1, 0xFF);
++        DuelSelection_StartAttribute(source->side, source->cid, 1,
++            source->cid == 0x171F ? 0xFF & ~(1u << CARD_ATTRIBUTE_WATER) : 0xFF);
+```
+
+```sh
+ninja mod
+python tools/check_dna_surgery.py build/eur/mod --transplant --exclude-water build/eur
+python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --dna-transplant --exclude-water build/eur
+```
+
+The [ARM test](../tools/check_dna_surgery.py) checks the window
+predicate with the event from the duel. Only the third cursor is
+disabled. LIGHT and DIVINE still work through recording and playback.
+The AI receives the reduced mask with a count of one. The test stops
+at that request before the AI picks an attribute.
+
+For WATER, the test records the original reply on the base build.
+[Playback](code_progress.md#attribute-requests-and-field-choices)
+skips the window and still applies WATER in the edited build. The
+melonDS check plays that recording through the return to Records.
+The replay does not display the disabled cursor.
+
+Undo the replacement, run `ninja sha1 mod` and repeat the first ARM check.
+
 #### Change the attribute declared by DNA Transplant
 
 Try making a WATER declaration apply WIND instead. This changes

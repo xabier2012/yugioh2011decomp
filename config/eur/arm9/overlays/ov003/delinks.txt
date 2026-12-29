@@ -18,6 +18,10 @@ src/ov003/duel_hand_markers.c:
     .text       start:0x021711e0 end:0x0217139c
     .data       start:0x02291c90 end:0x02291cb0
 
+src/ov003/duel_attribute_query.c:
+    complete
+    .text       start:0x0219ad0c end:0x0219ad50
+
 src/ov003/duel_target_limit.c:
     complete
     .text       start:0x0219c4b0 end:0x0219c504
@@ -147,9 +151,17 @@ src/ov003/duel_attribute_request.c:
     complete
     .text       start:0x02259a9c end:0x02259ac0
 
+src/ov003/duel_attribute_selection.c:
+    complete
+    .text       start:0x0225b6a0 end:0x0225b6fc
+
 src/ov003/duel_race_request.c:
     complete
     .text       start:0x0225be1c end:0x0225be2c
+
+src/ov003/duel_field_attribute_choice.c:
+    complete
+    .text       start:0x0225c81c end:0x0225c8f0
 
 src/ov003/duel_summon_request.c:
     complete

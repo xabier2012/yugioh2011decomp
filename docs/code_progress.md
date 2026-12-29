@@ -80,6 +80,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x0224B9F0–0x0224BA14, 0x0225965C–0x02259878, 0x02259A0C–0x02259A4E, 0x0225A238–0x0225A8B4 | Game | The type 8 setter, selection dispatcher, job setup and the predicates and updates for jobs 6 and 7. See the [recovered Thumb calls](dsd_fixes.md#overlay-3-hand-selection). |
 | Overlay 3 | 0x021AC620–0x021AC798, 0x021B1EE8–0x021B1F7C | Game | [Field order](../src/ov003/duel_field_order.c) and [graveyard race](../src/ov003/duel_graveyard_race.c) use both players’ slots. The active card check at 0x021ABFA8 also links from C. |
 | Overlay 3 | 0x02231E08–0x02231F50 | Game | [Four fusion lookups](#fusion-materials), 328 bytes and 11 relocations. |
+| Overlay 3 | 0x0219AD0C–0x0219AD50, 0x0225B6A0–0x0225B6FC, 0x0225C81C–0x0225C8F0 | Game | [Attribute requests and field choices](#attribute-requests-and-field-choices), three linked functions in 372 bytes. |
 | Overlay 3 | 0x022378E4–0x022379B8, 0x02259A9C–0x02259ABE | Game | [Declare an attribute](../src/ov003/duel_effect_attribute.c) and [start selection job 12](../src/ov003/duel_attribute_request.c). Two linked functions in 246 bytes. |
 | Overlay 3 | 0x022345F4–0x02234634, 0x02236618–0x022366A8, 0x0225BE1C–0x0225BE2C | Game | [Store choices](../src/ov003/duel_effect_choice.c), [select a type](../src/ov003/duel_effect_race.c) and [request the prompt](../src/ov003/duel_race_request.c). Three units with ten relocations. |
 | Overlay 3 | 0x021B88F0–0x021B8D78 | Game | Resolve the base type, field sources and linked effects. [Piaano](shift.md#change-the-type-registered-by-piaano) wins at equal order. The resolver remains delinked. |
@@ -1973,6 +1974,31 @@ the next rule. At 0x02346EE6 it tries the row through 0x02346CA0 and
 0x023468E4. The calls at 0x02346B48 and 0x023468D6 enter the two linked
 candidate helpers. Logical index 222 selects physical row 34, and 1396
 selects row 1208. The two indices address rules independently of hand order.
+
+## Attribute requests and field choices
+
+[Selection job 12](../src/ov003/duel_attribute_selection.c) unpacks
+the count from the low byte and the allowed attributes from the high
+byte. [The request](../src/ov003/duel_attribute_query.c) sets query
+type 7 at +0x312C and the side at +0x3130 in `gDuelState`. The local
+window receives event 54 with the count and mask in separate halfwords.
+Controller 1 queues AI request 0x3EC with the card ID, mask and count.
+Controller 4 skips the window and takes the reply from the replay.
+
+The job stores the reply mask and the index of its lowest set bit
+starting at bit 1. A controlled reply of 0xC0 gives WIND (6) and
+preserves both bits. The loop assumes a valid reply. Never supply
+an empty mask. See [the menu edit](shift.md#limit-dna-transplant-choices)
+for a test with an older recording.
+
+The [field choice](../src/ov003/duel_field_attribute_choice.c) uses
+the same request with message 356 for Gozen Match and Battle of the
+Elements. It inspects all five monster zones on the supplied side.
+Slots with zero position or flag 21 set do not contribute. A monster
+must have exactly one attribute among bits 1–7. The result is the
+union of those single attributes. Zero or one bit finishes without a
+window. Several bits require a choice. The result at 0x0229DE78 is
+a mask, while DNA Transplant uses the attribute index.
 
 ## DNA Transplant
 

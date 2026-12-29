@@ -985,7 +985,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     empty slots. [Toru's equipment choice](formats/race.md#keep-the-players-equipment-in-torus-race)
     changes the visible life gauge in melonDS. Both loadouts preserve the
     player's parts [after a timed loss and reload](formats/race.md#save-and-reload-the-runners-equipment).
-    Test a win with the same profile. The [steering check](formats/race.md#slow-the-steering-of-one-frame)
+    The [loaner parts](formats/race.md#give-torus-loaner-side-armor) now
+    link from C. Test a win with a modified loaner and reload the profile.
+    The [steering check](formats/race.md#slow-the-steering-of-one-frame)
     follows six equipment combinations into the first road. Raising
     [frame capacity](formats/race.md#raise-the-load-capacity-of-a-frame)
     changes acceleration and steering. The [engine and controller tables](formats/race.md#change-launch-acceleration)

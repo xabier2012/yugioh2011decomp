@@ -634,6 +634,40 @@ from ARM with a stationary driver.
 Restore `1.0f`, run `ninja mod sha1` and repeat the ARM test without
 `--slow`. The two builds must reject each other's expected steps.
 
+## Give Toru's loaner side armor
+
+In [race_defaults.c](../../src/ov029/race_defaults.c), replace
+`0, // side` with `SIDE_ARMOR_I, // side`. Keep the original story
+script, Beta Frame I and the part tables. This selects an existing
+part for the loaner wherever the game uses the same preset. Keep
+the [shared block](../code_progress.md#race-defaults) at its current size.
+
+```sh
+ninja mod
+python tools/check_story_race.py build/eur/mod --loaner-side 4
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --loaner-side 4
+```
+
+| Loaner side part | Life | Steering step | Return | Limit | Green bar |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0, none | 70 | 596523 | 298261 | 17894604 | 14 pixels |
+| 4, Side Armor I | 100 | 149130 | 74565 | 4473651 | 20 pixels |
+
+The [extra load](#raise-the-load-capacity-of-a-frame) raises the excess
+from 10 to 40. The ARM check reads the resulting steering settings and
+life, verifies that the opponents still have 70, 70 and 50 life and
+checks the 38 profile bytes after exit. It also clears the loaner flag
+through a separate script edit in memory. In that case three profile
+loadouts still give 50, 80 and 100 life. Presentation, the flag read
+during setup, cleanup and result export use the same intercepts as
+the [profile test](#keep-the-players-equipment-in-torus-race).
+
+The melonDS check uses an unarmored Alpha Frame I in a temporary
+English save. It reads the green bar at the start and after four
+and eight pixels of minimap travel. It stops on the opening straight.
+Restore the side part to zero, run `ninja sha1 mod` and repeat both
+commands with `--loaner-side 0`.
+
 ## Keep the player's equipment in Toru's race
 
 Toru normally lends the player a Beta Frame I without side armor.

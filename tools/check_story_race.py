@@ -72,7 +72,7 @@ def change_race(files, rom=None, *, timer=False):
     return changed
 
 
-def own_equipment(files, rom):
+def own_equipment(files, rom=None):
     """Check the single operand controlling Toru's temporary Duel Runner."""
     members = pac.parse_pac(files[ARCHIVE])
     source = rpg_ws.parse(dict(members)[SCRIPT])
@@ -82,7 +82,8 @@ def own_equipment(files, rom):
     edited = replace(source, code=bytes(code)).pack()
     archive = pac.pack_pac([(name, edited if name == SCRIPT else data) for name, data in members])
     changed = {**files, ARCHIVE: archive}
-    expect("only the Toru equipment edit in NitroFS", pac.nitrofs_files(rom) == changed, True)
+    if rom is not None:
+        expect("only the Toru equipment edit in NitroFS", pac.nitrofs_files(rom) == changed, True)
     return changed
 
 
@@ -216,7 +217,27 @@ class Race(Milestones):
             self.loaner = flag
 
 
-def check_equipment(root, files, changed, *, seconds=180):
+def check_defaults(cpu, addr, side):
+    """The overlay uses the same base for the radar name, the loaner and later tables."""
+    base = addr["gRaceDefaults"]
+    for reader, offset in (
+        ("Race_UpdateDriverEffects", 0xC04), ("func_ov029_02163118", 0x440),
+        ("func_ov029_021639cc", 0x128), ("func_ov029_021688fc", 0x224),
+        ("func_ov029_02168fa0", 0x1F8), ("func_ov029_02169290", 0x7FC),
+        ("func_ov029_0216a43c", 0x170),
+    ):
+        expect(f"{reader} defaults pointer", int.from_bytes(cpu.mem_read(addr[reader] + offset, 4), "little"), base)
+    radar = addr["data_ov029_021798a0"]
+    expect("radar name", bytes(cpu.mem_read(radar, 8)), b"r_radar\0")
+    parts = bytes((4, 1, 1, 0, side)) + bytes(5)
+    expect("race defaults", bytes(cpu.mem_read(base, 20)), struct.pack("<II10s2x", radar, 5000, parts))
+    expect("next table", addr["data_ov029_0217939c"], base + 0x14)
+    expect("message table", addr["data_ov029_021794dc"], base + 0x154)
+    expect("message IDs", struct.unpack("<8I", cpu.mem_read(base + 0x154, 32)), (317, 73, 74, 78, 81, 316, 364, 362))
+    return parts
+
+
+def check_equipment(root, files, changed, *, seconds=180, loaner_side=0):
     """Pass the two scripts' actual flags and setup records into the rider initializer."""
     runs = []
     for own, image in ((False, files), (True, changed)):
@@ -261,6 +282,7 @@ def check_equipment(root, files, changed, *, seconds=180):
         store(context, options)
         store(context + 0x178, driver)
         store(context + 0x4C, 1)
+        loaner_parts = check_defaults(cpu, addr, loaner_side)
         for loaner, config in runs:
             for side, life in ((0, 50), (4, 80), (6, 100)):
                 original = runner_parts(side)
@@ -271,7 +293,7 @@ def check_equipment(root, files, changed, *, seconds=180):
                 cpu.mem_write(addr["data_020b6d90"], config)
                 cpu.mem_write(profile, original)
                 call("func_ov029_0216a43c")
-                expected = bytes((4, 1, 1)) + bytes(7) if loaner else original[:10]
+                expected = loaner_parts if loaner else original[:10]
                 expect("equipped parts and colors", bytes(cpu.mem_read(profile, 10)), expected)
                 expect("saved parts and colors", bytes(cpu.mem_read(state + 0x1C, 10)), original[:10])
                 expect("saved equipment words", bytes(cpu.mem_read(addr["data_ov029_02180164"], 28)), words)
@@ -279,11 +301,15 @@ def check_equipment(root, files, changed, *, seconds=180):
                        b"\xff" * 28 if loaner else words)
                 expect("opponents", [word(options + 0x8C * i) for i in (2, 3, 4)], [70, 70, 50])
                 call("Race_InitDrivers")
-                expect("rider life", word(driver + 0x540), 70 if loaner else life)
+                if loaner:
+                    steering = (149130, 74565, 4473651) if loaner_side else (596523, 298261, 17894604)
+                    expect("loaner steering", struct.unpack("<3i", cpu.mem_read(options + 0x58, 12)), steering)
+                expected_life = (100 if loaner_side else 70) if loaner else life
+                expect("rider life", word(driver + 0x540), expected_life)
                 expect("maximum life", word(driver + 0x53C), 170)
                 call("Race_UpdateLifeGauge")
                 window = int.from_bytes(cpu.mem_read(0x04000040, 2), "little")
-                expect("life window", window, 0x152A if loaner else {50: 0x102A, 80: 0x172A, 100: 0x1B2A}[life])
+                expect("life window", window, {50: 0x102A, 70: 0x152A, 80: 0x172A, 100: 0x1B2A}[expected_life])
                 # Make a missing restore visible even when the selected parts match the profile.
                 cpu.mem_write(profile, bytes(38))
                 call("func_ov029_02169fb8")
@@ -292,7 +318,8 @@ def check_equipment(root, files, changed, *, seconds=180):
             cpu.hook_del(hook)
 
     check_archive(root, files[race_road.ARCHIVE], first_course=first_course)
-    print(f"{root} OK: Toru {seconds} s, loaner 70, profile 50/80/100, unchanged opponents and equipment restored")
+    print(f"{root} OK: Toru {seconds} s, loaner side {loaner_side}, life {100 if loaner_side else 70}, "
+          "profile 50/80/100, unchanged opponents and equipment restored")
 
 
 def ticks(seconds):
@@ -561,6 +588,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     edits = parser.add_mutually_exclusive_group()
+    edits.add_argument("--loaner-side", type=int, choices=(0, 4), help="check the loaner's side part against the profile")
     edits.add_argument("--equipment-save-rom", type=Path, help="check the equipment edit with a seven-second limit")
     edits.add_argument("--equipment-rom", type=Path, help="check the profile equipment edit in crs01")
     edits.add_argument("--rom", type=Path, help="check the course 2 edit from ninja pac")
@@ -575,9 +603,14 @@ def main():
     args = parser.parse_args()
     start_life = args.start_life or args.beta_life
     files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
-    if args.equipment_rom or args.equipment_save_rom:
+    if args.equipment_rom or args.equipment_save_rom or args.loaner_side is not None:
         if args.start_life or args.beta_life != 70 or args.armor_life != 30 or args.short_finish:
             parser.error("equipment checks require stock life, parts and finish rules")
+        if args.loaner_side is not None:
+            changed = own_equipment(files)
+            for root in args.links:
+                check_equipment(root, files, changed, loaner_side=args.loaner_side)
+            return
         if args.equipment_save_rom:
             files = change_race(files, timer=True)
         changed = own_equipment(files, (args.equipment_save_rom or args.equipment_rom).read_bytes())

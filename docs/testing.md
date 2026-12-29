@@ -522,6 +522,13 @@ For [equipment life](formats/race.md#change-life-by-equipment), run
 for both edits. Drop the option for each unchanged row. The course
 override must remain at zero. Toru uses frame 4 without armor, so
 the edited screen check takes `--start-life 100` with `--impact-rom`.
+For [the loaner side part](formats/race.md#give-torus-loaner-side-armor),
+use `--loaner-side 0` for stock or `--loaner-side 4` for Side Armor I in
+both `check_story_race.py` and `check_melonds_race.py`. The first checks
+the radar pointer, table offsets, race settings and restored profile.
+The second compares the opening gauge to the expected width for one build.
+Keep the original scripts and equipment tables in overlay 28.
+
 For [the player's own equipment](formats/race.md#keep-the-players-equipment-in-torus-race),
 pass `--equipment-rom build/eur/pac/yugioh2011_eur.nds` to the story
 race and melonDS checks. Use stock parts, course, life and finish rules.

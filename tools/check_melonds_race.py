@@ -48,13 +48,15 @@ MAP = (74, 213, 251, 320)
 ROADS = {1: (0x7D531A39, 172), 2: (0x2B0DBCEE, 199)}
 
 
-def start(link, *, home_value=None, language=1, armor=False, boost=False, jet=False):
+def start(link, *, home_value=None, language=1, armor=False, boost=False, jet=False, unarmored=False):
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
         cart.store(cart.addr["gSaveLockId"], LOCK)
         cart.store(cart.profile + 0x2438, language << 8)
         cart.call("Save_ResetDirectory")
         parts = runner_parts(6) if armor else b"\x01"
+        if unarmored:
+            parts = runner_parts(0)
         if boost or jet:
             # Beta Frame I, engine 1, controller 1, no armor and either Turbo Jet I or Booster I.
             parts = bytes((4, 1, 1, 0, 0, 7 if jet else 1)) + runner_parts(0)[6:]
@@ -75,7 +77,7 @@ def start(link, *, home_value=None, language=1, armor=False, boost=False, jet=Fa
         cart.check_commit(0, 0, before)
         expect("signature", cart.call("Save_WriteSignature"), 0)
         cart.load_copy(1, 0, False, language=language)
-        if armor or boost or jet:
+        if armor or boost or jet or unarmored:
             expect("loaded equipment", bytes(cart.cpu.mem_read(cart.profile + 0x2E, 38)), parts)
         if home_value is None:
             variables += ((0x2836, 0), (0x2837, 0))
@@ -176,8 +178,8 @@ def check_steering(samples, slow):
     print(f"Steering step {0.125 if slow else 1.0}: rider center {center:.2f} from {len(samples)} samples")
 
 
-def check_equipment_gauge(widths, own):
-    expected = 20 if own else 14
+def check_equipment_gauge(widths, own, loaner_side=None):
+    expected = 20 if own or loaner_side == 4 else 14
     for distance in (0, 4, 8):
         expect(f"equipment gauge at {distance} pixels", widths.get(distance), expected)
     print(f"Equipment: {'profile' if own else 'loaner'}, gauge {expected} pixels")
@@ -329,7 +331,8 @@ def tap(user, hwnd, duration=0.13):
 
 def play(root, course, moved, seconds, finish, *, save=False, resume=False, reply=None, nearby=False,
          language="EN", west=103, confirm_caption=None, compare_patch=False, samples=None, caption=None,
-         impact_damage=None, object_cooldown=None, start_life=70, own=None, slow=None, launch=False, boost=False, jet=False):
+         impact_damage=None, object_cooldown=None, start_life=70, own=None, slow=None, launch=False, boost=False, jet=False,
+         loaner_side=None):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
     left = right = 0
@@ -570,7 +573,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
     if slow is not None or launch:
         return travel, left, right
     if own is not None:
-        check_equipment_gauge(widths, own)
+        check_equipment_gauge(widths, own, loaner_side)
     if impact_damage:
         check_impact_gauge(widths, impact_damage, object_cooldown, start_life)
         if object_cooldown:
@@ -583,7 +586,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
 def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *,
           saved_value=None, reply_rom=None, home_value=None, language="EN", west=103, confirm_caption=None,
           compare_patch=False, samples=None, caption=None, impact_damage=None, object_cooldown=None, start_life=70, own=None,
-          slow=None, launch=False, boost=False, jet=False):
+          slow=None, launch=False, boost=False, jet=False, loaner_side=None):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -593,7 +596,8 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
             f"[Instance0.Firmware]\nLanguage = {FIRMWARE.index(language)}\n", encoding="ascii",
         )
         save_data = start(link, home_value=home_value, language=FIRMWARE.index(language),
-                          armor=own is not None, boost=boost, jet=jet)
+                          armor=own is not None and loaner_side is None, boost=boost, jet=jet,
+                          unarmored=loaner_side is not None)
         (root / "test.sav").write_bytes(save_data)
         if home_value is not None:
             reply = 149 if home_value == VALUE else 52
@@ -607,7 +611,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
         travel, left, right = play(root, course, moved, seconds, finish, save=save, west=west,
                                    compare_patch=compare_patch, samples=samples, impact_damage=impact_damage,
                                    object_cooldown=object_cooldown, start_life=start_life, own=own, slow=slow,
-                                   launch=launch, boost=boost, jet=jet)
+                                   launch=launch, boost=boost, jet=jet, loaner_side=loaner_side)
         if save:
             verify_save(link, (root / "test.sav").read_bytes(), saved_value, equipment=own is not None)
             reply = None
@@ -635,6 +639,7 @@ def main():
     parser.add_argument("emulator", type=Path)
     parser.add_argument("link", type=Path)
     edits = parser.add_mutually_exclusive_group()
+    edits.add_argument("--loaner-side", type=int, choices=(0, 4), help="drive with Toru's stock or armored loaner")
     edits.add_argument("--loaner-save-rom", type=Path, help="save after seven seconds with the loaner and resume")
     edits.add_argument("--equipment-save-rom", type=Path, help="save after seven seconds with profile parts and resume")
     edits.add_argument("--equipment-rom", type=Path, help="compare the loaner with a saved armored runner")
@@ -680,6 +685,10 @@ def main():
     base = args.link / "yugioh2011_eur.nds"
     if args.confirm_caption:
         check(args.emulator, args.link, base, 1, home_value=0, confirm_caption=args.confirm_caption)
+        return
+    if args.loaner_side is not None:
+        # Keep the profile unarmored so bypassing the loaner cannot yield the edited gauge.
+        check(args.emulator, args.link, base, 1, own=False, loaner_side=args.loaner_side)
         return
     files = pac.nitrofs_files(base.read_bytes())
     if args.jet_roms:

@@ -242,7 +242,7 @@ data_ov029_02179368 kind:data(any) addr:0x02179368
 data_ov029_02179370 kind:data(any) addr:0x02179370
 data_ov029_02179378 kind:data(any) addr:0x02179378
 data_ov029_02179380 kind:data(any) addr:0x02179380
-data_ov029_02179388 kind:data(any) addr:0x02179388
+gRaceDefaults kind:data(any) addr:0x02179388
 data_ov029_0217939c kind:data(any) addr:0x0217939c
 data_ov029_021793a8 kind:data(any) addr:0x021793a8
 data_ov029_021793b8 kind:data(any) addr:0x021793b8

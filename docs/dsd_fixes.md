@@ -439,6 +439,15 @@ python tools/rename_symbol.py func_ov029_0217682c Race_CheckType9Contact
 python tools/rename_symbol.py func_ov029_02176908 Race_CheckType10Contact
 ```
 
+The [race defaults](code_progress.md#race-defaults) at 0x02179388
+are a shared base in overlay 29. The 20-byte unit has an absolute
+pointer to `data_ov029_021798a0` at offset zero. Keep the following
+tables at +0x14 and +0x154 even when the overlay moves.
+
+```sh
+python tools/rename_symbol.py data_ov029_02179388 gRaceDefaults
+```
+
 The [road effect table](formats/race.md#road-effects-and-driver-routes)
 covers 0x0217879C–0x021792DC in overlay 29. Keep its 15 pointer
 relocations to the road descriptors in BSS. Each descriptor starts at

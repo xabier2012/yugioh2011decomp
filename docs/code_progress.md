@@ -2686,6 +2686,34 @@ callback even when the first load fails. Three independent changes in
 base RAM shortened the substring loop, redirected the saved index or
 redirected the callback store. Each failed its corresponding check.
 
+## Race defaults
+
+[Race defaults](../src/ov029/race_defaults.c) links 20 bytes of
+overlay 29 data at 0x02179388. Its first word points to `r_radar`
+at 0x021798A0. The value 5000 at +4 has an unknown purpose. With
+story flag 0x2737 set, 0x0216A43C copies seven part IDs and three
+colors from +8 through +0x11 into the profile. The last two bytes are
+opaque. See [the side part edit](formats/race.md#give-torus-loaner-side-armor).
+
+Seven literal pool entries point to the same base. Some loads use
+offsets beyond this unit, so moving it independently would change
+which tables those readers see.
+
+| Literal address | Offsets used from the base |
+| --- | --- |
+| 0x02162984 | 0x04, 0x14 |
+| 0x02163558 | 0x154 |
+| 0x02163AF4 | 0x00 |
+| 0x02168B20 | 0x158, 0x15C |
+| 0x02169198 | 0x154, 0x168, 0x170 |
+| 0x02169A8C | 0x15C, 0x164 |
+| 0x0216A5AC | 0x08–0x11 |
+
+The [ARM test](../tools/check_story_race.py) checks all seven pointers,
+the radar name, the following table at +0x14 and eight IDs at +0x154.
+With `shift-ov028` the base moves to 0x02179448 and the ID table moves
+to 0x0217959C.
+
 ## Race finish
 
 [Race_CheckFinish](../src/ov029/race_finish.c) links from C in overlay

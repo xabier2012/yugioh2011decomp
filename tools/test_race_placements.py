@@ -162,6 +162,32 @@ def test_equipment_gauge(own, width):
         driver.check_equipment_gauge(samples, own)
 
 
+@pytest.mark.parametrize("side, width", [(0, 14), (4, 20)])
+def test_loaner_side(monkeypatch, tmp_path, side, width):
+    samples = dict.fromkeys((0, 4, 8), width)
+    driver.check_equipment_gauge(samples, False, side)
+    with pytest.raises(SystemExit, match="equipment gauge at 0"):
+        driver.check_equipment_gauge(samples, False, 4 - side)
+
+    drive = Mock()
+    monkeypatch.setattr(driver, "check", drive)
+    monkeypatch.setattr(sys, "argv", ["check", "emu", str(tmp_path), "--loaner-side", str(side)])
+    driver.main()
+    rom = tmp_path / "yugioh2011_eur.nds"
+    drive.assert_called_once_with(Path("emu"), tmp_path, rom, 1, own=False, loaner_side=side)
+
+    rom.write_bytes(b"base")
+    monkeypatch.setattr(pac, "nitrofs_files", lambda data: {"script": data})
+    profile = Mock(return_value={"script": b"profile"})
+    compare = Mock()
+    monkeypatch.setattr(story, "own_equipment", profile)
+    monkeypatch.setattr(story, "check_equipment", compare)
+    monkeypatch.setattr(sys, "argv", ["check", str(tmp_path), "--loaner-side", str(side)])
+    story.main()
+    profile.assert_called_once_with({"script": b"base"})
+    compare.assert_called_once_with(tmp_path, {"script": b"base"}, profile.return_value, loaner_side=side)
+
+
 @pytest.mark.parametrize("own", [False, True])
 def test_save_after_timeout(monkeypatch, tmp_path, own):
     base = tmp_path / "yugioh2011_eur.nds"

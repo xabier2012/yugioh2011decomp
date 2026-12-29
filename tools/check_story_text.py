@@ -174,7 +174,7 @@ def check_caption_fonts(story, language):
 
 
 def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), system=None, card=None,
-                 number=None, continuation=None, capture=None):
+                 number=None, continuation=None, capture=None, interval=None):
     """Execute states 14 and 1, skipping the unrelated world update and frame tail."""
     story, cpu = branch.story, branch.cpu
     addr, word = story.addr, story.word
@@ -201,6 +201,7 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
     )]
     draws, events, commands, hooks = [], [], [], []
     controls, observed = [], []
+    ticks_played = []
     glyph_buffer = word(scratch + 4)
     check("caption glyph buffer", glyph_buffer, scratch + 8)
     button = 1 if branch.waits % 2 else 2
@@ -226,6 +227,10 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
             return
         else:
             if name == "Story_PlayCue":
+                if interval is not None and uc.reg_read(UC_ARM_REG_R0) == 0x104:
+                    ticks_played.append(word(box + 0x14) - body)
+                    uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+                    return
                 check("caption confirmation sound", uc.reg_read(UC_ARM_REG_R0), 0x105)
             events.append(name)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
@@ -310,12 +315,37 @@ def play_caption(branch, lang, text, *, profile_bit, player=("e", b"MAX"), syste
         check("caption initially visible", word(box + 0x100), 1)
         sheet = lang
         waited = 0
+        frames = elapsed_print = 0
         steps = caption_updates(lang, text, profile=profile_bit, controls=controls, player=player,
                                 system=system, card=card, number=number)
         for pos, column, line, color, glyph, insert_pos, remaining in steps:
             waiting = line == 3 or pos > len(text)
             inserting = insert_pos is not None and glyph is not None
+            if interval is not None:
+                # Klaus 52 has plain Latin glyphs and two LFs. LF retains the counter.
+                previous = word(box + 0x14)
+                while elapsed_print + 1 < interval:
+                    update(0, 3)
+                    elapsed_print += 1
+                    frames += 1
+                    check("stationary cursor", word(box + 0x14), previous)
+                    check("printing counter", word(box + 0x2C), elapsed_print)
+                    if draws or ticks_played:
+                        raise SystemExit("premature caption draw or sound")
+                    check_page(cpu, page, lang, pos)
             update(0, 2 if waiting else 5 if inserting else 3)
+            if interval is not None:
+                frames += 1
+                elapsed_print = 0 if glyph or waiting else elapsed_print + 1
+                check("printing interval", word(box + 0x28), interval)
+                check("counter after byte", word(box + 0x2C), elapsed_print)
+                if ticks_played != ([pos] if glyph else []):
+                    raise SystemExit(f"unexpected character ticks at {pos}: {ticks_played}")
+                ticks_played.clear()
+                if waiting:
+                    breaks = text.count(b"\n")
+                    check("Klaus printing frames", frames, (len(text) + 1 - breaks) * interval + breaks)
+                    print(f"Klaus 52: {frames} updates to confirmation at interval {interval}")
             cursor(pos, column, line, color)
             check("caption delay", word(box + 0x30), remaining or 0)
             waited += remaining is not None

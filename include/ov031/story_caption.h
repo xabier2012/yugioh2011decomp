@@ -9,8 +9,17 @@ typedef struct {
     /* 0x14 */ const u8 *cursor;
     /* 0x18 */ s32 column;
     /* 0x1C */ s32 line;
+    /* 0x20 */ s32 color;
+    /* 0x24 */ s32 defaultInterval;
+    /* 0x28 */ s32 interval;
+    /* 0x2C */ s32 elapsed;
+    /* 0x30 */ s32 wait;
+    /* 0x34 */ s32 skipLocked;
 } StoryCaption; // Known prefix of the field message box.
 
+void StoryCaption_NewLine(StoryCaption *box);
+void StoryCaption_Close(StoryCaption *box);
+void StoryCaption_CheckSkip(StoryCaption *box);
 void StoryCaption_Confirm(StoryCaption *box);
 void StoryCaption_ClearPanel(void);
 void StoryCaption_ClearPage(void);

@@ -1955,6 +1955,44 @@ a press flag with invalid coordinates to check the caption's own
 validity guard and the independent A/B paths. Calibration and physical
 stylus hardware are outside this replay.
 
+#### Speed up story dialogue
+
+In [story_caption_speed.c](../../src/ov031/story_caption_speed.c),
+change `CAPTION_MAX_INTERVAL` from 0 to 1. Zero preserves the original
+timing. One lets the field message box print a regular character on
+each update while retaining character sounds. This affects unlocked
+mode 3 text throughout overlay 31, including explicit `\spNN` speeds.
+It leaves zero intervals alone. A, B and valid taps still set the
+interval to zero and silence the character ticks.
+
+```sh
+ninja sha1
+python tools/check_story_sound.py build/eur --interval 3
+# Set CAPTION_MAX_INTERVAL to 1.
+ninja mod
+python tools/check_story_sound.py build/eur/mod --interval 1
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --confirm-caption tap
+# Restore CAPTION_MAX_INTERVAL to 0.
+ninja mod sha1
+python tools/check_story_sound.py build/eur/mod --interval 3
+```
+
+The ARM replay supplies the default interval of 3 from 0x021742D8
+before opening Klaus's English line 52. The reader copies it from
+box +0x24 to +0x28. For 93 glyphs, two line feeds and the terminator,
+the replay reaches confirmation after **284 updates** at interval 3
+and **96** at interval 1. A line feed retains the counter, so each
+adds just one update. The test compares intermediate pixels, character
+cue requests (0x104), the waiting page and the next script command.
+It also checks a two-update script wait and the skip lock separately.
+Sound dispatch and the frame tail are intercepted.
+
+The cap leaves the mode 5 insertion handler alone, but an insertion
+can inherit a shorter interval from the preceding text. This example
+does not measure insertion timing. The Windows melonDS check compares
+the completed line and the map after confirmation. Use the ARM replay
+for timing.
+
 #### Change the dialogue confirmation sound
 
 In [story_caption.c](../../src/ov031/story_caption.c), change

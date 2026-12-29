@@ -7,6 +7,7 @@ from pathlib import Path
 import pac
 from check_display_cells import ARGS, expect
 from check_rpg_paths import RETURN, SOURCE, STACK, Replay
+from check_story_home import Home
 from check_story_text import PAGE_BYTES, SUB_BG, TEXT_START
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
@@ -164,7 +165,44 @@ def touch_cases(replay, hold):
     expect("unused slots", bytes(cpu.mem_read(addr["gStoryTouchSlots"], 128)), b"\xFF" * 128)
 
 
-def check(root, header, cue, *, buttons_only, hold):
+def check_skip(cpu, addr, box, call, interval):
+    # A pending script wait consumes the update even when the interval is capped.
+    cpu.mem_write(addr["data_ov028_0215b928"], bytes(2))
+    cpu.mem_write(addr["gStoryTouch"], bytes(32))
+    cpu.mem_write(box, struct.pack("<I", 3))
+    cpu.mem_write(box + 0x24, struct.pack("<5I", 3, 3, 0, 2, 0))
+    for remaining in (1, 0):
+        call("func_ov031_0217579c", box, [])
+        expect("pending wait", struct.unpack("<5I", cpu.mem_read(box + 0x24, 20)),
+               (3, interval, 0, remaining, 0))
+    for line in (0, 1, 2):
+        cpu.mem_write(box, struct.pack("<I", 3))
+        cpu.mem_write(box + 0x18, struct.pack("<II", 20, line))
+        call("StoryCaption_NewLine", box, [])
+        expect("line and column", struct.unpack("<II", cpu.mem_read(box + 0x18, 8)), (0, line + 1))
+        expect("page boundary", struct.unpack("<I", cpu.mem_read(box, 4))[0], 2 if line == 2 else 3)
+    call("StoryCaption_Close", box, [])
+    expect("closed", struct.unpack("<I", cpu.mem_read(box, 4))[0], 6)
+    for keys, pressed, invalid, skip in (
+        (0, 0, 0, False), (4, 0, 0, False), (1, 0, 0, True), (2, 0, 0, True),
+        (0, 1, 0, True), (0, 1, 1, False),
+    ):
+        cpu.mem_write(addr["data_ov028_0215b928"], struct.pack("<H", keys))
+        record = bytearray(32)
+        record[6], record[28] = invalid, 1 | (pressed << 1)
+        cpu.mem_write(addr["gStoryTouch"], bytes(record))
+        for mode, locked, delay in ((3, 0, 3), (3, 1, 3), (5, 0, 3), (3, 0, 0)):
+            cpu.mem_write(box, struct.pack("<I", mode))
+            cpu.mem_write(box + 0x24, struct.pack("<5I", 3, delay, 1, 7, locked))
+            call("StoryCaption_CheckSkip", box, [])
+            expected = interval if mode == 3 and delay and not locked else delay
+            if skip and not locked:
+                expected = 0
+            expect("skip, counter and wait", struct.unpack("<5I", cpu.mem_read(box + 0x24, 20)),
+                   (3, expected, 1, 7, locked))
+
+
+def check(root, header, cue, *, buttons_only, hold, interval=None):
     replay = Replay(root)
     cpu, addr = replay.cpu, replay.addr
     cpu.mem_map(SUB_BG, 0x10000)
@@ -220,6 +258,8 @@ def check(root, header, cue, *, buttons_only, hold):
         expect("stack", cpu.reg_read(UC_ARM_REG_SP), STACK)
         expect(name, calls, expected)
 
+    if interval is not None:
+        check_skip(cpu, addr, box, call, interval)
     dirty = b"\xA5" * (PAGE_BYTES + 4)
     wait = [("Sound_Update",), ("OS_WaitVBlankIntr",)]
     for name, start, end in (("StoryCaption_ClearPanel", 14 * 0x400, TEXT_START),
@@ -264,11 +304,14 @@ def main():
     controls = parser.add_mutually_exclusive_group()
     controls.add_argument("--hold", action="store_true", help="expect hold confirmation and delays of 40 and 32")
     controls.add_argument("--buttons-only", action="store_true", help="expect touch to leave the caption waiting")
+    parser.add_argument("--interval", type=int, choices=(1, 3), help="also check Klaus's printing interval")
     args = parser.parse_args()
     for root in args.links:
         files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
         check(root, files["sound/ds_data_hed.sdat"], 0x4A if args.menu_cue else 0x105,
-              buttons_only=args.buttons_only, hold=args.hold)
+              buttons_only=args.buttons_only, hold=args.hold, interval=args.interval)
+        if args.interval is not None:
+            Home(root, files, original_language="e", interval=args.interval).story_requests("hom01", False)
 
 
 if __name__ == "__main__":

@@ -131,7 +131,9 @@ West's line. Both paths reach the next day's save point and resume there
 in melonDS. [Choose Klaus's reply](formats/rpg_ws.md#choose-a-line-by-saved-value)
 by the saved value after Continue or [add a new reply in seven languages](formats/rpg_text.md#add-new-dialogue-at-home).
 [Preview all seven translations](formats/rpg_text.md#preview-a-translation-before-rebuilding)
-from CSV and check the English or Spanish result in melonDS. The
+from CSV and check the English or Spanish result in melonDS.
+[Speed up story dialogue](formats/rpg_ws.md#speed-up-story-dialogue)
+and compare the updates to confirmation on the same line. The
 [West example](formats/rpg_text.md#add-a-victory-line-for-west) now
 adds a line in a second group. More groups and a full lap with the
 original finish remain open. [Dialogue confirmation](formats/rpg_ws.md#change-the-dialogue-confirmation-sound)

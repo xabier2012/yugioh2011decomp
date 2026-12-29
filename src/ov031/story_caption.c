@@ -11,7 +11,6 @@
 #include "touch.h"
 #include "variables.h"
 
-#define KEY_B               (1 << 1)
 #define CAPTION_CONFIRM_CUE 0x105
 #define CAPTION_FIRST_ROW   17
 #define CAPTION_TOUCH_ENABLED TRUE
@@ -33,7 +32,6 @@ typedef struct {
 } StoryFieldState;
 
 extern StoryFieldState data_ov031_021bcb24;
-extern u16 data_ov028_0215b928;
 
 static inline BOOL CaptionTouchReady(void)
 {

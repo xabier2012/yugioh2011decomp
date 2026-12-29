@@ -349,4 +349,6 @@ extern DuelResponseState gDuelResponse;
 
 extern DuelState gDuelState;
 
+extern u16 data_ov028_0215b928;
+
 #endif // VARIABLES_H

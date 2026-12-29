@@ -1,5 +1,6 @@
 """Follow the saved race variable into Klaus's repeat conversation at home."""
 
+import struct
 from itertools import pairwise
 
 import rpg_text
@@ -20,10 +21,11 @@ def home_reply(files, rom=None):
 
 
 class Home(StoryReplay):
-    def __init__(self, root, files, *, message=None, original_language=None):
+    def __init__(self, root, files, *, message=None, original_language=None, interval=None):
         super().__init__(root, files)
         self.message = message
         self.original_language = original_language
+        self.interval = interval
         self.pages = {}
 
     def check_entries(self, stem, script, rows):
@@ -69,9 +71,16 @@ class Home(StoryReplay):
                 else:
                     b.expect(CALL, 0x882, *args)
                 if language is not None:
+                    if self.interval is not None:
+                        # Supply the default from 0x021742D8 before the VM opens the box.
+                        self.cpu.mem_write(self.state + 0x3DC + 0x24, struct.pack("<I", 3))
                     text = check_dialogue(b, language, caption=(stem, 201, args[1]))
                     lang = rpg_text.LANGUAGES[language]
-                    if alternate or self.original_language is not None:
+                    if self.interval is not None:
+                        expect("Klaus default interval", self.word(self.state + 0x3DC + 0x28), 3)
+                        play_caption(b, lang, text, profile_bit=0, interval=self.interval,
+                                     continuation=(CALL + 3, *HOME.continuation))
+                    elif alternate or self.original_language is not None:
                         render(b, HOME, lang, text, self.pages, args[1])
                     elif lang == "s":
                         play_caption(b, lang, text, profile_bit=0, continuation=(CALL + 3, *HOME.continuation))

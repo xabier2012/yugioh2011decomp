@@ -6,7 +6,18 @@ from check_story_text import (
     PAGE_BYTES,
     caption_bitmap,
     draw_caption_glyph,
+    printing_delays,
 )
+
+
+def test_delays_at_speed_command():
+    before = [(0, 1, 3), (0, 2, 3)]
+    for speed in (None, 0, 1, 2, 3, 4):
+        assert list(printing_delays(3, 0, speed)) == before
+    for speed in (5, 99):
+        assert list(printing_delays(3, 0, speed)) == before + [(5, n, speed) for n in range(speed)]
+    assert list(printing_delays(3, 3, None)) == []  # Counter retained after LF.
+    assert list(printing_delays(0, 0, 3)) == [(5, 0, 3), (5, 1, 3), (5, 2, 3)]
 
 
 def test_caption_tile_edges_and_overlapping_shadow():

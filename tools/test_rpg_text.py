@@ -468,6 +468,34 @@ def test_append_race_lines(tmp_path):
     assert (output / "crs01_txt_s.bin").read_bytes() == b"Old\0" * 278
 
 
+def test_speed_prefix_is_part_of_the_encoded_limit(tmp_path):
+    table = tmp_path / rpg.HOME_TABLE
+    # The second byte of the Japanese glyph is 0x5C, not a second command.
+    row = r"149,\sp04ソ,\sp02" + "A" * 249 + r",\sp0012,D,E,F,\sp99가"
+    table.write_text(HOME_HEADER + row + "\n", encoding="utf-8")
+    lines = rpg.home_lines(table)[149]
+    assert lines["j"] == b"\\sp04\x83\x5c\0"
+    assert lines["e"] == b"\\sp02" + b"A" * 249 + b"\0\0"
+    assert lines["g"] == b"\\sp0012\0"
+    assert list(rpg.caption_steps("j", lines["j"].rstrip(b"\0"))) == [
+        (7, 2, 0, 15, b"\x83\x5c"), (8, 2, 0, 15, None),
+    ]
+    assert rpg.caption_speed(lines["g"]) == 0
+    assert rpg.caption_speed(lines["k"]) == 99
+    assert rpg.caption_speed(lines["s"]) is None
+
+
+@pytest.mark.parametrize("text", [
+    r"\sp", r"\sp1", r"\sp0AHello", r"\sp０２Hello", r"\sp01", "\\sp01  ",
+    r"\sp01@MX", r"\sp01\nX", r"X\sp01Y", r"\sp01\sp02Z", r"\sp01" + "A" * 250,
+])
+def test_bad_speed_prefix(tmp_path, text):
+    table = tmp_path / rpg.HOME_TABLE
+    table.write_text(HOME_HEADER + f"149,{text},B,C,D,E,F,G\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="line 2, language j"):
+        rpg.home_lines(table)
+
+
 def test_append_home_lines(tmp_path):
     extra = tmp_path / rpg.HOME_TABLE
     original = [row(i, "Old") for i in range(149)]

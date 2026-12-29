@@ -137,6 +137,10 @@ def check_dialogue(branch, language, *, alternate=None, caption=None, return_pc=
     lang = LANGUAGES[language]
     title, index_reads = message(story.archives, lang, speaker)
     text, text_reads = message(story.archives, lang, second, group)
+    added = group in rpg_text.EXTRA_START and second >= rpg_text.EXTRA_START[group]
+    if added:
+        # The isolated scene skips the caption initializer at 0x021742D8.
+        cpu.mem_write(state + 0x3DC + 0x24, struct.pack("<I", 3))
     requests = index_reads + text_reads
     reads = [(offset, length) for _, _, offset, length in requests]
     cpu.mem_write(branch.settings, struct.pack("<I", 0xA5A5F85A | language << 8))
@@ -149,6 +153,8 @@ def check_dialogue(branch, language, *, alternate=None, caption=None, return_pc=
 
     with dialogue_reads(story, lang, requests, sp - 0x148):
         branch.finish()
+    if added:
+        check("appended line initial interval", story.word(state + 0x3DC + 0x28), 3)
     if story.reads != reads:
         raise SystemExit(f"unexpected dialogue reads {story.reads}")
     check("dialogue wait at dispatch return", story.word(branch.vm + 0x14), 2)

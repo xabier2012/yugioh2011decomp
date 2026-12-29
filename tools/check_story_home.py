@@ -78,7 +78,9 @@ class Home(StoryReplay):
                     lang = rpg_text.LANGUAGES[language]
                     if self.interval is not None:
                         expect("Klaus default interval", self.word(self.state + 0x3DC + 0x28), 3)
+                        # English line 52 has 93 glyphs, two line feeds and a terminator.
                         play_caption(b, lang, text, profile_bit=0, interval=self.interval,
+                                     expected_updates=94 * self.interval + 2,
                                      continuation=(CALL + 3, *HOME.continuation))
                     elif alternate or self.original_language is not None:
                         render(b, HOME, lang, text, self.pages, args[1])

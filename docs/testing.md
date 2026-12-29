@@ -354,6 +354,12 @@ For other translations or extra rows, [preview the table](formats/rpg_text.md#pr
 with the ARM check. It renders all seven languages and checks the
 original Spanish reply on the other branch.
 
+For [one translation's speed](formats/rpg_text.md#set-the-speed-of-one-translation),
+pass the edited `--table` and `--new-rom` together to `check_story_home.py`.
+Compare the ARM update counts against the plain CSV. Use `--paced-rom`
+in `check_melonds_race.py` for the English example. It checks the
+completed replies and the map after each tap.
+
 For [West's new victory line](formats/rpg_text.md#add-a-victory-line-for-west),
 use `tools/check_story_west.py` with `--table` for the seven translations
 or `--new-rom` for the packed example. Use `--west-rom` with the row 120

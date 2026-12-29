@@ -124,7 +124,8 @@ def render(branch, scene, lang, text, pages, message):
     """Compare every draw and the first command after the original call returns."""
     widths = row_advances(lang, text)
     tiles = pages[lang] = []
-    count = play_caption(branch, lang, text, profile_bit=0, capture=tiles.append,
+    interval = 3 if message >= scene.first else None
+    count = play_caption(branch, lang, text, profile_bit=0, capture=tiles.append, interval=interval,
                          continuation=(scene.call + 3, *scene.continuation))
     expect("rendered pages", count, (len(widths) + 2) // 3)
     expect("captured pages", len(tiles), count)

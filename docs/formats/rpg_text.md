@@ -172,7 +172,8 @@ from the original finish rule, timer and race script.
 IDs from 149 in `hom01` or [278 in `crs01`](#add-a-victory-line-for-west)
 through 4999. Higher IDs can select system
 messages. Each row needs seven nonempty translations in header order.
-Use plain text without line breaks, `@` or backslashes. Keep each
+An optional [speed prefix](#set-the-speed-of-one-translation) can precede
+the plain text. The body cannot contain line breaks, `@` or backslashes. Keep each
 translation within 254 encoded bytes to leave room for the terminator
 and confirmation. [Check wrapping and glyphs](#preview-a-translation-before-rebuilding) before packing. Only
 ordinary local speakers can use new IDs. The writer rejects speaker
@@ -229,6 +230,56 @@ The check compares each draw with the font sheets and reads the tiled
 4bpp page before the game clears it. File transfers and unrelated map
 updates are intercepted. The advances measure cursor movement, which
 includes spaces, and can exceed the width of the visible ink.
+
+### Set the speed of one translation
+
+Use the [Klaus example](#add-new-dialogue-at-home) through step 3
+with the original C settings. Run the table preview once with the
+plain row. Change only the English cell of `hom01_extra.csv` to
+`\sp02Great win!` and keep the condition in `message_if.csv`.
+
+```csv
+id,j,e,g,f,i,s,k
+149,お見事！,\sp02Great win!,Toller Sieg!,Belle victoire !,Bella vittoria!,¡Gran victoria!,멋진 승리!
+```
+
+```sh
+ninja pac
+python tools/check_story_home.py build/eur --table extract/eur_pac/rpg_text/hom01_extra.csv --new-rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur --paced-rom build/eur/pac/yugioh2011_eur.nds
+```
+
+The English line takes **23 printing updates** to reach confirmation
+instead of 33. The ten glyphs still advance 60 pixels. All seven
+preview images and the other six update counts stay identical.
+The ARM replay supplies the initial interval of 3, checks the cursor,
+counter, pixels and tick requests, then follows the return to the
+script. Counts exclude time waiting for the player. The Windows
+melonDS check uses two temporary saves and verifies lines 52 and 149
+and the return to the map after a tap. It does not measure timing.
+Restore the CSV headers as in step 4.
+
+Each new translation in `hom01_extra.csv` or `crs01_extra.csv` accepts
+one leading `\spNN` with two ASCII digits. The prefix takes five of
+the 254 encoded bytes, leaving 249 for the body. A third digit is
+ordinary text. The [global C cap](rpg_ws.md#speed-up-story-dialogue)
+can shorten a requested interval. Leave the cap disabled for the preview.
+
+| Prefix | Printing with no input |
+| --- | --- |
+| None | Use the initial interval of three updates. |
+| `\sp00` | One update per glyph without a tick request. |
+| `\sp01` to `\sp04` | First glyph on update 3, then one glyph every 1 to 4 updates with ticks. |
+| `\sp05` to `\sp99` | First glyph on update 3 + NN, then one every NN updates with ticks. |
+
+At 0x02174D90, overlay 31 calls 0x02175AE0 to read two digits and
+stores the interval at box +0x28. At 0x021758E4 the reader calls
+itself while the old counter is still 3. The nested update increments
+it to 4. If that is too early to draw, the outer call resets the
+counter, so the first glyph waits a full interval. In ARM, `\sp04AB`
+reaches confirmation in 11 updates, `\sp05AB` in 18 and `\sp99AB` in
+300. The terminator also takes an interval unless the last glyph
+fills the page exactly.
 
 ## Add a victory line for West
 

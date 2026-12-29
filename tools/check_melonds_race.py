@@ -8,6 +8,7 @@ import tempfile
 import time
 import zlib
 from contextlib import ExitStack
+from dataclasses import replace
 from itertools import pairwise
 from pathlib import Path
 
@@ -490,6 +491,7 @@ def main():
     edits.add_argument("--victory-rom", type=Path, help="compare saves after two row 120 wins, with and without a write")
     edits.add_argument("--confirm-caption", nargs="?", const="button", choices=("button", "tap", "buttons-only", "hold"),
                        help="dismiss Klaus's line with A, a tap, or A or a hold after an ignored tap")
+    edits.add_argument("--paced-rom", type=Path, help="check the English speed prefix example and return to the map")
     edits.add_argument("--new-rom", type=Path, help="check the new Klaus line with two prepared home saves")
     edits.add_argument("--reply-rom", type=Path, help="check the two Klaus replies after Save and Continue")
     edits.add_argument("--loss-rom", type=Path, help="save after losing with the same write and a seven-second timer")
@@ -541,6 +543,12 @@ def main():
         new_reply(WEST, files, args.west_rom.read_bytes())
         check(args.emulator, args.link, base, 1, seconds=180, finish=True)
         check(args.emulator, args.link, args.west_rom, 1, seconds=180, finish=True, west=WEST.first)
+        return
+    if args.paced_rom:
+        paced = replace(HOME, example=HOME.example.replace("Great win!", r"\sp02Great win!"))
+        new_reply(paced, files, args.paced_rom.read_bytes())
+        for value in (0, VALUE):
+            check(args.emulator, args.link, args.paced_rom, 1, home_value=value, confirm_caption="tap")
         return
     if args.new_rom:
         new_reply(HOME, files, args.new_rom.read_bytes())

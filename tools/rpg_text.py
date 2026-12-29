@@ -72,7 +72,7 @@ def home_lines(path: Path) -> dict[int, dict[str, bytes]]:
 
 
 def extra_lines(path: Path, group: str) -> dict[int, dict[str, bytes]]:
-    """Encode new plain dialogue in every language before publishing any one pair."""
+    """Encode plain dialogue with an optional leading speed command per translation."""
     if group not in EXTRA_START:
         raise ValueError(f"unsupported dialogue group {group}")
     if path.name.endswith("_extra.csv") and path.name != f"{group}_extra.csv":
@@ -89,8 +89,9 @@ def extra_lines(path: Path, group: str) -> dict[int, dict[str, bytes]]:
             result[index] = {}
             for lang, text in zip(LANGUAGES, row[1:]):
                 try:
-                    if not text.strip() or not text.isprintable() or "@" in text or "\\" in text:
-                        raise ValueError("expected one nonempty plain line without controls")
+                    body = re.sub(r"^\\sp[0-9]{2}", "", text)
+                    if not body.strip() or not body.isprintable() or "@" in body or "\\" in body:
+                        raise ValueError(r"expected one plain line, optionally starting with \sp and two digits")
                     block = encode_block(lang, text, BUFFER_SIZE)
                     if len(block.rstrip(b"\0")) > BUFFER_SIZE - 2:
                         raise ValueError("leave space for confirmation after the terminator")
@@ -142,9 +143,19 @@ def caption_number(value):
     return str(value).encode("ascii") if value > 0 else b""
 
 
+def caption_speed(text: bytes) -> int | None:
+    """Read the optional five-byte speed prefix without scanning inside wide glyphs."""
+    if text.startswith(b"\\sp"):
+        if len(text) < 5 or not text[3:5].isdigit():
+            raise ValueError("expected two ASCII digits after the speed command")
+        return int(text[3:5])
+    return None
+
+
 def caption_updates(lang, text, *, profile=0, controls=None, player=None, system=None, card=None, number=None):
     """Include remaining wait ticks after each update, or None outside a wait."""
-    pos = column = line = 0
+    pos = 5 if caption_speed(text) is not None else 0
+    column = line = 0
     color = 15
     visible = True
     language = original = {"j": 0, "k": 6}.get(lang, 1)

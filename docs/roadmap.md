@@ -133,8 +133,9 @@ by the saved value after Continue or [add a new reply in seven languages](format
 [Preview all seven translations](formats/rpg_text.md#preview-a-translation-before-rebuilding)
 from CSV and check the English or Spanish result in melonDS.
 [Speed up story dialogue](formats/rpg_ws.md#speed-up-story-dialogue)
-and compare the updates to confirmation on the same line. The
-[West example](formats/rpg_text.md#add-a-victory-line-for-west) now
+and compare the updates to confirmation on the same line. To change
+just one new translation, [set the interval in its CSV cell](formats/rpg_text.md#set-the-speed-of-one-translation).
+The [West example](formats/rpg_text.md#add-a-victory-line-for-west) now
 adds a line in a second group. More groups and a full lap with the
 original finish remain open. [Dialogue confirmation](formats/rpg_ws.md#change-the-dialogue-confirmation-sound)
 and [touch input](formats/rpg_ws.md#require-a-button-to-advance-dialogue)

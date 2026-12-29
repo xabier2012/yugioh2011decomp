@@ -71,6 +71,25 @@ def change_race(files, rom=None, *, timer=False):
     return changed
 
 
+def own_equipment(files, rom):
+    """Check the single operand controlling Toru's temporary Duel Runner."""
+    members = pac.parse_pac(files[ARCHIVE])
+    source = rpg_ws.parse(dict(members)[SCRIPT])
+    code = bytearray(source.code)
+    expect("stock equipment operand", code[0x4BBB:0x4BBD], b"\x01\x00")
+    code[0x4BBB] = 0
+    edited = replace(source, code=bytes(code)).pack()
+    archive = pac.pack_pac([(name, edited if name == SCRIPT else data) for name, data in members])
+    changed = {**files, ARCHIVE: archive}
+    expect("only the Toru equipment edit in NitroFS", pac.nitrofs_files(rom) == changed, True)
+    return changed
+
+
+def runner_parts(side):
+    """Alpha Frame I with the next two slots filled and no color changes."""
+    return bytes((1, 1, 1, 0, side)) + bytes(5) + b"\xff" * 28
+
+
 def victory_write(files, rom=None):
     """Add a write before West's victory line, optionally on top of the timer edit."""
     header = b"call,speaker,message,variable,value\n"
@@ -88,7 +107,8 @@ def victory_write(files, rom=None):
 
 
 class Race(Milestones):
-    def replay(self, course, seconds=180, *, write=False):
+    def replay(self, course, seconds=180, *, write=False, own=False):
+        self.own = own
         self.write = write
         self.course = course
         self.seconds = seconds
@@ -105,7 +125,7 @@ class Race(Milestones):
                                                                        0x2788: 0, 0x2737: 0, 0x2836: 0}):
                 self.choose(b, script, option)
         for result in (1, 2, 0):
-            with self.maps.isolated(), b.case(f"crs01 result {result}", {8: result, KEY: 123, 0x2737: 1, 0x2C0F: 0}):
+            with self.maps.isolated(), b.case(f"crs01 result {result}", {8: result, KEY: 123, 0x2737: self.loaner, 0x2C0F: 0}):
                 self.dialogue(b, script, result)
 
     def dialogue(self, b, script, result):
@@ -187,7 +207,84 @@ class Race(Milestones):
         if option:
             self.until(b.returned, b.maps.return_pc)
             expect("no race after refusal", 0x2063 in b.ips, False)
-        self.variables(dict.fromkeys((0x2836, 0x2788, 0x2737), int(option == 0)))
+        accepted = int(option == 0)
+        self.variables({0x2836: accepted, 0x2788: accepted})
+        flag = self.call("Save_GetVariable", 0x2737, thumb=True)
+        expect("Toru loaner", flag, int(accepted and not self.own))
+        if accepted:
+            self.loaner = flag
+
+
+def check_equipment(root, files, changed):
+    """Pass the two scripts' actual flags and setup records into the rider initializer."""
+    runs = []
+    for own, image in ((False, files), (True, changed)):
+        race = Race(root, image)
+        config = race.replay(1, own=own)
+        runs.append((race.loaner, config))
+    expect("unchanged race request", runs[0][1] == runs[1][1], True)
+
+    def first_course(cpu, addr, loaded):
+        state = addr["gRaceState"]
+        options = addr["data_ov029_02180180"]
+        profile = addr["gSaveProfile"] + 0x2E
+        context, driver, stop = 0x02200000, 0x02210000, 0x023F8000
+
+        def store(address, value):
+            cpu.mem_write(address, value.to_bytes(4, "little"))
+
+        def word(address):
+            return int.from_bytes(cpu.mem_read(address, 4), "little")
+
+        def call(name):
+            cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
+            cpu.reg_write(UC_ARM_REG_LR, stop)
+            cpu.emu_start(addr[name], stop, count=200000)
+            expect(name, cpu.reg_read(UC_ARM_REG_PC), stop)
+
+        def intercept(uc, pc, size, name):
+            if name == "Save_GetVariable":
+                expect("equipment flag", uc.reg_read(UC_ARM_REG_R0), 0x2737)
+                uc.reg_write(UC_ARM_REG_R0, loaner)
+            uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+        # Exit restores the profile after freeing resources. Skip those calls and the result export.
+        hooks = []
+        for name in ("Save_GetVariable", "func_ov029_02169a9c", "func_ov028_0214fec0",
+                     "func_ov028_0214c940", "func_ov029_0215d380"):
+            entry = addr[name] & ~1
+            hooks.append(cpu.hook_add(UC_HOOK_CODE, intercept, name, begin=entry, end=entry))
+
+        store(addr["data_020b910c"] + 0x2C, 0x10001)
+        store(state + 12, context)
+        store(context, options)
+        store(context + 0x178, driver)
+        store(context + 0x4C, 1)
+        for loaner, config in runs:
+            for side, life in ((0, 50), (4, 80), (6, 100)):
+                original = runner_parts(side)
+                cpu.mem_write(addr["data_020b6d90"], config)
+                cpu.mem_write(profile, original)
+                call("func_ov029_0216a43c")
+                expected = bytes((4, 1, 1)) + bytes(7) if loaner else original[:10]
+                expect("equipped parts and colors", bytes(cpu.mem_read(profile, 10)), expected)
+                expect("saved parts and colors", bytes(cpu.mem_read(state + 0x1C, 10)), original[:10])
+                expect("opponents", [word(options + 0x8C * i) for i in (2, 3, 4)], [70, 70, 50])
+                call("Race_InitDrivers")
+                expect("rider life", word(driver + 0x540), 70 if loaner else life)
+                expect("maximum life", word(driver + 0x53C), 170)
+                call("Race_UpdateLifeGauge")
+                window = int.from_bytes(cpu.mem_read(0x04000040, 2), "little")
+                expect("life window", window, 0x152A if loaner else {50: 0x102A, 80: 0x172A, 100: 0x1B2A}[life])
+                # Make a missing restore visible even when the selected parts match the profile.
+                cpu.mem_write(profile, bytes(38))
+                call("func_ov029_02169fb8")
+                expect("equipment after exit", bytes(cpu.mem_read(profile, 38)), original)
+        for hook in hooks:
+            cpu.hook_del(hook)
+
+    check_archive(root, files[race_road.ARCHIVE], first_course=first_course)
+    print(f"{root} OK: Toru loaner 70, profile 50/80/100, unchanged opponents and equipment restored")
 
 
 def ticks(seconds):
@@ -456,6 +553,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     edits = parser.add_mutually_exclusive_group()
+    edits.add_argument("--equipment-rom", type=Path, help="check the profile equipment edit in crs01")
     edits.add_argument("--rom", type=Path, help="check the course 2 edit from ninja pac")
     edits.add_argument("--limit-rom", type=Path, help="check the seven-second edit from ninja pac")
     edits.add_argument("--victory-rom", type=Path, help="check the write before message 103")
@@ -468,6 +566,13 @@ def main():
     args = parser.parse_args()
     start_life = args.start_life or args.beta_life
     files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
+    if args.equipment_rom:
+        if args.start_life or args.beta_life != 70 or args.armor_life != 30 or args.short_finish:
+            parser.error("--equipment-rom requires stock life, parts and finish rules")
+        changed = own_equipment(files, args.equipment_rom.read_bytes())
+        for root in args.links:
+            check_equipment(root, files, changed)
+        return
     changed = change_race(files, args.rom.read_bytes() if args.rom else None)
     timed = change_race(files, args.limit_rom.read_bytes() if args.limit_rom else None, timer=True)
     victory = victory_write(files, args.victory_rom.read_bytes() if args.victory_rom else None)

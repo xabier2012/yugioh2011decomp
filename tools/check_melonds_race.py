@@ -23,7 +23,14 @@ from check_race_edge import CLEAR, MIRRORED, OBJECTS, check_patch, make_edits
 from check_rpg_paths import Replay
 from check_story_home import home_reply
 from check_story_lines import HOME, WEST, new_reply
-from check_story_race import KEY, VALUE, change_race, victory_write
+from check_story_race import (
+    KEY,
+    VALUE,
+    change_race,
+    own_equipment,
+    runner_parts,
+    victory_write,
+)
 from check_story_save import (
     DIR_SIZE,
     DIRECTORIES,
@@ -40,13 +47,13 @@ MAP = (74, 213, 251, 320)
 ROADS = {1: (0x7D531A39, 172), 2: (0x2B0DBCEE, 199)}
 
 
-def start(link, *, home_value=None, language=1):
+def start(link, *, home_value=None, language=1, armor=False):
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
         cart.store(cart.addr["gSaveLockId"], LOCK)
         cart.store(cart.profile + 0x2438, language << 8)
         cart.call("Save_ResetDirectory")
-        cart.cpu.mem_write(cart.profile + 0x2E, b"\x01")
+        cart.cpu.mem_write(cart.profile + 0x2E, runner_parts(6) if armor else b"\x01")
         if home_value is None:
             cart.cpu.mem_write(cart.story + 4, b"data/crs01.ws\0")
             variables = ((0, 200), (0x2835, 1))  # Spawn by the Crash Town gate.
@@ -63,6 +70,8 @@ def start(link, *, home_value=None, language=1):
         cart.check_commit(0, 0, before)
         expect("signature", cart.call("Save_WriteSignature"), 0)
         cart.load_copy(1, 0, False, language=language)
+        if armor:
+            expect("loaded equipment", bytes(cart.cpu.mem_read(cart.profile + 0x2E, 38)), runner_parts(6))
         if home_value is None:
             variables += ((0x2836, 0), (0x2837, 0))
         for key, value in variables:
@@ -131,6 +140,13 @@ def check_blink(samples, cooldown):
     expect("visible rider", any(frames), True)
     expect("rider blink", False in frames, cooldown == 150)
     print(f"Object protection {cooldown}: rider hidden in {frames.count(False)} of {len(frames)} samples")
+
+
+def check_equipment_gauge(widths, own):
+    expected = 20 if own else 14
+    for distance in (0, 4, 8):
+        expect(f"equipment gauge at {distance} pixels", widths.get(distance), expected)
+    print(f"Equipment: {'profile' if own else 'loaner'}, gauge {expected} pixels")
 
 
 def check_impact_gauge(widths, damage, cooldown=None, start_life=70):
@@ -248,7 +264,7 @@ def tap(user, hwnd, duration=0.13):
 
 def play(root, course, moved, seconds, finish, *, save=False, resume=False, reply=None, nearby=False,
          language="EN", west=103, confirm_caption=None, compare_patch=False, samples=None, caption=None,
-         impact_damage=None, object_cooldown=None, start_life=70):
+         impact_damage=None, object_cooldown=None, start_life=70, own=None):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
     left = right = 0
@@ -417,6 +433,8 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
             travel = start_x - x
             if object_cooldown and travel in visibility:
                 visibility[travel].append(rider_visible(pixels))
+            if own is not None and travel in (0, 4, 8) and travel not in widths:
+                widths[travel] = gauge_width(pixels)
             if impact_damage and travel in (0, 8, 9, 10) and travel not in widths:
                 widths[travel] = gauge_width(pixels)
             if course == 1:
@@ -448,6 +466,8 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
         raise SystemExit(f"timeout waiting for {phase} on course {course}")
     if resume:
         return
+    if own is not None:
+        check_equipment_gauge(widths, own)
     if impact_damage:
         check_impact_gauge(widths, impact_damage, object_cooldown, start_life)
         if object_cooldown:
@@ -459,7 +479,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
 
 def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *,
           saved_value=None, reply_rom=None, home_value=None, language="EN", west=103, confirm_caption=None,
-          compare_patch=False, samples=None, caption=None, impact_damage=None, object_cooldown=None, start_life=70):
+          compare_patch=False, samples=None, caption=None, impact_damage=None, object_cooldown=None, start_life=70, own=None):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -468,7 +488,8 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
             "LimitFPS = true\n[Instance0]\n[Instance0.Keyboard]\nA = 88\nRight = 68\nDown = 83\nLeft = 74\n"
             f"[Instance0.Firmware]\nLanguage = {FIRMWARE.index(language)}\n", encoding="ascii",
         )
-        (root / "test.sav").write_bytes(start(link, home_value=home_value, language=FIRMWARE.index(language)))
+        save_data = start(link, home_value=home_value, language=FIRMWARE.index(language), armor=own is not None)
+        (root / "test.sav").write_bytes(save_data)
         if home_value is not None:
             reply = 149 if home_value == VALUE else 52
             play(root, course, moved, seconds, finish, resume=True, reply=reply, nearby=True,
@@ -480,7 +501,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
         save = saved_value is not None
         travel, left, right = play(root, course, moved, seconds, finish, save=save, west=west,
                                    compare_patch=compare_patch, samples=samples, impact_damage=impact_damage,
-                                   object_cooldown=object_cooldown, start_life=start_life)
+                                   object_cooldown=object_cooldown, start_life=start_life, own=own)
         if save:
             verify_save(link, (root / "test.sav").read_bytes(), saved_value)
             reply = None
@@ -506,6 +527,7 @@ def main():
     parser.add_argument("emulator", type=Path)
     parser.add_argument("link", type=Path)
     edits = parser.add_mutually_exclusive_group()
+    edits.add_argument("--equipment-rom", type=Path, help="compare the loaner with a saved armored runner")
     edits.add_argument("--impact-rom", type=Path, help="drive into the relocated type 0 object on row 10")
     parser.add_argument("--start-life", type=int, choices=(70, 100), help="expected initial life for --impact-rom")
     parser.add_argument("--object-cooldown", type=int, choices=(15, 150), help="check rider blink with --impact-rom")
@@ -542,6 +564,11 @@ def main():
         check(args.emulator, args.link, base, 1, home_value=0, confirm_caption=args.confirm_caption)
         return
     files = pac.nitrofs_files(base.read_bytes())
+    if args.equipment_rom:
+        own_equipment(files, args.equipment_rom.read_bytes())
+        check(args.emulator, args.link, base, 1, own=False)
+        check(args.emulator, args.link, args.equipment_rom, 1, own=True)
+        return
     if args.impact_rom:
         check_impact_files(files, pac.nitrofs_files(args.impact_rom.read_bytes()))
         check(args.emulator, args.link, args.impact_rom, 1, impact_damage=args.impact_damage or 5,

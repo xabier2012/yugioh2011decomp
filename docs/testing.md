@@ -406,6 +406,9 @@ For [equipment life](formats/race.md#change-life-by-equipment), run
 for both edits. Drop the option for each unchanged row. The course
 override must remain at zero. Toru uses frame 4 without armor, so
 the edited screen check takes `--start-life 100` with `--impact-rom`.
+For [the player's own equipment](formats/race.md#keep-the-players-equipment-in-torus-race),
+pass `--equipment-rom build/eur/pac/yugioh2011_eur.nds` to the story
+race and melonDS checks. Use stock parts, course, life and finish rules.
 
 For [starting life](formats/race.md#change-starting-life-on-course-1), run
 `python tools/check_story_race.py build/eur/mod` and the same melonDS

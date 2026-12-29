@@ -951,7 +951,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     [Starting life](formats/race.md#change-starting-life-on-course-1) is editable
     on the first solo course. The [equipment check](formats/race.md#change-life-by-equipment)
     covers all 221 combinations of frame and side part IDs, including
-    empty slots. Verify armor in a race that keeps the player's equipment.
+    empty slots. [Toru's equipment choice](formats/race.md#keep-the-players-equipment-in-torus-race)
+    changes the visible life gauge in melonDS. Check equipment after a
+    complete race and reload, then trace how frame stats affect steering.
     Verify type 1 in game and trace the remaining object handlers.
 68. The [RPG font editor](formats/rpg_font.md) maps all 3,563 codes
     in overlay 31 to a PNG sheet. The ARM loader accepts a changed glyph.

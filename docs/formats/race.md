@@ -288,6 +288,53 @@ python tools/configure.py eur
 ninja sha1 mod pac-sha1
 ```
 
+## Keep the player's equipment in Toru's race
+
+Toru normally lends the player a Beta Frame I without side armor.
+To race with the parts in the profile, start from a
+[fresh script export](rpg_ws.md#edit-script-operands-and-data).
+Keep the original course and part tables. In
+`RPG_SCRIPT_J/crs01.lzws/code.csv`, set **value** at 0x4BBA from
+`0x1` to `0x0`. The edited row reads
+
+```csv
+0x4bba,"mov bx, imm16",0x0
+```
+
+This changes one byte of script code at 0x4BBB. The call at 0x4BBD
+writes zero to variable 0x2737. Leave the other two flags (0x2788 and
+0x2836) and the reset at 0x4BF6 alone. With 0x2737 clear, overlay 29
+skips the equipment substitution before overlay 28 calculates stats.
+The player needs usable parts in the profile. This edit grants none.
+
+```sh
+ninja mod pac
+python tools/check_story_race.py build/eur/mod --equipment-rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --equipment-rom build/eur/pac/yugioh2011_eur.nds
+```
+
+Both checks require this exact NitroFS change. The ARM check feeds
+the setup record and flag from each script into the race initializer.
+
+| Saved parts | Original life | Edited life |
+| --- | ---: | ---: |
+| Alpha Frame I without side armor | 70 | 50 |
+| Alpha Frame I and Side Armor I | 70 | 80 |
+| Alpha Frame I and Side Armor III | 70 | 100 |
+
+The other three riders keep 70, 70 and 50 life. ARM also checks the
+maximum of 170, the gauge window and the equipment after the exit
+handler. The test substitutes presentation, the flag read during race
+setup, resource cleanup and result export.
+
+The English melonDS check uses a temporary save with frame 1 and
+side part 6. On the original track, the green bar measures 14 pixels
+with the loaner and 20 with the saved equipment at the start and
+after moving four and eight minimap pixels. The check stops on the
+opening straight. Saving after the race remains untested.
+
+Restore the operand to `0x1` and run `ninja pac-sha1`.
+
 ## Change life by equipment
 
 Keep `RACE_COURSE1_START_LIFE` at zero so the player uses equipment

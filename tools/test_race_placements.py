@@ -124,6 +124,20 @@ def test_life_gauge():
         driver.check_impact_gauge(widths, 5)
 
 
+@pytest.mark.parametrize(("own", "width"), [(False, 14), (True, 20)])
+def test_equipment_gauge(own, width):
+    samples = dict.fromkeys((0, 4, 8), width)
+    driver.check_equipment_gauge(samples, own)
+    with pytest.raises(SystemExit, match="equipment gauge at 0"):
+        driver.check_equipment_gauge(samples, not own)
+    for distance in samples:
+        with pytest.raises(SystemExit, match=f"equipment gauge at {distance}"):
+            driver.check_equipment_gauge({**samples, distance: width - 1}, own)
+    del samples[4]
+    with pytest.raises(SystemExit, match="equipment gauge at 4"):
+        driver.check_equipment_gauge(samples, own)
+
+
 def test_impact_blink():
     pixels = {(x, y): (0, 0, 255) for x in range(123, 133) for y in range(109, 164)}
     assert driver.rider_visible(pixels)

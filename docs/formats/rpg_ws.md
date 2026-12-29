@@ -3639,7 +3639,9 @@ to menu 0x886 and acknowledges presentation commands. Only Yes reaches
 0xA82. The script sets flags 0x2788, 0x2737 and 0x2836. The handler
 selects course 2 instead of 1, retains `data/crs01.ws` as the return
 path and preserves the other race parameters. The corresponding table
-entry at +0x2AC changes from 0 to 1.
+entry at +0x2AC changes from 0 to 1. To keep the original course and
+[use the player's equipment](race.md#keep-the-players-equipment-in-torus-race),
+change the value written to 0x2737 at 0x4BBD instead.
 
 In [melonDS](race.md#drive-the-opening-straight), the same interaction
 switches from a dirt road to a paved road with a different minimap.

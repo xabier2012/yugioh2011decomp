@@ -3444,6 +3444,9 @@ void SaveEvent_SetFlagB(s32 id) {
 // separate when the result dialogs write back in mode 2.
 #define SAVE_SEPARATE_CODED_RESULTS 0
 
+// Set to a code from 1 to 255 to clear its counters on a mode 3 refresh.
+#define SAVE_RESET_DOWNLOAD_CODE 0
+
 #define RECORD(buf) ((SaveRecord2 *)(u32)&(buf))
 
 BOOL Save_WriteDownload(DuelistWithDeck *data, u8 tag, u32 mode, BOOL preserve) {
@@ -3504,7 +3507,11 @@ BOOL Save_WriteDownload(DuelistWithDeck *data, u8 tag, u32 mode, BOOL preserve) 
     }
 
     if (replace) {
-        if (preserve) {
+        if (SAVE_RESET_DOWNLOAD_CODE && preserve && mode == 3 && data->duelist.downloadCode == SAVE_RESET_DOWNLOAD_CODE) {
+            data->duelist.resultCounts[0] = 0;
+            data->duelist.resultCounts[1] = 0;
+            data->duelist.resultCounts[2] = 0;
+        } else if (preserve) {
             data->duelist.resultCounts[0] = saved->data.duelist.resultCounts[0];
             data->duelist.resultCounts[1] = saved->data.duelist.resultCounts[1];
             data->duelist.resultCounts[2] = saved->data.duelist.resultCounts[2];

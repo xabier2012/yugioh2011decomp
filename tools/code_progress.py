@@ -261,6 +261,7 @@ RANGES = {
         (0x02159CC4, 0x02159CE4, "game"),
         (0x0215A350, 0x0215ADFC, "game"),
         (0x02164D18, 0x02164FD4, "game"),
+        (0x0216FF5C, 0x0216FFD8, "game"),
         (0x021883C4, 0x0218861C, "game"),
     ),
     "ov007": (

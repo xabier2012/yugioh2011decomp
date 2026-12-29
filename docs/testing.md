@@ -154,6 +154,11 @@ For [opponent visibility](formats/save.md#hide-marked-opponents), run
 `python tools/check_download_visibility.py build/eur/mod`. Add
 `--hide-marked` only for the edited link. This checks both opponent
 lists, the partner lookup, profile selection and a result reload.
+For [coded refreshes](formats/save.md#reset-one-downloads-counters),
+run `python tools/check_download_refresh.py build/eur/mod`. Add
+`--reset-code 10` for the edit. The test also checks an invalid
+signature, queue limits and the uncoded mode 1 writer.
+
 For [peer imports](formats/save.md#reject-conflicting-peer-imports), run
 `python tools/check_peer_import.py build/eur/mod`. Use `--same-code`
 for the overlay 6 guard or `--separate-coded` for the main result edit.

@@ -248,6 +248,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    the first AI action at minimums 18 and 19 on the same edited hand.
    [Give the download a priority card](formats/save.md#give-one-downloaded-opponent-an-extra-priority-card)
    and check which monster reaches the hand after the search.
+   [Reset one download's counters](formats/save.md#reset-one-downloads-counters)
+   on a table refresh. Follow the queued commands into the list renderer.
    [Reject conflicting peer imports](formats/save.md#reject-conflicting-peer-imports)
    in overlay 6. The four-slot loop can create mixed keys from supplied
    peer data. Check the source of the incoming codes in a live session

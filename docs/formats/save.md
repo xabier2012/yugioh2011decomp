@@ -1039,6 +1039,41 @@ for this type, even when the third words differ. The test deliberately
 seeds duplicate keys through `Save_WriteFile`. The next check creates
 mixed keys through the peer loop instead.
 
+#### Reset one download's counters
+
+When overlay 6 receives a replacement for a coded download, the original
+writer keeps all three previous result counts. To start fresh for code 10,
+run the baseline check, change `SAVE_RESET_DOWNLOAD_CODE` from 0 to 10
+in [save.c](../../src/main/save.c), then build and test the edit.
+
+```sh
+python tools/check_download_refresh.py build/eur
+ninja mod
+python tools/check_download_refresh.py build/eur/mod --reset-code 10
+```
+
+The setting accepts a nonzero byte. The check uses code 10 with code 11
+as a control. Only a replacement in mode 3 with preservation requested
+clears the counts. New entries keep incoming counts. Peer imports pass
+preservation off. Result dialogs write in mode 2. Restore the setting to
+0 and run `ninja sha1 mod` after testing.
+
+The [ARM check](../../tools/check_download_refresh.py) supplies a table
+row and a buffer beginning with `BYYJDLDTDIMG` to 0x0216FFD8. The game
+builds the payload. Row field +8 holds 9, so the code byte becomes 10
+and identity word 2 becomes 0x107. The writer receives the low byte of
+the row tag (0x34) while the row keeps 0x1234. A changed signature
+prevents the write. A separate state 4 path in 0x021749D4 uses a zero
+code, mode 1 and a fixed test clock. Fresh loads compare both full
+records, including deck, tag, counts and expiry.
+
+On success [DownloadList_SetStatus](../../src/ov006/download_list.c)
+marks the pending row as 1. It queues a clear and redraw only inside
+the five visible rows. Each command needs one free slot in the 16-entry
+queue. The caller also requests a refresh of the selected row. The
+check stops at queued commands and uses supplied data throughout.
+Live reception and the rendered list remain unverified.
+
 #### Reject conflicting peer imports
 
 [Overlay 6](../../src/ov006/peer_import.c) looks up the first matching

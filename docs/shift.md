@@ -1578,6 +1578,17 @@ pointer clear. Ten further instruction changes per link tested
 configuration, cancellation, OBJ release, palette upload, animation
 restart, the 24-player bound, masking, ticking, drawing and cell release.
 
+#### Download refreshes in overlay 6
+
+[Resetting counters for code 10](formats/save.md#reset-one-downloads-counters)
+grows `Save_WriteDownload` in main from 624 to 672 bytes. With the
+original setting restored, check the table importer, row status and
+uncoded writer across both layouts.
+
+```sh
+python tools/check_download_refresh.py build/eur/shift build/eur/shift-ov006
+```
+
 #### Peer imports in overlay 6
 
 The [optional code check](formats/save.md#reject-conflicting-peer-imports)

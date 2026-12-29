@@ -1594,6 +1594,12 @@ restart, the 24-player bound, masking, ticking, drawing and cell release.
 
 #### Object damage in overlay 29
 
+The [shorter protection edit](formats/race.md#change-protection-after-an-obstacle-hit)
+adds eight bytes to `Race_ResolveImpact` and 32 to `Race_HitOtherDriver`.
+The object dispatcher moves from 0x021772DC to 0x02177304 and
+`gRaceState` from 0x0218010C to 0x0218012C. The ARM replay checks both
+driver hit paths, the relocated object contacts and the display timer.
+
 The [combined damage edit](formats/race.md#change-race-object-damage)
 adds eight bytes to `Race_ApplyObjectImpact`. The type 2 handler moves
 from 0x021761D8 to 0x021761E0 and the dispatcher from 0x021772DC to

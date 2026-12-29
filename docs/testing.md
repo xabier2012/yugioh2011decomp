@@ -390,6 +390,10 @@ for the combined edit or `--type0 9` for the isolated obstacle. The ARM
 test supplies type 1 and 2 points in memory. For the [life gauge comparison](formats/race.md#compare-the-life-gauge-in-melonds),
 use `--impact-rom` in the melonDS driver and add `--impact-damage 9`
 only for the edited run.
+For [obstacle protection](formats/race.md#change-protection-after-an-obstacle-hit),
+keep the five-point damage. Pass `--object-cooldown 150` or
+`--object-cooldown 15` to both checks. Only the screen check needs the
+relocated object and `--impact-rom`.
 
 For [the C speed edit](formats/race.md#change-the-patch-speed-factor),
 add `--patch-factor 4096` to the edited link's `--clear-center` check.

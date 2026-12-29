@@ -928,6 +928,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     straight has a driving test. [Change the patch factor](formats/race.md#change-the-patch-speed-factor)
     for driver 0 in C. [Change object damage](formats/race.md#change-race-object-damage)
     or [isolate type 0](formats/race.md#compare-the-life-gauge-in-melonds) and measure the life bar.
+    [Obstacle protection](formats/race.md#change-protection-after-an-obstacle-hit)
+    has its own duration. The ARM check repeats a contact one update before
+    expiry and again at zero. Both driver hit paths retain the original duration.
     Verify type 1 in game and trace the remaining object handlers.
 68. The [RPG font editor](formats/rpg_font.md) maps all 3,563 codes
     in overlay 31 to a PNG sheet. The ARM loader accepts a changed glyph.

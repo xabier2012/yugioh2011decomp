@@ -3,6 +3,13 @@
 
 #include "ov029/race_impact.h"
 
+// Only obstacle hits start this many driver updates of protection.
+#define RACE_OBJECT_COOLDOWN 150
+
+#if RACE_OBJECT_COOLDOWN < 1 || RACE_OBJECT_COOLDOWN > 0x7FFFFFFF
+#error RACE_OBJECT_COOLDOWN must fit in a positive signed word
+#endif
+
 enum {
     IMPACT_COOLDOWN = 150,
     EVENT_BLOCKED = 4,
@@ -39,7 +46,7 @@ s32 Race_ResolveImpact(RaceDriver *driver, s32 requested, BOOL driverHit)
     if (driver->impactCooldown) {
         return 0;
     }
-    driver->impactCooldown = IMPACT_COOLDOWN;
+    driver->impactCooldown = driverHit ? IMPACT_COOLDOWN : RACE_OBJECT_COOLDOWN;
     if (driver->effectTimer && (driver->effectType == 1 || driver->effectType == 3)) {
         damage /= 2;
     }
@@ -154,5 +161,12 @@ void Race_ApplyImpact(RaceDriver *driver)
 
 s32 Race_HitOtherDriver(RaceDriver *driver, RaceDriver *other)
 {
-    return Race_ApplyObjectImpact(other, 3);
+    // This hit uses the object event but starts the normal driver cooldown.
+    BOOL wasCoolingDown = other->impactCooldown != 0;
+    s32 damage = Race_ApplyObjectImpact(other, 3);
+
+    if (RACE_OBJECT_COOLDOWN != IMPACT_COOLDOWN && !wasCoolingDown) {
+        other->impactCooldown = IMPACT_COOLDOWN;
+    }
+    return damage;
 }

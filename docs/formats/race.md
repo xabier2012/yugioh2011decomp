@@ -288,6 +288,63 @@ python tools/configure.py eur
 ninja sha1 mod pac-sha1
 ```
 
+## Change protection after an obstacle hit
+
+Set `RACE_OBJECT_COOLDOWN` in [race_impact.c](../../src/ov029/race_impact.c)
+from 150 to 15. Use a positive number of driver updates. This changes
+the duration started by an obstacle, including the independent type 0
+damage override. The driver has one counter. Until it reaches zero,
+another obstacle or a hit from a driver cannot take life through
+`Race_ResolveImpact`. Contact can still slow the rider.
+
+| Hit that starts protection | Default | Edited |
+| --- | ---: | ---: |
+| Obstacle, including types 0 through 3 | 150 | 15 |
+| Driver impact or hit on the other driver | 150 | 150 |
+| Direct damage or the separate fixed five-point impact | 150 | 150 |
+
+The other driver receives the same event as an obstacle hit. The
+wrapper preserves that event and sets the full duration only on a fresh
+hit. Unblocked direct damage can replace an active counter.
+
+```sh
+ninja mod
+python tools/check_race_impact.py build/eur/mod --object-cooldown 15
+```
+
+The ARM replay supplies driver settings and checks that `Race_InitDrivers`
+clears the counter at driver +0x70C. It runs the object dispatcher and
+the block at 0x02162780–0x021627EC in `Race_UpdateDriverEffects` with
+periodic road damage off. Each update decrements a nonzero counter.
+The display byte at model +0x5B is 1 when bit 1 of the new count is clear.
+
+Starting with 42 life and five damage per hit, the first obstacle leaves
+37. Repeating the contact with one update left keeps 37 and reduces
+speed again. After the last update the same contact leaves 32. The test
+also checks the reverse order, with a driver hit blocking an obstacle.
+
+### Compare the protection settings in melonDS
+
+Use the [single obstacle on row 10](#compare-the-life-gauge-in-melonds)
+with the same JSON and `--race-gimmicks` configuration for both runs.
+Leave damage at five. With the original duration of 150, run
+
+```sh
+ninja mod pac
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --impact-rom build/eur/pac/yugioh2011_eur.nds --object-cooldown 150
+```
+
+Change only the duration to 15, rebuild and repeat with
+`--object-cooldown 15`. At four and five pixels of minimap travel, the
+rider alternates between visible and hidden with 150. With 15 the rider
+stays visible during that sampling window. At eight through ten pixels,
+the life bar measures 13 pixels with 150 and 12 with 15, down from 14.
+These are screen measurements. The ARM replay checks the exact life
+values and the last protected update separately.
+
+Restore 150, run `python tools/configure.py eur` and
+`ninja sha1 mod pac-sha1`, then repeat the ARM check without overrides.
+
 ## Change the patch speed factor
 
 To keep full speed through the patch on Toru's opening straight, set

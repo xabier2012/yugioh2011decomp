@@ -19,6 +19,8 @@ from unicorn.arm_const import (
     UC_ARM_REG_R0,
     UC_ARM_REG_R1,
     UC_ARM_REG_R2,
+    UC_ARM_REG_R6,
+    UC_ARM_REG_R9,
     UC_ARM_REG_SP,
 )
 
@@ -89,7 +91,7 @@ def load_objects(cpu, addresses):
     return tuple(bytes(cpu.mem_read(obj, STRIDE)) for obj in (first, timed, last))
 
 
-def replay(cpu, addresses, loaded, *, common, type0, type2):
+def replay(cpu, addresses, loaded, *, common, type0, type2, cooldown):
     def store(addr, value):
         cpu.mem_write(addr, struct.pack("<I", value))
 
@@ -127,7 +129,7 @@ def replay(cpu, addresses, loaded, *, common, type0, type2):
             cpu.mem_write(RIDER + offset, obj[12:24])
 
     def dispatch():
-        call("func_ov029_021772dc", CONTEXT, 0)
+        call("Race_DispatchObjectContacts", CONTEXT, 0)
         return word(0x540), word(0x534), word(0x1C0), word(0x70C), word(0x764)
 
     def position(offset):
@@ -143,21 +145,21 @@ def replay(cpu, addresses, loaded, *, common, type0, type2):
     store(RIDER + 0x500, 8192)
     store(RIDER + 0x504, 6144)
     remaining = 12 - (type0 + 2) // 3
-    expect("type 0", dispatch(), (42 - type0, remaining, 0x37FF, 150, 0x10))
+    expect("type 0", dispatch(), (42 - type0, remaining, 0x37FF, cooldown, 0x10))
     x, y, z = position(0xC8)
     check_transform(ordinary, (x, y, z))
     expect("rider position", position(0xBC), (x - 8192, y, z))
     expect("second point", position(0xD4), (x - 2048, y, z))
     for offset in (0xC8, 0xF8):
         cpu.mem_write(RIDER + offset, ordinary[12:24])
-    expect("type 0 cooldown", dispatch(), (42 - type0, remaining, 10034, 150, 0x10))
+    expect("type 0 cooldown", dispatch(), (42 - type0, remaining, 10034, cooldown, 0x10))
     setup(ordinary, life=type0)
-    expect("fatal obstacle", dispatch(), (0, 12, 0, 150, 0x40))
+    expect("fatal obstacle", dispatch(), (0, 12, 0, cooldown, 0x40))
     setup(ordinary, effect=1)
-    expect("protected rider", dispatch(), (42 - type0 // 2, remaining, 0x37FF, 150, 0x10))
+    expect("protected rider", dispatch(), (42 - type0 // 2, remaining, 0x37FF, cooldown, 0x10))
 
     # Type 1 must still ask the dispatcher for the shared amount.
-    shared = (42 - common, 12 - (common + 2) // 3, 0x37FF, 150, 0x10)
+    shared = (42 - common, 12 - (common + 2) // 3, 0x37FF, cooldown, 0x10)
     for frame in (0, 120 * 4096 - 1, 120 * 4096, 239 * 4096, 239 * 4096 + 1):
         setup(timed)
         store(FRAME, frame)
@@ -197,18 +199,18 @@ def replay(cpu, addresses, loaded, *, common, type0, type2):
         return dispatch()
 
     remaining = 12 - (type2 + 2) // 3
-    normal = (42 - type2, remaining, 0x3002, 150, 0x410)
+    normal = (42 - type2, remaining, 0x3002, cooldown, 0x410)
     for frame in (0, 39 * 4096, 90 * 4096):
         expect("inactive frame", cross(frame), unchanged)
     for frame in (39 * 4096 + 1, 48 * 4096, 90 * 4096 - 1):
         expect("active frame", cross(frame), normal)
     expect("no crossing", cross(48 * 4096, False), unchanged)
     for effect in (1, 3):
-        expect("half damage", cross(48 * 4096, effect=effect), (42 - type2 // 2, remaining, 0x3002, 150, 0x410))
-    expect("fatal crossing", cross(48 * 4096, life=type2), (0, 12, 0, 150, 0x440))
+        expect("half damage", cross(48 * 4096, effect=effect), (42 - type2 // 2, remaining, 0x3002, cooldown, 0x410))
+    expect("fatal crossing", cross(48 * 4096, life=type2), (0, 12, 0, cooldown, 0x440))
     expect("crash flag", word(0x56C), 4)
     expect("first hit", cross(48 * 4096), normal)
-    expect("cooldown still scales speed", dispatch(), (42 - type2, remaining, 0x1CCF, 150, 0x410))
+    expect("cooldown still scales speed", dispatch(), (42 - type2, remaining, 0x1CCF, cooldown, 0x410))
 
     # Type 3 has no slot in the original tables either. Supply the outer radius directly.
     setup(gate)
@@ -221,7 +223,7 @@ def replay(cpu, addresses, loaded, *, common, type0, type2):
     store(FRAME, 0x1DFFF)
     expect("early type 3", dispatch(), unchanged)
     store(FRAME, 0x1E000)
-    expect("type 3", dispatch(), (34, 9, 0x4402, 150, 0x210))
+    expect("type 3", dispatch(), (34, 9, 0x4402, cooldown, 0x210))
 
     setup(ordinary, effect=1)
     expect("driver damage", call("Race_ApplyDriverImpact", RIDER, 5), 2)
@@ -230,6 +232,69 @@ def replay(cpu, addresses, loaded, *, common, type0, type2):
     setup(ordinary, timer=1)
     expect("other rider", call("Race_HitOtherDriver", RIDER + 0x800, RIDER), 3)
     expect("expired timer", (word(0x540), word(0x534), word(0x764)), (39, 0, 0x10))
+    expect("other rider cooldown", word(0x70C), 150)
+
+    # Enter the timer block in the driver update, with periodic road damage off.
+    # The model's display byte follows bit 1 of the decremented counter.
+    update = addresses["Race_UpdateDriverEffects"] + 0xA00
+    model = MODEL + 0x2000
+    store(addresses["gRaceState"] + 12, CONTEXT)
+    store(CONTEXT + 0x190, model)
+
+    # Race setup clears 0x78C bytes per driver and copies life from 0x8C-byte records.
+    settings = 0x02270000
+    store(CONTEXT, settings)
+    store(CONTEXT + 0x17C, RIDER + 0x800)
+    for index, life in enumerate((42, 75)):
+        store(settings + 0x8C * index + 0x8C, life)
+        cpu.mem_write(RIDER + 0x800 * index, b"\xA5" * 0x790)
+    store(CONTEXT + 0x4C, 0)
+    call("Race_InitDrivers")
+    expect("empty race", word(0x70C), 0xA5A5A5A5)
+    store(CONTEXT + 0x4C, 2)
+    call("Race_InitDrivers")
+    for base, life in ((0, 42), (0x800, 75)):
+        expect("initial life and protection", (word(base + 0x540), word(base + 0x70C)), (life, 0))
+        expect("driver boundary", word(base + 0x78C), 0xA5A5A5A5)
+    store(CONTEXT + 0x4C, 1)
+
+    def advance(start, end):
+        for left in range(start - 1, end - 1, -1):
+            cpu.reg_write(UC_ARM_REG_R6, RIDER)
+            cpu.reg_write(UC_ARM_REG_R9, 0)
+            cpu.mem_write(model + 0x5B, b"\xFF")
+            cpu.emu_start(update, update + 0x6C, count=32)
+            expect("end of timer block", cpu.reg_read(UC_ARM_REG_PC), update + 0x6C)
+            expect("protection and display", (word(0x70C), cpu.mem_read(model + 0x5B, 1)[0]),
+                   (left, int((left & 2) == 0)))
+
+    def repeat_contact():
+        for offset in (0xC8, 0xF8):
+            cpu.mem_write(RIDER + offset, ordinary[12:24])
+        return dispatch()
+
+    setup(ordinary)
+    remaining = 12 - (type0 + 2) // 3
+    expect("first contact", dispatch(), (42 - type0, remaining, 0x37FF, cooldown, 0x10))
+    advance(cooldown, 1)
+    expect("driver blocked by object", call("Race_ApplyDriverImpact", RIDER, 5), 0)
+    expect("other driver blocked by object", call("Race_HitOtherDriver", RIDER + 0x800, RIDER), 0)
+    expect("last protected contact", repeat_contact(), (42 - type0, remaining, 10034, 1, 0x10))
+    advance(1, 0)
+    expect("first unprotected contact", repeat_contact(),
+           (42 - 2 * type0, 2 * remaining - 12, 10034 * 0xB33 >> 12, cooldown, 0x10))
+    expect("direct damage during protection", call("Race_ApplyDamage", RIDER, 3), 3)
+    expect("direct damage restarts full timer", (word(0x540), word(0x70C)), (39 - 2 * type0, 150))
+
+    setup(ordinary)
+    expect("driver hit", call("Race_ApplyDriverImpact", RIDER, 5), 5)
+    expect("driver timer", word(0x70C), 150)
+    advance(150, 1)
+    expect("object blocked by driver", call("Race_ApplyObjectImpact", RIDER, 5), 0)
+    expect("driver timer not refreshed", word(0x70C), 1)
+    advance(1, 0)
+    expect("object after driver", call("Race_ApplyObjectImpact", RIDER, 5), common)
+    expect("new object timer", word(0x70C), cooldown)
 
 
 def main():
@@ -238,14 +303,15 @@ def main():
     parser.add_argument("--common", type=int, choices=(5, 9), default=5)
     parser.add_argument("--type0", type=int, choices=(5, 9), help="override the shared damage for type 0")
     parser.add_argument("--type2", type=int, choices=(10, 7), default=10)
+    parser.add_argument("--object-cooldown", type=int, choices=(15, 150), default=150)
     args = parser.parse_args()
     type0 = args.type0 or args.common
     for root in args.links:
         files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
-        run = partial(replay, common=args.common, type0=type0, type2=args.type2)
+        run = partial(replay, common=args.common, type0=type0, type2=args.type2, cooldown=args.object_cooldown)
         check_archive(root, fixture(files[race_road.ARCHIVE]), first_course=run)
         print(f"{root} OK: type 0 damage {type0}, type 1 damage {args.common}, type 2 damage {args.type2}, "
-              "cooldown, crash and driver checks")
+              f"object protection {args.object_cooldown}, driver protection 150, crash and speed checks")
 
 
 if __name__ == "__main__":

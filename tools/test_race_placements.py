@@ -104,6 +104,10 @@ def test_life_gauge():
         driver.gauge_width(pixels)
     widths = {0: 14, 8: 13, 9: 13, 10: 13}
     driver.check_impact_gauge(widths, 5)
+    driver.check_impact_gauge(widths, 5, 150)
+    driver.check_impact_gauge({0: 14, 8: 12, 9: 12, 10: 12}, 5, 15)
+    with pytest.raises(SystemExit, match="life gauge at 8"):
+        driver.check_impact_gauge(widths, 5, 15)
     driver.check_impact_gauge({0: 14, 8: 12, 9: 12, 10: 12}, 9)
     with pytest.raises(SystemExit, match="life gauge at 8"):
         driver.check_impact_gauge(widths, 9)
@@ -112,6 +116,28 @@ def test_life_gauge():
     del widths[9]
     with pytest.raises(SystemExit, match="life gauge at 9"):
         driver.check_impact_gauge(widths, 5)
+
+
+def test_impact_blink():
+    pixels = {(x, y): (0, 0, 255) for x in range(123, 133) for y in range(109, 164)}
+    assert driver.rider_visible(pixels)
+    blank = dict.fromkeys(pixels, (120, 60, 30))
+    assert not driver.rider_visible(blank)
+    blank[123, 109] = (0, 0, 255)
+    with pytest.raises(SystemExit, match="ambiguous rider"):
+        driver.rider_visible(blank)
+    steady = {4: [True, True], 5: [True, True]}
+    blink = {4: [True, False], 5: [False, True]}
+    driver.check_blink(steady, 15)
+    driver.check_blink(blink, 150)
+    with pytest.raises(SystemExit, match="rider blink"):
+        driver.check_blink(steady, 150)
+    with pytest.raises(SystemExit, match="rider blink"):
+        driver.check_blink(blink, 15)
+    with pytest.raises(SystemExit, match="visible rider"):
+        driver.check_blink({4: [False, False], 5: [False, False]}, 150)
+    with pytest.raises(SystemExit, match="too few rider samples"):
+        driver.check_blink({**steady, 5: [True]}, 15)
 
 
 def test_impact_requires_single_move():

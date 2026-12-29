@@ -99,7 +99,7 @@ def check_target(m, side, cid, source, reacts, *, zone=2, position=1):
         node = m.addr["data_ov003_0229d33c"] + 10
         expect("marker", struct.unpack("<5H", m.cpu.mem_read(node, 10)), (REAPER, 2, instance, 5, 0))
     for value in (instance, instance + 2):
-        found = m.call("func_ov003_021a14b4", side, zone, REAPER, value)
+        found = m.call("Duel_HasSlotEffectValue", side, zone, REAPER, value)
         expect("marker for source", found, int(reacts and value == instance))
 
 

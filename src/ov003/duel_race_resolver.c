@@ -13,7 +13,6 @@
 #define CID_SYMPHONIC_WARRIOR_PIAANO 0x246E
 
 s32 func_ov003_021afbdc(s32 side, s32 zone);
-BOOL func_ov003_021a14b4(s32 player, s32 slot, s32 cid, s32 side);
 
 #define FIELD(s, z) gDuelState.players[(s) & 1].field[z]
 #define ENABLED(s, z) (Duel_IsFieldEffectEnabled(s, z) && !((FIELD(s, z).flags >> 26) & 1))
@@ -99,7 +98,7 @@ s32 Duel_ResolveFieldRace(s32 side, s32 zone, s32 mode)
             switch (source) {
             case 0x12A1: // Parasite Paracide
                 if (i <= 4 && (blockedMonsters & (1 + (side != player))) <= 0 && ENABLED(player, i)
-                    && func_ov003_021a14b4(player, i, 0x12A1, side)) {
+                    && Duel_HasSlotEffectValue(player, i, 0x12A1, side)) {
                     order = FIELD(player, i).order;
                     race = CARD_RACE_INSECT;
                 }

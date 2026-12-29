@@ -7145,6 +7145,7 @@ with the following block. Keep the existing call after the second label.
 ```sh
 ninja mod
 python tools/check_field_target.py build/eur/mod --ignore-opposing-monsters
+python tools/check_reaper.py build/eur/mod --ignore-opposing-monsters
 ```
 
 The [ARM test](../tools/check_field_target.py) supplies a field slot
@@ -7162,11 +7163,27 @@ instance. The target occupies a monster slot with nonzero position.
 
 The test checks the entry with both the original instance and another
 one. It also checks position zero, the slot 4/5 boundary, off-field
-sources and both players. It stops before the later destruction check.
-It does not demonstrate a full activation or destruction in a live duel.
+sources and both players.
+
+The [resolution test](../tools/check_reaper.py) keeps the resulting
+field and resumes at step 7 after the effect body. A matching source
+instance turns the first marker into a request for key 0x1598. The
+field scan removes that second marker and schedules a transfer.
+Command 48 moves the target to the graveyard.
+
+With the edit, Spirit Reaper stays in its slot against the opposing
+monster. A friendly monster or an opposing trap still sends it to the
+graveyard. Changing only the resolving instance leaves Spirit Reaper
+on the field in both builds. Reaper on the Nightmare still moves.
+Reptilianne Servant alone also moves through a separate check even
+without either marker. The table describes targeting, not survival.
+
+These are prepared ARM positions. The test supplies the source record,
+serves file reads from the ROM and intercepts UI calls. It does not
+play a legal activation from the start of a duel.
 
 Remove the added condition and comment, run `ninja sha1 mod`, then
-repeat the test without the option.
+repeat both tests without the option.
 
 #### Limit and automatically select a revival target
 

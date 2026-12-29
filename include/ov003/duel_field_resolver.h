@@ -22,6 +22,15 @@ typedef struct {
 
 extern DuelEffectNode data_ov003_0229d33c[];
 
+#define DUEL_EFFECT_KIND_LIMIT 6
+
+DuelEffectNode *Duel_FindEffectByKey(s32 index, s32 key);
+DuelEffectNode *Duel_FindEffectByKind(s32 index, s32 key, s32 kind);
+DuelEffectNode *Duel_FindEffectByValue(s32 index, s32 key, s32 value);
+BOOL Duel_HasSlotEffect(s32 side, s32 slot, s32 key);
+s32 Duel_GetSlotEffectIndex(s32 side, s32 slot, s32 key, s32 value);
+BOOL Duel_HasSlotEffectValue(s32 side, s32 slot, s32 key, s32 value);
+
 s32 func_ov003_021af7a4(s32 side, s32 zone);
 s32 func_ov003_021afa20(s32 side, s32 zone);
 s32 func_ov003_021a0df8(s32 side, s32 zone);

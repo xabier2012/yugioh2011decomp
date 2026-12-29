@@ -1688,6 +1688,15 @@ calls and the call at 0x0226931A to 0x0226925C. The call at
 0x021CF316 already had a relocation. Check the moved module with
 `ninja shift-ov003` and the [summon limit test](shift.md#set-dreadmasters-summon-limit).
 
+## Overlay 3 effect lookups
+
+The two [reader units](code_progress.md#effect-lookups) have 852 direct
+Thumb calls within overlay 3 and 179 from overlay 5. Decoding the BL
+destinations identified 308 missing overlay 3 relocations. Add one
+to 0x021A1238, 228 to 0x021A1430 and 79 to 0x021A14B4. All overlay 5
+calls already have records. [The shift check](../tools/check_shift.py)
+checks the counts by destination in each caller overlay.
+
 ## Overlay 3 field targeting
 
 Bound the field choice writer at 0x02234634 to 0x108 bytes including

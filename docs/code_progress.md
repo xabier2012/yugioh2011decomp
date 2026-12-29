@@ -69,6 +69,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x021457F4–0x0214586C | Game | [Player ordering](#link-duel-setup) reads the low bit of the selected slot in the duel setup. |
 | Overlay 3 | 0x02141818–0x02142238 | Game | Stage 1 calls this routine at 0x02145114 after loading five persistent duel graphics. The [tutorial test](shift.md#tutorial-duel-dispatch) follows 29 temporary files through `Display_LoadGraphics` and `File_Free`. |
 | Overlay 3 | 0x02169CEC–0x02169F5C, 0x0217E814–0x0217F3BC | Game | The calls at 0x0214182C and 0x02141B44 load the cursor and hand icon, then the two duel stage backgrounds. The second helper calls the phase selector at 0x02169F3C. It chooses between `duel_stage_phase1_P` and `duel_stage_phase2_P`. The [six phase buttons](shift.md#duel-phase-buttons) use the same selector, a shared asset table, touch rectangles and the main OAM manager. |
+| Overlay 3 | 0x0223C4E8–0x0223C52C, 0x0223C824–0x0223C838, 0x0223C9D0–0x0223CA50 | Game | [Graveyard sides, archetype test and four target callbacks](#graveyard-targets), 212 code bytes and four alignment bytes. |
 | Overlay 3 | 0x02243A9C–0x02243AA8, 0x02243B9C–0x0224401C, 0x0224C4F4–0x0224CD6C | Game | [Response scans](shift.md#phase-response-scans) use the duel query, dispatch table and 60 rows of card IDs and callbacks. The 17 entries cover 3,332 bytes. The wrapper and six table callbacks have sizes inferred from the next symbol. |
 | Overlay 3 | 0x022481C0–0x02248248 | Game | The [turn scan](shift.md#turn-change-banner) checks the pending flag and player before calling up to 181 entries. |
 | Overlay 3 | 0x02253A04–0x02253EC8, 0x0224C28C–0x0224C46C | Game | [Draw phase and query handling](shift.md#draw-phase-after-a-turn-change). The stage 1 Thumb entry has an inferred size of 1,218 bytes in the report. The four query routines cover another 480 bytes. |
@@ -2169,6 +2170,22 @@ Bits 18–21 give the level and bit 23 selects the inclusive upper bound.
 These tests run in the original code at 0x0223BA24. This edit keeps
 the size and order of the table fixed. Adding rows would also require
 updating lookup bounds and checking references across the new layout.
+
+## Graveyard targets
+
+The four [graveyard callbacks](../src/ov003/duel_graveyard_targets.c)
+serve 200 target rules. The first pair passes flag 8 and the second
+passes 0x10000, which checks whether banishing is allowed. In each
+pair the second callback passes the signed rule parameter as an
+archetype index. The [predicate](../src/ov003/duel_target_archetype.c)
+calls `Card_IsInArchetype` in main with the candidate's low 14 bits.
+
+The [side dispatcher](../src/ov003/duel_graveyard_sides.c) at 0x0223C4E8
+uses the low two bits of its last argument separately from the rule
+mask. Bit 0 starts on the opposing side. Bit 1 appends results from
+the other side after the first scan. The individual scan at 0x0223C1C4
+still runs from the original object. See the [link repairs](dsd_fixes.md#overlay-3-graveyard-targets)
+and [Dreadmaster edit](shift.md#change-dreadmasters-graveyard-targets).
 
 ## Single-target AI selection
 

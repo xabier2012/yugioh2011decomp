@@ -12,6 +12,7 @@ from pathlib import Path
 import pac
 from check_deck_redirect import ROSSI, SALIDA, prepare_encounter, redirect
 from check_display_cells import ARGS, RETURN, expect
+from check_dreadmaster import check_dreadmaster
 from check_duel_ai import ANSWER, DRAW, Decision
 from check_fusion_choice import (
     DRAGON,
@@ -288,45 +289,6 @@ def check_modes(duel, wait_for_fusion, require_materials, avoid_field):
         duel.cpu.hook_del(hook)
 
 
-def check_dreadmaster(duel, cap):
-    """Supply graveyard cards after the deal. Run the linked filter, chooser and effect loop."""
-    cpu = duel.cpu
-    player = duel.players + 0xB3C
-    header = duel.addr["gDuelTargetList"]
-    marks = duel.addr["data_ov003_02299908"]
-    answer = duel.addr["gDuelState"] + 0x3134
-    saved = bytes(cpu.mem_read(player, 0xB3C))
-    expect("before target probe", struct.unpack_from("<2I", saved, 16), (34, 0))
-    # Keep owner and serial from the last three deck entries.
-    cids = (6660, 5503, 6658)
-    flexible = min(2, cap or 2)
-    for count, mode, accepted, selected in (
-        (3, 41, 1, flexible), (3, 8, 1, 2), (3, 72, 1, flexible),
-        (2, 41, 1, 1), (2, 8, 0, 0), (0, 41, 0, 0), (0, 72, 1, 0),
-    ):
-        cpu.mem_write(player, saved)
-        duel.store(player + 16, 34 - count)
-        duel.store(player + 20, count)
-        tail = 0x304 + (34 - count) * 4
-        source = struct.unpack_from(f"<{count}I", saved, tail)
-        cards = tuple((word & ~0x3FFF) | cid for word, cid in zip(source, cids))
-        if count:
-            cpu.mem_write(player + tail, bytes(4 * count))
-            cpu.mem_write(player + 0x55C, struct.pack(f"<{count}I", *cards))
-        label = f"Dreadmaster mode {mode}, {count} in graveyard"
-        result = duel.call("DuelAI_RunEffectCheck", 1, mode, 6661, 0, 0, 0, 0, limit=8000000)
-        expect(label, result, accepted)
-        rows = cards[::2]
-        expect("filtered list", struct.unpack("<Hhhh", cpu.mem_read(header, 8)),
-               (1, mode, max(0, selected - 1), len(rows)))
-        expect("eligible instances", tuple(duel.word(header + 12 + 4 * i) for i in range(len(rows))), rows)
-        expect("number chosen", duel.word(answer), selected)
-        ranks = tuple(duel.call("func_ov003_0219c8b8", i) for i in range(2))
-        expect("selection order", ranks, (int(selected > 0), 2 if selected == 2 else 0))
-        expect("exclude first row before second", duel.word(marks) & 0x80008000, 0x8000 if selected == 2 else 0)
-    cpu.mem_write(player, saved)
-
-
 def check_target_calls(root, rom, addr, moved, cap):
     """Cover both effect passes and the separate caller immediately before the step."""
     image = (root / "build/arm9_ov005.bin").read_bytes()
@@ -551,7 +513,7 @@ def check_fusion(duel):
 
 
 def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, mode=0, minimum=0, strict=False,
-                     cap=0, fusion_first=False,
+                     cap=0, elemental=False, fusion_first=False,
                      wait_for_fusion=False, require_materials=False, avoid_field=False, field_queen=False,
                      first_material=5503, mixed=False, prefer_dragon=False, missing=False, summon_turn=None,
                      cancel=False, reply=None, ai_placement=False):
@@ -645,7 +607,7 @@ def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, m
                 if summon_turn:
                     check_summon(duel, prefer_dragon and not missing, 5 if missing else summon_turn, cancel=cancel)
         if cid == 5328 and not (mode or wait_for_fusion or minimum):
-            check_dreadmaster(duel, cap)
+            check_dreadmaster(duel, cap, elemental)
         check_turtle(duel)
         check_materials(duel, first_material)
         check_deck_counts(duel)
@@ -661,6 +623,7 @@ def main():
     parser.add_argument("link", type=Path)
     parser.add_argument("--rom", type=Path, help="PAC build with only row 23 redirected to Rossi")
     edit = parser.add_mutually_exclusive_group()
+    parser.add_argument("--elemental-heroes", action="store_true", help="expect Dreadmaster to target Elemental Heroes")
     edit.add_argument("--flexible-cap", type=int, choices=(0, 1, 2), default=0,
                       help="expected cap on the number of optional targets, zero for stock")
     edit.add_argument("--minimum-rows", type=int, choices=(0, 13, 14), default=0,
@@ -703,6 +666,8 @@ def main():
         parser.error("--avoid-field-materials needs the original Queen's Knight recipe")
     require_materials = args.require_materials or args.avoid_field_materials
     wait_for_fusion = args.wait_for_fusion or require_materials
+    if args.elemental_heroes and (args.mode or args.fusion_first or args.minimum_rows or wait_for_fusion):
+        parser.error("--elemental-heroes requires the original Reinforcement opening")
     if args.strict_retry and wait_for_fusion:
         parser.error("--strict-retry cannot be combined with a resized effect callback")
     decline = args.mode == 39 or args.minimum_rows > 13 or (wait_for_fusion and not args.missing_material)
@@ -753,7 +718,7 @@ def main():
                              summon_turn=args.summon_turn, cancel=cancel)
     else:
         check_activation(args.link, rom, files, SALIDA.stem, hand, slot, tick, 69, mode=args.mode,
-                         fusion_first=args.fusion_first, wait_for_fusion=wait_for_fusion,
+                         elemental=args.elemental_heroes, fusion_first=args.fusion_first, wait_for_fusion=wait_for_fusion,
                          minimum=args.minimum_rows, strict=args.strict_retry, cap=args.flexible_cap,
                          require_materials=require_materials, avoid_field=args.avoid_field_materials,
                          first_material=5582 if args.missing_material else 5581 if args.dark_blade else 5503)
@@ -770,6 +735,8 @@ def main():
         print(f"Two targets OK: {target}, Joker without Pitch-Dark Dragon")
     elif slot == 0:
         print("Arcana Knight Joker OK: three cards sent, top", "King's Knight" if args.dark_blade else "Queen's Knight")
+    if args.elemental_heroes:
+        print("Dreadmaster OK: Elemental Heroes, Fear Monger still selects Destiny Heroes")
     if args.flexible_cap:
         print(f"Dreadmaster probe OK: {args.flexible_cap} of two optional targets, both mandatory targets")
     spell = "Future Fusion" if slot == 0 else "Reinforcement of the Army"

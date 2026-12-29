@@ -472,6 +472,14 @@ disabled. Check list playback separately with
 `python tools/check_replay_turns.py build/eur build/eur/shift-ov003`
 when the shared limit changes.
 
+For [Dreadmaster's graveyard filter](shift.md#change-dreadmasters-graveyard-targets),
+run `python tools/check_salida.py build/eur/mod --elemental-heroes`
+on the edited build. Omit the flag for the original rule. The
+[graveyard check](../tools/check_dreadmaster.py) follows both
+players' lists and each summon request after the fixed opening.
+It supplies the graveyards and steps the handler directly. Add
+`--flexible-cap 1` for the combined edit.
+
 For [optional selections](shift.md#cap-optional-ai-selections),
 run `python tools/check_salida.py build/eur/mod --flexible-cap 1`
 or use 2 for the two-row cap. Supply the original story reads. The

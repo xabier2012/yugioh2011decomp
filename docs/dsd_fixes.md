@@ -1601,6 +1601,41 @@ ends at 0x022754E0. The comparison covers all 1,389 pointer relocations
 and the 12 relocations of the three functions at 0x02243F38–0x0224401C.
 The last word at 0x02244018 is the byte offset of the count field.
 
+## Overlay 3 graveyard targets
+
+Size the five Thumb placeholders. The first is a predicate shared
+by several list builders. The other four callbacks serve 45, 50, 78
+and 27 rows of the target table, respectively.
+
+```sh
+python tools/dsd_fix.py merge-function ov003 0x0223c824 0x0223c838
+python tools/dsd_fix.py merge-function ov003 0x0223c9d0 0x0223c9ea
+python tools/dsd_fix.py merge-function ov003 0x0223c9ec 0x0223ca10
+python tools/dsd_fix.py merge-function ov003 0x0223ca10 0x0223ca2c
+python tools/dsd_fix.py merge-function ov003 0x0223ca2c 0x0223ca50
+```
+
+Replace the old odd-address placeholder names in the rule table
+with the four [callback names](../src/ov003/duel_graveyard_targets.c).
+Keep the existing Thumb pointer relocations. The word at 0x0223C834
+points to `Card_IsInArchetype` and the words at 0x0223CA0C and
+0x0223CA4C point to the predicate.
+
+In `overlays/ov003/symbols.txt` add the Thumb function at 0x0223C4E8
+with size 0x42, ending after its return. Add zero-size Thumb placeholders
+at 0x0223C1C4, 0x0223C52C and 0x0223C6AC to separate the surrounding
+code. Each starts with a register save. The two bytes at 0x0223C52A
+and the two at 0x0223C9EA are alignment. The report now excludes these
+four bytes from its inferred code total. The six linked functions
+add 212 matched bytes.
+
+Decode Thumb BL pairs on halfword boundaries in the original overlay.
+The 164 calls to 0x0223C4E8 span 0x0223C9AC through 0x02243A90.
+Add their `thumb_call` records to `overlays/ov003/relocs.txt` with
+owner `overlay(3)`. The calls at 0x0223C508 and 0x0223C520 inside
+the dispatcher both need records targeting 0x0223C1C4. Check the
+linked image with `ninja sha1 shift-ov003`.
+
 ## Overlay 3 field target filters
 
 The adjacent callbacks have zero sizes in the initial symbol list.

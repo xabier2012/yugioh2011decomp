@@ -29,6 +29,16 @@ typedef struct {
     /* 0x0 */ u32 unk_0_31 : 1;
 } DuelTargetRow; // size 4
 
+typedef BOOL DuelTargetPredicate(s32 side, s32 zone, s32 index, s32 sourceCid,
+                                 const DuelTargetRow *row, const void *context);
+DuelTargetPredicate Duel_MatchesTargetArchetype;
+s32 Duel_CollectGraveyardTargets(s32 side, s32 cid, DuelTargetPredicate *predicate, const void *context,
+                                 u32 mask, u32 flags);
+DuelTargetCallback Duel_ListGraveyardTargets;
+DuelTargetCallback Duel_ListGraveyardArchetype;
+DuelTargetCallback Duel_ListBanishableTargets;
+DuelTargetCallback Duel_ListBanishableArchetype;
+
 extern DuelTargetListHeader gDuelTargetList;
 extern const DuelTargetRule gDuelTargetRules[1389];
 

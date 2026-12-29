@@ -5415,6 +5415,58 @@ ARM test with supplied inputs.
 Restore minimum 0, retry 1 and both story reads. Run `ninja sha1 mod`
 and `python tools/check_salida.py build/eur/mod`.
 
+#### Change Dreadmaster's graveyard targets
+
+In [duel_target_rules.c](../src/ov003/duel_target_rules.c) set
+`DREADMASTER_ARCHETYPE` to `ARCHETYPE_ELEMENTAL_HERO` (8). Leave
+`AI_FLEXIBLE_TARGET_CAP` at 0 and keep the original decks and story
+reads. The [archetype list](../include/card_archetype.h) supplies the
+names. There is no need to change which cards belong to either group.
+
+```sh
+ninja mod
+python tools/check_salida.py build/eur/mod --elemental-heroes
+```
+
+Dreadmaster (6661) uses row 422, counting from zero. The only change
+in the linked overlay 3 image is the byte at 0x0227278E, from 9 to 8.
+The other 49 rows using the same callback retain their own parameters.
+Fear Monger (6756) still looks for Destiny Heroes.
+
+After Salida plays Reinforcement, the [ARM test](../tools/check_dreadmaster.py)
+puts Diamond Dude, Queen's Knight, Doom Lord, Avian and Burstinatrix
+in her graveyard. The other player gets Captain Tenacious and a
+different copy of Burstinatrix.
+
+| Check | Original | Edited |
+| --- | --- | --- |
+| Salida's Dreadmaster list | Diamond Dude, Doom Lord | Avian, Burstinatrix |
+| Other player's Dreadmaster list | Captain Tenacious | Burstinatrix from that player's graveyard |
+| Salida's summon requests in AI order | Diamond Dude, Doom Lord | Burstinatrix, Avian |
+| Salida's Fear Monger list | Diamond Dude, Doom Lord | Diamond Dude, Doom Lord |
+
+The test enters Dreadmaster's handler at step 0x7F. It declines once,
+then supplies acceptance and uses controller 4 for an immediate list.
+It restores AI control and calls the linked mode 41 evaluation. Steps
+0x7D and 0x7C consume the ranks and issue summon requests. The check
+compares the source zone, instance, card and effect owner on each request.
+It stops before field placement. The Clock Tower Prison trigger and the
+earlier field effect are outside this test. No on-screen summon was verified.
+
+To combine the edit with [one optional pick](#cap-optional-ai-selections),
+set `AI_FLEXIBLE_TARGET_CAP` to 1 in
+[duel_ai_selection.c](../src/ov005/duel_ai_selection.c).
+
+```sh
+ninja mod
+python tools/check_salida.py build/eur/mod --elemental-heroes --flexible-cap 1
+```
+
+The same two rows qualify. Only Burstinatrix gets a summon request.
+Restore the cap to 0 and `DREADMASTER_ARCHETYPE` to
+`ARCHETYPE_DESTINY_HERO`. Run `ninja sha1 mod` and
+`python tools/check_salida.py build/eur/mod`.
+
 #### Cap optional AI selections
 
 In [duel_ai_selection.c](../src/ov005/duel_ai_selection.c), set
@@ -5449,8 +5501,8 @@ With just Diamond Dude eligible, mode 41 succeeds and mode 8 fails.
 With no candidates, mode 41 fails and mode 72 succeeds. The test
 checks the order, number of picks and exclusion of the first row
 before the second pick. The graveyard and the calls for modes 8 and
-72 are test inputs. This test ends at the AI decision. It does not
-play out the destruction of Clock Tower Prison or the summons.
+72 are test inputs. This part ends at the AI decision. The [mixed graveyard test](#change-dreadmasters-graveyard-targets)
+continues through the summon requests.
 
 Try 2 with `--flexible-cap 2` to keep both choices. A separate probe
 supplies three rows and chooser replies in mode 72 to distinguish a

@@ -46,6 +46,14 @@ def test_flexible_cap_requires_original_opening(monkeypatch, flags):
     assert exc.value.code == 2
 
 
+@pytest.mark.parametrize("flags", [["--mode", "39"], ["--minimum-rows", "13"], ["--fusion-first"], ["--wait-for-fusion"]])
+def test_elemental_probe_requires_original_opening(monkeypatch, flags):
+    monkeypatch.setattr("sys.argv", ["check", "link", "--elemental-heroes", *flags])
+    with pytest.raises(SystemExit) as exc:
+        check_salida.main()
+    assert exc.value.code == 2
+
+
 def test_fusion_rom_isolates_both_substitutions(tmp_path):
     def archive(material, fusion):
         data = bytearray(100)

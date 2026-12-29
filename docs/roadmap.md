@@ -40,7 +40,10 @@ The [outer step and loop](code_progress.md#ai-effect-modes) link from C.
 The search now links too. [Changing the candidate minimum](shift.md#require-more-candidates-for-reinforcement)
 leaves the main rules intact. The linked multi-target loop can
 [cap optional selections](shift.md#cap-optional-ai-selections).
-Test the actual summon and recover group requirements and substitute rules.
+[Dreadmaster's graveyard filter](shift.md#change-dreadmasters-graveyard-targets)
+can change independently of the AI cap. The ARM check reaches the
+summon requests. Follow them through placement on the field and
+recover group requirements and substitute rules.
 [Swapping two rows](shift.md#try-future-fusion-first) gets the same
 spell one update earlier. The [fusion recipes](shift.md#change-a-fusion-material)
 now link from C. Replacing Queen's Knight with Dark Blade changes

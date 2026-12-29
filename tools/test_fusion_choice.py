@@ -47,8 +47,9 @@ def test_flexible_cap_requires_original_opening(monkeypatch, flags):
 
 
 @pytest.mark.parametrize("flags", [["--mode", "39"], ["--minimum-rows", "13"], ["--fusion-first"], ["--wait-for-fusion"]])
-def test_elemental_probe_requires_original_opening(monkeypatch, flags):
-    monkeypatch.setattr("sys.argv", ["check", "link", "--elemental-heroes", *flags])
+@pytest.mark.parametrize("probe", [["--elemental-heroes"], ["--max-summons", "1"]])
+def test_dreadmaster_probe_requires_original_opening(monkeypatch, flags, probe):
+    monkeypatch.setattr("sys.argv", ["check", "link", *probe, *flags])
     with pytest.raises(SystemExit) as exc:
         check_salida.main()
     assert exc.value.code == 2

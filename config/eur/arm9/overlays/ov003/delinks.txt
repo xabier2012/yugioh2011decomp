@@ -62,6 +62,10 @@ src/ov003/duel_field_transfer.c:
     complete
     .text       start:0x021cdd4c end:0x021cdda8
 
+src/ov003/duel_field_mask.c:
+    complete
+    .text       start:0x021cf310 end:0x021cf31c
+
 src/ov003/duel_target_transfer.c:
     complete
     .text       start:0x021cf374 end:0x021cf40c
@@ -98,6 +102,10 @@ src/ov003/duel_traps.c:
     complete
     .text       start:0x02214dc0 end:0x0221500c
 
+src/ov003/duel_dreadmaster.c:
+    complete
+    .text       start:0x022218b8 end:0x022219bc
+
 src/ov003/duel_fusion.c:
     complete
     .text       start:0x02231e08 end:0x02231f50
@@ -130,6 +138,10 @@ src/ov003/duel_target_list.c:
 src/ov003/duel_race_request.c:
     complete
     .text       start:0x0225be1c end:0x0225be2c
+
+src/ov003/duel_target_summon.c:
+    complete
+    .text       start:0x02269314 end:0x02269320
 
 src/ov003/duel_target_rules.c:
     complete

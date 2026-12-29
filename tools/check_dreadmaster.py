@@ -5,7 +5,7 @@ import struct
 from check_display_cells import RETURN, expect
 
 
-def check_dreadmaster(duel, cap, elemental):
+def check_dreadmaster(duel, cap, elemental, maximum):
     """Supply graveyard cards after the deal. Run the linked filter, chooser and effect loop."""
     cpu = duel.cpu
     player = duel.players + 0xB3C
@@ -42,10 +42,10 @@ def check_dreadmaster(duel, cap, elemental):
         expect("selection order", ranks, (int(selected > 0), 2 if selected == 2 else 0))
         expect("exclude first row before second", duel.word(marks) & 0x80008000, 0x8000 if selected == 2 else 0)
     cpu.mem_write(player, saved)
-    check_graveyard_rules(duel, elemental, cap)
+    check_graveyard_rules(duel, elemental, cap, maximum)
 
 
-def check_graveyard_rules(duel, elemental, cap):
+def check_graveyard_rules(duel, elemental, cap, maximum):
     """Use two mixed graveyards and follow the ranked rows into Dreadmaster's summon requests."""
     cpu = duel.cpu
     header = duel.addr["gDuelTargetList"]
@@ -101,34 +101,106 @@ def check_graveyard_rules(duel, elemental, cap):
 
     def advance(stage, result):
         duel.store(phase, stage)
-        actual = duel.call("func_ov003_022218b9_unk", request, limit=3000000)
+        actual = duel.call("Duel_ResolveDreadmaster", request, limit=3000000)
         expect(f"Dreadmaster step {stage:#x}", actual, result)
 
     eligible = own[3:] if elemental else [own[0], own[2]]
     cpu.mem_write(request, struct.pack("<HB", 6661, 1) + bytes(61))
+    # Move deck instances onto the field after the mixed graveyards are ready.
+    player = players[1]
+    field = player + 0x34
+    deck = player + 0x304
+    size = duel.word(player + 16)
+    initial = bytes(cpu.mem_read(player, 0xB3C))
+    expect("empty monster zones", [duel.word(field + i * 20) & 0x3FFF for i in range(5)], [0] * 5)
+
+    def occupy(count):
+        cpu.mem_write(player, initial)
+        for i, cid in enumerate((6660, 5503, 6659, 6658, 6310)[:count]):
+            pos = deck + 4 * (size - i - 1)
+            card = (duel.word(pos) & ~0x3FFF) | cid
+            duel.store(pos, 0)
+            cpu.mem_write(field + i * 20, struct.pack("<5I", card, 7, 1, 0, 0))
+        duel.store(player + 16, size - count)
+        expect("available zones", duel.call("Duel_CountAvailableMonsterZones", 1), 5 - count)
+
+    # A full field stops the offer before it replaces the previous target list.
+    occupy(5)
+    before = bytes(cpu.mem_read(header, 12))
+    advance(0x7F, 0)
+    expect("skipped list", bytes(cpu.mem_read(header, 12)), before)
+    occupy(0)
     advance(0x7F, 0x7E)
     rows("offer", eligible)
     duel.store(answer, 0)
     advance(0x7E, 0)
-    # Accept and build the list immediately without starting the selection window.
-    duel.store(answer, 1)
+
+    # Controller 4 builds the list immediately without a window. Fill another
+    # zone after the offer to check that acceptance uses the new field.
     duel.store(duel.modes + 4, 4)
-    advance(0x7E, 0x7D)
+    for filled, after in ((3, 3), (3, 4), (0, 0)):
+        occupy(filled)
+        advance(0x7F, 0x7E)
+        occupy(after)
+        duel.store(answer, 1)
+        advance(0x7E, 0x7D)
+        rows("accepted", eligible)
+        mode = 39 + min(maximum, 5 - after)
+        expect("accepted mode", struct.unpack("<h", cpu.mem_read(header + 2, 2))[0], mode)
     duel.store(duel.modes + 4, 1)
-    rows("accepted", eligible)
-    expect("two optional targets", struct.unpack("<h", cpu.mem_read(header + 2, 2))[0], 41)
-    expect("AI accepts", duel.call("DuelAI_RunEffectCheck", 1, 41, 6661, 0, 0, 0, 0, limit=8000000), 1)
+
+    # Let the AI consume the queued mode without supplying a target or a rank.
+    work = duel.addr["data_ov003_0229deac"] + 0x5104
+    if maximum > 2:
+        # Keep distinct instances when extending the list past the stock maximum.
+        for i in range(maximum - 2):
+            pos = deck + 4 * (size - i - 1)
+            cid = (6310, 6311, 6310)[i] if elemental else (6659, 6660, 6658)[i]
+            card = (duel.word(pos) & ~0x3FFF) | cid
+            duel.store(pos, 0)
+            duel.store(player + 0x55C + 4 * (len(own) + i), card)
+            eligible.append(card)
+        duel.store(player + 16, size - (maximum - 2))
+        duel.store(player + 20, len(own) + maximum - 2)
+    advance(0x7F, 0x7E)
+    duel.store(answer, 1)
+    advance(0x7E, 0x7D)
+    expect("queued request", tuple(duel.word(work + i) for i in (0, 4, 0x2C, 0x30)), (0x3F1, 6661, 39 + maximum, 0))
+    for _ in range(32):
+        result = duel.call("func_ov003_0226ad8c", limit=5000000)
+        if result:
+            break
+    expect("AI completed", result, 1)
+    expect("request consumed", duel.word(work), 0)
     rows("AI list", eligible)
-    order = eligible[::-1] if elemental else eligible
-    chosen = order[:cap or 2]
-    expect("AI count", duel.word(answer), len(chosen))
+    count = min(maximum, cap or maximum)
+    expect("AI count", duel.word(answer), count)
+    ranks = [duel.call("func_ov003_0219c8b8", i) for i in range(len(eligible))]
+    expect("distinct ranks", sorted(rank for rank in ranks if rank), list(range(1, count + 1)))
+    chosen = [eligible[ranks.index(rank)] for rank in range(1, count + 1)]
+    if maximum <= 2:
+        order = eligible[::-1] if elemental else eligible
+        expect("AI order", chosen, order[:count])
     advance(0x7D, 0x7C)
-    for card in chosen:
+    for i, card in enumerate(chosen):
         advance(0x7C, 0x7C)
+        expect("summon cursor", struct.unpack("<HH", cpu.mem_read(request + 20, 4)), (i + 1, len(chosen)))
         instance = ((card >> 23) & 255) * 2 + ((card >> 14) & 1)
         fields = struct.unpack("<7H", cpu.mem_read(summon + 6, 14))
         expect("graveyard summon request", fields, (1, 2, 14, instance, card & 0x3FFF, 4, 6661))
     advance(0x7C, 0)
+
+    # Separate first-stage probe. Only Queen's Knight and Avian get transfer requests.
+    occupy(5)
+    mask = duel.addr["gDuelState"] + 0x167C
+    selection = duel.addr["gDuelFieldSelection"]
+    old_selection = bytes(cpu.mem_read(selection, 0x4C))
+    expect("no transfer", duel.word(mask), 0)
+    advance(0x80, 0x7F)
+    expect("non-Destiny monsters", duel.word(mask), 0x12 << 16)
+    expect("pending graveyard transfer", tuple(duel.word(selection + i) for i in (0x18, 0x44, 0x48)), (1, 14, 2))
+    duel.store(mask, 0)
+    cpu.mem_write(selection, old_selection)
     duel.store(phase, previous)
     for base, block in zip(players, saved):
         cpu.mem_write(base, block)

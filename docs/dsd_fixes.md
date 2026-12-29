@@ -1601,6 +1601,25 @@ ends at 0x022754E0. The comparison covers all 1,389 pointer relocations
 and the 12 relocations of the three functions at 0x02243F38–0x0224401C.
 The last word at 0x02244018 is the byte offset of the count field.
 
+## Overlay 3 Dreadmaster resolution
+
+Both 0x0226D858 and 0x022892E8 contain the Thumb pointer 0x022218B9.
+The placeholder `func_ov003_022218b9_unk` had no size. Check the
+range with `python tools/dsd_fix.py -n merge-function ov003 0x022218b8 0x022219bc`
+before applying it. The Thumb dispatch at 0x022218D0 adds one of
+five signed halfwords at 0x022218D2 to 0x022218D4. They point to
+cases within the function. The three pool words at 0x022219B0,
+0x022219B4 and 0x022219B8 belong to the same unit.
+
+The two Thumb wrappers at 0x021CF310 and 0x02269314 each span
+12 bytes. Decoding the original BL instructions gives 135 missing
+`thumb_call` records in overlay 3. Of these, 51 target the first
+wrapper and 72 target the second, including one call each from
+Dreadmaster. The remaining records cover the handler's other 11
+calls and the call at 0x0226931A to 0x0226925C. The call at
+0x021CF316 already had a relocation. Check the moved module with
+`ninja shift-ov003` and the [summon limit test](shift.md#set-dreadmasters-summon-limit).
+
 ## Overlay 3 graveyard targets
 
 Size the five Thumb placeholders. The first is a predicate shared

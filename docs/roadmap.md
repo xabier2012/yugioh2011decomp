@@ -41,8 +41,9 @@ The search now links too. [Changing the candidate minimum](shift.md#require-more
 leaves the main rules intact. The linked multi-target loop can
 [cap optional selections](shift.md#cap-optional-ai-selections).
 [Dreadmaster's graveyard filter](shift.md#change-dreadmasters-graveyard-targets)
-can change independently of the AI cap. The ARM check reaches the
-summon requests. Follow them through placement on the field and
+and [summon limit](shift.md#set-dreadmasters-summon-limit) now link
+from C and can change independently of the AI cap. The ARM check
+reaches the summon requests. Follow them through placement on the field and
 recover group requirements and substitute rules.
 [Swapping two rows](shift.md#try-future-fusion-first) gets the same
 spell one update earlier. The [fusion recipes](shift.md#change-a-fusion-material)

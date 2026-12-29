@@ -13,6 +13,7 @@ enum {
 };
 
 void Duel_QueueFieldTransfer(DuelEffectSource *source, u32 mask, s32 destination, u32 flags);
+void Duel_QueueFieldMaskToGraveyard(DuelEffectSource *source, u32 mask);
 void Duel_QueueTargetToGraveyard(DuelEffectSource *source, s32 side, s32 slot);
 void Duel_QueueTargetDestruction(DuelEffectSource *source, s32 side, s32 slot);
 void Duel_QueueTargetToDeck(DuelEffectSource *source, s32 side, s32 slot);

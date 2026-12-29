@@ -106,6 +106,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x02214DC0–0x02214DE6, 0x02214DE8–0x02214EE4 | Game | [Drop Off](shift.md#drop-off-and-the-drawn-card) discards the drawn card. [Fiend Comedian](shift.md#reverse-the-fiend-comedian-coin-outcomes) resolves a coin toss. Both link from C. |
 | Overlay 3 | 0x021CF75C–0x021CF768, 0x021DE730–0x021DE740, 0x021F59D4–0x021F5A1C, 0x02214EE4–0x0221500C, 0x0224BA34–0x0224BA58 | Game | The [three callbacks and two callees](dsd_fixes.md#overlay-3-last-turn-callbacks) for Last Turn include the [LP test](shift.md#change-the-last-turn-lp-limit), [target filter](shift.md#change-the-last-turn-target-filter) and [resolver](shift.md#reverse-the-last-turn-discard-order) linked from C. Two helpers still use original objects. |
 | Overlay 3 | 0x0224A118–0x0224A874, 0x0224AD94–0x0224AE50, 0x0224AEB8–0x0224AF10, 0x0224B094–0x0224B184 | Game | Find a CID in four effect tables, call the condition and resolution callbacks, and pack the selected effect request. |
+| Overlay 3 | 0x021CF310–0x021CF31C, 0x022218B8–0x022219BC, 0x02269314–0x02269320 | Game | [Dreadmaster](shift.md#set-dreadmasters-summon-limit) and the two wrappers for field transfers and summon requests link from C. |
 | Overlay 3 | 0x02256CA0–0x02256F24, 0x0226925C–0x02269314 | Game | Two field scans, the Last Turn state machine and the summon request that extracts the selected instance and CID. |
 | Overlay 3 | 0x0216D0B8–0x0216D1B4, 0x0214656C–0x021466E8 | Game | Four functions, 632 bytes. [Notifications 51 and 52](shift.md#effect-chain-selection) save field positions and consume matching chain levels. Display state 6 reads the current duel mode and can request mode 5, reloading the sub OBJ numbers when changing from mode 4. |
 | Overlay 3 | 0x02164514–0x0216456C, 0x0216A760–0x0216A7E8, 0x0216B344–0x0216B39C, 0x0216CE30–0x0216D0B8 | Game | Five functions, 960 bytes. The [field list replay](shift.md#field-position-lists) exercises both list types, the timer query, field record lookup and effect request. |
@@ -2170,6 +2171,19 @@ Bits 18–21 give the level and bit 23 selects the inclusive upper bound.
 These tests run in the original code at 0x0223BA24. This edit keeps
 the size and order of the table fixed. Adding rows would also require
 updating lookup bounds and checking references across the new layout.
+
+## Dreadmaster resolution
+
+The [handler](../src/ov003/duel_dreadmaster.c) and two wrappers
+account for 284 bytes in three units with 18 relocations. Step 0x80
+[queues a field mask](../src/ov003/duel_field_mask.c) for transfer
+to the graveyard. Step 0x7F checks space and eligible targets.
+Step 0x7E uses the answer to the prompt and the current free zones
+to choose the selection mode. Steps 0x7D and 0x7C reuse the choice
+slots as a cursor and count. Each selected rank gives one
+[summon request](../src/ov003/duel_target_summon.c) with the card
+instance and effect owner. The callee at 0x0226925C still runs from
+the original object. See the [link repairs](dsd_fixes.md#overlay-3-dreadmaster-resolution).
 
 ## Graveyard targets
 

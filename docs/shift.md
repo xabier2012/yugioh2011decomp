@@ -5415,6 +5415,44 @@ ARM test with supplied inputs.
 Restore minimum 0, retry 1 and both story reads. Run `ninja sha1 mod`
 and `python tools/check_salida.py build/eur/mod`.
 
+#### Set Dreadmaster's summon limit
+
+Set `DREADMASTER_MAX_SUMMONS` in
+[duel_dreadmaster.c](../src/ov003/duel_dreadmaster.c) to 1.
+The original value is 2. Use 1 through 5, one per monster zone.
+Keep the original decks, story reads, graveyard rule and AI settings.
+
+```sh
+ninja mod
+python tools/check_salida.py build/eur/mod --max-summons 1
+```
+
+With two eligible cards and five free zones, the effect now queues
+mode 40 and requests Diamond Dude alone. The stock check with
+`--max-summons 2` expects mode 41 and fails on this edit. For a larger
+limit, change the constant, rebuild and pass the new value to the test.
+With 3 and 5, the test supplies extra copies with distinct instance IDs
+and checks three and five requests respectively. Each edit changes only
+the two immediates at 0x0222194E and 0x02221952 in overlay 3.
+
+A full field prevents the offer. Declining it ends the effect. On
+acceptance, the handler counts free zones again. If two zones were
+open and only one remains, even a limit of 5 gives mode 40.
+The AI can choose fewer targets than the effect allows. To try this,
+set the limit to 3, apply the [Elemental Hero filter](#change-dreadmasters-graveyard-targets)
+and set the [optional AI cap](#cap-optional-ai-selections) to 1.
+
+```sh
+ninja mod
+python tools/check_salida.py build/eur/mod --max-summons 3 --elemental-heroes --flexible-cap 1
+```
+
+The AI consumes mode 42 and asks for one summon. The earlier field
+transfer still selects Queen's Knight and Avian from the five test
+monsters. The separate AI evaluation for Clock Tower Prison still
+uses mode 41. Restore all three settings and run `ninja mod` followed
+by `python tools/check_salida.py build/eur/mod`.
+
 #### Change Dreadmaster's graveyard targets
 
 In [duel_target_rules.c](../src/ov003/duel_target_rules.c) set
@@ -5445,13 +5483,13 @@ different copy of Burstinatrix.
 | Salida's summon requests in AI order | Diamond Dude, Doom Lord | Burstinatrix, Avian |
 | Salida's Fear Monger list | Diamond Dude, Doom Lord | Diamond Dude, Doom Lord |
 
-The test enters Dreadmaster's handler at step 0x7F. It declines once,
-then supplies acceptance and uses controller 4 for an immediate list.
-It restores AI control and calls the linked mode 41 evaluation. Steps
-0x7D and 0x7C consume the ranks and issue summon requests. The check
-compares the source zone, instance, card and effect owner on each request.
-It stops before field placement. The Clock Tower Prison trigger and the
-earlier field effect are outside this test. No on-screen summon was verified.
+The test supplies the prompt answer and uses controller 4 to inspect
+the immediate list. It then repeats the offer with the AI in control.
+The game's queue processes mode 41 and ranks the targets. Steps 0x7D
+and 0x7C consume the ranks and issue summon requests. The check compares
+the source zone, instance, card and effect owner on each request. It
+also probes the field transfer at step 0x80 separately. The Clock Tower
+Prison trigger and final placement on screen remain unverified.
 
 To combine the edit with [one optional pick](#cap-optional-ai-selections),
 set `AI_FLEXIBLE_TARGET_CAP` to 1 in

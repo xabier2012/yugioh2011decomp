@@ -7,32 +7,11 @@
 #include "card_archetype.h"
 #include "card_lists.h"
 #include "ov003/duel_field_order.h"
+#include "ov003/duel_field_resolver.h"
 #include "variables.h"
 
 #define CID_DNA_TRANSPLANT 0x171F
 
-typedef struct {
-    /* 0x00 */ u16 source; // CID or packed side and zone, depending on kind.
-    /* 0x02 */ u16 kind : 4;
-    /* 0x02 */ u16 unk_02 : 12;
-    /* 0x04 */ u16 value;
-    /* 0x06 */ u16 order;
-    /* 0x08 */ u16 next;
-} DuelAttributeEffect; // size 0xA
-
-typedef struct {
-    u8 unk_00[6];
-    s16 attribute;
-    u8 unk_08[0x1C];
-} DuelAttributeInfo;
-
-extern DuelAttributeEffect data_ov003_0229d33c[];
-
-s32 func_ov003_021af7a4(s32 side, s32 zone);
-s32 func_ov003_021afa20(s32 side, s32 zone);
-s32 func_ov003_021a0df8(s32 side, s32 zone);
-BOOL func_ov003_021a1c54(s32 side, s32 zone);
-void func_ov003_021b3794(s32 cid, DuelAttributeInfo *info);
 s32 func_ov003_021a3320(s32 side, s32 zone);
 
 #define FIELD(s, z) gDuelState.players[(s) & 1].field[z]
@@ -88,7 +67,7 @@ s32 Duel_ResolveFieldAttribute(s32 side, s32 zone, s32 *order)
         case 0xF82: // Waltz Token
             index = FIELD(side, zone).effectHead;
             while (index) {
-                DuelAttributeEffect *effect = &NODE(index);
+                DuelEffectNode *effect = &NODE(index);
 
                 index = effect->next;
                 if (effect->kind == 5 && effect->source == cid) {
@@ -101,7 +80,7 @@ s32 Duel_ResolveFieldAttribute(s32 side, s32 zone, s32 *order)
     }
 
     if (func_ov003_021a1c54(side, zone)) {
-        DuelAttributeInfo info = { 0 };
+        DuelMonsterInfo info = { 0 };
 
         func_ov003_021b3794(cid, &info);
         attribute = info.attribute;
@@ -141,7 +120,7 @@ s32 Duel_ResolveFieldAttribute(s32 side, s32 zone, s32 *order)
     // Attached changes can tie the field order without replacing the order reported to the caller.
     index = FIELD(side, zone).effectHead;
     while (index) {
-        DuelAttributeEffect *effect = &NODE(index);
+        DuelEffectNode *effect = &NODE(index);
         s32 source = effect->source;
         s32 player = source & 0xFF;
         s32 target = (source >> 8) & 0xFF;

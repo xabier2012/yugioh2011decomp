@@ -46,6 +46,10 @@ src/ov003/duel_hand_search.c:
     complete
     .text       start:0x021b2424 end:0x021b2538
 
+src/ov003/duel_race_resolver.c:
+    complete
+    .text       start:0x021b88f0 end:0x021b8d78
+
 src/ov003/duel_field_race.c:
     complete
     .text       start:0x021b8d78 end:0x021b8e48

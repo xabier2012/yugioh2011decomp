@@ -7,8 +7,6 @@
 #include "card.h"
 #include "variables.h"
 
-s32 Duel_ResolveFieldRace(s32 side, s32 zone, s32 mode);
-
 s32 Duel_GetFieldRace(s32 side, s32 zone)
 {
     return Duel_ResolveFieldRace(side, zone, -1);

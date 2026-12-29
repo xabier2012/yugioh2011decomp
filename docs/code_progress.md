@@ -83,7 +83,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x0219AD0C–0x0219AD50, 0x0225B6A0–0x0225B6FC, 0x0225C81C–0x0225C8F0 | Game | [Attribute requests and field choices](#attribute-requests-and-field-choices), three linked functions in 372 bytes. |
 | Overlay 3 | 0x022378E4–0x022379B8, 0x02259A9C–0x02259ABE | Game | [Declare an attribute](../src/ov003/duel_effect_attribute.c) and [start selection job 12](../src/ov003/duel_attribute_request.c). Two linked functions in 246 bytes. |
 | Overlay 3 | 0x022345F4–0x02234634, 0x02236618–0x022366A8, 0x0225BE1C–0x0225BE2C | Game | [Store choices](../src/ov003/duel_effect_choice.c), [select a type](../src/ov003/duel_effect_race.c) and [request the prompt](../src/ov003/duel_race_request.c). Three units with ten relocations. |
-| Overlay 3 | 0x021B88F0–0x021B8D78 | Game | Resolve the base type, field sources and linked effects. [Piaano](shift.md#change-the-type-registered-by-piaano) wins at equal order. The resolver remains delinked. |
+| Overlay 3 | 0x021B88F0–0x021B8D78 | Game | [Resolve monster types](../src/ov003/duel_race_resolver.c) in one linked function of 1,160 bytes. |
 | Overlay 3 | 0x022078FC–0x02207A06, 0x022087B4–0x02208848 | Game | [Filter choices or scan both fields](../src/ov003/duel_choice_queue.c) and [resolve the effect value](../src/ov003/duel_choice_effect.c). |
 | Overlay 3 | 0x021B8E48–0x021B92A4 | Game | [Resolve field attributes](../src/ov003/duel_attribute_resolver.c) in one linked function of 1,116 bytes. |
 | Overlay 3 | 0x021B92A4–0x021B93A4 | Game | [Field attribute readers](../src/ov003/duel_field_attribute.c), mask and membership test. Four functions in 256 bytes. |
@@ -2068,14 +2068,17 @@ The [field readers](../src/ov003/duel_field_race.c) call
 `Duel_ResolveFieldRace` at 0x021B88F0. Mode -3 returns the base type
 before the field and list scans. Mode -1 returns the effective type.
 Mode -2 packs the type in the low byte and marks a nonzero winning
-order in the high byte. The resolver still comes from the original object.
+order in the high byte. A nonnegative mode excludes field sources
+with that order. The [type resolver](../src/ov003/duel_race_resolver.c)
+and attribute resolver share the [effect list and monster information
+layouts](../include/ov003/duel_field_resolver.h).
 
 With that high byte clear, the mask can also include Machine. The slot
 must have a nonzero halfword at +8 and none of flag bits 6, 1, 21 or 26.
 The six original cases 0x0E66–0x0E6B have zero card index in BYYP.
 The [Laquari example](shift.md#let-laquari-count-as-a-machine) adds a
 playable case. In a separate controlled check, a list entry for
-Symphonic Warrior Piaano at the same order as DNA Surgery wins the tie.
+Symphonic Warrior Piaano at the same order as DNA Surgery [wins the tie](shift.md#give-dna-surgery-priority-over-piaano).
 
 [The choice test](../tools/check_piaano.py) starts at selection step 2
 with a field target. The second choice carries the type. The callback

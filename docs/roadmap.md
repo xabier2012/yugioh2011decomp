@@ -109,8 +109,8 @@ also links from C. Recover the card-specific branches at 0x02390F1C
 and the checks that block effects from each side.
 [Piaano](shift.md#change-the-type-registered-by-piaano)
 now runs from the type prompt through command 53 to field checks.
-Recover the shared type calculation at 0x021B88F0 and
-trace how the AI updates the summary read at 0x023511FC.
+The [type resolver](shift.md#give-dna-surgery-priority-over-piaano)
+links from C. Trace how the AI updates the summary read at 0x023511FC.
 The writer is known for 0x0EB4, but its card index is zero. Keep the
 key separate from DNA Surgery until its source is established.
 

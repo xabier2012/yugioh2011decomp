@@ -293,6 +293,13 @@ in melonDS. The ARM test checks both players, ties, flags and masked
 slots in a separate controller. The emulator checks the effect message,
 the deck and the graveyard count. Keep the scoring code unchanged.
 
+For the [type priority edit](shift.md#give-dna-surgery-priority-over-piaano),
+run both `python tools/check_piaano.py build/eur/mod --dna-first` and
+`python tools/check_field_race.py build/eur/mod --dna-first`. The first
+checks registration, order zero, excluded and disabled sources, D. Tribe,
+Alien Brain and Zombie World. The second checks a synthetic effect,
+the type mask and six external references to the resolver.
+
 For [Piaano and command 53](shift.md#change-the-type-registered-by-piaano),
 run `python tools/check_piaano.py build/eur/mod`. Use `--piaano-zombie` for
 the example edit. Include `shift-ov003` and `shift-ov005` when testing

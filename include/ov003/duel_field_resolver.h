@@ -1,0 +1,31 @@
+#ifndef OV003_DUEL_FIELD_RESOLVER_H
+#define OV003_DUEL_FIELD_RESOLVER_H
+
+#include "types.h"
+
+// A field slot holds the first index. A next index of zero ends the list.
+typedef struct {
+    /* 0x00 */ u16 source; // CID or packed side and zone, depending on kind.
+    /* 0x02 */ u16 kind : 4;
+    /* 0x02 */ u16 unk_02 : 12;
+    /* 0x04 */ u16 value;
+    /* 0x06 */ u16 order;
+    /* 0x08 */ u16 next;
+} DuelEffectNode; // size 0xA
+
+typedef struct {
+    /* 0x00 */ u8 unk_00[4];
+    /* 0x04 */ s16 race;
+    /* 0x06 */ s16 attribute;
+    /* 0x08 */ u8 unk_08[0x1C];
+} DuelMonsterInfo; // size 0x24
+
+extern DuelEffectNode data_ov003_0229d33c[];
+
+s32 func_ov003_021af7a4(s32 side, s32 zone);
+s32 func_ov003_021afa20(s32 side, s32 zone);
+s32 func_ov003_021a0df8(s32 side, s32 zone);
+BOOL func_ov003_021a1c54(s32 side, s32 zone);
+void func_ov003_021b3794(s32 cid, DuelMonsterInfo *info);
+
+#endif // OV003_DUEL_FIELD_RESOLVER_H

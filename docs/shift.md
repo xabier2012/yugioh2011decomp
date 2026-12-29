@@ -6944,6 +6944,83 @@ Look for the message selecting the send effect, 33 cards left in the
 deck and two in the graveyard. The ARM check identifies both instances.
 Restore the constant, story setup, CSV row and build options as above.
 
+#### Give DNA Surgery priority over Piaano
+
+When Symphonic Warrior Piaano and DNA Surgery have the same order,
+Piaano normally wins. To reverse only this tie, track the order of
+the last successful DNA Surgery declaration. A strict comparison
+against every effect would also break ties with other attached effects.
+
+Start with the unmodified sources.
+
+```sh
+ninja sha1 mod
+python tools/check_piaano.py build/eur/mod
+python tools/check_field_race.py build/eur/mod
+```
+
+In [Duel_ResolveFieldRace](../src/ov003/duel_race_resolver.c),
+initialize a separate order to -1. Zero is a valid order for Piaano
+when there is no active field declaration. Save the order only when
+DNA Surgery passes the eligibility checks.
+
+```diff
+     s32 order = 0;
++    s32 dnaOrder = -1;
+     s32 cid = FIELD(side, zone).cid;
+```
+
+```diff
+                     order = FIELD(player, i).order;
++                    dnaOrder = order;
+                     race = FIELD(player, i).effectValue;
+```
+
+A later field source must have a greater order, so an old DNA Surgery
+order can no longer tie it. D. Tribe and Alien Brain can replace the
+declaration at the same order. Clear the saved order at the two shared
+assignments so Piaano can still win against those effects.
+
+```diff
+             case CID_SYMPHONIC_WARRIOR_PIAANO:
+-                if (effect->order >= order) {
++                if (effect->order >= order && effect->order != dnaOrder) {
+                     order = effect->order;
+```
+
+```diff
+             dragon:
++                dnaOrder = -1;
+                 race = CARD_RACE_DRAGON;
+```
+
+```diff
+             reptile:
++                dnaOrder = -1;
+                 race = CARD_RACE_REPTILE;
+```
+
+```sh
+ninja mod
+python tools/check_piaano.py build/eur/mod --dna-first
+python tools/check_field_race.py build/eur/mod --dna-first
+```
+
+The test gives DNA Surgery order 7 and declares Dragon. Command 53
+still registers Sea Serpent for Piaano on both sides. Only the
+effective type at order 7 changes.
+
+| Piaano order | Original | Edited |
+| --- | --- | --- |
+| 0 or 6 | Dragon | Dragon |
+| 7 | Sea Serpent | Dragon |
+| 8 | Sea Serpent | Sea Serpent |
+
+Piaano's base stays Machine. Excluding field order 7 or disabling the
+trap restores Sea Serpent. The ARM checks supply a target and field
+state. The DNA Surgery replay checks a single declaration without
+Piaano. Undo the five changes and repeat the first three commands.
+
 #### Change the type registered by Piaano
 
 Symphonic Warrior Piaano (0x246E) records a target and a type. You can

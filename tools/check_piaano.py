@@ -45,7 +45,7 @@ def prepare(m, side, cid, *, instance=0, choices=()):
     return target
 
 
-def check_priority(m, side, order, choice, value):
+def check_priority(m, side, order, choice, value, dna_first):
     target = prepare(m, side, PIAANO)
     m.cpu.mem_write(slot(m, 1 - side, 7), struct.pack("<5I", DNA, 7, 1, DRAGON, 0))
     m.store(m.duel + 0x2C, order)
@@ -78,10 +78,53 @@ def check_priority(m, side, order, choice, value):
     expect("head", m.word(slot(m, side, 2) + 8) >> 16, 1)
     node = m.addr["data_ov003_0229d33c"] + 10
     expect("registered effect", struct.unpack("<5H", m.cpu.mem_read(node, 10)), (PIAANO, 3, value, order, 0))
-    race = DRAGON if order < 7 else value
+    race = DRAGON if order < 7 or (dna_first and order == 7) else value
     check_mask(m, side, race, 1 << race)
     expect("exclude field order 7", m.call("Duel_ResolveFieldRace", side, 2, 7), value)
     expect("base race", m.call("Duel_GetFieldBaseRace", side, 2), MACHINE)
+
+
+def check_ties(m, side, dna_first):
+    """Distinguish a tie with DNA Surgery from ties between attached effects."""
+    nodes = m.addr["data_ov003_0229d33c"] + 10
+    trap = slot(m, 1 - side, 7)
+    field = slot(m, side, 10)
+    place(m, side, PIAANO | 1 << 23 | side << 14, head=1)
+
+    def verify(expected, ordered=True):
+        check_mask(m, side, expected, 1 << expected)
+        packed = m.call("Duel_ResolveFieldRace", side, 2, 0xFFFFFFFE)
+        expect("type and order marker", packed, expected | (int(ordered) << 8))
+        expect("base stays Machine", m.call("Duel_GetFieldBaseRace", side, 2), MACHINE)
+
+    def effect(cid, order, next_index=0):
+        return struct.pack("<5H", cid, 3, SEA_SERPENT, order, next_index)
+
+    m.cpu.mem_write(nodes, effect(PIAANO, 0))
+    verify(SEA_SERPENT, ordered=False)
+    m.cpu.mem_write(nodes, effect(PIAANO, 7))
+    m.cpu.mem_write(trap, struct.pack("<5I", DNA, 7, 1, DRAGON, 0))
+    verify(DRAGON if dna_first else SEA_SERPENT)
+    expect("skip order 7", m.call("Duel_ResolveFieldRace", side, 2, 7), SEA_SERPENT)
+    expect("skip unrelated order", m.call("Duel_ResolveFieldRace", side, 2, 6),
+           DRAGON if dna_first else SEA_SERPENT)
+    m.cpu.mem_write(trap, struct.pack("<5I", DNA, 7, 1, DRAGON, 1 << 26))
+    verify(SEA_SERPENT)
+
+    # D. Tribe and Alien Brain still win ties. A following Piaano then beats that node.
+    m.cpu.mem_write(trap, struct.pack("<5I", DNA, 7, 1, MACHINE, 0))
+    for cid, expected in ((0x15AE, DRAGON), (0x21EE, 20)):
+        m.cpu.mem_write(nodes, effect(cid, 7))
+        verify(expected)
+        m.cpu.mem_write(nodes, effect(cid, 7, 2) + effect(PIAANO, 7))
+        verify(SEA_SERPENT)
+
+    # A newer Zombie World replaces DNA Surgery before the list scan.
+    m.cpu.mem_write(field, struct.pack("<5I", 0x1EB1, 8, 1, 0, 0))
+    m.cpu.mem_write(nodes, effect(PIAANO, 7))
+    verify(ZOMBIE)
+    m.cpu.mem_write(nodes, effect(PIAANO, 8))
+    verify(SEA_SERPENT)
 
 
 def check_controls(m, side):
@@ -118,6 +161,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--piaano-zombie", action="store_true", help="expect Sea Serpent to register as Zombie")
+    parser.add_argument("--dna-first", action="store_true", help="let DNA Surgery win ties against Piaano")
     args = parser.parse_args()
     cards, *_ = read_slots(args.links[0] / "yugioh2011_eur.nds")
     value = ZOMBIE if args.piaano_zombie else SEA_SERPENT
@@ -125,10 +169,12 @@ def main():
         check_entries(root, Opening(root, cards))
         for side in (0, 1):
             check_controls(Opening(root, cards), side)
+            check_ties(Opening(root, cards), side, args.dna_first)
             for order in (0, 6, 7, 8):
-                check_priority(Opening(root, cards), side, order, SEA_SERPENT, value)
-            check_priority(Opening(root, cards), side, 7, MACHINE, MACHINE)
-        print(f"{root} OK: 29 references, both sides, command 53, orders 0/6/7/8, Piaano Sea Serpent -> {value}")
+                check_priority(Opening(root, cards), side, order, SEA_SERPENT, value, args.dna_first)
+            check_priority(Opening(root, cards), side, 7, MACHINE, MACHINE, args.dna_first)
+        print(f"{root} OK: 29 references, both sides, command 53, orders 0/6/7/8, "
+              f"Piaano Sea Serpent -> {value}, DNA wins ties={args.dna_first}")
 
 
 if __name__ == "__main__":

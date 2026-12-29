@@ -29,7 +29,7 @@ def check_mask(m, side, race, mask):
         expect("membership", m.call("Duel_HasFieldRace", side, 2, value), mask >> value & 1)
 
 
-def check_field(m, extra_machine):
+def check_field(m, extra_machine, dna_first):
     for side in (0, 1):
         for cid in range(0x0E65, 0x0E6D):
             # Synthetic records with zero card index bracket the six switch cases.
@@ -59,7 +59,7 @@ def check_field(m, extra_machine):
             m.cpu.mem_write(trap, struct.pack("<5I", DNA, 7, 1, DRAGON, 0))
             for order in (6, 7, 8):
                 m.cpu.mem_write(node, struct.pack("<5H", 0x246E, 1, 5, order, 0))
-                race = DRAGON if order < 7 else 5
+                race = DRAGON if order < 7 or (dna_first and order == 7) else 5
                 check_mask(m, side, race, 1 << race)
                 expect("base race", m.call("Duel_GetFieldBaseRace", side, 2), BEAST_WARRIOR)
             m.cpu.mem_write(trap, bytes(20))
@@ -74,6 +74,12 @@ def check_callers(m):
         0x021B8E30: "Duel_HasFieldRace",
     }
     check_reader_calls(m, targets, 0x021B8E30, 187, 16)
+    resolver = m.addr["Duel_ResolveFieldRace"]
+    delta = m.addr["Duel_GetFieldCid"] - 0x021A36EC
+    for site in (0x021B4576 + delta, 0x021B73C0 + delta, 0x021D7E9E + delta, m.addr["Duel_GetFieldRaceMask"] + 10):
+        expect(f"resolver call at {site:#x}", destination("thumb_call", site, m.word(site)), resolver)
+    for reader in ("Duel_GetFieldRace", "Duel_GetFieldBaseRace"):
+        expect(f"{reader} Thumb pointer", m.word(m.addr[reader] + 8), resolver | 1)
 
 
 def check_reader_calls(m, targets, membership, engine_count, ai_count):
@@ -137,16 +143,17 @@ def main():
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--laquari-machine", action="store_true", help="expect Laquari to also count as Machine")
     parser.add_argument("--machine-zombie", action="store_true", help="also check the edited DNA Surgery callback")
+    parser.add_argument("--dna-first", action="store_true", help="let DNA Surgery win ties against Piaano")
     args = parser.parse_args()
     cards, _, archives, slots = read_slots(args.links[0] / "yugioh2011_eur.nds")
     for root in args.links:
-        check_field(Opening(root, cards), args.laquari_machine)
+        check_field(Opening(root, cards), args.laquari_machine, args.dna_first)
         check_rivalry(root, args.laquari_machine)
         record_dna(root, cards, archives, slots, DRAGON, DRAGON, laquari_machine=args.laquari_machine)
         if args.machine_zombie:
             record_dna(root, cards, archives, slots, MACHINE, ZOMBIE, laquari_machine=args.laquari_machine)
         print(f"{root} OK: both sides, Rivalry, Laquari Machine={args.laquari_machine}, "
-              f"DNA Machine to Zombie={args.machine_zombie}")
+              f"DNA Machine to Zombie={args.machine_zombie}, DNA wins ties={args.dna_first}")
 
 
 if __name__ == "__main__":

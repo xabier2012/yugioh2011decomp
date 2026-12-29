@@ -1902,6 +1902,16 @@ use this layout. Check incoming
 calls, pointers, control flow across both boundaries and section
 alignment before adding other units.
 
+### Field type resolver
+
+Keep 0x021B88F0–0x021B8D78 together. The two literal pools and the
+jump table at 0x021B8C3C belong to the same function. The existing
+19 Thumb calls and nine address loads match the C object, including
+the recursive call at 0x021B89D6. The [tie edit](shift.md#give-dna-surgery-priority-over-piaano)
+grows the function from 1,160 to 1,184 bytes and moves it to 0x0226C210.
+The field test checks the calls at 0x021B4576, 0x021B73C0, 0x021B8D9A
+and 0x021D7E9E and the Thumb pointers at 0x021B8D80 and 0x021B8D8C.
+
 ### Field attribute resolver
 
 The field slot's effect list head at offset 0x0A sits at

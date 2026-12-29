@@ -2106,6 +2106,28 @@ Moving the entire overlay leaves these relative calls unchanged.
 Testing internal growth is necessary to expose this failure. Other
 decisions can still reach unrecorded calls.
 
+### Download priority in overlay 5
+
+The [optional priority for one download](formats/save.md#give-one-downloaded-opponent-an-extra-priority-card)
+moves code after `DuelAI_IsPriorityCard` by 32 bytes. Trace Thumb BL
+pairs across 0x022DA7EC in the original overlay. The download and story
+searches expose three missing calls. The six story deals also reach
+three in the Jurassic World callback. Add these `thumb_call` records to
+[overlay 5](../config/eur/arm9/overlays/ov005/relocs.txt) with owner
+`overlay(5)`. All destinations already have Thumb function symbols.
+
+| Original sites | Destination |
+| --- | --- |
+| 0x022E1E4A, 0x022E1E5A | 0x022CC958 |
+| 0x02314056 | 0x022C5B18 |
+| 0x02314074 | 0x022C5B5C |
+| 0x023140AE, 0x02341810 | 0x022C5AA4 |
+
+Without the first record the resized caller branches to 0x022CC978.
+`check_download_deck.py` decodes all six calls at their linked addresses.
+Run `python tools/check_duel_ai.py build/eur/mod` as a separate control
+for both single-spell hands. These checks cover the observed paths only.
+
 ### Duel result and pending download
 
 The [save dialog](arm9_main.md#shorten-the-choice-confirmation) reads

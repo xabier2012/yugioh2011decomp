@@ -246,9 +246,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [Replace one card for the duel](formats/save.md#change-one-card-for-the-duel-only)
    and check both opening hands and the saved decks in ARM. Compare
    the first AI action at minimums 18 and 19 on the same edited hand.
-   Follow the search through resolution, trace the request into
-   overlay 18 and check whether
-   normal imports can create mixed keys with the same identity.
+   [Give the download a priority card](formats/save.md#give-one-downloaded-opponent-an-extra-priority-card)
+   and check which monster reaches the hand after the search.
+   Trace the request into overlay 18 and check whether normal imports
+   can create mixed keys with the same identity.
    [Keep the previous trophy value](arm9_main.md#keep-the-trophy-value-on-a-decline)
    on a decline and check both display engines. Next, recover the
    inner queue reader and check the rematch prompt, trophy digits and

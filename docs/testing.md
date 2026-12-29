@@ -144,6 +144,10 @@ For seed 82 the check follows the first AI order through field placement.
 With the edited deck, compare `--minimum 18` and `--minimum 19` after
 building each matching Fossil Dig rule. Expect Fossil Dig and Jurrac
 Protops respectively. The options only select the expected results.
+To [change the chosen monster](formats/save.md#give-one-downloaded-opponent-an-extra-priority-card),
+use the original minimum and compare `--swap-card` against
+`--swap-card --download-priority` on the corresponding builds. The test
+checks all 18 targets, the recorded row, the hand and the shuffled deck.
 Run `python tools/check_deck_index.py build/eur/mod`
 to check the other transfer paths when changing the selection function.
 For [opponent visibility](formats/save.md#hide-marked-opponents), run

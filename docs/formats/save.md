@@ -890,15 +890,14 @@ python tools/check_download_deck.py build/eur/mod --swap-card --minimum 19
 
 With 18 eligible targets, a minimum of 18 allows activation at update 85.
 At 19 the AI rejects the spell twice and chooses Protops at update 137.
-The check observes the rules reached in these deals. It stops before
-the spell resolves and does not enumerate every legal action. The save
-test then supplies a result on the menu CPU. A fresh load finds the
+The check follows the rules reached in these deals through the first
+placement and, for Fossil Dig, the search and shuffle. The save test
+then supplies a result on the menu CPU. A fresh load finds the
 incremented counter, the original CID 8396 and the unchanged profile deck.
 
-To restore the stock example, run
-`python tools/ai_priority.py --minimum 0x20A0 0 --write`, set
-`DUELIST_LIST_SWAP_CARD` back to 0 and run `ninja sha1 mod`.
-Check the restored link without either option.
+Reset the minimum with
+`python tools/ai_priority.py --minimum 0x20A0 0 --write` before
+testing another preference.
 
 Change `SWAP_DOWNLOAD_ID`, `SWAP_FROM_CID` and `SWAP_TO_CID` to adapt
 the rule. Update the fixture, expected CID, hands and expected action as well. The game
@@ -907,15 +906,59 @@ does not run a new legality check at the point of substitution. The
 counts. Only the 40-card example goes through the legality check.
 The check supplies menu state, seeds, first turns and a result. It runs
 linked ARM blocks with simulated cartridge and file access, skips display
-notifications and stops before either side plays a card.
+rendering and checks the first play only when the opponent starts.
 
-The example grows the selection function by 124 bytes. Set
+The example grows the selection function by 124 bytes. To restore it, set
 `DUELIST_LIST_SWAP_CARD` back to 0 and verify the original deck.
 
 ```sh
 ninja sha1 mod
 python tools/check_download_deck.py build/eur/mod
 ```
+
+#### Give one downloaded opponent an extra priority card
+
+Set `DUELIST_LIST_SWAP_CARD` to 1 for the [edited hand above](#change-one-card-for-the-duel-only)
+and restore the Fossil Dig minimum to zero. First leave
+`DUEL_AI_DOWNLOAD_PRIORITY` at 0 in
+[duel_ai_priority_card.c](../../src/ov005/duel_ai_priority_card.c).
+
+```sh
+ninja mod
+python tools/check_download_deck.py build/eur/mod --swap-card
+```
+
+Set `DUEL_AI_DOWNLOAD_PRIORITY` to 1, keeping the same deck and seed.
+
+```sh
+ninja mod
+python tools/check_download_deck.py build/eur/mod --swap-card --download-priority
+python tools/check_duel_ai.py build/eur/mod --resolve-fossil 6
+```
+
+Both versions activate Fossil Dig. The local player passes the response
+window. The AI sees the same 18 card instances in the same order and
+chooses a row on update 117. The game records that row, moves the card
+into hand and shuffles the remaining 33 cards by update 126.
+
+| Extra priority | Row (from zero) | Instance | Sixth card |
+| --- | ---: | ---: | --- |
+| Off | 7 | 49 | Jurrac Ptera (8238) |
+| On | 1 | 65 | Jurrac Stauriko (8398) |
+
+The option adds `PRIORITY_DOWNLOAD_CID` to the cards accepted by
+`DuelAI_IsPriorityCard` when the action is 0x2001 and the pending
+request equals `PRIORITY_DOWNLOAD_ID + 1`. It can affect other decisions
+that use this predicate in the same duel. Ptera retains priority, so a
+different list order can still put it first. The shared
+[extra list](../shift.md#change-the-extra-priority-list) stays unchanged.
+The story control still takes Ptera. Direct checks cover the preceding
+ID, no pending request and action 0x2002.
+
+The edit adds 32 bytes to the priority unit and exercises
+[six calls across it](../dsd_fixes.md#download-priority-in-overlay-5).
+Restore both switches to 0 and run `ninja sha1 mod`, then repeat
+`python tools/check_download_deck.py build/eur/mod` without flags.
 
 #### Hide marked opponents
 

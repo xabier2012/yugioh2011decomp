@@ -29,7 +29,8 @@ from check_download_results import (
     seed,
 )
 from check_duel_ai import ANSWER, DRAW, FOSSIL_DIG, Decision
-from check_shift import overlays
+from check_last_turn import answer_prompt, instance
+from check_shift import destination, overlays
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0
 
@@ -144,8 +145,90 @@ class DownloadDecision(Decision):
                 return
         super().observe_choice(cpu, pc, size, name)
 
-    def check_turn(self, player, opponent, swap, minimum):
+    def check_priority_calls(self, priority):
+        # The callers move when the priority function grows. The targets stay put.
+        addr = self.addr
+        span = addr["func_ov005_022da7ec"] - addr["DuelAI_IsPriorityCard"]
+        expect("priority unit span", span, 0x64 if priority else 0x44)
+        for caller, offset, target in (
+            ("func_ov005_022e1de1_unk", 0x6A, "func_ov005_022cc958"),
+            ("func_ov005_022e1de1_unk", 0x7A, "func_ov005_022cc958"),
+            ("func_ov005_02314029_unk", 0x2E, "func_ov005_022c5b18"),
+            ("func_ov005_02314029_unk", 0x4C, "func_ov005_022c5b5c"),
+            ("func_ov005_02314029_unk", 0x86, "func_ov005_022c5aa4"),
+            ("func_ov005_02341768", 0xA8, "func_ov005_022c5aa4"),
+        ):
+            site = addr[caller] + offset
+            pair = self.word(site)
+            expect(f"AI BL at {site:#x}", pair & 0xF800F800, 0xF800F000)
+            expect(f"AI destination at {site:#x}", destination("thumb_call", site, pair), addr[target])
+
+    def check_search(self, priority):
+        """Pass the local response window and let the AI pick the monster."""
+        opponent = self.players + 0xB3C
+        info = self.addr["gDuelTargetList"]
+        read = self.cpu.mem_read
+        player = bytes(read(self.players + 0x124, 20))
+        hand = bytes(read(opponent + 0x124, 20))
+        deck = list(struct.unpack("<34I", read(opponent + 0x304, 34 * 4)))
+        expect("local response", self.advance(105), [(105, (54, 3, 1, 0))])
+        answer_prompt(self, False)
+        expect("resolve spell", self.advance(117), [(113, (52, 1, 7, 1))])
+        expect("open search", self.word(self.query + 0x2C), 21)
+        expect("target header", struct.unpack("<4H", read(info, 8)), (1, 6, 0, 18))
+        # Compare packed instances, including every duplicate, before the choice.
+        targets = struct.unpack("<18I", read(info + 12, 72))
+        expect("same eighteen targets", targets, (
+            0x0C80602F, 0x100060CE, 0x0F8060CD, 0x0A005FA1, 0x09805FA1, 0x12806175,
+            0x11806174, 0x0C00602E, 0x0A805FA2, 0x0D806030, 0x12006175, 0x10806173,
+            0x11006173, 0x13006176, 0x0F0060CD, 0x0D00602F, 0x09005FA0, 0x0B005FA2,
+        ))
+        row = 1 if priority else 7
+        selected = targets[row]
+        expect("one copy of this instance", deck.count(selected), 1)
+        source = (deck.index(selected) << 6) | 27
+        deck.remove(selected)
+        choices = []
+
+        def observe(cpu, pc, size, name):
+            choices.append((name, cpu.reg_read(ARGS[0])))
+
+        for name in ("DuelAI_ChooseTarget", "Duel_SetTargetIndex"):
+            pc = self.addr[name]
+            self.cpu.hook_add(UC_HOOK_CODE, observe, name, begin=pc, end=pc)
+        expect("automatic choice", self.advance(118), [])
+        expect("AI selection", choices, [("DuelAI_ChooseTarget", 1), ("Duel_SetTargetIndex", row)])
+        expect("closed search", (self.word(self.query + 0x2C), self.word(self.query + 0x34)), (0, 1))
+        expect("selected row", self.word(info + 4) & 0xFFFF, row)
+        expect("recorded row", read(self.cursor + 35, 2), bytes((0x89, row)))
+        expect("move to hand and shuffle", self.advance(126), [
+            (120, (26, instance(selected), source, 343)), (123, (19, 1, 5, 0)),
+            (125, (21, 1, 0, 0)), (126, (22, 1, 13, 0)),
+        ])
+        expect("hand and deck sizes", (self.word(opponent + 12), self.word(opponent + 16)), (6, 33))
+        expect("sixth card", read(opponent + 0x124, 24), hand + struct.pack("<I", selected))
+        expect("reshuffled deck", sorted(struct.unpack("<33I", read(opponent + 0x304, 132))), sorted(deck))
+        expect("local hand size", self.word(self.players + 12), 5)
+        expect("unchanged local hand", read(self.players + 0x124, 20), player)
+        print(f"Fossil Dig: row {row}, instance {instance(selected)}, CID {selected & 0x3FFF} to hand")
+
+    def check_scope(self, priority):
+        """Probe adjacent requests only after the automatic decision on this CPU."""
+        setup = self.addr["gDuelSetup"]
+        expect("active request", (self.word(setup + 0x7B0), self.word(setup + 0x7E0)), (0x2001, 190))
+        for action, request, enabled in (
+            (0x2001, 190, priority), (0x2001, 189, False), (0x2001, 0, False), (0x2002, 190, False),
+        ):
+            self.store(setup + 0x7B0, action)
+            self.store(setup + 0x7E0, request)
+            values = [self.call("DuelAI_IsPriorityCard", cid, 0) for cid in (0x202E, 0x20CE, 0x20CD)]
+            expect(f"priority for {action:#x}, request {request}", values, [1, int(enabled), 0])
+        self.store(setup + 0x7B0, 0x2001)
+        self.store(setup + 0x7E0, 190)
+
+    def check_turn(self, player, opponent, swap, minimum, priority):
         """Follow the automatic draw and first hand action without supplying input."""
+        self.check_priority_calls(priority)
         events = self.advance(64)
         expect("automatic draw", self.trace, [(ANSWER, DRAW)])
         draw = 5127 if swap else 6817
@@ -195,6 +278,9 @@ class DownloadDecision(Decision):
         expect("player after action", read_hand(self, 0), player)
         print(f"Seed 82, minimum {minimum}: opponent drew {draw}, played {hand[slot]} "
               f"from slot {slot} with command {command}")
+        if activate:
+            self.check_search(priority)
+        self.check_scope(priority)
 
 
 def read_hand(duel, side):
@@ -204,7 +290,7 @@ def read_hand(duel, side):
     return tuple(duel.word(base + 0x124 + 4 * i) & 0x3FFF for i in range(count))
 
 
-def check_openings(root, image, save, cards, controls, opponent, swap, minimum):
+def check_openings(root, image, save, cards, controls, opponent, swap, minimum, priority):
     """Continue the confirmation, then pass the actual menu setup to overlay 3."""
     # The earlier block left r9 pointing to the action and r7 set to zero.
     # Run SetPlayer and InitMode0 up to the first resource teardown call.
@@ -245,13 +331,13 @@ def check_openings(root, image, save, cards, controls, opponent, swap, minimum):
             expect(f"first {first}, side {side} opening", actual, hand)
             hands.append(actual)
         if first:
-            duel.check_turn(*hands, swap, minimum)
+            duel.check_turn(*hands, swap, minimum, priority)
         inactive = duel.setup + 0x2C + 2 * DECK_SIZE
         expect("inactive decks", duel.cpu.mem_read(inactive, len(unused)) == unused, True)
         print(f"{root} seed {shuffle_seed}, first {first}: player {hands[0]}, opponent {hands[1]}")
 
 
-def verify(root, swap, minimum):
+def verify(root, swap, minimum, priority):
     image = (root / "yugioh2011_eur.nds").read_bytes()
     with ExitStack() as hooks:
         save = cartridge(root, hooks)
@@ -284,7 +370,7 @@ def verify(root, swap, minimum):
         check_selection(save, view, deck, swap=swap, controls=controls)
         expect("opponent limits", save.call("Deck_CheckLimits", save.addr["gDuelSetup"] + 0x54C, 0), 1)
         confirm_download(save, 189)
-        check_openings(root, image, save, cards, controls, deck, swap, minimum)
+        check_openings(root, image, save, cards, controls, deck, swap, minimum, priority)
         expect("selection preserved save", save.backup == before, True)
         resolve(save, 1, 7, 189)
         updated = bytearray(records[1])
@@ -298,8 +384,10 @@ if __name__ == "__main__":
     parser.add_argument("--swap-card", action="store_true", help="expect CID 4096 in the opponent's duel deck")
     parser.add_argument("--minimum", type=int, choices=(0, 18, 19), default=0,
                         help="expect the stock Fossil Dig parameter or the two sides of the 18-target boundary")
+    parser.add_argument("--download-priority", action="store_true",
+                        help="expect extra priority for Stauriko during download 189")
     args = parser.parse_args()
     for link in args.links:
-        verify(link, args.swap_card, args.minimum)
+        verify(link, args.swap_card, args.minimum, args.download_priority)
         print(f"{link} OK: pages, download 189, duel CID {4096 if args.swap_card else 8396}, "
               "limits, both turn orders, saved CID 8396")

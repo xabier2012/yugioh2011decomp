@@ -4075,6 +4075,8 @@ opening hands before and after the edit. When the opponent starts,
 it also checks the first order from overlay 5 and the card that reaches
 the field. Seed 82 isolates the [target minimum](#change-the-target-minimum)
 on the same six-card hand with 18 eligible targets.
+[Change priority for download 189](formats/save.md#give-one-downloaded-opponent-an-extra-priority-card)
+to select Stauriko instead of Ptera from those targets.
 
 The [opening replay](../tools/check_duel_opening.py) supplies two
 40-card decks from [deck.pac](formats/cards.md), `rpg001_0_syoki.ydc`

@@ -110,7 +110,7 @@ typedef struct {
     /* 0x560 */ u32 turboJet : 3;
     /* 0x560 */ u32 speedFactorIndex : 3;
     /* 0x564 */ u8 unk_564[4];
-    /* 0x568 */ s32 unk_568;
+    /* 0x568 */ s32 phase3Updates;
     /* 0x56C */ RaceDriverFlags flags;
     /* 0x570 */ s32 unk_570;
     /* 0x574 */ s32 unk_574;

@@ -16,7 +16,7 @@ typedef struct {
     /* 0x0B */ u8 part3;
     /* 0x0C */ u8 side;
     /* 0x0D */ u8 part5;
-    /* 0x0E */ u8 part6;
+    /* 0x0E */ u8 chip;
     /* 0x0F */ u8 colors[3];
     /* 0x12 */ u8 unk_12[2];
 } RaceDefaults;
@@ -33,7 +33,7 @@ RaceDefaults gRaceDefaults = {
     0,
     0, // side
     0,
-    0,
+    0, // chip
     {0, 0, 0},
     {0, 0},
 };

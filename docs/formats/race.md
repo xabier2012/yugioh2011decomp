@@ -478,6 +478,61 @@ overlapped, so the test compares the next clock change.
 Restore `3.0f` and the script operand, then run `ninja mod sha1 pac-sha1`.
 Repeat the ARM check on `build/eur/mod` with `--boost stock`.
 
+## Change Quick Chip I
+
+To change one chip across all riders, edit its record in
+[chips.c](../../src/ov028/chips.c). To change which chip Toru lends
+the player, edit the `chip` byte in [race_defaults.c](../../src/ov029/race_defaults.c).
+Both edits work with the original story script.
+
+1. Change `0, // chip` to `10, // chip` in the loaner defaults.
+2. Run `ninja mod` and `python tools/check_race_steering.py build/eur/mod --chip loaner`.
+3. For the screen comparison, copy the contents of `build/eur/mod`
+   to a new private directory such as `../chip-reference`. Keep the
+   map and the `build` subdirectory alongside the ROM.
+4. In ID 10 of `gDuelRunnerChips`, replace `40, 15, 0.0f, 0.0f, 0`
+   with `240, 15, 0.0f, 0.0f, 0`. Keep the load at 8.
+
+```sh
+ninja mod
+python tools/check_race_steering.py build/eur/mod --chip strong
+python tools/check_melonds_race.py C:/tools/melonDS.exe ../chip-reference --acceleration-link build/eur/mod
+```
+
+The first integer after the common part header adds a percentage
+to acceleration across all five curve steps. The next one changes
+the equipment maxSpeed field. Quick Chips also select a row in
+[the speed factor table](#change-throttle-and-early-acceleration).
+Group 14 uses the rank at +0x28 plus one. No original slot 6 record
+selects row 4 in this calculation.
+
+| Slot 6 | Load | Row | First A on frame 4 | At 600 on frame 4 | First A on frame 10 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Empty | 0 | 0 | 42 | 42 | 61 |
+| Quick Chip I | 8 | 1 | 59 | 35 | 128 |
+| Quick Chip II | 11 | 2 | 53 | 30 | 146 |
+| Quick Chip III | 14 | 3 | 49 | 26 | 165 |
+| Quick Chip I with the edit | 8 | 1 | 143 | 85 | 311 |
+
+These ARM measurements use engine and controller 1 and leave slots
+3–5 empty. On frame 4 the [load penalty](#raise-the-load-capacity-of-a-frame)
+reverses the order of the three stock chips. Setting only the load of
+Quick Chip I to zero in emulated memory changes 59 to 89. Braking
+from 8192 on frame 4 gives 7963 with either bonus.
+
+The counter at driver +0x568 advances in phase 3. From 600 onward,
+road bit 0 forces row 0. At speed 4096 the stock Quick Chip I then
+adds 39 instead of 35. This test starts at the speed floor and
+skips the separate boost from road contacts.
+
+In melonDS the rider covered 7 minimap pixels with the original
+Quick Chip I and 10 with the edited chip at the two-second mark.
+Both runs held A on course 1 with isolated saves, identical NitroFS
+and a 14-pixel life bar.
+
+Restore the bonus to 40 and the loaner chip to 0. Run `ninja sha1 mod`
+and `python tools/check_race_steering.py build/eur/mod --chip stock`.
+
 ## Change throttle and early acceleration
 
 The [input readers](../../src/ov029/race_input.c) and the

@@ -654,6 +654,15 @@ For [manual boost](formats/race.md#change-manual-boost), run
 The melonDS comparison takes two ROMs with the same profile equipment
 script. The ARM check uses a supplied profile and intercepts the loaner flag.
 
+For [Quick Chip I](formats/race.md#change-quick-chip-i), run
+`python tools/check_race_steering.py build/eur/mod --chip stock`.
+Use `loaner` for chip 10 on Toru's bike and `strong` after also
+increasing its acceleration bonus. The test supplies equipment IDs,
+intercepts the loaner flag and enters the phase counter block with
+prepared registers. It checks all 16 row selections, the first
+increment on two frames and the switch from 599 to 600. Road flags
+are supplied in memory without dispatching contacts.
+
 For [player controls and speed factors](formats/race.md#change-throttle-and-early-acceleration),
 run `python tools/check_race_steering.py build/eur/mod --controls stock`.
 Use `auto`, `fast` or `both` for the edits. The test supplies equipment,

@@ -410,7 +410,7 @@ gDuelRunnerControllers kind:data(any) addr:0x02158c4c
 gDuelRunnerBoosters kind:data(any) addr:0x02158eac
 gDuelRunnerSideParts kind:data(any) addr:0x021591b8
 data_ov028_021594f8 kind:data(any) addr:0x021594f8
-data_ov028_02159840 kind:data(any) addr:0x02159840
+gDuelRunnerChips kind:data(any) addr:0x02159840
 gDuelRunnerFrames kind:data(any) addr:0x02159c40
 data_ov028_0215a190 kind:data(any) addr:0x0215a190
 data_ov028_0215a198 kind:data(any) addr:0x0215a198

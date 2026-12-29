@@ -58,6 +58,16 @@ typedef struct {
     /* 0x38 */ float speedLimit;
 } DuelRunnerBooster;
 
+typedef struct {
+    /* 0x00 */ DuelRunnerPart part;
+    /* 0x2C */ s32 accelerationPercent;
+    /* 0x30 */ s32 maxSpeedPercent;
+    /* 0x34 */ float steeringStep;
+    /* 0x38 */ float steeringReturn;
+    /* 0x3C */ s32 steeringLimit;
+} DuelRunnerChip;
+
+extern DuelRunnerChip gDuelRunnerChips[16];
 extern DuelRunnerBooster gDuelRunnerBoosters[13];
 extern DuelRunnerEngine gDuelRunnerEngines[8];
 extern DuelRunnerController gDuelRunnerControllers[8];

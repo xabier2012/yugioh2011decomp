@@ -389,10 +389,10 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
             if crc(NOTICE) in notices:
                 advance(0.7)
             elif crc(STORY) == STEPS[4][2] and crc((55, 197, 196, 211)) == title:
-                advance(2.0 if boost or jet or hands_free else 1.5)
+                advance(2.0 if launch else 1.5)
                 phase = "resume hom01" if resume else "Crash Town"
         elif phase == "Crash Town":
-            if ((boost or jet or hands_free) and time.monotonic() - last > 3 and crc(STORY) == STEPS[4][2]
+            if (launch and time.monotonic() - last > 3 and crc(STORY) == STEPS[4][2]
                     and crc((55, 197, 196, 211)) == title):
                 advance(0)
             elif crc((0, 0, WIDTH, 110)) == 0x43F0B934:
@@ -702,7 +702,7 @@ def main():
     edits.add_argument("--boost-roms", nargs=2, type=Path, metavar=("STOCK", "EDITED"),
                        help="compare Booster I with the profile equipment script in both ROMs")
     edits.add_argument("--surface-link", type=Path, help="compare a boost on the first road with the original start")
-    edits.add_argument("--acceleration-link", type=Path, help="compare KPC-200 launch acceleration")
+    edits.add_argument("--acceleration-link", type=Path, help="compare launch acceleration with the same course and NitroFS")
     edits.add_argument("--capacity-link", type=Path, help="compare Beta Frame I load capacities 60 and 100")
     edits.add_argument("--steering-link", type=Path, help="compare stock and slower Beta Frame I steering")
     edits.add_argument("--speed-link", type=Path, help="compare full patch speed on the same road")

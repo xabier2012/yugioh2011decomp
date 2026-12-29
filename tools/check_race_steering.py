@@ -456,7 +456,7 @@ def check_input(cpu, addr, context, driver, call, prepare, mode):
 
 
 def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, pitch_scale=None, driver_cues=None,
-                   controls=None):
+                   controls=None, chip=None):
     state = addr["gRaceState"]
     options = addr["data_ov029_02180180"]
     source = addr["data_020b6d90"]
@@ -477,13 +477,15 @@ def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, 
         expect(name, cpu.reg_read(UC_ARM_REG_PC), stop)
         return cpu.reg_read(UC_ARM_REG_R0)
 
-    def use_profile(uc, pc, size, data):
+    use_loaner = False
+
+    def select_parts(uc, pc, size, data):
         expect("loaner flag", uc.reg_read(UC_ARM_REG_R0), 0x2737)
-        uc.reg_write(UC_ARM_REG_R0, 0)
+        uc.reg_write(UC_ARM_REG_R0, int(use_loaner))
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
     entry = addr["Save_GetVariable"] & ~1
-    hook = cpu.hook_add(UC_HOOK_CODE, use_profile, begin=entry, end=entry)
+    hook = cpu.hook_add(UC_HOOK_CODE, select_parts, begin=entry, end=entry)
     store(addr["data_020b910c"] + 0x2C, 0x10001)
     store(state + 12, context)
     store(context, options)
@@ -495,12 +497,15 @@ def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, 
         call("func_ov029_0217049c")
         return word(driver + 0x1C8)
 
-    def prepare(frame, side, *, engine=1, controller=1, booster=0):
+    def prepare(frame, side, *, engine=1, controller=1, booster=0, slot6=0, loaner=False):
+        nonlocal use_loaner
+        use_loaner = loaner
         cpu.mem_write(source, bytes(0x2B4))
         store(source, 1)
         parts = bytearray(runner_parts(side))
         parts[:3] = bytes((frame, engine, controller))
         parts[5] = booster
+        parts[6] = slot6
         cpu.mem_write(addr["gSaveProfile"] + 0x2E, bytes(parts))
         call("func_ov029_0216a43c")
         call("Race_InitDrivers")
@@ -509,6 +514,75 @@ def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, 
         expect("first road", word(driver + 4), addr["data_ov029_0217deec"])
         expect("tuning copy", cpu.mem_read(driver + 0x1D0, 0x54) == cpu.mem_read(options + 0x20, 0x54), True)
         return tuple(word(driver + i) for i in (0x208, 0x20C, 0x210, 0x540))
+
+    def check_chips():
+        strong = chip == "strong"
+        table = addr["gDuelRunnerChips"]
+        expect("slot 6 pointer", word(addr["DuelRunner_ApplyEquipment"] + 0xF9C), table)
+        for part in range(16):
+            prepare(4, 0, slot6=part)
+            index = part - 9 if 10 <= part <= 12 else 0
+            expect(f"slot 6 ID {part}", word(driver + 0x560) >> 5 & 7, index)
+
+        def step(speed, keys=1):
+            store(driver + 0x1C0, speed)
+            tick(keys)
+            return word(driver + 0x1C0)
+
+        # The profile selects the row. Cross 600 through the phase gate in the effects update.
+        def advance(phase):
+            store(context + 0x50, phase)
+            cpu.reg_write(UC_ARM_REG_R7, state)
+            cpu.reg_write(UC_ARM_REG_R6, driver)
+            cpu.reg_write(UC_ARM_REG_R5, 0)
+            cpu.reg_write(UC_ARM_REG_R4, 1)
+            block = addr["Race_UpdateDriverEffects"]
+            cpu.emu_start(block + 0xAA0, block + 0xB58, count=100)
+            expect("end of counter block", cpu.reg_read(UC_ARM_REG_PC), block + 0xB58)
+
+        # Frame, chip, first curve increment, early and late increments, equipment maxSpeed.
+        for frame, part, base, early, late, limit in (
+            (4, 0, 42, 42, 42, 36864),
+            (4, 10, 95 if strong else 39, 143 if strong else 59, 85 if strong else 35, 38625),
+            (4, 11, 33, 53, 30, 38830),
+            (4, 12, 29, 49, 26, 38912),
+            (10, 10, 207 if strong else 85, 311 if strong else 128, 186 if strong else 76, 47104),
+            (10, 11, 91, 146, 82, 49152),
+            (10, 12, 97, 165, 87, 51200),
+        ):
+            prepare(frame, 0, slot6=part)
+            label = f"frame {frame}, chip {part}"
+            expect(label + " tuning", (word(driver + 0x1D4), word(driver + 0x21C)), (base, limit))
+            expect(label + " launch", step(0), early)
+            expect(label + " brake", step(8192, 2), 7963 if frame == 4 else 7750)
+            road = word(driver + 4)
+            expect("first road flags", word(road + 0x60), 0)
+            store(driver + 0x568, 599)
+            for phase, count in ((2, 599), (3, 600)):
+                advance(phase)
+                expect("phase counter", word(driver + 0x568), count)
+                for flag in (0, 1, 2, 4):
+                    store(road + 0x60, flag)
+                    # Start at the floor imposed by bit 0. No object contacts are dispatched.
+                    increment = early if count < 600 else (base if flag == 1 else late)
+                    expect(f"{label} at {count}, flag {flag}", step(4096), 4096 + increment)
+                store(road + 0x60, 0)
+            print(f"{label}: first A {early}, at 600 {late}")
+
+        # Isolate Quick Chip I's load without changing the rank or percentages.
+        load = table + 10 * 0x40 + 0x20
+        expect("chip load", word(load), 8)
+        try:
+            store(load, 0)
+            prepare(4, 0, slot6=10)
+            expect("weightless Quick Chip I", step(0), 216 if strong else 89)
+        finally:
+            store(load, 8)
+
+        # Select the story loaner over a profile with Quick Chip III.
+        prepare(4, 0, slot6=12, loaner=True)
+        expect("loaner chip", cpu.mem_read(addr["gRaceDefaults"] + 14, 1)[0], 0 if chip == "stock" else 10)
+        expect("loaner launch", step(0), {"stock": 42, "loaner": 59, "strong": 143}[chip])
 
     def check_curve():
         first, second, third, last = (61, 33, 20, 8) if raised else (86 if quick else 42, 23, 14, 5)
@@ -724,6 +798,11 @@ def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, 
             tick(0)
             expect("last boost update", (read(0x1C0), read(0x758)), (result, 0))
 
+    if chip:
+        check_chips()
+        cpu.hook_del(hook)
+        return
+
     if controls:
         check_input(cpu, addr, context, driver, call, prepare, controls)
         cpu.hook_del(hook)
@@ -791,6 +870,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     edits = parser.add_mutually_exclusive_group()
+    edits.add_argument("--chip", choices=("stock", "loaner", "strong"),
+                       help="check the original loaner or Quick Chip I with a 40 or 240 percent bonus")
     edits.add_argument("--controls", choices=("stock", "auto", "fast", "both"),
                        help="test automatic throttle and the first acceleration factor")
     edits.add_argument("--driver-cues",
@@ -808,9 +889,11 @@ def main():
         files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
         check = partial(check_steering, slow=args.slow, raised=args.raised_capacity,
                         quick=args.quick_start, boost=args.boost, jet=args.jet, surface=args.surface,
-                        pitch_scale=args.pitch_scale, driver_cues=args.driver_cues, controls=args.controls)
+                        pitch_scale=args.pitch_scale, driver_cues=args.driver_cues, controls=args.controls, chip=args.chip)
         check_archive(root, files[race_road.ARCHIVE], first_course=check, surface=args.surface)
-        if args.controls:
+        if args.chip:
+            print(f"{root} OK: chip mode {args.chip}, 16 slot 6 IDs, phase counter, road flags and braking")
+        elif args.controls:
             print(f"{root} OK: {args.controls} throttle, braking, five factor rows and course 5 object offset")
         elif args.driver_cues:
             print(f"{root} OK: {args.driver_cues} driver cues, pitch and stop masks")

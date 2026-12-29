@@ -94,6 +94,31 @@ def test_hands_free_launch(monkeypatch, tmp_path, mode):
                                   samples=[], launch=True, hands_free=mode)
 
 
+def test_acceleration_links(monkeypatch, tmp_path):
+    edited = tmp_path / "edited"
+    edited.mkdir()
+    name = "yugioh2011_eur.nds"
+    for link in (tmp_path, edited):
+        (link / name).write_bytes(b"same files")
+    monkeypatch.setattr(pac, "nitrofs_files", lambda data: {race_road.ARCHIVE: data})
+    check = Mock()
+    monkeypatch.setattr(driver, "check", check)
+    monkeypatch.setattr(driver, "check_launch", Mock())
+    monkeypatch.setattr(sys, "argv", ["check", "melonDS.exe", str(tmp_path), "--acceleration-link", str(edited)])
+    driver.main()
+    assert check.call_count == 2
+    for run, link in zip(check.call_args_list, (tmp_path, edited), strict=True):
+        assert run.args == (Path("melonDS.exe"), link, link / name, 1)
+        assert run.kwargs["launch"] is True
+    first, second = (run.kwargs["samples"] for run in check.call_args_list)
+    assert first is not second
+    driver.check_launch.assert_called_once_with(first, second)
+    (edited / name).write_bytes(b"different files")
+    with pytest.raises(SystemExit, match="unchanged NitroFS"):
+        driver.main()
+    assert check.call_count == 2
+
+
 def test_compare_rider_at_clock_transitions():
     def samples(start, end):
         return [(0x854AFAED, start), (0x7E6047CF, start + 1), (0xEFBAC4E4, end), (0x6C96FF7D, end + 1)]
@@ -173,21 +198,26 @@ def test_equipment_gauge(own, width):
         driver.check_equipment_gauge(samples, own)
 
 
-@pytest.mark.parametrize("scale,cues", [
-    (5000, None), (2696, None), (None, "stock"), (None, "swap"), (None, "swap-impact"),
-    (None, "fade-crash"), (None, "fade-alt"), (None, "fade-both"),
+@pytest.mark.parametrize("scale,cues,chip", [
+    (5000, None, None), (2696, None, None), (None, "stock", None), (None, "swap", None),
+    (None, "swap-impact", None), (None, "fade-crash", None), (None, "fade-alt", None), (None, "fade-both", None),
+    (None, None, "stock"), (None, None, "loaner"), (None, None, "strong"),
 ])
-def test_rider_sound_link(monkeypatch, tmp_path, scale, cues):
+def test_rider_link(monkeypatch, tmp_path, scale, cues, chip):
     (tmp_path / "yugioh2011_eur.nds").write_bytes(b"base")
     monkeypatch.setattr(pac, "nitrofs_files", lambda data: {race_road.ARCHIVE: data})
     replay = Mock()
     monkeypatch.setattr(steering, "check_steering", replay)
     monkeypatch.setattr(steering, "check_archive", lambda root, data, **kw: kw["first_course"]("cpu", "map", "road"))
-    flags = ["--driver-cues", cues] if cues else ["--pitch-scale", str(scale)]
+    if chip:
+        flags = ["--chip", chip]
+    else:
+        flags = ["--driver-cues", cues] if cues else ["--pitch-scale", str(scale)]
     monkeypatch.setattr(sys, "argv", ["check", str(tmp_path), *flags])
     steering.main()
     replay.assert_called_once_with("cpu", "map", "road", slow=False, raised=False, quick=False,
-                                   boost=None, jet=None, surface=None, pitch_scale=scale, driver_cues=cues, controls=None)
+                                   boost=None, jet=None, surface=None, pitch_scale=scale, driver_cues=cues, controls=None,
+                                   chip=chip)
     monkeypatch.setattr(sys, "argv", [*sys.argv, "--quick-start"])
     with pytest.raises(SystemExit) as exc:
         steering.main()

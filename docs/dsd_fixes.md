@@ -429,6 +429,14 @@ python tools/rename_symbol.py data_ov028_02158eac gDuelRunnerBoosters
 python tools/rename_symbol.py data_ov029_0217ab64 gRaceBoostDurations
 ```
 
+The [slot 6 table](formats/race.md#change-quick-chip-i) uses
+the existing relocation at 0x021539B8. The equipment calculation
+indexes 16 records of 0x40 bytes before the frame table.
+
+```sh
+python tools/rename_symbol.py data_ov028_02159840 gDuelRunnerChips
+```
+
 The type 9 handler and road dispatcher load the same
 [Turbo Jet table](formats/race.md#change-turbo-jet-duration) through
 the relocations at 0x02176904 and 0x021776FC.

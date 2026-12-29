@@ -1034,7 +1034,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     changes acceleration and steering. The [engine and controller tables](formats/race.md#change-launch-acceleration)
     now set speed limits and acceleration from C. [Manual boost](formats/race.md#change-manual-boost)
     uses slot 5 and a duration table. [Turbo Jet](formats/race.md#change-turbo-jet-duration)
-    extends road and pad boosts. [Road effects](formats/race.md#boost-the-opening-road)
+    extends road and pad boosts. The [slot 6 table](formats/race.md#change-quick-chip-i)
+    links from C. The Quick Chip test covers the phase 3 counter
+    and the load penalty on two frames. Trace the Rapid Chip flags
+    and the effects of road bit 1 on contact. [Road effects](formats/race.md#boost-the-opening-road)
     now link from C. Trace the route choices on courses 3 and 4.
     Trace the slowdown after Over Boost, course multipliers and other steering penalties.
     Verify type 1 in game and trace the remaining object handlers.

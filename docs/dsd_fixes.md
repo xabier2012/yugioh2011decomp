@@ -1902,6 +1902,23 @@ use this layout. Check incoming
 calls, pointers, control flow across both boundaries and section
 alignment before adding other units.
 
+### AI attribute ranking and preferences
+
+Preview each rename with `-n` after the script name.
+
+```sh
+python tools/rename_symbol.py func_ov005_023909a4 DuelAI_RankAttributes
+python tools/rename_symbol.py func_ov005_0235aae4 DuelAI_GetAttributePreference
+python tools/rename_symbol.py data_ov005_023983fc gDuelAIAttributePreferences
+```
+
+The existing Thumb calls at 0x0239135E and 0x023909E8 target the
+ranker and lookup. The literal at 0x0235AB00 points to 133 sorted
+CID and mask pairs at 0x023983FC–0x02398610. Keep the existing
+relocations. Both code objects match all six relocations and the
+table matches all 532 bytes. The [tie change](shift.md#change-ai-attribute-preferences)
+exercises the caller after moving the ranker.
+
 ### Attribute selection and the field prompt
 
 Preview each command with `-n` after the script name.

@@ -17,6 +17,7 @@
 #include "functions.h"
 #include "mi.h"
 #include "os.h"
+#include "ov003/duel_card_registry.h"
 #include "rom_file.h"
 #include "save.h"
 #include "save_lists.h"
@@ -41,15 +42,6 @@ extern const char sCardGenrePath[]; // "bin2/CARD_Genre.bin"
 extern const char sCardLinkPath[]; // "bin2/CARD_Link.bin"
 extern const char sCardPackPath[]; // "bin2/CARD_Pack.bin"
 extern const char sCardPassPath[]; // "bin2/CARD_Pass.bin"
-
-// An entry of a table of overlay 3 (0x0229c33c) that starts with a cid and an artwork number.
-typedef struct {
-    /* 0x0 */ u32 cid : 14;
-    /* 0x0 */ u32 artwork : 3;
-    /* 0x4 */ u32 unk_04;
-} UnkStruct_ov003_0229c33c; // size 0x8
-
-extern UnkStruct_ov003_0229c33c data_ov003_0229c33c[];
 
 extern const char sTextNewline[]; // "\n"
 extern const char gEmptyString[]; // ""

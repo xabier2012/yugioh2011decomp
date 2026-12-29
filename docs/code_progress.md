@@ -172,6 +172,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x023683E8–0x02368614 | Game | [Effect check step and loop](#ai-effect-modes) in two linked Thumb functions of 556 bytes. |
 | Overlay 5 | 0x02310888–0x02310918 | Game | [Target counts](#ai-target-counts) and [effect modes](#ai-effect-modes) in four linked Thumb functions. |
 | Overlay 5 | 0x023139D0–0x02313C98 | Game | [Fusion checks](#ai-fusion-checks) with three linked callbacks and helpers. The inner evaluator still uses the original object. |
+| Overlay 5 | 0x0235AAE4–0x0235AB04, 0x023909A4–0x02390A70 | Game | [AI attribute votes](#ai-attribute-votes), two linked functions in 236 bytes. |
 | Overlay 5 | 0x0232D878–0x0232D8FA | Game | [Gozen Match and Battle of the Elements](../src/ov005/duel_ai_gozen.c) count distinct attributes on one side. |
 | Overlay 5 | 0x02320B38–0x02320BBA | Game | [Rivalry of Warlords](../src/ov005/duel_ai_rivalry.c) combines field type masks. |
 | Overlay 5 | 0x022DADC8–0x022DAE08, 0x023464C0–0x02346638, 0x023466C8–0x02346B8C | Game | Hand size check, candidate preparation and evaluation, [two linked helpers](#hand-searches-and-ai-candidates) and their rule loop. |
@@ -1974,6 +1975,24 @@ the next rule. At 0x02346EE6 it tries the row through 0x02346CA0 and
 0x023468E4. The calls at 0x02346B48 and 0x023468D6 enter the two linked
 candidate helpers. Logical index 222 selects physical row 34, and 1396
 selects row 1208. The two indices address rules independently of hand order.
+
+## AI attribute votes
+
+For job 0x3EC the dispatcher at 0x0226AD8C calls 0x02390F1C.
+That chooser can take card-specific branches before the call at
+0x0239135E to [DuelAI_RankAttributes](../src/ov005/duel_ai_attribute_rank.c).
+This fallback scans [instance records](../include/ov003/duel_card_registry.h)
+1 through 511. Even indices belong to side 0 and odd indices to side 1.
+The [lookup](../src/ov005/duel_ai_attribute_lookup.c) uses
+`DuelAI_FindCardPair` with Speed Spell resolution enabled. Each set bit
+in a matching row gets one vote per instance, regardless of zone.
+
+The lowest eligible index wins ties. When `allowNone` is set, index
+zero competes even if bit zero is clear in the mask. A win at zero
+returns zero. The routine checks the count against the mask population
+but never removes the winner on later iterations. A request for two
+choices can therefore return one bit here. The [ARM test](shift.md#change-ai-attribute-preferences)
+covers the fallback separately from the caller.
 
 ## Attribute requests and field choices
 

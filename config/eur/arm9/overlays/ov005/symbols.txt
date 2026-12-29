@@ -2593,7 +2593,7 @@ func_ov005_0235aa64 kind:function(thumb,size=0x14) addr:0x0235aa64
 func_ov005_0235aa78 kind:function(thumb,size=0x24) addr:0x0235aa78
 func_ov005_0235aa9c kind:function(thumb,size=0x34) addr:0x0235aa9c
 func_ov005_0235aad0 kind:function(thumb,size=0x14) addr:0x0235aad0
-func_ov005_0235aae4 kind:function(thumb,size=0x20) addr:0x0235aae4
+DuelAI_GetAttributePreference kind:function(thumb,size=0x20) addr:0x0235aae4
 func_ov005_0235ab04 kind:function(thumb,size=0x260) addr:0x0235ab04
 func_ov005_0235afc1_unk kind:function(thumb,size=0x0,unknown) addr:0x0235afc0
 func_ov005_0235afe5_unk kind:function(thumb,size=0x0,unknown) addr:0x0235afe4
@@ -3403,7 +3403,7 @@ func_ov005_02390191_unk kind:function(thumb,size=0x0,unknown) addr:0x02390190
 func_ov005_023901c1_unk kind:function(thumb,size=0x0,unknown) addr:0x023901c0
 func_ov005_02390531_unk kind:function(thumb,size=0x0,unknown) addr:0x02390530
 func_ov005_023907b1_unk kind:function(thumb,size=0x0,unknown) addr:0x023907b0
-func_ov005_023909a4 kind:function(thumb,size=0xcc) addr:0x023909a4
+DuelAI_RankAttributes kind:function(thumb,size=0xcc) addr:0x023909a4
 func_ov005_02390a70 kind:function(thumb,size=0x28c) addr:0x02390a70
 func_ov005_02390cfc kind:function(thumb,size=0x220) addr:0x02390cfc
 func_ov005_02390f1c kind:function(thumb,size=0x59c) addr:0x02390f1c
@@ -3636,7 +3636,7 @@ data_ov005_02397fdc kind:data(any) addr:0x02397fdc
 data_ov005_02398090 kind:data(any) addr:0x02398090
 data_ov005_02398164 kind:data(any) addr:0x02398164
 data_ov005_02398250 kind:data(any) addr:0x02398250
-data_ov005_023983fc kind:data(any) addr:0x023983fc
+gDuelAIAttributePreferences kind:data(any) addr:0x023983fc
 data_ov005_02398610 kind:data(any) addr:0x02398610
 data_ov005_02398680 kind:data(any) addr:0x02398680
 data_ov005_0239877c kind:data(any) addr:0x0239877c

@@ -71,6 +71,10 @@ src/ov005/duel_ai_conditional_list.c:
     complete
     .text       start:0x0235aa28 end:0x0235aa3c
 
+src/ov005/duel_ai_attribute_lookup.c:
+    complete
+    .text       start:0x0235aae4 end:0x0235ab04
+
 src/ov005/duel_ai_target_rows.c:
     complete
     .text       start:0x0235c2dc end:0x0235c344
@@ -103,6 +107,10 @@ src/ov005/duel_ai_effect.c:
     complete
     .text       start:0x023683e8 end:0x02368614
 
+src/ov005/duel_ai_attribute_rank.c:
+    complete
+    .text       start:0x023909a4 end:0x02390a70
+
 src/ov005/duel_ai_main_rules.c:
     complete
     .rodata     start:0x023945dc end:0x02396c9c
@@ -118,3 +126,7 @@ src/ov005/duel_ai_primary_defense_cids.c:
 src/ov005/duel_ai_conditional_cids.c:
     complete
     .rodata     start:0x02397a50 end:0x02397a94
+
+src/ov005/duel_ai_attribute_preferences.c:
+    complete
+    .rodata     start:0x023983fc end:0x02398610

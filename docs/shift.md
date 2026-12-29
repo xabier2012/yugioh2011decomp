@@ -7112,6 +7112,68 @@ The [mod layout](dsd_fixes.md#field-type-readers-and-rivalry) places
 both at the end of overlay 3 code. Remove both edits, repeat the first
 check and run `ninja sha1`.
 
+#### Change AI attribute preferences
+
+Try two independent inputs to the AI's answer for DNA Transplant.
+Start with the unmodified sources.
+
+```sh
+ninja sha1 mod
+python tools/check_ai_attributes.py build/eur/mod
+```
+
+The test deals Narumi's cards with seed 44967, then stages the trap
+on side 1. It puts Laquari on side 0, then repeats the experiment in a
+fresh duel with one Laquari on each side. Both runs choose LIGHT
+because the registered cards on side 1 have no votes in the original
+table. Laquari's base attribute stays FIRE.
+
+First, make WATER win a tie for DNA Transplant alone. In
+[duel_ai_attribute_rank.c](../src/ov005/duel_ai_attribute_rank.c)
+add `#include "card.h"` above the registry header and change the
+comparison inside the loop over eligible attributes.
+
+```diff
+-            if (best < 0 || scores[attribute] > scores[best]) {
++            if (best < 0 || scores[attribute] > scores[best]
++                || (cid == 0x171F && attribute == CARD_ATTRIBUTE_WATER && scores[attribute] == scores[best])) {
+```
+
+```sh
+ninja mod
+python tools/check_ai_attributes.py build/eur/mod --prefer-water
+```
+
+Both runs now choose WATER. The function grows from 204 to 224 bytes
+and moves from 0x023909A4 to 0x023914B8 in the editable link.
+
+Keep that change. To give Laquari one WIND vote, raise the declared
+bound of `gDuelAIAttributePreferences` from 133 to 134 in
+[duel_ai_lists.h](../include/ov005/duel_ai_lists.h). Insert this row
+in [the sorted table](../src/ov005/duel_ai_attribute_preferences.c)
+immediately before Mormolith. The lookup uses the array size. This
+table is shared by effects that reach the [ranking step](code_progress.md#ai-attribute-votes).
+
+```c
+    { 0x1C76, 0x40 }, // Gladiator Beast Laquari (WIND)
+```
+
+```sh
+ninja mod
+python tools/check_ai_attributes.py build/eur/mod --prefer-water --laquari-wind
+```
+
+The first answer stays WATER. With Laquari registered on side 1, the
+reply changes to 0x40. Command 57 writes WIND to the trap and both
+monsters acquire that attribute. The table grows from 532 to 536
+bytes. Restricting the menu to 0xB4 gives DARK in all three builds.
+
+This is an ARM test with a supplied effect source and intercepted
+events. It checks the reply, command queue and field values. It does
+not show the AI deciding to activate the trap in a live duel.
+Undo the comparison, include, bound and row changes, then repeat
+the first two commands.
+
 #### Limit DNA Transplant choices
 
 To prevent new WATER declarations while keeping existing replays,

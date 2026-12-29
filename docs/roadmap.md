@@ -102,8 +102,10 @@ link from C. [Field attributes](shift.md#change-field-attributes) now
 drive two linked AI rules. [DNA Transplant](shift.md#change-the-attribute-declared-by-dna-transplant)
 runs from the opening hand through the attribute window and replay.
 [Selection job 12](shift.md#limit-dna-transplant-choices) links from C
-and forwards the allowed attributes to the AI. Trace the decision
-after request 0x3EC and recover the attribute resolver at 0x021B8E48.
+and forwards the allowed attributes to the AI. The [ranking and card
+preferences](shift.md#change-ai-attribute-preferences) link from C.
+Recover the earlier card-specific branches at 0x02390F1C and the
+attribute resolver at 0x021B8E48.
 [Piaano](shift.md#change-the-type-registered-by-piaano)
 now runs from the type prompt through command 53 to field checks.
 Recover the shared type calculation at 0x021B88F0 and

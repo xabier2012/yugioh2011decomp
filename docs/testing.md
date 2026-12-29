@@ -315,6 +315,14 @@ also editing DNA Surgery. The test decodes 203 references from the two
 linked overlays, checks membership and order, calls the phase rule and
 replays a duel. The rule test supplies the field and AI summary.
 
+For the [AI declaration](shift.md#change-ai-attribute-preferences),
+run `python tools/check_ai_attributes.py build/eur/mod`. The test stages
+a trap and monsters after a deal, traces the ARM reply and checks both
+field masks. It also restarts job 12 with only DARK, FIRE, EARTH and
+DIVINE allowed. Add `--prefer-water` for the tie change and
+`--laquari-wind` for the extra row. A replay uses a recorded answer
+and cannot verify the AI's decision.
+
 For [DNA Transplant](shift.md#change-the-attribute-declared-by-dna-transplant),
 run `python tools/check_dna_surgery.py build/eur/mod --transplant` and
 `python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --dna-transplant`.

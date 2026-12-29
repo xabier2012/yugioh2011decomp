@@ -1039,6 +1039,43 @@ for this type, even when the third words differ. The test deliberately
 seeds duplicate keys through `Save_WriteFile`. The next check creates
 mixed keys through the peer loop instead.
 
+#### Show a temporary download alias
+
+To show `Rival 10` in the list after refreshing code 10, set
+`DOWNLOAD_LIST_ALIAS_CODE` to 10 in
+[download_list.c](../../src/ov006/download_list.c). Leave the counter
+setting below at zero. Run the check on both builds.
+
+```sh
+ninja mod
+python tools/check_download_refresh.py build/eur
+python tools/check_download_refresh.py build/eur/mod --alias
+```
+
+The game saves the incoming name first. On a successful mode 2 table
+update, the edit changes the in-memory label for row field +8 equal
+to 9. Rebuilding the table from the save restores the received name.
+Use up to 20 ASCII bytes in `DOWNLOAD_LIST_ALIAS`. The edit skips
+built-in names (appearance bit 31), languages outside 1–5 and other
+codes. The test expects the example string and code.
+
+The [queue](../../src/ov006/download_queue.c) clears and redraws each
+visible row with 26 × 3 tiles. Five tile slots cycle independently of
+the 32 × 64 background map. A row starts at pixel 45 plus 31 times
+its index. The starting map line wraps, but subsequent lines advance
+linearly. At index 31 both operations reach 52 bytes beyond the map
+at offsets 0x1004 through 0x1037. This reproduces the original writes.
+Whether the live list reaches that row remains open.
+
+The ARM check supplies the table and display registers, loads the
+Latin font from the ROM and compares the entire sub-screen background
+memory against expected pixels and map entries for all 32 indices.
+It also follows a two-row refresh through the command loop, checks the
+other name and reads both saved records on a fresh CPU. Live network
+reception and the final composited screen remain unverified.
+
+Restore `DOWNLOAD_LIST_ALIAS_CODE` to 0 and run `ninja sha1 mod`.
+
 #### Reset one download's counters
 
 When overlay 6 receives a replacement for a coded download, the original
@@ -1071,8 +1108,8 @@ On success [DownloadList_SetStatus](../../src/ov006/download_list.c)
 marks the pending row as 1. It queues a clear and redraw only inside
 the five visible rows. Each command needs one free slot in the 16-entry
 queue. The caller also requests a refresh of the selected row. The
-check stops at queued commands and uses supplied data throughout.
-Live reception and the rendered list remain unverified.
+[alias check](#show-a-temporary-download-alias) follows both commands
+through the drawing loop.
 
 #### Reject conflicting peer imports
 

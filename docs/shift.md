@@ -1578,6 +1578,27 @@ pointer clear. Ten further instruction changes per link tested
 configuration, cancellation, OBJ release, palette upload, animation
 restart, the 24-player bound, masking, ticking, drawing and cell release.
 
+#### Download row labels in overlay 6
+
+The [temporary alias](formats/save.md#show-a-temporary-download-alias)
+adds 120 bytes before the table importer. The queue moves with the
+importer. To grow both modules, enable the alias in overlay 6 and the
+counter reset in main for code 10 as described in the linked guide.
+
+```sh
+ninja mod
+python tools/check_download_refresh.py build/eur/mod --alias --reset-code 10
+```
+
+The name changes only in the displayed row. The three counters change
+only in the saved record. Restore both settings to zero before checking
+the shifted overlay.
+
+```sh
+ninja sha1 mod shift-ov006
+python tools/check_download_refresh.py build/eur/shift-ov006
+```
+
 #### Download refreshes in overlay 6
 
 [Resetting counters for code 10](formats/save.md#reset-one-downloads-counters)

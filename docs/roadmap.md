@@ -249,7 +249,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [Give the download a priority card](formats/save.md#give-one-downloaded-opponent-an-extra-priority-card)
    and check which monster reaches the hand after the search.
    [Reset one download's counters](formats/save.md#reset-one-downloads-counters)
-   on a table refresh. Follow the queued commands into the list renderer.
+   on a table refresh. [Change a row label](formats/save.md#show-a-temporary-download-alias)
+   through the drawing queue. Check whether index 31 can reach the live
+   list and what occupies the memory immediately after the map.
    [Reject conflicting peer imports](formats/save.md#reject-conflicting-peer-imports)
    in overlay 6. The four-slot loop can create mixed keys from supplied
    peer data. Check the source of the incoming codes in a live session

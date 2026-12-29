@@ -94,3 +94,35 @@ def test_compare_rider_at_clock_transitions():
         driver.check_travel(original, samples(5, 25)[:-1])
     with pytest.raises(SystemExit, match="unreliable rider"):
         driver.check_travel(original, samples(5, 25)[:-1] + [(0x6C96FF7D, 28)])
+
+
+def test_life_gauge():
+    pixels = {(x, y): (0, 170 if x < 21 else 50, 0) for y in range(18, 23) for x in range(7, 43)}
+    assert driver.gauge_width(pixels) == 14
+    pixels[20, 20] = (120, 170, 120)
+    with pytest.raises(SystemExit, match="inconsistent life gauge"):
+        driver.gauge_width(pixels)
+    widths = {0: 14, 8: 13, 9: 13, 10: 13}
+    driver.check_impact_gauge(widths, 5)
+    driver.check_impact_gauge({0: 14, 8: 12, 9: 12, 10: 12}, 9)
+    with pytest.raises(SystemExit, match="life gauge at 8"):
+        driver.check_impact_gauge(widths, 9)
+    with pytest.raises(SystemExit, match="initial life gauge"):
+        driver.check_impact_gauge({**widths, 0: 13}, 5)
+    del widths[9]
+    with pytest.raises(SystemExit, match="life gauge at 9"):
+        driver.check_impact_gauge(widths, 5)
+
+
+def test_impact_requires_single_move():
+    def files(point):
+        slots = {"1": [point, [10, 20, 30]]}
+        data = lz.compress(race_gimmick.encode(slots), lz.LZ11)
+        return {race_road.ARCHIVE: pac.pack_pac([(edge.OBJECTS, data)])}
+
+    base = files([-25790971, 1310721, 6228956])
+    moved = files([-862550, 1310721, 18882560])
+    driver.check_impact_files(base, moved)
+    for wrong in (base, {**moved, "other": b"changed"}, files([-862551, 1310721, 18882560])):
+        with pytest.raises(SystemExit, match="only the row 10 obstacle"):
+            driver.check_impact_files(base, wrong)

@@ -1584,7 +1584,11 @@ The [combined damage edit](formats/race.md#change-race-object-damage)
 adds eight bytes to `Race_ApplyObjectImpact`. The type 2 handler moves
 from 0x021761D8 to 0x021761E0 and the dispatcher from 0x021772DC to
 0x021772E4. The handler also reads an animation frame in overlay 28.
-Check that call after restoring the default damage values.
+The [type 0 override](formats/race.md#compare-the-life-gauge-in-melonds)
+alone adds 40 bytes. Type 1 moves from 0x02175F98 to 0x02175FC0,
+the dispatcher to 0x02177304 and `gRaceState` from 0x0218010C to
+0x0218012C. Check both timed handlers with the animation reader
+relocated after restoring the default damage values.
 
 ```sh
 ninja shift-ov028

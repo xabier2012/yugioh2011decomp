@@ -14,4 +14,4 @@ src/ov029/race_impact.c:
 
 src/ov029/race_contact.c:
     complete
-    .text       start:0x021761d8 end:0x02176270
+    .text       start:0x02175e78 end:0x02176270

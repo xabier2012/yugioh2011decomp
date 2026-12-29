@@ -192,14 +192,15 @@ comparison measures cumulative travel on course 1.
 
 ## Change race object damage
 
-There are two independent settings in overlay 29.
+Overlay 29 has a shared rule and two type-specific settings.
 
 | Setting | Default | Example | Scope |
 | --- | --- | --- | --- |
 | [RACE_COMMON_OBJECT_DAMAGE](../../src/ov029/race_impact.c) | 5 | 9 | Every five-point request to `Race_ApplyObjectImpact`, including the shared object dispatcher at 0x021776C8. |
+| [RACE_TYPE0_DAMAGE](../../src/ov029/race_contact.c) | 0 | 9 | Zero inherits the common rule. A positive value handles type 0 locally, including the slowdown, and skips the shared hit. |
 | [RACE_TYPE2_DAMAGE](../../src/ov029/race_contact.c) | 10 | 7 | Type 2 contact in the active animation window. A value of 5 also goes through the common setting. |
 
-Set both example values, leaving the speed factor at 3686. The test
+Set the common and type 2 examples, leaving type 0 at zero and the speed factor at 3686. The test
 arguments specify expected results. Omit the argument for any setting
 left at its default.
 
@@ -213,13 +214,16 @@ The [ARM replay](../../tools/check_race_impact.py) uses the linked loader,
 constructors and collision dispatcher. It supplies graphics handles,
 animation time, a rider and a zero distance table. It tests one object
 at a time. Course 1 has six type 0 points in slot 1. Both slots 3 and
-4 are empty in all seven stock tables. The replay inserts a type 2
-point in slot 3 at the first patch position **in memory only**. The
+4 are empty in all seven stock tables. **In memory only**, the replay
+moves the last type 0 point to slot 2 for type 1 and inserts a type 2
+point in slot 3 at the first patch position. Type 1 ignores frames 120
+through 239 inclusive. Outside that interval it also checks a second
+rider point if the first misses. Type 0 only checks the first. The
 type 3 control supplies the outer radius and contact position directly.
 
 | Starting at 42 life and 12 effect ticks | Default life / ticks | Edited life / ticks |
 | --- | --- | --- |
-| First type 0 point | 37 / 10 | 33 / 9 |
+| First type 0 point or active type 1 | 37 / 10 | 33 / 9 |
 | Type 2 crossing at frame 48 | 32 / 8 | 35 / 9 |
 | Same crossing with effect 1 or 3 | 37 / 8 | 39 / 9 |
 | Type 2 at frames 39 and 90 or without crossing | 42 / 12 | 42 / 12 |
@@ -254,16 +258,30 @@ ninja mod pac
 python tools/check_race.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --placements --locate 1 -862550 1310721 18882560
 ```
 
-Expect row 10 on road 01_00 and 81 valid points. For each build,
-use a separate copy of the same pre-race save in melonDS and hold A
-on Toru's first straight without steering. In both tests the relocated
-point was the only change to NitroFS. The green bar on the upper screen
-was 14 pixels wide before contact. After ten pixels of minimap travel
-it was 13 pixels wide with the original settings and 12 with the
-example edits. The measurements are in pixels. Only the common
-rule is exercised here. The type 2 crossing is an ARM test.
+Expect row 10 on road 01_00 and 81 valid points. Start with all
+three damage settings at their defaults. Replace `melonDS.exe` with
+the path to melonDS 1.1.
 
-Restore both C settings and the default configuration after testing.
+```sh
+python tools/check_melonds_race.py melonDS.exe build/eur/mod --impact-rom build/eur/pac/yugioh2011_eur.nds
+```
+
+Now set only `RACE_TYPE0_DAMAGE` to 9 in [race_contact.c](../../src/ov029/race_contact.c).
+
+```sh
+ninja mod pac
+python tools/check_race_impact.py build/eur/mod --type0 9
+python tools/check_melonds_race.py melonDS.exe build/eur/mod --impact-rom build/eur/pac/yugioh2011_eur.nds --impact-damage 9
+```
+
+The driver checks that the moved point is the only NitroFS change.
+It uses an isolated save and holds A on Toru's first straight. At 8,
+9 and 10 pixels of minimap travel, the green bar falls from 14 pixels
+to 13 with the defaults or 12 with the override. The ARM check measures
+life directly. Starting at 42, type 0 leaves 33 and active type 1 still
+leaves 37. The type 1 and 2 controls run only in ARM.
+
+Restore `RACE_TYPE0_DAMAGE` to zero and the default configuration.
 
 ```sh
 python tools/configure.py eur

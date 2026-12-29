@@ -362,7 +362,10 @@ in the melonDS driver. For [the center-line speed comparison](formats/race.md#ke
 use `--clear-center` and `--clear-rom` instead. The standard batches omit both examples.
 For [object damage](formats/race.md#change-race-object-damage), run
 `python tools/check_race_impact.py build/eur/mod`. Add `--common 9 --type2 7`
-for both edits. The test supplies an extra object in memory.
+for the combined edit or `--type0 9` for the isolated obstacle. The ARM
+test supplies type 1 and 2 points in memory. For the [life gauge comparison](formats/race.md#compare-the-life-gauge-in-melonds),
+use `--impact-rom` in the melonDS driver and add `--impact-damage 9`
+only for the edited run.
 
 For [the C speed edit](formats/race.md#change-the-patch-speed-factor),
 add `--patch-factor 4096` to the edited link's `--clear-center` check.

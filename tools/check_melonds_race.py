@@ -11,12 +11,14 @@ from contextlib import ExitStack
 from itertools import pairwise
 from pathlib import Path
 
+import lz
 import pac
+import race_gimmick
 import race_road
 from check_display_cells import expect
 from check_melonds_exchange import KEYS, NOTICE, STEPS, STORY, YES, press
 from check_melonds_title import FIRMWARE, HEIGHT, WIDTH, run_window
-from check_race_edge import CLEAR, MIRRORED, check_patch, make_edits
+from check_race_edge import CLEAR, MIRRORED, OBJECTS, check_patch, make_edits
 from check_rpg_paths import Replay
 from check_story_home import home_reply
 from check_story_lines import HOME, WEST, new_reply
@@ -87,6 +89,37 @@ def dark_pixels(pixels, left):
 def mask_crc(image, test):
     rgb = iter(image.tobytes())
     return zlib.crc32(bytes(test(r, g, b) for r, g, b in zip(rgb, rgb, rgb)))
+
+
+def check_impact_files(files, actual):
+    """Allow only the first type 0 point to move to row 10 of the original road."""
+    members = pac.parse_pac(files[race_road.ARCHIVE])
+    source = dict(members)[OBJECTS]
+    slots = race_gimmick.decode(lz.decompress(source))
+    expect("stock obstacle", slots["1"][0], [-25790971, 1310721, 6228956])
+    slots["1"][0] = [-862550, 1310721, 18882560]
+    changed = lz.compress(race_gimmick.encode(slots), source[0])
+    edited = pac.pack_pac([(name, changed if name == OBJECTS else data) for name, data in members])
+    expect("only the row 10 obstacle in NitroFS", actual == {**files, race_road.ARCHIVE: edited}, True)
+
+
+def gauge_width(pixels):
+    """All five rows of the green life gauge must agree at the measurement points."""
+    widths = []
+    for y in range(18, 23):
+        colors = (pixels[x, y] for x in range(7, 43))
+        widths.append(sum(g > max(r, b) + 80 for r, g, b in colors))
+    if len(set(widths)) != 1:
+        raise SystemExit(f"inconsistent life gauge rows: {widths}")
+    return widths[0]
+
+
+def check_impact_gauge(widths, damage):
+    expected = {5: 13, 9: 12}[damage]
+    expect("initial life gauge", widths.get(0), 14)
+    for distance in (8, 9, 10):
+        expect(f"life gauge at {distance} pixels", widths.get(distance), expected)
+    print(f"Life gauge for {damage} damage: 14 -> {expected} pixels")
 
 
 def elapsed(screen, *, whole=False):
@@ -191,13 +224,17 @@ def tap(user, hwnd, duration=0.13):
 
 
 def play(root, course, moved, seconds, finish, *, save=False, resume=False, reply=None, nearby=False,
-         language="EN", west=103, confirm_caption=None, compare_patch=False, samples=None, caption=None):
+         language="EN", west=103, confirm_caption=None, compare_patch=False, samples=None, caption=None,
+         impact_damage=None):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
     left = right = 0
     distance = 0
     stop_at = 36 if finish is False else 16
-    if samples is not None:
+    widths = {}
+    if impact_damage:
+        stop_at = 10
+    elif samples is not None:
         stop_at = 32
     if language == "SP":
         menu, title = 0x88E3EAAE, 0xC0D37F4E
@@ -354,6 +391,8 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
             if x is None:
                 return None
             travel = start_x - x
+            if impact_damage and travel in (0, 8, 9, 10) and travel not in widths:
+                widths[travel] = gauge_width(pixels)
             if course == 1:
                 if samples is not None:
                     samples.append((elapsed(screen, whole=True), travel))
@@ -383,14 +422,16 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
         raise SystemExit(f"timeout waiting for {phase} on course {course}")
     if resume:
         return
-    if course == 1 and (left > 120, right > 120) != (moved, not moved):
+    if impact_damage:
+        check_impact_gauge(widths, impact_damage)
+    elif course == 1 and (left > 120, right > 120) != (moved, not moved):
         raise SystemExit(f"unexpected surface patch for moved={moved}: left {left}, right {right}")
     return travel, left, right
 
 
 def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *,
           saved_value=None, reply_rom=None, home_value=None, language="EN", west=103, confirm_caption=None,
-          compare_patch=False, samples=None, caption=None):
+          compare_patch=False, samples=None, caption=None, impact_damage=None):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -410,7 +451,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
             return
         save = saved_value is not None
         travel, left, right = play(root, course, moved, seconds, finish, save=save, west=west,
-                                   compare_patch=compare_patch, samples=samples)
+                                   compare_patch=compare_patch, samples=samples, impact_damage=impact_damage)
         if save:
             verify_save(link, (root / "test.sav").read_bytes(), saved_value)
             reply = None
@@ -436,6 +477,8 @@ def main():
     parser.add_argument("emulator", type=Path)
     parser.add_argument("link", type=Path)
     edits = parser.add_mutually_exclusive_group()
+    edits.add_argument("--impact-rom", type=Path, help="drive into the relocated type 0 object on row 10")
+    parser.add_argument("--impact-damage", type=int, choices=(5, 9), help="expected damage for --impact-rom")
     edits.add_argument("--speed-link", type=Path, help="compare full patch speed on the same road")
     edits.add_argument("--clear-rom", type=Path, help="compare center-line travel with the patch farther left")
     edits.add_argument("--patch-rom", type=Path, help="compare a mirrored patch on the original course 1 road")
@@ -452,6 +495,8 @@ def main():
     edits.add_argument("--loss-rom", type=Path, help="save after losing with the same write and a seven-second timer")
     parser.add_argument("--language", choices=REPLIES, default="EN", help="firmware language for --new-rom")
     args = parser.parse_args()
+    if args.impact_damage and not args.impact_rom:
+        parser.error("--impact-damage requires --impact-rom")
     if args.language != "EN" and not args.new_rom:
         parser.error("--language SP requires --new-rom")
     base = args.link / "yugioh2011_eur.nds"
@@ -459,6 +504,10 @@ def main():
         check(args.emulator, args.link, base, 1, home_value=0, confirm_caption=args.confirm_caption)
         return
     files = pac.nitrofs_files(base.read_bytes())
+    if args.impact_rom:
+        check_impact_files(files, pac.nitrofs_files(args.impact_rom.read_bytes()))
+        check(args.emulator, args.link, args.impact_rom, 1, impact_damage=args.impact_damage or 5)
+        return
     if args.speed_link:
         edited = args.speed_link / base.name
         expect("unchanged NitroFS", pac.nitrofs_files(edited.read_bytes()) == files, True)

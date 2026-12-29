@@ -33,7 +33,7 @@ STOP = 0x023F8000
 
 
 def fixture(archive):
-    """Provide slot 3 in memory at the first patch position. Keep the six slot 1 points."""
+    """Use one stock point for type 1 and supply type 2 at the first patch in memory."""
     members = pac.parse_pac(archive)
     by_name = dict(members)
     for course in range(7):
@@ -42,6 +42,7 @@ def fixture(archive):
     source = by_name[OBJECTS]
     slots = race_gimmick.decode(lz.decompress(source))
     expect("type 0 count", len(slots["1"]), 6)
+    slots["2"] = [slots["1"].pop()]
     slots["3"] = [slots["5"][0]]
     changed = lz.compress(race_gimmick.encode(slots), source[0])
     return pac.pack_pac([(name, changed if name == OBJECTS else data) for name, data in members])
@@ -83,10 +84,12 @@ def load_objects(cpu, addresses):
         expect("type", struct.unpack("<I", cpu.mem_read(obj, 4))[0], kind)
         expect("segments", struct.unpack("<I", cpu.mem_read(obj + 0x78, 4))[0], segments)
     expect("type 2 row", struct.unpack("<I", cpu.mem_read(last + 8, 4))[0], 35)
-    return bytes(cpu.mem_read(first, STRIDE)), bytes(cpu.mem_read(last, STRIDE))
+    timed = last - STRIDE
+    expect("type 1 control", struct.unpack("<I", cpu.mem_read(timed, 4))[0], 1)
+    return tuple(bytes(cpu.mem_read(obj, STRIDE)) for obj in (first, timed, last))
 
 
-def replay(cpu, addresses, loaded, *, common, type2):
+def replay(cpu, addresses, loaded, *, common, type0, type2):
     def store(addr, value):
         cpu.mem_write(addr, struct.pack("<I", value))
 
@@ -102,7 +105,7 @@ def replay(cpu, addresses, loaded, *, common, type2):
         expect("return from " + name, cpu.reg_read(UC_ARM_REG_PC), STOP)
         return cpu.reg_read(UC_ARM_REG_R0)
 
-    ordinary, gate = load_objects(cpu, addresses)
+    ordinary, timed, gate = load_objects(cpu, addresses)
     store(CONTEXT + 0x178, RIDER)
     store(CONTEXT + 0x1BC, MODEL + 0x1000)
     store(CONTEXT + 0x7424, 1)
@@ -127,8 +130,63 @@ def replay(cpu, addresses, loaded, *, common, type2):
         call("func_ov029_021772dc", CONTEXT, 0)
         return word(0x540), word(0x534), word(0x1C0), word(0x70C), word(0x764)
 
+    def position(offset):
+        return struct.unpack("<3i", cpu.mem_read(RIDER + offset, 12))
+
+    def check_transform(obj, contact):
+        expect("contact timer", word(0x714), 15)
+        expect("display position", cpu.mem_read(MODEL + 0x1024, 12), struct.pack("<3i", *contact))
+        expect("display rotation", cpu.mem_read(MODEL + 0x1030, 36), obj[0x18:0x3C])
+
+    unchanged = (42, 12, 0x5000, 0, 0)
     setup(ordinary)
-    expect("stock point", dispatch(), (42 - common, 12 - (common + 2) // 3, 0x37FF, 150, 0x10))
+    store(RIDER + 0x500, 8192)
+    store(RIDER + 0x504, 6144)
+    remaining = 12 - (type0 + 2) // 3
+    expect("type 0", dispatch(), (42 - type0, remaining, 0x37FF, 150, 0x10))
+    x, y, z = position(0xC8)
+    check_transform(ordinary, (x, y, z))
+    expect("rider position", position(0xBC), (x - 8192, y, z))
+    expect("second point", position(0xD4), (x - 2048, y, z))
+    for offset in (0xC8, 0xF8):
+        cpu.mem_write(RIDER + offset, ordinary[12:24])
+    expect("type 0 cooldown", dispatch(), (42 - type0, remaining, 10034, 150, 0x10))
+    setup(ordinary, life=type0)
+    expect("fatal obstacle", dispatch(), (0, 12, 0, 150, 0x40))
+    setup(ordinary, effect=1)
+    expect("protected rider", dispatch(), (42 - type0 // 2, remaining, 0x37FF, 150, 0x10))
+
+    # Type 1 must still ask the dispatcher for the shared amount.
+    shared = (42 - common, 12 - (common + 2) // 3, 0x37FF, 150, 0x10)
+    for frame in (0, 120 * 4096 - 1, 120 * 4096, 239 * 4096, 239 * 4096 + 1):
+        setup(timed)
+        store(FRAME, frame)
+        if 120 * 4096 <= frame <= 239 * 4096:
+            expect("inactive type 1", dispatch(), unchanged)
+            expect("no contact", word(0x714), 0)
+        else:
+            expect("type 1", dispatch(), shared)
+            check_transform(timed, position(0xC8))
+
+    # Only the second point intersects. The displayed contact precedes repositioning.
+    for obj, expected in ((ordinary, unchanged), (timed, shared)):
+        setup(obj)
+        store(FRAME, 0)
+        store(RIDER + 0x500, 8192)
+        store(RIDER + 0x504, 6144)
+        x, y, z = struct.unpack_from("<3i", obj, 12)
+        outside = (x + 0x100000, y, z)
+        for offset in (0xC8, 0xF8):
+            cpu.mem_write(RIDER + offset, struct.pack("<3i", *outside))
+        cpu.mem_write(RIDER + 0xD4, obj[12:24])
+        expect("second point only", dispatch(), expected)
+        if obj == timed:
+            check_transform(timed, outside)
+            x, y, z = position(0xD4)
+            expect("second point position", position(0xBC), (x - 6144, y, z))
+            expect("rebuilt contact", position(0xC8), (x + 2048, y, z))
+        else:
+            expect("type 0 miss", word(0x714), 0)
 
     def cross(frame, hit=True, **kwargs):
         setup(gate, **kwargs)
@@ -138,7 +196,6 @@ def replay(cpu, addresses, loaded, *, common, type2):
             cpu.mem_write(RIDER + offset, struct.pack("<3i", x + delta, y, CENTER_Z))
         return dispatch()
 
-    unchanged = (42, 12, 0x5000, 0, 0)
     remaining = 12 - (type2 + 2) // 3
     normal = (42 - type2, remaining, 0x3002, 150, 0x410)
     for frame in (0, 39 * 4096, 90 * 4096):
@@ -179,13 +236,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--common", type=int, choices=(5, 9), default=5)
+    parser.add_argument("--type0", type=int, choices=(5, 9), help="override the shared damage for type 0")
     parser.add_argument("--type2", type=int, choices=(10, 7), default=10)
     args = parser.parse_args()
+    type0 = args.type0 or args.common
     for root in args.links:
         files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
-        run = partial(replay, common=args.common, type2=args.type2)
+        run = partial(replay, common=args.common, type0=type0, type2=args.type2)
         check_archive(root, fixture(files[race_road.ARCHIVE]), first_course=run)
-        print(f"{root} OK: object damage {args.common}, type 2 damage {args.type2}, cooldown, crash and driver checks")
+        print(f"{root} OK: type 0 damage {type0}, type 1 damage {args.common}, type 2 damage {args.type2}, "
+              "cooldown, crash and driver checks")
 
 
 if __name__ == "__main__":

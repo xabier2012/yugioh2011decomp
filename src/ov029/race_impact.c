@@ -3,8 +3,6 @@
 
 #include "ov029/race_impact.h"
 
-extern s32 func_0203e15c(s32 value, s32 factor);
-
 enum {
     IMPACT_COOLDOWN = 150,
     EVENT_BLOCKED = 4,

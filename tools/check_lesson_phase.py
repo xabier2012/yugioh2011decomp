@@ -206,7 +206,7 @@ class PhaseButtons:
                     "phase hit", self.invoke(HIT, x + dx, y, mask), result & 0xFFFFFFFF
                 )
 
-    def check_input(self, module, cards, panel, files, events):
+    def check_input(self, module, cards, panel, files, events, *, gestures_only=False):
         """Replay a controlled empty field before the dialogue hooks skip the phase update."""
         cpu, addr, word, store = self.cpu, self.addresses, self.word, self.store
         state = addr["data_ov003_022943f8"]
@@ -330,7 +330,7 @@ class PhaseButtons:
             store(cursor, output)
             if effect_kind is not None:
                 # Slot 11 points at record 1. The key maps to zero in the BYYP CID table.
-                head = addr["data_ov003_0229acd2"] + (player ^ 1) * 0xB3C + 11 * 0x14
+                head = addr["gDuelState"] + 0x3E + (player ^ 1) * 0xB3C + 11 * 0x14
                 cpu.mem_write(head, b"\x01\x00")
                 store(addr["data_ov003_0229d33c"] + 10, 0x0EB7 | (effect_kind << 16))
             store(addr["gGameState"] + 0xB80, mode)
@@ -400,7 +400,8 @@ class PhaseButtons:
                 pc = addr[symbol]
                 hooks.append(cpu.hook_add(UC_HOOK_CODE, observe, name, begin=pc, end=pc))
             # The first gesture restores the original overlay BSS.
-            check_nested_effects(self, calls, files, events)
+            if not gestures_only:
+                check_nested_effects(self, calls, files, events)
             gesture(2, 0x28, 3)
             gesture(2, 0x28, 4)
             gesture(2, 0x20, 3, turn=0)
@@ -418,6 +419,8 @@ class PhaseButtons:
             gesture(2, 0, 3, pause=2)
             gesture(2, 0, 3, delay=1)
             gesture(4, 0, 5)
+            if gestures_only:
+                return
             table = addr["data_ov003_0228ddf8"]
             for i in range(60):
                 key = 13 if i < 6 or i in (9, 10) else 14

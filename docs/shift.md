@@ -7002,6 +7002,53 @@ to 0x0226C210. The next function stays at 0x02208848. The check without
 the flag now rejects command 53. Undo both edits, run `ninja mod sha1`
 and repeat the first check.
 
+#### Prefer the earlier field attribute
+
+With two active DNA Transplant declarations, the later one normally
+wins. To keep the earlier declaration, change the order check in the
+zone loop of [Duel_ResolveFieldAttribute](../src/ov003/duel_attribute_resolver.c).
+Start with the unmodified sources.
+
+```sh
+ninja sha1 mod
+python tools/check_field_attribute.py build/eur/mod
+```
+
+```diff
+-                || ((FIELD(owner, slot).flags >> 26) & 1) || FIELD(owner, slot).order <= bestOrder) {
++                || ((FIELD(owner, slot).flags >> 26) & 1) || !FIELD(owner, slot).order
++                || (bestOrder && FIELD(owner, slot).order >= bestOrder)) {
+```
+
+```sh
+ninja mod
+python tools/check_field_attribute.py build/eur/mod --earliest
+```
+
+The editable link moves the resolver from 0x021B8E48 to 0x0226C210
+as it grows from 1,116 to 1,124 bytes. The ARM test puts WATER on side 0 in zone 9 and WIND on side 1 in
+zone 5. It checks the following results on both sides.
+
+| WATER order | WIND order | Original | Edited |
+| --- | --- | --- | --- |
+| 8 | 7 | WATER | WIND |
+| 7 | 8 | WIND | WATER |
+| 7 | 7 | WATER | WATER |
+| 0 | 7 | WIND | WIND |
+| 8 | 0 | WATER | WATER |
+
+Order zero is inactive. Ties keep the first zone visited, even when
+the monster belongs to side 1. Doriado's base stays LIGHT. Removing
+both declarations restores its 0x7A mask. This edit affects the
+zone scan, including the branch for CID 0xEAD, which has no card
+record in BYYP. The later pass over effects attached to the monster
+keeps its own comparisons. A supplied Symphonic Warrior Drumss
+effect can still replace WATER with WIND at equal order.
+
+Undo the edit and repeat the first two commands. The two-source
+test supplies the field in memory. The DNA Transplant replay has
+one declaration and cannot distinguish the two policies.
+
 #### Change field attributes
 
 Dark Simorgh counts as DARK and WIND on the field. To make it count

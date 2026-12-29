@@ -6832,7 +6832,6 @@ data_ov003_0229acc4 kind:bss addr:0x0229acc4
 data_ov003_0229acc8 kind:bss addr:0x0229acc8
 data_ov003_0229accc kind:bss addr:0x0229accc
 data_ov003_0229acce kind:bss addr:0x0229acce
-data_ov003_0229acd2 kind:bss addr:0x0229acd2
 data_ov003_0229ad14 kind:bss addr:0x0229ad14
 data_ov003_0229ad94 kind:bss addr:0x0229ad94
 data_ov003_0229ad98 kind:bss addr:0x0229ad98

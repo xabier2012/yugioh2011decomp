@@ -7,9 +7,6 @@
 #include "card.h"
 #include "variables.h"
 
-// The resolver treats pointer value 1 as a request to skip field overrides.
-s32 Duel_ResolveFieldAttribute(s32 side, s32 zone, s32 *order);
-
 s32 Duel_GetFieldAttribute(s32 side, s32 zone)
 {
     return Duel_ResolveFieldAttribute(side, zone, NULL);

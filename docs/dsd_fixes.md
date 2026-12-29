@@ -1902,6 +1902,24 @@ use this layout. Check incoming
 calls, pointers, control flow across both boundaries and section
 alignment before adding other units.
 
+### Field attribute resolver
+
+The field slot's effect list head at offset 0x0A sits at
+`gDuelState + 0x3E` for the first slot. The literal at 0x021B9150
+loads this address. On the old configuration, preview the fold with
+`-n` after the script name.
+
+```sh
+python tools/dsd_fix.py fold-symbol ov003 data_ov003_0229acd2 gDuelState
+```
+
+This changes 80 loads in overlay 3 and 11 in overlay 5. All 28
+relocations in the resolver match, including its recursive call
+at 0x021B8F2E. The [priority test](shift.md#prefer-the-earlier-field-attribute)
+checks the three incoming calls at 0x021B31B2, 0x021B4582 and
+0x021B92C4 and the two Thumb pointers at 0x021B92AC and 0x021B92B8
+after moving the function.
+
 ### AI attribute ranking and preferences
 
 Preview each rename with `-n` after the script name.

@@ -85,7 +85,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x022345F4–0x02234634, 0x02236618–0x022366A8, 0x0225BE1C–0x0225BE2C | Game | [Store choices](../src/ov003/duel_effect_choice.c), [select a type](../src/ov003/duel_effect_race.c) and [request the prompt](../src/ov003/duel_race_request.c). Three units with ten relocations. |
 | Overlay 3 | 0x021B88F0–0x021B8D78 | Game | Resolve the base type, field sources and linked effects. [Piaano](shift.md#change-the-type-registered-by-piaano) wins at equal order. The resolver remains delinked. |
 | Overlay 3 | 0x022078FC–0x02207A06, 0x022087B4–0x02208848 | Game | [Filter choices or scan both fields](../src/ov003/duel_choice_queue.c) and [resolve the effect value](../src/ov003/duel_choice_effect.c). |
-| Overlay 3 | 0x021B8E48–0x021B92A4 | Game | Resolve a field attribute and the winning order. The resolver remains delinked. |
+| Overlay 3 | 0x021B8E48–0x021B92A4 | Game | [Resolve field attributes](../src/ov003/duel_attribute_resolver.c) in one linked function of 1,116 bytes. |
 | Overlay 3 | 0x021B92A4–0x021B93A4 | Game | [Field attribute readers](../src/ov003/duel_field_attribute.c), mask and membership test. Four functions in 256 bytes. |
 | Overlay 3 | 0x021B8D78–0x021B8E48 | Game | [Field type readers](../src/ov003/duel_field_race.c), the mask and membership test. Four functions in 208 bytes. |
 | Overlay 3 | 0x021BE254–0x021BE2D8, 0x021C7CAC–0x021C7D10 | Game | The [handler](../src/ov003/duel_field_value.c) and [two producers](../src/ov003/duel_field_value_queue.c) of command 57 set or add to the effect value of a field slot. |
@@ -2040,7 +2040,15 @@ changes the value at this point, after recording the window reply.
 
 The [readers](../src/ov003/duel_field_attribute.c) pass NULL for the
 current attribute, pointer value 1 for the base attribute or a writable
-word for the winning order. With order zero, nonzero position and flag
+word for the field source's order. The [resolver](../src/ov003/duel_attribute_resolver.c)
+checks both players' zones 5 through 10 and keeps the greatest active
+order. It then follows the monster's effect list. For example, a
+Symphonic Warrior Drumss entry with an equal or greater order can
+replace the attribute while preserving the field order. The
+[priority edit](shift.md#prefer-the-earlier-field-attribute) changes
+only the first comparison.
+
+With order zero, nonzero position and flag
 bits 1, 6, 21 and 26 clear, the mask can add attributes by card ID.
 Doriado and Electrum each give 0x7A. Light and Darkness Dragon and
 Sphere of Chaos both give 0x06 despite different base attributes.

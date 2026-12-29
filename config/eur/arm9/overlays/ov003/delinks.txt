@@ -50,6 +50,10 @@ src/ov003/duel_field_race.c:
     complete
     .text       start:0x021b8d78 end:0x021b8e48
 
+src/ov003/duel_attribute_resolver.c:
+    complete
+    .text       start:0x021b8e48 end:0x021b92a4
+
 src/ov003/duel_field_attribute.c:
     complete
     .text       start:0x021b92a4 end:0x021b93a4

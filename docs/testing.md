@@ -300,11 +300,19 @@ table and AI references. For shared queue changes also run
 `python tools/check_last_turn.py build/eur`. These checks use ARM with
 prepared inputs. The Last Turn replay does not exercise Piaano.
 
+For changes limited to phase-button gestures or the slot 11 effect
+list head, run `python tools/check_phase_gestures.py build/eur/mod`.
+This runs the phase button loader, gesture and input playback cases
+from `check_transition.py`, including opposing effects of kinds 5
+and 6. Use the transition test for nested draw effects, HUD updates,
+phase changes, lesson frames or overlay loading.
+
 For [field attributes](shift.md#change-field-attributes), run
 `python tools/check_field_attribute.py build/eur/mod`. Use
 `--dark-only` or `--blue-wind` for the corresponding source edit.
-The ARM test checks 172 references, both sides of the field and
-phase rules 456 and 457. It supplies the field, DNA Transplant
+Use `--earliest` for the [field priority edit](shift.md#prefer-the-earlier-field-attribute).
+The ARM test checks 172 reader references, five external references
+to the resolver, both sides of the field and phase rules 456 and 457. It supplies the field, DNA Transplant
 declaration and signed AI summary. Pass additional link directories
 to check the same cases after shifting overlay 3 or 5.
 

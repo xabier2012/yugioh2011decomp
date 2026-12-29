@@ -307,7 +307,8 @@ typedef struct {
     /* 0x30B4 */ s32 activeSide;
     /* 0x30B8 */ u8 unk_30B8[0x30C8 - 0x30B8];
     /* 0x30C8 */ s32 phase;
-    /* 0x30CC */ u8 unk_30CC[0x312C - 0x30CC];
+    /* 0x30CC */ u8 unk_30CC[0x3128 - 0x30CC];
+    /* 0x3128 */ s32 unk_3128;
     /* 0x312C */ s32 queryType;
     /* 0x3130 */ s32 querySide;
     /* 0x3134 */ u32 queryAnswer;

@@ -5,6 +5,7 @@ from link_layout import MOVABLE_TEXT, move_resized_text, text_span
 
 LAYOUT = """        OV003_TEXT_START = .;
         duel_field_race.o(.text)
+        duel_attribute_resolver.o(.text)
         duel_field_attribute.o(.text)
         duel_slot_effect.o(.text)
         duel_field_transfer.o(.text)

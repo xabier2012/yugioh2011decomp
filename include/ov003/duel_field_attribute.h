@@ -3,6 +3,8 @@
 
 #include "types.h"
 
+// Pass NULL for the current attribute, (s32 *)1 for the base or storage for the field order.
+s32 Duel_ResolveFieldAttribute(s32 side, s32 zone, s32 *order);
 s32 Duel_GetFieldAttribute(s32 side, s32 zone);
 s32 Duel_GetFieldBaseAttribute(s32 side, s32 zone);
 u32 Duel_GetFieldAttributeMask(s32 side, s32 zone);

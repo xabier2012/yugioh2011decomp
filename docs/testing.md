@@ -410,6 +410,12 @@ For [the player's own equipment](formats/race.md#keep-the-players-equipment-in-t
 pass `--equipment-rom build/eur/pac/yugioh2011_eur.nds` to the story
 race and melonDS checks. Use stock parts, course, life and finish rules.
 
+For the [opening road](formats/race.md#boost-the-opening-road), compare
+`--surface stock` and `--surface opening` in `check_race_steering.py`.
+These check all course records before running the loader, including the
+terminators and the ordering of the driver routes. Use `--surface-link`
+in `check_melonds_race.py` to compare travel at two seconds.
+
 For [Turbo Jet](formats/race.md#change-turbo-jet-duration), use
 `tools/check_race_steering.py --jet stock` or `--jet disabled` with
 the matching link. The ARM check supplies contacts and tests both

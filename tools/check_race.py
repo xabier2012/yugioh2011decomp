@@ -194,7 +194,71 @@ def check_gimmicks(cpu, addresses, word, state, loaded, tables):
     return total
 
 
-def check_archive(root, archive, *, verify_points=False, first_course=None, locate=None, image=None):
+# Boost road, bit 2 trigger, argument at +0x78 and route at +0xA0.
+ROAD_ROUTES = {
+    3: [(1, 2, 3, (3, 4, 5)), (8, 9, 10, (10, 12)), (15, 16, None, (16, 17))],
+    4: [(7, 8, None, (8, 9))],
+}
+
+
+def check_driver_routes(cpu, addresses, course, word):
+    """Intercept the three helpers after the driver picks a route."""
+    driver = 0x022F0000
+    entries = addresses["data_ov029_0217deec"]
+
+    def road(index):
+        return entries + 0x6C * index if index is not None else 0
+
+    rows = ROAD_ROUTES.get(course, [])
+    if course == 1:
+        rows = [(None, 0, None, ())]  # The boost edit must not add a driver route.
+    for target, trigger, argument, path in rows:
+        cpu.mem_write(driver, bytes(0x800))
+        cpu.mem_write(driver + 4, struct.pack("<I", road(trigger)))
+        cpu.reg_write(UC_ARM_REG_R0, driver)
+        cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
+        cpu.reg_write(UC_ARM_REG_LR, 0x023F8000)
+        start = addresses["func_ov029_0216dd98"]
+        for helper, index in (("0216d50c", argument), ("0216d660", target), ("0216dc64", target)):
+            stop = 0x023F8000 if target is None else addresses["func_ov029_" + helper]
+            cpu.emu_start(start, stop, count=2000)
+            check("route stop", cpu.reg_read(UC_ARM_REG_PC), stop)
+            if target is None:
+                break
+            check("route driver", cpu.reg_read(UC_ARM_REG_R0), driver)
+            check("route argument", cpu.reg_read(UC_ARM_REG_R1), road(index))
+            start = cpu.reg_read(UC_ARM_REG_LR)
+            cpu.reg_write(UC_ARM_REG_R0, 0)
+        for i, index in enumerate((*path, None)):
+            check(f"course {course} road {trigger} route {i}", word(driver + 0x2F0 + 4 * i), road(index))
+
+
+def check_road_effects(word, table, entries, surface):
+    """Check list order and relocated pointers before the unbounded ARM list walks."""
+
+    def road(index):
+        return entries + 0x6C * index if index is not None else 0
+
+    for course in range(8):
+        record = table + 0x168 * course
+        rows = ROAD_ROUTES.get(course, [])
+        boosts = [row[0] for row in rows]
+        if course == 1 and surface == "opening":
+            boosts.append(0)
+        flags = {3: [12, 16], 4: [8]}.get(course, [])
+        expected = [0] * 90
+        expected[:len(boosts) + 1] = [*boosts, 0xFFFFFFFF]
+        expected[10:11 + len(flags)] = [*flags, 0xFFFFFFFF]
+        for i, (_, trigger, argument, path) in enumerate(rows):
+            expected[20 + i] = road(trigger)
+            expected[30 + i] = road(argument)
+            for j, index in enumerate(path):
+                expected[40 + 5 * i + j] = road(index)
+        for i, value in enumerate(expected):
+            check(f"course {course} effects +{4 * i:#x}", word(record + 4 * i), value)
+
+
+def check_archive(root, archive, *, verify_points=False, first_course=None, locate=None, image=None, surface=None):
     # The archive supplies only the data. Code and addresses must both
     # come from the selected link, even when overlays have moved.
     table = overlays((root / "yugioh2011_eur.nds").read_bytes())
@@ -255,6 +319,13 @@ def check_archive(root, archive, *, verify_points=False, first_course=None, loca
         cpu.hook_add(UC_HOOK_CODE, hook, begin=address, end=address)
     state = addresses["data_ov029_0217ded4"]
     entries = addresses["data_ov029_0217deec"]
+    if surface:
+        check_road_effects(word, addresses["gRaceRoadEffects"], entries, surface)
+        effects = {
+            1: {0: 1} if surface == "opening" else {},
+            3: {1: 1, 2: 4, 8: 1, 9: 4, 12: 2, 15: 1, 16: 6},
+            4: {7: 1, 8: 6},
+        }
     total = 0
     links = 0
     points = 0
@@ -278,6 +349,8 @@ def check_archive(root, archive, *, verify_points=False, first_course=None, loca
             count = race_road.row_count(raw)
             total += count
             entry = entries + 0x6C * index
+            if surface:
+                check(f"{path} flags", word(entry + 0x60), effects.get(course, {}).get(index, 0))
             check("first record", word(entry), ptr)
             check("last record", word(entry + 4), ptr + (count - 1) * 72)
             check("road record count", word(entry + 12), count)
@@ -296,6 +369,8 @@ def check_archive(root, archive, *, verify_points=False, first_course=None, loca
                 raise SystemExit(f"course {course} at {locate[1:]}: no road found")
             table_index, index = hit
             print(f"{root} at {locate[1:]}: {course:02}_{table_index:02} row {index}")
+        if surface:
+            check_driver_routes(cpu, addresses, course, word)
         if course == 1 and first_course:
             first_course(cpu, addresses, loaded)
     if verify_points:

@@ -118,7 +118,7 @@ def check_boosts(prepare, tick, read, write, strong):
     print(f"Booster I: first A 18, A+R {18 * factors[1]}, three uses of 300 updates")
 
 
-def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet):
+def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface):
     state = addr["gRaceState"]
     options = addr["data_ov029_02180180"]
     source = addr["data_020b6d90"]
@@ -288,6 +288,31 @@ def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet):
             store(frame + 0x3C, capacity)
         print(f"Beta Frame I: capacity {capacity}, load penalties and breakpoints OK")
 
+    def check_surface():
+        # Keep the loader's flags and the linked effect table intact.
+        prepare(10, 0)
+        store(context + 0x7424, 0)
+        for speed in (0, 0x7000, 0x7001):
+            active = surface == "opening" and speed <= 0x7000
+            store(driver + 0x1C0, speed)
+            store(driver + 0x758, 0)
+            store(driver + 0x764, 0)
+            call("Race_DispatchObjectContacts", context, 0)
+            expected = max(speed, 0x1000) if active else speed
+            expect("surface speed", word(driver + 0x1C0), expected)
+            expect("surface timer", word(driver + 0x758), 180 if active else 0)
+            expect("surface events", word(driver + 0x764), 0x2002 if active else 0)
+            if speed == 0:
+                tick(1)
+                expect("first A after contact", word(driver + 0x1C0), 0x1000 + 976 if active else 61)
+                expect("remaining duration", word(driver + 0x758), 179 if active else 0)
+            expect("life", word(driver + 0x540), 80)
+
+    if surface:
+        check_surface()
+        cpu.hook_del(hook)
+        return
+
     def check_jet():
         def read(offset):
             return word(driver + offset)
@@ -405,6 +430,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     edits = parser.add_mutually_exclusive_group()
+    edits.add_argument("--surface", choices=("stock", "opening"), help="expect stock roads or a boost on road 01_00")
     edits.add_argument("--jet", choices=("stock", "disabled"), help="expect Turbo Jet I contact boost of 360 or 0")
     edits.add_argument("--boost", choices=("stock", "strong"), help="check slot 5 with Booster I at 3x or 6x")
     edits.add_argument("--quick-start", action="store_true", help="expect KPC-200 first acceleration 0.03")
@@ -414,9 +440,11 @@ def main():
     for root in args.links:
         files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
         check = partial(check_steering, slow=args.slow, raised=args.raised_capacity,
-                        quick=args.quick_start, boost=args.boost, jet=args.jet)
-        check_archive(root, files[race_road.ARCHIVE], first_course=check)
-        if args.jet:
+                        quick=args.quick_start, boost=args.boost, jet=args.jet, surface=args.surface)
+        check_archive(root, files[race_road.ARCHIVE], first_course=check, surface=args.surface)
+        if args.surface:
+            print(f"{root} OK: {args.surface} road effects, route pointers and opening boost")
+        elif args.jet:
             print(f"{root} OK: road and type 9 contact boost, speed boundaries and life")
         elif args.boost:
             print(f"{root} OK: boost activation, steering, speed and expiry across 13 slot 5 IDs")

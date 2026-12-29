@@ -439,6 +439,27 @@ python tools/rename_symbol.py func_ov029_0217682c Race_CheckType9Contact
 python tools/rename_symbol.py func_ov029_02176908 Race_CheckType10Contact
 ```
 
+The [road effect table](formats/race.md#road-effects-and-driver-routes)
+covers 0x0217879C–0x021792DC in overlay 29. Keep its 15 pointer
+relocations to the road descriptors in BSS. Each descriptor starts at
+0x0217DEEC plus the zero-based road number times 0x6C. The table base
+has one load at 0x0215D180. Use the following pairs with
+`python tools/rename_symbol.py --map`.
+
+```text
+data_ov029_0217879c gRaceRoadEffects
+data_ov029_0217dfc4 gRaceRoad02
+data_ov029_0217e030 gRaceRoad03
+data_ov029_0217e09c gRaceRoad04
+data_ov029_0217e108 gRaceRoad05
+data_ov029_0217e24c gRaceRoad08
+data_ov029_0217e2b8 gRaceRoad09
+data_ov029_0217e324 gRaceRoad10
+data_ov029_0217e3fc gRaceRoad12
+data_ov029_0217e5ac gRaceRoad16
+data_ov029_0217e618 gRaceRoad17
+```
+
 ### 7. Long-jump `bl` relocations inside one function (verified)
 
 A Thumb `bl` that the compiler uses as a long jump inside a big function (fix 1) gets a

@@ -288,6 +288,68 @@ python tools/configure.py eur
 ninja sha1 mod pac-sha1
 ```
 
+## Boost the opening road
+
+To boost the start on road `01_00`, open
+[road_effects.c](../../src/ov029/road_effects.c). In `gRaceRoadEffects`,
+change only the entry marked `// 1` from `{{-1}, {-1}}` to
+`{{0, -1}, {-1}}`. Keep the original equipment, race script and PACs.
+The course number selects a record directly. Road 0 covers the whole
+first table of course 1, including the starting line.
+
+```sh
+ninja sha1
+python tools/check_race_steering.py build/eur --surface stock
+```
+
+Run those commands before the edit. After the edit, run
+
+```sh
+ninja mod
+python tools/check_race_steering.py build/eur/mod --surface opening
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur --surface-link build/eur/mod
+```
+
+The ARM check intercepts file reads, hardware math and the loaner flag.
+It loads all 42 roads, checks the effect lists and relocated pointers
+and runs the contact dispatcher on the first road with a supplied
+profile and no objects. From rest, the edit sets speed to 0x1000 and
+loads 180 updates. The next A input raises speed to 5072 instead of 61.
+At 0x7000 the timer still loads. At 0x7001 neither version triggers.
+[Turbo Jet](#change-turbo-jet-duration) can extend the timer.
+
+In melonDS the two runs use Toru's loaner and identical NitroFS files.
+With A held, the rider covered 5–6 minimap pixels by two seconds on
+the original road and 13 with the boost. Both life bars measured 14
+pixels. This comparison covers the start of course 1.
+
+Restore `{{-1}, {-1}}` for course 1, run `ninja mod sha1` and check
+`build/eur/mod` with `--surface stock`.
+
+### Road effects and driver routes
+
+Each 0x168-byte record starts with two lists of zero-based road
+indices. The loader at 0x0215CC44 sets bits 0 and 1 of the road flags
+at +0x60. Both lists require a final `-1` and have space for at most
+nine indices plus that terminator. Only use indices present on the
+chosen course. The third list uses pointers and ends in a null pointer.
+
+| Course | Bit 0 (boost) | Bit 1 | Bit 2 |
+| --- | --- | --- | --- |
+| 1, 2, 5, 6 | None | None | None |
+| 3 | 1, 8, 15 | 12, 16 | 2, 9, 16 |
+| 4 | 7 | 8 | 8 |
+
+Preserve list order on courses 3 and 4. At 0x0216DD98, a driver on a
+bit 2 road uses its list position to select the corresponding boost
+road, the pointer at +0x78 and a row of pointers at +0xA0. For example,
+course 3 road 9 selects boost road 8 and the row containing roads 10
+and 12. Each row needs a null terminator. The ARM test checks all four choices
+with a prepared driver. It intercepts the three downstream calls and
+supplies zero for the direction test. The complete driving behavior
+and the meaning of bit 1 remain open. Records 0 and 7 are empty and
+outside the six courses tested here.
+
 ## Change Turbo Jet duration
 
 In [turbo_jet.c](../../src/ov029/turbo_jet.c), edit the second entry

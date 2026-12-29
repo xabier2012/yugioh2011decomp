@@ -632,6 +632,7 @@ def main():
                        help="compare Turbo Jet I on a row 10 speed pad with the profile equipment script")
     edits.add_argument("--boost-roms", nargs=2, type=Path, metavar=("STOCK", "EDITED"),
                        help="compare Booster I with the profile equipment script in both ROMs")
+    edits.add_argument("--surface-link", type=Path, help="compare a boost on the first road with the original start")
     edits.add_argument("--acceleration-link", type=Path, help="compare KPC-200 launch acceleration")
     edits.add_argument("--capacity-link", type=Path, help="compare Beta Frame I load capacities 60 and 100")
     edits.add_argument("--steering-link", type=Path, help="compare stock and slower Beta Frame I steering")
@@ -698,8 +699,8 @@ def main():
         check(args.emulator, args.link, base, 1, slow=False)
         check(args.emulator, args.steering_link, edited, 1, slow=True)
         return
-    if args.acceleration_link or args.capacity_link or args.speed_link:
-        link = args.acceleration_link or args.capacity_link or args.speed_link
+    link = args.surface_link or args.acceleration_link or args.capacity_link or args.speed_link
+    if link:
         edited = link / base.name
         expect("unchanged NitroFS", pac.nitrofs_files(edited.read_bytes()) == files, True)
         original_run, edited_run = [], []

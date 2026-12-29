@@ -20,7 +20,6 @@ extern DuelAIRuleCallback func_ov005_02310c80;
 extern DuelAIRuleCallback func_ov005_02310ca9_unk;
 extern DuelAIRuleCallback func_ov005_02310cd1_unk;
 extern DuelAIRuleCallback func_ov005_02310ce1_unk;
-extern DuelAIRuleCallback func_ov005_02310d3c;
 extern DuelAIRuleCallback func_ov005_02310e45_unk;
 extern DuelAIRuleCallback func_ov005_02310e6d_unk;
 extern DuelAIRuleCallback func_ov005_02310e95_unk;

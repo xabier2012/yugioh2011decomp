@@ -7823,6 +7823,39 @@ checks do not cover trap activation or resolution in a live duel.
 Remove the block, run `ninja sha1 mod` and repeat the test without
 `--skip-call`.
 
+#### Let Prime Material Falcon check its zone
+
+Set `DUEL_AI_FALCON_ZONE_CHECK` to 1 in
+[duel_ai_prime_material.c](../src/ov005/duel_ai_prime_material.c).
+When the score difference is zero and the usual response check fails
+against an opposing candidate, Falcon now gets the same extra check
+as Dragon. The other candidate's mask must include the responding
+card's zone. Both cards still have to pass the final check.
+
+```sh
+ninja mod
+python tools/check_field_delta.py build/eur/mod --falcon-zone
+```
+
+[The ARM test](../tools/check_field_delta.py) places the responding
+candidate in zone 2 on side 1 and uses an opposing Thousand-Eyes Idol
+candidate in stack slot 4. Both primary scores are zero. Bit 18 selects
+the responder's zone. In this example bit 27 lets the final check pass.
+
+| Idol mask | Dragon before → after | Falcon before → after |
+| --- | --- | --- |
+| Bits 18 and 27 | 1 → 1 | 0 → 1 |
+| Only bit 18 | 0 → 0 | 0 → 0 |
+| Only bit 27 | 0 → 0 | 0 → 0 |
+| Bits 19 and 27 | 0 → 0 | 0 → 0 |
+
+The test observes the [rule and mask calls](code_progress.md#ai-field-scores)
+with supplied candidates and scores. It does not play out a duel.
+To combine this change with the [score edit](#break-field-score-ties-at-minus-one),
+enable both options and pass both `--falcon-zone` and `--break-minus-one`.
+Restore both defines to 0, run `ninja sha1 mod` and repeat the check
+without flags.
+
 #### Break field score ties at minus one
 
 In [duel_ai_field_delta.c](../src/ov005/duel_ai_field_delta.c), set

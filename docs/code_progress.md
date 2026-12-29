@@ -185,6 +185,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x022DC804–0x022DC870, 0x022F0524–0x022F05C0 | Game | [AI battle predictions](#ai-battle-predictions). Five result helpers and the battle preview link from C, 258 bytes plus six alignment bytes. |
 | Overlay 5 | 0x02351484–0x02351508 | Game | [AI revival preview](#ai-revival-preview). Two functions in 132 bytes including alignment. |
 | Overlay 5 | 0x023830F4–0x023832B4 | Game | [Field score refresh](../src/ov005/duel_ai_field_refresh.c). One function in 448 bytes. |
+| Overlay 5 | 0x0232AF40–0x0232AFD0, 0x02358008–0x02358040 | Game | [Prime Material rule and candidate masks](#ai-field-scores). Two functions in 200 bytes. |
 | Overlay 5 | 0x0235125C–0x02351294 | Game | [Field score difference](../src/ov005/duel_ai_field_delta.c). One function in 56 bytes. |
 | Overlay 5 | 0x023511FC–0x0235125C | Game | [AI field scores](#ai-field-scores). Two signed readers in 96 bytes. |
 | Overlay 5 | 0x0232D878–0x0232D8FA | Game | [Gozen Match and Battle of the Elements](../src/ov005/duel_ai_gozen.c) count distinct attributes on one side. |
@@ -2271,11 +2272,21 @@ the current score. On a tie at −2 it reads the secondary score
 and then subtracts the initial secondary value. The [tie option](shift.md#break-field-score-ties-at-minus-one)
 also covers −1.
 
-Rows 68 and 69 of `data_ov005_02392e4c` use the callback at 0x0232AF40.
+Rows 68 and 69 of `data_ov005_02392e4c` use
+[DuelAI_CheckPrimeMaterial](../src/ov005/duel_ai_prime_material.c).
 It reads the difference for the candidate's side XOR its side flag.
 A positive difference returns 0 immediately. A negative one leads
 to a further check at 0x02315878. At zero, two candidates on the
-same side return 0 and opposing candidates require more checks.
+same side return 0. For opposing candidates the rule first calls
+0x02310D3C. If that fails, Dragon can still reach the final check
+when its physical zone is in the other candidate's mask. The
+[Falcon option](shift.md#let-prime-material-falcon-check-its-zone) extends this path to Falcon.
+
+[DuelAI_GetCandidateFieldMask](../src/ov005/duel_ai_candidate_mask.c)
+compares the supplied address with 16 candidate addresses starting
+at 0x0229A7FC, spaced 36 bytes apart. A match at index `i` selects
+the word at 0x0229DEAC + 0x262E8 + 4 × `i`. A copy of the same
+candidate outside the array returns zero.
 
 [Change the copy step](shift.md#keep-the-higher-field-score-after-one-pass)
 to alter the cached primary score, or [adjust the reader](shift.md#treat-small-positive-field-scores-as-neutral)

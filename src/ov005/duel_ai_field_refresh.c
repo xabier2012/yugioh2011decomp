@@ -10,7 +10,6 @@ typedef struct {
     BOOL reevaluate;
 } DuelAIRefreshState;
 
-extern DuelAICandidate data_ov003_0229a7fc[];
 extern u8 data_ov003_022c3dac[];
 extern u8 data_ov003_022c3f6c[];
 extern DuelAIRefreshState data_ov003_022c412c;

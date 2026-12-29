@@ -2592,6 +2592,35 @@ adds 44 bytes to the unit. Its entries move to 0x023914B8 and
 [The deal check](../tools/check_salida.py) decodes all 77 linked
 calls and checks 42 callback pointers against the new entry points.
 
+### Prime Material rule and candidate masks in overlay 5
+
+The Thumb callback ends with a return at 0x0232AFC8, a padding
+instruction and the Dragon CID 0x1D8F at 0x0232AFCC. The next
+callback starts at 0x0232AFD0. Replace the inferred size with 0x90.
+
+```sh
+python tools/dsd_fix.py merge-function ov005 0x0232af40 0x0232afd0
+python tools/rename_symbol.py func_ov005_0232af40 DuelAI_CheckPrimeMaterial
+python tools/rename_symbol.py func_ov005_02358008 DuelAI_GetCandidateFieldMask
+```
+
+Keep the two Thumb pointers at 0x02393070 and 0x02393078 and the
+call to the score difference at 0x0232AF50. Decode the original
+Thumb BL pairs at halfword offsets. Add the following `thumb_call`
+records in [overlay 5](../config/eur/arm9/overlays/ov005/relocs.txt)
+with owner `overlay(5)`.
+
+| Target | Additional call sites |
+| --- | --- |
+| 0x02310D3C | 0x0232AF84 |
+| 0x02315878 | 0x0232AFBA |
+| 0x02358008 | 0x023154CA, 0x02316206, 0x023163AE, 0x0231D1B0, 0x02329D46, 0x0232AF98, 0x0232BDF4, 0x0233BDDE, 0x02379806, 0x0238F426 |
+
+The eleventh mask call at 0x023532C2 was already recorded.
+The [Falcon edit](shift.md#let-prime-material-falcon-check-its-zone) grows the callback
+from 144 to 152 bytes and moves it to 0x023914B8 in the mod link.
+Check both table pointers and locate the outgoing calls by destination.
+
 ### Field score difference in overlay 5
 
 The gap after the two score readers contains a Thumb entry at

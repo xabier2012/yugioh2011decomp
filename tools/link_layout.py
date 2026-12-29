@@ -105,6 +105,7 @@ MOVABLE_TEXT = {
     "duel_ai_battle_result.o": ("OV005", 0x6C),
     "duel_ai_battle_preview.o": ("OV005", 0x9C),
     "duel_ai_effect_mode.o": ("OV005", 0x40),
+    "duel_ai_prime_material.o": ("OV005", 0x90),
     "duel_ai_selection.o": ("OV005", 0x1F4),
     "duel_ai_effect_targets.o": ("OV005", 0x1D4),
     "duel_ai_field_score.o": ("OV005", 0x60),
@@ -112,6 +113,7 @@ MOVABLE_TEXT = {
     "duel_ai_battle_mask.o": ("OV005", 0x17C),
     "duel_ai_field_preview.o": ("OV005", 0x84),
     "duel_ai_attack_targets.o": ("OV005", 0x8C),
+    "duel_ai_candidate_mask.o": ("OV005", 0x38),
     "duel_ai_field_refresh.o": ("OV005", 0x1C0),
     "duel_ai_attribute_rank.o": ("OV005", 0xCC),
 }

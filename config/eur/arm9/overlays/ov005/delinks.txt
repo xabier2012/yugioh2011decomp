@@ -43,6 +43,10 @@ src/ov005/duel_ai_rivalry.c:
     complete
     .text       start:0x02320b38 end:0x02320bbc
 
+src/ov005/duel_ai_prime_material.c:
+    complete
+    .text       start:0x0232af40 end:0x0232afd0
+
 src/ov005/duel_ai_gozen.c:
     complete
     .text       start:0x0232d878 end:0x0232d8fc
@@ -82,6 +86,10 @@ src/ov005/duel_ai_field_preview.c:
 src/ov005/duel_ai_attack_targets.c:
     complete
     .text       start:0x02352638 end:0x023526c4
+
+src/ov005/duel_ai_candidate_mask.c:
+    complete
+    .text       start:0x02358008 end:0x02358040
 
 src/ov005/duel_ai_primary_defense.c:
     complete

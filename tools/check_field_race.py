@@ -119,15 +119,21 @@ def check_score_calls(m):
         0x0235120C: m.addr["DuelAI_GetFieldScore"] + 0x10,
         0x0235123C: m.addr["DuelAI_GetSecondaryFieldScore"] + 0x10,
     }
-    # The comparison moves separately when its tie policy changes.
-    start = m.addr["DuelAI_GetFieldScoreDelta"]
-    for original, reader in ((0x0235126E, "DuelAI_GetFieldScore"), (0x02351280, "DuelAI_GetSecondaryFieldScore")):
-        calls = [pc for pc in range(start, start + 0x38, 2)
+    # Each caller can move independently or change its instruction offsets.
+    for original, caller, size, target in (
+        (0x0235126E, "DuelAI_GetFieldScoreDelta", 0x38, "DuelAI_GetFieldScore"),
+        (0x02351280, "DuelAI_GetFieldScoreDelta", 0x38, "DuelAI_GetSecondaryFieldScore"),
+        (0x0232AF50, "DuelAI_CheckPrimeMaterial", 0x90, "DuelAI_GetFieldScoreDelta"),
+        (0x0232AF98, "DuelAI_CheckPrimeMaterial", 0x90, "DuelAI_GetCandidateFieldMask"),
+    ):
+        start = m.addr[caller]
+        calls = [pc for pc in range(start, start + size, 2)
                  if m.word(pc) & 0xF800F800 == 0xF800F000
-                 and destination("thumb_call", pc, m.word(pc)) == m.addr[reader]]
-        expect(f"delta calls to {reader}", len(calls), 1)
+                 and destination("thumb_call", pc, m.word(pc)) == m.addr[target]]
+        expect(f"{caller} calls to {target}", len(calls), 1)
         moved[original] = calls[0]
     for target, name, count in (
+        (0x02358008, "DuelAI_GetCandidateFieldMask", 11),
         (0x0235125C, "DuelAI_GetFieldScoreDelta", 6),
         (0x023511FC, "DuelAI_GetFieldScore", 239),
         (0x0235122C, "DuelAI_GetSecondaryFieldScore", 12),

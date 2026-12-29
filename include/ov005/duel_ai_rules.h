@@ -34,6 +34,7 @@ struct DuelAIRule {
     /* 0x4 */ DuelAIRuleCallback *callback;
 }; // size 8
 
+extern DuelAICandidate data_ov003_0229a7fc[];
 extern const DuelAIRule gDuelAIMainRules[1240];
 
 s32 DuelAI_GetEffectArgument(const DuelAICandidate *card);
@@ -51,6 +52,9 @@ s32 DuelAI_GetFieldScore(s32 side);
 s32 DuelAI_GetSecondaryFieldScore(s32 side);
 s32 DuelAI_GetFieldScoreDelta(s32 side);
 
+u32 DuelAI_GetCandidateFieldMask(const DuelAICandidate *card);
+extern DuelAIRuleCallback func_ov005_02310d3c;
+extern DuelAIRuleCallback DuelAI_CheckPrimeMaterial;
 extern DuelAIRuleCallback DuelAI_CheckRivalry;
 extern DuelAIRuleCallback DuelAI_CheckGozenMatch;
 extern DuelAIRuleCallback DuelAI_HasEnoughEffectTargets;

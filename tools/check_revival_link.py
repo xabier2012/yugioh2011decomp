@@ -29,7 +29,12 @@ TARGET = 0
 LINK = "Duel_HasFieldLink"
 COUNT = "Duel_CountFieldLinks"
 KIND = "Duel_GetFieldLinkKind"
-RETURN_ACTION = "func_ov003_0219dc4c"
+FIELD_ACTION = "func_ov003_0219dc4c"
+HAND_ACTION = 3
+DECK_ACTION = 4
+HAND_RETURN = "Duel_QueueHandReturnAction"
+DECK_RETURN = "Duel_QueueDeckReturnAction"
+DECK_MASK = "Duel_QueueFieldMaskToDeck"
 DESTROY = "Duel_QueueTargetDestruction"
 SEND = "Duel_QueueTargetToGraveyard"
 
@@ -72,6 +77,44 @@ def check_reader(m, keep):
     expect("first node", m.call(LINK, 1, 6, 1, 3), 1)
 
 
+def check_returns(m, deck_call):
+    for site, name in ((0x0219DE3A, HAND_RETURN), (0x0219DEE4, DECK_RETURN), (0x02264F9E, DECK_MASK)):
+        call = m.word(site)
+        expect(f"{name} BL", call & 0xF800F800, 0xF800F000)
+        expect(f"{name} caller", destination("thumb_call", site, call), m.addr[name])
+    expect("hand action relocated", m.addr[HAND_RETURN] != 0x021CF538, deck_call)
+    expect("deck action unchanged", m.addr[DECK_RETURN], 0x021CF5C8)
+    selection = m.addr["gDuelFieldSelection"]
+    mask = m.players + 0x167C
+
+    # Distinguish the CID in the slot from the source passed to the action.
+    for card, cid, source_slot in ((CALL_OF_THE_HAUNTED, SABER_BEETLE, 0), (MONSTER_REBORN, CALL_OF_THE_HAUNTED, 5)):
+        m.store(slot(m, 1, SOURCE), card | 1 << 14)
+        for action in (HAND_RETURN, DECK_RETURN):
+            m.store(mask, 1)
+            m.store(selection + 24, 0)
+            m.call(action, 1, SOURCE, 0, cid)
+            to_deck = action == DECK_RETURN or (deck_call and card == CALL_OF_THE_HAUNTED)
+            source = struct.pack("<HBBB31x", cid, 1, source_slot, 0x24)
+            expect("action source", m.cpu.mem_read(selection + 0x20, 36), source)
+            expect("action mask", m.word(mask), 1 | (1 << (16 + SOURCE)))
+            expect("action pending", m.word(selection + 24), 1)
+            expect("action destination", m.word(selection + 0x44), 13 if to_deck else 11)
+            expect("action flags", m.word(selection + 0x48), 0)
+
+    entry = m.addr["data_ov003_0229a7fc"]
+    record = struct.pack("<H", CALL_OF_THE_HAUNTED) + bytes(range(2, 36))
+    m.cpu.mem_write(entry, record)
+    m.store(mask, 0)
+    m.store(selection + 24, 0)
+    m.call(DECK_MASK, entry, 0x200001)
+    expect("mask source", m.cpu.mem_read(selection + 0x20, 36), record)
+    expect("two slots", m.word(mask), 0x200001)
+    expect("mask pending", m.word(selection + 24), 1)
+    expect("mask destination", m.word(selection + 0x44), 13)
+    expect("mask flags", m.word(selection + 0x48), 0)
+
+
 def trap_instance(m):
     # Reuse a spare deck serial and update its registry entry together with the CID.
     index = m.word(m.players + 16) - 1
@@ -89,7 +132,12 @@ def hand(m, side):
     return [m.word(player + 0x124 + 4 * i) for i in range(m.word(player + 12))]
 
 
-def check_case(m, source, zone, method, keep, *, replaced=False):
+def deck(m, side):
+    player = m.players + side * 0xB3C
+    return [m.word(player + 0x304 + 4 * i) for i in range(m.word(player + 16))]
+
+
+def check_case(m, source, zone, method, keep, *, replaced=False, deck_call=False):
     entry = m.addr["data_ov003_0229a7fc"]
     context = m.addr["data_ov003_0229a9fc"]
     row = m.addr["data_ov003_02275c04"] + EFFECT_ROWS[source] - 0x02275C04
@@ -126,13 +174,20 @@ def check_case(m, source, zone, method, keep, *, replaced=False):
 
     cards = {TARGET: monster, SOURCE: trap}
     own, rival = hand(m, 0), hand(m, 1)
-    if method == RETURN_ACTION:
-        # Action 3 returns the selected card. Only the trap can take the other card with it.
-        m.call(RETURN_ACTION, 0, zone, 0, 3, limit=5000000)
-        expect("return destination", m.word(m.addr["gDuelFieldSelection"] + 0x44), 11)
-        expect("return flags", m.word(m.addr["gDuelFieldSelection"] + 0x48), 0)
-        expected = [(63, zone * 2, 342, 1)]
-        own.append(cards[zone] | 0x80000)
+    cards_left, other_deck = deck(m, 0), deck(m, 1)
+    if method in (HAND_ACTION, DECK_ACTION):
+        m.call(FIELD_ACTION, 0, zone, 0, method, limit=5000000)
+        to_deck = method == DECK_ACTION or (deck_call and zone == SOURCE)
+        selection = m.addr["gDuelFieldSelection"]
+        expect("return destination", m.word(selection + 0x44), 13 if to_deck else 11)
+        expect("return flags", m.word(selection + 0x48), 0)
+        expect("return source", m.cpu.mem_read(selection + 0x20, 36), struct.pack("<HBBB31x", 0, 1, 5, 0x24))
+        expected = [(63, zone * 2, 26 if to_deck else 342, 1)]
+        returned = cards[zone] | 0x80000
+        if to_deck:
+            cards_left.insert(0, returned)
+        else:
+            own.append(returned)
         grave = [TARGET] if linked and zone == SOURCE and not keep else []
     else:
         m.call(method, entry, 0, zone, limit=5000000)
@@ -149,6 +204,8 @@ def check_case(m, source, zone, method, keep, *, replaced=False):
     expect("transfer mask", m.word(m.players + 0x167C), 0)
     expect("hand", hand(m, 0), own)
     expect("other hand", hand(m, 1), rival)
+    expect("deck order", deck(m, 0), cards_left)
+    expect("other deck", deck(m, 1), other_deck)
     expect("graveyard", active_graveyard(m), [cards[z] | 0x100000 for z in grave])
     expect("other graveyard", m.word(m.players + 0xB3C + 20), 0)
     for z, card in cards.items():
@@ -159,7 +216,7 @@ def check_case(m, source, zone, method, keep, *, replaced=False):
     expect("field stable", m.call("func_ov003_02248154", limit=5000000), 0)
 
 
-def check_link(root, deal, keep):
+def check_link(root, deal, keep, deck_call):
     rom = (root / "yugioh2011_eur.nds").read_bytes()
     _, recorder, decks = prepare_encounter(root, pac.nitrofs_files(rom), NARUMI, NARUMI.stem, first=1, seed=deal.seed)
 
@@ -168,23 +225,26 @@ def check_link(root, deal, keep):
         m.decide(decks, deal, local=True)
         return m
 
-    check_reader(fresh(), keep)
-    for method in (RETURN_ACTION, DESTROY, SEND):
+    probe = fresh()
+    check_reader(probe, keep)
+    check_returns(probe, deck_call)
+    for method in (HAND_ACTION, DECK_ACTION, DESTROY, SEND):
         for zone in (SOURCE, TARGET):
-            check_case(fresh(), CALL_OF_THE_HAUNTED, zone, method, keep)
+            check_case(fresh(), CALL_OF_THE_HAUNTED, zone, method, keep, deck_call=deck_call)
     check_case(fresh(), CALL_OF_THE_HAUNTED, SOURCE, DESTROY, keep, replaced=True)
     check_case(fresh(), MONSTER_REBORN, TARGET, DESTROY, keep)
-    print(f"{root} OK: 7 callers, 64 flag cases, 40 IDs and 8 summons, keep monster={keep}")
+    print(f"{root} OK: 10 callers, 64 flag cases, 40 IDs and 10 summons, keep monster={keep}, deck Call={deck_call}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--keep-monster", action="store_true", help="expect Call's removal to leave the monster")
+    parser.add_argument("--deck-call", action="store_true", help="expect action 3 to put Call back in the deck")
     args = parser.parse_args()
     deal = next(d for d in DEALS if d.seed == 44967)
     for root in args.links:
-        check_link(root, deal, args.keep_monster)
+        check_link(root, deal, args.keep_monster, args.deck_call)
 
 
 if __name__ == "__main__":

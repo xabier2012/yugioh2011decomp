@@ -362,8 +362,10 @@ For [Call's link and removal rule](shift.md#keep-the-monster-when-call-leaves-th
 use `python tools/check_revival_link.py build/eur/mod` and add
 `--keep-monster` only after editing the table. Use `build/eur/shift-ov003`
 to check the original table at its displaced address. The same run
-checks both return-to-hand directions via field action 3, the exact
-cards in both hands and the remaining link count. A transfer to
+checks both return directions for field actions 3 and 4, both hands,
+both deck orders and the remaining link count. Add `--deck-call` for
+the [hand action edit](shift.md#return-call-to-the-deck-in-field-action-3).
+It can run together with `--keep-monster`. A transfer to
 destination 11 with the graveyard helper's flags gives different results.
 
 For the [AI revival preview](shift.md#skip-one-revival-in-the-ai-preview),

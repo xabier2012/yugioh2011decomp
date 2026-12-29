@@ -6368,7 +6368,7 @@ python tools/check_destruction.py build/eur/mod --return-target
 ```
 
 The edited unit grows from 176 to 212 bytes. The [ARM check](../tools/check_destruction.py)
-follows 139 fixed calls and checks the callback pointers in four
+follows 138 fixed calls and the hand action's transfer call. It checks the callback pointers in four
 tables and the AI overlay. It checks the pending request for Typhoon,
 Breaker and a multiple-target effect (CID 8977). A replaced instance
 must be skipped. With two choices the single-target path uses only the
@@ -7532,6 +7532,70 @@ link is cleared. The other hand stays intact. The test supplies the
 action directly. It does not activate the trap in a live duel.
 
 Restore the fifth entry and run `ninja sha1 mod`.
+
+#### Return Call to the deck in field action 3
+
+Field action 3 normally returns a card to the hand. Action 4 returns
+it to the deck. To redirect only Call of the Haunted in action 3, edit
+[duel_hand_return.c](../src/ov003/duel_hand_return.c). The dispatcher
+at 0x0219DC4C supplies a source CID of zero. Read the selected field
+slot to identify the card.
+
+Start with the unmodified removal list and run the control.
+
+```sh
+ninja mod
+python tools/check_revival_link.py build/eur/mod
+```
+
+Add these lines after the card header.
+
+```c
+#include "variables.h"
+
+#define CALL_OF_THE_HAUNTED 0x137D
+```
+
+After the local `DuelEffectSource source = { 0 };` declaration, add
+
+```c
+    s32 target = gDuelState.players[side & 1].field[slot].cid;
+    s32 destination = target == CALL_OF_THE_HAUNTED ? FIELD_TO_DECK : FIELD_TO_HAND;
+```
+
+Change the final call to `Duel_QueueFieldTransfer(&source, mask, destination, 0);`.
+Keep the flags at zero.
+
+```sh
+ninja mod
+python tools/check_revival_link.py build/eur/mod --deck-call
+python tools/check_destruction.py build/eur/mod
+```
+
+The hand action grows from 74 to 128 bytes and moves to 0x0226C210.
+The original 76-byte aligned span stays empty. The [deck action](../src/ov003/duel_deck_return.c)
+remains at 0x021CF5C8. The ARM check follows the selected instance
+through command 63. It appears at index zero of the deck, preserving
+the order of the other cards. Saber Beetle still goes to the graveyard.
+Choosing Saber Beetle instead returns it to the hand and leaves Call
+in play. Action 4 still returns either card to the deck.
+
+The destination and the [removal list](#keep-the-monster-when-call-leaves-the-field)
+can change independently. Apply both edits and run
+
+```sh
+ninja mod
+python tools/check_revival_link.py build/eur/mod --deck-call --keep-monster
+```
+
+Now Call returns to the deck and Saber Beetle stays on the field
+without a link. With the list edit alone, action 3 returns Call to
+the hand and action 4 puts it in the deck. Both leave Saber Beetle
+in play. The test supplies field actions after a prepared summon.
+It does not cover live activation or other effects that queue a
+transfer directly.
+
+Restore both files and run `ninja sha1 mod`.
 
 #### Prefer Grasschopper for Call of the Haunted
 

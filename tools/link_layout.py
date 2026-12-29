@@ -88,6 +88,7 @@ MOVABLE_TEXT = {
     "duel_slot_effect.o": ("OV003", 0x78),
     "duel_field_transfer.o": ("OV003", 0x5C),
     "duel_target_transfer.o": ("OV003", 0x98),
+    "duel_hand_return.o": ("OV003", 0x4C),
     "duel_field_targets.o": ("OV003", 0x30),
     "duel_destruction.o": ("OV003", 0xB0),
     "duel_destruction_callbacks.o": ("OV003", 0x18),

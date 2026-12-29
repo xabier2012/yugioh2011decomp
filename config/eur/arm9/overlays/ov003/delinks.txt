@@ -110,6 +110,14 @@ src/ov003/duel_target_transfer.c:
     complete
     .text       start:0x021cf374 end:0x021cf40c
 
+src/ov003/duel_hand_return.c:
+    complete
+    .text       start:0x021cf538 end:0x021cf584
+
+src/ov003/duel_deck_return.c:
+    complete
+    .text       start:0x021cf5bc end:0x021cf614
+
 src/ov003/duel_effect_source.c:
     complete
     .text       start:0x021d2ad8 end:0x021d2b1c

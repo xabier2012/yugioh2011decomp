@@ -21,5 +21,8 @@ void Duel_QueueTargetToGraveyard(DuelEffectSource *source, s32 side, s32 slot);
 void Duel_QueueTargetDestruction(DuelEffectSource *source, s32 side, s32 slot);
 void Duel_QueueTargetToDeck(DuelEffectSource *source, s32 side, s32 slot);
 void Duel_QueueFieldSlotToGraveyard(DuelEffectSource *source, s32 side, s32 slot);
+void Duel_QueueHandReturnAction(s32 side, s32 slot, s32 sourceSideXor, s32 cid);
+void Duel_QueueFieldMaskToDeck(DuelEffectSource *source, u32 mask);
+void Duel_QueueDeckReturnAction(s32 side, s32 slot, s32 sourceSideXor, s32 cid);
 
 #endif // OV003_DUEL_FIELD_TRANSFER_H

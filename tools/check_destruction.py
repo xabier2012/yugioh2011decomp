@@ -1,6 +1,7 @@
 """Check destruction callbacks, direct callers and the resulting field transfers in ov003."""
 
 import argparse
+import re
 import struct
 from pathlib import Path
 
@@ -13,14 +14,13 @@ from check_shift import EFFECT_TABLES, destination, overlays, word
 
 SINGLE = "Duel_ResolveSingleDestruction"
 MULTIPLE = "Duel_ResolveMultipleDestruction"
-# Calls from the two table callbacks move with their unit. All other
-# callers here stay at their original offsets from the start of ov003.
+# Calls from resizable units can move. Track the hand action separately.
 CALLS = {
     # Fixed callers of the transfer queue and its four wrappers. Omit calls
     # from the two resizable target and destruction units.
     "Duel_QueueFieldTransfer": (
         0x021CDDFA, 0x021CDE3C, 0x021CF316, 0x021CF352, 0x021CF434, 0x021CF448, 0x021CF4AC, 0x021CF4FC,
-        0x021CF51E, 0x021CF532, 0x021CF57A, 0x021CF58A, 0x021CF59E, 0x021CF5B4, 0x021CF5C2, 0x021CF60A,
+        0x021CF51E, 0x021CF532, 0x021CF58A, 0x021CF59E, 0x021CF5B4, 0x021CF5C2, 0x021CF60A,
         0x021CF64A, 0x021CF682, 0x021CF6B0, 0x021CF6C8, 0x021CF6D8, 0x021CF722, 0x021CF73A, 0x021CF754,
         0x021CF762, 0x021CF774, 0x021CF796, 0x021E9F34, 0x0220983A, 0x0220DC7C, 0x02214B20, 0x02215B46,
         0x02217AFE, 0x0221A322, 0x02221286, 0x0222135E, 0x02221FEA, 0x0222AA7E, 0x0222D00A, 0x02230D1C,
@@ -56,7 +56,26 @@ CALLS = {
 }
 
 
+def check_hand_call(root, duel):
+    """Find the transfer call even when the hand action grows and moves."""
+    name = "Duel_QueueHandReturnAction"
+    start = duel.addr[name]
+    symbols = (root / "arm9.o.xMAP").read_text(encoding="utf-8", errors="replace")
+    sizes = re.findall(rf"^\s*{start:08X} ([0-9A-F]{{8}}) \.text\s+{name}\s", symbols, re.MULTILINE)
+    expect("hand action range", len(sizes), 1)
+    target = duel.addr["Duel_QueueFieldTransfer"]
+    calls = []
+    for pc in range(start, start + int(sizes[0], 16) - 3, 2):
+        call = duel.word(pc)
+        if call & 0xF800F800 == 0xF800F000 and destination("thumb_call", pc, call) == target:
+            calls.append(pc)
+    expect("hand action transfer call", len(calls), 1)
+    if start == 0x021CF538:
+        expect("original transfer site", calls[0], 0x021CF57A)
+
+
 def check_links(root, duel, modules):
+    check_hand_call(root, duel)
     for name, sites in CALLS.items():
         for site in sites:
             address = modules["ov003"][1] + site - 0x02141700
@@ -172,7 +191,7 @@ def main():
         check_queue(duel, args.banish_target)
         check_transfers(duel, args.return_target, args.banish_target)
         target = "banish" if args.banish_target else "hand" if args.return_target else "graveyard"
-        print(f"{root} destruction OK: 206 effect rows, {sum(map(len, CALLS.values()))} fixed calls, Typhoon {target}")
+        print(f"{root} destruction OK: 206 effect rows, {sum(map(len, CALLS.values()))} fixed calls plus hand action, Typhoon {target}")
 
 
 if __name__ == "__main__":

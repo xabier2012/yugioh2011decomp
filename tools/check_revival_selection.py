@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pac
 from check_deck_redirect import NARUMI, prepare_encounter
-from check_display_cells import expect
+from check_display_cells import ARGS, expect
 from check_dragon_ravine import observe_scores
 from check_duel_ai import DEALS, Decision
 from check_field_preview import (
@@ -19,6 +19,7 @@ from check_field_preview import (
     take,
 )
 from check_field_race import place
+from check_field_value import slot
 from check_last_turn import instance
 from check_shift import (
     EFFECT_TABLES,
@@ -28,6 +29,7 @@ from check_shift import (
     destination,
     overlays,
 )
+from unicorn import UC_HOOK_CODE
 
 GRASSCHOPPER = 0x1C1F
 ATTACK = {SABER_BEETLE: 2400, GRASSCHOPPER: 2350}
@@ -100,10 +102,98 @@ def check_request(m, entry, response, job, source, cards, scores, bonus):
     return winner
 
 
+def preview_placement(m, source, card, graveyard):
+    """Observe the temporary field inside the second evaluation, before it rolls back."""
+    before = bytearray(m.cpu.mem_read(m.players, 2 * 0xB3C))
+    placements = []
+
+    def observe(cpu, *_):
+        side, zone, mode, effect = (cpu.reg_read(reg) for reg in ARGS[:4])
+        placements.append((side, zone, mode, effect, m.word(slot(m, 0, 3))))
+        expect("preview graveyard", active_graveyard(m)[:len(graveyard)], graveyard)
+
+    pc = m.addr["func_ov005_02307c38"]
+    hook = m.cpu.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc)
+    try:
+        m.call("DuelAI_RefreshFieldScores", 1, limit=18000000)
+    finally:
+        m.cpu.hook_del(hook)
+    mode = 0 if source == CALL_OF_THE_HAUNTED else 0xFFFFFFFF
+    expect("temporary placement", placements, [(0, 3, mode, source, card)])
+    if source == MONSTER_REBORN:
+        # The temporary spell remains in the first inactive slot.
+        struct.pack_into("<I", before, 0x55C + 4 * len(graveyard), 0x14800000 | source)
+    expect("preview rollback", m.cpu.mem_read(m.players, len(before)) == before, True)
+
+
+def active_graveyard(m):
+    count = m.word(m.players + 20)
+    return [m.word(m.players + 0x55C + 4 * i) for i in range(count)]
+
+
+def check_transfer(events, card, graveyard):
+    # Command 40 moves the chosen instance to the end of the active graveyard.
+    tag = instance(card)
+    index = len(graveyard) - 1
+    expect("last graveyard instance", graveyard and graveyard[index], card)
+    expect("transfer and placement", events, [
+        (26, 0x20000 | tag, 0x401C | index << 6, 0x4000),
+        (57, 0x4000, tag, 0),
+    ])
+
+
+def resolve_target(m, row, entry, source, card, graveyard):
+    """Drive the effect and summon callbacks from the already selected target."""
+    call = source == CALL_OF_THE_HAUNTED
+    resolver = "func_ov003_02207529_unk" if call else "func_ov003_0220d531_unk"
+    expect("resolution callback", m.word(row + 4), m.addr[resolver] | 1)
+    stage = m.addr["gDuelEffectDispatch"] + 0x70
+    summon = m.addr["data_ov003_02298a28"]
+    job = m.addr["data_ov003_0229deac"] + 0x5104
+    field = [m.word(slot(m, 0, i)) for i in range(5)]
+    opponent = [m.word(slot(m, 1, i)) for i in range(5)]
+    expect("free destination", field[0], 0)
+    remaining = graveyard.copy()
+    remaining.remove(card)
+    m.advance(m.updates + 2, limit=48000000)
+    expect("target command consumed", m.word(m.queue + 8), 0)
+    targeted = active_graveyard(m)
+    expect("graveyard after targeting", targeted, remaining + [card])
+
+    def step(phase, result):
+        m.store(stage, phase)
+        expect(f"effect stage {phase}", m.call(resolver, entry, limit=8000000), result)
+
+    step(128, 127 if call else 0)
+    fields = struct.unpack("<7H", m.cpu.mem_read(summon + 6, 14))
+    expect("summon request", fields, (1, 0 if call else 2, GRAVEYARD, instance(card), card & 0x3FFF, 4, source))
+    expect("active summon", m.word(summon + 0x1E) & 0xFFFF, 1)
+    events = []
+    for _ in range(64):
+        # The staged effect has no parent dispatcher. Poll it between normal command updates.
+        if not m.word(m.queue + 8) and not m.word(job):
+            m.call("Duel_PollEffectSummon", limit=12000000)
+        updates = m.advance(m.updates + 1, limit=48000000)
+        events.extend(event for _, event in updates if event[0] in (26, 57))
+        if not m.word(summon + 0x1E) & 0xFFFF:
+            break
+    else:
+        raise SystemExit("revival did not finish")
+    if call:
+        step(127, 100)
+        step(100, 0)
+    check_transfer(events, card, targeted)
+    expect("remaining graveyard", active_graveyard(m), remaining)
+    expect("vacated slot", m.word(m.players + 0x55C + 4 * len(remaining)), 0)
+    field[0] = card
+    expect("summoned instance", [m.word(slot(m, 0, i)) for i in range(5)], field)
+    expect("opposing field", [m.word(slot(m, 1, i)) for i in range(5)], opponent)
+
+
 def check_selection(m, source, cards, args):
-    objects = [take(m, 0, cid) for cid in cards]
+    graveyard = [take(m, 0, cid) for cid in cards]
     m.store(m.players + 20, len(cards))
-    for i, card in enumerate(objects):
+    for i, card in enumerate(graveyard):
         m.store(m.players + 0x55C + 4 * i, card)
     place(m, 0, take(m, 0, LEVEL_EATER))
     place(m, 1, take(m, 1, JURRAC_VELO))
@@ -123,6 +213,7 @@ def check_selection(m, source, cards, args):
     m.store(context + 0x40, 1)
     m.store(response, 0)
     # Keep both monsters in the graveyard even when the edited rule excludes one.
+    objects = graveyard
     if args.level_five and source == CALL_OF_THE_HAUNTED:
         objects = [obj for cid, obj in zip(cards, objects, strict=True) if cid != SABER_BEETLE]
         cards = tuple(cid for cid in cards if cid != SABER_BEETLE)
@@ -136,6 +227,9 @@ def check_selection(m, source, cards, args):
     if not cards:
         expect("no job", m.word(job), 0)
         expect("no scores", scores, [])
+        if args.resolve:
+            expect("untouched graveyard", active_graveyard(m), graveyard)
+            expect("no summon", m.word(m.addr["data_ov003_02298a28"] + 0x1E) & 0xFFFF, 0)
         return
 
     if automatic:
@@ -152,13 +246,18 @@ def check_selection(m, source, cards, args):
     expect("one command", m.word(m.queue + 8), 1)
     expect("command", struct.unpack("<4H", m.cpu.mem_read(m.commands, 8)), (40, GRAVEYARD, tag, 1))
 
-    m.call("DuelAI_RefreshFieldScores", 1, limit=18000000)
+    if args.resolve:
+        preview_placement(m, source, objects[winner], graveyard)
+    else:
+        m.call("DuelAI_RefreshFieldScores", 1, limit=18000000)
     for side, sign in enumerate((1, -1)):
         address = work + 0x25F24 + 0x1A0 * side
         attack = sign * ATTACK[cards[winner]]
         # Skipping the AI request also changes the first evaluation in this position.
         first = (-2000 if automatic else -1300) * sign
         expect("preview", struct.unpack("<4h", m.cpu.mem_read(address, 8)), (attack, attack, first, first))
+    if args.resolve:
+        resolve_target(m, row, entry, source, objects[winner], graveyard)
 
 
 def check_link(root, deal, args):
@@ -179,6 +278,8 @@ def check_link(root, deal, args):
     for source in EFFECT_ROWS:
         for cards in (pair, pair[::-1], (GRASSCHOPPER,), (SABER_BEETLE,), ()):
             check_selection(fresh(), source, cards, args)
+    if args.resolve:
+        print("Checked temporary placements, rollback, summon requests and transfers to zone 0")
     print(f"{root} OK: 317 rows, 7 calls, 10 positions, command 40, both previews, "
           f"bonus={args.bonus}, auto={args.auto_call}, level cap={args.level_five}")
 
@@ -188,6 +289,7 @@ def main():
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--bonus", type=int, choices=(0, 50, 51), default=0,
                         help="expected Grasschopper bonus for Call of the Haunted")
+    parser.add_argument("--resolve", action="store_true", help="follow accepted targets through effect summons")
     parser.add_argument("--auto-call", action="store_true", help="expect automatic selection for one legal Call target")
     parser.add_argument("--level-five", action="store_true", help="expect Call to exclude monsters above level 5")
     args = parser.parse_args()

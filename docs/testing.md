@@ -355,6 +355,9 @@ direct calls even if the selector moves. Use `--level-five` and
 `--auto-call` for the [rule and selector edits](shift.md#limit-and-automatically-select-a-revival-target). A separate seven-target case
 checks the inline limit, registry bits and command numbering.
 Use `--bonus 50` or `--bonus 51` only with the corresponding score edit.
+Add `--resolve` to [check placement](shift.md#follow-the-revival-through-placement)
+after the prediction. This also runs the selection checks, so one
+invocation per affected build covers both.
 
 For the [AI revival preview](shift.md#skip-one-revival-in-the-ai-preview),
 run `python tools/check_field_preview.py build/eur/mod`. Add

@@ -2152,6 +2152,20 @@ and calls 0x023080E0. It returns the simulation state. The [example
 edit](shift.md#skip-one-revival-in-the-ai-preview) leaves the scoring
 pass in place and skips one source before opening the simulation.
 
+The [placement test](shift.md#follow-the-revival-through-placement)
+observes the temporary monster at 0x02307C38. In this position the
+mode is 0 for Call of the Haunted and −1 for Monster Reborn. Both
+players' records return to their previous contents except for Monster
+Reborn's copy in the first inactive graveyard slot.
+
+Resolution uses the callback at +4 in each effect row. The original
+addresses are 0x02207528 for Call and 0x0220D530 for Reborn. Both reach
+0x02204730 and request a summon through 0x0226925C. Call requests
+position 0 and Reborn requests a choice (2). The active request at
+0x02298A28 contains the original instance at +0x0C and source CID
+at +0x12. The [poller](../src/ov003/duel_summon_request.c) waits
+for the summon to finish.
+
 ## AI field scores
 
 The [two readers](../src/ov005/duel_ai_field_score.c) test flag 14.

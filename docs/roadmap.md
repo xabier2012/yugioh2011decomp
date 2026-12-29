@@ -118,7 +118,9 @@ Thousand-Eyes Idol on side 0 produces −2 and +1 in the local deal.
 trigger the second pass. The [AI selection](shift.md#prefer-grasschopper-for-call-of-the-haunted)
 now runs from a pending effect through command 40. The shared
 [selector and level rule](shift.md#limit-and-automatically-select-a-revival-target) can change independently.
-Trace activation in a live duel and the simulated placement at 0x023080E0.
+The [placement check](shift.md#follow-the-revival-through-placement) follows
+the same instance through the simulation and the effect summon. Trace
+activation in a live duel and the link between the trap and its monster.
 The [field-target branch](shift.md#ignore-opposing-monster-effects-for-spirit-reaper) now links from C.
 The ARM test follows the marker through the graveyard transfer.
 The [Servant edit](shift.md#let-reptilianne-servant-ignore-opposing-monsters)

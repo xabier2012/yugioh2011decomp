@@ -7428,6 +7428,53 @@ Activation and resolution in a live duel remain untested.
 
 Undo both edits, run `ninja sha1 mod` and repeat the check without flags.
 
+#### Follow the revival through placement
+
+Use `--resolve` to see which monster leaves the graveyard. Start
+with the stock rules, then apply the [level limit and automatic
+selection](#limit-and-automatically-select-a-revival-target) in order.
+Rebuild after each edit.
+
+```sh
+ninja mod
+python tools/check_revival_selection.py build/eur/mod --resolve
+# Apply only the level 5 limit.
+ninja mod
+python tools/check_revival_selection.py build/eur/mod --resolve --level-five
+# Keep the limit and add the automatic choice.
+ninja mod
+python tools/check_revival_selection.py build/eur/mod --resolve --level-five --auto-call
+```
+
+With both monsters in the graveyard, either order gives these results.
+
+| Effect and edit | Choice | Summoned | Left in the graveyard |
+| --- | --- | --- | --- |
+| Call of the Haunted, stock | AI | Saber Beetle | Grasschopper |
+| Call, level 5 limit | AI | Grasschopper | Saber Beetle |
+| Call, limit and automatic choice | Automatic | Grasschopper | Saber Beetle |
+| Monster Reborn, all three builds | AI | Saber Beetle | Grasschopper |
+
+With the limit, Saber Beetle alone gives Call no target and no summon.
+The level edit changes one byte at 0x02271962. Adding the automatic
+case moves the selector to 0x0226C210 on the editable link.
+
+The [ARM test](../tools/check_revival_selection.py) stages the pending
+effect and graveyard after the deal. During prediction the selected
+instance appears in zone 3 while it remains in the graveyard. The
+test checks that the [simulation rolls back](code_progress.md#ai-revival-preview)
+before the game processes command 40. That command moves the chosen
+instance to the end of the active graveyard.
+
+The test then calls the effect's resolution callback and polls the
+summon between duel updates. Events 26 and 57 must move that same
+instance to zone 0. The game removes it from the graveyard and leaves
+both existing monsters in place. The test supplies the dispatch
+stages. It does not activate a trap from the field, check its ongoing
+link to the monster or play a live duel.
+
+Restore both C files, run `ninja sha1 mod` and repeat the first check.
+
 #### Prefer Grasschopper for Call of the Haunted
 
 Add this block just before `return score;` in

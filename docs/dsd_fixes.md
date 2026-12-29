@@ -1902,6 +1902,35 @@ use this layout. Check incoming
 calls, pointers, control flow across both boundaries and section
 alignment before adding other units.
 
+### Field attribute readers and Gozen Match
+
+On the original symbols, preview each command with `-n` after the script
+name. The overlay 5 unit ends at 0x0232D8FC, two alignment bytes past
+the callback.
+
+```sh
+python tools/dsd_fix.py merge-function ov005 0x0232d878 0x0232d8fa
+python tools/rename_symbol.py func_ov003_021b8e48 Duel_ResolveFieldAttribute
+python tools/rename_symbol.py func_ov003_021b92a4 Duel_GetFieldAttribute
+python tools/rename_symbol.py func_ov003_021b92b0 Duel_GetFieldBaseAttribute
+python tools/rename_symbol.py func_ov003_021b92bc Duel_GetFieldAttributeMask
+python tools/rename_symbol.py func_ov003_021b938c Duel_HasFieldAttribute
+python tools/rename_symbol.py func_ov005_0232d878 DuelAI_CheckGozenMatch
+```
+
+Restore the Thumb call at 0x021B4582 to 0x021B8E48 and 4, 21 and 49
+calls to 0x021B92A4, 0x021B92BC and 0x021B938C in overlay 3.
+In overlay 5, 0x0232D88E calls 0x023511FC. The calls at 0x0232D89C
+and 0x0232D8D0 target 0x022C6474.
+
+The [ARM test](../tools/check_field_attribute.py) decodes 137 references
+to the four readers in overlay 3 and 35 in overlay 5, including the ARM
+BLX at 0x021730BC and the pointer at 0x02379AD4. In the two
+[resizing examples](shift.md#change-field-attributes) the readers move
+to 0x0226C210. Removing a case shrinks the unit from 256 to 240 bytes
+and moves the callback to 0x0232D958. Adding a case grows the unit to
+264 bytes and moves the callback to 0x0232D978.
+
 ### Field type readers and Rivalry
 
 On the original symbols, preview each command with `-n` before the

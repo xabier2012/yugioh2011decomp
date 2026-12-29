@@ -37,6 +37,7 @@ BOOL DuelAI_CheckFusionWithoutGate(const s16 *side);
 extern DuelAIRuleCallback DuelAI_CheckFusion;
 extern DuelAIRuleCallback DuelAI_CheckIndexedFusion;
 extern DuelAIRuleCallback DuelAI_CheckRivalry;
+extern DuelAIRuleCallback DuelAI_CheckGozenMatch;
 extern DuelAIRuleCallback DuelAI_HasEnoughEffectTargets;
 extern DuelAIRuleCallback DuelAI_HasEnoughEffectOptions;
 s32 DuelAI_RunRule(DuelAICandidate *card, const DuelAICandidate *other, const DuelAIRule *rule);

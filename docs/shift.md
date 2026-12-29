@@ -7002,6 +7002,58 @@ to 0x0226C210. The next function stays at 0x02208848. The check without
 the flag now rejects command 53. Undo both edits, run `ninja mod sha1`
 and repeat the first check.
 
+#### Change field attributes
+
+Dark Simorgh counts as DARK and WIND on the field. To make it count
+only as DARK, remove these two lines from
+[Duel_GetFieldAttributeMask](../src/ov003/duel_field_attribute.c).
+
+```diff
+-        case CID_DARK_SIMORGH:
+-            return (1u << attribute) | (1u << CARD_ATTRIBUTE_WIND);
+```
+
+```sh
+ninja mod
+python tools/check_field_attribute.py build/eur/mod --dark-only
+```
+
+For a separate experiment, restore those lines and add a case above
+them. Blue-Eyes White Dragon now counts as LIGHT and WIND.
+
+```diff
++        case CID_BLUE_EYES_WHITE_DRAGON:
+         case CID_DARK_SIMORGH:
+             return (1u << attribute) | (1u << CARD_ATTRIBUTE_WIND);
+```
+
+```sh
+ninja mod
+python tools/check_field_attribute.py build/eur/mod --blue-wind
+```
+
+Both edits affect all users of the mask. The printed and single field
+attributes stay the same. The [ARM test](../tools/check_field_attribute.py)
+sets up a single monster and a controlled AI summary after a deal.
+Both [phase rules](code_progress.md#field-attributes-and-gozen-match)
+return the following values for either player.
+
+| Edit | Mask before → after | Own monster, positive summary | Opposing monster, zero summary |
+| --- | --- | --- | --- |
+| Remove WIND from Dark Simorgh | 0x44 → 0x04 | 0 → 1 | 1 → 0 |
+| Add WIND to Blue-Eyes | 0x02 → 0x42 | 1 → 0 | 0 → 1 |
+
+A staged DNA Transplant declaring WATER at order 7 gives Dark Simorgh
+only WATER (0x08) in all three builds. The test checks the rule result
+directly. It does not show the AI playing either card in a duel.
+
+Remove the extra case and check the original behavior again.
+
+```sh
+ninja sha1 mod
+python tools/check_field_attribute.py build/eur/mod
+```
+
 #### Let Laquari count as a Machine
 
 A monster can satisfy more than one type check. Try giving Gladiator

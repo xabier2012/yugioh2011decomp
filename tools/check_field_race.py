@@ -73,15 +73,20 @@ def check_callers(m):
         0x021B8D90: "Duel_GetFieldRaceMask",
         0x021B8E30: "Duel_HasFieldRace",
     }
+    check_reader_calls(m, targets, 0x021B8E30, 187, 16)
+
+
+def check_reader_calls(m, targets, membership, engine_count, ai_count):
+    """The membership test calls the mask reader at +4, even if the whole unit moved."""
     for module, anchor, base, expected in (
-        ("ov003", "Duel_GetFieldCid", 0x021A36EC, 187),
-        ("ov005", "DuelAI_CheckRivalry", 0x02320B38, 16),
+        ("ov003", "Duel_GetFieldCid", 0x021A36EC, engine_count),
+        ("ov005", "DuelAI_CheckRivalry", 0x02320B38, ai_count),
     ):
         delta = m.addr[anchor] - base
         path = Path("config/eur/arm9/overlays") / module / "relocs.txt"
         count = 0
         for line in path.read_text().splitlines():
-            if "to:0x021b8" not in line or "module:overlay(3)" not in line:
+            if "to:0x021b" not in line or "module:overlay(3)" not in line:
                 continue
             fields = dict(item.split(":", 1) for item in line.split())
             target = int(fields["to"], 16)
@@ -89,12 +94,12 @@ def check_callers(m):
                 continue
             original = int(fields["from"], 16)
             site = original + delta
-            if original == 0x021B8E34:
-                site = m.addr["Duel_HasFieldRace"] + 4
+            if original == membership + 4:
+                site = m.addr[targets[membership]] + 4
             address = m.addr[targets[target & ~1]] | (target & 1)
             expect(f"{module} reference {site:#x}", destination(fields["kind"], site, m.word(site)), address)
             count += 1
-        expect(f"{module} race references", count, expected)
+        expect(f"{module} {targets[membership]} reader references", count, expected)
 
 
 def check_rivalry(root, extra_machine):

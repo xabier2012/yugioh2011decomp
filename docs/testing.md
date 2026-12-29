@@ -300,6 +300,14 @@ table and AI references. For shared queue changes also run
 `python tools/check_last_turn.py build/eur`. These checks use ARM with
 prepared inputs. The Last Turn replay does not exercise Piaano.
 
+For [field attributes](shift.md#change-field-attributes), run
+`python tools/check_field_attribute.py build/eur/mod`. Use
+`--dark-only` or `--blue-wind` for the corresponding source edit.
+The ARM test checks 172 references, both sides of the field and
+phase rules 456 and 457. It supplies the field, DNA Transplant
+declaration and signed AI summary. Pass additional link directories
+to check the same cases after shifting overlay 3 or 5.
+
 For [field type masks and Rivalry](shift.md#let-laquari-count-as-a-machine),
 run `python tools/check_field_race.py build/eur/mod`. Add
 `--laquari-machine` for the extra type and `--machine-zombie` when

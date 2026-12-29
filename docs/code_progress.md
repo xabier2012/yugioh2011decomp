@@ -83,6 +83,8 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x022345F4–0x02234634, 0x02236618–0x022366A8, 0x0225BE1C–0x0225BE2C | Game | [Store choices](../src/ov003/duel_effect_choice.c), [select a type](../src/ov003/duel_effect_race.c) and [request the prompt](../src/ov003/duel_race_request.c). Three units with ten relocations. |
 | Overlay 3 | 0x021B88F0–0x021B8D78 | Game | Resolve the base type, field sources and linked effects. [Piaano](shift.md#change-the-type-registered-by-piaano) wins at equal order. The resolver remains delinked. |
 | Overlay 3 | 0x022078FC–0x02207A06, 0x022087B4–0x02208848 | Game | [Filter choices or scan both fields](../src/ov003/duel_choice_queue.c) and [resolve the effect value](../src/ov003/duel_choice_effect.c). |
+| Overlay 3 | 0x021B8E48–0x021B92A4 | Game | Resolve a field attribute and the winning order. The resolver remains delinked. |
+| Overlay 3 | 0x021B92A4–0x021B93A4 | Game | [Field attribute readers](../src/ov003/duel_field_attribute.c), mask and membership test. Four functions in 256 bytes. |
 | Overlay 3 | 0x021B8D78–0x021B8E48 | Game | [Field type readers](../src/ov003/duel_field_race.c), the mask and membership test. Four functions in 208 bytes. |
 | Overlay 3 | 0x021BE254–0x021BE2D8, 0x021C7CAC–0x021C7D10 | Game | The [handler](../src/ov003/duel_field_value.c) and [two producers](../src/ov003/duel_field_value_queue.c) of command 57 set or add to the effect value of a field slot. |
 | Overlay 3 | 0x021B104C–0x021B109C, 0x021B2010–0x021B2094, 0x021B93CC–0x021B940C, 0x021BC4B8–0x021BC918, 0x021BE63C–0x021BE83C, 0x021C1C38–0x021C1CF0 | Game | Commands 62, 40 and 83 move a card, identify a choice or change hand visibility. Helpers append to the graveyard, compact a hand and set or clear player flags. |
@@ -168,6 +170,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x023683E8–0x02368614 | Game | [Effect check step and loop](#ai-effect-modes) in two linked Thumb functions of 556 bytes. |
 | Overlay 5 | 0x02310888–0x02310918 | Game | [Target counts](#ai-target-counts) and [effect modes](#ai-effect-modes) in four linked Thumb functions. |
 | Overlay 5 | 0x023139D0–0x02313C98 | Game | [Fusion checks](#ai-fusion-checks) with three linked callbacks and helpers. The inner evaluator still uses the original object. |
+| Overlay 5 | 0x0232D878–0x0232D8FA | Game | [Gozen Match and Battle of the Elements](../src/ov005/duel_ai_gozen.c) count distinct attributes on one side. |
 | Overlay 5 | 0x02320B38–0x02320BBA | Game | [Rivalry of Warlords](../src/ov005/duel_ai_rivalry.c) combines field type masks. |
 | Overlay 5 | 0x022DADC8–0x022DAE08, 0x023464C0–0x02346638, 0x023466C8–0x02346B8C | Game | Hand size check, candidate preparation and evaluation, [two linked helpers](#hand-searches-and-ai-candidates) and their rule loop. |
 | Overlay 5 | 0x022DA6EC–0x022DA7EC, 0x022DBF2C–0x022DBF40, 0x02347DD4–0x02347E18, 0x023481BC–0x023481D4, 0x0235A9D8–0x0235AA3C, 0x023629E8–0x02362A5C | Game | [Priority target selection](#priority-target-selection), 13 functions with 578 code bytes and six alignment bytes. |
@@ -1969,6 +1972,24 @@ the next rule. At 0x02346EE6 it tries the row through 0x02346CA0 and
 0x023468E4. The calls at 0x02346B48 and 0x023468D6 enter the two linked
 candidate helpers. Logical index 222 selects physical row 34, and 1396
 selects row 1208. The two indices address rules independently of hand order.
+
+## Field attributes and Gozen Match
+
+The [readers](../src/ov003/duel_field_attribute.c) pass NULL for the
+current attribute, pointer value 1 for the base attribute or a writable
+word for the winning order. With order zero, nonzero position and flag
+bits 1, 6, 21 and 26 clear, the mask can add attributes by card ID.
+Doriado and Electrum each give 0x7A. Light and Darkness Dragon and
+Sphere of Chaos both give 0x06 despite different base attributes.
+
+Phase rules 456 and 457 share [DuelAI_CheckGozenMatch](../src/ov005/duel_ai_gozen.c).
+A second candidate fails immediately. For a positive summary from
+0x023511FC, the callback accepts exactly one distinct attribute across
+the five occupied or empty monster zones on the candidate's effective
+side (`side ^ sideXor`). Otherwise it requires more than one distinct
+attribute on the opposite side. Empty slots contribute nothing.
+[Editing an extra attribute](shift.md#change-field-attributes) can
+therefore reverse both tests without changing a card's printed data.
 
 ## Field types and Rivalry of Warlords
 

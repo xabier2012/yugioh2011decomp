@@ -314,13 +314,21 @@ from `check_transition.py`, including opposing effects of kinds 5
 and 6. Use the transition test for nested draw effects, HUD updates,
 phase changes, lesson frames or overlay loading.
 
+For [AI field scores](shift.md#treat-small-positive-field-scores-as-neutral),
+run both field tests below. Add `--neutral-1800` to both commands for
+the example edit. Each test checks the 251 calls to the two readers,
+starts a fresh local deal for each position and lets the ARM code
+calculate both scores. Replacing a card in memory after the first
+evaluation can leave stale values. A replay uses recorded choices
+and cannot verify these AI decisions.
+
 For [field attributes](shift.md#change-field-attributes), run
 `python tools/check_field_attribute.py build/eur/mod`. Use
 `--dark-only` or `--blue-wind` for the corresponding source edit.
 Use `--earliest` for the [field priority edit](shift.md#prefer-the-earlier-field-attribute).
 The ARM test checks 172 reader references, five external references
-to the resolver, both sides of the field and phase rules 456 and 457. It supplies the field, DNA Transplant
-declaration and signed AI summary. Pass additional link directories
+to the resolver, both sides of the field and phase rules 456 and 457.
+It supplies the field and DNA Transplant declaration. Pass additional link directories
 to check the same cases after shifting overlay 3 or 5.
 
 For [field type masks and Rivalry](shift.md#let-laquari-count-as-a-machine),
@@ -328,7 +336,7 @@ run `python tools/check_field_race.py build/eur/mod`. Add
 `--laquari-machine` for the extra type and `--machine-zombie` when
 also editing DNA Surgery. The test decodes 203 references from the two
 linked overlays, checks membership and order, calls the phase rule and
-replays a duel. The rule test supplies the field and AI summary.
+replays a duel. The rule test supplies the field after a local deal.
 
 For the [AI declaration](shift.md#change-ai-attribute-preferences),
 run `python tools/check_ai_attributes.py build/eur/mod`. The test stages

@@ -1930,6 +1930,26 @@ checks the three incoming calls at 0x021B31B2, 0x021B4582 and
 0x021B92C4 and the two Thumb pointers at 0x021B92AC and 0x021B92B8
 after moving the function.
 
+### AI field score readers
+
+```sh
+python tools/rename_symbol.py func_ov005_023511fc DuelAI_GetFieldScore
+python tools/rename_symbol.py func_ov005_0235122c DuelAI_GetSecondaryFieldScore
+```
+
+Keep the two 0x30-byte functions together. The next entry at
+0x0235125C falls outside this unit. Both functions already have
+calls to 0x0226969C and 0x023830F4 and a load of 0x0229DEAC.
+Scan the original overlay 5 text on halfword boundaries for Thumb
+BL pairs. Add 144 missing calls to 0x023511FC and four to 0x0235122C
+as `thumb_call` records in overlay 5. The latter four sites are
+0x02322EEA, 0x02327850, 0x02328DC4 and 0x02351280.
+
+The [score edit](shift.md#treat-small-positive-field-scores-as-neutral)
+grows the first function by 16 bytes. The mod link moves the two
+entries to 0x023914B8 and 0x023914F8. Both field tests decode all
+239 primary and 12 secondary calls against the linked addresses.
+
 ### AI attribute ranking and preferences
 
 Preview each rename with `-n` after the script name.

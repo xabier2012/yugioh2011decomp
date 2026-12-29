@@ -110,7 +110,10 @@ and the checks that block effects from each side.
 [Piaano](shift.md#change-the-type-registered-by-piaano)
 now runs from the type prompt through command 53 to field checks.
 The [type resolver](shift.md#give-dna-surgery-priority-over-piaano)
-links from C. Trace how the AI updates the summary read at 0x023511FC.
+links from C. The [field score readers](shift.md#treat-small-positive-field-scores-as-neutral)
+also link from C. Recover the refresh at 0x023830F4 and explain when
+the evaluator at 0x02351508 produces different scores for the two
+sides of the same deal.
 The writer is known for 0x0EB4, but its card index is zero. Keep the
 key separate from DNA Surgery until its source is established.
 

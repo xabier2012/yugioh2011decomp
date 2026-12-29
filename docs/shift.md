@@ -7126,6 +7126,47 @@ Undo the edit and repeat the first two commands. The two-source
 test supplies the field in memory. The DNA Transplant replay has
 one declaration and cannot distinguish the two policies.
 
+#### Treat small positive field scores as neutral
+
+Rivalry of Warlords, Gozen Match and Battle of the Elements all
+use the [primary score](code_progress.md#ai-field-scores) to decide
+whose monsters to examine. To change the score for **all** its
+callers, edit [DuelAI_GetFieldScore](../src/ov005/duel_ai_field_score.c).
+For a change limited to one rule, edit its comparison instead.
+
+Declare `s32 score;` at the start of the function. Leave the refresh
+in place and replace the return statement with these lines.
+
+```c
+    score = FIELD_WORK->sides[side].score;
+    return score > 0 && score <= 1800 ? 0 : score;
+```
+
+```sh
+ninja mod
+python tools/check_field_race.py build/eur/mod --neutral-1800
+python tools/check_field_attribute.py build/eur/mod --neutral-1800
+```
+
+The tests start from the local Narumi deal with seed 44967 and
+place one monster in zone 2 before the first evaluation. These are
+the results for a candidate on the monster's side.
+
+| Monster | Side | Primary score | Phase rules | Result |
+| --- | ---: | ---: | --- | --- |
+| Darius | 0 | 1700 → 0 | 455 | 1 → 0 |
+| Laquari | 0 | 1800 → 0 | 455, 456, 457 | 1 → 0 |
+| Laquari | 1 | 2000 | 455, 456, 457 | 1 |
+| Blue-Eyes | 0 or 1 | 3000 | 456, 457 | 1 |
+
+With Laquari on side 0 the other side still reads −1800. The secondary
+score on side 0 stays at 1800. Empty fields still score zero. These
+are rule results in ARM execution with staged positions. They do
+not predict the final play when other rules compete.
+
+Undo both changes, run `ninja sha1 mod` and repeat both tests without
+`--neutral-1800`.
+
 #### Change field attributes
 
 Dark Simorgh counts as DARK and WIND on the field. To make it count
@@ -7158,11 +7199,11 @@ python tools/check_field_attribute.py build/eur/mod --blue-wind
 
 Both edits affect all users of the mask. The printed and single field
 attributes stay the same. The [ARM test](../tools/check_field_attribute.py)
-sets up a single monster and a controlled AI summary after a deal.
+places one monster after a fresh deal and runs the AI evaluation.
 Both [phase rules](code_progress.md#field-attributes-and-gozen-match)
 return the following values for either player.
 
-| Edit | Mask before → after | Own monster, positive summary | Opposing monster, zero summary |
+| Edit | Mask before → after | Own monster, positive score | Opposing monster, negative score |
 | --- | --- | --- | --- |
 | Remove WIND from Dark Simorgh | 0x44 → 0x04 | 0 → 1 | 1 → 0 |
 | Add WIND to Blue-Eyes | 0x02 → 0x42 | 1 → 0 | 0 → 1 |
@@ -7206,9 +7247,9 @@ python tools/check_field_race.py build/eur/mod --laquari-machine
 ```
 
 The [ARM test](../tools/check_field_race.py) checks both players and
-both branches of the AI callback. It supplies a controlled field and
-AI summary after a deal. With one monster on the opposing side and
-a zero summary, phase rule 455 gives these results.
+both branches of the AI callback. With one monster on the opposing
+side the AI calculates a negative score for the candidate's side.
+Phase rule 455 gives these results.
 
 | Monster | Original mask | Edited mask | Original rule | Edited rule |
 | --- | ---: | ---: | ---: | ---: |

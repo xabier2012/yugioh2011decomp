@@ -4,12 +4,10 @@ import argparse
 import struct
 from pathlib import Path
 
-import pac
-from check_deck_redirect import NARUMI, prepare_encounter
 from check_display_cells import RETURN, expect
-from check_duel_ai import DEALS, Decision
+from check_dna_surgery import LAQUARI
 from check_duel_opening import Opening
-from check_field_race import check_reader_calls, place
+from check_field_race import check_reader_calls, place, scored_fields
 from check_field_value import slot
 from check_replay_decks import read_slots
 from check_shift import destination
@@ -128,37 +126,28 @@ def check_order(m, earliest):
         m.cpu.mem_write(slot(m, side, 2), bytes(20))
 
 
-def check_rules(root, dark_only, blue_wind):
-    rom = (root / "yugioh2011_eur.nds").read_bytes()
-    deal = next(d for d in DEALS if d.seed == 44967)
-    _, recorder, decks = prepare_encounter(root, pac.nitrofs_files(rom), NARUMI, NARUMI.stem, first=1, seed=deal.seed)
-    m = Decision(root, rom, recorder)
+def check_callers(m):
     check_reader_calls(m, READERS, 0x021B938C, 137, 35)
     check_resolver_calls(m)
-    m.decide(decks, deal, local=True)
-    for side in (0, 1):
-        expect("empty field", m.call("func_ov005_023511fc", side, limit=3000000), 0)
 
+
+def check_rules(root, dark_only, blue_wind, neutral):
+    cases = (
+        (BLUE_EYES, blue_wind, 3000, 3000),
+        (DARK_SIMORGH, not dark_only, 2700, 3000),
+        (DORIADO, True, 1200, 2000),
+        (LAQUARI, False, 1800, 2000),
+    )
     card = RETURN - 0x900
-    for side in (0, 1):
+    for m, side, label, accepted in scored_fields(root, check_callers, cases, neutral):
         for index, rule in ((456, GOZEN_MATCH), (457, BATTLE_OF_THE_ELEMENTS)):
             row = m.call("DuelAI_GetRule", side, m.addr["gDuelAIPhaseRules"], index)
             expect("rule", m.word(row), 0x3C000 | rule)
             expect("callback", m.word(row + 4), m.addr["DuelAI_CheckGozenMatch"] | 1)
-            for own in (False, True):
-                owner = side if own else 1 - side
-                m.cpu.mem_write(slot(m, 1 - owner, 2), bytes(20))
-                # Supply the signed field summary after the empty-field initialization.
-                summary = m.addr["data_ov003_0229deac"] + 0x25F24 + side * 0x1A0
-                m.cpu.mem_write(summary, struct.pack("<h", int(own)))
-                for cid, multiple in ((BLUE_EYES, blue_wind), (DARK_SIMORGH, not dark_only), (DORIADO, True)):
-                    place(m, owner, cid)
-                    flip = int(index == 457)
-                    m.cpu.mem_write(card, struct.pack("<HB3xB29x", rule, side ^ flip, flip))
-                    expect("AI summary", m.call("func_ov005_023511fc", side), int(own))
-                    expect(f"rule {index} for {cid:#x}", m.call("DuelAI_RunRule", card, 0, row, limit=3000000),
-                           int(multiple != own))
-                    expect("second candidate", m.call("DuelAI_CheckGozenMatch", card, card + 36, 0), 0)
+            flip = int(index == 457)
+            m.cpu.mem_write(card, struct.pack("<HB3xB29x", rule, side ^ flip, flip))
+            expect(f"rule {index} {label}", m.call("DuelAI_RunRule", card, 0, row, limit=3000000), accepted)
+            expect("second candidate", m.call("DuelAI_CheckGozenMatch", card, card + 36, 0), 0)
 
 
 def main():
@@ -168,14 +157,16 @@ def main():
     edit.add_argument("--blue-wind", action="store_true", help="expect Blue-Eyes to count as WIND too")
     edit.add_argument("--dark-only", action="store_true", help="expect Dark Simorgh without the extra WIND bit")
     edit.add_argument("--earliest", action="store_true", help="prefer the earliest active field declaration")
+    parser.add_argument("--neutral-1800", action="store_true", help="treat primary scores 1 to 1800 as zero")
     args = parser.parse_args()
     for root in args.links:
         cards = read_slots(root / "yugioh2011_eur.nds")[0]
         check_field(Opening(root, cards), args.dark_only, args.blue_wind)
         check_order(Opening(root, cards), args.earliest)
-        check_rules(root, args.dark_only, args.blue_wind)
+        check_rules(root, args.dark_only, args.blue_wind, args.neutral_1800)
         print(f"{root} OK: 172 reader and 5 resolver references, both sides, DNA Transplant and two AI rules, "
-              f"earliest={args.earliest}, Dark Simorgh DARK only={args.dark_only}, Blue-Eyes WIND={args.blue_wind}")
+              f"neutral={args.neutral_1800}, earliest={args.earliest}, "
+              f"Dark Simorgh DARK only={args.dark_only}, Blue-Eyes WIND={args.blue_wind}")
 
 
 if __name__ == "__main__":

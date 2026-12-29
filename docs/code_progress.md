@@ -173,6 +173,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x02310888–0x02310918 | Game | [Target counts](#ai-target-counts) and [effect modes](#ai-effect-modes) in four linked Thumb functions. |
 | Overlay 5 | 0x023139D0–0x02313C98 | Game | [Fusion checks](#ai-fusion-checks) with three linked callbacks and helpers. The inner evaluator still uses the original object. |
 | Overlay 5 | 0x0235AAE4–0x0235AB04, 0x023909A4–0x02390A70 | Game | [AI attribute votes](#ai-attribute-votes), two linked functions in 236 bytes. |
+| Overlay 5 | 0x023511FC–0x0235125C | Game | [AI field scores](#ai-field-scores). Two signed readers in 96 bytes. |
 | Overlay 5 | 0x0232D878–0x0232D8FA | Game | [Gozen Match and Battle of the Elements](../src/ov005/duel_ai_gozen.c) count distinct attributes on one side. |
 | Overlay 5 | 0x02320B38–0x02320BBA | Game | [Rivalry of Warlords](../src/ov005/duel_ai_rivalry.c) combines field type masks. |
 | Overlay 5 | 0x022DADC8–0x022DAE08, 0x023464C0–0x02346638, 0x023466C8–0x02346B8C | Game | Hand size check, candidate preparation and evaluation, [two linked helpers](#hand-searches-and-ai-candidates) and their rule loop. |
@@ -2036,6 +2037,22 @@ It also records the choice and queues command 8 with subtype 4 in
 the same update. The [edit](shift.md#change-the-attribute-declared-by-dna-transplant)
 changes the value at this point, after recording the window reply.
 
+## AI field scores
+
+The [two readers](../src/ov005/duel_ai_field_score.c) at 0x023511FC
+and 0x0235122C each test flag 14. When it is clear they call
+0x023830F4 with zero before reading a signed halfword. The first
+side starts at 0x0229DEAC + 0x25F24. The stride is 0x1A0 bytes.
+The primary score is at +0 and the secondary at +2.
+
+On a fresh local deal with one monster, 0x023523D4 writes the
+primary result at +4 and the refresh copies it to +0. The two
+scores can differ. The synthetic zero-index CID 0x0E66 on side 0
+gives −2 and +1 for that side. The [editing example](shift.md#treat-small-positive-field-scores-as-neutral)
+changes only the primary return value. The evaluator at 0x02351508
+and refresh routine still come from the original overlay. The
+scores depend on the position and side, even for the same card.
+
 ## Field attributes and Gozen Match
 
 The [readers](../src/ov003/duel_field_attribute.c) pass NULL for the
@@ -2054,8 +2071,8 @@ Doriado and Electrum each give 0x7A. Light and Darkness Dragon and
 Sphere of Chaos both give 0x06 despite different base attributes.
 
 Phase rules 456 and 457 share [DuelAI_CheckGozenMatch](../src/ov005/duel_ai_gozen.c).
-A second candidate fails immediately. For a positive summary from
-0x023511FC, the callback accepts exactly one distinct attribute across
+A second candidate fails immediately. For a positive score from
+`DuelAI_GetFieldScore`, the callback accepts exactly one distinct attribute across
 the five occupied or empty monster zones on the candidate's effective
 side (`side ^ sideXor`). Otherwise it requires more than one distinct
 attribute on the opposite side. Empty slots contribute nothing.
@@ -2092,10 +2109,11 @@ Piaano as kind 3. The separate mask test uses a synthetic kind 1 node.
 [Rivalry of Warlords](../src/ov005/duel_ai_rivalry.c) is phase rule 455
 (zero-based) at 0x023944DC. With a second candidate it returns zero.
 Otherwise the side is the XOR of candidate bytes +2 and +6. A positive
-summary from 0x023511FC selects that side and requires exactly one bit
+score from `DuelAI_GetFieldScore` selects that side and requires exactly one bit
 across the five monster slots. Other values select the opponent and
-require more than one bit. The test controls the summary and calls
-`DuelAI_RunRule`. A full AI turn can also depend on other callbacks.
+require more than one bit. The test places a monster and runs the
+field evaluation before calling `DuelAI_RunRule`. A full AI turn can
+also depend on other callbacks.
 
 ## AI target counts
 

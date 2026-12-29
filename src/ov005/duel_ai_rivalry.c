@@ -6,7 +6,6 @@
 #include "ov003/duel_field_race.h"
 
 s32 Duel_CountBits(u32 value);
-s32 func_ov005_023511fc(s32 side);
 BOOL DuelAI_IsMonsterSlotOccupied(s32 side, s32 zone);
 
 s32 DuelAI_CheckRivalry(DuelAICandidate *card, const DuelAICandidate *other, u16 param)
@@ -18,7 +17,7 @@ s32 DuelAI_CheckRivalry(DuelAICandidate *card, const DuelAICandidate *other, u16
     if (other != NULL) {
         return FALSE;
     }
-    if (func_ov005_023511fc(side) > 0) {
+    if (DuelAI_GetFieldScore(side) > 0) {
         for (zone = 0; zone <= 4; zone++) {
             if (DuelAI_IsMonsterSlotOccupied(side, zone)) {
                 races |= Duel_GetFieldRaceMask(side, zone);

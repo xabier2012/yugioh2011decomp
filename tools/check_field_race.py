@@ -108,34 +108,69 @@ def check_reader_calls(m, targets, membership, engine_count, ai_count):
         expect(f"{module} {targets[membership]} reader references", count, expected)
 
 
-def check_rivalry(root, extra_machine):
+def check_score_calls(m):
+    """Check every call to the two readers, even when the second entry moves independently."""
+    delta = m.addr["DuelAI_CheckRivalry"] - 0x02320B38
+    lines = Path("config/eur/arm9/overlays/ov005/relocs.txt").read_text().splitlines()
+    for target, name, count in (
+        (0x023511FC, "DuelAI_GetFieldScore", 239),
+        (0x0235122C, "DuelAI_GetSecondaryFieldScore", 12),
+    ):
+        suffix = f"kind:thumb_call to:{target:#010x} module:overlay(5)"
+        sites = [int(line.split()[0][5:], 16) + delta for line in lines if line.endswith(suffix)]
+        expect(f"calls to {name}", len(set(sites)), count)
+        for site in sites:
+            expect(f"{name} call at {site:#x}", destination("thumb_call", site, m.word(site)), m.addr[name])
+
+
+def scored_fields(root, check_calls, cases, neutral):
+    """Start each position before the first evaluation. Changing a slot leaves cached results behind."""
     rom = (root / "yugioh2011_eur.nds").read_bytes()
     deal = next(d for d in DEALS if d.seed == 44967)
     _, recorder, decks = prepare_encounter(root, pac.nitrofs_files(rom), NARUMI, NARUMI.stem, first=1, seed=deal.seed)
-    m = Decision(root, rom, recorder)
-    check_callers(m)
-    m.decide(decks, deal, local=True)
-    # Initialize the AI cache while the field is still empty.
+
+    def fresh():
+        m = Decision(root, rom, recorder)
+        m.decide(decks, deal, local=True)
+        return m
+
+    empty = fresh()
+    check_calls(empty)
+    check_score_calls(empty)
     for side in (0, 1):
-        expect("empty field", m.call("func_ov005_023511fc", side, limit=3000000), 0)
+        for reader in ("DuelAI_GetFieldScore", "DuelAI_GetSecondaryFieldScore"):
+            expect("empty field", empty.call(reader, side, limit=3000000), 0)
+
+    for cid, multiple, left, right in cases:
+        for owner, value in enumerate((left, right)):
+            m = fresh()
+            place(m, owner, cid)
+            for side in (0, 1):
+                if value is None:
+                    # Zero-index synthetic card. The two evaluations diverge in this position.
+                    score, secondary = ((-2, 1), (-1, -2))[side]
+                else:
+                    score = secondary = value if owner == side else -value
+                if neutral and 0 < score <= 1800:
+                    score = 0
+                label = f"{cid:#x} on side {owner}, evaluated for {side}"
+                expect(label, m.call("DuelAI_GetFieldScore", side, limit=3000000), score & 0xFFFFFFFF)
+                expect(f"secondary {label}", m.call("DuelAI_GetSecondaryFieldScore", side), secondary & 0xFFFFFFFF)
+                own = side == owner
+                accepted = own and not multiple if score > 0 else not own and multiple
+                yield m, side, label, int(accepted)
+
+
+def check_rivalry(root, extra_machine, neutral):
+    cases = ((DARIUS, False, 1700, 2000), (LAQUARI, extra_machine, 1800, 2000), (0x0E66, True, None, 2000))
     card = RETURN - 0x900
-    for side in (0, 1):
+    for m, side, label, accepted in scored_fields(root, check_callers, cases, neutral):
         row = m.call("DuelAI_GetRule", side, m.addr["gDuelAIPhaseRules"], 455)
         expect("phase rule", m.word(row), 0x3C000 | RIVALRY)
         expect("callback", m.word(row + 4), m.addr["DuelAI_CheckRivalry"] | 1)
-        for own in (False, True):
-            owner = side if own else 1 - side
-            m.cpu.mem_write(slot(m, 1 - owner, 2), bytes(20))
-            # Control the signed AI field summary independently of the staged monster.
-            summary = m.addr["data_ov003_0229deac"] + 0x25F24 + side * 0x1A0
-            m.cpu.mem_write(summary, struct.pack("<h", int(own)))
-            for cid, multiple in ((DARIUS, False), (LAQUARI, extra_machine), (0x0E66, True)):
-                place(m, owner, cid)
-                m.cpu.mem_write(card, struct.pack("<HB33x", RIVALRY, side))
-                expect("AI summary", m.call("func_ov005_023511fc", side), int(own))
-                expect("Rivalry decision", m.call("DuelAI_RunRule", card, 0, row, limit=3000000),
-                       int(multiple != own))
-                expect("paired candidate", m.call("DuelAI_CheckRivalry", card, card + 36, 0), 0)
+        m.cpu.mem_write(card, struct.pack("<HB33x", RIVALRY, side))
+        expect(f"Rivalry {label}", m.call("DuelAI_RunRule", card, 0, row, limit=3000000), accepted)
+        expect("paired candidate", m.call("DuelAI_CheckRivalry", card, card + 36, 0), 0)
 
 
 def main():
@@ -144,15 +179,16 @@ def main():
     parser.add_argument("--laquari-machine", action="store_true", help="expect Laquari to also count as Machine")
     parser.add_argument("--machine-zombie", action="store_true", help="also check the edited DNA Surgery callback")
     parser.add_argument("--dna-first", action="store_true", help="let DNA Surgery win ties against Piaano")
+    parser.add_argument("--neutral-1800", action="store_true", help="treat primary scores 1 to 1800 as zero")
     args = parser.parse_args()
     cards, _, archives, slots = read_slots(args.links[0] / "yugioh2011_eur.nds")
     for root in args.links:
         check_field(Opening(root, cards), args.laquari_machine, args.dna_first)
-        check_rivalry(root, args.laquari_machine)
+        check_rivalry(root, args.laquari_machine, args.neutral_1800)
         record_dna(root, cards, archives, slots, DRAGON, DRAGON, laquari_machine=args.laquari_machine)
         if args.machine_zombie:
             record_dna(root, cards, archives, slots, MACHINE, ZOMBIE, laquari_machine=args.laquari_machine)
-        print(f"{root} OK: both sides, Rivalry, Laquari Machine={args.laquari_machine}, "
+        print(f"{root} OK: both sides, Rivalry, neutral={args.neutral_1800}, Laquari Machine={args.laquari_machine}, "
               f"DNA Machine to Zombie={args.machine_zombie}, DNA wins ties={args.dna_first}")
 
 

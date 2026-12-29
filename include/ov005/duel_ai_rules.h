@@ -36,6 +36,9 @@ BOOL DuelAI_CheckFusionWithoutTurtle(const s16 *side);
 BOOL DuelAI_CheckFusionWithoutGate(const s16 *side);
 extern DuelAIRuleCallback DuelAI_CheckFusion;
 extern DuelAIRuleCallback DuelAI_CheckIndexedFusion;
+s32 DuelAI_GetFieldScore(s32 side);
+s32 DuelAI_GetSecondaryFieldScore(s32 side);
+
 extern DuelAIRuleCallback DuelAI_CheckRivalry;
 extern DuelAIRuleCallback DuelAI_CheckGozenMatch;
 extern DuelAIRuleCallback DuelAI_HasEnoughEffectTargets;

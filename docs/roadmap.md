@@ -845,8 +845,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     With 50 DP, the [edited refusal](formats/rpg_ws.md#edit-the-insufficient-dp-reply)
     appears at the higher price and reopening the menu confirms the balance.
     [Starting on Back](formats/rpg_ws.md#start-fortune-menus-on-back)
-    changes the initial highlight for four fortune offers. Payment and
-    cancellation are checked in ARM. The common opener still uses the original object.
+    changes the initial highlight for four fortune offers. The English
+    `bik01` test in melonDS checks direct cancellation, payment and
+    reopening after a refusal with Back still selected. The common
+    opener still uses the original object.
     All 378 choices per link check rendered labels, key presses and
     touch input. [Edited English and Korean labels](formats/rpg_text.md#purchase-menu-labels)
     also reach the purchase menu. The [cursor replay](formats/rpg_ws.md#purchase-menu-cursor)

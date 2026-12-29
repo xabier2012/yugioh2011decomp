@@ -28,20 +28,46 @@ def test_reject_other_price_and_wrong_cursor():
         frame(check, row=offer.BACK, dp=100)
 
 
-def purchase(price, initial=100):
-    check = offer.Offer(price, False, True, initial)
+def purchase(price, initial=100, *, back_first=False):
+    check = offer.Offer(price, back_first, True, initial)
     assert frame(check, text=offer.QUOTES[price]) == "A"
-    assert frame(check, row=offer.FIRST, dp=initial) == "Down"
-    assert frame(check, row=offer.FIRST, dp=initial) is None
+    if not back_first:
+        assert frame(check, row=offer.FIRST, dp=initial) == "Down"
+        assert frame(check, row=offer.FIRST, dp=initial) is None
     assert frame(check, row=offer.BACK, dp=initial) == "A"
-    assert frame(check, row=offer.FIRST, dp=initial) is None
+    assert frame(check, text=offer.CANCELLED, row=offer.BACK, dp=initial) is None
     assert frame(check, text=offer.CANCELLED) == "A"
     assert frame(check, text=offer.QUOTES[price]) is None
     assert frame(check, radar=0xE0DB0E4A) == "A"
     assert frame(check, text=offer.QUOTES[price]) == "A"
+    if back_first:
+        assert frame(check, row=offer.BACK, dp=25) is None
+        assert frame(check, row=offer.BACK, dp=initial) == "Up"
+        assert frame(check, row=offer.BACK, dp=initial) is None
     assert frame(check, row=offer.FIRST, dp=25) is None
     assert frame(check, row=offer.FIRST, dp=initial) == "A"
     return check
+
+
+def test_back_first_rejects_payment_on_cancel():
+    check = offer.Offer(50, True, True)
+    assert frame(check, text=offer.QUOTES[50]) == "A"
+    assert frame(check, row=offer.BACK, dp=100) == "A"
+    with pytest.raises(SystemExit, match="after selecting Back"):
+        frame(check, text=offer.PAID, dp=50)
+
+
+@pytest.mark.parametrize("reopen", [False, True])
+def test_back_first_checks_both_highlights(reopen):
+    check = offer.Offer(50, True, True)
+    assert frame(check, text=offer.QUOTES[50]) == "A"
+    if reopen:
+        assert frame(check, row=offer.BACK, dp=100) == "A"
+        assert frame(check, text=offer.CANCELLED) == "A"
+        assert frame(check, radar=0xE0DB0E4A) == "A"
+        assert frame(check, text=offer.QUOTES[50]) == "A"
+    with pytest.raises(SystemExit, match="highlight"):
+        frame(check, row=offer.FIRST, dp=100)
 
 
 def test_exact_payment_leaves_zero():
@@ -51,14 +77,17 @@ def test_exact_payment_leaves_zero():
     assert frame(check, text=offer.PAID) == "done"
 
 
-def test_refusal_requires_the_edited_reply_and_unchanged_balance_on_return():
-    check = purchase(75, initial=50)
+@pytest.mark.parametrize("back_first", [False, True])
+def test_refusal_requires_the_edited_reply_and_unchanged_balance_on_return(back_first):
+    check = purchase(75, initial=50, back_first=back_first)
     assert frame(check, text=offer.CANCELLED, dp=50) is None
     assert frame(check, text=offer.REFUSED, row=offer.FIRST, dp=50) is None
     assert frame(check, text=offer.REFUSED, dp=50) == "A"
     assert frame(check, row=offer.FIRST, dp=50) is None
     assert frame(check, radar=0xE0DB0E4A) == "A"
     assert frame(check, text=offer.QUOTES[75]) == "A"
+    if back_first:
+        assert frame(check, row=offer.BACK, dp=50) == "Up"
     assert frame(check, row=offer.FIRST, dp=0) is None
     assert frame(check, row=offer.FIRST, dp=50) == "done"
 
@@ -71,8 +100,9 @@ def test_refusal_cannot_spend_dp(reply):
 
 
 @pytest.mark.parametrize(("price", "remaining"), [(50, 50), (75, 25)])
-def test_purchase_requires_debit_and_reply(price, remaining):
-    check = purchase(price)
+@pytest.mark.parametrize("back_first", [False, True])
+def test_purchase_requires_debit_and_reply(price, remaining, back_first):
+    check = purchase(price, back_first=back_first)
     assert frame(check, dp=100) is None
     assert frame(check, dp=remaining) is None
     assert frame(check, dp=remaining) is None

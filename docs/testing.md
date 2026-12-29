@@ -57,6 +57,11 @@ For the [fortune cursor edit](formats/rpg_ws.md#start-fortune-menus-on-back),
 use `--back-first` on all three checks with `build/eur/mod`. Run the price
 check across all five scripts to cover the four readers and the unaffected
 bar hints. Use `--script bik01` for the separate save and reload control.
+Combine `--back-first --transaction` in melonDS to press A directly on
+Back before reopening and buying. The same check with the edited
+75 DP ROM and `--price 75 --balance 50` requires a third visit after
+the refusal. The ARM `--balance` check skips the menu, so omit
+`--back-first` there.
 
 For [overlay 42](formats/rpg_ws.md#change-the-memory-game-level-and-hints),
 run `check_memory_game.py` on the affected link. Use `check_melonds_shop.py`

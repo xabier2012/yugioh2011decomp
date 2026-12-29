@@ -49,7 +49,9 @@ class Offer:
                 self.phase = "purchase menu"
                 return "A"
         elif self.phase == "cancel reply":
-            if message == CANCELLED:
+            if message == PAID:
+                raise SystemExit("reading started after selecting Back")
+            if message == CANCELLED and not menu:
                 self.phase = "return to counter"
                 return "A"
         elif self.phase == "refusal":
@@ -84,6 +86,10 @@ class Offer:
             if self.phase == "purchase menu":
                 expect("initial highlight", colors, BACK if self.back_first else FIRST)
                 if self.back_first:
+                    if self.transaction and not self.cancelled:
+                        # Test A on the initial selection before any directional input.
+                        self.phase = "cancel reply"
+                        return "A"
                     self.phase = "move to first row"
                     return "Up"
             if self.phase == "move to Back":
@@ -175,7 +181,7 @@ def main():
     parser.add_argument("link", type=Path)
     parser.add_argument("--rom", type=Path, help="override the ROM from the linked build")
     parser.add_argument("--price", type=int, choices=QUOTES, default=50)
-    parser.add_argument("--back-first", action="store_true", help="expect Back highlighted and move up")
+    parser.add_argument("--back-first", action="store_true", help="expect Back initially, press A there first with --transaction")
     parser.add_argument("--transaction", action="store_true", help="cancel, reopen and check payment or refusal")
     parser.add_argument("--balance", type=int, choices=(50, 100), default=100,
                         help="starting DP (50 with --price 75 expects the edited English refusal)")
@@ -190,7 +196,9 @@ def main():
         )
         (root / "test.sav").write_bytes(prepare(args.link, args.balance))
         play(root, args.price, args.back_first, args.transaction, args.balance)
-    cursor = "Back then Up" if args.back_first else "first row"
+    cursor = "first row"
+    if args.back_first:
+        cursor = "A on Back, then Up on reopening" if args.transaction else "Back then Up"
     result = ""
     if args.transaction:
         outcome = (f"payment left {args.balance - args.price} DP" if args.balance >= args.price

@@ -3428,16 +3428,43 @@ the reading at the usual price. B still returns 10.
 ninja mod
 python tools/check_story_prices.py build/eur/mod --back-first
 python tools/check_story_save_menu.py build/eur/mod --script bik01 --back-first --all-languages
-python tools/check_melonds_offer.py C:/tools/melonDS.exe build/eur/mod --back-first
+python tools/check_melonds_offer.py C:/tools/melonDS.exe build/eur/mod --back-first --transaction
 ```
 
 The ARM checks cover 378 choices across seven languages, including the
 five hints in `bar01` that still start on the first row. The second test
 buys a reading and checks the separate save prompt and reload in each
-language with a simulated cartridge. In melonDS, the English `bik01`
-fixture checks the 50 DP offer with a balance of 100 DP, the initial
-highlight on Back and the move to the first row. It stops before payment.
-Restore 0, run `ninja sha1 mod` and omit `--back-first` to test the original.
+language with a simulated cartridge.
+
+In melonDS, the English `bik01` check presses A on Back without moving
+the cursor. It waits for the cancellation reply and the map, then
+reopens the offer. Back must be highlighted again with all 100 DP
+still visible. Up then A buys the 50 DP reading. The test requires
+two consecutive samples of 50 DP with the menu closed and the payment
+reply. It stops before the fortune animation. Omit `--transaction`
+to check only the initial selection and movement to the first row.
+
+To check the same cursor with too little money, keep the C edit and
+prepare the [75 DP price](#change-a-price-in-one-place) and
+[English refusal](#edit-the-insufficient-dp-reply). Use both data
+edits together. The PAC build includes the modified overlay.
+
+```sh
+ninja pac
+python tools/check_story_prices.py build/eur/mod --script bik01 --back-first --rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_story_prices.py build/eur/mod --script bik01 --balance 50 --rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_melonds_offer.py C:/tools/melonDS.exe build/eur/mod --back-first --transaction --rom build/eur/pac/yugioh2011_eur.nds --price 75 --balance 50
+```
+
+The ARM balance check starts after selection. The emulator checks
+all three visits. A on Back keeps 50 DP. Up then A on the next visit
+shows the edited refusal with 50 DP. The third visit must start on
+Back with 50 DP and allow Up without another purchase.
+
+Restore `FORTUNE_DEFAULT_BACK` to 0 and run `ninja sha1 mod`.
+If you also edited the data, restore line 43 and leave only the `dp`
+header in `price.csv` before running `ninja pac-sha1`. Restore your
+previous configure options. Omit `--back-first` to test the original.
 
 **Where the selection changes.** Command 0x886 resets the cursor at
 0x021BCB24 + 0x69C before loading the labels. Both menu loaders enter

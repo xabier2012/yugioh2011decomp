@@ -457,7 +457,11 @@ code. For the [hand condition](shift.md#wait-for-future-fusion-in-the-same-hand)
 pass `--wait-for-fusion` with both rows unchanged. This also checks
 the relocated effect calls and pointers. For the [material check](shift.md#require-fusion-materials-before-waiting),
 use `--require-materials` instead. Add `--missing-material` only after
-substituting 5582 in Joker's recipe. For [the two swapped rules](shift.md#try-future-fusion-first),
+substituting 5582 in Joker's recipe. For [the field check](shift.md#skip-recipes-with-a-material-on-the-field),
+restore the original recipe and use `--avoid-field-materials` alone.
+It runs the deal twice and moves one Queen's Knight from the Main Deck
+to a monster zone in the second run. Only the empty field is replayed
+in melonDS. For [the two swapped rules](shift.md#try-future-fusion-first),
 use `--fusion-first` instead. It checks both callbacks and the earlier
 activation. In melonDS use `--salida --first-spell reinforcement` or
 `--salida --first-spell fusion` on the corresponding seed 201 link.

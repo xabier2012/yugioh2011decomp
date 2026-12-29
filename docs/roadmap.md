@@ -34,9 +34,10 @@ makes Salida play Future Fusion with the same opening hand.
 A [hand check](shift.md#wait-for-future-fusion-in-the-same-hand) can
 make that choice conditional without changing either row. The
 [material check](shift.md#require-fusion-materials-before-waiting)
-counts named materials in the Main Deck. Cover group requirements
-and field restrictions next. The loop
-links from C. Recover the steps that evaluate each mode.
+counts named materials in the Main Deck. A [field condition](shift.md#skip-recipes-with-a-material-on-the-field)
+can skip recipes with a material in the player's monster zones.
+The [outer step and loop](code_progress.md#ai-effect-modes) link from C.
+Recover the inner search, group requirements and substitute rules.
 [Swapping two rows](shift.md#try-future-fusion-first) gets the same
 spell one update earlier. The [fusion recipes](shift.md#change-a-fusion-material)
 now link from C. Replacing Queen's Knight with Dark Blade changes

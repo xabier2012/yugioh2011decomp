@@ -12,7 +12,7 @@ typedef struct {
     u32 unk_00[0xFC / 4];
 } DuelAIEffectDetails;
 
-s32 DuelAI_RunEffectCheck(s32 side, s32 mode, s32 cid, s32 argument, s32 arg4,
+s32 DuelAI_RunEffectCheck(s32 side, s32 mode, s32 cid, s32 argument, s32 allowRetry,
                           DuelAIEffectResult *result, DuelAIEffectDetails *details);
 
 #endif // OV005_DUEL_AI_EFFECT_H

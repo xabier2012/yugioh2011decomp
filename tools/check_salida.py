@@ -26,7 +26,7 @@ from check_future_fusion import PROMPT, check_ai_placement, check_summon
 from check_last_turn import answer_prompt, instance
 from check_shift import destination, overlays, word
 from unicorn import UC_HOOK_CODE
-from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
 
 SEED = 201
 PLAYER = (4772, 5505, 8055, 7199, 8440)
@@ -132,7 +132,7 @@ def check_turtle(duel):
     expect("Turtle flags", seen, [(side, 0, 0), (side, 1, 0), (side, 0, 1)])
 
 
-def check_effect_calls(root, rom, addr, require_materials):
+def check_effect_calls(root, rom, addr, require_materials, avoid_field):
     """Check all direct calls and callback pointers when the unit moves to the end of code."""
     original = Path("extract/eur/arm9_overlays/ov005.bin").read_bytes()
     image = (root / "build/arm9_ov005.bin").read_bytes()
@@ -141,7 +141,7 @@ def check_effect_calls(root, rom, addr, require_materials):
     targets = {0x023108D8: addr["DuelAI_EvaluateEffectMode"], 0x02310904: addr["DuelAI_CheckEffectMode"]}
     expect("resized effect unit", tuple(targets.values()), (0x023914B8 + delta, 0x023914E4 + delta))
     growth = addr["gDuelAIMainRules"] - (0x023945DC + delta)
-    expect("effect code growth", growth, 288 if require_materials else 108)
+    expect("effect code growth", growth, 340 if avoid_field else 288 if require_materials else 108)
     calls = dict.fromkeys(targets, 0)
     pointers = 0
     for offset in range(0, len(original) - 3, 2):
@@ -195,7 +195,7 @@ def set_decks(duel, main, extra):
             duel.store(player + offset + 4 * i, cid | 0x81804000)
 
 
-def check_modes(duel, wait_for_fusion, require_materials):
+def check_modes(duel, wait_for_fusion, require_materials, avoid_field):
     """Probe the call boundary separately, after the real activation."""
     seen = []
     card = RETURN - 0x100
@@ -216,9 +216,10 @@ def check_modes(duel, wait_for_fusion, require_materials):
         cpu.reg_write(ARGS[0], 17 if name == "DuelAI_GetEffectArgument" else 23)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
+    hooks = []
     for name in ("DuelAI_GetEffectArgument", run):
         pc = duel.addr[name]
-        duel.cpu.hook_add(UC_HOOK_CODE, observe, name, begin=pc, end=pc)
+        hooks.append(duel.cpu.hook_add(UC_HOOK_CODE, observe, name, begin=pc, end=pc))
 
     # Only side 1 has Future Fusion, in slot zero. The lookup uses the
     # hand owner, while evaluation still uses the possibly flipped side.
@@ -262,6 +263,101 @@ def check_modes(duel, wait_for_fusion, require_materials):
         skip = wait_for_fusion and (not require_materials or available)
         expect("material condition", seen[-1], (run, 1, 39 if skip else 6, 5328, 17))
         expect("fusion state and players", duel.cpu.mem_read(duel.addr["data_ov003_0229abfc"], len(before)), before)
+    # For each recipe, change only the supplied slot. A material on the other
+    # side or outside the five monster slots must not block this recipe.
+    for owner, zone, monster, blocked in (
+        (1, 0, 5581, True), (1, 4, 5582, True), (1, 5, 5582, False),
+        (0, 0, 5581, False), (1, 2, 5503, False), (1, 2, 0, False),
+    ):
+        address = duel.players + owner * 0xB3C + 0x34 + 20 * zone
+        previous = bytes(duel.cpu.mem_read(address, 20))
+        duel.cpu.mem_write(address, struct.pack("<5I", monster, 7, 1, 0, 1 << 26))
+        for alternate in (False, True):
+            extra = (DRAGON, JOKER) if alternate else (DRAGON,)
+            set_decks(duel, (5581, 5582, 5503, 5559, 5558), extra)
+            for flip in (0, 1):
+                duel.cpu.mem_write(card, struct.pack("<HBB2xB29x", 5328, 1, 11, flip))
+                before = duel.cpu.mem_read(duel.players, 2 * 0xB3C)
+                seen.clear()
+                expect("field callback", duel.call("DuelAI_CheckEffectMode", card, 0, 0), 23)
+                skip = wait_for_fusion and not (avoid_field and blocked and not alternate)
+                expect("field condition", seen[-1], (run, 1 ^ flip, 39 if skip else 6, 5328, 17))
+                expect("unchanged field and decks", duel.cpu.mem_read(duel.players, len(before)), before)
+        duel.cpu.mem_write(address, previous)
+    for hook in hooks:
+        duel.cpu.hook_del(hook)
+
+
+def check_effect_steps(duel):
+    """Supply the inner search replies and check how the real step and loop consume them."""
+    cpu = duel.cpu
+    work = duel.addr["data_ov003_0229deac"]
+    depth = duel.addr["data_ov003_0229e6ac"] + 0x20
+    current = duel.addr["data_ov003_022c33b4"]
+    request = RETURN - 0x600
+    out = RETURN - 0x300
+    saved = bytes(range(0xFC))
+    duel.store(duel.addr["data_ov003_022c432c"] + 0x58, request)
+    cpu.mem_write(work + 0x24B30 + 2 * 0xFC, saved)
+    cpu.mem_write(work, struct.pack("<hh", 3, 1))
+    seen = []
+
+    def reply(uc, pc, size, action):
+        value = 0
+        if action == "save":
+            expect("save slot", uc.reg_read(ARGS[0]), 0xFFFFFFFF)
+            value = 2
+        if action == "search":
+            retry, state = struct.unpack("<II", uc.mem_read(uc.reg_read(UC_ARM_REG_SP), 8))
+            expect("effect arguments", tuple(uc.reg_read(r) for r in ARGS), (1, 6, 5328, 17))
+            expect("retry selector", retry, int("retry" in seen))
+            expect("request flags", duel.word(request + 0x16) & 0xFFFF, 0xC2)
+            value = responses.pop(0)
+            uc.mem_write(state + 0x1C, bytes([len(seen)]) * 0x24)
+            uc.mem_write(state + 0x270, bytes([0xA0 + retry]) * 0xFC)
+        if action == "release":
+            expect("release slot", uc.reg_read(ARGS[0]), 0xFFFFFFFE)
+            expect("restored snapshot", uc.mem_read(current, 0xFC), saved)
+        seen.append(action)
+        uc.reg_write(ARGS[0], value & 0xFFFFFFFF)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    helpers = {
+        "022dc718": "save", "023802e0": "push", "0238462c": "prepare", "0238e3e0": "begin",
+        "023681dc": "search", "0238e648": "retry", "0238e5b4": "end", "0238034c": "pop", "022dc78c": "release",
+    }
+    for suffix, action in helpers.items():
+        pc = duel.addr["func_ov005_" + suffix]
+        cpu.hook_add(UC_HOOK_CODE, reply, action, begin=pc, end=pc)
+
+    for level, top, allow, answers, pushes in (
+        (0, 0, 0, [0], 1),
+        (1, 4, 1, [-1, 1], 0),
+        (2, 5, 1, [0, -1, 1], 2),
+    ):
+        seen.clear()
+        responses = answers.copy()
+        duel.store(depth, level << 8)
+        if level:
+            cpu.mem_write(work + 0x824 + (level - 1) * 0x448, struct.pack("<hh", top, 1))
+        cpu.mem_write(request + 0x16, b"\xC0\0")
+        cpu.mem_write(current, bytes(0xFC))
+        cpu.mem_write(out - 1, b"\xCC" * 0x122)
+        result = duel.call("DuelAI_RunEffectCheck", 1, 6, 5328, 17, allow, out, out + 0x24)
+        expect("final effect status", result, answers[-1])
+        sequence = ["save"]
+        if pushes == 2:
+            sequence.append("push")
+        if pushes:
+            sequence.extend(("prepare", "push"))
+        sequence.append("begin")
+        if allow and answers[0] == 0:
+            sequence += ["search", "retry"]
+        sequence += ["search"] * (len(answers) - sequence.count("search"))
+        snapshots = bytes([len(sequence) - 1]) * 0x24 + bytes([0xA1 if "retry" in sequence else 0xA0]) * 0xFC
+        expect("step order", seen, sequence + ["end"] + ["pop"] * pushes + ["release"])
+        expect("last result and details", cpu.mem_read(out - 1, 0x122), b"\xCC" + snapshots + b"\xCC")
+        expect("cleared request bit", duel.word(request + 0x16) & 0xFFFF, 0x82)
 
 
 def check_fusion(duel):
@@ -314,7 +410,7 @@ def check_fusion(duel):
 
 
 def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, mode=0, fusion_first=False,
-                     wait_for_fusion=False, require_materials=False,
+                     wait_for_fusion=False, require_materials=False, avoid_field=False, field_queen=False,
                      first_material=5503, mixed=False, prefer_dragon=False, missing=False, summon_turn=None,
                      cancel=False, reply=None, ai_placement=False):
     _, recorder, decks = prepare_encounter(root, files, SALIDA, stem, first=1, seed=SEED)
@@ -324,7 +420,7 @@ def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, m
     cursor = 0x240 + sum(lengths) + 3
     duel = Decision(root, rom, recorder, extra=cursor - 0x2C8)
     if wait_for_fusion:
-        check_effect_calls(root, rom, duel.addr, require_materials)
+        check_effect_calls(root, rom, duel.addr, require_materials, avoid_field)
     expect("story controllers", (duel.word(duel.modes), duel.word(duel.modes + 4)), (0, 1))
     duel.play(decks, 0, first=1, seed=SEED, expired=False)
     events = duel.advance(64)
@@ -342,12 +438,26 @@ def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, m
         expect("fusion callback", duel.word(fusion + 4), duel.addr["DuelAI_CheckFusion"] | 1)
         expect("Reinforcement rule", duel.word(row), 5328 | (15 << 14) | (mode << 18))
         expect("mode callback", duel.word(row + 4), duel.addr["DuelAI_CheckEffectMode"] | 1)
+    if field_queen:
+        # Supply one face-up monster after the draw. Move its actual instance
+        # and leave another copy in the Main Deck for Future Fusion.
+        player = duel.players + 0xB3C
+        expect("deck after draw", duel.word(player + 16), 34)
+        deck = [duel.word(player + 0x304 + 4 * i) for i in range(34)]
+        queens = [i for i, card in enumerate(deck) if card & 0x3FFF == 5503]
+        expect("Queen copies", len(queens), 2)
+        queen = deck.pop(queens[0])
+        duel.cpu.mem_write(player + 0x304, struct.pack("<34I", *deck, 0))
+        duel.store(player + 16, len(deck))
+        expect("empty monster zone", duel.word(player + 0x34) & 0x3FFF, 0)
+        duel.cpu.mem_write(player + 0x34, struct.pack("<5I", queen, 7, 1, 0, 0))
+        expect("remaining Queen", duel.call("Duel_CountDeckName", 1, 5503), 1)
     cid = hand[slot]
     trace = observe_choice(duel) if mixed else None
     events += duel.advance(tick)
     choice = (1, 11, slot, 3)
     expect("first hand decision", [row[1] for row in duel.trace if row[0] == ANSWER], [DRAW, choice])
-    decline = mode == 39 or (wait_for_fusion and first_material != 5582)
+    decline = mode == 39 or (wait_for_fusion and first_material != 5582 and not field_queen)
     spells = [5328, 6782] if decline else [cid]
     expect("evaluated spells", [row for row in duel.trace if row[0] == "evaluate"],
            [("evaluate", spell, 2) for spell in spells])
@@ -364,6 +474,9 @@ def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, m
     expect("recorded actions", bytes(duel.cpu.mem_read(duel.cursor, len(stream))), stream)
     events += duel.advance(tick + 14)
     expect("first activation", [(t, e[:3]) for t, e in events if e[0] == 34], [(tick + 14, (34, 16399, cid))])
+    if field_queen:
+        expect("Queen still on field", duel.word(player + 0x34) & 0x3FFF, 5503)
+        return
     if stem == SALIDA.stem:
         if cid == 6782:
             check_resolution(duel, tick + 14, first_material, mixed=mixed, dragon=prefer_dragon and not missing)
@@ -380,8 +493,9 @@ def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, m
         check_turtle(duel)
         check_materials(duel, first_material)
         check_deck_counts(duel)
-        check_modes(duel, wait_for_fusion, require_materials)
+        check_modes(duel, wait_for_fusion, require_materials, avoid_field)
         check_fusion(duel)
+        check_effect_steps(duel)
 
 
 def main():
@@ -392,6 +506,7 @@ def main():
     edit.add_argument("--mode", type=int, choices=(0, 6, 39), default=0, help="expected Reinforcement rule mode")
     edit.add_argument("--wait-for-fusion", action="store_true", help="decline Reinforcement with Future Fusion in hand")
     edit.add_argument("--require-materials", action="store_true", help="also check for a complete named recipe")
+    edit.add_argument("--avoid-field-materials", action="store_true", help="skip recipes with a material on our field")
     edit.add_argument("--fusion-first", action="store_true", help="expect main rules 40 and 84 swapped")
     material = parser.add_mutually_exclusive_group()
     material.add_argument("--missing-material", action="store_true", help="expect Joker to require Pitch-Dark Dragon")
@@ -421,7 +536,10 @@ def main():
         parser.error("--prefer-dragon requires --fusion-rom")
     if args.missing_material and not args.require_materials:
         parser.error("--missing-material requires --require-materials")
-    wait_for_fusion = args.wait_for_fusion or args.require_materials
+    if args.avoid_field_materials and args.dark_blade:
+        parser.error("--avoid-field-materials needs the original Queen's Knight recipe")
+    require_materials = args.require_materials or args.avoid_field_materials
+    wait_for_fusion = args.wait_for_fusion or require_materials
     decline = args.mode == 39 or (wait_for_fusion and not args.missing_material)
     if args.dark_blade and not (args.fusion_first or decline):
         parser.error("--dark-blade requires a Future Fusion opening")
@@ -471,8 +589,12 @@ def main():
     else:
         check_activation(args.link, rom, files, SALIDA.stem, hand, slot, tick, 69, mode=args.mode,
                          fusion_first=args.fusion_first, wait_for_fusion=wait_for_fusion,
-                         require_materials=args.require_materials,
+                         require_materials=require_materials, avoid_field=args.avoid_field_materials,
                          first_material=5582 if args.missing_material else 5581 if args.dark_blade else 5503)
+        if args.avoid_field_materials:
+            check_activation(args.link, rom, files, SALIDA.stem, hand, 1, 85, 69, wait_for_fusion=True,
+                             require_materials=True, avoid_field=True, field_queen=True)
+            print("Queen's Knight on field: Reinforcement on update 99 with one copy still in the Main Deck")
     check_activation(args.link, rom, changed, ROSSI, (7425, 5355, 5355, 5537, 4965, 6642), 3, 76, 68)
     if args.fusion_rom:
         target = "Dark Blade the Dragon Knight" if args.prefer_dragon else "Arcana Knight Joker"

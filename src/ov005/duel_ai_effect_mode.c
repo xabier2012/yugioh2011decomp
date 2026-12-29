@@ -10,11 +10,16 @@
 
 // 0 keeps the original rule. 1 waits for Future Fusion in hand.
 // 2 also requires a named recipe with all its materials still in the Main Deck.
+// 3 also skips recipes with a named material already in our monster zones.
 #define AI_WAIT_FOR_FUTURE_FUSION 0
+
+#if AI_WAIT_FOR_FUTURE_FUSION < 0 || AI_WAIT_FOR_FUTURE_FUSION > 3
+#error AI_WAIT_FOR_FUTURE_FUSION must be between 0 and 3
+#endif
 
 enum { ZONE_HAND = 11, REINFORCEMENT_OF_THE_ARMY = 5328, FUTURE_FUSION = 6782 };
 
-#if AI_WAIT_FOR_FUTURE_FUSION == 2
+#if AI_WAIT_FOR_FUTURE_FUSION >= 2
 static BOOL HasFusionMaterials(s32 side);
 #endif
 
@@ -28,7 +33,7 @@ s32 DuelAI_CheckEffectMode(DuelAICandidate *card, const DuelAICandidate *other, 
 {
     if (AI_WAIT_FOR_FUTURE_FUSION && param == 0 && card->cid == REINFORCEMENT_OF_THE_ARMY &&
         card->zone == ZONE_HAND && Duel_FindHandName(card->side, FUTURE_FUSION) >= 0) {
-#if AI_WAIT_FOR_FUTURE_FUSION == 2
+#if AI_WAIT_FOR_FUTURE_FUSION >= 2
         if (HasFusionMaterials(card->side)) {
             param = 39;
         }
@@ -43,7 +48,24 @@ s32 DuelAI_CheckEffectMode(DuelAICandidate *card, const DuelAICandidate *other, 
     return DuelAI_EvaluateEffectMode(card, param, NULL);
 }
 
-#if AI_WAIT_FOR_FUTURE_FUSION == 2
+#if AI_WAIT_FOR_FUTURE_FUSION == 3
+// Use the stored card name even if the monster's effects are disabled.
+static BOOL HasMaterialOnField(const DuelPlayerState *player, s32 cid)
+{
+    s32 zone;
+
+    for (zone = 0; zone < 5; zone++) {
+        s32 monster = player->field[zone].cid;
+
+        if (monster && Card_IsInSameNameRing(cid, monster)) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+#endif
+
+#if AI_WAIT_FOR_FUTURE_FUSION >= 2
 // Running the fusion evaluator here would overwrite the current target selection.
 static BOOL HasFusionMaterials(s32 side)
 {
@@ -64,6 +86,11 @@ static BOOL HasFusionMaterials(s32 side)
             if (cid <= 50) {
                 break;
             }
+#if AI_WAIT_FOR_FUTURE_FUSION == 3
+            if (HasMaterialOnField(player, cid)) {
+                break;
+            }
+#endif
             for (j = 0; j < i; j++) {
                 if (Card_IsInSameNameRing(cid, Duel_GetFusionMaterial(fusion, j))) {
                     needed++;

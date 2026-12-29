@@ -7126,6 +7126,48 @@ Undo the edit and repeat the first two commands. The two-source
 test supplies the field in memory. The DNA Transplant replay has
 one declaration and cannot distinguish the two policies.
 
+#### Ignore opposing monster effects for Spirit Reaper
+
+To keep Spirit Reaper as a valid target but skip its reaction marker
+when an opposing monster targets it, replace the two adjacent case
+labels in [Duel_AppendFieldTarget](../src/ov003/duel_field_target.c)
+with the following block. Keep the existing call after the second label.
+
+```c
+        case SPIRIT_REAPER:
+            if (source->side != side && Duel_IsMonsterEffectSource(source)) {
+                break;
+            }
+            // Fall through.
+        case REAPER_ON_THE_NIGHTMARE:
+```
+
+```sh
+ninja mod
+python tools/check_field_target.py build/eur/mod --ignore-opposing-monsters
+```
+
+The [ARM test](../tools/check_field_target.py) supplies a field slot
+and source record, executes the target writer and drains its commands.
+Command 40 identifies the target in every case. The table shows when
+command 53 adds a field entry with key 0x1596, type 2 and the source
+instance. The target occupies a monster slot with nonzero position.
+
+| Target | Opposing monster | Same-side monster | Spell or trap |
+| --- | --- | --- | --- |
+| Spirit Reaper | Yes → No | Yes | Yes |
+| Reaper on the Nightmare | Yes | Yes | Yes |
+| Reptilianne Servant | No | No | Yes |
+| Saber Beetle | No | No | No |
+
+The test checks the entry with both the original instance and another
+one. It also checks position zero, the slot 4/5 boundary, off-field
+sources and both players. It stops before the later destruction check.
+It does not demonstrate a full activation or destruction in a live duel.
+
+Remove the added condition and comment, run `ninja sha1 mod`, then
+repeat the test without the option.
+
 #### Limit and automatically select a revival target
 
 The target rule controls which monsters qualify. The selection

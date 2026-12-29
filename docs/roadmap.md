@@ -118,9 +118,10 @@ Thousand-Eyes Idol on side 0 produces −2 and +1 in the local deal.
 trigger the second pass. The [AI selection](shift.md#prefer-grasschopper-for-call-of-the-haunted)
 now runs from a pending effect through command 40. The shared
 [selector and level rule](shift.md#limit-and-automatically-select-a-revival-target) can change independently.
-Trace activation in a live duel and recover the field-target branch
-at 0x022347B0. The
-simulated placement at 0x023080E0 still needs investigation.
+Trace activation in a live duel and the simulated placement at 0x023080E0.
+The [field-target branch](shift.md#ignore-opposing-monster-effects-for-spirit-reaper) now links from C.
+Follow the source-specific marker from the check at 0x021D6054 to
+the later processing of key 0x1598.
 The writer is known for 0x0EB4, but its card index is zero. Keep the
 key separate from DNA Surgery until its source is established.
 

@@ -3,6 +3,16 @@
 
 #include "ov003/duel_last_turn.h"
 
+typedef union {
+    struct {
+        u16 side : 1;
+        u16 zone : 4;
+        u16 instance : 9;
+        u16 unk_14 : 2;
+    };
+    u16 value;
+} DuelPackedTarget;
+
 typedef struct {
     /* 0x00 */ u8 unk_00[0x24];
     /* 0x24 */ u16 choice;
@@ -20,6 +30,8 @@ extern DuelEffectSelection data_ov003_0229de54;
 void Duel_AppendEffectChoice(DuelEffectSource *source, u16 choice);
 s32 Duel_GetTargetArgument(DuelEffectSource *source);
 BOOL Duel_SelectEffectTarget(DuelEffectSource *source);
+BOOL Duel_IsMonsterEffectSource(const DuelEffectSource *source);
+void Duel_AppendFieldChoice(DuelEffectSource *source, s32 side, s32 slot);
 void Duel_AppendFieldTarget(DuelEffectSource *source, s32 side, s32 slot);
 void Duel_AppendTargetChoice(DuelEffectSource *source, s32 side, s32 zone, s32 instance);
 void Duel_AppendInstanceTarget(DuelEffectSource *source, s32 side, s32 zone, s32 instance);

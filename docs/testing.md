@@ -314,6 +314,13 @@ from `check_transition.py`, including opposing effects of kinds 5
 and 6. Use the transition test for nested draw effects, HUD updates,
 phase changes, lesson frames or overlay loading.
 
+For [field targeting](shift.md#ignore-opposing-monster-effects-for-spirit-reaper),
+run `python tools/check_field_target.py build/eur/mod`. The test
+checks 62 positions, two overflow paths, both players and the direct
+callers in overlays 3 and 5. Add `--ignore-opposing-monsters` for the
+example edit. Pass shifted links as additional paths when testing
+changes to the field effect code or its AI callers.
+
 For [AI graveyard selection](shift.md#prefer-grasschopper-for-call-of-the-haunted),
 run `python tools/check_revival_selection.py build/eur/mod`.
 Supply the affected link directories as positional arguments.

@@ -82,7 +82,8 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x02231E08–0x02231F50 | Game | [Four fusion lookups](#fusion-materials), 328 bytes and 11 relocations. |
 | Overlay 3 | 0x0219AD0C–0x0219AD50, 0x0225B6A0–0x0225B6FC, 0x0225C81C–0x0225C8F0 | Game | [Attribute requests and field choices](#attribute-requests-and-field-choices), three linked functions in 372 bytes. |
 | Overlay 3 | 0x022378E4–0x022379B8, 0x02259A9C–0x02259ABE | Game | [Declare an attribute](../src/ov003/duel_effect_attribute.c) and [start selection job 12](../src/ov003/duel_attribute_request.c). Two linked functions in 246 bytes. |
-| Overlay 3 | 0x022347B0–0x02234880, 0x02235604–0x02235700 | Game | [Single-target selection](#single-target-selection). The 252-byte callback links from C. The 208-byte field helper still uses its original object. |
+| Overlay 3 | 0x021D2AD8–0x021D2B1C, 0x02234634–0x0223473C, 0x022347B0–0x02234880 | Game | [Field targeting](#field-targeting). Three functions in 540 code bytes. |
+| Overlay 3 | 0x02235604–0x02235700 | Game | [Single-target selection](#single-target-selection). The 252-byte callback links from C. |
 | Overlay 3 | 0x021C750C–0x021C7536, 0x0223473C–0x022347B0, 0x02234880–0x022348C0 | Game | [Instance targets](#instance-targets). Three functions in 222 code bytes. |
 | Overlay 3 | 0x022345F4–0x02234634, 0x02236618–0x022366A8, 0x0225BE1C–0x0225BE2C | Game | [Store choices](../src/ov003/duel_effect_choice.c), [select a type](../src/ov003/duel_effect_race.c) and [request the prompt](../src/ov003/duel_race_request.c). Three units with ten relocations. |
 | Overlay 3 | 0x021B88F0–0x021B8D78 | Game | [Resolve monster types](../src/ov003/duel_race_resolver.c) in one linked function of 1,160 bytes. |
@@ -2040,6 +2041,24 @@ Step 1 queues command 57 unless the internal card ID has bit 15 set.
 It also records the choice and queues command 8 with subtype 4 in
 the same update. The [edit](shift.md#change-the-attribute-declared-by-dna-transplant)
 changes the value at this point, after recording the window reply.
+
+## Field targeting
+
+[Duel_AppendFieldChoice](../src/ov003/duel_field_choice.c) sets byte
++0x11 and stores the first five choices using the same bit layout as
+[instance targets](#instance-targets). The sixth saves the shared index.
+Further choices use command 40 with ordinal 0xFFFF, starting with the sixth.
+
+[Duel_AppendFieldTarget](../src/ov003/duel_field_target.c) aligns the
+choice count with the target count for the first five slots. It handles
+overflow itself so every target emits one command 40 with a one-based
+ordinal. With a nonzero position in slots 0–4 it checks the target CID
+for an additional [reaction](shift.md#ignore-opposing-monster-effects-for-spirit-reaper).
+
+[Duel_IsMonsterEffectSource](../src/ov003/duel_effect_source.c) returns
+true for source slots 0–4 and false for 5–10. Outside the field it
+checks bit 15 of the current card's internal ID. If clear, a nonzero
+instance allows the same check on its registered card.
 
 ## Single-target selection
 

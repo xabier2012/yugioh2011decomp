@@ -1688,6 +1688,22 @@ calls and the call at 0x0226931A to 0x0226925C. The call at
 0x021CF316 already had a relocation. Check the moved module with
 `ninja shift-ov003` and the [summon limit test](shift.md#set-dreadmasters-summon-limit).
 
+## Overlay 3 field targeting
+
+Bound the field choice writer at 0x02234634 to 0x108 bytes including
+the pool at 0x02234720. Add its nine incoming overlay 3 calls and
+the outgoing call at 0x02234714. Add three calls to the source test
+at 0x021D2AD8 and one to the field CID reader at 0x021A36EC.
+Overlay 5 already references the choice writer sixteen times and
+the source test twice.
+
+The [field target edit](shift.md#ignore-opposing-monster-effects-for-spirit-reaper) grows
+0x022347B0 from 0xD0 to 0xE0 bytes. The mod link keeps the original
+span reserved and places the new code at 0x0226C210. Check its 30
+incoming calls and decode the resized body separately. The overlay 5
+probe moves the callers within the image while keeping the same
+overlay load address.
+
 ## Overlay 3 single-target selector
 
 Bound 0x02235604 to 0xFC bytes including its literal pool. The previous

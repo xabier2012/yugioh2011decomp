@@ -4,16 +4,6 @@
 #include "ov003/duel_effect_choice.h"
 #include "ov003/duel_card_registry.h"
 
-typedef union {
-    struct {
-        u16 side : 1;
-        u16 zone : 4;
-        u16 instance : 9;
-        u16 unk_14 : 2;
-    };
-    u16 value;
-} DuelPackedTarget;
-
 void Duel_AppendTargetChoice(DuelEffectSource *source, s32 side, s32 zone, s32 instance)
 {
     DuelPackedTarget target;

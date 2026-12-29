@@ -83,7 +83,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x02231E08–0x02231F50 | Game | [Four fusion lookups](#fusion-materials), 328 bytes and 11 relocations. |
 | Overlay 3 | 0x0219AD0C–0x0219AD50, 0x0225B6A0–0x0225B6FC, 0x0225C81C–0x0225C8F0 | Game | [Attribute requests and field choices](#attribute-requests-and-field-choices), three linked functions in 372 bytes. |
 | Overlay 3 | 0x022378E4–0x022379B8, 0x02259A9C–0x02259ABE | Game | [Declare an attribute](../src/ov003/duel_effect_attribute.c) and [start selection job 12](../src/ov003/duel_attribute_request.c). Two linked functions in 246 bytes. |
-| Overlay 3 | 0x021AD334–0x021AD410, 0x021B0828–0x021B0848 | Game | [Monster counts and field checks](#monster-counts-and-field-checks). Five functions in 250 code bytes. |
+| Overlay 3 | 0x021AD334–0x021AD410, 0x021B0828–0x021B088C | Game | [Monster counts and field checks](#monster-counts-and-field-checks). Six functions in 316 code bytes. |
 | Overlay 3 | 0x021A0BC8–0x021A0D20 | Game | [Field links](#field-links). Three functions in 344 code bytes read the effects attached to the two players' field cards. |
 | Overlay 3 | 0x021A1238–0x021A12D4, 0x021A1430–0x021A14E8 | Game | [Effect lookups](#effect-lookups). Six functions in 340 code bytes. |
 | Overlay 3 | 0x021D2AD8–0x021D2B1C, 0x02234634–0x0223473C, 0x022347B0–0x02234880 | Game | [Field targeting](#field-targeting). Three functions in 540 code bytes. |
@@ -2056,10 +2056,18 @@ remains open. For [Servant](shift.md#let-reptilianne-servant-ignore-opposing-mon
 0x022455E6 tests for more than one position-1 monster on its own
 side. Otherwise 0x022455F2 checks for any on the opposite side.
 
-The two [field checks](../src/ov003/duel_field_effect_check.c) call
-0x021B021C with the final argument cleared. The shorter entry also
-clears the fifth argument. Both 0x02245758 (presence) and 0x0224626A
-(targeting) call the longer entry before requesting a transfer.
+Three [field checks](../src/ov003/duel_field_effect_check.c) call
+0x021B021C with the final argument cleared. The first two take an
+existing source. Both 0x02245758 (presence) and 0x0224626A (targeting)
+call `Duel_CheckFieldEffectWithOption` before requesting a transfer.
+`Duel_CheckFieldEffect` clears the fifth argument too.
+
+`Duel_CheckFieldEffectFromCard` at 0x021B0848 constructs its own
+36-byte source. It sets only the CID, side and slot. The opposing
+flag changes the source side while the target side stays fixed.
+It passes the caller's mode and two zero options to the shared check.
+The [ARM test](../tools/check_field_target.py) observes every byte at
+entry to that check for both sides. The check itself remains delinked.
 
 ## Effect lookups
 

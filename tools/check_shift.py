@@ -2262,7 +2262,7 @@ AI_LIST_CALL_COUNTS = {
 
 FIELD_CALL_COUNTS = {
     0x021A1238: 7, 0x021A1268: 5, 0x021A129C: 2, 0x021A1430: 680, 0x021A1460: 1, 0x021A14B4: 157,
-    0x021AD334: 3, 0x021AD380: 15, 0x021AD3C8: 8, 0x021B0828: 5, 0x021B0838: 9,
+    0x021AD334: 3, 0x021AD380: 15, 0x021AD3C8: 8, 0x021B0828: 5, 0x021B0838: 9, 0x021B0848: 20,
     0x021ABFA8: 114, 0x021AC620: 4, 0x021AC720: 2, 0x021AC72C: 4,
     0x021AC75C: 2, 0x021AC768: 5, 0x021B1EE8: 34,
     0x021B88F0: 5, 0x021B8D78: 3, 0x021B8D90: 29, 0x021B8E30: 154,
@@ -2392,7 +2392,7 @@ def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
         check_thumb_call_counts(start, text, frame_records, {
             0x021A1238: 3, 0x021A1268: 1, 0x021A1430: 156, 0x021A1460: 1, 0x021A14B4: 18,
             0x021ABFA8: 23, 0x021AD334: 15, 0x021AD380: 22, 0x021AD3C8: 15,
-            0x021B0838: 4, 0x021B1EE8: 34,
+            0x021B0838: 4, 0x021B0848: 2, 0x021B1EE8: 34,
         }, "overlay(3)")
     return count
 

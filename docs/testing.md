@@ -316,16 +316,20 @@ phase changes, lesson frames or overlay loading.
 
 For [field targeting](shift.md#ignore-opposing-monster-effects-for-spirit-reaper),
 run `python tools/check_field_target.py build/eur/mod`. The test
-checks 70 positions, two overflow paths, both players and the direct
+checks four temporary effect sources, 70 positions, two overflow paths,
+both players and the direct
 callers in overlays 3 and 5. Add `--ignore-opposing-monsters` for the
 example edit. Pass shifted links as additional paths when testing
 changes to the field effect code or its AI callers.
 
 Run `python tools/check_reaper.py build/eur/mod` to check the six
 [effect readers](code_progress.md#effect-lookups), three monster counters,
-18 field scans and 16 prepared resolutions across both players. It checks
+18 field scans and 22 prepared resolutions across both players. It checks
 the final slot, both graveyard counts and the transferred card. Use the
 same option and link directories as for the targeting test. For the
+[opposing monster marker](shift.md#make-servant-react-to-opposing-monster-effects)
+pass `--rival-marker` to both tests. Slot 14 isolates targeting from
+the presence check. Keep both equipment replays unchanged. For the
 [Servant edit](shift.md#let-reptilianne-servant-ignore-opposing-monsters)
 use `--friendly-only` on the edited mod link. This also decodes 7,099
 Thumb BL calls and 138 BLX calls across the resized unit.

@@ -1738,6 +1738,22 @@ and 0x022422F8 call `Duel_ClearMemory` at 0x0214C1D4. The growth test
 now checks all 138 Thumb BLX calls from the following code back to
 the initial ARM region, using the aligned PC.
 
+### Field checks with a temporary source
+
+The third entry at 0x021B0848 has 20 direct calls in overlay 3 and
+two in overlay 5. Only 0x021CC404 and 0x021CE60E had records in
+overlay 3. Decode Thumb BL pairs from 0x02196848 to 0x0226C210
+(exclusive) with [check_shift.py](../tools/check_shift.py). For each
+missing call to this entry, add `kind:thumb_call to:0x021b0848 module:overlay(3)`
+at the original site in overlay 3's relocation list.
+
+The 18 sites are 0x021C4602, 0x0223F270, 0x02244E4C, 0x02245896,
+0x022458C4, 0x02245B82, 0x02245E00, 0x02245E26, 0x02245EBC,
+0x02246346, 0x02246426, 0x022468B2, 0x0224696E, 0x02246AA8,
+0x02246B9A, 0x022503CE, 0x02255442 and 0x02257902. Keep the existing
+overlay 5 records at 0x022DD8E4 and 0x0231D0D6. Run
+`ninja sha1 shift-ov003 shift-ov005` to check both caller sets.
+
 ## Overlay 3 effect lookups
 
 The two [reader units](code_progress.md#effect-lookups) have 852 direct

@@ -136,7 +136,10 @@ checks the presence rule in melonDS. The
 [equipment replay](shift.md#keep-axe-of-despair-on-reptilianne-servant)
 also covers targeting and the separate equipment check. An
 [opposing Equip Spell](shift.md#allow-only-the-opponents-axe) tests the
-source side and both graveyards. Recover the shared check at 0x021B021C
+source side and both graveyards. The [target marker](shift.md#make-servant-react-to-opposing-monster-effects)
+now distinguishes opposing monster effects in a prepared position.
+All three [field check entry points](code_progress.md#monster-counts-and-field-checks)
+link from C. Recover the shared check at 0x021B021C
 and follow an opposing monster effect through the controller.
 The writer is known for 0x0EB4, but its card index is zero. Keep the
 key separate from DNA Surgery until its source is established.

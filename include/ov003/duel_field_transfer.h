@@ -14,6 +14,7 @@ enum {
 
 BOOL Duel_CheckFieldEffectWithOption(DuelEffectSource *source, s32 side, s32 slot, s32 mode, s32 option);
 BOOL Duel_CheckFieldEffect(DuelEffectSource *source, s32 side, s32 slot, s32 mode);
+BOOL Duel_CheckFieldEffectFromCard(s32 side, s32 slot, BOOL opposing, s32 cid, s32 sourceSlot, s32 mode);
 
 void Duel_QueueFieldTransfer(DuelEffectSource *source, u32 mask, s32 destination, u32 flags);
 void Duel_QueueFieldMaskToGraveyard(DuelEffectSource *source, u32 mask);

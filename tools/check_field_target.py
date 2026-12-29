@@ -5,11 +5,13 @@ import struct
 from collections import Counter
 from pathlib import Path
 
-from check_display_cells import RETURN, expect
+from check_display_cells import ARGS, RETURN, STACK, expect
 from check_duel_opening import Opening
 from check_field_value import slot
 from check_replay_decks import read_slots
 from check_shift import destination, overlays
+from unicorn import UC_HOOK_CODE
+from unicorn.arm_const import UC_ARM_REG_SP
 
 SOURCE = RETURN - 0x900
 REAPER, NIGHTMARE, SERVANT = 0x1596, 0x1598, 0x21B2
@@ -19,7 +21,7 @@ CHOICE = "Duel_AppendFieldChoice"
 IS_MONSTER = "Duel_IsMonsterEffectSource"
 
 
-def check_links(root, m, ignore, allow_axe):
+def check_links(root, m, ignore, allow_axe, rival_marker):
     """Check external callers and decode the resized routine separately."""
     ai_start = overlays((root / "yugioh2011_eur.nds").read_bytes())["ov005"][1]
     ai = (root / "build/arm9_ov005.bin").read_bytes()
@@ -50,7 +52,7 @@ def check_links(root, m, ignore, allow_axe):
     # The additional guard introduces a second call to the source test.
     start = m.addr[APPEND]
     calls = Counter()
-    size = 0xE4 if allow_axe else 0xE0 if ignore else 0xD0
+    size = 0xE4 if allow_axe else 0xE0 if ignore else 0xD8 if rival_marker else 0xD0
     for site in range(start, start + size - 2, 2):
         word = m.word(site)
         if word & 0xF800F800 == 0xF800F000:
@@ -70,6 +72,32 @@ def prepare(m, side, cid, zone, position):
     m.store(m.addr["data_ov003_0229c33c"] + 8 * tag, cid | 2 << 17)
     m.store(m.duel + 0x2C, 5)
     return tag
+
+
+def check_card_source(m):
+    """Observe the temporary source at the shared check without replacing its result."""
+    seen = []
+
+    def observe(cpu, pc, size, data):
+        address, side, slot, mode = (cpu.reg_read(reg) for reg in ARGS)
+        options = struct.unpack("<II", cpu.mem_read(cpu.reg_read(UC_ARM_REG_SP), 8))
+        seen.append((bytes(cpu.mem_read(address, 36)), side, slot, mode, options))
+
+    pc = m.addr["func_ov003_021b021c"]
+    hook = m.cpu.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc)
+    try:
+        for side in (0, 1):
+            prepare(m, side, SERVANT, 2, 1)
+            for opposing, cid, zone, mode in ((1, MONSTER, 4, 0), (0, TRAP, 5, 1)):
+                # Leave nonzero bytes under the stack pointer to check the full clear.
+                m.cpu.mem_write(STACK - 64, b"\xA5" * 64)
+                result = m.call("Duel_CheckFieldEffectFromCard", side, 2, opposing, cid, zone, mode)
+                source = struct.pack("<HBB32x", cid, side ^ opposing, zone)
+                expect("source at shared check", seen, [(source, side, 2, mode, (0, 0))])
+                expect("field check result", result, 1)
+                seen.clear()
+    finally:
+        m.cpu.hook_del(hook)
 
 
 def check_target(m, side, cid, source, reacts, *, zone=2, position=1):
@@ -121,9 +149,9 @@ def check_overflow(m, side, function):
         expect("overflow command", command, (40 | side << 15, 2, tag, ordinal))
 
 
-def check_link(root, cards, ignore, axe_side):
+def check_link(root, cards, ignore, axe_side, rival_marker):
     m = Opening(root, cards)
-    check_links(root, m, ignore, axe_side is not None)
+    check_links(root, m, ignore, axe_side is not None, rival_marker)
     # Restore the queue, registry and effect pool between independent positions.
     start = m.addr["data_ov003_02298e58"]
     initial = bytes(m.cpu.mem_read(start, m.addr["data_ov003_0229deac"] - start))
@@ -132,6 +160,7 @@ def check_link(root, cards, ignore, axe_side):
         m.cpu.mem_write(start, initial)
         m.events.clear()
 
+    check_card_source(m)
     for side in (0, 1):
         other = 1 - side
         trap = (other, 5, TRAP, TRAP, False)
@@ -143,7 +172,7 @@ def check_link(root, cards, ignore, axe_side):
             source_side, _, _, _, is_monster = source
             opposing_monster = source_side != side and is_monster
             for cid, reacts in ((REAPER, not (ignore and opposing_monster)), (NIGHTMARE, True),
-                                (SERVANT, not is_monster), (MONSTER, False)):
+                                (SERVANT, not is_monster or (rival_marker and opposing_monster)), (MONSTER, False)):
                 reset()
                 check_target(m, side, cid, source, reacts)
         for owner in (side, other):
@@ -157,7 +186,8 @@ def check_link(root, cards, ignore, axe_side):
         for function in (APPEND, CHOICE):
             reset()
             check_overflow(m, side, function)
-    print(f"{root} OK: 30 target callers, 70 positions, both overflow paths, Axe side={axe_side}, ignore={ignore}")
+    print(f"{root} OK: 4 card sources, 30 target callers, 70 positions, both overflow paths, "
+          f"Axe side={axe_side}, ignore={ignore}, rival marker={rival_marker}")
 
 
 def main():
@@ -167,10 +197,11 @@ def main():
     edits.add_argument("--allow-axe", dest="axe_side", action="store_const", const=0, help="allow own Axe")
     edits.add_argument("--allow-rival-axe", dest="axe_side", action="store_const", const=1, help="allow opposing Axe")
     edits.add_argument("--ignore-opposing-monsters", action="store_true", help="expect the Spirit Reaper edit")
+    edits.add_argument("--rival-marker", action="store_true", help="mark Servant for opposing monster effects")
     args = parser.parse_args()
     cards, *_ = read_slots(args.links[0] / "yugioh2011_eur.nds")
     for root in args.links:
-        check_link(root, cards, args.ignore_opposing_monsters, args.axe_side)
+        check_link(root, cards, args.ignore_opposing_monsters, args.axe_side, args.rival_marker)
 
 
 if __name__ == "__main__":

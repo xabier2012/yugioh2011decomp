@@ -7186,6 +7186,48 @@ play a legal activation from the start of a duel.
 Remove the added condition and comment, run `ninja sha1 mod`, then
 repeat both tests without the option.
 
+#### Make Servant react to opposing monster effects
+
+To change the targeting rule independently of the presence rule, edit
+only the condition under `case REPTILIANNE_SERVANT` in
+[Duel_AppendFieldTarget](../src/ov003/duel_field_target.c).
+
+```c
+            if (!Duel_IsMonsterEffectSource(source) || source->side != side) {
+                Duel_QueueSlotEffect(side, slot, SPIRIT_REAPER, 2, source->instance);
+            }
+```
+
+```sh
+ninja mod
+python tools/check_field_target.py build/eur/mod --rival-marker
+python tools/check_reaper.py build/eur/mod --rival-marker
+python tools/check_servant_equip.py build/eur/mod
+```
+
+The first test checks the target and marker while the second follows
+the card to its final slot. A monster in the opposing center would
+already make Servant leave by the [presence rule](#let-reptilianne-servant-ignore-opposing-monsters).
+To isolate targeting, the resolution test leaves Servant alone and
+supplies a monster source with slot 14. It resumes after the effect
+body. These are prepared ARM cases. They do not demonstrate a live
+activation in melonDS.
+
+| Source targeting Servant | Original | Edited |
+| --- | --- | --- |
+| Opposing monster off the field | Stays | Goes to the graveyard |
+| Same-side monster off the field | Stays | Stays |
+| Opposing monster off the field, different instance at resolution | Stays | Stays |
+| Opposing trap | Goes to the graveyard | Goes to the graveyard |
+
+The edit preserves command 40. An opposing monster now also queues
+the 0x1596 marker. Only a matching source instance converts it to
+0x1598. The equipment test plays the same summons and spells for both
+players. Axe of Despair still fails to keep Servant on the field.
+
+Restore the original condition `if (!Duel_IsMonsterEffectSource(source))`,
+run `ninja sha1 mod` and repeat the first two tests without `--rival-marker`.
+
 #### Let Reptilianne Servant ignore opposing monsters
 
 The field scan at 0x02245264 normally sends Servant to the graveyard

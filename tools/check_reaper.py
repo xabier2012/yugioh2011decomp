@@ -55,11 +55,11 @@ def drain(m):
     raise AssertionError("command still active")
 
 
-def resolve(m, side, cid, owner, zone, ignore, friendly_only, *, stale=False):
-    monster = zone == 4
+def resolve(m, side, cid, owner, zone, ignore, friendly_only, *, stale=False, rival_marker=False):
+    monster = zone in (4, 14)
     source = MONSTER if monster else TRAP
     skipped = ignore and cid == REAPER and owner != side and monster
-    marked = not skipped and (cid != SERVANT or not monster)
+    marked = not skipped and (cid != SERVANT or not monster or (rival_marker and owner != side))
     check_target(m, side, cid, (owner, zone, source, source, monster), marked)
     original = m.word(slot(m, side, 2))
 
@@ -74,8 +74,9 @@ def resolve(m, side, cid, owner, zone, ignore, friendly_only, *, stale=False):
     m.store(context + 0x50, entry)
     m.store(stage, 7)
     m.store(m.duel + 0x34, owner)
-    card = source | owner << 14 | 9 << 23
-    m.cpu.mem_write(slot(m, owner, zone), struct.pack("<5I", card, 7, 1, 0, 0))
+    if zone <= 10:
+        card = source | owner << 14 | 9 << 23
+        m.cpu.mem_write(slot(m, owner, zone), struct.pack("<5I", card, 7, 1, 0, 0))
     expect("end effect", m.call("func_ov003_021d49d4", limit=5000000), 1)
     expect("end stage", m.word(stage), 100)
     converts = marked and not stale
@@ -84,8 +85,8 @@ def resolve(m, side, cid, owner, zone, ignore, friendly_only, *, stale=False):
     drain(m)
     expect("second marker", m.call("Duel_HasSlotEffect", side, 2, NIGHTMARE), int(converts))
 
-    # The opposing monster itself occupies a face-up slot during the field check.
-    moves = converts or (cid == SERVANT and not friendly_only)
+    # Only the on-field monster source can also trigger the separate presence rule.
+    moves = converts or (cid == SERVANT and zone == 4 and not friendly_only)
     check_transfer(m, side, original, moves, converts)
 
 
@@ -186,7 +187,7 @@ def check_servant(m, side, own, rival, moves):
     expect("companions", [m.word(slot(m, owner, zone)) for owner in (0, 1) for zone in (0, 4, 5)], before)
 
 
-def check_link(root, ignore, friendly_only):
+def check_link(root, ignore, friendly_only, rival_marker):
     rom = (root / "yugioh2011_eur.nds").read_bytes()
     deal = next(d for d in DEALS if d.seed == 44967)
     _, recorder, _ = prepare_encounter(root, pac.nitrofs_files(rom), NARUMI, NARUMI.stem, first=1, seed=deal.seed)
@@ -218,17 +219,19 @@ def check_link(root, ignore, friendly_only):
             (REAPER, other, 4, False), (REAPER, side, 4, False), (REAPER, other, 5, False),
             (REAPER, side, 4, True), (NIGHTMARE, other, 4, False), (SERVANT, other, 4, False),
             (SERVANT, other, 5, False),
+            # Keep Servant alone. Only an opposing source with the same instance should move it after the edit.
+            (SERVANT, other, 14, False), (SERVANT, side, 14, False), (SERVANT, other, 14, True),
         ):
             m.cpu.mem_write(start, initial)
             m.events.clear()
-            resolve(m, side, cid, owner, zone, ignore, friendly_only, stale=stale)
+            resolve(m, side, cid, owner, zone, ignore, friendly_only, stale=stale, rival_marker=rival_marker)
         # A trap can still trigger removal while an opposing monster is present.
         m.cpu.mem_write(start, initial)
         m.events.clear()
         companion(m, other, 4, MONSTER)
         resolve(m, side, SERVANT, other, 5, ignore, friendly_only)
-    print(f"{root} OK: 6 readers, 3 counters, 18 field scans, 16 resolutions, "
-          f"ignore opposing monsters={ignore}, friendly companions only={friendly_only}")
+    print(f"{root} OK: 6 readers, 3 counters, 18 field scans, 22 resolutions, "
+          f"ignore opposing monsters={ignore}, friendly companions only={friendly_only}, rival marker={rival_marker}")
 
 
 def main():
@@ -236,9 +239,10 @@ def main():
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--ignore-opposing-monsters", action="store_true", help="expect the Spirit Reaper edit")
     parser.add_argument("--friendly-only", action="store_true", help="expect the Servant edit")
+    parser.add_argument("--rival-marker", action="store_true", help="mark Servant for opposing monster effects")
     args = parser.parse_args()
     for root in args.links:
-        check_link(root, args.ignore_opposing_monsters, args.friendly_only)
+        check_link(root, args.ignore_opposing_monsters, args.friendly_only, args.rival_marker)
 
 
 if __name__ == "__main__":

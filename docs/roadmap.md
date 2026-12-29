@@ -239,7 +239,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    independently in overlay 18. Check the original limit in the other dialog.
    [Dim the save background](shift.md#dim-the-main-menu-save-pulse) while
    keeping the button colors and story data intact on first Continue.
-   Trace the live source of the download request and check for duplicate keys.
+   [Follow a filtered download](formats/save.md#how-a-list-selection-becomes-a-request)
+   to the save request in overlay 7 and [separate coded records](formats/save.md#keep-coded-downloads-separate)
+   in both dialogs. Trace the request into overlay 18 and check whether
+   normal imports can create mixed keys with the same identity.
    [Keep the previous trophy value](arm9_main.md#keep-the-trophy-value-on-a-decline)
    on a decline and check both display engines. Next, recover the
    inner queue reader and check the rematch prompt, trophy digits and

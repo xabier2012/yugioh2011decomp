@@ -3439,8 +3439,10 @@ void SaveEvent_SetFlagB(s32 id) {
     SaveEvent_TryAppend(id + 0x263);
 }
 
-// Saved type-2 records. A nonzero code serves as a lookup key. Other records
-// are matched by the identity at the start of the payload.
+// A nonzero incoming code selects by code. Otherwise the first matching identity
+// wins, even if it belongs to a coded download. Set to 1 to keep those records
+// separate when the result dialogs write back in mode 2.
+#define SAVE_SEPARATE_CODED_RESULTS 0
 
 #define RECORD(buf) ((SaveRecord2 *)(u32)&(buf))
 
@@ -3484,7 +3486,8 @@ BOOL Save_WriteDownload(DuelistWithDeck *data, u8 tag, u32 mode, BOOL preserve) 
                     slot = i;
                     break;
                 }
-            } else if (func_0205adb0(saved->data.duelist.identity, data->duelist.identity)) {
+            } else if ((!SAVE_SEPARATE_CODED_RESULTS || mode != 2 || saved->data.duelist.downloadCode == 0) &&
+                       func_0205adb0(saved->data.duelist.identity, data->duelist.identity)) {
                 replace = TRUE;
                 slot = i;
                 break;

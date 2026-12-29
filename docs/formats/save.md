@@ -801,6 +801,27 @@ Restore 255, run `ninja sha1 mod` and repeat the download check without
 `--menu-limit`. For a link that moves only the main menu, use
 `--menu-only` to skip overlay 7 and its duplicate-key cases.
 
+#### How a list selection becomes a request
+
+In overlay 7, the block at 0x02158D1C lists downloads including hidden
+entries. With the control word at 0x02160A68 + 0x14 clear, it keeps
+records whose `NamedDeck.unk_18` (payload +0x7C) is 0 for action 0x2001
+or 1 for 0x2002. It compacts three arrays together, the payloads,
+their save IDs and their original zero-based positions.
+
+[`DuelistList_GetSelectedIndex`](../../src/ov007/duelist_list.c) returns
+`firstRow + row` in mode 1 and `page * 5 + row` otherwise. It indexes
+the filtered list. The confirmation branch at 0x02156DC0 uses the
+position table at 0x02160E98 to recover the original position, adds
+one and calls `Save_GetDownloadId` with hidden entries included.
+It stores the ID plus one at `gDuelSetup.pendingDownload`
+(`gGameState + 0x12E0`).
+
+For example, seed IDs 0 and 189 with deck bytes 1 and 0 respectively.
+Action 0x2001 leaves only ID 189. Visible row 0 maps to original
+position 1, so the lookup for position 2 yields ID 189 and the dialog
+receives request 190. Action 0x2002 keeps the first record instead.
+
 #### Which download gets updated?
 
 Both `DuelDialog_Update` and `MainMenuDialog_Update` commit the profile
@@ -829,8 +850,38 @@ for this type, even when the third words differ. The test deliberately
 seeds duplicate keys through `Save_WriteFile`. It does not establish
 whether normal downloads can create duplicates.
 
-The ARM check starts at the active save dialog. It uses a simulated
-64 KiB cartridge and intercepts hardware and unrelated profile updates.
+#### Keep coded downloads separate
+
+Set `SAVE_SEPARATE_CODED_RESULTS` to 1 in [save.c](../../src/main/save.c).
+In mode 2, an incoming record with code zero will now skip stored
+records with nonzero codes when comparing identities. Both dialogs
+use this rule. Other modes and standalone identity searches keep the
+original behavior.
+
+```sh
+ninja mod
+python tools/check_download_results.py build/eur/mod --keys-only --separate-coded
+```
+
+For codes 10 and zero with the same type 3 identity key, the original
+writer replaces ID 0 with the updated payload of ID 1. With the edit,
+ID 0 keeps its deck and counters (8, 9, 10). ID 1 goes from
+(98, 99, 254) to (99, 99, 254). Two identical nonzero codes or two
+uncoded records sharing an identity still update the first match.
+The edit grows `Save_WriteDownload` from 624 to 636 bytes.
+Restore the macro to 0 and run the original check.
+
+```sh
+ninja sha1 mod
+python tools/check_download_results.py build/eur/mod --keys-only
+```
+
+The ARM check runs the list filter and confirmation blocks in overlay 7
+with a supplied cursor. It supplies the request directly in overlay 18.
+It sets the result and opens each save dialog without playing a duel.
+It uses a simulated 64 KiB cartridge and intercepts hardware and unrelated
+profile updates. For direct writes in modes 0, 1 and 3, it also fixes the
+clock to check both expiry rules, tags and counter preservation.
 After each result, a fresh CPU receives only the cartridge bytes.
 It runs `Save_Load` and checks both full records, including the other
 deck. Withholding the final directory update after the first result

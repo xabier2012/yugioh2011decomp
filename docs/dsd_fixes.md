@@ -2153,6 +2153,16 @@ remains in the original object. Reproduce the name change with
 python tools/rename_symbol.py func_ov042_0215f834 MemoryGame_FlipTile --also tools/check_memory_prizes.py
 ```
 
+## Overlay 7 duelist list
+
+[duelist_list.c](../src/ov007/duelist_list.c) covers the single ARM
+function at 0x0215CB28–0x0215CB74. The nine incoming calls in overlay 7
+keep their original relocations. The helper has no outgoing relocations.
+The caller at 0x02156DD4 uses its return value as a halfword index into
+the [original positions](formats/save.md#how-a-list-selection-becomes-a-request).
+The view at 0x021610A0 spans multiple BSS symbols. Leave those boundaries
+intact and describe only the known prefix in [the header](../include/ov007/duelist_list.h).
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

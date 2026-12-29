@@ -136,6 +136,9 @@ Use `--limit 99` for overlay 7 or `--menu-limit 99` for the
 [main menu edit](formats/save.md#change-only-the-main-menu-limit).
 The test reloads both records after normal and interrupted writes to an
 in-memory cartridge. Add `--menu-only` to focus on overlay 18.
+For [download matching](formats/save.md#keep-coded-downloads-separate),
+use `--keys-only` to skip repeated counter updates. Add `--separate-coded`
+only for the edited link. Include both dialogs for this shared writer.
 Run `python tools/check_overlay18.py build/eur/mod` for menu input,
 notifications, tutorial prompts and the save indicator. For the
 [save pulse](shift.md#dim-the-main-menu-save-pulse) and button colors

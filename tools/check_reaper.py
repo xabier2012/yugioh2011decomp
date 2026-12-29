@@ -128,13 +128,22 @@ def check_growth(m):
     delta = m.addr["Duel_CheckFieldEffect"] - 0x021B0838
     if delta <= 0:
         raise AssertionError("expected the enlarged Servant check")
-    calls = 0
+    calls = interworking = 0
     # Earlier code is ARM. Some BLX instructions resemble Thumb BL pairs.
     for offset in range(0x02196848 - start, end - start - 3, 2):
         word = struct.unpack_from("<I", original, offset)[0]
+        site = start + offset
+        if site >= after and word & 0xF801F800 == 0xE800F000:
+            target = destination("thumb_call_arm", site, word)
+            if start <= target < 0x02196848:
+                moved = site + delta
+                pair = m.word(moved)
+                expect(f"BLX at {moved:#x}", pair & 0xF801F800, 0xE800F000)
+                expect(f"ARM destination at {moved:#x}", destination("thumb_call_arm", moved, pair), target)
+                interworking += 1
+            continue
         if word & 0xF800F800 != 0xF800F000:
             continue
-        site = start + offset
         target = destination("thumb_call", site, word)
         if site < first and after <= target < end:
             target += delta
@@ -147,6 +156,7 @@ def check_growth(m):
         expect(f"destination at {site:#x}", destination("thumb_call", site, pair), target)
         calls += 1
     expect("calls across the field check", calls, 7099)
+    expect("calls back into ARM code", interworking, 138)
 
 
 def check_counts(m, side):

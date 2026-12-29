@@ -7238,9 +7238,40 @@ python tools/check_reaper.py build/eur/mod --friendly-only
 
 The [ARM test](../tools/check_reaper.py) prepares both sides, runs the
 field scan and follows queued transfers to the graveyard. The targeting
-cases resume after the effect body. Live activation remains untested.
-Undo both changes, run `ninja sha1 mod` and repeat the test without
-`--friendly-only`.
+cases resume after the effect body. To see the presence check during
+a duel, keep the edit for the following replay.
+
+##### Replay two normal summons in melonDS
+
+```sh
+python tools/check_servant.py build/eur/mod --friendly-only
+python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --servant --friendly-only
+```
+
+The [recording test](../tools/check_servant.py) replaces the single
+0x2226 in a copy of `rpg001_0_syoki.ydc` with 0x21B2. It leaves
+`rtlr009.ydc` unchanged. The game sorts and shuffles the decks with
+seed 0xABC123. Player 1 summons Gladiator Beast Laquari from hand
+index 5 and ends the turn. Player 0 summons Reptilianne Servant from
+index 0 and surrenders after the effect resolves. Both players choose
+the center slot. The test checks the available commands before sending
+the choices. It never writes either monster to a field slot.
+
+The ARM run supplies controller replies and card file reads. Both
+builds record the same 835 bytes. Playback uses the recorded actions.
+The original sends instance 60 to the graveyard on turn 2. The edit
+leaves it in the center slot. Both hands have five cards and both
+decks have 34. Laquari stays on the field.
+
+The [melonDS check](../tools/check_melonds_replays.py) opens the saved
+replay through Records on a temporary English profile. After YOU WIN
+clears, it checks both center slots and the opposing graveyard in one
+frame before returning to the list. The result comes from surrender.
+This replay covers the presence check. Targeting by a trap is still
+tested with prepared positions.
+
+Undo both source changes, run `ninja sha1 mod` and repeat the three
+checks without `--friendly-only`.
 
 #### Limit and automatically select a revival target
 

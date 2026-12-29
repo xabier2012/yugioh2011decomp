@@ -1704,6 +1704,16 @@ independently decodes all 7,099 crossing Thumb calls in both directions
 and checks their new destinations. Start at 0x02196848 to exclude
 earlier ARM BLX instructions that resemble Thumb BL pairs.
 
+The [two-turn replay](shift.md#replay-two-normal-summons-in-melonds)
+also needs seven Thumb BLX records. At the first Draw Phase, the
+call originally at 0x021C11B2 moved by 100 bytes but kept its old
+displacement. It landed at 0x0214B4F4 instead of 0x0214B490.
+Add this call and the calls at 0x021C38DA, 0x021C38F8 and 0x021C391E
+to the same function. The remaining sites at 0x02217E60, 0x02218072
+and 0x022422F8 call `Duel_ClearMemory` at 0x0214C1D4. The growth test
+now checks all 138 Thumb BLX calls from the following code back to
+the initial ARM region, using the aligned PC.
+
 ## Overlay 3 effect lookups
 
 The two [reader units](code_progress.md#effect-lookups) have 852 direct

@@ -328,7 +328,14 @@ the final slot, both graveyard counts and the transferred card. Use the
 same option and link directories as for the targeting test. For the
 [Servant edit](shift.md#let-reptilianne-servant-ignore-opposing-monsters)
 use `--friendly-only` on the edited mod link. This also decodes 7,099
-calls across the resized unit.
+Thumb BL calls and 138 BLX calls across the resized unit.
+
+To [play the two summons](shift.md#replay-two-normal-summons-in-melonds)
+from the opening deal, run `python tools/check_servant.py build/eur/mod`.
+On Windows, `python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --servant`
+also checks the saved replay in melonDS 1.1. Both commands accept
+`--friendly-only` for the edited rule. The emulator command includes
+the ARM recording and playback checks.
 
 For [AI graveyard selection](shift.md#prefer-grasschopper-for-call-of-the-haunted),
 run `python tools/check_revival_selection.py build/eur/mod`.

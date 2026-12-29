@@ -187,7 +187,9 @@ For [peer imports](formats/save.md#reject-conflicting-peer-imports), run
 for a mismatch on identity lookup and `--protect-owner` for a
 [collision on code lookup](formats/save.md#protect-the-owner-of-a-peer-code).
 Either prevents the third write in the four-slot case. Use both flags
-if both guards are enabled. Use `--separate-coded` for the main result
+if both guards are enabled. Add `--clear-unused` for the
+[unused main cards](formats/save.md#clear-unused-cards-on-peer-import)
+edit, alone or with either or both guards. Use `--separate-coded` for the main result
 edit. That edit changes where the win goes after all three imports.
 For [download matching](formats/save.md#keep-coded-downloads-separate),
 use `--keys-only` to skip repeated counter updates. Add `--separate-coded`

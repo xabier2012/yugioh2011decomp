@@ -1686,7 +1686,10 @@ python tools/check_download_refresh.py build/eur/shift build/eur/shift-ov006
 The [optional code check](formats/save.md#reject-conflicting-peer-imports)
 grows `Duelist_ImportPeer` from 300 to 328 bytes. The
 [owner check](formats/save.md#protect-the-owner-of-a-peer-code) alone
-grows it to 368 bytes, or 396 with both guards enabled. Both calls
+grows it to 368 bytes, or 396 with both guards enabled.
+[Clearing unused cards](formats/save.md#clear-unused-cards-on-peer-import)
+alone grows it to 336 bytes. With all three edits it reaches 428 bytes
+and both deck handlers move by 128 bytes. Both calls
 and the local setup callback move with the following code. The ARM
 check decodes the call destinations, checks the callback pointer and runs
 the loop at 0x021640A0 through the linked import and save functions.

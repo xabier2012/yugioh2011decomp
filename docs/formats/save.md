@@ -1294,8 +1294,8 @@ when the initial lookup finds nothing. This option only affects callers
 of `Duelist_ImportPeer`.
 
 The ARM check starts with an empty download directory. It decodes four
-supplied profiles and supplies their decks separately. The import loop
-at 0x021640A0 skips local slot 2.
+supplied profiles and receives four [pairs of decks](#clear-unused-cards-on-peer-import)
+from the linked sender. The import loop at 0x021640A0 skips local slot 2.
 A and B are distinct type 3 identity keys.
 
 | Peer | Code | Key | Original import | With the option |
@@ -1360,6 +1360,42 @@ The [ARM test](../../tools/check_peer_import.py) distinguishes two paths.
 
 These tests simulate radio traffic. The nonzero codes are test inputs.
 Whether a live peer sends them remains open.
+
+#### Clear unused cards on peer import
+
+Set `PEER_IMPORT_CLEAR_UNUSED_MAIN` to 1 in
+[peer_import.c](../../src/ov006/peer_import.c) to clear the unused main
+card IDs in the copy sent to the download writer. A full 60-card deck
+keeps every card. Neither received deck changes.
+
+```sh
+ninja mod
+python tools/check_peer_import.py build/eur/mod --clear-unused
+```
+
+[Message 4](../../src/ov006/peer_deck.c) carries a slot and two
+[named decks](../../include/ov006/peer_deck.h). Each deck sends 21 name
+bytes, two bytes per active main card and all 30 bytes of each side
+and extra array. The receiver reuses its two buffers. After 60 cards
+followed by 40, the last 20 IDs still belong to the previous deck.
+They lie outside the active count, but the importer copies the whole
+first deck into the save.
+
+The ARM test sends slots 0 through 3 from 0x021580C0 and delivers the
+packets in order 3, 1, 0, 2 at 0x0215A350. It checks both received
+tables, each write and two reloads around a win. Slot 1 keeps its
+40 cards and clears bytes +0x78 through +0x9F of the saved named deck.
+Slot 0 has 59 cards and clears just +0x9E and +0x9F. Check its first
+write because slot 3 replaces it unless a code guard intervenes.
+Side and extra arrays keep even the unused entries.
+
+The trailer remains opaque. Its size is 24 plus eight times the
+16-bit value at +2. The original reader calls the block **writer**
+for continuations past 127 bytes. The test does not establish how
+live peers handle a long trailer.
+
+Restore the definition to 0, run `ninja sha1 mod` and repeat the check
+without `--clear-unused`.
 
 #### Keep coded downloads separate
 

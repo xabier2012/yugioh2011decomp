@@ -13,6 +13,9 @@
 // Protect the first record the mode 3 writer would replace by nonzero code.
 #define PEER_IMPORT_PROTECT_CODE_OWNER 0
 
+// Only the active main cards are sent. Clear any leftover IDs in the saved copy.
+#define PEER_IMPORT_CLEAR_UNUSED_MAIN 0
+
 s32 Duelist_ImportPeer(s32 unused, const Duelist *duelist, const NamedDeck *deck, s32 unused3, s32 unused4)
 {
     u32 identity[3];
@@ -44,6 +47,10 @@ s32 Duelist_ImportPeer(s32 unused, const Duelist *duelist, const NamedDeck *deck
     }
     MI_CpuCopy8(duelist, &record.duelist, sizeof(*duelist));
     MI_CpuCopy8(deck, &record.deck, sizeof(*deck));
+    if (PEER_IMPORT_CLEAR_UNUSED_MAIN && record.deck.deck.mainCount < DECK_MAIN_MAX) {
+        u32 count = record.deck.deck.mainCount;
+        MI_CpuFill8(&record.deck.deck.main[count], 0, (DECK_MAIN_MAX - count) * sizeof(u16));
+    }
     record.duelist.resultCounts[0] = wins;
     record.duelist.resultCounts[1] = losses;
     record.duelist.resultCounts[2] = draws;

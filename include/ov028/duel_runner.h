@@ -16,9 +16,9 @@ typedef struct {
 typedef struct {
     /* 0x00 */ DuelRunnerPart part;
     /* 0x2C */ s32 life;
-    /* 0x30 */ float unk_30;
-    /* 0x34 */ float unk_34;
-    /* 0x38 */ s32 unk_38;
+    /* 0x30 */ float steeringStep;
+    /* 0x34 */ float steeringReturn;
+    /* 0x38 */ s32 steeringLimit;
     /* 0x3C */ s32 unk_3C;
     /* 0x40 */ float unk_40;
     /* 0x44 */ float unk_44;

@@ -288,6 +288,57 @@ python tools/configure.py eur
 ninja sha1 mod pac-sha1
 ```
 
+## Slow the steering of one frame
+
+In [frames.c](../../src/ov028/frames.c), change the line marked
+`// steering step` in row 4 (Beta Frame I) from `1.0f` to `0.125f`.
+Leave the return at `0.5f` and the limit at 30. Toru's loaner uses
+this frame. Keep the original script, course and equipment for the
+comparison. This edit affects other uses of the same frame too.
+
+```sh
+ninja mod
+python tools/check_race_steering.py build/eur
+python tools/check_race_steering.py build/eur/mod --slow
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur --steering-link build/eur/mod
+```
+
+The [ARM check](../../tools/check_race_steering.py) supplies the profile
+and intercepts the loaner flag to test different parts. It loads the
+first road and runs the equipment calculation, driver initialization
+and steering updates. Hold either direction from center, continue
+one update past the limit, then release until the value returns to
+zero. Pressing both directions gives Left priority.
+
+| Beta Frame I side part | Life | Original step | Edited step | Return | Limit |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| None | 70 | 596523 | 74565 | 298261 | 17894604 |
+| Wing I | 70 | 298261 | 37282 | 149130 | 8947302 |
+| Side Armor I | 100 | 149130 | 18641 | 74565 | 4473651 |
+| Side Armor III | 120 | 149130 | 18641 | 74565 | 4473651 |
+
+These are integer values in the driver after equipment and load
+adjustments. Slots 1 and 2 both contain part 1. Wing I changes handling
+while leaving life alone. Alpha Frame I and Beta Frame II retain their
+original values. On the loaner the slower step changes the time to
+the limit from 30 to 240 updates. Both runs return to center in 60.
+
+The [frame fields](../../include/ov028/duel_runner.h) at +0x30, +0x34
+and +0x38 feed the step, return and limit in `DuelRunner_ApplyEquipment`.
+Overlay 29 copies 0x54 bytes from race settings +0x20 to driver +0x1D0.
+The three values reach +0x208, +0x20C and +0x210. The update at
+0x0217049C reads the keys at +0x51C and changes steering at +0x1C8.
+
+In melonDS the test holds A and Left from the start on both builds.
+After two minimap pixels of travel the green bar still measures 14
+pixels. The horizontal center of the rider's blue pixels stays closer
+to the center of the top screen with slower steering. This checks
+visible lean on the opening straight. The exact counts above come
+from ARM with a stationary driver.
+
+Restore `1.0f`, run `ninja mod sha1` and repeat the ARM test without
+`--slow`. The two builds must reject each other's expected steps.
+
 ## Keep the player's equipment in Toru's race
 
 Toru normally lends the player a Beta Frame I without side armor.

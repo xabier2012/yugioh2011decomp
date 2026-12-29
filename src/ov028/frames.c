@@ -1,6 +1,7 @@
 #include "ov028/duel_runner.h"
 
-// Indexed by the equipped part ID. Life follows the common attributes.
+// Indexed by part ID. After life come steering step, return and limit.
+// The equipment calculation combines these with the other parts and load.
 DuelRunnerFrame gDuelRunnerFrames[17] = {
     { // ID 0
         {"ＮＯＮＥ", 0, 0, 0, 0, 0},
@@ -25,7 +26,10 @@ DuelRunnerFrame gDuelRunnerFrames[17] = {
     { // ID 4
         {"βフレームⅠ", 500, 2, 60, 18, 3},
         70, // life
-        1.0f, 0.5f, 30, 60, 700.0f, 0.05f, 3, 1,
+        1.0f, // steering step
+        0.5f, // return to center
+        30,   // steering limit
+        60, 700.0f, 0.05f, 3, 1,
     },
     { // ID 5
         {"βフレームⅡ", 1000, 3, 110, 18, 4},

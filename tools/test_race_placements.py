@@ -138,6 +138,22 @@ def test_equipment_gauge(own, width):
         driver.check_equipment_gauge(samples, own)
 
 
+@pytest.mark.parametrize(("slow", "x"), [(False, 116), (True, 125)])
+def test_steering_mask_and_position(slow, x):
+    pixels = {(i, j): (20, 0, 45 if x - 4 <= i <= x + 4 and j < 128 else 44)
+              for i in range(80, 176) for j in range(108, 158)}
+    center = driver.rider_center(pixels)
+    assert center == x
+    driver.check_steering([center, center + 0.5], slow)
+    with pytest.raises(SystemExit, match="unexpected rider center"):
+        driver.check_steering([center, center], not slow)
+    with pytest.raises(SystemExit, match="too few samples"):
+        driver.check_steering([center], slow)
+    for color in ((0, 0, 0), (0, 0, 255)):
+        with pytest.raises(SystemExit, match="ambiguous rider mask"):
+            driver.rider_center(dict.fromkeys(pixels, color))
+
+
 def test_impact_blink():
     pixels = {(x, y): (0, 0, 255) for x in range(123, 133) for y in range(109, 164)}
     assert driver.rider_visible(pixels)

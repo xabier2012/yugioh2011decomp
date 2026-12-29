@@ -11,6 +11,7 @@ from contextlib import ExitStack
 from dataclasses import replace
 from itertools import pairwise
 from pathlib import Path
+from statistics import median
 
 import lz
 import pac
@@ -142,6 +143,29 @@ def check_blink(samples, cooldown):
     print(f"Object protection {cooldown}: rider hidden in {frames.count(False)} of {len(frames)} samples")
 
 
+def rider_center(pixels):
+    """Horizontal center of the blue rider pixels during the opening left turn."""
+    xs = []
+    for y in range(108, 158):
+        for x in range(80, 176):
+            r, _, b = pixels[x, y]
+            if b > r + 24:
+                xs.append(x)
+    if not 120 <= len(xs) <= 220:
+        raise SystemExit(f"ambiguous rider mask: {len(xs)} pixels")
+    return sum(xs) / len(xs)
+
+
+def check_steering(samples, slow):
+    if len(samples) < 2:
+        raise SystemExit("too few samples at two minimap pixels")
+    center = median(samples)
+    low, high = (123, 127) if slow else (114, 119)
+    if not low <= center <= high:
+        raise SystemExit(f"unexpected rider center {center:.2f}, expected {low} to {high}")
+    print(f"Steering step {0.125 if slow else 1.0}: rider center {center:.2f} from {len(samples)} samples")
+
+
 def check_equipment_gauge(widths, own):
     expected = 20 if own else 14
     for distance in (0, 4, 8):
@@ -264,13 +288,14 @@ def tap(user, hwnd, duration=0.13):
 
 def play(root, course, moved, seconds, finish, *, save=False, resume=False, reply=None, nearby=False,
          language="EN", west=103, confirm_caption=None, compare_patch=False, samples=None, caption=None,
-         impact_damage=None, object_cooldown=None, start_life=70, own=None):
+         impact_damage=None, object_cooldown=None, start_life=70, own=None, slow=None):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
     left = right = 0
     distance = 0
     stop_at = 36 if finish is False else 16
     widths = {}
+    centers = []
     visibility = {4: [], 5: []}
     if impact_damage:
         stop_at = 10
@@ -331,6 +356,10 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                 key, scan = KEYS["A"]
                 if not user.PostMessageW(hwnd, 0x100, key, (scan << 16) | 1):
                     raise ct.WinError(ct.get_last_error())
+                if slow is not None:
+                    key, scan = KEYS["Left"]
+                    if not user.PostMessageW(hwnd, 0x100, key, (scan << 16) | 1):
+                        raise ct.WinError(ct.get_last_error())
                 phase = "driving"
         elif phase == "driving" and finish and distance >= 30 and crc(MAP) != outline:
             key, scan = KEYS["A"]
@@ -431,6 +460,14 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
             if x is None:
                 return None
             travel = start_x - x
+            if slow is not None:
+                if travel == 2:
+                    expect("life before contact", gauge_width(pixels), 14)
+                    centers.append(rider_center(pixels))
+                if travel > 2:
+                    check_steering(centers, slow)
+                    return travel
+                return None
             if object_cooldown and travel in visibility:
                 visibility[travel].append(rider_visible(pixels))
             if own is not None and travel in (0, 4, 8) and travel not in widths:
@@ -461,11 +498,13 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                 phase = "timeout" if seconds == 7 else "eight seconds"
 
     timeout = 210 if save else 150 if finish else 110
-    travel = run_window(root, timeout, inspect)
+    travel = run_window(root, timeout, inspect, poll_ms=40 if slow is not None else 120)
     if travel is None:
         raise SystemExit(f"timeout waiting for {phase} on course {course}")
     if resume:
         return
+    if slow is not None:
+        return travel, left, right
     if own is not None:
         check_equipment_gauge(widths, own)
     if impact_damage:
@@ -479,7 +518,8 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
 
 def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *,
           saved_value=None, reply_rom=None, home_value=None, language="EN", west=103, confirm_caption=None,
-          compare_patch=False, samples=None, caption=None, impact_damage=None, object_cooldown=None, start_life=70, own=None):
+          compare_patch=False, samples=None, caption=None, impact_damage=None, object_cooldown=None, start_life=70, own=None,
+          slow=None):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -501,7 +541,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
         save = saved_value is not None
         travel, left, right = play(root, course, moved, seconds, finish, save=save, west=west,
                                    compare_patch=compare_patch, samples=samples, impact_damage=impact_damage,
-                                   object_cooldown=object_cooldown, start_life=start_life, own=own)
+                                   object_cooldown=object_cooldown, start_life=start_life, own=own, slow=slow)
         if save:
             verify_save(link, (root / "test.sav").read_bytes(), saved_value)
             reply = None
@@ -510,7 +550,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
                 shutil.copyfile(reply_rom, root / "test.nds")
                 reply = 120 if saved_value == VALUE else 52
             play(root, course, moved, seconds, finish, resume=True, reply=reply)
-    patch = f", patch pixels left {left}, right {right}" if course == 1 else ""
+    patch = f", patch pixels left {left}, right {right}" if course == 1 and slow is None else ""
     if finish:
         patch += f", Toru and West victory line {west} and next day"
     elif seconds:
@@ -532,6 +572,7 @@ def main():
     parser.add_argument("--start-life", type=int, choices=(70, 100), help="expected initial life for --impact-rom")
     parser.add_argument("--object-cooldown", type=int, choices=(15, 150), help="check rider blink with --impact-rom")
     parser.add_argument("--impact-damage", type=int, choices=(5, 9), help="expected damage for --impact-rom")
+    edits.add_argument("--steering-link", type=Path, help="compare stock and slower Beta Frame I steering")
     edits.add_argument("--speed-link", type=Path, help="compare full patch speed on the same road")
     edits.add_argument("--clear-rom", type=Path, help="compare center-line travel with the patch farther left")
     edits.add_argument("--patch-rom", type=Path, help="compare a mirrored patch on the original course 1 road")
@@ -573,6 +614,12 @@ def main():
         check_impact_files(files, pac.nitrofs_files(args.impact_rom.read_bytes()))
         check(args.emulator, args.link, args.impact_rom, 1, impact_damage=args.impact_damage or 5,
               object_cooldown=args.object_cooldown, start_life=args.start_life or 70)
+        return
+    if args.steering_link:
+        edited = args.steering_link / base.name
+        expect("unchanged NitroFS", pac.nitrofs_files(edited.read_bytes()) == files, True)
+        check(args.emulator, args.link, base, 1, slow=False)
+        check(args.emulator, args.steering_link, edited, 1, slow=True)
         return
     if args.speed_link:
         edited = args.speed_link / base.name

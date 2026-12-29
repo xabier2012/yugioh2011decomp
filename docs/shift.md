@@ -7478,7 +7478,8 @@ Restore both C files, run `ninja sha1 mod` and repeat the first check.
 #### Keep the monster when Call leaves the field
 
 To let a revived monster stay when Call of the Haunted goes to the
-graveyard, edit [duel_linked_removal.c](../src/ov003/duel_linked_removal.c).
+graveyard or back to the hand, edit
+[duel_linked_removal.c](../src/ov003/duel_linked_removal.c).
 This is a change to the removal rule. The game still establishes the
 link after the summon.
 
@@ -7516,8 +7517,19 @@ target, then runs the [summon](#follow-the-revival-through-placement)
 and checks the [link](code_progress.md#field-links) on the monster in
 zone 0. Another copy of Call in the same slot cannot stand in for the
 original instance. Monster Reborn places the monster without the link.
-These tests do not cover manual activation or other ways to leave
-the field, such as a return to the hand.
+For a return to the hand, the test runs field action 3 through
+0x0219DC4C. Its helper at 0x021CF538 queues destination 11 with flags
+zero. Changing just the destination of a graveyard transfer would
+leave different flags and can send Call to the graveyard by mistake.
+
+| Card returned to hand | Original result | Edited result |
+| --- | --- | --- |
+| Call of the Haunted | Saber Beetle goes to the graveyard. | Saber Beetle stays on the field. |
+| Saber Beetle | Call stays on the field. | Call stays on the field. |
+
+In each case the selected instance joins the owner's hand and the
+link is cleared. The other hand stays intact. The test supplies the
+action directly. It does not activate the trap in a live duel.
 
 Restore the fifth entry and run `ninja sha1 mod`.
 

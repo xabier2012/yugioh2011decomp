@@ -84,6 +84,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x0219AD0C–0x0219AD50, 0x0225B6A0–0x0225B6FC, 0x0225C81C–0x0225C8F0 | Game | [Attribute requests and field choices](#attribute-requests-and-field-choices), three linked functions in 372 bytes. |
 | Overlay 3 | 0x022378E4–0x022379B8, 0x02259A9C–0x02259ABE | Game | [Declare an attribute](../src/ov003/duel_effect_attribute.c) and [start selection job 12](../src/ov003/duel_attribute_request.c). Two linked functions in 246 bytes. |
 | Overlay 3 | 0x021AD334–0x021AD410, 0x021B0828–0x021B0848 | Game | [Monster counts and field checks](#monster-counts-and-field-checks). Five functions in 250 code bytes. |
+| Overlay 3 | 0x021A0BC8–0x021A0D20 | Game | [Field links](#field-links). Three functions in 344 code bytes read the effects attached to the two players' field cards. |
 | Overlay 3 | 0x021A1238–0x021A12D4, 0x021A1430–0x021A14E8 | Game | [Effect lookups](#effect-lookups). Six functions in 340 code bytes. |
 | Overlay 3 | 0x021D2AD8–0x021D2B1C, 0x02234634–0x0223473C, 0x022347B0–0x02234880 | Game | [Field targeting](#field-targeting). Three functions in 540 code bytes. |
 | Overlay 3 | 0x02235604–0x02235700 | Game | [Single-target selection](#single-target-selection). The 252-byte callback links from C. |
@@ -2081,6 +2082,20 @@ in overlay 3. All 124 bytes match, including references to
 It walks the target's list for a packed source (side in the low byte,
 zone in the high byte). Kinds 10–15 count as links. Kinds 6 and 7 need
 the low flag bit set.
+
+The next two functions in the same unit answer different questions.
+
+- `Duel_CountFieldLinks(sourceSide, sourceZone)` at 0x021A0C44 counts
+  occupied slots that pass the reader on either side, zones 0 through
+  10 inclusive. Two nodes on one card still count as one card.
+- `Duel_GetFieldLinkKind(side, zone, sourceSide, sourceZone)` at
+  0x021A0C94 starts with the target. It returns the first matching
+  kind from 6 through 15 regardless of flags. An empty field slot or
+  no match gives zero. For example, kind 7 with flags 0 gives 7 here
+  and contributes nothing to the count.
+
+The three functions match all 344 bytes. Overlay 3 has 41 calls to the
+kind lookup and one to the counter. Overlay 5 has 16 more to the lookup.
 
 Call of the Haunted in zone 5 on side 0 queues command 53 with key
 0x0500 and effect 0x17 on the revived monster. This gives kind 7 and

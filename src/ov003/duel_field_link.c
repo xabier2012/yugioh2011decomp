@@ -35,3 +35,46 @@ BOOL Duel_HasFieldLink(s32 sourceSide, s32 sourceZone, s32 side, s32 zone)
     }
     return FALSE;
 }
+
+s32 Duel_CountFieldLinks(s32 sourceSide, s32 sourceZone)
+{
+    s32 count = 0;
+    s32 side;
+    s32 zone;
+
+    for (side = 0; side < 2; side++) {
+        DuelPlayerState *player = &gDuelState.players[side & 1];
+
+        for (zone = 0; zone <= 10; zone++) {
+            if (player->field[zone].cid) {
+                count += Duel_HasFieldLink(sourceSide, sourceZone, side, zone);
+            }
+        }
+    }
+    return count;
+}
+
+// The kind lookup includes links that Duel_HasFieldLink skips.
+s32 Duel_GetFieldLinkKind(s32 side, s32 zone, s32 sourceSide, s32 sourceZone)
+{
+    s32 index;
+
+    if (zone <= 10 && !gDuelState.players[side & 1].field[zone].cid) {
+        return 0;
+    }
+    index = gDuelState.players[side & 1].field[zone].effectHead;
+    while (index) {
+        DuelEffectNode *node = &data_ov003_0229d33c[index];
+
+        index = node->next;
+        if (node->kind >= DUEL_EFFECT_KIND_LIMIT) {
+            s32 slot = (u8)(node->source >> 8);
+            s32 owner = (u8)node->source;
+
+            if (owner == sourceSide && slot == sourceZone) {
+                return node->kind;
+            }
+        }
+    }
+    return 0;
+}

@@ -27,6 +27,9 @@ from check_shift import destination
 SOURCE = 5
 TARGET = 0
 LINK = "Duel_HasFieldLink"
+COUNT = "Duel_CountFieldLinks"
+KIND = "Duel_GetFieldLinkKind"
+RETURN_ACTION = "func_ov003_0219dc4c"
 DESTROY = "Duel_QueueTargetDestruction"
 SEND = "Duel_QueueTargetToGraveyard"
 
@@ -48,11 +51,22 @@ def check_reader(m, keep):
     nodes = m.addr["data_ov003_0229d33c"]
     m.store(slot(m, 1, 3) + 8, 1 << 16)
     m.cpu.mem_write(nodes + 10, struct.pack("<5H", 0x601, 0x17, 0, 0, 2))
+    expect("empty target", m.call(KIND, 1, 3, 1, 6), 0)
+    expect("empty slot skipped", m.call(COUNT, 1, 6), 0)
+    m.store(slot(m, 1, 3), JURRAC_VELO)
     for kind in range(16):
         for flags in (0, 1, 2, 15):
             m.cpu.mem_write(nodes + 20, struct.pack("<5H", 0x501, flags << 4 | kind, 0, 0, 0))
             linked = kind >= 10 or (kind in (6, 7) and flags & 1)
             expect(f"kind {kind}, flags {flags}", m.call(LINK, 1, 5, 1, 3), int(linked))
+            expect("active link count", m.call(COUNT, 1, 5), int(linked))
+            expect("stored kind", m.call(KIND, 1, 3, 1, 5), kind if kind >= 6 else 0)
+    # A second linked card in the last slot of the other half of the field.
+    m.store(slot(m, 0, 10), CALL_OF_THE_HAUNTED)
+    m.store(slot(m, 0, 10) + 8, 3 << 16)
+    m.cpu.mem_write(nodes + 30, struct.pack("<5H", 0x501, 0x17, 0, 0, 0))
+    expect("both sides", m.call(COUNT, 1, 5), 2)
+    expect("different source", m.call(COUNT, 1, 6), 1)
     expect("wrong source side", m.call(LINK, 0, 5, 1, 3), 0)
     expect("wrong target side", m.call(LINK, 1, 5, 0, 3), 0)
     expect("first node", m.call(LINK, 1, 6, 1, 3), 1)
@@ -68,6 +82,11 @@ def trap_instance(m):
     registry = m.addr["data_ov003_0229c33c"] + 8 * instance(card)
     m.store(registry, (m.word(registry) & ~0x3FFF) | CALL_OF_THE_HAUNTED)
     return card, (m.word(registry) >> 19) & 3
+
+
+def hand(m, side):
+    player = m.players + side * 0xB3C
+    return [m.word(player + 0x124 + 4 * i) for i in range(m.word(player + 12))]
 
 
 def check_case(m, source, zone, method, keep, *, replaced=False):
@@ -98,25 +117,45 @@ def check_case(m, source, zone, method, keep, *, replaced=False):
     drain(m)
     expect("source link", m.call(LINK, 0, SOURCE, 0, TARGET), int(linked))
     expect("neighbor", m.call(LINK, 0, SOURCE + 1, 0, TARGET), 0)
+    expect("linked cards", m.call(COUNT, 0, SOURCE), int(linked))
+    expect("link kind", m.call(KIND, 0, TARGET, 0, SOURCE), 7 if linked else 0)
     if linked:
         index = m.word(slot(m, 0, TARGET) + 8) >> 16
         node = m.addr["data_ov003_0229d33c"] + 10 * index
         expect("link record", struct.unpack("<5H", m.cpu.mem_read(node, 10)), (0x500, 0x17, 0, 1, 0))
 
     cards = {TARGET: monster, SOURCE: trap}
-    moves = [zone]
-    if linked and (zone == TARGET or not keep):
-        moves.append(TARGET if zone == SOURCE else SOURCE)
-    m.call(method, entry, 0, zone, limit=5000000)
+    own, rival = hand(m, 0), hand(m, 1)
+    if method == RETURN_ACTION:
+        # Action 3 returns the selected card. Only the trap can take the other card with it.
+        m.call(RETURN_ACTION, 0, zone, 0, 3, limit=5000000)
+        expect("return destination", m.word(m.addr["gDuelFieldSelection"] + 0x44), 11)
+        expect("return flags", m.word(m.addr["gDuelFieldSelection"] + 0x48), 0)
+        expected = [(63, zone * 2, 342, 1)]
+        own.append(cards[zone] | 0x80000)
+        grave = [TARGET] if linked and zone == SOURCE and not keep else []
+    else:
+        m.call(method, entry, 0, zone, limit=5000000)
+        expected = []
+        grave = [zone]
+        if linked and (zone == TARGET or not keep):
+            grave.append(TARGET if zone == SOURCE else SOURCE)
     m.call("func_ov003_021cde54", limit=5000000)
-    expect("ordered transfers", commands(m), [(48, z, GRAVEYARD, instance(cards[z])) for z in moves])
+    expected.extend((48, z, GRAVEYARD, instance(cards[z])) for z in grave)
+    expect("ordered transfers", commands(m), expected)
     drain(m)
     m.call("func_ov003_021cde54", limit=5000000)
     expect("transfer complete", m.word(m.addr["gDuelFieldSelection"] + 24), 0)
-    expect("graveyard", active_graveyard(m), [cards[z] | 0x100000 for z in moves])
+    expect("transfer mask", m.word(m.players + 0x167C), 0)
+    expect("hand", hand(m, 0), own)
+    expect("other hand", hand(m, 1), rival)
+    expect("graveyard", active_graveyard(m), [cards[z] | 0x100000 for z in grave])
+    expect("other graveyard", m.word(m.players + 0xB3C + 20), 0)
     for z, card in cards.items():
-        expect(f"zone {z}", m.word(slot(m, 0, z)), 0 if z in moves else card)
+        expect(f"zone {z}", m.word(slot(m, 0, z)), 0 if z == zone or z in grave else card)
     expect("link cleared", m.call(LINK, 0, SOURCE, 0, TARGET), 0)
+    expect("no linked cards", m.call(COUNT, 0, SOURCE), 0)
+    expect("kind cleared", m.call(KIND, 0, TARGET, 0, SOURCE), 0)
     expect("field stable", m.call("func_ov003_02248154", limit=5000000), 0)
 
 
@@ -130,12 +169,12 @@ def check_link(root, deal, keep):
         return m
 
     check_reader(fresh(), keep)
-    for method in (DESTROY, SEND):
+    for method in (RETURN_ACTION, DESTROY, SEND):
         for zone in (SOURCE, TARGET):
             check_case(fresh(), CALL_OF_THE_HAUNTED, zone, method, keep)
     check_case(fresh(), CALL_OF_THE_HAUNTED, SOURCE, DESTROY, keep, replaced=True)
     check_case(fresh(), MONSTER_REBORN, TARGET, DESTROY, keep)
-    print(f"{root} OK: 7 callers, 64 flag cases, 40 IDs and 6 summons, keep monster={keep}")
+    print(f"{root} OK: 7 callers, 64 flag cases, 40 IDs and 8 summons, keep monster={keep}")
 
 
 def main():

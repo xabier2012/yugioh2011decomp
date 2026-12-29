@@ -121,7 +121,9 @@ now runs from a pending effect through command 40. The shared
 The [placement check](shift.md#follow-the-revival-through-placement) follows
 the same instance through the simulation and the effect summon. The
 [field link and removal list](shift.md#keep-the-monster-when-call-leaves-the-field)
-link from C. Test activation in a live duel and a return to the hand.
+link from C. Returning the trap to the hand and returning the monster
+have different consequences. Test activation in a live duel and check
+the deck and banishment paths separately.
 The [field-target branch](shift.md#ignore-opposing-monster-effects-for-spirit-reaper) now links from C.
 The ARM test follows the marker through the graveyard transfer.
 The [Servant edit](shift.md#let-reptilianne-servant-ignore-opposing-monsters)

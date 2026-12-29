@@ -28,7 +28,7 @@ src/ov003/duel_target_limit.c:
 
 src/ov003/duel_field_link.c:
     complete
-    .text       start:0x021a0bc8 end:0x021a0c44
+    .text       start:0x021a0bc8 end:0x021a0d20
 
 src/ov003/duel_effect_lookup.c:
     complete

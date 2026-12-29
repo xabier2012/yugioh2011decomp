@@ -361,7 +361,10 @@ invocation per affected build covers both.
 For [Call's link and removal rule](shift.md#keep-the-monster-when-call-leaves-the-field),
 use `python tools/check_revival_link.py build/eur/mod` and add
 `--keep-monster` only after editing the table. Use `build/eur/shift-ov003`
-to check the original table at its displaced address.
+to check the original table at its displaced address. The same run
+checks both return-to-hand directions via field action 3, the exact
+cards in both hands and the remaining link count. A transfer to
+destination 11 with the graveyard helper's flags gives different results.
 
 For the [AI revival preview](shift.md#skip-one-revival-in-the-ai-preview),
 run `python tools/check_field_preview.py build/eur/mod`. Add

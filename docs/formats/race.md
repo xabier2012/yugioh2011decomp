@@ -634,6 +634,47 @@ from ARM with a stationary driver.
 Restore `1.0f`, run `ninja mod sha1` and repeat the ARM test without
 `--slow`. The two builds must reject each other's expected steps.
 
+## Swap two rider cues
+
+The first entry of `gRaceDriverCues` in [race_cues.c](../../src/ov029/race_cues.c)
+belongs to the player. The next three belong to the rivals in driver
+order. Keep the four IDs distinct so each rider has a separate cue for
+pitch updates. Start with the original pitch scale of 5000.
+
+```sh
+ninja mod
+python tools/check_race_steering.py build/eur/mod --driver-cues stock
+```
+
+Change just the initializer from `{319, 345, 346, 347}` to
+`{345, 319, 346, 347}`. This exchanges the player and first rival
+without changing the other two IDs or the [speed curve](#change-pitch-with-speed).
+
+```sh
+ninja mod
+python tools/check_race_steering.py build/eur/mod --driver-cues swap
+```
+
+The [ARM test](../../tools/check_race_steering.py) runs the linked start
+and stop routines with zero through four drivers. It intercepts the
+library calls, supplies active and inactive effects, and checks the
+order of requests, the two [keep masks](../code_progress.md#rider-cue-selection)
+and the separate scene cue. It then traces the pitch command for each
+rider with the new IDs. The course 5 player override stays at 1034
+when the input at context +0xE884 is zero. Running the stock check on
+the edited ROM must fail at the cue order.
+
+For a screen and memory check, follow the [opening straight and debugger
+steps](#change-pitch-with-speed) below on both builds. On the solo ride
+look for 319 before the edit and 345 afterwards. The automated screen
+test checks driving and life. The debugger identifies the active cue.
+Eight minimap pixels into Toru's first straight, both runs sampled
+raw speed 15807 and pitch 643. Slot 19 held cue 319 in the stock
+build and 345 in the edited one. The life bar stayed 14 pixels wide.
+This does not measure audio output or show all four riders together.
+
+Restore the original initializer and run `ninja sha1 mod`.
+
 ## Change pitch with speed
 
 To lower the rider sound at speed while keeping its idle pitch, edit

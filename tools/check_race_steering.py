@@ -16,6 +16,8 @@ from unicorn.arm_const import (
     UC_ARM_REG_PC,
     UC_ARM_REG_R0,
     UC_ARM_REG_R1,
+    UC_ARM_REG_R2,
+    UC_ARM_REG_R3,
     UC_ARM_REG_R6,
     UC_ARM_REG_R9,
     UC_ARM_REG_SP,
@@ -120,7 +122,81 @@ def check_boosts(prepare, tick, read, write, strong):
     print(f"Booster I: first A 18, A+R {18 * factors[1]}, three uses of 300 updates")
 
 
-def check_pitch(cpu, addr, context, driver, scale):
+DRIVER_CUES = (319, 345, 346, 347)
+
+
+def check_driver_cues(cpu, addr, context, call, cues):
+    """Run the linked start and stop routines with the three sound library calls intercepted."""
+    state = addr["gRaceState"]
+    events = []
+    hooks = []
+
+    def ids(name, count):
+        return struct.unpack(f"<{count}I", cpu.mem_read(addr[name], 4 * count))
+
+    expect("driver cue order", ids("gRaceDriverCues", 4), cues)
+    player = ids("data_ov029_0217a274", 30)
+    common = ids("data_ov029_021794dc", 8)
+    other = ids("data_ov029_02179484", 7)
+    active = {player[0], player[-1], common[0], common[-1], other[-1]}
+
+    def sound(uc, pc, size, name):
+        cue = uc.reg_read(UC_ARM_REG_R0)
+        if name == "func_02034b80":
+            events.append(("start", cue, uc.reg_read(UC_ARM_REG_R1),
+                           uc.reg_read(UC_ARM_REG_R2), uc.reg_read(UC_ARM_REG_R3)))
+        elif name == "func_02033b5c":
+            events.append(("stop", cue, uc.reg_read(UC_ARM_REG_R1)))
+        else:
+            events.append(("query", cue))
+            uc.reg_write(UC_ARM_REG_R0, int(cue in active))
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    def checked(group, mask, fade):
+        result = []
+        for i, cue in enumerate(group):
+            if not (mask >> i) & 1:
+                result.append(("query", cue))
+                if cue in active:
+                    result.append(("stop", cue, fade))
+        return result
+
+    saved = bytes(cpu.mem_read(context + 0x4C, 0x18))
+    try:
+        for name in ("func_02034b80", "func_02033b5c", "func_020359d4"):
+            pc = addr[name]
+            hooks.append(cpu.hook_add(UC_HOOK_CODE, sound, name, begin=pc, end=pc))
+        cpu.mem_write(context + 0x60, struct.pack("<I", 300))
+        call("Race_StopSceneCue", 5)
+        call("Race_StopSceneCueDefault", state)
+        expect("scene cue", events, [("stop", 300, 5), ("stop", 300, 15)])
+        for count in range(5):
+            cpu.mem_write(context + 0x4C, struct.pack("<I", count))
+            events.clear()
+            call("Race_StartDriverCues", state)
+            expect("active riders", events, [("start", cue, 0xFFFFFFFF, 15, 1) for cue in cues[:count]])
+            for common_mask, player_mask, fade in ((0, 0, 5), (1, 1 << 29, 15), (0xFF, 0x3FFFFFFF, 15)):
+                events.clear()
+                if fade == 15:
+                    cpu.reg_write(UC_ARM_REG_R2, player_mask)
+                    call("Race_StopEffectsDefault", state, common_mask)
+                else:
+                    cpu.reg_write(UC_ARM_REG_R2, fade)
+                    call("Race_StopEffects", common_mask, player_mask)
+                expected = [("stop", cue, fade) for cue in cues[:count]]
+                if count:
+                    expected[1:1] = checked(player, player_mask, fade)
+                expected.extend(checked(common, common_mask, fade))
+                expected.extend(checked(other, 0, fade))
+                expect("stop order and keep masks", events, expected)
+    finally:
+        cpu.mem_write(context + 0x4C, saved)
+        for hook in hooks:
+            cpu.hook_del(hook)
+    print(f"Driver cues {cues}: start, scene stop and masked stops for zero to four riders")
+
+
+def check_pitch(cpu, addr, context, driver, scale, cues=DRIVER_CUES):
     """Run the speed branch through the sound library's track command writer."""
     state = addr["gRaceState"]
     effects = addr["Race_UpdateDriverEffects"]
@@ -144,7 +220,7 @@ def check_pitch(cpu, addr, context, driver, scale):
 
     def sample(speed, expected, *, course=1, phase=3, rider=0, blocked=False):
         commands.clear()
-        cue = (319, 345, 346, 347)[rider]
+        cue = cues[rider]
         store(slot + 0x28, cue)
         store(slot + 0x14, 0x7FFF)
         store(driver + 0x1C0, speed)
@@ -193,7 +269,7 @@ def check_pitch(cpu, addr, context, driver, scale):
     print(f"Pitch scale {scale}: base 100, loaner limit {limit}, course 5 player override 1034")
 
 
-def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, pitch_scale=None):
+def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, pitch_scale=None, driver_cues=None):
     state = addr["gRaceState"]
     options = addr["data_ov029_02180180"]
     source = addr["data_020b6d90"]
@@ -461,6 +537,13 @@ def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, 
             tick(0)
             expect("last boost update", (read(0x1C0), read(0x758)), (result, 0))
 
+    if driver_cues:
+        cues = (345, 319, 346, 347) if driver_cues == "swap" else DRIVER_CUES
+        cpu.hook_del(hook)
+        check_driver_cues(cpu, addr, context, call, cues)
+        check_pitch(cpu, addr, context, driver, 5000, cues)
+        return
+
     if pitch_scale is not None:
         check_defaults(cpu, addr, 0, pitch_scale=pitch_scale)
         check_curve()
@@ -513,6 +596,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     edits = parser.add_mutually_exclusive_group()
+    edits.add_argument("--driver-cues", choices=("stock", "swap"), help="swap the player and first rival cues")
     edits.add_argument("--pitch-scale", type=int, choices=(5000, 2696), help="check the speed-dependent track pitch")
     edits.add_argument("--surface", choices=("stock", "opening"), help="expect stock roads or a boost on road 01_00")
     edits.add_argument("--jet", choices=("stock", "disabled"), help="expect Turbo Jet I contact boost of 360 or 0")
@@ -525,9 +609,11 @@ def main():
         files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
         check = partial(check_steering, slow=args.slow, raised=args.raised_capacity,
                         quick=args.quick_start, boost=args.boost, jet=args.jet, surface=args.surface,
-                        pitch_scale=args.pitch_scale)
+                        pitch_scale=args.pitch_scale, driver_cues=args.driver_cues)
         check_archive(root, files[race_road.ARCHIVE], first_course=check, surface=args.surface)
-        if args.pitch_scale is not None:
+        if args.driver_cues:
+            print(f"{root} OK: {args.driver_cues} driver cues, pitch and stop masks")
+        elif args.pitch_scale is not None:
             print(f"{root} OK: speed curve, driver cues, track commands and course 5 override")
         elif args.surface:
             print(f"{root} OK: {args.surface} road effects, route pointers and opening boost")

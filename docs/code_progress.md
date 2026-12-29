@@ -220,6 +220,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 28 | 0x02152698–0x02152750, 0x02152A1C–0x02153EE4 | Game | Three functions, 5,504 bytes. The [part ID reader](../src/ov028/duel_runner.c) links from C. The original equipment calculation reads [frames and side parts](formats/race.md#change-life-by-equipment) and [engines and controllers](formats/race.md#change-launch-acceleration) from C tables. The frame flag reader returns byte +0x4C for the model selection callers. |
 | Overlay 29 | 0x02161D80–0x021629A8, 0x02165ED0–0x021660A4, 0x021772DC–0x02177708 | Game | Three functions, 4,648 bytes. The [impact replay](formats/race.md#change-protection-after-an-obstacle-hit) runs the driver initializer, the object dispatcher and the timer block in the driver update. The update loops over drivers from the race context and controls the model display byte at +0x5B. The [driver initializer](../src/ov029/race_driver.c) links from C. The other two still use original objects. |
 | Overlay 29 | 0x021660A4–0x0216618C, 0x02166F44–0x021670CC, 0x0216A2B4–0x0216A43C | Game | Three functions, 1,016 bytes. Opponent initialization and [both gauge windows](../src/ov029/race_gauge.c) link from C. The original lineup loader writes four driver records before the equipment update in [course 1 setup](formats/race.md#change-starting-life-on-course-1). |
+| Overlay 29 | 0x02168B78–0x02168D34 | Game | Five [sound routines](../src/ov029/race_cues.c) link 444 bytes of code and a separate 16-byte table from C. [Swap two rider cues](formats/race.md#swap-two-rider-cues) and trace their use in the pitch branch. |
 | Overlay 29 | 0x0217682C–0x0217690C | Game | Two handlers, 224 bytes. Type 9 loads the [Turbo Jet timer](formats/race.md#change-turbo-jet-duration) and type 10 returns immediately. |
 | Overlay 29 | 0x0217049C–0x02170AC8 | Game | The speed and [steering update](formats/race.md#slow-the-steering-of-one-frame) reads driver input, consumes [boost charges](formats/race.md#change-manual-boost), applies surface effects and clamps steering. The 1,580 ARM bytes remain in the original object. |
 | Overlay 29 | 0x0216A684–0x0216AA0C, 0x02175E78–0x02176270 | Game | [Impact handling](../src/ov029/race_impact.c) and [type 0, 1 and 2 contacts](../src/ov029/race_contact.c) link ten functions covering 1,920 ARM bytes. See [object damage](formats/race.md#change-race-object-damage) and the [contact multiplier](formats/race.md#change-the-patch-speed-factor). |
@@ -2769,6 +2770,23 @@ The [ARM test](../tools/check_story_race.py) checks all seven pointers,
 the radar name, the following table at +0x14 and eight IDs at +0x154.
 With `shift-ov028` the base moves to 0x02179448 and the ID table moves
 to 0x0217959C.
+
+### Rider cue selection
+
+[Race_StartDriverCues](../src/ov029/race_cues.c) starts one cue per
+driver in context order. Three references at 0x02168BD4, 0x02162990
+and 0x02168D10 select the same four entries at 0x021793B8 for start,
+pitch and stop. The caller passes the race state in r0. The start
+routine reads the global context directly.
+
+`Race_StopEffects` always stops each driver's cue. After the first
+driver it checks up to 30 additional cues. The second mask argument
+keeps selected entries in that group. The first mask keeps entries
+in the following group of eight. A final group of seven has no mask.
+A set bit skips both the activity query and the stop call. The last
+two groups also run with zero drivers. `Race_StopSceneCue` uses the
+separate cue at context +0x60. Both default wrappers supply 15 as
+the second argument to the library stop routine. Its units remain open.
 
 ### Rider pitch commands
 

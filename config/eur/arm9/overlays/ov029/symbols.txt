@@ -93,11 +93,11 @@ func_ov029_021681fc kind:function(arm,size=0x4f0) addr:0x021681fc
 func_ov029_021686ec kind:function(arm,size=0x210) addr:0x021686ec
 func_ov029_021688fc kind:function(arm,size=0x230) addr:0x021688fc
 func_ov029_02168b2c kind:function(arm,size=0x4c) addr:0x02168b2c
-func_ov029_02168b78 kind:function(arm,size=0x60) addr:0x02168b78
-func_ov029_02168bd8 kind:function(arm,size=0x20) addr:0x02168bd8
-func_ov029_02168bf8 kind:function(arm,size=0x10) addr:0x02168bf8
-func_ov029_02168c08 kind:function(arm,size=0x114) addr:0x02168c08
-func_ov029_02168d1c kind:function(arm,size=0x18) addr:0x02168d1c
+Race_StartDriverCues kind:function(arm,size=0x60) addr:0x02168b78
+Race_StopSceneCue kind:function(arm,size=0x20) addr:0x02168bd8
+Race_StopSceneCueDefault kind:function(arm,size=0x10) addr:0x02168bf8
+Race_StopEffects kind:function(arm,size=0x114) addr:0x02168c08
+Race_StopEffectsDefault kind:function(arm,size=0x18) addr:0x02168d1c
 func_ov029_02168d34 kind:function(arm,size=0x1a0) addr:0x02168d34
 func_ov029_02168ed4 kind:function(arm,size=0x20) addr:0x02168ed4
 func_ov029_02168ef4 kind:function(arm,size=0xac) addr:0x02168ef4
@@ -245,7 +245,7 @@ data_ov029_02179380 kind:data(any) addr:0x02179380
 gRaceDefaults kind:data(any) addr:0x02179388
 data_ov029_0217939c kind:data(any) addr:0x0217939c
 data_ov029_021793a8 kind:data(any) addr:0x021793a8
-data_ov029_021793b8 kind:data(any) addr:0x021793b8
+gRaceDriverCues kind:data(any) addr:0x021793b8
 data_ov029_021793c8 kind:data(any) addr:0x021793c8
 data_ov029_021793d8 kind:data(any) addr:0x021793d8
 data_ov029_021793e8 kind:data(any) addr:0x021793e8

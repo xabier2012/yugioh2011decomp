@@ -163,17 +163,18 @@ def test_equipment_gauge(own, width):
         driver.check_equipment_gauge(samples, own)
 
 
-@pytest.mark.parametrize("scale", [5000, 2696])
-def test_speed_pitch_link(monkeypatch, tmp_path, scale):
+@pytest.mark.parametrize("scale,cues", [(5000, None), (2696, None), (None, "stock"), (None, "swap")])
+def test_rider_sound_link(monkeypatch, tmp_path, scale, cues):
     (tmp_path / "yugioh2011_eur.nds").write_bytes(b"base")
     monkeypatch.setattr(pac, "nitrofs_files", lambda data: {race_road.ARCHIVE: data})
     replay = Mock()
     monkeypatch.setattr(steering, "check_steering", replay)
     monkeypatch.setattr(steering, "check_archive", lambda root, data, **kw: kw["first_course"]("cpu", "map", "road"))
-    monkeypatch.setattr(sys, "argv", ["check", str(tmp_path), "--pitch-scale", str(scale)])
+    flags = ["--driver-cues", cues] if cues else ["--pitch-scale", str(scale)]
+    monkeypatch.setattr(sys, "argv", ["check", str(tmp_path), *flags])
     steering.main()
     replay.assert_called_once_with("cpu", "map", "road", slow=False, raised=False, quick=False,
-                                   boost=None, jet=None, surface=None, pitch_scale=scale)
+                                   boost=None, jet=None, surface=None, pitch_scale=scale, driver_cues=cues)
     monkeypatch.setattr(sys, "argv", [*sys.argv, "--quick-start"])
     with pytest.raises(SystemExit) as exc:
         steering.main()

@@ -574,6 +574,11 @@ For [equipment life](formats/race.md#change-life-by-equipment), run
 for both edits. Drop the option for each unchanged row. The course
 override must remain at zero. Toru uses frame 4 without armor, so
 the edited screen check takes `--start-life 100` with `--impact-rom`.
+For [rider cues](formats/race.md#swap-two-rider-cues), run
+`python tools/check_race_steering.py build/eur/mod --driver-cues stock`
+or replace `stock` with `swap` after switching the first two IDs.
+The check intercepts the sound library for start and stop, then
+removes those hooks before tracing pitch commands.
 For [speed-dependent pitch](formats/race.md#change-pitch-with-speed),
 run `python tools/check_race_steering.py build/eur/mod --pitch-scale 5000`
 or use `2696` for the lower setting. This runs the acceleration control

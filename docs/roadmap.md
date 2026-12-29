@@ -1008,8 +1008,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     link from C. A [win on the opening straight](formats/race.md#win-and-return-the-loaner)
     restores the original profile with either loaner. A win at the
     original finish with these loadouts remains open.
-    [Speed-dependent pitch](formats/race.md#change-pitch-with-speed) now
-    links from C. The player on course 5 uses a separate calculation.
+    [Rider cue selection](formats/race.md#swap-two-rider-cues), start
+    and stop now link from C. The [speed-dependent pitch scale](formats/race.md#change-pitch-with-speed)
+    links from C. The pitch calculation still uses the original object,
+    including the separate player calculation on course 5.
     The [steering check](formats/race.md#slow-the-steering-of-one-frame)
     follows six equipment combinations into the first road. Raising
     [frame capacity](formats/race.md#raise-the-load-capacity-of-a-frame)

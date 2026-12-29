@@ -140,7 +140,9 @@ typedef struct {
     /* 0x004C */ s32 driverCount;
     /* 0x0050 */ u8 unk_0050[8];
     /* 0x0058 */ s32 result;
-    /* 0x005C */ u8 unk_005C[0x178 - 0x5C];
+    /* 0x005C */ u8 unk_005C[4];
+    /* 0x0060 */ s32 sceneCue;
+    /* 0x0064 */ u8 unk_0064[0x178 - 0x64];
     /* 0x0178 */ RaceDriver *drivers[4];
     /* 0x0188 */ u8 unk_0188[8];
     /* 0x0190 */ RaceDriverDisplay display[4];
@@ -155,9 +157,15 @@ typedef struct {
 
 extern RaceState gRaceState;
 extern s32 gRaceBoostDurations[4];
+extern s32 gRaceDriverCues[4];
 
 void Race_InitDrivers(void);
 void Race_InitOpponents(void);
 void Race_UpdateLifeGauge(void);
+void Race_StartDriverCues(RaceState *state);
+void Race_StopSceneCue(s32 fade);
+void Race_StopSceneCueDefault(RaceState *state);
+void Race_StopEffects(u32 keepCommon, u32 keepPlayer, s32 fade);
+void Race_StopEffectsDefault(RaceState *state, u32 keepCommon, u32 keepPlayer);
 
 #endif // OV029_RACE_H

@@ -17,7 +17,9 @@ struct DuelAICandidate {
     /* 0x04 */ u8 unk_04[2];
     /* 0x06 */ u8 sideXor;
     /* 0x07 */ u8 unk_07;
-    /* 0x08 */ u8 unk_08[0x12 - 0x08];
+    /* 0x08 */ u8 unk_08[0x10 - 0x08];
+    /* 0x10 */ u8 targetCount;
+    /* 0x11 */ u8 unk_11;
     /* 0x12 */ u16 unk_12;
     /* 0x14 */ u8 work[12];
     /* 0x20 */ u8 unk_20[4];
@@ -43,6 +45,8 @@ BOOL DuelAI_CheckFusionWithoutTurtle(const s16 *side);
 BOOL DuelAI_CheckFusionWithoutGate(const s16 *side);
 extern DuelAIRuleCallback DuelAI_CheckFusion;
 extern DuelAIRuleCallback DuelAI_CheckIndexedFusion;
+BOOL DuelAI_HasSingleTarget(const DuelAICandidate *card);
+BOOL DuelAI_PreviewFieldTarget(s32 side, s32 targetCid, s32 instance, s32 sourceCid, BOOL started);
 s32 DuelAI_GetFieldScore(s32 side);
 s32 DuelAI_GetSecondaryFieldScore(s32 side);
 

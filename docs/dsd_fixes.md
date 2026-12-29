@@ -1930,6 +1930,25 @@ checks the three incoming calls at 0x021B31B2, 0x021B4582 and
 0x021B92C4 and the two Thumb pointers at 0x021B92AC and 0x021B92B8
 after moving the function.
 
+### AI revival preview
+
+```sh
+python tools/rename_symbol.py func_ov005_02351484 DuelAI_HasSingleTarget
+python tools/rename_symbol.py func_ov005_02351498 DuelAI_PreviewFieldTarget
+python tools/rename_symbol.py func_ov005_022dc528 DuelAI_BeginSimulation
+```
+
+The first reader takes 0x12 bytes. Keep the two alignment bytes
+before the next function at 0x02351498. The four outgoing Thumb
+calls belong to the second function. Add the missing overlay 5
+`thumb_call` at 0x023154B8 targeting 0x02351484. Its other callers
+are 0x0235164E and 0x023831FA. Both calls to the preview at
+0x023516A4 and 0x02351A9A already have records.
+
+The [Call of the Haunted edit](shift.md#skip-one-revival-in-the-ai-preview)
+grows the preview by 12 bytes. The two entries move to 0x023914B8
+and 0x023914CC. Check all five calls against the linked addresses.
+
 ### AI field score refresh
 
 ```sh

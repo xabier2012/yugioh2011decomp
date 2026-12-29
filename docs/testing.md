@@ -314,6 +314,14 @@ from `check_transition.py`, including opposing effects of kinds 5
 and 6. Use the transition test for nested draw effects, HUD updates,
 phase changes, lesson frames or overlay loading.
 
+For the [AI revival preview](shift.md#skip-one-revival-in-the-ai-preview),
+run `python tools/check_field_preview.py build/eur/mod`. Add
+`--skip-call` for the example edit. The test checks five calls and
+five positions with the second-pass request flag clear. It compares
+both player records after the simulation. Monster Reborn leaves
+0x148012EA in the unused slot at +0x560, after the one active
+graveyard entry. The test checks that word separately.
+
 For [AI field scores](shift.md#treat-small-positive-field-scores-as-neutral),
 run both field tests below. Add `--neutral-1800` to both commands for
 reader edit or `--best-score` for the [refresh edit](shift.md#keep-the-higher-field-score-after-one-pass).

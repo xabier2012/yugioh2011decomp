@@ -114,8 +114,10 @@ links from C. The [field score readers](shift.md#treat-small-positive-field-scor
 and [refresh](shift.md#keep-the-higher-field-score-after-one-pass)
 also link from C. Trace the evaluator at 0x02351508 to explain why
 Thousand-Eyes Idol on side 0 produces −2 and +1 in the local deal.
-Find a candidate that requests the second pass without setting the
-request flag in the test.
+[Call of the Haunted and Monster Reborn](shift.md#skip-one-revival-in-the-ai-preview)
+trigger the second pass with a supplied effect and a legal graveyard
+target. Follow the selection that writes the target into the effect
+and the placement at 0x023080E0.
 The writer is known for 0x0EB4, but its card index is zero. Keep the
 key separate from DNA Surgery until its source is established.
 

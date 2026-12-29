@@ -27,7 +27,6 @@ void DuelAI_EvaluateFieldScores(s16 *score0, s16 *secondary0, s16 *score1, s16 *
 void func_ov005_022cc048(const DuelAICandidate *card, u32 *masks, s16 pairs[][2], s32 mode);
 BOOL func_ov003_021ab210(const DuelAICandidate *card, s32 mode);
 BOOL func_ov003_021b9ec1_unk(s32 side, s32 cid);
-BOOL func_ov005_02351484(const DuelAICandidate *card);
 BOOL func_ov005_02352d34(const DuelAICandidate *card);
 
 void DuelAI_RefreshFieldScores(BOOL force)
@@ -70,7 +69,7 @@ void DuelAI_RefreshFieldScores(BOOL force)
                 continue;
             }
             if (func_ov003_021ab210(card, 1) && func_ov003_021b9ec1_unk(card->side ^ card->sideXor, card->cid)
-                && func_ov005_02351484(card)) {
+                && DuelAI_HasSingleTarget(card)) {
                 reevaluate = TRUE;
                 break;
             }

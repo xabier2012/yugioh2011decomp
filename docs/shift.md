@@ -7126,6 +7126,46 @@ Undo the edit and repeat the first two commands. The two-source
 test supplies the field in memory. The DNA Transplant replay has
 one declaration and cannot distinguish the two policies.
 
+#### Skip one revival in the AI preview
+
+The AI can evaluate a pending effect as if its target were already
+on the field. To ignore Call of the Haunted in that prediction,
+insert the following block before `if (!started)` in
+[DuelAI_PreviewFieldTarget](../src/ov005/duel_ai_field_preview.c).
+
+```c
+    if (sourceCid == 0x137D /* Call of the Haunted */) {
+        return started;
+    }
+```
+
+```sh
+ninja mod
+python tools/check_field_preview.py build/eur/mod --skip-call
+```
+
+The [ARM test](../tools/check_field_preview.py) takes three monsters
+from the decks after the local Narumi deal with seed 44967. It puts
+Level Eater on side 0, Jurrac Velo on side 1 and Saber Beetle in
+side 0's graveyard. The game lists Saber Beetle as the only target.
+The test supplies a pending effect with that target. The AI chooses
+whether to evaluate again.
+
+| Pending effect | Passes | Final score for side 0 | Rules 455, 456 and 457 for side 0 |
+| --- | ---: | ---: | ---: |
+| Call of the Haunted, one target | 2 | 2400 → −2000 | 1 → 0 |
+| Monster Reborn, one target | 2 | 2400 | 1 |
+| Call of the Haunted, zero or two targets | 1 | −2000 | 0 |
+| Call of the Haunted, stale target zone | 2 | −2000 | 0 |
+
+Side 1 sees the opposite scores and rule results. The edit changes
+the simulated placement. The second pass still runs for a single
+target. The actual field and active graveyard stay unchanged. These
+checks do not cover trap activation or resolution in a live duel.
+
+Remove the block, run `ninja sha1 mod` and repeat the test without
+`--skip-call`.
+
 #### Keep the higher field score after one pass
 
 The [refresh](../src/ov005/duel_ai_field_refresh.c) usually copies

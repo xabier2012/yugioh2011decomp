@@ -173,6 +173,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x02310888–0x02310918 | Game | [Target counts](#ai-target-counts) and [effect modes](#ai-effect-modes) in four linked Thumb functions. |
 | Overlay 5 | 0x023139D0–0x02313C98 | Game | [Fusion checks](#ai-fusion-checks) with three linked callbacks and helpers. The inner evaluator still uses the original object. |
 | Overlay 5 | 0x0235AAE4–0x0235AB04, 0x023909A4–0x02390A70 | Game | [AI attribute votes](#ai-attribute-votes), two linked functions in 236 bytes. |
+| Overlay 5 | 0x02351484–0x02351508 | Game | [AI revival preview](#ai-revival-preview). Two functions in 132 bytes including alignment. |
 | Overlay 5 | 0x023830F4–0x023832B4 | Game | [Field score refresh](../src/ov005/duel_ai_field_refresh.c). One function in 448 bytes. |
 | Overlay 5 | 0x023511FC–0x0235125C | Game | [AI field scores](#ai-field-scores). Two signed readers in 96 bytes. |
 | Overlay 5 | 0x0232D878–0x0232D8FA | Game | [Gozen Match and Battle of the Elements](../src/ov005/duel_ai_gozen.c) count distinct attributes on one side. |
@@ -2037,6 +2038,24 @@ Step 1 queues command 57 unless the internal card ID has bit 15 set.
 It also records the choice and queues command 8 with subtype 4 in
 the same update. The [edit](shift.md#change-the-attribute-declared-by-dna-transplant)
 changes the value at this point, after recording the window reply.
+
+## AI revival preview
+
+[Two functions](../src/ov005/duel_ai_field_preview.c) cover 130
+code bytes plus two bytes of alignment. `DuelAI_HasSingleTarget`
+requires a non-null candidate and exactly one target at +0x10.
+The [refresh](#ai-field-scores) uses it to decide whether to run
+the evaluator again. In the second pass the evaluator reads the
+first target's instance and location. At 0x0235168C it compares
+the recorded zone with the instance's current zone. A mismatch
+skips the placement.
+
+`DuelAI_PreviewFieldTarget` receives the effective side, target CID,
+instance, source CID and whether a simulation has already started.
+It opens simulation 20007 if needed, selects a mode from the source
+and calls 0x023080E0. It returns the simulation state. The [example
+edit](shift.md#skip-one-revival-in-the-ai-preview) leaves the scoring
+pass in place and skips one source before opening the simulation.
 
 ## AI field scores
 

@@ -60,18 +60,24 @@ EXTRA_CRC = {9: 0x39722EE4, 3: 0x0B5EDCA8, 0: 0x53302D8D, 15: 0x0237233B}
 PRIZE_CAPTIONS = {0x375350A1: 0xC050EBA4, 0xDC4E71E7: 0x3FFAB41A}
 
 
-HINT_KINDS = (8, 5, 13, 14, 14, 15, 15, 16, 16)
+HINT_CAPTIONS = {4: 0x359B28C7, 5: 0xC0335002}
+HINT_SIZES = {4: 1, 5: 3}
 
 
-def resumed_board(files, *, hint=False):
+def hint_kind(count):
+    return {1: 4, 3: 5}[count]
+
+
+def resumed_board(files, *, hint_count=None):
     """Resume a valid level-zero deal from the current ROM's final three candidates."""
     scripts = dict(pac.parse_pac(files[ARCHIVE]))
     script = rpg_ws.parse(scripts["duel01.lzws"])
     _, offset, selector = rpg_ws.shop_duels(script)[SALIDA.event]
     prizes = rpg_ws.PRIZES.unpack_from(script.data, offset + 0x30)
-    if hint:
-        # A used surrender and a Spy-Three-Cards tile, without a prior duel.
-        return struct.pack("<22H", selector, *prizes[3:], *HINT_KINDS, 4, *([1] * 8))
+    if hint_count:
+        # Same used surrender, DP and three pairs for either Spy tile.
+        kinds = (8, hint_kind(hint_count), 13, 14, 14, 15, 15, 16, 16)
+        return struct.pack("<22H", selector, *prizes[3:], *kinds, 4, *([1] * 8))
     # First two tiles match. The Surrender Card ends play without forfeiting the reward.
     kinds = (14, 14, 8, 15, 15, 16, 16, 3, 13)
     return struct.pack("<22H", selector, *prizes[3:], *kinds, *([1] * 9))
@@ -122,21 +128,27 @@ def check_deal_order(samples, order):
     print(f"Memory test: {order} deal, {len(leads)} partial boards", flush=True)
 
 
+def hint_candidates(kinds):
+    # Slot zero is the spent surrender. DP is eligible, just like either copy of a prize.
+    return tuple(i for i in range(1, 9) if kinds[i] not in HINT_SIZES)
+
+
 def visible_hints(centers, kinds):
-    # During a blink the same three slots are empty instead of face up.
-    changed = tuple(i for i in range(1, 9) if kinds[i] != 5 and centers[i] != CARD_BACK)
-    if len(changed) == 3 and all(centers[i] != EMPTY_CENTER for i in changed):
+    count = next(HINT_SIZES[k] for k in kinds if k in HINT_SIZES)
+    changed = tuple(i for i in hint_candidates(kinds) if centers[i] != CARD_BACK)
+    if len(changed) == count and all(centers[i] != EMPTY_CENTER for i in changed):
         return changed
     return ()
 
 
-def check_hint_samples(samples, mode):
+def check_hint_samples(samples, mode, count=3):
     """Distinguish a sampled blink from steady faces. ARM checks every tick."""
     expect("at least three hint samples", len(samples) >= 3, True)
+    expect("only hinted faces or blanks", all(len(row) == count and CARD_BACK not in row for row in samples), True)
     faces = [row for row in samples if EMPTY_CENTER not in row]
     expect("visible hint faces", bool(faces), True)
     expect("stable hint faces", all(row == faces[0] for row in faces), True)
-    blanks = samples.count((EMPTY_CENTER,) * 3)
+    blanks = samples.count((EMPTY_CENTER,) * count)
     expect("synchronous hint tiles", len(faces) + blanks, len(samples))
     expect("hint blink", blanks > 0, mode == "blink")
     print(f"Memory test: {len(faces)} face samples, {blanks} blank samples", flush=True)
@@ -159,7 +171,7 @@ class SavedSheet:
     collection: bytes
 
 
-def verify_next_sheet(cart, board, pairs, *, hint=False, previous=None):
+def verify_next_sheet(cart, board, pairs, *, hint_count=None, previous=None):
     """Check the new random deal and the previous sheet's rewards after a field save."""
     def read(offset, size):
         return cart.cpu.mem_read(cart.profile + offset, size)
@@ -178,7 +190,7 @@ def verify_next_sheet(cart, board, pairs, *, hint=False, previous=None):
     expect("three different prizes", len(set(dealt)), 3)
     expect("rival prize pool", set(dealt) <= {7570, 8187, 8188, *prizes}, True)
     kinds = struct.unpack("<9H", read(0x28BA, 18))
-    expect("fresh deal", sorted(kinds), [5 if hint else 3, 8, 13, 14, 14, 15, 15, 16, 16])
+    expect("fresh deal", sorted(kinds), [hint_kind(hint_count) if hint_count else 3, 8, 13, 14, 14, 15, 15, 16, 16])
     expect("surrender in upper left", kinds[0], 8)
     expect("only surrender revealed", struct.unpack("<9H", read(0x28CC, 18)), (4, *([1] * 8)))
     collection = bytes(read(0x906, 0x116F - 0x906))
@@ -230,7 +242,7 @@ def resume_next_sheet(machine, cart, link, board):
         expect(f"resumed tile {i}", tile, (kind, int(i != 0), 0))
 
 
-def verify_collection(link, data, board, multiplier=1, *, next_sheet=None, resume_next=None, previous=None):
+def verify_collection(link, data, board, multiplier=1, *, next_sheet=None, resume_next=None, previous=None, hint_count=3):
     """Read the emulator's committed cartridge with the linked save and heap routines."""
     from check_melonds_replays import cartridge
 
@@ -242,7 +254,8 @@ def verify_collection(link, data, board, multiplier=1, *, next_sheet=None, resum
         expect("valid profile", cart.word(cart.addr["gSaveLoadState"]), 1)
         expect("shop location", cart.cpu.mem_read(cart.story + 4, 14), b"data/car01.ws\0")
         if next_sheet:
-            sheet = verify_next_sheet(cart, board, next_sheet, hint=resume_next == "hint", previous=previous)
+            sheet = verify_next_sheet(cart, board, next_sheet, previous=previous,
+                                      hint_count=hint_count if resume_next == "hint" else None)
             if resume_next:
                 deck = struct.unpack("<3I5H", cart.cpu.mem_read(cart.profile + 0x108, 22))
                 expect("saved opening deck", deck, (5, 0, 0, *range(4023, 4028)))
@@ -357,6 +370,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
     selected_spell = None
     pair = 0
     samples = []
+    spy = next((kind for kind in resume or () if kind in HINT_SIZES), None)
     hinted = ()
     slots = saved_pairs(resume) if resume else ((0, 1), (3, 4), (5, 6))
     notices = {step[2] for step in STEPS[1:4]}
@@ -696,32 +710,36 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
             centers = tile_centers(crc)
             if centers == (EMPTY_CENTER, *([CARD_BACK] * 8)) and crc((10, 357, 101, 374)) == 0xA76955BA:
                 time.sleep(1.45)
-                if 5 in resume:
-                    tap_tile(user, hwnd, resume.index(5))
-                    phase = "three hints"
+                if spy:
+                    tap_tile(user, hwnd, resume.index(spy))
+                    phase = "hint faces"
                 else:
                     tap_tile(user, hwnd, slots[pair][0])
                     phase = "present card"
-        elif phase == "three hints":
+        elif phase == "hint faces":
             centers = tile_centers(crc)
             changed = visible_hints(centers, resume)
-            if changed and crc(CAPTION) == 0xC0335002:
+            if changed and crc(CAPTION) == HINT_CAPTIONS[spy]:
                 hinted = changed
                 samples.append(tuple(centers[i] for i in hinted))
-                print(f"Memory test: three hints in slots {changed}", flush=True)
+                kinds = tuple(resume[i] for i in changed)
+                print(f"Memory test: Spy tile {spy}, slots {changed}, kinds {kinds}", flush=True)
                 phase = "hidden again"
         elif phase == "hidden again":
             centers = tile_centers(crc)
-            if all(centers[i] == CARD_BACK for i in range(1, 9) if resume[i] != 5):
+            active = tuple(i for i in hint_candidates(resume) if centers[i] != CARD_BACK)
+            if not active:
                 expect("three pairs after hints", crc((10, 357, 101, 374)), 0xA76955BA)
                 if hint_display:
-                    check_hint_samples(samples, hint_display)
+                    check_hint_samples(samples, hint_display, HINT_SIZES[spy])
                     return True
                 time.sleep(2.0)
                 tap_tile(user, hwnd, slots[pair][0])
                 phase = "present card"
-            elif hint_display:
-                samples.append(tuple(centers[i] for i in hinted))
+            else:
+                expect("only the chosen slots change", active, hinted)
+                if hint_display:
+                    samples.append(tuple(centers[i] for i in hinted))
         elif phase == "dealt board":
             if crc((126, 220, 246, 378)) == 0x02CCF402 and crc((10, 357, 101, 374)) == 0xA76955BA:
                 if deal_order:
@@ -817,7 +835,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
 def check(emulator, link, rom, save, count, value, first_spell=None, fossil_target=None, ravine_target=None, *,
           salida=False, after_win=None, memory_stars=1, prize_row=None, board=None, multiplier=1, clear_pairs=None, save_next=False,
           fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume_next=None,
-          hint_display=None, banish_target=False, summon_turn=None, deal_order=None, save_resumed=False):
+          hint_display=None, banish_target=False, summon_turn=None, deal_order=None, save_resumed=False, hint_count=3):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -833,20 +851,22 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
              after_win=after_win, memory_stars=memory_stars, prize_row=prize_row, collect=board is not None,
              clear_pairs=clear_pairs, save_next=save_next, fusion_top=fusion_top, prefer_dragon=prefer_dragon,
              reply=reply, set_only=set_only, return_target=return_target, summon_turn=summon_turn, deal_order=deal_order,
-             resume=HINT_KINDS if hint_display else None, hint_display=hint_display, banish_target=banish_target)
+             resume=struct.unpack_from("<9H", board, 8) if hint_display else None, hint_display=hint_display, banish_target=banish_target)
         if hint_display:
-            print(f"{link} melonDS OK: Salida Noula, {hint_display} display, three hints hidden again")
+            print(f"{link} melonDS OK: Salida Noula, {hint_display} display, {hint_count} hinted tile(s) hidden again")
             return
         if save_next:
             sheet = verify_collection(link, (root / "test.sav").read_bytes(), board,
-                                      next_sheet=clear_pairs, resume_next=resume_next)
+                                      next_sheet=clear_pairs, resume_next=resume_next, hint_count=hint_count)
             if resume_next:
                 # A second emulator process reads the same unmodified cartridge.
+                print(f"Memory test: saved kinds {sheet.kinds}, prizes {sheet.prizes}", flush=True)
                 play(root, count, value, salida=True, after_win="memory", collect=True,
                      clear_pairs=3, resume=sheet.kinds, save_next=save_resumed)
                 if save_resumed:
                     verify_collection(link, (root / "test.sav").read_bytes(), board,
-                                      next_sheet=3, resume_next=resume_next, previous=sheet)
+                                      next_sheet=3, resume_next=resume_next, previous=sheet,
+                                      hint_count=hint_count)
         elif board is not None and not clear_pairs:
             verify_collection(link, (root / "test.sav").read_bytes(), board, multiplier)
     if after_win:
@@ -908,7 +928,8 @@ def main():
     play_board.add_argument("--collect", action="store_true", help="also play a pair and verify the saved prize")
     play_board.add_argument("--clear-pairs", type=int, choices=(2, 3), help="match N pairs and verify a new sheet")
     parser.add_argument("--save-next", action="store_true", help="start at 99 clears and save after top-left surrender")
-    parser.add_argument("--save-resumed", action="store_true", help="save and reload the second payout with --resume-next pairs")
+    parser.add_argument("--save-resumed", action="store_true", help="save and reload the second payout with --resume-next")
+    parser.add_argument("--hint-count", type=int, choices=(1, 3), help="Spy tile size for --hint-display or --resume-next hint (default 3)")
     parser.add_argument("--resume-next", choices=("pairs", "hint"), help="win again and play the saved sheet")
     parser.add_argument("--prizes", action="store_true", help="check the six known prizes, Blue-Eyes with --rom")
     parser.add_argument("--memory-stars", type=int, choices=range(1, 6), help="expected stars with --after-win memory")
@@ -949,8 +970,10 @@ def main():
         parser.error("--deal-order requires --collect")
     if args.multiplier is not None and not args.collect:
         parser.error("--multiplier requires --collect")
-    if args.save_resumed and args.resume_next != "pairs":
-        parser.error("--save-resumed requires --resume-next pairs")
+    if args.hint_count and not (args.hint_display or args.resume_next == "hint"):
+        parser.error("--hint-count requires --hint-display or --resume-next hint")
+    if args.save_resumed and not args.resume_next:
+        parser.error("--save-resumed requires --resume-next")
     if args.resume_next and (not args.save_next or args.clear_pairs != 3):
         parser.error("--resume-next requires --clear-pairs 3 --save-next")
     if args.save_next and (not args.clear_pairs or args.memory_stars not in (None, 1)):
@@ -983,7 +1006,7 @@ def main():
         if args.prizes:
             actual = prize_files(files, args.rom, link_rom)
             if args.hint_display:
-                board = resumed_board(actual, hint=True)
+                board = resumed_board(actual, hint_count=args.hint_count or 3)
             elif args.collect or args.clear_pairs:
                 board = resumed_board(actual)
             prize_row = 0xDC4E71E7 if args.rom else 0x375350A1
@@ -997,7 +1020,7 @@ def main():
               after_win=args.after_win, memory_stars=args.memory_stars or 1, prize_row=prize_row, board=board,
               multiplier=args.multiplier or 1, clear_pairs=args.clear_pairs, save_next=args.save_next,
               resume_next=args.resume_next, hint_display=args.hint_display, deal_order=args.deal_order,
-              save_resumed=args.save_resumed)
+              save_resumed=args.save_resumed, hint_count=args.hint_count or 3)
         return
     reply = None
     if args.reply_rom:

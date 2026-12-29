@@ -570,7 +570,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    while keeping the pair positions and saved prize unchanged.
    [Save the second payout](formats/rpg_ws.md#save-the-second-payout)
    and compare the entire collection after clears 100 and 101.
-   Check the single-card hint and the double tile in play.
+   [Replace an extra try with a single-card hint](formats/rpg_ws.md#give-a-new-board-a-single-card-hint)
+   while preserving pending layouts. Check the double tile in play.
 5. [All six Forbidden and Limited Lists](formats/cards.md#edit-a-list)
    can be edited in JSON.
 6. [LZ10 and LZ11 members](formats/pac.md#edit-compressed-members) can be

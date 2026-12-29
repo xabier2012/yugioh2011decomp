@@ -200,7 +200,9 @@ def test_tile_taps_keep_their_screen_coordinates(monkeypatch):
     ["--save-next"],
     ["--save-resumed"],
     ["--clear-pairs", "3", "--save-next", "--save-resumed"],
-    ["--clear-pairs", "3", "--save-next", "--resume-next", "hint", "--save-resumed"],
+    ["--hint-count", "1"],
+    ["--hint-display", "blink", "--hint-count", "2"],
+    ["--clear-pairs", "3", "--save-next", "--resume-next", "pairs", "--hint-count", "1"],
     ["--hint-display", "steady", "--memory-stars", "2"],
     ["--hint-display", "blink", "--save-next"],
     ["--hint-display", "steady", "--collect"],
@@ -232,6 +234,8 @@ def test_collection_requires_memory(monkeypatch, route):
     (["--collect", "--deal-order", "forward"], True, True),
     (["--collect", "--deal-order", "reverse"], True, True),
     (["--hint-display", "steady"], True, True),
+    (["--hint-display", "blink", "--hint-count", "1"], True, True),
+    (["--clear-pairs", "3", "--save-next", "--resume-next", "hint", "--hint-count", "1", "--save-resumed"], True, True),
     (["--hint-display", "blink"], True, True),
     (["--clear-pairs", "2"], True, True),
     (["--clear-pairs", "3"], True, True),
@@ -255,8 +259,10 @@ def test_board_options_resume_a_board(tmp_path, monkeypatch, flags, show, resume
     assert deal.call_count == int(resume)
     assert check.call_args.kwargs["deal_order"] == (flags[-1] if "--deal-order" in flags else None)
     assert check.call_args.kwargs["hint_display"] == (flags[1] if "--hint-display" in flags else None)
+    count = 1 if "--hint-count" in flags else 3
+    assert check.call_args.kwargs["hint_count"] == count
     if "--hint-display" in flags:
-        assert deal.call_args.kwargs == {"hint": True}
+        assert deal.call_args.kwargs == {"hint_count": count}
     expected = b"board" if resume else None
     save_next = "--save-next" in flags
     assert start.call_args.kwargs == {"salida": True, "show_prizes": show, "board": expected, "save_next": save_next}
@@ -275,7 +281,9 @@ def test_resume_uses_the_selected_rom(monkeypatch, cid):
     monkeypatch.setattr(shop.pac, "parse_pac", lambda data: [("duel01.lzws", data)])
     monkeypatch.setattr(shop.rpg_ws, "parse", lambda data: data)
     monkeypatch.setattr(shop.rpg_ws, "shop_duels", lambda value: {770: ("Salida Noula", 0, 11)})
-    hint = shop.resumed_board({shop.ARCHIVE: script}, hint=True)
+    hint = shop.resumed_board({shop.ARCHIVE: script}, hint_count=3)
+    single = shop.resumed_board({shop.ARCHIVE: script}, hint_count=1)
+    assert single == hint[:10] + b"\x04\x00" + hint[12:]
     assert struct.unpack("<22H", hint) == (11, cid, 7202, 6963, 8, 5, 13, 14, 14, 15, 15, 16, 16, 4, *([1] * 8))
     board = shop.resumed_board({shop.ARCHIVE: script})
     assert struct.unpack("<22H", board) == (11, cid, 7202, 6963, 14, 14, 8, 15, 15, 16, 16, 3, 13, *([1] * 9))
@@ -316,7 +324,9 @@ def test_saved_pair_requires_exact_reward(monkeypatch, cid, index, shift, multip
         verify()
 
 
-@pytest.mark.parametrize(("mode", "special", "again"), [("pairs", 3, False), ("hint", 5, False), ("pairs", 3, True)])
+@pytest.mark.parametrize(("mode", "special", "again"), [
+    ("pairs", 3, False), ("hint", 5, False), ("pairs", 3, True), ("hint", 4, True), ("hint", 5, True),
+])
 def test_resume_uses_the_same_field_save(tmp_path, monkeypatch, mode, special, again):
     fixture = tmp_path / "fixture"
     fixture.write_bytes(b"fixture")
@@ -333,12 +343,13 @@ def test_resume_uses_the_same_field_save(tmp_path, monkeypatch, mode, special, a
     verify = Mock(return_value=sheet)
     monkeypatch.setattr(shop, "play", play)
     monkeypatch.setattr(shop, "verify_collection", verify)
+    count = 1 if special == 4 else 3
     shop.check(fixture, tmp_path, fixture, b"start", 3, 1240, salida=True, after_win="memory",
-               board=b"board", clear_pairs=3, save_next=True, resume_next=mode, save_resumed=again)
+               board=b"board", clear_pairs=3, save_next=True, resume_next=mode, save_resumed=again, hint_count=count)
     assert verify.call_count == 1 + again
-    verify.assert_any_call(tmp_path, b"field save", b"board", next_sheet=3, resume_next=mode)
+    verify.assert_any_call(tmp_path, b"field save", b"board", next_sheet=3, resume_next=mode, hint_count=count)
     if again:
-        verify.assert_called_with(tmp_path, b"second save", b"board", next_sheet=3, resume_next=mode, previous=sheet)
+        verify.assert_called_with(tmp_path, b"second save", b"board", next_sheet=3, resume_next=mode, previous=sheet, hint_count=count)
     assert boots == [(b"start", None), (b"field save", kinds)]
 
 
@@ -352,6 +363,29 @@ def test_hint_samples_require_distinct_blink_and_steady_patterns():
                           ([face, (1, shop.EMPTY_CENTER, 3), face], "blink")):
         with pytest.raises(SystemExit):
             shop.check_hint_samples(samples, mode)
+
+
+@pytest.mark.parametrize("slot", [1, 2, 4, 5, 6, 7, 8])
+def test_single_hint_can_show_dp_or_either_prize_copy(slot):
+    kinds = (8, 15, 13, 4, 14, 16, 15, 16, 14)
+    centers = [shop.EMPTY_CENTER] + [shop.CARD_BACK] * 8
+    centers[3] = 123
+    assert not shop.visible_hints(centers, kinds)
+    centers[slot] = shop.EMPTY_CENTER
+    assert not shop.visible_hints(centers, kinds)
+    centers[slot] = 456
+    assert shop.visible_hints(centers, kinds) == (slot,)
+    centers[1 if slot != 1 else 2] = 456
+    assert not shop.visible_hints(centers, kinds)
+
+
+def test_hint_samples_reject_backs_and_wrong_count():
+    face = (456,)
+    shop.check_hint_samples([face] * 3, "steady", 1)
+    shop.check_hint_samples([face, (shop.EMPTY_CENTER,), face], "blink", 1)
+    for row in ((shop.CARD_BACK,), (456, 123, 123), (), (shop.EMPTY_CENTER,)):
+        with pytest.raises(SystemExit):
+            shop.check_hint_samples([row] * 3, "steady", 1)
 
 
 def test_tile_hints_exclude_the_spy_card_and_blank_frames():
@@ -437,9 +471,12 @@ def test_next_sheet_requires_new_snapshot_and_one_payout(pairs):
     kinds = shop.verify_next_sheet(cart, board, pairs).kinds
     assert shop.saved_pairs(kinds) == ((3, 4), (5, 6), (7, 8))
     with pytest.raises(SystemExit, match="fresh deal"):
-        shop.verify_next_sheet(cart, board, pairs, hint=True)
-    data[0x28BC] = 5
-    assert shop.verify_next_sheet(cart, board, pairs, hint=True).kinds[1] == 5
+        shop.verify_next_sheet(cart, board, pairs, hint_count=3)
+    for count, kind in ((1, 4), (3, 5)):
+        data[0x28BC] = kind
+        assert shop.verify_next_sheet(cart, board, pairs, hint_count=count).kinds[1] == kind
+        with pytest.raises(SystemExit, match="fresh deal"):
+            shop.verify_next_sheet(cart, board, pairs, hint_count=4 - count)
     with pytest.raises(SystemExit, match="fresh deal"):
         shop.verify_next_sheet(cart, board, pairs)
     data[0x28BC] = 3

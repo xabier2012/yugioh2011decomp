@@ -2138,6 +2138,21 @@ Check the emitted name with
 `python tools/mwcc_scan.py src/ov018/menu_palette.c MainMenuDialog_UpdateButtonPalette --show dsi/1.2p1`
 and verify the local symbol and existing relocation with `ninja check`.
 
+## Overlay 42 tile effects
+
+The calls at 0x0215FF6C and 0x02160068 lead to the same tile handler.
+It sets the selected tile to state 2 and branches by kind. Cases 4
+and 5 display GAME 4016 and 4017. The call at 0x0215F960
+passes 1 or 3, respectively, to `MemoryGame_RevealRandom`
+(0x0215F7BC). The
+[hint tests](formats/rpg_ws.md#give-a-new-board-a-single-card-hint)
+check both messages and the number of timers set. The handler
+remains in the original object. Reproduce the name change with
+
+```sh
+python tools/rename_symbol.py func_ov042_0215f834 MemoryGame_FlipTile --also tools/check_memory_prizes.py
+```
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

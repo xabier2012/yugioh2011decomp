@@ -3,6 +3,18 @@
 #include "ov042/memory_game.h"
 #include "card_lists.h"
 
+// Replace extra tries only on newly dealt boards. Saved layouts keep their original tiles.
+#define MEMORY_EXTRA_TRY_TILE        3
+#define MEMORY_SINGLE_HINT_TILE      4
+#define MEMORY_TRIPLE_HINT_TILE      5
+#define MEMORY_EXTRA_TRY_REPLACEMENT MEMORY_EXTRA_TRY_TILE
+
+#if MEMORY_EXTRA_TRY_REPLACEMENT != MEMORY_EXTRA_TRY_TILE && \
+    MEMORY_EXTRA_TRY_REPLACEMENT != MEMORY_SINGLE_HINT_TILE && \
+    MEMORY_EXTRA_TRY_REPLACEMENT != MEMORY_TRIPLE_HINT_TILE
+#error "Choose the original extra try, single hint or triple hint"
+#endif
+
 // The original literal points into gSaveProfile at +0x2800.
 extern u16 data_0212686c[];
 
@@ -20,6 +32,7 @@ BOOL MemoryGame_StartBoard(MemoryGame *game)
     s32 delay;
     s32 cid;
     s32 slot;
+    BOOL fresh = data_0212686c[0xB2 / 2] == 0xFFFF;
 
     for (i = 0; i < MEMORY_TILE_COUNT; i++) {
         MemoryTile_SetOwner(&game->tiles[i], game, i);
@@ -36,6 +49,16 @@ BOOL MemoryGame_StartBoard(MemoryGame *game)
     game->doubleReward = FALSE;
     game->unk_2EC = 0;
     MemoryGame_DealTiles(game);
+
+    if (MEMORY_EXTRA_TRY_REPLACEMENT != MEMORY_EXTRA_TRY_TILE && fresh) {
+        for (i = 0; i < MEMORY_TILE_COUNT; i++) {
+            if (game->tiles[i].kind == MEMORY_EXTRA_TRY_TILE) {
+                game->tiles[i].kind = MEMORY_EXTRA_TRY_REPLACEMENT;
+                MemoryTile_LoadFace(&game->tiles[i]);
+                break;
+            }
+        }
+    }
 
     // A resumed board can have gaps. Only visible tiles add a delay.
     delay = 0;

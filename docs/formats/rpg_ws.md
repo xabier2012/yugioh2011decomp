@@ -4015,22 +4015,15 @@ ninja sha1
 python tools/check_shop_return.py build/eur --clear-pairs 3
 ```
 
-In [MemoryGame_StartBoard](../../src/ov042/memory_board.c), add the
-following local after `s32 slot;`. Read the selector before dealing
-because the dealer writes 0xFFFF on return.
-
-```c
-    BOOL fresh = data_0212686c[0xB2 / 2] == 0xFFFF;
-```
-
-Replace the single call to `MemoryGame_DealTiles` with this block.
+In [MemoryGame_StartBoard](../../src/ov042/memory_board.c), insert
+this block just before the comment about gaps on a resumed board.
+Keep the existing `fresh` local. It reads the selector before the
+dealer writes 0xFFFF. Leave the replacement at its default for this test.
 Reload both faces because the original deal already bound their
 graphics. A board without kind 8, one with that card already in the
 corner, or one with a pending selector keeps its layout.
 
 ```c
-    MemoryGame_DealTiles(game);
-
     if (fresh) {
         for (i = 1; i < MEMORY_TILE_COUNT; i++) {
             if (game->tiles[i].kind == MEMORY_SURRENDER_TILE) {
@@ -4082,7 +4075,7 @@ run `ninja mod` and use `--clear-pairs 2 --fixed-surrender` with
 `check_shop_return.py`. Check that the third prize stays unclaimed.
 Remove the two-pair change before restoring the original layout.
 
-Remove the added local and swap block, retain the original deal call,
+Remove the added swap block, keep the existing replacement code,
 run `ninja sha1 mod`, then repeat the ARM test on `build/eur/mod`
 without `--fixed-surrender`.
 
@@ -4139,32 +4132,97 @@ in a different layout. Event 555 moved from position 1 to 2 and
 event 344 moved from 2 to 1, both on day 9859.
 
 Use `--resume-next pairs` alone with `--save-next` for a shorter check
-of the resumed layout. The three-card hint route also stops at the clear
-message. Restore the original deal call and remove the `fresh` local
-and swap block before running `ninja sha1 mod`.
+of the resumed layout. The hint routes also stop at the clear
+message unless you add `--save-resumed`. Remove the swap block
+before running `ninja sha1 mod`.
+
+### Give a new board a single-card hint
+
+In [memory_board.c](../../src/ov042/memory_board.c), set
+`MEMORY_EXTRA_TRY_REPLACEMENT` to `MEMORY_SINGLE_HINT_TILE`.
+Leave `MEMORY_REVEAL_TICKS` at 180 and blinking enabled.
+
+| Replacement | Tile kind | Effect |
+| --- | --- | --- |
+| `MEMORY_EXTRA_TRY_TILE` (original) | 3 | Another try |
+| `MEMORY_SINGLE_HINT_TILE` | 4 | Spy-One-Card, GAME 4016 |
+| `MEMORY_TRIPLE_HINT_TILE` | 5 | Spy-Three-Cards, GAME 4017 |
+
+The dealer picks the first special as `3 + rand() % (level + 1)`.
+A one-star board has level zero. The edit replaces kind 3 only when
+the pending selector at profile +0x28B2 was 0xFFFF before the deal.
+Other special tiles and saved boards keep their own kinds. The
+initializer rebinds the changed face without another random draw.
+The one-star example grows the initializer from 420 to 520 bytes.
+
+```sh
+ninja mod
+python tools/check_shop_return.py build/eur/mod --clear-pairs 3 --hint-ticks 180 --hint-count 1
+```
+
+The [ARM test](../../tools/check_memory_prizes.py) resumes an existing
+extra try, clears the board and checks the new deal for both opponents.
+It saves the board after surrender and resumes it. Controlled random
+draws first select the spent surrender and the Spy tile. Both are
+rejected. Slot 3 then receives all 180 ticks. Each odd tick requests
+the face. At zero the back returns. All six prize tiles remain hidden
+and unmarked, and the collection stays unchanged. Sound, text and
+low-level drawing are intercepted. Use `--hint-count 3` with the triple
+edit to check the same deal and two additional selections.
+
+For a quick screen check, play a prepared one-star board on the
+original link. Both versions use the same positions and prizes.
+Only the Spy tile differs. These commands exercise the display
+independently of the edit that generates new boards.
+
+```sh
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur --after-win memory --hint-display blink --hint-count 1
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur --after-win memory --hint-display blink
+```
+
+The driver checks the English caption and logs the face-up slots
+and their saved kinds. Slots start at zero in the upper left.
+The used surrender and the Spy tile cannot be selected. Kind 13
+shows DP. Kinds 14 through 16 refer to the three saved prizes.
+Both copies of a prize can appear in the same triple hint.
+The visible slots must stay the same until their backs return.
+The counter must still show three pairs. Use ARM to measure time.
+
+To check the actual new deal in melonDS, add the
+[top-left surrender swap](#place-the-surrender-card-and-save-the-next-board)
+after the replacement. Keep the one-star level, three pairs and the
+original multiplier. The combined initializer is 604 bytes.
+
+```sh
+ninja mod
+python tools/check_shop_return.py build/eur/mod --clear-pairs 3 --fixed-surrender --hint-ticks 180 --hint-count 1
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --after-win memory --clear-pairs 3 --save-next --resume-next hint --hint-count 1 --save-resumed
+```
+
+This plays the single hint on the random second board, clears all
+three pairs and [reloads the second payout](#save-the-second-payout).
+In one run the Spy tile in slot 6 revealed slot 1. Its saved kind
+was 15, the second prize in the list (6963, 5389, 7202). The hint
+left all three pairs available. After clear 101 each of the three
+cards had gained one copy. All other counts matched the first save.
+The next board had the same prizes in a different order.
+
+Omit `--save-resumed` to stop at the clear message. Remove just the
+swap, restore `MEMORY_EXTRA_TRY_REPLACEMENT` to `MEMORY_EXTRA_TRY_TILE`
+and run `ninja sha1 mod`. Repeat the ARM command with just
+`--clear-pairs 3`.
 
 ### Give a new board a three-card hint
 
-A one-star deal contains kind 3, which grants another try. To replace it
-with a timed hint, insert this loop **inside** the `if (fresh)` block
-in the [Surrender Card example](#place-the-surrender-card-and-save-the-next-board),
-after the swap loop. The original saved board keeps its extra try.
-The new deal keeps its random pair locations and prize list.
-
-```c
-        for (i = 0; i < MEMORY_TILE_COUNT; i++) {
-            if (game->tiles[i].kind == 3) {
-                game->tiles[i].kind = 5;
-                MemoryTile_LoadFace(&game->tiles[i]);
-                break;
-            }
-        }
-```
+Set `MEMORY_EXTRA_TRY_REPLACEMENT` to `MEMORY_TRIPLE_HINT_TILE` in
+[the same initializer](#give-a-new-board-a-single-card-hint) and add
+the [Surrender Card swap](#place-the-surrender-card-and-save-the-next-board).
+The original saved board keeps its extra try. The new deal keeps
+its random pair locations and prize list.
 
 Set `MEMORY_REVEAL_TICKS` to 90 in
 [memory_tiles.c](../../src/ov042/memory_tiles.c). Keep the original
-level calculation and clear threshold. The two loops grow
-`MemoryGame_StartBoard` from 420 to 596 bytes.
+level calculation and clear threshold. Keep both the replacement and the swap in `MemoryGame_StartBoard`.
 
 ```sh
 ninja mod
@@ -4184,8 +4242,8 @@ In melonDS the [shop driver](../../tools/check_melonds_shop.py) uses
 the saved position of kind 5 after the second victory. It checks three
 simultaneous hints, the return of the card backs and all three matches.
 Frame sampling cannot measure the exact duration. Use the ARM command
-for that. Restore the 180-tick constant, remove both loops and the
-`fresh` local, and run `ninja sha1 mod`.
+for that. Restore the 180-tick constant and `MEMORY_EXTRA_TRY_TILE`, remove
+the swap block and run `ninja sha1 mod`.
 
 ### Reverse the memory tile entrance
 

@@ -60,7 +60,7 @@ def init_memory_cards(story, game, cards):
         cpu.mem_write(db + delta, cards[name])
 
 
-def check_board(story, edited, multiplier, clear_pairs=None, fixed=False, hint_ticks=None):
+def check_board(story, edited, multiplier, clear_pairs=None, fixed=False, hint=None):
     """Use the linked script's candidates and the real card database."""
     cpu, addr = story.cpu, story.addr
     profile = addr["gSaveProfile"]
@@ -133,7 +133,7 @@ def check_board(story, edited, multiplier, clear_pairs=None, fixed=False, hint_t
     cpu.mem_write(game + 0x28, struct.pack("<I", 2))
     for slot, pairs in ((3, 0), (4, 1)):
         cpu.mem_write(game + 4, struct.pack("<I", slot))
-        story.call("func_ov042_0215f834", game)
+        story.call("MemoryGame_FlipTile", game)
         story.call("MemoryTile_Draw", tiles[slot])
         expect("revealed tile", story.word(tiles[slot] + 4), 4)
         expect("pairs", story.word(game + 0x20), pairs)
@@ -150,22 +150,28 @@ def check_board(story, edited, multiplier, clear_pairs=None, fixed=False, hint_t
     # intact for the caller and exercise malformed boards on a separate copy.
     check_payouts(story, game, prizes[3:], multiplier)
     if clear_pairs is not None:
-        check_progression(story, game, prizes[3:], multiplier, clear_pairs, draws, notices, fixed, hint_ticks)
+        check_progression(story, game, prizes[3:], multiplier, clear_pairs, draws, notices, fixed, hint)
 
 
-def check_hint(story, game, tiles, slot, draws, ticks):
-    """Flip a three-card hint and follow all three countdowns through the first normal draw."""
+def check_hint(story, game, tiles, kinds, draws, notices, count, ticks):
+    """Follow a resumed Spy card through expiration and the next ordinary draw."""
     cpu, addr = story.cpu, story.addr
+    slot = kinds.index(4 if count == 1 else 5)
     cpu.mem_write(game + 4, struct.pack("<I", slot))
-    # Retry the spent Surrender Card, the hint itself and a duplicate prize.
-    draws.extend([0, slot, 3, 3, 5, 7])
-    story.call("func_ov042_0215f834", game)
+    # Reject the spent surrender, the hint itself and (for three) a duplicate.
+    draws.extend([kinds.index(8), slot, 3])
+    if count == 3:
+        draws.extend([3, 5, 7])
+    notices.clear()
+    story.call("MemoryGame_FlipTile", game)
+    expect("hint message", notices, [0xFB0 if count == 1 else 0xFB1])
     expect("hint draws", draws, [])
-    selected = (3, 5, 7)
+    selected = (3, 5, 7)[:count]
     expect("hint timers", [story.word(t + 0x18) for t in tiles],
            [ticks if i in selected else 0 for i in range(9)])
     expect("hidden including hints", story.call("MemoryGame_CountHidden", game, 1), 7)
-    expect("hidden without hints", story.call("MemoryGame_CountHidden", game, 0), 4)
+    expect("hidden without hints", story.call("MemoryGame_CountHidden", game, 0), 7 - count)
+    expect("six hidden prize cards", story.call("MemoryGame_CountHiddenPrizes", game), 6)
     faces = []
 
     def observe(uc, pc, size, data):
@@ -186,7 +192,7 @@ def check_hint(story, game, tiles, slot, draws, ticks):
     expect("unclaimed prizes", story.call("MemoryGame_CountUnmarkedPrizes", game), 6)
 
 
-def check_progression(story, game, prizes, multiplier, pairs, draws, notices, fixed, hint_ticks):
+def check_progression(story, game, prizes, multiplier, pairs, draws, notices, fixed, hint):
     """Press A on a resumed board, then follow the clear and redeal through the linked update."""
     cpu, addr = story.cpu, story.addr
     profile = addr["gSaveProfile"]
@@ -223,6 +229,7 @@ def check_progression(story, game, prizes, multiplier, pairs, draws, notices, fi
     update()
     state(12, 0)
     expect("consumed saved board", cpu.mem_read(saved, 2), b"\xff\xff")
+    expect("saved extra try unchanged", story.word(game + 0x470 + 7 * 0xA4), 3)
     initial = clears()
     slots = (0, 1, 3, 4, 5, 6)[:2 * pairs]
     for turn, slot in enumerate(slots, 1):
@@ -322,8 +329,9 @@ def check_progression(story, game, prizes, multiplier, pairs, draws, notices, fi
 
     # Surrender on the new level-zero deal. The controlled draws put type 8
     # in slot 1 before the optional top-left edit.
-    special = 5 if hint_ticks else 3
-    kinds = (8, special, 13, 14, 14, 15, 15, 16, 16) if fixed else (3, 8, 13, 14, 14, 15, 15, 16, 16)
+    special = (4 if hint[0] == 1 else 5) if hint else 3
+    first = (8, special) if fixed else (special, 8)
+    kinds = (*first, 13, 14, 14, 15, 15, 16, 16)
     tiles = [game + 0x470 + i * 0xA4 for i in range(9)]
     expect("second layout", tuple(map(story.word, tiles)), kinds)
     fresh = tuple(story.word(addr["gGameState"] + 0x14C8 + i * 4) for i in range(3))
@@ -360,9 +368,14 @@ def check_progression(story, game, prizes, multiplier, pairs, draws, notices, fi
     expect("resumed layout", tuple(map(story.word, tiles)), kinds)
     expect("used surrender removed", tuple(story.word(t + 4) for t in tiles),
            tuple(int(i != slot) for i in range(9)))
-    if hint_ticks:
-        check_hint(story, game, tiles, kinds.index(5), draws, hint_ticks)
-        expect("no new payout from hints", inventory(), awarded)
+    if hint:
+        # The second deal can use three entirely different prizes from the first.
+        collection = cpu.mem_read(profile + 0x906, 0x2241 - 0x906)
+        points = story.word(profile + 0x28)
+        check_hint(story, game, tiles, kinds, draws, notices, *hint)
+        expect("unchanged quantities and flags", cpu.mem_read(profile + 0x906, len(collection)) == collection, True)
+        expect("no DP from hints", story.word(profile + 0x28), points)
+        expect("first payout retained", inventory(), awarded)
     cpu.mem_write(profile, before)
     cpu.mem_write(inputs, keys)
 
@@ -389,7 +402,7 @@ def check_payouts(story, game, prizes, multiplier):
         if double == 1:
             put(work + 4, 8)
             put(work + 0x470 + 8 * 0xA4, 7)
-            story.call("func_ov042_0215f834", work)
+            story.call("MemoryGame_FlipTile", work)
             expect("double tile", story.word(work + 0x2C), 1)
         else:
             put(work + 0x2C, double)

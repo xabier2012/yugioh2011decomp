@@ -67,6 +67,12 @@ when checking a second boot and win. This requires three pairs.
 For [the second payout](formats/rpg_ws.md#save-the-second-payout),
 add `--save-resumed` to that command. It continues through the next
 field save and checks the collection against the previous deal.
+For [one hint](formats/rpg_ws.md#give-a-new-board-a-single-card-hint),
+run the ARM check with `--clear-pairs 3 --hint-ticks 180 --hint-count 1`.
+Use `--hint-display blink --hint-count 1` to isolate the display on a
+prepared board in melonDS. With the top-left edit, use `--save-next`
+and `--resume-next hint --hint-count 1` after clearing three pairs.
+Add `--save-resumed` to verify the second payout.
 For the [three-card hint](formats/rpg_ws.md#give-a-new-board-a-three-card-hint)
 use `--resume-next hint` instead and add `--hint-ticks 90` to the
 ARM check with `--fixed-surrender`.

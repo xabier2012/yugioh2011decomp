@@ -288,6 +288,83 @@ def check_modes(duel, wait_for_fusion, require_materials, avoid_field):
         duel.cpu.hook_del(hook)
 
 
+def check_target_calls(root, rom, addr, moved):
+    """Cover both effect passes and the separate caller immediately before the step."""
+    image = (root / "build/arm9_ov005.bin").read_bytes()
+    start = overlays(rom)["ov005"][1]
+    delta = addr["DuelAI_StepEffectCheck"] - 0x023683E8
+    target = addr["DuelAI_SearchEffectTargets"]
+    expect("search entry point", target, (0x023914B8 if moved else 0x023681DC) + delta)
+    for site in (0x023683D8, 0x023684F4, 0x02368522):
+        pair = word(image, site + delta - start)
+        expect(f"search call at {site:#x}", pair & 0xF800F800, 0xF800F000)
+        expect(f"search destination at {site:#x}", destination("thumb_call", site + delta, pair), target)
+
+
+def check_target_counts(duel, minimum, strict):
+    """Supply candidate counts and chooser replies. Keep the selection loops and rank writes."""
+    cpu = duel.cpu
+    header = duel.addr["gDuelTargetList"]
+    answer = duel.addr["gDuelState"] + 0x3134
+    state = RETURN - 0x800
+    for kind, count, limit in (
+        (5, 2, 0), (6, 2, 1), (7, 2, 1), (8, 1, 1), (8, 2, 2),
+        (37, 32, 31), (38, 129, 128), (39, 2, 1), (40, 2, 1),
+        (70, 32, 31), (71, 129, 128), (72, 4, 4), (74, 0, 0),
+    ):
+        cpu.mem_write(header, struct.pack("<Hhhh", 1, kind, 0, count))
+        expect(f"selection limit {kind}", duel.call("Duel_GetTargetSelectionLimit"), limit)
+
+    def intercept(uc, pc, size, name):
+        value = 0
+        if name == "func_ov005_0235b374":
+            expect("list request", tuple(uc.reg_read(r) for r in ARGS), (1, cid, 17, mode))
+            uc.mem_write(header, struct.pack("<Hhhh", 1, mode, 0, rows))
+        elif name == "DuelAI_ChooseTarget":
+            value = replies.pop(0)
+        uc.reg_write(ARGS[0], value & 0xFFFFFFFF)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    hooks = []
+    for name in ("func_ov005_022dc070", "func_ov005_022dc134", "func_ov005_0235b374",
+                 "func_ov005_0235b43c", "func_ov005_02368b40", "DuelAI_ChooseTarget"):
+        pc = duel.addr[name]
+        hooks.append(cpu.hook_add(UC_HOOK_CODE, intercept, name, begin=pc, end=pc))
+
+    # CID, mode, rows, retry, supplied indices, statuses, number actually selected.
+    cases = [
+        (5328, 6, 0, 0, [], [0], 0),
+        (5328, 6, 14, 0, [0], [1], 1),
+        (5328, 74, 1, 0, [0], [1], 1),
+        (8978, 6, 1, 0, [0], [1], 1),
+        (5328, 7, 2, 0, [0], [1], 1),
+        (5328, 8, 0, 1, [], [0], 0),
+        (5328, 8, 1, 0, [], [0], 0),
+        (5328, 8, 1, 1, [], [0], 0) if strict else (5328, 8, 1, 1, [0], [1], 1),
+        (5328, 8, 2, 0, [0, 1], [-2, 1], 2),
+        (5328, 8, 2, 1, [0, -1], [-2, 0], 1),
+        (5328, 40, 2, 0, [-1], [0], 0),
+        (5328, 72, 2, 0, [-1], [1], 0),
+    ]
+    for count in (1, 2, 12, 13):
+        accept = int(count >= minimum)
+        cases.append((5328, 6, count, 0, [0] * accept, [accept], accept))
+    for cid, mode, rows, retry, indices, statuses, selected in cases:
+        cpu.mem_write(state, bytes(0x36C))
+        duel.store(answer, 123)
+        replies = indices.copy()
+        for status in statuses:
+            value = duel.call("DuelAI_SearchEffectTargets", 1, mode, cid, 17, retry, state)
+            expect(f"mode {mode}, rows {rows}, retry {retry}", value, status & 0xFFFFFFFF)
+        expect("chooser replies consumed", replies, [])
+        expect("selected count", duel.word(answer), selected)
+        expect("completed search", cpu.mem_read(state + 2, 2), bytes(2))
+        for index in range(selected):
+            expect("target rank", duel.call("func_ov003_0219c8b8", index), index + 1)
+    for hook in hooks:
+        cpu.hook_del(hook)
+
+
 def check_effect_steps(duel):
     """Supply the inner search replies and check how the real step and loop consume them."""
     cpu = duel.cpu
@@ -324,10 +401,10 @@ def check_effect_steps(duel):
 
     helpers = {
         "022dc718": "save", "023802e0": "push", "0238462c": "prepare", "0238e3e0": "begin",
-        "023681dc": "search", "0238e648": "retry", "0238e5b4": "end", "0238034c": "pop", "022dc78c": "release",
+        "DuelAI_SearchEffectTargets": "search", "0238e648": "retry", "0238e5b4": "end", "0238034c": "pop", "022dc78c": "release",
     }
     for suffix, action in helpers.items():
-        pc = duel.addr["func_ov005_" + suffix]
+        pc = duel.addr[suffix if suffix.startswith("DuelAI_") else "func_ov005_" + suffix]
         cpu.hook_add(UC_HOOK_CODE, reply, action, begin=pc, end=pc)
 
     for level, top, allow, answers, pushes in (
@@ -409,7 +486,8 @@ def check_fusion(duel):
         expect("fusion cursor", duel.cpu.mem_read(cursor + 6, 2), struct.pack("<H", after))
 
 
-def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, mode=0, fusion_first=False,
+def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, mode=0, minimum=0, strict=False,
+                     fusion_first=False,
                      wait_for_fusion=False, require_materials=False, avoid_field=False, field_queen=False,
                      first_material=5503, mixed=False, prefer_dragon=False, missing=False, summon_turn=None,
                      cancel=False, reply=None, ai_placement=False):
@@ -454,10 +532,22 @@ def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, m
         expect("remaining Queen", duel.call("Duel_CountDeckName", 1, 5503), 1)
     cid = hand[slot]
     trace = observe_choice(duel) if mixed else None
+    observed = []
+
+    def observe_list(uc, pc, size, data):
+        observed.append(struct.unpack("<Hhhh", uc.mem_read(duel.addr["gDuelTargetList"], 8)))
+
+    hook = None
+    if stem == SALIDA.stem and not (fusion_first or wait_for_fusion or mode == 39):
+        pc = duel.addr["Duel_GetTargetSelectionLimit"]
+        hook = duel.cpu.hook_add(UC_HOOK_CODE, observe_list, begin=pc, end=pc)
     events += duel.advance(tick)
+    if hook is not None:
+        duel.cpu.hook_del(hook)
+        expect("Reinforcement candidates", observed[:1], [(1, 6, 0, 13)])
     choice = (1, 11, slot, 3)
     expect("first hand decision", [row[1] for row in duel.trace if row[0] == ANSWER], [DRAW, choice])
-    decline = mode == 39 or (wait_for_fusion and first_material != 5582 and not field_queen)
+    decline = mode == 39 or minimum > 13 or (wait_for_fusion and first_material != 5582 and not field_queen)
     spells = [5328, 6782] if decline else [cid]
     expect("evaluated spells", [row for row in duel.trace if row[0] == "evaluate"],
            [("evaluate", spell, 2) for spell in spells])
@@ -495,6 +585,8 @@ def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, m
         check_deck_counts(duel)
         check_modes(duel, wait_for_fusion, require_materials, avoid_field)
         check_fusion(duel)
+        check_target_calls(root, rom, duel.addr, minimum or strict)
+        check_target_counts(duel, minimum, strict)
         check_effect_steps(duel)
 
 
@@ -503,6 +595,9 @@ def main():
     parser.add_argument("link", type=Path)
     parser.add_argument("--rom", type=Path, help="PAC build with only row 23 redirected to Rossi")
     edit = parser.add_mutually_exclusive_group()
+    edit.add_argument("--minimum-rows", type=int, choices=(0, 13, 14), default=0,
+                      help="expected minimum number of Reinforcement candidates")
+    parser.add_argument("--strict-retry", action="store_true", help="require the full count on both passes")
     edit.add_argument("--mode", type=int, choices=(0, 6, 39), default=0, help="expected Reinforcement rule mode")
     edit.add_argument("--wait-for-fusion", action="store_true", help="decline Reinforcement with Future Fusion in hand")
     edit.add_argument("--require-materials", action="store_true", help="also check for a complete named recipe")
@@ -540,7 +635,9 @@ def main():
         parser.error("--avoid-field-materials needs the original Queen's Knight recipe")
     require_materials = args.require_materials or args.avoid_field_materials
     wait_for_fusion = args.wait_for_fusion or require_materials
-    decline = args.mode == 39 or (wait_for_fusion and not args.missing_material)
+    if args.strict_retry and wait_for_fusion:
+        parser.error("--strict-retry cannot be combined with a resized effect callback")
+    decline = args.mode == 39 or args.minimum_rows > 13 or (wait_for_fusion and not args.missing_material)
     if args.dark_blade and not (args.fusion_first or decline):
         parser.error("--dark-blade requires a Future Fusion opening")
     rom = (args.link / "yugioh2011_eur.nds").read_bytes()
@@ -589,6 +686,7 @@ def main():
     else:
         check_activation(args.link, rom, files, SALIDA.stem, hand, slot, tick, 69, mode=args.mode,
                          fusion_first=args.fusion_first, wait_for_fusion=wait_for_fusion,
+                         minimum=args.minimum_rows, strict=args.strict_retry,
                          require_materials=require_materials, avoid_field=args.avoid_field_materials,
                          first_material=5582 if args.missing_material else 5581 if args.dark_blade else 5503)
         if args.avoid_field_materials:

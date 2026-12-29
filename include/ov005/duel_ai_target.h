@@ -2,6 +2,7 @@
 #define OV005_DUEL_AI_TARGET_H
 
 #include "types.h"
+#include "ov005/duel_ai_effect.h"
 
 typedef struct {
     /* 0x00 */ s16 side;
@@ -22,8 +23,35 @@ typedef struct {
 typedef struct {
     /* 0x00 */ s16 stage;
     /* 0x02 */ s16 step;
-    /* 0x04 */ u8 unk_04[0x300 - 4];
+    /* 0x04 */ u8 unk_04[0x204 - 4];
+    /* 0x204 */ DuelAIEffectDetails details;
 } DuelAIFallback;
+
+typedef struct {
+    /* 0x00 */ s16 stage;
+    /* 0x02 */ s16 count;
+    /* 0x04 */ s16 mode;
+    /* 0x06 */ u8 unk_06[2];
+    /* 0x08 */ u32 unk_08;
+    /* 0x0C */ DuelAIEffectResult result;
+    /* 0x30 */ DuelAITargetWork work;
+    /* 0x5C */ DuelAIFallback fallback; // Cleared on the first fallback step.
+} DuelAITargetSearch;
+
+typedef struct {
+    /* 0x00 */ s16 phase;
+    /* 0x02 */ s16 subphase;
+    /* 0x04 */ s16 stage;
+    /* 0x06 */ s16 limit;
+    /* 0x08 */ s16 required;
+    /* 0x0A */ s16 targetSlot;
+    /* 0x0C */ s16 savedSlot;
+    /* 0x0E */ s16 context;
+    /* 0x10 */ DuelAITargetSearch search;
+} DuelAIEffectState;
+
+s32 DuelAI_SelectOneTarget(s32 side, s32 cid, s32 argument, s32 flags, DuelAIEffectState *selection);
+s32 DuelAI_SearchEffectTargets(s32 side, s32 mode, s32 cid, s32 argument, s32 retry, DuelAIEffectState *state);
 
 s32 DuelAI_GetCopyLimit(s32 cid);
 BOOL DuelAI_IsPriorityCard(s32 cid, s32 param);

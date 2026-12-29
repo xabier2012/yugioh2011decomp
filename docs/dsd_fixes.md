@@ -2138,6 +2138,24 @@ Moving the entire overlay leaves these relative calls unchanged.
 Testing internal growth is necessary to expose this failure. Other
 decisions can still reach unrecorded calls.
 
+### Target search calls in overlay 5
+
+The Thumb BL at 0x023683D8 in the routine just before the effect step
+encodes 0xFF00F7FF. It targets the start of the search at 0x023681DC.
+Add this missing record in `overlays/ov005/relocs.txt`:
+
+```text
+from:0x023683d8 kind:thumb_call to:0x023681dc module:overlay(5)
+```
+
+The two calls at 0x023684F4 and 0x02368522 already have records.
+The apparent short branch at 0x02368594 is part of the 0x0229E6AC
+literal. No external short branch enters the unit. When the search
+changes size, [the mod layout](../tools/link_layout.py) reserves its
+468-byte span and moves it to the end of code. The [candidate count
+test](shift.md#require-more-candidates-for-reinforcement) decodes all
+three linked calls, including the one outside the effect step.
+
 ### Effect mode calls in overlay 5
 
 The two entries at 0x023108D8 and 0x02310904 occupy 64 bytes.

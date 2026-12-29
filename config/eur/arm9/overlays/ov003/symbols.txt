@@ -879,7 +879,7 @@ func_ov003_0219b550 kind:function(thumb,size=0xee0) addr:0x0219b550
 .L_0219c058 kind:label(thumb) addr:0x0219c058
 .L_0219c096 kind:label(thumb) addr:0x0219c096 local
 func_ov003_0219c430 kind:function(thumb,size=0x80) addr:0x0219c430
-func_ov003_0219c4b0 kind:function(thumb,size=0x54) addr:0x0219c4b0
+Duel_GetTargetSelectionLimit kind:function(thumb,size=0x54) addr:0x0219c4b0
 Duel_SetTargetIndex kind:function(thumb,size=0xc) addr:0x0219c504
 Duel_GetSelectedTarget kind:function(thumb,size=0x18) addr:0x0219c510
 Duel_GetTargetRow kind:function(thumb,size=0xc) addr:0x0219c528

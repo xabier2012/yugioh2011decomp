@@ -215,7 +215,7 @@ def check_list(m, kind, player):
     rows = m.rows[player]
     expect("candidate header", struct.unpack("<4H", m.cpu.mem_read(info, 8)), (player, kind, 0, len(rows)))
     expect("ordered list", m.cpu.mem_read(info + 12, 4 * len(rows)), struct.pack(f"<{len(rows)}I", *rows))
-    expect("selection limit", m.call("func_ov003_0219c4b0"), len(rows) if kind == 38 else 1)
+    expect("selection limit", m.call("Duel_GetTargetSelectionLimit"), len(rows) if kind == 38 else 1)
 
 
 def confirm(m, kind, choices):

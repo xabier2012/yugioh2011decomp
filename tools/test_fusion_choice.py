@@ -30,6 +30,14 @@ def test_field_comparison_requires_stock_recipe(monkeypatch, flag):
     assert exc.value.code == 2
 
 
+@pytest.mark.parametrize("flag", ["--wait-for-fusion", "--require-materials", "--avoid-field-materials"])
+def test_retry_probe_expects_original_effect_callback(monkeypatch, flag):
+    monkeypatch.setattr("sys.argv", ["check", "link", "--strict-retry", flag])
+    with pytest.raises(SystemExit) as exc:
+        check_salida.main()
+    assert exc.value.code == 2
+
+
 def test_fusion_rom_isolates_both_substitutions(tmp_path):
     def archive(material, fusion):
         data = bytearray(100)

@@ -1,19 +1,7 @@
 // Run an effect check to completion for callers that need the result immediately.
 #pragma thumb on
 
-#include "ov005/duel_ai_effect.h"
-
-typedef struct {
-    /* 0x000 */ s16 phase;
-    /* 0x002 */ s16 subphase;
-    /* 0x004 */ u8 unk_004[0xC - 4];
-    /* 0x00C */ s16 savedSlot;
-    /* 0x00E */ s16 context;
-    /* 0x010 */ u8 unk_010[0x1C - 0x10];
-    /* 0x01C */ DuelAIEffectResult result;
-    /* 0x040 */ u8 unk_040[0x270 - 0x40];
-    /* 0x270 */ DuelAIEffectDetails details;
-} DuelAIEffectState;
+#include "ov005/duel_ai_target.h"
 
 // Contexts are stacked while the AI evaluates a card from another perspective.
 typedef struct {
@@ -62,7 +50,6 @@ extern void func_ov005_0238462c(s32 side);
 extern void func_ov005_0238e3e0(s32 cid, s32 index);
 extern void func_ov005_0238e5b4(void);
 extern void func_ov005_0238e648(void);
-extern s32 func_ov005_023681dc(s32 side, s32 mode, s32 cid, s32 argument, s32 retry, DuelAIEffectState *state);
 
 s32 DuelAI_StepEffectCheck(s32 side, s32 mode, s32 cid, s32 argument, s32 allowRetry, DuelAIEffectState *state)
 {
@@ -114,7 +101,7 @@ s32 DuelAI_StepEffectCheck(s32 side, s32 mode, s32 cid, s32 argument, s32 allowR
     // A negative result leaves the work area live for the next update.
     switch (state->phase) {
     case 1:
-        status = func_ov005_023681dc(side, mode, cid, argument, 0, state);
+        status = DuelAI_SearchEffectTargets(side, mode, cid, argument, 0, state);
         if (status < 0) {
             break;
         }
@@ -125,7 +112,7 @@ s32 DuelAI_StepEffectCheck(s32 side, s32 mode, s32 cid, s32 argument, s32 allowR
         }
         break;
     case 2:
-        status = func_ov005_023681dc(side, mode, cid, argument, 1, state);
+        status = DuelAI_SearchEffectTargets(side, mode, cid, argument, 1, state);
         break;
     }
     if (status >= 0) {
@@ -157,10 +144,10 @@ s32 DuelAI_RunEffectCheck(s32 side, s32 mode, s32 cid, s32 argument, s32 allowRe
         status = DuelAI_StepEffectCheck(side, mode, cid, argument, allowRetry, &state);
     } while (status < 0);
     if (result) {
-        *result = state.result;
+        *result = state.search.result;
     }
     if (details) {
-        *details = state.details;
+        *details = state.search.fallback.details;
     }
     return status;
 }

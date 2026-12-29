@@ -20967,6 +20967,7 @@ from:0x023683a4 kind:load to:0x02299458 module:overlay(3)
 from:0x023683a8 kind:load to:0x02299908 module:overlay(3)
 from:0x023683ac kind:load to:0x0229ac94 add:0x3100 module:overlay(3)
 from:0x023683c6 kind:thumb_call to:0x0209a080 module:main
+from:0x023683d8 kind:thumb_call to:0x023681dc module:overlay(5)
 from:0x02368436 kind:thumb_call_arm to:0x0214c1d4 module:overlay(3)
 from:0x0236843e kind:thumb_call to:0x022dc718 module:overlay(5)
 from:0x023684a0 kind:thumb_call to:0x023802e0 module:overlay(5)

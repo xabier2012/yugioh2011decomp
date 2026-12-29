@@ -36,6 +36,7 @@ const DuelTargetRow *Duel_GetTargetRow(s32 index);
 s32 Duel_GetTargetZone(s32 index);
 s32 Duel_GetTargetSide(s32 index);
 s32 Duel_GetTargetCount(void);
+s32 Duel_GetTargetSelectionLimit(void);
 void Duel_SetTargetIndex(s32 index);
 void Duel_SetTargetRank(s32 index, s32 rank);
 void Duel_DispatchTargetList(s32 side, s32 cid, s32 argument, s32 index);

@@ -37,7 +37,9 @@ make that choice conditional without changing either row. The
 counts named materials in the Main Deck. A [field condition](shift.md#skip-recipes-with-a-material-on-the-field)
 can skip recipes with a material in the player's monster zones.
 The [outer step and loop](code_progress.md#ai-effect-modes) link from C.
-Recover the inner search, group requirements and substitute rules.
+The search now links too. [Changing the candidate minimum](shift.md#require-more-candidates-for-reinforcement)
+leaves the main rules intact. Recover the multi-target loop, group
+requirements and substitute rules.
 [Swapping two rows](shift.md#try-future-fusion-first) gets the same
 spell one update earlier. The [fusion recipes](shift.md#change-a-fusion-material)
 now link from C. Replacing Queen's Knight with Dark Blade changes

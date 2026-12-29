@@ -6,24 +6,6 @@
 
 #include "variables.h"
 
-typedef struct {
-    /* 0x00 */ s16 stage;
-    /* 0x02 */ s16 count;
-    /* 0x04 */ s16 mode;
-    /* 0x06 */ u8 unk_06[2];
-    /* 0x08 */ u32 unk_08;
-    /* 0x0C */ u8 unk_0C[0x30 - 0x0C];
-    /* 0x30 */ DuelAITargetWork work;
-    /* 0x5C */ DuelAIFallback fallback; // Cleared on the first fallback step.
-} DuelAITargetSearch;
-
-typedef struct {
-    /* 0x00 */ u8 unk_00[4];
-    /* 0x04 */ s16 stage;
-    /* 0x06 */ u8 unk_06[0x10 - 6];
-    /* 0x10 */ DuelAITargetSearch search;
-} DuelAITargetSelection;
-
 enum {
     TARGET_PENDING = -2,
     TARGET_NONE = -1,
@@ -51,7 +33,7 @@ s32 DuelAI_ChooseTarget(s32 side, s32 cid, s32 argument, s32 flags, DuelAITarget
     return index;
 }
 
-s32 DuelAI_SelectOneTarget(s32 side, s32 cid, s32 argument, s32 flags, DuelAITargetSelection *selection)
+s32 DuelAI_SelectOneTarget(s32 side, s32 cid, s32 argument, s32 flags, DuelAIEffectState *selection)
 {
     s32 index;
 

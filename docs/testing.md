@@ -461,7 +461,18 @@ substituting 5582 in Joker's recipe. For [the field check](shift.md#skip-recipes
 restore the original recipe and use `--avoid-field-materials` alone.
 It runs the deal twice and moves one Queen's Knight from the Main Deck
 to a monster zone in the second run. Only the empty field is replayed
-in melonDS. For [the two swapped rules](shift.md#try-future-fusion-first),
+in melonDS.
+
+For [candidate counts](shift.md#require-more-candidates-for-reinforcement)
+use `--minimum-rows 13` or `--minimum-rows 14` with the matching build.
+The test observes the first list in the real deal, checks three search
+calls and exercises the selection limits and retries with supplied
+lists and chooser replies. Add `--strict-retry` when short retries are
+disabled. Check list playback separately with
+`python tools/check_replay_turns.py build/eur build/eur/shift-ov003`
+when the shared limit changes.
+
+For [the two swapped rules](shift.md#try-future-fusion-first),
 use `--fusion-first` instead. It checks both callbacks and the earlier
 activation. In melonDS use `--salida --first-spell reinforcement` or
 `--salida --first-spell fusion` on the corresponding seed 201 link.

@@ -5359,6 +5359,62 @@ python tools/ai_priority.py --effect-mode 0x14D0 0 --write
 ninja mod sha1
 ```
 
+#### Require more candidates for Reinforcement
+
+Edit `AI_REINFORCEMENT_MIN_ROWS` in
+[duel_ai_effect_targets.c](../src/ov005/duel_ai_effect_targets.c).
+Keep the original main rules, decks, story reads and retry setting.
+Start with 13 and run the first pair of commands. Change it to 14
+and run the second pair.
+
+```sh
+ninja mod
+python tools/check_salida.py build/eur/mod --minimum-rows 13
+ninja mod
+python tools/check_salida.py build/eur/mod --minimum-rows 14
+```
+
+With seed 201, Salida has 13 rows when the mode 6 search for
+Reinforcement of the Army (5328) reads its limit. She can pick one.
+At 13 she activates Reinforcement on update 99. At 14 the search
+fails, she reaches row 84 and activates Future Fusion on update 100.
+She reveals Arcana Knight Joker and sends three materials to the
+graveyard. Rossi still plays Terraforming. The minimum applies to
+this card and mode for any AI using the search. It counts rows
+before scoring, including repeated names. It leaves the selection
+limit and the card's effect unchanged.
+
+To change retries separately, keep 14 and set `AI_ALLOW_SHORT_RETRY`
+to 0. This affects **all** [exact-count modes](code_progress.md#ai-effect-modes)
+from 7 through 38.
+
+```sh
+ninja mod
+python tools/check_salida.py build/eur/mod --minimum-rows 14 --strict-retry
+```
+
+The same spell wins. After the deal, the ARM probe supplies one row
+for mode 8, which normally needs two. The first pass fails. On retry
+the original code accepts one and the strict version still needs two.
+With two rows, selecting both succeeds across two updates. If the
+chooser stops after one, the retry fails even with the original code.
+Omitting `--strict-retry` on this build must fail the one-row check.
+
+With either minimum alone, the search moves to 0x023914B8 and the
+main rules to 0x023947D0. With 14 and strict retries the rules start
+at 0x023947BC. The step stays at 0x023683E8. The test checks the
+[three calls](dsd_fixes.md#target-search-calls-in-overlay-5) in each link.
+
+For melonDS 1.1, restore `AI_ALLOW_SHORT_RETRY` to 1. Follow the
+[seed 201 procedure](#change-the-effect-mode-for-one-card) above
+with the original rule rows. Rebuild for each run. Use minimum 0
+with `--first-spell reinforcement` and 14 with `--first-spell fusion`.
+This checks the first spell on screen. The short retry is a separate
+ARM test with supplied inputs.
+
+Restore minimum 0, retry 1 and both story reads. Run `ninja sha1 mod`
+and `python tools/check_salida.py build/eur/mod`.
+
 #### Wait for Future Fusion in the same hand
 
 Set `AI_WAIT_FOR_FUTURE_FUSION` to 1 in

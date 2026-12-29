@@ -124,7 +124,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x0215F918–0x0215FBAC | Game | Five functions, 660 bytes. The [summon replay](shift.md#paying-for-machina-cannon) runs both main OAM callbacks, renderer setup, multicell drawing and the duel effect initializer. It verifies the localized start and result palettes and the matrix and sprite uploads. |
 | Overlay 3 | 0x0215F900–0x0215F918, 0x02163274–0x021637AC, 0x0216456C–0x02164578, 0x02168254–0x02168644, 0x021688DC–0x021695A0, 0x0218D324–0x0218E2C0 | Game | Nine functions, 9,644 bytes. The [mode 7 replay](shift.md#field-position-lists) connects the view and draw dispatchers to the duel animation loader, submission, callback and release. A separate caller at 0x021668A8 selects another sequence through 0x02168604, which installs the same callback. |
 | Overlay 3 | 0x0218E2C4–0x0218E63C, 0x0218E648–0x0218E6D4, 0x0218E7CC–0x0218EC38, 0x021916C0–0x02191850 | Game | Five functions, 2,560 bytes. Prepare the display selection, resolve field coordinates and run mode 7 for both effect variants. |
-| Overlay 3 | 0x0215C0C4–0x0215CC14, 0x0219AF00–0x0219AF50, 0x0219C430–0x0219C528, 0x0219C88C–0x0219C8C8, 0x0219C908–0x0219C93C, 0x0219E964–0x0219EA28 | Game | Ten functions, 3,532 bytes. [List confirmation and playback](shift.md#recorded-list-choices) build candidates, apply selection limits, map rows to ranks and dispatch dialogue and list answers. The [timed duel](shift.md#five-turns-and-the-duel-clock) also checks the dialogue poll across turns. |
+| Overlay 3 | 0x0215C0C4–0x0215CC14, 0x0219AF00–0x0219AF50, 0x0219C430–0x0219C528, 0x0219C88C–0x0219C8C8, 0x0219C908–0x0219C93C, 0x0219E964–0x0219EA28 | Game | Ten functions, 3,532 bytes. [List confirmation and playback](shift.md#recorded-list-choices) build candidates, apply [selection limits](../src/ov003/duel_target_limit.c), map rows to ranks and dispatch dialogue and list answers. The [timed duel](shift.md#five-turns-and-the-duel-clock) also checks the dialogue poll across turns. |
 | Overlay 3 | 0x0219C528–0x0219C534, 0x0219CA28–0x0219CAE4, 0x0219CBB8–0x0219CCBC, 0x021A220C–0x021A23E0, 0x021A25E8–0x021A2616 | Game | Five functions, 974 bytes. Resolve the saved record and locate a card by its encoded position, including the missing-card path. |
 | Overlay 3 | 0x021BF5E4–0x021BF884, 0x021C2580–0x021C2628, 0x021C2760–0x021C28B4, 0x0224BBB0–0x0224BBCC, 0x0225B160–0x0225B298 | Game | Six functions, 1,520 bytes. Commands 0x45, 0x49, 0x4A and 0x4B emit the insert and remove notifications. A separate state machine checks the duel query and emits 43. |
 | Overlay 3 | 0x021BFF88–0x021C01D0, 0x021C14C0–0x021C1520, 0x021C15B8–0x021C1794, 0x021CF834–0x021CF898 | Game | Queue the effect display and process commands 0x29, 0x2D and 0x10–0x12. The handler at 0x021BFF88 sends notifications 71 and 34. |
@@ -161,6 +161,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x021B2424–0x021B2538, 0x021B945C–0x021B9514, 0x0224BBCC–0x0224BC10, 0x02256F24–0x02256F7C | Game | [Hand searches](#hand-searches-and-ai-candidates), hand card check and three phase and action checks. |
 | Overlay 3 | 0x02269614–0x022696DC, 0x0226A444–0x0226A4F4, 0x0226AA04–0x0226ABA4 | Game | Submit an action, check phase and flags, handle computer decisions and placement. |
 | Overlay 5 | 0x0230F2FC–0x0230F320 | Game | [Catapult Turtle checks](#ai-fusion-checks), three linked wrappers. |
+| Overlay 5 | 0x023681DC–0x023683B0 | Game | [Effect target search](shift.md#require-more-candidates-for-reinforcement) in one linked Thumb function of 468 bytes. |
 | Overlay 5 | 0x023683E8–0x02368614 | Game | [Effect check step and loop](#ai-effect-modes) in two linked Thumb functions of 556 bytes. |
 | Overlay 5 | 0x02310888–0x02310918 | Game | [Target counts](#ai-target-counts) and [effect modes](#ai-effect-modes) in four linked Thumb functions. |
 | Overlay 5 | 0x023139D0–0x02313C98 | Game | [Fusion checks](#ai-fusion-checks) with three linked callbacks and helpers. The inner evaluator still uses the original object. |
@@ -2042,8 +2043,8 @@ checks the hand first. It can also [check the field](shift.md#skip-recipes-with-
 The linked step serves the loop and the call at 0x0226B54C in overlay 3.
 It saves the active 252-byte block and compares the top context with the
 current ID and side. An empty stack needs one push. A different top
-needs two. A matching top enters the search directly. The search at
-0x023681DC still runs from the original object. A negative status keeps
+needs two. A matching top enters the [target search](../src/ov005/duel_ai_effect_targets.c)
+directly. A negative status keeps
 the current phase. Zero with a retry request schedules a second pass.
 A final result clears the phase, unwinds any pushes and restores the
 saved block before the loop copies the caller's outputs.
@@ -2052,8 +2053,26 @@ After the real deal, [the ARM test](../tools/check_salida.py) supplies
 search results and intercepts the context helpers. It checks the three
 stack cases, the request flag change, a pending search, a retry, and
 distinct values in the last two outputs with guard bytes on both sides.
-This establishes the copy boundaries. The meaning of individual scores
-and the search rules for each mode still need work.
+The search shares a [work area](../include/ov005/duel_ai_target.h)
+with the step and the single-target chooser. On entry it builds the
+list and reads a selection limit from overlay 3. A pending selection
+resumes with the same list. In the original code the list kind sets
+an upper bound and the mode determines which results count as success.
+
+| Mode | Required result |
+| --- | --- |
+| 6, 74 | One successful selection from a nonempty list. |
+| 7–38 | Exactly `mode - 6`. A retry can reduce that requirement to the selection limit when it is positive. |
+| 40–71 | At least one successful selection. |
+| 72 | Zero selections are acceptable. |
+| 76 and up | A positive result from the separate routine at 0x02367C00. |
+
+Kinds 7–37 cap the count at `kind - 6` and 40–70 at `kind - 39`.
+Kinds 38, 71 and 72 cap it at 128. Kind 38 can therefore offer more
+than the 32 required by mode 38. Kinds up to 5 return zero. Other
+kinds cap the count at one. The [candidate minimum](shift.md#require-more-candidates-for-reinforcement)
+uses the row count before that cap. The multi-target loop and the
+individual scores still need work.
 
 ## Fusion materials
 

@@ -288,6 +288,67 @@ python tools/configure.py eur
 ninja sha1 mod pac-sha1
 ```
 
+## Change Turbo Jet duration
+
+In [turbo_jet.c](../../src/ov029/turbo_jet.c), edit the second entry
+of `gRaceTurboJetBonus`. A qualifying road or type 9 pad loads 180
+updates plus the selected bonus into the driver's timer at +0x758.
+
+| Slot 5 | Bonus index | Stock updates |
+| --- | --- | --- |
+| Empty or Booster I | 0 | 180 |
+| Turbo Jet I | 1 | 360 |
+| Turbo Jet II | 2 | 540 |
+| Turbo Jet III | 3 | 720 |
+
+The fifth entry has no confirmed equipment mapping. Use `-180` for
+index 1 to cancel the timed acceleration for Turbo Jet I. Lower values
+leave a negative counter that still tests as active. Contact events
+still fire. A pad reloads the timer during overlap, even at speed 0x7001.
+Road flag bit 0 at +0x60 raises speed to at least 0x1000 and triggers
+the timer up to and including 0x7000. The timer also works without A.
+Its last update multiplies acceleration by 16 at 0x7FFF and by 4 at 0x8000.
+
+### Compare Turbo Jet I on the opening straight
+
+Start with the original C table. Apply the [profile equipment script](#keep-the-players-equipment-in-torus-race)
+in a fresh export at `../ws`. Export course 1 into an empty directory.
+
+```sh
+python tools/race_gimmick.py export extract/eur_pac/Data_arc_pac/RACE/racegimmickdata1.lzbin ../gimmicks/racegimmickdata1.lzbin.json
+```
+
+Set `slots["10"][0]` to `[-862550, 1310721, 18882560]` in the JSON.
+This places the first type 9 pad on row 10. Use these same two edits
+for both ROMs.
+
+```sh
+python tools/configure.py eur --rpg-ws ../ws --race-gimmicks ../gimmicks
+ninja mod pac
+python tools/check_race.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --placements --locate 1 -862550 1310721 18882560
+python tools/check_race_steering.py build/eur --jet stock
+```
+
+Copy `build/eur/pac/yugioh2011_eur.nds` to a private `../stock.nds`.
+Change only bonus index 1 from `180` to `-180`.
+
+```sh
+ninja mod pac
+python tools/check_race_steering.py build/eur/mod --jet disabled
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur --jet-roms ../stock.nds build/eur/pac/yugioh2011_eur.nds
+```
+
+The ARM test supplies the profile, intercepts the loaner flag and sets
+up a road flag and individual contacts in memory. In melonDS, the test
+holds A with Beta Frame I, engine 1, controller 1 and Turbo Jet I.
+Both riders moved 3 minimap pixels by two seconds. At eight seconds
+the stock rider had moved 29–30 pixels and the edited rider 13.
+Both life bars measured 14 pixels. This measures the pad on course 1.
+The flagged road was tested only in ARM.
+
+Restore `180`, remove the two temporary configuration options, then
+run `ninja mod sha1 pac-sha1` and repeat `--jet stock` on `build/eur/mod`.
+
 ## Change manual boost
 
 In [boosters.c](../../src/ov028/boosters.c), change only Booster I
@@ -329,8 +390,8 @@ can reach it on the road.
 Turbo Jet records contain multipliers and limits, but the equipment
 calculation skips those fields for group 13. It sets bits 2–4 of the
 equipment flags for IDs 7–9. The contact handlers read those bits
-to index the table at 0x0217D578. The resulting duration still needs
-an in-game check.
+to index the table at 0x0217D578. See [Turbo Jet duration](#change-turbo-jet-duration)
+for the contact timer and a pad test in melonDS.
 
 ### Compare Booster I on the opening straight
 

@@ -118,7 +118,7 @@ def check_boosts(prepare, tick, read, write, strong):
     print(f"Booster I: first A 18, A+R {18 * factors[1]}, three uses of 300 updates")
 
 
-def check_steering(cpu, addr, loaded, slow, raised, quick, boost):
+def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet):
     state = addr["gRaceState"]
     options = addr["data_ov029_02180180"]
     source = addr["data_020b6d90"]
@@ -288,6 +288,84 @@ def check_steering(cpu, addr, loaded, slow, raised, quick, boost):
             store(frame + 0x3C, capacity)
         print(f"Beta Frame I: capacity {capacity}, load penalties and breakpoints OK")
 
+    def check_jet():
+        def read(offset):
+            return word(driver + offset)
+
+        def write(offset, value):
+            store(driver + offset, value)
+
+        def dispatch():
+            call("Race_DispatchObjectContacts", context, 0)
+
+        # The first road has no boost flag. Set it in RAM, without any nearby objects.
+        count = context + 0x7424
+        obj = context + 0x7428
+        for part, duration in ((0, 180), (1, 180), (7, 0 if jet == "disabled" else 360), (8, 540), (9, 720)):
+            prepare(10, 0, booster=part)
+            road = read(4)
+            expect("ordinary road", word(road + 0x60), 0)
+            store(count, 0)
+            store(road + 0x60, 1)
+            for speed in (0xFFF, 0x1000, 0x7000, 0x7001):
+                write(0x1C0, speed)
+                write(0x758, 0)
+                write(0x764, 0)
+                dispatch()
+                expect(f"road speed {speed}", read(0x1C0), max(speed, 0x1000))
+                expect(f"road timer for part {part}", read(0x758), duration if speed <= 0x7000 else 0)
+                expect("road events", read(0x764), 0x2002 if speed <= 0x7000 else 0)
+            store(road + 0x60, 0)
+
+            # A type 9 pad on the same road accepts higher speeds. Use its first corner.
+            distances = word(road + 0x5C)
+            store(road + 0x5C, 0x02260000)  # Zero distance between two points on this row.
+            store(count, 1)
+            cpu.mem_write(obj, bytes(0x3E0))
+            store(obj, 10)
+            store(obj + 4, road)
+            store(obj + 8, read(0))
+            store(obj + 0x3D0, 0x02220000)
+            cpu.mem_write(obj + 0x48, bytes(cpu.mem_read(driver + 0xBC, 12)))
+            write(0x554, 2)
+            dispatch()
+            expect("type 10", (read(0x758), read(0x764), read(0x554)), (0, 0, 2))
+            store(obj, 9)
+            dispatch()
+            expect(f"pad timer for part {part}", read(0x758), duration)
+            expect("pad events", read(0x764), 0x2002)
+            expect("pad speed", read(0x1C0), 0x7001)
+            expect("player effect count", read(0x554), 1)
+            write(0x1C0, 0)
+            tick(1)
+            expect("after pad", (read(0x1C0), read(0x758)), (976 if duration else 61, max(duration - 1, 0)))
+            write(0x74C, 0x20)
+            write(0x758, 0)
+            dispatch()
+            expect("repeat contact", (read(0x758), read(0x554)), (duration, 1))
+            store(obj + 0x18, 4096)
+            write(0xBC, (read(0xBC) + 4096) & 0xFFFFFFFF)
+            write(0x758, 0)
+            dispatch()
+            expect("outside pad", (read(0x758), read(0x74C) & 0x20), (0, 0))
+            store(count, 0)
+            store(road + 0x5C, distances)
+            expect("life", read(0x540), 80)
+            print(f"Slot 5 ID {part}: road and pad timer {duration}")
+
+        # Contact boost accelerates without A. The multiplier drops from 16 to 4 at 0x8000.
+        prepare(10, 0, booster=7)
+        for speed, result in ((0x7FFF, 33087), (0x8000, 32848)):
+            write(0x1C0, speed)
+            write(0x758, 1)
+            tick(0)
+            expect("last boost update", (read(0x1C0), read(0x758)), (result, 0))
+
+    if jet:
+        check_jet()
+        cpu.hook_del(hook)
+        return
+
     if boost:
         check_boosts(prepare, tick, lambda offset: word(driver + offset),
                      lambda offset, value: store(driver + offset, value), boost == "strong")
@@ -327,6 +405,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     edits = parser.add_mutually_exclusive_group()
+    edits.add_argument("--jet", choices=("stock", "disabled"), help="expect Turbo Jet I contact boost of 360 or 0")
     edits.add_argument("--boost", choices=("stock", "strong"), help="check slot 5 with Booster I at 3x or 6x")
     edits.add_argument("--quick-start", action="store_true", help="expect KPC-200 first acceleration 0.03")
     edits.add_argument("--raised-capacity", action="store_true", help="expect Beta Frame I load capacity 100")
@@ -334,9 +413,12 @@ def main():
     args = parser.parse_args()
     for root in args.links:
         files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
-        check = partial(check_steering, slow=args.slow, raised=args.raised_capacity, quick=args.quick_start, boost=args.boost)
+        check = partial(check_steering, slow=args.slow, raised=args.raised_capacity,
+                        quick=args.quick_start, boost=args.boost, jet=args.jet)
         check_archive(root, files[race_road.ARCHIVE], first_course=check)
-        if args.boost:
+        if args.jet:
+            print(f"{root} OK: road and type 9 contact boost, speed boundaries and life")
+        elif args.boost:
             print(f"{root} OK: boost activation, steering, speed and expiry across 13 slot 5 IDs")
         else:
             print(f"{root} OK: both directions, saturation, release and life for {len(CASES)} part combinations")

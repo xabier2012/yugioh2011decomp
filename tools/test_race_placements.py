@@ -90,6 +90,9 @@ def test_compare_rider_at_clock_transitions():
         with pytest.raises(SystemExit, match="no clear lead"):
             driver.check_launch(original, other)
     driver.check_travel(original, samples(5, 25))
+    driver.check_travel(samples(5, 25), original, jet=True)
+    with pytest.raises(SystemExit, match="no clear lead"):
+        driver.check_travel(original, samples(5, 25), jet=True)
     with pytest.raises(SystemExit, match="already differ"):
         driver.check_travel(original, samples(7, 25))
     with pytest.raises(SystemExit, match="no clear lead"):

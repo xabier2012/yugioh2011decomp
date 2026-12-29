@@ -102,7 +102,9 @@ typedef struct {
     /* 0x554 */ s32 unk_554;
     /* 0x558 */ s32 unk_558;
     /* 0x55C */ s32 finishPosition;
-    /* 0x560 */ u8 unk_560[0x56C - 0x560];
+    /* 0x560 */ u32 unk_560 : 2;
+    /* 0x560 */ u32 turboJet : 3;
+    /* 0x564 */ u8 unk_564[0x56C - 0x564];
     /* 0x56C */ RaceDriverFlags flags;
     /* 0x570 */ s32 unk_570;
     /* 0x574 */ s32 unk_574;
@@ -117,8 +119,16 @@ typedef struct {
     /* 0x710 */ s32 unk_710;
     /* 0x714 */ s32 contactTimer;
     /* 0x718 */ u8 unk_718[0x74C - 0x718];
-    /* 0x74C */ u32 contacts;
-    /* 0x750 */ u8 unk_750[0x760 - 0x750];
+    /* 0x74C */ union {
+        u32 raw;
+        struct {
+            u32 unk_0 : 5;
+            u32 type9 : 1;
+        } bits;
+    } contacts;
+    /* 0x750 */ u8 unk_750[8];
+    /* 0x758 */ s32 contactBoostTimer;
+    /* 0x75C */ u8 unk_75C[4];
     /* 0x760 */ u32 crashReported : 1;
     /* 0x764 */ u32 events;
     /* 0x768 */ u8 unk_768[0x78C - 0x768];

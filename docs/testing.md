@@ -410,6 +410,12 @@ For [the player's own equipment](formats/race.md#keep-the-players-equipment-in-t
 pass `--equipment-rom build/eur/pac/yugioh2011_eur.nds` to the story
 race and melonDS checks. Use stock parts, course, life and finish rules.
 
+For [Turbo Jet](formats/race.md#change-turbo-jet-duration), use
+`tools/check_race_steering.py --jet stock` or `--jet disabled` with
+the matching link. The ARM check supplies contacts and tests both
+speed limits. Use `--jet-roms` with the same pad and profile script
+in both builds to compare the opening straight in melonDS.
+
 For [manual boost](formats/race.md#change-manual-boost), run
 `tools/check_race_steering.py` with `--boost stock` or `--boost strong`.
 The melonDS comparison takes two ROMs with the same profile equipment

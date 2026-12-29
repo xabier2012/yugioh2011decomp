@@ -121,7 +121,7 @@ void Race_ScaleSpeed(RaceDriver *driver, s32 factor, BOOL checkCooldown)
         return;
     }
 #if RACE_PATCH_FACTOR != 3686
-    if (!checkCooldown && factor == 3686 && driver->contacts == 1
+    if (!checkCooldown && factor == 3686 && driver->contacts.raw == 1
         && gRaceState.context && gRaceState.context->drivers[0] == driver) {
         factor = RACE_PATCH_FACTOR;
     }

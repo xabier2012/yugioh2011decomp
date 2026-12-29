@@ -187,8 +187,8 @@ func_ov029_02176534 kind:function(arm,size=0x6c) addr:0x02176534
 func_ov029_021765a0 kind:function(arm,size=0x70) addr:0x021765a0
 func_ov029_02176610 kind:function(arm,size=0xa0) addr:0x02176610
 func_ov029_021766b0 kind:function(arm,size=0x17c) addr:0x021766b0
-func_ov029_0217682c kind:function(arm,size=0xdc) addr:0x0217682c
-func_ov029_02176908 kind:function(arm,size=0x4) addr:0x02176908
+Race_CheckType9Contact kind:function(arm,size=0xdc) addr:0x0217682c
+Race_CheckType10Contact kind:function(arm,size=0x4) addr:0x02176908
 func_ov029_0217690c kind:function(arm,size=0x108) addr:0x0217690c
 func_ov029_02176a14 kind:function(arm,size=0x114) addr:0x02176a14
 func_ov029_02176b28 kind:function(arm,size=0x268) addr:0x02176b28
@@ -527,7 +527,7 @@ data_ov029_0217d538 kind:data(any) addr:0x0217d538
 data_ov029_0217d544 kind:data(any) addr:0x0217d544
 data_ov029_0217d550 kind:data(any) addr:0x0217d550
 data_ov029_0217d564 kind:data(any) addr:0x0217d564
-data_ov029_0217d578 kind:data(any) addr:0x0217d578
+gRaceTurboJetBonus kind:data(any) addr:0x0217d578
 data_ov029_0217d58c kind:data(any) addr:0x0217d58c
 data_ov029_0217d5b0 kind:data(any) addr:0x0217d5b0
 data_ov029_0217d5d4 kind:data(any) addr:0x0217d5d4

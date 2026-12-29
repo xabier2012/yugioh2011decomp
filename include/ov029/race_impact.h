@@ -7,6 +7,10 @@ BOOL func_ov029_02175644(RaceDriver *driver, RaceObject *object, VecFx32 *positi
 BOOL Race_CheckType0Contact(RaceContext *context, RaceObject *object, s32 index);
 BOOL Race_CheckType1Contact(RaceContext *context, RaceObject *object, s32 index);
 void Race_CheckType2Contact(RaceContext *context, RaceObject *object, s32 index);
+extern s32 gRaceTurboJetBonus[5];
+
+void Race_CheckType9Contact(RaceContext *context, RaceObject *object, s32 index);
+void Race_CheckType10Contact(RaceContext *context, RaceObject *object, s32 index);
 s32 Race_ResolveImpact(RaceDriver *driver, s32 requested, BOOL driverHit);
 s32 Race_ApplyObjectImpact(RaceDriver *driver, s32 damage);
 s32 Race_ApplyDriverImpact(RaceDriver *driver, s32 damage);

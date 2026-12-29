@@ -1,4 +1,4 @@
-"""Transfer a filtered download into the duel, then save a result and reload it."""
+"""Deal a filtered download's opening hands, then save a supplied result and reload it."""
 
 import argparse
 import struct
@@ -7,6 +7,14 @@ from pathlib import Path
 
 import pac
 from check_deck_index import expected_deck
+from check_deck_redirect import (
+    DECK_SIZE,
+    DECK_START,
+    PLAYER,
+    SETUP_SIZE,
+    StoryOpening,
+    record_setup,
+)
 from check_display_cells import expect
 from check_download_results import (
     COUNTS,
@@ -24,11 +32,10 @@ from check_shift import overlays
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0
 
-DECK_SIZE = 0xC0
 FIRST = 12
 
 
-def load_deck(save, archives):
+def load_decks(save, archives):
     """Use the ROM's deck, card tables and September 2010 list for Deck_CheckLimits."""
     decks = dict(pac.parse_pac(archives["Data_arc_pac/deck.pac"]))
     cards = dict(pac.parse_pac(archives["Data_arc_pac/bin2.pac"]))
@@ -46,7 +53,8 @@ def load_deck(save, archives):
     save.cpu.mem_write(save.addr["sLimitCache"], bytes(cache))
     deck = expected_deck(decks["rpg024_8_narumi.ydc"])
     expect("Narumi counts and first CID", struct.unpack_from("<IIIH", deck), (40, 0, 9, 8396))
-    return bytes(deck)
+    controls = tuple(bytes(expected_deck(decks[name])) for name in (PLAYER, "rpg026_8_sarida.ydc", "wcs053_sinparadox.ydc"))
+    return bytes(deck), controls, cards
 
 
 def check_pages(save, view):
@@ -75,18 +83,20 @@ def download(slot, deck):
     data = bytearray(record(slot, slot + 1, 123 + slot, (8, 9, 10), identifier=189 if slot else 0))
     data[DATA + 0x11:DATA + 0x26] = b"Rival".ljust(21, b"\0")
     data[DATA + 0x65:DATA + 0x7A] = b"Sample".ljust(21, b"\0")
+    data[DATA + 0x10] = data[DATA + 0x64] = 1
+    struct.pack_into("<H", data, DATA + 0x7A, 8099)
     data[DATA + 0x80:TAG] = deck
     return bytes(data)
 
 
 def check_selection(save, view, deck, *, swap=False, slot=1, action=0x2001, identifier=189, keep=False, count=1,
-                    from_filter=False):
+                    controls=None):
     """Check all four deck buffers and the selection passed to the confirmation code."""
     control = save.addr["data_ov007_02160a68"]
     setup = save.addr["gDuelSetup"]
     decks = setup + 0x48C
     cpu = save.cpu
-    if not from_filter:
+    if controls is None:
         save.store(setup + 0x7B0, action)
         save.store(control + 0x14, int(keep))
         cpu.mem_write(view + 0x54, struct.pack("<H", count))
@@ -96,7 +106,12 @@ def check_selection(save, view, deck, *, swap=False, slot=1, action=0x2001, iden
     cpu.mem_write(view + 0xEFB8, bytes(2))
     save.store(view + 0xEFC0, 0)
     source = cpu.mem_read(view + 0x11C, TAG - DATA)
-    before = b"".join(bytes([0xA0 + i]) * DECK_SIZE for i in range(4))
+    if controls is None:
+        before = b"".join(bytes([0xA0 + i]) * DECK_SIZE for i in range(4))
+    else:
+        # The real player deck must come from the profile after confirmation.
+        _, left, right = controls
+        before = left + right + left + right
     cpu.mem_write(decks, before)
     save.call("DuelistList_ApplySelection", view, slot, thumb=False)
     expect("selection", cpu.mem_read(control + 0xC, 6), struct.pack("<HHH", 1, 0, count))
@@ -115,6 +130,45 @@ def check_selection(save, view, deck, *, swap=False, slot=1, action=0x2001, iden
     expect("all four decks", actual == expected, True)
 
 
+def check_openings(root, save, cards, controls, opponent, swap):
+    """Continue the confirmation, then pass the actual menu setup to overlay 3."""
+    # The earlier block left r9 pointing to the action and r7 set to zero.
+    # Run SetPlayer and InitMode0 up to the first resource teardown call.
+    confirm = save.addr["func_ov007_02156b88"]
+    save.replay.run(confirm + 0x308, confirm + 0x3C0, limit=2000000)
+    save.check_io("initialize download duel")
+    config = bytes(save.cpu.mem_read(save.addr["gDuelSetup"], SETUP_SIZE))
+    expect("single duel mode", struct.unpack_from("<I", config, 0x80)[0], 0)
+    expect("four players", struct.unpack_from("<I", config, 0xBC)[0], 0)
+    expect("player and slot options", struct.unpack_from("<3I", config, 0x464), (0, 0, 1))
+    expect("pending download", struct.unpack_from("<I", config, 0x7E0)[0], 190)
+    expected = bytearray(opponent)
+    if swap:
+        struct.pack_into("<H", expected, FIRST, 4096)
+    decks = [controls[0], bytes(expected)]
+    expect("player and opponent from menu", config[DECK_START:DECK_START + 2 * DECK_SIZE] == b"".join(decks), True)
+    unused = b"".join(controls[1:])
+    expect("inactive menu slots", config[DECK_START + 2 * DECK_SIZE:DECK_START + 4 * DECK_SIZE] == unused, True)
+
+    # Fixed seeds put the changed card in the opening hand in either turn order.
+    for first, shuffle_seed, player_hand, original, edited in (
+        (0, 84, (6601, 5505, 8055, 8742, 8682), (8352, 4909, 8098, 5127, 8396), (8352, 4096, 8098, 4909, 8352)),
+        (1, 82, (8453, 8029, 8055, 8593, 8453), (4909, 8096, 8396, 9139, 9139), (4096, 8096, 8352, 9139, 9139)),
+    ):
+        recorder, ordered = record_setup(root, cards, config, decks, first, shuffle_seed)
+        duel = StoryOpening(root, cards, recorder)
+        duel.play(ordered, 0, first=first, seed=shuffle_seed, expired=False)
+        hands = []
+        for side, hand in enumerate((player_hand, edited if swap else original)):
+            packed = duel.cpu.mem_read(duel.players + side * 0xB3C + 0x124, 20)
+            actual = tuple(value & 0x3FFF for value, in struct.iter_unpack("<I", packed))
+            expect(f"first {first}, side {side} opening", actual, hand)
+            hands.append(actual)
+        inactive = duel.setup + 0x2C + 2 * DECK_SIZE
+        expect("inactive decks", duel.cpu.mem_read(inactive, len(unused)) == unused, True)
+        print(f"{root} seed {shuffle_seed}, first {first}: player {hands[0]}, opponent {hands[1]}")
+
+
 def verify(root, swap):
     image = (root / "yugioh2011_eur.nds").read_bytes()
     with ExitStack() as hooks:
@@ -122,7 +176,11 @@ def verify(root, swap):
         save.cpu.mem_write(overlays(image)["ov007"][1], (root / "build/arm9_ov007.bin").read_bytes())
         view = save.addr["data_ov007_021610a0"]
         check_pages(save, view)
-        deck = load_deck(save, pac.nitrofs_files(image))
+        deck, controls, cards = load_decks(save, pac.nitrofs_files(image))
+        player = controls[0]
+        marker, = struct.unpack_from("<H", player, FIRST)
+        profile_deck = struct.pack("<B21sHB3x", 1, b"My Deck", marker, 0) + player
+        save.cpu.mem_write(save.profile + 0xEC, profile_deck)
         records = [download(i, deck) for i in range(2)]
         seed(save, records)
         before = save.backup.copy()
@@ -141,14 +199,15 @@ def verify(root, swap):
         # Rebuild from the cartridge and apply the actual filtered row.
         filter_downloads(save, 0x2001, [(1, records[1])])
         expect("original limits", save.call("Deck_CheckLimits", view + 0x19C, 0), 1)
-        check_selection(save, view, deck, swap=swap, from_filter=True)
+        check_selection(save, view, deck, swap=swap, controls=controls)
         expect("opponent limits", save.call("Deck_CheckLimits", save.addr["gDuelSetup"] + 0x54C, 0), 1)
         confirm_download(save, 189)
+        check_openings(root, save, cards, controls, deck, swap)
         expect("selection preserved save", save.backup == before, True)
         resolve(save, 1, 7, 189)
         updated = bytearray(records[1])
         updated[COUNTS] += 1
-        reload_records(root, save.backup, [records[0], bytes(updated)], 5)
+        reload_records(root, save.backup, [records[0], bytes(updated)], 5, profile_deck=profile_deck)
 
 
 if __name__ == "__main__":
@@ -158,4 +217,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     for link in args.links:
         verify(link, args.swap_card)
-        print(f"{link} OK: pages, download 189, duel CID {4096 if args.swap_card else 8396}, limits, saved CID 8396")
+        print(f"{link} OK: pages, download 189, duel CID {4096 if args.swap_card else 8396}, "
+              "limits, both turn orders, saved CID 8396")

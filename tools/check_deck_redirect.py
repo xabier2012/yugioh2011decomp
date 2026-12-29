@@ -358,11 +358,16 @@ def prepare_encounter(root, files, encounter, stem, first, *, seed=SEED):
 
 
 def record_encounter(root, story, decks, first, seed):
-    cards = story.archives.members["bin2"]
+    recorder, ordered = record_setup(root, story.archives.members["bin2"], story.config, decks, first, seed)
+    return story.config, recorder, ordered
+
+
+def record_setup(root, cards, config, decks, first, seed):
+    """Record the supplied two-player setup. Use the expected decks only for comparison."""
     indices = {cid: i for i, cid in enumerate(card_prop.cids_by_index(cards["card_intid.bin"]))}
     ordered = [sorted_deck(raw, indices) for raw in decks]
     recorder = Recorder(root, cards)
-    recorder.cpu.mem_write(recorder.config, story.config)
+    recorder.cpu.mem_write(recorder.config, config)
     run_stage(recorder, 0)
     expect("packed decks", recorder.events, ["Save_PackDeck"] * 2)
     expect("released allocations", recorder.live, set())
@@ -376,7 +381,7 @@ def record_encounter(root, story, decks, first, seed):
     run_stage(recorder, 1)
     read = recorder.cpu.mem_read
     expect("overlay setup copy", read(source, 0x338) == read(recorder.setup, 0x338), True)
-    return story.config, recorder, ordered
+    return recorder, ordered
 
 
 def encounter_hands(root, files, encounter, stem):

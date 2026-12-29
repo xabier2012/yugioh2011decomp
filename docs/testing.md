@@ -138,7 +138,9 @@ The test reloads both records after normal and interrupted writes to an
 in-memory cartridge. Add `--menu-only` to focus on overlay 18.
 For the [duel-only card change](formats/save.md#change-one-card-for-the-duel-only),
 run `python tools/check_download_deck.py build/eur/mod`. Use `--swap-card`
-only for the edited link. Run `python tools/check_deck_index.py build/eur/mod`
+only for the edited link. Compare the printed hands for each seed. The
+opponent draws 4096 instead of 8396 and the player's hand stays the same.
+Run `python tools/check_deck_index.py build/eur/mod`
 to check the other transfer paths when changing the selection function.
 For [opponent visibility](formats/save.md#hide-marked-opponents), run
 `python tools/check_download_visibility.py build/eur/mod`. Add

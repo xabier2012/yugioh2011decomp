@@ -4069,6 +4069,10 @@ suppressed the final flag store.
 python tools/check_duel_opening.py build/eur build/eur/shift-ov003
 ```
 
+For a mode 0 deal from the opponent menu, [replace one card in a download](formats/save.md#change-one-card-for-the-duel-only).
+That check carries the menu's setup into overlay 3 and compares the two
+opening hands before and after the edit.
+
 The [opening replay](../tools/check_duel_opening.py) supplies two
 40-card decks from [deck.pac](formats/cards.md), `rpg001_0_syoki.ydc`
 and `wcs053_sinparadox.ydc`, and the card property and ID tables

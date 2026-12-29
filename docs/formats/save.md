@@ -843,16 +843,37 @@ The [ARM check](../../tools/check_download_deck.py) puts the ROM's
 It filters out ID 0, selects ID 189 at visible row 0 and checks all
 four deck buffers. Both the original and the edited decks pass the
 linked `Deck_CheckLimits` with the September 2010 list. The example
-changes one of 40 main cards and keeps all nine extra cards. After a
-simulated result, a fresh load finds the incremented counter and the
-original CID 8396 in the saved deck.
+changes one of 40 main cards and keeps all nine extra cards.
+
+Overlay 7 continues from 0x02156E90 to 0x02156F48. For action 0x2001,
+`DuelSetup_SetPlayer(0)` loads the profile deck (Uryu in this test)
+and `DuelSetup_InitMode0` prepares a two-player duel. The test passes
+the resulting 0x7E8 bytes of `gDuelSetup` to overlay 3 on a fresh CPU.
+It runs the recording path, which packs the two active decks, and checks
+the 0x338-byte copy from setup +0x460. The two inactive decks stay intact.
+The [opening draw](../shift.md#opening-draw-and-clock-request) uses this
+copy. Expected decks are used only for comparison.
+
+| First to play | Seed (decimal) | Original opponent hand | Edited opponent hand |
+| --- | ---: | --- | --- |
+| Player | 84 | 8352, 4909, 8098, 5127, **8396** | 8352, **4096**, 8098, 4909, 8352 |
+| Opponent | 82 | 4909, 8096, **8396**, 9139, 9139 | **4096**, 8096, 8352, 9139, 9139 |
+
+The game sorts by internal card index before shuffling. Replacing
+a single card can therefore change several draws with the same seed.
+The player's five cards stay identical for each comparison. The check
+compares both hands and the remaining piles across 28 updates per deal.
+After a supplied result, a fresh load finds the incremented counter,
+the original CID 8396 in the saved download and the unchanged profile deck.
 
 Change `SWAP_DOWNLOAD_ID`, `SWAP_FROM_CID` and `SWAP_TO_CID` to adapt
-the rule. Update the test fixture and expected CID as well. The game
+the rule. Update the test fixture, expected CID and opening hands as well. The game
 does not run a new legality check at the point of substitution. The
 39, 60 and 61 count probes exercise the size guard with synthetic
 counts. Only the 40-card example goes through the legality check.
-The test supplies menu state and a result. It does not play a duel.
+The check supplies menu state, seeds, first turns and a result. It runs
+linked ARM blocks with simulated cartridge and file access, skips display
+notifications and stops before either side plays a card.
 
 The example grows the selection function by 124 bytes. Set
 `DUELIST_LIST_SWAP_CARD` back to 0 and verify the original deck.

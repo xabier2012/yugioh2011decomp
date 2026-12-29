@@ -149,12 +149,15 @@ def resolve(save, outcome, overlay, second_id):
     expect("closing dialog", save.word(dialog), 2)
 
 
-def reload_records(root, image, records, generation):
+def reload_records(root, image, records, generation, *, profile_deck=None):
     with ExitStack() as hooks:
         reader = cartridge(root, hooks)
         reader.backup[:] = image
         expect("normal load", reader.call("Save_Load"), 1)
         expect("valid profile", reader.word(reader.addr["gSaveLoadState"]), 1)
+        if profile_deck is not None:
+            loaded = reader.cpu.mem_read(reader.profile + 0xEC, len(profile_deck))
+            expect("saved player deck", loaded == profile_deck, True)
         actual_generation = reader.word(reader.addr["gSaveDirectoryGeneration"]) & 0xFFFF
         expect("loaded generation", actual_generation, generation)
         expect("no repair writes", all(kind == "read" for kind, _, _ in reader.transfers), True)

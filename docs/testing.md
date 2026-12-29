@@ -368,6 +368,12 @@ the [hand action edit](shift.md#return-call-to-the-deck-in-field-action-3).
 It can run together with `--keep-monster`. A transfer to
 destination 11 with the graveyard helper's flags gives different results.
 
+For the [recorded return](shift.md#edit-a-recorded-field-return), use
+`python tools/check_revival_link.py build/eur/mod --replay`. This runs
+the writer and four playback cases in place of the direct checks.
+Use `--play-return ../hand.bin` for one exported example instead.
+Pass the C edit options only when those edits are active in the build.
+
 For the [AI revival preview](shift.md#skip-one-revival-in-the-ai-preview),
 run `python tools/check_field_preview.py build/eur/mod`. Add
 `--skip-call` for the example edit. The test checks five calls and

@@ -251,6 +251,37 @@ bytes change. Indices are zero-based, ranks start at one.
 | `06` | The selection count is zero. |
 | `0D 1E 15` | The answer is the little-endian CID 0x151E. |
 
+#### Field returns in a replay
+
+The [return editor](../../tools/replay_returns.py) takes one unpacked
+entry including its length word. It walks the stream from the
+[deck boundary](#decks-and-actions-in-a-replay) to the end marker.
+A byte sequence inside a deck, another action or trailing list padding
+is never an edit location. Offsets are relative to the entry start.
+An invalid length, unknown record width or missing end marker stops
+the edit. Outputs are new files. The tool does not update a save slot.
+
+| Offset within action | Meaning |
+| --- | --- |
+| 0 | Tag `04` written by the field dispatcher at 0x0219DC4C |
+| 1 | Action 3 requests the hand and 4 requests the deck |
+| 2–3 | Little-endian position. Bit 0 selects the side, bits 1–5 the zone and bits 6–15 the subindex. |
+
+The editor limits changes to direct field slots (zone 0–10, subindex
+zero). Use `--side 0` or `--side 1` to change the addressed side.
+Other type 4 actions and indirect positions remain opaque. The
+editor cannot tell which card occupies a slot, or whether the rest
+of the replay will still make sense after an edit.
+
+In the [worked example](../shift.md#edit-a-recorded-field-return),
+`04 03 0A 00` requests a hand return from side 0, zone 5. The reader
+at 0x0219E684 ignores this record in request mode 0. In mode 1
+it takes the side from the position even when player 1 requests
+playback. Changing the position to `0B 00` selects the empty slot on
+side 1. This consumes four bytes and increments the action count
+without queuing a transfer. Directly requesting an empty slot during
+recording writes nothing. Playback leaves the end marker at the cursor.
+
 #### Publishing a replay deletion
 
 The [deletion cases](../shift.md#replay-deletion-and-return-to-the-duel)

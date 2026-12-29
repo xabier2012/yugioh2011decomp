@@ -7597,6 +7597,58 @@ transfer directly.
 
 Restore both files and run `ninja sha1 mod`.
 
+#### Edit a recorded field return
+
+Use [replay_returns.py](../tools/replay_returns.py) to list or edit an
+[unpacked replay entry](formats/save.md#field-returns-in-a-replay).
+The following example generates one from the linked game. Choose new
+output names each time. Both tools refuse to overwrite existing files.
+
+```sh
+ninja mod
+python tools/check_revival_link.py build/eur/mod --replay --export-return ../hand.bin
+python tools/replay_returns.py ../hand.bin
+python tools/check_revival_link.py build/eur/mod --play-return ../hand.bin
+```
+
+The example has a single return at `0x2e0` for side 0, zone 5. Use the
+offset printed for your own entry. Change only the action to return
+Call to the deck, or change only the zone to return Saber Beetle.
+
+```sh
+python tools/replay_returns.py ../hand.bin --offset 0x2e0 --action deck --output ../deck.bin
+python tools/check_revival_link.py build/eur/mod --play-return ../deck.bin
+python tools/replay_returns.py ../hand.bin --offset 0x2e0 --zone 0 --output ../beetle.bin
+python tools/check_revival_link.py build/eur/mod --play-return ../beetle.bin
+```
+
+| Example | Call of the Haunted | Saber Beetle |
+| --- | --- | --- |
+| `hand.bin` | Hand | Graveyard |
+| `deck.bin` | Deck index zero | Graveyard |
+| `beetle.bin` | Field | Hand |
+
+To distinguish a change to the recording from a change to the rules,
+apply [both C edits](#return-call-to-the-deck-in-field-action-3) and
+reuse the original file.
+
+```sh
+ninja mod
+python tools/check_revival_link.py build/eur/mod --play-return ../hand.bin --deck-call --keep-monster
+```
+
+The same hand action now sends Call to the deck and leaves Saber
+Beetle on the field. Restore both C files and run `ninja sha1 mod`.
+
+The ARM check starts with a seeded deal and prepares the summon,
+including the effect and target. The field dispatcher writes the
+return and the game writer adds the end marker. The check fills in
+the length normally set at cleanup. It recreates the position before
+reading the return at the recorded cursor. The log alone cannot
+reconstruct that position. `--play-return` accepts this example's
+prefix with a single final return on side 0 in zone 0 or 5. It does
+not play a full duel or load the file in melonDS.
+
 #### Prefer Grasschopper for Call of the Haunted
 
 Add this block just before `return score;` in

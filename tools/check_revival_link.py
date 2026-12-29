@@ -5,6 +5,7 @@ import struct
 from pathlib import Path
 
 import pac
+import replay_returns
 from check_deck_redirect import NARUMI, prepare_encounter
 from check_display_cells import expect
 from check_duel_ai import DEALS, Decision
@@ -137,7 +138,58 @@ def deck(m, side):
     return [m.word(player + 0x304 + 4 * i) for i in range(m.word(player + 16))]
 
 
-def check_case(m, source, zone, method, keep, *, replaced=False, deck_call=False):
+def record_return(m, zone, method):
+    """Use the field dispatcher and writer, then supply the length normally set at cleanup."""
+    base = m.word(m.game + 0x1C74)
+    cursor = m.game + 0x1C78
+    start = m.word(cursor)
+    count = m.addr["data_ov003_022943f8"] + 0x1A0
+    before = m.word(count)
+    # An empty slot does not produce an action.
+    m.call(FIELD_ACTION, 0, SOURCE + 1, 0, method, limit=5000000)
+    expect("empty slot", (m.word(cursor), m.word(count), m.word(m.players + 0x167C)), (start, before, 0))
+    m.call(FIELD_ACTION, 0, zone, 0, method, limit=5000000)
+    expect("recorded return", (m.word(cursor), m.word(count)), (start + 4, before + 1))
+    m.call("func_ov003_0219e59c", 18, 0, 0, 0)
+    expect("end marker", (m.word(cursor), m.word(count)), (start + 5, before + 2))
+    expect("written bytes", m.cpu.mem_read(start, 5), bytes((4, method, zone * 2, 0, 18)))
+    length = start + 5 - base
+    return struct.pack("<I", length) + bytes(m.cpu.mem_read(base + 4, length - 4))
+
+
+def play_return(m, record, zone, method):
+    """Read the field action from the same prepared position, including the preceding story log."""
+    base = m.word(m.game + 0x1C74)
+    cursor = m.game + 0x1C78
+    start = m.word(cursor)
+    count = m.addr["data_ov003_022943f8"] + 0x1A0
+    before = m.word(count)
+    expect("log prefix", m.cpu.mem_read(base + 4, start - base - 4), record[4:-5])
+    expect("action bytes", record[-5:], bytes((4, method, zone * 2, 0, 18)))
+    # The same zone on side 1 is empty. The reader consumes the edited
+    # record without dispatching a transfer for the occupied side 0 slot.
+    opposite = replay_returns.change(record, start - base, side=1)
+    expect("empty opposite slot", m.word(slot(m, 1, zone)), 0)
+    m.cpu.mem_write(base, opposite)
+    m.store(m.addr["data_ov003_02299114"] + 8, 4)
+    expect("opposite playback", m.call("func_ov003_0219e684", 0, 1), 0)
+    expect("opposite consumed", (m.word(cursor), m.word(count)), (start + 4, before + 1))
+    expect("no transfer", (m.word(m.players + 0x167C), commands(m)), (0, []))
+    expect("opposite log intact", m.cpu.mem_read(base, len(opposite)), opposite)
+    m.store(cursor, start)
+    m.store(count, before)
+    m.cpu.mem_write(base, record)
+    for mode in (0, 1):
+        # Type 4 takes its side from the payload even when the other player requests it.
+        expect("playback", m.call("func_ov003_0219e684", 1, mode, limit=5000000), 0)
+        expect("replay cursor", (m.word(cursor), m.word(count)), (start + 4 * mode, before + mode))
+        expect("field mask", m.word(m.players + 0x167C), (1 << zone) if mode else 0)
+        expect("replay unchanged", m.cpu.mem_read(base, len(record)), record)
+    expect("stop at end", m.call("func_ov003_0219e684", 1, 1), 0)
+    expect("end not consumed", (m.word(cursor), m.word(count)), (start + 4, before + 1))
+
+
+def check_case(m, source, zone, method, keep, *, replaced=False, deck_call=False, capture=False, replay=None):
     entry = m.addr["data_ov003_0229a7fc"]
     context = m.addr["data_ov003_0229a9fc"]
     row = m.addr["data_ov003_02275c04"] + EFFECT_ROWS[source] - 0x02275C04
@@ -175,8 +227,14 @@ def check_case(m, source, zone, method, keep, *, replaced=False, deck_call=False
     cards = {TARGET: monster, SOURCE: trap}
     own, rival = hand(m, 0), hand(m, 1)
     cards_left, other_deck = deck(m, 0), deck(m, 1)
+    recorded = None
     if method in (HAND_ACTION, DECK_ACTION):
-        m.call(FIELD_ACTION, 0, zone, 0, method, limit=5000000)
+        if capture:
+            recorded = record_return(m, zone, method)
+        elif replay is not None:
+            play_return(m, replay, zone, method)
+        else:
+            m.call(FIELD_ACTION, 0, zone, 0, method, limit=5000000)
         to_deck = method == DECK_ACTION or (deck_call and zone == SOURCE)
         selection = m.addr["gDuelFieldSelection"]
         expect("return destination", m.word(selection + 0x44), 13 if to_deck else 11)
@@ -214,9 +272,10 @@ def check_case(m, source, zone, method, keep, *, replaced=False, deck_call=False
     expect("no linked cards", m.call(COUNT, 0, SOURCE), 0)
     expect("kind cleared", m.call(KIND, 0, TARGET, 0, SOURCE), 0)
     expect("field stable", m.call("func_ov003_02248154", limit=5000000), 0)
+    return recorded
 
 
-def check_link(root, deal, keep, deck_call):
+def check_link(root, deal, keep, deck_call, replay, export, example):
     rom = (root / "yugioh2011_eur.nds").read_bytes()
     _, recorder, decks = prepare_encounter(root, pac.nitrofs_files(rom), NARUMI, NARUMI.stem, first=1, seed=deal.seed)
 
@@ -224,6 +283,39 @@ def check_link(root, deal, keep, deck_call):
         m = Decision(root, rom, recorder)
         m.decide(decks, deal, local=True)
         return m
+
+    if example:
+        data = example.read_bytes()
+        actions = replay_returns.returns(data)
+        expect("one field return", len(actions), 1)
+        offset, action, side, zone = actions[0]
+        expect("example return offset", offset, len(data) - 5)
+        expect("example side", side, 0)
+        expect("occupied example zone", zone in (SOURCE, TARGET), True)
+        method = replay_returns.DESTINATIONS[action]
+        check_case(fresh(), CALL_OF_THE_HAUNTED, zone, method, keep, deck_call=deck_call, replay=data)
+        if zone == SOURCE:
+            action = "deck" if deck_call else action
+            monster = "field" if keep else "graveyard"
+            print(f"{root} OK: Call to {action}, Saber Beetle in {monster}")
+        else:
+            print(f"{root} OK: Saber Beetle to {action}, Call on field")
+        return
+
+    if replay:
+        record = check_case(fresh(), CALL_OF_THE_HAUNTED, SOURCE, HAND_ACTION, keep, deck_call=deck_call, capture=True)
+        offset = len(record) - 5
+        expect("field record", replay_returns.returns(record), [(offset, "hand", 0, SOURCE)])
+        for action, method in (("hand", HAND_ACTION), ("deck", DECK_ACTION)):
+            for zone in (SOURCE, TARGET):
+                edited = replay_returns.change(record, offset, action=action, zone=zone)
+                expect("round trip", replay_returns.change(edited, offset, action="hand", zone=SOURCE), record)
+                check_case(fresh(), CALL_OF_THE_HAUNTED, zone, method, keep, deck_call=deck_call, replay=edited)
+        if export:
+            with export.open("xb") as out:
+                out.write(record)
+        print(f"{root} OK: return at {offset:#x}, four playbacks, keep monster={keep}, deck Call={deck_call}")
+        return
 
     probe = fresh()
     check_reader(probe, keep)
@@ -241,10 +333,16 @@ def main():
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--keep-monster", action="store_true", help="expect Call's removal to leave the monster")
     parser.add_argument("--deck-call", action="store_true", help="expect action 3 to put Call back in the deck")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--play-return", type=Path, help="play an edited example in the prepared position")
+    mode.add_argument("--replay", action="store_true", help="record a return and play four versions of it")
+    parser.add_argument("--export-return", type=Path, help="write the prepared replay example to a new file")
     args = parser.parse_args()
+    if args.export_return and (not args.replay or len(args.links) != 1):
+        parser.error("--export-return requires --replay with one link")
     deal = next(d for d in DEALS if d.seed == 44967)
     for root in args.links:
-        check_link(root, deal, args.keep_monster, args.deck_call)
+        check_link(root, deal, args.keep_monster, args.deck_call, args.replay, args.export_return, args.play_return)
 
 
 if __name__ == "__main__":

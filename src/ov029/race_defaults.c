@@ -4,9 +4,12 @@
 #define BETA_FRAME_I 4
 #define SIDE_ARMOR_I 4
 
+// Pitch units at speed 30. The player on course 5 uses a separate calculation.
+#define RACE_SPEED_PITCH_SCALE 5000
+
 typedef struct {
     /* 0x00 */ const char *radarName;
-    /* 0x04 */ s32 unk_04;
+    /* 0x04 */ s32 speedPitchScale;
     /* 0x08 */ u8 frame;
     /* 0x09 */ u8 engine;
     /* 0x0A */ u8 controller;
@@ -23,7 +26,7 @@ extern char data_ov029_021798a0[];
 // Keep the 0x14-byte layout. The story loaner replaces seven parts and three colors.
 RaceDefaults gRaceDefaults = {
     data_ov029_021798a0,
-    5000,
+    RACE_SPEED_PITCH_SCALE,
     BETA_FRAME_I,
     1, // engine
     1, // controller

@@ -9,13 +9,15 @@ import pac
 import race_road
 from check_display_cells import expect
 from check_race import check_archive
-from check_story_race import runner_parts
+from check_story_race import check_defaults, runner_parts
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
     UC_ARM_REG_PC,
     UC_ARM_REG_R0,
     UC_ARM_REG_R1,
+    UC_ARM_REG_R6,
+    UC_ARM_REG_R9,
     UC_ARM_REG_SP,
 )
 
@@ -118,7 +120,80 @@ def check_boosts(prepare, tick, read, write, strong):
     print(f"Booster I: first A 18, A+R {18 * factors[1]}, three uses of 300 updates")
 
 
-def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface):
+def check_pitch(cpu, addr, context, driver, scale):
+    """Run the speed branch through the sound library's track command writer."""
+    state = addr["gRaceState"]
+    effects = addr["Race_UpdateDriverEffects"]
+    slot = addr["data_021278a0"]
+    player, buffer = 0x02230000, 0x02230100
+    commands = []
+
+    def store(address, value):
+        cpu.mem_write(address, struct.pack("<I", value))
+
+    def intercept(uc, pc, size, name):
+        if name == "func_0208b02c":
+            uc.reg_write(UC_ARM_REG_R0, buffer)
+        elif name == "func_0208b08c":
+            expect("command buffer", uc.reg_read(UC_ARM_REG_R0), buffer)
+            commands.append(struct.unpack("<5I", uc.mem_read(buffer + 4, 20)))
+        else:
+            # Supply an in-range rival without constructing a camera.
+            uc.reg_write(UC_ARM_REG_R0, 1)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    def sample(speed, expected, *, course=1, phase=3, rider=0, blocked=False):
+        commands.clear()
+        cue = (319, 345, 346, 347)[rider]
+        store(slot + 0x28, cue)
+        store(slot + 0x14, 0x7FFF)
+        store(driver + 0x1C0, speed)
+        store(addr["data_ov029_0217ded4"], course)
+        store(context + 0x50, phase)
+        store(context + 0x84, int(blocked))
+        cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
+        cpu.reg_write(UC_ARM_REG_R6, driver)
+        cpu.reg_write(UC_ARM_REG_R9, rider)
+        # Stop just after the pitch call, before rival pan and volume or the next effect.
+        stop = effects + (0x650 if rider else 0x734)
+        cpu.emu_start(effects + 0x4F0, stop, count=200000)
+        expect("end of pitch branch", cpu.reg_read(UC_ARM_REG_PC), stop)
+        label = f"cue {cue}, course {course}, phase {phase}, speed {speed}"
+        expect(label, commands, [] if expected is None else [(7, 0x02000003, 0xFFFF, 12, expected)])
+        expect("stored pitch", struct.unpack("<h", cpu.mem_read(slot + 0x14, 2))[0],
+               0x7FFF if expected is None else expected)
+        expect("unchanged speed", struct.unpack("<I", cpu.mem_read(driver + 0x1C0, 4))[0], speed)
+
+    # Supply an active cue and sequence player 3. Keep lookup and command packing intact.
+    cpu.mem_write(slot, bytes(0x6C))
+    store(slot + 4, player)
+    store(player + 0x3C, 3)
+    store(context + 0x104, 0)
+    store(context + 0xE884, 0)
+    store(state + 8, 100)
+    hooks = []
+    try:
+        for name in ("func_0208b02c", "func_0208b08c", "func_ov028_02152560", "func_ov028_02152624"):
+            pc = addr[name] & ~1
+            hooks.append(cpu.hook_add(UC_HOOK_CODE, intercept, name, begin=pc, end=pc))
+        limit = 100 + ((1365 * scale) >> 12)
+        sample(0, 100)
+        sample(40960, limit)
+        sample(0xF000, 100 + scale // 2, phase=2)
+        sample(0x1E000, 100 + scale)
+        sample(40960, None, phase=1)
+        sample(40960, None, blocked=True)
+        for speed in (0, 40960):
+            sample(speed, 1034, course=5)
+        for rider in range(1, 4):
+            sample(40960, limit, course=5, rider=rider)
+    finally:
+        for hook in hooks:
+            cpu.hook_del(hook)
+    print(f"Pitch scale {scale}: base 100, loaner limit {limit}, course 5 player override 1034")
+
+
+def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, pitch_scale=None):
     state = addr["gRaceState"]
     options = addr["data_ov029_02180180"]
     source = addr["data_020b6d90"]
@@ -386,6 +461,14 @@ def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface):
             tick(0)
             expect("last boost update", (read(0x1C0), read(0x758)), (result, 0))
 
+    if pitch_scale is not None:
+        check_defaults(cpu, addr, 0, pitch_scale=pitch_scale)
+        check_curve()
+        prepare(4, 0)
+        cpu.hook_del(hook)
+        check_pitch(cpu, addr, context, driver, pitch_scale)
+        return
+
     if jet:
         check_jet()
         cpu.hook_del(hook)
@@ -430,6 +513,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     edits = parser.add_mutually_exclusive_group()
+    edits.add_argument("--pitch-scale", type=int, choices=(5000, 2696), help="check the speed-dependent track pitch")
     edits.add_argument("--surface", choices=("stock", "opening"), help="expect stock roads or a boost on road 01_00")
     edits.add_argument("--jet", choices=("stock", "disabled"), help="expect Turbo Jet I contact boost of 360 or 0")
     edits.add_argument("--boost", choices=("stock", "strong"), help="check slot 5 with Booster I at 3x or 6x")
@@ -440,9 +524,12 @@ def main():
     for root in args.links:
         files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
         check = partial(check_steering, slow=args.slow, raised=args.raised_capacity,
-                        quick=args.quick_start, boost=args.boost, jet=args.jet, surface=args.surface)
+                        quick=args.quick_start, boost=args.boost, jet=args.jet, surface=args.surface,
+                        pitch_scale=args.pitch_scale)
         check_archive(root, files[race_road.ARCHIVE], first_course=check, surface=args.surface)
-        if args.surface:
+        if args.pitch_scale is not None:
+            print(f"{root} OK: speed curve, driver cues, track commands and course 5 override")
+        elif args.surface:
             print(f"{root} OK: {args.surface} road effects, route pointers and opening boost")
         elif args.jet:
             print(f"{root} OK: road and type 9 contact boost, speed boundaries and life")

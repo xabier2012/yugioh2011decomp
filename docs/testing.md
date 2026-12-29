@@ -522,6 +522,10 @@ For [equipment life](formats/race.md#change-life-by-equipment), run
 for both edits. Drop the option for each unchanged row. The course
 override must remain at zero. Toru uses frame 4 without armor, so
 the edited screen check takes `--start-life 100` with `--impact-rom`.
+For [speed-dependent pitch](formats/race.md#change-pitch-with-speed),
+run `python tools/check_race_steering.py build/eur/mod --pitch-scale 5000`
+or use `2696` for the lower setting. This runs the acceleration control
+and checks the sound commands without audio playback.
 For [the loaner side part](formats/race.md#give-torus-loaner-side-armor),
 use `--loaner-side 0` for stock or `--loaner-side 4` for Side Armor I in
 both `check_story_race.py` and `check_melonds_race.py`. The first checks

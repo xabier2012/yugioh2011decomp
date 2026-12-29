@@ -2690,7 +2690,8 @@ redirected the callback store. Each failed its corresponding check.
 
 [Race defaults](../src/ov029/race_defaults.c) links 20 bytes of
 overlay 29 data at 0x02179388. Its first word points to `r_radar`
-at 0x021798A0. The value 5000 at +4 has an unknown purpose. With
+at 0x021798A0. The value 5000 at +4 scales the [pitch of each rider's
+sound](formats/race.md#change-pitch-with-speed) with speed. With
 story flag 0x2737 set, 0x0216A43C copies seven part IDs and three
 colors from +8 through +0x11 into the profile. The last two bytes are
 opaque. See [the side part edit](formats/race.md#give-torus-loaner-side-armor).
@@ -2713,6 +2714,24 @@ The [ARM test](../tools/check_story_race.py) checks all seven pointers,
 the radar name, the following table at +0x14 and eight IDs at +0x154.
 With `shift-ov028` the base moves to 0x02179448 and the ID table moves
 to 0x0217959C.
+
+### Rider pitch commands
+
+`Race_UpdateDriverEffects` reads the scale through 0x02162984 and calls
+0x020360F0 for the player at 0x021624B0 and rivals at 0x021623CC.
+The cue IDs at 0x021793B8 are 319, 345, 346 and 347 in rider order.
+For an active cue with no fade, the library writes the signed pitch at
+slot +0x14. The path through 0x0207CDCC and 0x0208AC0C packs command 7
+with a two-byte write to track offset 0x0C and track mask 0xFFFF.
+
+In the original ARM7 image, 0x038014C6 dispatches the write to
+0x038003B8. The track update reads that signed halfword at 0x03800702
+and passes the combined pitch to channel +0x0E at 0x03800760.
+The channel update adds it at 0x037FF804 to a calculation with 64 units
+per key step (0x037FF7A4). The timer calculation at 0x037FF1FC shifts
+the period by a power of two for each 0x300 units. The library names
+remain open. The [ARM9 check](../tools/check_race_steering.py) stops
+at command submission, before the ARM7 code runs.
 
 ## Race finish
 

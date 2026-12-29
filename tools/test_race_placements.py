@@ -9,6 +9,7 @@ from unittest.mock import Mock, call
 import check_melonds_race as driver
 import check_race
 import check_race_edge as edge
+import check_race_steering as steering
 import check_story_race as story
 import lz
 import pac
@@ -160,6 +161,23 @@ def test_equipment_gauge(own, width):
     del samples[4]
     with pytest.raises(SystemExit, match="equipment gauge at 4"):
         driver.check_equipment_gauge(samples, own)
+
+
+@pytest.mark.parametrize("scale", [5000, 2696])
+def test_speed_pitch_link(monkeypatch, tmp_path, scale):
+    (tmp_path / "yugioh2011_eur.nds").write_bytes(b"base")
+    monkeypatch.setattr(pac, "nitrofs_files", lambda data: {race_road.ARCHIVE: data})
+    replay = Mock()
+    monkeypatch.setattr(steering, "check_steering", replay)
+    monkeypatch.setattr(steering, "check_archive", lambda root, data, **kw: kw["first_course"]("cpu", "map", "road"))
+    monkeypatch.setattr(sys, "argv", ["check", str(tmp_path), "--pitch-scale", str(scale)])
+    steering.main()
+    replay.assert_called_once_with("cpu", "map", "road", slow=False, raised=False, quick=False,
+                                   boost=None, jet=None, surface=None, pitch_scale=scale)
+    monkeypatch.setattr(sys, "argv", [*sys.argv, "--quick-start"])
+    with pytest.raises(SystemExit) as exc:
+        steering.main()
+    assert exc.value.code == 2
 
 
 @pytest.mark.parametrize("side, width", [(0, 14), (4, 20)])

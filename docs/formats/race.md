@@ -634,6 +634,71 @@ from ARM with a stationary driver.
 Restore `1.0f`, run `ninja mod sha1` and repeat the ARM test without
 `--slow`. The two builds must reject each other's expected steps.
 
+## Change pitch with speed
+
+To lower the rider sound at speed while keeping its idle pitch, edit
+`RACE_SPEED_PITCH_SCALE` in [race_defaults.c](../../src/ov029/race_defaults.c).
+Start with the unmodified loaner and run the control.
+
+```sh
+ninja mod
+python tools/check_race_steering.py build/eur/mod --pitch-scale 5000
+```
+
+Change `5000` to `2696` and repeat with the new expectation.
+
+```sh
+ninja mod
+python tools/check_race_steering.py build/eur/mod --pitch-scale 2696
+```
+
+At Toru's unboosted speed limit this lowers the requested pitch by
+768 units, one octave. The first acceleration step stays at 42 and
+the speed limit at 40960. The scale applies to all four riders except
+the player on course 5. There the game uses a separate input.
+
+| Raw speed | Original pitch | Lower pitch |
+| ---: | ---: | ---: |
+| 0 | 100 | 100 |
+| 40960 | 1766 | 998 |
+| 61440 | 2600 | 1448 |
+| 122880 | 5100 | 2796 |
+
+These ARM9 samples supply a base pitch of 100 to make the addition
+visible. The last two speeds are synthetic. For these scales and
+nonnegative speeds the increment is
+`(((speed + 15) // 30) * scale) >> 12`. The library stores a signed
+16-bit value. Extreme settings can wrap or hit the channel timer limits.
+
+The test checks acceleration on the first road, then runs the pitch
+branch of `Race_UpdateDriverEffects` with supplied speeds, an active cue
+and a sequence player. It supplies rival distance and direction results
+and intercepts allocation and submission of the [sound command](../code_progress.md#rider-pitch-commands).
+Phase 1 and a nonzero value at context +0x84 suppress the command.
+With the course 5 input at context +0xE884 set to zero, the player
+requests 1034 at both 0 and 40960. All three rivals still use the scale.
+
+In melonDS, run `python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --loaner-side 0`
+on each build to check the opening straight and the 14-pixel life bar.
+This screen test runs with audio disabled. Separate ARM9 debugger
+snapshots eight minimap pixels into the race showed a base of zero
+and the following values. The samples were taken on different frames.
+
+| Scale | Raw speed | Cue 319 pitch |
+| ---: | ---: | ---: |
+| 5000 | 15738 | 640 |
+| 2696 | 15807 | 346 |
+
+To inspect a run in a debugger, use the addresses from the selected
+link's `arm9.o.xMAP`. Read the base at `gRaceState + 8`, the context
+pointer at +0x0C and the first driver pointer at context +0x178.
+Speed is at driver +0x1C0. In the 28 slots at `data_021278a0` (stride
+0x6C), find an active slot with a nonnegative signed byte at +0x5A and
+cue 319 at +0x28 or +0x64 (low 16 bits). Read the signed halfword at
++0x14. The measurement stops at the requested pitch.
+
+Restore `5000` and run `ninja sha1 mod`.
+
 ## Give Toru's loaner side armor
 
 In [race_defaults.c](../../src/ov029/race_defaults.c), replace

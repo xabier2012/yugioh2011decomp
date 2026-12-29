@@ -217,7 +217,7 @@ class Race(Milestones):
             self.loaner = flag
 
 
-def check_defaults(cpu, addr, side):
+def check_defaults(cpu, addr, side, *, pitch_scale=5000):
     """The overlay uses the same base for the radar name, the loaner and later tables."""
     base = addr["gRaceDefaults"]
     for reader, offset in (
@@ -230,7 +230,7 @@ def check_defaults(cpu, addr, side):
     radar = addr["data_ov029_021798a0"]
     expect("radar name", bytes(cpu.mem_read(radar, 8)), b"r_radar\0")
     parts = bytes((4, 1, 1, 0, side)) + bytes(5)
-    expect("race defaults", bytes(cpu.mem_read(base, 20)), struct.pack("<II10s2x", radar, 5000, parts))
+    expect("race defaults", bytes(cpu.mem_read(base, 20)), struct.pack("<II10s2x", radar, pitch_scale, parts))
     expect("next table", addr["data_ov029_0217939c"], base + 0x14)
     expect("message table", addr["data_ov029_021794dc"], base + 0x154)
     expect("message IDs", struct.unpack("<8I", cpu.mem_read(base + 0x154, 32)), (317, 73, 74, 78, 81, 316, 364, 362))

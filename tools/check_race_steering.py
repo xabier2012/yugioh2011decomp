@@ -158,7 +158,7 @@ def check_impact_cues(cpu, addr, driver, call, events, low, damage):
     print(f"Impact cues: low speed {low}, damage {damage}, crash 328, rival 329")
 
 
-def check_driver_cues(cpu, addr, context, driver, call, cues, impacts):
+def check_driver_cues(cpu, addr, context, driver, call, cues, impacts, *, fade_crash, fade_alt):
     """Run the linked start and stop routines with sound library calls intercepted."""
     state = addr["gRaceState"]
     events = []
@@ -230,8 +230,18 @@ def check_driver_cues(cpu, addr, context, driver, call, cues, impacts):
         active.update((318, *impacts, 328, 329))
         update = addr["func_ov029_02169290"]
         settings = addr["data_ov029_02180180"]
-        cpu.mem_write(settings + 4, bytes(8))
-        for result, mask, scene_fade in ((-1, 8, 180), (60, 0x48, 5), (61, 0x48, 5)):
+        # Both loss paths use the same incoming masks. Only bit zero selects the alternate path.
+        for result, flags, mask, scene_fade in (
+            (-1, 0, 8, 180),
+            (60, 0, 8 if fade_crash else 0x48, 5),
+            (61, 0, 0x48, 5),
+            (60, 1, 8 if fade_alt else 0x48, 180),
+            (60, 2, 8 if fade_crash else 0x48, 5),
+            (60, 3, 8 if fade_alt else 0x48, 180),
+            (61, 1, 0x48, 180),
+            (62, 0, 0x48, 180),
+        ):
+            cpu.mem_write(settings + 4, struct.pack("<II", 0, flags))
             cpu.mem_write(context + 0x4C, struct.pack("<4i", 1, 4, 0, result))
             cpu.mem_write(context + 0x10C, bytes(4))
             events.clear()
@@ -243,9 +253,16 @@ def check_driver_cues(cpu, addr, context, driver, call, cues, impacts):
             expected.extend(checked(player, mask, 180))
             expected.extend(checked(common, 0, 180))
             expected.extend(checked(other, 0, 180))
-            if result != -1:
+            if scene_fade == 5:
                 expected.append(("loss", 59))
-            expect(f"finish result {result}", events, expected)
+            expect(f"finish result {result}, flags {flags}", events, expected)
+        # Reuse the crash result outside the normal fade, changing one argument at a time.
+        cpu.mem_write(context + 0x58, struct.pack("<I", 60))
+        for common_mask, player_mask, fade in ((0, 0x48, 15), (1, 0x48, 180), (0, 0x49, 180)):
+            events.clear()
+            cpu.reg_write(UC_ARM_REG_R2, fade)
+            call("Race_StopEffects", common_mask, player_mask)
+            expect("keep crash outside the result fade", ("query", 328) in events, False)
     finally:
         cpu.mem_write(context + 0x4C, saved)
         for hook in hooks:
@@ -598,7 +615,9 @@ def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, 
         cues = (345, 319, 346, 347) if driver_cues == "swap" else DRIVER_CUES
         cpu.hook_del(hook)
         impacts = (327, 326) if driver_cues == "swap-impact" else (326, 327)
-        check_driver_cues(cpu, addr, context, driver, call, cues, impacts)
+        check_driver_cues(cpu, addr, context, driver, call, cues, impacts,
+                          fade_crash=driver_cues in ("fade-crash", "fade-both"),
+                          fade_alt=driver_cues in ("fade-alt", "fade-both"))
         check_pitch(cpu, addr, context, driver, 5000, cues)
         return
 
@@ -654,8 +673,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     edits = parser.add_mutually_exclusive_group()
-    edits.add_argument("--driver-cues", choices=("stock", "swap", "swap-impact"),
-                       help="expect original cues, swapped riders or swapped impact sounds")
+    edits.add_argument("--driver-cues",
+                       choices=("stock", "swap", "swap-impact", "fade-crash", "fade-alt", "fade-both"),
+                       help="check rider and impact sounds and the crash fade policy")
     edits.add_argument("--pitch-scale", type=int, choices=(5000, 2696), help="check the speed-dependent track pitch")
     edits.add_argument("--surface", choices=("stock", "opening"), help="expect stock roads or a boost on road 01_00")
     edits.add_argument("--jet", choices=("stock", "disabled"), help="expect Turbo Jet I contact boost of 360 or 0")

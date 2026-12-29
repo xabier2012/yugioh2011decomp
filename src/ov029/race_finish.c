@@ -4,11 +4,6 @@
 #include "ov029/race_finish.h"
 
 enum {
-    RACE_CLEAR = -1,
-    RACE_CRASH = 60,
-    RACE_TIMEOUT,
-    RACE_RESULT_62,
-    RACE_RESULT_63,
     DRIVER_FINISHED = 0x80,
 };
 

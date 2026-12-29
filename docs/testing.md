@@ -583,6 +583,12 @@ For [impact sounds](formats/race.md#swap-two-impact-sounds), use `swap-impact`
 after exchanging event slots 4 and 5. The same check exercises both
 sides of the speed threshold, fatal damage and rival contact. It feeds
 clear, crash and timeout results into the phase 4 dispatcher.
+For [crash cleanup](formats/race.md#stop-the-crash-effect), use
+`--driver-cues fade-crash`, `fade-alt` or `fade-both` for the
+normal path, the alternate path or both. The check covers all four
+low-bit combinations on a crash, both timeout paths, a win, result
+62 and calls changing one mask or the fade. Restore both options to
+1 and run `stock`.
 For [speed-dependent pitch](formats/race.md#change-pitch-with-speed),
 run `python tools/check_race_steering.py build/eur/mod --pitch-scale 5000`
 or use `2696` for the lower setting. This runs the acceleration control

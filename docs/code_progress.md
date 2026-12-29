@@ -2798,11 +2798,18 @@ Three separate C units hold the remaining 180 bytes of cue IDs.
 
 In mode 0 with bit 0 clear at settings +8, the phase 4 dispatcher
 at 0x02169290 passes a zero common mask and a fade of 180 on entry
-to the result screen. A win keeps
-player bit 3 (318). Crash and timeout keep bits 3 and 6 (318 and 328).
+to the result screen. A win keeps player bit 3 (318). With the
+original settings, crash and timeout keep bits 3 and 6 (318 and 328).
 The scene stop takes 180 on a win and 5 on either loss. A masked
 slot skips its query, even if a different slot shares its ID. Slots
 21 and 23 both use 352, and slots 22 and 24 both use 353.
+
+At 0x0216989C the caller passes the same arguments for results 60
+and 61. Setting bit 0 at settings +8 sends either result through
+0x021698B8 and 0x0216980C instead. This path still passes the same
+two masks and fade, but stops the scene with 180 and skips the call
+to 0x02034DF4. The [crash options](formats/race.md#stop-the-crash-effect)
+use the result and settings bit to distinguish these paths.
 
 ### Rider pitch commands
 

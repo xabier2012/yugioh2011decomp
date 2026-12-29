@@ -718,6 +718,69 @@ ninja sha1 mod
 python tools/check_race_steering.py build/eur/mod --driver-cues stock
 ```
 
+## Stop the crash effect
+
+In [race_cues.c](../../src/ov029/race_cues.c), choose whether the
+result screen keeps the player's crash sound. Set the corresponding
+option to zero to send the active effect to the stop routine.
+Toru's first race uses the alternate path.
+
+| `RACE_KEEP_CRASH_CUE` | `RACE_KEEP_ALT_CRASH_CUE` | Stop on | `--driver-cues` |
+| ---: | ---: | --- | --- |
+| 1 | 1 | Neither path (original) | `stock` |
+| 0 | 1 | Normal crash | `fade-crash` |
+| 1 | 0 | Alternate crash | `fade-alt` |
+| 0 | 0 | Both crashes | `fade-both` |
+
+For example, set only `RACE_KEEP_ALT_CRASH_CUE` to 0 and run
+
+```sh
+ninja mod
+python tools/check_race_steering.py build/eur/mod --driver-cues fade-alt
+```
+
+This changes the handling of event slot 6 (original ID 328) for
+result 60. The [dispatcher](../code_progress.md#rider-cue-selection)
+uses bit 0 of settings +8 to select the alternate path. Both paths
+pass the same masks and fade as a timeout. The edit keeps slot 3
+(318), leaves timeouts alone and preserves the scene stop argument.
+The ARM check supplies active sounds and intercepts the library calls.
+A stock check on the edited build must fail on result 60 with flags 1.
+
+For a live comparison, [start with 5 life](#change-starting-life-on-course-1)
+and [place the obstacle on row 10](#compare-the-life-gauge-in-melonds).
+Build with `ninja mod pac` for each option setting. Drive straight into
+the obstacle in Toru's race. The ordinary gauge test expects a surviving
+rider, so use the melonDS ARM9 debugger for this fatal hit. Read symbol
+addresses from the matching `build/eur/mod/arm9.o.xMAP`. The two options
+and the starting life override can move the code.
+
+Break at `Race_UpdateDriverEffects + 0x34C` to see r8 = 6 and
+r0 = 328. At `Race_StopEffects`, r0 through r2 are 0, 0x48 and 180.
+Set breakpoints at the return address in LR and at `func_02033b5c`.
+Record the pairs in r0 and r1 until the return. In both runs the
+rider lost 5 life and the result was 60.
+
+| Toru's race | Stop requests inside `Race_StopEffects` | Slot 18 at return |
+| --- | --- | --- |
+| Original | (319, 180) | Still assigned to 328 |
+| Alternate option zero | (319, 180), (328, 180) | Released |
+
+The slot at `data_021278a0` + 18 × 0x6C had flags 0x4000 at +0x58
+on entry. At 0x02033408 the sound routine forces a zero fade when
+any bit in 0x4003 is set. The requested 180 therefore releases this
+slot immediately. This checks slot state with audio output disabled.
+Other slot flags can produce a different fade.
+
+Restore both options to 1, reset the starting life override to 0
+and remove the temporary placement option.
+
+```sh
+python tools/configure.py eur
+ninja sha1 mod
+python tools/check_race_steering.py build/eur/mod --driver-cues stock
+```
+
 ## Change pitch with speed
 
 To lower the rider sound at speed while keeping its idle pitch, edit

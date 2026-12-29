@@ -1011,6 +1011,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     [Rider cue selection](formats/race.md#swap-two-rider-cues), start
     and stop now link from C. The event, common and spatial tables add
     45 editable slots, including the [impact sounds](formats/race.md#swap-two-impact-sounds).
+    [Crash cleanup](formats/race.md#stop-the-crash-effect) can stop the active
+    effect independently on each path without changing timeouts.
     The event loop and the caller that selects the end-of-race masks
     still use original objects. The [speed-dependent pitch scale](formats/race.md#change-pitch-with-speed)
     links from C. The pitch calculation still uses the original object,

@@ -181,6 +181,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x02310888–0x02310918 | Game | [Target counts](#ai-target-counts) and [effect modes](#ai-effect-modes) in four linked Thumb functions. |
 | Overlay 5 | 0x023139D0–0x02313C98 | Game | [Fusion checks](#ai-fusion-checks) with three linked callbacks and helpers. The inner evaluator still uses the original object. |
 | Overlay 5 | 0x0235AAE4–0x0235AB04, 0x023909A4–0x02390A70 | Game | [AI attribute votes](#ai-attribute-votes), two linked functions in 236 bytes. |
+| Overlay 5 | 0x022DC804–0x022DC870, 0x022F0524–0x022F05C0 | Game | [AI battle predictions](#ai-battle-predictions). Five result helpers and the battle preview link from C, 258 bytes plus six alignment bytes. |
 | Overlay 5 | 0x02351484–0x02351508 | Game | [AI revival preview](#ai-revival-preview). Two functions in 132 bytes including alignment. |
 | Overlay 5 | 0x023830F4–0x023832B4 | Game | [Field score refresh](../src/ov005/duel_ai_field_refresh.c). One function in 448 bytes. |
 | Overlay 5 | 0x023511FC–0x0235125C | Game | [AI field scores](#ai-field-scores). Two signed readers in 96 bytes. |
@@ -2207,6 +2208,31 @@ position 0 and Reborn requests a choice (2). The active request at
 0x02298A28 contains the original instance at +0x0C and source CID
 at +0x12. The [poller](../src/ov003/duel_summon_request.c) waits
 for the summon to finish.
+
+## AI battle predictions
+
+[DuelAI_PreviewBattle](../src/ov005/duel_ai_battle_preview.c) prepares
+a simulation using the attacker, target and a [48-byte result](../include/ov005/duel_ai_battle.h).
+The [result helpers](../src/ov005/duel_ai_battle_result.c) read and set
+the low three zone bits and four status bits. The opposing zone is
+at least 5 for a direct attack. Each side's predicted damage is at
++0x10 + side × 0x14 in the result. The inner simulation and the
+target mask helper at 0x023512D4 still use original code.
+
+For [Idol on side 0](shift.md#value-one-direct-attack-in-the-ai-preview),
+the helper simulates zone 2 against target 5. Zero damage on both
+sides leaves bit 5 clear in the target mask. Bit 17 (2 × 6 + 5)
+appears at +0x0C in the field score record. With one predicted point
+against side 1, bit 5 is set and bit 17 moves to +0x10.
+
+At 0x02351DD2 the evaluator raises zero values to one before collecting
+maxima. At 0x0235227A a zero target mask at SP +0x88 skips the update
+of SP +0x14C. For the unedited position on side 0, the maxima at
++0x154 and +0x144 both reach 1, but +0x14C stays at 0. This leaves
+the primary score at −2. The secondary comparison against the other
+side's zero at +0x12C gives +1. With the edit, +0x14C also reaches 1
+and the primary comparison gives +1. These offsets are relative to
+the stack inside `DuelAI_EvaluateFieldScores`.
 
 ## AI field scores
 

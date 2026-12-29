@@ -6744,7 +6744,7 @@ data_ov003_02298a28 kind:bss addr:0x02298a28
 data_ov003_02298a58 kind:bss addr:0x02298a58
 data_ov003_02298a68 kind:bss addr:0x02298a68
 data_ov003_02298a80 kind:bss addr:0x02298a80
-data_ov003_02298ad8 kind:bss addr:0x02298ad8
+gDuelAIBattleContext kind:bss addr:0x02298ad8
 data_ov003_02298ae8 kind:bss addr:0x02298ae8
 data_ov003_02298ae9 kind:bss addr:0x02298ae9
 data_ov003_02298aea kind:bss addr:0x02298aea

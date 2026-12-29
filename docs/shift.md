@@ -7823,6 +7823,40 @@ checks do not cover trap activation or resolution in a live duel.
 Remove the block, run `ninja sha1 mod` and repeat the test without
 `--skip-call`.
 
+#### Value one direct attack in the AI preview
+
+In [duel_ai_battle_preview.c](../src/ov005/duel_ai_battle_preview.c),
+set `DUEL_AI_DIRECT_ATTACK_CID` from 0 to `0x1283` (Thousand-Eyes Idol).
+The AI now assigns one point of predicted damage to the opponent when
+the selected card in a monster zone attacks target 5 and neither side
+would take damage. The check uses the CID stored in the attacker's slot.
+The option applies to every caller of this preview.
+
+```sh
+ninja mod
+python tools/check_battle_preview.py build/eur/mod --prefer-idol
+```
+
+[The ARM test](../tools/check_battle_preview.py) starts each position
+from a fresh local Narumi deal with seed 44967. With Idol in zone 2 on
+side 0 and no defender, the AI now counts the attack. The primary
+score changes during the first evaluation, before the refresh copies
+it. Rivalry of Warlords, Gozen Match and Battle of the Elements each
+return 1 instead of 0. Both life totals and the two tested slots
+stay unchanged during the prediction.
+
+| Position | Side 0 scores before | Side 0 scores after | Side 1 scores before | Side 1 scores after |
+| --- | --- | --- | --- | --- |
+| Idol on side 0 | −2, +1 | +1, +1 | −1, −2 | −2, −2 |
+| Soitsu on side 0 | −2, +1 | −2, +1 | −1, −2 | −1, −2 |
+| Laquari on side 0 | 1800, 1800 | 1800, 1800 | −1800, −1800 | −1800, −1800 |
+| Idol on side 1 or Idol facing Laquari | −2000, −2000 | −2000, −2000 | 2000, 2000 | 2000, 2000 |
+
+These are [AI estimates](code_progress.md#ai-battle-predictions) in
+prepared positions. The test stops short of an actual attack or a live
+AI turn. Restore 0, run `ninja sha1 mod` and repeat the check without
+`--prefer-idol`. Each build must reject the other prediction.
+
 #### Keep the higher field score after one pass
 
 The [refresh](../src/ov005/duel_ai_field_refresh.c) usually copies

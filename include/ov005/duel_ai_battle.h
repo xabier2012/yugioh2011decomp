@@ -1,0 +1,31 @@
+#ifndef OV005_DUEL_AI_BATTLE_H
+#define OV005_DUEL_AI_BATTLE_H
+
+#include "types.h"
+
+typedef struct {
+    /* 0x00 */ u32 status : 4;
+    /* 0x00 */ u32 unk_00 : 28;
+    /* 0x04 */ u32 zone : 3;
+    /* 0x04 */ u32 unk_04 : 29;
+    /* 0x08 */ s32 damage;
+    /* 0x0C */ u8 unk_0C[8];
+} DuelAIBattleSide;
+
+typedef struct {
+    /* 0x00 */ u16 attacker : 1;
+    /* 0x00 */ u16 outcome : 3;
+    /* 0x00 */ u16 unk_00 : 12;
+    /* 0x02 */ u16 unk_02;
+    /* 0x04 */ u32 zones;
+    /* 0x08 */ DuelAIBattleSide sides[2];
+} DuelAIBattleResult;
+
+s32 DuelAI_GetBattleZone(const DuelAIBattleResult *result, s32 side);
+void DuelAI_SetBattleZone(DuelAIBattleResult *result, s32 side, s32 zone);
+BOOL DuelAI_IsDirectAttack(const DuelAIBattleResult *result);
+s32 DuelAI_GetBattleStatus(const DuelAIBattleResult *result, s32 side);
+void DuelAI_SetBattleStatus(DuelAIBattleResult *result, s32 side, s32 status);
+void DuelAI_PreviewBattle(s32 side, s32 attacker, s32 target, DuelAIBattleResult *result);
+
+#endif // OV005_DUEL_AI_BATTLE_H

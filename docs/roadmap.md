@@ -112,8 +112,11 @@ now runs from the type prompt through command 53 to field checks.
 The [type resolver](shift.md#give-dna-surgery-priority-over-piaano)
 links from C. The [field score readers](shift.md#treat-small-positive-field-scores-as-neutral)
 and [refresh](shift.md#keep-the-higher-field-score-after-one-pass)
-also link from C. Trace the evaluator at 0x02351508 to explain why
-Thousand-Eyes Idol on side 0 produces −2 and +1 in the local deal.
+also link from C. The [battle prediction](shift.md#value-one-direct-attack-in-the-ai-preview)
+now links from C. The [zero-damage case](code_progress.md#ai-battle-predictions)
+explains why Thousand-Eyes Idol gives −2 and +1 on side 0 in the local
+deal. Recover the target mask helper at 0x023512D4 and the remaining
+branches of the evaluator at 0x02351508.
 [Call of the Haunted and Monster Reborn](shift.md#skip-one-revival-in-the-ai-preview)
 trigger the second pass. The [AI selection](shift.md#prefer-grasschopper-for-call-of-the-haunted)
 now runs from a pending effect through command 40. The shared

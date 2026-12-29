@@ -482,11 +482,11 @@ func_ov005_022dc6e0 kind:function(thumb,size=0x18) addr:0x022dc6e0
 func_ov005_022dc6f8 kind:function(thumb,size=0x20) addr:0x022dc6f8
 func_ov005_022dc718 kind:function(thumb,size=0x74) addr:0x022dc718
 func_ov005_022dc78c kind:function(thumb,size=0x78) addr:0x022dc78c
-func_ov005_022dc804 kind:function(thumb,size=0xe) addr:0x022dc804
-func_ov005_022dc814 kind:function(thumb,size=0x18) addr:0x022dc814
-func_ov005_022dc82c kind:function(thumb,size=0x1a) addr:0x022dc82c
-func_ov005_022dc848 kind:function(thumb,size=0xe) addr:0x022dc848
-func_ov005_022dc858 kind:function(thumb,size=0x18) addr:0x022dc858
+DuelAI_GetBattleZone kind:function(thumb,size=0xe) addr:0x022dc804
+DuelAI_SetBattleZone kind:function(thumb,size=0x18) addr:0x022dc814
+DuelAI_IsDirectAttack kind:function(thumb,size=0x1a) addr:0x022dc82c
+DuelAI_GetBattleStatus kind:function(thumb,size=0xe) addr:0x022dc848
+DuelAI_SetBattleStatus kind:function(thumb,size=0x18) addr:0x022dc858
 func_ov005_022dc870 kind:function(thumb,size=0xe) addr:0x022dc870
 func_ov005_022dc880 kind:function(thumb,size=0x1c) addr:0x022dc880
 func_ov005_022dc89c kind:function(thumb,size=0xc) addr:0x022dc89c
@@ -614,7 +614,7 @@ func_ov005_022ee978 kind:function(thumb,size=0x18c) addr:0x022ee978
 func_ov005_022eeb04 kind:function(thumb,size=0x1a20) addr:0x022eeb04
 .L_022f03b4 kind:label(thumb) addr:0x022f03b4
 .L_022f0512 kind:label(thumb) addr:0x022f0512 local
-func_ov005_022f0524 kind:function(thumb,size=0x9c) addr:0x022f0524
+DuelAI_PreviewBattle kind:function(thumb,size=0x9c) addr:0x022f0524
 func_ov005_022f05c0 kind:function(thumb,size=0x99e) addr:0x022f05c0
 .L_022f067e kind:label(thumb) addr:0x022f067e local
 .L_022f0f5a kind:label(thumb) addr:0x022f0f5a local

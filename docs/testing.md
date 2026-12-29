@@ -398,6 +398,13 @@ both player records after the simulation. Monster Reborn leaves
 0x148012EA in the unused slot at +0x560, after the one active
 graveyard entry. The test checks that word separately.
 
+For [AI battle predictions](shift.md#value-one-direct-attack-in-the-ai-preview),
+run `python tools/check_battle_preview.py build/eur/mod`. Add
+`--prefer-idol` for the one-point edit. The check covers all twelve
+calls to the preview, zone and status fields, direct attacks and a
+defender. It reads predicted damage, target masks and both score pairs,
+then runs rules 455 to 457 on the three solo side 0 positions.
+
 For [AI field scores](shift.md#treat-small-positive-field-scores-as-neutral),
 run both field tests below. Add `--neutral-1800` to both commands for
 reader edit or `--best-score` for the [refresh edit](shift.md#keep-the-higher-field-score-after-one-pass).

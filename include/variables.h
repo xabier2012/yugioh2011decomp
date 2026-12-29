@@ -281,11 +281,13 @@ typedef struct {
     /* 0x00C */ u32 handCount;
     /* 0x010 */ u32 deckCount;
     /* 0x014 */ u32 graveyardCount;
-    /* 0x018 */ u8 unk_018[0x34 - 0x018];
+    /* 0x018 */ u32 extraCount;
+    /* 0x01C */ u8 unk_01C[0x34 - 0x01C];
     /* 0x034 */ DuelFieldSlot field[11];
     /* 0x110 */ u8 unk_110[0x124 - 0x110];
     /* 0x124 */ DuelHandEntry hand[120]; // Storage before the deck, not the hand limit.
-    /* 0x304 */ u8 unk_304[0x55C - 0x304];
+    /* 0x304 */ DuelHandEntry deck[120];
+    /* 0x4E4 */ DuelHandEntry extra[30];
     /* 0x55C */ u32 graveyard[150];
     /* 0x7B4 */ u8 unk_7B4[0xB3C - 0x7B4];
 } DuelPlayerState; // size 0xB3C

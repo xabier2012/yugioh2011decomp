@@ -5379,6 +5379,55 @@ deal. Both used temporary English saves at the shop counter.
 Restore the switch to 0 and both story reads. Run `ninja sha1 mod`
 and `python tools/check_salida.py build/eur/mod`.
 
+#### Require fusion materials before waiting
+
+Set `AI_WAIT_FOR_FUTURE_FUSION` to 2 in
+[duel_ai_effect_mode.c](../src/ov005/duel_ai_effect_mode.c).
+Leave the story reads, both decks and rows 40 and 84 unchanged.
+
+```sh
+ninja mod
+python tools/check_salida.py build/eur/mod --require-materials
+```
+
+With seed 201, Salida holds both spells. Her Extra Deck contains
+three copies of Arcana Knight Joker. Her Main Deck still has two
+Queen's Knights, three Jack's Knights and three King's Knights after
+the draw. She passes over Reinforcement of the Army and plays Future
+Fusion on update 100. The check follows all three material transfers.
+
+To remove one required material without changing the deal, edit just
+Joker's row in [duel_fusion.c](../src/ov003/duel_fusion.c). Replace
+`{ 6454, 5503, 5559, 5558 }` with `{ 6454, 5582, 5559, 5558 }`.
+Salida has no Pitch-Dark Dragon (5582). Keep the switch at 2.
+
+```sh
+ninja mod
+python tools/check_salida.py build/eur/mod --require-materials --missing-material
+```
+
+Now Reinforcement plays on update 99. The check compares all eleven
+cards in the opening hands, the recorded action and the first spell.
+The Rossi deck still plays Terraforming. Restore the original recipe
+before using this build for other duels. Editing a recipe changes the
+requirements for both players.
+
+The [deck counters](code_progress.md#main-and-extra-deck-counts) let
+the rule check each Extra Deck recipe without running the target
+selector twice. A repeated name needs a separate copy for each use.
+The rule skips missing recipes and those with group keys 1–50. It
+does not model substitutes, field restrictions or other activation
+conditions. The game still evaluates the spell itself.
+
+For melonDS follow the [seed 201 procedure](#change-the-effect-mode-for-one-card)
+with the switch at 2. Run `--salida --first-spell fusion` with the
+original recipe and `--salida --first-spell reinforcement` after the
+single substitution. Rebuild with `ninja mod` between runs. In melonDS
+1.1 the first run showed Future Fusion followed by Arcana Knight Joker.
+The second showed Reinforcement with the same deal. Restore 5503,
+both story reads and the switch to 0, then run `ninja sha1 mod`
+and `python tools/check_salida.py build/eur/mod`.
+
 #### Try Future Fusion first
 
 To change Salida's first spell without changing either effect mode,

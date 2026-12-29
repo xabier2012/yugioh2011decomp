@@ -90,6 +90,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x0216B614–0x0216BAD8, 0x0216D3E8–0x0216D57C, 0x0216D5CC–0x0216E41C | Game | The [field update](shift.md#deck-taps-and-card-transfer) filters touches, identifies the selected zone and checks whether a player can use it. |
 | Overlay 3 | 0x021795A8–0x021795C4, 0x0217A0F4–0x0217A2DC | Game | Five control functions, 516 bytes. The field update and the calls at 0x02153AAC and 0x0215529C reset seven slots. The [hand selection tests](shift.md#hand-selection-and-playback) exercise both resets, the slot setter and the two feedback paths called at 0x0217BA10 and 0x0216DCD8. |
 | Overlay 3 | 0x02179BB0–0x02179BDC, 0x0217A2DC–0x0217A414, 0x0217A6F8–0x0217B51C | Game | The query check and two input paths pass a packed zone and a request to 0x0224C28C. The deck tap goes through 0x0217A3CC. The other call at 0x0217B11C reads a request from the control list. |
+| Overlay 3 | 0x021A7D98–0x021A8004 | Game | [Main and Extra Deck counts](#main-and-extra-deck-counts) link nine functions and 620 bytes from C. |
 | Overlay 3 | 0x021A7C94–0x021A7D18, 0x021B1FA4–0x021B2010, 0x021D0950–0x021D12F4 | Game | Deck removal, hand insertion and the draw routine that queues command 0x56. The hand routine also checks for tokens and Extra Deck monsters. |
 | Overlay 3 | 0x022538FC–0x02253A04, 0x021ABFA8–0x021AC004 | Game | [Draw checks](shift.md#responses-after-a-draw) inspect opposing slots 5–9 and 0–4. The report groups the helper at 0x02253994 into the inferred 264-byte entry at 0x022538FC. |
 | Overlay 3 | 0x021A23E0–0x021A241C, 0x021A32B4–0x021A3320, 0x021A36EC–0x021A3800 | Game | Look up a card instance, check the slot and resolve the card ID, including effects that replace the ID. |
@@ -1875,6 +1876,24 @@ two marker flags at +0x970 and the repeat timer at +0x978.
 `DuelField_UpdateHandMarkers` decrements a positive timer and restores
 the arrows when contact ends. Its single-arrow drawing helper at
 0x0217111C still links from the original object.
+
+## Main and Extra Deck counts
+
+[Nine Thumb functions](../src/ov003/duel_deck_search.c) read the
+[duel player record](../include/variables.h). Select the player with
+the low bit of the side. Each entry holds a 14-bit CID in a four-byte
+word. The unused space in these arrays does not set deck limits.
+
+| Zone | Count | First card | Searches |
+| --- | --- | --- | --- |
+| Main Deck | +0x10 | +0x304 | Monster bit, race, attribute, spell icon, name and predicate |
+| Extra Deck | +0x18 | +0x4E4 | Name, frame and predicate |
+
+The name counters use `Card_IsInSameNameRing`. The two predicate
+counters call the supplied function with each CID. The
+[Salida check](../tools/check_salida.py) compares the totals against
+individual card lookups on both sides. A [conditional AI rule](shift.md#require-fusion-materials-before-waiting)
+uses the remaining Main Deck counts to check for fusion materials.
 
 ## Hand searches and AI candidates
 

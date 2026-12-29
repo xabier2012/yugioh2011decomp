@@ -32,7 +32,10 @@ The [main rule list](code_progress.md#ai-rule-lists) now links from C.
 [Changing one effect mode](shift.md#change-the-effect-mode-for-one-card)
 makes Salida play Future Fusion with the same opening hand.
 A [hand check](shift.md#wait-for-future-fusion-in-the-same-hand) can
-make that choice conditional without changing either row. The loop
+make that choice conditional without changing either row. The
+[material check](shift.md#require-fusion-materials-before-waiting)
+counts named materials in the Main Deck. Cover group requirements
+and field restrictions next. The loop
 links from C. Recover the steps that evaluate each mode.
 [Swapping two rows](shift.md#try-future-fusion-first) gets the same
 spell one update earlier. The [fusion recipes](shift.md#change-a-fusion-material)

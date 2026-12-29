@@ -42,6 +42,7 @@ from check_memory_prizes import (
     BLUE_EYES,
     ORIGINAL,
     init_memory_cards,
+    present_files,
     prize_files,
 )
 from check_rpg_paths import Replay
@@ -118,6 +119,13 @@ def saved_pairs(kinds):
 def tile_centers(crc):
     return tuple(crc((x - 10, y - 12, x + 10, y + 12))
                  for y in (246, 297, 348) for x in (146, 186, 226))
+
+
+def present_visible(crc, triple):
+    # The indicator rotates and pulses. Wait for its unscaled frame.
+    caption, badge = (0x49B12F15, 0x361E67DD) if triple else (0x6CAE9E84, 0x0AAE9562)
+    return (crc(CAPTION) == caption and tile_centers(crc)[7] == 0x549018F1
+            and crc((40, 328, 72, 344)) == badge)
 
 
 def check_deal_order(samples, order):
@@ -366,7 +374,7 @@ def fusion_on_field(crc, turn, dragon):
 def play(root, count, value, first_spell=None, fossil_target=None, ravine_target=None, *, salida=False,
          after_win=None, memory_stars=1, prize_row=None, collect=False, clear_pairs=None, save_next=False,
          fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume=None,
-         hint_display=None, banish_target=False, summon_turn=None, deal_order=None, take_double=False):
+         hint_display=None, banish_target=False, summon_turn=None, deal_order=None, take_double=False, triple=False):
     duel_row = 1 if salida else 2
     invitation = 0xC101821A if salida else 0xAC0C5A72
     spells = SALIDA_SPELLS if salida else SPELLS
@@ -776,7 +784,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                     tap_tile(user, hwnd, 7 if take_double else 2)
                     phase = "double reward" if take_double else "surrender card"
         elif phase == "double reward":
-            if crc(CAPTION) == 0x6CAE9E84 and tile_centers(crc)[7] == 0x549018F1:
+            if present_visible(crc, triple):
                 expect("two pairs after the Present 2x Card", crc((10, 357, 101, 374)), 0x44E8A134)
                 time.sleep(1.0)
                 tap_tile(user, hwnd, 2)
@@ -849,7 +857,8 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
 def check(emulator, link, rom, save, count, value, first_spell=None, fossil_target=None, ravine_target=None, *,
           salida=False, after_win=None, memory_stars=1, prize_row=None, board=None, multiplier=1, clear_pairs=None, save_next=False,
           fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume_next=None,
-          hint_display=None, banish_target=False, summon_turn=None, deal_order=None, save_resumed=False, hint_count=3, double_factor=None):
+          hint_display=None, banish_target=False, summon_turn=None, deal_order=None, save_resumed=False, hint_count=3,
+          double_factor=None, triple=False):
     with tempfile.TemporaryDirectory(prefix="byyp-shop-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -866,7 +875,7 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
              clear_pairs=clear_pairs, save_next=save_next, fusion_top=fusion_top, prefer_dragon=prefer_dragon,
              reply=reply, set_only=set_only, return_target=return_target, summon_turn=summon_turn, deal_order=deal_order,
              resume=struct.unpack_from("<9H", board, 8) if hint_display else None, hint_display=hint_display,
-             banish_target=banish_target, take_double=double_factor is not None)
+             banish_target=banish_target, take_double=double_factor is not None, triple=triple)
         if hint_display:
             print(f"{link} melonDS OK: Salida Noula, {hint_display} display, {hint_count} hinted tile(s) hidden again")
             return
@@ -939,6 +948,7 @@ def main():
     parser.add_argument("--after-win", choices=("memory", "shop", "reply"), help="win against Salida with a five-card test deck")
     parser.add_argument("--multiplier", type=int, choices=range(1, 10), help="expected base reward with --collect")
     parser.add_argument("--deal-order", choices=("forward", "reverse"), help="check the first corner during --collect")
+    parser.add_argument("--triple-rom", type=Path, help="PAC ROM with the triple reward badge and English and Spanish captions")
     special = parser.add_mutually_exclusive_group()
     special.add_argument("--double-factor", type=int, choices=range(1, 10),
                          help="take the Present 2x Card after matching a pair with --collect")
@@ -986,6 +996,9 @@ def main():
         parser.error("--fusion-top requires --salida --first-spell fusion")
     if args.memory_stars is not None and args.after_win != "memory":
         parser.error("--memory-stars requires --after-win memory")
+    if args.triple_rom and (args.rom or not (args.double_factor == 3 or args.skip_double)
+                            or args.multiplier not in (None, 1) or args.memory_stars not in (None, 1)):
+        parser.error("--triple-rom requires --double-factor 3 or --skip-double on the original one-star prize pool")
     if (args.double_factor or args.skip_double) and not args.collect:
         parser.error("--double-factor and --skip-double require --collect")
     if args.deal_order and not args.collect:
@@ -1026,7 +1039,10 @@ def main():
     if args.after_win:
         board = prize_row = None
         if args.prizes:
-            actual = prize_files(files, args.rom, link_rom)
+            if args.triple_rom:
+                actual = present_files(files, args.triple_rom, link_rom)
+            else:
+                actual = prize_files(files, args.rom, link_rom)
             if args.hint_display:
                 board = resumed_board(actual, hint_count=args.hint_count or 3)
             elif args.collect or args.clear_pairs:
@@ -1038,11 +1054,12 @@ def main():
         # A controlled opening hand, independent of the shuffle and first player.
         deck = struct.pack("<3I5H170x", 5, 0, 0, *range(4023, 4028))
         save = start(args.link, deck, salida=True, show_prizes=args.prizes, board=board, save_next=args.save_next)
-        check(args.emulator, args.link, args.rom or base, save, 3, 1240, salida=True,
+        check(args.emulator, args.link, args.triple_rom or args.rom or base, save, 3, 1240, salida=True,
               after_win=args.after_win, memory_stars=args.memory_stars or 1, prize_row=prize_row, board=board,
               multiplier=args.multiplier or 1, clear_pairs=args.clear_pairs, save_next=args.save_next,
               resume_next=args.resume_next, hint_display=args.hint_display, deal_order=args.deal_order,
-              save_resumed=args.save_resumed, hint_count=args.hint_count or 3, double_factor=args.double_factor)
+              save_resumed=args.save_resumed, hint_count=args.hint_count or 3,
+              double_factor=args.double_factor, triple=args.triple_rom is not None)
         return
     reply = None
     if args.reply_rom:

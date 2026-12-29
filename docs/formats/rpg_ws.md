@@ -3995,11 +3995,75 @@ The edit changes just the immediate at 0x0215E82C in overlay 42.
 The ×2 graphic and [GAME message](game_text.md#edit-a-table) still
 describe the original factor. The English caption is ID 4019 in
 `game_e.jsonl`, and the Spanish one has the same ID in `game_s.jsonl`.
-The screen check expects the original English text. Update the message,
-graphic and screen check separately for a player-facing mod.
+These commands expect the original English text. For a complete
+example, [update the badge and both messages](#match-the-badge-and-captions-to-a-triple-reward).
 
 Restore `MEMORY_DOUBLE_FACTOR` to 2, run `ninja sha1 mod` and repeat
 the first ARM check on `build/eur/mod`.
+
+#### Match the badge and captions to a triple reward
+
+Use this example for a factor of three with the original prize pool.
+It pairs the C change with an indexed PNG and English and Spanish
+[GAME tables](game_text.md#edit-a-table). Start with an unmodified
+build and the [extracted archives](pac.md#build-a-rom-from-the-extracted-members).
+Use two fresh output directories. The exporter refuses to overwrite
+existing work.
+
+```sh
+ninja sha1
+python tools/memory_present.py extract/eur_pac/Data_arc_pac extract/present_base
+python tools/configure.py eur --game-text extract/present_base/text --tiles extract/present_base/tiles
+ninja pac-sha1
+```
+
+Set `MEMORY_DOUBLE_FACTOR` to 3 in
+[memory_award.c](../../src/ov042/memory_award.c). Keep
+`MEMORY_REWARD_MULTIPLIER` at 1. The [exporter](../../tools/memory_present.py)
+only prepares resources. It leaves C and the extracted archives alone.
+
+```sh
+python tools/memory_present.py extract/eur_pac/Data_arc_pac extract/present_three --triple
+python tools/configure.py eur --game-text extract/present_three/text --tiles extract/present_three/tiles
+ninja mod pac
+python tools/check_shop_return.py build/eur/mod --prizes --double-factor 3
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --after-win memory --collect --double-factor 3 --triple-rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --after-win memory --collect --skip-double --triple-rom build/eur/pac/yugioh2011_eur.nds
+```
+
+| Source under `extract/present_three` | Change | Control |
+| --- | --- | --- |
+| `text/game_e.jsonl` | ID 4019 names the Present 3x Card and says the rewards are tripled. | All offsets stay fixed. |
+| `text/game_s.jsonl` | ID 4019 describes the triple reward in Spanish. | Only this row changes in each table. |
+| `tiles/Concentration/mg02_x2_2011.lzncgr.png` | The digit changes to 3. Keep the original filename. | The × sign, palette, animation and card face stay intact. |
+
+The × and digit form a single 32×16 sprite. The [tile sheet](ncgr.md#edit-a-tile-sheet)
+stores its two eight-pixel strips side by side in a 64×8 PNG.
+`THREE` gives one palette index per pixel for the digit at cell
+columns 19–30. For another design, edit PNG columns 19–30 for the
+top half and 51–62 for the bottom half. This touches tiles 2, 3,
+6 and 7, numbered from zero. The compressed member grows from 282
+to 286 bytes. The separate `mg02_card08_2011.lzncgr` supplies the
+type 7 card face and needs no change.
+
+The [driver](../../tools/check_melonds_shop.py) requires exactly this
+example. It compares overlay 42 with the selected link and checks
+the whole NitroFS against the three expected member changes. Keep
+`--rom` for the separate prize ID example. The English screen check
+waits for the new caption, the original face in slot 7 and an unscaled
+frame of the ×3 indicator under the collected card. With two pairs
+left, surrender and save. Expect three copies of CID 5389 when taking
+the tile and one when skipping it. The check covers the Spanish table
+in the packed ROM. Other languages retain the original caption.
+
+Restore the C factor to 2, select the unedited resources, then restore
+your previous configure options. For a default configuration use
+
+```sh
+python tools/configure.py eur --game-text extract/present_base/text --tiles extract/present_base/tiles
+ninja sha1 mod pac-sha1
+python tools/configure.py eur
+```
 
 ### Clear a memory board after two pairs
 

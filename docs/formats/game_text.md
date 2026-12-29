@@ -60,6 +60,13 @@ type and icon are 500, 530, 550 and 570. See the [constants](../../include/card.
 and `Card_GetTypeText` for the type remapping. `Text_Get(1)` composes
 a message from tokens supplied by overlay 3.
 
+### Memory reward
+
+GAME 4019 appears when the player flips the Present 2x Card.
+The [triple reward example](rpg_ws.md#match-the-badge-and-captions-to-a-triple-reward)
+updates this row in English and Spanish, preserves both offset tables
+and changes the corresponding sprite and reward in the same build.
+
 ### Card exchange prompt
 
 The [selection screen](../../tools/check_exchange_offer.py) uses GAME

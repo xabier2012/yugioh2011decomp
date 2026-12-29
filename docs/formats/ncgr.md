@@ -47,6 +47,10 @@ python tools/ncgr.py export source.lzncgr source.lzncgr.png
 python tools/ncgr.py build source.lzncgr source.lzncgr.png build/edited.lzncgr
 ```
 
+The [memory reward example](rpg_ws.md#match-the-badge-and-captions-to-a-triple-reward)
+maps a 32×16 sprite to a 64×8 sheet and updates four tiles while
+preserving the palette, animation and prize card face.
+
 ## Edit the activation icon
 
 The directory export above includes `trunk/activateicon.lzncbr.png`.

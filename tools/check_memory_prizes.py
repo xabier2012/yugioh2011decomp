@@ -50,6 +50,36 @@ def prize_files(files, rom, link_rom):
     return actual
 
 
+def present_files(files, rom, link_rom):
+    """Require the triple badge and GAME 4019 in English and Spanish, with no prize edits."""
+    import zlib
+
+    import game_text
+    import lz
+    import memory_present
+
+    edited = rom.read_bytes()
+    expect("memory overlay matches link", memory_overlay(edited) == memory_overlay(link_rom), True)
+    actual = pac.nitrofs_files(edited)
+    text = "Data_arc_pac/bin2.pac"
+    art = "Data_arc_pac/Concentration.pac"
+    messages = dict(pac.parse_pac(files[text]))
+    for lang in ("e", "s"):
+        index, data = f"game_indx_{lang}.bin", f"game_text_{lang}.bin"
+        rows = game_text.export_lines(lang, messages[index], messages[data])
+        rows[4019] = memory_present.triple_message(lang, rows[4019])
+        new_index, messages[data] = game_text.build_files("game", lang, messages[index], messages[data], rows)
+        expect(f"unchanged GAME offsets ({lang})", new_index == messages[index], True)
+    graphics = dict(pac.parse_pac(files[art]))
+    name = memory_present.BADGE
+    raw = lz.decompress(dict(pac.parse_pac(actual[art]))[name])
+    expect("triple badge tiles", zlib.crc32(raw), 0x3048B162)
+    graphics[name] = lz.compress(raw, graphics[name][0])
+    expected = {**files, text: pac.pack_pac(list(messages.items())), art: pac.pack_pac(list(graphics.items()))}
+    expect("only the two captions and triple badge in NitroFS", actual == expected, True)
+    return actual
+
+
 def init_memory_cards(story, game, cards):
     cpu = story.cpu
     db = game + 0x2000

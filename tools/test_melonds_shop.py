@@ -178,6 +178,43 @@ def test_deal_order_needs_consistent_partial_boards(order):
             shop.check_deal_order(samples, order)
 
 
+@pytest.mark.parametrize("take", [False, True])
+def test_triple_rom_uses_the_same_prize_pool(tmp_path, monkeypatch, take):
+    link = tmp_path / "yugioh2011_eur.nds"
+    link.write_bytes(b"fixture")
+    rom = tmp_path / "triple.nds"
+    flags = ["--double-factor", "3"] if take else ["--skip-double"]
+    monkeypatch.setattr("sys.argv", ["check", "emu", str(tmp_path), "--after-win", "memory", "--collect",
+                                     "--triple-rom", str(rom), *flags])
+    monkeypatch.setattr(shop.pac, "nitrofs_files", lambda data: {})
+    verify = Mock(return_value={"checked": True})
+    deal = Mock(return_value=b"board")
+    check = Mock()
+    monkeypatch.setattr(shop, "present_files", verify)
+    monkeypatch.setattr(shop, "resumed_board", deal)
+    monkeypatch.setattr(shop, "start", Mock(return_value=b"save"))
+    monkeypatch.setattr(shop, "check", check)
+    shop.main()
+    verify.assert_called_once_with({}, rom, b"fixture")
+    deal.assert_called_once_with({"checked": True}, double_tile=True)
+    assert check.call_args.args[2] == rom
+    args = check.call_args.kwargs
+    assert args["prize_row"] == 0x375350A1 and args["triple"]
+    assert args["double_factor"] == (3 if take else None)
+
+
+@pytest.mark.parametrize(("triple", "caption", "badge"), [
+    (True, 0x49B12F15, 0x361E67DD),
+    (False, 0x6CAE9E84, 0x0AAE9562),
+])
+def test_present_requires_caption_face_and_badge(triple, caption, badge):
+    screen = {shop.CAPTION: caption, (40, 328, 72, 344): badge, (176, 336, 196, 360): 0x549018F1}
+    assert shop.present_visible(screen.get, triple)
+    assert not shop.present_visible(screen.get, not triple)
+    for rect in screen:
+        assert not shop.present_visible({**screen, rect: 0}.get, triple)
+
+
 def test_tile_taps_keep_their_screen_coordinates(monkeypatch):
     tap = Mock()
     monkeypatch.setattr(shop, "tap_screen", tap)
@@ -193,6 +230,11 @@ def test_tile_taps_keep_their_screen_coordinates(monkeypatch):
     ["--prizes", "--multiplier", "2"],
     ["--double-factor", "2"],
     ["--skip-double"],
+    ["--triple-rom", "edited"],
+    ["--collect", "--triple-rom", "edited", "--double-factor", "2"],
+    ["--collect", "--triple-rom", "edited", "--skip-double", "--rom", "other"],
+    ["--collect", "--triple-rom", "edited", "--double-factor", "3", "--multiplier", "2"],
+    ["--collect", "--triple-rom", "edited", "--skip-double", "--memory-stars", "2"],
     ["--collect", "--double-factor", "0"],
     ["--collect", "--double-factor", "10"],
     ["--collect", "--skip-double", "--double-factor", "2"],

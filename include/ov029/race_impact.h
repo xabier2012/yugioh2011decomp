@@ -3,7 +3,6 @@
 
 #include "ov029/race.h"
 
-s32 func_0203e15c(s32 value, s32 factor);
 BOOL func_ov029_02175644(RaceDriver *driver, RaceObject *object, VecFx32 *position);
 BOOL Race_CheckType0Contact(RaceContext *context, RaceObject *object, s32 index);
 BOOL Race_CheckType1Contact(RaceContext *context, RaceObject *object, s32 index);

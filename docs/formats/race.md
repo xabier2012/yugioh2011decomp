@@ -288,6 +288,55 @@ python tools/configure.py eur
 ninja sha1 mod pac-sha1
 ```
 
+## Change starting life on course 1
+
+In [race_driver.c](../../src/ov029/race_driver.c), set
+`RACE_COURSE1_START_LIFE` to 100. Zero keeps the equipment value.
+An override from 1 to 170 sets current life when the race initializes.
+It applies to any single-rider start on course 1 with mode 0 and
+lineup 0, including retries with those settings. It leaves the maximum
+at 170 and does not write equipment or save data.
+
+```sh
+ninja mod
+python tools/check_story_race.py build/eur/mod --start-life 100
+python tools/check_race_impact.py build/eur/mod
+```
+
+The [story check](rpg_ws.md#change-a-story-time-limit) supplies the
+race flag and runs the lineup and equipment code. Overlay 29 at
+0x0216A2B4 fills four 0x8C-byte records at settings +0x7C. In the
+test profile the first life value starts at zero. Overlay 28 at
+0x02153D38 writes 70 before the settings copy. The four values are
+then 70, 70, 70 and 50. Only the first rider enters this race.
+`Race_InitDrivers` copies life to driver +0x540 before the override.
+The impact check supplies other courses, modes, lineups and rider counts
+in memory. It runs opponent setup for three rivals, intercepting route
+selection. It also checks the effect bar at half duration.
+
+For the screen comparison, use the [row 10 obstacle](#compare-the-life-gauge-in-melonds)
+and its configuration. Keep stock damage and protection. Run the
+original check with the override at zero, then set it to 100 and repeat the check with the edited build.
+
+```sh
+ninja mod pac
+python tools/check_melonds_race.py melonDS.exe build/eur/mod --impact-rom build/eur/pac/yugioh2011_eur.nds --start-life 100
+```
+
+| Starting life | ARM life after five damage | [WIN0H](../../src/ov029/race_gauge.c) before and after | Green pixels in melonDS |
+| --- | --- | --- | --- |
+| 70 | 65 | 0x152A to 0x142A | 14 to 13 |
+| 100 | 95 | 0x1B2A to 0x1A2A | 20 to 19 |
+
+The screen check measures the steady width at 8, 9 and 10 pixels
+of minimap travel. The two test drivers support these two starting
+values. Restore the define to zero and remove the obstacle edit.
+
+```sh
+python tools/configure.py eur
+ninja sha1 mod pac-sha1
+```
+
 ## Change protection after an obstacle hit
 
 Set `RACE_OBJECT_COOLDOWN` in [race_impact.c](../../src/ov029/race_impact.c)

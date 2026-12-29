@@ -133,13 +133,16 @@ def check_blink(samples, cooldown):
     print(f"Object protection {cooldown}: rider hidden in {frames.count(False)} of {len(frames)} samples")
 
 
-def check_impact_gauge(widths, damage, cooldown=None):
+def check_impact_gauge(widths, damage, cooldown=None, start_life=70):
     # With short protection the same obstacle can hit again before the rider gets clear.
     expected = 12 if cooldown == 15 else {5: 13, 9: 12}[damage]
-    expect("initial life gauge", widths.get(0), 14)
+    initial = 14
+    if start_life == 100:
+        initial, expected = 20, 19
+    expect("initial life gauge", widths.get(0), initial)
     for distance in (8, 9, 10):
         expect(f"life gauge at {distance} pixels", widths.get(distance), expected)
-    print(f"Life gauge for {damage} damage per hit: 14 -> {expected} pixels")
+    print(f"Life gauge for {damage} damage per hit: {initial} -> {expected} pixels")
 
 
 def elapsed(screen, *, whole=False):
@@ -245,7 +248,7 @@ def tap(user, hwnd, duration=0.13):
 
 def play(root, course, moved, seconds, finish, *, save=False, resume=False, reply=None, nearby=False,
          language="EN", west=103, confirm_caption=None, compare_patch=False, samples=None, caption=None,
-         impact_damage=None, object_cooldown=None):
+         impact_damage=None, object_cooldown=None, start_life=70):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
     left = right = 0
@@ -446,7 +449,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
     if resume:
         return
     if impact_damage:
-        check_impact_gauge(widths, impact_damage, object_cooldown)
+        check_impact_gauge(widths, impact_damage, object_cooldown, start_life)
         if object_cooldown:
             check_blink(visibility, object_cooldown)
     elif course == 1 and (left > 120, right > 120) != (moved, not moved):
@@ -456,7 +459,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
 
 def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *,
           saved_value=None, reply_rom=None, home_value=None, language="EN", west=103, confirm_caption=None,
-          compare_patch=False, samples=None, caption=None, impact_damage=None, object_cooldown=None):
+          compare_patch=False, samples=None, caption=None, impact_damage=None, object_cooldown=None, start_life=70):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -477,7 +480,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
         save = saved_value is not None
         travel, left, right = play(root, course, moved, seconds, finish, save=save, west=west,
                                    compare_patch=compare_patch, samples=samples, impact_damage=impact_damage,
-                                   object_cooldown=object_cooldown)
+                                   object_cooldown=object_cooldown, start_life=start_life)
         if save:
             verify_save(link, (root / "test.sav").read_bytes(), saved_value)
             reply = None
@@ -504,6 +507,7 @@ def main():
     parser.add_argument("link", type=Path)
     edits = parser.add_mutually_exclusive_group()
     edits.add_argument("--impact-rom", type=Path, help="drive into the relocated type 0 object on row 10")
+    parser.add_argument("--start-life", type=int, choices=(70, 100), help="expected initial life for --impact-rom")
     parser.add_argument("--object-cooldown", type=int, choices=(15, 150), help="check rider blink with --impact-rom")
     parser.add_argument("--impact-damage", type=int, choices=(5, 9), help="expected damage for --impact-rom")
     edits.add_argument("--speed-link", type=Path, help="compare full patch speed on the same road")
@@ -523,6 +527,8 @@ def main():
     edits.add_argument("--loss-rom", type=Path, help="save after losing with the same write and a seven-second timer")
     parser.add_argument("--language", choices=REPLIES, default="EN", help="firmware language for --new-rom")
     args = parser.parse_args()
+    if args.start_life and (not args.impact_rom or args.object_cooldown or args.impact_damage == 9):
+        parser.error("--start-life requires --impact-rom with stock damage and protection")
     if args.object_cooldown and not args.impact_rom:
         parser.error("--object-cooldown requires --impact-rom")
     if args.object_cooldown and args.impact_damage == 9:
@@ -539,7 +545,7 @@ def main():
     if args.impact_rom:
         check_impact_files(files, pac.nitrofs_files(args.impact_rom.read_bytes()))
         check(args.emulator, args.link, args.impact_rom, 1, impact_damage=args.impact_damage or 5,
-              object_cooldown=args.object_cooldown)
+              object_cooldown=args.object_cooldown, start_life=args.start_life or 70)
         return
     if args.speed_link:
         edited = args.speed_link / base.name

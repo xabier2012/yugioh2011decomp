@@ -111,6 +111,18 @@ func_0209893c _ll_udiv
 func_02098984 _ull_mul
 ```
 
+The [race gauge](../src/ov029/race_gauge.c) emits 20 calls to four
+[single precision helpers](arm9_main.md). The original branch targets
+match the compiler references after these renames. The routines remain
+in their original runtime objects.
+
+```text
+func_020986ec _fflt
+func_02098d94 _ffix
+func_020992b4 _fadd
+func_020994e4 _fsub
+```
+
 The two function-local buffers of `src/main/deck_list.c` were renamed from
 `data_021110f4` and `data_02111114` to the compiler's names (`_ZZ20DeckList_GetFilePathiE4path`,
 `_ZZ13func_020181f8iE4name`) and marked `local`; see CONTRIBUTING.md, "Data owned by a

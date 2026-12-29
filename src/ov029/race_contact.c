@@ -20,25 +20,25 @@ static inline void SetPoint(VecFx32 *point, fx32 x, fx32 y, fx32 z)
 static inline void UpdatePoints(RaceDriver *driver)
 {
     SetPoint(&driver->position,
-             driver->contact.x - func_0203e15c(driver->direction.x, driver->contactOffset),
-             driver->contact.y - func_0203e15c(driver->direction.y, driver->contactOffset),
-             driver->contact.z - func_0203e15c(driver->direction.z, driver->contactOffset));
+             driver->contact.x - FX_Mul(driver->direction.x, driver->contactOffset),
+             driver->contact.y - FX_Mul(driver->direction.y, driver->contactOffset),
+             driver->contact.z - FX_Mul(driver->direction.z, driver->contactOffset));
     SetPoint(&driver->secondPoint,
-             driver->position.x + func_0203e15c(driver->direction.x, driver->secondOffset),
-             driver->position.y + func_0203e15c(driver->direction.y, driver->secondOffset),
-             driver->position.z + func_0203e15c(driver->direction.z, driver->secondOffset));
+             driver->position.x + FX_Mul(driver->direction.x, driver->secondOffset),
+             driver->position.y + FX_Mul(driver->direction.y, driver->secondOffset),
+             driver->position.z + FX_Mul(driver->direction.z, driver->secondOffset));
 }
 
 static inline void UpdateFromSecondPoint(RaceDriver *driver)
 {
     SetPoint(&driver->position,
-             driver->secondPoint.x - func_0203e15c(driver->direction.x, driver->secondOffset),
-             driver->secondPoint.y - func_0203e15c(driver->direction.y, driver->secondOffset),
-             driver->secondPoint.z - func_0203e15c(driver->direction.z, driver->secondOffset));
+             driver->secondPoint.x - FX_Mul(driver->direction.x, driver->secondOffset),
+             driver->secondPoint.y - FX_Mul(driver->direction.y, driver->secondOffset),
+             driver->secondPoint.z - FX_Mul(driver->direction.z, driver->secondOffset));
     SetPoint(&driver->contact,
-             driver->position.x + func_0203e15c(driver->direction.x, driver->contactOffset),
-             driver->position.y + func_0203e15c(driver->direction.y, driver->contactOffset),
-             driver->position.z + func_0203e15c(driver->direction.z, driver->contactOffset));
+             driver->position.x + FX_Mul(driver->direction.x, driver->contactOffset),
+             driver->position.y + FX_Mul(driver->direction.y, driver->contactOffset),
+             driver->position.z + FX_Mul(driver->direction.z, driver->contactOffset));
 }
 
 static inline void ShowContact(RaceContext *context, RaceObject *object, s32 index, RaceDriver *driver)

@@ -126,7 +126,7 @@ void Race_ScaleSpeed(RaceDriver *driver, s32 factor, BOOL checkCooldown)
         factor = RACE_PATCH_FACTOR;
     }
 #endif
-    driver->speed = func_0203e15c(driver->speed, factor);
+    driver->speed = FX_Mul(driver->speed, factor);
 }
 
 void Race_ApplyImpact(RaceDriver *driver)

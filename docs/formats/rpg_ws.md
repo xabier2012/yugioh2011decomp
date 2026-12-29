@@ -3688,9 +3688,10 @@ also fails the build.
 takes the settings produced by [command 0xA82](#commands-0xa81-and-0xa82)
 after accepting Toru's offer. No and Cancel skip the request. The test
 supplies the menu replies, carries the settings into a separate overlay 29
-instance and supplies the story flag. It intercepts resource setup, the
-system clock and two frame callbacks. It prepares the rider and race
-context in memory.
+instance and supplies the story flag. It intercepts the system clock
+and two frame callbacks. It sets up a race context in memory and runs
+the equipment, [driver initialization and life gauge](race.md#change-starting-life-on-course-1)
+code before checking the clock.
 
 * 0x0216A43C copies 0x2B4 bytes to the race settings at 0x02180180.
   The limit at +0x18 is 94,262 elapsed units for 180 seconds and 3,670

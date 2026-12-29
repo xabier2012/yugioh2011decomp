@@ -35,7 +35,9 @@ typedef struct {
     /* 0x00 */ fx32 m[4][3];
 } MtxFx43; // size 0x30
 
+fx32 FX_Div(fx32 numerator, fx32 denominator);
 fx32 FX_Inv(fx32 value);
+fx32 FX_Mul(fx32 value, fx32 factor);
 void MTX_ScaleApply22(const MtxFx22 *source, MtxFx22 *out, fx32 x, fx32 y);
 void MTX_Concat22(const MtxFx22 *left, const MtxFx22 *right, MtxFx22 *out);
 

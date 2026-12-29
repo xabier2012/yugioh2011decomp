@@ -244,19 +244,57 @@ def replay(cpu, addresses, loaded, *, common, type0, type2, cooldown):
     # Race setup clears 0x78C bytes per driver and copies life from 0x8C-byte records.
     settings = 0x02270000
     store(CONTEXT, settings)
-    store(CONTEXT + 0x17C, RIDER + 0x800)
-    for index, life in enumerate((42, 75)):
-        store(settings + 0x8C * index + 0x8C, life)
-        cpu.mem_write(RIDER + 0x800 * index, b"\xA5" * 0x790)
+    lives = (42, 75, 38, 66)
+    for i, life in enumerate(lives):
+        rider = RIDER + 0x800 * i
+        store(CONTEXT + 0x178 + i * 4, rider)
+        record = settings + 0x8C * i
+        store(record + 0x84, 1)
+        store(record + 0x88, 50)
+        store(record + 0x8C, life)
+        store(record + 0x90, 10 + i)
+        store(record + 0x94, 20 + i)
+        store(record + 0x98, i % 2)
+        cpu.mem_write(rider, b"\xA5" * 0x790)
     store(CONTEXT + 0x4C, 0)
     call("Race_InitDrivers")
     expect("empty race", word(0x70C), 0xA5A5A5A5)
-    store(CONTEXT + 0x4C, 2)
-    call("Race_InitDrivers")
-    for base, life in ((0, 42), (0x800, 75)):
-        expect("initial life and protection", (word(base + 0x540), word(base + 0x70C)), (life, 0))
-        expect("driver boundary", word(base + 0x78C), 0xA5A5A5A5)
+    for course, mode, lineup, count in ((2, 0, 0, 1), (1, 1, 0, 1), (1, 0, 1, 1), (1, 0, 0, 2), (1, 2, 0, 4)):
+        store(settings, course)
+        store(settings + 4, mode)
+        store(settings + 0x78, lineup)
+        store(CONTEXT + 0x4C, count)
+        call("Race_InitDrivers")
+        for i in range(count):
+            base = 0x800 * i
+            expect("initial life and protection", (word(base + 0x540), word(base + 0x70C)), (lives[i], 0))
+            expect("driver boundary", word(base + 0x78C), 0xA5A5A5A5)
+            expect("active effect", (word(base + 0x550), word(base + 0x554)), (16, 8))
+            store(RIDER + base + 0x538, 7)
+            store(RIDER + base + 0x660, 1)
+    call("Race_UpdateLifeGauge")
+    expect("half effect window", struct.unpack("<H", cpu.mem_read(0x04000042, 2))[0], 0x182A)
+
+    # Stop at route selection, which needs a complete road for each opponent.
+    opponents = []
+
+    def route(uc, pc, size, data):
+        opponents.append(uc.reg_read(UC_ARM_REG_R0))
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    entry = addresses["func_ov029_021729bc"]
+    hook = cpu.hook_add(UC_HOOK_CODE, route, begin=entry, end=entry)
+    try:
+        call("Race_InitOpponents")
+    finally:
+        cpu.hook_del(hook)
+    expect("opponents only", opponents, [RIDER + i * 0x800 for i in (1, 2, 3)])
+    expect("player preserved", (word(0x538), word(0x660)), (7, 1))
+    for i in (1, 2, 3):
+        expect("opponent setup", [word(i * 0x800 + offset) for offset in (0x578, 0x57C, 0x580, 0x584, 0x538, 0x660)],
+               [i, 4, 10 + i, 20 + i, i % 2 or 7, 0])
     store(CONTEXT + 0x4C, 1)
+    store(settings + 4, 0)
 
     def advance(start, end):
         for left in range(start - 1, end - 1, -1):

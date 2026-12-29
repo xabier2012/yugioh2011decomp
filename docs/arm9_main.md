@@ -74,8 +74,10 @@ name also rests on its neighbours or on how it is called. Sorted by address.
 | 0x0203c968 | `MTX_Transpose43` | TwlSDK FX | `(src, dest)`: writes the transposed 3x3 part and zeroes the fourth row of a 12-word destination | likely |
 | 0x0203d0d4 | `MTX_LookAt` | TwlSDK FX | `(camPos, camUp, target, mtx)`: normalizes `camPos - target`, gets the other two axes with cross products, and stores the three as columns with minus their dot products with `camPos` in the fourth row | verified |
 | 0x0203d604 | `MTX_PerspectiveW` | TwlSDK FX | `(fovySin, fovyCos, aspect, near, far, scaleW, mtx)`: fills a 4x4 projection matrix through the hardware divider, with `-scaleW` at [2][3]. Called by `G3i_PerspectiveW_` | likely |
+| 0x0203d964 | `FX_Div` | TwlSDK FX | Signed division with the numerator in the high word and divider mode 1. Uses the same rounded Q12 result as `FX_Inv`. | verified behavior, likely API name |
 | 0x0203d974 | `FX_Inv` | TwlSDK FX | 0x0203da3c sets up signed division of 2^44 by a 20.12 argument. 0x0203da08 waits for the divider and returns the quotient rounded down after adding 0x80000 and shifting right 20 bits. | verified behavior, likely API name |
 | 0x0203ddc8 | `VEC_Fx16Normalize` | TwlSDK FX | `(src, dest)`: squares and adds three 16-bit components, and scales them by the inverse square root (hardware divider and square root) | verified |
+| 0x0203e15c | `FX_Mul` | TwlSDK FX | Signed long multiply, add 0x800 and shift right by 12. The [race gauge](../src/ov029/race_gauge.c) scales a Q12 fraction by 37. | verified behavior, likely API name |
 | 0x0203e1d0, 0x0203e1dc | `NNS_G2dGetUnpackedAnimBank`, `NNS_G2dGetUnpackedMCAnimBank` | NitroSystem G2D | Both jump to 0x0203e194. It finds [KNBA](formats/nanr.md#verified-byyp-layout), resolves the sequence, frame and value tables and also handles [NMAR](formats/multicell.md#nmar). | verified behavior, likely API names |
 | 0x0203e328 | `NNS_G2dGetAnimSequenceByIdx` | NitroSystem G2D | Index the array at bank +4 with a 16-byte stride. An index at or beyond the sequence count returns null. | verified behavior, likely API name |
 | 0x0203e36c, 0x0203e46c | `NNS_G2dGetUnpackedCellBank`, `NNS_G2dGetUnpackedMultiCellBank` | NitroSystem G2D | Search for KBEC and KBCM via 0x0203e6d8. Resolve the cell table at payload +4 and, in KBCM, the node table at +8. | verified behavior, likely API names |
@@ -220,11 +222,14 @@ name also rests on its neighbours or on how it is called. Sorted by address.
 | 0x02094cc8, 0x02094cf0 | `strchr`, `strrchr` | MSL | First and last occurrence of a byte; looking for 0 finds the terminator | verified |
 | 0x02094d20 | `strcspn` | MSL | Builds a 256-bit set from the second string and counts the leading bytes of the first that are not in it | verified |
 | 0x02094d9c | `strstr` | MSL | First occurrence of the second string in the first; NULL when there is none | verified |
+| 0x020986ec | `_fflt` | ARM runtime | Signed integer to single precision. Counts leading zeroes to normalize the magnitude, then packs the exponent and sign. | verified |
 | 0x0209877c | `_ll_mod` | ARM runtime | Signed remainder. The RTC caller at 0x0208AAE6 takes seconds within a day using divisor 86,400. | verified |
 | 0x0209878c | `_ll_sdiv` | ARM runtime | Signed quotient. The same caller divides by 86,400 at 0x0208AAFA and passes the day count to `RTC_ConvertDayToDate`. | verified |
 | 0x0209893c | `_ll_udiv` | ARM runtime | Unsigned quotient. The game formatter divides a magnitude by ten at 0x02007BD8. | verified |
 | 0x02098948 | `_ull_mod` | ARM runtime | Unsigned remainder. The library formatter takes a digit at 0x02093820 and the quotient at 0x0209382E. | verified |
 | 0x02098984 | `_ull_mul` | ARM runtime | Low 64 bits of a product. The game formatter multiplies the quotient by ten at 0x02007BE4. See [the symbol choice](#64-bit-integer-arithmetic). | verified operation |
+| 0x02098d94 | `_ffix` | ARM runtime | Single precision to signed integer. Shifts the significand by the exponent and restores the sign after truncation. | verified |
+| 0x020992b4, 0x020994e4 | `_fadd`, `_fsub` | ARM runtime | Single precision addition and subtraction. The signs select the operation on the aligned significands. All four float helpers match [the compiler's calls](../src/ov029/race_gauge.c). | verified |
 
 The three `CARD_` names rest on the calling pattern in `RomFile_Read` (get a lock ID, lock,
 read, unlock, release), which is how a ROM read is done with the SDK, and the `FS_` names on

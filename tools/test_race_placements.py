@@ -104,6 +104,12 @@ def test_life_gauge():
         driver.gauge_width(pixels)
     widths = {0: 14, 8: 13, 9: 13, 10: 13}
     driver.check_impact_gauge(widths, 5)
+    edited = {0: 20, 8: 19, 9: 19, 10: 19}
+    driver.check_impact_gauge(edited, 5, start_life=100)
+    with pytest.raises(SystemExit, match="initial life gauge"):
+        driver.check_impact_gauge(widths, 5, start_life=100)
+    with pytest.raises(SystemExit, match="life gauge at 10"):
+        driver.check_impact_gauge({**edited, 10: 20}, 5, start_life=100)
     driver.check_impact_gauge(widths, 5, 150)
     driver.check_impact_gauge({0: 14, 8: 12, 9: 12, 10: 12}, 5, 15)
     with pytest.raises(SystemExit, match="life gauge at 8"):

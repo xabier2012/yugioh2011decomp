@@ -1594,6 +1594,12 @@ restart, the 24-player bound, masking, ticking, drawing and cell release.
 
 #### Object damage in overlay 29
 
+The [starting life edit](formats/race.md#change-starting-life-on-course-1)
+grows `Race_InitDrivers` by 56 bytes. `Race_InitOpponents` moves from
+0x021660A4 to 0x021660DC, `Race_UpdateLifeGauge` from 0x02166F44 to
+0x02166F7C and `gRaceState` from 0x0218010C to 0x0218014C. The shifted
+gauge runs in the ARM story replay and in the obstacle test in melonDS.
+
 The [shorter protection edit](formats/race.md#change-protection-after-an-obstacle-hit)
 adds eight bytes to `Race_ResolveImpact` and 32 to `Race_HitOtherDriver`.
 The object dispatcher moves from 0x021772DC to 0x02177304 and

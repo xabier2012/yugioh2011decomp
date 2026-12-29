@@ -4,12 +4,29 @@
 #include "fx.h"
 
 typedef struct {
+    /* 0x00 */ s32 unk_00;
+    /* 0x04 */ s32 unk_04;
+    /* 0x08 */ s32 effectEnabled;
+    /* 0x0C */ s32 effectTimer;
+    /* 0x10 */ s32 life;
+    /* 0x14 */ s32 unk_14;
+    /* 0x18 */ s32 unk_18;
+    /* 0x1C */ s32 effectType;
+    /* 0x20 */ u8 unk_20[0xC];
+    /* 0x2C */ s32 unk_2C;
+    /* 0x30 */ u8 unk_30[0x8C - 0x30];
+} RaceDriverSettings;
+
+typedef struct {
     /* 0x00 */ u32 course;
     /* 0x04 */ s32 mode;
     /* 0x08 */ u32 unk_08;
     /* 0x0C */ s32 lapLimit;
     /* 0x10 */ u64 elapsed;
     /* 0x18 */ u64 timeLimit;
+    /* 0x20 */ u8 unk_20[0x78 - 0x20];
+    /* 0x78 */ s32 lineup;
+    /* 0x7C */ RaceDriverSettings drivers[4];
 } RaceSettings;
 
 typedef struct {
@@ -24,8 +41,10 @@ typedef struct {
 } RaceContactTransform;
 
 typedef struct {
-    /* 0x00 */ u8 unk_00[0x3C];
-    /* 0x3C */ RaceContactTransform *contact;
+    /* 0x00 */ void *model;
+    /* 0x04 */ u8 unk_04[0x2C - 4];
+    /* 0x2C */ RaceContactTransform *contact;
+    /* 0x30 */ u8 unk_30[0x10];
 } RaceDriverDisplay;
 
 typedef struct {
@@ -64,10 +83,15 @@ typedef struct {
     /* 0x1CC */ u8 unk_1CC[0x500 - 0x1CC];
     /* 0x500 */ s32 contactOffset;
     /* 0x504 */ s32 secondOffset;
-    /* 0x508 */ u8 unk_508[0x534 - 0x508];
+    /* 0x508 */ u8 unk_508[0x520 - 0x508];
+    /* 0x520 */ s32 unk_520;
+    /* 0x524 */ s32 unk_524;
+    /* 0x528 */ s32 unk_528;
+    /* 0x52C */ s32 unk_52C;
+    /* 0x530 */ s32 maxEffectTimer;
     /* 0x534 */ s32 effectTimer;
     /* 0x538 */ s32 effectType;
-    /* 0x53C */ s32 unk_53C;
+    /* 0x53C */ s32 maxLife;
     /* 0x540 */ s32 life;
     /* 0x544 */ s32 laps;
     /* 0x548 */ u8 unk_548[8];
@@ -77,7 +101,15 @@ typedef struct {
     /* 0x55C */ s32 finishPosition;
     /* 0x560 */ u8 unk_560[0x56C - 0x560];
     /* 0x56C */ RaceDriverFlags flags;
-    /* 0x570 */ u8 unk_570[0x70C - 0x570];
+    /* 0x570 */ s32 unk_570;
+    /* 0x574 */ s32 unk_574;
+    /* 0x578 */ s32 driverIndex;
+    /* 0x57C */ s32 unk_57C;
+    /* 0x580 */ s32 unk_580;
+    /* 0x584 */ s32 unk_584;
+    /* 0x588 */ u8 unk_588[0x660 - 0x588];
+    /* 0x660 */ u32 chosenBranches;
+    /* 0x664 */ u8 unk_664[0x70C - 0x664];
     /* 0x70C */ s32 impactCooldown;
     /* 0x710 */ s32 unk_710;
     /* 0x714 */ s32 contactTimer;
@@ -86,16 +118,20 @@ typedef struct {
     /* 0x750 */ u8 unk_750[0x760 - 0x750];
     /* 0x760 */ u32 crashReported : 1;
     /* 0x764 */ u32 events;
+    /* 0x768 */ u8 unk_768[0x78C - 0x768];
 } RaceDriver;
 
 typedef struct {
     /* 0x0000 */ RaceSettings *settings;
-    /* 0x0004 */ u8 unk_0004[0x58 - 4];
+    /* 0x0004 */ u8 unk_0004[0x4C - 4];
+    /* 0x004C */ s32 driverCount;
+    /* 0x0050 */ u8 unk_0050[8];
     /* 0x0058 */ s32 result;
     /* 0x005C */ u8 unk_005C[0x178 - 0x5C];
-    /* 0x0178 */ RaceDriver *drivers[2];
-    /* 0x0180 */ RaceDriverDisplay display[2];
-    /* 0x0200 */ u8 unk_0200[0x736C - 0x200];
+    /* 0x0178 */ RaceDriver *drivers[4];
+    /* 0x0188 */ u8 unk_0188[8];
+    /* 0x0190 */ RaceDriverDisplay display[4];
+    /* 0x0290 */ u8 unk_0290[0x736C - 0x290];
     /* 0x736C */ s32 positions[2];
 } RaceContext;
 
@@ -105,5 +141,9 @@ typedef struct {
 } RaceState;
 
 extern RaceState gRaceState;
+
+void Race_InitDrivers(void);
+void Race_InitOpponents(void);
+void Race_UpdateLifeGauge(void);
 
 #endif // OV029_RACE_H

@@ -194,7 +194,7 @@ def ticks(seconds):
     return (seconds * 1000 + 9) * 0x82EA // 0xFA00
 
 
-def check_timer(cpu, addr, loaded, config, seconds, *, sweep, short):
+def check_timer(cpu, addr, loaded, config, seconds, *, sweep, short, start_life):
     """Run the linked ov029 setup, limit display and a controlled racing frame."""
     state = addr["gRaceState"]
     size = addr["func_ov029_021681fc"] - addr["Race_CheckFinish"]
@@ -231,7 +231,7 @@ def check_timer(cpu, addr, loaded, config, seconds, *, sweep, short):
 
     # Supply the flag set by the script. Skip resource setup, movement and
     # presentation. The game copies the settings and checks expiry itself.
-    for name in ("OS_GetTick", "Save_GetVariable", "func_ov028_02152a1c",
+    for name in ("OS_GetTick", "Save_GetVariable",
                  "func_ov029_02170f2c", "func_ov029_02163118"):
         entry = addr[name] & ~1
         cpu.hook_add(UC_HOOK_CODE, intercept, name, begin=entry, end=entry)
@@ -245,6 +245,20 @@ def check_timer(cpu, addr, loaded, config, seconds, *, sweep, short):
     store(state + 12, context)
     store(context, options)
     store(context + 0x178, driver)
+    store(context + 0x4C, 1)
+    expect("equipment and lineup", [read(options + 0x8C * i) for i in range(1, 5)], [70, 70, 70, 50])
+    call("Race_InitDrivers")
+    for damage in (0, 5):
+        if damage:
+            cpu.reg_write(UC_ARM_REG_R0, driver)
+            cpu.reg_write(UC_ARM_REG_R1, damage)
+            call("Race_ApplyObjectImpact")
+        life = start_life - damage
+        expect("life and maximum", (read(driver + 0x540), read(driver + 0x53C)), (life, 170))
+        call("Race_UpdateLifeGauge")
+        window = {70: 0x152A, 65: 0x142A, 100: 0x1B2A, 95: 0x1A2A}[life]
+        expect("life window", (read(0x04000040, 2), read(0x04000044, 2)), (window, 0x1217))
+
     store(driver + 0x540, 1)
     store(context + 0x1C, start, 8)
     store(context + 0x170, paused, 8)
@@ -417,6 +431,7 @@ def main():
     edits.add_argument("--limit-rom", type=Path, help="check the seven-second edit from ninja pac")
     edits.add_argument("--victory-rom", type=Path, help="check the write before message 103")
     edits.add_argument("--loss-rom", type=Path, help="check that write with the seven-second timer")
+    parser.add_argument("--start-life", type=int, choices=(70, 100), default=70)
     parser.add_argument("--short-finish", action="store_true", help="expect course 1 to finish at road index 120")
     args = parser.parse_args()
     files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
@@ -434,11 +449,12 @@ def main():
             sweep = args.limit_rom is not None and root == args.links[0] and seconds == 7
 
             def timer(cpu, addresses, loaded, config=config, seconds=seconds, sweep=sweep):
-                check_timer(cpu, addresses, loaded, config, seconds, sweep=sweep, short=args.short_finish)
+                check_timer(cpu, addresses, loaded, config, seconds, sweep=sweep, short=args.short_finish,
+                            start_life=args.start_life)
 
             check_archive(root, settings[race_road.ARCHIVE], first_course=timer)
         print(f"{root} OK: crs01 courses 1 and 2, no and cancel skip the race, return path preserved, "
-              "180 s and 7 s displayed and expired, "
+              f"life {args.start_life} -> {args.start_life - 5}, 180 s and 7 s displayed and expired, "
               f"row 120 {'finishes' if args.short_finish else 'continues'}, story outcomes 1 and 2, "
               "variable 79 changed only before victory line 103")
 

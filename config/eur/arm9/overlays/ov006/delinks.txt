@@ -4,3 +4,7 @@
     .ctor       start:0x021cf1ec end:0x021cf1fc kind:rodata align:4
     .data       start:0x021cf200 end:0x021d4c80 kind:data align:32
     .bss        start:0x021d4c80 end:0x0225b9a0 kind:bss align:32
+
+src/ov006/peer_import.c:
+    complete
+    .text       start:0x02155cf4 end:0x02155e20

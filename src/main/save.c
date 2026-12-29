@@ -3446,8 +3446,6 @@ void SaveEvent_SetFlagB(s32 id) {
 
 #define RECORD(buf) ((SaveRecord2 *)(u32)&(buf))
 
-BOOL func_0205adb0(const void *left, const void *right);
-
 BOOL Save_WriteDownload(DuelistWithDeck *data, u8 tag, u32 mode, BOOL preserve) {
     SaveRecord2 record;
     SaveRecord2 *saved = &record;

@@ -1,0 +1,50 @@
+// Save a remote duelist and deck, keeping the previous result counters.
+#pragma optimize_for_size off
+
+#include "ov006/peer_import.h"
+
+#include "functions.h"
+#include "mi.h"
+#include "save_download.h"
+
+// Reject a different code on the first identity match before copying its counters.
+#define PEER_IMPORT_REQUIRE_SAME_CODE 0
+
+s32 Duelist_ImportPeer(s32 unused, const Duelist *duelist, const NamedDeck *deck, s32 unused3, s32 unused4)
+{
+    u32 identity[3];
+    u8 wins = 0;
+    u8 losses = 0;
+    u8 draws = 0;
+
+    func_0205ad48(SAVE_PROFILE->identitySource, identity);
+    if (func_0205adb0(duelist->identity, identity)) {
+        return -1;
+    }
+
+    DuelistWithDeck record = {0};
+    BOOL isNew = TRUE;
+
+    if (Save_FindDownloadByIdentity(&record, NULL, duelist->identity)) {
+        if (PEER_IMPORT_REQUIRE_SAME_CODE && record.duelist.downloadCode != duelist->downloadCode) {
+            return -1;
+        }
+        wins = record.duelist.resultCounts[0];
+        losses = record.duelist.resultCounts[1];
+        draws = record.duelist.resultCounts[2];
+        isNew = FALSE;
+    }
+    MI_CpuCopy8(duelist, &record.duelist, sizeof(*duelist));
+    MI_CpuCopy8(deck, &record.deck, sizeof(*deck));
+    record.duelist.resultCounts[0] = wins;
+    record.duelist.resultCounts[1] = losses;
+    record.duelist.resultCounts[2] = draws;
+    // The original checks free space twice for an identity it has not seen.
+    if (isNew && (Save_CountAvailableBlocks() < 3 || Save_CountAvailableBlocks() <= 0)) {
+        return -1;
+    }
+    if (Save_WriteDownload(&record, 0, 3, FALSE)) {
+        return 0;
+    }
+    return -1;
+}

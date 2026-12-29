@@ -154,6 +154,11 @@ For [opponent visibility](formats/save.md#hide-marked-opponents), run
 `python tools/check_download_visibility.py build/eur/mod`. Add
 `--hide-marked` only for the edited link. This checks both opponent
 lists, the partner lookup, profile selection and a result reload.
+For [peer imports](formats/save.md#reject-conflicting-peer-imports), run
+`python tools/check_peer_import.py build/eur/mod`. Use `--same-code`
+for the overlay 6 guard or `--separate-coded` for the main result edit.
+The former prevents the third write. The latter preserves both keys
+when the result arrives.
 For [download matching](formats/save.md#keep-coded-downloads-separate),
 use `--keys-only` to skip repeated counter updates. Add `--separate-coded`
 only for the edited link. Include both dialogs for this shared writer.

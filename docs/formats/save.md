@@ -1036,8 +1036,66 @@ replace ID 0. Keep keys distinct when preparing test saves.
 These fixtures use type 3 identities. Bits 11–12 of the first word
 select the type. The comparator at 0x0205ADB0 compares the second word
 for this type, even when the third words differ. The test deliberately
-seeds duplicate keys through `Save_WriteFile`. It does not establish
-whether normal downloads can create duplicates.
+seeds duplicate keys through `Save_WriteFile`. The next check creates
+mixed keys through the peer loop instead.
+
+#### Reject conflicting peer imports
+
+[Overlay 6](../../src/ov006/peer_import.c) looks up the first matching
+identity before calling `Save_WriteDownload` in mode 3. It rejects the
+local identity, copies the peer's duelist and named deck, and replaces
+the received counters with the previous three counts or zeros for a
+new identity. The writer then chooses the destination independently.
+A nonzero code can point to a different record.
+
+Run the [peer check](../../tools/check_peer_import.py) with the original
+settings. Then set `PEER_IMPORT_REQUIRE_SAME_CODE` to 1 in
+`src/ov006/peer_import.c` and rebuild.
+
+```sh
+python tools/check_peer_import.py build/eur
+ninja mod
+python tools/check_peer_import.py build/eur/mod --same-code
+```
+
+With the option enabled, a code mismatch on the first identity match
+returns −1 before copying counters or writing. This includes a change
+between two nonzero codes. Equal codes, including two zeros, still
+allow updates. A code match alone can still replace a different identity
+when the initial lookup finds nothing. This option only affects callers
+of `Duelist_ImportPeer`.
+
+The ARM check starts with an empty download directory. It supplies four
+peer slots to the loop at 0x021640A0. The game skips local slot 2.
+A and B are distinct type 3 identity keys.
+
+| Peer | Code | Key | Original import | With the option |
+| --- | ---: | --- | --- | --- |
+| 0 | 10 | A | Create ID 0 | Create ID 0 |
+| 1 | 0 | B | Create ID 1 | Create ID 1 |
+| 3 | 10 | B | Replace ID 0 by code | Reject the mismatch with ID 1 |
+
+With the original importer, both records now have key B. The overlay 7
+filter shows ID 1. After a supplied win, mode 2 reads ID 1 and writes
+the updated deck and counters to ID 0. With the import guard, ID 0
+still has key A and the win goes to ID 1.
+
+For a separate comparison, restore the import guard to 0 and enable
+only [result separation](#keep-coded-downloads-separate) in main.
+
+```sh
+ninja mod
+python tools/check_peer_import.py build/eur/mod --separate-coded
+```
+
+All three imports succeed in that build. The win goes to ID 1 even
+though the two records share key B. Fresh loads check both records
+before and after the win. Five direct code pairs also check self
+rejection, tags, nonzero counters and the mode 3 expiry. The test
+supplies peer data and skips radio reception and UI. Whether a live
+session can deliver this combination remains open.
+
+Restore both switches to 0 and run `ninja sha1 mod`.
 
 #### Keep coded downloads separate
 

@@ -26,6 +26,7 @@ BOOL func_02011b84(void);
 void Buttons_Update(void);
 // The library writes a twelve-byte identity from the profile block at +0x84.
 void func_0205ad48(const void *source, u32 *identity);
+BOOL func_0205adb0(const void *left, const void *right);
 // Loads an ARM9 overlay through the file reader at 0x02036C3C.
 BOOL func_02036d28(s32 id);
 s32 Duel_FindHandInstance(s32 side, u32 instance);

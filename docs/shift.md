@@ -1578,6 +1578,17 @@ pointer clear. Ten further instruction changes per link tested
 configuration, cancellation, OBJ release, palette upload, animation
 restart, the 24-player bound, masking, ticking, drawing and cell release.
 
+#### Peer imports in overlay 6
+
+The [optional code check](formats/save.md#reject-conflicting-peer-imports)
+grows `Duelist_ImportPeer` from 300 to 328 bytes. Both calls move with
+the following code. The ARM check decodes their destinations and runs
+the loop at 0x021640A0 through the linked import and save functions.
+
+```sh
+python tools/check_peer_import.py build/eur build/eur/shift-ov006
+```
+
 #### Deck checks in overlay 6
 
 Run the [deck replay](../tools/check_deck_limits.py) as part of the transition tests.

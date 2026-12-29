@@ -1,0 +1,58 @@
+"""Controls for the sampled menu indicator and the first unlock save."""
+
+import struct
+import zlib
+
+import check_melonds_menu_save as menu
+import pytest
+from check_melonds_menu_save import check_pulse, check_save
+from check_story_save import DIRECTORIES, PROFILE_SIZE, PROFILES, STORIES
+from PIL import Image
+
+
+@pytest.mark.parametrize(("dim", "peak", "near"), [(False, 0x524F, 0x4E2E), (True, 0x3D87, 0x3966)])
+def test_both_pulse_directions(dim, peak, near):
+    # The peak itself may be between frames.
+    assert check_pulse([0x28C0, near, 0x28C0], dim) == near
+    assert check_pulse([0x28C0, peak, 0x28C0], dim) == peak
+    for samples in ([], [0x28C0], [peak, 0x28C0], [0x28C0, peak], [0x28C0, 0x7FFF, 0x28C0]):
+        with pytest.raises(SystemExit):
+            check_pulse(samples, dim)
+    with pytest.raises(SystemExit):
+        check_pulse([0x28C0, peak, 0x28C0], not dim)
+
+
+def test_save_keeps_story_and_previous_profile():
+    before = bytes(0x10000)
+    saved = bytearray(before)
+    struct.pack_into("<4sI", saved, DIRECTORIES[0], b"FAT_", 2 << 20 | 1 << 27)
+    profile = PROFILES[0]
+    saved[profile:profile + 4] = b"SYS_"
+    end = profile + PROFILE_SIZE - 4
+    struct.pack_into("<I", saved, end, zlib.crc32(saved[profile:end]))
+    check_save(before, saved)
+    for offset in (DIRECTORIES[0] + 7, DIRECTORIES[1], profile + 4, PROFILES[1], *STORIES):
+        corrupt = saved.copy()
+        corrupt[offset] ^= 1
+        with pytest.raises(SystemExit):
+            check_save(before, corrupt)
+
+
+def test_menu_uses_both_screens(monkeypatch, tmp_path):
+    # The lower-screen coordinates include the height of the upper screen.
+    screen = Image.new("RGB", (256, 384), (1, 2, 3))
+    window = Image.new("RGB", (256, 408))
+    window.paste(screen, (0, 24))
+    seen = []
+
+    def window_frames(root, timeout, inspect, *, poll_ms):
+        inspect(None, None, window)
+        return 0x524F
+
+    monkeypatch.setattr(menu, "run_window", window_frames)
+    monkeypatch.setattr(menu.time, "sleep", lambda delay: None)
+    monkeypatch.setattr(menu, "press", lambda user, hwnd, button, duration: seen.append(button))
+    rect = menu.STEPS[0][1]
+    monkeypatch.setattr(menu, "STEPS", [("Continue", rect, zlib.crc32(screen.crop(rect).tobytes()), "A")])
+    assert menu.play(tmp_path, False) == 0x524F
+    assert seen == ["A"]

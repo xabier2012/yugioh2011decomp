@@ -39,9 +39,6 @@ enum {
 
 MainMenuDialog gMainMenuDialog;
 
-void MainMenuDialog_PulseColor(MainMenuDialog *dialog, u16 *dest, const u16 *color);
-void MainMenuDialog_UpdateButtonPalette(MainMenuDialog *dialog, s32 palette, BOOL closing);
-
 BOOL MainMenuDialog_Hide(MainMenuDialog *dialog)
 {
     u32 layers;

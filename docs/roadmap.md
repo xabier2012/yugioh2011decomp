@@ -237,6 +237,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    in overlay 7 and reload two records from a simulated cartridge.
    [Change the main menu limit](formats/save.md#change-only-the-main-menu-limit)
    independently in overlay 18. Check the original limit in the other dialog.
+   [Dim the save background](shift.md#dim-the-main-menu-save-pulse) while
+   keeping the button colors and story data intact on first Continue.
    Trace the live source of the download request and check for duplicate keys.
    [Keep the previous trophy value](arm9_main.md#keep-the-trophy-value-on-a-decline)
    on a decline and check both display engines. Next, recover the

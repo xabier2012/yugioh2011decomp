@@ -206,7 +206,7 @@ data_ov018_0215b8b4 kind:data(any) addr:0x0215b8b4
 data_ov018_0215b8bc kind:data(any) addr:0x0215b8bc
 data_ov018_0215b8c0 kind:data(any) addr:0x0215b8c0
 data_ov018_0215b928 kind:data(any) addr:0x0215b928 ambiguous
-data_ov018_0215bc5c kind:data(any) addr:0x0215bc5c
+@405 kind:data(any) addr:0x0215bc5c local
 data_ov018_0215bc60 kind:data(any) addr:0x0215bc60
 data_ov018_0215bc6c kind:data(any) addr:0x0215bc6c
 data_ov018_0215bc78 kind:data(any) addr:0x0215bc78

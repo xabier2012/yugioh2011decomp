@@ -25,5 +25,7 @@ extern MainMenuDialog gMainMenuDialog;
 BOOL MainMenuDialog_Hide(MainMenuDialog *dialog);
 void MainMenuDialog_SaveVBlank(void);
 BOOL MainMenuDialog_Update(MainMenuDialog *dialog);
+void MainMenuDialog_PulseColor(MainMenuDialog *dialog, u16 *dest, const u16 *color);
+void MainMenuDialog_UpdateButtonPalette(MainMenuDialog *dialog, s32 palette, BOOL closing);
 
 #endif // OV018_MENU_DIALOG_H

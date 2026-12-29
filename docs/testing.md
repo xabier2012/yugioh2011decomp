@@ -124,7 +124,11 @@ Use `--limit 99` for overlay 7 or `--menu-limit 99` for the
 The test reloads both records after normal and interrupted writes to an
 in-memory cartridge. Add `--menu-only` to focus on overlay 18.
 Run `python tools/check_overlay18.py build/eur/mod` for menu input,
-notifications, tutorial prompts and the save indicator.
+notifications, tutorial prompts and the save indicator. For the
+[save pulse](shift.md#dim-the-main-menu-save-pulse) and button colors
+alone, add `--palettes-only`. Use `tools/check_melonds_menu_save.py`
+to sample the background and verify the profile write. Both tools
+accept `--dim-save` for the lower peak.
 For [menu replies](arm9_main.md#ignore-invalid-duel-replies), use
 `python tools/check_link_queue.py build/eur --duel-menu` to skip
 unrelated queue tests. Add `--strict-reply` only on the edited link.

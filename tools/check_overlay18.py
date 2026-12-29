@@ -937,7 +937,7 @@ def check_menu_destination(cpu, addresses, module, call, consume, word, store):
     cpu.mem_unmap(page, 0x1000)
 
 
-def check_menu_link(root):
+def check_menu_link(root, *, palettes_only=False, dim=False):
     """Start at the menu entry with the setup name and a pending profile save."""
     rom = (root / "yugioh2011_eur.nds").read_bytes()
     table = overlays(rom)
@@ -945,6 +945,9 @@ def check_menu_link(root):
     cpu, addr = machine.cpu, machine.addr
     for module in ("ov001", "ov018"):
         cpu.mem_write(table[module][1], (root / f"build/arm9_{module}.bin").read_bytes())
+    if palettes_only:
+        check_save_indicator(machine, dim)
+        return
     game = addr["gGameState"]
     profile = addr["gSaveProfile"]
     cpu.mem_write(game, struct.pack("<I", addr["func_ov018_0214e104"]))
@@ -961,21 +964,67 @@ def check_menu_link(root):
         if name.endswith(".lz5bg")
     }
     check_overlay18_menu(cpu, addr, messages, graphics, table["ov001"][1] - 0x02000000)
-    check_save_indicator(machine)
+    check_save_indicator(machine, dim)
 
 
-def check_save_indicator(machine):
+def check_buttons(machine):
+    """The button colors use the game clock, independently of the save pulse."""
+    cpu = machine.cpu
+    clock = machine.addr["gGameState"] + 0x38
+    dialog = machine.addr["gMainMenuDialog"]
+    before = cpu.mem_read(dialog, 0x34)
+    for bank in (2, 5):
+        for tick in range(33):
+            cpu.mem_write(clock, struct.pack("<I", tick))
+            for closing in (False, True):
+                expected = bytearray(b"\xA5" * 512)
+                cpu.mem_write(0x05000600, bytes(expected))
+                machine.call("MainMenuDialog_UpdateButtonPalette", dialog, bank, int(closing), thumb=False)
+                phase = 0 if closing else min(tick, 32 - tick)
+                for index, base in ((1, 15), (15, 31)):
+                    shade = base + (31 - base) * phase // 16
+                    color = 31 * phase // 16 | shade << 5 | shade << 10
+                    struct.pack_into("<H", expected, bank * 32 + index * 2, color)
+                if cpu.mem_read(0x05000600, 512) != expected:
+                    raise SystemExit(f"button palette {bank}, tick {tick}, closing {closing}")
+    if cpu.mem_read(dialog, 0x34) != before:
+        raise SystemExit("button palette wrote to the dialog")
+
+
+def check_pulse_inputs(machine, dim):
+    """Test different source colors and a full counter past the first period."""
+    cpu = machine.cpu
+    dialog = machine.addr["gMainMenuDialog"]
+    source, dest = 0x05000400, 0x05000420
+    for color, peak in ((0xFFFF, 0x7FFF), (0x7BDE, 0x7BDE), (0x8000, 0x1CE7 if dim else 0x3DEF)):
+        data = bytearray(b"\xA5" * 0x34)
+        struct.pack_into("<I", data, 0x24, 95)
+        cpu.mem_write(dialog, bytes(data))
+        cpu.mem_write(source, struct.pack("<H", color))
+        cpu.mem_write(dest - 2, b"\xA5" * 6)
+        machine.call("MainMenuDialog_PulseColor", dialog, dest, source, thumb=False)
+        struct.pack_into("<I", data, 0x24, 96)
+        if cpu.mem_read(dialog, 0x34) != data or cpu.mem_read(source, 2) != struct.pack("<H", color):
+            raise SystemExit("pulse changed the source, dialog or full counter")
+        if cpu.mem_read(dest - 2, 6) != struct.pack("<3H", 0xA5A5, peak, 0xA5A5):
+            raise SystemExit(f"pulse peak or adjacent color for {color:#06x}")
+
+
+def check_save_indicator(machine, dim):
     """Drive the installed callback directly, once per simulated VBlank."""
     cpu = machine.cpu
     dialog = machine.addr["gMainMenuDialog"]
     cpu.mem_map(0x05000000, 0x1000)
+    check_buttons(machine)
+    check_pulse_inputs(machine, dim)
+    steps = (7, 6, 5) if dim else (15, 12, 10)
     cpu.mem_write(0x050004A2, b"\xA5" * 6)
     cpu.mem_write(dialog, bytes(0x34))
     for tick in range(1, 65):
         machine.call("MainMenuDialog_SaveVBlank", thumb=False)
         amplitude = min(tick, 64 - tick)
         color = sum((base + amplitude * step // 32) << shift
-                    for base, step, shift in ((0, 15, 0), (6, 12, 5), (10, 10, 10)))
+                    for base, step, shift in zip((0, 6, 10), steps, (0, 5, 10)))
         expected = struct.pack("<3H", 0xA5A5, color, 0xA5A5)
         if cpu.mem_read(0x050004A2, 6) != expected:
             raise SystemExit(f"unexpected save indicator or adjacent color at tick {tick}")
@@ -1003,6 +1052,11 @@ def check_save_indicator(machine):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
-    for link in parser.parse_args().links:
-        check_menu_link(link)
-        print(f"{link} OK: menu, notifications, tutorial prompts and 64 save indicator updates")
+    parser.add_argument("--palettes-only", action="store_true", help="skip the full menu navigation replay")
+    parser.add_argument("--dim-save", action="store_true", help="expect SAVE_PULSE_SHIFT 2 instead of 1")
+    args = parser.parse_args()
+    for link in args.links:
+        check_menu_link(link, palettes_only=args.palettes_only, dim=args.dim_save)
+        menu = "" if args.palettes_only else "menu, notifications, tutorial prompts, "
+        peak = "0x3D87" if args.dim_save else "0x524F"
+        print(f"{link} OK: {menu}button palettes and 64 save indicator updates, peak {peak}")

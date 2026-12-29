@@ -2121,6 +2121,23 @@ field offsets as addends on all six loads.
 The main BSS layout stays the same. The dialog clears the pending
 request before testing the result or attempting to read a download.
 
+## Overlay 18 dialog palette indices
+
+The load at 0x02157710 points at two halfwords, 1 and 15, used by
+`MainMenuDialog_UpdateButtonPalette`. The next symbol starts at
+0x0215BC60. Assign 0x0215BC5C–0x0215BC60 in `.rodata` to
+[menu_palette.c](../src/ov018/menu_palette.c) with the two contiguous
+ARM functions at 0x021575BC–0x02157838. The preceding text gap stays
+in the original object.
+
+In `config/eur/arm9/overlays/ov018/symbols.txt`, replace
+`data_ov018_0215bc5c` with the compiler's local initializer name
+`@405` and mark the symbol `local`. This is an anonymous array
+initializer, outside the C identifier syntax of `rename_symbol.py`.
+Check the emitted name with
+`python tools/mwcc_scan.py src/ov018/menu_palette.c MainMenuDialog_UpdateButtonPalette --show dsi/1.2p1`
+and verify the local symbol and existing relocation with `ninja check`.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

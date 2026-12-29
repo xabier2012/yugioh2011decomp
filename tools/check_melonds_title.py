@@ -355,7 +355,7 @@ def find_window(user, desktop, pid):
     return found[0] if found else None
 
 
-def run_window(root, seconds, inspect):
+def run_window(root, seconds, inspect, *, poll_ms=120):
     """Pass native frames to inspect until it returns a result or the timeout expires."""
     user = ct.WinDLL("user32", use_last_error=True)
     kernel = ct.WinDLL("kernel32", use_last_error=True)
@@ -379,7 +379,7 @@ def run_window(root, seconds, inspect):
         try:
             deadline = time.monotonic() + seconds
             while time.monotonic() < deadline:
-                if kernel.WaitForSingleObject(process, 120) != 258:  # WAIT_TIMEOUT
+                if kernel.WaitForSingleObject(process, poll_ms) != 258:  # WAIT_TIMEOUT
                     code = wt.DWORD()
                     kernel.GetExitCodeProcess(process, ct.byref(code))
                     raise SystemExit(f"melonDS exited early ({code.value:#x})")

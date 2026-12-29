@@ -1017,6 +1017,52 @@ graphics and text drawing, audio, some menu helpers, unrelated reward
 checks, resource releases and cartridge writes. It checks neither the
 displayed image nor save persistence.
 
+#### Dim the main menu save pulse
+
+The background behind “Saving Data...” on the lower screen changes
+color while the menu commits profile unlocks. In
+[menu_palette.c](../src/ov018/menu_palette.c), change
+`SAVE_PULSE_SHIFT` from 1 to 2. Keep the 64-update period, the base
+color in [menu_dialog.c](../src/ov018/menu_dialog.c) and the separate
+button animation unchanged.
+
+```sh
+ninja mod
+python tools/check_overlay18.py build/eur/mod --palettes-only --dim-save
+python tools/check_melonds_menu_save.py C:/tools/melonDS.exe build/eur/mod --dim-save
+```
+
+For each RGB555 channel, the pulse covers half the remaining distance
+to white, or a quarter with the edit. Round that distance down before
+scaling by the phase. Only six shifts in overlay 18 change, one per
+channel on each half of the cycle.
+
+| Callback count | Original | Dimmed |
+| --- | --- | --- |
+| 31 and 33 | `0x4E2E` | `0x3966` |
+| 32 | `0x524F` | `0x3D87` |
+| 64 | `0x28C0` | `0x28C0` |
+
+The ARM check calls the linked VBlank handler directly. It compares
+every step and both neighbors of palette entry 0x52, tests other
+source colors and checks that the counter keeps increasing past 64.
+The buttons use the low five bits of the word at `gGameState + 0x38`.
+Their two colors brighten over 16 ticks and return over 16 more.
+Closing restores the original colors immediately. The test checks
+bank 2 and a second bank, including untouched entries.
+
+The [melonDS check](../tools/check_melonds_menu_save.py) creates a
+temporary English save, selects Continue and dismisses the unlock
+notices. It identifies the stationary text outline and samples the
+background as it brightens and fades. Sampling can miss the exact
+peak. Once Story is selected, it checks the new profile and directory
+and verifies that the story and previous copies are intact. The test
+stops before entering Story. The credits use a separate indicator.
+
+Restore `SAVE_PULSE_SHIFT` to 1, run `ninja mod sha1` and repeat both
+commands without `--dim-save`. The original control must reject
+the dimmed build and vice versa.
+
 #### Main menu submenus
 
 The eight grid rows at 0x0215C5B0 have a 20-byte stride. Rows 1–6

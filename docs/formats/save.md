@@ -1251,8 +1251,9 @@ allow updates. A code match alone can still replace a different identity
 when the initial lookup finds nothing. This option only affects callers
 of `Duelist_ImportPeer`.
 
-The ARM check starts with an empty download directory. It supplies four
-peer slots to the loop at 0x021640A0. The game skips local slot 2.
+The ARM check starts with an empty download directory. It decodes four
+supplied profiles and supplies their decks separately. The import loop
+at 0x021640A0 skips local slot 2.
 A and B are distinct type 3 identity keys.
 
 | Peer | Code | Key | Original import | With the option |
@@ -1282,6 +1283,41 @@ supplies peer data and skips radio reception and UI. Whether a live
 session can deliver this combination remains open.
 
 Restore both switches to 0 and run `ninja sha1 mod`.
+
+#### Protect the owner of a peer code
+
+Suppose ID 0 holds code 10 for A and a new peer B sends code 10.
+The identity check above finds no B. The writer would replace A and
+reset the counters. To keep A, set `PEER_IMPORT_PROTECT_CODE_OWNER`
+to 1 in [peer_import.c](../../src/ov006/peer_import.c).
+
+```sh
+ninja mod
+python tools/check_peer_import.py build/eur/mod --protect-owner
+```
+
+For a nonzero code, the importer now checks the first readable record
+with that code, the same one the writer would replace. If the identities
+differ, it returns −1 and leaves the cartridge unchanged. This also
+protects A when a second record already contains 10/B. A zero code
+still uses the identity lookup. To reject code changes for an existing
+identity as well, enable both guards and pass both `--protect-owner`
+and `--same-code`. Restore both definitions to 0 and run `ninja sha1 mod`.
+
+The [ARM test](../../tools/check_peer_import.py) distinguishes two paths.
+
+- [Local setup](../../src/ov006/peer_setup.c) waits for a positive
+  connection result. It prepares slot 0 or 1 and sends a profile with
+  code zero. The test supplies connection replies, intercepts player
+  setup and captures the send with no saved limit list.
+- The four-slot sender at 0x02158458 also builds a zero code. The test
+  keeps its message framing and supplies four 100-byte profiles to
+  `Link_Receive`. The receiver at 0x0215A350 copies byte 0x34 of each
+  message to offset 0x33 of the corresponding duelist. The guard keeps
+  A at ID 0 and B at ID 1 through the win and reload.
+
+These tests simulate radio traffic. The nonzero codes are test inputs.
+Whether a live peer sends them remains open.
 
 #### Keep coded downloads separate
 

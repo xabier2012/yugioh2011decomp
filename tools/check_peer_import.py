@@ -22,6 +22,9 @@ from check_shift import destination, overlays
 from check_story_save import ARGUMENT
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
+    UC_ARM_REG_LR,
+    UC_ARM_REG_PC,
+    UC_ARM_REG_R0,
     UC_ARM_REG_R7,
     UC_ARM_REG_R8,
     UC_ARM_REG_R9,
@@ -53,13 +56,118 @@ def imported(slot, source, counts=(0, 0, 0), tag=0):
     return bytes(image)
 
 
-def check_loop(root, table, strict, separate):
+def check_local(root, table):
+    """Exercise the separate local setup callback with the connection state supplied."""
+    with ExitStack() as hooks:
+        save = cartridge(root, hooks)
+        load_overlay(root, table, save, "ov006")
+        cpu, addr = save.cpu, save.addr
+        duelists = addr["data_ov006_02255978"]
+        decks = addr["data_ov006_02255b08"]
+        expect("setup callback", save.word(addr["data_ov006_021d0d90"]), addr["Duelist_PrepareLocalPeer"])
+        events = []
+
+        def intercept(cpu, pc, size, name):
+            arg = cpu.reg_read(UC_ARM_REG_R0)
+            if name == "DuelSetup_SetPlayer":
+                events.append(("setup", arg))
+            elif name == "Link_Send":
+                peer, kind, buf, size = (cpu.reg_read(reg) for reg in ARGS)
+                expect("local destination", (peer, kind), (4, 2))
+                events.append(("send", bytes(cpu.mem_read(buf, size))))
+            cpu.reg_write(UC_ARM_REG_R0, replies.get(name, 0))
+            cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+        for name in ("func_020101f8", "func_02011b08", "DuelSetup_SetPlayer", "Link_Send"):
+            pc = addr[name]
+            hook = cpu.hook_add(UC_HOOK_CODE, intercept, name, begin=pc, end=pc)
+            hooks.callback(cpu.hook_del, hook)
+        for ready, role, slot in ((0, 0, None), (1, 0, 1), (1, 1, 0)):
+            replies = {"func_020101f8": ready, "func_02011b08": role}
+            events.clear()
+            cpu.mem_write(ARGUMENT, bytes(0x4C))
+            cpu.mem_write(save.profile + 0xE0, b"\x51")
+            cpu.mem_write(duelists, b"\xcc" * (4 * DUELIST))
+            cpu.mem_write(decks, b"\xcc" * (4 * DECK))
+            expect("setup return", save.call("Duelist_PrepareLocalPeer", ARGUMENT, thumb=False), 1)
+            expect("setup events", [e[0] for e in events], [] if not ready else ["setup", "send"])
+            if ready:
+                expect("configured slot", events[0][1], slot)
+                packet = events[1][1]
+                expect("local profile field and code", packet[0x33:0x35], b"\x51\0")
+                expect("no saved limit list", save.word(ARGUMENT + 0x44) & 0xFFFF, 0xFFFF)
+            expect("local slot", save.word(ARGUMENT + 0x10), slot or 0)
+            step = cpu.mem_read(addr["data_ov006_021d0da8"], 8) if ready else bytes(8)
+            expect("next step", cpu.mem_read(ARGUMENT + 0x38, 8), step)
+            for i in range(4):
+                profile = cpu.mem_read(duelists + i * DUELIST, DUELIST)
+                deck = cpu.mem_read(decks + i * DECK, DECK)
+                if i == slot:
+                    expect("local field and code", profile[0x32:0x34], b"\x51\0")
+                    expect("deck copied", deck[0], 0)
+                else:
+                    expect("untouched profile", profile, b"\xcc" * DUELIST)
+                    expect("untouched deck", deck, b"\xcc" * DECK)
+
+
+def receive_peers(save, peers):
+    """Use a local message as the envelope for supplied peer profiles. Supply decks separately."""
+    cpu, addr = save.cpu, save.addr
+    messages = []
+    received = []
+    duelists = addr["data_ov006_02255978"]
+    decks = addr["data_ov006_02255b08"]
+    save.store(ARGUMENT + 8, 4)
+    save.store(ARGUMENT + 0x44, 3)
+    cpu.mem_write(duelists, bytes(4 * DUELIST))
+
+    def radio(cpu, pc, size, name):
+        peer, kind, buf, length = (cpu.reg_read(reg) for reg in ARGS)
+        result = 1
+        if name == "Link_Send":
+            expect("outgoing message", (peer, kind, length), (3, 2, 103))
+            messages.append(bytes(cpu.mem_read(buf, length)))
+        elif name == "Link_Receive":
+            expect("incoming request", (peer, kind, length), (len(received), 2, 1024))
+            received.append(peer)
+            packet = messages[0][:1] + peers[peer][DATA:DATA + DUELIST] + messages[0][-2:]
+            cpu.mem_write(buf, packet)
+            result = len(packet)
+        cpu.reg_write(UC_ARM_REG_R0, result)
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    with ExitStack() as hooks:
+        for name in ("Link_Send", "Link_Receive", "func_ov006_02156ac4"):
+            pc = addr[name]
+            hook = cpu.hook_add(UC_HOOK_CODE, radio, name, begin=pc, end=pc)
+            hooks.callback(cpu.hook_del, hook)
+        cpu.mem_write(save.profile + 0xE0, b"\x51")
+        expect("send profile", save.call("func_ov006_02158458", ARGUMENT, thumb=False), 1)
+        expect("sent profiles", len(messages), 1)
+        packet = messages[0]
+        expect("message framing", packet[:1] + packet[-2:], b"\x80\xe4\x02")
+        expect("local field and code", packet[0x33:0x35], b"\x51\0")
+        expect("receive profiles", save.call("func_ov006_0215a350", ARGUMENT, thumb=False), 1)
+        expect("received slots", received, list(range(4)))
+
+    decoded = []
+    for i, peer in enumerate(peers):
+        profile = bytearray(peer[DATA:DATA + DUELIST])
+        profile[0x27] = 0  # The receiver skips this byte in the cleared destination.
+        expect(f"received profile {i}", cpu.mem_read(duelists + i * DUELIST, DUELIST), profile)
+        cpu.mem_write(decks + i * DECK, peer[DATA + DUELIST:TAG])
+        decoded.append(peer[:DATA] + profile + peer[DATA + DUELIST:])
+    return decoded
+
+
+def check_loop(root, table, strict, separate, protect):
+    reject = strict or protect
     with ExitStack() as hooks:
         save = cartridge(root, hooks)
         cpu, addr = save.cpu, save.addr
         load_overlay(root, table, save, "ov006")
         seed(save, [])
-        expect("import size", addr["func_ov006_02155e20"] - addr[IMPORT], 0x148 if strict else 0x12C)
+        expect("import size", addr["func_ov006_02155e20"] - addr[IMPORT], 0x12C + 28 * strict + 68 * protect)
         loop = addr["func_ov006_02164020"]
         for pc in (addr["func_ov006_0215dba8"] + 0x2B8, loop + 0xB4):
             expect("peer call", destination("arm_call", pc, save.word(pc)), addr[IMPORT])
@@ -72,9 +180,7 @@ def check_loop(root, table, strict, separate):
         ]
         duelists = addr["data_ov006_02255978"]
         decks = addr["data_ov006_02255b08"]
-        for i, peer in enumerate(peers):
-            cpu.mem_write(duelists + i * DUELIST, peer[DATA:DATA + DUELIST])
-            cpu.mem_write(decks + i * DECK, peer[DATA + DUELIST:TAG])
+        peers = receive_peers(save, peers)
 
         calls = []
 
@@ -98,11 +204,11 @@ def check_loop(root, table, strict, separate):
         expected = []
         for i in (0, 1, 3):
             expected.append((IMPORT, (duelists + i * DUELIST, decks + i * DECK)))
-            if i != 3 or not strict:
+            if i != 3 or not reject:
                 expected.append(("Save_WriteDownload", (0, 3, 0)))
         expect("loop calls", calls, expected)
-        records = [imported(0, peers[0 if strict else 3]), imported(1, peers[1])]
-        generation = 3 if strict else 4
+        records = [imported(0, peers[0 if reject else 3]), imported(1, peers[1])]
+        generation = 3 if reject else 4
         reload_records(root, save.backup, records, generation)
 
         # The result dialog reads ID 1, but the writer searches again.
@@ -110,13 +216,41 @@ def check_loop(root, table, strict, separate):
         request_download(save, 0x2001, [(1, records[1])])
         resolve(save, 1, 7, 1)
         expect("result write", calls[len(expected):], [("Save_WriteDownload", (0, 2, 0))])
-        target = int(strict or separate)
+        target = int(reject or separate)
         update = bytearray(records[target])
         update[DATA:TAG] = records[1][DATA:TAG]
         update[COUNTS] += 1
         records[target] = bytes(update)
         reload_records(root, save.backup, records, generation + 2)
         print(f"{root} peer loop: {generation - 1} writes, two records, win saved to ID {target}")
+
+
+def check_owner(root, table, protect, code, *, duplicate=False):
+    """The first coded destination can differ from the first matching identity."""
+    with ExitStack() as hooks:
+        save = cartridge(root, hooks)
+        load_overlay(root, table, save, "ov006")
+        records = [record(0, code, 123, (8, 9, 10))]
+        if duplicate:
+            records.append(record(1, code, 789, (5, 6, 7)))
+        seed(save, records)
+        before = save.backup.copy()
+        incoming = record(1, code, 789, (98, 99, 254))
+        save.cpu.mem_write(ARGUMENT, incoming[DATA:TAG])
+        result = save.call(IMPORT, 0, ARGUMENT, ARGUMENT + DUELIST, 0, thumb=False)
+        generation = 1 + len(records)
+        if protect and code:
+            expect("different code owner", result, 0xFFFFFFFF)
+            expect("owner rejection leaves save intact", save.backup == before, True)
+        else:
+            expect("different identities", result, 0)
+            generation += 1
+            if code:
+                counts = (5, 6, 7) if duplicate else (0, 0, 0)
+                records[0] = imported(0, incoming, counts, records[0][TAG])
+            else:
+                records.append(imported(1, incoming))
+        reload_records(root, save.backup, records, generation)
 
 
 def check_pair(root, table, strict, old, new):
@@ -151,12 +285,17 @@ def check_pair(root, table, strict, old, new):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
+    parser.add_argument("--protect-owner", action="store_true", help="reject a code owned by another identity")
     parser.add_argument("--same-code", action="store_true", help="expect rejection of mismatched peer codes")
     parser.add_argument("--separate-coded", action="store_true", help="expect separate mode 2 result keys")
     args = parser.parse_args()
     for link in args.links:
         table = overlays((link / "yugioh2011_eur.nds").read_bytes())
-        check_loop(link, table, args.same_code, args.separate_coded)
+        check_local(link, table)
+        check_owner(link, table, args.protect_owner, 10)
+        check_owner(link, table, args.protect_owner, 10, duplicate=True)
+        check_owner(link, table, args.protect_owner, 0)
+        check_loop(link, table, args.same_code, args.separate_coded, args.protect_owner)
         for old, new in ((10, 0), (0, 10), (10, 20), (10, 10), (0, 0)):
             check_pair(link, table, args.same_code, old, new)
-        print(f"{link} OK: own identity, five code pairs, counters, tags, expiry and reload")
+        print(f"{link} OK: local setup, profiles, code owners, self, five code pairs, counters, tags, expiry and reload")

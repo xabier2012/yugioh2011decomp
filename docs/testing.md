@@ -181,9 +181,11 @@ signature, queue limits and the uncoded mode 1 writer.
 
 For [peer imports](formats/save.md#reject-conflicting-peer-imports), run
 `python tools/check_peer_import.py build/eur/mod`. Use `--same-code`
-for the overlay 6 guard or `--separate-coded` for the main result edit.
-The former prevents the third write. The latter preserves both keys
-when the result arrives.
+for a mismatch on identity lookup and `--protect-owner` for a
+[collision on code lookup](formats/save.md#protect-the-owner-of-a-peer-code).
+Either prevents the third write in the four-slot case. Use both flags
+if both guards are enabled. Use `--separate-coded` for the main result
+edit. That edit changes where the win goes after all three imports.
 For [download matching](formats/save.md#keep-coded-downloads-separate),
 use `--keys-only` to skip repeated counter updates. Add `--separate-coded`
 only for the edited link. Include both dialogs for this shared writer.

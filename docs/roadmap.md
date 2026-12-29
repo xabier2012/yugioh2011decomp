@@ -258,9 +258,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    Up reaches index 31 with 32 supplied records. Check what occupies the
    memory after the map and whether a live list ever fills all 32 rows.
    [Reject conflicting peer imports](formats/save.md#reject-conflicting-peer-imports)
-   in overlay 6. The four-slot loop can create mixed keys from supplied
-   peer data. Check the source of the incoming codes in a live session
-   and trace the result request into overlay 18.
+   or [protect a code owner](formats/save.md#protect-the-owner-of-a-peer-code)
+   in overlay 6. The local profile sends zero. The receiver accepts a
+   supplied nonzero code. Check live traffic and trace the result
+   request into overlay 18.
    [Keep the previous trophy value](arm9_main.md#keep-the-trophy-value-on-a-decline)
    on a decline and check both display engines. Next, recover the
    inner queue reader and check the rematch prompt, trophy digits and

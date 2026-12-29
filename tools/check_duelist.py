@@ -28,7 +28,7 @@ GUARD = b"\xA5" * 8
 PLAYER_CALLS = (
     ("func_ov006_02158458", 0x24), ("func_ov006_02158500", 0x28),
     ("func_ov006_0215868c", 0x50), ("func_ov006_0215b744", 0x68),
-    ("func_ov006_0215cdf4", 0x24), ("func_ov006_0215cfe0", 0x3C),
+    ("func_ov006_0215cdf4", 0x24), ("Duelist_PrepareLocalPeer", 0x3C),
 )
 
 

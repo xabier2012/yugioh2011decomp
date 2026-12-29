@@ -10,6 +10,9 @@
 // Reject a different code on the first identity match before copying its counters.
 #define PEER_IMPORT_REQUIRE_SAME_CODE 0
 
+// Protect the first record the mode 3 writer would replace by nonzero code.
+#define PEER_IMPORT_PROTECT_CODE_OWNER 0
+
 s32 Duelist_ImportPeer(s32 unused, const Duelist *duelist, const NamedDeck *deck, s32 unused3, s32 unused4)
 {
     u32 identity[3];
@@ -25,6 +28,11 @@ s32 Duelist_ImportPeer(s32 unused, const Duelist *duelist, const NamedDeck *deck
     DuelistWithDeck record = {0};
     BOOL isNew = TRUE;
 
+    if (PEER_IMPORT_PROTECT_CODE_OWNER && duelist->downloadCode != 0 &&
+        Save_FindDownloadByCode(&record, NULL, duelist->downloadCode) &&
+        !func_0205adb0(record.duelist.identity, duelist->identity)) {
+        return -1;
+    }
     if (Save_FindDownloadByIdentity(&record, NULL, duelist->identity)) {
         if (PEER_IMPORT_REQUIRE_SAME_CODE && record.duelist.downloadCode != duelist->downloadCode) {
             return -1;

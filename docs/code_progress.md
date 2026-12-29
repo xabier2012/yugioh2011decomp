@@ -2073,6 +2073,23 @@ Slot 11 holds a shared list. Only its list head is identified here.
 [Spirit Reaper check](shift.md#ignore-opposing-monster-effects-for-spirit-reaper)
 uses the value to distinguish two instances of the same source.
 
+## Field links
+
+[Duel_HasFieldLink](../src/ov003/duel_field_link.c) links at 0x021A0BC8
+in overlay 3. All 124 bytes match, including references to
+`gDuelState + 0x3E` and the effect nodes. Seven calls use this reader.
+It walks the target's list for a packed source (side in the low byte,
+zone in the high byte). Kinds 10–15 count as links. Kinds 6 and 7 need
+the low flag bit set.
+
+Call of the Haunted in zone 5 on side 0 queues command 53 with key
+0x0500 and effect 0x17 on the revived monster. This gives kind 7 and
+flags 1. The [removal table](../src/ov003/duel_linked_removal.c)
+contains 40 signed halfwords at 0x0226E940. Its only direct reference
+is at 0x021CB634. With `shift-ov003` the table moves to 0x0226E980.
+The [removal example](shift.md#keep-the-monster-when-call-leaves-the-field)
+changes one direction of the link without changing the reader.
+
 ## Target reactions
 
 The loop at 0x021A16E0 calls [Duel_IsTargetReaction](../src/ov003/duel_target_reaction.c)

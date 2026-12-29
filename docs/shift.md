@@ -7470,10 +7470,56 @@ The test then calls the effect's resolution callback and polls the
 summon between duel updates. Events 26 and 57 must move that same
 instance to zone 0. The game removes it from the graveyard and leaves
 both existing monsters in place. The test supplies the dispatch
-stages. It does not activate a trap from the field, check its ongoing
-link to the monster or play a live duel.
+stages. A [separate check](#keep-the-monster-when-call-leaves-the-field)
+covers the trap link. Live activation remains untested.
 
 Restore both C files, run `ninja sha1 mod` and repeat the first check.
+
+#### Keep the monster when Call leaves the field
+
+To let a revived monster stay when Call of the Haunted goes to the
+graveyard, edit [duel_linked_removal.c](../src/ov003/duel_linked_removal.c).
+This is a change to the removal rule. The game still establishes the
+link after the summon.
+
+First run the control with the original list.
+
+```sh
+ninja mod
+python tools/check_revival_link.py build/eur/mod
+```
+
+Replace the **fifth entry** `CALL_OF_THE_HAUNTED` with a second
+`0x1366`. Leave the definition at the top alone. The code searches
+40 sorted IDs. Repeating the preceding value removes 0x137D from the
+search without adding another card or changing the table size.
+
+```sh
+ninja mod
+python tools/check_revival_link.py build/eur/mod --keep-monster
+```
+
+| First card sent to the graveyard | Original result | Edited result |
+| --- | --- | --- |
+| Call of the Haunted | Call, then Saber Beetle | Only Call. Saber Beetle stays on the field. |
+| Saber Beetle | Saber Beetle, then Call | Saber Beetle, then Call |
+
+The [ARM test](../tools/check_revival_link.py) runs each direction
+through both the destruction and send-to-graveyard helpers. In this
+position they produce the same moves. The final field check also
+confirms that the surviving monster has no remaining link. The edit
+changes one byte at 0x0226E948 on the regular layout.
+
+The test prepares a pending effect, puts Saber Beetle in the graveyard
+and uses a spare deck instance for Call in zone 5. It supplies the
+target, then runs the [summon](#follow-the-revival-through-placement)
+and checks the [link](code_progress.md#field-links) on the monster in
+zone 0. Another copy of Call in the same slot cannot stand in for the
+original instance. Monster Reborn places the monster without the link.
+These tests do not cover manual activation or other ways to leave
+the field, such as a return to the hand.
+
+Restore the fifth entry and run `ninja sha1 mod`.
 
 #### Prefer Grasschopper for Call of the Haunted
 

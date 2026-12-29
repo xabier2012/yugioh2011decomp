@@ -358,6 +358,10 @@ Use `--bonus 50` or `--bonus 51` only with the corresponding score edit.
 Add `--resolve` to [check placement](shift.md#follow-the-revival-through-placement)
 after the prediction. This also runs the selection checks, so one
 invocation per affected build covers both.
+For [Call's link and removal rule](shift.md#keep-the-monster-when-call-leaves-the-field),
+use `python tools/check_revival_link.py build/eur/mod` and add
+`--keep-monster` only after editing the table. Use `build/eur/shift-ov003`
+to check the original table at its displaced address.
 
 For the [AI revival preview](shift.md#skip-one-revival-in-the-ai-preview),
 run `python tools/check_field_preview.py build/eur/mod`. Add

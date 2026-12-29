@@ -981,7 +981,7 @@ func_ov003_021a09f4 kind:function(thumb,size=0x58) addr:0x021a09f4
 func_ov003_021a0a4c kind:function(thumb,size=0xac) addr:0x021a0a4c
 func_ov003_021a0af8 kind:function(thumb,size=0x70) addr:0x021a0af8
 func_ov003_021a0b68 kind:function(thumb,size=0x60) addr:0x021a0b68
-func_ov003_021a0bc8 kind:function(thumb,size=0x7c) addr:0x021a0bc8
+Duel_HasFieldLink kind:function(thumb,size=0x7c) addr:0x021a0bc8
 func_ov003_021a0c44 kind:function(thumb,size=0x50) addr:0x021a0c44
 func_ov003_021a0c94 kind:function(thumb,size=0x8c) addr:0x021a0c94
 func_ov003_021a0d20 kind:function(thumb,size=0x78) addr:0x021a0d20
@@ -5890,7 +5890,7 @@ data_ov003_0226e740 kind:data(any) addr:0x0226e740
 data_ov003_0226e764 kind:data(any) addr:0x0226e764
 data_ov003_0226e7c4 kind:data(any) addr:0x0226e7c4
 data_ov003_0226e904 kind:data(any) addr:0x0226e904
-data_ov003_0226e940 kind:data(any) addr:0x0226e940
+gDuelLinkedRemovalCards kind:data(any) addr:0x0226e940
 data_ov003_0226e990 kind:data(any) addr:0x0226e990
 data_ov003_0226ea64 kind:data(any) addr:0x0226ea64
 data_ov003_0226ec1c kind:data(any) addr:0x0226ec1c

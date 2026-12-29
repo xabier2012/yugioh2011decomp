@@ -119,8 +119,9 @@ trigger the second pass. The [AI selection](shift.md#prefer-grasschopper-for-cal
 now runs from a pending effect through command 40. The shared
 [selector and level rule](shift.md#limit-and-automatically-select-a-revival-target) can change independently.
 The [placement check](shift.md#follow-the-revival-through-placement) follows
-the same instance through the simulation and the effect summon. Trace
-activation in a live duel and the link between the trap and its monster.
+the same instance through the simulation and the effect summon. The
+[field link and removal list](shift.md#keep-the-monster-when-call-leaves-the-field)
+link from C. Test activation in a live duel and a return to the hand.
 The [field-target branch](shift.md#ignore-opposing-monster-effects-for-spirit-reaper) now links from C.
 The ARM test follows the marker through the graveyard transfer.
 The [Servant edit](shift.md#let-reptilianne-servant-ignore-opposing-monsters)

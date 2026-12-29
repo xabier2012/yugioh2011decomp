@@ -1,4 +1,4 @@
-"""Verify Lagoon Noula's English price quote and the following menu in Windows melonDS 1.1."""
+"""Verify Lagoon Noula's English price, cancellation and payment in Windows melonDS 1.1."""
 
 import argparse
 import shutil
@@ -18,6 +18,75 @@ from check_story_save import LOCK, StorySave
 
 # English message 35, excluding the moving prompt in the lower right.
 QUOTES = {50: 0x490A558E, 75: 0xCA995B69}
+
+# Checksums of the visible English balance, including the DP suffix.
+BALANCES = {100: 0xB0035630, 50: 0x7E0EA99D, 25: 0x8448CAF8}
+CANCELLED = 0x941CCDA4  # Local message 37.
+PAID = 0xCCF00F24  # Local message 36.
+FIRST = (0xED0827F7, 0xA4F910D1)
+BACK = FIRST[::-1]
+
+
+class Offer:
+    """Follow the quote, row selection and optional cancellation and purchase."""
+
+    def __init__(self, price, back_first, transaction):
+        self.price = price
+        self.back_first = back_first
+        self.transaction = transaction
+        self.phase = "offer"
+        self.cancelled = False
+        self.debit_frames = 0
+        self.saw_debit = False
+
+    def step(self, message, radar, menu, balance, colors):
+        if self.phase == "offer":
+            if message in QUOTES.values():
+                expect("Lagoon Noula's price", message, QUOTES[self.price])
+                self.phase = "purchase menu"
+                return "A"
+        elif self.phase == "cancel reply":
+            if message == CANCELLED:
+                self.phase = "return to counter"
+                return "A"
+        elif self.phase == "return to counter":
+            # Use the lower half of the radar, away from the player marker.
+            if radar == 0xE0DB0E4A:
+                self.cancelled = True
+                self.phase = "offer"
+                return "A"
+        elif self.phase == "payment":
+            # The script leaves the balance on screen for 90 ticks after the debit.
+            if not menu and balance == BALANCES[100 - self.price]:
+                self.debit_frames += 1
+                if self.debit_frames >= 2:
+                    self.saw_debit = True
+            else:
+                self.debit_frames = 0
+                if balance in BALANCES.values():
+                    self.saw_debit = False
+            if message == PAID:
+                if not self.saw_debit:
+                    raise SystemExit(f"missing stable balance of {100 - self.price} DP after payment")
+                return "done"
+        elif menu and balance == BALANCES[100] and colors in (FIRST, BACK):
+            if self.phase == "purchase menu":
+                expect("initial highlight", colors, BACK if self.back_first else FIRST)
+                if self.back_first:
+                    self.phase = "move to first row"
+                    return "Up"
+            if self.phase == "move to Back":
+                if colors == BACK:
+                    self.phase = "cancel reply"
+                    return "A"
+            elif colors == FIRST:
+                if not self.transaction:
+                    return "done"
+                if not self.cancelled:
+                    self.phase = "move to Back"
+                    return "Down"
+                self.phase = "payment"
+                return "A"
 
 
 def prepare(link):
@@ -41,8 +110,9 @@ def prepare(link):
         return bytes(cart.backup)
 
 
-def play(root, price, back_first):
+def play(root, price, back_first, transaction):
     phase = "Continue"
+    offer = Offer(price, back_first, transaction)
 
     def inspect(user, hwnd, image):
         nonlocal phase
@@ -71,29 +141,21 @@ def play(root, price, back_first):
                 press(user, hwnd, "Up", 0.37)
                 advance(0.4)
                 phase = "offer"
-        elif phase == "offer":
-            quote = crc((6, 136, 208, 184))
-            if quote in QUOTES.values():
-                expect("Lagoon Noula's price", quote, QUOTES[price])
-                advance(0.6)
-                phase = "purchase menu"
-        elif crc(CHOICES) == 0xD63A9E37 and crc((205, 231, 253, 241)) == 0xB0035630:
-            # Sample the left edge of each row, away from text and the moving cursor.
-            colors = crc((38, 280, 48, 287)), crc((38, 312, 48, 319))
-            active, idle = 0xED0827F7, 0xA4F910D1
-            if colors not in ((active, idle), (idle, active)):
-                return
-            if phase == "purchase menu" and back_first:
-                expect("initial Back highlight", colors, (idle, active))
-                time.sleep(0.5)
-                press(user, hwnd, "Up", 0.13)
-                phase = "move to first row"
-            elif phase == "purchase menu" or colors == (active, idle):
-                expect("first row highlight", colors, (active, idle))
+        else:
+            # Sample each row away from the text and moving cursor.
+            action = offer.step(
+                crc((6, 136, 208, 184)), crc((153, 48, 245, 97)), crc(CHOICES) == 0xD63A9E37,
+                crc((205, 231, 253, 241)), (crc((38, 280, 48, 287)), crc((38, 312, 48, 319))),
+            )
+            if action == "done":
                 return True
+            if action:
+                time.sleep(0.6)
+                press(user, hwnd, action, 0.13)
 
-    if not run_window(root, 100, inspect):
-        raise SystemExit(f"timeout waiting for {phase}")
+    if not run_window(root, 125 if transaction else 100, inspect):
+        waiting = offer.phase if phase == "offer" else phase
+        raise SystemExit(f"timeout waiting for {waiting}")
 
 
 def main():
@@ -103,19 +165,21 @@ def main():
     parser.add_argument("--rom", type=Path, help="override the ROM from the linked build")
     parser.add_argument("--price", type=int, choices=QUOTES, default=50)
     parser.add_argument("--back-first", action="store_true", help="expect Back highlighted and move up")
+    parser.add_argument("--transaction", action="store_true", help="cancel, reopen the offer and verify the debit")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="byyp-offer-") as tmp:
         root = Path(tmp)
         shutil.copyfile(args.emulator, root / "melonDS.exe")
         shutil.copyfile(args.rom or args.link / "yugioh2011_eur.nds", root / "test.nds")
         (root / "melonDS.toml").write_text(
-            "LimitFPS = true\n[Instance0]\n[Instance0.Keyboard]\nA = 88\nUp = 87\n[Instance0.Firmware]\nLanguage = 1\n",
+            "LimitFPS = true\n[Instance0]\n[Instance0.Keyboard]\nA = 88\nUp = 87\nDown = 83\n[Instance0.Firmware]\nLanguage = 1\n",
             encoding="ascii",
         )
         (root / "test.sav").write_bytes(prepare(args.link))
-        play(root, args.price, args.back_first)
+        play(root, args.price, args.back_first, args.transaction)
     cursor = "Back then Up" if args.back_first else "first row"
-    print(f"melonDS OK: bik01 English offer at {args.price} DP and purchase menu with 100 DP, {cursor}")
+    result = f", Back kept 100 DP, payment left {100 - args.price} DP" if args.transaction else ""
+    print(f"melonDS OK: bik01 English offer at {args.price} DP and purchase menu with 100 DP, {cursor}{result}")
 
 
 if __name__ == "__main__":

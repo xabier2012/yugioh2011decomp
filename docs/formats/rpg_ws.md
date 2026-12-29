@@ -3062,14 +3062,32 @@ exits. The save replay starts with 100 DP, pays 75 and reads back
 data. In a separate replay, the five scripts used 125, 75, 1, 32768
 and 65535 DP in the order `bar01`, `bik01`, `bik02`, `car01`, `car02`.
 
-On Windows, compare the two English captions on temporary saves.
-Both runs open the purchase menu with 100 DP. The emulator stops
-before payment.
+##### Verify the fortune payment in melonDS
+
+On Windows, use the original link and the 75 DP PAC build from the
+[price edit](#change-a-price-in-one-place). Each run starts with an
+isolated English save and 100 DP at Lagoon Noula's counter in `bik01`.
 
 ```sh
-python tools/check_melonds_offer.py C:/tools/melonDS.exe build/eur
-python tools/check_melonds_offer.py C:/tools/melonDS.exe build/eur --rom build/eur/pac/yugioh2011_eur.nds --price 75
+python tools/check_melonds_offer.py C:/tools/melonDS.exe build/eur --transaction
+python tools/check_melonds_offer.py C:/tools/melonDS.exe build/eur --rom build/eur/pac/yugioh2011_eur.nds --price 75 --transaction
 ```
+
+| Price in the offer | After Back and a second visit | After buying a reading |
+| --- | --- | --- |
+| 50 DP | 100 DP | 50 DP |
+| 75 DP | 100 DP | 25 DP |
+
+The [test](../../tools/check_melonds_offer.py) selects Back, waits for
+message 37 and the field radar, then talks to Lagoon again. It checks
+the price and the unchanged balance before choosing the first row.
+After the debit at 0x38C9, the script waits 90 ticks before hiding the
+balance. The check requires two consecutive samples of the new amount
+with the menu closed, followed by message 36. It stops before the
+fortune animation. Saving and reloading the purchase is covered by
+the separate ARM replay above.
+
+Omit `--transaction` for the shorter quote and initial cursor check.
 
 ##### Prices in dialogue
 

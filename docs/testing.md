@@ -45,6 +45,9 @@ and `check_story_save_menu.py` with `--rom` pointing to the rebuilt PAC ROM.
 The save test covers a separate save prompt in `bar01` and purchases
 followed by a save prompt in the other four scripts. For Lagoon Noula,
 `check_melonds_offer.py` checks the English quote, menu balance and first highlight.
+Add [`--transaction`](formats/rpg_ws.md#verify-the-fortune-payment-in-melonds)
+to cancel, return to the same offer and check the visible debit. Use
+`--price 75` with the edited ROM and the default 50 with the original.
 For the [fortune cursor edit](formats/rpg_ws.md#start-fortune-menus-on-back),
 use `--back-first` on all three checks with `build/eur/mod`. Run the price
 check across all five scripts to cover the four readers and the unaffected

@@ -121,9 +121,9 @@ def check_overflow(m, side, function):
         expect("overflow command", command, (40 | side << 15, 2, tag, ordinal))
 
 
-def check_link(root, cards, ignore, allow_axe):
+def check_link(root, cards, ignore, axe_side):
     m = Opening(root, cards)
-    check_links(root, m, ignore, allow_axe)
+    check_links(root, m, ignore, axe_side is not None)
     # Restore the queue, registry and effect pool between independent positions.
     start = m.addr["data_ov003_02298e58"]
     initial = bytes(m.cpu.mem_read(start, m.addr["data_ov003_0229deac"] - start))
@@ -149,7 +149,7 @@ def check_link(root, cards, ignore, allow_axe):
         for owner in (side, other):
             for target in (SERVANT, REAPER):
                 reset()
-                reacts = not (allow_axe and owner == side and target == SERVANT)
+                reacts = not (axe_side == (owner ^ side) and target == SERVANT)
                 check_target(m, side, target, (owner, 7, 0x10D6, 0x10D6, False), reacts)
         for zone, position in ((4, 1), (5, 1), (2, 0)):
             reset()
@@ -157,19 +157,20 @@ def check_link(root, cards, ignore, allow_axe):
         for function in (APPEND, CHOICE):
             reset()
             check_overflow(m, side, function)
-    print(f"{root} OK: 30 target callers, 70 positions, both overflow paths, allow Axe={allow_axe}, ignore={ignore}")
+    print(f"{root} OK: 30 target callers, 70 positions, both overflow paths, Axe side={axe_side}, ignore={ignore}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     edits = parser.add_mutually_exclusive_group()
-    edits.add_argument("--allow-axe", action="store_true", help="expect the same-side Axe of Despair exception")
+    edits.add_argument("--allow-axe", dest="axe_side", action="store_const", const=0, help="allow own Axe")
+    edits.add_argument("--allow-rival-axe", dest="axe_side", action="store_const", const=1, help="allow opposing Axe")
     edits.add_argument("--ignore-opposing-monsters", action="store_true", help="expect the Spirit Reaper edit")
     args = parser.parse_args()
     cards, *_ = read_slots(args.links[0] / "yugioh2011_eur.nds")
     for root in args.links:
-        check_link(root, cards, args.ignore_opposing_monsters, args.allow_axe)
+        check_link(root, cards, args.ignore_opposing_monsters, args.axe_side)
 
 
 if __name__ == "__main__":

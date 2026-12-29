@@ -43,7 +43,8 @@ def test_last_turn_passes_defender_lp(monkeypatch, extra, expected):
     ["--water-wind"], ["--dna-transplant", "--dna-surgery"], ["--dna-transplant", "--machine-zombie"],
     ["--machine-zombie"], ["--dna-surgery", "--drop-off"],
     ["--allow-axe"], ["--servant", "--allow-axe"], ["--servant-equip", "--friendly-only"],
-    ["--servant", "--servant-equip"],
+    ["--servant", "--servant-equip"], ["--rival-equip", "--servant-equip"], ["--allow-rival-axe"],
+    ["--servant-equip", "--allow-rival-axe"], ["--rival-equip", "--allow-axe"],
     ["--friendly-only"], ["--servant", "--drop-off"], ["--turns", "--friendly-only"],
     ["--last-turn", "--garnet-atk", "1800", "--last-turn-row", "3"],
     ["--last-turn", "--garnet-atk", "1790"], ["other", "--last-turn", "--rom", "edited.nds"],
@@ -98,14 +99,19 @@ def test_servant_checks_both_destinations(monkeypatch, edited):
 
 
 @pytest.mark.parametrize("edited", [False, True])
-def test_equip_replay_uses_the_same_activation(monkeypatch, edited):
+@pytest.mark.parametrize("rival", [False, True])
+def test_equip_replay_uses_the_same_activation(monkeypatch, edited, rival):
     run = Mock()
     monkeypatch.setattr(replays, "check_replays", run)
-    extra = ["--allow-axe"] if edited else []
-    monkeypatch.setattr("sys.argv", ["check", "emu", "link", "--servant-equip", *extra])
+    mode = "--rival-equip" if rival else "--servant-equip"
+    extra = ["--allow-rival-axe" if rival else "--allow-axe"] if edited else []
+    monkeypatch.setattr("sys.argv", ["check", "emu", "link", mode, *extra])
     replays.main()
     playback = run.call_args.kwargs["playback"]
-    control = replays.EquipReplay(not edited)
+    control = replays.EquipReplay(not edited, rival)
+    assert playback.rival == rival
+    assert playback.steps()[3 if rival else 2] == replays.LAST_TURN[3]
+    assert len(playback.zones()) == (3 if rival else 2)
     assert playback.allow_axe == edited
     assert playback.steps()[:-2] == control.steps()[:-2]
     assert playback.steps()[-2][2] != control.steps()[-2][2]
@@ -231,7 +237,9 @@ def test_coin_reversal_preserves_the_call(reply, reverse, banish):
         replays.BattleReplay(battle.CASES[0], True), replays.BattleReplay(battle.battle_cases(1800)[0]),
     )),
     *((game, game.steps()) for game in (replays.ServantReplay(False), replays.ServantReplay(True))),
-    *((game, game.steps()) for game in (replays.EquipReplay(False), replays.EquipReplay(True))),
+    *((game, game.steps()) for game in (
+        replays.EquipReplay(edited, rival) for edited in (False, True) for rival in (False, True)
+    )),
     *((coin, coin.steps()) for coin in (replays.CoinReplay(0, False), replays.CoinReplay(1, False))),
 ])
 def test_playback_requires_each_frame_without_sending_duel_input(monkeypatch, playback, sequence):

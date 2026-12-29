@@ -338,10 +338,13 @@ also checks the saved replay in melonDS 1.1. Both commands accept
 the ARM recording and playback checks.
 
 For the [Axe of Despair exception](shift.md#keep-axe-of-despair-on-reptilianne-servant),
-run `python tools/check_servant_equip.py build/eur/mod`. The two equips
-use the same opening hand. Add `--allow-axe` for the modified link.
-Use `--servant-equip` in the melonDS command instead of `--servant`,
-again adding `--allow-axe` for the edited build.
+run `python tools/check_servant_equip.py build/eur/mod`. It tests two
+equipment choices from the same hand for each target side. Add
+`--allow-axe` for the same-side edit or `--allow-rival-axe` for the
+[opposing edit](shift.md#allow-only-the-opponents-axe). Each mode
+checks that the other side still loses both cards.
+For melonDS replace `--servant` with `--servant-equip` or `--rival-equip`
+respectively. Add the corresponding edit flag only for the modified ROM.
 
 For [AI graveyard selection](shift.md#prefer-grasschopper-for-call-of-the-haunted),
 run `python tools/check_revival_selection.py build/eur/mod`.

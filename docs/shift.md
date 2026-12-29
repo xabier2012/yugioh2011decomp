@@ -7337,9 +7337,48 @@ with Lucky Iron Axe. The two logs differ by one hand selection byte.
 The [melonDS test](../tools/check_melonds_replays.py) plays the
 843-byte Axe of Despair recording through Records. After the surrender
 banner clears, it checks the monster and spell slots and the graveyard
-together. The edited result shows 1,100 ATK. The opposing source and Lucky Iron Axe controls run in ARM.
+together. The edited result shows 1,100 ATK. The ARM checks also cover the opposing source and Lucky Iron Axe.
 Undo both edits, run `ninja sha1 mod` and repeat the three commands
 without `--allow-axe`.
+
+#### Allow only the opponent's Axe
+
+Start with [both edits above](#keep-axe-of-despair-on-reptilianne-servant).
+In `Duel_AppendFieldTarget`, replace `source->side == side` with
+`source->side != side`. Keep the kind-10 exception in
+`Duel_IsTargetReaction` unchanged. The field scan can identify the
+equipment from its slot. Only the earlier target check compares the
+source and target sides.
+
+```sh
+ninja mod
+python tools/check_field_target.py build/eur/mod --allow-rival-axe
+python tools/check_servant_equip.py build/eur/mod --allow-rival-axe
+python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --rival-equip --allow-rival-axe
+```
+
+The opposing replay uses seed 66 and the same starter deck as above.
+Replace the first card (0x1C77) in `rtlr009.ydc` with Servant (0x21B2)
+in memory before sorting. Player 1 summons Servant from hand index 3
+into slot 2 and passes. Player 0 activates Axe of Despair from index 1
+in slot 7 and selects the opposing monster. Command 40 identifies
+instance 77 on side 1. The original also queues command 53, and both
+cards go to their respective owners' graveyards after the equip resolves.
+
+The edited replay keeps the spell and the opposing monster on the
+field. The melonDS check reads both slots and both graveyards in one
+frame after the surrender banner clears. The ARM check plays both
+sides of the rule and repeats each choice with Lucky Iron Axe.
+
+| Rule | Own Axe | Opposing Axe | Lucky Iron Axe on either side |
+| --- | --- | --- | --- |
+| Original | Both leave | Both leave | Both leave |
+| `--allow-axe` | Both stay | Both leave | Both leave |
+| `--allow-rival-axe` | Both leave | Both stay | Both leave |
+
+Undo both C edits, run `ninja sha1 mod` and repeat the three commands
+without `--allow-rival-axe`. Keep `--rival-equip` to play the same
+843-byte recording.
 
 #### Limit and automatically select a revival target
 

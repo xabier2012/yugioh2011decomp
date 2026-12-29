@@ -187,18 +187,31 @@ class ServantReplay:
 @dataclass(frozen=True)
 class EquipReplay:
     allow_axe: bool
+    rival: bool = False
 
     def steps(self):
+        title = ("Servant title", (68, 3, 187, 20), 0x6CF701FF, None)
+        turns = (title, LAST_TURN[3]) if self.rival else (LAST_TURN[3], title)
+        if self.rival:
+            monster = (115, 298, 142, 332), 0xCFA2E8FC if self.allow_axe else 0x3A49DFD4
+        else:
+            monster = (113, 244, 146, 278), 0xA1B6049D if self.allow_axe else 0x30AAA3DD
         return (
-            LAST_TURN[0], LAST_TURN[1], LAST_TURN[3],
-            ("Servant title", (68, 3, 187, 20), 0x6CF701FF, None),
+            LAST_TURN[0], LAST_TURN[1], *turns,
             ("Axe of Despair", (68, 3, 187, 20), 0xCD1537A0, None),
             FIVE_TURNS[-2],
-            ("equip result", (113, 244, 146, 278), 0xA1B6049D if self.allow_axe else 0x30AAA3DD, None),
+            ("equip result", *monster, None),
             BACK_TO_LIST,
         )
 
     def zones(self):
+        if self.rival:
+            # The spell and the monster go to different graveyards.
+            return (
+                ((115, 210, 141, 245), 0x66F2A311 if self.allow_axe else 0x0C775D53),
+                ((22, 255, 44, 274), 0xD444E1F3 if self.allow_axe else 0x3F09F8BC),
+                ((213, 301, 234, 322), 0x0FAFD4C2 if self.allow_axe else 0x03C83541),
+            )
         return (
             ((117, 218, 139, 239), 0x248146F8 if self.allow_axe else 0x730EDEBE),
             ((22, 255, 44, 274), 0xD444E1F3 if self.allow_axe else 0x3F09F8BC),
@@ -384,7 +397,7 @@ def initial_save(link, count, playback=None, *, lp=1000, rom=None):
         elif isinstance(playback, EquipReplay):
             from check_servant_equip import record_equip
 
-            record, turn = record_equip(link, cards, archives, slots, playback.allow_axe)
+            record, turn = record_equip(link, cards, archives, slots, playback.allow_axe, rival=playback.rival)
             expect("equip record length", len(record), 843)
         elif isinstance(playback, ServantReplay):
             from check_servant import record_servant
@@ -507,7 +520,8 @@ def check_replays(emulator, link, count=0, *, playback=None, lp=1000, rom=None):
         result = f"turns 1-2, {trap}, Darius, YOU WIN and replay list"
     elif isinstance(playback, EquipReplay):
         field = "Axe of Despair equipped" if playback.allow_axe else "both cards in graveyard"
-        result = f"turns 1-2, Servant, {field}, YOU WIN and replay list"
+        target = "opposing Servant" if playback.rival else "Servant"
+        result = f"turns 1-2, {target}, {field}, YOU WIN and replay list"
     elif isinstance(playback, ServantReplay):
         zone = "center slot" if playback.friendly_only else "graveyard"
         result = f"turns 1-2, Laquari, Servant in {zone}, YOU WIN and replay list"
@@ -534,6 +548,8 @@ def main():
     group.add_argument("--drop-off", dest="playback", action="store_const", const="drop",
                        help="play a two-turn duel through the draw, discard and surrender")
     group.add_argument("--servant-equip", action="store_true", help="target Servant with Axe of Despair")
+    group.add_argument("--rival-equip", action="store_true", help="equip the other player's Servant")
+    parser.add_argument("--allow-rival-axe", action="store_true", help="expect the edited rule with --rival-equip")
     parser.add_argument("--allow-axe", action="store_true", help="expect the edited rule with --servant-equip")
     group.add_argument("--servant", action="store_true", help="summon Laquari followed by Reptilianne Servant")
     parser.add_argument("--friendly-only", action="store_true", help="expect the edited rule with --servant")
@@ -574,6 +590,10 @@ def main():
         parser.error("--water-wind and --exclude-water require --dna-transplant")
     if args.allow_axe and not args.servant_equip:
         parser.error("--allow-axe requires --servant-equip")
+    if args.allow_rival_axe and not args.rival_equip:
+        parser.error("--allow-rival-axe requires --rival-equip")
+    if args.rival_equip:
+        args.playback = EquipReplay(args.allow_rival_axe, rival=True)
     if args.servant_equip:
         args.playback = EquipReplay(args.allow_axe)
     if args.friendly_only and not args.servant:

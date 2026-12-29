@@ -28,14 +28,20 @@ ANSWER = "func_ov003_0224c28c"
 OPTIONS = "func_ov003_0224bc40"
 
 
-def servant_slots(cards, archives, slots):
-    """Replace one card in the starter deck before the game sorts and shuffles it."""
+def servant_slots(cards, archives, slots, *, rival=False):
+    """Substitute Servant before sorting and shuffling the decks."""
     indices = {v: i for i, v in enumerate(card_prop.cids_by_index(cards["card_intid.bin"]))}
     _, rows = deck.read_decks(archives["Data_arc_pac/deck.pac"], {f"0x{v:04X}" for v in indices})
     starter = next(row for row in rows if row["name"] == NAMES[0])
     expect("single replacement", starter["main"].count("0x2226"), 1)
     starter["main"][starter["main"].index("0x2226")] = f"0x{SERVANT:04X}"
-    return [Slot(0, starter, indices), slots[1]]
+    opponent = slots[1]
+    if rival:
+        row = next(row for row in rows if row["name"] == NAMES[1])
+        expect("first card in opposing deck", row["main"][0], "0x1C77")
+        row["main"][0] = f"0x{SERVANT:04X}"
+        opponent = Slot(1, row, indices)
+    return [Slot(0, starter, indices), opponent]
 
 
 def actions():
@@ -124,7 +130,7 @@ def record_servant(root, cards, archives, slots, friendly_only):
     return record_duel(root, cards, archives, slots, play, actions(), 26, seed=0xABC123)
 
 
-def record_duel(root, cards, archives, slots, play, log, count, *, seed):
+def record_duel(root, cards, archives, slots, play, log, count, *, seed, rival=False):
     def run(source, replay):
         m = Turns(root, cards, source, replay=replay)
         pc = m.addr["File_ReadPart"]
@@ -132,7 +138,7 @@ def record_duel(root, cards, archives, slots, play, log, count, *, seed):
         play(m, replay)
         return m
 
-    pair = servant_slots(cards, archives, slots)
+    pair = servant_slots(cards, archives, slots, rival=rival)
     source = Recorder(root, cards, seed=seed)
     header, offset = source.header(pair, turn=1, profile=PROFILE)
     expect("first action", offset, START)

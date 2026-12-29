@@ -907,7 +907,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     polygons in course 1. The [placement check](formats/race.md#check-a-position)
     tests all 81 lookup points, including random candidates. The opening
     straight has a driving test. [Change the patch factor](formats/race.md#change-the-patch-speed-factor)
-    for driver 0 in C. Trace the other contact types and their callers.
+    for driver 0 in C. [Change object damage](formats/race.md#change-race-object-damage)
+    and check the effect timer. Verify the remaining types and their animation windows.
 68. The [RPG font editor](formats/rpg_font.md) maps all 3,563 codes
     in overlay 31 to a PNG sheet. The ARM loader accepts a changed glyph.
     Trace the drawing routine and verify the result on screen.

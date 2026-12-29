@@ -190,6 +190,86 @@ moves the rider 0x47FE units on the original and mirrored layouts
 and 0x5000 on the clear path. This isolates one update. The emulator
 comparison measures cumulative travel on course 1.
 
+## Change race object damage
+
+There are two independent settings in overlay 29.
+
+| Setting | Default | Example | Scope |
+| --- | --- | --- | --- |
+| [RACE_COMMON_OBJECT_DAMAGE](../../src/ov029/race_impact.c) | 5 | 9 | Every five-point request to `Race_ApplyObjectImpact`, including the shared object dispatcher at 0x021776C8. |
+| [RACE_TYPE2_DAMAGE](../../src/ov029/race_contact.c) | 10 | 7 | Type 2 contact in the active animation window. A value of 5 also goes through the common setting. |
+
+Set both example values, leaving the speed factor at 3686. The test
+arguments specify expected results. Omit the argument for any setting
+left at its default.
+
+```sh
+ninja mod
+python tools/check_race_impact.py build/eur
+python tools/check_race_impact.py build/eur/mod --common 9 --type2 7
+```
+
+The [ARM replay](../../tools/check_race_impact.py) uses the linked loader,
+constructors and collision dispatcher. It supplies graphics handles,
+animation time, a rider and a zero distance table. It tests one object
+at a time. Course 1 has six type 0 points in slot 1. Both slots 3 and
+4 are empty in all seven stock tables. The replay inserts a type 2
+point in slot 3 at the first patch position **in memory only**. The
+type 3 control supplies the outer radius and contact position directly.
+
+| Starting at 42 life and 12 effect ticks | Default life / ticks | Edited life / ticks |
+| --- | --- | --- |
+| First type 0 point | 37 / 10 | 33 / 9 |
+| Type 2 crossing at frame 48 | 32 / 8 | 35 / 9 |
+| Same crossing with effect 1 or 3 | 37 / 8 | 39 / 9 |
+| Type 2 at frames 39 and 90 or without crossing | 42 / 12 | 42 / 12 |
+| Type 3 outer contact at frame 30 | 34 / 9 | 34 / 9 |
+
+The effect halves life loss with integer division. Time falls by the
+requested damage divided by three, rounded up. On a fatal hit the
+driver crashes before this time adjustment. Repeating the type 2
+crossing during cooldown leaves life unchanged but applies the speed
+factor again. Driver impacts use their own event and bypass the
+five-point override.
+
+Restore 5 and 10, run `ninja sha1 mod`, then repeat the test on
+`build/eur/mod` without overrides.
+
+### Compare the life gauge in melonDS
+
+To reach a type 0 object on the opening straight, move the first point
+in slot 1 to the center of row 10. Keep the original number of objects.
+Use [clean PAC inputs](pac.md#build-a-rom-from-the-extracted-members)
+and export to a new directory.
+
+```sh
+python tools/race_gimmick.py export extract/eur_pac/Data_arc_pac/RACE/racegimmickdata1.lzbin extract/eur_pac/impact/racegimmickdata1.lzbin.json
+```
+
+Set `slots["1"][0]` to `[-862550, 1310721, 18882560]` in the exported JSON.
+
+```sh
+python tools/configure.py eur --race-gimmicks extract/eur_pac/impact
+ninja mod pac
+python tools/check_race.py build/eur/mod --rom build/eur/pac/yugioh2011_eur.nds --placements --locate 1 -862550 1310721 18882560
+```
+
+Expect row 10 on road 01_00 and 81 valid points. For each build,
+use a separate copy of the same pre-race save in melonDS and hold A
+on Toru's first straight without steering. In both tests the relocated
+point was the only change to NitroFS. The green bar on the upper screen
+was 14 pixels wide before contact. After ten pixels of minimap travel
+it was 13 pixels wide with the original settings and 12 with the
+example edits. The measurements are in pixels. Only the common
+rule is exercised here. The type 2 crossing is an ARM test.
+
+Restore both C settings and the default configuration after testing.
+
+```sh
+python tools/configure.py eur
+ninja sha1 mod pac-sha1
+```
+
 ## Change the patch speed factor
 
 To keep full speed through the patch on Toru's opening straight, set

@@ -11,6 +11,7 @@ enum {
     EVENT_LOW_SPEED = 0x10,
     EVENT_DAMAGE = 0x20,
     EVENT_CRASH = 0x40,
+    EVENT_DRIVER_HIT = 0x80,
 };
 
 static inline void LoseLife(RaceDriver *driver, s32 damage)
@@ -30,6 +31,60 @@ static inline void Crash(RaceDriver *driver)
     driver->speed = 0;
     driver->steering = 0;
     driver->flags.bits.crash = 1;
+}
+
+// The effect halves life loss, but its duration uses the original request.
+s32 Race_ResolveImpact(RaceDriver *driver, s32 requested, BOOL driverHit)
+{
+    s32 damage = requested;
+
+    if (driver->impactCooldown) {
+        return 0;
+    }
+    driver->impactCooldown = IMPACT_COOLDOWN;
+    if (driver->effectTimer && (driver->effectType == 1 || driver->effectType == 3)) {
+        damage /= 2;
+    }
+    LoseLife(driver, damage);
+    if (driver->life <= 0) {
+        Crash(driver);
+    } else {
+        driver->effectTimer -= requested / 3 + (requested % 3 != 0 ? 1 : 0);
+        if (driver->effectTimer <= 0) {
+            driver->effectTimer = 0;
+            driver->unk_554 = 0;
+            driver->unk_550 = 0;
+            driver->flags.bits.active = FALSE;
+        }
+        if (!driverHit) {
+            if (driver->speed <= 0xF000) {
+                driver->events |= EVENT_LOW_SPEED;
+            } else {
+                driver->events |= EVENT_DAMAGE;
+            }
+        } else {
+            driver->events |= EVENT_DRIVER_HIT;
+        }
+    }
+    return damage;
+}
+
+// The common object dispatcher requests five points after a successful contact.
+#define RACE_COMMON_OBJECT_DAMAGE 5
+
+s32 Race_ApplyObjectImpact(RaceDriver *driver, s32 damage)
+{
+#if RACE_COMMON_OBJECT_DAMAGE != 5
+    if (damage == 5) {
+        damage = RACE_COMMON_OBJECT_DAMAGE;
+    }
+#endif
+    return Race_ResolveImpact(driver, damage, FALSE);
+}
+
+s32 Race_ApplyDriverImpact(RaceDriver *driver, s32 damage)
+{
+    return Race_ResolveImpact(driver, damage, TRUE);
 }
 
 // Returns the requested damage even when the driver's state prevents life loss.
@@ -97,4 +152,9 @@ void Race_ApplyImpact(RaceDriver *driver)
     } else {
         driver->events |= EVENT_DAMAGE;
     }
+}
+
+s32 Race_HitOtherDriver(RaceDriver *driver, RaceDriver *other)
+{
+    return Race_ApplyObjectImpact(other, 3);
 }

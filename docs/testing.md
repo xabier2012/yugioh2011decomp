@@ -360,6 +360,10 @@ For [the single-coordinate edit](formats/race.md#move-a-patch-across-the-straigh
 run `check_race_edge.py --mirror` on the affected link and use `--patch-rom`
 in the melonDS driver. For [the center-line speed comparison](formats/race.md#keep-the-center-line-clear),
 use `--clear-center` and `--clear-rom` instead. The standard batches omit both examples.
+For [object damage](formats/race.md#change-race-object-damage), run
+`python tools/check_race_impact.py build/eur/mod`. Add `--common 9 --type2 7`
+for both edits. The test supplies an extra object in memory.
+
 For [the C speed edit](formats/race.md#change-the-patch-speed-factor),
 add `--patch-factor 4096` to the edited link's `--clear-center` check.
 Use `--speed-link build/eur/mod` with the base link in melonDS. The

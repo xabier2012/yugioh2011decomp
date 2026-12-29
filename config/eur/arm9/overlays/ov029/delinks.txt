@@ -10,4 +10,8 @@ src/ov029/race_finish.c:
 
 src/ov029/race_impact.c:
     complete
-    .text       start:0x0216a800 end:0x0216a9f8
+    .text       start:0x0216a684 end:0x0216aa0c
+
+src/ov029/race_contact.c:
+    complete
+    .text       start:0x021761d8 end:0x02176270

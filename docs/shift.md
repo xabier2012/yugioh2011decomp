@@ -1578,6 +1578,19 @@ pointer clear. Ten further instruction changes per link tested
 configuration, cancellation, OBJ release, palette upload, animation
 restart, the 24-player bound, masking, ticking, drawing and cell release.
 
+#### Object damage in overlay 29
+
+The [combined damage edit](formats/race.md#change-race-object-damage)
+adds eight bytes to `Race_ApplyObjectImpact`. The type 2 handler moves
+from 0x021761D8 to 0x021761E0 and the dispatcher from 0x021772DC to
+0x021772E4. The handler also reads an animation frame in overlay 28.
+Check that call after restoring the default damage values.
+
+```sh
+ninja shift-ov028
+python tools/check_race_impact.py build/eur/shift-ov028
+```
+
 #### Patch speed in overlay 29
 
 [Changing the speed factor](formats/race.md#change-the-patch-speed-factor)

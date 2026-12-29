@@ -44,7 +44,11 @@ use `--script bik01` or the affected script in `check_story_prices.py`
 and `check_story_save_menu.py` with `--rom` pointing to the rebuilt PAC ROM.
 The save test covers a separate save prompt in `bar01` and purchases
 followed by a save prompt in the other four scripts. For Lagoon Noula,
-`check_melonds_offer.py` checks the English quote and the menu balance.
+`check_melonds_offer.py` checks the English quote, menu balance and first highlight.
+For the [fortune cursor edit](formats/rpg_ws.md#start-fortune-menus-on-back),
+use `--back-first` on all three checks with `build/eur/mod`. Run the price
+check across all five scripts to cover the four readers and the unaffected
+bar hints. Use `--script bik01` for the separate save and reload control.
 
 For [overlay 42](formats/rpg_ws.md#change-the-memory-game-level-and-hints),
 run `check_memory_game.py` on the affected link. Use `check_melonds_shop.py`

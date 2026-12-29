@@ -4,6 +4,7 @@
 #include <os.h>
 
 #include "ov031/story_caption.h"
+#include "ov031/story_field.h"
 #include "ov031/story_touch.h"
 #include "save.h"
 #include "sound.h"
@@ -17,21 +18,9 @@
 #define CAPTION_REQUIRE_HOLD  FALSE
 
 enum {
-    FIELD_RUNNING = 1,
-    FIELD_CAPTION = 14
-};
-
-enum {
     CAPTION_PRINTING = 3,
     CAPTION_CLOSED = 6
 };
-
-typedef struct {
-    /* 0x00 */ u8 unk_00[0xC8];
-    /* 0xC8 */ s32 mode;
-} StoryFieldState;
-
-extern StoryFieldState data_ov031_021bcb24;
 
 static inline BOOL CaptionTouchReady(void)
 {

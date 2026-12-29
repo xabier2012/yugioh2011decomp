@@ -110,6 +110,8 @@ def restore_actors(save, live, events):
 
 
 class SaveMenu(StoryReplay):
+    back_first = False
+
     def answer(self, result=0):
         self.cpu.mem_write(self.branches.data + 0x104, struct.pack("<I", result))
         self.cpu.reg_write(UC_ARM_REG_R0, 0)
@@ -233,6 +235,7 @@ def main():
     parser.add_argument("--rom", type=Path, help="script source, defaults to the first build")
     parser.add_argument("--all-languages", action="store_true", help="repeat the save actions in all seven languages")
     parser.add_argument("--script", choices=ACTIONS, help="check only one save prompt and its purchases")
+    parser.add_argument("--back-first", action="store_true", help="expect Back selected for fortunes only")
     args = parser.parse_args()
     stems = [args.script] if args.script else ACTIONS
     languages = LANGUAGES if args.all_languages else ("e",)
@@ -240,6 +243,7 @@ def main():
     files = pac.nitrofs_files(rom.read_bytes())
     for link in args.links:
         replay = SaveMenu(link, files, languages)
+        replay.back_first = args.back_first
         for stem in stems:
             replay.story_requests(stem, False)
         n = len(languages) * len(stems)

@@ -45,7 +45,8 @@ def check_amount(label, stem, lang, body, price):
 
 def play_offer(branch, stem, menu, lang, answer, *, start=None, save=None, from_frame=False):
     options = (317, 350, 351) if stem == "bar01" else (301, 371, 356)
-    play_choice(branch.story, lang, answer, call=menu, entries=options, flags=32,
+    initial = int(stem != "bar01" and branch.story.back_first)
+    play_choice(branch.story, lang, answer, call=menu, entries=options, flags=32, initial=initial,
                 start=start, save=save, from_frame=from_frame)
 
 
@@ -66,6 +67,8 @@ def accept_offer(branch, stem, call, menu, lang):
 
 class PriceReplay(StoryReplay):
     """Run only the offer windows after the normal script load and registration."""
+
+    back_first = False
 
     def check_entries(self, stem, script, rows):
         branch = self.branches
@@ -118,11 +121,14 @@ def main():
     parser.add_argument("roots", type=Path, nargs="+", help="linked builds to check")
     parser.add_argument("--rom", type=Path, help="script and text source, defaults to the first build")
     parser.add_argument("--script", choices=PAYMENTS, help="check only one offer script")
+    parser.add_argument("--back-first", action="store_true", help="expect Back selected for fortunes only")
     args = parser.parse_args()
     rom = args.rom or args.roots[0] / "yugioh2011_eur.nds"
     files = pac.nitrofs_files(rom.read_bytes())
     for root in args.roots:
-        PriceReplay(root, files).verify(root, [args.script] if args.script else PAYMENTS)
+        replay = PriceReplay(root, files)
+        replay.back_first = args.back_first
+        replay.verify(root, [args.script] if args.script else PAYMENTS)
 
 
 if __name__ == "__main__":

@@ -12,6 +12,10 @@ src/ov031/story_touch.c:
     complete
     .text       start:0x0215d0b0 end:0x0215d46c
 
+src/ov031/story_choice.c:
+    complete
+    .text       start:0x02164aec end:0x02164b38
+
 src/ov031/story_clear.c:
     complete
     .text       start:0x02174280 end:0x02174294
@@ -27,6 +31,10 @@ src/ov031/story_caption.c:
 src/ov031/story_caption_tick.c:
     complete
     .text       start:0x02175328 end:0x02175338
+
+src/ov031/story_choice_input.c:
+    complete
+    .text       start:0x02176900 end:0x02176914
 
 src/ov031/story_sound.c:
     complete

@@ -1,0 +1,27 @@
+#ifndef OV031_STORY_FIELD_H
+#define OV031_STORY_FIELD_H
+
+#include "types.h"
+
+enum {
+    FIELD_RUNNING = 1,
+    FIELD_CHOICE = 2,
+    FIELD_CAPTION = 14
+};
+
+typedef struct {
+    /* 0x000 */ u8 unk_000[0xC8];
+    /* 0x0C8 */ s32 mode;
+    /* 0x0CC */ u8 unk_0CC[0x4C0];
+    /* 0x58C */ s32 unk_58C;
+    /* 0x590 */ u8 unk_590[0x108];
+    /* 0x698 */ s32 choiceCount;
+    /* 0x69C */ s32 choiceCursor;
+} StoryFieldState;
+
+extern StoryFieldState data_ov031_021bcb24;
+
+void StoryChoice_Open(const s32 *args);
+void StoryChoice_OpenWithStars(const s32 *args);
+
+#endif // OV031_STORY_FIELD_H

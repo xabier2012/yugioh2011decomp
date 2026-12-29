@@ -65,7 +65,7 @@ def choice_pixels(story, labels, language):
 
 
 def play_choice(story, language, answer, *, call, entries, flags, start=None, argument=0,
-                save=None, from_frame=False, sprites=None):
+                save=None, from_frame=False, sprites=None, initial=0):
     """Continue at dispatch return or enter an action with start and argument."""
     b = story.branches
     cpu, addr, word = story.cpu, story.addr, story.word
@@ -128,9 +128,9 @@ def play_choice(story, language, answer, *, call, entries, flags, start=None, ar
 
     def controls():
         for _ in range(10):
-            tick(3, 0, mask=1)
+            tick(3, initial, mask=1)
         for phase in (5, 6, 4):
-            tick(phase, 0, mask=2)
+            tick(phase, initial, mask=2)
         pixels = cpu.mem_read(TILES, SIZE)
         want = choice_pixels(story, labels[1:], language)
         if pixels != want:
@@ -138,17 +138,23 @@ def play_choice(story, language, answer, *, call, entries, flags, start=None, ar
             raise SystemExit(f"{language} menu pixels at byte {pos}: got {pixels[pos]}, expected {want[pos]}")
         if sprites is not None:
             for _ in range(sprites.period + 1):
-                tick(4, 0)
+                tick(4, initial)
         for point in ((15, 80), (241, 136), (16, 79), (240, 105), (16, 111), (240, 137)):
-            tick(4, 0, tap=point)
+            tick(4, initial, tap=point)
+        highlight(initial)
         expect("no sound outside options", sounds, [])
-        tick(4, 1, mask=0x40)  # Up wraps to the last row.
-        highlight(1)
-        tick(4, 0, mask=0x80)
-        highlight(0)
-        expect("wrap sounds", sounds, [0x49, 0x49])
-        sounds.clear()
-        if answer == 1:
+        if initial == 0:
+            tick(4, 1, mask=0x40)  # Up wraps to the last row.
+            highlight(1)
+            tick(4, 0, mask=0x80)
+            highlight(0)
+            expect("wrap sounds", sounds, [0x49, 0x49])
+            sounds.clear()
+        elif answer == 0:
+            tick(4, 0, mask=0x40)
+            highlight(0)
+            tick(4, 0)
+        if answer == 1 and initial == 0:
             tick(4, 1, tap=(16, 112))
             highlight(1)
             tick(4, 1)
@@ -159,12 +165,12 @@ def play_choice(story, language, answer, *, call, entries, flags, start=None, ar
             tick(8, 10, closing=2)
             expect("cancel sound", sounds, [0x4E])
         else:
-            if answer == 1:
+            if answer == 1 and initial == 0:
                 tick(7, 1, tap=(240, 136), closing=2)
             else:
-                tick(7, 0, mask=1, closing=2)
+                tick(7, answer, mask=1, closing=2)
             tick(2, answer, closing=2)
-            expect("confirm sound", sounds, [0x49, 0x4A] if answer else [0x4A])
+            expect("confirm sound", sounds, [0x49, 0x4A] if answer != initial else [0x4A])
         tick(8, answer, closing=2, done=True)
         expect("closed menu", any(cpu.mem_read(TILES, SIZE)), False)
 

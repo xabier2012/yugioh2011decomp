@@ -41,7 +41,7 @@ def prepare(link):
         return bytes(cart.backup)
 
 
-def play(root, price):
+def play(root, price, back_first):
     phase = "Continue"
 
     def inspect(user, hwnd, image):
@@ -78,7 +78,19 @@ def play(root, price):
                 advance(0.6)
                 phase = "purchase menu"
         elif crc(CHOICES) == 0xD63A9E37 and crc((205, 231, 253, 241)) == 0xB0035630:
-            return True
+            # Sample the left edge of each row, away from text and the moving cursor.
+            colors = crc((38, 280, 48, 287)), crc((38, 312, 48, 319))
+            active, idle = 0xED0827F7, 0xA4F910D1
+            if colors not in ((active, idle), (idle, active)):
+                return
+            if phase == "purchase menu" and back_first:
+                expect("initial Back highlight", colors, (idle, active))
+                time.sleep(0.5)
+                press(user, hwnd, "Up", 0.13)
+                phase = "move to first row"
+            elif phase == "purchase menu" or colors == (active, idle):
+                expect("first row highlight", colors, (active, idle))
+                return True
 
     if not run_window(root, 100, inspect):
         raise SystemExit(f"timeout waiting for {phase}")
@@ -90,6 +102,7 @@ def main():
     parser.add_argument("link", type=Path)
     parser.add_argument("--rom", type=Path, help="override the ROM from the linked build")
     parser.add_argument("--price", type=int, choices=QUOTES, default=50)
+    parser.add_argument("--back-first", action="store_true", help="expect Back highlighted and move up")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="byyp-offer-") as tmp:
         root = Path(tmp)
@@ -100,8 +113,9 @@ def main():
             encoding="ascii",
         )
         (root / "test.sav").write_bytes(prepare(args.link))
-        play(root, args.price)
-    print(f"melonDS OK: bik01 English offer at {args.price} DP and purchase menu with 100 DP")
+        play(root, args.price, args.back_first)
+    cursor = "Back then Up" if args.back_first else "first row"
+    print(f"melonDS OK: bik01 English offer at {args.price} DP and purchase menu with 100 DP, {cursor}")
 
 
 if __name__ == "__main__":

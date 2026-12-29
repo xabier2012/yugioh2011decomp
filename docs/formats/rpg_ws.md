@@ -3169,6 +3169,43 @@ The same three links rejected ten changes in memory each, including
 changing the offer mode to 1 and doubling the space advance.
 See [editing the offer labels](rpg_text.md#purchase-menu-labels).
 
+##### Start fortune menus on Back
+
+Set `FORTUNE_DEFAULT_BACK` to 1 in
+[story_choice_input.c](../../src/ov031/story_choice_input.c). The four
+fortune offers in `bik01`, `bik02`, `car01` and `car02` open with the
+second row highlighted. A leaves without a payment. Up then A requests
+the reading at the usual price. B still returns 10.
+
+```sh
+ninja mod
+python tools/check_story_prices.py build/eur/mod --back-first
+python tools/check_story_save_menu.py build/eur/mod --script bik01 --back-first --all-languages
+python tools/check_melonds_offer.py C:/tools/melonDS.exe build/eur/mod --back-first
+```
+
+The ARM checks cover 378 choices across seven languages, including the
+five hints in `bar01` that still start on the first row. The second test
+buys a reading and checks the separate save prompt and reload in each
+language with a simulated cartridge. In melonDS, the English `bik01`
+fixture checks the 50 DP offer with a balance of 100 DP, the initial
+highlight on Back and the move to the first row. It stops before payment.
+Restore 0, run `ninja sha1 mod` and omit `--back-first` to test the original.
+
+**Where the selection changes.** Command 0x886 resets the cursor at
+0x021BCB24 + 0x69C before loading the labels. Both menu loaders enter
+`StoryChoice_BeginInput` at 0x02176900 in phase 3. The edit checks the
+localized title buffer because the direct string loader can leave old
+IDs behind. It requires action 0, offer mode 2, two rows, speaker 0,
+title 301 and [row IDs 371 and 356](rpg_text.md#purchase-menu-labels).
+Any new menu with the same signature will also opt in. Only the cursor
+changes. The action at menu + 0x20 and the result numbers stay intact.
+
+[Command 0x887](../../src/ov031/story_choice.c) uses the same opener and
+passes the low 16 bits of arguments 8 through 12 (zero-based) to the star
+loader. The forwarding check intercepts the loader and update calls.
+It does not check the rendered stars.
+
 ##### Purchases and the save prompt
 
 In `bik01`, `bik02`, `car01` and `car02` the purchase returns to

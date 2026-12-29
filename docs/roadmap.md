@@ -779,6 +779,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     [One price per script](formats/rpg_ws.md#change-a-price-in-one-place)
     now updates the comparison, debit and localized offer together.
     The English offer in `bik01` reaches the purchase menu in melonDS.
+    [Starting on Back](formats/rpg_ws.md#start-fortune-menus-on-back)
+    changes the initial highlight for four fortune offers. Payment and
+    cancellation are checked in ARM. The common opener still uses the original object.
     All 378 choices per link check rendered labels, key presses and
     touch input. [Edited English and Korean labels](formats/rpg_text.md#purchase-menu-labels)
     also reach the purchase menu. The [cursor replay](formats/rpg_ws.md#purchase-menu-cursor)

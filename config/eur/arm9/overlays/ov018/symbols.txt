@@ -117,7 +117,7 @@ func_ov018_021566e4 kind:function(arm,size=0x44) addr:0x021566e4
 func_ov018_02156728 kind:function(arm,size=0x4) addr:0x02156728
 func_ov018_0215672c kind:function(arm,size=0x4) addr:0x0215672c
 func_ov018_02156730 kind:function(arm,size=0x150) addr:0x02156730
-func_ov018_02156880 kind:function(arm,size=0x4f0) addr:0x02156880
+MainMenuDialog_Show kind:function(arm,size=0x4f0) addr:0x02156880
 MainMenuDialog_Hide kind:function(arm,size=0x44) addr:0x02156d70
 MainMenuDialog_SaveVBlank kind:function(arm,size=0x28) addr:0x02156db4
 MainMenuDialog_Update kind:function(arm,size=0x4f0) addr:0x02156ddc
@@ -338,11 +338,11 @@ data_ov018_0215ccc4 kind:data(any) addr:0x0215ccc4
 data_ov018_0215ccdc kind:data(any) addr:0x0215ccdc
 data_ov018_0215cd00 kind:data(any) addr:0x0215cd00
 data_ov018_0215cd20 kind:data(any) addr:0x0215cd20
-data_ov018_0215cd38 kind:data(any) addr:0x0215cd38
+gMenuDialogFramePath kind:data(any) addr:0x0215cd38
 data_ov018_0215cd50 kind:data(any) addr:0x0215cd50
-data_ov018_0215cd6c kind:data(any) addr:0x0215cd6c
-data_ov018_0215cd88 kind:data(any) addr:0x0215cd88
-data_ov018_0215cda4 kind:data(any) addr:0x0215cda4
+gMenuDialogCautionPath kind:data(any) addr:0x0215cd6c
+gMenuDialogOkPath kind:data(any) addr:0x0215cd88
+gMenuDialogYesNoPath kind:data(any) addr:0x0215cda4
 data_ov018_0215cdc4 kind:data(any) addr:0x0215cdc4
 data_ov018_0215cde8 kind:data(any) addr:0x0215cde8
 data_ov018_0215ce04 kind:data(any) addr:0x0215ce04

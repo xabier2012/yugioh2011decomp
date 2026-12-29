@@ -22,7 +22,6 @@ typedef struct {
 
 extern MainMenuState data_ov018_0215e68c;
 extern s32 data_ov018_0215c184[NOTICE_COUNT];
-extern void func_ov018_02156880(MainMenuDialog *dialog, u32 flags, const char *text);
 
 void MainMenu_OpenSaveNotice(void)
 {
@@ -41,7 +40,7 @@ BOOL MainMenu_ShowNextNotice(void)
     u32 flags;
 
     if (menu->notices[0]) {
-        flags = 1;
+        flags = DIALOG_NOTICE;
         switch (menu->notices[0]) {
         case NOTICE_FORMATTED: {
             const char *format;
@@ -49,21 +48,21 @@ BOOL MainMenu_ShowNextNotice(void)
 
             format = GameText_Get(data_ov018_0215c184[menu->notices[0]]);
             OS_SPrintf(text, format, GameText_Get(0x1CDF));
-            func_ov018_02156880(&gMainMenuDialog, 1, text);
+            MainMenuDialog_Show(&gMainMenuDialog, DIALOG_NOTICE, text);
             break;
         }
         case NOTICE_SAVE:
             gMainMenuDialog.onOpen = MainMenu_OpenSaveNotice;
             gMainMenuDialog.onClose = MainMenu_CloseSaveNotice;
-            func_ov018_02156880(&gMainMenuDialog, 3,
+            MainMenuDialog_Show(&gMainMenuDialog, DIALOG_SAVE,
                                 GameText_Get(data_ov018_0215c184[menu->notices[0]]));
             break;
         case 2:
         case 3:
-            flags |= 0x10;
+            flags |= DIALOG_CAUTION;
             // Fall through.
         default:
-            func_ov018_02156880(&gMainMenuDialog, flags,
+            MainMenuDialog_Show(&gMainMenuDialog, flags,
                                 GameText_Get(data_ov018_0215c184[menu->notices[0]]));
             break;
         }

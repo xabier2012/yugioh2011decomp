@@ -212,6 +212,9 @@ alone, add `--palettes-only`. Use `tools/check_melonds_menu_save.py`
 to sample the background and verify the profile write. Both tools
 accept `--dim-save` for the lower peak and `--save-rgb 10 6 0` for the
 [amber background](shift.md#change-the-main-menu-save-color).
+For the [save text position](shift.md#move-the-main-menu-save-text),
+pass `--save-text-x 10` to both tools. Omit `--palettes-only` so the ARM
+replay reaches the text renderer.
 
 For the [profile Wi-Fi notice](shift.md#move-the-profile-wi-fi-notice),
 run `python tools/check_save_notices.py build/eur/mod --wifi-rows 5`

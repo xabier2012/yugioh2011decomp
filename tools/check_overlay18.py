@@ -19,6 +19,7 @@ from unicorn.arm_const import (
     UC_ARM_REG_R0,
     UC_ARM_REG_R1,
     UC_ARM_REG_R2,
+    UC_ARM_REG_R3,
     UC_ARM_REG_SP,
 )
 
@@ -140,7 +141,7 @@ TUTORIAL_IDS = (
 )
 
 
-def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
+def check_overlay18_menu(parent, addresses, messages, graphics, main_size, save_text_x=2):
     props, ids = messages["card_prop.bin"], messages["card_intid.bin"]
     eligible = eligible_cards(props, ids)
     threshold = (9 * len(eligible) + 9) // 10
@@ -261,7 +262,10 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
         elif name == "TextPage_Draw":
             descriptions.append(uc.reg_read(UC_ARM_REG_R1))
         elif name == "TextPage_DrawOutlined":
-            texts.append(uc.reg_read(UC_ARM_REG_R1))
+            sp = uc.reg_read(UC_ARM_REG_SP)
+            texts.append((uc.reg_read(UC_ARM_REG_R1), uc.reg_read(UC_ARM_REG_R3)))
+            check("dialog text y", word(sp), 2)
+            check("dialog font size", word(sp + 4), 12)
         elif name == "func_02034b80":
             sounds.append(arg)
         elif name == "Save_CommitProfile":
@@ -357,7 +361,8 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
             check("page behind dialog", word(menu + 0x10), page)
             check("dialog messages", len(texts), i + 1)
             message = {7: 0xC98, 15: 0xC8D, 26: 0x2E}[notice]
-            check("dialog text", texts[i], text_at + word(index_at + 4 * message))
+            check("dialog text", texts[i][0], text_at + word(index_at + 4 * message))
+            check("dialog text x", texts[i][1], save_text_x if saving else 2)
             files = ["/common/mojiwaku.lz5bg"]
             if not saving:
                 files.insert(0, "/common/okbutton_obj.lz5bg")
@@ -527,7 +532,8 @@ def check_overlay18_menu(parent, addresses, messages, graphics, main_size):
     def tutorial_prompt(accept):
         check("tutorial confirmation", word(tutorial), 2)
         check("confirm dialog kind", word(dialog + 0x20) >> 16, 2)
-        check("tutorial prompt", texts[-1], text_at + word(index_at + 4 * 0xC95))
+        check("tutorial text x", texts[-1][1], 2)
+        check("tutorial prompt", texts[-1][0], text_at + word(index_at + 4 * 0xC95))
         frame_path = "/common/mojiwaku.lz5bg"
         buttons_path = f"/common/yesnobutton_obj_{LANGUAGES[language]}.lz5bg"
         if paths[-3:] != [frame_path, buttons_path, frame_path] or paths != releases:
@@ -938,7 +944,7 @@ def check_menu_destination(cpu, addresses, module, call, consume, word, store):
     cpu.mem_unmap(page, 0x1000)
 
 
-def check_menu_link(root, *, palettes_only=False, dim=False, rgb=DEFAULT_RGB):
+def check_menu_link(root, *, palettes_only=False, dim=False, rgb=DEFAULT_RGB, save_text_x=2):
     """Start at the menu entry with the setup name and a pending profile save."""
     rom = (root / "yugioh2011_eur.nds").read_bytes()
     table = overlays(rom)
@@ -964,7 +970,7 @@ def check_menu_link(root, *, palettes_only=False, dim=False, rgb=DEFAULT_RGB):
         for name, data in pac.parse_pac(archives[f"Data_arc_pac/{group}.pac"])
         if name.endswith(".lz5bg")
     }
-    check_overlay18_menu(cpu, addr, messages, graphics, table["ov001"][1] - 0x02000000)
+    check_overlay18_menu(cpu, addr, messages, graphics, table["ov001"][1] - 0x02000000, save_text_x)
     check_save_indicator(machine, dim, rgb)
 
 
@@ -1052,11 +1058,14 @@ def check_save_indicator(machine, dim, rgb):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
-    parser.add_argument("--palettes-only", action="store_true", help="skip the full menu navigation replay")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--save-text-x", type=int, default=2, help="expected save text origin in pixels")
+    mode.add_argument("--palettes-only", action="store_true", help="skip the full menu navigation replay")
     add_pulse_options(parser)
     args = parser.parse_args()
     for link in args.links:
-        check_menu_link(link, palettes_only=args.palettes_only, dim=args.dim_save, rgb=args.save_rgb)
-        menu = "" if args.palettes_only else "menu, notifications, tutorial prompts, "
+        check_menu_link(link, palettes_only=args.palettes_only, dim=args.dim_save, rgb=args.save_rgb,
+                        save_text_x=args.save_text_x)
+        menu = "" if args.palettes_only else f"menu, save text x={args.save_text_x}, notifications, tutorial prompts, "
         peak = f"{save_ramp(args.save_rgb, args.dim_save)[-1]:#06x}"
         print(f"{link} OK: {menu}button palettes and 64 save indicator updates, peak {peak}")

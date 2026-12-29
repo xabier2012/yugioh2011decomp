@@ -62,6 +62,19 @@ def test_save_keeps_story_and_previous_profile():
             check_save(before, corrupt)
 
 
+def test_save_outline_tracks_only_the_expected_origin(monkeypatch):
+    screen = Image.new("RGB", (256, 384))
+    pixels = screen.load()
+    pixels[15, 267] = pixels[166, 293] = (16, 16, 16)
+    expected = b"\x01" + bytes(152 * 27 - 2) + b"\x01"
+    monkeypatch.setattr(menu.zlib, "crc32", lambda data: 0x9A619727 if data == expected else 0)
+    assert menu.save_outline(pixels, 10)
+    assert not menu.save_outline(pixels, 2)
+    assert not menu.save_outline(pixels, 11)
+    pixels[15, 267] = (0, 0, 0)
+    assert not menu.save_outline(pixels, 10)
+
+
 def test_menu_uses_both_screens(monkeypatch, tmp_path):
     # The lower-screen coordinates include the height of the upper screen.
     screen = Image.new("RGB", (256, 384), (1, 2, 3))

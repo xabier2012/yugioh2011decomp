@@ -1031,6 +1031,38 @@ graphics and text drawing, audio, some menu helpers, unrelated reward
 checks, resource releases and cartridge writes. It checks neither the
 displayed image nor save persistence.
 
+#### Move the main menu save text
+
+Change `DIALOG_SAVE_TEXT_X` from 2 to 10 in
+[menu_dialog_layout.c](../src/ov018/menu_dialog_layout.c).
+This moves both English lines eight pixels right inside the same frame.
+The value is an absolute pixel coordinate inside the text page. It
+applies to save dialogs (notice 26), including those queued after duels.
+
+```sh
+ninja mod
+python tools/check_overlay18.py build/eur/mod --save-text-x 10
+python tools/check_melonds_menu_save.py C:/tools/melonDS.exe build/eur/mod --save-text-x 10
+```
+
+`MainMenuDialog_Show` grows from 1,264 to 1,272 bytes. BG0 holds a
+30 × 16 tile text page. BG1 repeats the middle row of the frame around
+the text and any buttons. Leave room for the outline and check wrapping
+in each language when moving the origin or changing the message.
+
+The ARM replay intercepts `TextPage_DrawOutlined`. It expects x = 10
+for saving, x = 2 for ordinary notices and the tutorial prompt, y = 2
+and size 12 throughout. Omitting the option rejects the edited build
+at `dialog text x`. The [post-duel replay](formats/save.md#change-only-the-main-menu-limit)
+checks the profile and result writes with dialog drawing intercepted.
+
+On first Continue the English melonDS check recognizes the pack and
+structure deck notices in order. It follows the save
+text outline at the new position and samples the pulsing background
+at two fixed points. It checks the new profile and unchanged story
+copies. The screen check supports x = 2 through 34 to keep the probes
+clear. Restore 2, rebuild and repeat without the option.
+
 #### Change the main menu save color
 
 In [menu_dialog.c](../src/ov018/menu_dialog.c) set `DIALOG_SAVE_RED`

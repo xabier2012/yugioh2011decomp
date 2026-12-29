@@ -402,6 +402,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    The button route reaches [main menu initialization](shift.md#main-menu-initialization)
    in overlay 18 with its edited profile. Replays cover [dialogs and two direct exits](shift.md#main-menu-input-and-exits)
    with buttons and touch. Keyboard, drawing and save writes are stubbed.
+   Overlay 18 now builds the [text and frame layout](shift.md#move-the-main-menu-save-text)
+   from C. A separate melonDS check follows the English unlock notices,
+   the shifted save text and the profile write on first Continue.
    The [menu destinations](shift.md#main-menu-destinations) run both
    dispatchers with controlled stage results, covering 14 routes in 31
    and the return from 35. Four combined layouts

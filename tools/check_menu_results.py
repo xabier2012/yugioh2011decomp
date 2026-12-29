@@ -96,7 +96,7 @@ def menu(save, slot):
 
     def display(cpu, pc, size, name):
         a, b, _, _ = (cpu.reg_read(reg) for reg in ARGS)
-        if name == "func_ov018_02156880":
+        if name == "MainMenuDialog_Show":
             expect("save dialog", (a, b), (dialog, 3))
             save.store(dialog + 4, 1)
             save.store(dialog + 0x20, b << 16)
@@ -105,7 +105,7 @@ def menu(save, slot):
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
     with ExitStack() as hooks:
-        for name in ("GameText_Get", "func_ov018_02156880", "func_02034b80"):
+        for name in ("GameText_Get", "MainMenuDialog_Show", "func_02034b80"):
             pc = addr[name]
             hook = cpu.hook_add(UC_HOOK_CODE, display, name, begin=pc, end=pc)
             hooks.callback(cpu.hook_del, hook)
@@ -117,7 +117,7 @@ def menu(save, slot):
             expect("save pending", save.word(dirty), int(tick < 17))
             expect("dialog active", save.word(dialog + 4), int(tick < 17))
     expect("notice and opening cue", events, [
-        ("GameText_Get", 0x2E), ("func_ov018_02156880", dialog), ("func_02034b80", 92),
+        ("GameText_Get", 0x2E), ("MainMenuDialog_Show", dialog), ("func_02034b80", 92),
     ])
     queue(save)
     expect("no second save notice", save.word(head), 0)

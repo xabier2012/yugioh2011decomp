@@ -42,8 +42,17 @@ def wifi_preview(screen, rows):
     return True
 
 
-def play(root, dim, rgb=DEFAULT_RGB, wifi_rows=None):
-    notices = {step[2] for step in STEPS[1:4]}
+def save_outline(pixels, text_x):
+    """Match both lines of the English save text independently of the pulse color."""
+    left = 7 + text_x - 2
+    outline = bytes(pixels[x, y] == (16, 16, 16) for y in range(267, 294) for x in range(left, left + 152))
+    return zlib.crc32(outline) == 0x9A619727
+
+
+def play(root, dim, rgb=DEFAULT_RGB, wifi_rows=None, save_text_x=2):
+    # The five-card Salida profile unlocks the pack and structure deck only.
+    notices = [step[2] for step in STEPS[1:3]]
+    seen = []
     samples = []
     started = False
     previewed = False
@@ -65,16 +74,17 @@ def play(root, dim, rgb=DEFAULT_RGB, wifi_rows=None):
                 time.sleep(1.5)
                 press(user, hwnd, "A", 0.13)
                 started = True
-        elif crc(NOTICE) in notices:
+        elif (notice := crc(NOTICE)) in notices:
+            if not seen or seen[-1] != notice:
+                seen.append(notice)
             time.sleep(0.7)
             press(user, hwnd, "A", 0.13)
         elif crc(STORY) == STEPS[4][2] and crc((55, 197, 196, 211)) == 0x515D3645:
+            expect("pack and structure deck notices", seen, notices)
             return check_pulse(samples, dim, rgb)
         else:
-            # Exclude the sliding edges. The stationary text outline survives both edits.
             pixels = screen.load()
-            outline = bytes(pixels[x, y] == (16, 16, 16) for y in range(267, 294) for x in range(7, 159))
-            if zlib.crc32(outline) == 0x9A619727:
+            if save_outline(pixels, save_text_x):
                 color = rgb5(pixels[201, 282])
                 expect("uniform notice background", rgb5(pixels[195, 278]), color)
                 samples.append(color)
@@ -106,6 +116,8 @@ def main():
     parser.add_argument("emulator", type=Path)
     parser.add_argument("link", type=Path)
     add_pulse_options(parser)
+    parser.add_argument("--save-text-x", type=int, choices=range(2, 35), default=2, metavar="X",
+                        help="English text origin (2 to 34), keeping the background probes clear")
     parser.add_argument("--preview-wifi-rows", type=int, choices=range(3, 9),
                         help="expect the short Wi-Fi notice during a prepared boot")
     args = parser.parse_args()
@@ -121,11 +133,11 @@ def main():
         )
         path = root / "test.sav"
         path.write_bytes(save)
-        peak = play(root, args.dim_save, args.save_rgb, args.preview_wifi_rows)
+        peak = play(root, args.dim_save, args.save_rgb, args.preview_wifi_rows, args.save_text_x)
         check_save(save, path.read_bytes())
     if args.preview_wifi_rows is not None:
         print(f"Wi-Fi preview OK: {args.preview_wifi_rows} rows, English pixels and A to continue")
-    print(f"{args.link} melonDS OK: save pulse, brightest sample {peak:#06x}, profile updated, story intact")
+    print(f"{args.link} melonDS OK: save text x={args.save_text_x}, brightest sample {peak:#06x}, profile updated, story intact")
 
 
 if __name__ == "__main__":

@@ -3,6 +3,16 @@
 
 #include "types.h"
 
+enum {
+    DIALOG_TIMED,
+    DIALOG_NOTICE,
+    DIALOG_CHOICE,
+    DIALOG_SAVE,
+    DIALOG_KIND_MASK = 15,
+    DIALOG_CAUTION = 0x10,
+    DIALOG_SECOND_CHOICE = 0x20
+};
+
 typedef struct {
     /* 0x00 */ s32 phase;
     /* 0x04 */ BOOL active;
@@ -27,6 +37,7 @@ void MainMenu_CloseSaveNotice(void);
 BOOL MainMenu_ShowNextNotice(void);
 void MainMenu_QueueNotice(u16 notice);
 
+void MainMenuDialog_Show(MainMenuDialog *dialog, u32 flags, const char *text);
 BOOL MainMenuDialog_Hide(MainMenuDialog *dialog);
 void MainMenuDialog_SaveVBlank(void);
 BOOL MainMenuDialog_Update(MainMenuDialog *dialog);

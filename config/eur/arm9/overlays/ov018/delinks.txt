@@ -9,6 +9,10 @@ src/ov018/menu_notices.c:
     complete
     .text       start:0x0214ee78 end:0x0214f03c
 
+src/ov018/menu_dialog_layout.c:
+    complete
+    .text       start:0x02156880 end:0x02156d70
+
 src/ov018/menu_dialog.c:
     complete
     .text       start:0x02156d70 end:0x021572cc

@@ -210,7 +210,15 @@ notifications, tutorial prompts and the save indicator. For the
 [save pulse](shift.md#dim-the-main-menu-save-pulse) and button colors
 alone, add `--palettes-only`. Use `tools/check_melonds_menu_save.py`
 to sample the background and verify the profile write. Both tools
-accept `--dim-save` for the lower peak.
+accept `--dim-save` for the lower peak and `--save-rgb 10 6 0` for the
+[amber background](shift.md#change-the-main-menu-save-color).
+
+For the [profile Wi-Fi notice](shift.md#move-the-profile-wi-fi-notice),
+run `python tools/check_save_notices.py build/eur/mod --wifi-rows 5`
+with the five-row edit. The original value is 3. Check both Wi-Fi
+screens in ARM. Use `--preview-wifi-rows` in the melonDS menu check
+only with a prepared startup condition.
+
 For [menu replies](arm9_main.md#ignore-invalid-duel-replies), use
 `python tools/check_link_queue.py build/eur --duel-menu` to skip
 unrelated queue tests. Add `--strict-reply` only on the edited link.

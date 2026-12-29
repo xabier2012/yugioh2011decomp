@@ -1324,7 +1324,7 @@ separate this unit from the [cell unit](#cell-resources-and-palette-uploads).
 | 0x0201DCA4, 0x0201DCC4 | Read and write failures | Show GAME message 801 or 804, request cue 0x08F00004, clean up the link and run tasks indefinitely. |
 | 0x0201DCE4 | Signature error or corrupt profile | Show 806, wait 3,000 ms and write the signature. A nonzero result enters the fatal write path. Otherwise invalidate the backup, show 805 and accept a new A press or tap. |
 | 0x0201DD54 | `Game_Init` with status 3 | Draw 1614 in an eight-line area, accept a new A press or tap, then wait for all buttons and contact to clear. |
-| 0x0201DDE4 | `Save_InitLanguage` with status 3 | Draw 1614 in a three-line area, poll A directly and run tasks while waiting. |
+| 0x0201DDE4 | `Save_InitLanguage` with status 3 | Draw 1614 in a [three-row area](shift.md#move-the-profile-wi-fi-notice), poll A directly and run tasks while waiting. |
 
 The first two input loops use the [button masks](dsd_fixes.md#6-struct-fields-with-their-own-symbol-folded-back-into-the-struct-verified)
 written by `Buttons_Update` at 0x02014EFC. It suppresses down when up

@@ -36,7 +36,16 @@ enum {
 #define DIALOG_ACCEPT_CUE 74
 #define DIALOG_CANCEL_CUE 78
 #define DIALOG_CURSOR_CUE 73
-#define DIALOG_SAVE_COLOR 0x28C0
+// Base color behind the save text. Each channel uses five bits.
+#define DIALOG_SAVE_RED 0
+#define DIALOG_SAVE_GREEN 6
+#define DIALOG_SAVE_BLUE 10
+#define DIALOG_SAVE_COLOR (DIALOG_SAVE_RED | (DIALOG_SAVE_GREEN << 5) | (DIALOG_SAVE_BLUE << 10))
+
+#if DIALOG_SAVE_RED < 0 || DIALOG_SAVE_RED > 31 || DIALOG_SAVE_GREEN < 0 || DIALOG_SAVE_GREEN > 31 \
+    || DIALOG_SAVE_BLUE < 0 || DIALOG_SAVE_BLUE > 31
+#error Save background channels must be between 0 and 31
+#endif
 #define DIALOG_SAVE_PALETTE_INDEX 0x52
 
 MainMenuDialog gMainMenuDialog;

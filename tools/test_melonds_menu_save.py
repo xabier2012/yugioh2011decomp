@@ -22,6 +22,30 @@ def test_both_pulse_directions(dim, peak, near):
         check_pulse([0x28C0, peak, 0x28C0], not dim)
 
 
+@pytest.mark.parametrize(("dim", "peak", "near"), [(False, 0x3E54, 0x3A33), (True, 0x1D8F, 0x196E)])
+def test_amber_background(dim, peak, near):
+    samples = [0x00CA, near, peak, near, 0x00CA]
+    assert check_pulse(samples, dim, (10, 6, 0)) == peak
+    with pytest.raises(SystemExit):
+        check_pulse(samples, dim)
+    with pytest.raises(SystemExit):
+        check_pulse(samples, dim, (0, 10, 6))
+    with pytest.raises(SystemExit):
+        check_pulse([0x7FFF] * 3, dim, (31, 31, 31))
+
+
+@pytest.mark.parametrize("rows", [3, 5, 8])
+def test_wifi_preview_requires_matching_text_and_position(monkeypatch, rows):
+    screen = Image.new("RGB", (256, 384))
+    top = 290 - 7 * rows
+    screen.paste("white", (22, top, 228, top + 82))
+    assert not menu.wifi_preview(screen, rows)
+    monkeypatch.setattr(menu.zlib, "crc32", lambda data: 0xF12EAE7C)
+    assert menu.wifi_preview(screen, rows)
+    with pytest.raises(SystemExit):
+        menu.wifi_preview(screen, 3 if rows != 3 else 8)
+
+
 def test_save_keeps_story_and_previous_profile():
     before = bytes(0x10000)
     saved = bytearray(before)

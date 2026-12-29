@@ -256,8 +256,12 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    in overlay 7 and reload two records from a simulated cartridge.
    [Change the main menu limit](formats/save.md#change-only-the-main-menu-limit)
    independently in overlay 18. Check the original limit in the other dialog.
-   [Dim the save background](shift.md#dim-the-main-menu-save-pulse) while
+   [Recolor](shift.md#change-the-main-menu-save-color) or
+   [dim the save background](shift.md#dim-the-main-menu-save-pulse) while
    keeping the button colors and story data intact on first Continue.
+   The [profile Wi-Fi notice](shift.md#move-the-profile-wi-fi-notice)
+   has a separate vertical offset. The ARM check covers all seven languages.
+   The English preview uses a prepared boot. Reproduce status 3 naturally.
    [Follow a filtered download](formats/save.md#how-a-list-selection-becomes-a-request)
    to the save request in overlay 7 and [separate coded records](formats/save.md#keep-coded-downloads-separate)
    in both dialogs. [Hide marked opponents](formats/save.md#hide-marked-opponents)

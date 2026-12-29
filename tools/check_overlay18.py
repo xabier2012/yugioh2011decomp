@@ -11,6 +11,7 @@ from card_text import LANGUAGES
 from check_country import gradient
 from check_display_cells import Machine
 from check_shift import check, overlays
+from menu_pulse import DEFAULT_RGB, add_pulse_options, save_ramp
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc, UcError
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -937,7 +938,7 @@ def check_menu_destination(cpu, addresses, module, call, consume, word, store):
     cpu.mem_unmap(page, 0x1000)
 
 
-def check_menu_link(root, *, palettes_only=False, dim=False):
+def check_menu_link(root, *, palettes_only=False, dim=False, rgb=DEFAULT_RGB):
     """Start at the menu entry with the setup name and a pending profile save."""
     rom = (root / "yugioh2011_eur.nds").read_bytes()
     table = overlays(rom)
@@ -946,7 +947,7 @@ def check_menu_link(root, *, palettes_only=False, dim=False):
     for module in ("ov001", "ov018"):
         cpu.mem_write(table[module][1], (root / f"build/arm9_{module}.bin").read_bytes())
     if palettes_only:
-        check_save_indicator(machine, dim)
+        check_save_indicator(machine, dim, rgb)
         return
     game = addr["gGameState"]
     profile = addr["gSaveProfile"]
@@ -964,7 +965,7 @@ def check_menu_link(root, *, palettes_only=False, dim=False):
         if name.endswith(".lz5bg")
     }
     check_overlay18_menu(cpu, addr, messages, graphics, table["ov001"][1] - 0x02000000)
-    check_save_indicator(machine, dim)
+    check_save_indicator(machine, dim, rgb)
 
 
 def check_buttons(machine):
@@ -1010,21 +1011,20 @@ def check_pulse_inputs(machine, dim):
             raise SystemExit(f"pulse peak or adjacent color for {color:#06x}")
 
 
-def check_save_indicator(machine, dim):
+def check_save_indicator(machine, dim, rgb):
     """Drive the installed callback directly, once per simulated VBlank."""
     cpu = machine.cpu
     dialog = machine.addr["gMainMenuDialog"]
     cpu.mem_map(0x05000000, 0x1000)
     check_buttons(machine)
     check_pulse_inputs(machine, dim)
-    steps = (7, 6, 5) if dim else (15, 12, 10)
+    ramp = save_ramp(rgb, dim)
     cpu.mem_write(0x050004A2, b"\xA5" * 6)
     cpu.mem_write(dialog, bytes(0x34))
     for tick in range(1, 65):
         machine.call("MainMenuDialog_SaveVBlank", thumb=False)
         amplitude = min(tick, 64 - tick)
-        color = sum((base + amplitude * step // 32) << shift
-                    for base, step, shift in zip((0, 6, 10), steps, (0, 5, 10)))
+        color = ramp[amplitude]
         expected = struct.pack("<3H", 0xA5A5, color, 0xA5A5)
         if cpu.mem_read(0x050004A2, 6) != expected:
             raise SystemExit(f"unexpected save indicator or adjacent color at tick {tick}")
@@ -1053,10 +1053,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--palettes-only", action="store_true", help="skip the full menu navigation replay")
-    parser.add_argument("--dim-save", action="store_true", help="expect SAVE_PULSE_SHIFT 2 instead of 1")
+    add_pulse_options(parser)
     args = parser.parse_args()
     for link in args.links:
-        check_menu_link(link, palettes_only=args.palettes_only, dim=args.dim_save)
+        check_menu_link(link, palettes_only=args.palettes_only, dim=args.dim_save, rgb=args.save_rgb)
         menu = "" if args.palettes_only else "menu, notifications, tutorial prompts, "
-        peak = "0x3D87" if args.dim_save else "0x524F"
+        peak = f"{save_ramp(args.save_rgb, args.dim_save)[-1]:#06x}"
         print(f"{link} OK: {menu}button palettes and 64 save indicator updates, peak {peak}")

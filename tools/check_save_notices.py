@@ -2,6 +2,7 @@
 
 import argparse
 import struct
+import zlib
 from pathlib import Path
 
 import pac
@@ -29,10 +30,41 @@ HOOKS = (
 )
 
 
+# First and last ink rows relative to the draw origin, and the CRC of the
+# cropped palette indices between them. The same text must survive vertical moves.
+WIFI_INK = (
+    (0, 55, 0x9FB57E62), (2, 83, 0x4895CB51), (2, 67, 0x2E5334BF),
+    (2, 67, 0x429BED99), (2, 95, 0xDEBB433D), (2, 109, 0xB5D8E4C2),
+    (0, 62, 0x89EBDD04),
+)
+
+
+def wifi_ink(tiles, width, origin):
+    """Measure visible pixels independently of the text renderer's pen position."""
+    pitch = width * 8
+    pixels = bytearray()
+    for y in range(192):
+        for x in range(width):
+            offset = (y // 8 * width + x) * 32 + y % 8 * 4
+            for pair in tiles[offset:offset + 4]:
+                pixels.extend((pair & 15, pair >> 4))
+    ink = [i for i, color in enumerate(pixels) if color]
+    if not ink:
+        raise SystemExit("empty Wi-Fi notice")
+    left = min(i % pitch for i in ink)
+    right = max(i % pitch for i in ink) + 1
+    top, bottom = ink[0] // pitch, ink[-1] // pitch
+    crop = b"".join(pixels[i * pitch + left:i * pitch + right] for i in range(top, bottom + 1))
+    return left, top - origin, bottom - origin, zlib.crc32(crop)
+
+
 class Notices(Machine):
-    def __init__(self, root, members):
+    def __init__(self, root, members, fonts):
         super().__init__(root, duel=False, hooks=HOOKS)
         self.members = members
+        self.fonts = fonts
+        self.cpu.mem_map(0x01FF8000, 0x8000)
+        self.cpu.mem_write(0x01FF8000, (root / "build/itcm.bin").read_bytes())
         for address, size in (
             (0x02FFF000, 0x1000), (IO + 0x1000, 0x1000), (0x05000000, 0x1000),
             (0x07000000, 0x1000), (LCDC, SIZE), *((site, 0x10000) for site in MAPS),
@@ -69,6 +101,11 @@ class Notices(Machine):
 
     def read_part(self, path, dest, offset, length):
         name = bytes(self.cpu.mem_read(path, 32)).split(b"\0")[0].decode("ascii")
+        if name.lower() in self.fonts:
+            glyph = self.fonts[name.lower()][offset:offset + length]
+            check("font read length", len(glyph), length)
+            self.cpu.mem_write(dest, glyph)
+            return
         if name == "bin2/GAME_Indx_#.bin":
             check("index read", length, 8)
             check("index alignment", offset % 4, 0)
@@ -102,6 +139,7 @@ class Notices(Machine):
             path = bytes(cpu.mem_read(a, 32)).split(b"\0")[0]
             expect("font request", (path, b, c), (f"/font/fw_r{self.size}{self.size}l.bin".encode(), 4, 2))
             result = 0x02300000
+            cpu.mem_write(result, self.fonts[path[1:].decode().lower()])
         elif name == "File_ReadPart":
             self.read_part(a, b, c, d)
         elif name in ("GX_LoadBGPltt", "GXS_LoadBGPltt"):
@@ -114,6 +152,10 @@ class Notices(Machine):
                 raise SystemExit("message bytes differ")
             self.events.append((self.message, c, d, y, font))
             self.check_display()
+            if self.message == 1614:
+                # The LCDC clear is mapped separately from BG memory in Unicorn.
+                cpu.mem_write(c, bytes(0x6000))
+                return
         elif name == "Touch_Update":
             keys, touch, closed = self.frames.pop(0)
             check("lid", self.read16(BUTTONS) >> 15, int(closed))
@@ -207,7 +249,7 @@ class Notices(Machine):
         if frames:
             self.inputs(frames[0][0], frames[0][2])
         else:
-            self.inputs(0, True)
+            self.inputs(held, True)
         cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
         cpu.reg_write(UC_ARM_REG_SP, STACK)
         cpu.emu_start(self.addr["SaveNotice_" + name] | 1, RETURN, count=1000000)
@@ -218,6 +260,12 @@ class Notices(Machine):
             check("return value", cpu.reg_read(UC_ARM_REG_R0), 1)
             check("stack", cpu.reg_read(UC_ARM_REG_SP), STACK)
         expect(name, self.events, expected)
+        if name.startswith("WaitForWifi"):
+            _, dest, left, y, _ = expected[0]
+            width = 27 if self.size == 12 else 29
+            tiles = cpu.mem_read(dest, 0x6000)
+            expect("Wi-Fi pixels", wifi_ink(tiles, width, y), (left, *WIFI_INK[language]))
+            expect("clear beyond page", any(tiles[width * 24 * 32:]), False)
         expect("remaining input", self.frames, [])
 
 
@@ -226,8 +274,8 @@ def message(language, index, lines=3):
     return index, 0x06004000, 37 if language == 6 else 22, (192 - lines * size) // 2, size
 
 
-def run(root, members):
-    m = Notices(root, members)
+def run(root, members, fonts, rows):
+    m = Notices(root, members, fonts)
     m.controls()
     lid = ("lid", 12, 0, 0)
     halt = [("cue", 0x08F00004, 0), "cleanup", "tasks", "tasks"]
@@ -247,15 +295,20 @@ def run(root, members):
               [(1, 0, False), (0, 0, False), (1, 0, False), (1, 0, False), (0, 0, False)],
               [message(language, 1614, 8), "input", "wait", "input", "wait", "input", "input", "wait", "input"],
               held=1)
-        m.run("WaitForWifiButton", language, [], [message(language, 1614), lid, "tasks"])
-    print(f"{root} save notices OK: 7 languages, 49 paths, 8 register cases")
+        short = message(language, 1614, rows)
+        m.run("WaitForWifiButton", language, [], [short, lid, "tasks"])
+        m.run("WaitForWifiButton", language, [], [short], held=1)
+    print(f"{root} save notices OK: 7 languages, 56 paths, 8 register cases, Wi-Fi pixels ({rows} rows)")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
+    parser.add_argument("--wifi-rows", type=int, choices=range(3, 9), default=3, help="profile notice box height")
     args = parser.parse_args()
     files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
     members = dict(pac.parse_pac(files["Data_arc_pac/bin2.pac"]))
+    fonts = {f"{folder.lower()}/{name}": blob for folder in ("font", "LCFont")
+             for name, blob in pac.parse_pac(files[f"Data_arc_pac/{folder}.pac"])}
     for root in args.links:
-        run(root, members)
+        run(root, members, fonts, args.wifi_rows)

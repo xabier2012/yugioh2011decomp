@@ -13,13 +13,14 @@ from check_melonds_exchange import KEYS, NOTICE, STEPS, STORY, press
 from check_melonds_shop import start
 from check_melonds_title import FIRMWARE, HEIGHT, WIDTH, rgb5, run_window
 from check_story_save import DIR_SIZE, DIRECTORIES, PROFILE_SIZE, PROFILES
+from menu_pulse import DEFAULT_RGB, add_pulse_options, save_ramp
 
 
-def check_pulse(samples, dim):
+def check_pulse(samples, dim, rgb=DEFAULT_RGB):
     """Sampling can skip frames. The ARM check covers the exact peak and all 64 ticks."""
-    steps = (7, 6, 5) if dim else (15, 12, 10)
-    ramp = [0x28C0 + sum((tick * step // 32) << shift for step, shift in zip(steps, (0, 5, 10)))
-            for tick in range(33)]
+    ramp = save_ramp(rgb, dim)
+    if ramp[0] == ramp[-1]:
+        raise SystemExit("constant background, use the ARM palette check")
     for color in samples:
         if color not in ramp:
             raise SystemExit(f"unexpected save background {color:#06x}")
@@ -31,18 +32,34 @@ def check_pulse(samples, dim):
     return max(samples)
 
 
-def play(root, dim):
+def wifi_preview(screen, rows):
+    """Match the English profile notice before pressing A on a prepared boot."""
+    rect = screen.getbbox()
+    if not rect or zlib.crc32(screen.crop(rect).tobytes()) != 0xF12EAE7C:
+        return False
+    top = HEIGHT + (HEIGHT - 14 * rows) // 2 + 2
+    expect("Wi-Fi text bounds", rect, (22, top, 228, top + 82))
+    return True
+
+
+def play(root, dim, rgb=DEFAULT_RGB, wifi_rows=None):
     notices = {step[2] for step in STEPS[1:4]}
     samples = []
     started = False
+    previewed = False
 
     def inspect(user, hwnd, image):
-        nonlocal started
+        nonlocal started, previewed
         screen = image.crop((0, image.height - HEIGHT * 2, WIDTH, image.height)).convert("RGB")
 
         def crc(box):
             return zlib.crc32(screen.crop(box).tobytes())
 
+        if wifi_rows is not None and not previewed:
+            if wifi_preview(screen, wifi_rows):
+                press(user, hwnd, "A", 0.13)
+                previewed = True
+            return
         if not started:
             if crc(STEPS[0][1]) == STEPS[0][2]:
                 time.sleep(1.5)
@@ -52,7 +69,7 @@ def play(root, dim):
             time.sleep(0.7)
             press(user, hwnd, "A", 0.13)
         elif crc(STORY) == STEPS[4][2] and crc((55, 197, 196, 211)) == 0x515D3645:
-            return check_pulse(samples, dim)
+            return check_pulse(samples, dim, rgb)
         else:
             # Exclude the sliding edges. The stationary text outline survives both edits.
             pixels = screen.load()
@@ -64,6 +81,8 @@ def play(root, dim):
 
     peak = run_window(root, 65, inspect, poll_ms=25)
     if peak is None:
+        if wifi_rows is not None and not previewed:
+            raise SystemExit("missing English Wi-Fi notice on the prepared boot")
         raise SystemExit(f"timeout waiting for the main menu after {len(samples)} save samples")
     return peak
 
@@ -86,7 +105,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("emulator", type=Path)
     parser.add_argument("link", type=Path)
-    parser.add_argument("--dim-save", action="store_true", help="expect SAVE_PULSE_SHIFT 2 instead of 1")
+    add_pulse_options(parser)
+    parser.add_argument("--preview-wifi-rows", type=int, choices=range(3, 9),
+                        help="expect the short Wi-Fi notice during a prepared boot")
     args = parser.parse_args()
     deck = struct.pack("<3I5H170x", 5, 0, 0, *range(4023, 4028))
     save = start(args.link, deck, salida=True)
@@ -100,8 +121,10 @@ def main():
         )
         path = root / "test.sav"
         path.write_bytes(save)
-        peak = play(root, args.dim_save)
+        peak = play(root, args.dim_save, args.save_rgb, args.preview_wifi_rows)
         check_save(save, path.read_bytes())
+    if args.preview_wifi_rows is not None:
+        print(f"Wi-Fi preview OK: {args.preview_wifi_rows} rows, English pixels and A to continue")
     print(f"{args.link} melonDS OK: save pulse, brightest sample {peak:#06x}, profile updated, story intact")
 
 

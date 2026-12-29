@@ -1031,6 +1031,33 @@ graphics and text drawing, audio, some menu helpers, unrelated reward
 checks, resource releases and cartridge writes. It checks neither the
 displayed image nor save persistence.
 
+#### Change the main menu save color
+
+In [menu_dialog.c](../src/ov018/menu_dialog.c) set `DIALOG_SAVE_RED`
+to 10, keep `DIALOG_SAVE_GREEN` at 6 and set `DIALOG_SAVE_BLUE` to 0.
+Each channel accepts 0 through 31. This gives an amber background
+behind “Saving Data...” on first Continue. It leaves the text, button
+palettes and length of the profile write alone.
+
+```sh
+ninja mod
+python tools/check_overlay18.py build/eur/mod --palettes-only --save-rgb 10 6 0
+python tools/check_melonds_menu_save.py C:/tools/melonDS.exe build/eur/mod --save-rgb 10 6 0
+```
+
+| RGB555 channels | Start and end | Peak | Peak with `--dim-save` |
+| --- | --- | --- | --- |
+| 0, 6, 10 | 0x28C0 | 0x524F | 0x3D87 |
+| 10, 6, 0 | 0x00CA | 0x3E54 | 0x1D8F |
+
+The amber edit fits the instruction at 0x02156DBC. Other colors may
+change the size of the function. For a constant color near white,
+use the ARM check. The emulator test needs a visible rise and fall.
+To try the last column, also apply the [dimmer pulse](#dim-the-main-menu-save-pulse)
+and add `--dim-save` to both commands. Restore 0, 6, 10 and shift 1,
+rebuild and omit the extra options. The original palette check must
+reject the amber build on the first update.
+
 #### Dim the main menu save pulse
 
 The background behind “Saving Data...” on the lower screen changes
@@ -1386,6 +1413,52 @@ The test intercepts the background helpers, file reads, heap operations,
 cache flush, VBlank wait and GX transfers. Screen pixels and timing in
 a live item menu remain open.
 
+#### Move the profile Wi-Fi notice
+
+In [save_notice.c](../src/main/save_notice.c), set `WIFI_NOTICE_ROWS`
+from 3 to 5. This moves the starting line of message 1614 up by one
+font height. It preserves the message, line breaks and A button behavior.
+The later acknowledgement uses a separate eight-row layout.
+
+```sh
+ninja mod
+python tools/check_save_notices.py build/eur/mod --wifi-rows 5
+```
+
+The setting accepts 3 through 8. It centers a box of that many rows
+on a 192-pixel screen. It does not limit how many lines can be drawn.
+
+| Box height | Start Y in Korean | Start Y in the other six languages |
+| --- | --- | --- |
+| 3 | 78 | 75 |
+| 5 | 66 | 61 |
+| 8 | 48 | 40 |
+
+Five rows change only the byte at 0x0201DFC0 in the linked ARM9 image.
+Eight rows shorten `SaveNotice_WaitForWifiButton` by four bytes.
+The [ARM test](../tools/check_save_notices.py) checks the ink bounds
+and compares the cropped palette indices in each language against
+the original. It also checks that holding A on entry leaves immediately.
+
+To preview the screen in melonDS, prepare a temporary build. In
+[`Save_InitLanguage`](../src/main/save.c) change the condition just
+before `SaveNotice_WaitForWifiButton()` from `data_020a930c == 3`
+to `data_020a930c != 3`. Use 8 rows and the original menu colors.
+
+```sh
+ninja mod
+python tools/check_melonds_menu_save.py C:/tools/melonDS.exe build/eur/mod --preview-wifi-rows 8
+```
+
+The English text occupies rows 42 through 123 on the lower screen
+instead of 77 through 158. The check compares the entire text image,
+presses A and follows the temporary profile through first Continue.
+The preview was tested with [amber](#change-the-main-menu-save-color)
+using `--save-rgb 10 6 0` and with the original colors at three rows.
+It does not reproduce startup status 3 naturally. Restore the original
+comparison and three rows, then run `ninja mod sha1` and repeat the
+ARM check without `--wifi-rows`.
+
 #### Save notice input and display
 
 ```sh
@@ -1395,7 +1468,7 @@ python tools/check_save_notices.py build/eur build/eur/mod build/eur/shift build
 The [test](../tools/check_save_notices.py) reads `bin2.pac` from the
 first ROM and runs each link's ARM9 code against the same seven
 localized GAME index and text pairs. Pass the base build first.
-Each link runs eight register cases and 49 [notice paths](code_progress.md#save-and-wi-fi-notices).
+Each link runs eight register cases and 56 [notice paths](code_progress.md#save-and-wi-fi-notices).
 The two fatal paths stop on the second task call. Recovery covers
 both signature results. The Wi-Fi tests distinguish a held A button
 from a new press and keep the release loop active with a stylus
@@ -1409,7 +1482,9 @@ use palette 15 and 24 rows. The Korean font is 12 pixels with 27
 tiles per row and a left margin of 37 pixels. The other six use
 14 pixels, 29 tiles and a margin of 22 pixels. The linked text
 reader fetches two adjacent offsets and then the corresponding bytes.
-The test checks the text and coordinates at `TextPage_Draw`.
+The test checks the text and coordinates at `TextPage_Draw`. For both
+Wi-Fi paths it continues into the linked renderer and ITCM glyph code
+with the original font data.
 
 The static check covers ten literal addresses. In `shift`, the pools at
 0x0201DC18 and 0x0201E06C reference brightness state (+96), the profile
@@ -1420,10 +1495,10 @@ both the base and `shift` links. These changes targeted screen routing,
 the two BG1 masks, the recovery message, delay and lid triggers, and
 the two button offsets.
 
-File I/O, font allocation, glyph drawing, GX bank and display calls,
+File I/O, font allocation, drawing for the other notices, GX calls,
 IRQ masks, touch samples, waits, tasks, audio, link cleanup and save
-operations are intercepted. The test never writes a save. Pixels,
-sleep and recovery on a live system remain unverified.
+operations are intercepted. This ARM test never writes a save. Sleep
+and recovery on a live system remain unverified.
 
 #### Script backgrounds on both engines
 

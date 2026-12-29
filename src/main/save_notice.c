@@ -33,7 +33,8 @@
 #define SAVE_SCREEN_WIDTH         256
 #define SAVE_SCREEN_HEIGHT        192
 #define SAVE_TEXT_COLUMNS         15
-#define SAVE_TEXT_ROWS            3
+// Center only the profile Wi-Fi notice in a box of this many font rows.
+#define WIFI_NOTICE_ROWS          3
 #define SAVE_NOTICE_READ_ERROR    1
 #define SAVE_NOTICE_WRITE_ERROR   4
 #define SAVE_NOTICE_DELETED       5
@@ -42,6 +43,10 @@
 #define SAVE_TEXT_WIFI            1614
 #define SAVE_NOTICE_WIFI          10000
 #define SAVE_NOTICE_CUE           0x08F00004
+
+#if WIFI_NOTICE_ROWS < 3 || WIFI_NOTICE_ROWS > 8
+#error WIFI_NOTICE_ROWS must be between 3 and 8
+#endif
 
 void Link_Cleanup(void);
 
@@ -206,7 +211,8 @@ BOOL SaveNotice_WaitForWifiButton(void)
     SetupScreen(&files);
     size = FontSize();
     tiles = G2_GetBG1CharPtr();
-    TextPage_Draw(&gTextPage, GameText_Get(SAVE_TEXT_WIFI), tiles, LeftMargin(), (SAVE_SCREEN_HEIGHT - FontSize() * SAVE_TEXT_ROWS) / 2, size);
+    TextPage_Draw(&gTextPage, GameText_Get(SAVE_TEXT_WIFI), tiles, LeftMargin(),
+                  (SAVE_SCREEN_HEIGHT - FontSize() * WIFI_NOTICE_ROWS) / 2, size);
     for (;;) {
         u16 keys = ((REG_KEYINPUT | SHARED_BUTTONS) ^ KEY_MASK) & KEY_MASK;
         // Up and left override their opposites, as in Buttons_Update.

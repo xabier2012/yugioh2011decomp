@@ -797,6 +797,8 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     now updates the comparison, debit and localized offer together.
     [Cancellation and payment](formats/rpg_ws.md#verify-the-fortune-payment-in-melonds)
     in English `bik01` leave the expected balances at 50 and 75 DP prices.
+    With 50 DP, the [edited refusal](formats/rpg_ws.md#edit-the-insufficient-dp-reply)
+    appears at the higher price and reopening the menu confirms the balance.
     [Starting on Back](formats/rpg_ws.md#start-fortune-menus-on-back)
     changes the initial highlight for four fortune offers. Payment and
     cancellation are checked in ARM. The common opener still uses the original object.

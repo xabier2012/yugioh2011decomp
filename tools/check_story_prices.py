@@ -15,9 +15,19 @@ from check_rpg_paths import StoryReplay
 from check_shift import check
 from check_story_choice import RESUME, play_choice
 from check_story_dialogue import check_dialogue
-from check_story_dp import MASK, PAYMENTS, balance, payment, script_price, transaction
+from check_story_dp import (
+    DUEL_POINTS,
+    MASK,
+    MAX_DP,
+    PAYMENTS,
+    balance,
+    payment,
+    script_price,
+    transaction,
+)
 from check_story_text import play_caption
 from message_text import CODECS, LANGUAGES
+from unicorn import UC_HOOK_MEM_WRITE
 from unicorn.arm_const import UC_ARM_REG_R0
 
 # Speaker, local message and dialogue call, menu call and alternate path in PAYMENTS order.
@@ -116,16 +126,69 @@ class PriceReplay(StoryReplay):
               f"{branch.local_captions + self.exits} rendered choices")
 
 
+class FortuneBalanceReplay(StoryReplay):
+    """Follow one English bik01 price comparison with a specified balance."""
+
+    def check_entries(self, stem, script, rows):
+        branch = self.branches
+        branch.bind(script)
+        site, = PAYMENTS[stem]
+        price = script_price(branch, stem, site[0])
+        initial = self.initial
+        label = f"{stem} price {price} balance {initial}"
+        with self.maps.isolated(), branch.case(label, {}), balance(branch, initial):
+            self.call("func_ov031_0216b044", self.state + 0x500)
+            payment(branch, stem, site, price, initial, start=site[0] - 6)
+            if initial < price:
+                # Supply zero for the scene helper results and skip the 20-tick wait.
+                with transaction(branch, initial):
+                    for request in (
+                        (0x3240, 0x552, 1, 0, MASK, MASK, MASK),
+                        (0x3265, 0x554, 1, 2),
+                        (0x326B, 0xA01, 20),
+                        (0x3EB0, 0x882, 156, 43, MASK, 0, 1),
+                    ):
+                        branch.cpu.mem_write(branch.data + 0x104, bytes(4))
+                        branch.cpu.reg_write(UC_ARM_REG_R0, 0)
+                        branch.expect(*request)
+                # Caption updates advance the play clock, but cannot spend any DP.
+                dp = self.addr["gSaveProfile"] + DUEL_POINTS
+                writes = []
+                hook = self.cpu.hook_add(UC_HOOK_MEM_WRITE, lambda uc, access, addr, size, value, data: writes.append(value),
+                                         begin=dp, end=dp + 3)
+                try:
+                    body = check_dialogue(branch, LANGUAGES.index("e"), caption=(stem, 156, 43))
+                    play_caption(branch, "e", body, profile_bit=0, continuation=(0x3EB3, 0x554, 0x182E, (1, 3)))
+                finally:
+                    self.cpu.hook_del(hook)
+                check("DP stores during refusal", len(writes), 0)
+                print(f"{label} refused, message 43: {body.decode(CODECS['e'])!r}")
+            remaining = initial - price if initial >= price else initial
+            check("final balance", self.word(self.addr["gSaveProfile"] + DUEL_POINTS), remaining)
+            print(f"{label} OK: {remaining} DP left")
+
+    def verify(self, initial):
+        self.initial = initial
+        self.cpu.mem_map(0x06000000, 0x20000)
+        self.story_requests("bik01", False)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("roots", type=Path, nargs="+", help="linked builds to check")
     parser.add_argument("--rom", type=Path, help="script and text source, defaults to the first build")
     parser.add_argument("--script", choices=PAYMENTS, help="check only one offer script")
     parser.add_argument("--back-first", action="store_true", help="expect Back selected for fortunes only")
+    parser.add_argument("--balance", type=int, help="check the bik01 price gate and English refusal with this many DP")
     args = parser.parse_args()
+    if args.balance is not None and (args.script != "bik01" or args.back_first or not 0 <= args.balance <= MAX_DP):
+        parser.error("--balance requires --script bik01, no cursor edit and 0 to 9999999 DP")
     rom = args.rom or args.roots[0] / "yugioh2011_eur.nds"
     files = pac.nitrofs_files(rom.read_bytes())
     for root in args.roots:
+        if args.balance is not None:
+            FortuneBalanceReplay(root, files).verify(args.balance)
+            continue
         replay = PriceReplay(root, files)
         replay.back_first = args.back_first
         replay.verify(root, [args.script] if args.script else PAYMENTS)

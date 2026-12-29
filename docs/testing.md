@@ -48,6 +48,11 @@ followed by a save prompt in the other four scripts. For Lagoon Noula,
 Add [`--transaction`](formats/rpg_ws.md#verify-the-fortune-payment-in-melonds)
 to cancel, return to the same offer and check the visible debit. Use
 `--price 75` with the edited ROM and the default 50 with the original.
+For the [insufficient DP reply](formats/rpg_ws.md#edit-the-insufficient-dp-reply),
+use `--script bik01 --balance 50` in the ARM price test and
+`--transaction --balance 50` in melonDS. The ARM balance test starts at
+the comparison after menu input. Omit `--balance` for the full script
+offer test across languages.
 For the [fortune cursor edit](formats/rpg_ws.md#start-fortune-menus-on-back),
 use `--back-first` on all three checks with `build/eur/mod`. Run the price
 check across all five scripts to cover the four readers and the unaffected

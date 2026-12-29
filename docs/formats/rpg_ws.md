@@ -3089,6 +3089,50 @@ the separate ARM replay above.
 
 Omit `--transaction` for the shorter quote and initial cursor check.
 
+##### Edit the insufficient DP reply
+
+Start with the [75 DP price](#change-a-price-in-one-place). In
+`extract/eur_pac/offer_text/bik01_e.jsonl`, replace the record with
+ID 43. Leave the offer at ID 35 unchanged in the export. The price
+table updates the offer automatically. The refusal is separate text,
+so keep its amount in sync if you change the price again.
+
+```json
+{"id": 43, "text": "You need 75 DP for a reading.\nCome back when you have enough!"}
+```
+
+With the same configuration, rebuild and compare the two prices
+from a starting balance of 50 DP.
+
+```sh
+ninja pac
+python tools/check_story_prices.py build/eur --script bik01 --balance 50
+python tools/check_story_prices.py build/eur --script bik01 --balance 50 --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+The ARM check starts at the price comparison in `bik01` (0x38A7).
+The original price spends all 50 DP. At 75 DP, the script branches
+to 0x3E99. Speaker 156 requests line 43 at 0x3EB0. The test supplies
+scene results, checks the English caption and rejects writes to the
+balance during the refusal. It prints the reply so you can also try
+other wording. Use `--balance 74` and `--balance 75` with the edited
+ROM to check the boundary. The first leaves 74 DP and the second
+leaves zero.
+
+```sh
+python tools/check_melonds_offer.py C:/tools/melonDS.exe build/eur --transaction --balance 50
+python tools/check_melonds_offer.py C:/tools/melonDS.exe build/eur --rom build/eur/pac/yugioh2011_eur.nds --price 75 --transaction --balance 50
+```
+
+The melonDS comparison expects the exact English edit above. Both
+runs cancel once before requesting the reading. The 50 DP offer
+shows zero and starts the reading. The 75 DP offer shows the edited
+reply with 50 DP still visible. The test returns to the counter and
+opens the same offer again to confirm the balance is still 50 DP.
+
+Restore line 43 from the original export and leave only the `dp`
+header in `price.csv`. Run `ninja pac-sha1` with no other edits.
+
 ##### Prices in dialogue
 
 The offer comes from a localized message. Changing the two script

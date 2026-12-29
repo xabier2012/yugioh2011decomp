@@ -20,9 +20,10 @@ from check_story_save import LOCK, StorySave
 QUOTES = {50: 0x490A558E, 75: 0xCA995B69}
 
 # Checksums of the visible English balance, including the DP suffix.
-BALANCES = {100: 0xB0035630, 50: 0x7E0EA99D, 25: 0x8448CAF8}
+BALANCES = {100: 0xB0035630, 50: 0x7E0EA99D, 25: 0x8448CAF8, 0: 0x89511017}
 CANCELLED = 0x941CCDA4  # Local message 37.
 PAID = 0xCCF00F24  # Local message 36.
+REFUSED = 0x859B5749  # Edited English message 43 for the 75 DP example.
 FIRST = (0xED0827F7, 0xA4F910D1)
 BACK = FIRST[::-1]
 
@@ -30,7 +31,9 @@ BACK = FIRST[::-1]
 class Offer:
     """Follow the quote, row selection and optional cancellation and purchase."""
 
-    def __init__(self, price, back_first, transaction):
+    def __init__(self, price, back_first, transaction, initial=100):
+        self.initial = initial
+        self.refused = False
         self.price = price
         self.back_first = back_first
         self.transaction = transaction
@@ -49,6 +52,14 @@ class Offer:
             if message == CANCELLED:
                 self.phase = "return to counter"
                 return "A"
+        elif self.phase == "refusal":
+            if message == PAID:
+                raise SystemExit("reading started with insufficient DP")
+            if message == REFUSED and not menu:
+                expect("balance during refusal", balance, BALANCES[self.initial])
+                self.refused = True
+                self.phase = "return to counter"
+                return "A"
         elif self.phase == "return to counter":
             # Use the lower half of the radar, away from the player marker.
             if radar == 0xE0DB0E4A:
@@ -57,7 +68,7 @@ class Offer:
                 return "A"
         elif self.phase == "payment":
             # The script leaves the balance on screen for 90 ticks after the debit.
-            if not menu and balance == BALANCES[100 - self.price]:
+            if not menu and balance == BALANCES[self.initial - self.price]:
                 self.debit_frames += 1
                 if self.debit_frames >= 2:
                     self.saw_debit = True
@@ -67,9 +78,9 @@ class Offer:
                     self.saw_debit = False
             if message == PAID:
                 if not self.saw_debit:
-                    raise SystemExit(f"missing stable balance of {100 - self.price} DP after payment")
+                    raise SystemExit(f"missing stable balance of {self.initial - self.price} DP after payment")
                 return "done"
-        elif menu and balance == BALANCES[100] and colors in (FIRST, BACK):
+        elif menu and balance == BALANCES[self.initial] and colors in (FIRST, BACK):
             if self.phase == "purchase menu":
                 expect("initial highlight", colors, BACK if self.back_first else FIRST)
                 if self.back_first:
@@ -80,22 +91,22 @@ class Offer:
                     self.phase = "cancel reply"
                     return "A"
             elif colors == FIRST:
-                if not self.transaction:
+                if not self.transaction or self.refused:
                     return "done"
                 if not self.cancelled:
                     self.phase = "move to Back"
                     return "Down"
-                self.phase = "payment"
+                self.phase = "refusal" if self.initial < self.price else "payment"
                 return "A"
 
 
-def prepare(link):
+def prepare(link, initial):
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
         cart.store(cart.addr["gSaveLockId"], LOCK)
         cart.store(cart.profile + 0x2438, 1 << 8)
         cart.call("Save_ResetDirectory")
-        cart.store(cart.profile + DUEL_POINTS, 100)
+        cart.store(cart.profile + DUEL_POINTS, initial)
         cart.cpu.mem_write(cart.profile + 0x2E, b"\x01")
         cart.cpu.mem_write(cart.story + 4, b"data/bik01.ws\0")
         # Resume on opposite sides of the counter with the player and actor 5 aligned.
@@ -104,15 +115,15 @@ def prepare(link):
         cart.call("Save_SetVariable", 1, 1)
         before = cart.backup.copy()
         expect("fixture commit", cart.call("Save_CommitStory"), 0)
-        cart.check_commit(0, 100, before)
+        cart.check_commit(0, initial, before)
         expect("signature", cart.call("Save_WriteSignature"), 0)
-        cart.load_copy(1, 100, False, language=1)
+        cart.load_copy(1, initial, False, language=1)
         return bytes(cart.backup)
 
 
-def play(root, price, back_first, transaction):
+def play(root, price, back_first, transaction, initial):
     phase = "Continue"
-    offer = Offer(price, back_first, transaction)
+    offer = Offer(price, back_first, transaction, initial)
 
     def inspect(user, hwnd, image):
         nonlocal phase
@@ -165,7 +176,9 @@ def main():
     parser.add_argument("--rom", type=Path, help="override the ROM from the linked build")
     parser.add_argument("--price", type=int, choices=QUOTES, default=50)
     parser.add_argument("--back-first", action="store_true", help="expect Back highlighted and move up")
-    parser.add_argument("--transaction", action="store_true", help="cancel, reopen the offer and verify the debit")
+    parser.add_argument("--transaction", action="store_true", help="cancel, reopen and check payment or refusal")
+    parser.add_argument("--balance", type=int, choices=(50, 100), default=100,
+                        help="starting DP (50 with --price 75 expects the edited English refusal)")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="byyp-offer-") as tmp:
         root = Path(tmp)
@@ -175,11 +188,15 @@ def main():
             "LimitFPS = true\n[Instance0]\n[Instance0.Keyboard]\nA = 88\nUp = 87\nDown = 83\n[Instance0.Firmware]\nLanguage = 1\n",
             encoding="ascii",
         )
-        (root / "test.sav").write_bytes(prepare(args.link))
-        play(root, args.price, args.back_first, args.transaction)
+        (root / "test.sav").write_bytes(prepare(args.link, args.balance))
+        play(root, args.price, args.back_first, args.transaction, args.balance)
     cursor = "Back then Up" if args.back_first else "first row"
-    result = f", Back kept 100 DP, payment left {100 - args.price} DP" if args.transaction else ""
-    print(f"melonDS OK: bik01 English offer at {args.price} DP and purchase menu with 100 DP, {cursor}{result}")
+    result = ""
+    if args.transaction:
+        outcome = (f"payment left {args.balance - args.price} DP" if args.balance >= args.price
+                   else f"refused and reopened with {args.balance} DP")
+        result = f", Back kept {args.balance} DP, {outcome}"
+    print(f"melonDS OK: bik01 English offer at {args.price} DP, started with {args.balance} DP, {cursor}{result}")
 
 
 if __name__ == "__main__":

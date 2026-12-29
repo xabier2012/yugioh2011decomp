@@ -8,7 +8,7 @@ typedef struct {
     /* 0x00 */ char name[21];
     /* 0x18 */ s32 unk_18;
     /* 0x1C */ u8 unk_1C;
-    /* 0x20 */ s32 unk_20;
+    /* 0x20 */ s32 load; // Contribution for equipped parts in slots 1 through 6.
     /* 0x24 */ s32 unk_24;
     /* 0x28 */ s32 unk_28;
 } DuelRunnerPart;
@@ -19,7 +19,7 @@ typedef struct {
     /* 0x30 */ float steeringStep;
     /* 0x34 */ float steeringReturn;
     /* 0x38 */ s32 steeringLimit;
-    /* 0x3C */ s32 unk_3C;
+    /* 0x3C */ s32 loadCapacity;
     /* 0x40 */ float unk_40;
     /* 0x44 */ float unk_44;
     /* 0x48 */ s32 unk_48;

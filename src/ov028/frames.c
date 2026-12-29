@@ -29,7 +29,8 @@ DuelRunnerFrame gDuelRunnerFrames[17] = {
         1.0f, // steering step
         0.5f, // return to center
         30,   // steering limit
-        60, 700.0f, 0.05f, 3, 1,
+        60,   // load capacity
+        700.0f, 0.05f, 3, 1,
     },
     { // ID 5
         {"βフレームⅡ", 1000, 3, 110, 18, 4},

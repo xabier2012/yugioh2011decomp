@@ -288,6 +288,58 @@ python tools/configure.py eur
 ninja sha1 mod pac-sha1
 ```
 
+## Raise the load capacity of a frame
+
+To remove the overload on Toru's loaner, change only `// load capacity`
+from 60 to 100 in row 4 of [frames.c](../../src/ov028/frames.c).
+Keep the first 60 on the line with the name. The edit applies wherever
+Beta Frame I is equipped. Use the original road, parts and story.
+
+```sh
+ninja mod
+python tools/check_race_steering.py build/eur
+python tools/check_race_steering.py build/eur/mod --raised-capacity
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur --capacity-link build/eur/mod
+```
+
+Holding A on the opening straight, the rider covered 5 minimap pixels
+with the stock frame and 7 with the edit at two seconds on the race
+clock. The life bar stayed at 14 pixels. The melonDS check requires
+a clear lead across the samples bracketing that clock change.
+
+The [ARM check](../../tools/check_race_steering.py) uses the profile
+and loaner flag interception described below. Parts 1 in slots 1 and
+2 contribute 60 and 10 units. The loaner has no side part. Its first
+speed increment changes from 42 to 61 and its steering step from
+596523 to 745654. Life stays at 70. Injecting speeds near the last
+threshold and pressing A still gives a limit of 40960 without boost.
+
+`DuelRunner_ApplyEquipment` sums `part.load` at +0x20 in slots 1–6
+and subtracts `frame.loadCapacity` at +0x3C. The frame's own +0x20
+does not contribute. A positive excess reduces three groups of values
+after the parts have been combined.
+
+| Driver field | Percent retained for excess E | First E at minimum |
+| --- | --- | ---: |
+| Five acceleration increments from +0x1D4, stride 8 | max(30, 100 − 3E) | 24 |
+| Steering step, return and limit at +0x208 through +0x210 | max(20, 100 − 2E) | 40 |
+| Diagnostic maxSpeed at +0x21C | max(30, 100 − E) | 70 |
+
+The speed thresholds are set before the reduction. The game labels
+the last field unused in the diagnostic string at 0x0215A220. Steering
+uses a single-precision product converted to a signed integer before
+division by 100. At one unit over capacity, Beta Frame I gives a limit
+of 21474836, only 1311 above the limit at two units over capacity.
+The product at 98% exceeds the signed 32-bit range.
+
+To isolate a side part, the test also changes Side Armor I's load
+from 30 to 40 in emulated RAM with capacity 100. This moves the load
+from exactly 100 to 110 and restores the ten-unit penalty while life
+stays at 100. The other boundary probes also run in RAM only.
+
+Restore 60, run `ninja mod sha1` and repeat the ARM test on
+`build/eur/mod` without `--raised-capacity`.
+
 ## Slow the steering of one frame
 
 In [frames.c](../../src/ov028/frames.c), change the line marked

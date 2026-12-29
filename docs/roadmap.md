@@ -954,8 +954,11 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     empty slots. [Toru's equipment choice](formats/race.md#keep-the-players-equipment-in-torus-race)
     changes the visible life gauge in melonDS. Check equipment after a
     complete race and reload. The [steering check](formats/race.md#slow-the-steering-of-one-frame)
-    follows six equipment combinations into the first road. Trace the
-    course multipliers and the remaining conditions that reduce steering.
+    follows six equipment combinations into the first road. Raising
+    [frame capacity](formats/race.md#raise-the-load-capacity-of-a-frame)
+    changes acceleration and steering. Recover the slot 1 and 2 tables
+    that set speed thresholds and increments. Trace course multipliers
+    and the remaining conditions that reduce steering.
     Verify type 1 in game and trace the remaining object handlers.
 68. The [RPG font editor](formats/rpg_font.md) maps all 3,563 codes
     in overlay 31 to a PNG sheet. The ARM loader accepts a changed glyph.

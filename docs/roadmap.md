@@ -1009,7 +1009,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     restores the original profile with either loaner. A win at the
     original finish with these loadouts remains open.
     [Rider cue selection](formats/race.md#swap-two-rider-cues), start
-    and stop now link from C. The [speed-dependent pitch scale](formats/race.md#change-pitch-with-speed)
+    and stop now link from C. The event, common and spatial tables add
+    45 editable slots, including the [impact sounds](formats/race.md#swap-two-impact-sounds).
+    The event loop and the caller that selects the end-of-race masks
+    still use original objects. The [speed-dependent pitch scale](formats/race.md#change-pitch-with-speed)
     links from C. The pitch calculation still uses the original object,
     including the separate player calculation on course 5.
     The [steering check](formats/race.md#slow-the-steering-of-one-frame)

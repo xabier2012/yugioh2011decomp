@@ -579,6 +579,10 @@ For [rider cues](formats/race.md#swap-two-rider-cues), run
 or replace `stock` with `swap` after switching the first two IDs.
 The check intercepts the sound library for start and stop, then
 removes those hooks before tracing pitch commands.
+For [impact sounds](formats/race.md#swap-two-impact-sounds), use `swap-impact`
+after exchanging event slots 4 and 5. The same check exercises both
+sides of the speed threshold, fatal damage and rival contact. It feeds
+clear, crash and timeout results into the phase 4 dispatcher.
 For [speed-dependent pitch](formats/race.md#change-pitch-with-speed),
 run `python tools/check_race_steering.py build/eur/mod --pitch-scale 5000`
 or use `2696` for the lower setting. This runs the acceleration control

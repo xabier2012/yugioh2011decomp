@@ -6,10 +6,6 @@
 // Player first, followed by the three rival slots. Pitch updates use this same table.
 s32 gRaceDriverCues[4] = {319, 345, 346, 347};
 
-extern s32 data_ov029_0217a274[30];
-extern s32 data_ov029_021794dc[8];
-extern s32 data_ov029_02179484[7];
-
 BOOL func_020359d4(s32 cue);
 
 void Race_StartDriverCues(RaceState *state)
@@ -39,21 +35,21 @@ void Race_StopEffects(u32 keepCommon, u32 keepPlayer, s32 fade)
         func_02033b5c(gRaceDriverCues[i], fade);
         if (i == 0) {
             for (j = 0; j < 30; j++) {
-                if (!(keepPlayer & (1u << j)) && func_020359d4(data_ov029_0217a274[j])) {
-                    func_02033b5c(data_ov029_0217a274[j], fade);
+                if (!(keepPlayer & (1u << j)) && func_020359d4(gRaceEventCues[j])) {
+                    func_02033b5c(gRaceEventCues[j], fade);
                 }
             }
         }
     }
     for (i = 0; i < 8; i++) {
-        if (!(keepCommon & (1u << i)) && func_020359d4(data_ov029_021794dc[i])) {
-            func_02033b5c(data_ov029_021794dc[i], fade);
+        if (!(keepCommon & (1u << i)) && func_020359d4(gRaceCommonCues[i])) {
+            func_02033b5c(gRaceCommonCues[i], fade);
         }
     }
     // The last group has no keep mask and also runs with no drivers.
     for (i = 0; i < 7; i++) {
-        if (func_020359d4(data_ov029_02179484[i])) {
-            func_02033b5c(data_ov029_02179484[i], fade);
+        if (func_020359d4(gRaceSpatialCues[i])) {
+            func_02033b5c(gRaceSpatialCues[i], fade);
         }
     }
 }

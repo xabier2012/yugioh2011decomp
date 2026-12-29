@@ -254,10 +254,10 @@ data_ov029_02179414 kind:data(any) addr:0x02179414
 data_ov029_02179430 kind:data(any) addr:0x02179430
 data_ov029_0217944c kind:data(any) addr:0x0217944c
 data_ov029_02179468 kind:data(any) addr:0x02179468
-data_ov029_02179484 kind:data(any) addr:0x02179484
+gRaceSpatialCues kind:data(any) addr:0x02179484
 data_ov029_021794a0 kind:data(any) addr:0x021794a0
 data_ov029_021794bc kind:data(any) addr:0x021794bc
-data_ov029_021794dc kind:data(any) addr:0x021794dc
+gRaceCommonCues kind:data(any) addr:0x021794dc
 data_ov029_021794fc kind:data(any) addr:0x021794fc
 data_ov029_0217951c kind:data(any) addr:0x0217951c
 data_ov029_0217954c kind:data(any) addr:0x0217954c
@@ -397,7 +397,7 @@ data_ov029_0217a204 kind:data(any) addr:0x0217a204
 data_ov029_0217a208 kind:data(any) addr:0x0217a208
 data_ov029_0217a20c kind:data(any) addr:0x0217a20c
 data_ov029_0217a210 kind:data(any) addr:0x0217a210
-data_ov029_0217a274 kind:data(any) addr:0x0217a274
+gRaceEventCues kind:data(any) addr:0x0217a274
 data_ov029_0217a2ec kind:data(any) addr:0x0217a2ec
 data_ov029_0217a378 kind:data(any) addr:0x0217a378
 data_ov029_0217a404 kind:data(any) addr:0x0217a404

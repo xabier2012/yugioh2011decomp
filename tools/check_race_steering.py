@@ -18,7 +18,9 @@ from unicorn.arm_const import (
     UC_ARM_REG_R1,
     UC_ARM_REG_R2,
     UC_ARM_REG_R3,
+    UC_ARM_REG_R5,
     UC_ARM_REG_R6,
+    UC_ARM_REG_R7,
     UC_ARM_REG_R9,
     UC_ARM_REG_SP,
 )
@@ -125,8 +127,39 @@ def check_boosts(prepare, tick, read, write, strong):
 DRIVER_CUES = (319, 345, 346, 347)
 
 
-def check_driver_cues(cpu, addr, context, call, cues):
-    """Run the linked start and stop routines with the three sound library calls intercepted."""
+def check_impact_cues(cpu, addr, driver, call, events, low, damage):
+    """Feed real impact events into the player's linked sound loop."""
+    effects = addr["Race_UpdateDriverEffects"]
+    for speed, life, rival, bit, cue in (
+        (0xF000, 70, False, 4, low),
+        (0xF001, 70, False, 5, damage),
+        (0xF001, 5, False, 6, 328),
+        (0xF001, 70, True, 7, 329),
+    ):
+        cpu.mem_write(driver, bytes(0x78C))
+        cpu.mem_write(driver + 0x540, struct.pack("<I", life))
+        cpu.mem_write(driver + 0x1C0, struct.pack("<I", speed))
+        cpu.reg_write(UC_ARM_REG_R2, int(rival))
+        expect("requested damage", call("Race_ResolveImpact", driver, 5), 5)
+        expect("remaining life", cpu.mem_read(driver + 0x540, 4), struct.pack("<I", life - 5))
+        expect("impact event", cpu.mem_read(driver + 0x764, 4), struct.pack("<I", 1 << bit))
+        # Enter the 30-bit loop after the spatial updates. Replay once with the bit cleared.
+        for enabled in (True, False):
+            if not enabled:
+                cpu.mem_write(driver + 0x764, struct.pack("<II", 0, 1 << bit))
+            events.clear()
+            cpu.reg_write(UC_ARM_REG_R5, 0)
+            cpu.reg_write(UC_ARM_REG_R6, driver)
+            cpu.reg_write(UC_ARM_REG_R7, 1)
+            cpu.emu_start(effects + 0x2D0, effects + 0x390, count=5000)
+            expect("end of event loop", cpu.reg_read(UC_ARM_REG_PC), effects + 0x390)
+            expected = [("query", cue), ("start", cue, 0xFFFFFFFF, 0, 1)] if enabled else [("stop", cue, 0)]
+            expect(f"impact bit {bit}", events, expected)
+    print(f"Impact cues: low speed {low}, damage {damage}, crash 328, rival 329")
+
+
+def check_driver_cues(cpu, addr, context, driver, call, cues, impacts):
+    """Run the linked start and stop routines with sound library calls intercepted."""
     state = addr["gRaceState"]
     events = []
     hooks = []
@@ -135,9 +168,9 @@ def check_driver_cues(cpu, addr, context, call, cues):
         return struct.unpack(f"<{count}I", cpu.mem_read(addr[name], 4 * count))
 
     expect("driver cue order", ids("gRaceDriverCues", 4), cues)
-    player = ids("data_ov029_0217a274", 30)
-    common = ids("data_ov029_021794dc", 8)
-    other = ids("data_ov029_02179484", 7)
+    player = ids("gRaceEventCues", 30)
+    common = ids("gRaceCommonCues", 8)
+    other = ids("gRaceSpatialCues", 7)
     active = {player[0], player[-1], common[0], common[-1], other[-1]}
 
     def sound(uc, pc, size, name):
@@ -145,6 +178,8 @@ def check_driver_cues(cpu, addr, context, call, cues):
         if name == "func_02034b80":
             events.append(("start", cue, uc.reg_read(UC_ARM_REG_R1),
                            uc.reg_read(UC_ARM_REG_R2), uc.reg_read(UC_ARM_REG_R3)))
+        elif name == "func_02034df4":
+            events.append(("loss", cue))
         elif name == "func_02033b5c":
             events.append(("stop", cue, uc.reg_read(UC_ARM_REG_R1)))
         else:
@@ -163,7 +198,7 @@ def check_driver_cues(cpu, addr, context, call, cues):
 
     saved = bytes(cpu.mem_read(context + 0x4C, 0x18))
     try:
-        for name in ("func_02034b80", "func_02033b5c", "func_020359d4"):
+        for name in ("func_02034b80", "func_02033b5c", "func_020359d4", "func_02034df4"):
             pc = addr[name]
             hooks.append(cpu.hook_add(UC_HOOK_CODE, sound, name, begin=pc, end=pc))
         cpu.mem_write(context + 0x60, struct.pack("<I", 300))
@@ -189,6 +224,28 @@ def check_driver_cues(cpu, addr, context, call, cues):
                 expected.extend(checked(common, common_mask, fade))
                 expected.extend(checked(other, 0, fade))
                 expect("stop order and keep masks", events, expected)
+        active.clear()
+        check_impact_cues(cpu, addr, driver, call, events, *impacts)
+        # Exercise the actual result dispatch up to the next driver update.
+        active.update((318, *impacts, 328, 329))
+        update = addr["func_ov029_02169290"]
+        settings = addr["data_ov029_02180180"]
+        cpu.mem_write(settings + 4, bytes(8))
+        for result, mask, scene_fade in ((-1, 8, 180), (60, 0x48, 5), (61, 0x48, 5)):
+            cpu.mem_write(context + 0x4C, struct.pack("<4i", 1, 4, 0, result))
+            cpu.mem_write(context + 0x10C, bytes(4))
+            events.clear()
+            cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
+            cpu.reg_write(UC_ARM_REG_R0, state)
+            cpu.emu_start(update, update + 0x6C0, count=10000)
+            expect("end of result dispatch", cpu.reg_read(UC_ARM_REG_PC), update + 0x6C0)
+            expected = [("stop", 300, scene_fade), ("stop", cues[0], 180)]
+            expected.extend(checked(player, mask, 180))
+            expected.extend(checked(common, 0, 180))
+            expected.extend(checked(other, 0, 180))
+            if result != -1:
+                expected.append(("loss", 59))
+            expect(f"finish result {result}", events, expected)
     finally:
         cpu.mem_write(context + 0x4C, saved)
         for hook in hooks:
@@ -540,7 +597,8 @@ def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, 
     if driver_cues:
         cues = (345, 319, 346, 347) if driver_cues == "swap" else DRIVER_CUES
         cpu.hook_del(hook)
-        check_driver_cues(cpu, addr, context, call, cues)
+        impacts = (327, 326) if driver_cues == "swap-impact" else (326, 327)
+        check_driver_cues(cpu, addr, context, driver, call, cues, impacts)
         check_pitch(cpu, addr, context, driver, 5000, cues)
         return
 
@@ -596,7 +654,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     edits = parser.add_mutually_exclusive_group()
-    edits.add_argument("--driver-cues", choices=("stock", "swap"), help="swap the player and first rival cues")
+    edits.add_argument("--driver-cues", choices=("stock", "swap", "swap-impact"),
+                       help="expect original cues, swapped riders or swapped impact sounds")
     edits.add_argument("--pitch-scale", type=int, choices=(5000, 2696), help="check the speed-dependent track pitch")
     edits.add_argument("--surface", choices=("stock", "opening"), help="expect stock roads or a boost on road 01_00")
     edits.add_argument("--jet", choices=("stock", "disabled"), help="expect Turbo Jet I contact boost of 360 or 0")

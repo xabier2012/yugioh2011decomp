@@ -675,6 +675,49 @@ This does not measure audio output or show all four riders together.
 
 Restore the original initializer and run `ninja sha1 mod`.
 
+## Swap two impact sounds
+
+The player event table in [race_event_cues.c](../../src/ov029/race_event_cues.c)
+selects sounds by bit number. Keep all 30 slots, including the duplicate
+IDs. To exchange the sounds on either side of the impact speed threshold,
+change only `318, 326, 327, 328` to `318, 327, 326, 328`.
+
+```sh
+ninja mod
+python tools/check_race_steering.py build/eur/mod --driver-cues swap-impact
+```
+
+| Five damage from [Race_ResolveImpact](../../src/ov029/race_impact.c) | Bit | Original ID | Edited ID |
+| --- | ---: | ---: | ---: |
+| Object at raw speed 0xF000 | 4 | 326 | 327 |
+| Object at raw speed 0xF001 | 5 | 327 | 326 |
+| Fatal object hit | 6 | 328 | 328 |
+| Nonfatal rider hit | 7 | 329 | 329 |
+
+The ARM check starts with 70 life or 5 for the fatal hit. It runs the
+impact function and the player's event loop, intercepting sound calls.
+Clearing each bit must stop the same ID. Other producers of those bits
+share the change. The [finish masks](../code_progress.md#rider-cue-selection)
+still protect slots 3 and 6 on crash or timeout and only slot 3 on a win.
+
+For a live check, [move the first obstacle to row 10](#compare-the-life-gauge-in-melonds)
+and use the same placement on both builds. In the melonDS ARM9 debugger
+break at `Race_ResolveImpact` (0x0216A684 in the unshifted build).
+For the five-point hit, read speed at r0 + 0x1C0 and life at r0 + 0x540.
+Then break at 0x021620CC, the start call in `Race_UpdateDriverEffects`.
+Check r8 for the event bit and r0 for the requested ID. Both runs
+reached bit 4 at speed 13116 with life falling from 70 to 65 and the
+life bar shrinking from 14 to 13 pixels. The original requested 326
+and the edit requested 327. Audio output was disabled.
+
+Restore `326, 327` and remove the temporary placement option if used.
+
+```sh
+python tools/configure.py eur
+ninja sha1 mod
+python tools/check_race_steering.py build/eur/mod --driver-cues stock
+```
+
 ## Change pitch with speed
 
 To lower the rider sound at speed while keeping its idle pitch, edit

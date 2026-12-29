@@ -163,7 +163,7 @@ def test_equipment_gauge(own, width):
         driver.check_equipment_gauge(samples, own)
 
 
-@pytest.mark.parametrize("scale,cues", [(5000, None), (2696, None), (None, "stock"), (None, "swap")])
+@pytest.mark.parametrize("scale,cues", [(5000, None), (2696, None), (None, "stock"), (None, "swap"), (None, "swap-impact")])
 def test_rider_sound_link(monkeypatch, tmp_path, scale, cues):
     (tmp_path / "yugioh2011_eur.nds").write_bytes(b"base")
     monkeypatch.setattr(pac, "nitrofs_files", lambda data: {race_road.ARCHIVE: data})

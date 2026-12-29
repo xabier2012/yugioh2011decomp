@@ -158,6 +158,9 @@ typedef struct {
 extern RaceState gRaceState;
 extern s32 gRaceBoostDurations[4];
 extern s32 gRaceDriverCues[4];
+extern s32 gRaceSpatialCues[7];
+extern s32 gRaceCommonCues[8];
+extern s32 gRaceEventCues[30];
 
 void Race_InitDrivers(void);
 void Race_InitOpponents(void);

@@ -2788,6 +2788,22 @@ two groups also run with zero drivers. `Race_StopSceneCue` uses the
 separate cue at context +0x60. Both default wrappers supply 15 as
 the second argument to the library stop routine. Its units remain open.
 
+Three separate C units hold the remaining 180 bytes of cue IDs.
+
+| Address | Table | Selection |
+| --- | --- | --- |
+| 0x02179484 | [gRaceSpatialCues](../src/ov029/race_spatial_cues.c) | Seven slots without a keep mask |
+| 0x021794DC | [gRaceCommonCues](../src/ov029/race_common_cues.c) | Eight slots also addressed from byte offset +0x154 from `gRaceDefaults` |
+| 0x0217A274 | [gRaceEventCues](../src/ov029/race_event_cues.c) | Thirty event bits including the [impact sounds](formats/race.md#swap-two-impact-sounds) |
+
+In mode 0 with bit 0 clear at settings +8, the phase 4 dispatcher
+at 0x02169290 passes a zero common mask and a fade of 180 on entry
+to the result screen. A win keeps
+player bit 3 (318). Crash and timeout keep bits 3 and 6 (318 and 328).
+The scene stop takes 180 on a win and 5 on either loss. A masked
+slot skips its query, even if a different slot shares its ID. Slots
+21 and 23 both use 352, and slots 22 and 24 both use 353.
+
 ### Rider pitch commands
 
 `Race_UpdateDriverEffects` reads the scale through 0x02162984 and calls

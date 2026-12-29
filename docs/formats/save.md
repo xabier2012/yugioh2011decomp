@@ -1039,6 +1039,43 @@ for this type, even when the third words differ. The test deliberately
 seeds duplicate keys through `Save_WriteFile`. The next check creates
 mixed keys through the peer loop instead.
 
+#### List one opponent first
+
+To put code 10 at the top of the opponent tab, change
+`DOWNLOAD_LIST_FIRST_CODE` from 0 to 10 in
+[download_files.c](../../src/ov006/download_files.c). Keep the alias
+settings at zero for this check.
+
+```sh
+ninja mod
+python tools/check_download_order.py build/eur
+python tools/check_download_order.py build/eur/mod --first-code 10
+```
+
+The edit runs after the game fills the table and attaches saved names.
+It moves the first matching row to the front and preserves the relative
+order of all other rows. A missing code leaves the list unchanged. The
+edit skips an existing table, a pending row or a nonempty drawing queue.
+Restore the setting to 0 and run `ninja sha1 mod` after testing.
+
+The [ARM check](../../tools/check_download_order.py) supplies five
+directory records with different lengths. Two Right inputs open the
+opponent tab. It checks the rendered labels and supplies each selection
+and confirmation result. The request dispatcher uses the file index at
+row offset 0. The number in the filename at +4 and the opponent index
+at +8 travel with it.
+
+| Display order | Opponent codes | File indices | First filename |
+| --- | --- | --- | --- |
+| Original | 7, 8, 9, 10, 11 | 0, 1, 2, 3, 4 | `di0050` |
+| Code 10 first | 10, 7, 8, 9, 11 | 3, 0, 1, 2, 4 | `di0053` |
+
+For each position the check stops at the provider entry with the
+expected file descriptor, length and destination. It also checks
+cancellation, an unavailable provider, duplicate codes and a match in
+the last of 32 rows. The in-memory save stays unchanged. The test
+skips tab sounds and does not receive a network response.
+
 #### Show a temporary download alias
 
 To show `Rival 10` in the list after refreshing code 10, set

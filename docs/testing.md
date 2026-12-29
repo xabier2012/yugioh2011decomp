@@ -154,6 +154,11 @@ For [opponent visibility](formats/save.md#hide-marked-opponents), run
 `python tools/check_download_visibility.py build/eur/mod`. Add
 `--hide-marked` only for the edited link. This checks both opponent
 lists, the partner lookup, profile selection and a result reload.
+For [opponent order](formats/save.md#list-one-opponent-first), run
+`python tools/check_download_order.py build/eur/mod`. Add
+`--first-code 10` for the priority edit. This follows the file table
+through tab navigation and confirmation to the provider entry.
+
 For the [page redraw](formats/save.md#reapply-an-alias-on-redraw),
 run `python tools/check_download_page.py build/eur/mod`. Add `--alias`
 only when the alias is applied on draw. The refresh-only edit still

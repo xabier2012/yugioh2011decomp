@@ -251,6 +251,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [Reset one download's counters](formats/save.md#reset-one-downloads-counters)
    on a table refresh. [Change a row label](formats/save.md#show-a-temporary-download-alias)
    through the drawing queue. [Reapply it on redraw](formats/save.md#reapply-an-alias-on-redraw).
+   [Move one opponent to the top](formats/save.md#list-one-opponent-first)
+   while preserving each request. Follow the returned file through the
+   receive and save steps for the reordered list.
    Up reaches index 31 with 32 supplied records. Check what occupies the
    memory after the map and whether a live list ever fills all 32 rows.
    [Reject conflicting peer imports](formats/save.md#reject-conflicting-peer-imports)

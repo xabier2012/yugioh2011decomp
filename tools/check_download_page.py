@@ -48,28 +48,36 @@ def saved_rows():
     return records
 
 
+def supply_files(save, indices, *, distinct_files=False):
+    """Populate the provider's records before the game reads the directory."""
+    context = ARGUMENT + 0x8000
+    files = ARGUMENT + 0x8100
+    save.cpu.mem_write(ARGUMENT, bytes(0xA000))
+    save.store(save.addr["data_020b4c28"], context)
+    save.store(context + 0x0C, len(indices))
+    save.store(context + 0x18, files)
+    save.store(context + 0x20, len(indices))
+    for i, index in enumerate(indices):
+        entry = files + 0xB0 * i
+        number = i + 50 if distinct_files else i
+        save.cpu.mem_write(entry, f"di00{number:02}".encode())
+        save.cpu.mem_write(entry + 0x22, str(index).encode("utf-16le"))
+        save.cpu.mem_write(entry + 0x9E, b"007")
+        save.store(entry + 0xAC, 0x154 + (i if distinct_files else 0))
+
+
 def build_table(save, supplied):
     """Use distinct file indices. Only the last five accepted rows have saved names."""
     cpu = save.cpu
-    context = ARGUMENT + 0x8000
-    files = ARGUMENT + 0x8100
-    cpu.mem_write(ARGUMENT, bytes(0xA000))
-    save.store(save.addr["data_020b4c28"], context)
-    save.store(context + 0x0C, supplied)
-    save.store(context + 0x18, files)
-    save.store(context + 0x20, supplied)
+    indices = []
     count = min(supplied, 32)
     first = count - 5
     expected = bytearray(33 * ROW_SIZE)
     for i in range(supplied):
-        entry = files + 0xB0 * i
         index = i if i < 6 else i + 5
         if i >= first:
             index = 6 + i - first if i < count else 32
-        cpu.mem_write(entry, f"di00{i:02}".encode())
-        cpu.mem_write(entry + 0x22, str(index).encode("utf-16le"))
-        cpu.mem_write(entry + 0x9E, b"007")
-        save.store(entry + 0xAC, 0x154)
+        indices.append(index)
         if i >= count:
             continue
         row = i * ROW_SIZE
@@ -81,6 +89,7 @@ def build_table(save, supplied):
             struct.pack_into("<I3H", expected, row + 12, 0x21212121, 1, 7, 7 + slot)
             struct.pack_into("<B21s", expected, row + 26, 1, NAMES[slot])
 
+    supply_files(save, indices)
     save.transfers.clear()
     cpu.reg_write(UC_ARM_REG_R0, ARGUMENT)
     cpu.reg_write(UC_ARM_REG_LR, RETURN)
@@ -97,11 +106,11 @@ def scroll_to_end(save, count):
     cpu = save.cpu
     save.store(ARGUMENT + 0x4698, 2)
     save.store(CURSOR + 4, 0xFFFFFFFF)
-    save.call("func_ov006_0216c294", ARGUMENT, thumb=False)
+    save.call("DownloadList_SelectMode", ARGUMENT, thumb=False)
     expect("mode 2 table", save.word(ARGUMENT + 0x4400), ROWS)
     expect("mode 2 cursor", save.word(ARGUMENT + 0x4404), CURSOR)
     cpu.mem_write(ARGUMENT + 0x4695, b"\x01")
-    save.call("func_ov006_0216c324", ARGUMENT, thumb=False)
+    save.call("DownloadList_CopyCursor", ARGUMENT, thumb=False)
     save.store(ARGUMENT + 0x46A4, 0xFFFFFFFF)
     keys = save.addr["gDuelSetup"] + 0x54
     save.store(keys, 0x40)  # Up from the initial selection.

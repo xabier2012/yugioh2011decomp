@@ -1578,6 +1578,20 @@ pointer clear. Ten further instruction changes per link tested
 configuration, cancellation, OBJ release, palette upload, animation
 restart, the 24-player bound, masking, ticking, drawing and cell release.
 
+#### Download order in overlay 6
+
+[Prioritizing code 10](formats/save.md#list-one-opponent-first) moves
+the start of `DownloadList_UpdateFiles` by 284 bytes and the request
+handler by 316 bytes. The mode selector and frame dispatcher precede
+this change. The ARM check reaches the moved handler through the
+dispatcher. With the switch restored to zero, check the whole overlay
+shift as well.
+
+```sh
+ninja sha1 mod shift-ov006
+python tools/check_download_order.py build/eur/mod build/eur/shift-ov006
+```
+
 #### Download row labels in overlay 6
 
 The [temporary alias](formats/save.md#show-a-temporary-download-alias)

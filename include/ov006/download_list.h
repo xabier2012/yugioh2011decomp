@@ -4,13 +4,15 @@
 #include "types.h"
 
 typedef struct {
-    /* 0x00 */ u8 unk_00[8];
+    /* 0x00 */ s32 fileIndex;
+    /* 0x04 */ s32 number;
     /* 0x08 */ s32 index;
     /* 0x0C */ u32 appearance;
     /* 0x10 */ s16 status;
     /* 0x12 */ s16 tag;
     /* 0x14 */ s16 savedTag;
-    /* 0x16 */ u8 unk_16[4];
+    /* 0x16 */ u8 unk_16[2];
+    /* 0x18 */ u16 fileSize;
     /* 0x1A */ u8 nameLanguage;
     /* 0x1B */ char name[21];
     /* 0x30 */ u8 unk_30[4];
@@ -40,16 +42,31 @@ typedef struct {
 } DownloadQueue;
 
 typedef struct {
-    /* 0x0000 */ u8 unk_0000[0x4400];
+    /* 0x0000 */ u8 unk_0000[0x20];
+    /* 0x0020 */ s32 delay;
+    /* 0x0024 */ u8 unk_0024[4];
+    /* 0x0028 */ DownloadRow mode0[9];
+    /* 0x01FC */ DownloadRow mode1[202];
+    /* 0x2B04 */ DownloadRow opponents[32];
+    /* 0x3184 */ DownloadRow mode3[85];
+    /* 0x42C8 */ u8 unk_42C8[0x43D0 - 0x42C8];
+    /* 0x43D0 */ DownloadCursor cursors[4];
     /* 0x4400 */ DownloadRow *rows;
     /* 0x4404 */ DownloadCursor *cursor;
-    /* 0x4408 */ u8 unk_4408[0x448C - 0x4408];
+    /* 0x4408 */ s32 inputMode;
+    /* 0x440C */ s32 unk_440C;
+    /* 0x4410 */ s32 inputSelected;
+    /* 0x4414 */ s32 inputFirstVisible;
+    /* 0x4418 */ u8 unk_4418;
+    /* 0x4419 */ u8 unk_4419[0x448C - 0x4419];
     /* 0x448C */ DownloadQueue queue;
-    /* 0x4670 */ u8 unk_4670[0x4696 - 0x4670];
+    /* 0x4670 */ u8 unk_4670[0x4695 - 0x4670];
+    /* 0x4695 */ u8 unk_4695;
     /* 0x4696 */ u8 pageRequested;
     /* 0x4697 */ u8 unk_4697;
     /* 0x4698 */ s32 mode;
-    /* 0x469C */ u8 unk_469C[0x57E4 - 0x469C];
+    /* 0x469C */ s32 unk_469C;
+    /* 0x46A0 */ u8 unk_46A0[0x57E4 - 0x46A0];
     /* 0x57E4 */ s8 pending;
 } DownloadList;
 
@@ -62,6 +79,12 @@ typedef struct {
 void DownloadList_ApplyAlias(s32 mode, DownloadRow *row);
 #endif
 
+BOOL DownloadList_IsWaiting(DownloadList *list);
+BOOL DownloadList_ResetDelay(DownloadList *list);
+BOOL DownloadList_TickDelay(DownloadList *list);
+BOOL DownloadList_UpdateFiles(DownloadList *list);
+void DownloadList_SelectMode(DownloadList *list);
+void DownloadList_CopyCursor(DownloadList *list);
 void DownloadList_QueueClear(DownloadQueue *queue, s32 index);
 void DownloadList_ClearRow(DownloadQueue *queue, s32 index);
 void DownloadList_QueueDraw(DownloadQueue *queue, s32 mode, s32 index, DownloadRow *rows);

@@ -22,6 +22,7 @@ LAYOUT = """        OV003_TEXT_START = .;
         OV003_RODATA_START = .;
         OV005_TEXT_START = .;
         duel_ai_effect_mode.o(.text)
+        duel_ai_selection.o(.text)
         duel_ai_effect_targets.o(.text)
         ai.o(.text)
         . = ALIGN(4);

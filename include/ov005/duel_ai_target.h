@@ -50,6 +50,20 @@ typedef struct {
     /* 0x10 */ DuelAITargetSearch search;
 } DuelAIEffectState;
 
+typedef struct {
+    /* 0x00 */ u8 unk_00[0x16];
+    /* 0x16 */ u16 flags;
+} EffectRequest;
+
+typedef struct {
+    /* 0x00 */ u8 unk_00[0x58];
+    /* 0x58 */ EffectRequest *current;
+} EffectRequests;
+
+extern EffectRequests data_ov003_022c432c;
+
+s32 DuelAI_SelectMultipleTargets(s32 side, s32 cid, s32 argument, s32 limit, s32 retry, BOOL flexible,
+                                 DuelAIEffectState *state);
 s32 DuelAI_SelectOneTarget(s32 side, s32 cid, s32 argument, s32 flags, DuelAIEffectState *selection);
 s32 DuelAI_SearchEffectTargets(s32 side, s32 mode, s32 cid, s32 argument, s32 retry, DuelAIEffectState *state);
 

@@ -89,7 +89,7 @@ src/ov005/duel_ai_priority_target.c:
 
 src/ov005/duel_ai_selection.c:
     complete
-    .text       start:0x02367a0c end:0x02367ad8
+    .text       start:0x02367a0c end:0x02367c00
 
 src/ov005/duel_ai_effect_targets.c:
     complete

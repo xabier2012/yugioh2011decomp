@@ -1,4 +1,4 @@
-// Single-row target selection. A pending search can resume on the next update.
+// Single and multiple target selection. A pending search can resume on the next update.
 #pragma thumb on
 
 #include "ov003/duel_target_list.h"
@@ -6,11 +6,26 @@
 
 #include "variables.h"
 
+// Zero keeps the original limit. Exact-count effects always use their own requirement.
+#define AI_FLEXIBLE_TARGET_CAP 0
+
+#if AI_FLEXIBLE_TARGET_CAP < 0 || AI_FLEXIBLE_TARGET_CAP > 128
+#error AI_FLEXIBLE_TARGET_CAP must be between 0 and 128
+#endif
+
+enum { INFERNAL_FLAME_EMPEROR = 6368 };
+
 enum {
     TARGET_PENDING = -2,
     TARGET_NONE = -1,
 };
 
+extern s32 func_ov003_021ae4ac(s32 side);
+extern void func_ov005_0235b43c(DuelAITargetWork *work, s32 side, s32 cid, s32 argument);
+extern BOOL func_ov005_02368b40(s32 side, s32 cid, s32 index, s32 flags, s32 argument,
+                                DuelAITargetWork *work, EffectRequest *request);
+extern void func_ov003_0219c628(s32 index, BOOL blocked);
+extern s32 func_ov003_0219c8b8(s32 index);
 extern s32 func_ov005_02363aac(s32 side, s32 cid, s32 argument, s32 flags, DuelAITargetSearch *search);
 
 s32 DuelAI_ChooseTarget(s32 side, s32 cid, s32 argument, s32 flags, DuelAITargetSearch *search)
@@ -55,6 +70,68 @@ s32 DuelAI_SelectOneTarget(s32 side, s32 cid, s32 argument, s32 flags, DuelAIEff
             gDuelState.queryAnswer = 1;
         }
         return index;
+    }
+    return TARGET_PENDING;
+}
+
+s32 DuelAI_SelectMultipleTargets(s32 side, s32 cid, s32 argument, s32 limit, s32 retry, BOOL flexible,
+                                 DuelAIEffectState *state)
+{
+    s32 count = gDuelTargetList.count;
+    s32 index;
+    s32 i;
+
+    if (flexible && cid == INFERNAL_FLAME_EMPEROR) {
+        count = func_ov003_021ae4ac(1 - side);
+    }
+    if (state->stage == 0) {
+        state->stage++;
+    }
+    limit = limit < count ? limit : count;
+    if (flexible && limit <= 1) {
+        limit = 1;
+    }
+    if (AI_FLEXIBLE_TARGET_CAP && flexible && limit > AI_FLEXIBLE_TARGET_CAP) {
+        limit = AI_FLEXIBLE_TARGET_CAP;
+    }
+    if (state->stage > 0) {
+        index = DuelAI_ChooseTarget(side, cid, argument, retry, &state->search);
+        if (index < TARGET_NONE) {
+            return TARGET_PENDING;
+        }
+        if (index >= 0) {
+            Duel_SetTargetIndex(index);
+            Duel_SetTargetRank(index, state->stage);
+            gDuelState.queryAnswer = state->stage;
+            state->stage++;
+            if (state->stage <= limit) {
+                // Refresh exclusions only on the first pass. Both passes skip ranked rows.
+                if (!retry) {
+                    DuelAITargetWork work = { 0 };
+
+                    func_ov005_0235b43c(&work, side, cid, argument);
+                    for (i = 0; i < count; i++) {
+                        BOOL blocked = func_ov005_02368b40(side, cid, i, 0, argument, &work,
+                                                          data_ov003_022c432c.current);
+
+                        func_ov003_0219c628(i, blocked);
+                    }
+                }
+                for (i = 0; i < count; i++) {
+                    if (func_ov003_0219c8b8(i)) {
+                        func_ov003_0219c628(i, TRUE);
+                    }
+                }
+                return TARGET_PENDING;
+            }
+            state->stage = 0;
+            return limit;
+        } else {
+            s32 selected = state->stage - 1;
+
+            state->stage = 0;
+            return selected;
+        }
     }
     return TARGET_PENDING;
 }

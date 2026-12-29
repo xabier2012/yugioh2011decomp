@@ -2829,7 +2829,7 @@ func_ov005_02363aac kind:function(thumb,size=0x3f60) addr:0x02363aac
 .L_023679d4 kind:label(thumb) addr:0x023679d4 local
 DuelAI_ChooseTarget kind:function(thumb,size=0x64) addr:0x02367a0c
 DuelAI_SelectOneTarget kind:function(thumb,size=0x68) addr:0x02367a70
-func_ov005_02367ad8 kind:function(thumb,size=0x128) addr:0x02367ad8
+DuelAI_SelectMultipleTargets kind:function(thumb,size=0x128) addr:0x02367ad8
 func_ov005_02367c00 kind:function(thumb,size=0x5dc) addr:0x02367c00
 DuelAI_SearchEffectTargets kind:function(thumb,size=0x1d4) addr:0x023681dc
 DuelAI_StepEffectCheck kind:function(thumb,size=0x1c8) addr:0x023683e8

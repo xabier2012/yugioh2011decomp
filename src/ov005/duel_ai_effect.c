@@ -25,20 +25,9 @@ typedef struct {
     s32 depth : 6;
 } EffectStackState;
 
-typedef struct {
-    u8 unk_00[0x16];
-    u16 flags;
-} EffectRequest;
-
-typedef struct {
-    u8 unk_00[0x58];
-    EffectRequest *current;
-} EffectRequests;
-
 extern u8 data_ov003_0229deac[];
 #define EFFECT_WORK ((EffectWork *)data_ov003_0229deac)
 extern EffectStackState data_ov003_0229e6ac;
-extern EffectRequests data_ov003_022c432c;
 extern DuelAIEffectDetails data_ov003_022c33b4;
 
 extern void Duel_ClearMemory(void *dest, u32 size);

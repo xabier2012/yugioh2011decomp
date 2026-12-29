@@ -5415,6 +5415,71 @@ ARM test with supplied inputs.
 Restore minimum 0, retry 1 and both story reads. Run `ninja sha1 mod`
 and `python tools/check_salida.py build/eur/mod`.
 
+#### Cap optional AI selections
+
+In [duel_ai_selection.c](../src/ov005/duel_ai_selection.c), set
+`AI_FLEXIBLE_TARGET_CAP` to 1. Leave both decks, the story reads,
+the main rules and the search settings unchanged.
+
+```sh
+ninja mod
+python tools/check_salida.py build/eur/mod --flexible-cap 1
+```
+
+Zero preserves the original behavior. A positive cap from 1 through
+128 lowers the number of targets the AI can select in modes 40–72.
+Modes 40–71 still require at least one successful choice. Mode 72
+allows zero. The cap applies across cards. It leaves single-target
+and exact-count selection alone.
+
+The call at 0x022FF616 in overlay 5 evaluates Destiny Hero - Dreadmaster
+(6661) with mode 41 in the Clock Tower Prison path. After Salida's
+first activation, the ARM test supplies a graveyard with Diamond Dude,
+Queen's Knight and Doom Lord. It runs the linked effect check with
+the original [target rules](../src/ov003/duel_target_rules.c), filter,
+scoring and chooser. Only the two Destiny Heroes enter the list.
+
+| Probe with the same two eligible rows | Original | Cap 1 |
+| --- | --- | --- |
+| Mode 41 | Diamond Dude, then Doom Lord | Diamond Dude |
+| Mode 8, exact count control | Both | Both |
+| Mode 72, zero allowed | Both | Diamond Dude |
+
+With just Diamond Dude eligible, mode 41 succeeds and mode 8 fails.
+With no candidates, mode 41 fails and mode 72 succeeds. The test
+checks the order, number of picks and exclusion of the first row
+before the second pick. The graveyard and the calls for modes 8 and
+72 are test inputs. This test ends at the AI decision. It does not
+play out the destruction of Clock Tower Prison or the summons.
+
+Try 2 with `--flexible-cap 2` to keep both choices. A separate probe
+supplies three rows and chooser replies in mode 72 to distinguish a
+cap of two from the original behavior.
+
+**Combine with strict retries.** Set the cap to 1 and
+`AI_ALLOW_SHORT_RETRY` to 0 in
+[duel_ai_effect_targets.c](../src/ov005/duel_ai_effect_targets.c).
+
+```sh
+ninja mod
+python tools/check_salida.py build/eur/mod --flexible-cap 1 --strict-retry
+```
+
+With cap 1 the three [selection functions](code_progress.md#multiple-targets)
+move together to 0x023914B8. Their original 500-byte span stays
+reserved. The new unit takes 512 bytes and moves the main rules to
+0x023947DC. With strict retries too, the search follows at 0x023916B8
+and the rules start at 0x023949A0. The test decodes the three incoming
+search calls and the four calls to the single and multiple selectors.
+
+For the single-target control in melonDS 1.1, restore retries to 1,
+keep cap 1 and use the [seed 201 procedure](#change-the-effect-mode-for-one-card)
+with `--first-spell reinforcement`. Salida still played Reinforcement
+of the Army. The Dreadmaster case was checked only in ARM.
+
+Restore cap 0, retry 1 and both story reads. Run `ninja sha1 mod`
+and `python tools/check_salida.py build/eur/mod`.
+
 #### Wait for Future Fusion in the same hand
 
 Set `AI_WAIT_FOR_FUTURE_FUSION` to 1 in

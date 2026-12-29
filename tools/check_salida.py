@@ -288,20 +288,75 @@ def check_modes(duel, wait_for_fusion, require_materials, avoid_field):
         duel.cpu.hook_del(hook)
 
 
-def check_target_calls(root, rom, addr, moved):
+def check_dreadmaster(duel, cap):
+    """Supply graveyard cards after the deal. Run the linked filter, chooser and effect loop."""
+    cpu = duel.cpu
+    player = duel.players + 0xB3C
+    header = duel.addr["gDuelTargetList"]
+    marks = duel.addr["data_ov003_02299908"]
+    answer = duel.addr["gDuelState"] + 0x3134
+    saved = bytes(cpu.mem_read(player, 0xB3C))
+    expect("before target probe", struct.unpack_from("<2I", saved, 16), (34, 0))
+    # Keep owner and serial from the last three deck entries.
+    cids = (6660, 5503, 6658)
+    flexible = min(2, cap or 2)
+    for count, mode, accepted, selected in (
+        (3, 41, 1, flexible), (3, 8, 1, 2), (3, 72, 1, flexible),
+        (2, 41, 1, 1), (2, 8, 0, 0), (0, 41, 0, 0), (0, 72, 1, 0),
+    ):
+        cpu.mem_write(player, saved)
+        duel.store(player + 16, 34 - count)
+        duel.store(player + 20, count)
+        tail = 0x304 + (34 - count) * 4
+        source = struct.unpack_from(f"<{count}I", saved, tail)
+        cards = tuple((word & ~0x3FFF) | cid for word, cid in zip(source, cids))
+        if count:
+            cpu.mem_write(player + tail, bytes(4 * count))
+            cpu.mem_write(player + 0x55C, struct.pack(f"<{count}I", *cards))
+        label = f"Dreadmaster mode {mode}, {count} in graveyard"
+        result = duel.call("DuelAI_RunEffectCheck", 1, mode, 6661, 0, 0, 0, 0, limit=8000000)
+        expect(label, result, accepted)
+        rows = cards[::2]
+        expect("filtered list", struct.unpack("<Hhhh", cpu.mem_read(header, 8)),
+               (1, mode, max(0, selected - 1), len(rows)))
+        expect("eligible instances", tuple(duel.word(header + 12 + 4 * i) for i in range(len(rows))), rows)
+        expect("number chosen", duel.word(answer), selected)
+        ranks = tuple(duel.call("func_ov003_0219c8b8", i) for i in range(2))
+        expect("selection order", ranks, (int(selected > 0), 2 if selected == 2 else 0))
+        expect("exclude first row before second", duel.word(marks) & 0x80008000, 0x8000 if selected == 2 else 0)
+    cpu.mem_write(player, saved)
+
+
+def check_target_calls(root, rom, addr, moved, cap):
     """Cover both effect passes and the separate caller immediately before the step."""
     image = (root / "build/arm9_ov005.bin").read_bytes()
     start = overlays(rom)["ov005"][1]
     delta = addr["DuelAI_StepEffectCheck"] - 0x023683E8
     target = addr["DuelAI_SearchEffectTargets"]
-    expect("search entry point", target, (0x023914B8 if moved else 0x023681DC) + delta)
+    tail = 0x023914B8 + delta
+    search_start = tail + (0x200 if cap else 0)
+    expect("search entry point", target, search_start if moved else 0x023681DC + delta)
     for site in (0x023683D8, 0x023684F4, 0x02368522):
         pair = word(image, site + delta - start)
         expect(f"search call at {site:#x}", pair & 0xF800F800, 0xF800F000)
         expect(f"search destination at {site:#x}", destination("thumb_call", site + delta, pair), target)
+    first = tail if cap else 0x02367A0C + delta
+    one = addr["DuelAI_SelectOneTarget"]
+    many = addr["DuelAI_SelectMultipleTargets"]
+    expect("selector entries", (addr["DuelAI_ChooseTarget"], one, many), (first, first + 0x64, first + 0xCC))
+    # A resized search can move all four call sites. Decode the actual destinations.
+    end = tail + addr["gDuelAIMainRules"] - (0x023945DC + delta) if moved else target + 0x1D4
+    calls = []
+    for site in range(target, end - 3, 2):
+        pair = word(image, site - start)
+        if pair & 0xF800F800 == 0xF800F000:
+            callee = destination("thumb_call", site, pair)
+            if callee in (one, many):
+                calls.append(callee)
+    expect("single, exact, flexible and zero-allowed calls", calls, [one, many, many, many])
 
 
-def check_target_counts(duel, minimum, strict):
+def check_target_counts(duel, minimum, strict, cap):
     """Supply candidate counts and chooser replies. Keep the selection loops and rank writes."""
     cpu = duel.cpu
     header = duel.addr["gDuelTargetList"]
@@ -346,6 +401,15 @@ def check_target_counts(duel, minimum, strict):
         (5328, 40, 2, 0, [-1], [0], 0),
         (5328, 72, 2, 0, [-1], [1], 0),
     ]
+    # A chooser can take several updates before returning a row. A refusal after
+    # one pick is a partial success only for flexible modes.
+    for mode in (41, 72):
+        if cap == 1:
+            cases.append((6661, mode, 2, 0, [-2, 0], [-2, 1], 1))
+        else:
+            cases.append((6661, mode, 2, 0, [-2, 0, -1], [-2, -2, 1], 1))
+    take = min(cap or 3, 3)
+    cases.append((6661, 72, 3, 1, list(range(take)), [-2] * (take - 1) + [1], take))
     for count in (1, 2, 12, 13):
         accept = int(count >= minimum)
         cases.append((5328, 6, count, 0, [0] * accept, [accept], accept))
@@ -487,7 +551,7 @@ def check_fusion(duel):
 
 
 def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, mode=0, minimum=0, strict=False,
-                     fusion_first=False,
+                     cap=0, fusion_first=False,
                      wait_for_fusion=False, require_materials=False, avoid_field=False, field_queen=False,
                      first_material=5503, mixed=False, prefer_dragon=False, missing=False, summon_turn=None,
                      cancel=False, reply=None, ai_placement=False):
@@ -580,13 +644,15 @@ def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, m
                     return
                 if summon_turn:
                     check_summon(duel, prefer_dragon and not missing, 5 if missing else summon_turn, cancel=cancel)
+        if cid == 5328 and not (mode or wait_for_fusion or minimum):
+            check_dreadmaster(duel, cap)
         check_turtle(duel)
         check_materials(duel, first_material)
         check_deck_counts(duel)
         check_modes(duel, wait_for_fusion, require_materials, avoid_field)
         check_fusion(duel)
-        check_target_calls(root, rom, duel.addr, minimum or strict)
-        check_target_counts(duel, minimum, strict)
+        check_target_calls(root, rom, duel.addr, minimum or strict, cap)
+        check_target_counts(duel, minimum, strict, cap)
         check_effect_steps(duel)
 
 
@@ -595,6 +661,8 @@ def main():
     parser.add_argument("link", type=Path)
     parser.add_argument("--rom", type=Path, help="PAC build with only row 23 redirected to Rossi")
     edit = parser.add_mutually_exclusive_group()
+    edit.add_argument("--flexible-cap", type=int, choices=(0, 1, 2), default=0,
+                      help="expected cap on the number of optional targets, zero for stock")
     edit.add_argument("--minimum-rows", type=int, choices=(0, 13, 14), default=0,
                       help="expected minimum number of Reinforcement candidates")
     parser.add_argument("--strict-retry", action="store_true", help="require the full count on both passes")
@@ -686,7 +754,7 @@ def main():
     else:
         check_activation(args.link, rom, files, SALIDA.stem, hand, slot, tick, 69, mode=args.mode,
                          fusion_first=args.fusion_first, wait_for_fusion=wait_for_fusion,
-                         minimum=args.minimum_rows, strict=args.strict_retry,
+                         minimum=args.minimum_rows, strict=args.strict_retry, cap=args.flexible_cap,
                          require_materials=require_materials, avoid_field=args.avoid_field_materials,
                          first_material=5582 if args.missing_material else 5581 if args.dark_blade else 5503)
         if args.avoid_field_materials:
@@ -702,6 +770,8 @@ def main():
         print(f"Two targets OK: {target}, Joker without Pitch-Dark Dragon")
     elif slot == 0:
         print("Arcana Knight Joker OK: three cards sent, top", "King's Knight" if args.dark_blade else "Queen's Knight")
+    if args.flexible_cap:
+        print(f"Dreadmaster probe OK: {args.flexible_cap} of two optional targets, both mandatory targets")
     spell = "Future Fusion" if slot == 0 else "Reinforcement of the Army"
     print(f"{args.link} OK: Salida Noula, seed 201, row mode {args.mode}, {spell} on update {tick + 14}, "
           "Rossi control Terraforming, same player hand")

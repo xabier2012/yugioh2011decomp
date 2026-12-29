@@ -169,7 +169,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x022DADC8–0x022DAE08, 0x023464C0–0x02346638, 0x023466C8–0x02346B8C | Game | Hand size check, candidate preparation and evaluation, [two linked helpers](#hand-searches-and-ai-candidates) and their rule loop. |
 | Overlay 5 | 0x022DA6EC–0x022DA7EC, 0x022DBF2C–0x022DBF40, 0x02347DD4–0x02347E18, 0x023481BC–0x023481D4, 0x0235A9D8–0x0235AA3C, 0x023629E8–0x02362A5C | Game | [Priority target selection](#priority-target-selection), 13 functions with 578 code bytes and six alignment bytes. |
 | Overlay 5 | 0x0235C2DC–0x0235C390, 0x0235DDD4–0x0235DFB0, 0x023628E0–0x023629E8 | Game | [AI target scoring and fallback](#ai-target-scoring-and-fallback), 11 functions with 908 code bytes and 12 alignment bytes. |
-| Overlay 5 | 0x02367A0C–0x02367AD8 | Game | [Single-target AI selection](#single-target-ai-selection) and its pending search, two functions and 204 bytes. |
+| Overlay 5 | 0x02367A0C–0x02367C00 | Game | [Single-target AI selection](#single-target-ai-selection), its pending search and the [multi-target loop](#multiple-targets), three functions and 500 bytes. |
 | Overlay 5 | 0x02335830–0x02335A84, 0x02346CA0–0x02346FA8, 0x023804D0–0x0238059C | Game | [Rule lookup and callback dispatch](#ai-rule-lists), scanning and candidate stack operations. |
 | Overlay 6 | 0x0215CFE0–0x0215D07C | Game | [Local peer setup](../src/ov006/peer_setup.c) links 156 ARM bytes. The callback referenced by 0x021D0D90 prepares slot 0 or 1, copies its deck and advances to the next step. See [peer profiles](formats/save.md#protect-the-owner-of-a-peer-code). |
 | Overlay 6 | 0x02158F6C–0x0215935C | Game | [Paired deck messages](formats/save.md#clear-unused-cards-on-peer-import) link 1,008 ARM bytes from [peer_deck.c](../src/ov006/peer_deck.c). The reader and writer handle both named decks and the trailer. |
@@ -2071,8 +2071,7 @@ Kinds 7–37 cap the count at `kind - 6` and 40–70 at `kind - 39`.
 Kinds 38, 71 and 72 cap it at 128. Kind 38 can therefore offer more
 than the 32 required by mode 38. Kinds up to 5 return zero. Other
 kinds cap the count at one. The [candidate minimum](shift.md#require-more-candidates-for-reinforcement)
-uses the row count before that cap. The multi-target loop and the
-individual scores still need work.
+uses the row count before that cap. The [multi-target loop](#multiple-targets) links from C. The individual scores still need work.
 
 ## Fusion materials
 
@@ -2173,7 +2172,7 @@ updating lookup bounds and checking references across the new layout.
 
 ## Single-target AI selection
 
-[Two Thumb functions](../src/ov005/duel_ai_selection.c) at
+The [first two Thumb functions](../src/ov005/duel_ai_selection.c) at
 0x02367A0C–0x02367AD8 link from C. The 204 bytes include five
 call relocations and two address loads. The load at 0x02367AD4
 uses `gDuelState` +0x3100. The store at offset 0x34 sets
@@ -2190,6 +2189,28 @@ In [Narumi's fixed deal](shift.md#follow-the-fossil-dig-search), the
 first path chooses Ptera. With a level 2 limit the fallback takes two
 steps and selects Gallim. The [fallback dispatcher](#ai-target-scoring-and-fallback) now links
 from C. The initial evaluation at 0x02363AAC remains in the original object.
+
+## Multiple targets
+
+`DuelAI_SelectMultipleTargets` at 0x02367AD8 adds 296 bytes, ten calls
+and three address loads to the single-target unit. The effect search
+calls it at 0x023682FC, 0x02368330 and 0x0236835A. The first call
+requires an exact count. The other two permit fewer selections.
+
+The stage at +4 holds the next rank, starting at one. A pending
+chooser leaves it unchanged. Each pick updates the selected index,
+row rank and answer. Before another pick, the first pass recalculates
+exclusions. Both passes set bit 15 on ranked rows. Bits 6–14 hold the
+rank. Returning −2 asks for another update. When the chooser runs out
+of rows, the selector returns the number already picked and resets
+the stage. The [calling mode](#ai-effect-modes) decides whether that
+count suffices.
+
+The selector clips the limit to the list size. For Infernal Flame
+Emperor (6368) in a flexible mode it uses the opposing field count
+at 0x021AE4AC instead. Flexible modes allow at least one attempt.
+The [optional cap](shift.md#cap-optional-ai-selections) only lowers
+that limit. The earlier search can still reject an empty list.
 
 ## AI target scoring and fallback
 

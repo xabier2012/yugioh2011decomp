@@ -472,6 +472,15 @@ disabled. Check list playback separately with
 `python tools/check_replay_turns.py build/eur build/eur/shift-ov003`
 when the shared limit changes.
 
+For [optional selections](shift.md#cap-optional-ai-selections),
+run `python tools/check_salida.py build/eur/mod --flexible-cap 1`
+or use 2 for the two-row cap. Supply the original story reads. The
+test calls the Dreadmaster evaluation directly after the shop deal.
+It supplies graveyard cards and checks the actual AI choices. Add
+`--strict-retry` for the combined edit. For changes to the selector
+unit, check the single-target path too with
+`python tools/check_duel_ai.py build/eur/mod`.
+
 For [the two swapped rules](shift.md#try-future-fusion-first),
 use `--fusion-first` instead. It checks both callbacks and the earlier
 activation. In melonDS use `--salida --first-spell reinforcement` or

@@ -26,8 +26,6 @@ extern void Duel_ClearMemory(void *dest, u32 size);
 extern s32 func_ov005_022dc070(s32 slot);
 extern void func_ov005_022dc134(s32 slot);
 extern void func_ov005_0235b374(s32 side, s32 cid, s32 argument, s32 mode);
-extern s32 func_ov005_02367ad8(s32 side, s32 cid, s32 argument, s32 limit, s32 retry, BOOL flexible,
-                               DuelAIEffectState *state);
 extern s32 func_ov005_02367c00(s32 side, s32 mode, s32 cid, s32 retry);
 
 s32 DuelAI_SearchEffectTargets(s32 side, s32 mode, s32 cid, s32 argument, s32 retry, DuelAIEffectState *state)
@@ -76,17 +74,17 @@ s32 DuelAI_SearchEffectTargets(s32 side, s32 mode, s32 cid, s32 argument, s32 re
                 status = status >= 0;
             }
         } else if (mode > 6 && mode <= 38) {
-            status = func_ov005_02367ad8(side, cid, argument, state->limit, retry, FALSE, state);
+            status = DuelAI_SelectMultipleTargets(side, cid, argument, state->limit, retry, FALSE, state);
             if (status >= -1) {
                 status = status == state->required;
             }
         } else if (mode > 39 && mode <= 71) {
-            status = func_ov005_02367ad8(side, cid, argument, state->limit, retry, TRUE, state);
+            status = DuelAI_SelectMultipleTargets(side, cid, argument, state->limit, retry, TRUE, state);
             if (status >= -1) {
                 status = status >= 1;
             }
         } else if (mode == 72) {
-            status = func_ov005_02367ad8(side, cid, argument, state->limit, retry, TRUE, state);
+            status = DuelAI_SelectMultipleTargets(side, cid, argument, state->limit, retry, TRUE, state);
             if (status >= -1) {
                 status = status >= 0;
             }

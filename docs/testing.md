@@ -342,9 +342,14 @@ use `--fusion-rom` with the PAC image in both scripts. Add
 `--prefer-dragon` only for the scoring bonus. The ARM check also
 removes one required material in memory and checks the fallback.
 For [delayed summons](shift.md#summon-dragon-knight-one-standby-earlier),
-add `--summon-turn 5` to the ARM command. Use `--summon-turn 3` with
-`--prefer-dragon` after the timer edit. Both runs also check the
-turn 5 fallback and cancellation by command 54.
+add `--summon-turn 5` to both commands. Use `--summon-turn 3` with
+`--prefer-dragon` after the timer edit. ARM also checks the turn 5
+fallback and cancellation by command 54. In melonDS, keep the player's
+deck unchanged and [watch the monster enter play](shift.md#watch-the-two-target-deck-in-melonds).
+Omit the turn to stop after the materials reach the graveyard.
+For an ARM check of Salida's subsequent decisions, add `--ai-placement`
+to the two-target summon command. This runs just the chosen deal.
+Omit it for the separate material, cancellation and Rossi controls.
 
 To [interrupt Future Fusion on turn 2](shift.md#interrupt-future-fusion-on-turn-2),
 use `--reply-rom` instead of `--fusion-rom` with the original Salida

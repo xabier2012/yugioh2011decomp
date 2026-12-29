@@ -2150,6 +2150,19 @@ AI_SCORE_CALLS = AI_PRIORITY_CALLS + (
     (0x0236CEA2, 0x02355F60), (0x02380F0C, 0x02347B8C), (0x02382BFE, 0x022C5AA4),
     (0x02382C5C, 0x0230EC04), (0x02382C90, 0x0230EC04), (0x02382CA8, 0x0230EC04),
     (0x02389CB6, 0x022DAEF0), (0x02389D94, 0x02310904),
+    # Salida keeps making decisions after the two-target Future Fusion reveal.
+    (0x0236AC2C, 0x022CEA44), (0x0236DF36, 0x022CCA50), (0x02384972, 0x022C5AA4),
+    (0x02386710, 0x02355ED8), (0x02386738, 0x02355ED8), (0x02386762, 0x02355ED8),
+    (0x023867F4, 0x02355ED8), (0x02386806, 0x023430F8), (0x02386812, 0x02343104),
+    (0x02386822, 0x0234174C), (0x02386830, 0x02341768), (0x02386848, 0x02351294),
+    (0x02386A7C, 0x02355D80), (0x02386A8A, 0x02355DB8), (0x02386AF6, 0x0230AC18),
+    (0x02387022, 0x0234ECB0), (0x02387358, 0x0234174C), (0x02387368, 0x02341768),
+    (0x0238737E, 0x02343260), (0x02387390, 0x0234326C), (0x023873C4, 0x02355ED8),
+    (0x023876BC, 0x02356C94), (0x023876D2, 0x022C64B0), (0x023878B0, 0x0230AC18),
+    # Adjacent decisions in the same AI turn.
+    (0x023867D2, 0x0230A4AC), (0x02386890, 0x02343260), (0x0238689A, 0x0234326C),
+    (0x023868B2, 0x023431AC), (0x023868E4, 0x0230A4AC),
+    (0x0238EBC6, 0x02355B68), (0x0238EBEE, 0x02355B88),
 )
 AI_SCORE_POINTERS = (0x02362564, 0x023628D0)
 
@@ -2191,11 +2204,13 @@ AI_FUSION_CALLS = (
     (0x02313AC4, 0x022DBF64), (0x02313AD2, 0x022DBF64), (0x02313ADC, 0x0238064C),
     (0x02313AF2, 0x023108D8), (0x02313B7C, 0x02368724), (0x02313BA0, 0x02310A4C),
     (0x02313BA6, 0x02380698),
+    # Later field decisions in the same duel, before the score edit in the image.
+    (0x023421EC, 0x023808A0), (0x02342214, 0x02380908),
 )
 
 
 def check_ai_fusion_calls(start, image, score_growth=0, records=None, *, base_delta=0):
-    """The evaluator stays put when scoring grows. Three downstream callees move."""
+    """The evaluator and field decisions stay put. Their downstream callees move."""
     for site, target in AI_FUSION_CALLS:
         if records is not None and records.get(site) != ("thumb_call", target, "overlay(5)"):
             sys.exit(f"ov005 fusion {site:#010x}: expected call to {target:#010x}")
@@ -2204,6 +2219,32 @@ def check_ai_fusion_calls(start, image, score_growth=0, records=None, *, base_de
         check(f"AI fusion BL at {site:#010x}", pair & 0xF800F800, 0xF800F000)
         moved = target + score_growth if target >= 0x0235DF74 else target
         check(f"AI fusion destination at {site:#010x}", destination("thumb_call", site, pair), moved + base_delta)
+
+
+# Verified Thumb call ranges in Salida's turn dispatch and the large AI selector.
+AI_TURN_RANGES = ((0x02386A00, 0x0238784C, 59), (0x0238B2A8, 0x0238E3E0, 216))
+
+
+def check_ai_turn_calls(original, image, growth, records=None, *, base_delta=0, ranges=AI_TURN_RANGES):
+    """Check calls back across the score edit, independently of the relocation inventory."""
+    start = 0x022C5900
+    for first, end, expected in ranges:
+        count = 0
+        for site in range(first, end - 2, 2):
+            pair = word(original, site - start)
+            if pair & 0xF800F800 != 0xF800F000:
+                continue
+            target = destination("thumb_call", site, pair)
+            if not start <= target < 0x0235DF74:
+                continue
+            if records is not None and records.get(site) != ("thumb_call", target, "overlay(5)"):
+                sys.exit(f"ov005 turn {site:#010x}: expected call to {target:#010x}")
+            moved = site + growth + base_delta
+            after = word(image, site - start + growth)
+            check(f"AI turn BL at {moved:#010x}", after & 0xF800F800, 0xF800F000)
+            check(f"AI turn destination at {moved:#010x}", destination("thumb_call", moved, after), target + base_delta)
+            count += 1
+        check(f"AI turn calls from {first:#010x}", count, expected)
 
 
 AI_LIST_CALL_COUNTS = {
@@ -2338,6 +2379,7 @@ def check_module(folder: Path, build: Path, layout: Layout, arena: int) -> int:
         check_thumb_call_counts(start, original[:0x0226C210 - start], frame_records, FIELD_CALL_COUNTS, "overlay(3)")
     elif module == "ov005":
         check_ai_rules(start, original, frame_records)
+        check_ai_turn_calls(original, original, 0, frame_records)
         text = original[:0x023914B8 - start]
         check_thumb_call_counts(start, text, frame_records, AI_LIST_CALL_COUNTS, "overlay(5)")
         check_thumb_call_counts(start, text, frame_records, {0x021ABFA8: 23, 0x021B1EE8: 34}, "overlay(3)")

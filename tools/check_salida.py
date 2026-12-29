@@ -22,7 +22,7 @@ from check_fusion_choice import (
     observe_choice,
 )
 from check_fusion_reply import TRUNADE, check_reply, reply_files
-from check_future_fusion import PROMPT, check_summon
+from check_future_fusion import PROMPT, check_ai_placement, check_summon
 from check_last_turn import answer_prompt, instance
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
@@ -209,7 +209,7 @@ def check_fusion(duel):
 
 def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, mode=0, fusion_first=False,
                      first_material=5503, mixed=False, prefer_dragon=False, missing=False, summon_turn=None,
-                     cancel=False, reply=None):
+                     cancel=False, reply=None, ai_placement=False):
     _, recorder, decks = prepare_encounter(root, files, SALIDA, stem, first=1, seed=SEED)
     lengths = struct.unpack("<2H", recorder.cpu.mem_read(recorder.log + 0x238, 4))
     expect("packed player and opponent lengths", lengths, (67, packed_size))
@@ -262,6 +262,9 @@ def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, m
                 return
             if mixed:
                 check_scores(trace, prefer_dragon, missing)
+                if ai_placement:
+                    check_ai_placement(duel, prefer_dragon, summon_turn)
+                    return
                 if summon_turn:
                     check_summon(duel, prefer_dragon and not missing, 5 if missing else summon_turn, cancel=cancel)
         check_turtle(duel)
@@ -282,6 +285,7 @@ def main():
     deck.add_argument("--fusion-rom", type=Path, help="PAC build with the two-target Salida deck")
     deck.add_argument("--reply-rom", type=Path, help="PAC build with the player's turn 2 spell")
     parser.add_argument("--prefer-dragon", action="store_true", help="expect the Future Fusion score bonus")
+    parser.add_argument("--ai-placement", action="store_true", help="follow Salida's AI through the delayed summon only")
     typhoon = parser.add_mutually_exclusive_group()
     typhoon.add_argument("--summon-turn", type=int, choices=(3, 5), help="check the delayed summon and cancellation")
     typhoon.add_argument("--set-only", action="store_true", help="expect no legal target for Typhoon")
@@ -290,6 +294,8 @@ def main():
     args = parser.parse_args()
     if (args.set_only or args.return_target or args.banish_target) and not args.reply_rom:
         parser.error("Typhoon edits require --reply-rom")
+    if args.ai_placement and not (args.fusion_rom and args.summon_turn):
+        parser.error("--ai-placement requires --fusion-rom and --summon-turn")
     if args.summon_turn and not (args.fusion_rom or args.reply_rom):
         parser.error("--summon-turn requires --fusion-rom or --reply-rom")
     if args.fusion_rom and args.summon_turn == 3 and not args.prefer_dragon:
@@ -330,6 +336,12 @@ def main():
     if args.fusion_rom:
         check_growth(args.link, rom, args.prefer_dragon)
         both, missing = fusion_files(files, rom, args.fusion_rom)
+        if args.ai_placement:
+            check_activation(args.link, rom, both, SALIDA.stem, hand, slot, tick, 69, fusion_first=True,
+                             mixed=True, prefer_dragon=args.prefer_dragon, summon_turn=args.summon_turn, ai_placement=True)
+            monster = "Dragon Knight" if args.prefer_dragon else "Joker"
+            print(f"Salida AI OK: {monster} on turn {args.summon_turn}, two cards left in Extra Deck")
+            return
         cases = [(both, False, False), (missing, True, False)]
         if args.summon_turn:
             cases.append((both, False, True))

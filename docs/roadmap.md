@@ -49,9 +49,10 @@ Both destruction callbacks and their checks link from C. Typhoon can
 or [banish it](shift.md#banish-the-selected-spell) while the other card
 stays set. The field transfer queue and four single-slot helpers now
 link from C. With Typhoon left in hand, [changing Joker's timer](shift.md#summon-joker-one-standby-earlier)
-moves its placement from turn 5 to turn 3 in melonDS. Trace the
-remaining transfer flags and check the two-target deck through
-placement with the AI still playing.
+moves its placement from turn 5 to turn 3 in melonDS. With the
+[two-target deck](shift.md#watch-the-two-target-deck-in-melonds),
+Salida plays through placement of either monster on turn 5 or
+Dragon Knight on turn 3. Trace the remaining transfer flags.
 [Reordering two spells](shift.md#change-ai-rule-priority) changes their
 priority in both hand orders, and the [shop check](shift.md#confirm-the-first-spell-in-melonds)
 shows the first spell on screen for a controlled deal. With the original

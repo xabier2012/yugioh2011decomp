@@ -313,6 +313,35 @@ FOSSIL_TARGETS = {
 RAVINE_TARGETS = {0x4C47456A: "darkspear", 0x277477B7: "dux"}
 
 
+JOKER = "Arcana Knight Joker"
+DRAGON_KNIGHT = "Dark Blade the Dragon Knight"
+SALIDA_TITLES = {0x4BBDB6CB: JOKER, 0x96E8F8FC: DRAGON_KNIGHT, 0x031F4C37: "Reinforcement of the Army"}
+FUSION_TURNS = {3: 0x0681B602, 5: 0x090B8266}
+
+
+def fusion_standby(crc, turn, dragon):
+    """Distinguish a delayed summon from the identical title during the turn 1 reveal."""
+    if crc((179, 160, 188, 171)) != FUSION_TURNS[turn] or crc((82, 173, 172, 184)) != 0xE171F019:
+        return False
+    title = SALIDA_TITLES.get(crc((0, 0, 180, 18)))
+    if title not in (JOKER, DRAGON_KNIGHT):
+        return False
+    expect("Standby fusion", title, DRAGON_KNIGHT if dragon else JOKER)
+    return True
+
+
+def fusion_on_field(crc, turn, dragon):
+    """Let the AI choose the zone. Check the face and ATK together in Main Phase 1."""
+    face = 0xE18F953D if dragon else 0xA776A334
+    if (crc((179, 160, 188, 171)) != FUSION_TURNS[turn] or crc((82, 173, 172, 184)) != 0x625382AC
+            or not any(crc((x, 246, x + 29, 273)) == face for x in range(49, 182, 33))):
+        return False
+    expect("two cards after placement", crc((224, 236, 234, 244)), 0x6F504D36)
+    spell = 0x78095B63 if turn == 3 else 0x7DECBE08
+    expect("Future Fusion still active", crc((117, 217, 138, 242)), spell)
+    return True
+
+
 def play(root, count, value, first_spell=None, fossil_target=None, ravine_target=None, *, salida=False,
          after_win=None, memory_stars=1, prize_row=None, collect=False, clear_pairs=None, save_next=False,
          fusion_top=None, prefer_dragon=False, reply=None, set_only=False, return_target=False, resume=None,
@@ -435,12 +464,10 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 phase = "spell announcement"
         elif phase == "Salida activation":
             # Future Fusion immediately reveals the fusion monster instead of repeating its own title.
-            revealed = "Arcana Knight Joker" if first_spell == "fusion" else "Reinforcement of the Army"
+            revealed = JOKER if first_spell == "fusion" else "Reinforcement of the Army"
             if prefer_dragon:
-                revealed = "Dark Blade the Dragon Knight"
-            titles = {0x4BBDB6CB: "Arcana Knight Joker", 0x96E8F8FC: "Dark Blade the Dragon Knight",
-                      0x031F4C37: "Reinforcement of the Army"}
-            title = titles.get(crc((0, 0, 180, 18)))
+                revealed = DRAGON_KNIGHT
+            title = SALIDA_TITLES.get(crc((0, 0, 180, 18)))
             if title:
                 expect("card after Salida's announcement", title, revealed)
                 expect("unchanged player hand", crc((68, 362, 187, 383)), hand)
@@ -459,13 +486,14 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
             elif time.monotonic() - stable_top[1] >= 0.5:
                 expect("top of Salida's graveyard", top, "pitch-dark" if prefer_dragon else fusion_top)
                 expect("unchanged player hand", crc((68, 362, 187, 383)), hand)
-                if not reply:
+                if not (reply or summon_turn):
                     return True
                 phase = "second turn draw"
         elif phase in ("second turn draw", "turn 4 draw"):
             if (crc((0, 0, 180, 18)) == 0xFE851551 and crc((82, 173, 172, 184)) == 0xDCA782E8
                     and (phase == "second turn draw" or crc((179, 160, 188, 171)) == 0xFFEBBF32)):
-                time.sleep(1.7)
+                # The Draw Phase banner can appear before the deck accepts a tap.
+                time.sleep(2.4 if summon_turn else 1.7)
                 tap_screen(user, hwnd, 223, 148)
                 phase = "turn 2 main phase" if phase == "second turn draw" else "turn 4 main phase"
         elif phase in ("turn 2 main phase", "turn 4 main phase"):
@@ -478,7 +506,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                     expect("Future Fusion in the middle zone", crc((117, 217, 138, 242)), 0x7DECBE08)
                     expect("three cards before passing", crc((224, 236, 234, 244)), 0x28ECADD0)
                     tap_screen(user, hwnd, 238, 96)
-                    phase = "turn 3 main phase" if summon_turn == 5 else "Joker placement"
+                    phase = "turn 3 main phase" if summon_turn == 5 else "fusion placement"
                 else:
                     expect("Future Fusion with one counter", crc((117, 217, 138, 242)), 0x78095B63)
                     tap_screen(user, hwnd, 238, 96)
@@ -491,21 +519,12 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
             if crc((23, 274, 182, 290)) == 0x8B60932D:
                 time.sleep(0.9)
                 tap_screen(user, hwnd, 201, 179)
-                phase = "Joker placement"
-        elif phase == "Joker placement":
-            # The turn 1 reveal has the same title. Wait for Standby of the requested turn.
-            turn = 0x0681B602 if summon_turn == 3 else 0x090B8266
-            if (crc((179, 160, 188, 171)) == turn and crc((82, 173, 172, 184)) == 0xE171F019
-                    and crc((0, 0, 180, 18)) == 0x4BBDB6CB):
-                phase = "Joker on the field"
-        elif phase == "Joker on the field":
-            # Let the AI pick the zone. Check the face and 3800 ATK together.
-            if (crc((179, 160, 188, 171)) == (0x0681B602 if summon_turn == 3 else 0x090B8266)
-                    and crc((82, 173, 172, 184)) == 0x625382AC
-                    and any(crc((x, 246, x + 29, 273)) == 0xA776A334 for x in range(49, 182, 33))):
-                expect("two cards after placement", crc((224, 236, 234, 244)), 0x6F504D36)
-                spell = 0x78095B63 if summon_turn == 3 else 0x7DECBE08
-                expect("Future Fusion still active", crc((117, 217, 138, 242)), spell)
+                phase = "fusion placement"
+        elif phase == "fusion placement":
+            if fusion_standby(crc, summon_turn, prefer_dragon):
+                phase = "fusion on the field"
+        elif phase == "fusion on the field":
+            if fusion_on_field(crc, summon_turn, prefer_dragon):
                 return True
         elif phase == "drawn spell":
             title = 0xD9C1731A if reply == TYPHOON else 0xE25328D0
@@ -790,7 +809,7 @@ def play(root, count, value, first_spell=None, fossil_target=None, ravine_target
                 expect("opponent extra deck", crc(EXTRA), EXTRA_CRC[count])
                 return True
 
-    timeout = 270 if collect else 220 if after_win or reply else 155
+    timeout = 270 if collect else 220 if after_win or reply or summon_turn else 155
     if not run_window(root, timeout, inspect):
         raise SystemExit(f"timeout waiting for {phase} with {count} extra cards")
 
@@ -852,7 +871,11 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
         return
     if first_spell:
         result = f", revealed {fossil_target}, deck 33 and six cards" if fossil_target else ""
-        if prefer_dragon:
+        if summon_turn:
+            monster = DRAGON_KNIGHT if prefer_dragon else JOKER
+            passed = "skipped Typhoon" if reply else "passed"
+            result = f", {passed}, {monster} on turn {summon_turn}, two cards left in Extra Deck"
+        elif prefer_dragon:
             result = ", Dark Blade the Dragon Knight, deck 32, graveyard 2, top Pitch-Dark Dragon"
         elif banish_target:
             result = ", turn 2 Typhoon banished Future Fusion and left the set card in play"
@@ -860,8 +883,6 @@ def check(emulator, link, rom, save, count, value, first_spell=None, fossil_targ
             result = ", turn 2 Typhoon returned Future Fusion and left the set card in play"
         elif set_only:
             result = ", turn 2 Typhoon destroyed Sakuretsu Armor, Future Fusion stayed on the field"
-        elif summon_turn:
-            result = f", skipped Typhoon, Arcana Knight Joker on turn {summon_turn}, two cards left in Extra Deck"
         elif reply:
             result = ", turn 2 " + ("Typhoon destroyed Future Fusion" if reply == TYPHOON
                                     else "Giant Trunade cleared the spell zones")
@@ -904,14 +925,18 @@ def main():
     deck.add_argument("--reply-rom", type=Path, help="PAC build with the player's turn 2 spell")
     parser.add_argument("--prefer-dragon", action="store_true", help="expect Dark Blade the Dragon Knight")
     typhoon = parser.add_mutually_exclusive_group()
-    typhoon.add_argument("--summon-turn", type=int, choices=(3, 5), help="pass with Typhoon and check Joker on the field")
+    typhoon.add_argument("--summon-turn", type=int, choices=(3, 5), help="pass and check the fusion monster on the field")
     typhoon.add_argument("--set-only", action="store_true", help="expect Typhoon to destroy the set card")
     typhoon.add_argument("--banish-target", action="store_true", help="expect Typhoon to banish the selected spell")
     typhoon.add_argument("--return-target", action="store_true", help="expect Typhoon to return its target to hand")
     args = parser.parse_args()
-    typhoon_test = args.set_only or args.return_target or args.banish_target or args.summon_turn
+    typhoon_test = args.set_only or args.return_target or args.banish_target
     if typhoon_test and not args.reply_rom:
         parser.error("Typhoon edits require --reply-rom")
+    if args.summon_turn and not (args.fusion_rom or args.reply_rom):
+        parser.error("--summon-turn requires --fusion-rom or --reply-rom")
+    if args.fusion_rom and args.summon_turn == 3 and not args.prefer_dragon:
+        parser.error("turn 3 requires --prefer-dragon")
     if (args.fusion_rom or args.reply_rom) and (args.first_spell != "fusion" or args.fusion_top or args.rom):
         parser.error("deck edits require --salida --first-spell fusion without --fusion-top or --rom")
     if args.prefer_dragon and not args.fusion_rom:
@@ -977,7 +1002,7 @@ def main():
     reply = None
     if args.reply_rom:
         files, reply = reply_files(files, link_rom, args.reply_rom)
-        if typhoon_test and reply != TYPHOON:
+        if (typhoon_test or args.summon_turn) and reply != TYPHOON:
             parser.error("Typhoon edits require the Typhoon draw")
         base = args.reply_rom
     if args.fusion_rom:

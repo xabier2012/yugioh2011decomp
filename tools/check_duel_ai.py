@@ -125,11 +125,11 @@ class Decision(StoryOpening):
             self.updates += 1
             expect("duel update", cpu.reg_read(ARGS[0]), 0)
 
-    def advance(self, until):
+    def advance(self, until, *, limit=8000000):
         events = []
         while self.updates < until:
             self.events.clear()
-            self.run_arm(self.frame + 0xE8, self.frame + 0x114, limit=8000000)
+            self.run_arm(self.frame + 0xE8, self.frame + 0x114, limit=limit)
             events.extend((self.updates, event) for event in self.events)
         expect("update count", self.updates, until)
         return events

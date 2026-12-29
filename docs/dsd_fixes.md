@@ -2006,6 +2006,106 @@ the old address and faulted during Salida's first decision.
 `check_ai_fusion_calls` checks the original records and the linked
 destinations after growth.
 
+### AI decisions after Future Fusion
+
+The [two-target test](shift.md#watch-the-two-target-deck-in-melonds)
+keeps Salida under AI control. With the 36-byte score bonus, the
+first broken call occurs after Reinforcement of the Army resolves on
+turn 1. The instruction at 0x02384972 moves to 0x02384996. Its old
+displacement lands at 0x022C5AC8 instead of 0x022C5AA4.
+
+Add two Thumb function symbols to overlay 5. The 12 bytes starting
+at 0x023430F8 clear the halfword at 0x022C422C + 0x2C and return,
+including the literal at 0x02343100. The next 0xA8 bytes at
+0x02343104 read that state and dispatch a rule scan at 0x0234313E.
+The final literal at 0x023431A8 precedes the existing function at
+0x023431AC. Both routines remain in the original object.
+
+Record the following `thumb_call` sites with owner `overlay(5)`.
+The first two are local calls in the second routine. The remaining
+24 are original BL pairs executed across the score change while
+following the AI through turn 5. The [score check](../tools/check_shift.py)
+checks their destinations after growth, including when overlay 3
+also moves overlay 5.
+
+| Original sites | Destination |
+| --- | --- |
+| 0x02343108 | 0x02355B68 |
+| 0x02343172 | 0x02342490 |
+| 0x0236AC2C | 0x022CEA44 |
+| 0x0236DF36 | 0x022CCA50 |
+| 0x02384972 | 0x022C5AA4 |
+| 0x02386710, 0x02386738, 0x02386762, 0x023867F4, 0x023873C4 | 0x02355ED8 |
+| 0x02386806 | 0x023430F8 |
+| 0x02386812 | 0x02343104 |
+| 0x02386822, 0x02387358 | 0x0234174C |
+| 0x02386830, 0x02387368 | 0x02341768 |
+| 0x02386848 | 0x02351294 |
+| 0x02386A7C | 0x02355D80 |
+| 0x02386A8A | 0x02355DB8 |
+| 0x02386AF6, 0x023878B0 | 0x0230AC18 |
+| 0x02387022 | 0x0234ECB0 |
+| 0x0238737E | 0x02343260 |
+| 0x02387390 | 0x0234326C |
+| 0x023876BC | 0x02356C94 |
+| 0x023876D2 | 0x022C64B0 |
+
+Also record the neighboring branches in the AI turn dispatcher.
+These sites are verified by disassembly separately from the trace.
+
+| Original site | Destination |
+| --- | --- |
+| 0x023867D2 | 0x0230A4AC |
+| 0x02386890 | 0x02343260 |
+| 0x0238689A | 0x0234326C |
+| 0x023868B2 | 0x023431AC |
+| 0x023868E4 | 0x0230A4AC |
+
+Two calls in the opposite direction matter on turn 3. The shop duel
+in melonDS reached the field decision at 0x02342070 from 0x0234231E.
+Unlike the preceding sites, the callers stay put while their targets
+move. Add these `thumb_call` records in overlay 5 as well.
+
+| Original site | Original target | Target after the score bonus |
+| --- | --- | --- |
+| 0x023421EC | 0x023808A0 | 0x023808C4 |
+| 0x02342214 | 0x02380908 | 0x0238092C |
+
+Without the correction, the second call reaches what was originally
+0x023808E4, partway through the previous function. Its return pops
+registers that this path never saved. The ARM duel can take a different
+branch, so check both destinations even when that duel passes.
+
+The counter checks in the routine at 0x0238EBC0 also need
+`thumb_call` records in overlay 5. The call at 0x0238EBC6 reads the
+limit at 0x02355B68. The one at 0x0238EBEE increments the counter
+at 0x02355B88 after a successful result. With 36 extra bytes, the
+uncorrected first call enters 0x02355B8C and skips two literal loads.
+
+Check two contiguous regions of turn logic in the original overlay.
+The large selector starts with a 0x1F4-byte stack allocation and ends
+with the matching release and return at 0x0238E3DE. Keep its long
+internal BL branches separate from calls back across the score edit.
+
+| Original range (end excluded) | Backward calls across 0x0235DF74 | Added records |
+| --- | ---: | ---: |
+| 0x02386A00–0x0238784C | 59 | 36 beyond the trace above |
+| 0x0238B2A8–0x0238E3E0 | 216 | 215 |
+
+For these 251 additional sites, disassemble the Thumb BL pair in the
+original image and record its target as `thumb_call` in overlay 5.
+The new targets without established extents use the existing
+`size=0x0,unknown` convention. The entry points have Thumb prologues.
+The exact sites are in [the overlay records](../config/eur/arm9/overlays/ov005/relocs.txt).
+`check_ai_turn_calls` checks the original instruction pairs against
+those records during shift tests. The two-target check also compares
+the linked calls with the original overlay after resizing the score
+function. One execution covers only a subset of the branches.
+
+Moving the entire overlay leaves these relative calls unchanged.
+Testing internal growth is necessary to expose this failure. Other
+decisions can still reach unrecorded calls.
+
 ### Duel result and pending download
 
 The [save dialog](arm9_main.md#shorten-the-choice-confirmation) reads

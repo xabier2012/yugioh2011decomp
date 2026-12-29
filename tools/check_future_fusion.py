@@ -36,6 +36,52 @@ def cancel_registration(duel, spell):
     expect("queue drained", duel.word(duel.queue + 8), 0)
 
 
+def check_ai_placement(duel, dragon, turn):
+    """Leave Salida in control after the reveal. Only answer the player's prompts."""
+    player = duel.players + 0xB3C
+    field = player + 0x34
+    spell = field + 7 * 20
+    target = DRAGON if dragon else JOKER
+    check_registration(duel, spell, target, turn - 1)
+    expect("AI controller", duel.word(duel.modes + 4), 1)
+    expect("initial Extra Deck", duel.word(player + 24), 3)
+    placements = []
+    while duel.updates < 1500:
+        # Choosing the zone can take more than eight million instructions in one update.
+        step = duel.advance(duel.updates + 1, limit=48000000)
+        current = duel.word(duel.duel + 0x40) + 1
+        for _, event in step:
+            if event[0] == 4:
+                expect("player prompt", duel.word(duel.query + 0x74), 0)
+                if event[1] == 1:
+                    duel.call(ANSWER, 0, 13, 0, 12)  # Draw.
+                elif event[1] in (2, 5):
+                    duel.call("func_ov003_0224c4cc", 5)  # Pass or decline.
+                elif event[1] == 8:
+                    expect("discard turn", current, 4)
+                    duel.call(ANSWER, 0, 11, 6, 11)  # Discard the seventh card.
+                else:
+                    raise SystemExit(f"unexpected player prompt on turn {current}: {event}")
+            elif event[0] == 57 and event[2] in (83, 85, 87):
+                placements.append((current, event[2]))
+            elif event == (5, 1, 2, 0) and current == 3 and turn == 5:
+                expect("Extra Deck before the second standby", duel.word(player + 24), 3)
+        if duel.word(duel.query + 0x2C) == 3:
+            answer_prompt(duel, False, window=PROMPT)
+        if current == turn and any(event == (5, 1, 2, 0) for _, event in step):
+            break
+    else:
+        raise SystemExit(f"Salida did not reach Main Phase 1 of turn {turn}")
+
+    expect("AI controller after placement", duel.word(duel.modes + 4), 1)
+    expect("active spell", (duel.word(spell) & 0x3FFF, instance(duel.word(spell))), (SPELL, 71))
+    expect("Extra Deck after placement", duel.word(player + 24), 2)
+    cards = [duel.word(field + i * 20) for i in range(5)]
+    tags = [instance(card) for card in cards if card & 0x3FFF == target]
+    expect("chosen monster on the field", tags, [83 if dragon else 87])
+    expect("AI placement turn and instance", placements, [(turn, tags[0])])
+
+
 def check_summon(duel, dragon, turn, *, cancel=False):
     """Pass with both sides until Main Phase 1 of the expected turn."""
     player = duel.players + 0xB3C

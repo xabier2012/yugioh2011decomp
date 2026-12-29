@@ -2,10 +2,24 @@
 
 import struct
 
+import check_salida
 import pac
 import pytest
 from check_deck_redirect import DECK
 from check_fusion_choice import check_scores, fusion_files
+
+
+@pytest.mark.parametrize("flags", [
+    ["--summon-turn", "5"],
+    ["--fusion-rom", "two.nds"],
+    ["--reply-rom", "other.nds", "--summon-turn", "5"],
+    ["--fusion-rom", "two.nds", "--summon-turn", "3"],
+])
+def test_ai_placement_requires_a_two_target_summon(monkeypatch, flags):
+    monkeypatch.setattr("sys.argv", ["check", "link", "--fusion-first", "--ai-placement", *flags])
+    with pytest.raises(SystemExit) as exc:
+        check_salida.main()
+    assert exc.value.code == 2
 
 
 def test_fusion_rom_isolates_both_substitutions(tmp_path):

@@ -2050,6 +2050,11 @@ with three Thumb pointers. The ARM probe intercepts the estimate
 to check the flag combinations. The [two-target deal](shift.md#choose-between-two-fusions)
 uses the separate Future Fusion path and runs the real scoring code.
 
+[Following the AI through placement](dsd_fixes.md#ai-decisions-after-future-fusion)
+identifies two more game functions between 0x023430F8 and 0x023431AC.
+They reset the rule scan state and dispatch a scan. These 180 bytes
+remain in the original object.
+
 ## Duel target lists
 
 The [overlay 3 dispatcher](../src/ov003/duel_target_list.c) and

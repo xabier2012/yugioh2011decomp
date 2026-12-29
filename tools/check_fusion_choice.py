@@ -1,11 +1,17 @@
 """Verify Salida's two legal Future Fusion targets in the linked duel and edited PAC."""
 
 import struct
+from pathlib import Path
 
 import pac
 from check_deck_redirect import DECK, SALIDA
 from check_display_cells import ARGS, expect
-from check_shift import check_ai_fusion_calls, check_ai_score_calls, overlays
+from check_shift import (
+    check_ai_fusion_calls,
+    check_ai_score_calls,
+    check_ai_turn_calls,
+    overlays,
+)
 from unicorn import UC_HOOK_CODE
 
 DRAGON, JOKER = 6204, 6454
@@ -80,5 +86,7 @@ def check_growth(root, rom, prefer_dragon):
     growth = 36 if prefer_dragon else 0
     # Growing overlay 3 can move the entire AI overlay before its own score edit.
     base_delta = start - 0x022C5900
+    original = Path("extract/eur/arm9_overlays/ov005.bin").read_bytes()
+    check_ai_turn_calls(original, image, growth, base_delta=base_delta)
     check_ai_fusion_calls(start, image, growth, base_delta=base_delta)
     check_ai_score_calls(start, image, growth, wrapper_growth=growth, base_delta=base_delta)

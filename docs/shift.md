@@ -5343,11 +5343,14 @@ python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --salida -
 
 Check the revealed title and the deck and graveyard counters. The
 Dragon Knight leaves 32 and 2, with Pitch-Dark Dragon on top. Joker
-leaves 31 and 3, with Queen's Knight on top. The check stops before
-the delayed summon.
+leaves 31 and 3, with Queen's Knight on top. By default the check
+stops here. Add [`--summon-turn 5`](#watch-the-two-target-deck-in-melonds)
+to follow the duel through placement.
 
 Restore the two story reads, remove the bonus if still present, undo
-the two JSON edits and restore the original rule order. Keep any
+the two JSON edits and restore the original rule order. If copying a
+backup preserved an older timestamp, save the restored JSON Lines
+file again so Ninja rebuilds `deck.pac` before `pac-sha1`. Keep any
 unrelated configuration options when returning to the normal build.
 
 ```sh
@@ -5419,6 +5422,57 @@ The edited queue function grows from 48 to 80 bytes. The mod link moves
 overlay 5 by 128 bytes in addition to the 36-byte score edit inside it.
 Remove the timer edit and repeat the turn 5 check with the bonus before
 [restoring the scores, deck and rule order](#choose-between-two-fusions).
+
+#### Watch the two-target deck in melonDS
+
+Use the [two-target deck](#choose-between-two-fusions) and the priority
+swap above. Keep the player's original deck for all three runs. Leave
+the story reads intact for each ARM check. For melonDS only, set first
+turn 1 and seed 201, then rebuild both images after each edit.
+
+| Score bonus | Shorter timer | Options after the PAC image | Monster on the field |
+| --- | --- | --- | --- |
+| No | No | `--summon-turn 5` | Arcana Knight Joker, 3800 ATK |
+| Yes | No | `--prefer-dragon --summon-turn 5` | Dark Blade the Dragon Knight, 2200 ATK |
+| Yes | Yes | `--prefer-dragon --summon-turn 3` | Dark Blade the Dragon Knight, 2200 ATK |
+
+To check the AI path before starting melonDS, keep the original story
+reads. Add `--ai-placement` to the corresponding ARM command. This
+mode leaves Salida in control, answers the player's prompts and checks
+the placement event, instance, spell and Extra Deck count. It skips
+the separate negative controls. For example, with just the score bonus
+and the priority swap, run
+
+```sh
+ninja mod pac
+python tools/check_salida.py build/eur/mod --fusion-first --fusion-rom build/eur/pac/yugioh2011_eur.nds --prefer-dragon --summon-turn 5 --ai-placement
+```
+
+For melonDS with both the bonus and shorter timer, fix the story reads
+as above and run
+
+```sh
+ninja mod pac
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --salida --first-spell fusion --fusion-rom build/eur/pac/yugioh2011_eur.nds --prefer-dragon --summon-turn 3
+```
+
+Salida keeps playing after she reveals the monster on turn 1.
+If the game stalls after her next spell, check the
+[AI calls after the score edit](dsd_fixes.md#ai-decisions-after-future-fusion). The
+driver draws and passes on turn 2. With the original delay, three
+cards must remain in the Extra Deck through Main Phase 1 of turn 3.
+The player draws and passes again on turn 4 and discards the seventh
+card when prompted.
+
+Look for the chosen monster's title during the requested Standby Phase.
+In Main Phase 1, check its face and ATK in any of Salida's five monster
+zones. Two cards must remain in the Extra Deck and Future Fusion must
+still occupy the middle spell zone. Only the ARM check identifies which
+copy of Joker moved. For a different player deck with a response on
+turn 2, use [the separate Typhoon setup](#interrupt-future-fusion-on-turn-2).
+
+Restore the story reads, timer, scores, priority order and deck using
+the [two-target cleanup steps](#choose-between-two-fusions).
 
 #### Interrupt Future Fusion on turn 2
 

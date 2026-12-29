@@ -11,6 +11,7 @@ from check_shift import (
     Layout,
     check_ai_fusion_calls,
     check_ai_score_calls,
+    check_ai_turn_calls,
     check_callbacks,
     check_caption_pointers,
     check_duel_clock_relocations,
@@ -114,10 +115,10 @@ def test_thumb_call_counts(owner):
         check_thumb_call_counts(site - 2, bytes(6), records, counts, owner)
 
 
-@pytest.mark.parametrize("growth,wrapper_growth", [(24, 0), (20, 20)])
+@pytest.mark.parametrize("growth,wrapper_growth", [(24, 0), (20, 20), (36, 36)])
 def test_ai_score_crossings(growth, wrapper_growth):
     start = 0x0235E000
-    image = bytearray(0x2C000)
+    image = bytearray(max(site for site, _ in AI_SCORE_CALLS) + growth + 4 - start)
     records = {}
     for site, target in AI_SCORE_CALLS:
         offset = site + growth - start
@@ -149,12 +150,30 @@ def test_ai_score_crossings(growth, wrapper_growth):
         check_ai_score_calls(start, image, 0)
 
 
+def test_ai_turn_checks_backward_call_after_score_and_overlay_growth():
+    site, target = 0x0238B2AE, 0x022DBBEC
+    offset = site - 0x022C5900
+    original = bytearray(offset + 4)
+    image = bytearray(offset + 40)
+    for data, growth in ((original, 0), (image, 36)):
+        delta = target - site - growth - 4
+        struct.pack_into("<HH", data, offset + growth, 0xF000 | ((delta >> 12) & 0x7FF), 0xF800 | ((delta >> 1) & 0x7FF))
+    records = {site: ("thumb_call", target, "overlay(5)")}
+    ranges = [(site, site + 4, 1)]
+    check_ai_turn_calls(original, image, 36, records, base_delta=128, ranges=ranges)
+    with pytest.raises(SystemExit, match="ov005 turn"):
+        check_ai_turn_calls(original, image, 36, {}, ranges=ranges)
+    image[-4:] = original[-4:]
+    with pytest.raises(SystemExit, match="AI turn destination"):
+        check_ai_turn_calls(original, image, 36, records, ranges=ranges)
+
+
 def test_fusion_calls_crossing_score_growth():
     start = 0x02313A00
-    image = bytearray(0x200)
+    image = bytearray(0x30000)
     records = {}
     for site, target in AI_FUSION_CALLS:
-        moved = target + 36 if site in (0x02313ADC, 0x02313B7C, 0x02313BA6) else target
+        moved = target + 36 if site in (0x02313ADC, 0x02313B7C, 0x02313BA6, 0x023421EC, 0x02342214) else target
         delta = moved - site - 4
         struct.pack_into("<HH", image, site - start, 0xF000 | ((delta >> 12) & 0x7FF), 0xF800 | ((delta >> 1) & 0x7FF))
         records[site] = ("thumb_call", target, "overlay(5)")
@@ -162,6 +181,11 @@ def test_fusion_calls_crossing_score_growth():
     check_ai_fusion_calls(start + 0x80, image, 36, records, base_delta=0x80)
     with pytest.raises(SystemExit, match="AI fusion destination at 0x02313adc"):
         check_ai_fusion_calls(start, image)
+    for site in (0x023421EC, 0x02342214):
+        broken = image.copy()
+        broken[site - start] ^= 1
+        with pytest.raises(SystemExit, match=f"AI fusion destination at {site:#010x}"):
+            check_ai_fusion_calls(start, broken, 36, records)
     del records[0x02313ADC]
     with pytest.raises(SystemExit, match="ov005 fusion 0x02313adc"):
         check_ai_fusion_calls(start, image, 36, records)

@@ -43,6 +43,8 @@ def test_first_spell_uses_opponent_fixture(tmp_path, monkeypatch, spell, salida,
     ["--salida", "--first-spell", "fusion", "--reply-rom", "other.nds", "--prefer-dragon"],
     ["--salida", "--first-spell", "fusion", "--prefer-dragon"],
     ["--salida", "--first-spell", "fusion", "--summon-turn", "5"],
+    ["--salida", "--first-spell", "fusion", "--fusion-rom", "two.nds", "--summon-turn", "3"],
+    ["--salida", "--first-spell", "fusion", "--fusion-rom", "two.nds", "--set-only"],
     ["--salida", "--first-spell", "fusion", "--reply-rom", "other.nds", "--summon-turn", "4"],
     ["--salida", "--first-spell", "fusion", "--reply-rom", "other.nds", "--summon-turn", "3", "--set-only"],
     ["--salida", "--first-spell", "fusion", "--set-only"],
@@ -91,7 +93,70 @@ def test_turn_two_uses_edited_player_deck(tmp_path, monkeypatch, extra):
     assert check.call_args.kwargs["banish_target"] == ("--banish-target" in extra)
 
 
-def test_summon_turn_requires_typhoon(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize(("dragon", "turn"), [(False, None), (True, None), (False, 5), (True, 5), (True, 3)])
+def test_two_fusions_keep_the_player_deck(tmp_path, monkeypatch, dragon, turn):
+    (tmp_path / "yugioh2011_eur.nds").write_bytes(b"fixture")
+    edited = tmp_path / "two.nds"
+    args = ["check", "emu", str(tmp_path), "--salida", "--first-spell", "fusion", "--fusion-rom", str(edited)]
+    if dragon:
+        args.append("--prefer-dragon")
+    if turn:
+        args.extend(["--summon-turn", str(turn)])
+    monkeypatch.setattr("sys.argv", args)
+    monkeypatch.setattr(shop.pac, "nitrofs_files", lambda data: {shop.DECK: b"original"})
+    monkeypatch.setattr(shop, "fusion_files", lambda *args: ({shop.DECK: b"two targets"}, None))
+    monkeypatch.setattr(shop.pac, "parse_pac", lambda data: [(shop.PLAYER, b"unchanged")])
+    monkeypatch.setattr(shop, "expected_deck", lambda data: data)
+    start, check = Mock(return_value=b"save"), Mock()
+    monkeypatch.setattr(shop, "start", start)
+    monkeypatch.setattr(shop, "check", check)
+    shop.main()
+    start.assert_called_once_with(tmp_path, b"unchanged", salida=True)
+    assert check.call_args.args[2] == edited
+    assert check.call_args.kwargs["fusion_top"] == (None if dragon else "queen")
+    assert check.call_args.kwargs["reply"] is None
+    assert check.call_args.kwargs["prefer_dragon"] == dragon
+    assert check.call_args.kwargs["summon_turn"] == turn
+
+
+@pytest.mark.parametrize(("turn", "turn_crc", "spell"), [
+    (3, 0x0681B602, 0x78095B63), (5, 0x090B8266, 0x7DECBE08),
+])
+@pytest.mark.parametrize(("dragon", "title", "face", "x"), [
+    (False, 0x4BBDB6CB, 0xA776A334, 148), (True, 0x96E8F8FC, 0xE18F953D, 82),
+])
+def test_summon_requires_standby_then_the_matching_field(turn, turn_crc, spell, dragon, title, face, x):
+    other_turn = 5 if turn == 3 else 3
+    number = (179, 160, 188, 171)
+    phase = (82, 173, 172, 184)
+    extra = (224, 236, 234, 244)
+    middle = (117, 217, 138, 242)
+    screen = {(0, 0, 180, 18): title, number: 0x830FACF5, phase: 0x625382AC}
+    assert not shop.fusion_standby(screen.get, turn, dragon)
+    screen[number] = turn_crc
+    assert not shop.fusion_standby(screen.get, turn, dragon)
+    screen[phase] = 0xE171F019
+    assert not shop.fusion_standby(screen.get, other_turn, dragon)
+    assert shop.fusion_standby(screen.get, turn, dragon)
+    with pytest.raises(SystemExit, match="Standby fusion"):
+        shop.fusion_standby(screen.get, turn, not dragon)
+
+    screen[(x, 246, x + 29, 273)] = face
+    assert not shop.fusion_on_field(screen.get, turn, dragon)
+    screen[phase] = 0x625382AC
+    screen[extra] = 0x28ECADD0
+    assert not shop.fusion_on_field(screen.get, turn, not dragon)
+    assert not shop.fusion_on_field(screen.get, other_turn, dragon)
+    with pytest.raises(SystemExit, match="two cards"):
+        shop.fusion_on_field(screen.get, turn, dragon)
+    screen[extra] = 0x6F504D36
+    with pytest.raises(SystemExit, match="still active"):
+        shop.fusion_on_field(screen.get, turn, dragon)
+    screen[middle] = spell
+    assert shop.fusion_on_field(screen.get, turn, dragon)
+
+
+def test_reply_summon_turn_requires_typhoon(tmp_path, monkeypatch, capsys):
     (tmp_path / "yugioh2011_eur.nds").write_bytes(b"fixture")
     monkeypatch.setattr("sys.argv", ["check", "emu", str(tmp_path), "--salida", "--first-spell", "fusion",
                                     "--reply-rom", "other.nds", "--summon-turn", "5"])

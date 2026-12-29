@@ -316,7 +316,7 @@ phase changes, lesson frames or overlay loading.
 
 For [field targeting](shift.md#ignore-opposing-monster-effects-for-spirit-reaper),
 run `python tools/check_field_target.py build/eur/mod`. The test
-checks 62 positions, two overflow paths, both players and the direct
+checks 70 positions, two overflow paths, both players and the direct
 callers in overlays 3 and 5. Add `--ignore-opposing-monsters` for the
 example edit. Pass shifted links as additional paths when testing
 changes to the field effect code or its AI callers.
@@ -336,6 +336,12 @@ On Windows, `python tools/check_melonds_replays.py path/to/melonDS.exe build/eur
 also checks the saved replay in melonDS 1.1. Both commands accept
 `--friendly-only` for the edited rule. The emulator command includes
 the ARM recording and playback checks.
+
+For the [Axe of Despair exception](shift.md#keep-axe-of-despair-on-reptilianne-servant),
+run `python tools/check_servant_equip.py build/eur/mod`. The two equips
+use the same opening hand. Add `--allow-axe` for the modified link.
+Use `--servant-equip` in the melonDS command instead of `--servant`,
+again adding `--allow-axe` for the edited build.
 
 For [AI graveyard selection](shift.md#prefer-grasschopper-for-call-of-the-haunted),
 run `python tools/check_revival_selection.py build/eur/mod`.

@@ -42,6 +42,8 @@ def test_last_turn_passes_defender_lp(monkeypatch, extra, expected):
     ["--exclude-water", "base"], ["--dna-transplant", "--exclude-water", "base", "--water-wind"],
     ["--water-wind"], ["--dna-transplant", "--dna-surgery"], ["--dna-transplant", "--machine-zombie"],
     ["--machine-zombie"], ["--dna-surgery", "--drop-off"],
+    ["--allow-axe"], ["--servant", "--allow-axe"], ["--servant-equip", "--friendly-only"],
+    ["--servant", "--servant-equip"],
     ["--friendly-only"], ["--servant", "--drop-off"], ["--turns", "--friendly-only"],
     ["--last-turn", "--garnet-atk", "1800", "--last-turn-row", "3"],
     ["--last-turn", "--garnet-atk", "1790"], ["other", "--last-turn", "--rom", "edited.nds"],
@@ -93,6 +95,21 @@ def test_servant_checks_both_destinations(monkeypatch, edited):
     assert playback.steps()[-2][2] != control.steps()[-2][2]
     assert playback.graveyard() != control.graveyard()
     assert playback.steps()[-1] == replays.BACK_TO_LIST
+
+
+@pytest.mark.parametrize("edited", [False, True])
+def test_equip_replay_uses_the_same_activation(monkeypatch, edited):
+    run = Mock()
+    monkeypatch.setattr(replays, "check_replays", run)
+    extra = ["--allow-axe"] if edited else []
+    monkeypatch.setattr("sys.argv", ["check", "emu", "link", "--servant-equip", *extra])
+    replays.main()
+    playback = run.call_args.kwargs["playback"]
+    control = replays.EquipReplay(not edited)
+    assert playback.allow_axe == edited
+    assert playback.steps()[:-2] == control.steps()[:-2]
+    assert playback.steps()[-2][2] != control.steps()[-2][2]
+    assert all(a != b for a, b in zip(playback.zones(), control.zones(), strict=True))
 
 
 def test_transplant_replays_a_base_declaration(monkeypatch):
@@ -214,6 +231,7 @@ def test_coin_reversal_preserves_the_call(reply, reverse, banish):
         replays.BattleReplay(battle.CASES[0], True), replays.BattleReplay(battle.battle_cases(1800)[0]),
     )),
     *((game, game.steps()) for game in (replays.ServantReplay(False), replays.ServantReplay(True))),
+    *((game, game.steps()) for game in (replays.EquipReplay(False), replays.EquipReplay(True))),
     *((coin, coin.steps()) for coin in (replays.CoinReplay(0, False), replays.CoinReplay(1, False))),
 ])
 def test_playback_requires_each_frame_without_sending_duel_input(monkeypatch, playback, sequence):
@@ -234,6 +252,8 @@ def test_playback_requires_each_frame_without_sending_duel_input(monkeypatch, pl
                 regions[(15, 211, 217, 346)] = 0xB38022A6 if eight else replays.RECORDED[2][2]
             if box == replays.ATTACKER_ATK:
                 regions[replays.DEFENDER_ATK] = 0x013101FA
+            if step[0] == "equip result":
+                regions.update(playback.zones())
             if step[0] == "Servant final field":
                 regions[(22, 255, 44, 274)] = playback.graveyard()
                 regions[(117, 305, 136, 322)] = 0xC8031137
@@ -282,6 +302,11 @@ def test_playback_requires_each_frame_without_sending_duel_input(monkeypatch, pl
         for damaged in (7, 8, 9):
             damaged_box = replays.HAND_CHECKS[sequence[damaged][0]][2]
             with pytest.raises(SystemExit, match=f"timed out waiting for {sequence[damaged][0]}"):
+                replays.play(None, 2, playback)
+    if isinstance(playback, replays.EquipReplay):
+        damaged = len(sequence) - 2
+        for damaged_box, _ in playback.zones():
+            with pytest.raises(SystemExit, match="timed out waiting for equip result"):
                 replays.play(None, 2, playback)
     if isinstance(playback, replays.ServantReplay):
         damaged = len(sequence) - 2

@@ -7,7 +7,8 @@
 typedef struct {
     /* 0x00 */ u16 source; // CID or packed side and zone, depending on kind.
     /* 0x02 */ u16 kind : 4;
-    /* 0x02 */ u16 unk_02 : 12;
+    /* 0x02 */ u16 flags : 4;
+    /* 0x02 */ u16 unk_02 : 8;
     /* 0x04 */ u16 value;
     /* 0x06 */ u16 order;
     /* 0x08 */ u16 next;
@@ -27,6 +28,7 @@ extern DuelEffectNode data_ov003_0229d33c[];
 DuelEffectNode *Duel_FindEffectByKey(s32 index, s32 key);
 DuelEffectNode *Duel_FindEffectByKind(s32 index, s32 key, s32 kind);
 DuelEffectNode *Duel_FindEffectByValue(s32 index, s32 key, s32 value);
+BOOL Duel_IsTargetReaction(const DuelEffectNode *node, const s32 *cid);
 BOOL Duel_HasSlotEffect(s32 side, s32 slot, s32 key);
 s32 Duel_GetSlotEffectIndex(s32 side, s32 slot, s32 key, s32 value);
 BOOL Duel_HasSlotEffectValue(s32 side, s32 slot, s32 key, s32 value);

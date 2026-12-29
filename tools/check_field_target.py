@@ -19,7 +19,7 @@ CHOICE = "Duel_AppendFieldChoice"
 IS_MONSTER = "Duel_IsMonsterEffectSource"
 
 
-def check_links(root, m, ignore):
+def check_links(root, m, ignore, allow_axe):
     """Check external callers and decode the resized routine separately."""
     ai_start = overlays((root / "yugioh2011_eur.nds").read_bytes())["ov005"][1]
     ai = (root / "build/arm9_ov005.bin").read_bytes()
@@ -50,7 +50,8 @@ def check_links(root, m, ignore):
     # The additional guard introduces a second call to the source test.
     start = m.addr[APPEND]
     calls = Counter()
-    for site in range(start, start + (0xE0 if ignore else 0xD0) - 2, 2):
+    size = 0xE4 if allow_axe else 0xE0 if ignore else 0xD0
+    for site in range(start, start + size - 2, 2):
         word = m.word(site)
         if word & 0xF800F800 == 0xF800F000:
             calls[destination("thumb_call", site, word)] += 1
@@ -120,9 +121,9 @@ def check_overflow(m, side, function):
         expect("overflow command", command, (40 | side << 15, 2, tag, ordinal))
 
 
-def check_link(root, cards, ignore):
+def check_link(root, cards, ignore, allow_axe):
     m = Opening(root, cards)
-    check_links(root, m, ignore)
+    check_links(root, m, ignore, allow_axe)
     # Restore the queue, registry and effect pool between independent positions.
     start = m.addr["data_ov003_02298e58"]
     initial = bytes(m.cpu.mem_read(start, m.addr["data_ov003_0229deac"] - start))
@@ -145,23 +146,30 @@ def check_link(root, cards, ignore):
                                 (SERVANT, not is_monster), (MONSTER, False)):
                 reset()
                 check_target(m, side, cid, source, reacts)
+        for owner in (side, other):
+            for target in (SERVANT, REAPER):
+                reset()
+                reacts = not (allow_axe and owner == side and target == SERVANT)
+                check_target(m, side, target, (owner, 7, 0x10D6, 0x10D6, False), reacts)
         for zone, position in ((4, 1), (5, 1), (2, 0)):
             reset()
             check_target(m, side, REAPER, trap, zone == 4, zone=zone, position=position)
         for function in (APPEND, CHOICE):
             reset()
             check_overflow(m, side, function)
-    print(f"{root} OK: 30 target callers, 62 positions, both overflow paths, ignore opposing monsters={ignore}")
+    print(f"{root} OK: 30 target callers, 70 positions, both overflow paths, allow Axe={allow_axe}, ignore={ignore}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
-    parser.add_argument("--ignore-opposing-monsters", action="store_true", help="expect the Spirit Reaper edit")
+    edits = parser.add_mutually_exclusive_group()
+    edits.add_argument("--allow-axe", action="store_true", help="expect the same-side Axe of Despair exception")
+    edits.add_argument("--ignore-opposing-monsters", action="store_true", help="expect the Spirit Reaper edit")
     args = parser.parse_args()
     cards, *_ = read_slots(args.links[0] / "yugioh2011_eur.nds")
     for root in args.links:
-        check_link(root, cards, args.ignore_opposing_monsters)
+        check_link(root, cards, args.ignore_opposing_monsters, args.allow_axe)
 
 
 if __name__ == "__main__":

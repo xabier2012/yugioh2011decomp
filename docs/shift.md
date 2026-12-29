@@ -7273,6 +7273,74 @@ tested with prepared positions.
 Undo both source changes, run `ninja sha1 mod` and repeat the three
 checks without `--friendly-only`.
 
+#### Keep Axe of Despair on Reptilianne Servant
+
+Use two edits together. Selecting Servant as a target queues a
+reaction marker. Once the spell resolves, the [field scan](code_progress.md#target-reactions)
+can also find the equipped card directly. Removing the marker alone
+still sends both cards to the graveyard.
+
+1. In [duel_field_target.c](../src/ov003/duel_field_target.c), add
+   `#define AXE_OF_DESPAIR 0x10D6` next to the card IDs. In the
+   `REPTILIANNE_SERVANT` case, replace the opening line of the
+   monster-source check with these lines. Keep its body and closing brace.
+
+```c
+            if (source->cid == AXE_OF_DESPAIR && source->side == side) {
+                break;
+            }
+            if (!Duel_IsMonsterEffectSource(source)) {
+```
+
+2. In [duel_target_reaction.c](../src/ov003/duel_target_reaction.c),
+   include `"ov003/duel_field_order.h"` and add the same definition.
+   Replace cases 10 and 11 with the following code.
+
+```c
+    case 10:
+        if (*cid == REPTILIANNE_SERVANT) {
+            s32 zone = node->source >> 8;
+
+            if (zone >= 5 && zone <= 10 && Duel_GetFieldCid(node->source & 1, zone) == AXE_OF_DESPAIR) {
+                return FALSE;
+            }
+        }
+        // Fall through.
+    case 11:
+        return TRUE;
+```
+
+The first change skips the marker only for a same-side Axe of Despair.
+The second skips the kind-10 node for that equipment in either player's
+spell zone. The original marker still applies to an opposing source.
+
+```sh
+ninja mod
+python tools/check_field_target.py build/eur/mod --allow-axe
+python tools/check_servant_equip.py build/eur/mod --allow-axe
+python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --servant-equip --allow-axe
+```
+
+Use the [same two decks](#replay-two-normal-summons-in-melonds) with
+seed 34. Player 1 passes, leaving the field empty. Player 0 summons
+Servant from hand index 3, places the equipment in slot 7 and selects
+Servant in slot 2. The [ARM test](../tools/check_servant_equip.py)
+checks the controller options, accepted instance 60, command 40,
+marker, successful equip and both final zones. It repeats the duel
+with Lucky Iron Axe. The two logs differ by one hand selection byte.
+
+| Equipment after the summon | Original | Edited |
+| --- | --- | --- |
+| Axe of Despair, hand index 2 | Both cards leave | Both stay |
+| Lucky Iron Axe, hand index 3 | Both cards leave | Both cards leave |
+
+The [melonDS test](../tools/check_melonds_replays.py) plays the
+843-byte Axe of Despair recording through Records. After the surrender
+banner clears, it checks the monster and spell slots and the graveyard
+together. The edited result shows 1,100 ATK. The opposing source and Lucky Iron Axe controls run in ARM.
+Undo both edits, run `ninja sha1 mod` and repeat the three commands
+without `--allow-axe`.
+
 #### Limit and automatically select a revival target
 
 The target rule controls which monsters qualify. The selection

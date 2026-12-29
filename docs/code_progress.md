@@ -71,6 +71,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x02169CEC–0x02169F5C, 0x0217E814–0x0217F3BC | Game | The calls at 0x0214182C and 0x02141B44 load the cursor and hand icon, then the two duel stage backgrounds. The second helper calls the phase selector at 0x02169F3C. It chooses between `duel_stage_phase1_P` and `duel_stage_phase2_P`. The [six phase buttons](shift.md#duel-phase-buttons) use the same selector, a shared asset table, touch rectangles and the main OAM manager. |
 | Overlay 3 | 0x0223C4E8–0x0223C52C, 0x0223C824–0x0223C838, 0x0223C9D0–0x0223CA50 | Game | [Graveyard sides, archetype test and four target callbacks](#graveyard-targets), 212 code bytes and four alignment bytes. |
 | Overlay 3 | 0x02243A9C–0x02243AA8, 0x02243B9C–0x0224401C, 0x0224C4F4–0x0224CD6C | Game | [Response scans](shift.md#phase-response-scans) use the duel query, dispatch table and 60 rows of card IDs and callbacks. The 17 entries cover 3,332 bytes. The wrapper and six table callbacks have sizes inferred from the next symbol. |
+| Overlay 3 | 0x022460C0–0x02246128 | Game | [Target reactions](#target-reactions). One 104-byte Thumb predicate. |
 | Overlay 3 | 0x022481C0–0x02248248 | Game | The [turn scan](shift.md#turn-change-banner) checks the pending flag and player before calling up to 181 entries. |
 | Overlay 3 | 0x02253A04–0x02253EC8, 0x0224C28C–0x0224C46C | Game | [Draw phase and query handling](shift.md#draw-phase-after-a-turn-change). The stage 1 Thumb entry has an inferred size of 1,218 bytes in the report. The four query routines cover another 480 bytes. |
 | Overlay 3 | 0x0216A27C–0x0216A644, 0x0216D1B4–0x0216D23C, 0x0216D24C–0x0216D3E8 | Game | The field reset clears both sets of eleven positions and disables input. The [Draw prompt](shift.md#draw-icon-and-deck-selection) loads the icon, builds the masks and packs the selected position at field +0x8B8. |
@@ -2071,6 +2072,20 @@ Slot 11 holds a shared list. Only its list head is identified here.
 `Duel_HasSlotEffectValue` returns a boolean. The
 [Spirit Reaper check](shift.md#ignore-opposing-monster-effects-for-spirit-reaper)
 uses the value to distinguish two instances of the same source.
+
+## Target reactions
+
+The loop at 0x021A16E0 calls [Duel_IsTargetReaction](../src/ov003/duel_target_reaction.c)
+for the scan at 0x022461CC. It receives a list node and a pointer
+to the card ID. Kind 2 requires key 0x1598. Kinds 6 and 7 require
+bit 4 of the halfword at +2. For Servant, these two kinds also require
+the high byte of the source to exceed 4. Kinds 10 and 11 pass directly.
+The remaining kinds fail.
+
+[Equipping Servant](shift.md#keep-axe-of-despair-on-reptilianne-servant)
+creates a kind-10 node with source 0x0700 for player 0, zone 7.
+Even when the writer omits the original marker the scan finds that node.
+The interpretation of kind 11 remains open.
 
 ## Field targeting
 

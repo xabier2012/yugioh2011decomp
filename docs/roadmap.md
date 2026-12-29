@@ -124,8 +124,11 @@ The ARM test follows the marker through the graveyard transfer.
 The [Servant edit](shift.md#let-reptilianne-servant-ignore-opposing-monsters)
 separates the presence of another monster from the targeting reaction.
 A [two-turn replay](shift.md#replay-two-normal-summons-in-melonds)
-checks the presence rule in melonDS. Record a targeting effect through
-the controller and recover the shared check at 0x021B021C.
+checks the presence rule in melonDS. The
+[equipment replay](shift.md#keep-axe-of-despair-on-reptilianne-servant)
+also covers targeting and the separate equipment check. Recover the
+shared check at 0x021B021C and trace a targeting effect from the
+opposing player.
 The writer is known for 0x0EB4, but its card index is zero. Keep the
 key separate from DNA Surgery until its source is established.
 

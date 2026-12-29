@@ -199,6 +199,10 @@ src/ov003/duel_target_list.c:
     complete
     .text       start:0x02243f38 end:0x0224401c
 
+src/ov003/duel_target_reaction.c:
+    complete
+    .text       start:0x022460c0 end:0x02246128
+
 src/ov003/duel_attribute_request.c:
     complete
     .text       start:0x02259a9c end:0x02259ac0

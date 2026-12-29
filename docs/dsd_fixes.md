@@ -1688,6 +1688,21 @@ calls and the call at 0x0226931A to 0x0226925C. The call at
 0x021CF316 already had a relocation. Check the moved module with
 `ninja shift-ov003` and the [summon limit test](shift.md#set-dreadmasters-summon-limit).
 
+## Overlay 3 target reaction predicate
+
+Expand the zero-size placeholder at 0x022460C0 to 0x02246128.
+The Thumb jump table at 0x022460D6 has 12 byte offsets. Both literals
+at 0x02246120 and 0x02246124 belong to the function. The preceding
+routine returns before its literal at 0x022460BC. The only incoming
+reference found is the existing Thumb pointer at 0x022462BC.
+
+[link_layout.py](../tools/link_layout.py) reserves the 104-byte span
+for a resized predicate in mod links. The [equipment example](shift.md#keep-axe-of-despair-on-reptilianne-servant)
+moves the 228-byte target writer to 0x0226C210 and the 160-byte
+predicate to 0x0226C2F4. Check the pointer against the linked entry
+with bit zero set. The inferred total code size changes by two bytes
+when the new unit splits the gap.
+
 ## Overlay 3 monster counts and field checks
 
 Five [functions](code_progress.md#monster-counts-and-field-checks) have

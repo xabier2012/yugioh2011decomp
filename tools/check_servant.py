@@ -66,9 +66,7 @@ def check_result(m, friendly_only):
         expect("graveyard instance", m.word(player + 0x55C), card | 0x100000 if removed else 0)
 
 
-def run_duel(m, cards, replay, friendly_only):
-    pc = m.addr["File_ReadPart"]
-    m.cpu.hook_add(UC_HOOK_CODE, read_genre, cards["card_genre.bin"], begin=pc, end=pc)
+def run_duel(m, replay, friendly_only):
     summoned = []
     removed = []
     while m.updates < 220:
@@ -120,14 +118,26 @@ def run_duel(m, cards, replay, friendly_only):
 
 
 def record_servant(root, cards, archives, slots, friendly_only):
+    def play(m, replay):
+        run_duel(m, replay, friendly_only)
+
+    return record_duel(root, cards, archives, slots, play, actions(), 26, seed=0xABC123)
+
+
+def record_duel(root, cards, archives, slots, play, log, count, *, seed):
+    def run(source, replay):
+        m = Turns(root, cards, source, replay=replay)
+        pc = m.addr["File_ReadPart"]
+        m.cpu.hook_add(UC_HOOK_CODE, read_genre, cards["card_genre.bin"], begin=pc, end=pc)
+        play(m, replay)
+        return m
+
     pair = servant_slots(cards, archives, slots)
-    source = Recorder(root, cards)
+    source = Recorder(root, cards, seed=seed)
     header, offset = source.header(pair, turn=1, profile=PROFILE)
     expect("first action", offset, START)
-    m = Turns(root, cards, source, replay=False)
-    run_duel(m, cards, False, friendly_only)
-    log = actions()
-    position(m, START + len(log), 26)
+    m = run(source, False)
+    position(m, START + len(log), count)
     struct.pack_into("<HH", header, 0x220, 8000, 8000)
     header[START:START + len(log)] = log
     check_log(m, header)
@@ -135,9 +145,8 @@ def record_servant(root, cards, archives, slots, friendly_only):
     source.cpu.mem_write(source.log, record)
     source.store(source.config + 0x80, 13)
     restore(source, pair, record)
-    playback = Turns(root, cards, source, replay=True)
-    run_duel(playback, cards, True, friendly_only)
-    position(playback, len(record) - 1, 25)
+    playback = run(source, True)
+    position(playback, len(record) - 1, count - 1)
     check_log(playback, playback.initial)
     return record, playback.word(playback.duel + 0x40)
 

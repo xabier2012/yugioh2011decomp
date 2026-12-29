@@ -185,6 +185,27 @@ class ServantReplay:
 
 
 @dataclass(frozen=True)
+class EquipReplay:
+    allow_axe: bool
+
+    def steps(self):
+        return (
+            LAST_TURN[0], LAST_TURN[1], LAST_TURN[3],
+            ("Servant title", (68, 3, 187, 20), 0x6CF701FF, None),
+            ("Axe of Despair", (68, 3, 187, 20), 0xCD1537A0, None),
+            FIVE_TURNS[-2],
+            ("equip result", (113, 244, 146, 278), 0xA1B6049D if self.allow_axe else 0x30AAA3DD, None),
+            BACK_TO_LIST,
+        )
+
+    def zones(self):
+        return (
+            ((117, 218, 139, 239), 0x248146F8 if self.allow_axe else 0x730EDEBE),
+            ((22, 255, 44, 274), 0xD444E1F3 if self.allow_axe else 0x3F09F8BC),
+        )
+
+
+@dataclass(frozen=True)
 class DnaReplay:
     machine_zombie: bool = False
     transplant: bool = False
@@ -239,7 +260,7 @@ def play(root, count, playback=None):
     if isinstance(playback, CoinReplay):
         actions = playback.steps()
         row = EIGHT_BLOCK_ROW
-    elif isinstance(playback, (DnaReplay, ServantReplay)):
+    elif isinstance(playback, (DnaReplay, ServantReplay, EquipReplay)):
         actions = playback.steps()
         row = RECORDED[count][2]
     elif isinstance(playback, BattleReplay):
@@ -271,6 +292,8 @@ def play(root, count, playback=None):
             if label in HAND_CHECKS:
                 bottom, crc = HAND_CHECKS[label][2:]
                 return zlib.crc32(screen.crop(bottom).tobytes()) == crc
+            if label == "equip result":
+                return all(zlib.crc32(screen.crop(box).tobytes()) == crc for box, crc in playback.zones())
             if label == "Servant final field":
                 # Wait until the result banner has cleared. Check all three zones in one frame.
                 return (zlib.crc32(screen.crop((22, 255, 44, 274)).tobytes()) == playback.graveyard()
@@ -358,6 +381,11 @@ def initial_save(link, count, playback=None, *, lp=1000, rom=None):
             if playback.case.no_defender:
                 size = 862
             expect("battle record length", len(record), size)
+        elif isinstance(playback, EquipReplay):
+            from check_servant_equip import record_equip
+
+            record, turn = record_equip(link, cards, archives, slots, playback.allow_axe)
+            expect("equip record length", len(record), 843)
         elif isinstance(playback, ServantReplay):
             from check_servant import record_servant
 
@@ -477,6 +505,9 @@ def check_replays(emulator, link, count=0, *, playback=None, lp=1000, rom=None):
     elif isinstance(playback, DnaReplay):
         trap = "DNA Transplant" if playback.transplant else "DNA Surgery"
         result = f"turns 1-2, {trap}, Darius, YOU WIN and replay list"
+    elif isinstance(playback, EquipReplay):
+        field = "Axe of Despair equipped" if playback.allow_axe else "both cards in graveyard"
+        result = f"turns 1-2, Servant, {field}, YOU WIN and replay list"
     elif isinstance(playback, ServantReplay):
         zone = "center slot" if playback.friendly_only else "graveyard"
         result = f"turns 1-2, Laquari, Servant in {zone}, YOU WIN and replay list"
@@ -502,6 +533,8 @@ def main():
                        help="play Ryko against the edited Last Turn target filter")
     group.add_argument("--drop-off", dest="playback", action="store_const", const="drop",
                        help="play a two-turn duel through the draw, discard and surrender")
+    group.add_argument("--servant-equip", action="store_true", help="target Servant with Axe of Despair")
+    parser.add_argument("--allow-axe", action="store_true", help="expect the edited rule with --servant-equip")
     group.add_argument("--servant", action="store_true", help="summon Laquari followed by Reptilianne Servant")
     parser.add_argument("--friendly-only", action="store_true", help="expect the edited rule with --servant")
     group.add_argument("--dna-transplant", action="store_true", help="play the WATER declaration and surrender")
@@ -539,6 +572,10 @@ def main():
         parser.error("--machine-zombie requires --dna-surgery")
     if (args.water_wind or args.exclude_water) and not args.dna_transplant:
         parser.error("--water-wind and --exclude-water require --dna-transplant")
+    if args.allow_axe and not args.servant_equip:
+        parser.error("--allow-axe requires --servant-equip")
+    if args.servant_equip:
+        args.playback = EquipReplay(args.allow_axe)
     if args.friendly_only and not args.servant:
         parser.error("--friendly-only requires --servant")
     if args.servant:

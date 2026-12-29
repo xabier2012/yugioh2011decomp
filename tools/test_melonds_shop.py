@@ -191,6 +191,11 @@ def test_tile_taps_keep_their_screen_coordinates(monkeypatch):
     ["--deal-order", "reverse", "--clear-pairs", "3"],
     ["--multiplier", "2"],
     ["--prizes", "--multiplier", "2"],
+    ["--double-factor", "2"],
+    ["--skip-double"],
+    ["--collect", "--double-factor", "0"],
+    ["--collect", "--double-factor", "10"],
+    ["--collect", "--skip-double", "--double-factor", "2"],
     ["--collect", "--multiplier", "0"],
     ["--collect", "--multiplier", "10"],
     ["--clear-pairs", "3", "--multiplier", "2"],
@@ -231,6 +236,8 @@ def test_collection_requires_memory(monkeypatch, route):
     ([], False, False),
     (["--prizes"], True, False),
     (["--collect"], True, True),
+    (["--collect", "--skip-double"], True, True),
+    (["--collect", "--double-factor", "3"], True, True),
     (["--collect", "--deal-order", "forward"], True, True),
     (["--collect", "--deal-order", "reverse"], True, True),
     (["--hint-display", "steady"], True, True),
@@ -263,6 +270,9 @@ def test_board_options_resume_a_board(tmp_path, monkeypatch, flags, show, resume
     assert check.call_args.kwargs["hint_count"] == count
     if "--hint-display" in flags:
         assert deal.call_args.kwargs == {"hint_count": count}
+    if "--collect" in flags:
+        assert deal.call_args.kwargs == {"double_tile": "--skip-double" in flags or "--double-factor" in flags}
+        assert check.call_args.kwargs["double_factor"] == (3 if "--double-factor" in flags else None)
     expected = b"board" if resume else None
     save_next = "--save-next" in flags
     assert start.call_args.kwargs == {"salida": True, "show_prizes": show, "board": expected, "save_next": save_next}
@@ -286,13 +296,16 @@ def test_resume_uses_the_selected_rom(monkeypatch, cid):
     assert single == hint[:10] + b"\x04\x00" + hint[12:]
     assert struct.unpack("<22H", hint) == (11, cid, 7202, 6963, 8, 5, 13, 14, 14, 15, 15, 16, 16, 4, *([1] * 8))
     board = shop.resumed_board({shop.ARCHIVE: script})
+    double = shop.resumed_board({shop.ARCHIVE: script}, double_tile=True)
+    assert double == board[:22] + b"\x07\x00" + board[24:]
     assert struct.unpack("<22H", board) == (11, cid, 7202, 6963, 14, 14, 8, 15, 15, 16, 16, 3, 13, *([1] * 9))
 
 
 @pytest.mark.parametrize(("cid", "index", "shift"), [(5389, 1042, 0), (4007, 245, 4)])
 @pytest.mark.parametrize("multiplier", [1, 2, 9])
-def test_saved_pair_requires_exact_reward(monkeypatch, cid, index, shift, multiplier):
-    board = struct.pack("<22H", 11, cid, 7202, 6963, 14, 14, 8, 15, 15, 16, 16, 3, 13, *([1] * 9))
+@pytest.mark.parametrize(("special", "factor"), [(3, None), (7, None), (7, 2), (7, 3)])
+def test_saved_pair_requires_exact_reward(monkeypatch, cid, index, shift, multiplier, special, factor):
+    board = struct.pack("<22H", 11, cid, 7202, 6963, 14, 14, 8, 15, 15, 16, 16, special, 13, *([1] * 9))
     data = bytearray(0x4000)
     data[0x3804:0x3812] = b"data/car01.ws\0"
     data[0x28B2:0x28DE] = board
@@ -304,20 +317,29 @@ def test_saved_pair_requires_exact_reward(monkeypatch, cid, index, shift, multip
     monkeypatch.setattr(replays, "cartridge", lambda link, hooks: (machine, cart))
 
     def verify():
-        shop.verify_collection(None, data, board, multiplier)
+        return shop.verify_collection(None, data, board, multiplier, double_factor=factor)
 
     with pytest.raises(SystemExit, match="matched pair"):
         verify()
     struct.pack_into("<3H", data, 0x28CC, 0x104, 0x104, 4)
-    for count in (0, 1 if multiplier != 1 else 2):
+    struct.pack_into("<H", data, 0x28CC + 14, 1 if factor else 4)
+    with pytest.raises(SystemExit, match="matched pair"):
+        verify()
+    struct.pack_into("<H", data, 0x28CC + 14, 4 if factor else 1)
+    copies = min(9, multiplier * (factor or 1))
+    for count in (0, 1 if copies != 1 else 2):
         data[0x906 + index // 2] = count << shift
         with pytest.raises(SystemExit, match="copies of"):
             verify()
-    data[0x906 + index // 2] = multiplier << shift
+    data[0x906 + index // 2] = copies << shift
     with pytest.raises(SystemExit, match="flags for"):
         verify()
     data[0x116F + index] = 11
-    verify()
+    assert verify() == copies
+    data[0x906 + index // 2] |= 1 << (4 - shift)
+    with pytest.raises(SystemExit, match="copies of"):
+        verify()
+    data[0x906 + index // 2] = copies << shift
     other = 245 if index == 1042 else 1042
     data[0x906 + other // 2] = 1 << (4 - shift)
     with pytest.raises(SystemExit, match="copies of"):

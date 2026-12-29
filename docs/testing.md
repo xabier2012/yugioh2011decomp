@@ -80,6 +80,10 @@ For [quantity edits](formats/rpg_ws.md#change-the-memory-reward-multiplier),
 pass the expected `--multiplier` to both checks on `build/eur/mod`.
 Add `--rom` only for the combined prize CSV example. Both checks
 compare its packed memory overlay with the code link.
+For the [Present 2x Card](formats/rpg_ws.md#change-the-present-2x-card-payout),
+add `--double-factor 2` to `--prizes` in ARM or `--collect` in melonDS.
+Replace 2 with the expected factor after an edit. In melonDS, substitute
+`--skip-double` for `--double-factor 2` to leave the same tile hidden.
 
 For tool changes, run the relevant unit tests and affected workflows.
 For changes to shared code, follow callers across modules and check

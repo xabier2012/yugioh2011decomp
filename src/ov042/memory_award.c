@@ -4,13 +4,18 @@
 #include "save.h"
 
 #define MEMORY_REWARD_MULTIPLIER 1
+#define MEMORY_DOUBLE_FACTOR 2
 #define MEMORY_DP_CAP 9999999
+
+#if MEMORY_DOUBLE_FACTOR < 1 || MEMORY_DOUBLE_FACTOR > 9
+#error "Choose a Present 2x Card factor from 1 to 9"
+#endif
 
 // Cards require a pair. The DP tile pays on its own, with the same multiplier.
 BOOL MemoryGame_AwardPrizes(const MemoryGame *game)
 {
     BOOL awarded = FALSE;
-    s32 multiplier = (game->doubleReward == TRUE ? 2 : 1) * MEMORY_REWARD_MULTIPLIER;
+    s32 multiplier = (game->doubleReward == TRUE ? MEMORY_DOUBLE_FACTOR : 1) * MEMORY_REWARD_MULTIPLIER;
     s32 counts[4];
     s32 i;
 

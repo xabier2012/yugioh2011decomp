@@ -3935,11 +3935,71 @@ to 352 bytes and the next function moves from 0x0215E978 to
 0x0215E97C. The [resumed board](#save-a-prize-after-a-match) in
 melonDS uses the ordinary pair. The field save must contain two
 copies of Blue-Eyes White Dragon and none of Smoke Grenade of the
-Thief. The double tile and DP limits are checked in ARM only.
+Thief. Use the [special tile check](#change-the-present-2x-card-payout) to
+play the double tile in melonDS. ARM checks the DP limits.
 
 Restore the constant to 1 and run `ninja sha1 mod`. If you also
 changed the CSV, restore 5389, run `ninja pac-sha1` and restore your
 previous configure options.
+
+### Change the Present 2x Card payout
+
+To change only the special tile, set `MEMORY_DOUBLE_FACTOR` in
+[memory_award.c](../../src/ov042/memory_award.c) to 3. Leave
+`MEMORY_REWARD_MULTIPLIER` at 1. The factor accepts 1 through 9.
+It applies when the board pays out, including pairs matched **before**
+the player turns over the tile.
+
+Start with these controls before editing.
+
+```sh
+ninja sha1
+python tools/check_shop_return.py build/eur --prizes --double-factor 2
+```
+
+With the new factor, run the following commands.
+
+```sh
+ninja mod
+python tools/check_shop_return.py build/eur/mod --prizes --double-factor 3
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --after-win memory --collect --double-factor 3
+python tools/check_melonds_shop.py C:/tools/melonDS.exe build/eur/mod --after-win memory --collect --skip-double
+```
+
+The two melonDS runs start from identical prepared one-star boards.
+Slots start at zero. Match slots 0 and 1. Take the Present 2x Card
+in slot 7 or leave it face down, then take the Surrender Card in
+slot 2. Two pairs must still be available after the special tile.
+The [field save](#save-a-prize-after-a-match) records both matched
+tiles as 0x104. At profile +0x28CC the eighth halfword records the
+special as 4 if used and 1 otherwise.
+
+| Factor | Leave the tile hidden | Take it after the pair | Take it with a 200 DP reward |
+| --- | --- | --- | --- |
+| 2 (original) | 1 copy | 2 copies | 400 DP |
+| 3 | 1 copy | 3 copies | 600 DP |
+
+The [ARM check](../../tools/check_memory_prizes.py) runs both exits
+from the same matched pair for each rival. Type 7 sets
+`doubleReward` at +0x2C and displays GAME 4019. It leaves two flips.
+Phase 24 awards the pair once on exit. Reopening the pending board
+resets the flag, removes spent tiles and prevents a second payment.
+ARM also checks DP and both caps with controlled boards. Sound,
+graphics, text and random draws are intercepted.
+
+The melonDS check uses Salida's CID 5389. It verifies the caption,
+tile face and remaining pair count, then reads the saved copies and
+flags with the linked save routines. This fixture places type 7
+directly in the save. It does not change how often the dealer picks it.
+The edit changes just the immediate at 0x0215E82C in overlay 42.
+The ×2 graphic and [GAME message](game_text.md#edit-a-table) still
+describe the original factor. The English caption is ID 4019 in
+`game_e.jsonl`, and the Spanish one has the same ID in `game_s.jsonl`.
+The screen check expects the original English text. Update the message,
+graphic and screen check separately for a player-facing mod.
+
+Restore `MEMORY_DOUBLE_FACTOR` to 2, run `ninja sha1 mod` and repeat
+the first ARM check on `build/eur/mod`.
 
 ### Clear a memory board after two pairs
 

@@ -973,7 +973,21 @@ opens notice 26. The synthetic profile at the collection threshold opens
 the linked ROM, the OK button and frame graphics, and the eight opening
 and closing updates. A confirms the first two notices. The last calls
 `Save_CommitProfile` once through a stub. Its closing callback clears
-`gGameState + 0x34`. The no-notice route issues no save call.
+`gGameState.pendingSave` at +0x34. The no-notice route issues no save call.
+
+The [notice queue](../src/ov018/menu_notices.c) holds 27 halfwords.
+`MainMenu_QueueNotice` ignores duplicates and a full queue.
+`MainMenu_ShowNextNotice` installs the two callbacks for notice 26.
+[Skipping capped results](formats/save.md#skip-capped-results-in-the-main-menu)
+grows `MainMenuDialog_Update` from 1,264 to 1,312 bytes and moves
+`gMainMenuDialog` from 0x02236D40 to 0x02236D80. With the defaults
+restored, test the queue and both callback pointers after relocation.
+
+```sh
+ninja shift-menu
+python tools/check_menu_results.py build/eur/shift-menu
+python tools/check_overlay18.py build/eur/shift-menu
+```
 
 Run `python tools/check_overlay18.py build/eur` to start at the menu
 with a synthetic setup profile. The [dialog](../src/ov018/menu_dialog.c)

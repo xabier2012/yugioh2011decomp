@@ -136,6 +136,9 @@ Use `--limit 99` for overlay 7 or `--menu-limit 99` for the
 [main menu edit](formats/save.md#change-only-the-main-menu-limit).
 The test reloads both records after normal and interrupted writes to an
 in-memory cartridge. Add `--menu-only` to focus on overlay 18.
+To [follow a selection into the main menu](formats/save.md#skip-capped-results-in-the-main-menu),
+run `python tools/check_menu_results.py build/eur/mod`. Use `--skip-capped`
+only for the edited link. Keep the counter limit at 255 for this test.
 For the [duel-only card change](formats/save.md#change-one-card-for-the-duel-only),
 run `python tools/check_download_deck.py build/eur/mod`. Use `--swap-card`
 only for the edited link. Compare the printed hands for each seed. The

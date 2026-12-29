@@ -822,6 +822,48 @@ Action 0x2001 leaves only ID 189. Visible row 0 maps to original
 position 1, so the lookup for position 2 yields ID 189 and the dialog
 receives request 190. Action 0x2002 keeps the first record instead.
 
+#### Skip capped results in the main menu
+
+The stock main menu writes the downloaded record even when the
+counter is already at 255. This can overwrite a [different record
+with the same code](#which-download-gets-updated). To avoid that
+write, set `DIALOG_SKIP_CAPPED_RESULTS` to 1 in
+[menu_dialog.c](../../src/ov018/menu_dialog.c). Leave both limits
+at 255 and other download edits disabled for this comparison.
+
+```sh
+ninja mod
+python tools/check_menu_results.py build/eur
+python tools/check_menu_results.py build/eur/mod --skip-capped
+```
+
+| Selected counter before the result | Original main menu | With the edit |
+| --- | --- | --- |
+| 254 | Commit profile and write 255 | Commit profile and write 255 |
+| 255 | Commit profile and rewrite the download | Commit profile only |
+
+The [ARM replay](../../tools/check_menu_results.py) checks wins, losses
+and draws. It reloads both records from a simulated cartridge. The
+duplicate-code case still replaces the first record below the limit.
+The overlay 7 dialog still writes at 255 in both builds.
+
+The replay follows the [selected ID](#how-a-list-selection-becomes-a-request)
+from overlay 7. It supplies the end of a mode 0 duel, including the
+outcome and the request to return to the menu. The exit in overlay 3
+calls 0x02143A34, which sets `gGameState.pendingSave`. The replay skips
+the rest of settlement, resumes at the callback installation and runs
+`Game_RunFrame` to check the request for overlays 7 and 18.
+
+The test loads the overlays itself and intercepts frame services, text,
+dialog drawing and sound. With no unlocks, the main menu queues notice
+26. For ID 189 the request stays at 190 through eight opening updates.
+Update 9 consumes it, and update 17 clears the save flag. Running the
+queue check again yields no notice. A complete duel in the emulator
+remains unverified.
+
+Restore `DIALOG_SKIP_CAPPED_RESULTS` to 0 and run `ninja sha1 mod`.
+Repeat the check on `build/eur/mod` without `--skip-capped`.
+
 #### Change one card for the duel only
 
 Set `DUELIST_LIST_SWAP_CARD` to 1 in

@@ -22,6 +22,11 @@ typedef struct {
 
 extern MainMenuDialog gMainMenuDialog;
 
+void MainMenu_OpenSaveNotice(void);
+void MainMenu_CloseSaveNotice(void);
+BOOL MainMenu_ShowNextNotice(void);
+void MainMenu_QueueNotice(u16 notice);
+
 BOOL MainMenuDialog_Hide(MainMenuDialog *dialog);
 void MainMenuDialog_SaveVBlank(void);
 BOOL MainMenuDialog_Update(MainMenuDialog *dialog);

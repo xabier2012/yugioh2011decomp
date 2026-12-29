@@ -260,8 +260,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    [Reject conflicting peer imports](formats/save.md#reject-conflicting-peer-imports)
    or [protect a code owner](formats/save.md#protect-the-owner-of-a-peer-code)
    in overlay 6. The local profile sends zero. The receiver accepts a
-   supplied nonzero code. Check live traffic and trace the result
-   request into overlay 18.
+   supplied nonzero code. Check live traffic. [Follow the result request](formats/save.md#skip-capped-results-in-the-main-menu)
+   into overlay 18 and skip a capped write. Reproduce the full duel and
+   return without supplying the final state.
    [Keep the previous trophy value](arm9_main.md#keep-the-trophy-value-on-a-decline)
    on a decline and check both display engines. Next, recover the
    inner queue reader and check the rematch prompt, trophy digits and

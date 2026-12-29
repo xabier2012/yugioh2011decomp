@@ -143,7 +143,7 @@ typedef struct {
     /* 0x028 */ u32 pendingFrames;
     /* 0x02C */ u32 unk_2C;
     /* 0x030 */ s32 region; // chooses the console language mapping and card back
-    /* 0x034 */ u8 unk_034[4];
+    /* 0x034 */ BOOL pendingSave;
     /* 0x038 */ u32 unk_38;
     /* 0x03C */ u8 unk_03C[0xB00 - 0x3C];
     /* 0xB00 */ DuelSetup duelSetup;

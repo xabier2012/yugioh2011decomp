@@ -28,6 +28,8 @@ enum {
 #define DIALOG_SLIDE_TICKS 8
 #define DIALOG_BLINK_TICKS 32
 #define DIALOG_DOWNLOAD_COUNT_LIMIT 255
+// When enabled, a full counter still consumes the request and commits the profile.
+#define DIALOG_SKIP_CAPPED_RESULTS 0
 #define DIALOG_BUTTON_PALETTE 2
 #define DIALOG_BUTTON_HEIGHT 24
 #define DIALOG_OPEN_CUE 92
@@ -102,6 +104,12 @@ BOOL MainMenuDialog_Update(MainMenuDialog *dialog)
                 *pending = 0;
                 outcome = &gDuelSetup.result;
                 if (*outcome != 0 && Save_ReadDownload((u16)slot, &record, TRUE)) {
+                    BOOL writeResult = TRUE;
+
+                    if (DIALOG_SKIP_CAPPED_RESULTS && *outcome >= 1 && *outcome <= 3 &&
+                        record.duelist.resultCounts[*outcome - 1] >= DIALOG_DOWNLOAD_COUNT_LIMIT) {
+                        writeResult = FALSE;
+                    }
                     switch (*outcome) {
                     case 1:
                         if (record.duelist.resultCounts[0] < DIALOG_DOWNLOAD_COUNT_LIMIT) {
@@ -119,7 +127,9 @@ BOOL MainMenuDialog_Update(MainMenuDialog *dialog)
                         }
                         break;
                     }
-                    Save_StoreDownload(slot & 0xFFFF, &record, 0, 2);
+                    if (writeResult) {
+                        Save_StoreDownload(slot & 0xFFFF, &record, 0, 2);
+                    }
                 }
             }
             dialog->phase = DIALOG_CLOSING;

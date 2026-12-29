@@ -32,7 +32,9 @@ typedef struct {
 } DownloadCommand;
 
 typedef struct {
-    /* 0x000 */ u8 unk_000[0xD0];
+    /* 0x000 */ u8 unk_000[0xC0];
+    /* 0x0C0 */ s32 confirmDelay;
+    /* 0x0C4 */ u8 unk_0C4[0x0D0 - 0x0C4];
     /* 0x0D0 */ s32 currentPaletteOffset;
     /* 0x0D4 */ s32 pendingPaletteOffset;
     /* 0x0D8 */ s32 unk_0D8;
@@ -44,7 +46,8 @@ typedef struct {
 typedef struct {
     /* 0x0000 */ u8 unk_0000[0x20];
     /* 0x0020 */ s32 delay;
-    /* 0x0024 */ u8 unk_0024[4];
+    /* 0x0024 */ u8 unk_0024;
+    /* 0x0025 */ u8 unk_0025[3];
     /* 0x0028 */ DownloadRow mode0[9];
     /* 0x01FC */ DownloadRow mode1[202];
     /* 0x2B04 */ DownloadRow opponents[32];
@@ -68,6 +71,7 @@ typedef struct {
     /* 0x469C */ s32 unk_469C;
     /* 0x46A0 */ u8 unk_46A0[0x57E4 - 0x46A0];
     /* 0x57E4 */ s8 pending;
+    /* 0x57E5 */ s8 unk_57E5;
 } DownloadList;
 
 // Zero disables aliases. Set ON_DRAW to reapply an alias after rebuilding the list.
@@ -90,6 +94,11 @@ void DownloadList_ClearRow(DownloadQueue *queue, s32 index);
 void DownloadList_QueueDraw(DownloadQueue *queue, s32 mode, s32 index, DownloadRow *rows);
 void DownloadList_QueuePage(DownloadQueue *queue, s32 mode, s32 first, s32 count, DownloadRow *rows);
 void DownloadList_DrawPage(DownloadQueue *queue, s32 mode, s32 first, s32 count, DownloadRow *rows);
+BOOL DownloadList_WaitForMessage(DownloadList *list);
+BOOL DownloadList_ConfirmDownload(DownloadList *list);
+BOOL DownloadList_ShowDeleteNotice(DownloadList *list);
+BOOL DownloadList_ShowDeletePrompt(DownloadList *list);
+BOOL DownloadList_ConfirmDelete(DownloadList *list);
 void DownloadList_SetStatus(DownloadList *list, s32 status);
 
 #endif // OV006_DOWNLOAD_LIST_H

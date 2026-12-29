@@ -1076,6 +1076,45 @@ cancellation, an unavailable provider, duplicate codes and a match in
 the last of 32 rows. The in-memory save stays unchanged. The test
 skips tab sounds and does not receive a network response.
 
+#### Protect a saved opponent
+
+Set `DOWNLOAD_PROTECT_CODE` in
+[download_dialog.c](../../src/ov006/download_dialog.c) to a one-based
+opponent code. The default is 0. For a saved row in the opponent tab
+(status 1), accepting its replacement now takes the cancel path before
+the file request. This leaves first downloads, other opponents and the
+separate delete prompt alone.
+
+To check code 10 after moving it to the front, first enable only
+[the order edit](#list-one-opponent-first). Then enable protection too.
+
+```sh
+python tools/check_download_confirmation.py build/eur
+ninja mod
+python tools/check_download_confirmation.py build/eur/mod --first-code 10
+# Now set DOWNLOAD_PROTECT_CODE to 10.
+ninja mod
+python tools/check_download_confirmation.py build/eur/mod --first-code 10 --protect-code 10
+```
+
+The [ARM replay](../../tools/check_download_confirmation.py) supplies
+a directory, selects a row and presses A. Code 7 has the same saved
+tag and stays in the list. For codes 10 and 11, stage 5 waits 32
+updates before message 0x1199. Choice 1 cancels. An accepted request
+runs stage 6 and opens message 0x119A. The replay intercepts sound and
+message display, supplies the choice and returns a 0x160-byte file
+with a synthetic completion event. It uses no live connection.
+
+| Response | Expected result after loading the in-memory save again |
+| --- | --- |
+| Code 10 first, protection off | File 3 updates slot 3, even from position 0. All five records load at generation 7. |
+| Code 10 first, protection on | No request for the saved row. Generation 6 and the entire save stay unchanged. |
+| Code 11, either setting | File 4 updates slot 4 and preserves the counters. |
+| Code 11 with a damaged signature | No write or refresh. The pending position survives. |
+
+The delete check stops at stage 16 with no active connection.
+Restore both settings to 0 and run `ninja sha1 mod`.
+
 #### Show a temporary download alias
 
 To show `Rival 10` in the list after refreshing code 10, set

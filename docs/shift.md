@@ -1592,6 +1592,16 @@ ninja sha1 mod shift-ov006
 python tools/check_download_order.py build/eur/mod build/eur/shift-ov006
 ```
 
+With both [order and protection](formats/save.md#protect-a-saved-opponent)
+set to 10, the confirmation moves from 0x0216EBB0 to 0x0216ED50.
+The request handler moves from 0x0216EDD8 to 0x0216EFB4. Code 11
+still reaches it and updates the saved record. After restoring both
+switches and rebuilding as above, check the displaced overlay too.
+
+```sh
+python tools/check_download_confirmation.py build/eur/mod build/eur/shift-ov006
+```
+
 #### Download row labels in overlay 6
 
 The [temporary alias](formats/save.md#show-a-temporary-download-alias)

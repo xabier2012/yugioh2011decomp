@@ -178,6 +178,29 @@ def observe_writer(save, hooks):
     return calls
 
 
+def download_body():
+    body = bytearray(0x154)
+    struct.pack_into("<4IB21s", body, 0, 3 << 11, 789, 555, 901, 1, b"Example")
+    body[0x3C:0x47] = bytes(range(1, 12))
+    body[0x48:0x70] = bytes(range(40))
+    body[0x76] = 0xBC
+    struct.pack_into("<B21sHB3xIII40H", body, 0x78, 1, b"Deck", 4096, 0, 40, 0, 0, *range(4096, 4136))
+    return body
+
+
+def table_payload(body, code):
+    payload = bytearray(TAG - DATA)
+    payload[:0x27] = body[:0x27]
+    struct.pack_into("<I", payload, 8, 0xFD + code)
+    payload[0x28:0x33] = body[0x3C:0x47]
+    payload[0x33] = code
+    payload[0x34:0x5C] = body[0x48:0x70]
+    payload[0x5C] = 1
+    payload[0x62] = body[0x76]
+    payload[0x64:] = body[0x78:]
+    return payload
+
+
 def check_table(root, table, code, reset, font, alias, valid=True):
     with ExitStack() as hooks:
         save = cartridge(root, hooks)
@@ -196,26 +219,13 @@ def check_table(root, table, code, reset, font, alias, valid=True):
         struct.pack_into("<I", rows, row + 8, code - 1)
         struct.pack_into("<H", rows, row + 0x12, 0x1234)
         cpu.mem_write(ROWS, bytes(rows))
-        body = bytearray(0x154)
-        struct.pack_into("<4IB21s", body, 0, 3 << 11, 789, 555, 901, 1, b"Example")
-        body[0x3C:0x47] = bytes(range(1, 12))
-        body[0x48:0x70] = bytes(range(40))
-        body[0x76] = 0xBC
-        struct.pack_into("<B21sHB3xIII40H", body, 0x78, 1, b"Deck", 4096, 0, 40, 0, 0, *range(4096, 4136))
+        body = download_body()
         cpu.mem_write(ARGUMENT + 0x46AC, (b"BYYJDLDTDIMG" if valid else b"BYYJDLDTDIMZ") + bytes(body))
         calls = observe_writer(save, hooks)
         save.call("func_ov006_0216ffd8", ARGUMENT, thumb=False)
         save.check_io("table download")
         if valid:
-            payload = bytearray(TAG - DATA)
-            payload[:0x27] = body[:0x27]
-            struct.pack_into("<I", payload, 8, 0xFD + code)
-            payload[0x28:0x33] = body[0x3C:0x47]
-            payload[0x33] = code
-            payload[0x34:0x5C] = body[0x48:0x70]
-            payload[0x5C] = 1
-            payload[0x62] = body[0x76]
-            payload[0x64:] = body[0x78:]
+            payload = table_payload(body, code)
             expect("table writer", calls, [(0x34, 3, 1, payload)])
             source = bytearray(SIZE)
             source[DATA:TAG] = payload

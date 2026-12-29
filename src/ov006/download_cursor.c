@@ -1,9 +1,9 @@
 // Select one of four download tables and copy its cursor into the input state.
 #pragma optimize_for_size off
 
+#include "functions.h"
 #include "ov006/download_list.h"
 
-extern void *func_0200cf4c(void);
 extern s32 func_0200dbd4(void *context);
 
 BOOL DownloadList_IsWaiting(DownloadList *list)

@@ -154,6 +154,11 @@ For [opponent visibility](formats/save.md#hide-marked-opponents), run
 `python tools/check_download_visibility.py build/eur/mod`. Add
 `--hide-marked` only for the edited link. This checks both opponent
 lists, the partner lookup, profile selection and a result reload.
+For [replacement protection](formats/save.md#protect-a-saved-opponent),
+run `python tools/check_download_confirmation.py build/eur/mod`. Add
+`--first-code 10` for the order edit and `--protect-code 10` for the
+confirmation edit. The check supplies the response and reloads the save.
+
 For [opponent order](formats/save.md#list-one-opponent-first), run
 `python tools/check_download_order.py build/eur/mod`. Add
 `--first-code 10` for the priority edit. This follows the file table

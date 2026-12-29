@@ -66,9 +66,12 @@ def check_cursors(save):
     save.store(context, 0)
 
 
-def build(save, codes, prioritize, guard=None):
+def build(save, codes, prioritize, guard=None, *, response_size=None):
     cpu = save.cpu
     supply_files(save, [code - 1 for code in codes], distinct_files=True)
+    if response_size is not None:
+        for i in range(len(codes)):
+            save.store(PROVIDER + 0x100 + i * 0xB0 + 0xAC, response_size)
     # Run the list initializer after allocation. It sets both pending indices to -1.
     start = save.addr["func_ov006_0216bdc4"]
     cpu.reg_write(UC_ARM_REG_R4, ARGUMENT)
@@ -101,7 +104,7 @@ def build(save, codes, prioritize, guard=None):
         row = position * ROW_SIZE
         struct.pack_into("<3I", expected, row, file, 50 + file, code - 1)
         struct.pack_into("<H", expected, row + 0x12, 7)
-        struct.pack_into("<H", expected, row + 0x18, 0x154 + file)
+        struct.pack_into("<H", expected, row + 0x18, response_size or (0x154 + file))
         if 7 <= code <= 11:
             struct.pack_into("<I3H", expected, row + 12, 0x21212121, 1, 7, code)
             struct.pack_into("<B21s", expected, row + 26, 1, NAMES[code - 7])
@@ -149,11 +152,16 @@ def request(save, position, file, *, cancel=False):
     ui = addr["data_ov006_02258f6c"]
     save.store(ui + 0x2C, 0)
     save.store(ui + 0x34, int(cancel))
-    save.call("func_ov006_0216ebb0", ARGUMENT, thumb=False)
+    save.call("DownloadList_ConfirmDownload", ARGUMENT, thumb=False)
     expect("confirmation state", save.word(addr["gGameState"] + 0xB68), 4 if cancel else 6)
     if cancel:
         expect("no pending request", cpu.mem_read(PENDING, 1), b"\xFF")
         return
+    start_transfer(save, position, file)
+
+
+def start_transfer(save, position, file, response_size=None):
+    cpu, addr = save.cpu, save.addr
     expect("pending position", cpu.mem_read(PENDING, 1)[0], position)
     cpu.reg_write(UC_ARM_REG_R0, ARGUMENT)
     cpu.reg_write(UC_ARM_REG_SP, STACK)
@@ -161,8 +169,9 @@ def request(save, position, file, *, cancel=False):
     source, dest, length = (cpu.reg_read(reg) for reg in ARGS[:3])
     expect("provider record", source, PROVIDER + 0x100 + file * 0xB0)
     expect("requested name", cpu.mem_read(source, 6), f"di00{50 + file:02}".encode())
-    expect("download buffer", (dest, length), (ARGUMENT + 0x46AC, 0x154 + file))
+    expect("download buffer", (dest, length), (ARGUMENT + 0x46AC, response_size or (0x154 + file)))
     expect("request consumed", cpu.mem_read(REQUEST, 1), b"\0")
+    return dest
 
 
 def check_unavailable(save):

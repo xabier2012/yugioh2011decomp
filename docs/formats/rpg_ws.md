@@ -28,7 +28,8 @@ for recognized labels, backgrounds and race calls.
 * [`before_message.csv`](#save-a-victory-variable) adds writes before
   selected lines of dialogue. Leave just the header to keep the original.
 * [`message_if.csv`](#choose-a-line-by-saved-value) chooses another line
-  for the same speaker when a story variable matches.
+  for the same speaker when a story variable matches. Use `append` to
+  [show both lines](#add-a-conditional-second-line).
 * `data.bin` contains the separate data section, with no header or
   alignment bytes. Keep its size unchanged. The tool preserves offsets
   but cannot check the meaning of individual data references.
@@ -297,6 +298,61 @@ and the conversation reaches 0x888 at 0x3BF2 with the same 0x4AC
 story bytes. This check intercepts presentation and tests zero,
 0x5A3C and its two neighbors on both scripts. Omit `--reply-rom`
 to test the changes in memory on an unmodified link.
+
+## Add a conditional second line
+
+Keep the original conversation and let the same speaker say one more
+line if a saved variable matches. The seventh column of `message_if.csv`
+is optional. With six columns every row uses `replace`. With seven,
+set `mode` to `replace` or `append` on each row. In `append` mode the
+`replacement` column gives the second line. The [same speaker and
+variable limits](#choose-a-line-by-saved-value) apply to both modes.
+
+Start with an unmodified build and an empty export directory. Export
+just the home script from the extracted archive.
+
+```sh
+python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/hom01.lzws ../home/RPG_SCRIPT_J/hom01.lzws
+```
+
+Replace the contents of `../home/RPG_SCRIPT_J/hom01.lzws/message_if.csv` with
+
+```csv
+call,speaker,message,variable,equals,replacement,mode
+0x3be5,0xc9,52,79,0x5a3c,120,append
+```
+
+Build and check the script. Use the last command on Windows with
+melonDS 1.1. These checks expect this single edit in the ROM.
+
+```sh
+python tools/configure.py eur --rpg-ws ../home
+ninja mod pac
+python tools/check_story_home.py build/eur/mod --followup-rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_melonds_race.py path/to/melonDS.exe build/eur/mod --followup-rom build/eur/pac/yugioh2011_eur.nds
+```
+
+| Variable 79 | First confirmation | Second confirmation |
+| --- | --- | --- |
+| 0 | Dismiss line 52 and return to the map | None |
+| 0x5A3C | Dismiss line 52 and show line 120 | Dismiss line 120 and return to the map |
+
+The screen check starts from two prepared English saves next to Klaus.
+It checks each line in order on the same ROM, then verifies that the
+text has cleared and the map is visible. It skips the race and the
+[write that records the win](#save-a-victory-variable).
+
+The 32-byte block at 0x56D2 uses the existing variable reader. On a
+match it calls the dialogue wrapper at 0x1AFD, recovers the speaker
+and display arguments, sets BX to 120 and jumps to that wrapper again.
+On a mismatch it jumps straight to the original line. Both paths return
+to 0x3BE8 and reach the close command at 0x3BF2. The ARM check also
+covers 0x5A3B and 0x5A3D and compares all 0x4AC story bytes. Other
+speakers and message pairs still need their own screen checks.
+
+Remove the data row and run `ninja pac-sha1`. Restore the previous
+configuration with `python tools/configure.py eur` if you started
+with default options.
 
 ## Find save variable reads and writes
 

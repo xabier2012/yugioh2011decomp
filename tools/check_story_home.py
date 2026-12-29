@@ -20,12 +20,17 @@ def home_reply(files, rom=None):
     return conditional_reply(HOME, victory_write(files), 120, rom)
 
 
+def home_followup(files, rom):
+    return conditional_reply(HOME, files, 120, rom, append=True)
+
+
 class Home(StoryReplay):
-    def __init__(self, root, files, *, message=None, original_language=None, interval=None):
+    def __init__(self, root, files, *, message=None, original_language=None, interval=None, followup=False):
         super().__init__(root, files)
         self.message = message
         self.original_language = original_language
         self.interval = interval
+        self.followup = followup
         self.pages = {}
 
     def check_entries(self, stem, script, rows):
@@ -35,7 +40,10 @@ class Home(StoryReplay):
         edited = len(script.code) == BLOCK + 32
         replacement = self.message if self.message is not None else 120
         cases = [(value, None) for value in (0, VALUE, VALUE - 1, VALUE + 1)]
-        if self.original_language is not None:
+        if self.followup:
+            expect("Klaus follow-up block", edited, True)
+            cases.extend([(0, rpg_text.LANGUAGES.index("e")), (VALUE, rpg_text.LANGUAGES.index("e"))])
+        elif self.original_language is not None:
             expect("original script", edited, False)
             cases = [(0, rpg_text.LANGUAGES.index(self.original_language))]
         elif self.message is not None:
@@ -58,14 +66,15 @@ class Home(StoryReplay):
                 b.read(0x55EB, 0x283A, 0)
                 self.presentation(b, (0x550, 0x552, 0x554, 0xA01))
                 alternate = edited and value == VALUE
-                args = (201, replacement if alternate else 52, 0xFFFFFFFF, 0, 1)
+                twice = self.followup and alternate
+                args = (201, replacement if alternate and not twice else 52, 0xFFFFFFFF, 0, 1)
                 if edited:
-                    b.expect(BLOCK + 7, 0x901, KEY)
+                    b.expect(BLOCK + (4 if self.followup else 7), 0x901, KEY)
                     expect("condition call", (CALL + 3, BLOCK) in pairwise(b.ips), True)
                     b.finish(value)
                     b.results = []
                     self.until(b.returned, b.dispatch)
-                    end = BLOCK + (25 if alternate else 32)
+                    end = BLOCK + (19 if twice else 25 if alternate else 32)
                     expect("selected exit", (end, 0x1AFD) in pairwise(b.ips), True)
                     b.pending(CALL, 0x882, *args, entry=BLOCK)
                 else:
@@ -76,7 +85,14 @@ class Home(StoryReplay):
                         self.cpu.mem_write(self.state + 0x3DC + 0x24, struct.pack("<I", 3))
                     text = check_dialogue(b, language, caption=(stem, 201, args[1]))
                     lang = rpg_text.LANGUAGES[language]
-                    if self.interval is not None:
+                    if self.followup:
+                        if twice:
+                            play_caption(b, lang, text, profile_bit=0,
+                                         continuation=(BLOCK + 19, 0x882, 0x1AF0, (201, 120, 0xFFFFFFFF, 0, 1)))
+                            text = check_dialogue(b, language, caption=(stem, 201, 120),
+                                                  return_pc=self.addr["func_ov031_0216bd60"] + 0x258)
+                        play_caption(b, lang, text, profile_bit=0, continuation=(CALL + 3, *HOME.continuation))
+                    elif self.interval is not None:
                         expect("Klaus default interval", self.word(self.state + 0x3DC + 0x28), 3)
                         # English line 52 has 93 glyphs, two line feeds and a terminator.
                         play_caption(b, lang, text, profile_bit=0, interval=self.interval,
@@ -87,6 +103,12 @@ class Home(StoryReplay):
                     elif lang == "s":
                         play_caption(b, lang, text, profile_bit=0, continuation=(CALL + 3, *HOME.continuation))
                     continue
+                if twice:
+                    self.acknowledge(b)
+                    b.ips, b.results = [], []
+                    self.until(b.returned, b.dispatch)
+                    expect("first return", (0x1B15, BLOCK + 19) in pairwise(b.ips), True)
+                    b.pending(BLOCK + 25, 0x882, 201, 120, 0xFFFFFFFF, 0, 1)
                 self.acknowledge(b)
                 self.presentation(b, (0x554, 0xA01), check_return=True)
                 b.expect(0x3BF2, 0x888, 0)
@@ -108,6 +130,11 @@ class Home(StoryReplay):
 
 
 def control(args, files):
+    if args.followup_rom:
+        changed = home_followup(files, args.followup_rom.read_bytes())
+        Home(args.link, changed, followup=True).story_requests("hom01", False)
+        print(f"{args.link} OK: Klaus line 52, then 120 only on equality, original return and story bytes")
+        return
     changed = home_reply(files, args.reply_rom.read_bytes() if args.reply_rom else None)
     for data in (files, changed):
         Home(args.link, data).story_requests("hom01", False)

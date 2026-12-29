@@ -1,5 +1,8 @@
 """Independent checks for the home dialogue preview."""
 
+from unittest.mock import Mock
+
+import check_melonds_race as driver
 import lcfont
 import lz
 import pac
@@ -17,6 +20,50 @@ from PIL import Image
 ])
 def test_plain_row_boundaries(size, expected):
     assert row_advances("s", b"\xf1" * size) == expected
+
+
+def test_followup_needs_both_lines_and_map(monkeypatch):
+    image = Mock(height=384)
+    screen = image.crop.return_value.convert.return_value
+    monkeypatch.setattr(driver, "time", Mock())
+    monkeypatch.setattr(driver, "press", Mock())
+    monkeypatch.setattr(driver, "zlib", Mock(crc32=lambda data: data))
+    area = (6, 136, 188, 183)
+    line = driver.REPLIES["EN"]
+    frames = [
+        {driver.STEPS[0][1]: driver.STEPS[0][2]},
+        {driver.STORY: driver.STEPS[4][2], (55, 197, 196, 211): 0x515D3645},
+        {(153, 11, 245, 48): 0x76C170F0},
+        {area: line[52]},
+        {area: line[52]},  # The first caption can persist after the button press.
+        {area: line[120]},
+        {(153, 11, 245, 97): 0x68CB5AD6, area: 0x8106278A},
+    ]
+
+    def window(root, timeout, inspect, poll_ms):
+        for frame in frames:
+            screen.crop.side_effect = lambda box, frame=frame: Mock(tobytes=lambda: frame.get(box))
+            if inspect(None, None, image):
+                return True
+        return None
+
+    def play():
+        driver.play(None, 1, False, None, None, resume=True, nearby=True, reply=52,
+                    followup=120, confirm_caption="button")
+
+    monkeypatch.setattr(driver, "run_window", window)
+    play()
+    assert [args.args[2] for args in driver.press.call_args_list] == ["A", "A", "Right", "A", "A", "A"]
+    frames[-1][area] = 0
+    with pytest.raises(SystemExit, match="return from Klaus"):
+        play()
+    frames[-1][area] = 0x8106278A
+    frames[-2][area] = line[149]
+    with pytest.raises(SystemExit, match="second Klaus line"):
+        play()
+    frames.pop(-2)
+    with pytest.raises(SystemExit, match="Klaus follow-up"):
+        play()
 
 
 def test_caption_advances():

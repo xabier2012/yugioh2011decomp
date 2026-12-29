@@ -555,10 +555,11 @@ def insert_writes(template: bytes, code: bytes, stream: TextIO, *, messages=Fals
 
 
 def insert_conditions(template: bytes, code: bytes, stream: TextIO, *, added=()) -> bytes:
-    """Choose another listed or newly authored line when a story variable matches."""
+    """Replace a line or add a follow-up when a story variable matches."""
     reader = csv.reader(stream, strict=True)
-    if next(reader, None) != CONDITION_FIELDS:
-        raise ValueError(f"expected CSV header {','.join(CONDITION_FIELDS)}")
+    header = next(reader, None)
+    if header not in (CONDITION_FIELDS, CONDITION_FIELDS + ["mode"]):
+        raise ValueError(f"expected CSV header {','.join(CONDITION_FIELDS)} with optional mode")
     rows = list(reader)
     if not rows:
         return code
@@ -583,9 +584,12 @@ def insert_conditions(template: bytes, code: bytes, stream: TextIO, *, added=())
     result = bytearray(code)
     for line, row in enumerate(rows, 2):
         try:
-            if len(row) != len(CONDITION_FIELDS):
-                raise ValueError("expected six columns")
-            call, speaker, message, key, value, replacement = (int(cell, 0) for cell in row)
+            if len(row) != len(header):
+                raise ValueError("expected six columns" if header == CONDITION_FIELDS else "expected seven columns")
+            mode = "replace" if header == CONDITION_FIELDS else row[-1]
+            if mode not in ("replace", "append"):
+                raise ValueError("expected mode replace or append")
+            call, speaker, message, key, value, replacement = (int(cell, 0) for cell in row[:6])
             if sites.pop(call, None) != (speaker, message):
                 raise ValueError(f"expected an unchanged, non-duplicate message call at {call:#x}")
             if not 0 <= key < 80 or not -32767 <= value <= 32767:
@@ -596,10 +600,22 @@ def insert_conditions(template: bytes, code: bytes, stream: TextIO, *, added=())
         except ValueError as error:
             raise ValueError(f"message_if.csv line {line}: {error}") from error
 
-        # Preserve AX/BX/CX/DX around the getter. Both paths jump to the
-        # original wrapper with the caller's return address still on the stack.
         start = len(result)
         struct.pack_into("<H", result, call + 1, (start - call - 3) & 0xFFFF)
+        if mode == "append":
+            # The getter only changes AX. On equality, call the original line
+            # with AX/CX/DX saved for the second line. Only BX changes.
+            result.extend(struct.pack("<2sHBHBh", b"\x50\xb8", key, 0xE8,
+                                      (getter - start - 7) & 0xFFFF, 0x3D, value))
+            result.extend(b"\x75\x10\x58\x50\x51\x52")  # JNE to +28, or restore AX and save arguments.
+            result.extend(struct.pack("<BH", 0xE8, (target - start - 19) & 0xFFFF))
+            result.extend(b"\x5a\x59\x58")
+            result.extend(struct.pack("<BHBH", 0xBB, replacement, 0xE9, (target - start - 28) & 0xFFFF))
+            result.extend(struct.pack("<2sH", b"\x58\xe9", (target - start - 32) & 0xFFFF))
+            continue
+
+        # Preserve AX/BX/CX/DX around the getter. Both paths jump to the
+        # original wrapper with the caller's return address still on the stack.
         result.extend(struct.pack("<5sHBHBh", b"\x50\x53\x51\x52\xb8", key, 0xE8,
                                   (getter - start - 10) & 0xFFFF, 0x3D, value))
         result.extend(b"\x75\x0a")  # JNE to the original arguments.

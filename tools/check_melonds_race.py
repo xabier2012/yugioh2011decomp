@@ -22,7 +22,7 @@ from check_melonds_exchange import KEYS, NOTICE, STEPS, STORY, YES, press
 from check_melonds_title import FIRMWARE, HEIGHT, WIDTH, run_window
 from check_race_edge import CLEAR, MIRRORED, OBJECTS, check_patch, make_edits
 from check_rpg_paths import Replay
-from check_story_home import home_reply
+from check_story_home import home_followup, home_reply
 from check_story_lines import HOME, WEST, new_reply
 from check_story_race import (
     KEY,
@@ -329,7 +329,7 @@ def tap(user, hwnd, duration=0.13):
         send(0x202, 0)  # WM_LBUTTONUP
 
 
-def play(root, course, moved, seconds, finish, *, save=False, resume=False, reply=None, nearby=False,
+def play(root, course, moved, seconds, finish, *, save=False, resume=False, reply=None, nearby=False, followup=None,
          language="EN", west=103, confirm_caption=None, compare_patch=False, samples=None, caption=None,
          impact_damage=None, object_cooldown=None, start_life=70, own=None, slow=None, launch=False, boost=False, jet=False,
          loaner_side=None):
@@ -495,6 +495,14 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                     tap(user, hwnd)
                     last = time.monotonic()
                 phase = "hold Klaus" if confirm_caption in ("buttons-only", "hold") else "return from Klaus"
+                if followup is not None:
+                    phase = "Klaus follow-up"
+        elif phase == "Klaus follow-up":
+            line = crc((6, 136, 188, 183))
+            if line in replies.values() and line != replies[reply]:
+                expect("second Klaus line", line, replies[followup])
+                advance(0.6)
+                phase = "return from Klaus"
         elif phase == "hold Klaus":
             expect("Klaus after ignored touch", crc((6, 136, 188, 183)), replies[reply])
             if time.monotonic() - last >= 1.5:
@@ -585,6 +593,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
 
 def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *,
           saved_value=None, reply_rom=None, home_value=None, language="EN", west=103, confirm_caption=None,
+          followup=None,
           compare_patch=False, samples=None, caption=None, impact_damage=None, object_cooldown=None, start_life=70, own=None,
           slow=None, launch=False, boost=False, jet=False, loaner_side=None):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
@@ -600,10 +609,12 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
                           unarmored=loaner_side is not None)
         (root / "test.sav").write_bytes(save_data)
         if home_value is not None:
-            reply = 149 if home_value == VALUE else 52
+            reply = 149 if home_value == VALUE and followup is None else 52
             play(root, course, moved, seconds, finish, resume=True, reply=reply, nearby=True,
-                 language=language, confirm_caption=confirm_caption, caption=caption)
-            result = f" and return to map ({confirm_caption})" if confirm_caption else ""
+                 language=language, confirm_caption=confirm_caption, caption=caption, followup=followup)
+            result = f", then {followup}" if followup is not None else ""
+            if confirm_caption:
+                result += f" and return to map ({confirm_caption})"
             print(f"{link} melonDS OK: prepared {language} hom01 save, variable 79 = {home_value:#x}, "
                   f"Klaus line {reply}{result}", flush=True)
             return
@@ -668,6 +679,7 @@ def main():
     edits.add_argument("--victory-rom", type=Path, help="compare saves after two row 120 wins, with and without a write")
     edits.add_argument("--confirm-caption", nargs="?", const="button", choices=("button", "tap", "buttons-only", "hold"),
                        help="dismiss Klaus's line with A, a tap, or A or a hold after an ignored tap")
+    edits.add_argument("--followup-rom", type=Path, help="check a conditional second line and return to the map")
     edits.add_argument("--paced-rom", type=Path, help="check the English speed prefix example and return to the map")
     edits.add_argument("--new-rom", type=Path, help="check the new Klaus line with two prepared home saves")
     edits.add_argument("--reply-rom", type=Path, help="check the two Klaus replies after Save and Continue")
@@ -772,6 +784,12 @@ def main():
         new_reply(WEST, files, args.west_rom.read_bytes())
         check(args.emulator, args.link, base, 1, seconds=180, finish=True)
         check(args.emulator, args.link, args.west_rom, 1, seconds=180, finish=True, west=WEST.first)
+        return
+    if args.followup_rom:
+        home_followup(files, args.followup_rom.read_bytes())
+        for value in (0, VALUE):
+            check(args.emulator, args.link, args.followup_rom, 1, home_value=value, confirm_caption="button",
+                  followup=120 if value == VALUE else None)
         return
     if args.paced_rom:
         paced = replace(HOME, example=HOME.example.replace("Great win!", r"\sp02Great win!"))

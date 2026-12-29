@@ -76,12 +76,13 @@ def localized_reply(scene, files, table, message, rom=None):
     return changed
 
 
-def conditional_reply(scene, files, replacement, rom=None, *, extra=None):
+def conditional_reply(scene, files, replacement, rom=None, *, extra=None, append=False):
     """Build the combined example and reject unrelated NitroFS changes."""
     header = b"call,speaker,message,variable,equals,replacement\n"
     row = (f"{scene.call:#x},{scene.speaker:#x},{scene.original},{scene.variable},"
            f"{scene.equals},{replacement}\n").encode("ascii")
-    changed, source, script = edit_script(files, rom, "message_if.csv", header, header + row,
+    table = header[:-1] + b",mode\n" + row[:-1] + b",append\n" if append else header + row
+    changed, source, script = edit_script(files, rom, "message_if.csv", header, table,
                                           script=f"{scene.stem}.lzws", extra=extra)
     expect("extension", (len(source.code), len(script.code)), (scene.block, scene.block + 32))
     expect("unchanged data and metadata", replace(script, code=source.code) == source, True)
@@ -139,6 +140,7 @@ def preview(scene, replay, description, *, control=None):
     edits = parser.add_mutually_exclusive_group()
     edits.add_argument("--new-rom", type=Path, help="check the new localized line from ninja pac")
     if control:
+        edits.add_argument("--followup-rom", type=Path, help="check the conditional second line at home")
         edits.add_argument("--reply-rom", type=Path, help="check the combined crs01 and hom01 edits from ninja pac")
     parser.add_argument("--table", type=Path, help=f"preview a {scene.stem}_extra.csv row without rebuilding the ROM")
     parser.add_argument("--message", type=int, help=f"row to select with --table (default {scene.first})")
@@ -146,6 +148,8 @@ def preview(scene, replay, description, *, control=None):
     args = parser.parse_args()
     if args.message is not None and not args.table:
         parser.error("--message requires --table")
+    if args.table and getattr(args, "followup_rom", None):
+        parser.error("--table cannot be combined with --followup-rom")
     if args.table and getattr(args, "reply_rom", None):
         parser.error("--table cannot be combined with --reply-rom")
     if not (args.table or args.new_rom) and (args.preview or control is None):

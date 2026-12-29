@@ -507,6 +507,12 @@ in melonDS with `--reply-rom` and the 180-second limit. Both saves
 resume on the same edited ROM. Restore the C condition, time limit,
 `before_message.csv` and `message_if.csv` after testing.
 
+For [two consecutive lines](formats/rpg_ws.md#add-a-conditional-second-line),
+use `--followup-rom build/eur/pac/yugioh2011_eur.nds` with
+`tools/check_story_home.py` and `tools/check_melonds_race.py`.
+The ARM test checks both exits and the English text. The emulator
+uses two prepared saves and checks the return to the map in each.
+
 For [a Latin font change](formats/lcfont.md#preview-a-letter-in-dialogue),
 run `tools/check_story_font.py` on the affected link. Use `--sheet` to
 preview a custom PNG and add `--rom` and `--emulator` to compare the

@@ -742,6 +742,42 @@ def test_bad_condition_rows(row, error):
         ws.insert_conditions(code, code, conditions(row))
 
 
+def test_followup_and_replacement_share_a_script():
+    code = condition_code()
+    table = io.StringIO("call,speaker,message,variable,equals,replacement,mode\n"
+                        "27,219,103,79,-32767,104,append\n42,219,104,0,32767,103,replace\n")
+    edited = ws.insert_conditions(code, code, table)
+    start = len(code)
+    listing = ws.instructions(edited)
+    assert len(edited) == start + 64
+    assert ws.registrations(edited) == ws.registrations(code)
+    assert listing[27].value == start
+    assert listing[42].value == start + 32
+    assert listing[start + 1].value == 79
+    assert listing[start + 4].value == start - 32
+    assert listing[start + 7].value == 0x8001
+    assert listing[start + 10].value == start + 28
+    assert listing[start + 16].text == "call target16"
+    assert listing[start + 22].value == 104
+    for offset in (16, 25, 29):
+        assert listing[start + offset].value == 0xBB
+    legacy = ws.insert_conditions(code, code, conditions("27,219,103,79,-32767,104\n42,219,104,0,32767,103"))
+    assert edited[start + 32:] == legacy[start + 32:]
+
+
+@pytest.mark.parametrize("row, error", [
+    ("27,219,103,79,1,104", "seven columns"),
+    ("27,219,103,79,1,104,after", "mode"),
+    ("27,219,103,79,1,105,append", "same speaker"),
+    ("27,219,103,79,1,104,append\n27,219,103,79,1,104,replace", "duplicate"),
+])
+def test_bad_followup(row, error):
+    code = condition_code()
+    table = io.StringIO("call,speaker,message,variable,equals,replacement,mode\n" + row)
+    with pytest.raises(ValueError, match=error):
+        ws.insert_conditions(code, code, table)
+
+
 def test_condition_conflicts():
     code = condition_code()
     row = "27,219,103,79,1,104"

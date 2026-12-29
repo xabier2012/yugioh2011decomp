@@ -305,7 +305,8 @@ def check_caption_end(language: str, block: bytes) -> None:
 
 
 def build_files(
-    language: str, template: bytes, lines: Iterable[str], *, system: bool = False
+    language: str, template: bytes, lines: Iterable[str], *, system: bool = False,
+    offer: tuple[str, int] | None = None,
 ) -> tuple[bytes, bytes]:
     # The ordinary reader clears 256 bytes. Some system strings already
     # exceed that size, so preserve those slots without permitting growth.
@@ -327,6 +328,11 @@ def build_files(
             limit = max(NAME_SIZE, sizes[i]) if i in (4011, 4019) else NAME_SIZE
             if len(blocks[i].rstrip(b"\0")) + 1 > limit:
                 raise ValueError(f"{language}, system name {i} exceeds {limit - 1} encoded bytes")
+    if offer is not None:
+        import rpg_price
+
+        group, amount = offer
+        rpg_price.set_quote(blocks, group, language, amount, BUFFER_SIZE)
     return pack_blocks(blocks)
 
 
@@ -354,18 +360,27 @@ def export(source: Path, output: Path, language: str | None = None) -> None:
             stream.write("\n".join(lines) + "\n")
 
 
-def build(source: Path, template: Path, output: Path, *, extra: Path | None = None) -> None:
+def build(source: Path, template: Path, output: Path, *, extra: Path | None = None,
+          price: Path | None = None) -> None:
     idx, txt, lang = filenames(source)
     if template.name != idx:
         raise ValueError(f"expected template {idx} for {source}")
     paths = [output / idx, output / txt]
     for path in paths:
-        if path.exists() and any(path.samefile(p) for p in (source, template, extra) if p is not None):
+        if path.exists() and any(path.samefile(p) for p in (source, template, extra, price) if p is not None):
             raise ValueError(f"output would overwrite an input: {path}")
     try:
+        offer = None
+        if price is not None:
+            import rpg_price
+
+            group = idx.split("_")[0]
+            amount = rpg_price.read_price(price, group)
+            if amount is not None:
+                offer = group, amount
         with source.open(encoding="utf-8-sig") as stream:
             files = build_files(
-                lang, template.read_bytes(), stream, system=idx.startswith("system_")
+                lang, template.read_bytes(), stream, system=idx.startswith("system_"), offer=offer
             )
         if extra is not None:
             index, data = files
@@ -398,12 +413,13 @@ def main() -> None:
     writer.add_argument("source", type=Path)
     writer.add_argument("template", type=Path)
     writer.add_argument("output", type=Path)
+    writer.add_argument("--price", type=Path, help="price.csv shared with the offer script")
     writer.add_argument("--extra-lines", "--home-lines", type=Path, help="append localized hom01 or crs01 lines")
     args = parser.parse_args()
     if args.command == "export":
         export(args.source, args.output, args.language)
     else:
-        build(args.source, args.template, args.output, extra=args.extra_lines)
+        build(args.source, args.template, args.output, extra=args.extra_lines, price=args.price)
 
 
 if __name__ == "__main__":

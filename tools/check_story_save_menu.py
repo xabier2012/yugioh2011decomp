@@ -232,17 +232,20 @@ def main():
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--rom", type=Path, help="script source, defaults to the first build")
     parser.add_argument("--all-languages", action="store_true", help="repeat the save actions in all seven languages")
+    parser.add_argument("--script", choices=ACTIONS, help="check only one save prompt and its purchases")
     args = parser.parse_args()
+    stems = [args.script] if args.script else ACTIONS
     languages = LANGUAGES if args.all_languages else ("e",)
     rom = args.rom or args.links[0] / "yugioh2011_eur.nds"
     files = pac.nitrofs_files(rom.read_bytes())
     for link in args.links:
         replay = SaveMenu(link, files, languages)
-        for stem in ACTIONS:
+        for stem in stems:
             replay.story_requests(stem, False)
-        n = len(languages)
-        print(f"{link} save menus OK: {12 * n} purchases, {10 * n} exits, {5 * n} saves and normal loads, "
-              f"{15 * n} save prompts, 20 actors and 4 model matrices per save")
+        n = len(languages) * len(stems)
+        purchases = 3 * len(languages) * sum(ACTIONS[stem][2] is not None for stem in stems)
+        print(f"{link} save menus OK: {purchases} purchases, {2 * n} exits, {n} saves and normal loads, "
+              f"{3 * n} save prompts, 20 actors and 4 model matrices per save")
 
 
 if __name__ == "__main__":

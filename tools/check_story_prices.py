@@ -97,16 +97,17 @@ class PriceReplay(StoryReplay):
                             accept_offer(branch, stem, call, menu, lang)
                         payment(branch, stem, site, price, initial, resume=RESUME)
 
-    def verify(self, root):
+    def verify(self, root, stems=PAYMENTS):
         self.cpu.mem_map(0x06000000, 0x20000)
         self.quoted = self.exits = 0
-        for stem in PAYMENTS:
+        for stem in stems:
             self.story_requests(stem, False)
         branch = self.branches
-        check("offer script returns", branch.local_captions, 252)
-        check("offer payments", branch.dp_paid, 126)
-        check("offer refusals", branch.dp_refused, 126)
-        check("alternate menu returns", self.exits, 126)
+        cases = sum(len(PAYMENTS[stem]) for stem in stems) * len(LANGUAGES) * 2
+        check("offer script returns", branch.local_captions, cases * 2)
+        check("offer payments", branch.dp_paid, cases)
+        check("offer refusals", branch.dp_refused, cases)
+        check("alternate menu returns", self.exits, cases)
         print(f"{root} DP offers OK: {self.quoted} prices, {branch.local_captions - self.quoted} blank, "
               f"{branch.dp_paid} payments, {branch.dp_refused} refusals, {self.exits} menu exits, "
               f"{branch.local_captions + self.exits} rendered choices")
@@ -116,11 +117,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("roots", type=Path, nargs="+", help="linked builds to check")
     parser.add_argument("--rom", type=Path, help="script and text source, defaults to the first build")
+    parser.add_argument("--script", choices=PAYMENTS, help="check only one offer script")
     args = parser.parse_args()
     rom = args.rom or args.roots[0] / "yugioh2011_eur.nds"
     files = pac.nitrofs_files(rom.read_bytes())
     for root in args.roots:
-        PriceReplay(root, files).verify(root)
+        PriceReplay(root, files).verify(root, [args.script] if args.script else PAYMENTS)
 
 
 if __name__ == "__main__":

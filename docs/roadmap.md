@@ -776,6 +776,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     follows the repeat bonus through 0x601 and checks nine payment
     sites. The [price replay](formats/rpg_ws.md#prices-in-dialogue) follows
     all nine from the caption to payment or refusal in seven languages.
+    [One price per script](formats/rpg_ws.md#change-a-price-in-one-place)
+    now updates the comparison, debit and localized offer together.
+    The English offer in `bik01` reaches the purchase menu in melonDS.
     All 378 choices per link check rendered labels, key presses and
     touch input. [Edited English and Korean labels](formats/rpg_text.md#purchase-menu-labels)
     also reach the purchase menu. The [cursor replay](formats/rpg_ws.md#purchase-menu-cursor)

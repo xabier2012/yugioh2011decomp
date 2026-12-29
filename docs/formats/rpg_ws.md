@@ -3001,7 +3001,9 @@ and 0x980 (199) and supplies zero returns for both. It then runs the
 deduction and stops at 0xA01 (45 in `bar01`, 90 elsewhere). In each
 of 19 builds the test observed 27 payments and 18 refusals.
 
-**Edit a price.** In the [exported code.csv](#edit-script-operands-and-data)
+For a synchronized edit, [set the price in one place](#change-a-price-in-one-place).
+
+**Manual operands.** In the [exported code.csv](#edit-script-operands-and-data)
 for `bik01.lzws`, change the value of `mov ax, imm16` at 0x38A7 from
 0x32 to 0x4B and at 0x38C3 from 0xFFCE to 0xFFB5. Leave BX at 0 and
 0xFFFF respectively. The two pairs now encode 75 and −75. For any
@@ -3015,6 +3017,59 @@ deductions from the rebuilt PAC. In `bik01` the test rejected a zero
 price, an inconsistent comparison or deduction and a wrong upper
 halfword on either operand. Restoring the CSVs reproduced all five
 compressed scripts and the entire 194-member PAC.
+
+##### Change a price in one place
+
+To charge 75 DP for Lagoon Noula's reading, start from the original
+[script export](#edit-script-operands-and-data) and [message export](rpg_text.md#edit-a-message).
+Copy `RPG_SCRIPT_J/bik01.lzws/` with its parent directory into
+`extract/eur_pac/offer/` and the seven `bik01_*.jsonl` files into
+`extract/eur_pac/offer_text/`. Keep the original prices in those files.
+Add `extract/eur_pac/offer/RPG_SCRIPT_J/bik01.lzws/price.csv` with
+these two lines.
+
+```csv
+dp
+75
+```
+
+```sh
+python tools/configure.py eur --rpg-ws extract/eur_pac/offer --rpg-text extract/eur_pac/offer_text
+ninja pac
+python tools/check_story_prices.py build/eur --script bik01 --rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_story_save_menu.py build/eur --script bik01 --rom build/eur/pac/yugioh2011_eur.nds
+```
+
+Change just the number and rerun `ninja pac`. Use a decimal integer
+from 1 to 65535. To restore the original price, keep only the `dp`
+header and run `ninja pac-sha1` with no other edits. Rerun configure
+when adding or removing a table.
+
+Each of `bik01`, `bik02`, `car01`, `car02` and `bar01` can have its
+own table. All five hints in `bar01` use the same local message and
+change together. The [writer](../../tools/rpg_price.py) checks the
+speaker, message, original comparison and debit instructions at each
+site. It replaces the price in each [localized quote](#prices-in-dialogue)
+while keeping full-width digits and surrounding text. The empty
+Korean hint stays empty. Conflicting price edits in `code.csv` or the
+message text fail the build. Check line wrapping for longer amounts.
+
+For the 75 DP example, only the compressed script and the seven
+message bodies changed. The ARM checks exercise both profile settings
+in seven languages, a 74 DP refusal, an exact payment and both menu
+exits. The save replay starts with 100 DP, pays 75 and reads back
+25 from a simulated cartridge. It supplies scene results and actor
+data. In a separate replay, the five scripts used 125, 75, 1, 32768
+and 65535 DP in the order `bar01`, `bik01`, `bik02`, `car01`, `car02`.
+
+On Windows, compare the two English captions on temporary saves.
+Both runs open the purchase menu with 100 DP. The emulator stops
+before payment.
+
+```sh
+python tools/check_melonds_offer.py C:/tools/melonDS.exe build/eur
+python tools/check_melonds_offer.py C:/tools/melonDS.exe build/eur --rom build/eur/pac/yugioh2011_eur.nds --price 75
+```
 
 ##### Prices in dialogue
 
@@ -3031,7 +3086,8 @@ text accurate. Each of the other four scripts has its own table.
 | `car01` | 152 | 55 | 0x37A2 | 0x37D3 |
 | `car02` | 154 | 40 | 0x39C8 | 0x39F9 |
 
-**Verify a price edit.** Export the [scripts](#edit-script-operands-and-data)
+**Verify a manual edit.** Leave `price.csv` absent or header-only.
+Export the [scripts](#edit-script-operands-and-data)
 and [RPG messages](rpg_text.md#edit-a-message). Copy just the exported
 `RPG_SCRIPT_J/bik01.lzws/` directory, keeping its parent name, into
 `extract/eur_pac/offer/`. Put the seven `bik01_*.jsonl` files in

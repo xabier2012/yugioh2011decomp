@@ -87,6 +87,7 @@ import name_filter
 import ninja_syntax
 import pac
 import pack_text
+import rpg_price
 import rpg_text
 import talk
 import tutorial_text
@@ -293,6 +294,17 @@ if args.rpg_text:
                 if f"{group}_idx_{language}.bin" not in rpg_sources:
                     parser.error(f"{extra} requires {group}_{language}.jsonl")
             extra_lines[group] = extra.as_posix()
+
+offer_prices = {}
+if args.rpg_ws:
+    for price in args.rpg_ws.rglob("price.csv"):
+        group = price.parent.stem
+        if group not in rpg_price.OFFERS or price != args.rpg_ws / "RPG_SCRIPT_J" / f"{group}.lzws" / "price.csv":
+            parser.error(f"unsupported story price table {price}")
+        for language in rpg_text.LANGUAGES:
+            if f"{group}_idx_{language}.bin" not in rpg_sources:
+                parser.error(f"{price} requires --rpg-text with {group}_{language}.jsonl")
+        offer_prices[group] = price.as_posix()
 
 # Single-member editors with a template and one input per output.
 member_editors = []
@@ -635,7 +647,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("question", "$python tools/ydq.py build $in $out", description="QUESTION $out")
     n.rule("tutorial_text", "$python tools/tutorial_text.py build $language $in $out", description="TUTORIAL TEXT $language")
     n.rule("tutorial_cmd", "$python tools/tutorial_cmd.py build $in $out", description="TUTORIAL COMMANDS $out")
-    n.rule("rpg_text", "$python tools/rpg_text.py build $in $directory $extra_lines", description="RPG TEXT $out")
+    n.rule("rpg_text", "$python tools/rpg_text.py build $in $directory $extra_lines $price", description="RPG TEXT $out")
     n.rule("game_text", "$python tools/game_text.py build $in $bin2 $directory", description="GAME TEXT $out")
     n.rule("pack_text", "$python tools/pack_text.py build $language $in $directory", description="PACK TEXT $language")
     n.rule("talk", "$python tools/talk.py build $language $in $directory", description="TALK $language")
@@ -655,7 +667,7 @@ def write_rules(n: ninja_syntax.Writer, project: Project) -> None:
     n.rule("race_gimmick", "$python tools/race_gimmick.py build $in $out", description="GIMMICK $out")
     n.rule("pack_pac", "$python tools/pac.py pack $in $directory $out $options", description="PACK $out")
     n.rule("narc", "$python tools/narc.py build $in $out", description="NARC $out")
-    n.rule("rpg_ws", "$python tools/rpg_ws.py build $in $out $extra_lines $prize_ids", description="RPG SCRIPT $out")
+    n.rule("rpg_ws", "$python tools/rpg_ws.py build $in $out $extra_lines $prize_ids $price", description="RPG SCRIPT $out")
     n.rule("rpg_refs", "$python tools/rpg_refs.py $in --base $baserom --csv $out --replace",
            description="RPG REFERENCES $out")
     n.rule("pack_lz", "$python tools/pac.py pack $in $directory $out $options --raw-list $out.rsp",
@@ -870,7 +882,11 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
             texts[txt] = (folder / txt).as_posix()
             deps = ["tools/rpg_text.py", "tools/message_text.py", "tools/card_text.py", "tools/card_prop.py"]
             variables = {"directory": folder.as_posix()}
-            extra = extra_lines.get(idx.split("_")[0])
+            group = idx.split("_")[0]
+            if group in offer_prices:
+                deps.extend([offer_prices[group], "tools/rpg_price.py"])
+                variables["price"] = f'--price "{offer_prices[group]}"'
+            extra = extra_lines.get(group)
             if extra:
                 deps.append(extra)
                 variables["extra_lines"] = f'--extra-lines "{extra}"'
@@ -1082,6 +1098,11 @@ def write_pac_build(n: ninja_syntax.Writer, project: Project, files: dict[str, b
                         if prizes.is_file():
                             sources.extend([prizes.as_posix(), ids.as_posix(), "tools/card_prop.py"])
                             script_options["prize_ids"] = f'--card-ids "{ids.as_posix()}"'
+                        if folder.stem in offer_prices:
+                            price = offer_prices[folder.stem]
+                            sources.extend([price, "tools/rpg_price.py", "tools/message_text.py",
+                                            "tools/card_text.py", "tools/card_prop.py"])
+                            script_options["price"] = f'--price "{price}"'
                         extra = extra_lines.get(folder.stem)
                         if extra:
                             sources.extend([extra, "tools/rpg_text.py", "tools/message_text.py",
@@ -1301,7 +1322,7 @@ def main() -> int:
             "tools/opponents.py", "tools/battle_effect.py", "tools/deck_diagnosis.py", "tools/monbattle_index.py",
             "tools/card_picture.py", "tools/card_picture64.py", "tools/tutorial_text.py", "tools/race_road.py",
             "tools/race_gimmick.py", "tools/rpg_font.py", "tools/deck_index.py", "tools/name_filter.py",
-            "tools/message_text.py", "tools/rpg_text.py", "tools/game_text.py", "tools/pack_text.py", "tools/talk.py",
+            "tools/message_text.py", "tools/rpg_text.py", "tools/rpg_price.py", "tools/game_text.py", "tools/pack_text.py", "tools/talk.py",
             DSD, *project.dsd_configs()
         ])
         n.newline()

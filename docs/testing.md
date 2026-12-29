@@ -39,6 +39,13 @@ listed script directly, for example
 [edit-specific flags](shift.md#change-the-fossil-dig-level-limit) when
 testing a modified build. The ordinary shop job uses the original turn
 selection. Use the fixed-deal shop test to compare the first spell.
+For a [story price edit](formats/rpg_ws.md#change-a-price-in-one-place),
+use `--script bik01` or the affected script in `check_story_prices.py`
+and `check_story_save_menu.py` with `--rom` pointing to the rebuilt PAC ROM.
+The save test covers a separate save prompt in `bar01` and purchases
+followed by a save prompt in the other four scripts. For Lagoon Noula,
+`check_melonds_offer.py` checks the English quote and the menu balance.
+
 For [overlay 42](formats/rpg_ws.md#change-the-memory-game-level-and-hints),
 run `check_memory_game.py` on the affected link. Use `check_melonds_shop.py`
 with `--after-win memory` to check the stars after a win against Salida.

@@ -1084,7 +1084,7 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
 
 
 def build(template: Path, folder: Path, output: Path, *, extra: Path | None = None,
-          card_ids: Path | None = None) -> None:
+          card_ids: Path | None = None, price: Path | None = None) -> None:
     listing = folder / "code.csv"
     binary = folder / "data.bin"
     paths = folder / "paths.csv"
@@ -1099,6 +1099,8 @@ def build(template: Path, folder: Path, output: Path, *, extra: Path | None = No
     prizes = folder / "memory_prizes.csv"
     inputs = (template, listing, binary, paths, label, backgrounds, writes, messages, conditions, courses, limits,
               shop, prizes)
+    if price is not None:
+        inputs += (price,)
     if card_ids is not None:
         inputs += (card_ids,)
     added = ()
@@ -1147,6 +1149,12 @@ def build(template: Path, folder: Path, output: Path, *, extra: Path | None = No
     if conditions.exists():
         with conditions.open(encoding="utf-8-sig", newline="") as stream:
             code = insert_conditions(script.code, code, stream, added=added)
+    if price is not None:
+        import rpg_price
+
+        amount = rpg_price.read_price(price, template.stem)
+        if amount is not None:
+            code = rpg_price.set_price(code, template.stem, amount)
     blob = Script(script.source, script.unk_34, code, data).pack()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(blob)
@@ -1193,6 +1201,7 @@ def main() -> None:
     writer.add_argument("folder", type=Path)
     writer.add_argument("output", type=Path)
     writer.add_argument("--extra-lines", "--home-lines", type=Path, help="allow new hom01 or crs01 messages")
+    writer.add_argument("--price", type=Path, help="price.csv shared with the localized offer")
     writer.add_argument("--card-ids", type=Path, help="card_intid.bin for validating memory prizes")
     args = parser.parse_args()
     if args.command == "registrations":
@@ -1217,7 +1226,8 @@ def main() -> None:
         export(args.source, args.output, paths_only=args.paths_only, labels_only=args.labels_only,
                backgrounds_only=args.backgrounds_only)
     else:
-        build(args.template, args.folder, args.output, extra=args.extra_lines, card_ids=args.card_ids)
+        build(args.template, args.folder, args.output, extra=args.extra_lines, card_ids=args.card_ids,
+              price=args.price)
 
 
 if __name__ == "__main__":

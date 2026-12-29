@@ -2106,6 +2106,28 @@ Moving the entire overlay leaves these relative calls unchanged.
 Testing internal growth is necessary to expose this failure. Other
 decisions can still reach unrecorded calls.
 
+### Effect mode calls in overlay 5
+
+The two entries at 0x023108D8 and 0x02310904 occupy 64 bytes.
+The preceding function returns at 0x023108D4 followed by padding.
+The second entry tail-calls the first through the literal at 0x02310914.
+There are no incoming short branches or calls into the middle of the unit.
+
+Decode the Thumb BL pairs in the original overlay at halfword offsets.
+Add the missing `thumb_call` records to `overlays/ov005/relocs.txt` with
+owner `overlay(5)`. The first entry needed 16 of its 20 calls and the
+second needed 45 of its 57. [The shift check](../tools/check_shift.py)
+requires every original record, even when both ends move together.
+
+Growing the unit in place broke the opening duel. In a mod link,
+[move this unit](../tools/link_layout.py) to the end of the overlay's
+code when its size changes. Reserve its original span to preserve
+other relative calls. The [hand condition](shift.md#wait-for-future-fusion-in-the-same-hand)
+adds 44 bytes to the unit. Its entries move to 0x023914B8 and
+0x023914E4, and the rule tables move by 108 bytes.
+[The deal check](../tools/check_salida.py) decodes all 77 linked
+calls and checks 42 callback pointers against the new entry points.
+
 ### Download priority in overlay 5
 
 The [optional priority for one download](formats/save.md#give-one-downloaded-opponent-an-extra-priority-card)

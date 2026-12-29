@@ -20,19 +20,25 @@ LAYOUT = """        OV003_TEXT_START = .;
         . = ALIGN(4);
         OV003_TEXT_END = .;
         OV003_RODATA_START = .;
+        OV005_TEXT_START = .;
+        duel_ai_effect_mode.o(.text)
+        ai.o(.text)
+        . = ALIGN(4);
+        OV005_TEXT_END = .;
 """
 
 
 @pytest.mark.parametrize("name", MOVABLE_TEXT)
 def test_resized_duel_text(name):
-    _, size = MOVABLE_TEXT[name]
+    module, size = MOVABLE_TEXT[name]
+    anchor = "original.o" if module == "OV003" else "ai.o"
     assert move_resized_text(LAYOUT, name, size) == LAYOUT
     selector = f"{name}(.text)"
     for change in (-4, 24):
         linked = move_resized_text(LAYOUT, name, size + change)
         assert linked.count(selector) == 1
-        assert linked.index(f". = . + {size};") < linked.index("original.o")
-        assert linked.index("original.o") < linked.index(selector) < linked.index("OV003_TEXT_END")
+        assert linked.index(f". = . + {size};") < linked.index(anchor)
+        assert linked.index(anchor) < linked.index(selector) < linked.index(f"{module}_TEXT_END")
     with pytest.raises(ValueError):
         move_resized_text(LAYOUT, name, 0)
     with pytest.raises(ValueError):
@@ -50,8 +56,11 @@ def test_combined_growth_preserves_code_order():
     linked = LAYOUT
     for name, (_, size) in MOVABLE_TEXT.items():
         linked = move_resized_text(linked, name, size + 16)
-    before, after = linked.split("original.o(.text)")
-    assert before.count(". = . +") == len(MOVABLE_TEXT)
-    assert [line.strip() for line in after.splitlines() if ".o(" in line] == [
-        f"{name}(.text)" for name in MOVABLE_TEXT
-    ]
+    for module, anchor in (("OV003", "original.o"), ("OV005", "ai.o")):
+        body = linked.split(f"{module}_TEXT_START")[1].split(f"{module}_TEXT_END")[0]
+        before, after = body.split(f"{anchor}(.text)")
+        names = [name for name, (owner, _) in MOVABLE_TEXT.items() if owner == module]
+        assert before.count(". = . +") == len(names)
+        assert [line.strip() for line in after.splitlines() if ".o(" in line] == [
+            f"{name}(.text)" for name in names
+        ]

@@ -24,6 +24,7 @@ from check_fusion_choice import (
 from check_fusion_reply import TRUNADE, check_reply, reply_files
 from check_future_fusion import PROMPT, check_ai_placement, check_summon
 from check_last_turn import answer_prompt, instance
+from check_shift import destination, overlays, word
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
 
@@ -131,31 +132,81 @@ def check_turtle(duel):
     expect("Turtle flags", seen, [(side, 0, 0), (side, 1, 0), (side, 0, 1)])
 
 
-def check_modes(duel):
+def check_effect_calls(root, rom, addr):
+    """Check all direct calls and callback pointers when the unit moves to the end of code."""
+    original = Path("extract/eur/arm9_overlays/ov005.bin").read_bytes()
+    image = (root / "build/arm9_ov005.bin").read_bytes()
+    start = overlays(rom)["ov005"][1]
+    delta = start - 0x022C5900
+    targets = {0x023108D8: addr["DuelAI_EvaluateEffectMode"], 0x02310904: addr["DuelAI_CheckEffectMode"]}
+    expect("resized effect unit", tuple(targets.values()), (0x023914B8 + delta, 0x023914E4 + delta))
+    growth = addr["gDuelAIMainRules"] - (0x023945DC + delta)
+    expect("effect code growth", growth, 108)
+    calls = dict.fromkeys(targets, 0)
+    pointers = 0
+    for offset in range(0, len(original) - 3, 2):
+        pair = word(original, offset)
+        site = start + offset
+        if pair == 0x02310905:
+            # Callback tables move with the read-only data after the code.
+            expect(f"effect pointer at {site + growth:#x}", word(image, offset + growth), targets[pair - 1] | 1)
+            pointers += 1
+        if pair & 0xF800F800 != 0xF800F000:
+            continue
+        target = destination("thumb_call", site - delta, pair)
+        if target in targets:
+            linked = word(image, offset)
+            expect(f"effect BL at {site:#x}", linked & 0xF800F800, 0xF800F000)
+            expect(f"effect call at {site:#x}", destination("thumb_call", site, linked), targets[target])
+            calls[target] += 1
+    expect("effect calls", calls, {0x023108D8: 20, 0x02310904: 57})
+    expect("effect callback pointers", pointers, 42)
+
+
+def check_modes(duel, wait_for_fusion):
     """Probe the call boundary separately, after the real activation."""
     seen = []
     card = RETURN - 0x100
     arg = card + 0x40
+    out = RETURN - 0x300
+    run = "DuelAI_RunEffectCheck"
+
+    # Mode 39 finishes on the first step. Both optional snapshots start clear.
+    for first, second in ((out, 0), (0, out + 0x24), (out, out + 0x24)):
+        duel.cpu.mem_write(out - 1, b"\xCC" * 0x122)
+        expect("declined effect", duel.call(run, 1, 39, 5328, 17, 0, first, second), 0)
+        expected = bytes(0x24) if first else b"\xCC" * 0x24
+        expected += bytes(0xFC) if second else b"\xCC" * 0xFC
+        expect("optional snapshots", duel.cpu.mem_read(out - 1, 0x122), b"\xCC" + expected + b"\xCC")
 
     def observe(cpu, pc, size, name):
         seen.append((name, *(cpu.reg_read(reg) for reg in ARGS)))
         cpu.reg_write(ARGS[0], 17 if name == "DuelAI_GetEffectArgument" else 23)
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    for name in ("DuelAI_GetEffectArgument", "func_ov005_023685b0"):
+    for name in ("DuelAI_GetEffectArgument", run):
         pc = duel.addr[name]
         duel.cpu.hook_add(UC_HOOK_CODE, observe, name, begin=pc, end=pc)
-    for cid, flip in ((5328, 0), (8978, 1)):
-        duel.cpu.mem_write(card, struct.pack("<HBB2xB29x", cid, 1, 11, flip))
-        for mode in (0, 5, 6, 7, 39, 16383):
+
+    # Only side 1 has Future Fusion, in slot zero. The lookup uses the
+    # hand owner, while evaluation still uses the possibly flipped side.
+    for side, cid in enumerate((5328, 6782)):
+        player = duel.players + side * 0xB3C
+        duel.store(player + 12, 1)
+        duel.store(player + 0x124, cid)
+    for side, zone, cid in ((1, 11, 5328), (0, 11, 5328), (1, 10, 5328), (1, 11, 8978)):
+        for flip in (0, 1):
+            duel.cpu.mem_write(card, struct.pack("<HBB2xB29x", cid, side, zone, flip))
+            for mode in (0, 1, 5, 6, 7, 39, 16383):
+                seen.clear()
+                expect("forwarded result", duel.call("DuelAI_CheckEffectMode", card, 0, mode), 23)
+                expect("default argument", [entry[:2] for entry in seen[:-1]], [("DuelAI_GetEffectArgument", card)])
+                skip = wait_for_fusion and (side, zone, cid, mode) == (1, 11, 5328, 0)
+                expect("effective mode", seen[-1], (run, side ^ flip, 39 if skip else max(6, mode), cid, 17))
             seen.clear()
-            expect("forwarded result", duel.call("DuelAI_CheckEffectMode", card, 0, mode), 23)
-            expect("default argument", [entry[:2] for entry in seen[:-1]], [("DuelAI_GetEffectArgument", card)])
-            expect("effective mode", seen[-1], ("func_ov005_023685b0", 1 ^ flip, max(6, mode), cid, 17))
-        seen.clear()
-        duel.store(arg, 42)
-        expect("explicit argument", duel.call("DuelAI_EvaluateEffectMode", card, 5, arg), 23)
-        expect("no lookup or clamp", seen, [("func_ov005_023685b0", 1 ^ flip, 5, cid, 42)])
+            duel.store(arg, 42)
+            expect("explicit argument", duel.call("DuelAI_EvaluateEffectMode", card, 5, arg), 23)
+            expect("no lookup or clamp", seen, [(run, side ^ flip, 5, cid, 42)])
 
 
 def check_fusion(duel):
@@ -207,7 +258,7 @@ def check_fusion(duel):
         expect("fusion cursor", duel.cpu.mem_read(cursor + 6, 2), struct.pack("<H", after))
 
 
-def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, mode=0, fusion_first=False,
+def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, mode=0, fusion_first=False, wait_for_fusion=False,
                      first_material=5503, mixed=False, prefer_dragon=False, missing=False, summon_turn=None,
                      cancel=False, reply=None, ai_placement=False):
     _, recorder, decks = prepare_encounter(root, files, SALIDA, stem, first=1, seed=SEED)
@@ -216,6 +267,8 @@ def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, m
     # The first action is three bytes after both variable-length deck records.
     cursor = 0x240 + sum(lengths) + 3
     duel = Decision(root, rom, recorder, extra=cursor - 0x2C8)
+    if wait_for_fusion:
+        check_effect_calls(root, rom, duel.addr)
     expect("story controllers", (duel.word(duel.modes), duel.word(duel.modes + 4)), (0, 1))
     duel.play(decks, 0, first=1, seed=SEED, expired=False)
     events = duel.advance(64)
@@ -238,12 +291,13 @@ def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, m
     events += duel.advance(tick)
     choice = (1, 11, slot, 3)
     expect("first hand decision", [row[1] for row in duel.trace if row[0] == ANSWER], [DRAW, choice])
-    spells = [5328, 6782] if mode == 39 else [cid]
+    decline = mode == 39 or wait_for_fusion
+    spells = [5328, 6782] if decline else [cid]
     expect("evaluated spells", [row for row in duel.trace if row[0] == "evaluate"],
            [("evaluate", spell, 2) for spell in spells])
     if stem == SALIDA.stem:
         callbacks = [("callback", 6782 if fusion_first else 5328, 40)]
-        if mode == 39:
+        if decline:
             callbacks.append(("callback", 6782, 84))
         expect("main rules in order", [row for row in duel.trace if row[0] == "callback"], callbacks)
     end = duel.word(duel.game + 0x1C78)
@@ -269,7 +323,7 @@ def check_activation(root, rom, files, stem, hand, slot, tick, packed_size, *, m
                     check_summon(duel, prefer_dragon and not missing, 5 if missing else summon_turn, cancel=cancel)
         check_turtle(duel)
         check_materials(duel, first_material)
-        check_modes(duel)
+        check_modes(duel, wait_for_fusion)
         check_fusion(duel)
 
 
@@ -279,6 +333,7 @@ def main():
     parser.add_argument("--rom", type=Path, help="PAC build with only row 23 redirected to Rossi")
     edit = parser.add_mutually_exclusive_group()
     edit.add_argument("--mode", type=int, choices=(0, 6, 39), default=0, help="expected Reinforcement rule mode")
+    edit.add_argument("--wait-for-fusion", action="store_true", help="decline Reinforcement with Future Fusion in hand")
     edit.add_argument("--fusion-first", action="store_true", help="expect main rules 40 and 84 swapped")
     parser.add_argument("--dark-blade", action="store_true", help="expect Dark Blade in place of Queen's Knight")
     deck = parser.add_mutually_exclusive_group()
@@ -304,12 +359,13 @@ def main():
         parser.error("the deck edit requires --fusion-first without --rom or --dark-blade")
     if args.prefer_dragon and not args.fusion_rom:
         parser.error("--prefer-dragon requires --fusion-rom")
-    if args.dark_blade and not (args.fusion_first or args.mode == 39):
-        parser.error("--dark-blade requires --fusion-first or --mode 39")
+    decline = args.mode == 39 or args.wait_for_fusion
+    if args.dark_blade and not (args.fusion_first or decline):
+        parser.error("--dark-blade requires --fusion-first, --mode 39 or --wait-for-fusion")
     rom = (args.link / "yugioh2011_eur.nds").read_bytes()
     files = pac.nitrofs_files(rom)
-    slot = 0 if args.fusion_first or args.mode == 39 else 1
-    tick = 86 if args.mode == 39 else 85
+    slot = 0 if args.fusion_first or decline else 1
+    tick = 86 if decline else 85
     hand = (6782, 5328, 5323, 5503, 5323, 5799)
     if args.reply_rom:
         files, draw = reply_files(files, rom, args.reply_rom)
@@ -351,7 +407,8 @@ def main():
                              summon_turn=args.summon_turn, cancel=cancel)
     else:
         check_activation(args.link, rom, files, SALIDA.stem, hand, slot, tick, 69, mode=args.mode,
-                         fusion_first=args.fusion_first, first_material=5581 if args.dark_blade else 5503)
+                         fusion_first=args.fusion_first, wait_for_fusion=args.wait_for_fusion,
+                         first_material=5581 if args.dark_blade else 5503)
     check_activation(args.link, rom, changed, ROSSI, (7425, 5355, 5355, 5537, 4965, 6642), 3, 76, 68)
     if args.fusion_rom:
         target = "Dark Blade the Dragon Knight" if args.prefer_dragon else "Arcana Knight Joker"
@@ -362,7 +419,7 @@ def main():
     elif slot == 0:
         print("Arcana Knight Joker OK: three cards sent, top", "King's Knight" if args.dark_blade else "Queen's Knight")
     spell = "Future Fusion" if slot == 0 else "Reinforcement of the Army"
-    print(f"{args.link} OK: Salida Noula, seed 201, mode {args.mode}, {spell} on update {tick + 14}, "
+    print(f"{args.link} OK: Salida Noula, seed 201, row mode {args.mode}, {spell} on update {tick + 14}, "
           "Rossi control Terraforming, same player hand")
 
 

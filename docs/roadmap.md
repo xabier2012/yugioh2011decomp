@@ -31,6 +31,9 @@ matching slot in C changes the first activation with the same deal.
 The [main rule list](code_progress.md#ai-rule-lists) now links from C.
 [Changing one effect mode](shift.md#change-the-effect-mode-for-one-card)
 makes Salida play Future Fusion with the same opening hand.
+A [hand check](shift.md#wait-for-future-fusion-in-the-same-hand) can
+make that choice conditional without changing either row. The loop
+links from C. Recover the steps that evaluate each mode.
 [Swapping two rows](shift.md#try-future-fusion-first) gets the same
 spell one update earlier. The [fusion recipes](shift.md#change-a-fusion-material)
 now link from C. Replacing Queen's Knight with Dark Blade changes

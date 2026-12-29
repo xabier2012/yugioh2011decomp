@@ -160,6 +160,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x021B2424–0x021B2538, 0x021B945C–0x021B9514, 0x0224BBCC–0x0224BC10, 0x02256F24–0x02256F7C | Game | [Hand searches](#hand-searches-and-ai-candidates), hand card check and three phase and action checks. |
 | Overlay 3 | 0x02269614–0x022696DC, 0x0226A444–0x0226A4F4, 0x0226AA04–0x0226ABA4 | Game | Submit an action, check phase and flags, handle computer decisions and placement. |
 | Overlay 5 | 0x0230F2FC–0x0230F320 | Game | [Catapult Turtle checks](#ai-fusion-checks), three linked wrappers. |
+| Overlay 5 | 0x023685B0–0x02368614 | Game | [Effect check loop](#ai-effect-modes) in one linked Thumb function of 100 bytes. |
 | Overlay 5 | 0x02310888–0x02310918 | Game | [Target counts](#ai-target-counts) and [effect modes](#ai-effect-modes) in four linked Thumb functions. |
 | Overlay 5 | 0x023139D0–0x02313C98 | Game | [Fusion checks](#ai-fusion-checks) with three linked callbacks and helpers. The inner evaluator still uses the original object. |
 | Overlay 5 | 0x02320B38–0x02320BBA | Game | [Rivalry of Warlords](../src/ov005/duel_ai_rivalry.c) combines field type masks. |
@@ -2005,12 +2006,16 @@ The second, at 0x02310904, tail-calls the first with the mode set
 to at least 6. The linked object matches both calls and the Thumb
 pointer at 0x02310914.
 
-The evaluator loops on negative returns from 0x023683E8.
+[DuelAI_RunEffectCheck](../src/ov005/duel_ai_effect.c) clears a
+0x36C-byte work area and repeats `DuelAI_StepEffectCheck` at 0x023683E8
+while the result is negative. The caller can request either or both
+snapshots at +0x1C (36 bytes) and +0x270 (252 bytes). Their fields
+remain opaque. The rule path requests neither.
 With a fresh work area, modes 0–5, 39, 73 and 75 take the immediate
 zero path at 0x0236842A. The clamp prevents the first six from
 reaching it through the rule callback. The [Salida example](shift.md#change-the-effect-mode-for-one-card)
-uses 39 to reject one specific row. The remaining mode semantics
-and the evaluator itself still need work.
+uses 39 to reject one specific row. A [conditional version](shift.md#wait-for-future-fusion-in-the-same-hand)
+checks the hand first. The step function and remaining modes still need work.
 
 ## Fusion materials
 

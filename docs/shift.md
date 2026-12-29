@@ -5340,6 +5340,45 @@ python tools/ai_priority.py --effect-mode 0x14D0 0 --write
 ninja mod sha1
 ```
 
+#### Wait for Future Fusion in the same hand
+
+Set `AI_WAIT_FOR_FUTURE_FUSION` to 1 in
+[duel_ai_effect_mode.c](../src/ov005/duel_ai_effect_mode.c).
+Keep the original rule list, decks and story settings for the ARM test.
+
+```sh
+ninja mod
+python tools/check_salida.py build/eur/mod --wait-for-fusion
+```
+
+With seed 201, Salida tries Reinforcement of the Army first. Its rule
+still has parameter 0. The callback finds Future Fusion in slot 0 of
+the same hand and passes mode 39 to the evaluator. Salida then tries
+row 84 and activates Future Fusion on update 100. She reveals Arcana
+Knight Joker and sends three cards to the graveyard. The Rossi control
+still plays Terraforming.
+
+The condition applies to any opponent using the default Reinforcement
+rule in the hand. It checks for a matching name with
+[`Duel_FindHandName`](code_progress.md#hand-searches-and-ai-candidates).
+It does not check whether Future Fusion can resolve. A matching card
+in the opposing hand alone has no effect. An explicit parameter of 6
+keeps mode 6 even with both spells in hand.
+
+After the deal, separate probes supply hands and intercept the evaluator
+to inspect the mode. They vary the hand owner, side flip, zone, CID and
+parameter. The test also checks the [77 incoming calls and 42 pointers](dsd_fixes.md#effect-mode-calls-in-overlay-5)
+in the resized link. Passing `--mode 39` instead must fail on row 40.
+
+For melonDS use the [seed 201 procedure](#change-the-effect-mode-for-one-card)
+above. Leave both rows unchanged. Rebuild with the switch at 0 for
+`--first-spell reinforcement` and 1 for `--first-spell fusion`.
+In melonDS 1.1 the first run showed Reinforcement of the Army. The
+second showed Future Fusion and then Arcana Knight Joker with the same
+deal. Both used temporary English saves at the shop counter.
+Restore the switch to 0 and both story reads. Run `ninja sha1 mod`
+and `python tools/check_salida.py build/eur/mod`.
+
 #### Try Future Fusion first
 
 To change Salida's first spell without changing either effect mode,

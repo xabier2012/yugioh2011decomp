@@ -154,6 +154,11 @@ For [opponent visibility](formats/save.md#hide-marked-opponents), run
 `python tools/check_download_visibility.py build/eur/mod`. Add
 `--hide-marked` only for the edited link. This checks both opponent
 lists, the partner lookup, profile selection and a result reload.
+For the [page redraw](formats/save.md#reapply-an-alias-on-redraw),
+run `python tools/check_download_page.py build/eur/mod`. Add `--alias`
+only when the alias is applied on draw. The refresh-only edit still
+shows the original label when the table is rebuilt.
+
 For the [list alias](formats/save.md#show-a-temporary-download-alias),
 run `python tools/check_download_refresh.py build/eur/mod --alias`.
 The test expects Rival 10 in the rendered tiles and Example in the saved record.

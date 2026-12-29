@@ -1581,22 +1581,26 @@ restart, the 24-player bound, masking, ticking, drawing and cell release.
 #### Download row labels in overlay 6
 
 The [temporary alias](formats/save.md#show-a-temporary-download-alias)
-adds 120 bytes before the table importer. The queue moves with the
-importer. To grow both modules, enable the alias in overlay 6 and the
-counter reset in main for code 10 as described in the linked guide.
+moves the table importer and queue by 132 bytes. With the
+[alias on draw](formats/save.md#reapply-an-alias-on-redraw), the importer
+moves by 104 bytes and the page functions move by 160 bytes. To grow
+both modules, enable the alias on draw in overlay 6 and the counter
+reset in main for code 10 as described in the linked guide.
 
 ```sh
 ninja mod
+python tools/check_download_page.py build/eur/mod --alias
 python tools/check_download_refresh.py build/eur/mod --alias --reset-code 10
 ```
 
 The name changes only in the displayed row. The three counters change
-only in the saved record. Restore both settings to zero before checking
+only in the saved record. Restore all three settings to zero before checking
 the shifted overlay.
 
 ```sh
 ninja sha1 mod shift-ov006
 python tools/check_download_refresh.py build/eur/shift-ov006
+python tools/check_download_page.py build/eur/shift-ov006
 ```
 
 #### Download refreshes in overlay 6

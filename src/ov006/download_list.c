@@ -3,9 +3,22 @@
 
 #include "ov006/download_list.h"
 
-// Replace the list label after a successful table download. Zero keeps the received name.
-#define DOWNLOAD_LIST_ALIAS_CODE 0
-#define DOWNLOAD_LIST_ALIAS "Rival 10"
+#if DOWNLOAD_LIST_ALIAS_CODE
+void DownloadList_ApplyAlias(s32 mode, DownloadRow *row)
+{
+    static const char alias[21] = DOWNLOAD_LIST_ALIAS;
+    s32 i;
+
+    if (mode != 2 || row->status != 1 || row->index != DOWNLOAD_LIST_ALIAS_CODE - 1 ||
+        (row->appearance & 0x80000000) || row->nameLanguage < 1 || row->nameLanguage > 5) {
+        return;
+    }
+    for (i = 0; i < 20; i++) {
+        row->name[i] = alias[i];
+    }
+    row->name[20] = '\0';
+}
+#endif
 
 void DownloadList_SetStatus(DownloadList *list, s32 status)
 {
@@ -13,21 +26,8 @@ void DownloadList_SetStatus(DownloadList *list, s32 status)
         return;
     }
     list->rows[list->pending].status = status;
-#if DOWNLOAD_LIST_ALIAS_CODE
-    if (list->mode == 2 && status == 1) {
-        DownloadRow *row = &list->rows[list->pending];
-
-        if (row->index == DOWNLOAD_LIST_ALIAS_CODE - 1 && !(row->appearance & 0x80000000) &&
-            row->nameLanguage >= 1 && row->nameLanguage <= 5) {
-            static const char alias[21] = DOWNLOAD_LIST_ALIAS;
-            s32 i;
-
-            for (i = 0; i < 20; i++) {
-                row->name[i] = alias[i];
-            }
-            row->name[20] = '\0';
-        }
-    }
+#if DOWNLOAD_LIST_ALIAS_CODE && !DOWNLOAD_LIST_ALIAS_ON_DRAW
+    DownloadList_ApplyAlias(list->mode, &list->rows[list->pending]);
 #endif
     if (list->cursor->firstVisible <= list->pending && list->cursor->firstVisible + 4 >= list->pending) {
         DownloadList_QueueClear(&list->queue, list->pending);

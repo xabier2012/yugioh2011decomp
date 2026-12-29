@@ -3,14 +3,8 @@
 
 #include <mi.h>
 
+#include "functions.h"
 #include "ov006/download_list.h"
-
-typedef struct {
-    /* 0x00 */ u16 *map;
-    /* 0x04 */ u8 *tiles;
-} DownloadBackground;
-
-extern DownloadBackground func_ov006_02154c30(s32 layer);
 
 void DownloadList_QueueClear(DownloadQueue *queue, s32 index)
 {
@@ -52,6 +46,11 @@ void DownloadList_QueueDraw(DownloadQueue *queue, s32 mode, s32 index, DownloadR
     if (queue->count >= 16) {
         return;
     }
+#if DOWNLOAD_LIST_ALIAS_CODE && DOWNLOAD_LIST_ALIAS_ON_DRAW
+    if (rows != NULL && mode == 2) {
+        DownloadList_ApplyAlias(mode, &rows[index]);
+    }
+#endif
     queue->commands[queue->count].first = mode;
     queue->commands[queue->count].index = index;
     queue->commands[queue->count].end = 0;

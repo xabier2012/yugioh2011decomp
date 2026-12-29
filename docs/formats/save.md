@@ -1043,8 +1043,9 @@ mixed keys through the peer loop instead.
 
 To show `Rival 10` in the list after refreshing code 10, set
 `DOWNLOAD_LIST_ALIAS_CODE` to 10 in
-[download_list.c](../../src/ov006/download_list.c). Leave the counter
-setting below at zero. Run the check on both builds.
+[download_list.h](../../include/ov006/download_list.h). Leave
+`DOWNLOAD_LIST_ALIAS_ON_DRAW` and the counter setting below at zero.
+Run the check on both builds.
 
 ```sh
 ninja mod
@@ -1065,7 +1066,8 @@ the 32 × 64 background map. A row starts at pixel 45 plus 31 times
 its index. The starting map line wraps, but subsequent lines advance
 linearly. At index 31 both operations reach 52 bytes beyond the map
 at offsets 0x1004 through 0x1037. This reproduces the original writes.
-Whether the live list reaches that row remains open.
+The [page check](#reapply-an-alias-on-redraw) reaches that row from
+supplied records and a simulated Up input.
 
 The ARM check supplies the table and display registers, loads the
 Latin font from the ROM and compares the entire sub-screen background
@@ -1075,6 +1077,42 @@ other name and reads both saved records on a fresh CPU. Live network
 reception and the final composited screen remain unverified.
 
 Restore `DOWNLOAD_LIST_ALIAS_CODE` to 0 and run `ninja sha1 mod`.
+
+#### Reapply an alias on redraw
+
+To keep showing `Rival 10` after rebuilding the list, set
+`DOWNLOAD_LIST_ALIAS_CODE` to 10 and `DOWNLOAD_LIST_ALIAS_ON_DRAW`
+to 1 in [download_list.h](../../include/ov006/download_list.h).
+This moves the label change from the status update to the point where
+a row enters the drawing queue. It applies to both scrolling and a
+[whole page refresh](../../src/ov006/download_page.c). The save still
+contains the original name.
+
+```sh
+ninja mod
+python tools/check_download_page.py build/eur
+python tools/check_download_page.py build/eur/mod --alias
+python tools/check_download_refresh.py build/eur/mod --alias
+```
+
+The [page check](../../tools/check_download_page.py) supplies file
+records and five saved opponents. The linked table builder reads
+their names from the in-memory cartridge. Pressing Up from the initial
+selection takes the cursor to the last row. A separate refresh starts
+again with the original names and expands one page command into five
+draws. Both paths compare all background bytes and the entire save.
+
+| Supplied records | Accepted | Visible indices | Bytes written past the map |
+| ---: | ---: | --- | ---: |
+| 31 | 31 | 26–30 | 0 |
+| 32 | 32 | 27–31 | 52 |
+| 33 | 32 | 27–31 | 52 |
+
+The ARM test skips sound and runs only part of the frame update. The original build
+and both alias settings give the same map boundaries. The test does
+not establish which records a live service would send or whether those
+52 bytes affect another visible layer. Restore both options to zero
+and run `ninja sha1 mod`.
 
 #### Reset one download's counters
 

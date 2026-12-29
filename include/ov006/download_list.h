@@ -17,7 +17,7 @@ typedef struct {
 } DownloadRow;
 
 typedef struct {
-    /* 0x00 */ u8 unk_00[4];
+    /* 0x00 */ s32 count;
     /* 0x04 */ s32 selected;
     /* 0x08 */ s32 firstVisible;
 } DownloadCursor;
@@ -36,6 +36,7 @@ typedef struct {
     /* 0x0D8 */ s32 unk_0D8;
     /* 0x0DC */ DownloadCommand commands[16];
     /* 0x1DC */ s32 count;
+    /* 0x1E0 */ DownloadRow *rows;
 } DownloadQueue;
 
 typedef struct {
@@ -44,15 +45,28 @@ typedef struct {
     /* 0x4404 */ DownloadCursor *cursor;
     /* 0x4408 */ u8 unk_4408[0x448C - 0x4408];
     /* 0x448C */ DownloadQueue queue;
-    /* 0x466C */ u8 unk_466C[0x4698 - 0x466C];
+    /* 0x4670 */ u8 unk_4670[0x4696 - 0x4670];
+    /* 0x4696 */ u8 pageRequested;
+    /* 0x4697 */ u8 unk_4697;
     /* 0x4698 */ s32 mode;
     /* 0x469C */ u8 unk_469C[0x57E4 - 0x469C];
     /* 0x57E4 */ s8 pending;
 } DownloadList;
 
+// Zero disables aliases. Set ON_DRAW to reapply an alias after rebuilding the list.
+#define DOWNLOAD_LIST_ALIAS_CODE 0
+#define DOWNLOAD_LIST_ALIAS_ON_DRAW 0
+#define DOWNLOAD_LIST_ALIAS "Rival 10"
+
+#if DOWNLOAD_LIST_ALIAS_CODE
+void DownloadList_ApplyAlias(s32 mode, DownloadRow *row);
+#endif
+
 void DownloadList_QueueClear(DownloadQueue *queue, s32 index);
 void DownloadList_ClearRow(DownloadQueue *queue, s32 index);
 void DownloadList_QueueDraw(DownloadQueue *queue, s32 mode, s32 index, DownloadRow *rows);
+void DownloadList_QueuePage(DownloadQueue *queue, s32 mode, s32 first, s32 count, DownloadRow *rows);
+void DownloadList_DrawPage(DownloadQueue *queue, s32 mode, s32 first, s32 count, DownloadRow *rows);
 void DownloadList_SetStatus(DownloadList *list, s32 status);
 
 #endif // OV006_DOWNLOAD_LIST_H

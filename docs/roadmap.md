@@ -250,8 +250,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    and check which monster reaches the hand after the search.
    [Reset one download's counters](formats/save.md#reset-one-downloads-counters)
    on a table refresh. [Change a row label](formats/save.md#show-a-temporary-download-alias)
-   through the drawing queue. Check whether index 31 can reach the live
-   list and what occupies the memory immediately after the map.
+   through the drawing queue. [Reapply it on redraw](formats/save.md#reapply-an-alias-on-redraw).
+   Up reaches index 31 with 32 supplied records. Check what occupies the
+   memory after the map and whether a live list ever fills all 32 rows.
    [Reject conflicting peer imports](formats/save.md#reject-conflicting-peer-imports)
    in overlay 6. The four-slot loop can create mixed keys from supplied
    peer data. Check the source of the incoming codes in a live session

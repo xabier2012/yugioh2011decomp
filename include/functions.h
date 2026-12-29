@@ -36,6 +36,13 @@ void func_ov003_021c3bc8(u16 command, u16 argument, u16 low, u16 high);
 s32 Duel_CheckFieldTargetMask(const DuelEffectSource *source, s32 side, s32 slot, u32 mask);
 BOOL Duel_GetChoiceFieldTarget(DuelEffectSource *source, s32 index, s32 *target);
 BOOL Duel_CheckEffectTarget(DuelEffectSource *source, s32 side, s32 slot);
+typedef struct {
+    /* 0x00 */ u16 *map;
+    /* 0x04 */ u8 *tiles;
+} DownloadBackground;
+
+DownloadBackground func_ov006_02154c30(s32 layer);
+
 s32 Overlay31_RunThreeStages(void);
 
 #endif // FUNCTIONS_H

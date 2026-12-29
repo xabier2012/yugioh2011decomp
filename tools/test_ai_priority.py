@@ -119,7 +119,10 @@ def test_scan_relocations():
     records = {}
     calls = [(site, 0x02346F78) for site in check_shift.AI_SCAN_CALLERS]
     calls.append((0x02346F94, 0x02346D64))
-    for site, target in (*calls, *check_shift.AI_HAND_CALLS, *check_shift.AI_SCORE_CALLS):
+    calls.extend(check_shift.AI_HAND_CALLS)
+    calls.extend(check_shift.AI_SCORE_CALLS)
+    calls.extend(check_shift.AI_FUSION_CALLS)
+    for site, target in calls:
         delta = target - site - 4
         struct.pack_into("<HH", image, site - start, 0xF000 | (delta >> 12 & 2047), 0xF800 | (delta >> 1 & 2047))
         records[site] = "thumb_call", target, "overlay(5)"
@@ -133,7 +136,8 @@ def test_scan_relocations():
     check_shift.check_ai_rules(start, image, records)
     with pytest.raises(SystemExit, match="AI hand"):
         check_shift.check_ai_hand_calls(start, image, 4)
-    for site in (0x02387878, 0x0234238E, *check_shift.AI_SCAN_CALLERS, 0x02346F94, 0x023946F0, 0x02396BA0):
+    for site in (0x02387878, 0x0234238E, 0x02313A34, 0x02342214, *check_shift.AI_SCAN_CALLERS,
+                 0x02346F94, 0x023946F0, 0x02396BA0):
         record = records.pop(site)
         with pytest.raises(SystemExit, match=f"{site:#010x}"):
             check_shift.check_ai_rules(start, image, records)

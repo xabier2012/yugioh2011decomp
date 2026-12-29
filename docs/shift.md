@@ -4071,7 +4071,10 @@ python tools/check_duel_opening.py build/eur build/eur/shift-ov003
 
 For a mode 0 deal from the opponent menu, [replace one card in a download](formats/save.md#change-one-card-for-the-duel-only).
 That check carries the menu's setup into overlay 3 and compares the two
-opening hands before and after the edit.
+opening hands before and after the edit. When the opponent starts,
+it also checks the first order from overlay 5 and the card that reaches
+the field. Seed 82 isolates the [target minimum](#change-the-target-minimum)
+on the same six-card hand with 18 eligible targets.
 
 The [opening replay](../tools/check_duel_opening.py) supplies two
 40-card decks from [deck.pac](formats/cards.md), `rpg001_0_syoki.ydc`

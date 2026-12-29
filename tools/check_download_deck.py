@@ -1,4 +1,4 @@
-"""Deal a filtered download's opening hands, then save a supplied result and reload it."""
+"""Check a downloaded opponent's first move, then save a supplied result and reload it."""
 
 import argparse
 import struct
@@ -15,7 +15,7 @@ from check_deck_redirect import (
     StoryOpening,
     record_setup,
 )
-from check_display_cells import expect
+from check_display_cells import ARGS, expect
 from check_download_results import (
     COUNTS,
     DATA,
@@ -28,6 +28,7 @@ from check_download_results import (
     resolve,
     seed,
 )
+from check_duel_ai import ANSWER, DRAW, FOSSIL_DIG, Decision
 from check_shift import overlays
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0
@@ -130,7 +131,80 @@ def check_selection(save, view, deck, *, swap=False, slot=1, action=0x2001, iden
     expect("all four decks", actual == expected, True)
 
 
-def check_openings(root, save, cards, controls, opponent, swap):
+class DownloadDecision(Decision):
+    """Observe the early six-rule table as well as the usual main rules."""
+
+    def observe_choice(self, cpu, pc, size, name):
+        if name == "DuelAI_RunRule":
+            card, _, rule = (cpu.reg_read(reg) for reg in ARGS[:3])
+            offset = rule - self.addr["data_ov005_023918e8"]
+            if 0 <= offset < 6 * 8:
+                expect("early rule alignment", offset % 8, 0)
+                self.trace.append(("early", self.word(card) & 0xFFFF, offset // 8))
+                return
+        super().observe_choice(cpu, pc, size, name)
+
+    def check_turn(self, player, opponent, swap, minimum):
+        """Follow the automatic draw and first hand action without supplying input."""
+        events = self.advance(64)
+        expect("automatic draw", self.trace, [(ANSWER, DRAW)])
+        draw = 5127 if swap else 6817
+        hand = opponent + (draw,)
+        base = self.players + 0xB3C
+        expect("remaining opponent deck", self.word(base + 16), 34)
+        rule = self.addr["gDuelAIMainRules"] + 34 * 8
+        expect("Fossil Dig rule", self.word(rule), minimum << 18 | 0x3C000 | FOSSIL_DIG)
+        activate = swap and minimum <= 18
+        if activate:
+            tick, slot, command, field = 85, 2, 3, 0xC0
+        else:
+            tick, slot, command, field = (137 if swap else 134), 1, 4, 0x5C
+        events += self.advance(tick - 1)
+        expect("player after draw", read_hand(self, 0), player)
+        expect("opponent after draw", read_hand(self, 1), hand)
+        selected = self.word(base + 0x124 + slot * 4)
+        events += self.advance(tick)
+        # TryCandidate can fail before evaluation. Check the rules actually run.
+        calls = [entry for entry in self.trace if entry[0] in ("early", "callback", "targets")]
+        expected = [("early", 9139, 3)]
+        if swap:
+            expected.insert(0, ("early", 5127, 0))
+            # The AI retries a rejected spell before falling back to Jurrac Protops.
+            attempt = [("callback", FOSSIL_DIG, 34), ("targets", 18, max(1, minimum))]
+            expected.extend(attempt if activate else attempt * 2)
+        expect("evaluated rules", calls, expected)
+        choice = (1, 11, slot, command)
+        answers = [entry for entry in self.trace if entry[0] in (ANSWER, "func_ov003_02269614")]
+        expect("first AI order", answers, [(ANSWER, DRAW), ("func_ov003_02269614", choice), (ANSWER, choice)])
+        stream = bytes.fromhex("88018688000800") * 3 + struct.pack("<HH", 0x81 + 256 * command, 0x17 + 64 * slot)
+        expect("recorded length", self.word(self.game + 0x1C78) - self.cursor, len(stream))
+        expect("recorded order", bytes(self.cpu.mem_read(self.cursor, len(stream))), stream)
+
+        events += self.advance(tick + (18 if activate else 13))
+        notices = [(n, event) for n, event in events if event[0] in (4, 34, 51, 56, 72)]
+        if activate:
+            expect("Fossil Dig activation", notices, [
+                (91, (72, 1, FOSSIL_DIG, 1)), (99, (34, 16399, FOSSIL_DIG, 59)), (103, (51, 1, 7, 1)),
+            ])
+        else:
+            expect("monster placement", notices, [
+                (tick + 10, (72, 1, 8096, 1)), (tick + 13, (56, 16389, 35, 0)),
+            ])
+        expect("same card on field", self.word(base + field), selected)
+        expect("remaining hand", read_hand(self, 1), hand[:slot] + hand[slot + 1:])
+        expect("player after action", read_hand(self, 0), player)
+        print(f"Seed 82, minimum {minimum}: opponent drew {draw}, played {hand[slot]} "
+              f"from slot {slot} with command {command}")
+
+
+def read_hand(duel, side):
+    base = duel.players + side * 0xB3C
+    count = duel.word(base + 12)
+    expect("hand size within test bounds", count <= 6, True)
+    return tuple(duel.word(base + 0x124 + 4 * i) & 0x3FFF for i in range(count))
+
+
+def check_openings(root, image, save, cards, controls, opponent, swap, minimum):
     """Continue the confirmation, then pass the actual menu setup to overlay 3."""
     # The earlier block left r9 pointing to the action and r7 set to zero.
     # Run SetPlayer and InitMode0 up to the first resource teardown call.
@@ -156,20 +230,28 @@ def check_openings(root, save, cards, controls, opponent, swap):
         (1, 82, (8453, 8029, 8055, 8593, 8453), (4909, 8096, 8396, 9139, 9139), (4096, 8096, 8352, 9139, 9139)),
     ):
         recorder, ordered = record_setup(root, cards, config, decks, first, shuffle_seed)
-        duel = StoryOpening(root, cards, recorder)
+        if first:
+            lengths = struct.unpack("<2H", recorder.cpu.mem_read(recorder.log + 0x238, 4))
+            expect("packed deck lengths", lengths, (67, 76 if swap else 75))
+            cursor = 0x240 + sum(lengths) + 3
+            duel = DownloadDecision(root, image, recorder, extra=cursor - 0x2C8)
+            expect("download controllers", (duel.word(duel.modes), duel.word(duel.modes + 4)), (0, 1))
+        else:
+            duel = StoryOpening(root, cards, recorder)
         duel.play(ordered, 0, first=first, seed=shuffle_seed, expired=False)
         hands = []
         for side, hand in enumerate((player_hand, edited if swap else original)):
-            packed = duel.cpu.mem_read(duel.players + side * 0xB3C + 0x124, 20)
-            actual = tuple(value & 0x3FFF for value, in struct.iter_unpack("<I", packed))
+            actual = read_hand(duel, side)
             expect(f"first {first}, side {side} opening", actual, hand)
             hands.append(actual)
+        if first:
+            duel.check_turn(*hands, swap, minimum)
         inactive = duel.setup + 0x2C + 2 * DECK_SIZE
         expect("inactive decks", duel.cpu.mem_read(inactive, len(unused)) == unused, True)
         print(f"{root} seed {shuffle_seed}, first {first}: player {hands[0]}, opponent {hands[1]}")
 
 
-def verify(root, swap):
+def verify(root, swap, minimum):
     image = (root / "yugioh2011_eur.nds").read_bytes()
     with ExitStack() as hooks:
         save = cartridge(root, hooks)
@@ -202,7 +284,7 @@ def verify(root, swap):
         check_selection(save, view, deck, swap=swap, controls=controls)
         expect("opponent limits", save.call("Deck_CheckLimits", save.addr["gDuelSetup"] + 0x54C, 0), 1)
         confirm_download(save, 189)
-        check_openings(root, save, cards, controls, deck, swap)
+        check_openings(root, image, save, cards, controls, deck, swap, minimum)
         expect("selection preserved save", save.backup == before, True)
         resolve(save, 1, 7, 189)
         updated = bytearray(records[1])
@@ -214,8 +296,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--swap-card", action="store_true", help="expect CID 4096 in the opponent's duel deck")
+    parser.add_argument("--minimum", type=int, choices=(0, 18, 19), default=0,
+                        help="expect the stock Fossil Dig parameter or the two sides of the 18-target boundary")
     args = parser.parse_args()
     for link in args.links:
-        verify(link, args.swap_card)
+        verify(link, args.swap_card, args.minimum)
         print(f"{link} OK: pages, download 189, duel CID {4096 if args.swap_card else 8396}, "
               "limits, both turn orders, saved CID 8396")

@@ -863,11 +863,45 @@ The game sorts by internal card index before shuffling. Replacing
 a single card can therefore change several draws with the same seed.
 The player's five cards stay identical for each comparison. The check
 compares both hands and the remaining piles across 28 updates per deal.
-After a supplied result, a fresh load finds the incremented counter,
-the original CID 8396 in the saved download and the unchanged profile deck.
+With the opponent first, the check continues through the automatic draw
+and first hand action. The menu sets local and AI control to 0 and 1.
+Overlay 5 evaluates the cards and overlay 3 records the order. The test
+checks the recorded bytes, the field placement of the selected instance
+and both remaining hands. It supplies neither the draw nor the choice.
+
+| Seed 82 | Sixth card | First action (zero-based hand slot) |
+| --- | --- | --- |
+| Original | Hunting Instinct (6817) | Place Jurrac Protops (8096) from slot 1 |
+| Edited | Cold Wave (5127) | Activate Fossil Dig (8352) from slot 2 |
+
+Gyakutenno Megami (4096) stays in hand. The other changes to the draw
+matter here. To isolate the [AI threshold](../shift.md#change-the-target-minimum),
+keep the edited deck and compare the same six cards with two settings.
+The rule in overlay 5 applies to Fossil Dig across opponents.
+
+```sh
+python tools/ai_priority.py --minimum 0x20A0 18 --write
+ninja mod
+python tools/check_download_deck.py build/eur/mod --swap-card --minimum 18
+python tools/ai_priority.py --minimum 0x20A0 19 --write
+ninja mod
+python tools/check_download_deck.py build/eur/mod --swap-card --minimum 19
+```
+
+With 18 eligible targets, a minimum of 18 allows activation at update 85.
+At 19 the AI rejects the spell twice and chooses Protops at update 137.
+The check observes the rules reached in these deals. It stops before
+the spell resolves and does not enumerate every legal action. The save
+test then supplies a result on the menu CPU. A fresh load finds the
+incremented counter, the original CID 8396 and the unchanged profile deck.
+
+To restore the stock example, run
+`python tools/ai_priority.py --minimum 0x20A0 0 --write`, set
+`DUELIST_LIST_SWAP_CARD` back to 0 and run `ninja sha1 mod`.
+Check the restored link without either option.
 
 Change `SWAP_DOWNLOAD_ID`, `SWAP_FROM_CID` and `SWAP_TO_CID` to adapt
-the rule. Update the test fixture, expected CID and opening hands as well. The game
+the rule. Update the fixture, expected CID, hands and expected action as well. The game
 does not run a new legality check at the point of substitution. The
 39, 60 and 61 count probes exercise the size guard with synthetic
 counts. Only the 40-card example goes through the legality check.

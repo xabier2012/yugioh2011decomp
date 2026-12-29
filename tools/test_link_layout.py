@@ -36,6 +36,7 @@ LAYOUT = """        OV003_TEXT_START = .;
         duel_ai_selection.o(.text)
         duel_ai_effect_targets.o(.text)
         duel_ai_field_score.o(.text)
+        duel_ai_field_delta.o(.text)
         duel_ai_battle_mask.o(.text)
         duel_ai_field_preview.o(.text)
         duel_ai_attack_targets.o(.text)

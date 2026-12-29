@@ -49,6 +49,7 @@ BOOL DuelAI_HasSingleTarget(const DuelAICandidate *card);
 BOOL DuelAI_PreviewFieldTarget(s32 side, s32 targetCid, s32 instance, s32 sourceCid, BOOL started);
 s32 DuelAI_GetFieldScore(s32 side);
 s32 DuelAI_GetSecondaryFieldScore(s32 side);
+s32 DuelAI_GetFieldScoreDelta(s32 side);
 
 extern DuelAIRuleCallback DuelAI_CheckRivalry;
 extern DuelAIRuleCallback DuelAI_CheckGozenMatch;

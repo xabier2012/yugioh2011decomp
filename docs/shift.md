@@ -7823,6 +7823,37 @@ checks do not cover trap activation or resolution in a live duel.
 Remove the block, run `ninja sha1 mod` and repeat the test without
 `--skip-call`.
 
+#### Break field score ties at minus one
+
+In [duel_ai_field_delta.c](../src/ov005/duel_ai_field_delta.c), set
+`DUEL_AI_BREAK_MINUS_ONE_TIES` to 1. This extends the secondary
+comparison to primary scores tied at −1. The original tie at −2
+still uses the secondary scores. All six callers share the change.
+
+```sh
+ninja mod
+python tools/check_field_delta.py build/eur/mod --break-minus-one
+```
+
+[The ARM test](../tools/check_field_delta.py) supplies current and
+initial scores after preparing the local Narumi deal with seed 44967.
+It uses flag 14 to keep the scores fixed. Prime Material Dragon and
+Prime Material Falcon each face an opposing Thousand-Eyes Idol
+candidate. Both rules produce these results on either side.
+
+| Primary, initial → current | Secondary, initial → current | Difference before → after | Rule result before → after |
+| --- | --- | --- | --- |
+| −1 → −1 | 0 → 1 | 0 → 1 | 1 → 0 |
+| −1 → −1 | 1 → 0 | 0 → −1 | 1 → 1 |
+| −2 → −2 | 0 → 1 | 1 → 1 | 0 → 0 |
+| −2 → −1 | 1 → 0 | 1 → 1 | 0 → 0 |
+
+A worse secondary score can change the difference while leaving
+the rule response intact. These are [rule calls](code_progress.md#ai-field-scores)
+with prepared inputs. A live duel may present different candidates.
+Restore the define to 0, run `ninja sha1 mod` and repeat the check
+without `--break-minus-one`.
+
 #### Accept direct attacks with zero predicted damage
 
 Set `DUEL_AI_ACCEPT_ZERO_DIRECT` to 1 in

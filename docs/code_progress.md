@@ -185,6 +185,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x022DC804–0x022DC870, 0x022F0524–0x022F05C0 | Game | [AI battle predictions](#ai-battle-predictions). Five result helpers and the battle preview link from C, 258 bytes plus six alignment bytes. |
 | Overlay 5 | 0x02351484–0x02351508 | Game | [AI revival preview](#ai-revival-preview). Two functions in 132 bytes including alignment. |
 | Overlay 5 | 0x023830F4–0x023832B4 | Game | [Field score refresh](../src/ov005/duel_ai_field_refresh.c). One function in 448 bytes. |
+| Overlay 5 | 0x0235125C–0x02351294 | Game | [Field score difference](../src/ov005/duel_ai_field_delta.c). One function in 56 bytes. |
 | Overlay 5 | 0x023511FC–0x0235125C | Game | [AI field scores](#ai-field-scores). Two signed readers in 96 bytes. |
 | Overlay 5 | 0x0232D878–0x0232D8FA | Game | [Gozen Match and Battle of the Elements](../src/ov005/duel_ai_gozen.c) count distinct attributes on one side. |
 | Overlay 5 | 0x02320B38–0x02320BBA | Game | [Rivalry of Warlords](../src/ov005/duel_ai_rivalry.c) combines field type masks. |
@@ -2262,6 +2263,19 @@ and scans the stack from the top. A qualifying candidate or a
 request at 0x022C412C + 0x64 triggers another evaluation, this time
 with candidates enabled and outputs at +0 and +2. Otherwise the
 refresh copies the initial pair there.
+
+[DuelAI_GetFieldScoreDelta](../src/ov005/duel_ai_field_delta.c)
+saves the initial primary score before calling the primary reader,
+which can refresh both pairs. It subtracts this saved value from
+the current score. On a tie at −2 it reads the secondary score
+and then subtracts the initial secondary value. The [tie option](shift.md#break-field-score-ties-at-minus-one)
+also covers −1.
+
+Rows 68 and 69 of `data_ov005_02392e4c` use the callback at 0x0232AF40.
+It reads the difference for the candidate's side XOR its side flag.
+A positive difference returns 0 immediately. A negative one leads
+to a further check at 0x02315878. At zero, two candidates on the
+same side return 0 and opposing candidates require more checks.
 
 [Change the copy step](shift.md#keep-the-higher-field-score-after-one-pass)
 to alter the cached primary score, or [adjust the reader](shift.md#treat-small-positive-field-scores-as-neutral)

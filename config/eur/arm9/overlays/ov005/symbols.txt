@@ -2404,6 +2404,7 @@ func_ov005_02351140 kind:function(thumb,size=0x64) addr:0x02351140
 func_ov005_023511a4 kind:function(thumb,size=0x58) addr:0x023511a4
 DuelAI_GetFieldScore kind:function(thumb,size=0x30) addr:0x023511fc
 DuelAI_GetSecondaryFieldScore kind:function(thumb,size=0x30) addr:0x0235122c
+DuelAI_GetFieldScoreDelta kind:function(thumb,size=0x38) addr:0x0235125c
 func_ov005_02351294 kind:function(thumb,size=0x1e) addr:0x02351294
 func_ov005_023512b4 kind:function(thumb,size=0x20) addr:0x023512b4
 DuelAI_GetBattleTargetMask kind:function(thumb,size=0x17c) addr:0x023512d4

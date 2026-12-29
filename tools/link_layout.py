@@ -108,6 +108,7 @@ MOVABLE_TEXT = {
     "duel_ai_selection.o": ("OV005", 0x1F4),
     "duel_ai_effect_targets.o": ("OV005", 0x1D4),
     "duel_ai_field_score.o": ("OV005", 0x60),
+    "duel_ai_field_delta.o": ("OV005", 0x38),
     "duel_ai_battle_mask.o": ("OV005", 0x17C),
     "duel_ai_field_preview.o": ("OV005", 0x84),
     "duel_ai_attack_targets.o": ("OV005", 0x8C),

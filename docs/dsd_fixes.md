@@ -2592,6 +2592,22 @@ adds 44 bytes to the unit. Its entries move to 0x023914B8 and
 [The deal check](../tools/check_salida.py) decodes all 77 linked
 calls and checks 42 callback pointers against the new entry points.
 
+### Field score difference in overlay 5
+
+The gap after the two score readers contains a Thumb entry at
+0x0235125C. Its return at 0x0235128A precedes the work area pointer
+and the 0x25F28 field offset. Add `DuelAI_GetFieldScoreDelta` with
+size 0x38 to [symbols.txt](../config/eur/arm9/overlays/ov005/symbols.txt).
+This adds 56 bytes to the reported total as well as the matched code.
+
+Decode the original Thumb BL pairs on halfword boundaries. Add
+`thumb_call` records to 0x0235125C in [overlay 5](../config/eur/arm9/overlays/ov005/relocs.txt)
+from 0x0231B604, 0x02329CEA, 0x0232AF50, 0x0232BE00, 0x0232F6BA
+and 0x0232F8F2. Keep the two reader calls and the pointer relocation
+at 0x0235128C. The [tie edit](shift.md#break-field-score-ties-at-minus-one)
+moves the secondary call from 0x02351280 to 0x0235127E within the
+same 56 bytes. Locate both calls by destination in the linked code.
+
 ### AI attack targets in overlay 5
 
 The original Thumb BL pairs identify four more `thumb_call` records in

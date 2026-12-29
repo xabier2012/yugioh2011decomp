@@ -409,10 +409,18 @@ a cache hit, a forced recalculation and a cleared ready
 flag. It reads predicted damage, target masks and both score pairs,
 then runs rules 455 to 457 on the three solo side 0 positions.
 
+For [field score differences](shift.md#break-field-score-ties-at-minus-one),
+run `python tools/check_field_delta.py build/eur/mod`. Add
+`--break-minus-one` for the tie edit. This checks six callers,
+secondary reads and the responses of rows 68 and 69 for seven
+score combinations per side. The test prepares the scores and
+runs the linked callbacks, including the follow-up checks.
+
 For [AI field scores](shift.md#treat-small-positive-field-scores-as-neutral),
 run both field tests below. Add `--neutral-1800` to both commands for
 reader edit or `--best-score` for the [refresh edit](shift.md#keep-the-higher-field-score-after-one-pass).
-Each test checks 251 calls to the two readers and 15 to the refresh.
+Each test checks 251 calls to the two readers, six to the difference
+function and 15 to the refresh.
 It counts evaluator entries on an empty field, checks forced and
 nested refreshes, then supplies a second-pass request with Thousand-Eyes
 Idol in play. The rule tests start a fresh local deal for each position

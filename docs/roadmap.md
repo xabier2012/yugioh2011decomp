@@ -116,9 +116,9 @@ also link from C. The [battle prediction](shift.md#value-one-direct-attack-in-th
 now links from C. The [zero-damage case](code_progress.md#ai-battle-predictions)
 explains why Thousand-Eyes Idol gives −2 and +1 on side 0 in the local
 deal. The [target mask and both cache readers](shift.md#accept-direct-attacks-with-zero-predicted-damage)
-now link from C. Trace the score difference at 0x0235125C back to
-the rules that use it and recover the remaining branches of the
-evaluator at 0x02351508.
+now link from C. The [score difference](shift.md#break-field-score-ties-at-minus-one)
+can change both Prime Material rules. Recover their shared callback
+at 0x0232AF40 and the remaining branches of the evaluator at 0x02351508.
 [Call of the Haunted and Monster Reborn](shift.md#skip-one-revival-in-the-ai-preview)
 trigger the second pass. The [AI selection](shift.md#prefer-grasschopper-for-call-of-the-haunted)
 now runs from a pending effect through command 40. The shared

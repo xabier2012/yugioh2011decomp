@@ -136,6 +136,10 @@ Use `--limit 99` for overlay 7 or `--menu-limit 99` for the
 [main menu edit](formats/save.md#change-only-the-main-menu-limit).
 The test reloads both records after normal and interrupted writes to an
 in-memory cartridge. Add `--menu-only` to focus on overlay 18.
+For [opponent visibility](formats/save.md#hide-marked-opponents), run
+`python tools/check_download_visibility.py build/eur/mod`. Add
+`--hide-marked` only for the edited link. This checks both opponent
+lists, the partner lookup, profile selection and a result reload.
 For [download matching](formats/save.md#keep-coded-downloads-separate),
 use `--keys-only` to skip repeated counter updates. Add `--separate-coded`
 only for the edited link. Include both dialogs for this shared writer.

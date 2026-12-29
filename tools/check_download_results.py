@@ -57,17 +57,16 @@ def seed(save, records):
     save.call("Save_ResetDirectory")
     expect("commit profile and story", save.call("Save_CommitStory"), 0)
     for image in records:
-        # The normal download writer merges matching keys. Seed both IDs directly.
+        # The normal download writer merges matching keys. Seed the IDs directly.
         save.cpu.mem_write(ARGUMENT, image + bytes(3 * 128 - SIZE))
         save.cpu.mem_write(STACK, struct.pack("<II", 1, 1))  # CRC32, standalone
         expect("seed record", save.call("Save_WriteFile", ARGUMENT, DOWNLOAD, image[0], SIZE), 0)
-    expect("seed count", save.call("Save_CountDownloadEntries"), 2)
+    expect("seed count", save.call("Save_CountDownloadEntries"), len(records))
 
 
-def request_download(save, mode, position, record_bytes):
-    """Run the download filter and the confirmed selection branch of overlay 7."""
+def request_download(save, mode, rows):
+    """Verify all visible (position, record) pairs and confirm the first row if present."""
     cpu, addr = save.cpu, save.addr
-    slot = record_bytes[0]
     control = addr["data_ov007_02160a68"]
     view = addr["data_ov007_021610a0"]
     positions = addr["data_ov007_02160e98"]
@@ -76,17 +75,21 @@ def request_download(save, mode, position, record_bytes):
     save.store(control + 0x14, 0)
     save.transfers.clear()
     cpu.reg_write(UC_ARM_REG_SP, STACK)
-    cpu.reg_write(UC_ARM_REG_R8, addr["data_020b8f3c"])
-    cpu.reg_write(UC_ARM_REG_R10, view)
+    cpu.reg_write(UC_ARM_REG_R0, view)
     build = addr["func_ov007_02158b90"]
-    save.replay.run(build + 0x18C, build + 0x2CC, limit=2000000)
+    save.replay.run(build, build + 0x2CC, limit=2000000)
     save.check_io("filter downloads")
-    expect("visible count", save.word(view + 0x54) & 0xFFFF, 1)
-    expect("visible ID", cpu.mem_read(view + 0x5C, 1)[0], slot)
-    expect("original position", save.word(positions) & 0xFFFF, position)
-    expected = bytearray(record_bytes[DATA:TAG])
-    expected[0x25] = 0  # Terminate the name in the list copy only.
-    expect("visible duelist", cpu.mem_read(view + 0x11C, TAG - DATA) == expected, True)
+    expect("visible count", save.word(view + 0x54) & 0xFFFF, len(rows))
+    for index, (position, record_bytes) in enumerate(rows):
+        expect("visible ID", cpu.mem_read(view + 0x5C + index, 1)[0], record_bytes[0])
+        expect("original position", save.word(positions + 2 * index) & 0xFFFF, position)
+        expected = bytearray(record_bytes[DATA:TAG])
+        expected[0x25] = 0  # Terminate the name in the list copy only.
+        entry = view + 0x11C + index * len(expected)
+        expect("visible duelist", cpu.mem_read(entry, len(expected)) == expected, True)
+    if not rows:
+        return
+    slot = rows[0][1][0]
 
     # Supply the confirmed first row. The caller maps it back through the
     # position table and Save_GetDownloadId, then writes a one-based request.
@@ -95,6 +98,7 @@ def request_download(save, mode, position, record_bytes):
     save.store(pending, 0)
     cpu.mem_write(control + 0xC, b"\x01\x00")
     save.store(control + 0x18, 1)
+    cpu.reg_write(UC_ARM_REG_SP, STACK)
     cpu.reg_write(UC_ARM_REG_R4, addr["gGameState"])
     cpu.reg_write(UC_ARM_REG_R5, 1)
     cpu.reg_write(UC_ARM_REG_R6, control)
@@ -143,7 +147,7 @@ def reload_records(root, image, records, generation):
         actual_generation = reader.word(reader.addr["gSaveDirectoryGeneration"]) & 0xFFFF
         expect("loaded generation", actual_generation, generation)
         expect("no repair writes", all(kind == "read" for kind, _, _ in reader.transfers), True)
-        expect("loaded count", reader.call("Save_CountDownloadEntries"), 2)
+        expect("loaded count", reader.call("Save_CountDownloadEntries"), len(records))
         for expected in records:
             slot = expected[0]
             reader.cpu.mem_write(ARGUMENT, b"\xA5" * (SIZE + 1))
@@ -173,11 +177,11 @@ def scenario(root, table, limit, codes, identities, outcomes, target, *, interru
         seed(save, records)
         if overlay == 7 and interrupt:
             check_cursor(save)
-            request_download(save, 0x2002, 0, records[0])
+            request_download(save, 0x2002, [(0, records[0])])
         for step, outcome in enumerate(outcomes):
             before = save.backup.copy()
             if overlay == 7:
-                request_download(save, 0x2001, 1, records[1])
+                request_download(save, 0x2001, [(1, records[1])])
             resolve(save, outcome, overlay, second_id)
             generation = save.word(save.addr["gSaveDirectoryGeneration"]) & 0xFFFF
             expect("profile then download", generation, 5 + 2 * step)

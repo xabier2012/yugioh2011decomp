@@ -822,6 +822,57 @@ Action 0x2001 leaves only ID 189. Visible row 0 maps to original
 position 1, so the lookup for position 2 yields ID 189 and the dialog
 receives request 190. Action 0x2002 keeps the first record instead.
 
+#### Hide marked opponents
+
+Set `SAVE_HIDE_MARKED_OPPONENTS` to 1 in [save.c](../../src/main/save.c)
+to exclude downloads with bit 31 of `Duelist.appearance` set in actions
+0x2001 and 0x2002. The same bit selects NPC portraits. This edit
+changes the list, leaving the stored records and direct ID reads intact.
+
+```sh
+ninja mod
+python tools/check_download_visibility.py build/eur/mod --hide-marked
+```
+
+Overlay 7 passes true for `includeHidden`. The edit checks the action
+at `gDuelSetup + 0x7B0` once per operation. It applies the same rule to
+`Save_ListDownloads`, `Save_CountDownloads` and `Save_GetDownloadId`.
+The original position table now counts only unmarked entries, before
+the deck filter runs. Changing just the list would make the confirmation
+resolve a different ID. The three functions and shared helper together
+grow by 52 bytes.
+
+The [ARM check](../../tools/check_download_visibility.py) seeds IDs 0,
+4 and 189 with different codes. Only ID 0 is marked. The deck filter
+bytes are 0, 1 and 0 respectively.
+
+| Action | Original IDs | Edited IDs | Edited request for the first row |
+| --- | --- | --- | --- |
+| 0x2001 | 0, 189 | 189 | 190 |
+| 0x2002 | 4 | 4 | 5 |
+
+The check supplies a duel result for the first row of 0x2001. After
+reloading the simulated cartridge, only ID 189 gains a result with
+the edit, compared with ID 0 originally. With all three marked, both
+edited lists are empty. In that case the test skips confirmation.
+It also checks two other uses of the same functions.
+
+- Action 0x2003 still lists all three for a four-player duel. The
+  partner lookup reaches `DuelSetup_SetDuelist` with slot 2 and the
+  marked ID 0 chosen in the profile. The check stops at the call.
+- Overlay 25 already requests unmarked entries. Its list keeps IDs
+  4 and 189 with their expiry dates. Selecting the second row stores
+  0x80BD in the low halfword of the profile at +0x2440.
+
+The check runs linked ARM blocks with supplied inputs and simulated
+cartridge I/O. It does not navigate the menus or play a duel.
+Restore the macro to 0 and check the original requests.
+
+```sh
+ninja sha1 mod
+python tools/check_download_visibility.py build/eur/mod
+```
+
 #### Which download gets updated?
 
 Both `DuelDialog_Update` and `MainMenuDialog_Update` commit the profile

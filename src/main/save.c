@@ -3628,6 +3628,18 @@ BOOL Save_FindDownloadByIdentity(DuelistWithDeck *dest, u8 *tag, const void *ide
     return success;
 }
 
+// Set to 1 to exclude marked opponents in the two single-duel lists.
+// Listing, counting and resolving a one-based position must use the same order.
+// The four-player partner list still needs access to a saved hidden partner.
+#define SAVE_HIDE_MARKED_OPPONENTS 0
+
+static inline BOOL Save_IncludeHiddenDownloads(BOOL includeHidden) {
+    if (SAVE_HIDE_MARKED_OPPONENTS && (gDuelSetup.unk_7B0 == 0x2001 || gDuelSetup.unk_7B0 == 0x2002)) {
+        return FALSE;
+    }
+    return includeHidden;
+}
+
 BOOL Save_ListDownloads(DuelistWithDeck *data, SaveTimestamp *expiry, u8 *ids, BOOL includeHidden) {
     SaveRecord2 record;
     s32 found;
@@ -3638,6 +3650,7 @@ BOOL Save_ListDownloads(DuelistWithDeck *data, SaveTimestamp *expiry, u8 *ids, B
     if (count <= 0) {
         return FALSE;
     }
+    includeHidden = Save_IncludeHiddenDownloads(includeHidden);
     Save_BeginRead();
     found = 0;
     for (i = 0; i < SAVE_DOWNLOAD_LIMIT && found < count; i++) {
@@ -3682,6 +3695,7 @@ u16 Save_CountDownloads(BOOL includeHidden) {
     if (count <= 0) {
         return FALSE;
     }
+    includeHidden = Save_IncludeHiddenDownloads(includeHidden);
     Save_BeginRead();
     found = 0;
     for (i = 0; i < SAVE_DOWNLOAD_LIMIT && found < count; i++) {
@@ -3712,6 +3726,7 @@ u16 Save_GetDownloadId(s32 position, BOOL includeHidden) {
     if (count <= 0) {
         return 0xFFFF;
     }
+    includeHidden = Save_IncludeHiddenDownloads(includeHidden);
     Save_BeginRead();
     found = 0;
     for (i = 0; i < SAVE_DOWNLOAD_LIMIT && found < count; i++) {

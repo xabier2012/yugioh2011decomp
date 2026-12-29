@@ -435,7 +435,9 @@ black screens in `std04`. The call at 0x9320 supplies actor 4 and a
 model name to command 0x303. Overlay 31 calls 0x0216CE84 in the
 handler at 0x021637C0. For this actor the branch at 0x0216D154 takes
 the profile path through overlay 28 at 0x02152408. Profile byte
-+0x2E indexes the pointer table at 0x02158704. A separate replay
++0x2E indexes the pointer table at 0x02158704. It is also the first
+of the seven [equipped part IDs](race.md#change-life-by-equipment).
+A separate replay
 checks the argument to 0x02151B98 for indices 0, 1 and 2. They give
 a null pointer, `DwA.nsbmd` and `DwA2.nsbmd`, respectively. Changing
 the name in the script alone left the screens black. Setting the

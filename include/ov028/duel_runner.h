@@ -1,0 +1,43 @@
+#ifndef OV028_DUEL_RUNNER_H
+#define OV028_DUEL_RUNNER_H
+
+#include "types.h"
+
+// Internal CP932 label and common attributes of a Duel Runner part.
+typedef struct {
+    /* 0x00 */ char name[21];
+    /* 0x18 */ s32 unk_18;
+    /* 0x1C */ u8 unk_1C;
+    /* 0x20 */ s32 unk_20;
+    /* 0x24 */ s32 unk_24;
+    /* 0x28 */ s32 unk_28;
+} DuelRunnerPart;
+
+typedef struct {
+    /* 0x00 */ DuelRunnerPart part;
+    /* 0x2C */ s32 life;
+    /* 0x30 */ float unk_30;
+    /* 0x34 */ float unk_34;
+    /* 0x38 */ s32 unk_38;
+    /* 0x3C */ s32 unk_3C;
+    /* 0x40 */ float unk_40;
+    /* 0x44 */ float unk_44;
+    /* 0x48 */ s32 unk_48;
+    /* 0x4C */ u8 flag;
+} DuelRunnerFrame;
+
+typedef struct {
+    /* 0x00 */ DuelRunnerPart part;
+    /* 0x2C */ s32 life;
+    /* 0x30 */ s32 unk_30;
+    /* 0x34 */ s32 unk_34;
+    /* 0x38 */ s32 unk_38;
+    /* 0x3C */ s32 unk_3C;
+} DuelRunnerSidePart;
+
+extern DuelRunnerFrame gDuelRunnerFrames[17];
+extern DuelRunnerSidePart gDuelRunnerSideParts[13];
+
+s32 DuelRunner_GetEquippedPart(s32 slot);
+
+#endif

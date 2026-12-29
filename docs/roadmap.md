@@ -932,8 +932,10 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     has its own duration. The ARM check repeats a contact one update before
     expiry and again at zero. Both driver hit paths retain the original duration.
     [Starting life](formats/race.md#change-starting-life-on-course-1) is editable
-    on the first solo course. Trace how equipment sets life for other
-    profiles. Verify type 1 in game and trace the remaining object handlers.
+    on the first solo course. The [equipment check](formats/race.md#change-life-by-equipment)
+    covers all 221 combinations of frame and side part IDs, including
+    empty slots. Verify armor in a race that keeps the player's equipment.
+    Verify type 1 in game and trace the remaining object handlers.
 68. The [RPG font editor](formats/rpg_font.md) maps all 3,563 codes
     in overlay 31 to a PNG sheet. The ARM loader accepts a changed glyph.
     Trace the drawing routine and verify the result on screen.

@@ -391,6 +391,26 @@ table in link order.
 python tools/dsd_fix.py fold-symbol main data_020a9cd8 data_020a9ccc
 ```
 
+The [Duel Runner equipment reader](formats/race.md#change-life-by-equipment) copies
+ten bytes from `gSaveProfile + 0x2E`. Overlay 30 uses the same address
+at 0x0215D978. In overlay 28 the literals at 0x02153EB8–0x02153ED8
+address fields of frame zero. The reader adds the frame ID times 0x50
+to each. Fold the fields before renaming the array to `gDuelRunnerFrames`.
+
+```sh
+python tools/dsd_fix.py fold-symbol ov028 data_ov028_02159c6c data_ov028_02159c40
+python tools/dsd_fix.py fold-symbol ov028 data_ov028_02159c70 data_ov028_02159c40
+python tools/dsd_fix.py fold-symbol ov028 data_ov028_02159c74 data_ov028_02159c40
+python tools/dsd_fix.py fold-symbol ov028 data_ov028_02159c78 data_ov028_02159c40
+python tools/dsd_fix.py fold-symbol ov028 data_ov028_02159c7c data_ov028_02159c40
+python tools/dsd_fix.py fold-symbol ov028 data_ov028_02159c80 data_ov028_02159c40
+python tools/dsd_fix.py fold-symbol ov028 data_ov028_02159c84 data_ov028_02159c40
+python tools/dsd_fix.py fold-symbol ov028 data_ov028_02159c88 data_ov028_02159c40
+python tools/dsd_fix.py fold-symbol ov028 data_ov028_02159c8c data_ov028_02159c40
+python tools/dsd_fix.py fold-symbol main data_0212409a gSaveProfile
+python tools/rename_symbol.py data_ov028_02159c40 gDuelRunnerFrames
+```
+
 ### 7. Long-jump `bl` relocations inside one function (verified)
 
 A Thumb `bl` that the compiler uses as a long jump inside a big function (fix 1) gets a

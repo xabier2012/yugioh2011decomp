@@ -159,7 +159,7 @@ from:0x0215d7e4 kind:arm_call_thumb to:0x02015b80 module:main
 from:0x0215d7e8 kind:arm_call_thumb to:0x02015bd4 module:main
 from:0x0215d85c kind:arm_call_thumb to:0x02015ba0 module:main
 from:0x0215d860 kind:arm_call_thumb to:0x02015bbc module:main
-from:0x0215d978 kind:load to:0x0212409a module:main
+from:0x0215d978 kind:load to:0x0212406c add:0x2e module:main
 from:0x0215d9f0 kind:load to:0x0216765c module:overlay(30)
 from:0x0215d9f4 kind:load to:0x0212406c module:main
 from:0x0215da10 kind:load to:0x0202b64d module:main

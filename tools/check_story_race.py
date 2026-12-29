@@ -194,7 +194,7 @@ def ticks(seconds):
     return (seconds * 1000 + 9) * 0x82EA // 0xFA00
 
 
-def check_timer(cpu, addr, loaded, config, seconds, *, sweep, short, start_life):
+def check_timer(cpu, addr, loaded, config, seconds, *, sweep, short, start_life, beta_life, armor_life):
     """Run the linked ov029 setup, limit display and a controlled racing frame."""
     state = addr["gRaceState"]
     size = addr["func_ov029_021681fc"] - addr["Race_CheckFinish"]
@@ -226,7 +226,7 @@ def check_timer(cpu, addr, loaded, config, seconds, *, sweep, short, start_life)
             uc.reg_write(UC_ARM_REG_R1, now >> 32)
         elif name == "Save_GetVariable":
             expect("story race flag", uc.reg_read(UC_ARM_REG_R0), 0x2737)
-            uc.reg_write(UC_ARM_REG_R0, 1)
+            uc.reg_write(UC_ARM_REG_R0, story_flag)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
     # Supply the flag set by the script. Skip resource setup, movement and
@@ -236,9 +236,38 @@ def check_timer(cpu, addr, loaded, config, seconds, *, sweep, short, start_life)
         entry = addr[name] & ~1
         cpu.hook_add(UC_HOOK_CODE, intercept, name, begin=entry, end=entry)
 
-    cpu.mem_write(source, config)
+    profile = addr["gSaveProfile"] + 0x2E
     store(addr["data_020b910c"] + 0x2C, 0x10001)
-    call("func_ov029_0216a43c")
+
+    def prepare(frame, side):
+        cpu.mem_write(source, config)
+        cpu.mem_write(profile, bytes((frame, 1, 1, 0, side)) + bytes(5) + b"\xFF" * 28)
+        call("func_ov029_0216a43c")
+        expect("saved equipment", (read(state + 0x1C, 1), read(state + 0x20, 1)), (frame, side))
+
+    story_flag = 0
+    if seconds == 180:
+        # Without the temporary story equipment, exercise the two life sources independently.
+        frames = (0, 50, 75, 100, beta_life, 95, 120, 30, 55, 80, 80, 80, 100, 60, 80, 120, 15)
+        sides = (0, 0, 0, 0, armor_life, 40, 50, 0, 0, 0, 0, 0, 0)
+        for frame, life in enumerate(frames):
+            cpu.reg_write(UC_ARM_REG_R0, frame)
+            call("DuelRunner_GetFrameFlag")
+            expect(f"frame {frame} flag", cpu.reg_read(UC_ARM_REG_R0), int(1 <= frame <= 10 or frame >= 15))
+            for side, bonus in enumerate(sides):
+                prepare(frame, side)
+                expect(f"frame {frame} side {side}", read(options + 0x8C), life + bonus)
+                expect("other riders", [read(options + 0x8C * i) for i in (2, 3, 4)], [70, 70, 50])
+
+        cpu.mem_write(profile, bytes(range(1, 11)))
+        for slot in (*range(8), 0xFFFFFFFF):
+            cpu.reg_write(UC_ARM_REG_R0, slot)
+            call("DuelRunner_GetEquippedPart")
+            expect("part slot", cpu.reg_read(UC_ARM_REG_R0), slot + 1 if slot < 7 else 0)
+
+    story_flag = 1
+    prepare(1, 0)
+    expect("story equipment", bytes(cpu.mem_read(profile, 10)), bytes((4, 1, 1)) + bytes(7))
     expect("setup copy", cpu.mem_read(options, len(config)) == cpu.mem_read(source, len(config)), True)
     expect("mode", read(options + 4), 0)
     expect("limit", read(options + 0x18, 8), limit)
@@ -246,7 +275,7 @@ def check_timer(cpu, addr, loaded, config, seconds, *, sweep, short, start_life)
     store(context, options)
     store(context + 0x178, driver)
     store(context + 0x4C, 1)
-    expect("equipment and lineup", [read(options + 0x8C * i) for i in range(1, 5)], [70, 70, 70, 50])
+    expect("equipment and lineup", [read(options + 0x8C * i) for i in range(1, 5)], [beta_life, 70, 70, 50])
     call("Race_InitDrivers")
     for damage in (0, 5):
         if damage:
@@ -431,9 +460,13 @@ def main():
     edits.add_argument("--limit-rom", type=Path, help="check the seven-second edit from ninja pac")
     edits.add_argument("--victory-rom", type=Path, help="check the write before message 103")
     edits.add_argument("--loss-rom", type=Path, help="check that write with the seven-second timer")
-    parser.add_argument("--start-life", type=int, choices=(70, 100), default=70)
+    life = parser.add_mutually_exclusive_group()
+    life.add_argument("--start-life", type=int, choices=(70, 100), help="course 1 override in race_driver.c")
+    life.add_argument("--beta-life", type=int, choices=(70, 100), default=70, help="Beta Frame I in frames.c")
+    parser.add_argument("--armor-life", type=int, choices=(20, 30), default=30, help="Side Armor I in side_parts.c")
     parser.add_argument("--short-finish", action="store_true", help="expect course 1 to finish at road index 120")
     args = parser.parse_args()
+    start_life = args.start_life or args.beta_life
     files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
     changed = change_race(files, args.rom.read_bytes() if args.rom else None)
     timed = change_race(files, args.limit_rom.read_bytes() if args.limit_rom else None, timer=True)
@@ -450,11 +483,11 @@ def main():
 
             def timer(cpu, addresses, loaded, config=config, seconds=seconds, sweep=sweep):
                 check_timer(cpu, addresses, loaded, config, seconds, sweep=sweep, short=args.short_finish,
-                            start_life=args.start_life)
+                            start_life=start_life, beta_life=args.beta_life, armor_life=args.armor_life)
 
             check_archive(root, settings[race_road.ARCHIVE], first_course=timer)
         print(f"{root} OK: crs01 courses 1 and 2, no and cancel skip the race, return path preserved, "
-              f"life {args.start_life} -> {args.start_life - 5}, 180 s and 7 s displayed and expired, "
+              f"221 equipment pairs, life {start_life} -> {start_life - 5}, 180 s and 7 s displayed and expired, "
               f"row 120 {'finishes' if args.short_finish else 'continues'}, story outcomes 1 and 2, "
               "variable 79 changed only before victory line 103")
 

@@ -390,6 +390,12 @@ for the combined edit or `--type0 9` for the isolated obstacle. The ARM
 test supplies type 1 and 2 points in memory. For the [life gauge comparison](formats/race.md#compare-the-life-gauge-in-melonds),
 use `--impact-rom` in the melonDS driver and add `--impact-damage 9`
 only for the edited run.
+For [equipment life](formats/race.md#change-life-by-equipment), run
+`python tools/check_story_race.py build/eur/mod --beta-life 100 --armor-life 20`
+for both edits. Drop the option for each unchanged row. The course
+override must remain at zero. Toru uses frame 4 without armor, so
+the edited screen check takes `--start-life 100` with `--impact-rom`.
+
 For [starting life](formats/race.md#change-starting-life-on-course-1), run
 `python tools/check_story_race.py build/eur/mod` and the same melonDS
 comparison. Add `--start-life 100` to both for the edit. Keep stock

@@ -288,6 +288,67 @@ python tools/configure.py eur
 ninja sha1 mod pac-sha1
 ```
 
+## Change life by equipment
+
+Keep `RACE_COURSE1_START_LIFE` at zero so the player uses equipment
+stats. Edit the line marked `// life` in row 4 of each table. These
+are independent tables. ID 4 in one slot can be paired with any ID
+in the other slot when testing the calculation.
+
+| Slot | Source | Row 4 internal name | Default | Example |
+| --- | --- | --- | --- | --- |
+| 0 | [frames.c](../../src/ov028/frames.c) | Beta Frame I | 70 | 100 |
+| 4 | [side_parts.c](../../src/ov028/side_parts.c) | Side Armor I | 30 | 20 |
+
+The [part records](../../include/ov028/duel_runner.h) keep the original
+Japanese labels. The names above translate those labels. The game reads
+a signed integer at +0x2C in both tables. Leave ID zero empty. Keep
+the combined life in 1–170 for a rider. With the original armor bonuses
+of 30, 40 and 50, a frame value of 1–120 stays in range. The game
+adds the values in single precision and converts the sum to an integer.
+This changes every use of the selected equipment in this calculation.
+
+```sh
+ninja mod
+python tools/check_story_race.py build/eur/mod --beta-life 100 --armor-life 20
+```
+
+Omit either argument if you leave that row unchanged. The ARM check
+tests all 17 × 13 pairs, including empty slots, against the linked
+equipment calculation. It supplies the part IDs in memory with story
+flag 0x2737 clear. This covers table arithmetic without assuming that
+every combination is obtainable in the garage.
+
+| Frame ID | Side ID | Default | Both edits |
+| --- | --- | --- | --- |
+| 4 | 0 | 70 | 100 |
+| 4 | 4 | 100 | 120 |
+| 4 | 6 | 120 | 150 |
+| 5 | 4 | 125 | 115 |
+| 5 | 0 | 95 | 95 |
+
+**Toru's race.** The [profile](save.md) stores seven part IDs at
++0x2E through +0x34. With flag 0x2737 set, overlay 29 saves these
+bytes and the three colors at `gRaceState + 0x1C`. It substitutes
+frame 4 and side 0 before calling `DuelRunner_ApplyEquipment`. The
+stored frame in the test save is 1. Changing only armor has no
+effect on this race.
+
+Use the [same obstacle](#compare-the-life-gauge-in-melonds) on row
+10 with stock damage and protection. Run the original screen check
+before editing. With both rows edited, use the following commands.
+
+```sh
+ninja mod pac
+python tools/check_melonds_race.py melonDS.exe build/eur/mod --impact-rom build/eur/pac/yugioh2011_eur.nds --start-life 100
+```
+
+In melonDS the green bar falls from 14 to 13 pixels with the original
+parts and from 20 to 19 with the edited frame. The ARM check distinguishes
+equipment life from the [course override](#change-starting-life-on-course-1).
+Restore 70 and 30, run `python tools/configure.py eur` and
+`ninja sha1 mod pac-sha1`, then repeat the ARM test without options.
+
 ## Change starting life on course 1
 
 In [race_driver.c](../../src/ov029/race_driver.c), set

@@ -1594,6 +1594,13 @@ restart, the 24-player bound, masking, ticking, drawing and cell release.
 
 #### Object damage in overlay 29
 
+The [equipment tables](formats/race.md#change-life-by-equipment) move with
+overlay 28. Run `python tools/check_story_race.py build/eur/shift-ov028`
+after `ninja shift-ov028` with original stats. This covers the cross-overlay
+call, the profile offset, the frame flag and both relocated arrays.
+The example stat edits change only bytes at 0x021592E4 and 0x02159DAC
+in the normal overlay 28 layout.
+
 The [starting life edit](formats/race.md#change-starting-life-on-course-1)
 grows `Race_InitDrivers` by 56 bytes. `Race_InitOpponents` moves from
 0x021660A4 to 0x021660DC, `Race_UpdateLifeGauge` from 0x02166F44 to

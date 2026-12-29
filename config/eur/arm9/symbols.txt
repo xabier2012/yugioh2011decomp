@@ -7458,7 +7458,6 @@ sSavePendingEntries kind:bss addr:0x021231fc
 gStorySave kind:bss addr:0x021235c0
 gSaveDirectory kind:bss addr:0x02123a6c
 gSaveProfile kind:bss addr:0x0212406c
-data_0212409a kind:bss addr:0x0212409a
 data_02124149 kind:bss addr:0x02124149
 data_0212426c kind:bss addr:0x0212426c
 data_0212486c kind:bss addr:0x0212486c

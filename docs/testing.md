@@ -315,6 +315,14 @@ also editing DNA Surgery. The test decodes 203 references from the two
 linked overlays, checks membership and order, calls the phase rule and
 replays a duel. The rule test supplies the field and AI summary.
 
+For [DNA Transplant](shift.md#change-the-attribute-declared-by-dna-transplant),
+run `python tools/check_dna_surgery.py build/eur/mod --transplant` and
+`python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --dna-transplant`.
+Add `--water-wind` to both commands for the edited callback. The first
+checks three declarations, the two other callback users and playback
+in ARM. The second checks the WATER recording in melonDS through the
+return to Records. Use the ARM check for the field value.
+
 For [DNA Surgery on the field](shift.md#change-the-type-declared-by-dna-surgery),
 use `python tools/check_dna_surgery.py build/eur/mod` and
 `python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --dna-surgery`.

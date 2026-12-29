@@ -1902,6 +1902,26 @@ use this layout. Check incoming
 calls, pointers, control flow across both boundaries and section
 alignment before adding other units.
 
+### DNA Transplant and attribute requests
+
+Preview the following commands with `-n` after the script name. Before
+the second rename, add the missing symbol
+`func_ov003_02259a9c kind:function(thumb,size=0x22) addr:0x02259a9c`.
+The unit ends at 0x02259AC0 after two padding bytes.
+
+```sh
+python tools/dsd_fix.py merge-function ov003 0x022378e4 0x022379b8
+python tools/rename_symbol.py func_ov003_022378e4 Duel_SelectEffectAttribute
+python tools/rename_symbol.py func_ov003_02259a9c DuelSelection_StartAttribute
+```
+
+Restore nine Thumb calls to 0x02259A9C at 0x02210030, 0x02210044,
+0x0221D2D0, 0x02220B72, 0x0222A880, 0x02236F9C, 0x02237940,
+0x02237DB4 and 0x02238EBA. The call at 0x0223798E targets 0x021C3BC8.
+The [ARM test](../tools/check_dna_surgery.py) checks the three pointers
+at 0x0227CCC8, 0x02281618 and 0x02288FC8 after moving the callback
+with the [mod layout](#resized-duel-choices).
+
 ### Field attribute readers and Gozen Match
 
 On the original symbols, preview each command with `-n` after the script

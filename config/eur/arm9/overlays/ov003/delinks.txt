@@ -123,6 +123,10 @@ src/ov003/duel_effect_race.c:
     complete
     .text       start:0x02236618 end:0x022366a8
 
+src/ov003/duel_effect_attribute.c:
+    complete
+    .text       start:0x022378e4 end:0x022379b8
+
 src/ov003/duel_graveyard_sides.c:
     complete
     .text       start:0x0223c4e8 end:0x0223c52c
@@ -138,6 +142,10 @@ src/ov003/duel_graveyard_targets.c:
 src/ov003/duel_target_list.c:
     complete
     .text       start:0x02243f38 end:0x0224401c
+
+src/ov003/duel_attribute_request.c:
+    complete
+    .text       start:0x02259a9c end:0x02259ac0
 
 src/ov003/duel_race_request.c:
     complete

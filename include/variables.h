@@ -264,7 +264,10 @@ typedef struct {
 
 typedef struct {
     /* 0x00 */ u32 cid : 14;
-    /* 0x00 */ u32 unk_00_14 : 18;
+    /* 0x00 */ u32 instanceLow : 1;
+    /* 0x00 */ u32 unk_00_15 : 8;
+    /* 0x00 */ u32 instanceHigh : 8;
+    /* 0x00 */ u32 unk_00_31 : 1;
     /* 0x04 */ u16 order;
     /* 0x06 */ u8 unk_06[2];
     /* 0x08 */ u16 position;
@@ -340,7 +343,10 @@ extern DuelFieldSelection gDuelFieldSelection;
 typedef struct {
     /* 0x00 */ u8 unk_00[6];
     /* 0x06 */ u16 coinBits;
-    /* 0x08 */ u16 coinMatchCount;
+    /* 0x08 */ union {
+        u16 coinMatchCount;
+        u16 attribute;
+    };
 } DuelSelectionResult;
 
 extern DuelSelectionResult gDuelSelectionResult;

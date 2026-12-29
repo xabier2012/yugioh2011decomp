@@ -7112,6 +7112,58 @@ The [mod layout](dsd_fixes.md#field-type-readers-and-rivalry) places
 both at the end of overlay 3 code. Remove both edits, repeat the first
 check and run `ninja sha1`.
 
+#### Change the attribute declared by DNA Transplant
+
+Try making a WATER declaration apply WIND instead. This changes
+the effect on the field. The recorded input still selects WATER.
+Start with unmodified sources.
+
+```sh
+ninja mod
+python tools/check_dna_surgery.py build/eur/mod --transplant
+python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --dna-transplant
+```
+
+In [Duel_SelectEffectAttribute](../src/ov003/duel_effect_attribute.c),
+change only the local value in step 1. Keep the card ID check because
+[two other effects](code_progress.md#dna-transplant) use the same code.
+
+```diff
+         attribute = gDuelSelectionResult.attribute;
++        if (source->cid == 0x171F && attribute == CARD_ATTRIBUTE_WATER) {
++            attribute = CARD_ATTRIBUTE_WIND;
++        }
+         if (!Card_GetInternalIdBit15(source->cid)) {
+```
+
+```sh
+ninja mod
+python tools/check_dna_surgery.py build/eur/mod --transplant --water-wind
+python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --dna-transplant --water-wind
+```
+
+The [ARM test](../tools/check_dna_surgery.py) prepares a deck, summons
+Gladiator Beast Laquari and sets the trap from the opening hand. It
+supplies a cursor to the attribute window on turn two and checks the
+commands, field value and monster mask during recording and playback.
+Laquari stays a Beast-Warrior with printed attribute FIRE.
+
+| Declaration | Recorded byte | Original field mask | Edited field mask |
+| --- | ---: | --- | --- |
+| LIGHT | 0x02 | LIGHT (0x02) | LIGHT (0x02) |
+| WATER | 0x08 | WATER (0x08) | WIND (0x40) |
+| DIVINE | 0x80 | DIVINE (0x80) | DIVINE (0x80) |
+
+The callback grows from 212 to 228 bytes. The [mod layout](dsd_fixes.md#dna-transplant-and-attribute-requests)
+moves it to 0x0226C210 when this is the only edit.
+The two WATER recordings are identical across all 844 bytes.
+In melonDS the replay shows the trap activation, the DNA Transplant
+and Darius titles, YOU WIN and the return to Records. These screens
+confirm playback. Read the effective attribute in the ARM test.
+
+Remove the added condition, run `ninja sha1 mod` and repeat the
+original ARM check.
+
 #### Change the type declared by DNA Surgery
 
 [The choice callback](../src/ov003/duel_effect_race.c) runs after the

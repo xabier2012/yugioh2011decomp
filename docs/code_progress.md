@@ -80,6 +80,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x0224B9F0–0x0224BA14, 0x0225965C–0x02259878, 0x02259A0C–0x02259A4E, 0x0225A238–0x0225A8B4 | Game | The type 8 setter, selection dispatcher, job setup and the predicates and updates for jobs 6 and 7. See the [recovered Thumb calls](dsd_fixes.md#overlay-3-hand-selection). |
 | Overlay 3 | 0x021AC620–0x021AC798, 0x021B1EE8–0x021B1F7C | Game | [Field order](../src/ov003/duel_field_order.c) and [graveyard race](../src/ov003/duel_graveyard_race.c) use both players’ slots. The active card check at 0x021ABFA8 also links from C. |
 | Overlay 3 | 0x02231E08–0x02231F50 | Game | [Four fusion lookups](#fusion-materials), 328 bytes and 11 relocations. |
+| Overlay 3 | 0x022378E4–0x022379B8, 0x02259A9C–0x02259ABE | Game | [Declare an attribute](../src/ov003/duel_effect_attribute.c) and [start selection job 12](../src/ov003/duel_attribute_request.c). Two linked functions in 246 bytes. |
 | Overlay 3 | 0x022345F4–0x02234634, 0x02236618–0x022366A8, 0x0225BE1C–0x0225BE2C | Game | [Store choices](../src/ov003/duel_effect_choice.c), [select a type](../src/ov003/duel_effect_race.c) and [request the prompt](../src/ov003/duel_race_request.c). Three units with ten relocations. |
 | Overlay 3 | 0x021B88F0–0x021B8D78 | Game | Resolve the base type, field sources and linked effects. [Piaano](shift.md#change-the-type-registered-by-piaano) wins at equal order. The resolver remains delinked. |
 | Overlay 3 | 0x022078FC–0x02207A06, 0x022087B4–0x02208848 | Game | [Filter choices or scan both fields](../src/ov003/duel_choice_queue.c) and [resolve the effect value](../src/ov003/duel_choice_effect.c). |
@@ -1972,6 +1973,23 @@ the next rule. At 0x02346EE6 it tries the row through 0x02346CA0 and
 0x023468E4. The calls at 0x02346B48 and 0x023468D6 enter the two linked
 candidate helpers. Logical index 222 selects physical row 34, and 1396
 selects row 1208. The two indices address rules independently of hand order.
+
+## DNA Transplant
+
+DNA Transplant (0x171F), Geomancer of the Ice Barrier (0x1FAC) and
+Tualatin (0x197D) share the [attribute callback](../src/ov003/duel_effect_attribute.c).
+Only DNA Transplant queues a field write in the controlled WATER test.
+The instance number uses bit 14 as its low bit and bits 23–30 as
+the remaining eight bits. Step 0 rejects a stale instance or flag 26.
+Otherwise it starts job 12 with argument 0xFF01. The window offers
+seven attributes. The reply contains a bit mask. For WATER the window
+returns 8 and the callback reads 3 from `gDuelSelectionResult` at +8.
+Coin selection uses the same halfword for the number of matches.
+
+Step 1 queues command 57 unless the internal card ID has bit 15 set.
+It also records the choice and queues command 8 with subtype 4 in
+the same update. The [edit](shift.md#change-the-attribute-declared-by-dna-transplant)
+changes the value at this point, after recording the window reply.
 
 ## Field attributes and Gozen Match
 

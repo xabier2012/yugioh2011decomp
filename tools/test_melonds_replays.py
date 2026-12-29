@@ -39,6 +39,7 @@ def test_last_turn_passes_defender_lp(monkeypatch, extra, expected):
     ["--last-turn", "--last-turn-row", "1"],
     ["--last-turn-no-defender", "--last-turn-row", "0"],
     ["--last-turn-no-defender", "--last-turn"],
+    ["--water-wind"], ["--dna-transplant", "--dna-surgery"], ["--dna-transplant", "--machine-zombie"],
     ["--machine-zombie"], ["--dna-surgery", "--drop-off"],
     ["--last-turn", "--garnet-atk", "1800", "--last-turn-row", "3"],
     ["--last-turn", "--garnet-atk", "1790"], ["other", "--last-turn", "--rom", "edited.nds"],
@@ -61,6 +62,19 @@ def test_dna_surgery_uses_the_same_screens(monkeypatch, edited):
     assert playback.machine_zombie == edited
     assert playback.steps() == replays.DnaReplay(False).steps()
     assert playback.steps()[-1] == replays.BACK_TO_LIST
+
+
+@pytest.mark.parametrize("edited", [False, True])
+def test_transplant_replays_water(monkeypatch, edited):
+    run = Mock()
+    monkeypatch.setattr(replays, "check_replays", run)
+    extra = ["--water-wind"] if edited else []
+    monkeypatch.setattr("sys.argv", ["check", "emu", "link", "--dna-transplant", *extra])
+    replays.main()
+    playback = run.call_args.kwargs["playback"]
+    assert playback == replays.DnaReplay(transplant=True, water_wind=edited)
+    assert playback.steps()[4][0] == "DNA Transplant activated"
+    assert playback.steps()[5:] == replays.DnaReplay().steps()[5:]
 
 
 def test_card_edit_keeps_the_garnet_choice(monkeypatch):

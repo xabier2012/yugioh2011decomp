@@ -99,8 +99,10 @@ from C. [DNA Surgery](shift.md#change-the-type-declared-by-dna-surgery)
 now runs from the opening hand through the shared callback and a recorded
 duel. The [type mask and Rivalry rule](shift.md#let-laquari-count-as-a-machine)
 link from C. [Field attributes](shift.md#change-field-attributes) now
-drive two linked AI rules. Reproduce the DNA Transplant declaration
-from a hand and recover the attribute resolver at 0x021B8E48.
+drive two linked AI rules. [DNA Transplant](shift.md#change-the-attribute-declared-by-dna-transplant)
+runs from the opening hand through the attribute window and replay.
+Recover the attribute resolver at 0x021B8E48 and trace selection job 12
+from the window reply to the selected attribute.
 [Piaano](shift.md#change-the-type-registered-by-piaano)
 now runs from the type prompt through command 53 to field checks.
 Recover the shared type calculation at 0x021B88F0 and

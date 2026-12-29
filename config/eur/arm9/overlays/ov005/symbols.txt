@@ -2410,7 +2410,7 @@ func_ov005_023512d4 kind:function(thumb,size=0x17c) addr:0x023512d4
 func_ov005_02351450 kind:function(thumb,size=0x34) addr:0x02351450
 func_ov005_02351484 kind:function(thumb,size=0x12) addr:0x02351484
 func_ov005_02351498 kind:function(thumb,size=0x70) addr:0x02351498
-func_ov005_02351508 kind:function(thumb,size=0xf78) addr:0x02351508
+DuelAI_EvaluateFieldScores kind:function(thumb,size=0xf78) addr:0x02351508
 .L_0235246a kind:label(thumb) addr:0x0235246a
 func_ov005_02352480 kind:function(thumb,size=0x78) addr:0x02352480
 func_ov005_023524f8 kind:function(thumb,size=0xd8) addr:0x023524f8
@@ -3295,7 +3295,7 @@ func_ov005_02382bf5_unk kind:function(thumb,size=0x0,unknown) addr:0x02382bf4
 func_ov005_02382d40 kind:function(thumb,size=0x2bc) addr:0x02382d40
 func_ov005_02382ffc kind:function(thumb,size=0x10) addr:0x02382ffc
 func_ov005_02383044 kind:function(thumb,size=0xb0) addr:0x02383044
-func_ov005_023830f4 kind:function(thumb,size=0x1c0) addr:0x023830f4
+DuelAI_RefreshFieldScores kind:function(thumb,size=0x1c0) addr:0x023830f4
 func_ov005_023832b4 kind:function(thumb,size=0x1c) addr:0x023832b4
 func_ov005_023832d0 kind:function(thumb,size=0x78) addr:0x023832d0
 func_ov005_023833f4 kind:function(thumb,size=0x8c) addr:0x023833f4

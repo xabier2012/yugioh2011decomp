@@ -111,6 +111,10 @@ src/ov005/duel_ai_effect.c:
     complete
     .text       start:0x023683e8 end:0x02368614
 
+src/ov005/duel_ai_field_refresh.c:
+    complete
+    .text       start:0x023830f4 end:0x023832b4
+
 src/ov005/duel_ai_attribute_rank.c:
     complete
     .text       start:0x023909a4 end:0x02390a70

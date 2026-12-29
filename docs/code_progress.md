@@ -173,6 +173,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x02310888–0x02310918 | Game | [Target counts](#ai-target-counts) and [effect modes](#ai-effect-modes) in four linked Thumb functions. |
 | Overlay 5 | 0x023139D0–0x02313C98 | Game | [Fusion checks](#ai-fusion-checks) with three linked callbacks and helpers. The inner evaluator still uses the original object. |
 | Overlay 5 | 0x0235AAE4–0x0235AB04, 0x023909A4–0x02390A70 | Game | [AI attribute votes](#ai-attribute-votes), two linked functions in 236 bytes. |
+| Overlay 5 | 0x023830F4–0x023832B4 | Game | [Field score refresh](../src/ov005/duel_ai_field_refresh.c). One function in 448 bytes. |
 | Overlay 5 | 0x023511FC–0x0235125C | Game | [AI field scores](#ai-field-scores). Two signed readers in 96 bytes. |
 | Overlay 5 | 0x0232D878–0x0232D8FA | Game | [Gozen Match and Battle of the Elements](../src/ov005/duel_ai_gozen.c) count distinct attributes on one side. |
 | Overlay 5 | 0x02320B38–0x02320BBA | Game | [Rivalry of Warlords](../src/ov005/duel_ai_rivalry.c) combines field type masks. |
@@ -2039,20 +2040,25 @@ changes the value at this point, after recording the window reply.
 
 ## AI field scores
 
-The [two readers](../src/ov005/duel_ai_field_score.c) at 0x023511FC
-and 0x0235122C each test flag 14. When it is clear they call
-0x023830F4 with zero before reading a signed halfword. The first
-side starts at 0x0229DEAC + 0x25F24. The stride is 0x1A0 bytes.
-The primary score is at +0 and the secondary at +2.
+The [two readers](../src/ov005/duel_ai_field_score.c) test flag 14.
+When it is clear they call [DuelAI_RefreshFieldScores](../src/ov005/duel_ai_field_refresh.c)
+with `force` set to false. Flag 12 marks the scores ready for both
+players. A forced call bypasses flag 12. Flag 13 prevents a nested
+refresh in either mode.
 
-On a fresh local deal with one monster, 0x023523D4 writes the
-primary result at +4 and the refresh copies it to +0. The two
-scores can differ. The synthetic zero-index CID 0x0E66 on side 0
-gives −2 and +1 for that side. The [editing example](shift.md#treat-small-positive-field-scores-as-neutral)
-changes only the primary return value. The evaluator at 0x02351508
-and refresh routine still come from the original overlay. The
-scores depend on the position and side, even for the same card.
+The [field work area](../include/ov005/duel_ai_field_score.h) starts
+its first pair of signed scores at 0x0229DEAC + 0x25F24. The stride
+is 0x1A0 bytes. The evaluator at 0x02351508 writes the initial pair
+at +4 and +6. With active candidates the refresh combines 16 masks
+and scans the stack from the top. A qualifying candidate or a
+request at 0x022C412C + 0x64 triggers another evaluation, this time
+with candidates enabled and outputs at +0 and +2. Otherwise the
+refresh copies the initial pair there.
 
+[Change the copy step](shift.md#keep-the-higher-field-score-after-one-pass)
+to alter the cached primary score, or [adjust the reader](shift.md#treat-small-positive-field-scores-as-neutral)
+to change only the returned value. The evaluator itself still comes
+from the original overlay. The meaning of the two scores remains open.
 ## Field attributes and Gozen Match
 
 The [readers](../src/ov003/duel_field_attribute.c) pass NULL for the

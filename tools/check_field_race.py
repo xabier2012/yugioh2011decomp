@@ -13,9 +13,12 @@ from check_duel_opening import Opening
 from check_field_value import DNA, slot
 from check_replay_decks import read_slots
 from check_shift import destination
+from unicorn import UC_HOOK_CODE
+from unicorn.arm_const import UC_ARM_REG_SP
 
 BEAST_WARRIOR, DRAGON = 12, 1
 RIVALRY = 0x15F6
+THOUSAND_EYES_IDOL = 0x1283
 
 
 def place(m, side, cid, *, flags=0, position=1, head=0):
@@ -109,21 +112,75 @@ def check_reader_calls(m, targets, membership, engine_count, ai_count):
 
 
 def check_score_calls(m):
-    """Check every call to the two readers, even when the second entry moves independently."""
+    """Check calls to both readers and the refresh, including those from relocated readers."""
     delta = m.addr["DuelAI_CheckRivalry"] - 0x02320B38
     lines = Path("config/eur/arm9/overlays/ov005/relocs.txt").read_text().splitlines()
+    moved = {
+        0x0235120C: m.addr["DuelAI_GetFieldScore"] + 0x10,
+        0x0235123C: m.addr["DuelAI_GetSecondaryFieldScore"] + 0x10,
+    }
     for target, name, count in (
         (0x023511FC, "DuelAI_GetFieldScore", 239),
         (0x0235122C, "DuelAI_GetSecondaryFieldScore", 12),
+        (0x023830F4, "DuelAI_RefreshFieldScores", 15),
     ):
         suffix = f"kind:thumb_call to:{target:#010x} module:overlay(5)"
-        sites = [int(line.split()[0][5:], 16) + delta for line in lines if line.endswith(suffix)]
+        original = [int(line.split()[0][5:], 16) for line in lines if line.endswith(suffix)]
+        sites = [moved.get(pc, pc + delta) for pc in original]
         expect(f"calls to {name}", len(set(sites)), count)
         for site in sites:
             expect(f"{name} call at {site:#x}", destination("thumb_call", site, m.word(site)), m.addr[name])
 
 
-def scored_fields(root, check_calls, cases, neutral):
+def check_refresh(m):
+    """Count real evaluator entries on an empty field, without replacing the score calculation."""
+    passes = []
+    evaluator = m.addr["DuelAI_EvaluateFieldScores"]
+    counter = m.addr["gDuelResponse"] + 0x14
+    original = m.word(counter)
+
+    request_second = False
+
+    def observe(cpu, *_):
+        if request_second:
+            # Supply only the request flag. Both passes still run the original evaluator.
+            m.store(m.addr["data_ov003_022c412c"] + 0x64, 1)
+        passes.append((m.word(cpu.reg_read(UC_ARM_REG_SP) + 4), m.word(counter)))
+
+    hook = m.cpu.hook_add(UC_HOOK_CODE, observe, begin=evaluator, end=evaluator)
+    try:
+        # The reader can bypass refresh even before the ready flag has been set.
+        m.call("func_ov003_022696dc", 14)
+        m.call("DuelAI_GetFieldScore", 0, limit=3000000)
+        expect("suppressed refresh", passes, [])
+        m.call("func_ov003_02269ad4", 14)
+        for side in (0, 1):
+            for reader in ("DuelAI_GetFieldScore", "DuelAI_GetSecondaryFieldScore"):
+                expect("empty field", m.call(reader, side, limit=3000000), 0)
+        during = (original - 1) & 0xFFFFFFFF
+        first = [(0, during)]
+        expect("one evaluation for both sides", passes, first)
+        expect("ready", m.call("func_ov003_0226969c", 12), 1)
+        m.call("func_ov003_022696dc", 13)
+        m.call("DuelAI_RefreshFieldScores", 1, limit=3000000)
+        expect("busy flag blocks a forced refresh", passes, first)
+        m.call("func_ov003_02269ad4", 13)
+        m.call("DuelAI_RefreshFieldScores", 1, limit=3000000)
+        expect("forced refresh", passes, first * 2)
+        place(m, 0, THOUSAND_EYES_IDOL)
+        request_second = True
+        passes.clear()
+        m.call("DuelAI_RefreshFieldScores", 1, limit=3000000)
+        expect("second pass includes candidates", passes, first + [(1, during)])
+        expect("second pass primary", m.call("DuelAI_GetFieldScore", 0), 0xFFFFFFFE)
+        expect("second pass secondary", m.call("DuelAI_GetSecondaryFieldScore", 0), 1)
+        expect("busy flag cleared", m.call("func_ov003_0226969c", 13), 0)
+        expect("response counter restored", m.word(counter), original)
+    finally:
+        m.cpu.hook_del(hook)
+
+
+def scored_fields(root, check_calls, cases, neutral, best):
     """Start each position before the first evaluation. Changing a slot leaves cached results behind."""
     rom = (root / "yugioh2011_eur.nds").read_bytes()
     deal = next(d for d in DEALS if d.seed == 44967)
@@ -137,9 +194,7 @@ def scored_fields(root, check_calls, cases, neutral):
     empty = fresh()
     check_calls(empty)
     check_score_calls(empty)
-    for side in (0, 1):
-        for reader in ("DuelAI_GetFieldScore", "DuelAI_GetSecondaryFieldScore"):
-            expect("empty field", empty.call(reader, side, limit=3000000), 0)
+    check_refresh(empty)
 
     for cid, multiple, left, right in cases:
         for owner, value in enumerate((left, right)):
@@ -147,10 +202,12 @@ def scored_fields(root, check_calls, cases, neutral):
             place(m, owner, cid)
             for side in (0, 1):
                 if value is None:
-                    # Zero-index synthetic card. The two evaluations diverge in this position.
+                    # Both Thousand-Eyes Idol and the synthetic CID diverge on side 0.
                     score, secondary = ((-2, 1), (-1, -2))[side]
                 else:
                     score = secondary = value if owner == side else -value
+                if best:
+                    score = max(score, secondary)
                 if neutral and 0 < score <= 1800:
                     score = 0
                 label = f"{cid:#x} on side {owner}, evaluated for {side}"
@@ -161,10 +218,15 @@ def scored_fields(root, check_calls, cases, neutral):
                 yield m, side, label, int(accepted)
 
 
-def check_rivalry(root, extra_machine, neutral):
-    cases = ((DARIUS, False, 1700, 2000), (LAQUARI, extra_machine, 1800, 2000), (0x0E66, True, None, 2000))
+def check_rivalry(root, extra_machine, neutral, best):
+    cases = (
+        (DARIUS, False, 1700, 2000),
+        (LAQUARI, extra_machine, 1800, 2000),
+        (THOUSAND_EYES_IDOL, False, None, 2000),
+        (0x0E66, True, None, 2000),
+    )
     card = RETURN - 0x900
-    for m, side, label, accepted in scored_fields(root, check_callers, cases, neutral):
+    for m, side, label, accepted in scored_fields(root, check_callers, cases, neutral, best):
         row = m.call("DuelAI_GetRule", side, m.addr["gDuelAIPhaseRules"], 455)
         expect("phase rule", m.word(row), 0x3C000 | RIVALRY)
         expect("callback", m.word(row + 4), m.addr["DuelAI_CheckRivalry"] | 1)
@@ -179,16 +241,19 @@ def main():
     parser.add_argument("--laquari-machine", action="store_true", help="expect Laquari to also count as Machine")
     parser.add_argument("--machine-zombie", action="store_true", help="also check the edited DNA Surgery callback")
     parser.add_argument("--dna-first", action="store_true", help="let DNA Surgery win ties against Piaano")
-    parser.add_argument("--neutral-1800", action="store_true", help="treat primary scores 1 to 1800 as zero")
+    scores = parser.add_mutually_exclusive_group()
+    scores.add_argument("--neutral-1800", action="store_true", help="treat primary scores 1 to 1800 as zero")
+    scores.add_argument("--best-score", action="store_true", help="copy the higher score after the first pass")
     args = parser.parse_args()
     cards, _, archives, slots = read_slots(args.links[0] / "yugioh2011_eur.nds")
     for root in args.links:
         check_field(Opening(root, cards), args.laquari_machine, args.dna_first)
-        check_rivalry(root, args.laquari_machine, args.neutral_1800)
+        check_rivalry(root, args.laquari_machine, args.neutral_1800, args.best_score)
         record_dna(root, cards, archives, slots, DRAGON, DRAGON, laquari_machine=args.laquari_machine)
         if args.machine_zombie:
             record_dna(root, cards, archives, slots, MACHINE, ZOMBIE, laquari_machine=args.laquari_machine)
-        print(f"{root} OK: both sides, Rivalry, neutral={args.neutral_1800}, Laquari Machine={args.laquari_machine}, "
+        print(f"{root} OK: both sides, Rivalry, best={args.best_score}, neutral={args.neutral_1800}, "
+              f"Laquari Machine={args.laquari_machine}, "
               f"DNA Machine to Zombie={args.machine_zombie}, DNA wins ties={args.dna_first}")
 
 

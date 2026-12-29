@@ -3,6 +3,13 @@
 
 #include "ov005/duel_ai_candidate.h"
 
+typedef struct {
+    /* 0x00 */ u8 unk_00[0x40];
+    /* 0x40 */ s32 ruleDepth;
+} DuelAIContext;
+
+extern DuelAIContext data_ov003_0229a9fc;
+
 struct DuelAICandidate {
     /* 0x00 */ u16 cid;
     /* 0x02 */ u8 side;

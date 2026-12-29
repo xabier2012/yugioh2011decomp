@@ -1930,6 +1930,25 @@ checks the three incoming calls at 0x021B31B2, 0x021B4582 and
 0x021B92C4 and the two Thumb pointers at 0x021B92AC and 0x021B92B8
 after moving the function.
 
+### AI field score refresh
+
+```sh
+python tools/rename_symbol.py func_ov005_023830f4 DuelAI_RefreshFieldScores
+python tools/rename_symbol.py func_ov005_02351508 DuelAI_EvaluateFieldScores
+```
+
+The 448-byte unit at 0x023830F4 has 14 calls and seven loads.
+Preserve the two BSS bases used by the copy path. The addresses
+0x022C3DAC + 0x24 and 0x022C3F6C + 4 also equal the start of each
+side in the work area based at 0x0229DEAC. Replacing the two bases
+with the work area changes the relocations.
+
+Add overlay 5 `thumb_call` records at 0x0232FB70 and 0x023795EA
+targeting 0x023830F4. The preceding instructions pass 1 and 0.
+The [higher score edit](shift.md#keep-the-higher-field-score-after-one-pass)
+adds 32 bytes and moves the function to 0x023914B8. Verify all
+15 calls, including the ones at +0x10 in both readers.
+
 ### AI field score readers
 
 ```sh

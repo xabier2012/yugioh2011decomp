@@ -4,12 +4,6 @@
 #include "ov005/duel_ai_rules.h"
 #include "variables.h"
 
-typedef struct {
-    /* 0x00 */ u8 unk_00[0x40];
-    /* 0x40 */ s32 ruleDepth;
-} DuelAIContext;
-
-extern DuelAIContext data_ov003_0229a9fc;
 extern DuelAICandidate *DuelAI_PushCandidates(const DuelAICandidate *card, s32 count);
 extern BOOL DuelAI_PopCandidates(DuelAICandidate *card, s32 count);
 extern void Duel_ClearMemory(void *dest, u32 size);

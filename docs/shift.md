@@ -7126,6 +7126,43 @@ Undo the edit and repeat the first two commands. The two-source
 test supplies the field in memory. The DNA Transplant replay has
 one declaration and cannot distinguish the two policies.
 
+#### Keep the higher field score after one pass
+
+The [refresh](../src/ov005/duel_ai_field_refresh.c) usually copies
+two signed scores for each side. Sometimes it runs a second evaluation
+that includes candidates. To change only the single-pass result,
+add this loop inside the `else` block in `DuelAI_RefreshFieldScores`,
+just after the four assignments.
+
+```c
+        for (i = 0; i < 2; i++) {
+            DuelAIFieldScores *scores = &FIELD_WORK->sides[i];
+            if (scores->secondaryScore > scores->score) {
+                scores->score = scores->secondaryScore;
+            }
+        }
+```
+
+```sh
+ninja mod
+python tools/check_field_race.py build/eur/mod --best-score
+python tools/check_field_attribute.py build/eur/mod --best-score
+```
+
+On the local Narumi deal with seed 44967, put Thousand-Eyes Idol
+(CID 0x1283) in zone 2 on side 0. Its side now reads +1 instead of
+−2. Rivalry of Warlords, Gozen Match and Battle of the Elements
+each return 1 instead of 0 for that side. The opposing score stays
+at −1. Move the same card to side 1 in a fresh deal and its side
+still reads 2000.
+
+The ARM tests also supply a request for a second pass. In that case
+side 0 keeps −2 and +1. The tests stage the monster and call the
+rules directly. A replay plays back an existing decision.
+
+Remove the loop, run `ninja sha1 mod` and repeat both tests without
+`--best-score`.
+
 #### Treat small positive field scores as neutral
 
 Rivalry of Warlords, Gozen Match and Battle of the Elements all

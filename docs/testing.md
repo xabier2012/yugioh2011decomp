@@ -316,9 +316,12 @@ phase changes, lesson frames or overlay loading.
 
 For [AI field scores](shift.md#treat-small-positive-field-scores-as-neutral),
 run both field tests below. Add `--neutral-1800` to both commands for
-the example edit. Each test checks the 251 calls to the two readers,
-starts a fresh local deal for each position and lets the ARM code
-calculate both scores. Replacing a card in memory after the first
+reader edit or `--best-score` for the [refresh edit](shift.md#keep-the-higher-field-score-after-one-pass).
+Each test checks 251 calls to the two readers and 15 to the refresh.
+It counts evaluator entries on an empty field, checks forced and
+nested refreshes, then supplies a second-pass request with Thousand-Eyes
+Idol in play. The rule tests start a fresh local deal for each position
+and let the ARM code calculate both scores. Replacing a card after the first
 evaluation can leave stale values. A replay uses recorded choices
 and cannot verify these AI decisions.
 

@@ -7,7 +7,12 @@ from pathlib import Path
 from check_display_cells import RETURN, expect
 from check_dna_surgery import LAQUARI
 from check_duel_opening import Opening
-from check_field_race import check_reader_calls, place, scored_fields
+from check_field_race import (
+    THOUSAND_EYES_IDOL,
+    check_reader_calls,
+    place,
+    scored_fields,
+)
 from check_field_value import slot
 from check_replay_decks import read_slots
 from check_shift import destination
@@ -131,15 +136,16 @@ def check_callers(m):
     check_resolver_calls(m)
 
 
-def check_rules(root, dark_only, blue_wind, neutral):
+def check_rules(root, dark_only, blue_wind, neutral, best):
     cases = (
         (BLUE_EYES, blue_wind, 3000, 3000),
         (DARK_SIMORGH, not dark_only, 2700, 3000),
         (DORIADO, True, 1200, 2000),
         (LAQUARI, False, 1800, 2000),
+        (THOUSAND_EYES_IDOL, False, None, 2000),
     )
     card = RETURN - 0x900
-    for m, side, label, accepted in scored_fields(root, check_callers, cases, neutral):
+    for m, side, label, accepted in scored_fields(root, check_callers, cases, neutral, best):
         for index, rule in ((456, GOZEN_MATCH), (457, BATTLE_OF_THE_ELEMENTS)):
             row = m.call("DuelAI_GetRule", side, m.addr["gDuelAIPhaseRules"], index)
             expect("rule", m.word(row), 0x3C000 | rule)
@@ -157,15 +163,17 @@ def main():
     edit.add_argument("--blue-wind", action="store_true", help="expect Blue-Eyes to count as WIND too")
     edit.add_argument("--dark-only", action="store_true", help="expect Dark Simorgh without the extra WIND bit")
     edit.add_argument("--earliest", action="store_true", help="prefer the earliest active field declaration")
-    parser.add_argument("--neutral-1800", action="store_true", help="treat primary scores 1 to 1800 as zero")
+    scores = parser.add_mutually_exclusive_group()
+    scores.add_argument("--neutral-1800", action="store_true", help="treat primary scores 1 to 1800 as zero")
+    scores.add_argument("--best-score", action="store_true", help="copy the higher score after the first pass")
     args = parser.parse_args()
     for root in args.links:
         cards = read_slots(root / "yugioh2011_eur.nds")[0]
         check_field(Opening(root, cards), args.dark_only, args.blue_wind)
         check_order(Opening(root, cards), args.earliest)
-        check_rules(root, args.dark_only, args.blue_wind, args.neutral_1800)
+        check_rules(root, args.dark_only, args.blue_wind, args.neutral_1800, args.best_score)
         print(f"{root} OK: 172 reader and 5 resolver references, both sides, DNA Transplant and two AI rules, "
-              f"neutral={args.neutral_1800}, earliest={args.earliest}, "
+              f"best={args.best_score}, neutral={args.neutral_1800}, earliest={args.earliest}, "
               f"Dark Simorgh DARK only={args.dark_only}, Blue-Eyes WIND={args.blue_wind}")
 
 

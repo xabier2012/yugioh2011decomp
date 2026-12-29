@@ -323,7 +323,9 @@ typedef struct {
     /* 0x00 */ s32 selectionStep;
     /* 0x04 */ u8 unk_04[8];
     /* 0x0C */ s32 lpAdjustment;
-    /* 0x10 */ u8 unk_10[0x28 - 0x10];
+    /* 0x10 */ u8 unk_10[4];
+    /* 0x14 */ s32 unk_14;
+    /* 0x18 */ u8 unk_18[0x28 - 0x18];
     /* 0x28 */ u32 unk_28;
 } DuelResponseState;
 

@@ -1,0 +1,100 @@
+// Life loss, crash events and fixed-point speed changes in races.
+#pragma optimize_for_size off
+
+#include "ov029/race_impact.h"
+
+extern s32 func_0203e15c(s32 value, s32 factor);
+
+enum {
+    IMPACT_COOLDOWN = 150,
+    EVENT_BLOCKED = 4,
+    EVENT_LOW_SPEED = 0x10,
+    EVENT_DAMAGE = 0x20,
+    EVENT_CRASH = 0x40,
+};
+
+static inline void LoseLife(RaceDriver *driver, s32 damage)
+{
+    if (!driver->flags.bits.finished && !driver->flags.bits.crash) {
+        driver->life -= damage;
+    }
+}
+
+static inline void Crash(RaceDriver *driver)
+{
+    if (!driver->crashReported) {
+        driver->crashReported = TRUE;
+        driver->events |= EVENT_CRASH;
+    }
+    driver->life = 0;
+    driver->speed = 0;
+    driver->steering = 0;
+    driver->flags.bits.crash = 1;
+}
+
+// Returns the requested damage even when the driver's state prevents life loss.
+s32 Race_ApplyDamage(RaceDriver *driver, s32 damage)
+{
+    if (driver->effectTimer && (driver->effectType == 2 || driver->effectType == 3)) {
+        driver->events |= EVENT_BLOCKED;
+        return 0;
+    }
+    driver->impactCooldown = IMPACT_COOLDOWN;
+    LoseLife(driver, damage);
+    if (driver->life <= 0) {
+        Crash(driver);
+    } else {
+        driver->events |= EVENT_DAMAGE;
+    }
+    return damage;
+}
+
+// Q12 multiplier for contact bit 0 alone on the first driver. 4096 keeps full speed.
+#define RACE_PATCH_FACTOR 3686
+
+void Race_ScaleSpeed(RaceDriver *driver, s32 factor, BOOL checkCooldown)
+{
+    if (driver->speed <= 0x1000) {
+        return;
+    }
+    if (checkCooldown && driver->impactCooldown) {
+        return;
+    }
+#if RACE_PATCH_FACTOR != 3686
+    if (!checkCooldown && factor == 3686 && driver->contacts == 1
+        && gRaceState.context && gRaceState.context->drivers[0] == driver) {
+        factor = RACE_PATCH_FACTOR;
+    }
+#endif
+    driver->speed = func_0203e15c(driver->speed, factor);
+}
+
+void Race_ApplyImpact(RaceDriver *driver)
+{
+    s32 damage = 5;
+
+    if (driver->impactCooldown) {
+        return;
+    }
+    driver->impactCooldown = IMPACT_COOLDOWN;
+    if (driver->effectTimer && (driver->effectType == 1 || driver->effectType == 3)) {
+        damage /= 2;
+    }
+    LoseLife(driver, damage);
+    if (driver->life <= 0) {
+        Crash(driver);
+        return;
+    }
+    driver->effectTimer -= 2;
+    if (driver->effectTimer <= 0) {
+        driver->effectTimer = 0;
+        driver->unk_554 = 0;
+        driver->unk_550 = 0;
+        driver->flags.bits.active = FALSE;
+    }
+    if (driver->speed <= 0xF000) {
+        driver->events |= EVENT_LOW_SPEED;
+    } else {
+        driver->events |= EVENT_DAMAGE;
+    }
+}

@@ -1578,6 +1578,18 @@ pointer clear. Ten further instruction changes per link tested
 configuration, cancellation, OBJ release, palette upload, animation
 restart, the 24-player bound, masking, ticking, drawing and cell release.
 
+#### Patch speed in overlay 29
+
+[Changing the speed factor](formats/race.md#change-the-patch-speed-factor)
+from 3686 to 4096 adds 64 bytes to `Race_ScaleSpeed`. The update that
+calls it moves from 0x0217049C to 0x021704DC, and `gRaceState` moves
+from 0x0218010C to 0x0218014C. The [story check](../tools/check_story_race.py)
+exercises the finish logic with the shared driver layout in both builds.
+
+```sh
+python tools/check_story_race.py build/eur build/eur/mod
+```
+
 #### Download order in overlay 6
 
 [Prioritizing code 10](formats/save.md#list-one-opponent-first) moves

@@ -38,7 +38,7 @@ EDGE = 19210240
 WIDER = EDGE + 8192
 
 
-def construct(cpu, addresses, loaded, point, row, probe_contact):
+def construct(cpu, addresses, loaded, point, row, patch_factor):
     """Inspect the first type 4 object's center subtraction or stop before OS_Terminate."""
     context, fake_model = 0x02200000, 0x02220000
     constructor = addresses["func_ov029_02174194"]
@@ -105,11 +105,71 @@ def construct(cpu, addresses, loaded, point, row, probe_contact):
     delta = tuple(a - b for a, b in zip(point, center))
     sp = cpu.reg_read(UC_ARM_REG_SP)
     expect("offset from center", struct.unpack("<3i", cpu.mem_read(sp + 24, 12)), delta)
-    if probe_contact:
-        check_patch_contact(cpu, addresses, context, dest, constructor, point)
+    if patch_factor is not None:
+        check_patch_contact(cpu, addresses, context, dest, constructor, point, patch_factor)
 
 
-def check_patch_contact(cpu, addresses, context, dest, constructor, point):
+def check_impacts(cpu, call, rider):
+    """Check both damage paths, including the state shared with the finish check."""
+    def setup(life, speed=0x5000, *, timer=0, effect=0, flags=0):
+        cpu.mem_write(rider, bytes(0x800))
+        cpu.mem_write(rider + 0x1C0, struct.pack("<3I", speed, 0x4444, 17))
+        cpu.mem_write(rider + 0x534, struct.pack("<4I", timer, effect, 0, life))
+        cpu.mem_write(rider + 0x56C, struct.pack("<I", flags))
+
+    def word(offset):
+        return struct.unpack("<I", cpu.mem_read(rider + offset, 4))[0]
+
+    for flags in (0, 4, 0x80):
+        setup(10, flags=flags)
+        expect("requested damage", call("Race_ApplyDamage", rider, 3), 3)
+        expect("damage", (word(0x540), word(0x70C), word(0x764)), (10 if flags else 7, 150, 32))
+    for effect in (2, 3):
+        setup(10, timer=1, effect=effect)
+        expect("blocked", call("Race_ApplyDamage", rider, 3), 0)
+        expect("blocked state", (word(0x540), word(0x70C), word(0x764)), (10, 0, 4))
+    for speed, event in ((0xF000, 16), (0xF001, 32)):
+        for effect in range(4):
+            setup(10, speed, timer=2, effect=effect, flags=2)
+            call("Race_ApplyImpact", rider)
+            expect("impact life", word(0x540), 8 if effect in (1, 3) else 5)
+            expect("expired effect", (word(0x534), word(0x56C), word(0x70C), word(0x764)), (0, 0, 150, event))
+            after = bytes(cpu.mem_read(rider, 0x800))
+            call("Race_ApplyImpact", rider)
+            expect("cooldown", cpu.mem_read(rider, 0x800) == after, True)
+    for name in ("Race_ApplyImpact", "Race_ApplyDamage"):
+        setup(4)
+        call(name, rider, 5)
+        expect("crash", (word(0x540), word(0x1C0), word(0x1C8), word(0x56C)), (0, 0, 0, 4))
+        expect("report", (word(0x760), word(0x764)), (1, 64))
+
+
+def check_factors(cpu, call, rider, context, factor):
+    # The update shares the same multiplier with bit 4. A separate caller
+    # can pass it for a different driver, without testing the 0x2000 threshold.
+    for flags, slot, scale, cooldown, guarded, speed in (
+        (1, 0, 3686, 0, 0, 0x1000),
+        (1, 0, 3686, 0, 0, 0x1001),
+        (1, 0, 3686, 1, 1, 0x5000),
+        (1, 0, 3686, 0, 1, 0x5000),
+        (1, 0, 3686, 1, 0, 0x5000),
+        (1, 1, 3686, 0, 0, 0x5000),
+        (0, 0, 3686, 0, 0, 0x5000),
+        (1, 0, 0xD9A, 0, 0, 0x5000),
+    ):
+        cpu.mem_write(context + 0x178, struct.pack("<2I", rider + slot * 0x800, rider + (1 - slot) * 0x800))
+        cpu.mem_write(rider + 0x1C0, struct.pack("<I", speed))
+        cpu.mem_write(rider + 0x70C, struct.pack("<I", cooldown))
+        cpu.mem_write(rider + 0x74C, struct.pack("<I", flags))
+        call("Race_ScaleSpeed", rider, scale, guarded)
+        if flags == 1 and not slot and not guarded and scale == 3686:
+            scale = factor
+        expected = speed if speed <= 0x1000 or guarded and cooldown else (speed * scale + 2048) >> 12
+        expect("speed guard", struct.unpack("<I", cpu.mem_read(rider + 0x1C0, 4))[0], expected)
+    cpu.mem_write(context + 0x17C, bytes(4))
+
+
+def check_patch_contact(cpu, addresses, context, dest, constructor, point, patch_factor):
     """Continue through positioning and radius selection, then probe a stationary rider."""
     resume = addresses["func_ov029_021751c8"] + 0x3D0
     # The loader already passed this return address for earlier objects.
@@ -127,10 +187,10 @@ def check_patch_contact(cpu, addresses, context, dest, constructor, point):
     radius, = struct.unpack("<I", cpu.mem_read(dest + 0x48, 4))
     check("type 4 radius", radius, 188416)
 
-    def call(name, first, arg=0):
+    def call(name, first, arg=0, second=0):
         cpu.reg_write(UC_ARM_REG_R0, first)
         cpu.reg_write(UC_ARM_REG_R1, arg)
-        cpu.reg_write(UC_ARM_REG_R2, 0)
+        cpu.reg_write(UC_ARM_REG_R2, second)
         cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
         cpu.reg_write(UC_ARM_REG_LR, 0x023F8001)
         cpu.emu_start(addresses[name], 0x023F8000, count=10000)
@@ -140,6 +200,10 @@ def check_patch_contact(cpu, addresses, context, dest, constructor, point):
     side = call("func_ov029_02173460", context, 9)
     check("distance to A >= distance to B", side, int(point == ORIGINAL))
     rider = 0x02230000
+    cpu.mem_write(addresses["gRaceState"] + 12, struct.pack("<I", context))
+    if point == ORIGINAL:
+        check_impacts(cpu, call, rider)
+        check_factors(cpu, call, rider, context, patch_factor)
     cpu.mem_write(context + 0x178, struct.pack("<I", rider))
     # Probe the boundary toward the opposite lane to stay on the road.
     direction = 1 if point == ORIGINAL else -1
@@ -160,14 +224,14 @@ def check_patch_contact(cpu, addresses, context, dest, constructor, point):
                       for offset in (0x770, 0x74C, 0x764, 0x768))
         expect(f"contact at Z={depth}", flags, (1, 1, 256, 256) if hit else (0, 0, 0, 0))
         if depth == CENTER_Z:
-            check_center_speed(cpu, call, rider, dest, position, hit)
+            check_center_speed(cpu, call, rider, dest, position, hit, patch_factor)
 
 
-def check_center_speed(cpu, call, rider, dest, position, hit):
+def check_center_speed(cpu, call, rider, dest, position, hit, factor):
     """Feed contact flags into one speed and movement step without input or drag."""
     x, y, depth = struct.unpack("<3i", position)
     state = bytes(cpu.mem_read(rider, 0x800))
-    for speed in (0x2000, 0x2001, 0x5000):
+    for speed in (0x1FFF, 0x2000, 0x2001, 0x5000):
         cpu.mem_write(rider, state)
         cpu.mem_write(rider + 4, bytes(cpu.mem_read(dest + 4, 4)))
         cpu.mem_write(rider + 0x1C0, struct.pack("<I", speed))
@@ -175,12 +239,23 @@ def check_center_speed(cpu, call, rider, dest, position, hit):
         for offset in (0x104, 0x164):
             cpu.mem_write(rider + offset, struct.pack("<i", -4096))
         call("func_ov029_0217049c", rider)
-        expected = (speed * 0xE66 + 0x800) >> 12 if hit and speed > 0x2000 else speed
+        expected = (speed * factor + 0x800) >> 12 if hit and speed > 0x2000 else speed
         pair = struct.unpack("<2I", cpu.mem_read(rider + 0x1C0, 8))
         expect("new and previous speed", pair, (expected, speed))
         call("func_ov029_0216def8", rider)
         moved = struct.unpack("<3i", cpu.mem_read(rider + 0xC8, 12))
         expect("straight movement", moved, (x - expected, y, depth))
+
+    for contacts, scales in ((16, [3686]), (17, [3686, 3686]), (3, [3686, 0xD9A])):
+        cpu.mem_write(rider, state)
+        cpu.mem_write(rider + 4, bytes(cpu.mem_read(dest + 4, 4)))
+        cpu.mem_write(rider + 0x74C, struct.pack("<I", contacts))
+        expected = 0x5000
+        cpu.mem_write(rider + 0x1C0, struct.pack("<I", expected))
+        call("func_ov029_0217049c", rider)
+        for scale in scales:
+            expected = (expected * scale + 2048) >> 12
+        expect("other contacts", struct.unpack("<I", cpu.mem_read(rider + 0x1C0, 4))[0], expected)
 
 
 def move_patch(archive, target, export=None):
@@ -279,7 +354,7 @@ def make_edits(archive, export=None):
         return pack({OBJECTS: changed[OBJECTS]}), pack(changed)
 
 
-def check_course(cpu, addresses, loaded, point, row, probe_contact=False):
+def check_course(cpu, addresses, loaded, point, row, patch_factor=None):
     """Check both edges, height, unaffected rows and the placement made by the loader."""
     for index in (3, 10, 20, 35):
         centers = [struct.unpack_from("<3i", loaded[0][2], 72 * i + 60) for i in (index, index + 1)]
@@ -293,7 +368,7 @@ def check_course(cpu, addresses, loaded, point, row, probe_contact=False):
             actual = road_at(cpu, addresses, loaded, (x, height, depth))
             expect(f"row {index} at {height}, {depth}", actual, (0, index) if hit else None)
     expect("slot 5 lookup", road_at(cpu, addresses, loaded, point), (0, row) if row is not None else None)
-    construct(cpu, addresses, loaded, point, row, probe_contact)
+    construct(cpu, addresses, loaded, point, row, patch_factor)
 
 
 def main():
@@ -304,23 +379,28 @@ def main():
     patches = parser.add_mutually_exclusive_group()
     patches.add_argument("--mirror", action="store_true", help="reflect the patch across row 35")
     patches.add_argument("--clear-center", action="store_true", help="move the patch beyond center-line contact")
+    parser.add_argument("--patch-factor", type=int, choices=(3686, 4096), help="expected Q12 factor for driver 0")
     args = parser.parse_args()
+    if args.patch_factor is not None and not (args.mirror or args.clear_center):
+        parser.error("--patch-factor needs --mirror or --clear-center")
     if args.export and args.export.exists():
         parser.error(f"choose a new export directory, {args.export} already exists")
     files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
     original = files[race_road.ARCHIVE]
     if args.mirror or args.clear_center:
+        factor = args.patch_factor or 3686
         target = CLEAR if args.clear_center else MIRRORED
         actual = pac.nitrofs_files(args.rom.read_bytes()) if args.rom else None
         edited = check_patch(files, actual, target, args.export)
         for root in args.links:
             for archive, point in ((original, ORIGINAL), (edited, target)):
-                verify = partial(check_course, point=point, row=35, probe_contact=True)
+                verify = partial(check_course, point=point, row=35, patch_factor=factor)
                 links = check_archive(root, archive, verify_points=True, first_course=verify)
                 check("successor count", links, 42)
-            speed = "0x5000" if args.clear_center else "0x47fe"
+            contact = 5 * factor
+            speed = 0x5000 if args.clear_center else contact
             print(f"{root} OK: slot 5 row 35, original road, contact radius 188416, 42 links, "
-                  f"center speed 0x47fe -> {speed} from 0x5000")
+                  f"center speed {contact:#x} -> {speed:#x} from 0x5000")
         return
     moved, combined = make_edits(original, args.export)
     if args.rom:

@@ -436,6 +436,7 @@ def main():
     parser.add_argument("emulator", type=Path)
     parser.add_argument("link", type=Path)
     edits = parser.add_mutually_exclusive_group()
+    edits.add_argument("--speed-link", type=Path, help="compare full patch speed on the same road")
     edits.add_argument("--clear-rom", type=Path, help="compare center-line travel with the patch farther left")
     edits.add_argument("--patch-rom", type=Path, help="compare a mirrored patch on the original course 1 road")
     edits.add_argument("--road-rom", type=Path, help="also drive with the widened road and relocated object")
@@ -458,6 +459,14 @@ def main():
         check(args.emulator, args.link, base, 1, home_value=0, confirm_caption=args.confirm_caption)
         return
     files = pac.nitrofs_files(base.read_bytes())
+    if args.speed_link:
+        edited = args.speed_link / base.name
+        expect("unchanged NitroFS", pac.nitrofs_files(edited.read_bytes()) == files, True)
+        original_run, edited_run = [], []
+        check(args.emulator, args.link, base, 1, compare_patch=True, samples=original_run)
+        check(args.emulator, args.speed_link, edited, 1, compare_patch=True, samples=edited_run)
+        check_travel(original_run, edited_run)
+        return
     if args.patch_rom or args.clear_rom:
         edited = args.clear_rom or args.patch_rom
         target = CLEAR if args.clear_rom else MIRRORED

@@ -190,6 +190,45 @@ moves the rider 0x47FE units on the original and mirrored layouts
 and 0x5000 on the clear path. This isolates one update. The emulator
 comparison measures cumulative travel on course 1.
 
+## Change the patch speed factor
+
+To keep full speed through the patch on Toru's opening straight, set
+`RACE_PATCH_FACTOR` from 3686 to 4096 in
+[race_impact.c](../../src/ov029/race_impact.c). Leave the road and
+object files alone. Start with a verified base and the default options.
+
+```sh
+ninja mod
+python tools/check_race_edge.py build/eur --clear-center
+python tools/check_race_edge.py build/eur/mod --clear-center --patch-factor 4096
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur --speed-link build/eur/mod
+```
+
+The [ARM test](../../tools/check_race_edge.py) uses the original patch
+and a second layout with the center line clear as a control in memory.
+On the original layout it checks that the same object still sets contact
+bit 0. At an initial speed of 0x5000 the rider moves 0x47FE units with
+the stock factor and 0x5000 with the edit. The clear path gives 0x5000
+in both builds. The speed update skips this penalty at or below 0x2000.
+
+The edit applies to driver 0 wherever the contact word equals 1, the
+caller passes 3686 and the cooldown check is off. The factor is in
+units of 1/4096. Bit 4 also uses 3686. The test checks bit 4 alone,
+bits 0 and 4 together, a second driver and other factors. The shared
+helper skips speeds at or below 0x1000. The damage tests cover life
+loss, effect timers, a cooldown set to 150 and crash flags.
+
+The [melonDS check](../../tools/check_melonds_race.py) uses a prepared
+save for each run, holds A and checks that the patch remains on the
+right. Both builds had identical NitroFS contents. At two seconds the
+rider had covered 5–6 minimap pixels in both runs. At eight seconds
+the original reached 21 pixels and the edit reached 27–28. These are
+sample ranges on course 1. The check requires overlapping ranges at
+two seconds and a clear lead at eight.
+
+Restore 3686, run `ninja sha1 mod` and repeat the ARM test on
+`build/eur/mod` without `--patch-factor 4096`.
+
 ## Widen a road and move an object
 
 The following example moves one fixed object into a strip that originally

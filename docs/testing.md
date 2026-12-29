@@ -368,6 +368,13 @@ the [hand action edit](shift.md#return-call-to-the-deck-in-field-action-3).
 It can run together with `--keep-monster`. A transfer to
 destination 11 with the graveyard helper's flags gives different results.
 
+For the [two-turn return](shift.md#return-laquari-before-the-second-summon),
+use `python tools/check_servant.py build/eur/mod --return-entry ../hand.bin`
+or supply the deck variant. Use the same option with `--servant` in
+`check_melonds_replays.py` for the screen and save checks. Both require
+the original field rule. The test rejects an empty target or a change
+to a later choice before opening melonDS.
+
 For the [recorded return](shift.md#edit-a-recorded-field-return), use
 `python tools/check_revival_link.py build/eur/mod --replay`. This runs
 the writer and four playback cases in place of the direct checks.

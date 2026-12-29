@@ -6,6 +6,7 @@ from pathlib import Path
 
 import card_prop
 import deck
+import replay_returns
 from check_display_cells import ARGS, expect
 from check_last_turn import STRIDE, answer_prompt
 from check_reaper import SERVANT
@@ -62,6 +63,44 @@ def read_genre(cpu, pc, size, data):
     cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
 
+RETURN_OFFSET = START + 43  # Immediately before Servant's normal summon.
+
+
+def return_action(entry):
+    records = replay_returns.returns(entry)
+    expect("one inserted return", len(records), 1)
+    offset, action, side, zone = records[0]
+    expect("Laquari before Servant", (offset, side, zone), (RETURN_OFFSET, 1, 2))
+    return action
+
+
+def finished(record, turn):
+    data = bytearray(record)
+    struct.pack_into("<I", data, 0, len(data))
+    struct.pack_into("<I", data, 0x234, turn)
+    return bytes(data)
+
+
+def check_return(m, action):
+    player = m.players + STRIDE
+    sizes = (6, 34, 0) if action == "hand" else (5, 35, 0)
+    expect("Laquari piles", tuple(m.word(player + i) for i in (12, 16, 20)), sizes)
+    expect("empty opposing center", m.word(player + 0x5C), 0)
+    expect("Servant in play", m.word(m.players + 0x5C), m.piles[0][0])
+    expect("Servant piles", tuple(m.word(m.players + i) for i in (12, 16, 20)), (5, 34, 0))
+    # Another Laquari was already in hand. Compare complete instances after the hand shuffle.
+    hand = list(m.piles[1][:5])
+    deck_order = list(m.piles[1][6:])
+    returned = m.piles[1][5] | 0x80000
+    if action == "hand":
+        hand.append(returned)
+    else:
+        deck_order.insert(0, returned)
+    expect("hand instances", sorted(m.word(player + 0x124 + 4 * i) for i in range(sizes[0])), sorted(hand))
+    expect("deck order", [m.word(player + 0x304 + 4 * i) for i in range(sizes[1])], deck_order)
+    expect("no transfer left", m.word(m.players + 0x167C), 0)
+
+
 def check_result(m, friendly_only):
     for side, index in ((1, 5), (0, 0)):
         player = m.players + side * STRIDE
@@ -72,14 +111,18 @@ def check_result(m, friendly_only):
         expect("graveyard instance", m.word(player + 0x55C), card | 0x100000 if removed else 0)
 
 
-def run_duel(m, replay, friendly_only):
+def run_duel(m, replay, friendly_only, action=None):
     summoned = []
     removed = []
+    transfers = []
     while m.updates < 220:
         m.step()
         if not replay and m.word(m.query + 0x2C) == 3:
             answer_prompt(m, False)
         for event in list(m.events):
+            if action and event[0] == 26 and event[2] == 0x4005:
+                expect("return between summons", summoned, [(1, LAQUARI, 1)])
+                transfers.append(event[1:])
             if event[0] == 72:
                 summoned.append(event[1:])
             if event[0] == 31:
@@ -118,19 +161,28 @@ def run_duel(m, replay, friendly_only):
     else:
         raise AssertionError("duel did not reach surrender")
     expect("normal summons", summoned, [(1, LAQUARI, 1), (0, SERVANT, 1)])
+    if action:
+        expect("Laquari transfer", transfers, [(35, 0x4005, 343 if action == "hand" else 27)])
+        expect("Servant stays", removed, [])
+        expect("surrender result", m.word(m.result + 0x34), 13)
+        expect("second turn", m.word(m.duel + 0x40), 1)
+        check_return(m, action)
+        return
     expect("Servant removal", removed, [] if friendly_only else [(0, 2, 60)])
     expect("turn", m.word(m.duel + 0x40), 1)
     check_result(m, friendly_only)
 
 
-def record_servant(root, cards, archives, slots, friendly_only):
+def record_servant(root, cards, archives, slots, friendly_only, *, return_entry=None):
+    action = return_action(return_entry) if return_entry is not None else None
+
     def play(m, replay):
-        run_duel(m, replay, friendly_only)
+        run_duel(m, replay, friendly_only, action if replay else None)
 
-    return record_duel(root, cards, archives, slots, play, actions(), 26, seed=0xABC123)
+    return record_duel(root, cards, archives, slots, play, actions(), 26, seed=0xABC123, return_entry=return_entry)
 
 
-def record_duel(root, cards, archives, slots, play, log, count, *, seed, rival=False):
+def record_duel(root, cards, archives, slots, play, log, count, *, seed, rival=False, return_entry=None):
     def run(source, replay):
         m = Turns(root, cards, source, replay=replay)
         pc = m.addr["File_ReadPart"]
@@ -148,6 +200,14 @@ def record_duel(root, cards, archives, slots, play, log, count, *, seed, rival=F
     header[START:START + len(log)] = log
     check_log(m, header)
     record = bytes(m.cpu.mem_read(m.log, START + len(log)))
+    if return_entry is not None:
+        # Keep the original setup, decks and every subsequent choice from the recording.
+        expected = replay_returns.insert(finished(record, 1), RETURN_OFFSET, action=return_action(return_entry),
+                                         side=1, zone=2)
+        expect("only the return was inserted", return_entry == expected, True)
+        # save_record needs the live header. Cleanup writes the length and turn again.
+        record = record[:START] + return_entry[START:]
+        count += 1
     source.cpu.mem_write(source.log, record)
     source.store(source.config + 0x80, 13)
     restore(source, pair, record)
@@ -161,9 +221,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("link", type=Path)
     parser.add_argument("--friendly-only", action="store_true", help="expect the Servant edit")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--export-entry", type=Path, help="write the two-turn recording to a new file")
+    mode.add_argument("--return-entry", type=Path, help="play the recording with one inserted Laquari return")
     args = parser.parse_args()
+    if args.friendly_only and args.return_entry:
+        parser.error("use the original field rule with --return-entry")
     cards, _, archives, slots = read_slots(args.link / "yugioh2011_eur.nds")
-    record, _ = record_servant(args.link, cards, archives, slots, args.friendly_only)
+    entry = args.return_entry.read_bytes() if args.return_entry else None
+    record, turn = record_servant(args.link, cards, archives, slots, args.friendly_only, return_entry=entry)
+    if args.export_entry:
+        with args.export_entry.open("xb") as out:
+            out.write(finished(record, turn))
+    if entry is not None:
+        print(f"{args.link} OK: {len(record)} replay bytes, Laquari to {return_action(entry)}, Servant stays")
+        return
     print(f"{args.link} OK: 2 normal summons, {len(record)} replay bytes, Servant stays={args.friendly_only}")
 
 

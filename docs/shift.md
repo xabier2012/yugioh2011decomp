@@ -7597,6 +7597,57 @@ transfer directly.
 
 Restore both files and run `ninja sha1 mod`.
 
+#### Return Laquari before the second summon
+
+Start with the unmodified game rules. In the [two-summon replay](#replay-two-normal-summons-in-melonds),
+Laquari occupies the opposing center when Servant enters play. Servant
+goes to the graveyard. Move Laquari first and Servant stays in play.
+
+Generate the recording and inspect its action boundaries. Choose new
+output names for each run. Keep these files outside the repository.
+
+```sh
+ninja mod
+python tools/check_servant.py build/eur/mod --export-entry ../base.bin
+python tools/replay_returns.py ../base.bin --list-actions
+```
+
+Find `0x337  03 04 b0` in this recording. Insert a return immediately
+before it, then change the destination in a second copy.
+
+```sh
+python tools/replay_returns.py ../base.bin --insert-before 0x337 --action hand --side 1 --zone 2 --output ../hand.bin
+python tools/replay_returns.py ../hand.bin --offset 0x337 --action deck --output ../deck.bin
+python tools/check_servant.py build/eur/mod --return-entry ../hand.bin
+python tools/check_servant.py build/eur/mod --return-entry ../deck.bin
+```
+
+Each 839-byte entry must match the original 835 bytes apart from the
+length and the inserted action. The ARM check plays from the opening
+deal without supplying any choices. It tracks the returned instance
+because another Laquari is already in hand. It checks the hand after
+shuffling, the order of the deck, both centers and both graveyards.
+
+| Return | Cards in hand | Cards in deck | Opposing center | Servant |
+| --- | ---: | ---: | --- | --- |
+| None | 5 | 34 | Laquari | Graveyard |
+| Hand | 6 | 34 | Empty | Center |
+| Deck | 5 | 35 | Empty | Center |
+
+On Windows, run one replay at a time in melonDS.
+
+```sh
+python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --servant --return-entry ../hand.bin
+python tools/check_melonds_replays.py path/to/melonDS.exe build/eur/mod --servant --return-entry ../deck.bin
+```
+
+Each run creates an isolated save, opens Records and checks the field,
+hand and deck counter after YOU WIN. It returns to the list and reads
+the saved entry back. This is a scripted replay action. It does not
+grant a new command in a live duel. The offset and occupied slot are
+specific to this recording. See the [entry format](formats/save.md#field-returns-in-a-replay)
+before trying a different one.
+
 #### Edit a recorded field return
 
 Use [replay_returns.py](../tools/replay_returns.py) to list or edit an

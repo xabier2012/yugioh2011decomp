@@ -1,5 +1,6 @@
 """Exercise Records menu input timing without a ROM or native window."""
 
+import struct
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -45,6 +46,7 @@ def test_last_turn_passes_defender_lp(monkeypatch, extra, expected):
     ["--allow-axe"], ["--servant", "--allow-axe"], ["--servant-equip", "--friendly-only"],
     ["--servant", "--servant-equip"], ["--rival-equip", "--servant-equip"], ["--allow-rival-axe"],
     ["--servant-equip", "--allow-rival-axe"], ["--rival-equip", "--allow-axe"],
+    ["--return-entry", "file"], ["--servant", "--friendly-only", "--return-entry", "file"],
     ["--friendly-only"], ["--servant", "--drop-off"], ["--turns", "--friendly-only"],
     ["--last-turn", "--garnet-atk", "1800", "--last-turn-row", "3"],
     ["--last-turn", "--garnet-atk", "1790"], ["other", "--last-turn", "--rom", "edited.nds"],
@@ -229,6 +231,30 @@ def test_coin_reversal_preserves_the_call(reply, reverse, banish):
     assert coin.pile_checks()[1][1] == (0x425D3BC2 if banish else 0xC263D2B8)
 
 
+def laquari_entry(action):
+    entry = bytearray(0x337)
+    struct.pack_into("<II", entry, 0, len(entry) + 5, 0x308)
+    struct.pack_into("<H", entry, 0x238, 0x30C - 0x243)
+    entry[0x30C:] = b"\x06" * 43
+    return bytes(entry) + bytes((4, action, 5, 0, 18))
+
+
+def test_servant_return_requires_the_right_destination(monkeypatch, tmp_path):
+    run = Mock()
+    monkeypatch.setattr(replays, "check_replays", run)
+    path = tmp_path / "deck.bin"
+    path.write_bytes(laquari_entry(4))
+    monkeypatch.setattr("sys.argv", ["check", "emu", "link", "--servant", "--return-entry", str(path)])
+    replays.main()
+    deck = run.call_args.kwargs["playback"]
+    hand = replays.ServantReplay(False, laquari_entry(3))
+    assert deck.destination == "deck" and hand.destination == "hand"
+    assert deck.steps() == hand.steps() == replays.ServantReplay(True).steps()
+    assert deck.zones()[:2] == hand.zones()[:2]
+    assert deck.zones()[1] != replays.ServantReplay(True).zones()[1]
+    assert deck.zones()[2:] != hand.zones()[2:]
+
+
 @pytest.mark.parametrize("playback, sequence", [
     ("turns", replays.FIVE_TURNS), ("drop", replays.DROP_OFF),
     *((game, game.steps()) for game in (
@@ -236,7 +262,10 @@ def test_coin_reversal_preserves_the_call(reply, reverse, banish):
         replays.BattleReplay(battle.NO_DEFENDER),
         replays.BattleReplay(battle.CASES[0], True), replays.BattleReplay(battle.battle_cases(1800)[0]),
     )),
-    *((game, game.steps()) for game in (replays.ServantReplay(False), replays.ServantReplay(True))),
+    *((game, game.steps()) for game in (
+        replays.ServantReplay(False), replays.ServantReplay(True),
+        replays.ServantReplay(False, laquari_entry(3)), replays.ServantReplay(False, laquari_entry(4)),
+    )),
     *((game, game.steps()) for game in (
         replays.EquipReplay(edited, rival) for edited in (False, True) for rival in (False, True)
     )),
@@ -260,11 +289,8 @@ def test_playback_requires_each_frame_without_sending_duel_input(monkeypatch, pl
                 regions[(15, 211, 217, 346)] = 0xB38022A6 if eight else replays.RECORDED[2][2]
             if box == replays.ATTACKER_ATK:
                 regions[replays.DEFENDER_ATK] = 0x013101FA
-            if step[0] == "equip result":
+            if step[0] in ("equip result", "Servant final field"):
                 regions.update(playback.zones())
-            if step[0] == "Servant final field":
-                regions[(22, 255, 44, 274)] = playback.graveyard()
-                regions[(117, 305, 136, 322)] = 0xC8031137
             if step[0] == "resolved piles":
                 regions.update(playback.pile_checks())
             if step[0] in replays.HAND_CHECKS:
@@ -318,7 +344,7 @@ def test_playback_requires_each_frame_without_sending_duel_input(monkeypatch, pl
                 replays.play(None, 2, playback)
     if isinstance(playback, replays.ServantReplay):
         damaged = len(sequence) - 2
-        for damaged_box in ((22, 255, 44, 274), (117, 305, 136, 322)):
+        for damaged_box, _ in playback.zones():
             with pytest.raises(SystemExit, match="timed out waiting for Servant final field"):
                 replays.play(None, 2, playback)
     if isinstance(playback, replays.CoinReplay):

@@ -4,7 +4,7 @@ import struct
 import sys
 
 import pytest
-from replay_returns import Return, change, main, returns
+from replay_returns import Return, action_offsets, change, insert, main, returns
 
 START = 0x243 + 5
 HAND = bytes.fromhex("04 03 0A 00")
@@ -84,4 +84,45 @@ def test_cli_keeps_both_files(tmp_path, monkeypatch, capsys):
         main()
     assert exc.value.code == 2
     assert output.read_bytes() == b"keep"
+    assert source.read_bytes() == record
+
+
+def test_insert_shifts_only_actions_and_padding():
+    prefix = b"\x05\x00" + HAND
+    record = entry(prefix + b"\x12", padding=HAND)
+    offset = START + len(prefix)
+    assert action_offsets(record) == [START, offset]
+    assert insert(record, offset, action="deck", side=1, zone=10) == entry(prefix + DECK + b"\x12", padding=HAND)
+    for bad in (START - 1, START + 2, offset + 1):
+        with pytest.raises(ValueError, match="boundary"):
+            insert(record, bad, action="deck", side=1, zone=10)
+    with pytest.raises(ValueError, match="Missing"):
+        insert(entry(HAND), START, action="hand", side=0, zone=5)
+
+
+def test_insert_respects_writer_limit():
+    prefix = b"\x06" * (0xEFB - START - 5)
+    assert len(insert(entry(prefix + b"\x12"), START, action="hand", side=0, zone=5)) == 0xEFB
+    with pytest.raises(ValueError, match="buffer"):
+        insert(entry(prefix + b"\x06\x12"), START, action="hand", side=0, zone=5)
+
+
+def test_list_and_insert(tmp_path, monkeypatch, capsys):
+    source, output = tmp_path / "source.bin", tmp_path / "copy.bin"
+    record = entry(b"\x06\x12")
+    source.write_bytes(record)
+    args = ["replay_returns", str(source)]
+    monkeypatch.setattr(sys, "argv", [*args, "--list-actions"])
+    main()
+    assert capsys.readouterr().out.splitlines() == [f"{START:#x}  06", f"{START + 1:#x}  12"]
+    args.extend(["--insert-before", hex(START), "--output", str(output), "--action", "hand", "--side", "0"])
+    monkeypatch.setattr(sys, "argv", args)
+    with pytest.raises(SystemExit):
+        main()
+    assert not output.exists()
+    args.extend(["--zone", "5"])
+    main()
+    assert output.read_bytes() == entry(HAND + b"\x06\x12")
+    with pytest.raises(SystemExit):
+        main()
     assert source.read_bytes() == record

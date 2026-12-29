@@ -273,6 +273,18 @@ Other type 4 actions and indirect positions remain opaque. The
 editor cannot tell which card occupies a slot, or whether the rest
 of the replay will still make sense after an edit.
 
+`--list-actions` prints each action's offset and bytes, including
+the end marker. `--insert-before` accepts only these boundaries.
+It adds four to the length word, shifts the suffix including any
+padding and leaves the deck lengths and first action offset intact.
+The new length must stay below `0xEFC`. List allocation and checksums
+belong to the save writer.
+
+The [two-turn example](../shift.md#return-laquari-before-the-second-summon)
+inserts `04 03 05 00` or `04 04 05 00` at `0x337` for side 1, zone 2.
+Changing the side to 0 targets an empty slot and playback stalls before
+surrender. A valid action boundary alone cannot guarantee playback.
+
 In the [worked example](../shift.md#edit-a-recorded-field-return),
 `04 03 0A 00` requests a hand return from side 0, zone 5. The reader
 at 0x0219E684 ignores this record in request mode 0. In mode 1

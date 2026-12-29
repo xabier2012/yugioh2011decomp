@@ -170,18 +170,42 @@ DROP_OFF = (
 @dataclass(frozen=True)
 class ServantReplay:
     friendly_only: bool
+    return_entry: bytes | None = None
+
+    @property
+    def stays(self):
+        return self.friendly_only or self.return_entry is not None
+
+    @property
+    def destination(self):
+        from check_servant import return_action
+
+        return return_action(self.return_entry) if self.return_entry is not None else None
 
     def steps(self):
         return (
             LAST_TURN[0], LAST_TURN[1], LAST_TURN[3],
             ("Servant title", (68, 3, 187, 20), 0x6CF701FF, None),
             FIVE_TURNS[-2],
-            ("Servant final field", (116, 255, 131, 271), 0x582EEFED if self.friendly_only else 0x59970354, None),
+            ("Servant final field", (116, 255, 131, 271), 0x582EEFED if self.stays else 0x59970354, None),
             BACK_TO_LIST,
         )
 
     def graveyard(self):
-        return 0xD444E1F3 if self.friendly_only else 0xB37F8002
+        return 0xD444E1F3 if self.stays else 0xB37F8002
+
+    def zones(self):
+        zones = [
+            ((22, 255, 44, 274), self.graveyard()),
+            ((117, 305, 136, 322), 0x071813F5 if self.return_entry is not None else 0xC8031137),
+        ]
+        if self.return_entry is not None:
+            hand = self.destination == "hand"
+            zones.extend([
+                ((221, 345, 234, 356), 0x5BCC2D8D if hand else 0xDA925932),  # 34 or 35 in deck
+                ((55, 365, 201, 383), 0x33777DBF if hand else 0x3CA53460),  # six or five in hand
+            ])
+        return zones
 
 
 @dataclass(frozen=True)
@@ -305,12 +329,9 @@ def play(root, count, playback=None):
             if label in HAND_CHECKS:
                 bottom, crc = HAND_CHECKS[label][2:]
                 return zlib.crc32(screen.crop(bottom).tobytes()) == crc
-            if label == "equip result":
+            if label in ("equip result", "Servant final field"):
+                # Check all zones in one frame after the result banner has cleared.
                 return all(zlib.crc32(screen.crop(box).tobytes()) == crc for box, crc in playback.zones())
-            if label == "Servant final field":
-                # Wait until the result banner has cleared. Check all three zones in one frame.
-                return (zlib.crc32(screen.crop((22, 255, 44, 274)).tobytes()) == playback.graveyard()
-                        and zlib.crc32(screen.crop((117, 305, 136, 322)).tobytes()) == 0xC8031137)
             if label == "resolved piles":
                 return all(zlib.crc32(screen.crop(area).tobytes()) == crc for area, crc in playback.pile_checks())
             if button == "Down":
@@ -402,8 +423,9 @@ def initial_save(link, count, playback=None, *, lp=1000, rom=None):
         elif isinstance(playback, ServantReplay):
             from check_servant import record_servant
 
-            record, turn = record_servant(link, cards, archives, slots, playback.friendly_only)
-            expect("Servant record length", len(record), 835)
+            record, turn = record_servant(link, cards, archives, slots, playback.friendly_only,
+                                          return_entry=playback.return_entry)
+            expect("Servant record length", len(record), 839 if playback.return_entry is not None else 835)
         elif isinstance(playback, DnaReplay):
             from check_dna_surgery import (
                 MACHINE,
@@ -523,8 +545,9 @@ def check_replays(emulator, link, count=0, *, playback=None, lp=1000, rom=None):
         target = "opposing Servant" if playback.rival else "Servant"
         result = f"turns 1-2, {target}, {field}, YOU WIN and replay list"
     elif isinstance(playback, ServantReplay):
-        zone = "center slot" if playback.friendly_only else "graveyard"
-        result = f"turns 1-2, Laquari, Servant in {zone}, YOU WIN and replay list"
+        zone = "center slot" if playback.stays else "graveyard"
+        move = f" to {playback.destination}" if playback.return_entry is not None else ""
+        result = f"turns 1-2, Laquari{move}, Servant in {zone}, YOU WIN and replay list"
     elif playback == "drop":
         result = "turns 1-2, Drop Off, six to five cards, YOU WIN and replay list"
     elif isinstance(playback, CoinReplay):
@@ -552,6 +575,7 @@ def main():
     parser.add_argument("--allow-rival-axe", action="store_true", help="expect the edited rule with --rival-equip")
     parser.add_argument("--allow-axe", action="store_true", help="expect the edited rule with --servant-equip")
     group.add_argument("--servant", action="store_true", help="summon Laquari followed by Reptilianne Servant")
+    parser.add_argument("--return-entry", type=Path, help="replay an inserted Laquari return with --servant")
     parser.add_argument("--friendly-only", action="store_true", help="expect the edited rule with --servant")
     group.add_argument("--dna-transplant", action="store_true", help="play the WATER declaration and surrender")
     transplant_edits = parser.add_mutually_exclusive_group()
@@ -598,8 +622,11 @@ def main():
         args.playback = EquipReplay(args.allow_axe)
     if args.friendly_only and not args.servant:
         parser.error("--friendly-only requires --servant")
+    if args.return_entry and (not args.servant or args.friendly_only):
+        parser.error("--return-entry requires --servant with the original field rule")
     if args.servant:
-        args.playback = ServantReplay(args.friendly_only)
+        entry = args.return_entry.read_bytes() if args.return_entry else None
+        args.playback = ServantReplay(args.friendly_only, entry)
     if args.dna_transplant:
         args.playback = DnaReplay(transplant=True, water_wind=args.water_wind, record_root=args.exclude_water)
     if args.dna_surgery:

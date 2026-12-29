@@ -181,6 +181,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 5 | 0x02310888–0x02310918 | Game | [Target counts](#ai-target-counts) and [effect modes](#ai-effect-modes) in four linked Thumb functions. |
 | Overlay 5 | 0x023139D0–0x02313C98 | Game | [Fusion checks](#ai-fusion-checks) with three linked callbacks and helpers. The inner evaluator still uses the original object. |
 | Overlay 5 | 0x0235AAE4–0x0235AB04, 0x023909A4–0x02390A70 | Game | [AI attribute votes](#ai-attribute-votes), two linked functions in 236 bytes. |
+| Overlay 5 | 0x023512D4–0x02351450, 0x02352638–0x023526C4 | Game | [AI attack targets](#ai-battle-predictions). The target mask and both cache readers link from C, 520 bytes. |
 | Overlay 5 | 0x022DC804–0x022DC870, 0x022F0524–0x022F05C0 | Game | [AI battle predictions](#ai-battle-predictions). Five result helpers and the battle preview link from C, 258 bytes plus six alignment bytes. |
 | Overlay 5 | 0x02351484–0x02351508 | Game | [AI revival preview](#ai-revival-preview). Two functions in 132 bytes including alignment. |
 | Overlay 5 | 0x023830F4–0x023832B4 | Game | [Field score refresh](../src/ov005/duel_ai_field_refresh.c). One function in 448 bytes. |
@@ -2216,8 +2217,19 @@ a simulation using the attacker, target and a [48-byte result](../include/ov005/
 The [result helpers](../src/ov005/duel_ai_battle_result.c) read and set
 the low three zone bits and four status bits. The opposing zone is
 at least 5 for a direct attack. Each side's predicted damage is at
-+0x10 + side × 0x14 in the result. The inner simulation and the
-target mask helper at 0x023512D4 still use original code.
++0x10 + side × 0x14 in the result. The inner simulation still uses original code.
+
+[DuelAI_GetBattleTargetMask](../src/ov005/duel_ai_battle_mask.c)
+returns a bit per target. With caching enabled and flag 12 set,
+it reads bit `6 * attacker + target` from two masks in the attacker's
+[score record](../include/ov005/duel_ai_field_score.h). Rejected pairs
+at +0x0C accumulate in the caller's optional output. Accepted pairs
+at +0x10 set the target bit in the return value. Otherwise the helper
+runs the prediction. The [two readers](../src/ov005/duel_ai_attack_targets.c)
+check for any accepted target of one attacker, optionally including
+direct attacks, or for a specific target of any selected opposing attacker.
+[Allowing a zero-damage direct attack](shift.md#accept-direct-attacks-with-zero-predicted-damage)
+changes the fresh decision before the evaluator stores it.
 
 For [Idol on side 0](shift.md#value-one-direct-attack-in-the-ai-preview),
 the helper simulates zone 2 against target 5. Zero damage on both

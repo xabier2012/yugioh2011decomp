@@ -7823,6 +7823,33 @@ checks do not cover trap activation or resolution in a live duel.
 Remove the block, run `ninja sha1 mod` and repeat the test without
 `--skip-call`.
 
+#### Accept direct attacks with zero predicted damage
+
+Set `DUEL_AI_ACCEPT_ZERO_DIRECT` to 1 in
+[duel_ai_battle_mask.c](../src/ov005/duel_ai_battle_mask.c).
+This lets the AI count a direct attack when neither player would
+take damage. It requires target 5, no status on the attacking side,
+an empty zone mask and a zero outcome. The prediction stays intact.
+
+```sh
+ninja mod
+python tools/check_battle_preview.py build/eur/mod --accept-zero
+```
+
+In separate positions with Thousand-Eyes Idol or Soitsu in zone 2 on
+side 0, the target mask changes from 0 to 32. The [field score cache](code_progress.md#ai-battle-predictions)
+now records bit 17 as accepted. Side 0 scores change from (−2, +1)
+to (+1, +1) and side 1 scores from (−1, −2) to (−2, −2). Rules 455
+through 457 each switch from 0 to 1. Laquari, Idol on side 1 and
+Idol facing Laquari keep their original scores. The ARM test checks
+prepared positions up to the rule response. It does not play a turn.
+
+To combine this change with the [Idol preference](#value-one-direct-attack-in-the-ai-preview),
+enable both options and pass both `--accept-zero` and `--prefer-idol`.
+Idol then predicts one point and Soitsu still predicts zero. Both count.
+Restore both defines to 0, run `ninja sha1 mod` and repeat the check
+without flags.
+
 #### Value one direct attack in the AI preview
 
 In [duel_ai_battle_preview.c](../src/ov005/duel_ai_battle_preview.c),

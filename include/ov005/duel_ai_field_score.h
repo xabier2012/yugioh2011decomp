@@ -16,7 +16,11 @@ typedef struct {
     s16 secondaryScore;
     s16 initialScore;
     s16 initialSecondaryScore;
-    u8 unk_008[0x1A0 - 8];
+    u8 unk_008[4];
+    // One bit per attacker and target. Target 5 is a direct attack.
+    u32 rejectedAttacks;
+    u32 acceptedAttacks;
+    u8 unk_014[0x1A0 - 0x14];
 } DuelAIFieldScores;
 
 typedef struct {
@@ -33,5 +37,8 @@ extern u8 data_ov003_0229deac[];
 
 BOOL func_ov003_0226969c(s32 index);
 void DuelAI_RefreshFieldScores(BOOL force);
+u32 DuelAI_GetBattleTargetMask(s32 side, s32 attacker, s32 target, u32 *rejected, BOOL cached);
+BOOL DuelAI_HasAttackTarget(s32 side, s32 attacker, BOOL includeDirect);
+BOOL DuelAI_IsAttackTarget(s32 side, s32 target, u32 zones);
 
 #endif // OV005_DUEL_AI_FIELD_SCORE_H

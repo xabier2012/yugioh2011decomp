@@ -67,9 +67,17 @@ src/ov005/duel_ai_field_score.c:
     complete
     .text       start:0x023511fc end:0x0235125c
 
+src/ov005/duel_ai_battle_mask.c:
+    complete
+    .text       start:0x023512d4 end:0x02351450
+
 src/ov005/duel_ai_field_preview.c:
     complete
     .text       start:0x02351484 end:0x02351508
+
+src/ov005/duel_ai_attack_targets.c:
+    complete
+    .text       start:0x02352638 end:0x023526c4
 
 src/ov005/duel_ai_primary_defense.c:
     complete

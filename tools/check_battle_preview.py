@@ -38,12 +38,19 @@ def check_result(m):
 
     delta = m.addr["DuelAI_EvaluateFieldScores"] - 0x02351508
     records = Path("config/eur/arm9/overlays/ov005/relocs.txt").read_text().splitlines()
-    sites = [int(line.split()[0][5:], 16) + delta for line in records
-             if line.endswith("kind:thumb_call to:0x022f0524 module:overlay(5)")]
-    expect("preview callers", len(set(sites)), 12)
-    for site in sites:
-        expect(f"preview call at {site:#x}", destination("thumb_call", site, m.word(site)),
-               m.addr["DuelAI_PreviewBattle"])
+    for name, target, count in (
+        ("DuelAI_PreviewBattle", 0x022F0524, 12),
+        ("DuelAI_GetBattleTargetMask", 0x023512D4, 3),
+        ("DuelAI_HasAttackTarget", 0x02352638, 4),
+        ("DuelAI_IsAttackTarget", 0x02352678, 19),
+    ):
+        sites = [int(line.split()[0][5:], 16) + delta for line in records
+                 if line.endswith(f"kind:thumb_call to:{target:#010x} module:overlay(5)")]
+        expect(f"{name} callers", len(set(sites)), count)
+        for site in sites:
+            if site == 0x02351336 + delta:
+                site = preview_call(m)
+            expect(f"{name} call at {site:#x}", destination("thumb_call", site, m.word(site)), m.addr[name])
 
 
 def check_rules(m, accepted):
@@ -56,7 +63,46 @@ def check_rules(m, accepted):
         expect(f"rule {index}", m.call("DuelAI_RunRule", card, 0, row, limit=3000000), int(accepted))
 
 
-def check_position(m, cid, owner, damage, scores, *, defended=False):
+def preview_call(m):
+    """The mask unit can move independently of the field evaluator."""
+    start = m.addr["DuelAI_GetBattleTargetMask"]
+    for site in range(start, start + 0x100, 2):
+        insn = m.word(site)
+        if (insn & 0xF800F800 == 0xF800F000
+                and destination("thumb_call", site, insn) == m.addr["DuelAI_PreviewBattle"]):
+            return site
+    raise SystemExit("missing battle preview in the target mask helper")
+
+
+def check_cache(m, owner, accepted):
+    """Compare the two readers and the cache hit, bypass and invalidation paths."""
+    zones = 1 << (owner * 16 + 2)
+    expect("direct attacks excluded", m.call("DuelAI_HasAttackTarget", owner, 2, 0), 0)
+    expect("direct attacks included", m.call("DuelAI_HasAttackTarget", owner, 2, 1), int(accepted))
+    expect("other attacker", m.call("DuelAI_HasAttackTarget", owner, 3, 1), 0)
+    expect("selected attacker", m.call("DuelAI_IsAttackTarget", 1 - owner, 5, zones), int(accepted))
+    expect("excluded attacker", m.call("DuelAI_IsAttackTarget", 1 - owner, 5, zones << 1), 0)
+    expect("other target", m.call("DuelAI_IsAttackTarget", 1 - owner, 4, zones), 0)
+    expect("ready flag", m.call("func_ov003_0226969c", 12), 1)
+    entries = []
+    preview = m.addr["DuelAI_PreviewBattle"]
+    hook = m.cpu.hook_add(UC_HOOK_CODE, lambda *_: entries.append(1), begin=preview, end=preview)
+    rejected = RETURN - 0x800
+    try:
+        for ready, cached in ((True, True), (True, False), (False, True)):
+            if not ready:
+                m.call("func_ov003_02269ad4", 12)
+            entries.clear()
+            m.store(rejected, 0x80000000)
+            mask = m.call("DuelAI_GetBattleTargetMask", owner, 2, 5, rejected, int(cached), limit=3000000)
+            expect("preview count", len(entries), int(not (ready and cached)))
+            expect("direct target", mask, 32 if accepted else 0)
+            expect("rejection preserves other bits", m.word(rejected), 0x80000000 | (0 if accepted else DIRECT))
+    finally:
+        m.cpu.hook_del(hook)
+
+
+def check_position(m, cid, owner, damage, scores, *, defended=False, accept_zero=False):
     place(m, owner, cid)
     if defended:
         place(m, 1, LAQUARI)
@@ -70,7 +116,7 @@ def check_position(m, cid, owner, damage, scores, *, defended=False):
     gate = []
     preview = m.addr["DuelAI_PreviewBattle"]
     # Immediately after the simulation, and just before updating the primary maximum.
-    returned = m.addr["func_ov005_023512d4"] + 0x66
+    returned = preview_call(m) + 4
     branch = m.addr["DuelAI_EvaluateFieldScores"] + (0x0235227A - 0x02351508)
 
     def observe(cpu, pc, *_):
@@ -92,20 +138,23 @@ def check_position(m, cid, owner, damage, scores, *, defended=False):
     expect(f"targets {label}", [a[:3] for a in attacks], [(0, 2, 2), (1, 2, 2)] if defended else [(owner, 2, 5)])
     expect(f"predicted damage {label}", results, damage)
     expect(f"life and cards {label}", state(), before)
+    accepted = accept_zero or any(damage[0])
     if not defended:
-        expect(f"target mask {label}", gate, [32 if any(damage[0]) else 0])
+        expect(f"target mask {label}", gate, [32 if accepted else 0])
     for side, (primary, secondary) in enumerate(scores):
         data = m.addr["data_ov003_0229deac"] + 0x25F24 + side * 0x1A0
         expect(f"current and initial scores {label}", struct.unpack("<4h", m.cpu.mem_read(data, 8)),
                (primary, secondary) * 2)
         if not defended and side == owner:
             masks = struct.unpack("<II", m.cpu.mem_read(data + 12, 8))
-            expect(f"cached masks {label}", masks, (0, DIRECT) if any(damage[0]) else (DIRECT, 0))
+            expect(f"cached masks {label}", masks, (0, DIRECT) if accepted else (DIRECT, 0))
     if not defended and owner == 0:
         check_rules(m, scores[0][0] > 0)
+    if not defended:
+        check_cache(m, owner, accepted)
 
 
-def check_link(root, prefer_idol):
+def check_link(root, prefer_idol, accept_zero):
     rom = (root / "yugioh2011_eur.nds").read_bytes()
     deal = next(d for d in DEALS if d.seed == 44967)
     _, recorder, decks = prepare_encounter(root, pac.nitrofs_files(rom), NARUMI, NARUMI.stem, first=1, seed=deal.seed)
@@ -119,9 +168,10 @@ def check_link(root, prefer_idol):
     reverse = ((-2000, -2000), (2000, 2000))
     first = fresh()
     check_result(first)
+    favorable = ((1, 1), (-2, -2))
     check_position(first, THOUSAND_EYES_IDOL, 0, [(0, int(prefer_idol))],
-                   ((1, 1), (-2, -2)) if prefer_idol else zero)
-    check_position(fresh(), SOITSU, 0, [(0, 0)], zero)
+                   favorable if prefer_idol or accept_zero else zero, accept_zero=accept_zero)
+    check_position(fresh(), SOITSU, 0, [(0, 0)], favorable if accept_zero else zero, accept_zero=accept_zero)
     check_position(fresh(), LAQUARI, 0, [(0, 1800)], ((1800, 1800), (-1800, -1800)))
     check_position(fresh(), THOUSAND_EYES_IDOL, 1, [(2000, 0)], reverse)
     check_position(fresh(), THOUSAND_EYES_IDOL, 0, [(2000, 0)] * 2, reverse, defended=True)
@@ -131,10 +181,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--prefer-idol", action="store_true", help="expect one predicted point for a direct Idol attack")
+    parser.add_argument("--accept-zero", action="store_true", help="accept direct attacks with zero predicted damage")
     args = parser.parse_args()
     for root in args.links:
-        check_link(root, args.prefer_idol)
-        print(f"{root} OK: 12 preview calls, target masks, field scores and rules 455-457, prefer Idol={args.prefer_idol}")
+        check_link(root, args.prefer_idol, args.accept_zero)
+        print(f"{root} OK: 12 preview calls, target masks, cache, scores and rules 455-457, "
+              f"prefer Idol={args.prefer_idol}, accept zero={args.accept_zero}")
 
 
 if __name__ == "__main__":

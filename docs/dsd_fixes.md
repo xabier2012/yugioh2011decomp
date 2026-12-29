@@ -2592,6 +2592,24 @@ adds 44 bytes to the unit. Its entries move to 0x023914B8 and
 [The deal check](../tools/check_salida.py) decodes all 77 linked
 calls and checks 42 callback pointers against the new entry points.
 
+### AI attack targets in overlay 5
+
+The original Thumb BL pairs identify four more `thumb_call` records in
+[overlay 5](../config/eur/arm9/overlays/ov005/relocs.txt), all owned by `overlay(5)`.
+
+| Target | Additional call sites |
+| --- | --- |
+| 0x02352638 | 0x02389504 |
+| 0x02352678 | 0x0237A24C, 0x0237AB08, 0x0237B11E |
+
+The three calls to 0x023512D4 were already recorded.
+[The battle check](../tools/check_battle_preview.py) verifies the
+three calls to the mask, four to `DuelAI_HasAttackTarget` and 19 to
+`DuelAI_IsAttackTarget`.
+When the mask grows, locate the call to the preview by decoding
+its destination inside the relocated function. The original call
+offset changes when the direct attack option is enabled.
+
 ### Battle predictions in overlay 5
 
 Decode the original Thumb BL pairs at halfword offsets. Add the

@@ -400,9 +400,13 @@ graveyard entry. The test checks that word separately.
 
 For [AI battle predictions](shift.md#value-one-direct-attack-in-the-ai-preview),
 run `python tools/check_battle_preview.py build/eur/mod`. Add
-`--prefer-idol` for the one-point edit. The check covers all twelve
-calls to the preview, zone and status fields, direct attacks and a
-defender. It reads predicted damage, target masks and both score pairs,
+`--prefer-idol` for the one-point edit and `--accept-zero` for the
+[direct attack option](shift.md#accept-direct-attacks-with-zero-predicted-damage).
+Use both flags when both edits are active. The check covers twelve
+calls to the preview, 26 calls to the target helpers, zone and status
+fields, direct attacks and a defender. It counts preview calls on
+a cache hit, a forced recalculation and a cleared ready
+flag. It reads predicted damage, target masks and both score pairs,
 then runs rules 455 to 457 on the three solo side 0 positions.
 
 For [AI field scores](shift.md#treat-small-positive-field-scores-as-neutral),

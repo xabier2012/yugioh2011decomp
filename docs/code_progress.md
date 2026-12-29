@@ -2723,6 +2723,9 @@ advances from state 3 to 4 on a nonzero return. The
 [short course 1 edit](formats/race.md#finish-on-the-opening-straight)
 adds 20 bytes, moving the following routine from 0x021681FC to
 0x02168210. The shared state moves by 32 bytes to 0x0218012C.
+The [loaner comparison](formats/race.md#win-and-return-the-loaner)
+checks the same growth with both loadouts. The defaults move from
+0x02179388 to 0x021793A8, including the side part at 0x021793B4.
 
 The clock is unsigned and 64 bits wide. In mode 0, zero life takes
 precedence over timeout, which takes precedence over finishing.

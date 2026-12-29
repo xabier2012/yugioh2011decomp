@@ -528,6 +528,10 @@ both `check_story_race.py` and `check_melonds_race.py`. The first checks
 the radar pointer, table offsets, race settings and restored profile.
 The second compares the opening gauge to the expected width for one build.
 Keep the original scripts and equipment tables in overlay 28.
+With the [row 120 finish and loaner](formats/race.md#win-and-return-the-loaner)
+together, add `--short-finish` to the selected `--loaner-side` command
+in both tools. The melonDS check now continues through victory, Save
+and Continue. Each invocation checks one side part on one link.
 
 For [the player's own equipment](formats/race.md#keep-the-players-equipment-in-torus-race),
 pass `--equipment-rom build/eur/pac/yugioh2011_eur.nds` to the story

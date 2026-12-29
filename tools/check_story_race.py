@@ -237,7 +237,18 @@ def check_defaults(cpu, addr, side):
     return parts
 
 
-def check_equipment(root, files, changed, *, seconds=180, loaner_side=0):
+def first_road_row(cpu, addr, loaded, row):
+    """Locate a segment midpoint on the first loaded road."""
+    raw = loaded[0][2]
+    record = race_road.RECORD
+    a, b = [record.unpack_from(raw, i * record.size)[15:] for i in (row, row + 1)]
+    point = tuple((x + y) // 2 for x, y in zip(a, b, strict=True))
+    hit = road_at(cpu, addr, loaded, point)
+    expect("first straight", hit, (0, row))
+    return hit[1]
+
+
+def check_equipment(root, files, changed, *, seconds=180, loaner_side=0, short=False):
     """Pass the two scripts' actual flags and setup records into the rider initializer."""
     runs = []
     for own, image in ((False, files), (True, changed)):
@@ -269,6 +280,31 @@ def check_equipment(root, files, changed, *, seconds=180, loaner_side=0):
                 expect("equipment flag", uc.reg_read(UC_ARM_REG_R0), 0x2737)
                 uc.reg_write(UC_ARM_REG_R0, loaner)
             uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+        def check_loaner_finish():
+            # Use the initialized loaner for the first input, then supply the two road positions.
+            def update(name):
+                cpu.reg_write(UC_ARM_REG_R0, driver)
+                cpu.reg_write(UC_ARM_REG_R1, 0)
+                call(name)
+
+            update("func_ov029_02166278")
+            expect("stationary loaner", word(driver + 0x1C0), 0)
+            cpu.mem_write(driver + 0x51C, struct.pack("<H", 1))
+            update("func_ov029_0217049c")
+            expect("first road", word(driver + 4), addr["data_ov029_0217deec"])
+            expect("first A input", word(driver + 0x1C0), 18 if loaner_side else 42)
+            expect("life at finish", word(driver + 0x540), 100 if loaner_side else 70)
+            expect("no completed lap", word(driver + 0x544), 0)
+            for row, due, result in ((119, False, 0), (120, True, 61), (120, False, 0xFFFFFFFF)):
+                store(driver, first_road_row(cpu, addr, loaded, row))
+                store(driver + 0x56C, 2)
+                store(context + 0x58, 0)
+                cpu.mem_write(options + 0x10, struct.pack("<Q", ticks(seconds) - int(not due)))
+                call("Race_CheckFinish")
+                expect("finish decision", cpu.reg_read(UC_ARM_REG_R0), int(bool(result)))
+                expect("finish result", word(context + 0x58), result)
+                expect("finish flags", word(driver + 0x56C), 0x82 if result else 2)
 
         # Exit restores the profile after freeing resources. Skip those calls and the result export.
         hooks = []
@@ -310,6 +346,8 @@ def check_equipment(root, files, changed, *, seconds=180, loaner_side=0):
                 call("Race_UpdateLifeGauge")
                 window = int.from_bytes(cpu.mem_read(0x04000040, 2), "little")
                 expect("life window", window, {50: 0x102A, 70: 0x152A, 80: 0x172A, 100: 0x1B2A}[expected_life])
+                if short and loaner and side == 0:
+                    check_loaner_finish()
                 # Make a missing restore visible even when the selected parts match the profile.
                 cpu.mem_write(profile, bytes(38))
                 call("func_ov029_02169fb8")
@@ -318,6 +356,8 @@ def check_equipment(root, files, changed, *, seconds=180, loaner_side=0):
             cpu.hook_del(hook)
 
     check_archive(root, files[race_road.ARCHIVE], first_course=first_course)
+    if short:
+        print("Loaner: first acceleration, row 119 active, row 120 victory, timeout takes priority")
     print(f"{root} OK: Toru {seconds} s, loaner side {loaner_side}, life {100 if loaner_side else 70}, "
           "profile 50/80/100, unchanged opponents and equipment restored")
 
@@ -471,13 +511,7 @@ def check_timer(cpu, addr, loaded, config, seconds, *, sweep, short, start_life,
     def finish(row, result, *, course=1, life=1, laps=0, due=False):
         nonlocal now
         # Movement is intercepted. Locate a segment midpoint on the loaded road.
-        raw = loaded[0][2]
-        record = race_road.RECORD
-        a, b = [record.unpack_from(raw, i * record.size)[15:] for i in (row, row + 1)]
-        point = tuple((x + y) // 2 for x, y in zip(a, b, strict=True))
-        hit = road_at(cpu, addr, loaded, point)
-        expect("first straight", hit, (0, row))
-        store(driver, hit[1])
+        store(driver, first_road_row(cpu, addr, loaded, row))
         store(driver + 0x540, life)
         store(driver + 0x544, laps)
         store(driver + 0x56C, 2)
@@ -604,12 +638,14 @@ def main():
     start_life = args.start_life or args.beta_life
     files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
     if args.equipment_rom or args.equipment_save_rom or args.loaner_side is not None:
-        if args.start_life or args.beta_life != 70 or args.armor_life != 30 or args.short_finish:
-            parser.error("equipment checks require stock life, parts and finish rules")
+        if args.start_life or args.beta_life != 70 or args.armor_life != 30:
+            parser.error("equipment checks require stock life and parts")
+        if args.short_finish and args.loaner_side is None:
+            parser.error("equipment ROM checks require the stock finish")
         if args.loaner_side is not None:
             changed = own_equipment(files)
             for root in args.links:
-                check_equipment(root, files, changed, loaner_side=args.loaner_side)
+                check_equipment(root, files, changed, loaner_side=args.loaner_side, short=args.short_finish)
             return
         if args.equipment_save_rom:
             files = change_race(files, timer=True)

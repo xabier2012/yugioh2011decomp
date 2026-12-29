@@ -668,6 +668,48 @@ and eight pixels of minimap travel. It stops on the opening straight.
 Restore the side part to zero, run `ninja sha1 mod` and repeat both
 commands with `--loaner-side 0`.
 
+## Win and return the loaner
+
+The loaner should change the race without replacing the player's own
+parts in the next save. Start from the original scripts and part tables.
+Apply only the [row 120 finish](#finish-on-the-opening-straight) in
+`race_finish.c`. Leave the side part in `race_defaults.c` at zero.
+
+```sh
+ninja mod
+python tools/check_story_race.py build/eur/mod --loaner-side 0 --short-finish
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --loaner-side 0 --short-finish
+```
+
+Keep the short finish and [add Side Armor I](#give-torus-loaner-side-armor)
+to the loaner. Only the side part differs between the two runs.
+
+```sh
+ninja mod
+python tools/check_story_race.py build/eur/mod --loaner-side 4 --short-finish
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --loaner-side 4 --short-finish
+```
+
+| Loaner | First speed increment in ARM | Green bar in melonDS | Profile after saving |
+| --- | ---: | ---: | --- |
+| Beta Frame I | 42 | 14 pixels | Alpha Frame I without armor |
+| Beta Frame I and Side Armor I | 18 | 20 pixels | Alpha Frame I without armor |
+
+The ARM check starts from rest and applies one A input. It then supplies
+positions at the midpoints of road segments 119 and 120. With one tick
+left, 119 keeps the race active and 120 wins. At the exact limit, 120
+times out. These checks use the loaner's actual starting life.
+
+The melonDS check drives to the finish with the 180-second clock.
+It requires Toru's line 100 and West's line 103 before saving at home.
+Continue returns to the save point. A separate ARM load of the resulting
+save checks that flag 0x2737 is clear and all 38 profile bytes match the
+unarmored starting equipment. The shortened finish applies to course 1
+in mode 0. This test does not cover a full lap.
+
+Restore both C files, run `ninja sha1 mod` and check the original with
+`python tools/check_story_race.py build/eur/mod --loaner-side 0`.
+
 ## Keep the player's equipment in Toru's race
 
 Toru normally lends the player a Beta Frame I without side armor.
@@ -758,8 +800,9 @@ seven words at 0x38 are still opaque. Overlay 29 copies them to
 with 0xFFFFFFFF for the loaner and restores them on exit. The ARM
 test uses distinct values with Side Armor I to check word order.
 The temporary melonDS saves use 0xFFFFFFFF in all seven positions.
-Winning with these parts and obtaining them through the garage remain
-untested.
+The [short-finish victory test](#win-and-return-the-loaner) uses a
+different profile. Winning with the player's own Side Armor III and
+obtaining the parts through the garage remain untested.
 
 Restore the operand to `0x1` and the time limit to 180, then run
 `ninja pac-sha1`.

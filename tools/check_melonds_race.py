@@ -254,7 +254,7 @@ def check_limit(screen, seconds):
     expect("time limit", orange, {180: 0x6B848569, 7: 0x1DAB28F5}[seconds])
 
 
-def verify_save(link, data, expected, *, equipment=False):
+def verify_save(link, data, expected, *, profile_side=None):
     """Load the field save in a fresh linked ARM instance with cartridge transfers intercepted."""
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
@@ -262,7 +262,7 @@ def verify_save(link, data, expected, *, equipment=False):
         cart.store(cart.profile + 0x2438, 1 << 8)
         expect("cartridge length", len(data), len(cart.backup))
         cart.backup[:] = data
-        if equipment:
+        if profile_side is not None:
             # Neither the loaner nor an unchanged RAM buffer may pass as a loaded profile.
             cart.cpu.mem_write(cart.profile + 0x2E, bytes(38))
             cart.call("Save_SetVariable", 0x2737, 1)
@@ -277,9 +277,9 @@ def verify_save(link, data, expected, *, equipment=False):
         for key in (1, 0x2837, 0x2838):
             expect(f"field variable {key:#x}", cart.call("Save_GetVariable", key), 1)
         expect("saved victory variable", cart.call("Save_GetVariable", KEY), expected)
-        if equipment:
+        if profile_side is not None:
             expect("saved loaner flag", cart.call("Save_GetVariable", 0x2737), 0)
-            expect("saved runner parts", bytes(cart.cpu.mem_read(cart.profile + 0x2E, 38)), runner_parts(6))
+            expect("saved runner parts", bytes(cart.cpu.mem_read(cart.profile + 0x2E, 38)), runner_parts(profile_side))
 
 
 def caption_matches(screen, page):
@@ -613,7 +613,8 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
                                    object_cooldown=object_cooldown, start_life=start_life, own=own, slow=slow,
                                    launch=launch, boost=boost, jet=jet, loaner_side=loaner_side)
         if save:
-            verify_save(link, (root / "test.sav").read_bytes(), saved_value, equipment=own is not None)
+            profile_side = 0 if loaner_side is not None else 6 if own is not None else None
+            verify_save(link, (root / "test.sav").read_bytes(), saved_value, profile_side=profile_side)
             reply = None
             if reply_rom is not None:
                 # Resume both saves on the same ROM, including the control won without the write.
@@ -628,7 +629,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
     if save:
         patch += f", saved variable 79 = {saved_value:#x}, Continue at hom01 save point"
         if own is not None:
-            patch += f", {'profile' if own else 'loaner'} gauge, saved armor and cleared loaner flag"
+            patch += f", {'profile' if own else 'loaner'} gauge, saved profile parts and cleared loaner flag"
         if reply is not None:
             patch += f", Klaus line {reply}"
     print(f"{link} melonDS OK: Toru, course {course}, rider advanced {travel} pixels{patch}", flush=True)
@@ -639,6 +640,7 @@ def main():
     parser.add_argument("emulator", type=Path)
     parser.add_argument("link", type=Path)
     edits = parser.add_mutually_exclusive_group()
+    parser.add_argument("--short-finish", action="store_true", help="win with --loaner-side, save and resume at home")
     edits.add_argument("--loaner-side", type=int, choices=(0, 4), help="drive with Toru's stock or armored loaner")
     edits.add_argument("--loaner-save-rom", type=Path, help="save after seven seconds with the loaner and resume")
     edits.add_argument("--equipment-save-rom", type=Path, help="save after seven seconds with profile parts and resume")
@@ -672,6 +674,8 @@ def main():
     edits.add_argument("--loss-rom", type=Path, help="save after losing with the same write and a seven-second timer")
     parser.add_argument("--language", choices=REPLIES, default="EN", help="firmware language for --new-rom")
     args = parser.parse_args()
+    if args.short_finish and args.loaner_side is None:
+        parser.error("--short-finish requires --loaner-side")
     if args.start_life and (not args.impact_rom or args.object_cooldown or args.impact_damage == 9):
         parser.error("--start-life requires --impact-rom with stock damage and protection")
     if args.object_cooldown and not args.impact_rom:
@@ -688,7 +692,8 @@ def main():
         return
     if args.loaner_side is not None:
         # Keep the profile unarmored so bypassing the loaner cannot yield the edited gauge.
-        check(args.emulator, args.link, base, 1, own=False, loaner_side=args.loaner_side)
+        win = {"seconds": 180, "finish": True, "saved_value": 0} if args.short_finish else {}
+        check(args.emulator, args.link, base, 1, own=False, loaner_side=args.loaner_side, **win)
         return
     files = pac.nitrofs_files(base.read_bytes())
     if args.jet_roms:

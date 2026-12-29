@@ -163,7 +163,9 @@ def test_equipment_gauge(own, width):
 
 
 @pytest.mark.parametrize("side, width", [(0, 14), (4, 20)])
-def test_loaner_side(monkeypatch, tmp_path, side, width):
+@pytest.mark.parametrize("short", [False, True])
+def test_loaner_side(monkeypatch, tmp_path, side, width, short):
+    flags = ["--short-finish"] if short else []
     samples = dict.fromkeys((0, 4, 8), width)
     driver.check_equipment_gauge(samples, False, side)
     with pytest.raises(SystemExit, match="equipment gauge at 0"):
@@ -171,10 +173,14 @@ def test_loaner_side(monkeypatch, tmp_path, side, width):
 
     drive = Mock()
     monkeypatch.setattr(driver, "check", drive)
-    monkeypatch.setattr(sys, "argv", ["check", "emu", str(tmp_path), "--loaner-side", str(side)])
+    monkeypatch.setattr(sys, "argv", ["check", "emu", str(tmp_path), "--loaner-side", str(side), *flags])
     driver.main()
     rom = tmp_path / "yugioh2011_eur.nds"
-    drive.assert_called_once_with(Path("emu"), tmp_path, rom, 1, own=False, loaner_side=side)
+    if short:
+        drive.assert_called_once_with(Path("emu"), tmp_path, rom, 1, own=False, loaner_side=side,
+                                      seconds=180, finish=True, saved_value=0)
+    else:
+        drive.assert_called_once_with(Path("emu"), tmp_path, rom, 1, own=False, loaner_side=side)
 
     rom.write_bytes(b"base")
     monkeypatch.setattr(pac, "nitrofs_files", lambda data: {"script": data})
@@ -182,10 +188,41 @@ def test_loaner_side(monkeypatch, tmp_path, side, width):
     compare = Mock()
     monkeypatch.setattr(story, "own_equipment", profile)
     monkeypatch.setattr(story, "check_equipment", compare)
-    monkeypatch.setattr(sys, "argv", ["check", str(tmp_path), "--loaner-side", str(side)])
+    monkeypatch.setattr(sys, "argv", ["check", str(tmp_path), "--loaner-side", str(side), *flags])
     story.main()
     profile.assert_called_once_with({"script": b"base"})
-    compare.assert_called_once_with(tmp_path, {"script": b"base"}, profile.return_value, loaner_side=side)
+    compare.assert_called_once_with(tmp_path, {"script": b"base"}, profile.return_value, loaner_side=side, short=short)
+
+
+@pytest.mark.parametrize("loaner, own, expected", [
+    (0, False, 0), (4, False, 0), (None, False, 6), (None, True, 6), (None, None, None),
+])
+def test_race_save_checks_the_original_profile(monkeypatch, tmp_path, loaner, own, expected):
+    emulator = tmp_path / "emu"
+    rom = tmp_path / "rom"
+    emulator.write_bytes(b"")
+    rom.write_bytes(b"")
+    start = Mock(return_value=b"profile")
+    verify = Mock()
+    play = Mock(side_effect=[(33, 0, 1300), None])
+    monkeypatch.setattr(driver, "start", start)
+    monkeypatch.setattr(driver, "verify_save", verify)
+    monkeypatch.setattr(driver, "play", play)
+    win = loaner is not None
+    driver.check(emulator, tmp_path, rom, 1, own=own, loaner_side=loaner,
+                 seconds=180 if win else 7, finish=True if win else None, saved_value=0)
+    assert start.call_args.kwargs["unarmored"] == (expected == 0)
+    assert start.call_args.kwargs["armor"] == (expected == 6)
+    verify.assert_called_once_with(tmp_path, b"profile", 0, profile_side=expected)
+    assert play.call_args_list[0].kwargs["save"]
+    assert play.call_args_list[1].kwargs["resume"]
+
+
+def test_short_finish_requires_a_loaner_in_melonds(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["check", "emu", "link", "--short-finish"])
+    with pytest.raises(SystemExit) as exc:
+        driver.main()
+    assert exc.value.code == 2
 
 
 @pytest.mark.parametrize("own", [False, True])

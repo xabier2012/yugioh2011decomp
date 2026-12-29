@@ -34,7 +34,6 @@ extern s32 Duel_CountAvailableMonsterZones(s32 side);
 extern BOOL func_ov003_021b9ecc(s32 side);
 extern BOOL func_ov003_021babb8(s32 side, s32 owner);
 extern void func_ov003_0219a9b4(DuelEffectSource *source, s32 message);
-extern void func_ov003_0219c430(s32 side, s32 kind, s32 cid, s32 argument);
 
 s32 Duel_ResolveDreadmaster(DuelEffectSource *source, const void *context)
 {
@@ -66,7 +65,7 @@ s32 Duel_ResolveDreadmaster(DuelEffectSource *source, const void *context)
         // Recheck the field after the prompt. Modes 40 to 71 allow up to 1 to 32 targets.
         count = Duel_CountAvailableMonsterZones(source->side);
         count = count < DREADMASTER_MAX_SUMMONS ? count : DREADMASTER_MAX_SUMMONS;
-        func_ov003_0219c430(source->side, 39 + (count < 32 ? count : 32), source->cid, 0);
+        Duel_RequestTargetSelection(source->side, 39 + (count < 32 ? count : 32), source->cid, 0);
         return BEGIN_SUMMONS;
     case BEGIN_SUMMONS:
         // The effect reuses the first two choice slots as cursor and accepted count.

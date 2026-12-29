@@ -82,6 +82,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 3 | 0x02231E08–0x02231F50 | Game | [Four fusion lookups](#fusion-materials), 328 bytes and 11 relocations. |
 | Overlay 3 | 0x0219AD0C–0x0219AD50, 0x0225B6A0–0x0225B6FC, 0x0225C81C–0x0225C8F0 | Game | [Attribute requests and field choices](#attribute-requests-and-field-choices), three linked functions in 372 bytes. |
 | Overlay 3 | 0x022378E4–0x022379B8, 0x02259A9C–0x02259ABE | Game | [Declare an attribute](../src/ov003/duel_effect_attribute.c) and [start selection job 12](../src/ov003/duel_attribute_request.c). Two linked functions in 246 bytes. |
+| Overlay 3 | 0x022347B0–0x02234880, 0x02235604–0x02235700 | Game | [Single-target selection](#single-target-selection). The 252-byte callback links from C. The 208-byte field helper still uses its original object. |
 | Overlay 3 | 0x021C750C–0x021C7536, 0x0223473C–0x022347B0, 0x02234880–0x022348C0 | Game | [Instance targets](#instance-targets). Three functions in 222 code bytes. |
 | Overlay 3 | 0x022345F4–0x02234634, 0x02236618–0x022366A8, 0x0225BE1C–0x0225BE2C | Game | [Store choices](../src/ov003/duel_effect_choice.c), [select a type](../src/ov003/duel_effect_race.c) and [request the prompt](../src/ov003/duel_race_request.c). Three units with ten relocations. |
 | Overlay 3 | 0x021B88F0–0x021B8D78 | Game | [Resolve monster types](../src/ov003/duel_race_resolver.c) in one linked function of 1,160 bytes. |
@@ -2039,6 +2040,20 @@ Step 1 queues command 57 unless the internal card ID has bit 15 set.
 It also records the choice and queues command 8 with subtype 4 in
 the same update. The [edit](shift.md#change-the-attribute-declared-by-dna-transplant)
 changes the value at this point, after recording the window reply.
+
+## Single-target selection
+
+[Duel_SelectEffectTarget](../src/ov003/duel_effect_target.c) uses
+the source side XOR byte +6 to build the list and address the prompt.
+It returns immediately for an empty list. With one candidate, Tuner
+Capture, Regretful Rebirth, Spawn Alligator and Infernity Reflector
+skip both prompt 94 and the mode 6 request. The [example](shift.md#limit-and-automatically-select-a-revival-target)
+adds one card to this group and changes its eligibility rule separately.
+
+The final step treats zones 0–10 as field slots. Higher zones use the
+selected row's owner and serial to identify the [instance](#instance-targets).
+The source-specific argument calculation at 0x02234E78 still uses its
+original object.
 
 ## Instance targets
 

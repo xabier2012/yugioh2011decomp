@@ -878,12 +878,12 @@ func_ov003_0219b550 kind:function(thumb,size=0xee0) addr:0x0219b550
 .L_0219b854 kind:label(thumb) addr:0x0219b854
 .L_0219c058 kind:label(thumb) addr:0x0219c058
 .L_0219c096 kind:label(thumb) addr:0x0219c096 local
-func_ov003_0219c430 kind:function(thumb,size=0x80) addr:0x0219c430
+Duel_RequestTargetSelection kind:function(thumb,size=0x80) addr:0x0219c430
 Duel_GetTargetSelectionLimit kind:function(thumb,size=0x54) addr:0x0219c4b0
 Duel_SetTargetIndex kind:function(thumb,size=0xc) addr:0x0219c504
 Duel_GetSelectedTarget kind:function(thumb,size=0x18) addr:0x0219c510
 Duel_GetTargetRow kind:function(thumb,size=0xc) addr:0x0219c528
-func_ov003_0219c534 kind:function(thumb,size=0x1c) addr:0x0219c534
+Duel_GetSelectedTargetZone kind:function(thumb,size=0x1c) addr:0x0219c534
 Duel_GetTargetCount kind:function(thumb,size=0xc) addr:0x0219c550
 func_ov003_0219c55c kind:function(thumb,size=0x54) addr:0x0219c55c
 func_ov003_0219c5b0 kind:function(thumb,size=0x20) addr:0x0219c5b0
@@ -4537,6 +4537,7 @@ func_ov003_022342c5_unk kind:function(thumb,size=0x0,unknown) addr:0x022342c4
 Duel_AppendEffectChoice kind:function(thumb,size=0x40) addr:0x022345f4
 func_ov003_02234635_unk kind:function(thumb,size=0x0,unknown) addr:0x02234634
 Duel_AppendTargetChoice kind:function(thumb,size=0x74) addr:0x0223473c
+Duel_AppendFieldTarget kind:function(thumb,size=0xd0) addr:0x022347b0
 Duel_AppendInstanceTarget kind:function(thumb,size=0x40) addr:0x02234880
 func_ov003_02234904 kind:function(thumb,size=0x60) addr:0x02234904
 func_ov003_02234964 kind:function(thumb,size=0x4c) addr:0x02234964
@@ -4558,8 +4559,8 @@ func_ov003_02234e11_unk kind:function(thumb,size=0x0,unknown) addr:0x02234e10
 func_ov003_02234e21_unk kind:function(thumb,size=0x0,unknown) addr:0x02234e20
 func_ov003_02234e2d_unk kind:function(thumb,size=0x0,unknown) addr:0x02234e2c
 func_ov003_02234e3d_unk kind:function(thumb,size=0x0,unknown) addr:0x02234e3c
-func_ov003_02234e78 kind:function(thumb,size=0x78c) addr:0x02234e78
-func_ov003_02235605_unk kind:function(thumb,size=0x0,unknown) addr:0x02235604
+Duel_GetTargetArgument kind:function(thumb,size=0x78c) addr:0x02234e78
+Duel_SelectEffectTarget kind:function(thumb,size=0xfc) addr:0x02235604
 func_ov003_02235701_unk kind:function(thumb,size=0x0,unknown) addr:0x02235700
 func_ov003_02235a4d_unk kind:function(thumb,size=0x0,unknown) addr:0x02235a4c
 func_ov003_02235b6d_unk kind:function(thumb,size=0x0,unknown) addr:0x02235b6c

@@ -9,7 +9,8 @@ typedef struct {
     /* 0x03 */ u8 slot;
     /* 0x04 */ u8 event;
     /* 0x05 */ u8 effectKind;
-    /* 0x06 */ u8 unk_06[6];
+    /* 0x06 */ u8 targetSideXor;
+    /* 0x07 */ u8 unk_07[5];
     /* 0x0C */ u16 instance;
     /* 0x0E */ u8 unk_0E[2];
     /* 0x10 */ u8 targetCount;

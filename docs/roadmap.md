@@ -116,8 +116,10 @@ also link from C. Trace the evaluator at 0x02351508 to explain why
 Thousand-Eyes Idol on side 0 produces −2 and +1 in the local deal.
 [Call of the Haunted and Monster Reborn](shift.md#skip-one-revival-in-the-ai-preview)
 trigger the second pass. The [AI selection](shift.md#prefer-grasschopper-for-call-of-the-haunted)
-now runs from a pending effect through command 40. Recover the shared
-callback at 0x02235604 and follow activation in a live duel. The
+now runs from a pending effect through command 40. The shared
+[selector and level rule](shift.md#limit-and-automatically-select-a-revival-target) can change independently.
+Trace activation in a live duel and recover the field-target branch
+at 0x022347B0. The
 simulated placement at 0x023080E0 still needs investigation.
 The writer is known for 0x0EB4, but its card index is zero. Keep the
 key separate from DNA Surgery until its source is established.

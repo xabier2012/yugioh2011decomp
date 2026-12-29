@@ -1688,6 +1688,21 @@ calls and the call at 0x0226931A to 0x0226925C. The call at
 0x021CF316 already had a relocation. Check the moved module with
 `ninja shift-ov003` and the [summon limit test](shift.md#set-dreadmasters-summon-limit).
 
+## Overlay 3 single-target selector
+
+Bound 0x02235604 to 0xFC bytes including its literal pool. The previous
+routine returns at 0x022355F2 before its own pool. The four effect
+tables already have 71, 61, 93 and 92 Thumb pointers to this selector
+at row offset +0x14. Add the seven missing direct calls and twelve
+missing outgoing calls. One of the latter targets the newly bounded
+field helper at 0x022347B0 (0xD0 bytes). Add its other 29 incoming
+calls as well.
+
+The [single-target edit](shift.md#limit-and-automatically-select-a-revival-target) grows the selector by
+16 bytes. The mod link reserves its old span and places the resized
+routine at 0x0226C210. Check all 317 pointers and seven direct calls
+against the linked address. The normal link keeps the original layout.
+
 ## Overlay 3 instance targets
 
 Bound the Thumb function at 0x0223473C to 0x74 bytes and add

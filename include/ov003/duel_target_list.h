@@ -43,6 +43,10 @@ extern s32 gDuelControlModes[];
 extern DuelTargetListHeader gDuelTargetList;
 extern const DuelTargetRule gDuelTargetRules[1389];
 
+void Duel_ShowSelectionPrompt(s32 side, s32 message);
+void Duel_RequestTargetSelection(s32 side, s32 kind, s32 cid, s32 argument);
+const DuelTargetRow *Duel_GetSelectedTarget(void);
+s32 Duel_GetSelectedTargetZone(void);
 const DuelTargetRow *Duel_GetTargetRow(s32 index);
 const DuelTargetRow *Duel_GetTargetByRank(s32 rank);
 BOOL Duel_PollEffectSummon(void);

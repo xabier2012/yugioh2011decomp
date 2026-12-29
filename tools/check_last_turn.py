@@ -31,7 +31,7 @@ STRIDE = 0xB3C
 GATE = "Duel_CheckLastTurnActivation"
 HANDLER = "Duel_ResolveLastTurn"
 REGISTER = "func_ov003_0219f190"
-LIST = "func_ov003_0219c430"
+LIST = "Duel_RequestTargetSelection"
 SELECT = "Duel_RequestTargetSummonPosition"
 
 

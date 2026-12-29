@@ -6,6 +6,7 @@
 #include "functions.h"
 #include "ov003/duel_effect_dispatch.h"
 #include "ov003/duel_field_value.h"
+#include "ov003/duel_target_list.h"
 #include "variables.h"
 
 extern s32 Duel_DiscardHandCard(s32 side, s32 index, BOOL flag);
@@ -15,7 +16,6 @@ extern BOOL Duel_BanishGraveyardCard(DuelEffectSource *source, u32 *card, u32 fl
 extern void Duel_SendDeckToGraveyard(DuelEffectSource *source, s32 side, u32 count);
 
 extern s32 Duel_CountEffectTargets(DuelEffectSource *source);
-extern void Duel_ShowSelectionPrompt(s32 side, s32 message);
 extern void Duel_RequestFieldTarget(s32 side, s32 cid, s32 flags, DuelTargetFilter filter);
 extern BOOL Duel_HasFieldSelection(void);
 extern void Duel_SendFieldMaskToGraveyard(DuelEffectSource *source, u32 mask);

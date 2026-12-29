@@ -204,7 +204,7 @@ LISTS = ((6, (3,)), (38, (3, 7, 5)), (38, ()), (76, (LAST_TURN,)))
 
 def open_list(m, kind, player, replay):
     m.events.clear()
-    m.call("func_ov003_0219c430", player, kind, LAST_TURN, 0, limit=3000000)
+    m.call("Duel_RequestTargetSelection", player, kind, LAST_TURN, 0, limit=3000000)
     expect("list notification", m.events, [] if replay else [(55, player, kind, 0)])
     check_list(m, kind, player)
 

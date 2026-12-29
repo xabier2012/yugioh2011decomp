@@ -317,8 +317,10 @@ phase changes, lesson frames or overlay loading.
 For [AI graveyard selection](shift.md#prefer-grasschopper-for-call-of-the-haunted),
 run `python tools/check_revival_selection.py build/eur/mod`.
 Supply the affected link directories as positional arguments.
-The eight positions cover both sources, both orders, a single
-candidate and an empty graveyard. A separate seven-target case
+The ten positions cover both sources, both orders, each candidate
+alone and an empty graveyard. The test checks 317 pointers and seven
+direct calls even if the selector moves. Use `--level-five` and
+`--auto-call` for the [rule and selector edits](shift.md#limit-and-automatically-select-a-revival-target). A separate seven-target case
 checks the inline limit, registry bits and command numbering.
 Use `--bonus 50` or `--bonus 51` only with the corresponding score edit.
 

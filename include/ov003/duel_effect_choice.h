@@ -18,6 +18,9 @@ extern DuelChoiceState data_ov003_0229a9fc;
 extern DuelEffectSelection data_ov003_0229de54;
 
 void Duel_AppendEffectChoice(DuelEffectSource *source, u16 choice);
+s32 Duel_GetTargetArgument(DuelEffectSource *source);
+BOOL Duel_SelectEffectTarget(DuelEffectSource *source);
+void Duel_AppendFieldTarget(DuelEffectSource *source, s32 side, s32 slot);
 void Duel_AppendTargetChoice(DuelEffectSource *source, s32 side, s32 zone, s32 instance);
 void Duel_AppendInstanceTarget(DuelEffectSource *source, s32 side, s32 zone, s32 instance);
 void Duel_QueueInstanceTarget(s32 side, s32 zone, s32 instance, s32 index);

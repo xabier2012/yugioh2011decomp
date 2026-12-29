@@ -7126,6 +7126,54 @@ Undo the edit and repeat the first two commands. The two-source
 test supplies the field in memory. The DNA Transplant replay has
 one declaration and cannot distinguish the two policies.
 
+#### Limit and automatically select a revival target
+
+The target rule controls which monsters qualify. The selection
+callback controls when a player or the AI has to choose. You can
+change either one without changing the AI's scoring formula.
+
+In [duel_target_rules.c](../src/ov003/duel_target_rules.c), change
+only the row for Call of the Haunted. Keep its original flags and
+add an inclusive upper bound (bit 23) of level 5 (bits 18–21).
+
+```c
+    { 0x137D, -1, Duel_ListGraveyardTargets, 0x00010002 | (1u << 23) | (5u << 18) },
+```
+
+In [Duel_SelectEffectTarget](../src/ov003/duel_effect_target.c),
+add this case immediately above Tuner Capture inside the
+`count == 1` block.
+
+```c
+            case 0x137D: // Call of the Haunted
+```
+
+```sh
+ninja mod
+python tools/check_revival_selection.py build/eur/mod --level-five --auto-call
+```
+
+Use only the flag for the edit you made if testing one at a time.
+The flags set expectations. They do not modify the ROM.
+
+| Edits | Grasschopper (level 5) and Saber Beetle (level 6) | Saber Beetle alone |
+| --- | --- | --- |
+| None | AI selects Saber Beetle | AI selects Saber Beetle |
+| Automatic only | AI selects Saber Beetle | Automatic Saber Beetle |
+| Level only | AI selects Grasschopper | No target |
+| Both | Automatic Grasschopper | No target |
+
+The [ARM test](../tools/check_revival_selection.py) checks both orders,
+each monster alone and an empty graveyard. Monster Reborn keeps the
+original behavior. The automatic path sets index zero and skips the AI
+job. The next callback still records the instance and queues command 40.
+In this setup the first side 0 evaluation is −2000 on the automatic
+path and −1300 after an AI request. The final prediction is the selected
+monster's ATK in both cases. The effect is staged after the deal.
+Activation and resolution in a live duel remain untested.
+
+Undo both edits, run `ninja sha1 mod` and repeat the check without flags.
+
 #### Prefer Grasschopper for Call of the Haunted
 
 Add this block just before `return score;` in

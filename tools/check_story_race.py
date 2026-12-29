@@ -1,6 +1,7 @@
 """Follow the crs01 race request through the clock, finish conditions and story result."""
 
 import argparse
+import struct
 from dataclasses import replace
 from itertools import pairwise
 from pathlib import Path
@@ -215,12 +216,12 @@ class Race(Milestones):
             self.loaner = flag
 
 
-def check_equipment(root, files, changed):
+def check_equipment(root, files, changed, *, seconds=180):
     """Pass the two scripts' actual flags and setup records into the rider initializer."""
     runs = []
     for own, image in ((False, files), (True, changed)):
         race = Race(root, image)
-        config = race.replay(1, own=own)
+        config = race.replay(1, seconds, own=own)
         runs.append((race.loaner, config))
     expect("unchanged race request", runs[0][1] == runs[1][1], True)
 
@@ -263,12 +264,19 @@ def check_equipment(root, files, changed):
         for loaner, config in runs:
             for side, life in ((0, 50), (4, 80), (6, 100)):
                 original = runner_parts(side)
+                if side == 4:
+                    # Use distinct test values to catch reordered words or a stale copy of the loaner's -1 values.
+                    original = original[:10] + struct.pack("<7i", *range(-8, -1))
+                words = original[10:]
                 cpu.mem_write(addr["data_020b6d90"], config)
                 cpu.mem_write(profile, original)
                 call("func_ov029_0216a43c")
                 expected = bytes((4, 1, 1)) + bytes(7) if loaner else original[:10]
                 expect("equipped parts and colors", bytes(cpu.mem_read(profile, 10)), expected)
                 expect("saved parts and colors", bytes(cpu.mem_read(state + 0x1C, 10)), original[:10])
+                expect("saved equipment words", bytes(cpu.mem_read(addr["data_ov029_02180164"], 28)), words)
+                expect("active equipment words", bytes(cpu.mem_read(profile + 10, 28)),
+                       b"\xff" * 28 if loaner else words)
                 expect("opponents", [word(options + 0x8C * i) for i in (2, 3, 4)], [70, 70, 50])
                 call("Race_InitDrivers")
                 expect("rider life", word(driver + 0x540), 70 if loaner else life)
@@ -284,7 +292,7 @@ def check_equipment(root, files, changed):
             cpu.hook_del(hook)
 
     check_archive(root, files[race_road.ARCHIVE], first_course=first_course)
-    print(f"{root} OK: Toru loaner 70, profile 50/80/100, unchanged opponents and equipment restored")
+    print(f"{root} OK: Toru {seconds} s, loaner 70, profile 50/80/100, unchanged opponents and equipment restored")
 
 
 def ticks(seconds):
@@ -553,6 +561,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     edits = parser.add_mutually_exclusive_group()
+    edits.add_argument("--equipment-save-rom", type=Path, help="check the equipment edit with a seven-second limit")
     edits.add_argument("--equipment-rom", type=Path, help="check the profile equipment edit in crs01")
     edits.add_argument("--rom", type=Path, help="check the course 2 edit from ninja pac")
     edits.add_argument("--limit-rom", type=Path, help="check the seven-second edit from ninja pac")
@@ -566,12 +575,14 @@ def main():
     args = parser.parse_args()
     start_life = args.start_life or args.beta_life
     files = pac.nitrofs_files((args.links[0] / "yugioh2011_eur.nds").read_bytes())
-    if args.equipment_rom:
+    if args.equipment_rom or args.equipment_save_rom:
         if args.start_life or args.beta_life != 70 or args.armor_life != 30 or args.short_finish:
-            parser.error("--equipment-rom requires stock life, parts and finish rules")
-        changed = own_equipment(files, args.equipment_rom.read_bytes())
+            parser.error("equipment checks require stock life, parts and finish rules")
+        if args.equipment_save_rom:
+            files = change_race(files, timer=True)
+        changed = own_equipment(files, (args.equipment_save_rom or args.equipment_rom).read_bytes())
         for root in args.links:
-            check_equipment(root, files, changed)
+            check_equipment(root, files, changed, seconds=7 if args.equipment_save_rom else 180)
         return
     changed = change_race(files, args.rom.read_bytes() if args.rom else None)
     timed = change_race(files, args.limit_rom.read_bytes() if args.limit_rom else None, timer=True)

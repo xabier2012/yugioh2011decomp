@@ -983,8 +983,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     on the first solo course. The [equipment check](formats/race.md#change-life-by-equipment)
     covers all 221 combinations of frame and side part IDs, including
     empty slots. [Toru's equipment choice](formats/race.md#keep-the-players-equipment-in-torus-race)
-    changes the visible life gauge in melonDS. Check equipment after a
-    complete race and reload. The [steering check](formats/race.md#slow-the-steering-of-one-frame)
+    changes the visible life gauge in melonDS. Both loadouts preserve the
+    player's parts [after a timed loss and reload](formats/race.md#save-and-reload-the-runners-equipment).
+    Test a win with the same profile. The [steering check](formats/race.md#slow-the-steering-of-one-frame)
     follows six equipment combinations into the first road. Raising
     [frame capacity](formats/race.md#raise-the-load-capacity-of-a-frame)
     changes acceleration and steering. The [engine and controller tables](formats/race.md#change-launch-acceleration)

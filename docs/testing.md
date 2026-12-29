@@ -525,6 +525,11 @@ the edited screen check takes `--start-life 100` with `--impact-rom`.
 For [the player's own equipment](formats/race.md#keep-the-players-equipment-in-torus-race),
 pass `--equipment-rom build/eur/pac/yugioh2011_eur.nds` to the story
 race and melonDS checks. Use stock parts, course, life and finish rules.
+To [save after a timeout](formats/race.md#save-and-reload-the-runners-equipment),
+use `--loaner-save-rom` in melonDS for the seven-second timer alone.
+With the equipment edit and timer together, use `--equipment-save-rom`
+in both checks. Each melonDS invocation drives one race, saves and
+restarts. The ARM check compares both loadouts with the same time limit.
 
 For the [opening road](formats/race.md#boost-the-opening-road), compare
 `--surface stock` and `--surface opening` in `check_race_steering.py`.

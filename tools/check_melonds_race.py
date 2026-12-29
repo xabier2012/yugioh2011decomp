@@ -252,7 +252,7 @@ def check_limit(screen, seconds):
     expect("time limit", orange, {180: 0x6B848569, 7: 0x1DAB28F5}[seconds])
 
 
-def verify_save(link, data, expected):
+def verify_save(link, data, expected, *, equipment=False):
     """Load the field save in a fresh linked ARM instance with cartridge transfers intercepted."""
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
@@ -260,6 +260,10 @@ def verify_save(link, data, expected):
         cart.store(cart.profile + 0x2438, 1 << 8)
         expect("cartridge length", len(data), len(cart.backup))
         cart.backup[:] = data
+        if equipment:
+            # Neither the loaner nor an unchanged RAM buffer may pass as a loaded profile.
+            cart.cpu.mem_write(cart.profile + 0x2E, bytes(38))
+            cart.call("Save_SetVariable", 0x2737, 1)
         cart.call("Save_SetVariable", KEY, 123)
         expect("load after race", cart.call("Save_Load"), 1)
         expect("normal load", cart.word(cart.addr["gSaveLoadState"]), 1)
@@ -271,6 +275,9 @@ def verify_save(link, data, expected):
         for key in (1, 0x2837, 0x2838):
             expect(f"field variable {key:#x}", cart.call("Save_GetVariable", key), 1)
         expect("saved victory variable", cart.call("Save_GetVariable", KEY), expected)
+        if equipment:
+            expect("saved loaner flag", cart.call("Save_GetVariable", 0x2737), 0)
+            expect("saved runner parts", bytes(cart.cpu.mem_read(cart.profile + 0x2E, 38)), runner_parts(6))
 
 
 def caption_matches(screen, page):
@@ -331,6 +338,9 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
     widths = {}
     centers = []
     visibility = {4: [], 5: []}
+    if own is not None and seconds == 7:
+        # Release A after the last patch sample, even with a slower armored frame.
+        stop_at = 12
     if impact_damage:
         stop_at = 10
     elif samples is not None:
@@ -599,7 +609,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
                                    object_cooldown=object_cooldown, start_life=start_life, own=own, slow=slow,
                                    launch=launch, boost=boost, jet=jet)
         if save:
-            verify_save(link, (root / "test.sav").read_bytes(), saved_value)
+            verify_save(link, (root / "test.sav").read_bytes(), saved_value, equipment=own is not None)
             reply = None
             if reply_rom is not None:
                 # Resume both saves on the same ROM, including the control won without the write.
@@ -613,6 +623,8 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
         patch += ", 7 s timeout, loss dialogue and next day" if seconds == 7 else ", 180 s limit, still racing at 8 s"
     if save:
         patch += f", saved variable 79 = {saved_value:#x}, Continue at hom01 save point"
+        if own is not None:
+            patch += f", {'profile' if own else 'loaner'} gauge, saved armor and cleared loaner flag"
         if reply is not None:
             patch += f", Klaus line {reply}"
     print(f"{link} melonDS OK: Toru, course {course}, rider advanced {travel} pixels{patch}", flush=True)
@@ -623,6 +635,8 @@ def main():
     parser.add_argument("emulator", type=Path)
     parser.add_argument("link", type=Path)
     edits = parser.add_mutually_exclusive_group()
+    edits.add_argument("--loaner-save-rom", type=Path, help="save after seven seconds with the loaner and resume")
+    edits.add_argument("--equipment-save-rom", type=Path, help="save after seven seconds with profile parts and resume")
     edits.add_argument("--equipment-rom", type=Path, help="compare the loaner with a saved armored runner")
     edits.add_argument("--impact-rom", type=Path, help="drive into the relocated type 0 object on row 10")
     parser.add_argument("--start-life", type=int, choices=(70, 100), help="expected initial life for --impact-rom")
@@ -682,6 +696,13 @@ def main():
             own_equipment(files, rom.read_bytes())
             check(args.emulator, args.link, rom, 1, samples=samples, launch=True, boost=True)
         check_boost_travel(*runs)
+        return
+    if args.loaner_save_rom or args.equipment_save_rom:
+        timed = change_race(files, args.loaner_save_rom.read_bytes() if args.loaner_save_rom else None, timer=True)
+        if args.equipment_save_rom:
+            own_equipment(timed, args.equipment_save_rom.read_bytes())
+        check(args.emulator, args.link, args.equipment_save_rom or args.loaner_save_rom, 1, seconds=7,
+              saved_value=0, own=args.equipment_save_rom is not None)
         return
     if args.equipment_rom:
         own_equipment(files, args.equipment_rom.read_bytes())

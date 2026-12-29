@@ -3,10 +3,13 @@
 import json
 import struct
 import sys
+from pathlib import Path
+from unittest.mock import Mock, call
 
 import check_melonds_race as driver
 import check_race
 import check_race_edge as edge
+import check_story_race as story
 import lz
 import pac
 import pytest
@@ -157,6 +160,47 @@ def test_equipment_gauge(own, width):
     del samples[4]
     with pytest.raises(SystemExit, match="equipment gauge at 4"):
         driver.check_equipment_gauge(samples, own)
+
+
+@pytest.mark.parametrize("own", [False, True])
+def test_save_after_timeout(monkeypatch, tmp_path, own):
+    base = tmp_path / "yugioh2011_eur.nds"
+    base.write_bytes(b"base")
+    rom = tmp_path / "edited.nds"
+    rom.write_bytes(b"edited")
+    option = "--equipment-save-rom" if own else "--loaner-save-rom"
+    monkeypatch.setattr(sys, "argv", ["check", "emu", str(tmp_path), option, str(rom)])
+    monkeypatch.setattr(pac, "nitrofs_files", lambda data: {"script": data})
+    timer = Mock(return_value={"script": b"timed"})
+    equipment = Mock()
+    drive = Mock()
+    monkeypatch.setattr(driver, "change_race", timer)
+    monkeypatch.setattr(driver, "own_equipment", equipment)
+    monkeypatch.setattr(driver, "check", drive)
+    driver.main()
+    timer.assert_called_once_with({"script": b"base"}, None if own else b"edited", timer=True)
+    assert equipment.call_args_list == ([call(timer.return_value, b"edited")] if own else [])
+    drive.assert_called_once_with(Path("emu"), tmp_path, rom, 1, seconds=7, saved_value=0, own=own)
+
+
+@pytest.mark.parametrize("option, seconds", [("--equipment-rom", 180), ("--equipment-save-rom", 7)])
+def test_equipment_timer_applies_to_both_loadouts(monkeypatch, tmp_path, option, seconds):
+    (tmp_path / "yugioh2011_eur.nds").write_bytes(b"base")
+    rom = tmp_path / "edited.nds"
+    rom.write_bytes(b"edited")
+    monkeypatch.setattr(sys, "argv", ["check", str(tmp_path), option, str(rom)])
+    monkeypatch.setattr(pac, "nitrofs_files", lambda data: {"script": data})
+    timer = Mock(return_value={"script": b"timed"})
+    equipment = Mock(return_value={"script": b"own"})
+    compare = Mock()
+    monkeypatch.setattr(story, "change_race", timer)
+    monkeypatch.setattr(story, "own_equipment", equipment)
+    monkeypatch.setattr(story, "check_equipment", compare)
+    story.main()
+    control = timer.return_value if seconds == 7 else {"script": b"base"}
+    assert timer.call_args_list == ([call({"script": b"base"}, timer=True)] if seconds == 7 else [])
+    equipment.assert_called_once_with(control, b"edited")
+    compare.assert_called_once_with(tmp_path, control, equipment.return_value, seconds=seconds)
 
 
 @pytest.mark.parametrize(("slow", "x"), [(False, 116), (True, 125)])

@@ -677,9 +677,58 @@ The English melonDS check uses a temporary save with frame 1 and
 side part 6. On the original track, the green bar measures 14 pixels
 with the loaner and 20 with the saved equipment at the start and
 after moving four and eight minimap pixels. The check stops on the
-opening straight. Saving after the race remains untested.
+opening straight. To check a save, use the timed example below.
 
 Restore the operand to `0x1` and run `ninja pac-sha1`.
+
+## Save and reload the runner's equipment
+
+Keep the same profile and course in both runs. First apply only the
+[seven-second limit](rpg_ws.md#change-a-story-time-limit). Leave the
+operand at 0x4BBA in `code.csv` set to `0x1` for the loaner.
+
+```sh
+ninja mod pac
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --loaner-save-rom build/eur/pac/yugioh2011_eur.nds
+```
+
+Now keep the timer and set that operand to `0x0` for the
+[player's equipment](#keep-the-players-equipment-in-torus-race).
+
+```sh
+ninja pac
+python tools/check_story_race.py build/eur/mod --equipment-save-rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --equipment-save-rom build/eur/pac/yugioh2011_eur.nds
+```
+
+Both commands check the expected NitroFS contents. The ARM test compares
+the two scripts with the same timer, including the flag read and exit
+checks described above. The melonDS runs start with a temporary English
+save containing Alpha Frame I and Side Armor III.
+
+| Race equipment | Green bar at 0, 4 and 8 minimap pixels | Parts in the next day's save |
+| --- | ---: | --- |
+| Toru's Beta Frame I | 14 pixels | Alpha Frame I and Side Armor III |
+| Player's Alpha Frame I and Side Armor III | 20 pixels | Alpha Frame I and Side Armor III |
+
+After the timeout, melonDS displays loss line 104 and advances to the
+next day. The test saves at home and restarts through Continue at the
+same save point. A separate ARM instance loads the resulting cartridge
+with transfers intercepted. It reads profile 1 and story 0, checks
+`data/hom01.ws` and verifies that the loaner flag 0x2737 is clear.
+All 38 bytes at profile offset 0x2E match the initial profile.
+
+The first ten bytes hold seven part IDs and three colors. The next
+seven words at 0x38 are still opaque. Overlay 29 copies them to
+0x02180164 before checking the loaner flag, fills the profile words
+with 0xFFFFFFFF for the loaner and restores them on exit. The ARM
+test uses distinct values with Side Armor I to check word order.
+The temporary melonDS saves use 0xFFFFFFFF in all seven positions.
+Winning with these parts and obtaining them through the garage remain
+untested.
+
+Restore the operand to `0x1` and the time limit to 180, then run
+`ninja pac-sha1`.
 
 ## Change life by equipment
 

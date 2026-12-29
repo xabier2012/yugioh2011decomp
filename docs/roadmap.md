@@ -243,7 +243,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
    to the save request in overlay 7 and [separate coded records](formats/save.md#keep-coded-downloads-separate)
    in both dialogs. [Hide marked opponents](formats/save.md#hide-marked-opponents)
    while preserving the four-player partner and profile selection.
-   Trace the request into overlay 18 and check whether
+   [Replace one card for the duel](formats/save.md#change-one-card-for-the-duel-only)
+   and reload the unchanged saved deck. Check the actual duel handoff,
+   trace the request into overlay 18 and check whether
    normal imports can create mixed keys with the same identity.
    [Keep the previous trophy value](arm9_main.md#keep-the-trophy-value-on-a-decline)
    on a decline and check both display engines. Next, recover the

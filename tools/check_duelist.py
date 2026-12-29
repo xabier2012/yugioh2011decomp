@@ -3,7 +3,7 @@
 import struct
 
 import opponents
-from check_shift import check, overlays
+from check_shift import check, destination, overlays
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
@@ -407,27 +407,42 @@ def check_slot_transfers(cpu, addr, load, fixtures, copies):
 
         # Run the branch that supplies either NULL or the deck at record + 0x64.
         load("ov007")
-        caller = addr["func_ov007_0215ad70"]
+        caller = addr["DuelistList_ApplySelection"]
         cpu.mem_write(addr["data_ov007_02160a68"] + 0x14, struct.pack("<I", keep_deck))
-        cpu.reg_write(UC_ARM_REG_R4, 1)
-        cpu.reg_write(UC_ARM_REG_R5, slot)
         context = OUTPUT - 0x11C - 0x140
-        cpu.reg_write(UC_ARM_REG_R6, context)
-        cpu.mem_write(context + 0x54, b"\x01\0")
+        cpu.mem_write(context + 0x54, struct.pack("<H", 2))
+        cpu.mem_write(context + 0x5C, bytes((4, 7)))
+        cpu.mem_write(context + 0xEE9E, struct.pack("<H", 1))
+        cpu.mem_write(context + 0xEFB8, struct.pack("<H", 1))
+        cpu.mem_write(context + 0xEFC0, bytes(4))
+        cpu.reg_write(UC_ARM_REG_R0, context)
+        cpu.reg_write(UC_ARM_REG_R1, slot)
+        cpu.reg_write(UC_ARM_REG_LR, STOP)
         lookups.clear()
-        run(caller + 0x28, caller + (0x60 if keep_deck else 0x88))
+        copies.clear()
+
+        def before_label(uc, pc, size, data):
+            if uc.reg_read(UC_ARM_REG_R0) == setup + 0x222:
+                compare("slot before label", setup, expected)
+
+        copy = addr["memcpy"]
+        handle = cpu.hook_add(UC_HOOK_CODE, before_label, begin=copy, end=copy)
+        try:
+            run(caller, STOP)
+        finally:
+            cpu.hook_del(handle)
         if lookups != ([7] if npc else []):
             raise SystemExit(f"unexpected participant name lookups {lookups}")
         compare("duelist input", OUTPUT - len(GUARD), GUARD + source + GUARD)
-        compare("imported slot", setup, expected)
-        compare("generation before export", generation, struct.pack("<I", counter))
-
         # The null-deck caller separately copies 57 bytes to the second deck label.
+        labels = [args for args in copies if args[0] == setup + 0x222]
+        if labels != ([(setup + 0x222, OUTPUT + 0x65, 57)] if keep_deck else []):
+            raise SystemExit(f"unexpected deck label copies: {labels}")
         if keep_deck:
-            run(caller + 0x60, caller + 0x7C)
             expected[0x222:0x25B] = source[0x65:0x9E]
             expected[0x1E5] = source[0x64]
-            compare("overlay 7 label", setup, expected)
+        compare("imported slot", setup, expected)
+        compare("generation before export", generation, struct.pack("<I", counter))
 
         load("ov006")
         # Overlay 6 stores the two outputs in parallel arrays of four records.
@@ -608,6 +623,13 @@ def check_duelists(root, cpu, addr, files, stems, tables, events, expected_deck)
     for name in ("Heap_Alloc", "RomFile_ReadRange", "Heap_Free", "DeckList_GetName"):
         pc = addr[name]
         hooks.append(cpu.hook_add(UC_HOOK_CODE, hook, name, begin=pc, end=pc))
+    # The optional download edit moves both calls in the paired-opponent branch.
+    sites = []
+    for pc in range(addr["DuelistList_ApplySelection"], addr["func_ov007_0215af8c"], 4):
+        op = struct.unpack("<I", cpu.mem_read(pc, 4))[0]
+        if op & 0xFE000000 == 0xFA000000 and destination("arm_call_thumb", pc, op) == addr["Duelist_BuildOpponentWithDeck"]:
+            sites.append(pc)
+    check("paired opponent calls", len(sites), 2)
     # Test the original ID for the filename versus the mapped row for status and name.
     for i, (identifier, row, length) in enumerate(((0, 0, 0), (7, 2, 19), (8, 3, 20), (22, 280, 21))):
         cpu.mem_write(profile + 0x2438, struct.pack("<I", 0xFFFFF8FF | (i + 4) << 8))
@@ -628,10 +650,10 @@ def check_duelists(root, cpu, addr, files, stems, tables, events, expected_deck)
         record[0x65:0x65 + len(label)] = label
         path = f"deck/{stems[identifier]}.ydc".lower()
         record[0x80:] = expected_deck(files[path])
-        for offset in (0xF8, 0x154):
+        for site in sites:
             events.clear()
             trace.clear()
-            run(addr["func_ov007_0215ad70"] + offset, record, identifier, OUTPUT)
+            run(site, record, identifier, OUTPUT)
             reads = ["Heap_Alloc", "RomFile_ReadRange", "Heap_Free"] if row else []
             if trace != [*reads, "DeckList_GetName"] or events[-2:] != [path, "free"]:
                 raise SystemExit(f"opponent {identifier}, row {row}: {trace}, {events}")

@@ -25,6 +25,10 @@ src/ov007/duel_dialog.c:
     complete
     .text       start:0x02154d44 end:0x02155288
 
+src/ov007/duelist_selection.c:
+    complete
+    .text       start:0x0215ad24 end:0x0215af8c
+
 src/ov007/duelist_list.c:
     complete
     .text       start:0x0215cb28 end:0x0215cb74

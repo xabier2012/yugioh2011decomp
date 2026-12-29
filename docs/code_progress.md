@@ -172,7 +172,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 6 | 0x021574E4–0x02157FA8, 0x0215A350–0x0215ADFC, 0x021883C4–0x0218861C | Game | [Paired and profile deck checks](shift.md#deck-checks-in-overlay-6) call the list validator from three ARM functions. |
 | Overlay 7 | 0x0214E8A0–0x0214EA38, 0x0214EAB8–0x0214EF50, 0x021538D4–0x02153C38, 0x0215402C–0x0215418C, 0x021545C4–0x021546A8, 0x02154D44–0x02155288 | Game | [Duel menu update, messages, player ordering and trophy values](#link-duel-messages). Fifteen functions link from C, including the [choice dialog](arm9_main.md#shorten-the-choice-confirmation). The menu update remains in an original object. |
 | Overlay 7 | 0x02156B88–0x02157000, 0x02158B90–0x02159684, 0x0215CB28–0x0215CB74 | Game | [Download selection](formats/save.md#how-a-list-selection-becomes-a-request). The 76-byte index helper links from C. The [opponent and partner lists](formats/save.md#hide-marked-opponents) and the confirmation caller remain in original objects. |
-| Overlay 7 | 0x0215AD70–0x0215AF8C | Game | [Duelist import](#duelist-transfers) with an optional named deck. |
+| Overlay 7 | 0x0215AD24–0x0215AF8C | Game | Page scrolling and [duelist import](#duelist-transfers) with an optional named deck. Both functions link from C. |
 | Overlay 13 | 0x0214EA58–0x0214EB28, 0x02151688–0x02151798 | Game | Gender selection and four preview routines read [duelist colors](#duelist-colors) for the profile and overlay 1. |
 | Overlay 16 | 0x02151B00–0x02151B20 | Game | The [transition entry point](../src/ov016/transition.c) passes game-specific overlay IDs and an overlay 31 callback to main. |
 | Overlay 18 | 0x0214CD94–0x0214E1F4, 0x0214EE78–0x0214F03C, 0x021514DC–0x021515EC, 0x0215173C–0x02151EA0 | Game | [Main menu](shift.md#main-menu-initialization) work list, dispatcher, stages, notification queue, fade controls and graphics setup. |
@@ -851,7 +851,16 @@ with `ldrsb`. The output retains the low byte, including 0xFE.
 | 0x02018BF8 | `DuelSetup_SetDuelist` | 252 | 6 | 14 |
 | 0x02018CF4 | `DuelSetup_GetDuelist` | 264 | 7 | 14 |
 
-Overlay 7 selects a 0x140-byte record at context +0x11C. Both branches
+[DuelistList_ScrollToPage and DuelistList_ApplySelection](../src/ov007/duelist_selection.c)
+link 616 bytes in overlay 7. The first keeps the page inside a six-page
+window. The second uses the [visible index](formats/save.md#how-a-list-selection-becomes-a-request).
+Mode 1 selects a 0x140-byte download at context +0x11C plus the index
+times 0x140. A zero count forces index zero. Other modes select an
+opponent or a pair from the participant and deck index tables.
+The [card edit](formats/save.md#change-one-card-for-the-duel-only)
+runs only when importing a download with its own deck.
+
+Both download branches
 import the 12-byte identity, appearance, halfwords at +0x38 and +0x3A,
 value and five weights. With bit 31 of the appearance set, the low
 halfword selects the NPC name and the profile supplies the language.

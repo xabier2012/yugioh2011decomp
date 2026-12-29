@@ -2163,6 +2163,17 @@ the [original positions](formats/save.md#how-a-list-selection-becomes-a-request)
 The view at 0x021610A0 spans multiple BSS symbols. Leave those boundaries
 intact and describe only the known prefix in [the header](../include/ov007/duelist_list.h).
 
+The adjacent functions at 0x0215AD24 and 0x0215AD70 share
+[duelist_selection.c](../src/ov007/duelist_selection.c). Use
+`tools/rename_symbol.py func_ov007_0215ad24 DuelistList_ScrollToPage`
+and `tools/rename_symbol.py func_ov007_0215ad70 DuelistList_ApplySelection`
+on the original symbol table. Keep the existing BSS labels at
+0x020B8AA0 and 0x0212606C. They address the team language bytes at
+`gDuelSetup + 0x314` and the profile at `gSaveProfile + 0x2000`.
+The original literals use those symbols directly at 0x0215AF84 and
+0x0215AF80. All seven pointer relocations in the selection function
+retain the original symbols and addends.
+
 ## Build settings that differ from zeldaret/ph
 
 - **Startup string reuse**. In overlay 2, the 24 pointers at 0x02152400

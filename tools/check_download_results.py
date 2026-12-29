@@ -64,13 +64,12 @@ def seed(save, records):
     expect("seed count", save.call("Save_CountDownloadEntries"), len(records))
 
 
-def request_download(save, mode, rows):
-    """Verify all visible (position, record) pairs and confirm the first row if present."""
+def filter_downloads(save, mode, rows):
+    """Verify all visible (position, record) pairs after the overlay 7 list filter."""
     cpu, addr = save.cpu, save.addr
     control = addr["data_ov007_02160a68"]
     view = addr["data_ov007_021610a0"]
     positions = addr["data_ov007_02160e98"]
-    pending = addr["gDuelSetup"] + 0x7E0
     save.store(addr["data_020b8f3c"], mode)
     save.store(control + 0x14, 0)
     save.transfers.clear()
@@ -87,16 +86,28 @@ def request_download(save, mode, rows):
         expected[0x25] = 0  # Terminate the name in the list copy only.
         entry = view + 0x11C + index * len(expected)
         expect("visible duelist", cpu.mem_read(entry, len(expected)) == expected, True)
+
+
+def request_download(save, mode, rows):
+    filter_downloads(save, mode, rows)
     if not rows:
         return
-    slot = rows[0][1][0]
+    # Supply the first selection when testing the save path alone.
+    view = save.addr["data_ov007_021610a0"]
+    save.cpu.mem_write(view + 0xEE9E, b"\x01\x00")
+    save.cpu.mem_write(view + 0xEFB8, bytes(2))
+    save.store(view + 0xEFC0, 0)
+    save.cpu.mem_write(save.addr["data_ov007_02160a68"] + 0xC, b"\x01\x00")
+    confirm_download(save, rows[0][1][0])
 
-    # Supply the confirmed first row. The caller maps it back through the
-    # position table and Save_GetDownloadId, then writes a one-based request.
-    for offset in (0xEE9E, 0xEFA2, 0xEFB8):
-        cpu.mem_write(view + offset, bytes(2))
+
+def confirm_download(save, slot):
+    """Map the current selection through the position table to a one-based request."""
+    cpu, addr = save.cpu, save.addr
+    control = addr["data_ov007_02160a68"]
+    view = addr["data_ov007_021610a0"]
+    pending = addr["gDuelSetup"] + 0x7E0
     save.store(pending, 0)
-    cpu.mem_write(control + 0xC, b"\x01\x00")
     save.store(control + 0x18, 1)
     cpu.reg_write(UC_ARM_REG_SP, STACK)
     cpu.reg_write(UC_ARM_REG_R4, addr["gGameState"])

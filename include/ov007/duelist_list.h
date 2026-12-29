@@ -13,7 +13,10 @@ typedef struct {
     /* 0x011C */ DuelistWithDeck entries[SAVE_DOWNLOAD_LIMIT];
     /* 0xEE9C */ u8 unk_EE9C[2];
     /* 0xEE9E */ u16 mode;
-    /* 0xEEA0 */ u8 unk_EEA0[0xEFA2 - 0xEEA0];
+    /* 0xEEA0 */ u8 unk_EEA0[0x10];
+    /* 0xEEB0 */ u16 participants[60];
+    /* 0xEF28 */ u16 indices[60];
+    /* 0xEFA0 */ u16 firstPage;
     /* 0xEFA2 */ u16 page;
     /* 0xEFA4 */ u8 unk_EFA4[0xEFB8 - 0xEFA4];
     /* 0xEFB8 */ u16 row;
@@ -21,6 +24,8 @@ typedef struct {
     /* 0xEFC0 */ u32 firstRow;
 } DuelistList;
 
+BOOL DuelistList_ScrollToPage(DuelistList *list);
+void DuelistList_ApplySelection(DuelistList *list, s32 slot);
 u16 DuelistList_GetSelectedIndex(const DuelistList *list);
 
 #endif // OV007_DUELIST_LIST_H

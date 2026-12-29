@@ -822,6 +822,46 @@ Action 0x2001 leaves only ID 189. Visible row 0 maps to original
 position 1, so the lookup for position 2 yields ID 189 and the dialog
 receives request 190. Action 0x2002 keeps the first record instead.
 
+#### Change one card for the duel only
+
+Set `DUELIST_LIST_SWAP_CARD` to 1 in
+[duelist_selection.c](../../src/ov007/duelist_selection.c). The example
+changes the first main-deck card from CID 8396 to 4096 for download
+ID 189 in action 0x2001. It applies to opponent slot 1 after the
+[deck transfer](../code_progress.md#duelist-transfers). The selection
+must refer to an existing row and the main deck must contain 40–60
+cards. A selection that keeps the current deck skips the edit.
+
+```sh
+ninja mod
+python tools/check_download_deck.py build/eur/mod --swap-card
+python tools/check_deck_index.py build/eur/mod
+```
+
+The [ARM check](../../tools/check_download_deck.py) puts the ROM's
+`rpg024_8_narumi.ydc` into two synthetic records with distinct keys.
+It filters out ID 0, selects ID 189 at visible row 0 and checks all
+four deck buffers. Both the original and the edited decks pass the
+linked `Deck_CheckLimits` with the September 2010 list. The example
+changes one of 40 main cards and keeps all nine extra cards. After a
+simulated result, a fresh load finds the incremented counter and the
+original CID 8396 in the saved deck.
+
+Change `SWAP_DOWNLOAD_ID`, `SWAP_FROM_CID` and `SWAP_TO_CID` to adapt
+the rule. Update the test fixture and expected CID as well. The game
+does not run a new legality check at the point of substitution. The
+39, 60 and 61 count probes exercise the size guard with synthetic
+counts. Only the 40-card example goes through the legality check.
+The test supplies menu state and a result. It does not play a duel.
+
+The example grows the selection function by 124 bytes. Set
+`DUELIST_LIST_SWAP_CARD` back to 0 and verify the original deck.
+
+```sh
+ninja sha1 mod
+python tools/check_download_deck.py build/eur/mod
+```
+
 #### Hide marked opponents
 
 Set `SAVE_HIDE_MARKED_OPPONENTS` to 1 in [save.c](../../src/main/save.c)

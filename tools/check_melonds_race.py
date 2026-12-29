@@ -344,7 +344,7 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
          answer=None,
          language="EN", west=103, confirm_caption=None, compare_patch=False, samples=None, caption=None,
          impact_damage=None, object_cooldown=None, start_life=70, own=None, slow=None, launch=False, boost=False, jet=False,
-         loaner_side=None):
+         loaner_side=None, hands_free=None):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
     left = right = 0
@@ -389,10 +389,10 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
             if crc(NOTICE) in notices:
                 advance(0.7)
             elif crc(STORY) == STEPS[4][2] and crc((55, 197, 196, 211)) == title:
-                advance(2.0 if boost or jet else 1.5)
+                advance(2.0 if boost or jet or hands_free else 1.5)
                 phase = "resume hom01" if resume else "Crash Town"
         elif phase == "Crash Town":
-            if ((boost or jet) and time.monotonic() - last > 3 and crc(STORY) == STEPS[4][2]
+            if ((boost or jet or hands_free) and time.monotonic() - last > 3 and crc(STORY) == STEPS[4][2]
                     and crc((55, 197, 196, 211)) == title):
                 advance(0)
             elif crc((0, 0, WIDTH, 110)) == 0x43F0B934:
@@ -416,7 +416,9 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                 if seconds:
                     check_limit(screen, seconds)
                 key, scan = KEYS["A"]
-                if not user.PostMessageW(hwnd, 0x100, key, (scan << 16) | 1):
+                if hands_free:
+                    press(user, hwnd, "A", 0.13)
+                elif not user.PostMessageW(hwnd, 0x100, key, (scan << 16) | 1):
                     raise ct.WinError(ct.get_last_error())
                 if boost and not user.PostMessageW(hwnd, 0x100, 82, (0x13 << 16) | 1):  # Hold R alongside A.
                     raise ct.WinError(ct.get_last_error())
@@ -565,6 +567,12 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                         return travel
                 elif clock == 0x7E6047CF:
                     expect("life at two seconds", gauge_width(pixels), 14)
+                    if hands_free is not None:
+                        low, high = travel_at(samples, 0x854AFAED, 0x7E6047CF)
+                        if hands_free == "stock":
+                            expect("no throttle", (low, high), (0, 0))
+                        else:
+                            expect("automatic throttle", low > 0, True)
                     return travel
                 return None
             if object_cooldown and travel in visibility:
@@ -619,7 +627,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
           saved_value=None, reply_rom=None, home_value=None, language="EN", west=103, confirm_caption=None,
           followup=None, answer=None,
           compare_patch=False, samples=None, caption=None, impact_damage=None, object_cooldown=None, start_life=70, own=None,
-          slow=None, launch=False, boost=False, jet=False, loaner_side=None):
+          slow=None, launch=False, boost=False, jet=False, loaner_side=None, hands_free=None):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
@@ -650,7 +658,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
         travel, left, right = play(root, course, moved, seconds, finish, save=save, west=west,
                                    compare_patch=compare_patch, samples=samples, impact_damage=impact_damage,
                                    object_cooldown=object_cooldown, start_life=start_life, own=own, slow=slow,
-                                   launch=launch, boost=boost, jet=jet, loaner_side=loaner_side)
+                                   launch=launch, boost=boost, jet=jet, loaner_side=loaner_side, hands_free=hands_free)
         if save:
             profile_side = 0 if loaner_side is not None else 6 if own is not None else None
             verify_save(link, (root / "test.sav").read_bytes(), saved_value, profile_side=profile_side)
@@ -680,6 +688,7 @@ def main():
     parser.add_argument("link", type=Path)
     edits = parser.add_mutually_exclusive_group()
     parser.add_argument("--short-finish", action="store_true", help="win with --loaner-side, save and resume at home")
+    edits.add_argument("--hands-free", choices=("stock", "auto"), help="leave A released after the starting line")
     edits.add_argument("--loaner-side", type=int, choices=(0, 4), help="drive with Toru's stock or armored loaner")
     edits.add_argument("--loaner-save-rom", type=Path, help="save after seven seconds with the loaner and resume")
     edits.add_argument("--equipment-save-rom", type=Path, help="save after seven seconds with profile parts and resume")
@@ -731,6 +740,9 @@ def main():
     if args.language != "EN" and not (args.new_rom or args.table):
         parser.error("--language SP requires --new-rom or --choice-rom with --table")
     base = args.link / "yugioh2011_eur.nds"
+    if args.hands_free:
+        check(args.emulator, args.link, base, 1, samples=[], launch=True, hands_free=args.hands_free)
+        return
     if args.confirm_caption:
         check(args.emulator, args.link, base, 1, home_value=0, confirm_caption=args.confirm_caption)
         return

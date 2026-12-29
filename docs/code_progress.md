@@ -226,6 +226,7 @@ These are working boundaries, subject to revision as units are identified.
 | Overlay 29 | 0x021660A4–0x0216618C, 0x02166F44–0x021670CC, 0x0216A2B4–0x0216A43C | Game | Three functions, 1,016 bytes. Opponent initialization and [both gauge windows](../src/ov029/race_gauge.c) link from C. The original lineup loader writes four driver records before the equipment update in [course 1 setup](formats/race.md#change-starting-life-on-course-1). |
 | Overlay 29 | 0x02168B78–0x02168D34 | Game | Five [sound routines](../src/ov029/race_cues.c) link 444 bytes of code and a separate 16-byte table from C. [Swap two rider cues](formats/race.md#swap-two-rider-cues) and trace their use in the pitch branch. |
 | Overlay 29 | 0x0217682C–0x0217690C | Game | Two handlers, 224 bytes. Type 9 loads the [Turbo Jet timer](formats/race.md#change-turbo-jet-duration) and type 10 returns immediately. |
+| Overlay 29 | 0x0217327C–0x02173308, 0x0217AC30–0x0217AC80 | Game | [Player and opponent input](../src/ov029/race_input.c) and [speed factors](../src/ov029/speed_factors.c) link from C. Three functions in 140 bytes and 80 bytes of data. |
 | Overlay 29 | 0x0217049C–0x02170AC8 | Game | The speed and [steering update](formats/race.md#slow-the-steering-of-one-frame) reads driver input, consumes [boost charges](formats/race.md#change-manual-boost), applies surface effects and clamps steering. The 1,580 ARM bytes remain in the original object. |
 | Overlay 29 | 0x0216A684–0x0216AA0C, 0x02175E78–0x02176270 | Game | [Impact handling](../src/ov029/race_impact.c) and [type 0, 1 and 2 contacts](../src/ov029/race_contact.c) link ten functions covering 1,920 ARM bytes. See [object damage](formats/race.md#change-race-object-damage) and the [contact multiplier](formats/race.md#change-the-patch-speed-factor). |
 | Overlay 29 | 0x0215CC44–0x0215D188, 0x0215D414–0x0215D4E8, 0x02173E20–0x02174068, 0x02174194–0x02174B48, 0x021751C8–0x02175644 | Game | Six functions for [road loading, successor matching, row lookup and object construction](formats/race.md). The loader reads [road effects](formats/race.md#road-effects-and-driver-routes) from a 2,880-byte table in C. |
@@ -2873,6 +2874,26 @@ and 61. Setting bit 0 at settings +8 sends either result through
 two masks and fade, but stops the scene with 180 and skips the call
 to 0x02034DF4. The [crash options](formats/race.md#stop-the-crash-effect)
 use the result and settings bit to distinguish these paths.
+
+### Race input and relative motion
+
+[Race_ReadPlayerKeys](../src/ov029/race_input.c) copies the held
+buttons at 0x0215B928 + 4 into the driver's halfword at +0x51C.
+Story captions use the halfword at +0. The opponent path clears
+the driver's keys and skips the AI on course 5. The [speed update](formats/race.md#change-throttle-and-early-acceleration)
+reads the keys at 0x0217049C. At 0x0216E0A0 the movement code
+multiplies the driver's direction by speed at +0x1C0 and adds the
+result to the X and Z coordinates.
+
+Course 5 enforces a minimum of 0xD000 after the speed update.
+At 0x021711B8, A without B adds 0x2000 to context +0xE884 up to
+0xB4000. Without a boost, B subtracts 0x2000 down to −0x37000
+and releasing both approaches zero in steps of 0x800. With a
+boost, braking and the return to zero are suppressed. At 0x0216FEC8
+the game adds this signed offset and context +0xEBF0 to the rider's
+Z to position an object. The player pitch at 0x02162488 uses the
+same offset. The lower limit, zero and upper limit give 800, 1034
+and 1800 respectively in the ARM command test.
 
 ### Rider pitch commands
 

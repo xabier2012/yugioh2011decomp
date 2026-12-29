@@ -36,7 +36,7 @@ static inline BOOL CaptionTouchReady(void)
 
 void StoryCaption_Confirm(StoryCaption *box)
 {
-    if (!(data_ov028_0215b928 & KEY_A) && !(data_ov028_0215b928 & KEY_B)
+    if (!(data_ov028_0215b928.captionKeys & KEY_A) && !(data_ov028_0215b928.captionKeys & KEY_B)
         && (!CaptionTouchReady()
             || StoryTouch_GetValidity(STORY_TOUCH_DEFAULT, STORY_TOUCH_CURRENT) != TP_VALID)) {
         return;

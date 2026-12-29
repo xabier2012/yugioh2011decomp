@@ -63,6 +63,8 @@ typedef union {
         u32 crash : 2;
         u32 unk_4 : 3;
         u32 finished : 1;
+        u32 unk_8 : 1;
+        u32 unk_9 : 2;
     } bits;
 } RaceDriverFlags;
 
@@ -86,7 +88,9 @@ typedef struct {
     /* 0x21C */ u8 unk_21C[0x500 - 0x21C];
     /* 0x500 */ s32 contactOffset;
     /* 0x504 */ s32 secondOffset;
-    /* 0x508 */ u8 unk_508[0x520 - 0x508];
+    /* 0x508 */ u8 unk_508[0x51C - 0x508];
+    /* 0x51C */ u16 keys;
+    /* 0x51E */ u8 unk_51E[2];
     /* 0x520 */ s32 boostUses;
     /* 0x524 */ s32 boostsUsed;
     /* 0x528 */ s32 boostTimer;
@@ -104,7 +108,9 @@ typedef struct {
     /* 0x55C */ s32 finishPosition;
     /* 0x560 */ u32 unk_560 : 2;
     /* 0x560 */ u32 turboJet : 3;
-    /* 0x564 */ u8 unk_564[0x56C - 0x564];
+    /* 0x560 */ u32 speedFactorIndex : 3;
+    /* 0x564 */ u8 unk_564[4];
+    /* 0x568 */ s32 unk_568;
     /* 0x56C */ RaceDriverFlags flags;
     /* 0x570 */ s32 unk_570;
     /* 0x574 */ s32 unk_574;
@@ -155,6 +161,14 @@ typedef struct {
     /* 0x0C */ RaceContext *context;
 } RaceState;
 
+typedef struct {
+    /* 0x00 */ fx32 acceleration;
+    /* 0x04 */ fx32 limit;
+    /* 0x08 */ fx32 lateAcceleration;
+    /* 0x0C */ fx32 lateLimit;
+} RaceSpeedFactors;
+
+extern RaceSpeedFactors gRaceSpeedFactors[5];
 extern RaceState gRaceState;
 extern s32 gRaceBoostDurations[4];
 extern s32 gRaceDriverCues[4];
@@ -162,6 +176,9 @@ extern s32 gRaceSpatialCues[7];
 extern s32 gRaceCommonCues[8];
 extern s32 gRaceEventCues[30];
 
+void Race_UpdateOpponentKeys(RaceContext *context, s32 index);
+void Race_ReadOpponentKeys(RaceContext *context, s32 index);
+void Race_ReadPlayerKeys(RaceContext *context, s32 index);
 void Race_InitDrivers(void);
 void Race_InitOpponents(void);
 void Race_UpdateLifeGauge(void);

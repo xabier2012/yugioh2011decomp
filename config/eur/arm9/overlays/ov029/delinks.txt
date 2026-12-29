@@ -25,6 +25,10 @@ src/ov029/race_impact.c:
     complete
     .text       start:0x0216a684 end:0x0216aa0c
 
+src/ov029/race_input.c:
+    complete
+    .text       start:0x0217327c end:0x02173308
+
 src/ov029/race_contact.c:
     complete
     .text       start:0x02175e78 end:0x02176270
@@ -52,6 +56,10 @@ src/ov029/race_event_cues.c:
 src/ov029/boost_durations.c:
     complete
     .data       start:0x0217ab64 end:0x0217ab74
+
+src/ov029/speed_factors.c:
+    complete
+    .data       start:0x0217ac30 end:0x0217ac80
 
 src/ov029/turbo_jet.c:
     complete

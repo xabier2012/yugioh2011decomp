@@ -84,6 +84,16 @@ def test_patch_rejects_other_edits(target, wrong):
             edge.check_patch(base, actual, target)
 
 
+@pytest.mark.parametrize("mode", ["stock", "auto"])
+def test_hands_free_launch(monkeypatch, tmp_path, mode):
+    check = Mock()
+    monkeypatch.setattr(driver, "check", check)
+    monkeypatch.setattr(sys, "argv", ["check", "melonDS.exe", str(tmp_path), "--hands-free", mode])
+    driver.main()
+    check.assert_called_once_with(Path("melonDS.exe"), tmp_path, tmp_path / "yugioh2011_eur.nds", 1,
+                                  samples=[], launch=True, hands_free=mode)
+
+
 def test_compare_rider_at_clock_transitions():
     def samples(start, end):
         return [(0x854AFAED, start), (0x7E6047CF, start + 1), (0xEFBAC4E4, end), (0x6C96FF7D, end + 1)]
@@ -177,7 +187,7 @@ def test_rider_sound_link(monkeypatch, tmp_path, scale, cues):
     monkeypatch.setattr(sys, "argv", ["check", str(tmp_path), *flags])
     steering.main()
     replay.assert_called_once_with("cpu", "map", "road", slow=False, raised=False, quick=False,
-                                   boost=None, jet=None, surface=None, pitch_scale=scale, driver_cues=cues)
+                                   boost=None, jet=None, surface=None, pitch_scale=scale, driver_cues=cues, controls=None)
     monkeypatch.setattr(sys, "argv", [*sys.argv, "--quick-start"])
     with pytest.raises(SystemExit) as exc:
         steering.main()

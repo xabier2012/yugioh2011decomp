@@ -367,6 +367,13 @@ extern DuelResponseState gDuelResponse;
 
 extern DuelState gDuelState;
 
-extern u16 data_ov028_0215b928;
+typedef struct {
+    /* 0x00 */ u16 captionKeys;
+    /* 0x02 */ u16 unk_02;
+    /* 0x04 */ u16 held;
+    /* 0x06 */ u16 unk_06;
+} StoryButtons;
+
+extern StoryButtons data_ov028_0215b928;
 
 #endif // VARIABLES_H

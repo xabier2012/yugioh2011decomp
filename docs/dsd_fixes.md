@@ -439,6 +439,21 @@ python tools/rename_symbol.py func_ov029_0217682c Race_CheckType9Contact
 python tools/rename_symbol.py func_ov029_02176908 Race_CheckType10Contact
 ```
 
+The four loads at 0x02170AA0 through 0x02170AAC select columns of
+one [speed factor table](formats/race.md#change-throttle-and-early-acceleration) in overlay 29.
+The row index advances each pointer by 16 bytes. Fold the three
+interior labels before renaming the base. Keep addends 4, 8 and 12.
+
+```sh
+python tools/dsd_fix.py fold-symbol ov029 data_ov029_0217ac34 data_ov029_0217ac30
+python tools/dsd_fix.py fold-symbol ov029 data_ov029_0217ac38 data_ov029_0217ac30
+python tools/dsd_fix.py fold-symbol ov029 data_ov029_0217ac3c data_ov029_0217ac30
+python tools/rename_symbol.py data_ov029_0217ac30 gRaceSpeedFactors
+python tools/rename_symbol.py func_ov029_0217327c Race_UpdateOpponentKeys
+python tools/rename_symbol.py func_ov029_021732a8 Race_ReadOpponentKeys
+python tools/rename_symbol.py func_ov029_021732e8 Race_ReadPlayerKeys
+```
+
 The [race defaults](code_progress.md#race-defaults) at 0x02179388
 are a shared base in overlay 29. The 20-byte unit has an absolute
 pointer to `data_ov029_021798a0` at offset zero. Keep the following

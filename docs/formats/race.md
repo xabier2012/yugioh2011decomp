@@ -478,6 +478,64 @@ overlapped, so the test compares the next clock change.
 Restore `3.0f` and the script operand, then run `ninja mod sha1 pac-sha1`.
 Repeat the ARM check on `build/eur/mod` with `--boost stock`.
 
+## Change throttle and early acceleration
+
+The [input readers](../../src/ov029/race_input.c) and the
+[speed factors](../../src/ov029/speed_factors.c) can change independently.
+Use the original equipment and road tables for these checks.
+
+| Edit | Source change | `--controls` |
+| --- | --- | --- |
+| Original | Leave both settings unchanged | `stock` |
+| Automatic throttle | Set `RACE_AUTO_ACCELERATE` to 1 | `auto` |
+| Faster early acceleration | Change only the first 4096 in row 0 of `gRaceSpeedFactors` to 8192 | `fast` |
+| Both | Apply both edits | `both` |
+
+Automatic throttle adds A to the player's held buttons unless B
+is down. It leaves the shared input buffer intact. Hold B to brake.
+Releasing B resumes acceleration. Holding a shoulder button can
+now trigger a boost without physically holding A.
+
+The table contains five rows of four Q12 multipliers. Each row gives
+acceleration and speed limit below counter 600, then acceleration
+and speed limit from 600 onward. The selector is bits 5–7 at driver
++0x560. The signed counter is at +0x568. In the later branch, bit 0
+at road +0x60 forces row 0. Changing row 0 affects any driver using it.
+
+```sh
+ninja mod
+python tools/check_race_steering.py build/eur/mod --controls both
+```
+
+With the supplied profile, row 0 and counter 599, the first step
+increases from 42 to 84 and the X coordinate changes by the same
+amount along a negative unit direction. At 600 the step stays 42.
+Braking from 8192 gives 7963 in all five rows. The test supplies
+the selector directly. It does not establish that every row is
+reachable with normal equipment.
+
+On course 5 the game enforces a speed floor and updates a separate
+[relative offset](../code_progress.md#race-input-and-relative-motion).
+The test checks object placement with this offset using prepared
+ARM registers. It also checks A, B, simultaneous input, release,
+both limits and an active boost.
+
+Compare Toru's first race in melonDS with both edits enabled on
+the mod link. Each run uses an isolated save. The check taps A
+for 0.13 seconds at the starting line and releases it before launch.
+
+```sh
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur --hands-free stock
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur/mod --hands-free auto
+```
+
+At two seconds the rider stayed in place on the original and moved
+three minimap pixels on the edited link. The check requires forward
+movement. Use the ARM test to isolate the effect of each edit.
+
+Restore the define to 0 and the first factor to 4096, run
+`ninja sha1 mod`, then repeat the ARM test with `--controls stock`.
+
 ## Change launch acceleration
 
 In [controllers.c](../../src/ov028/controllers.c), find ID 1 (KPC-200)

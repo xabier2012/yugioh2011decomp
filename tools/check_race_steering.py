@@ -18,10 +18,14 @@ from unicorn.arm_const import (
     UC_ARM_REG_R1,
     UC_ARM_REG_R2,
     UC_ARM_REG_R3,
+    UC_ARM_REG_R4,
     UC_ARM_REG_R5,
     UC_ARM_REG_R6,
     UC_ARM_REG_R7,
+    UC_ARM_REG_R8,
     UC_ARM_REG_R9,
+    UC_ARM_REG_R10,
+    UC_ARM_REG_R11,
     UC_ARM_REG_SP,
 )
 
@@ -335,6 +339,10 @@ def check_pitch(cpu, addr, context, driver, scale, cues=DRIVER_CUES):
         sample(40960, None, blocked=True)
         for speed in (0, 40960):
             sample(speed, 1034, course=5)
+        for offset, pitch in ((-0x37000, 800), (0xB4000, 1800)):
+            store(context + 0xE884, offset & 0xFFFFFFFF)
+            sample(40960, pitch, course=5)
+        store(context + 0xE884, 0)
         for rider in range(1, 4):
             sample(40960, limit, course=5, rider=rider)
     finally:
@@ -343,7 +351,112 @@ def check_pitch(cpu, addr, context, driver, scale, cues=DRIVER_CUES):
     print(f"Pitch scale {scale}: base 100, loaner limit {limit}, course 5 player override 1034")
 
 
-def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, pitch_scale=None, driver_cues=None):
+def check_input(cpu, addr, context, driver, call, prepare, mode):
+    """Run the player and rival readers, then the speed and course 5 branches."""
+    auto = mode in ("auto", "both")
+    fast = mode in ("fast", "both")
+    source = addr["data_ov028_0215b928"]
+    course = addr["data_ov029_0217ded4"]
+
+    def store(address, value):
+        cpu.mem_write(address, struct.pack("<I", value & 0xFFFFFFFF))
+
+    def word(address):
+        return struct.unpack("<i", cpu.mem_read(address, 4))[0]
+
+    def read_keys(keys):
+        cpu.mem_write(source, struct.pack("<4H", 0x20, 0x10, keys, 0x40))
+        before = bytes(cpu.mem_read(source, 8))
+        call("Race_ReadPlayerKeys", context, 0)
+        expected = keys | 1 if auto and not keys & 2 else keys
+        expect("driver keys", struct.unpack("<H", cpu.mem_read(driver + 0x51C, 2))[0], expected)
+        expect("shared keys", bytes(cpu.mem_read(source, 8)), before)
+
+    def run(start, end):
+        cpu.reg_write(UC_ARM_REG_SP, 0x023F0000)
+        cpu.emu_start(start, end, count=200000)
+        expect("end of race block", cpu.reg_read(UC_ARM_REG_PC), end)
+
+    prepare(4, 0)
+    for keys in (0, 1, 2, 3, 0x20, 0x112, 0x210):
+        read_keys(keys)
+    for number, control, flags in ((5, 0, 0), (1, 1, 0), (1, 0, 0x200)):
+        store(course, number)
+        store(driver + 0x570, control)
+        store(driver + 0x56C, flags)
+        store(driver + 0x51C, 0xFFFF)
+        call("Race_ReadOpponentKeys", context, 0)
+        expect("inactive rival", word(driver + 0x51C), 0)
+
+    prepare(4, 0)
+    factors = addr["gRaceSpeedFactors"]
+    for column in range(4):
+        expect("factor pointer", word(addr["func_ov029_0217049c"] + 0x604 + 4 * column), factors + 4 * column)
+    for counter, steps in ((599, (84 if fast else 42, 63, 67, 71, 76)), (600, (42, 38, 38, 38, 38))):
+        for index, step in enumerate(steps):
+            for keys, speed, result in ((1, 0, step), (0, 0, step if auto else 0), (2, 8192, 7963), (3, 8192, 7963)):
+                store(driver + 0x560, index << 5)
+                store(driver + 0x568, counter)
+                store(driver + 0x1C0, speed)
+                read_keys(keys)
+                call("func_ov029_0217049c")
+                expect(f"speed row {index}, counter {counter}, keys {keys}", word(driver + 0x1C0), result)
+
+    # Advance along a supplied unit vector using the speed of a fresh launch.
+    prepare(4, 0)
+    read_keys(1)
+    call("func_ov029_0217049c")
+    store(driver + 0x104, -4096)
+    store(driver + 0x10C, 0)
+    store(driver + 0xBC, 0x10000)
+    cpu.reg_write(UC_ARM_REG_R5, driver)
+    move = addr["func_ov029_0216def8"]
+    run(move + 0x1A8, move + 0x1E4)
+    expect("rider X", word(driver + 0xBC), 0x10000 - (84 if fast else 42))
+
+    # Enter the course branch after the normal speed update, before the next position copy.
+    update = addr["func_ov029_02170f2c"]
+    prepare(4, 0)
+    for number, keys, boost, start, end in (
+        (1, 1, 0, 0, 0),
+        (5, 1, 0, 0, 0x2000),
+        (5, 0, 0, 0x2000, 0x4000 if auto else 0x1800),
+        (5, 0, 0, -0x400, 0x1C00 if auto else 0),
+        (5, 2, 0, 0, -0x2000),
+        (5, 3, 0, 0, -0x2000),
+        (5, 1, 1, 0xB3000, 0xB4000),
+        (5, 2, 0, -0x36000, -0x37000),
+        (5, 2, 1, 0x2000, 0x2000),
+    ):
+        store(course, number)
+        store(context + 0xE884, start)
+        store(context + 0xE888, 0)
+        store(driver + 0x528, boost)
+        store(driver + 0x1C0, 0x1000)
+        read_keys(keys)
+        for reg, value in ((UC_ARM_REG_R4, context + 0xE000), (UC_ARM_REG_R5, context + 0xE884),
+                           (UC_ARM_REG_R7, driver), (UC_ARM_REG_R8, 0), (UC_ARM_REG_R9, context),
+                           (UC_ARM_REG_R10, context + 0xE888), (UC_ARM_REG_R11, -0x37000)):
+            cpu.reg_write(reg, value)
+        run(update + 0x188, update + 0x32C)
+        expect("relative offset", word(context + 0xE884), end)
+        expect("boost offset", word(context + 0xE888), boost * 0xC00)
+        expect("speed floor", word(driver + 0x1C0), 0xD000 if number == 5 else 0x1000)
+        if number == 5:
+            display = driver + 0x1000
+            store(context + 0xEBE0, 0)
+            store(context + 0xEBF8, display)
+            store(context + 0xEBF0, 0x5000)
+            store(driver + 0xC4, 0x9000)
+            cpu.reg_write(UC_ARM_REG_R10, driver)
+            objects = addr["func_ov029_0216f318"]
+            run(objects + 0xBB0, objects + 0xBF4)
+            expect("object Z", word(display + 0x2C), 0xE000 + end)
+            expect("rider Z", word(driver + 0xC4), 0x9000)
+
+
+def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, pitch_scale=None, driver_cues=None,
+                   controls=None):
     state = addr["gRaceState"]
     options = addr["data_ov029_02180180"]
     source = addr["data_020b6d90"]
@@ -611,6 +724,11 @@ def check_steering(cpu, addr, loaded, slow, raised, quick, boost, jet, surface, 
             tick(0)
             expect("last boost update", (read(0x1C0), read(0x758)), (result, 0))
 
+    if controls:
+        check_input(cpu, addr, context, driver, call, prepare, controls)
+        cpu.hook_del(hook)
+        return
+
     if driver_cues:
         cues = (345, 319, 346, 347) if driver_cues == "swap" else DRIVER_CUES
         cpu.hook_del(hook)
@@ -673,6 +791,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     edits = parser.add_mutually_exclusive_group()
+    edits.add_argument("--controls", choices=("stock", "auto", "fast", "both"),
+                       help="test automatic throttle and the first acceleration factor")
     edits.add_argument("--driver-cues",
                        choices=("stock", "swap", "swap-impact", "fade-crash", "fade-alt", "fade-both"),
                        help="check rider and impact sounds and the crash fade policy")
@@ -688,9 +808,11 @@ def main():
         files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
         check = partial(check_steering, slow=args.slow, raised=args.raised_capacity,
                         quick=args.quick_start, boost=args.boost, jet=args.jet, surface=args.surface,
-                        pitch_scale=args.pitch_scale, driver_cues=args.driver_cues)
+                        pitch_scale=args.pitch_scale, driver_cues=args.driver_cues, controls=args.controls)
         check_archive(root, files[race_road.ARCHIVE], first_course=check, surface=args.surface)
-        if args.driver_cues:
+        if args.controls:
+            print(f"{root} OK: {args.controls} throttle, braking, five factor rows and course 5 object offset")
+        elif args.driver_cues:
             print(f"{root} OK: {args.driver_cues} driver cues, pitch and stop masks")
         elif args.pitch_scale is not None:
             print(f"{root} OK: speed curve, driver cues, track commands and course 5 override")

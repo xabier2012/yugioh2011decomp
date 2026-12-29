@@ -654,6 +654,14 @@ For [manual boost](formats/race.md#change-manual-boost), run
 The melonDS comparison takes two ROMs with the same profile equipment
 script. The ARM check uses a supplied profile and intercepts the loaner flag.
 
+For [player controls and speed factors](formats/race.md#change-throttle-and-early-acceleration),
+run `python tools/check_race_steering.py build/eur/mod --controls stock`.
+Use `auto`, `fast` or `both` for the edits. The test supplies equipment,
+input and counters, intercepts the loaner flag and runs the linked
+readers and speed update. It enters the movement, course 5 and object
+blocks with prepared registers. Use `--pitch-scale 5000` on the stock
+link to check both endpoints of the course 5 pitch range.
+
 For [launch acceleration](formats/race.md#change-launch-acceleration),
 use `--quick-start` with `tools/check_race_steering.py build/eur/mod`
 and `--acceleration-link build/eur/mod` with the melonDS race driver on

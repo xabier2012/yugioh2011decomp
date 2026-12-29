@@ -33,7 +33,7 @@ void StoryCaption_Close(StoryCaption *box)
 
 void StoryCaption_CheckSkip(StoryCaption *box)
 {
-    u16 keys = data_ov028_0215b928;
+    u16 keys = data_ov028_0215b928.captionKeys;
 
     if (CAPTION_MAX_INTERVAL && box->mode == CAPTION_PRINTING && !box->skipLocked
         && box->interval > CAPTION_MAX_INTERVAL) {

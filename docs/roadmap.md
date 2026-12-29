@@ -176,6 +176,10 @@ switches the patch to the opposite side on the original road. The ARM
 contact test still triggers at the center line in both layouts.
 [Moving the patch beyond the contact radius](formats/race.md#keep-the-center-line-clear)
 preserves speed in ARM and puts the rider ahead at eight seconds in melonDS.
+[Player controls and speed factors](formats/race.md#change-throttle-and-early-acceleration)
+now link from C. The course 5 object offset and pitch share an input.
+Recover the remaining speed update at 0x0217049C and test the course
+5 object path in a live race.
 [Toru's race](formats/rpg_ws.md#change-a-story-race)
 can also start on course 2. A [seven-second time limit](formats/rpg_ws.md#change-a-story-time-limit)
 ends the original race and leads through the loss dialogue to the next

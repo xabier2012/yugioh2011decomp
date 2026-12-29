@@ -155,9 +155,9 @@ func_ov029_02172620 kind:function(arm,size=0x2a8) addr:0x02172620
 func_ov029_021728c8 kind:function(arm,size=0xf4) addr:0x021728c8
 func_ov029_021729bc kind:function(arm,size=0x100) addr:0x021729bc
 func_ov029_02172abc kind:function(arm,size=0x7c0) addr:0x02172abc
-func_ov029_0217327c kind:function(arm,size=0x2c) addr:0x0217327c
-func_ov029_021732a8 kind:function(arm,size=0x40) addr:0x021732a8
-func_ov029_021732e8 kind:function(arm,size=0x20) addr:0x021732e8
+Race_UpdateOpponentKeys kind:function(arm,size=0x2c) addr:0x0217327c
+Race_ReadOpponentKeys kind:function(arm,size=0x40) addr:0x021732a8
+Race_ReadPlayerKeys kind:function(arm,size=0x20) addr:0x021732e8
 func_ov029_02173308 kind:function(arm,size=0x158) addr:0x02173308
 func_ov029_02173460 kind:function(arm,size=0x58) addr:0x02173460
 func_ov029_021734b8 kind:function(arm,size=0x28) addr:0x021734b8
@@ -438,10 +438,7 @@ data_ov029_0217abb8 kind:data(any) addr:0x0217abb8
 data_ov029_0217abd4 kind:data(any) addr:0x0217abd4
 data_ov029_0217abf0 kind:data(any) addr:0x0217abf0
 data_ov029_0217ac10 kind:data(any) addr:0x0217ac10
-data_ov029_0217ac30 kind:data(any) addr:0x0217ac30
-data_ov029_0217ac34 kind:data(any) addr:0x0217ac34
-data_ov029_0217ac38 kind:data(any) addr:0x0217ac38
-data_ov029_0217ac3c kind:data(any) addr:0x0217ac3c
+gRaceSpeedFactors kind:data(any) addr:0x0217ac30
 data_ov029_0217ac80 kind:data(any) addr:0x0217ac80
 data_ov029_0217ac84 kind:data(any) addr:0x0217ac84
 data_ov029_0217ac88 kind:data(any) addr:0x0217ac88

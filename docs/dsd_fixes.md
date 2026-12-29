@@ -1688,6 +1688,22 @@ calls and the call at 0x0226931A to 0x0226925C. The call at
 0x021CF316 already had a relocation. Check the moved module with
 `ninja shift-ov003` and the [summon limit test](shift.md#set-dreadmasters-summon-limit).
 
+## Overlay 3 monster counts and field checks
+
+Five [functions](code_progress.md#monster-counts-and-field-checks) have
+40 direct Thumb calls in overlay 3 and 56 from overlay 5. Add 27 missing
+overlay 3 calls, respectively 2, 10, 3, 4 and 8 to 0x021AD334,
+0x021AD380, 0x021AD3C8, 0x021B0828 and 0x021B0838.
+
+Growing the last two functions' unit first exposed a stale BL at
+0x02246B68 to 0x021A36EC. A scan found 3,751 missing backward calls
+across 0x021B0828–0x021B0848 to 245 existing Thumb functions, including
+that call. The [Servant example](shift.md#let-reptilianne-servant-ignore-opposing-monsters)
+grows the unit by 100 bytes. [Its test](../tools/check_reaper.py)
+independently decodes all 7,099 crossing Thumb calls in both directions
+and checks their new destinations. Start at 0x02196848 to exclude
+earlier ARM BLX instructions that resemble Thumb BL pairs.
+
 ## Overlay 3 effect lookups
 
 The two [reader units](code_progress.md#effect-lookups) have 852 direct

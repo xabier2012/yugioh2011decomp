@@ -12,6 +12,9 @@ enum {
     DESTRUCTION_FLAGS = 0x10000002,
 };
 
+BOOL Duel_CheckFieldEffectWithOption(DuelEffectSource *source, s32 side, s32 slot, s32 mode, s32 option);
+BOOL Duel_CheckFieldEffect(DuelEffectSource *source, s32 side, s32 slot, s32 mode);
+
 void Duel_QueueFieldTransfer(DuelEffectSource *source, u32 mask, s32 destination, u32 flags);
 void Duel_QueueFieldMaskToGraveyard(DuelEffectSource *source, u32 mask);
 void Duel_QueueTargetToGraveyard(DuelEffectSource *source, s32 side, s32 slot);

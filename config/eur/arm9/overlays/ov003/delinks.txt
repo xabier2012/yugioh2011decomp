@@ -46,6 +46,14 @@ src/ov003/duel_field_order.c:
     complete
     .text       start:0x021ac620 end:0x021ac798
 
+src/ov003/duel_monster_count.c:
+    complete
+    .text       start:0x021ad334 end:0x021ad410
+
+src/ov003/duel_field_effect_check.c:
+    complete
+    .text       start:0x021b0828 end:0x021b0848
+
 src/ov003/duel_graveyard_race.c:
     complete
     .text       start:0x021b1ee8 end:0x021b1f7c

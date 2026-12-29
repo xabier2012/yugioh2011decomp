@@ -121,8 +121,10 @@ now runs from a pending effect through command 40. The shared
 Trace activation in a live duel and the simulated placement at 0x023080E0.
 The [field-target branch](shift.md#ignore-opposing-monster-effects-for-spirit-reaper) now links from C.
 The ARM test follows the marker through the graveyard transfer.
-Reproduce targeting in a live duel and isolate the separate removal
-check at 0x02245264 for Reptilianne Servant.
+The [Servant edit](shift.md#let-reptilianne-servant-ignore-opposing-monsters)
+separates the presence of another monster from the targeting reaction.
+Reproduce targeting in a live duel and recover the shared check at
+0x021B021C.
 The writer is known for 0x0EB4, but its card index is zero. Keep the
 key separate from DNA Surgery until its source is established.
 

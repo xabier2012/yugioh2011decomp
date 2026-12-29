@@ -16,9 +16,10 @@ from check_field_target import (
     SOURCE,
     TRAP,
     check_target,
+    prepare,
 )
 from check_field_value import slot
-from check_shift import overlays
+from check_shift import destination, overlays
 
 
 def check_list(m):
@@ -54,16 +55,13 @@ def drain(m):
     raise AssertionError("command still active")
 
 
-def resolve(m, side, cid, owner, zone, ignore, *, stale=False):
+def resolve(m, side, cid, owner, zone, ignore, friendly_only, *, stale=False):
     monster = zone == 4
     source = MONSTER if monster else TRAP
     skipped = ignore and cid == REAPER and owner != side and monster
-    marked = not skipped and cid != SERVANT
+    marked = not skipped and (cid != SERVANT or not monster)
     check_target(m, side, cid, (owner, zone, source, source, monster), marked)
-    target = slot(m, side, 2)
-    original = m.word(target)
-    player = m.players + side * 0xB3C
-    expect("initial graveyard", m.word(player + 20), 0)
+    original = m.word(slot(m, side, 2))
 
     # Resume at step 7 after the effect body. Keep the actual choice and field marker.
     entry = m.addr["data_ov003_0229a7fc"]
@@ -86,8 +84,16 @@ def resolve(m, side, cid, owner, zone, ignore, *, stale=False):
     drain(m)
     expect("second marker", m.call("Duel_HasSlotEffect", side, 2, NIGHTMARE), int(converts))
 
-    # Servant alone also takes a separate removal path without either marker.
-    moves = converts or cid == SERVANT
+    # The opposing monster itself occupies a face-up slot during the field check.
+    moves = converts or (cid == SERVANT and not friendly_only)
+    check_transfer(m, side, original, moves, converts)
+
+
+def check_transfer(m, side, original, moves, converts=False):
+    target = slot(m, side, 2)
+    player = m.players + side * 0xB3C
+    expect("initial graveyard", m.word(player + 20), 0)
+    flag = side << 15
     selection = m.addr["gDuelFieldSelection"]
     mask = m.players + 0x167C
     expect("field check", m.call("func_ov003_02248154", limit=5000000), int(moves))
@@ -109,33 +115,120 @@ def resolve(m, side, cid, owner, zone, ignore, *, stale=False):
     expect("other graveyard", m.word(m.players + (1 - side) * 0xB3C + 20), 0)
 
 
-def check_link(root, ignore):
+def companion(m, owner, zone, cid, position=1, flags=0):
+    card = cid | owner << 14 | 9 << 23
+    m.cpu.mem_write(slot(m, owner, zone), struct.pack("<5I", card, 7 | 3 << 16, position, 0, flags))
+
+
+def check_growth(m):
+    """Check both directions across the resized unit without relying on the relocation list."""
+    start, end = 0x02141700, 0x0226C210
+    first, after = 0x021B0828, 0x021B0848
+    original = Path("extract/eur/arm9_overlays/ov003.bin").read_bytes()
+    delta = m.addr["Duel_CheckFieldEffect"] - 0x021B0838
+    if delta <= 0:
+        raise AssertionError("expected the enlarged Servant check")
+    calls = 0
+    # Earlier code is ARM. Some BLX instructions resemble Thumb BL pairs.
+    for offset in range(0x02196848 - start, end - start - 3, 2):
+        word = struct.unpack_from("<I", original, offset)[0]
+        if word & 0xF800F800 != 0xF800F000:
+            continue
+        site = start + offset
+        target = destination("thumb_call", site, word)
+        if site < first and after <= target < end:
+            target += delta
+        elif site >= after and start <= target < first:
+            site += delta
+        else:
+            continue
+        pair = m.word(site)
+        expect(f"BL at {site:#x}", pair & 0xF800F800, 0xF800F000)
+        expect(f"destination at {site:#x}", destination("thumb_call", site, pair), target)
+        calls += 1
+    expect("calls across the field check", calls, 7099)
+
+
+def check_counts(m, side):
+    companion(m, side, 0, MONSTER)
+    companion(m, side, 1, MONSTER, 0)
+    companion(m, side, 2, MONSTER, 1, 1 << 21)
+    companion(m, side, 4, MONSTER, 2)
+    companion(m, side, 5, TRAP)
+    expect("exact position", m.call("Duel_CountMonstersByPosition", side, 1), 1)
+    expect("zero position", m.call("Duel_CountMonstersByPosition", side, 0), 1)
+    expect("state", m.call("Duel_CountMonstersByState", side, 3), 3)
+    expect("other side", m.call("Duel_CountMonstersByState", 1 - side, 3), 0)
+    for position, state, count in ((1, 3, 1), (2, 1, 0), (3, 3, 0)):
+        expect("both fields", m.call("Duel_CountMonstersByPositionAndState", side + 2, position, state), count)
+
+
+def check_servant(m, side, own, rival, moves):
+    prepare(m, side, SERVANT, 2, 1)
+    original = m.word(slot(m, side, 2))
+    if own:
+        companion(m, side, *own)
+    if rival:
+        companion(m, 1 - side, *rival)
+    # Enter the field scan directly. No activation, target or marker is needed.
+    before = [m.word(slot(m, owner, zone)) for owner in (0, 1) for zone in (0, 4, 5)]
+    check_transfer(m, side, original, moves)
+    expect("companions", [m.word(slot(m, owner, zone)) for owner in (0, 1) for zone in (0, 4, 5)], before)
+
+
+def check_link(root, ignore, friendly_only):
     rom = (root / "yugioh2011_eur.nds").read_bytes()
     deal = next(d for d in DEALS if d.seed == 44967)
     _, recorder, _ = prepare_encounter(root, pac.nitrofs_files(rom), NARUMI, NARUMI.stem, first=1, seed=deal.seed)
     m = Decision(root, rom, recorder)
     start = m.addr["data_ov003_02298e58"]
     initial = bytes(m.cpu.mem_read(start, overlays(rom)["ov005"][1] - start))
+    if friendly_only:
+        check_growth(m)
     check_list(m)
     for side in (0, 1):
         other = 1 - side
-        for cid, owner, zone, stale in (
-            (REAPER, other, 4, False), (REAPER, side, 4, False), (REAPER, other, 5, False),
-            (REAPER, side, 4, True), (NIGHTMARE, other, 4, False), (SERVANT, other, 4, False),
+        m.cpu.mem_write(start, initial)
+        check_counts(m, side)
+        for own, rival, moves in (
+            (None, None, False),
+            ((0, MONSTER), None, True),
+            (None, (4, MONSTER), not friendly_only),
+            (None, (0, 0x2107), not friendly_only),  # Reptilianne Gorgon
+            ((4, MONSTER), (0, MONSTER), True),
+            (None, (4, MONSTER, 0), False),
+            (None, (4, MONSTER, 2), False),
+            (None, (4, MONSTER, 1, 1 << 21), False),
+            (None, (5, TRAP), False),
         ):
             m.cpu.mem_write(start, initial)
             m.events.clear()
-            resolve(m, side, cid, owner, zone, ignore, stale=stale)
-    print(f"{root} OK: 6 readers, 12 resolutions, both fields and graveyards, ignore opposing monsters={ignore}")
+            check_servant(m, side, own, rival, moves)
+        for cid, owner, zone, stale in (
+            (REAPER, other, 4, False), (REAPER, side, 4, False), (REAPER, other, 5, False),
+            (REAPER, side, 4, True), (NIGHTMARE, other, 4, False), (SERVANT, other, 4, False),
+            (SERVANT, other, 5, False),
+        ):
+            m.cpu.mem_write(start, initial)
+            m.events.clear()
+            resolve(m, side, cid, owner, zone, ignore, friendly_only, stale=stale)
+        # A trap can still trigger removal while an opposing monster is present.
+        m.cpu.mem_write(start, initial)
+        m.events.clear()
+        companion(m, other, 4, MONSTER)
+        resolve(m, side, SERVANT, other, 5, ignore, friendly_only)
+    print(f"{root} OK: 6 readers, 3 counters, 18 field scans, 16 resolutions, "
+          f"ignore opposing monsters={ignore}, friendly companions only={friendly_only}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     parser.add_argument("--ignore-opposing-monsters", action="store_true", help="expect the Spirit Reaper edit")
+    parser.add_argument("--friendly-only", action="store_true", help="expect the Servant edit")
     args = parser.parse_args()
     for root in args.links:
-        check_link(root, args.ignore_opposing_monsters)
+        check_link(root, args.ignore_opposing_monsters, args.friendly_only)
 
 
 if __name__ == "__main__":

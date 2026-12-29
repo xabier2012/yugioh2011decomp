@@ -7175,8 +7175,9 @@ With the edit, Spirit Reaper stays in its slot against the opposing
 monster. A friendly monster or an opposing trap still sends it to the
 graveyard. Changing only the resolving instance leaves Spirit Reaper
 on the field in both builds. Reaper on the Nightmare still moves.
-Reptilianne Servant alone also moves through a separate check even
-without either marker. The table describes targeting, not survival.
+The opposing monster that targets Reptilianne Servant occupies slot 4.
+Its presence triggers a [separate check](#let-reptilianne-servant-ignore-opposing-monsters)
+even without either marker. Servant stays when it is alone.
 
 These are prepared ARM positions. The test supplies the source record,
 serves file reads from the ROM and intercepts UI calls. It does not
@@ -7184,6 +7185,62 @@ play a legal activation from the start of a duel.
 
 Remove the added condition and comment, run `ninja sha1 mod`, then
 repeat both tests without the option.
+
+#### Let Reptilianne Servant ignore opposing monsters
+
+The field scan at 0x02245264 normally sends Servant to the graveyard
+when either player has another face-up monster. To count only friendly
+companions, edit [duel_field_effect_check.c](../src/ov003/duel_field_effect_check.c).
+Keep the [monster counters](../src/ov003/duel_monster_count.c) unchanged.
+Other rules and the AI use them too.
+
+Replace the include with this block.
+
+```c
+#include "ov003/duel_field_transfer.h"
+#include "ov003/duel_field_order.h"
+#include "ov003/duel_field_resolver.h"
+
+#define REPTILIANNE_SERVANT 0x21B2
+#define RESOLVED_TARGET_MARKER 0x1598
+```
+
+In `Duel_CheckFieldEffectWithOption`, replace the return statement
+with the following code.
+
+```c
+    if (source->cid == REPTILIANNE_SERVANT && source->side == side && source->slot == slot
+        && mode == 0 && option == 0 && !Duel_HasSlotEffect(side, slot, RESOLVED_TARGET_MARKER)
+        && Duel_CountMonstersByPosition(side, 1) == 1
+        && Duel_CountMonstersByPosition(1 - side, 1) > 0) {
+        return FALSE;
+    }
+    return func_ov003_021b021c(source, side, slot, mode, option, 0);
+```
+
+The check receives Servant as both source and target. One friendly
+monster includes Servant itself. The check for key 0x1598 preserves
+the [targeting reaction](#ignore-opposing-monster-effects-for-spirit-reaper)
+when an opposing trap targets Servant while a monster is also present.
+Both paths reach the same function with the same source and slot.
+
+```sh
+ninja mod
+python tools/check_reaper.py build/eur/mod --friendly-only
+```
+
+| Other cards on the field | Original | Edited |
+| --- | --- | --- |
+| None | Stays | Stays |
+| Opposing face-up Saber Beetle or Reptilianne Gorgon | Leaves | Stays |
+| Friendly face-up Saber Beetle, with or without an opposing monster | Leaves | Leaves |
+| Opposing trap targeting Servant, with or without an opposing monster | Leaves | Leaves |
+
+The [ARM test](../tools/check_reaper.py) prepares both sides, runs the
+field scan and follows queued transfers to the graveyard. The targeting
+cases resume after the effect body. Live activation remains untested.
+Undo both changes, run `ninja sha1 mod` and repeat the test without
+`--friendly-only`.
 
 #### Limit and automatically select a revival target
 

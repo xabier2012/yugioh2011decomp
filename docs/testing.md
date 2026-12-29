@@ -322,10 +322,13 @@ example edit. Pass shifted links as additional paths when testing
 changes to the field effect code or its AI callers.
 
 Run `python tools/check_reaper.py build/eur/mod` to check the six
-[effect readers](code_progress.md#effect-lookups) and 12 prepared
-resolutions across both players. It checks the final slot, both
-graveyard counts and the transferred card. Use the same option and
-link directories as for the targeting test.
+[effect readers](code_progress.md#effect-lookups), three monster counters,
+18 field scans and 16 prepared resolutions across both players. It checks
+the final slot, both graveyard counts and the transferred card. Use the
+same option and link directories as for the targeting test. For the
+[Servant edit](shift.md#let-reptilianne-servant-ignore-opposing-monsters)
+use `--friendly-only` on the edited mod link. This also decodes 7,099
+calls across the resized unit.
 
 For [AI graveyard selection](shift.md#prefer-grasschopper-for-call-of-the-haunted),
 run `python tools/check_revival_selection.py build/eur/mod`.

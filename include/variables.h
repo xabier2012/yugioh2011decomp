@@ -269,7 +269,7 @@ typedef struct {
     /* 0x00 */ u32 instanceHigh : 8;
     /* 0x00 */ u32 unk_00_31 : 1;
     /* 0x04 */ u16 order;
-    /* 0x06 */ u8 unk_06[2];
+    /* 0x06 */ u16 unk_06;
     /* 0x08 */ u16 position;
     /* 0x0A */ u16 effectHead;
     /* 0x0C */ s32 effectValue;

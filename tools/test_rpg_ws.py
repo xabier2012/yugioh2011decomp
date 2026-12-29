@@ -778,6 +778,70 @@ def test_bad_followup(row, error):
         ws.insert_conditions(code, code, table)
 
 
+def choice_code():
+    wrapper = ws.dialog_wrapper(4, 0x886, 4)
+    return condition_code() + wrapper + b"\xc3" * (-len(wrapper) % 16)
+
+
+def choices(rows):
+    return io.StringIO("call,speaker,message,prompt,yes\n" + rows)
+
+
+def test_dialogue_choices(tmp_path):
+    code = choice_code()
+    source, folder, output = tmp_path / "test.lzws", tmp_path / "edit", tmp_path / "out"
+    source.write_bytes(ws.Script(SCRIPT.source, 0, code, SCRIPT.data).pack())
+    ws.export(source, folder)
+    table = folder / "message_choice.csv"
+    header = table.read_bytes()
+    assert header == choices("").getvalue().encode()
+    table.write_bytes(header + b"27,219,103,317,104\n42,219,104,313,103\n")
+    ws.build(source, folder, output)
+    edited = ws.parse(output.read_bytes()).code
+    listing = ws.instructions(edited)
+    assert len(edited) == len(code) + 96
+    assert ws.registrations(edited) == ws.registrations(code)
+    for i, (call, prompt, original, yes) in enumerate(((27, 317, 103, 104), (42, 313, 104, 103))):
+        start = len(code) + i * 48
+        assert listing[call].value == start
+        assert [listing[start + n].value for n in (13, 16, 19, 22)] == [0, prompt, 350, 351]
+        assert listing[start + 25].value == len(condition_code())
+        assert listing[start + 33].value == original
+        assert listing[start + 39].value == start + 44
+        assert listing[start + 41].value == yes
+        assert listing[start + 45].value == 0xBB
+    table.write_bytes(header)
+    ws.build(source, folder, output)
+    assert output.read_bytes() == source.read_bytes()
+
+
+@pytest.mark.parametrize("row, error", [
+    ("27,219,103,317", "five columns"), ("27,219,103,302,104", "prompt"),
+    ("27,219,103,317,103", "another listed"), ("27,219,103,317,105", "same speaker"),
+    ("27,219,103,317,104\n27,219,103,313,104", "duplicate"), ("28,219,103,317,104", "message call"),
+])
+def test_bad_choice(row, error):
+    code = choice_code()
+    with pytest.raises(ValueError, match=error):
+        ws.insert_choices(code, code, choices(row))
+
+
+def test_choice_conflicts():
+    code = choice_code()
+    row = "27,219,103,317,104\n"
+    changed = ws.insert_conditions(code, code, conditions("27,219,103,79,1,104"))
+    with pytest.raises(ValueError, match="message call"):
+        ws.insert_choices(code, changed, choices(row))
+    with pytest.raises(ValueError, match="0x886"):
+        ws.insert_choices(condition_code(), condition_code(), choices(row))
+    with pytest.raises(ValueError, match="16-bit"):
+        ws.insert_choices(code, code, choices(row * 1366))
+    with pytest.raises(ValueError, match="header"):
+        ws.insert_choices(code, code, conditions(row))
+    added = ws.insert_choices(code, code, choices("27,219,103,317,149"), added={149})
+    assert ws.instructions(added)[len(code) + 41].value == 149
+
+
 def test_condition_conflicts():
     code = condition_code()
     row = "27,219,103,79,1,104"

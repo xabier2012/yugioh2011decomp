@@ -32,6 +32,7 @@ MAX_RACE_SECONDS = 59 * 60 + 59  # The elapsed clock saturates before one hour.
 WRITE_FIELDS = ["call", "variable", "value"]
 MESSAGE_FIELDS = ["call", "speaker", "message", "variable", "value"]
 CONDITION_FIELDS = MESSAGE_FIELDS[:4] + ["equals", "replacement"]
+CHOICE_FIELDS = MESSAGE_FIELDS[:3] + ["prompt", "yes"]
 PATH_FIELDS = ["offset", "capacity", "original", "replacement"]
 BACKGROUND = re.compile(rb"([A-Za-z0-9_]{1,240})\x00")
 RESOURCE = re.compile(rb"(data/[A-Za-z0-9_]+(?:\.[a-z0-9]+)?)\x00")
@@ -445,17 +446,25 @@ def build_courses(script: Script, code: bytes, data: bytes, stream: TextIO) -> b
     return build_race_table(script, code, data, stream, limits=False)
 
 
-def message_wrappers(prefix: int) -> tuple[bytes, bytes]:
-    """The five-argument 0x882 command and its four-register shorthand."""
-    # Push BP, DX and SI. Store signed AX, BX, CX, saved DX and the stack argument.
+def dialog_wrapper(prefix: int, command: int, stack_words: int) -> bytes:
+    """Build the full wrapper signature for dialogue or menu commands."""
+    # Push BP, DX and SI. Store signed AX, BX, CX, saved DX and the stack arguments.
     full = bytearray.fromhex("55 8b ec 52 56 8b f2")
-    for index, load in enumerate(("", "8b c3", "8b c1", "8b c6", "8b 46 04"), 1):
+    loads = ["", "8b c3", "8b c1", "8b c6"] + [f"8b 46 {4 + 2 * i:02x}" for i in range(stack_words)]
+    for index, load in enumerate(loads, 1):
         offset = prefix + 4 * index
         full.extend(bytes.fromhex(load))
         full.extend(struct.pack("<2sHHH", b"\x99\xa3", offset, 0x1689, offset + 2))
     result = prefix + 0x104
-    full.extend(struct.pack("<6HBH4s", 0x06C7, prefix, 0x882, 0x06C7, prefix + 2, 0,
+    full.extend(struct.pack("<6HBH4s", 0x06C7, prefix, command, 0x06C7, prefix + 2, 0,
                             0xA1, result, b"\x5e\x5a\x5d\xc3"))
+    return bytes(full)
+
+
+def message_wrappers(prefix: int) -> tuple[bytes, bytes]:
+    """The five-argument 0x882 command and its four-register shorthand."""
+    full = dialog_wrapper(prefix, 0x882, 1)
+    result = prefix + 0x104
     # Insert -1 between the line number and CX, pass DX on the stack, then call full.
     short = bytes.fromhex("51 52 56 8b f1 52 b9 ff ff 8b d6 e8")
     short += struct.pack("<h4sH4s", -len(full) - len(short) - 2, b"\x83\xc4\x02\xa1", result, b"\x5e\x5a\x59\xc3")
@@ -622,6 +631,63 @@ def insert_conditions(template: bytes, code: bytes, stream: TextIO, *, added=())
         restore = b"\x5a\x59\x5b\x58"
         result.extend(restore + struct.pack("<BHBH", 0xBB, replacement, 0xE9, (target - start - 25) & 0xFFFF))
         result.extend(restore + struct.pack("<BH", 0xE9, (target - start - 32) & 0xFFFF))
+    return bytes(result)
+
+
+def insert_choices(template: bytes, code: bytes, stream: TextIO, *, added=()) -> bytes:
+    """Ask a yes/no question. No and Cancel keep the original message."""
+    reader = csv.reader(stream, strict=True)
+    if next(reader, None) != CHOICE_FIELDS:
+        raise ValueError(f"expected CSV header {','.join(CHOICE_FIELDS)}")
+    rows = list(reader)
+    if not rows:
+        return code
+    if len(code) + 48 * len(rows) > 0x10000:
+        raise ValueError("message_choice.csv exceeds the 16-bit code segment")
+
+    def calls(blob):
+        _, target, sites = write_sites(blob, messages=True)
+        signature = dialog_wrapper((len(blob) + 1) & 14, 0x886, 4)
+        menu = blob.find(signature)
+        if menu < 0 or blob.find(signature, menu + 1) >= 0 or menu not in instructions(blob):
+            raise ValueError("expected a unique command 0x886 wrapper")
+        return menu, target, sites
+
+    menu, target, sites = calls(template)
+    if code != template:
+        new_menu, new_target, edited = calls(code)
+        if (menu, target) != (new_menu, new_target):
+            raise ValueError("command wrappers moved in code.csv")
+        sites = {pc: args for pc, args in sites.items() if edited.get(pc) == args}
+    available = set(sites.values())
+    result = bytearray(code)
+    for line, row in enumerate(rows, 2):
+        try:
+            if len(row) != len(CHOICE_FIELDS):
+                raise ValueError("expected five columns")
+            call, speaker, message, prompt, yes = (int(cell, 0) for cell in row)
+            if sites.pop(call, None) != (speaker, message):
+                raise ValueError(f"expected an unchanged, non-duplicate message call at {call:#x}")
+            if prompt not in (313, 317):
+                raise ValueError("expected system prompt 313 or 317")
+            new_line = yes in added and speaker != 1 and (speaker & 0x8000) == 0
+            if yes == message or ((speaker, yes) not in available and not new_line):
+                raise ValueError("expected another listed message for the same speaker")
+        except ValueError as error:
+            raise ValueError(f"message_choice.csv line {line}: {error}") from error
+
+        start = len(result)
+        struct.pack_into("<H", result, call + 1, (start - call - 3) & 0xFFFF)
+        # Save AX/CX/DX. Push flags 32 and three unused row IDs, then pass
+        # speaker 0, the system prompt and the two option IDs in registers.
+        result.extend(b"\x50\x51\x52\xb8\x20\x00\x50\xb8\xff\xff\x50\x50\x50")
+        result.extend(struct.pack("<BHBHBHBH", 0xB8, 0, 0xBB, prompt, 0xB9, 350, 0xBA, 351))
+        result.extend(struct.pack("<BH", 0xE8, (menu - start - 28) & 0xFFFF))
+        result.extend(b"\x83\xc4\x08\x5a\x59")  # Drop four words and recover DX/CX.
+        # Only result zero selects the new BX. Restore AX and tail-call the dialogue.
+        result.extend(struct.pack("<BH", 0xBB, message))
+        result.extend(b"\x3d\x00\x00\x75\x03")
+        result.extend(struct.pack("<BHBBH", 0xBB, yes, 0x58, 0xE9, (target - start - 48) & 0xFFFF))
     return bytes(result)
 
 
@@ -1019,7 +1085,7 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
     tree = source.is_dir()
     supplemental = paths_only or labels_only or backgrounds_only
     files = ("code.csv", "data.bin", "paths.csv", "label.csv", "backgrounds.csv", "before_wait.csv",
-             "before_message.csv", "message_if.csv", "race_courses.csv", "race_limits.csv",
+             "before_message.csv", "message_if.csv", "message_choice.csv", "race_courses.csv", "race_limits.csv",
              "shop_duels.csv", "memory_prizes.csv")
     if paths_only:
         files = ("paths.csv",)
@@ -1059,7 +1125,7 @@ def export(source: Path, output: Path, *, paths_only: bool = False, labels_only:
                 writer.writerow(FIELDS)
                 writer.writerows(ins.row() for ins in listing.values())
             for name, header in (("before_wait.csv", WRITE_FIELDS), ("before_message.csv", MESSAGE_FIELDS),
-                                 ("message_if.csv", CONDITION_FIELDS)):
+                                 ("message_if.csv", CONDITION_FIELDS), ("message_choice.csv", CHOICE_FIELDS)):
                 with (folder / name).open("x", encoding="utf-8", newline="") as stream:
                     csv.writer(stream, lineterminator="\n").writerow(header)
             shop = shop_duels(script)
@@ -1109,11 +1175,12 @@ def build(template: Path, folder: Path, output: Path, *, extra: Path | None = No
     writes = folder / "before_wait.csv"
     messages = folder / "before_message.csv"
     conditions = folder / "message_if.csv"
+    choices = folder / "message_choice.csv"
     courses = folder / "race_courses.csv"
     limits = folder / "race_limits.csv"
     shop = folder / "shop_duels.csv"
     prizes = folder / "memory_prizes.csv"
-    inputs = (template, listing, binary, paths, label, backgrounds, writes, messages, conditions, courses, limits,
+    inputs = (template, listing, binary, paths, label, backgrounds, writes, messages, conditions, choices, courses, limits,
               shop, prizes)
     if price is not None:
         inputs += (price,)
@@ -1165,6 +1232,9 @@ def build(template: Path, folder: Path, output: Path, *, extra: Path | None = No
     if conditions.exists():
         with conditions.open(encoding="utf-8-sig", newline="") as stream:
             code = insert_conditions(script.code, code, stream, added=added)
+    if choices.exists():
+        with choices.open(encoding="utf-8-sig", newline="") as stream:
+            code = insert_choices(script.code, code, stream, added=added)
     if price is not None:
         import rpg_price
 

@@ -179,6 +179,8 @@ win](formats/rpg_ws.md#save-a-victory-variable) with a new command before
 West's line. Both paths reach the next day's save point and resume there
 in melonDS. [Choose Klaus's reply](formats/rpg_ws.md#choose-a-line-by-saved-value)
 by the saved value after Continue or [add a new reply in seven languages](formats/rpg_text.md#add-new-dialogue-at-home).
+[Offer the player a hint](formats/rpg_ws.md#offer-a-hint-before-a-line)
+and keep the original reply when they decline or cancel.
 [Keep the original and add a second line](formats/rpg_ws.md#add-a-conditional-second-line)
 for the matching save. Both paths return to the map in melonDS.
 [Preview all seven translations](formats/rpg_text.md#preview-a-translation-before-rebuilding)

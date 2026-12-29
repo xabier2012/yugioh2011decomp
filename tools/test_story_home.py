@@ -22,7 +22,7 @@ def test_plain_row_boundaries(size, expected):
     assert row_advances("s", b"\xf1" * size) == expected
 
 
-def test_followup_needs_both_lines_and_map(monkeypatch):
+def home_frames(monkeypatch):
     image = Mock(height=384)
     screen = image.crop.return_value.convert.return_value
     monkeypatch.setattr(driver, "time", Mock())
@@ -35,8 +35,6 @@ def test_followup_needs_both_lines_and_map(monkeypatch):
         {driver.STORY: driver.STEPS[4][2], (55, 197, 196, 211): 0x515D3645},
         {(153, 11, 245, 48): 0x76C170F0},
         {area: line[52]},
-        {area: line[52]},  # The first caption can persist after the button press.
-        {area: line[120]},
         {(153, 11, 245, 97): 0x68CB5AD6, area: 0x8106278A},
     ]
 
@@ -47,11 +45,39 @@ def test_followup_needs_both_lines_and_map(monkeypatch):
                 return True
         return None
 
+    monkeypatch.setattr(driver, "run_window", window)
+    return frames, area, line
+
+
+@pytest.mark.parametrize("answer,reply,buttons", [(0, 120, ["A"]), (1, 52, ["Down", "A"]), (10, 52, ["B"])])
+def test_home_hint(monkeypatch, answer, reply, buttons):
+    frames, area, line = home_frames(monkeypatch)
+    frames.insert(3, {driver.YES: 0x9DE305A1})
+    frames[4] = {area: line[reply]}
+
+    def play():
+        driver.play(None, 1, False, None, None, resume=True, nearby=True, reply=reply,
+                    answer=answer, confirm_caption="button")
+
+    play()
+    assert [args.args[2] for args in driver.press.call_args_list] == ["A", "A", "Right", "A", *buttons, "A"]
+    frames[4] = {area: line[52 if reply == 120 else 120]}
+    with pytest.raises(SystemExit, match="Klaus after Continue"):
+        play()
+    frames.pop(3)
+    with pytest.raises(SystemExit, match="Klaus menu"):
+        play()
+
+
+def test_followup_needs_both_lines_and_map(monkeypatch):
+    frames, area, line = home_frames(monkeypatch)
+    # The first caption can persist after the button press.
+    frames[-1:-1] = [{area: line[52]}, {area: line[120]}]
+
     def play():
         driver.play(None, 1, False, None, None, resume=True, nearby=True, reply=52,
                     followup=120, confirm_caption="button")
 
-    monkeypatch.setattr(driver, "run_window", window)
     play()
     assert [args.args[2] for args in driver.press.call_args_list] == ["A", "A", "Right", "A", "A", "A"]
     frames[-1][area] = 0

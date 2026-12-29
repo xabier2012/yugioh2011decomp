@@ -27,6 +27,8 @@ for recognized labels, backgrounds and race calls.
   writes at selected waits. An empty table leaves the code unchanged.
 * [`before_message.csv`](#save-a-victory-variable) adds writes before
   selected lines of dialogue. Leave just the header to keep the original.
+* [`message_choice.csv`](#offer-a-hint-before-a-line) asks the player
+  to choose a reply with the game's Yes and No menu.
 * [`message_if.csv`](#choose-a-line-by-saved-value) chooses another line
   for the same speaker when a story variable matches. Use `append` to
   [show both lines](#add-a-conditional-second-line).
@@ -280,7 +282,7 @@ The saved value selects the line.
 in the same script or add a new line in
 [hom01](rpg_text.md#add-new-dialogue-at-home) or
 [crs01](rpg_text.md#add-a-victory-line-for-west).
-Existing calls must still match the listing after other edits. A call can have one condition or one write. Each condition adds
+Existing calls must still match the listing after other edits. A call can have one condition, write or choice. Each condition adds
 32 bytes within the 64 KiB code segment. Check computed branches,
 substitutions, portrait compatibility and translations separately.
 A static test found alternatives for 5,733 of 5,791 calls across 95
@@ -353,6 +355,70 @@ speakers and message pairs still need their own screen checks.
 Remove the data row and run `ninja pac-sha1`. Restore the previous
 configuration with `python tools/configure.py eur` if you started
 with default options.
+
+## Offer a hint before a line
+
+Let the player choose what Klaus says. The question uses the game's
+localized Yes and No menu. It does not read a saved variable or charge
+DP. No and Cancel keep the original reply. Yes selects a different line
+for the same speaker.
+
+Export the home script into a new directory.
+
+```sh
+python tools/rpg_ws.py export extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/hom01.lzws ../hint/RPG_SCRIPT_J/hom01.lzws
+```
+
+Set `../hint/RPG_SCRIPT_J/hom01.lzws/message_choice.csv` to
+
+```csv
+call,speaker,message,prompt,yes
+0x3be5,0xc9,52,317,120
+```
+
+The first three columns identify an unchanged call from
+`python tools/rpg_ws.py messages extract/eur_pac/Data_arc_pac/RPG_SCRIPT_J/hom01.lzws`.
+Only the call at 0x3BE5 changes. The other call to line 52 at 0x3BAF
+still skips the menu. Use prompt 317 to offer a hint or 313 to offer
+to repeat an explanation. The `yes` column takes another message ID
+listed for the same speaker or a [new localized line](rpg_text.md#add-new-dialogue-at-home).
+Use just one write, condition or choice at a given call.
+
+Build from the original sources with only the CSV change above. The
+last command needs Windows and melonDS 1.1.
+
+```sh
+python tools/configure.py eur --rpg-ws ../hint
+ninja mod pac
+python tools/check_story_home.py build/eur/mod --choice-rom build/eur/pac/yugioh2011_eur.nds
+python tools/check_melonds_race.py path/to/melonDS.exe build/eur/mod --choice-rom build/eur/pac/yugioh2011_eur.nds
+```
+
+| Input | Menu result | Klaus's line |
+| --- | ---: | ---: |
+| A on Yes | 0 | 120 |
+| Down then A on No | 1 | 52 |
+| B to cancel | 10 | 52 |
+
+The [ARM check](../../tools/check_story_home.py) enters the interaction
+at 0x5570 with argument 2. It intercepts portrait and wait commands,
+runs the [menu](../../tools/check_story_choice.py) in all seven languages,
+checks its labels and pixels, then checks the reply
+arguments and verifies the return to 0x3BE8 and the close at 0x3BF2.
+All 0x4AC story bytes stay unchanged. The screen check starts each
+answer from a prepared English save next to Klaus. It checks the
+menu, the resulting line and the return to the map.
+
+Each choice uses 48 bytes of the 64 KiB code segment. The added block
+in `hom01` starts at 0x56D2. It saves AX, CX and DX, calls the existing
+0x886 wrapper at 0x1C18 with (0, 317, 350, 351, −1, −1, −1, 32) and
+discards the four stack arguments. It sets BX from the result and jumps
+to 0x1AFD with the original return address. A missing or ambiguous
+wrapper stops the build. Check the context of other calls separately,
+including whether the scene can open a menu.
+
+Remove the data row and run `ninja pac-sha1`. Restore your previous
+configure options, or run `python tools/configure.py eur` for the defaults.
 
 ## Find save variable reads and writes
 

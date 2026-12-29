@@ -140,6 +140,7 @@ def preview(scene, replay, description, *, control=None):
     edits = parser.add_mutually_exclusive_group()
     edits.add_argument("--new-rom", type=Path, help="check the new localized line from ninja pac")
     if control:
+        edits.add_argument("--choice-rom", type=Path, help="check the optional hint at home")
         edits.add_argument("--followup-rom", type=Path, help="check the conditional second line at home")
         edits.add_argument("--reply-rom", type=Path, help="check the combined crs01 and hom01 edits from ninja pac")
     parser.add_argument("--table", type=Path, help=f"preview a {scene.stem}_extra.csv row without rebuilding the ROM")
@@ -148,6 +149,8 @@ def preview(scene, replay, description, *, control=None):
     args = parser.parse_args()
     if args.message is not None and not args.table:
         parser.error("--message requires --table")
+    if args.table and getattr(args, "choice_rom", None):
+        parser.error("--table cannot be combined with --choice-rom")
     if args.table and getattr(args, "followup_rom", None):
         parser.error("--table cannot be combined with --followup-rom")
     if args.table and getattr(args, "reply_rom", None):

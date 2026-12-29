@@ -507,6 +507,12 @@ in melonDS with `--reply-rom` and the 180-second limit. Both saves
 resume on the same edited ROM. Restore the C condition, time limit,
 `before_message.csv` and `message_if.csv` after testing.
 
+For [the optional hint](formats/rpg_ws.md#offer-a-hint-before-a-line),
+pass `--choice-rom build/eur/pac/yugioh2011_eur.nds` to
+`tools/check_story_home.py` and `tools/check_melonds_race.py`.
+Both expect only the menu edit in the home script. Yes selects line
+120. No and B both keep 52. The emulator checks all three exits.
+
 For [two consecutive lines](formats/rpg_ws.md#add-a-conditional-second-line),
 use `--followup-rom build/eur/pac/yugioh2011_eur.nds` with
 `tools/check_story_home.py` and `tools/check_melonds_race.py`.

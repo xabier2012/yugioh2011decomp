@@ -59,7 +59,66 @@ def check_part_tables(cpu, addr, call, quick):
             cpu.mem_write(price, struct.pack("<I", 600))
 
 
-def check_steering(cpu, addr, loaded, slow, raised, quick):
+def check_boosts(prepare, tick, read, write, strong):
+    # Frame 10 has spare capacity even with the heaviest booster.
+    uses = (0, 3, 4, 5, 2, 3, 4, 0, 0, 0, 1, 1, 1)
+    factors = (0, 6 if strong else 3, 3, 3, 6, 6, 6, 0, 0, 0, 9, 9, 9)
+    durations = (0, 300, 300, 300, 300, 300, 300, 0, 0, 0, 360, 540, 720)
+    for part, count in enumerate(uses):
+        label = f"booster {part}"
+        expect(label, prepare(10, 0, booster=part), (1304895, 1304895, 33554432, 80))
+        reduced = part in (4, 5, 6, 10, 11, 12)
+        expect(f"{label} uses", read(0x520), count)
+        expect(f"{label} ready", read(0x56C) & 1, int(count > 0))
+        expect(f"{label} steering flag", read(0x52C), int(reduced))
+        expect(f"{label} multiplier", read(0x214), factors[part] * 4096)
+        expect(f"{label} cap", read(0x218), 102400 if count else 0)
+        expect(f"{label} jet type", (read(0x560) >> 2) & 7, part - 6 if 7 <= part <= 9 else 0)
+        tick(1)
+        expect(f"{label} ordinary A", read(0x1C0), 61)
+        write(0x1C0, 0)
+        expect(f"{label} A+R+Left", tick(0x121), 913363 if reduced else 1304895)
+        expect(f"{label} speed", read(0x1C0), 61 * (factors[part] or 1))
+        expect(f"{label} consumed", read(0x524), int(count > 0))
+        expect(f"{label} duration", read(0x528), durations[part])
+        expect(f"{label} unavailable", read(0x56C) & 1, 0)
+        if count:
+            # Inject overspeed to check the clamp independently of the acceleration curve.
+            write(0x1C0, 102401)
+            expect(f"{label} center", tick(0x101), 0)
+            expect(f"{label} clamped", read(0x1C0), 102400)
+            expect(f"{label} held R", read(0x528), durations[part] - 1)
+            write(0x1C0, 0)
+            for _ in range(durations[part] - 2):
+                tick(0)
+            expect(f"{label} last update", read(0x528), 1)
+            tick(1)
+            expect(f"{label} expired", read(0x528), 0)
+            expect(f"{label} rearmed", read(0x56C) & 1, int(count > 1))
+            expect(f"{label} over boost flag", (read(0x56C) >> 12) & 1, int(part >= 10))
+            expect(f"{label} speed after expiry", read(0x1C0), 58 if part >= 10 else 61)
+        expect(f"{label} life", read(0x540), 80)
+
+    # Same profile as the melonDS check. The weight penalty reduces 61 to 18.
+    expect("Beta Frame I", prepare(4, 0, booster=1), (149130, 74565, 4473651, 70))
+    tick(1)
+    expect("unboosted launch", read(0x1C0), 18)
+    for used, buttons in enumerate((0x101, 0x201, 0x301), 1):
+        write(0x1C0, 0)
+        tick(buttons)
+        expect("used once", read(0x524), used)
+        expect("boosted launch", read(0x1C0), 18 * factors[1])
+        for _ in range(300):
+            tick(0)
+        expect("ready for next use", read(0x56C) & 1, int(used < 3))
+    write(0x1C0, 0)
+    tick(0x101)
+    expect("no fourth use", (read(0x524), read(0x528), read(0x1C0)), (3, 0, 18))
+    expect("life after boost", read(0x540), 70)
+    print(f"Booster I: first A 18, A+R {18 * factors[1]}, three uses of 300 updates")
+
+
+def check_steering(cpu, addr, loaded, slow, raised, quick, boost):
     state = addr["gRaceState"]
     options = addr["data_ov029_02180180"]
     source = addr["data_020b6d90"]
@@ -98,10 +157,13 @@ def check_steering(cpu, addr, loaded, slow, raised, quick):
         call("func_ov029_0217049c")
         return word(driver + 0x1C8)
 
-    def prepare(frame, side, *, engine=1, controller=1):
+    def prepare(frame, side, *, engine=1, controller=1, booster=0):
         cpu.mem_write(source, bytes(0x2B4))
         store(source, 1)
-        cpu.mem_write(addr["gSaveProfile"] + 0x2E, bytes([frame, engine, controller]) + runner_parts(side)[3:])
+        parts = bytearray(runner_parts(side))
+        parts[:3] = bytes((frame, engine, controller))
+        parts[5] = booster
+        cpu.mem_write(addr["gSaveProfile"] + 0x2E, bytes(parts))
         call("func_ov029_0216a43c")
         call("Race_InitDrivers")
         call("func_ov029_02166278")
@@ -226,6 +288,12 @@ def check_steering(cpu, addr, loaded, slow, raised, quick):
             store(frame + 0x3C, capacity)
         print(f"Beta Frame I: capacity {capacity}, load penalties and breakpoints OK")
 
+    if boost:
+        check_boosts(prepare, tick, lambda offset: word(driver + offset),
+                     lambda offset, value: store(driver + offset, value), boost == "strong")
+        cpu.hook_del(hook)
+        return
+
     check_part_tables(cpu, addr, call, quick)
     if not slow:
         check_curve()
@@ -259,15 +327,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("links", type=Path, nargs="+")
     edits = parser.add_mutually_exclusive_group()
+    edits.add_argument("--boost", choices=("stock", "strong"), help="check slot 5 with Booster I at 3x or 6x")
     edits.add_argument("--quick-start", action="store_true", help="expect KPC-200 first acceleration 0.03")
     edits.add_argument("--raised-capacity", action="store_true", help="expect Beta Frame I load capacity 100")
     edits.add_argument("--slow", action="store_true", help="expect Beta Frame I steering step 0.125")
     args = parser.parse_args()
     for root in args.links:
         files = pac.nitrofs_files((root / "yugioh2011_eur.nds").read_bytes())
-        check = partial(check_steering, slow=args.slow, raised=args.raised_capacity, quick=args.quick_start)
+        check = partial(check_steering, slow=args.slow, raised=args.raised_capacity, quick=args.quick_start, boost=args.boost)
         check_archive(root, files[race_road.ARCHIVE], first_course=check)
-        print(f"{root} OK: both directions, saturation, release and life for {len(CASES)} part combinations")
+        if args.boost:
+            print(f"{root} OK: boost activation, steering, speed and expiry across 13 slot 5 IDs")
+        else:
+            print(f"{root} OK: both directions, saturation, release and life for {len(CASES)} part combinations")
 
 
 if __name__ == "__main__":

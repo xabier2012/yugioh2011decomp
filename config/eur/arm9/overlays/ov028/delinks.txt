@@ -16,6 +16,10 @@ src/ov028/controllers.c:
     complete
     .data       start:0x02158c4c end:0x02158eac
 
+src/ov028/boosters.c:
+    complete
+    .data       start:0x02158eac end:0x021591b8
+
 src/ov028/side_parts.c:
     complete
     .data       start:0x021591b8 end:0x021594f8

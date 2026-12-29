@@ -407,7 +407,7 @@ data_ov028_02158798 kind:data(any) addr:0x02158798
 gDuelRunnerEngines kind:data(any) addr:0x02158874
 data_ov028_021589f4 kind:data(any) addr:0x021589f4
 gDuelRunnerControllers kind:data(any) addr:0x02158c4c
-data_ov028_02158eac kind:data(any) addr:0x02158eac
+gDuelRunnerBoosters kind:data(any) addr:0x02158eac
 gDuelRunnerSideParts kind:data(any) addr:0x021591b8
 data_ov028_021594f8 kind:data(any) addr:0x021594f8
 data_ov028_02159840 kind:data(any) addr:0x02159840

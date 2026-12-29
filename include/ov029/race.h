@@ -5,7 +5,7 @@
 
 typedef struct {
     /* 0x00 */ s32 unk_00;
-    /* 0x04 */ s32 unk_04;
+    /* 0x04 */ s32 boostUses;
     /* 0x08 */ s32 effectEnabled;
     /* 0x0C */ s32 effectTimer;
     /* 0x10 */ s32 life;
@@ -13,7 +13,7 @@ typedef struct {
     /* 0x18 */ s32 unk_18;
     /* 0x1C */ s32 effectType;
     /* 0x20 */ u8 unk_20[0xC];
-    /* 0x2C */ s32 unk_2C;
+    /* 0x2C */ s32 reduceSteeringOnBoost;
     /* 0x30 */ u8 unk_30[0x8C - 0x30];
 } RaceDriverSettings;
 
@@ -58,7 +58,7 @@ typedef struct {
 typedef union {
     u32 raw;
     struct {
-        u32 unk_0 : 1;
+        u32 boostReady : 1;
         u32 active : 1;
         u32 crash : 2;
         u32 unk_4 : 3;
@@ -80,14 +80,17 @@ typedef struct {
     /* 0x1C0 */ s32 speed;
     /* 0x1C4 */ s32 previousSpeed;
     /* 0x1C8 */ s32 steering;
-    /* 0x1CC */ u8 unk_1CC[0x500 - 0x1CC];
+    /* 0x1CC */ u8 unk_1CC[0x214 - 0x1CC];
+    /* 0x214 */ fx32 boostAccelerationMultiplier;
+    /* 0x218 */ fx32 boostSpeedLimit;
+    /* 0x21C */ u8 unk_21C[0x500 - 0x21C];
     /* 0x500 */ s32 contactOffset;
     /* 0x504 */ s32 secondOffset;
     /* 0x508 */ u8 unk_508[0x520 - 0x508];
-    /* 0x520 */ s32 unk_520;
-    /* 0x524 */ s32 unk_524;
-    /* 0x528 */ s32 unk_528;
-    /* 0x52C */ s32 unk_52C;
+    /* 0x520 */ s32 boostUses;
+    /* 0x524 */ s32 boostsUsed;
+    /* 0x528 */ s32 boostTimer;
+    /* 0x52C */ s32 reduceSteeringOnBoost;
     /* 0x530 */ s32 maxEffectTimer;
     /* 0x534 */ s32 effectTimer;
     /* 0x538 */ s32 effectType;
@@ -141,6 +144,7 @@ typedef struct {
 } RaceState;
 
 extern RaceState gRaceState;
+extern s32 gRaceBoostDurations[4];
 
 void Race_InitDrivers(void);
 void Race_InitOpponents(void);

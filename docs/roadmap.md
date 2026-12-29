@@ -957,9 +957,9 @@ Result: `ninja` passes (dsd checks and SHA-1). Fixes are listed in [dsd_fixes.md
     follows six equipment combinations into the first road. Raising
     [frame capacity](formats/race.md#raise-the-load-capacity-of-a-frame)
     changes acceleration and steering. The [engine and controller tables](formats/race.md#change-launch-acceleration)
-    now set speed limits and acceleration from C. Trace boost duration,
-    speed limits under boost, course multipliers
-    and the remaining conditions that reduce steering.
+    now set speed limits and acceleration from C. [Manual boost](formats/race.md#change-manual-boost)
+    uses slot 5 and a duration table. Trace the separate Turbo Jet path,
+    the slowdown after Over Boost, course multipliers and other steering penalties.
     Verify type 1 in game and trace the remaining object handlers.
 68. The [RPG font editor](formats/rpg_font.md) maps all 3,563 codes
     in overlay 31 to a PNG sheet. The ARM loader accepts a changed glyph.

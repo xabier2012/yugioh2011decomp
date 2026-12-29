@@ -48,13 +48,17 @@ MAP = (74, 213, 251, 320)
 ROADS = {1: (0x7D531A39, 172), 2: (0x2B0DBCEE, 199)}
 
 
-def start(link, *, home_value=None, language=1, armor=False):
+def start(link, *, home_value=None, language=1, armor=False, boost=False):
     with ExitStack() as hooks:
         cart = StorySave(Replay(link), hooks)
         cart.store(cart.addr["gSaveLockId"], LOCK)
         cart.store(cart.profile + 0x2438, language << 8)
         cart.call("Save_ResetDirectory")
-        cart.cpu.mem_write(cart.profile + 0x2E, runner_parts(6) if armor else b"\x01")
+        parts = runner_parts(6) if armor else b"\x01"
+        if boost:
+            # Beta Frame I, engine 1, controller 1 and Booster I, without armor.
+            parts = bytes((4, 1, 1, 0, 0, 1)) + runner_parts(0)[6:]
+        cart.cpu.mem_write(cart.profile + 0x2E, parts)
         if home_value is None:
             cart.cpu.mem_write(cart.story + 4, b"data/crs01.ws\0")
             variables = ((0, 200), (0x2835, 1))  # Spawn by the Crash Town gate.
@@ -71,8 +75,8 @@ def start(link, *, home_value=None, language=1, armor=False):
         cart.check_commit(0, 0, before)
         expect("signature", cart.call("Save_WriteSignature"), 0)
         cart.load_copy(1, 0, False, language=language)
-        if armor:
-            expect("loaded equipment", bytes(cart.cpu.mem_read(cart.profile + 0x2E, 38)), runner_parts(6))
+        if armor or boost:
+            expect("loaded equipment", bytes(cart.cpu.mem_read(cart.profile + 0x2E, 38)), parts)
         if home_value is None:
             variables += ((0x2836, 0), (0x2837, 0))
         for key, value in variables:
@@ -209,6 +213,22 @@ def check_launch(original, edited):
     print(f"Minimap travel at 2 s: stock {stock}, edited {edited_range}")
 
 
+def check_boost_travel(original, edited):
+    # The first full second of launch can include an A-only input phase.
+    ranges = []
+    digits = []
+    for run in (original, edited):
+        travel_at(run, 0x854AFAED, 0x7E6047CF)
+        digits.append(run[-1][0])
+        if digits[-1] == 0x7E6047CF:
+            raise SystemExit("missing third second")
+        ranges.append(travel_at(run, 0x7E6047CF, digits[-1]))
+    expect("clock after two seconds", digits[0], digits[1])
+    if not 0 < ranges[0][0] <= ranges[0][1] < ranges[1][0]:
+        raise SystemExit(f"no clear boost lead at three seconds: {ranges}")
+    print(f"Minimap travel at 3 s: {ranges}, clock {digits[0]:#x}")
+
+
 def check_travel(original, edited):
     # Use the game timer. Sampling frequency depends on the host.
     start = [travel_at(run, 0x854AFAED, 0x7E6047CF) for run in (original, edited)]
@@ -295,7 +315,7 @@ def tap(user, hwnd, duration=0.13):
 
 def play(root, course, moved, seconds, finish, *, save=False, resume=False, reply=None, nearby=False,
          language="EN", west=103, confirm_caption=None, compare_patch=False, samples=None, caption=None,
-         impact_damage=None, object_cooldown=None, start_life=70, own=None, slow=None, launch=False):
+         impact_damage=None, object_cooldown=None, start_life=70, own=None, slow=None, launch=False, boost=False):
     outline, start_x = ROADS[course]
     phase, last = "Continue", 0
     left = right = 0
@@ -337,10 +357,13 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
             if crc(NOTICE) in notices:
                 advance(0.7)
             elif crc(STORY) == STEPS[4][2] and crc((55, 197, 196, 211)) == title:
-                advance(1.5)
+                advance(2.0 if boost else 1.5)
                 phase = "resume hom01" if resume else "Crash Town"
         elif phase == "Crash Town":
-            if crc((0, 0, WIDTH, 110)) == 0x43F0B934:
+            if (boost and time.monotonic() - last > 3 and crc(STORY) == STEPS[4][2]
+                    and crc((55, 197, 196, 211)) == title):
+                advance(0)
+            elif crc((0, 0, WIDTH, 110)) == 0x43F0B934:
                 time.sleep(0.7)
                 press(user, hwnd, "Right", 0.25)
                 advance(0.5)
@@ -362,6 +385,8 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
                     check_limit(screen, seconds)
                 key, scan = KEYS["A"]
                 if not user.PostMessageW(hwnd, 0x100, key, (scan << 16) | 1):
+                    raise ct.WinError(ct.get_last_error())
+                if boost and not user.PostMessageW(hwnd, 0x100, 82, (0x13 << 16) | 1):  # Hold R alongside A.
                     raise ct.WinError(ct.get_last_error())
                 if slow is not None:
                     key, scan = KEYS["Left"]
@@ -478,7 +503,11 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
             if launch:
                 clock = elapsed(screen, whole=True)
                 samples.append((clock, travel))
-                if clock == 0x7E6047CF:
+                if boost:
+                    if len(samples) >= 3 and samples[-3][0] == 0x7E6047CF != clock and samples[-2][0] == clock:
+                        expect("life at three seconds", gauge_width(pixels), 14)
+                        return travel
+                elif clock == 0x7E6047CF:
                     expect("life at two seconds", gauge_width(pixels), 14)
                     return travel
                 return None
@@ -533,16 +562,16 @@ def play(root, course, moved, seconds, finish, *, save=False, resume=False, repl
 def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *,
           saved_value=None, reply_rom=None, home_value=None, language="EN", west=103, confirm_caption=None,
           compare_patch=False, samples=None, caption=None, impact_damage=None, object_cooldown=None, start_life=70, own=None,
-          slow=None, launch=False):
+          slow=None, launch=False, boost=False):
     with tempfile.TemporaryDirectory(prefix="byyp-race-") as tmp:
         root = Path(tmp)
         shutil.copyfile(emulator, root / "melonDS.exe")
         shutil.copyfile(rom, root / "test.nds")
         (root / "melonDS.toml").write_text(
-            "LimitFPS = true\n[Instance0]\n[Instance0.Keyboard]\nA = 88\nRight = 68\nDown = 83\nLeft = 74\n"
+            "LimitFPS = true\n[Instance0]\n[Instance0.Keyboard]\nA = 88\nRight = 68\nDown = 83\nLeft = 74\nR = 82\n"
             f"[Instance0.Firmware]\nLanguage = {FIRMWARE.index(language)}\n", encoding="ascii",
         )
-        save_data = start(link, home_value=home_value, language=FIRMWARE.index(language), armor=own is not None)
+        save_data = start(link, home_value=home_value, language=FIRMWARE.index(language), armor=own is not None, boost=boost)
         (root / "test.sav").write_bytes(save_data)
         if home_value is not None:
             reply = 149 if home_value == VALUE else 52
@@ -556,7 +585,7 @@ def check(emulator, link, rom, course, moved=False, seconds=None, finish=None, *
         travel, left, right = play(root, course, moved, seconds, finish, save=save, west=west,
                                    compare_patch=compare_patch, samples=samples, impact_damage=impact_damage,
                                    object_cooldown=object_cooldown, start_life=start_life, own=own, slow=slow,
-                                   launch=launch)
+                                   launch=launch, boost=boost)
         if save:
             verify_save(link, (root / "test.sav").read_bytes(), saved_value)
             reply = None
@@ -587,6 +616,8 @@ def main():
     parser.add_argument("--start-life", type=int, choices=(70, 100), help="expected initial life for --impact-rom")
     parser.add_argument("--object-cooldown", type=int, choices=(15, 150), help="check rider blink with --impact-rom")
     parser.add_argument("--impact-damage", type=int, choices=(5, 9), help="expected damage for --impact-rom")
+    edits.add_argument("--boost-roms", nargs=2, type=Path, metavar=("STOCK", "EDITED"),
+                       help="compare Booster I with the profile equipment script in both ROMs")
     edits.add_argument("--acceleration-link", type=Path, help="compare KPC-200 launch acceleration")
     edits.add_argument("--capacity-link", type=Path, help="compare Beta Frame I load capacities 60 and 100")
     edits.add_argument("--steering-link", type=Path, help="compare stock and slower Beta Frame I steering")
@@ -622,6 +653,13 @@ def main():
         check(args.emulator, args.link, base, 1, home_value=0, confirm_caption=args.confirm_caption)
         return
     files = pac.nitrofs_files(base.read_bytes())
+    if args.boost_roms:
+        runs = ([], [])
+        for rom, samples in zip(args.boost_roms, runs, strict=True):
+            own_equipment(files, rom.read_bytes())
+            check(args.emulator, args.link, rom, 1, samples=samples, launch=True, boost=True)
+        check_boost_travel(*runs)
+        return
     if args.equipment_rom:
         own_equipment(files, args.equipment_rom.read_bytes())
         check(args.emulator, args.link, base, 1, own=False)

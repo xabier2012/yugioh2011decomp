@@ -21,8 +21,9 @@ void Race_InitDrivers(void)
 
     for (i = 0; i < gRaceState.context->driverCount; i++) {
         MI_CpuFill8(gRaceState.context->drivers[i], 0, sizeof(RaceDriver));
-        gRaceState.context->drivers[i]->unk_520 = gRaceState.context->settings->drivers[i].unk_04;
-        gRaceState.context->drivers[i]->unk_52C = gRaceState.context->settings->drivers[i].unk_2C;
+        gRaceState.context->drivers[i]->boostUses = gRaceState.context->settings->drivers[i].boostUses;
+        gRaceState.context->drivers[i]->reduceSteeringOnBoost =
+            gRaceState.context->settings->drivers[i].reduceSteeringOnBoost;
         gRaceState.context->drivers[i]->unk_550 = gRaceState.context->settings->drivers[i].effectEnabled;
         gRaceState.context->drivers[i]->maxEffectTimer = 100;
         gRaceState.context->drivers[i]->effectTimer = gRaceState.context->settings->drivers[i].effectTimer;
@@ -35,10 +36,10 @@ void Race_InitDrivers(void)
             gRaceState.context->drivers[i]->life = RACE_COURSE1_START_LIFE;
         }
 #endif
-        gRaceState.context->drivers[i]->unk_528 = 0;
+        gRaceState.context->drivers[i]->boostTimer = 0;
         gRaceState.context->drivers[i]->impactCooldown = 0;
         gRaceState.context->drivers[i]->flags.raw = 0;
-        gRaceState.context->drivers[i]->flags.bits.unk_0 = gRaceState.context->drivers[i]->unk_520 != 0;
+        gRaceState.context->drivers[i]->flags.bits.boostReady = gRaceState.context->drivers[i]->boostUses != 0;
         gRaceState.context->drivers[i]->flags.bits.active = gRaceState.context->drivers[i]->unk_550 != 0;
         if (gRaceState.context->drivers[i]->unk_550) {
             gRaceState.context->drivers[i]->unk_550 = 16;

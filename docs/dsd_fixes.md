@@ -421,6 +421,14 @@ python tools/rename_symbol.py data_ov028_02158874 gDuelRunnerEngines --also tool
 python tools/rename_symbol.py data_ov028_02158c4c gDuelRunnerControllers --also tools/check_race_steering.py
 ```
 
+The [booster records and duration table](formats/race.md#change-manual-boost)
+use the existing base relocations at 0x021539B0 and 0x02170A90.
+
+```sh
+python tools/rename_symbol.py data_ov028_02158eac gDuelRunnerBoosters
+python tools/rename_symbol.py data_ov029_0217ab64 gRaceBoostDurations
+```
+
 ### 7. Long-jump `bl` relocations inside one function (verified)
 
 A Thumb `bl` that the compiler uses as a long jump inside a big function (fix 1) gets a

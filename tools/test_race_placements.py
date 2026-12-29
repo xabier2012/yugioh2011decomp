@@ -100,6 +100,20 @@ def test_compare_rider_at_clock_transitions():
         driver.check_travel(original, samples(5, 25)[:-1] + [(0x6C96FF7D, 28)])
 
 
+def test_boost_requires_same_clock_and_clear_lead():
+    def samples(x, digit=0x1234):
+        return [(0x854AFAED, 3), (0x7E6047CF, 4), (0x7E6047CF, x), (digit, x + 1), (digit, x + 1)]
+
+    stock = samples(6)
+    driver.check_boost_travel(stock, samples(8))
+    with pytest.raises(SystemExit, match="no clear boost lead"):
+        driver.check_boost_travel(stock, samples(7))
+    with pytest.raises(SystemExit, match="clock after two seconds"):
+        driver.check_boost_travel(stock, samples(8, 0x5678))
+    with pytest.raises(SystemExit, match="missing third second"):
+        driver.check_boost_travel(stock, samples(8)[:-2])
+
+
 def test_life_gauge():
     pixels = {(x, y): (0, 170 if x < 21 else 50, 0) for y in range(18, 23) for x in range(7, 43)}
     assert driver.gauge_width(pixels) == 14

@@ -410,6 +410,11 @@ For [the player's own equipment](formats/race.md#keep-the-players-equipment-in-t
 pass `--equipment-rom build/eur/pac/yugioh2011_eur.nds` to the story
 race and melonDS checks. Use stock parts, course, life and finish rules.
 
+For [manual boost](formats/race.md#change-manual-boost), run
+`tools/check_race_steering.py` with `--boost stock` or `--boost strong`.
+The melonDS comparison takes two ROMs with the same profile equipment
+script. The ARM check uses a supplied profile and intercepts the loaner flag.
+
 For [launch acceleration](formats/race.md#change-launch-acceleration),
 use `--quick-start` with `tools/check_race_steering.py build/eur/mod`
 and `--acceleration-link build/eur/mod` with the melonDS race driver on

@@ -6,11 +6,11 @@
 
 typedef struct {
     u8 frame;
-    u8 unk_01;
-    u8 unk_02;
+    u8 engine;
+    u8 controller;
     u8 unk_03;
     u8 side;
-    u8 unk_05;
+    u8 booster;
     u8 unk_06;
     u8 color[3];
 } DuelRunnerEquipment;
@@ -23,15 +23,15 @@ s32 DuelRunner_GetEquippedPart(s32 slot)
     case 0:
         return parts.frame;
     case 1:
-        return parts.unk_01;
+        return parts.engine;
     case 2:
-        return parts.unk_02;
+        return parts.controller;
     case 3:
         return parts.unk_03;
     case 4:
         return parts.side;
     case 5:
-        return parts.unk_05;
+        return parts.booster;
     case 6:
         return parts.unk_06;
     default:

@@ -288,6 +288,73 @@ python tools/configure.py eur
 ninja sha1 mod pac-sha1
 ```
 
+## Change manual boost
+
+In [boosters.c](../../src/ov028/boosters.c), change only Booster I
+(ID 1) from `3, 0, 3.0f, 25.0f` to `3, 0, 6.0f, 25.0f`. This doubles
+the boost multiplier without changing the use count, steering flag,
+speed limit or load. Run these checks with the original story.
+
+```sh
+ninja mod
+python tools/check_race_steering.py build/eur --boost stock
+python tools/check_race_steering.py build/eur/mod --boost strong
+```
+
+The [ARM test](../../tools/check_race_steering.py) supplies the profile
+and intercepts the loaner flag. With Beta Frame I, engine 1, controller 1
+and Booster I, the first speed increment with A alone stays at 18.
+Holding A and pressing R or L raises it from 54 to 108 with the edit.
+Both shoulder buttons together spend one use. After three boosts the
+next press gives 18 again. Life stays at 70.
+
+| Slot 5 IDs | Uses | Stock multiplier | Duration in driver updates | Steering during boost |
+| --- | --- | --- | --- | --- |
+| 1–3 | 3, 4, 5 | 3x | 300 | Normal |
+| 4–6 | 2, 3, 4 | 6x | 300 | Reduced |
+| 7–9 | No manual boost | — | — | Normal in this check |
+| 10–12 | 1 | 9x | 360, 540, 720 | Reduced |
+
+The [duration table](../../src/ov029/boost_durations.c) shares its
+first entry across IDs 1–6. Over Boost uses the other three entries.
+Activation starts the timer at its full value. Later updates decrement
+it before applying acceleration. At zero, a remaining charge becomes
+available. Over Boost also sets driver flag 0x1000 at expiry.
+On frame 10 with room for all the equipment, the test checks all 13
+slot values, including the empty slot. The reduced steering step is
+913363 instead of 1304895. A speed injected above the boost limit
+clamps to 102400. This checks the cap independently of whether a rider
+can reach it on the road.
+
+Turbo Jet records contain multipliers and limits, but the equipment
+calculation skips those fields for group 13. It sets bits 2–4 of the
+equipment flags for IDs 7–9. The contact handlers read those bits
+to index the table at 0x0217D578. The resulting duration still needs
+an in-game check.
+
+### Compare Booster I on the opening straight
+
+Toru's loaner has no booster. Use the [profile equipment script](#keep-the-players-equipment-in-torus-race)
+for both builds. With the original multiplier and only the script
+operand changed, run `ninja mod pac` and copy
+`build/eur/pac/yugioh2011_eur.nds` to a private file outside the repo.
+Then set the multiplier to `6.0f` and rebuild.
+
+```sh
+ninja mod pac
+python tools/check_melonds_race.py C:/tools/melonDS.exe build/eur --boost-roms ../stock.nds build/eur/pac/yugioh2011_eur.nds
+```
+
+Use the saved path in place of `../stock.nds`. The test verifies the
+script change in both ROMs and prepares an isolated save with the same
+Beta Frame I setup as the ARM test. With A and R held, the rider covered
+6 minimap pixels at three seconds with the stock multiplier and 8 with
+the edit. Both life bars measured 14 pixels. Samples at two seconds
+overlapped, so the test compares the next clock change.
+
+Restore `3.0f` and the script operand, then run `ninja mod sha1 pac-sha1`.
+Repeat the ARM check on `build/eur/mod` with `--boost stock`.
+
 ## Change launch acceleration
 
 In [controllers.c](../../src/ov028/controllers.c), find ID 1 (KPC-200)
